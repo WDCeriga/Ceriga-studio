@@ -148,6 +148,14 @@ export const router = createBrowserRouter([
     },
   },
   {
+    path: "/studio/tech-pack",
+    // A focused full-screen flow, like the Builder.
+    lazy: async () => {
+      const { TechPackIntake } = await import("./pages/TechPackIntake");
+      return { element: <TechPackIntake /> };
+    },
+  },
+  {
     path: "/studio/manufacturer",
     lazy: async () => {
       const [{ SidebarLayout: Layout }, { ManufacturerOrder }] = await Promise.all([

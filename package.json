@@ -9,6 +9,7 @@
     "dev": "vite",
     "test:surfaces": "node scripts/verify-surface-migration.mjs && node scripts/verify-surface-contracts.mjs && node scripts/verify-label-section-frames.mjs && node scripts/verify-surface-text-units.mjs && node scripts/verify-surface-selection.mjs && node scripts/verify-surface-groups.mjs && node scripts/verify-label-cut-edges.mjs && node scripts/verify-label-stitching.mjs && node scripts/verify-label-reference.mjs && node scripts/verify-surface-clipping.mjs && node scripts/verify-label-text-movement.mjs && node scripts/verify-artwork-inspector-flow.mjs && node scripts/verify-artwork-engine.mjs",
     "prebuild": "npm run test:surfaces && npm run test:zip-panel",
+    "test:tech-pack": "node scripts/verify-tech-pack-intake.mjs",
     "test:zip-panel": "node scripts/verify-zip-panel.mjs",
     "typecheck": "node scripts/typecheck.mjs",
     "typecheck:baseline": "node scripts/typecheck.mjs --update"
@@ -86,6 +87,7 @@
     "motion": "12.23.24",
     "next-themes": "0.4.6",
     "opentype.js": "^2.0.0",
+    "pdfjs-dist": "^6.5.438",
     "perfect-freehand": "^1.2.3",
     "polygon-clipping": "^0.15.7",
     "react-day-picker": "8.10.1",

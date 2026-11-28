@@ -2,7 +2,6 @@ import { Link } from 'react-router';
 import { useId } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { FileStack, FileInput, Package, Factory, ArrowRight, ScanLine } from 'lucide-react';
-import { DEFAULT_TECHPACK_SPEC_PRODUCT_ID } from '../data/products';
 import { SpecGridTexture } from '../components/studio/GarmentFlatIcon';
 
 const workflows: {
@@ -14,13 +13,12 @@ const workflows: {
   tag: string;
 }[] = [
   {
-    title: 'Tech pack (spec only)',
+    title: 'Upload your tech pack',
     description:
-      'Upload artwork first, then fill measurements and construction — no on-shirt colour or placement editor. For factories that only need a spec.',
-    to: `/builder/${DEFAULT_TECHPACK_SPEC_PRODUCT_ID}?flow=techpack-spec`,
-    state: { builderFlow: 'techpack-spec' },
+      'Upload your complete PDF, review missing specifications, and prepare your request for Ceriga.',
+    to: '/studio/tech-pack',
     icon: FileInput,
-    tag: 'Spec',
+    tag: 'Tech pack',
   },
   {
     title: 'Design tech pack',
