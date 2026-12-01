@@ -42,7 +42,7 @@ export function ManufacturerDashboard() {
         const { data: next, error: failure } = await getSupabase()
           .rpc('manufacturer_operations_dashboard', parameters).abortSignal(abort.signal);
         if (failure) throw failure;
-        if (!next?.counts || !Array.isArray(next.orders)) throw new Error("Invalid dashboard response.");
+        if (!next?.counts || !next.pipeline || !Array.isArray(next.schedule) || !Array.isArray(next.orders)) throw new Error(cerigaTranslate('manufacturerDashboard.updateUnavailable'));
         if (!abort.signal.aborted) {
           setLast({ scope, data: next });
           setError('');
@@ -78,7 +78,7 @@ export function ManufacturerDashboard() {
     }));
   }
 
-  return <ManufacturerDashboardView data={data} error={error} loading={loading} filters={filters}
+  return <ManufacturerDashboardView key={scope} data={data} error={error} loading={loading} filters={filters}
     factoryId={access?.factoryId ?? ''} permissions={access?.permissions ?? []}
     onChange={update} onRefresh={() => setRefresh(value => value + 1)} />;
 }

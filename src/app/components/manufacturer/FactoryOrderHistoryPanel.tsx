@@ -11,7 +11,7 @@ function SpecificationList({ specification }: { specification: Record<string, un
   return <dl className="history-specs">{specificationFields.filter(([key]) => specification[key] != null).map(([key,label]) => <div key={key} className="contents"><dt>{cerigaTranslateLabel(label)}</dt><dd>{displaySpecification(specification[key])}</dd></div>)}</dl>;
 }
 
-function HistoryDetails({ history, quotation }: { history: OrderHistory; quotation: boolean }) {
+function HistoryDetails({ history, quotation, view = 'all' }: { history: OrderHistory; quotation: boolean; view?: 'all' | 'identity' | 'history' }) {
   useCerigaTranslation();
 
   const { order, specification, previousSpecification } = history;
@@ -37,7 +37,7 @@ function HistoryDetails({ history, quotation }: { history: OrderHistory; quotati
     finally { setSaving(false); }
   }
   return <div className={quotation ? 'quote-history' : 'history-detail'}>
-    {quotation ? <p className="quote-client"><Link to={clientLink(order.customer_code)}>{cerigaTranslate("interface.text_0c77fe09ab336a3e")}{" "}{order.customer_code}</Link>{order.is_returning && <span>{cerigaTranslate("interface.text_8b089fd8bddffb79")}</span>}</p> :
+    {view !== 'history' && (quotation ? <p className="quote-client"><Link to={clientLink(order.customer_code)}>{cerigaTranslate("interface.text_0c77fe09ab336a3e")}{" "}{order.customer_code}</Link>{order.is_returning && <span>{cerigaTranslate("interface.text_8b089fd8bddffb79")}</span>}</p> :
     <section className="history-panel" aria-label={cerigaTranslate("interface.text_841db86718d9fdb2")}>
       <div className="history-identity">
         <div>
@@ -53,7 +53,8 @@ function HistoryDetails({ history, quotation }: { history: OrderHistory; quotati
         {error && <p role="alert">{cerigaTranslateLabel(error)}</p>}
       </form>
       {saved && <p role="status">{cerigaTranslate("interface.text_b17849e231cba813")}</p>}
-    </section>}
+    </section>)}
+    {view !== 'identity' && <>
     {(!quotation || relatedOrders.length > 0 || previousSpecification) && <details className={quotation ? 'quote-disclosure' : 'history-panel'} open={!quotation && Boolean(previousSpecification) || undefined}>
       <summary>{quotation ? cerigaTranslate("interface.text_a621b6167449908a") : cerigaTranslate("interface.text_e8197e4b3e3ca4b0")}</summary>
       <div className="history-detail-grid">
@@ -92,14 +93,16 @@ function HistoryDetails({ history, quotation }: { history: OrderHistory; quotati
         </li>)}</ul> : <p>{cerigaTranslate("interface.text_1e21a94739a2f7c7")}</p>}</section>
       </div>
     </details>}
+    </>}
   </div>;
 }
 
-export function FactoryOrderHistoryPanel({ orderId, factoryId, quotation = false }: { orderId: string; factoryId: string; quotation?: boolean }) {
+export function FactoryOrderHistoryPanel({ orderId, factoryId, quotation = false, history, view = 'all' }: { orderId: string; factoryId: string; quotation?: boolean; history?: OrderHistory; view?: 'all' | 'identity' | 'history' }) {
   useCerigaTranslation();
 
-  const { data, error, loading, refresh } = useFactoryHistory<OrderHistory>('factory_order_history_detail', { p_order: orderId }, factoryId);
+  const { data, error, loading, refresh } = useFactoryHistory<OrderHistory>('factory_order_history_detail', { p_order: orderId }, history ? undefined : factoryId);
+  if (history) return <HistoryDetails history={history} quotation={quotation} view={view}/>;
   if (error) return <p role="alert" className={quotation ? 'quote-message quote-overdue' : 'history-error'}>{quotation ? cerigaTranslate("interface.text_2f84d1f9e6c82fea") : error} <button type="button" onClick={refresh}>{cerigaTranslate("interface.text_5663075c859e969c")}</button></p>;
   if (loading || !data) return <p role="status" className={quotation ? 'quote-message' : 'history-empty'}>{cerigaTranslate("interface.text_22d3a96ba2bb3044")}</p>;
-  return <HistoryDetails history={data} quotation={quotation}/>;
+  return <HistoryDetails history={data} quotation={quotation} view={view}/>;
 }

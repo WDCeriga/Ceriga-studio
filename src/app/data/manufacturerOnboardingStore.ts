@@ -144,6 +144,7 @@ export function loadCompleteManufacturerProfile(userEmailOrId?: string): Complet
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
+        delete parsed.factoryProfile;
         return {
           ...createDefaultCompleteProfile(parsed),
           ...parsed,
@@ -191,6 +192,7 @@ export function saveCompleteManufacturerProfile(
     updatedAt: new Date().toISOString(),
   };
 
+  delete (updated as CompleteManufacturerProfile & {factoryProfile?:unknown}).factoryProfile;
   try {
     if (typeof window !== 'undefined') {
       localStorage.setItem(key, JSON.stringify(updated));

@@ -17,7 +17,7 @@ export function useManufacturerLeadTimes() {
  const [error,setError]=useState('');
  useEffect(()=>{
   let current=true,version=0;
-  const load=async()=>{const request=++version;const local=readSavedOnboardingLeadTimes();try{const remote=await loadCustomisationSettingsFromDb();if(current&&request===version){setProfile({...local,...remote?.factoryProfile,...remote});setError('');}}catch(cause){if(current&&request===version){setProfile(local);setError(cause instanceof Error?cause.message:'Could not load saved lead times');}}};
+  const load=async()=>{const request=++version;const local=readSavedOnboardingLeadTimes();try{const remote=await loadCustomisationSettingsFromDb();if(current&&request===version){const {factoryProfile,...settings}=remote??{};setProfile({...local,...factoryProfile,...settings});setError('');}}catch(cause){if(current&&request===version){setProfile(local);setError(cause instanceof Error?cause.message:'Could not load saved lead times');}}};
   void load();window.addEventListener('ceriga-manufacturer-profile-changed',load);
   return()=>{current=false;window.removeEventListener('ceriga-manufacturer-profile-changed',load);};
  },[]);

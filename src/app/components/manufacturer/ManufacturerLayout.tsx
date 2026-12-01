@@ -1,9 +1,11 @@
+import { ManufacturerSettingsShell, isManufacturerSettingsPath } from './ManufacturerSettingsShell';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { LanguageSelect } from '../../i18n/LanguageProvider';
 import '../portal-navigation.css';
 import './manufacturer-sidebar.css';
+import './manufacturer-dashboard-shell.css';
 import {ManufacturerOnboardingShell} from './ManufacturerOnboardingShell';
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { fetchMyManufacturerProfile, fetchMyProfileRole } from '../../data/manufacturerDb';
@@ -50,6 +52,8 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
 
  const {access,ready:accessReady,error:accessError}=useFactoryAccess();
   const location = useLocation();
+  const dashboardOnly=['/manufacturer','/manufacturer/orders','/manufacturer/quotations','/manufacturer/fulfilment','/manufacturer/statistics','/manufacturer/messages','/manufacturer/notifications'].includes(location.pathname.replace(/\/$/,'')) || /^\/manufacturer\/(orders|quotations|fulfilment)\/[^/]+\/?$/.test(location.pathname);
+  const dashboardMenuBody=useRef<HTMLDivElement>(null),dashboardMenuButton=useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const { logout, user, authReady } = useAuth();
   useManufacturerPricing();
@@ -236,6 +240,15 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
     </>
   );
 
+  const DashboardNavBlock=({compact=false,onNavigate}:{compact?:boolean;onNavigate?:()=>void})=><>
+    <nav aria-label={t('nav.workspace')} className="md-sidebar-nav">
+      {[...visibleNavItems].sort((a,b)=>['/manufacturer','/manufacturer/orders','/manufacturer/quotations','/manufacturer/fulfilment','/manufacturer/statistics','/manufacturer/messages','/manufacturer/settings'].indexOf(a.path)-['/manufacturer','/manufacturer/orders','/manufacturer/quotations','/manufacturer/fulfilment','/manufacturer/statistics','/manufacturer/messages','/manufacturer/settings'].indexOf(b.path)).filter(item=>item.path!=='/manufacturer/settings').map(item=><Link key={item.path} to={item.path} aria-current={isActive(item.path,'end'in item?item.end:false)?'page':undefined} onClick={onNavigate} title={compact?translateLabel(item.label):undefined} aria-label={compact?translateLabel(item.label):undefined}>{compact?<item.icon size={18}/>:item.path==='/manufacturer'?t('nav.dashboard'):item.path==='/manufacturer/fulfilment'?t('manufacturerDashboard.fulfilment'):translateLabel(item.label)}</Link>)}
+      <Link to="/manufacturer/notifications" aria-label={compact?t('nav.notifications'):undefined} onClick={onNavigate}>{compact?<Bell size={18}/>:t('nav.notifications')}{notifUnread>0&&<span className="md-sidebar-unread">{notifUnread>9?'9+':notifUnread}</span>}</Link>
+      {visibleNavItems.some(item=>item.path==='/manufacturer/settings')&&<Link to="/manufacturer/settings" onClick={onNavigate} aria-label={compact?t('nav.settings'):undefined}>{compact?<Settings size={18}/>:t('nav.settings')}</Link>}
+    </nav>
+    <div className="md-sidebar-footer"><button type="button" onClick={handleLogout} aria-label={t('authentication.logout')}><LogOut size={16}/>{!compact&&<span>{t('authentication.logout')}</span>}</button></div>
+  </>;
+
   if (onOnboarding) {
     return (
       <ManufacturerOnboardingShell>
@@ -244,12 +257,15 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
     );
   }
 
+  if (isManufacturerSettingsPath(location.pathname)) return <ManufacturerSettingsShell>{isSupabaseConfigured && !accessReady ? <p role="status">{t('common.loading')}</p> : isSupabaseConfigured && accessError ? <p role="alert">{cerigaTranslateLabel(accessError)}</p> : isSupabaseConfigured && !factoryPageAllowed(location.pathname, access?.permissions || []) ? <p role="alert">{cerigaTranslate("interface.text_44594404ba637c58")}</p> : children}</ManufacturerSettingsShell>;
+
   return (
-    <div className={cn("min-h-dvh overflow-x-hidden bg-[#09090B] pb-[env(safe-area-inset-bottom)] text-[#F0EEEE]",'manufacturer-home-shell')}>
+    <div className={cn("min-h-dvh overflow-x-hidden bg-[#09090B] pb-[env(safe-area-inset-bottom)] text-[#F0EEEE]",'manufacturer-home-shell',dashboardOnly&&'dashboard-redesign-shell')}>
       {!isLgUp && (
         <header className="fixed left-0 right-0 top-0 z-40 flex min-h-[3.75rem] items-center justify-between border-b border-[#252528] bg-[#09090B]/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md">
           <button
             type="button"
+            ref={dashboardMenuButton}
             onClick={() => setSheetOpen(true)}
             aria-expanded={sheetOpen}
             aria-haspopup="dialog"
@@ -261,7 +277,7 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
           <span
             className="text-[11px] font-extrabold uppercase tracking-[0.2em]"
             style={{ color: RED }}
-          >{cerigaTranslate("interface.text_c4b97afe643da8e9")}</span>
+          >{dashboardOnly?t('manufacturerDashboard.brand'):cerigaTranslate("interface.text_c4b97afe643da8e9")}</span>
           <Link
             to="/manufacturer/notifications"
             aria-current={isActive("/manufacturer/notifications") ? "page" : undefined}
@@ -282,16 +298,18 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
         <SheetContent
           side="left"
           aria-describedby={undefined}
-          className={"portal-mobile-menu portal-mobile-menu-light w-[min(320px,88vw)] p-0"}
+          onOpenAutoFocus={dashboardOnly?event=>{event.preventDefault();dashboardMenuBody.current?.querySelector<HTMLAnchorElement>('nav a')?.focus();}:undefined}
+          onCloseAutoFocus={dashboardOnly?event=>{event.preventDefault();dashboardMenuButton.current?.focus();}:undefined}
+          className={cn("portal-mobile-menu portal-mobile-menu-light w-[min(320px,88vw)] p-0",dashboardOnly&&"md-mobile-dashboard-menu")}
         >
           <SheetTitle className="sr-only">{cerigaTranslate("interface.text_5d9e57980c45ca4f")}</SheetTitle>
-          <div className="portal-mobile-menu-body">
+          <div ref={dashboardMenuBody} className="portal-mobile-menu-body">
             <div className="portal-mobile-menu-heading">
               <span className="text-sm font-extrabold uppercase tracking-wide text-[#F0EEEE]">
-                {factoryName}
+                {dashboardOnly?t('manufacturerDashboard.brand'):factoryName}
               </span>
             </div>
-            <NavBlock onNavigate={() => setSheetOpen(false)} />
+            {dashboardOnly?<DashboardNavBlock onNavigate={()=>setSheetOpen(false)}/>:<NavBlock onNavigate={() => setSheetOpen(false)} />}
           </div>
         </SheetContent>
       </Sheet>
@@ -310,7 +328,7 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
         >
           {!collapsed && (
             <Link to="/manufacturer" className="min-w-0 font-semibold uppercase tracking-wide text-[#F0EEEE]">
-              <span className="block truncate">{factoryName}</span>
+              <span className="block truncate" title={factoryName}>{dashboardOnly?t('manufacturerDashboard.brand'):factoryName}</span>
             </Link>
           )}
           <button
@@ -327,7 +345,7 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
           </button>
         </div>
         <div className={cn('manufacturer-sidebar-body flex min-h-0 flex-1 flex-col overflow-y-auto', collapsed && 'items-center')}>
-          {!collapsed ? (
+          {dashboardOnly?<DashboardNavBlock compact={collapsed}/>:!collapsed ? (
             <NavBlock />
           ) : (
             <div className="manufacturer-sidebar-icons flex flex-col items-center gap-1 p-2">

@@ -4,7 +4,7 @@ import { displayMoney,useCurrency } from '../../lib/accountCurrency';
 import { AssignedOrderDetails } from '../../components/manufacturer/AssignedOrderDetails';
 import { isSupabaseConfigured } from '../../lib/supabaseClient';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
+import { Link, Navigate, useParams, useLocation } from 'react-router';
 import {
   ArrowLeft,
   Ban,
@@ -132,7 +132,7 @@ export function draftTiersFromOrder(order: FactoryOrder, preferredCurrency: Curr
 }
 
 export function ManufacturerOrderDetail(){
-  useCurrency();const {id}=useParams();return isSupabaseConfigured&&id?<AssignedOrderDetails id={id}/>:<ManufacturerOrderDetailPreview/>;}
+  useCurrency();const {id}=useParams(),location=useLocation();return isSupabaseConfigured&&id?<AssignedOrderDetails id={id} focusRequests={new URLSearchParams(location.search).get('section')==='requests'}/>:<ManufacturerOrderDetailPreview/>;}
 function ManufacturerOrderDetailPreview() {
   useCerigaTranslation();
 

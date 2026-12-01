@@ -1,13 +1,14 @@
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
-import { Translate } from '../../i18n/LanguageProvider';
+import { useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
-import { ArrowUpRight, ClipboardList, Factory, Package, RefreshCw, Search, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowUpRight, Package, Search } from 'lucide-react';
 import { ACTIVITY_LABELS, STAGE_LABELS, TASK_LABELS, percent, type DashboardData, type DashboardStage } from '../../lib/dashboard';
 import { orderReference, runLabels, useFactoryHistory } from '../../lib/factoryOrderHistory';
 import { stageLabel } from '../../lib/productionTimeline';
 import { GarmentThumbnail } from '../manufacturer/FactoryHistoryOrders';
 import './manufacturer-dashboard.css';
+import './manufacturer-dashboard-redesign.css';
 
 export type OperationsFilters = {
   days: number; search: string; stage: string; sort: string; due: string; staff: string;
@@ -31,7 +32,11 @@ export type OperationsData = {
   deadlineCounts: Record<'overdue' | 'today' | 'tomorrow' | 'week', number>;
   tasks: Task[]; orders: Work[]; deadlines: Work[]; activity: Activity[];
   staff: { user_id: string; name: string }[];
-  taskTotal: number; floorTotal: number; metrics: DashboardData['metrics'] | null;
+  pipeline: Record<'preparation'|'cutting_sewing'|'finishing'|'quality'|'dispatch',number>;
+  schedule: {date:string;count:number;orders:{id:string;product:string;stage:string;completion:string}[]}[];
+  undatedProduction:number;
+  taskTotal: number; floorTotal: number;
+  metrics: (Pick<DashboardData['metrics'],'completed'|'quoteHours'|'quoteSamples'|'qcFirstReviewed'|'qcFirstApproved'> & {quoteMedianHours:number|null}) | null;
 };
 
 type Props = {
@@ -96,98 +101,45 @@ function Pages({ page, total, size, loading, onChange, label }: {
 }
 
 export function ManufacturerDashboardView({ data, loading, error, filters, factoryId, permissions, onChange, onRefresh }: Props) {
-  useCerigaTranslation();
-
-  const counts = data?.counts;
-  const imageIds = [...new Set([...(data?.tasks || []), ...(data?.orders || [])].map(row => row.id))];
-  const { data: images } = useFactoryHistory<{ order_id: string; document_id: string }[]>(
-    'factory_order_mockups', { p_orders: imageIds }, imageIds.length ? factoryId : undefined,
-  );
-  const imageByOrder = new Map(images?.map(image => [image.order_id, image.document_id]));
-  const thumbnail = (id: string) => <GarmentThumbnail key={factoryId + ':' + (imageByOrder.get(id) || '')}
-    orderId={id} factoryId={factoryId} documentId={imageByOrder.get(id)} />;
-  const allowed = (permission: string) => permissions.includes(permission);
-  const metrics = [
-    { label: 'In production', count: counts?.production, icon: Factory, link: '/manufacturer/fulfilment?step=production', note: 'Orders in the three production stages', permission: 'view_orders', urgent: data?.deadlineCounts.overdue, urgency: 'overdue' },
-    { label: 'Quotes', count: counts?.pendingQuotes, icon: ClipboardList, link: '/manufacturer/quotations', note: 'Requests and revisions awaiting a response', permission: 'quote', urgent: counts?.overdueQuotes, urgency: 'overdue' },
-    { label: 'Quality check', count: counts?.quality, icon: ShieldCheck, link: '/manufacturer/fulfilment?step=quality', note: 'Reports to submit, correct or review', permission: 'view_orders', urgent: counts?.qcCorrections, urgency: 'need correction' },
-    { label: 'Ready to dispatch', count: counts?.dispatch, icon: Truck, link: '/manufacturer/fulfilment?step=dispatch', note: 'QC approved and awaiting handover', permission: 'view_orders' },
-  ];
-  const staffOptions = [['all', 'Anyone'], ['unassigned', 'Unassigned'], ...(data?.staff || []).map(({ user_id, name }) => [user_id, name]) ] as [string, string][];
-  const historical = data?.metrics;
-  const timezone = data?.timezone || 'UTC';
-  const floorFiltered = Boolean(filters.search || [filters.stage, filters.due, filters.staff, filters.type, filters.priority].some(value => value !== 'all'));
-  const formatCompletion = (work: Work) => work.completion ? date(work.completion, timezone) : 'Date not set';
-  const deadlineState = (work: Work) => work.stage === 'production' && work.completion
-    ? deadlineLabel(work.days_left) + (work.priority === 'normal' ? ' · On schedule' : work.priority === 'soon' ? ' · Due soon' : '') : '';
-
-  return <div className="factory-home factory-operations">
-    <header className="fh-heading ops-heading">
-      <div><p className="fh-eyebrow">{data ? date(data.today, timezone) : new Date().toLocaleDateString(cerigaLocale(), { dateStyle: 'long' })}</p>
-        <h1><Translate k="manufacturer.factoryOverview" /><span>.</span></h1>
-        <p>{data ? cerigaTranslate("interface.text_09614d67a2273520",{value0:(date(data.generatedAt, timezone, true)),value1:(timezone)}) : cerigaTranslate("interface.text_771b3b44163e4094")}</p>
-      </div>
-      <div className="fh-toolbar">
-        {allowed('analytics') && <Filter label={cerigaTranslate("interface.text_6c7cc231ccab004c")} value={String(filters.days)}
-          options={[[ '7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']]} onChange={value => onChange({ days: Number(value) })} />}
-        <button type="button" className="fh-icon-button" aria-label={cerigaTranslate("interface.text_d612730f16f60a14")} disabled={loading} onClick={onRefresh}>
-          <RefreshCw size={16} className={loading ? 'fh-spinning' : ''} />
-        </button>
-      </div>
-    </header>
-    {error && <div role="alert" className="fh-error"><span>{data ? cerigaTranslate("interface.text_6c9384a6f973d1fb") : ''}{cerigaTranslateLabel(error)}</span><button type="button" onClick={onRefresh}>{cerigaTranslate("common.retry")}</button></div>}
-    {!data && loading && <p role="status" className="fh-loading"><span className="fh-load-dot" />{cerigaTranslate("interface.text_f74a1e12ed77e589")}</p>}
-    {data && <>
-      <section className="fh-panel ops-section" aria-labelledby="ops-attention">
-        <div className="fh-section-head"><h2 id="ops-attention">{cerigaTranslate("manufacturer.attention")}{" "}<span className="fh-count">{data.taskTotal}</span></h2>
-          {allowed('view_orders') && <Link to="/manufacturer/orders">{cerigaTranslate("interface.text_ba522581a125e67f")}{" "}<ArrowUpRight size={14} /></Link>}
-        </div>
-        <div className="fh-order-toolbar">
-          <Filter label={cerigaTranslate("interface.text_64cff1319d2fd2cb")} value={filters.action} options={[['all', 'All actions'], ...Object.entries(actionPermissions)
-            .filter(([, permission]) => allowed(permission)).map(([key]) => [key, TASK_LABELS[key].action] as const)]} onChange={value => onChange({ action: value })} />
-          <Filter label={cerigaTranslate("interface.text_25738061a8efe378")} value={filters.task_staff} options={staffOptions} onChange={value => onChange({ task_staff: value })} />
-          <Filter label={cerigaTranslate("interface.text_12fd708e9c0279d9")} value={String(filters.soon)} options={[[ '1', '1 day'], ['3', '3 days'], ['7', '7 days'], ['14', '14 days']]}
-            onChange={value => onChange({ soon: Number(value) })} />
-        </div>
-        {data.tasks.length ? <ul className="ops-list">{data.tasks.map(task => <li key={task.id}>
-          {thumbnail(task.id)}<div className="ops-item"><strong>{task.nickname || task.product}</strong>
-            <small>{[orderReference(task.id), task.customer_code, orderType(task), task.staff || cerigaTranslate("adminOrders.unassigned")].filter(Boolean).join(' · ')}</small>
-            <p>{cerigaTranslateLabel(TASK_LABELS[task.task].title)}</p>
-          </div>
-          <div className="ops-due"><strong className={task.days_left !== null && task.days_left < 0 ? 'ops-urgent' : ''}>
-            {cerigaTranslateLabel(deadlineLabel(task.days_left) || cerigaTranslate("orders.pending"))}
-          </strong>{task.deadline && <small>{cerigaTranslateLabel(date(task.deadline, timezone))}{task.days_left !== null && task.days_left > 0 && task.days_left <= filters.soon ? cerigaTranslate("interface.text_276438052092adf6") : ''}</small>}</div>
-          <Link className="fh-task-action" to={taskPath(task)}>{cerigaTranslateLabel(TASK_LABELS[task.task].action)}<ArrowUpRight size={14} /></Link>
-        </li>)}</ul> : <div className="fh-empty ops-empty"><h3>{filters.action !== 'all' || filters.task_staff !== 'all' ? cerigaTranslate("interface.text_ba222548c3c5d933") : cerigaTranslate("interface.text_c3a40427d59391a5")}</h3><p>{cerigaTranslate("interface.text_9568932809caa11f")}</p></div>}
-        <Pages label={cerigaTranslate("interface.text_172c8a01b464fd2d")} page={filters.task_page} size={6} total={data.taskTotal} loading={loading} onChange={value => onChange({ task_page: value, page: filters.page })} />
+  const {t,label}=useCerigaTranslation();
+  const [floorOpen,setFloorOpen]=useState(false),[selectedDay,setSelectedDay]=useState<string|null>(null);
+  const imageIds=floorOpen?(data?.orders??[]).map(row=>row.id):[];
+  const {data:images}=useFactoryHistory<{order_id:string;document_id:string}[]>('factory_order_mockups',{p_orders:imageIds},imageIds.length?factoryId:undefined);
+  const imageByOrder=new Map(images?.map(image=>[image.order_id,image.document_id]));
+  const thumbnail=(id:string)=><GarmentThumbnail key={factoryId+':'+(imageByOrder.get(id)||'')} orderId={id} factoryId={factoryId} documentId={imageByOrder.get(id)}/>;
+  const allowed=(permission:string)=>permissions.includes(permission);
+  const staffOptions=[['all','Anyone'],['unassigned','Unassigned'],...(data?.staff??[]).map(({user_id,name})=>[user_id,name])]as[string,string][];
+  const timezone=data?.timezone??'UTC',historical=data?.metrics;
+  const floorFiltered=Boolean(filters.search||[filters.stage,filters.due,filters.staff,filters.type,filters.priority].some(value=>value!=='all'));
+  const formatCompletion=(work:Work)=>work.completion?date(work.completion,timezone):label('Date not set');
+  const deadlineState=(work:Work)=>work.stage==='production'&&work.completion?label(deadlineLabel(work.days_left)):'';
+  const day=data?.schedule?.find(day=>day.date===selectedDay)??data?.schedule?.[0];
+  const openFloor=(patch:Partial<OperationsFilters>={})=>{setFloorOpen(true);onChange({search:'',staff:'all',type:'all',priority:'all',sort:'deadline',...patch});};
+  const pipeline=[['preparation','Preparations'],['cutting_sewing','Cutting & Sewing'],['finishing','Finishing'],['quality','Quality check'],['dispatch','Ready to dispatch']]as const;
+  const closeDisclosure=(event:KeyboardEvent<HTMLDetailsElement>)=>{if(event.key==='Escape'){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}};
+  return <div className="factory-home factory-operations manufacturer-dashboard-redesign" aria-busy={loading}>
+    <header className="md-heading"><div><p>{data?new Intl.DateTimeFormat(cerigaLocale(),{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(data.today+'T12:00:00Z')):new Date().toLocaleDateString(cerigaLocale(),{dateStyle:'long'})}</p><h1>{t('manufacturerDashboard.title')}</h1></div><div className="md-refresh"><button type="button" onClick={onRefresh} disabled={loading}>{loading?t('common.loading'):label('Refresh')}</button>{data&&<span role="status">{t('manufacturerDashboard.updated',{time:new Intl.DateTimeFormat(cerigaLocale(),{hour:'2-digit',minute:'2-digit',timeZone:timezone}).format(new Date(data.generatedAt)),timezone})}</span>}</div></header>
+    {error&&<div role="alert" className="fh-error"><span>{data?t('interface.text_6c9384a6f973d1fb'):''}{label(error)}</span><button type="button" onClick={onRefresh}>{t('common.retry')}</button></div>}
+    {!data&&loading&&<p role="status" className="fh-loading">{t('interface.text_f74a1e12ed77e589')}</p>}
+    {data&&<>
+      <div className="md-first-row">
+        <section className="md-panel md-inbox" aria-labelledby="md-inbox-title"><header><h2 id="md-inbox-title">{t('manufacturerDashboard.actionInbox')}</h2><details className="md-filter-menu" onKeyDown={closeDisclosure}><summary>{t('manufacturerDashboard.filters')}</summary><div className="md-filter-content"><Filter label={label('Action')} value={filters.action} options={[['all','All actions'],...Object.entries(actionPermissions).filter(([,permission])=>allowed(permission)).map(([key])=>[key,TASK_LABELS[key].action]as const)]} onChange={value=>onChange({action:value})}/><Filter label={label('Assigned to')} value={filters.task_staff} options={staffOptions} onChange={value=>onChange({task_staff:value})}/><Filter label={label('Due soon')} value={String(filters.soon)} options={[[ '1','1 day'],['3','3 days'],['7','7 days'],['14','14 days']]} onChange={value=>onChange({soon:Number(value)})}/><button type="button" onClick={()=>onChange({action:'all',task_staff:'all',soon:3})}>{label('Reset filters')}</button></div></details></header>
+        {allowed('quote')&&data.counts.pendingQuotes>0&&<p className="md-quote-alert"><Link to="/manufacturer/quotations">{t('manufacturerDashboard.quoteNotice',{count:data.counts.pendingQuotes})}{data.counts.overdueQuotes>0&&' · '+t('manufacturerDashboard.overdueQuotes',{count:data.counts.overdueQuotes})}</Link></p>}
+        {data.tasks.length?<ul className="md-task-list">{data.tasks.map(task=><li key={task.id}><div><strong>{label(TASK_LABELS[task.task].title)} · {orderReference(task.id)}</strong><p>{task.nickname||task.product} · {label(orderType(task))}</p><small>{[task.staff,task.customer_code,task.is_returning?label('Returning client'):null,task.deadline?label(deadlineLabel(task.days_left)):null].filter(Boolean).join(' · ')}</small></div><Link className={'md-task-action'+(['submit_qc','revise_qc'].includes(task.task)?' md-primary':'')} to={taskPath(task)}>{label(TASK_LABELS[task.task].action)}</Link></li>)}</ul>:<div className="md-empty"><h3>{filters.action!=='all'||filters.task_staff!=='all'?t('interface.text_ba222548c3c5d933'):t('interface.text_c3a40427d59391a5')}</h3><p>{t('interface.text_9568932809caa11f')}</p></div>}
+        <Pages label={t('interface.text_172c8a01b464fd2d')} page={filters.task_page} size={6} total={data.taskTotal} loading={loading} onChange={value=>onChange({task_page:value,page:filters.page})}/>
       </section>
-
-      <section className="fh-stats" aria-label={cerigaTranslate("interface.text_77b61a7a9ba380c6")}>
-        {metrics.filter(metric => allowed(metric.permission)).map(metric => <Link to={metric.link} className="fh-stat" key={metric.label}>
-          <div className="fh-stat-label">{cerigaTranslateLabel(metric.label)}<metric.icon size={16} /></div><strong>{metric.count}</strong>
-          <div className="fh-stat-note"><span>{cerigaTranslateLabel(metric.note)}</span><ArrowUpRight size={14} /></div>
-          {!!metric.urgent && <p className="ops-urgent">{metric.urgent} {cerigaTranslateLabel(metric.urgency)}</p>}
-        </Link>)}
-      </section>
-
-      <section className="fh-panel ops-section" aria-labelledby="ops-deadlines">
-        <div className="fh-section-head"><h2 id="ops-deadlines"><Translate k="manufacturer.deadlines" /></h2>
-          {allowed('calendar') && <Link to="/manufacturer/capacity">{cerigaTranslate("nav.calendar")}{" "}<ArrowUpRight size={14} /></Link>}</div>
-        <div className="ops-deadline-counts">
-          {deadlines.map(([key, label]) => <a key={key} href="#factory-floor"
-            onClick={() => onChange({ due: key, stage: 'production', search: '', priority: 'all', type: 'all', staff: 'all', sort: 'deadline' })}>
-            <span>{cerigaTranslateLabel(label)}</span><strong className={key === 'overdue' && data.deadlineCounts[key] ? 'ops-urgent' : ''}>{data.deadlineCounts[key]}</strong>
-          </a>)}
-        </div>
-        {data.deadlines.length ? <ul className="ops-list">{data.deadlines.map(work => <li key={work.id}>
-          <div className="ops-item"><Link to={workPath(work)}><strong>{work.nickname || work.product}</strong></Link>
-            <small>{[orderReference(work.id), quantity(work), stage(work), work.staff || cerigaTranslate("adminOrders.unassigned")].join(' · ')}</small></div>
-          <div className="ops-due"><strong>{formatCompletion(work)}</strong><small className={work.priority === 'overdue' ? 'ops-urgent' : ''}>{cerigaTranslateLabel(deadlineLabel(work.days_left))}</small></div>
-        </li>)}</ul> : <div className="fh-empty ops-empty"><h3>{cerigaTranslate("interface.text_12f68961c1bf58d9")}</h3><p>{cerigaTranslate("interface.text_87eea612816fab7c")}</p></div>}
-      </section>
-
-      <section id="factory-floor" className="fh-panel fh-orders ops-section" aria-labelledby="ops-floor">
-        <div className="fh-section-head"><h2 id="ops-floor">{cerigaTranslate("interface.text_7c57cf45e2cdf80b")}{" "}<span className="fh-count">{data.floorTotal}</span></h2>
+      <section className="md-panel md-schedule" aria-labelledby="md-schedule-title"><header><h2 id="md-schedule-title">{t('manufacturerDashboard.schedule')}</h2>{allowed('calendar')&&<Link className="md-outline" to="/manufacturer/capacity">{t('nav.calendar')} ↗</Link>}</header>
+        <div className="md-days" role="group" aria-label={t('manufacturerDashboard.schedule')}>{data.schedule.map(item=><button type="button" key={item.date} aria-pressed={day?.date===item.date} onClick={()=>setSelectedDay(item.date)}>{new Intl.DateTimeFormat(cerigaLocale(),{day:'numeric',weekday:'short',timeZone:'UTC'}).format(new Date(item.date+'T12:00:00Z'))}</button>)}</div>
+        {day&&day.count>0?<><ul className="md-schedule-list">{day.orders.map(order=><li key={order.id}><Link to={'/manufacturer/fulfilment/'+order.id}><strong>{order.product}</strong><small>{orderReference(order.id)} · {stageLabel(order.stage)}</small></Link></li>)}</ul>{day.count>day.orders.length&&<button type="button" className="md-text-button" onClick={()=>openFloor({due:day.date,stage:'production',page:0})}>{t('manufacturerDashboard.viewDay',{count:day.count})}</button>}</>:<p className="md-empty-day">{t(day?.date===data.today?'manufacturerDashboard.noOrdersToday':'manufacturerDashboard.noOrdersDate')}</p>}
+        <button type="button" className="md-undated" onClick={()=>openFloor({due:'unset',stage:'production',page:0})}>{t('manufacturerDashboard.withoutDate',{count:data.undatedProduction})}</button>
+        <details className="md-deadlines"><summary>{t('manufacturerDashboard.allDeadlines')}</summary><div className="md-deadline-counts">{deadlines.map(([key,text])=><button type="button" key={key} onClick={()=>openFloor({due:key,stage:'production',page:0})}><span>{label(text)}</span><strong>{data.deadlineCounts[key]}</strong></button>)}</div><ul>{data.deadlines.map(work=><li key={work.id}><Link to={workPath(work)}>{work.nickname||work.product}</Link><span>{formatCompletion(work)} · {label(deadlineLabel(work.days_left))}</span></li>)}</ul></details>
+      </section></div>
+      <section className="md-panel md-pipeline" aria-labelledby="md-pipeline-title"><header><div><h2 id="md-pipeline-title">{t('manufacturerDashboard.pipeline')}</h2><span>{t('manufacturerDashboard.activeOrders',{count:data.counts.active})}</span></div><button type="button" className="md-outline" aria-expanded={floorOpen} aria-controls="md-order-finder" onClick={()=>setFloorOpen(value=>!value)}>{t('manufacturerDashboard.findOrder')}</button></header><div className="md-stages">{pipeline.map(([key,text])=><button type="button" key={key} onClick={()=>openFloor({stage:key,due:'all',page:0})}><span>{key==='finishing'?t('manufacturerDashboard.finishing'):label(text)}</span><strong>{data.pipeline[key]}</strong></button>)}</div></section>
+      <div className={'md-bottom-row'+(!historical?' md-activity-only':'')}><section className="md-panel md-activity" aria-labelledby="md-activity-title"><header><h2 id="md-activity-title">{t('manufacturerDashboard.activity')}</h2></header>{data.activity.length?<><ul>{data.activity.slice(0,3).map(event=><li key={event.id}><Link to={orderPath(event.order_id)}><strong>{event.previous&&event.next&&event.previous!==event.next?stageLabel(event.previous)+' → '+stageLabel(event.next):event.next?stageLabel(event.next):label(ACTIVITY_LABELS[event.kind]||t('interface.text_00f955c35546e054'))} · {orderReference(event.order_id)}</strong></Link><p>{date(event.at,timezone,true)}{event.employee?' · '+event.employee:''}</p></li>)}</ul>{data.activity.length>3&&<details><summary>{t('manufacturerDashboard.activityDetails')}</summary><ul>{data.activity.slice(3).map(event=><li key={event.id}><Link to={orderPath(event.order_id)}>{event.product} · {label(ACTIVITY_LABELS[event.kind]||t('interface.text_00f955c35546e054'))}</Link><p>{date(event.at,timezone,true)}{event.employee?' · '+event.employee:''}</p></li>)}</ul></details>}</>:<div className="md-empty"><h3>{t('interface.text_779806c2d55e8a6f')}</h3><p>{t('interface.text_2778b093856b68ed')}</p></div>}</section>
+      {historical&&<section className="md-panel md-performance" aria-labelledby="md-performance-title"><header><h2 id="md-performance-title">{t('manufacturerDashboard.performance')}</h2><Filter label={t('manufacturerDashboard.timeRange')} value={String(filters.days)} options={[[ '7','Last 7 days'],['30','Last 30 days'],['90','Last 90 days']]} onChange={value=>onChange({days:Number(value)})}/></header><div className="md-performance-summary"><span>{t('manufacturerDashboard.completed',{count:historical.completed})}</span><span>{historical.quoteMedianHours==null?t('manufacturerDashboard.medianUnavailable'):t('manufacturerDashboard.median',{hours:historical.quoteMedianHours.toLocaleString(cerigaLocale())})}</span></div><details><summary>{t('manufacturerDashboard.details')}</summary><dl><div><dt>{t('manufacturerDashboard.average')}</dt><dd>{historical.quoteHours==null?'—':historical.quoteHours.toLocaleString(cerigaLocale())+'h'}</dd></div><div><dt>{t('manufacturerDashboard.firstQc')}</dt><dd>{historical.qcFirstReviewed?percent(historical.qcFirstApproved,historical.qcFirstReviewed):'—'}</dd></div></dl><p>{t('manufacturerDashboard.quoteSamples',{count:historical.quoteSamples})} · {t('manufacturerDashboard.reviewedReports',{count:historical.qcFirstReviewed})}</p><p>{t('manufacturerDashboard.separateMetrics')}</p></details></section>}</div>
+      <div id="md-order-finder" hidden={!floorOpen} className="md-order-finder">{floorOpen&&<>
+      <section id="factory-floor" tabIndex={-1} className="fh-panel fh-orders ops-section" aria-labelledby="ops-floor">
+        <div className="fh-section-head"><h2 id="ops-floor">{t('manufacturerDashboard.orderFinder')}{" "}<span className="fh-count">{data.floorTotal}</span></h2>
           <Link to="/manufacturer/fulfilment">{cerigaTranslate("interface.text_32bcf076743cab8a")}{" "}<ArrowUpRight size={14} /></Link></div>
         <div className="fh-order-toolbar">
           <label className="fh-search"><Search size={15} /><input type="search" aria-label={cerigaTranslate("interface.text_cb52fe65df0efa8a")} maxLength={150}
@@ -195,7 +147,7 @@ export function ManufacturerDashboardView({ data, loading, error, filters, facto
           <Filter label={cerigaTranslate("interface.text_de838855e4a6e04e")} value={filters.stage} options={[['all', 'All stages'], ['production', 'Production'],
             ['preparation', 'Preparations'], ['cutting_sewing', 'Cutting & Sewing'], ['finishing', 'Finishing'],
             ['quality', 'Quality check'], ['dispatch', 'Ready to dispatch'], ['shipping', 'Dispatched']]} onChange={value => onChange({ stage: value })} />
-          <Filter label={cerigaTranslate("interface.text_e1cb6d30fa3f17ee")} value={filters.due} options={[['all', 'Any date'], ...deadlines, ['unset', 'Date not set']]} onChange={value => onChange({ due: value })} />
+          <Filter label={cerigaTranslate("interface.text_e1cb6d30fa3f17ee")} value={filters.due} options={[['all', 'Any date'], ...deadlines, ['unset', 'Date not set'],...(/^\d{4}-\d{2}-\d{2}$/.test(filters.due)?[[filters.due,date(filters.due,timezone)] as const]:[])]} onChange={value => onChange({ due: value })} />
           <Filter label={cerigaTranslate("interface.text_08ee4565a256df6e")} value={filters.staff} options={staffOptions} onChange={value => onChange({ staff: value })} />
           <Filter label={cerigaTranslate("adminOrders.type")} value={filters.type} options={[['all', 'All types'], ['sample', 'Sample'], ['bulk', 'Bulk'], ['repeat_bulk', 'Repeat bulk']]} onChange={value => onChange({ type: value })} />
           <Filter label={cerigaTranslate("interface.text_d60dbba079223254")} value={filters.priority} options={[['all', 'All priorities'], ['overdue', 'Overdue'], ['soon', 'Due soon'], ['delay', 'Reported delay'], ['normal', 'Normal']]} onChange={value => onChange({ priority: value })} />
@@ -208,11 +160,11 @@ export function ManufacturerDashboardView({ data, loading, error, filters, facto
             <div role="cell" className="ops-order-cell">{thumbnail(work.id)}<Link to={orderPath(work.id)}>
               <strong>{work.nickname || work.product}</strong><small>{[orderReference(work.id), work.garment, work.customer_code].filter(Boolean).join(' · ')}</small>
               {work.is_returning && <small>{cerigaTranslate("interface.text_53d33e1899adb463")}</small>}</Link></div>
-            <div role="cell" data-label="Quantity">{quantity(work)}</div>
-            <div role="cell" data-label="Order type">{orderType(work)}</div>
-            <div role="cell" data-label="Current stage">{cerigaTranslateLabel(stage(work))}{work.reported_delay && work.stage === 'production' && <small>{cerigaTranslate("interface.text_582ec231efa6d312")}</small>}</div>
-            <div role="cell" data-label="Expected completion">{formatCompletion(work)}<small className={work.priority === 'overdue' ? 'ops-urgent' : ''}>{deadlineState(work)}</small></div>
-            <div role="cell" data-label="Assigned to">{work.staff || cerigaTranslate("adminOrders.unassigned")}</div>
+            <div role="cell" data-label={cerigaTranslateLabel('Quantity')}>{cerigaTranslateLabel(quantity(work))}</div>
+            <div role="cell" data-label={cerigaTranslateLabel('Order type')}>{cerigaTranslateLabel(orderType(work))}</div>
+            <div role="cell" data-label={cerigaTranslateLabel('Current stage')}>{cerigaTranslateLabel(stage(work))}{work.reported_delay && work.stage === 'production' && <small>{cerigaTranslate("interface.text_582ec231efa6d312")}</small>}</div>
+            <div role="cell" data-label={cerigaTranslateLabel('Expected completion')}>{formatCompletion(work)}<small className={work.priority === 'overdue' ? 'ops-urgent' : ''}>{deadlineState(work)}</small></div>
+            <div role="cell" data-label={cerigaTranslateLabel('Assigned to')}>{work.staff || cerigaTranslate("adminOrders.unassigned")}</div>
             <div role="cell"><Link to={workPath(work)} className="fh-task-action">{cerigaTranslateLabel(work.action)}<ArrowUpRight size={14} /></Link></div>
           </div>)}
         </div> : <div className="fh-empty ops-empty"><Package size={22} /><h3>{floorFiltered ? cerigaTranslate("common.noOrders") : cerigaTranslate("interface.text_aff3460f7a4e69c5")}</h3>
@@ -220,26 +172,8 @@ export function ManufacturerDashboardView({ data, loading, error, filters, facto
         <Pages label={cerigaTranslate("interface.text_5e1e5b9e25c53c92")} page={filters.page} total={data.floorTotal} size={12} loading={loading} onChange={value => onChange({ page: value, task_page: filters.task_page })} />
       </section>
 
-      <section className="fh-panel ops-section" aria-labelledby="ops-activity">
-        <div className="fh-section-head"><h2 id="ops-activity">{cerigaTranslate("interface.text_08ee9e0b3d0b822f")}</h2><span className="fh-small">{cerigaTranslate("interface.text_f8f03fb441b8b4ae")}</span></div>
-        {data.activity.length ? <ul className="ops-list">{data.activity.map(event => <li key={event.id}>
-          <div className="ops-item"><Link to={orderPath(event.order_id)}><strong>{event.previous && event.next && event.previous !== event.next
-            ? stageLabel(event.previous) + ' → ' + stageLabel(event.next)
-            : event.next ? cerigaTranslate("interface.text_befdaee7275f7ef7",{value0:(stageLabel(event.next))}) : ACTIVITY_LABELS[event.kind] || (event.kind === 'order_completed' ? cerigaTranslate("interface.text_e3ab394408d990a3") : cerigaTranslate("interface.text_00f955c35546e054"))}</strong></Link>
-            <small>{[event.product, orderReference(event.order_id), event.employee].filter(Boolean).join(' · ')}</small></div>
-          <time dateTime={event.at}>{cerigaTranslateLabel(date(event.at, timezone, true))}</time>
-        </li>)}</ul> : <div className="fh-empty ops-empty"><h3>{cerigaTranslate("interface.text_779806c2d55e8a6f")}</h3><p>{cerigaTranslate("interface.text_2778b093856b68ed")}</p></div>}
-      </section>
 
-      {historical && <section className="fh-performance">
-        <div><h2>{cerigaTranslate("interface.text_53db688bb59f22e7")}</h2><p>{cerigaTranslate("interface.text_eb970eb0951c6cde")}{" "}{data.days}{" "}{cerigaTranslate("interface.text_d30107aa1074a8c0")}</p></div>
-        <div className="fh-performance-metrics">
-          <div><span>{cerigaTranslate("manufacturerOrders.completedOrders")}</span><strong>{historical.completed}</strong></div>
-          <div><span>{cerigaTranslate("interface.text_69860d341ddac03c")}</span><strong>{historical.quoteHours === null ? '—' : historical.quoteHours + 'h'}</strong><small>{historical.quoteSamples}{" "}{cerigaTranslate("interface.text_29433d7e23809b21")}</small></div>
-          <div><span>{cerigaTranslate("interface.text_9ef9250c1dcc4245")}</span><strong>{historical.qcFirstReviewed ? percent(historical.qcFirstApproved, historical.qcFirstReviewed) : '—'}</strong>
-            <small>{historical.qcFirstReviewed}{" "}{cerigaTranslate("interface.text_ba72396532f52e14")}{historical.qcFirstReviewed > 0 && historical.qcFirstReviewed < 5 ? cerigaTranslate("interface.text_8ecafb2810cd4d8d") : ''}</small></div>
-        </div>
-      </section>}
+      </>}</div>
     </>}
   </div>;
 }

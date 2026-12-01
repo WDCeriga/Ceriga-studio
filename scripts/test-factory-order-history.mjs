@@ -32,7 +32,9 @@ const assign = async (id,factoryId,kind,units,status='processing') => {
 };
 
 try {
-  // testDatabase loads the current schema; replaying older function definitions would undo later guards.
+  // Replay the latest additive migration twice to verify repeatability without rewriting saved history.
+  const completeSpecsMigration=await fs.readFile('supabase/migrations/20261125060000_complete_order_specifications.sql','utf8');
+  await db.exec(completeSpecsMigration);await db.exec(completeSpecsMigration);
 
   for (const [id,email] of emails) await db.query('insert into auth.users(id,email,email_confirmed_at)values($1,$2,now())',[id,email]);
   await db.query("update profiles set role='manufacturer' where id in ($1,$2)",[factory,second]);
@@ -42,12 +44,13 @@ try {
   assert.deepEqual((await list()).rows,[]);
 
   await as(buyer);
-  const original = await order({fabricType:'Cotton fleece',gsm:320,colorName:'Black',measurements:{sleeve:{value:64,unit:'cm'}},artworkFingerprint:'a'.repeat(64),customSpecification:'Retain exact structured source'});
+  const original = await order({fabricType:'Cotton fleece',gsm:320,colorName:'Black',measurements:{sleeve:{value:64,unit:'cm'}},artworkFingerprint:'a'.repeat(64),customSpecification:'Retain exact structured source',hemType:'ribbed',packagingType:'bag',extraDetails:{neck:'Keep this manufacturing note'},artworkInline:'data:image/png;base64,PRIVATE'});
   await assert.rejects(() => rpc('customer_approve_history_sample',[original.id]),/completed/);
   const path = buyer + '/' + original.id + '/private-name.pdf';
   const mockupPath = buyer + '/' + original.id + '/submitted-mockup.png';
   await rpc('patch_account_order',[original.id,{quote_request:{storagePaths:[path,mockupPath]}}]);
   await assign(original.id,factory,'sample',1,'completed');
+  const fullVersion=(await db.query('select specification from order_specification_versions where order_id=$1 order by version desc limit 1',[original.id])).rows[0].specification;assert.equal(fullVersion.hemType,'ribbed');assert.equal(fullVersion.packagingType,'bag');assert.equal(fullVersion.extraDetails.neck,'Keep this manufacturing note');
 
   await as(buyer);
   const version = await rpc('customer_approve_history_sample',[original.id]);
@@ -70,7 +73,11 @@ try {
   assert.equal(await rpc('customer_order_sample_approval',[original.id]),null);
   await assert.rejects(() => rpc('customer_create_linked_order',[{...base,order_quantities:bulk(10)},original.id,false]),/your production orders/);
 
+  await reset();
+  // Simulate a legacy projection which omitted fields that the source snapshot retained.
+  await db.query("update order_specification_versions set specification=specification-'hemType'-'packagingType'-'extraDetails' where order_id=$1",[original.id]);
   await as(factory);
+  const recovered=await rpc('factory_order_history_detail',[original.id]);assert.equal(recovered.specification.hemType,'ribbed');assert.equal(recovered.specification.packagingType,'bag');assert.equal(recovered.specification.extraDetails.neck,'Keep this manufacturing note');assert.ok(!recovered.specification.artworkInline);
   const result = await list('320 gsm black');
   assert.equal(result.total,3);
   const item = result.rows.find(row=>row.order_id===repeat.id);
@@ -136,6 +143,7 @@ try {
   assert.equal(await rpc('factory_authorize_order_document',[original.id,document.id]),factory);
   assert.doesNotMatch(JSON.stringify(document),/private-name|storage_path/);
   assert.deepEqual(await mockups(original.id,followup.id),[]);
+  assert.equal((await rpc('factory_order_detail_assets',[original.id])).length,1);
   await as(admin);
   await rpc('admin_share_factory_order_document',[original.id,1,'production']);
   await as(factory);
@@ -144,10 +152,22 @@ try {
   assert.notEqual(mockup.document_id,document.id);
   assert.deepEqual(Object.keys(mockup).sort(),['document_id','order_id']);
   assert.equal(await rpc('factory_authorize_order_document',[original.id,mockup.document_id]),factory);
+  const assets = await rpc('factory_order_detail_assets',[original.id]);
+  assert.equal(assets.length,2); assert.ok(assets.some(asset=>asset.id===mockup.document_id&&asset.type==='image/png')); assert.ok(assets.some(asset=>asset.id===document.id&&asset.extension==='pdf'));
+  assert.doesNotMatch(JSON.stringify(assets),/storage_path|private-name|private-id/);
+  await reset();
+  await db.query("update storage.objects set metadata='{\"mimetype\":\"application/pdf\"}' where bucket_id='order-uploads' and name=$1",[path]);
+  await as(factory);
+  const typedAssets = await rpc('factory_order_detail_assets',[original.id]);
+  assert.equal(typedAssets.length,2);
+  assert.ok(typedAssets.some(asset=>asset.id===document.id&&asset.type==='application/pdf'));
+  assert.ok(typedAssets.some(asset=>asset.id===mockup.document_id&&asset.type==='image/png'));
   await as(staff);
   assert.deepEqual(await mockups(original.id),[]);
+  assert.deepEqual(await rpc('factory_order_detail_assets',[original.id]),[]);
   await as(second);
   assert.deepEqual(await mockups(original.id),[]);
+  assert.deepEqual(await rpc('factory_order_detail_assets',[original.id]),[]);
   await assert.rejects(()=>rpc('factory_authorize_order_document',[original.id,document.id]),/denied/);
   await as(admin);
   await rpc('admin_share_factory_order_document',[original.id,0,null]);

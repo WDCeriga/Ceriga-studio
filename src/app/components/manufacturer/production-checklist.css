@@ -1,0 +1,10 @@
+.production-checklist{border:1px solid #e4e4e4;border-radius:8px;background:#fff;color:#222;margin:20px 0;padding:18px;font-size:13px}
+.production-checklist>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.production-checklist h3{font-size:14px;font-weight:600}.production-checklist small{font-size:11px;color:#737373}
+.production-checklist details{border-top:1px solid #ededed}.production-checklist summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;padding:14px 0;font-size:12px;list-style:revert}
+.production-checklist summary span{font-size:11px;color:#777;white-space:nowrap}.production-checklist ul{margin:0;padding:0;list-style:none}
+.production-checklist summary:after{content:'';width:6px;height:6px;border-right:1px solid #777;border-bottom:1px solid #777;transform:rotate(45deg);margin:0 3px 3px 4px;flex:none}.production-checklist details[open]>summary:after{transform:rotate(225deg);margin-top:5px}.production-checklist summary strong{flex:1}
+.production-checklist li label{display:flex;align-items:flex-start;gap:12px;padding:12px 0;cursor:pointer}.production-checklist input{accent-color:#ac2925;width:18px;height:18px;flex:none;margin-top:1px}
+.production-checklist li strong{font-weight:500;display:block}.production-checklist li small{display:block;margin-top:5px;overflow-wrap:anywhere;line-height:1.6}.production-checklist input:disabled{cursor:default}.production-checklist input:focus-visible,.production-checklist summary:focus-visible{outline:2px solid #ac2925;outline-offset:4px}
+.production-checklist .pc-hint{font-size:11px;color:#777;margin:12px 0}.production-checklist .pc-error{color:#a12622}.production-checklist .pc-error button{text-decoration:underline}.production-checklist .pc-history{margin-top:14px}.production-checklist .pc-history li{font-size:11px;color:#666;padding:8px 0}.production-checklist .pc-history time{display:block;color:#888;margin-top:4px}
+@media(max-width:560px){.production-checklist{padding:14px}.production-checklist>header{align-items:flex-start;flex-direction:column}.production-checklist li label{min-height:44px}}

@@ -1,3 +1,4 @@
+import { FactorySettingsSection } from '../../components/manufacturer/FactorySettingsSection';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useFactoryAccess } from '../../contexts/FactoryAccessContext';
@@ -33,7 +34,7 @@ export function ManufacturerFactoryProfile({ embedded = false }: { embedded?: bo
         {credentialsAllowed && <Link to="/manufacturer/settings/profile?view=certifications" aria-current={credentials ? 'page' : undefined}>{cerigaTranslate("interface.text_471502f86c773c59")}</Link>}
       </nav>
       <section aria-label={credentials ? cerigaTranslate("interface.text_d77cd8e4a7154947") : cerigaTranslate("interface.text_e8ddb946bb382eef")}>
-        {credentials ? <ManufacturerVerificationView embedded /> : <FactoryPortfolioPanel embedded />}
+        {credentials ? <><FactorySettingsSection section="certificates" /><details className="ms-advanced"><summary>{cerigaTranslate('manufacturerSettings.verificationHistory')}</summary><div><ManufacturerVerificationView embedded /></div></details></> : <FactoryPortfolioPanel embedded />}
       </section>
     </div>
   );

@@ -8,9 +8,10 @@ type MessageImagePreviewProps = {
   className?: string;
   imageClassName?: string;
   children?: ReactNode;
+  appearance?: 'light' | 'dark';
 };
 
-export function MessageImagePreview({ url, name, className, imageClassName, children }: MessageImagePreviewProps) {
+export function MessageImagePreview({ url, name, className, imageClassName, children, appearance = 'dark' }: MessageImagePreviewProps) {
   useCerigaTranslation();
 
   return (
@@ -27,7 +28,7 @@ export function MessageImagePreview({ url, name, className, imageClassName, chil
       </DialogTrigger>
       <DialogContent
         aria-describedby={undefined}
-        className="max-w-[calc(100vw-1.5rem)] gap-3 border-neutral-700 bg-neutral-950 p-3 text-white sm:max-w-[min(72rem,calc(100vw-3rem))] sm:p-4 [&>button]:bg-neutral-800 [&>button]:p-2 [&>button]:text-white"
+        className={(appearance==='light'?'border-neutral-200 bg-white text-neutral-900 [&>button]:bg-white [&>button]:text-neutral-700 ':'border-neutral-700 bg-neutral-950 text-white [&>button]:bg-neutral-800 [&>button]:text-white ')+"max-w-[calc(100vw-1.5rem)] gap-3 p-3 sm:max-w-[min(72rem,calc(100vw-3rem))] sm:p-4 [&>button]:p-2"}
       >
         <DialogTitle className="min-h-9 break-all pr-12 text-sm leading-normal">{name}</DialogTitle>
         <img src={url} alt={name} className="mx-auto max-h-[75dvh] max-w-full rounded object-contain" />

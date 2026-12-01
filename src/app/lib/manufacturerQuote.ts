@@ -3,6 +3,20 @@ import { getSupabase } from './supabaseClient';
 import type { ManufacturerQuoteTierRow } from './ordersDb';
 import { rowToUserOrder, type OrderRow } from './ordersDb';
 
+export type FactoryQuoteTerms = {orderId:string;factoryId:string;factoryName?:string;at:string;validUntil:string;notes:string};
+export type FactoryQuoteWorkspace = {terms:FactoryQuoteTerms[];drafts:{orderId:string;revision:number}[];today?:string};
+export type FactoryQuotePreview = {options:{id:string;label:string;quantity:number;unitCents:number|null;shippingCents:number|null;days:string}[];currency:import('./currency').Currency;shippingCurrency:import('./currency').Currency;validUntil:string;notes:string};
+export async function loadFactoryQuoteWorkspace(orderId?:string):Promise<FactoryQuoteWorkspace>{
+  const {data,error}=await getSupabase().rpc('factory_quote_workspace',orderId?{p_order:orderId}:{});
+  if(error||!data||!Array.isArray(data.terms)||!Array.isArray(data.drafts))throw new Error(error?.message??'Could not load quotation workspace');
+  return data;
+}
+export async function submitFactoryQuoteWorkspace(orderId:string,tiers:ManufacturerQuoteTierRow[],expected:{at:string|null;status:string},comparison:boolean,terms:{validUntil:string;notes:string}){
+  const {data,error}=await getSupabase().rpc('submit_factory_quote_workspace',{p_order:orderId,p_tiers:tiers,p_expected:expected,p_comparison:comparison,p_terms:terms});
+  if(error||data!==orderId)throw Object.assign(new Error(error?.message??'The database did not confirm quotation submission'),{code:error?.code});
+  window.dispatchEvent(new Event('ceriga-orders-updated'));
+}
+
 export async function fetchComparisonRequests(orderId?: string) {
   const { data, error } = await getSupabase().rpc('factory_comparison_requests', orderId ? { p_order: orderId } : {});
   if (error?.code === 'PGRST202') return [];

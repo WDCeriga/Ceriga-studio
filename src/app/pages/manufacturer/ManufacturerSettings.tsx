@@ -1,3 +1,8 @@
+import { garmentMoqOverridesForProfile } from '../../data/manufacturerGarmentMoqs';
+import { CAPABILITY_GROUPS } from '../../data/manufacturerOnboardingTypes';
+import { normalizeCapabilityName } from '../../data/manufacturerMethodConstraints';
+import { useSettingsDirty } from '../../components/manufacturer/ManufacturerSettingsShell';
+import { FactorySettingsSection } from '../../components/manufacturer/FactorySettingsSection';
 import {FactoryShippingDefaults} from '../../components/manufacturer/FactoryShippingDefaults';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
@@ -36,7 +41,7 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/textarea';
 import { cn } from '../../components/ui/utils';
-import { Link, useLocation, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useParams } from 'react-router';
 import { factoryManagementPages, factoryPageAllowed, useFactoryAccess } from '../../contexts/FactoryAccessContext';
 import { ManufacturerFactoryProfile } from './ManufacturerFactoryProfile';
 import { Sparkles } from 'lucide-react';
@@ -60,6 +65,10 @@ type ProfileDraft = {
   bulkLeadTimeMinDays: string;
   bulkLeadTimeMaxDays: string;
   notes: string;
+  sizeRange: string;
+  supportedOrderTypes: string[];
+  garmentMoqOverrides: Record<string,number>;
+  confirmedGarmentMoqOverrides: string[];
 };
 
 function draftFromWorkspace(ws: FactoryWorkspace): ProfileDraft {
@@ -81,6 +90,7 @@ function draftFromWorkspace(ws: FactoryWorkspace): ProfileDraft {
     bulkLeadTimeMinDays: String(readSavedOnboardingLeadTimes()?.bulkLeadTimeMinDays ?? ''),
     bulkLeadTimeMaxDays: String(readSavedOnboardingLeadTimes()?.bulkLeadTimeMaxDays ?? ''),
     notes: ws.internalNotes,
+    sizeRange: '', supportedOrderTypes: [], garmentMoqOverrides: {}, confirmedGarmentMoqOverrides: [],
   };
 }
 
@@ -120,19 +130,21 @@ function describeChanges(before: ProfileDraft, after: ProfileDraft): string[] {
     if(before[field]!==after[field]) lines.push(field.startsWith('sample')?'Sample lead time':'Bulk lead time');
   }
   if (before.notes !== after.notes) lines.push('Internal ops notes');
+  for(const field of ['sizeRange','supportedOrderTypes','garmentMoqOverrides'] as const)if(JSON.stringify(before[field])!==JSON.stringify(after[field]))lines.push('Production support');
   return lines;
 }
 
 const settingsPages = [
   { id: 'identity', label: 'Identity & contact' },
   { id: 'products', label: 'Products & capabilities' },
-  { id: 'logistics', label: 'Capacity & logistics' },
+  { id: 'logistics', label: 'Capacity & pricing' },
+  { id: 'shipping', label: 'Shipping & logistics' },
   { id: 'production-timeline', label: 'Turnaround timeline' },
   { id: 'preferences', label: 'Preferences' },
   { id: 'profile', label: 'Factory profile' },
 ] as const;
 
-type ProfileSection = 'identity' | 'products' | 'logistics';
+type ProfileSection = 'identity' | 'products' | 'logistics' | 'shipping';
 
 export function ManufacturerSettings() {
   useCerigaTranslation();
@@ -143,38 +155,33 @@ export function ManufacturerSettings() {
   const permissions = access?.permissions ?? [];
   const canManageSettings = !isSupabaseConfigured || permissions.includes('settings');
   const canViewProfile = !isSupabaseConfigured || permissions.includes('portfolio') || permissions.includes('verification');
-  const availablePages = settingsPages.filter(page => page.id === 'profile' ? canViewProfile : canManageSettings);
+  const availablePages = settingsPages.filter(page => page.id === 'preferences' || (page.id === 'profile' ? canViewProfile : canManageSettings));
   const selected = availablePages.find(page => page.id === (section ?? hash.slice(1))) ?? availablePages[0];
   const managementPages = factoryManagementPages.filter(page => !isSupabaseConfigured || factoryPageAllowed(page.path, permissions));
+  if (!section && !hash && selected && selected.id !== 'identity') return <Navigate to={'/manufacturer/settings/' + selected.id} replace />;
+  if (!selected && managementPages.length) return <Navigate to={managementPages[0].path} replace />;
   if (!selected && !managementPages.length) return <p role="alert">{cerigaTranslate("interface.text_26c849b5c3f4397d")}</p>;
 
   const active = selected?.id;
-  const profileSection = active === 'identity' || active === 'products' || active === 'logistics' ? active : undefined;
+  const activeLabel = active === 'logistics' ? 'capacity' : active === 'production-timeline' ? 'timeline' : active || 'identity';
+  const profileSection = active === 'products' || active === 'shipping' ? active : undefined;
   return (
     <div className="factory-home settings-workspace">
       <header className="settings-workspace-heading">
-        <h1><Translate k="nav.settings" /></h1>
-        {canManageSettings && <Link className="settings-onboarding-link" to="/manufacturer/onboarding"><Sparkles size={14} aria-hidden />{cerigaTranslate("interface.text_fd93d8681624eff0")}</Link>}
+        <div><h1>{cerigaTranslate('manufacturerSettings.' + activeLabel)}</h1><p>{cerigaTranslate('manufacturerSettings.' + (active === 'production-timeline' ? 'timeline' : active === 'logistics' ? 'capacity' : active || 'identity') + 'Description')}</p></div>
+
       </header>
-      {!!availablePages.length && <nav className="settings-page-nav" aria-label={cerigaTranslate("interface.text_e26d51d36781ba17")}>
-        {availablePages.map(page => (
-          <Link key={page.id} to={'/manufacturer/settings/' + page.id} aria-current={page.id === active ? 'page' : undefined}>{cerigaTranslateLabel(page.label)}</Link>
-        ))}
-      </nav>}
+      {active === 'identity' && <FactorySettingsSection section="identity" key={(access?.factoryId || '') + ':identity'} />}
+      {active === 'logistics' && <FactorySettingsSection section="capacity" key={(access?.factoryId || '') + ':capacity'} />}
+      {active === 'shipping' && <FactorySettingsSection section="shipping" key={(access?.factoryId || '') + ':shipping'} />}
       {active === 'profile' && <ManufacturerFactoryProfile embedded />}
       {active === 'production-timeline' && <div className="factory-settings settings-timeline"><ProductionTimelineEditor /></div>}
-      {active === 'preferences' && <section className="factory-settings settings-panel settings-preferences" aria-label={cerigaTranslate("interface.text_ed7177cc99ea8daf")}><ManufacturerCurrencySettings embedded /><div className="py-3"><LanguageSelect preference /></div></section>}
-      {canManageSettings && <ManufacturerSettingsEditor section={profileSection} />}
-      {canManageSettings && active==='logistics' && <FactoryShippingDefaults key={access?.factoryId}/> }
-      {!!managementPages.length && <section className="settings-management" aria-labelledby="factory-management">
-        <h2 id="factory-management" className="settings-management-title"><Translate k="manufacturer.management" /></h2>
-        <div className="settings-management-links">
-          {managementPages.map(page => <Link key={page.path} to={page.path} className="settings-management-link">
-            <strong className="settings-management-label">{cerigaTranslateLabel(page.label)} <span aria-hidden="true">↗</span></strong>
-            <span className="settings-management-description">{cerigaTranslateLabel(page.description)}</span>
-          </Link>)}
-        </div>
-      </section>}
+      {active === 'preferences' && <section className="factory-settings settings-panel settings-preferences" aria-label={cerigaTranslate("interface.text_ed7177cc99ea8daf")}><h2>{cerigaTranslate("manufacturerSettings.workspaceDisplay")}</h2><div className="ms-preference-grid"><ManufacturerCurrencySettings embedded /><div><LanguageSelect preference /></div></div></section>}
+
+      {canManageSettings && profileSection && <ManufacturerSettingsEditor key={profileSection} section={profileSection} />}
+      {canManageSettings && active==='shipping' && <FactoryShippingDefaults key={access?.factoryId}/> }
+      {canManageSettings && <details className="ms-advanced"><summary>{cerigaTranslate("interface.text_fd93d8681624eff0")}</summary><div><Link className="settings-onboarding-link" to="/manufacturer/onboarding"><Sparkles size={14} aria-hidden />{cerigaTranslate("interface.text_fd93d8681624eff0")}</Link></div></details>}
+
     </div>
   );
 }
@@ -182,9 +189,9 @@ export function ManufacturerSettings() {
 export function ManufacturerSettingsEditor({ section }: { section?: ProfileSection }) {
   useCerigaTranslation();
 
-  const edited=useRef(false),saveLock=useRef(false);
+  const edited=useRef(false),saveLock=useRef(false),profileRevision=useRef('');
   const [saving,setSaving]=useState(false),[loading,setLoading]=useState(isSupabaseConfigured),[saveError,setSaveError]=useState(''),[loadFailed,setLoadFailed]=useState(false),[reload,setReload]=useState(0);
-  useEffect(()=>{let current=true;if(!isSupabaseConfigured){setLoadFailed(true);setSaveError('Connect to the database to load factory settings.');setLoading(false);return;}setLoading(true);setLoadFailed(false);void (async()=>{try{const {data:{user},error:authError}=await getSupabase().auth.getUser();if(authError||!user)throw Error(authError?.message||'Sign in to load your factory profile');const {data,error}=await getSupabase().rpc('factory_workspace_profile');if(error)throw Error(error.message);if(!data)throw Error('Your factory profile was not returned.');const timings=await loadCustomisationSettingsFromDb();if(current)setSaveError('');if(current&&data&&!edited.current){const next=draftFromWorkspace({...getFactoryWorkspace(),factoryName:data.factory_name,contactName:data.contact_name||'',contactEmail:data.contact_email||user.email||'',contactPhone:data.contact_phone,website:data.website,addressLine:data.address_line,garments:data.garments||[],capabilities:data.capabilities||[],shippingRegions:data.shipping_regions||[],moq:data.moq,monthlyCapacity:data.monthly_capacity,typicalLeadDays:data.typical_lead_days,internalNotes:data.internal_notes||''});for(const field of ['sampleLeadTimeMinDays','sampleLeadTimeMaxDays','bulkLeadTimeMinDays','bulkLeadTimeMaxDays'] as const){if(timings?.[field]!=null)next[field]=String(timings[field]);}setDraft(next);setBaseline(next);}}catch(cause){if(current){setSaveError((cause as Error).message);setLoadFailed(true);};}finally{if(current)setLoading(false);}})();return()=>{current=false;};},[reload]);
+  useEffect(()=>{let current=true;if(!isSupabaseConfigured){setLoadFailed(true);setSaveError('Connect to the database to load factory settings.');setLoading(false);return;}setLoading(true);setLoadFailed(false);void (async()=>{try{const {data:{user},error:authError}=await getSupabase().auth.getUser();if(authError||!user)throw Error(authError?.message||'Sign in to load your factory profile');const {data,error}=await getSupabase().rpc('factory_workspace_profile');if(error)throw Error(error.message);if(!data)throw Error('Your factory profile was not returned.');const timings=await loadCustomisationSettingsFromDb();const {data:extra,error:extraError}=section==='products'?await getSupabase().rpc('factory_settings_section',{p_section:'products'}):{data:null,error:null};if(extraError)throw Error(extraError.message);if(current)setSaveError('');if(current&&data&&!edited.current){profileRevision.current=data.updated_at;const next=draftFromWorkspace({...getFactoryWorkspace(),factoryName:data.factory_name,contactName:data.contact_name||'',contactEmail:data.contact_email||user.email||'',contactPhone:data.contact_phone,website:data.website,addressLine:data.address_line,garments:data.garments||[],capabilities:data.capabilities||[],shippingRegions:data.shipping_regions||[],moq:data.moq,monthlyCapacity:data.monthly_capacity,typicalLeadDays:data.typical_lead_days,internalNotes:data.internal_notes||''});for(const field of ['sampleLeadTimeMinDays','sampleLeadTimeMaxDays','bulkLeadTimeMinDays','bulkLeadTimeMaxDays'] as const){if(timings?.[field]!=null)next[field]=String(timings[field]);}if(extra){next.sizeRange=extra.data.sizeRange||'';next.supportedOrderTypes=extra.data.supportedOrderTypes||[];next.confirmedGarmentMoqOverrides=extra.data.confirmedGarmentMoqOverrides||[];next.garmentMoqOverrides=garmentMoqOverridesForProfile(extra.data);}setDraft(next);setBaseline(next);}}catch(cause){if(current){setSaveError((cause as Error).message);setLoadFailed(true);};}finally{if(current)setLoading(false);}})();return()=>{current=false;};},[reload,section]);
   const [tick, setTick] = useState(0);
   const saved = useMemo(() => getFactoryWorkspace(), [tick]);
   const [draft, setDraft] = useState<ProfileDraft>(() => draftFromWorkspace(getFactoryWorkspace()));
@@ -199,8 +206,10 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
     | null
   >(null);
 
+  useEffect(() => { const reset = () => { setDraft({ ...baseline }); edited.current = false; setSaveError(''); }; window.addEventListener('ceriga-settings-discard', reset); return () => window.removeEventListener('ceriga-settings-discard', reset); }, [baseline]);
   const changeLines = describeChanges(baseline, draft);
   const dirty = changeLines.length > 0;
+  useSettingsDirty('core-profile', dirty || saving);
 
   const patch = <K extends keyof ProfileDraft>(key: K, value: ProfileDraft[K]) => {
     edited.current=true;setDraft((d) => ({ ...d, [key]: value }));
@@ -260,14 +269,15 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
 
   const requestSave = () => {
     if(saving||loading||loadFailed||saveLock.current)return;
-    if (draft.garments.length === 0) {
+    if (section !== 'shipping' && draft.garments.length === 0) {
       toast.error(cerigaTranslate("interface.text_a9c6b603c272b390"));
       return;
     }
-    if (draft.capabilities.length === 0) {
+    if (section !== 'shipping' && draft.capabilities.length === 0) {
       toast.error(cerigaTranslate("interface.text_3ca5f16c205ff79e"));
       return;
     }
+    if(section !== 'products' && section !== 'shipping') {
     if (!draft.factoryName.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.contactEmail.trim())) {
       toast.error(cerigaTranslate("interface.text_74c8a2e9490cd13c"));
       return;
@@ -283,6 +293,7 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
       const maximum=Number(kind==='sample'?draft.sampleLeadTimeMaxDays:draft.bulkLeadTimeMaxDays);
       if(![minimum,maximum].every(value=>Number.isInteger(value)&&value>=1&&value<=3650)||minimum>maximum){toast.error(cerigaTranslate("interface.text_385061c5761e53a9",{value0:(cerigaTranslateLabel(kind))}));return;}
     }
+    }
     if (!dirty) {
       toast.message(cerigaTranslate("interface.text_d608d0f6535490fc"));
       return;
@@ -292,7 +303,16 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
 
   const save = async () => {
     if(saveLock.current||loading||loadFailed)return false;saveLock.current=true;setSaving(true);setSaveError('');
-    try{await saveMyManufacturerProfile({
+    try{
+    if(section === 'products' || section === 'shipping') {
+      const p_data = section === 'products' ? {garments:draft.garments,capabilities:draft.capabilities,sizeRange:draft.sizeRange||'',supportedOrderTypes:draft.supportedOrderTypes||[],garmentMoqOverrides:draft.garmentMoqOverrides||{},confirmedGarmentMoqOverrides:Object.keys(draft.garmentMoqOverrides||{})} : {shippingRegions:draft.regions,notes:draft.notes};
+      const {data,error}=await getSupabase().rpc('factory_update_settings_core',{p_section:section,p_expected:profileRevision.current,p_data});
+      if(error||!data)throw Error(error?.message||'The database did not confirm this action.');
+      profileRevision.current=data.revision;
+      saveCompleteManufacturerProfile({...loadCompleteManufacturerProfile(),...data.profile});
+      window.dispatchEvent(new Event('ceriga-manufacturer-profile-changed'));
+    } else {
+    await saveMyManufacturerProfile({
       factoryName: draft.factoryName.trim(),
       contactName: draft.contactName.trim(),
       contactEmail: draft.contactEmail.trim(),
@@ -309,9 +329,11 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
     });
     const local=loadCompleteManufacturerProfile();
     const remote=await loadCustomisationSettingsFromDb();
+    const {factoryProfile:remoteProfile,...remoteSettings}=remote??{};
     const timings={sampleLeadTimeMinDays:Number(draft.sampleLeadTimeMinDays),sampleLeadTimeMaxDays:Number(draft.sampleLeadTimeMaxDays),bulkLeadTimeMinDays:Number(draft.bulkLeadTimeMinDays),bulkLeadTimeMaxDays:Number(draft.bulkLeadTimeMaxDays)};
-    await saveCustomisationSettingsToDb({...local,...remote,...timings});
+    await saveCustomisationSettingsToDb({...local,...remoteProfile,...remoteSettings,...timings});
     saveCompleteManufacturerProfile({...local,...remote,...timings});
+    }
     const next = {...draft,garments:[...draft.garments],capabilities:[...draft.capabilities],regions:[...draft.regions]};
     setBaseline(next);
     setDraft(next);
@@ -326,8 +348,22 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
     toast.message(cerigaTranslate("interface.text_6fb7a4651054b186"));
   };
 
+  const capabilityOptions = [...new Set([...CAPABILITY_GROUPS.flatMap(group => group.items), ...draft.capabilities])] as FactoryCapability[];
+  const categoryFor = (value: string) => {
+    const group = CAPABILITY_GROUPS.find(group => group.items.some(item => normalizeCapabilityName(item) === normalizeCapabilityName(value)));
+    if (group) return group.category;
+    if (/cut|sew|pattern|sourcing|sample|production/i.test(value)) return 'construction';
+    if (/print|embroid|dtg|dtf|sublimat|transfer/i.test(value)) return 'printing';
+    return 'branding';
+  };
+  function picker<T extends string>(key: string, options: T[], selected: T[], toggle: (value: T) => void) {
+    const values = selected.filter(value => options.includes(value)).map(cerigaTranslateLabel).join(', ');
+    return <div className="ms-picker"><span id={'settings-picker-' + key}>{cerigaTranslate('manufacturerSettings.' + key)}</span><details><summary aria-labelledby={'settings-picker-' + key} title={values}>{values || cerigaTranslate('manufacturerSettings.notSet')}</summary><div>{options.map(value => <button key={value} type="button" aria-pressed={selected.includes(value)} onClick={() => toggle(value)}>{cerigaTranslateLabel(value)}</button>)}</div></details></div>;
+  }
+
   return (
-    <div className="factory-settings space-y-6" hidden={!section && !dirty}>
+    <div className="factory-settings space-y-6" data-settings-section={section} hidden={!section && !dirty}>
+      {(section==='products'||section==='shipping')&&<div className="settings-editor-actions"><button disabled={!dirty||saving||loading||loadFailed} onClick={requestSave}>{saving?cerigaTranslate('common.saving'):section==='shipping'?cerigaTranslate('manufacturerSettings.saveCoverage'):cerigaTranslate('manufacturerSettings.saveChanges')}</button></div>}
 
       {saveError&&(section||dirty)&&<div role='alert' className='rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300'>{cerigaTranslate("interface.text_524c40d1609238a1")}{" "}{cerigaTranslateLabel(saveError)}. {loadFailed?<button onClick={()=>setReload(v=>v+1)}>{cerigaTranslate("interface.text_a187f03ad5d3394b")}</button>:cerigaTranslate("interface.text_b43308d8ddfb6c2c")}</div>}
       {saving&&<p role='status' className='text-sm text-white/60'>{cerigaTranslate("interface.text_7c2122d95e30c191")}</p>}
@@ -446,63 +482,24 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
         </div>
       </section>}
 
-      {section === 'products' && <>
-      <section id="products" className="settings-panel rounded-2xl border border-[#CC2D24]/20 bg-[#111113] p-5 sm:p-6">
-        <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_f9ba8850ed91acf7")}</h2>
-        <p className="mt-1 text-[11px] text-white/40">{cerigaTranslate("interface.text_19fe9115f2fb8a16")}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {ALL_FACTORY_GARMENTS.map((g) => {
-            const on = draft.garments.includes(g);
-            return (
-              <button
-                key={g}
-                aria-pressed={on}
-                type="button"
-                onClick={() => requestToggleGarment(g)}
-                className={cn(
-                  'rounded-lg border px-3 py-1.5 text-[12px] font-medium transition',
-                  on
-                    ? 'border-[#CC2D24]/40 bg-[#CC2D24]/15 text-red-100'
-                    : 'border-[#252528] text-white/40 hover:text-white/70',
-                )}
-              >
-                {g}
-              </button>
-            );
-          })}
+      {section === 'products' && <><section id="products" className="settings-panel">
+        <h2>{cerigaTranslate('manufacturerSettings.garmentMethods')}</h2>
+        <div className="ms-field-grid mt-5">
+          {picker('supportedGarments',[...new Set([...ALL_FACTORY_GARMENTS,...draft.garments])],draft.garments,requestToggleGarment)}
+          {picker('productionMethods',capabilityOptions.filter(value => categoryFor(value) === 'construction'),draft.capabilities,requestToggleCapability)}
+          {picker('decoration',capabilityOptions.filter(value => ['printing','embroidery'].includes(categoryFor(value))),draft.capabilities,requestToggleCapability)}
+          {picker('finishes',capabilityOptions.filter(value => !['construction','printing','embroidery'].includes(categoryFor(value))),draft.capabilities,requestToggleCapability)}
         </div>
-      </section>
-
-      <section className="settings-panel rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
-        <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_9460f16ac9b5171e")}</h2>
-        <p className="mt-1 text-[11px] text-white/40">{cerigaTranslate("interface.text_b6b1016e1b3e1f13")}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {ALL_FACTORY_CAPABILITIES.map((c) => {
-            const on = draft.capabilities.includes(c);
-            return (
-              <button
-                key={c}
-                aria-pressed={on}
-                type="button"
-                onClick={() => requestToggleCapability(c)}
-                className={cn(
-                  'rounded-lg border px-3 py-1.5 text-[12px] font-medium transition',
-                  on
-                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-100'
-                    : 'border-[#252528] text-white/40 hover:text-white/70',
-                )}
-              >
-                {c}
-              </button>
-            );
-          })}
+        <div className="ms-field-grid mt-5">
+          <label htmlFor="settings-size-range">{cerigaTranslate('manufacturerSettings.sizeRange')}<Input id="settings-size-range" value={draft.sizeRange||''} onChange={event=>patch('sizeRange',event.target.value)}/></label>
+          <label htmlFor="settings-order-types">{cerigaTranslate('manufacturerSettings.supportedOrderTypes')}<select id="settings-order-types" value={(draft.supportedOrderTypes||[]).length===2?'sample_bulk':draft.supportedOrderTypes?.[0]||''} onChange={event=>patch('supportedOrderTypes',event.target.value==='sample_bulk'?['sample','bulk']:event.target.value?[event.target.value]:[])}><option value="">{cerigaTranslate('manufacturerSettings.notSet')}</option><option value="sample">{cerigaTranslate('manufacturerSettings.sample')}</option><option value="bulk">{cerigaTranslate('manufacturerSettings.bulk')}</option><option value="sample_bulk">{cerigaTranslate('manufacturerSettings.sampleAndBulk')}</option></select></label>
         </div>
-      </section></>}
+      </section><section className="settings-panel"><h2>{cerigaTranslate('manufacturerSettings.capabilityExceptions')}</h2><p>{cerigaTranslate('manufacturerSettings.exceptionDescription')}</p><details className="ms-exceptions"><summary>{cerigaTranslate('manufacturerSettings.editExceptions')}</summary><div className="ms-field-grid mt-5">{draft.garments.map(garment=><label key={garment}>{cerigaTranslateLabel(garment)}<Input type="number" min="1" step="1" placeholder={cerigaTranslate('manufacturerSettings.defaultMoq')} value={String(draft.garmentMoqOverrides?.[garment]??'')} onChange={event=>{const values={...draft.garmentMoqOverrides};if(event.target.value==='')delete values[garment];else values[garment]=Number(event.target.value);patch('garmentMoqOverrides',values);}}/></label>)}</div></details></section></>}
 
-      {section === 'logistics' && <section id="logistics" className="settings-panel rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
-        <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_2a49d131739d2809")}</h2>
-        <p className="mt-1 text-[11px] text-white/40">{cerigaTranslate("interface.text_dca948dc0b799f0e")}</p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      {(section === 'logistics' || section === 'shipping') && <section id="logistics" className="settings-panel rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
+        <h2 className="text-sm font-semibold text-white">{section === 'shipping' ? cerigaTranslate('manufacturerSettings.shippingCoverage') : cerigaTranslate("interface.text_2a49d131739d2809")}</h2>
+        <p hidden={section === 'shipping'} className="mt-1 text-[11px] text-white/40">{cerigaTranslate("interface.text_dca948dc0b799f0e")}</p>
+        <div hidden={section === 'shipping'} className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="settings-moq" className="text-white/45">{cerigaTranslate("interface.text_a2a2e049c2d6dafa")}</Label>
             <Input
@@ -523,7 +520,7 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
           </div>
 
         </div>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <div hidden={section === 'shipping'} className="mt-5 grid gap-4 sm:grid-cols-2">
           {(['sample','bulk'] as const).map(kind=><fieldset key={kind} className="rounded-xl border border-white/10 p-4">
             <legend className="px-2 text-sm font-medium text-white">{kind==='sample'?cerigaTranslate("interface.text_dcba673b75bd2fc9"):cerigaTranslate("interface.text_ee922cfee290b84e")}</legend>
             <div className="grid grid-cols-2 gap-3">{(kind==='sample'?['sampleLeadTimeMinDays','sampleLeadTimeMaxDays'] as const:['bulkLeadTimeMinDays','bulkLeadTimeMaxDays'] as const).map((field,index)=><div key={field}>
@@ -532,7 +529,7 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
             </div>)}</div>
           </fieldset>)}
         </div>
-        <p className="mt-2 text-xs text-white/40">{cerigaTranslate("interface.text_eb92c46d74d11a61")}</p>
+        <p hidden={section === 'shipping'} className="mt-2 text-xs text-white/40">{cerigaTranslate("interface.text_eb92c46d74d11a61")}</p>
         <div className="mt-5">
           <Label className="text-white/45">{cerigaTranslate("interface.text_672e7f6c22947b61")}</Label>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -585,12 +582,12 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
             disabled={!dirty||saving||loading||loadFailed}
             onClick={() => setDiscardConfirmOpen(true)}
           >{cerigaTranslate("interface.text_eb1a70e39274bb76")}</Button>
-          <Button
+          {section!=='products'&&section!=='shipping'&&<Button
             size="sm"
             className="bg-[#CC2D24] text-white hover:bg-[#CC2D24]/90"
             disabled={!dirty}
             onClick={requestSave}
-          >{cerigaTranslate("interface.text_0c8209e72ec87d9d")}</Button>
+          >{cerigaTranslate("interface.text_0c8209e72ec87d9d")}</Button>}
         </div>
       </div>}
 

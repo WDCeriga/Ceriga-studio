@@ -1,7 +1,7 @@
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Package, RefreshCw, Search, Shirt, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Package, RefreshCw, Search, Shirt, SlidersHorizontal } from 'lucide-react';
 import { useFactoryAccess } from '../../contexts/FactoryAccessContext';
 import { manufacturerOrderState, orderGroups } from '../../lib/manufacturerOrderView';
 import { getSupabase } from '../../lib/supabaseClient';
@@ -9,6 +9,7 @@ import { clientLink, historyDate, orderLink, orderReference, runLabels, stageLab
 import '../dashboard/manufacturer-dashboard.css';
 import './manufacturer-orders.css';
 import './factory-order-history.css';
+import './manufacturer-orders-redesign.css';
 
 function stage(row: HistoryOrder) {
   const state = manufacturerOrderState({
@@ -24,6 +25,7 @@ function stage(row: HistoryOrder) {
 export function GarmentThumbnail({ orderId, factoryId, documentId }: { orderId: string; factoryId: string; documentId?: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
+    setUrl('');
     if (!documentId) return;
     let active = true;
     let objectUrl: string | undefined;
@@ -49,7 +51,7 @@ function OrderRow({ row, permissions, factoryId, mockup, showClient }: { row: Hi
 
   const current = stage(row);
   const canAct = permissions.includes(current.permission);
-  const href = canAct ? current.href : orderLink(row.order_id);
+  const href = showClient ? orderLink(row.order_id) : canAct ? current.href : orderLink(row.order_id);
   const specs = [row.fabric, row.gsm && row.gsm + ' GSM', row.colour].filter(Boolean).join(' · ');
   const quantity = row.units ? row.units + ' units' : row.run_type === 'options' ? 'Multiple quote options' : 'Quantity to confirm';
   const finished = row.order_group === 'completed' || row.order_group === 'declined';
@@ -69,13 +71,17 @@ function OrderRow({ row, permissions, factoryId, mockup, showClient }: { row: Hi
     <div className="history-run"><span>{cerigaTranslateLabel(runLabels[row.run_type] ?? runLabels.unclassified)}</span><small>{quantity}</small></div>
     <div className="history-stage">
       <span className="history-stage-name"><i aria-hidden data-attention={row.action_required || row.delayed}/>{cerigaTranslateLabel(current.label)}</span>
-      <small className={row.delayed ? 'history-delayed' : undefined}>
+      {!showClient && <small className={row.delayed ? 'history-delayed' : undefined}>
         {row.delayed ? cerigaTranslate("interface.text_b3f16bec20d172a9") : ''}{row.due_date ? cerigaTranslate("interface.text_d2cccdf0dac47bca",{value0:(historyDate(row.due_date))}) : finished ? historyDate(row.created_at) : cerigaTranslate("interface.text_295520fc0f054b1a")}
-      </small>
+      </small>}
     </div>
+    {showClient && <div className={'history-due'+(row.delayed?' history-delayed':'')}>
+      {row.due_date ? historyDate(row.due_date) : cerigaTranslate("interface.text_295520fc0f054b1a")}
+      {row.delayed && <small>{cerigaTranslate("interface.text_b3f16bec20d172a9").replace(/[·\s]+$/,'')}</small>}
+    </div>}
     <div className="history-next">
-      <Link className={row.action_required && canAct ? 'history-action history-action-priority' : 'history-action'} to={href}>
-        {canAct ? current.action : cerigaTranslate("orders.view")}<ArrowUpRight size={14} aria-hidden/>
+      <Link className={!showClient && row.action_required && canAct ? 'history-action history-action-priority' : 'history-action'} to={href}>
+        {showClient || !canAct ? cerigaTranslate("orders.view") : cerigaTranslateLabel(current.action)}<ArrowUpRight size={14} aria-hidden/>
       </Link>
       {row.previous_order && <Link className="history-previous" to={orderLink(row.previous_order)}>{cerigaTranslate("common.previous")}{" "}{orderReference(row.previous_order)}</Link>}
     </div>
@@ -101,7 +107,6 @@ function OrderList({ customer }: { customer?: string }) {
   );
   const mockupByOrder = new Map(mockups?.map(row => [row.order_id, row.document_id]));
   const change = (key: keyof typeof query, value: string | number) => setQuery(previous => ({ ...previous, p_page: 1, [key]: value }));
-  const reset = () => setQuery({ ...defaults });
   const activeFilters = extraFilters.filter(key => query[key] !== defaults[key]).length;
   const filtered = Boolean(query.p_search.trim() || activeFilters || query.p_group !== 'all');
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / 24));
@@ -112,19 +117,19 @@ function OrderList({ customer }: { customer?: string }) {
   const firstOrder = (query.p_page - 1) * 24 + 1;
   const lastOrder = Math.min(query.p_page * 24, orderCount);
 
-  return <div className="factory-home factory-orders factory-history" data-client-history={Boolean(customer)}>
+  return <div className={'factory-home factory-orders factory-history'+(!customer?' manufacturer-orders-redesign':'')} data-client-history={Boolean(customer)}>
     {customer && <Link className="history-back" to="/manufacturer/orders"><ArrowLeft size={15} aria-hidden/>{" "}{cerigaTranslate("orders.all")}</Link>}
     <header className="history-heading">
       <div>
         <p className="history-eyebrow">{customer ? cerigaTranslate("interface.text_69dd565a178ef4c3") : cerigaTranslate("interface.text_c46143a78610bd2d")}</p>
         <h1>{customer ? cerigaTranslate("interface.text_3528b04087c15a8d",{value0:(customer)}) : cerigaTranslate("nav.orders")}</h1>
-        <p className="history-subtitle">{customer
+        {customer && <p className="history-subtitle">{customer
           ? counts?.returning ? cerigaTranslate("interface.text_53d33e1899adb463") : cerigaTranslate("interface.text_87aea38dcdb4c323")
-          : cerigaTranslate("interface.text_a0a3d8b6d8b9a727")}</p>
+          : cerigaTranslate("interface.text_a0a3d8b6d8b9a727")}</p>}
       </div>
       <div className="history-heading-actions">
         {!customer && access?.permissions.includes('quote') && <Link className="history-action history-action-primary" to="/manufacturer/quotations">{cerigaTranslate("manufacturerOrders.quoteAction")}{" "}<ArrowUpRight size={15} aria-hidden/></Link>}
-        {access?.factoryId && <button className="history-action history-icon-button" type="button" disabled={loading} onClick={refresh} aria-label={cerigaTranslate("manufacturerOrders.refreshOrders")} title={cerigaTranslate("manufacturerOrders.refreshOrders")}><RefreshCw size={16} aria-hidden/></button>}
+        {customer && access?.factoryId && <button className="history-action history-icon-button" type="button" disabled={loading} onClick={refresh} aria-label={cerigaTranslate("manufacturerOrders.refreshOrders")} title={cerigaTranslate("manufacturerOrders.refreshOrders")}><RefreshCw size={16} aria-hidden/></button>}
       </div>
     </header>
 
@@ -154,19 +159,17 @@ function OrderList({ customer }: { customer?: string }) {
               <label>{cerigaTranslate("orders.status")}<select value={query.p_status} onChange={event => change('p_status',event.target.value)}><option value="all">{cerigaTranslate("interface.text_8ee57323a6f24cc7")}</option><option value="active">{cerigaTranslate("interface.text_6db3e14682d759f4")}</option><option value="completed">{cerigaTranslate("orders.completed")}</option><option value="delayed">{cerigaTranslate("interface.text_a5c19c9f134a8c6a")}</option><option value="action">{cerigaTranslate("manufacturerOrders.attention")}</option></select></label>
               <label>{cerigaTranslate("interface.text_eb38f68738f5c1e5")}<input type="date" value={query.p_due_before} onChange={event => change('p_due_before',event.target.value)}/></label>
           </div>
-          {filtered && <button type="button" className="history-reset" onClick={reset}><X size={14} aria-hidden/>{" "}{cerigaTranslate("orders.clear")}</button>}
         </section>
 
-        <div aria-busy={loading}>
+        <div className="history-results" aria-busy={loading}>
           {error ? <div role="alert" className="history-empty history-error"><strong>{cerigaTranslate("interface.text_38fd372659006439")}</strong><p>{cerigaTranslate("interface.text_d73a9d4ab7c6b47b")}</p><button className="history-action" type="button" onClick={refresh}>{cerigaTranslate("common.retry")}</button></div>
             : loading ? <div role="status" className="history-empty"><p>{cerigaTranslate("adminOrders.loading")}</p></div>
             : data?.rows.length ? <div className="history-list">
-              <div className="history-list-head" aria-hidden><span>{cerigaTranslate("adminOrders.order")}</span>{!customer && <span>{cerigaTranslate("interface.text_0c77fe09ab336a3e")}</span>}<span>{cerigaTranslate("interface.text_3cd6b982dacc0ea5")}</span><span>{cerigaTranslate("interface.text_de838855e4a6e04e")}</span><span>{cerigaTranslate("orders.nextStep")}</span></div>
+              <div className="history-list-head" aria-hidden><span>{cerigaTranslate("adminOrders.order")}</span>{!customer && <span>{cerigaTranslate("interface.text_0c77fe09ab336a3e")}</span>}<span>{cerigaTranslate("interface.text_3cd6b982dacc0ea5")}</span><span>{cerigaTranslate("interface.text_de838855e4a6e04e")}</span>{!customer && <span>{cerigaTranslate("interface.text_e1cb6d30fa3f17ee")}</span>}<span>{cerigaTranslate("orders.nextStep")}</span></div>
               <ul>{data.rows.map(row => <OrderRow key={row.order_id} row={row} showClient={!customer} permissions={access?.permissions ?? []} factoryId={access?.factoryId ?? ''} mockup={mockupByOrder.get(row.order_id)}/>)}</ul>
             </div>
-            : <div className="history-empty"><Package size={23} aria-hidden/><strong>{filtered ? cerigaTranslate("common.noOrders") : cerigaTranslate("interface.text_104b6eb41be38459")}</strong>
+            : <div className="history-empty history-empty-state"><Package size={23} aria-hidden/><strong>{filtered ? cerigaTranslate("common.noOrders") : cerigaTranslate("interface.text_104b6eb41be38459")}</strong>
               <p>{filtered ? cerigaTranslate("interface.text_88d56d0d37144cc4") : customer ? cerigaTranslate("interface.text_04cfc791bbf0831d") : cerigaTranslate("interface.text_9e4f6e2ff2bda3a2")}</p>
-              {filtered && !customer && <button className="history-action" type="button" onClick={reset}>{cerigaTranslate("orders.clear")}</button>}
             </div>}
         </div>
         {((data && orderCount > 0) || query.p_page > 1) && <footer className="history-pagination">

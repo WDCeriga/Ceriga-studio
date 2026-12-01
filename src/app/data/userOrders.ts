@@ -8,6 +8,7 @@ import {
   listOrders as listOrdersDb,
   patchOrder as patchOrderDb,
   uploadOrderFiles,
+  copyOrderFiles,
 } from '../lib/ordersDb';
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import type { OrderDeliveryInfo } from './orderDelivery';
@@ -113,6 +114,7 @@ export type UserOrder = {
     };
   };
   specifications?: {
+    [key:string]:unknown;
     requiredCapabilities?: string[];
     measurements?: Record<string, Record<string, string>>;
     artworkFingerprint?: string;
@@ -418,8 +420,8 @@ export async function createOrderFromSubmit(input: {
   }
 
   // Initial attachments are ready before INSERT and automatic assignment.
-  const orderId = input.files?.length ? crypto.randomUUID() : undefined;
-  const uploaded = orderId ? await uploadOrderFiles(orderId, input.files!) : [];
+  const orderId = input.files?.length||input.referenceUploads?.length ? crypto.randomUUID() : undefined;
+  const uploaded = orderId ? [...await uploadOrderFiles(orderId,input.files??[]),...await copyOrderFiles(orderId,input.referenceUploads??[])] : [];
   const order = await insertOrderDb({
     id: orderId,
     sourceOrderId: input.sourceOrderId,

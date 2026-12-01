@@ -18,7 +18,7 @@ export const GARMENT_DEFAULTS: Record<GarmentCategory, Suggestions> = {
     minGsm: 280, maxGsm: 450,
   },
   'T-shirts': {
-    styles: ['Regular fit', 'Oversized', 'Boxy fit', 'Slim fit', 'Crewneck', 'Short sleeve'],
+    styles: ['Regular fit', 'Relaxed fit', 'Oversized', 'Boxy fit', 'Slim fit', 'Crewneck', 'Short sleeve'],
     materials: ['Cotton (100%)', 'Cotton / Poly blends', 'Single Jersey'],
     constructionDetails: ['Cut and sew', 'Ribbed neckband', 'Overlocked seams', 'Twin-needle hems'],
     minGsm: 140, maxGsm: 260,

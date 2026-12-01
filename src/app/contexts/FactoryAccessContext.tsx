@@ -20,11 +20,12 @@ export const factoryManagementPages = [
 
 export function factoryPageAllowed(path: string, permissions: string[]) {
   const page = path.replace(/\/$/, '');
+  if (page === '/manufacturer/settings/preferences') return true;
   const canViewProfile = permissions.includes('portfolio') || permissions.includes('verification');
   if (['/manufacturer/settings/profile', '/manufacturer/portfolio', '/manufacturer/verification'].includes(page)) {
     return canViewProfile;
   }
-  if (page === '/manufacturer/settings') return permissions.includes('settings') || canViewProfile ||
+  if (page === '/manufacturer/settings') return permissions.length > 0 || permissions.includes('settings') || canViewProfile ||
     factoryManagementPages.some(item => permissions.includes(factoryPagePermission(item.path)));
   return permissions.includes(factoryPagePermission(page));
 }

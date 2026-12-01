@@ -46,7 +46,7 @@ export async function loadCustomisationSettingsFromDb(client = isSupabaseConfigu
   }
   const {data:core,error:coreError}=await client.rpc('factory_workspace_profile');
   if(coreError)throw syncError(coreError);
-  return {...toCustomisationSettings(settings),factoryProfile:core?.profile_details||{}};
+  return {...toCustomisationSettings(settings),factoryProfile:Object.fromEntries(Object.entries(core?.profile_details||{}).filter(([key])=>key!=='factoryProfile'))};
 }
 
 // Serialize autosaves so a slower earlier write cannot replace a newer draft.
@@ -58,7 +58,7 @@ export function saveCustomisationSettingsToDb(profile: CustomisationSettings, cl
   const operation = pendingSave.catch(() => undefined).then(async () => {
     const { data: { user }, error: authError } = await authentication;
     if (authError || !user) throw syncError(authError ?? { message: 'Sign in to sync manufacturer settings.' });
-    if('factoryName'in profile&&typeof client.rpc==='function'){const {error:profileError}=await client.rpc('save_manufacturer_profile',{p_profile:profile,p_complete:false});if(profileError)throw syncError(profileError);}
+    if('factoryName'in profile&&typeof client.rpc==='function'){const {error:profileError}=await client.rpc('save_manufacturer_profile',{p_profile:Object.fromEntries(Object.entries(profile).filter(([key])=>!['factoryProfile','portfolio','verification','pricing','status','commission_plan_id','userId'].includes(key))),p_complete:false});if(profileError)throw syncError(profileError);}
     const { error } = await client.rpc('save_factory_operational_settings',{p_settings:settings});
     if (error) throw syncError(error);
   });

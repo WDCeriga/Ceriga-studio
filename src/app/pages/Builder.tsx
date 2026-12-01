@@ -1,3 +1,5 @@
+import {builderOrderSnapshot,builderArtworkFiles} from '../lib/builderOrderSnapshot';
+import {uploadOrderFiles} from '../lib/ordersDb';
 import { translateProjectTitle } from '../i18n/i18n';
 import { formatQuantityLine as cerigaQuantityLine } from '../i18n/i18n';
 import { activeLocale as cerigaLocale } from '../i18n/i18n';
@@ -195,7 +197,8 @@ type DetailKey =
   | 'hem'
   | 'pockets';
 
-interface BuilderState {
+export interface BuilderState {
+  referenceUploads?: {path:string;name:string}[];
   productId: string;
   garmentType: GarmentType;
   fit?: string;
@@ -506,6 +509,9 @@ export function Builder() {
   );
   const [showFront, setShowFront] = useState(true);
   const [saving, setSaving] = useState(false);
+  const orderPreparationLock = useRef(false);
+  const referenceUploadPending = useRef(false);
+  const [preparingOrder,setPreparingOrder]=useState(false);
   const [projectName, setProjectName] = useState(repeatOrder?.name || product?.name || 'Untitled Project');
   const [isEditingName, setIsEditingName] = useState(false);
   const [showExtraDetails, setShowExtraDetails] = useState(false);
@@ -1450,28 +1456,12 @@ export function Builder() {
     setVisitedSteps((prev) => Array.from(new Set([...prev, ...visibleUpTo, stepId])));
   };
 
-  const orderSpecifications = () => ({
-    fit: state.fit,
-    fabricType: state.fabricType,
-    gsm: Number(state.gsm) || undefined,
-    color: state.colors[0]?.hex,
-    colorName: state.colors[0]?.pantone,
-    colours: state.colors,
-    measurements: state.measurements,
-    neckType: state.neckType,
-    sleeveType: state.sleeveType,
-    sleeveLength: state.sleeveLength,
-    constructionDetails: [
-      state.hemType && state.hemType + ' hem', state.cuffType && state.cuffType + ' cuffs',
-      state.pocketType && state.pocketType !== 'none' ? state.pocketType + ' pocket' : undefined,
-      state.zipType && state.zipType !== 'none' ? state.zipType + ' zip' : undefined,
-      state.fadingType, state.stitchingType,
-    ].filter((value): value is string => Boolean(value) && value !== 'none'),
-    requiredCapabilities: [...new Set(state.prints.map(layer => layer.printMethod ?? DEFAULT_PRINT_METHOD).filter((value): value is string => Boolean(value)))],
-    decoration: state.prints.map(({type,printMethod,width,height,rotation}) => ({type,method:printMethod,width,height,rotation})),
-  });
+  const orderSpecifications = () => builderOrderSnapshot(state,DEFAULT_PRINT_METHOD);
 
   const continueToOrderDelivery = async () => {
+    if(orderPreparationLock.current)return;
+    if(referenceUploadPending.current){toast.error(cerigaTranslate('common.saving'));return;}
+    if(state.referenceUploadFileNames&&!state.referenceUploads?.length){toast.error(cerigaTranslate('orderSpecification.reattachReferences'));return;}
     // Ordering is an explicit production intent, independent of the design entry point.
     const productionQuantities = setOrderMode(state.orderQuantities, 'custom_clothing');
     const quantityError = quantityValidationMessage(productionQuantities);
@@ -1479,6 +1469,8 @@ export function Builder() {
       toast.error(cerigaTranslateLabel(quantityError));
       return;
     }
+    orderPreparationLock.current=true;
+    setPreparingOrder(true);
     const artwork = [state.prints, state.labels, state.packaging];
     let artworkFingerprint: string | undefined;
     if (window.crypto.subtle && artwork.flat().every(layer => layer.type === 'text' || layer.content.startsWith('data:'))) {
@@ -1491,13 +1483,23 @@ export function Builder() {
       } catch { /* The comparison will require manual review. */ }
     }
     let mockup: Blob | undefined;
+    let orderFiles:File[]=[];
     {
       try {
         const { renderPrintFrontPng } = await import('../lib/techPackRasterize');
         const png = await renderPrintFrontPng({ ...state, baseColor: primaryColor }, 480);
         if (png) mockup = await (await fetch(png)).blob();
+        orderFiles=await builderArtworkFiles(state);
+        const {buildTechPackData}=await import('../lib/techPackData');
+        const {buildTechPackPdf,resolveTechPackImages}=await import('../lib/techPackPdf');
+        const snapshot=orderSpecifications();
+        const pack=buildTechPackData({...state,measurements:snapshot.measurements??{}},{projectName:projectName||product?.name||'Garment'});
+        const pdf=buildTechPackPdf(pack,{images:await resolveTechPackImages(pack)});
+        orderFiles.push(new File([pdf.blob],'submitted-tech-pack.pdf',{type:'application/pdf'}));
       } catch {
-        toast.error(cerigaTranslate("interface.text_37f11e44e286653c"));
+        orderPreparationLock.current=false;
+        setPreparingOrder(false);
+        toast.error(cerigaTranslate('orderSpecification.prepareError'));
         return;
       }
     }
@@ -1505,6 +1507,8 @@ export function Builder() {
       state: {
         sourceOrderId: repeatOrder?.id,
         mockup,
+        orderFiles,
+        referenceUploads:state.referenceUploads,
         productId,
         productName: repeatOrder?.name ?? product?.name ?? 'Studio project',
         garmentType: state.garmentType,
@@ -1514,6 +1518,8 @@ export function Builder() {
         from: 'builder',
       },
     });
+    orderPreparationLock.current=false;
+    setPreparingOrder(false);
   };
 
   const handleNext = () => {
@@ -2613,6 +2619,7 @@ export function Builder() {
         if (techpackSpecFlow) {
           return (
             <TechPackReferenceUpload
+              onFilesChange={async files=>{referenceUploadPending.current=true;try{const uploaded=await uploadOrderFiles(crypto.randomUUID(),files);setState(previous=>({...previous,referenceUploads:uploaded,referenceUploadFileNames:uploaded.map(file=>file.name).join(', ')}));}finally{referenceUploadPending.current=false;}}}
               fileNamesText={state.referenceUploadFileNames ?? ''}
               notes={state.extraDetails.referenceUploadNotes ?? ''}
               onFileNamesChange={(names) =>
@@ -3121,7 +3128,7 @@ export function Builder() {
           <Button
             variant="outline"
             onClick={handleBack}
-            disabled={currentStep === firstBuilderNavStepId}
+            disabled={preparingOrder || currentStep === firstBuilderNavStepId}
             className={cn(
               'h-9 flex-1 rounded-xl border-[#3A3A40] bg-white/[0.04] text-[11px] font-semibold !text-white hover:bg-white/10 disabled:opacity-30',
               isPhone && 'min-h-11',
@@ -3130,12 +3137,13 @@ export function Builder() {
             <ChevronLeft className="mr-0.5 h-4 w-4" />{cerigaTranslate("common.back")}</Button>
           <Button
             onClick={handleNext}
+            disabled={preparingOrder}
             className={cn(
               'h-9 flex-1 rounded-xl bg-[#CC2D24] text-[11px] font-semibold hover:bg-[#CC2D24]/90',
               isPhone && 'min-h-11',
             )}
           >
-            {currentStep === 13 ? cerigaTranslate("interface.text_4447a75ea4e64106") : cerigaTranslate("interface.text_31fbef162594de01")}
+            {preparingOrder?cerigaTranslate('common.loading'):currentStep === 13 ? cerigaTranslate("interface.text_4447a75ea4e64106") : cerigaTranslate("interface.text_31fbef162594de01")}
             <ChevronRight className="ml-0.5 h-4 w-4" />
           </Button>
         </div>

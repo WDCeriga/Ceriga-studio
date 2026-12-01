@@ -1,3 +1,4 @@
+import {ManufacturerQuotationTerms} from '../../components/superadmin/ManufacturerQuotationTerms';
 import {InternalWorkPanel} from '../../components/superadmin/InternalWorkPanel';
 import { formatQuantityLine as cerigaQuantityLine } from '../../i18n/i18n';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
@@ -1288,6 +1289,7 @@ function CustomClothingOrderDetail({
               </div>
             ) : null}
 
+            <ManufacturerQuotationTerms orderId={order.id}/>
             {canPrepareQuote&&<FreightReview orderId={order.id} onReady={setShippingReady}/>}
             {!canPrepareQuote&&<details className="od-shipping-audit"><summary>{cerigaTranslate("interface.text_d8fd290490b326d9")}</summary><FreightReview orderId={order.id}/></details>}
             {!pricingLocked&&<FreightTotalPreview orderId={order.id} prices={()=>parseTierFinals()?.map(r=>({id:r.id,cents:r.cents,...r.charges}))||null}/>}

@@ -112,6 +112,8 @@ export default function Delivery() {
             orderIntent?: 'production';
             sourceOrderId?: string;
             mockup?: Blob;
+            orderFiles?:File[];
+            referenceUploads?:{path:string;name:string}[];
             useApprovedSample?: boolean;
             productId?: string;
             productName?: string;
@@ -185,7 +187,8 @@ export default function Delivery() {
         orderQuantities: isProductionOrder && st?.orderQuantities
           ? setOrderMode(st.orderQuantities, 'custom_clothing') : st?.orderQuantities,
         specifications: st?.specifications,
-        files: st?.mockup ? [new File([st.mockup], 'submitted-mockup.png', { type: 'image/png' })] : undefined,
+        files: [...(st?.orderFiles??[]),...(st?.mockup?[new File([st.mockup], 'submitted-mockup.png', { type: 'image/png' })]:[])],
+        referenceUploads:st?.referenceUploads,
         contactName: `${delivery.firstName} ${delivery.lastName}`.trim(),
         contactEmail: delivery.email,
         contactPhone: delivery.phone,

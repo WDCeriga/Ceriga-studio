@@ -102,10 +102,11 @@ export function ManufacturerOnboarding() {
       syncReady.current = { methods: methodsResult.status === 'fulfilled', pricing: pricingResult.status === 'fulfilled' };
       const remote = methodsResult.status === 'fulfilled' ? methodsResult.value : null;
       const remotePricing = pricingResult.status === 'fulfilled' ? pricingResult.value : null;
+      const {factoryProfile:remoteProfile,...remoteSettings}=remote??{};
       const local = profileRef.current;
-      const profileBase=remote?.factoryProfile&&(!local.updatedAt||String(remote.factoryProfile.updatedAt||'')>local.updatedAt)?{...local,...remote.factoryProfile}:local;
+      const profileBase=remoteProfile&&(!local.updatedAt||String(remoteProfile.updatedAt||'')>local.updatedAt)?{...local,...remoteProfile}:local;
       let merged = remote && (!local.customisationUpdatedAt || remote.customisationUpdatedAt! > local.customisationUpdatedAt)
-        ? { ...profileBase, ...remote } : profileBase;
+        ? { ...profileBase, ...remoteSettings } : profileBase;
       if (remotePricing) merged = { ...merged, pricing: remotePricing };
       merged = withConfiguredShippingMethods(merged);
       profileRef.current = merged;

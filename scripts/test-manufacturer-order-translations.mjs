@@ -39,7 +39,7 @@ for(const language of ['en','zh-CN','tr','pt','es','fr']){
   await i18n.changeLanguage(language);
   const dictionary=i18n.getResourceBundle(language,'translation');
   const html=render({});
-  for(const key of ['introQuotes','newRequests','feedback','sortDue','attention','quoteFooter','autoUpdates','quotePlaceholder']) assert.ok(html.includes(dictionary.manufacturerOrders[key]),language+' '+key);
+  for(const key of ['introQuotes','sortDue','attention','quoteFooter','autoUpdates','quotePlaceholder']) assert.ok(html.includes(dictionary.manufacturerOrders[key]),language+' '+key);
   assert.ok(html.includes(props.orders[0].productName));
   const empty=render({orders:[]});
   assert.ok(empty.includes(dictionary.manufacturerOrders.emptyQuotes));

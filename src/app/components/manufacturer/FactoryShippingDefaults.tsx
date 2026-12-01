@@ -1,3 +1,4 @@
+import { useSettingsDirty } from './ManufacturerSettingsShell';
 import {useEffect,useRef,useState} from 'react';
 import {useCerigaTranslation} from '../../i18n/i18n';
 import {getSupabase} from '../../lib/supabaseClient';
@@ -25,6 +26,7 @@ export function FactoryShippingDefaults(){
   }catch(e){setError(e instanceof Error?e.message:'The request could not be completed.');}finally{lock.current=false;setBusy(false);}
  };
  const dirty=Boolean(draft&&saved&&JSON.stringify(draft)!==JSON.stringify(saved));
+ useSettingsDirty('shipping-providers', dirty || busy);
  return <details id="shipping-defaults" className="factory-shipping-defaults" open={typeof window!=='undefined'&&window.location?.hash==='#shipping-defaults'?true:undefined}>
   <summary>{t('workflow.shippingDefaults')}</summary>
   {error&&<p role="alert">{label(error)}</p>}

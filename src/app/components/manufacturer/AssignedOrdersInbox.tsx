@@ -52,6 +52,7 @@ export function useAssignedOrders(quotationOnly = false) {
     loading: loading || (!error && loadedFactory.current !== access?.factoryId),
     error,
     permissions: access?.permissions || [],
+    factoryId: access?.factoryId,
     onRefresh: () => { setLoading(true); setRetry(value => value + 1); },
   };
 }

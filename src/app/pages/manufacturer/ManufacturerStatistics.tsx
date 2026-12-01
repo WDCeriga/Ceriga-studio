@@ -1,2 +1,2 @@
-import {ManufacturerStatisticsView} from '../../components/manufacturer/ManufacturerStatisticsView';
-export function ManufacturerStatistics(){return <ManufacturerStatisticsView/>;}
+import {ManufacturerStatisticsFigmaView} from '../../components/manufacturer/ManufacturerStatisticsFigmaView';
+export function ManufacturerStatistics(){return <ManufacturerStatisticsFigmaView/>;}

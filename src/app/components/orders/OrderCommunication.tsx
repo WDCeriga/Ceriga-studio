@@ -186,7 +186,7 @@ function Composer({ scope, request, send, onCancel, id, production = false }: { 
   </form>;
 }
 
-export function OrderCommunication({ orderId, scope, onChange, production = false,readOnly=false }: { orderId: string; scope: Scope; onChange?: () => void; production?: boolean;readOnly?:boolean }) {
+export function OrderCommunication({ orderId, scope, onChange, production = false,readOnly=false, composeRequest = 0, hideTitle = false }: { orderId: string; scope: Scope; onChange?: () => void; production?: boolean;readOnly?:boolean; composeRequest?: number; hideTitle?: boolean }) {
   
 
   const { t, label: translateLabel } = useCerigaTranslation();
@@ -197,6 +197,9 @@ export function OrderCommunication({ orderId, scope, onChange, production = fals
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [compose, setCompose] = useState(false);
+  useEffect(() => {
+    if (composeRequest > 0 && scope === 'manufacturer' && !readOnly) setCompose(true);
+  }, [composeRequest, scope, readOnly]);
   const [older, setOlder] = useState(false);
   const newRequestId = useRef<string | undefined>(undefined);
   const preparingRevision=useRef(false);
@@ -261,7 +264,7 @@ export function OrderCommunication({ orderId, scope, onChange, production = fals
     }catch(cause){setError(errorText(cause));}finally{preparingRevision.current=false;}
   };
   return <section id="customer-communication" className="order-communication" aria-label={cerigaTranslate("messages.order")}>
-    <header className="communication-heading"><div><h2>{t(scope === 'manufacturer' ? "messages.questions" : scope === 'customer' ? "messages.updates" : "messages.order")}</h2>
+    <header className="communication-heading"><div>{!hideTitle&&<h2>{t(scope === 'manufacturer' ? "messages.questions" : scope === 'customer' ? "messages.updates" : "messages.order")}</h2>}
       <p className="communication-muted">{scope === 'manufacturer' ? cerigaTranslate("interface.text_6a3c8de9d06e870d") : scope === 'customer' ? cerigaTranslate("interface.text_8eda077762c5642b") : cerigaTranslate("interface.text_6e56a29ece512ae3")}</p>
     </div><div className="communication-actions">
       <button type="button" className="communication-icon" aria-label={cerigaTranslate("interface.text_2ce6d3e734cb2f08")} title={cerigaTranslate("interface.text_2ce6d3e734cb2f08")} disabled={refreshing} onClick={() => void load()}><RefreshCw size={16} aria-hidden="true"/></button>

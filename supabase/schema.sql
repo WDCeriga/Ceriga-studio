@@ -10700,3 +10700,1004 @@ begin
 end$patch$;
 notify pgrst,'reload schema';
 commit;
+
+-- Dashboard-only data additions. Existing factory scope, anonymity and actions are preserved.
+begin;
+create or replace function public.manufacturer_operations_dashboard(
+  p_days integer default 30,p_search text default '',p_stage text default 'all',
+  p_sort text default 'deadline',p_due text default 'all',p_staff text default 'all',
+  p_type text default 'all',p_priority text default 'all',p_action text default 'all',
+  p_task_staff text default 'all',p_page integer default 0,p_task_page integer default 0,
+  p_soon integer default 3
+) returns jsonb language plpgsql stable security definer set search_path=public as $$
+declare
+  factory uuid := public.current_factory_id();
+  zone text;
+  today date;
+  result jsonb;
+  can_analytics boolean;
+  can_quote boolean;
+  can_production boolean;
+  can_qc boolean;
+  can_shipping boolean;
+begin
+  if factory is null or not public.factory_has_permission(factory,'view_orders') then
+    raise exception 'An authorised factory workspace is required';
+  end if;
+  if p_days not in (7,30,90) or length(coalesce(p_search,''))>150
+    or p_page not between 0 and 10000 or p_task_page not between 0 and 10000 or p_soon not between 1 and 14 then
+    raise exception 'Invalid dashboard filters';
+  end if;
+  if p_due not in('all','overdue','today','tomorrow','week','unset')then
+    if p_due!~'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'then raise exception 'Invalid dashboard date';end if;
+    perform p_due::date;
+  end if;
+  select calendar_timezone into zone from manufacturer_profiles where user_id=factory;
+  zone := coalesce(zone,'UTC');
+  today := (now() at time zone zone)::date;
+  can_quote := public.factory_has_permission(factory,'quote');
+  can_production := public.factory_has_permission(factory,'production');
+  can_qc := public.factory_has_permission(factory,'qc');
+  can_shipping := public.factory_has_permission(factory,'shipping');
+  can_analytics := public.factory_has_permission(factory,'analytics');
+
+  with scoped as materialized (
+    select o.id, public.factory_safe_order_title(o.product_name,o.garment_type,o.user_id,o.contact_name,o.contact_email) product,
+      o.garment_type garment, o.created_at, o.updated_at, o.completed_at, o.qc_status, o.due_quote_by,
+      coalesce(o.factory_status,'new') factory_status,
+      o.status in ('submitted','awaiting_payment') and coalesce(o.factory_status,'new') in ('new','reviewing','clarifying') quote_pending,
+      public.factory_fulfilment_stage(o,u.stage) stage,
+      public.production_stage_key(coalesce(u.stage,'preparation')) production_stage,
+      u.id is not null has_progress,
+      coalesce((t.override_completion at time zone zone)::date,u.expected_completion) completion,
+      coalesce(nullif(btrim(u.delay_reason),''),nullif(btrim(t.legacy_delay),'')) is not null reported_delay,
+      coalesce(h.units,'') units,h.customer_code,h.is_returning,
+      coalesce(h.run_type,public.order_history_run_kind(o)) run_type,h.nickname
+    from orders o
+    left join lateral(select v.id,v.stage,v.expected_completion,v.delay_reason from order_production_updates v
+      where v.order_id=o.id and v.manufacturer_id=factory order by v.version desc limit 1) u on true
+    left join order_production_timelines t on t.order_id=o.id and t.manufacturer_id=factory
+    left join public.factory_history_rows(factory) h on h.order_id=o.id
+    where o.kind='production' and o.assigned_manufacturer_id=factory and public.factory_order_visible(o.id)
+  ), staff as materialized (
+    select a.order_id,m.user_id,coalesce(nullif(m.member_name,''),nullif(p.full_name,''),'Team member') name
+    from manufacturer_team_order_assignments a
+    join scoped s on s.id=a.order_id
+    join manufacturer_team_members m on m.manufacturer_id=factory and m.user_id=a.user_id and m.removed_at is null
+    join profiles p on p.id=m.user_id
+    where a.manufacturer_id=factory
+  ), floor as materialized (
+    select s.*,case when stage='production' then completion-today end days_left,
+      case when stage='production' and completion<today then 'overdue'
+        when stage='production' and completion<=today+p_soon then 'soon'
+        when reported_delay then 'delay' else 'normal' end priority,
+      case when stage='production' and can_production then 'Open production'
+        when stage='quality' and qc_status='changes_required' and can_qc then 'Review correction'
+        when stage='quality' and qc_status='not_submitted' and can_qc then 'Submit QC'
+        when stage='dispatch' and can_shipping then 'Prepare dispatch'
+        when stage='shipping' and can_shipping then 'Track delivery' else 'View order' end action
+    from scoped s where stage in ('production','quality','dispatch','shipping')
+  ), actions as materialized (
+    select s.*,case
+      when quote_pending and can_quote then case when factory_status='clarifying' then 'revise_quote' else 'quote' end
+      when stage='quality' and can_qc and qc_status='changes_required' then 'revise_qc'
+      when stage='quality' and can_qc and qc_status='not_submitted' then 'submit_qc'
+      when stage='dispatch' and can_shipping then 'dispatch'
+      when stage='production' and can_production and (reported_delay or completion<today) then 'delay'
+      when stage='production' and can_production and not has_progress then 'production_update'
+      end task,
+      case when quote_pending then due_quote_by when stage='production' then completion end deadline
+    from scoped s
+  ), filtered_tasks as (
+    select a.*,(deadline-today) days_left from actions a where task is not null
+      and (p_action='all' or p_action=task)
+      and (p_task_staff='all' or exists(select 1 from staff where order_id=a.id and user_id::text=p_task_staff)
+        or p_task_staff='unassigned' and not exists(select 1 from staff where order_id=a.id))
+  ), filtered_floor as (
+    select d.* from floor d where (p_stage='all' or p_stage=stage or p_stage=production_stage and stage='production')
+      and (coalesce(p_search,'')='' or position(lower(p_search) in lower(concat_ws(' ',id, 'ORD-'||left(id::text,8),product,garment,customer_code,nickname)))>0)
+      and (p_due='all' or p_due='overdue' and days_left<0 or p_due='today' and days_left=0 or p_due='tomorrow' and days_left=1
+        or p_due='week' and days_left between 0 and 7 or p_due='unset' and completion is null or completion::text=p_due)
+      and (p_type='all' or p_type=run_type or p_type='sample' and run_type='sample_revision' or p_type='repeat_bulk' and run_type='modified_repeat')
+      and (p_priority='all' or p_priority=priority)
+      and (p_staff='all' or exists(select 1 from staff where order_id=d.id and user_id::text=p_staff)
+        or p_staff='unassigned' and not exists(select 1 from staff where order_id=d.id))
+  ), page as (
+    select * from filtered_floor order by
+      case when p_sort='deadline' then days_left end nulls last,
+      case when p_sort='newest' then created_at end desc,
+      case when p_sort='oldest' then created_at end asc,id limit 12 offset p_page*12
+  ), task_page as (
+    select * from filtered_tasks order by deadline nulls last, updated_at,id limit 6 offset p_task_page*6
+  ), deadlines as (
+    select * from floor where stage='production' order by days_left nulls last,id limit 5
+  ), events as (
+    (select 'production:'||u.id id,u.order_id,'production_update' kind,u.created_at at,u.submitted_by actor,
+      public.production_stage_key(prior.stage) previous,public.production_stage_key(u.stage) next
+    from order_production_updates u join scoped s on s.id=u.order_id
+    left join lateral(select p.stage from order_production_updates p where p.order_id=u.order_id
+      and p.manufacturer_id=factory and p.version<u.version order by p.version desc limit 1) prior on true
+    where u.manufacturer_id=factory and u.created_at>=now()-interval '30 days'
+    order by u.created_at desc,u.id limit 24)
+    union all
+    (select 'quote:'||e.id,e.order_id,case when e.event_type='updated' then 'quoted' else e.event_type end,e.created_at,e.actor_id,null,null
+    from order_routing_events e join scoped s on s.id=e.order_id where e.manufacturer_id=factory and e.created_at>=now()-interval '30 days'
+      and (e.event_type in ('assigned','quoted','offer_published','manufacturer_declined','production_released','customer_submitted_to_manufacturer') or (e.event_type='updated' and e.details->>'factoryStatus'='quoted' and e.details->>'status' in ('submitted','awaiting_payment')))
+    order by e.created_at desc,e.id limit 24)
+    union all
+    (select 'qc:'||e.id,e.order_id,e.action,e.created_at,e.actor_id,null,null
+    from qc_audit_events e join scoped s on s.id=e.order_id where e.details->>'manufacturer_id'=factory::text and e.created_at>=now()-interval '30 days'
+      and e.action in ('submit_report','approve_report','request_report_changes','dispatch','order_completed')
+    order by e.created_at desc,e.id limit 24)
+  ), recent as (
+    select distinct on (order_id,kind,date_trunc('second',at),next) *
+    from events order by order_id,kind,date_trunc('second',at),next,at desc,id
+  )
+  , quote_samples as (
+    select extract(epoch from (e.created_at-request.created_at))/3600.0 hours
+    from order_routing_events e join scoped s on s.id=e.order_id
+    join lateral (
+      select r.created_at from order_routing_events r where r.order_id=e.order_id and r.manufacturer_id=factory
+        and r.created_at<=e.created_at and (r.event_type='assigned'
+          or r.event_type in ('admin_rejected','manufacturer_quotation_rejected') and r.details->>'nextAction'='revise')
+      order by r.created_at desc,r.id limit 1
+    ) request on true
+    where can_analytics and e.manufacturer_id=factory and e.created_at>=now()-make_interval(days=>p_days)
+      and (e.event_type='quoted' or e.event_type='updated' and e.details->>'factoryStatus'='quoted'
+        and e.details->>'status' in ('submitted','awaiting_payment'))
+  ), first_reports as (
+    select distinct on (q.order_id) q.order_id,q.qc_status,q.reviewed_at
+    from qc_inspections q join scoped s on s.id=q.order_id
+    where can_analytics and q.manufacturer_id=factory and q.workflow_version=2 and q.submitted_at is not null
+    order by q.order_id,q.report_version
+  )
+  select jsonb_build_object(
+    'today',today,'timezone',zone,'generatedAt',now(),'days',p_days,'metrics',case when can_analytics then jsonb_build_object(
+      'completed',(select count(*) from scoped where stage='completed' and completed_at>=now()-make_interval(days=>p_days)),
+      'quoteHours',(select round(avg(hours)::numeric,1) from quote_samples),
+      'quoteMedianHours',(select round((percentile_cont(0.5)within group(order by hours))::numeric,1)from quote_samples),
+      'quoteSamples',(select count(*) from quote_samples),
+      'qcFirstReviewed',(select count(*) from first_reports where reviewed_at>=now()-make_interval(days=>p_days) and qc_status in ('approved','changes_required')),
+      'qcFirstApproved',(select count(*) from first_reports where reviewed_at>=now()-make_interval(days=>p_days) and qc_status='approved')) end,
+    'counts',(select jsonb_build_object('production',count(*) filter(where stage='production'),
+      'pendingQuotes',count(*) filter(where quote_pending),'quality',count(*) filter(where stage='quality'),
+      'dispatch',count(*) filter(where stage='dispatch'),'active',count(*) filter(where stage in ('production','quality','dispatch','shipping')),
+      'overdueQuotes',count(*) filter(where quote_pending and due_quote_by<today),
+      'qcCorrections',count(*) filter(where stage='quality' and qc_status='changes_required')) from scoped),
+    'deadlineCounts',(select jsonb_build_object('overdue',count(*) filter(where days_left<0),'today',count(*) filter(where days_left=0),
+      'tomorrow',count(*) filter(where days_left=1),'week',count(*) filter(where days_left between 0 and 7)) from floor),
+    'pipeline',(select jsonb_build_object(
+      'preparation',count(*)filter(where stage='production'and production_stage='preparation'),
+      'cutting_sewing',count(*)filter(where stage='production'and production_stage='cutting_sewing'),
+      'finishing',count(*)filter(where stage='production'and production_stage='finishing'),
+      'quality',count(*)filter(where stage='quality'),'dispatch',count(*)filter(where stage='dispatch'))from scoped),
+    'undatedProduction',(select count(*)from floor where stage='production'and completion is null),
+    'schedule',(select jsonb_agg(jsonb_build_object('date',today+day,'count',
+      (select count(*)from floor where stage='production'and completion=today+day),
+      'orders',coalesce((select jsonb_agg(jsonb_build_object('id',s.id,'product',s.product,'stage',s.production_stage,'completion',s.completion))from
+        (select f.*from floor f where f.stage='production'and f.completion=today+day order by f.id limit 5)s),'[]'::jsonb))order by day)
+      from generate_series(0,3)g(day)),
+    'staff',coalesce((select jsonb_agg(to_jsonb(x) order by name,user_id) from (select distinct user_id,name from staff)x),'[]'::jsonb),
+    'taskTotal',(select count(*) from filtered_tasks),'floorTotal',(select count(*) from filtered_floor),
+    'tasks',coalesce((select jsonb_agg(to_jsonb(t)||jsonb_build_object('staff',coalesce((select string_agg(name,', ' order by name) from staff where order_id=t.id),''))
+      order by t.deadline nulls last,t.updated_at,t.id) from task_page t),'[]'::jsonb),
+    'orders',coalesce((select jsonb_agg(to_jsonb(p)||jsonb_build_object('staff',coalesce((select string_agg(name,', ' order by name) from staff where order_id=p.id),''))
+      order by case when p_sort='deadline' then p.days_left end nulls last,case when p_sort='newest' then p.created_at end desc,
+      case when p_sort='oldest' then p.created_at end asc,p.id) from page p),'[]'::jsonb),
+    'deadlines',coalesce((select jsonb_agg(to_jsonb(d)||jsonb_build_object('staff',coalesce((select string_agg(name,', ' order by name) from staff where order_id=d.id),''))
+      order by d.days_left nulls last,d.id) from deadlines d),'[]'::jsonb),
+    'activity',coalesce((select jsonb_agg(to_jsonb(e)-'actor'||jsonb_build_object('product',s.product,
+      'employee',case when m.user_id is not null then coalesce(nullif(m.member_name,''),p.full_name) end)
+      order by e.at desc,e.id) from (select * from recent order by at desc,id limit 12)e
+      join scoped s on s.id=e.order_id left join manufacturer_team_members m on m.manufacturer_id=factory and m.user_id=e.actor and m.removed_at is null
+      left join profiles p on p.id=m.user_id),'[]'::jsonb)
+  ) into result;
+  return result;
+end$$;
+revoke all on function public.manufacturer_operations_dashboard(integer,text,text,text,text,text,text,text,text,text,integer,integer,integer)from public,anon;
+grant execute on function public.manufacturer_operations_dashboard(integer,text,text,text,text,text,text,text,text,text,integer,integer,integer)to authenticated;
+notify pgrst,'reload schema';
+commit;
+-- Expose only the type and opaque IDs of already-authorised order documents.
+-- Reuse the existing approval, assignment, payment-release and staff isolation gates.
+create or replace function public.factory_order_detail_assets(p_order uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id',d.id,'type',lower(obj.metadata->>'mimetype')) order by
+    (d.storage_path ~* '/[^/]*submitted-mockup\.png$') desc, d.id),'[]'::jsonb)
+  from jsonb_array_elements(public.factory_order_documents_list(p_order)) as allowed(item)
+  join public.factory_order_documents d on d.id=(allowed.item->>'id')::uuid and d.order_id=p_order
+  join storage.objects obj on obj.bucket_id='order-uploads' and obj.name=d.storage_path
+  where lower(obj.metadata->>'mimetype') in ('image/png','image/jpeg','image/webp','application/pdf')
+$$;
+revoke all on function public.factory_order_detail_assets(uuid) from public, anon;
+grant execute on function public.factory_order_detail_assets(uuid) to authenticated;
+notify pgrst, 'reload schema';
+-- Delete order-owned freight records with their order. Preserve existing rows
+-- and retain immutable freight history while the parent order still exists.
+alter table public.order_freight_quotes drop constraint if exists order_freight_quotes_order_id_fkey;
+alter table public.order_freight_quotes add constraint order_freight_quotes_order_id_fkey foreign key(order_id) references public.orders(id) on delete cascade;
+alter table public.order_freight_selections drop constraint if exists order_freight_selections_order_id_fkey;
+alter table public.order_freight_selections add constraint order_freight_selections_order_id_fkey foreign key(order_id) references public.orders(id) on delete cascade;
+alter table public.order_logistics_events drop constraint if exists order_logistics_events_order_id_fkey;
+alter table public.order_logistics_events add constraint order_logistics_events_order_id_fkey foreign key(order_id) references public.orders(id) on delete cascade;
+alter table public.order_shipping_amendments drop constraint if exists order_shipping_amendments_order_id_fkey;
+alter table public.order_shipping_amendments add constraint order_shipping_amendments_order_id_fkey foreign key(order_id) references public.orders(id) on delete cascade;
+alter table public.order_freight_selections drop constraint if exists order_freight_selections_quote_id_fkey;
+alter table public.order_freight_selections add constraint order_freight_selections_quote_id_fkey foreign key(quote_id) references public.order_freight_quotes(id) on delete cascade;
+alter table public.order_shipping_amendments drop constraint if exists order_shipping_amendments_quote_id_fkey;
+alter table public.order_shipping_amendments add constraint order_shipping_amendments_quote_id_fkey foreign key(quote_id) references public.order_freight_quotes(id) on delete cascade;
+
+create or replace function public.freight_history_immutable() returns trigger
+language plpgsql security definer set search_path=public as $$
+begin
+  if tg_op='DELETE' and not exists(select 1 from public.orders where id=old.order_id) then return old; end if;
+  raise exception 'Freight history is immutable; create a new quotation, amendment or tracking event';
+end $$;
+revoke all on function public.freight_history_immutable() from public, anon, authenticated;
+create or replace function public.admin_delete_order(p_order_id uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_superadmin() then raise exception 'Superadmin authorization required'; end if;
+  perform 1 from public.orders where id=p_order_id for update;
+  if not found then raise exception 'Order not found'; end if;
+  -- Financial evidence is deliberately retained by its existing restrictive FK.
+  if exists(select 1 from public.order_verified_payments where order_id=p_order_id) then
+    raise exception 'Orders with verified payments cannot be permanently deleted';
+  end if;
+  delete from public.orders where id=p_order_id;
+  return p_order_id;
+end $$;
+revoke all on function public.admin_delete_order(uuid) from public, anon;
+grant execute on function public.admin_delete_order(uuid) to authenticated;
+notify pgrst, 'reload schema';
+begin;
+-- Terms supplement the existing quotation revisions; prices remain in their original records.
+create table if not exists public.manufacturer_quote_terms(
+ id uuid primary key default gen_random_uuid(),order_id uuid not null references public.orders(id) on delete cascade,
+ factory_id uuid not null references public.manufacturer_profiles(user_id),quoted_at timestamptz not null,
+ valid_until date not null,notes text not null default '' check(length(notes)<=2000),
+ submitted_by uuid references auth.users(id) on delete set null,created_at timestamptz not null default now(),
+ unique(order_id,factory_id,quoted_at)
+);
+create index if not exists manufacturer_quote_terms_factory_idx on public.manufacturer_quote_terms(factory_id,order_id,quoted_at desc);
+alter table public.manufacturer_quote_terms enable row level security;
+grant select,insert,update,delete on public.manufacturer_quote_terms to authenticated;
+select public.apply_superadmin_access();
+revoke all on function public.apply_superadmin_access() from public,anon,authenticated;
+
+create or replace function public.factory_quote_workspace(p_order uuid default null) returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();reviewer boolean:=p_order is not null and public.internal_reviewer_can('quotations','view',p_order);terms jsonb;drafts jsonb;
+begin
+ if not reviewer and (f is null or not public.factory_has_permission(f,'quote') or not public.factory_has_permission(f,'view_orders'))then raise exception 'Quotation access denied'using errcode='42501';end if;
+ select coalesce(jsonb_agg(jsonb_build_object('orderId',x.order_id,'factoryId',x.factory_id,'factoryName',(select factory_name from public.manufacturer_profiles where user_id=x.factory_id),'at',x.quoted_at,'validUntil',x.valid_until,'notes',x.notes)order by x.quoted_at desc),'[]')into terms
+ from(select distinct on(t.order_id,t.factory_id)t.* from public.manufacturer_quote_terms t join public.orders o on o.id=t.order_id
+ where(p_order is null or t.order_id=p_order)and(reviewer or(t.factory_id=f and((o.assigned_manufacturer_id=f and public.factory_order_visible(o.id))or exists(select 1 from public.order_factory_quotes q where q.order_id=o.id and q.factory_id=f))))
+ and t.quoted_at=case when exists(select 1 from public.order_factory_quotes q where q.order_id=o.id and q.factory_id=t.factory_id)
+ then(select q.submitted_at from public.order_factory_quotes q where q.order_id=o.id and q.factory_id=t.factory_id)else o.quoted_at end
+ order by t.order_id,t.factory_id,t.quoted_at desc)x;
+ select case when reviewer then '[]'::jsonb else coalesce(jsonb_agg(jsonb_build_object('orderId',d.order_id,'revision',d.revision)),'[]')end into drafts
+ from public.factory_quote_drafts d join public.orders o on o.id=d.order_id where d.factory_id=f and d.actor_id=auth.uid()
+ and(p_order is null or d.order_id=p_order)and o.status in('submitted','awaiting_payment')and o.offer_issued_at is null and o.production_released_at is null
+ and((o.assigned_manufacturer_id=f and public.factory_order_visible(o.id))or exists(select 1 from public.order_factory_quotes q where q.order_id=o.id and q.factory_id=f and q.status in('pending','submitted')));
+ return jsonb_build_object('terms',terms,'drafts',drafts,'today',(clock_timestamp()at time zone coalesce((select calendar_timezone from public.manufacturer_profiles where user_id=f),'UTC'))::date);
+end$$;
+revoke all on function public.factory_quote_workspace(uuid) from public,anon;
+grant execute on function public.factory_quote_workspace(uuid) to authenticated;
+
+-- Keep private drafts and optimistic concurrency checks; add the optional validity field.
+do $patch$declare d text;begin
+ select pg_get_functiondef('public.factory_quote_draft(uuid,text,jsonb,jsonb,integer)'::regprocedure)into d;
+ if position('''validUntil'''in d)=0 then
+ d:=replace(d,$find$k not in('rows','shipping','currency','comments')$find$,$new$k not in('rows','shipping','currency','comments','validUntil')$new$);
+ execute d;end if;
+end$patch$;
+
+create or replace function public.submit_factory_quote_workspace(p_order uuid,p_tiers jsonb,p_expected jsonb,p_comparison boolean,p_terms jsonb)returns uuid
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();v date;stamp timestamptz;result uuid;zone text;
+begin
+ if f is null or not public.factory_has_permission(f,'quote')or not public.factory_has_permission(f,'view_orders')then raise exception 'Quotation access denied'using errcode='42501';end if;
+ if jsonb_typeof(p_terms)is distinct from 'object'or jsonb_typeof(p_terms->'validUntil')is distinct from 'string'
+ or coalesce(p_terms->>'validUntil','')!~'^\d{4}-\d{2}-\d{2}$'or length(coalesce(p_terms->>'notes',''))>2000 then raise exception 'Enter valid quotation terms';end if;
+ v:=(p_terms->>'validUntil')::date;
+ select calendar_timezone into zone from public.manufacturer_profiles where user_id=f;
+ if v<(clock_timestamp()at time zone coalesce(zone,'UTC'))::date then raise exception 'Quotation validity has expired';end if;
+ result:=public.submit_factory_quote_checked(p_order,p_tiers,p_expected,p_comparison,coalesce(p_terms->>'notes',''));
+ if p_comparison then
+  update public.order_factory_quotes set valid_until=least(valid_until,(v+1)::timestamp at time zone coalesce(zone,'UTC'))where order_id=p_order and factory_id=f returning submitted_at into stamp;
+ else select quoted_at into stamp from public.orders where id=p_order and assigned_manufacturer_id=f;end if;
+ if stamp is null then raise exception 'The database did not confirm quotation submission';end if;
+ insert into public.manufacturer_quote_terms(order_id,factory_id,quoted_at,valid_until,notes,submitted_by)
+ values(p_order,f,stamp,v,trim(coalesce(p_terms->>'notes','')),auth.uid());
+ return result;
+end$$;
+revoke all on function public.submit_factory_quote_workspace(uuid,jsonb,jsonb,boolean,jsonb) from public,anon;
+grant execute on function public.submit_factory_quote_workspace(uuid,jsonb,jsonb,boolean,jsonb) to authenticated;
+
+-- Validity is the deadline for Ceriga to accept this manufacturer offer.
+-- Existing customer quotations, payment dates and production gates are unchanged.
+do $patch$declare d text;begin
+ select pg_get_functiondef('public.publish_order_quote(uuid,jsonb)'::regprocedure)into d;
+ if position('manufacturer_quote_terms'in d)=0 then
+ d:=replace(d,'return public.freight_publish_base',
+ 'if not public.is_superadmin()then raise exception ''Superadmin authorization required'';end if; if exists(select 1 from public.manufacturer_quote_terms t join public.orders o on o.id=t.order_id join public.manufacturer_profiles m on m.user_id=t.factory_id where o.id=p_order_id and t.factory_id=o.assigned_manufacturer_id and t.quoted_at=o.quoted_at and t.valid_until<(clock_timestamp()at time zone coalesce(m.calendar_timezone,''UTC''))::date)then raise exception ''Manufacturer quotation expired; request a revision'';end if; return public.freight_publish_base');
+ execute d;end if;
+end$patch$;
+notify pgrst,'reload schema';
+commit;
+
+-- Production stage checklists (20261125030000)
+begin;
+create table if not exists public.production_checklists(
+ id uuid primary key default gen_random_uuid(),order_id uuid not null references public.orders(id)on delete cascade,
+ manufacturer_id uuid not null references public.manufacturer_profiles(user_id),source_hash text not null,source_version integer,
+ specification jsonb not null,created_at timestamptz not null default now(),unique(order_id,manufacturer_id,source_hash));
+create table if not exists public.production_checklist_items(
+ id uuid primary key default gen_random_uuid(),checklist_id uuid not null references public.production_checklists(id)on delete cascade,
+ stage text not null check(stage in('preparation','cutting_sewing','finishing')),task_key text not null,details jsonb not null default '{}',
+ confirmed_by uuid references auth.users(id)on delete set null,confirmed_at timestamptz,revision integer not null default 0,
+ unique(checklist_id,stage,task_key));
+create table if not exists public.production_checklist_events(
+ id uuid primary key default gen_random_uuid(),item_id uuid not null references public.production_checklist_items(id)on delete cascade,
+ actor_id uuid references auth.users(id)on delete set null,confirmed boolean not null,created_at timestamptz not null default now());
+create index if not exists production_checklists_order_idx on public.production_checklists(order_id,manufacturer_id,created_at desc);
+create index if not exists production_checklist_events_item_idx on public.production_checklist_events(item_id,created_at);
+alter table public.production_checklists enable row level security;alter table public.production_checklist_items enable row level security;alter table public.production_checklist_events enable row level security;
+grant select,insert,update,delete on public.production_checklists,public.production_checklist_items,public.production_checklist_events to authenticated;
+select public.apply_superadmin_access();revoke all on function public.apply_superadmin_access()from public,anon,authenticated;
+-- Internal generation uses released/approved specifications, never invented manufacturing instructions.
+create or replace function public.ensure_production_checklist(p_order uuid)returns uuid language plpgsql security definer set search_path=pg_catalog,public as $$
+declare o public.orders;spec jsonb;raw jsonb;v integer;cid uuid;h text;
+begin
+ select *into o from public.orders where id=p_order for update;
+ if o.id is null or o.production_released_at is null or o.assigned_manufacturer_id is null then raise exception 'Production must be authorised before creating its checklist';end if;
+ select sv.specification,sv.source_specification,sv.version into spec,raw,v from public.order_product_history ph join public.order_specification_versions sv on sv.order_id=ph.order_id and sv.version=ph.approved_version where ph.order_id=o.id;
+ if spec is null then raw:=o.specifications;spec:=public.order_history_specification(o);select max(version)into v from public.order_specification_versions where order_id=o.id;end if;
+ spec:=spec||jsonb_strip_nulls(jsonb_build_object('labels',coalesce(raw->'labels',raw->'labelType'),'packaging',raw->'packaging'));
+ spec:=public.factory_safe_specification(spec,o.user_id,o.contact_name,o.contact_email);
+ h:=md5(spec::text||coalesce(v::text,''));select id into cid from public.production_checklists where order_id=o.id and manufacturer_id=o.assigned_manufacturer_id and source_hash=h;
+ if cid is not null then return cid;end if;
+ insert into public.production_checklists(order_id,manufacturer_id,source_hash,source_version,specification)values(o.id,o.assigned_manufacturer_id,h,v,spec)returning id into cid;
+ insert into public.production_checklist_items(checklist_id,stage,task_key,details)values
+ (cid,'preparation','approved',jsonb_build_object('version',v)),
+ (cid,'preparation','quantities',jsonb_strip_nulls(jsonb_build_object('quantity',spec->'quantity','sizing',spec->'sizing','quantityPlan',spec->'quantityPlan'))),
+ (cid,'preparation','materials',jsonb_strip_nulls(jsonb_build_object('fabric',spec->'fabric','gsm',spec->'gsm','colour',spec->'colour','colourCode',spec->'colourCode','materials',spec->'materials'))),
+ (cid,'cutting_sewing','measurements',jsonb_strip_nulls(jsonb_build_object('fit',spec->'fit','measurements',spec->'measurements','sizing',spec->'sizing'))),
+ (cid,'cutting_sewing','construction',jsonb_strip_nulls(jsonb_build_object('construction',spec->'construction','neckline',spec->'neckline','sleeveStyle',spec->'sleeveStyle'))),
+ (cid,'finishing','finish','{}'),(cid,'finishing','ready','{}');
+ if spec ? 'decoration' or spec ? 'artworkRevision'then insert into public.production_checklist_items(checklist_id,stage,task_key,details)values(cid,'cutting_sewing','decoration',jsonb_strip_nulls(jsonb_build_object('decoration',spec->'decoration','artworkRevision',spec->'artworkRevision')));end if;
+ if spec ? 'labels' then insert into public.production_checklist_items(checklist_id,stage,task_key,details)values(cid,'finishing','labels',jsonb_build_object('labels',spec->'labels'));end if;
+ if spec ? 'packaging'then insert into public.production_checklist_items(checklist_id,stage,task_key,details)values(cid,'finishing','packaging',jsonb_build_object('packaging',spec->'packaging'));end if;
+ return cid;
+end$$;
+revoke all on function public.ensure_production_checklist(uuid)from public,anon,authenticated;
+create or replace function public.production_checklist_ready(p_order uuid,p_stage text)returns boolean language plpgsql security definer set search_path=pg_catalog,public as $$
+declare cid uuid;
+begin
+ if public.production_stage_key(p_stage)='quality_control'then return true;end if;
+ cid:=public.ensure_production_checklist(p_order);
+ return exists(select 1 from public.production_checklist_items where checklist_id=cid and stage=public.production_stage_key(p_stage))and not exists(select 1 from public.production_checklist_items where checklist_id=cid and stage=public.production_stage_key(p_stage)and confirmed_at is null);
+end$$;
+revoke all on function public.production_checklist_ready(uuid,text)from public,anon,authenticated;
+create or replace function public.production_checklist(p_order uuid,p_item uuid default null,p_confirm boolean default null,p_revision integer default null)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();o public.orders;cid uuid;current_stage text;item public.production_checklist_items;reviewer boolean:=public.platform_worker_can('orders.view',p_order);
+begin
+ select *into o from public.orders where id=p_order for update;
+ if o.id is null or not coalesce(reviewer or(f=o.assigned_manufacturer_id and public.factory_has_permission(f,'view_orders')and public.factory_order_visible(p_order)),false)then raise exception 'Checklist access denied'using errcode='42501';end if;
+ cid:=public.ensure_production_checklist(p_order);
+ select public.production_stage_key(coalesce((select stage from public.order_production_updates where order_id=o.id and manufacturer_id=o.assigned_manufacturer_id order by version desc limit 1),'preparation'))into current_stage;
+ if p_item is not null then
+ if f is distinct from o.assigned_manufacturer_id or not public.factory_has_permission(f,'production')or not public.factory_order_visible(p_order)or o.status<>'processing'or o.factory_status<>'in_production'or o.qc_status in('pending_review','approved')then raise exception 'Assigned production permission required'using errcode='42501';end if;
+ select *into item from public.production_checklist_items where id=p_item and checklist_id=cid for update;
+ if item.id is null or item.stage<>current_stage then raise exception 'Only the current production stage can be confirmed';end if;
+ if p_confirm is null or item.revision is distinct from p_revision then raise exception 'Checklist changed. Refresh before retrying'using errcode='40001';end if;
+ if (item.confirmed_at is not null)is distinct from p_confirm then
+ update public.production_checklist_items set confirmed_by=case when p_confirm then public.team_actor()end,confirmed_at=case when p_confirm then clock_timestamp()end,revision=revision+1 where id=item.id;
+ insert into public.production_checklist_events(item_id,actor_id,confirmed)values(item.id,public.team_actor(),p_confirm);
+ end if;end if;
+ return jsonb_build_object('id',cid,'stage',current_stage,'version',(select source_version from public.production_checklists where id=cid),'editable',f=o.assigned_manufacturer_id and public.factory_has_permission(f,'production')and o.status='processing'and o.factory_status='in_production'and o.qc_status not in('pending_review','approved'),
+ 'items',(select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'stage',i.stage,'key',i.task_key,'details',i.details,'confirmedAt',i.confirmed_at,'confirmedBy',i.confirmed_by,'revision',i.revision)order by i.stage,i.created_sort),'[]')from(select t.*,case task_key when 'approved'then 1 when 'quantities'then 2 when 'materials'then 3 else 4 end created_sort from public.production_checklist_items t where t.checklist_id=cid)i),
+ 'history',(select coalesce(jsonb_agg(jsonb_build_object('key',i.task_key,'stage',i.stage,'confirmed',e.confirmed,'actor',e.actor_id,'at',e.created_at)order by e.created_at desc),'[]')from public.production_checklist_events e join public.production_checklist_items i on i.id=e.item_id join public.production_checklists c on c.id=i.checklist_id where c.order_id=o.id and c.manufacturer_id=o.assigned_manufacturer_id));
+end$$;
+revoke all on function public.production_checklist(uuid,uuid,boolean,integer)from public,anon;grant execute on function public.production_checklist(uuid,uuid,boolean,integer)to authenticated;
+-- Guard every insertion path, including legacy clients and scheduler writes.
+create or replace function public.guard_production_checklist_transition()returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
+declare prior text;cid uuid;
+begin
+ perform 1 from public.orders where id=new.order_id for update;
+ select stage into prior from public.order_production_updates where order_id=new.order_id and manufacturer_id=new.manufacturer_id order by version desc limit 1;
+ prior:=public.production_stage_key(coalesce(prior,'preparation'));
+ if array_position(public.production_stages(),public.production_stage_key(new.stage))>array_position(public.production_stages(),prior)and not public.production_checklist_ready(new.order_id,prior)then raise exception 'Complete the current stage checklist before advancing production';end if;
+ if array_position(public.production_stages(),public.production_stage_key(new.stage))<array_position(public.production_stages(),prior)then
+ cid:=public.ensure_production_checklist(new.order_id);
+ insert into public.production_checklist_events(item_id,actor_id,confirmed)select id,public.team_actor(),false from public.production_checklist_items where checklist_id=cid and confirmed_at is not null and array_position(public.production_stages(),stage)>=array_position(public.production_stages(),public.production_stage_key(new.stage));
+ update public.production_checklist_items set confirmed_at=null,confirmed_by=null,revision=revision+1 where checklist_id=cid and confirmed_at is not null and array_position(public.production_stages(),stage)>=array_position(public.production_stages(),public.production_stage_key(new.stage));
+ end if;
+ return new;
+end$$;
+revoke all on function public.guard_production_checklist_transition()from public,anon,authenticated;
+drop trigger if exists production_checklist_transition on public.order_production_updates;
+create trigger production_checklist_transition before insert on public.order_production_updates for each row execute function public.guard_production_checklist_transition();
+-- Unfinished checks wait without stopping the entire scheduler batch. Forecasts still refresh.
+do $patch$declare d text;begin select pg_get_functiondef('public.production_scheduler()'::regprocedure)into d;
+ if position('production_checklist_ready'in d)=0 then d:=replace(d,'exit when target is null;','exit when target is null; exit when not public.production_checklist_ready(row.id,current_stage);');execute d;end if;end$patch$;
+notify pgrst,'reload schema';
+commit;
+
+-- Factory profile sync envelope (20261125040000)
+begin;
+-- A cloud profile envelope is transport metadata, not part of the factory profile.
+-- Strip independently persisted media before applying the existing core-profile size limit.
+do $patch$declare d text;begin
+ select pg_get_functiondef('public.team_impl_save_manufacturer_profile(jsonb,boolean)'::regprocedure)into d;
+ if position('factoryProfile'in d)=0 then
+ d:=replace(d,
+ $old$if jsonb_typeof(p_profile)is distinct from 'object'or octet_length(p_profile::text)>500000 then raise exception 'Invalid factory profile';end if;$old$,
+ $new$if jsonb_typeof(p_profile)is distinct from 'object'then raise exception 'Invalid factory profile';end if;
+ p_profile:=p_profile-array['factoryProfile','portfolio','verification','pricing','status','commission_plan_id','userId'];
+ if octet_length(p_profile::text)>500000 then raise exception 'Invalid factory profile';end if;$new$);
+ if position('factoryProfile'in d)=0 then raise exception 'Profile save function did not match the expected version';end if;
+ execute d;
+ end if;
+end$patch$;
+-- Remove only the recursive envelope. Preserve actual profile fields and separate media records.
+update public.manufacturer_profiles set profile_details=profile_details-'factoryProfile'where profile_details?'factoryProfile';
+notify pgrst,'reload schema';
+commit;
+
+-- Exact capability aliases (20261125050000)
+begin;
+-- Match exact named production methods; generic stitching is not proof of flatlock equipment.
+-- heavy is the builder fading ID for Heavy Vintage, never a GSM/weight requirement.
+create or replace function public.matching_token(input text)
+returns text language sql immutable set search_path = '' as $$
+  select coalesce($aliases${"regular":"regularfit","slim":"slimfit","relaxed":"relaxedfit","oversizedfit":"oversized","boxy":"boxyfit","crew":"crewneck","crewneckline":"crewneck","vneck":"vneck","dropped":"dropshoulder","droppedshoulder":"dropshoulder","setin":"setinsleeves","raglan":"raglansleeve","short":"shortsleeve","long":"longsleeve","threequarter":"threequartersleeve","jersey":"singlejersey","fleece":"brushedfleece","twill":"canvastwill","dtg":"directtogarment","dtgdirecttogarment":"directtogarment","dtf":"directtofilm","dtfdirecttofilm":"directtofilm","screenprint":"screenprinting","screen":"screenprinting","puffprint":"puffprinting","embroidery":"standardflatembroidery","heat":"heattransfer","cutsew":"cutandsew","hoodsingle":"singlelayerhood","hooddouble":"doublelayerhood","fullzip":"fullzipfront","halfzip":"halfzipfront","heavy":"heavyvintagewash","heavyvintage":"heavyvintagewash","flatlock":"flatlockstitching"}$aliases$::jsonb->>token, token)
+  from (select regexp_replace(replace(lower(normalize(coalesce(input,''), NFKD)), '&', 'and'), '[^a-z0-9]', '', 'g') token) keys;
+$$;
+revoke all on function public.matching_token(text)from public,anon,authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- Complete order specifications (20261125060000)
+begin;
+-- Retain the complete submitted manufacturing snapshot. Factory reads still sanitize identity and storage data.
+do $patch$declare d text;begin
+ select pg_get_functiondef('public.order_history_specification(public.orders)'::regprocedure)into d;
+ if position('select coalesce(o.specifications,''{}''::jsonb) ||'in d)=0 then d:=replace(d,'select jsonb_strip_nulls','select coalesce(o.specifications,''{}''::jsonb) || jsonb_strip_nulls');execute d;end if;
+ select pg_get_functiondef('public.factory_order_history_detail(uuid)'::regprocedure)into d;
+ d:=replace(d,'public.factory_safe_specification(current_spec.specification,','public.factory_safe_specification(coalesce(current_spec.source_specification,''{}''::jsonb)||current_spec.specification,');
+ d:=replace(d,'public.factory_safe_specification(previous_spec.specification,','public.factory_safe_specification(coalesce(previous_spec.source_specification,''{}''::jsonb)||previous_spec.specification,');
+ d:=replace(d,'public.factory_safe_specification(v.specification,','public.factory_safe_specification(coalesce(v.source_specification,''{}''::jsonb)||v.specification,');
+ execute d;
+ select pg_get_functiondef('public.factory_safe_specification(jsonb,uuid,text,text,integer)'::regprocedure)into d;
+ d:=replace(d,'when ''string'' then','when ''string'' then if p_value#>>''{}'' ~* ''^(data:|blob:)'' then return null;end if;');
+ if position('^(data:|blob:)'in pg_get_functiondef('public.factory_safe_specification(jsonb,uuid,text,text,integer)'::regprocedure))=0 then execute d;end if;
+end$patch$;
+-- Only already-approved documents are described. Filenames, paths and customer identities remain private.
+create or replace function public.factory_order_detail_assets(p_order uuid)returns jsonb language sql stable security definer set search_path=public as $$
+ select coalesce(jsonb_agg(jsonb_build_object('id',d.id,'purpose',d.purpose,'type',lower(coalesce(obj.metadata->>'mimetype','application/octet-stream')),
+ 'extension',case when lower(d.storage_path)~'\.(pdf|png|jpg|jpeg|webp|gif|svg|ai|eps|zip)$'then lower(substring(d.storage_path from '\.([^.]+)$'))else 'bin'end,
+ 'role',case when d.storage_path~*'/[^/]*submitted-mockup\.png$'then 'mockup'when d.storage_path~*'/[^/]*submitted-tech-pack\.pdf$'then 'techpack'when d.storage_path~*'/[^/]*artwork-[0-9]+\.'then 'artwork'when d.storage_path~*'/[^/]*label-[0-9]+\.'then 'label'when d.storage_path~*'/[^/]*packaging-[0-9]+\.'then 'packaging'else 'reference'end,
+ 'position',substring(d.storage_path from '(?:artwork|label|packaging)-([0-9]{1,5})\.')::int)order by(d.storage_path~*'/[^/]*submitted-mockup\.png$')desc,d.id),'[]'::jsonb)
+ from jsonb_array_elements(public.factory_order_documents_list(p_order))allowed(item)
+ join public.factory_order_documents d on d.id=(allowed.item->>'id')::uuid and d.order_id=p_order
+ join storage.objects obj on obj.bucket_id='order-uploads'and obj.name=d.storage_path;
+$$;
+revoke all on function public.factory_order_detail_assets(uuid)from public,anon;grant execute on function public.factory_order_detail_assets(uuid)to authenticated;
+-- Accepted reference formats remain private; SVG/EPS/AI are attachment downloads, never executable inline previews.
+update storage.buckets set allowed_mime_types=array(select distinct unnest(allowed_mime_types||array['image/svg+xml','image/gif','application/postscript','application/illustrator']))where id='order-uploads';
+notify pgrst,'reload schema';
+commit;
+
+-- Manufacturer Statistics redesign (20261129010000)
+begin;
+-- Working elapsed hours are scheduling time, never an estimate of factory labour capacity.
+create or replace function public.factory_statistics_work_hours(p_factory uuid,p_config jsonb,p_start timestamptz,p_end timestamptz,p_blocks jsonb default '[]')returns numeric
+language sql stable security definer set search_path=pg_catalog,public as $$
+ with days as(select d::date work_date from generate_series((p_start at time zone(p_config->>'timezone'))::date,(p_end at time zone(p_config->>'timezone'))::date,interval '1 day')d
+ where p_end>=p_start and p_end-p_start<=interval '3650 days'), shifts as(
+ select tstzrange(greatest(p_start,(work_date+(p_config->>'workStart')::time)at time zone(p_config->>'timezone')),least(p_end,(work_date+(p_config->>'workEnd')::time)at time zone(p_config->>'timezone')),'[)')r
+ from days where exists(select 1 from jsonb_array_elements_text(p_config->'workdays')w where w.value::int=extract(isodow from work_date))
+ and not exists(select 1 from public.manufacturer_availability a where a.manufacturer_id=p_factory and a.status='approved'and a.kind='time_off'and work_date between a.starts_on and a.ends_on)
+ and greatest(p_start,(work_date+(p_config->>'workStart')::time)at time zone(p_config->>'timezone'))<least(p_end,(work_date+(p_config->>'workEnd')::time)at time zone(p_config->>'timezone'))), blocks as(
+ select coalesce(range_agg(tstzrange((b->>'start')::timestamptz,coalesce(nullif(b->>'end','')::timestamptz,p_end),'[)')),'{}'::tstzmultirange)r from jsonb_array_elements(coalesce(p_blocks,'[]'))b where b->>'start'is not null and coalesce(nullif(b->>'end','')::timestamptz,p_end)>=(b->>'start')::timestamptz)
+ select case when p_config->>'timezone'is null or p_config->>'workStart'is null or p_config->>'workEnd'is null or jsonb_typeof(p_config->'workdays')is distinct from 'array' or p_start is null or p_end is null or p_end<p_start or p_end-p_start>interval '3650 days'then null else coalesce(round(sum(extract(epoch from(upper(piece)-lower(piece)))/3600)::numeric,3),0)end from shifts cross join blocks cross join lateral unnest(tstzmultirange(shifts.r)-blocks.r)piece;
+$$;
+revoke all on function public.factory_statistics_work_hours(uuid,jsonb,timestamptz,timestamptz,jsonb)from public,anon,authenticated;
+-- Capture the original timing context on future stage decisions. Existing decisions and production controls are preserved.
+do $patch$declare d text;needle text:='before_state:=jsonb_build_object(''stage'',u.stage,''started'',p.stage_started_at,''version'',new_version,''planRevision'',p.revision);';begin
+ select pg_get_functiondef('public.production_action(uuid,text,jsonb,integer,integer,uuid)'::regprocedure)into d;
+ if position('''statisticsTiming'''in d)=0 then
+ if position(needle in d)=0 then raise exception 'Unexpected production audit definition';end if;
+ d:=replace(d,needle,needle||' before_state:=before_state||jsonb_build_object(''statisticsTiming'',jsonb_build_object(''config'',p.config,''blocks'',p.blocks,''plannedStart'',(select v->''start''from jsonb_array_elements(p.schedule)v where public.production_stage_key(v->>''stage'')=public.production_stage_key(old_stage)limit 1),''plannedEnd'',(select v->''end''from jsonb_array_elements(p.schedule)v where public.production_stage_key(v->>''stage'')=public.production_stage_key(old_stage)limit 1)));');execute d;
+ end if;
+end$patch$;
+create index if not exists routing_statistics_factory_idx on public.order_routing_events(manufacturer_id,order_id,created_at);
+create index if not exists qc_statistics_factory_idx on public.qc_inspections(manufacturer_id,reviewed_at,order_id)where workflow_version=2;
+create or replace function public.factory_statistics_report(p_days integer default 90,p_garment text default 'all',p_type text default 'all',p_factory uuid default null)returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare f uuid:=coalesce(p_factory,public.current_factory_id());since_at timestamptz;result jsonb;root boolean:=coalesce(public.is_superadmin(),false);financial boolean;zone text;
+begin
+ if auth.uid()is null or f is null or not exists(select 1 from public.manufacturer_profiles where user_id=f)
+ or(p_factory is not null and not root and p_factory is distinct from public.current_factory_id())
+ or not(root or public.factory_has_permission(f,'analytics'))then raise exception 'Statistics access denied'using errcode='42501';end if;
+ if p_days is null or p_days not between 1 and 3650 or p_type is null or p_type not in('all','sample','bulk','sample_bulk')or p_garment is null or length(p_garment)>80 then raise exception 'Invalid statistics filters';end if;
+ since_at:=now()-make_interval(days=>p_days);financial:=root or public.factory_has_permission(f,'view_financial');select coalesce(calendar_timezone,'UTC')into zone from public.manufacturer_profiles where user_id=f;
+ with base as materialized(
+ select o.*,case when public.order_history_run_kind(o)='options'then 'sample_bulk'when public.order_history_run_kind(o)in('bulk','repeat_bulk','modified_repeat')then 'bulk'else 'sample'end run_type,h.product_id lineage_id
+ from public.orders o left join public.order_product_history h on h.order_id=o.id
+ where o.assigned_manufacturer_id=f and o.kind='production'and(root or public.single_factory_order_visible(o.id))
+ ), filtered as materialized(select *from base where(p_garment='all'or garment_type=p_garment)and(p_type='all'or run_type=p_type)),cohort as(select *from filtered where created_at>=since_at),active as(select *from filtered where status='processing'and production_released_at is not null),
+ paid_all as materialized(select o.*,v.provider_paid_at,coalesce((select choice->>'kind'from jsonb_array_elements(coalesce(o.price_options,'[]'))choice where choice->>'id'=o.selected_price_option_id limit 1),'unknown')paid_run_type from base o join public.order_verified_payments v on v.order_id=o.id and v.option_id=o.selected_price_option_id and v.amount_cents=o.paid_amount_cents and v.currency=o.paid_currency where o.payment_verified_at is not null),paid as materialized(select *from paid_all where id in(select id from filtered)),
+ reports as materialized(select i.*,o.user_id,o.contact_name,o.contact_email from public.qc_inspections i join filtered o on o.id=i.order_id where i.manufacturer_id=f and i.workflow_version=2 and i.submitted_at is not null),
+ first_reports as(select distinct on(order_id)*from reports order by order_id,report_version),decisions as(select *from first_reports where reviewed_at>=since_at and reviewed_at>=submitted_at and qc_status in('approved','changes_required')),
+ corrections as(select i.order_id,left(coalesce(nullif(public.factory_safe_order_title(i.review_note,'',i.user_id,i.contact_name,i.contact_email),''),'Correction requested'),300)reason,i.reviewed_at,(select min(n.submitted_at)from reports n where n.order_id=i.order_id and n.report_version>i.report_version and n.submitted_at>=i.reviewed_at)resubmitted from reports i where i.qc_status='changes_required'and i.reviewed_at>=since_at),
+ reasons as(select reason,count(*)n from corrections group by reason),qc_actions as(select distinct on(i.order_id)i.order_id,left(coalesce(nullif(public.factory_safe_order_title(i.review_note,'',i.user_id,i.contact_name,i.contact_email),''),'Correction requested'),300)reason from reports i join filtered o on o.id=i.order_id where o.qc_status='changes_required'order by i.order_id,i.report_version desc),
+ quote_orders as materialized(
+ select o.id,o.garment_type,case when public.order_history_run_kind(o)='options'then 'sample_bulk'when public.order_history_run_kind(o)in('bulk','repeat_bulk','modified_repeat')then 'bulk'else 'sample'end run_type,
+ coalesce(q.requested_at,(select min(e.created_at)from public.order_routing_events e where e.order_id=o.id and e.manufacturer_id=f and e.event_type='assigned'),o.assigned_at)assigned_at,
+ coalesce((select min(e.created_at)from public.order_routing_events e where e.order_id=o.id and e.manufacturer_id=f and e.event_type in('quoted','matching_quote_submitted')),q.submitted_at,case when o.assigned_manufacturer_id=f then o.quoted_at end)submitted_at
+ from public.orders o left join public.order_factory_quotes q on q.order_id=o.id and q.factory_id=f
+ where o.kind='production'and(exists(select 1 from base b where b.id=o.id)or q.factory_id=f and public.factory_has_permission(f,'quote')and exists(select 1 from public.manufacturer_team_members m where m.manufacturer_id=f and m.user_id=public.team_actor()and m.removed_at is null and(m.role<>'staff'or exists(select 1 from public.manufacturer_team_order_assignments a where a.manufacturer_id=f and a.order_id=o.id and a.user_id=public.team_actor()))))
+ ),quote_samples as(select *,extract(epoch from(submitted_at-assigned_at))/3600.0 hours from quote_orders where submitted_at>=since_at and submitted_at>=assigned_at and(p_garment='all'or garment_type=p_garment)and(p_type='all'or run_type=p_type)),
+ revisions as(select e.id from public.order_routing_events e join quote_samples q on q.id=e.order_id where e.manufacturer_id=f and e.created_at>=since_at and e.event_type in('admin_rejected','manufacturer_quotation_rejected')and e.details->>'nextAction'='revise'),
+ stage_samples as(select public.production_stage_key(coalesce(e.details#>>'{before,stage}','preparation'))stage,
+ public.factory_statistics_work_hours(f,e.details#>'{before,statisticsTiming,config}',(e.details#>>'{before,started}')::timestamptz,e.created_at,e.details#>'{before,statisticsTiming,blocks}')actual,
+ public.factory_statistics_work_hours(f,e.details#>'{before,statisticsTiming,config}',(e.details#>>'{before,statisticsTiming,plannedStart}')::timestamptz,(e.details#>>'{before,statisticsTiming,plannedEnd}')::timestamptz,e.details#>'{before,statisticsTiming,blocks}')planned
+ from public.production_timeline_events e join filtered o on o.id=e.order_id join public.order_production_updates u on u.order_id=e.order_id and u.manufacturer_id=f and u.version=(e.details->>'afterVersion')::integer
+ where e.manufacturer_id=f and e.created_at>=since_at and e.kind in('manual','automatic')and e.details#>>'{before,statisticsTiming,plannedEnd}'is not null and(e.details->>'afterVersion')::int>(e.details#>>'{before,version}')::int
+ and array_position(public.production_stages(),public.production_stage_key(u.stage))>array_position(public.production_stages(),public.production_stage_key(coalesce(e.details#>>'{before,stage}','preparation')))
+ and not exists(select 1 from public.production_timeline_events undo where undo.order_id=e.order_id and undo.manufacturer_id=f and undo.kind='undo'and undo.details#>>'{data,event}'=e.id::text)
+ ),stage_delays as(select stage,round((percentile_cont(.5)within group(order by greatest(actual-planned,0)))::numeric,2)hours,count(*)samples from stage_samples where actual is not null and planned is not null group by stage),
+ delay_ranges as(select t.order_id,t.config,case when b->>'category'in('materials','approval','equipment','staff','other')then b->>'category'else 'other'end category,
+ range_agg(tstzrange(greatest((b->>'start')::timestamptz,since_at),least(coalesce(nullif(b->>'end','')::timestamptz,now()),now()),'[)'))ranges
+ from public.order_production_timelines t join filtered o on o.id=t.order_id cross join lateral jsonb_array_elements(t.blocks)b where t.manufacturer_id=f and b->>'start'is not null and(b->>'start')::timestamptz<=now()and coalesce(nullif(b->>'end','')::timestamptz,now())>=since_at group by t.order_id,t.config,3),
+ delays as(select category,public.factory_statistics_work_hours(f,config,lower(r),upper(r),'[]')hours from delay_ranges cross join lateral unnest(ranges)r),delay_totals as(select category,round(sum(hours),2)hours,count(*)samples from delays where hours>0 group by category),
+ weeks as(select ((date_trunc('week',now()at time zone zone))::date+i*7)week from generate_series(0,2)i),
+ matured as(select s.*,s.completed_at+interval '90 days' matured_at from paid s where s.paid_run_type='sample'and s.status='completed'and s.completed_at+interval '90 days'between since_at and now()),
+ conversion as(select s.id,exists(select 1 from paid_all b where b.paid_run_type='bulk'and b.lineage_id=s.lineage_id and b.user_id=s.user_id and b.provider_paid_at between s.completed_at and s.completed_at+interval '90 days')converted from matured s),
+ repeat_work as(select b.*from paid b where b.paid_run_type='bulk'and b.provider_paid_at>=since_at and b.lineage_id is not null and exists(select 1 from paid_all prior where prior.id<>b.id and prior.lineage_id=b.lineage_id and prior.user_id=b.user_id and prior.paid_run_type='bulk'and prior.provider_paid_at<b.provider_paid_at)),
+ finance_orders as materialized(select o.id,o.created_at,o.quoted_at,o.status,exists(select 1 from paid p where p.id=o.id)funded,
+ case when tier->>'currency'in('EUR','USD','GBP')then tier->>'currency'end currency,
+ case when tier->>'manufacturerQuoteCents'~'^[0-9]{1,15}$'then(tier->>'manufacturerQuoteCents')::bigint end cents
+ from cohort o left join public.order_factory_quotes own on own.order_id=o.id and own.factory_id=f
+ left join lateral(select value tier from jsonb_array_elements(case when own.factory_id is not null then own.tiers else coalesce(o.manufacturer_quote,'[]')end)where value->>'id'=o.selected_price_option_id or o.selected_price_option_id is null and jsonb_array_length(case when own.factory_id is not null then own.tiers else coalesce(o.manufacturer_quote,'[]')end)=1 limit 1)t on true where financial and(own.factory_id is null or own.status='selected')and(o.quoted_at is not null or own.submitted_at is not null)),
+ finance_totals as(select currency,sum(cents)::text quoted_cents,coalesce(sum(cents)filter(where funded),0)::text funded_cents,coalesce(sum(cents)filter(where not funded and status not in('cancelled','declined')),0)::text unpaid_cents,count(*)orders from finance_orders where currency is not null and cents is not null group by currency),
+ pipeline as(select status,count(*)n from cohort group by status),monthly as(select to_char(created_at at time zone zone,'YYYY-MM') as "month",count(*)orders from cohort group by 1)
+ select jsonb_build_object('schemaVersion',1,'days',p_days,'since',since_at,'generatedAt',now(),'garments',coalesce((select jsonb_agg(distinct garment_type)from base),'[]'),
+ 'overview',jsonb_build_object('activeOrders',(select count(*)from active),'riskCount',null,'riskCoverage',0,'riskReason','deadline_missing','nextWeekLoad',null,'bottleneck',(select stage from stage_delays order by hours desc,stage limit 1)),
+ 'production',jsonb_build_object('stages',coalesce((select jsonb_agg(to_jsonb(s)order by hours desc,stage)from stage_delays s),'[]'),'delays',coalesce((select jsonb_agg(to_jsonb(d)order by hours desc,category)from delay_totals d),'[]'),
+ 'weeks',(select jsonb_agg(jsonb_build_object('week',w.week,'committedHours',null,'availableHours',null,'load',null,'unscheduledOrders',(select count(*)from active a left join public.order_production_timelines t on t.order_id=a.id and t.manufacturer_id=f where coalesce(t.override_completion,case when not t.uncertain then t.expected_completion end)is null),'scheduledOrders',(select count(*)from active a join public.order_production_timelines t on t.order_id=a.id and t.manufacturer_id=f where(coalesce(t.override_completion,case when not t.uncertain then t.expected_completion end)at time zone zone)::date>=w.week and(coalesce(t.override_completion,case when not t.uncertain then t.expected_completion end)at time zone zone)::date<w.week+7))order by w.week)from weeks w)),
+ 'quality',jsonb_build_object('firstReviewed',(select count(*)from decisions),'firstApproved',(select count(*)from decisions where qc_status='approved'),'medianReviewHours',(select round((percentile_cont(.5)within group(order by extract(epoch from(reviewed_at-submitted_at))/3600))::numeric,2)from decisions),
+ 'medianCorrectionDays',(select round((percentile_cont(.5)within group(order by extract(epoch from(resubmitted-reviewed_at))/86400))::numeric,2)from corrections where resubmitted is not null),'correctionSamples',(select count(*)from corrections where resubmitted is not null),'reasons',coalesce((select jsonb_agg(to_jsonb(r)order by n desc,reason)from reasons r),'[]'),'actions',coalesce((select jsonb_agg(to_jsonb(a))from(select *from qc_actions order by order_id limit 20)a),'[]')),
+ 'quotes',jsonb_build_object('medianHours',(select round((percentile_cont(.5)within group(order by hours))::numeric,2)from quote_samples),'samples',(select count(*)from quote_samples),'revisions',(select count(*)from revisions),'revisionsPerQuote',(select round((select count(*)from revisions)::numeric/nullif(count(*),0),2)from quote_samples),'conversionEligible',(select count(*)from conversion),'conversionPaid',(select count(*)from conversion where converted),'repeatOrders',(select count(*)from repeat_work),'repeatCustomers',(select count(distinct user_id)from repeat_work),'byType',coalesce((select jsonb_agg(to_jsonb(t))from(select run_type,round((percentile_cont(.5)within group(order by hours))::numeric,2)hours,count(*)samples from quote_samples group by run_type)t),'[]')),
+ 'finance',case when financial then jsonb_build_object('totals',coalesce((select jsonb_agg(to_jsonb(t)order by currency)from finance_totals t),'[]'),'missingAmounts',(select count(*)from finance_orders where cents is null or currency is null),'payoutsRecorded',false,'orders',coalesce((select jsonb_agg(to_jsonb(t))from(select *from finance_orders order by created_at desc,id limit 50)t),'[]'))end,
+ 'additional',jsonb_build_object('admin',false,'days',p_days,'since',since_at,'generatedAt',now(),'orders',(select count(*)from cohort),'production',(select count(*)from cohort where status='processing'),'completed',(select count(*)from cohort where status='completed'),'quotesSubmitted',(select count(*)from cohort where quoted_at is not null),'quoteDeadlineSamples',(select count(*)from cohort where quoted_at is not null and due_quote_by is not null),'quotesOnTime',(select count(*)from cohort where quoted_at is not null and due_quote_by is not null and quoted_at<due_quote_by::date+interval '1 day'),'pendingQc',(select count(*)from cohort where qc_status='pending_review'),'changesRequired',(select count(*)from cohort where qc_status='changes_required'),'pipeline',coalesce((select jsonb_agg(to_jsonb(p))from pipeline p),'[]'),'monthlyOrders',coalesce((select jsonb_agg(to_jsonb(m)order by "month")from monthly m),'[]')))
+ into result;
+ return result;
+end$$;
+revoke all on function public.factory_statistics_report(integer,text,text,uuid)from public,anon;
+grant execute on function public.factory_statistics_report(integer,text,text,uuid)to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- Manufacturer finance statistics (20261129020000)
+begin;
+-- Factory-entered costs are estimates until the factory confirms that both costs and fees are complete.
+-- Money uses the same 100-billion-minor-unit per-order limit as existing manufacturing quotations.
+create table if not exists public.manufacturer_order_costs(
+ order_id uuid not null references public.orders(id)on delete restrict,
+ manufacturer_id uuid not null references public.manufacturer_profiles(user_id)on delete restrict,
+ currency text not null check(currency in('EUR','USD','GBP')),
+ production_cents bigint not null check(production_cents between 0 and 100000000000),
+ fee_cents bigint not null check(fee_cents between 0 and 100000000000),
+ complete boolean not null default false,revision integer not null default 1 check(revision>0),
+ updated_by uuid references auth.users(id)on delete set null,updated_at timestamptz not null default now(),primary key(order_id,manufacturer_id));
+create table if not exists public.manufacturer_order_cost_history(
+ id uuid primary key default gen_random_uuid(),order_id uuid not null,manufacturer_id uuid not null,
+ actor_id uuid references auth.users(id)on delete set null,previous_value jsonb,updated_value jsonb not null,created_at timestamptz not null default now(),
+ foreign key(order_id,manufacturer_id)references public.manufacturer_order_costs(order_id,manufacturer_id)on delete restrict);
+-- Incoming records only. This ledger never initiates a payment or manufactures a successful provider event.
+-- A provider integration is intentionally NOT configured by this migration.
+create table if not exists public.manufacturer_payout_records(
+ id uuid primary key default gen_random_uuid(),order_id uuid not null references public.orders(id)on delete restrict,
+ manufacturer_id uuid not null references public.manufacturer_profiles(user_id)on delete restrict,
+ provider text not null check(length(btrim(provider))between 2 and 100),provider_event_id text not null check(length(btrim(provider_event_id))between 3 and 300),
+ transfer_reference text not null check(length(btrim(transfer_reference))between 3 and 300),
+ amount_cents bigint not null check(amount_cents between 1 and 100000000000),currency text not null check(currency in('EUR','USD','GBP')),
+ status text not null check(status in('pending','received','cancelled')),expected_on date,received_at timestamptz,
+ occurred_at timestamptz not null,recorded_at timestamptz not null default now(),
+ check((status='received')=(received_at is not null)),unique(provider,provider_event_id));
+create index if not exists manufacturer_cost_history_factory_idx on public.manufacturer_order_cost_history(manufacturer_id,order_id,created_at desc);
+create index if not exists manufacturer_costs_factory_idx on public.manufacturer_order_costs(manufacturer_id,order_id);
+create index if not exists manufacturer_payout_factory_idx on public.manufacturer_payout_records(manufacturer_id,order_id,provider,transfer_reference,occurred_at desc,recorded_at desc);
+alter table public.manufacturer_order_costs enable row level security;
+alter table public.manufacturer_order_cost_history enable row level security;
+alter table public.manufacturer_payout_records enable row level security;
+-- The migration-only helper already discovers all public application tables, including the three above.
+select public.apply_superadmin_access();revoke all on function public.apply_superadmin_access()from public,anon,authenticated;
+do $$declare t text;begin foreach t in array array['manufacturer_order_costs','manufacturer_order_cost_history','manufacturer_payout_records']loop
+ execute format('drop policy if exists factory_financial_read on public.%I',t);
+ execute format('create policy factory_financial_read on public.%I for select to authenticated using(manufacturer_id=public.current_factory_id()and public.factory_has_permission(manufacturer_id,''view_financial'')and public.factory_order_visible(order_id))',t);
+end loop;end$$;
+grant select,insert,update,delete on public.manufacturer_order_costs,public.manufacturer_order_cost_history,public.manufacturer_payout_records to service_role;
+create or replace function public.factory_record_order_costs(p_order uuid,p_currency text,p_production bigint,p_fees bigint,p_complete boolean,p_revision integer default 0)returns jsonb
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();o public.orders;previous public.manufacturer_order_costs;updated public.manufacturer_order_costs;quoted_currency text;
+begin
+ if auth.uid()is null or f is null or not public.factory_has_permission(f,'view_financial')or not public.single_factory_order_visible(p_order)then raise exception 'Financial access denied'using errcode='42501';end if;
+ select *into o from public.orders where id=p_order and assigned_manufacturer_id=f for update;
+ if o.id is null or not exists(select 1 from public.order_verified_payments v where v.order_id=o.id and v.option_id=o.selected_price_option_id and v.amount_cents=o.paid_amount_cents and v.currency=o.paid_currency and o.payment_verified_at is not null)then raise exception 'Only verified confirmed orders can have manufacturing costs';end if;
+ select v->>'currency'into quoted_currency from jsonb_array_elements(coalesce((select q.tiers from public.order_factory_quotes q where q.order_id=o.id and q.factory_id=f and q.status='selected'),o.manufacturer_quote,'[]'))v where v->>'id'=o.selected_price_option_id limit 1;
+ if p_currency is null or p_currency is distinct from quoted_currency or p_production is null or p_production not between 0 and 100000000000 or p_fees is null or p_fees not between 0 and 100000000000 or p_complete is null or p_revision is null then raise exception 'Record costs and fees in the manufacturing quotation currency';end if;
+ select *into previous from public.manufacturer_order_costs where order_id=p_order and manufacturer_id=f for update;
+ if coalesce(previous.revision,0)<>p_revision then raise exception 'Costs changed on another device; refresh before saving'using errcode='40001';end if;
+ insert into public.manufacturer_order_costs(order_id,manufacturer_id,currency,production_cents,fee_cents,complete,revision,updated_by)
+ values(p_order,f,p_currency,p_production,p_fees,p_complete,p_revision+1,auth.uid())on conflict(order_id,manufacturer_id)do update set currency=excluded.currency,production_cents=excluded.production_cents,fee_cents=excluded.fee_cents,complete=excluded.complete,revision=excluded.revision,updated_by=excluded.updated_by,updated_at=now()returning *into updated;
+ insert into public.manufacturer_order_cost_history(order_id,manufacturer_id,actor_id,previous_value,updated_value)values(p_order,f,auth.uid(),case when previous.order_id is not null then to_jsonb(previous)end,to_jsonb(updated));
+ return to_jsonb(updated);
+end$$;
+revoke all on function public.factory_record_order_costs(uuid,text,bigint,bigint,boolean,integer)from public,anon;
+grant execute on function public.factory_record_order_costs(uuid,text,bigint,bigint,boolean,integer)to authenticated;
+create or replace function public.factory_finance_report(p_days integer default 90,p_garment text default 'all',p_type text default 'all',p_factory uuid default null)returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare f uuid:=coalesce(p_factory,public.current_factory_id());root boolean:=coalesce(public.is_superadmin(),false);since_at timestamptz;zone text;preferred text;result jsonb;month_start timestamp;previous_end timestamp;
+begin
+ if auth.uid()is null or f is null or not exists(select 1 from public.manufacturer_profiles where user_id=f)or(p_factory is not null and not root and p_factory is distinct from public.current_factory_id())or not(root or(public.factory_has_permission(f,'analytics')and public.factory_has_permission(f,'view_financial')))then raise exception 'Financial access denied'using errcode='42501';end if;
+ if p_days is null or p_days not between 1 and 3650 or p_garment is null or length(p_garment)>80 or p_type is null or p_type not in('all','sample','bulk','sample_bulk')then raise exception 'Invalid financial filters';end if;
+ since_at:=now()-make_interval(days=>p_days);select coalesce(calendar_timezone,'UTC')into zone from public.manufacturer_profiles where user_id=f;select preferred_currency into preferred from public.profiles where id=f;preferred:=case when preferred in('EUR','USD','GBP')then preferred else 'EUR'end;
+ month_start:=date_trunc('month',now()at time zone zone);previous_end:=least(month_start,month_start-interval '1 month'+((now()at time zone zone)-month_start));
+ with paid as materialized(
+ select o.id,o.user_id,o.garment_type,o.status,o.selected_price_option_id,o.manufacturer_quote,o.order_quantities,o.price_options,v.provider_paid_at confirmed_at,h.product_id,
+ coalesce((select x->>'kind'from jsonb_array_elements(coalesce(o.price_options,'[]'))x where x->>'id'=o.selected_price_option_id limit 1),'unknown')paid_kind,
+ public.order_history_run_kind(o)request_kind
+ from public.orders o join public.order_verified_payments v on v.order_id=o.id and v.option_id=o.selected_price_option_id and v.amount_cents=o.paid_amount_cents and v.currency=o.paid_currency
+ left join public.order_product_history h on h.order_id=o.id
+ where o.assigned_manufacturer_id=f and o.kind='production'and o.payment_verified_at is not null and o.status not in('cancelled','declined')and(root or public.single_factory_order_visible(o.id))
+ ),valued as materialized(select p.*,
+ case when tier->>'currency'in('EUR','USD','GBP')then tier->>'currency'end currency,
+ case when tier->>'manufacturerQuoteCents'~'^[0-9]{1,15}$'then(tier->>'manufacturerQuoteCents')::bigint end cents,
+ case when p.paid_kind='bulk'and p.product_id is not null and exists(select 1 from paid prior where prior.id<>p.id and prior.paid_kind='bulk'and prior.product_id=p.product_id and prior.user_id=p.user_id and(prior.confirmed_at,prior.id)<(p.confirmed_at,p.id))then 'repeat_bulk'else p.paid_kind end run_kind
+ from paid p left join public.order_factory_quotes q on q.order_id=p.id and q.factory_id=f
+ left join lateral(select value tier from jsonb_array_elements(case when q.factory_id is not null then q.tiers else coalesce(p.manufacturer_quote,'[]')end)where value->>'id'=p.selected_price_option_id limit 1)t on true where q.factory_id is null or q.status='selected'
+ ),filtered as materialized(select v.*,c.production_cents,c.fee_cents,c.complete,c.revision,(c.complete and c.currency=v.currency)costed
+ from valued v left join public.manufacturer_order_costs c on c.order_id=v.id and c.manufacturer_id=f where(p_garment='all'or v.garment_type=p_garment)and(p_type='all'or p_type='sample_bulk'and request_kind='options'or p_type='sample'and paid_kind='sample'or p_type='bulk'and paid_kind='bulk')),
+ cohort as materialized(select *from filtered where confirmed_at>=since_at),
+ payout_latest as materialized(select distinct on(p.provider,p.transfer_reference)p.*from public.manufacturer_payout_records p join filtered o on o.id=p.order_id where p.manufacturer_id=f order by p.provider,p.transfer_reference,p.occurred_at desc,p.recorded_at desc,p.id),
+ payout_period as(select *from payout_latest where(status='received'and received_at>=since_at)or status='pending'),
+ currencies as(select distinct currency from filtered where currency is not null union select distinct currency from payout_period union select preferred where not exists(select 1 from filtered where currency is not null)and not exists(select 1 from payout_period)),
+ totals as(select c.currency,coalesce(sum(o.cents),0)::text "orderValueCents",count(o.id)filter(where o.cents is not null)"confirmedOrders",count(o.id)filter(where o.costed and o.cents is not null)"costedOrders",
+ (sum(o.cents-o.production_cents-o.fee_cents)filter(where o.costed and o.cents is not null))::text "profitCents",
+ round(100.0*(sum(o.cents-o.production_cents-o.fee_cents)filter(where o.costed and o.cents is not null))/nullif(sum(o.cents)filter(where o.costed and o.cents is not null),0),2)"marginPercent",
+ case when exists(select 1 from public.manufacturer_payout_records where manufacturer_id=f)then coalesce((select sum(amount_cents)from payout_period p where p.currency=c.currency and p.status='received'),0)::text end "receivedCents",
+ case when exists(select 1 from public.manufacturer_payout_records where manufacturer_id=f)then coalesce((select sum(amount_cents)from payout_period p where p.currency=c.currency and p.status='pending'),0)::text end "pendingCents",
+ (select min(expected_on)from payout_period p where p.currency=c.currency and p.status='pending')"nextPayoutDate"
+ from currencies c left join cohort o on o.currency=c.currency group by c.currency),
+ monthly_summary as(select c.currency,coalesce(sum(o.cents)filter(where(o.confirmed_at at time zone zone)>=month_start),0)::text "monthToDateCents",
+ coalesce(sum(o.cents)filter(where(o.confirmed_at at time zone zone)>=month_start-interval '1 month'and(o.confirmed_at at time zone zone)<previous_end),0)::text "previousMonthToDateCents"
+ from currencies c left join filtered o on o.currency=c.currency and(o.confirmed_at at time zone zone)>=month_start-interval '1 month'group by c.currency),
+ month_list as(select m::date "month" from generate_series(greatest(date_trunc('month',since_at at time zone zone),month_start-interval '11 months'),month_start,interval '1 month')m),
+ kinds as(select unnest(array['sample','bulk','repeat_bulk'])kind)
+ select jsonb_build_object('schemaVersion',1,'days',p_days,'since',since_at,'generatedAt',now(),
+ 'payoutsConfigured',exists(select 1 from public.manufacturer_payout_records where manufacturer_id=f),
+ 'excludedOrders',(select count(*)from cohort where cents is null or currency is null or paid_kind not in('sample','bulk')),
+ 'summary',(select jsonb_agg(to_jsonb(t)||to_jsonb(ms)-'currency'||jsonb_build_object('currency',t.currency,
+ 'averages',(select jsonb_agg(jsonb_build_object('kind',k.kind,'orders',(select count(*)from cohort o where o.currency=t.currency and o.cents is not null and o.run_kind=k.kind),'averageCents',(select round(avg(o.cents))::text from cohort o where o.currency=t.currency and o.cents is not null and o.run_kind=k.kind)))from kinds k),
+ 'months',(select jsonb_agg(jsonb_build_object('month',m.month,'cents',coalesce((select sum(o.cents)from cohort o where o.currency=t.currency and(o.confirmed_at at time zone zone)::date>=m.month and(o.confirmed_at at time zone zone)::date<(m.month+interval '1 month')::date),0)::text)order by m.month)from month_list m))order by t.currency)from totals t join monthly_summary ms using(currency)),
+ 'orders',coalesce((select jsonb_agg(jsonb_build_object('id',o.id,'confirmedAt',o.confirmed_at,'kind',o.run_kind,'currency',o.currency,'valueCents',o.cents::text,'profitCents',case when o.costed then(o.cents-o.production_cents-o.fee_cents)::text end,'costs',case when o.revision is not null then jsonb_build_object('productionCents',o.production_cents::text,'feeCents',o.fee_cents::text,'complete',o.complete,'revision',o.revision)end)order by o.confirmed_at desc,o.id)from(select *from cohort where currency is not null and cents is not null and paid_kind in('sample','bulk')order by confirmed_at desc,id limit 50)o),'[]'),
+ 'payouts',coalesce((select jsonb_agg(jsonb_build_object('orderId',p.order_id,'currency',p.currency,'amountCents',p.amount_cents::text,'status',p.status,'expectedOn',p.expected_on,'receivedAt',p.received_at)order by coalesce(p.received_at,p.expected_on::timestamptz)desc nulls last)from(select *from payout_period limit 50)p),'[]'))into result;
+ return result;
+end$$;
+revoke all on function public.factory_finance_report(integer,text,text,uuid)from public,anon;
+grant execute on function public.factory_finance_report(integer,text,text,uuid)to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- Manufacturer Messages order lookup (20261130010000)
+begin;
+-- A minimal, paginated projection for Messages → Find an order. No customer details, specifications or prices.
+create or replace function public.factory_message_order_lookup(p_search text default '',p_page integer default 1)returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();result jsonb;
+begin
+ if auth.uid()is null or f is null or not public.factory_has_permission(f,'messages')or not public.factory_has_permission(f,'view_orders')then raise exception 'Order messaging access denied'using errcode='42501';end if;
+ if p_search is null or length(p_search)>150 or p_page is null or p_page not between 1 and 10000 then raise exception 'Invalid order search';end if;
+ with eligible as materialized(
+ select o.id order_id,public.factory_safe_order_title(o.product_name,o.garment_type,o.user_id,o.contact_name,o.contact_email)title,
+ public.factory_safe_order_title(o.garment_type,'Garment',o.user_id,o.contact_name,o.contact_email)garment,
+ case when o.production_released_at is null then 'quotation'else 'production'end phase,o.created_at
+ from public.orders o where o.kind='production'and public.order_communication_access(o.id,'manufacturer')
+ and(public.factory_order_visible(o.id)or(o.offer_issued_at is null and o.production_released_at is null and public.factory_has_permission(f,'quote')
+ and exists(select 1 from public.order_factory_quotes q where q.order_id=o.id and q.factory_id=f and q.status in('pending','submitted','selected')and(q.status<>'pending'or q.due_on>=current_date))
+ and exists(select 1 from public.manufacturer_team_members m where m.manufacturer_id=f and m.user_id=public.team_actor()and m.removed_at is null and(m.role<>'staff'or exists(select 1 from public.manufacturer_team_order_assignments a where a.manufacturer_id=f and a.user_id=public.team_actor()and a.order_id=o.id)))))
+ ),filtered as(select *from eligible r where not exists(select 1 from regexp_split_to_table(lower(btrim(p_search)),'[[:space:]]+')terms(term)where strpos(lower(concat_ws(' ',r.order_id,'ORD-'||left(r.order_id::text,8),r.title,r.garment)),terms.term)=0)),
+ page_rows as(select *from filtered order by created_at desc,order_id offset(p_page-1)*20 limit 20)
+ select jsonb_build_object('rows',coalesce((select jsonb_agg(jsonb_build_object('id',r.order_id,'title',r.title,'garment',r.garment,'phase',r.phase)order by created_at desc,order_id)from page_rows r),'[]'),'total',(select count(*)from filtered),'page',p_page,'pageSize',20)into result;
+ return result;
+end$$;
+revoke all on function public.factory_message_order_lookup(text,integer)from public,anon;
+grant execute on function public.factory_message_order_lookup(text,integer)to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- Manufacturer Notifications redesign (20261130020000)
+begin;
+-- Manufacturer-only projection. Existing customer and Super Admin inboxes remain unchanged.
+create index if not exists portal_notifications_factory_order_idx on public.portal_notifications(user_id,order_id,created_at desc)where audience='manufacturer';
+create or replace function public.factory_notification_order_allowed(p_order uuid)returns boolean
+language sql stable security definer set search_path=pg_catalog,public as $$
+ select public.factory_order_visible(p_order)or exists(
+ select 1 from public.order_factory_quotes q join public.orders o on o.id=q.order_id
+ join public.manufacturer_team_members m on m.manufacturer_id=q.factory_id and m.user_id=public.team_actor()and m.removed_at is null
+ where q.order_id=p_order and q.factory_id=public.current_factory_id()and public.factory_has_permission(q.factory_id,'quote')
+ and o.offer_issued_at is null and o.production_released_at is null and q.status in('pending','submitted','selected')
+ and(q.status<>'pending'or q.due_on>=current_date)
+ and(m.role<>'staff'or exists(select 1 from public.manufacturer_team_order_assignments a where a.manufacturer_id=q.factory_id and a.order_id=p_order and a.user_id=public.team_actor())))
+$$;
+create or replace function public.factory_notification_group(n public.portal_notifications)returns text
+language sql immutable set search_path=pg_catalog,public as $$
+ select case when n.order_id is not null and n.title in('Quotation reminder','Production reminder')then md5(concat_ws('|',n.user_id,n.order_id,n.title,n.href))else n.id::text end
+$$;
+create or replace function public.factory_notification_text(p_text text,o public.orders)returns text
+language sql stable security definer set search_path=pg_catalog,public as $$
+ -- ISO dates are operational details, not telephone numbers. Keep the existing identity checks.
+ select case when public.factory_safe_order_title(regexp_replace(p_text,'\m[0-9]{4}-[0-9]{2}-[0-9]{2}\M','[date]','g'),'',o.user_id,o.contact_name,o.contact_email)=regexp_replace(p_text,'\m[0-9]{4}-[0-9]{2}-[0-9]{2}\M','[date]','g')then p_text else 'Order update'end
+$$;
+revoke all on function public.factory_notification_text(text,public.orders)from public,anon,authenticated;
+
+create or replace function public.factory_notification_task(p_order uuid)returns text
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();o public.orders;u public.order_production_updates;t public.order_production_timelines;stage text;zone text;today date;
+begin
+ if p_order is null or not public.factory_notification_order_allowed(p_order)then return null;end if;
+ select *into o from public.orders where id=p_order;
+ if o.status in('cancelled','declined','completed')then return null;end if;
+ if public.factory_has_permission(f,'messages')and exists(select 1 from public.order_communication_requests r where r.order_id=o.id and r.factory_id=f and r.status='clarification_requested'and public.order_communication_factory_active(o.id,f))then return 'reply';end if;
+ if public.factory_has_permission(f,'quote')and o.status in('submitted','awaiting_payment')and o.offer_issued_at is null and(
+ (public.factory_order_visible(o.id)and coalesce(o.factory_status,'new')in('new','reviewing','clarifying'))or exists(select 1 from public.order_factory_quotes q where q.order_id=o.id and q.factory_id=f and q.status='pending'and q.due_on>=current_date))then
+ return case when o.factory_status='clarifying'and o.assigned_manufacturer_id=f then 'revise_quote'else 'quote'end;end if;
+ if o.assigned_manufacturer_id is distinct from f then return null;end if;
+ select *into u from public.order_production_updates where order_id=o.id and manufacturer_id=f order by version desc limit 1;
+ select *into t from public.order_production_timelines where order_id=o.id and manufacturer_id=f;
+ stage:=public.factory_fulfilment_stage(o,u.stage);
+ if stage='quality'and public.factory_has_permission(f,'qc')then
+ if o.qc_status='changes_required'then return 'revise_qc';elsif o.qc_status='not_submitted'then return 'submit_qc';end if;
+ elsif stage='dispatch'and public.factory_has_permission(f,'shipping')then return 'dispatch';
+ elsif stage='production'and public.factory_has_permission(f,'production')then
+ select coalesce(calendar_timezone,'UTC')into zone from public.manufacturer_profiles where user_id=f;today:=(now()at time zone coalesce(zone,'UTC'))::date;
+ if u.id is null or nullif(btrim(u.delay_reason),'')is not null or nullif(btrim(t.legacy_delay),'')is not null or t.needs_review is not null or coalesce((t.override_completion at time zone zone)::date,u.expected_completion)<today then return 'production_update';end if;
+ end if;
+ return null;
+end$$;
+revoke all on function public.factory_notification_order_allowed(uuid),public.factory_notification_group(public.portal_notifications),public.factory_notification_task(uuid)from public,anon,authenticated;
+
+create or replace function public.factory_notifications_inbox(p_view text default 'all',p_category text default 'all',p_search text default '',p_limit integer default 50)returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();result jsonb;
+begin
+ if auth.uid()is null or f is null or not public.factory_has_permission(f,'view_orders')then raise exception 'Notification access denied'using errcode='42501';end if;
+ if p_view is null or p_view not in('all','unread','action')or p_category is null or p_category not in('all','order','pricing','message','shipping','capacity','team','system','production')or p_search is null or length(p_search)>150 or p_limit is null or p_limit<1 then raise exception 'Invalid notification filters';end if;
+ with scoped as materialized(
+ select n.id,n.user_id,n.order_id,n.href,n.category,n.read,n.created_at,
+ case when o.id is null then n.title else public.factory_notification_text(n.title,o)end title,
+ case when o.id is null then n.body else public.factory_notification_text(n.body,o)end body,public.factory_notification_group(n)group_key from public.portal_notifications n left join public.orders o on o.id=n.order_id where n.audience='manufacturer'and n.user_id=f and(n.order_id is null or public.factory_notification_order_allowed(n.order_id))
+ ),order_work as materialized(
+ select o.id,public.factory_notification_task(o.id)task,public.factory_safe_order_title(o.product_name,o.garment_type,o.user_id,o.contact_name,o.contact_email)product from public.orders o where o.id in(select order_id from scoped)
+ ),grouped as(
+ select s.group_key,max(s.created_at)at,bool_and(s.read)read,count(*)::integer repeats,
+ (array_agg(s.id order by s.created_at desc,s.id))[1]id,(array_agg(s.title order by s.created_at desc,s.id))[1]title,
+ (array_agg(s.body order by s.created_at desc,s.id))[1]body,(array_agg(s.href order by s.created_at desc,s.id))[1]href,
+ (array_agg(s.category order by s.created_at desc,s.id))[1]category,(array_agg(s.order_id order by s.created_at desc,s.id))[1]order_id
+ from scoped s group by s.group_key
+ ),enriched as materialized(
+ select g.*,w.task,w.product,case when w.task='production_update'then 'production'when w.task='dispatch'then 'shipping'when w.task='reply'then 'message'else g.category end display_category,
+ case when w.task in('quote','revise_quote')then '/manufacturer/quotations/'||g.order_id when w.task='reply'then case when o.production_released_at is null then '/manufacturer/quotations/'else '/manufacturer/orders/'end||g.order_id||'?section=requests'when w.task is not null then '/manufacturer/fulfilment/'||g.order_id when g.order_id is not null then '/manufacturer/orders/'||g.order_id else g.href end destination
+ from grouped g left join order_work w on w.id=g.order_id left join public.orders o on o.id=g.order_id
+ ),filtered as(
+ select *from enriched e where(p_view='all'or p_view='unread'and not e.read or p_view='action'and e.task is not null)
+ and(p_category='all'or p_category=e.display_category)
+ and not exists(select 1 from regexp_split_to_table(lower(btrim(p_search)),'[[:space:]]+')words(word)where strpos(lower(concat_ws(' ',e.title,e.body,e.product,e.display_category,e.order_id,'ORD-'||left(e.order_id::text,8))),words.word)=0)
+ ),rows as(select *from filtered order by(task is not null)desc,at desc,id limit p_limit)
+ select jsonb_build_object('rows',coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'groupKey',r.group_key,'title',r.title,'body',r.body,'href',r.destination,'category',r.display_category,'orderId',r.order_id,'product',r.product,'read',r.read,'at',r.at,'repeats',r.repeats,'task',r.task)order by(r.task is not null)desc,r.at desc,r.id)from rows r),'[]'),
+ 'total',(select count(*)from filtered),'unread',(select count(*)from scoped where not read),'generatedAt',statement_timestamp())into result;
+ return result;
+end$$;
+create or replace function public.factory_notifications_update(p_action text,p_group text default null,p_before timestamptz default null)returns integer
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();n integer;
+begin
+ if auth.uid()is null or f is null or not public.factory_has_permission(f,'view_orders')then raise exception 'Notification access denied'using errcode='42501';end if;
+ if p_action is null or p_action not in('read','read_all','dismiss','clear')or(p_action in('read','dismiss')and(p_group is null or length(p_group)>64))or p_before is null or p_before>statement_timestamp()+interval '1 minute'then raise exception 'Invalid notification change';end if;
+ if p_action in('read','read_all')then
+ update public.portal_notifications s set read=true where s.audience='manufacturer'and s.user_id=f and s.created_at<=p_before and(s.order_id is null or public.factory_notification_order_allowed(s.order_id))and not s.read and(p_action='read_all'or public.factory_notification_group(s)=p_group);
+ else
+ delete from public.portal_notifications s where s.audience='manufacturer'and s.user_id=f and s.created_at<=p_before and(s.order_id is null or public.factory_notification_order_allowed(s.order_id))and(p_action='clear'or public.factory_notification_group(s)=p_group);
+ end if;
+ get diagnostics n=row_count;return n;
+end$$;
+revoke all on function public.factory_notifications_inbox(text,text,text,integer),public.factory_notifications_update(text,text,timestamptz)from public,anon;
+grant execute on function public.factory_notifications_inbox(text,text,text,integer),public.factory_notifications_update(text,text,timestamptz)to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- Manufacturer Settings redesign (20261201010000)
+begin;
+-- New reference-only settings live on the existing factory record. Core onboarding fields remain canonical.
+alter table public.manufacturer_profiles add column if not exists settings_workspace jsonb not null default '{}';
+create or replace function public.factory_settings_section(p_section text,p_expected integer default null,p_data jsonb default null)returns jsonb
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();m public.manufacturer_profiles;stored jsonb;value jsonb;revision integer;item jsonb;k text;allowed text[];path text;previous jsonb;operational jsonb;
+begin
+ if auth.uid()is null or f is null or not public.factory_has_permission(f,case when p_section='certificates'then 'verification'else 'settings'end)then raise exception 'Factory settings access denied'using errcode='42501';end if;
+ if p_section not in('identity','products','capacity','availability','pricing','shipping','certificates')or p_section is null then raise exception 'Unknown settings section';end if;
+ select *into m from public.manufacturer_profiles where user_id=f for update;
+ if not found then raise exception 'Factory profile not found';end if;
+ select settings into operational from public.manufacturer_customisation_settings where user_id=f;
+ stored:=coalesce(m.settings_workspace->p_section,'{}');revision:=coalesce((stored->>'revision')::integer,0);
+ value:=coalesce(stored->'data','{}');
+ if p_section='identity'then value:=jsonb_build_object('factoryName',m.factory_name,'contactName',coalesce(m.contact_name,''),'contactEmail',coalesce(m.contact_email,''),'contactPhone',coalesce(m.contact_phone,''),'website',coalesce(m.website,''),'addressLine',coalesce(m.address_line,''),'country',coalesce(m.country,''),'city',coalesce(m.city,''),'manufacturerTypes',coalesce(m.profile_details->'manufacturerTypes','[]'));end if;
+ if p_section='availability'then value:=jsonb_build_object('acceptingNewOrders',coalesce(operational->'acceptingNewOrders',m.profile_details->'acceptingNewOrders'),'currentAvailableMonthlyCapacity',coalesce(operational->'currentAvailableMonthlyCapacity',m.profile_details->'currentAvailableMonthlyCapacity'));end if;
+ if p_section='products'then value:=value||jsonb_build_object('garments',to_jsonb(m.garments),'sizeRange',coalesce(value->>'sizeRange',''),'supportedOrderTypes',coalesce(value->'supportedOrderTypes','[]'),'garmentMoqOverrides',coalesce(operational->'garmentMoqOverrides',m.profile_details->'garmentMoqOverrides','{}'),'confirmedGarmentMoqOverrides',coalesce(operational->'confirmedGarmentMoqOverrides',m.profile_details->'confirmedGarmentMoqOverrides','[]'));end if;
+ if p_section='capacity'then value:=value||jsonb_build_object('moq',m.moq,'monthlyCapacity',m.monthly_capacity,'sampleLeadTimeMinDays',coalesce(operational->'sampleLeadTimeMinDays',m.profile_details->'sampleLeadTimeMinDays'),'sampleLeadTimeMaxDays',coalesce(operational->'sampleLeadTimeMaxDays',m.profile_details->'sampleLeadTimeMaxDays'),'bulkLeadTimeMinDays',coalesce(operational->'bulkLeadTimeMinDays',m.profile_details->'bulkLeadTimeMinDays'),'bulkLeadTimeMaxDays',coalesce(operational->'bulkLeadTimeMaxDays',m.profile_details->'bulkLeadTimeMaxDays'),'acceptingNewOrders',coalesce(operational->'acceptingNewOrders',m.profile_details->'acceptingNewOrders'),'currentAvailableMonthlyCapacity',coalesce(operational->'currentAvailableMonthlyCapacity',m.profile_details->'currentAvailableMonthlyCapacity'));end if;
+ if p_data is not null then
+  if p_expected is null or p_expected<>revision then raise exception 'Settings changed. Reload this section before saving.'using errcode='40001';end if;
+  if jsonb_typeof(p_data)<>'object'or octet_length(p_data::text)>100000 then raise exception 'Invalid settings';end if;
+  allowed:=case p_section when 'identity'then array['factoryName','contactName','contactEmail','contactPhone','website','addressLine','country','city','manufacturerTypes']when 'availability'then array['acceptingNewOrders','currentAvailableMonthlyCapacity']when 'products'then array['garments','sizeRange','supportedOrderTypes','garmentMoqOverrides','confirmedGarmentMoqOverrides']when 'capacity'then array['moq','monthlyCapacity','sampleLeadTimeMinDays','sampleLeadTimeMaxDays','bulkLeadTimeMinDays','bulkLeadTimeMaxDays','acceptingNewOrders','currentAvailableMonthlyCapacity','currency','sampleStartingPrice','bulkStartingPrice','notes']when 'pricing'then array['currency','sampleStartingPrice','bulkStartingPrice','notes']when 'shipping'then array['dispatchOrigin','carrierAccount','freightForwarding','dispatchInstructions','collectionWindow']else array['items']end;
+  if exists(select 1 from jsonb_object_keys(p_data)keys(key)where not(key=any(allowed)))then raise exception 'Unsupported settings field';end if;
+  foreach k in array allowed loop
+   if k not in('garments','supportedOrderTypes','garmentMoqOverrides','confirmedGarmentMoqOverrides','items','manufacturerTypes','acceptingNewOrders','currentAvailableMonthlyCapacity','moq','monthlyCapacity','sampleLeadTimeMinDays','sampleLeadTimeMaxDays','bulkLeadTimeMinDays','bulkLeadTimeMaxDays')and p_data?k and(jsonb_typeof(p_data->k)<>'string'or length(p_data->>k)>4000)then raise exception 'Invalid settings field: %',k;end if;
+  end loop;
+  if p_section='products'then
+   if p_data->'garments' is distinct from to_jsonb(m.garments)then raise exception 'Supported garments changed. Reload this section.'using errcode='40001';end if;
+   if jsonb_typeof(p_data->'garmentMoqOverrides')is distinct from 'object'or jsonb_typeof(p_data->'confirmedGarmentMoqOverrides')is distinct from 'array'or jsonb_typeof(p_data->'supportedOrderTypes')is distinct from 'array'then raise exception 'Invalid capability exceptions';end if;
+   if exists(select 1 from jsonb_array_elements(p_data->'supportedOrderTypes')x where x#>>'{}'not in('sample','bulk','repeat_bulk'))then raise exception 'Invalid supported order type';end if;
+   for k in select jsonb_object_keys(p_data->'garmentMoqOverrides')loop
+    if not(k=any(m.garments))or coalesce(p_data->'garmentMoqOverrides'->>k,'')!~'^[1-9][0-9]*$'or(p_data->'garmentMoqOverrides'->>k)::numeric>1000000000 then raise exception 'Enter positive garment minimums for supported garments';end if;
+   end loop;
+   if exists(select 1 from jsonb_array_elements_text(p_data->'confirmedGarmentMoqOverrides')x where not(p_data->'garmentMoqOverrides'?x))then raise exception 'Invalid confirmed garment minimum';end if;
+  end if;
+  if p_section='capacity'then
+   if coalesce(p_data->>'monthlyCapacity','')=''then p_data:=jsonb_set(p_data,'{monthlyCapacity}','0');end if;
+   if coalesce(p_data->>'moq','')!~'^[1-9][0-9]*$'or(p_data->>'moq')::numeric>1000000000 or coalesce(p_data->>'monthlyCapacity','')!~'^[0-9]+$'or(p_data->>'monthlyCapacity')::numeric>1000000000 then raise exception 'Enter positive MOQ and a non-negative whole capacity';end if;
+   foreach k in array array['sampleLeadTimeMinDays','sampleLeadTimeMaxDays','bulkLeadTimeMinDays','bulkLeadTimeMaxDays']loop
+    if coalesce(p_data->>k,'')=''then p_data:=jsonb_set(p_data,array[k],'null');elsif p_data->>k!~'^[1-9][0-9]*$'or(p_data->>k)::numeric>3650 then raise exception 'Enter ordered lead-time ranges up to 3650 days';end if;
+   end loop;
+   foreach k in array array['sample','bulk']loop
+    if((p_data->>(k||'LeadTimeMinDays'))is null)<>((p_data->>(k||'LeadTimeMaxDays'))is null)or(p_data->>(k||'LeadTimeMinDays'))::int>(p_data->>(k||'LeadTimeMaxDays'))::int then raise exception 'Enter ordered lead-time ranges up to 3650 days';end if;
+   end loop;
+   if p_data->'acceptingNewOrders'<>'null'::jsonb and jsonb_typeof(p_data->'acceptingNewOrders')is distinct from 'boolean'then raise exception 'Invalid availability';end if;
+   if p_data->'currentAvailableMonthlyCapacity'<>'null'::jsonb and(coalesce(p_data->>'currentAvailableMonthlyCapacity','')!~'^[0-9]+$'or(p_data->>'currentAvailableMonthlyCapacity')::numeric>1000000000 or((p_data->>'monthlyCapacity')::numeric>0 and(p_data->>'currentAvailableMonthlyCapacity')::numeric>(p_data->>'monthlyCapacity')::numeric))then raise exception 'Available capacity must be between zero and monthly capacity';end if;
+  end if;
+  if p_section='identity'then
+   if length(btrim(coalesce(p_data->>'factoryName','')))=0 or coalesce(p_data->>'contactEmail','')!~'^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'then raise exception 'Enter a factory name and valid contact email';end if;
+   if jsonb_typeof(p_data->'manufacturerTypes')is distinct from 'array'or jsonb_array_length(p_data->'manufacturerTypes')>15 or exists(select 1 from jsonb_array_elements(p_data->'manufacturerTypes')x where jsonb_typeof(x)<>'string'or length(x#>>'{}')>150)then raise exception 'Invalid facility types';end if;
+   if length(coalesce(p_data->>'country',''))>150 or length(coalesce(p_data->>'city',''))>150 then raise exception 'Invalid location';end if;
+  elsif p_section='availability'then
+   if p_data->'acceptingNewOrders'<>'null'::jsonb and jsonb_typeof(p_data->'acceptingNewOrders')is distinct from 'boolean'then raise exception 'Invalid availability';end if;
+   if p_data->'currentAvailableMonthlyCapacity'<>'null'::jsonb and(coalesce(p_data->>'currentAvailableMonthlyCapacity','')!~'^[0-9]+$'or(p_data->>'currentAvailableMonthlyCapacity')::numeric>m.monthly_capacity)then raise exception 'Available capacity must be between zero and monthly capacity';end if;
+  elsif p_section in('pricing','capacity')then
+   if coalesce(p_data->>'currency','')not in('','EUR','GBP','USD','CAD','AUD','CNY','TRY')then raise exception 'Unsupported reference currency';end if;
+   foreach k in array array['sampleStartingPrice','bulkStartingPrice']loop
+    if coalesce(p_data->>k,'')<>''and(p_data->>k!~'^[0-9]{1,9}([.][0-9]{1,2})?$'or coalesce(p_data->>'currency','')='')then raise exception 'Enter a reference currency and a non-negative price with at most two decimals';end if;
+   end loop;
+  elsif p_section='certificates'then
+   if jsonb_typeof(p_data->'items')is distinct from 'array'or jsonb_array_length(p_data->'items')>100 then raise exception 'Invalid certificates';end if;
+   for item in select jsonb_array_elements(p_data->'items')loop
+    if jsonb_typeof(item)<>'object'or length(btrim(coalesce(item->>'name','')))=0 or length(item->>'name')>200 or length(coalesce(item->>'issuer',''))>200 or length(coalesce(item->>'document',''))>1000 or exists(select 1 from jsonb_object_keys(item)keys(key)where key not in('id','name','issuer','expires','document'))then raise exception 'Invalid certificate';end if;
+    if coalesce(item->>'expires','')<>''then perform (item->>'expires')::date;end if;
+    path:=item->>'document';
+    if coalesce(path,'')<>''and(split_part(path,'/',1)<>f::text or not exists(select 1 from storage.objects where bucket_id='manufacturer-assets'and name=path and metadata->>'mimetype'in('application/pdf','image/jpeg','image/png','image/webp')))then raise exception 'Upload certificate evidence belonging to this factory';end if;
+   end loop;
+   if (select count(distinct x->>'id')from jsonb_array_elements(p_data->'items')x)<>jsonb_array_length(p_data->'items')then raise exception 'Certificate IDs must be unique';end if;
+  end if;
+  previous:=value;value:=p_data;
+  update public.manufacturer_profiles set settings_workspace=jsonb_set(settings_workspace,array[p_section],jsonb_build_object('revision',revision+1,'data',p_data,'updatedAt',now())),
+   moq=case when p_section='capacity'then(p_data->>'moq')::int else moq end,monthly_capacity=case when p_section='capacity'then(p_data->>'monthlyCapacity')::int else monthly_capacity end,
+   factory_name=case when p_section='identity'then p_data->>'factoryName'else factory_name end,
+   contact_name=case when p_section='identity'then p_data->>'contactName'else contact_name end,contact_email=case when p_section='identity'then p_data->>'contactEmail'else contact_email end,contact_phone=case when p_section='identity'then p_data->>'contactPhone'else contact_phone end,website=case when p_section='identity'then p_data->>'website'else website end,address_line=case when p_section='identity'then p_data->>'addressLine'else address_line end,
+   country=case when p_section='identity'then p_data->>'country'else country end,
+   city=case when p_section='identity'then p_data->>'city'else city end,
+   profile_details=case when p_section in('identity','availability','capacity','products')then profile_details||(p_data-array['currency','sampleStartingPrice','bulkStartingPrice','notes'])||case when p_section='capacity'then jsonb_build_object('generalMoq',(p_data->>'moq')::int)else '{}'::jsonb end else profile_details end where user_id=f;
+  if p_section in('availability','capacity','products')then
+   insert into public.manufacturer_customisation_settings(user_id,settings)values(f,
+    jsonb_strip_nulls(jsonb_build_object('version',1,'capabilitiesMap',coalesce(m.profile_details->'capabilitiesMap','{}'),'customCapabilities',coalesce(m.profile_details->'customCapabilities','[]'),'capabilityCatalog',coalesce(m.profile_details->'capabilityCatalog','[]'),'customMethodMoqs',coalesce(m.profile_details->'customMethodMoqs','[]'),'sampleLeadTimeMinDays',m.profile_details->'sampleLeadTimeMinDays','sampleLeadTimeMaxDays',m.profile_details->'sampleLeadTimeMaxDays','bulkLeadTimeMinDays',m.profile_details->'bulkLeadTimeMinDays','bulkLeadTimeMaxDays',m.profile_details->'bulkLeadTimeMaxDays','garmentDetails',m.profile_details->'garmentDetails','generalMoq',m.moq))||coalesce(operational,'{}')||(p_data-array['currency','sampleStartingPrice','bulkStartingPrice','notes','moq','monthlyCapacity'])||case when p_section='capacity'then jsonb_build_object('generalMoq',(p_data->>'moq')::int)else '{}'::jsonb end)
+   on conflict(user_id)do update set settings=excluded.settings,updated_at=now();
+  end if;
+  insert into public.manufacturer_team_audit(manufacturer_id,actor_id,action,subject_id,details)values(f,auth.uid(),'settings.'||p_section,f,jsonb_build_object('before',previous,'after',p_data));
+  revision:=revision+1;
+ end if;
+ return jsonb_build_object('revision',revision,'data',value);
+end$$;
+revoke all on function public.factory_settings_section(text,integer,jsonb)from public,anon;
+grant execute on function public.factory_settings_section(text,integer,jsonb)to authenticated;
+-- Resolve evidence references server-side even when verification-only staff cannot SELECT the profile row.
+create or replace function public.factory_certificate_evidence_unused(p_path text)returns boolean
+language sql stable security definer set search_path=pg_catalog,public as $$
+ select not exists(select 1 from public.manufacturer_profiles m where m.user_id=public.current_factory_id()and exists(select 1 from jsonb_array_elements(coalesce(m.settings_workspace->'certificates'->'data'->'items','[]'))c where c->>'document'=p_path))
+$$;
+revoke all on function public.factory_certificate_evidence_unused(text)from public,anon;
+grant execute on function public.factory_certificate_evidence_unused(text)to authenticated;
+drop policy if exists certificate_evidence_retention on storage.objects;
+create policy certificate_evidence_retention on storage.objects as restrictive for delete to authenticated using(public.is_superadmin()or bucket_id<>'manufacturer-assets'or public.factory_certificate_evidence_unused(name));
+-- The generic workspace projection is used by staff without Settings access. Do not expose private reference fields there.
+do $projection$declare definition text;begin
+ select pg_get_functiondef('public.factory_workspace_profile()'::regprocedure)into definition;
+ if position('settings_workspace'in definition)=0 then
+  definition:=replace(definition,'return result;','return result-''settings_workspace'';');execute definition;
+ end if;
+end$projection$;
+-- Team managers without Settings/Verification access must not see the private before/after values.
+drop policy if exists settings_audit_visibility on public.manufacturer_team_audit;
+create policy settings_audit_visibility on public.manufacturer_team_audit as restrictive for select to authenticated using(public.is_superadmin()or action not like 'settings.%'or public.factory_has_permission(manufacturer_id,case when action='settings.certificates'then 'verification'else 'settings'end));
+do $audit$declare definition text;begin
+ select pg_get_functiondef('public.factory_team_list()'::regprocedure)into definition;
+ if position('settings.%'in definition)=0 then
+  definition:=replace(definition,'from manufacturer_team_audit where manufacturer_id=f order by created_at desc limit 30','from manufacturer_team_audit where manufacturer_id=f and(action not like ''settings.%''or public.factory_has_permission(f,case when action=''settings.certificates''then ''verification''else ''settings''end))order by created_at desc limit 30');
+  if position('settings.%'in definition)=0 then raise exception 'Team audit projection did not match the expected version';end if;
+  execute definition;
+ end if;
+end$audit$;
+-- Commit the visible garment/capability or shipping edits atomically to both matching sources.
+create or replace function public.factory_update_settings_core(p_section text,p_expected timestamptz,p_data jsonb)returns jsonb
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();m public.manufacturer_profiles;settings jsonb;details jsonb;selected_map jsonb;key text;values_array text[];previous jsonb;revision timestamptz;extras jsonb;
+begin
+ if auth.uid()is null or f is null or not public.factory_has_permission(f,'settings')then raise exception 'Factory settings access denied'using errcode='42501';end if;
+ if p_section is null or p_section not in('products','shipping')or jsonb_typeof(p_data)is distinct from 'object'or octet_length(p_data::text)>100000 then raise exception 'Invalid settings section';end if;
+ select *into m from public.manufacturer_profiles where user_id=f for update;
+ if not found or p_expected is null or p_expected is distinct from m.updated_at then raise exception 'Settings changed. Reload this section before saving.'using errcode='40001';end if;
+ select s.settings into settings from public.manufacturer_customisation_settings s where user_id=f;
+ details:=coalesce(m.profile_details,'{}');previous:=case when p_section='products'then jsonb_build_object('garments',m.garments,'capabilities',m.capabilities,'garmentMoqOverrides',coalesce(settings->'garmentMoqOverrides',details->'garmentMoqOverrides','{}'))||coalesce(m.settings_workspace->'products'->'data','{}')else jsonb_build_object('shippingRegions',m.shipping_regions,'notes',m.internal_notes)end;
+ if p_section='products'then
+  if p_data-array['garments','capabilities','sizeRange','supportedOrderTypes','garmentMoqOverrides','confirmedGarmentMoqOverrides']<>'{}'then raise exception 'Unsupported capability fields';end if;
+  foreach key in array array['garments','capabilities']loop
+   if jsonb_typeof(p_data->key)is distinct from 'array'or jsonb_array_length(p_data->key)not between 1 and 200 or exists(select 1 from jsonb_array_elements(p_data->key)x where jsonb_typeof(x)<>'string'or length(btrim(x#>>'{}'))not between 1 and 200)then raise exception 'Select valid garments and capabilities';end if;
+  end loop;
+  extras:=coalesce(m.settings_workspace->'products'->'data','{}')||(p_data-array['garments','capabilities']);
+  extras:=jsonb_build_object('sizeRange',coalesce(extras->>'sizeRange',''),'supportedOrderTypes',coalesce(extras->'supportedOrderTypes','[]'),'garmentMoqOverrides',coalesce(extras->'garmentMoqOverrides',settings->'garmentMoqOverrides','{}'),'confirmedGarmentMoqOverrides',coalesce(extras->'confirmedGarmentMoqOverrides',settings->'confirmedGarmentMoqOverrides','[]'));
+  if length(extras->>'sizeRange')>4000 or jsonb_typeof(extras->'supportedOrderTypes')is distinct from 'array'or jsonb_typeof(extras->'garmentMoqOverrides')is distinct from 'object'or jsonb_typeof(extras->'confirmedGarmentMoqOverrides')is distinct from 'array'or exists(select 1 from jsonb_array_elements_text(extras->'supportedOrderTypes')x where x not in('sample','bulk'))then raise exception 'Invalid production support settings';end if;
+  extras:=jsonb_set(extras,'{garmentMoqOverrides}',coalesce((select jsonb_object_agg(e.key,e.value)from jsonb_each(extras->'garmentMoqOverrides')e where p_data->'garments'?e.key),'{}'));
+  for key in select jsonb_object_keys(extras->'garmentMoqOverrides')loop
+   if coalesce(extras->'garmentMoqOverrides'->>key,'')!~'^[1-9][0-9]*$'or(extras->'garmentMoqOverrides'->>key)::numeric>1000000000 then raise exception 'Enter positive garment minimums for supported garments';end if;
+  end loop;
+  extras:=jsonb_set(extras,'{confirmedGarmentMoqOverrides}',coalesce((select jsonb_agg(moq_key)from jsonb_object_keys(extras->'garmentMoqOverrides')as moq_keys(moq_key)),'[]'));
+  select jsonb_object_agg(name,coalesce(nullif(settings->'capabilitiesMap'->name,'null'),nullif(details->'capabilitiesMap'->name,'null'),'"in_house"'::jsonb))into selected_map from(select distinct jsonb_array_elements_text(p_data->'capabilities')name)names;
+  if exists(select 1 from jsonb_each_text(selected_map)e where e.value not in('in_house','outsourced'))then raise exception 'Invalid capability source';end if;
+  details:=details||extras||jsonb_build_object('garments',p_data->'garments','capabilitiesMap',selected_map);
+  settings:=coalesce(settings,'{}')||extras||jsonb_build_object('version',1,'capabilitiesMap',selected_map,'customCapabilities',coalesce(settings->'customCapabilities',details->'customCapabilities','[]'),'capabilityCatalog',coalesce(settings->'capabilityCatalog',details->'capabilityCatalog','[]'),'customMethodMoqs',coalesce(settings->'customMethodMoqs',details->'customMethodMoqs','[]'));
+  update public.manufacturer_profiles set settings_workspace=jsonb_set(settings_workspace,'{products}',jsonb_build_object('revision',coalesce((settings_workspace->'products'->>'revision')::int,0)+1,'data',extras,'updatedAt',now())),garments=array(select jsonb_array_elements_text(p_data->'garments')),capabilities=array(select jsonb_array_elements_text(p_data->'capabilities')),profile_details=details where user_id=f returning updated_at into revision;
+ else
+  if p_data-array['shippingRegions','notes']<>'{}'or jsonb_typeof(p_data->'shippingRegions')is distinct from 'array'or jsonb_array_length(p_data->'shippingRegions')>100 or exists(select 1 from jsonb_array_elements(p_data->'shippingRegions')x where jsonb_typeof(x)<>'string'or length(x#>>'{}')>200)or jsonb_typeof(p_data->'notes')is distinct from 'string'or length(p_data->>'notes')>4000 then raise exception 'Invalid shipping coverage';end if;
+  details:=details||jsonb_build_object('shippingDestinations',p_data->'shippingRegions');
+  settings:=coalesce(settings,'{}')||jsonb_build_object('version',1,'shippingDestinations',p_data->'shippingRegions','capabilitiesMap',coalesce(settings->'capabilitiesMap',details->'capabilitiesMap','{}'),'customCapabilities',coalesce(settings->'customCapabilities',details->'customCapabilities','[]'),'capabilityCatalog',coalesce(settings->'capabilityCatalog',details->'capabilityCatalog','[]'),'customMethodMoqs',coalesce(settings->'customMethodMoqs',details->'customMethodMoqs','[]'));
+  update public.manufacturer_profiles set shipping_regions=array(select jsonb_array_elements_text(p_data->'shippingRegions')),internal_notes=p_data->>'notes',profile_details=details where user_id=f returning updated_at into revision;
+ end if;
+ insert into public.manufacturer_customisation_settings(user_id,settings)values(f,settings)on conflict(user_id)do update set settings=excluded.settings,updated_at=now();
+ insert into public.manufacturer_team_audit(manufacturer_id,actor_id,action,subject_id,details)values(f,auth.uid(),'settings.'||p_section,f,jsonb_build_object('before',previous,'after',p_data));
+ return jsonb_build_object('revision',revision,'profile',details);
+end$$;
+revoke all on function public.factory_update_settings_core(text,timestamptz,jsonb)from public,anon;
+grant execute on function public.factory_update_settings_core(text,timestamptz,jsonb)to authenticated;
+-- Optional declared sample/bulk support is checked before workload/fairness. Empty selections preserve legacy eligibility.
+do $order_types$declare d text;begin
+ select pg_get_functiondef('public.matching_requirements(public.orders,public.manufacturer_profiles,jsonb)'::regprocedure)into d;
+ if position('supportedOrderTypes'in d)=0 then
+  d:=replace(d,'continue when units is null or units=0;',
+  'continue when units is null or units=0;
+    if jsonb_typeof(s->''supportedOrderTypes'')=''array''and jsonb_array_length(s->''supportedOrderTypes'')>0 and not(s->''supportedOrderTypes''?case when run->>''kind''=''sample''then ''sample''else ''bulk''end)then
+      failures:=array_append(failures,case when run->>''kind''=''sample''then ''Sample orders are not offered''else ''Bulk orders are not offered''end);
+    end if;');
+  if position('supportedOrderTypes'in d)=0 then raise exception 'Matching requirements did not match the expected version';end if;
+  execute d;
+ end if;
+end$order_types$;
+-- Settings-only staff may read the factory's non-financial capability defaults without order access.
+do $settings_read$declare d text;begin
+ select pg_get_functiondef('public.factory_operational_settings()'::regprocedure)into d;
+ if position('''settings'''in d)=0 then
+  d:=replace(d,'if not public.factory_has_permission(f,''view_orders'')then','if not(public.factory_has_permission(f,''view_orders'')or public.factory_has_permission(f,''settings''))then');execute d;
+ end if;
+end$settings_read$;
+notify pgrst,'reload schema';
+commit;

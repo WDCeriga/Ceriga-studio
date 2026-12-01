@@ -1,0 +1,23 @@
+.dashboard-redesign-shell{background:#f8f8f8!important;color:#202020!important}
+.dashboard-redesign-shell .ceriga-manufacturer-sidebar{background:#fff!important;border-color:#e7e7e7!important}
+.dashboard-redesign-shell .manufacturer-sidebar-heading{height:77px;padding:20px;border-bottom:0!important}
+.dashboard-redesign-shell .manufacturer-sidebar-heading>a{font-size:15px!important;letter-spacing:-.3px!important;text-transform:none!important;background:none!important}
+.dashboard-redesign-shell .manufacturer-sidebar-heading button{width:25px;height:25px;background:white!important;border-color:transparent!important}
+.dashboard-redesign-shell .manufacturer-sidebar-body{align-items:stretch}
+.md-sidebar-nav{display:flex;flex:1;flex-direction:column;align-items:stretch;gap:3px;padding:10px 12px}
+.md-sidebar-nav>a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:42px;padding:10px 12px;border-radius:5px;border:0!important;color:#353535!important;font-size:13px!important;background:transparent!important;font-weight:400!important}
+.md-sidebar-nav>a[aria-current=page]{background:#efefef!important;color:#161616!important;font-weight:600!important}
+.md-sidebar-nav>a:hover{background:#f6f6f6!important}
+.md-sidebar-nav>a:focus-visible,.md-sidebar-footer button:focus-visible{outline:2px solid #b32724;outline-offset:2px}
+.md-sidebar-unread{background:#b32724;color:#fff;border-radius:9px;padding:0 5px;font-size:10px;line-height:16px}
+.md-sidebar-footer{margin-top:auto;padding:12px;border-top:1px solid #ededed}
+.md-sidebar-footer button{display:flex;align-items:center;justify-content:flex-start;gap:9px;min-height:44px;width:100%;border:0;background:transparent!important;color:#444!important;font-size:13px;padding:10px 12px;border-radius:5px}
+.md-sidebar-footer button:hover{background:#f4f4f4!important}
+.dashboard-redesign-shell main>div{padding:34px 38px}
+.md-mobile-dashboard-menu .portal-mobile-menu-body{display:flex;flex-direction:column;height:100%;min-height:0}
+.md-mobile-dashboard-menu .portal-mobile-menu-heading{min-height:70px;display:flex;align-items:center;padding:18px 24px}
+.md-mobile-dashboard-menu .portal-mobile-menu-heading span{font-size:15px!important;font-weight:600!important;letter-spacing:0!important;text-transform:none!important}
+.md-mobile-dashboard-menu .md-sidebar-nav{overflow:auto}
+@media(max-width:1023px){.dashboard-redesign-shell main>div{padding:26px 22px}}
+@media(max-width:480px){.dashboard-redesign-shell main>div{padding:22px 15px}}
+.dashboard-redesign-shell>header>span{color:#202020!important;font-weight:600!important;font-size:13px!important;letter-spacing:0!important;text-transform:none!important}

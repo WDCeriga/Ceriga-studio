@@ -310,7 +310,7 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
                       <GarmentOptionField
                         label={cerigaTranslate("interface.text_bcc8b944e6c34005")}
                         placeholder={cerigaTranslate("interface.text_7a686332a73e79a3")}
-                        options={defaults.constructionDetails ?? []}
+                        options={[...new Set([...(defaults.constructionDetails ?? []), 'Flatlock stitching'])]}
                         selected={detail.constructionDetails ?? []}
                         customOptions={detail.customConstructionDetails ?? []}
                         onToggle={value => toggleChoice(cat, 'constructionDetails', value)}

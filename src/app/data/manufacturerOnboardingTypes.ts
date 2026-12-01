@@ -85,7 +85,7 @@ export type GarmentDetail = {
 
 export const GARMENT_STYLE_PRESETS: Record<GarmentCategory, string[]> = {
   Hoodies: ['Pullover', 'Full zip', 'Oversized', 'Boxy fit', 'Cropped', 'Heavyweight', 'Lightweight', 'Custom cut-and-sew'],
-  'T-shirts': ['Crewneck', 'Oversized', 'Boxy fit', 'Drop shoulder', 'Slim fit', 'Long sleeve', 'Heavyweight', 'Raw cut hem'],
+  'T-shirts': ['Relaxed fit', 'Crewneck', 'Oversized', 'Boxy fit', 'Drop shoulder', 'Slim fit', 'Long sleeve', 'Heavyweight', 'Raw cut hem'],
   Sweatshirts: ['Crewneck', 'Raglan sleeve', 'Oversized', 'Drop shoulder', 'Heavyweight', 'Cropped'],
   Joggers: ['Tapered', 'Baggy/relaxed', 'Cuffed ankle', 'Open hem', 'Cargo pockets', 'Heavyweight fleece'],
   Tracksuits: ['Matching 2-piece', 'Zip jacket + pant', 'Velour / nylon tracksuit', 'Reflective piping'],
@@ -182,6 +182,7 @@ export const CAPABILITY_GROUPS: {
       'Pigment dyeing',
       'Tie-dye',
       'Vintage wash',
+      'Heavy vintage wash',
       'Bleaching',
       'Fading / sun fading',
     ],
@@ -208,6 +209,7 @@ export const CAPABILITY_GROUPS: {
       'Pattern making',
       'Pattern grading',
       'Custom stitching',
+      'Flatlock stitching',
       'Fabric sourcing',
       'Custom garment construction',
       'Sample development',

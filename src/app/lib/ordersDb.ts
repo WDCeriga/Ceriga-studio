@@ -318,6 +318,7 @@ export async function uploadOrderFiles(
     const safeName = file.name.replace(/[^\w.\-()+ ]+/g, '_');
     const path = `${user.id}/${orderId}/${Date.now()}-${safeName}`;
     const { error } = await supabase.storage.from('order-uploads').upload(path, file, {
+      contentType: file.type || ({svg:'image/svg+xml',ai:'application/postscript',eps:'application/postscript',pdf:'application/pdf'}[file.name.split('.').pop()?.toLowerCase()??''] || 'application/octet-stream'),
       cacheControl: '3600',
       upsert: false,
     });
@@ -325,6 +326,22 @@ export async function uploadOrderFiles(
     uploaded.push({ path, name: file.name });
   }
   return uploaded;
+}
+
+/** Copy saved reference uploads into the immutable submitted order's folder. */
+export async function copyOrderFiles(orderId:string,files:{path:string;name:string}[]):Promise<{path:string;name:string}[]>{
+  if(!files.length)return [];
+  const client=getSupabase();const {data:{user},error}=await client.auth.getUser();
+  if(error||!user)throw Error('You must be signed in to upload files');
+  const copied:{path:string;name:string}[]=[];
+  for(const file of files){
+    if(file.path.split('/')[0]!==user.id||file.path.includes('..'))throw Error('Reference file access denied');
+    const name=file.name.replace(/[^\w.\-()+ ]+/g,'_');const path=`${user.id}/${orderId}/${crypto.randomUUID()}-${name}`;
+    const result=await client.storage.from('order-uploads').copy(file.path,path);
+    if(result.error)throw Error(requestMessage(result.error,'Could not upload order files'));
+    copied.push({path,name:file.name});
+  }
+  return copied;
 }
 
 /** Signed URLs for uploaded files (caller must be the owner or a superadmin). */

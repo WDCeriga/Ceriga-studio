@@ -1,3 +1,4 @@
+import {ManufacturerQuotationTerms} from './ManufacturerQuotationTerms';
 import {RejectQuotation} from './RejectQuotation';
 import {useCallback,useEffect,useState} from 'react';
 import {useCerigaTranslation} from '../../i18n/i18n';
@@ -23,7 +24,7 @@ export function InternalReviewControls({orderId,productName}:{orderId:string;pro
  return <div className="internal-review-controls">
   {error&&<p role="alert">{label(error)}</p>}
   {context?.communicationRead&&<OrderCommunication key={orderId+':communication'} orderId={orderId} scope="admin" readOnly={!context.communicationWrite}/>}
-  {context?.quotationsRead&&<details><summary>{label('Quotation review')}</summary>
+  {context?.quotationsRead&&<details><summary>{label('Quotation review')}</summary><ManufacturerQuotationTerms orderId={orderId}/>
    {context.comparing?<FactoryQuoteComparison focusedOrder={orderId} canSelect={context.quotationsWrite} orders={[{id:orderId,productName} as SuperAdminOrder]} onSelect={()=>{void load().then(setContext).catch(e=>setError(e.message));}}/>:<div>{context.quotation?.map(tier=><section key={tier.id}><h3>{label(tier.label)}</h3><p>{tier.totalUnits} &middot; {money(tier.manufacturerQuoteCents,tier.currency)}</p><p>{t('nav.shipping')}: {tier.shipping?money(tier.shipping.priceCents,tier.shipping.currency):t('manufacturerOrders.notRecorded')}</p><p>{t('nav.production')}: {tier.leadTimeDays}</p></section>)}{!context.quotation?.length&&<p>{t('workflow.missingQuote')}</p>}{context.quotationsWrite&&context.factoryStatus==='quoted'&&<RejectQuotation orderId={orderId} allowReassignment={false} onRejected={()=>{void load().then(setContext).catch(e=>setError(e.message));}}/>}</div>}
   </details>}
   {context?.shippingRead&&<details><summary>{t('nav.shipping')}</summary><OrderShipping key={orderId+':shipping'} orderId={orderId} internalStaff/></details>}

@@ -1,3 +1,4 @@
+import {confirmProductionFixture} from './support/productionChecklistFixture.mjs';
 process.on('uncaughtException',e=>{console.error(e.message,e.where||'',e.internalQuery||'');process.exit(1)});
 import assert from 'node:assert/strict';import fs from 'node:fs/promises';import {testDatabase,asAccount}from './support/testDatabase.mjs';
 const db=await testDatabase();const migration=await fs.readFile('supabase/migrations/20261101010000_freight_quotation_integration.sql','utf8');await db.exec(migration);
@@ -33,7 +34,7 @@ await actor(admin);await assert.rejects(rpc('freight_logistics_update','$1,gen_r
 await actor(factory);
 assert.equal((await board('production',oid)).orders[0].step,'production');
 assert.deepEqual((await board('production','does not exist')).orders,[]);
-const productionUpdate=async(action,data={})=>{
+const productionUpdate=async(action,data={})=>{if(action==='advance')await confirmProductionFixture(db,oid);
  const current=(await rpc('production_board','')).orders.find(row=>row.id===oid);
  return rpc('production_action','$1,$2,$3::jsonb,$4,$5,$6',[oid,action,JSON.stringify(data),current.plan.revision,current.version,crypto.randomUUID()]);
 };
@@ -52,7 +53,7 @@ for(const expected of ['cutting_sewing','finishing']){
 await productionUpdate('automation',{enabled:true});
 await db.exec('reset role');
 await db.query("update order_production_timelines set stage_started_at=now()-interval '30 days' where order_id=$1",[oid]);
-assert.equal(await rpc('production_scheduler',''),1);
+await confirmProductionFixture(db,oid);assert.equal(await rpc('production_scheduler',''),1);
 await actor(factory);
 assert.equal((await board('quality',oid)).orders[0].step,'quality');
 assert.ok((await board('quality',oid)).orders[0].history.some(event=>event.kind==='automatic'));
@@ -80,4 +81,3 @@ assert.equal((await board('production',legacyOrder)).orders[0].id,legacyOrder);
 console.log('PASS fulfilment: unpaid exclusion, factory access, stage comments, issue pause/resume, final QC, handover and delivery completion.');
 console.log('PASS freight end-to-end: existing three production stages -> manufacturer QC evidence -> admin QC approval -> collection -> existing release dispatch -> transit -> delivery/completion; idempotent updates, manufacturer restrictions, private financial metadata and unsafe proof links rejected.');
 await db.exec('reset role');await db.exec(migration);await db.exec(await fs.readFile('supabase/migrations/20261102010000_freight_logistics_safety.sql','utf8'));console.log('PASS freight: repeatable schema, required shipping, own submissions, cross-account denial, private forwarder records, mandatory selection, multi-quote comparison, real FX, exact locked total and one immutable snapshot, payment bypass blocked, amount validation, duplicate payment idempotency, QC dispatch gate and controlled no-price-change amendments.');await db.close();
-

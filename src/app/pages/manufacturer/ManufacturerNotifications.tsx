@@ -1,41 +1,174 @@
-import { activeLocale as cerigaLocale } from '../../i18n/i18n';
-import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
-import {useRef,useState} from 'react';
-import {useNavigate} from 'react-router';
-import {Bell,Check,CheckCheck,ChevronRight,Clock3,FileText,MessageSquare,Package,RefreshCw,Search,Settings,ShieldCheck,Trash2,Truck,Users} from 'lucide-react';
-import {toast} from 'sonner';
-import {useAuth} from '../../contexts/AuthContext';
-import {useFactoryAccess} from '../../contexts/FactoryAccessContext';
-import {isSupabaseConfigured} from '../../lib/supabaseClient';
-import {usePortalNotificationsDb} from '../../data/portalNotificationsDb';
-import {PORTAL_NOTIFICATION_CATEGORY_LABEL,type PortalNotification} from '../../data/portalNotifications';
-import {Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle} from '../../components/ui/dialog';
+import { activeLocale, translateInterface as t, translateInterfaceLabel as label, useCerigaTranslation } from '../../i18n/i18n';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { toast } from 'sonner';
+import { useAuth } from '../../contexts/AuthContext';
+import { useFactoryAccess } from '../../contexts/FactoryAccessContext';
+import { isSupabaseConfigured } from '../../lib/supabaseClient';
+import { useManufacturerNotifications } from '../../hooks/useManufacturerNotifications';
+import { notificationDestination, type ManufacturerNotification } from '../../lib/manufacturerNotifications';
+import { PORTAL_NOTIFICATION_CATEGORY_LABEL } from '../../data/portalNotifications';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import '../../components/dashboard/manufacturer-dashboard.css';
 import '../../components/manufacturer/manufacturer-notifications.css';
-const icons={order:Package,pricing:FileText,message:MessageSquare,shipping:Truck,capacity:Clock3,team:Users,system:Settings};
-function destination(href?:string){if(!href||!/^\/manufacturer(?:\/|$)/.test(href)||href.includes('\\'))return null;return href.replace('/manufacturer/quality-control','/manufacturer/quality');}
-function groupDate(value:string){const date=new Date(value),today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);return date.toDateString()===today.toDateString()?'Today':date.toDateString()===yesterday.toDateString()?'Yesterday':'Earlier';}
-const when=(value:string)=>new Date(value).toLocaleString(cerigaLocale(),{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-export function ManufacturerNotifications(){const {user,authReady,isAuthenticated}=useAuth(),{access,ready}=useFactoryAccess(),enabled=!!(isSupabaseConfigured&&authReady&&ready&&isAuthenticated&&access?.factoryId&&access.permissions.includes('view_orders'));return <ManufacturerNotificationsInbox key={`${user?.id||''}:${access?.factoryId||''}:${enabled}`} enabled={enabled} waiting={!authReady||!ready}/>;}
-export function ManufacturerNotificationsInbox({enabled,waiting=false}:{enabled:boolean;waiting?:boolean}){
-  
-
- const { t, label: translateLabel } = useCerigaTranslation();
- const query=usePortalNotificationsDb('manufacturer',enabled),navigate=useNavigate();
- const [view,setView]=useState<'all'|'unread'>('all'),[category,setCategory]=useState('all'),[search,setSearch]=useState(''),[busy,setBusy]=useState(''),[error,setError]=useState(''),[confirmation,setConfirmation]=useState<PortalNotification|'all'|null>(null);
- const lock=useRef(false);
- const items=enabled?query.items:[],needle=search.trim().toLowerCase(),list=items.filter(n=>(view==='all'||!n.read)&&(category==='all'||category===n.category)&&[n.title,n.body].some(v=>v.toLowerCase().includes(needle))),groups=['Today','Yesterday','Earlier'].map(label=>({label,items:list.filter(n=>groupDate(n.at)===label)})).filter(g=>g.items.length),filtered=!!needle||category!=='all'||view!=='all';
- async function run(id:string,action:()=>Promise<unknown>,message?:string){if(lock.current||!enabled)return false;lock.current=true;setBusy(id);setError('');try{const result=await action();if(result===false)throw new Error("The change could not be saved. Please retry.");if(message)toast.success(cerigaTranslateLabel(message));return true;}catch(cause){setError(cause instanceof Error?cause.message:cerigaTranslate("interface.text_3cd0f1f088279cd4"));return false;}finally{lock.current=false;setBusy('');}}
- async function open(item:PortalNotification){if(lock.current)return;const to=destination(item.href);if(!item.read){const saved=await run(item.id,()=>query.markRead(item.id));if(!saved)return;}if(to)navigate(to);}
- const reset=()=>{setView('all');setCategory('all');setSearch('');};
- return <section className="factory-home factory-notifications"><header className="notifications-heading"><div><p className="fh-eyebrow">{cerigaTranslate("interface.text_8bf7dec6aa267cee")}</p><h1>{cerigaTranslate("nav.notifications")}<span>.</span></h1><p>{cerigaTranslate("interface.text_950d1195f8170d86")}</p></div><div className="notifications-heading-actions"><button className="notifications-icon" aria-label={cerigaTranslate("interface.text_f32fd949beb1bf35")} disabled={!enabled||!!busy||query.loading} onClick={()=>void query.refresh()}><RefreshCw size={15}/></button>{enabled&&query.unread>0&&<button className="notifications-primary" disabled={!!busy||query.loading} onClick={()=>void run('read-all',()=>query.markAllRead(),'All notifications marked as read')}><CheckCheck size={14}/>{busy==='read-all'?cerigaTranslate("common.saving"):cerigaTranslate("interface.text_3bc62a9e6a39484a")}</button>}</div></header>
- {(error||query.error)&&<div role="alert" className="notifications-error"><span>{error||query.error}</span><button disabled={!!busy} onClick={()=>{setError('');void query.refresh();}}>{cerigaTranslate("interface.text_942087cc2d41e013")}</button></div>}
- {waiting?<div role="status" className="notifications-empty">{cerigaTranslate("interface.text_1621be5ce5ec7950")}</div>:!enabled?<div className="notifications-empty"><ShieldCheck size={27}/><h2>{cerigaTranslate("interface.text_163284db6640b4cb")}</h2><p>{cerigaTranslate("interface.text_5c5caee326976e2b")}</p></div>:<>
-  <div className="notifications-toolbar"><div className="notifications-tabs" aria-label={cerigaTranslate("interface.text_3e68a7c72865b5c3")}><button aria-pressed={view==='all'} onClick={()=>setView('all')}>{cerigaTranslate("interface.text_e4d3c04db05becd2")}</button><button aria-pressed={view==='unread'} onClick={()=>setView('unread')}>{cerigaTranslate("notifications.unread")}{query.unread>0&&<span>{query.unread}</span>}</button></div><label className="notifications-search"><Search size={13}/><input type="search" aria-label={cerigaTranslate("interface.text_ea17f5fc8464c5a1")} placeholder={cerigaTranslate("interface.text_f9bf98d9d063de30")} value={search} onChange={e=>setSearch(e.target.value)}/></label><select aria-label={cerigaTranslate("interface.text_264e2a6904882356")} value={category} onChange={e=>setCategory(e.target.value)}><option value="all">{cerigaTranslate("interface.text_9d5097a837102a17")}</option>{Object.entries(PORTAL_NOTIFICATION_CATEGORY_LABEL).map(([id,label])=><option value={id} key={id}>{cerigaTranslateLabel(label)}</option>)}</select></div>
-  <div className="notifications-list-meta"><span>{query.loading?cerigaTranslate("interface.text_079dcad75ea9f417"):`${list.length} ${list.length===1?cerigaTranslate("interface.text_2937013f21818106"):cerigaTranslate("interface.text_35759b3ca7da9a51")}${query.hasMore?cerigaTranslate("interface.text_2cab953f2b3607b3"):''}`}</span>{items.length>0&&<button disabled={!!busy||query.loading} onClick={()=>{setError('');setConfirmation('all');}}>{cerigaTranslate("interface.text_61528f60593b3ce8")}</button>}</div>
-  {query.loading&&!items.length?<div role="status" className="notifications-empty"><Bell size={27}/><h2>{t('notifications.loading')}</h2><p>{cerigaTranslate("interface.text_85bd3f1a7d114320")}</p></div>:!items.length&&query.error?<div className="notifications-empty"><Bell size={27}/><h2>{cerigaTranslate("interface.text_18fdb3470cef098d")}</h2><p>{cerigaTranslate("interface.text_8b3393fc48c718f6")}</p></div>:!list.length?<div className="notifications-empty">{view==='unread'&&!needle&&category==='all'?<CheckCheck size={29}/>:<Bell size={29}/>}<h2>{filtered?view==='unread'&&!needle&&category==='all'?query.unread>0?cerigaTranslate("interface.text_fa6b27bfce33c318"):cerigaTranslate("interface.text_c3a40427d59391a5"):cerigaTranslate("interface.text_3cfebee2475f08f4"):t('notifications.empty')}</h2><p>{view==='unread'&&!needle&&category==='all'&&query.unread>0?cerigaTranslate("interface.text_5a2131d3bfb2ec6b"):filtered?cerigaTranslate("interface.text_f2c0528621d28ce5"):cerigaTranslate("interface.text_2c64ae1ec65477c4")}</p>{filtered&&<button onClick={reset}>{cerigaTranslate("interface.text_5607d3cc06dd8231")}</button>}</div>:<div className="notifications-groups">{groups.map(group=><section className="notifications-group" key={group.label}><h2>{cerigaTranslateLabel(group.label)}<span>{group.items.length}</span></h2><ul>{group.items.map(item=>{const Icon=icons[item.category]||Bell,to=destination(item.href);return <li className={`notification-row ${item.read?'notification-read':'notification-unread'}`} key={item.id}><span className="notification-icon"><Icon size={17}/></span><div className="notification-content"><div className="notification-meta"><span>{PORTAL_NOTIFICATION_CATEGORY_LABEL[item.category]||cerigaTranslate("interface.text_c1c1009d3f37ec05")}</span>{!item.read&&<small>{t('notifications.unread')}</small>}<time dateTime={item.at} title={when(item.at)}>{when(item.at)}</time></div><button className="notification-open" disabled={!!busy} onClick={()=>void open(item)}><strong>{cerigaTranslateLabel(translateLabel(item.title))}</strong><p>{cerigaTranslateLabel(translateLabel(item.body))}</p>{to&&<span>{t('notifications.view')}<ChevronRight size={12}/></span>}</button></div><div className="notification-actions">{!item.read&&<button aria-label={cerigaTranslate("interface.text_7da6809616222973",{value0:(item.title)})} title={t('notifications.mark')} disabled={!!busy} onClick={()=>void run(item.id,()=>query.markRead(item.id))}><Check size={14}/></button>}<button aria-label={cerigaTranslate("interface.text_50256b3995d67d1e",{value0:(item.title)})} title={cerigaTranslate("interface.text_511c885008e479ce")} disabled={!!busy} onClick={()=>{setError('');setConfirmation(item);}}><Trash2 size={14}/></button>{busy===item.id&&<small role="status">{cerigaTranslate("common.saving")}</small>}</div></li>;})}</ul></section>)}</div>}
-  {query.hasMore&&<div className="notifications-more"><p>{cerigaTranslate("interface.text_7871b9f19f75707a")}</p><button disabled={query.loading||!!busy} onClick={query.loadMore}>{query.loading?cerigaTranslate("common.loading"):cerigaTranslate("interface.text_5028eb971ccd6323")}</button></div>}
+import '../../components/manufacturer/manufacturer-notifications-redesign.css';
+const text = (key: string, values?: Record<string, unknown>) => t('manufacturerNotifications.' + key, values);
+const taskLabel = (key: string) => text('task_' + key);
+const reference = (id: string) => 'ORD-' + id.slice(0, 8).toUpperCase();
+const when = (value: string) => new Date(value).toLocaleString(activeLocale(), {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit'
+});
+const fullDate = (value: string) => new Date(value).toLocaleString(activeLocale(), {
+  dateStyle: 'long',
+  timeStyle: 'short'
+});
+export function ManufacturerNotifications() {
+  const {
+      user,
+      authReady,
+      isAuthenticated
+    } = useAuth(),
+    {
+      access,
+      ready
+    } = useFactoryAccess(),
+    enabled = !!(isSupabaseConfigured && authReady && ready && isAuthenticated && access?.factoryId && access.permissions.includes('view_orders')),
+    scope = JSON.stringify([user?.id, access?.factoryId, access?.permissions]);
+  return <ManufacturerNotificationsInbox key={scope + enabled} scope={scope} enabled={enabled} waiting={!authReady || !ready} />;
+}
+export function ManufacturerNotificationsInbox({
+  enabled,
+  waiting = false,
+  scope = ''
+}: {
+  enabled: boolean;
+  waiting?: boolean;
+  scope?: string;
+}) {
+  useCerigaTranslation();
+  const [view, setView] = useState<'all' | 'unread' | 'action'>('all'),
+    [category, setCategory] = useState('all'),
+    [search, setSearch] = useState(''),
+    [busy, setBusy] = useState(''),
+    [error, setError] = useState(''),
+    [confirmation, setConfirmation] = useState<ManufacturerNotification | 'all' | null>(null);
+  const query = useManufacturerNotifications(enabled, scope, {
+      view,
+      category,
+      search
+    }),
+    navigate = useNavigate(),
+    lock = useRef(false),
+    identity = useRef(scope);
+  identity.current = scope;
+  const mounted = useRef(true), returnFocus = useRef<HTMLElement|null>(null), pageHeading = useRef<HTMLHeadingElement|null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const items = enabled ? query.items : [],
+    filtered = !!search.trim() || category !== 'all' || view !== 'all';
+  const groups = view === 'action' ? [{
+    key: 'openTasks',
+    items
+  }] : [{
+    key: 'needsAction',
+    items: items.filter(n => !!n.task)
+  }, {
+    key: 'earlier',
+    items: items.filter(n => !n.task)
+  }];
+  async function run(id: string, action: () => Promise<unknown>, message?: string) {
+    if (lock.current || !enabled) return false;
+    lock.current = true;
+    setBusy(id);
+    setError('');
+    const requested = scope;
+    try {
+      const result = await action();
+      if (result === false) throw Error('The change could not be saved. Please retry.');
+      if (!mounted.current || identity.current !== requested) return false;
+      if (message) toast.success(label(message));
+      return true;
+    } catch (cause) {
+      if (mounted.current && identity.current === requested) setError((cause as {
+        message?: string;
+      }).message || text('changeError'));
+      return false;
+    } finally {
+      lock.current = false;
+      if (mounted.current && identity.current === requested) setBusy('');
+    }
+  }
+  async function open(item: ManufacturerNotification) {
+    if (lock.current) return;
+    const to = notificationDestination(item.href);
+    if (!item.read && !(await run(item.id, () => query.markRead(item.groupKey)))) return;
+    if (to) navigate(to);
+  }
+  const reset = () => {
+    setView('all');
+    setCategory('all');
+    setSearch('');
+  };
+  return <section className="factory-home factory-notifications notifications-figma">
+ <header className="notifications-heading"><div><p className="fh-eyebrow">{text('breadcrumb')}</p><h1 ref={pageHeading} tabIndex={-1}>{t('nav.notifications')}</h1></div><div className="notifications-heading-actions"><button className="nf-button" aria-label={text('refreshLabel')} disabled={!enabled || !!busy || query.loading} onClick={() => void query.refresh()}>{text('refresh')}</button><button className="nf-button" disabled={!enabled || !!busy || query.loading || !query.unread} onClick={() => void run('read-all', () => query.markAllRead(), text('markedAll'))}>{busy === 'read-all' ? t('common.saving') : text('markAll')}</button></div></header>
+ {(error || query.error) && <div role="alert" className="notifications-error"><span>{label(error || query.error)}</span><button disabled={!!busy} onClick={() => {
+        setError('');
+        void query.refresh();
+      }}>{text('retry')}</button></div>}
+ {waiting ? <div role="status" className="notifications-empty">{text('loading')}</div> : !enabled ? <div className="notifications-empty"><h2>{text('unavailable')}</h2><p>{text('access')}</p></div> : <>
+ <div className="notifications-tabs" aria-label={text('views')}>{(['all', 'unread', 'action'] as const).map(value => <button type="button" key={value} aria-pressed={view === value} disabled={!!busy} onClick={() => setView(value)}>{text(value)}{value === 'unread' && query.unread > 0 && <span>{query.unread.toLocaleString(activeLocale())}</span>}</button>)}</div>
+ <div className="notifications-toolbar"><label className="notifications-search"><input type="search" aria-label={text('search')} placeholder={text('search')} maxLength={150} value={search} disabled={!!busy} onChange={e => setSearch(e.target.value)} /></label><select aria-label={text('category')} value={category} disabled={!!busy} onChange={e => setCategory(e.target.value)}><option value="all">{text('allCategories')}</option>{Object.entries({
+            ...PORTAL_NOTIFICATION_CATEGORY_LABEL,
+            production: 'Production'
+          }).map(([id, name]) => <option value={id} key={id}>{label(name)}</option>)}</select><button type="button" className="nf-button" disabled={!!busy || query.loading || !query.items.length && !query.unread} onClick={event => {
+          returnFocus.current = event.currentTarget;
+          setError('');
+          setConfirmation('all');
+        }}>{text('clear')}</button></div>
+ {query.loading && !items.length ? <div role="status" className="notifications-empty"><h2>{text('loading')}</h2><p>{text('loadHelp')}</p></div> : !items.length && query.error ? <div className="notifications-empty"><h2>{text('loadError')}</h2><p>{text('retryHelp')}</p></div> : !items.length ? <div className="notifications-empty"><h2>{view === 'unread' && !search.trim() && category === 'all' ? query.unread > 0 ? text('unreadNotLoaded') : text('caughtUp') : view === 'action' && !search.trim() && category === 'all' ? text('noTasks') : filtered ? text('noMatch') : text('empty')}</h2><p>{view === 'unread' && !search.trim() && category === 'all' ? text('unreadHelp') : view === 'action' && !search.trim() && category === 'all' ? text('noTasksHelp') : filtered ? text('searchHelp') : text('emptyHelp')}</p>{filtered && <button type="button" onClick={reset}>{text('viewAll')}</button>}</div> : <div className="notifications-groups">{groups.filter(g => g.items.length).map(group => <section className="notifications-group" key={group.key}><h2>{text(group.key)}</h2><ul>{group.items.map(item => {
+              const to = notificationDestination(item.href);
+              return <li className={'notification-row ' + (item.read ? 'notification-read' : 'notification-unread')} key={item.groupKey}><span className={'nf-dot ' + (item.read ? 'nf-dot-read' : '')} aria-label={item.read ? text('read') : text('unread')} /><div className="notification-content"><span className="nf-category">{label(({
+                      production: 'Production',
+                      ...PORTAL_NOTIFICATION_CATEGORY_LABEL
+                    } as Record<string, string>)[item.category] || item.category)}</span><button type="button" className="notification-open" disabled={!!busy || !to} onClick={() => void open(item)}><strong>{label(item.title)}</strong></button><p className="nf-description">{item.orderId ? <>{reference(item.orderId)}{item.product && !item.body.includes(item.product) && <> · {label(item.product)}</>}{item.body && <> · {label(item.body)}</>}</> : label(item.body)}{item.repeats > 1 && <> · {text('reminders', {
+                        count: item.repeats
+                      })}</>}</p></div><div className="nf-row-right"><time dateTime={item.at} title={fullDate(item.at)}>{when(item.at)}</time><div className="notification-actions">{to && <button type="button" className={'nf-button nf-open' + (item.task ? ' nf-primary' : '')} disabled={!!busy} onClick={() => void open(item)}>{item.task ? taskLabel(item.task) : text('viewOrder')} ↗</button>}{!item.read && <button type="button" className="nf-button" aria-label={text('markNamed', {
+                      title: label(item.title)
+                    })} disabled={!!busy} onClick={() => void run(item.id, () => query.markRead(item.groupKey))}>{busy === item.id ? t('common.saving') : text('markRead')}</button>}<details className="nf-more" onKeyDown={e => {
+                      if (e.key === 'Escape') {
+                        e.currentTarget.open = false;
+                        e.currentTarget.querySelector('summary')?.focus();
+                      }
+                    }} onBlur={e => {
+                      if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) e.currentTarget.open = false;
+                    }}><summary aria-label={text('moreNamed', {
+                        title: label(item.title)
+                      })}>…</summary><div><button type="button" aria-label={text('deleteNamed', {
+                          title: label(item.title)
+                        })} disabled={!!busy} onClick={e => {
+                          const disclosure=e.currentTarget.closest('details');returnFocus.current=disclosure?.querySelector('summary')??null;disclosure?.removeAttribute('open');
+                          setError('');
+                          setConfirmation(item);
+                        }}>{text('delete')}</button></div></details></div></div></li>;
+            })}</ul></section>)}</div>}
+ {view === 'action' && !!items.length && <p className="nf-note">{text('taskHelp')}</p>}
+ {query.hasMore && <div className="notifications-more"><button type="button" disabled={query.loading || !!busy} onClick={query.loadMore}>{query.loading ? t('common.loading') : text('loadMore')}</button></div>}
  </>}
- <Dialog open={!!confirmation} onOpenChange={value=>{if(!value&&!lock.current)setConfirmation(null);}}><DialogContent className="notifications-dialog sm:max-w-md"><DialogHeader><DialogTitle>{confirmation==='all'?cerigaTranslate("interface.text_cb5f676b64636fc6"):cerigaTranslate("interface.text_a1ff8dbe1c39f0bc")}</DialogTitle><DialogDescription>{confirmation==='all'?cerigaTranslate("interface.text_dcf2dd46d62d3713"):cerigaTranslate("interface.text_d03e8bc1d3320872",{value0:(confirmation?.title||'')})}{" "}{cerigaTranslate("interface.text_b545dd165128ac73")}</DialogDescription></DialogHeader>{error&&<p role="alert">{cerigaTranslateLabel(error)}</p>}<DialogFooter><button disabled={!!busy} onClick={()=>setConfirmation(null)}>{cerigaTranslate("interface.text_183f00f483d3844e")}{" "}{confirmation==='all'?cerigaTranslate("interface.text_8bb6922758ad870f"):cerigaTranslate("interface.text_1242ab99f6773a84")}</button><button className="notifications-danger" disabled={!!busy} onClick={()=>{const item=confirmation;if(!item)return;void run('delete',()=>item==='all'?query.clearAll():query.remove(item.id),item==='all'?'Inbox cleared':'Notification deleted').then(ok=>{if(ok)setConfirmation(null);});}}>{busy==='delete'?cerigaTranslate("common.deleting"):confirmation==='all'?cerigaTranslate("interface.text_61528f60593b3ce8"):cerigaTranslate("interface.text_511c885008e479ce")}</button></DialogFooter></DialogContent></Dialog>
+ <Dialog open={!!confirmation} onOpenChange={v => {
+      if (!v && !lock.current) setConfirmation(null);
+    }}><DialogContent className="notifications-dialog nf-dialog sm:max-w-md" onCloseAutoFocus={event=>{if(!mounted.current)return;event.preventDefault();if(returnFocus.current?.isConnected)returnFocus.current.focus();else pageHeading.current?.focus();returnFocus.current=null;}}><DialogHeader><DialogTitle>{confirmation === 'all' ? text('clearTitle') : text('deleteTitle')}</DialogTitle><DialogDescription>{confirmation === 'all' ? text('clearHelp') : text('deleteHelp')}{confirmation&&confirmation!=='all'&&<strong className="nf-confirm-target">{label(confirmation.title)}</strong>}</DialogDescription></DialogHeader>{error && <p role="alert">{label(error)}</p>}<DialogFooter><button disabled={!!busy} onClick={() => setConfirmation(null)}>{text('cancel')}</button><button className="notifications-danger" disabled={!!busy} onClick={() => {
+            const item = confirmation;
+            if (!item) return;
+            void run('delete', () => item === 'all' ? query.clearAll() : query.remove(item.groupKey), text(item === 'all' ? 'cleared' : 'deleted')).then(ok => {
+              if (ok) setConfirmation(null);
+            });
+          }}>{busy === 'delete' ? t('common.deleting') : confirmation === 'all' ? text('clear') : text('delete')}</button></DialogFooter></DialogContent></Dialog>
  </section>;
 }

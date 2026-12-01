@@ -1,3 +1,4 @@
+import {ProductionChecklist} from '../../components/manufacturer/ProductionChecklist';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { activeLocale } from '../../i18n/i18n';
@@ -32,7 +33,7 @@ const steps: { id: Step; label: string }[] = [
 const date = (value: string | null) => value
   ? new Date(value).toLocaleDateString(activeLocale(), { day: 'numeric', month: 'short' }) : 'Not scheduled';
 function nextAction(order: FulfilmentOrder) {
-  if (order.step === 'completed') return o.completion_method==='admin_delivery'?cerigaTranslate('workflow.confirmedDelivery'):o.completion_method==='automatic'?cerigaTranslate('workflow.automaticClosure'):'View completed order';
+  if (order.step === 'completed') return order.completion_method==='admin_delivery'?cerigaTranslate('workflow.confirmedDelivery'):order.completion_method==='automatic'?cerigaTranslate('workflow.automaticClosure'):'View completed order';
   if (order.step === 'delivery') return order.status === 'shipping' ? 'Track delivery' : 'Complete handover';
   if (order.step === 'quality') return order.qc_status === 'pending_review' ? 'Waiting for Ceriga to approve the quality check'
     : order.qc_status === 'changes_required' ? 'Update quality check' : 'Submit quality check';
@@ -137,7 +138,7 @@ export function ManufacturerFulfilment() {
           ? !order.released_at ? <section className="ful-empty">{cerigaTranslate("interface.text_f4002308a59b9b8a")}</section>
             : canProduction ? <ProductionWorkspace key={order.id} onlyOrder={order.id}/>
               : <section className="ful-empty">{cerigaTranslate("interface.text_5ab18d5c37b5499b")}</section>
-          : <section className="ful-production-history">
+          : <section className="ful-production-history"><ProductionChecklist orderId={order.id} readOnly/>
             <h2>{cerigaTranslate("interface.text_b955219cc281a9c1")}</h2>
             <p>{cerigaTranslate("interface.text_1630174da4facd31")}</p>
             {order.history.length ? <ol>{order.history.map(event => <li key={event.id}>
@@ -145,6 +146,7 @@ export function ManufacturerFulfilment() {
               <p>{event.explanation}</p>
             </li>)}</ol> : <p>{cerigaTranslate("interface.text_11abdb57d1896421")}</p>}
           </section>)}
+        {order.released_at&&selected!=='production'&&<ProductionChecklist key={order.id+':checklist'} orderId={order.id} readOnly/>}
         {selected === 'quality' && <OrderQualityControl key={order.id + ':quality'} orderId={order.id} view="quality"/>}
         {selected === 'delivery' && <><p className="ful-hint">{order.status === 'shipping'
           ? cerigaTranslate("interface.text_f5cd96f1eafc930c")

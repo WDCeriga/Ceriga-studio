@@ -54,6 +54,7 @@ new Function('React','require','module','exports',measurementBuild.outputFiles[0
  if(name.endsWith('/i18n/i18n'))return {...module.exports,useCerigaTranslation:()=>({})};
  if(name.endsWith('/ui/select'))return {Select:selectPart,SelectContent:selectPart,SelectItem:selectPart,SelectTrigger:selectPart,SelectValue:selectPart};
  if(name.endsWith('/builderSteps'))return {fitOptions:fitChoices};
+ if(name.endsWith('/builderMeasurementDefaults'))return {fitMeasurements:{regular:{}}};
  if(name.endsWith('/measurements'))return {measurementUnitLabel:()=> 'cm'};
  if(name.endsWith('/garmentSvgCatalog'))return {resolveGarmentSvgType:()=> 'tshirt',getDefaultGarmentSelection:()=>({})};
  if(name.endsWith('/measurementGuides'))return {useResolvedMeasurementGuides:()=>[]};

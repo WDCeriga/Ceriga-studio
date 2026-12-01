@@ -1,0 +1,72 @@
+.manufacturer-order-details{max-width:1440px;margin-inline:auto;color:#202020;font-size:13px;line-height:1.5;min-width:0}
+.manufacturer-order-details .mod-back{display:inline-flex;align-items:center;min-height:32px;font-size:11px;color:#737373}
+.manufacturer-order-details .mod-heading{display:flex;justify-content:space-between;align-items:center;gap:20px;margin:8px 0 20px}
+.manufacturer-order-details h1{font-size:clamp(26px,2.5vw,34px);line-height:1.2;font-weight:650;letter-spacing:-1px;overflow-wrap:anywhere}
+.manufacturer-order-details .mod-subtitle{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:11px;color:#737373;margin-top:10px}
+.manufacturer-order-details .mod-status{padding:4px 8px;border-radius:4px;background:#ededed;color:#444}
+.manufacturer-order-details .mod-heading-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-shrink:0}
+.manufacturer-order-details :is(button,.mod-heading-actions a){font:inherit;cursor:pointer}
+.manufacturer-order-details :is(.mod-heading-actions a,.mod-heading-actions button,.mod-files-link){display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;background:#fff;border:1px solid #e5e5e5;border-radius:6px;color:#292929;font-size:12px;font-weight:550;text-align:center}
+.manufacturer-order-details .mod-heading-actions .mod-primary{background:#b32724;border-color:#b32724;color:#fff}
+.manufacturer-order-details .mod-heading-actions .mod-primary:hover{background:#94201e}
+.manufacturer-order-details button:disabled{opacity:.5;cursor:default}
+.manufacturer-order-details :is(a,button,select,input,summary):focus-visible{outline:2px solid #b32724;outline-offset:3px}
+.manufacturer-order-details .mod-tabs{display:flex;gap:28px;overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid #e5e5e5;margin-bottom:20px}
+.manufacturer-order-details .mod-tabs button{flex:none;min-height:44px;padding:8px 0;border-bottom:2px solid transparent;white-space:nowrap;font-size:12px;color:#555}
+.manufacturer-order-details .mod-tabs button[aria-selected=true]{border-color:#b32724;color:#202020;font-weight:600}
+.manufacturer-order-details [role=tabpanel][hidden]{display:none}
+.manufacturer-order-details .mod-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:16px}
+.manufacturer-order-details .mod-card{padding:18px;border:1px solid #e5e5e5;border-radius:8px;background:#fff;min-width:0}
+.manufacturer-order-details h2{font-size:15px;font-weight:650;margin-bottom:12px;letter-spacing:-.15px}
+.manufacturer-order-details h3{font-size:13px;font-weight:600}
+.manufacturer-order-details .mod-images{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.manufacturer-order-details .mod-image-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+.manufacturer-order-details .mod-image{height:260px;background:#f7f7f7;border-radius:5px;display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden;color:#777;font-size:12px;padding:12px;text-align:center}
+.manufacturer-order-details .mod-image img{max-height:100%;max-width:100%;object-fit:contain}
+.manufacturer-order-details .mod-no-image{flex-direction:column;gap:12px}
+.manufacturer-order-details .mod-specs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 16px;margin:0}
+.manufacturer-order-details .mod-specs>div{min-width:0}
+.manufacturer-order-details dt,.manufacturer-order-details .mod-muted{color:#777;font-size:11px}
+.manufacturer-order-details dd{margin:4px 0 0;font-size:12px;font-weight:550;white-space:pre-wrap;overflow-wrap:anywhere}
+.manufacturer-order-details .mod-release,.manufacturer-order-details .mod-version{border-top:1px solid #ededed;padding-top:12px;margin-top:16px;font-size:11px}
+.manufacturer-order-details .mod-files-link{margin:12px 0}
+.manufacturer-order-details .mod-files-link+.mod-files-link{margin-left:8px}
+.manufacturer-order-details .mod-card>.history-detail{margin-top:14px}
+.manufacturer-order-details .mod-card>.history-detail .history-panel{padding:12px 0 0;border:0;border-top:1px solid #ededed;border-radius:0;background:transparent}
+.manufacturer-order-details .mod-card .history-identity{gap:8px}
+.manufacturer-order-details .mod-card .history-identity p{font-size:11px}
+.manufacturer-order-details .mod-history{margin-top:16px}
+.manufacturer-order-details .history-detail{margin:0}
+.manufacturer-order-details .history-panel{margin:10px 0;padding:14px 16px;border-color:#e5e5e5;border-radius:8px}
+.manufacturer-order-details .history-panel:first-child{margin-top:0}
+.manufacturer-order-details .history-panel summary{min-height:24px;font-size:12px}
+.manufacturer-order-details .history-panel p{font-size:12px}
+.manufacturer-order-details .history-panel .history-action{font-size:11px}
+.manufacturer-order-details .mod-error{color:#a12822;font-size:12px;padding:12px;border:1px solid #ead0ce;border-radius:6px;background:#fff}
+.manufacturer-order-details .mod-error button{text-decoration:underline;margin-left:6px;min-height:32px}
+.manufacturer-order-details .mod-quantities{margin-top:16px}
+.manufacturer-order-details .mod-size-run+.mod-size-run{margin-top:16px}
+.manufacturer-order-details .mod-table-scroll{overflow:auto;margin-top:8px}
+.manufacturer-order-details table{width:100%;text-align:center;font-size:12px;border-collapse:collapse}
+.manufacturer-order-details caption{text-align:left;padding-bottom:8px;color:#777}
+.manufacturer-order-details :is(th,td){padding:8px;border:1px solid #ececec}
+.manufacturer-order-details th{background:#fafafa;font-weight:500}
+.manufacturer-order-details [role=tabpanel]> .mod-card+.mod-card{margin-top:16px}
+.manufacturer-order-details .order-communication{margin-top:16px}
+.manufacturer-order-details .mod-full-field{grid-column:1/-1}
+.manufacturer-order-details .mod-nested{margin-top:8px;border-left:2px solid #ededed;padding-left:14px;gap:14px}
+.manufacturer-order-details .mod-value-list{display:grid;gap:16px}
+.manufacturer-order-details .mod-value-list>div+div{border-top:1px solid #ededed;padding-top:16px}
+.manufacturer-order-details .mod-swatch{display:inline-block;width:14px;height:14px;vertical-align:middle;border-radius:3px;border:1px solid #ddd;margin-right:7px}
+.manufacturer-order-details .mod-section-notes,.manufacturer-order-details .mod-technical{margin-top:20px;padding-top:16px;border-top:1px solid #ededed}
+.manufacturer-order-details .mod-section-notes p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;margin:6px 0 14px}
+.manufacturer-order-details .mod-spec-note{margin-top:16px}
+.manufacturer-order-details .mod-spec-group h3{margin-bottom:16px}
+.manufacturer-order-details .mod-spec-group+.mod-spec-group{margin-top:22px;padding-top:20px;border-top:1px solid #ededed}
+.manufacturer-order-details .mod-technical summary{cursor:pointer;font-size:12px;min-height:32px}
+.manufacturer-order-details .mod-technical section{margin-top:16px}
+.manufacturer-order-details .mod-measurement-table{min-width:540px}
+.manufacturer-order-details .mod-measurement-table th:first-child{text-align:left;min-width:160px}
+@media(max-width:1050px){.manufacturer-order-details .mod-heading{align-items:flex-start;flex-wrap:wrap}.manufacturer-order-details .mod-image{height:220px}}
+@media(max-width:700px){.manufacturer-order-details .mod-grid{grid-template-columns:minmax(0,1fr)}.manufacturer-order-details .mod-tabs{gap:22px}.manufacturer-order-details .mod-heading-actions{width:100%}.manufacturer-order-details .mod-image{height:220px}.manufacturer-order-details .mod-card{padding:16px}.manufacturer-order-details :is(.mod-heading-actions a,.mod-heading-actions button,.mod-files-link){min-height:44px}.manufacturer-order-details .history-panel .history-action{min-height:44px}.manufacturer-order-details .mod-specs{gap:16px 12px}}
+@media(max-width:400px){.manufacturer-order-details .mod-heading-actions>*{flex:1}.manufacturer-order-details .mod-image-pair{grid-template-columns:minmax(0,1fr)}}
