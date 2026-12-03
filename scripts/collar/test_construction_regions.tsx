@@ -148,7 +148,9 @@ assert.equal(linkedLayers.find(layer => layer.id === 'front-upper')?.fabricRegio
 assert.equal(linkedLayers.find(layer => layer.id === 'front-lower')?.fabricRegion?.group, linked.constructionRegions!.regions[0].fabricGroupId);
 const lining = patchConstructionRegion(front, 'front', 'front-upper', { semanticType: 'lining' });
 assert.deepEqual(importedGarmentLayers(lining, 'front').find(layer => layer.id === 'front-upper')?.fabricRegion, { role: 'lining', interior: true });
-for (const semanticType of ['button', 'rivet', 'zip', 'label', 'decoration'] as const) {
+// Sewn-on patches and badges are trims you can colour.
+assert.deepEqual(importedGarmentLayers(patchConstructionRegion(front, 'front', 'front-upper', { semanticType: 'decoration' }), 'front').find(layer => layer.id === 'front-upper')?.fabricRegion, { role: 'decoration' });
+for (const semanticType of ['button', 'rivet', 'zip', 'label'] as const) {
   const excluded = patchConstructionRegion(front, 'front', 'front-upper', { semanticType });
   assert.equal(importedGarmentLayers(excluded, 'front').find(layer => layer.id === 'front-upper')?.fabricRegion, undefined, semanticType);
 }

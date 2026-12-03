@@ -97,7 +97,14 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   };
   const [imageType, setImageType] = useState<ImportedInputType>('auto');
   const [fixing, setFixing] = useState<View | null>(null);
-  const flow = useGarmentImport({ value, view, onChange, onReplace, onSelect,
+  // A view added after the garment is in use joins it as it is: looking at it on the garment is the review.
+  const change = (next: ImportedGarment) => {
+    if (!value?.accepted) return onChange(next);
+    let reviewed = next;
+    for (const side of sides) if (constructionRegionsForView(reviewed, side)?.status === 'needs-review') reviewed = reviewConstructionRegions(reviewed, side);
+    onChange({ ...reviewed, accepted: true, reviewed: true });
+  };
+  const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect,
     onUploaded: result => { if (!hasView(result, view)) onView(hasView(result, 'front') ? 'front' : 'back'); } });
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   const showPreview = (file: File) => setPreview(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(file); });
@@ -186,7 +193,15 @@ function MissingView() {
         onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.chooseView(file, side); }}/>
     </label>
     {side === 'back' && flow.canDrawBack && <button type="button" className="gi-ghost" onClick={flow.drawBack}><Wand2 size={14} aria-hidden="true"/>Or draw it from the front</button>}
+    {flow.error && <p className="gi-canvas-error" role="alert">{flow.error}</p>}
   </div>;
+}
+
+/** In the Builder, a garment used without its back still gets one: the Back view offers the same upload or draw-from-front. */
+export function GarmentBackCanvas({ children }: { children: ReactNode }) {
+  const flow = useImportFlow();
+  if (!flow?.value?.accepted || flow.view !== 'back' || hasView(flow.value, 'back') && flow.stage !== 'reading') return <>{children}</>;
+  return <GarmentImportCanvas>{children}</GarmentImportCanvas>;
 }
 
 /** The right panel while importing. Same page list look as every Builder section. */

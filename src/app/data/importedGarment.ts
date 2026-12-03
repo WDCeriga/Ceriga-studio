@@ -506,7 +506,9 @@ export function mergeImportedGarmentView(existing: ImportedGarment, incoming: Im
   const sourceRegions = [...existing.sourceManifest.regions
     .map(region => ({ ...region, view: sourceRegionView(existing, region) }))
     .filter(region => region.view !== view && !replacedIds.has(region.id)), ...incomingRegions];
-  if (new Set(sourceRegions.map(region => region.id)).size !== sourceRegions.length)
+  // Newer analyses name their source regions without IDs; only real IDs can collide.
+  const sourceIds = sourceRegions.map(region => region.id).filter(Boolean);
+  if (new Set(sourceIds).size !== sourceIds.length)
     throw new Error('Cannot merge colliding source-region IDs; imports must use unique view-namespaced IDs.');
   const metadata = (garment: ImportedGarment, selectedView: ImportedGarmentView): ImportedViewMetadata => {
     const supplied = garment.manifest[selectedView === 'front' ? 'frontView' : 'backView'];
