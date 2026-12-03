@@ -314,12 +314,11 @@ class ConstructionRegionTests(unittest.TestCase):
         self.assertTrue(any("Bridged" in w for w in warnings))
 
     def test_default_provider_mock_two_images_no_redraw(self):
-        settings = {"CERIGA_AZURE_ENDPOINT": "https://example.test", "CERIGA_AZURE_API_KEY": "test-key",
-                    "CERIGA_AZURE_REASONING_DEPLOYMENT": "astra"}
+        settings = {"OPENAI_API_KEY": "test-key", "OPENAI_MODEL": "astra"}
         payload = {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": '{"regions":[],"warnings":["Review required"]}'}]}]}
         with (patch("lineart.load_secrets", return_value=settings),
-              patch("asset_providers.AzureTransport.post", return_value=payload) as post,
-              patch("asset_providers.AzureImageRasterProvider.generateTechnicalRaster", side_effect=AssertionError("No redraw"))):
+              patch("asset_providers.OpenAITransport.post", return_value=payload) as post,
+              patch("asset_providers.GptImageRasterProvider.generateTechnicalRaster", side_effect=AssertionError("No redraw"))):
             result = segmentation.segment_construction(self.tee)
         self.assertIn("Review required", result["constructionRegions"]["warnings"])
         request = post.call_args.kwargs["json"]

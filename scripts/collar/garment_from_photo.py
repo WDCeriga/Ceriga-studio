@@ -319,7 +319,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Detect or import a whole garment without redrawing clean artwork.")
     parser.add_argument("photo")
     parser.add_argument("--reconstruct", action="store_true", help="Compatibility alias for the upload pipeline")
-    parser.add_argument("--input-type", choices=("auto", "photo", "trace-only"), default="auto")
+    parser.add_argument("--input-type", choices=("auto", "photo", "trace-only", "estimated-back"), default="auto")
     parser.add_argument("--detect-input", action="store_true", help="Return local input detection JSON without processing")
     parser.add_argument("--view", choices=("front", "back"), default="front")
     parser.add_argument("--local-only", action="store_true", help="Use the legacy experimental local photo importer")
@@ -338,6 +338,8 @@ def main() -> None:
 
 def process_upload(source_bytes: bytes, *, input_type: str = "auto", view: str = "front") -> dict:
     """Route before creating a provider; trace-only artwork is never reconstructed."""
+    if input_type == "estimated-back":
+        return estimate_back(source_bytes)
     if input_type not in {"auto", "photo", "trace-only"}:
         raise GarmentError("inputType must be auto, photo or trace-only.")
     if view not in {"front", "back"}:
@@ -359,6 +361,28 @@ def process_upload(source_bytes: bytes, *, input_type: str = "auto", view: str =
     return result
 
 
+def photo_proportions(photo: Image.Image) -> str | None:
+    """Overall width to height, when the garment is photographed alone on a plain background."""
+    small = photo.copy()
+    small.thumbnail((512, 512))
+    pixels = np.asarray(small.convert("RGB")).astype(np.float32)
+    rim = np.concatenate((pixels[:3].reshape(-1, 3), pixels[-3:].reshape(-1, 3), pixels[:, :3].reshape(-1, 3), pixels[:, -3:].reshape(-1, 3)))
+    background = np.median(rim, axis=0)
+    if np.percentile(np.abs(rim - background).max(axis=1), 90) > 14:
+        return None
+    mask = ndimage.binary_opening(np.abs(pixels - background).max(axis=2) > 34, iterations=2)
+    labels, count = ndimage.label(mask)
+    if not count:
+        return None
+    main = labels == 1 + int(np.argmax(np.bincount(labels.ravel())[1:]))
+    rows, columns = np.nonzero(main)
+    width, height = int(np.ptp(columns)) + 1, int(np.ptp(rows)) + 1
+    if main.sum() < mask.size * .05 or min(width, height) < 40 or columns.min() < 2 or rows.min() < 2 or columns.max() > mask.shape[1]-3 or rows.max() > mask.shape[0]-3:
+        return None
+    spans = lambda at: int(np.ptp(np.flatnonzero(main[rows.min() + round(height*at)]))) if main[rows.min() + round(height*at)].any() else 0
+    return f"overall width {width/height:.2f} times its height; width at 5% / 50% / 95% of the height is {spans(.05)/width:.0%} / {spans(.5)/width:.0%} / {spans(.95)/width:.0%} of the full width"
+
+
 def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
     """Photo -> provider BW raster redraw -> white key -> Potrace (never SVG-first)."""
     from asset_providers import AstraProvider
@@ -370,22 +394,48 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
             raise GarmentError("Source image exceeds 24 megapixels.")
         photo = ImageOps.exif_transpose(opened).convert("RGB")
     provider = AstraProvider(dict(os.environ))
-    progress("analysis", "Identifying source-confirmed garment construction")
-    analysis = provider.analyzeGarment(photo)
-    analysis = {**analysis, "view": view}
-    progress("redraw", "Redrawing the source garment as a black-and-white raster, preserving its proportions")
-    drawing = provider.raster.generateWholeGarmentRaster(photo, analysis, lambda label: progress("redraw", label))
+    from clean_flat import prepare
+    from concurrent.futures import ThreadPoolExecutor
+
+    # Reading and drawing both start from the photo, and cleaning does not need the review: none of them waits.
+    progress("redraw", "Reading the garment and drawing its technical flat (about 45 seconds)")
+    proportions = photo_proportions(photo)
+    brief = {"garmentType": "see image", "material": "see image", "subtype": "see image", "construction": "see image", "view": view,
+             "regions": [], **({"proportions": proportions} if proportions else {})}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        describing = pool.submit(provider.describeGarment, photo, view=view)
+        drawing_job = pool.submit(provider.raster.generateWholeGarmentRaster, photo, brief, lambda label: None)
+        analysis = describing.result()
+        if analysis.get("view") in {"front", "back"} and analysis["view"] != view and float(analysis.get("confidence", 0)) >= .7:
+            raise GarmentError(f"The selected {view} upload appears to show the {analysis['view']}. Select the matching view or upload the correct reference.")
+        analysis = {**analysis, "view": view}
+        drawing = drawing_job.result()
+        quality = {"passed": False, "issues": ["Review the redraw against the source before accepting."]}
+        for attempt in range(2):
+            progress("review", "Checking the drawing against your photo and cleaning its lines")
+            cleaning_job = pool.submit(prepare, drawing)
+            quality = provider.reviewWholeGarmentRaster(photo, drawing, analysis)
+            # A correction costs another drawing: only a real fault is worth it. Smaller notes go to the user's review.
+            if quality["passed"] or not quality.get("blocked", True):
+                break
+            if attempt == 0:
+                progress("correction", "Correcting the drawing (about 45 seconds)")
+                drawing = provider.raster.generateWholeGarmentRaster(photo, {**analysis, **brief, "regions": analysis["regions"], "construction": analysis["construction"], "redrawFeedback": quality["issues"]}, lambda label: None)
+        if not quality["passed"] and quality.get("blocked", True):
+            raise GarmentError("The technical redraw failed source fidelity review: " + "; ".join(quality["issues"])[:1600])
+        progress("clean", "Straightening and closing every line")
+        drawing, cleaning = cleaning_job.result()
     buffer = io.BytesIO()
     drawing.save(buffer, format="PNG")
     drawing_bytes = buffer.getvalue()
-    progress("key", "Keying the redraw's white background before tracing its actual ink")
+    progress("key", "Building the SVG")
     result = trace_only(drawing_bytes, view=view)
     source_buffer = io.BytesIO()
     photo.thumbnail((1024, 1024))
     photo.save(source_buffer, format="PNG")
     source_url = "data:image/png;base64," + base64.b64encode(source_buffer.getvalue()).decode("ascii")
     drawing_url = "data:image/png;base64," + base64.b64encode(drawing_bytes).decode("ascii")
-    result.update(processingMode="photo", sourceManifest=analysis, sourceImage=source_url,
+    result.update(processingMode="photo", sourceManifest={**analysis, "technicalReview": quality, "lineCleaning": cleaning}, sourceImage=source_url,
                   sourceImages={view: source_url}, cleanDrawing=drawing_url)
     result["provenance"].update(sourceImageHash=identity("source", source_bytes),
                                 analysisId=identity("analysis", json.dumps(analysis, sort_keys=True).encode()))
@@ -394,16 +444,52 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
             result["manifest"][key] = analysis[key]
     result["manifest"][f"{view}View"].update(sourceImageHash=result["provenance"]["sourceImageHash"],
                                              sourceImage=source_url, cleanDrawing=drawing_url)
-    result["process"].update(externalServicesUsed=True, inputStage="azure-technical-redraw")
+    result["process"].update(externalServicesUsed=True, inputStage="openai-technical-redraw")
     result["tracePreview"].update(sourceRaster=source_url, technicalRaster=drawing_url,
                                   comparisonSource="technical-redraw")
     result["reviewNotes"] = [
-        "Photo mode: source construction analysis, Azure black-and-white technical raster redraw, then the shared white-key and Potrace pipeline.",
+        "Photo mode: source construction analysis, GPT Image black-and-white technical raster redraw, then the shared white-key and Potrace pipeline.",
         "Compare the technical redraw with the original photo for construction fidelity. The overlay and pixel metrics compare the SVG against the redraw, not the photograph.",
         "The traced construction ink stays together. No semantic colour fills or separately editable stitch paths are inferred.",
         *[note for note in result["reviewNotes"] if "Potrace smoothing" in note],
     ]
+    result["reviewNotes"] += [f"Compare with your photo: {issue}" for issue in [*quality["issues"], *quality.get("notes", [])]]
     result["manifest"]["uncertainties"] = list(analysis.get("uncertainties", [])) + result["reviewNotes"][1:]
+    return result
+
+
+def estimate_back(front_bytes: bytes) -> dict:
+    """The back of an imported garment, drawn from its own front flat. Always labelled as an estimate."""
+    from asset_providers import AstraProvider
+    from clean_flat import align_to_front, prepare
+    from garment_trace_only import trace_only
+
+    with Image.open(io.BytesIO(front_bytes)) as opened:
+        if opened.width * opened.height > 24_000_000:
+            raise GarmentError("The front drawing is too large.")
+        front = opened.convert("RGB")
+    provider = AstraProvider(dict(os.environ))
+    analysis = {"garmentType": "unknown", "construction": "See the front drawing.", "subtype": "unknown", "fit": "unknown"}
+    progress("redraw", "Drawing the back from the front (about 35 seconds)")
+    reference = front.copy()
+    reference.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+    for attempt in range(2):
+        drawing, cleaning = prepare(provider.raster.generateBackRaster(reference, analysis, lambda label: progress("redraw", label)))
+        progress("clean", "Matching the back to the front outline")
+        aligned, overlap = align_to_front(drawing, front)
+        if overlap >= .86:
+            break
+    else:
+        raise GarmentError(f"The drawn back did not match the front outline closely enough ({overlap:.0%}). Retry, or add a back photo.")
+    buffer = io.BytesIO()
+    aligned.save(buffer, format="PNG")
+    progress("key", "Building the SVG")
+    result = trace_only(buffer.getvalue(), view="back")
+    result["processingMode"] = "photo"
+    result["process"].update(externalServicesUsed=True, inputStage="openai-estimated-back")
+    result["sourceManifest"].update(lineCleaning=cleaning, outlineMatch=round(overlap, 4))
+    result["reviewNotes"] = ["Estimated back drawn from the front flat. Hidden rear details are unknown; edit it or replace it with a back photo."]
+    result["manifest"]["uncertainties"] = list(result["reviewNotes"])
     return result
 
 

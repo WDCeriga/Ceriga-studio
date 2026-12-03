@@ -1,4 +1,6 @@
 import svgpath from 'svgpath';
+import polygonClipping from 'polygon-clipping';
+import { shoulderFabricGeometry, shoulderGeometryPath } from './tshirtShoulderGeometry';
 import { collarBackFabric, collarBodyFabric, collarEditGeometry, editedCollarPoint, editedCollarSvg, validCollarEdits, type CollarManualEdits } from './customCollarEditing';
 import type { TshirtLayerTransform } from './tshirtLayerAssets';
 import type { ResolvedGarmentLayer } from './garmentSvgCatalog';
@@ -6,10 +8,11 @@ import { DEFAULT_TSHIRT_LAYER_TRANSFORM } from './garmentLayerTransform';
 import { createGarmentDetail, detailPlacement, type DetailBounds, type GarmentDetail } from './garmentDetails';
 import { filledFabricSilhouette, getPotraceSvgBBox } from '../lib/tshirtSvgUtils';
 import { assetUserPlacement } from './customAssetEditing';
+import { uploadedPartPanels } from './uploadedPartPanels';
 import { sleeveGeometry, validateSleeveReconstruction, type SleeveReconstruction } from './sleeveReconstruction';
 import { resolveHemSettings, type TshirtHemStyles } from './tshirtHemStyles';
 
-export type CustomAssetCategory = 'collar' | 'sleeve' | 'pocket';
+export type CustomAssetCategory = 'collar' | 'sleeve' | 'pocket' | 'hood';
 export type CustomDetailType = 'pocket' | 'button' | 'zip' | 'patch';
 export type AssetView = 'front' | 'back';
 const sleeveMetricKeys = ['lengthRatio', 'upperWidthRatio', 'cuffWidthRatio', 'armholeWidthRatio', 'taperRatio', 'aspectRatio'] as const;
@@ -56,6 +59,8 @@ export interface CustomAssetDefinition {
   svg: string;
   bodySvg?: string;
   keepSvg?: string;
+  /** An uploaded hood's inside, seen through its face opening. */
+  liningSvg?: string;
   provenance: AssetView | 'shared' | 'derived';
   source: 'photo' | 'drawing';
   analysis: { category: string; name: string; construction: string; provider: string };
@@ -97,8 +102,29 @@ export interface CustomAssetState {
   garmentDetails?: GarmentDetail[];
   customAssets?: CustomAssetDefinition[];
   customAssetInstances?: Record<string, CustomAssetInstance>;
+  /** The built-in choices an uploaded part was fitted over (the hoodie's sleeve shape); the garment keeps them while it is on. */
+  customAssetBases?: Record<string, Record<string, string>>;
   customSleevesLinked?: boolean;
   customAssetAspectLocked?: boolean;
+  /** Panels taken off uploaded parts, as `<asset id>:<panel id>`; each merges into the panel beside it. */
+  removedUploadPanels?: string[];
+}
+
+/** The stored key for a panel inside an uploaded part (`sleeveLeftUploadPanel2`), tied to the upload that drew it. */
+export function uploadedPanelKey(state: CustomAssetState, garmentType: string, fit: string, view: AssetView, panelId: string): string | undefined {
+  const layerId = panelId.match(/^(.+)UploadPanel\d+$/)?.[1];
+  const asset = layerId && activeCustomAssets(state, garmentType, fit, view).find(item => item.definition.registration.layerId === layerId);
+  return asset ? `${asset.definition.id}:${panelId}` : undefined;
+}
+
+/** Panels taken off the uploads on this view, with names to show beside Restore. */
+export function removedUploadedPanels(state: CustomAssetState, garmentType: string, fit: string, view: AssetView) {
+  const assets = activeCustomAssets(state, garmentType, fit, view);
+  return (state.removedUploadPanels ?? []).flatMap(key => {
+    const asset = assets.find(item => key.startsWith(`${item.definition.id}:`));
+    const panelId = key.slice(key.indexOf(':') + 1), match = panelId.match(/^(.+?)(Left|Right)?UploadPanel(\d+)$/);
+    return asset && match ? [{ key, id: panelId, label: `${match[2] ? `${match[2]} ` : ''}${asset.definition.category} panel ${Number(match[3]) + 1}` }] : [];
+  });
 }
 
 export const customAssetKey = (view: AssetView, layerId: string) => `${view}:${layerId}`;
@@ -137,19 +163,21 @@ export function acceptedDefinition(value: CustomAssetDefinition & { cleanDrawing
     const document = new DOMParser().parseFromString(source, 'image/svg+xml');
     if (document.querySelector('parsererror') || document.documentElement.localName !== 'svg' || !document.querySelector('path[d]') || document.querySelectorAll('path').length > 5000) invalid();
     for (const element of Array.from(document.querySelectorAll('*'))) {
-      if (element.namespaceURI !== 'http://www.w3.org/2000/svg' || !['svg', 'g', 'path', 'title', 'desc', 'metadata'].includes(element.localName)) invalid();
+      if (element.namespaceURI !== 'http://www.w3.org/2000/svg' || !['svg', 'g', 'path', 'title', 'desc', 'metadata','defs','mask','rect'].includes(element.localName)) invalid();
       for (const attribute of Array.from(element.attributes)) {
-        if (/^on|href/i.test(attribute.localName) || /url\s*\(/i.test(attribute.value)) invalid();
+        if (/^on|href/i.test(attribute.localName)) invalid();
+        if (/url\s*\(/i.test(attribute.value)&&(attribute.localName!=='mask'||attribute.value!=='url(#custom-sleeve-contact)'||!document.querySelector('mask[id="custom-sleeve-contact"]')))invalid();
       }
     }
     return source;
   };
-  if (!value || value.version !== 1 || !['collar', 'sleeve', 'pocket'].includes(value.category)
+  if (!value || value.version !== 1 || !['collar', 'sleeve', 'pocket', 'hood'].includes(value.category)
     || value.validation?.status !== 'passed' || value.validation.version !== 1
     || value.registration?.version !== 1 || !value.compatibility?.fits?.length
     || !['front', 'back', 'shared', 'derived'].includes(value.provenance) || !['photo', 'drawing'].includes(value.source)
     || (value.category === 'collar' && !value.bodySvg)
-    || (value.category === 'sleeve' && !value.keepSvg)) invalid();
+    || (value.category === 'sleeve' && !value.keepSvg)
+    || (value.category === 'hood' && !value.liningSvg)) invalid();
   const registration = value.registration;
   const collarReview = value.collarReview && validateCollarReview(value.collarReview);
   if (collarReview && (value.category !== 'collar' || collarReview.status === 'Rejected')) invalid();
@@ -172,8 +200,8 @@ export function acceptedDefinition(value: CustomAssetDefinition & { cleanDrawing
   if (relative && (value.category !== 'pocket' || ![relative.x, relative.y, relative.width].every(Number.isFinite)
     || Math.abs(relative.x) > 10 || Math.abs(relative.y) > 10 || relative.width <= 0 || relative.width > 10)) invalid();
   if (value.detailType !== undefined && (value.category !== 'pocket' || !['pocket', 'button', 'zip', 'patch'].includes(value.detailType))) invalid();
-  const expectedLayer = value.category === 'sleeve' ? registration.side === 'left' ? 'sleeveLeft' : registration.side === 'right' ? 'sleeveRight' : '' : value.category === 'collar' ? 'neck' : 'pocket';
-  const expectedProfile = { collar: 'CollarRegistrationProfile', sleeve: 'SleeveRegistrationProfile', pocket: 'PocketPlacementProfile' }[value.category];
+  const expectedLayer = value.category === 'sleeve' ? registration.side === 'left' ? 'sleeveLeft' : registration.side === 'right' ? 'sleeveRight' : '' : value.category === 'collar' ? 'neck' : value.category === 'hood' ? 'hood' : 'pocket';
+  const expectedProfile = { collar: 'CollarRegistrationProfile', sleeve: 'SleeveRegistrationProfile', pocket: 'PocketPlacementProfile', hood: 'HoodRegistrationProfile' }[value.category];
   if (!expectedLayer || registration.layerId !== expectedLayer || registration.profile !== expectedProfile) invalid();
   const transform = registration.defaultTransform;
   if (!transform || !['x', 'y', 'scale', 'rotation'].every(key => Number.isFinite(transform[key as keyof TshirtLayerTransform]))
@@ -191,14 +219,16 @@ export function acceptedDefinition(value: CustomAssetDefinition & { cleanDrawing
     if (!Array.isArray(points) || points.length !== 2 || !points.flat().every(number => typeof number === 'number' && Number.isFinite(number))) invalid();
     anchors[key] = structuredClone(points);
   }
+  if(value.compatibility.garmentTypes.some(family=>family==='trousers'&&value.category!=='pocket'||family==='tanktop'&&value.category==='sleeve'||family!=='hoodie'&&value.category==='hood'))invalid();
   return {
     version: 1, id: text(value.id, 100), category: value.category, name: text(value.name, 60), svg: svg(value.svg),
     ...(value.category === 'pocket' ? { detailType: value.detailType ?? 'pocket' } : {}),
     ...(value.category === 'collar' ? { bodySvg: svg(value.bodySvg) } : {}),
     ...(value.category === 'sleeve' ? { keepSvg: svg(value.keepSvg) } : {}),
+    ...(value.category === 'hood' ? { liningSvg: svg(value.liningSvg) } : {}),
     provenance: value.provenance, source: value.source,
     analysis: { category: text(value.analysis?.category, 30), name: text(value.analysis?.name, 60), construction: text(value.analysis?.construction, 1200), provider: text(value.analysis?.provider, 30) },
-    compatibility: { garmentTypes: list(value.compatibility.garmentTypes, ['tshirt', 'tshirtTest']), fits: list(value.compatibility.fits, ['slim', 'regular', 'boxy', 'oversized']), views: list(value.compatibility.views, ['front', 'back']) as AssetView[] },
+    compatibility: { garmentTypes: list(value.compatibility.garmentTypes, ['tshirt', 'tshirtTest','hoodie','trousers','tanktop']), fits: list(value.compatibility.fits, ['slim', 'regular', 'boxy', 'oversized','relaxed','baggy','athletic']), views: list(value.compatibility.views, ['front', 'back']) as AssetView[] },
     registration: { profile: expectedProfile, version: 1, layerId: expectedLayer, socket: text(registration.socket, 100),
       defaultTransform: { x: transform.x, y: transform.y, scale: transform.scale, scaleX: transform.scaleX ?? transform.scale, scaleY: transform.scaleY ?? transform.scale, rotation: transform.rotation },
       ...(value.category === 'sleeve' ? { side: registration.side, cuff: 'integrated' as const, status: registration.status ?? 'Exact registration',
@@ -271,8 +301,27 @@ export function withCustomAssets(layers: ResolvedGarmentLayer[], state: CustomAs
   for (const { definition, instance } of activeCustomAssets(state, garmentType, fit, view)) {
     if (definition.category === 'pocket') continue;
     const layerId = definition.registration.layerId;
+    if (definition.category === 'hood') {
+      // The uploaded hood brings its own outline, face edge and seams; the built-in hood's lines and cord go.
+      const removed = (state.removedUploadPanels ?? []).filter(key => key.startsWith(`${definition.id}:`)).map(key => key.slice(definition.id.length + 1));
+      const split = uploadedPartPanels(definition.svg, 'hood', 'Hood', removed);
+      resolved = resolved.filter(layer => !['outline', 'hoodFaceOutline', 'hoodFaceSeams', 'hoodOverlap', 'drawstring'].includes(layer.id)).map(layer => {
+        if (layer.id === 'hood') return { ...layer, assetId: definition.id, displayName: definition.name, svgRaw: split.svgRaw,
+          colourPanels: split.panels.length ? split.panels.map(panel => ({ id: panel.id, svgRaw: panel.svgRaw, tint: '', parentPartId: 'hood', name: panel.name })) : undefined };
+        if (layer.id === 'hoodLining' || layer.id === 'hoodInterior') return { ...layer, assetId: definition.id, svgRaw: definition.liningSvg! };
+        return layer;
+      });
+      continue;
+    }
     if (definition.category === 'collar') {
+      resolved=resolved.map(layer=>{
+        if(layer.id!=='base'||!layer.svgRaw.includes('data-neck-support'))return layer;
+        const document=new DOMParser().parseFromString(layer.svgRaw,'image/svg+xml');
+        document.querySelectorAll('[data-neck-support]').forEach(node=>node.remove());
+        return {...layer,svgRaw:new XMLSerializer().serializeToString(document.documentElement),panellingClipSvgRaw:undefined};
+      });
       const neck = resolved.find(layer => layer.id === 'neck');
+      resolved=resolved.filter(layer=>!['neckOutline','neckRibs','hoodieNeckRibs'].includes(layer.id));
       const collarSvg = editedCollarSvg(definition.svg, instance.collarEdits);
       const translated = Boolean(instance.collarEdits?.translation?.x || instance.collarEdits?.translation?.y);
       const geometry = collarEditGeometry(definition.svg);
@@ -282,7 +331,7 @@ export function withCustomAssets(layers: ResolvedGarmentLayer[], state: CustomAs
         maxX: Math.max(...movedPoints.map(point => point.x)), maxY: Math.max(...movedPoints.map(point => point.y)),
       } : undefined;
       const bounds = [neck && getPotraceSvgBBox(neck.svgRaw), getPotraceSvgBBox(definition.svg), movedBounds].filter(Boolean);
-      if (garmentType === 'tshirt' && bounds.length) {
+      if (['tshirt','hoodie','tanktop'].includes(garmentType) && bounds.length) {
         const left = Math.min(...bounds.map(box => box!.minX));
         const top = Math.min(...bounds.map(box => box!.minY)) - 8;
         const right = Math.max(...bounds.map(box => box!.maxX));
@@ -322,15 +371,76 @@ export function withCustomAssets(layers: ResolvedGarmentLayer[], state: CustomAs
     const geometry = model ? sleeveGeometry({ ...model, edits: { ...model.edits,
       bodyColor: sleeve?.tint || model.edits.bodyColor } }) : undefined;
     const keepUrl = `data:image/svg+xml;base64,${btoa(definition.keepSvg!)}`;
-    resolved = resolved.filter(layer => ![`sleeveHem${side}`, `underSleeve${side}`, `underlayerHem${side}`].includes(layer.id)).map(layer => {
+    // Where the body layer also draws the sleeve (the hoodie), the old sleeve is cut out of the body's own shape,
+    // because outlines are drawn from that shape and would otherwise still show the old sleeve.
+    const body = resolved.find(layer => layer.id === 'base');
+    let cutBody: string | undefined;
+    // The built-in sleeve now under the upload may not be the one it was fitted over (a different sleeve shape chosen
+    // since): its own area is hidden too, so none of its lines show past the uploaded sleeve.
+    let hidden: string | undefined;
+    if (body && sleeve) {
+      try {
+        const torso = shoulderFabricGeometry(body.svgRaw);
+        let old = shoulderFabricGeometry(sleeve.svgRaw);
+        // A right sleeve may be stored as a mirrored copy of the left.
+        const xs = old.flat(2).map(point => point[0]);
+        const centre = xs.reduce((sum, x) => sum + x, 0) / Math.max(1, xs.length);
+        if (side === 'Left' ? centre > 1024 : centre < 1024) old = old.map(polygon => polygon.map(ring => ring.map(([x, y]) => [2048 - x, y] as [number, number])));
+        const area = (value: ReturnType<typeof shoulderFabricGeometry>) => value.reduce((sum, polygon) => sum + polygon.reduce((inner, ring, index) => {
+          const twice = ring.reduce((acc, [x, y], i) => { const [nx, ny] = ring[(i + 1) % ring.length]; return acc + x * ny - nx * y; }, 0);
+          return inner + (index ? -1 : 1) * Math.abs(twice) / 2;
+        }, 0), 0);
+        const inside = torso.length && old.length && area(polygonClipping.intersection(torso, old)) > area(old) * .3;
+        if (inside) {
+          cutBody = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g fill="#000000" transform="translate(0,0)"><path fill-rule="evenodd" d="${shoulderGeometryPath(polygonClipping.difference(torso, old))}"/></g></svg>`;
+        }
+        let outside = inside ? old : torso.length ? polygonClipping.difference(old, torso) : old;
+        // The built-in cuff is its own shape; its lines go with the sleeve.
+        const builtInCuff = resolved.find(layer => layer.id === `sleeveHem${side}`);
+        if (builtInCuff) {
+          try {
+            let cuff = shoulderFabricGeometry(builtInCuff.svgRaw);
+            const cuffXs = cuff.flat(2).map(point => point[0]);
+            const cuffCentre = cuffXs.reduce((sum, x) => sum + x, 0) / Math.max(1, cuffXs.length);
+            if (side === 'Left' ? cuffCentre > 1024 : cuffCentre < 1024) cuff = cuff.map(polygon => polygon.map(ring => ring.map(([x, y]) => [2048 - x, y] as [number, number])));
+            if (cuff.length) outside = polygonClipping.union(outside, cuff);
+          } catch { /* a cuff that cannot be read leaves only the sleeve hidden */ }
+        }
+        // Its outline is drawn on its edge, so the hidden area reaches a little past it to take the whole line.
+        if (outside.length) {
+          const grown = [[8, 0], [-8, 0], [0, 8], [0, -8], [6, 6], [-6, 6], [6, -6], [-6, -6]].map(([dx, dy]) => outside.map(polygon => polygon.map(ring => ring.map(([x, y]) => [x + dx, y + dy] as [number, number]))));
+          let wide = outside;
+          try { wide = polygonClipping.union(outside, ...grown); } catch { /* the exact area still hides most of it */ }
+          // Never past the body the upload is attached to.
+          if (inside && torso.length) wide = polygonClipping.difference(wide, polygonClipping.difference(torso, old));
+          else if (torso.length) wide = polygonClipping.difference(wide, torso);
+          hidden = shoulderGeometryPath(wide);
+        }
+      } catch { cutBody = undefined; }
+    }
+    resolved = resolved.filter(layer => ![`sleeveHem${side}`, `sleeveHem${side}Ribs`, `underSleeve${side}`, `underlayerHem${side}`].includes(layer.id)).map(layer => {
       if (layer.id === layerId) {
-        const svgRaw = geometry?.svg ?? definition.svg;
-        return { ...layer, assetId: definition.id, displayName: definition.name, svgRaw };
+        // Panels drawn inside the upload (panel seams, bands, cuff) each take their own colour and fabric, or can be taken off.
+        const removed = (state.removedUploadPanels ?? []).filter(key => key.startsWith(`${definition.id}:`)).map(key => key.slice(definition.id.length + 1));
+        const split = uploadedPartPanels(geometry?.svg ?? definition.svg, layerId, `${side} sleeve`, removed);
+        const svgRaw = split.svgRaw;
+        const panels = split.panels.map(panel => ({ id: panel.id, svgRaw: panel.svgRaw, tint: '', parentPartId: layerId, name: panel.name }));
+        return { ...layer, assetId: definition.id, displayName: definition.name, svgRaw, colourPanels: panels.length ? panels : undefined };
       }
-      if (!['base', 'outline', 'stitching'].includes(layer.id)) return layer;
+      if (layer.id === 'base' && cutBody) return { ...layer, svgRaw: cutBody, panellingClipSvgRaw: undefined };
+      if (layer.id === 'hoodieSleeveUnderarmInk') {
+        // These are only the built-in sleeves' inner edges: the uploaded sleeve's side of them goes entirely.
+        const halfId = `custom-${definition.id.replace(/[^a-z0-9-]/gi, '')}-underarm`;
+        const half = `<defs><clipPath id="${halfId}"><rect x="${side === 'Left' ? 1024 : 0}" y="0" width="1024" height="2048"/></clipPath></defs>`;
+        return { ...layer, svgRaw: layer.svgRaw.replace(/(<svg[^>]*>)/, `$1${half}<g clip-path="url(#${halfId})">`).replace(/<\/svg>\s*$/, '</g></svg>') };
+      }
+      if (!['base', 'outline', 'stitching', 'hoodieBodyLinework'].includes(layer.id)) return layer;
       const maskId = `custom-${definition.id.replace(/[^a-z0-9-]/gi, '')}-${layer.id}`;
-      const defs = `<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048" style="mask-type:alpha"><image href="${keepUrl}" width="2048" height="2048"/></mask></defs>`;
-      return { ...layer, svgRaw: layer.svgRaw.replace(/(<svg[^>]*>)/, `$1${defs}<g mask="url(#${maskId})">`).replace('</svg>', '</g></svg>') };
+      const current = hidden && layer.id !== 'base'
+        ? `<mask id="${maskId}-now" maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048" style="mask-type:luminance"><rect width="2048" height="2048" fill="#ffffff"/><path fill="#000000" fill-rule="evenodd" d="${hidden}"/></mask>` : '';
+      const defs = `<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048" style="mask-type:alpha"><image href="${keepUrl}" width="2048" height="2048"/></mask>${current}</defs>`;
+      const open = current ? `<g mask="url(#${maskId})"><g mask="url(#${maskId}-now)">` : `<g mask="url(#${maskId})">`;
+      return { ...layer, svgRaw: layer.svgRaw.replace(/(<svg[^>]*>)/, `$1${defs}${open}`).replace(/<\/svg>\s*$/, current ? '</g></g></svg>' : '</g></svg>') };
     });
     if (geometry?.cuffSvg && sleeve) {
       const cuffSvg = new DOMParser().parseFromString(geometry.cuffSvg, 'image/svg+xml');
@@ -342,6 +452,26 @@ export function withCustomAssets(layers: ResolvedGarmentLayer[], state: CustomAs
     }
   }
   return resolved;
+}
+
+/** Uploaded stitch rows use the garment's thread, not the drawing's ink. */
+export function withThread(layers: ResolvedGarmentLayer[], thread: string): ResolvedGarmentLayer[] {
+  if (!/^#[\da-f]{6}$/i.test(thread)) return layers;
+  const threaded = (svg: string) => svg.replace(/<path\b[^>]*data-line-kind="stitch"[^>]*>/g, path => `${path.replace(/\sstroke="[^"]*"/, '').replace('<path', `<path stroke="${thread}"`)}`);
+  return layers.map(layer => layer.svgRaw.includes('data-line-kind="stitch"')
+    ? { ...layer, svgRaw: threaded(layer.svgRaw), ...(layer.colourPanels ? { colourPanels: layer.colourPanels.map(panel => ({ ...panel, svgRaw: threaded(panel.svgRaw) })) } : {}) } : layer);
+}
+
+/** Attach uploads to a finished native drawing. The uploaded collar replaces the native collar ink and its paint cut;
+ * every other outline is drawn live from the fabric boundaries, so the rest of the garment keeps its cleanup. */
+export function attachRegisteredParts(layers: ResolvedGarmentLayer[], state: CustomAssetState, garmentType: string, fit: string, view: AssetView, hemStyles?: TshirtHemStyles, thread = '#B0B0B0'): ResolvedGarmentLayer[] {
+  const attached = withThread(withCustomAssets(layers, state, garmentType, fit, view, hemStyles), thread);
+  if (!activeCustomAssets(state, garmentType, fit, view).some(item => item.definition.category === 'collar')) return attached;
+  return attached.map(layer => {
+    const { necklinePaintMask: _nativeCut, ...rest } = layer;
+    return layer.id === 'outline' && layer.svgRaw.includes('data-outline-ownership')
+      ? { ...rest, svgRaw: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048" data-outline-ownership="uploaded-collar"><g/></svg>' } : rest;
+  });
 }
 
 export function customAssetTransforms(state: CustomAssetState, garmentType: string, fit: string, view: AssetView,
@@ -371,6 +501,8 @@ export function customAssetTransforms(state: CustomAssetState, garmentType: stri
       }
     }
     if (definition.category === 'collar') transforms.innerBackNeck = { ...transforms.neck! };
+    // The hood's inside moves with it.
+    if (definition.category === 'hood') transforms.hoodLining = transforms.hoodInterior = { ...transforms.hood! };
   }
   return transforms;
 }
@@ -400,8 +532,9 @@ export function installCustomAsset<State extends CustomAssetState & { garmentDet
   const customAssets = [...(state.customAssets ?? []).filter(item => item.id !== asset.id), asset];
   if (asset.category === 'pocket') {
     const detail = createGarmentDetail(asset.detailType ?? 'pocket', state.garmentDetails ?? [], color);
+    const thread = (state as { stitchingColor?: string }).stitchingColor ?? '#B0B0B0';
     return { ...state, customAssets, garmentDetails: [...(state.garmentDetails ?? []).map(item => ({ ...item, selected: false })),
-      { ...detail, name: asset.name, view, customAsset: asset, ...(parent?.category === 'sleeve' ? { placementArea: 'canvas' as const } : {}),
+      { ...detail, stitch: thread, name: asset.name, view, customAsset: asset, ...(parent?.category === 'sleeve' ? { placementArea: 'canvas' as const } : {}),
         x: asset.registration.defaultTransform.x, y: asset.registration.defaultTransform.y }] };
   }
   return { ...state, customAssets, customAssetInstances: { ...state.customAssetInstances,

@@ -9,6 +9,7 @@ import { GarmentLabelsPanel } from '../components/builder/GarmentLabelsPanel';
 import { GarmentLabelsPreview } from '../components/builder/GarmentLabelsPreview';
 import type { GarmentLabel } from '../data/garmentLabels';
 import { resolveProductSvgType } from '../data/garmentSvgCatalog';
+import type { GarmentType } from '../data/builderSteps';
 
 export function GarmentImportReview() {
   const [params] = useSearchParams();
@@ -58,7 +59,7 @@ export function GarmentImportReview() {
         </div>
         <div className="relative aspect-square overflow-hidden rounded-xl bg-black">
           {step === 10 ? <GarmentLabelsPreview labels={labels} selectedId={selectedLabel} onSelect={setSelectedLabel} onChange={setLabels}
-            tagView={tagView} onTagViewChange={setTagView} garmentProps={{ garmentType: resolveProductSvgType(garment.manifest.garmentType) ?? 'tshirt', color: '#86a9a2',
+            tagView={tagView} onTagViewChange={setTagView} garmentProps={{ selection: {}, garmentType: resolveProductSvgType(garment.manifest.garmentType as GarmentType) ?? 'tshirt', color: '#86a9a2',
               detailView: view, customAssetState: { importedGarment: garment }, partColors: colors, className: 'h-full w-full' }}/>
             : <svg viewBox="0 0 2048 2048" className="absolute inset-0 h-full w-full" aria-label={`${garment.manifest.garmentType} ${view} geometry`}>
             {importedGarmentLayers(garment, view, colors).map(layer => <g key={layer.id} data-view-part={layer.id}>

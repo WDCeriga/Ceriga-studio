@@ -199,7 +199,7 @@ export function LabelsPackagingStep({
   const removeElementFromList = (id: string) => {
     const remaining = elements.filter((el) => el.id !== id);
     onElementsChange(remaining);
-    setSelectedId((sid) => (sid === id ? null : sid));
+    setSelectedId(selectedId === id ? null : selectedId);
   };
 
   const allFontOptions = useMemo(

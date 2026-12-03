@@ -52,6 +52,8 @@ function FabricShape({ as, partId, ...props }: SVGProps<SVGElement> & {
   const interior = material?.interior ?? false;
   const fill = colors?.[partId] ?? props.fill;
   const [hovered, setHovered] = useState(false);
+  const selectedPart = selectedPartId ? parts.find(candidate => candidate.id === selectedPartId) : undefined;
+  const selected = selectedPartId === partId || Boolean(part?.group && selectedPart?.group === part.group && !assignments?.unlinkedGroups?.includes(part.group));
   const { dragHovered, handlers } = useMaterialDrop(partId, onMaterialDrop);
   const patternId = `schematic-fabric-${uid}`;
   return <>
@@ -65,7 +67,7 @@ function FabricShape({ as, partId, ...props }: SVGProps<SVGElement> & {
       ...((fabric || onSelectPart) ? { 'data-fabric-part': partId, 'data-fabric-base': fill } : {}),
     })}
     {onSelectPart && part && createElement(as, { ...props, ...handlers,
-      fill: selectedPartId === partId || hovered || dragHovered ? '#38bdf84d' : 'transparent', stroke: 'none', pointerEvents: 'fill',
+      fill: selected || hovered || dragHovered ? '#38bdf84d' : 'transparent', stroke: 'none', pointerEvents: 'fill',
       role: 'button', tabIndex: 0, 'aria-label': 'Select ' + part.label, 'aria-pressed': selectedPartId === partId,
       'data-construction-region-hit': partId,
       onPointerEnter: () => setHovered(true), onPointerLeave: () => setHovered(false),

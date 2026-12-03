@@ -53,7 +53,7 @@ function geometryFields(outline: Point[]) {
   const bb = bounds(outline);
   return { outline, bounds: bb, geometryBounds: [...bb], seed: interiorPoint(outline), area: area(outline),
     svg: svg(outline), constructionSvg: svg(outline, true),
-    measurement: { unit: 'relative', width: bb[2] - bb[0], height: bb[3] - bb[1] } };
+    measurement: { unit: 'relative' as const, width: bb[2] - bb[0], height: bb[3] - bb[1] } };
 }
 
 function checkedOutline(part: ImportedPart): Point[] {

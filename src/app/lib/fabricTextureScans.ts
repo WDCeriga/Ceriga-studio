@@ -142,7 +142,7 @@ export function fabricMaterial(fabric: GarmentFabric) {
 
 const imageLoaders = import.meta.glob<string>(['../../assets/fabrics/*.png', '../../assets/fabrics/procedural/*.png', '!../../assets/fabrics/procedural/*-source.png'], { query: '?inline', import: 'default' });
 const images = new Map<string, string>();
-const imageLoads = new Map<string, Promise<string>>();
+const imageLoads = new Map<string, Promise<void>>();
 let revision = 0;
 
 function fabricScanPath(fabric: GarmentFabric, interior: boolean): string | undefined {

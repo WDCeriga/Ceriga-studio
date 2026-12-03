@@ -1,4 +1,4 @@
-import type {CSSProperties} from 'react';
+import type {CSSProperties,ReactNode} from 'react';
 import {ArrowUpRight, Check, ChevronDown, Focus} from 'lucide-react';
 import {NeckChoiceGrid} from './NeckConstructionInspector';
 import {FoldDrawing} from './HemConstructionInspector';
@@ -11,7 +11,7 @@ import type {GarmentAssetSelection} from '../../../data/garmentSvgCatalog';
 import {TANK_OPTIONS,TANK_DEFAULTS,TANK_ARMHOLE_FINISHES,tankThumbnail,tankNeckForFit,TANK_LENGTH_RANGE,tankLengthAdjustment} from '../../../data/tankTop';
 import './sweatpants-controls.css';
 import {VisualOptionGrid,PresetArt} from '../design-system';
-export function TankControls({selection,onChange,section='fit',fit='regular'}:{selection:GarmentAssetSelection;onChange:(patch:GarmentAssetSelection)=>void;fit?:string;section?:'fit'|'openings'|'body'|'hem'}){
+export function TankControls({selection,onChange,section='fit',fit='regular',customUpload}:{customUpload?:ReactNode;selection:GarmentAssetSelection;onChange:(patch:GarmentAssetSelection)=>void;fit?:string;section?:'fit'|'openings'|'body'|'hem'}){
  const keys=section==='fit'?['tankLength']:section==='openings'?['tankNeck','tankStrap','tankArmhole']:section==='body'?['tankType']:['tankHem'];
  const adjustment=tankLengthAdjustment(selection.tankLengthAdjust);
  const {min,max,step}=TANK_LENGTH_RANGE;
@@ -65,7 +65,7 @@ export function TankControls({selection,onChange,section='fit',fit='regular'}:{s
   </>}
  </div>;
 }
-export function TankConstructionInspector(props:{selection:GarmentAssetSelection;fit?:string;unit?:'cm'|'in';onChange:(patch:GarmentAssetSelection)=>void;section:'openings'|'body'|'hem';onMaterials:()=>void;onMeasurements:()=>void;notes:string;onNotes:(value:string)=>void;closeUp?:boolean;onCloseUp?:()=>void;hemColour?:{value:string;onChange:(colour:string)=>void;onMatchBody:()=>void}}){
+export function TankConstructionInspector(props:{customUpload?:ReactNode;selection:GarmentAssetSelection;fit?:string;unit?:'cm'|'in';onChange:(patch:GarmentAssetSelection)=>void;section:'openings'|'body'|'hem';onMaterials:()=>void;onMeasurements:()=>void;notes:string;onNotes:(value:string)=>void;closeUp?:boolean;onCloseUp?:()=>void;hemColour?:{value:string;onChange:(colour:string)=>void;onMatchBody:()=>void}}){
  const {section,selection,fit}=props;
  const title={openings:'Neck & armhole',body:'Tank construction',hem:'Hem'}[section];
  const key={openings:'tankNeck',body:'tankType',hem:'tankHem'}[section] as 'tankNeck'|'tankType'|'tankHem';
@@ -88,5 +88,5 @@ export function TankConstructionInspector(props:{selection:GarmentAssetSelection
    :<details open className="material-section-disclosure"><summary>Measurements</summary><button className="material-wide-button" type="button" onClick={props.onMeasurements}>Edit measurements <ArrowUpRight size={14}/></button></details>}
   <details className="material-section-disclosure"><summary>Material & colour</summary><button className="material-wide-button" type="button" onClick={props.onMaterials}>Edit material & colour <ArrowUpRight size={14}/></button></details>
   <details className="material-section-disclosure"><summary>Construction notes</summary><textarea className="preset-construction-notes" aria-label={title+' notes'} value={props.notes} onChange={event=>props.onNotes(event.target.value)} placeholder="Add construction requirements…"/></details>
- </div>;
+ {props.customUpload}</div>;
 }

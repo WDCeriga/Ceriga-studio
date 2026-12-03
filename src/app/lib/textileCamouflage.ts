@@ -69,7 +69,7 @@ export function textileCamouflage(kind:string, options:Record<string,number|stri
     if(kind==='cow')threshold=.035;
     if(smallAccent)threshold=.28+(1-option('accents',40)/100)*.12;
     if(tiger)threshold=(color===colors-1?.16:.01)+(1-option('stripeWidth',100)/100)*.1;
-    const result=contours().size([side,side]).smooth(!angular).thresholds([threshold])(values)[0];
+    const result=contours().size([side,side]).smooth(!angular).thresholds([threshold])(values as unknown as number[])[0];
     if(!result)continue;
     const d=result.coordinates.map(polygon=>polygon.map(ring=>ring.map(([x,y],index)=>`${index?'L':'M'}${((x-1)*tileSize/grid).toFixed(3)} ${((y-1)*tileSize/grid).toFixed(3)}`).join('')+'Z').join('')).join('');
     if(d)primitives.push({tag:'path',d,fill:color});

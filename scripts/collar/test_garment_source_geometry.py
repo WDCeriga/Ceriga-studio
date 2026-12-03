@@ -157,7 +157,7 @@ class SourceGeometryTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(post.call_count,2)
         for call in post.call_args_list:
-            self.assertEqual(call.args[0],"/openai/v1/responses")
+            self.assertEqual(call.args[0],"/v1/responses")
         prompt = post.call_args_list[1].kwargs["json"]["input"][0]["content"][0]["text"]
         self.assertIn("previous analysis failed",prompt)
         self.assertIn("omit visible garment fabric",prompt)

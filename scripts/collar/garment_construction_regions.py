@@ -57,7 +57,8 @@ MAX_CANDIDATES = 192
 SVG_NS = "http://www.w3.org/2000/svg"
 EMPTY_SVG = f'<svg xmlns="{SVG_NS}" viewBox="0 0 2048 2048"/>'
 REGION_TYPES = {"panel", "waistband", "pocket", "flap", "fly", "belt-loop", "hem", "button", "rivet", "zip",
-                "body", "sleeve", "cuff", "collar", "neckband", "hood", "yoke", "placket", "skirt", "lining", "drawstring"}
+                "body", "sleeve", "cuff", "collar", "neckband", "hood", "yoke", "placket", "skirt", "lining", "drawstring",
+                "label", "decoration"}
 CATEGORIES = {"fabric-colour", "neck-hood", "sleeves", "hem-cuffs", "pockets-zips", "trims-details", "custom-details"}
 HARDWARE = {"button", "rivet", "zip"}
 COLOURABLE_TRIM = HARDWARE | {"drawstring"}
@@ -154,8 +155,10 @@ def _geometry(mask: np.ndarray) -> dict[str, Any]:
     ys, xs = np.where(mask)
     bounds = [(ox + xs.min() * scale) / CANVAS, (oy + ys.min() * scale) / CANVAS,
               (ox + (xs.max() + 1) * scale) / CANVAS, (oy + (ys.max() + 1) * scale) / CANVAS]
-    seed_index = int(np.argmax(ndimage.distance_transform_edt(mask)))
-    sy, sx = np.unravel_index(seed_index, mask.shape)
+    # Same answer as the whole page, measured only around this cell.
+    window = np.pad(mask[ys.min():ys.max()+1, xs.min():xs.max()+1], 1, constant_values=False)
+    sy, sx = np.unravel_index(int(np.argmax(ndimage.distance_transform_edt(window))), window.shape)
+    sy, sx = sy + ys.min() - 1, sx + xs.min() - 1
     def area(ring):
         return abs(sum(x * ring[(i + 1) % len(ring)][1] - ring[(i + 1) % len(ring)][0] * y for i, (x, y) in enumerate(ring)))
     outline = [[x / CANVAS, y / CANVAS] for x, y in max(mapped, key=area)]
@@ -291,6 +294,10 @@ def _classify(analysis: object, candidates: list[dict], labels: np.ndarray, view
         if not isinstance(item, dict) or not isinstance(item.get("candidateIds"), list):
             raise ValueError("Invalid excluded candidate classification.")
         excluded.update(item["candidateIds"])
+        reason = item.get("reason")
+        for candidate_id in item["candidateIds"]:
+            if isinstance(reason, str) and candidate_id in available:
+                available[candidate_id]["excludedReason"] = reason[:300]
     if not excluded <= available.keys():
         raise ValueError("Analysis excluded unknown candidate IDs.")
     output, hardware, warnings, ids = [], [], [], set()

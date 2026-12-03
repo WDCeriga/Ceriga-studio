@@ -577,7 +577,7 @@ export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds
       [center - 52, collarLimit], [center - 180, collarLimit + 90],
       [0, collarLimit + 80], [0, 0],
     ]]];
-    const collarProtection = polygonClipping.intersection(polygonClipping.union(...protectedEdges), collarZone);
+    const collarProtection = protectedEdges.length ? polygonClipping.intersection(polygonClipping.union(protectedEdges[0],...protectedEdges.slice(1)), collarZone) : [];
     // The traced button placket contains collar-coloured fabric as well as
     // ink. Remove both below the leaves and let the body repair show through.
     let retiredPlacket = polygonClipping.difference(placketCut, collarProtection);

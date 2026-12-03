@@ -28,7 +28,7 @@ export const BRUSH_MEDIA: Record<string, string[]> = {
 const SAMPLE_INK:Record<string,string>={inflate:'#c9c9c4',balloon:'#d9412f','puffy-paint':'#d774c8',clay:'#c8693f',icing:'#ef8fb3',yarn:'#3f8f7d','neon-tube':'#ff2cba','glass-gel':'#2f8fd9','hairline':'#262626'};
 export function StrokeSample({preset}:{preset:typeof BRUSH_PRESETS[number]}) {
  const ref=useRef<HTMLCanvasElement>(null);
- useEffect(()=>{const canvas=ref.current,ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;ctx.clearRect(0,0,canvas.width,canvas.height);const points=Array.from({length:50},(_,i)=>({x:12+i*3.05,y:22+Math.sin(i/49*Math.PI*2)*7,p:.45+Math.sin(i/49*Math.PI)*.55,tilt:0}));renderBrushStroke(ctx,points,{...DEFAULT_BRUSH_SETTINGS,...preset.settings,brushPreset:preset.id,brushSize:isVolumeBrush(preset.id)?16:7,color:SAMPLE_INK[preset.id]??'#262626',opacity:100,pressure:true,stabilization:28,pencil:{pencilOnly:false,tiltShading:true,doubleTapTogglesEraser:true},grain:preset.grain},1,73)},[preset]);
+ useEffect(()=>{const canvas=ref.current,ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;ctx.clearRect(0,0,canvas.width,canvas.height);const points=Array.from({length:50},(_,i)=>({x:12+i*3.05,y:22+Math.sin(i/49*Math.PI*2)*7,p:.45+Math.sin(i/49*Math.PI)*.55,tilt:0}));renderBrushStroke(ctx,points,{...DEFAULT_BRUSH_SETTINGS,...preset.settings,brushPreset:preset.id,brushSize:isVolumeBrush(preset.id)?16:7,color:SAMPLE_INK[preset.id]??'#262626',pressure:true,pencil:{pencilOnly:false,tiltShading:true,doubleTapTogglesEraser:true},grain:preset.grain},1,73)},[preset]);
  return <canvas ref={ref} width={174} height={45} aria-hidden="true"/>;
 }
 export function DrawPaintPanel({onPick}:{onPick:()=>void}) {

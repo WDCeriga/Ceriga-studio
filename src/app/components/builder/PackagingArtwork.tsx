@@ -50,7 +50,7 @@ export function LegacyPackagingSurface({ design, panel, guides, selectedId, onSe
     const original=drag.current.element,dx=position.x-drag.current.x,dy=position.y-drag.current.y;
     const angle=original.rotation*Math.PI/180,localX=dx*Math.cos(angle)+dy*Math.sin(angle),localY=-dx*Math.sin(angle)+dy*Math.cos(angle);
     const factor=Math.max(.05,1+2*(localX*original.width+localY*original.height)/(original.width**2+original.height**2));
-    let proposed = drag.current.resize?{...original,fullPanel:false,width:original.width*factor,height:original.height*factor,fontSize:original.fontSize*factor}:{ ...original,fullPanel:false, x: original.x + dx, y: original.y + dy };
+    let proposed: PackagingElement = drag.current.resize?{...original,fullPanel:false,width:original.width*factor,height:original.height*factor,fontSize:original.fontSize*factor}:{ ...original,fullPanel:false, x: original.x + dx, y: original.y + dy };
     if (drag.current.edge) {
       proposed = resizePackagingSectionEdge(original, drag.current.edge, dx, dy);
     }

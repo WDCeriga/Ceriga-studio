@@ -9,7 +9,8 @@
     "dev": "vite",
     "test:surfaces": "node scripts/verify-surface-migration.mjs && node scripts/verify-surface-contracts.mjs && node scripts/verify-label-section-frames.mjs && node scripts/verify-surface-text-units.mjs && node scripts/verify-surface-selection.mjs && node scripts/verify-surface-groups.mjs && node scripts/verify-label-cut-edges.mjs && node scripts/verify-label-stitching.mjs && node scripts/verify-label-reference.mjs && node scripts/verify-surface-clipping.mjs && node scripts/verify-label-text-movement.mjs && node scripts/verify-artwork-inspector-flow.mjs && node scripts/verify-artwork-engine.mjs",
     "prebuild": "npm run test:surfaces && npm run test:zip-panel",
-    "test:tech-pack": "node scripts/verify-tech-pack-intake.mjs",
+    "test:uploads": "node scripts/verify-upload-workflows.mjs",
+    "test:tech-pack": "node scripts/verify-tech-pack-intake.mjs && node scripts/verify-tech-pack-openai.mjs",
     "test:zip-panel": "node scripts/verify-zip-panel.mjs",
     "typecheck": "node scripts/typecheck.mjs",
     "typecheck:baseline": "node scripts/typecheck.mjs --update"

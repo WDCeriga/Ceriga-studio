@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { createGarmentRegressionFixture } from '../../src/app/data/garmentRegressionFixtures';
 import { canAcceptImportedConstruction, importedGarmentLayers, type ImportedGarment, type ImportedPart, type ImportedPoint } from '../../src/app/data/importedGarment';
 import { importedNeckBackingLayer } from '../../src/app/data/importedGarmentNeckBacking';
+import { lighterInteriorColour } from '../../src/app/data/interiorColour';
 import { createPanelledHoodieFixture } from '../../src/app/data/panelledHoodieRegressionFixture';
 
 let checks = 0;
@@ -48,9 +49,9 @@ check(!layer.washable && !layer.constructionSvg && !layer.stitchSvg && layer.zIn
 check(importedNeckBackingLayer(henley, 'back') === null, 'Rear view lightened');
 check(importedGarmentLayers(henley, 'front').filter(l => l.id === 'innerBackNeck').length === 1, 'Backing is absent/duplicated in imported rendering');
 const recoloured = importedGarmentLayers(henley, 'front', { body: '#204060', 'front-neckband': '#bb2211' });
-check(recoloured.find(l => l.id === 'innerBackNeck')?.tint === '#204060', 'Backing does not follow the independently coloured body');
+check(recoloured.find(l => l.id === 'innerBackNeck')?.tint === lighterInteriorColour('#204060'), 'Backing is not the lighter shade of the independently coloured body');
 check(recoloured.find(l => l.id === 'front-neckband')?.tint === '#bb2211', 'Neckband lost its independent colour');
-check(importedNeckBackingLayer({ ...henley, parts: henley.parts.map(p => p.id === 'body' ? { ...p, colorable: false } : p) }, 'front', { body: '#204060' })?.tint === henley.parts[0].color, 'Non-colourable body override leaked');
+check(importedNeckBackingLayer({ ...henley, parts: henley.parts.map(p => p.id === 'body' ? { ...p, colorable: false } : p) }, 'front', { body: '#204060' })?.tint === lighterInteriorColour(henley.parts[0].color), 'Non-colourable body override leaked');
 check(JSON.stringify(henley) === before, 'Source parts, manifest or persistence mutated');
 assert.deepEqual(importedGarmentLayers(henley, 'back').filter(l => l.kind === 'solid').map(l => l.tint), henley.parts.filter(p => p.view === 'back').map(p => p.color));
 checks++;
@@ -97,11 +98,11 @@ for (const [x, y] of [[.5,.02],[.25,.15],[.75,.15],[.5,.4],[.35,.15],[.5,.06],[.
   check(!contains(hoodLayer.svgRaw, x, y), 'Hood exterior, observed hood fabric or body was filled');
 }
 check(importedNeckBackingLayer(hoodie, 'back') === null, 'Hood backing appeared in rear view');
-check(!hoodLayer.washable && !hoodLayer.constructionSvg && !hoodLayer.stitchSvg && hoodLayer.zIndex < Math.min(...hoodie.parts.filter(p => p.view === 'front').map(p => p.layerOrder)), 'Hood backing obscures/invents source details');
+check(!hoodLayer.washable && !hoodLayer.constructionSvg && !hoodLayer.stitchSvg && hoodLayer.zIndex <= Math.min(...hoodie.parts.filter(p => p.view === 'front').map(p => p.layerOrder)), 'Hood backing obscures/invents source details');
 check(JSON.stringify(hoodie) === hoodBefore, 'Hood union mutated source outlines or manifests');
 const bodyId = hoodie.parts.find(p => p.semanticType === 'body' && p.view === 'front')!.id;
 const hoodColours = importedGarmentLayers(hoodie, 'front', { [bodyId]: '#204060', 'left-hood': '#bb2211', 'right-hood': '#1122bb' });
-check(hoodColours.find(l => l.id === 'innerBackNeck')?.tint === '#204060', 'Hood backing lost body colour binding');
+check(hoodColours.find(l => l.id === 'innerBackNeck')?.tint === lighterInteriorColour('#204060'), 'Hood backing lost body colour binding');
 check(hoodColours.find(l => l.id === 'left-hood')?.tint === '#bb2211' && hoodColours.find(l => l.id === 'right-hood')?.tint === '#1122bb', 'Hood panel colours changed');
 const hoodPart = hoodie.parts.find(p => p.id === 'left-hood')!;
 const obstacle = (id: string, semanticType: ImportedPart['semanticType'], outline: ImportedPoint[]): ImportedPart => ({ ...hoodPart, id, name: id, semanticType, structuralRole: id, outline });
@@ -157,7 +158,7 @@ for (const [x, y] of [[.5,.01],[.37,.16],[.63,.16],[.5,.07],[.4,.24],[.5,.27],[.
   check(!contains(observedLayer.svgRaw, x, y), 'Observed hood backing fills exterior, crown, side, zipper or torso');
 }
 const observedColours = importedGarmentLayers(observedHood, 'front', { 'hood-crown': '#204060', 'left-hood-side': '#bb2211', 'left-lower-front': '#aa88bb' });
-check(observedColours.find(l => l.id === 'innerBackNeck')?.tint === '#204060', 'Panelled torso backing fails to follow its hood crown');
+check(observedColours.find(l => l.id === 'innerBackNeck')?.tint === lighterInteriorColour('#204060'), 'Panelled torso backing fails to follow its hood crown');
 check(observedColours.find(l => l.id === 'left-hood-side')?.tint === '#bb2211' && observedColours.find(l => l.id === 'left-lower-front')?.tint === '#aa88bb', 'Derived hood changes independent source colours');
 check(JSON.stringify(observedHood) === observedBefore, 'Observed source geometry was changed or missing interior fabricated');
 const observedLined = { ...observedHood, parts: [...observedHood.parts, lining, trim] };

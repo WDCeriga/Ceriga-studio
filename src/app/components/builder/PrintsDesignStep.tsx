@@ -339,7 +339,7 @@ export function CropEditingOverlay({
             { top: -1, right: -1, bt: true, br: true },
             { bottom: -1, left: -1, bb: true, bl: true },
             { bottom: -1, right: -1, bb: true, br: true },
-          ] as const
+          ] as { top?: number; left?: number; right?: number; bottom?: number; bt?: boolean; bb?: boolean; bl?: boolean; br?: boolean }[]
         ).map((corner, i) => (
           <span
             key={i}
@@ -758,7 +758,7 @@ export function PrintsDesignStep({
   const removeElementById = (id: string) => {
     const remaining = elements.filter((item) => item.id !== id);
     onChange(remaining);
-    setSelectedId((sid) => (sid === id ? null : sid));
+    setSelectedId(selectedId === id ? null : selectedId);
   };
 
   const duplicateSelected = () => {

@@ -116,7 +116,7 @@ export function withShoulderConstruction(layers:ResolvedGarmentLayer[],kind:Shou
  for(const polygon of all)for(const ring of polygon)for(let i=1;i<ring.length;i++){const a=ring[i-1],b=ring[i];if((a[1]<=dropY&&b[1]>dropY)||(b[1]<=dropY&&a[1]>dropY))dropXs.push(a[0]+(b[0]-a[0])*(dropY-a[1])/(b[1]-a[1]));}
  const setInX=fit==='oversized'?capPoint[0]+(neckX-capPoint[0])*.25:underX-(fit==='boxy'?72:8),setInYs:number[]=[];
  for(const polygon of all)for(const ring of polygon)for(let i=1;i<ring.length;i++){const a=ring[i-1],b=ring[i];if((a[0]<=setInX&&b[0]>setInX)||(b[0]<=setInX&&a[0]>setInX))setInYs.push(a[1]+(b[1]-a[1])*(setInX-a[0])/(b[0]-a[0]));}
- const start:Pair=kind==='set-in'?[setInX,setInYs.length?Math.min(...setInYs):capPoint[1]]:kind==='drop'?[dropXs.length?Math.min(...dropXs):underX-100,dropY]:kind==='saddle'&&saddlePoint?saddlePoint:neckJoin;
+ const start=(kind==='set-in'?[setInX,setInYs.length?Math.min(...setInYs):capPoint[1]]:kind==='drop'?[dropXs.length?Math.min(...dropXs):underX-100,dropY]:kind==='saddle'&&saddlePoint?saddlePoint:neckJoin) as Pair;
  const end:Pair=underarm;
  let seam=shoulderSeam(kind,start,end);
  if(kind==='drop'&&sourceJoin){

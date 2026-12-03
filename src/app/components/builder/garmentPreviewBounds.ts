@@ -22,7 +22,11 @@ export function garmentPreviewLayerBounds(layer: Pick<ResolvedGarmentLayer, 'id'
       '$1<g transform="scale(1 1)">$2</g>$3');
     return getPotraceSvgBBoxFast(markup);
   }
-  return getPotraceSvgBBox(layer.svgRaw);
+  const measured = getPotraceSvgBBox(layer.svgRaw);
+  if (measured && isValidBBox(measured)) return measured;
+  // Uploaded parts are plain paths in the 2048 drawing, without a Potrace group transform.
+  if (!/<g[^>]*\stransform=/.test(layer.svgRaw)) return getPotraceSvgBBoxFast(layer.svgRaw.replace(/(<svg[^>]*>)([\s\S]*)(<\/svg>)/, '$1<g transform="scale(1 1)">$2</g>$3'));
+  return measured;
 }
 
 export function garmentPreviewBounds(candidates: (PotraceSvgBBox | null)[]) {

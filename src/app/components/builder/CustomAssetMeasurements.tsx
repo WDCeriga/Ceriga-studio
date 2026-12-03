@@ -160,8 +160,10 @@ export function printMeasurements(elements: DesignElement[], root: HTMLElement, 
   });
 }
 
-export function CustomAssetMeasurementLayer({ hoodieStyle, panels=[],panelSeams=[],panelMirror=false,showGuides=true, presentation, onDrawingBounds, onGuideSelect, sources: incomingSources, bounds, details = [], labels = [], prints = [], referenceWidthCm = 50, unit = 'cm', view, selectedId, highlightedId, onSelect, onMeasurementsChange }: {
+export function CustomAssetMeasurementLayer({ fixedGuides, hoodieStyle, panels=[],panelSeams=[],panelMirror=false,showGuides=true, presentation, onDrawingBounds, onGuideSelect, sources: incomingSources, bounds, details = [], labels = [], prints = [], referenceWidthCm = 50, unit = 'cm', view, selectedId, highlightedId, onSelect, onMeasurementsChange }: {
   panels?:PanelRegion[];panelSeams?:PanellingSeam[];panelMirror?:boolean;
+  /** Guides placed from an uploaded garment's own landmarks; drawn exactly like the Builder's. */
+  fixedGuides?: MeasurementGuideDef[];
   hoodieStyle?: string; showGuides?: boolean; presentation?: 'redesign'; onDrawingBounds?:(bounds:{left:number;right:number;top:number;bottom:number})=>void; onGuideSelect?: (id:string)=>void; sources: MeasurementSource[]; bounds?: DetailBounds; details?: GarmentDetail[]; labels?: GarmentLabel[]; prints?: DesignElement[];
   referenceWidthCm?: number; unit?: MeasurementUnit; view: 'front' | 'back'; selectedId?: string | null; highlightedId?: string | null;
   onSelect?: (id: string | null) => void; onMeasurementsChange?: (snapshot: AssetMeasurementSnapshot) => void;
@@ -198,7 +200,7 @@ export function CustomAssetMeasurementLayer({ hoodieStyle, panels=[],panelSeams=
   const firstRatio=comparisonRatios({measurements:comparison.measurements,measurementGrading:comparison.grading},comparison.presets,compare?.first??'m');
   const secondRatio=comparisonRatios({measurements:comparison.measurements,measurementGrading:comparison.grading},comparison.presets,compare?.second??'xl');
   const comparisonTransform=comparison.enabled&&shapes.length?sizeDrawingTransform(shapes,firstRatio):undefined;
-  const guides = useMemo(() => hoodieStyle ? buildHoodieGeometryGuides(shapes, hoodieStyle) : presentation==='redesign'?buildBuilderGeometryGuides(shapes):buildGeometryGuides(shapes), [shapes,presentation,hoodieStyle,view]);
+  const guides = useMemo(() => fixedGuides ? fixedGuides : hoodieStyle ? buildHoodieGeometryGuides(shapes, hoodieStyle) : presentation==='redesign'?buildBuilderGeometryGuides(shapes):buildGeometryGuides(shapes), [fixedGuides,shapes,presentation,hoodieStyle,view]);
   useEffect(()=>{if(!shapes.length)return;const b=measurementExtent(shapes.flatMap(shape=>shape.contours.flat()));if(!comparison.enabled){onDrawingBounds?.(b);return}const w=Math.max(firstRatio.width,secondRatio.width),h=Math.max(firstRatio.height,secondRatio.height),cx=(b.left+b.right)/2;onDrawingBounds?.({left:cx-(b.right-b.left)*w/2,right:cx+(b.right-b.left)*w/2,top:b.top,bottom:b.top+(b.bottom-b.top)*h});},[shapes,onDrawingBounds,comparison.enabled,firstRatio.width,firstRatio.height,secondRatio.width,secondRatio.height]);
   useEffect(() => {
     let active = true;

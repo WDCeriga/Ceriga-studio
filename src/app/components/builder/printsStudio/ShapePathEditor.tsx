@@ -206,7 +206,7 @@ export function ShapePathEditor({ element, tracingElements=[], scale, onChange, 
       {activePath.nodes.slice(0, activePath.closed ? undefined : -1).map((_, index) => <path key={index} d={segment(index)} fill="none" stroke="#262626" strokeWidth={1 / scale} vectorEffect="non-scaling-stroke"
         className="pointer-events-auto cursor-copy" style={{ strokeWidth: 12 / scale, stroke: 'transparent' }}
         onPointerDown={event=>{event.stopPropagation();if(mode==='fit'){event.preventDefault();if(!edges.loading)fitEdge(index);return;}if(mode==='add'||mode==='pen'&&!event.ctrlKey&&!event.metaKey)insertPoint(event,index);else if(mode==='move'||mode==='pen')dragSegment(event,index);}}
-        onDoubleClick={event=>{if(mode!=='add')insertPoint(event,index);}} />)}
+        onDoubleClick={event=>{if(mode!=='add')insertPoint(event as unknown as ReactPointerEvent,index);}} />)}
       {activePath.nodes.map((node, index) => {
         const p = mapping.project(node);
         return <g key={index}>

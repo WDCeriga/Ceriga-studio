@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { useId } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { FileStack, FileInput, Package, Factory, ArrowRight, ScanLine } from 'lucide-react';
+import { FileStack, FileInput, Package, Factory, ArrowRight, ScanLine, ImageUp } from 'lucide-react';
 import { SpecGridTexture } from '../components/studio/GarmentFlatIcon';
 
 const workflows: {
@@ -19,6 +19,14 @@ const workflows: {
     to: '/studio/tech-pack',
     icon: FileInput,
     tag: 'Tech pack',
+  },
+  {
+    title: 'Design to tech pack',
+    description:
+      'Have a design but no tech pack? Upload it. We read the parts and pull out your prints; you add fit and fabric.',
+    to: '/builder/sh-001?import=design&builder=redesign',
+    icon: ImageUp,
+    tag: 'From design',
   },
   {
     title: 'Design tech pack',
@@ -47,8 +55,8 @@ const workflows: {
   {
     title: 'Photo to colourable mockup',
     description:
-      'Denim shorts photo import with construction review and editable garment parts.',
-    to: '/builder/sh-001?import=photo',
+      'Upload a garment photo or drawing, review its construction, and edit the detected parts, colours and measurement guides.',
+    to: '/builder/sh-001?import=photo&builder=redesign',
     icon: ScanLine,
     tag: 'Denim import',
   },

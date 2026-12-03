@@ -81,7 +81,7 @@ function traceRegions(alpha: Uint8ClampedArray, width: number, height: number) {
         mask[y * w + x] = Number(labels[(cell.top + y - 1) * width + cell.left + x - 1] === cell.id);
       }
     }
-    const rings = contours().size([w, h]).thresholds([.5])(mask)[0].coordinates.flat();
+    const rings = contours().size([w, h]).thresholds([.5])(mask as unknown as number[])[0].coordinates.flat();
     const paths = rings.flatMap(ring => {
       const points = simplify(ring.map(([x, y]) => ({ x: x + cell.left - 1, y: y + cell.top - 1 })), .7, true).slice(0, -1);
       return points.length >= 3 ? [fitVectorContour(points, true, .55, .95, 22)] : [];

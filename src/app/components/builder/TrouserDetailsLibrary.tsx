@@ -49,7 +49,7 @@ export function TrouserDetailsLibrary({construction,details,onChange,onSelect,ad
      checked={construction.selection[stitchKey]==='on'}
      onChange={event=>construction.onChange({[stitchKey]:event.target.checked?'on':'off'})}/> Show pocket topstitching</span></label>}
     <button className="material-wide-button" type="button" onClick={()=>construction.onChange({
-     ...Object.fromEntries(TROUSER_POCKET_DIMENSIONS[view].map(([key])=>[key,'100'])),[stitchKey]:'off',
+     ...Object.fromEntries((TROUSER_POCKET_DIMENSIONS[view] as readonly (readonly [string,string,number,number])[]).map(([key])=>[key,'100'])),[stitchKey]:'off',
     })}>Reset pocket design</button>
     <button className="material-wide-button" type="button" onClick={()=>construction.onChange({[view==='front'?'pantsFrontPocket':'pantsBackPocket']:'none'})}>
      {view==='front'?'Remove front pockets':'Remove back pocket'}

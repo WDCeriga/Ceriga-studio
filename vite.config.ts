@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { garmentFromPhotoPlugin } from './scripts/collar/garment-vite-plugin'
 import { customAssetPlugin } from './scripts/collar/custom-asset-plugin'
+import { techPackDevPlugin } from './scripts/tech-pack-vite-plugin'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // This checkout is also reachable through a symlink in Downloads. Vite resolves
@@ -35,6 +36,9 @@ export default defineConfig({
   // Do NOT add bare "SUPABASE_" — that would leak SERVICE_ROLE_KEY into the browser.
   envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
   server: {
+    // Python reads its source on each upload. Temporary processing files and
+    // bytecode must not reload the browser and cancel a paid in-flight request.
+    watch:{ignored:['**/.sleeve-upload-*/**','**/.garment-upload-*/**','**/scripts/collar/**/*.py','**/scripts/collar/**/__pycache__/**']},
     fs: {
       allow: [projectRoot],
     },
@@ -50,6 +54,8 @@ export default defineConfig({
     tailwindcss(),
     garmentFromPhotoPlugin(),
     customAssetPlugin(),
+    // Tech-pack check with OpenAI while developing. Reads OPENAI_API_KEY from .env.
+    techPackDevPlugin(),
   ],
   resolve: {
     alias: {

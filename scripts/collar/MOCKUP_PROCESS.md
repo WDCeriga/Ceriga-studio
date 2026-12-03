@@ -7,18 +7,16 @@ Two jobs, same rules:
 
 Never ask an image model to “output an SVG”. Models only make rasters. Vectors come from tracing code.
 
-## Custom assets: Azure AI upload pipeline
+## Custom assets: OpenAI upload pipeline
 
 The builder's Neck / Collar, Sleeves and Pocket uploads share `CustomAssetUpload.tsx`
 and the local `/api/custom-assets` middleware. Photo references use Astra analysis
-through Azure OpenAI Responses, then a separate Azure GPT Image edit deployment
-for the technical raster. Local cleanup, Potrace and part-specific registration
-produce the SVG. Astra never authors final SVG. There is no Gemini fallback in
+through the OpenAI Responses API, then a GPT Image edit for the technical raster. Local cleanup, Potrace and part-specific registration
+produce the SVG. Astra never authors final SVG. There is no other AI provider or fallback in
 this upload flow; the duplicate legacy collar button and its route are no longer
-registered. Saved legacy collars remain supported. Historical Gemini CLI helpers
-and the separate full-garment photo test are not part of this migration.
+registered. Saved legacy collars remain supported.
 
-The detail upload offers Pockets, Buttons, Zips and Patches in Photo / Azure AI mode.
+The detail upload offers Pockets, Buttons, Zips and Patches in Photo / AI mode.
 Uploaded patches preserve their traced silhouette and artwork, use free placement,
 and appear in Patches with independent colour, size and position controls. Procedural
 patch construction controls remain exclusive to patches created with Add patch.
@@ -110,25 +108,19 @@ coverage and the applicable limit; registration errors name the actual detail ty
 
 ### Server configuration
 
-Set these in the project root `.env.local` (ignored by git), then restart Vite:
+Set this in the project root `.env` (ignored by git), then restart Vite:
 
 ```dotenv
-CERIGA_AZURE_API_KEY=<your Azure resource key>
-CERIGA_AZURE_ENDPOINT=https://richyjames6643-0474-resource.openai.azure.com/openai/v1/
-CERIGA_AZURE_REASONING_DEPLOYMENT=gpt-6-astra
-CERIGA_AZURE_IMAGE_DEPLOYMENT=gpt-image-2
-CERIGA_AZURE_IMAGE_API_VERSION=2025-04-01-preview
+OPENAI_API_KEY=<your OpenAI API key>
+# Optional overrides
+# OPENAI_MODEL=gpt-6.2-astra
+# OPENAI_IMAGE_MODEL=gpt-image-2.6-sunburst
 ```
 
-The image API version is optional and defaults to the value above. The image
-deployment must belong to the same Azure resource; both calls use its server-side
-`api-key` header. Never prefix secrets with `VITE_` or `NEXT_PUBLIC_`. Requests go
-to `/openai/v1/responses` for analysis and
-`/openai/deployments/{deployment}/images/edits?api-version={version}` for raster
-editing. Only base64 PNG/JPEG/WebP image responses are accepted from image editing.
-
-`gpt-6-astra` performs analysis only; `gpt-image-2` produces the raster. Both
-configured deployments and the routes above were exercised successfully live.
+Never prefix secrets with `VITE_` or `NEXT_PUBLIC_`. Requests go to
+`https://api.openai.com/v1/responses` for analysis and `/v1/images/edits` for raster
+editing, with a Bearer key. Only base64 PNG/JPEG/WebP image responses are accepted
+from image editing. The reasoning model performs analysis only; GPT Image produces the raster.
 Missing required configuration stops photo processing explicitly; the Local trace
 mode remains entirely local. Generated raster quality and registration are checked for
 each upload, not assumed from deployment availability.
@@ -624,4 +616,15 @@ Website neck from a photo:
 python scripts/collar/collar_from_photo.py path/to/neck-photo.png
 ```
 
-Needs `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) in `.env`. Dev server exposes this as `POST /api/collar-from-photo`.
+Needs `OPENAI_API_KEY` in `.env` (GPT Image draws the collar). Dev server exposes this as `POST /api/collar-from-photo`.
+
+
+## Preset-aware uploads and import routing
+
+Custom details now use the selected T-shirt, hoodie, trouser or tank family. Tanks offer necks and details; trousers offer details, with no neck/sleeve upload. Hoodies offer sleeves, details and a neckline upload when the hood is removed. The existing verified T-shirt flow remains in place. Additional neck fits/views and hoodie/tank sockets use 2048px PNG attachment masks from the actual current body and neck/sleeves, not a slim-tee template. Family, fit and view are checked on install, and the current masks participate in isolation-cache identity. A missing target part disables registration instead of substituting a different preset. Results still require on-garment review; live model fidelity is not established by offline tests.
+
+Photo redraws preserve the selected/observed view. A source-to-redraw fidelity review checks family, proportions, construction and viewing side, permits one corrective redraw, and rejects a second failed result. Real back references remain real backs; the separate conservative estimated-back tool never establishes hidden pockets, logos or fastenings. After tracing, the client requests semantic construction classification without changing the source ink, and routes recognized parts by semantic type. A failed classification preserves the usable trace with an explicit review notice. A failed paired-back attempt preserves a completed front so only the back needs another upload.
+
+Measurement guide positions are derived from garment geometry and can be adjusted by dragging endpoints. They do not require a populated measurement table. Values remain empty until supplied/calibrated by the user; scaling and size tables are optional disclosures. Manual guide positions are scoped to the view and source geometry, and reset when that geometry is replaced.
+
+Local prerequisites: `python -m pip install -r scripts/collar/requirements.txt`, plus Potrace 1.16 (`POTRACE` / `POTRACE_EXE`, or `.venv/tools/potrace-1.16.win64/potrace.exe`). Configure analysis and image-edit deployments separately; an analysis-only model cannot generate the technical raster. Never expose API keys through VITE variables. Offline checks: `npm run test:uploads`, `npm run test:tech-pack`, and `python -B -m unittest discover -s scripts/collar -p test_preset_uploads.py`.

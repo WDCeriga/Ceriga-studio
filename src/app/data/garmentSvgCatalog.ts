@@ -215,10 +215,15 @@ function virtualCustomAsset(
 
 export interface ResolvedGarmentLayer {
   necklinePaintMask?:string;
+  /** `<mask>` markup applied to constructionSvg after painting. */
+  constructionMask?:string;
+  /** Moves with another layer's transform (a button on its placket). */
+  transformLayerId?: string;
+  stitchMask?:string;
   measurementShoulder?:{x:number;y:number};
   measurementUnderarm?:{x:number;y:number};
   fabricRegion?: {
-    role: string; group?: string; interior?: boolean; defaultFromId?: string; parentId?: string;
+    role: string; group?: string; interior?: boolean; defaultFromId?: string; fallbackFromId?: string; parentId?: string;
     materialCategory?: import('./garmentFabrics').FabricCategory;
     surface?: import('./garmentFabrics').FabricSurface;
     exteriorPartId?: string;
@@ -1316,7 +1321,7 @@ function trimForCategory(
 export function resolveGarmentLayers(input: ResolveGarmentLayersInput): ResolvedGarmentLayer[] {
   if(input.selection.base===TANK_PRESET&&!input.customAssetState?.importedGarment){
     const state=input.customAssetState as typeof input.customAssetState & {measurements?:Record<string,Record<string,string>>;measurementGrading?:{baseSize?:string}};
-    return tankLayers(input.selection,input.fit,input.view==='back',state?.measurements,state?.measurementGrading?.baseSize);
+    return withCustomAssets(tankLayers(input.selection,input.fit,input.view==='back',state?.measurements,state?.measurementGrading?.baseSize),input.customAssetState??{},'tanktop',input.fit??'regular',input.view??'front').sort((a,b)=>a.zIndex-b.zIndex);
   }
   if (input.customAssetState?.importedGarment) {
     return importedGarmentLayers(input.customAssetState.importedGarment, input.view ?? 'front', input.partColors, input.customAssetState.garmentDetails)
@@ -1351,7 +1356,7 @@ export function resolveGarmentLayers(input: ResolveGarmentLayersInput): Resolved
       regularHoodieLayers(
         view, input.partColors, input.stitchingColor, input.selection, input.customAssetState?.torsoCrop, input.tshirtHemStyles, input.neckFinish,
       ),
-      input.customAssetState ?? {}, 'hoodie', 'regular', view,
+      input.customAssetState ?? {}, 'hoodie', input.selection.hoodieFit??input.fit??'regular', view,
     ).sort((first, second) => first.zIndex - second.zIndex);
   }
   const config = GARMENT_CONFIGS[input.garmentType];

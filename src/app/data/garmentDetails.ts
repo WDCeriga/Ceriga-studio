@@ -93,7 +93,7 @@ export function detailAsset(detail: Pick<GarmentDetail, 'type' | 'variant' | 'ca
   if (detail.customAsset) {
     const asset = detail.customAsset;
     return { ...GARMENT_DETAIL_ASSETS[asset.detailType ?? detail.type], label: asset.name, svg: asset.svg,
-      width: asset.registration.width ?? .2, ratio: asset.registration.ratio ?? 1, stitch: false, hardware: false };
+      width: asset.registration.width ?? .2, ratio: asset.registration.ratio ?? 1, stitch: asset.svg.includes('data-line-kind="stitch"'), hardware: false };
   }
   if (detail.catalogueAsset) {
     const descriptor = detail.catalogueAsset;
@@ -672,6 +672,7 @@ export function detailSvg(detail: GarmentDetail, displayRatio?: number, part?: '
       }
     }
   }
+  if (detail.customAsset && /^#[\da-f]{6}$/i.test(detail.stitch)) svg.querySelectorAll('[data-line-kind="stitch"]').forEach(path => path.setAttribute('stroke', detail.stitch));
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('stroke-linecap', 'round');

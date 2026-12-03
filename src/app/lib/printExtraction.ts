@@ -1,0 +1,396 @@
+/**
+ * Finds the prints on an uploaded garment image and cuts each one out as a
+ * transparent PNG at the image's own resolution. Runs on this device: no API call.
+ *
+ * 1. The background is flood-filled in from the image edges; what is left is the garment.
+ * 2. The garment's main fabric colours are found with a small k-means.
+ * 3. Pixels far from every fabric colour are print candidates. A small opening
+ *    drops seam lines and shading, a larger closing joins letters into one print.
+ * 4. Each large enough blob is cropped from the full image, with fabric made transparent.
+ */
+
+export interface ExtractedPrint {
+  id: string;
+  dataUrl: string;
+  /** Pixel size of the PNG. */
+  width: number;
+  height: number;
+  /** Where the print sits, as fractions of the source image. */
+  box: { x: number; y: number; width: number; height: number };
+  /** The garment's extent in the same fractions, for mapping onto the drawing. */
+  garment: { x: number; y: number; width: number; height: number };
+  /** Share of the garment the print covers, 0–1. */
+  coverage: number;
+}
+
+type RGB = [number, number, number];
+
+const ANALYSIS_SIZE = 640;
+
+async function loadImage(source: string | Blob): Promise<HTMLImageElement> {
+  const url = typeof source === 'string' ? source : URL.createObjectURL(source);
+  try {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = url;
+    await image.decode();
+    return image;
+  } finally {
+    if (typeof source !== 'string') setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+}
+
+function canvasOf(width: number, height: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('Canvas is not available.');
+  return { canvas, context };
+}
+
+/** Perceptual-ish distance: lightness counts half, so shading on the fabric is not a print. */
+function distance(r: number, g: number, b: number, c: RGB) {
+  const dr = r - c[0], dg = g - c[1], db = b - c[2];
+  const light = (dr * .299 + dg * .587 + db * .114);
+  const chroma = Math.hypot(dr - light, dg - light, db - light);
+  return Math.hypot(light * .5, chroma * 1.15);
+}
+
+function backgroundMask(data: Uint8ClampedArray, width: number, height: number) {
+  const border: RGB[] = [];
+  for (let x = 0; x < width; x += 2) { for (const y of [0, height - 1]) { const i = (y * width + x) * 4; border.push([data[i], data[i + 1], data[i + 2]]); } }
+  for (let y = 0; y < height; y += 2) { for (const x of [0, width - 1]) { const i = (y * width + x) * 4; border.push([data[i], data[i + 1], data[i + 2]]); } }
+  const median = (channel: number) => border.map(c => c[channel]).sort((a, b) => a - b)[border.length >> 1];
+  const bg: RGB = [median(0), median(1), median(2)];
+  const mask = new Uint8Array(width * height);
+  const stack: number[] = [];
+  const push = (p: number) => { if (mask[p]) return; const i = p * 4; if (data[i + 3] < 20 || distance(data[i], data[i + 1], data[i + 2], bg) < 26) { mask[p] = 1; stack.push(p); } };
+  for (let x = 0; x < width; x++) { push(x); push((height - 1) * width + x); }
+  for (let y = 0; y < height; y++) { push(y * width); push(y * width + width - 1); }
+  while (stack.length) {
+    const p = stack.pop()!, x = p % width, y = (p / width) | 0;
+    if (x > 0) push(p - 1); if (x < width - 1) push(p + 1); if (y > 0) push(p - width); if (y < height - 1) push(p + width);
+  }
+  return mask;
+}
+
+function erode(mask: Uint8Array, width: number, height: number, radius: number) {
+  let current = mask;
+  for (let step = 0; step < radius; step++) {
+    const next = new Uint8Array(current.length);
+    for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+      const p = y * width + x;
+      next[p] = current[p] && current[p - 1] && current[p + 1] && current[p - width] && current[p + width] ? 1 : 0;
+    }
+    current = next;
+  }
+  return current;
+}
+
+function dilate(mask: Uint8Array, width: number, height: number, radius: number) {
+  let current = mask;
+  for (let step = 0; step < radius; step++) {
+    const next = new Uint8Array(current);
+    for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+      const p = y * width + x;
+      if (!current[p] && (current[p - 1] || current[p + 1] || current[p - width] || current[p + width])) next[p] = 1;
+    }
+    current = next;
+  }
+  return current;
+}
+
+/** k-means on garment pixels; clusters holding a fair share of the garment are fabric. */
+function fabricColours(data: Uint8ClampedArray, garment: Uint8Array): RGB[] {
+  const samples: RGB[] = [];
+  for (let p = 0; p < garment.length; p += 3) if (garment[p]) samples.push([data[p * 4], data[p * 4 + 1], data[p * 4 + 2]]);
+  if (!samples.length) return [];
+  const k = Math.min(6, samples.length);
+  let centres: RGB[] = Array.from({ length: k }, (_, i) => [...samples[Math.floor((i + .5) * samples.length / k)]] as RGB);
+  let counts = new Array(k).fill(0);
+  for (let round = 0; round < 10; round++) {
+    const sums = centres.map(() => [0, 0, 0]); counts = new Array(k).fill(0);
+    for (const s of samples) {
+      let best = 0, bestDistance = Infinity;
+      centres.forEach((c, i) => { const d = distance(s[0], s[1], s[2], c); if (d < bestDistance) { bestDistance = d; best = i; } });
+      sums[best][0] += s[0]; sums[best][1] += s[1]; sums[best][2] += s[2]; counts[best]++;
+    }
+    centres = centres.map((c, i) => counts[i] ? [sums[i][0] / counts[i], sums[i][1] / counts[i], sums[i][2] / counts[i]] as RGB : c);
+  }
+  // Largest first, so the first colour is the garment's main fabric.
+  const ranked = centres.map((colour, i) => ({ colour, share: counts[i] / samples.length })).sort((a, b) => b.share - a.share);
+  const fabric = ranked.filter(item => item.share >= .12).map(item => item.colour);
+  return fabric.length ? fabric : [ranked[0].colour];
+}
+
+function nearestFabric(r: number, g: number, b: number, fabric: RGB[]) {
+  let best = Infinity;
+  for (const c of fabric) best = Math.min(best, distance(r, g, b, c));
+  return best;
+}
+
+const THRESHOLD = 42;
+
+/** Clears stray bits (line ends, zip teeth) much smaller than the print's own shapes. */
+function removeSpecks(px: Uint8ClampedArray, width: number, height: number) {
+  const seen = new Uint8Array(width * height), pieces: number[][] = [];
+  let total = 0;
+  for (let start = 0; start < seen.length; start++) {
+    if (seen[start] || px[start * 4 + 3] < 96) continue;
+    const piece: number[] = [], stack = [start]; seen[start] = 1;
+    while (stack.length) {
+      const p = stack.pop()!, x = p % width, y = (p / width) | 0; piece.push(p);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const q = ny * width + nx; if (!seen[q] && px[q * 4 + 3] >= 96) { seen[q] = 1; stack.push(q); }
+      }
+    }
+    pieces.push(piece); total += piece.length;
+  }
+  const largest = Math.max(0, ...pieces.map(piece => piece.length));
+  for (const piece of pieces) if (piece.length < Math.max(6, total * .006, largest * .04)) for (const p of piece) {
+    px[p * 4 + 3] = 0;
+    // Its soft edge goes too.
+    const x = p % width, y = (p / width) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < width && ny < height && px[(ny * width + nx) * 4 + 3] < 96) px[(ny * width + nx) * 4 + 3] = 0; }
+  }
+}
+
+/** `onFabric` gets the garment's main fabric colour as hex, even when no print is found. */
+export async function extractPrints(source: string | Blob, options: { maxPrints?: number; onFabric?: (hex: string) => void } = {}): Promise<ExtractedPrint[]> {
+  const image = await loadImage(source);
+  const fullWidth = image.naturalWidth, fullHeight = image.naturalHeight;
+  if (!fullWidth || !fullHeight) return [];
+  const scale = Math.min(1, ANALYSIS_SIZE / Math.max(fullWidth, fullHeight));
+  const width = Math.max(1, Math.round(fullWidth * scale)), height = Math.max(1, Math.round(fullHeight * scale));
+  const small = canvasOf(width, height);
+  small.context.drawImage(image, 0, 0, width, height);
+  const { data } = small.context.getImageData(0, 0, width, height);
+
+  const background = backgroundMask(data, width, height);
+  const garmentRaw = new Uint8Array(background.length);
+  for (let p = 0; p < garmentRaw.length; p++) garmentRaw[p] = background[p] ? 0 : 1;
+  const garment = erode(garmentRaw, width, height, 3);
+  let garmentArea = 0, gx0 = width, gy0 = height, gx1 = 0, gy1 = 0;
+  for (let p = 0; p < garmentRaw.length; p++) if (garmentRaw[p]) {
+    garmentArea++; const x = p % width, y = (p / width) | 0;
+    if (x < gx0) gx0 = x; if (x > gx1) gx1 = x; if (y < gy0) gy0 = y; if (y > gy1) gy1 = y;
+  }
+  if (garmentArea < width * height * .03) return [];
+  const fabric = fabricColours(data, garment);
+  if (fabric.length) options.onFabric?.('#' + fabric[0].map(v => Math.round(v).toString(16).padStart(2, '0')).join(''));
+
+  const candidate: Uint8Array = new Uint8Array(garment.length);
+  // Drawing lines, seams, zips and shadows are dark and colourless. Those must be solid to count as a
+  // print (a black logo is); anything coloured, or lighter than the fabric, keeps its fine detail.
+  const ink: Uint8Array = new Uint8Array(garment.length), art: Uint8Array = new Uint8Array(garment.length);
+  const fabricLight = Math.max(...fabric.map(c => c[0] * .299 + c[1] * .587 + c[2] * .114));
+  for (let p = 0; p < garment.length; p++) {
+    if (!garment[p]) continue;
+    const r = data[p * 4], g = data[p * 4 + 1], b = data[p * 4 + 2];
+    if (nearestFabric(r, g, b, fabric) <= THRESHOLD) continue;
+    candidate[p] = 1;
+    const light = r * .299 + g * .587 + b * .114, chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    if (chroma < 40 && light < fabricLight - 40) ink[p] = 1; else art[p] = 1;
+  }
+  const stroke = Math.max(2, Math.round((gx1 - gx0) / 110));
+  const solidInk = dilate(erode(ink, width, height, stroke), width, height, stroke);
+  const solidArt = dilate(erode(art, width, height, 1), width, height, 1);
+  const solid: Uint8Array = new Uint8Array(garment.length);
+  for (let p = 0; p < solid.length; p++) solid[p] = solidInk[p] || solidArt[p] ? 1 : 0;
+  const joined = erode(dilate(solid, width, height, 4), width, height, 3); // join letters of one print
+  // A print's own pixels: candidates near the solid core, so its letter edges stay but far-off lines do not.
+  const near = dilate(solid, width, height, stroke + 1);
+  const keep: Uint8Array = new Uint8Array(candidate.length);
+  const nearInk = dilate(solidInk, width, height, stroke + 1);
+  for (let p = 0; p < keep.length; p++) keep[p] = (art[p] && near[p]) || (ink[p] && nearInk[p]) ? 1 : 0;
+
+  const seen = new Uint8Array(joined.length);
+  const blobs: { x0: number; y0: number; x1: number; y1: number; area: number }[] = [];
+  for (let start = 0; start < joined.length; start++) {
+    if (!joined[start] || seen[start]) continue;
+    const stack = [start]; seen[start] = 1;
+    const blob = { x0: width, y0: height, x1: 0, y1: 0, area: 0 };
+    while (stack.length) {
+      const p = stack.pop()!, x = p % width, y = (p / width) | 0;
+      blob.area++; if (x < blob.x0) blob.x0 = x; if (x > blob.x1) blob.x1 = x; if (y < blob.y0) blob.y0 = y; if (y > blob.y1) blob.y1 = y;
+      for (const q of [x > 0 ? p - 1 : -1, x < width - 1 ? p + 1 : -1, y > 0 ? p - width : -1, y < height - 1 ? p + width : -1]) if (q >= 0 && joined[q] && !seen[q]) { seen[q] = 1; stack.push(q); }
+    }
+    const coverage = blob.area / garmentArea;
+    const w = blob.x1 - blob.x0 + 1, h = blob.y1 - blob.y0 + 1;
+    if (coverage < .004 || coverage > .45 || w < 8 || h < 8 || Math.max(w / h, h / w) > 12) continue;
+    blobs.push(blob);
+  }
+  blobs.sort((a, b) => b.area - a.area);
+
+  const garmentBox = { x: gx0 / width, y: gy0 / height, width: (gx1 - gx0 + 1) / width, height: (gy1 - gy0 + 1) / height };
+  const prints: ExtractedPrint[] = [];
+  for (const [index, blob] of blobs.slice(0, options.maxPrints ?? 8).entries()) {
+    const pad = Math.round(Math.max(blob.x1 - blob.x0, blob.y1 - blob.y0) * .04) + 2;
+    const x0 = Math.max(0, Math.floor((blob.x0 - pad) / scale)), y0 = Math.max(0, Math.floor((blob.y0 - pad) / scale));
+    const x1 = Math.min(fullWidth, Math.ceil((blob.x1 + 1 + pad) / scale)), y1 = Math.min(fullHeight, Math.ceil((blob.y1 + 1 + pad) / scale));
+    const cropWidth = x1 - x0, cropHeight = y1 - y0;
+    if (cropWidth < 4 || cropHeight < 4) continue;
+    const crop = canvasOf(cropWidth, cropHeight);
+    crop.context.drawImage(image, x0, y0, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+    const pixels = crop.context.getImageData(0, 0, cropWidth, cropHeight);
+    const px = pixels.data;
+    let ax0 = cropWidth, ay0 = cropHeight, ax1 = -1, ay1 = -1;
+    for (let y = 0; y < cropHeight; y++) for (let x = 0; x < cropWidth; x++) {
+      const i = (y * cropWidth + x) * 4;
+      // Outside the print's own blob, or off the garment, is never part of the print.
+      const sx = Math.min(width - 1, Math.floor((x0 + x) * scale)), sy = Math.min(height - 1, Math.floor((y0 + y) * scale));
+      const inBlob = keep[sy * width + sx] || solid[sy * width + sx];
+      const d = nearestFabric(px[i], px[i + 1], px[i + 2], fabric);
+      const alpha = !inBlob || !garmentRaw[sy * width + sx] ? 0 : Math.max(0, Math.min(1, (d - THRESHOLD * .55) / (THRESHOLD * .45)));
+      px[i + 3] = Math.round(px[i + 3] * alpha);
+      // Edge pixels are part fabric: take the fabric colour back out so the print has no halo.
+      if (alpha > 0 && alpha < 1) {
+        let best = fabric[0], bestDistance = Infinity;
+        for (const c of fabric) { const dd = distance(px[i], px[i + 1], px[i + 2], c); if (dd < bestDistance) { bestDistance = dd; best = c; } }
+        for (let k = 0; k < 3; k++) px[i + k] = Math.max(0, Math.min(255, Math.round((px[i + k] - (1 - alpha) * best[k]) / alpha)));
+      }
+      if (px[i + 3] > 24) { if (x < ax0) ax0 = x; if (x > ax1) ax1 = x; if (y < ay0) ay0 = y; if (y > ay1) ay1 = y; }
+    }
+    if (ax1 < ax0 || ay1 < ay0) continue;
+    removeSpecks(px, cropWidth, cropHeight);
+    crop.context.putImageData(pixels, 0, 0);
+    const outWidth = ax1 - ax0 + 1, outHeight = ay1 - ay0 + 1;
+    const out = canvasOf(outWidth, outHeight);
+    out.context.drawImage(crop.canvas, ax0, ay0, outWidth, outHeight, 0, 0, outWidth, outHeight);
+    prints.push({
+      id: `print-${index + 1}`,
+      dataUrl: out.canvas.toDataURL('image/png'),
+      width: outWidth, height: outHeight,
+      box: { x: (x0 + ax0) / fullWidth, y: (y0 + ay0) / fullHeight, width: outWidth / fullWidth, height: outHeight / fullHeight },
+      garment: garmentBox,
+      coverage: blob.area / garmentArea,
+    });
+  }
+  return prints;
+}
+
+/**
+ * Maps a print found on the source image onto the redrawn garment, by lining up the garment's
+ * extent in both. Returns fractions of the 2048 garment canvas.
+ */
+export function printPlacementOnDrawing(print: ExtractedPrint, drawing: { x: number; y: number; width: number; height: number }) {
+  const sx = drawing.width / print.garment.width, sy = drawing.height / print.garment.height;
+  return {
+    x: drawing.x + (print.box.x - print.garment.x) * sx,
+    y: drawing.y + (print.box.y - print.garment.y) * sy,
+    width: print.box.width * sx,
+    height: print.box.height * sy,
+  };
+}
+
+export interface PrintReady {
+  dataUrl: string;
+  width: number;
+  height: number;
+  /** True when the print was rebuilt at print size from its flat colours. */
+  rebuilt: boolean;
+  /** Dots per inch at the print's estimated size on the garment. */
+  dpi: number;
+  /** Estimated print width on the garment, in cm. */
+  widthCm: number;
+}
+
+const PRINT_DPI = 300;
+const MAX_SIDE = 3000;
+
+async function imageData(dataUrl: string) {
+  const image = await loadImage(dataUrl);
+  const { context } = canvasOf(image.naturalWidth, image.naturalHeight);
+  context.drawImage(image, 0, 0);
+  return context.getImageData(0, 0, image.naturalWidth, image.naturalHeight);
+}
+
+/**
+ * The print's ink colours when it is flat colour (logos, type, spot colours), or null for
+ * photos and gradients. Anti-aliased edge pixels are not colours of their own.
+ */
+function inkPalette(data: ImageData): RGB[] | null {
+  const opaque: RGB[] = [];
+  for (let i = 0; i < data.data.length; i += 4) if (data.data[i + 3] > 230) opaque.push([data.data[i], data.data[i + 1], data.data[i + 2]]);
+  if (opaque.length < 50) return null;
+  const step = Math.max(1, Math.floor(opaque.length / 6000));
+  const sample = opaque.filter((_, index) => index % step === 0);
+  let centres: RGB[] = Array.from({ length: Math.min(8, sample.length) }, (_, i) => [...sample[Math.floor((i + .5) * sample.length / Math.min(8, sample.length))]] as RGB);
+  let counts: number[] = [];
+  for (let round = 0; round < 12; round++) {
+    const sums = centres.map(() => [0, 0, 0]); counts = centres.map(() => 0);
+    for (const s of sample) { let best = 0, bd = Infinity; centres.forEach((c, i) => { const d = distance(s[0], s[1], s[2], c); if (d < bd) { bd = d; best = i; } }); sums[best][0] += s[0]; sums[best][1] += s[1]; sums[best][2] += s[2]; counts[best]++; }
+    centres = centres.map((c, i) => counts[i] ? [sums[i][0] / counts[i], sums[i][1] / counts[i], sums[i][2] / counts[i]] as RGB : c);
+  }
+  // Merge near-identical inks, drop slivers (edge blends).
+  const inks: { colour: RGB; count: number }[] = [];
+  centres.map((colour, i) => ({ colour, count: counts[i] })).sort((a, b) => b.count - a.count).forEach(({ colour, count }) => { if (!count) return; const near = inks.find(ink => distance(colour[0], colour[1], colour[2], ink.colour) < 48); if (near) near.count += count; else inks.push({ colour, count }); });
+  const kept = inks.filter(ink => ink.count / sample.length >= .06);
+  if (!kept.length || kept.length > 6) return null;
+  // Flat means almost every pixel sits right on one of the inks.
+  let close = 0;
+  for (const s of sample) if (kept.some(ink => distance(s[0], s[1], s[2], ink.colour) < 40)) close++;
+  return close / sample.length >= .9 ? kept.sort((a, b) => b.count - a.count).map(ink => ink.colour) : null;
+}
+
+/**
+ * Makes a found print ready to print. Flat-colour prints are rebuilt at 300 DPI for their size on
+ * the garment: each ink's coverage is enlarged smoothly and re-sharpened to a crisp edge, which
+ * removes pixel steps without the wobble of a trace. Photos and gradients keep the original's
+ * full resolution, so nothing is invented.
+ */
+export async function makePrintReady(print: Pick<ExtractedPrint, 'dataUrl' | 'width' | 'height' | 'box' | 'garment'>, garmentWidthCm = 60): Promise<PrintReady> {
+  const widthCm = Math.max(1, print.box.width / print.garment.width * garmentWidthCm);
+  const native: PrintReady = { dataUrl: print.dataUrl, width: print.width, height: print.height, rebuilt: false, widthCm, dpi: Math.round(print.width / (widthCm / 2.54)) };
+  try {
+    const source = await imageData(print.dataUrl);
+    const inks = inkPalette(source);
+    const target = Math.min(MAX_SIDE, Math.round(widthCm / 2.54 * PRINT_DPI));
+    if (!inks || target <= print.width * 1.15) return native;
+    const scale = target / print.width;
+    const width = Math.round(print.width * scale), height = Math.round(print.height * scale);
+    const out = canvasOf(width, height);
+    const result = out.context.createImageData(width, height);
+    // Which ink each source pixel belongs to, weighted by its own coverage.
+    const owner = new Uint8Array(print.width * print.height);
+    for (let p = 0; p < owner.length; p++) {
+      const i = p * 4; let best = 0, bd = Infinity;
+      inks.forEach((c, k) => { const d = distance(source.data[i], source.data[i + 1], source.data[i + 2], c); if (d < bd) { bd = d; best = k; } });
+      owner[p] = best;
+    }
+    const softness = Math.max(.04, .7 / scale); // about one output pixel of anti-aliasing
+    const layers = inks.map((_, k) => {
+      const mask = canvasOf(print.width, print.height);
+      const pixels = mask.context.createImageData(print.width, print.height);
+      // Faint edge pixels add nothing here: the rebuild makes its own edge.
+      for (let p = 0; p < owner.length; p++) { const alpha = source.data[p * 4 + 3]; pixels.data[p * 4 + 3] = owner[p] === k && alpha >= 110 ? 255 : 0; }
+      mask.context.putImageData(pixels, 0, 0);
+      const big = canvasOf(width, height);
+      big.context.imageSmoothingEnabled = true; big.context.imageSmoothingQuality = 'high';
+      big.context.filter = `blur(${(scale * .85).toFixed(2)}px)`;
+      big.context.drawImage(mask.canvas, 0, 0, width, height);
+      return big.context.getImageData(0, 0, width, height).data;
+    });
+    for (let p = 0; p < width * height; p++) {
+      // Inks are painted largest first, so a small ink on top of a big one keeps its shape.
+      let r = 0, g = 0, b = 0, a = 0;
+      layers.forEach((layer, k) => {
+        const value = layer[p * 4 + 3] / 255;
+        const t = Math.max(0, Math.min(1, (value - (.5 - softness)) / (2 * softness)));
+        const coverage = t * t * (3 - 2 * t);
+        if (!coverage) return;
+        // Premultiplied "over", so a soft edge keeps its ink colour instead of darkening.
+        r = r * (1 - coverage) + inks[k][0] * coverage; g = g * (1 - coverage) + inks[k][1] * coverage; b = b * (1 - coverage) + inks[k][2] * coverage;
+        a = a * (1 - coverage) + coverage;
+      });
+      const i = p * 4;
+      if (a > 0) { result.data[i] = Math.round(r / a); result.data[i + 1] = Math.round(g / a); result.data[i + 2] = Math.round(b / a); }
+      result.data[i + 3] = Math.round(a * 255);
+    }
+    out.context.putImageData(result, 0, 0);
+    return { dataUrl: out.canvas.toDataURL('image/png'), width, height, rebuilt: true, widthCm, dpi: Math.round(width / (widthCm / 2.54)) };
+  } catch {
+    return native;
+  }
+}

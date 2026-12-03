@@ -1,4 +1,5 @@
-export type ZipPoint={x:number;y:number};
+/** Optional Bezier handles bend the zip between points. */
+export type ZipPoint={x:number;y:number;incoming?:{x:number;y:number};outgoing?:{x:number;y:number}};
 export type ZipAnchor=ZipPoint&{incoming?:ZipPoint;outgoing?:ZipPoint};
 export type ZipRoute={start:ZipPoint;end:ZipPoint;curve?:ZipAnchor[]};
 export function zipPolyline(route:ZipRoute):ZipPoint[]{

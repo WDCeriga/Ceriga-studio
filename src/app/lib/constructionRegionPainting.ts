@@ -43,7 +43,7 @@ export function enclosedConstructionArea(blocked: Uint8Array, size: number, poin
     }
   }
   if (tail < 3) throw new Error('This area is too small to select. Use Paint instead.');
-  const geometry = contours().size([size, size]).smooth(false).thresholds([.5])(visited)[0].coordinates;
+  const geometry = contours().size([size, size]).smooth(false).thresholds([.5])(visited as unknown as number[])[0].coordinates;
   const scale = 2048 / size;
   return pathFor(geometry.map(polygon => polygon.map(ring => ring.map(([px, py]) => [px * scale, py * scale] as Pair))));
 }

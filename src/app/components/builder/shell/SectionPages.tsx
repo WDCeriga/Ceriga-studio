@@ -77,9 +77,9 @@ export const PACKAGING_PAGES: Record<string, { hint: string; icon: ReactNode }> 
 };
 
 /** The section's pages. Tapping one opens it in the same panel. */
-export function SectionPageList({ section, step, pages, current, onOpen, next, onNext }: { section: string; step: number; pages: SectionPage[]; current?: string; onOpen: (id: string) => void; next?: string; onNext?: () => void }) {
+export function SectionPageList({ section, step, total = 7, pages, current, onOpen, next, onNext }: { section: string; step: number; total?: number; pages: SectionPage[]; current?: string; onOpen: (id: string) => void; next?: string; onNext?: () => void }) {
   return <nav className="section-pages" aria-label={`${section} pages`}>
-    <header className="section-pages-heading"><span>Step {step} of 7</span><h2>{section}</h2></header>
+    <header className="section-pages-heading"><span>Step {step} of {total}</span><h2>{section}</h2></header>
     <ul>{pages.map((page, index) => <li key={page.id}>
       {page.group && pages[index - 1]?.group !== page.group && <h3>{page.group}</h3>}
       <button type="button" data-current={page.id === current || undefined} onClick={() => onOpen(page.id)}>

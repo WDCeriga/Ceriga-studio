@@ -137,7 +137,7 @@ def keep_strong_ink(keyed: Image.Image) -> Image.Image:
     """Keep only strong construction ink before placement.
 
     Do not geometrically strip a supposed frame here. That heuristic also
-    stripped the outer contour of mock/funnel collars. Gemini's raster
+    stripped the outer contour of mock/funnel collars. The AI raster
     validator rejects real frames before this stage.
     """
     rgba = np.array(keyed.convert("RGBA"))
@@ -264,7 +264,7 @@ def seated_collar(
     never inserted into the custom collar fill.
     """
     del collar  # placement reference only; never substitute its geometry
-    # The Gemini raster was already cleaned before placement. Removing small
+    # The AI raster was already cleaned before placement. Removing small
     # components again here breaks tiny joins and opens otherwise closed outer
     # contours, especially at mock-neck folds and V-point seams.
     ink = ink.copy()
@@ -321,6 +321,30 @@ def body_for_custom_opening(
                     max(0, int(socket_columns.min()) - 24):int(socket_columns.max()) + 25] = True
         body_with_socket |= ndimage.binary_fill_holes(body_with_socket) & socket_area
     return body_with_socket & ~opening
+
+
+def continue_shoulders(body_fill: np.ndarray, body: np.ndarray, collar: np.ndarray, band: np.ndarray) -> np.ndarray:
+    """Run each shoulder line on to the new collar; the old neckband must not leave a bump beside it."""
+    result = body_fill.copy()
+    columns = np.flatnonzero(collar.any(axis=0))
+    middle = body.shape[1] // 2
+    for side, start in ((1, int(columns[0])), (-1, int(columns[-1]))):
+        sample = np.array([c for c in range(start - side*64, start - side*8, side) if 0 <= c < body.shape[1] and body[:, c].any()])
+        if sample.size < 24:
+            continue
+        slope, level = np.polyfit(sample, np.argmax(body[:, sample], axis=0), 1)
+        for column in range(start - side*8, middle, side):
+            row = round(slope*column + level)
+            if not 0 <= row < body.shape[0] or band[row:row+3, column].any():
+                break
+            covered = np.flatnonzero(result[row:, column] | band[row:, column])
+            result[:row, column] = False
+            if covered.size:
+                result[row:row+int(covered[0])+1, column] = True
+    # Nothing of the old neck may show above the new collar.
+    for column in np.flatnonzero(band.any(axis=0)):
+        result[:int(np.argmax(band[:, column])), column] = False
+    return result
 
 
 def validate_part_masks(
@@ -710,16 +734,14 @@ def fit_attachment_zone(topology: dict[str, np.ndarray], socket: np.ndarray,
 
 
 def raster_stroke_path(mask: np.ndarray) -> str:
-    segments = []
+    from clean_vector import stroke_paths
+    import re
     source_scale = T.CANVAS / max(mask.shape)
     offset_x = (T.CANVAS - mask.shape[1] * source_scale) / 2
     offset_y = (T.CANVAS - mask.shape[0] * source_scale) / 2
-    for row_index in np.flatnonzero(mask.any(axis=1)):
-        changes = np.diff(np.pad(mask[row_index].astype(np.int8), (1, 1)))
-        for start, stop in zip(np.flatnonzero(changes == 1), np.flatnonzero(changes == -1)):
-            row = (T.CANVAS - offset_y - (row_index + 0.5) * source_scale) * 10
-            segments.append(f"M{(offset_x + start * source_scale) * 10:.4f},{row:.4f} L{(offset_x + stop * source_scale) * 10:.4f},{row:.4f}")
-    return " ".join(segments)
+    paths = stroke_paths(mask, source_scale, (offset_x, offset_y))
+    return " ".join(re.sub(r"(-?\d+\.\d+),(-?\d+\.\d+)",
+        lambda m: f"{float(m[1])*10:.3f},{(T.CANVAS-float(m[2]))*10:.3f}", path) for path, *_ in paths)
 
 
 def topology_previews(topology: dict[str, np.ndarray]) -> dict[str, str]:
@@ -742,19 +764,39 @@ def registered_collar_svg(band: np.ndarray, ink: np.ndarray, name: str,
     source_offset_y = (T.CANVAS - band.shape[0] * source_scale) / 2
     translate_x = (T.CANVAS - art_hw[1] * art_scale) / 2 + left * art_scale - source_offset_x * factor
     translate_y = (T.CANVAS - art_hw[0] * art_scale) / 2 + top * art_scale + (T.CANVAS - source_offset_y) * factor
-    root = ET.fromstring(T.wrap_svg(name, T.trace(band), ""))
+    from clean_vector import closed_path, stroke_paths
+    import re
+    # The fabric edge is the same fitted curve family as the ink, not a separate raster trace.
+    flipped = lambda path: re.sub(r"(-?\d+\.\d+),(-?\d+\.\d+)", lambda m: f"{float(m[1])*10:.3f},{(T.CANVAS-float(m[2]))*10:.3f}", path)
+    root = ET.fromstring(T.wrap_svg(name, flipped(closed_path(band, source_scale, (source_offset_x, source_offset_y))), ""))
     for group in root.findall("{http://www.w3.org/2000/svg}g"):
         group.set("transform", f"translate({translate_x},{translate_y}) scale({factor * 0.1},{-factor * 0.1})")
     fabric_group, ink_group = root.findall("{http://www.w3.org/2000/svg}g")
     fabric_group.set("data-topology", "collar-fabric-minus-opening")
     ink_group.clear()
     ink_group.attrib.update({"transform": fabric_group.get("transform", ""),
-                             "fill": "none", "stroke": "#141414", "stroke-width": str(source_scale * 10), "stroke-linecap": "butt"})
+                             "fill": "none", "stroke": "#141414", "stroke-linecap": "round", "stroke-linejoin": "round"})
     if topology is None:
         topology = collar_topology(ink)
-    for key in ("outerBoundary", "innerBoundary", "attachmentInk", "constructionInk"):
+    # Thin the COMPLETE ink once. Thinning pre-split boundary strips invents
+    # parallel centre-lines where a thick source stroke crosses two regions.
+    keys=("outerBoundary", "innerBoundary", "attachmentInk", "constructionInk")
+    combined=np.logical_or.reduce([topology[key] for key in keys])
+    grouped={key:[] for key in keys}
+    stitches=[]
+    for path,_,pixels,dash in stroke_paths(combined,source_scale,(source_offset_x,source_offset_y)):
+        if dash:
+            stitches.append((flipped(path),dash))
+            continue
+        key=max(keys,key=lambda key:int(topology[key][pixels[:,0],pixels[:,1]].sum()))
+        grouped[key].append(flipped(path))
+    for key in keys:
         ET.SubElement(ink_group, "{http://www.w3.org/2000/svg}path", {
-            "data-topology": key, "fill": "none", "d": raster_stroke_path(topology[key])})
+            "data-topology": key, "fill": "none", "stroke-width": str((48 if key in {"outerBoundary", "innerBoundary"} else 36)/factor), "d": " ".join(grouped[key])})
+    for path,_dash in stitches:
+        ET.SubElement(ink_group, "{http://www.w3.org/2000/svg}path", {
+            "data-topology": "constructionInk", "data-line-kind": "stitch", "fill": "none", "stroke-width": str(24/factor),
+            "stroke-dasharray": f"{90/factor:.2f} {90/factor:.2f}", "d": path})
     ET.register_namespace("", "http://www.w3.org/2000/svg")
     return ET.tostring(root, encoding="unicode")
 
@@ -765,6 +807,13 @@ def place_region(mask: np.ndarray, art_hw: tuple[int, int],
     return ndimage.affine_transform(mask.astype(np.uint8), np.eye(2) / scale,
                                     offset=(-top / scale, -left / scale),
                                     output_shape=art_hw, order=0, prefilter=False) > 0
+
+
+def _line_raster(path: str, shape: tuple[int, int]) -> np.ndarray:
+    import resvg_py
+
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {shape[1]} {shape[0]}"><path d="{path}" fill="none" stroke="black"/></svg>'
+    return np.asarray(Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_string=svg, width=shape[1], height=shape[0]))).convert("RGBA"))[..., 3] >= 32
 
 
 def validate_collar_fidelity(svg: str, fabric: np.ndarray, ink: np.ndarray,
@@ -785,29 +834,55 @@ def validate_collar_fidelity(svg: str, fabric: np.ndarray, ink: np.ndarray,
         if len(groups) != 2:
             raise CollarError("Final asset differs significantly from generated drawing: missing layers")
         root.remove(groups[1 - layer_index])
+        if layer_index == 1:
+            # Prove centre-line geometry at one source pixel. Native 4.8/3.6
+            # weights can be many source pixels after a small collar is seated;
+            # thinning that bold raster moves junctions and dash endpoints.
+            # This proof copy never changes the delivered drawing's weights.
+            proof_width = str(T.CANVAS / max(fabric.shape) * 10)
+            groups[1].set("stroke-width",proof_width)
+            for path in groups[1].iter("{http://www.w3.org/2000/svg}path"):
+                path.set("stroke-width",proof_width)
+                path.attrib.pop("stroke-dasharray",None)  # A row is judged by its line, not by dash phase.
         root.set("viewBox", f"{view_left} {view_top} {width * scale * art_scale} {height * scale * art_scale}")
         root.set("width", str(width))
         root.set("height", str(height))
         png = resvg_py.svg_to_bytes(svg_string=ET.tostring(root, encoding="unicode"), width=width, height=height)
-        rendered.append(np.asarray(Image.open(io.BytesIO(png)).convert("RGBA"))[..., 3] >= 128)
+        # A one-pixel diagonal distributes coverage across neighbouring pixels;
+        # retain its antialias samples before thinning, rather than breaking it.
+        rendered.append(np.asarray(Image.open(io.BytesIO(png)).convert("RGBA"))[..., 3] >= (32 if layer_index == 1 else 128))
     rendered_fabric, rendered_ink = rendered
     errors = []
     union = int((fabric | rendered_fabric).sum())
     if int((fabric & rendered_fabric).sum()) / max(union, 1) < 0.96:
         errors.append("fabric silhouette or band thickness changed")
-    if int((opening & rendered_fabric).sum()) / max(int(opening.sum()), 1) > 0.01:
+    # The fitted edge may round by a pixel or two; the opening inside that must be completely clear.
+    clear = ndimage.binary_erosion(opening, iterations=2)
+    if int((clear & rendered_fabric).sum()) > 0 and int((clear & rendered_fabric).sum()) / max(int(clear.sum()), 1) > 0.002 or int((opening & rendered_fabric).sum()) / max(int(opening.sum()), 1) > 0.05:
         errors.append("head opening was filled")
-    near_rendered = ndimage.binary_dilation(rendered_ink, iterations=1)
-    near_source = ndimage.binary_dilation(ink, iterations=1)
-    if int((ink & near_rendered).sum()) / max(int(ink.sum()), 1) < 0.98:
+    # Compare line placement independently from intentional native stroke weights.
+    # Area overlap penalises a correct 4.8-unit outline merely for being bolder.
+    from clean_vector import thin
+    source_centres, rendered_centres = thin(ink), thin(rendered_ink)
+    # A quarter of a percent of the collar (two pixels on a small drawing) is the rounding a clean curve makes to raster steps.
+    reach = max(2, round(max(ink.shape) / 400))
+    near_rendered = ndimage.binary_dilation(rendered_centres, np.ones((3, 3), bool), iterations=reach)
+    # Spaces between dashes belong to the same stitch row.
+    rows = np.zeros_like(ink)
+    from clean_vector import stroke_paths
+    for path, _, pixels, dash in stroke_paths(ink):
+        if dash:
+            rows |= _line_raster(path, ink.shape)
+    near_source = ndimage.binary_dilation(source_centres | rows, np.ones((3, 3), bool), iterations=reach)
+    if int((source_centres & near_rendered).sum()) / max(int(source_centres.sum()), 1) < 0.98:
         errors.append("construction lines were lost")
-    if int((rendered_ink & near_source).sum()) / max(int(rendered_ink.sum()), 1) < 0.98:
+    if int((rendered_centres & near_source).sum()) / max(int(rendered_centres.sum()), 1) < 0.98:
         errors.append("construction lines were displaced")
     components, count = ndimage.label(ink, np.ones((3, 3), bool))
     for index, bounds in enumerate(ndimage.find_objects(components, count), start=1):
         if bounds is None:
             continue
-        region = components[bounds] == index
+        region = (components[bounds] == index) & source_centres[bounds]
         if int(region.sum()) >= 4 and int((region & near_rendered[bounds]).sum()) / int(region.sum()) < 0.90:
             errors.append("a seam or detail disappeared")
             break
@@ -1080,18 +1155,11 @@ def construction_lineart(photo: Image.Image) -> tuple[Image.Image, str]:
 def lineart_from_photo(photo: Image.Image) -> tuple[Image.Image, str, str, str]:
     """Step 1 — construction drawing of only the collar. Always redraw photos."""
     secrets = LA.load_secrets()
-    gkey = LA.gemini_key(secrets)
     okey = LA.openai_key(secrets)
-    if gkey:
-        drawing, name = LA.generate_lineart_gemini(
-            photo,
-            gkey,
-            LA.gemini_model(secrets),
-            on_progress=lambda msg: progress("lineart", msg),
-        )
-        return drawing, "gemini", "custom", name
+    # GPT Image draws the collar. Without OPENAI_API_KEY a construction drawing is built locally (no AI).
     if okey:
-        drawing = LA.isolate_collar(LA.generate_lineart_openai(photo, okey))
+        progress("lineart", "Drawing the collar with GPT Image")
+        drawing = LA.isolate_collar(LA.generate_lineart_openai(photo, okey, LA.openai_model(secrets)))
         return drawing, "openai", "custom", ""
     drawing, kind = construction_lineart(photo)
     return drawing, "constructed", kind, ""
@@ -1123,7 +1191,7 @@ def build_from_drawing(
     keyed = key_white(drawing)
     debug_image("02-keyed", keyed)
 
-    progress("place", "Seating the uploaded collar on the slim shoulder socket")
+    progress("place", "Seating the uploaded collar on the selected garment socket")
     if socket_masks is None:
         if not CREW_MASKS.is_file():
             raise CollarError(f"missing crew masks at {CREW_MASKS}")
@@ -1151,7 +1219,13 @@ def build_from_drawing(
     if placement is None:
         placement = collar_placement(keyed, art_hw, *anchors)
     else:
-        topology, attachment_checks = fit_attachment_zone(topology, collar, placement)
+        try:
+            topology, attachment_checks = fit_attachment_zone(topology, collar, placement)
+        except CollarError:
+            # Not a collar that stands on the neckband (a shirt or polo collar lies over it): seat it by its shoulder points.
+            if art_hw[0] != art_hw[1]:
+                raise
+            placement = collar_placement(keyed, art_hw, *anchors)
         ink = (topology["outerBoundary"] | topology["innerBoundary"]
                | topology["attachmentInk"] | topology["constructionInk"])
     source_band, source_ink, source_opening = topology["fabric"], ink, topology["opening"]
@@ -1161,6 +1235,8 @@ def build_from_drawing(
     debug_image("04-fabric", band)
     debug_image("05-construction-ink", neck_ink)
     body_fill = body_for_custom_opening(body, collar, hole, opening)
+    if body[:, body.any(axis=0)].any() and art_hw[0] == art_hw[1]:
+        body_fill = continue_shoulders(body_fill, body, collar, band)
     body_ink = (
         crew_ink
         & body

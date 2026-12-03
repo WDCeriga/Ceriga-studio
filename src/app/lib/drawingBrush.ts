@@ -645,7 +645,7 @@ function drawBrushMark(
 export function renderBrushStroke(
   context: CanvasRenderingContext2D,
   points: BrushPoint[],
-  settings: BrushSettings & { color: string; brushSize: number; pressure: boolean; grain: number; pencil: { tiltShading: boolean } },
+  settings: BrushSettings & { color: string; brushSize: number; pressure: boolean; grain: number; pencil: { tiltShading: boolean; pencilOnly?: boolean; doubleTapTogglesEraser?: boolean } },
   scale: number,
   seed: number,
   paintFrame?:{x:number;y:number;width:number;height:number},

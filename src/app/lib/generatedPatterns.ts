@@ -8,7 +8,7 @@ export type PatternPrimitive =
   | { tag: 'path'; d: string; fill?: number | 'none'; stroke?: number; strokeWidth?: number; opacity?: number;transform?:string }
   | { tag: 'circle'; cx: number; cy: number; r: number; fill?: number | 'none'; stroke?: number; strokeWidth?: number; opacity?: number;transform?:string }
   | { tag: 'rect'; x: number; y: number; width: number; height: number; rx?: number; fill?: number | 'none'; stroke?: number; strokeWidth?: number; opacity?: number;transform?:string }
-  | { tag: 'image'; href: string; x: number; y: number; width: number; height: number };
+  | { tag: 'image'; href: string; x: number; y: number; width: number; height: number; opacity?: number; transform?: string };
 
 export interface PatternMotif {
   id: number;

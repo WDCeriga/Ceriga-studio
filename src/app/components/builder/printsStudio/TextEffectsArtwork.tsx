@@ -100,7 +100,7 @@ function RasterTextEffectsArtwork({ effects, sourceKey, width, height, children,
         canvas.width = source.width; canvas.height = source.height;
         const context = canvas.getContext('2d');
         if (!context) throw new Error('Text effects require canvas support.');
-        context.putImageData(new ImageData(data, source.width, source.height), 0, 0);
+        context.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, source.width, source.height), 0, 0);
         setPainted({ key: renderKey, capture: source });
         setFailure(undefined);
       } catch (error) {
@@ -163,7 +163,7 @@ export function TextEffectPreview({ effect, text = 'CERIGA', shape = false }: { 
       if (cancelled) return;
       const output = applyTextEffects(pixels, 240, 120, [preview], images, .6);
       canvas.width = 240; canvas.height = 120;
-      canvas.getContext('2d')!.putImageData(new ImageData(output, 240, 120), 0, 0);
+      canvas.getContext('2d')!.putImageData(new ImageData(output as Uint8ClampedArray<ArrayBuffer>, 240, 120), 0, 0);
       setFailed(false);
     };
     void paint().catch(() => { if (!cancelled) setFailed(true); });

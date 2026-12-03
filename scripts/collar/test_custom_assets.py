@@ -57,10 +57,9 @@ class CustomAssetsTests(unittest.TestCase):
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 validate_manifest(candidate)
 
-    def test_whole_garment_uses_shared_azure(self):
+    def test_whole_garment_uses_shared_openai(self):
         import base64
-        settings = {"CERIGA_AZURE_API_KEY": "test", "CERIGA_AZURE_ENDPOINT": "https://example.test",
-                    "CERIGA_AZURE_REASONING_DEPLOYMENT": "astra", "CERIGA_AZURE_IMAGE_DEPLOYMENT": "image"}
+        settings = {"OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"}
         provider = AstraProvider(settings)
         manifest = self.garment_manifest_fixture()
         photo = Image.new("RGB", (160, 100), "white")
@@ -92,8 +91,7 @@ class CustomAssetsTests(unittest.TestCase):
         self.assertIn("asymmetry", prompt)
 
     def test_source_analysis_checks_construction_without_extra_requests(self):
-        provider = AstraProvider({"CERIGA_AZURE_API_KEY": "test", "CERIGA_AZURE_ENDPOINT": "https://example.test",
-                                  "CERIGA_AZURE_REASONING_DEPLOYMENT": "astra", "CERIGA_AZURE_IMAGE_DEPLOYMENT": "image"})
+        provider = AstraProvider({"OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
         manifest = self.garment_manifest_fixture()
         payload = {"status": "completed", "output": [{"type": "message", "content": [
             {"type": "output_text", "text": json.dumps(manifest)}]}]}
@@ -129,8 +127,7 @@ class CustomAssetsTests(unittest.TestCase):
 
     def test_garment_mapping_cannot_promote_source_evidence(self):
         import copy
-        provider = AstraProvider({"CERIGA_AZURE_API_KEY": "test", "CERIGA_AZURE_ENDPOINT": "https://example.test",
-                                  "CERIGA_AZURE_REASONING_DEPLOYMENT": "astra", "CERIGA_AZURE_IMAGE_DEPLOYMENT": "image"})
+        provider = AstraProvider({"OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
         source = self.garment_manifest_fixture()
         source["regions"][1]["boundary"]["confidence"] = .4
         source["regions"][1]["visibleEdges"] = [{"id": "opening", "points": [[.2, .3], [.3, .4]],
@@ -155,8 +152,7 @@ class CustomAssetsTests(unittest.TestCase):
             provider.analyzeGarment(Image.new("RGB", (100, 100), "white"), source_manifest=source)
 
     def test_garment_raster_prompt_excludes_tracing_payload(self):
-        provider = AstraProvider({"CERIGA_AZURE_API_KEY": "test", "CERIGA_AZURE_ENDPOINT": "https://example.test",
-                                  "CERIGA_AZURE_REASONING_DEPLOYMENT": "astra", "CERIGA_AZURE_IMAGE_DEPLOYMENT": "image"})
+        provider = AstraProvider({"OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
         manifest = self.garment_manifest_fixture()
         region = {**manifest["regions"][0], "name": "n" * 1200, "evidence": "e" * 1200, "visibleEdges": ["large coordinate payload" * 1000]}
         manifest.update(construction="c" * 2400, regions=[region] * 64)
@@ -357,7 +353,9 @@ class CustomAssetsTests(unittest.TestCase):
             self.assertEqual(np.where(fabric)[0].max(), np.where(fitted)[0].max())
             self.assertEqual(np.where(fabric)[1].min(), np.where(fitted)[1].min())
             self.assertFalse(fitted[:top].any(), "No source cap may protrude above the shoulder socket")
-            self.assertGreater((fabric & ~fitted).sum(), 0)
+            if fabric[:top].any():
+                self.assertGreater((fabric & ~fitted).sum(), 0, "Trim an actual protrusion, never remove valid fabric just to satisfy a test")
+            self.assertEqual(profiles.ndimage.label(fitted, structure=np.ones((3, 3)))[1], 1, "No detached shoulder fragments")
             self.assertLessEqual((fabric & ~fitted).sum(), fabric.sum() * .2)
             fitted_count += 1
             return fitted, fitted_ink, status
@@ -865,7 +863,7 @@ class CustomAssetsTests(unittest.TestCase):
         executable = profiles.ROOT / ".venv/tools/potrace-1.16.win64/potrace.exe"
         environment = {"POTRACE": str(executable)} if executable.exists() else {}
         with patch.dict(os.environ, environment):
-            asset = profiles.PocketPlacementProfile().register(image, {"detailType": "zip"})
+            asset = profiles.PocketPlacementProfile().register(image, {"detailType": "zip", "garmentType":"tshirt", "fit":"regular", "view":"front"})
         profiles.validate_svg(asset["svg"])
         profiles.validate_render(asset["svg"])
         for category in ("pocket", "sleeve"):
@@ -900,8 +898,7 @@ class CustomAssetsTests(unittest.TestCase):
                     provider.analyzeReference(self.drawing(), "pocket")
 
     def astra(self, **overrides):
-        return AstraProvider({"CERIGA_AZURE_API_KEY": "fixture-secret", "CERIGA_AZURE_ENDPOINT": "https://fixture.openai.azure.com/openai/v1/",
-                              "CERIGA_AZURE_REASONING_DEPLOYMENT": "gpt-6-astra", "CERIGA_AZURE_IMAGE_DEPLOYMENT": "image-test", **overrides})
+        return AstraProvider({"OPENAI_API_KEY": "fixture-secret", "OPENAI_MODEL": "gpt-6-astra", "OPENAI_IMAGE_MODEL": "image-test", **overrides})
 
     def response(self, text):
         return {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}]}
@@ -915,7 +912,7 @@ class CustomAssetsTests(unittest.TestCase):
             with self.subTest(category=category), patch.object(provider.transport, "post", return_value=self.response(json.dumps(payload))) as post:
                 analysis = provider.analyzeReference(self.drawing(), category)
                 self.assertEqual(analysis.provider, "astra")
-                self.assertEqual(post.call_args.args[0], "/openai/v1/responses")
+                self.assertEqual(post.call_args.args[0], "/v1/responses")
                 body = post.call_args.kwargs["json"]
                 self.assertEqual(body["model"], "gpt-6-astra")
                 self.assertTrue(body["input"][0]["content"][1]["image_url"].startswith("data:image/png;base64,"))
@@ -929,13 +926,13 @@ class CustomAssetsTests(unittest.TestCase):
                         provider.analyzeReference(self.drawing(), "sleeve")
 
     def test_astra_configuration_no_fallback(self):
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "must-not-be-used"}, clear=True):
-            with self.assertRaisesRegex(ValueError, "Astra configuration missing"):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "must-not-be-used", "CERIGA_AZURE_API_KEY": "must-not-be-used"}, clear=True):
+            with self.assertRaisesRegex(ValueError, "OPENAI_API_KEY"):
                 select_provider("photo")
             self.assertIsInstance(select_provider("drawing"), TechnicalDrawingProvider)
-        provider = self.astra(CERIGA_AZURE_IMAGE_DEPLOYMENT="")
-        with self.assertRaisesRegex(ValueError, "GPT Image deployment"):
-            provider.raster.require_configuration()
+        provider = self.astra(OPENAI_IMAGE_MODEL="")
+        self.assertEqual(provider.raster.deployment, "gpt-image-2.6-sunburst")
+        provider.raster.require_configuration()
 
     def test_astra_detects_separate_components(self):
         import base64
@@ -1280,7 +1277,7 @@ class CustomAssetsTests(unittest.TestCase):
         encoded = base64.b64encode(reference_png(self.drawing())).decode("ascii")
         with patch.object(provider.transport, "post", return_value={"data": [{"b64_json": encoded}]}) as post:
             self.assertEqual(provider.raster.generateTechnicalRaster(self.drawing(), analysis, lambda _: None).size, (1024, 1024))
-            self.assertIn("/deployments/image-test/images/edits?", post.call_args.args[0])
+            self.assertEqual(post.call_args.args[0], "/v1/images/edits")
             self.assertIn("RIGHT", post.call_args.kwargs["data"]["prompt"])
             self.assertIn("not the sleeve's own underarm boundary", post.call_args.kwargs["data"]["prompt"])
             self.assertIn("do not assume a generic ribbed cuff", post.call_args.kwargs["data"]["prompt"])
@@ -1331,6 +1328,11 @@ class CustomAssetsTests(unittest.TestCase):
             drawing = self.drawing()
             response = {"reference": evidence, "generated": evidence, "confidence": confidence, "differences": differences}
             with self.subTest(expected=expected, differences=differences), patch.object(provider.raster, "generateTechnicalRaster", return_value=drawing), patch.object(provider.transport, "post", return_value=self.response(json.dumps(response))) as post:
+                if expected == "Rejected":
+                    with self.assertRaisesRegex(ValueError, "after automatic correction"):
+                        provider.generateTechnicalRaster(self.drawing(), analysis, lambda _: None)
+                    self.assertEqual(post.call_count, 2, "Collars get one feedback correction, then fail closed")
+                    continue
                 result = provider.generateTechnicalRaster(self.drawing(), analysis, lambda _: None)
                 self.assertEqual(result.info["collarReview"]["status"], expected)
                 content = post.call_args.kwargs["json"]["input"][0]["content"]
@@ -1378,11 +1380,11 @@ class CustomAssetsTests(unittest.TestCase):
         with patch("asset_providers.requests.post") as post:
             post.return_value.__enter__.return_value = response
             with self.assertRaisesRegex(ValueError, r"HTTP 401.*Invalid key \[redacted\]"):
-                provider.transport.post("/openai/v1/responses", "Astra analysis", json={})
+                provider.transport.post("/v1/responses", "Astra analysis", json={})
             self.assertFalse(post.call_args.kwargs["allow_redirects"])
-            self.assertEqual(post.call_args.kwargs["headers"], {"api-key": "fixture-secret"})
+            self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bearer fixture-secret"})
         with patch("asset_providers.requests.post", side_effect=requests.Timeout), self.assertRaisesRegex(ValueError, "timed out"):
-            provider.transport.post("/openai/v1/responses", "Astra analysis", json={})
+            provider.transport.post("/v1/responses", "Astra analysis", json={})
 
     def streamed_response(self, events):
         response = Mock(status_code=200, headers={"Content-Type": "text/event-stream; charset=utf-8"})
@@ -1419,7 +1421,7 @@ class CustomAssetsTests(unittest.TestCase):
             response.iter_content.return_value = [body[index:index + chunk_size] for index in range(0, len(body), chunk_size)]
             with self.subTest(chunk_size=chunk_size), patch("asset_providers.requests.post") as post:
                 post.return_value.__enter__.return_value = response
-                self.assertEqual(provider.transport.post("/openai/v1/responses", "Astra analysis", json={"stream": True}), terminal)
+                self.assertEqual(provider.transport.post("/v1/responses", "Astra analysis", json={"stream": True}), terminal)
 
     def test_astra_stream_rejects_partial_and_malformed_events(self):
         provider = self.astra()
@@ -1457,7 +1459,7 @@ class CustomAssetsTests(unittest.TestCase):
         with patch("asset_providers.requests.post") as post:
             post.return_value.__enter__.return_value = response
             with self.assertRaisesRegex(ValueError, "exceeds 24 MB"):
-                provider.transport.post("/openai/v1/responses", "Astra analysis", json={"stream": True})
+                provider.transport.post("/v1/responses", "Astra analysis", json={"stream": True})
             post.return_value.__exit__.assert_called_once()
 
     def test_astra_stream_accepts_json_fallback_and_rejects_http_errors(self):
@@ -1469,10 +1471,10 @@ class CustomAssetsTests(unittest.TestCase):
             with self.subTest(status=status), patch("asset_providers.requests.post") as post:
                 post.return_value.__enter__.return_value = response
                 if status == 200:
-                    self.assertEqual(provider.transport.post("/openai/v1/responses", "Astra analysis", json={"stream": True}), terminal)
+                    self.assertEqual(provider.transport.post("/v1/responses", "Astra analysis", json={"stream": True}), terminal)
                 else:
                     with self.assertRaisesRegex(ValueError, "HTTP 429.*Retry later"):
-                        provider.transport.post("/openai/v1/responses", "Astra analysis", json={"stream": True})
+                        provider.transport.post("/v1/responses", "Astra analysis", json={"stream": True})
 
     def test_astra_stream_does_not_retry_interrupted_requests(self):
         import requests
@@ -1483,14 +1485,14 @@ class CustomAssetsTests(unittest.TestCase):
             with self.subTest(failure=type(failure).__name__), patch("asset_providers.requests.post") as post:
                 post.return_value.__enter__.return_value = response
                 with self.assertRaises(ValueError):
-                    provider.transport.post("/openai/v1/responses", "Astra analysis", json={"stream": True})
+                    provider.transport.post("/v1/responses", "Astra analysis", json={"stream": True})
                 post.assert_called_once()
                 post.return_value.__exit__.assert_called_once()
 
     def test_offline_provider(self):
         provider = TechnicalDrawingProvider()
         analysis = provider.analyzeReference(self.drawing(), "pocket")
-        with patch("lineart._gemini_once", side_effect=AssertionError("Offline means no inference")):
+        with patch("lineart.generate_lineart_openai", side_effect=AssertionError("Offline means no inference")):
             self.assertEqual(provider.generateTechnicalRaster(self.drawing(), analysis, lambda _: None).size, (1024, 1024))
 
     def test_collar_compatibility(self):
@@ -1550,8 +1552,8 @@ class CustomAssetsTests(unittest.TestCase):
                     pipeline.process(str(image_path), request)
                 select.assert_not_called()
             with patch.object(pipeline, "find_potrace_executable", return_value="fixture"):
-                with patch.object(profiles.tracer, "_run_potrace", side_effect=RuntimeError("Potrace failed: fixture")):
-                    with self.assertRaisesRegex(profiles.tracer.TraceError, "Local trace failed: Potrace failed: fixture"):
+                with patch("clean_vector.part_svg", side_effect=ValueError("Clean curve fit failed: fixture")):
+                    with self.assertRaisesRegex(ValueError, "Pocket registration failed: Clean curve fit failed: fixture"):
                         pipeline.process(str(image_path), request)
                 with patch.object(profiles.PROFILES["pocket"], "register", side_effect=ValueError("boundary is open")):
                     with self.assertRaisesRegex(ValueError, "Pocket registration failed: boundary is open"):
@@ -1817,7 +1819,7 @@ class CustomAssetsTests(unittest.TestCase):
                     image_path = Path(directory) / "reference.png"
                     (image.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if category == "sleeve" and side == "right" else image).save(image_path)
                     request = {"category": category, "contextCategory": category, "garmentType": garment, "fit": fit, "view": "front", "side": side, "source": "drawing", "crop": [0, 0, 1, 1]}
-                    with contextlib.redirect_stdout(io.StringIO()), patch("lineart._gemini_once", side_effect=AssertionError("No inference for technical drawings")):
+                    with contextlib.redirect_stdout(io.StringIO()), patch("lineart.generate_lineart_openai", side_effect=AssertionError("No inference for technical drawings")):
                         result = pipeline.process(str(image_path), request)
                         if category == "sleeve" and result.get("isolationPending"):
                             result = pipeline.process(str(image_path), {**request, "resumeIsolation": True, "confirmIsolation": True})
@@ -1826,7 +1828,9 @@ class CustomAssetsTests(unittest.TestCase):
                         self.assertIn("drawing-fidelity", result["validation"]["checks"])
                     self.assertEqual(result["provenance"], "front")
                     self.assertTrue(result["cleanDrawing"].startswith("data:image/png;base64,"))
-                    self.assertTrue(f'fill="{profiles.tracer.INK_COLOR}"' in result["svg"], "Missing tintable ink group")
+                    import xml.etree.ElementTree as ET
+                    ink = [e for e in ET.fromstring(result["svg"]).iter() if e.get("fill") == profiles.tracer.INK_COLOR or e.get("stroke") == profiles.tracer.INK_COLOR]
+                    self.assertTrue(ink, "Missing tintable ink or editable stroke group")
                     self.assertTrue('fill="#000000"' in result["svg"], "Missing tintable fabric group")
 
 

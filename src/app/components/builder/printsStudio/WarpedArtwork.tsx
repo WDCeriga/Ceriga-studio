@@ -253,7 +253,7 @@ export function WarpedArtwork({
     return { x: Math.max(0, Math.min(1, local.x / dimensions.width)), y: Math.max(0, Math.min(1, local.y / dimensions.height)) };
   };
 
-  const startControlDrag = (event: PointerEvent<SVGCircleElement>, index: number) => {
+  const startControlDrag = (event: PointerEvent<SVGElement>, index: number) => {
     if (!editing || displayedWarp.mode !== 'freeform') return;
     event.preventDefault();
     event.stopPropagation();

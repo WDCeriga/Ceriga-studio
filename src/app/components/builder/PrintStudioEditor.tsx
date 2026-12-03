@@ -426,6 +426,12 @@ export interface DesignElement extends ImageAdjustmentValues {
   patternCount?: number;
   patternScale?: number;
   patternSpacing?: number;
+  /** Separate horizontal and vertical gaps; patternSpacing is the shared fallback. */
+  patternSpacingX?: number;
+  /** Label and packaging artwork: the panel's frame or border, not a placed element. */
+  surfaceRole?: 'frame' | 'border';
+  /** Label and packaging artwork: which surface colour drives this element's fill and stroke. */
+  surfaceColourLinks?: { fill?: string; stroke?: string };
   patternRotation?: number;
   patternThickness?: number;
   patternRandomise?: boolean;
@@ -605,7 +611,7 @@ export function hasImageFx(el: {
 /** CSS `filter` value pointing at the per-element SVG `<filter>` — or undefined when unused. */
 export function getImageFilterStyle(el: {
   id: string;
-  type?: 'image' | 'text' | 'drawing';
+  type?: DesignElement['type'];
   borderWidth?: number;
   shadowBlur?: number;
   textShadowEnabled?: boolean;
@@ -630,7 +636,7 @@ export function ImageFxDefs({
 }: {
   element: {
     id: string;
-    type?: 'image' | 'text' | 'drawing';
+    type?: DesignElement['type'];
     borderWidth?: number;
     borderColor?: string;
     shadowBlur?: number;
@@ -4077,7 +4083,7 @@ export function PrintsDesignPreview({
               const target=elements.find(element=>element.id===studio.penTargetId);
               try {
                 if(target&&studio.penOperation==='split'){const pieces=splitArtworkRegion(target,path);onChange?.(elements.flatMap(element=>element.id===target.id?pieces:[element]));setSelectedId(pieces[1].id);}
-                else if(target){const next=studio.penOperation==='continue'?{...target,...fitPenPath(path,Math.max(1,(target.borderWidth??2)/2+1)),shapeGeometry:'bounds' as const,rotation:0,flipHorizontal:false,flipVertical:false}:cutOrAddPenPath(target,path,studio.penOperation);onChange?.(elements.map(element=>element.id===target.id?next:element));setSelectedId(target.id);}
+                else if(target){const next=studio.penOperation==='continue'?{...target,...fitPenPath(path,Math.max(1,(target.borderWidth??2)/2+1)),shapeGeometry:'bounds' as const,rotation:0,flipHorizontal:false,flipVertical:false}:cutOrAddPenPath(target,path,studio.penOperation as 'join'|'subtract');onChange?.(elements.map(element=>element.id===target.id?next:element));setSelectedId(target.id);}
                 else {
                   const strokeWidth = surfaceContext?.surface.units === 'mm' ? (isPackagingSurface ? 0.8 : 0.15) : 2;
                   let placedId:string;if(mirrored){const next = createPenArtwork(path, studio.color, garmentSide, crypto.randomUUID(), strokeWidth);onChange?.([...elements,next],next.id);setSelectedId(next.id);placedId=next.id;}else placedId=placeDrawnPath(path,strokeWidth);
@@ -4282,7 +4288,7 @@ export function PrintsDesignPreview({
                       settings={element.type === 'image' ? element.imageFilter : undefined}
                       grade={element.type === 'image' ? element.imageGrade : undefined}
                       tint={element.imageFilter?element.color:undefined}
-                      alt={element.type === 'drawing' ? 'Drawing' : element.type === 'distress' ? 'Distress' : 'Artwork'}
+                      alt={element.type === 'drawing' ? 'Drawing' : 'Artwork'}
                       className="h-full w-full object-fill"
                       style={{
                         ...artworkFlipStyle(element),

@@ -26,12 +26,12 @@ export function TankDetailsLibrary({add,onFinish,onEditOpenings,view='front'}:{v
     const shape=patch.shape==='circle'?'<circle cx="60" cy="40" r="30"/>':`<rect x="18" y="16" width="84" height="48" rx="${index===2?8:1}"/>`;
     const preview=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"><g fill="#b9bdc5" stroke="#25282c" stroke-width="2">${shape}</g><path d="M42 40H78" stroke="#666" stroke-width="3"/></svg>`;
     return card(name,preview,()=>add('patch',undefined,undefined,{name,patch:settings,x:index===3?.83:.72,y:index===3?.94:.37,scale:index===3?.28:.55}));
-   }):section==='Pockets'?[
+   }):section==='Pockets'?([
     ['Chest patch pocket','pocket-01',.72,.40,.75],
     ['Lower patch pocket','pocket-01',.28,.73,.72],
     ['Zip chest pocket','hoodie-chest-zip',.72,.40,.75],
     ['Hidden side pocket','hoodie-welt',.18,.65,.42],
-   ].map(([label,variant,x,y,scale])=>card(String(label),detailAsset({type:'pocket',variant:variant as GarmentDetailVariant}).svg,
+   ] as [string,string,number,number,number][]).map(([label,variant,x,y,scale])=>card(String(label),detailAsset({type:'pocket',variant:variant as GarmentDetailVariant}).svg,
     ()=>add('pocket',variant as GarmentDetailVariant,undefined,{name:label,x,y,scale})))
     :TANK_TRIMS.filter(option=>section==='Vent / side details'?['tank-slit','tank-dropped-slit','tank-side-tape','tank-bartack'].includes(option.id):['tank-reflective','tank-mesh','tank-piping',...(view==='back'?['tank-back-mesh']:[])].includes(option.id)).map(option=>
      card(option.label,option.svg,()=>add('utility',option.id as GarmentDetailVariant,undefined,{name:option.label,freeResize:true,...(option.id==='tank-reflective'?{fill:'#BFC4C9'}:{})})))}

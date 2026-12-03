@@ -144,6 +144,14 @@ def validate_manifest(value: object) -> dict:
             "visibleEdges": visible_edges, "cutouts": cutouts,
             **{key: region[key] for key in ("outline", "boundary", "layerKind", "structuralRole", "builderCategory", "userFacingName", "colourGroup", "measurementRole", "editableIndependently")},
         })
+    # Semantic construction owns page routing; a model-supplied menu label cannot put a pocket under Sleeves.
+    routes = {"collar": "neck-hood", "neckband": "neck-hood", "hood": "neck-hood", "sleeve": "sleeves",
+              "cuff": "hem-cuffs", "hem": "hem-cuffs", "pocket": "pockets-zips", "flap": "pockets-zips",
+              "fly": "pockets-zips", "zip": "pockets-zips", "button": "trims-details", "rivet": "trims-details",
+              "belt-loop": "trims-details", "drawstring": "trims-details"}
+    for region in normalized:
+        if region["semanticType"] in routes:
+            region["builderCategory"] = routes[region["semanticType"]]
     by_id = {region["id"]: region for region in normalized}
     for region in normalized:
         for key in ("attachmentTo", "symmetryPartner"):

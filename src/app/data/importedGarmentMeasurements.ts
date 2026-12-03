@@ -314,7 +314,8 @@ export function deriveImportedMeasurementSchema(garment: ImportedGarment, reques
         attachment.reduce((sum, value) => sum + value[1], 0) / attachment.length] : centre;
       const direction: Point = sleeveBox && attachmentCentre ? [(sleeveBox.left + sleeveBox.right) / 2 - attachmentCentre[0],
         (sleeveBox.top + sleeveBox.bottom) / 2 - attachmentCentre[1]] : [0, 1];
-      const distal = sleeve ? distalOpening(sleeve, direction) : [];
+      // Prefer the observed opening edge for short or angled sleeves; a distal bounding-box guess can miss it.
+      const distal = cuffEdge?.value.points?.length ? cuffEdge.value.points : sleeve ? distalOpening(sleeve, direction) : [];
       const cuffPoints = cuffEdge ? cuffEdge.value.points : cuff ? bottomEdge(cuff) : distal;
       const cuffEnds = cuffEdge ? edgeEndpoints(cuffEdge) : cuffPoints.length && (cuff || sleeve) ?
         [point((cuff ?? sleeve)!, cuffPoints[0]), point((cuff ?? sleeve)!, cuffPoints.at(-1)!)] : [];
@@ -398,8 +399,23 @@ export function deriveImportedMeasurementSchema(garment: ImportedGarment, reques
   return definitions;
 }
 
+export function importedGuideGeometryKey(garment:ImportedGarment,view:ImportedGarmentView){
+ return JSON.stringify(garment.parts.filter(part=>part.view===view).map(part=>[part.id,part.outline]));
+}
+export function setImportedGuidePoints(garment:ImportedGarment,view:ImportedGarmentView,id:string,points:Point[]):ImportedGarment{
+ if(points.length<2||points.length>128||points.some(point=>point.length!==2||point.some(value=>!Number.isFinite(value)||value<0||value>1)))throw new Error('Keep measurement points within the garment canvas.');
+ if(!deriveImportedMeasurementSchema(garment,view).some(item=>item.id===id))throw new Error('This measurement does not belong to the current view.');
+ return {...garment,measurementGuidePlacements:{...garment.measurementGuidePlacements,[view]:{...garment.measurementGuidePlacements?.[view],[id]:{points:points.map(point=>[...point]),geometryKey:importedGuideGeometryKey(garment,view)}}}};
+}
+function placedMeasurementDefinitions(garment:ImportedGarment,view:ImportedGarmentView){
+ const key=importedGuideGeometryKey(garment,view);
+ return deriveImportedMeasurementSchema(garment,view).map(definition=>{
+  const placement=garment.measurementGuidePlacements?.[view]?.[definition.id];
+  return placement?.geometryKey===key&&Array.isArray(placement.points)&&placement.points.length>=2&&placement.points.length<=128&&placement.points.every(point=>Array.isArray(point)&&point.length===2&&point.every(value=>Number.isFinite(value)&&value>=0&&value<=1))?{...definition,points:placement.points}:definition;
+ });
+}
 export function importedMeasurementGuides(garment: ImportedGarment, view: ImportedGarmentView = garment.manifest.view): ImportedMeasurementGuide[] {
-  const definitions = deriveImportedMeasurementSchema(garment, view);
+  const definitions = placedMeasurementDefinitions(garment, view);
   const calibrationForView = (selectedView: ImportedGarmentView) => garment.measurementCalibrations?.[selectedView] ??
     ((garment.measurementCalibration?.view ?? garment.manifest.view) === selectedView ? garment.measurementCalibration : undefined);
   const directCalibration = calibrationForView(view);
@@ -419,7 +435,7 @@ export function importedMeasurementGuides(garment: ImportedGarment, view: Import
     }
   }
   const sameView = view === calibrationView;
-  const sourceReference = calibration && deriveImportedMeasurementSchema(garment, calibrationView).find(definition => definition.id === calibration.measurementId);
+  const sourceReference = calibration && placedMeasurementDefinitions(garment, calibrationView).find(definition => definition.id === calibration.measurementId);
   const localReference = calibration && definitions.find(definition => definition.id === calibration.measurementId);
   // A common physical dimension calibrates the OTHER image against its own geometry, never by copying pixel scale.
   const reference = localReference ? pathLength(localReference.points) : 0;

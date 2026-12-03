@@ -6,7 +6,7 @@ import io
 import json
 import sys
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -35,6 +35,8 @@ def upload_identity(source: bytes, request: dict) -> dict:
     source_hash = hashlib.sha256(source).hexdigest()
     context = {key: request.get(key) for key in ("category", "contextCategory", "detailType", "source", "side", "selectionMode", "fit", "view", "garmentType", "sleeveMode")}
     context["crop"] = request.get("crop", [0, 0, 1, 1])
+    if request.get("targetMasks"):
+        context["targetMaskHashes"] = {key: hashlib.sha256(value.encode()).hexdigest() for key, value in request["targetMasks"].items()}
     if request.get("sleeveMode") == "reconstruction-v1":
         context["garmentAdaptationVersion"] = 2
     identity = hashlib.sha256(json.dumps({"sourceImageHash": source_hash, **context}, sort_keys=True).encode()).hexdigest()
@@ -42,8 +44,6 @@ def upload_identity(source: bytes, request: dict) -> dict:
 
 
 def process(photo_path: str, request: dict) -> dict:
-    provenance = upload_identity(Path(photo_path).read_bytes(), request)
-    request = {**request, "stageProvenance": provenance}
     category = request.get("category")
     if category not in PROFILES or request.get("source") not in {"photo", "drawing"}:
         raise ValueError("Choose a supported asset type and source")
@@ -55,12 +55,21 @@ def process(photo_path: str, request: dict) -> dict:
     part_type = detail_type if category == "pocket" else category
     if request.get("view") not in {"front", "back"} or request.get("side") not in {"left", "right"}:
         raise ValueError("Choose a view and sleeve side")
-    if request.get("garmentType") not in {"tshirt", "tshirtTest"} or request.get("fit") not in {"slim", "regular", "boxy", "oversized"}:
+    if request.get("garmentType") not in {"tshirt", "tshirtTest", "hoodie", "trousers", "tanktop"} or request.get("fit") not in {"slim", "regular", "boxy", "oversized", "relaxed", "baggy", "athletic"}:
         raise ValueError("Unsupported garment or fit")
-    if category == "collar" and (request["fit"] != "slim" or request["view"] != "front"):
+    if category == "collar" and not request.get("targetMasks") and (request["fit"] != "slim" or request["view"] != "front"):
         raise ValueError("Collar socket is verified only for Slim tees, front view. The garment fit has not been changed.")
-    if category == "sleeve" and (request["garmentType"] != "tshirt" or request["view"] != "front"):
+    if category == "sleeve" and not request.get("targetMasks") and (request["garmentType"] != "tshirt" or request["view"] != "front"):
         raise ValueError("Sleeve socket is verified only for the main tee front. Rear geometry is not verified.")
+    if category == "hood" and (request["garmentType"] != "hoodie" or request["view"] != "front" or not request.get("targetMasks")):
+        raise ValueError("Hood uploads fit the hoodie's front view")
+    if request["garmentType"] == "trousers" and category != "pocket" or request["garmentType"] == "tanktop" and category == "sleeve":
+        raise ValueError("This part is not compatible with the selected garment preset")
+    if request["garmentType"] not in {"tshirt", "tshirtTest"} and category != "pocket" and not request.get("targetMasks"):
+        raise ValueError("Current garment attachment geometry is required")
+    # Reject incompatible requests before opening any upload or starting a provider.
+    provenance = upload_identity(Path(photo_path).read_bytes(), request)
+    request = {**request, "stageProvenance": provenance}
     find_potrace_executable()
     import resvg_py
 
@@ -93,9 +102,12 @@ def process(photo_path: str, request: dict) -> dict:
         saved["components"] = tuple(ReferenceComponent(**component) for component in saved.get("components", []))
         analysis = ReferenceAnalysis(**saved)
     else:
-        analysis = provider.analyzeReference(photo, part_type, **({"side": request.get("selectionMode", request["side"])} if category == "sleeve" and request["source"] == "photo" else {}))
+        analysis = provider.analyzeReference(photo, part_type, **({"garment_family": request["garmentType"]} if request["source"] == "photo" else {}), **({"side": request.get("selectionMode", request["side"])} if category == "sleeve" and request["source"] == "photo" else {}))
     if analysis.category != part_type:
         raise ValueError("Wrong selected asset type: reference analysis does not match the requested garment part.")
+    if category == "hood":
+        # A hoodie photo's pockets and zip belong to the body, not to the hood.
+        analysis = replace(analysis, components=())
     primary = process_part(photo, request, provider, analysis, cache=cache if category == "sleeve" else None)
     if primary.get("isolationPending") or primary.get("reconstructionDraft"):
         return primary
@@ -147,6 +159,13 @@ def process_part(photo: Image.Image, request: dict, provider, analysis: Referenc
         if collar_review["status"] == "Rejected":
             raise ValueError("Collar materially differs from the source reference. Review the source/drawing differences and retry. Nothing was installed.")
     sleeve_review = drawing.info.get("sleeveReview") if category == "sleeve" else None
+    if request["source"] == "photo" and request.get("targetMasks") and not request.get("resumeIsolation"):
+        # Straight, closed, even lines before anything is measured or traced.
+        from clean_flat import prepare
+        progress("clean", "Straightening and closing the drawing's lines")
+        cleaned, _ = prepare(drawing)
+        cleaned.info.update(drawing.info)
+        drawing = cleaned
     isolation = None
     normalized = None
     if category == "sleeve":
@@ -188,12 +207,12 @@ def process_part(photo: Image.Image, request: dict, provider, analysis: Referenc
         raise ValueError(f"Raster cleanup failed: {error}") from error
     preview_drawing = normalized if normalized is not None else drawing
     if normalized is not None:
-        drawing = registration_raster(drawing, normalization_source["side"])
+        drawing = registration_raster(drawing, normalization_source["side"], normalization["landmarks"])
     provenance["registrationInputId"] = hashlib.sha256(png_url(drawing).encode()).hexdigest()
     progress("trace", "Tracing construction masks and registering garment part")
     opposite_output = None
     try:
-        output = PROFILES[category].register(drawing, request)
+        output = PROFILES[category].register(drawing, {**request,"partConstruction": analysis.name+" "+analysis.construction})
         if category == "sleeve" and request.get("selectionMode") == "both":
             opposite_side = "right" if request["side"] == "left" else "left"
             opposite_output = PROFILES[category].register(drawing, {**request, "side": opposite_side})
@@ -217,6 +236,9 @@ def process_part(photo: Image.Image, request: dict, provider, analysis: Referenc
         if "bodySvg" in output:
             validate_svg(output["bodySvg"])
             validate_render(output["bodySvg"])
+        if "liningSvg" in output:
+            validate_svg(output["liningSvg"])
+            validate_render(output["liningSvg"])
     except Exception as error:
         raise ValueError(f"Final asset validation failed: {error}") from error
     buffer = io.BytesIO()

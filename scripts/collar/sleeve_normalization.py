@@ -70,6 +70,10 @@ def normalize_sleeve(raw: Image.Image, armhole, cuff) -> tuple[Image.Image, dict
     }
 
 
-def registration_raster(normalized: Image.Image, side: str) -> Image.Image:
+def registration_raster(normalized: Image.Image, side: str, landmarks: dict | None = None) -> Image.Image:
     canonical = ImageOps.mirror(normalized) if side == "right" else normalized
-    return canonical.transpose(Image.Transpose.ROTATE_270)
+    result = canonical.transpose(Image.Transpose.ROTATE_270)
+    if landmarks:
+        result.info["registrationLandmarks"] = {key: [[normalized.height - 1 - y,
+            normalized.width - 1 - x if side == "right" else x] for x, y in points] for key, points in landmarks.items()}
+    return result

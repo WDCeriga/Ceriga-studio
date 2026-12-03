@@ -29,7 +29,7 @@ export function vectorizeSketchLines(source:RecordedDrawing,detail=55,closeGaps=
 }
 /** Trace alpha, not background RGB: holes and disconnected painted islands survive. */
 export function vectorizeSketchAlpha(alpha:Float32Array,width:number,height:number,detail=55):ShapePath{
- const paths=contours().size([width,height]).smooth(true).thresholds([.25])(alpha)[0]?.coordinates.flatMap(polygon=>polygon.map(ring=>curvePath(ring.map(([x,y])=>({x,y})),true,detail,width,height))).filter(p=>p.nodes.length>=3)??[];
+ const paths=contours().size([width,height]).smooth(true).thresholds([.25])(alpha as unknown as number[])[0]?.coordinates.flatMap(polygon=>polygon.map(ring=>curvePath(ring.map(([x,y])=>({x,y})),true,detail,width,height))).filter(p=>p.nodes.length>=3)??[];
  if(!paths.length)throw new Error('There is no visible ink to trace.');
  if(paths.reduce((sum,p)=>sum+p.nodes.length,0)>6000)throw new Error('This texture has too much fine detail. Lower the detail or use Line drawing.');
  return {...paths[0],subpaths:paths.slice(1)};

@@ -7,12 +7,12 @@ const paintKeys=['color','shapeFilled','shapeFillColor','shapeStrokeColor','bord
 const paint=(source:DesignElement)=>Object.fromEntries(paintKeys.map(key=>[key,source[key]]));
 function divide(geometries:MultiPolygon[]):MultiPolygon{
  let pieces:MultiPolygon[]=[];
- for(const geometry of geometries){const covered=pieces.length?clipping.union(...pieces):[],next:MultiPolygon[]=[];for(const piece of pieces){const outside=clipping.difference(piece,geometry),inside=clipping.intersection(piece,geometry);if(outside.length)next.push(outside);if(inside.length)next.push(inside);}const extra=covered.length?clipping.difference(geometry,covered):geometry;if(extra.length)next.push(extra);pieces=next;}
+ for(const geometry of geometries){const covered=pieces.length?clipping.union(pieces[0],...pieces.slice(1)):[],next:MultiPolygon[]=[];for(const piece of pieces){const outside=clipping.difference(piece,geometry),inside=clipping.intersection(piece,geometry);if(outside.length)next.push(outside);if(inside.length)next.push(inside);}const extra=covered.length?clipping.difference(geometry,covered):geometry;if(extra.length)next.push(extra);pieces=next;}
  return pieces.flat();
 }
 function resultPath(children:DesignElement[],operation:BooleanOperation):ShapePath|null{
  const shapes=children.filter(child=>!child.hidden).map(child=>pathPolygons(shapeWorldPath(child)));if(!shapes.length)return null;
- const result=operation==='join'?clipping.union(...shapes):operation==='subtract'?clipping.difference(shapes[0],...shapes.slice(1)):operation==='intersect'?clipping.intersection(...shapes):operation==='exclude'?clipping.xor(...shapes):divide(shapes);
+ const result=operation==='join'?clipping.union(shapes[0],...shapes.slice(1)):operation==='subtract'?clipping.difference(shapes[0],...shapes.slice(1)):operation==='intersect'?clipping.intersection(shapes[0],...shapes.slice(1)):operation==='exclude'?clipping.xor(shapes[0],...shapes.slice(1)):divide(shapes);
  const paths=result.flatMap(polygon=>polygon.map(ring=>({closed:true,nodes:ring.slice(0,-1).map(([x,y])=>({x,y}))} as ShapePath)));return paths.length?{...paths[0],subpaths:paths.slice(1)}:null;
 }
 /** Rebase children and result together; child edits cannot drift the world-space result. */

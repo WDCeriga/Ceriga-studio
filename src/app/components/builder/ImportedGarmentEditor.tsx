@@ -2,51 +2,23 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, ImagePlus, Merge, Scissors, Shapes, RotateCcw, X, Unlink, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { canAcceptImportedConstruction, importedBuilderCategories, importedControlGroups, importedPartColor, importedRegionTypes, mergeImportedGarmentView, normalizeImportedGarment, type ImportedGarment, type ImportedMeasurementId, type ImportedPart, type ImportedStitchSettings } from '../../data/importedGarment';
-import { importedMeasurementGuides } from '../../data/importedGarmentMeasurements';
+import { importedMeasurementGuides,setImportedGuidePoints } from '../../data/importedGarmentMeasurements';
 import { importedColourPanels } from '../../data/importedGarmentColourPanels';
 import { mergeImportedParts, reviseImportedGarment, splitImportedPart } from '../../data/importedGarmentEditing';
 import { tintPotraceSvg } from '../../lib/tshirtSvgUtils';
 import { ImportedSizeTable } from './ImportedSizeTable';
-import { editEstimatedBackOutline, generateEstimatedBack, regenerateEstimatedBack } from '../../data/importedGarmentBack';
+import { editEstimatedBackOutline, generateEstimatedBack, markEstimatedBack, regenerateEstimatedBack } from '../../data/importedGarmentBack';
 import { importedGarmentSvg, type ImportedDrawingStyle } from '../../data/importedGarmentExport';
 import { GarmentInputTypeControl, ImportedGarmentTraceReview, readGarmentImage, useGarmentInputType } from './ImportedGarmentTraceReview';
 import { constructionNeedsReview, constructionRegionsForView, isConstructionInk, separateConstructionControls, type ConstructionRegion } from '../../data/importedConstructionRegions';
 import { ImportedConstructionRegionReview } from './ImportedConstructionRegionReview';
+import { canRemoveImportedRegion } from '../../data/importedRegionEdits';
 import { EstimatedBackComparison } from './EstimatedBackComparison';
+import { useGarmentImport } from './garmentImport/useGarmentImport';
 
 const inputClass = 'w-full min-w-0 rounded border border-white/20 bg-[#171717] px-2 py-1.5 text-xs text-white';
 const buttonClass = 'inline-flex min-h-8 items-center justify-center gap-2 rounded border border-white/20 px-2 py-1 text-xs disabled:opacity-40';
 type Point = [number, number];
-
-function validateResult(value: ImportedGarment) {
-  if (value.source !== 'azure-garment-reconstruction-v1' || !value.manifest?.garmentType ||
-    !Array.isArray(value.parts) || value.parts.length < 1 || value.parts.length > 128 || !value.provenance?.garmentVersion || !canAcceptImportedConstruction(value)) throw new Error('Missing source-evidenced construction. Re-analyze the source.');
-  const ids = new Set<string>();
-  for (const part of value.parts) {
-    if (ids.has(part.id) || !/^[a-z][a-z0-9-]{0,63}$/.test(part.id)) throw new Error('Invalid region identity.');
-    ids.add(part.id);
-  }
-  const constructions = (['front', 'back'] as const).flatMap(view => {
-    const data = constructionRegionsForView(value, view);
-    if (!data) return [];
-    if (data.version !== 1 || !['needs-review', 'reviewed'].includes(data.status) || !Array.isArray(data.regions) ||
-      data.regions.some(region => region.view !== view || !ids.has(region.id) || !importedRegionTypes.includes(region.semanticType) ||
-        !Object.hasOwn(importedBuilderCategories, region.builderCategory) || !region.path?.trim() || /[^a-zA-Z0-9+.,\s-]/.test(region.path) ||
-        !Number.isFinite(region.confidence) || region.confidence <= 0 || region.confidence > 1)) throw new Error('Invalid construction region response.');
-    return [data];
-  });
-  for (const raw of [...constructions.map(data => data.constructionInk), ...value.parts.flatMap(part => [part.svg, part.constructionSvg, part.stitchSvg]),
-    ...(value.detailLayers ?? []).flatMap(detail => [detail.constructionSvg, detail.stitchSvg]),
-    ...(value.tracePreview ? [value.tracePreview.tracedSvg] : [])]) {
-      const root = new DOMParser().parseFromString(raw, 'image/svg+xml');
-      if (root.querySelector('parsererror') || root.documentElement.localName !== 'svg') throw new Error('Invalid traced SVG.');
-      for (const element of root.querySelectorAll('*')) {
-        if (!['svg', 'title', 'desc', 'g', 'path', 'defs', 'clipPath', 'rect'].includes(element.localName) ||
-          Array.from(element.attributes).some(attribute => /^on/i.test(attribute.name) || /href|style/i.test(attribute.name))) throw new Error('Unsafe SVG response.');
-      }
-  }
-  return normalizeImportedGarment(value);
-}
 
 export function ImportedGarmentEditor({ value, onChange, onReplace, selectedId, onSelect, colors, onColor, onResetColors, step, view = 'front', highlightedMeasurementId, onHighlightMeasurement, onConstructionRegionSelect }: {
   value?: ImportedGarment;
@@ -63,13 +35,8 @@ export function ImportedGarmentEditor({ value, onChange, onReplace, selectedId, 
   onHighlightMeasurement?: (id: string | null) => void;
   onConstructionRegionSelect?: (region: ConstructionRegion | null) => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState('');
-  const [error, setError] = useState('');
   const [review, setReview] = useState<'front' | 'back' | null>(null);
   const [stitchScope, setStitchScope] = useState('all');
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
   const groups = value ? importedControlGroups(value).map(group => ({ ...group, parts: group.parts.filter(part => part.view === view), details: group.details.filter(detail => detail.view === view) })).filter(group => group.parts.length || group.details.length) : [];
   const [frontFile, setFrontFile] = useState<File | null>(null);
   const [backFile, setBackFile] = useState<File | null>(null);
@@ -77,106 +44,20 @@ export function ImportedGarmentEditor({ value, onChange, onReplace, selectedId, 
   const [traceReview, setTraceReview] = useState(false);
   const [backComparison, setBackComparison] = useState(false);
   const [constructionReview, setConstructionReview] = useState<'front' | 'back' | null>(null);
-  const currentValue = useRef(value); currentValue.current = value;
   const construction = value && constructionRegionsForView(value, view);
   const selectRegion = (id: string | null) => { onSelect(id); onConstructionRegionSelect?.((value ? constructionRegionsForView(value, constructionReview ?? view) : undefined)?.regions.find(region => region.id === id) ?? null); };
-  const segmentConstruction = async () => {
-    if (!value || !value.parts.some(part => part.view === view) || value.manifest[view === 'front' ? 'frontView' : 'backView']?.inference) return;
-    const before = value;
-    request.current?.abort();
-    const controller = new AbortController(); request.current = controller;
-    setBusy(true); setError(''); setProgress('Analysing construction regions from the existing trace');
-    try {
-      const response = await fetch('/api/garment-construction-regions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ garment: before, requestedView: view }), signal: controller.signal });
-      if (!response.ok || !response.body) throw new Error(`Construction region service unavailable (${response.status}).`);
-      const reader = response.body.getReader(), decoder = new TextDecoder();
-      let pending = '', result: ImportedGarment | undefined;
-      const consume = (line: string) => {
-        if (!line.trim()) return;
-        const event = JSON.parse(line);
-        if (event.type === 'error') throw new Error(event.error || 'Construction analysis failed.');
-        if (event.type === 'progress') setProgress(event.label);
-        if (event.type === 'result') result = validateResult(event.garment ?? event);
-      };
-      while (true) {
-        const next = await reader.read(); pending += decoder.decode(next.value, { stream: !next.done });
-        const lines = pending.split('\n'); pending = lines.pop()!; lines.forEach(consume);
-        if (next.done) break;
-      }
-      consume(pending);
-      if (!result || !constructionRegionsForView(result, view)?.regions.length) throw new Error('No complete construction regions returned.');
-      if (controller.signal.aborted) return;
-      if (currentValue.current !== before) throw new Error('The garment changed during analysis. Retry on the current trace.');
-      const originalInk = before.parts.filter(part => part.view === view && isConstructionInk(part));
-      if (originalInk.some(part => !result!.parts.some(candidate => candidate.view === view && isConstructionInk(candidate) && candidate.svg === part.svg)))
-        throw new Error('Construction analysis changed the source ink.');
-      const key = view === 'front' ? 'frontView' : 'backView';
-      const data = { ...constructionRegionsForView(result, view)!, status: 'needs-review' as const };
-      result = { ...result, ...(result.manifest.view === view ? { constructionRegions: data } : {}),
-        manifest: { ...result.manifest, [key]: { ...result.manifest[key], constructionRegions: data } } };
-      const next = mergeImportedGarmentView(before, result, view);
-      onChange({ ...next, accepted: false, reviewed: false }); onSelect(null); setConstructionReview(view);
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(`${failure instanceof Error ? failure.message : 'Construction analysis failed.'} The original trace remains usable.`);
-      controller.abort();
-    } finally { if (request.current === controller) setBusy(false); }
-  };
+  const { busy, progress, error, setError, upload: runUpload, segmentConstruction, drawBack, cancel } = useGarmentImport({ value, view, onChange, onReplace, onSelect,
+    onUploaded: result => { setFrontFile(null); setBackFile(null); setAppendView(undefined); setTraceReview(Boolean(result.tracePreview)); },
+    onSegmented: setConstructionReview });
   const frontInput = useGarmentInputType(frontFile);
   const backInput = useGarmentInputType(backFile);
   const viewMetadata = value?.manifest[view === 'front' ? 'frontView' : 'backView'];
   const tracePreview = viewMetadata?.tracePreview ?? (value?.manifest.view === view ? value.tracePreview : undefined);
   const traceOnly = (viewMetadata?.processingMode ?? (value?.manifest.view === view ? value.processingMode : undefined)) === 'trace-only';
   const stageView = (file: File, side: 'front' | 'back') => { setFrontFile(file); setBackFile(null); setAppendView(side); };
-  const upload = async (file: File, back?: File | null, appendView?: 'front' | 'back') => {
-    if ([file, back].some(item => item && (item.size > 12 * 1024 * 1024 || !/^image\/(png|jpeg|webp)$/.test(item.type)))) { setError('Choose a PNG, JPEG or WebP under 12 MB per image.'); return; }
-    request.current?.abort();
-    const controller = new AbortController();
-    request.current = controller;
-    setBusy(true); setError(''); setProgress('Preparing source image');
-    try {
-      const imageBase64 = await readGarmentImage(file);
-      const backImageBase64 = back ? await readGarmentImage(back) : undefined;
-      if (controller.signal.aborted) return;
-      const processImage = async (imageBase64: string, inputType: typeof frontInput.type, requestedView: 'front' | 'back') => {
-        const response = await fetch('/api/garment-reconstruction', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageBase64, inputType, requestedView }), signal: controller.signal });
-        if (!response.ok || !response.body) throw new Error(`Reconstruction service unavailable (${response.status}).`);
-        const reader = response.body.getReader(), decoder = new TextDecoder();
-        let pending = '', result: ImportedGarment | undefined;
-        const consume = (line: string) => {
-          if (!line.trim()) return;
-          const event = JSON.parse(line);
-          if (event.type === 'error') throw new Error(event.error || 'Reconstruction failed.');
-          if (event.type === 'progress') setProgress(event.label);
-          if (event.type === 'result') result = validateResult(event);
-        };
-        while (true) {
-          const next = await reader.read();
-          pending += decoder.decode(next.value, { stream: !next.done });
-          const lines = pending.split('\n'); pending = lines.pop()!; lines.forEach(consume);
-          if (next.done) break;
-        }
-        consume(pending);
-        if (!result) throw new Error('The service did not return a complete garment trace.');
-        return result;
-      };
-      let result = await processImage(imageBase64, frontInput.requestType, appendView ?? 'front');
-      if (backImageBase64 && !controller.signal.aborted) {
-        const backResult = await processImage(backImageBase64, backInput.requestType, 'back');
-        result = mergeImportedGarmentView(result, backResult, 'back');
-      }
-      if (!controller.signal.aborted) {
-        const next = appendView && value ? mergeImportedGarmentView(value, result, appendView) : result;
-        if (!appendView) onReplace();
-        onChange(next); onSelect(null); setFrontFile(null); setBackFile(null); setAppendView(undefined);
-        setTraceReview(Boolean(result.tracePreview));
-      }
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Upload failed.');
-      controller.abort();
-    } finally { if (request.current === controller) setBusy(false); }
-  };
+  const upload = (file: File | null, back?: File | null, appendView?: 'front' | 'back') =>
+    runUpload({ file, back, appendView, frontType: frontInput.requestType, backType: backInput.requestType });
+  const frontDrawing = (value?.manifest.frontView?.cleanDrawing ?? (value?.manifest.view === 'front' ? value.cleanDrawing : ''))?.split(',')[1];
   const changeStitches = (patch: Partial<ImportedStitchSettings>) => {
     if (!value) return;
     const defaults = { visible: true, color: '#b09c72', weight: 1 };
@@ -200,7 +81,7 @@ export function ImportedGarmentEditor({ value, onChange, onReplace, selectedId, 
         <button className={buttonClass} disabled={busy || !frontFile || frontInput.detecting || backInput.detecting} onClick={() => frontFile && void upload(frontFile, backFile, appendView)}>{frontInput.type === 'trace-only' ? 'Trace garment' : 'Process garment'}</button>
       </div>
     </div>}
-    {busy && <div role="status" className="flex items-center justify-between gap-2"><span>{progress}</span><button className={buttonClass} title="Cancel reconstruction" onClick={() => { request.current?.abort(); setBusy(false); }}><X size={14}/></button></div>}
+    {busy && <div role="status" className="flex items-center justify-between gap-2"><span>{progress}</span><button className={buttonClass} title="Cancel reconstruction" onClick={cancel}><X size={14}/></button></div>}
     {error && <p role="alert" className="text-red-300">{error}</p>}
     {value && <>
       <div className="flex flex-wrap items-center justify-between gap-2"><span className="capitalize">{traceOnly ? 'Clean mockup · direct source trace' : `${value.manifest.garmentType} · ${value.manifest.subtype} · ${Math.round(value.manifest.confidence * 100)}% confidence`}</span>{!construction && !value.parts.some(part => part.view === view && isConstructionInk(part)) && <button className={buttonClass} onClick={() => setReview(view)}><Shapes size={14}/>Review construction (optional)</button>}</div>
@@ -219,20 +100,21 @@ export function ImportedGarmentEditor({ value, onChange, onReplace, selectedId, 
       {(['front', 'back'] as const).filter(side => !value.parts.some(part => part.view === side)).map(side => <div key={side} className="space-y-2 rounded border border-amber-400/30 p-2">
         <p className="text-amber-200">{side === 'back' ? 'Back reference missing' : 'Front reference required'}. Hidden details have not been generated.</p>
         <label className={buttonClass}><ImagePlus size={14}/>Upload {side} reference<input aria-label={`Upload ${side} reference`} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) stageView(file, side); }}/></label>
-        {side === 'back' && <><p className="text-white/60">Or create a structured estimated back with separate essential garment components and inherited front colours/fabrics. Hidden rear details remain unknown. No provider call is made.</p><button className={buttonClass} disabled={busy} onClick={() => {
+        {side === 'back' && <><p className="text-white/60">No back photo? Draw the back from the front. It is marked as an estimate, and you can edit or replace it.</p>{frontDrawing && <button className={buttonClass} disabled={busy} onClick={drawBack}>Draw the back</button>}<button className={buttonClass} disabled={busy} onClick={() => {
           const result = generateEstimatedBack(value);
-          if (!result.available) { setError(result.reason); return; }
+          if (!result.available) { setError('reason' in result ? result.reason : ''); return; }
           setError(''); onChange(result.garment); onSelect(null);
           if (result.garment.manifest.backView?.constructionRegions) setConstructionReview('back'); else setReview('back');
-        }}>Generate estimated back</button></>}
+        }}>Quick outline only</button></>}
       </div>)}
       {value.manifest.backView?.inference && <div role="status" className="space-y-2 rounded border border-amber-400/40 p-2 text-amber-200"><p>ESTIMATED BACK — inferred from front geometry</p><p>{value.manifest.backView.inference.notice}</p>
+        {frontDrawing && <button className={buttonClass} disabled={busy} onClick={drawBack}>{value.manifest.backView.inference.method === 'ai-front-v1' ? 'Draw the back again' : 'Draw a better back'}</button>}
         <button className={buttonClass} disabled={busy} onClick={() => {
           const result = regenerateEstimatedBack(value);
-          if (!result.available) { setError(result.reason); return; }
+          if (!result.available) { setError('reason' in result ? result.reason : ''); return; }
           setError(''); onChange(result.garment); onSelect(null);
           if (result.garment.manifest.backView?.constructionRegions) setConstructionReview('back'); else setReview('back');
-        }}>{value.manifest.backView.inference.method === 'structured-front-v3' ? 'Regenerate estimated back' : 'Upgrade estimated back construction'}</button>
+        }}>{value.manifest.backView.inference.method === 'ai-front-v1' ? 'Use a quick outline instead' : value.manifest.backView.inference.method === 'structured-front-v3' ? 'Regenerate estimated back' : 'Upgrade estimated back construction'}</button>
         <p className="text-xs">Regeneration replaces estimated rear geometry and manual rear corrections using the current front.</p>
         {value.manifest.backView.constructionRegions && <button className={buttonClass} onClick={() => setConstructionReview('back')}>Review estimated back regions</button>}
         <button className={buttonClass} onClick={() => setBackComparison(true)}>Compare front and estimated back</button>
@@ -264,11 +146,11 @@ export function ImportedMeasurements({ value, view = 'front', onChange, highligh
   };
   const preferredId = activeCalibration?.measurementId ?? reference;
   const referenceId = guides.find(guide => guide.id === preferredId && guide.length)?.id ?? guides.find(guide => guide.length)?.id ?? '';
-  const statuses = { supplied: 'User supplied', calibrated: 'Calibrated', estimated: 'Estimated', uncalibrated: 'Calibration required', unavailable: 'Geometry unavailable' };
+  const statuses = { supplied: 'User supplied', calibrated: 'Calibrated', estimated: 'Estimated', uncalibrated: 'Value optional', unavailable: 'Geometry unavailable' };
   return <section className="space-y-3" aria-label="Garment measurements">
-    <div><div className="flex items-center justify-between gap-2"><h4 className="text-[11px] font-semibold uppercase tracking-wide text-white/60">{view} measurement ({unit})</h4><div className="flex rounded-full border border-white/15 p-0.5" aria-label="Display units">{(['cm', 'mm'] as const).map(option => <button key={option} className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase ${unit === option ? 'bg-[#cc2d24] text-white' : 'text-white/50'}`} aria-pressed={unit === option} onClick={() => setUnit(option)}>{option}</button>)}</div></div><p className="mt-2 text-[10px] text-white/45">Guides follow detected garment geometry. Photo proportions are estimates, not exact production specifications.</p></div>
-    <ImportedSizeTable value={value} view={view} guides={guides} unit={unit} onChange={onChange} highlightedId={highlightedId} onHighlight={onHighlight}/>
-    <h4 className="text-[11px] font-semibold uppercase tracking-wide text-white/60">Photo reference measurements</h4>
+    <div><div className="flex items-center justify-between gap-2"><h4 className="text-[11px] font-semibold uppercase tracking-wide text-white/60">{view} measurement ({unit})</h4><div className="flex rounded-full border border-white/15 p-0.5" aria-label="Display units">{(['cm', 'mm'] as const).map(option => <button key={option} className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase ${unit === option ? 'bg-[#cc2d24] text-white' : 'text-white/50'}`} aria-pressed={unit === option} onClick={() => setUnit(option)}>{option}</button>)}</div></div><p className="mt-2 text-[10px] text-white/45">Measurement lines follow the detected garment. Select a line and drag its endpoints to adjust placement. Numeric values and the size table are optional; no physical measurements are invented.</p></div>
+    <details className="rounded border border-white/15 p-3"><summary className="cursor-pointer text-xs font-medium">Optional measurement values and size table</summary><ImportedSizeTable value={value} view={view} guides={guides} unit={unit} onChange={onChange} highlightedId={highlightedId} onHighlight={onHighlight}/>
+    </details><h4 className="text-[11px] font-semibold uppercase tracking-wide text-white/60">Measurement line placement</h4><button type="button" className={buttonClass} onClick={()=>onChange({...value,measurementGuidePlacements:{...value.measurementGuidePlacements,[view]:undefined}})}>Reset guide placement</button>
     {!guides.length && <p role="status">No source-evidenced measurement landmarks for this view.</p>}
     <div className="overflow-hidden rounded-md border border-white/10 bg-[#171717]"><table className="w-full text-[11px]" aria-label="Garment measurement table"><thead><tr className="border-b border-white/10 text-white/55">{['Measurement', 'Value', 'Unit', 'Status'].map(column => <th key={column} className="px-2 py-2 text-left font-semibold">{column}</th>)}</tr></thead>
       <tbody>{guides.map((guide, index) => <tr key={guide.id} data-measurement-row={guide.id} className={`border-b border-white/10 last:border-0 ${highlightedId === guide.id ? 'bg-[#cc2d24]/15' : ''}`}
@@ -291,7 +173,8 @@ export function ImportedMeasurements({ value, view = 'front', onChange, highligh
   </section>;
 }
 
-export function ImportedMeasurementOverlay({ value, view = 'front', highlightedId }: { value: ImportedGarment; view?: 'front' | 'back'; highlightedId: string | null }) {
+export function ImportedMeasurementOverlay({ value, view = 'front', highlightedId,onChange,onHighlight }: { value: ImportedGarment; view?: 'front' | 'back'; highlightedId: string | null;onChange?:(value:ImportedGarment)=>void;onHighlight?:(id:string)=>void }) {
+  const drag=useRef<{id:string;index:number}>();
   const guides = importedMeasurementGuides(value, view).filter(guide => guide.length > 0);
   const markerId = `measurement-arrow-${useId().replace(/:/g, '')}`;
   const outline = [...value.parts.filter(part => part.view === view && part.structural).flatMap(part => part.outline ?? []), ...guides.flatMap(guide => guide.points)];
@@ -325,7 +208,12 @@ export function ImportedMeasurementOverlay({ value, view = 'front', highlightedI
       <title>{guide.name}: {guide.method}</title>
       <polyline points={guide.points.map(([horizontal, vertical]) => `${horizontal * 2048},${vertical * 2048}`).join(' ')} fill="none" stroke="#FF3B30" strokeWidth={active ? 2 : 1} vectorEffect="non-scaling-stroke" markerStart={`url(#${markerId})`} markerEnd={`url(#${markerId})`}/>
       <line x1={label.middle[0]} y1={label.middle[1]} x2={label.x + label.width / 2} y2={label.y} stroke="#FF3B30" strokeWidth=".6" vectorEffect="non-scaling-stroke" opacity=".55"/>
-      {[guide.points[0], guide.points.at(-1)!].map(([horizontal, vertical], index) => <circle key={index} cx={horizontal * 2048} cy={vertical * 2048} r={active ? 7 : 4} fill="white" stroke="#FF3B30" strokeWidth="2"/>)}
+      {[guide.points[0], guide.points.at(-1)!].map(([horizontal, vertical], index) => <circle
+        style={onChange?{pointerEvents:'all',cursor:'crosshair'}:undefined}
+        onPointerDown={event=>{if(!onChange)return;event.stopPropagation();event.preventDefault();onHighlight?.(guide.id);drag.current={id:guide.id,index:index===0?0:guide.points.length-1};event.currentTarget.setPointerCapture(event.pointerId);}}
+        onPointerMove={event=>{if(!onChange||drag.current?.id!==guide.id||!event.currentTarget.hasPointerCapture(event.pointerId))return;event.stopPropagation();const matrix=event.currentTarget.ownerSVGElement?.getScreenCTM();if(!matrix)return;const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());const points=guide.points.map(item=>[...item] as Point);points[drag.current.index]=[Math.max(0,Math.min(1,point.x/2048)),Math.max(0,Math.min(1,point.y/2048))];onChange(setImportedGuidePoints(value,view,guide.id,points));}}
+        onPointerUp={event=>{drag.current=undefined;if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);}}
+        onLostPointerCapture={()=>{drag.current=undefined;}} key={index} cx={horizontal * 2048} cy={vertical * 2048} r={active ? 7 : 4} fill="white" stroke="#FF3B30" strokeWidth="2"/>)}
       <rect x={label.x} y={label.y - 24} width={label.width} height="48" rx="5" fill="#171719" stroke="#FF3B30" strokeOpacity={active ? .9 : .3} strokeWidth="2"/>
       <text x={label.x + label.width / 2} y={label.y + 1} textAnchor="middle" dominantBaseline="middle" fontSize="25" fontWeight="500" fill="white">{guide.name}</text>
     </g>; })}
@@ -336,8 +224,14 @@ function ImportedGroupedControls({ value, onChange, selectedId, onSelect, colors
   colors?: Partial<Record<string, string>>; onColor: (id: string, color: string, scope: 'group') => void; step?: number; garmentView?: 'front' | 'back' }) {
   const panels = importedColourPanels(value);
   const parentId = (id: string) => panels.find(panel => panel.id === id)?.partId ?? id;
+  const removed = new Set(value.removedRegions ?? []);
+  const regionList = (['front', 'back'] as const).flatMap(view => constructionRegionsForView(value, view)?.regions ?? []);
+  const regionById = new Map(regionList.map(region => [region.id, region]));
+  const remove = (ids: string[]) => { onChange({ ...value, removedRegions: [...new Set([...removed, ...ids])] }); if (selectedId && ids.includes(selectedId)) onSelect(null); };
+  const restore = (id: string) => onChange({ ...value, removedRegions: [...removed].filter(item => item !== id) });
+  const removedHere = [...removed].map(id => regionById.get(id)).filter((region): region is ConstructionRegion => Boolean(region && (!garmentView || region.view === garmentView) && (step === undefined || step === 2 || importedBuilderCategories[region.builderCategory]?.step === step)));
   const groups = importedControlGroups(value, true, colors)
-    .map(group => ({ ...group, parts: group.parts.filter(part => !garmentView || part.view === garmentView), details: group.details.filter(detail => !garmentView || detail.view === garmentView) }))
+    .map(group => ({ ...group, parts: group.parts.filter(part => (!garmentView || part.view === garmentView) && !removed.has(parentId(part.id))), details: group.details.filter(detail => (!garmentView || detail.view === garmentView) && !removed.has(detail.partId)) }))
     .filter(group => (group.parts.length || group.details.length) && (step === undefined || (step === 2 ? group.parts.some(part => part.colorable) : importedBuilderCategories[group.category].step === step)));
   return <div aria-label="Grouped construction controls" className="space-y-4 text-xs">{Object.entries(importedBuilderCategories).map(([category, definition]) => {
     const entries = groups.filter(group => group.category === category);
@@ -345,9 +239,15 @@ function ImportedGroupedControls({ value, onChange, selectedId, onSelect, colors
       <button className="min-w-0 flex-1 break-words py-2 text-left" aria-pressed={[...group.parts, ...group.details].some(part => parentId(part.id) === selectedId)} onClick={() => onSelect(parentId(group.parts[0]?.id ?? group.details[0].id))}>{group.name}</button>
       {group.parts.find(part => part.colorable) && <input className="h-7 w-8 shrink-0 bg-transparent" type="color" aria-label={`${group.name} colour`} title={`${group.name} colour`} value={importedPartColor(group.parts.find(part => part.colorable)!, colors)} onChange={event => onColor(group.parts.find(part => part.colorable)!.id, event.target.value, 'group')}/>}
       {group.parts.length > 1 && group.parts.every(part => constructionRegionsForView(value, part.view)?.regions.some(region => region.id === part.id)) && <button type="button" className="mb-2 flex basis-full items-center justify-center gap-2 rounded border border-white/20 px-2 py-1" aria-label={`Edit ${group.name} separately`} title="Separate colour and fabric controls without changing the drawing" onClick={() => onChange(separateConstructionControls(value, group.parts[0].view, group.parts[0].id))}><Unlink size={14}/>Edit separately</button>}
+
       {!group.parts.length && <input type="checkbox" aria-label={`${group.name} visible`} checked={!value.hiddenDetailGroups?.includes(group.id)} onChange={event => onChange({ ...value, hiddenDetailGroups: event.target.checked ? value.hiddenDetailGroups?.filter(id => id !== group.id) : [...(value.hiddenDetailGroups ?? []), group.id] })}/>}
     </div>)}</section>;
-  })}</div>;
+  })}
+  {removedHere.length > 0 && <section aria-label="Removed parts"><h4 className="mb-2 font-semibold text-white/60">Removed</h4>{removedHere.map(region => <div key={region.id} className="flex min-h-9 items-center justify-between gap-2 border-b border-white/10">
+    <span className="min-w-0 flex-1 truncate text-white/50">{region.label}</span>
+    <button type="button" className="inline-flex items-center gap-1 rounded px-2 py-1 text-white/70 hover:bg-white/10" onClick={() => restore(region.id)}><RotateCcw className="h-3 w-3"/>Restore</button>
+  </div>)}</section>}
+  </div>;
 }
 
 function ImportedRegionReview({ value, open, initialView, onOpenChange, onChange, selectedId, onSelect, colors, onColor }: { value: ImportedGarment; open: boolean; initialView: 'front' | 'back'; onOpenChange: (open: boolean) => void;

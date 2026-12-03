@@ -92,7 +92,7 @@ const queues = new Map<string, Promise<unknown>>();
 
 /** Web Locks serialize saves/cache refreshes across tabs; queue fallback covers this context. */
 export function withAssetLock<T>(scope: string, action: () => Promise<T>): Promise<T> {
-  if (globalThis.navigator?.locks) return navigator.locks.request(`ceriga-assets:${scope}`, action);
+  if (globalThis.navigator?.locks) return navigator.locks.request(`ceriga-assets:${scope}`, action) as unknown as Promise<T>;
   const previous = queues.get(scope) ?? Promise.resolve();
   const next = previous.catch(() => undefined).then(action);
   queues.set(scope, next);

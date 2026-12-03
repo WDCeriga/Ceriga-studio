@@ -246,7 +246,7 @@ export function MeasurementGuideOverlay({
             <circle cx={guide.x2} cy={guide.y2} r={highlightedId === guide.id ? 3.5 : 2} fill="#FFF" stroke="#FF3B30" strokeWidth={1.2} />
             <foreignObject x={x} y={guide.labelY - 16} width={width} height={34}>
               <div
-                xmlns="http://www.w3.org/1999/xhtml"
+                {...{xmlns:"http://www.w3.org/1999/xhtml"}}
                 className={cn(
                   'flex h-8 items-center gap-1 rounded border border-[#FF3B30]/30 bg-[#171717] px-1 text-[14px] font-medium text-white',
                   textAlign,

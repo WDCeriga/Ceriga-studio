@@ -719,7 +719,7 @@ export function applyTextEffects(
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 0 || height < 0
     || !Number.isSafeInteger(width * height * 4) || data.length !== width * height * 4) throw new RangeError('Invalid text effect pixel dimensions');
   scale = Math.max(0.01, finite(scale, 1));
-  let result = data.slice();
+  let result: Uint8ClampedArray = data.slice();
   if (!width || !height) return result;
   for (const effect of effects) {
     if (!effect.enabled || ![...TEXT_EFFECTS, ...SHAPE_EFFECTS].some(item => item.id === effect.type)) continue;

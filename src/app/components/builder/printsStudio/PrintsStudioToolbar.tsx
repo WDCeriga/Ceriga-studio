@@ -183,7 +183,6 @@ function AssetCard({
       onDragStart={(e) => {
         if(asset.kind==='pattern'){beginPatternDrag(e.dataTransfer,asset.id,initialPatternSettings(asset.id,color));return;}
         e.dataTransfer.setData(STUDIO_DRAG_MIME, encodeStudioDrag(asset.kind, asset.id));
-        if (asset.kind === 'pattern') e.dataTransfer.setData('application/x-ceriga-pattern', asset.id);
         e.dataTransfer.setData('text/plain', encodeStudioDrag(asset.kind, asset.id));
         e.dataTransfer.effectAllowed = 'copy';
       }}
@@ -420,7 +419,7 @@ export function PrintsStudioToolbar({
             </div>
             {studio.scatterEnabled && <>
               <ToolSlider label="Scatter spread" value={studio.scatterSpread} min={0} max={300} suffix="%" onChange={scatterSpread => studio.patchBrush({ scatterSpread })} />
-              <ToolSlider label="Scatter count" value={studio.scatterCount} min={1} max={12} onChange={scatterCount => studio.patchBrush({ scatterCount })} />
+              <ToolSlider label="Scatter count" value={studio.scatterCount} min={1} max={12} suffix="" onChange={scatterCount => studio.patchBrush({ scatterCount })} />
               <ToolSlider label="Scatter size" value={studio.scatterSize} min={10} max={200} suffix="%" onChange={scatterSize => studio.patchBrush({ scatterSize })} />
               <ToolSlider label="Scatter opacity" value={studio.scatterOpacity ?? 100} min={0} max={100} suffix="%" onChange={scatterOpacity => studio.patchBrush({ scatterOpacity })} />
               <p className="text-[10px] text-[#737373]">Spread and size are relative to brush size. Count and opacity apply to each mark; Opacity below controls the whole stroke.</p>

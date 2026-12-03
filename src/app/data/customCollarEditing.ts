@@ -1,3 +1,5 @@
+import polygonClipping, { type MultiPolygon, type Pair } from 'polygon-clipping';
+import { shoulderFabricGeometry, shoulderGeometryPath } from './tshirtShoulderGeometry';
 import svgpath from 'svgpath';
 import { filledFabricSilhouette } from '../lib/tshirtSvgUtils';
 
@@ -179,12 +181,50 @@ export function collarBackFabric(svg: string, edits?: CollarManualEdits): string
   return filledFabricSilhouette(new XMLSerializer().serializeToString(root));
 }
 
+const joinedBodies = new Map<string, string | undefined>();
+/** One real body outline around the uploaded collar. Overlaying a second, clipped body would be outlined twice. */
+function joinedCollarBody(bodySvg: string, registeredBodySvg: string, socket: { minX: number; minY: number; maxX: number; maxY: number }) {
+  const key = JSON.stringify([socket, bodySvg, registeredBodySvg]);
+  if (joinedBodies.has(key)) return joinedBodies.get(key);
+  let result: string | undefined;
+  try {
+    const native = shoulderFabricGeometry(bodySvg), registered = shoulderFabricGeometry(registeredBodySvg);
+    if (native.length && registered.length) {
+      const box = (x0: number, y0: number, x1: number, y1: number): MultiPolygon => [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]];
+      const area = box(socket.minX - 12, -64, socket.maxX + 12, socket.maxY + 12);
+      const size = (ring: Pair[]) => Math.abs(ring.reduce((sum, [x, y], i) => { const [nx, ny] = ring[(i + 1) % ring.length]; return sum + x * ny - nx * y; }, 0)) / 2;
+      // Ignore the raster's one-unit edge noise: only a real change of shape counts.
+      const real = (value: MultiPolygon) => value.filter(([ring]) => {
+        const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]);
+        return size(ring) > 60 && size(ring) / Math.max(1, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) > 2.5;
+      });
+      const reach = (value: MultiPolygon, grow: number) => value.map(([ring]) => {
+        const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]);
+        return box(Math.min(...xs) - grow, Math.min(...ys) - grow, Math.max(...xs) + grow, Math.max(...ys) + grow)[0];
+      });
+      const added = real(polygonClipping.intersection(polygonClipping.difference(registered, native), area));
+      let body = added.length ? polygonClipping.union(native, polygonClipping.intersection(registered, polygonClipping.union([reach(added, 5)[0]], ...reach(added, 5).slice(1).map(p => [p])))) : native;
+      const removed = real(polygonClipping.intersection(polygonClipping.difference(body, registered), area));
+      if (removed.length) body = polygonClipping.difference(body, removed);
+      const document = new DOMParser().parseFromString(bodySvg, 'image/svg+xml');
+      const root = document.documentElement;
+      const marks = Array.from(root.attributes).filter(a => a.name.startsWith('data-')).map(a => ` ${a.name}="${a.value.replace(/"/g, '&quot;')}"`).join('');
+      result = `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 2048 2048"${marks} data-collar-body="joined"><g fill="#000000" stroke="none" transform="translate(0,0)"><path fill-rule="evenodd" d="${shoulderGeometryPath(body.filter(([ring]) => size(ring) > 400))}"/></g></svg>`;
+    }
+  } catch { result = undefined; }
+  if (joinedBodies.size > 16) joinedBodies.delete(joinedBodies.keys().next().value!);
+  joinedBodies.set(key, result);
+  return result;
+}
+
 export function collarBodyFabric(bodySvg: string, registeredBodySvg: string, geometry: CollarEditGeometry | undefined,
   edits: CollarManualEdits | undefined, socket: { minX: number; minY: number; maxX: number; maxY: number }): string {
   const parser = new DOMParser();
   const document = parser.parseFromString(bodySvg, 'image/svg+xml');
   const root = document.documentElement;
   const namespace = 'http://www.w3.org/2000/svg';
+  const joined = joinedCollarBody(bodySvg, registeredBodySvg, socket);
+  if (joined) return joined;
   const attachment = geometry?.attachment.map(point => editedCollarPoint(geometry, edits, point)) ?? [];
   const left = Math.floor(Math.min(socket.minX, ...attachment.map(point => point.x))) - 8;
   const right = Math.ceil(Math.max(socket.maxX, ...attachment.map(point => point.x))) + 8;

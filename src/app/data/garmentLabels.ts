@@ -61,7 +61,7 @@ export interface LabelBlock {
 }
 export type TagFaceDesign = Pick<GarmentLabel, 'brand' | 'logo' | 'logoWidth' | 'logoX' | 'logoY' | 'size' | 'composition' | 'careText' | 'careConfirmed' | 'care' | 'origin' | 'business' | 'additional' | 'background' | 'foreground' | 'border' | 'borderEnabled' | 'font' | 'fontData' | 'fontWeight' | 'fontSizeMm' | 'letterSpacingMm' | 'textAlign' | 'sizePosition' | 'sizeVertical' | 'sizeFontSizeMm' | 'sizeScale' | 'regions' | 'blocks' | 'hierarchy' | 'preset' | 'editingMode' | 'sectionLayout' | 'designSections'|'edgeToEdge'|'layoutMode'|'extendIntoFolds'|'borderVersion'|'borderInsetMm'|'borderWidthMm'|'borderStyle'|'colourReferences'|'stitchingPlacement'|'stitchingColour'|'stitchingInsetMm'>;
 const TAG_FACE_FIELDS = ['brand', 'logo', 'logoWidth', 'logoX', 'logoY', 'size', 'composition', 'careText', 'careConfirmed', 'care', 'origin', 'business', 'additional', 'background', 'foreground', 'border', 'borderEnabled', 'font', 'fontData', 'fontWeight', 'fontSizeMm', 'letterSpacingMm', 'textAlign', 'sizePosition', 'sizeVertical', 'sizeFontSizeMm', 'sizeScale', 'regions', 'blocks', 'hierarchy', 'preset', 'editingMode', 'sectionLayout', 'designSections', 'edgeToEdge', 'layoutMode', 'extendIntoFolds', 'borderVersion', 'borderInsetMm', 'borderWidthMm', 'borderStyle', 'colourReferences', 'stitchingPlacement', 'stitchingColour', 'stitchingInsetMm'] as const;
-export interface LabelDesignSection {colourLink?:LabelColourLink;backgroundLink?:LabelColourLink;autoTextColour?:boolean;sectionId?:string;paddingMm?:number;appearance?:import('../lib/surfaceDesign').SurfaceAppearance;textOptions?:import('../lib/surfaceDesign').SurfaceTextOptions;align?:'left'|'center'|'right';id:string;x:number;y:number;width:number;height:number;background:string;color:string;text:string;font:string;fontSizeMm:number;fontWeight:number}
+export interface LabelDesignSection {colourLink?:LabelColourLink;backgroundLink?:LabelColourLink;autoTextColour?:boolean;sectionId?:string;paddingMm?:number;appearance?:import('../lib/surfaceDesign').SurfaceAppearance;textOptions?:import('../lib/surfaceDesign').SurfaceTextOptions;align?:'left'|'center'|'right';id:string;x:number;y:number;width:number;height:number;background:string;color:string;text:string;font:string;fontData?:string;fontSizeMm:number;fontWeight:number}
 export interface GarmentLabel {
   edgeToEdge?:boolean;layoutMode?:'stacked'|'free';extendIntoFolds?:boolean;borderVersion?:2;borderInsetMm?:number;borderWidthMm?:number;borderStyle?:'solid'|'stitched';stitchingPlacement?:'none'|'top'|'bottom'|'top-bottom'|'sides';stitchingColour?:string;stitchingInsetMm?:number;
   colourReferences?:Partial<Record<'label'|'text'|'border',string>>;
@@ -97,6 +97,7 @@ export interface GarmentLabel {
   fontSizeMm: number;
   fontWeight: number;
   letterSpacingMm: number;
+  lineSpacing?: number;
   textAlign: 'left' | 'center' | 'right';
   position: LabelPosition;
   exteriorView: 'front' | 'back';

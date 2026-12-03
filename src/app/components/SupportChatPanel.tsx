@@ -148,7 +148,7 @@ export function SupportChatPanel({
     if (!vv) return;
     const updateInset = () => {
       const gap = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      const bottomOverlap = Math.max(0, window.innerHeight - vv.bottom);
+      const bottomOverlap = Math.max(0, window.innerHeight - (vv.offsetTop + vv.height));
       setKeyboardInset(Math.max(gap, bottomOverlap));
     };
     updateInset();

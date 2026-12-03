@@ -1,4 +1,4 @@
-"""Offline import regressions: synthetic references and mocked Azure responses, real SVG tracing."""
+"""Offline import regressions: synthetic references and mocked OpenAI responses, real SVG tracing."""
 
 import base64
 import contextlib
@@ -57,8 +57,7 @@ def response(manifest):
 
 
 def provider_fixture():
-    return AstraProvider({"CERIGA_AZURE_API_KEY": "test", "CERIGA_AZURE_ENDPOINT": "https://example.test",
-                          "CERIGA_AZURE_REASONING_DEPLOYMENT": "astra", "CERIGA_AZURE_IMAGE_DEPLOYMENT": "image"})
+    return AstraProvider({"OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
 
 
 class GenericGarmentImportTests(unittest.TestCase):

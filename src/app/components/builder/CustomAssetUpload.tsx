@@ -1,3 +1,4 @@
+import {customTargetMasks,supportsCustomCategory,type CustomRegistrationSources} from '../../data/customAssetTargets';
 import {MaterialSelect} from './shell/MaterialSelect';
 import './custom-asset-upload.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -10,6 +11,7 @@ import { SleeveReconstructionEditor } from './SleeveReconstructionEditor';
 import { collarEditGeometry, type CollarManualEdits } from '../../data/customCollarEditing';
 
 interface Props {
+  registrationSources?:CustomRegistrationSources;
   category: CustomAssetCategory;
   garmentType: string;
   fit: string;
@@ -25,7 +27,7 @@ interface Props {
   aiNeckTrigger?: boolean;
 }
 
-const labels = { collar: 'Neck / Collar', sleeve: 'Sleeve', pocket: 'Pockets, Buttons, Zips & Patches' };
+const labels = { collar: 'Neck / Collar', sleeve: 'Sleeve', pocket: 'Pockets, Buttons, Zips & Patches', hood: 'Hood' };
 const control = 'min-h-9 rounded-md border border-white/20 bg-white/5 px-3 py-2 text-xs text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-400 disabled:cursor-not-allowed disabled:opacity-40';
 const imageUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
@@ -112,7 +114,7 @@ export function CustomAssetUpload(props: Props) {
   const accepted = useRef(false);
   const origin = useRef<[number, number]>();
   const input = useRef<HTMLInputElement>(null);
-  const context = `${category}:${props.garmentType}:${props.fit}:${props.view}`;
+  const context = `${category}:${props.garmentType}:${props.fit}:${props.view}:${props.registrationSources?.key??'legacy'}`;
   const contextRef = useRef(context);
   contextRef.current = context;
   const isolationToken = useRef<string>();
@@ -166,8 +168,9 @@ export function CustomAssetUpload(props: Props) {
     const startedContext = context;
     try {
       const processSide = async (requestedSide: 'left' | 'right') => {
+      const targetMasks=props.registrationSources&&category!=='pocket'?await customTargetMasks(props.registrationSources):undefined;
       const response = await fetch('/api/custom-assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-        body: JSON.stringify({ image: image.split(',')[1], requestId, ...(confirmIsolation && proposal ? { isolationToken: proposal.isolationToken, confirmIsolation: true, isolationGuidance: isolation?.guidance } : {}), category, contextCategory: props.category, ...(category === 'pocket' ? { detailType } : {}), source, side: requestedSide, ...(category === 'sleeve' ? { selectionMode: side, sleeveMode: 'reconstruction-v1' } : {}), crop, garmentType: props.garmentType, fit: props.fit, view: props.view }) });
+        body: JSON.stringify({ targetMasks, image: image.split(',')[1], requestId, ...(confirmIsolation && proposal ? { isolationToken: proposal.isolationToken, confirmIsolation: true, isolationGuidance: isolation?.guidance } : {}), category, contextCategory: props.category, ...(category === 'pocket' ? { detailType } : {}), source, side: requestedSide, ...(category === 'sleeve' ? { selectionMode: side, sleeveMode: props.registrationSources ? 'target-registration-v1' : 'reconstruction-v1' } : {}), crop, garmentType: props.garmentType, fit: props.fit, view: props.view }) });
       if (!response.body) throw new Error('No processing response. Check the local server.');
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -292,12 +295,9 @@ export function CustomAssetUpload(props: Props) {
       if (request.current === controller) { request.current = undefined; busyRef.current = false; setBusy(false); }
     }
   };
-  const limited = category === 'collar' && (!['tshirt', 'tshirtTest'].includes(props.garmentType) || props.fit !== 'slim' || props.view !== 'front')
-    ? 'Collar registration supports Slim tees, front view only. Your fit will not change.'
-    : category === 'sleeve' && (props.garmentType !== 'tshirt' || props.view !== 'front')
-    ? 'Sleeve registration supports the main tee, front view only. Rear geometry is not verified.' : '';
+  const limited=!supportsCustomCategory(props.garmentType,category)?'This part does not belong to this preset.':'';
   return <section className="space-y-2 border-t border-white/10 pt-3">
-    {props.aiNeckTrigger ? <button className="neck-custom-toggle" onClick={() => { cancel(); setImage(''); invalidate(); setSource('photo'); setCropping(true); setOpen(true); }}><span>{category === 'sleeve' ? 'Custom AI sleeves' : category === 'pocket' ? 'Custom AI detail' : 'Custom AI neckline'}</span><span>Draw from a photo <Upload size={13}/></span></button> : <div className="flex items-center justify-between gap-2"><h3 className="text-xs text-white/80">Custom {labels[props.category]}</h3>
+    {props.aiNeckTrigger ? <button className="neck-custom-toggle" onClick={() => { cancel(); setImage(''); invalidate(); setSource('photo'); setCropping(true); setOpen(true); }}><span>{category === 'sleeve' ? 'Custom AI sleeves' : category === 'pocket' ? 'Custom AI detail' : category === 'hood' ? 'Custom AI hood' : 'Custom AI neckline'}</span><span>Draw from a photo <Upload size={13}/></span></button> : <div className="flex items-center justify-between gap-2"><h3 className="text-xs text-white/80">Custom {labels[props.category]}</h3>
       <button className={control} onClick={() => { cancel(); setImage(''); invalidate(); setSource('photo'); setCropping(true); setOpen(true); }}><Upload className="mr-2 inline size-3.5"/>Upload</button></div>}
     {props.assets.filter(asset => asset.category === props.category).map(asset => {
       const compatible = compatibleAsset(asset, props.garmentType, props.fit, props.view);
@@ -322,7 +322,7 @@ export function CustomAssetUpload(props: Props) {
     <Dialog open={open} onOpenChange={value => { if (!value) cancel(); setOpen(value); }}>
       <DialogContent className="custom-drawing-dialog max-h-[94dvh] overflow-y-auto rounded-lg border-white/15 bg-[#171717] p-4 text-white shadow-2xl sm:max-w-3xl sm:p-6" aria-describedby={undefined}>
         <div className="space-y-1 pr-7"><DialogTitle className="text-base font-semibold">Custom {labels[category]} Drawing</DialogTitle>
-          <p className="text-xs capitalize text-white/50">{props.garmentType === 'tshirtTest' ? 'Test tee' : 'T-shirt'} / {props.fit} / {props.view}</p><p className="drawing-dialog-description">Create a clean AI drawing from your photo, review it, then apply it to your garment.</p></div>
+          <p className="text-xs capitalize text-white/50">{({tshirtTest:'Test tee',tshirt:'T-shirt',hoodie:'Hoodie',trousers:'Trousers',tanktop:'Tank top'} as Record<string,string>)[props.garmentType]??props.garmentType} / {props.fit} / {props.view}</p><p className="drawing-dialog-description">Create a clean AI drawing from your photo, review it, then apply it to your garment.</p></div>
         <div className="drawing-source-toolbar flex flex-wrap items-end gap-3 border-y border-white/10 py-3">
           {category === 'pocket' && <label className="grid min-w-0 gap-1.5 text-[11px] text-white/50">Asset type
           <MaterialSelect aria-label="Asset type" disabled={busy || category !== 'pocket'} value={category === 'pocket' ? detailType : category}
@@ -471,7 +471,7 @@ export function CustomAssetUpload(props: Props) {
         </section>}
         {error && <div role="alert" className="flex items-start gap-2 rounded-md border border-red-400/25 bg-red-400/10 p-3 text-xs text-red-200"><AlertCircle className="size-4 shrink-0"/><span className="min-w-0 break-words">{category === 'sleeve' ? `Rejected: ${error}` : error}</span></div>}
         <div className="drawing-dialog-footer flex flex-wrap justify-between gap-3 border-t border-white/10 pt-3">
-          <div className="flex gap-2"><button className={control} disabled={busy || !image || category === 'sleeve'} onClick={() => { invalidate(); setCropping(true); }}><Crop className="mr-1 inline size-3.5"/>Adjust Crop</button>
+          <div className="flex gap-2"><button className={control} disabled={busy || !image} onClick={() => { invalidate(); setCropping(true); }}><Crop className="mr-1 inline size-3.5"/>Adjust Crop</button>
             <button title="Reset crop" aria-label="Reset crop" className={control} disabled={busy || !image} onClick={() => { setCrop([0, 0, 1, 1]); invalidate(); }}><RotateCcw className="size-3.5"/></button></div>
           <div className="flex gap-2"><button className={control} onClick={() => { cancel(); setOpen(false); }}><X className="mr-1 inline size-3.5"/>Cancel</button>
             <button className={control} disabled={busy || !image || !!limited} onClick={() => process()}>{result || error || proposal ? 'Try again' : source === 'photo' ? 'Generate drawing' : 'Trace drawing'}</button>

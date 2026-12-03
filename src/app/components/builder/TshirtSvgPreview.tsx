@@ -35,6 +35,7 @@ import React, {
 import { resolveHemSettings, type TshirtHemStyles } from '../../data/tshirtHemStyles';
 import { fabricPartsFromLayers, resolvePartMaterial, type FabricPart, type FabricAssignments, type GarmentFabric } from '../../data/garmentFabrics';
 import { importedGarmentLayers } from '../../data/importedGarment';
+import { importedRegionPlan } from '../../data/importedRegionEdits';
 import { renderTexturedFabricSvg } from '../../lib/fabricRendering';
 import { getFabricScanAssetRevision, preloadFabricScanSurfaces } from '../../lib/fabricTextureScans';
 import { partTextureIntensity, type FabricTextureIntensity } from '../../data/fabricTextureIntensity';
@@ -271,7 +272,7 @@ function applyScaleFromPointerDelta(
 /** Selected layer + its handles render above all garment layers. */
 const SELECTED_LAYER_Z = 200;
 
-import { activeCustomAssets, customAssetTransforms } from '../../data/customAssets';
+import { activeCustomAssets, attachRegisteredParts, customAssetTransforms } from '../../data/customAssets';
 import { CustomAssetEditorOverlay } from './CustomAssetEditor';
 import { collarEditGeometry, type CollarManualEdits } from '../../data/customCollarEditing';
 import type { AssetUserTransform } from '../../data/customAssetEditing';
@@ -297,6 +298,8 @@ export interface TshirtSvgPreviewProps {
   onCustomAssetTransformChange?: (id: string, transform?: AssetUserTransform) => void;
   onCustomCollarEditsChange?: (id: string, edits?: CollarManualEdits) => void;
   onCustomAssetCanvasSizeChange?: (size: number) => void;
+  /** The finished native drawing before uploaded parts; uploads are fitted to exactly this. */
+  onRegistrationLayersChange?: (layers: ResolvedGarmentLayer[]) => void;
   garmentWash?: GarmentWash;
   showWash?: boolean;
   washTool?: WashTool;
@@ -822,8 +825,8 @@ function PreviewLayer({
         {highlightMarkup && <div aria-hidden="true" data-material-piece-highlight={layerId}
           className="pointer-events-none absolute inset-0 [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
           dangerouslySetInnerHTML={{ __html: highlightMarkup }} />}
-        {layer.constructionSvg && <div className="absolute inset-0"><InlineSvg raw={layer.constructionSvg} fill="#141414" fabricColor={fill} linework regions={regions} /></div>}
-        {layer.stitchSvg && <div className="absolute inset-0 [&_path]:[stroke:var(--imported-thread)] [&_path]:[stroke-width:var(--imported-thread-weight)] [&_path]:[stroke-linejoin:round]" style={{ '--imported-thread': layer.stitchColor ?? '#b09c72', '--imported-thread-weight': Math.max(0, (layer.stitchWeight ?? 1) - 1) * 20 } as CSSProperties}><InlineSvg raw={layer.stitchSvg} fill={layer.stitchColor ?? '#b09c72'} fabricColor={fill} linework /></div>}
+        {layer.constructionSvg && <div className="absolute inset-0"><InlineSvg paintMask={layer.constructionMask} raw={layer.constructionSvg} fill="#141414" fabricColor={fill} linework regions={regions} /></div>}
+        {layer.stitchSvg && <div className="absolute inset-0 [&_path]:[stroke:var(--imported-thread)] [&_path]:[stroke-width:var(--imported-thread-weight)] [&_path]:[stroke-linejoin:round]" style={{ '--imported-thread': layer.stitchColor ?? '#b09c72', '--imported-thread-weight': Math.max(0, (layer.stitchWeight ?? 1) - 1) * 20 } as CSSProperties}><InlineSvg paintMask={layer.stitchMask} raw={layer.stitchSvg} fill={layer.stitchColor ?? '#b09c72'} fabricColor={fill} linework /></div>}
       </div>
       </div>
     </div>
@@ -957,7 +960,7 @@ function expandPreviewLayers(
     expanded.push({
       id: layer.id,
       sourceLayer: layer,
-      transform: mergeTransform(layer.id, layerTransforms),
+      transform: mergeTransform(layer.transformLayerId ?? layer.id, layerTransforms),
       bbox: fullBbox,
     });
   }
@@ -1053,6 +1056,7 @@ function TshirtSvgPreviewView({
   onCustomAssetTransformChange,
   onCustomCollarEditsChange,
   onCustomAssetCanvasSizeChange,
+  onRegistrationLayersChange,
 }: TshirtSvgPreviewProps) {
   const previewInstance=useId();
   const inheritedTechnical=useTechnicalDrawing();
@@ -1093,6 +1097,7 @@ function TshirtSvgPreviewView({
   useEffect(() => { onCustomAssetCanvasSizeChange?.(canvasSize); }, [canvasSize, onCustomAssetCanvasSizeChange]);
   const customEditableIds = creationEditing && onCustomAssetTransformChange ? activeCustomAssets(customAssetState ?? {}, garmentType, fit ?? 'slim', detailView)
     .filter(item => item.definition.category !== 'pocket').map(item => item.definition.registration.layerId) : [];
+  const hasRegisteredParts=activeCustomAssets(customAssetState??{},garmentType,fit??'slim',detailView).some(item=>item.definition.category!=='pocket');
 
   const fabricColor = color || '#5C7FB6';
   const bodyColor = partColors?.base ?? fabricColor;
@@ -1144,7 +1149,11 @@ function TshirtSvgPreviewView({
   const usesDraftDimensions=tankTop||selection?.base==='studio-sweatpants:performance';
   const tankMeasurements=usesDraftDimensions?customAssetState?.measurements:undefined;
   const tankGrading=usesDraftDimensions?customAssetState?.measurementGrading:undefined;
-  const structuralCustomAssetState=useMemo(()=>customAssetState?{torsoCrop:customAssetState.torsoCrop,shoulderConstruction:customAssetState.shoulderConstruction,importedGarment:customAssetState.importedGarment,garmentDetails:customAssetState.garmentDetails,customAssets:customAssetState.customAssets,customAssetInstances:customAssetState.customAssetInstances,customSleevesLinked:customAssetState.customSleevesLinked,customAssetAspectLocked:customAssetState.customAssetAspectLocked,measurements:tankMeasurements,measurementGrading:tankGrading}:undefined,[tankMeasurements,tankGrading,customAssetState?.torsoCrop,customAssetState?.shoulderConstruction,customAssetState?.importedGarment,customAssetState?.garmentDetails,customAssetState?.customAssets,customAssetState?.customAssetInstances,customAssetState?.customSleevesLinked,customAssetState?.customAssetAspectLocked]);
+  const structuralCustomAssetState=useMemo(()=>customAssetState?{torsoCrop:customAssetState.torsoCrop,shoulderConstruction:customAssetState.shoulderConstruction,importedGarment:customAssetState.importedGarment,garmentDetails:customAssetState.garmentDetails,customAssets:customAssetState.customAssets,customAssetInstances:customAssetState.customAssetInstances,customSleevesLinked:customAssetState.customSleevesLinked,customAssetAspectLocked:customAssetState.customAssetAspectLocked,removedUploadPanels:customAssetState.removedUploadPanels,measurements:tankMeasurements,measurementGrading:tankGrading}:undefined,[tankMeasurements,tankGrading,customAssetState?.torsoCrop,customAssetState?.shoulderConstruction,customAssetState?.importedGarment,customAssetState?.garmentDetails,customAssetState?.customAssets,customAssetState?.customAssetInstances,customAssetState?.customSleevesLinked,customAssetState?.customAssetAspectLocked,customAssetState?.removedUploadPanels]);
+  // Native tees are cleaned first and registered uploads are attached to the finished drawing (see resolvedLayers).
+  const uploadedThread=tshirtStitching?.global?.color||stitchingColor||'#B0B0B0';
+  const attachPartsLast=nativeTshirt&&hasRegisteredParts;
+  const sourceCustomAssetState=useMemo(()=>attachPartsLast&&structuralCustomAssetState?{...structuralCustomAssetState,customAssetInstances:undefined}:structuralCustomAssetState,[attachPartsLast,structuralCustomAssetState]);
   const sourceResolvedLayers = useMemo(() => {if (!catalogueReady) return [];const result=resolveGarmentLayers({
         garmentType,
         view: detailView,
@@ -1160,10 +1169,10 @@ function TshirtSvgPreviewView({
         fit,
         customCollar,
         customCollars,
-        customAssetState:structuralCustomAssetState,
+        customAssetState:sourceCustomAssetState,
       });const joined=regularSleeveCleanup?withRegularConstruction(result):result;return joined;}, [catalogueReady,technical,regularSleeveCleanup,garmentType, detailView, selection, neckTrimColor, sleeveTrimColor, cuffTrimColor,
     pocketTrimColor, stitchingColor, partColors, structuralHemStyles, neckFinish, fit, customCollar,
-    customCollars, structuralCustomAssetState, collarContourRevision, garmentAssetRevision]);
+    customCollars, sourceCustomAssetState, collarContourRevision, garmentAssetRevision]);
   const preparedLayers=useMemo(()=>{
     return technical&&garmentType==='tshirt'&&!tankTop&&!customAssetState?.importedGarment?withTshirtSurfaceQuality(sourceResolvedLayers,fit,neckFinish,detailView,structuralHemStyles):sourceResolvedLayers;
   },[tankTop,technical,garmentType,customAssetState?.importedGarment,sourceResolvedLayers,fit,neckFinish,detailView,structuralHemStyles]);
@@ -1172,7 +1181,7 @@ function TshirtSvgPreviewView({
   const sleevePackVariant = nativeTshirt
     ? tshirtSleeveVariant(getGarmentAsset(selection?.['Sleeve length'] ?? '')?.displayName ?? '')
     : undefined;
-  const resolvedLayers=useMemo(()=>{
+  const nativeLayers=useMemo(()=>{
     if(tankTop)return preparedLayers;
     const selectedNeck=getGarmentAsset(selection?.Neck??'');
     const awaitsTrace=garmentType==='tshirt'&&!customAssetState?.importedGarment&&tshirtNeckPackKind(selectedNeck?.displayName??sourceResolvedLayers.find(l=>l.id==='neck')?.displayName??'')&&!sourceResolvedLayers.some(l=>l.svgRaw.includes('data-raster-neck="true"'));
@@ -1209,8 +1218,12 @@ function TshirtSvgPreviewView({
     return owned;
   },[tankTop,catalogueReady,technical,garmentType,nativeTshirt,sleevePackFit,sleevePackVariant,customAssetState?.importedGarment,preparedLayers,sourceResolvedLayers,fit,neckFinish,detailView,selection,tshirtHemStyles,customAssetState?.torsoCrop,bodyColor]);
   useLayoutEffect(() => {
-    if (nativeTshirt) lastReadyDrawing.current = resolvedLayers;
-  }, [nativeTshirt, resolvedLayers]);
+    if (nativeTshirt) lastReadyDrawing.current = nativeLayers;
+  }, [nativeTshirt, nativeLayers]);
+  useEffect(() => { onRegistrationLayersChange?.(nativeLayers); }, [nativeLayers, onRegistrationLayersChange]);
+  const resolvedLayers=useMemo(()=>attachPartsLast&&structuralCustomAssetState
+    ? attachRegisteredParts(nativeLayers,structuralCustomAssetState,garmentType,fit??'slim',detailView,tshirtHemStyles,uploadedThread):nativeLayers,
+    [attachPartsLast,nativeLayers,structuralCustomAssetState,garmentType,fit,detailView,tshirtHemStyles,uploadedThread]);
   useEffect(() => {
     if (tshirtSleeveAssetsReady(sleevePackFit, sleevePackVariant)) return;
     let active = true;
@@ -1275,6 +1288,10 @@ function TshirtSvgPreviewView({
   const constructionRegions = imported?.manifest[detailView === 'back' ? 'backView' : 'frontView']?.constructionRegions
     ?? (imported?.manifest.view === detailView ? imported.constructionRegions : undefined);
   const semanticRegionIds = new Set(constructionRegions?.regions.map(region => region.id));
+  // Pockets, cords and other sewn-on pieces of an imported garment move and resize like Builder parts.
+  const importedMovableIds = useMemo(() => imported && constructionRegions && onLayerTransformChange
+    ? (() => { const plan = importedRegionPlan(constructionRegions.regions, imported.removedRegions); return plan.movable.filter(region => !plan.attachedTo.has(region.id)).map(region => region.id); })() : [],
+  [imported, constructionRegions, onLayerTransformChange]);
   const semanticInkIds = new Set(imported?.parts.filter(part => part.structuralRole === 'source-ink').map(part => part.id));
   const fabricParts = useMemo(() => new Map(withPanellingFabricParts(fabricPartsFromLayers(imported
     ? [...importedGarmentLayers(imported, 'front'), ...importedGarmentLayers(imported, 'back')]
@@ -1530,7 +1547,7 @@ function TshirtSvgPreviewView({
       mode: GestureMode,
       scaleAnchor?: ScaleAnchor,
     ) => {
-      if (!creationEditing || !onLayerTransformChange) return;
+      if ((!creationEditing && !importedMovableIds.includes(layerId)) || !onLayerTransformChange) return;
       const layout = layerLayouts.find((entry) => entry.id === layerId);
       if (!layout?.bbox) return;
 
@@ -1567,7 +1584,7 @@ function TshirtSvgPreviewView({
       };
       e.currentTarget.setPointerCapture(e.pointerId);
     },
-    [creationEditing, layerLayouts, onLayerTransformChange],
+    [creationEditing, importedMovableIds, layerLayouts, onLayerTransformChange],
   );
 
   const handleLayerPointerDown = useCallback(
@@ -2141,7 +2158,7 @@ function TshirtSvgPreviewView({
         {renderPanellingOverlay?.(panellingGeometry)}
         {editable && !panellingEditor?.enabled
           ? hitTargets.map(({ id, sourceLayer, side, transform, alignOffset, bbox }) =>
-              bbox && !semanticRegionIds.has(id) && !semanticInkIds.has(id) && !overriddenTrimIds.has(id) && !customEditableIds.includes(id) ? (
+              bbox && (!semanticRegionIds.has(id) || importedMovableIds.includes(id)) && !semanticInkIds.has(id) && !overriddenTrimIds.has(id) && !customEditableIds.includes(id) ? (
                 <React.Fragment key={`hit-${id}`}>
                 <LayerHitTarget
                   surfaceHighlight={hoodieMaterialSelection}
@@ -2177,15 +2194,15 @@ function TshirtSvgPreviewView({
           : null}
 
         {editable && constructionRegions && <ConstructionRegionHitTargets
-          regions={constructionRegions.regions.filter(region => region.view === detailView)}
-          selectedId={selectedLayerId} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop} />}
+          regions={constructionRegions.regions.filter(region => region.view === detailView && !importedMovableIds.includes(region.id))}
+          selectedId={selectedLayerId} linkedIds={materialHighlightIds} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop} />}
 
         {editable&&onMaterialDrop&&semanticPanels?.filter(panel=>panel.seamIds.length>0).map(panel=><SeamPanelMaterialTarget key={panel.id} panel={panel} selected={selectedLayerId===panel.id} hovered={!selectedLayerId&&hoveredLayerId===panel.id} onHover={setHoveredLayerId} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop}/>)}
 
         {stitchEditor && stitchGeometry && focusedStitchRegion && <StitchRegionOverlay geometry={stitchGeometry}
           hems={tshirtHemStyles} editor={{ ...stitchEditor, region: focusedStitchRegion }} />}
 
-        {creationEditing && !washEditable && !labelEditor && !stitchEditor && !hemEditor && selectedLayout?.bbox && selectedLayerId && !semanticRegionIds.has(selectedLayerId) && !semanticInkIds.has(selectedLayerId) && !customEditableIds.includes(selectedLayerId) && selectedDisplayTransform ? (
+        {(creationEditing || Boolean(selectedLayerId && importedMovableIds.includes(selectedLayerId))) && !washEditable && !labelEditor && !stitchEditor && !hemEditor && selectedLayout?.bbox && selectedLayerId && (!semanticRegionIds.has(selectedLayerId) || importedMovableIds.includes(selectedLayerId)) && !semanticInkIds.has(selectedLayerId) && !customEditableIds.includes(selectedLayerId) && selectedDisplayTransform ? (
           <SelectionOutline
             bbox={selectedLayout.bbox}
             transform={selectedDisplayTransform}

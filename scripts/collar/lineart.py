@@ -98,20 +98,12 @@ def load_secrets() -> dict[str, str]:
     return values
 
 
-def gemini_key(secrets: dict[str, str]) -> str:
-    return secrets.get("GEMINI_API_KEY") or secrets.get("GOOGLE_API_KEY") or ""
-
-
 def openai_key(secrets: dict[str, str]) -> str:
     return secrets.get("OPENAI_API_KEY", "")
 
 
-def gemini_model(secrets: dict[str, str]) -> str:
-    return secrets.get("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
-
-
 def openai_model(secrets: dict[str, str]) -> str:
-    return secrets.get("OPENAI_IMAGE_MODEL", "gpt-image-1")
+    return secrets.get("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst")
 
 
 def _png_bytes(image: Image.Image) -> bytes:
@@ -125,7 +117,7 @@ def _decode_image_bytes(data: bytes) -> Image.Image:
 
 
 def prepare_reference(photo: Image.Image, size: int = 1024) -> Image.Image:
-    """Contain the photo on white so Gemini sees the entire collar."""
+    """Contain the photo on white so the image model sees the entire collar."""
     rgb = photo.convert("RGB")
     scale = min((size * 0.82) / max(rgb.width, 1), (size * 0.82) / max(rgb.height, 1), 1.0)
     fitted = rgb.resize(
@@ -278,133 +270,10 @@ def parse_collar_name(text: str) -> str:
     return raw[:1].upper() + raw[1:]
 
 
-def _gemini_error(raw: str) -> str:
-    try:
-        message = str((json.loads(raw).get("error") or {}).get("message") or raw)
-    except Exception:
-        message = raw
-    return message[:500]
-
-
-def _gemini_once(
-    photo: Image.Image,
-    api_key: str,
-    model: str,
-    prompt: str,
-    *,
-    image_response: bool = True,
-    timeout: int = 180,
-) -> tuple[Image.Image | None, str, str]:
-    config = {"responseModalities": ["TEXT", "IMAGE"]} if image_response else {}
-    payload = {
-        "contents": [{
-            "parts": [
-                {"text": prompt},
-                {"inline_data": {
-                    "mime_type": "image/png",
-                    "data": base64.b64encode(_png_bytes(photo)).decode("ascii"),
-                }},
-            ],
-        }],
-        "generationConfig": config,
-    }
-    request = urllib.request.Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            body = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        return None, "", _gemini_error(exc.read().decode("utf-8", errors="replace"))
-    except Exception as exc:
-        return None, "", str(exc)
-
-    image: Image.Image | None = None
-    texts: list[str] = []
-    for candidate in body.get("candidates") or []:
-        for part in (candidate.get("content") or {}).get("parts") or []:
-            inline = part.get("inlineData") or part.get("inline_data") or {}
-            if image is None and inline.get("data"):
-                try:
-                    image = _decode_image_bytes(base64.b64decode(inline["data"]))
-                except Exception as exc:
-                    return None, "", f"Could not decode Gemini image: {exc}"
-            if part.get("text"):
-                texts.append(str(part["text"]))
-    if image_response and image is None:
-        return None, "\n".join(texts), f"{model}: no image in response"
-    return image, "\n".join(texts), ""
-
-
-def name_collar_gemini(photo: Image.Image, api_key: str, model: str) -> str:
-    _image, text, _error = _gemini_once(
-        prepare_reference(photo), api_key, model, NAME_PROMPT,
-        image_response=False, timeout=60,
-    )
-    return parse_collar_name(text)
-
-
-def generate_lineart_gemini(
-    photo: Image.Image,
-    api_key: str,
-    model: str | None = None,
-    on_progress=None,
-) -> tuple[Image.Image, str]:
-    """Run three passes and return only a raster that passes validation."""
-    chosen_model = model or gemini_model(load_secrets())
-    reference = prepare_reference(photo)
-    best: tuple[Image.Image, float] | None = None
-    failures: list[str] = []
-    previous_failure = ""
-
-    for number in range(1, 4):
-        if on_progress:
-            on_progress(f"Drawing and checking the collar — pass {number}/3")
-        prompt = LINEART_PROMPT
-        if number > 1:
-            prompt = (
-                RETRY_PROMPT
-                + (f"\nPrevious validation failure: {previous_failure}\n" if previous_failure else "")
-                + "\n"
-                + LINEART_PROMPT
-            )
-        image, _text, error = _gemini_once(reference, api_key, chosen_model, prompt)
-        if image is None:
-            failures.append(error or "no image returned")
-            continue
-        valid, reasons, score = validate_lineart(image)
-        if not valid:
-            previous_failure = ", ".join(reasons)
-            failures.append(f"pass {number}: {previous_failure}")
-            continue
-        cleaned = clean_lineart(image)
-        cleaned_valid, cleaned_reasons, cleaned_score = validate_lineart(cleaned)
-        if not cleaned_valid:
-            previous_failure = ", ".join(cleaned_reasons)
-            failures.append(f"pass {number} after key cleanup: {previous_failure}")
-            continue
-        final_score = score + cleaned_score
-        if best is None or final_score > best[1]:
-            best = (cleaned, final_score)
-
-    if best is None:
-        detail = "; ".join(failures[-3:])
-        raise RuntimeError(
-            "Gemini did not produce a clean, complete collar drawing"
-            + (f": {detail}" if detail else "")
-        )
-
-    name = name_collar_gemini(photo, api_key, chosen_model)
-    return best[0], name
-
-
 def generate_lineart_openai(
     photo: Image.Image,
     api_key: str,
-    model: str = "gpt-image-1",
+    model: str = "gpt-image-2.6-sunburst",
 ) -> Image.Image:
     reference = prepare_reference(photo)
     png = _png_bytes(reference)

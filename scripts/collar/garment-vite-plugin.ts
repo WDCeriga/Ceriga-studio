@@ -35,7 +35,7 @@ function readBody(req: NodeJS.ReadableStream, limit = MAX_BODY): Promise<Buffer>
   })
 }
 
-type InputType = 'auto' | 'photo' | 'trace-only'
+type InputType = 'auto' | 'photo' | 'trace-only' | 'estimated-back'
 type Upload = { bytes: Buffer; inputType: InputType; view: 'front' | 'back' }
 
 function decodeUpload(raw: Buffer): Upload {
@@ -52,7 +52,7 @@ function decodeUpload(raw: Buffer): Upload {
   if (!bytes.length || bytes.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, '')) throw new Error('Invalid base64 image upload')
   if (bytes.length > 12 * 1024 * 1024) throw new Error('Image is too large (maximum 12 MB)')
   const inputType = payload.inputType === undefined ? 'auto' : payload.inputType
-  if (inputType !== 'auto' && inputType !== 'photo' && inputType !== 'trace-only') throw new Error('inputType must be auto, photo or trace-only')
+  if (inputType !== 'auto' && inputType !== 'photo' && inputType !== 'trace-only' && inputType !== 'estimated-back') throw new Error('inputType must be auto, photo or trace-only')
   const view = payload.requestedView === undefined ? 'front' : payload.requestedView
   if (view !== 'front' && view !== 'back') throw new Error('requestedView must be front or back')
   if (payload.backImageBase64 != null && payload.backImageBase64 !== '') {
@@ -84,7 +84,8 @@ function decodePhoto(raw: Buffer): Buffer {
 }
 
 export function garmentFromPhotoPlugin(): Plugin {
-  let reconstructing = false
+  // Front and back run side by side; anything more would overload the machine.
+  let reconstructing = 0
   return {
     name: 'garment-from-photo',
     configureServer(server) {
@@ -113,12 +114,14 @@ export function garmentFromPhotoPlugin(): Plugin {
 
         res.setHeader('Content-Type', detection ? 'application/json; charset=utf-8' : 'application/x-ndjson; charset=utf-8')
         res.setHeader('Cache-Control', 'no-store')
-        if (processing && reconstructing) {
+        if (processing && reconstructing >= 2) {
           res.statusCode = 409
           res.end(`${JSON.stringify({ type: 'error', error: 'Another garment is processing. Try again when it finishes.' })}\n`)
           return
         }
-        if (processing) reconstructing = true
+        if (processing) reconstructing++
+        let counted = processing
+        const finished = () => { if (counted) { counted = false; reconstructing-- } }
         let tmpDir = ''
         const fail = (error: string, status = 500) => {
           if (res.writableEnded || res.destroyed) return
@@ -133,7 +136,7 @@ export function garmentFromPhotoPlugin(): Plugin {
           tmpDir = await mkdtemp(path.join(server.config.root, '.garment-upload-'))
           const photoPath = path.join(tmpDir, segmentation ? 'trace-result.json' : 'photo.png')
           await writeFile(photoPath, bytes)
-          const env = { ...process.env, ...loadEnv(server.config.mode, server.config.root, '') }
+          const env = { ...process.env, ...loadEnv(server.config.mode, server.config.root, ''), CERIGA_AI_CACHE_DIR: path.join(server.config.root, 'node_modules/.cache/openai-uploads') }
           const localPython = path.join(server.config.root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
           const localPotrace = path.join(server.config.root, '.venv/tools/potrace-1.16.win64/potrace.exe')
           if (!env.POTRACE && !env.POTRACE_EXE && existsSync(localPotrace)) env.POTRACE = localPotrace
@@ -174,7 +177,7 @@ export function garmentFromPhotoPlugin(): Plugin {
           child.on('close', async (code) => {
             clearTimeout(timer)
             res.off('close', cancel)
-            if (processing) reconstructing = false
+            finished()
             if (tmpDir) await rm(tmpDir, { recursive: true, force: true }).catch(() => undefined)
             if (res.writableEnded || res.destroyed) return
             if (detection) {
@@ -204,7 +207,7 @@ export function garmentFromPhotoPlugin(): Plugin {
             res.end()
           })
         } catch (error) {
-          if (processing) reconstructing = false
+          finished()
           if (tmpDir) await rm(tmpDir, { recursive: true, force: true }).catch(() => undefined)
           const message = error instanceof Error ? error.message : 'Garment upload failed'
           fail(message, 400)

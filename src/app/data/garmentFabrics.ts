@@ -95,6 +95,12 @@ export function fabricPartsFromLayers(layers: ResolvedGarmentLayer[], garmentTyp
         ...(garmentType === 'tshirt' && layer.id === 'neck' ? { fallbackFromId: 'base' } : {}),
         ...layer.fabricRegion,
       });
+      // Panels inside an uploaded part are pieces of their own.
+      const owner = result.find(part => part.id === layer.id)!;
+      for (const [index, panel] of (layer.colourPanels ?? []).entries()) {
+        if (!result.some(part => part.id === panel.id)) result.push({ id: panel.id, label: panel.name ?? `${owner.label} panel ${index + 2}`,
+          role: owner.role, parentId: layer.id, interior: owner.interior, materialCategory: owner.materialCategory });
+      }
       continue;
     }
     const name = words(`${layer.id} ${layer.category}`);
@@ -147,7 +153,14 @@ export function fabricPartsFromLayers(layers: ResolvedGarmentLayer[], garmentTyp
   return result;
 }
 
-const groupLabel = (group: string) => (group.startsWith('pair:') ? group.split(':').slice(2).join(' ') || group.split(':')[1] : group).replace(/-/g, ' ').replace(/^./, letter => letter.toUpperCase());
+/** A short name for a linked group: "fabric:front-fabric-hood-fabric" reads as "Hood". */
+const groupLabel = (group: string) => {
+  const raw = (group.startsWith('pair:') ? group.split(':').slice(2).join(' ') || group.split(':')[1] : group.replace(/^(fabric|colour|color):/, ''))
+    .replace(/[-_:]+/g, ' ').trim();
+  const words = raw.split(/\s+/).filter((word, index, all) => !(index === 0 && /^(front|back)$/i.test(word) && all.length > 1));
+  const short = words.filter(word => !/^fabrics?$/i.test(word)).join(' ') || words.join(' ');
+  return short.replace(/^./, letter => letter.toUpperCase());
+};
 const copyState = (current?: FabricAssignments): FabricAssignments => ({
   ...current, assignments: { ...current?.assignments }, unlinkedGroups: [...(current?.unlinkedGroups ?? [])],
   ...(current?.categoryDefaults ? { categoryDefaults: { ...current.categoryDefaults } } : {}),

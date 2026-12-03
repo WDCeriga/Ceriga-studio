@@ -32,7 +32,7 @@ export function ImportedConstructionRegionReview({ value, view, selectedId, onSe
     return () => { selectionRequest.current++; };
   }, [value, view, selectedId, tool, newRegion]);
   const data = constructionRegionsForView(value, view);
-  if (!data) return <p>No construction regions for this view. The pristine trace is unchanged.</p>;
+  if (!data) return <p>No parts on this side yet.</p>;
   const regions = [...data.regions].filter(region => region.view === view).sort((a, b) => a.zIndex - b.zIndex);
   const selected = regions.find(region => region.id === selectedId);
   const seams = selectedId ? constructionSplitCandidates(data, selectedId) : [];
@@ -106,29 +106,27 @@ export function ImportedConstructionRegionReview({ value, view, selectedId, onSe
   const metadata = value.manifest[view === 'front' ? 'frontView' : 'backView'];
   const source = metadata?.sourceImage ?? value.sourceImages?.[view] ?? (view === value.manifest.view ? value.sourceImage : undefined);
   return <section aria-label="Construction regions review" className="space-y-3 text-xs">
-    <p>{metadata?.inference ? 'ESTIMATED BACK — review essential construction inferred from front geometry. These boundaries are not observed rear seams. Hidden rear details remain unknown.' : 'Review source-derived fabric regions beneath the unchanged construction ink. Low-confidence regions require visual review; no hidden back construction is invented.'}</p>
-    <div className="flex gap-3"><label><input type="checkbox" checked={overlay} onChange={event => setOverlay(event.target.checked)}/> Debug colour overlay</label><span>{regions.length} regions · {view} · {data.status}</span></div>
-    {data.warnings.length > 0 && <ul className="text-amber-200" aria-label="Construction warnings">{data.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
+    <p className="text-white/60">{metadata?.inference ? 'Back drawn from the front. Check the main parts.' : 'Click a part to fix it. The drawing’s lines never change.'}</p>
+    <div className="flex gap-3"><label><input type="checkbox" checked={overlay} onChange={event => setOverlay(event.target.checked)}/> Show part colours</label><span className="text-white/60">{regions.length} parts</span></div>
+    {data.warnings.length > 0 && <details><summary className="text-white/60">Notes ({data.warnings.length})</summary><ul className="text-amber-200" aria-label="Construction warnings">{data.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
     <fieldset className="space-y-2 rounded border border-white/20 p-3">
-      <legend className="font-semibold">Manual region correction</legend>
+      <legend className="font-semibold">Tools</legend>
       <div className="flex flex-wrap gap-2">
-        <button className={control} aria-pressed={tool === 'select'} onClick={() => { setTool('select'); setNewRegion(false); }}>Select regions</button>
-        <button className={control} aria-pressed={tool === 'paint'} onClick={() => setTool('paint')}>Paint into region</button>
-        <button className={control} aria-pressed={tool === 'erase'} disabled={newRegion || !selected || !canPaintConstructionRegion(selected)} onClick={() => setTool('erase')}>Erase from region</button>
-        <button className={control} aria-pressed={tool === 'fill'} disabled={selecting} onClick={() => setTool('fill')}>Select missed area</button>
-        <button className={control} aria-pressed={newRegion} onClick={() => { setNewRegion(true); setTool('paint'); }}>New colourable region</button>
+        <button className={control} aria-pressed={tool === 'select'} onClick={() => { setTool('select'); setNewRegion(false); }}>Select</button>
+        <button className={control} aria-pressed={tool === 'paint'} onClick={() => setTool('paint')}>Paint</button>
+        <button className={control} aria-pressed={tool === 'erase'} disabled={newRegion || !selected || !canPaintConstructionRegion(selected)} onClick={() => setTool('erase')}>Erase</button>
+        <button className={control} aria-pressed={tool === 'fill'} disabled={selecting} onClick={() => setTool('fill')}>Fill a gap</button>
+        <button className={control} aria-pressed={newRegion} onClick={() => { setNewRegion(true); setTool('paint'); }}>New part</button>
         <button className={control} disabled={!undo || undo.after !== value || undo.view !== view} onClick={() => {
           if (!undo || undo.after !== value || undo.view !== view) return;
           onChange(undo.before); onSelect(undo.selected); setHistory(previous => previous.slice(0, -1)); setError('');
-        }}>Undo correction</button>
+        }}>Undo</button>
       </div>
-      <p>Target: <strong>{newRegion ? regionName : selected?.label ?? 'Choose a region from the list'}</strong></p>
-      {newRegion && <label className="block">New region name<input aria-label="New region name" className={`${control} ml-2`} value={regionName} onChange={event => setRegionName(event.target.value)}/></label>}
-      {(tool === 'paint' || tool === 'erase') && <label className="flex items-center gap-2">Brush size<input aria-label="Brush size" type="range" min="4" max="120" step="2" value={diameter} onChange={event => setDiameter(Number(event.target.value))}/>{diameter}</label>}
-      <p>To repair a pocket crossing the hem: select the hem in the list, then paint over the wrongly assigned area. Paint transfers that area from the pocket; erase removes only the selected fill. Black construction lines and hardware stay protected.</p>
-      <p>For white fabric: select its existing region or choose New colourable region, then paint, or use Select missed area and click an enclosed white area. Check the preview before applying; if it leaks into the background, use a small brush. Confirm review, then colour the region in the builder.</p>
-      {selecting && <p role="status">Finding enclosed unassigned area…</p>}
-      {pendingArea && <div className="flex gap-2"><button className={control} onClick={() => commitPaint(pendingArea)}>Apply selected area</button><button className={control} onClick={() => setPendingArea('')}>Cancel area selection</button></div>}
+      <p>Editing: <strong>{newRegion ? regionName : selected?.label ?? 'pick a part'}</strong></p>
+      {newRegion && <label className="block">Name<input aria-label="New region name" className={`${control} ml-2`} value={regionName} onChange={event => setRegionName(event.target.value)}/></label>}
+      {(tool === 'paint' || tool === 'erase') && <label className="flex items-center gap-2">Brush<input aria-label="Brush size" type="range" min="4" max="120" step="2" value={diameter} onChange={event => setDiameter(Number(event.target.value))}/>{diameter}</label>}
+      {selecting && <p role="status">Finding the area…</p>}
+      {pendingArea && <div className="flex gap-2"><button className={control} onClick={() => commitPaint(pendingArea)}>Apply</button><button className={control} onClick={() => setPendingArea('')}>Cancel</button></div>}
     </fieldset>
     <div className="grid gap-4 md:grid-cols-2">
       <div className="space-y-2">
@@ -153,36 +151,34 @@ export function ImportedConstructionRegionReview({ value, view, selectedId, onSe
           </svg>
           <img src={`data:image/svg+xml,${encodeURIComponent(data.constructionInk)}`} alt={metadata?.inference ? 'Estimated essential construction lines' : 'Pristine traced construction ink'} data-construction-ink="immutable" className="pointer-events-none absolute inset-0 h-full w-full"/>
         </div>
-        <p>Hardware: {data.hardware.length} · Closures: {data.closures.length} · Separate stitching paths: {data.stitchingPaths.length}</p>
       </div>
       <div className="space-y-3">
         <ul aria-label="Construction region list" className="max-h-60 overflow-auto space-y-1">{regions.map((region, index) => <li key={region.id}>
           <button className={`${control} w-full text-left ${hovered === region.id || selectedId === region.id ? 'ring-2 ring-white/60' : ''}`} aria-pressed={selectedId === region.id}
             onMouseEnter={() => setHovered(region.id)} onMouseLeave={() => setHovered(null)} onFocus={() => setHovered(region.id)} onBlur={() => setHovered(null)} onClick={() => { setNewRegion(false); onSelect(region.id); }}>
             <span aria-hidden="true" style={{ color: palette[index % palette.length] }}>● </span>{region.label}<br/>
-            <span className="text-white/60">{region.semanticType} · {importedBuilderCategories[region.builderCategory]?.title} · {region.geometrySource === 'manual' ? `Manual boundary${data.status === 'needs-review' ? ' · review required' : ''}` : `${Math.round(region.confidence * 100)}% confidence`}{!region.editableIndependently || region.decorative ? ' · Not editable' : ''}</span>
+            <span className="text-white/60">{importedBuilderCategories[region.builderCategory]?.title}{region.geometrySource === 'manual' ? ' · drawn by you' : region.confidence < .6 ? ' · unsure' : ''}</span>
           </button>
         </li>)}</ul>
-        {selected ? <fieldset className="space-y-2" key={selected.id}><legend className="font-semibold">Correct selected region</legend>
-          <label className="block">Region name<input aria-label="Region name" className={`${control} w-full`} defaultValue={selected.label} key={`${selected.id}:${selected.label}`} onBlur={event => { if (event.target.value !== selected.label) patch({ label: event.target.value.trim() }); }}/></label>
-          <label className="block">Semantic type<select aria-label="Semantic type" className={`${control} w-full`} value={selected.semanticType} onChange={event => { const semanticType = event.target.value as typeof selected.semanticType; patch({ semanticType, builderCategory: constructionRegionCategory(semanticType) }); }}>{importedRegionTypes.map(type => <option key={type} value={type}>{type}</option>)}</select></label>
-          <label className="block">Builder category<select aria-label="Builder category" className={`${control} w-full`} value={selected.builderCategory} onChange={event => patch({ builderCategory: event.target.value as typeof selected.builderCategory })}>{Object.entries(importedBuilderCategories).map(([category, definition]) => <option key={category} value={category}>{definition.title} ({category})</option>)}</select></label>
-          <label className="block"><input type="checkbox" checked={selected.editableIndependently} onChange={event => patch({ editableIndependently: event.target.checked })}/> Independently editable</label>
-          <label className="block"><input type="checkbox" checked={Boolean(selected.decorative)} onChange={event => patch({ decorative: event.target.checked })}/> Decorative / not fabric</label>
+        {selected ? <fieldset className="space-y-2" key={selected.id}><legend className="font-semibold">{selected.label}</legend>
+          <label className="block">Name<input aria-label="Region name" className={`${control} w-full`} defaultValue={selected.label} key={`${selected.id}:${selected.label}`} onBlur={event => { if (event.target.value !== selected.label) patch({ label: event.target.value.trim() }); }}/></label>
+          <label className="block">Type<select aria-label="Semantic type" className={`${control} w-full`} value={selected.semanticType} onChange={event => { const semanticType = event.target.value as typeof selected.semanticType; patch({ semanticType, builderCategory: constructionRegionCategory(semanticType) }); }}>{importedRegionTypes.map(type => <option key={type} value={type}>{type}</option>)}</select></label>
+          <label className="block">Section<select aria-label="Builder category" className={`${control} w-full`} value={selected.builderCategory} onChange={event => patch({ builderCategory: event.target.value as typeof selected.builderCategory })}>{Object.entries(importedBuilderCategories).map(([category, definition]) => <option key={category} value={category}>{definition.title} ({category})</option>)}</select></label>
+          <label className="block"><input type="checkbox" checked={selected.editableIndependently} onChange={event => patch({ editableIndependently: event.target.checked })}/> Colour on its own</label>
+          <label className="block"><input type="checkbox" checked={Boolean(selected.decorative)} onChange={event => patch({ decorative: event.target.checked })}/> Trim, not fabric</label>
           <label className="block">Colour group<input aria-label="Colour group" className={`${control} w-full`} key={`colour:${selected.id}:${selected.colourGroupId}`} defaultValue={selected.colourGroupId} onBlur={event => patch({ colourGroupId: event.target.value.trim() || `colour:${selected.id}` })}/></label>
           <label className="block">Fabric group<input aria-label="Fabric group" className={`${control} w-full`} key={`fabric:${selected.id}:${selected.fabricGroupId}`} defaultValue={selected.fabricGroupId} onBlur={event => patch({ fabricGroupId: event.target.value.trim() || `fabric:${selected.id}` })}/></label>
-          <label className="block">Second region<select aria-label="Second region" className={`${control} w-full`} value={other?.id ?? ''} onChange={event => setOtherId(event.target.value)}><option value="">Choose region</option>{regions.filter(region => region.id !== selected.id).map(region => <option key={region.id} value={region.id}>{region.label}</option>)}</select></label>
-          <div className="flex flex-wrap gap-2"><button className={control} disabled={!other} onClick={() => apply(() => mergeConstructionRegions(value, view, selected.id, other!.id))}>Merge regions</button>
-            <button className={control} disabled={!other} onClick={() => apply(() => linkConstructionRegions(value, view, selected.id, other!.id))}>Link symmetrical pair</button>
-            <button className={control} disabled={!selected.mirroredPairId} onClick={() => apply(() => linkConstructionRegions(value, view, selected.id, null))}>Unlink pair</button></div>
-          <label className="block">Evidenced seam<select aria-label="Evidenced seam" className={`${control} w-full`} value={selectedSeam?.id ?? ''} onChange={event => setSeamId(event.target.value)}><option value="">Choose local seam candidate</option>{seams.map(seam => <option key={seam.id} value={seam.id}>{seam.label}</option>)}</select></label>
-          <button className={control} disabled={!selectedSeam} onClick={() => apply(() => splitConstructionRegion(value, view, selected.id, selectedSeam!.id))}>Split along selected seam</button>
-          {!seams.length && <p>No source-evidenced split candidate. Use manual correction above to paint a reviewed boundary instead.</p>}
-        </fieldset> : <p>Select a region in the drawing or list to correct it.</p>}
+          <label className="block">Pair with<select aria-label="Second region" className={`${control} w-full`} value={other?.id ?? ''} onChange={event => setOtherId(event.target.value)}><option value="">Choose a part</option>{regions.filter(region => region.id !== selected.id).map(region => <option key={region.id} value={region.id}>{region.label}</option>)}</select></label>
+          <div className="flex flex-wrap gap-2"><button className={control} disabled={!other} onClick={() => apply(() => mergeConstructionRegions(value, view, selected.id, other!.id))}>Merge</button>
+            <button className={control} disabled={!other} onClick={() => apply(() => linkConstructionRegions(value, view, selected.id, other!.id))}>Link as pair</button>
+            <button className={control} disabled={!selected.mirroredPairId} onClick={() => apply(() => linkConstructionRegions(value, view, selected.id, null))}>Unlink</button></div>
+          <label className="block">Seam<select aria-label="Evidenced seam" className={`${control} w-full`} value={selectedSeam?.id ?? ''} onChange={event => setSeamId(event.target.value)}><option value="">Choose a seam</option>{seams.map(seam => <option key={seam.id} value={seam.id}>{seam.label}</option>)}</select></label>
+          <button className={control} disabled={!selectedSeam} onClick={() => apply(() => splitConstructionRegion(value, view, selected.id, selectedSeam!.id))}>Split</button>
+          {!seams.length && <p className="text-white/60">No seam to split on. Paint it instead.</p>}
+        </fieldset> : <p className="text-white/60">Pick a part in the drawing or list.</p>}
       </div>
     </div>
     {error && <p role="alert" className="text-red-300">{error}</p>}
-    <button className={control} disabled={!regions.length || selecting || Boolean(pendingArea) || stroke.length > 0} onClick={() => { if (apply(() => reviewConstructionRegions(value, view))) onReviewed?.(); }}>Confirm construction region review</button>
-    <p>Confirmation records review, not extra confidence. Accept the garment separately after reviewing each segmented view.</p>
+    <button className={control} disabled={!regions.length || selecting || Boolean(pendingArea) || stroke.length > 0} onClick={() => { if (apply(() => reviewConstructionRegions(value, view))) onReviewed?.(); }}>Done</button>
   </section>;
 }

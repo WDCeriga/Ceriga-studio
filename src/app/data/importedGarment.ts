@@ -4,7 +4,9 @@ import type { GarmentDetail } from './garmentDetails';
 import { constructionRegionSvg, constructionRegionsForView, isConstructionInk, normalizeConstructionRegions, type ConstructionRegions } from './importedConstructionRegions';
 export type { ConstructionCandidate, ConstructionRegion, ConstructionRegions, ConstructionSeam } from './importedConstructionRegions';
 import { deriveImportedMeasurementSchema } from './importedGarmentMeasurements';
-import { importedNeckBackingLayer } from './importedGarmentNeckBacking';
+import { importedBodyPart, importedNeckBackingLayer, isInsidePart } from './importedGarmentNeckBacking';
+import { lighterInteriorColour } from './interiorColour';
+import { hostedRegionSvg, importedHostedPaths, importedInkCutMask, importedInkKeepMask, importedRegionPlan } from './importedRegionEdits';
 import { importedColourPanels, importedColourParts } from './importedGarmentColourPanels';
 
 export type ImportedGarmentView = 'front' | 'back';
@@ -84,7 +86,7 @@ export interface ImportedViewMetadata {
   /** Explicit user-requested geometry estimate, never an observed/source-backed view. */
   inference?: {
     kind: 'estimated-back';
-    method: 'conservative-outline-v1' | 'essential-construction-v2' | 'structured-front-v3';
+    method: 'conservative-outline-v1' | 'essential-construction-v2' | 'structured-front-v3' | 'ai-front-v1';
     structure?: import('./importedGarmentBackStructure').BackStructureReport;
     basedOnView: 'front';
     notice: string;
@@ -208,12 +210,15 @@ export interface ImportedGarment {
   proposedBoundaries?: ImportedRegion[];
   detailLayers?: ImportedConstructionDetail[];
   hiddenDetailGroups?: string[];
+  /** Construction regions taken off in the Builder; their area goes to the panel beside them. */
+  removedRegions?: string[];
   revision?: number;
   reviewed?: boolean;
   stitches?: ImportedStitchSettings;
   stitchOverrides?: Record<string, Partial<ImportedStitchSettings>>;
   calibration?: { partId: string; axis: 'width' | 'height'; millimetres: number };
   measurementCalibration?: ImportedMeasurementCalibration;
+  measurementGuidePlacements?:Partial<Record<ImportedGarmentView,Record<string,{points:ImportedPoint[];geometryKey:string}>>>;
   measurementCalibrations?: Partial<Record<ImportedGarmentView, ImportedMeasurementCalibration>>;
   /** User-supplied size specifications in millimetres, independent of photo calibration. */
   sizeMeasurements?: ImportedSizeMeasurements;
@@ -234,28 +239,46 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
   const zips = importedZipClosures(garment, view).filter(zip => zip.status === 'reviewed');
   const converted = new Set(details.filter(detail => (detail.view ?? 'front') === view && !detail.hidden && detail.type === 'zip').map(detail => detail.importedClosureId));
   const panels = importedColourPanels(garment);
-  const regions = constructionRegionsForView(garment, view)?.regions.filter(region => region.view === view) ?? [];
+  const allRegions = constructionRegionsForView(garment, view)?.regions ?? [];
+  const regions = allRegions.filter(region => region.view === view);
+  const plan = importedRegionPlan(allRegions, garment.removedRegions);
+  const maskKey = `${garment.provenance.garmentVersion}-${view}-${[...plan.removed].sort().join('.')}`.replace(/[^\w-]/g, '');
+  const stitchCut = importedInkCutMask(plan, regions, `imported-ink-${maskKey}`);
+  const topOrder = Math.max(0, ...garment.parts.map(part => part.layerOrder));
+  const inkPart = garment.parts.find(part => part.view === view && isConstructionInk(part));
   const fabricRegions = new Map(regions.filter(region => {
     const part = garment.parts.find(part => part.view === view && part.id === region.id);
     return part?.colorable && !isConstructionInk(part) && !isImportedHardware(part) && !region.decorative &&
-      !['button', 'rivet', 'zip', 'label', 'decoration', 'drawstring'].includes(region.semanticType) && !['label', 'decoration', 'drawstring'].includes(part.semanticType);
+      // Sewn-on patches are fabric like a pocket; woven labels stay as drawn.
+      !['button', 'rivet', 'zip', 'label', 'drawstring'].includes(region.semanticType) && !['label', 'drawstring'].includes(part.semanticType);
   }).map(region => [region.id, region]));
-  const layers: ResolvedGarmentLayer[] = garment.parts.filter(part => part.view === view).map(part => {
+  const bodyPart = importedBodyPart(garment, view);
+  // The inside of a hood or a lining follows the body in its lighter shade until it is given its own colour.
+  const insideColour = (part: ImportedPart) => bodyPart && part.id !== bodyPart.id && !colors?.[part.id] && part.color === bodyPart.color && isInsidePart(part)
+    ? lighterInteriorColour(importedPartColor(bodyPart, colors)) : undefined;
+  const layers: ResolvedGarmentLayer[] = garment.parts.filter(part => part.view === view && !plan.removed.has(part.id)).map(part => {
     const stitches = { visible: true, color: '#b09c72', weight: 1, ...garment.stitches, ...garment.stitchOverrides?.[part.id] };
     const region = fabricRegions.get(part.id);
     const editableRegion = !isConstructionInk(part) && part.colorable && regions.find(region => region.id === part.id);
     const linkedFabricGroup = region?.fabricGroupId && [...fabricRegions.values()].some(other => other.id !== region.id && other.fabricGroupId === region.fabricGroupId);
+    const hosted = editableRegion ? importedHostedPaths(plan, regions, part.id) : [];
+    const movable = plan.movable.find(item => item.id === part.id);
+    const ink = isConstructionInk(part) ? importedInkCutMask(plan, regions, `imported-ink-${maskKey}`)
+      : movable && inkPart?.constructionSvg ? importedInkKeepMask(plan, movable, `imported-piece-${maskKey}-${part.id.replace(/[^\w-]/g, '')}`) : undefined;
     return {
       id: part.id, assetId: `${garment.provenance.garmentVersion}:${part.id}`, category: part.semanticType,
-      displayName: part.name, svgRaw: isConstructionInk(part) ? maskImportedZipInk(part.svg, zips) : editableRegion ? constructionRegionSvg(editableRegion.path) : part.svg, kind: 'solid', zIndex: part.layerOrder,
-      tint: isConstructionInk(part) ? undefined : part.colorable ? importedPartColor(part, colors) : part.color,
+      displayName: part.name, svgRaw: isConstructionInk(part) ? maskImportedZipInk(part.svg, zips) : editableRegion ? hosted.length ? hostedRegionSvg(editableRegion.path, hosted) : constructionRegionSvg(editableRegion.path) : part.svg, kind: 'solid', zIndex: movable ? topOrder + (plan.attachedTo.has(part.id) ? 2 : 1) : part.layerOrder, ...(plan.attachedTo.has(part.id) ? { transformLayerId: plan.attachedTo.get(part.id) } : {}),
+      tint: isConstructionInk(part) ? undefined : part.colorable ? insideColour(part) ?? importedPartColor(part, colors) : part.color,
       ...(region ? { fabricRegion: { role: region.semanticType,
         ...(part.estimatedFromPartId ? { defaultFromId: part.estimatedFromPartId } : {}),
         ...(linkedFabricGroup ? { group: region.fabricGroupId } : {}),
         ...(['lining', 'inner'].includes(region.semanticType) || /\binner\b/.test((part.structuralRole ?? '').replace(/[_-]/g, ' ')) ? { interior: true } : {}),
       } } : {}),
       colourPanels: isConstructionInk(part) ? [] : panels.filter(panel => panel.partId === part.id).map(panel => ({ id: panel.id, svgRaw: panel.svg, tint: colors?.[panel.id] ?? importedPartColor(part, colors) })),
-      constructionSvg: isConstructionInk(part) && part.constructionSvg ? maskImportedZipInk(part.constructionSvg, zips) : part.constructionSvg, stitchSvg: stitches.visible ? part.stitchSvg : undefined,
+      constructionSvg: isConstructionInk(part) && part.constructionSvg ? maskImportedZipInk(part.constructionSvg, zips)
+        : movable && inkPart?.constructionSvg && ink ? maskImportedZipInk(inkPart.constructionSvg, zips) : part.constructionSvg,
+      ...(ink ? { constructionMask: ink } : {}),
+      ...(!movable && part.stitchSvg && stitchCut ? { stitchMask: stitchCut.replace(/imported-ink-/g, `imported-stitch-${part.id.replace(/[^\w-]/g, '')}-`) } : {}), stitchSvg: stitches.visible ? part.stitchSvg : undefined,
       stitchColor: stitches.color, stitchWeight: stitches.weight,
       washable: part.structuralRole !== 'source-ink' && ((garment.manifest[part.view === 'front' ? 'frontView' : 'backView']?.processingMode ?? garment.processingMode) !== 'trace-only' || Boolean(constructionRegionsForView(garment, part.view)?.regions.some(region => region.id === part.id && region.editableIndependently && !region.decorative))) && !isImportedHardware(part) && !['label', 'decoration', 'drawstring'].includes(part.semanticType),
     };
@@ -269,7 +292,7 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
   const backing = importedNeckBackingLayer(garment, view, colors);
   if (backing) layers.unshift(backing);
   const detailOrder = Math.max(0, ...garment.parts.map(part => part.layerOrder)) + 1;
-  return layers.concat((garment.detailLayers ?? []).filter(detail => detail.view === view && !garment.hiddenDetailGroups?.includes(`${detail.builderCategory}:${detail.userFacingName}`)).map((detail, index) => {
+  return layers.concat((garment.detailLayers ?? []).filter(detail => detail.view === view && !plan.removed.has(detail.partId) && !garment.hiddenDetailGroups?.includes(`${detail.builderCategory}:${detail.userFacingName}`)).map((detail, index) => {
     const stitches = { visible: true, color: '#b09c72', weight: 1, ...garment.stitches, ...garment.stitchOverrides?.[detail.partId], ...garment.stitchOverrides?.[detail.id] };
     return { id: detail.id, assetId: `${garment.provenance.garmentVersion}:${detail.id}`, category: 'construction-detail',
       displayName: detail.name, svgRaw: detail.constructionSvg, kind: 'detail' as const, tint: '#141414', washable: false,
@@ -362,14 +385,14 @@ function constructionRole(part: ImportedPart): string {
   return part.structuralRole?.replace(/\b(front|back|left|right)[-_ ]?/g, '') || part.semanticType;
 }
 
-function categoryForPart(part: ImportedPart): keyof typeof importedBuilderCategories {
+export function categoryForPart(part: ImportedPart): keyof typeof importedBuilderCategories {
   if (isImportedHardware(part)) return part.semanticType === 'zip' ? 'pockets-zips' : 'trims-details';
-  const role = constructionRole(part);
+  const role = ['collar','neckband','hood','sleeve','cuff','hem','pocket','flap','fly','zip','button','rivet','label','decoration','belt-loop','drawstring'].includes(part.semanticType)?part.semanticType:constructionRole(part);
   if (['neck', 'neckband', 'collar', 'hood'].includes(role)) return 'neck-hood';
   if (role === 'sleeve') return 'sleeves';
   if (['cuff', 'hem'].includes(role)) return 'hem-cuffs';
-  if (['pocket', 'zip', 'fly', 'placket'].includes(role)) return 'pockets-zips';
-  if (['button', 'rivet', 'label', 'decoration', 'belt-loop'].includes(role)) return 'trims-details';
+  if (['pocket', 'flap', 'zip', 'fly', 'placket'].includes(role)) return 'pockets-zips';
+  if (['button', 'rivet', 'label', 'decoration', 'belt-loop','drawstring'].includes(role)) return 'trims-details';
   return part.colorable ? 'fabric-colour' : 'custom-details';
 }
 
@@ -384,13 +407,13 @@ export function normalizeImportedGarment(garment: ImportedGarment): ImportedGarm
     const region = constructionByView[part.view]?.regions.find(region => region.id === part.id && region.view === part.view);
     return { ...part,
       layerKind: part.layerKind ?? (part.structural ? 'structural' : 'detail'),
-      builderCategory: region?.builderCategory ?? part.builderCategory ?? categoryForPart(part),
+      builderCategory: (isImportedHardware(part)||['neck','collar','neckband','hood','sleeve','cuff','hem','pocket','flap','fly','zip','button','rivet','label','decoration','belt-loop','drawstring'].includes(constructionRole(part))||['collar','neckband','hood','sleeve','cuff','hem','pocket','flap','fly','zip','button','rivet','label','decoration','belt-loop','drawstring'].includes(region?.semanticType??part.semanticType))?categoryForPart({...part,semanticType:region?.semanticType??part.semanticType}):region?.builderCategory ?? part.builderCategory ?? categoryForPart(part),
       colourGroup: region?.colourGroupId ?? part.colourGroup ?? (part.editableIndependently ? part.id : `${constructionRole(part)}:${part.material}`),
       ...(region ? { name: region.label, userFacingName: region.label, semanticType: region.semanticType,
         svg: region.editableIndependently && !region.decorative ? constructionRegionSvg(region.path) : part.svg,
         fabricGroup: region.fabricGroupId, symmetryPartner: region.mirroredPairId, attachmentTo: region.parentRegionId,
         editableIndependently: region.editableIndependently, layerOrder: region.zIndex,
-        colorable: region.editableIndependently && !region.decorative && !['decoration', 'label'].includes(region.semanticType),
+        colorable: region.editableIndependently && !region.decorative && region.semanticType !== 'label',
         ...(isImportedHardware({ ...part, semanticType: region.semanticType }) ? { layerKind: 'detail' as const, structural: false } : {}) } : {}),
     } satisfies ImportedPart;
   });
@@ -449,9 +472,12 @@ function normalizedGarmentClassification(value: string): string {
 
 /** Replace only the requested view. Existing other-view IDs, edits, colours and source evidence survive unchanged. */
 export function mergeImportedGarmentView(existing: ImportedGarment, incoming: ImportedGarment, view: ImportedGarmentView): ImportedGarment {
-  existing = normalizeImportedGarment(existing);
+  existing = normalizeImportedGarment({...existing,measurementGuidePlacements:{...existing.measurementGuidePlacements,[view]:undefined}});
   incoming = normalizeImportedGarment(incoming);
-  if (existing.processingMode !== 'trace-only' && incoming.processingMode !== 'trace-only' &&
+  // A back drawn from the front is the same garment by definition, whatever name the drawing step gave it.
+  const estimated = incoming.manifest[view === 'front' ? 'frontView' : 'backView']?.inference?.kind === 'estimated-back';
+  if (estimated) incoming = { ...incoming, manifest: { ...incoming.manifest, garmentType: existing.manifest.garmentType } };
+  if (!estimated && existing.processingMode !== 'trace-only' && incoming.processingMode !== 'trace-only' &&
     normalizedGarmentClassification(existing.manifest.garmentType) !== normalizedGarmentClassification(incoming.manifest.garmentType))
     throw new Error('Cannot merge views with mismatched garment classification.');
   if (!hasImportedGarmentView(incoming, view)) throw new Error(`The import does not contain reconstructed ${view} geometry.`);

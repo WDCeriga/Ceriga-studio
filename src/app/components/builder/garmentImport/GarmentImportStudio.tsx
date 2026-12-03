@@ -1,0 +1,303 @@
+import { createContext, useContext, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import { ArrowRight, Check, Download, ImagePlus, PenLine, RotateCcw, ScanLine, Sparkles, Upload, Wand2, X } from 'lucide-react';
+import { extractPrints, makePrintReady, type ExtractedPrint } from '../../../lib/printExtraction';
+import { Dialog, DialogContent, DialogTitle } from '../../ui/dialog';
+import { canAcceptImportedConstruction, importedBuilderCategories, type ImportedGarment, type ImportedInputType } from '../../../data/importedGarment';
+import { constructionRegionsForView, reviewConstructionRegions } from '../../../data/importedConstructionRegions';
+import { ImportedConstructionRegionReview } from '../ImportedConstructionRegionReview';
+import { useGarmentImport } from './useGarmentImport';
+import './garment-import.css';
+
+type View = 'front' | 'back';
+type Stage = 'upload' | 'reading' | 'check';
+export type ImportMode = 'garment' | 'design';
+/** A print cut out of an uploaded image. Kept prints go onto the garment as editable artwork. */
+/** dpi is at the print's estimated size on the garment; rebuilt means it was redrawn from its flat colours at print size. */
+export type FoundPrint = ExtractedPrint & { view: View; keep: boolean; dpi?: number; widthCm?: number; rebuilt?: boolean };
+/** colour is the main fabric colour read from the upload's front. */
+export type AcceptedImport = { prints: FoundPrint[]; colour?: string };
+
+type ImportFlow = {
+  enabled: boolean;
+  mode: ImportMode;
+  prints: FoundPrint[];
+  findingPrints: boolean;
+  togglePrint: (view: View, id: string) => void;
+  stage: Stage;
+  value?: ImportedGarment;
+  view: View;
+  onView: (view: View) => void;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  preview: string;
+  progress: string;
+  error: string;
+  imageType: ImportedInputType;
+  setImageType: (type: ImportedInputType) => void;
+  choose: (file: File) => void;
+  chooseView: (file: File, view: View) => void;
+  drawBack: () => void;
+  canDrawBack: boolean;
+  cancel: () => void;
+  restart: () => void;
+  accept: () => void;
+  fixing: View | null;
+  setFixing: (view: View | null) => void;
+  onChange: (value: ImportedGarment) => void;
+};
+
+const ImportFlowContext = createContext<ImportFlow | null>(null);
+export const useImportFlow = () => useContext(ImportFlowContext);
+
+const sides: View[] = ['front', 'back'];
+const hasView = (value: ImportedGarment | undefined, view: View) => Boolean(value?.parts.some(part => part.view === view));
+const garmentName = (value: ImportedGarment) => {
+  const type = value.manifest.garmentType.replace(/[-_]/g, ' ');
+  return type.charAt(0).toUpperCase() + type.slice(1);
+};
+
+/** Reading steps, worked out from the server's progress labels. */
+function readingStep(progress: string) {
+  if (/part|region|neck|sleeve|pocket|hem|classif|rout/i.test(progress)) return 2;
+  if (/trac|raster|key|svg|vector|draw|line|outline|clean/i.test(progress)) return 1;
+  return 0;
+}
+
+export function GarmentImportProvider({ enabled, mode = 'garment', value, view, onView, selectedId, onSelect, onChange, onReplace, onAccept, children }: {
+  enabled: boolean;
+  /** 'design': a finished design becoming a tech pack. Same steps, design wording. */
+  mode?: ImportMode;
+  value?: ImportedGarment;
+  view: View;
+  onView: (view: View) => void;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onChange: (value: ImportedGarment) => void;
+  onReplace: () => void;
+  onAccept: (value: ImportedGarment, extras: AcceptedImport) => void;
+  children: ReactNode;
+}) {
+  const [preview, setPreview] = useState('');
+  const [prints, setPrints] = useState<FoundPrint[]>([]);
+  const [findingPrints, setFindingPrints] = useState(0);
+  const [fabricColour, setFabricColour] = useState<Partial<Record<View, string>>>({});
+  // Prints are cut from the original image on this device while the garment is being read.
+  // Only design uploads: in a photo, linings, shadows and hardware read as false prints.
+  const findPrints = (file: File, side: View) => {
+    if (mode !== 'design') return;
+    setPrints(previous => previous.filter(print => print.view !== side));
+    setFindingPrints(count => count + 1);
+    // Then each one is made print-ready: flat-colour art is redrawn at 300 DPI for its size on the garment.
+    void extractPrints(file, { onFabric: hex => setFabricColour(previous => ({ ...previous, [side]: hex })) }).then(found => Promise.all(found.map(async print => {
+      const ready = await makePrintReady(print).catch(() => null);
+      return { ...print, ...(ready ? { dataUrl: ready.dataUrl, width: ready.width, height: ready.height, dpi: ready.dpi, widthCm: ready.widthCm, rebuilt: ready.rebuilt } : {}),
+        id: `${side}-${print.id}`, view: side, keep: true };
+    }))).then(ready => setPrints(previous => [...previous.filter(print => print.view !== side), ...ready]))
+      .catch(() => undefined).finally(() => setFindingPrints(count => count - 1));
+  };
+  const [imageType, setImageType] = useState<ImportedInputType>('auto');
+  const [fixing, setFixing] = useState<View | null>(null);
+  const flow = useGarmentImport({ value, view, onChange, onReplace, onSelect,
+    onUploaded: result => { if (!hasView(result, view)) onView(hasView(result, 'front') ? 'front' : 'back'); } });
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  const showPreview = (file: File) => setPreview(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(file); });
+  const stage: Stage = flow.busy ? 'reading' : value && hasView(value, 'front') || value && hasView(value, 'back') ? 'check' : 'upload';
+  const context = useMemo<ImportFlow>(() => ({
+    enabled, mode, prints, findingPrints: findingPrints > 0,
+    togglePrint: (side, id) => setPrints(previous => previous.map(print => print.view === side && print.id === id ? { ...print, keep: !print.keep } : print)),
+    stage, value, view, onView, selectedId, onSelect, preview, progress: flow.progress, error: flow.error, imageType, setImageType,
+    choose: file => { showPreview(file); setPrints([]); setFabricColour({}); findPrints(file, 'front'); void flow.upload({ file, frontType: imageType }); },
+    chooseView: (file, side) => { showPreview(file); onView(side); findPrints(file, side); void flow.upload({ file, appendView: side, frontType: imageType }); },
+    drawBack: () => { setPreview(''); onView('back'); flow.drawBack(); },
+    canDrawBack: flow.canDrawBack,
+    cancel: flow.cancel,
+    restart: () => { flow.cancel(); flow.setError(''); setPreview(''); setPrints([]); setFabricColour({}); onSelect(null); onView('front'); onReplace(); },
+    accept: () => {
+      if (!value || !canAcceptImportedConstruction(value)) return;
+      // Looking at the garment and choosing to use it is the review.
+      let reviewed = value;
+      for (const side of sides) if (constructionRegionsForView(reviewed, side)?.status === 'needs-review') reviewed = reviewConstructionRegions(reviewed, side);
+      onAccept({ ...reviewed, accepted: true, reviewed: true }, { prints: prints.filter(print => print.keep && hasView(reviewed, print.view)), colour: fabricColour.front ?? fabricColour.back });
+    },
+    fixing, setFixing, onChange,
+  }), [enabled, mode, prints, fabricColour, findingPrints, stage, value, view, onView, selectedId, onSelect, preview, flow, imageType, fixing, onChange, onReplace, onAccept]);
+  return <ImportFlowContext.Provider value={context}>{children}</ImportFlowContext.Provider>;
+}
+
+function useDrop(onFile: (file: File) => void) {
+  const [over, setOver] = useState(false);
+  return { over, handlers: {
+    onDragOver: (event: DragEvent) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setOver(true); } },
+    onDragLeave: (event: DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(false); },
+    onDrop: (event: DragEvent) => { event.preventDefault(); setOver(false); const file = event.dataTransfer.files?.[0]; if (file) onFile(file); },
+  } };
+}
+
+const READING = ['Reading', 'Tracing', 'Finding parts'];
+
+/** The canvas while a garment comes in: a drop zone, then the image being read, then the garment itself. */
+export function GarmentImportCanvas({ children }: { children: ReactNode }) {
+  const flow = useImportFlow()!;
+  const drop = useDrop(flow.choose);
+  if (flow.stage === 'upload') return <div className="gi-canvas" {...drop.handlers}>
+    <label className="gi-drop" data-over={drop.over || undefined}>
+      <span className="gi-drop-art" aria-hidden="true"><GarmentGlyph/></span>
+      <strong>{flow.mode === 'design' ? 'Drop your design here' : 'Drop a garment here'}</strong>
+      <small>{flow.mode === 'design' ? 'Mockup, flat or photo · PNG, JPG, WebP' : 'Photo or flat drawing · PNG, JPG, WebP'}</small>
+      <span className="gi-drop-button"><Upload size={15} aria-hidden="true"/>Choose image</span>
+      <input aria-label="Upload whole garment" className="sr-only" type="file" accept="image/png,image/jpeg,image/webp"
+        onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.choose(file); }}/>
+    </label>
+    {flow.error && <p className="gi-canvas-error" role="alert">{flow.error}</p>}
+  </div>;
+  if (flow.stage === 'reading') {
+    const step = readingStep(flow.progress);
+    return <div className="gi-canvas" aria-busy="true">
+      <figure className="gi-reading" data-step={step}>
+        {flow.preview ? <img src={flow.preview} alt="Garment being read"/> : <span className="gi-reading-blank"><GarmentGlyph/></span>}
+        <span className="gi-scan" aria-hidden="true"/>
+        <span className="gi-grid" aria-hidden="true"/>
+        <span className="gi-corners" aria-hidden="true"><i/><i/><i/><i/></span>
+      </figure>
+      <ol className="gi-reading-steps" aria-label="Reading progress">{READING.map((label, index) =>
+        <li key={label} data-state={index < step ? 'done' : index === step ? 'now' : 'next'}>
+          <span aria-hidden="true">{index < step ? <Check size={11} strokeWidth={3}/> : null}</span>{label}
+        </li>)}</ol>
+      <p className="sr-only" role="status">{flow.progress}</p>
+    </div>;
+  }
+  // Checking: the garment sits on the canvas as it will in the Builder. A missing view gets its own drop zone.
+  if (!hasView(flow.value, flow.view)) return <MissingView/>;
+  return <div className="gi-canvas gi-canvas-garment">{children}</div>;
+}
+
+function MissingView() {
+  const flow = useImportFlow()!;
+  const side = flow.view;
+  const drop = useDrop(file => flow.chooseView(file, side));
+  return <div className="gi-canvas" {...drop.handlers}>
+    <label className="gi-drop gi-drop-small" data-over={drop.over || undefined}>
+      <span className="gi-drop-art" aria-hidden="true"><GarmentGlyph back={side === 'back'}/></span>
+      <strong>Add the {side}</strong>
+      <small>Drop a {side} photo or drawing</small>
+      <span className="gi-drop-button"><Upload size={15} aria-hidden="true"/>Choose image</span>
+      <input aria-label={`Upload ${side} reference`} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp"
+        onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.chooseView(file, side); }}/>
+    </label>
+    {side === 'back' && flow.canDrawBack && <button type="button" className="gi-ghost" onClick={flow.drawBack}><Wand2 size={14} aria-hidden="true"/>Or draw it from the front</button>}
+  </div>;
+}
+
+/** The right panel while importing. Same page list look as every Builder section. */
+export function GarmentImportPanel() {
+  const flow = useImportFlow()!;
+  const value = flow.value;
+  const steps = ['Upload', 'Read', 'Check'];
+  const design = flow.mode === 'design';
+  const current = flow.stage === 'upload' ? 0 : flow.stage === 'reading' ? 1 : 2;
+  return <nav className="section-pages gi-panel" aria-label={design ? 'Design to tech pack' : 'Import garment'}>
+    <header className="section-pages-heading"><span>{design ? 'Design to tech pack' : 'Import garment'}</span><h2>{flow.stage === 'upload' ? 'Upload' : flow.stage === 'reading' ? 'Reading…' : 'Check it'}</h2></header>
+    <ol className="gi-steps" aria-label="Import steps">{steps.map((step, index) =>
+      <li key={step} data-state={index < current ? 'done' : index === current ? 'now' : 'next'}>{step}</li>)}</ol>
+    {flow.stage === 'upload' && <>
+      <ul>
+        <li><label className="gi-row"><span className="section-page-icon"><ImagePlus size={20} strokeWidth={1.7}/></span>
+          <span className="section-page-text"><strong>Choose image</strong><small>{design ? 'Front of your design' : 'Front of the garment'}</small></span>
+          <input aria-label="Choose garment image" className="sr-only" type="file" accept="image/png,image/jpeg,image/webp"
+            onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.choose(file); }}/></label></li>
+      </ul>
+      <div className="gi-field"><span>Image is a</span>
+        <div className="gi-segment" role="radiogroup" aria-label="Image type">{([['auto', 'Auto'], ['photo', 'Photo'], ['trace-only', 'Drawing']] as const).map(([id, label]) =>
+          <button key={id} type="button" role="radio" aria-checked={flow.imageType === id} onClick={() => flow.setImageType(id)}>{label}</button>)}</div>
+      </div>
+      <p className="gi-tip"><Sparkles size={13} aria-hidden="true"/>{design ? 'We read the parts and pull out your prints.' : 'Flat, front-on images work best.'}</p>
+    </>}
+    {flow.stage === 'reading' && <>
+      <p className="gi-tip">{flow.progress || 'Reading the image'}</p>
+      <footer className="gi-footer"><button type="button" className="gi-secondary" onClick={flow.cancel}><X size={15} aria-hidden="true"/>Cancel</button></footer>
+    </>}
+    {flow.stage === 'check' && value && <CheckPanel value={value}/>}
+    {flow.error && flow.stage !== 'upload' && <p className="gi-error" role="alert">{flow.error}</p>}
+    {value && flow.fixing && <Dialog open onOpenChange={open => { if (!open) flow.setFixing(null); }}>
+      <DialogContent className="gi-fix-dialog sm:max-w-5xl"><DialogTitle>Fix parts · {flow.fixing === "front" ? "Front" : "Back"}</DialogTitle>
+        <ImportedConstructionRegionReview value={value} view={flow.fixing} selectedId={flow.selectedId} onSelect={flow.onSelect} onChange={flow.onChange} onReviewed={() => flow.setFixing(null)}/>
+      </DialogContent></Dialog>}
+  </nav>;
+}
+
+function CheckPanel({ value }: { value: ImportedGarment }) {
+  const flow = useImportFlow()!;
+  const regions = constructionRegionsForView(value, flow.view)?.regions.filter(region => region.view === flow.view && !region.decorative) ?? [];
+  // One row per section; a left and right pair shows once.
+  const groups = Object.entries(regions.reduce<Record<string, { label: string; ids: string[] }[]>>((all, region) => {
+    const title = importedBuilderCategories[region.builderCategory as keyof typeof importedBuilderCategories]?.title ?? region.builderCategory;
+    const label = region.label.replace(/^(left|right)\s+/i, '').replace(/^./, letter => letter.toUpperCase());
+    const items = (all[title] ??= []), match = items.find(item => item.label === label);
+    if (match) match.ids.push(region.id); else items.push({ label, ids: [region.id] });
+    return all;
+  }, {}));
+  const estimate = value.manifest.backView?.inference;
+  const ready = canAcceptImportedConstruction(value);
+  return <>
+    <div className="gi-found">
+      <span className="gi-found-type"><ScanLine size={14} aria-hidden="true"/>{garmentName(value)}</span>
+      {sides.map(side => <button key={side} type="button" className="gi-side" aria-pressed={flow.view === side} data-missing={!hasView(value, side) || undefined} onClick={() => flow.onView(side)}>
+        {hasView(value, side) ? <Check size={12} strokeWidth={3} aria-hidden="true"/> : <span className="gi-dot" aria-hidden="true"/>}{side === 'front' ? 'Front' : 'Back'}{side === 'back' && estimate ? ' · drawn' : ''}
+      </button>)}
+    </div>
+    {hasView(value, flow.view) ? <>
+      {groups.length > 0 && <section className="gi-parts" aria-label="Parts found">
+        <h3>{regions.length} parts found</h3>
+        {groups.map(([title, items]) => <div key={title} className="gi-part-group">
+          <span>{title}</span>
+          <div>{items.map(item => { const on = item.ids.includes(flow.selectedId ?? ''); return <button key={item.label} type="button" aria-pressed={on}
+            onClick={() => flow.onSelect(on ? null : item.ids[0])}>{item.label}{item.ids.length > 1 && <small>×{item.ids.length}</small>}</button>; })}</div>
+        </div>)}
+      </section>}
+      <PrintsFound/>
+      <ul className="gi-actions">
+        {regions.length > 0 && <li><button type="button" onClick={() => flow.setFixing(flow.view)}><span className="section-page-icon"><PenLine size={18} strokeWidth={1.7}/></span>
+          <span className="section-page-text"><strong>Fix parts</strong><small>Rename, merge or repaint</small></span></button></li>}
+        {flow.view === 'back' && estimate && flow.canDrawBack && <li><button type="button" onClick={flow.drawBack}><span className="section-page-icon"><Wand2 size={18} strokeWidth={1.7}/></span>
+          <span className="section-page-text"><strong>Redraw the back</strong><small>Drawn from the front</small></span></button></li>}
+        <li><label className="gi-row"><span className="section-page-icon"><ImagePlus size={18} strokeWidth={1.7}/></span>
+          <span className="section-page-text"><strong>Replace {flow.view}</strong><small>Use another image</small></span>
+          <input aria-label={`Replace ${flow.view} image`} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp"
+            onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.chooseView(file, flow.view); }}/></label></li>
+      </ul>
+    </> : <p className="gi-tip">No {flow.view} yet. Add one on the canvas{flow.view === 'back' ? ', or skip it' : ''}.</p>}
+    <footer className="gi-footer">
+      <button type="button" className="gi-secondary" onClick={flow.restart}><RotateCcw size={14} aria-hidden="true"/>Start again</button>
+      <button type="button" className="gi-primary" disabled={!ready} onClick={flow.accept}>{flow.mode === 'design' ? 'Start tech pack' : 'Use this garment'}<ArrowRight size={16} aria-hidden="true"/></button>
+    </footer>
+  </>;
+}
+
+/** Prints cut out of the upload. Kept ones land on the garment as artwork; each can be saved as a PNG. */
+function PrintsFound() {
+  const flow = useImportFlow()!;
+  const here = flow.prints.filter(print => print.view === flow.view);
+  if (!here.length && !flow.findingPrints) return null;
+  const kept = here.filter(print => print.keep).length;
+  return <section className="gi-prints" aria-label="Prints found">
+    <h3>{flow.findingPrints && !here.length ? 'Finding prints…' : `${here.length} ${here.length === 1 ? 'print' : 'prints'} found`}{here.length > 0 && <small>{kept} kept</small>}</h3>
+    {here.length > 0 && <ul>{here.map(print => <li key={print.id} data-keep={print.keep || undefined}>
+      <button type="button" className="gi-print" aria-pressed={print.keep} aria-label={`${print.keep ? 'Drop' : 'Keep'} print ${print.width} by ${print.height}`} onClick={() => flow.togglePrint(print.view, print.id)}>
+        <img src={print.dataUrl} alt=""/>
+        <span className="gi-print-check" aria-hidden="true">{print.keep && <Check size={10} strokeWidth={3}/>}</span>
+      </button>
+      <a className="gi-print-save" href={print.dataUrl} download={`print-${print.view}-${print.width}x${print.height}.png`} aria-label="Download PNG"><Download size={12} aria-hidden="true"/></a>
+      <small data-low={print.dpi !== undefined && print.dpi < 150 || undefined} title={print.dpi !== undefined && print.dpi < 150 ? 'Low resolution. Upload the original for a sharp print.' : `${print.width}×${print.height} px`}>{print.dpi !== undefined ? `${print.dpi} DPI` : `${print.width}×${print.height}`}</small>
+    </li>)}</ul>}
+    {here.some(print => print.dpi !== undefined && print.dpi < 150) && <p className="gi-tip" data-warn="">Some prints are low resolution. Upload the originals in Artwork.</p>}
+    {here.length > 0 && <p className="gi-tip">Kept prints go on the garment. You can move or swap them in Artwork.</p>}
+  </section>;
+}
+
+function GarmentGlyph({ back = false }: { back?: boolean }) {
+  return <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
+    <path d="M23 9 12 14 5 31l8 4 4-9v29h30V26l4 9 8-4-7-17-11-5c-1 4-5 7-9 7s-8-3-9-7Z"/>
+    {!back && <path d="M23 9c1 4 5 7 9 7s8-3 9-7" opacity=".5"/>}
+    <path d="M17 49h30" opacity=".35" strokeDasharray="2 3"/>
+  </svg>;
+}

@@ -38,9 +38,33 @@
 .ceriga-builder-shell.ceriga-builder-shell .canvas-dock > .artwork-view-toggle:hover:not(:disabled) { background: var(--cx-fill); color: var(--cx-ink); }
 .ceriga-builder-shell.ceriga-builder-shell .canvas-dock > .artwork-view-toggle[aria-pressed='true'] { background: var(--cx-ink); color: #fff; }
 .ceriga-builder-shell.ceriga-builder-shell .canvas-dock > .artwork-view-toggle:disabled { color: #b5b5b2; cursor: not-allowed; }
-/* Tool-options strip (e.g. brush size/opacity) sits just above the canvas dock, centred, never beside it. */
-.ceriga-builder-shell.ceriga-builder-shell .print-canvas-footer > .draw-quick-settings { position: absolute !important; left: 50% !important; right: auto !important; bottom: 72px !important; top: auto !important;
-  transform: translateX(-50%) !important; z-index: 29; margin: 0; padding: 4px 10px; border: 0 !important; border-radius: var(--cx-r-float); background: var(--cx-raised); box-shadow: var(--cx-shadow-float); }
+/* Keep brush options beside the garment, clear of its hem and the bottom dock. */
+.ceriga-builder-shell.ceriga-builder-shell .print-design-canvas > .draw-quick-settings { position: absolute !important; left: auto !important; right: 16px !important; bottom: auto !important; top: 80px !important;
+  transform: none !important; display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 12px; width: 156px; max-width: calc(100% - 32px); z-index: 29; margin: 0; padding: 12px; border: 0 !important; border-radius: var(--cx-r-float); background: var(--cx-raised); box-shadow: var(--cx-shadow-float); }
+.ceriga-builder-shell.ceriga-builder-shell .print-design-canvas > .draw-quick-settings { width: 176px; gap: 10px; padding: 12px 12px 10px; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-tool-name { display: block; max-width: none; margin: 0 0 2px; font-size: 11px; font-weight: 500; line-height: 16px; color: var(--builder-ui-text); }
+/* Size: label left, dot and value right. */
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-size-trigger { display: flex; align-items: center; gap: 6px; min-width: 0; height: 26px; margin: 0 -6px; width: calc(100% + 12px); padding: 0 6px; border-radius: 6px; font-size: 11px; color: var(--builder-ui-secondary); background: transparent; justify-content: flex-start; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-size-trigger > span { flex: 1; text-align: left; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-size-trigger > i { max-width: 12px; max-height: 12px; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-size-trigger strong { min-width: 34px; text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-size-trigger:hover { background: var(--builder-ui-soft); }
+/* Opacity: label and value on one line, slider underneath. */
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 6px; column-gap: 6px; font-size: 11px; color: var(--builder-ui-secondary); }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control > span { grid-column: 1; grid-row: 1; flex-basis: auto; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control > .studio-slider-value { grid-column: 2; grid-row: 1; gap: 2px; height: 22px !important; margin-right: -6px; padding: 0 6px !important; border-color: transparent !important; border-radius: 6px; background: transparent; box-shadow: none; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control > .studio-slider-value:hover { background: var(--builder-ui-soft); }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control > .studio-slider-value:focus-within { background: white; border-color: var(--builder-ui-focus) !important; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control .studio-slider-value > input[type=number] { flex: 0 0 24px !important; width: 24px !important; height: 20px !important; padding: 0 !important; font-size: 11px; line-height: 20px; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control .studio-slider-value > small { align-self: center; margin-top: 2px; font-size: 9px; line-height: 20px; color: var(--builder-ui-muted); }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-size-trigger small { font-size: 9px; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control > input[type=range] { grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; height: 14px; margin: 0; padding: 0; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control > input[type=range]::-webkit-slider-runnable-track { height: 2px; border-radius: 2px; background: #e4e4e1; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control > input[type=range]::-moz-range-track { height: 2px; border-radius: 2px; background: #e4e4e1; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control > input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5px; border: 2px solid white; border-radius: 50%; background: var(--builder-ui-text); box-shadow: 0 0 0 1px rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.12); }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control > input[type=range]::-moz-range-thumb { width: 8px; height: 8px; border: 2px solid white; border-radius: 50%; background: var(--builder-ui-text); box-shadow: 0 0 0 1px rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.12); }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control > input[type=range]:focus-visible { outline: none; }
+.ceriga-builder-shell .print-design-canvas > .draw-quick-settings .draw-opacity-control > input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--builder-ui-focus, #a3a3a3); }
 
 /* Fit grid now hosts the shared VisualOptionGrid: neutralise the legacy grid/button styling around it. */
 .ceriga-builder-shell.ceriga-builder-shell .builder-fit-grid.cx { display: block; grid-template-columns: none; gap: 0; border: 0; padding: 0; background: none; }

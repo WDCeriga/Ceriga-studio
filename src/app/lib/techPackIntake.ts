@@ -1,8 +1,37 @@
 import {getSupabase,isSupabaseConfigured} from './supabaseClient';
 import {testReviewPdf} from './testTechPackReview';
-import {MAX_TECH_PACK_BYTES,answerKey,answersAwaitingReview,readyToSubmit,reviewAnswerLocally,type TechPackDraft} from '../../../shared/techPackIntake';
+import {MAX_TECH_PACK_BYTES,answerKey,answersAwaitingReview,parseTechPackAnalysis,readyToSubmit,reviewAnswerLocally,type TechPackAnalysis,type TechPackDraft} from '../../../shared/techPackIntake';
+import {findingAnswerKey} from '../../../shared/techPackSuggestions';
 
-export type StoredTechPack={draft:TechPackDraft;file:Blob;attachmentFiles?:Record<string,Blob>};
+/**
+ * Where the check runs:
+ *  'ai-local'  the dev server has OPENAI_API_KEY (scripts/tech-pack-vite-plugin.ts). Results stay on this device.
+ *  'ai-remote' Supabase is configured: the tech-pack-intake function checks with OpenAI and receives submissions.
+ *  'test'      neither: PDF text is checked on this device with rules.
+ */
+export type TechPackCheckMode='ai-local'|'ai-remote'|'test';
+let localAi:Promise<boolean>|null=null;
+function localAiAvailable(){
+  if(!import.meta.env.DEV||isSupabaseConfigured)return Promise.resolve(false);
+  localAi??=fetch('/api/tech-pack/status').then(r=>r.ok?r.json():{ai:false}).then(body=>Boolean(body.ai)).catch(()=>false);
+  return localAi;
+}
+export async function techPackCheckMode():Promise<TechPackCheckMode>{
+  return await localAiAvailable()?'ai-local':isSupabaseConfigured?'ai-remote':'test';
+}
+async function base64(file:Blob){
+  const bytes=new Uint8Array(await file.arrayBuffer());let out='';
+  for(let i=0;i<bytes.length;i+=0x8000)out+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  return btoa(out);
+}
+async function localAiRequest(action:'analyse'|'review',body:Record<string,unknown>){
+  const response=await fetch('/api/tech-pack/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error??'The AI check could not be completed. Please retry.');
+  return result;
+}
+
+export type StoredTechPack={draft:TechPackDraft;file:Blob;attachmentFiles?:Record<string,Blob>;printFiles?:Record<string,Blob>};
 function database():Promise<IDBDatabase>{
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open('ceriga-tech-pack-intake',1);
@@ -67,8 +96,23 @@ export async function uploadTechPack(draft:TechPackDraft,file:Blob){
   const {error}=await db.from('tech_pack_requests').insert({id:draft.id,user_id:user.id,filename:draft.filename,storage_path:path,purpose:draft.purpose});
   if(error)throw new Error('The uploaded file could not be linked to your request. Please retry.');
 }
-export async function analyseUploadedTechPack(_draft:TechPackDraft,file:Blob){
-  return {analysis:await testReviewPdf(file,{purpose:_draft.purpose}),remote:false};
+export async function analyseUploadedTechPack(draft:TechPackDraft,file:Blob):Promise<{analysis:TechPackAnalysis;remote:boolean}>{
+  const mode=await techPackCheckMode();
+  if(mode==='ai-local'){
+    const result=await localAiRequest('analyse',{pdfBase64:await base64(file),filename:draft.filename,purpose:draft.purpose});
+    return {analysis:parseTechPackAnalysis(result.analysis),remote:false};
+  }
+  if(mode==='ai-remote'){
+    try{
+      await uploadTechPack(draft,file);
+      const result=await invoke({id:draft.id,action:'analyse'});
+      return {analysis:parseTechPackAnalysis(result.analysis),remote:true};
+    }catch(error){
+      // Until the function and its tables are deployed, keep the flow usable with the on-device check.
+      if(!(error instanceof Error)||!/not (?:configured|set up)/i.test(error.message))throw error;
+    }
+  }
+  return {analysis:await testReviewPdf(file,{purpose:draft.purpose}),remote:false};
 }
 /**
  * Checks every answer that changed since its last check. Test mode uses the rule-based check on this device;
@@ -79,20 +123,51 @@ export async function reviewTechPackAnswers(draft:TechPackDraft):Promise<TechPac
   if(!pending.length)return draft.answers;
   if(draft.analysis?.mode==='test'){
     const answers={...draft.answers};
-    for(const {style,finding,answer} of pending)answers[answerKey(style.id,finding.id)]={...answer,review:{...reviewAnswerLocally(finding.id,answer),checkedText:answer.text,checkedChoice:answer.choice}};
+    for(const {style,finding,answer} of pending){
+      const repeated=(answer.review?.followUpCount??(answer.review?.status==='needs_more'?1:0))>=1;
+      const verdict=repeated?{status:'ok' as const,followUp:'',cerigaToConfirm:true}:reviewAnswerLocally(finding.id,answer);
+      answers[findingAnswerKey(style.id,finding)]={...answer,review:{...verdict,followUpCount:repeated||verdict.status==='needs_more'?1:0,checkedText:answer.text,checkedChoice:answer.choice}};
+    }
     return answers;
   }
-  const result=await invoke({id:draft.id,action:'review',answers:draft.answers});
+  const result=draft.remote?await invoke({id:draft.id,action:'review',answers:draft.answers}):await localAiRequest('review',{analysis:draft.analysis,answers:draft.answers});
   if(!result.answers||typeof result.answers!=='object')throw new Error('Your answers could not be checked. Please retry.');
   return result.answers as TechPackDraft['answers'];
 }
-export async function submitTechPack(draft:TechPackDraft,file:Blob){
+/** Kept prints go to the request's private folder next to the PDF. Returns the prints with their storage paths. */
+async function uploadPrints(draft:TechPackDraft,files:Record<string,Blob>){
+  const kept=(draft.prints??[]).filter(p=>p.kept);
+  if(!kept.length)return [];
+  const db=getSupabase();
+  const {data:{user}}=await db.auth.getUser();
+  if(!user)throw new Error('Sign in to send your prints.');
+  const out=[];
+  for(const print of kept){
+    const blob=files[print.id];
+    if(!blob)throw new Error(`${print.filename} is missing on this device. Remove it or add it again.`);
+    const ext=print.mime==='image/jpeg'?'jpg':print.mime==='image/webp'?'webp':'png';
+    const path=`${user.id}/${draft.id}/prints/${print.id}.${ext}`;
+    const {error}=await db.storage.from('tech-packs').upload(path,blob,{contentType:print.mime,upsert:true});
+    if(error)throw new Error(`${print.filename} could not be uploaded. Please try again.`);
+    let svgPath:string|undefined;
+    if(print.svgId&&files[print.svgId]){
+      svgPath=`${user.id}/${draft.id}/prints/${print.id}.svg`;
+      const {error:svgError}=await db.storage.from('tech-packs').upload(svgPath,files[print.svgId],{contentType:'image/svg+xml',upsert:true});
+      if(svgError)throw new Error(`${print.filename} (vector) could not be uploaded. Please try again.`);
+    }
+    out.push({...print,path,svgPath});
+  }
+  return out;
+}
+export async function submitTechPack(draft:TechPackDraft,file:Blob,printFiles:Record<string,Blob>={}){
   if(!draft.analysis||!readyToSubmit(draft)||!draft.consent||!draft.contactName.trim()||!/^\S+@\S+\.\S+$/.test(draft.email))throw new Error('Review every requirement and confirm your contact details first.');
-  if(draft.analysis.mode==='test')return new Date().toISOString();
+  // Test mode and local AI testing keep the submission on this device.
+  if(draft.analysis.mode==='test'||!draft.remote)return new Date().toISOString();
   if(draft.attachments?.length)throw new Error('Supporting-file delivery is not connected yet. Your PDF, images and review remain saved on this device.');
   if(!isSupabaseConfigured)throw new Error('Submission to Ceriga is not connected yet. Your completed review is saved on this device.');
   await uploadTechPack(draft,file);
-  const result=await invoke({...draft,action:'submit'});
+  const prints=await uploadPrints(draft,printFiles);
+  const result=await invoke({...draft,prints,action:'submit'});
   if(typeof result.submittedAt!=='string')throw new Error('Submission could not be confirmed. Please retry.');
   return result.submittedAt as string;
 }

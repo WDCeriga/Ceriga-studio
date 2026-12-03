@@ -19,7 +19,7 @@ function trace(context: CanvasRenderingContext2D, ink = false) {
   const pixels = context.getImageData(0, 0, size, size).data;
   const values = new Uint8Array(size * size);
   for (let index = 0; index < values.length; index++) values[index] = pixels[index * 4 + 3] > 127 ? 1 : 0;
-  const outline = contours().size([size, size]).thresholds([.5])(values)[0];
+  const outline = contours().size([size, size]).thresholds([.5])(values as unknown as number[])[0];
   const path = outline.coordinates.map(polygon => polygon.map(ring => `M${ring.map(([pointX, pointY]) => `${(pointX * 20).toFixed(1)},${((size - pointY) * 20).toFixed(1)}`).join('L')}Z`).join('')).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 2048 2048"><g transform="translate(0,2048) scale(0.1,-0.1)" fill="${ink ? '#141414' : '#000000'}" stroke="none" fill-rule="evenodd"><path d="${path}"/></g></svg>`;
 }
@@ -39,7 +39,7 @@ function constructionGeometry(context: CanvasRenderingContext2D) {
   const pixels = context.getImageData(0, 0, size, size).data;
   const values = new Uint8Array(size * size);
   for (let index = 0; index < values.length; index++) values[index] = pixels[index * 4 + 3] > 127 ? 1 : 0;
-  const polygons = contours().size([size, size]).thresholds([.5])(values)[0].coordinates;
+  const polygons = contours().size([size, size]).thresholds([.5])(values as unknown as number[])[0].coordinates;
   if (polygons.length !== 1 || polygons[0].length !== 1) throw new Error('A construction piece must remain continuous, without invented holes.');
   const outline = polygons[0][0].map(([horizontal, vertical]): Point => [horizontal / size, vertical / size]);
   const canvas = document.createElement('canvas');

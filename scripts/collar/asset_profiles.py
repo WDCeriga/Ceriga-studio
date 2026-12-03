@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import io
+import re
+import base64
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 import collar_from_photo as collar
@@ -25,10 +27,14 @@ def validate_svg(svg: str) -> None:
     if len(svg) > 4_000_000 or len(paths) > 5000:
         raise ValueError("Trace contains excessive background or detail")
     for element in root.iter():
-        if element.tag not in {f"{{http://www.w3.org/2000/svg}}{tag}" for tag in ("svg", "g", "path", "title", "desc", "metadata")}:
+        if element.tag not in {f"{{http://www.w3.org/2000/svg}}{tag}" for tag in ("svg", "g", "path", "title", "desc", "metadata", "defs", "mask", "rect")}:
             raise ValueError("Trace contains unsupported SVG content")
-        if any(name.lower().startswith("on") or "href" in name.lower() or "url(" in value.lower() for name, value in element.attrib.items()):
-            raise ValueError("Trace contains external or active content")
+        for name,value in element.attrib.items():
+            if name.lower().startswith("on") or "href" in name.lower():
+                raise ValueError("Trace contains external or active content")
+            if "url(" in value.lower():
+                if name != "mask" or value != "url(#custom-sleeve-contact)" or root.find(".//{http://www.w3.org/2000/svg}mask[@id='custom-sleeve-contact']") is None:
+                    raise ValueError("Trace contains external or active content")
 
 
 def validate_render(svg: str) -> None:
@@ -66,15 +72,48 @@ def masks(drawing: Image.Image, category: str) -> tuple[np.ndarray, np.ndarray]:
         raise ValueError(f"Multiple {category} boundaries found. Crop to one part.")
     rows, columns = np.where(largest)
     area = (rows.max() - rows.min() + 1) * (columns.max() - columns.min() + 1)
-    if area > ink.size * .85:
+    # A normalized sleeve is cropped to itself on purpose.
+    if area > ink.size * .85 and not drawing.info.get("registrationLandmarks"):
         raise ValueError("Trace contains excessive background")
     return largest, ink & ndimage.binary_dilation(largest, iterations=3)
 
 
 def traced(fabric: np.ndarray, ink: np.ndarray) -> str:
-    svg = tracer.wrap_svg("Custom asset", tracer.trace(fabric), tracer.trace(ink))
+    """A part whose edge is shared with a raster socket: fitted tightly."""
+    from clean_vector import part_svg
+    svg = part_svg(fabric, ink, smoothing=((.5, .2), (.3, .12)))
     validate_svg(svg)
     return svg
+
+
+def traced_free(fabric: np.ndarray, ink: np.ndarray, shown_width: float | None = None) -> str:
+    """A free-standing part such as a pocket: smooth, like the built-in details."""
+    from clean_vector import part_svg
+    svg = part_svg(fabric, ink, shown_width=shown_width)
+    validate_svg(svg)
+    return svg
+
+
+def shared_contact_keep(keep_svg: str, part_svg: str) -> str:
+    """The body and sleeve use the SAME fitted edge, not separately traced cuts."""
+    namespace = "{http://www.w3.org/2000/svg}"
+    part = ET.fromstring(part_svg)
+    fabric = part.find(f"{namespace}g[@id='fabric']/{namespace}path")
+    if fabric is None:
+        return keep_svg  # Existing saved/legacy traces retain their original masks.
+    root = ET.fromstring(keep_svg)
+    children = list(root)
+    for child in children:
+        root.remove(child)
+    definitions = ET.SubElement(root,namespace+"defs")
+    mask = ET.SubElement(definitions,namespace+"mask",{"id":"custom-sleeve-contact","maskUnits":"userSpaceOnUse","x":"0","y":"0","width":"2048","height":"2048","style":"mask-type:luminance"})
+    ET.SubElement(mask,namespace+"rect",{"width":"2048","height":"2048","fill":"white"})
+    # Clear the shared fill and a small allowance INSIDE the opaque 4.8-unit
+    # outline. The outline covers the mask edge, avoiding alpha slivers.
+    ET.SubElement(mask,namespace+"path",{"d":fabric.get("d",""),"fill":"black","fill-rule":"evenodd","stroke":"black","stroke-width":"1.6","stroke-linejoin":"round"})
+    retained = ET.SubElement(root,namespace+"g",{"mask":"url(#custom-sleeve-contact)"})
+    retained.extend(children)
+    return ET.tostring(root,encoding="unicode")
 
 
 def raster_catalog(category: str, name: str) -> np.ndarray:
@@ -85,11 +124,39 @@ def raster_catalog(category: str, name: str) -> np.ndarray:
     return np.asarray(Image.open(io.BytesIO(png)).convert("RGBA").crop((256, 0, 1280, 1536)))[..., 3] >= 128
 
 
+def target_mask(request: dict, name: str) -> np.ndarray:
+    encoded = (request.get("targetMasks") or {}).get(name)
+    if not isinstance(encoded, str) or len(encoded) > 3_000_000:
+        raise ValueError("The current garment attachment mask is missing or too large")
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+        with Image.open(io.BytesIO(raw)) as image:
+            if image.format != "PNG" or image.size != (2048, 2048):
+                raise ValueError("Attachment masks must be 2048px PNGs")
+            mask = np.asarray(image.convert("RGBA"))[..., 3] >= 128
+    except Exception as error:
+        raise ValueError("The current garment attachment mask could not be read") from error
+    if mask.sum() < 32:
+        raise ValueError("The target garment part is empty")
+    return mask
+
+
 class CollarRegistrationProfile:
     name = "CollarRegistrationProfile"
 
     def register(self, drawing: Image.Image, request: dict) -> dict:
         garment = request["garmentType"]
+        if request.get("targetMasks"):
+            neck = target_mask(request, "neck")
+            body = target_mask(request, "body")
+            interior = target_mask(request, "inner") if "inner" in request["targetMasks"] else np.zeros_like(body)
+            hole = ndimage.binary_fill_holes(neck | interior) & ~neck
+            anchors = collar.shoulder_ends(neck)
+            result = collar.build_from_drawing(drawing, socket_masks={"collar": neck, "body": body, "interior": interior, "hole": hole, "ink": np.zeros_like(body)}, anchors=anchors)
+            return {"svg": result["neckSvg"], "bodySvg": result["bodySvg"], "collarTopology": result["collarTopology"],
+                    "compatibility": {"garmentTypes": [garment], "fits": [request["fit"]], "views": [request["view"]]},
+                    "registration": {"profile": self.name, "version": 1, "layerId": "neck", "defaultTransform": IDENTITY,
+                                     "socket": "current-garment-neck-v1", "anchors": {"left": list(anchors[0]), "right": list(anchors[1])}}}
         if garment not in {"tshirt", "tshirtTest"} or request["fit"] != "slim" or request["view"] != "front":
             raise ValueError("Collar attachment uncertain: this socket is verified only for Slim tees, front view. The garment fit has not been changed.")
         anchors = (collar.DEST_LEFT, collar.DEST_RIGHT)
@@ -123,17 +190,25 @@ class PocketPlacementProfile:
     def register(self, drawing: Image.Image, request: dict) -> dict:
         detail_type = request.get("detailType", "pocket")
         default_width, position_x, position_y = {"pocket": (.2, .72, .4), "button": (.06, .5, .43), "zip": (.055, .5, .31), "patch": (.15, .72, .4)}[detail_type]
+        family = request["garmentType"]
+        if family == "trousers":
+            default_width, position_x, position_y = {"pocket": (.26, .72 if request["view"] == "back" else .24, .18),
+                "button": (.045, .5, .06), "zip": (.045, .5, .16), "patch": (.16, .72, .10)}[detail_type]
+        elif family == "tanktop":
+            position_y = .28 if detail_type in {"pocket", "patch"} else position_y
+        elif family == "hoodie" and detail_type == "pocket" and "kangaroo" in request.get("partConstruction", "").lower():
+            default_width, position_x, position_y = .55, .5, .62
         fabric, ink = masks(drawing, detail_type)
         rows, columns = np.where(fabric | ink)
         top, bottom = max(0, int(rows.min()) - 5), min(fabric.shape[0], int(rows.max()) + 6)
         left, right = max(0, int(columns.min()) - 5), min(fabric.shape[1], int(columns.max()) + 6)
         height, width = bottom - top, right - left
-        svg = traced(fabric[top:bottom, left:right], ink[top:bottom, left:right])
+        svg = traced_free(fabric[top:bottom, left:right], ink[top:bottom, left:right], default_width * 925)
         scale = 2048 / max(width, height)
         view_box = f"{(2048-width*scale)/2} {(2048-height*scale)/2} {width*scale} {height*scale}"
         return {
             "svg": svg.replace('viewBox="0 0 2048 2048"', f'viewBox="{view_box}"'),
-            "compatibility": {"garmentTypes": ["tshirt", "tshirtTest"], "fits": ["slim", "regular", "boxy", "oversized"], "views": ["front", "back"]},
+            "compatibility": {"garmentTypes": [request["garmentType"]], "fits": [request["fit"]], "views": [request["view"]]},
             "registration": {"profile": self.name, "version": 1, "layerId": "pocket",
                              "defaultTransform": {**IDENTITY, "x": position_x, "y": position_y},
                              "width": default_width, "ratio": width / height, "socket": "free-placement-v1"},
@@ -144,11 +219,20 @@ class SleeveRegistrationProfile:
     name = "SleeveRegistrationProfile"
 
     def register(self, drawing: Image.Image, request: dict) -> dict:
+        if request.get("targetMasks"):
+            return self.register_vector(drawing, request)
         try:
             result = self.register_exact(drawing, request)
         except ValueError as error:
             if str(error) != "Sleeve cannot fit this garment canvas while retaining its length and armhole connection.":
                 raise
+            # Catalogue layers are cropped to a 1024px strip inside a square
+            # canvas. Try the real remaining margin before shrinking a sleeve.
+            try:
+                return self.register_exact(drawing, {**request,"registrationSquare":True})
+            except ValueError as expanded_error:
+                if str(expanded_error) != "Sleeve cannot fit this garment canvas while retaining its length and armhole connection.":
+                    raise
             return self.register_adaptive(drawing, request)
         else:
             result["registration"].setdefault("status", "Exact registration")
@@ -179,15 +263,15 @@ class SleeveRegistrationProfile:
         fit, side = request["fit"], request["side"]
         tag = "" if fit == "slim" else f" ({fit})"
         suffix = "Left" if side == "left" else "Right"
-        original = raster_catalog(f"{suffix} sleeve", f"{suffix} sleeve{tag}") | raster_catalog(f"{suffix} cuff", f"{suffix} cuff{tag}")
-        body = raster_catalog("Body", f"Body{tag}")
+        original = target_mask(request, side) if request.get("targetMasks") else raster_catalog(f"{suffix} sleeve", f"{suffix} sleeve{tag}") | raster_catalog(f"{suffix} cuff", f"{suffix} cuff{tag}")
+        body = target_mask(request, "body") if request.get("targetMasks") else raster_catalog("Body", f"Body{tag}")
         if side == "right":
             original, body = np.fliplr(original), np.fliplr(body)
         padding = (original.shape[0] - original.shape[1]) // 2
         original = np.pad(original, ((0, 0), (padding, padding)))
         body = np.pad(body, ((0, 0), (padding, padding)))
         socket = original.copy()
-        if fit == "oversized":
+        if fit == "oversized" and not request.get("targetMasks"):
             socket[:408] = False
         target_top = int(np.where(socket)[0].min())
         edges = np.array([np.flatnonzero(row)[-1] if row.any() else 0 for row in socket])
@@ -286,9 +370,11 @@ class SleeveRegistrationProfile:
         anchors = [[int(target_columns[0]), target_top], [int(target_columns[-1]), target_bottom]]
         if side == "right":
             anchors = [[body.shape[1] - 1 - horizontal, vertical] for horizontal, vertical in anchors]
+        part_svg = traced(registered, registered_ink)
+        keep_svg = shared_contact_keep(keep_svg,part_svg)
         return {
-            "svg": traced(registered, registered_ink), "keepSvg": keep_svg,
-            "compatibility": {"garmentTypes": ["tshirt"], "fits": [fit], "views": ["front"]},
+            "svg": part_svg, "keepSvg": keep_svg,
+            "compatibility": {"garmentTypes": [request["garmentType"]], "fits": [fit], "views": [request["view"]]},
             "registration": {"profile": self.name, "version": 1, "layerId": f"sleeve{suffix}",
                 "defaultTransform": IDENTITY, "socket": f"studio-{fit}-{side}-armhole-v1", "cuff": "integrated", "side": side,
                 "status": "Exact registration" if exact else "Needs review" if reduction < .75 else "Adaptive registration",
@@ -365,10 +451,33 @@ class SleeveRegistrationProfile:
             return fabric, ink, "Needs review"
         return fitted, ink & fitted, "Exact registration"
 
+    def register_vector(self, drawing: Image.Image, request: dict) -> dict:
+        """Uploads in the Builder: the drawn sleeve shares the current garment's armhole edge."""
+        from sleeve_vector import attach, check
+
+        landmarks = drawing.info.get("registrationLandmarks")
+        if not landmarks:
+            raise ValueError("Sleeve armhole and opening are not marked; review the isolated sleeve")
+        fabric, ink = masks(drawing, "sleeve")
+        side = request["side"]
+        result = attach(fabric, ink, landmarks, target_mask(request, "body"), target_mask(request, side), side)
+        validate_svg(result["svg"])
+        check(result["svg"])
+        keep_svg = tracer.wrap_svg("Retained garment", tracer.trace(result["keep"]), "")
+        validate_svg(keep_svg)
+        suffix = "Left" if side == "left" else "Right"
+        return {
+            "svg": result["svg"], "keepSvg": keep_svg,
+            "compatibility": {"garmentTypes": [request["garmentType"]], "fits": [request["fit"]], "views": [request["view"]]},
+            "registration": {"profile": self.name, "version": 1, "layerId": f"sleeve{suffix}", "status": "Exact registration",
+                             "defaultTransform": IDENTITY, "socket": f"studio-{request['fit']}-{side}-armhole-v1",
+                             "cuff": "integrated", "side": side,
+                             "anchors": {"source": [list(landmarks["armhole"][0]), list(landmarks["armhole"][-1])], "target": result["anchors"]}},
+        }
+
     def register_exact(self, drawing: Image.Image, request: dict) -> dict:
         if request["garmentType"] != "tshirt" or request["fit"] not in {"slim", "regular", "boxy", "oversized"} or request["view"] != "front":
             raise ValueError("Armhole connection failed: no verified socket for this garment and fit")
-        return self.register_adaptive(drawing, request, exact=True)
         fit, side = request["fit"], request["side"]
         if request["garmentType"] != "tshirt" or fit not in {"slim", "regular", "boxy", "oversized"} or request["view"] != "front":
             raise ValueError("Armhole connection failed: no verified socket for this garment and fit")
@@ -378,6 +487,14 @@ class SleeveRegistrationProfile:
         right_edges = np.array([np.flatnonzero(row)[-1] if row.any() else 0 for row in fabric])
         edge_rows = np.flatnonzero(right_edges >= right_edges.max() - 6)
         upper, lower = int(edge_rows.min()), int(edge_rows.max())
+        # A curved cap's ends are not its rightmost pixels. Keep the actual labelled
+        # attachment through normalization instead of misidentifying its crown.
+        attachment = drawing.info.get("registrationLandmarks", {}).get("armhole")
+        if attachment:
+            points = np.asarray(attachment, dtype=float)
+            if points.ndim != 2 or points.shape[1] != 2 or not np.isfinite(points).all():
+                raise ValueError("Invalid normalized sleeve attachment landmarks")
+            upper, lower = max(source_top, round(float(points[:, 1].min()))), min(source_bottom, round(float(points[:, 1].max())))
         if lower - upper < (source_bottom - source_top) * .4:
             raise ValueError("Could not identify sleeve boundary: armhole must be the right edge of a single left-sleeve technical drawing")
         tag = "" if fit == "slim" else f" ({fit})"
@@ -385,6 +502,9 @@ class SleeveRegistrationProfile:
         original = raster_catalog(f"{suffix} sleeve", f"{suffix} sleeve{tag}") | raster_catalog(f"{suffix} cuff", f"{suffix} cuff{tag}")
         if side == "right":
             original = np.fliplr(original)
+        if request.get("registrationSquare"):
+            padding = (original.shape[0]-original.shape[1])//2
+            original = np.pad(original,((0,0),(padding,padding)))
         socket = original.copy()
         if fit == "oversized":
             socket[:408] = False
@@ -398,6 +518,9 @@ class SleeveRegistrationProfile:
         body = raster_catalog("Body", f"Body{tag}")
         if side == "right":
             body = np.fliplr(body)
+        if request.get("registrationSquare"):
+            padding = (body.shape[0]-body.shape[1])//2
+            body = np.pad(body,((0,0),(padding,padding)))
         attachment_edges = target_edges.copy()
         for target_row in range(target_top, target_bottom + 1):
             body_columns = np.flatnonzero(body[target_row])
@@ -450,7 +573,9 @@ class SleeveRegistrationProfile:
                 stationary = stationary[inside]
                 extrema = anchor + stationary[:, None] * direction + row_transverse[inside, None] * (axis + (stationary[:, None] / length) ** 2 * turn)
                 posed_boundary = np.concatenate((posed_boundary, extrema))
-            if (posed_boundary >= 4).all() and (posed_boundary < np.array(socket.shape) - 4).all():
+            cap_outer = max(0, int(attachment_edges[target_top]) - round((target_bottom-target_top)*.4))
+            detached_cap = ((posed_boundary[:,0] < target_top) & (posed_boundary[:,1] < cap_outer)).any()
+            if not detached_cap and (posed_boundary >= 4).all() and (posed_boundary < np.array(socket.shape) - 4).all():
                 pose = (direction, turn)
                 break
         if pose is None:
@@ -512,6 +637,12 @@ class SleeveRegistrationProfile:
             registered_ink[target_row, outer:] = False
             registered[target_row, outer:inner + 1] = fabric_strip
             registered_ink[target_row, outer:inner + 1] = ink_strip
+        # Nearest-neighbour remapping can leave one-pixel cracks along a curved
+        # attachment. Join only those subpixel gaps before testing cap topology.
+        registered |= ndimage.binary_closing(registered, structure=np.ones((3, 3)))
+        contact = Image.new("L",(registered.shape[1],registered.shape[0]))
+        ImageDraw.Draw(contact).line([(int(attachment_edges[row]),row) for row in range(target_top,target_bottom+1)],fill=255,width=1)
+        registered |= np.asarray(contact)>0
         registered, registered_ink, status = self.fit_shoulder_cap(
             registered, registered_ink, socket, target_top, target_bottom, int(attachment_edges[target_top]))
         registered_ink |= registered & ~ndimage.binary_erosion(registered, iterations=2)
@@ -528,16 +659,133 @@ class SleeveRegistrationProfile:
             registered, registered_ink, keep = np.fliplr(registered), np.fliplr(registered_ink), np.fliplr(keep)
         keep_svg = tracer.wrap_svg("Retained garment", tracer.trace(keep), "")
         validate_svg(keep_svg)
+        target_anchors = [[int(attachment_edges[target_top]), target_top], [int(attachment_edges[target_bottom]), target_bottom]]
+        if side == "right":
+            target_anchors = [[registered.shape[1]-1-x,y] for x,y in target_anchors]
+        part_svg = traced(registered, registered_ink)
+        keep_svg = shared_contact_keep(keep_svg,part_svg)
         return {
-            "svg": traced(registered, registered_ink), "keepSvg": keep_svg,
-            "compatibility": {"garmentTypes": ["tshirt"], "fits": [fit], "views": ["front"]},
+            "svg": part_svg, "keepSvg": keep_svg,
+            "compatibility": {"garmentTypes": [request["garmentType"]], "fits": [fit], "views": [request["view"]]},
             "registration": {"profile": self.name, "version": 1, "layerId": f"sleeve{suffix}",
                              "status": status,
                              "defaultTransform": IDENTITY, "socket": f"studio-{fit}-{side}-armhole-v1",
                              "cuff": "integrated", "side": side,
                              "anchors": {"source": [[int(right_edges[upper]), upper], [int(right_edges[lower]), lower]],
-                                         "target": [[int(attachment_edges[target_top]), target_top], [int(attachment_edges[target_bottom]), target_bottom]]}},
+                                         "target": target_anchors}},
         }
 
 
-PROFILES = {"collar": CollarRegistrationProfile(), "sleeve": SleeveRegistrationProfile(), "pocket": PocketPlacementProfile()}
+def hood_opening(shell: np.ndarray, ink: np.ndarray) -> np.ndarray:
+    """The hood's inside seen through the face opening.
+
+    Regions touching the hood's outer edge (above the neckline) are the shell; every region reached across a
+    drawn line from there is inside the face. The broadest of those are the lining (merged across a seam that
+    splits it); narrow facing or binding bands are not."""
+    rows = np.flatnonzero(shell.any(axis=1))
+    top, bottom = int(rows.min()), int(rows.max())
+    line = ndimage.binary_dilation(ink, iterations=1)
+    cells, count = ndimage.label(shell & ~line)
+    if not count:
+        raise ValueError("Hood has no drawn face opening")
+    sizes = np.bincount(cells.ravel(), minlength=count + 1)
+    minimum = shell.sum() * .015
+    # Narrow facing bands still count as a step inward; only specks are skipped.
+    regions = [index for index in range(1, count + 1) if sizes[index] >= 40]
+    large = [index for index in regions if sizes[index] >= minimum]
+    edge = shell & ~ndimage.binary_erosion(shell, iterations=10)
+    edge[top + int((bottom - top) * .72):] = False
+    depth = {index: 0 for index in regions if (cells[edge] == index).any()}
+    if not depth:
+        raise ValueError("Could not find the hood's outer edge")
+    frontier = list(depth)
+    while frontier:
+        following = []
+        for index in frontier:
+            near = set(np.unique(cells[ndimage.binary_dilation(cells == index, structure=np.ones((3, 3)), iterations=9)]).tolist())
+            for other in regions:
+                if other in near and other not in depth:
+                    depth[other] = depth[index] + 1
+                    following.append(other)
+        frontier = following
+    inner = [index for index, value in depth.items() if index in large and value > 0]
+    if not inner:
+        raise ValueError("Hood face opening is not closed. Retry processing.")
+    # The inside of the hood is the innermost level; a facing or binding band at that level is a long thin strip
+    # (area many times its squared half-width), while the back and side walls of the inside are broad.
+    deepest = max(depth[index] for index in inner)
+    level = [index for index in inner if depth[index] == deepest]
+    radius = ndimage.maximum(ndimage.distance_transform_edt(cells > 0), cells, level)
+    broad = [index for index, value in zip(level, radius) if sizes[index] / max(1.0, value) ** 2 < 40]
+    lining = np.isin(cells, broad or [level[int(np.argmax(radius))]])
+    # Seams splitting the lining (a centre seam) belong to it, and its edge reaches the middle of the face line.
+    lining = ndimage.binary_fill_holes(ndimage.binary_closing(lining, iterations=6)) & shell
+    lining = ndimage.binary_dilation(lining, iterations=2) & shell
+    if lining.sum() < shell.sum() * .04:
+        raise ValueError("Hood face opening is too small to place. Retry processing.")
+    columns = np.flatnonzero(shell.any(axis=0))
+    centre = np.flatnonzero(lining.any(axis=0)).mean()
+    if abs(centre - (columns.min() + columns.max()) / 2) > (columns.max() - columns.min()) * .2:
+        raise ValueError("Hood face opening is off centre. Draw the hood from the front.")
+    return lining
+
+
+class HoodRegistrationProfile:
+    name = "HoodRegistrationProfile"
+
+    def register(self, drawing: Image.Image, request: dict) -> dict:
+        """The drawn hood takes the built-in hood's width and neckline; its own height and shape stay."""
+        if request["garmentType"] != "hoodie" or request["view"] != "front":
+            raise ValueError("Hood uploads fit the hoodie's front view")
+        target = target_mask(request, "hood")
+        shell, ink = masks(drawing, "hood")
+        # Drawcords and cord tips hanging off the hood are thin: they come off its silhouette.
+        columns = np.flatnonzero(shell.any(axis=0))
+        radius = max(3, round((columns.max() - columns.min()) * .026))
+        disk = np.hypot(*np.mgrid[-radius:radius + 1, -radius:radius + 1]) <= radius
+        opened, count = ndimage.label(ndimage.binary_opening(shell, structure=disk))
+        if count:
+            sizes = np.bincount(opened.ravel())
+            sizes[0] = 0
+            shell = shell & ndimage.binary_dilation(opened == sizes.argmax(), iterations=2)
+        ink = ink & shell
+        lining = hood_opening(shell, ink)
+        rows, columns = np.where(shell)
+        top, bottom, left, right = int(rows.min()), int(rows.max()) + 1, int(columns.min()), int(columns.max()) + 1
+        target_rows, target_columns = np.where(target)
+        target_top, target_bottom = int(target_rows.min()), int(target_rows.max()) + 1
+        target_left, target_right = int(target_columns.min()), int(target_columns.max()) + 1
+        scale = (target_right - target_left) / (right - left)
+        # Never past the top of the canvas.
+        scale = min(scale, (target_bottom - 12) / (bottom - top))
+        x = (target_left + target_right) / 2 - (right - left) * scale / 2
+        y = target_bottom - (bottom - top) * scale
+        # Traced at the drawing's own resolution, then moved onto the garment canvas.
+        margin = 6
+        crop = (slice(max(0, top - margin), bottom + margin), slice(max(0, left - margin), right + margin))
+        height, width = shell[crop].shape
+        fitted = 2048 / max(height, width)
+        offset = ((2048 - width * fitted) / 2, (2048 - height * fitted) / 2)
+        origin = (x - (left - crop[1].start) * scale, y - (top - crop[0].start) * scale)
+
+        def placed(svg: str) -> str:
+            def point(match):
+                px = (float(match.group(1)) - offset[0]) / fitted
+                py = (float(match.group(2)) - offset[1]) / fitted
+                return f"{origin[0] + px * scale:.2f},{origin[1] + py * scale:.2f}"
+            return re.sub(r' d="([^"]*)"', lambda path: ' d="' + re.sub(r"(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)", point, path.group(1)) + '"', svg)
+
+        shell_svg = placed(traced(shell[crop], ink[crop]))
+        lining_svg = placed(traced(lining[crop], (ink & ndimage.binary_erosion(lining, iterations=3))[crop]))
+        validate_svg(shell_svg)
+        validate_svg(lining_svg)
+        return {
+            "svg": shell_svg, "liningSvg": lining_svg,
+            "compatibility": {"garmentTypes": ["hoodie"], "fits": [request["fit"]], "views": ["front"]},
+            "registration": {"profile": self.name, "version": 1, "layerId": "hood", "defaultTransform": IDENTITY,
+                             "socket": f"hoodie-{request['fit']}-hood-v1",
+                             "anchors": {"source": [[left, bottom], [right, bottom]], "target": [[target_left, target_bottom], [target_right, target_bottom]]}},
+        }
+
+
+PROFILES = {"collar": CollarRegistrationProfile(), "sleeve": SleeveRegistrationProfile(), "pocket": PocketPlacementProfile(), "hood": HoodRegistrationProfile()}

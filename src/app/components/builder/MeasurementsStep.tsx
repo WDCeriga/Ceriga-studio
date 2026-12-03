@@ -10,6 +10,8 @@ import {type MeasurementGrading} from '../../lib/measurementGrading';
 import {type SizingActions} from './shell/AdvancedSizingEditor';
 import {FitMeasurementsInspector} from './shell/FitMeasurementsInspector';
 import { useMemo, useState, type ReactNode, type ComponentProps } from 'react';
+import type { MeasurementGuideDef } from './measurementGuides';
+import { importedMeasurementGuides } from '../../data/importedGarmentMeasurements';
 import { useStableHandlers } from './artwork-engine/state/stablePreviewProps';
 import type { TshirtHemStyles } from '../../data/tshirtHemStyles';
 import type { TshirtStitching } from '../../data/tshirtStitching';
@@ -367,6 +369,15 @@ export function MeasurementsStep({
   );
 }
 
+const IMPORTED_GUIDE_IDS:Partial<Record<string,MeasurementGuideDef['id']>>={chest:'chestWidth','body-length':'halfLength','shoulder-width':'shoulderWidth','sleeve-length':'sleeveLength','cuff-opening':'sleeveOpening','hem-width':'bottomWidth','neck-opening':'neckOpening'};
+function importedGuidesForBuilder(garment:NonNullable<NonNullable<ComponentProps<typeof TshirtSvgPreview>['customAssetState']>['importedGarment']>,view:'front'|'back'):MeasurementGuideDef[]{
+  return importedMeasurementGuides(garment,view).flatMap(guide=>{
+    const id=IMPORTED_GUIDE_IDS[guide.id];if(!id||guide.length<=0||guide.points.length<2)return [];
+    const [x1,y1]=guide.points[0].map(n=>n*1000),[x2,y2]=guide.points[guide.points.length-1].map(n=>n*1000);
+    return [{id,label:guide.name,x1,y1,x2,y2,labelX:(x1+x2)/2,labelY:(y1+y2)/2-20,labelAlign:'center' as const}];
+  });
+}
+
 export function MeasurementPreview({
   garmentType,
   color,
@@ -392,6 +403,7 @@ export function MeasurementPreview({
   measurementUnit = 'cm',
   presentation, onGuideSelect, onDrawingBounds, showGuides=true,
 }: {
+  /** An uploaded garment's own measurement lines, drawn instead of the preset guides. */
   presentation?: 'redesign';
   showGuides?: boolean;
   onDrawingBounds?:(bounds:{left:number;right:number;top:number;bottom:number})=>void;
@@ -417,8 +429,11 @@ export function MeasurementPreview({
   onAssetSelect?: (id: string | null) => void;
   onAssetMeasurementsChange?: (snapshot: AssetMeasurementSnapshot) => void;
   measurementUnit?: MeasurementUnit;
-  sharedGarmentProps?: Pick<ComponentProps<typeof TshirtSvgPreview>, 'semanticPanels' | 'savedPanelling' | 'renderPanellingOverlay' | 'stitchEditor' | 'selectedDetailId' | 'onDetailBoundsChange' | 'onBuiltinDetailsChange' | 'detailEditor' | 'onDetailSelect' | 'onDetailsChange' | 'partFocus' | 'showSelectionHint' | 'materialHighlightIds' | 'onMaterialDrop' | 'onSelectedLayerChange' | 'selectedLayerId' | 'fabricAssignments' | 'fabricTextureIntensity' | 'technicalView' | 'customAssetState' | 'garmentWash' | 'showWash' | 'layerTransforms' | 'customCollar' | 'customCollars' | 'neckTrimColor' | 'sleeveTrimColor' | 'cuffTrimColor' | 'pocketTrimColor' | 'garmentLabels' | 'labelReferenceWidthMm'>;
+  sharedGarmentProps?: Pick<ComponentProps<typeof TshirtSvgPreview>, 'semanticPanels' | 'savedPanelling' | 'renderPanellingOverlay' | 'stitchEditor' | 'selectedDetailId' | 'onDetailBoundsChange' | 'onBuiltinDetailsChange' | 'detailEditor' | 'onDetailSelect' | 'onDetailsChange' | 'partFocus' | 'showSelectionHint' | 'materialHighlightIds' | 'onMaterialDrop' | 'onSelectedLayerChange' | 'selectedLayerId' | 'onLayerTransformChange' | 'fabricAssignments' | 'fabricTextureIntensity' | 'technicalView' | 'customAssetState' | 'garmentWash' | 'showWash' | 'layerTransforms' | 'customCollar' | 'customCollars' | 'neckTrimColor' | 'sleeveTrimColor' | 'cuffTrimColor' | 'pocketTrimColor' | 'garmentLabels' | 'labelReferenceWidthMm'>;
 }) {
+  // An uploaded garment's lines sit on its own landmarks, drawn and lettered like any Builder garment.
+  const uploadedGarment=sharedGarmentProps?.customAssetState?.importedGarment;
+  const importedBuilderGuides=useMemo(()=>uploadedGarment?importedGuidesForBuilder(uploadedGarment,detailView==='back'?'back':'front'):undefined,[uploadedGarment,detailView]);
   const svgPack: GarmentSvgGarmentType | null =
     garmentType === 'tshirt' ||
     garmentType === 'tshirtTest' ||
@@ -456,11 +471,11 @@ export function MeasurementPreview({
             garmentDetails={garmentDetails}
             detailView={detailView}
             labelEditor={sharedGarmentProps?.onSelectedLayerChange?undefined:{ interior: Boolean(sharedGarmentProps?.garmentLabels?.some(label => selectedAssetId === `label:${detailView ?? 'front'}:${label.id}` && isInteriorLabel(label))) }}
-            renderMeasurements={overlay ? undefined : resolvedSelection.base===TANK_PRESET?()=>showGuides?<TankMeasurementGuides highlightedId={highlightedMeasurementId} selection={resolvedSelection} fit={fit??'regular'} back={detailView==='back'} onSelect={onGuideSelect}/>:null:svgPack==='trousers'&&resolvedSelection.base===SWEATPANTS_PRESET ? ()=>showGuides?<SweatpantsMeasurementGuides highlightedId={highlightedMeasurementId} selection={resolvedSelection} fit={fit??'regular'} back={detailView==='back'} onSelect={onGuideSelect}/>:null : (sources, bounds) => <CustomAssetMeasurementLayer hoodieStyle={svgPack === 'hoodie' && !sharedGarmentProps?.customAssetState?.importedGarment ? resolvedSelection.hoodieStyle ?? 'pullover' : undefined} showGuides={showGuides} onDrawingBounds={stableHandlers.onDrawingBounds} presentation={presentation} onGuideSelect={stableHandlers.onGuideSelect} sources={sources} bounds={bounds}
+            renderMeasurements={overlay ? undefined : resolvedSelection.base===TANK_PRESET?()=>showGuides?<TankMeasurementGuides highlightedId={highlightedMeasurementId} selection={resolvedSelection} fit={fit??'regular'} back={detailView==='back'} onSelect={onGuideSelect}/>:null:svgPack==='trousers'&&resolvedSelection.base===SWEATPANTS_PRESET ? ()=>showGuides?<SweatpantsMeasurementGuides highlightedId={highlightedMeasurementId} selection={resolvedSelection} fit={fit??'regular'} back={detailView==='back'} onSelect={onGuideSelect}/>:null : (sources, bounds) => <CustomAssetMeasurementLayer fixedGuides={importedBuilderGuides} hoodieStyle={svgPack === 'hoodie' && !sharedGarmentProps?.customAssetState?.importedGarment ? resolvedSelection.hoodieStyle ?? 'pullover' : undefined} showGuides={showGuides} onDrawingBounds={stableHandlers.onDrawingBounds} presentation={presentation} onGuideSelect={stableHandlers.onGuideSelect} sources={sources} bounds={bounds}
               panels={sharedGarmentProps?.semanticPanels} panelSeams={sharedGarmentProps?.savedPanelling?.seams} panelMirror={sharedGarmentProps?.savedPanelling?.mirror} details={garmentDetails} labels={sharedGarmentProps?.garmentLabels} prints={prints} view={detailView ?? 'front'}
               referenceWidthCm={sharedGarmentProps?.labelReferenceWidthMm ? sharedGarmentProps.labelReferenceWidthMm / 10 : 50}
               unit={measurementUnit} selectedId={selectedAssetId} highlightedId={highlightedMeasurementId} onSelect={stableHandlers.onAssetSelect} onMeasurementsChange={stableHandlers.onAssetMeasurementsChange} />}
-            renderMeasurementsDeps={[Boolean(overlay),showGuides,highlightedMeasurementId,resolvedSelection,fit,detailView,svgPack,presentation,sharedGarmentProps,garmentDetails,measurementUnit,selectedAssetId]}
+            renderMeasurementsDeps={[Boolean(overlay),showGuides,importedBuilderGuides,highlightedMeasurementId,resolvedSelection,fit,detailView,svgPack,presentation,sharedGarmentProps,garmentDetails,measurementUnit,selectedAssetId]}
             className={cn('h-full w-full', imgClassName)}
           />
           {overlay}

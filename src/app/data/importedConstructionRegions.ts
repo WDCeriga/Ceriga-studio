@@ -68,7 +68,8 @@ export function normalizeConstructionRegions(data: ConstructionRegions): Constru
     const group = partner ? [region.id, partner.id].sort().join(':') : region.id;
     const parent = data.regions.find(other => other.id === region.parentRegionId && other.view === region.view);
     const category = region.semanticType === 'panel' && parent?.semanticType === 'sleeve' ? 'sleeves'
-      : region.semanticType === 'pocket' ? 'pockets-zips'
+      : !['panel','lining'].includes(region.semanticType)?constructionRegionCategory(region.semanticType)
+      : region.semanticType==='lining'&&parent?.semanticType==='hood'?'neck-hood'
       : region.builderCategory ?? constructionRegionCategory(region.semanticType);
     return { ...region, builderCategory: category,
       colourGroupId: region.colourGroupId || `colour:${group}`, fabricGroupId: region.fabricGroupId || `fabric:${group}`,
@@ -111,7 +112,8 @@ const area = (geometry: MultiPolygon) => geometry.reduce((sum, polygon) => sum +
 const emptySvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"/>';
 export function constructionRegionSvg(path: string): string {
   const escaped = path.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><path fill="#000000" fill-rule="evenodd" d="${escaped}"/></svg>`;
+  // Each area reaches a little under the lines around it, so no background shows between the fill and the outline.
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><path fill="#000000" fill-rule="evenodd" stroke="#000000" stroke-width="4" stroke-linejoin="round" d="${escaped}"/></svg>`;
 }
 function regionPart(region: ConstructionRegion, template: ImportedPart): ImportedPart {
   const geometry = polygons(region.path), points = geometry.flat(2), xs = points.map(p => p[0] / 2048), ys = points.map(p => p[1] / 2048);
@@ -119,7 +121,7 @@ function regionPart(region: ConstructionRegion, template: ImportedPart): Importe
   return { ...template, id: region.id, name: region.label, userFacingName: region.label, semanticType: region.semanticType,
     builderCategory: region.builderCategory, view: region.view, colourGroup: region.colourGroupId, fabricGroup: region.fabricGroupId,
     symmetryPartner: region.mirroredPairId, attachmentTo: region.parentRegionId, editableIndependently: region.editableIndependently,
-    colorable: region.editableIndependently && !region.decorative && !['decoration', 'label'].includes(region.semanticType),
+    colorable: region.editableIndependently && !region.decorative && region.semanticType !== 'label',
     structuralRole: region.semanticType, layerKind: 'structural', structural: true, layerOrder: region.zIndex,
     svg: constructionRegionSvg(region.path),
     constructionSvg: emptySvg, stitchSvg: emptySvg, outline: geometry[0][0].map(([x, y]) => [x / 2048, y / 2048]),
@@ -186,7 +188,7 @@ export function mergeConstructionRegions(garment: ImportedGarment, view: Importe
     garment.parts.filter(item => item.id !== otherId).map(item => item.id === id ? regionPart(merged, part) : item));
 }
 export function canPaintConstructionRegion(region: ConstructionRegion) {
-  return region.editableIndependently && !region.decorative && !['button', 'rivet', 'zip', 'label', 'decoration', 'drawstring'].includes(region.semanticType);
+  return region.editableIndependently && !region.decorative && !['button', 'rivet', 'zip', 'label', 'drawstring'].includes(region.semanticType);
 }
 
 /** Manual fills change ownership, never the original ink or source evidence. */

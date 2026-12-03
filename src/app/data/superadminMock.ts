@@ -684,7 +684,7 @@ export let MOCK_SUPER_ORDERS: SuperAdminOrder[] = [
       },
     };
   })(),
-].map(ensureSuperOrderDelivery);
+].map(order => ensureSuperOrderDelivery(order as SuperAdminOrder));
 
 export const MOCK_THREADS: ChatThread[] = [
   {

@@ -8,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 export function customAssetUploadIdentity(payload: Record<string, unknown>, image: Buffer) {
   const sourceImageHash = createHash('sha256').update(image).digest('hex');
   const context = ['category', 'contextCategory', 'detailType', 'source', 'view', 'side', 'fit', 'garmentType', 'selectionMode', 'sleeveMode'].map(key => payload[key]);
-  return createHash('sha256').update(JSON.stringify([sourceImageHash, ...context, payload.crop ?? [0, 0, 1, 1]])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([sourceImageHash, ...context, payload.crop ?? [0, 0, 1, 1], payload.targetMasks??null])).digest('hex');
 }
 
 export function customAssetPlugin(): Plugin {
@@ -63,7 +63,10 @@ export function customAssetPlugin(): Plugin {
             if (saved) { isolations.delete(payload.isolationToken); await rm(saved.directory, { recursive: true, force: true }); }
             send({ type: 'discarded' }); response.end(); return;
           }
-          if (!payload || !['collar', 'sleeve', 'pocket'].includes(payload.contextCategory) || payload.category !== payload.contextCategory) throw new Error('Wrong selected asset type: upload category must match the builder section. Reopen Upload from Neck / Collar, Sleeves or Trims & Details.');
+          if(!['tshirt','tshirtTest','hoodie','trousers','tanktop'].includes(payload?.garmentType))throw new Error('Choose a supported garment preset.');
+          if(payload.category==='hood'&&payload.garmentType!=='hoodie'||payload.garmentType==='trousers'&&payload.category!=='pocket'||payload.garmentType==='tanktop'&&payload.category==='sleeve')throw new Error('This part does not belong to the selected preset.');
+          if(payload.targetMasks&&(typeof payload.targetMasks!=='object'||Object.entries(payload.targetMasks).some(([key,value])=>!['body','neck','inner','left','right','hood'].includes(key)||typeof value!=='string'||value.length>3000000||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))))throw new Error('Invalid garment attachment masks.');
+          if (!payload || !['collar', 'sleeve', 'pocket', 'hood'].includes(payload.contextCategory) || payload.category !== payload.contextCategory) throw new Error('Wrong selected asset type: upload category must match the builder section. Reopen Upload from Neck / Collar, Sleeves or Trims & Details.');
           if (typeof payload.image !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(payload.image)) throw new Error('Current source image is required, including for isolation confirmation.');
           const image = Buffer.from(payload.image, 'base64');
           if (image.length > 12 * 1024 * 1024) throw new Error('Image is too large (maximum 12 MB)');
@@ -78,7 +81,7 @@ export function customAssetPlugin(): Plugin {
             retained = true;
             options = { ...saved.options, resumeIsolation: true, confirmIsolation: payload.confirmIsolation === true, isolationGuidance: payload.isolationGuidance };
           } else {
-            options = Object.fromEntries(['category', 'contextCategory', 'detailType', 'source', 'view', 'side', 'fit', 'garmentType', 'crop', 'selectionMode', 'sleeveMode'].map(key => [key, payload[key]]));
+            options = Object.fromEntries(['category', 'contextCategory', 'detailType', 'source', 'view', 'side', 'fit', 'garmentType', 'crop', 'selectionMode', 'sleeveMode','targetMasks'].map(key => [key, payload[key]]));
             options.uploadIdentity = uploadIdentity;
             directory = await mkdtemp(path.join(server.config.root, '.sleeve-upload-'));
             await writeFile(path.join(directory, 'image'), image);
@@ -86,7 +89,7 @@ export function customAssetPlugin(): Plugin {
           await writeFile(path.join(directory, 'request.json'), JSON.stringify(options));
           if (cancelled) return;
           const root = server.config.root;
-          const env = { ...process.env, ...loadEnv(server.config.mode, root, '') };
+          const env = { ...process.env, ...loadEnv(server.config.mode, root, ''), CERIGA_AI_CACHE_DIR:path.join(root,'node_modules/.cache/openai-uploads') };
           const localPython = path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
           const python = env.PYTHON || (existsSync(localPython) ? localPython : process.platform === 'win32' ? 'python' : 'python3');
           const localPotrace = path.join(root, '.venv/tools/potrace-1.16.win64/potrace.exe');

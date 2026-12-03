@@ -8,8 +8,8 @@ import {
   stepAllowsCustomOptions,
   type BaseComponent,
   type GarmentBaseId,
-  type StepOption,
 } from '../../../data/crmCatalogMock';
+import type { StepOption } from '../../../data/builderSteps';
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
 import { Switch } from '../../../components/ui/switch';
