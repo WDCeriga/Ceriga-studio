@@ -144,6 +144,7 @@ export function GarmentImportCanvas({ children }: { children: ReactNode }) {
       <span className="gi-drop-art" aria-hidden="true"><GarmentGlyph/></span>
       <strong>{flow.mode === 'design' ? 'Drop your design here' : 'Drop a garment here'}</strong>
       <small>{flow.mode === 'design' ? 'Mockup, flat or photo · PNG, JPG, WebP' : 'Photo or flat drawing · PNG, JPG, WebP'}</small>
+      <small>Front first. You add the back next.</small>
       <span className="gi-drop-button"><Upload size={15} aria-hidden="true"/>Choose image</span>
       <input aria-label="Upload whole garment" className="sr-only" type="file" accept="image/png,image/jpeg,image/webp"
         onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.choose(file); }}/>
@@ -258,6 +259,8 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
       <ul className="gi-actions">
         {regions.length > 0 && <li><button type="button" onClick={() => flow.setFixing(flow.view)}><span className="section-page-icon"><PenLine size={18} strokeWidth={1.7}/></span>
           <span className="section-page-text"><strong>Fix parts</strong><small>Rename, merge or repaint</small></span></button></li>}
+        {flow.view === 'front' && !hasView(value, 'back') && <li><button type="button" onClick={() => flow.onView('back')}><span className="section-page-icon"><ImagePlus size={18} strokeWidth={1.7}/></span>
+          <span className="section-page-text"><strong>Add the back</strong><small>{flow.canDrawBack ? 'Upload it, or draw it from the front' : 'Upload a back image'}</small></span></button></li>}
         {flow.view === 'back' && estimate && flow.canDrawBack && <li><button type="button" onClick={flow.drawBack}><span className="section-page-icon"><Wand2 size={18} strokeWidth={1.7}/></span>
           <span className="section-page-text"><strong>Redraw the back</strong><small>Drawn from the front</small></span></button></li>}
         <li><label className="gi-row"><span className="section-page-icon"><ImagePlus size={18} strokeWidth={1.7}/></span>
