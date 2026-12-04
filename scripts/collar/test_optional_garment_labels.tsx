@@ -4,8 +4,11 @@ import { GarmentLabelsPanel } from '../../src/app/components/builder/GarmentLabe
 import { GarmentLabelsPreview } from '../../src/app/components/builder/GarmentLabelsPreview';
 import { garmentPreviewBounds } from '../../src/app/components/builder/garmentPreviewBounds';
 import { GarmentLabelOverlay, manualLabelPlacement, constrainNeckLabel } from '../../src/app/components/builder/GarmentLabelOverlay';
+import { DOMParser as XmlDomParser, XMLSerializer as XmlSerializer } from '@xmldom/xmldom';
 import { createGarmentLabel, labelVisible, labelSpecification, labelExportFaces, labelWarnings, normalizeLabel, type GarmentLabel, type LabelCategory } from '../../src/app/data/garmentLabels';
 
+// Label artwork is read from SVG markup; a plain XML parser stands in for the browser's.
+Object.assign(globalThis, { DOMParser: XmlDomParser, XMLSerializer: XmlSerializer });
 Object.defineProperty(globalThis, 'document', { value: { createElement(name: string) {
   assert.equal(name, 'canvas');
   return { getContext: () => ({ font: '', measureText: (value: string) => ({ width: value.length }) }) };
@@ -21,6 +24,9 @@ function harness() {
     const internals = (React as any).__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
     const previous = internals.ReactCurrentDispatcher.current;
     internals.ReactCurrentDispatcher.current = {
+      useContext: (context: any) => context._currentValue,
+      useMemo: (create: () => any) => create(), useCallback: (callback: any) => callback, useId: () => `fixture-${cursor++}`,
+      useLayoutEffect(effect: () => void, dependencies: any[]) { (this as any).useEffect(effect, dependencies); },
       useState(initial: any) {
         const index = cursor++;
         if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial;
@@ -146,8 +152,10 @@ const previewProps = (nextLabels: GarmentLabel[], id: string | null, imported = 
 });
 for (const [nextLabels, id] of [[[], null], [[frontTag], frontTag.id]] as const) {
   tree = harness()(GarmentLabelsPreview, previewProps([...nextLabels], id));
-  assert.match(text(tree), /No labels added|No label is selected/);
-  assert.ok(!elements(tree).some(element => 'data-label-camera' in element.props), 'Empty template preview must not show a phantom garment close-up');
+  // Empty: the hint to add one. A selected tag: its size, never an invented label.
+  if (nextLabels.length) { const tag = nextLabels[0] as GarmentLabel; assert.match(text(tree), new RegExp(String.raw`${tag.widthMm}\s+x\s+${tag.heightMm}\s+mm`)); }
+  else assert.match(text(tree), /No labels yet/);
+  assert.ok(!elements(tree).some(element => element.props['data-label-closeup'] !== undefined), 'Empty template preview must not show a phantom garment close-up');
   assert.ok(!elements(tree).some(element => element.type === 'button' && text(element) === 'Add label'), 'Preview must not create an assumed neck label');
 }
 const pending = createGarmentLabel('neck', true);

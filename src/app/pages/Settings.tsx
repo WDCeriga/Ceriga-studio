@@ -1,6 +1,4 @@
 import { useId, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
-import { ChevronLeft } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Checkbox } from '../components/ui/checkbox';
 import { Label } from '../components/ui/label';
@@ -17,18 +15,12 @@ const MEASUREMENT_OPTIONS = ['Metric (cm)', 'Imperial (inches)'] as const;
 const CURRENCY_OPTIONS = ['€ EUR', '$ USD', '£ GBP', '$ AUD'] as const;
 
 export default function Settings() {
-  const navigate = useNavigate();
   const [measurementSystem, setMeasurementSystem] = useState<string>(MEASUREMENT_OPTIONS[0]);
   const [currency, setCurrency] = useState<string>(CURRENCY_OPTIONS[0]);
 
   return (
     <div className="min-h-dvh overflow-x-hidden bg-[#09090B] text-white">
       <div className="mx-auto max-w-[760px] px-4 py-5 sm:px-5 sm:py-8 md:px-8">
-        <Button variant="outline" onClick={() => navigate(-1)} className="mb-4 h-8 border-white/20 px-3 text-[10px] !text-white hover:bg-white/10">
-          <ChevronLeft className="mr-1 h-3.5 w-3.5" />
-          BACK
-        </Button>
-
         <div className="mb-6">
           <div className="mb-2 text-[9px] font-bold uppercase tracking-[2px] text-[#CC2D24]">ACCOUNT</div>
           <h1 className="ceriga-page-title">Settings</h1>
@@ -73,7 +65,7 @@ export default function Settings() {
             <MenuRow title="Delete Account" subtitle="Permanently remove your account and all data" danger />
           </div>
 
-          <Button className="h-10 w-full bg-[#CC2D24] text-xs font-semibold hover:bg-[#CC2D24]/90">SAVE CHANGES</Button>
+          <Button className="h-10 w-full bg-[#CC2D24] text-xs font-semibold hover:bg-[#CC2D24]/90">Save changes</Button>
         </div>
       </div>
     </div>

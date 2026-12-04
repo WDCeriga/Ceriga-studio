@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import {
-  ChevronLeft,
   CreditCard,
   Package,
   Shield,
@@ -9,7 +8,6 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { Button } from "../components/ui/button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useNotifications } from "../contexts/NotificationsContext";
 import {
@@ -58,7 +56,6 @@ function formatWhen(iso: string) {
 }
 
 export function Notifications() {
-  const navigate = useNavigate();
   const { items, remove, clearAll, markRead, markAllRead } = useNotifications();
   const [filter, setFilter] = useState<"all" | NotificationCategory>("all");
   const [sort, setSort] = useState<SortKey>("newest");
@@ -83,20 +80,10 @@ export function Notifications() {
     <div
       className="min-h-dvh overflow-x-hidden p-4 sm:p-6 md:p-8"
       style={{
-        background: "#09090B",
+        background: "var(--ceriga-bg)",
         fontFamily: "var(--ui-font-sans)",
       }}
     >
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => navigate(-1)}
-        className="mb-5 h-8 border-white/20 px-3 text-[10px] !text-white hover:bg-white/10"
-      >
-        <ChevronLeft className="mr-1 h-3.5 w-3.5" />
-        BACK
-      </Button>
-
       <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p
@@ -194,7 +181,7 @@ export function Notifications() {
         {rows.length === 0 ? (
           <li
             className="rounded-2xl border border-dashed border-white/12 p-10 text-center text-sm text-white/45"
-            style={{ background: "#111113" }}
+            style={{ background: "var(--ceriga-bg-elevated)" }}
           >
             {items.length === 0
               ? "No notifications yet."
@@ -258,7 +245,7 @@ export function Notifications() {
               <li
                 key={n.id}
                 className="rounded-2xl border border-[#252528] p-4 transition-colors hover:border-white/[0.12]"
-                style={{ background: "#111113" }}
+                style={{ background: "var(--ceriga-bg-elevated)" }}
               >
                 {n.href ? (
                   <Link to={n.href} onClick={() => markRead(n.id)} className="block">

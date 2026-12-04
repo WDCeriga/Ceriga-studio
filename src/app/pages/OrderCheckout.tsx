@@ -11,6 +11,7 @@ import {
   priceValidityDisclaimer,
   type OrderPriceOption,
 } from '../data/userOrders';
+import { useStudioLight } from '../hooks/useStudioLight';
 
 function resolveCheckoutOption(
   orderId: string,
@@ -34,6 +35,7 @@ function resolveCheckoutOption(
 }
 
 export function OrderCheckout() {
+  useStudioLight();
   const { id, optionId } = useParams();
   const navigate = useNavigate();
 

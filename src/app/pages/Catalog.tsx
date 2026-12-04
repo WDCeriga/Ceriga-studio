@@ -112,7 +112,7 @@ function ProductCard({
     ? '/packaging'
     : techpackSpecFlow
       ? `/builder/${product.id}?flow=techpack-spec`
-      : `/builder/${product.id}${product.id === 'tk-001' ? '?builder=redesign' : ''}`;
+      : `/builder/${product.id}?builder=redesign`;
 
   const linkState = packagingOnly
     ? { builderFlow: 'packaging-only' }
@@ -157,18 +157,9 @@ function ProductCard({
           state={linkState}
           className="ceriga-btn-ghost group-hover:border-[#CC2D24] group-hover:bg-[#CC2D24] group-hover:text-white"
         >
-          {packagingOnly ? 'Open workspace' : 'Configure'}
+          {packagingOnly ? 'Open workspace' : 'Start designing'}
           <ArrowUpRight className="h-3 w-3 transition-transform group-hover:translate-x-px group-hover:-translate-y-px" />
         </Link>
-        {!packagingOnly && <Link
-          to={`/builder/${product.id}?builder=redesign${techpackSpecFlow?'&flow=techpack-spec':''}`}
-          state={linkState}
-          aria-label={`Open new Builder for ${product.name}`}
-          className="ceriga-btn-ghost mt-2 border-[#5A4530] text-[#E5534A] hover:border-[#CC2D24] hover:text-white"
-        >
-          Open new Builder
-          <ArrowUpRight className="h-3 w-3" />
-        </Link>}
       </div>
     </div>
   );

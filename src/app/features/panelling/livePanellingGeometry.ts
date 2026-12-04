@@ -4,6 +4,7 @@ interface LiveLayer { id: string; source: ResolvedGarmentLayer; side?: 'left'|'r
 /** Geometry only: appearance is always rendered by TshirtSvgPreview itself. */
 export function livePanellingMarkup(layers: LiveLayer[], cuts: Record<string, string> = {}): string {
   const serialize = (raw: string) => {
+    if (typeof DOMParser === 'undefined') return raw; // No DOM (server render, tests): the source drawing as it is.
     const svg = new DOMParser().parseFromString(raw,'image/svg+xml').documentElement;
     svg.setAttribute('width','2048'); svg.setAttribute('height','2048');
     // Existing long-sleeve alpha masks embed vector SVGs as data images. Expand

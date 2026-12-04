@@ -36,9 +36,14 @@ function render(Component: any, props: any) {
   internals.ReactCurrentDispatcher.current = {
     useState: (value: any) => [typeof value === 'function' ? value() : value, () => {}],
     useRef: (current: any) => ({ current }), useMemo: (fn: any) => fn(), useCallback: (fn: any) => fn,
-    useEffect() {}, useLayoutEffect() {}, useId: () => 'fixture-label',
+    useEffect() {}, useLayoutEffect() {}, useId: () => 'fixture-label', useContext: (context: any) => context._currentValue,
   };
-  try { return Component(props); } finally { internals.ReactCurrentDispatcher.current = previous; }
+  try {
+    // The preview hands its props to a memoised view; render through memo wrappers to reach it.
+    let result = Component(props);
+    while (React.isValidElement(result) && (result.type as any)?.$$typeof === Symbol.for('react.memo')) result = (result.type as any).type(result.props);
+    return result;
+  } finally { internals.ReactCurrentDispatcher.current = previous; }
 }
 function elements(node: any): any[] {
   if (Array.isArray(node)) return node.flatMap(elements);

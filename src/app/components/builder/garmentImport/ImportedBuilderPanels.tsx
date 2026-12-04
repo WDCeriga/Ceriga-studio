@@ -2,6 +2,8 @@ import { RotateCcw, Unlink } from 'lucide-react';
 import { importedBuilderCategories, importedControlGroups, importedPartColor, type ImportedGarment } from '../../../data/importedGarment';
 import { importedColourPanels } from '../../../data/importedGarmentColourPanels';
 import { constructionRegionsForView, separateConstructionControls, type ConstructionRegion } from '../../../data/importedConstructionRegions';
+import { CONSTRUCTION_TYPE_LABELS, CONSTRUCTION_TYPE_OPTIONS, CONSTRUCTION_TYPE_PAGES, detectConstructionTypes, importedConstructionTypes } from '../../../data/importedConstructionTypes';
+import { MaterialSelect } from '../shell/MaterialSelect';
 import './garment-import.css';
 
 type View = 'front' | 'back';
@@ -15,6 +17,25 @@ export const IMPORTED_PAGE_CATEGORIES: Record<string, Category[]> = {
   'Details & trims': ['pockets-zips', 'trims-details', 'custom-details'],
   'Seams & panelling': ['fabric-colour', 'sleeves', 'neck-hood', 'hem-cuffs'],
 };
+
+/** The neck, sleeve or hem type for one Construction page: guessed from the upload, always changeable. */
+function ConstructionTypeFields({ page, value, onChange }: { page: string; value: ImportedGarment; onChange: (value: ImportedGarment) => void }) {
+  const fields = CONSTRUCTION_TYPE_PAGES[page];
+  if (!fields) return null;
+  const types = importedConstructionTypes(value), guessed = detectConstructionTypes(value);
+  return <section className="ib-types" aria-label={`${page} type`}>{fields.map(field => {
+    const current = types[field] ?? '';
+    const options = CONSTRUCTION_TYPE_OPTIONS[field].includes(current) || !current ? CONSTRUCTION_TYPE_OPTIONS[field] : [current, ...CONSTRUCTION_TYPE_OPTIONS[field]];
+    const changed = Boolean(value.constructionTypes?.[field]) && value.constructionTypes?.[field] !== guessed[field];
+    return <label key={field} className="ib-type">
+      <span>{CONSTRUCTION_TYPE_LABELS[field]}{!changed && guessed[field] && <small>From your upload</small>}</span>
+      <MaterialSelect aria-label={CONSTRUCTION_TYPE_LABELS[field]} value={current} onChange={event => onChange({ ...value, constructionTypes: { ...value.constructionTypes, [field]: event.target.value } })}>
+        {!current && <option value="">Not set</option>}
+        {options.map(option => <option key={option} value={option}>{option}</option>)}
+      </MaterialSelect>
+    </label>;
+  })}</section>;
+}
 
 function Heading({ eyebrow, title }: { eyebrow?: string; title: string }) {
   return <header className="ib-heading">{eyebrow && <span>{eyebrow}</span>}<h2>{title}</h2></header>;
@@ -38,6 +59,7 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
     Boolean(region && region.view === view && categories.includes(region.builderCategory as Category)));
   return <div className="ib-panel">
     <Heading eyebrow="Your garment" title={title}/>
+    <ConstructionTypeFields page={title} value={value} onChange={onChange}/>
     {groups.length ? <ul className="ib-list" aria-label={`${title} parts`}>{groups.map(group => {
       const colourPart = group.parts.find(part => part.colorable);
       const ids = [...group.parts, ...group.details].map(part => parentId(part.id));
@@ -57,17 +79,5 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
     {groups.length > 0 && <p className="ib-note">Select a part, then press Delete to remove it.</p>}
     {removedHere.length > 0 && <section className="ib-removed" aria-label="Removed parts"><h3>Removed</h3>{removedHere.map(region =>
       <div key={region.id}><span>{region.label}</span><button type="button" onClick={() => onChange({ ...value, removedRegions: [...removed].filter(id => id !== region.id) })}><RotateCcw size={12}/>Restore</button></div>)}</section>}
-  </div>;
-}
-
-/** Thread colour, weight and visibility for an uploaded garment. */
-export function ImportedStitchInspector({ value, onChange }: { value: ImportedGarment; onChange: (value: ImportedGarment) => void }) {
-  const thread = { visible: true, color: '#b09c72', weight: 1, ...value.stitches };
-  const set = (patch: Partial<typeof thread>) => onChange({ ...value, stitches: { ...thread, ...patch } });
-  return <div className="ib-panel">
-    <Heading eyebrow="Your garment" title="Stitching"/>
-    <div className="ib-row"><span>Show stitching</span><input type="checkbox" className="ib-check" checked={thread.visible} onChange={event => set({ visible: event.target.checked })} aria-label="Show stitching"/></div>
-    <div className="ib-row"><span>Thread colour</span><label className="ib-swatch" style={{ background: thread.color }}><input type="color" aria-label="Thread colour" value={thread.color} onChange={event => set({ color: event.target.value })}/></label></div>
-    <div className="ib-row ib-range"><span>Thread weight</span><input type="range" min="1" max="4" step=".25" aria-label="Thread weight" value={thread.weight} onChange={event => set({ weight: Number(event.target.value) })}/><output>{thread.weight.toFixed(2).replace(/\.?0+$/, '')}</output></div>
   </div>;
 }

@@ -16,6 +16,7 @@ import {
 import { NotificationBell } from './NotificationBell';
 import { Sheet, SheetContent, SheetTitle } from './ui/sheet';
 import { cn } from './ui/utils';
+import { useStudioLight } from '../hooks/useStudioLight';
 
 interface SidebarLayoutProps {
   children: ReactNode;
@@ -40,6 +41,7 @@ function navClass(active: boolean, collapsed?: boolean) {
 }
 
 export function SidebarLayout({ children }: SidebarLayoutProps) {
+  useStudioLight();
   const location = useLocation();
   const navigate = useNavigate();
   const { logout } = useAuth();

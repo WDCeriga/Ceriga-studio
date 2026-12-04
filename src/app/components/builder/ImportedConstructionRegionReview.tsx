@@ -169,16 +169,16 @@ export function ImportedConstructionRegionReview({ value, view, selectedId, onSe
           <label className="block">Colour group<input aria-label="Colour group" className={`${control} w-full`} key={`colour:${selected.id}:${selected.colourGroupId}`} defaultValue={selected.colourGroupId} onBlur={event => patch({ colourGroupId: event.target.value.trim() || `colour:${selected.id}` })}/></label>
           <label className="block">Fabric group<input aria-label="Fabric group" className={`${control} w-full`} key={`fabric:${selected.id}:${selected.fabricGroupId}`} defaultValue={selected.fabricGroupId} onBlur={event => patch({ fabricGroupId: event.target.value.trim() || `fabric:${selected.id}` })}/></label>
           <label className="block">Pair with<select aria-label="Second region" className={`${control} w-full`} value={other?.id ?? ''} onChange={event => setOtherId(event.target.value)}><option value="">Choose a part</option>{regions.filter(region => region.id !== selected.id).map(region => <option key={region.id} value={region.id}>{region.label}</option>)}</select></label>
-          <div className="flex flex-wrap gap-2"><button className={control} disabled={!other} onClick={() => apply(() => mergeConstructionRegions(value, view, selected.id, other!.id))}>Merge</button>
-            <button className={control} disabled={!other} onClick={() => apply(() => linkConstructionRegions(value, view, selected.id, other!.id))}>Link as pair</button>
-            <button className={control} disabled={!selected.mirroredPairId} onClick={() => apply(() => linkConstructionRegions(value, view, selected.id, null))}>Unlink</button></div>
+          <div className="flex flex-wrap gap-2"><button aria-label="Merge regions" className={control} disabled={!other} onClick={() => apply(() => mergeConstructionRegions(value, view, selected.id, other!.id))}>Merge</button>
+            <button aria-label="Link symmetrical pair" className={control} disabled={!other} onClick={() => apply(() => linkConstructionRegions(value, view, selected.id, other!.id))}>Link as pair</button>
+            <button aria-label="Unlink pair" className={control} disabled={!selected.mirroredPairId} onClick={() => apply(() => linkConstructionRegions(value, view, selected.id, null))}>Unlink</button></div>
           <label className="block">Seam<select aria-label="Evidenced seam" className={`${control} w-full`} value={selectedSeam?.id ?? ''} onChange={event => setSeamId(event.target.value)}><option value="">Choose a seam</option>{seams.map(seam => <option key={seam.id} value={seam.id}>{seam.label}</option>)}</select></label>
-          <button className={control} disabled={!selectedSeam} onClick={() => apply(() => splitConstructionRegion(value, view, selected.id, selectedSeam!.id))}>Split</button>
+          <button aria-label="Split along selected seam" className={control} disabled={!selectedSeam} onClick={() => apply(() => splitConstructionRegion(value, view, selected.id, selectedSeam!.id))}>Split</button>
           {!seams.length && <p className="text-white/60">No seam to split on. Paint it instead.</p>}
         </fieldset> : <p className="text-white/60">Pick a part in the drawing or list.</p>}
       </div>
     </div>
     {error && <p role="alert" className="text-red-300">{error}</p>}
-    <button className={control} disabled={!regions.length || selecting || Boolean(pendingArea) || stroke.length > 0} onClick={() => { if (apply(() => reviewConstructionRegions(value, view))) onReviewed?.(); }}>Done</button>
+    <button aria-label="Confirm construction region review" className={control} disabled={!regions.length || selecting || Boolean(pendingArea) || stroke.length > 0} onClick={() => { if (apply(() => reviewConstructionRegions(value, view))) onReviewed?.(); }}>Done</button>
   </section>;
 }

@@ -133,7 +133,7 @@ export function ManufacturerOrder() {
             to="/dashboard"
             className="inline-flex h-10 items-center justify-center rounded-[4px] border border-[#3A3A40] px-4 text-[13px] font-medium text-[#F0EEEE] transition-colors hover:border-[#4A4A52] hover:bg-white/[0.03]"
           >
-            Save as draft (demo)
+            Save for later
           </Link>
         </div>
       </div>

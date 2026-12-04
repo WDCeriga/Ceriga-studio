@@ -49,3 +49,4 @@ export function StitchingInspector({layers,settings={},hems,region,onRegion,clos
  <details className="stitch-section"><summary><span>Production notes</span></summary><textarea aria-label="Stitch production notes" placeholder="Seam allowance, reinforcement or factory instructions…" value={selected.notes??''} onChange={e=>patch({notes:e.target.value})}/></details><button className="stitch-text-button" onClick={()=>patch({style:'standard',thread:'regular',density:10,spacingMm:6,material:'core-poly',color:undefined,notes:''})}><RotateCcw size={12}/>Reset this setup</button>
  </div>
 }
+export {options as STITCH_TYPES};

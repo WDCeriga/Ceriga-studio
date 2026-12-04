@@ -100,12 +100,12 @@ export function ImportedGarmentEditor({ value, onChange, onReplace, selectedId, 
       {(['front', 'back'] as const).filter(side => !value.parts.some(part => part.view === side)).map(side => <div key={side} className="space-y-2 rounded border border-amber-400/30 p-2">
         <p className="text-amber-200">{side === 'back' ? 'Back reference missing' : 'Front reference required'}. Hidden details have not been generated.</p>
         <label className={buttonClass}><ImagePlus size={14}/>Upload {side} reference<input aria-label={`Upload ${side} reference`} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) stageView(file, side); }}/></label>
-        {side === 'back' && <><p className="text-white/60">No back photo? Draw the back from the front. It is marked as an estimate, and you can edit or replace it.</p>{frontDrawing && <button className={buttonClass} disabled={busy} onClick={drawBack}>Draw the back</button>}<button className={buttonClass} disabled={busy} onClick={() => {
+        {side === 'back' && <><p className="text-white/60">No back photo? Draw the back from the front. It is marked as an estimate, and you can edit or replace it.</p>{frontDrawing && <button className={buttonClass} disabled={busy} onClick={drawBack}>Draw the back</button>}{/* A clean trace keeps only what was drawn, unless its parts were reviewed to build the back from. */}{(value.processingMode !== 'trace-only' || Boolean(value.manifest.frontView?.constructionRegions ?? value.constructionRegions)) && <button aria-label="Generate estimated back: quick outline only" className={buttonClass} disabled={busy} onClick={() => {
           const result = generateEstimatedBack(value);
           if (!result.available) { setError('reason' in result ? result.reason : ''); return; }
           setError(''); onChange(result.garment); onSelect(null);
           if (result.garment.manifest.backView?.constructionRegions) setConstructionReview('back'); else setReview('back');
-        }}>Quick outline only</button></>}
+        }}>Quick outline only</button>}</>}
       </div>)}
       {value.manifest.backView?.inference && <div role="status" className="space-y-2 rounded border border-amber-400/40 p-2 text-amber-200"><p>ESTIMATED BACK — inferred from front geometry</p><p>{value.manifest.backView.inference.notice}</p>
         {frontDrawing && <button className={buttonClass} disabled={busy} onClick={drawBack}>{value.manifest.backView.inference.method === 'ai-front-v1' ? 'Draw the back again' : 'Draw a better back'}</button>}

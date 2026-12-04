@@ -7,6 +7,7 @@ import { Textarea } from '../components/ui/textarea';
 import { cn } from '../components/ui/utils';
 import type { OrderQuantityPlan } from '../data/orderQuantities';
 import { createOrderFromSubmit } from '../data/userOrders';
+import { useStudioLight } from '../hooks/useStudioLight';
 
 const fieldClass =
   'h-10 border-[#252528] bg-white/[0.04] text-sm text-white placeholder:text-white/30 focus-visible:border-[#CC2D24] focus-visible:ring-[#CC2D24]/25';
@@ -29,6 +30,7 @@ function Section({
 }
 
 export default function Delivery() {
+  useStudioLight();
   const navigate = useNavigate();
   const location = useLocation();
 

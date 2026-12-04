@@ -253,9 +253,9 @@ export function Dashboard() {
       </div>
 
       {!usingSupabase ? (
-        <p className="mt-6 text-xs text-[#E8A868]/90">
-          Database not configured — add Supabase keys to .env (see .env.example).
-        </p>
+        import.meta.env.DEV ? (
+          <p className="mt-6 text-xs text-[#8A8A90]">Projects are saved on this device until the database is connected.</p>
+        ) : null
       ) : !isAuthenticated ? (
         <p className="mt-6 text-xs text-[#6B6B72]">
           <Link to="/login" className="text-[#E5534A] hover:underline">

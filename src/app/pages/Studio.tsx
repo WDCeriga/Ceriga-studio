@@ -58,7 +58,7 @@ const workflows: {
       'Upload a garment photo or drawing, review its construction, and edit the detected parts, colours and measurement guides.',
     to: '/builder/sh-001?import=photo&builder=redesign',
     icon: ScanLine,
-    tag: 'Denim import',
+    tag: 'From photo',
   },
 ];
 

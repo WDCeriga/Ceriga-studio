@@ -1,23 +1,22 @@
 import { Link } from "react-router";
-import { Button } from "../components/ui/button";
-import { Home } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { useStudioLight } from '../hooks/useStudioLight';
 
 export function NotFound() {
+  useStudioLight();
   return (
-    <div className="flex min-h-screen items-center justify-center overflow-x-hidden bg-white px-4">
-      <div className="max-w-md text-center">
-        <h1 className="mb-4 text-7xl font-bold text-gray-200 sm:text-9xl">404</h1>
-        <h2 className="text-3xl font-bold mb-4">Page not found</h2>
-        <p className="text-gray-600 mb-8">
-          The page you're looking for doesn't exist or has been moved.
-        </p>
-        <Button asChild className="bg-[#534AB7] hover:bg-[#534AB7]/90">
-          <Link to="/">
-            <Home className="w-4 h-4 mr-2" />
-            Back to Home
+    <main className="flex min-h-dvh items-center justify-center bg-white px-6 text-[#262626]">
+      <div className="max-w-sm text-center">
+        <p className="text-[10px] uppercase tracking-[0.14em] text-[#8a8a8a]">404</p>
+        <h1 className="mt-2 text-[17px] font-medium">This page isn't here</h1>
+        <p className="mt-1.5 text-[13px] text-[#737373]">The link may be old, or the page has moved.</p>
+        <div className="mt-6 flex justify-center gap-2">
+          <Link to="/dashboard" className="inline-flex h-9 items-center gap-1.5 rounded-md bg-neutral-900 px-4 text-[13px] text-white hover:bg-black">
+            <ArrowLeft className="size-3.5" aria-hidden="true" />Go to dashboard
           </Link>
-        </Button>
+          <Link to="/" className="inline-flex h-9 items-center rounded-md px-4 text-[13px] text-[#525252] hover:bg-[#f5f5f4]">Home</Link>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

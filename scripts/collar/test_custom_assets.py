@@ -451,10 +451,19 @@ class CustomAssetsTests(unittest.TestCase):
                         column = max(int(np.flatnonzero(socket[row])[-1]) + 1, int(np.flatnonzero(body[row])[0]))
                         self.assertTrue(sleeve[row, column-2:column+1].any(), f"Missing sleeve endpoint on {fit}/{side} at {row}")
                         self.assertTrue(composite[row, column:column+3].all(), f"Open attachment endpoint on {fit}/{side} at {row}")
+                    def seam_column(row):
+                        return max(int(np.flatnonzero(socket[row])[-1]) + 1, int(np.flatnonzero(body[row])[0]))
+
+                    # The opaque outline (4.8 units, 1.8px either side here) covers the seam. Across a row it
+                    # reaches further where the seam slants, by 1/cos of the slant, so the allowance follows it.
+                    half_outline = 4.8 / 2 * 1536 / 2048
                     for row in range(int(top[1]) + 4, int(bottom[1]) - 3):
-                        column = max(int(np.flatnonzero(socket[row])[-1]) + 1, int(np.flatnonzero(body[row])[0]))
+                        column = seam_column(row)
+                        # The stroke is about two rows tall, so a slant two rows away still shows here.
+                        slope = max(abs(seam_column(near + 1) - seam_column(near)) for near in range(row - 2, row + 2))
+                        allowance = max(2, int(np.ceil(half_outline * np.hypot(1, slope))))
                         self.assertTrue(composite[row, column-2:column+5].all(), f"Attachment gap on {fit}/{side} at {row}")
-                        self.assertLessEqual((sleeve[row] & body[row] & keep[row]).sum(), 2, f"Attachment overlap on {fit}/{side} at {row}")
+                        self.assertLessEqual((sleeve[row] & body[row] & keep[row]).sum(), allowance, f"Attachment overlap on {fit}/{side} at {row}")
                         self.assertTrue(np.array_equal((body & keep)[row, column+3:], body[row, column+3:]), "Unrelated body pixels must not change")
 
     def test_sleeve_isolation_lengths_and_unusual_outline(self):

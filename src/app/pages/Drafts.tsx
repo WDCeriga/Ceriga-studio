@@ -76,10 +76,13 @@ export function Drafts() {
       </div>
 
       {!usingSupabase ? (
-        <div className="rounded-[6px] border border-[#5A4530] bg-[#2A2218]/40 px-4 py-3 text-xs text-[#E8A868]">
-          Cloud database is not configured. Add <code className="text-[#F0EEEE]">VITE_SUPABASE_URL</code> and{' '}
-          <code className="text-[#F0EEEE]">VITE_SUPABASE_ANON_KEY</code> to <code className="text-[#F0EEEE]">.env</code>
-          , then run <code className="text-[#F0EEEE]">supabase/schema.sql</code>.
+        <div className="ceriga-card py-16 text-center">
+          <FileEdit className="mx-auto mb-3 h-10 w-10 text-[#45454B]" />
+          <h3 className="mb-2 text-base font-semibold text-[#F0EEEE]">No saved drafts yet</h3>
+          <p className="mb-4 text-xs text-[#6B6B72]">Start a garment and it will show here.</p>
+          <Link to="/catalog" className="ceriga-btn-primary">
+            Browse catalog
+          </Link>
         </div>
       ) : !isAuthenticated ? (
         <div className="ceriga-card py-16 text-center">

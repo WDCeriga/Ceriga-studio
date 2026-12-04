@@ -165,3 +165,9 @@
 @media(hover:none){.gi-print-save{opacity:1}}
 .gi-prints li small[data-low]{color:#b4541a}
 .gi-tip[data-warn]{color:#b4541a}
+
+/* Neck, sleeve and hem type on an uploaded garment's Construction pages. */
+.ib-types{display:flex;flex-direction:column;gap:10px;padding-bottom:12px;border-bottom:1px solid #ededeb}
+.ib-type{display:flex;flex-direction:column;gap:5px}
+.ib-type>span{display:flex;align-items:baseline;justify-content:space-between;font-size:11px;color:#525252}
+.ib-type small{font-size:10px;color:#a3a3a3}

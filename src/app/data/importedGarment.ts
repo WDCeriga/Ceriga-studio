@@ -1,3 +1,6 @@
+import { splitInkStitches } from './inkStitches';
+import { dashRegions, isTracedStitch, stitchDashes, styledStitchSvg } from './importedStitchStyles';
+import type { StitchSettings } from './tshirtStitching';
 import type { ResolvedGarmentLayer } from './garmentSvgCatalog';
 import { importedZipClosures, isolatedZipSvg, maskImportedZipInk } from './importedClosures';
 import type { GarmentDetail } from './garmentDetails';
@@ -134,7 +137,8 @@ export interface ImportedPart extends ImportedRegion {
   measurement: { unit: 'relative'; width: number; height: number };
   transform: { x: number; y: number; scale: number; rotation: number };
 }
-export interface ImportedStitchSettings {
+/** Thread for an uploaded garment: the Builder's stitch setup, plus the older show/weight controls. */
+export interface ImportedStitchSettings extends Omit<StitchSettings, 'color'> {
   visible: boolean;
   color: string;
   weight: number;
@@ -216,6 +220,8 @@ export interface ImportedGarment {
   reviewed?: boolean;
   stitches?: ImportedStitchSettings;
   stitchOverrides?: Record<string, Partial<ImportedStitchSettings>>;
+  /** Neck, sleeve and hem types the person set (the reading's guess fills the rest). */
+  constructionTypes?: Partial<Record<'neck' | 'sleeve' | 'sleeveLength' | 'hem' | 'cuff', string>>;
   calibration?: { partId: string; axis: 'width' | 'height'; millimetres: number };
   measurementCalibration?: ImportedMeasurementCalibration;
   measurementGuidePlacements?:Partial<Record<ImportedGarmentView,Record<string,{points:ImportedPoint[];geometryKey:string}>>>;
@@ -233,6 +239,45 @@ export function isImportedHardware(part: ImportedRegion): boolean {
 
 export function importedPartColor(part: ImportedPart, colors?: Partial<Record<string, string>>): string {
   return colors?.[part.id] ?? (part.estimatedFromPartId ? colors?.[part.estimatedFromPartId] : undefined) ?? part.color;
+}
+
+/** Thread colour for stitching lifted out of a traced drawing: the drawing's own ink until changed. */
+export const INK_THREAD = '#141414';
+const hasInk = (svg?: string) => Boolean(svg && /<path\b/.test(svg));
+/** True when the garment's stitching comes from its traced drawing. */
+export const importedStitchesFromInk = (garment: ImportedGarment) =>
+  garment.parts.some(part => isConstructionInk(part) && !hasInk(part.stitchSvg) && Boolean(splitInkStitches(part.constructionSvg)));
+
+/** One part's stitch setup: the garment's, with anything set on that part on top. */
+export function importedStitchSetup(garment: ImportedGarment, id?: string, fallbackColour = '#b09c72'): ImportedStitchSettings {
+  const setup = { visible: true, color: fallbackColour, weight: 1, ...garment.stitches, ...(id ? garment.stitchOverrides?.[id] : {}) };
+  return setup.visible === false ? { ...setup, style: 'none' } : setup;
+}
+
+const dashRegionCache = new Map<string, (string | undefined)[]>();
+
+/**
+ * A layer's stitching in its setup. The drawing's own stitch is shown as traced; any other setup
+ * redraws each dash. With `regions`, every dash follows the part it sits on.
+ */
+function setupStitchSvg(garment: ImportedGarment, source: string | undefined, partId: string, fallbackColour: string,
+  regions?: { id: string; path: string }[]): string | undefined {
+  if (!source || !/<path\b/.test(source)) return source;
+  const dashes = stitchDashes(source);
+  const own = importedStitchSetup(garment, partId, fallbackColour);
+  let ids: (string | undefined)[] = [];
+  if (regions?.length && garment.stitchOverrides && Object.keys(garment.stitchOverrides).length) {
+    const key = `${source.length}:${source.slice(-48)}:${regions.map(region => region.id).join(',')}`;
+    ids = dashRegionCache.get(key) ?? dashRegions(dashes, regions);
+    if (dashRegionCache.size > 12) dashRegionCache.clear();
+    dashRegionCache.set(key, ids);
+  }
+  const setups = ids.length ? ids.map(id => importedStitchSetup(garment, id ?? partId, fallbackColour)) : null;
+  const all = setups ?? [own];
+  if (all.every(setup => setup.style === 'none')) return undefined;
+  if (all.every(setup => isTracedStitch(setup) && setup.color === own.color)) return source;
+  const key = JSON.stringify([own, garment.stitchOverrides ?? {}, Boolean(setups)]);
+  return styledStitchSvg(source, dashes, (_dash, index) => setups?.[index] ?? own, own.color, key);
 }
 
 export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 'back', colors?: Partial<Record<string, string>>, details: GarmentDetail[] = []): ResolvedGarmentLayer[] {
@@ -257,12 +302,20 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
   const insideColour = (part: ImportedPart) => bodyPart && part.id !== bodyPart.id && !colors?.[part.id] && part.color === bodyPart.color && isInsidePart(part)
     ? lighterInteriorColour(importedPartColor(bodyPart, colors)) : undefined;
   const layers: ResolvedGarmentLayer[] = garment.parts.filter(part => part.view === view && !plan.removed.has(part.id)).map(part => {
-    const stitches = { visible: true, color: '#b09c72', weight: 1, ...garment.stitches, ...garment.stitchOverrides?.[part.id] };
+    // A traced drawing has its stitching in the ink: lift it out so the thread controls reach it.
+    const movable = plan.movable.find(item => item.id === part.id);
+    // A movable piece draws its own cut of the ink, so it carries its own cut of the stitching too.
+    const inkSource = isConstructionInk(part) ? part : movable ? inkPart : undefined;
+    const inkSplit = inkSource && !hasInk(inkSource.stitchSvg) ? splitInkStitches(inkSource.constructionSvg) : null;
+    const stitches = importedStitchSetup(garment, part.id, inkSplit ? INK_THREAD : '#b09c72');
+    const stitchSource = inkSplit ? maskImportedZipInk(inkSplit.stitches, zips) : part.stitchSvg;
+    // The traced drawing's stitching spans every part: each dash takes the setup of the part it sits on.
+    const stitchSvg = setupStitchSvg(garment, stitchSource, part.id, inkSplit ? INK_THREAD : '#b09c72',
+      isConstructionInk(part) ? regions.filter(region => region.view === view).map(region => ({ id: region.id, path: region.path })) : undefined);
     const region = fabricRegions.get(part.id);
     const editableRegion = !isConstructionInk(part) && part.colorable && regions.find(region => region.id === part.id);
     const linkedFabricGroup = region?.fabricGroupId && [...fabricRegions.values()].some(other => other.id !== region.id && other.fabricGroupId === region.fabricGroupId);
     const hosted = editableRegion ? importedHostedPaths(plan, regions, part.id) : [];
-    const movable = plan.movable.find(item => item.id === part.id);
     const ink = isConstructionInk(part) ? importedInkCutMask(plan, regions, `imported-ink-${maskKey}`)
       : movable && inkPart?.constructionSvg ? importedInkKeepMask(plan, movable, `imported-piece-${maskKey}-${part.id.replace(/[^\w-]/g, '')}`) : undefined;
     return {
@@ -275,11 +328,11 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
         ...(['lining', 'inner'].includes(region.semanticType) || /\binner\b/.test((part.structuralRole ?? '').replace(/[_-]/g, ' ')) ? { interior: true } : {}),
       } } : {}),
       colourPanels: isConstructionInk(part) ? [] : panels.filter(panel => panel.partId === part.id).map(panel => ({ id: panel.id, svgRaw: panel.svg, tint: colors?.[panel.id] ?? importedPartColor(part, colors) })),
-      constructionSvg: isConstructionInk(part) && part.constructionSvg ? maskImportedZipInk(part.constructionSvg, zips)
-        : movable && inkPart?.constructionSvg && ink ? maskImportedZipInk(inkPart.constructionSvg, zips) : part.constructionSvg,
+      constructionSvg: isConstructionInk(part) && part.constructionSvg ? maskImportedZipInk(inkSplit?.solid ?? part.constructionSvg, zips)
+        : movable && inkPart?.constructionSvg && ink ? maskImportedZipInk(inkSplit?.solid ?? inkPart.constructionSvg, zips) : part.constructionSvg,
       ...(ink ? { constructionMask: ink } : {}),
-      ...(!movable && part.stitchSvg && stitchCut ? { stitchMask: stitchCut.replace(/imported-ink-/g, `imported-stitch-${part.id.replace(/[^\w-]/g, '')}-`) } : {}), stitchSvg: stitches.visible ? part.stitchSvg : undefined,
-      stitchColor: stitches.color, stitchWeight: stitches.weight,
+      ...(inkSplit && ink ? { stitchMask: ink.replace(/imported-(ink|piece)-/g, 'imported-$1-thread-') } : !movable && part.stitchSvg && stitchCut ? { stitchMask: stitchCut.replace(/imported-ink-/g, `imported-stitch-${part.id.replace(/[^\w-]/g, '')}-`) } : {}),
+      stitchSvg, stitchColor: stitches.color, stitchWeight: stitchSvg === stitchSource ? stitches.weight : 1,
       washable: part.structuralRole !== 'source-ink' && ((garment.manifest[part.view === 'front' ? 'frontView' : 'backView']?.processingMode ?? garment.processingMode) !== 'trace-only' || Boolean(constructionRegionsForView(garment, part.view)?.regions.some(region => region.id === part.id && region.editableIndependently && !region.decorative))) && !isImportedHardware(part) && !['label', 'decoration', 'drawstring'].includes(part.semanticType),
     };
   });
@@ -293,11 +346,12 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
   if (backing) layers.unshift(backing);
   const detailOrder = Math.max(0, ...garment.parts.map(part => part.layerOrder)) + 1;
   return layers.concat((garment.detailLayers ?? []).filter(detail => detail.view === view && !plan.removed.has(detail.partId) && !garment.hiddenDetailGroups?.includes(`${detail.builderCategory}:${detail.userFacingName}`)).map((detail, index) => {
-    const stitches = { visible: true, color: '#b09c72', weight: 1, ...garment.stitches, ...garment.stitchOverrides?.[detail.partId], ...garment.stitchOverrides?.[detail.id] };
+    const stitches = { ...importedStitchSetup(garment, detail.partId), ...garment.stitchOverrides?.[detail.id] };
+    const detailStitches = setupStitchSvg(garment, detail.stitchSvg, garment.stitchOverrides?.[detail.id] ? detail.id : detail.partId, '#b09c72');
     return { id: detail.id, assetId: `${garment.provenance.garmentVersion}:${detail.id}`, category: 'construction-detail',
       displayName: detail.name, svgRaw: detail.constructionSvg, kind: 'detail' as const, tint: '#141414', washable: false,
-      zIndex: detailOrder + index, stitchSvg: stitches.visible ? detail.stitchSvg : undefined,
-      stitchColor: stitches.color, stitchWeight: stitches.weight };
+      zIndex: detailOrder + index, stitchSvg: detailStitches,
+      stitchColor: stitches.color, stitchWeight: detailStitches === detail.stitchSvg ? stitches.weight : 1 };
   }));
 }
 

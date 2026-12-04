@@ -6,7 +6,8 @@ import './tablet-canvas.css';
 
 /** Shift held by the on-screen modifier. Read through MouseEvent.shiftKey so every tool honours it unchanged. */
 let modifierShift = false;
-const nativeShift = Object.getOwnPropertyDescriptor(MouseEvent.prototype, 'shiftKey');
+// Undefined outside a browser (server rendering, tests); the modifier then does nothing.
+const nativeShift = typeof MouseEvent === 'undefined' ? undefined : Object.getOwnPropertyDescriptor(MouseEvent.prototype, 'shiftKey');
 function setModifier(on: boolean) {
   if (!nativeShift?.get) return;
   modifierShift = on;
