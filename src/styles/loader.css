@@ -1,0 +1,86 @@
+/*
+  Ceriga loader: the CERIGA. wordmark builds itself, then breathes while work continues.
+  1. Letters rise from behind a mask, 45ms apart (transform only).
+  2. The red dot drops in a beat later and pulses.
+  3. A soft light sweeps across the letters while it waits.
+  It appears after a short delay, so fast loads never flash it.
+  Index.html carries a copy of these rules for the very first paint; keep them in step.
+*/
+@font-face {
+  font-family: 'Ceriga Mark';
+  font-weight: 800;
+  font-display: block;
+  src: url('/fonts/barlow-condensed-latin-800-normal.woff2') format('woff2');
+}
+
+.cl {
+  --cl-ink: #1f1f1d;
+  --cl-sheen: #b3b1aa;
+  --cl-muted: #8a8984;
+  --cl-bg: #fff;
+  --cl-red: #c81919;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  color: var(--cl-ink); background: var(--cl-bg);
+  animation: cl-show .24s ease-out var(--cl-delay, .2s) both;
+}
+html:not(.app-light):not(.studio-light) .cl[data-tone='auto']:not(.cx .cl), .cl[data-tone='dark'] {
+  --cl-ink: #f0eeee; --cl-sheen: #77767d; --cl-muted: #6b6b72; --cl-bg: #09090b;
+}
+.cl-page { min-height: 100dvh; background: var(--cl-bg); padding: 24px; }
+.cl-overlay { position: fixed; inset: 0; z-index: 1000; background: color-mix(in srgb, var(--cl-bg) 88%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.cl-area { position: absolute; inset: 0; z-index: 50; background: color-mix(in srgb, var(--cl-bg) 80%, transparent); }
+.cl-inline { --cl-delay: 0s; gap: 8px; background: transparent; }
+.cl-inline .cl-word::after { display: none; }
+
+.cl-word {
+  position: relative; overflow: hidden;
+  display: inline-flex; align-items: flex-end; font: 800 44px/1 'Ceriga Mark', 'Barlow Condensed', Inter, sans-serif; letter-spacing: -.005em;
+  user-select: none;
+}
+.cl-inline .cl-word { font-size: 22px; }
+/* One sweep of light across the whole word (blend mode only touches the letters, never the page). */
+.cl-word::after {
+  content: ''; position: absolute; inset: 0 -30%; z-index: 1; pointer-events: none;
+  background: linear-gradient(100deg, transparent 38%, var(--cl-sheen) 50%, transparent 62%);
+  mix-blend-mode: lighten; transform: translateX(-70%);
+  animation: cl-sweep 2s cubic-bezier(.45, 0, .25, 1) calc(var(--cl-delay, .2s) + .9s) infinite;
+}
+html:not(.app-light):not(.studio-light) .cl[data-tone='auto']:not(.cx .cl) .cl-word::after, .cl[data-tone='dark'] .cl-word::after { mix-blend-mode: darken; }
+.cl-l { display: inline-block; overflow: hidden; padding-bottom: .04em; }
+.cl-l > span {
+  display: inline-block; color: var(--cl-ink);
+  transform: translateY(105%);
+  animation: cl-rise .5s cubic-bezier(.2, .8, .2, 1) calc(var(--cl-delay, .2s) + var(--i) * 45ms) forwards;
+}
+.cl-dot {
+  position: relative; z-index: 2;
+  display: inline-block; width: .19em; height: .19em; margin: 0 0 .09em .025em; border-radius: 50%; background: var(--cl-red);
+  transform: translateY(-.6em) scale(.25); opacity: 0;
+  animation:
+    cl-drop .42s cubic-bezier(.3, 1.4, .5, 1) calc(var(--cl-delay, .2s) + .38s) forwards,
+    cl-pulse 1.8s ease-in-out calc(var(--cl-delay, .2s) + .9s) infinite;
+}
+.cl-label { margin: 0; font: 500 12.5px/1.4 Inter, system-ui, sans-serif; letter-spacing: 0; color: var(--cl-muted); animation: cl-show .3s ease-out calc(var(--cl-delay, .2s) + .45s) both; }
+
+@keyframes cl-show { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cl-rise { to { transform: translateY(0); } }
+@keyframes cl-sweep { 0% { transform: translateX(-70%); } 65%, 100% { transform: translateX(70%); } }
+@keyframes cl-drop { to { transform: translateY(0) scale(1); opacity: 1; } }
+@keyframes cl-pulse { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.35); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-l > span { transform: none; animation: none; }
+  .cl-word::after { display: none; }
+  .cl-dot { transform: none; opacity: 1; animation: cl-fade 1.6s ease-in-out infinite; }
+  @keyframes cl-fade { 50% { opacity: .35; } }
+}
+
+/* Page-to-page inside the app: keep the sidebar visible, cover only the content. */
+.cl-route { left: 200px; }
+.cx-shell[data-rail] .cl-route { left: 60px; }
+@media (max-width: 767px) { .cl-route, .cx-shell[data-rail] .cl-route { left: 0; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); } }
+
+/* Mid-size, on a known solid background (e.g. the Builder's start-up canvas): keeps the sweep. */
+.cl-inline.cl-mid { gap: 12px; background: var(--cl-bg); }
+.cl-inline.cl-mid .cl-word { font-size: 34px; }
+.cl-inline.cl-mid .cl-word::after { display: block; }

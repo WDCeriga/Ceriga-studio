@@ -1,213 +1,131 @@
+import { useState, type FormEvent } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
-import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
-import { Textarea } from '../components/ui/textarea';
-import { cn } from '../components/ui/utils';
 import type { OrderQuantityPlan } from '../data/orderQuantities';
-import { createOrderFromSubmit } from '../data/userOrders';
+import { createOrderFromSubmit, type OrderDelivery } from '../data/userOrders';
 import { useStudioLight } from '../hooks/useStudioLight';
+import { loadPrefs, hasDeliveryAddress } from '../lib/settings';
+import { Link } from 'react-router';
+import '../../styles/orders.css';
 
-const fieldClass =
-  'h-10 border-[#252528] bg-white/[0.04] text-sm text-white placeholder:text-white/30 focus-visible:border-[#CC2D24] focus-visible:ring-[#CC2D24]/25';
+type FlowState = {
+  from?: string;
+  productId?: string;
+  projectId?: string;
+  productName?: string;
+  garmentType?: string;
+  orderQuantities?: OrderQuantityPlan;
+  notes?: string;
+} | undefined;
 
-function Section({
-  title,
-  children,
-  className,
-}: {
-  title: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={cn('space-y-3', className)}>
-      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-white/55">{title}</h2>
-      {children}
-    </section>
-  );
-}
+const COUNTRIES: [string, string][] = [['UK', 'United Kingdom'], ['IE', 'Ireland'], ['US', 'United States'], ['CA', 'Canada'], ['AU', 'Australia'], ['EU', 'European Union (other)']];
+const EMPTY: OrderDelivery = { firstName: '', lastName: '', email: '', phone: '', address1: '', address2: '', city: '', postcode: '', country: 'UK', instructions: '' };
+const REQUIRED: (keyof OrderDelivery)[] = ['firstName', 'lastName', 'email', 'address1', 'city', 'postcode'];
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Last step before an order is placed: where it ships and how to reach the customer. */
 export default function Delivery() {
   useStudioLight();
   const navigate = useNavigate();
   const location = useLocation();
+  const st = location.state as FlowState;
+  const techPack = st?.orderQuantities?.mode === 'techpack';
+  const [prefilled] = useState(() => hasDeliveryAddress(loadPrefs().delivery));
+  const [form, setForm] = useState<OrderDelivery>(() => (prefilled ? { ...EMPTY, ...loadPrefs().delivery } : EMPTY));
+  const [tried, setTried] = useState(false);
 
-  const handleBack = () => {
-    const st = location.state as { productId?: string; from?: string } | undefined;
-    const productId = st?.productId;
-    if (st?.from === 'manufacturer') {
-      navigate(
-        productId
-          ? `/studio/manufacturer?productId=${encodeURIComponent(productId)}`
-          : '/studio/manufacturer',
-      );
-      return;
-    }
-    if (st?.from === 'packaging') {
-      navigate('/packaging');
-      return;
-    }
-    if (productId) {
-      navigate(`/builder/${productId}`, { state: { currentStep: 13 } });
-      return;
-    }
-    window.history.back();
+  const invalid = (key: keyof OrderDelivery) => {
+    if (!tried) return false;
+    const value = String(form[key] ?? '').trim();
+    if (REQUIRED.includes(key) && !value) return true;
+    return key === 'email' && Boolean(value) && !EMAIL.test(value);
+  };
+  const hasErrors = tried && REQUIRED.some(invalid);
+
+  const back = () => {
+    if (st?.from === 'manufacturer') { navigate(-1); return; }
+    if (st?.from === 'packaging') { navigate(st.projectId ? `/packaging?projectId=${encodeURIComponent(st.projectId)}` : '/packaging'); return; }
+    if (st?.productId) { navigate(`/builder/${st.productId}`, { state: { currentStep: 13 } }); return; }
+    if (window.history.length > 1) navigate(-1); else navigate('/orders');
   };
 
-  const handleSubmitOrder = () => {
-    const st = location.state as {
-      productId?: string;
-      productName?: string;
-      garmentType?: string;
-      orderQuantities?: OrderQuantityPlan;
-    } | undefined;
-
-    const isTechPack = st?.orderQuantities?.mode === 'techpack';
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setTried(true);
+    const bad = REQUIRED.some((key) => !String(form[key] ?? '').trim()) || !EMAIL.test(form.email.trim());
+    if (bad) {
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      return;
+    }
+    const clean = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])) as OrderDelivery;
     const order = createOrderFromSubmit({
       productId: st?.productId,
       productName: st?.productName,
       garmentType: st?.garmentType,
-      kind: isTechPack ? 'tech-pack' : 'production',
+      kind: techPack ? 'tech-pack' : 'production',
       orderQuantities: st?.orderQuantities,
+      delivery: clean,
+      notes: st?.notes,
     });
-    navigate(`/orders/${order.id}`);
+    navigate(`/orders/${order.id}`, { replace: true });
   };
 
-  return (
-    <div className="min-h-dvh overflow-x-hidden bg-[#09090B] text-white">
-      <div className="mx-auto max-w-2xl px-4 py-5 sm:px-6 sm:py-8 md:px-8">
-        <button
-          type="button"
-          onClick={handleBack}
-          className="mb-5 inline-flex items-center gap-2 text-[11px] font-medium text-white/45 transition-colors hover:text-white/80"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back
-        </button>
+  const field = (key: keyof OrderDelivery, label: string, props: { type?: string; placeholder?: string; optional?: boolean; autoComplete?: string } = {}) => (
+    <label className="fm-field">
+      <span className="fm-label">{label}{props.optional && <small> (optional)</small>}</span>
+      <input className="fm-input" type={props.type ?? 'text'} placeholder={props.placeholder} autoComplete={props.autoComplete} value={String(form[key] ?? '')} aria-invalid={invalid(key)} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />
+      {invalid(key) && <span className="fm-error">{key === 'email' && form.email.trim() ? 'Enter a valid email address.' : `Enter your ${label.toLowerCase()}.`}</span>}
+    </label>
+  );
 
-        <header className="mb-6">
-          <p className="mb-2 text-[9px] font-bold uppercase tracking-[2px] text-[#CC2D24]">
-            Checkout
-          </p>
-          <h1 className="ceriga-page-title">
-            Delivery
-          </h1>
-          <p className="mt-2 max-w-lg text-xs leading-relaxed text-white/50 sm:text-sm">
-            Enter where we should send your order and how to reach you.
-          </p>
+  return (
+    <div className="cx fm fm-page">
+      <form className="fm-wrap" onSubmit={submit} noValidate>
+        <button type="button" className="od-back" onClick={back}><ArrowLeft size={13} aria-hidden="true" /> Back</button>
+        <header>
+          <h1 className="cx-title">Delivery</h1>
+          <p className="cx-sub">Where we send your order, and how we reach you about it.{st?.productName && st.from !== 'manufacturer' ? ` For ${st.productName}.` : ''}</p>
         </header>
 
-        <div className="space-y-6 rounded-xl border border-[#252528] bg-white/[0.03] p-4 sm:p-6">
-          <Section title="Contact information">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="firstName" className="mb-1.5 text-xs text-white/55">
-                  First name
-                </Label>
-                <Input id="firstName" className={fieldClass} placeholder="Enter first name" />
-              </div>
-              <div>
-                <Label htmlFor="lastName" className="mb-1.5 text-xs text-white/55">
-                  Last name
-                </Label>
-                <Input id="lastName" className={fieldClass} placeholder="Enter last name" />
-              </div>
-              <div>
-                <Label htmlFor="email" className="mb-1.5 text-xs text-white/55">
-                  Email
-                </Label>
-                <Input
-                  id="email"
-                  type="email"
-                  className={fieldClass}
-                  placeholder="your@email.com"
-                />
-              </div>
-              <div>
-                <Label htmlFor="phone" className="mb-1.5 text-xs text-white/55">
-                  Phone
-                </Label>
-                <Input id="phone" type="tel" className={fieldClass} placeholder="+44 123 456 7890" />
-              </div>
-            </div>
-          </Section>
-
-          <div className="border-t border-[#252528]" />
-
-          <Section title="Shipping address">
-            <div className="space-y-3">
-              <div>
-                <Label htmlFor="address1" className="mb-1.5 text-xs text-white/55">
-                  Address line 1
-                </Label>
-                <Input id="address1" className={fieldClass} placeholder="Street address" />
-              </div>
-              <div>
-                <Label htmlFor="address2" className="mb-1.5 text-xs text-white/55">
-                  Address line 2 <span className="text-white/30">(optional)</span>
-                </Label>
-                <Input id="address2" className={fieldClass} placeholder="Apartment, suite, etc." />
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <Label htmlFor="city" className="mb-1.5 text-xs text-white/55">
-                    City
-                  </Label>
-                  <Input id="city" className={fieldClass} placeholder="City" />
-                </div>
-                <div>
-                  <Label htmlFor="postcode" className="mb-1.5 text-xs text-white/55">
-                    Postcode
-                  </Label>
-                  <Input id="postcode" className={fieldClass} placeholder="Postcode" />
-                </div>
-                <div>
-                  <Label htmlFor="country" className="mb-1.5 text-xs text-white/55">
-                    Country
-                  </Label>
-                  <select
-                    id="country"
-                    className="flex h-10 w-full rounded-md border border-[#252528] bg-white/[0.04] px-3 py-2 text-sm text-white focus:border-[#CC2D24] focus:outline-none focus:ring-2 focus:ring-[#CC2D24]/25"
-                  >
-                    <option value="UK">United Kingdom</option>
-                    <option value="US">United States</option>
-                    <option value="CA">Canada</option>
-                    <option value="AU">Australia</option>
-                    <option value="EU">European Union</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-          </Section>
-
-          <div className="border-t border-[#252528]" />
-
-          <Section title="Special instructions">
-            <div>
-              <Label htmlFor="instructions" className="mb-1.5 text-xs text-white/55">
-                Notes <span className="text-white/30">(optional)</span>
-              </Label>
-              <Textarea
-                id="instructions"
-                className="min-h-[88px] resize-none border-[#252528] bg-white/[0.04] text-sm text-white placeholder:text-white/30 focus-visible:border-[#CC2D24] focus-visible:ring-[#CC2D24]/25"
-                placeholder="Add any special delivery instructions..."
-              />
-            </div>
-          </Section>
-
-          <div className="border-t border-[#252528] pt-2">
-            <Button
-              type="button"
-              onClick={handleSubmitOrder}
-              className="h-11 w-full rounded-lg bg-[#CC2D24] text-sm font-semibold text-white hover:bg-[#CC2D24]/90"
-            >
-              Submit order
-            </Button>
+        <fieldset className="fm-set">
+          <legend>Contact</legend>
+          <div className="fm-row">
+            {field('firstName', 'First name', { autoComplete: 'given-name' })}
+            {field('lastName', 'Last name', { autoComplete: 'family-name' })}
           </div>
+          <div className="fm-row">
+            {field('email', 'Email', { type: 'email', autoComplete: 'email', placeholder: 'you@brand.com' })}
+            {field('phone', 'Phone', { type: 'tel', autoComplete: 'tel', optional: true })}
+          </div>
+        </fieldset>
+
+        <fieldset className="fm-set">
+          <legend>Shipping address</legend>
+          {prefilled && <p className="fm-note">Filled in from your <Link to="/settings#delivery" className="cx-link">default address</Link>. Changes here apply to this order only.</p>}
+          {field('address1', 'Address', { autoComplete: 'address-line1', placeholder: 'Street and number' })}
+          {field('address2', 'Apartment, unit or floor', { autoComplete: 'address-line2', optional: true })}
+          <div className="fm-row fm-row-3">
+            {field('city', 'City', { autoComplete: 'address-level2' })}
+            {field('postcode', 'Postcode', { autoComplete: 'postal-code' })}
+            <label className="fm-field">
+              <span className="fm-label">Country</span>
+              <select className="fm-input" autoComplete="country" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}>
+                {COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+              </select>
+            </label>
+          </div>
+          <label className="fm-field">
+            <span className="fm-label">Delivery instructions <small>(optional)</small></span>
+            <textarea className="fm-input fm-area" placeholder="Loading bay, opening hours, access codes" value={form.instructions} onChange={(e) => setForm((f) => ({ ...f, instructions: e.target.value }))} />
+          </label>
+        </fieldset>
+
+        {hasErrors && <p className="fm-error" role="alert">Fill in the highlighted fields to place your order.</p>}
+        <div className="fm-actions">
+          <button type="submit" className="cx-btn cx-btn-dark">Place order</button>
+          <span className="fm-hint">{techPack ? 'You pay for the tech pack on the next page.' : 'Nothing to pay yet. You choose and pay once we send the quote.'}</span>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

@@ -1,20 +1,13 @@
-import { cn } from './ui/utils';
+import { useInRouterContext, useLocation } from 'react-router';
+import { CerigaLoader, loadingLabelFor } from './CerigaLoader';
 
-export function PageLoadingFallback({ className }: { className?: string }) {
-  return (
-    <div
-      className={cn(
-        'flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#09090B] px-6',
-        className,
-      )}
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-    >
-      <div className="h-10 w-10 animate-pulse rounded-full border-2 border-[#CC2D24]/40 border-t-[#CC2D24]" />
-      <p className="ceriga-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#6B6B72]">
-        Loading…
-      </p>
-    </div>
-  );
+function RoutedLoader({ className, label }: { className?: string; label?: string }) {
+  const { pathname, search } = useLocation();
+  return <CerigaLoader variant="page" className={className} label={label ?? loadingLabelFor(pathname, search)} />;
+}
+
+/** Full-page loader for lazy routes, first hydration and editor start-up. */
+export function PageLoadingFallback({ className, label }: { className?: string; label?: string }) {
+  if (useInRouterContext()) return <RoutedLoader className={className} label={label} />;
+  return <CerigaLoader variant="page" className={className} label={label ?? loadingLabelFor(window.location.pathname, window.location.search)} />;
 }

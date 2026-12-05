@@ -1,40 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { MessageCircle, User } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "./ui/sheet";
 import { SupportChatPanel } from "./SupportChatPanel";
 import { cn } from "./ui/utils";
 
-export function DashboardLiveChat() {
-  const [open, setOpen] = useState(false);
+/**
+ * Support chat sheet. The launcher lives in the sidebar (see SidebarLayout), so nothing floats over page content.
+ */
+export function DashboardLiveChat({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const setOpen = onOpenChange;
   const [desktopExpanded, setDesktopExpanded] = useState(false);
 
   return (
     <>
-      {!open && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className={cn(
-            "fixed z-[95] flex items-center gap-2.5 rounded-[6px] border border-[#252528] bg-[#161618] px-3 py-2.5 text-[#F0EEEE] transition-colors hover:border-[#333338] hover:bg-[#1C1C1E] active:scale-[0.98] sm:px-3.5",
-            "bottom-[max(1rem,env(safe-area-inset-bottom,0px))] right-[max(0.75rem,env(safe-area-inset-right,0px))] sm:bottom-6 sm:right-6",
-          )}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-        >
-          <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[5px] border border-[#CC2D24]/35 bg-[#1C0F0F]">
-            <MessageCircle className="h-5 w-5 text-[#E5534A]" strokeWidth={2} aria-hidden />
-            <span className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#161618] bg-[#CC2D24]">
-              <User className="h-2.5 w-2.5 text-white" strokeWidth={2.5} aria-hidden />
-            </span>
-          </span>
-          <span className="max-w-[200px] text-left text-sm font-semibold leading-tight text-[#F0EEEE] sm:max-w-none">
-            Chat with us
-          </span>
-        </button>
-      )}
-
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           forceMount

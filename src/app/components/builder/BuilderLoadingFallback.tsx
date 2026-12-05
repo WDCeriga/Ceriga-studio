@@ -1,3 +1,5 @@
+import { CerigaLoader } from '../CerigaLoader';
+
 /**
  * Shown while the Builder route chunk loads (first visit, reload, shared link).
  * Mirrors the builder shell's light layout so the page doesn't flash dark or blank,
@@ -12,7 +14,6 @@ export function BuilderLoadingFallback() {
       aria-live="polite"
       aria-busy="true"
     >
-      <span className="sr-only">Loading the builder</span>
       <header className="flex h-11 shrink-0 items-center justify-between border-b border-[#ececea] px-4">
         <div className={`${bar} h-3 w-48`} />
         <div className={`${bar} h-7 w-28`} />
@@ -22,7 +23,7 @@ export function BuilderLoadingFallback() {
           {Array.from({ length: 7 }, (_, i) => <div key={i} className={`${bar} h-3`} style={{ width: `${62 + (i % 3) * 12}%` }} />)}
         </aside>
         <main className="flex min-w-0 flex-1 items-center justify-center bg-white">
-          <div className={`${bar} aspect-[3/4] w-[min(36vw,320px)] rounded-[28%_28%_6%_6%/14%_14%_4%_4%] bg-[#e9e9e7]`} />
+          <CerigaLoader variant="inline" tone="light" className="cl-mid" label="Opening the Builder" delay={0.15} />
         </main>
         <aside className="hidden w-[340px] shrink-0 flex-col gap-5 border-l border-[#ececea] px-5 py-6 lg:flex">
           <div className={`${bar} h-4 w-40`} />

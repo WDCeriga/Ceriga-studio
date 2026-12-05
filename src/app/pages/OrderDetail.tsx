@@ -1,6 +1,4 @@
 import { Link, useParams } from 'react-router';
-import { Package } from 'lucide-react';
-import { Button } from '../components/ui/button';
 import {
   OrderDetailContent,
   OrderDetailShell,
@@ -13,14 +11,11 @@ export function OrderDetail() {
 
   if (!order) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#09090B] px-4 text-white">
-        <div className="text-center">
-          <Package className="mx-auto mb-4 h-12 w-12 text-white/20" />
-          <h2 className="text-lg font-semibold">Order not found</h2>
-          <p className="mt-1 text-sm text-white/45">This order may have been removed or the link is wrong.</p>
-          <Button asChild className="mt-4 h-9 bg-[#CC2D24] text-xs hover:bg-[#CC2D24]/90">
-            <Link to="/orders">Back to orders</Link>
-          </Button>
+      <div className="cx-page">
+        <div className="cx-card cx-empty" style={{ maxWidth: 420, margin: '10vh auto 0' }}>
+          <strong>Order not found</strong>
+          <span>It may have been removed, or the link is wrong.</span>
+          <Link to="/orders" className="cx-btn cx-btn-line cx-btn-sm" style={{ marginTop: 4 }}>Back to orders</Link>
         </div>
       </div>
     );

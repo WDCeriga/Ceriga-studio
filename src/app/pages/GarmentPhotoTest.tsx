@@ -288,7 +288,7 @@ export function GarmentPhotoTest() {
           aria-label="Back to studio"
           className="h-8 w-8 shrink-0 p-0 !text-white/60 hover:bg-white/10 hover:!text-white sm:h-7 sm:w-auto sm:px-2 sm:text-[10px]"
         >
-          <Link to="/studio">
+          <Link to="/create">
             <ChevronLeft className="h-4 w-4 sm:mr-1 sm:h-3 sm:w-3" />
             <span className="hidden sm:inline">BACK</span>
           </Link>

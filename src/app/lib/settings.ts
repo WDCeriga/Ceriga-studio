@@ -1,0 +1,53 @@
+import type { OrderDelivery } from '../data/userOrders';
+
+/** Customer preferences, kept on this device. Read by Delivery (default address) and receipts (billing details). */
+export type Prefs = {
+  name: string;
+  email: string;
+  brand: string;
+  notifyEmail: boolean;
+  notifyText: boolean;
+  notifyNews: boolean;
+  measurement: string;
+  currency: string;
+  delivery: OrderDelivery;
+  billingCompany: string;
+  billingVat: string;
+  billingEmail: string;
+  billingAddress: string;
+};
+
+export const MEASUREMENT_OPTIONS = ['Metric (cm)', 'Imperial (inches)'] as const;
+export const CURRENCY_OPTIONS = ['€ EUR', '$ USD', '£ GBP', '$ AUD'] as const;
+export const EMPTY_DELIVERY: OrderDelivery = { firstName: '', lastName: '', email: '', phone: '', address1: '', address2: '', city: '', postcode: '', country: 'UK', instructions: '' };
+
+const KEY = 'ceriga.settings';
+
+export function defaultPrefs(user?: { name?: string; email?: string } | null): Prefs {
+  return {
+    name: user?.name ?? '', email: user?.email ?? '', brand: '',
+    notifyEmail: true, notifyText: false, notifyNews: false,
+    measurement: MEASUREMENT_OPTIONS[0], currency: CURRENCY_OPTIONS[0],
+    delivery: EMPTY_DELIVERY,
+    billingCompany: '', billingVat: '', billingEmail: '', billingAddress: '',
+  };
+}
+
+export function loadPrefs(user?: { name?: string; email?: string } | null): Prefs {
+  const base = defaultPrefs(user);
+  try {
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>;
+    return { ...base, ...stored, delivery: { ...EMPTY_DELIVERY, ...(stored.delivery ?? {}) } };
+  } catch {
+    return base;
+  }
+}
+
+export function savePrefs(prefs: Prefs) {
+  localStorage.setItem(KEY, JSON.stringify(prefs));
+}
+
+/** True when the saved default address has what an order needs. */
+export function hasDeliveryAddress(d: OrderDelivery) {
+  return Boolean(d.address1.trim() && d.city.trim() && d.postcode.trim());
+}

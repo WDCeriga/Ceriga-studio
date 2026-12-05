@@ -1,240 +1,244 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { RouteLoading } from './RouteLoading';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { Menu, Plus, LogOut, Search, ChevronDown, PanelLeft } from 'lucide-react';
+import { CommandPalette } from './CommandPalette';
+import { CreateMenu } from './CreateMenu';
+import { DashboardLiveChat } from './DashboardLiveChat';
 import { useAuth } from '../contexts/AuthContext';
-import {
-  LayoutGrid,
-  ShoppingBag,
-  FileStack,
-  Package,
-  Settings,
-  LogOut,
-  ChevronLeft,
-  ChevronRight,
-  Menu,
-  Sparkles,
-} from 'lucide-react';
-import { NotificationBell } from './NotificationBell';
-import { Sheet, SheetContent, SheetTitle } from './ui/sheet';
-import { cn } from './ui/utils';
+import { useNotifications } from '../contexts/NotificationsContext';
+import { useUserOrders } from '../data/userOrders';
 import { useStudioLight } from '../hooks/useStudioLight';
+import { ordersNeedingYou } from '../lib/appOverview';
+import { rememberPage, useScrollMemory } from '../lib/navigation';
+import '@fontsource/barlow-condensed/800.css';
 
 interface SidebarLayoutProps {
   children: ReactNode;
 }
 
-const navItems = [
-  { path: '/dashboard', label: 'Dashboard', icon: LayoutGrid },
-  { path: '/studio', label: 'Studio', icon: Sparkles },
-  { path: '/catalog', label: 'Catalog', icon: ShoppingBag },
-  { path: '/drafts', label: 'Drafts', icon: FileStack },
-  { path: '/orders', label: 'Orders', icon: Package },
+const icon = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
+
+const Icons = {
+  home: <svg {...icon}><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z" /></svg>,
+  create: <svg {...icon}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M12 8.5v7M8.5 12h7" /></svg>,
+  projects: <svg {...icon}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>,
+  orders: <svg {...icon}><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8" /></svg>,
+  inbox: <svg {...icon}><path d="M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h4l1 2h6l1-2h4" /></svg>,
+  chat: <svg {...icon}><path d="M5 18l-1 3 4-1.5A8 8 0 1 0 5 18z" /></svg>,
+  help: <svg {...icon}><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01" /></svg>,
+  settings: <svg {...icon}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" /></svg>,
+};
+
+type Child = { label: string; to: string };
+type Group = { id: string; label: string; to: string; icon: ReactNode; match: string[]; children: Child[] };
+
+/** The sidebar by intent: make things, manage them, get them manufactured. */
+const GROUPS: Group[] = [
+  {
+    id: 'create', label: 'Create', to: '/create', icon: Icons.create, match: ['/create', '/studio/tech-pack', '/studio/manufacturer', '/packaging'],
+    children: [
+      { label: 'Garment design', to: '/create/garment' },
+      { label: 'Upload tech pack', to: '/studio/tech-pack' },
+      { label: 'From a design', to: '/builder/sh-001?import=design&builder=redesign' },
+      { label: 'Artwork Studio', to: '/artwork' },
+      { label: 'Packaging', to: '/packaging' },
+      { label: 'Labels', to: '/labels' },
+    ],
+  },
+  {
+    id: 'projects', label: 'Projects', to: '/projects', icon: Icons.projects, match: ['/projects', '/library'],
+    children: [
+      { label: 'All projects', to: '/projects' },
+      { label: 'Garments', to: '/projects?type=garment' },
+      { label: 'Tech packs', to: '/projects?type=techpack' },
+      { label: 'Artwork & assets', to: '/library' },
+    ],
+  },
+  {
+    id: 'orders', label: 'Orders', to: '/orders', icon: Icons.orders, match: ['/orders', '/delivery'],
+    children: [
+      { label: 'All orders', to: '/orders' },
+      { label: 'Awaiting action', to: '/orders?status=you' },
+      { label: 'In production', to: '/orders?status=live' },
+      { label: 'Completed', to: '/orders?status=done' },
+      { label: 'Billing', to: '/orders/billing' },
+    ],
+  },
 ];
 
-function navClass(active: boolean, collapsed?: boolean) {
-  return cn(
-    'flex items-center gap-2.5 rounded-[5px] py-2.5 text-[13.5px] font-medium transition-colors',
-    collapsed ? 'justify-center px-1.5' : 'px-2.5',
-    active
-      ? 'border-l-2 border-[#CC2D24] bg-[#1C0F0F] text-[#E5534A]'
-      : 'border-l-2 border-transparent text-[#A3A3A8] hover:bg-[#1C1C1E] hover:text-[#F0EEEE]',
-  );
+const OPEN_KEY = 'cx-nav-open';
+const RAIL_KEY = 'cx-nav-rail';
+const NARROW = '(min-width: 768px) and (max-width: 1279px)';
+
+function readOpen(): string[] {
+  try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+
+function initials(name: string) {
+  return name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join('') || 'C';
+}
+
+/** The child a URL belongs to: the one whose path and query both match, else the plain "All" entry. */
+function activeChild(children: Child[], pathname: string, search: string): Child | undefined {
+  const here = new URLSearchParams(search);
+  const parsed = children.map((child) => { const [path, query = ''] = child.to.split('?'); return { child, path, query: new URLSearchParams(query) }; });
+  const exact = parsed.find(({ path, query }) => path === pathname && [...query].length > 0 && [...query].every(([k, v]) => here.get(k) === v));
+  if (exact) return exact.child;
+  const keys = new Set(parsed.flatMap(({ path, query }) => (path === pathname ? [...query.keys()] : [])));
+  if ([...keys].some((k) => here.has(k))) return undefined;
+  return parsed.find(({ path, query }) => path === pathname && [...query].length === 0)?.child;
 }
 
 export function SidebarLayout({ children }: SidebarLayoutProps) {
   useStudioLight();
+  useScrollMemory();
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout } = useAuth();
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [isLgUp, setIsLgUp] = useState(true);
+  const { logout, user } = useAuth();
+  const { unread } = useNotifications();
+  const orders = useUserOrders();
+  const waiting = ordersNeedingYou(orders).length;
 
+  const [drawer, setDrawer] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [chatting, setChatting] = useState(false);
+  // Pages (Help) open the same chat sheet with window.dispatchEvent(new Event('ceriga:open-chat')).
+  useEffect(() => { const on = () => setChatting(true); window.addEventListener('ceriga:open-chat', on); return () => window.removeEventListener('ceriga:open-chat', on); }, []);
+  const [creating, setCreating] = useState(false);
+  const [opened, setOpened] = useState<string[]>(readOpen);
+  const [rail, setRail] = useState(() => { try { return localStorage.getItem(RAIL_KEY) === '1'; } catch { return false; } });
+  const createTrigger = useRef<HTMLElement | null>(null);
+  // Laptops under 1280 and tablets get the icon rail regardless of the saved preference.
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia(NARROW).matches);
+  useEffect(() => { const q = window.matchMedia(NARROW); const on = () => setNarrow(q.matches); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, []);
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+  useEffect(() => { setDrawer(false); setCreating(false); }, [location.pathname, location.search]);
+  useEffect(() => { rememberPage(location.pathname, location.search); }, [location.pathname, location.search]);
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const sync = () => setIsLgUp(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearching((v) => !v); }
+      if (e.key === 'Escape') setDrawer(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const isActive = (path: string) => {
-    if (path === '/studio') {
-      return location.pathname === '/studio' || location.pathname.startsWith('/studio/');
-    }
-    return location.pathname === path || location.pathname.startsWith(path + '/');
-  };
+  const at = (...paths: string[]) => paths.some((path) => location.pathname === path || location.pathname.startsWith(path + '/'));
+  const current = (...paths: string[]) => (at(...paths) ? ('page' as const) : undefined);
 
-  const sidebarWidth = isCollapsed ? 72 : 216;
+  const toggle = (id: string) => setOpened((list) => {
+    const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+    try { localStorage.setItem(OPEN_KEY, JSON.stringify(next)); } catch { /* not remembered */ }
+    return next;
+  });
+  const toggleRail = () => setRail((v) => { try { localStorage.setItem(RAIL_KEY, v ? '0' : '1'); } catch { /* not remembered */ } return !v; });
+  const openCreate = (event: React.MouseEvent<HTMLElement>) => { createTrigger.current = event.currentTarget; setDrawer(false); setCreating(true); };
+  const closeCreate = useCallback(() => setCreating(false), []);
 
-  const handleLogout = () => {
-    void logout();
-    navigate('/');
-    setSheetOpen(false);
-  };
-
-  const NavLinks = ({
-    onNavigate,
-    collapsed = false,
-  }: {
-    onNavigate?: () => void;
-    collapsed?: boolean;
-  }) => (
-    <>
-      <nav className="flex flex-1 flex-col gap-0.5 p-2">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = isActive(item.path);
-          return (
-            <Link
-              key={item.path}
-              to={item.path}
-              onClick={onNavigate}
-              title={collapsed ? item.label : undefined}
-              className={navClass(active, collapsed)}
-            >
-              <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              {!collapsed && <span>{item.label}</span>}
-            </Link>
-          );
-        })}
-      </nav>
-      <div className="flex flex-col gap-0.5 border-t border-[#252528] p-2 pt-3">
-        <Link
-          to="/settings"
-          onClick={onNavigate}
-          title={collapsed ? 'Settings' : undefined}
-          className={navClass(isActive('/settings'), collapsed)}
-        >
-          <Settings className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          {!collapsed && <span>Settings</span>}
-        </Link>
-        <button
-          type="button"
-          onClick={handleLogout}
-          title={collapsed ? 'Log out' : undefined}
-          className={cn(navClass(false, collapsed), 'w-full text-left')}
-        >
-          <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          {!collapsed && <span>Log out</span>}
-        </button>
-      </div>
-    </>
-  );
+  const handleLogout = () => { void logout(); navigate('/'); };
 
   return (
-    <div className="ceriga-page min-h-dvh overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
-      {!isLgUp && (
-        <header className="fixed left-0 right-0 top-0 z-40 flex min-h-[4.35rem] items-center justify-between border-b border-[#252528] bg-[#09090B]/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:px-5">
-          <button
-            type="button"
-            onClick={() => setSheetOpen(true)}
-            className="flex size-12 min-h-12 min-w-12 shrink-0 items-center justify-center rounded-md border border-[#252528] bg-[#161618] text-[#F0EEEE] hover:bg-[#1C1C1E]"
-            aria-label="Open menu"
-          >
-            <Menu className="size-6" strokeWidth={1.75} />
-          </button>
-          <Link
-            to="/dashboard"
-            className="ceriga-mono text-[12px] font-medium uppercase tracking-[0.12em] text-[#F0EEEE]"
-          >
-            Ceriga
+    <div className="cx cx-shell ceriga-page" data-rail={rail || narrow || undefined} data-rail-forced={narrow || undefined}>
+      <a href="#main" className="cx-skip">Skip to content</a>
+      <header className="cx-topbar">
+        <Link to="/dashboard" className="cx-brand" style={{ flex: 1 }}>
+          <span className="cx-wordmark" aria-label="Ceriga">CERIGA<i>.</i></span>
+        </Link>
+        <button type="button" className="cx-icon-btn" onClick={() => setSearching(true)} aria-label="Search">
+          <Search size={18} strokeWidth={1.8} />
+        </button>
+        <button type="button" className="cx-icon-btn" onClick={() => setDrawer(true)} aria-label="Open menu" aria-expanded={drawer}>
+          <Menu size={19} strokeWidth={1.8} />
+        </button>
+      </header>
+      {drawer && <button type="button" className="cx-scrim" aria-label="Close menu" onClick={() => setDrawer(false)} />}
+
+      <nav aria-label="Main" className="cx-side" data-open={drawer}>
+        <div className="cx-side-top">
+          <Link to="/dashboard" className="cx-brand" aria-label="Ceriga home">
+            <span className="cx-wordmark">CERIGA<i>.</i></span>
+            <span className="cx-mark" aria-hidden="true">C<i>.</i></span>
           </Link>
-          <div className="flex items-center gap-2.5">
-            <NotificationBell className="size-12 min-h-12 min-w-12 rounded-md border-[#252528] bg-[#161618] shadow-none backdrop-blur-0 [&_svg]:size-[20px]" />
-            <Link
-              to="/catalog"
-              className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-md bg-[#CC2D24] px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[#E5534A]"
-            >
-              Build
-            </Link>
-          </div>
-        </header>
-      )}
-
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent
-          side="left"
-          className="w-[min(300px,88vw)] border-[#252528] bg-[#09090B] p-0 text-[#F0EEEE] [&>button]:text-[#A3A3A8]"
-        >
-          <SheetTitle className="sr-only">Main navigation</SheetTitle>
-          <div className="flex h-full flex-col pt-10">
-            <div className="border-b border-[#252528] px-4 py-3">
-              <Link
-                to="/dashboard"
-                onClick={() => setSheetOpen(false)}
-                className="ceriga-mono text-[12px] font-medium uppercase tracking-[0.1em] text-[#F0EEEE]"
-              >
-                Ceriga Studio
-              </Link>
-            </div>
-            <NavLinks onNavigate={() => setSheetOpen(false)} />
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      <aside
-        className={cn(
-          'fixed left-0 top-0 z-40 hidden h-dvh flex-col border-r border-[#252528] bg-[#09090B] transition-all duration-300 lg:flex',
-          isCollapsed ? 'w-[72px]' : 'w-[216px]',
-        )}
-      >
-        <div
-          className={cn(
-            'flex items-center px-3.5 py-5',
-            isCollapsed ? 'justify-center' : 'justify-between',
-          )}
-        >
-          {!isCollapsed && (
-            <Link
-              to="/dashboard"
-              className="ceriga-mono text-[12px] font-medium uppercase tracking-[0.1em] text-[#F0EEEE]"
-            >
-              Ceriga Studio
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={() => setIsCollapsed((prev) => !prev)}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-[#6B6B72] hover:bg-[#1C1C1E] hover:text-[#A3A3A8]"
-            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {isCollapsed ? (
-              <ChevronRight className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronLeft className="h-3.5 w-3.5" />
-            )}
+          <button type="button" className="cx-icon-btn cx-rail-toggle" onClick={toggleRail} aria-pressed={rail} aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} title={rail ? 'Expand sidebar' : 'Collapse sidebar'}>
+            <PanelLeft size={15} strokeWidth={1.8} />
           </button>
         </div>
 
-        {isCollapsed && (
-          <div className="mb-2 flex justify-center px-2">
-            <Link
-              to="/dashboard"
-              className="ceriga-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#F0EEEE]"
-            >
-              CS
-            </Link>
-          </div>
-        )}
+        <button type="button" className="cx-new" onClick={openCreate} aria-haspopup="dialog" aria-expanded={creating} title="New project">
+          <Plus size={14} strokeWidth={2.2} /><span>New project</span>
+        </button>
+        <button type="button" className="cx-search-trigger" onClick={() => setSearching(true)} title="Search">
+          <Search size={14} aria-hidden="true" /><span>Search</span><kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd>
+        </button>
 
-        <NavLinks collapsed={isCollapsed} />
-      </aside>
+        <div className="cx-nav">
+          <Link to="/dashboard" className="cx-nav-item" aria-current={current('/dashboard')} data-tip="Home">{Icons.home}<span>Home</span></Link>
+          {GROUPS.map((group) => {
+            const inside = at(...group.match);
+            const expanded = inside || opened.includes(group.id);
+            const child = inside ? activeChild(group.children, location.pathname, location.search) : undefined;
+            const badge = group.id === 'orders' && waiting > 0;
+            return (
+              <div key={group.id} className="cx-group" data-inside={inside || undefined}>
+                <div className="cx-group-row">
+                  <Link to={group.to} className="cx-nav-item" aria-current={inside && !child ? 'page' : undefined} data-inside={inside || undefined} data-tip={group.label}>
+                    {group.icon}<span>{group.label}</span>
+                    {badge && <span className="cx-badge" aria-label={`${waiting} waiting on you`}>{waiting}</span>}
+                  </Link>
+                  <button type="button" className="cx-group-chev" aria-expanded={expanded} aria-controls={`cx-subnav-${group.id}`} aria-label={`${expanded ? 'Hide' : 'Show'} ${group.label} pages`} onClick={() => toggle(group.id)} disabled={inside}>
+                    <ChevronDown size={14} strokeWidth={1.8} />
+                  </button>
+                </div>
+                <div id={`cx-subnav-${group.id}`} className="cx-subnav" data-open={expanded} role="group" aria-label={group.label}>
+                  <span className="cx-subnav-title" aria-hidden="true">{group.label}</span>
+                  {group.children.map((item) => (
+                    <Link key={item.to} to={item.to} className="cx-subnav-item" aria-current={item === child ? 'page' : undefined}>{item.label}</Link>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          <Link to="/inbox" className="cx-nav-item" aria-current={current('/inbox')} data-tip="Inbox">
+            {Icons.inbox}<span>Inbox</span>
+            {unread > 0 && <span className="cx-dot" aria-label={`${unread} unread`} />}
+          </Link>
+        </div>
 
-      <main
-        data-page-notifications={isLgUp && location.pathname !== '/dashboard'}
-        className="ceriga-workspace-content min-h-dvh overflow-x-hidden transition-all duration-300 lg:pt-0"
-        style={{
-          marginLeft: isLgUp ? sidebarWidth : 0,
-          paddingTop: isLgUp ? 0 : 'calc(4.35rem + env(safe-area-inset-top))',
-        }}
-      >
-        {isLgUp && location.pathname !== '/dashboard' && (
-          <div className="fixed right-5 top-5 z-30 sm:right-6 sm:top-6">
-            <NotificationBell />
+        <div style={{ flex: 1 }} />
+
+        <div className="cx-nav">
+          <button type="button" className="cx-nav-item" onClick={() => { setDrawer(false); setChatting(true); }} aria-haspopup="dialog" data-tip="Chat with us">{Icons.chat}<span>Chat with us</span></button>
+          <Link to="/help" className="cx-nav-item" aria-current={current('/help')} data-tip="Help">{Icons.help}<span>Help</span></Link>
+          <Link to="/settings" className="cx-nav-item" aria-current={current('/settings')} data-tip="Settings">{Icons.settings}<span>Settings</span></Link>
+          <div className="cx-me">
+            <span className="cx-avatar" title={user?.name ?? 'Your brand'}>{initials(user?.name ?? '')}</span>
+            <span className="cx-me-text">
+              <span className="cx-me-name">{user?.name ?? 'Your brand'}</span>
+              <span className="cx-me-sub">{user?.email ? 'Owner' : 'Not signed in'}</span>
+            </span>
+            <button type="button" className="cx-icon-btn cx-me-out" onClick={handleLogout} aria-label="Log out" title="Log out">
+              <LogOut size={15} strokeWidth={1.8} />
+            </button>
           </div>
-        )}
-        {children}
-      </main>
+        </div>
+      </nav>
+
+      <main id="main" tabIndex={-1} className="cx-main ceriga-workspace-content">{children}</main>
+      <RouteLoading />
+
+      <nav className="cx-tabbar" aria-label="Quick">
+        <Link to="/dashboard" aria-current={current('/dashboard')}>{Icons.home}<span>Home</span></Link>
+        <Link to="/projects" aria-current={current('/projects')}>{Icons.projects}<span>Projects</span></Link>
+        <button type="button" className="cx-tab-new" onClick={openCreate} aria-haspopup="dialog" aria-expanded={creating} aria-label="New project"><Plus size={20} strokeWidth={2.2} /></button>
+        <Link to="/orders" aria-current={current('/orders')}>{Icons.orders}<span>Orders</span>{waiting > 0 && <i className="cx-tab-badge" aria-label={`${waiting} waiting on you`}>{waiting}</i>}</Link>
+        <Link to="/inbox" aria-current={current('/inbox')}>{Icons.inbox}<span>Inbox</span>{unread > 0 && <i className="cx-tab-dot" aria-label={`${unread} unread`} />}</Link>
+      </nav>
+
+      <CreateMenu open={creating} onClose={closeCreate} returnFocus={createTrigger.current} />
+      {searching && <CommandPalette open onClose={() => setSearching(false)} />}
+      <DashboardLiveChat open={chatting} onOpenChange={setChatting} />
     </div>
   );
 }

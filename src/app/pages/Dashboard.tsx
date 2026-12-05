@@ -1,277 +1,324 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
+import { useMemo } from 'react';
 import { Link } from 'react-router';
-import { Plus, ArrowRight } from 'lucide-react';
-import { builderPath, type ProjectFlowType } from '../lib/projectFlow';
-import { DashboardLiveChat } from '../components/DashboardLiveChat';
-import { NotificationBell } from '../components/NotificationBell';
-import { ProjectGarmentPreview } from '../components/studio/ProjectGarmentPreview';
-import {
-  formatRelativeTime,
-  listProjects,
-  type ProjectListItem,
-} from '../lib/projectsDb';
-import { isSupabaseConfigured } from '../lib/supabaseClient';
-import { toast } from 'sonner';
-import { cn } from '../components/ui/utils';
+import { ArrowRight } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { useProjects } from '../hooks/useProjects';
+import { useUserOrders, type UserOrder } from '../data/userOrders';
+import { builderPath } from '../lib/projectFlow';
+import { formatRelativeTime, type ProjectListItem } from '../lib/projectsDb';
+import { euro, garmentLabel, orderNextStep, orderStage, projectSource, units } from '../lib/appOverview';
+import { ProjectThumb, projectTypeLabel } from '../components/studio/ProjectThumb';
+import { GarmentFlatIcon } from '../components/studio/GarmentFlatIcon';
+import { SECTIONS, builderSection, projectColour } from '../lib/builderSections';
+import '../../styles/home.css';
 
-function garmentLabel(garmentType: string): string {
-  const map: Record<string, string> = {
-    tshirt: 'T-shirt',
-    hoodie: 'Hoodie',
-    trousers: 'Trousers',
-    sweatshirt: 'Sweatshirt',
-  };
-  return map[garmentType] || garmentType;
+import greenJogger from '../assets/home/green-jogger.webp';
+import checkAnorak from '../assets/home/check-anorak.webp';
+import stripeFleece from '../assets/home/stripe-fleece.webp';
+import yellowJogger from '../assets/home/yellow-jogger.webp';
+import presetHoodie from '../assets/home/hoodie-green.webp';
+import presetTee from '../assets/home/tee-white.webp';
+import presetJogger from '../assets/home/jogger-sand.webp';
+import presetTank from '../assets/home/tank-ink.webp';
+import smHoodie from '../assets/home/hoodie-ink-sm.webp';
+import smSweat from '../assets/home/hoodie-sand-sm.webp';
+import smTee from '../assets/home/tee-ink-sm.webp';
+import smJogger from '../assets/home/jogger-ink-sm.webp';
+
+const REDESIGN = 'builder=redesign';
+
+/** Builder renders shown at one shared scale: heights follow each garment's real length. */
+const PRESETS = [
+  { id: 'hd-001', name: 'Hoodie', img: presetHoodie, h: 98 },
+  { id: 'ts-001', name: 'T-shirt', img: presetTee, h: 90 },
+  { id: 'tr-001', name: 'Joggers', img: presetJogger, h: 108 },
+  { id: 'tk-001', name: 'Tank top', img: presetTank, h: 84 },
+];
+
+const ORDER_THUMB: Record<string, string> = { hoodie: smHoodie, sweatshirt: smSweat, 't-shirt': smTee, tshirt: smTee, trousers: smJogger, tank: presetTank };
+const TRACK = ['Sample', 'Approved', 'Production', 'Quality', 'Shipping'] as const;
+const STAGE_BG = ['var(--hm-putty)', 'var(--hm-stone)', 'var(--hm-sand)'];
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-function StatField({
-  label,
-  value,
-  sub,
-  last,
-}: {
-  label: string;
-  value: string | number;
-  sub: string;
-  last?: boolean;
-}) {
+function OrderThumb({ order, bg }: { order: UserOrder; bg: string }) {
+  const src = ORDER_THUMB[order.garmentType.toLowerCase()];
   return (
-    <div
-      className={cn('min-w-0 flex-1 px-5 py-4', !last && 'border-b border-[#252528] sm:border-b-0 sm:border-r')}
-    >
-      <div className="ceriga-mono mb-2 text-[11px] uppercase tracking-[0.08em] text-[#8A8A90]">
-        {label}
-      </div>
-      <div className="text-[28px] font-semibold tracking-[-0.01em] text-[#F0EEEE]">{value}</div>
-      <div className="mt-1 text-xs text-[#6B6B72]">{sub}</div>
-    </div>
+    <span className="hm-th" style={{ background: bg }}>
+      {src ? <img src={src} alt="" /> : <GarmentFlatIcon type={order.garmentType} />}
+    </span>
   );
 }
 
-function ProjectCard({
-  project,
-}: {
-  project: {
-    id: string;
-    productId: string;
-    flowType: ProjectFlowType;
-    name: string;
-    garmentType: string;
-    garmentTypeKey: string;
-    status: string;
-    progress: number;
-    lastEdited: string;
-    state: Record<string, unknown> | null;
-  };
-}) {
-  const isComplete = project.status === 'Complete';
-  const status = isComplete
-    ? {
-        bg: 'var(--ceriga-status-done-bg)',
-        text: 'var(--ceriga-status-done-text)',
-        border: 'var(--ceriga-status-done-border)',
-      }
-    : {
-        bg: 'var(--ceriga-status-progress-bg)',
-        text: 'var(--ceriga-status-progress-text)',
-        border: 'var(--ceriga-status-progress-border)',
-      };
+const colourOf = projectColour;
 
+function Segs({ pct, n = 7 }: { pct: number; n?: number }) {
+  const on = Math.round((pct / 100) * n);
+  return <span className="hm-segs" aria-hidden="true">{Array.from({ length: n }, (_, i) => <i key={i} data-on={i < on} />)}</span>;
+}
+
+/** First visit: one clear way in — pick a base garment and open it in the Builder. */
+const BASE_BG = ['var(--hm-sage)', 'var(--hm-putty)', 'var(--hm-sand)', '#f7f6f3'];
+function StartFromBase() {
   return (
-    <div className="ceriga-card flex flex-col overflow-hidden">
-      <div className="relative h-[168px] overflow-hidden border-b border-[#252528] bg-[#111113]">
-        <div className="absolute left-2.5 right-2.5 top-2.5 z-10 flex items-center justify-between">
-          <span
-            className="ceriga-mono rounded-[3px] px-1.5 py-[3px] text-[10px] uppercase tracking-[0.06em] backdrop-blur-sm"
-            style={{
-              color: status.text,
-              background: status.bg,
-              border: `1px solid ${status.border}`,
-            }}
-          >
-            {project.status}
-          </span>
-          <span className="ceriga-mono text-[10px] uppercase tracking-[0.06em] text-[#6B6B72]">
-            {project.garmentType}
-          </span>
-        </div>
-        <ProjectGarmentPreview garmentType={project.garmentTypeKey} state={project.state} />
+    <section className="hm-hero cx-desk-only" aria-labelledby="hm-hero">
+      <div className="hm-hero-copy">
+        <span className="hm-eyebrow">Get started</span>
+        <h2 id="hm-hero">Start from a base</h2>
+        <p>Choose a garment and customise the fit, fabric and artwork in the Builder.</p>
+        <Link to="/create/garment" className="cx-btn cx-btn-dark">Browse all garments <ArrowRight size={14} /></Link>
       </div>
-
-      <div className="flex flex-1 flex-col px-4 pb-4 pt-3.5">
-        <div className="mb-1 flex items-baseline justify-between gap-2">
-          <span className="truncate text-[15px] font-semibold text-[#F0EEEE]">{project.name}</span>
-          <span className="ceriga-mono shrink-0 text-[10px] uppercase text-[#8A8A90]">
-            {project.garmentType}
-          </span>
-        </div>
-        <div className="mb-3 text-[11px] text-[#6B6B72]">{project.lastEdited}</div>
-
-        <div className="mb-1.5 flex justify-between text-[11px] text-[#8A8A90]">
-          <span className="ceriga-mono tracking-[0.04em]">PROGRESS</span>
-          <span
-            className="ceriga-mono"
-            style={{ color: isComplete ? '#7FA888' : '#CC2D24' }}
-          >
-            {project.progress}%
-          </span>
-        </div>
-        <div className="relative mb-3.5 h-[3px] overflow-hidden rounded-sm bg-[#252528]">
-          <div
-            className="h-full rounded-sm"
-            style={{
-              width: `${project.progress}%`,
-              background: isComplete ? '#7FA888' : '#CC2D24',
-              backgroundImage:
-                'repeating-linear-gradient(90deg, transparent, transparent 5px, rgba(0,0,0,0.25) 5px, rgba(0,0,0,0.25) 6px)',
-            }}
-          />
-        </div>
-
-        <Link to={builderPath(project.productId, project.flowType, project.id)} className="mt-auto">
-          <span className="ceriga-btn-ghost">
-            Open <ArrowRight className="h-3.5 w-3.5" />
-          </span>
-        </Link>
+      <div className="hm-hero-tiles">
+        {PRESETS.map((p, i) => (
+          <Link key={p.id} to={`/builder/${p.id}?${REDESIGN}`} className="hm-tile" style={{ background: BASE_BG[i] }} aria-label={`Start designing a ${p.name.toLowerCase()}`}>
+            <img src={p.img} alt="" style={{ height: `${p.h * 1.12}px` }} />
+            <span>{p.name}</span>
+          </Link>
+        ))}
       </div>
-    </div>
+    </section>
   );
 }
 
 export function Dashboard() {
-  const { user, isAuthenticated, usingSupabase, authReady } = useAuth();
-  const [rows, setRows] = useState<ProjectListItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const orders = useUserOrders();
+  const { projects, loading } = useProjects();
 
-  const refresh = useCallback(async () => {
-    if (!isSupabaseConfigured || !isAuthenticated) {
-      setRows([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      setRows(await listProjects());
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not load projects';
-      toast.error(message);
-      setRows([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthenticated]);
+  const { needs, making } = useMemo(() => ({
+    needs: orders.filter((o) => o.status === 'priced' || o.status === 'awaiting_payment'),
+    making: orders.filter((o) => { const s = orderStage(o); return s === 'Production' || s === 'Shipping'; }),
+  }), [orders]);
 
-  useEffect(() => {
-    if (!authReady) return;
-    void refresh();
-  }, [authReady, refresh]);
+  const sorted = useMemo(() => [...projects].sort((a, b) => b.updated_at.localeCompare(a.updated_at)), [projects]);
+  const featured = sorted.find((p) => p.progress < 100 && p.flow_type === 'techpack') ?? sorted.find((p) => p.progress < 100) ?? null;
+  const recent = sorted.filter((p) => p !== featured).slice(0, 3);
+  const isNew = !loading && projects.length === 0;
+  const firstName = user?.name?.split(' ')[0];
 
-  const projects = useMemo(
-    () =>
-      rows.map((row) => ({
-        id: row.id,
-        productId: row.product_id,
-        flowType: row.flow_type as ProjectFlowType,
-        name: row.name,
-        garmentType: garmentLabel(row.garment_type),
-        garmentTypeKey: row.garment_type,
-        status: row.progress >= 100 ? 'Complete' : 'In progress',
-        progress: row.progress,
-        lastEdited: formatRelativeTime(row.updated_at),
-        state: row.state ?? null,
-      })),
-    [rows],
-  );
+  const summary = [
+    needs.filter((o) => o.status === 'priced').length > 0 && `${needs.filter((o) => o.status === 'priced').length} ${needs.filter((o) => o.status === 'priced').length === 1 ? 'quote is' : 'quotes are'} ready`,
+    needs.some((o) => o.status === 'awaiting_payment') && 'a payment is due',
+    making.length > 0 && `${making.length} in production`,
+  ].filter(Boolean) as string[];
 
-  const avgProgress =
-    projects.length === 0
-      ? 0
-      : Math.round(projects.reduce((acc, p) => acc + p.progress, 0) / projects.length);
-  const completed = projects.filter((p) => p.status === 'Complete').length;
-  const inProgress = projects.filter((p) => p.status === 'In progress').length;
 
   return (
-    <div className="ceriga-page mx-auto max-w-[1240px] px-4 py-7 sm:px-8 sm:py-8 lg:px-10">
-      <div className="mb-8 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="ceriga-mono text-[12px] uppercase tracking-[0.08em] text-[#8A8A90]">
-            Techpack studio
-          </span>
+    <div className="cx-page hm">
+      <div className="hm-wrap">
+        <header className="hm-welcome">
+          <div>
+            <h1>{isNew ? 'Welcome to Ceriga' : `${greeting()}${firstName ? `, ${firstName}` : ''}`}</h1>
+            <p>{isNew ? 'Design, develop and manufacture your next collection.' : summary.length ? `${summary.join(', ').replace(/^./, (c) => c.toUpperCase())}.` : 'Everything is up to date.'}</p>
+          </div>
+        </header>
+
+        {!loading && !featured && <StartFromBase />}
+
+        <div className="hm-row1" data-single={needs.length === 0} hidden={!loading && !featured && needs.length === 0}>
+            {loading && (
+              <div className="hm-skel" aria-busy="true" aria-label="Loading your projects"><i /><span><i /><i /><i /></span></div>
+            )}
+            {!loading && featured && (
+              <article className="hm-feature">
+                <Link to={builderPath(featured.product_id, featured.flow_type, featured.id)} className="hm-stage" aria-label={`Open ${featured.name}`}>
+                  <span className="hm-render"><span className="hm-hq"><ProjectThumb project={featured} /></span></span>
+                  <span className="hm-stage-go" aria-hidden="true">Open in Builder <ArrowRight size={12} /></span>
+                </Link>
+                <div className="hm-info">
+                  <div className="hm-head">
+                    <div style={{ minWidth: 0 }}>
+                      <span className="hm-eyebrow">Pick up where you left off · {formatRelativeTime(featured.updated_at)}</span>
+                      <h3>{featured.name}</h3>
+                      <p className="hm-kind">{colourOf(featured) && <span className="hm-sw" style={{ background: colourOf(featured)! }} />}{projectTypeLabel(featured)} · {projectSource(featured)}</p>
+                    </div>
+                  </div>
+                  <div className="hm-dock">
+                    <div className="hm-now">
+                      {builderSection(featured) ? <>
+                        <b>{builderSection(featured)!.title} <span>· Step {builderSection(featured)!.n} of {SECTIONS.length}</span></b>
+                        <Segs pct={(builderSection(featured)!.n / SECTIONS.length) * 100} />
+                      </> : <b>In progress</b>}
+                    </div>
+                    <Link to={builderPath(featured.product_id, featured.flow_type, featured.id)} className="cx-btn cx-btn-dark">Continue</Link>
+                  </div>
+                </div>
+              </article>
+            )}
+
+            {needs.length > 0 && (
+              <section className="hm-attn" aria-labelledby="hm-attn">
+                <div className="hm-sec"><h2 id="hm-attn">Needs your attention</h2><span className="hm-cnt">{needs.length}</span><Link to="/orders" className="hm-more">All orders</Link></div>
+                <div className="hm-acts">
+                  {needs.map((order, i) => {
+                    const next = orderNextStep(order)!;
+                    const pay = order.status === 'awaiting_payment';
+                    return (
+                      <div key={order.id} className="hm-act">
+                        <OrderThumb order={order} bg={STAGE_BG[i % STAGE_BG.length]} />
+                        <span style={{ minWidth: 0 }}>
+                          <b>{order.productName}</b>
+                          <span className="hm-l">{pay ? 'Payment due' : `${order.priceOptions?.length ?? 'New'} ${order.priceOptions?.length === 1 ? 'quote' : 'quotes'} ready`}</span>
+                        </span>
+                        <Link to={next.href} className="cx-btn cx-btn-sm cx-btn-line hm-act-btn" data-urgent={pay || undefined}>
+                          {pay && order.total != null ? `Pay ${euro(order.total)}` : pay ? 'Pay' : 'Review'}
+                        </Link>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
         </div>
-        <NotificationBell className="h-8 w-8 rounded-md border border-[#2E2E32] bg-transparent shadow-none backdrop-blur-0 hover:border-[#3A3A40] hover:bg-[#1C1C1E] [&_svg]:size-[15px] [&_svg]:text-[#A3A3A8]" />
-      </div>
 
-      <div className="mb-7">
-        <div className="ceriga-page-eyebrow">Overview</div>
-        <h1 className="ceriga-page-title">
-          {user?.name ? `Hey, ${user.name}.` : 'Welcome back.'}
-        </h1>
-        <p className="ceriga-page-sub">Build production-ready garment tech packs, faster.</p>
-      </div>
+        <section aria-labelledby="hm-create">
+          <div className="hm-sec"><h2 id="hm-create">Create something new</h2></div>
+          <p className="cx-phone-only cx-phone-note">Garment, artwork and packaging design open on iPad or computer. On your phone you can upload a tech pack or turn a design into one.</p>
+          <div className="hm-create">
+              <Link to="/create/garment" className="hm-cc hm-garment cx-desk-only">
+                <span className="hm-copy">
+                  <span className="hm-t">Garment design</span>
+                  <span className="hm-d">Design a garment from scratch or using one of our bases.</span>
+                </span>
+                <span className="hm-tools" aria-hidden="true">
+                  <span><i>⌗</i>Fit and measurements</span><span><i>◐</i>Fabric and colour</span><span><i>✕</i>Stitching and trims</span>
+                </span>
+                <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Start designing <ArrowRight size={13} /></span>
+                <span className="hm-art" aria-hidden="true">
+                  <img className="hm-photo hm-lift hm-jog" src={greenJogger} alt="" />
+                  <span className="hm-callout">Contrast piping<span className="ln" /><i /></span>
+                  <span className="hm-measure"><span className="ln" /><span className="v">Outseam 104 cm</span><span className="ln" /></span>
+                </span>
+              </Link>
 
-      <div className="mb-9 flex flex-col overflow-hidden rounded-[6px] border border-[#252528] sm:flex-row">
-        <StatField label="Total projects" value={projects.length} sub="All time" />
-        <StatField label="In progress" value={inProgress} sub="Active" />
-        <StatField label="Completed" value={completed} sub="Finished" />
-        <StatField label="Avg. progress" value={`${avgProgress}%`} sub="Across all" last />
-      </div>
+            <Link to="/studio/tech-pack" className="hm-cc" style={{ background: 'var(--hm-stone)' }}>
+              <span className="hm-copy"><span className="hm-t">Tech pack</span><span className="hm-d">Upload a spec, get a quote.</span></span>
+              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Upload <ArrowRight size={13} /></span>
+              <span className="hm-art" aria-hidden="true">
+                <span className="hm-spec hm-lift">
+                  <span className="hd"><b>CERIGA<em>.</em></b><span>Spec · Anorak</span></span>
+                  <span className="bd">
+                    <svg className="fl" viewBox="0 0 60 64"><g fill="none" stroke="#55554f" strokeWidth="1" strokeLinejoin="round"><path d="M30 6c-6 0-9 5-9 10l-9 6-6 30 7 2 4-17v26h26V37l4 17 7-2-6-30-9-6c0-5-3-10-9-10z" /><path d="M30 16v45M23 44h14" /></g><path d="M12 24v28" stroke="#C81919" strokeWidth=".8" /><path d="M17 62h26" stroke="#C81919" strokeWidth=".8" /></svg>
+                    <table><tbody>
+                      {[['A', 'Chest', '62'], ['B', 'Length', '70'], ['C', 'Sleeve', '64'], ['D', 'Hood', '36']].map(([k, l, v]) => <tr key={k}><td><span className="p">{k}</span>{l}</td><td>{v}</td></tr>)}
+                    </tbody></table>
+                  </span>
+                </span>
+                <img className="hm-photo hm-lift hm-anorak" src={checkAnorak} alt="" />
+              </span>
+            </Link>
 
-      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
-        <div>
-          <div className="text-base font-semibold text-[#F0EEEE]">Projects</div>
-          <div className="mt-0.5 text-[12.5px] text-[#6B6B72]">
-            {projects.length} garments
-            {inProgress > 0 ? `, ${inProgress} active` : ''}
+            <Link to={`/builder/sh-001?import=design&${REDESIGN}`} className="hm-cc" style={{ background: 'var(--hm-sand)' }}>
+              <span className="hm-copy"><span className="hm-t">From a design</span><span className="hm-d">Sketch or photo to finished garment.</span></span>
+              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Upload <ArrowRight size={13} /></span>
+              <span className="hm-art" aria-hidden="true">
+                <svg className="hm-lift hm-sketch" viewBox="0 0 90 100">
+                  <g fill="none" stroke="#55554f" strokeWidth="1.1" strokeLinecap="round">
+                    <path d="M45 13c-9 0-13 8-12 16M45 13c9 0 13 8 12 16" /><path d="M33 29l-12 8-6 36 9 2 5-22v32h32V53l5 22 9-2-6-36-12-8" /><path d="M45 29v56" /><path d="M36 62v10M54 62v10" />
+                    <path d="M24 44h42M22 56h46M23 68h44" strokeDasharray="2 2" stroke="#9c9c96" />
+                  </g>
+                  <path d="M40 34l-3 8M50 34l3 8" stroke="#C81919" strokeWidth="1.3" />
+                </svg>
+                <svg className="hm-arrow" viewBox="0 0 30 12"><path d="M1 6h24M20 1l5 5-5 5" fill="none" stroke="#171717" strokeWidth="1.4" /></svg>
+                <img className="hm-photo hm-lift hm-fleece" src={stripeFleece} alt="" />
+              </span>
+            </Link>
+
+            <Link to="/artwork" className="hm-cc cx-desk-only" style={{ background: 'var(--hm-cloud)' }}>
+              <span className="hm-copy"><span className="hm-t">Artwork Studio</span><span className="hm-d">Prints, patches and type.</span></span>
+              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Open <ArrowRight size={13} /></span>
+              <span className="hm-art" aria-hidden="true">
+                <img className="hm-photo hm-lift hm-yj" src={yellowJogger} alt="" />
+                <span className="hm-select hm-lift" aria-hidden="true"><i /><i /><i /><i /><span>Patch · 62 mm</span></span>
+              </span>
+            </Link>
+
+            <Link to="/packaging" className="hm-cc cx-desk-only" style={{ background: 'var(--hm-sage)' }}>
+              <span className="hm-copy"><span className="hm-t">Packaging</span><span className="hm-d">Boxes, mailers, tags, tissue.</span></span>
+              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Design <ArrowRight size={13} /></span>
+              <span className="hm-art" aria-hidden="true">
+                <svg className="hm-lift hm-pack" viewBox="0 0 200 130">
+                  <ellipse cx="96" cy="124" rx="84" ry="5" fill="rgba(0,0,0,.08)" />
+                  <path d="M14 70l60-24 60 24v44l-60 12-60-12z" fill="#fff" /><path d="M14 70l60 18 60-18" fill="none" stroke="#e1ddd4" /><path d="M74 88v38" stroke="#e1ddd4" />
+                  <path d="M24 66c18 8 70 10 100 0l-8-10c-26 6-62 6-86 0z" fill="#f4f0e8" />
+                  <path d="M44 58l60 22" stroke="#C81919" strokeWidth="6" />
+                  <rect x="118" y="64" width="72" height="54" rx="3" fill="#171717" />
+                  <text x="154" y="95" textAnchor="middle" fill="#fff" fontSize="11" fontWeight="800" fontFamily="'Barlow Condensed', Inter, sans-serif" letterSpacing=".5">CERIGA<tspan fill="#C81919">.</tspan></text>
+                  <g transform="rotate(14 160 30)"><rect x="150" y="6" width="28" height="44" rx="3" fill="#fff" stroke="#dcd8cf" /><circle cx="164" cy="13" r="2.4" fill="none" stroke="#bdb6aa" /><rect x="155" y="24" width="18" height="3" fill="#171717" /><rect x="155" y="31" width="12" height="2" fill="#cfc8bc" /></g>
+                  <path d="M163 10C152-4 128 0 126 16" fill="none" stroke="#bdb6aa" />
+                </svg>
+              </span>
+            </Link>
           </div>
-        </div>
-        <Link
-          to="/catalog"
-          className="inline-flex items-center gap-1 text-[13px] text-[#E5534A] hover:text-[#CC2D24]"
-        >
-          Browse catalog <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
-      </div>
+        </section>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        <Link
-          to="/catalog"
-          className="flex min-h-[280px] flex-col items-center justify-center gap-2.5 rounded-[6px] border border-dashed border-[#333338] px-6 text-center transition-colors hover:border-[#3A3A40] hover:bg-[#1C1C1E]"
-        >
-          <div className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-[#3A3A40]">
-            <Plus className="h-4 w-4 text-[#8A8A90]" />
+        {(loading || recent.length > 0 || making.length > 0) && (
+          <div className="hm-row3" data-single={!loading && (recent.length === 0 || making.length === 0)}>
+            {loading && (
+              <section aria-busy="true" aria-label="Loading projects">
+                <div className="hm-sec"><span className="hm-skel-line" /></div>
+                <div className="hm-recent">{[0, 1, 2].map((i) => <span key={i} className="hm-skel-card" />)}</div>
+              </section>
+            )}
+            {!loading && recent.length > 0 && (
+              <section aria-labelledby="hm-recent">
+                <div className="hm-sec"><h2 id="hm-recent">Continue creating</h2><Link to="/projects" className="hm-more">All projects</Link></div>
+                <div className="hm-recent">
+                  {recent.map((p, i) => {
+                    const done = p.progress >= 100;
+                    const colour = colourOf(p);
+                    const section = builderSection(p);
+                    return (
+                      <Link key={p.id} to={builderPath(p.product_id, p.flow_type, p.id)} className="hm-pc">
+                        <span className="hm-ph" style={{ background: STAGE_BG[i % STAGE_BG.length] }}>
+                          <span className="hm-status" data-tone={done ? 'ink' : undefined}><i />{done ? 'Finished' : projectSource(p) === 'Builder' ? 'Draft' : projectSource(p)}</span>
+                          <span className="hm-hov">Open</span>
+                          <span className="hm-render"><span className="hm-hq"><ProjectThumb project={p} /></span></span>
+                        </span>
+                        <span className="hm-meta">
+                          <b>{p.name}</b>
+                          <span className="hm-ln">
+                            {colour && <span className="hm-sw" style={{ background: colour }} />}
+                            {done ? projectTypeLabel(p) : section?.title ?? projectTypeLabel(p)}
+                            <span className="hm-stg">{done || !section ? formatRelativeTime(p.updated_at) : `${section.n}/${SECTIONS.length}`}</span>
+                          </span>
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {making.length > 0 && (
+              <section aria-labelledby="hm-mfg">
+                <div className="hm-sec"><h2 id="hm-mfg">Manufacturing</h2><span className="hm-cnt">{making.length} active</span><Link to="/orders" className="hm-more">All orders</Link></div>
+                <div className="hm-mfg" data-wide={recent.length === 0}>
+                  {making.slice(0, 3).map((order, i) => {
+                    const shipping = orderStage(order) === 'Shipping';
+                    const at = shipping ? 4 : 2;
+                    const qty = units(order);
+                    return (
+                      <Link key={order.id} to={`/orders/${order.id}`} className="hm-mo">
+                        <span className="hm-r">
+                          <OrderThumb order={order} bg={STAGE_BG[(i + 1) % STAGE_BG.length]} />
+                          <span style={{ minWidth: 0 }}><b>{order.productName}</b><span className="hm-sub">{qty ? `${qty} units` : garmentLabel(order.garmentType)}</span></span>
+                          <span className="hm-when">{order.statusLabel}{shipping && order.tracking ? <small>Tracking added</small> : null}</span>
+                        </span>
+                        <span className="hm-track" aria-hidden="true">{TRACK.map((t, k) => <i key={t} data-s={k < at ? 'on' : k === at ? 'now' : undefined} />)}</span>
+                        {i === 0 && <span className="hm-tl" aria-hidden="true">{TRACK.map((t, k) => <span key={t} data-on={k <= at}>{t}</span>)}</span>}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
           </div>
-          <div className="text-[13.5px] font-medium text-[#F0EEEE]">New project</div>
-          <div className="max-w-[180px] text-[11.5px] leading-relaxed text-[#6B6B72]">
-            Start a garment and build a tech pack.
-          </div>
-        </Link>
-
-        {projects.map((project) => (
-          <ProjectCard key={project.id} project={project} />
-        ))}
+        )}
       </div>
-
-      {!usingSupabase ? (
-        import.meta.env.DEV ? (
-          <p className="mt-6 text-xs text-[#8A8A90]">Projects are saved on this device until the database is connected.</p>
-        ) : null
-      ) : !isAuthenticated ? (
-        <p className="mt-6 text-xs text-[#6B6B72]">
-          <Link to="/login" className="text-[#E5534A] hover:underline">
-            Sign in
-          </Link>{' '}
-          to sync projects across devices.
-        </p>
-      ) : loading ? (
-        <p className="mt-6 text-xs text-[#6B6B72]">Loading projects…</p>
-      ) : (
-        <p className="mt-6 text-[11.5px] text-[#45454B]">
-          {projects.length} projects, last updated just now
-        </p>
-      )}
-
-      <DashboardLiveChat />
     </div>
   );
 }

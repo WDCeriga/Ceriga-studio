@@ -66,6 +66,9 @@ export type ProjectPreviewState = {
   garmentDetails?: GarmentDetail[];
   customCollar?: CustomCollarSvgs | null;
   customCollars?: CustomCollarSvgs[];
+  /** Construction panels and fabric texture, so the preview matches the Builder canvas. */
+  garmentPanels?: import('../../data/garmentPanelling').GarmentPanel[];
+  fabricTextureIntensity?: import('../../data/fabricTextureIntensity').FabricTextureIntensity;
 };
 
 function asGarmentType(value: string | undefined, fallback: string): GarmentType {
@@ -158,6 +161,9 @@ export function ProjectGarmentPreview({
           labelReferenceWidthMm={Number(preview.measurements?.chestWidth?.m) * 10 || undefined}
           garmentWash={preview.garmentWash}
           fabricAssignments={preview.fabricAssignments}
+          fabricTextureIntensity={preview.fabricTextureIntensity}
+          constructionPanels={preview.garmentPanels}
+          customAssetState={preview as never}
           detailView={view}
           garmentType={svgType}
           color={color}

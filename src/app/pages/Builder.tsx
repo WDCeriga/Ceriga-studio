@@ -214,6 +214,7 @@ import {
   LabelsPackagingStep,
 } from '../components/builder/LabelsPackagingStep';
 import { PackagingDesigner, PackagingDesignerPreview } from '../components/builder/PackagingDesigner';
+import { RETURN_STATE, useEditorExit } from '../lib/navigation';
 import { PackagingReview } from '../components/builder/PackagingReview';
 import { migrateLegacyPackaging, mapPackagingImages, type PackagingState } from '../data/packaging';
 import { GarmentLabelsPanel, downloadLabelArtwork, downloadLabelSpecs } from '../components/builder/GarmentLabelsPanel';
@@ -680,6 +681,9 @@ function builderStepIdsThrough(stepId: number): number[] {
   return index < 0 ? [] : builderSteps.slice(0, index + 1).map(item => item.id);
 }
 
+/** ?section= deep links (sidebar, dashboard, Create): every Builder section has a short name. */
+const SECTION_PARAM:Record<string,BuilderSection>={fit:'Fit & Measurements',materials:'Materials & Colour',construction:'Construction',artwork:'Artwork & Graphics',labels:'Labels & Branding',packaging:'Packaging',order:'Order & quantities'};
+
 export function Builder() { return <PrintsStudioProvider><BuilderContent/></PrintsStudioProvider>; }
 function BuilderContent() {
   const artworkTools=usePrintsStudio();
@@ -707,7 +711,7 @@ function BuilderContent() {
   const [showMeasurementGuides,setShowMeasurementGuides]=useState(true);
   const [materialBrush,setMaterialBrush]=useState<MaterialDrop|null>(null);
   const [materialTool,setMaterialTool]=useState<MaterialTool>('Fabric & colour');
-  const [redesignSection,setRedesignSection]=useState<BuilderSection>(()=>searchParams.get('section')==='artwork'?'Artwork & Graphics':'Fit & Measurements');
+  const [redesignSection,setRedesignSection]=useState<BuilderSection>(()=>SECTION_PARAM[searchParams.get('section')??'']??'Fit & Measurements');
   const [orderRunId,setOrderRunId]=useState('sample');
   useEffect(()=>{if(redesignSection!=='Materials & Colour')setMaterialBrush(null);const key=(event:KeyboardEvent)=>{if(event.key==='Escape')setMaterialBrush(null)};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[redesignSection]);
   const [measurementTool,setMeasurementTool]=useState<MeasurementTool>('Core measurements');
@@ -916,12 +920,24 @@ function BuilderContent() {
   const [colourScope, setColourScope] = useState<'part' | 'group' | 'category'>('part');
   const [pendingMaterialDrop, setPendingMaterialDrop] = useState<{ partId: string; material: MaterialDrop; ids: string[]; group: string } | null>(null);
   const garmentView: 'front' | 'back' = showFront ? 'front' : 'back';
+  const placedOnGarment=useRef(false);
   const studioAssetWorkspace = useAssetWorkspace({garmentSide:garmentView,onPlaceOnGarment: (asset, point, placement) => {
+    placedOnGarment.current=true;
     const zone=document.querySelector('[data-print-design-zone]') as HTMLElement|null;
     const width=placement?.width??140, side=placement?.side??garmentView, id=`asset-${crypto.randomUUID()}`;
     if(side!==garmentView)setShowFront(side==='front');
     setState(prev=>({...prev, studioArtwork:[...(prev.studioArtwork??prev.prints.map(el=>({...el,side:(el.view==='back'?'back':'front') as 'front'|'back'}))),placeNativeStudioAsset(asset,{id,x:point?.x??(zone?.clientWidth??400)/2,y:point?.y??(zone?.clientHeight??400)/2,width,side},placement)],printsLayerSelectedId:id}));
   }});
+
+  // ?asset=<id> (Asset library) opens that saved artwork in the Asset Workspace; ?asset=new starts a blank one.
+  const assetParam=redesignEnabled?searchParams.get('asset'):null;
+  const assetOpened=useRef(false);
+  useEffect(()=>{if(!assetParam||assetOpened.current)return;if(studioAssetWorkspace.project){assetOpened.current=true;return;}if(assetParam==='new'){studioAssetWorkspace.enter();return;}const found=studioAssetWorkspace.library.find(asset=>asset.id===assetParam);if(found)studioAssetWorkspace.enter(found);},[assetParam,studioAssetWorkspace.project,studioAssetWorkspace.library,studioAssetWorkspace.enter]);
+
+  // Opened as Artwork Studio (?asset=): closing it returns to where the customer came from, not into a garment.
+  // "Add to garment" is the one way from the artwork to a garment, and stays here.
+  const artworkExit=useEditorExit({to:'/library',label:'Artwork & assets'});
+  useEffect(()=>{if(assetParam&&assetOpened.current&&!studioAssetWorkspace.project&&!placedOnGarment.current)navigate(artworkExit.to,{replace:true,state:RETURN_STATE});},[assetParam,studioAssetWorkspace.project,artworkExit.to,navigate]);
 
   const [stitchRegion, setStitchRegion] = useState<StitchRegion>('neckline');
   const [stitchCloseUp, setStitchCloseUp] = useState(false);
@@ -1334,7 +1350,7 @@ function BuilderContent() {
   }, [product, location.state, techpackSpecFlow]);
 
   useEffect(() => {
-    if (!product) navigate('/catalog');
+    if (!product) navigate('/create/garment');
   }, [navigate, product]);
 
   useEffect(() => {
@@ -5454,7 +5470,7 @@ function BuilderContent() {
                   'p-0 !text-white/60 hover:bg-white/10 hover:!text-white active:bg-white/[0.08]',
                 )}
               >
-                <Link to="/catalog" className="flex size-full items-center justify-center">
+                <Link to="/create/garment" className="flex size-full items-center justify-center">
                   <ArrowLeft className={phoneNavIconClass} strokeWidth={2} />
                 </Link>
               </Button>
@@ -5587,7 +5603,7 @@ function BuilderContent() {
                 aria-label="Back to catalog"
                 className="h-8 w-8 shrink-0 p-0 !text-white/60 hover:bg-white/10 hover:!text-white sm:h-7 sm:w-auto sm:px-2 sm:text-[10px]"
               >
-                <Link to="/catalog">
+                <Link to="/create/garment">
                   <ArrowLeft className="h-4 w-4 sm:mr-1 sm:h-3 sm:w-3" />
                   <span className="hidden sm:inline">BACK</span>
                 </Link>

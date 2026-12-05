@@ -1,3 +1,4 @@
+import { RETURN_STATE, useEditorExit } from '../lib/navigation';
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {Link} from 'react-router';
 import {AlertCircle,ArrowLeft,ArrowRight,Download,Brush,Check,FileText,Hash,Layers,Loader2,Package,Palette,Paperclip,PenLine,Plus,Ruler,Scissors,Shirt,Tag,X} from 'lucide-react';
@@ -112,6 +113,7 @@ function GarmentFlat({garment,className,draw,fill}:{garment:Garment;className?:s
 }
 
 export function TechPackIntake(){
+  const exit = useEditorExit({ to: '/create', label: 'Create' });
   const {user,authReady}=useAuth();
   const owner=user?.id??user?.email??'guest';
   const [stored,setStored]=useState<StoredTechPack>();
@@ -312,7 +314,7 @@ export function TechPackIntake(){
   const pdfShown=Boolean(phase==='review'&&pdfPage&&pdfUrl);
   return <div className="tpx" data-phase={phase} data-pdf={pdfShown||undefined} data-resizing={pdfDragging||undefined} style={{'--tpx-pdf-w':pdfWidth+'px'} as CSSProperties}>
     <header className="tpx-bar">
-      <Link to="/studio" className="tpx-back" aria-label="Back to Studio"><ArrowLeft size={15}/></Link>
+      <Link to={exit.to} state={RETURN_STATE} className="tpx-back" aria-label={`Back to ${exit.label}`}><ArrowLeft size={15}/></Link>
       <strong className="tpx-bar-title">Tech pack</strong>
       {draft&&phase!=='upload'&&<span className="tpx-bar-file" title={draft.filename}>{draft.filename}</span>}
       <span className="tpx-bar-end">

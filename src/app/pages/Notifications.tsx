@@ -1,270 +1,196 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
-import {
-  CreditCard,
-  Package,
-  Shield,
-  Ship,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { Link, useSearchParams } from "react-router";
+import { ChevronRight, CreditCard, MessageCircle, Package, Shield, Ship, Sparkles, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { GarmentFlatIcon } from "../components/studio/GarmentFlatIcon";
 import { useNotifications } from "../contexts/NotificationsContext";
-import {
-  NOTIFICATION_CATEGORY_LABEL,
-  type AppNotification,
-  type NotificationCategory,
-} from "../data/notifications";
-import { cn } from "../components/ui/utils";
+import { type AppNotification, type NotificationCategory } from "../data/notifications";
+import { useUserOrders, type UserOrder } from "../data/userOrders";
+import { euro, orderNextStep, ordersNeedingYou } from "../lib/appOverview";
+import { RETURN_STATE } from "../lib/navigation";
+import "../../styles/orders.css";
+import "../../styles/projects.css";
+import "../../styles/inbox.css";
 
-type SortKey = "newest" | "oldest";
+type Group = "all" | "orders" | "support" | "system";
 
-const CATEGORY_FILTERS: Array<{ key: "all" | NotificationCategory; label: string }> = [
-  { key: "all", label: "All" },
-  { key: "admin", label: NOTIFICATION_CATEGORY_LABEL.admin },
-  { key: "order", label: NOTIFICATION_CATEGORY_LABEL.order },
-  { key: "payment", label: NOTIFICATION_CATEGORY_LABEL.payment },
-  { key: "shipping", label: NOTIFICATION_CATEGORY_LABEL.shipping },
-  { key: "system", label: NOTIFICATION_CATEGORY_LABEL.system },
-];
+/** Chips group the stored categories: payments and shipping are order news; messages from the team are support. */
+const GROUP_OF: Record<NotificationCategory, Exclude<Group, "all">> = {
+  order: "orders",
+  payment: "orders",
+  shipping: "orders",
+  admin: "support",
+  system: "system",
+};
+const GROUPS: [Group, string][] = [["all", "All"], ["orders", "Orders"], ["support", "From Ceriga"], ["system", "System"]];
+/** Older links used the raw category in ?filter=. */
+const LEGACY: Record<string, Group> = { order: "orders", payment: "orders", shipping: "orders", admin: "support", system: "system" };
 
-function categoryIcon(category: NotificationCategory) {
-  switch (category) {
-    case "admin":
-      return Shield;
-    case "order":
-      return Package;
-    case "payment":
-      return CreditCard;
-    case "shipping":
-      return Ship;
-    case "system":
-      return Sparkles;
-  }
+const ICON: Record<NotificationCategory, typeof Package> = {
+  admin: Shield,
+  order: Package,
+  payment: CreditCard,
+  shipping: Ship,
+  system: Sparkles,
+};
+
+function dayKey(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "unknown" : d.toDateString();
 }
 
-function formatWhen(iso: string) {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleString(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-  } catch {
-    return iso;
-  }
+function dayTitle(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Earlier";
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
 }
 
+function time(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+function needLine(order: UserOrder) {
+  const next = orderNextStep(order);
+  const price = order.priceOptions?.length
+    ? `from ${euro(Math.min(...order.priceOptions.map((o) => o.priceCents)) / 100)}`
+    : order.total != null ? euro(order.total) : "";
+  return [next?.label, price, order.id.toUpperCase()].filter(Boolean).join(" · ");
+}
+
+/** Inbox: what needs the customer first, then every update grouped by day. */
 export function Notifications() {
   const { items, remove, clearAll, markRead, markAllRead } = useNotifications();
-  const [filter, setFilter] = useState<"all" | NotificationCategory>("all");
-  const [sort, setSort] = useState<SortKey>("newest");
+  const orders = useUserOrders();
+  const [params, setParams] = useSearchParams();
+  const raw = params.get("filter") ?? "all";
+  const group: Group = (GROUPS.some(([key]) => key === raw) ? raw : LEGACY[raw] ?? "all") as Group;
+  const setGroup = (g: Group) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (g === "all") next.delete("filter"); else next.set("filter", g);
+    next.delete("sort");
+    return next;
+  }, { replace: true });
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
-  const rows = useMemo(() => {
-    let list: AppNotification[] =
-      filter === "all" ? [...items] : items.filter((n) => n.category === filter);
+  const needs = ordersNeedingYou(orders);
+  const counts = useMemo(() => {
+    const c: Record<Group, number> = { all: items.length, orders: 0, support: 0, system: 0 };
+    items.forEach((n) => { c[GROUP_OF[n.category]] += 1; });
+    return c;
+  }, [items]);
 
-    list.sort((a, b) => {
-      const ta = new Date(a.createdAt).getTime();
-      const tb = new Date(b.createdAt).getTime();
-      return sort === "newest" ? tb - ta : ta - tb;
+  const days = useMemo(() => {
+    const list = (group === "all" ? items : items.filter((n) => GROUP_OF[n.category] === group))
+      .slice()
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const out: { key: string; title: string; rows: AppNotification[] }[] = [];
+    list.forEach((n) => {
+      const key = dayKey(n.createdAt);
+      const last = out[out.length - 1];
+      if (last?.key === key) last.rows.push(n);
+      else out.push({ key, title: dayTitle(n.createdAt), rows: [n] });
     });
-
-    return list;
-  }, [filter, sort, items]);
+    return out;
+  }, [group, items]);
 
   const unread = items.filter((n) => !n.read).length;
+  const showNeeds = needs.length > 0 && (group === "all" || group === "orders");
 
   return (
-    <div
-      className="min-h-dvh overflow-x-hidden p-4 sm:p-6 md:p-8"
-      style={{
-        background: "var(--ceriga-bg)",
-        fontFamily: "var(--ui-font-sans)",
-      }}
-    >
-      <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p
-            className="mb-2 text-xs font-semibold uppercase tracking-[0.22em]"
-            style={{ color: "#CC2D24" }}
-          >
-            Inbox
-          </p>
-          <h1 className="ceriga-page-title"
-            style={{ color: "var(--ceriga-text)" }}
-          >
-            Notifications
-          </h1>
-          <p className="mt-2 max-w-lg text-base" style={{ color: "#ffffff50" }}>
-            Messages from the team, orders, payments, and system updates. Filter and sort
-            to find what matters.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {unread > 0 && (
-            <div
-              className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold"
-              style={{
-                background: "#CC2D2420",
-                color: "#FCA5A5",
-                border: "1px solid #CC2D2440",
-              }}
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-[#CC2D24]" aria-hidden />
-              {unread} unread
-            </div>
-          )}
-          {unread > 0 && (
-            <button
-              type="button"
-              onClick={() => markAllRead()}
-              className="rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              Mark all read
-            </button>
-          )}
-          {items.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setClearConfirmOpen(true)}
-              className="rounded-full border border-red-500/25 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300/90 transition-colors hover:bg-red-500/20"
-            >
-              Clear all
-            </button>
-          )}
-        </div>
-      </div>
+    <div className="cx-page ol ib">
+      <div className="ol-wrap ib-wrap">
+        <header className="ol-head">
+          <div>
+            <h1 className="cx-title">Inbox</h1>
+            <p className="cx-sub">{unread > 0 ? `${unread} unread` : "All caught up"}</p>
+          </div>
+          {unread > 0 && <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={() => markAllRead()}>Mark all read</button>}
+          <Link to="/support" className="cx-btn cx-btn-dark cx-btn-sm"><MessageCircle size={13} aria-hidden="true" /> Message us</Link>
+        </header>
 
-      {/* Filters + sort */}
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2">
-          {CATEGORY_FILTERS.map(({ key, label }) => {
-            const active = filter === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setFilter(key)}
-                className={cn(
-                  "rounded-full px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider transition-colors",
-                  active
-                    ? "bg-[#CC2D24] text-white"
-                    : "border border-[#252528] bg-white/[0.04] text-white/55 hover:border-white/20 hover:text-white/80",
-                )}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-white/35">
-            Sort
-          </span>
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as SortKey)}
-            className="h-9 rounded-lg border border-[#252528] bg-[#111113] px-3 text-sm text-white outline-none focus:border-[#CC2D24]/50 focus:ring-1 focus:ring-[#CC2D24]/30"
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-          </select>
-        </div>
-      </div>
-
-      <div style={{ height: "1px", background: "#ffffff09" }} className="mb-6" />
-
-      <ul className="space-y-3">
-        {rows.length === 0 ? (
-          <li
-            className="rounded-2xl border border-dashed border-white/12 p-10 text-center text-sm text-white/45"
-            style={{ background: "var(--ceriga-bg-elevated)" }}
-          >
-            {items.length === 0
-              ? "No notifications yet."
-              : "No notifications in this category yet."}
-          </li>
-        ) : (
-          rows.map((n) => {
-            const Icon = categoryIcon(n.category);
-            const content = (
-              <div className="flex gap-3">
-                  <div
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                    style={{
-                      background: "#ffffff08",
-                      border: "1px solid #ffffff10",
-                    }}
-                  >
-                    <Icon className="h-5 w-5 text-white/70" strokeWidth={1.75} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        {!n.read && (
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full bg-[#CC2D24]"
-                            title="Unread"
-                            aria-hidden
-                          />
-                        )}
-                        <h2 className="text-sm font-semibold text-[#F0F0EE]">{n.title}</h2>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <time
-                          className="text-[11px] text-white/35"
-                          dateTime={n.createdAt}
-                        >
-                          {formatWhen(n.createdAt)}
-                        </time>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            remove(n.id);
-                          }}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-white/35 transition-colors hover:bg-red-500/15 hover:text-red-300"
-                          aria-label={`Delete ${n.title}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                    <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CC2D24]/90">
-                      {NOTIFICATION_CATEGORY_LABEL[n.category]}
-                    </p>
-                    <p className="mt-2 text-sm leading-relaxed text-white/55">{n.body}</p>
-                  </div>
-                </div>
-            );
-            return (
-              <li
-                key={n.id}
-                className="rounded-2xl border border-[#252528] p-4 transition-colors hover:border-white/[0.12]"
-                style={{ background: "var(--ceriga-bg-elevated)" }}
-              >
-                {n.href ? (
-                  <Link to={n.href} onClick={() => markRead(n.id)} className="block">
-                    {content}
+        {showNeeds && (
+          <section className="ib-needs" aria-labelledby="ib-needs">
+            <h2 id="ib-needs">Needs you <span>{needs.length}</span></h2>
+            <div className="ib-needs-list">
+              {needs.map((order) => {
+                const next = orderNextStep(order);
+                return (
+                  <Link key={order.id} to={`/orders/${order.id}`} state={RETURN_STATE} className="ib-need">
+                    <span className="ol-thumb" aria-hidden="true"><GarmentFlatIcon type={order.garmentType} /></span>
+                    <span className="ol-main">
+                      <span className="ol-name">{order.productName}</span>
+                      <span className="ol-line">{needLine(order)}</span>
+                    </span>
+                    {next && <span className="cx-btn cx-btn-dark cx-btn-sm">{next.action}</span>}
                   </Link>
-                ) : (
-                  <button
-                    type="button"
-                    className="block w-full text-left"
-                    onClick={() => markRead(n.id)}
-                  >
-                    {content}
-                  </button>
-                )}
-              </li>
-            );
-          })
+                );
+              })}
+            </div>
+          </section>
         )}
-      </ul>
+
+        <div className="ol-bar" role="tablist" aria-label="Show">
+          {GROUPS.map(([key, label]) => (
+            <button key={key} type="button" role="tab" className="pj-kind" aria-selected={group === key} onClick={() => setGroup(key)}>
+              {label} <span>{counts[key]}</span>
+            </button>
+          ))}
+        </div>
+
+        {days.length === 0 ? (
+          <div className="pj-empty">
+            <strong>{items.length === 0 ? "Your inbox is empty" : "Nothing here"}</strong>
+            <span>Order updates, payments and messages from the Ceriga team arrive here.</span>
+            {items.length > 0 && <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={() => setGroup("all")}>Show everything</button>}
+          </div>
+        ) : (
+          days.map((day) => (
+            <section key={day.key} className="ol-group" aria-label={day.title}>
+              <h2>{day.title}</h2>
+              <ul className="ol-list ib-list">
+                {day.rows.map((n) => {
+                  const Icon = ICON[n.category];
+                  const body = (
+                    <>
+                      <span className="ib-icon" aria-hidden="true"><Icon size={15} strokeWidth={1.75} /></span>
+                      <span className="ib-main">
+                        <span className="ib-title">{!n.read && <i className="ib-unread" aria-label="Unread" />}{n.title}</span>
+                        <span className="ib-body">{n.body}</span>
+                      </span>
+                      <time className="ib-time" dateTime={n.createdAt}>{time(n.createdAt)}</time>
+                      {n.href && <ChevronRight size={14} className="ib-go" aria-hidden="true" />}
+                    </>
+                  );
+                  return (
+                    <li key={n.id} className="ib-row" data-unread={!n.read || undefined}>
+                      {n.href ? (
+                        <Link to={n.href} state={RETURN_STATE} className="ib-hit" onClick={() => markRead(n.id)}>{body}</Link>
+                      ) : (
+                        <button type="button" className="ib-hit" onClick={() => markRead(n.id)}>{body}</button>
+                      )}
+                      <button type="button" className="ib-del" onClick={() => remove(n.id)} aria-label={`Delete ${n.title}`} title="Delete">
+                        <Trash2 size={14} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))
+        )}
+
+        {items.length > 0 && (
+          <button type="button" className="pj-clear" onClick={() => setClearConfirmOpen(true)} style={{ border: 0, background: "none", padding: 0, cursor: "pointer" }}>
+            Clear inbox
+          </button>
+        )}
+      </div>
 
       <ConfirmDialog
         open={clearConfirmOpen}

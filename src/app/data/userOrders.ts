@@ -26,6 +26,20 @@ export type OrderPriceOption = {
   priceCents: number;
 };
 
+/** Where an order ships and who to contact, as entered at Delivery. */
+export type OrderDelivery = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  address1: string;
+  address2?: string;
+  city: string;
+  postcode: string;
+  country: string;
+  instructions?: string;
+};
+
 export type UserOrder = {
   id: string;
   kind: UserOrderKind;
@@ -37,6 +51,9 @@ export type UserOrder = {
   orderDate: string;
   total: number | null;
   tracking?: string | null;
+  delivery?: OrderDelivery;
+  /** Production notes from the customer (target date, files sent, preferences). */
+  notes?: string;
   orderQuantities?: OrderQuantityPlan;
   priceOptions?: OrderPriceOption[];
   selectedPriceOptionId?: string;
@@ -360,14 +377,17 @@ function readStoredOrders(): UserOrder[] {
   }
 }
 
+/** Stores every order that is not a pristine seed: new orders, plus seed orders the customer has changed (paid, etc.). */
 function writeStoredOrders(orders: UserOrder[]): void {
-  const dynamic = orders.filter((o) => !SEED_IDS.has(o.id));
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(dynamic));
+  const seedById = new Map(SEED_ORDERS.map((o) => [o.id, o]));
+  const keep = orders.filter((o) => !seedById.has(o.id) || JSON.stringify(o) !== JSON.stringify(seedById.get(o.id)));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(keep));
 }
 
 export function getAllUserOrders(): UserOrder[] {
-  const stored = readStoredOrders().filter((o) => !SEED_IDS.has(o.id));
-  return [...SEED_ORDERS, ...stored];
+  const stored = readStoredOrders();
+  const overrides = new Map(stored.filter((o) => SEED_IDS.has(o.id)).map((o) => [o.id, o]));
+  return [...SEED_ORDERS.map((o) => overrides.get(o.id) ?? o), ...stored.filter((o) => !SEED_IDS.has(o.id))];
 }
 
 export function getUserOrderById(id: string): UserOrder | undefined {
@@ -393,14 +413,7 @@ export function updateUserOrder(id: string, patch: Partial<UserOrder>): UserOrde
   const idx = all.findIndex((o) => o.id === id);
   if (idx < 0) return undefined;
   const updated = { ...all[idx], ...patch };
-  if (SEED_IDS.has(id)) {
-    const stored = readStoredOrders().filter((o) => o.id !== id);
-    stored.push(updated);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
-  } else {
-    const next = all.map((o, i) => (i === idx ? updated : o));
-    writeStoredOrders(next);
-  }
+  writeStoredOrders(all.map((o, i) => (i === idx ? updated : o)));
   window.dispatchEvent(new CustomEvent('ceriga-orders-updated'));
   return updated;
 }
@@ -411,6 +424,8 @@ export function createOrderFromSubmit(input: {
   garmentType?: string;
   kind: UserOrderKind;
   orderQuantities?: OrderQuantityPlan;
+  delivery?: OrderDelivery;
+  notes?: string;
 }): UserOrder {
   const id = `ord-${Date.now().toString(36)}`;
   const isTechPack = input.kind === 'tech-pack';
@@ -429,6 +444,8 @@ export function createOrderFromSubmit(input: {
     }),
     total: isTechPack ? 29 : null,
     orderQuantities: input.orderQuantities,
+    ...(input.delivery ? { delivery: input.delivery } : {}),
+    ...(input.notes ? { notes: input.notes } : {}),
     exportFormat: isTechPack ? 'pdf' : undefined,
     pricedAt: isTechPack ? new Date().toISOString().slice(0, 10) : undefined,
   };

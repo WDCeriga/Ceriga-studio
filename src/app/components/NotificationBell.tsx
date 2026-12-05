@@ -51,7 +51,7 @@ export function NotificationBell({ className }: NotificationBellProps) {
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   const unread = items.filter((n) => !n.read).length;
-  const active = location.pathname === "/notifications";
+  const active = location.pathname === "/inbox";
 
   const bellClassName = cn(
     "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-md border text-[#F0EEEE] transition-colors hover:border-[#3A3A40] hover:bg-[#1C1C1E]",
@@ -62,7 +62,7 @@ export function NotificationBell({ className }: NotificationBellProps) {
   );
 
   useEffect(() => {
-    if (location.pathname === "/notifications") {
+    if (location.pathname === "/inbox") {
       setOpen(false);
     }
   }, [location.pathname]);
@@ -71,7 +71,7 @@ export function NotificationBell({ className }: NotificationBellProps) {
     <>
       {/* Phone / small screens: open full notifications page (no sheet preview) */}
       <Link
-        to="/notifications"
+        to="/inbox"
         className={cn(bellClassName, "lg:hidden")}
         aria-current={active ? "page" : undefined}
         aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
@@ -221,7 +221,7 @@ export function NotificationBell({ className }: NotificationBellProps) {
 
             <div className="border-t border-[#252528] p-3">
               <Link
-                to="/notifications"
+                to="/inbox"
                 onClick={() => setOpen(false)}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.05] py-2.5 text-sm font-medium text-white transition-colors hover:border-[#CC2D24]/35 hover:bg-[#CC2D24]/10"
               >

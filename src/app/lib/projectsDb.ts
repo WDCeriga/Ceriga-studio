@@ -1,5 +1,6 @@
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
 import type { ProjectFlowType } from './projectFlow';
+import { deleteLocalProject, saveLocalProject } from './localProjects';
 
 export type ProjectRow = {
   id: string;
@@ -69,6 +70,13 @@ export async function getProject(id: string): Promise<ProjectRow | null> {
 }
 
 export async function upsertProject(input: UpsertProjectInput): Promise<ProjectRow> {
+  if (!isSupabaseConfigured || input.id?.startsWith('local-')) {
+    // No cloud database: keep the draft on this device, as the Builder does.
+    const id = input.id ?? `local-${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    await saveLocalProject({ id, name: input.name, product_id: input.productId, current_step: input.currentStep, state: input.state, flow_type: input.flowType });
+    return { id, user_id: 'local', product_id: input.productId, name: input.name, garment_type: input.garmentType, flow_type: input.flowType, progress: input.progress, current_step: input.currentStep, state: input.state, created_at: now, updated_at: now };
+  }
   requireConfigured();
   const supabase = getSupabase();
   const {
@@ -100,6 +108,7 @@ export async function upsertProject(input: UpsertProjectInput): Promise<ProjectR
 }
 
 export async function deleteProject(id: string): Promise<void> {
+  if (id.startsWith('local-')) return deleteLocalProject(id);
   requireConfigured();
   const supabase = getSupabase();
   const { error } = await supabase.from('projects').delete().eq('id', id);

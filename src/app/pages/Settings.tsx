@@ -1,184 +1,196 @@
-import { useId, useState, type ReactNode } from 'react';
-import { Button } from '../components/ui/button';
-import { Checkbox } from '../components/ui/checkbox';
-import { Label } from '../components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../components/ui/select';
-import { cn } from '../components/ui/utils';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { Check, ChevronRight, LogOut } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuth } from '../contexts/AuthContext';
+import { getSupabase } from '../lib/supabaseClient';
+import type { OrderDelivery } from '../data/userOrders';
+import { CURRENCY_OPTIONS, MEASUREMENT_OPTIONS, loadPrefs, savePrefs, type Prefs } from '../lib/settings';
+import '../../styles/orders.css';
+import '../../styles/settings.css';
 
-const MEASUREMENT_OPTIONS = ['Metric (cm)', 'Imperial (inches)'] as const;
-const CURRENCY_OPTIONS = ['€ EUR', '$ USD', '£ GBP', '$ AUD'] as const;
+const SECTIONS = [
+  ['profile', 'Profile'],
+  ['notifications', 'Notifications'],
+  ['units', 'Units'],
+  ['delivery', 'Delivery'],
+  ['billing', 'Billing details'],
+  ['security', 'Account'],
+] as const;
 
+const COUNTRIES: [string, string][] = [['UK', 'United Kingdom'], ['IE', 'Ireland'], ['US', 'United States'], ['CA', 'Canada'], ['AU', 'Australia'], ['EU', 'European Union (other)']];
+
+/** Settings: one narrow column, each change saves on its own with a quiet "Saved". */
 export default function Settings() {
-  const [measurementSystem, setMeasurementSystem] = useState<string>(MEASUREMENT_OPTIONS[0]);
-  const [currency, setCurrency] = useState<string>(CURRENCY_OPTIONS[0]);
+  const { user, usingSupabase, isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
+  const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs(user));
+  const [savedKey, setSavedKey] = useState<string | null>(null);
+  const timer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const commit = (next: Prefs, key: string) => {
+    setPrefs(next);
+    savePrefs(next);
+    setSavedKey(key);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setSavedKey(null), 1600);
+  };
+  /** Text fields edit locally and save when you leave the field. */
+  const edit = <K extends keyof Prefs>(key: K) => (value: Prefs[K]) => setPrefs((p) => ({ ...p, [key]: value }));
+  const persist = (key: string) => () => {
+    const stored = loadPrefs(user);
+    if (JSON.stringify(stored) !== JSON.stringify(prefs)) commit(prefs, key);
+  };
+  const editAddress = (key: keyof OrderDelivery) => (value: string) => setPrefs((p) => ({ ...p, delivery: { ...p.delivery, [key]: value } }));
+
+  const sendReset = async () => {
+    const supabase = getSupabase();
+    if (!supabase || !user?.email) return;
+    const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: `${window.location.origin}/login` });
+    if (error) toast.error('Could not send the link. Try again in a minute.');
+    else toast.success(`Reset link sent to ${user.email}`);
+  };
+  const signOut = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
+
+  const saved = (key: string) => savedKey === key;
 
   return (
-    <div className="min-h-dvh overflow-x-hidden bg-[#09090B] text-white">
-      <div className="mx-auto max-w-[760px] px-4 py-5 sm:px-5 sm:py-8 md:px-8">
-        <div className="mb-6">
-          <div className="mb-2 text-[9px] font-bold uppercase tracking-[2px] text-[#CC2D24]">ACCOUNT</div>
-          <h1 className="ceriga-page-title">Settings</h1>
-          <p className="mt-1 text-sm text-white/55">Manage your profile, preferences and security.</p>
-        </div>
+    <div className="cx-page st">
+      <div className="st-wrap">
+        <header className="st-head">
+          <h1 className="cx-title">Settings</h1>
+          <p className="cx-sub">Changes save as you go.</p>
+        </header>
 
-        <div className="space-y-4">
-          <Section title="Profile">
-            <Field label="Display Name" placeholder="Your name" />
-            <Field label="Email Address" placeholder="you@company.com" type="email" />
-            <Field label="Company Name" placeholder="Your company" />
-          </Section>
+        <nav className="st-jump" aria-label="Settings sections">
+          {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+        </nav>
 
-          <Section title="Preferences">
-            <Toggle title="Email Notifications" subtitle="Receive updates about drafts and orders" defaultChecked />
-            <Toggle title="SMS Notifications" subtitle="Get shipping and production updates" />
-            <Toggle title="Marketing Emails" subtitle="Receive release notes and new features" />
-          </Section>
+        <Section id="profile" title="Profile" saved={saved('profile')}>
+          <Field label="Name" placeholder="Your name" autoComplete="name" value={prefs.name} onChange={edit('name')} onBlur={persist('profile')} />
+          <Field label="Contact email" placeholder="you@brand.com" type="email" autoComplete="email" value={prefs.email} onChange={edit('email')} onBlur={persist('profile')}
+            hint={user?.email && prefs.email !== user.email ? `You still sign in with ${user.email}.` : undefined} />
+          <Field label="Brand or company" placeholder="Your brand" autoComplete="organization" value={prefs.brand} onChange={edit('brand')} onBlur={persist('profile')} />
+        </Section>
 
-          <Section title="Units & Measurements">
-            <SettingsSelect
-              label="Measurement System"
-              options={[...MEASUREMENT_OPTIONS]}
-              value={measurementSystem}
-              onChange={setMeasurementSystem}
-            />
-            <SettingsSelect
-              label="Currency"
-              options={[...CURRENCY_OPTIONS]}
-              value={currency}
-              onChange={setCurrency}
-            />
-          </Section>
+        <Section id="notifications" title="Notifications" saved={saved('notifications')} note="Updates always show in your Inbox. Choose what else reaches you.">
+          <Toggle title="Email" subtitle="Quotes, payments and order updates" checked={prefs.notifyEmail} onChange={(v) => commit({ ...prefs, notifyEmail: v }, 'notifications')} />
+          <Toggle title="Text messages" subtitle="Shipping and production updates" checked={prefs.notifyText} onChange={(v) => commit({ ...prefs, notifyText: v }, 'notifications')} />
+          <Toggle title="Product news" subtitle="New features and release notes" checked={prefs.notifyNews} onChange={(v) => commit({ ...prefs, notifyNews: v }, 'notifications')} />
+        </Section>
 
-          <Section title="Security">
-            <MenuRow title="Change Password" subtitle="Update your login password" />
-            <MenuRow title="Two-Factor Authentication" subtitle="Add another security step" />
-          </Section>
+        <Section id="units" title="Units" saved={saved('units')}>
+          <Choice label="Measurements" options={MEASUREMENT_OPTIONS.map((o) => [o, o])} value={prefs.measurement} onChange={(v) => commit({ ...prefs, measurement: v }, 'units')} />
+          <Choice label="Currency" options={CURRENCY_OPTIONS.map((o) => [o, o])} value={prefs.currency} onChange={(v) => commit({ ...prefs, currency: v }, 'units')} />
+        </Section>
 
-          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 p-4">
-            <div className="mb-3 text-sm font-semibold uppercase tracking-wider text-red-400">Danger Zone</div>
-            <MenuRow title="Delete Account" subtitle="Permanently remove your account and all data" danger />
+        <Section id="delivery" title="Default delivery address" saved={saved('delivery')} note="We fill this in for you when you place an order. You can still change it per order.">
+          <div className="fm-row">
+            <Field label="First name" autoComplete="given-name" value={prefs.delivery.firstName} onChange={editAddress('firstName')} onBlur={persist('delivery')} />
+            <Field label="Last name" autoComplete="family-name" value={prefs.delivery.lastName} onChange={editAddress('lastName')} onBlur={persist('delivery')} />
           </div>
+          <div className="fm-row">
+            <Field label="Email" type="email" autoComplete="email" value={prefs.delivery.email} onChange={editAddress('email')} onBlur={persist('delivery')} />
+            <Field label="Phone" type="tel" optional autoComplete="tel" value={prefs.delivery.phone ?? ''} onChange={editAddress('phone')} onBlur={persist('delivery')} />
+          </div>
+          <Field label="Address" placeholder="Street and number" autoComplete="address-line1" value={prefs.delivery.address1} onChange={editAddress('address1')} onBlur={persist('delivery')} />
+          <Field label="Apartment, unit or floor" optional autoComplete="address-line2" value={prefs.delivery.address2 ?? ''} onChange={editAddress('address2')} onBlur={persist('delivery')} />
+          <div className="fm-row fm-row-3">
+            <Field label="City" autoComplete="address-level2" value={prefs.delivery.city} onChange={editAddress('city')} onBlur={persist('delivery')} />
+            <Field label="Postcode" autoComplete="postal-code" value={prefs.delivery.postcode} onChange={editAddress('postcode')} onBlur={persist('delivery')} />
+            <Choice label="Country" options={COUNTRIES} value={prefs.delivery.country} onChange={(v) => commit({ ...prefs, delivery: { ...prefs.delivery, country: v } }, 'delivery')} />
+          </div>
+        </Section>
 
-          <Button className="h-10 w-full bg-[#CC2D24] text-xs font-semibold hover:bg-[#CC2D24]/90">Save changes</Button>
-        </div>
+        <Section id="billing" title="Billing details" saved={saved('billing')} note="Printed on your receipts.">
+          <div className="fm-row">
+            <Field label="Company name" optional autoComplete="organization" value={prefs.billingCompany} onChange={edit('billingCompany')} onBlur={persist('billing')} />
+            <Field label="VAT number" optional value={prefs.billingVat} onChange={edit('billingVat')} onBlur={persist('billing')} />
+          </div>
+          <Field label="Billing email" optional type="email" value={prefs.billingEmail} onChange={edit('billingEmail')} onBlur={persist('billing')} />
+          <Field label="Billing address" optional multiline value={prefs.billingAddress} onChange={edit('billingAddress')} onBlur={persist('billing')} />
+          <Link to="/orders/billing" className="st-link">Payments and receipts <ChevronRight size={14} aria-hidden="true" /></Link>
+        </Section>
+
+        <Section id="security" title="Account">
+          {isAuthenticated ? (
+            <>
+              <p className="st-line">Signed in as <b>{user?.email}</b></p>
+              {usingSupabase && <button type="button" className="st-link" onClick={sendReset}>Send a password reset link <ChevronRight size={14} aria-hidden="true" /></button>}
+              <Link to="/support" className="st-link">Ask us to delete your account <ChevronRight size={14} aria-hidden="true" /></Link>
+              <button type="button" className="cx-btn cx-btn-line cx-btn-sm st-out" onClick={signOut}><LogOut size={13} aria-hidden="true" /> Sign out</button>
+            </>
+          ) : (
+            <>
+              <p className="st-line">You're not signed in. Settings are saved on this device only.</p>
+              <div className="st-actions">
+                <Link to="/login" className="cx-btn cx-btn-dark cx-btn-sm">Log in</Link>
+                <Link to="/signup" className="cx-btn cx-btn-line cx-btn-sm">Create an account</Link>
+              </div>
+            </>
+          )}
+        </Section>
       </div>
     </div>
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ id, title, note, saved, children }: { id: string; title: string; note?: string; saved?: boolean; children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-[#252528] bg-white/5 p-4">
-      <div className="mb-4 text-sm font-semibold text-white">{title}</div>
-      <div className="space-y-3">{children}</div>
-    </div>
+    <section id={id} className="st-section" aria-labelledby={`${id}-h`}>
+      <div className="st-section-head">
+        <h2 id={`${id}-h`}>{title}</h2>
+        <span className="st-saved" data-on={saved || undefined} role="status" aria-live="polite">{saved ? <><Check size={12} aria-hidden="true" /> Saved</> : null}</span>
+      </div>
+      {note && <p className="st-note">{note}</p>}
+      <div className="st-body">{children}</div>
+    </section>
   );
 }
 
-function Field({ label, placeholder, type = 'text' }: { label: string; placeholder: string; type?: string }) {
-  return (
-    <div>
-      <label className="mb-1.5 block text-[11px] uppercase tracking-wider text-white/55">{label}</label>
-      <input
-        type={type}
-        placeholder={placeholder}
-        className="h-10 w-full rounded-lg border border-[#252528] bg-black/20 px-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors focus:border-white/25 focus-visible:ring-2 focus-visible:ring-[#CC2D24]/35"
-      />
-    </div>
-  );
-}
-
-/** Same Radix Select + dark panel pattern as MeasurementsStep (Popover+cmdk list was collapsing / filtering to zero items). */
-function SettingsSelect({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: string[];
-  value: string;
-  onChange: (next: string) => void;
+function Field({ label, placeholder, type = 'text', value, onChange, onBlur, optional, autoComplete, hint, multiline }: {
+  label: string; placeholder?: string; type?: string; value: string; onChange: (v: string) => void; onBlur?: () => void;
+  optional?: boolean; autoComplete?: string; hint?: string; multiline?: boolean;
 }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="mb-1.5 block text-[11px] uppercase tracking-wider text-white/55">{label}</label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger
-          className={cn(
-            'h-10 w-full rounded-lg border border-white/12 bg-black/30 px-3 text-sm font-normal text-white shadow-none',
-            'data-[placeholder]:text-white/45 [&_svg]:text-white/55',
-            'focus-visible:border-white/25 focus-visible:ring-2 focus-visible:ring-[#CC2D24]/35',
-          )}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent
-          position="popper"
-          side="bottom"
-          sideOffset={6}
-          align="start"
-          collisionPadding={12}
-          className={cn(
-            'z-[300] max-h-[min(50vh,22rem)] w-[var(--radix-select-trigger-width)] min-w-[var(--radix-select-trigger-width)]',
-            'border border-white/12 bg-[#161618] text-white shadow-[0_16px_48px_rgba(0,0,0,0.55)]',
-            'data-[state=open]:animate-in data-[state=closed]:animate-out',
-          )}
-        >
-          {options.map((opt) => (
-            <SelectItem
-              key={opt}
-              value={opt}
-              className={cn(
-                'cursor-pointer py-2 pl-3 pr-9 text-sm text-white',
-                'focus:bg-white/10 focus:text-white data-[highlighted]:bg-white/10',
-                '[&_svg]:text-[#CC2D24]',
-              )}
-            >
-              {opt}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-function Toggle({ title, subtitle, defaultChecked = false }: { title: string; subtitle: string; defaultChecked?: boolean }) {
   const id = useId();
-  const [checked, setChecked] = useState(defaultChecked);
-
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-[#252528] bg-black/20 px-3 py-3">
-      <Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer space-y-0.5 font-normal">
-        <div className="text-sm font-medium text-white">{title}</div>
-        <div className="text-xs text-white/50">{subtitle}</div>
-      </Label>
-      <Checkbox
-        id={id}
-        checked={checked}
-        onCheckedChange={(v) => setChecked(v === true)}
-        className={cn(
-          'size-[18px] shrink-0 rounded-[4px] border border-white/35 bg-transparent shadow-none',
-          'data-[state=checked]:border-[#CC2D24] data-[state=checked]:bg-[#CC2D24] data-[state=checked]:text-white',
-          'focus-visible:border-white/40 focus-visible:ring-2 focus-visible:ring-[#CC2D24]/40',
-        )}
-      />
+    <div className="fm-field">
+      <label htmlFor={id} className="fm-label">{label}{optional && <small> (optional)</small>}</label>
+      {multiline ? (
+        <textarea id={id} className="fm-input fm-area" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />
+      ) : (
+        <input id={id} className="fm-input" type={type} placeholder={placeholder} autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />
+      )}
+      {hint && <span className="fm-hint">{hint}</span>}
     </div>
   );
 }
 
-function MenuRow({ title, subtitle, danger = false }: { title: string; subtitle: string; danger?: boolean }) {
+function Choice({ label, options, value, onChange }: { label: string; options: [string, string][]; value: string; onChange: (next: string) => void }) {
+  const id = useId();
   return (
-    <button className={`w-full rounded-xl border px-3 py-3 text-left transition ${danger ? 'border-red-500/20 bg-red-500/5 hover:bg-red-500/10' : 'border-[#252528] bg-black/20 hover:bg-white/5'}`}>
-      <div className={`text-sm font-medium ${danger ? 'text-red-400' : 'text-white'}`}>{title}</div>
-      <div className={`text-xs ${danger ? 'text-red-400/60' : 'text-white/50'}`}>{subtitle}</div>
-    </button>
+    <div className="fm-field">
+      <label htmlFor={id} className="fm-label">{label}</label>
+      <select id={id} className="fm-input" value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function Toggle({ title, subtitle, checked, onChange }: { title: string; subtitle: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const id = useId();
+  return (
+    <div className="st-toggle">
+      <label htmlFor={id}>
+        <span>{title}</span>
+        <small>{subtitle}</small>
+      </label>
+      <button id={id} type="button" role="switch" aria-checked={checked} className="st-switch" onClick={() => onChange(!checked)}><i /></button>
+    </div>
   );
 }

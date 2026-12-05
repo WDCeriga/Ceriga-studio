@@ -1,393 +1,262 @@
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import {
-  ArrowLeft,
-  Clock,
-  CreditCard,
-  Download,
-  FileText,
-  Pencil,
-  RefreshCw,
-  Truck,
-} from 'lucide-react';
-import { Button } from '../ui/button';
-import { Badge } from '../ui/badge';
-import { OrderQuantitiesSummary } from '../builder/OrderQuantitiesStep';
+import { ArrowLeft, Clock, MessageCircle, Pencil, RefreshCw, Repeat, Truck } from 'lucide-react';
+import { LINE_STAGES, euro, orderNextStep, stageIndex, units } from '../../lib/appOverview';
+import { RETURN_STATE, useEditorExit } from '../../lib/navigation';
 import {
   canEditOrder,
   canUseFreeRevision,
   checkoutPath,
   formatEuro,
+  formatPriceValidUntil,
   getPriceOption,
-  ORDER_STATUS_COLORS,
-  priceValidityDisclaimer,
+  PRICE_VALIDITY_WEEKS,
   updateUserOrder,
   type OrderPriceOption,
   type UserOrder,
 } from '../../data/userOrders';
-import { ProductionQcGallery } from './ProductionQcGallery';
-import { cn } from '../ui/utils';
+import { ORDER_SIZE_KEYS } from '../../data/builderSteps';
+import { sumBreakdown, type OrderQuantityPlan } from '../../data/orderQuantities';
+import { listPublishedPhotosForOrder, PRODUCTION_STAGE_LABEL, type ProductionPhoto } from '../../data/productionFloor';
+import { GarmentFlatIcon } from '../studio/GarmentFlatIcon';
+import '../../../styles/orders.css';
 
-export function OrderDetailShell({
-  order,
-  children,
-}: {
-  order: UserOrder;
-  children: React.ReactNode;
-}) {
+/** The page frame: header, then the main column (what happens next) beside the order's facts. */
+export function OrderDetailShell({ order, children }: { order: UserOrder; children: ReactNode }) {
+  const exit = useEditorExit({ to: '/orders', label: 'Orders' });
+  const next = orderNextStep(order);
+  const qty = units(order);
   return (
-    <div className="min-h-dvh overflow-x-hidden bg-[#09090B] text-white">
-      <div className="border-b border-[#252528] px-4 pb-4 pt-4 sm:px-5 md:px-7">
-        <Link
-          to="/orders"
-          className="mb-4 inline-flex items-center gap-2 text-[11px] font-medium text-white/45 transition-colors hover:text-white/80"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to orders
-        </Link>
-        <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="cx-page od">
+      <div className="od-wrap">
+        <Link to={exit.to} state={RETURN_STATE} className="od-back"><ArrowLeft size={13} aria-hidden="true" /> {exit.label}</Link>
+        <header className="od-head">
           <div>
-            <p className="mb-2 text-[9px] font-bold uppercase tracking-[2px] text-[#CC2D24]">
-              {order.kind === 'tech-pack' ? 'Tech pack' : 'Custom clothing'}
-            </p>
-            <h1 className="font-['Plus_Jakarta_Sans',sans-serif] text-2xl font-extrabold uppercase leading-tight tracking-[-0.03em] text-white sm:text-[1.65rem]">
-              {order.productName}
-            </h1>
-            <p className="mt-1 font-mono text-[11px] text-white/40">{order.id}</p>
-            <p className="mt-1 text-xs text-white/45">
-              Placed {order.orderDate} · {order.garmentType}
-            </p>
+            <h1 className="cx-title">{order.productName}</h1>
+            <p className="cx-sub">{order.kind === 'tech-pack' ? 'Tech pack' : 'Made by Ceriga'} · {order.id.toUpperCase()} · placed {order.orderDate}</p>
           </div>
-          <Badge
-            className={cn(
-              'shrink-0 text-[10px]',
-              ORDER_STATUS_COLORS[order.status] ?? 'bg-white/10 text-white/60',
+          {next ? <span className={`cx-tag ${next.tone === 'red' ? 'cx-tag-red' : 'cx-tag-amber'}`}>{next.label}</span> : <span className="cx-tag cx-tag-grey">{order.statusLabel}</span>}
+        </header>
+
+        <div className="od-grid">
+          <div className="od-main">{children}</div>
+          <aside className="od-side" aria-label="Order details">
+            <div className="od-product"><GarmentFlatIcon type={order.garmentType} /></div>
+            <dl className="od-facts">
+              <div><dt>Product</dt><dd>{order.garmentType}</dd></div>
+              <div><dt>Order</dt><dd>{order.id.toUpperCase()}</dd></div>
+              <div><dt>Placed</dt><dd>{order.orderDate}</dd></div>
+              {order.kind === 'tech-pack' ? <div><dt>Format</dt><dd>{order.exportFormat === 'pdf_bundle' ? 'PDF and asset bundle' : 'PDF'}</dd></div> : qty ? <div><dt>Units</dt><dd>{qty}</dd></div> : null}
+              {order.total != null && <div><dt>Total</dt><dd>{euro(order.total)}</dd></div>}
+              {order.tracking && <div><dt>Tracking</dt><dd className="od-mono">{order.tracking}</dd></div>}
+            </dl>
+            {order.delivery && (
+              <div className="od-ship">
+                <span className="od-ship-h">Ship to</span>
+                <address>
+                  {order.delivery.firstName} {order.delivery.lastName}<br />
+                  {order.delivery.address1}{order.delivery.address2 ? `, ${order.delivery.address2}` : ''}<br />
+                  {order.delivery.city} {order.delivery.postcode}, {order.delivery.country}<br />
+                  <span className="od-ship-c">{order.delivery.email}{order.delivery.phone ? ` · ${order.delivery.phone}` : ''}</span>
+                </address>
+                {order.delivery.instructions && <p>{order.delivery.instructions}</p>}
+              </div>
             )}
-          >
-            {order.statusLabel}
-          </Badge>
+            {order.notes && (
+              <div className="od-ship">
+                <span className="od-ship-h">Your notes</span>
+                <p className="od-notes">{order.notes}</p>
+              </div>
+            )}
+            <Link to="/support" className="od-help"><MessageCircle size={14} aria-hidden="true" /><span><b>Questions about this order?</b><span>Chat with the Ceriga team</span></span></Link>
+          </aside>
         </div>
       </div>
-      <div className="px-4 py-5 sm:px-5 md:px-7 md:py-6">{children}</div>
     </div>
   );
 }
 
-function Panel({
-  title,
-  children,
-  className,
-}: {
-  title?: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
+/** Stages the order data actually has. No dates or percentages are invented. */
+function Timeline({ order }: { order: UserOrder }) {
+  const at = stageIndex(order);
+  const next = orderNextStep(order);
+  if (at < 0) return null;
   return (
-    <div className={cn('rounded-xl border border-[#252528] bg-white/[0.03] p-4 sm:p-5', className)}>
-      {title ? (
-        <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-white/55">
-          {title}
-        </h2>
-      ) : null}
+    <div className="od-progress">
+    <ol className="od-steps" aria-label={`Order progress: ${LINE_STAGES[at]}`}>
+      {LINE_STAGES.map((stage, i) => (
+        <li key={stage} data-state={i < at || (i === at && !next && stage === 'Delivered') ? 'done' : i === at ? (next ? 'you' : 'now') : 'todo'} aria-current={i === at ? 'step' : undefined}>
+          <i /><span>{stage}</span>
+        </li>
+      ))}
+    </ol>
+    <p className="od-steps-now" aria-hidden="true">Step {at + 1} of {LINE_STAGES.length} · {LINE_STAGES[at]}</p>
+    </div>
+  );
+}
+
+function Next({ eyebrow, title, children, actions }: { eyebrow: string; title: string; children?: ReactNode; actions?: ReactNode }) {
+  return (
+    <section className="od-next" aria-labelledby="od-next-title">
+      <span className="od-eyebrow">{eyebrow}</span>
+      <h2 id="od-next-title">{title}</h2>
       {children}
+      {actions && <div className="od-actions">{actions}</div>}
+    </section>
+  );
+}
+
+function Validity({ pricedAt }: { pricedAt?: string }) {
+  return (
+    <p className="od-valid"><Clock size={13} aria-hidden="true" />
+      {pricedAt ? `Prices are held until ${formatPriceValidUntil(pricedAt)}.` : `Prices are held for ${PRICE_VALIDITY_WEEKS} weeks from the quote.`} After that, costs may change and you may need a new quote.
+    </p>
+  );
+}
+
+function OptionCard({ orderId, option }: { orderId: string; option: OrderPriceOption }) {
+  const each = option.totalUnits > 0 ? option.priceCents / option.totalUnits : null;
+  return (
+    <div className="od-option">
+      <span className="od-option-kind">{option.kind === 'sample' ? 'Sample' : 'Production'}</span>
+      <b>{option.label}</b>
+      <span className="od-option-desc">{option.description}</span>
+      <span className="od-option-price">{formatEuro(option.priceCents)}</span>
+      {each != null && <span className="od-option-each">{formatEuro(Math.round(each))} per unit</span>}
+      <Link to={checkoutPath(orderId, option.id)} className="cx-btn cx-btn-dark">Pay {formatEuro(option.priceCents)}</Link>
     </div>
   );
 }
 
-function EditOrderButton({ order }: { order: UserOrder }) {
-  if (!canEditOrder(order) || !order.productId) return null;
+/** Quantities per size for the sample and each production run, collapsed until asked for. */
+function Quantities({ plan, open = false, title = 'Quantities and sizes' }: { plan?: OrderQuantityPlan; open?: boolean; title?: string }) {
+  if (!plan) return null;
+  const rows = [{ name: 'Sample', line: plan.sample }, ...plan.bulkRuns.map((line, i) => ({ name: `Bulk ${i + 1}`, line }))].filter((r) => sumBreakdown(r.line.bySize) > 0);
+  if (!rows.length) return null;
+  const total = rows.reduce((n, r) => n + sumBreakdown(r.line.bySize), 0);
   return (
-    <Button
-      asChild
-      variant="outline"
-      className="h-9 border-white/15 bg-transparent text-xs text-white hover:bg-white/10"
-    >
-      <Link to={`/builder/${order.productId}`} state={{ returnToOrderId: order.id }}>
-        <Pencil className="mr-2 h-3.5 w-3.5" />
-        Edit order
-      </Link>
-    </Button>
-  );
-}
-
-function PriceValidityNotice({ pricedAt }: { pricedAt?: string }) {
-  return (
-    <div className="flex gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/[0.08] px-3 py-2.5">
-      <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300/90" aria-hidden />
-      <p className="text-[11px] leading-relaxed text-amber-100/85">
-        {priceValidityDisclaimer(pricedAt)}
-      </p>
-    </div>
-  );
-}
-
-function PriceOptionCard({
-  orderId,
-  option,
-  selected,
-  paid,
-}: {
-  orderId: string;
-  option: OrderPriceOption;
-  selected?: boolean;
-  paid?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        'rounded-xl border p-4 transition-colors',
-        selected || paid
-          ? 'border-[#CC2D24]/40 bg-[#CC2D24]/10'
-          : 'border-[#252528] bg-black/20 hover:border-white/20',
-      )}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-white">{option.label}</p>
-          <p className="mt-0.5 text-xs text-white/45">{option.description}</p>
-          <p className="mt-2 text-lg font-bold tabular-nums text-white">
-            {formatEuro(option.priceCents)}
-          </p>
-        </div>
-        {paid ? (
-          <Badge className="bg-emerald-500/20 text-emerald-300">Paid</Badge>
-        ) : (
-          <Button
-            asChild
-            className="h-9 bg-[#CC2D24] text-xs font-semibold hover:bg-[#CC2D24]/90"
-          >
-            <Link to={checkoutPath(orderId, option.id)}>
-              <CreditCard className="mr-2 h-3.5 w-3.5" />
-              Pay
-            </Link>
-          </Button>
-        )}
+    <details className="od-block" open={open}>
+      <summary><span>{title}</span><small>{rows.length} {rows.length === 1 ? 'run' : 'runs'} · {total} units</small></summary>
+      <div className="od-table-wrap">
+        <table className="od-table">
+          <thead><tr><th scope="col">Run</th>{ORDER_SIZE_KEYS.map((size) => <th key={size} scope="col">{size.toUpperCase()}</th>)}<th scope="col">Total</th></tr></thead>
+          <tbody>
+            {rows.map(({ name, line }) => (
+              <tr key={line.id}><th scope="row">{name}</th>{ORDER_SIZE_KEYS.map((size) => <td key={size}>{line.bySize[size] ?? 0}</td>)}<td>{sumBreakdown(line.bySize)}</td></tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-    </div>
+    </details>
   );
 }
 
-export function ProductionAwaitingQuote({ order }: { order: UserOrder }) {
+/** Photos the factory has published for this order, newest first. */
+function FactoryPhotos({ orderId, inProduction }: { orderId: string; inProduction: boolean }) {
+  const [photos, setPhotos] = useState<ProductionPhoto[]>(() => listPublishedPhotosForOrder(orderId));
+  useEffect(() => {
+    const update = () => setPhotos(listPublishedPhotosForOrder(orderId));
+    window.addEventListener('ceriga-production-floor', update);
+    return () => window.removeEventListener('ceriga-production-floor', update);
+  }, [orderId]);
+  if (!photos.length && !inProduction) return null;
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <Panel>
-        <p className="text-sm leading-relaxed text-white/70">
-          Your order is with our team and manufacturer. We&apos;ll price your sample and bulk tiers
-          soon. You can still change your spec until pricing is sent.
-        </p>
-        <div className="mt-4">
-          <EditOrderButton order={order} />
-        </div>
-      </Panel>
-      {order.orderQuantities ? (
-        <Panel title="Quantities submitted">
-          <OrderQuantitiesSummary plan={order.orderQuantities} />
-        </Panel>
-      ) : null}
-    </div>
-  );
-}
-
-export function ProductionPriced({ order }: { order: UserOrder }) {
-  const options = order.priceOptions ?? [];
-  return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <Panel>
-        <p className="text-sm leading-relaxed text-white/70">
-          Your quote is ready. Choose sample only or one of the bulk production runs — each option
-          has its own payment link.
-        </p>
-        <div className="mt-3">
-          <PriceValidityNotice pricedAt={order.pricedAt} />
-        </div>
-      </Panel>
-      {order.orderQuantities ? (
-        <Panel title="Order breakdown">
-          <OrderQuantitiesSummary plan={order.orderQuantities} />
-        </Panel>
-      ) : null}
-      <Panel title="Pricing options">
-        <div className="space-y-3">
-          {options.map((opt) => (
-            <PriceOptionCard key={opt.id} orderId={order.id} option={opt} />
+    <section className="od-block od-photos" aria-labelledby="od-photos">
+      <div className="od-block-head"><h2 id="od-photos">From the factory</h2>{photos.length > 0 && <small>{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</small>}</div>
+      {photos.length ? (
+        <div className="od-photo-row">
+          {[...photos].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)).map((photo) => (
+            <a key={photo.id} href={photo.url} target="_blank" rel="noopener noreferrer" className="od-photo">
+              <img src={photo.url} alt={photo.caption} loading="lazy" decoding="async" />
+              <span>{PRODUCTION_STAGE_LABEL[photo.stage]} · {photo.caption}</span>
+            </a>
           ))}
         </div>
-      </Panel>
-    </div>
+      ) : (
+        <p className="od-muted">Photos from cutting, sewing and packing appear here as the factory publishes them.</p>
+      )}
+    </section>
   );
 }
 
-export function ProductionPaidOrFulfilment({ order }: { order: UserOrder }) {
-  const selected = order.selectedPriceOptionId
-    ? getPriceOption(order, order.selectedPriceOptionId)
-    : undefined;
-
-  return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <Panel>
-        <p className="text-sm text-white/70">
-          {order.status === 'completed'
-            ? 'This order is complete.'
-            : order.status === 'shipping'
-              ? 'Your order is on the way.'
-              : 'Payment received — your order is in production.'}
-        </p>
-        {selected ? (
-          <div className="mt-4 rounded-lg border border-[#252528] bg-black/20 p-3">
-            <p className="text-[10px] uppercase tracking-wider text-white/40">You paid for</p>
-            <p className="mt-1 text-sm font-semibold text-white">{selected.label}</p>
-            <p className="text-xs text-white/45">{selected.description}</p>
-            <p className="mt-2 text-sm font-bold tabular-nums text-white">
-              {formatEuro(order.paidAmountCents ?? selected.priceCents)}
-            </p>
-          </div>
-        ) : null}
-      </Panel>
-
-      {order.tracking ? (
-        <Panel title="Tracking">
-          <div className="flex items-center gap-2">
-            <Truck className="h-4 w-4 text-blue-400" />
-            <span className="font-mono text-sm text-blue-300">{order.tracking}</span>
-          </div>
-        </Panel>
-      ) : null}
-
-      {['processing', 'shipping', 'completed'].includes(order.status) ? (
-        <ProductionQcGallery orderId={order.id} />
-      ) : null}
-
-      {order.orderQuantities ? (
-        <Panel title="Order breakdown">
-          <OrderQuantitiesSummary plan={order.orderQuantities} />
-        </Panel>
-      ) : null}
-    </div>
-  );
+function EditLink({ order }: { order: UserOrder }) {
+  if (!canEditOrder(order) || !order.productId) return null;
+  return <Link to={`/builder/${order.productId}`} state={{ returnToOrderId: order.id }} className="cx-btn cx-btn-line"><Pencil size={13} aria-hidden="true" /> Edit order</Link>;
 }
 
-export function TechPackAwaitingPayment({ order }: { order: UserOrder }) {
-  const cents = (order.total ?? 29) * 100;
-  const option: OrderPriceOption = {
-    id: 'techpack',
-    kind: 'sample',
-    label: order.exportFormat === 'pdf_bundle' ? 'PDF + bundle' : 'Tech pack PDF',
-    description: 'Digital export · instant delivery after payment',
-    totalUnits: 0,
-    priceCents: cents,
-  };
-
-  return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <Panel>
-        <p className="text-sm leading-relaxed text-white/70">
-          Complete payment to unlock your tech pack download. You can still edit your project before
-          you pay.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <EditOrderButton order={order} />
+function Production({ order }: { order: UserOrder }) {
+  if (order.status === 'submitted') {
+    return <>
+      <Next eyebrow="We're pricing your order" title="Your quote is on its way" actions={<EditLink order={order} />}>
+        <p>Our team and the factory are pricing your sample and each production run. You can still change the spec until the quote is sent.</p>
+      </Next>
+      <Timeline order={order} />
+      <Quantities plan={order.orderQuantities} open title="Quantities you submitted" />
+    </>;
+  }
+  if (order.status === 'priced') {
+    const options = order.priceOptions ?? [];
+    return <>
+      <Next eyebrow="Your quote is ready" title="Choose a price">
+        <p>Start with a sample, or go straight to a production run. Each option is paid separately.</p>
+        <div className="od-options" data-n={Math.min(options.length, 3)}>{options.map((option) => <OptionCard key={option.id} orderId={order.id} option={option} />)}</div>
+        <Validity pricedAt={order.pricedAt} />
+      </Next>
+      <Timeline order={order} />
+      <Quantities plan={order.orderQuantities} />
+    </>;
+  }
+  const paid = order.selectedPriceOptionId ? getPriceOption(order, order.selectedPriceOptionId) : undefined;
+  const done = order.status === 'completed';
+  const shipping = order.status === 'shipping';
+  return <>
+    <Next
+      eyebrow={done ? 'Delivered' : shipping ? 'On the way' : 'In production'}
+      title={done ? 'This order is complete' : shipping ? 'Your order has shipped' : 'Your order is being made'}
+      actions={done && order.productId ? <Link to={`/studio/manufacturer?productId=${encodeURIComponent(order.productId)}`} className="cx-btn cx-btn-dark"><Repeat size={13} aria-hidden="true" /> Reorder</Link> : undefined}
+    >
+      {shipping && order.tracking && <p className="od-track"><Truck size={14} aria-hidden="true" /> Tracking number <span className="od-mono">{order.tracking}</span></p>}
+      {!done && !shipping && <p>Payment received. We'll post photos here as the factory works through cutting, sewing and packing.</p>}
+      {paid && (
+        <div className="od-paid">
+          <span><b>{paid.label}</b><small>{paid.description}</small></span>
+          <span className="od-paid-amount">{formatEuro(order.paidAmountCents ?? paid.priceCents)} <small>paid</small></span>
         </div>
-      </Panel>
-      <Panel title="Payment">
-        <PriceValidityNotice pricedAt={order.pricedAt} />
-        <div className="mt-3">
-          <PriceOptionCard orderId={order.id} option={option} />
-        </div>
-      </Panel>
-      {order.orderQuantities ? (
-        <Panel title="Quantities on file">
-          <OrderQuantitiesSummary plan={order.orderQuantities} />
-        </Panel>
-      ) : null}
-    </div>
-  );
+      )}
+    </Next>
+    <Timeline order={order} />
+    <FactoryPhotos orderId={order.id} inProduction={order.status === 'processing' || order.status === 'paid'} />
+    <Quantities plan={order.orderQuantities} />
+  </>;
 }
 
-export function TechPackPaid({ order }: { order: UserOrder }) {
-  const revisionAvailable = canUseFreeRevision(order);
-
-  const startRevision = () => {
-    updateUserOrder(order.id, { revisionUsed: true });
-  };
-
+function TechPack({ order }: { order: UserOrder }) {
+  if (order.status === 'awaiting_payment' || order.status === 'submitted') {
+    const cents = Math.round((order.total ?? 29) * 100);
+    return <>
+      <Next eyebrow="Payment due" title="Pay to unlock your tech pack" actions={<><Link to={checkoutPath(order.id, 'techpack')} className="cx-btn cx-btn-dark">Pay {formatEuro(cents)}</Link><EditLink order={order} /></>}>
+        <p>{order.exportFormat === 'pdf_bundle' ? 'PDF tech pack and asset bundle' : 'PDF tech pack'}, delivered after payment. You can still edit the project before you pay.</p>
+        <Validity pricedAt={order.pricedAt} />
+      </Next>
+      <Quantities plan={order.orderQuantities} title="Quantities on file" />
+    </>;
+  }
+  const revision = canUseFreeRevision(order);
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <Panel>
-        <p className="text-sm text-white/70">
-          {order.downloadReady
-            ? 'Your tech pack is ready to download.'
-            : 'Payment received — we are preparing your files.'}
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {order.downloadReady ? (
-            <Button
-              type="button"
-              className="h-9 bg-[#CC2D24] text-xs font-semibold hover:bg-[#CC2D24]/90"
-              onClick={() => {
-                /* mock download */
-              }}
-            >
-              <Download className="mr-2 h-3.5 w-3.5" />
-              Download tech pack
-            </Button>
-          ) : null}
-          {revisionAvailable && order.productId ? (
-            <Button
-              asChild
-              variant="outline"
-              className="h-9 border-white/15 bg-transparent text-xs text-white hover:bg-white/10"
-              onClick={startRevision}
-            >
-              <Link
-                to={`/builder/${order.productId}`}
-                state={{ freeRevision: true, orderId: order.id }}
-              >
-                <RefreshCw className="mr-2 h-3.5 w-3.5" />
-                Use free revision
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-        {revisionAvailable ? (
-          <p className="mt-3 text-[11px] text-white/40">
-            Includes 1 free revision — edit your spec and re-export once at no extra charge.
-          </p>
-        ) : order.revisionUsed ? (
-          <p className="mt-3 text-[11px] text-amber-300/80">
-            Free revision used. Contact support for further changes.
-          </p>
-        ) : null}
-      </Panel>
-
-      <Panel title="Export details">
-        <div className="flex items-center gap-3 text-sm">
-          <FileText className="h-4 w-4 text-white/45" />
-          <span className="text-white/75">
-            {order.exportFormat === 'pdf_bundle' ? 'PDF + asset bundle' : 'PDF tech pack'}
-          </span>
-          {order.paidAmountCents != null ? (
-            <span className="ml-auto font-semibold tabular-nums text-white">
-              {formatEuro(order.paidAmountCents)}
-            </span>
-          ) : null}
-        </div>
-      </Panel>
-    </div>
+    <Next
+      eyebrow={order.downloadReady ? 'Ready' : 'Paid'}
+      title={order.downloadReady ? 'Your tech pack is ready' : 'We are preparing your files'}
+      actions={<>
+        <Link to="/support" className="cx-btn cx-btn-dark"><MessageCircle size={13} aria-hidden="true" /> Ask for your files</Link>
+        {revision && order.productId && <Link to={`/builder/${order.productId}`} state={{ freeRevision: true, orderId: order.id }} className="cx-btn cx-btn-line" onClick={() => updateUserOrder(order.id, { revisionUsed: true })}><RefreshCw size={13} aria-hidden="true" /> Use free revision</Link>}
+      </>}
+    >
+      <p>{order.downloadReady ? 'Ask the Ceriga team in chat and they will send you the files.' : 'Payment received. The team will message you when the files are ready.'}{order.paidAmountCents != null ? ` You paid ${formatEuro(order.paidAmountCents)}.` : ''}</p>
+      {revision ? <p className="od-muted">Includes one free revision: change the spec and export again at no charge.</p> : order.revisionUsed ? <p className="od-muted">Free revision used. Ask in chat for further changes.</p> : null}
+    </Next>
   );
 }
 
 export function OrderDetailContent({ order }: { order: UserOrder }) {
-  if (order.kind === 'tech-pack') {
-    if (order.status === 'awaiting_payment' || order.status === 'submitted') {
-      return <TechPackAwaitingPayment order={order} />;
-    }
-    return <TechPackPaid order={order} />;
-  }
-
-  if (order.status === 'submitted') {
-    return <ProductionAwaitingQuote order={order} />;
-  }
-  if (order.status === 'priced') {
-    return <ProductionPriced order={order} />;
-  }
-  return <ProductionPaidOrFulfilment order={order} />;
+  return order.kind === 'tech-pack' ? <TechPack order={order} /> : <Production order={order} />;
 }

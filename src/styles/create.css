@@ -1,0 +1,100 @@
+/* Create and Garment design: the same quiet language as the dashboard (tinted grounds, no borders, real renders). */
+.cr { container-type: inline-size; }
+.cr-wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px; }
+.cr-head { display: flex; flex-direction: column; gap: 2px; }
+.cr-head .cx-title { font-size: 24px; letter-spacing: -.025em; }
+.cr-crumb { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 8px; font: var(--cx-t-meta); color: var(--cx-muted); width: fit-content; }
+.cr-crumb:hover { color: var(--cx-ink); }
+.cr-sec { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.cr-sec h2 { margin: 0; font: var(--cx-t-section); font-weight: 600; font-size: 15px; letter-spacing: -.015em; }
+.cr-sec-note { font: var(--cx-t-meta); color: var(--cx-faint); }
+.cr-more { margin-left: auto; font: var(--cx-t-meta); color: var(--cx-muted); }
+.cr-more:hover { color: var(--cx-ink); }
+
+/* Bases */
+.cr-bases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cr-base { display: flex; flex-direction: column; gap: 10px; border-radius: 14px; outline-offset: 3px; }
+.cr-base-stage { position: relative; display: flex; align-items: center; justify-content: center; height: 300px; border-radius: 14px; overflow: hidden; transition: filter .15s ease; }
+.cr-bases[data-size='compact'] .cr-base-stage { height: 184px; }
+.cr-base-stage img { display: block; width: auto; max-width: 74%; max-height: 84%; object-fit: contain; transition: transform .28s var(--cx-ease); }
+.cr-base:hover .cr-base-stage { filter: brightness(.975); }
+.cr-base:hover .cr-base-stage img, .cr-base:focus-visible .cr-base-stage img { transform: translateY(-3px) scale(1.015); }
+.cr-base:active .cr-base-stage { transform: scale(.995); }
+.cr-base-go {
+  position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
+  border-radius: 7px; background: #fff; color: var(--cx-ink); font: 500 11.5px/1 var(--cx-font);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.06);
+  opacity: 0; transform: translateY(3px); transition: opacity .15s ease-out, transform .15s ease-out;
+}
+.cr-base:hover .cr-base-go, .cr-base:focus-visible .cr-base-go { opacity: 1; transform: none; }
+@media (hover: none) { .cr-base-go { opacity: 1; transform: none; } }
+.cr-base-body { display: flex; flex-direction: column; gap: 2px; padding: 0 2px; }
+.cr-base-name { font: var(--cx-t-card); font-weight: 600; font-size: 14px; }
+.cr-bases[data-size='compact'] .cr-base-name { font-size: 13px; font-weight: 500; }
+.cr-base-blurb { font: var(--cx-t-desc); color: var(--cx-muted); }
+.cr-base-meta { font: var(--cx-t-meta); color: var(--cx-faint); }
+
+/* Paths (Create page) */
+.cr-paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cr-paths[data-n='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cr-path { display: flex; flex-direction: column; gap: 12px; border-radius: 14px; }
+.cr-path-art { height: 148px; border-radius: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden; transition: filter .15s ease; color: var(--cx-ink); }
+.cr-path:hover .cr-path-art { filter: brightness(.975); }
+.cr-path-art > *, .cr-art-pair > * { transition: transform .28s var(--cx-ease); }
+.cr-path:hover .cr-path-art > * { transform: translateY(-3px); }
+.cr-path-body { display: flex; flex-direction: column; gap: 3px; padding: 0 2px; }
+.cr-path-title { display: flex; align-items: center; gap: 6px; font: var(--cx-t-card); font-weight: 600; font-size: 14px; }
+.cr-path-title svg { color: var(--cx-faint); transition: transform .15s ease-out, color .15s ease; }
+.cr-path:hover .cr-path-title svg { color: var(--cx-ink); transform: translateX(2px); }
+.cr-path-text { font: var(--cx-t-desc); color: var(--cx-muted); max-width: 44ch; }
+.cr-path-steps { font: var(--cx-t-meta); color: var(--cx-faint); }
+.cr-art-pair { display: flex; align-items: center; gap: 10px; }
+.cr-art-photo { display: block; width: auto; filter: drop-shadow(0 6px 10px rgba(0,0,0,.08)); }
+.cr-art-tilt { rotate: 6deg; }
+
+/* A quiet full-width link row */
+.cr-row {
+  display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--cx-tint);
+  transition: background-color .15s ease;
+}
+.cr-row:hover { background: var(--cx-active); }
+.cr-row > span { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.cr-row b { font: var(--cx-t-card); }
+.cr-row span span { font: var(--cx-t-meta); color: var(--cx-muted); }
+.cr-row svg { color: var(--cx-muted); }
+
+/* Made by Ceriga */
+.cr-made-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cr-made-item { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.cr-made-photo { height: 200px; border-radius: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.cr-made-photo img { display: block; max-width: 78%; max-height: 82%; object-fit: contain; }
+.cr-made-item figcaption { font: var(--cx-t-meta); color: var(--cx-muted); padding: 0 2px; }
+.cr-made + .cr-row { margin-top: -12px; }
+
+/* Space decides the layout, not the device name. */
+@container (min-width: 1500px) { .cr-base-stage { height: 340px; } }
+@container (max-width: 1000px) {
+  .cr-bases[data-size='large'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cr-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cr-paths > :nth-child(3):last-child { grid-column: 1 / -1; }
+  .cr-paths > :nth-child(3):last-child .cr-path-art { height: 132px; }
+  .cr-made-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 640px) {
+  .cr-wrap { gap: 26px; }
+  .cr-bases { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .cr-base-stage { height: 200px; }
+  .cr-bases[data-size='compact'] .cr-base-stage { height: 150px; }
+  .cr-base-blurb { display: none; }
+  .cr-paths, .cr-paths[data-n='2'] { grid-template-columns: 1fr; }
+  /* Phones: paths become compact rows with a small picture, so all of them fit without long scrolling. */
+  .cr-path { flex-direction: row; align-items: center; gap: 12px; }
+  .cr-path-art, .cr-paths > :nth-child(3):last-child .cr-path-art { width: 96px; height: 84px; flex-shrink: 0; border-radius: 12px; }
+  .cr-path-art > * { scale: .62; }
+  .cr-path-steps { display: none; }
+  /* Made by Ceriga becomes a swipeable strip. */
+  .cr-made-row { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+  .cr-made-item { flex: 0 0 62%; scroll-snap-align: start; }
+  .cr-made-photo { height: 180px; }
+}
+@media (prefers-reduced-motion: reduce) { .cr *, .cr *::before { transition: none !important; } }

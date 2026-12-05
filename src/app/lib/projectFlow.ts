@@ -7,12 +7,15 @@ export function builderPath(
   projectId?: string,
 ): string {
   let path: string;
-  if (flow === 'packaging') {
+  if (productId === 'labels') {
+    path = '/labels';
+  } else if (flow === 'packaging') {
     path = '/packaging';
   } else if (flow === 'manufacturer') {
     path = `/studio/manufacturer?productId=${encodeURIComponent(productId)}`;
   } else {
-    path = `/builder/${productId}`;
+    // Saved garment projects reopen in the current Builder, not the legacy one.
+    path = `/builder/${productId}?builder=redesign`;
   }
 
   if (!projectId) return path;

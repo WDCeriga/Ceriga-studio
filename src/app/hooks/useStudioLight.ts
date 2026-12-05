@@ -8,7 +8,8 @@ export function useStudioLight() {
     root.classList.add('studio-light');
     root.classList.remove('dark');
     return () => {
-      root.classList.remove('studio-light');
+      // index.html's early "app-light" (no black flash on load) ends with the customer pages too.
+      root.classList.remove('studio-light', 'app-light');
       if (wasDark) root.classList.add('dark');
     };
   }, []);

@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Clock, CreditCard, ShieldCheck } from 'lucide-react';
-import { Button } from '../components/ui/button';
+import '../../styles/orders.css';
 import {
-  checkoutPath,
   completeCheckout,
   formatEuro,
   getPriceOption,
@@ -47,12 +46,11 @@ export function OrderCheckout() {
 
   if (!order || !option || !id || !optionId) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#09090B] px-4 text-white">
-        <div className="text-center">
-          <h2 className="text-lg font-semibold">Checkout unavailable</h2>
-          <Button asChild className="mt-4 h-9 bg-[#CC2D24] text-xs hover:bg-[#CC2D24]/90">
-            <Link to="/orders">Back to orders</Link>
-          </Button>
+      <div className="cx fm fm-page">
+        <div className="fm-wrap fm-narrow pj-empty">
+          <strong>Checkout unavailable</strong>
+          <span>This price option no longer exists, or the link is wrong.</span>
+          <Link to="/orders" className="cx-btn cx-btn-line cx-btn-sm">Back to orders</Link>
         </div>
       </div>
     );
@@ -60,58 +58,28 @@ export function OrderCheckout() {
 
   const handlePay = () => {
     completeCheckout(id, optionId);
-    navigate(`/orders/${id}`);
+    navigate(`/orders/${id}`, { replace: true });
   };
+  const each = option.totalUnits > 0 ? option.priceCents / option.totalUnits : null;
 
   return (
-    <div className="min-h-dvh bg-[#09090B] text-white">
-      <div className="mx-auto max-w-lg px-4 py-8 sm:px-6">
-        <Link
-          to={`/orders/${id}`}
-          className="mb-6 inline-flex items-center gap-2 text-[11px] font-medium text-white/45 transition-colors hover:text-white/80"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to order
-        </Link>
-
-        <p className="mb-2 text-[9px] font-bold uppercase tracking-[2px] text-[#CC2D24]">Checkout</p>
-        <h1 className="ceriga-page-title">
-          {option.label}
-        </h1>
-        <p className="mt-1 text-sm text-white/45">{order.productName}</p>
-
-        <div className="mt-6 space-y-4 rounded-xl border border-[#252528] bg-white/[0.03] p-5">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-white/55">{option.description}</span>
-            <span className="font-bold tabular-nums text-white">
-              {formatEuro(option.priceCents)}
-            </span>
-          </div>
-          <div className="border-t border-[#252528] pt-4">
-            <div className="mb-3 flex gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/[0.08] px-3 py-2.5">
-              <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300/90" aria-hidden />
-              <p className="text-[11px] leading-relaxed text-amber-100/85">
-                {priceValidityDisclaimer(order.pricedAt)}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 text-[11px] text-white/40">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              Secure payment · mock checkout for prototype
-            </div>
-          </div>
-          <Button
-            type="button"
-            className="h-11 w-full bg-[#CC2D24] text-sm font-semibold hover:bg-[#CC2D24]/90"
-            onClick={handlePay}
-          >
-            <CreditCard className="mr-2 h-4 w-4" />
-            Pay {formatEuro(option.priceCents)}
-          </Button>
+    <div className="cx fm fm-page">
+      <div className="fm-wrap fm-narrow">
+        <Link to={`/orders/${id}`} className="od-back"><ArrowLeft size={13} aria-hidden="true" /> Back to order</Link>
+        <header>
+          <h1 className="cx-title">Pay for {option.label.toLowerCase().startsWith('tech pack') ? 'your tech pack' : option.label}</h1>
+          <p className="cx-sub">{order.productName} · {order.id.toUpperCase()}</p>
+        </header>
+        <div className="co-card">
+          <dl className="od-facts">
+            <div><dt>{option.label}</dt><dd>{option.description}</dd></div>
+            {each != null && <div><dt>Per unit</dt><dd>{formatEuro(Math.round(each))}</dd></div>}
+            <div className="co-total"><dt>Total</dt><dd>{formatEuro(option.priceCents)}</dd></div>
+          </dl>
+          <p className="od-valid"><Clock size={13} aria-hidden="true" />{priceValidityDisclaimer(order.pricedAt)}</p>
+          <button type="button" className="cx-btn cx-btn-dark co-pay" onClick={handlePay}><CreditCard size={14} aria-hidden="true" /> Pay {formatEuro(option.priceCents)}</button>
+          <p className="co-note"><ShieldCheck size={13} aria-hidden="true" /> Test checkout: no card is charged. The order is marked as paid.</p>
         </div>
-
-        <p className="mt-4 text-center text-[10px] text-white/30">
-          Order {order.id} · {checkoutPath(id, optionId)}
-        </p>
       </div>
     </div>
   );

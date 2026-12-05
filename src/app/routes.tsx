@@ -1,10 +1,30 @@
-import { createBrowserRouter, Navigate } from "react-router";
+import { createBrowserRouter, Navigate, useLocation, useParams, type RouteObject } from "react-router";
 import { PageLoadingFallback } from "./components/PageLoadingFallback";
 import { BuilderLoadingFallback } from "./components/builder/BuilderLoadingFallback";
 import { NotFound } from "./pages/NotFound";
 import { SidebarLayout } from "./components/SidebarLayout";
 
-export const router = createBrowserRouter([
+/** Old paths keep working: they forward to the new address with the query string intact. */
+/** Artwork Studio's own address. The studio runs in the Builder's Asset Workspace, without the garment. */
+function ArtworkStudio() {
+  const { assetId } = useParams();
+  const { state } = useLocation();
+  return <Navigate to={`/builder/ts-001?builder=redesign&section=artwork&asset=${encodeURIComponent(assetId ?? 'new')}`} state={state} replace />;
+}
+
+function Moved({ to }: { to: string }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={to + search + hash} replace />;
+}
+
+/** Every route shows the Ceriga loader while its code loads on a cold start, never a blank page. */
+function withLoader(routes: RouteObject[]): RouteObject[] {
+  return routes.map((route) => (route.HydrateFallback || route.hydrateFallbackElement ? route : { ...route, HydrateFallback: PageLoadingFallback }));
+}
+
+export const router = createBrowserRouter(withLoader([
+ { path: "/artwork", Component: ArtworkStudio },
+ { path: "/artwork/:assetId", Component: ArtworkStudio },
  {path:"/artwork-studies",lazy:async()=>{const{ArtworkStudies}=await import("./pages/ArtworkStudies");return{Component:ArtworkStudies}}},
   ...(import.meta.env.DEV ? [{ path: '/garment-import-review', lazy: async () => ({ Component: (await import('./pages/GarmentImportReview')).GarmentImportReview }) }] : []),
   ...(import.meta.env.DEV ? [{ path: '/dev/builder-primitives', lazy: async () => ({ Component: (await import('./pages/dev/BuilderPrimitives')).BuilderPrimitives }) }] : []),
@@ -60,7 +80,7 @@ export const router = createBrowserRouter([
     },
   },
   {
-    path: "/notifications",
+    path: "/inbox",
     lazy: async () => {
       const [{ SidebarLayout: Layout }, { Notifications }] = await Promise.all([
         import("./components/SidebarLayout"),
@@ -70,6 +90,22 @@ export const router = createBrowserRouter([
         element: (
           <Layout>
             <Notifications />
+          </Layout>
+        ),
+      };
+    },
+  },
+  {
+    path: "/help",
+    lazy: async () => {
+      const [{ SidebarLayout: Layout }, { default: Help }] = await Promise.all([
+        import("./components/SidebarLayout"),
+        import("./pages/Help"),
+      ]);
+      return {
+        element: (
+          <Layout>
+            <Help />
           </Layout>
         ),
       };
@@ -92,7 +128,7 @@ export const router = createBrowserRouter([
     },
   },
   {
-    path: "/catalog",
+    path: "/create/garment",
     lazy: async () => {
       const [{ SidebarLayout: Layout }, { Catalog }] = await Promise.all([
         import("./components/SidebarLayout"),
@@ -112,11 +148,14 @@ export const router = createBrowserRouter([
     HydrateFallback: BuilderLoadingFallback,
     lazy: async () => {
       const [{ Builder }, { BuilderDeviceGate }] = await Promise.all([import("./pages/Builder"), import("./components/builder/shell/BuilderDeviceGate")]);
-      return { Component: () => <BuilderDeviceGate><Builder /></BuilderDeviceGate> };
+      // Artwork Studio opens through the Builder (?asset=); the phone notice names it.
+      return { Component: () => new URLSearchParams(location.search).has("asset")
+        ? <BuilderDeviceGate editor="Artwork Studio" what="Designing artwork"><Builder /></BuilderDeviceGate>
+        : <BuilderDeviceGate><Builder /></BuilderDeviceGate> };
     },
   },
   {
-    path: "/drafts",
+    path: "/projects",
     lazy: async () => {
       const [{ SidebarLayout: Layout }, { Drafts }] = await Promise.all([
         import("./components/SidebarLayout"),
@@ -132,7 +171,7 @@ export const router = createBrowserRouter([
     },
   },
   {
-    path: "/studio",
+    path: "/create",
     lazy: async () => {
       const [{ SidebarLayout: Layout }, { Studio }] = await Promise.all([
         import("./components/SidebarLayout"),
@@ -180,18 +219,18 @@ export const router = createBrowserRouter([
   },
   {
     path: "/packaging",
+    // Packaging Studio: a focused full-screen editor, like the Builder.
     lazy: async () => {
-      const [{ SidebarLayout: Layout }, { PackagingOnly }] = await Promise.all([
-        import("./components/SidebarLayout"),
-        import("./pages/PackagingOnly"),
-      ]);
-      return {
-        element: (
-          <Layout>
-            <PackagingOnly />
-          </Layout>
-        ),
-      };
+      const [{ PackagingEditor }, { BuilderDeviceGate }] = await Promise.all([import("./pages/PackagingEditor"), import("./components/builder/shell/BuilderDeviceGate")]);
+      return { element: <BuilderDeviceGate editor="Packaging Studio" what="Designing packaging"><PackagingEditor /></BuilderDeviceGate> };
+    },
+  },
+  {
+    path: "/labels",
+    // Labels Studio: a focused full-screen editor, like Packaging Studio.
+    lazy: async () => {
+      const [{ LabelsEditor }, { BuilderDeviceGate }] = await Promise.all([import("./pages/LabelsEditor"), import("./components/builder/shell/BuilderDeviceGate")]);
+      return { element: <BuilderDeviceGate editor="Labels Studio" what="Designing labels"><LabelsEditor /></BuilderDeviceGate> };
     },
   },
   {
@@ -209,6 +248,22 @@ export const router = createBrowserRouter([
         element: (
           <Layout>
             <Orders />
+          </Layout>
+        ),
+      };
+    },
+  },
+  {
+    path: "/orders/billing",
+    lazy: async () => {
+      const [{ SidebarLayout: Layout }, { Purchases }] = await Promise.all([
+        import("./components/SidebarLayout"),
+        import("./pages/Purchases"),
+      ]);
+      return {
+        element: (
+          <Layout>
+            <Purchases />
           </Layout>
         ),
       };
@@ -854,7 +909,22 @@ export const router = createBrowserRouter([
     },
   },
   {
+    path: "/library",
+    lazy: async () => {
+      const [{ SidebarLayout: Layout }, { Library }] = await Promise.all([
+        import("./components/SidebarLayout"),
+        import("./pages/Library"),
+      ]);
+      return { element: <Layout><Library /></Layout> };
+    },
+  },
+  { path: "/drafts", element: <Moved to="/projects" /> },
+  { path: "/studio", element: <Moved to="/create" /> },
+  { path: "/catalog", element: <Moved to="/create/garment" /> },
+  { path: "/notifications", element: <Moved to="/inbox" /> },
+  { path: "/purchases", element: <Moved to="/orders/billing" /> },
+  {
     path: "*",
     Component: NotFound,
   },
-]);
+]));

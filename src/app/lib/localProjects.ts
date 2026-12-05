@@ -4,6 +4,10 @@ export interface LocalProject<State = Record<string, unknown>> {
   product_id: string;
   current_step: number;
   state: State;
+  /** Which flow made it; older drafts have none and are garment drafts. */
+  flow_type?: 'techpack' | 'packaging' | 'manufacturer';
+  /** Stamped on every save so lists can sort by last edit. */
+  updated_at?: string;
 }
 
 async function localDatabase(): Promise<IDBDatabase> {
@@ -21,7 +25,7 @@ export async function saveLocalProject<State>(project: LocalProject<State>): Pro
   try {
     await new Promise<void>((resolve, reject) => {
       const transaction = database.transaction('projects', 'readwrite');
-      transaction.objectStore('projects').put(project);
+      transaction.objectStore('projects').put({ ...project, updated_at: new Date().toISOString() });
       transaction.oncomplete = () => resolve();
       transaction.onabort = () => reject(new Error('Local draft could not be saved. Check available browser storage.'));
       transaction.onerror = () => reject(new Error('Local draft could not be saved. Check available browser storage.'));
@@ -36,6 +40,30 @@ export async function getLocalProject<State>(id: string): Promise<LocalProject<S
       const request = database.transaction('projects', 'readonly').objectStore('projects').get(id);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(new Error('Local draft could not be loaded.'));
+    });
+  } finally { database.close(); }
+}
+
+/** Every draft saved on this device (used when no cloud database is connected). */
+export async function listLocalProjects(): Promise<LocalProject[]> {
+  const database = await localDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const request = database.transaction('projects', 'readonly').objectStore('projects').getAll();
+      request.onsuccess = () => resolve(request.result as LocalProject[]);
+      request.onerror = () => reject(new Error('Local drafts could not be loaded.'));
+    });
+  } finally { database.close(); }
+}
+
+export async function deleteLocalProject(id: string): Promise<void> {
+  const database = await localDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction('projects', 'readwrite');
+      transaction.objectStore('projects').delete(id);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(new Error('Local draft could not be deleted.'));
     });
   } finally { database.close(); }
 }

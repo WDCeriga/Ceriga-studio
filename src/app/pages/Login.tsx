@@ -1,25 +1,29 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
-import { Button } from '../components/ui/button';
+import { AuthFrame } from '../components/AuthFrame';
+import { CerigaLoader } from '../components/CerigaLoader';
 import { GoogleAuthButton } from '../components/GoogleAuthButton';
-import { ArrowLeft } from 'lucide-react';
+import { getSupabase } from '../lib/supabaseClient';
 
 export function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { login } = useAuth();
+  const { login, usingSupabase } = useAuth();
   const redirectTo = searchParams.get('redirectTo');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!email || !password) return setError('Please fill in all fields');
+    if (!email.trim() || !password) return setError('Enter your email and password.');
+    setBusy(true);
     try {
-      await login(email, password);
+      await login(email.trim(), password);
       if (redirectTo) {
         navigate(redirectTo);
         return;
@@ -32,82 +36,61 @@ export function Login() {
       }
       navigate(onboardingDone ? '/dashboard' : '/onboarding');
     } catch {
-      setError('Invalid credentials');
+      setError('That email and password don’t match. Try again.');
+    } finally {
+      setBusy(false);
     }
   };
 
+  const forgot = async () => {
+    const supabase = getSupabase();
+    if (!email.trim()) return setError('Enter your email first, then press “Forgot password?”.');
+    if (!supabase) return;
+    const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/login` });
+    if (err) toast.error('Could not send the link. Try again in a minute.');
+    else toast.success(`If ${email.trim()} has an account, a reset link is on its way.`);
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center overflow-x-hidden bg-[#09090B] px-5 py-8">
-      <div className="w-full max-w-[390px]">
-        <Link to="/" className="mb-5 inline-flex items-center text-[11px] uppercase tracking-wider text-white/60 transition-colors hover:text-white">
-          <ArrowLeft className="mr-2 h-3.5 w-3.5" />
-          Back to home
-        </Link>
-
-        <div className="rounded-2xl border border-[#252528] bg-white/5 p-6">
-          <div className="mb-2 text-[9px] font-bold uppercase tracking-[2px] text-[#CC2D24]">Welcome Back</div>
-          <h1 className="font-['Plus_Jakarta_Sans',sans-serif] text-2xl font-extrabold text-white">Log in</h1>
-          <p className="mb-6 mt-1 text-sm text-white/55">Access your Ceriga Studio workspace.</p>
-
-          {error && <div className="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-400">{error}</div>}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="email" className="mb-1.5 block text-[11px] uppercase tracking-wider text-white/55">Email</label>
-              <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-10 w-full rounded-lg border border-[#252528] bg-black/20 px-3 text-sm text-white placeholder:text-white/35 focus:border-[#CC2D24] focus:outline-none" placeholder="you@example.com" />
-            </div>
-            <div>
-              <label htmlFor="password" className="mb-1.5 block text-[11px] uppercase tracking-wider text-white/55">Password</label>
-              <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-10 w-full rounded-lg border border-[#252528] bg-black/20 px-3 text-sm text-white placeholder:text-white/35 focus:border-[#CC2D24] focus:outline-none" placeholder="Enter your password" />
-            </div>
-            <Button type="submit" className="h-10 w-full bg-[#CC2D24] text-xs font-semibold hover:bg-[#CC2D24]/90">LOG IN</Button>
-          </form>
-
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center" aria-hidden>
-              <span className="w-full border-t border-[#252528]" />
-            </div>
-            <div className="relative flex justify-center text-[10px] uppercase tracking-[0.14em]">
-              <span className="rounded bg-white/5 px-3 py-0.5 text-white/45">Or</span>
-            </div>
-          </div>
-
-          <GoogleAuthButton flow="login" />
-
-          <p className="mt-5 text-center text-sm text-white/55">
-            Don&apos;t have an account?{' '}
-            <Link to="/signup" className="font-medium text-[#CC2D24] hover:text-[#CC2D24]/80">Sign up</Link>
-          </p>
-
-          <div className="mt-6 border-t border-[#252528] pt-4">
-            <p className="mb-2 text-center text-[10px] uppercase tracking-wider text-white/35">Demo portals</p>
-            <div className="flex flex-col gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 border-[#CC2D24]/30 bg-[#CC2D24]/10 text-xs text-red-100 hover:bg-[#CC2D24]/20"
-              onClick={async () => {
-                await login('ops@northmills.io', 'demo');
-                navigate('/manufacturer');
-              }}
-            >
-                Enter as manufacturer (North Mills)
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 border-white/15 bg-transparent text-xs text-white/70 hover:bg-white/5"
-              onClick={async () => {
-                await login('owner@ceriga.io', 'demo');
-                navigate('/superadmin');
-              }}
-            >
-                Enter as owner / superadmin
-              </Button>
-            </div>
-          </div>
-        </div>
+    <AuthFrame corner={<Link to="/signup" className="cx-btn cx-btn-line cx-btn-sm">Sign up</Link>}>
+      <div className="au-head">
+        <h1>Log in</h1>
+        <p>Welcome back to Ceriga.</p>
       </div>
-    </div>
+
+      {error && <p className="au-error" role="alert">{error}</p>}
+
+      <form onSubmit={handleSubmit} className="au-form fm" noValidate>
+        <label className="fm-field">
+          <span className="fm-label">Email</span>
+          <input className="fm-input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@brand.com" />
+        </label>
+        <div className="fm-field">
+          <div className="au-label-row">
+            <label htmlFor="password" className="fm-label">Password</label>
+            {usingSupabase && <button type="button" className="au-textbtn" onClick={forgot}>Forgot password?</button>}
+          </div>
+          <input id="password" className="fm-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        <button type="submit" className="cx-btn cx-btn-dark au-submit" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+      </form>
+
+      <div className="au-or">or</div>
+      <GoogleAuthButton flow="login" />
+
+      <p className="au-alt">New to Ceriga? <Link to="/signup">Create an account</Link></p>
+
+      {busy && <CerigaLoader variant="overlay" label="Signing you in" delay={0.1} />}
+
+      <div className="au-demo">
+        <span>Demo portals</span>
+        <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={async () => { await login('ops@northmills.io', 'demo'); navigate('/manufacturer'); }}>
+          Enter as manufacturer (North Mills)
+        </button>
+        <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={async () => { await login('owner@ceriga.io', 'demo'); navigate('/superadmin'); }}>
+          Enter as owner
+        </button>
+      </div>
+    </AuthFrame>
   );
 }
