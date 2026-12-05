@@ -14,7 +14,8 @@ export type OriginState = { from?: Origin };
 const LABELS: Array<[string, string]> = [
   ['/dashboard', 'Home'],
   ['/projects', 'Projects'],
-  ['/library', 'Artwork & assets'],
+  ['/library', 'Asset Library'],
+  ['/brand', 'Brand Kit'],
   ['/create/garment', 'Garments'],
   ['/create', 'Create'],
   ['/orders/billing', 'Billing'],

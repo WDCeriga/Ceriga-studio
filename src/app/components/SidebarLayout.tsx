@@ -4,6 +4,8 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { Menu, Plus, LogOut, Search, ChevronDown, PanelLeft } from 'lucide-react';
 import { CommandPalette } from './CommandPalette';
 import { CreateMenu } from './CreateMenu';
+import { useBrandKit } from '../lib/brandKit';
+import { NewProjectDialog, isNewProjectKind, type Kind as NewProjectKind } from '../pages/NewProject';
 import { DashboardLiveChat } from './DashboardLiveChat';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotifications } from '../contexts/NotificationsContext';
@@ -24,6 +26,8 @@ const Icons = {
   create: <svg {...icon}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M12 8.5v7M8.5 12h7" /></svg>,
   projects: <svg {...icon}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>,
   orders: <svg {...icon}><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8" /></svg>,
+  brand: <svg {...icon}><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z" /><circle cx="7.5" cy="11" r="1.1" /><circle cx="10.5" cy="7.5" r="1.1" /><circle cx="15" cy="7.8" r="1.1" /></svg>,
+  library: <svg {...icon}><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></svg>,
   inbox: <svg {...icon}><path d="M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h4l1 2h6l1-2h4" /></svg>,
   chat: <svg {...icon}><path d="M5 18l-1 3 4-1.5A8 8 0 1 0 5 18z" /></svg>,
   help: <svg {...icon}><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01" /></svg>,
@@ -36,23 +40,22 @@ type Group = { id: string; label: string; to: string; icon: ReactNode; match: st
 /** The sidebar by intent: make things, manage them, get them manufactured. */
 const GROUPS: Group[] = [
   {
-    id: 'create', label: 'Create', to: '/create', icon: Icons.create, match: ['/create', '/studio/tech-pack', '/studio/manufacturer', '/packaging'],
+    id: 'create', label: 'Create', to: '/create', icon: Icons.create, match: ['/create', '/studio/tech-pack', '/studio/manufacturer', '/packaging', '/labels'],
     children: [
-      { label: 'Garment design', to: '/create/garment' },
+      { label: 'Garment design', to: '/create/new/garment' },
       { label: 'Upload tech pack', to: '/studio/tech-pack' },
-      { label: 'From a design', to: '/builder/sh-001?import=design&builder=redesign' },
-      { label: 'Artwork Studio', to: '/artwork' },
-      { label: 'Packaging', to: '/packaging' },
-      { label: 'Labels', to: '/labels' },
+      { label: 'From a design', to: '/create/new/design' },
+      { label: 'Artwork Studio', to: '/create/new/artwork' },
+      { label: 'Packaging', to: '/create/new/packaging' },
+      { label: 'Labels', to: '/create/new/labels' },
     ],
   },
   {
-    id: 'projects', label: 'Projects', to: '/projects', icon: Icons.projects, match: ['/projects', '/library'],
+    id: 'projects', label: 'Projects', to: '/projects', icon: Icons.projects, match: ['/projects'],
     children: [
       { label: 'All projects', to: '/projects' },
       { label: 'Garments', to: '/projects?type=garment' },
       { label: 'Tech packs', to: '/projects?type=techpack' },
-      { label: 'Artwork & assets', to: '/library' },
     ],
   },
   {
@@ -94,6 +97,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   useStudioLight();
   useScrollMemory();
   const location = useLocation();
+  const { kit: brandKit } = useBrandKit();
   const navigate = useNavigate();
   const { logout, user } = useAuth();
   const { unread } = useNotifications();
@@ -103,6 +107,24 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   const [drawer, setDrawer] = useState(false);
   const [searching, setSearching] = useState(false);
   const [chatting, setChatting] = useState(false);
+  // Every "/create/new/…" link (sidebar, menus, Create, Home) opens the name-your-project pop-up over the current page.
+  // Ctrl/Cmd-click and direct visits still get the full page.
+  const [newProject, setNewProject] = useState<{ kind: NewProjectKind; base: string | null } | null>(null);
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element | null)?.closest?.('a[href*="/create/new/"]') as HTMLAnchorElement | null;
+      if (!link || link.target === '_blank') return;
+      const url = new URL(link.href, window.location.href);
+      const kind = url.pathname.split('/')[3] ?? '';
+      if (url.origin !== window.location.origin || !isNewProjectKind(kind)) return;
+      event.preventDefault();
+      setNewProject({ kind, base: url.searchParams.get('base') });
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
+  useEffect(() => { setNewProject(null); }, [location.pathname]);
   // Pages (Help) open the same chat sheet with window.dispatchEvent(new Event('ceriga:open-chat')).
   useEffect(() => { const on = () => setChatting(true); window.addEventListener('ceriga:open-chat', on); return () => window.removeEventListener('ceriga:open-chat', on); }, []);
   const [creating, setCreating] = useState(false);
@@ -159,7 +181,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
         <div className="cx-side-top">
           <Link to="/dashboard" className="cx-brand" aria-label="Ceriga home">
             <span className="cx-wordmark">CERIGA<i>.</i></span>
-            <span className="cx-mark" aria-hidden="true">C<i>.</i></span>
+            <img className="cx-mark" src="/favicon.svg" alt="" aria-hidden="true" width={28} height={28} />
           </Link>
           <button type="button" className="cx-icon-btn cx-rail-toggle" onClick={toggleRail} aria-pressed={rail} aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} title={rail ? 'Expand sidebar' : 'Collapse sidebar'}>
             <PanelLeft size={15} strokeWidth={1.8} />
@@ -204,6 +226,9 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
             {Icons.inbox}<span>Inbox</span>
             {unread > 0 && <span className="cx-dot" aria-label={`${unread} unread`} />}
           </Link>
+          <span className="cx-nav-gap" aria-hidden="true" />
+          <Link to="/brand" className="cx-nav-item" aria-current={current('/brand')} data-tip="Brand Kit">{Icons.brand}<span>Brand Kit</span></Link>
+          <Link to="/library" className="cx-nav-item" aria-current={current('/library')} data-tip="Asset Library">{Icons.library}<span>Asset Library</span></Link>
         </div>
 
         <div style={{ flex: 1 }} />
@@ -216,7 +241,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
             <span className="cx-avatar" title={user?.name ?? 'Your brand'}>{initials(user?.name ?? '')}</span>
             <span className="cx-me-text">
               <span className="cx-me-name">{user?.name ?? 'Your brand'}</span>
-              <span className="cx-me-sub">{user?.email ? 'Owner' : 'Not signed in'}</span>
+              <Link to="/brand" className="cx-me-sub">{brandKit ? brandKit.name : user?.email ? 'Owner' : 'Not signed in'}</Link>
             </span>
             <button type="button" className="cx-icon-btn cx-me-out" onClick={handleLogout} aria-label="Log out" title="Log out">
               <LogOut size={15} strokeWidth={1.8} />
@@ -236,6 +261,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
         <Link to="/inbox" aria-current={current('/inbox')}>{Icons.inbox}<span>Inbox</span>{unread > 0 && <i className="cx-tab-dot" aria-label={`${unread} unread`} />}</Link>
       </nav>
 
+      {newProject && <NewProjectDialog key={newProject.kind + (newProject.base ?? '')} kind={newProject.kind} base={newProject.base} onClose={() => setNewProject(null)} />}
       <CreateMenu open={creating} onClose={closeCreate} returnFocus={createTrigger.current} />
       {searching && <CommandPalette open onClose={() => setSearching(false)} />}
       <DashboardLiveChat open={chatting} onOpenChange={setChatting} />

@@ -1,7 +1,8 @@
-import { Link } from 'react-router';
-import { ArrowRight } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { ArrowRight, FileText, Image as ImageIcon, Package, PenLine, Shirt, Tag } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { GarmentBases } from '../components/create/GarmentBases';
+import { BASES } from '../components/create/GarmentBases';
+import { getProductById } from '../data/products';
 import checkAnorak from '../assets/home/check-anorak.webp';
 import stripeFleece from '../assets/home/stripe-fleece.webp';
 import yellowJogger from '../assets/home/yellow-jogger.webp';
@@ -60,35 +61,54 @@ const PackagingArt = (
   </svg>
 );
 
-type Path = { to: string; title: string; text: string; steps?: string[]; art: ReactNode; bg: string };
+type Filter = 'all' | 'garments' | 'techpacks' | 'designs' | 'artwork' | 'packaging' | 'labels';
 
-const FROM_WHAT_YOU_HAVE: Path[] = [
-  { to: '/studio/tech-pack', title: 'Upload a tech pack', text: 'We check every part and ask only for what is missing.', steps: ['Upload', 'Check', 'Fill gaps', 'Quote'], art: PackArt, bg: 'var(--cx-tile-stone)' },
-  { to: '/builder/sh-001?import=design&builder=redesign', title: 'From a design', text: 'A sketch, mockup or photo becomes an editable garment.', steps: ['Upload', 'We read it', 'Confirm', 'Quote'], art: DesignArt, bg: 'var(--cx-tile-sand)' },
-  { to: '/builder/sh-001?import=photo&builder=redesign', title: 'Photo to mockup', text: 'Turn a photo of a garment into a mockup you can edit.', art: <img src={checkAnorak} alt="" className="cr-art-photo" style={{ height: 104 }} />, bg: 'var(--cx-tile-cloud)' },
+const FILTERS: { id: Filter; label: string; icon?: ReactNode }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'garments', label: 'Garments', icon: <Shirt size={14} /> },
+  { id: 'techpacks', label: 'Tech packs', icon: <FileText size={14} /> },
+  { id: 'designs', label: 'Designs', icon: <PenLine size={14} /> },
+  { id: 'artwork', label: 'Artwork', icon: <ImageIcon size={14} /> },
+  { id: 'packaging', label: 'Packaging', icon: <Package size={14} /> },
+  { id: 'labels', label: 'Labels', icon: <Tag size={14} /> },
 ];
 
-const BRAND: Path[] = [
-  { to: '/artwork', title: 'Artwork Studio', text: 'Prints, patches, type and patterns for your garments.', art: <img src={yellowJogger} alt="" className="cr-art-photo cr-art-tilt" style={{ height: 118 }} />, bg: 'var(--cx-tile-cloud)' },
-  { to: '/labels', title: 'Labels', text: 'Neck, care and size labels, and hang tags, for any garment.', art: LabelsArt, bg: 'var(--cx-tile-putty)' },
-  { to: '/packaging', title: 'Packaging', text: 'Mailers, polybags and boxes.', art: PackagingArt, bg: 'var(--cx-tile-sage)' },
+type Card = { to: string; filter: Filter; title: string; text: string; action: string; art: ReactNode; tone?: 'dark'; bg: string; phone?: boolean };
+
+const FROM_WHAT_YOU_HAVE: Card[] = [
+  { to: '/studio/tech-pack', filter: 'techpacks', title: 'Upload a tech pack', text: 'We check every part and ask only for what is missing.', action: 'Upload', art: PackArt, tone: 'dark', bg: 'var(--cr-forest)', phone: true },
+  { to: '/create/new/design', filter: 'designs', title: 'From a design', text: 'A sketch, mockup or photo becomes an editable garment.', action: 'Upload', art: DesignArt, bg: 'var(--cx-tile-sand)', phone: true },
+  { to: '/create/new/photo', filter: 'designs', title: 'Photo to mockup', text: 'Turn a photo of a garment into a mockup you can edit.', action: 'Upload', art: <img src={checkAnorak} alt="" className="cr-art-photo" />, bg: 'var(--cx-tile-cloud)' },
 ];
 
-function PathCard({ path }: { path: Path }) {
+const BRAND: Card[] = [
+  { to: '/create/new/artwork', filter: 'artwork', title: 'Artwork Studio', text: 'Prints, graphics, patches and type.', action: 'Open', art: <img src={yellowJogger} alt="" className="cr-art-photo cr-art-tilt" />, bg: 'var(--cx-tile-cloud)' },
+  { to: '/create/new/labels', filter: 'labels', title: 'Labels', text: 'Neck and care labels, patches and hang tags.', action: 'Create', art: LabelsArt, bg: 'var(--cx-tile-putty)' },
+  { to: '/create/new/packaging', filter: 'packaging', title: 'Packaging', text: 'Mailers, boxes, tissue and tags.', action: 'Create', art: PackagingArt, bg: 'var(--cx-tile-sage)' },
+];
+
+function StartCard({ card }: { card: Card }) {
   return (
-    <Link to={path.to} className={path.to.includes('import=photo') ? 'cr-path cx-desk-only' : 'cr-path'}>
-      <span className="cr-path-art" style={{ background: path.bg }} aria-hidden="true">{path.art}</span>
-      <span className="cr-path-body">
-        <span className="cr-path-title">{path.title}<ArrowRight size={14} aria-hidden="true" /></span>
-        <span className="cr-path-text">{path.text}</span>
-        {path.steps && <span className="cr-path-steps">{path.steps.join(' · ')}</span>}
+    <Link to={card.to} className={card.phone ? 'cr-card' : 'cr-card cx-desk-only'} data-tone={card.tone} style={{ background: card.bg }}>
+      <span className="cr-card-body">
+        <span className="cr-card-title">{card.title}</span>
+        <span className="cr-card-text">{card.text}</span>
+        <span className="cr-card-btn">{card.action} <ArrowRight size={13} aria-hidden="true" /></span>
       </span>
+      <span className="cr-card-art" aria-hidden="true">{card.art}</span>
     </Link>
   );
 }
 
-/** Create: every way to start, for people who want to see the options (the New project menu is the shortcut). */
+/** Create: every way to start. Editors open through a short "name your project" step. */
 export function Studio() {
+  const [params, setParams] = useSearchParams();
+  const filter = (FILTERS.some((f) => f.id === params.get('show')) ? params.get('show') : 'all') as Filter;
+  const shows = (f: Filter) => filter === 'all' || filter === f;
+  const have = FROM_WHAT_YOU_HAVE.filter((c) => shows(c.filter));
+  const brand = BRAND.filter((c) => shows(c.filter));
+  const pick = (id: Filter) => setParams(id === 'all' ? {} : { show: id }, { replace: true, preventScrollReset: true });
+
   return (
     <div className="cx-page cr">
       <div className="cr-wrap">
@@ -98,24 +118,50 @@ export function Studio() {
           <p className="cx-phone-only cx-phone-note">Garment, artwork and packaging design open on iPad or computer. On your phone you can upload a tech pack or turn a design into one.</p>
         </header>
 
-        <section aria-labelledby="cr-garment" className="cx-desk-only">
-          <div className="cr-sec"><h2 id="cr-garment">Design a garment</h2><Link to="/create/garment" className="cr-more">All garments</Link></div>
-          <GarmentBases size="compact" />
-        </section>
+        <div className="cr-chips cx-desk-only" role="toolbar" aria-label="Show">
+          {FILTERS.map((f) => (
+            <button key={f.id} type="button" className="cr-chip" aria-pressed={filter === f.id} onClick={() => pick(f.id)}>
+              {f.icon && <span aria-hidden="true">{f.icon}</span>}{f.label}
+            </button>
+          ))}
+        </div>
 
-        <section aria-labelledby="cr-have">
-          <div className="cr-sec"><h2 id="cr-have">Start from what you have</h2></div>
-          <div className="cr-paths" data-n="3">{FROM_WHAT_YOU_HAVE.map((path) => <PathCard key={path.to} path={path} />)}</div>
-          <Link to="/studio/manufacturer" className="cr-row">
-            <span><b>Reorder with a tech pack</b><span>Quantities and dates for a pack you already have</span></span>
-            <ArrowRight size={14} aria-hidden="true" />
-          </Link>
-        </section>
+        {shows('garments') && (
+          <section aria-labelledby="cr-garment" className="cx-desk-only">
+            <div className="cr-sec">
+              <div><h2 id="cr-garment">Design a garment</h2><p className="cr-sec-sub">Build a new garment from a base and make it your own.</p></div>
+              <Link to="/create/garment" className="cr-more">All garments <ArrowRight size={13} aria-hidden="true" /></Link>
+            </div>
+            <div className="cr-tiles">
+              {BASES.map((base) => {
+                const product = getProductById(base.id);
+                return (
+                  <Link key={base.id} to={`/create/new/garment?base=${base.id}`} className="cr-tile" style={{ background: base.bg }} aria-label={`New ${base.name.toLowerCase()}`}>
+                    <img src={base.img} alt="" style={{ height: base.h * 1.2 }} />
+                    <span className="cr-tile-foot">
+                      <span><b>{base.name}</b>{product && <small>From {product.moq} units · {product.leadTime.replace('-', '–')}</small>}</span>
+                      <span className="cr-tile-go" aria-hidden="true"><ArrowRight size={14} /></span>
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
-        <section aria-labelledby="cr-brand" className="cx-desk-only">
-          <div className="cr-sec"><h2 id="cr-brand">Brand pieces</h2></div>
-          <div className="cr-paths" data-n="3">{BRAND.map((path) => <PathCard key={path.to} path={path} />)}</div>
-        </section>
+        {have.length > 0 && (
+          <section aria-labelledby="cr-have">
+            <div className="cr-sec"><div><h2 id="cr-have">Start from what you have</h2><p className="cr-sec-sub">Bring a tech pack, sketch or photo and turn it into a garment.</p></div></div>
+            <div className="cr-cards" data-n={have.length}>{have.map((card) => <StartCard key={card.to} card={card} />)}</div>
+          </section>
+        )}
+
+        {brand.length > 0 && (
+          <section aria-labelledby="cr-brand" className="cx-desk-only">
+            <div className="cr-sec"><div><h2 id="cr-brand">Brand pieces</h2><p className="cr-sec-sub">The artwork, labels and packaging that go with your garments.</p></div></div>
+            <div className="cr-cards" data-n={brand.length}>{brand.map((card) => <StartCard key={card.to} card={card} />)}</div>
+          </section>
+        )}
       </div>
     </div>
   );

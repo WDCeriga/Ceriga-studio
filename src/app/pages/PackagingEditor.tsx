@@ -41,7 +41,7 @@ export function PackagingEditor() {
   const exit = useEditorExit(projectId ? { to: '/projects?type=packaging', label: 'Projects' } : { to: '/create', label: 'Create' });
 
   const [value, setValue] = useState<PackagingState>(() => createPackagingState());
-  const [name, setName] = useState('Untitled packaging');
+  const [name, setName] = useState(() => params.get('name')?.trim() || 'Untitled packaging');
   const [status, setStatus] = useState<Status>(projectId ? 'loading' : 'new');
   const [loadError, setLoadError] = useState('');
   const [mode, setMode] = useState<Mode>('design');

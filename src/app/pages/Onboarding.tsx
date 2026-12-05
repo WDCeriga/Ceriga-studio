@@ -18,9 +18,9 @@ const PERSONAS: { id: PersonaId; label: string; note: string }[] = [
 ];
 
 const STARTS = [
-  { to: '/create/garment', icon: Shirt, label: 'Design a garment', note: 'Pick a garment and build it in the Builder', desk: true },
+  { to: '/create/new/garment', icon: Shirt, label: 'Design a garment', note: 'Pick a garment and build it in the Builder', desk: true },
   { to: '/studio/tech-pack', icon: FileText, label: 'Upload a tech pack', note: 'Send the tech pack you have and get a quote', desk: false },
-  { to: '/builder/sh-001?import=design&builder=redesign', icon: Image, label: 'Start from a design', note: 'Turn your artwork or sketch into a tech pack', desk: false },
+  { to: '/create/new/design', icon: Image, label: 'Start from a design', note: 'Turn your artwork or sketch into a tech pack', desk: false },
 ];
 
 /** Two short steps after sign up: who you are, then where to start. Skip goes straight to the dashboard. */

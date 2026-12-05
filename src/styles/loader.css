@@ -34,6 +34,8 @@ html:not(.app-light):not(.studio-light) .cl[data-tone='auto']:not(.cx .cl), .cl[
 
 .cl-word {
   position: relative; overflow: hidden;
+  /* Room for the dot's pulse, so the word box never clips it. */
+  padding: .12em .1em .12em 0; margin: -.12em -.1em -.12em 0;
   display: inline-flex; align-items: flex-end; font: 800 44px/1 'Ceriga Mark', 'Barlow Condensed', Inter, sans-serif; letter-spacing: -.005em;
   user-select: none;
 }
@@ -84,3 +86,6 @@ html:not(.app-light):not(.studio-light) .cl[data-tone='auto']:not(.cx .cl) .cl-w
 .cl-inline.cl-mid { gap: 12px; background: var(--cl-bg); }
 .cl-inline.cl-mid .cl-word { font-size: 34px; }
 .cl-inline.cl-mid .cl-word::after { display: block; }
+
+/* Solid cover while an editor finishes opening, so the screen underneath never shows through. */
+.cl-cover { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #fff; }

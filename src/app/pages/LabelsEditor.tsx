@@ -113,7 +113,7 @@ export function LabelsEditor() {
   const exit = useEditorExit(projectId ? { to: '/projects?type=labels', label: 'Projects' } : { to: '/create', label: 'Create' });
 
   const [labels, setLabels] = useState<GarmentLabel[]>([]);
-  const [name, setName] = useState('Untitled labels');
+  const [name, setName] = useState(() => params.get('name')?.trim() || 'Untitled labels');
   const [status, setStatus] = useState<Status>(projectId ? 'loading' : 'new');
   const [loadError, setLoadError] = useState('');
   const [mode, setMode] = useState<Mode>('design');

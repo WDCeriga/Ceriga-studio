@@ -110,7 +110,7 @@ html.studio-light, html.studio-light body, html.studio-light #root { background:
 /* Brand row: wordmark plus the collapse control; the "C." mark stands in on the rail. */
 .cx-side-top { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
 .cx-side-top .cx-brand { padding-right: 0; }
-.cx-mark { display: none; font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 800; font-size: 22px; line-height: 1; }
+.cx-mark { display: none; width: 28px; height: 28px; border-radius: 7px; }
 .cx-mark i { font-style: normal; color: #c81919; }
 .cx-rail-toggle { width: 26px; height: 26px; color: var(--cx-faint); }
 .cx-shell[data-rail-forced] .cx-rail-toggle { display: none; }
@@ -590,3 +590,6 @@ a.cx-item:hover { background: #fafaf9; }
 }
 .cx-skip:focus-visible { transform: none; outline-offset: 2px; }
 .cx-main:focus { outline: none; }
+.cx-nav-gap { display: block; height: 10px; }
+a.cx-me-sub { width: fit-content; }
+a.cx-me-sub:hover { color: var(--cx-ink); text-decoration: underline; text-underline-offset: 2px; }

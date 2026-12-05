@@ -17,10 +17,10 @@ const line = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke
 
 const PATHS = [
   { to: '/studio/tech-pack', phone: true, title: 'Upload a tech pack', sub: 'We check it and quote', icon: <svg {...line}><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4" /></svg> },
-  { to: '/builder/sh-001?import=design&builder=redesign', phone: true, title: 'From a design', sub: 'Sketch or photo to garment', icon: <svg {...line}><path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" /></svg> },
-  { to: '/artwork', title: 'Artwork Studio', sub: 'Prints, patches and type', icon: <svg {...line}><circle cx="12" cy="12" r="8" /><circle cx="9" cy="10" r="1.2" /><circle cx="14.5" cy="9" r="1.2" /><path d="M8 15c2 1.5 6 1.5 8 0" /></svg> },
-  { to: '/labels', title: 'Labels', sub: 'Neck, care and hang tags', icon: <svg {...line}><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" /></svg> },
-  { to: '/packaging', title: 'Packaging', sub: 'Mailers, polybags and boxes', icon: <svg {...line}><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8" /></svg> },
+  { to: '/create/new/design', phone: true, title: 'From a design', sub: 'Sketch or photo to garment', icon: <svg {...line}><path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" /></svg> },
+  { to: '/create/new/artwork', title: 'Artwork Studio', sub: 'Prints, patches and type', icon: <svg {...line}><circle cx="12" cy="12" r="8" /><circle cx="9" cy="10" r="1.2" /><circle cx="14.5" cy="9" r="1.2" /><path d="M8 15c2 1.5 6 1.5 8 0" /></svg> },
+  { to: '/create/new/labels', title: 'Labels', sub: 'Neck, care and hang tags', icon: <svg {...line}><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" /></svg> },
+  { to: '/create/new/packaging', title: 'Packaging', sub: 'Mailers, polybags and boxes', icon: <svg {...line}><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8" /></svg> },
 ];
 
 /**
@@ -59,7 +59,7 @@ export function CreateMenu({ open, onClose, returnFocus }: { open: boolean; onCl
         </div>
         <div className="cx-create-bases cx-desk-only">
           {BASES.map((base) => (
-            <Link key={base.id} to={`/builder/${base.id}?builder=redesign`} className="cx-create-base" style={{ background: base.bg }}>
+            <Link key={base.id} to={`/create/new/garment?base=${base.id}`} className="cx-create-base" style={{ background: base.bg }}>
               <img src={base.img} alt="" style={{ height: base.h }} />
               <span>{base.name}</span>
             </Link>

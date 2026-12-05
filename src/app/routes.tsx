@@ -171,6 +171,16 @@ export const router = createBrowserRouter(withLoader([
     },
   },
   {
+    path: "/create/new/:kind",
+    lazy: async () => {
+      const [{ SidebarLayout: Layout }, { NewProject }] = await Promise.all([
+        import("./components/SidebarLayout"),
+        import("./pages/NewProject"),
+      ]);
+      return { element: <Layout><NewProject /></Layout> };
+    },
+  },
+  {
     path: "/create",
     lazy: async () => {
       const [{ SidebarLayout: Layout }, { Studio }] = await Promise.all([
@@ -906,6 +916,16 @@ export const router = createBrowserRouter(withLoader([
           </ManufacturerLayout>
         ),
       };
+    },
+  },
+  {
+    path: "/brand",
+    lazy: async () => {
+      const [{ SidebarLayout: Layout }, { BrandKit }] = await Promise.all([
+        import("./components/SidebarLayout"),
+        import("./pages/BrandKit"),
+      ]);
+      return { element: <Layout><BrandKit /></Layout> };
     },
   },
   {

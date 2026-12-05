@@ -73,7 +73,7 @@ function StartFromBase() {
       </div>
       <div className="hm-hero-tiles">
         {PRESETS.map((p, i) => (
-          <Link key={p.id} to={`/builder/${p.id}?${REDESIGN}`} className="hm-tile" style={{ background: BASE_BG[i] }} aria-label={`Start designing a ${p.name.toLowerCase()}`}>
+          <Link key={p.id} to={`/create/new/garment?base=${p.id}`} className="hm-tile" style={{ background: BASE_BG[i] }} aria-label={`Start designing a ${p.name.toLowerCase()}`}>
             <img src={p.img} alt="" style={{ height: `${p.h * 1.12}px` }} />
             <span>{p.name}</span>
           </Link>
@@ -178,7 +178,7 @@ export function Dashboard() {
           <div className="hm-sec"><h2 id="hm-create">Create something new</h2></div>
           <p className="cx-phone-only cx-phone-note">Garment, artwork and packaging design open on iPad or computer. On your phone you can upload a tech pack or turn a design into one.</p>
           <div className="hm-create">
-              <Link to="/create/garment" className="hm-cc hm-garment cx-desk-only">
+              <Link to="/create/new/garment" className="hm-cc hm-garment cx-desk-only">
                 <span className="hm-copy">
                   <span className="hm-t">Garment design</span>
                   <span className="hm-d">Design a garment from scratch or using one of our bases.</span>
@@ -211,7 +211,7 @@ export function Dashboard() {
               </span>
             </Link>
 
-            <Link to={`/builder/sh-001?import=design&${REDESIGN}`} className="hm-cc" style={{ background: 'var(--hm-sand)' }}>
+            <Link to="/create/new/design" className="hm-cc" style={{ background: 'var(--hm-sand)' }}>
               <span className="hm-copy"><span className="hm-t">From a design</span><span className="hm-d">Sketch or photo to finished garment.</span></span>
               <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Upload <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">
@@ -227,7 +227,7 @@ export function Dashboard() {
               </span>
             </Link>
 
-            <Link to="/artwork" className="hm-cc cx-desk-only" style={{ background: 'var(--hm-cloud)' }}>
+            <Link to="/create/new/artwork" className="hm-cc cx-desk-only" style={{ background: 'var(--hm-cloud)' }}>
               <span className="hm-copy"><span className="hm-t">Artwork Studio</span><span className="hm-d">Prints, patches and type.</span></span>
               <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Open <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">
@@ -236,7 +236,7 @@ export function Dashboard() {
               </span>
             </Link>
 
-            <Link to="/packaging" className="hm-cc cx-desk-only" style={{ background: 'var(--hm-sage)' }}>
+            <Link to="/create/new/packaging" className="hm-cc cx-desk-only" style={{ background: 'var(--hm-sage)' }}>
               <span className="hm-copy"><span className="hm-t">Packaging</span><span className="hm-d">Boxes, mailers, tags, tissue.</span></span>
               <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Design <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">

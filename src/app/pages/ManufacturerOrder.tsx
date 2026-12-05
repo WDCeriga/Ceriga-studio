@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { ArrowLeft, FileText, Upload, X } from 'lucide-react';
 import { RETURN_STATE, useEditorExit } from '../lib/navigation';
 import { distributeQuantity, emptySizeBreakdown, type OrderQuantityPlan } from '../data/orderQuantities';
@@ -40,6 +40,8 @@ export function ManufacturerOrder() {
     });
   };
 
+  // Ordering with a tech pack you have goes through the upload-and-check flow; this form is for reorders only.
+  if (!productId) return <Navigate to="/studio/tech-pack" replace />;
   return (
     <div className="cx-page fm">
       <form className="fm-wrap" onSubmit={submit} noValidate>

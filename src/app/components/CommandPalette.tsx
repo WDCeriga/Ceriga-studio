@@ -20,15 +20,15 @@ const PAGES: Item[] = [
   { id: 'p-delivery', group: 'Go to', label: 'Default delivery address', to: '/settings#delivery', keywords: 'shipping address' },
   { id: 'p-help', group: 'Go to', label: 'Help', to: '/help', keywords: 'support faq questions guide' },
   { id: 'p-chat', group: 'Go to', label: 'Chat with us', to: '/support', keywords: 'support contact message team' },
-  { id: 'p-library', group: 'Go to', label: 'Artwork & assets', to: '/library', keywords: 'library artwork logos graphics' },
+  { id: 'p-library', group: 'Go to', label: 'Asset Library', to: '/library', keywords: 'library artwork logos graphics' },
 ];
 const ACTIONS: Item[] = [
   { id: 'a-new', group: 'Create', label: 'New project', to: '/create' },
   { id: 'a-pack', group: 'Create', label: 'Upload a tech pack', to: '/studio/tech-pack', keywords: 'pdf check' },
-  { id: 'a-design', group: 'Create', label: 'Turn a design into a tech pack', to: '/builder/sh-001?import=design&builder=redesign', keywords: 'upload sketch mockup ai' },
-  { id: 'a-scratch', group: 'Create', label: 'Design from scratch', to: '/create/garment', keywords: 'builder tshirt hoodie joggers tank' },
-  { id: 'a-pkg', group: 'Create', label: 'Design packaging', to: '/packaging', keywords: 'polybag box tag' },
-  { id: 'a-photo', group: 'Create', label: 'Photo to mockup', to: '/builder/sh-001?import=photo&builder=redesign' },
+  { id: 'a-design', group: 'Create', label: 'Turn a design into a tech pack', to: '/create/new/design', keywords: 'upload sketch mockup ai' },
+  { id: 'a-scratch', group: 'Create', label: 'Design from scratch', to: '/create/new/garment', keywords: 'builder tshirt hoodie joggers tank' },
+  { id: 'a-pkg', group: 'Create', label: 'Design packaging', to: '/create/new/packaging', keywords: 'polybag box tag' },
+  { id: 'a-photo', group: 'Create', label: 'Photo to mockup', to: '/create/new/photo' },
 ];
 
 /** ⌘K: one box to reach any page, project, order or action. */

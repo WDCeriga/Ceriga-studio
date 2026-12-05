@@ -18,7 +18,7 @@ export const BASES = [
 ] as const;
 
 export function baseHref(id: string, techpackSpec = false) {
-  return techpackSpec ? `/builder/${id}?flow=techpack-spec` : `/builder/${id}?builder=redesign`;
+  return techpackSpec ? `/builder/${id}?flow=techpack-spec` : `/create/new/garment?base=${id}`;
 }
 
 /** Large: the catalog. Compact: the Create page row. */
