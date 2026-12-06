@@ -1,10 +1,23 @@
-import {fabricColors} from './builderSteps';
-/** Suggestions use the existing screen library, not a licensed Pantone conversion table. */
-export function suggestedColourReference(hex:string):string{
- if(!/^#[0-9a-f]{6}$/i.test(hex))return '';
- const exact=fabricColors.find(c=>c.hex.toLowerCase()===hex.toLowerCase()&&c.pantone);
- if(exact)return `PANTONE ${exact.pantone}`;
- const rgb=(v:string)=>[1,3,5].map(i=>parseInt(v.slice(i,i+2),16));const channels=rgb(hex);
- const nearest=fabricColors.filter(c=>c.pantone).reduce((best,c)=>{const n=rgb(c.hex),distance=n.reduce((total,v,i)=>total+[2,4,3][i]*(v-channels[i])**2,0);return distance<best.distance?{reference:c.pantone,distance}:best},{reference:'',distance:Infinity});
- return nearest.reference?`PANTONE ${nearest.reference} (approx.)`:'';
+import { fabricColors } from './builderSteps';
+import { nearest } from '../lib/colourMath';
+
+/**
+ * Production colour references (Pantone, TCX) are never guessed.
+ *
+ * The codes attached to the screen palette in builderSteps are unverified and not from a licensed conversion table,
+ * and the old RGB-distance match could pick a grey for a dark green ("Black 6C" for #1F3A2E). Until a licensed table
+ * is connected, no reference is suggested and none is written into specs automatically: the customer types the code
+ * from their own swatch book.
+ */
+export const LICENSED_REFERENCES: { hex: string; code: string; system: 'Pantone TCX' | 'Pantone C' }[] = [];
+
+export function suggestedColourReference(hex: string): string {
+  if (!LICENSED_REFERENCES.length) return '';
+  const match = nearest(hex, LICENSED_REFERENCES, 3);
+  return match ? `${match.code} (approx. ΔE ${match.deltaE.toFixed(1)})` : '';
+}
+
+/** A friendly name for a screen colour, from the Builder palette, only when it is genuinely close. */
+export function screenColourName(hex: string): string {
+  return nearest(hex, fabricColors, 4)?.name ?? '';
 }

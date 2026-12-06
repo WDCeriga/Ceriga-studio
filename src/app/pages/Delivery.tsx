@@ -101,7 +101,7 @@ export default function Delivery() {
 
         <fieldset className="fm-set">
           <legend>Shipping address</legend>
-          {prefilled && <p className="fm-note">Filled in from your <Link to="/settings#delivery" className="cx-link">default address</Link>. Changes here apply to this order only.</p>}
+          {prefilled && <p className="fm-note">Filled in from your <Link to="/settings?tab=delivery" className="cx-link">default address</Link>. Changes here apply to this order only.</p>}
           {field('address1', 'Address', { autoComplete: 'address-line1', placeholder: 'Street and number' })}
           {field('address2', 'Apartment, unit or floor', { autoComplete: 'address-line2', optional: true })}
           <div className="fm-row fm-row-3">

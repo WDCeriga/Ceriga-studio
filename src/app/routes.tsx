@@ -112,6 +112,22 @@ export const router = createBrowserRouter(withLoader([
     },
   },
   {
+    path: "/resources",
+    lazy: async () => {
+      const [{ SidebarLayout: Layout }, { default: Resources }] = await Promise.all([
+        import("./components/SidebarLayout"),
+        import("./pages/Resources"),
+      ]);
+      return {
+        element: (
+          <Layout>
+            <Resources />
+          </Layout>
+        ),
+      };
+    },
+  },
+  {
     path: "/support",
     lazy: async () => {
       const [{ SidebarLayout: Layout }, { SupportChatPage }] = await Promise.all([

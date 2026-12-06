@@ -4,6 +4,7 @@ import './asset-workspace.css';
 import './asset-studio.css';
 import { AddToGarmentMenu, BackgroundMenu, CanvasMenu } from './AssetStudioMenus';
 import type { useAssetWorkspace } from './useAssetWorkspace';
+import { useBrandKit } from '../../../lib/brandKit';
 export const ASSET_LIBRARY_DRAG_MIME = 'application/x-ceriga-saved-asset';
 type Workspace = ReturnType<typeof useAssetWorkspace>;
 const Context = createContext<Workspace | null>(null);
@@ -38,6 +39,8 @@ export function AssetWorkspaceHeader() {
 
 export function AssetLibraryPanel({query='',showCreate=true,showHeading=true,recent=false}:{query?:string;showCreate?:boolean;showHeading?:boolean;recent?:boolean}={}) {
   const workspace = useAssetWorkspaceContext();
+  const { kit } = useBrandKit();
+  const brandIds = new Set((kit?.items ?? []).filter((item) => ['logo', 'graphic', 'pattern'].includes(item.kind)).map((item) => item.assetId).filter(Boolean));
   if (!workspace) return null;
   return <section data-studio-assets className="space-y-3 pb-4">
     {showCreate&&<button className="asset-create-action" disabled={!!workspace.project || workspace.busy || !workspace.authReady || !!workspace.recovery} onClick={() => workspace.enter()}>+ Create Asset</button>}
@@ -56,9 +59,9 @@ export function AssetLibraryPanel({query='',showCreate=true,showHeading=true,rec
     {!workspace.project && workspace.error && <p role="alert" className="text-xs text-red-300">{workspace.error}</p>}
     {!workspace.library.length && <p className="text-xs text-[#737373]">Create a graphic with the studio tools and save it here.</p>}
     {workspace.library.length>0&&!workspace.library.some(asset=>asset.name.toLowerCase().includes(query.trim().toLowerCase()))&&<p className="artwork-library-hint">No saved assets match this search.</p>}
-    <div className="artwork-saved-grid" role="region" aria-label="Saved artwork" tabIndex={0}>{workspace.library.filter(asset=>asset.name.toLowerCase().includes(query.trim().toLowerCase())).slice().sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,recent?6:undefined).map(asset => <article key={asset.id} className="artwork-saved-card">
+    <div className="artwork-saved-grid" role="region" aria-label="Saved artwork" tabIndex={0}>{workspace.library.filter(asset=>asset.name.toLowerCase().includes(query.trim().toLowerCase())).slice().sort((a,b)=>Number(brandIds.has(b.id))-Number(brandIds.has(a.id))||b.updatedAt.localeCompare(a.updatedAt)).slice(0,recent?6:undefined).map(asset => <article key={asset.id} className="artwork-saved-card">
       <button className="artwork-saved-place" aria-label={`Place ${asset.name}`} disabled={workspace.busy} draggable={!workspace.busy} onDragStart={event => { event.dataTransfer.setData(ASSET_LIBRARY_DRAG_MIME, asset.id); event.dataTransfer.effectAllowed = 'copy'; }} onClick={() => workspace.insert(asset)}>
-        <div className="artwork-library-preview"><img src={asset.preview} alt=""/></div><span>{asset.name}<Plus size={12}/></span>
+        <div className="artwork-library-preview"><img src={asset.preview} alt=""/>{brandIds.has(asset.id)&&<em className="artwork-brand-badge">Brand</em>}</div><span>{asset.name}<Plus size={12}/></span>
       </button>
       <button className="artwork-saved-edit" disabled={!!workspace.project || workspace.busy || !!workspace.recovery} onClick={() => workspace.enter(asset)}><Pencil size={12}/>Edit asset</button>
     </article>)}</div>

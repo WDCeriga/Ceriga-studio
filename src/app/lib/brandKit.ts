@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { getSupabase } from './supabaseClient';
-import { suggestedColourReference } from '../data/colourReferences';
 
 /**
  * Brand Kit store.
@@ -10,10 +9,10 @@ import { suggestedColourReference } from '../data/colourReferences';
  * Images are never copied in: logos, graphics and patterns point at asset projects by id.
  */
 
-export type BrandItemKind = 'logo' | 'graphic' | 'pattern' | 'colour' | 'font';
+export type BrandItemKind = 'logo' | 'graphic' | 'pattern' | 'colour' | 'font' | 'label' | 'packaging';
 export type LogoRole = 'primary' | 'secondary' | 'wordmark' | 'mark' | 'emblem';
-export type ColourRole = 'primary' | 'accent' | 'neutral';
-export type TypeRole = 'heading' | 'body' | 'label';
+export type ColourRole = 'primary' | 'secondary' | 'accent' | 'neutral';
+export type TypeRole = 'display' | 'body' | 'label';
 
 export type BrandItem = {
   id: string;
@@ -24,13 +23,27 @@ export type BrandItem = {
   assetId?: string;
   data: {
     hex?: string;
-    /** Exact reference the brand typed, or a suggestion (then `referenceApprox`). */
+    /** A production reference (Pantone, TCX, a mill code) the brand typed in. Never generated. */
     reference?: string;
+    /** Legacy: older kits stored a screen suggestion here. Read as "not confirmed". */
     referenceApprox?: boolean;
+    /** The brand checked the reference against a physical swatch. Only then is it a production spec. */
+    confirmed?: boolean;
     family?: string;
+    /** Legacy free-text weights. */
     weights?: string;
-    /** Logo tile ground: light or dark. */
-    ground?: 'light' | 'dark' | 'brand';
+    /** Type style: weight, size in px, tracking in em/1000, upper case. */
+    weight?: number;
+    size?: number;
+    tracking?: number;
+    upper?: boolean;
+    /** Logo tile ground. */
+    ground?: 'checker' | 'light' | 'dark' | 'brand';
+    /** Logo versions: other asset projects for the same logo. */
+    reversedAssetId?: string;
+    /** Labels and packaging: the saved Labels Studio or Packaging project this points at. */
+    projectId?: string;
+    summary?: string;
   };
   version: number;
   sort: number;
@@ -68,7 +81,7 @@ function read(scope: string): Store {
   try {
     const raw = localStorage.getItem(keyFor(scope));
     const parsed = raw ? (JSON.parse(raw) as Store) : null;
-    if (parsed && Array.isArray(parsed.brands)) return parsed;
+    if (parsed && Array.isArray(parsed.brands)) return { ...parsed, brands: parsed.brands.map((b) => ({ ...b, items: (b.items ?? []).map(migrate) })) };
   } catch { /* fall through */ }
   return { active: null, brands: [] };
 }
@@ -93,13 +106,20 @@ export function newItem(kind: BrandItemKind, fields: Partial<BrandItem> = {}): B
 }
 
 /** A brand colour from a hex, with a suggested Pantone reference marked as approximate. */
+/** A brand colour from a hex. No production reference is guessed: the brand adds one when it has it. */
 export function colourItem(hex: string, fields: Partial<BrandItem> = {}): BrandItem {
-  const suggestion = suggestedColourReference(hex);
-  return newItem('colour', {
-    name: fields.name ?? '',
-    role: fields.role ?? 'neutral',
-    data: { hex: hex.toUpperCase(), reference: suggestion.replace(/ \(approx\.\)$/, ''), referenceApprox: /approx/.test(suggestion), ...fields.data },
-  });
+  return newItem('colour', { name: fields.name ?? '', role: fields.role ?? 'neutral', data: { hex: hex.toUpperCase(), ...fields.data } });
+}
+
+/** A reference counts as a production spec only when typed in and confirmed against a swatch. */
+export const confirmedReference = (item: BrandItem) => (item.data.reference && item.data.confirmed && !item.data.referenceApprox ? item.data.reference : '');
+
+/** Older kits: "heading" fonts are now "display", and guessed references are dropped. */
+function migrate(item: BrandItem): BrandItem {
+  let next = item;
+  if (item.kind === 'font' && item.role === 'heading') next = { ...next, role: 'display' };
+  if (item.kind === 'colour' && item.data.referenceApprox) next = { ...next, data: { ...next.data, reference: undefined, referenceApprox: undefined, confirmed: false } };
+  return next;
 }
 
 export const itemsOf = (kit: BrandKit | null, kind: BrandItemKind) =>
@@ -139,7 +159,7 @@ async function pullCloud(userId: string): Promise<BrandKit[] | null> {
     if (e) throw e;
     return brands.map((b) => ({
       id: b.id, name: b.name, profile: b.profile ?? {}, createdAt: b.created_at, updatedAt: b.updated_at,
-      items: (items ?? []).filter((i) => i.brand_id === b.id).map((i) => ({ id: i.id, kind: i.kind, role: i.role ?? undefined, name: i.name, assetId: i.asset_id ?? undefined, data: i.data ?? {}, version: i.version, sort: i.sort, createdAt: i.created_at, updatedAt: i.updated_at })),
+      items: (items ?? []).filter((i) => i.brand_id === b.id).map((i) => migrate({ id: i.id, kind: i.kind, role: i.role ?? undefined, name: i.name, assetId: i.asset_id ?? undefined, data: i.data ?? {}, version: i.version, sort: i.sort, createdAt: i.created_at, updatedAt: i.updated_at } as BrandItem)),
     }));
   } catch (error) {
     const code = (error as { code?: string })?.code;
@@ -201,6 +221,32 @@ export function useBrandKit() {
   const addItem = useCallback((item: BrandItem) => update((k) => ({ ...k, items: [...k.items, item] })), [update]);
   const patchItem = useCallback((id: string, patch: Partial<BrandItem>) => update((k) => ({ ...k, items: k.items.map((i) => (i.id === id ? { ...i, ...patch, data: { ...i.data, ...patch.data } } : i)) })), [update]);
   const removeItem = useCallback((id: string) => update((k) => ({ ...k, items: k.items.filter((i) => i.id !== id) })), [update]);
+  /** Put `id` before `beforeId` (or last) among items of the same kind. */
+  const moveItem = useCallback((id: string, beforeId: string | null) => update((k) => {
+    const item = k.items.find((i) => i.id === id);
+    if (!item) return k;
+    const same = k.items.filter((i) => i.kind === item.kind && i.id !== id).sort((a, b) => a.sort - b.sort);
+    const at = beforeId ? same.findIndex((i) => i.id === beforeId) : same.length;
+    same.splice(at < 0 ? same.length : at, 0, item);
+    const order = new Map(same.map((i, n) => [i.id, n + 1]));
+    return { ...k, items: k.items.map((i) => (order.has(i.id) ? { ...i, sort: order.get(i.id)! } : i)) };
+  }), [update]);
 
-  return { kit, brands: store.brands, update, addItem, patchItem, removeItem, userId, authReady };
+  return { kit, brands: store.brands, update, addItem, patchItem, removeItem, moveItem, userId, authReady };
+}
+
+/**
+ * What a project took from the kit, and when. Applying copies assets into the project, so later kit changes never
+ * reach it on their own; the stamp lets the project say "Brand Kit has changed since" and offer an update.
+ */
+export type BrandStamp = { brandId: string; brandName: string; appliedAt: string; items: { id: string; kind: BrandItemKind; version: number }[] };
+
+export const brandStamp = (kit: BrandKit, items: BrandItem[]): BrandStamp => ({
+  brandId: kit.id, brandName: kit.name, appliedAt: now(), items: items.map((i) => ({ id: i.id, kind: i.kind, version: i.version })),
+});
+
+/** Items in the kit that changed since a project applied them. */
+export function changedSince(kit: BrandKit | null, stamp?: BrandStamp | null) {
+  if (!kit || !stamp || stamp.brandId !== kit.id) return [];
+  return stamp.items.filter((s) => { const now2 = kit.items.find((i) => i.id === s.id); return now2 && now2.version > s.version; });
 }

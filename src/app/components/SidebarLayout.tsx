@@ -1,5 +1,5 @@
 import { RouteLoading } from './RouteLoading';
-import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Menu, Plus, LogOut, Search, ChevronDown, PanelLeft } from 'lucide-react';
 import { CommandPalette } from './CommandPalette';
@@ -12,6 +12,7 @@ import { useNotifications } from '../contexts/NotificationsContext';
 import { useUserOrders } from '../data/userOrders';
 import { useStudioLight } from '../hooks/useStudioLight';
 import { ordersNeedingYou } from '../lib/appOverview';
+import { loadPrefs } from '../lib/settings';
 import { rememberPage, useScrollMemory } from '../lib/navigation';
 import '@fontsource/barlow-condensed/800.css';
 
@@ -25,6 +26,7 @@ const Icons = {
   home: <svg {...icon}><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z" /></svg>,
   create: <svg {...icon}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M12 8.5v7M8.5 12h7" /></svg>,
   projects: <svg {...icon}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>,
+  resources: <svg {...icon}><path d="M4 19.5V5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0-2 2zM8 7h8M8 11h6" /></svg>,
   orders: <svg {...icon}><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8" /></svg>,
   brand: <svg {...icon}><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z" /><circle cx="7.5" cy="11" r="1.1" /><circle cx="10.5" cy="7.5" r="1.1" /><circle cx="15" cy="7.8" r="1.1" /></svg>,
   library: <svg {...icon}><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></svg>,
@@ -107,6 +109,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   const [drawer, setDrawer] = useState(false);
   const [searching, setSearching] = useState(false);
   const [chatting, setChatting] = useState(false);
+  const avatar = useMemo(() => loadPrefs(user).avatar, [user, location.pathname]);
   // Every "/create/new/…" link (sidebar, menus, Create, Home) opens the name-your-project pop-up over the current page.
   // Ctrl/Cmd-click and direct visits still get the full page.
   const [newProject, setNewProject] = useState<{ kind: NewProjectKind; base: string | null } | null>(null);
@@ -216,7 +219,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
                 <div id={`cx-subnav-${group.id}`} className="cx-subnav" data-open={expanded} role="group" aria-label={group.label}>
                   <span className="cx-subnav-title" aria-hidden="true">{group.label}</span>
                   {group.children.map((item) => (
-                    <Link key={item.to} to={item.to} className="cx-subnav-item" aria-current={item === child ? 'page' : undefined}>{item.label}</Link>
+                    <Link key={item.to} to={item.to} className="cx-subnav-item" aria-current={item === child ? 'page' : undefined}>{item.label}{item.to === '/orders?status=you' && waiting > 0 && <span className="cx-badge cx-badge-sub" aria-label={`${waiting} waiting on you`}>{waiting}</span>}</Link>
                   ))}
                 </div>
               </div>
@@ -229,16 +232,19 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
           <span className="cx-nav-gap" aria-hidden="true" />
           <Link to="/brand" className="cx-nav-item" aria-current={current('/brand')} data-tip="Brand Kit">{Icons.brand}<span>Brand Kit</span></Link>
           <Link to="/library" className="cx-nav-item" aria-current={current('/library')} data-tip="Asset Library">{Icons.library}<span>Asset Library</span></Link>
+          <span className="cx-nav-gap" aria-hidden="true" />
+          <span className="cx-nav-label">Learn</span>
+          <Link to="/resources" className="cx-nav-item" aria-current={current('/resources')} data-tip="Resources">{Icons.resources}<span>Resources</span></Link>
+          <Link to="/help" className="cx-nav-item" aria-current={current('/help')} data-tip="Help">{Icons.help}<span>Help</span></Link>
         </div>
 
         <div style={{ flex: 1 }} />
 
         <div className="cx-nav">
           <button type="button" className="cx-nav-item" onClick={() => { setDrawer(false); setChatting(true); }} aria-haspopup="dialog" data-tip="Chat with us">{Icons.chat}<span>Chat with us</span></button>
-          <Link to="/help" className="cx-nav-item" aria-current={current('/help')} data-tip="Help">{Icons.help}<span>Help</span></Link>
           <Link to="/settings" className="cx-nav-item" aria-current={current('/settings')} data-tip="Settings">{Icons.settings}<span>Settings</span></Link>
           <div className="cx-me">
-            <span className="cx-avatar" title={user?.name ?? 'Your brand'}>{initials(user?.name ?? '')}</span>
+            <span className="cx-avatar" title={user?.name ?? 'Your brand'}>{avatar ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }} /> : initials(user?.name ?? '')}</span>
             <span className="cx-me-text">
               <span className="cx-me-name">{user?.name ?? 'Your brand'}</span>
               <Link to="/brand" className="cx-me-sub">{brandKit ? brandKit.name : user?.email ? 'Owner' : 'Not signed in'}</Link>

@@ -15,10 +15,16 @@ export type Prefs = {
   billingVat: string;
   billingEmail: string;
   billingAddress: string;
+  /** Small square image (data URL), shown in the sidebar and on orders. */
+  avatar?: string;
+  language: string;
+  sizeSystem: string;
 };
 
 export const MEASUREMENT_OPTIONS = ['Metric (cm)', 'Imperial (inches)'] as const;
 export const CURRENCY_OPTIONS = ['€ EUR', '$ USD', '£ GBP', '$ AUD'] as const;
+export const LANGUAGE_OPTIONS = ['English (UK)', 'English (US)'] as const;
+export const SIZE_SYSTEM_OPTIONS = ['UK', 'EU', 'US', 'International (XS–XXL)'] as const;
 export const EMPTY_DELIVERY: OrderDelivery = { firstName: '', lastName: '', email: '', phone: '', address1: '', address2: '', city: '', postcode: '', country: 'UK', instructions: '' };
 
 const KEY = 'ceriga.settings';
@@ -30,6 +36,7 @@ export function defaultPrefs(user?: { name?: string; email?: string } | null): P
     measurement: MEASUREMENT_OPTIONS[0], currency: CURRENCY_OPTIONS[0],
     delivery: EMPTY_DELIVERY,
     billingCompany: '', billingVat: '', billingEmail: '', billingAddress: '',
+    language: LANGUAGE_OPTIONS[0], sizeSystem: SIZE_SYSTEM_OPTIONS[3],
   };
 }
 

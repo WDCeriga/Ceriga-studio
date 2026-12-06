@@ -62,7 +62,7 @@ export const SUPPORT_FAQS: SupportFaq[] = [
     question: 'Can I save my delivery address?',
     answer:
       'Yes. Add a default address in Settings and it is filled in each time you place an order. You can still change it for a single order.',
-    link: { to: '/settings#delivery', label: 'Open Settings' },
+    link: { to: '/settings?tab=delivery', label: 'Open Settings' },
   },
   {
     id: 'support-human',

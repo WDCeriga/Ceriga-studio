@@ -3050,8 +3050,8 @@ function BuilderContent() {
       case 2: {
         const applyFabricHex = (hex: string) => {
           const n = normalizeHex6(hex);
-          const match = fabricColors.find((c) => normalizeHex6(c.hex) === n);
-          setState((prev) => ({ ...prev, colors: [{ hex: n, pantone: match?.pantone ?? '' }],
+          // No reference is guessed from the screen palette: the customer types the code from their own swatch.
+          setState((prev) => ({ ...prev, colors: [{ hex: n, pantone: '' }],
             partColors: prev.partColors }));
         };
 

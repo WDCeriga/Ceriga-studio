@@ -17,8 +17,9 @@ const PAGES: Item[] = [
   { id: 'p-purchases', group: 'Go to', label: 'Billing', to: '/orders/billing', keywords: 'purchases payments receipts invoices billing' },
   { id: 'p-inbox', group: 'Go to', label: 'Inbox', to: '/inbox', keywords: 'notifications messages' },
   { id: 'p-settings', group: 'Go to', label: 'Settings', to: '/settings', keywords: 'profile account preferences' },
-  { id: 'p-delivery', group: 'Go to', label: 'Default delivery address', to: '/settings#delivery', keywords: 'shipping address' },
+  { id: 'p-delivery', group: 'Go to', label: 'Default delivery address', to: '/settings?tab=delivery', keywords: 'shipping address' },
   { id: 'p-help', group: 'Go to', label: 'Help', to: '/help', keywords: 'support faq questions guide' },
+  { id: 'p-resources', group: 'Go to', label: 'Resources', to: '/resources', keywords: 'guides learn tutorials how to' },
   { id: 'p-chat', group: 'Go to', label: 'Chat with us', to: '/support', keywords: 'support contact message team' },
   { id: 'p-library', group: 'Go to', label: 'Asset Library', to: '/library', keywords: 'library artwork logos graphics' },
 ];

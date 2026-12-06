@@ -42,7 +42,7 @@ const KINDS: Record<Kind, { title: string; sub: string; fallback: string; placeh
 export function isNewProjectKind(kind: string): kind is Kind { return kind in KINDS; }
 
 /** Name the project (and pick a base for a garment), then open the editor. Used by the pop-up and the page. */
-function NewProjectForm({ kind, initialBase, onCancel, titleId }: { kind: Kind; initialBase?: string | null; onCancel: () => void; titleId: string }) {
+function NewProjectForm({ kind, initialBase, onCancel, onDone, titleId }: { kind: Kind; initialBase?: string | null; onCancel: () => void; onDone?: () => void; titleId: string }) {
   const navigate = useNavigate();
   const config = KINDS[kind];
   const [name, setName] = useState('');
@@ -52,6 +52,7 @@ function NewProjectForm({ kind, initialBase, onCancel, titleId }: { kind: Kind; 
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    onDone?.();
     navigate(config.to(name.trim() || config.fallback, base));
   };
 
@@ -109,7 +110,7 @@ export function NewProjectDialog({ kind, base, onClose }: { kind: Kind; base?: s
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <button type="button" className="np-close" aria-label="Close" onClick={onClose}><X size={16} /></button>
-      <NewProjectForm kind={kind} initialBase={base} onCancel={onClose} titleId="np-title" />
+      <NewProjectForm kind={kind} initialBase={base} onCancel={onClose} onDone={onClose} titleId="np-title" />
     </dialog>
   );
 }

@@ -5,7 +5,11 @@ import {
   ChevronLeft,
   Copy,
   ExternalLink,
-  ImagePlus,
+  Package,
+  Paperclip,
+  PenTool,
+  FolderOpen,
+  UserRound,
   Maximize2,
   Minimize2,
   Pencil,
@@ -22,6 +26,7 @@ import {
 } from "../data/supportChatSession";
 import { ScrollArea } from "./ui/scroll-area";
 import { cn } from "./ui/utils";
+import "../../styles/support-chat.css";
 
 export type SupportChatMessage =
   | { id: string; role: "user"; text: string; imageSrc?: string }
@@ -52,10 +57,17 @@ function getMessageCopyText(msg: SupportChatMessage): string {
 const WELCOME: SupportChatMessage = {
   id: "welcome",
   role: "assistant",
-  text: "Hi — ask us anything, send a photo, or tap a quick question below. We’ll reply with guidance right away.",
+  text: "Hi, how can we help? Ask anything, send a photo, or pick a topic below.",
 };
 
 const TYPING_DURATION_MS = 3500;
+
+const TOPIC_CARDS: { topic: SupportFaq["topic"]; title: string; text: string; icon: typeof Package }[] = [
+  { topic: "Orders and payment", title: "Orders & delivery", text: "Track an order or ask about a quote", icon: Package },
+  { topic: "Getting started", title: "Using the Builders", text: "Designing, artwork and tech packs", icon: PenTool },
+  { topic: "Projects", title: "Projects & files", text: "Find, share or export your work", icon: FolderOpen },
+  { topic: "Account", title: "Account", text: "Settings, addresses and your team", icon: UserRound },
+];
 
 function initialMessages(): SupportChatMessage[] {
   const loaded = loadSupportChatSession();
@@ -235,281 +247,99 @@ export function SupportChatPanel({
     setEditDraft("");
   }, []);
 
+  const topicCards = TOPIC_CARDS.map((card) => ({ ...card, faq: SUPPORT_FAQS.find((f) => f.topic === card.topic) })).filter((c) => c.faq);
+  const fresh = messages.every((m) => m.id === "welcome");
+
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden bg-[#09090B] text-[#F0EEEE]", className)}>
-      <div className="flex items-center gap-2 border-b border-[#252528] px-3 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:gap-3 sm:px-4 lg:pt-3">
-        <button
-          type="button"
-          onClick={onClose}
-          className={cn(
-            "flex shrink-0 items-center gap-0.5 rounded-[4px] py-1.5 pl-0.5 pr-2 text-[#F0EEEE] transition-colors hover:bg-[#1C1C1E]",
-            layout === "sheet" && "lg:hidden",
-          )}
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-7 w-7" strokeWidth={2} />
-          <span className="text-base font-medium">Back</span>
-        </button>
-
-        <div className="min-w-0 flex-1 lg:text-left">
-          <p className="ceriga-mono text-[10px] font-medium uppercase tracking-[0.1em] text-[#CC2D24]">Ceriga</p>
-          <p className="truncate font-semibold text-[#F0EEEE]">Chat with us</p>
+    <div className={cn("sc", layout === "page" && "sc-page", className)}>
+      <header className="sc-head">
+        <button type="button" onClick={onClose} className={cn("sc-icon sc-back", layout === "sheet" && "sc-back-sheet")} aria-label="Back"><ChevronLeft size={18} /></button>
+        <span className="sc-avatar" aria-hidden="true">C<i /></span>
+        <div className="sc-title">
+          <b>Chat with us</b>
+          <span>Usually replies in a few minutes</span>
         </div>
-
-        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-          {layout === "sheet" ? (
-            <>
-              <Link
-                to="/support"
-                onClick={() => onClose()}
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-[4px] border border-[#252528] bg-[#161618] px-2 text-xs font-semibold text-[#A3A3A8] transition-colors hover:border-[#333338] hover:text-[#F0EEEE] sm:px-2.5"
-                title="Open full chat page"
-              >
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
-                <span className="hidden sm:inline">Full chat</span>
-              </Link>
-              {onDesktopExpandedChange ? (
-                <button
-                  type="button"
-                  onClick={() => onDesktopExpandedChange(!desktopExpanded)}
-                  className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-[#252528] bg-[#161618] text-[#8A8A90] transition-colors hover:border-[#333338] hover:text-[#F0EEEE] lg:flex"
-                  aria-label={desktopExpanded ? "Use narrow chat panel" : "Widen chat panel"}
-                  title={desktopExpanded ? "Narrow panel" : "Widen panel"}
-                >
-                  {desktopExpanded ? (
-                    <Minimize2 className="h-4 w-4" strokeWidth={2} />
-                  ) : (
-                    <Maximize2 className="h-4 w-4" strokeWidth={2} />
-                  )}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={onClose}
-                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-[#252528] bg-[#161618] text-[#8A8A90] transition-colors hover:border-[#333338] hover:text-[#F0EEEE] lg:flex"
-                aria-label="Close"
-              >
-                <X className="h-4 w-4" strokeWidth={2} />
+        {layout === "sheet" && (
+          <div className="sc-head-acts">
+            <Link to="/support" onClick={() => onClose()} className="sc-icon" title="Open full chat page" aria-label="Open full chat page"><ExternalLink size={15} /></Link>
+            {onDesktopExpandedChange && (
+              <button type="button" onClick={() => onDesktopExpandedChange(!desktopExpanded)} className="sc-icon sc-desk" aria-label={desktopExpanded ? "Use narrow chat panel" : "Widen chat panel"}>
+                {desktopExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
               </button>
-            </>
-          ) : null}
-        </div>
-      </div>
+            )}
+            <button type="button" onClick={onClose} className="sc-icon sc-desk" aria-label="Close"><X size={16} /></button>
+          </div>
+        )}
+      </header>
 
-      <ScrollArea className="min-h-0 flex-1 px-3">
-        <div className="space-y-3 py-3">
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="sc-thread">
           {messages.map((msg) => {
             const isEditing = editingId === msg.id && msg.role === "user";
             const canCopy = getMessageCopyText(msg).length > 0;
             return (
-              <div
-                key={msg.id}
-                className={cn(
-                  "group/msg flex max-w-[92%] flex-col gap-1",
-                  msg.role === "user" ? "ml-auto items-end" : "mr-auto items-start",
-                )}
-              >
-                <div
-                  className={cn(
-                    "rounded-[6px] px-3.5 py-2.5 text-sm leading-relaxed",
-                    msg.role === "user"
-                      ? "rounded-br-sm bg-[#CC2D24] text-white"
-                      : "rounded-bl-sm border border-[#252528] bg-[#161618] text-[#A3A3A8]",
-                  )}
-                >
-                  {msg.role === "user" && msg.imageSrc && (
-                    <div className="mb-2 overflow-hidden rounded-[4px] border border-white/15">
-                      <img src={msg.imageSrc} alt="" className="max-h-48 w-full object-cover" />
-                    </div>
-                  )}
-
-                  {isEditing ? (
-                    <div className="space-y-2" onClick={(e) => e.stopPropagation()}>
-                      <textarea
-                        value={editDraft}
-                        onChange={(e) => setEditDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Escape") {
-                            e.preventDefault();
-                            cancelEdit();
-                          }
-                        }}
-                        rows={Math.min(8, Math.max(2, editDraft.split("\n").length))}
-                        className="w-full resize-y rounded-[4px] border border-[#3A3A40] bg-[#09090B]/50 px-2 py-1.5 text-sm text-white outline-none placeholder:text-white/40 focus:border-[#CC2D24]/50 focus:ring-1 focus:ring-[#CC2D24]/30"
-                      />
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={cancelEdit}
-                          className="rounded-[4px] px-2 py-1 text-[11px] font-medium text-white/70 hover:bg-black/20 hover:text-white"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={saveEdit}
-                          className="rounded-[4px] bg-white/20 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/30"
-                        >
-                          Save
-                        </button>
+              <div key={msg.id} className="sc-msg" data-role={msg.role}>
+                {msg.role === "assistant" && <span className="sc-avatar sc-avatar-sm" aria-hidden="true">C</span>}
+                <div className="sc-msg-col">
+                  <div className="sc-bubble">
+                    {msg.role === "user" && msg.imageSrc && <img src={msg.imageSrc} alt="" className="sc-img" />}
+                    {isEditing ? (
+                      <div className="sc-edit" onClick={(e) => e.stopPropagation()}>
+                        <textarea value={editDraft} onChange={(e) => setEditDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); cancelEdit(); } }} rows={Math.min(8, Math.max(2, editDraft.split("\n").length))} />
+                        <div><button type="button" onClick={cancelEdit}>Cancel</button><button type="button" onClick={saveEdit}>Save</button></div>
                       </div>
-                    </div>
-                  ) : (
-                    <>
-                      {msg.role === "assistant" && <p>{msg.text}</p>}
-                      {msg.role === "user" && (msg.text || msg.imageSrc) && (
-                        <p className={!msg.text && msg.imageSrc ? "text-xs text-white/85" : ""}>
-                          {msg.text || (msg.imageSrc ? "Photo attachment" : "")}
-                        </p>
+                    ) : msg.role === "assistant" ? <p>{msg.text}</p> : (msg.text || msg.imageSrc) && <p>{msg.text || "Photo attachment"}</p>}
+                  </div>
+                  {!isEditing && (
+                    <div className="sc-tools">
+                      {canCopy && <button type="button" onClick={() => copyMessageText(msg)} aria-label="Copy message"><Copy size={13} /></button>}
+                      {msg.role === "user" && (
+                        <>
+                          <button type="button" onClick={() => startEdit(msg)} aria-label="Edit message"><Pencil size={13} /></button>
+                          <button type="button" onClick={() => deleteMessage(msg.id)} aria-label="Delete message"><Trash2 size={13} /></button>
+                        </>
                       )}
-                    </>
+                    </div>
                   )}
                 </div>
-
-                {!isEditing && (
-                  <div
-                    className={cn(
-                      "flex items-center gap-0.5 opacity-100 transition-opacity duration-150 md:opacity-0 md:group-hover/msg:opacity-100",
-                      "md:group-focus-within/msg:opacity-100",
-                      msg.role === "user" ? "justify-end pr-0.5" : "justify-start pl-0.5",
-                    )}
-                  >
-                    {canCopy && (
-                      <button
-                        type="button"
-                        onClick={() => copyMessageText(msg)}
-                        className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[#6B6B72] transition-colors hover:bg-[#1C1C1E] hover:text-[#F0EEEE]"
-                        aria-label="Copy message"
-                      >
-                        <Copy className="h-3.5 w-3.5" strokeWidth={2} />
-                      </button>
-                    )}
-                    {msg.role === "user" && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => startEdit(msg)}
-                          className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[#6B6B72] transition-colors hover:bg-[#1C1C1E] hover:text-[#F0EEEE]"
-                          aria-label="Edit message"
-                        >
-                          <Pencil className="h-3.5 w-3.5" strokeWidth={2} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteMessage(msg.id)}
-                          className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[#6B6B72] transition-colors hover:bg-[#1C0F0F] hover:text-[#E5534A]"
-                          aria-label="Delete message"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
               </div>
             );
           })}
+          {fresh && !isTyping && (
+            <div className="sc-topics" role="group" aria-label="What can we help with?">
+              {topicCards.map((c) => (
+                <button key={c.topic} type="button" className="sc-topic" onClick={() => c.faq && pushPair(c.faq)}>
+                  <span className="sc-topic-ic" aria-hidden="true"><c.icon size={16} /></span>
+                  <b>{c.title}</b><span>{c.text}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {isTyping && (
-            <div
-              className="mr-auto flex max-w-[92%] flex-col gap-1"
-              aria-live="polite"
-              aria-busy="true"
-            >
-              <div className="rounded-[6px] rounded-bl-sm border border-[#252528] bg-[#161618] px-4 py-3">
-                <div className="flex items-center gap-1.5" role="status">
-                  <span className="sr-only">Ceriga is typing</span>
-                  {[0, 1, 2].map((i) => (
-                    <span
-                      key={i}
-                      className="inline-block h-2 w-2 animate-bounce rounded-full bg-[#8A8A90]"
-                      style={{ animationDelay: `${i * 150}ms` }}
-                    />
-                  ))}
-                </div>
-              </div>
-              <p className="pl-0.5 text-[10px] text-[#45454B]">Typing…</p>
+            <div className="sc-msg" data-role="assistant" aria-live="polite" aria-busy="true">
+              <span className="sc-avatar sc-avatar-sm" aria-hidden="true">C</span>
+              <div className="sc-bubble sc-typing" role="status"><span className="sr-only">Ceriga is typing</span><i /><i /><i /></div>
             </div>
           )}
           <div ref={bottomRef} />
         </div>
       </ScrollArea>
 
-      <div
-        className="border-t border-[#252528] bg-[#111113] px-3 pt-2"
-        style={{
-          paddingBottom: `max(0.75rem, env(safe-area-inset-bottom, 0px), ${keyboardInset}px)`,
-        }}
-      >
-        <p className="ceriga-mono mb-2 text-[10px] font-medium uppercase tracking-[0.08em] text-[#6B6B72]">
-          Quick questions
-        </p>
-        <div className="scrollbar-dark mb-3 flex gap-1.5 overflow-x-auto pb-1">
-          {SUPPORT_FAQS.map((faq) => (
-            <button
-              key={faq.id}
-              type="button"
-              disabled={isTyping}
-              onClick={() => pushPair(faq)}
-              className="shrink-0 rounded-[4px] border border-[#252528] bg-[#161618] px-2.5 py-1.5 text-left text-[11px] font-medium text-[#A3A3A8] transition-colors hover:border-[#CC2D24]/40 hover:bg-[#1C0F0F] hover:text-[#F0EEEE] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {faq.question}
-            </button>
-          ))}
-        </div>
-
-        <form
-          id={formId}
-          className="flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendText();
-          }}
-        >
-          <div className="flex items-end gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              aria-label="Upload image"
-              onChange={(e) => onPickImage(e.target.files?.[0] ?? null)}
-            />
-            <button
-              type="button"
-              disabled={isTyping}
-              onClick={() => fileInputRef.current?.click()}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px] border border-[#252528] bg-[#161618] text-[#8A8A90] transition-colors hover:border-[#333338] hover:text-[#F0EEEE] disabled:cursor-not-allowed disabled:opacity-40"
-              aria-label="Add image"
-            >
-              <ImagePlus className="h-5 w-5" />
-            </button>
-            <textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  sendText();
-                }
-              }}
-              placeholder="Type a message…"
-              rows={2}
-              disabled={isTyping}
-              className="min-h-[2.75rem] flex-1 resize-none rounded-[4px] border border-[#252528] bg-[#09090B] px-3 py-2 text-sm text-[#F0EEEE] placeholder:text-[#6B6B72] outline-none focus:border-[#CC2D24]/50 focus:ring-1 focus:ring-[#CC2D24]/25 disabled:cursor-not-allowed disabled:opacity-50"
-            />
-            <button
-              type="submit"
-              disabled={!draft.trim() || isTyping}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px] bg-[#CC2D24] text-white transition-colors hover:bg-[#E5534A] disabled:cursor-not-allowed disabled:opacity-40"
-              aria-label="Send"
-            >
-              <Send className="h-4 w-4" />
-            </button>
+      <div className="sc-compose" style={{ paddingBottom: `max(12px, env(safe-area-inset-bottom, 0px), ${keyboardInset}px)` }}>
+        {!fresh && (
+          <div className="sc-quick">
+            {SUPPORT_FAQS.map((faq) => <button key={faq.id} type="button" disabled={isTyping} onClick={() => pushPair(faq)}>{faq.question}</button>)}
+          </div>
+        )}
+        <form id={formId} className="sc-form" onSubmit={(e) => { e.preventDefault(); sendText(); }}>
+          <input ref={fileInputRef} type="file" accept="image/*" className="sr-only" aria-label="Upload image" onChange={(e) => onPickImage(e.target.files?.[0] ?? null)} />
+          <textarea value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendText(); } }} placeholder="Write a message…" rows={1} disabled={isTyping} aria-label="Message" />
+          <div className="sc-form-row">
+            <button type="button" disabled={isTyping} onClick={() => fileInputRef.current?.click()} className="sc-icon" aria-label="Attach an image" title="Attach an image"><Paperclip size={16} /></button>
+            <span className="sc-hint">Quick answers are automatic. The team follows up on anything about your orders.</span>
+            <button type="submit" disabled={!draft.trim() || isTyping} className="sc-send" aria-label="Send"><Send size={15} /></button>
           </div>
         </form>
-        <p className="mt-2 text-center text-[10px] text-[#45454B]">
-          Automated replies · A human can follow up on your account when needed
-        </p>
       </div>
     </div>
   );

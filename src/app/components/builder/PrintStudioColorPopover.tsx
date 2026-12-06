@@ -7,6 +7,7 @@ import { Pipette, Plus, Trash2, ArrowLeftRight } from 'lucide-react';
 import { parsePaint, paintCss, serializePaint, solidPaint, type GradientPaint } from '../../lib/studioPaint';
 import { sampleCanvasColor } from '../../lib/canvasEyedropper';
 import { toast } from 'sonner';
+import { BrandColourRow } from '../brand/ColourPicker';
 
 function clamp255(n: number) {
   return Math.max(0, Math.min(255, Math.round(n)));
@@ -221,6 +222,7 @@ export function AdvancedColorPopover({
           <div className="studio-gradient-values">{paint.kind!=='radial'&&<label><span>Angle</span><div><input aria-label="Gradient angle" type="number" min={0} max={360} value={paint.angle} onChange={event=>patchPaint({angle:Math.max(0,Math.min(360,Number(event.target.value)||0))})}/><small>°</small></div></label>}{paint.kind!=='linear'&&(['x','y'] as const).map(axis=><label key={axis}><span>Centre {axis.toUpperCase()}</span><div><input aria-label={`Gradient centre ${axis}`} type="number" min={0} max={100} value={Math.round(paint[axis]*100)} onChange={event=>patchPaint({[axis]:Math.max(0,Math.min(100,Number(event.target.value)||0))/100})}/><small>%</small></div></label>)}</div>
 
         </div>}
+        <BrandColourRow compact value={hex} onPick={commitColor} />
         <div className="studio-artwork-swatches" role="group" aria-label="Artwork colours">{STUDIO_MAIN_COLORS.map(color=><button key={color} type="button" aria-label={`Choose ${color}`} aria-pressed={hex.toLowerCase()===color.toLowerCase()} style={{background:color}} onClick={()=>commitColor(color)}/>)}</div>
         <div className="relative touch-none">
         <div
