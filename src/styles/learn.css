@@ -129,3 +129,9 @@
   .rs-request { flex-direction: column; align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { .hp-faq summary svg, .hp-cat, .rs-feature { transition: none; } }
+
+/* Phones: no decorative hero picture, and no links into the Builder (it opens on iPad or computer). */
+@media (max-width: 767px) {
+  .rs-feature-art { display: none; }
+  .rs-quick-row[href^='/create/new/garment'] { display: none; }
+}

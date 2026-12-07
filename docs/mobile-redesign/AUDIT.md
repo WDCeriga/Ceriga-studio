@@ -37,8 +37,8 @@ Ceriga does not render it. No floating circular control exists in the app on any
 ## 3. Patterns per workflow (see concepts 1–8)
 
 1. **Home:** a compact horizontal Continue card (real saved preview, edited time, current section, 7-step progress, Continue designing). Needs-you items scroll sideways. Create is a 2-column photo grid with one wide hero tile. A first visit opens on the four bases.
-2. **Navigation:** keep the five tabs. The hamburger is replaced by an **account sheet** opened from the profile photo in the top bar, holding only what the tabs don't: Workspace (Brand Kit, Asset Library, Artwork Studio), Learn & support (Resources, Help, Chat with us) and Account (Settings, Billing, Sign out). No Ctrl K on touch.
-3. **Create (+):** a bottom sheet with every workflow (Garment design, Tech pack, From a design, Artwork, Labels and packaging), and no iPad notice.
+2. **Navigation:** keep the five tabs. The hamburger is replaced by an **account sheet** opened from the profile photo in the top bar, holding only what the tabs don't: Workspace (Brand Kit, Asset Library), Learn & support (Resources, Help, Chat with us) and Account (Settings, Billing, Sign out). No Ctrl K on touch.
+3. **Create (+):** a bottom sheet with the workflows that run on a phone (Upload a tech pack, From a design), and a short note that design opens on iPad or computer.
 4. **Projects:** a 2-column grid of real previews with a status pill, a search field and a filter sheet. ··· on each card, with long-press as a shortcut.
 5. **Orders:** tabs by what you need to do (Needs you, In production, Done, Tech packs). Money actions are full width and state the amount. Production shows a 5-stage bar with the latest sample photos inline. Quote comparison becomes stacked price cards with the chosen quantity highlighted, not a wide table.
 6. **Inbox:** a compact message list with unread dots and order or project chips, opening a dedicated message screen. Chat becomes full-screen with a keyboard-safe composer.
@@ -48,21 +48,13 @@ Ceriga does not render it. No floating circular control exists in the app on any
 
 ## 4. Creative tools on phones
 
-This uses the same engines and the same saved documents as desktop, with no separate mobile editor. A project saved on a phone opens on desktop, and vice versa.
-
-| Tool | On a phone | Notes |
-|---|---|---|
-| Garment Builder | Full-screen garment, compact top bar (back, name, undo, redo, Review), sections as a swipeable strip in a 3-height bottom sheet, swipeable swatches and fabrics, floating Front/Back, pinch-zoom and pan. Measurement tables and grading open full-screen. | The Builder already has a tablet layout and a `phone` device type. The phone sheet is a new presentation over the same state. |
-| Artwork Studio | Canvas first. A contextual bar that changes with the selection (text, shape, image). A bottom tool rail (Text, Shapes, Draw, Images, Effects, Layers). Full-screen font browser and effects gallery. 44 px handles. | Same engine. **Limit to check:** heavy filters and trace on large images may be slow on older phones; those run on demand with progress, not live. |
-| Labels and Packaging | Their own phone layouts: product picker, then the preview with a face switcher (front, back, sides), and a bottom sheet for size, material, colour and artwork. Saving and quote requests work the same as desktop. | They currently refuse under 768 px; the gate moves to a layout switch. |
-| Pen tool and precise vector editing | Supported, with numeric fields for exact values. Point-by-point path editing is workable but slower than with a mouse, so we'll say so in the tool rather than hide it. | |
+**Decision (7 Dec 2026): the Builder and the other design editors (Artwork Studio, Labels, Packaging) are not offered on phones.** They stay on iPad and computer. On a phone, Create offers uploading a tech pack and turning a design into one, and says plainly that design opens on iPad or computer. Projects made on a computer can still be viewed, ordered and tracked from a phone.
 
 ## 5. Plan once approved
 
 1. Build the shared phone layer: sheet component, top bar with account sheet, tab bar spacing, type scale, safe areas and viewport units.
 2. Home (both states), the Create sheet, Projects and Orders, which are the screens in the concepts.
 3. Inbox and chat, Brand Kit, Asset Library, Settings, Resources and Help, auth and onboarding.
-4. Builder phone layout; then Labels and Packaging; then the Artwork Studio phone layout.
-5. Checks at 320, 360, 375, 390, 393, 414, 430 and 440 wide, iPad portrait and landscape, landscape phones and short windows, via Playwright journeys. Desktop and tablet are verified unchanged after each step.
+4. Checks at 320, 360, 375, 390, 393, 414, 430 and 440 wide, iPad portrait and landscape, landscape phones and short windows, via Playwright journeys. Desktop and tablet are verified unchanged after each step.
 
 **Needs a real device** (Playwright can't reproduce these): Safari's address bar collapsing, keyboard overlap in chat and forms, swipe-to-dismiss feel, pinch-zoom on the garment canvas, and performance on an older iPhone.

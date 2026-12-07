@@ -148,7 +148,7 @@ export function Dashboard() {
   const sorted = useMemo(() => [...projects].sort((a, b) => b.updated_at.localeCompare(a.updated_at)), [projects]);
   const featured = sorted.find((p) => p.progress < 100 && p.flow_type === 'techpack') ?? sorted.find((p) => p.progress < 100) ?? null;
   const recent = sorted.filter((p) => p !== featured).slice(0, 3);
-  const isNew = !loading && projects.length === 0;
+  const isNew = !loading && projects.length === 0 && orders.length === 0;
   const firstName = user?.name?.split(' ')[0];
 
   const summary = [

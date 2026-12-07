@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Camera, Check, ChevronRight, CreditCard, Eye, LogOut, Receipt, Trash2, Users, X } from 'lucide-react';
+import { Bell, Camera, Check, ChevronLeft, ChevronRight, CreditCard, Eye, LogOut, MapPin, Receipt, Ruler, Shield, Trash2, User, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { getSupabase } from '../lib/supabaseClient';
@@ -19,6 +19,24 @@ const SECTIONS = [
   ['team', 'Team'],
   ['security', 'Account'],
 ] as const;
+
+/** Phones open Settings on this list; each row opens its own screen. */
+const OVERVIEW: Record<string, { icon: ReactNode; hint: string }> = {
+  profile: { icon: <User size={17} />, hint: 'Photo, name and brand' },
+  notifications: { icon: <Bell size={17} />, hint: 'What reaches you outside the Inbox' },
+  units: { icon: <Ruler size={17} />, hint: 'Measurements, currency and sizes' },
+  delivery: { icon: <MapPin size={17} />, hint: 'Your default delivery address' },
+  billing: { icon: <CreditCard size={17} />, hint: 'Payments, invoices and receipts' },
+  team: { icon: <Users size={17} />, hint: 'Who can see your projects' },
+  security: { icon: <Shield size={17} />, hint: 'Password and signing out' },
+};
+
+function usePhone() {
+  const q = '(max-width: 767px)';
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
+  useEffect(() => { const m = window.matchMedia(q); const on = () => setPhone(m.matches); m.addEventListener('change', on); return () => m.removeEventListener('change', on); }, []);
+  return phone;
+}
 
 const COUNTRIES: [string, string][] = [['UK', 'United Kingdom'], ['IE', 'Ireland'], ['US', 'United States'], ['CA', 'Canada'], ['AU', 'Australia'], ['EU', 'European Union (other)']];
 
@@ -61,6 +79,8 @@ export default function Settings() {
   const saved = (key: string) => savedKey === key;
   const [params, setParams] = useSearchParams();
   const tab = SECTIONS.find(([id]) => id === params.get('tab'))?.[0] ?? 'profile';
+  const phone = usePhone();
+  const overview = phone && !params.get('tab');
   const setTab = (id: string) => setParams((prev) => { const n = new URLSearchParams(prev); if (id === 'profile') n.delete('tab'); else n.set('tab', id); return n; }, { replace: true });
   const initials = (prefs.name || user?.name || prefs.email || 'C').split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join('');
   const pickAvatar = (file?: File) => {
@@ -80,16 +100,31 @@ export default function Settings() {
   return (
     <div className="cx-page st">
       <div className="st-wrap">
+        {phone && !overview && <Link to="/settings" className="st-back"><ChevronLeft size={16} aria-hidden="true" />Settings</Link>}
         <header className="st-head">
-          <h1 className="cx-title">Settings</h1>
+          <h1 className="cx-title">{phone && !overview ? SECTIONS.find(([id]) => id === tab)![1] : 'Settings'}</h1>
           <p className="cx-sub">Changes save as you go.</p>
         </header>
 
-        <nav className="st-tabs" role="tablist" aria-label="Settings sections">
-          {SECTIONS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
-        </nav>
+        {!phone && (
+          <nav className="st-tabs" role="tablist" aria-label="Settings sections">
+            {SECTIONS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+          </nav>
+        )}
 
-        {tab === 'profile' && <>
+        {overview && (
+          <nav className="st-overview" aria-label="Settings sections">
+            {SECTIONS.map(([id, label]) => (
+              <Link key={id} to={`/settings?tab=${id}`}>
+                <span className="st-ov-ic" aria-hidden="true">{OVERVIEW[id].icon}</span>
+                <span className="st-ov-txt"><b>{label}</b><small>{OVERVIEW[id].hint}</small></span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </Link>
+            ))}
+          </nav>
+        )}
+
+        {!overview && tab === 'profile' && <>
         <Section id="profile" title="Profile" saved={saved('profile')}>
           <div className="st-avatar-row">
             <AvatarPhoto src={prefs.avatar} initials={initials} onPick={pickAvatar}
@@ -114,19 +149,19 @@ export default function Settings() {
         </Section>
         </>}
 
-        {tab === 'notifications' && <Section id="notifications" title="Notifications" saved={saved('notifications')} note="Updates always show in your Inbox. Choose what else reaches you.">
+        {!overview && tab === 'notifications' && <Section id="notifications" title="Notifications" saved={saved('notifications')} note="Updates always show in your Inbox. Choose what else reaches you.">
           <Toggle title="Email" subtitle="Quotes, payments and order updates" checked={prefs.notifyEmail} onChange={(v) => commit({ ...prefs, notifyEmail: v }, 'notifications')} />
           <Toggle title="Text messages" subtitle="Shipping and production updates" checked={prefs.notifyText} onChange={(v) => commit({ ...prefs, notifyText: v }, 'notifications')} />
           <Toggle title="Product news" subtitle="New features and release notes" checked={prefs.notifyNews} onChange={(v) => commit({ ...prefs, notifyNews: v }, 'notifications')} />
         </Section>}
 
-        {tab === 'units' && <Section id="units" title="Units" saved={saved('units')} note="Used in size charts, tech packs and prices. Existing projects keep their own units.">
+        {!overview && tab === 'units' && <Section id="units" title="Units" saved={saved('units')} note="Used in size charts, tech packs and prices. Existing projects keep their own units.">
           <Choice label="Measurements" options={MEASUREMENT_OPTIONS.map((o) => [o, o])} value={prefs.measurement} onChange={(v) => commit({ ...prefs, measurement: v }, 'units')} />
           <Choice label="Size labels" options={SIZE_SYSTEM_OPTIONS.map((o) => [o, o])} value={prefs.sizeSystem} onChange={(v) => commit({ ...prefs, sizeSystem: v }, 'units')} />
           <Choice label="Currency" options={CURRENCY_OPTIONS.map((o) => [o, o])} value={prefs.currency} onChange={(v) => commit({ ...prefs, currency: v }, 'units')} />
         </Section>}
 
-        {tab === 'delivery' && <Section id="delivery" title="Default delivery address" saved={saved('delivery')} note="We fill this in for you when you place an order. You can still change it per order.">
+        {!overview && tab === 'delivery' && <Section id="delivery" title="Default delivery address" saved={saved('delivery')} note="We fill this in for you when you place an order. You can still change it per order.">
           <div className="fm-row">
             <Field label="First name" autoComplete="given-name" value={prefs.delivery.firstName} onChange={editAddress('firstName')} onBlur={persist('delivery')} />
             <Field label="Last name" autoComplete="family-name" value={prefs.delivery.lastName} onChange={editAddress('lastName')} onBlur={persist('delivery')} />
@@ -144,7 +179,7 @@ export default function Settings() {
           </div>
         </Section>}
 
-        {tab === 'billing' && <>
+        {!overview && tab === 'billing' && <>
           <BillingOverview />
           <Section id="payment-methods" title="Payment methods" note="Cards and other ways you pay for orders.">
             <div className="st-pay-empty">
@@ -164,7 +199,7 @@ export default function Settings() {
           <BillingHistory />
         </>}
 
-        {tab === 'team' && <Section id="team" title="Team" note="People who can see and edit your projects.">
+        {!overview && tab === 'team' && <Section id="team" title="Team" note="People who can see and edit your projects.">
           <div className="st-member">
             <span className="st-avatar st-avatar-sm">{prefs.avatar ? <img src={prefs.avatar} alt="" /> : initials}</span>
             <span><b>{prefs.name || user?.name || 'You'}</b><small>{user?.email ?? prefs.email ?? 'Not signed in'}</small></span>
@@ -173,7 +208,7 @@ export default function Settings() {
           <div className="st-soon"><Users size={16} aria-hidden="true" /><span><b>Inviting teammates is coming soon.</b> Until then, share a project from its menu, or <Link to="/support">ask us</Link> to add someone to your workspace.</span></div>
         </Section>}
 
-        {tab === 'security' && <Section id="security" title="Account">
+        {!overview && tab === 'security' && <Section id="security" title="Account">
           {isAuthenticated ? (
             <>
               <p className="st-line">Signed in as <b>{user?.email}</b></p>

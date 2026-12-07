@@ -60,7 +60,7 @@ export function Library() {
             <span className="sr-only">Search artwork</span>
             <input type="search" placeholder="Search artwork" value={query} onChange={(e) => setParams((prev) => { const next = new URLSearchParams(prev); if (e.target.value) next.set('q', e.target.value); else next.delete('q'); return next; }, { replace: true })} />
           </label>
-          <Link to={studio('new')} className="cx-btn cx-btn-dark"><Plus size={14} /> New artwork</Link>
+          <Link to={studio('new')} className="cx-btn cx-btn-dark cx-desk-only"><Plus size={14} /> New artwork</Link>
         </header>
         <div className="lb-filter" role="toolbar" aria-label="Show">
           <button type="button" aria-pressed={!brandOnly} onClick={() => setParams((prev) => { const next = new URLSearchParams(prev); next.delete('show'); return next; }, { replace: true })}>All</button>
@@ -72,8 +72,8 @@ export function Library() {
         ) : shown.length === 0 ? (
           <div className="pj-empty">
             <strong>{failed ? 'Artwork could not be loaded' : assets.length ? 'Nothing matches' : 'No saved artwork yet'}</strong>
-            <span>{failed ? 'This browser blocked local storage. Try again in a normal window.' : assets.length ? 'Try another search.' : 'Create a logo, print or graphic in Artwork Studio and save it to reuse it here.'}</span>
-            {!failed && <Link to={assets.length ? '/library' : studio('new')} className="cx-btn cx-btn-line cx-btn-sm">{assets.length ? 'Show all artwork' : 'Open Artwork Studio'}</Link>}
+            <span>{failed ? 'This browser blocked local storage. Try again in a normal window.' : assets.length ? 'Try another search.' : <>Create a logo, print or graphic in Artwork Studio and save it to reuse it here.<span className="cx-phone-only"> Artwork Studio opens on iPad or computer.</span></>}</span>
+            {!failed && <Link to={assets.length ? '/library' : studio('new')} className={`cx-btn cx-btn-line cx-btn-sm${assets.length ? '' : ' cx-desk-only'}`}>{assets.length ? 'Show all artwork' : 'Open Artwork Studio'}</Link>}
           </div>
         ) : (
           <div className="pj-grid lb-grid">

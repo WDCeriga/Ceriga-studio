@@ -393,3 +393,9 @@
   .bk-slot b { margin-top: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .bk-sa-pal i { animation: none; } .bk-band, .bk-add, .bk-start-card { transition: none; } }
+
+/* Asset Library: All / In Brand Kit */
+.lb-filter { display: inline-flex; align-self: flex-start; padding: 3px; gap: 2px; border-radius: 10px; background: var(--cx-tint); }
+.lb-filter button { height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font: 500 12.5px var(--cx-font); color: var(--cx-muted); cursor: pointer; white-space: nowrap; }
+.lb-filter button:hover { color: var(--cx-ink); }
+.lb-filter button[aria-pressed='true'] { background: #fff; color: var(--cx-ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }

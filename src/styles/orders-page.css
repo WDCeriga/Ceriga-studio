@@ -191,6 +191,8 @@
   .op-stat-ic { width: 30px; height: 30px; }
   .op-stat-txt b { font-size: 19px; }
   .op-stat-go { display: none; }
+  .op-stat-txt b { font-size: clamp(16px, 5vw, 19px); }
+  .op-stat-ic { display: none; }
   .op-kinds { margin: 0 -16px; padding: 0 16px; }
   .op-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; }
   .op-bar .op-search { display: none; }

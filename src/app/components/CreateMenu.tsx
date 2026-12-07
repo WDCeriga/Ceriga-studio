@@ -6,6 +6,7 @@ import presetTee from '../assets/home/tee-white.webp';
 import presetJogger from '../assets/home/jogger-sand.webp';
 import presetTank from '../assets/home/tank-ink.webp';
 import { currentAppScale } from '../lib/appScale';
+import { useSheet } from './Sheet';
 
 const BASES = [
   { id: 'hd-001', name: 'Hoodie', img: presetHoodie, h: 52, bg: 'var(--cx-tile-sage)' },
@@ -30,6 +31,9 @@ const PATHS = [
  */
 export function CreateMenu({ open, onClose, returnFocus, anchor }: { open: boolean; onClose: () => void; returnFocus?: HTMLElement | null; anchor?: HTMLElement | null }) {
   const panel = useRef<HTMLDivElement>(null);
+  // Phones: a real bottom sheet (swipe down to close, page behind stays put).
+  const phone = typeof window !== 'undefined' && window.innerWidth < 768;
+  useSheet(panel, open && phone, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -57,7 +61,7 @@ export function CreateMenu({ open, onClose, returnFocus, anchor }: { open: boole
     <>
       <button type="button" className="cx-create-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
       <div ref={panel} className="cx-create" style={placed} role="dialog" aria-modal="true" aria-label="New project" onClick={(event) => { if ((event.target as Element).closest('a')) onClose(); }}>
-        <span className="cx-create-grip" aria-hidden="true" />
+        <span className="cx-create-grip" data-sheet-grab aria-hidden="true" />
         <div className="cx-create-head cx-desk-only">
           <h2 id="cx-create-title">Start a garment</h2>
           <Link to="/create/garment" className="cx-create-more">All garments</Link>
@@ -71,7 +75,7 @@ export function CreateMenu({ open, onClose, returnFocus, anchor }: { open: boole
           ))}
         </div>
         <p className="cx-create-label cx-desk-only">Or start from</p>
-        <div className="cx-create-head cx-phone-only"><h2>Start a tech pack</h2></div>
+        <div className="cx-create-head cx-phone-only" data-sheet-grab><h2>Start a tech pack</h2></div>
         <div className="cx-create-paths">
           {PATHS.map((path) => (
             <Link key={path.to} to={path.to} className={path.phone ? 'cx-create-path' : 'cx-create-path cx-desk-only'}>

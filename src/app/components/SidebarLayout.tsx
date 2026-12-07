@@ -1,8 +1,9 @@
 import { RouteLoading } from './RouteLoading';
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Menu, Plus, LogOut, Search, ChevronDown, ChevronRight, PanelLeft, User, CreditCard, Settings as SettingsIcon, BookOpen, CircleHelp, AlertCircle } from 'lucide-react';
+import { Plus, LogOut, Search, ChevronDown, ChevronRight, PanelLeft, User, CreditCard, Settings as SettingsIcon, BookOpen, CircleHelp, AlertCircle } from 'lucide-react';
 import { CommandPalette } from './CommandPalette';
+import { Sheet } from './Sheet';
 import { CreateMenu } from './CreateMenu';
 import { BuilderTooltips } from './builder/shell/BuilderTooltips';
 import { useBrandKit } from '../lib/brandKit';
@@ -100,6 +101,42 @@ function activeChild(children: Child[], pathname: string, search: string): Child
  * The account card opens a menu with everything that does not need a place in the sidebar:
  * profile, billing, settings, resources, help and log out. Anything waiting on you is shown first.
  */
+/**
+ * Phones: everything the tab bar doesn't hold, in one sheet opened from the profile photo in the top bar.
+ * Grouped as Workspace, Learn and support, and Account.
+ */
+function AccountSheet({ open, onClose, trigger, name, email, avatar, waiting, onChat, onLogout }: {
+  open: boolean; onClose: () => void; trigger: HTMLElement | null; name: string; email?: string; avatar: ReactNode; waiting: number; onChat: () => void; onLogout: () => void;
+}) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Account" returnFocus={trigger} className="cx-acct">
+      <Link to="/settings?tab=profile" className="cx-acct-me" onClick={onClose}>
+        <span className="cx-avatar">{avatar}</span>
+        <span className="cx-pm-who"><b>{name}</b><small>{email ?? 'Not signed in'}</small></span>
+        <ChevronRight size={16} aria-hidden="true" />
+      </Link>
+      {waiting > 0 && <Link to="/orders?status=you" className="cx-acct-alert" onClick={onClose}><AlertCircle size={16} aria-hidden="true" />{waiting === 1 ? '1 order is waiting on you' : `${waiting} orders are waiting on you`}<ChevronRight size={16} aria-hidden="true" /></Link>}
+      <p className="cx-acct-h">Workspace</p>
+      <div className="cx-acct-group">
+        <Link to="/brand" onClick={onClose}>{Icons.brand}<span>Brand Kit</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link to="/library" onClick={onClose}>{Icons.library}<span>Asset Library</span><ChevronRight size={16} aria-hidden="true" /></Link>
+      </div>
+      <p className="cx-acct-h">Learn and support</p>
+      <div className="cx-acct-group">
+        <Link to="/resources" onClick={onClose}><BookOpen size={16} aria-hidden="true" /><span>Resources</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link to="/help" onClick={onClose}><CircleHelp size={16} aria-hidden="true" /><span>Help</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <button type="button" onClick={() => { onClose(); onChat(); }}>{Icons.chat}<span>Chat with us</span><ChevronRight size={16} aria-hidden="true" /></button>
+      </div>
+      <p className="cx-acct-h">Account</p>
+      <div className="cx-acct-group">
+        <Link to="/settings" onClick={onClose}><SettingsIcon size={16} aria-hidden="true" /><span>Settings</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link to="/settings?tab=billing" onClick={onClose}><CreditCard size={16} aria-hidden="true" /><span>Billing</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <button type="button" className="cx-acct-out" onClick={() => { onClose(); onLogout(); }}><LogOut size={16} aria-hidden="true" /><span>Log out</span></button>
+      </div>
+    </Sheet>
+  );
+}
+
 function ProfileMenu({ name, sub, email, avatar, waiting, current, onLogout }: {
   name: string; sub: string; email?: string; avatar: ReactNode; waiting: number;
   current: (path: string) => 'page' | undefined; onLogout: () => void;
@@ -173,7 +210,10 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   const orders = useUserOrders();
   const waiting = ordersNeedingYou(orders).length;
 
+  // Phones: the account sheet, opened from the profile photo in the top bar.
   const [drawer, setDrawer] = useState(false);
+  const accountTrigger = useRef<HTMLButtonElement>(null);
+  const closeAccount = useCallback(() => setDrawer(false), []);
   const [searching, setSearching] = useState(false);
   const [chatting, setChatting] = useState(false);
   const avatar = useMemo(() => loadPrefs(user).avatar, [user, location.pathname]);
@@ -251,13 +291,19 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
         <button type="button" className="cx-icon-btn" onClick={() => setSearching(true)} aria-label="Search">
           <Search size={18} strokeWidth={1.8} />
         </button>
-        <button type="button" className="cx-icon-btn" onClick={() => setDrawer(true)} aria-label="Open menu" aria-expanded={drawer}>
-          <Menu size={19} strokeWidth={1.8} />
+        <button ref={accountTrigger} type="button" className="cx-top-me" onClick={() => setDrawer(true)} aria-label="Account and more" aria-haspopup="dialog" aria-expanded={drawer}>
+          <span className="cx-avatar">{avatar ? <img src={avatar} alt="" /> : initials(user?.name ?? '')}</span>
+          {waiting > 0 && <i className="cx-top-dot" aria-hidden="true" />}
         </button>
       </header>
-      {drawer && <button type="button" className="cx-scrim" aria-label="Close menu" onClick={() => setDrawer(false)} />}
+      <AccountSheet
+        open={drawer} onClose={closeAccount} trigger={accountTrigger.current}
+        name={user?.name ?? 'Your brand'} email={user?.email}
+        avatar={avatar ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }} /> : initials(user?.name ?? '')}
+        waiting={waiting} onChat={() => setChatting(true)} onLogout={handleLogout}
+      />
 
-      <nav aria-label="Main" className="cx-side" data-open={drawer}>
+      <nav aria-label="Main" className="cx-side">
         <div className="cx-side-top">
           <Link to="/dashboard" className="cx-brand" aria-label="Ceriga home">
             <span className="cx-wordmark">CERIGA<i>.</i></span>

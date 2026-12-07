@@ -126,3 +126,12 @@
   .pj-more { width: 36px; height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { .pj *, .pj-skel { transition: none !important; animation: none !important; } }
+
+/* Phones: the toolbar fits the screen (grid view only), search spans the width. */
+@media (max-width: 640px) {
+  .pj-bar, .pj-tools { min-width: 0; max-width: 100%; }
+  .pj-tools .pj-select { flex: 1 1 0; min-width: 0; width: 0; }
+  .pj-view { display: none; }
+  .pj-head .pj-search { flex: 1 1 100%; width: auto; }
+}
+@media (max-width: 640px) { .pj-bar .pj-kinds { flex: none; width: calc(100% + 32px); box-sizing: border-box; } }

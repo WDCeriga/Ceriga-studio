@@ -629,3 +629,47 @@ button.cx-me[aria-expanded='true'] .cx-me-chev { transform: rotate(180deg); }
    so the page zoom steps aside while one is on screen. */
 html[data-app-scaled] { zoom: var(--app-scale, 1); }
 html[data-app-scaled]:has(.ceriga-builder-shell) { zoom: 1; }
+
+/* ---------- Bottom sheet (phones) ---------- */
+.cx-sheet-scrim { position: fixed; inset: 0; z-index: 80; border: 0; background: rgba(0,0,0,.3); animation: cx-fade .2s ease-out; }
+.cx-sheet {
+  position: fixed; z-index: 81; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; max-height: 92dvh; box-sizing: border-box;
+  background: #fff; border-radius: 20px 20px 0 0; box-shadow: 0 -8px 40px -12px rgba(0,0,0,.25);
+  transition: transform .2s cubic-bezier(.2,.8,.2,1); animation: cx-sheet-up .26s cubic-bezier(.2,.8,.2,1); touch-action: pan-y;
+}
+@keyframes cx-sheet-up { from { transform: translateY(100%); } }
+@keyframes cx-fade { from { opacity: 0; } }
+.cx-sheet-top { flex: none; padding: 8px 16px 4px; cursor: grab; touch-action: none; }
+.cx-sheet-grip { display: block; width: 36px; height: 5px; margin: 0 auto 8px; border-radius: 3px; background: #d6d5d0; }
+.cx-sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; }
+.cx-sheet-head h2 { margin: 0; font: 600 17px/1.2 var(--cx-font); letter-spacing: -.01em; }
+.cx-sheet-x { display: grid; place-items: center; width: 36px; height: 36px; margin-right: -6px; border: 0; border-radius: 50%; background: var(--cx-tint); color: var(--cx-ink-2, #3a3a37); cursor: pointer; }
+.cx-sheet-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+
+/* Account sheet: grouped lists, 48px rows */
+.cx-acct-me { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: var(--cx-tint); color: var(--cx-ink); }
+.cx-acct-me .cx-avatar { width: 44px; height: 44px; font-size: 15px; }
+.cx-acct-me .cx-pm-who b { font-size: 15px; }
+.cx-acct-me .cx-pm-who small { font-size: 12.5px; }
+.cx-acct-me > svg, .cx-acct-group > * > svg:last-child, .cx-acct-alert > svg:last-child { flex: none; color: #b0afaa; }
+.cx-acct-alert { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 0 12px; min-height: 48px; border-radius: 14px; background: #fdeceb; font: 500 14px var(--cx-font); color: #b4231d; }
+.cx-acct-alert > span, .cx-acct-alert { flex: 1; }
+.cx-acct-h { margin: 22px 4px 8px; font: 500 12.5px var(--cx-font); color: var(--cx-muted); }
+.cx-acct-group { display: flex; flex-direction: column; border-radius: 14px; background: var(--cx-tint); overflow: hidden; }
+.cx-acct-group > a, .cx-acct-group > button {
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 14px; border: 0; background: transparent;
+  font: 400 15px var(--cx-font); color: var(--cx-ink); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.cx-acct-group > * + *::before { content: ''; position: absolute; left: 44px; right: 0; top: 0; height: 1px; background: rgba(0,0,0,.07); }
+.cx-acct-group > * > svg:first-child { flex: none; width: 18px; height: 18px; color: var(--cx-ink-2, #3a3a37); }
+.cx-acct-group > * > span { flex: 1; }
+.cx-acct-group > *:active { background: rgba(0,0,0,.05); }
+.cx-acct-group > .cx-acct-out, .cx-acct-group > .cx-acct-out svg { color: #b4231d !important; }
+
+/* Top bar profile photo */
+.cx-top-me { position: relative; display: grid; place-items: center; width: 40px; height: 40px; margin-left: 2px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cx-top-me .cx-avatar { width: 30px; height: 30px; font-size: 11.5px; overflow: hidden; }
+.cx-top-me .cx-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.cx-top-dot { position: absolute; top: 6px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--cx-red); box-shadow: 0 0 0 2px #fff; }
+@media (max-width: 767px) { .cx-side { display: none; } }
+@media (prefers-reduced-motion: reduce) { .cx-sheet, .cx-sheet-scrim { animation: none; transition: none; } }
