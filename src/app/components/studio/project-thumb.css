@@ -8,3 +8,5 @@ a:hover .pt-flip .pt-alt, button:hover .pt-flip .pt-alt, .pt-flip:hover .pt-alt,
 a:hover .pt-flip[data-armed] > .pt-face:first-child, button:hover .pt-flip[data-armed] > .pt-face:first-child, .pt-flip[data-armed]:hover > .pt-face:first-child, a:focus-visible .pt-flip[data-armed] > .pt-face:first-child { opacity: 0; transform: scale(.98); }
 @media (hover: none) { .pt-alt { display: none; } }
 @media (prefers-reduced-motion: reduce) { .pt-face { transition: opacity .15s linear; transform: none !important; } }
+.pt-fallback { display: grid; place-items: center; width: 100%; height: 100%; color: #8a8984; }
+.pt-fallback svg { width: 60%; height: 60%; }

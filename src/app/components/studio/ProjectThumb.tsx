@@ -1,5 +1,6 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ProjectGarmentPreview } from './ProjectGarmentPreview';
+import { GarmentFlatIcon } from './GarmentFlatIcon';
 import { packagingTemplate, type PackagingState } from '../../data/packaging';
 import { garmentLabel } from '../../lib/appOverview';
 import type { ProjectListItem } from '../../lib/projectsDb';
@@ -11,7 +12,19 @@ const ProjectPackagingPreview = lazy(() => import('./ProjectPackagingPreview').t
 type Item = Pick<ProjectListItem, 'flow_type' | 'garment_type' | 'state'> & { product_id?: string };
 
 /** Packaging projects show the packaging itself; everything else shows the garment. */
+/** One project's picture failing (an odd or old saved state) must never take the page down with it: show a plain flat instead. */
+class ThumbBoundary extends Component<{ type: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: unknown) { console.warn('Project preview could not be drawn', error); }
+  render() { return this.state.failed ? <span className="pt-fallback"><GarmentFlatIcon type={this.props.type} /></span> : this.props.children; }
+}
+
 export function ProjectThumb({ project }: { project: Item }) {
+  return <ThumbBoundary type={project.garment_type ?? 'tshirt'}><ProjectThumbInner project={project} /></ThumbBoundary>;
+}
+
+function ProjectThumbInner({ project }: { project: Item }) {
   if (project.product_id === 'labels') return <Suspense fallback={null}><ProjectLabelsPreview state={project.state} /></Suspense>;
   if (project.flow_type === 'packaging') return <Suspense fallback={null}><ProjectPackagingPreview state={project.state} /></Suspense>;
   return <GarmentThumb project={project} />;

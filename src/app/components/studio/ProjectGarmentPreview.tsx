@@ -104,11 +104,16 @@ export function ProjectGarmentPreview({
   const preview = useMemo(() => {
     const raw = (state ?? {}) as ProjectPreviewState & { importedGarment?: ImportedGarment };
     if (!raw.importedGarment) return raw;
-    if (raw.importedGarment.constructionVersion !== 2) { const { importedGarment: _drop, ...rest } = raw; return rest as ProjectPreviewState; }
-    return { ...raw, importedGarment: normalizeImportedGarment(raw.importedGarment) };
+    const { importedGarment: _drop, ...rest } = raw;
+    if (raw.importedGarment.constructionVersion !== 2) return rest as ProjectPreviewState;
+    // An upload saved part-way, or by an older version, may not normalise: show the plain garment rather than fail.
+    try {
+      const garment = normalizeImportedGarment(raw.importedGarment);
+      return garment?.manifest ? { ...raw, importedGarment: garment } : (rest as ProjectPreviewState);
+    } catch { return rest as ProjectPreviewState; }
   }, [state]) as ProjectPreviewState & { importedGarment?: ImportedGarment };
   const imported = preview.importedGarment;
-  const type = asGarmentType(imported ? imported.manifest.garmentType : preview.garmentType, garmentType);
+  const type = asGarmentType(imported?.manifest?.garmentType ?? preview.garmentType, garmentType);
   const color = preview.colors?.[0]?.hex || '#5C7FB6';
 
   const svgType = resolveProductSvgType(type, imported ? undefined : preview.svgPack) ?? (imported ? 'tshirt' : null);
