@@ -20,6 +20,7 @@ import { UseInProject } from '../components/brand/UseInProject';
 import type { GarmentLabel } from '../data/garmentLabels';
 import type { PackagingState } from '../data/packaging';
 import '../../styles/brand.css';
+import { friendlyError } from '../lib/friendlyError';
 
 const LabelThumbs = lazy(() => import('../components/brand/LabelThumbs'));
 
@@ -106,7 +107,7 @@ function Art({ src, alt = '', className = 'bk-img' }: { src?: string; alt?: stri
 function Tee({ fill, children }: { fill: string; children: ReactNode }) {
   return (
     <span className="bk-tee">
-      <svg viewBox="0 0 200 200" aria-hidden="true"><path d="M62 26 30 44 14 86l26 12 10-20v104h100V78l10 20 26-12-16-42-32-18c-6 14-20 22-38 22S68 40 62 26Z" fill={fill} stroke="rgba(0,0,0,.12)" /></svg>
+      <svg viewBox="0 0 120 120" aria-hidden="true"><g stroke="rgba(0,0,0,.16)" strokeWidth=".8" strokeLinejoin="round"><path d="M47 14 Q60 19 73 14 L92 20 L112 42 L101 53 L90 43 L90 104 Q60 107 30 104 L30 43 L19 53 L8 42 L28 20 Z" fill={fill} /><path d="M47 14 Q60 31 73 14 Q60 19 47 14 Z" fill={fill} /><path d="M50 15.5 Q60 27 70 15.5 M30 43 Q31 32 28 20 M90 43 Q89 32 92 20" fill="none" /></g></svg>
       <span className="bk-tee-print">{children}</span>
     </span>
   );
@@ -144,7 +145,7 @@ function AddAsset({ label, assets, userId, onAdd, onUploaded, kind, trigger }: {
     if (!file) return;
     setBusy(true);
     try { const a = await imageToAsset(file, userId); onUploaded(a); onAdd(a); setOpen(false); }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'That image could not be added.'); }
+    catch (error) { toast.error(friendlyError(error, 'That image could not be added.')); }
     finally { setBusy(false); }
   };
   const list = (assets ?? []).filter((a) => a.name.toLowerCase().includes(q.trim().toLowerCase()));
@@ -193,7 +194,7 @@ function LogoDrawer({ kit, item, assets, userId, primaryHex, usage, onClose, pat
   const bg = ground === 'garment' ? primaryHex : groundStyle(ground, primaryHex);
   const shown = (ground === 'dark' || ground === 'brand' || ground === 'garment') && reversed ? reversed : asset;
   const low = !reversed && info?.ink && bg && contrast(info.ink, bg) < 1.6;
-  const replaceFile = async (file?: File) => { if (!file) return; try { const a = await imageToAsset(file, userId); onUploaded(a); patch({ assetId: a.id, name: item.name || a.name }); toast.success('Logo replaced. The old file stays in your Asset Library.'); } catch (e) { toast.error(e instanceof Error ? e.message : 'That image could not be used.'); } };
+  const replaceFile = async (file?: File) => { if (!file) return; try { const a = await imageToAsset(file, userId); onUploaded(a); patch({ assetId: a.id, name: item.name || a.name }); toast.success('Logo replaced. The old file stays in your Asset Library.'); } catch (e) { toast.error(friendlyError(e, 'This image can’t be used here. Upload a PNG, JPG or SVG.')); } };
   return (
     <Drawer open onOpenChange={(o) => { if (!o) onClose(); }} title={item.name || 'Logo'} sub={`${nameOf(LOGO_ROLES, item.role) || 'Logo'} · version ${item.version} · saved automatically`}
       footer={<><button type="button" className="bx-btn bx-btn-line bx-btn-danger" onClick={() => { remove(); onClose(); }}><Trash2 size={13} /> Remove from kit</button><span className="bx-grow" /><button type="button" className="bx-btn bx-btn-dark" onClick={onClose}>Done</button></>}>
@@ -589,7 +590,7 @@ export function BrandKit() {
   const labelsTile = (
     <div className="bk-tile bk-labels">
       <TileHead title="Labels" count={labelSets.length}>
-        <ProjectPicker label="Add a label set" list={savedLabels.filter((p) => !labelSets.some((l) => l.data.projectId === p.id))} empty="No saved label sets yet." newHref="/create/new/labels" onPick={(id) => pinProject('label', id)} />
+        <ProjectPicker label="Add a label set" list={savedLabels.filter((p) => !labelSets.some((l) => l.data.projectId === p.id))} empty="No label sets yet. Design one and it can be added here." newHref="/create/new/labels" onPick={(id) => pinProject('label', id)} />
       </TileHead>
       {labelSets.length === 0 ? <p className="bk-tile-empty">Save a label set in Labels Studio, then add it here. Builders can copy it into any garment.</p> : labelSets.map((l) => {
         const st = linked.get(l.data.projectId ?? '');
@@ -608,7 +609,7 @@ export function BrandKit() {
   const packTile = (
     <div className="bk-tile bk-pack">
       <TileHead title="Packaging" count={packs.length}>
-        <ProjectPicker label="Add packaging" list={savedPacks.filter((p) => !packs.some((x) => x.data.projectId === p.id))} empty="No saved packaging yet." newHref="/create/new/packaging" onPick={(id) => pinProject('packaging', id)} />
+        <ProjectPicker label="Add packaging" list={savedPacks.filter((p) => !packs.some((x) => x.data.projectId === p.id))} empty="No packaging yet. Design some and it can be added here." newHref="/create/new/packaging" onPick={(id) => pinProject('packaging', id)} />
       </TileHead>
       {packs.length === 0 ? <p className="bk-tile-empty">Save a mailer, box or polybag in Packaging, then add it here as a template.</p> : (
         <div className="bk-pack-grid">
@@ -652,7 +653,7 @@ export function BrandKit() {
         return (
           <section className="bk-detail">
             <TileHead title="Logos" count={logos.length}>{logoAdd(<button type="button" className="cx-btn cx-btn-dark cx-btn-sm"><Plus size={13} /> Add logo</button>)}</TileHead>
-            {logos.length === 0 ? <p className="bx-muted">No logos yet.</p> : (
+            {logos.length === 0 ? <p className="bx-muted">Add your logo to use it in every Builder.</p> : (
               <div className="bk-dgrid">
                 {logos.map((l) => (
                   <button key={l.id} type="button" className="bk-dcard" onClick={() => setLogoOpen(l.id)}>
@@ -668,7 +669,7 @@ export function BrandKit() {
         return (
           <section className="bk-detail">
             <TileHead title="Colours" count={colours.length}>{colourAdd(<button type="button" className="cx-btn cx-btn-dark cx-btn-sm"><Plus size={13} /> Add colour</button>)}</TileHead>
-            {colours.length === 0 ? <p className="bx-muted">No colours yet.</p> : <>
+            {colours.length === 0 ? <p className="bx-muted">Add your brand colours to find them first in every colour picker.</p> : <>
               <p className="bk-hint">Drag to reorder. Your palette shows in this order in every Builder.</p>
               <ol className="bk-clist">
                 {colours.map((c, i) => (
@@ -693,7 +694,7 @@ export function BrandKit() {
         return (
           <section className="bk-detail">
             <TileHead title="Artwork" count={art.length}>{artAdd(<button type="button" className="cx-btn cx-btn-dark cx-btn-sm"><Plus size={13} /> Add artwork</button>)}</TileHead>
-            {art.length === 0 ? <p className="bx-muted">No artwork yet.</p> : <div className="bk-art-grid bk-art-all">{art.map((a) => <ArtCell key={a.id} item={a} asset={assetById.get(a.assetId ?? '')} onToggle={() => toggleArt(a)} onRemove={() => removeItem(a.id)} />)}</div>}
+            {art.length === 0 ? <p className="bx-muted">Pin artwork you reuse often, like a crest or slogan.</p> : <div className="bk-art-grid bk-art-all">{art.map((a) => <ArtCell key={a.id} item={a} asset={assetById.get(a.assetId ?? '')} onToggle={() => toggleArt(a)} onRemove={() => removeItem(a.id)} />)}</div>}
           </section>
         );
       case 'labels': return <section className="bk-detail bk-grid-1">{labelsTile}</section>;

@@ -1,0 +1,10 @@
+/* Project card garment: front by default, a second look (upload or back) on hover. */
+.pt-flip { position: absolute; inset: 0; display: block; }
+.pt-face { position: absolute; inset: 0; display: block; transition: opacity .28s ease-out, transform .35s cubic-bezier(.2, .8, .2, 1); }
+.pt-alt { opacity: 0; transform: scale(.98); pointer-events: none; }
+.pt-alt > img { position: absolute; inset: 8%; width: 84%; height: 84%; object-fit: contain; border-radius: 8px; }
+.pt-tag { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, .92); box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 2px 6px -2px rgba(0, 0, 0, .12); font: 500 11px/1.4 Inter, system-ui, sans-serif; color: #1f1f1d; white-space: nowrap; }
+a:hover .pt-flip .pt-alt, button:hover .pt-flip .pt-alt, .pt-flip:hover .pt-alt, a:focus-visible .pt-flip .pt-alt { opacity: 1; transform: none; }
+a:hover .pt-flip[data-armed] > .pt-face:first-child, button:hover .pt-flip[data-armed] > .pt-face:first-child, .pt-flip[data-armed]:hover > .pt-face:first-child, a:focus-visible .pt-flip[data-armed] > .pt-face:first-child { opacity: 0; transform: scale(.98); }
+@media (hover: none) { .pt-alt { display: none; } }
+@media (prefers-reduced-motion: reduce) { .pt-face { transition: opacity .15s linear; transform: none !important; } }

@@ -16,7 +16,8 @@ const QUICK_LINKS = [
 export default function Resources() {
   const [params, setParams] = useSearchParams();
   const cat = GUIDE_CATEGORIES.find((c) => c === params.get('c')) ?? null;
-  const [open, setOpen] = useState<Guide | null>(null);
+  // ?guide=<id> opens that guide straight away (used by "Learn more" links in the Builders).
+  const [open, setOpen] = useState<Guide | null>(() => GUIDES.find((g) => g.id === params.get('guide')) ?? null);
   const featured = GUIDES.find((g) => g.id === 'getting-started')!;
   const list = useMemo(() => GUIDES.filter((g) => !cat || g.category === cat), [cat]);
   const setCat = (c: GuideCategory | null) => setParams((prev) => { const n = new URLSearchParams(prev); if (c) n.set('c', c); else n.delete('c'); return n; }, { replace: true });

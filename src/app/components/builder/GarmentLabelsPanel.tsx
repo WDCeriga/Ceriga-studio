@@ -5,6 +5,7 @@ import {renderSurfaceViewToSvg} from './ArtworkSurfaceSvg';
 import { CARE_OPTIONS, DEFAULT_REGION_TRANSFORM, LABEL_CATEGORIES, LABEL_FOLDS, LABEL_FONTS, LABEL_METHODS, LABEL_POSITIONS, LABEL_PRESETS, LABEL_REGIONS, LABEL_SHAPES, LABEL_SIZE_VERTICAL, applyLabelPreset, createGarmentLabel, labelPositions, labelSpecification, labelWarnings, normalizeLabel, unfoldedLabelSize, type CareCategory, type GarmentLabel, type LabelCategory, type LabelRegion, type LabelRegionTransform } from '../../data/garmentLabels';
 import { LabelArtwork, labelLayout, loadLabelFont } from './LabelArtwork';
 import { LABEL_BLOCKS, LABEL_HIERARCHIES, MANUFACTURER_CARE_NOTE, applyLabelHierarchy, labelBlocks, labelExportFaces, switchTagFace, type LabelBlock, type LabelBlockKey } from '../../data/garmentLabels';
+import { friendlyError } from '../../lib/friendlyError';
 
 const fieldClass = 'w-full min-w-0 rounded border border-white/15 bg-[#171717] px-2 py-2 text-xs text-white [color-scheme:dark]';
 function Field({ title, children }: { title: string; children: ReactNode }) {
@@ -158,7 +159,7 @@ export function GarmentLabelsPanel({ labels, selectedId, onSelect, onChange, lay
           if (label.id !== id) return label;
           return normalizeLabel({ ...label, ...(!font ? patch : {}), blocks: labelBlocks(label).map(block => block.key === (font ? targetBlock : 'brand') ? { ...block, ...(font ? { font: patch.font!, fontData: patch.fontData } : { enabled: true }) } : block) });
         })); setError('');
-      } catch (cause) { setError(cause instanceof Error ? cause.message : 'Upload failed'); }
+      } catch (cause) { setError(friendlyError(cause, 'The upload didn’t finish. Check your connection and try again.')); }
     }; input.click();
   };
   const layout = selected ? labelLayout(selected) : null;

@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Camera, Check, ChevronRight, LogOut, Users } from 'lucide-react';
+import { Camera, Check, ChevronRight, CreditCard, Eye, LogOut, Receipt, Trash2, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { getSupabase } from '../lib/supabaseClient';
-import type { OrderDelivery } from '../data/userOrders';
+import { useUserOrders, type OrderDelivery, type UserOrder } from '../data/userOrders';
+import { euro } from '../lib/appOverview';
 import { CURRENCY_OPTIONS, LANGUAGE_OPTIONS, MEASUREMENT_OPTIONS, SIZE_SYSTEM_OPTIONS, loadPrefs, savePrefs, type Prefs } from '../lib/settings';
 import '../../styles/orders.css';
 import '../../styles/settings.css';
@@ -91,10 +92,10 @@ export default function Settings() {
         {tab === 'profile' && <>
         <Section id="profile" title="Profile" saved={saved('profile')}>
           <div className="st-avatar-row">
-            <span className="st-avatar">{prefs.avatar ? <img src={prefs.avatar} alt="" /> : initials}</span>
+            <AvatarPhoto src={prefs.avatar} initials={initials} onPick={pickAvatar}
+              onDelete={() => { const before = prefs.avatar; commit({ ...prefs, avatar: undefined }, 'profile'); toast('Photo deleted', { action: { label: 'Undo', onClick: () => commit({ ...prefs, avatar: before }, 'profile') } }); }} />
             <div>
-              <label className="cx-btn cx-btn-line cx-btn-sm st-upload"><Camera size={13} aria-hidden="true" /> {prefs.avatar ? 'Change photo' : 'Upload photo'}<input type="file" accept="image/*" className="sr-only" onChange={(e) => { pickAvatar(e.target.files?.[0]); e.target.value = ''; }} /></label>
-              {prefs.avatar && <button type="button" className="st-link st-remove" onClick={() => commit({ ...prefs, avatar: undefined }, 'profile')}>Remove</button>}
+              <label className="cx-btn cx-btn-line cx-btn-sm st-upload"><Camera size={13} aria-hidden="true" /> {prefs.avatar ? 'Replace photo' : 'Upload photo'}<input type="file" accept="image/*" className="sr-only" onChange={(e) => { pickAvatar(e.target.files?.[0]); e.target.value = ''; }} /></label>
               <p className="st-line">Square images work best. Saved on this device.</p>
             </div>
           </div>
@@ -143,15 +144,25 @@ export default function Settings() {
           </div>
         </Section>}
 
-        {tab === 'billing' && <Section id="billing" title="Billing details" saved={saved('billing')} note="Printed on your receipts.">
+        {tab === 'billing' && <>
+          <BillingOverview />
+          <Section id="payment-methods" title="Payment methods" note="Cards and other ways you pay for orders.">
+            <div className="st-pay-empty">
+              <span className="st-pay-ic"><CreditCard size={18} aria-hidden="true" /></span>
+              <span><b>No saved payment methods</b><small>Checkout is in test mode, so no card is stored yet. Cards you save at checkout will show here, and you can set one as the default.</small></span>
+              <button type="button" className="cx-btn cx-btn-line cx-btn-sm" disabled title="Available when live payments are switched on">Add card</button>
+            </div>
+          </Section>
+          <Section id="billing" title="Billing details" saved={saved('billing')} note="Printed on your receipts.">
           <div className="fm-row">
             <Field label="Company name" optional autoComplete="organization" value={prefs.billingCompany} onChange={edit('billingCompany')} onBlur={persist('billing')} />
             <Field label="VAT number" optional value={prefs.billingVat} onChange={edit('billingVat')} onBlur={persist('billing')} />
           </div>
           <Field label="Billing email" optional type="email" value={prefs.billingEmail} onChange={edit('billingEmail')} onBlur={persist('billing')} />
           <Field label="Billing address" optional multiline value={prefs.billingAddress} onChange={edit('billingAddress')} onBlur={persist('billing')} />
-          <Link to="/orders/billing" className="st-link">Payments and receipts <ChevronRight size={14} aria-hidden="true" /></Link>
-        </Section>}
+          </Section>
+          <BillingHistory />
+        </>}
 
         {tab === 'team' && <Section id="team" title="Team" note="People who can see and edit your projects.">
           <div className="st-member">
@@ -182,6 +193,43 @@ export default function Settings() {
         </Section>}
       </div>
     </div>
+  );
+}
+
+const paidOf = (o: UserOrder) => (o.paidAmountCents != null ? o.paidAmountCents / 100 : null);
+
+/** Real totals from your orders: what you have paid, how many receipts, and what is waiting for payment. */
+function BillingOverview() {
+  const orders = useUserOrders();
+  const paid = orders.filter((o) => paidOf(o) != null);
+  const due = orders.filter((o) => o.status === 'awaiting_payment' || o.status === 'priced');
+  const total = paid.reduce((n, o) => n + (paidOf(o) ?? 0), 0);
+  return (
+    <section className="st-section st-bill" aria-label="Billing overview">
+      <div className="st-bill-stats">
+        <div><small>Paid in total</small><b>{euro(total)}</b></div>
+        <div><small>Receipts</small><b>{paid.length}</b></div>
+        <div><small>Waiting for payment</small><b>{due.length}</b>{due.length > 0 && <Link to="/orders" className="st-link">Review <ChevronRight size={13} aria-hidden="true" /></Link>}</div>
+      </div>
+    </section>
+  );
+}
+
+/** The latest receipts, with the full history one click away. */
+function BillingHistory() {
+  const paid = useUserOrders().filter((o) => paidOf(o) != null).slice(0, 4);
+  return (
+    <section className="st-section" aria-labelledby="bill-hist-h">
+      <div className="st-section-head"><h2 id="bill-hist-h">Recent payments</h2></div>
+      {paid.length === 0 ? <p className="st-note">No payments yet. Receipts appear here after you pay for an order.</p> : (
+        <ul className="st-receipts">
+          {paid.map((o) => (
+            <li key={o.id}><span className="st-pay-ic"><Receipt size={15} aria-hidden="true" /></span><span><b>{o.productName}</b><small>{o.orderDate} · {o.id.toUpperCase()}</small></span><em>{euro(paidOf(o) ?? 0)}</em></li>
+          ))}
+        </ul>
+      )}
+      <Link to="/orders/billing" className="st-link">All payments and receipts <ChevronRight size={14} aria-hidden="true" /></Link>
+    </section>
   );
 }
 
@@ -237,6 +285,59 @@ function Toggle({ title, subtitle, checked, onChange }: { title: string; subtitl
         <small>{subtitle}</small>
       </label>
       <button id={id} type="button" role="switch" aria-checked={checked} className="st-switch" onClick={() => onChange(!checked)}><i /></button>
+    </div>
+  );
+}
+
+/** The profile photo. With a photo, clicking it offers Replace, View and Delete; without one it opens the file picker. */
+function AvatarPhoto({ src, initials, onPick, onDelete }: { src?: string; initials: string; onPick: (file?: File) => void; onDelete: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [viewing, setViewing] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const menuId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => {
+      const items = [...(wrap.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]') ?? [])];
+      if (e.key === 'Escape') { setOpen(false); trigger.current?.focus(); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const i = items.indexOf(document.activeElement as HTMLButtonElement); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); }
+    };
+    document.addEventListener('pointerdown', outside); document.addEventListener('keydown', key);
+    wrap.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', key); };
+  }, [open]);
+  useEffect(() => {
+    if (!viewing) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setViewing(false); trigger.current?.focus(); } };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [viewing]);
+  const act = (fn: () => void) => () => { setOpen(false); fn(); };
+  return (
+    <div className="st-photo" ref={wrap}>
+      <button ref={trigger} type="button" className="st-avatar st-avatar-btn" aria-label={src ? 'Profile photo options' : 'Upload a profile photo'}
+        aria-haspopup={src ? 'menu' : undefined} aria-expanded={src ? open : undefined} aria-controls={open ? menuId : undefined}
+        onClick={() => (src ? setOpen((v) => !v) : file.current?.click())}>
+        {src ? <img src={src} alt="" /> : initials}
+        <span className="st-avatar-edit" aria-hidden="true"><Camera size={12} /></span>
+      </button>
+      <input ref={file} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => { onPick(e.target.files?.[0]); e.target.value = ''; }} />
+      {open && (
+        <div className="st-photo-menu" role="menu" id={menuId} aria-label="Profile photo">
+          <button type="button" role="menuitem" onClick={act(() => file.current?.click())}><Camera size={14} aria-hidden="true" /> Replace photo</button>
+          <button type="button" role="menuitem" onClick={act(() => setViewing(true))}><Eye size={14} aria-hidden="true" /> View photo</button>
+          <button type="button" role="menuitem" className="is-danger" onClick={act(onDelete)}><Trash2 size={14} aria-hidden="true" /> Delete photo</button>
+        </div>
+      )}
+      {viewing && src && (
+        <div className="st-photo-view" role="dialog" aria-modal="true" aria-label="Profile photo" onClick={() => setViewing(false)}>
+          <img src={src} alt="Your profile photo" onClick={(e) => e.stopPropagation()} />
+          <button type="button" className="st-photo-close" aria-label="Close" autoFocus onClick={() => { setViewing(false); trigger.current?.focus(); }}><X size={18} /></button>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { Copy, RotateCcw } from 'lucide-react';
 import { TrimColorFamilyPicker } from './TrimColorFamilyPicker';
-import { copyHemSettings, resolveHemSettings, updateHemSettings, type HemRegion, type HemSettings, type TshirtHemStyles } from '../../data/tshirtHemStyles';
+import { TSHIRT_HEM_OPTIONS, copyHemSettings, resolveHemSettings, updateHemSettings, type HemRegion, type HemSettings, type TshirtHemStyles } from '../../data/tshirtHemStyles';
 
 export function HemCuffsPanel({ regions, styles, selectedId, closeUp, fabricColor, stitchColor, onChange, onSelect, onCloseUp }: {
   regions: HemRegion[]; styles?: TshirtHemStyles; selectedId: string; closeUp: boolean;
@@ -48,9 +48,10 @@ export function HemCuffsPanel({ regions, styles, selectedId, closeUp, fabricColo
           value={uploaded ? 'uploaded' : mixed('finish') ? 'mixed' : current.finish ?? 'normal'} onChange={event => patch({ finish: event.target.value as HemSettings['finish'] }, 'shape')}>
           {uploaded && <option value="uploaded">Uploaded cuff</option>}
           {mixed('finish') && <option value="mixed" disabled>Mixed</option>}
-          <option value="normal">Folded hem</option><option value="ribbed">Ribbed band</option><option value="none">No hem</option>
+          <option value="normal">Folded hem</option><option value="ribbed">Ribbed band</option><option value="none">No hem (raw edge)</option>
         </select>
       </label>
+      {!uploaded && !mixed('finish') && <p className="text-[11px] text-white/50">{TSHIRT_HEM_OPTIONS.find(option => option.value === (current.finish ?? 'normal'))?.hint}</p>}
       {!constructionEnabled && <p className="text-xs text-white/50">{uploaded ? 'Original cuff construction' : 'Finish and depth are fixed by this asset.'}</p>}
       <TrimColorFamilyPicker label={`Hem fabric colour${mixed('color') ? ' (mixed)' : ''}`} value={current.color || fabricColor}
         onChange={color => patch({ color })} onClear={() => patch({ color: '' })} />
@@ -59,17 +60,17 @@ export function HemCuffsPanel({ regions, styles, selectedId, closeUp, fabricColo
           onChange={color => patch({ stitchColor: color }, 'ink')} onClear={() => patch({ stitchColor: '' }, 'ink')} />
       </fieldset>
       <fieldset disabled={!constructionEnabled || current.finish === 'none'} className="space-y-3 disabled:opacity-40">
-        <label className="block space-y-2 text-xs text-white/65"><span>Hem depth / cuff height{mixed('depth') ? ' (mixed)' : ''}</span>
+        <label className="block space-y-2 text-xs text-white/65"><span>Hem or cuff height{mixed('depth') ? ' (mixed)' : ''}</span>
           <input aria-label="Hem depth" type="range" min="55" max="100" step="5" value={Math.round((current.depth ?? 1) * 100)}
             onChange={event => patch({ depth: event.currentTarget.valueAsNumber / 100 }, 'shape')} className="w-full accent-[#CC2D24]" />
           <span className="flex justify-between text-[10px]"><span>Narrow</span><span>{Math.round((current.depth ?? 1) * 100)}% of allowance</span><span>Full</span></span>
         </label>
-        {current.finish === 'ribbed' && <label className="block space-y-2 text-xs text-white/65"><span>Rib definition{mixed('ribWeight') ? ' (mixed)' : ''}</span>
-          <input aria-label="Rib definition" type="range" min="15" max="75" step="5" value={Math.round((current.ribWeight ?? .4) * 100)}
+        {current.finish === 'ribbed' && <label className="block space-y-2 text-xs text-white/65"><span title="Rib definition">How visible the ribs are{mixed('ribWeight') ? ' (mixed)' : ''}</span>
+          <input aria-label="How visible the ribs are" type="range" min="15" max="75" step="5" value={Math.round((current.ribWeight ?? .4) * 100)}
             onChange={event => patch({ ribWeight: event.currentTarget.valueAsNumber / 100 }, 'shape')} className="w-full accent-[#CC2D24]" />
         </label>}
       </fieldset>
-      {!uploaded && <p className="text-[11px] text-white/50">Depth stays within the existing hem allowance; garment length is unchanged. Clear fabric colour to inherit the garment fabric.</p>}
+      {!uploaded && <p className="text-[11px] text-white/50">Height stays within the hem allowance, so the garment length doesn’t change. Clear the hem colour to match the body fabric.</p>}
       <button type="button" className="flex w-full items-center gap-2 rounded border border-white/15 px-3 py-2 text-left text-xs text-white/80"
         onClick={() => onChange(copyHemSettings(styles, compatible.map(region => region.id), current))}>
         <Copy size={14} className="shrink-0" />Apply current settings to all compatible hems

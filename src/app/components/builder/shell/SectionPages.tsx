@@ -3,6 +3,10 @@ import { ArrowRight, BookOpen, Blend, ChevronLeft, ChevronRight, CirclePlus, Cro
 import './section-pages.css';
 
 /** One page inside a Builder section, shown as a row in the right panel. */
+import { SECTION_HINT, SECTION_LABEL, type BuilderSection } from './BuilderShell';
+/** Resources guides that explain each section. Only guides that exist in data/resources.ts. */
+const SECTION_GUIDE: Partial<Record<BuilderSection, string>> = { 'Fit & Measurements': 'garment-builder', 'Materials & Colour': 'colour-tips', Construction: 'garment-builder', 'Artwork & Graphics': 'artwork', 'Labels & Branding': 'labels', Packaging: 'packaging', 'Order & quantities': 'quotes' };
+const label = (s: string) => SECTION_LABEL[s as BuilderSection] ?? s;
 export type SectionPage = { id: string; label: string; hint: string; icon: ReactNode; group?: string };
 
 /** Garment outlines the part icons are drawn on. The part a page edits is drawn bold. */
@@ -38,6 +42,8 @@ const CONSTRUCTION_HINTS: Record<string, string> = {
   'Hem & Cuffs': 'Hem finish and cuff bands', 'Hems & cuffs': 'Leg openings and cuffs', Hem: 'Hem finish and depth',
   'Details & trims': 'Zips, pockets, buttons and patches', 'Seams & panelling': 'Draw seams and colour panels', Stitching: 'Stitch types and thread colour', 'Wash & Finish': 'Washes, dyes and wear',
 };
+/** Sentence-case display names. The keys stay as the Builder's saved tool values. */
+const CONSTRUCTION_DISPLAY: Record<string, string> = { 'Neck & Collar': 'Neck & collar', 'Hem & Cuffs': 'Hem & cuffs', 'Wash & Finish': 'Wash & finish' };
 /** Construction pages for each garment. `id` stays the tool value the Builder already uses. */
 export function constructionPages(ids: readonly string[], labelFor: (id: string, index: number) => string, garment: 'tee' | 'hoodie' | 'tank' | 'trousers'): SectionPage[] {
   const first = garment === 'hoodie' ? ICONS.hood : garment === 'tank' ? ICONS.tankNeck : garment === 'trousers' ? ICONS.waistband : ICONS.neck;
@@ -48,7 +54,7 @@ export function constructionPages(ids: readonly string[], labelFor: (id: string,
     : garment === 'tank'
       ? [<PartIcon key="d" outline={TANK} part="M12 7.5V20M10.6 9.5h1.4m0 2h1.4m-2.8 2h1.4m0 2h1.4" />, <PartIcon key="s" outline={TANK} part="M6.7 13.5h10.6M12 13.5V21" />, <PartIcon key="t" outline={TANK} part="M9 10v9M15 10v9M9 19h6" dashed />, ICONS.wash]
       : [ICONS.details, ICONS.seams, ICONS.stitching, ICONS.wash];
-  return ids.map((id, index) => { const label = labelFor(id, index); return { id, label, hint: CONSTRUCTION_HINTS[label] ?? CONSTRUCTION_HINTS[id] ?? '', icon: [first, second, third, ...rest][index] ?? ICONS.details }; });
+  return ids.map((id, index) => { const label = labelFor(id, index); return { id, label: CONSTRUCTION_DISPLAY[label] ?? label, hint: CONSTRUCTION_HINTS[label] ?? CONSTRUCTION_HINTS[id] ?? '', icon: [first, second, third, ...rest][index] ?? ICONS.details }; });
 }
 
 export const MEASUREMENT_PAGES: Record<string, { label: string; hint: string; icon: ReactNode }> = {
@@ -78,8 +84,8 @@ export const PACKAGING_PAGES: Record<string, { hint: string; icon: ReactNode }> 
 
 /** The section's pages. Tapping one opens it in the same panel. */
 export function SectionPageList({ section, step, total = 7, pages, current, onOpen, next, onNext }: { section: string; step: number; total?: number; pages: SectionPage[]; current?: string; onOpen: (id: string) => void; next?: string; onNext?: () => void }) {
-  return <nav className="section-pages" aria-label={`${section} pages`}>
-    <header className="section-pages-heading"><span>Step {step} of {total}</span><h2>{section}</h2></header>
+  return <nav className="section-pages" aria-label={`${label(section)} pages`}>
+    <header className="section-pages-heading"><span>Step {step} of {total}</span><h2>{label(section)}</h2>{SECTION_HINT[section as BuilderSection] && <p className="section-pages-hint">{SECTION_HINT[section as BuilderSection]}{SECTION_GUIDE[section as BuilderSection] && <> <a href={`/resources?guide=${SECTION_GUIDE[section as BuilderSection]}`} target="_blank" rel="noopener" className="section-pages-learn">Learn more<span className="sr-only"> (opens in a new tab)</span></a></>}</p>}</header>
     <ul>{pages.map((page, index) => <li key={page.id}>
       {page.group && pages[index - 1]?.group !== page.group && <h3>{page.group}</h3>}
       <button type="button" data-current={page.id === current || undefined} onClick={() => onOpen(page.id)}>
@@ -88,14 +94,14 @@ export function SectionPageList({ section, step, total = 7, pages, current, onOp
         <ChevronRight size={17} aria-hidden="true" />
       </button>
     </li>)}</ul>
-    {next && onNext && <footer className="section-pages-next"><button type="button" onClick={onNext}>Next: {next}<ArrowRight size={16} aria-hidden="true" /></button></footer>}
+    {next && onNext && <footer className="section-pages-next"><button type="button" onClick={onNext}>Next: {label(next)}<ArrowRight size={16} aria-hidden="true" /></button></footer>}
   </nav>;
 }
 
 /** Back to the section's page list, shown above the open page. */
 export function SectionPageBack({ section, page, onBack }: { section: string; page?: string; onBack: () => void }) {
   return <div className="section-pages-back">
-    <button type="button" onClick={onBack} aria-label={`Back to ${section}`}><ChevronLeft size={18} aria-hidden="true" /><span>{section}</span></button>
+    <button type="button" onClick={onBack} aria-label={`Back to ${label(section)}`}><ChevronLeft size={18} aria-hidden="true" /><span>{label(section)}</span></button>
     {page && <span className="section-pages-crumb" aria-hidden="true">{page}</span>}
   </div>;
 }

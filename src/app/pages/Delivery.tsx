@@ -120,10 +120,10 @@ export default function Delivery() {
           </label>
         </fieldset>
 
-        {hasErrors && <p className="fm-error" role="alert">Fill in the highlighted fields to place your order.</p>}
+        {hasErrors && <p className="fm-error" role="alert">Fill in the highlighted fields to continue.</p>}
         <div className="fm-actions">
-          <button type="submit" className="cx-btn cx-btn-dark">Place order</button>
-          <span className="fm-hint">{techPack ? 'You pay for the tech pack on the next page.' : 'Nothing to pay yet. You choose and pay once we send the quote.'}</span>
+          <button type="submit" className="cx-btn cx-btn-dark">{techPack ? 'Continue to payment' : 'Request a quote'}</button>
+          <span className="fm-hint">{techPack ? 'You pay for the tech pack on the next page.' : 'Free, and nothing is charged. You choose a price and pay only after we send your quote.'}</span>
         </div>
       </form>
     </div>

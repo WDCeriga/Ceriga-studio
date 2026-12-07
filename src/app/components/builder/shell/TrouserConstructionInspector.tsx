@@ -24,6 +24,6 @@ export function TrouserConstructionInspector({section,selection,onChange,onMater
   </details>}
   {section==='leg'&&<details open className="material-section-disclosure"><summary>Measurements</summary><button className="material-wide-button" type="button" onClick={onMeasurements}>Edit measurements <ArrowUpRight size={14}/></button></details>}
   <details className="material-section-disclosure"><summary>Material & colour</summary><p className="material-caption">Colours and fabrics are set in Materials.</p><button className="material-wide-button" type="button" onClick={onMaterials}>Edit material & colour <ArrowUpRight size={14}/></button></details>
-  <details className="material-section-disclosure"><summary>Construction notes</summary><textarea aria-label={title+' notes'} value={notes} onChange={event=>onNotes(event.target.value)} placeholder="Add construction requirements…"/></details>
+  <details className="material-section-disclosure"><summary>Notes for the factory</summary><textarea aria-label={title+' notes'} value={notes} onChange={event=>onNotes(event.target.value)} placeholder="Add construction requirements…"/></details>
  </div>;
 }

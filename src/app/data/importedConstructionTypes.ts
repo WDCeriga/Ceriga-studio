@@ -16,6 +16,26 @@ export const CONSTRUCTION_TYPE_OPTIONS: Record<ConstructionTypeField, string[]> 
   cuff: ['Plain hem', 'Ribbed', 'Elasticated', 'Tab adjusted', 'Button', 'Raw edge', 'None', 'Other'],
 };
 
+/** What each option looks like on the garment, in a few words. Options not listed are self-explanatory. */
+export const CONSTRUCTION_TYPE_HINTS: Record<string, string> = {
+  'Crew neck': 'A round, close-fitting neckline with a ribbed band.',
+  'Mock neck': 'A short, folded collar that stands up around the neck.',
+  'Funnel neck': 'A taller neck that rises from the body without a separate collar.',
+  'Stand collar': 'A collar that stands straight up without folding over.',
+  'Henley placket': 'A round neck with a short buttoned opening at the front.',
+  'Set-in': 'The sleeve joins at the edge of the shoulder.',
+  Raglan: 'A diagonal seam runs from the neckline to the underarm.',
+  'Drop shoulder': 'A lower shoulder seam for a more relaxed look.',
+  Dolman: 'A wide sleeve cut in one with the body, deep at the armhole.',
+  'Ribbed band': 'A stretchy knitted band that hugs the body.',
+  Elasticated: 'Elastic inside the edge pulls it in.',
+  Drawcord: 'A cord through a channel lets you tighten the edge.',
+  Gathered: 'Fabric is bunched into the edge for volume.',
+  'Split side': 'Short openings at the side seams.',
+  'Raw edge': 'Cut and left unfinished, for a worn look.',
+  'Tab adjusted': 'A strap with a snap or hook to tighten the cuff.',
+};
+
 export const CONSTRUCTION_TYPE_LABELS: Record<ConstructionTypeField, string> = {
   neck: 'Neck type', sleeve: 'Sleeve type', sleeveLength: 'Sleeve length', hem: 'Hem type', cuff: 'Cuff type',
 };

@@ -254,7 +254,7 @@ export function SupportChatPanel({
     <div className={cn("sc", layout === "page" && "sc-page", className)}>
       <header className="sc-head">
         <button type="button" onClick={onClose} className={cn("sc-icon sc-back", layout === "sheet" && "sc-back-sheet")} aria-label="Back"><ChevronLeft size={18} /></button>
-        <span className="sc-avatar" aria-hidden="true">C<i /></span>
+        <span className="sc-avatar" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M25.2 9.6A11 11 0 1 0 25.2 22.4" fill="none" stroke="currentColor" strokeWidth="4.6" strokeLinecap="round" /><circle cx="17.4" cy="16" r="3.6" fill="#e4322b" /></svg><i /></span>
         <div className="sc-title">
           <b>Chat with us</b>
           <span>Usually replies in a few minutes</span>
@@ -279,7 +279,7 @@ export function SupportChatPanel({
             const canCopy = getMessageCopyText(msg).length > 0;
             return (
               <div key={msg.id} className="sc-msg" data-role={msg.role}>
-                {msg.role === "assistant" && <span className="sc-avatar sc-avatar-sm" aria-hidden="true">C</span>}
+                {msg.role === "assistant" && <span className="sc-avatar sc-avatar-sm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M25.2 9.6A11 11 0 1 0 25.2 22.4" fill="none" stroke="currentColor" strokeWidth="4.6" strokeLinecap="round" /><circle cx="17.4" cy="16" r="3.6" fill="#e4322b" /></svg></span>}
                 <div className="sc-msg-col">
                   <div className="sc-bubble">
                     {msg.role === "user" && msg.imageSrc && <img src={msg.imageSrc} alt="" className="sc-img" />}
@@ -317,7 +317,7 @@ export function SupportChatPanel({
           )}
           {isTyping && (
             <div className="sc-msg" data-role="assistant" aria-live="polite" aria-busy="true">
-              <span className="sc-avatar sc-avatar-sm" aria-hidden="true">C</span>
+              <span className="sc-avatar sc-avatar-sm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M25.2 9.6A11 11 0 1 0 25.2 22.4" fill="none" stroke="currentColor" strokeWidth="4.6" strokeLinecap="round" /><circle cx="17.4" cy="16" r="3.6" fill="#e4322b" /></svg></span>
               <div className="sc-bubble sc-typing" role="status"><span className="sr-only">Ceriga is typing</span><i /><i /><i /></div>
             </div>
           )}

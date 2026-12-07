@@ -4,6 +4,7 @@
   import "./styles/index.css";
   import "./styles/responsive-layout.css";
   import { hydrateFontLibrary } from "./app/components/builder/printsStudio/designLibrary";
+  import { installAppScale } from "./app/lib/appScale";
 
   // Restore imported typefaces for every editor, including labels and packaging.
   void hydrateFontLibrary();
@@ -25,4 +26,7 @@
     document.removeEventListener("pointerdown", markPointerFocus, true);
     document.removeEventListener("keydown", markKeyboardFocus, true);
   });
+  // Size the whole app like the Builders (95% on a laptop, scaled for smaller and bigger screens).
+  const removeAppScale = installAppScale();
+  if (import.meta.hot) import.meta.hot.dispose(removeAppScale);
   createRoot(document.getElementById("root")!).render(<App />);

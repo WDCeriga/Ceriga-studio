@@ -27,6 +27,7 @@ function TrimColorFamilyPicker({label,value,onChange,onClear}:{label:string;valu
 
 import { formatMeasurementDisplay, parseMeasurementInput, type MeasurementUnit } from '../../lib/measurements';
 import { patchSettings, patchAttachments, patchTextMethods, PATCH_TEXT_METHODS, PATCH_TYPES, PATCH_SHAPES, PATCH_FINISHES, PATCH_EDGES, PATCH_DEPTHS, PATCH_APPLICATIONS, PATCH_MATERIAL_APPLICATIONS, readPatchArtwork, type PatchSettings } from '../../data/garmentPatches';
+import { friendlyError } from '../../lib/friendlyError';
 
 interface DetailEditorProps {
   details: GarmentDetail[];
@@ -177,7 +178,7 @@ function PatchControls({ detail, onChange }: { detail: GarmentDetail; onChange: 
       try {
         const artwork = await readPatchArtwork(file);
         if (alive.current) latest.current.onChange({ patch: { ...latest.current.settings, ...artwork } });
-      } catch (error) { if (alive.current) setError(error instanceof Error ? error.message : 'Unable to read this image.'); }
+      } catch (error) { if (alive.current) setError(friendlyError(error, 'This image couldn’t be opened. Upload a PNG, JPG or SVG.')); }
       finally { if (alive.current) setBusy(false); }
     }} />
     <div className="flex min-w-0 items-center gap-2">
@@ -204,7 +205,7 @@ function PatchControls({ detail, onChange }: { detail: GarmentDetail; onChange: 
     {settings.artwork && settings.designMode === 'logo' && <label className="patch-switch"><span>Keep original artwork colours</span><input type="checkbox" checked={settings.preserveColours} onChange={event => update({ preserveColours: event.target.checked })} /></label>}
     {error && <p role="alert" className="text-xs text-amber-300">{error}</p>}
     {settings.designMode !== 'logo' && settings.shape === 'auto' && !settings.contour && <p role="status" className="text-[11px] text-amber-300">No transparent outline detected. Rounded rectangle used.</p>}
-    <details className="patch-options"><summary>Construction & placement</summary><div className="patch-fields">
+    <details className="patch-options"><summary>How it’s attached &amp; where</summary><div className="patch-fields">
       {settings.designMode !== 'logo' && <><label>Border thickness (%)<DetailNumberInput label="Patch border thickness (%)" value={settings.borderThickness} min={0} max={12} onChange={value => update({ borderThickness: Math.max(0, Math.min(12, value)) })} /></label>
       <label>Artwork scale (%)<DetailNumberInput label="Patch artwork scale (%)" value={settings.artworkScale} min={10} max={120} step={1} onChange={value => update({ artworkScale: Math.max(10, Math.min(120, value)) })} /></label>
       <label>Artwork padding (%)<DetailNumberInput label="Patch artwork padding (%)" value={settings.padding} min={0} max={35} onChange={value => update({ padding: Math.max(0, Math.min(35, value)) })} /></label>
@@ -230,7 +231,7 @@ function PatchControls({ detail, onChange }: { detail: GarmentDetail; onChange: 
 }
 
 const detailCategoryLabels: Partial<Record<GarmentDetailType, string>> = {
-  utility:'Utility details', zip: 'Zips', patch: 'Patches', eyelet: 'Eyelets / grommets', aglet: 'Aglets / tips', toggle: 'Cord locks',
+  utility:'Utility details', zip: 'Zips', patch: 'Patches', eyelet: 'Cord holes (eyelets)', aglet: 'Cord tips (aglets)', toggle: 'Cord locks',
 };
 const categoryLabel = (type: GarmentDetailType) => detailCategoryLabels[type] ?? `${GARMENT_DETAIL_ASSETS[type].label}s`;
 const primaryDetailCategories = ['pocket', 'zip', 'button', 'patch'] as const;
@@ -281,10 +282,10 @@ function HoodieTrimControls({ detail, onChange, bounds }: {
         {bounds.hoodOpeningY !== undefined && ['Hood front', 'Hood opening', 'Hood side', 'Hood base', 'Hood centre seam'].map(label => <option key={label}>{label}</option>)}
       </MaterialSelect></label>}
       {detail.type === 'drawstring' && <>
-        <label>Eyelet<MaterialSelect aria-label="Drawstring eyelet" value={settings.eyelet ?? 'stitched'} onChange={event => update({ eyelet: event.target.value as HoodieTrimSettings['eyelet'] })}>
+        <label title="Eyelet: the reinforced hole the cord comes through">Cord hole (eyelet)<MaterialSelect aria-label="Drawstring eyelet" value={settings.eyelet ?? 'stitched'} onChange={event => update({ eyelet: event.target.value as HoodieTrimSettings['eyelet'] })}>
           {EYELET_STYLES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </MaterialSelect></label>
-        {detail.variant !== 'cord-elastic' && <label>Aglet<MaterialSelect aria-label="Drawstring aglet" value={settings.tip ?? 'cylinder'} onChange={event => update({ tip: event.target.value as HoodieTrimSettings['tip'] })}>
+        {detail.variant !== 'cord-elastic' && <label title="Aglet: the tip on the end of the cord">Cord tip (aglet)<MaterialSelect aria-label="Drawstring aglet" value={settings.tip ?? 'cylinder'} onChange={event => update({ tip: event.target.value as HoodieTrimSettings['tip'] })}>
           {TIP_STYLES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </MaterialSelect></label>}
         {detail.variant !== 'cord-elastic' && settings.tip === 'custom' && <AgletShapeEditor value={settings.customTip} onChange={customTip => update({ customTip })} />}
@@ -293,8 +294,8 @@ function HoodieTrimControls({ detail, onChange, bounds }: {
     {detail.type === 'drawstring' && <details className="detail-construction-fold">
       <summary>Dimensions</summary>
       <div className="patch-editor space-y-3">
-        {([['spacing', 'Cord spacing', .55, 1.45], ['thickness', 'Cord thickness', .65, 1.6], ['visibleLength', 'Visible cord length', .45, 1], ['eyeletSize', 'Eyelet ring size', .7, 1.3], ['eyeletBore', 'Eyelet opening', .45, .75],
-          ...(detail.variant === 'cord-elastic' ? [] : [['tipLength', 'Aglet length', .6, 1.25], ['tipWidth', 'Aglet width', .6, 1.45]] as const)] as const)
+        {([['spacing', 'Cord spacing', .55, 1.45], ['thickness', 'Cord thickness', .65, 1.6], ['visibleLength', 'Visible cord length', .45, 1], ['eyeletSize', 'Cord hole ring size', .7, 1.3], ['eyeletBore', 'Cord hole opening', .45, .75],
+          ...(detail.variant === 'cord-elastic' ? [] : [['tipLength', 'Cord tip length', .6, 1.25], ['tipWidth', 'Cord tip width', .6, 1.45]] as const)] as const)
           .map(([key, label, min, max]) => <label key={key}>{label}<input type="range" aria-label={label} min={min} max={max} step=".05"
             value={settings[key] ?? (key === 'eyeletBore' ? .57 : 1)} onChange={event => update({ [key]: event.currentTarget.valueAsNumber })} /></label>)}
       </div>

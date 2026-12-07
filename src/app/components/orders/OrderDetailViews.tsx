@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, Clock, MessageCircle, Pencil, RefreshCw, Repeat, Truck } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Check, Clock, Copy, MessageCircle, Pencil, Receipt, RefreshCw, Repeat, Truck } from 'lucide-react';
 import { LINE_STAGES, euro, orderNextStep, stageIndex, units } from '../../lib/appOverview';
 import { RETURN_STATE, useEditorExit } from '../../lib/navigation';
 import {
@@ -19,13 +19,101 @@ import { ORDER_SIZE_KEYS } from '../../data/builderSteps';
 import { sumBreakdown, type OrderQuantityPlan } from '../../data/orderQuantities';
 import { listPublishedPhotosForOrder, PRODUCTION_STAGE_LABEL, type ProductionPhoto } from '../../data/productionFloor';
 import { GarmentFlatIcon } from '../studio/GarmentFlatIcon';
+import { OrderArt, orderStatus } from '../studio/OrderArt';
+import { useProjects } from '../../hooks/useProjects';
+import { builderPath } from '../../lib/projectFlow';
 import '../../../styles/orders.css';
+
+/** Carrier tracking pages we can link to with the number filled in. Anything else shows the number to copy. */
+const CARRIERS: [RegExp, string, (n: string) => string][] = [
+  [/^ups\b/i, 'UPS', (n) => `https://www.ups.com/track?tracknum=${encodeURIComponent(n)}`],
+  [/^dhl\b/i, 'DHL', (n) => `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${encodeURIComponent(n)}`],
+  [/^fedex\b/i, 'FedEx', (n) => `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}`],
+  [/^dpd\b/i, 'DPD', (n) => `https://track.dpd.co.uk/parcels/${encodeURIComponent(n)}`],
+  [/^royal mail\b/i, 'Royal Mail', (n) => `https://www.royalmail.com/track-your-item#/tracking-results/${encodeURIComponent(n)}`],
+];
+function parseTracking(raw: string) {
+  for (const [re, name, url] of CARRIERS) {
+    if (re.test(raw)) { const number = raw.replace(re, '').trim(); return { carrier: name, number, url: number ? url(number) : null }; }
+  }
+  return { carrier: null, number: raw.trim(), url: null };
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false);
+  useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 1600); return () => clearTimeout(t); }, [done]);
+  return (
+    <button type="button" className="od-copy" aria-label={done ? 'Copied' : `Copy ${label}`} title={done ? 'Copied' : `Copy ${label}`}
+      onClick={() => { void navigator.clipboard?.writeText(text).then(() => setDone(true), () => undefined); }}>
+      {done ? <Check size={13} /> : <Copy size={13} />}
+    </button>
+  );
+}
+
+/** The parcel: carrier, number to copy, and a link to the carrier's own tracking page. */
+function Shipment({ order }: { order: UserOrder }) {
+  if (!order.tracking) return null;
+  const t = parseTracking(order.tracking);
+  const delivered = order.status === 'completed';
+  return (
+    <section className="od-card" aria-label="Shipment">
+      <div className="od-card-h"><Truck size={14} aria-hidden="true" /><span>{delivered ? 'Delivered' : 'On its way'}</span>{t.carrier && <em>{t.carrier}</em>}</div>
+      <div className="od-trackno"><span className="od-mono">{t.number}</span><CopyButton text={t.number} label="tracking number" /></div>
+      {t.url && <a className="cx-btn cx-btn-line cx-btn-sm od-card-btn" href={t.url} target="_blank" rel="noreferrer noopener">Track on {t.carrier}<ArrowUpRight size={13} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>}
+    </section>
+  );
+}
+
+/** What was ordered, from the order's own spec. Only fields the order has are shown. */
+function Spec({ order }: { order: UserOrder }) {
+  const sp = order.specifications;
+  if (!sp) return null;
+  const rows: [string, ReactNode][] = [];
+  if (sp.color || sp.colorName) rows.push(['Colour', <span className="od-colour">{sp.color && <i style={{ background: sp.color }} />}{sp.colorName ?? sp.color}</span>]);
+  if (sp.fabricType) rows.push(['Fabric', sp.gsm ? `${sp.fabricType}, ${sp.gsm} gsm` : sp.fabricType]);
+  else if (sp.gsm) rows.push(['Weight', `${sp.gsm} gsm`]);
+  const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
+  if (sp.fit) rows.push(['Fit', cap(sp.fit)]);
+  if (sp.neckType) rows.push(['Neck', cap(sp.neckType)]);
+  if (sp.sleeveType || sp.sleeveLength) rows.push(['Sleeves', cap([sp.sleeveLength, sp.sleeveType].filter(Boolean).join(', '))]);
+  if (!rows.length) return null;
+  return (
+    <section className="od-card" aria-label="Specification">
+      <div className="od-card-h"><span>Specification</span></div>
+      <dl className="od-facts od-facts-tight">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    </section>
+  );
+}
+
+/** Money: the price chosen, what has been paid or is due, and where the invoices are. */
+function Payment({ order }: { order: UserOrder }) {
+  const option = order.priceOptions?.find((o) => o.id === order.selectedPriceOptionId);
+  const paid = order.paidAmountCents != null ? order.paidAmountCents / 100 : null;
+  const due = order.status === 'awaiting_payment' ? order.total : null;
+  if (!option && paid == null && due == null) return null;
+  return (
+    <section className="od-card" aria-label="Payment">
+      <div className="od-card-h"><span>Payment</span>{paid != null ? <em className="od-ok">Paid</em> : due != null ? <em className="od-due">Due</em> : null}</div>
+      <dl className="od-facts od-facts-tight">
+        {option && <div><dt>Price chosen</dt><dd>{option.label} · {option.totalUnits.toLocaleString()} units</dd></div>}
+        {option && option.totalUnits > 0 && <div><dt>Per unit</dt><dd>{euro(Math.round(option.priceCents / option.totalUnits) / 100)}</dd></div>}
+        {paid != null && <div><dt>Paid</dt><dd>{euro(paid)}</dd></div>}
+        {due != null && <div><dt>To pay</dt><dd>{euro(due)}</dd></div>}
+      </dl>
+      <Link to="/orders/billing" className="od-card-link"><Receipt size={13} aria-hidden="true" /> Invoices and receipts</Link>
+    </section>
+  );
+}
 
 /** The page frame: header, then the main column (what happens next) beside the order's facts. */
 export function OrderDetailShell({ order, children }: { order: UserOrder; children: ReactNode }) {
   const exit = useEditorExit({ to: '/orders', label: 'Orders' });
   const next = orderNextStep(order);
   const qty = units(order);
+  const { projects } = useProjects();
+  const project = order.productId ? projects.find((p) => p.id === order.productId) : undefined;
+  const designHref = project ? builderPath(project.product_id, project.flow_type, project.id) : null;
+  const status = orderStatus(order);
   return (
     <div className="cx-page od">
       <div className="od-wrap">
@@ -35,21 +123,23 @@ export function OrderDetailShell({ order, children }: { order: UserOrder; childr
             <h1 className="cx-title">{order.productName}</h1>
             <p className="cx-sub">{order.kind === 'tech-pack' ? 'Tech pack' : 'Made by Ceriga'} · {order.id.toUpperCase()} · placed {order.orderDate}</p>
           </div>
-          {next ? <span className={`cx-tag ${next.tone === 'red' ? 'cx-tag-red' : 'cx-tag-amber'}`}>{next.label}</span> : <span className="cx-tag cx-tag-grey">{order.statusLabel}</span>}
+          <span className="ost od-status" data-tone={status.tone}><i aria-hidden="true" />{next?.label ?? status.label}</span>
         </header>
 
         <div className="od-grid">
           <div className="od-main">{children}</div>
           <aside className="od-side" aria-label="Order details">
-            <div className="od-product"><GarmentFlatIcon type={order.garmentType} /></div>
+            <div className="od-product"><OrderArt order={order} project={project} size="lg" />{designHref && <Link to={designHref} className="od-product-open">Open design <ArrowUpRight size={12} aria-hidden="true" /></Link>}</div>
             <dl className="od-facts">
               <div><dt>Product</dt><dd>{order.garmentType}</dd></div>
-              <div><dt>Order</dt><dd>{order.id.toUpperCase()}</dd></div>
+              <div><dt>Order</dt><dd className="od-idcell">{order.id.toUpperCase()}<CopyButton text={order.id.toUpperCase()} label="order number" /></dd></div>
               <div><dt>Placed</dt><dd>{order.orderDate}</dd></div>
               {order.kind === 'tech-pack' ? <div><dt>Format</dt><dd>{order.exportFormat === 'pdf_bundle' ? 'PDF and asset bundle' : 'PDF'}</dd></div> : qty ? <div><dt>Units</dt><dd>{qty}</dd></div> : null}
               {order.total != null && <div><dt>Total</dt><dd>{euro(order.total)}</dd></div>}
-              {order.tracking && <div><dt>Tracking</dt><dd className="od-mono">{order.tracking}</dd></div>}
             </dl>
+            <Shipment order={order} />
+            <Payment order={order} />
+            <Spec order={order} />
             {order.delivery && (
               <div className="od-ship">
                 <span className="od-ship-h">Ship to</span>
@@ -68,7 +158,7 @@ export function OrderDetailShell({ order, children }: { order: UserOrder; childr
                 <p className="od-notes">{order.notes}</p>
               </div>
             )}
-            <Link to="/support" className="od-help"><MessageCircle size={14} aria-hidden="true" /><span><b>Questions about this order?</b><span>Chat with the Ceriga team</span></span></Link>
+            <Link to={`/support?order=${encodeURIComponent(order.id)}`} className="od-help"><MessageCircle size={14} aria-hidden="true" /><span><b>Questions about this order?</b><span>Chat with the Ceriga team</span></span></Link>
           </aside>
         </div>
       </div>

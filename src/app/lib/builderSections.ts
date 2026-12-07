@@ -1,7 +1,7 @@
 import type { ProjectListItem } from './projectsDb';
 
 /** The Builder's seven sections, as its header shows them ("Step 1 of 7"). */
-export const SECTIONS = ['Fit & Measurements', 'Materials & Colour', 'Construction', 'Artwork & Graphics', 'Labels & Branding', 'Packaging', 'Order & quantities'] as const;
+export const SECTIONS = ['Fit & sizing', 'Fabric & colour', 'Garment details', 'Artwork & prints', 'Labels & tags', 'Packaging', 'Quantities & quote'] as const;
 
 /** Saved step ids (see builderSteps) grouped into those sections. */
 const SECTION_OF_STEP: Record<number, number> = { 1: 0, 2: 1, 3: 2, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 14: 2, 9: 3, 10: 4, 11: 5, 12: 6, 13: 6 };

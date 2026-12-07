@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -38,6 +38,58 @@ const PRESETS = [
 const ORDER_THUMB: Record<string, string> = { hoodie: smHoodie, sweatshirt: smSweat, 't-shirt': smTee, tshirt: smTee, trousers: smJogger, tank: presetTank };
 const TRACK = ['Sample', 'Approved', 'Production', 'Quality', 'Shipping'] as const;
 const STAGE_BG = ['var(--hm-putty)', 'var(--hm-stone)', 'var(--hm-sand)'];
+
+/** Types the dashboard greeting out once per visit. The full text holds the space, so nothing below moves. */
+const TYPED_KEY = 'ceriga:greeting-typed';
+function useTyped(text: string, speed: number, start: number, enabled: boolean) {
+  const [n, setN] = useState(enabled ? 0 : text.length);
+  const begin = useRef(Date.now() + start);
+  useEffect(() => {
+    if (!enabled) { setN(text.length); return; }
+    // Timed against the clock, not counted per tick: if loading the page holds the timers up,
+    // the greeting catches up as soon as it can instead of pausing where it was.
+    const at: number[] = [];
+    let t = 0;
+    for (let i = 0; i < text.length; i += 1) { t += speed + (i > 0 && /[,.]/.test(text[i - 1]) ? speed * 4 : 0); at.push(t); }
+    let timer = 0;
+    const tick = () => {
+      const elapsed = Date.now() - begin.current;
+      let i = 0;
+      while (i < at.length && at[i] <= elapsed) i += 1;
+      setN(i);
+      if (i < at.length) timer = window.setTimeout(tick, Math.max(16, at[i] - elapsed));
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [text, speed, enabled]);
+  return Math.min(n, text.length);
+}
+function Typed({ text, n, caret }: { text: string; n: number; caret: boolean }) {
+  return (
+    <span className="hm-tw" aria-label={text}>
+      <span className="hm-tw-ghost" aria-hidden="true">{text}</span>
+      <span className="hm-tw-live" aria-hidden="true">{text.slice(0, n)}{caret && <i className="hm-tw-caret" />}</span>
+    </span>
+  );
+}
+function TypedGreeting({ title, line }: { title: string; line: string }) {
+  const [animate] = useState(() => {
+    try {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || sessionStorage.getItem(TYPED_KEY)) return false;
+      sessionStorage.setItem(TYPED_KEY, '1');
+      return true;
+    } catch { return false; }
+  });
+  const a = useTyped(title, 70, 350, animate);
+  const titleDone = a >= title.length;
+  const b = useTyped(line, 28, 350 + title.length * 70 + 650, animate);
+  return (
+    <div>
+      <h1><Typed text={title} n={a} caret={animate && !titleDone} /></h1>
+      <p><Typed text={line} n={b} caret={animate && titleDone && b < line.length} /></p>
+    </div>
+  );
+}
 
 function greeting() {
   const h = new Date().getHours();
@@ -110,10 +162,10 @@ export function Dashboard() {
     <div className="cx-page hm">
       <div className="hm-wrap">
         <header className="hm-welcome">
-          <div>
-            <h1>{isNew ? 'Welcome to Ceriga' : `${greeting()}${firstName ? `, ${firstName}` : ''}`}</h1>
-            <p>{isNew ? 'Design, develop and manufacture your next collection.' : summary.length ? `${summary.join(', ').replace(/^./, (c) => c.toUpperCase())}.` : 'Everything is up to date.'}</p>
-          </div>
+          <TypedGreeting
+            title={`${greeting()}${firstName ? `, ${firstName}` : ''}`}
+            line={isNew ? 'Welcome to Ceriga. Design, develop and manufacture your next collection.' : summary.length ? `${summary.join(', ').replace(/^./, (c) => c.toUpperCase())}.` : 'Everything is up to date.'}
+          />
         </header>
 
         {!loading && !featured && <StartFromBase />}
@@ -143,7 +195,7 @@ export function Dashboard() {
                         <Segs pct={(builderSection(featured)!.n / SECTIONS.length) * 100} />
                       </> : <b>In progress</b>}
                     </div>
-                    <Link to={builderPath(featured.product_id, featured.flow_type, featured.id)} className="cx-btn cx-btn-dark">Continue</Link>
+                    <Link to={builderPath(featured.product_id, featured.flow_type, featured.id)} className="cx-btn cx-btn-dark">Continue designing</Link>
                   </div>
                 </div>
               </article>
@@ -201,7 +253,7 @@ export function Dashboard() {
                 <span className="hm-spec hm-lift">
                   <span className="hd"><b>CERIGA<em>.</em></b><span>Spec · Anorak</span></span>
                   <span className="bd">
-                    <svg className="fl" viewBox="0 0 60 64"><g fill="none" stroke="#55554f" strokeWidth="1" strokeLinejoin="round"><path d="M30 6c-6 0-9 5-9 10l-9 6-6 30 7 2 4-17v26h26V37l4 17 7-2-6-30-9-6c0-5-3-10-9-10z" /><path d="M30 16v45M23 44h14" /></g><path d="M12 24v28" stroke="#C81919" strokeWidth=".8" /><path d="M17 62h26" stroke="#C81919" strokeWidth=".8" /></svg>
+                    <span className="fl"><GarmentFlatIcon type="Anorak" /></span>
                     <table><tbody>
                       {[['A', 'Chest', '62'], ['B', 'Length', '70'], ['C', 'Sleeve', '64'], ['D', 'Hood', '36']].map(([k, l, v]) => <tr key={k}><td><span className="p">{k}</span>{l}</td><td>{v}</td></tr>)}
                     </tbody></table>
@@ -212,16 +264,10 @@ export function Dashboard() {
             </Link>
 
             <Link to="/create/new/design" className="hm-cc" style={{ background: 'var(--hm-sand)' }}>
-              <span className="hm-copy"><span className="hm-t">From a design</span><span className="hm-d">Sketch or photo to finished garment.</span></span>
+              <span className="hm-copy"><span className="hm-t">From a design</span><span className="hm-d">Have a design? Get a tech pack.</span></span>
               <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Upload <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">
-                <svg className="hm-lift hm-sketch" viewBox="0 0 90 100">
-                  <g fill="none" stroke="#55554f" strokeWidth="1.1" strokeLinecap="round">
-                    <path d="M45 13c-9 0-13 8-12 16M45 13c9 0 13 8 12 16" /><path d="M33 29l-12 8-6 36 9 2 5-22v32h32V53l5 22 9-2-6-36-12-8" /><path d="M45 29v56" /><path d="M36 62v10M54 62v10" />
-                    <path d="M24 44h42M22 56h46M23 68h44" strokeDasharray="2 2" stroke="#9c9c96" />
-                  </g>
-                  <path d="M40 34l-3 8M50 34l3 8" stroke="#C81919" strokeWidth="1.3" />
-                </svg>
+                <span className="hm-lift hm-sketch tp-mini"><span className="tp-mini-h"><b>CERIGA<em>.</em></b><i>Tech pack</i></span><span className="tp-mini-art"><GarmentFlatIcon type="Hoodie" /></span><span className="tp-mini-rows"><i /><i /><i /></span></span>
                 <svg className="hm-arrow" viewBox="0 0 30 12"><path d="M1 6h24M20 1l5 5-5 5" fill="none" stroke="#171717" strokeWidth="1.4" /></svg>
                 <img className="hm-photo hm-lift hm-fleece" src={stripeFleece} alt="" />
               </span>

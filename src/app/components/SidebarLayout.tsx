@@ -1,9 +1,10 @@
 import { RouteLoading } from './RouteLoading';
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Menu, Plus, LogOut, Search, ChevronDown, PanelLeft } from 'lucide-react';
+import { Menu, Plus, LogOut, Search, ChevronDown, ChevronRight, PanelLeft, User, CreditCard, Settings as SettingsIcon, BookOpen, CircleHelp, AlertCircle } from 'lucide-react';
 import { CommandPalette } from './CommandPalette';
 import { CreateMenu } from './CreateMenu';
+import { BuilderTooltips } from './builder/shell/BuilderTooltips';
 import { useBrandKit } from '../lib/brandKit';
 import { NewProjectDialog, isNewProjectKind, type Kind as NewProjectKind } from '../pages/NewProject';
 import { DashboardLiveChat } from './DashboardLiveChat';
@@ -64,7 +65,7 @@ const GROUPS: Group[] = [
     id: 'orders', label: 'Orders', to: '/orders', icon: Icons.orders, match: ['/orders', '/delivery'],
     children: [
       { label: 'All orders', to: '/orders' },
-      { label: 'Awaiting action', to: '/orders?status=you' },
+      { label: 'Needs you', to: '/orders?status=you' },
       { label: 'In production', to: '/orders?status=live' },
       { label: 'Completed', to: '/orders?status=done' },
       { label: 'Billing', to: '/orders/billing' },
@@ -93,6 +94,72 @@ function activeChild(children: Child[], pathname: string, search: string): Child
   const keys = new Set(parsed.flatMap(({ path, query }) => (path === pathname ? [...query.keys()] : [])));
   if ([...keys].some((k) => here.has(k))) return undefined;
   return parsed.find(({ path, query }) => path === pathname && [...query].length === 0)?.child;
+}
+
+/**
+ * The account card opens a menu with everything that does not need a place in the sidebar:
+ * profile, billing, settings, resources, help and log out. Anything waiting on you is shown first.
+ */
+function ProfileMenu({ name, sub, email, avatar, waiting, current, onLogout }: {
+  name: string; sub: string; email?: string; avatar: ReactNode; waiting: number;
+  current: (path: string) => 'page' | undefined; onLogout: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const location = useLocation();
+  useEffect(() => { setOpen(false); }, [location.pathname, location.search]);
+  useEffect(() => {
+    if (!open) return;
+    root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const away = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setOpen(false); trigger.current?.focus(); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const items = [...(root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      e.preventDefault();
+      items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', key); };
+  }, [open]);
+  return (
+    <div className="cx-me-wrap" ref={root}>
+      {open && (
+        <div className="cx-pm" role="menu" aria-label="Account">
+          <Link to="/settings?tab=profile" role="menuitem" className="cx-pm-head">
+            <span className="cx-avatar">{avatar}</span>
+            <span className="cx-pm-who"><b>{name}</b><small>{email ?? sub}</small></span>
+            <ChevronRight size={14} aria-hidden="true" />
+          </Link>
+          {waiting > 0 && <>
+            <span className="cx-pm-sep" aria-hidden="true" />
+            <Link to="/orders" role="menuitem" className="cx-pm-alert"><AlertCircle size={15} aria-hidden="true" />{waiting === 1 ? '1 order waiting on you' : `${waiting} orders waiting on you`}</Link>
+          </>}
+          <span className="cx-pm-sep" aria-hidden="true" />
+          <Link to="/settings?tab=profile" role="menuitem"><User size={15} aria-hidden="true" />Profile</Link>
+          <Link to="/settings?tab=billing" role="menuitem"><CreditCard size={15} aria-hidden="true" />Billing</Link>
+          <Link to="/settings" role="menuitem" aria-current={current('/settings')}><SettingsIcon size={15} aria-hidden="true" />Settings</Link>
+          <span className="cx-pm-sep" aria-hidden="true" />
+          <Link to="/resources" role="menuitem" aria-current={current('/resources')}><BookOpen size={15} aria-hidden="true" />Resources</Link>
+          <Link to="/help" role="menuitem" aria-current={current('/help')}><CircleHelp size={15} aria-hidden="true" />Help</Link>
+          <span className="cx-pm-sep" aria-hidden="true" />
+          <button type="button" role="menuitem" onClick={onLogout}><LogOut size={15} aria-hidden="true" />Log out</button>
+        </div>
+      )}
+      <button ref={trigger} type="button" className="cx-me" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} title={name}>
+        <span className="cx-avatar">{avatar}</span>
+        <span className="cx-me-text">
+          <span className="cx-me-name">{name}</span>
+          <span className="cx-me-sub">{sub}</span>
+        </span>
+        {waiting > 0 && <i className="cx-me-dot" aria-label={`${waiting} waiting on you`} />}
+        <ChevronDown size={14} className="cx-me-chev" aria-hidden="true" />
+      </button>
+    </div>
+  );
 }
 
 export function SidebarLayout({ children }: SidebarLayoutProps) {
@@ -132,8 +199,14 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   useEffect(() => { const on = () => setChatting(true); window.addEventListener('ceriga:open-chat', on); return () => window.removeEventListener('ceriga:open-chat', on); }, []);
   const [creating, setCreating] = useState(false);
   const [opened, setOpened] = useState<string[]>(readOpen);
+  // Groups the customer has closed while on one of their pages. Cleared on leaving the group, so it opens again next time.
+  const [hidden, setHidden] = useState<string[]>([]);
   const [rail, setRail] = useState(() => { try { return localStorage.getItem(RAIL_KEY) === '1'; } catch { return false; } });
   const createTrigger = useRef<HTMLElement | null>(null);
+  // Set when a page button (not the sidebar) opens New project, so the menu opens under that button.
+  const [createAnchor, setCreateAnchor] = useState<HTMLElement | null>(null);
+  // Pages (Projects) open the New project dialog with window.dispatchEvent(new Event('ceriga:new-project')).
+  useEffect(() => { const on = (e: Event) => { const el = (e as CustomEvent<HTMLElement | undefined>).detail ?? null; createTrigger.current = el; setCreateAnchor(el); setCreating(true); }; window.addEventListener('ceriga:new-project', on); return () => window.removeEventListener('ceriga:new-project', on); }, []);
   // Laptops under 1280 and tablets get the icon rail regardless of the saved preference.
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia(NARROW).matches);
   useEffect(() => { const q = window.matchMedia(NARROW); const on = () => setNarrow(q.matches); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, []);
@@ -153,19 +226,23 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   const at = (...paths: string[]) => paths.some((path) => location.pathname === path || location.pathname.startsWith(path + '/'));
   const current = (...paths: string[]) => (at(...paths) ? ('page' as const) : undefined);
 
-  const toggle = (id: string) => setOpened((list) => {
+  const activeGroup = GROUPS.find((g) => at(...g.match))?.id;
+  useEffect(() => { setHidden((list) => list.filter((id) => id === activeGroup)); }, [activeGroup]);
+  const toggle = (id: string, inside: boolean) => inside ? setHidden((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id])) : setOpened((list) => {
     const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
     try { localStorage.setItem(OPEN_KEY, JSON.stringify(next)); } catch { /* not remembered */ }
     return next;
   });
   const toggleRail = () => setRail((v) => { try { localStorage.setItem(RAIL_KEY, v ? '0' : '1'); } catch { /* not remembered */ } return !v; });
-  const openCreate = (event: React.MouseEvent<HTMLElement>) => { createTrigger.current = event.currentTarget; setDrawer(false); setCreating(true); };
+  const openCreate = (event: React.MouseEvent<HTMLElement>) => { createTrigger.current = event.currentTarget; setCreateAnchor(null); setDrawer(false); setCreating(true); };
   const closeCreate = useCallback(() => setCreating(false), []);
 
   const handleLogout = () => { void logout(); navigate('/'); };
 
   return (
     <div className="cx cx-shell ceriga-page" data-rail={rail || narrow || undefined} data-rail-forced={narrow || undefined}>
+      {/* The Builder's hover hints, in place of the browser's own title popups. */}
+      <BuilderTooltips root=".cx-shell" />
       <a href="#main" className="cx-skip">Skip to content</a>
       <header className="cx-topbar">
         <Link to="/dashboard" className="cx-brand" style={{ flex: 1 }}>
@@ -202,7 +279,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
           <Link to="/dashboard" className="cx-nav-item" aria-current={current('/dashboard')} data-tip="Home">{Icons.home}<span>Home</span></Link>
           {GROUPS.map((group) => {
             const inside = at(...group.match);
-            const expanded = inside || opened.includes(group.id);
+            const expanded = inside ? !hidden.includes(group.id) : opened.includes(group.id);
             const child = inside ? activeChild(group.children, location.pathname, location.search) : undefined;
             const badge = group.id === 'orders' && waiting > 0;
             return (
@@ -212,7 +289,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
                     {group.icon}<span>{group.label}</span>
                     {badge && <span className="cx-badge" aria-label={`${waiting} waiting on you`}>{waiting}</span>}
                   </Link>
-                  <button type="button" className="cx-group-chev" aria-expanded={expanded} aria-controls={`cx-subnav-${group.id}`} aria-label={`${expanded ? 'Hide' : 'Show'} ${group.label} pages`} onClick={() => toggle(group.id)} disabled={inside}>
+                  <button type="button" className="cx-group-chev" aria-expanded={expanded} aria-controls={`cx-subnav-${group.id}`} aria-label={`${expanded ? 'Hide' : 'Show'} ${group.label} pages`} onClick={() => toggle(group.id, inside)}>
                     <ChevronDown size={14} strokeWidth={1.8} />
                   </button>
                 </div>
@@ -232,27 +309,21 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
           <span className="cx-nav-gap" aria-hidden="true" />
           <Link to="/brand" className="cx-nav-item" aria-current={current('/brand')} data-tip="Brand Kit">{Icons.brand}<span>Brand Kit</span></Link>
           <Link to="/library" className="cx-nav-item" aria-current={current('/library')} data-tip="Asset Library">{Icons.library}<span>Asset Library</span></Link>
-          <span className="cx-nav-gap" aria-hidden="true" />
-          <span className="cx-nav-label">Learn</span>
-          <Link to="/resources" className="cx-nav-item" aria-current={current('/resources')} data-tip="Resources">{Icons.resources}<span>Resources</span></Link>
-          <Link to="/help" className="cx-nav-item" aria-current={current('/help')} data-tip="Help">{Icons.help}<span>Help</span></Link>
         </div>
 
         <div style={{ flex: 1 }} />
 
         <div className="cx-nav">
           <button type="button" className="cx-nav-item" onClick={() => { setDrawer(false); setChatting(true); }} aria-haspopup="dialog" data-tip="Chat with us">{Icons.chat}<span>Chat with us</span></button>
-          <Link to="/settings" className="cx-nav-item" aria-current={current('/settings')} data-tip="Settings">{Icons.settings}<span>Settings</span></Link>
-          <div className="cx-me">
-            <span className="cx-avatar" title={user?.name ?? 'Your brand'}>{avatar ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }} /> : initials(user?.name ?? '')}</span>
-            <span className="cx-me-text">
-              <span className="cx-me-name">{user?.name ?? 'Your brand'}</span>
-              <Link to="/brand" className="cx-me-sub">{brandKit ? brandKit.name : user?.email ? 'Owner' : 'Not signed in'}</Link>
-            </span>
-            <button type="button" className="cx-icon-btn cx-me-out" onClick={handleLogout} aria-label="Log out" title="Log out">
-              <LogOut size={15} strokeWidth={1.8} />
-            </button>
-          </div>
+          <ProfileMenu
+            name={user?.name ?? 'Your brand'}
+            sub={brandKit ? brandKit.name : user?.email ?? 'Not signed in'}
+            email={user?.email}
+            avatar={avatar ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }} /> : initials(user?.name ?? '')}
+            waiting={waiting}
+            current={current}
+            onLogout={handleLogout}
+          />
         </div>
       </nav>
 
@@ -268,7 +339,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
       </nav>
 
       {newProject && <NewProjectDialog key={newProject.kind + (newProject.base ?? '')} kind={newProject.kind} base={newProject.base} onClose={() => setNewProject(null)} />}
-      <CreateMenu open={creating} onClose={closeCreate} returnFocus={createTrigger.current} />
+      <CreateMenu open={creating} onClose={closeCreate} returnFocus={createTrigger.current} anchor={createAnchor} />
       {searching && <CommandPalette open onClose={() => setSearching(false)} />}
       <DashboardLiveChat open={chatting} onOpenChange={setChatting} />
     </div>

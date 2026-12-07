@@ -3,6 +3,7 @@ import { canAcceptImportedConstruction, importedBuilderCategories, importedRegio
 import { constructionRegionsForView, isConstructionInk } from '../../../data/importedConstructionRegions';
 import { markEstimatedBack } from '../../../data/importedGarmentBack';
 import { readGarmentImage } from '../ImportedGarmentTraceReview';
+import { friendlyError } from '../../../lib/friendlyError';
 
 export function validateImportedResult(value: ImportedGarment) {
   if (value.source !== 'azure-garment-reconstruction-v1' || !value.manifest?.garmentType ||
@@ -108,7 +109,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
         manifest: { ...result.manifest, [key]: { ...result.manifest[key], constructionRegions: data } } };
       onChange({ ...mergeImportedGarmentView(before, result, view), accepted: false, reviewed: false }); onSelect(null); onSegmented?.(view);
     } catch (failure) {
-      if (!controller.signal.aborted) setError(`${failure instanceof Error ? failure.message : 'Could not find the parts.'} Your garment is unchanged.`);
+      if (!controller.signal.aborted) setError(`${friendlyError(failure, 'We couldn’t find the garment’s parts. Try a flat drawing or a photo on a plain background.')} Your garment is unchanged.`);
       controller.abort();
     } finally { if (request.current === controller) { setBusy(false); setProgress(''); } }
   };
@@ -159,7 +160,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
           result = mergeImportedGarmentView(result, sameGarment(settled.value, result), 'back');
         } catch (failure) {
           if (controller.signal.aborted) throw failure;
-          setError('Front ready. The back didn’t work: ' + (failure instanceof Error ? failure.message : 'try the back again.'));
+          setError('Front ready. The back didn’t work: ' + (friendlyError(failure, 'try the back again.')));
           result = { ...result, reviewNotes: [...result.reviewNotes, 'The back reference needs another attempt; only the completed front was imported.'] };
         }
       }
@@ -170,7 +171,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
         onChange(next); onSelect(null); onUploaded?.(result);
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Upload failed.');
+      if (!controller.signal.aborted) setError(friendlyError(failure, 'The upload didn’t finish. Check your connection and try again.'));
       controller.abort();
     } finally { if (request.current === controller) { setBusy(false); setProgress(''); } }
   };

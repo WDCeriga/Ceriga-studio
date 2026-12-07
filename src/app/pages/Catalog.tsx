@@ -28,7 +28,7 @@ export function Catalog() {
         <header className="cr-head">
           <Link to="/create" className="cr-crumb"><ArrowLeft size={13} aria-hidden="true" /> Create</Link>
           <h1 className="cx-title">Garment design</h1>
-          <p className="cx-sub">Pick a base. You set the fit, fabric, construction and artwork in the Builder.</p>
+          <p className="cx-sub">Choose a starting garment. You set the fit, fabric, details and artwork in the Builder.</p>
           <p className="cx-phone-only cx-phone-note">The Builder opens on iPad or computer. Have a design already? <Link to="/builder/sh-001?import=design&builder=redesign">Turn it into a tech pack</Link> on your phone.</p>
         </header>
 

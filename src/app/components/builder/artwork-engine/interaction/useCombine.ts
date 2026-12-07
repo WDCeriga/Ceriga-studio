@@ -3,6 +3,7 @@ import type { DesignElement } from '../../PrintStudioEditor';
 import { createBoolean, type BooleanOperation } from '../../../../lib/booleanArtwork';
 import { loadFontLibrary } from '../../printsStudio/designLibrary';
 import { combineIssue, combinePreviews, outlineTextForCombine, type CombinePreview } from '../geometry/combine';
+import { friendlyError } from '../../../../lib/friendlyError';
 
 /**
  * Combine state for a selection: why it can't combine, real result thumbnails, and `run(op)`.
@@ -34,7 +35,7 @@ export function useCombine(elements: DesignElement[], ids: string[], commit: (ne
       const base = ready ?? await outlineTextForCombine(elements, ids, imports);
       const id = crypto.randomUUID();
       commit(createBoolean(base, ids, op, id), id);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not combine these.'); }
+    } catch (e) { setError(friendlyError(e, 'These shapes couldn’t be combined. Make sure they overlap and are closed shapes.')); }
   };
   /** The prepared (outlined) elements, for an on-canvas hover preview. */
   const previewElements = (op: BooleanOperation) => {

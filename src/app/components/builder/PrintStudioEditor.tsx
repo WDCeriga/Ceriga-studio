@@ -193,6 +193,7 @@ import { shapePointMapping } from '../../lib/shapePathEditing';
 import { CustomAreaPathEditor } from './printsStudio/CustomAreaPathEditor';
 import { CustomAreaPathControls } from './printsStudio/CustomAreaPathControls';
 import { CustomAreaAppearanceControls } from './printsStudio/CustomAreaAppearanceControls';
+import { friendlyError } from '../../lib/friendlyError';
 
 export interface DesignElement extends ImageAdjustmentValues {
   behindTrims?: boolean;
@@ -1089,7 +1090,7 @@ export function PrintsDesignStep({
       if (!selectionControlled) setSelectedId(id);
       setMergeIds([]);
     } catch (error) {
-      setMergeError(error instanceof Error ? error.message : 'The layers could not be merged. Nothing was changed.');
+      setMergeError(friendlyError(error, 'The layers could not be merged. Nothing was changed.'));
     } finally { setMerging(false); }
   };
 
@@ -1400,7 +1401,7 @@ export function PrintsDesignStep({
   const importFontFile = (rightsAccepted=false) => {
     if(!rightsAccepted){toast.error('Confirm font usage rights in Typography before importing.');return;}
     const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='.woff,.woff2,.ttf,.otf';
-    input.onchange=async()=>{for(const file of Array.from(input.files??[])){const progress=toast.loading(`Adding ${file.name}…`);try{const family=await saveFontToLibrary(file,true);if(!family)throw new Error('Font could not be imported.');setImportedFontFamilies(prev=>[...new Set([...prev,family])]);if(selectedId&&elements.find(x=>x.id===selectedId)?.type==='text')updateSelected({fontFamily:family,...fontIdentity(family)});toast.success(`Added ${file.name}`,{id:progress});}catch(error){toast.error(error instanceof Error?error.message:'Font import failed.',{id:progress});}}};input.click();
+    input.onchange=async()=>{for(const file of Array.from(input.files??[])){const progress=toast.loading(`Adding ${file.name}…`);try{const family=await saveFontToLibrary(file,true);if(!family)throw new Error('Font could not be imported.');setImportedFontFamilies(prev=>[...new Set([...prev,family])]);if(selectedId&&elements.find(x=>x.id===selectedId)?.type==='text')updateSelected({fontFamily:family,...fontIdentity(family)});toast.success(`Added ${file.name}`,{id:progress});}catch(error){toast.error(friendlyError(error, 'This font couldn’t be added. Upload a TTF, OTF or WOFF file.'),{id:progress});}}};input.click();
   };
 
   const layer = (dir: 'front' | 'back') => {
@@ -3197,7 +3198,7 @@ export function PrintsDesignPreview({
         if(['v','a','p','c','n','m','l','t'].includes(key)&&studio.tool!=='shapePolygon'){
           const current=elementsRef.current.find(el=>el.id===selectedId);
           if(key==='v'){e.preventDefault();studio.setPathEditingId(null);studio.setTool('select');studio.setSelectionAdditive(false);return;}
-          if(key==='a'&&canEditPoints(current,assetMode)){e.preventDefault();const snapshot=elementsRef.current;void withEditablePoints(current!,loadFontLibrary()).then(next=>{if(!next||elementsRef.current!==snapshot)return;onChangeRef.current?.(snapshot.map(item=>item.id===next.id?next:item),next.id);studio.setTool('select');studio.setPathEditingId(next.id);}).catch(error=>toast.error(error instanceof Error?error.message:'Could not show points for this artwork.'));return;}
+          if(key==='a'&&canEditPoints(current,assetMode)){e.preventDefault();const snapshot=elementsRef.current;void withEditablePoints(current!,loadFontLibrary()).then(next=>{if(!next||elementsRef.current!==snapshot)return;onChangeRef.current?.(snapshot.map(item=>item.id===next.id?next:item),next.id);studio.setTool('select');studio.setPathEditingId(next.id);}).catch(error=>toast.error(friendlyError(error, 'This artwork can’t be edited point by point. Try selecting a single shape.')));return;}
           if(key==='p'||key==='c'||key==='n'){studio.setPenCurvature(key==='c');e.preventDefault();setPenResumeStartId(null);studio.setPanel('shapes');studio.setPathEditingId(null);studio.setPenTargetId(key==='p'&&current?.type==='shape'&&current.shapePath&&!current.shapePath.closed&&!current.shapePath.subpaths?.length?current.id:null);studio.setPenOperation('continue');studio.setTool(key==='n'?'shapePencil':'shapePolygon');return;}
           if(key==='t'){e.preventDefault();studio.setPathEditingId(null);studio.setPanel('text');studio.setTool('textPlace');setSelectedId(null);return;}
           if(key==='m'||key==='l'){e.preventDefault();studio.setPanel('shapes');studio.setLiveShape(key==='m'?'rect':'ellipse');studio.setPathEditingId(null);setSelectedId(null);studio.setTool('shapeLive');return;}
@@ -3219,7 +3220,7 @@ export function PrintsDesignPreview({
         const previous=repeatCopyRef.current,copies=sources.map(source=>{const copy=duplicateStudioArtwork(source);if(sources.length===1&&previous?.copyId===source.id){copy.x=source.x+(source.x-previous.source.x);copy.y=source.y+(source.y-previous.source.y);copy.width=source.width*source.width/previous.source.width;copy.height=source.height*source.height/previous.source.height;copy.rotation=source.rotation*2-previous.source.rotation;}return copy;});
         repeatCopyRef.current=sources.length===1?{source:structuredClone(sources[0]),copyId:copies[0].id}:null;onChangeRef.current?.([...elementsRef.current,...copies],copies[0].id);setSelectedId(copies[0].id);studio.setSelectionIds(copies.length>1?copies.map(el=>el.id):[]);studio.setSelectionAdditive(false);return;
       }
-      if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='o'){e.preventDefault();const snapshot=elementsRef.current,ids=studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[],sources=snapshot.filter(el=>ids.includes(el.id)&&el.type==='text'&&!el.locked);if(sources.length)void Promise.all(sources.map(async source=>({id:source.id,patch:await outlineLettering(source,loadFontLibrary())}))).then(results=>{if(elementsRef.current!==snapshot)return;const patches=new Map(results.map(result=>[result.id,result.patch]));onChangeRef.current?.(snapshot.map(element=>patches.has(element.id)?{...element,...patches.get(element.id)}:element));}).catch(error=>toast.error(error instanceof Error?error.message:'Could not outline this text.'));return;}
+      if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='o'){e.preventDefault();const snapshot=elementsRef.current,ids=studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[],sources=snapshot.filter(el=>ids.includes(el.id)&&el.type==='text'&&!el.locked);if(sources.length)void Promise.all(sources.map(async source=>({id:source.id,patch:await outlineLettering(source,loadFontLibrary())}))).then(results=>{if(elementsRef.current!==snapshot)return;const patches=new Map(results.map(result=>[result.id,result.patch]));onChangeRef.current?.(snapshot.map(element=>patches.has(element.id)?{...element,...patches.get(element.id)}:element));}).catch(error=>toast.error(friendlyError(error, 'This text couldn’t be turned into shapes. Try a different font.')));return;}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='j'){e.preventDefault();try{const id=crypto.randomUUID();onChangeRef.current?.(joinOpenArtwork(elementsRef.current,studio.selectionIds,id),id);setSelectedId(id);studio.setSelectionIds([]);}catch{}return;}
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
         e.preventDefault();studio.setSelectionAdditive(false);const ids=studio.selectionIds;
@@ -4090,7 +4091,7 @@ export function PrintsDesignPreview({
                   if (path.closed) studio.setPathEditingId(placedId);
                 }
                 studio.setTool('select');studio.setPenTargetId(null);setPenResumeStartId(null);setPenError('');
-              } catch(error){setPenError(error instanceof Error?error.message:'Could not apply this path.');}
+              } catch(error){setPenError(friendlyError(error, 'Could not apply this path.'));}
             }} />}
           {editable && studio.tool === 'customArea' && customAreaDraft.length >= 3 && <button type="button" data-editor-chrome
             className="custom-shape-finish pointer-events-auto absolute bottom-2 left-1/2 z-50" style={{transform:'translateX(-50%)',transformOrigin:'bottom center',scale:String(zoneEl?1/zoneScaleFactor(zoneEl):1)}}

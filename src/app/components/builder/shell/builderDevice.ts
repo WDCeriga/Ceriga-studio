@@ -25,12 +25,12 @@ export function detectBuilderDevice(): BuilderDevice {
 }
 
 /**
- * Desktop scale. The user's laptop look (90%) is the reference: laptop-sized screens keep it exactly.
+ * Desktop scale. The user's laptop look (95%, raised from 90% on 7 Dec 2026) is the reference: laptop-sized screens keep it exactly.
  * Big monitors grow gently with screen height (a power curve, so a 4K screen doesn't get huge),
  * keeping the UI compact while staying readable. Small or short windows shrink a little before the layout changes.
- *   1920 x 1080 = 95%, 2560 x 1440 = 114%, 3440 x 1440 = 114%, 3840 x 2160 = 148%
+ *   1920 x 1080 = 100%, 2560 x 1440 = 120%, 3440 x 1440 = 120%, 3840 x 2160 = 156%
  */
-const BASE = .9, COMFORT_MIN = 1280, BIG_WIDTH = 1700, BIG_HEIGHT = 1000, GROWTH = .65, MAX_GROWTH = 1.65, SHORT_HEIGHT = 760;
+const BASE = .95, COMFORT_MIN = 1280, BIG_WIDTH = 1700, BIG_HEIGHT = 1000, GROWTH = .65, MAX_GROWTH = 1.65, SHORT_HEIGHT = 760;
 export function desktopScale(width: number, height: number) {
   let scale = BASE;
   if (width >= BIG_WIDTH && height > BIG_HEIGHT) scale = BASE * Math.min(MAX_GROWTH, Math.pow(height / BIG_HEIGHT, GROWTH));

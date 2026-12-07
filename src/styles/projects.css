@@ -5,6 +5,7 @@
 .pj-head > div:first-child { flex: 1 1 240px; min-width: 0; }
 .pj-head .cx-title { font-size: 24px; letter-spacing: -.025em; }
 .pj-head .cx-sub { margin-top: 2px; }
+.pj-new { flex: none; gap: 6px; }
 .pj-search { width: 260px; }
 
 /* Toolbar: type tabs on the left, status / sort / view on the right */

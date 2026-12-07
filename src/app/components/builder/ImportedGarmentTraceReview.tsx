@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import type { ImportedInputDetection, ImportedInputType, ImportedTracePreview } from '../../data/importedGarment';
+import { friendlyError } from '../../lib/friendlyError';
 
 export function readGarmentImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -37,7 +38,7 @@ export function useGarmentInputType(file: File | null) {
           setReason(`Auto-detected: ${detected.mode === 'trace-only' ? 'Technical drawing' : 'Photo / reference'} (${Math.round(detected.confidence * 100)}% confidence). ${detected.reason} ${detected.confidence < 0.8 ? 'Uncertain: check the input type before processing.' : 'You can override this selection.'}`);
         }
       } catch (error) {
-        if (!controller.signal.aborted) setReason(error instanceof Error ? error.message : 'Choose an input type explicitly.');
+        if (!controller.signal.aborted) setReason(friendlyError(error, 'Choose an input type explicitly.'));
       } finally { if (!controller.signal.aborted) setDetecting(false); }
     })();
     return () => controller.abort();

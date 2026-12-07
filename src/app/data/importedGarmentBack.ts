@@ -3,6 +3,7 @@ import { canAcceptImportedConstruction, hasImportedGarmentView, isImportedHardwa
 import { importedGarmentFamily } from './importedGarmentMeasurements';
 import { constructionRegionCategory, type ConstructionRegions } from './importedConstructionRegions';
 import { structuredBackParts, type BackStructureReport } from './importedGarmentBackStructure';
+import { friendlyError } from '../lib/friendlyError';
 
 type Point = ImportedPoint;
 export type EstimatedBackResult = { available: true; garment: ImportedGarment } | { available: false; reason: string };
@@ -216,7 +217,7 @@ export function generateEstimatedBack(value: ImportedGarment): EstimatedBackResu
       'Rear pockets, graphics, hidden zips and unsupported decorative panels remain unknown and are omitted.',
     ], true, structured.report);
   } catch (error) {
-    return unavailable(error instanceof Error ? error.message : 'essential rear construction could not be generated.');
+    return unavailable(friendlyError(error, 'essential rear construction could not be generated.'));
   }
   const source = value.parts.filter(part => part.view === 'front');
   const ink = source.filter(part => part.structuralRole === 'source-ink');

@@ -8,12 +8,12 @@ export type Kind = 'garment' | 'design' | 'photo' | 'artwork' | 'labels' | 'pack
 
 const KINDS: Record<Kind, { title: string; sub: string; fallback: string; placeholder: string; to: (name: string, base: string) => string }> = {
   garment: {
-    title: 'New garment', sub: 'Pick a base, name it, and design the fit, fabric and artwork in the Builder.',
+    title: 'New garment', sub: 'Choose a starting garment and name your project. Next, you design the fit, fabric and artwork in the Builder.',
     fallback: 'Untitled garment', placeholder: 'e.g. Heavyweight hoodie SS27',
     to: (name, base) => `/builder/${base}?builder=redesign&name=${encodeURIComponent(name)}`,
   },
   design: {
-    title: 'New garment from a design', sub: 'Next you upload a sketch, mockup or photo, and we turn it into an editable garment.',
+    title: 'New garment from a design', sub: 'Next you upload your design (a sketch, flat, mockup or photo), and we turn it into a tech pack you can edit.',
     fallback: 'Untitled design', placeholder: 'e.g. Striped fleece',
     to: (name) => `/builder/sh-001?import=design&builder=redesign&name=${encodeURIComponent(name)}`,
   },
@@ -65,7 +65,7 @@ function NewProjectForm({ kind, initialBase, onCancel, onDone, titleId }: { kind
 
       {kind === 'garment' && (
         <fieldset className="np-field">
-          <legend className="np-label">Base</legend>
+          <legend className="np-label">Starting garment</legend>
           <div className="np-bases" role="radiogroup" aria-label="Garment base">
             {BASES.map((b) => (
               <label key={b.id} className="np-base" data-on={b.id === base || undefined}>

@@ -9,6 +9,7 @@ import { WORD_FONTS, patternWordOutline } from '../../../lib/patternWord';
 import { DEFAULT_SETT, SETT_PRESETS, expandSett, type TartanSett } from '../../../lib/patternsPro';
 import { loadFontLibrary } from './designLibrary';
 import './pattern-builders.css';
+import { friendlyError } from '../../../lib/friendlyError';
 
 type Props = { element: DesignElement; onChange: (patch: Partial<DesignElement>) => void };
 
@@ -21,7 +22,7 @@ export function WordRepeatControls({ element, onChange }: Props) {
     if (first.current) { first.current = false; return; }
     if (!text.trim()) { setError(''); latest.current({ patternWord: undefined }); return; }
     let live = true;
-    const timer = window.setTimeout(() => { patternWordOutline(text, font, imports).then(patternWord => { if (live) { setError(''); latest.current({ patternWord }); } }).catch(cause => { if (live) setError(cause instanceof Error ? cause.message : 'This word could not be outlined.'); }); }, 220);
+    const timer = window.setTimeout(() => { patternWordOutline(text, font, imports).then(patternWord => { if (live) { setError(''); latest.current({ patternWord }); } }).catch(cause => { if (live) setError(friendlyError(cause, 'This word couldn’t be turned into shapes. Try a different font.')); }); }, 220);
     return () => { live = false; window.clearTimeout(timer); };
   }, [text, font, imports]);
   return <StudioFold title="Your word" rowHeight={40} open value={element.patternWord?.text ?? 'TYPE'}><div className="cx-word">

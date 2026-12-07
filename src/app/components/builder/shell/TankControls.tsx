@@ -87,6 +87,6 @@ export function TankConstructionInspector(props:{customUpload?:ReactNode;selecti
    ?<ConstructionDimensions label={value==='rib'?'Band height':'Hem depth'} cm={constructionDepth(selection.tankHemDepth,value==='rib'?3:1.3,value==='rib'?12:5)} defaultCm={value==='rib'?3:1.3} maxCm={value==='rib'?12:5} unit={props.unit} onChange={cm=>props.onChange({tankHemDepth:String(cm)})} onMeasurements={props.onMeasurements}/>
    :<details open className="material-section-disclosure"><summary>Measurements</summary><button className="material-wide-button" type="button" onClick={props.onMeasurements}>Edit measurements <ArrowUpRight size={14}/></button></details>}
   <details className="material-section-disclosure"><summary>Material & colour</summary><button className="material-wide-button" type="button" onClick={props.onMaterials}>Edit material & colour <ArrowUpRight size={14}/></button></details>
-  <details className="material-section-disclosure"><summary>Construction notes</summary><textarea className="preset-construction-notes" aria-label={title+' notes'} value={props.notes} onChange={event=>props.onNotes(event.target.value)} placeholder="Add construction requirements…"/></details>
+  <details className="material-section-disclosure"><summary>Notes for the factory</summary><textarea className="preset-construction-notes" aria-label={title+' notes'} value={props.notes} onChange={event=>props.onNotes(event.target.value)} placeholder="Add construction requirements…"/></details>
  {props.customUpload}</div>;
 }

@@ -6,6 +6,7 @@ import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type C
 import { toCanvas } from 'html-to-image';
 import { applyTextEffects, type TextEffect } from '../../../lib/textEffects';
 import { cancelTextEffects, loadTextEffectImage, renderTextEffects, textEffectPadding, type TextPixels } from '../../../lib/textEffectRendering';
+import { friendlyError } from '../../../lib/friendlyError';
 
 type Capture = TextPixels & { key: string; cssWidth: number; cssHeight: number; padding: number; scale: number };
 
@@ -79,7 +80,7 @@ function RasterTextEffectsArtwork({ effects, sourceKey, width, height, children,
         if (!context) throw new Error('Text effects require canvas support.');
         setSource({ key: captureKey, data: context.getImageData(0, 0, canvas.width, canvas.height).data, width: canvas.width, height: canvas.height, cssWidth, cssHeight, padding, scale });
       } catch (error) {
-        if (!cancelled) setFailure({ key: captureKey, capture: true, message: error instanceof Error ? error.message : 'Text could not be rendered.' });
+        if (!cancelled) setFailure({ key: captureKey, capture: true, message: friendlyError(error, 'This text couldn’t be shown. Try a different font.') });
       }
     };
     void capture();
@@ -104,7 +105,7 @@ function RasterTextEffectsArtwork({ effects, sourceKey, width, height, children,
         setPainted({ key: renderKey, capture: source });
         setFailure(undefined);
       } catch (error) {
-        if (!cancelled && !(error instanceof DOMException && error.name === 'AbortError')) setFailure({ key: renderKey, message: error instanceof Error ? error.message : 'Text effects could not be rendered.' });
+        if (!cancelled && !(error instanceof DOMException && error.name === 'AbortError')) setFailure({ key: renderKey, message: friendlyError(error, 'This text effect couldn’t be shown. Try a different effect or font.') });
       }
     };
     void paint();

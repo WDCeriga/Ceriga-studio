@@ -1,11 +1,12 @@
 import {useEffect,useId,useState} from 'react';
 import {createPortal} from 'react-dom';
-import './builder-tooltips.css';
+import './builder-tooltips.css';
+import {currentAppScale} from '../../../lib/appScale';
 /** Give the builder's existing hints one accessible visual style instead of native title popups. */
-export function BuilderTooltips(){
+export function BuilderTooltips({root='.ceriga-builder-shell'}:{root?:string}={}){
  const id=useId(),[hint,setHint]=useState<{text:string;x:number;y:number;above:boolean}|null>(null);
  useEffect(()=>{
-  const roots=Array.from(document.querySelectorAll('.ceriga-builder-shell')),managed=new Map<Element,{title:string;label:boolean;hadTitle:boolean}>();let anchor:Element|null=null,timer=0;
+  const roots=Array.from(document.querySelectorAll(root)),managed=new Map<Element,{title:string;label:boolean;hadTitle:boolean}>();let anchor:Element|null=null,timer=0;
   const hide=()=>{clearTimeout(timer);if(anchor){const values=(anchor.getAttribute('aria-describedby')??'').split(' ').filter(v=>v&&v!==id);values.length?anchor.setAttribute('aria-describedby',values.join(' ')):anchor.removeAttribute('aria-describedby');}anchor=null;setHint(null);};
   const scan=(root:Element)=>{const nodes=[...(root.matches('[title],button[aria-label]')?[root]:[]),...root.querySelectorAll('[title],button[aria-label]')];for(const node of nodes){const hadTitle=node.hasAttribute('title');const title=node.getAttribute('title')?.trim()||(!node.textContent?.trim()?node.getAttribute('aria-label')?.trim():undefined);if(!title)continue;const prior=managed.get(node),label=prior?.label??(!node.getAttribute('aria-label')&&!node.textContent?.trim());managed.set(node,{title,label,hadTitle:prior?.hadTitle??hadTitle});node.setAttribute('data-builder-hint',title);if(label)node.setAttribute('aria-label',title);node.removeAttribute('title');}};
   roots.forEach(scan);
@@ -18,6 +19,6 @@ export function BuilderTooltips(){
   const key=(event:KeyboardEvent)=>{if(event.key==='Escape')hide();};
   document.addEventListener('pointerover',over);document.addEventListener('pointerout',out);document.addEventListener('focusin',focus);document.addEventListener('focusout',hide);document.addEventListener('pointerdown',hide,true);document.addEventListener('keydown',key);window.addEventListener('scroll',hide,true);window.addEventListener('resize',hide);
   return()=>{hide();observer.disconnect();document.removeEventListener('pointerover',over);document.removeEventListener('pointerout',out);document.removeEventListener('focusin',focus);document.removeEventListener('focusout',hide);document.removeEventListener('pointerdown',hide,true);document.removeEventListener('keydown',key);window.removeEventListener('scroll',hide,true);window.removeEventListener('resize',hide);for(const[node,original]of managed){if(original.hadTitle&&!node.hasAttribute('title'))node.setAttribute('title',original.title);node.removeAttribute('data-builder-hint');if(original.label&&node.getAttribute('aria-label')===original.title)node.removeAttribute('aria-label');}};
- },[id]);
- return hint?createPortal(<div id={id} role="tooltip" className="builder-tool-hint" style={{left:hint.x,top:hint.y,transform:`translate(-50%,${hint.above?'-100%':'0'})`}}>{hint.text}</div>,document.body):null;
+ },[id,root]);
+ return hint?createPortal(<div id={id} role="tooltip" className="builder-tool-hint" style={{left:hint.x/currentAppScale(),top:hint.y/currentAppScale(),transform:`translate(-50%,${hint.above?'-100%':'0'})`}}>{hint.text}</div>,document.body):null;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ArrowRight, Copy, LayoutGrid, List, MoreHorizontal, Pencil, Search, Trash2 } from 'lucide-react';
+import { ArrowRight, Copy, LayoutGrid, List, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { useProjects } from '../hooks/useProjects';
@@ -11,6 +11,7 @@ import { SECTIONS, builderSection, projectColour } from '../lib/builderSections'
 import { ProjectThumb, projectTypeLabel } from '../components/studio/ProjectThumb';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import '../../styles/projects.css';
+import { friendlyError } from '../lib/friendlyError';
 
 type Kind = 'all' | 'garment' | 'techpack' | 'packaging' | 'labels';
 type Status = 'any' | 'progress' | 'finished';
@@ -83,7 +84,7 @@ export function Drafts() {
       setProjects((prev) => (copy ? [row, ...prev] : prev.map((p) => (p.id === row.id ? row : p))));
       toast.success(copy ? `Duplicated as “${name}”` : 'Renamed');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not save the project');
+      toast.error(friendlyError(err, 'Your project couldn’t be saved. Check your connection; your changes are kept on this device until it saves.'));
     }
   };
 
@@ -93,7 +94,7 @@ export function Drafts() {
       setProjects((prev) => prev.filter((p) => p.id !== project.id));
       toast.success('Project deleted');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not delete the project');
+      toast.error(friendlyError(err, 'The project wasn’t deleted. Try again in a moment.'));
     }
   };
 
@@ -117,6 +118,7 @@ export function Drafts() {
             <span className="sr-only">Search projects</span>
             <input type="search" placeholder="Search projects" value={query} onChange={(e) => setParam('q', e.target.value || null)} />
           </label>
+          <button type="button" className="cx-btn cx-btn-dark pj-new" aria-haspopup="dialog" onClick={(e) => window.dispatchEvent(new CustomEvent('ceriga:new-project', { detail: e.currentTarget }))}><Plus size={15} strokeWidth={2.2} />New project</button>
         </header>
 
         <div className="pj-bar">

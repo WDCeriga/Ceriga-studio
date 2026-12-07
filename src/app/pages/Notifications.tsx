@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { ArrowLeft, Bell, ChevronRight, CreditCard, FileText, Inbox as InboxIcon, MessageCircle, Package, Shield, Ship, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronRight, CreditCard, FileText, Inbox as InboxIcon, MessageCircle, Package, Shield, Ship, Sparkles, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { GarmentFlatIcon } from "../components/studio/GarmentFlatIcon";
+import { OrderArt, StatusBadge } from "../components/studio/OrderArt";
 import { useNotifications } from "../contexts/NotificationsContext";
 import { type AppNotification, type NotificationCategory } from "../data/notifications";
 import { checkoutPath, formatPriceValidUntil, useUserOrders, type UserOrder } from "../data/userOrders";
-import { euro, orderNextStep, ordersNeedingYou } from "../lib/appOverview";
+import { euro, orderNextStep } from "../lib/appOverview";
 import { RETURN_STATE } from "../lib/navigation";
 import { useIsPhone } from "../components/brand/Overlay";
 import "../../styles/inbox.css";
@@ -16,6 +16,7 @@ const GROUPS: [Group, string][] = [["all", "All"], ["orders", "Orders"], ["quote
 const GROUP_OF: Record<NotificationCategory, Exclude<Group, "all" | "quotes">> = { order: "orders", payment: "orders", shipping: "orders", admin: "support", system: "system" };
 const LEGACY: Record<string, Group> = { order: "orders", payment: "orders", shipping: "orders", admin: "support", system: "system" };
 const ICON: Record<NotificationCategory, typeof Package> = { admin: Shield, order: Package, payment: CreditCard, shipping: Ship, system: Sparkles };
+const TONE: Record<NotificationCategory, string> = { admin: "ink", order: "green", payment: "red", shipping: "violet", system: "grey" };
 
 /** A message in the list: a stored notification, or a quote waiting on the customer (from the order itself). */
 type Message = AppNotification & { order?: UserOrder; quote?: boolean; synthetic?: boolean };
@@ -36,6 +37,16 @@ function when(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+/** Who or what a message is about: the garment for order messages, the Ceriga mark for the team, otherwise a coloured icon. */
+function Avatar({ m, size = "sm" }: { m: Message; size?: "sm" | "md" }) {
+  if (m.order) return <OrderArt order={m.order} size={size} />;
+  if (m.category === "admin") {
+    return <span className="ib-av" data-size={size} data-tone="ink" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M25.2 9.6A11 11 0 1 0 25.2 22.4" fill="none" stroke="currentColor" strokeWidth="4.6" strokeLinecap="round" /><circle cx="17.4" cy="16" r="3.6" fill="#e4322b" /></svg></span>;
+  }
+  const Icon = m.quote ? FileText : ICON[m.category];
+  return <span className="ib-av" data-size={size} data-tone={m.quote ? "amber" : TONE[m.category]} aria-hidden="true"><Icon strokeWidth={1.75} /></span>;
 }
 
 function QuoteDetail({ order }: { order: UserOrder }) {
@@ -70,7 +81,6 @@ function QuoteDetail({ order }: { order: UserOrder }) {
 }
 
 function Detail({ m, onBack, onDelete }: { m: Message; onBack: () => void; onDelete?: () => void }) {
-  const Icon = m.quote ? FileText : ICON[m.category];
   const order = m.order;
   const next = order ? orderNextStep(order) : null;
   return (
@@ -81,7 +91,7 @@ function Detail({ m, onBack, onDelete }: { m: Message; onBack: () => void; onDel
         {onDelete && <button type="button" className="ib-iconbtn" onClick={onDelete} aria-label="Delete message" title="Delete"><Trash2 size={15} /></button>}
       </div>
       <header className="ib-detail-head">
-        <span className="ib-ic" data-tone={isQuote(m) || next ? "red" : undefined} aria-hidden="true"><Icon size={16} strokeWidth={1.75} /></span>
+        <Avatar m={m} size="md" />
         <div>
           <h2>{m.title}</h2>
           <p>{m.category === "admin" ? "From the Ceriga team" : m.category === "system" ? "Ceriga" : "Order update"} · {new Date(m.createdAt).toLocaleString(undefined, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</p>
@@ -90,15 +100,16 @@ function Detail({ m, onBack, onDelete }: { m: Message; onBack: () => void; onDel
       <p className="ib-detail-body">{m.body}</p>
       {order && (
         <Link to={`/orders/${order.id}`} state={RETURN_STATE} className="ib-order">
-          <span className="ib-order-art" aria-hidden="true"><GarmentFlatIcon type={order.garmentType} /></span>
-          <span><b>{order.productName}</b><small>{order.id} · {order.statusLabel}</small></span>
+          <OrderArt order={order} size="sm" />
+          <span><b>{order.productName}</b><small>{order.id}</small></span>
+          <StatusBadge order={order} />
           <ChevronRight size={15} />
         </Link>
       )}
       {order?.status === "priced" && <QuoteDetail order={order} />}
       {!order?.priceOptions?.length && (next || m.href) && (
         <div className="ib-detail-acts">
-          {next ? <Link to={next.href} state={RETURN_STATE} className="cx-btn cx-btn-dark">{next.action}</Link> : m.href && <Link to={m.href} state={RETURN_STATE} className="cx-btn cx-btn-dark">Open</Link>}
+          {next ? <Link to={next.href} state={RETURN_STATE} className="cx-btn cx-btn-dark">{next.action}</Link> : m.href && <Link to={m.href} state={RETURN_STATE} className="cx-btn cx-btn-dark">View details</Link>}
           <Link to={`/support${order ? `?order=${encodeURIComponent(order.id)}` : ""}`} className="cx-btn cx-btn-line"><MessageCircle size={14} /> Reply</Link>
         </div>
       )}
@@ -135,18 +146,10 @@ export function Notifications() {
   const days: { title: string; rows: Message[] }[] = [];
   shown.forEach((m) => { const t = dayTitle(m.createdAt); const last = days[days.length - 1]; if (last?.title === t) last.rows.push(m); else days.push({ title: t, rows: [m] }); });
 
-  const needs = ordersNeedingYou(orders).length;
   const unread = messages.filter((m) => !m.read).length;
   const phone = useIsPhone();
   // On wider screens the first message (quotes first) is shown without marking it read.
   const open = messages.find((m) => m.id === openId) ?? (phone ? null : shown.find((m) => m.order?.status === "priced") ?? shown[0] ?? null);
-  const stats: { key: Group; label: string; value: number; sub: string; icon: typeof Bell; tone?: "red" }[] = [
-    { key: "orders", label: "Action needed", value: needs, sub: needs ? "orders waiting on you" : "nothing waiting", icon: Bell, tone: needs ? "red" : undefined },
-    { key: "orders", label: "Order updates", value: messages.filter((m) => GROUP_OF[m.category] === "orders" && !m.read).length, sub: "unread", icon: Package },
-    { key: "quotes", label: "Quotes", value: counts.quotes, sub: counts.quotes === 1 ? "quote" : "quotes", icon: FileText },
-    { key: "support", label: "From Ceriga", value: counts.support, sub: counts.support === 1 ? "message" : "messages", icon: Shield },
-  ];
-
   const select = (m: Message) => { if (!m.synthetic) markRead(m.id); set({ m: m.id }); };
 
   return (
@@ -163,25 +166,14 @@ export function Notifications() {
           </div>
         </header>
 
-        <div className="ib-stats">
-          {stats.map((s) => (
-            <button key={s.label} type="button" className="ib-stat" onClick={() => set({ filter: s.key === "all" ? null : s.key, m: null })}>
-              <span className="ib-stat-ic" data-tone={s.tone}><s.icon size={15} /></span>
-              <span className="ib-stat-l">{s.label}</span>
-              <b className="ib-stat-v">{s.value}</b>
-              <span className="ib-stat-s">{s.sub}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="ib-chips" role="tablist" aria-label="Show">
-          {GROUPS.map(([key, label]) => (
-            <button key={key} type="button" role="tab" aria-selected={group === key} onClick={() => set({ filter: key === "all" ? null : key })}>{label}<span>{counts[key]}</span></button>
-          ))}
-        </div>
-
         <div className="ib-panes">
           <div className="ib-list-pane">
+            <div className="ib-chips" role="tablist" aria-label="Show">
+              {GROUPS.filter(([key]) => key === "all" || key === group || counts[key] > 0).map(([key, label]) => (
+                <button key={key} type="button" role="tab" aria-selected={group === key} onClick={() => set({ filter: key === "all" ? null : key })}>{label}<span>{counts[key]}</span></button>
+              ))}
+            </div>
+            <div className="ib-scroll">
             {days.length === 0 ? (
               <div className="ib-empty">
                 <InboxIcon size={20} />
@@ -194,11 +186,10 @@ export function Notifications() {
                 <h2 className="ib-day">{day.title}</h2>
                 <ul className="ib-list">
                   {day.rows.map((m) => {
-                    const Icon = m.quote ? FileText : ICON[m.category];
                     return (
                       <li key={m.id}>
                         <button type="button" className="ib-row" aria-current={m.id === open?.id || undefined} data-unread={!m.read || undefined} onClick={() => select(m)}>
-                          <span className="ib-ic" data-tone={m.quote ? "red" : undefined} aria-hidden="true"><Icon size={15} strokeWidth={1.75} /></span>
+                          <Avatar m={m} />
                           <span className="ib-row-main">
                             <span className="ib-row-title">{m.title}</span>
                             <span className="ib-row-body">{m.body}</span>
@@ -211,6 +202,7 @@ export function Notifications() {
                 </ul>
               </section>
             ))}
+            </div>
             {items.length > 0 && <button type="button" className="ib-clear" onClick={() => setClearConfirmOpen(true)}>Clear inbox</button>}
           </div>
 
@@ -218,7 +210,7 @@ export function Notifications() {
             {open ? (
               <Detail m={open} onBack={() => set({ m: null })} onDelete={open.synthetic ? undefined : () => { remove(open.id); set({ m: null }); }} />
             ) : (
-              <div className="ib-none"><InboxIcon size={22} /><span>{shown.length ? "Select a message to read it" : "No messages"}</span></div>
+              <div className="ib-none"><InboxIcon size={22} /><span>{shown.length ? "Select a message to read it" : "No messages in this view"}</span></div>
             )}
           </div>
         </div>

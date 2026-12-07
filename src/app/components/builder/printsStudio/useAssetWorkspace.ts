@@ -7,13 +7,14 @@ import { listAssetProjects, listLocalAssetProjects, saveAssetProject, type Asset
 import { deleteStoredAsset, readStoredAssets, withAssetLock, writeStoredAsset } from '../../../lib/assetLibraryStorage';
 import { exportAssetArtboard } from '../../../lib/exportAssetArtboard';
 import type { DesignElement } from '../PrintStudioEditor';
+import { friendlyError } from '../../../lib/friendlyError';
 
 
 type Point = { x: number; y: number };
 type Snapshot = { project: AssetProject; selectedId: string | null };
 const signature = (project: AssetProject) => JSON.stringify([project.name, project.width, project.height, project.background, project.elements]);
 const clone = <T,>(value: T): T => structuredClone(value);
-const message = (error: unknown) => error instanceof Error ? error.message : 'The asset could not be saved. Please retry.';
+const message = (error: unknown) => friendlyError(error, 'This artwork couldn’t be saved. Try again in a moment.');
 
 /**
  * Asset Studio artboards are often large, and artwork added at the garment's default size looks tiny on them.

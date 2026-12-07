@@ -136,17 +136,20 @@
 .hm-spec .hd em { font-style: normal; color: var(--hm-red); }
 .hm-spec .hd span { color: var(--cx-muted); }
 .hm-spec .bd { display: block; padding: 4px 5px 5px; }
-.hm-spec .fl { display: block; width: 100%; height: 40px; background: #f7f7f5; border-radius: 3px; margin-bottom: 3px; }
+.hm-spec .fl { display: block; width: 100%; height: 40px; padding: 2px 0; background: #f7f7f5; border-radius: 3px; margin-bottom: 3px; box-sizing: border-box; --flat-fill: #fff; }
+.hm-spec .fl svg { display: block; }
+.hm-sketch { display: block; aspect-ratio: 9 / 10; padding: 6px; box-sizing: border-box; --flat-ink: #55554f; --flat-fill: #fffdf8; }
+.hm-sketch svg { display: block; }
 .hm-spec table { border-collapse: collapse; width: 100%; }
 .hm-spec td { border-bottom: 1px solid #f0f0ee; padding: 1px 0; white-space: nowrap; }
 .hm-spec td:last-child { text-align: right; font-weight: 600; color: var(--cx-ink); }
 .hm-spec .p { color: var(--hm-red); font-weight: 700; margin-right: 2px; }
-.hm-cc .hm-arrow { right: 100px; bottom: 62px; }
+.hm-cc .hm-arrow { right: 84px; bottom: 62px; }
 .hm-anorak { height: 122px; right: 8px; bottom: 10px; }
 
 /* from a design: sketch → made garment */
-.hm-sketch { width: 72px; right: 120px; bottom: -6px; background: #fffdf8; border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 10px 20px -10px rgba(0,0,0,.3); rotate: -4deg; }
-.hm-fleece { height: 120px; right: 6px; bottom: 8px; }
+.hm-sketch { width: 72px; height: 92px; right: 8px; bottom: -6px; background: #fffdf8; border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 10px 20px -10px rgba(0,0,0,.3); rotate: -4deg; }
+.hm-fleece { height: 120px; right: 104px; bottom: 8px; }
 
 /* artwork: real print and patch, picked out as in the editor */
 .hm-yj { height: 172px; right: 26px; bottom: -26px; rotate: 6deg; }
@@ -200,10 +203,10 @@
 /* narrow create cards (four across, or stacked): smaller, lower art so copy and buttons stay clear */
 @container card (max-width: 300px) {
   .hm-spec { width: 72px; left: 50%; }
-  .hm-sketch { width: 64px; right: 100px; }
-  .hm-cc .hm-arrow { right: 82px; }
+  .hm-sketch { width: 64px; right: 6px; }
+  .hm-cc .hm-arrow { right: 74px; }
   .hm-anorak { height: 108px; }
-  .hm-fleece { height: 106px; }
+  .hm-fleece { height: 106px; right: 92px; }
   .hm-yj { right: 18px; }
   .hm-select { right: 28px; }
   .hm-pack { width: 150px; }
@@ -248,3 +251,21 @@
   .hm-garment .hm-copy { max-width: 52%; }
   .hm-recent { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Greeting typewriter: the ghost keeps the full size, the live text types over it. */
+.hm-tw { display: inline-grid; }
+.hm-tw > span { grid-area: 1 / 1; }
+.hm-tw-ghost { visibility: hidden; }
+.hm-tw-caret { display: inline-block; width: 2px; height: .95em; margin-left: 2px; vertical-align: -.1em; background: #c81919; border-radius: 1px; animation: hm-caret .9s steps(1) infinite; }
+@keyframes hm-caret { 50% { opacity: 0; } }
+
+/* A small tech pack sheet: header, flat, measurement rows. Used where a design becomes a tech pack. */
+.tp-mini { display: flex !important; flex-direction: column; gap: 3px; padding: 5px !important; aspect-ratio: auto !important; background: #fff !important; }
+.tp-mini-h { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding-bottom: 3px; border-bottom: 1px solid #ecebe7; font: 800 6.5px/1 'Barlow Condensed', Inter, sans-serif; color: #1f1f1d; }
+.tp-mini-h em { font-style: normal; color: #c81919; }
+.tp-mini-h i { font: 500 5.5px/1 Inter, sans-serif; font-style: normal; color: #8a8984; }
+.tp-mini-art { display: block; flex: 1; min-height: 0; background: #f7f7f5; border-radius: 2px; padding: 2px; }
+.tp-mini-art svg { display: block; width: 100%; height: 100%; }
+.tp-mini-rows { display: flex; flex-direction: column; gap: 2.5px; }
+.tp-mini-rows i { display: block; height: 2px; border-radius: 1px; background: #e7e6e1; }
+.tp-mini-rows i:nth-child(1) { width: 80%; } .tp-mini-rows i:nth-child(2) { width: 64%; } .tp-mini-rows i:nth-child(3) { width: 72%; }

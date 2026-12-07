@@ -8,6 +8,7 @@ import { ChevronLeft, AlignCenter, AlignLeft, AlignRight, Check, ArrowDownToLine
 import { PackagingArtwork } from './PackagingArtwork';
 import { PACKAGING_CATEGORIES, PACKAGING_TEMPLATES, PANEL_NAMES, packagingTemplate, panelSize,packagingElementRegion, createPackagingDesign, switchPackaging, normalizePackagingDesign, placePackagingText, packagingDimensionError, packagingWarnings, constrainPackagingElement, fitPackagingElement, printRegion, rotatedExtents, type PackagingCategory, type PackagingState, type PackagingDesign, type PackagingElement, type PackagingPanel, type PackagingView } from '../../data/packaging';
 import './packaging.css';
+import { friendlyError } from '../../lib/friendlyError';
 
 function PackagingColour({title,value,onChange,onOpen,selected}:{title:string;value:string;onChange:(value:string)=>void;onOpen?:()=>void;selected?:boolean}){return <AdvancedColorPopover value={value} onChange={onChange} onOpenChange={open=>{if(open)onOpen?.()}}><button type="button" className="label-colour-chip pkg-colour-chip" aria-pressed={selected} aria-label={title}><i style={{background:value}}/><span>{title}<small>{value.toUpperCase()}</small></span></button></AdvancedColorPopover>}
 
@@ -156,7 +157,7 @@ export function PackagingDesigner({ value, onChange, selectedId, onSelect, onBou
             const next = normalizePackagingDesign({ ...targetDesign, elements: previous ? targetDesign.elements.map(item => item.id === previous.id ? fitted : item) : [...targetDesign.elements, fitted] });
             latest.current.onChange({ ...current, designs: { ...current.designs, [target]: next } });
             if (current.active === target) onSelect(fitted.id);
-          } catch (cause) { setError(cause instanceof Error ? cause.message : 'Upload failed.'); }
+          } catch (cause) { setError(friendlyError(cause, 'The upload didn’t finish. Check your connection and try again.')); }
         }} />
         <div className="pkg-add-text"><h4>Add text</h4><Field title="Place text in"><MaterialSelect aria-label="New text destination" value={textDestination?.id??'panel'} onChange={event=>setTextTarget(event.target.value==='panel'?'':event.target.value)}><option value="panel">Whole {PANEL_NAMES[design.selectedPanel]} panel</option>{sectionOptions.map(e=><option key={e.id} value={e.id}>{sectionLabel(e)}</option>)}</MaterialSelect></Field><Field title="Text type"><MaterialSelect value={textRole} onChange={event => setTextRole(event.target.value)}>{['Brand name', 'Supporting text', 'Website / social handle', 'Thank-you message'].map(role => <option key={role}>{role}</option>)}</MaterialSelect></Field>
         <Field title={textRole}><input aria-label="New packaging text" placeholder="Enter your brand name or message" maxLength={160} value={text} onChange={event => setText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addText(); } }} /></Field>

@@ -7,6 +7,7 @@ import { ensureStudioFont } from '../../lib/studioFontCatalog';
 import { Seg } from './Overlay';
 import '../builder/printsStudio/clothing-fonts.css';
 import '../../../styles/brand-ui.css';
+import { friendlyError } from '../../lib/friendlyError';
 
 /** Shared with the Builder's font picker, so favourites and recents follow the customer everywhere. */
 const FAV = 'ceriga-font-favourites';
@@ -73,7 +74,7 @@ export function FontBrowser({ value, weight = 400, onChange, kitFamilies = [], s
       toast.success('Font uploaded to your workspace.');
       setFilter('Uploaded');
       if (font?.family) choose(font.family, font.weight ?? 400);
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'That font could not be added.'); }
+    } catch (error) { toast.error(friendlyError(error, 'This font couldn’t be added. Upload a TTF, OTF or WOFF file.')); }
   };
 
   return (
@@ -99,7 +100,7 @@ export function FontBrowser({ value, weight = 400, onChange, kitFamilies = [], s
           </div>
         </nav>
         <div className="bx-specimens" ref={list} role="listbox" aria-label="Fonts">
-          {fonts.length === 0 && <p className="bx-muted bx-pad">{filter === 'Favourites' ? 'Star fonts to keep them here.' : filter === 'Recent' ? 'Fonts you pick show up here.' : filter === 'Uploaded' ? 'No uploaded fonts yet.' : 'No fonts match.'}</p>}
+          {fonts.length === 0 && <p className="bx-muted bx-pad">{filter === 'Favourites' ? 'Star fonts to keep them here.' : filter === 'Recent' ? 'Fonts you pick show up here.' : filter === 'Uploaded' ? 'No fonts uploaded yet. Upload a TTF, OTF or WOFF you have the rights to use.' : 'No fonts match.'}</p>}
           {fonts.map((f) => {
             const on = f.family === value;
             const w = on && f.weights.includes(weight) ? weight : f.weights.includes(400) ? 400 : f.weights[0];

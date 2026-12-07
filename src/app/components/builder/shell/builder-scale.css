@@ -7,7 +7,7 @@
  * big monitors grow gently with height (2560 x 1440 = 1.14, 4K = 1.35); small or short windows shrink a little. Tablets render at 100%.
  */
 @media (min-width: 1024px) {
-  .ceriga-builder-shell { --builder-ui-scale: var(--builder-fluid-scale, .90); zoom: var(--builder-ui-scale); }
+  .ceriga-builder-shell { --builder-ui-scale: var(--builder-fluid-scale, .95); zoom: var(--builder-ui-scale); }
   .ceriga-builder-shell,
   .ceriga-builder-shell[data-section] { height: calc(var(--builder-viewport-height, 100dvh) / var(--builder-ui-scale)) !important; }
 }

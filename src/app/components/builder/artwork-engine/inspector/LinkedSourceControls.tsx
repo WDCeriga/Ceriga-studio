@@ -8,6 +8,7 @@ import { ClothingFontPicker } from '../../shell/ClothingFontPicker';
 import { fontIdentity } from '../../../../lib/workspaceFonts';
 import { restoreBuiltShapes } from '../geometry/shapeBuilder';
 import { startShapeBuilder } from '../state/shapeBuilder';
+import { friendlyError } from '../../../../lib/friendlyError';
 
 /** Words inside a Combine / Cut out: retype or restyle them and the result updates. */
 export function CombinedTextSource({ child, update }: { child: DesignElement; update: (patch: Partial<DesignElement>) => void }) {
@@ -26,7 +27,7 @@ export function CombinedTextSource({ child, update }: { child: DesignElement; up
       if (latest.current.child.id !== current.id) return;
       setError('');
       latest.current.update({ ...outlined, type: 'shape', x: current.x, y: current.y, rotation: current.rotation, shapeFilled: true, shapeFillColor: current.shapeFillColor, borderWidth: 0, letteringSource: nextSource, layerName: `Text: ${nextSource.content}` });
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not update the words.'); }
+    } catch (reason) { setError(friendlyError(reason, 'Could not update the words.')); }
   };
   return <div className="cx-linked-text">
     <label className="studio-field">Words<textarea aria-label="Combined words" rows={2} style={{ resize: 'none' }} value={words}

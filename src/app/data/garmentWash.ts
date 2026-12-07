@@ -2,8 +2,8 @@ import {normaliseWashProcess,washCapabilities} from './washCapabilities';
 import { tintPotraceSvg } from '../lib/tshirtSvgUtils';
 import type { GarmentView } from './garmentView';
 
-export const WASH_TYPES = { none: 'Clean / None', vintage: 'Vintage Wash', mineral: 'Mineral Wash', acid: 'Acid / Snow Wash', stone: 'Stone Wash', enzyme: 'Enzyme Wash', pigment: 'Pigment Wash', garmentDye: 'Garment Dye', overdye: 'Overdye' } as const;
-export const WASH_PLACEMENTS = { full: 'Full Garment', center: 'Center Fade', upper: 'Upper / Shoulder Fade', lower: 'Lower / Hem Fade', sleeves: 'Sleeve Fade', edges: 'Edge / Seam Fade', random: 'Random / All-over', panels: 'Selected panels', custom: 'Custom region' } as const;
+export const WASH_TYPES = { none: 'No wash', vintage: 'Vintage wash', mineral: 'Mineral wash', acid: 'Acid / snow wash', stone: 'Stone wash', enzyme: 'Enzyme wash', pigment: 'Pigment wash', garmentDye: 'Garment dye', overdye: 'Overdye' } as const;
+export const WASH_PLACEMENTS = { full: 'Whole garment', center: 'Centre fade', upper: 'Shoulder fade', lower: 'Hem fade', sleeves: 'Sleeve fade', edges: 'Edge and seam fade', random: 'All-over, random', panels: 'Selected panels', custom: 'Custom area' } as const;
 export type WashPoint = { x: number; y: number };
 export type WashStroke = { id: string; points: WashPoint[]; size: number; strength: number; softness: number; erase: boolean; mirror: boolean };
 export type WashShape = { id: string; kind: 'circle' | 'oval' | 'rectangle' | 'band'; x: number; y: number; width: number; height: number; rotation: number; intensity: number; softness: number; tint?: string; mirror: boolean };

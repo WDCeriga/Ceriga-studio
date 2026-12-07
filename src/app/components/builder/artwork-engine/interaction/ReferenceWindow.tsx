@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type Poi
 import { ImagePlus, Replace, X } from 'lucide-react';
 import { clampReferenceFrame, getReference, setReference, useReference } from '../state/studioReference';
 import './reference-window.css';
+import { friendlyError } from '../../../../lib/friendlyError';
 
 async function prepareImage(file: File) {
   if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
@@ -37,7 +38,7 @@ export function ReferenceWindow() {
     if (!file) return;
     setError('');
     try { if (!setReference({ ...await prepareImage(file) })) setError('Too large to remember after reload.'); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : 'That image could not be opened.'); }
+    catch (failure) { setError(friendlyError(failure, 'This image couldn’t be opened. Upload a PNG, JPG or SVG.')); }
   };
   const gesture = (event: ReactPointerEvent, kind: 'move' | 'resize') => {
     if (event.button !== 0 || (event.target as Element).closest('button,input')) { if (kind === 'move') return; }

@@ -2,7 +2,7 @@ import { RotateCcw, Unlink } from 'lucide-react';
 import { importedBuilderCategories, importedControlGroups, importedPartColor, type ImportedGarment } from '../../../data/importedGarment';
 import { importedColourPanels } from '../../../data/importedGarmentColourPanels';
 import { constructionRegionsForView, separateConstructionControls, type ConstructionRegion } from '../../../data/importedConstructionRegions';
-import { CONSTRUCTION_TYPE_LABELS, CONSTRUCTION_TYPE_OPTIONS, CONSTRUCTION_TYPE_PAGES, detectConstructionTypes, importedConstructionTypes } from '../../../data/importedConstructionTypes';
+import { CONSTRUCTION_TYPE_LABELS, CONSTRUCTION_TYPE_HINTS, CONSTRUCTION_TYPE_OPTIONS, CONSTRUCTION_TYPE_PAGES, detectConstructionTypes, importedConstructionTypes } from '../../../data/importedConstructionTypes';
 import { MaterialSelect } from '../shell/MaterialSelect';
 import './garment-import.css';
 
@@ -33,6 +33,7 @@ function ConstructionTypeFields({ page, value, onChange }: { page: string; value
         {!current && <option value="">Not set</option>}
         {options.map(option => <option key={option} value={option}>{option}</option>)}
       </MaterialSelect>
+      {CONSTRUCTION_TYPE_HINTS[current] && <small className="ib-type-hint">{CONSTRUCTION_TYPE_HINTS[current]}</small>}
     </label>;
   })}</section>;
 }

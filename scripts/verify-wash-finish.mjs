@@ -14,7 +14,7 @@ const effective=washPreview(preview);
 check(effective.tone===-50&&effective.blend===25&&effective.seed===90,'Preview overrides affect rendered values');
 check(preview.tone===45&&preview.blend===70,'Preview retains production values');
 check(washSpecification(preview)===washSpecification(front),'Preview changes stay out of factory specification');
-check(washSpecification(front).includes('Front: Center Fade. Back: Full Garment.'),'Factory brief includes each side placement');
+check(washSpecification(front).includes('Front: Centre fade. Back: Whole garment.'),'Factory brief includes each side placement');
 check(washSpecification({...front,intensity:80}).includes('heavy appearance'),'Factory brief follows treatment strength');
 check(washSpecification({...front,type:'garmentDye',mode:'tinted',colour:'#123456'}).includes('#123456'),'Factory brief includes tint target');
 check(washSpecification(original)==='No additional wash treatment.','None removes the treatment from the production brief');

@@ -19,6 +19,7 @@ import {
   notifyGarmentSvgAssetsLoaded,
   preloadGarmentSvgAssets,
   resolveProductSvgType,
+  resolveGarmentLayers,
   type CustomCollarSvgs,
   type GarmentAssetSelection,
   type GarmentSvgGarmentType,
@@ -29,6 +30,9 @@ import { BuilderGarmentPreview } from '../builder/BuilderGarmentPreview';
 import { TshirtSvgPreview } from '../builder/TshirtSvgPreview';
 import { GarmentFlatIcon } from './GarmentFlatIcon';
 import { cn } from '../ui/utils';
+import { normalizeImportedGarment, type ImportedGarment } from '../../data/importedGarment';
+import { fabricPartsFromLayers } from '../../data/garmentFabrics';
+import { resolveGarmentColours, type GarmentColourDefaults } from '../../data/garmentMaterialColours';
 
 /** Subset of builder state needed to render a draft/dashboard preview. */
 export type ProjectPreviewState = {
@@ -96,11 +100,18 @@ export function ProjectGarmentPreview({
   className,
   fill = true,
 }: ProjectGarmentPreviewProps) {
-  const preview = (state ?? {}) as ProjectPreviewState;
-  const type = asGarmentType(preview.garmentType, garmentType);
+  // Uploaded garments draw from their own traced drawing, resolved the same way the Builder does it.
+  const preview = useMemo(() => {
+    const raw = (state ?? {}) as ProjectPreviewState & { importedGarment?: ImportedGarment };
+    if (!raw.importedGarment) return raw;
+    if (raw.importedGarment.constructionVersion !== 2) { const { importedGarment: _drop, ...rest } = raw; return rest as ProjectPreviewState; }
+    return { ...raw, importedGarment: normalizeImportedGarment(raw.importedGarment) };
+  }, [state]) as ProjectPreviewState & { importedGarment?: ImportedGarment };
+  const imported = preview.importedGarment;
+  const type = asGarmentType(imported ? imported.manifest.garmentType : preview.garmentType, garmentType);
   const color = preview.colors?.[0]?.hex || '#5C7FB6';
 
-  const svgType = resolveProductSvgType(type, preview.svgPack);
+  const svgType = resolveProductSvgType(type, imported ? undefined : preview.svgPack) ?? (imported ? 'tshirt' : null);
 
   const selection = useMemo(() => {
     if (!svgType) return null;
@@ -146,6 +157,21 @@ export function ProjectGarmentPreview({
     return () => { active = false; };
   }, [svgType, selection, preview.fit, catalogueDetailAssetKey]);
 
+  // Uploaded garments keep the colours set in the Builder: resolve each traced part's colour the same way it does.
+  const partColors = useMemo(() => {
+    if (!imported || !svgType || !selection) return preview.partColors;
+    try {
+      const layers = (['front', 'back'] as const).flatMap(v => resolveGarmentLayers({ customAssetState: preview as never, garmentType: svgType, view: v, selection, fit: preview.fit, partColors: preview.partColors } as never));
+      return resolveGarmentColours(fabricPartsFromLayers(layers, svgType), color, {
+        ...(preview.neckTrimColor ? { neck: preview.neckTrimColor } : {}),
+        ...(preview.sleeveTrimColor ? { sleeve: preview.sleeveTrimColor, sleeves: preview.sleeveTrimColor, sleeveLeft: preview.sleeveTrimColor, sleeveRight: preview.sleeveTrimColor } : {}),
+        ...(preview.cuffTrimColor ? { sleeveHem: preview.cuffTrimColor, sleeveHemLeft: preview.cuffTrimColor, sleeveHemRight: preview.cuffTrimColor } : {}),
+        ...(preview.pocketTrimColor ? { pocket: preview.pocketTrimColor } : {}),
+        ...preview.partColors,
+      }, (preview as { colourDefaults?: GarmentColourDefaults }).colourDefaults) as Partial<Record<string, string>>;
+    } catch { return preview.partColors; }
+  }, [imported, svgType, selection, preview, color]);
+
   if (svgType && selection) {
     return (
       <div
@@ -174,7 +200,7 @@ export function ProjectGarmentPreview({
           cuffTrimColor={preview.cuffTrimColor}
           pocketTrimColor={preview.pocketTrimColor}
           stitchingColor={preview.stitchingColor}
-          partColors={preview.partColors}
+          partColors={partColors}
           tshirtHemStyles={preview.tshirtHemStyles}
           neckFinish={preview.neckFinish}
           tshirtStitching={preview.tshirtStitching}

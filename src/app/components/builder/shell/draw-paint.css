@@ -34,7 +34,7 @@
 
 .print-design-canvas .print-garment-stage{align-items:center;justify-content:center}.print-design-canvas [data-print-garment-preview]>div{transform:none;will-change:auto}
 
-.studio-inspector-scroll{flex:1;min-height:0;overflow:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#dedee2 transparent;isolation:isolate}.studio-clean .studio-inspector-scroll .studio-inspector-header{position:static}.studio-clean .studio-inspector-scroll .studio-inspector-main{overflow:visible;flex:none;min-height:0}.studio-clean .studio-inspector-scroll .studio-inspector-header{padding-bottom:14px}
+.studio-inspector-scroll{flex:1;min-height:0;overflow:auto;overflow-x:hidden;scrollbar-width: auto;isolation:isolate}.studio-clean .studio-inspector-scroll .studio-inspector-header{position:static}.studio-clean .studio-inspector-scroll .studio-inspector-main{overflow:visible;flex:none;min-height:0}.studio-clean .studio-inspector-scroll .studio-inspector-header{padding-bottom:14px}
 @media(max-width:767px){.studio-inspector-scroll{overflow:visible}.studio-clean .studio-inspector-scroll .studio-inspector-header{position:static}}
 
 /* Canvas controls and a library-only inspector. */

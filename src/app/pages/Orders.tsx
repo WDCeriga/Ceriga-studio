@@ -1,10 +1,10 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Factory, FileText, LayoutGrid, List, MoreHorizontal, Search, Clock, CircleCheck, Wallet } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpRight, Check, CheckCircle2, ChevronLeft, Circle, ChevronRight, Clock, Download, LayoutGrid, List, MoreHorizontal, Package, Plus, Search, Tag, Wallet } from 'lucide-react';
 import { useUserOrders, type UserOrder, type UserOrderKind } from '../data/userOrders';
 import { useProjects } from '../hooks/useProjects';
-import { GarmentFlatIcon } from '../components/studio/GarmentFlatIcon';
+import { OrderArt, StatusBadge, orderStatus } from '../components/studio/OrderArt';
 import { euro, orderNextStep, units } from '../lib/appOverview';
 import { builderPath } from '../lib/projectFlow';
 import '../../styles/orders.css';
@@ -12,7 +12,7 @@ import '../../styles/orders-page.css';
 
 type Status = 'you' | 'live' | 'done';
 const STATUS: { key: Status; label: string }[] = [
-  { key: 'you', label: 'Awaiting action' },
+  { key: 'you', label: 'Needs you' },
   { key: 'live', label: 'In production' },
   { key: 'done', label: 'Completed' },
 ];
@@ -21,7 +21,6 @@ const RANGES = [
   { key: '90', label: 'Last 90 days', days: 90 },
   { key: '365', label: 'Last 12 months', days: 365 },
 ] as const;
-const STEPS = ['Confirmed', 'In production', 'QC', 'Shipping'] as const;
 const PAGE = 10;
 
 /** Where an order stands, in the customer's terms. */
@@ -31,60 +30,58 @@ export function statusOf(order: UserOrder): Status {
   return 'live';
 }
 
-/** Steps done, and the one in progress, for a production order. QC has no status of its own yet, so it is never marked done early. */
-function progress(order: UserOrder): { done: number; current: number | null; note?: string } {
-  switch (order.status) {
-    case 'submitted': return { done: 0, current: null, note: 'In review' };
-    case 'priced': return { done: 0, current: null, note: 'Quote ready' };
-    case 'awaiting_payment': return { done: 0, current: null, note: 'Payment due' };
-    case 'paid': return { done: 1, current: 1 };
-    case 'processing': return { done: 1, current: 1 };
-    case 'shipping': return { done: 3, current: 3 };
-    case 'completed': case 'ready': return { done: 4, current: null };
-    default: return { done: 0, current: null };
-  }
-}
-
 const dateOf = (o: UserOrder) => { const t = Date.parse(o.orderDate); return Number.isFinite(t) ? t : 0; };
 const spentOn = (o: UserOrder) => (o.paidAmountCents != null ? o.paidAmountCents / 100 : ['paid', 'processing', 'shipping', 'completed', 'ready'].includes(o.status) ? o.total ?? 0 : 0);
 
-function Stepper({ order }: { order: UserOrder }) {
-  if (order.kind === 'tech-pack') {
-    return <span className="op-step-note" data-you={orderNextStep(order) && order.status !== 'ready' ? true : undefined}>{order.status === 'ready' || order.downloadReady ? 'Ready to download' : order.statusLabel}</span>;
+const MADE = ['Quote', 'Paid', 'Making', 'Shipped', 'Delivered'];
+const PACK = ['Paid', 'Preparing', 'Ready'];
+/** The tracker for an order: its steps, how many are done, and the one in progress. QC has no status of its own, so it is part of Making. */
+function track(o: UserOrder): { steps: string[]; done: number; now: number | null } {
+  if (o.kind === 'tech-pack') {
+    if (o.status === 'awaiting_payment') return { steps: PACK, done: 0, now: 0 };
+    if (o.status === 'ready' || o.status === 'completed') return { steps: PACK, done: 3, now: null };
+    return { steps: PACK, done: 1, now: 1 };
   }
-  const p = progress(order);
-  if (p.note) return <span className="op-step-note" data-you={orderNextStep(order) ? true : undefined}>{p.note}</span>;
+  switch (o.status) {
+    case 'awaiting_payment': return { steps: MADE, done: 1, now: 1 };
+    case 'paid': case 'processing': return { steps: MADE, done: 2, now: 2 };
+    case 'shipping': return { steps: MADE, done: 3, now: 3 };
+    case 'completed': case 'ready': return { steps: MADE, done: 5, now: null };
+    default: return { steps: MADE, done: 0, now: 0 };
+  }
+}
+
+function Tracker({ order }: { order: UserOrder }) {
+  const t = track(order);
+  const { tone } = orderStatus(order);
+  const at = t.now ?? t.steps.length - 1;
   return (
-    <ol className="op-steps" aria-label={`Progress: ${p.current != null ? STEPS[p.current] : p.done >= 4 ? 'Delivered' : STEPS[Math.max(0, p.done - 1)]}`}>
-      {STEPS.map((s, i) => (
-        <li key={s} data-state={i < p.done && i !== p.current ? 'done' : i === p.current ? 'now' : 'next'}>
-          <i aria-hidden="true">{i < p.done && i !== p.current && <Check size={9} strokeWidth={3} />}</i>
-          <span>{s}</span>
-        </li>
-      ))}
+    <ol className="oc-track" data-tone={tone} aria-label={t.now == null ? 'All steps done' : `Step ${at + 1} of ${t.steps.length}: ${t.steps[at]}`}>
+      {t.steps.map((s, i) => <li key={s} data-s={i === t.now ? 'now' : i < t.done ? 'done' : undefined}><i aria-hidden="true" /><span>{s}</span></li>)}
     </ol>
   );
 }
 
-function Filter({ label, value, options, onChange }: { label: string; value: string | null; options: { key: string; label: string }[]; onChange: (v: string | null) => void }) {
-  const on = options.find((o) => o.key === value);
+const TINT: [RegExp, string][] = [[/hood/i, '#e1e6df'], [/sweat|crew|jumper/i, '#ece5da'], [/tank|vest/i, '#efeeea'], [/trouser|jogger|pant|short/i, '#ebe6dc'], [/tee|t-?shirt|shirt/i, '#e8e5e0']];
+/** The card's backdrop: a warm tint for the garment type, like the Home tiles. The ordered colour shows as a swatch instead. */
+function stageTint(o: UserOrder) {
+  if (o.kind === 'tech-pack') return '#e9eef6';
+  return TINT.find(([re]) => re.test(o.garmentType))?.[1] ?? '#f1f0ed';
+}
+
+function Select({ label, value, options, onChange }: { label: string; value: string | null; options: { key: string; label: string }[]; onChange: (v: string | null) => void }) {
   return (
-    <Menu.Root>
-      <Menu.Trigger className="op-filter" data-on={on ? true : undefined}>{on ? on.label : label}<ChevronDown size={13} /></Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content className="op-menu" align="start" sideOffset={6}>
-          <Menu.RadioGroup value={value ?? ''} onValueChange={(v) => onChange(v || null)}>
-            <Menu.RadioItem value="" className="op-menu-item">All<Menu.ItemIndicator><Check size={13} /></Menu.ItemIndicator></Menu.RadioItem>
-            {options.map((o) => <Menu.RadioItem key={o.key} value={o.key} className="op-menu-item">{o.label}<Menu.ItemIndicator><Check size={13} /></Menu.ItemIndicator></Menu.RadioItem>)}
-          </Menu.RadioGroup>
-          {options.length === 0 && <p className="op-menu-empty">Nothing to filter by yet</p>}
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
+    <label className="op-select-wrap">
+      <span className="sr-only">{label}</span>
+      <select className="op-select" data-on={value ? true : undefined} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+        <option value="">{label}</option>
+        {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+      </select>
+    </label>
   );
 }
 
-function RowMenu({ order, projectHref }: { order: UserOrder; projectHref?: string }) {
+function CardMenu({ order, projectHref }: { order: UserOrder; projectHref?: string }) {
   const navigate = useNavigate();
   return (
     <Menu.Root>
@@ -101,9 +98,89 @@ function RowMenu({ order, projectHref }: { order: UserOrder; projectHref?: strin
   );
 }
 
-function Stat({ icon, label, value, sub, to, tone }: { icon: ReactNode; label: string; value: ReactNode; sub: string; to?: string; tone?: 'red' }) {
-  const body = (<><span className="op-stat-ic" data-tone={tone}>{icon}</span><span className="op-stat-l">{label}</span><b className="op-stat-v">{value}</b><span className="op-stat-s">{sub}</span></>);
-  return to ? <Link to={to} className="op-stat">{body}</Link> : <div className="op-stat">{body}</div>;
+/** What the price line says: the total, or the cheapest quote, or that a price is on its way. */
+function price(o: UserOrder): { value: string; note: string } {
+  const paid = o.paidAmountCents != null || ['paid', 'processing', 'shipping', 'completed', 'ready'].includes(o.status);
+  if (o.status === 'priced' && o.priceOptions?.length) {
+    const low = Math.min(...o.priceOptions.map((p) => p.priceCents)) / 100;
+    return { value: `From ${euro(low)}`, note: `${o.priceOptions.length} ${o.priceOptions.length === 1 ? 'price' : 'prices'} to choose from` };
+  }
+  if (o.total == null) return { value: 'Price to come', note: 'Usually within 2 working days' };
+  return { value: euro(o.total), note: o.status === 'awaiting_payment' ? 'To pay' : paid ? 'Paid' : 'Estimate' };
+}
+
+function OrderCard({ order: o, project, projectHref }: { order: UserOrder; project?: Parameters<typeof OrderArt>[0]['project']; projectHref?: string }) {
+  const next = orderNextStep(o);
+  const qty = o.kind === 'production' ? units(o) : null;
+  const pay = o.status === 'awaiting_payment';
+  const p = price(o);
+  return (
+    <article className="oc" data-you={statusOf(o) === 'you' || undefined}>
+      <Link to={`/orders/${o.id}`} className="oc-stage" style={{ background: stageTint(o) }} aria-label={`Open ${o.productName}`}>
+        <span className="oc-badge"><StatusBadge order={o} /></span>
+        <OrderArt order={o} project={project} size="lg" />
+      </Link>
+      <div className="oc-body">
+        <div className="oc-title">
+          <Link to={`/orders/${o.id}`} className="oc-name">{o.productName}</Link>
+          <CardMenu order={o} projectHref={projectHref} />
+        </div>
+        <p className="oc-meta">{o.specifications?.color && <span className="oc-sw" style={{ background: o.specifications.color }} title={o.specifications.colorName} />}{[o.kind === 'tech-pack' ? (o.exportFormat === 'pdf_bundle' ? 'Tech pack · PDF bundle' : 'Tech pack · PDF') : o.garmentType, qty ? `${qty.toLocaleString()} units` : null, o.orderDate].filter(Boolean).join(' · ')}</p>
+        <Tracker order={o} />
+        <div className="oc-foot">
+          <span className="oc-price"><b>{p.value}</b><small>{p.note}</small></span>
+          {next
+            ? <Link to={next.href} className={`cx-btn cx-btn-sm ${pay ? 'cx-btn-red' : 'cx-btn-dark'}`}>{pay && o.total != null ? `Pay ${euro(o.total)}` : next.action}</Link>
+            : <Link to={`/orders/${o.id}`} className="cx-btn cx-btn-line cx-btn-sm">{o.status === 'shipping' && o.tracking ? 'Track parcel' : 'View order'}</Link>}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+const STEPS = ['Confirmed', 'In production', 'QC', 'Shipping'];
+/** The production stepper for paid orders; a status pill for everything before payment, delivered or a tech pack. QC has no status of its own, so it counts as passed once the order ships. */
+function StatusCell({ order: o }: { order: UserOrder }) {
+  const live = o.kind === 'production' && ['paid', 'processing', 'shipping', 'completed', 'ready'].includes(o.status);
+  if (!live) {
+    const s = orderStatus(o);
+    const waiting = o.status === 'submitted' && o.kind === 'production';
+    const Icon = waiting ? Circle : s.tone === 'red' ? AlertCircle : s.tone === 'green' || s.tone === 'grey' ? CheckCircle2 : s.tone === 'amber' ? Tag : Clock;
+    return <span className="ot-pill" data-tone={waiting ? 'grey' : s.tone}><Icon size={14} strokeWidth={2} aria-hidden="true" />{waiting ? 'Awaiting quote' : s.label}</span>;
+  }
+  const delivered = o.status === 'completed' || o.status === 'ready';
+  const now = delivered ? 4 : o.status === 'shipping' ? 3 : 1;
+  return (
+    <ol className="ot-steps" aria-label={delivered ? 'Delivered: all steps done' : `Step ${now + 1} of 4: ${STEPS[now]}`}>
+      {STEPS.map((s, i) => (
+        <li key={s} data-s={i < now ? 'done' : i === now ? 'now' : undefined}>
+          <i aria-hidden="true">{i <= now && <Check size={10} strokeWidth={3.2} />}</i><span>{s}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const ORDER_REF = (o: UserOrder) => o.id.toUpperCase();
+type SortKey = 'date' | 'name' | 'total';
+
+function SortHead({ label, k, sort, dir, onSort, className }: { label: string; k: SortKey; sort: SortKey; dir: 'asc' | 'desc'; onSort: (k: SortKey) => void; className?: string }) {
+  const on = sort === k;
+  return (
+    <span className={className} role="columnheader" aria-sort={on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className="ot-sort" data-on={on || undefined} onClick={() => onSort(k)}>{label}{on ? (dir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />) : <ArrowUpDown size={12} />}</button>
+    </span>
+  );
+}
+
+function exportCsv(rows: UserOrder[]) {
+  const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [['Order', 'Name', 'Type', 'Units', 'Status', 'Total (EUR)', 'Date'].join(',')]
+    .concat(rows.map((o) => [ORDER_REF(o), o.productName, o.kind === 'tech-pack' ? 'Tech pack' : 'Production', o.kind === 'production' ? units(o) ?? '' : '', orderStatus(o).label, o.total ?? '', o.orderDate].map(cell).join(',')));
+  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: `ceriga-orders-${new Date().toISOString().slice(0, 10)}.csv` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Orders: what needs you, what is being made, what is done, and what it all cost. */
@@ -124,8 +201,11 @@ export function Orders() {
   const brand = params.get('brand');
   const garment = params.get('type');
   const q = params.get('q') ?? '';
-  const view = params.get('view') === 'grid' ? 'grid' : 'list';
   const page = Math.max(1, Number(params.get('page')) || 1);
+  const view = params.get('view') === 'grid' ? 'grid' : 'list';
+  const sort = (['date', 'name', 'total'] as SortKey[]).find((k) => k === params.get('sort')) ?? 'date';
+  const dir = params.get('dir') === 'asc' ? 'asc' : params.get('dir') === 'desc' ? 'desc' : sort === 'name' ? 'asc' : 'desc';
+  const onSort = (k: SortKey) => set({ sort: k === 'date' ? null : k, dir: sort === k ? (dir === 'asc' ? 'desc' : 'asc') : null });
 
   // Brand comes from the Brand Kit stamp on the project an order was made from.
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
@@ -136,30 +216,35 @@ export function Orders() {
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const since = range ? Date.now() - range.days * 864e5 : 0;
+    const sign = dir === 'asc' ? 1 : -1;
     return orders
       .filter((o) => (!kind || o.kind === kind) && (!status || statusOf(o) === status) && (!garment || o.garmentType === garment) && (!brand || brandOf(o) === brand)
         && (!range || dateOf(o) >= since) && (!needle || `${o.productName} ${o.id} ${o.garmentType}`.toLowerCase().includes(needle)))
-      .sort((a, b) => dateOf(b) - dateOf(a));
+      .sort((a, b) => sign * (sort === 'name' ? a.productName.localeCompare(b.productName) : sort === 'total' ? (a.total ?? -1) - (b.total ?? -1) : dateOf(a) - dateOf(b)));
     // brandOf depends on projectById
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders, kind, status, garment, brand, range, q, projectById]);
+  }, [orders, kind, status, garment, brand, range, q, projectById, sort, dir]);
 
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
   const shown = list.slice((Math.min(page, pages) - 1) * PAGE, Math.min(page, pages) * PAGE);
   const filtered = Boolean(status || range || brand || garment || q);
 
-  const stats = useMemo(() => {
-    const spent = orders.reduce((n, o) => n + spentOn(o), 0);
-    return {
-      live: orders.filter((o) => statusOf(o) === 'live').length,
-      you: orders.filter((o) => statusOf(o) === 'you').length,
-      done: orders.filter((o) => statusOf(o) === 'done').length,
-      spent,
-      paid: orders.filter((o) => spentOn(o) > 0).length,
-    };
-  }, [orders]);
+  const stats = useMemo(() => ({
+    live: orders.filter((o) => statusOf(o) === 'live').length,
+    you: orders.filter((o) => statusOf(o) === 'you').length,
+    done: orders.filter((o) => statusOf(o) === 'done').length,
+    spent: orders.reduce((n, o) => n + spentOn(o), 0),
+  }), [orders]);
   const counts = { all: orders.length, production: orders.filter((o) => o.kind === 'production').length, 'tech-pack': orders.filter((o) => o.kind === 'tech-pack').length };
   const projectHref = (o: UserOrder) => { const p = o.productId ? projectById.get(o.productId) : undefined; return p ? builderPath(p.product_id, p.flow_type, p.id) : undefined; };
+  const clearAll = () => set({ status: null, type: null, brand: null, range: null, q: null, kind: null });
+
+  const tiles: { key: Status | 'spend'; label: string; value: string; icon: React.ReactNode; tone: string }[] = [
+    { key: 'live', label: 'In production', value: String(stats.live), icon: <Package size={17} />, tone: 'green' },
+    { key: 'you', label: 'Needs you', value: String(stats.you), icon: <Clock size={17} />, tone: stats.you ? 'red' : 'grey' },
+    { key: 'done', label: 'Completed', value: String(stats.done), icon: <Check size={17} />, tone: 'grey' },
+    { key: 'spend', label: 'Total spend', value: euro(Math.round(stats.spent * 100) / 100), icon: <Wallet size={17} />, tone: 'blue' },
+  ];
 
   return (
     <div className="cx-page op">
@@ -167,95 +252,101 @@ export function Orders() {
         <header className="op-head">
           <div>
             <h1 className="cx-title">Orders</h1>
-            <p className="cx-sub">Track production, quotes and tech pack purchases.</p>
+            <p className="cx-sub">Quotes, production and tech pack purchases.</p>
           </div>
-          <Link to="/create" className="cx-btn cx-btn-dark">New order</Link>
+          <button type="button" className="cx-btn cx-btn-line" onClick={() => exportCsv(list)} disabled={!list.length}><Download size={14} aria-hidden="true" /> Export</button>
+          <Link to="/create" className="cx-btn cx-btn-dark"><Plus size={15} aria-hidden="true" /> New order</Link>
         </header>
 
         <div className="op-stats">
-          <Stat icon={<Factory size={16} />} label="In production" value={stats.live} sub={stats.live === 1 ? 'order being made' : 'orders being made'} to="/orders?status=live" />
-          <Stat icon={<Clock size={16} />} label="Awaiting action" value={stats.you} sub={stats.you ? 'need a reply from you' : 'nothing waiting on you'} to="/orders?status=you" tone={stats.you ? 'red' : undefined} />
-          <Stat icon={<CircleCheck size={16} />} label="Completed" value={stats.done} sub="delivered or ready" to="/orders?status=done" />
-          <Stat icon={<Wallet size={16} />} label="Total spend" value={euro(Math.round(stats.spent * 100) / 100)} sub={`across ${stats.paid} paid ${stats.paid === 1 ? 'order' : 'orders'}`} to="/orders/billing" />
+          {tiles.map((t) => {
+            const on = t.key !== 'spend' && status === t.key;
+            const body = <><span className="op-stat-ic" aria-hidden="true">{t.icon}</span><span className="op-stat-txt"><small>{t.label}</small><b>{t.value}</b></span><ArrowUpRight className="op-stat-go" size={15} aria-hidden="true" /></>;
+            return t.key === 'spend'
+              ? <Link key={t.key} to="/orders/billing" className="op-stat" data-tone={t.tone} aria-label={`Total spend ${t.value}, open billing`}>{body}</Link>
+              : <button key={t.key} type="button" className="op-stat" data-tone={t.tone} aria-pressed={on} onClick={() => set({ status: on ? null : t.key })}>{body}</button>;
+          })}
         </div>
 
-        <div className="op-tabs" role="tablist" aria-label="Order type">
+        <div className="op-kinds" role="tablist" aria-label="Order type">
           {([[null, 'All orders', counts.all], ['production', 'Made by Ceriga', counts.production], ['tech-pack', 'Tech packs', counts['tech-pack']]] as [UserOrderKind | null, string, number][]).map(([key, label, n]) => (
             <button key={label} type="button" role="tab" aria-selected={kind === key} onClick={() => set({ kind: key })}>{label}<span>{n}</span></button>
           ))}
         </div>
 
         <div className="op-bar">
-          <Filter label="Status" value={status} options={STATUS} onChange={(v) => set({ status: v })} />
-          <Filter label="Type" value={garment} options={garments.map((g) => ({ key: g, label: g }))} onChange={(v) => set({ type: v })} />
-          <Filter label="Brand" value={brand} options={brands.map((b) => ({ key: b, label: b }))} onChange={(v) => set({ brand: v })} />
-          <Filter label="Date range" value={range?.key ?? null} options={[...RANGES]} onChange={(v) => set({ range: v })} />
-          {filtered && <button type="button" className="op-clear" onClick={() => set({ status: null, type: null, brand: null, range: null, q: null })}>Clear</button>}
+          <Select label="Any status" value={status} options={STATUS.map((s) => ({ key: s.key, label: s.label }))} onChange={(v) => set({ status: v })} />
+          {garments.length > 1 && <Select label="Any garment" value={garment} options={garments.map((g) => ({ key: g, label: g }))} onChange={(v) => set({ type: v })} />}
+          {brands.length > 0 && <Select label="Any brand" value={brand} options={brands.map((b) => ({ key: b, label: b }))} onChange={(v) => set({ brand: v })} />}
+          <Select label="Any date" value={range?.key ?? null} options={[...RANGES]} onChange={(v) => set({ range: v })} />
+          {filtered && <button type="button" className="op-clear" onClick={clearAll}>Clear</button>}
           <span className="op-grow" />
           <label className="cx-search op-search"><Search size={14} aria-hidden="true" /><span className="sr-only">Search orders</span><input type="search" placeholder="Search orders" value={q} onChange={(e) => set({ q: e.target.value || null })} /></label>
-          <div className="op-view" role="radiogroup" aria-label="Layout">
-            <button type="button" role="radio" aria-checked={view === 'list'} aria-label="List" onClick={() => set({ view: null, page: params.get('page') })}><List size={15} /></button>
-            <button type="button" role="radio" aria-checked={view === 'grid'} aria-label="Grid" onClick={() => set({ view: 'grid', page: params.get('page') })}><LayoutGrid size={15} /></button>
+          <div className="op-view" role="group" aria-label="View">
+            <button type="button" aria-pressed={view === 'grid'} aria-label="Cards" onClick={() => set({ view: 'grid' })}><LayoutGrid size={15} /></button>
+            <button type="button" aria-pressed={view === 'list'} aria-label="Table" onClick={() => set({ view: null })}><List size={15} /></button>
           </div>
         </div>
 
         {list.length === 0 ? (
           <div className="op-empty">
-            <strong>{orders.length ? 'No orders match' : 'No orders yet'}</strong>
-            <span>{orders.length ? 'Try another filter or search.' : 'Send a project for a quote, or buy a tech pack, and it shows up here.'}</span>
-            {orders.length ? <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={() => set({ status: null, type: null, brand: null, range: null, q: null, kind: null })}>Show all orders</button> : <Link to="/create" className="cx-btn cx-btn-line cx-btn-sm">Start a project</Link>}
+            <strong>{orders.length ? (status === 'you' ? 'Nothing needs you right now' : 'No orders match') : 'No orders yet'}</strong>
+            <span>{orders.length ? (status === 'you' ? 'Quotes to review and payments due will show here.' : 'Try another filter or search.') : 'Request a quote for a project, or buy a tech pack, and it shows up here.'}</span>
+            {orders.length ? <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={clearAll}>Show all orders</button> : <Link to="/create" className="cx-btn cx-btn-line cx-btn-sm">Start a project</Link>}
           </div>
-        ) : view === 'list' ? (
-          <div className="op-table" role="table" aria-label="Orders">
-            <div className="op-tr op-th" role="row">
-              <span role="columnheader">Order</span><span role="columnheader">Type</span><span role="columnheader">Quantity</span><span role="columnheader">Progress</span><span role="columnheader">Total</span><span role="columnheader">Date</span><span role="columnheader"><span className="sr-only">Actions</span></span>
+        ) : view === 'grid' ? (
+          <div className="op-grid">
+            {shown.map((o) => <OrderCard key={o.id} order={o} project={o.productId ? projectById.get(o.productId) : undefined} projectHref={projectHref(o)} />)}
+          </div>
+        ) : (
+          <div className="ot" role="table" aria-label="Orders">
+            <div className="ot-row ot-headrow" role="row">
+              <SortHead label="Order" k="name" sort={sort} dir={dir} onSort={onSort} className="ot-c-order" />
+              <span role="columnheader" className="ot-c-type">Type</span>
+              <span role="columnheader" className="ot-c-qty">Quantity</span>
+              <span role="columnheader" className="ot-c-status">Status</span>
+              <SortHead label="Total" k="total" sort={sort} dir={dir} onSort={onSort} className="ot-c-total" />
+              <SortHead label="Date" k="date" sort={sort} dir={dir} onSort={onSort} className="ot-c-date" />
+              <span role="columnheader" className="ot-c-act"><span className="sr-only">Actions</span></span>
             </div>
             {shown.map((o) => {
               const next = orderNextStep(o);
               const qty = o.kind === 'production' ? units(o) : null;
+              const pay = o.status === 'awaiting_payment';
+              const project = o.productId ? projectById.get(o.productId) : undefined;
               return (
-                <div key={o.id} className="op-tr" role="row" data-you={statusOf(o) === 'you' || undefined}>
-                  <Link to={`/orders/${o.id}`} className="op-name" role="cell">
-                    <span className="op-thumb" aria-hidden="true">{o.kind === 'tech-pack' ? <FileText size={18} /> : <GarmentFlatIcon type={o.garmentType} />}</span>
-                    <span><b>{o.productName}</b><small>{o.id}</small></span>
-                  </Link>
-                  <span role="cell"><span className="op-pill" data-kind={o.kind}>{o.kind === 'tech-pack' ? 'Tech pack' : 'Made by Ceriga'}</span></span>
-                  <span role="cell" className="op-num">{qty ? `${qty.toLocaleString()} units` : o.kind === 'tech-pack' ? (o.exportFormat === 'pdf_bundle' ? 'PDF bundle' : 'PDF') : '—'}</span>
-                  <span role="cell"><Stepper order={o} /></span>
-                  <span role="cell" className="op-num op-total">{o.total != null ? euro(o.total) : '—'}</span>
-                  <span role="cell" className="op-date">{o.orderDate}</span>
-                  <span role="cell" className="op-acts">
-                    {next ? <Link to={next.href} className="cx-btn cx-btn-dark cx-btn-sm">{next.action}</Link> : <Link to={`/orders/${o.id}`} className="cx-btn cx-btn-line cx-btn-sm">View</Link>}
-                    <RowMenu order={o} projectHref={projectHref(o)} />
+                <div key={o.id} className="ot-row" role="row" data-you={statusOf(o) === 'you' || undefined}>
+                  <span role="cell" className="ot-c-order">
+                    <Link to={`/orders/${o.id}`} className="ot-order">
+                      <span className="ot-thumb" style={{ background: stageTint(o) }}><OrderArt order={o} project={project} /></span>
+                      <span className="ot-name"><b>{o.productName}</b><small>{ORDER_REF(o)}</small></span>
+                    </Link>
+                  </span>
+                  <span role="cell" className="ot-c-type"><span className="ot-type" data-kind={o.kind}>{o.kind === 'tech-pack' ? 'Tech pack' : 'Production'}</span></span>
+                  <span role="cell" className="ot-c-qty">{qty ? `${qty.toLocaleString()} units` : <span className="ot-faint">—</span>}</span>
+                  <span role="cell" className="ot-c-status"><StatusCell order={o} /></span>
+                  <span role="cell" className="ot-c-total">{o.total != null ? euro(o.total) : o.status === 'priced' && o.priceOptions?.length ? <span className="ot-faint">{o.priceOptions.length} prices</span> : <span className="ot-faint">—</span>}</span>
+                  <span role="cell" className="ot-c-date">{o.orderDate}</span>
+                  <span role="cell" className="ot-c-act">
+                    {next
+                      ? <Link to={next.href} className={`cx-btn cx-btn-sm ${pay ? 'cx-btn-red' : 'cx-btn-dark'}`}>{pay && o.total != null ? `Pay ${euro(o.total)}` : next.action}</Link>
+                      : <Link to={`/orders/${o.id}`} className="cx-btn cx-btn-line cx-btn-sm">{o.status === 'shipping' && o.tracking ? 'Track' : 'View'} <ArrowRight size={13} aria-hidden="true" /></Link>}
+                    <CardMenu order={o} projectHref={projectHref(o)} />
                   </span>
                 </div>
               );
             })}
           </div>
-        ) : (
-          <div className="op-grid">
-            {shown.map((o) => {
-              const next = orderNextStep(o);
-              const qty = o.kind === 'production' ? units(o) : null;
-              return (
-                <article key={o.id} className="op-card" data-you={statusOf(o) === 'you' || undefined}>
-                  <Link to={`/orders/${o.id}`} className="op-card-art" aria-label={`Open ${o.productName}`}>{o.kind === 'tech-pack' ? <FileText size={28} /> : <GarmentFlatIcon type={o.garmentType} />}</Link>
-                  <div className="op-card-top"><span className="op-pill" data-kind={o.kind}>{o.kind === 'tech-pack' ? 'Tech pack' : 'Made by Ceriga'}</span><RowMenu order={o} projectHref={projectHref(o)} /></div>
-                  <Link to={`/orders/${o.id}`} className="op-card-name"><b>{o.productName}</b><small>{o.id} · {o.orderDate}</small></Link>
-                  <Stepper order={o} />
-                  <div className="op-card-foot"><span>{qty ? `${qty.toLocaleString()} units` : ''}</span><b>{o.total != null ? euro(o.total) : ''}</b>{next && <Link to={next.href} className="cx-btn cx-btn-dark cx-btn-sm">{next.action}</Link>}</div>
-                </article>
-              );
-            })}
-          </div>
         )}
 
-        {list.length > PAGE && (
+        {list.length > 0 && (
           <nav className="op-pages" aria-label="Pages">
-            <span>{(Math.min(page, pages) - 1) * PAGE + 1}–{Math.min(Math.min(page, pages) * PAGE, list.length)} of {list.length}</span>
-            <button type="button" className="op-more" aria-label="Previous page" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}><ChevronLeft size={15} /></button>
-            {Array.from({ length: pages }, (_, i) => i + 1).map((n) => <button key={n} type="button" className="op-page" aria-current={n === Math.min(page, pages) ? 'page' : undefined} onClick={() => set({ page: n === 1 ? null : String(n) })}>{n}</button>)}
-            <button type="button" className="op-more" aria-label="Next page" disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}><ChevronRight size={15} /></button>
+            <span>{(Math.min(page, pages) - 1) * PAGE + 1}–{Math.min(Math.min(page, pages) * PAGE, list.length)} of {list.length} {list.length === 1 ? 'order' : 'orders'}</span>
+            {pages > 1 && <>
+              <button type="button" className="op-pg" aria-label="Previous page" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}><ChevronLeft size={15} /></button>
+              {Array.from({ length: pages }, (_, i) => i + 1).map((n) => <button key={n} type="button" className="op-pg" aria-current={n === Math.min(page, pages) ? 'page' : undefined} onClick={() => set({ page: n === 1 ? null : String(n) })}>{n}</button>)}
+              <button type="button" className="op-pg" aria-label="Next page" disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}><ChevronRight size={15} /></button>
+            </>}
           </nav>
         )}
       </div>

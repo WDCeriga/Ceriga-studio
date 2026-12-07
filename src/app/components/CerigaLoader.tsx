@@ -6,7 +6,8 @@ const LETTERS = 'CERIGA'.split('');
 type Variant = 'page' | 'overlay' | 'area' | 'inline';
 
 /**
- * The CERIGA. wordmark loading animation.
+ * The CERIGA. wordmark, sewn in: a machine needle runs a stitch under the word, each letter rises as it
+ * passes, and the red dot is the knot that ties the thread off. Then the seam unpicks and it sews again.
  * page: fills the screen (route and data loads). overlay: covers everything (signing in, opening an editor).
  * area: covers its positioned parent. inline: small, for inside a panel.
  */
@@ -34,11 +35,25 @@ export function CerigaLoader({
       aria-live="polite"
       aria-busy="true"
     >
-      <span className="cl-word" aria-hidden="true">
-        {LETTERS.map((letter, i) => (
-          <span key={i} className="cl-l" style={{ '--i': i } as CSSProperties}><span>{letter}</span></span>
-        ))}
-        <span className="cl-dot" />
+      <span className="cl-mark" aria-hidden="true">
+        <span className="cl-word">
+          {LETTERS.map((letter, i) => (
+            <span key={i} className="cl-l" style={{ '--i': i } as CSSProperties}><span>{letter}</span></span>
+          ))}
+          <span className="cl-dot" />
+        </span>
+        {/* The seam: a running stitch of red thread, sewn in by the needle and tied off as the dot. */}
+        <svg className="cl-seam" viewBox="0 0 160 4" preserveAspectRatio="none"><line x1="2" y1="2" x2="158" y2="2" vectorEffect="non-scaling-stroke" /></svg>
+        <span className="cl-run">
+          <span className="cl-needle">
+            <svg viewBox="-12 0 20 44">
+              <path className="cl-thread" d="M4 31 C 1 34, -4 38, -11 41" />
+              <rect className="cl-shank" x="1" y="0" width="6" height="11" rx="1.2" />
+              <path className="cl-blade" d="M2.6 10.5 H5.4 L5 36 L4 41 L3 36 Z" />
+              <ellipse className="cl-eye" cx="4" cy="31" rx=".75" ry="2.1" />
+            </svg>
+          </span>
+        </span>
       </span>
       {label ? <p className="cl-label">{label}</p> : <span className="sr-only">Loading</span>}
     </div>

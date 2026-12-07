@@ -6,6 +6,7 @@ import { StudioNumber, StudioRange } from '../../shell/StudioControls';
 import { edgeOffset, textOnEdge, type GarmentEdge } from '../geometry/garmentEdges';
 import { useGarmentEdges } from '../state/garmentEdges';
 import './garment-edges.css';
+import { friendlyError } from '../../../../lib/friendlyError';
 
 const DEFAULT_GAP_MM = 8;
 
@@ -31,7 +32,7 @@ export function GarmentEdgeControls({ element: el, update, units }: { element: D
       const previous = edges.find(item => item.id === linked?.id);
       const gap = linked && previous?.sit === edge.sit ? linked.gap : edge.sit === 'along' ? 0 : px(DEFAULT_GAP_MM);
       update({ ...textOnEdge(el, edge, side, gap, outline.textLayoutWidth ?? outline.width), textShapeSource: el.textShapeSource ?? { x: el.x, y: el.y, width: el.width, height: el.height, rotation: el.rotation, autoWidth: el.autoWidth, autoHeight: el.autoHeight } });
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not place the text on this edge.'); }
+    } catch (reason) { setError(friendlyError(reason, 'Could not place the text on this edge.')); }
   };
   const moved = Boolean(linked && el.textPath && Math.hypot(el.x - linked.x, el.y - linked.y) > .5);
   const sit = current?.sit ?? 'below';

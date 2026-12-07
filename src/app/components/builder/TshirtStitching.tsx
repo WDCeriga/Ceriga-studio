@@ -152,6 +152,7 @@ export function TshirtStitchingPanel({ layers, fit, settings = {}, hems, color, 
           onChange={event => change({ style: event.target.value as StitchStyle })}>
           {TSHIRT_STITCH_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
+        <p className="text-[11px] text-white/50">{TSHIRT_STITCH_OPTIONS.find(option => option.value === (selected.style ?? 'standard'))?.hint}</p>
       </div>
       <div className="space-y-2">
         <label htmlFor="stitch-thread" className="block text-xs text-white/80">Thread appearance</label>

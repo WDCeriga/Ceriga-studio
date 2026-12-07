@@ -8,6 +8,7 @@ import { captureBrush, loadCustomBrushes, storeCustomBrushes, type CustomBrush }
 import { BRUSH_PRESETS } from '../../../../lib/drawingBrush';
 import { brushTip, createBrushTip, loadBrushTip } from '../../../../lib/brushTips';
 import './volume-brush.css';
+import { friendlyError } from '../../../../lib/friendlyError';
 
 function TipSample({ id, ready }: { id: string; ready: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -28,7 +29,7 @@ export function MyBrushes({ onPick }: { onPick: () => void }) {
     try {
       const tip = await createBrushTip(file), label = file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Image brush', settings = { brushTip: tip.id, brushTipFollow: false, brushSpacing: 35, brushRotation: 0, taperStart: 0, taperEnd: 0, texture: 'smooth' as const }, brush: CustomBrush = { id: crypto.randomUUID(), name: label, base: 'pen', size: 80, grain: 0, settings };
       commit([brush, ...brushes]); use(brush);
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not use this image.'); }
+    } catch (error) { toast.error(friendlyError(error, 'This image can’t be used here. Upload a PNG, JPG or SVG.')); }
     finally { setMaking(false); if (upload.current) upload.current.value = ''; }
   };
   const tipOn = Boolean(studio.brushTip);

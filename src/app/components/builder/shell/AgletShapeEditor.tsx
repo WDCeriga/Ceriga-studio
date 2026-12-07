@@ -6,6 +6,7 @@ import { CUSTOM_TIP_PRESETS, DEFAULT_CUSTOM_TIP, TIP_FINISHES, TIP_MATERIALS, cu
 
 const SWATCH_STYLE = { '--detail-fill': '#e9e6df', '--detail-outline': '#1f1f1d', '--detail-stitch': '#f4f1ea', '--detail-hardware': '#c9c9c4' } as CSSProperties;
 import './aglet-shape-editor.css';
+import { friendlyError } from '../../../lib/friendlyError';
 
 const MIN_HALF_WIDTH = 1;
 const snap = (value: number) => Math.round(value * 4) / 4;
@@ -16,7 +17,7 @@ export function AgletShapeEditor({ value, onChange }: { value?: CustomTip; onCha
   const fromImage = async (file?: File) => {
     if (!file) return; setReading(true);
     try { onChange({ ...shape, outline: await tipOutlineFromFile(file) }); setSelected(null); }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Could not use this image.'); }
+    catch (error) { toast.error(friendlyError(error, 'This image can’t be used here. Upload a PNG, JPG or SVG.')); }
     finally { setReading(false); if (upload.current) upload.current.value = ''; }
   };
   const material = shape.material ?? 'metal';

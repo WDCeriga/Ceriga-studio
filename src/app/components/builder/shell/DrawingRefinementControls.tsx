@@ -9,6 +9,7 @@ import {vectorizeSketchLines,vectorizeSketchAlpha} from '../../../lib/sketchVect
 import {StudioGraphic} from '../printsStudio/StudioGraphic';
 import {StudioFold,StudioRange,StudioNumber} from './StudioControls';
 import './sketch-vector.css';
+import { friendlyError } from '../../../lib/friendlyError';
 export function DrawingVectorOrigin({element:el,update}:{element:DesignElement;update:(p:Partial<DesignElement>)=>void}){
  if(!el.drawingVectorSource)return null;
  return <div className="sketch-vector-origin"><Spline size={16}/><span>Editable vector<small>Fill, recolour, add pattern ink or edit its points.</small></span><button type="button" disabled={el.locked} title="Restore the original brush drawing" onClick={()=>update({type:'drawing',content:el.drawingVectorSource!.content,drawing:el.drawingVectorSource!.drawing,color:el.drawingVectorSource!.color,layerName:el.drawingVectorSource!.layerName,drawingVectorSource:undefined,shapeBrush:undefined,shapePath:undefined,shapeGeometry:undefined,shapeFilled:undefined,shapeEffects:undefined,shapeFillColor:undefined,shapeStrokeColor:undefined,borderWidth:undefined})}><Undo2 size={14}/>Original</button></div>;
@@ -34,7 +35,7 @@ export function DrawingRefinementControls({element:el,update}:{element:DesignEle
      path=vectorizeSketchAlpha(alpha,canvas.width,canvas.height,detail);
     }
     if(!cancelled)setResult({path});
-   }catch(error){if(!cancelled)setResult({error:error instanceof Error?error.message:'Could not convert this drawing.'});}
+   }catch(error){if(!cancelled)setResult({error:friendlyError(error, 'Could not convert this drawing.')});}
   })();},100);
   return()=>{cancelled=true;clearTimeout(timer)};
  },[el.id,el.content,source,mode,detail,closeGaps]);

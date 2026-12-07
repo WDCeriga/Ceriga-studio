@@ -20,7 +20,7 @@ export function AssetWorkspaceEntry({onActivate}:{onActivate?:()=>void}) {
  const workspace=useAssetWorkspaceContext();
  if(!workspace)return null;
  const active=Boolean(workspace.project),recovery=Boolean(workspace.recovery);
- return <div className="asset-workspace-entry"><button className="asset-workspace-launch" aria-pressed={active} disabled={workspace.busy||!workspace.authReady} onClick={()=>{if(!active){if(recovery)workspace.resume();else workspace.enter();}onActivate?.();}}>{active?<Layers size={16}/>:<Plus size={16}/>}<span>{active?'Asset Studio':recovery?'Resume asset':'Create asset'}</span>{active&&<Check size={13}/>}</button><p>{active?'All tools now edit your asset.':'Build a reusable design with any tool.'}</p></div>;
+ return <div className="asset-workspace-entry"><button className="asset-workspace-launch" aria-pressed={active} disabled={workspace.busy||!workspace.authReady} onClick={()=>{if(!active){if(recovery)workspace.resume();else workspace.enter();}onActivate?.();}}>{active?<Layers size={16}/>:<Plus size={16}/>}<span>{active?'Artwork Studio':recovery?'Resume asset':'Create asset'}</span>{active&&<Check size={13}/>}</button><p>{active?'All tools now edit your asset.':'Build a reusable design with any tool.'}</p></div>;
 }
 
 export function AssetWorkspaceHeader() {
@@ -29,7 +29,7 @@ export function AssetWorkspaceHeader() {
  const {project,busy,changeProject}=workspace,existing=workspace.library.some(asset=>asset.id===project.id);
  return <header data-asset-workspace-header className="asset-workspace-header as-header">
   <div className="as-bar">
-   <div className="as-left"><button className="as-back" aria-label="Close Asset Studio" title="Close Asset Studio" disabled={busy} onClick={workspace.back}><ArrowLeft size={16}/></button><div className="as-name"><small>Asset Studio</small><input aria-label="Asset name" disabled={busy} value={project.name} maxLength={120} onChange={event=>changeProject({name:event.target.value})}/></div></div>
+   <div className="as-left"><button className="as-back" aria-label="Close Artwork Studio" title="Close Artwork Studio" disabled={busy} onClick={workspace.back}><ArrowLeft size={16}/></button><div className="as-name"><small>Artwork Studio</small><input aria-label="Asset name" disabled={busy} value={project.name} maxLength={120} onChange={event=>changeProject({name:event.target.value})}/></div></div>
    <div className="as-center"><CanvasMenu workspace={workspace}/><BackgroundMenu workspace={workspace}/></div>
    <div className="as-right"><span className="as-status" role="status">{busy?'Saving…':workspace.dirty?'Unsaved':existing?'Saved':'New'}</span>{existing&&<button className="as-copy" disabled={busy} onClick={()=>void workspace.save(true)}>Save a copy</button>}<AddToGarmentMenu workspace={workspace}/></div>
   </div>

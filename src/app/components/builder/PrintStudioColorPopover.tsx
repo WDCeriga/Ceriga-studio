@@ -8,6 +8,7 @@ import { parsePaint, paintCss, serializePaint, solidPaint, type GradientPaint } 
 import { sampleCanvasColor } from '../../lib/canvasEyedropper';
 import { toast } from 'sonner';
 import { BrandColourRow } from '../brand/ColourPicker';
+import { friendlyError } from '../../lib/friendlyError';
 
 function clamp255(n: number) {
   return Math.max(0, Math.min(255, Math.round(n)));
@@ -131,7 +132,7 @@ export function AdvancedColorPopover({
       commitColor(color);
       window.dispatchEvent(new CustomEvent('studio-color-sampled', { detail: color }));
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) toast.error(error instanceof Error ? error.message : 'Could not sample this canvas.');
+      if (!(error instanceof DOMException && error.name === 'AbortError')) toast.error(friendlyError(error, 'The colour couldn’t be picked here. Try clicking on the artwork itself.'));
     }
   };
   const [open, setOpen] = useState(false);

@@ -12,6 +12,7 @@ import { PatternControls } from './PatternControls';
 import { PatternMaker } from './PatternMaker';
 import { useAssetWorkspaceContext } from './AssetWorkspace';
 import { beginPatternDrag } from './studioAssets';
+import { friendlyError } from '../../../lib/friendlyError';
 
 export type PatternLayerSource = { id: string; name: string };
 
@@ -44,7 +45,7 @@ export function PatternLibraryPanel({ customOnly = false, color, selected, onCha
     const token = ++request.current;
     setBusy(true); setError(''); setSource(null);
     try { const result = await getSource(); if (token === request.current) setSource(result); }
-    catch (cause) { if (token === request.current) setError(cause instanceof Error ? cause.message : 'The source could not be loaded.'); }
+    catch (cause) { if (token === request.current) setError(friendlyError(cause, 'The source could not be loaded.')); }
     finally { if (token === request.current) setBusy(false); }
   };
   const drag = (event: DragEvent, id: string, settings: PatternPatch) => {

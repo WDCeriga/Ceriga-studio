@@ -10,6 +10,7 @@ import { isSupabaseConfigured } from '../../lib/supabaseClient';
 import { builderPath } from '../../lib/projectFlow';
 import { brandStamp, itemsOf, type BrandItem, type BrandKit, type BrandStamp } from '../../lib/brandKit';
 import { Drawer } from './Overlay';
+import { friendlyError } from '../../lib/friendlyError';
 
 type Choice = { item: BrandItem; label: string; detail: string; applies: boolean };
 
@@ -81,7 +82,7 @@ export function UseInProject({ kit, open, onOpenChange }: { kit: BrandKit; open:
       toast.success(`${kit.name} applied to ${project.name}.`, { action: { label: 'Open', onClick: () => navigate(openHref(project)) } });
       onOpenChange(false); setProjectId(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'The project could not be updated.');
+      toast.error(friendlyError(error, 'The project could not be updated.'));
     } finally { setBusy(false); }
   };
 

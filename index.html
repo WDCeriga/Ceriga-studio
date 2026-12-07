@@ -13,19 +13,26 @@
       html.app-light, html.app-light body, html.app-light #root { background-color: #ffffff; color: #1f1f1d; }
       /* First paint: the Ceriga loader, before any script has run. React replaces it. Mirrors src/styles/loader.css. */
       @font-face { font-family: 'Ceriga Mark'; font-weight: 800; font-display: block; src: url('/fonts/barlow-condensed-latin-800-normal.woff2') format('woff2'); }
-      .boot { min-height: 100dvh; display: flex; align-items: center; justify-content: center; --ink: #f0eeee; --sheen: #77767d; --blend: darken; background: #09090b; animation: boot-show .24s ease-out .2s both; }
-      html.app-light .boot { --ink: #1f1f1d; --sheen: #b3b1aa; --blend: lighten; background: #fff; }
-      .boot-word { position: relative; overflow: hidden; padding: .12em .1em .12em 0; margin: -.12em -.1em -.12em 0; display: inline-flex; align-items: flex-end; font: 800 44px/1 'Ceriga Mark', sans-serif; letter-spacing: -.005em; }
+      .boot { min-height: 100dvh; display: flex; align-items: center; justify-content: center; --ink: #f0eeee; --bg: #09090b; --red: #c81919; background: var(--bg); animation: boot-show .24s ease-out .2s both; }
+      html.app-light .boot { --ink: #1f1f1d; --bg: #fff; }
+      .boot-mark { position: relative; display: inline-flex; padding-bottom: .42em; font: 800 44px/1 'Ceriga Mark', sans-serif; }
+      .boot-word { position: relative; overflow: hidden; padding: .12em .1em .12em 0; margin: -.12em -.1em -.12em 0; display: inline-flex; align-items: flex-end; letter-spacing: -.005em; }
       .boot-word b { display: inline-block; overflow: hidden; padding-bottom: .04em; font-weight: inherit; }
-      .boot-word b i { display: inline-block; font-style: normal; color: var(--ink); transform: translateY(105%); animation: boot-rise .5s cubic-bezier(.2,.8,.2,1) calc(.2s + var(--i) * 45ms) forwards; }
-      .boot-word::after { content: ''; position: absolute; inset: 0 -30%; z-index: 1; background: linear-gradient(100deg, transparent 38%, var(--sheen) 50%, transparent 62%); mix-blend-mode: var(--blend); transform: translateX(-70%); animation: boot-sweep 2s cubic-bezier(.45,0,.25,1) 1.1s infinite; }
-      .boot-dot { position: relative; z-index: 2; display: inline-block; width: .19em; height: .19em; margin: 0 0 .09em .025em; border-radius: 50%; background: #c81919; opacity: 0; transform: translateY(-.6em) scale(.25); animation: boot-drop .42s cubic-bezier(.3,1.4,.5,1) .58s forwards, boot-pulse 1.8s ease-in-out 1.1s infinite; }
+      .boot-word b i { display: inline-block; font-style: normal; color: var(--ink); transform: translateY(105%); animation: boot-rise .45s cubic-bezier(.2,.8,.2,1) calc(.25s + var(--i) * .25s) forwards; }
+      .boot-dot { position: relative; z-index: 2; display: inline-block; width: .19em; height: .19em; margin: 0 0 .09em .025em; border-radius: 50%; background: var(--red); opacity: 0; transform: translateY(-.6em) scale(.25); animation: boot-drop .42s cubic-bezier(.3,1.4,.5,1) 1.75s forwards, boot-tie 2.4s ease-out 4.2s infinite; }
+      .boot-seam { position: absolute; left: 0; bottom: .12em; width: calc(100% - .12em); height: .1em; overflow: visible; clip-path: inset(0 100% 0 0); animation: boot-seam 2.4s linear .2s infinite; }
+      .boot-seam line { stroke: var(--red); stroke-width: 2px; stroke-linecap: round; stroke-dasharray: 11 9; }
+      .boot-run { position: absolute; left: 0; right: .12em; bottom: .17em; height: 0; opacity: 0; transform: translateX(-100%); animation: boot-sew 2.4s linear .2s infinite; }
+      .boot-needle { position: absolute; right: 0; bottom: -.08em; width: .5em; height: 1.1em; margin-right: -.08em; z-index: 3; animation: boot-bob .2s ease-in-out .2s infinite; }
+      .boot-needle svg { display: block; width: 100%; height: 100%; overflow: visible; transform: translateX(-30%); }
       @keyframes boot-show { from { opacity: 0; } }
       @keyframes boot-rise { to { transform: none; } }
-      @keyframes boot-sweep { 0% { transform: translateX(-70%); } 65%, 100% { transform: translateX(70%); } }
       @keyframes boot-drop { to { opacity: 1; transform: none; } }
-      @keyframes boot-pulse { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.35); } }
-      @media (prefers-reduced-motion: reduce) { .boot-word b i { transform: none; animation: none; } .boot-word::after { display: none; } .boot-dot { opacity: 1; transform: none; animation: none; } }
+      @keyframes boot-tie { 0% { transform: scale(1); } 8% { transform: scale(1.4); } 22%, 100% { transform: scale(1); } }
+      @keyframes boot-sew { 0% { transform: translateX(-100%); opacity: 0; } 4% { opacity: 1; } 66.67% { transform: translateX(0); opacity: 1; } 76%, 100% { transform: translateX(0) translateY(-.25em); opacity: 0; } }
+      @keyframes boot-seam { 0% { clip-path: inset(0 100% 0 0); } 66.67%, 80% { clip-path: inset(0 0 0 0); } 97%, 100% { clip-path: inset(0 0 0 100%); } }
+      @keyframes boot-bob { 0%, 100% { transform: translateY(-.32em); } 50% { transform: none; } }
+      @media (prefers-reduced-motion: reduce) { .boot-word b i { transform: none; animation: none; } .boot-run { display: none; } .boot-seam { clip-path: none; animation: none; } .boot-dot { opacity: 1; transform: none; animation: none; } }
     </style>
     <link rel="preload" href="/fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
     <script>
@@ -38,7 +45,7 @@
   </head>
 
   <body>
-    <div id="root"><div class="boot" role="status" aria-label="Loading"><span class="boot-word" aria-hidden="true"><b style="--i:0"><i>C</i></b><b style="--i:1"><i>E</i></b><b style="--i:2"><i>R</i></b><b style="--i:3"><i>I</i></b><b style="--i:4"><i>G</i></b><b style="--i:5"><i>A</i></b><span class="boot-dot"></span></span></div></div>
+    <div id="root"><div class="boot" role="status" aria-label="Loading"><span class="boot-mark" aria-hidden="true"><span class="boot-word"><b style="--i:0"><i>C</i></b><b style="--i:1"><i>E</i></b><b style="--i:2"><i>R</i></b><b style="--i:3"><i>I</i></b><b style="--i:4"><i>G</i></b><b style="--i:5"><i>A</i></b><span class="boot-dot"></span></span><svg class="boot-seam" viewBox="0 0 160 4" preserveAspectRatio="none"><line x1="2" y1="2" x2="158" y2="2" vector-effect="non-scaling-stroke"/></svg><span class="boot-run"><span class="boot-needle"><svg viewBox="-12 0 20 44"><path d="M4 31 C 1 34, -4 38, -11 41" fill="none" stroke="var(--red)" stroke-width="1.3" stroke-linecap="round"/><rect x="1" y="0" width="6" height="11" rx="1.2" fill="var(--ink)" stroke="var(--bg)" stroke-width="1.6" paint-order="stroke"/><path d="M2.6 10.5 H5.4 L5 36 L4 41 L3 36 Z" fill="color-mix(in srgb, var(--ink) 45%, var(--bg))" stroke="var(--bg)" stroke-width="1.6" paint-order="stroke" stroke-linejoin="round"/><ellipse cx="4" cy="31" rx=".75" ry="2.1" fill="var(--bg)"/></svg></span></span></span></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

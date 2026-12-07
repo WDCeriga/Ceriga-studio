@@ -45,9 +45,9 @@ export function copyHemSettings(styles: TshirtHemStyles | undefined, ids: string
 }
 
 export const TSHIRT_HEM_OPTIONS = [
-  { value: 'normal', label: 'Normal Hem' },
-  { value: 'ribbed', label: 'Ribbed Hem' },
-  { value: 'none', label: 'No Hem' },
+  { value: 'normal', label: 'Folded hem', hint: 'The edge is turned under and stitched down.' },
+  { value: 'ribbed', label: 'Ribbed band', hint: 'A stretchy knitted band, like on a sweatshirt.' },
+  { value: 'none', label: 'No hem (raw edge)', hint: 'The edge is cut and left unfinished.' },
 ] as const;
 
 type HemGeometry = Record<'normalCut' | 'noneCut' | 'stitchCut' | 'fill' | 'ribbing' | 'extraStitch' | 'extraSeam', string>;

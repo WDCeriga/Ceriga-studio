@@ -5,6 +5,7 @@ import { listProjects, type ProjectListItem } from '../lib/projectsDb';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { listLocalProjects, type LocalProject } from '../lib/localProjects';
 import { builderSteps } from '../data/builderSteps';
+import { friendlyError } from '../lib/friendlyError';
 
 /** A draft saved on this device, shaped like a cloud project row. */
 function fromLocal(p: LocalProject): ProjectListItem {
@@ -51,7 +52,7 @@ export function useProjects() {
     try {
       setProjects(await listProjects());
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not load projects');
+      toast.error(friendlyError(err, 'Your projects couldn’t be loaded. Refresh the page to try again.'));
       setProjects([]);
     } finally {
       setLoading(false);

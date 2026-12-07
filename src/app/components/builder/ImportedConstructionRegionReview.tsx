@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { constructionBrushPath, selectUnassignedConstructionArea, type BrushPoint } from '../../lib/constructionRegionPainting';
 import { importedBuilderCategories, importedRegionTypes, type ImportedGarment, type ImportedGarmentView } from '../../data/importedGarment';
 import { canPaintConstructionRegion, paintConstructionRegion, constructionRegionCategory, constructionRegionsForView, constructionSplitCandidates, linkConstructionRegions, mergeConstructionRegions, patchConstructionRegion, reviewConstructionRegions, splitConstructionRegion } from '../../data/importedConstructionRegions';
+import { friendlyError } from '../../lib/friendlyError';
 
 const control = 'rounded border border-white/20 bg-[#171717] p-2 text-xs text-white disabled:opacity-40';
 const palette = ['#fb7185', '#38bdf8', '#a3e635', '#c084fc', '#fbbf24', '#2dd4bf', '#fb923c', '#818cf8', '#f472b6', '#94a3b8'];
@@ -46,7 +47,7 @@ export function ImportedConstructionRegionReview({ value, view, selectedId, onSe
         onChange(next);
       }
       setError(''); return true;
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Region correction failed.'); return false; }
+    } catch (failure) { setError(friendlyError(failure, 'That panel change couldn’t be made. Try selecting the panel again.')); return false; }
   };
   const undo = history.at(-1);
   const targetReady = newRegion || Boolean(selected && canPaintConstructionRegion(selected));
@@ -74,7 +75,7 @@ export function ImportedConstructionRegionReview({ value, view, selectedId, onSe
       if (request === selectionRequest.current && latest.current.value === snapshot.value && latest.current.view === snapshot.view &&
         latest.current.selectedId === snapshot.selectedId && latest.current.tool === snapshot.tool && latest.current.newRegion === snapshot.newRegion) setPendingArea(path);
     } catch (failure) {
-      if (request === selectionRequest.current) setError(failure instanceof Error ? failure.message : 'Area selection failed.');
+      if (request === selectionRequest.current) setError(friendlyError(failure, 'Area selection failed.'));
     } finally { if (request === selectionRequest.current) setSelecting(false); }
   };
   const pointerDown = (event: PointerEvent<SVGSVGElement>) => {
@@ -100,7 +101,7 @@ export function ImportedConstructionRegionReview({ value, view, selectedId, onSe
     active.points.push(pointAt(event)); drawing.current = null; setStroke([]);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     try { commitPaint(constructionBrushPath(active.points, diameter)); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : 'Brush correction failed.'); }
+    catch (failure) { setError(friendlyError(failure, 'Brush correction failed.')); }
   };
   const patch = (update: Parameters<typeof patchConstructionRegion>[3]) => selected && apply(() => patchConstructionRegion(value, view, selected.id, update));
   const metadata = value.manifest[view === 'front' ? 'frontView' : 'backView'];

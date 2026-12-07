@@ -45,7 +45,7 @@ function groupPhotosByStage(photos: ProductionPhoto[]) {
 
 export function ProductionQcGallery({
   orderId,
-  title = 'Production & QC photos',
+  title = 'Production & quality check photos',
   emptyHint = 'No production photos published yet.',
   className,
 }: {
@@ -74,7 +74,7 @@ export function ProductionQcGallery({
 
 export function ProductionQcGalleryView({
   photos,
-  title = 'Production & QC photos',
+  title = 'Production & quality check photos',
   emptyHint = 'No production photos published yet.',
   className,
 }: {

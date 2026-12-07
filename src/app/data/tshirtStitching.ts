@@ -4,16 +4,17 @@ import type { TshirtHemStyles } from './tshirtHemStyles';
 import { hemGroupEnabled, resolveHemSettings } from './tshirtHemStyles';
 import { constructionColor, getPotraceSvgBBox } from '../lib/tshirtSvgUtils';
 
+/** Labels use the trade name customers will see on factory paperwork; hints say what it looks like. */
 export const TSHIRT_STITCH_OPTIONS = [
-  { value: 'standard', label: 'Standard Stitch' },
-  { value: 'double', label: 'Double Stitch' },
-  { value: 'triple', label: 'Triple Stitch' },
-  { value: 'zigzag', label: 'Zigzag Stitch' },
-  { value: 'overlock', label: 'Overlock Stitch' },
-  { value: 'coverstitch', label: 'Coverstitch' },
-  { value: 'flatlock', label: 'Flatlock' },
-  { value: 'chain', label: 'Chain stitch' },
-  { value: 'none', label: 'No Stitching' },
+  { value: 'standard', label: 'Single needle', hint: 'One straight row of stitching. Clean and subtle.' },
+  { value: 'double', label: 'Double needle', hint: 'Two parallel rows. Common on hems and sleeve openings.' },
+  { value: 'triple', label: 'Triple needle', hint: 'Three parallel rows for a stronger, sportier look.' },
+  { value: 'zigzag', label: 'Zigzag', hint: 'A zigzag line that stretches with the fabric.' },
+  { value: 'overlock', label: 'Overlock', hint: 'Looped thread wraps the raw edge to stop fraying.' },
+  { value: 'coverstitch', label: 'Coverstitch', hint: 'Straight rows on the outside, stretchy loops inside. Typical on T-shirt hems.' },
+  { value: 'flatlock', label: 'Flatlock', hint: 'A flat, flexible seam with stitching on both sides. Common on sportswear.' },
+  { value: 'chain', label: 'Chain stitch', hint: 'Linked loops that look like a chain.' },
+  { value: 'none', label: 'No visible stitching', hint: 'Hides the stitch rows on this seam.' },
 ] as const;
 export const TSHIRT_STITCH_REGIONS = {
   neckline: 'Neck / collar', sleeve: 'Sleeve hem', bottom: 'Bottom hem',

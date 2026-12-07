@@ -6,7 +6,7 @@
 
 /* ---------- Inspector frame ---------- */
 .cx-inspector { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--cx-panel); }
-.cx-inspector-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--cx-line-strong) transparent; }
+.cx-inspector-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: auto;  }
 .cx-inspector-pane { padding: 4px var(--cx-pad) calc(var(--cx-pad) * 2); display: flex; flex-direction: column; gap: var(--cx-group-gap); }
 .cx-inspector-pane[data-enter='push'] { animation: cx-push var(--cx-t-push) var(--cx-ease-out); }
 .cx-inspector-pane[data-enter='pop'] { animation: cx-pop var(--cx-t-push) var(--cx-ease-out); }

@@ -10,12 +10,13 @@ import {TECH_PACK_IMAGE_TYPES,imagesToPdf,isTechPackImage} from '../lib/imagesTo
 import {DEFAULT_ANSWERS,answerGiven,answerKey,categoryAnswer,defaultAnswers,findingTier,findingUsable,outstandingFindings,readyToSubmit,type Finding,type RequirementId,type TechPackAnalysis,type TechPackAnswer,type TechPackDraft,type TechPackPrint,type TechPackStyle} from '../../../shared/techPackIntake';
 import {fallbackOptions} from '../../../shared/techPackSuggestions';
 import './tech-pack-intake.css';
+import { friendlyError } from '../lib/friendlyError';
 
 type Phase='loading'|'upload'|'reading'|'review'|'done';
 type Purpose=TechPackDraft['purpose'];
 type Answers=TechPackDraft['answers'];
 
-const LABELS:Record<RequirementId,string>={identity:'Garment',drawings:'Views',measurements:'Sizing',materials:'Fabric',colours:'Colour',construction:'Construction',trims:'Trims',artwork:'Artwork',labels:'Labels',packaging:'Packaging',quantities:'Quantity'};
+const LABELS:Record<RequirementId,string>={identity:'Garment',drawings:'Views',measurements:'Sizing',materials:'Fabric',colours:'Colour',construction:'Garment details',trims:'Trims',artwork:'Artwork',labels:'Labels',packaging:'Packaging',quantities:'Quantity'};
 const ASK:Partial<Record<RequirementId,string>>={identity:'Which garment?',materials:'Which fabric?',quantities:'How many units?'};
 const ORDER:RequirementId[]=['identity','materials','quantities','measurements','colours','drawings','construction','artwork','trims','labels','packaging'];
 const ICON:Record<RequirementId,(size:number)=>ReactNode>={identity:s=><Shirt size={s}/>,drawings:s=><PenLine size={s}/>,measurements:s=><Ruler size={s}/>,materials:s=><Layers size={s}/>,colours:s=><Palette size={s}/>,construction:s=><Scissors size={s}/>,trims:s=><Paperclip size={s}/>,artwork:s=><Brush size={s}/>,labels:s=><Tag size={s}/>,packaging:s=><Package size={s}/>,quantities:s=><Hash size={s}/>};
@@ -98,14 +99,14 @@ const qtyIn=(text:string)=>text.match(/\d[\d,.]*/)?.[0]??'';
 type Garment=TechPackStyle['garment'];
 const GARMENT_NAME:Record<Garment,string>={tshirt:'T-shirt',hoodie:'Hoodie',trousers:'Trousers',tanktop:'Tank top',other:'Garment'};
 const FLATS:Record<Garment,string[]>={
-  tshirt:['M40 22 L52 17 Q60 27 68 17 L80 22 L104 40 L94 56 L84 50 L84 104 L36 104 L36 50 L26 56 L16 40 Z','M52 17 Q60 33 68 17','M42 98 L78 98'],
-  hoodie:['M44 32 Q46 6 60 6 Q74 6 76 32','M38 32 L82 32 L100 46 L108 98 L96 100 L88 58 L86 106 L34 106 L32 58 L24 100 L12 98 L20 46 Z','M50 32 Q60 44 70 32','M42 78 L78 78 L82 98 L38 98 Z','M56 40 L55 54 M64 40 L65 54'],
-  trousers:['M36 12 L84 12 L90 106 L66 106 L60 44 L54 106 L30 106 Z','M36 20 L84 20','M60 20 L60 44','M42 24 Q46 34 52 26 M78 24 Q74 34 68 26'],
-  tanktop:['M44 12 Q46 32 60 34 Q74 32 76 12 L86 14 Q86 36 94 46 L94 106 L26 106 L26 46 Q34 36 34 14 Z','M32 100 L88 100'],
-  other:['M40 22 L52 17 Q60 27 68 17 L80 22 L104 40 L94 56 L84 50 L84 104 L36 104 L36 50 L26 56 L16 40 Z','M52 17 Q60 33 68 17'],
+  tshirt:['M47 14 Q60 19 73 14 L92 20 L112 42 L101 53 L90 43 L90 104 Q60 107 30 104 L30 43 L19 53 L8 42 L28 20 Z','M47 14 Q60 31 73 14','M50 15.5 Q60 27 70 15.5','M30 43 Q31 32 28 20 M90 43 Q89 32 92 20','M33 100 Q60 103 87 100'],
+  hoodie:['M46 24 L24 30 C18 44 12 70 10 92 L21 94 C24 76 28 60 32 50 L32 100 L88 100 L88 50 C92 60 96 76 99 94 L110 92 C108 70 102 44 96 30 L74 24 Z','M39 31 C32 17 41 4 60 4 C79 4 88 17 81 31 C74 36 67 38 60 38 C53 38 46 36 39 31 Z','M46 31 C44 19 50 10.5 60 10.5 C70 10.5 76 19 74 31 C69 34 64 36 60 38 C56 36 51 34 46 31 Z M46 31 C52 33.5 57 35.5 63 39.5 M74 31 C68 33.5 63 35.5 57 39.5','M40 96 L45.5 72 H74.5 L80 96 Z','M10 92 L9.4 100 L20.4 102 L21 94 M110 92 L110.6 100 L99.6 102 L99 94 M32 100 V108 H88 V100','M56.5 37.5 C56 42 57 47 55.5 53 M63.5 37.5 C64 42 63 47 64.5 53','M28 29 C30 36 31 43 32 50 M92 29 C90 36 89 43 88 50'],
+  trousers:['M34 18 H86 C88 52 88 80 85 108 H63 L60 50 L57 108 H35 C32 80 32 52 34 18 Z','M34 9 H86 V18 H34 Z','M60 18 V40','M36 22 L43 36 M84 22 L77 36','M58 14 C56 20 53 24 52 30 M62 14 C64 20 67 24 68 30','M35 102 H57 M63 102 H85'],
+  tanktop:['M45 10 L38 10 C38 28 34 38 28 43 L30 104 Q60 107 90 104 L92 43 C86 38 82 28 82 10 L75 10 C72 30 48 30 45 10 Z','M47.5 11 C51 26 69 26 72.5 11','M33 100.5 Q60 103.5 87 100.5'],
+  other:['M47 14 Q60 19 73 14 L92 20 L112 42 L101 53 L90 43 L90 104 Q60 107 30 104 L30 43 L19 53 L8 42 L28 20 Z','M47 14 Q60 31 73 14','M50 15.5 Q60 27 70 15.5'],
 };
 // Paths painted in the garment colour (body, hood, pocket); the rest are seams and details.
-const FILLED:Record<Garment,number[]>={tshirt:[0],hoodie:[0,1,3],trousers:[0],tanktop:[0],other:[0]};
+const FILLED:Record<Garment,number[]>={tshirt:[0],hoodie:[0,1,3],trousers:[0,1],tanktop:[0],other:[0]};
 function GarmentFlat({garment,className,draw,fill}:{garment:Garment;className?:string;draw?:boolean;fill?:string}){
   return <svg className={'tpx-flat'+(className?' '+className:'')} data-draw={draw||undefined} data-dark={fill&&isDark(fill)||undefined} style={fill?{'--tpx-g':fill} as CSSProperties:undefined} viewBox="0 0 120 120" aria-hidden="true">
     {FLATS[garment].map((d,i)=><path key={i} d={d} pathLength={1} data-fill={FILLED[garment].includes(i)||undefined} style={{'--d':i} as CSSProperties}/>)}
@@ -218,7 +219,7 @@ export function TechPackIntake(){
 
   const read=async(file:File)=>{
     setError('');setPendingFile(null);
-    try{await validateTechPackPdf(file);}catch(e){setError(e instanceof Error?e.message:'That file can’t be opened.');return;}
+    try{await validateTechPackPdf(file);}catch(e){setError(friendlyError(e, 'That file can’t be opened.'));return;}
     const current=++generation.current;
     const next:StoredTechPack={file,draft:{id:crypto.randomUUID(),filename:file.name,uploadedAt:new Date().toISOString(),purpose:draft?.purpose??'quote',
       analysis:null,answers:{},contactName:draft?.contactName||user?.name||'',email:draft?.email||user?.email||'',notes:'',consent:false,remote:false}};
@@ -235,7 +236,7 @@ export function TechPackIntake(){
       });
       await new Promise(r=>setTimeout(r,0));
       await saveTechPackDraft(owner,done);setResult(found);
-    }catch(e){if(current===generation.current){setError(e instanceof Error?e.message:'Couldn’t read that PDF. Try again.');setPhase('upload');}}
+    }catch(e){if(current===generation.current){setError(friendlyError(e, 'Couldn’t read that PDF. Try again.'));setPhase('upload');}}
   };
   const choose=async(list:File[])=>{
     if(!list.length)return;
@@ -246,7 +247,7 @@ export function TechPackIntake(){
       const pdfs=list.filter(f=>!isTechPackImage(f));
       if(pdfs.length&&list.length>1)throw new Error('Choose one PDF, or images.');
       file=pdfs.length?pdfs[0]:await imagesToPdf(list);
-    }catch(e){setError(e instanceof Error?e.message:'Those files can’t be opened.');return;}
+    }catch(e){setError(friendlyError(e, 'Those files can’t be opened.'));return;}
     const edited=Object.values(draft?.answers??{}).some(a=>a.optionId!=='default'&&answerGiven(a));
     if(analysis&&edited){setPendingFile(file);return;}
     void read(file);
@@ -281,7 +282,7 @@ export function TechPackIntake(){
       const next={...ready,draft:{...ready.draft,submittedAt}};
       await saveTechPackDraft(owner,next);
       if(current===generation.current){setStored(next);setPhase('done');}
-    }catch(e){if(current===generation.current)setError(e instanceof Error?e.message:'Couldn’t send. Try again.');}
+    }catch(e){if(current===generation.current)setError(friendlyError(e, 'Couldn’t send. Try again.'));}
     finally{if(current===generation.current)setSending(false);}
   };
   const restart=()=>{void clearTechPackDraft(owner).then(()=>{generation.current++;setStored(undefined);setResult(null);setError('');setPhase('upload');}).catch(e=>setError(e.message));};
@@ -418,7 +419,7 @@ export function TechPackIntake(){
       </footer>}
       {pdfPage&&pdfUrl&&<aside className="tpx-pdf" aria-label="Your PDF">
         <div className="tpx-pdf-resize" role="separator" aria-orientation="vertical" aria-label="Resize PDF" aria-valuenow={pdfWidth} tabIndex={0} onPointerDown={resizePdf} onKeyDown={nudgePdf} onDoubleClick={()=>setPdfWidth(520)}/>
-        <header><FileText size={14}/><strong>Page {pdfPage}</strong><a href={pdfUrl+'#page='+pdfPage} target="_blank" rel="noreferrer">Open</a><button type="button" aria-label="Close PDF" onClick={()=>setPdfPage(null)}><X size={15}/></button></header>
+        <header><FileText size={14}/><strong>Page {pdfPage}</strong><a href={pdfUrl+'#page='+pdfPage} target="_blank" rel="noreferrer">Open page</a><button type="button" aria-label="Close PDF" onClick={()=>setPdfPage(null)}><X size={15}/></button></header>
         <iframe key={pdfPage} title="Your tech pack PDF" src={pdfUrl+'#page='+pdfPage+'&view=FitH'}/>
       </aside>}
     </>

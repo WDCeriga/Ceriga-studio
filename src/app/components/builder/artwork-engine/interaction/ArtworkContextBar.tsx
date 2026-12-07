@@ -28,7 +28,7 @@ const QUICK_DRAWING_EFFECTS = (['distressed', 'halftone', 'riso', 'screen-print'
 const QUICK_RESTYLES = ['inflate', 'stipple-tube', 'puffy-paint', 'balloon', 'chrome-tube', 'neon-tube', 'halo-line', 'hairline', 'spray', 'chalk', 'marker', 'pen'].map(id => ({ id, label: BRUSH_PRESETS.find(brush => brush.id === id)?.label ?? id }));
 import type { ImageFilterId } from '../../../../lib/imageFilters';
 
-const IMAGE_LOOKS: { id: ImageFilterId; label: string }[] = [{ id: 'none', label: 'Original' }, { id: 'bw', label: 'B&W' }, { id: 'vintage', label: 'Vintage' }, { id: 'film', label: 'Film' }, { id: 'washed', label: 'Washed' }, { id: 'duotone', label: 'Duotone' }, { id: 'halftone', label: 'Halftone' }, { id: 'screen-print', label: 'Screen print' }, { id: 'threshold', label: 'Threshold' }];
+const IMAGE_LOOKS: { id: ImageFilterId; label: string }[] = [{ id: 'none', label: 'Original' }, { id: 'bw', label: 'B&W' }, { id: 'vintage', label: 'Vintage' }, { id: 'film', label: 'Film' }, { id: 'washed', label: 'Washed' }, { id: 'duotone', label: 'Duotone' }, { id: 'halftone', label: 'Halftone dots' }, { id: 'screen-print', label: 'Screen print' }, { id: 'threshold', label: 'Stencil' }];
 
 /** Every colour in the selection as its own swatch. Changing one recolours it everywhere it is used. */
 function SelectionColours({ elements, ids, onChange }: { elements: DesignElement[]; ids: string[]; onChange: (next: DesignElement[]) => void }) {

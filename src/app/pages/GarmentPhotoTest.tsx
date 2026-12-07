@@ -29,6 +29,7 @@ import { Button } from '../components/ui/button';
 import { cn } from '../components/ui/utils';
 import jortsReference from '../../assets/studio-jorts/reference.jpg';
 import jortsMockup from '../../assets/studio-jorts/mockup.json';
+import { friendlyError } from '../lib/friendlyError';
 
 interface GarmentPart {
   id: string;
@@ -271,7 +272,7 @@ export function GarmentPhotoTest() {
       setHistoryIndex(0);
       goTo(2);
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : 'Garment trace failed');
+      setError(friendlyError(uploadError, 'Garment trace failed'));
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = '';

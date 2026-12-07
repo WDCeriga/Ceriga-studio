@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Loader2, Upload } from 'lucide-react';
 import { Label } from '../ui/label';
 import { cn } from '../ui/utils';
+import { friendlyError } from '../../lib/friendlyError';
 
 export interface CustomCollarResult {
   neckSvg: string;
@@ -137,7 +138,7 @@ export function CollarPhotoUpload({
       onTraced(traced);
       setStep(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Collar trace failed');
+      setError(friendlyError(err, 'We couldn’t trace this collar. Try a straight-on photo with the collar laid flat.'));
       setStep(null);
     } finally {
       onBusyChange?.(false);

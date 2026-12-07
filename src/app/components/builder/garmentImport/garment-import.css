@@ -171,3 +171,4 @@
 .ib-type{display:flex;flex-direction:column;gap:5px}
 .ib-type>span{display:flex;align-items:baseline;justify-content:space-between;font-size:11px;color:#525252}
 .ib-type small{font-size:10px;color:#a3a3a3}
+.ib-type-hint{font-size:11px;line-height:1.45;color:#737373}

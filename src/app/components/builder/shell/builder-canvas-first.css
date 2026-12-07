@@ -19,7 +19,7 @@
  .ceriga-builder-shell .phone-history-actions button::before{display:none}
  .ceriga-builder-shell .phone-overflow{min-width:40px}
  .ceriga-builder-shell .mobile-builder-dock{padding-left:max(4px,env(safe-area-inset-left));padding-right:max(4px,env(safe-area-inset-right))}
- .ceriga-builder-shell .responsive-sheet-content{overscroll-behavior:contain;scrollbar-width:thin;scroll-padding-block:16px}
+ .ceriga-builder-shell .responsive-sheet-content{overscroll-behavior:contain;scrollbar-width: auto;scroll-padding-block:16px}
  .ceriga-builder-shell .responsive-sheet :is(input:not([type=range]):not([type=checkbox]):not([type=color]),select,textarea){font-size:16px!important}
  .ceriga-builder-shell .new-view-switch{max-width:calc(100% - 24px);overflow-x:auto;white-space:nowrap}
  .ceriga-builder-shell .new-view-switch button{min-height:40px}

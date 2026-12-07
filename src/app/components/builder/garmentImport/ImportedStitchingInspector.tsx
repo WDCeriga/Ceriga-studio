@@ -81,7 +81,7 @@ export function ImportedStitchingInspector({ value, view, selectedId, onSelect, 
       <p className="stitch-help">Saved with this stitch setup for your production specification.</p>
     </details>
     <details className="stitch-section"><summary><span>Density & spacing</span><small>{density} SPI · {spacing} mm</small></summary>
-      <div className="stitch-slider-heading"><label htmlFor="imported-stitch-density">Stitch density</label><span>{density} SPI</span></div>
+      <div className="stitch-slider-heading"><label htmlFor="imported-stitch-density">Stitches per inch</label><span title="Stitches per inch (SPI). More stitches look finer and hold stronger.">{density} SPI</span></div>
       <StitchSample style={style} density={density} spacing={spacing}/>
       <input id="imported-stitch-density" aria-label="Stitch density" type="range" min="4" max="14" step="1" value={density} onChange={event => patch({ density: Number(event.target.value) })}/>
       <div className="stitch-range-labels">{[4, 6, 8, 10, 12, 14].map(n => <span key={n}>{n}</span>)}</div>

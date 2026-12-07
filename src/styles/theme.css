@@ -206,35 +206,28 @@
   }
 }
 
-/* Site-wide scrollbars: near-black track, medium-grey rounded thumb */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #4a4a4a #161618;
+/* Site-wide scrollbars: thin and quiet. No track; a soft rounded thumb that darkens when you reach for it.
+   Chromium/Safari use the ::-webkit-scrollbar rules (setting scrollbar-color there would switch them off),
+   Firefox gets the standard properties. Dark surfaces get a light thumb. */
+:root { --sb-thumb: rgba(31, 31, 29, .2); --sb-thumb-hover: rgba(31, 31, 29, .38); }
+html:not(.app-light):not(.studio-light) { --sb-thumb: rgba(255, 255, 255, .18); --sb-thumb-hover: rgba(255, 255, 255, .32); }
+.cx, .app-light .cx { --sb-thumb: rgba(31, 31, 29, .2); --sb-thumb-hover: rgba(31, 31, 29, .38); }
+
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; }
 }
 
-*::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-*::-webkit-scrollbar-track {
-  background: #161618;
-  border-radius: 9999px;
-}
-
+*::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+*::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb {
-  background: #4a4a4a;
-  border-radius: 9999px;
-  border: 2px solid #161618;
+  min-height: 40px; min-width: 40px;
+  border: 3px solid transparent; border-radius: 9999px;
+  background: var(--sb-thumb) padding-box;
 }
-
-*::-webkit-scrollbar-thumb:hover {
-  background: #5a5a5a;
-}
-
-*::-webkit-scrollbar-corner {
-  background: #161618;
-}
+*::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: var(--sb-thumb-hover); }
+*::-webkit-scrollbar-thumb:active { border-width: 2px; background-color: var(--sb-thumb-hover); }
+*::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 
 /* Builder / horizontal strips: scroll with no visible grey bar (touch still scrolls) */
 .no-scrollbar,

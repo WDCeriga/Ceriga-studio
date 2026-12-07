@@ -13,6 +13,7 @@ import {
   ListOrdered,
 } from 'lucide-react';
 import type { MeasurementUnit } from '../../lib/measurements';
+import { friendlyError } from '../../lib/friendlyError';
 
 interface DownloadTechPackModalProps {
   appearance?: 'light';
@@ -189,7 +190,7 @@ export function DownloadTechPackModal({
       onClose();
     } catch (error) {
       setDownloadPhase('error');
-      toast.error(error instanceof Error?error.message:'Export failed. Try again.');
+      toast.error(friendlyError(error, 'The export didn’t finish. Try again in a moment.'));
     }
   }, [onArtworkExport,
     includeDetailsImage,
@@ -211,7 +212,7 @@ export function DownloadTechPackModal({
 
   const pages = [
     { icon: FileText,      title: 'Detail annotations',     sub: 'Red callouts on preview pages',       enabled: includeDetailsImage,      toggle: () => setIncludeDetailsImage(!includeDetailsImage) },
-    { icon: Ruler,         title: 'Measurement table',      sub: 'Grading and size spec breakdown',      enabled: includeMeasurementTable,  toggle: () => setIncludeMeasurementTable(!includeMeasurementTable) },
+    { icon: Ruler,         title: 'Measurement table',      sub: 'Measurements for every size (grading)',      enabled: includeMeasurementTable,  toggle: () => setIncludeMeasurementTable(!includeMeasurementTable) },
     { icon: Palette,       title: 'Material callouts',      sub: 'Fabrics, trims, labels, finishing',    enabled: includeMaterialCallouts,  toggle: () => setIncludeMaterialCallouts(!includeMaterialCallouts) },
     { icon: LayoutTemplate,title: 'Front + back views',     sub: 'Both garment sides in the pack',       enabled: includeFrontBackViews,    toggle: () => setIncludeFrontBackViews(!includeFrontBackViews) },
     { icon: Wrench,        title: 'Construction notes',     sub: 'Stitch, seam, and make-up notes',      enabled: includeConstructionNotes, toggle: () => setIncludeConstructionNotes(!includeConstructionNotes) },

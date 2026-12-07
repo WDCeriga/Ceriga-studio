@@ -150,7 +150,7 @@ export function CropEditorControls({ draft, onChange, onApply, onCancel, width =
       <div className="cx-crop-bar__group">
         <button {...chrome} type="button" aria-label="Reset crop" onClick={() => { onChange(normalizeCrop({})); onRatio?.(null); onShape?.(undefined); }}>Reset</button>
         <button {...chrome} type="button" aria-label="Cancel crop" onClick={onCancel}>Cancel</button>
-        <button {...chrome} type="button" className="is-apply" aria-label="Apply crop" onClick={onApply}>Apply</button>
+        <button {...chrome} type="button" className="is-apply" aria-label="Apply crop" onClick={onApply}>Apply crop</button>
       </div>
     </div>
   );

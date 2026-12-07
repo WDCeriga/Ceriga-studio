@@ -88,7 +88,7 @@ export function BlendControls({ element, update }: { element: DesignElement; upd
         {sources.length > 2 && <button type="button" className="studio-outline-action" onClick={() => { update(removeBlendKey(element, source.id)); setPicked(''); }}><Trash2 size={14} />Remove this path</button>}
       </>}
     </StudioFold>
-    <div className="path-workflow-actions"><button type="button" onClick={() => update(expandBlend(element))}>Expand</button><button type="button" onClick={() => update(releaseBlend(element))}>Release paths</button></div>
+    <div className="path-workflow-actions"><button type="button" onClick={() => update(expandBlend(element))} title="Expand blend">Make each step editable</button><button type="button" onClick={() => update(releaseBlend(element))}>Release paths</button></div>
   </StudioFold>;
 }
 

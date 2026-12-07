@@ -9,6 +9,7 @@ import { getPotraceSvgBBox, renderFabricSvg } from '../../lib/tshirtSvgUtils';
 import { mirroredSleeveEdits, reconstructSleeve, sleeveCuffPreview, sleeveFromDraft, sleeveGeometry, traceSleeveDraft, type SleeveDraft, type SleeveReconstruction } from '../../data/sleeveReconstruction';
 import { SleeveReconstructionEditor } from './SleeveReconstructionEditor';
 import { collarEditGeometry, type CollarManualEdits } from '../../data/customCollarEditing';
+import { friendlyError } from '../../lib/friendlyError';
 
 interface Props {
   registrationSources?:CustomRegistrationSources;
@@ -289,7 +290,7 @@ export function CustomAssetUpload(props: Props) {
       setTab('final');
       setProgress('Preview');
     } catch (failure) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Upload failed. Retry.');
+      if (!controller.signal.aborted) setError(friendlyError(failure, 'The upload didn’t finish. Check your connection and try again.'));
       controller.abort();
     } finally {
       if (request.current === controller) { request.current = undefined; busyRef.current = false; setBusy(false); }
@@ -454,7 +455,7 @@ export function CustomAssetUpload(props: Props) {
         {proposal && !busy && <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Confirm sleeve area">
           <span className="mr-auto text-xs">Confirm sleeve area</span>
           <button className={control} onClick={() => { setTab('drawing'); setIsolationView('context'); setAdjustingIsolation(true); }}><Pencil className="mr-1 inline size-3.5"/>Adjust</button>
-          <button className={`${control} !bg-slate-700`} onClick={() => process(true)}><Check className="mr-1 inline size-3.5"/>Confirm</button>
+          <button className={`${control} !bg-slate-700`} onClick={() => process(true)}><Check className="mr-1 inline size-3.5"/>Use this shape</button>
         </div>}
         {busy && <p role="status" className="flex items-center gap-2 text-xs text-neutral-300"><LoaderCircle className="size-4 shrink-0 animate-spin"/>{progress}…</p>}
         {!busy && result?.sleeveReview && category === 'sleeve' && <p role="status" aria-label="Sleeve drawing match" className="text-xs text-white/80">

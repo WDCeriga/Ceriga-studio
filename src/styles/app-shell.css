@@ -43,14 +43,18 @@ html.studio-light, html.studio-light body, html.studio-light #root { background:
 .cx svg { flex-shrink: 0; }
 .cx a { color: inherit; text-decoration: none; }
 .cx :focus-visible { outline: 2px solid var(--cx-ink); outline-offset: 2px; border-radius: 6px; }
+/* Typing fields show focus on their own box (or their search wrapper), never with this dark outline. */
+.cx :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), textarea):focus-visible { outline: none; }
 
 /* ---------- Shell ---------- */
 .cx-shell { min-height: 100dvh; background: var(--cx-bg); }
 .cx-side {
-  position: fixed; inset: 0 auto 0 0; z-index: 40; width: 200px; box-sizing: border-box;
+  position: fixed; inset: 0 auto 0 0; z-index: 40; width: 240px; box-sizing: border-box;
   display: flex; flex-direction: column; gap: 16px; padding: 16px 10px 10px;
   background: var(--cx-side); border-right: 1px solid var(--cx-line); overflow-y: auto;
 }
+/* Nothing in the sidebar squeezes when the open groups make it taller than the window; it scrolls instead. */
+.cx-side > * { flex-shrink: 0; }
 .cx-brand { display: flex; align-items: center; gap: 9px; padding: 2px 8px 4px; }
 .cx-brand-mark {
   width: 22px; height: 22px; border-radius: 6px; background: var(--cx-ink); color: #fff;
@@ -61,7 +65,7 @@ html.studio-light, html.studio-light body, html.studio-light #root { background:
 .cx-wordmark i { font-style: normal; color: #c81919; }
 .cx-topbar .cx-wordmark { font-size: 21px; }
 .cx-new {
-  display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; border-radius: 8px; font-size: 12.5px;
+  display: flex; align-items: center; justify-content: center; gap: 7px; height: 38px; border-radius: 9px; font-size: 13px;
   background: var(--cx-ink); color: #fff !important; font-weight: 500; border: 0; cursor: pointer; font: inherit;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   transition: background-color 0.15s ease, transform 0.12s ease-out;
@@ -100,7 +104,7 @@ html.studio-light, html.studio-light body, html.studio-light #root { background:
   color: var(--cx-muted); cursor: pointer;
 }
 .cx-icon-btn:hover { background: var(--cx-tint); color: var(--cx-ink); }
-.cx-main { min-height: 100dvh; margin-left: 200px; transition: margin-left .2s var(--cx-ease); }
+.cx-main { min-height: 100dvh; margin-left: 240px; transition: margin-left .2s var(--cx-ease); }
 .cx-topbar {
   display: none; position: sticky; top: 0; z-index: 30; height: 52px; padding: 0 8px 0 16px; align-items: center; gap: 2px;
   background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--cx-line);
@@ -207,7 +211,7 @@ html.studio-light, html.studio-light body, html.studio-light #root { background:
 .cx { --cx-tile-sage: #e3e9e0; --cx-tile-putty: #dedad2; --cx-tile-sand: #ebe2d6; --cx-tile-cloud: #f4f3f0; --cx-tile-stone: #f1efeb; }
 .cx-create-scrim { position: fixed; inset: 0; z-index: 59; border: 0; background: transparent; }
 .cx-create {
-  position: fixed; z-index: 60; left: 208px; top: 56px; width: 340px; box-sizing: border-box; padding: 14px;
+  position: fixed; z-index: 60; left: 248px; top: 56px; width: 340px; box-sizing: border-box; padding: 14px;
   background: #fff; border-radius: 14px; box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 16px 40px -12px rgba(0,0,0,.2);
   transform-origin: left top; animation: cx-create-in .16s var(--cx-ease);
 }
@@ -271,23 +275,24 @@ a.cx-card:hover, button.cx-card:hover { box-shadow: var(--cx-card-hover); }
   box-shadow: 0 0 0 1px var(--cx-line); color: var(--cx-muted); flex: 0 1 280px; min-width: 0;
 }
 .cx-search input { border: 0; outline: 0; background: transparent; font: inherit; flex: 1; min-width: 0; color: var(--cx-ink); }
-.cx-search:focus-within { box-shadow: 0 0 0 1px var(--cx-ink); }
+.cx-search:focus-within { background: #fff; box-shadow: 0 0 0 1px var(--cx-line-2, #d6d5d0), 0 0 0 4px rgba(0,0,0,.035); }
 
-.cx-btn {
+/* Doubled up so the Builder's own .cx-btn (still loaded after you leave the Builder) never repaints these. */
+.cx-btn, .cx-shell .cx-btn, .cx-page .cx-btn, .cx-btn[class*='cx-btn-'] {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px;
   border-radius: 9px; font: inherit; font-weight: 500; font-size: 13px; cursor: pointer; border: 0; white-space: nowrap; height: 30px;
   transition: background-color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease-out;
 }
 .cx-btn:active { transform: scale(0.97); }
-.cx-btn-dark { background: var(--cx-ink); color: #fff !important; }
-.cx-btn-dark:hover { background: #000; }
-.cx-btn-red { background: var(--cx-red); color: #fff !important; }
-.cx-btn-red:hover { background: #ad2822; }
-.cx-btn-soft { background: var(--cx-tint); color: var(--cx-ink); }
-.cx-btn-soft:hover { background: #e8e7e1; }
-.cx-btn-line { background: #fff; color: var(--cx-ink); box-shadow: 0 0 0 1px var(--cx-line-2); }
-.cx-btn-line:hover { background: #fafaf8; }
-.cx-btn-sm { height: 26px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+.cx-btn.cx-btn-dark { background: var(--cx-ink); color: #fff !important; }
+.cx-btn.cx-btn-dark:hover { background: #000; }
+.cx-btn.cx-btn-red { background: var(--cx-red); color: #fff !important; }
+.cx-btn.cx-btn-red:hover { background: #ad2822; }
+.cx-btn.cx-btn-soft { background: var(--cx-tint); color: var(--cx-ink); }
+.cx-btn.cx-btn-soft:hover { background: #e8e7e1; }
+.cx-btn.cx-btn-line { background: #fff; color: var(--cx-ink); box-shadow: 0 0 0 1px var(--cx-line-2); }
+.cx-btn.cx-btn-line:hover { background: #fafaf8; }
+.cx-btn.cx-btn-sm { height: 26px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
 
 .cx-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #f0f0ee; width: max-content; max-width: 100%; overflow-x: auto; }
 .cx-tab {
@@ -594,3 +599,33 @@ a.cx-item:hover { background: #fafaf9; }
 .cx-nav-gap { display: block; height: 10px; }
 a.cx-me-sub { width: fit-content; }
 a.cx-me-sub:hover { color: var(--cx-ink); text-decoration: underline; text-underline-offset: 2px; }
+
+/* Account card and its menu */
+.cx-me-wrap { position: relative; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--cx-line); }
+button.cx-me { width: 100%; margin: 0; padding: 6px 6px; border: 0; border-top: 0; border-radius: 9px; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color .12s ease; }
+button.cx-me:hover, button.cx-me[aria-expanded='true'] { background: #efefed; }
+.cx-me-chev { flex: none; color: var(--cx-muted); transition: transform .15s ease-out; }
+button.cx-me[aria-expanded='true'] .cx-me-chev { transform: rotate(180deg); }
+.cx-me-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--cx-red); }
+.cx-me-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-pm { position: absolute; z-index: 70; left: 0; right: 0; bottom: calc(100% + 6px); width: auto; padding: 6px; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px;
+  background: #fff; border-radius: 12px; box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 12px 32px -10px rgba(0,0,0,.22); transform-origin: left bottom; animation: cx-pm-in .14s ease-out; }
+@keyframes cx-pm-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+.cx-pm > a, .cx-pm > button { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: none; font: 400 13px/1 var(--cx-font, Inter, sans-serif); color: var(--cx-ink); text-decoration: none; cursor: pointer; text-align: left; }
+.cx-pm > a svg, .cx-pm > button svg { flex: none; color: var(--cx-muted); }
+.cx-pm > a:hover, .cx-pm > button:hover, .cx-pm > a:focus-visible, .cx-pm > button:focus-visible, .cx-pm > a[aria-current='page'] { background: var(--cx-tint); outline: none; }
+.cx-pm > a.cx-pm-head { height: auto; padding: 8px 10px; }
+.cx-pm-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cx-pm-who b { font: 500 13px/1.3 var(--cx-font, Inter, sans-serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-pm-who small { font-size: 11.5px; color: var(--cx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-pm > a.cx-pm-alert, .cx-pm > a.cx-pm-alert svg { color: var(--cx-red); }
+.cx-pm-sep { height: 1px; margin: 4px 6px; background: var(--cx-line); }
+.cx-shell[data-rail] .cx-me-chev, .cx-shell[data-rail] .cx-me-dot { display: none; }
+.cx-shell[data-rail] button.cx-me { justify-content: center; padding: 6px 0; }
+.cx-shell[data-rail] .cx-pm { position: fixed; left: 66px; right: auto; bottom: 12px; width: 240px; }
+@media (prefers-reduced-motion: reduce) { .cx-pm { animation: none; } }
+
+/* App-wide size, matching the Builders (see src/app/lib/appScale.ts). The Builder scales its own shell,
+   so the page zoom steps aside while one is on screen. */
+html[data-app-scaled] { zoom: var(--app-scale, 1); }
+html[data-app-scaled]:has(.ceriga-builder-shell) { zoom: 1; }

@@ -80,7 +80,7 @@
 @keyframes tpx-fill{from{opacity:0;transform:translateX(-4px)}to{opacity:1;transform:none}}
 
 /* ---------- Review ---------- */
-.tpx-scroll{flex:1;overflow:auto;scrollbar-width:thin}
+.tpx-scroll{flex:1;overflow:auto;scrollbar-width: auto}
 .tpx-col{width:min(720px,100%);margin:0 auto;padding:20px 20px 28px;display:flex;flex-direction:column;gap:20px;animation:tpx-in var(--tpx-med) var(--tpx-ease)}
 .tpx-file{display:flex;align-items:center;gap:12px}
 .tpx-file-thumb{flex:none;display:grid;place-items:center;width:40px;height:52px;padding:0;border:0;border-radius:4px;background:#fff;box-shadow:var(--tpx-shadow);overflow:hidden;color:var(--tpx-muted);transition:box-shadow var(--tpx-fast) var(--tpx-ease),transform var(--tpx-fast) var(--tpx-ease)}

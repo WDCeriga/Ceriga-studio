@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router';
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
+import { friendlyError } from '../lib/friendlyError';
 
 function decodeGoogleJwt(credential: string): { email?: string; name?: string; given_name?: string } {
   const segment = credential.split('.')[1];
@@ -56,7 +57,7 @@ export function GoogleAuthButton({ flow }: { flow: Flow }) {
       return;
     }
     void finish(profile).catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : 'Sign-in failed';
+      const message = friendlyError(err, 'You couldn’t be signed in. Check your details and try again.');
       toast.error(message);
     });
   };

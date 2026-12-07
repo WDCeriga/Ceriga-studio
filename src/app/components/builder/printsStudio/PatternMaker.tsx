@@ -10,6 +10,7 @@ import type { SavedUpload } from './designLibrary';
 import { CustomRepeatControls } from './PatternBuilders';
 import { PatternGraphic } from './PatternGraphic';
 import './pattern-builders.css';
+import { friendlyError } from '../../../lib/friendlyError';
 
 const MAX_MOTIFS = 4;
 const fromImage = (src: string, name: string) => new Promise<CustomPatternSource>((resolve, reject) => {
@@ -37,7 +38,7 @@ export function PatternMaker({ color, selected, onChange, onPlace, uploads, laye
   const add = async (work: () => Promise<CustomPatternSource[]>) => {
     const run = ++token.current; setBusy(true); setError('');
     try { const found = await work(); if (run === token.current) setMotifs(current => [...current, ...found].slice(0, MAX_MOTIFS)); }
-    catch (cause) { if (run === token.current) setError(cause instanceof Error ? cause.message : 'That source could not be loaded.'); }
+    catch (cause) { if (run === token.current) setError(friendlyError(cause, 'That source could not be loaded.')); }
     finally { if (run === token.current) setBusy(false); }
   };
   const addFiles = (files: FileList | File[]) => { const list = Array.from(files).slice(0, MAX_MOTIFS - motifs.length); if (list.length) void add(() => Promise.all(list.map(readFile))); };

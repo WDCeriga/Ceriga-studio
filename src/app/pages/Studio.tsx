@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router';
 import { ArrowRight, FileText, Image as ImageIcon, Package, PenLine, Shirt, Tag } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { GarmentFlatIcon } from '../components/studio/GarmentFlatIcon';
 import { BASES } from '../components/create/GarmentBases';
 import { getProductById } from '../data/products';
 import checkAnorak from '../assets/home/check-anorak.webp';
@@ -8,7 +9,6 @@ import stripeFleece from '../assets/home/stripe-fleece.webp';
 import yellowJogger from '../assets/home/yellow-jogger.webp';
 import '../../styles/create.css';
 
-const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
 
 /** A spec sheet being checked: what the tech pack path does. */
 const PackArt = (
@@ -25,16 +25,12 @@ const PackArt = (
   </svg>
 );
 
-/** A sketch turning into a finished garment. */
+/** Your design turning into a tech pack flat. */
 const DesignArt = (
   <span className="cr-art-pair">
-    <svg className="cr-art-svg" width="64" height="76" viewBox="0 0 90 100" aria-hidden="true">
-      <rect x="2" y="2" width="86" height="96" rx="5" fill="#fff" stroke="rgba(31,31,29,.14)" />
-      <g {...stroke} stroke="#55554f"><path d="M45 13c-9 0-13 8-12 16M45 13c9 0 13 8 12 16" /><path d="M33 29l-12 8-6 36 9 2 5-22v32h32V53l5 22 9-2-6-36-12-8" /><path d="M45 29v56" /></g>
-      <path d="M40 34l-3 8M50 34l3 8" stroke="#c81919" strokeWidth="1.3" />
-    </svg>
-    <svg width="22" height="10" viewBox="0 0 30 12" aria-hidden="true"><path d="M1 6h24M20 1l5 5-5 5" fill="none" stroke="#1f1f1d" strokeWidth="1.4" /></svg>
     <img src={stripeFleece} alt="" className="cr-art-photo" style={{ height: 92 }} />
+    <svg width="22" height="10" viewBox="0 0 30 12" aria-hidden="true"><path d="M1 6h24M20 1l5 5-5 5" fill="none" stroke="#1f1f1d" strokeWidth="1.4" /></svg>
+    <span className="cr-art-svg cr-art-sketch tp-mini" aria-hidden="true"><span className="tp-mini-h"><b>CERIGA<em>.</em></b><i>Tech pack</i></span><span className="tp-mini-art"><GarmentFlatIcon type="Hoodie" /></span><span className="tp-mini-rows"><i /><i /><i /></span></span>
   </span>
 );
 
@@ -77,7 +73,7 @@ type Card = { to: string; filter: Filter; title: string; text: string; action: s
 
 const FROM_WHAT_YOU_HAVE: Card[] = [
   { to: '/studio/tech-pack', filter: 'techpacks', title: 'Upload a tech pack', text: 'We check every part and ask only for what is missing.', action: 'Upload', art: PackArt, tone: 'dark', bg: 'var(--cr-forest)', phone: true },
-  { to: '/create/new/design', filter: 'designs', title: 'From a design', text: 'A sketch, mockup or photo becomes an editable garment.', action: 'Upload', art: DesignArt, bg: 'var(--cx-tile-sand)', phone: true },
+  { to: '/create/new/design', filter: 'designs', title: 'From a design', text: 'Already have a design? Upload it and get a tech pack you can edit.', action: 'Upload', art: DesignArt, bg: 'var(--cx-tile-sand)', phone: true },
   { to: '/create/new/photo', filter: 'designs', title: 'Photo to mockup', text: 'Turn a photo of a garment into a mockup you can edit.', action: 'Upload', art: <img src={checkAnorak} alt="" className="cr-art-photo" />, bg: 'var(--cx-tile-cloud)' },
 ];
 

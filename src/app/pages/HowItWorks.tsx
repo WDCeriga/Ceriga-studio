@@ -10,7 +10,7 @@ const flows = [
     name: 'Full tech pack',
     steps: [
       'Pick a garment blueprint from the catalog.',
-      'Walk through measurements, fabric, construction, and graphics.',
+      'Work through fit, fabric, garment details and artwork.',
       'Download or hand off a PDF spec your factory can price and sample from.',
     ],
     cta: { to: '/signup', label: 'Start a tech pack' },

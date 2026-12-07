@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import type { ImageFilterSettings } from '../../../lib/imageFilters';
 import { gradeIsActive, type ImageGrade } from '../artwork-engine/image/grade';
 import { filteredImagePixels, paintFilteredImage } from '../../../lib/imageFilterRendering';
+import { friendlyError } from '../../../lib/friendlyError';
 
 type Rendered = Awaited<ReturnType<typeof filteredImagePixels>>;
 
@@ -29,7 +30,7 @@ export function FilteredImage({ source, settings, grade, alt, className, style, 
     const timer = window.setTimeout(() => {
       void filteredImagePixels(source, JSON.parse(effect), thumbnail ? 96 : detail, gradeKey ? JSON.parse(gradeKey) : undefined)
         .then(pixels => { if (!cancelled) setResult({ key, source, pixels }); })
-        .catch(error => { if (!cancelled) setResult({ key, source, error: error instanceof Error ? error.message : 'Image filter unavailable.' }); });
+        .catch(error => { if (!cancelled) setResult({ key, source, error: friendlyError(error, 'This filter isn’t available for this image.') }); });
     }, gradeKey ? 45 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [active, source, effect, gradeKey, key, thumbnail, attempt,detail]);

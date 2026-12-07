@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 
 /**
@@ -62,8 +62,10 @@ export function readOrigin(state: unknown): Origin | null {
  */
 export function useEditorExit(parent: { to: string; label: string }) {
   const location = useLocation();
-  const from = readOrigin(location.state);
-  return from ? { to: from.pathname + from.search, label: from.label } : parent;
+  // Read once on arrival: the shell records every page view, so a later read would find this page itself.
+  const [from] = useState(() => readOrigin(location.state));
+  const usable = from && from.pathname !== location.pathname ? from : null;
+  return usable ? { to: usable.pathname + usable.search, label: usable.label } : parent;
 }
 
 /** Router state for Exit links: the page being returned to restores its scroll position. */

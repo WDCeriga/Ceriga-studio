@@ -56,10 +56,10 @@ function ShoulderPreview({ id }: { id: ShoulderConstruction }) {
 }
 /** One description per construction, shared by the T-shirt and Hoodie pickers so both read the same. */
 export const SHOULDER_HINTS: Record<string, string> = {
-  'Set-in': 'Sleeve joins at the shoulder.',
-  Raglan: 'Seam runs from neckline to underarm.',
-  Saddle: 'Shoulder strip runs into the sleeve.',
-  'Drop shoulder': 'Sleeve joins farther down the arm.',
+  'Set-in': 'The sleeve joins at the edge of the shoulder. The classic, fitted look.',
+  Raglan: 'A diagonal seam runs from the neckline to the underarm. Sporty and easy to move in.',
+  Saddle: 'A strip of the sleeve runs across the shoulder to the neck. Strong and structured.',
+  'Drop shoulder': 'A lower shoulder seam that sits on the upper arm, for a more relaxed look.',
 };
 export function ShoulderConstructionPicker({
   value = 'set-in',

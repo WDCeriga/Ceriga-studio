@@ -1,0 +1,18 @@
+/* Order picture (OrderArt) and status badge (StatusBadge), shared by Orders and Inbox. */
+.oa { --oa: 52px; position: relative; display: grid; place-items: center; flex: none; width: var(--oa); height: var(--oa); border-radius: 12px; overflow: hidden; background: #f3f2ef; color: #6d6c67; }
+.oa[data-size='sm'] { --oa: 40px; border-radius: 10px; }
+.oa[data-size='lg'] { --oa: 72px; border-radius: 14px; }
+.oa img { max-width: 78%; max-height: 82%; object-fit: contain; }
+.oa > svg { width: 76%; height: 76%; }
+.oa[data-kind='doc'] { background: #eaf0fb; color: #3d5a99; }
+.oa[data-kind='doc'] > svg { width: 44%; height: 44%; }
+.oa[data-kind='project'] > * { width: 100%; height: 100%; }
+.oa[data-kind='flat'] { --flat-stitch: rgba(0,0,0,.25); }
+
+.ost { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px 0 8px; border-radius: 999px; font: 500 11.5px/1 var(--cx-font, Inter, sans-serif); white-space: nowrap; --c: #6d6c67; --b: #f1f0ed; background: var(--b); color: var(--c); }
+.ost i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ost[data-tone='red'] { --c: #b4231d; --b: #fdeceb; }
+.ost[data-tone='amber'] { --c: #94600a; --b: #fdf3dd; }
+.ost[data-tone='blue'] { --c: #2f56a3; --b: #eaf0fb; }
+.ost[data-tone='green'] { --c: #23774a; --b: #e5f4ea; }
+.ost[data-tone='violet'] { --c: #5b45a8; --b: #efebfa; }
