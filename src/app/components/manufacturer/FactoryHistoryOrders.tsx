@@ -23,7 +23,10 @@ function stage(row: HistoryOrder) {
 }
 
 export function GarmentThumbnail({ orderId, factoryId, documentId }: { orderId: string; factoryId: string; documentId?: string }) {
-  const [url, setUrl] = useState('');
+  const identity=JSON.stringify([orderId,factoryId,documentId]);
+  const [loadedIdentity,setLoadedIdentity]=useState('');
+  const [storedUrl, setUrl] = useState('');
+  const url=loadedIdentity===identity?storedUrl:'';
   useEffect(() => {
     setUrl('');
     if (!documentId) return;
@@ -34,7 +37,7 @@ export function GarmentThumbnail({ orderId, factoryId, documentId }: { orderId: 
         const type = response?.headers.get('x-ceriga-file-type');
         if (!active || error || !(data instanceof Blob) || !type || !['image/png','image/jpeg','image/webp'].includes(type)) return;
         objectUrl = URL.createObjectURL(data.slice(0, data.size, type));
-        setUrl(objectUrl);
+        setLoadedIdentity(identity);setUrl(objectUrl);
       }).catch(() => { /* The order can still be opened without its preview. */ });
     return () => {
       active = false;
@@ -42,7 +45,7 @@ export function GarmentThumbnail({ orderId, factoryId, documentId }: { orderId: 
     };
   }, [orderId, factoryId, documentId]);
   return <span className="history-thumbnail">{url
-    ? <img src={url} alt="" onError={() => setUrl('')}/>
+    ? <img key={url} src={url} alt="" onError={() => setUrl('')}/>
     : <Shirt size={22} aria-hidden />}</span>;
 }
 
@@ -117,7 +120,7 @@ function OrderList({ customer }: { customer?: string }) {
   const firstOrder = (query.p_page - 1) * 24 + 1;
   const lastOrder = Math.min(query.p_page * 24, orderCount);
 
-  return <div className={'factory-home factory-orders factory-history'+(!customer?' manufacturer-orders-redesign':'')} data-client-history={Boolean(customer)}>
+  return <div className="factory-home factory-orders factory-history manufacturer-orders-redesign" data-client-history={Boolean(customer)}>
     {customer && <Link className="history-back" to="/manufacturer/orders"><ArrowLeft size={15} aria-hidden/>{" "}{cerigaTranslate("orders.all")}</Link>}
     <header className="history-heading">
       <div>

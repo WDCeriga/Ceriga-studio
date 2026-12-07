@@ -8132,7 +8132,7 @@ begin
       coalesce(detail->'styles','[]') || coalesce(detail->'customStyles','[]') ||
       coalesce(detail->'constructionDetails','[]') || coalesce(detail->'customConstructionDetails','[]')));
     for item in select value from jsonb_array_elements_text(
-      jsonb_build_array(spec->'fit', spec->'neckType', spec->'sleeveType', spec->'sleeveLength')
+      jsonb_build_array(spec->'neckType', spec->'sleeveType', spec->'sleeveLength')
       || coalesce(spec->'constructionDetails','[]')) where nullif(value,'') is not null
     loop
       if not public.matching_token(item)=any(styles) then
@@ -8141,6 +8141,11 @@ begin
         reasons := array_append(reasons, 'Supports ' || item);
       end if;
     end loop;
+  end if;
+
+  -- Fits are order specifications, not separately declared factory capabilities.
+  if coalesce(m.profile_details->'manufacturerTypes','[]'::jsonb) ? 'Cut-and-sew factory' then
+    reasons := array_append(reasons, 'Fit covered by cut-and-sew manufacturing');
   end if;
 
   select public.matching_number(value) into bulk_moq from jsonb_each_text(coalesce(s->'garmentMoqOverrides','{}'))
@@ -11699,5 +11704,599 @@ do $settings_read$declare d text;begin
   d:=replace(d,'if not public.factory_has_permission(f,''view_orders'')then','if not(public.factory_has_permission(f,''view_orders'')or public.factory_has_permission(f,''settings''))then');execute d;
  end if;
 end$settings_read$;
+notify pgrst,'reload schema';
+commit;
+
+begin;
+-- Additive onboarding v2 metadata stays on the existing factory profile.
+-- No row backfill, completion resets, quotation changes or eligibility changes.
+create or replace function public.validate_factory_onboarding_setup() returns trigger
+language plpgsql security definer set search_path=public,pg_temp as $$
+declare setup jsonb; item record; file jsonb;
+begin
+ -- Older clients must not erase the new setup when saving their known fields.
+ if tg_op='UPDATE' and old.profile_details?'onboardingSetup' and not(new.profile_details?'onboardingSetup')then
+  new.profile_details:=new.profile_details||jsonb_build_object('onboardingSetup',old.profile_details->'onboardingSetup');
+ end if;
+ setup:=new.profile_details->'onboardingSetup';
+ if setup is null then return new;end if;
+ if jsonb_typeof(setup)is distinct from 'object' or octet_length(setup::text)>150000
+ or jsonb_typeof(setup->'version')is distinct from 'number' or setup->>'version' is distinct from '2'
+ or jsonb_typeof(setup->'section')is distinct from 'number'
+ or coalesce(setup->>'section','')!~'^(0|[1-9]|10|11)$'
+ or jsonb_typeof(setup->'visited')is distinct from 'array'
+ or jsonb_array_length(setup->'visited')>12
+ or jsonb_typeof(setup->'values')is distinct from 'object'
+ or setup-array['version','section','visited','values','evidence']<>'{}'::jsonb then raise exception 'Invalid onboarding setup';end if;
+ if exists(select 1 from jsonb_array_elements(setup->'visited')v where jsonb_typeof(v)is distinct from 'number' or v::text!~'^(0|[1-9]|10|11)$')then raise exception 'Invalid onboarding progress';end if;
+ for item in select key,value from jsonb_each(setup->'values')loop
+  if not(item.key=any(array['sourcing','development','intakePolicy','acceptedFiles','missingInformation','shoulders','bodyLength','sizeCoverage','gradeRules','sizeTables','measurementPoints','customMeasurements','tolerances','blends','substitutions','partMaterials','colourMatching','colourways','materialLimits','neckCollar','sleeves','hemsCuffs','trims','seams','stitching','washLimits','methodExceptions','placements','artworkTypes','patterns','textures','artworkLimits','proofing','labelTypes','labelInputs','labelPlacement','packagingTypes','packagingDesign','packagingMaterials','packOut','splitOrders','pricingTerms','quantityOptions','workingCalendar','closures','timingFactors','qcResponsibility','qcEvidence','qcCorrections','dispatchOrigin','handover','responsibilities','notifications','communication']))or jsonb_typeof(item.value)is distinct from 'string' or length(item.value#>>'{}')>2000 then raise exception 'Invalid onboarding declaration';end if;
+ end loop;
+ if setup?'evidence' then
+  if jsonb_typeof(setup->'evidence')is distinct from 'array' or jsonb_array_length(setup->'evidence')>12 then raise exception 'Invalid onboarding evidence';end if;
+  for file in select value from jsonb_array_elements(setup->'evidence')loop
+   if jsonb_typeof(file)is distinct from 'object' or file-array['path','name','section']<>'{}'::jsonb
+   or jsonb_typeof(file->'path')is distinct from 'string' or jsonb_typeof(file->'name')is distinct from 'string'
+   or length(file->>'name')not between 1 and 200
+   or jsonb_typeof(file->'section')is distinct from 'number' or coalesce(file->>'section','')!~'^(1|2|3|5|6)$'
+   or split_part(file->>'path','/',1)<>new.user_id::text
+   or split_part(file->>'path','/',2)<>'onboarding'
+   or not exists(select 1 from storage.objects where bucket_id='manufacturer-assets' and name=file->>'path' and metadata->>'mimetype'in('application/pdf','image/jpeg','image/png','image/webp'))then raise exception 'Use evidence belonging to this factory';end if;
+  end loop;
+ end if;
+ return new;
+end $$;
+revoke all on function public.validate_factory_onboarding_setup()from public,anon,authenticated;
+drop trigger if exists zz_onboarding_setup_validation on public.manufacturer_profiles;
+create trigger zz_onboarding_setup_validation before insert or update on public.manufacturer_profiles for each row execute function public.validate_factory_onboarding_setup();
+-- Retain referenced evidence. Removing a reference leaves the original in storage.
+create or replace function public.factory_onboarding_evidence_unused(p_path text)returns boolean
+language plpgsql stable security definer set search_path=public,pg_temp as $$
+begin
+ if auth.uid()is null then raise exception 'Sign in required';end if;
+ if not public.is_superadmin() and split_part(p_path,'/',1)is distinct from public.current_factory_id()::text then raise exception 'Factory access denied';end if;
+ return not exists(select 1 from public.manufacturer_profiles m,jsonb_array_elements(coalesce(m.profile_details->'onboardingSetup'->'evidence','[]'))f where f->>'path'=p_path);
+end $$;
+revoke all on function public.factory_onboarding_evidence_unused(text)from public,anon;
+grant execute on function public.factory_onboarding_evidence_unused(text)to authenticated;
+drop policy if exists onboarding_evidence_retention on storage.objects;
+create policy onboarding_evidence_retention on storage.objects as restrictive for delete to authenticated
+using(bucket_id<>'manufacturer-assets' or public.is_superadmin() or public.factory_onboarding_evidence_unused(name));
+-- Isolated onboarding namespace: settings staff can upload their own draft files,
+-- and read shared references, without gaining access to portfolio/verification files.
+create or replace function public.factory_asset_can_read(p_path text,p_owner uuid)returns boolean language sql stable security definer set search_path=public as $$
+ select split_part(p_path,'/',1)=public.current_factory_id()::text and(
+ (p_owner=public.team_actor()and(public.factory_has_permission(public.current_factory_id(),'portfolio')or public.factory_has_permission(public.current_factory_id(),'verification'))and not exists(select 1 from manufacturer_portfolio_items where p_path=any(image_paths))and not exists(select 1 from manufacturer_verification_submissions where p_path=any(document_paths)))
+ or(public.factory_has_permission(public.current_factory_id(),'portfolio')and exists(select 1 from manufacturer_portfolio_items where manufacturer_id=public.current_factory_id()and p_path=any(image_paths)))
+ or(public.factory_has_permission(public.current_factory_id(),'verification')and exists(select 1 from manufacturer_verification_submissions where manufacturer_id=public.current_factory_id()and p_path=any(document_paths)))
+ or(split_part(p_path,'/',2)='onboarding'and public.factory_has_permission(public.current_factory_id(),'settings')and(p_owner=public.team_actor()or exists(select 1 from manufacturer_profiles m,jsonb_array_elements(coalesce(m.profile_details->'onboardingSetup'->'evidence','[]'))f where m.user_id=public.current_factory_id()and f->>'path'=p_path))));
+$$;
+revoke all on function public.factory_asset_can_read(text,uuid)from public,anon;
+grant execute on function public.factory_asset_can_read(text,uuid)to authenticated;
+drop policy if exists onboarding_assets_upload on storage.objects;
+create policy onboarding_assets_upload on storage.objects for insert to authenticated
+with check(bucket_id='manufacturer-assets'and split_part(name,'/',1)=public.current_factory_id()::text and split_part(name,'/',2)='onboarding'and public.factory_has_permission(public.current_factory_id(),'settings'));
+drop policy if exists team_assets_restriction on storage.objects;
+create policy team_assets_restriction on storage.objects as restrictive for all to authenticated
+using(bucket_id<>'manufacturer-assets'or public.is_superadmin()or public.factory_asset_can_read(name,owner))
+with check(bucket_id<>'manufacturer-assets'or public.is_superadmin()or(split_part(name,'/',1)=public.current_factory_id()::text and(public.factory_has_permission(public.current_factory_id(),'portfolio')or public.factory_has_permission(public.current_factory_id(),'verification')or(split_part(name,'/',2)='onboarding'and public.factory_has_permission(public.current_factory_id(),'settings')))));
+-- Existing table, foreign keys, factory/team RLS and allowlisted root CRUD remain in force.
+notify pgrst,'reload schema';
+commit;
+
+-- Manufacturer fit presets are redundant with manufacturer type. Customer orders and
+-- historical order snapshots are deliberately untouched.
+create or replace function public.without_manufacturer_fit_presets(p jsonb)
+returns jsonb language plpgsql immutable set search_path='' as $$
+declare result jsonb:=p; details jsonb; category text; detail jsonb; field text; filtered jsonb;
+begin
+ if jsonb_typeof(p) is distinct from 'object' then return p; end if;
+ details:=p->'garmentDetails';
+ if jsonb_typeof(details) is distinct from 'object' then return p; end if;
+ for category,detail in select key,value from jsonb_each(details) loop
+  if jsonb_typeof(detail) is distinct from 'object' then continue; end if;
+  detail:=detail-array['fit','fits','supportedFits','fitPresets'];
+  foreach field in array array['styles','customStyles'] loop
+   if jsonb_typeof(detail->field)='array' then
+    select coalesce(jsonb_agg(value order by ordinal),'[]'::jsonb) into filtered
+    from jsonb_array_elements(detail->field) with ordinality a(value,ordinal)
+    where jsonb_typeof(value)<>'string' or regexp_replace(lower(value#>>'{}'),'[^a-z0-9]','','g')
+      not in ('custom','customfit','slim','slimfit','regular','regularfit','relaxed','relaxedfit','oversized','oversizedfit','boxy','boxyfit','baggy','baggyfit','baggyrelaxed');
+    detail:=jsonb_set(detail,array[field],filtered);
+   end if;
+  end loop;
+  details:=jsonb_set(details,array[category],detail);
+ end loop;
+ return jsonb_set(result-array['fits','supportedFits','fitPresets'],array['garmentDetails'],details);
+end;
+$$;
+revoke all on function public.without_manufacturer_fit_presets(jsonb) from public,anon,authenticated;
+
+create or replace function public.clean_manufacturer_fit_presets()
+returns trigger language plpgsql set search_path='' as $$
+begin
+ if tg_table_name='manufacturer_profiles' then
+  new.profile_details:=public.without_manufacturer_fit_presets(new.profile_details);
+ else
+  new.settings:=public.without_manufacturer_fit_presets(new.settings);
+ end if;
+ return new;
+end;
+$$;
+revoke all on function public.clean_manufacturer_fit_presets() from public,anon,authenticated;
+-- Trigger functions execute with the invoking role; allow the pure JSON helper,
+-- which reads no tables and grants no record access.
+grant execute on function public.without_manufacturer_fit_presets(jsonb) to authenticated,service_role;
+drop trigger if exists zz_remove_fit_presets on public.manufacturer_profiles;
+create trigger zz_remove_fit_presets before insert or update on public.manufacturer_profiles
+ for each row execute function public.clean_manufacturer_fit_presets();
+drop trigger if exists zz_remove_fit_presets on public.manufacturer_customisation_settings;
+create trigger zz_remove_fit_presets before insert or update on public.manufacturer_customisation_settings
+ for each row execute function public.clean_manufacturer_fit_presets();
+update public.manufacturer_profiles set profile_details=public.without_manufacturer_fit_presets(profile_details)
+ where profile_details is distinct from public.without_manufacturer_fit_presets(profile_details);
+update public.manufacturer_customisation_settings set settings=public.without_manufacturer_fit_presets(settings)
+ where settings is distinct from public.without_manufacturer_fit_presets(settings);
+
+-- Six display steps retain the original onboardingSetup version and section IDs.
+-- No account, progress, capability, pricing, evidence or order data is rewritten.
+do $simplify_onboarding$
+declare definition text; original text; replacement text;
+begin
+ select pg_get_functiondef('public.team_impl_save_manufacturer_profile(jsonb,boolean)'::regprocedure) into definition;
+ if position('-- Preserve optional onboarding details' in definition)=0 then
+  original:=$old$details:=p_profile-array['verification','portfolio','pricing','status','commission_plan_id','userId'];$old$;
+  replacement:=original||$new$
+ -- Preserve optional onboarding details omitted by the simplified or older client.
+ -- Explicit values still win, including intentional clearing. Actor checks above
+ -- bind uid to the authorised factory before any existing profile is read.
+ details:=coalesce((select jsonb_object_agg(key,value)
+  from jsonb_each(coalesce((select profile_details from public.manufacturer_profiles where user_id=uid),'{}'::jsonb))
+  where key=any(array['website','yearsInOperation','factorySizeSqFt','employeeCount','businessRegNumber','supportedLanguages','companyDescription','additionalServices'])),'{}'::jsonb)||details;
+ p_profile:=details||p_profile;
+$new$;
+  if position(original in definition)=0 then raise exception 'Unexpected factory profile save implementation';end if;
+  definition:=replace(definition,original,replacement);execute definition;
+ end if;
+end;
+$simplify_onboarding$;
+notify pgrst, 'reload schema';
+
+begin;
+alter table public.admin_chat_messages add column if not exists order_id uuid references public.orders(id) on delete set null;
+alter table public.admin_chat_messages add column if not exists order_phase text check(order_phase in ('quotation','production'));
+alter table public.admin_chat_messages add column if not exists edited_at timestamptz;
+alter table public.admin_chat_messages add column if not exists deleted_at timestamptz;
+create index if not exists chat_messages_order_reference_idx on public.admin_chat_messages(order_id) where order_id is not null;
+create table if not exists public.admin_chat_message_revisions(
+ id uuid primary key default gen_random_uuid(),
+ message_id uuid not null references public.admin_chat_messages(id) on delete cascade,
+ actor_id uuid references auth.users(id) on delete set null,
+ action text not null check(action in('edit','delete')),
+ previous jsonb not null,
+ created_at timestamptz not null default now()
+);
+create index if not exists chat_message_revisions_message_idx on public.admin_chat_message_revisions(message_id,created_at);
+alter table public.admin_chat_message_revisions enable row level security;
+do $registry$declare d text;begin
+ d:=pg_get_functiondef('public.apply_superadmin_access()'::regprocedure);
+ if position('admin_chat_message_revisions' in d)=0 and position('tablename from pg_tables' in d)=0 then
+  d:=replace(d,'''admin_chat_messages''','''admin_chat_messages'',''admin_chat_message_revisions''');
+  if position('admin_chat_message_revisions' in d)=0 then raise exception 'Unexpected admin access registry';end if;
+  execute d;
+ end if;
+ perform public.apply_superadmin_access();
+end;$registry$;
+revoke all on function public.apply_superadmin_access()from public,anon,authenticated;
+
+create or replace function public.chat_order_allowed(p_thread uuid,p_order uuid)returns boolean
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare t public.admin_chat_threads%rowtype;
+begin
+ if auth.uid()is null or not public.can_access_chat(p_thread)then return false;end if;
+ select *into t from public.admin_chat_threads where id=p_thread;
+ if t.channel<>'ceriga'or t.recipient_user_id is not null or t.participant_type<>'manufacturer'then return false;end if;
+ if public.is_superadmin()then
+  return exists(select 1 from public.orders o where o.id=p_order and o.kind='production'and
+    (o.assigned_manufacturer_id=t.participant_user_id or exists(select 1 from public.order_factory_quotes q where q.order_id=o.id and q.factory_id=t.participant_user_id and q.status in('pending','submitted','selected')and(q.status<>'pending'or q.due_on>=current_date))));
+ end if;
+ if public.current_factory_id()is distinct from t.participant_user_id then return false;end if;
+ return exists(select 1 from jsonb_array_elements(public.factory_message_order_lookup(p_order::text,1)->'rows')r where r->>'id'=p_order::text);
+end;$$;
+revoke all on function public.chat_order_allowed(uuid,uuid)from public,anon;
+grant execute on function public.chat_order_allowed(uuid,uuid)to authenticated;
+
+create or replace function public.chat_order_lookup(p_thread uuid,p_search text default '',p_page integer default 1)returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare result jsonb;
+begin
+ if auth.uid()is null or not public.can_access_chat(p_thread)then raise exception 'Conversation access denied'using errcode='42501';end if;
+ if p_search is null or length(p_search)>150 or p_page is null or p_page not between 1 and 10000 then raise exception 'Invalid order search';end if;
+ if not public.is_superadmin()then
+  if not exists(select 1 from public.admin_chat_threads t where t.id=p_thread and t.channel='ceriga'and t.recipient_user_id is null and t.participant_user_id=public.current_factory_id())then raise exception 'Order messaging access denied'using errcode='42501';end if;
+  return public.factory_message_order_lookup(p_search,p_page);
+ end if;
+ with eligible as materialized(
+  select o.id,public.factory_safe_order_title(o.product_name,o.garment_type,o.user_id,o.contact_name,o.contact_email) title,
+   public.factory_safe_order_title(o.garment_type,'Garment',o.user_id,o.contact_name,o.contact_email) garment,
+   case when o.production_released_at is null then 'quotation'else 'production'end phase,o.created_at
+  from public.orders o where public.chat_order_allowed(p_thread,o.id)
+ ),filtered as(select *from eligible where strpos(lower(concat_ws(' ',id,'ORD-'||left(id::text,8),title,garment)),lower(btrim(p_search)))>0),
+ page_rows as(select *from filtered order by created_at desc,id offset(p_page-1)*20 limit 20)
+ select jsonb_build_object('rows',coalesce((select jsonb_agg(jsonb_build_object('id',id,'title',title,'garment',garment,'phase',phase)order by created_at desc,id)from page_rows),'[]'),'total',(select count(*)from filtered),'page',p_page,'pageSize',20)into result;
+ return result;
+end;$$;
+revoke all on function public.chat_order_lookup(uuid,text,integer)from public,anon;
+grant execute on function public.chat_order_lookup(uuid,text,integer)to authenticated;
+
+create or replace function public.guard_chat_message_changes()returns trigger
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare t public.admin_chat_threads%rowtype; action text;
+begin
+ select *into t from public.admin_chat_threads where id=new.thread_id;
+ if t.channel is distinct from 'ceriga'then return new;end if;
+ if tg_op='INSERT'then
+  if new.edited_at is not null or new.deleted_at is not null then raise exception 'Invalid message state';end if;
+  if new.order_id is not null then
+   if not public.chat_order_allowed(new.thread_id,new.order_id)then raise exception 'This order is not available in this conversation'using errcode='42501';end if;
+   select case when production_released_at is null then 'quotation'else 'production'end into new.order_phase from public.orders where id=new.order_id;
+  else new.order_phase:=null;end if;
+  return new;
+ end if;
+ if old.order_id is not null and new.order_id is null and not exists(select 1 from public.orders where id=old.order_id) and (to_jsonb(new)-'order_id')=(to_jsonb(old)-'order_id') then return new;end if;
+ if auth.uid()is null then raise exception 'Sign in to change messages'using errcode='42501';end if;
+ if not public.can_access_chat(old.thread_id)or(not public.is_superadmin()and old.sender_user_id is distinct from auth.uid())then raise exception 'You can only change your own messages'using errcode='42501';end if;
+ if not public.is_superadmin()and(new.thread_id is distinct from old.thread_id or new.sender_user_id is distinct from old.sender_user_id or new.sender is distinct from old.sender or new.created_at is distinct from old.created_at or new.order_id is distinct from old.order_id or (new.attachments is distinct from old.attachments and new.deleted_at is null))then raise exception 'Message metadata cannot be changed';end if;
+ if old.deleted_at is not null and not public.is_superadmin()then raise exception 'This message has already been deleted';end if;
+ action:=case when new.deleted_at is not null then 'delete'else 'edit'end;
+ insert into public.admin_chat_message_revisions(message_id,actor_id,action,previous)values(old.id,auth.uid(),action,to_jsonb(old));
+ if action='delete'then new.body:='';new.attachments:='[]';new.deleted_at:=clock_timestamp();
+ else new.edited_at:=clock_timestamp();end if;
+ return new;
+end;$$;
+revoke all on function public.guard_chat_message_changes()from public,anon,authenticated;
+drop trigger if exists chat_change_guard on public.admin_chat_messages;
+create trigger chat_change_guard before insert or update on public.admin_chat_messages for each row execute function public.guard_chat_message_changes();
+
+create or replace function public.change_chat_message(p_message uuid,p_action text,p_body text default null,p_expected timestamptz default null)returns uuid
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare m public.admin_chat_messages%rowtype;
+begin
+ select *into m from public.admin_chat_messages where id=p_message for update;
+ if auth.uid()is null or m.id is null or not public.can_access_chat(m.thread_id)or m.sender_user_id is distinct from auth.uid()or not exists(select 1 from public.admin_chat_threads t where t.id=m.thread_id and t.channel='ceriga')then raise exception 'You can only change your own messages'using errcode='42501';end if;
+ if p_action is null or p_action not in('edit','delete')then raise exception 'Invalid message action';end if;
+ if m.deleted_at is not null then if p_action='delete'then return m.id;else raise exception 'This message has already been deleted';end if;end if;
+ if p_expected is null or p_expected is distinct from coalesce(m.edited_at,m.created_at)then raise exception 'This message changed. Reload the conversation and try again.'using errcode='40001';end if;
+ if p_action='edit'then
+  if p_body is null or length(p_body)>20000 or(length(btrim(p_body))=0 and m.attachments='[]'and m.order_id is null)then raise exception 'Enter a message up to 20000 characters';end if;
+  update public.admin_chat_messages set body=btrim(p_body)where id=m.id;
+ else update public.admin_chat_messages set deleted_at=clock_timestamp()where id=m.id;end if;
+ return m.id;
+end;$$;
+revoke all on function public.change_chat_message(uuid,text,text,timestamptz)from public,anon;
+grant execute on function public.change_chat_message(uuid,text,text,timestamptz)to authenticated;
+
+create or replace function public.refresh_changed_chat_summary()returns trigger
+language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+ if not exists(select 1 from public.admin_chat_messages x where x.thread_id=new.thread_id and(x.created_at,x.id)>(new.created_at,new.id))then
+ update public.admin_chat_threads set last_message=case when new.deleted_at is not null then '[Message deleted]'else coalesce(nullif(left(new.body,200),''),case when new.order_id is not null then 'Order reference'else 'Attachment'end)end,updated_at=clock_timestamp()where id=new.thread_id;
+ end if;
+ return new;
+end;$$;
+revoke all on function public.refresh_changed_chat_summary()from public,anon,authenticated;
+drop trigger if exists chat_changed_summary on public.admin_chat_messages;
+create trigger chat_changed_summary after update on public.admin_chat_messages for each row execute function public.refresh_changed_chat_summary();
+notify pgrst,'reload schema';
+commit;
+
+begin;
+-- Submitted order uploads follow the existing assigned-factory access boundary.
+-- A withdrawal is retained as a tombstone so later updates cannot silently re-share it.
+alter table public.factory_order_documents add column if not exists withdrawn boolean not null default false;
+create or replace function public.sync_submitted_order_documents(p_order uuid) returns void
+language sql security definer set search_path=public as $$
+ insert into public.factory_order_documents(order_id,manufacturer_id,storage_path,purpose)
+ select o.id,o.assigned_manufacturer_id,files.path,'quotation'
+ from public.orders o
+ cross join lateral jsonb_array_elements_text(case when jsonb_typeof(o.quote_request->'storagePaths')='array' then o.quote_request->'storagePaths' else '[]'::jsonb end) files(path)
+ join storage.objects obj on obj.bucket_id='order-uploads' and obj.name=files.path
+ where o.id=p_order and o.assigned_manufacturer_id is not null
+ and split_part(files.path,'/',1)=o.user_id::text and split_part(files.path,'/',2)=o.id::text
+ and files.path not like '%/../%' and files.path not like '%/./%'
+ on conflict(order_id,manufacturer_id,storage_path) do nothing;
+$$;
+revoke all on function public.sync_submitted_order_documents(uuid) from public,anon,authenticated;
+create or replace function public.sync_submitted_order_documents_trigger() returns trigger
+language plpgsql security definer set search_path=public as $$
+begin
+ perform public.sync_submitted_order_documents(new.id);return new;
+end $$;
+revoke all on function public.sync_submitted_order_documents_trigger() from public,anon,authenticated;
+drop trigger if exists sync_submitted_order_documents on public.orders;
+create trigger sync_submitted_order_documents after insert or update of quote_request,assigned_manufacturer_id on public.orders
+for each row execute function public.sync_submitted_order_documents_trigger();
+-- Upload completion may occur after the order is submitted/assigned.
+create or replace function public.sync_uploaded_order_document_trigger() returns trigger
+language plpgsql security definer set search_path=public as $$
+begin
+ if new.bucket_id='order-uploads' then
+ perform public.sync_submitted_order_documents(o.id) from public.orders o
+ where o.id::text=split_part(new.name,'/',2) and o.user_id::text=split_part(new.name,'/',1);
+ end if;return new;
+end $$;
+revoke all on function public.sync_uploaded_order_document_trigger() from public,anon,authenticated;
+drop trigger if exists sync_uploaded_order_document on storage.objects;
+create trigger sync_uploaded_order_document after insert on storage.objects for each row execute function public.sync_uploaded_order_document_trigger();
+do $patch$ declare d text;begin
+ select pg_get_functiondef('public.factory_order_documents_list(uuid)'::regprocedure) into d;
+ if position('not d.withdrawn' in d)=0 then
+ d:=replace(d,'where d.order_id = p_order','where not d.withdrawn and d.order_id = p_order');execute d;
+ end if;
+ select pg_get_functiondef('public.admin_share_factory_order_document(uuid,integer,text,boolean)'::regprocedure) into d;
+ d:=replace(d,'delete from public.factory_order_documents where','update public.factory_order_documents set withdrawn=true where');
+ if position('withdrawn=false' in d)=0 then d:=replace(d,'do update set purpose = excluded.purpose','do update set purpose = excluded.purpose, withdrawn=false');end if;execute d;
+end $patch$;
+-- Respect recorded withdrawals made before tombstones were introduced.
+insert into public.factory_order_documents(order_id,manufacturer_id,storage_path,purpose,withdrawn)
+select a.subject_id,a.manufacturer_id,o.quote_request->'storagePaths'->>(a.details->>'index')::integer,'quotation',true
+from (select distinct on(manufacturer_id,subject_id,details->>'index') *
+ from public.manufacturer_team_audit where action='change_order_document_access'
+ and details->>'index' ~ '^[0-9]{1,6}$' order by manufacturer_id,subject_id,details->>'index',created_at desc) a
+join public.orders o on o.id=a.subject_id
+where a.details->>'purpose' is null
+and o.quote_request->'storagePaths'->>(a.details->>'index')::integer is not null
+on conflict(order_id,manufacturer_id,storage_path) do nothing;
+select public.sync_submitted_order_documents(id) from public.orders where assigned_manufacturer_id is not null;
+notify pgrst,'reload schema';
+commit;
+
+begin;
+-- Default new quotations only; existing terms, notes and saved drafts are retained.
+create or replace function public.submit_factory_quote_workspace(p_order uuid,p_tiers jsonb,p_expected jsonb,p_comparison boolean,p_terms jsonb)returns uuid
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();v date;stamp timestamptz;result uuid;zone text;
+begin
+ if f is null or not public.factory_has_permission(f,'quote')or not public.factory_has_permission(f,'view_orders')then raise exception 'Quotation access denied'using errcode='42501';end if;
+ select calendar_timezone into zone from public.manufacturer_profiles where user_id=f;
+ if p_terms is null or p_terms='null'::jsonb then p_terms:='{}'::jsonb;end if;
+ if jsonb_typeof(p_terms)='object' and coalesce(p_terms->>'validUntil','')='' then
+ p_terms:=p_terms||jsonb_build_object('validUntil',((clock_timestamp()at time zone coalesce(zone,'UTC'))::date+30)::text);
+ end if;
+ if jsonb_typeof(p_terms)is distinct from 'object'or jsonb_typeof(p_terms->'validUntil')is distinct from 'string'
+ or coalesce(p_terms->>'validUntil','')!~'^\d{4}-\d{2}-\d{2}$'or length(coalesce(p_terms->>'notes',''))>2000 then raise exception 'Enter valid quotation terms';end if;
+ v:=(p_terms->>'validUntil')::date;
+ select calendar_timezone into zone from public.manufacturer_profiles where user_id=f;
+ if v<(clock_timestamp()at time zone coalesce(zone,'UTC'))::date then raise exception 'Quotation validity has expired';end if;
+ result:=public.submit_factory_quote_checked(p_order,p_tiers,p_expected,p_comparison,coalesce(p_terms->>'notes',''));
+ if p_comparison then
+  update public.order_factory_quotes set valid_until=least((v+1)::timestamp at time zone coalesce(zone,'UTC'),(select min(((value->'shipping'->>'validUntil')::date+1)::timestamp at time zone 'UTC') from jsonb_array_elements(p_tiers) where nullif(value->'shipping'->>'validUntil','') is not null))where order_id=p_order and factory_id=f returning submitted_at into stamp;
+ else select quoted_at into stamp from public.orders where id=p_order and assigned_manufacturer_id=f;end if;
+ if stamp is null then raise exception 'The database did not confirm quotation submission';end if;
+ insert into public.manufacturer_quote_terms(order_id,factory_id,quoted_at,valid_until,notes,submitted_by)
+ values(p_order,f,stamp,v,trim(coalesce(p_terms->>'notes','')),auth.uid());
+ return result;
+end$$;
+revoke all on function public.submit_factory_quote_workspace(uuid,jsonb,jsonb,boolean,jsonb) from public,anon;
+grant execute on function public.submit_factory_quote_workspace(uuid,jsonb,jsonb,boolean,jsonb) to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+begin;
+-- View metadata is returned only for files already visible to this factory.
+create or replace function public.factory_order_detail_assets(p_order uuid)returns jsonb language sql stable security definer set search_path=public as $$
+ select coalesce(jsonb_agg(jsonb_build_object('id',d.id,'purpose',d.purpose,'view',case when d.storage_path~*'/[^/]*(submitted-mockup-back|garment-back|back-mockup)\.png$' then 'back'when d.storage_path~*'/[^/]*(submitted-mockup(?:-front)?|garment-front|front-mockup)\.png$' then 'front'else null end,'type',lower(coalesce(obj.metadata->>'mimetype','application/octet-stream')),
+ 'extension',case when lower(d.storage_path)~'\.(pdf|png|jpg|jpeg|webp|gif|svg|ai|eps|zip)$'then lower(substring(d.storage_path from '\.([^.]+)$'))else 'bin'end,
+ 'role',case when (d.storage_path~*'/[^/]*(submitted-mockup(?:-front)?|garment-front|front-mockup)\.png$' or d.storage_path~*'/[^/]*(submitted-mockup-back|garment-back|back-mockup)\.png$')then 'mockup'when d.storage_path~*'/[^/]*submitted-tech-pack\.pdf$'then 'techpack'when d.storage_path~*'/[^/]*artwork-[0-9]+\.'then 'artwork'when d.storage_path~*'/[^/]*label-[0-9]+\.'then 'label'when d.storage_path~*'/[^/]*packaging-[0-9]+\.'then 'packaging'else 'reference'end,
+ 'position',substring(d.storage_path from '(?:artwork|label|packaging)-([0-9]{1,5})\.')::int)order by(d.storage_path~*'/[^/]*submitted-mockup\.png$')desc,d.id),'[]'::jsonb)
+ from jsonb_array_elements(public.factory_order_documents_list(p_order))allowed(item)
+ join public.factory_order_documents d on d.id=(allowed.item->>'id')::uuid and d.order_id=p_order
+ join storage.objects obj on obj.bucket_id='order-uploads'and obj.name=d.storage_path;
+$$;
+revoke all on function public.factory_order_detail_assets(uuid)from public,anon;grant execute on function public.factory_order_detail_assets(uuid)to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+begin;
+do $patch$declare d text;begin
+ d:=pg_get_functiondef('public.order_communication_action(uuid,text,text,uuid,integer,text,text,jsonb,jsonb,boolean)'::regprocedure);
+ if position('Use a formal change proposal for an existing quotation'in d)=0 then
+ if position($old$  if p_proposal is not null and p_proposal-'impact'<>'{}'::jsonb then
+    if coalesce(p_proposal->>'field','') not in ('quantity','material','colour','price','lead_time','construction','shipping')
+       or coalesce(length(btrim(p_proposal->>'current')),0) not between 1 and 500
+       or coalesce(length(btrim(p_proposal->>'proposed')),0) not between 1 and 500
+       or btrim(p_proposal->>'current')=btrim(p_proposal->>'proposed') then
+      raise exception 'Enter the affected term, current value and a different proposed value';
+    end if;
+    new_proposal:=jsonb_build_object('field',p_proposal->>'field','current',btrim(p_proposal->>'current'),'proposed',btrim(p_proposal->>'proposed'));
+  end if;
+$old$ in d)=0 then raise exception 'Communication proposal validation could not be located';end if;
+ d:=replace(d,$old$  if p_proposal is not null and p_proposal-'impact'<>'{}'::jsonb then
+    if coalesce(p_proposal->>'field','') not in ('quantity','material','colour','price','lead_time','construction','shipping')
+       or coalesce(length(btrim(p_proposal->>'current')),0) not between 1 and 500
+       or coalesce(length(btrim(p_proposal->>'proposed')),0) not between 1 and 500
+       or btrim(p_proposal->>'current')=btrim(p_proposal->>'proposed') then
+      raise exception 'Enter the affected term, current value and a different proposed value';
+    end if;
+    new_proposal:=jsonb_build_object('field',p_proposal->>'field','current',btrim(p_proposal->>'current'),'proposed',btrim(p_proposal->>'proposed'));
+  end if;
+$old$,$new$  if p_proposal->>'kind'='request' then
+    if coalesce(p_proposal->>'field','') not in ('quantity','material','colour','price','lead_time','construction','shipping') then raise exception 'Choose the affected term';end if;
+    if not ((p_scope='manufacturer' and p_action in('draft','submit') and o.quoted_at is null and o.offer_issued_at is null and o.payment_verified_at is null and o.production_released_at is null)
+      or (p_scope='admin' and p_action='approve' and r.proposal->>'kind'='request')) then raise exception 'Use a formal change proposal for an existing quotation';end if;
+    new_proposal:=jsonb_build_object('field',p_proposal->>'field','kind','request');
+  else
+  if p_proposal is not null and p_proposal-'impact'<>'{}'::jsonb then
+    if coalesce(p_proposal->>'field','') not in ('quantity','material','colour','price','lead_time','construction','shipping')
+       or coalesce(length(btrim(p_proposal->>'current')),0) not between 1 and 500
+       or coalesce(length(btrim(p_proposal->>'proposed')),0) not between 1 and 500
+       or btrim(p_proposal->>'current')=btrim(p_proposal->>'proposed') then
+      raise exception 'Enter the affected term, current value and a different proposed value';
+    end if;
+    new_proposal:=jsonb_build_object('field',p_proposal->>'field','current',btrim(p_proposal->>'current'),'proposed',btrim(p_proposal->>'proposed'));
+  end if;
+  end if;
+$new$);execute d;end if;
+end$patch$;
+notify pgrst,'reload schema';
+commit;
+
+-- Empty optional builder fields are not manufacturing instructions.
+create or replace function public.checklist_instruction_present(value jsonb) returns boolean language plpgsql immutable set search_path=pg_catalog,public as $$
+declare entry record;
+begin
+ if value is null or value='null'::jsonb then return false;end if;
+ if jsonb_typeof(value)='string' then return lower(btrim(value#>>'{}')) not in ('','none','no','n/a','not applicable','not-applicable','no packaging','no labels');end if;
+ if jsonb_typeof(value)='array' then return exists(select 1 from jsonb_array_elements(value) v where public.checklist_instruction_present(v));end if;
+ if jsonb_typeof(value)='object' then
+  for entry in select * from jsonb_each(value) loop
+   if entry.key not in ('id','version','artworkRevision','color','colour','labelColor','packagingColor','width','height','x','y','rotation','opacity','shadowBlur','shadowColor','shadowOffsetY','shadowOffsetX','borderWidth','filePosition','flipHorizontal') and public.checklist_instruction_present(entry.value) then return true;end if;
+  end loop;return false;
+ end if;
+ return false;
+end$$;
+revoke all on function public.checklist_instruction_present(jsonb) from public,anon,authenticated;
+create or replace function public.checklist_task_applicable(task text, details jsonb) returns boolean language sql immutable set search_path=pg_catalog,public as $$
+ select case when task in ('packaging','labels','decoration') then public.checklist_instruction_present(details) else true end
+$$;
+revoke all on function public.checklist_task_applicable(text,jsonb) from public,anon,authenticated;
+create or replace function public.ensure_production_checklist(p_order uuid)returns uuid language plpgsql security definer set search_path=pg_catalog,public as $$
+declare o public.orders;spec jsonb;raw jsonb;v integer;cid uuid;h text;
+begin
+ select *into o from public.orders where id=p_order for update;
+ if o.id is null or o.production_released_at is null or o.assigned_manufacturer_id is null then raise exception 'Production must be authorised before creating its checklist';end if;
+ select sv.specification,sv.source_specification,sv.version into spec,raw,v from public.order_product_history ph join public.order_specification_versions sv on sv.order_id=ph.order_id and sv.version=ph.approved_version where ph.order_id=o.id;
+ if spec is null then raw:=o.specifications;spec:=public.order_history_specification(o);select max(version)into v from public.order_specification_versions where order_id=o.id;end if;
+ spec:=spec||jsonb_strip_nulls(jsonb_build_object('labels',coalesce(raw->'labels',raw->'labelType'),'packaging',raw->'packaging'));
+ spec:=public.factory_safe_specification(spec,o.user_id,o.contact_name,o.contact_email);
+ h:=md5(spec::text||coalesce(v::text,''));select id into cid from public.production_checklists where order_id=o.id and manufacturer_id=o.assigned_manufacturer_id and source_hash=h;
+ if cid is not null then return cid;end if;
+ insert into public.production_checklists(order_id,manufacturer_id,source_hash,source_version,specification)values(o.id,o.assigned_manufacturer_id,h,v,spec)returning id into cid;
+ insert into public.production_checklist_items(checklist_id,stage,task_key,details)values
+ (cid,'preparation','approved',jsonb_build_object('version',v)),
+ (cid,'preparation','quantities',jsonb_strip_nulls(jsonb_build_object('quantity',spec->'quantity','sizing',spec->'sizing','quantityPlan',spec->'quantityPlan'))),
+ (cid,'preparation','materials',jsonb_strip_nulls(jsonb_build_object('fabric',spec->'fabric','gsm',spec->'gsm','colour',spec->'colour','colourCode',spec->'colourCode','materials',spec->'materials'))),
+ (cid,'cutting_sewing','measurements',jsonb_strip_nulls(jsonb_build_object('fit',spec->'fit','measurements',spec->'measurements','sizing',spec->'sizing'))),
+ (cid,'cutting_sewing','construction',jsonb_strip_nulls(jsonb_build_object('construction',spec->'construction','neckline',spec->'neckline','sleeveStyle',spec->'sleeveStyle'))),
+ (cid,'finishing','finish','{}'),(cid,'finishing','ready','{}');
+ if public.checklist_instruction_present(spec->'decoration')then insert into public.production_checklist_items(checklist_id,stage,task_key,details)values(cid,'cutting_sewing','decoration',jsonb_strip_nulls(jsonb_build_object('decoration',spec->'decoration','artworkRevision',spec->'artworkRevision')));end if;
+ if public.checklist_instruction_present(spec->'labels') then insert into public.production_checklist_items(checklist_id,stage,task_key,details)values(cid,'finishing','labels',jsonb_build_object('labels',spec->'labels'));end if;
+ if public.checklist_instruction_present(spec->'packaging')then insert into public.production_checklist_items(checklist_id,stage,task_key,details)values(cid,'finishing','packaging',jsonb_build_object('packaging',spec->'packaging'));end if;
+ return cid;
+end$$;
+revoke all on function public.ensure_production_checklist(uuid)from public,anon,authenticated;
+create or replace function public.production_checklist_ready(p_order uuid,p_stage text)returns boolean language plpgsql security definer set search_path=pg_catalog,public as $$
+declare cid uuid;
+begin
+ if public.production_stage_key(p_stage)='quality_control'then return true;end if;
+ cid:=public.ensure_production_checklist(p_order);
+ return exists(select 1 from public.production_checklist_items where checklist_id=cid and public.checklist_task_applicable(task_key,details) and stage=public.production_stage_key(p_stage))and not exists(select 1 from public.production_checklist_items where checklist_id=cid and public.checklist_task_applicable(task_key,details) and stage=public.production_stage_key(p_stage)and confirmed_at is null);
+end$$;
+revoke all on function public.production_checklist_ready(uuid,text)from public,anon,authenticated;
+create or replace function public.production_checklist(p_order uuid,p_item uuid default null,p_confirm boolean default null,p_revision integer default null)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();o public.orders;cid uuid;current_stage text;item public.production_checklist_items;reviewer boolean:=public.platform_worker_can('orders.view',p_order);
+begin
+ select *into o from public.orders where id=p_order for update;
+ if o.id is null or not coalesce(reviewer or(f=o.assigned_manufacturer_id and public.factory_has_permission(f,'view_orders')and public.factory_order_visible(p_order)),false)then raise exception 'Checklist access denied'using errcode='42501';end if;
+ cid:=public.ensure_production_checklist(p_order);
+ select public.production_stage_key(coalesce((select stage from public.order_production_updates where order_id=o.id and manufacturer_id=o.assigned_manufacturer_id order by version desc limit 1),'preparation'))into current_stage;
+ if p_item is not null then
+ if f is distinct from o.assigned_manufacturer_id or not public.factory_has_permission(f,'production')or not public.factory_order_visible(p_order)or o.status<>'processing'or o.factory_status<>'in_production'or o.qc_status in('pending_review','approved')then raise exception 'Assigned production permission required'using errcode='42501';end if;
+ select *into item from public.production_checklist_items where id=p_item and checklist_id=cid and public.checklist_task_applicable(task_key,details) for update;
+ if item.id is null or item.stage<>current_stage then raise exception 'Only the current production stage can be confirmed';end if;
+ if p_confirm is null or item.revision is distinct from p_revision then raise exception 'Checklist changed. Refresh before retrying'using errcode='40001';end if;
+ if (item.confirmed_at is not null)is distinct from p_confirm then
+ update public.production_checklist_items set confirmed_by=case when p_confirm then public.team_actor()end,confirmed_at=case when p_confirm then clock_timestamp()end,revision=revision+1 where id=item.id;
+ insert into public.production_checklist_events(item_id,actor_id,confirmed)values(item.id,public.team_actor(),p_confirm);
+ end if;end if;
+ return jsonb_build_object('id',cid,'stage',current_stage,'version',(select source_version from public.production_checklists where id=cid),'editable',f=o.assigned_manufacturer_id and public.factory_has_permission(f,'production')and o.status='processing'and o.factory_status='in_production'and o.qc_status not in('pending_review','approved'),
+ 'items',(select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'stage',i.stage,'key',i.task_key,'details',i.details,'confirmedAt',i.confirmed_at,'confirmedBy',i.confirmed_by,'revision',i.revision)order by i.stage,i.created_sort),'[]')from(select t.*,case task_key when 'approved'then 1 when 'quantities'then 2 when 'materials'then 3 else 4 end created_sort from public.production_checklist_items t where t.checklist_id=cid and public.checklist_task_applicable(t.task_key,t.details))i),
+ 'history',(select coalesce(jsonb_agg(jsonb_build_object('key',i.task_key,'stage',i.stage,'confirmed',e.confirmed,'actor',e.actor_id,'at',e.created_at)order by e.created_at desc),'[]')from public.production_checklist_events e join public.production_checklist_items i on i.id=e.item_id join public.production_checklists c on c.id=i.checklist_id where c.order_id=o.id and c.manufacturer_id=o.assigned_manufacturer_id));
+end$$;
+revoke all on function public.production_checklist(uuid,uuid,boolean,integer)from public,anon;grant execute on function public.production_checklist(uuid,uuid,boolean,integer)to authenticated;
+-- Guard every insertion path, including legacy clients and scheduler writes.
+
+notify pgrst,'reload schema';
+
+-- Reuse the existing factory-scoped statistics query and verified-payment evidence.
+begin;
+do $patch$ declare d text;begin
+ select pg_get_functiondef('public.factory_statistics_report(integer,text,text,uuid)'::regprocedure) into d;
+ if position('''activity''' in d)=0 then
+ if position($needle$'activeOrders',(select count(*)from active),$needle$ in d)=0 then raise exception 'Unexpected factory statistics definition';end if;
+ d:=replace(d,$needle$'activeOrders',(select count(*)from active),$needle$,$replacement$'activeOrders',(select count(*)from active),'activity',jsonb_build_object('production',(select count(*)from active),'quality',(select count(*)from filtered where status='processing' and qc_status='pending_review'),'shipping',(select count(*)from filtered where status='shipping'),'quotations',(select count(*)from filtered where status in('submitted','awaiting_payment') and factory_status in('new','reviewing','clarifying')),'unverified',(select count(*)from filtered o where production_released_at is not null and status not in('cancelled','declined') and not exists(select 1 from paid_all p where p.id=o.id))),$replacement$);execute d;
+ end if;
+end$patch$;
+notify pgrst,'reload schema';
+commit;
+
+begin;
+alter table public.orders drop constraint if exists orders_completion_method_check;
+alter table public.orders add constraint orders_completion_method_check check(completion_method in('admin_delivery','automatic','manufacturer_delivery'));
+-- Keep the existing dispatch/QC validation, notifications and immutable completion history.
+do $patch$ declare d text;begin
+select pg_get_functiondef('public.finish_order_completion(uuid,boolean,text)'::regprocedure) into d;
+d:=replace(d,$old$method:=case when p_automatic then 'automatic'else 'admin_delivery'end;$old$,$new$method:=case when p_automatic then 'automatic'when public.is_superadmin() then 'admin_delivery'else 'manufacturer_delivery'end;$new$);
+d:=replace(d,$old$else ' — delivery confirmed by Ceriga.'end$old$,$new$when method='manufacturer_delivery' then ' — delivery confirmed by the manufacturer.'else ' — delivery confirmed by Ceriga.'end$new$);
+execute d;
+end$patch$;
+create or replace function public.factory_confirm_order_delivery(p_order_id uuid,p_note text default '')returns uuid language plpgsql security definer set search_path=pg_catalog,public as $$
+declare o public.orders;f uuid:=public.current_factory_id();already_completed boolean;
+begin
+ select * into o from public.orders where id=p_order_id for update;
+ if auth.uid() is null or f is null or o.id is null or o.assigned_manufacturer_id is distinct from f or not public.factory_has_permission(f,'shipping') or not public.factory_order_visible(p_order_id) then raise exception 'Assigned factory shipping permission required' using errcode='42501';end if;
+ if o.completion_on_hold then raise exception 'Ceriga has paused completion. Contact Ceriga before closing this order';end if;
+ if o.status not in('shipping','completed') or not public.order_dispatch_is_complete(p_order_id) then raise exception 'QC approval and dispatch of every approved unit are required before completion';end if;
+ if length(btrim(coalesce(p_note,'')))<3 or length(p_note)>6000 then raise exception 'Record how delivery was confirmed';end if;
+ already_completed:=o.status='completed';
+ perform public.finish_order_completion(p_order_id,false,p_note);
+ if not already_completed then perform public.notify_superadmin('order','Manufacturer confirmed delivery',o.product_name,'/superadmin/orders/'||p_order_id,p_order_id);end if;
+ return p_order_id;
+end$$;
+revoke all on function public.factory_confirm_order_delivery(uuid,text)from public,anon;
+grant execute on function public.factory_confirm_order_delivery(uuid,text)to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+begin;
+create or replace function public.manufacturer_mfa_ready()returns boolean language sql stable security definer set search_path=pg_catalog,public as $$
+select coalesce(auth.jwt()->>'aal','aal1')='aal2' or not exists(select 1 from auth.mfa_factors where user_id=auth.uid() and status='verified')
+$$;
+revoke all on function public.manufacturer_mfa_ready()from public,anon,authenticated;
+do $patch$declare d text;begin
+select pg_get_functiondef('public.factory_has_permission(uuid,text)'::regprocedure)into d;
+if position('manufacturer_mfa_ready' in d)=0 then
+ if position('select public.factory_password_ready' in d)=0 then raise exception 'Unexpected factory permission definition';end if;
+ d:=replace(d,'select public.factory_password_ready','select public.manufacturer_mfa_ready() and public.factory_password_ready');execute d;
+end if;end$patch$;
+create table if not exists public.manufacturer_account_deletion_requests(
+ user_id uuid primary key references auth.users(id)on delete restrict,
+ requested_at timestamptz not null default now(),status text not null default 'pending' check(status in('pending','cancelled','reviewed')),
+ reviewed_by uuid references auth.users(id)on delete set null,reviewed_at timestamptz);
+alter table public.manufacturer_account_deletion_requests enable row level security;
+select public.apply_superadmin_access();
+revoke all on function public.apply_superadmin_access()from public,anon,authenticated;
+grant select on public.manufacturer_account_deletion_requests to authenticated;
+drop policy if exists own_deletion_request on public.manufacturer_account_deletion_requests;
+create policy own_deletion_request on public.manufacturer_account_deletion_requests for select to authenticated using(user_id=auth.uid() and public.manufacturer_mfa_ready());
+-- Policies execute this helper under the caller, but it exposes only their own assurance status.
+grant execute on function public.manufacturer_mfa_ready()to authenticated;
+create or replace function public.manufacturer_account_deletion(p_action text default 'read')returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare actor uuid:=auth.uid();result public.manufacturer_account_deletion_requests;
+begin
+if actor is null or not public.manufacturer_mfa_ready() or not exists(select 1 from public.manufacturer_team_members where user_id=actor and removed_at is null)then raise exception 'Manufacturer authentication required' using errcode='42501';end if;
+if p_action not in('read','request','cancel')then raise exception 'Invalid deletion action';end if;
+perform pg_advisory_xact_lock(hashtextextended(actor::text,0));
+select *into result from public.manufacturer_account_deletion_requests where user_id=actor;
+if p_action='request' and(result.user_id is null or result.status='cancelled')then
+insert into public.manufacturer_account_deletion_requests(user_id,status)values(actor,'pending')on conflict(user_id)do update set status='pending',requested_at=now(),reviewed_by=null,reviewed_at=null returning *into result;
+perform public.notify_superadmin('system','Account deletion requested','A manufacturer team member requested deletion. Review account ownership and outstanding commitments before using the authorised account deletion workflow.','/superadmin/users/'||actor,null);
+elsif p_action='cancel'and result.status='pending'then
+update public.manufacturer_account_deletion_requests set status='cancelled'where user_id=actor returning *into result;
+end if;
+return case when result.user_id is null then jsonb_build_object('status','none')else jsonb_build_object('status',result.status,'requestedAt',result.requested_at)end;
+end$$;
+revoke all on function public.manufacturer_account_deletion(text)from public,anon;
+grant execute on function public.manufacturer_account_deletion(text)to authenticated;
 notify pgrst,'reload schema';
 commit;

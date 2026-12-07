@@ -1,3 +1,5 @@
+import {ManufacturerMfaGate} from './ManufacturerSecurity';
+import { ManufacturerLoading } from './ManufacturerLoading';
 import { ManufacturerSettingsShell, isManufacturerSettingsPath } from './ManufacturerSettingsShell';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { LanguageSelect } from '../../i18n/LanguageProvider';
@@ -46,13 +48,13 @@ const navItems = [
   { path: '/manufacturer/settings', label: 'Settings', icon: Settings },
 ] as const;
 
-export function ManufacturerLayout({children}:{children:ReactNode}){return <FactoryAccessProvider><ManufacturerWorkspace>{children}</ManufacturerWorkspace></FactoryAccessProvider>;}
+export function ManufacturerLayout({children}:{children:ReactNode}){return <ManufacturerMfaGate><FactoryAccessProvider><ManufacturerWorkspace>{children}</ManufacturerWorkspace></FactoryAccessProvider></ManufacturerMfaGate>;}
 function ManufacturerWorkspace({ children }: { children: ReactNode }) {
   
 
  const {access,ready:accessReady,error:accessError}=useFactoryAccess();
   const location = useLocation();
-  const dashboardOnly=['/manufacturer','/manufacturer/orders','/manufacturer/quotations','/manufacturer/fulfilment','/manufacturer/statistics','/manufacturer/messages','/manufacturer/notifications'].includes(location.pathname.replace(/\/$/,'')) || /^\/manufacturer\/(orders|quotations|fulfilment)\/[^/]+\/?$/.test(location.pathname);
+  const dashboardOnly=['/manufacturer','/manufacturer/orders','/manufacturer/quotations','/manufacturer/fulfilment','/manufacturer/statistics','/manufacturer/messages','/manufacturer/notifications'].includes(location.pathname.replace(/\/$/,'')) || /^\/manufacturer\/(orders|quotations|fulfilment|clients)\/[^/]+\/?$/.test(location.pathname);
   const dashboardMenuBody=useRef<HTMLDivElement>(null),dashboardMenuButton=useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const { logout, user, authReady } = useAuth();
@@ -252,12 +254,12 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
   if (onOnboarding) {
     return (
       <ManufacturerOnboardingShell>
-        <div className="manufacturer-onboarding-access">{isSupabaseConfigured&&accessError?<p role="alert" className="text-red-200">{cerigaTranslateLabel(accessError)}</p>:isSupabaseConfigured&&!accessReady?<p role="status" className="text-white/60">{cerigaTranslate("interface.text_6dea8711b200a8ce")}</p>:isSupabaseConfigured&&((!access?.factoryId&&!onOnboarding)||(access?.factoryId&&!factoryPageAllowed(location.pathname,access.permissions)))?<p role="alert" className="text-white/60">{cerigaTranslate("interface.text_44594404ba637c58")}</p>:<div key={access?.factoryId}>{access?.organisations&&access.organisations.length>1&&<label className="mb-6 block text-xs text-white/60">{cerigaTranslate("interface.text_c46143a78610bd2d")}<select aria-label={cerigaTranslate("interface.text_3e32174f9966df52")} className="ml-3 rounded-lg border border-white/20 bg-[#111113] p-2" value={access.factoryId||''} onChange={e=>void teamRpc('switch_factory_organisation',{p_factory:e.target.value}).then(()=>window.location.reload()).catch(err=>setLoadError(err.message))}>{access.organisations.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}{children}</div>}</div>
+        <div className="manufacturer-onboarding-access">{isSupabaseConfigured&&accessError?<p role="alert" className="text-red-200">{cerigaTranslateLabel(accessError)}</p>:isSupabaseConfigured&&!accessReady?<ManufacturerLoading/>:isSupabaseConfigured&&((!access?.factoryId&&!onOnboarding)||(access?.factoryId&&!factoryPageAllowed(location.pathname,access.permissions)))?<p role="alert" className="text-white/60">{cerigaTranslate("interface.text_44594404ba637c58")}</p>:<div key={access?.factoryId}>{access?.organisations&&access.organisations.length>1&&<label className="mb-6 block text-xs text-white/60">{cerigaTranslate("interface.text_c46143a78610bd2d")}<select aria-label={cerigaTranslate("interface.text_3e32174f9966df52")} className="ml-3 rounded-lg border border-white/20 bg-[#111113] p-2" value={access.factoryId||''} onChange={e=>void teamRpc('switch_factory_organisation',{p_factory:e.target.value}).then(()=>window.location.reload()).catch(err=>setLoadError(err.message))}>{access.organisations.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}{children}</div>}</div>
       </ManufacturerOnboardingShell>
     );
   }
 
-  if (isManufacturerSettingsPath(location.pathname)) return <ManufacturerSettingsShell>{isSupabaseConfigured && !accessReady ? <p role="status">{t('common.loading')}</p> : isSupabaseConfigured && accessError ? <p role="alert">{cerigaTranslateLabel(accessError)}</p> : isSupabaseConfigured && !factoryPageAllowed(location.pathname, access?.permissions || []) ? <p role="alert">{cerigaTranslate("interface.text_44594404ba637c58")}</p> : children}</ManufacturerSettingsShell>;
+  if (isManufacturerSettingsPath(location.pathname)) return <ManufacturerSettingsShell key={JSON.stringify([access?.factoryId,location.pathname])}>{isSupabaseConfigured && !accessReady ? <ManufacturerLoading/> : isSupabaseConfigured && accessError ? <p role="alert">{cerigaTranslateLabel(accessError)}</p> : isSupabaseConfigured && !factoryPageAllowed(location.pathname, access?.permissions || []) ? <p role="alert">{cerigaTranslate("interface.text_44594404ba637c58")}</p> : children}</ManufacturerSettingsShell>;
 
   return (
     <div className={cn("min-h-dvh overflow-x-hidden bg-[#09090B] pb-[env(safe-area-inset-bottom)] text-[#F0EEEE]",'manufacturer-home-shell',dashboardOnly&&'dashboard-redesign-shell')}>
@@ -398,7 +400,7 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
           paddingTop: isLgUp ? 0 : 'calc(3.75rem + env(safe-area-inset-top))',
         }}
       >
-        <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div>
+        <div key={JSON.stringify([access?.factoryId,location.pathname])} className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div>
       </main>
     </div>
   );

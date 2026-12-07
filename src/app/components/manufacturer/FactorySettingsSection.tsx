@@ -9,6 +9,8 @@ import { Plus, Paperclip } from 'lucide-react';
 import { useSettingsDirty } from './ManufacturerSettingsShell';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 
+const leadTimeKinds = ['sample','bulk'] as const;
+
 type Section = 'capacity' | 'identity' | 'availability' | 'pricing' | 'shipping' | 'certificates';
 type Certificate = { id: string; name: string; issuer: string; expires: string; document: string };
 type Data = Record<string, unknown> & { items?: Certificate[] };
@@ -62,7 +64,7 @@ export function FactorySettingsSection({ section }: { section: Section }) {
     </label>;
   }
   const panel = (title: string, children: React.ReactNode) => <section className="settings-panel"><h2>{text(title)}</h2><div className="ms-field-grid mt-5">{children}</div></section>;
-  return <form className="factory-settings ms-reference-form" onSubmit={event => { event.preventDefault(); if (section === 'capacity' || (section === 'identity' && JSON.stringify(saved?.data.manufacturerTypes) !== JSON.stringify(draft.manufacturerTypes))) setConfirm(true); else void save(); }}>
+  return <form className={"factory-settings ms-reference-form"+(section==='capacity'?' ms-capacity-form':'')} onSubmit={event => { event.preventDefault(); if (section === 'capacity' || (section === 'identity' && JSON.stringify(saved?.data.manufacturerTypes) !== JSON.stringify(draft.manufacturerTypes))) setConfirm(true); else void save(); }}>
     {error && <div role="alert" className="ms-error">{label(error)} {!saved && <button type="button" onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</button>}</div>}
     {!saved && !error && <p role="status">{t('common.loading')}</p>}
     {saved && <>
@@ -72,15 +74,16 @@ export function FactorySettingsSection({ section }: { section: Section }) {
           {panel('factoryIdentity', <>{field('factoryName')}<div className="ms-facility-field"><span>{text('facilityType')}</span><details className="ms-facility-types"><summary>{(draft.manufacturerTypes as string[] || []).length ? (draft.manufacturerTypes as string[]).map(label).join(', ') : text('notSet')}</summary><div>{ALL_MANUFACTURER_TYPES.map(type => <label key={type}><input type="checkbox" checked={(draft.manufacturerTypes as string[] || []).includes(type)} onChange={event => patch('manufacturerTypes', event.target.checked ? [...(draft.manufacturerTypes as string[] || []), type] : (draft.manufacturerTypes as string[] || []).filter(value => value !== type))} />{label(type)}</label>)}</div></details></div>{field('website', 'url')}{field('country')}{field('city')}{field('addressLine', 'text', true)}</>)}
           {panel('primaryContact', <>{field('contactName')}{field('contactEmail', 'email')}{field('contactPhone', 'tel')}</>)}
         </>}
-        {section === 'capacity' && panel('capacityMinimums', <>{field('moq', 'number')}{field('monthlyCapacity', 'number')}{field('sampleLeadTimeMinDays', 'number')}{field('sampleLeadTimeMaxDays', 'number')}{field('bulkLeadTimeMinDays', 'number')}{field('bulkLeadTimeMaxDays', 'number')}</>)}
-        {(section === 'availability' || section === 'capacity') && panel('currentAvailability', <>
+        {section === 'capacity' && <section className="settings-panel"><header className="ms-capacity-heading"><div><h2>{t('capacityLayout.production')}</h2><p>{t('capacityLayout.productionHelp')}</p></div><Link to="/manufacturer/capacity">{text('openCalendar')} ↗</Link></header><div className="ms-field-grid">
+          <label htmlFor="ms-accepting">{text('acceptingNewOrders')}<select id="ms-accepting" value={draft.acceptingNewOrders==null?'':String(draft.acceptingNewOrders)} onChange={event=>patch('acceptingNewOrders',event.target.value===''?null:event.target.value==='true')}><option value="">{text('unknown')}</option><option value="true">{text('available')}</option><option value="false">{text('unavailable')}</option></select></label>
+          <label htmlFor="ms-available-capacity">{text('availableCapacity')}<input id="ms-available-capacity" type="number" min="0" step="1" placeholder={text('unknown')} value={String(draft.currentAvailableMonthlyCapacity??'')} onChange={event=>patch('currentAvailableMonthlyCapacity',event.target.value===''?null:Number(event.target.value))}/></label>
+          {field('monthlyCapacity','number')}{field('moq','number')}
+        </div></section>}
+        {section === 'capacity' && <section className="settings-panel"><header className="ms-capacity-heading"><div><h2>{t('capacityLayout.leadTimes')}</h2><p>{t('capacityLayout.leadHelp')}</p></div></header><div className="ms-lead-times">{leadTimeKinds.map(kind=><fieldset className="ms-lead-range" key={kind}><legend>{text(kind)}</legend><div>{(['Min','Max'] as const).map(bound=>{const key=kind+'LeadTime'+bound+'Days';return <label key={key} htmlFor={'ms-capacity-'+key}>{t('capacityLayout.'+(bound==='Min'?'minimum':'maximum'))}<div className="ms-days-input"><input id={'ms-capacity-'+key} aria-label={text(key)} type="number" min="1" step="1" inputMode="numeric" placeholder={text('unknown')} value={String(draft[key]??'')} onChange={event=>patch(key,event.target.value)}/><span>{t('capacityLayout.days')}</span></div></label>;})}</div></fieldset>)}</div></section>}
+        {section === 'availability' && panel('currentAvailability', <>
           <label htmlFor="ms-accepting">{text('acceptingNewOrders')}<select id="ms-accepting" value={draft.acceptingNewOrders == null ? '' : String(draft.acceptingNewOrders)} onChange={event => patch('acceptingNewOrders', event.target.value === '' ? null : event.target.value === 'true')}><option value="">{text('unknown')}</option><option value="true">{text('available')}</option><option value="false">{text('unavailable')}</option></select></label>
           <label htmlFor="ms-available-capacity">{text('availableCapacity')}<input id="ms-available-capacity" type="number" min="0" step="1" placeholder={text('unknown')} value={String(draft.currentAvailableMonthlyCapacity ?? '')} onChange={event => patch('currentAvailableMonthlyCapacity', event.target.value === '' ? null : Number(event.target.value))} /></label>
           <Link to="/manufacturer/capacity">{text('openCalendar')} ↗</Link>
-        </>)}
-        {(section === 'pricing' || section === 'capacity') && panel('pricingReferences', <>
-          <label htmlFor="ms-reference-currency">{text('referenceCurrency')}<select id="ms-reference-currency" value={String(draft.currency || '')} onChange={event => patch('currency', event.target.value)}><option value="">{text('notSet')}</option>{['EUR','GBP','USD','CAD','AUD','CNY','TRY'].map(code => <option key={code} value={code}>{label(code)}</option>)}</select></label>
-          {field('sampleStartingPrice', 'number')}{field('bulkStartingPrice', 'number')}{field('notes', 'textarea', true)}<p className="ms-wide">{text('referenceOnly')}</p>
         </>)}
         {section === 'shipping' && <>
           {panel('shippingArrangements', <>{field('dispatchOrigin')}{field('carrierAccount')}{field('freightForwarding')}{field('dispatchInstructions', 'textarea', true)}</>)}

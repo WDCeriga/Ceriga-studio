@@ -30,6 +30,7 @@ try {
   await db.exec(extension);
   await db.exec(extension);
   await db.exec(await fs.readFile('supabase/migrations/20261117121500_order_communication_language.sql','utf8'));
+  const refreshMigration=await fs.readFile('supabase/migrations/20261204020000_prequote_communication_requests.sql','utf8');await db.exec(refreshMigration);await db.exec(refreshMigration);
   await actor(buyer);
   order = (await value('select public.create_customer_order($1) result',[JSON.stringify({
     kind:'production',product_name:'Communication fixture',garment_type:'T-shirts',
@@ -38,6 +39,13 @@ try {
   assert.deepEqual(await history('customer'), []);
   await actor(admin);
   await db.query('select public.assign_order_manufacturer($1,$2,current_date+2)',[order,factory]);
+  await db.exec('reset role;begin');
+  const suggestion=randomUUID();await actor(factory);await mutate('manufacturer','submit',suggestion,0,'Could we use cotton instead?',{category:'fabric',proposal:{field:'material',kind:'request'}});
+  let suggestionHistory=await history('manufacturer');assert.deepEqual(suggestionHistory[0].events.at(-1).proposal,{field:'material',kind:'request'});
+  await actor(admin);await mutate('admin','approve',suggestion,1,'Would you prefer cotton?',{proposal:{field:'material',kind:'request'}});
+  await actor(buyer);await mutate('customer','accept',suggestion,4,'Yes, please');
+  await db.exec('reset role;rollback');await actor(admin);
+
   const id = randomUUID();
   await actor(factory);
   await assert.rejects(mutate('manufacturer','submit',randomUUID(),0,'Invalid attachment',{files:[{type:'image/png',data:pdf[0].data}]}),/Use PNG/);
@@ -143,6 +151,8 @@ try {
   assert.equal((await history('manufacturer')).find(r=>r.id===blocking).status,'resolved');
   assert.equal((await history('manufacturer')).find(r=>r.id===id).id,id);
   await mutate('manufacturer','submit',paid,0,'Proposed paid-order change',{proposal,category:'moq'});
+  await assert.rejects(mutate('manufacturer','submit',randomUUID(),0,'Text-only paid-order change',{proposal:{field:'quantity',kind:'request'},category:'moq'}),/formal change proposal/);
+
   await actor(admin);
   await mutate('admin','approve',paid,1,'Ceriga proposes this change.',{proposal});
   await actor(buyer);
@@ -179,6 +189,6 @@ try {
   await actor(factory);
   assert.deepEqual((await history('manufacturer')).map(row=>row.id),[firstFactory]);
   console.log('PASS: two-way moderation, private attachments, duplicate-write protection, formal questions and decisions, production issue resolution, notifications and paid-order term preservation');
-} finally {
+} catch(error){console.error(error.message);process.exitCode=1;} finally {
   await db.close();
 }

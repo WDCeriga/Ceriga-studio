@@ -29,7 +29,7 @@ export const manufacturerSettingsNavigation = [
   { group: 'operations', items: [
     ['timeline', '/manufacturer/settings/production-timeline'], ['calendar', '/manufacturer/capacity'], ['materials', '/manufacturer/materials'],
   ] },
-  { group: 'workspace', items: [['team', '/manufacturer/team'], ['preferences', '/manufacturer/settings/preferences']] },
+  { group: 'workspace', items: [['team', '/manufacturer/team'], ['preferences', '/manufacturer/settings/preferences'], ['security', '/manufacturer/settings/security']] },
 ] as const;
 
 export function isManufacturerSettingsPath(path: string) {

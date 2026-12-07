@@ -27,7 +27,7 @@ const labels: Record<string, string> = {
 };
 type Scope = 'manufacturer' | 'customer' | 'admin';
 type Category = keyof typeof categories;
-type Proposal = { field: keyof typeof terms; current: string; proposed: string };
+type Proposal = { field: keyof typeof terms; current?: string; proposed?: string;kind?:'request' };
 type Event = { id: string; action: string; body: string; at: string; proposal: Proposal | null; files: string[]; reviewer?: string; language?: Language };
 type Request = { id: string; createdAt: string; category: Category; version: number; status: string; decision: string | null; paid: boolean; canEdit: boolean; canAct?: boolean; impact?: keyof typeof impacts; events: Event[] };
 type Mutation = { action: string; body?: string; category?: Category; proposal?: Proposal | null; impact?: keyof typeof impacts; files?: File[]; share?: boolean; language: Language };
@@ -63,7 +63,7 @@ async function download(event: Event, index: number, scope: Scope) {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-function Composer({ scope, request, send, onCancel, id, production = false }: { scope: Scope; request?: Request; send: (mutation: Mutation) => Promise<void>; onCancel?: () => void; id?: string; production?: boolean }) {
+function Composer({ scope, request, send, onCancel, id, production = false,quotationSubmitted=false }: { scope: Scope; request?: Request; send: (mutation: Mutation) => Promise<void>; onCancel?: () => void; id?: string; production?: boolean;quotationSubmitted?:boolean }) {
   
 
   const { t, label: translateLabel } = useCerigaTranslation();
@@ -76,11 +76,12 @@ function Composer({ scope, request, send, onCancel, id, production = false }: { 
     ? request?.status === 'pending_review' ? submission?.body : request?.status === 'customer_responded' && !shared ? incoming?.body : '' : '';
   const [body, setBody] = useState(initial ?? '');
   const [messageLanguage, setMessageLanguage] = useState<Language>(() =>
-    availableLanguage((request?.status === 'pending_review' ? submission : incoming)?.language)
+    scope==='manufacturer'?(availableLanguage(document.documentElement.lang)??'en'):availableLanguage((request?.status === 'pending_review' ? submission : incoming)?.language)
       ?? availableLanguage(document.documentElement.lang) ?? 'en');
   const [category, setCategory] = useState<Category>(request?.category ?? 'general');
   const lastProposal = request?.events.slice().reverse().find(event => ['draft', 'submit', 'delivery'].includes(event.action))?.proposal;
   const [proposal, setProposal] = useState<Proposal | null>(lastProposal ?? null);
+  const simpleProposal=scope==='manufacturer'? !production&&!quotationSubmitted : proposal?.kind==='request';
   const [impact, setImpact] = useState<keyof typeof impacts>(request?.impact ?? 'informational');
   const [files, setFiles] = useState<File[]>([]);
   const [share, setShare] = useState(false);
@@ -112,7 +113,8 @@ function Composer({ scope, request, send, onCancel, id, production = false }: { 
     sending.current = true;
     setBusy(true);
     try {
-      await send({ action, body, category, proposal: create || (approve && action === 'approve') ? proposal : null,
+      const submittedProposal:Proposal|null=proposal?(simpleProposal?{field:proposal.field,kind:'request'}:{field:proposal.field,current:proposal.current??'',proposed:proposal.proposed??''}):null;
+      await send({ action, body, category, proposal: create || (approve && action === 'approve') ? submittedProposal : null,
         impact: create && category === 'production_issue' ? impact : undefined, files, share, language: messageLanguage });
     } catch (cause) { setError(errorText(cause)); }
     finally { sending.current = false; setBusy(false); }
@@ -131,19 +133,20 @@ function Composer({ scope, request, send, onCancel, id, production = false }: { 
       {category === 'production_issue' && <label>{cerigaTranslate("interface.text_09771cf1fc4d943c")}<select value={impact} onChange={event => setImpact(event.target.value as keyof typeof impacts)}>
         {Object.entries(impacts).map(([value, label]) => <option key={value} value={value}>{cerigaTranslateLabel(label)}</option>)}
       </select></label>}
-      <label className="communication-check"><input type="checkbox" checked={!!proposal} onChange={event => setProposal(event.target.checked ? { field: proposalFields[category] ?? 'construction', current: '', proposed: '' } : null)}/>{" "}{cerigaTranslate("interface.text_6a635b8d76404ff1")}</label>
+      <label className="communication-check"><input type="checkbox" checked={!!proposal} onChange={event => setProposal(event.target.checked ? { field: proposalFields[category] ?? 'construction', ...(simpleProposal?{kind:'request' as const}:{current:'',proposed:''}) } : null)}/>{" "}{cerigaTranslate("interface.text_6a635b8d76404ff1")}</label>
     </div>}
     {(create || approve) && proposal && <fieldset className="communication-fields">
       <legend>{t('messages.proposal')}</legend>
       <label>{cerigaTranslate("interface.text_4e21dce0b38ac74f")}<select disabled={approve} value={proposal.field} onChange={event => setProposal({ ...proposal, field: event.target.value as Proposal['field'] })}>
         {Object.entries(terms).map(([value, label]) => <option key={value} value={value}>{cerigaTranslateLabel(label)}</option>)}</select></label>
-      <label>{t('messages.current')}<input maxLength={500} value={proposal.current} onChange={event => setProposal({ ...proposal, current: event.target.value })}/></label>
-      <label>{t('messages.proposed')}<input maxLength={500} value={proposal.proposed} onChange={event => setProposal({ ...proposal, proposed: event.target.value })}/></label>
+      {!simpleProposal&&<><label>{t('messages.current')}<input maxLength={500} value={proposal.current??''} onChange={event => setProposal({ ...proposal, current: event.target.value })}/></label>
+      <label>{t('messages.proposed')}<input maxLength={500} value={proposal.proposed??''} onChange={event => setProposal({ ...proposal, proposed: event.target.value })}/></label></>}
+      {simpleProposal&&<p className="communication-muted">{t('communicationRefresh.proposalHelp')}</p>}
     </fieldset>}
     <label>{approve || reviewReply ? t('messages.reviewed') : close ? cerigaTranslate("interface.text_53b7ceb4653b58c7") : formal ? cerigaTranslate("interface.text_24b9b404fc40c057") : clarify ? cerigaTranslate("interface.text_598bf32be3e85003") : reply || followUp ? cerigaTranslate("interface.text_ca840452efbd22b6") : cerigaTranslate("interface.text_2f77668a9dfbf8d5")}
       <textarea dir="auto" rows={4} maxLength={5000} value={body} placeholder={create ? cerigaTranslate("interface.text_e674ecb65421a59f") : undefined} onChange={event => setBody(event.target.value)}/>
     </label>
-    {!close && <label>{t('messages.language')}<select value={messageLanguage} onChange={event => setMessageLanguage(availableLanguage(event.target.value) ?? 'en')}>
+    {!close && scope!=='manufacturer' && <label>{t('messages.language')}<select value={messageLanguage} onChange={event => setMessageLanguage(availableLanguage(event.target.value) ?? 'en')}>
       {Object.entries(languages).map(([id, entry]) => <option key={id} value={id} lang={id}>{cerigaTranslateLabel(entry.label)}</option>)}
     </select></label>}
     {(create || clarify || followUp || reply) && <div className="communication-attachments">
@@ -186,7 +189,7 @@ function Composer({ scope, request, send, onCancel, id, production = false }: { 
   </form>;
 }
 
-export function OrderCommunication({ orderId, scope, onChange, production = false,readOnly=false, composeRequest = 0, hideTitle = false }: { orderId: string; scope: Scope; onChange?: () => void; production?: boolean;readOnly?:boolean; composeRequest?: number; hideTitle?: boolean }) {
+export function OrderCommunication({ orderId, scope, onChange, production = false,readOnly=false, composeRequest = 0, hideTitle = false,quotationSubmitted=false }: { orderId: string; scope: Scope; onChange?: () => void; production?: boolean;readOnly?:boolean; composeRequest?: number; hideTitle?: boolean;quotationSubmitted?:boolean }) {
   
 
   const { t, label: translateLabel } = useCerigaTranslation();
@@ -263,7 +266,7 @@ export function OrderCommunication({ orderId, scope, onChange, production = fals
       window.dispatchEvent(new Event('ceriga-internal-work-updated'));
     }catch(cause){setError(errorText(cause));}finally{preparingRevision.current=false;}
   };
-  return <section id="customer-communication" className="order-communication" aria-label={cerigaTranslate("messages.order")}>
+  return <section id="customer-communication" data-scope={scope} className="order-communication" aria-label={cerigaTranslate("messages.order")}>
     <header className="communication-heading"><div>{!hideTitle&&<h2>{t(scope === 'manufacturer' ? "messages.questions" : scope === 'customer' ? "messages.updates" : "messages.order")}</h2>}
       <p className="communication-muted">{scope === 'manufacturer' ? cerigaTranslate("interface.text_6a3c8de9d06e870d") : scope === 'customer' ? cerigaTranslate("interface.text_8eda077762c5642b") : cerigaTranslate("interface.text_6e56a29ece512ae3")}</p>
     </div><div className="communication-actions">
@@ -278,7 +281,7 @@ export function OrderCommunication({ orderId, scope, onChange, production = fals
     {error && <p role="alert" className="communication-error">{cerigaTranslateLabel(error)}</p>}
     {feedback && <p role="status" className="communication-feedback">{cerigaTranslateLabel(feedback)}</p>}
     {!loading && <>
-      {compose && <Composer scope={scope} production={production} send={send} id={composerId} onCancel={closeComposer}/>}
+      {compose && <Composer scope={scope} quotationSubmitted={quotationSubmitted} production={production} send={send} id={composerId} onCancel={closeComposer}/>}
       {!requests.length && !compose && !error && <div className="communication-empty"><MessageSquare size={18} aria-hidden="true"/><p>{t('messages.empty')}</p></div>}
       {requests.map(request => <article key={request.id} className="communication-thread">
         <header><h3>{categories[request.category]}</h3><span className="communication-status">{
@@ -288,19 +291,19 @@ export function OrderCommunication({ orderId, scope, onChange, production = fals
         }</span></header>
         {request.impact && <p className={request.impact === 'blocking' ? 'communication-error' : 'communication-muted'}>{impacts[request.impact]}</p>}
         {request.decision && <p>{cerigaTranslate("interface.text_5d42766c7ecac46c")}{" "}{request.decision}</p>}
-        {request.events.filter((event, index, events) => labels[event.action] && (event.action !== 'draft' || (request.status === 'draft' && index === events.length - 1))).map(event => <div key={event.id} className="communication-entry">
-          <div><strong>{scope === 'customer' && ['reply', 'accept', 'decline'].includes(event.action) ? cerigaTranslate("interface.text_8c8e46966c31598e") : labels[event.action]}</strong> <time dateTime={event.at}>{new Date(event.at).toLocaleString(activeLocale())}</time>
-            {event.language && languages[event.language] && <small lang={event.language} className="communication-muted"> {cerigaTranslateLabel(languages[event.language].label)}</small>}
+        {request.events.filter((event, index, events) => labels[event.action] && (event.action !== 'draft' || (request.status === 'draft' && index === events.length - 1))).map(event => <div key={event.id} className={'communication-entry'+(scope==='manufacturer'?' communication-bubble '+(['submit','draft','clarify','follow_up'].includes(event.action)?'communication-outgoing':'communication-incoming'):'')}>
+          <div className="communication-entry-meta"><strong>{scope==='manufacturer'?t(['submit','draft','clarify','follow_up'].includes(event.action)?'communicationRefresh.you':'communicationRefresh.ceriga'):scope === 'customer' && ['reply', 'accept', 'decline'].includes(event.action) ? cerigaTranslate("interface.text_8c8e46966c31598e") : translateLabel(labels[event.action])}</strong><time dateTime={event.at}>{new Date(event.at).toLocaleString(activeLocale(),scope==='manufacturer'?{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}:undefined)}</time>
+            {scope!=='manufacturer'&&event.language && languages[event.language] && <small lang={event.language} className="communication-muted"> {cerigaTranslateLabel(languages[event.language].label)}</small>}
           </div>
           {event.reviewer && <small className="communication-muted">{cerigaTranslate("interface.text_d29f46772c4aaacb")}{" "}{event.reviewer}</small>}
           {event.body && <p lang={event.language} dir="auto">{event.body}</p>}
-          {event.proposal && <dl><dt>{terms[event.proposal.field]}</dt><dd>{cerigaTranslate("interface.text_c09f632874c2511b")}{" "}{event.proposal.current}</dd><dd>{cerigaTranslate("interface.text_05f49faae181270b")}{" "}{event.proposal.proposed}</dd></dl>}
+          {event.proposal && event.proposal.kind!=='request' && <dl><dt>{terms[event.proposal.field]}</dt><dd>{cerigaTranslate("interface.text_c09f632874c2511b")}{" "}{event.proposal.current}</dd><dd>{cerigaTranslate("interface.text_05f49faae181270b")}{" "}{event.proposal.proposed}</dd></dl>}
           {scope === 'admin' && event.files.map((type,index) => type !== 'application/pdf' ? <InternalAttachmentPreview key={index} eventId={event.id} index={index}/> : null)}
           {event.files.map((type, index) => <button type="button" key={index} className="communication-secondary" onClick={() => void download(event, index, scope).catch(cause => setError(errorText(cause)))}>{cerigaTranslate("interface.text_d6eafe8235910042")}{" "}{type === 'application/pdf' ? cerigaTranslate("interface.text_1d393b0081b632c5") : cerigaTranslate("interface.text_6105d6cc76af4003")} {index + 1}</button>)}
         </div>)}
         {!readOnly && (request.status !== 'draft' || request.canEdit) && (scope === 'manufacturer' && request.status === 'resolved' && !request.events.some(event => event.action === 'submit' && event.proposal)
-          ? <details><summary>{cerigaTranslate("interface.text_7d28f801df95601a")}</summary><Composer key={request.version} scope={scope} request={request} send={mutation => send(mutation, request)}/></details>
-          : <Composer key={request.version} scope={scope} production={production} request={request} send={mutation => send(mutation, request)}/>)}
+          ? <details><summary>{cerigaTranslate("interface.text_7d28f801df95601a")}</summary><Composer key={request.version} quotationSubmitted={quotationSubmitted} scope={scope} request={request} send={mutation => send(mutation, request)}/></details>
+          : <Composer key={request.version} quotationSubmitted={quotationSubmitted} scope={scope} production={production} request={request} send={mutation => send(mutation, request)}/>)}
         {!readOnly && scope === 'admin' && request.decision === 'accepted' && <div className="communication-actions"><button type="button" disabled={request.events.at(-1)?.action!=='share_reply'} onClick={()=>void prepareRevision(request)}>{t('workflow.prepareRevision')}</button><Link to={'/superadmin/orders/'+orderId+'#internal-amendment'}>{t('workflow.awaitingAmendment')}</Link></div>}
       </article>)}
       {older && <button type="button" className="communication-secondary" onClick={() => void loadOlder()}>{cerigaTranslate("interface.text_ac318011a6611dbc")}</button>}

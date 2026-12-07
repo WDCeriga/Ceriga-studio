@@ -18,7 +18,7 @@ import {
   type GarmentCategory,
   type GarmentDetail,
 } from '../../../data/manufacturerOnboardingTypes';
-import { createGarmentDetail, getGarmentSuggestions, garmentReviewError, initializeGarmentDetails, isGarmentConfirmed } from '../../../data/manufacturerGarmentDefaults';
+import { isManufacturerFit, createGarmentDetail, getGarmentSuggestions, garmentReviewError, initializeGarmentDetails, isGarmentConfirmed } from '../../../data/manufacturerGarmentDefaults';
 import { GarmentOptionField } from './GarmentOptionField';
 
 type Props = {
@@ -27,9 +27,11 @@ type Props = {
   onNext: () => void;
   onBack: () => void;
   errors: Record<string, string>;
+  view?: 'all' | 'selection' | 'styles' | 'materials' | 'construction' | 'essentials';
+  search?: string;
 };
 
-export function StepProductsGarments({ profile, onChange, onNext, onBack, errors }: Props) {
+export function StepProductsGarments({ profile, onChange, onNext, onBack, errors, view = 'all', search = '' }: Props) {
   useCerigaTranslation();
 
   const [expandedCategory, setExpandedCategory] = useState<GarmentCategory | null>(
@@ -72,6 +74,7 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
   };
 
   const addChoice = (cat: GarmentCategory, field: ChoiceField, value: string) => {
+    if (field === 'styles' && isManufacturerFit(value)) return;
     const detail = profile.garmentDetails?.[cat] ?? createGarmentDetail(cat);
     const customField = customFieldFor[field];
     updateGarmentDetail(cat, {
@@ -90,6 +93,12 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
     });
   };
 
+  const confirmationControls = <>
+        <div className="garment-confirmation-bar"><p>{cerigaTranslate("interface.text_b639d996f39b4525")}</p><Button type="button" className="garment-confirm-selected" disabled={!profile.garments.length||profile.garments.every(cat=>isGarmentConfirmed(profile.garmentDetails?.[cat]))} onClick={confirmSelected}><Check className="h-3.5 w-3.5"/>{profile.garments.length>0&&profile.garments.every(cat=>isGarmentConfirmed(profile.garmentDetails?.[cat]))?cerigaTranslate("interface.text_f64d516fa3b67126"):cerigaTranslate("interface.text_b8832d6c862df8ab")}</Button></div>
+        {confirmationMessage&&<p role="status" className="garment-confirmation-message">{confirmationMessage}</p>}
+        {confirmationIssues.length>0&&<div role="alert" className="garment-confirmation-issues"><p>{cerigaTranslate("interface.text_d490452024cc3f27")}</p><ul>{confirmationIssues.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
+  </>;
+
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -98,7 +107,7 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
         <p className="mt-1 text-sm text-white/50">{cerigaTranslate("interface.text_8be70a1e8ce280a1")}</p>
       </div>
 
-      {/* Main Garment Selection Cards */}
+      {(view === 'all' || view === 'selection' || view === 'essentials') && <>
       <div className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 text-white">
@@ -133,7 +142,7 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
         )}
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {ALL_GARMENT_CATEGORIES.map((cat) => {
+          {ALL_GARMENT_CATEGORIES.filter(cat => !search || cerigaTranslateLabel(cat).toLocaleLowerCase().includes(search.toLocaleLowerCase()) || cat.toLowerCase().includes(search.toLowerCase())).map((cat) => {
             const selected = profile.garments.includes(cat);
             return (
               <button
@@ -169,13 +178,13 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
             );
           })}
         </div>
-        <div className="garment-confirmation-bar"><p>{cerigaTranslate("interface.text_b639d996f39b4525")}</p><Button type="button" className="garment-confirm-selected" disabled={!profile.garments.length||profile.garments.every(cat=>isGarmentConfirmed(profile.garmentDetails?.[cat]))} onClick={confirmSelected}><Check className="h-3.5 w-3.5"/>{profile.garments.length>0&&profile.garments.every(cat=>isGarmentConfirmed(profile.garmentDetails?.[cat]))?cerigaTranslate("interface.text_f64d516fa3b67126"):cerigaTranslate("interface.text_b8832d6c862df8ab")}</Button></div>
-        {confirmationMessage&&<p role="status" className="garment-confirmation-message">{confirmationMessage}</p>}
-        {confirmationIssues.length>0&&<div role="alert" className="garment-confirmation-issues"><p>{cerigaTranslate("interface.text_d490452024cc3f27")}</p><ul>{confirmationIssues.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
+        {view === 'all' && confirmationControls}
       </div>
 
+      </>}
+      {view === 'construction' && confirmationControls}
       {/* Garment-Specific Capabilities (Conditional Sections) */}
-      {profile.garments.length > 0 && (
+      {view !== 'selection' && profile.garments.length > 0 && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -190,7 +199,7 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
               const isExpanded = expandedCategory === cat;
               const detail = profile.garmentDetails?.[cat] ?? createGarmentDetail(cat);
               const defaults = getGarmentSuggestions(cat);
-              const stylePresets = [...new Set([...defaults.styles, ...(GARMENT_STYLE_PRESETS[cat] ?? [])])];
+              const stylePresets = [...new Set([...defaults.styles, ...(GARMENT_STYLE_PRESETS[cat] ?? [])])].filter(value => !isManufacturerFit(value));
               const reviewError = garmentReviewError(detail);
               const confirmed = isGarmentConfirmed(detail);
 
@@ -244,19 +253,19 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
                   {/* Expanded Customisation Form */}
                   {isExpanded && (
                     <div className="border-t border-[#252528] p-5 sm:p-6 space-y-6 bg-black/20">
-                      <GarmentOptionField
+                      {(view === 'all' || view === 'styles' || view === 'essentials') && <GarmentOptionField
                         label={cerigaTranslate("interface.text_09eccd7db0863aba",{value0:(cat)})}
                         placeholder={cerigaTranslate("interface.text_5e632027ed1f8660")}
                         options={stylePresets}
-                        selected={detail.styles ?? []}
-                        customOptions={detail.customStyles ?? []}
+                        selected={(detail.styles ?? []).filter(value => !isManufacturerFit(value))}
+                        customOptions={(detail.customStyles ?? []).filter(value => !isManufacturerFit(value))}
                         onToggle={value => toggleChoice(cat, 'styles', value)}
                         onSelectAll={values => updateGarmentDetail(cat, { styles: values })}
                         onAdd={value => addChoice(cat, 'styles', value)}
                         onRemove={value => removeChoice(cat, 'styles', value)}
-                      />
+                      />}
 
-                      {/* Fabric Weight GSM Ranges */}
+                      {(view === 'all' || view === 'materials' || view === 'essentials') && <>
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div>
                           <Label className="text-xs text-white/80 font-medium">{cerigaTranslate("interface.text_9a3d449f01bec48f")}</Label>
@@ -307,7 +316,8 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
                         green
                       />
 
-                      <GarmentOptionField
+                      </>}
+                      {(view === 'all' || view === 'construction' || view === 'essentials') && <GarmentOptionField
                         label={cerigaTranslate("interface.text_bcc8b944e6c34005")}
                         placeholder={cerigaTranslate("interface.text_7a686332a73e79a3")}
                         options={[...new Set([...(defaults.constructionDetails ?? []), 'Flatlock stitching'])]}
@@ -317,9 +327,9 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
                         onSelectAll={values => updateGarmentDetail(cat, { constructionDetails: values })}
                         onAdd={value => addChoice(cat, 'constructionDetails', value)}
                         onRemove={value => removeChoice(cat, 'constructionDetails', value)}
-                      />
+                      />}
 
-                      <div className="border-t border-[#252528] pt-4 space-y-2">
+                      {(view === 'all' || view === 'construction' || view === 'essentials') && <div className="border-t border-[#252528] pt-4 space-y-2">
                         {reviewError && <p className="text-xs text-amber-300">{cerigaTranslateLabel(reviewError)}</p>}
                         <label className="flex items-start gap-2 text-xs text-white/80">
                           <input
@@ -332,7 +342,7 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
                         <p className="text-[11px] text-white/40">
                           {confirmed ? cerigaTranslate("interface.text_b48556051ce070f4") : cerigaTranslate("interface.text_9caa5c695c747230")}
                         </p>
-                      </div>
+                      </div>}
                     </div>
                   )}
                 </div>
@@ -342,6 +352,7 @@ export function StepProductsGarments({ profile, onChange, onNext, onBack, errors
         </div>
       )}
 
+      {view === 'essentials' && confirmationControls}
       {/* Navigation */}
       <div className="onboarding-actions flex items-center justify-between pt-2">
         <Button

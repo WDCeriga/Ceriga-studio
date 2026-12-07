@@ -34,7 +34,7 @@ export function createDefaultCompleteProfile(
   seed?: Partial<CompleteManufacturerProfile>,
 ): CompleteManufacturerProfile {
   const ws = getFactoryWorkspace();
-  const garments = seed?.garments ?? (ws.garments.length ? (ws.garments as GarmentCategory[]) : ['Hoodies', 'T-shirts'] as GarmentCategory[]);
+  const garments = seed?.garments ?? (ws.garments.length ? (ws.garments as GarmentCategory[]) : [] as GarmentCategory[]);
   return {
     userId: seed?.userId || 'default',
     // Step 1: Profile
@@ -45,11 +45,11 @@ export function createDefaultCompleteProfile(
     country: seed?.country || 'United Kingdom',
     city: seed?.city || (ws.addressLine?.split(',')[0]?.trim() || ''),
     addressLine: seed?.addressLine || ws.addressLine || '',
-    manufacturerTypes: seed?.manufacturerTypes || ['Cut-and-sew factory'],
+    manufacturerTypes: seed?.manufacturerTypes || [],
     website: seed?.website || ws.website || '',
-    yearsInOperation: seed?.yearsInOperation || 5,
-    factorySizeSqFt: seed?.factorySizeSqFt || 12000,
-    employeeCount: seed?.employeeCount || 45,
+    yearsInOperation: seed?.yearsInOperation,
+    factorySizeSqFt: seed?.factorySizeSqFt,
+    employeeCount: seed?.employeeCount,
     businessRegNumber: seed?.businessRegNumber || '',
     supportedLanguages: seed?.supportedLanguages || ['English'],
     companyDescription: seed?.companyDescription || '',
@@ -59,22 +59,14 @@ export function createDefaultCompleteProfile(
     garmentDetails: initializeGarmentDetails(garments, seed?.garmentDetails),
 
     // Step 3: Capabilities
-    capabilitiesMap: seed?.capabilitiesMap || {
-      'Cut and sew': 'in_house',
-      'Screen printing': 'in_house',
-      'DTG (Direct to Garment)': 'in_house',
-      'Standard / flat embroidery': 'in_house',
-      '3D puff embroidery': 'in_house',
-      'Garment dyeing': 'outsourced',
-      'Woven labels': 'in_house',
-    },
+    capabilitiesMap: seed?.capabilitiesMap || {},
     customCapabilities: seed?.customCapabilities || [],
 
     // Step 4: Capacity & Timelines & Pricing
     generalMoq: seed?.generalMoq ?? ws.moq ?? 50,
-    maxSingleOrderQuantity: seed?.maxSingleOrderQuantity ?? 5000,
+    maxSingleOrderQuantity: seed?.maxSingleOrderQuantity,
     monthlyCapacity: seed?.monthlyCapacity ?? ws.monthlyCapacity ?? 4000,
-    currentAvailableMonthlyCapacity: seed?.currentAvailableMonthlyCapacity ?? Math.round((ws.monthlyCapacity ?? 4000) * 0.7),
+    currentAvailableMonthlyCapacity: seed?.currentAvailableMonthlyCapacity,
     sampleLeadTimeMinDays: seed?.sampleLeadTimeMinDays ?? 7,
     sampleLeadTimeMaxDays: seed?.sampleLeadTimeMaxDays ?? 14,
     bulkLeadTimeMinDays: seed?.bulkLeadTimeMinDays ?? 18,
@@ -88,19 +80,7 @@ export function createDefaultCompleteProfile(
     customMethodMoqs: seed?.customMethodMoqs ?? [],
     capabilityCatalog: seed?.capabilityCatalog,
     customisationUpdatedAt: seed?.customisationUpdatedAt,
-    pricing: normalizePricing(seed?.pricing || {
-      preferredCurrency: 'GBP',
-      samplePricingApproach: 'multiplier_2x',
-      indicativePriceRanges: {
-        hoodie: '£18 - £26',
-        tshirt: '£7 - £12',
-        sweatshirt: '£15 - £22',
-        jogger: '£14 - £20',
-      },
-      quantityTierDiscount: true,
-      requiresCustomQuotation: true,
-      notes: 'Final prices depend on fabric weight, embroidery stitch count and wash treatments.',
-    }),
+    pricing: normalizePricing(seed?.pricing),
 
     // Step 5: Shipping & Services
     shippingDestinations: seed?.shippingDestinations || (ws.shippingRegions?.length ? ws.shippingRegions : ['UK', 'EU', 'US']),

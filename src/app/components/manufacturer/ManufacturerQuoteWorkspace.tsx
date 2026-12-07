@@ -1,3 +1,4 @@
+import { ManufacturerLoading } from './ManufacturerLoading';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useCerigaTranslation, activeLocale } from '../../i18n/i18n';
@@ -13,15 +14,17 @@ import { OrderCommunication } from '../orders/OrderCommunication';
 import './manufacturer-quotes-redesign.css';
 
 export type QuoteStep = 'brief' | 'build' | 'review';
-export function ManufacturerQuoteWorkspace({order,factoryId,permissions,comparison,quoteBack,queue,onSkip,onSubmitted,onRejected,initialStep='brief',terms,today,quoteList=[],workspaceError,focusRequests=false}: {
+export function ManufacturerQuoteWorkspace({order,factoryId,permissions,comparison,quoteBack,queue,onSkip,onSubmitted,onRejected,initialStep='build',terms,today,quoteList=[],workspaceError,focusRequests=false}: {
   order:UserOrder;factoryId:string;permissions:string[];comparison:boolean;quoteBack?:string;
   queue?:{remaining:number;feedback:string};onSkip?:()=>void;onSubmitted:(tiers:ManufacturerQuoteTierRow[])=>void;onRejected:(reason:string)=>void;
   initialStep?:QuoteStep;terms?:FactoryQuoteTerms;today?:string;quoteList?:UserOrder[];workspaceError?:string;focusRequests?:boolean;
 }){
   const {t,label}=useCerigaTranslation();
-  const [step,setStep]=useState<QuoteStep>(initialStep),[preview,setPreview]=useState<FactoryQuotePreview>();
+  const [step,setStep]=useState<QuoteStep>(order.manufacturerQuote?.length?'review':initialStep==='brief'?'build':initialStep),[preview,setPreview]=useState<FactoryQuotePreview>();
   const [references,setReferences]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [draftReady,setDraftReady]=useState(!permissions.includes('quote'));
+  const restored=useRef(false);
   const heading=useRef<HTMLHeadingElement>(null);
   const requests=useRef<HTMLElement>(null);
   useEffect(()=>{if(focusRequests&&permissions.includes('messages')){requests.current?.scrollIntoView({block:'center'});requests.current?.focus();}},[focusRequests,order.id]);
@@ -34,16 +37,17 @@ export function ManufacturerQuoteWorkspace({order,factoryId,permissions,comparis
   return <div className="manufacturer-quote-detail factory-quote-workspace">
     <nav className="fq-back"><Link to={quoteBack??'/manufacturer/quotations'}>← {t('nav.quotes')} / {orderReference(order.id)}</Link>{queue&&<span>{t('manufacturerQuotes.remaining',{count:queue.remaining})}</span>}</nav>
     <header className="fq-heading"><div><h1 ref={heading} tabIndex={-1}>{order.productName}</h1><div className="fq-order-meta"><span>{label(order.factoryStatus==='clarifying'?t('manufacturerQuotes.revision'):order.factoryStatus==='quoted'?t('manufacturerQuotes.submitted'):t(step==='brief'?'manufacturerQuotes.newRequest':'manufacturerQuotes.draft'))}</span><small>{orderReference(order.id)}</small></div></div>
-      {canQuote&&<div className="fq-heading-actions">{step==='brief'&&onSkip&&<button type="button" className="fq-outline" onClick={onSkip}>{t('manufacturerQuotes.skip')}</button>}{step==='brief'?<button type="button" className="fq-primary" onClick={()=>setStep('build')}>{t('manufacturerQuotes.startQuote')}</button>
+      {canQuote&&draftReady&&<div className="fq-heading-actions">{step==='brief'&&onSkip&&<button type="button" className="fq-outline" onClick={onSkip}>{t('manufacturerQuotes.skip')}</button>}{step==='brief'?<button type="button" className="fq-primary" onClick={()=>setStep('build')}>{t('manufacturerQuotes.startQuote')}</button>
         :<button type="submit" form={formId} disabled={busy} className="fq-primary">{busy?t('common.saving'):t(step==='review'?'manufacturerQuotes.sendQuote':'manufacturerQuotes.reviewQuote')}</button>}</div>}
     </header>
     {workspaceError&&<p className="fq-error" role="alert">{label(workspaceError)}</p>}
     {queue?.feedback&&<p className="fq-feedback" role="status">{label(queue.feedback)}</p>}
-    <div className="fq-columns"><div className="fq-main">
+    {!draftReady&&<ManufacturerLoading/>}
+    <div className="fq-columns" hidden={!draftReady}><div className="fq-main">
       {step==='brief'&&<><section className="fq-card"><h2>{t('manufacturerQuotes.requestSummary')}</h2><dl className="fq-spec-grid"><div><dt>{t('adminOrders.order')}</dt><dd>{orderReference(order.id)}</dd></div><div><dt>{t('orders.quantity')}</dt><dd>{options.length?options.map(option=>label(option.label)+' · '+t('adminOrders.units',{count:option.quantity})).join(' / '):t('manufacturerOrders.unspecified')}</dd></div><div><dt>{t('adminOrders.garment')}</dt><dd>{label(order.garmentType)}</dd></div><div><dt>{t('manufacturerQuotes.fabric')}</dt><dd>{order.specifications?.fabricType??t('manufacturerOrders.notRecorded')}</dd></div></dl>
         {order.factoryRejectReason&&<p className="fq-revision-note">{order.factoryRejectReason}</p>}
       </section></>}
-      <div hidden={step==='brief'}>{permissions.includes('quote')&&<ManufacturerQuoteForm key={factoryId+':'+order.id} order={order} comparison={comparison} appearance="figma" formId={formId} phase={step==='review'?'review':'build'} onReview={()=>setStep('review')} onEdit={()=>setStep('build')} onPreview={setPreview} onBusy={setBusy} initialTerms={terms} today={today} onSkip={onSkip} onSubmitted={onSubmitted} onRejected={onRejected}/>}</div>
+      <div hidden={step==='brief'}>{permissions.includes('quote')&&<ManufacturerQuoteForm key={factoryId+':'+order.id} order={order} comparison={comparison} appearance="figma" formId={formId} phase={step==='review'?'review':'build'} onReview={()=>setStep('review')} onEdit={()=>setStep('build')} onPreview={setPreview} onBusy={setBusy} initialTerms={terms} today={today} onDraftRestored={complete=>{if(!restored.current){restored.current=true;if(complete)setStep('review');setDraftReady(true);}}} onSkip={onSkip} onSubmitted={onSubmitted} onRejected={onRejected}/>}</div>
       <details className="fq-card fq-reference fq-order-details" open={references} onToggle={event=>setReferences(event.currentTarget.open)}><summary>{t('manufacturerOrderDetails.details')}</summary>
         {references&&<ManufacturerOrderDetailsView key={factoryId+':'+order.id} order={order} factoryId={factoryId} permissions={permissions} embedded quotationComparison={comparison}/>}
       </details>
@@ -54,7 +58,7 @@ export function ManufacturerQuoteWorkspace({order,factoryId,permissions,comparis
           <p>{t('manufacturerQuotes.shippingIncluded')}</p><p>{t('manufacturerQuotes.reviewedByCeriga')}</p>
           {preview?.validUntil&&<p>{t('manufacturerQuotes.validUntil')}: {date(preview.validUntil)}</p>}
         </section>}
-      {permissions.includes('messages')&&<section ref={requests} tabIndex={-1} className="fq-card fq-requests"><h2>{t('messages.questions')}</h2><OrderCommunication orderId={order.id} scope="manufacturer" hideTitle/></section>}
+      {permissions.includes('messages')&&<details ref={requests} tabIndex={-1} className="fq-card fq-requests manufacturer-conversation-toggle" open={focusRequests}><summary>{t('messages.questions')}</summary><OrderCommunication orderId={order.id} scope="manufacturer" quotationSubmitted={Boolean(order.quotedAt||order.manufacturerQuote?.length)} hideTitle/></details>}
       {quoteList.length>0&&<section className="fq-card fq-next-list"><h2>{t('manufacturerQuotes.quoteList')}</h2><p>{t('manufacturerQuotes.dueSoonest')}</p><ol>{quoteList.slice(0,4).map(item=><li key={item.id} aria-current={item.id===order.id?'step':undefined}><strong>{item.productName}</strong><small>{orderReference(item.id)} · {date(item.dueQuoteBy)}</small></li>)}</ol><p>{t('manufacturerQuotes.nextAfterSubmit')}</p></section>}
     </aside></div>
   </div>;

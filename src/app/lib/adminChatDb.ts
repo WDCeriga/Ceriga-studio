@@ -47,6 +47,11 @@ type MessageRow = {
   body: string;
   attachments: ChatAttachment[] | null;
   created_at: string;
+  sender_user_id?: string | null;
+  edited_at?: string | null;
+  deleted_at?: string | null;
+  order_id?: string | null;
+  order_phase?: 'quotation' | 'production' | null;
 };
 
 function mapThreadType(row: ThreadRow): ChatThread['type'] {
@@ -135,6 +140,7 @@ export async function listAdminChatMessages(threadId: string): Promise<ChatMessa
     from: row.sender === 'admin' ? 'ceriga' : 'contact',
     text: row.body,
     at: formatAt(row.created_at),
+    createdAt: row.created_at, senderUserId: row.sender_user_id, editedAt: row.edited_at, deletedAt: row.deleted_at, orderId: row.order_id, orderPhase: row.order_phase,
     attachments: await resolveChatAttachments(row.attachments ?? []),
   })));
 }
@@ -159,6 +165,7 @@ export async function sendAdminChatMessage(input: {
   body: string;
   attachments?: ChatAttachment[];
   channel?: 'ceriga' | 'alibaba';
+  orderId?: string;
 }): Promise<ChatMessage> {
   requireConfigured();
   if (input.channel === 'alibaba') {
@@ -167,9 +174,9 @@ export async function sendAdminChatMessage(input: {
   }
   const attachments = await persistChatAttachments(input.threadId, input.attachments ?? []);
   const { data, error } = await getSupabase().from('admin_chat_messages')
-    .insert({ thread_id: input.threadId, sender: 'admin', body: input.body, attachments }).select('*').single();
+    .insert({ thread_id: input.threadId, sender: 'admin', body: input.body, attachments, ...(input.orderId ? { order_id: input.orderId } : {}) }).select('*').single();
   if (error) throw error;
-  return { id: data.id, from: 'ceriga', text: data.body, at: formatAt(data.created_at), attachments: await resolveChatAttachments(data.attachments || []) };
+  return { id: data.id, from: 'ceriga', text: data.body, at: formatAt(data.created_at), createdAt: data.created_at, senderUserId: data.sender_user_id, editedAt: data.edited_at, orderId: data.order_id, orderPhase: data.order_phase, attachments: await resolveChatAttachments(data.attachments || []) };
 }
 
 export async function markAdminThreadRead(threadId: string): Promise<void> {

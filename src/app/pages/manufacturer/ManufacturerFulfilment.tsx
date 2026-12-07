@@ -1,3 +1,4 @@
+import { ManufacturerLoading } from '../../components/manufacturer/ManufacturerLoading';
 import {ProductionChecklist} from '../../components/manufacturer/ProductionChecklist';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
@@ -54,7 +55,8 @@ export function ManufacturerFulfilment() {
   const { t, label: translateLabel } = useCerigaTranslation();
   const { orderId } = useParams();
   const { access, ready } = useFactoryAccess();
-  const [board, setBoard] = useState<Board | null>(null);
+  const [storedBoard, setBoard] = useState<Board | null>(null);
+  const [loadedQuery,setLoadedQuery]=useState('');
   const [search, setSearch] = useState('');
   const [params, setParams] = useSearchParams();
   const requestedFilter = params.get('step');
@@ -68,10 +70,14 @@ export function ManufacturerFulfilment() {
   const [retry, setRetry] = useState(0);
   const generation = useRef(0);
   const scope = access?.factoryId;
+  const queryKey=JSON.stringify([scope,orderId,search.trim(),filter,page]);
+  const board=loadedQuery===queryKey?storedBoard:null;
+  const previousQuery=useRef('');
   useEffect(() => {
     const version = ++generation.current;
     let inFlight = false;
-    setBoard(null); setError(''); setLoading(true); setView(null);
+    if(previousQuery.current!==queryKey){setBoard(null);setView(null);previousQuery.current=queryKey;}
+    setError('');setLoading(true);
     if (!ready) return;
     const load = async () => {
       if (inFlight) return;
@@ -81,7 +87,7 @@ export function ManufacturerFulfilment() {
           p_search: orderId || search.trim(), p_filter: orderId ? 'all' : filter, p_page: orderId ? 0 : page,
         });
         if (failure) throw new Error(failure.message);
-        if (generation.current === version) { setBoard(data); setError(''); }
+        if (generation.current === version) { setLoadedQuery(queryKey); setBoard(data); setError(''); }
       } catch (cause) {
         if (generation.current === version) setError(cause instanceof Error ? cause.message : cerigaTranslate("interface.text_0e64c0a875bbc97c"));
       } finally {
@@ -89,7 +95,8 @@ export function ManufacturerFulfilment() {
         if (generation.current === version) setLoading(false);
       }
     };
-    const debounce = window.setTimeout(() => void load(), 200);
+    const debounce = search.trim()?window.setTimeout(() => void load(), 200):undefined;
+    if(!search.trim())void load();
     const refresh = () => { if (document.visibilityState === 'visible') void load(); };
     const timer = window.setInterval(refresh, 15000);
     const events = ['focus', 'ceriga-orders-updated', 'ceriga-qc-updated', 'ceriga-production-timeline'];
@@ -106,7 +113,8 @@ export function ManufacturerFulfilment() {
   const selected = view && steps.findIndex(step => step.id === view) < currentIndex ? view : current;
   const canProduction = access?.permissions.includes('production');
   const refresh = useCallback(() => setRetry(value => value + 1), []);
-  return <div className="factory-home manufacturer-quality-page manufacturer-delivery-page fulfilment">
+
+  return <div className="factory-home manufacturer-quality-page manufacturer-delivery-page fulfilment" aria-busy={loading}>
     <div className="fh-topline"><span className="fh-eyebrow">{cerigaTranslate("interface.text_4589592ebde7924c")}</span>
       <div className="ful-toolbar">{!orderId && access?.permissions.includes('settings') &&
         <Link className="ful-secondary" to="/manufacturer/settings/production-timeline">{cerigaTranslate("interface.text_49ddfbe50dbaf2c5")}</Link>}
@@ -117,8 +125,9 @@ export function ManufacturerFulfilment() {
       <p>{order ? [order.garment, order.quantity ? cerigaTranslate("interface.text_44b3c2a4a47289c6",{value0:(order.quantity)}) : '', '#' + order.id.slice(0, 8)].filter(Boolean).join(' · ')
         : cerigaTranslate("interface.text_d9a669dcc6042c49")}</p>
     </div></header>
+    {!board&&loading&&!error&&<ManufacturerLoading/>}
     {error && <div role="alert" className="fh-error"><span>{cerigaTranslateLabel(error)}</span><button onClick={refresh}>{cerigaTranslate("common.retry")}</button></div>}
-    {loading && !board && <p role="status" className="fh-loading">{cerigaTranslate("interface.text_2fadbe7db6bff695")}</p>}
+
     {orderId ? <>
       {!loading && !error && !order && <section className="ful-empty">{cerigaTranslate("interface.text_bd4249da5771cf04")}</section>}
       {order && <>
@@ -155,13 +164,13 @@ export function ManufacturerFulfilment() {
         <details className="ful-order-reference"><summary>{cerigaTranslate("interface.text_d2d6b44b04d272c4")}</summary>
           <Link to={'/manufacturer/orders/' + order.id}>{cerigaTranslate("interface.text_d38229132aaea564")}{" "}<ArrowRight size={14}/></Link>
         </details>
-        {access?.permissions.includes('messages') && <OrderCommunication key={access.factoryId + order.id} orderId={order.id} scope="manufacturer" production={!!order.released_at}/>}
+        {access?.permissions.includes('messages') && <details className="manufacturer-conversation-toggle" key={access.factoryId + order.id}><summary>{t('messages.questions')}</summary><OrderCommunication orderId={order.id} scope="manufacturer" production={!!order.released_at} hideTitle/></details>}
       </>}
     </> : <>
       <nav className="ful-tabs" aria-label={cerigaTranslate("interface.text_289b49d6b78a33ee")}>
         {[{id:'active',label:'All active'},...steps,{id:'completed',label:'Completed'}].map(step =>
           <button key={step.id} type="button" aria-pressed={filter === step.id} onClick={() => { setParams(step.id === 'active' ? {} : { step: step.id }); setPage(0); }}>
-            {cerigaTranslateLabel(translateLabel(step.label))}{step.id !== 'active' && <span>{board?.counts?.[step.id as Step | 'completed'] ?? 0}</span>}
+            {cerigaTranslateLabel(translateLabel(step.label))}{step.id !== 'active' && <span>{board?.counts?.[step.id as Step | 'completed'] ?? (board?0:'—')}</span>}
           </button>)}
       </nav>
       <label className="ful-search"><Search size={16}/><input type="search" maxLength={150} value={search}

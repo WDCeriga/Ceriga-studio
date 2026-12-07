@@ -18,7 +18,7 @@ export function getCapabilityCatalog(profile: CapabilityProfile): CapabilityDefi
   // Persisted custom IDs survive category changes and selection toggles.
   for (const definition of profile.capabilityCatalog ?? []) {
     const key = normalizeCapabilityName(definition.name);
-    if (!definitions.has(key)) definitions.set(key, definition);
+    definitions.set(key, definition);
   }
   for (const name of [...Object.keys(profile.capabilitiesMap ?? {}), ...(profile.customCapabilities ?? [])]) {
     const key = normalizeCapabilityName(name);

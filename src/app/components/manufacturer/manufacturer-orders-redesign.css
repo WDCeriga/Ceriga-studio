@@ -1,4 +1,4 @@
-/* Orders list only: retain the Figma frame's restrained spacing and hierarchy. */
+/* Orders and anonymous product history share the current manufacturer design. */
 .manufacturer-orders-redesign{display:flex;flex-direction:column;min-height:calc(100dvh - 68px)}
 .manufacturer-orders-redesign .history-workspace{display:flex;flex-direction:column;flex:1}
 .manufacturer-orders-redesign .history-results{display:flex;flex-direction:column;flex:1}
@@ -30,12 +30,24 @@
 .manufacturer-orders-redesign .history-due.history-delayed,.manufacturer-orders-redesign .history-due.history-delayed small{color:#a12822}
 .manufacturer-orders-redesign .history-pagination{border:0;padding:16px 0;font-size:12px}
 .manufacturer-orders-redesign :is(button,a,select,input):focus-visible{outline:2px solid #a12822;outline-offset:3px}
+.manufacturer-orders-redesign[data-client-history=true] .history-back{align-self:flex-start;margin-bottom:16px;font-size:12px}
+.manufacturer-orders-redesign[data-client-history=true] .history-heading{margin:0 0 22px}
+.manufacturer-orders-redesign[data-client-history=true] .history-subtitle{font-size:12px;color:#777;line-height:1.6}
+.manufacturer-orders-redesign[data-client-history=true] :is(.history-list-head,.history-order-row){grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.1fr)}
+.manufacturer-orders-redesign[data-client-history=true] .history-metrics{border-radius:8px;background:#e8e8e8;margin-bottom:20px}
+.manufacturer-orders-redesign[data-client-history=true] .history-metrics>div{padding:16px 18px}
+.manufacturer-orders-redesign[data-client-history=true] .history-metrics dt{font-size:11px;color:#777}
+.manufacturer-orders-redesign[data-client-history=true] .history-metrics dd{margin-top:7px;font-size:21px;font-weight:600;letter-spacing:-.4px}
+.manufacturer-orders-redesign[data-client-history=true] .history-client-products{border-radius:8px;border-color:#e5e5e5;margin:0 0 18px}
+.manufacturer-orders-redesign[data-client-history=true] .history-client-products>summary{font-size:12px;min-height:44px}
+.manufacturer-orders-redesign[data-client-history=true] .history-client-products .history-product-list button{font-size:12px;padding:12px 4px}
 @container(max-width:950px){
   .manufacturer-orders-redesign :is(.history-list-head,.history-order-row){gap:10px;padding-inline:12px}
   .manufacturer-orders-redesign .history-product{gap:7px}
   .manufacturer-orders-redesign .history-thumbnail{width:32px;height:36px}
 }
 @container(max-width:760px){
+  .manufacturer-orders-redesign[data-client-history=true] :is(.history-list-head,.history-order-row){grid-template-columns:repeat(2,minmax(0,1fr))}
   .manufacturer-orders-redesign .history-list-head{display:none}
   .manufacturer-orders-redesign .history-order-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px}
   .manufacturer-orders-redesign .history-product{grid-column:1 / -1}

@@ -31,6 +31,8 @@ type Props = {
   onNext: () => void;
   onBack: () => void;
   errors: Record<string, string>;
+  categories?: CapabilityCategory[];
+  compact?: boolean;
 };
 
 export function StepProductionCapabilities({
@@ -39,6 +41,8 @@ export function StepProductionCapabilities({
   onNext,
   onBack,
   errors,
+  categories,
+  compact = false,
 }: Props) {
   useCerigaTranslation();
 
@@ -48,7 +52,7 @@ export function StepProductionCapabilities({
   const [customCategory, setCustomCategory] = useState<CapabilityCategory>('custom');
 
   const toggleCategoryCollapse = (cat: string) => {
-    setCollapsedCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
+    setCollapsedCategories((prev) => ({ ...prev, [cat]: !(prev[cat] ?? compact) }));
   };
 
   const capabilitiesMap = profile.capabilitiesMap || {};
@@ -98,18 +102,19 @@ export function StepProductionCapabilities({
   // Filter groups according to search query
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return CAPABILITY_GROUPS;
+    const groups = CAPABILITY_GROUPS.filter(group => !categories || categories.includes(group.category));
+    if (!q) return groups;
 
-    return CAPABILITY_GROUPS.map((group) => {
+    return groups.map((group) => {
       const matchingItems = group.items.filter((item) =>
-        item.toLowerCase().includes(q),
+        item.toLowerCase().includes(q) || cerigaTranslateLabel(item).toLowerCase().includes(q),
       );
       return {
         ...group,
         items: matchingItems,
       };
     }).filter((g) => g.items.length > 0 || g.title.toLowerCase().includes(q));
-  }, [search]);
+  }, [search, categories]);
 
   return (
     <div className="space-y-8">
@@ -145,7 +150,7 @@ export function StepProductionCapabilities({
       {/* Capability Groups Accordions */}
       <div className="space-y-4">
         {filteredGroups.map((group) => {
-          const isCollapsed = Boolean(collapsedCategories[group.category]);
+          const isCollapsed = !search.trim() && (collapsedCategories[group.category] ?? compact);
           const inGroupSelected = group.items.filter((it) => Boolean(capabilitiesMap[it])).length;
 
           return (
@@ -161,13 +166,13 @@ export function StepProductionCapabilities({
               >
                 <div>
                   <div className="flex items-center gap-2.5">
-                    <h3 className="text-sm font-semibold text-white">{group.title}</h3>
+                    <h3 className="text-sm font-semibold text-white">{cerigaTranslateLabel(group.title)}</h3>
                     {inGroupSelected > 0 && (
                       <span className="rounded-full bg-[#CC2D24]/20 border border-[#CC2D24]/40 px-2 py-0.5 text-[10px] font-semibold text-red-200">
                         {inGroupSelected}{" "}{cerigaTranslate("interface.text_fb9cf75606b4070d")}</span>
                     )}
                   </div>
-                  <p className="mt-0.5 text-xs text-white/40">{group.description}</p>
+                  <p className="mt-0.5 text-xs text-white/40">{cerigaTranslateLabel(group.description)}</p>
                 </div>
                 <div className="flex items-center gap-2 text-white/40">
                   <span className="text-xs">{isCollapsed ? cerigaTranslate("nav.expand") : cerigaTranslate("nav.collapse")}</span>
@@ -210,9 +215,10 @@ export function StepProductionCapabilities({
                           )}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-semibold text-white">{item}</span>
+                            <span className="text-xs font-semibold text-white">{cerigaTranslateLabel(item)}</span>
                             <input
                               type="checkbox"
+                              aria-label={cerigaTranslateLabel(item)}
                               checked={isSelected}
                               onChange={(e) => {
                                 if (e.target.checked) {
@@ -263,6 +269,7 @@ export function StepProductionCapabilities({
         })}
       </div>
 
+      <details className="setup-row" open={!compact || Boolean(profile.customCapabilities?.length) || undefined}><summary>{cerigaTranslate('interface.text_848bfa5b60022745')}</summary>
       {/* Custom Additional Capabilities Section */}
       <div className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6 space-y-4">
         <div>
@@ -336,6 +343,7 @@ export function StepProductionCapabilities({
         )}
       </div>
 
+      </details>
       {/* Navigation */}
       <div className="onboarding-actions flex items-center justify-between pt-2">
         <Button

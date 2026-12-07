@@ -1,0 +1,10 @@
+import assert from'node:assert/strict';import fs from'node:fs/promises';import{transformWithEsbuild}from'vite';import*as React from'react';import{localeMocks}from'./support/localeMocks.mjs';
+let editing=null,changed;const hooks={...React,useState:()=>[editing,next=>editing=next]};const module={exports:{}};
+new Function('React','require','module','exports',(await transformWithEsbuild(await fs.readFile('src/app/components/manufacturer/GarmentMinimums.tsx','utf8'),'GarmentMinimums.tsx',{format:'cjs'})).code)(React,n=>n==='react'?hooks:n==='react-router'?{Link:()=>null}:localeMocks[n],module,module.exports);
+const props={garments:['Hoodies','T-shirts'],values:{Hoodies:12,Legacy:25},defaultMoq:'50',onChange:v=>changed=v};
+const flat=n=>!n||typeof n!=='object'?[]:[n,...React.Children.toArray(n.props?.children).flatMap(flat)];
+let tree=module.exports.GarmentMinimums(props);let nodes=flat(tree);assert.equal(nodes.filter(n=>n.type==='input').length,0);assert.equal(nodes.filter(n=>n.type==='tr').length,3);assert.ok(nodes.some(n=>n.type==='strong'));
+nodes.find(n=>n.type==='button'&&n.props['aria-label']==='Edit minimum for T-shirts').props.onClick();tree=module.exports.GarmentMinimums(props);nodes=flat(tree);const input=nodes.find(n=>n.type==='input');assert.equal(input.props.placeholder,'50');input.props.onChange({target:{value:'7'}});assert.deepEqual(changed,{Hoodies:12,Legacy:25,'T-shirts':7});assert.deepEqual(props.values,{Hoodies:12,Legacy:25});
+props.values=changed;tree=module.exports.GarmentMinimums(props);nodes=flat(tree);nodes.find(n=>n.type==='button'&&n.props['aria-label']==='Use factory default for T-shirts').props.onClick();assert.deepEqual(changed,{Hoodies:12,Legacy:25});assert.equal(editing,null);
+props.defaultMoq='';tree=module.exports.GarmentMinimums(props);assert.ok(flat(tree).some(n=>n.type==='strong'&&n.props.children==='Not set'));
+console.log('PASS compact MOQ table; honest default/unknown values; explicit inline editing; preserves other and legacy overrides; reset removes only its override without saving implicitly.');

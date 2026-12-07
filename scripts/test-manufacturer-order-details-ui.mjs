@@ -50,7 +50,7 @@ const tree=()=>{index=0;return View(props);};
 const render=()=>renderToStaticMarkup(tree());
 const flatten=node=>!node||typeof node!=='object'?[]:[node,...React.Children.toArray(node.props?.children).flatMap(flatten)];
 let html=render();
-assert.match(html,/Open quote/);assert.match(html,/manufacturer\/quotations\/order-a/);assert.match(html,/C-ANONYMOUS/);assert.match(html,/No approved image available/);assert.match(html,/Preserved client history/);
+assert.match(html,/Open quote/);assert.match(html,/manufacturer\/quotations\/order-a/);assert.match(html,/C-ANONYMOUS/);assert.match(html,/Front view not provided/);assert.match(html,/Preserved client history/);
 assert.doesNotMatch(html,/View specification PDF|Ceriga reviewed conversation|Approved documents|Start production/);
 assert.ok(calls.every(call=>call.scope==='factory-a'&&call.args.p_order==='order-a'));
 let ui=tree();flatten(ui).find(node=>node.props?.['data-tab']==='measurements').props.onClick();
@@ -61,9 +61,15 @@ flatten(tree()).find(node=>node.props?.['data-tab']==='files').props.onClick();h
 flatten(tree()).find(node=>node.props?.['data-tab']==='overview').props.onClick();assert.match(render(),/Ceriga reviewed conversation/); // hidden, retained composer state
 props.permissions=['view_orders'];states=[];html=render();assert.doesNotMatch(html,/Open quote|Ceriga reviewed conversation/);
 assets=[{id:'approved-pdf',type:'application/pdf'}];html=render();assert.match(html,/View specification PDF/);
-assets=[];assetsError='Database unavailable';html=render();assert.match(html,/role="alert"/);assert.match(html,/Approved previews are unavailable/);assert.doesNotMatch(html,/No approved image available/);
+assets=[];assetsError='Database unavailable';html=render();assert.match(html,/role="alert"/);assert.match(html,/Approved previews are unavailable/);assert.doesNotMatch(html,/Front view not provided/);
 assetsError=undefined;historyError='Database unavailable';html=render();assert.match(html,/Order history could not be loaded/);assert.doesNotMatch(html,/Unapproved live fit/);
 props.permissions=['view_orders','quote','messages'];props.embedded=true;states=[];historyError=undefined;assets=[];html=render();assert.doesNotMatch(html,/mod-back|<h1|Open quote|Open fulfilment|New request|Preserved client history/);assert.match(html,/role="tablist"/);assert.match(html,/Measurements/);flatten(tree()).find(node=>node.props?.['data-tab']==='files').props.onClick();html=render();assert.match(html,/Approved documents/);assert.doesNotMatch(html,/Ceriga reviewed conversation/);props.quotationComparison=true;states=[];html=render();assert.match(html,/Unapproved live fit/);assert.equal(calls.filter(call=>call.name==='factory_order_history_detail').at(-1).scope,undefined); // server-sanitized quotation-request snapshot, no assigned-order history query
 props.embedded=false;props.quotationComparison=false;props.focusRequests=true;states=[];html=render();assert.match(html,/Ceriga reviewed conversation/);assert.equal(flatten(tree()).find(n=>n.props?.id==='mod-panel-files').props.hidden,false);props.permissions=['view_orders'];states=[];html=render();assert.doesNotMatch(html,/Ceriga reviewed conversation/);assert.equal(flatten(tree()).find(n=>n.props?.id==='mod-panel-overview').props.hidden,false);
 const css=await fs.readFile('src/app/components/manufacturer/manufacturer-order-details.css','utf8');assert.match(css,/tabpanel\]\[hidden\]/);assert.match(css,/@media\(max-width:700px\)/);
 console.log('PASS stage-safe quote/fulfilment routes, payment-release and permission gates, approved PDF visibility, honest asset/history errors, keyboard tab semantics, recorded measurements, preserved conversation state and scoped factory reads.');
+
+props.embedded=false;props.quotationComparison=false;states=[];assetsError=undefined;
+assets=[{id:'front',role:'mockup',view:'front',type:'image/png'},{id:'back',role:'mockup',view:'back',type:'image/png'},{id:'screenshot',role:'reference',type:'image/png'}];
+let pair=flatten(tree()).filter(node=>typeof node.type==='function'&&node.type.name==='ApprovedImage');assert.deepEqual(pair.map(node=>node.props.asset.id),['front','back']);
+assets=[{id:'front',role:'mockup',type:'image/png'},{id:'screenshot',role:'reference',type:'image/png'}];pair=flatten(tree()).filter(node=>typeof node.type==='function'&&node.type.name==='ApprovedImage');assert.deepEqual(pair.map(node=>node.props.asset.id),['front']);assert.match(render(),/Back view not provided/);
+console.log('PASS labelled front/back garment slots exclude unrelated attachments and never invent a missing back view.');

@@ -15,14 +15,17 @@ import {OrderSpecificationDetails} from './OrderSpecificationDetails';
 import './manufacturer-order-details.css';
 
 type Tab = 'overview' | 'measurements' | 'materials' | 'artwork' | 'files';
-type Asset = { id: string; type: string; role?:string; position?:number; extension?:string };
+type Asset = { id: string; type: string; role?:string; position?:number; extension?:string;view?:'front'|'back'|null };
 const tabs: Tab[] = ['overview', 'measurements', 'materials', 'artwork', 'files'];
 const formatDate = (value?: string | null) => value && Number.isFinite(Date.parse(value))
   ? new Intl.DateTimeFormat(activeLocale(), { dateStyle: 'medium' }).format(new Date(value.length === 10 ? value + 'T12:00:00' : value)) : '—';
 
 function ApprovedImage({ orderId, factoryId, asset }: { orderId: string; factoryId: string; asset: Asset }) {
   const { t } = useCerigaTranslation();
-  const [url, setUrl] = useState(''), [failed, setFailed] = useState(false);
+  const identity=JSON.stringify([orderId,factoryId,asset.id]);
+  const [loadedIdentity,setLoadedIdentity]=useState('');
+  const [storedUrl, setUrl] = useState(''), [failed, setFailed] = useState(false);
+  const url=loadedIdentity===identity?storedUrl:'';
   useEffect(() => {
     let active = true, objectUrl: string | undefined;
     setUrl(''); setFailed(false);
@@ -31,11 +34,11 @@ function ApprovedImage({ orderId, factoryId, asset }: { orderId: string; factory
         if (!active) return;
         const type = response?.headers.get('x-ceriga-file-type');
         if (error || !(data instanceof Blob) || !type || !['image/png', 'image/jpeg', 'image/webp'].includes(type)) { setFailed(true); return; }
-        objectUrl = URL.createObjectURL(data.slice(0, data.size, type)); setUrl(objectUrl);
+        objectUrl = URL.createObjectURL(data.slice(0, data.size, type)); setLoadedIdentity(identity);setUrl(objectUrl);
       }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [orderId, factoryId, asset.id]);
-  return <div className="mod-image">{url ? <img src={url} alt={t('manufacturerOrderDetails.approvedImage')} onError={() => { setUrl(''); setFailed(true); }}/>
+  return <div className="mod-image">{url ? <img key={url} src={url} alt={t('manufacturerOrderDetails.approvedImage')} onError={() => { setUrl(''); setFailed(true); }}/>
     : <p role="status">{t(failed ? 'manufacturerOrderDetails.imageUnavailable' : 'manufacturerOrderDetails.loadingImage')}</p>}</div>;
 }
 
@@ -55,7 +58,7 @@ export function ManufacturerOrderDetailsView({ order, factoryId, permissions, em
   // Production specifications must come from the server-selected approved history version.
   const specs: Record<string, unknown> = order.kind === 'production' && !quotationComparison ? history?.specification ?? {} : order.specifications ?? {};
   const pdf = assets?.find(asset => asset.type === 'application/pdf');
-  const images = assets?.filter(asset => ['image/png','image/jpeg','image/webp'].includes(asset.type)).sort((a,b)=>Number(b.role==='mockup')-Number(a.role==='mockup')).slice(0, 2) ?? [];
+  const garmentViews = (['front','back'] as const).map(view=>({view,asset:assets?.find(asset=>asset.role==='mockup'&&['image/png','image/jpeg','image/webp'].includes(asset.type)&&(asset.view===view||(view==='front'&&!asset.view)))}));
   const selected = order.priceOptions?.find(option => option.id === order.selectedPriceOptionId);
   const requestedLines = order.orderQuantities ? [order.orderQuantities.sample, ...order.orderQuantities.bulkRuns].filter(Boolean) : [];
   const summary = selected ? t('adminOrders.units', { count: selected.totalUnits }) : order.quoteRequest?.quantity
@@ -99,8 +102,7 @@ export function ManufacturerOrderDetailsView({ order, factoryId, permissions, em
       <div className="mod-grid"><section className="mod-card"><h2>{t('manufacturerOrderDetails.garmentOverview')}</h2>
         {assetsError ? <p role="alert" className="mod-error">{t('manufacturerOrderDetails.assetsUnavailable')} <button type="button" onClick={refreshAssets}>{t('common.retry')}</button></p>
           : assetsLoading ? <div className="mod-image"><p role="status">{t('manufacturerOrderDetails.loadingImage')}</p></div>
-          : images.length ? <div className={'mod-images' + (images.length > 1 ? ' mod-image-pair' : '')}>{images.map(asset => <ApprovedImage key={factoryId + ':' + order.id + ':' + asset.id} orderId={order.id} factoryId={factoryId} asset={asset}/>)}</div>
-          : <div className="mod-image mod-no-image"><ImageOff size={30} aria-hidden/><p>{t('manufacturerOrderDetails.noImage')}</p></div>}
+          : <div className="mod-images mod-image-pair">{garmentViews.map(({view,asset})=><figure className="mod-garment-view" key={view}><figcaption>{t('garmentViews.'+view)}</figcaption>{asset?<ApprovedImage key={factoryId+':'+order.id+':'+asset.id} orderId={order.id} factoryId={factoryId} asset={asset}/>:<div className="mod-image"><ImageOff size={24} aria-hidden/><p>{t('garmentViews.missing'+(view==='front'?'Front':'Back'))}</p></div>}</figure>)}</div>}
       </section>
       <section className="mod-card"><h2>{t('manufacturerOrderDetails.summary')}</h2><dl className="mod-specs"><div><dt>{t('orders.status')}</dt><dd>{label(stageText)}</dd></div><div><dt>{t('manufacturerOrderDetails.dueDate')}</dt><dd>{formatDate(history?.order.due_date ?? (state.group === 'quotation' ? order.dueQuoteBy : undefined))}</dd></div><div><dt>{t('adminOrders.type')}</dt><dd>{selected ? label(selected.label) : history ? label(runLabels[history.order.run_type] ?? history.order.run_type) : t(order.kind === 'tech-pack' ? 'adminOrders.techpack' : 'nav.production')}</dd></div><div><dt>{t('orders.quantity')}</dt><dd>{summary ?? (history?.order.units ? t('adminOrders.units', { count: Number(history.order.units) }) : t('manufacturerOrderDetails.notRecorded'))}</dd></div></dl>
         {order.productionReleasedAt && <p className="mod-release">{t(order.manufacturerSubmittedAt ? 'interface.text_4540cd56491a455d' : 'interface.text_06b6ad254e81b4eb')}</p>}
@@ -125,7 +127,7 @@ export function ManufacturerOrderDetailsView({ order, factoryId, permissions, em
       <FactoryOrderDocuments orderId={order.id} factoryId={factoryId}/>
       <section className="mod-card"><h2>{label('Notes')}</h2><OrderSpecificationDetails specs={specs} section="files"/></section>
       {order.quoteRequest?.timeline && <section className="mod-card"><h2>{t('manufacturerOrderDetails.timeline')}</h2><p>{order.quoteRequest.timeline}</p></section>}
-      {!embedded && permissions.includes('messages') && order.kind === 'production' && <OrderCommunication orderId={order.id} scope="manufacturer" production={!!order.productionReleasedAt} composeRequest={composeRequest}/>}</>}
+      {!embedded && permissions.includes('messages') && order.kind === 'production' && <details className="manufacturer-conversation-toggle" open={composeRequest>0||focusRequests}><summary>{t('messages.questions')}</summary><OrderCommunication orderId={order.id} scope="manufacturer" quotationSubmitted={Boolean(order.quotedAt||order.manufacturerQuote?.length)} production={!!order.productionReleasedAt} composeRequest={composeRequest} hideTitle/></details>}</>}
     </div>
   </div>;
 }

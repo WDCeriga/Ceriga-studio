@@ -1,13 +1,11 @@
+import { ManufacturerLoading } from '../../components/manufacturer/ManufacturerLoading';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import '../../components/dashboard/manufacturer-dashboard.css';
 import './onboarding/manufacturer-onboarding.css';
-import {Button} from '../../components/ui/button';
-import {ProductionLeadTimes} from './onboarding/ProductionLeadTimes';
-import {ProductionTimelineEditor} from '../../components/manufacturer/ProductionTimelineEditor';
+import './onboarding/onboarding-setup.css';
 import {workerRpc as productionRpc} from '../../lib/platformWorkers';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Sparkles, Check, AlertCircle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -24,12 +22,9 @@ import { loadCustomisationSettingsFromDb, saveCustomisationSettingsToDb } from '
 import { loadManufacturerPricingFromDb, saveManufacturerPricingToDb } from '../../data/manufacturerPricing';
 import { normalizePricing, pricingValidationError } from '../../data/manufacturerPricingModel';
 
-import { OnboardingProgress } from './onboarding/OnboardingProgress';
-import { StepFactoryProfile } from './onboarding/StepFactoryProfile';
-import { StepProductsGarments } from './onboarding/StepProductsGarments';
-import { StepProductionCapabilities } from './onboarding/StepProductionCapabilities';
-import { StepCapacityPricing } from './onboarding/StepCapacityPricing';
-import { StepShippingServices } from './onboarding/StepShippingServices';
+import { OnboardingEvidence } from './onboarding/OnboardingEvidence';
+import { OnboardingNavigation, OnboardingSetupSections, SetupRow } from './onboarding/OnboardingSetupSections';
+import { onboardingSetup, legacyOnboardingStep, legacySectionStarts, simpleOnboardingSteps, simpleOnboardingSection, simpleOnboardingIndex, simpleCompletedMilestones } from '../../data/manufacturerOnboardingSetup';
 import { StepReviewComplete } from './onboarding/StepReviewComplete';
 
 function withConfiguredShippingMethods(profile: CompleteManufacturerProfile): CompleteManufacturerProfile {
@@ -42,7 +37,7 @@ function withConfiguredShippingMethods(profile: CompleteManufacturerProfile): Co
 }
 
 export function ManufacturerOnboarding() {
-  useCerigaTranslation();
+  const { t } = useCerigaTranslation();
 
   const navigate = useNavigate();
   const submitLock=useRef(false);
@@ -56,11 +51,11 @@ export function ManufacturerOnboarding() {
   );
   const profileRef = useRef(profile);
 
-  const initialStepParam = searchParams.has('step')?Number(searchParams.get('step')):NaN;
+  const initialStepParam = searchParams.has('section') ? Number(searchParams.get('section')) : searchParams.has('step') ? legacySectionStarts[Math.max(0, Math.min(6, Number(searchParams.get('step')) || 0))] : NaN;
   const [step, setStep] = useState<number>(
-    !Number.isNaN(initialStepParam) && initialStepParam >= 0 && initialStepParam < 7
-      ? initialStepParam
-      : profile.onboardingStep || 0,
+    !Number.isNaN(initialStepParam) && initialStepParam >= 0 && initialStepParam < 12
+      ? simpleOnboardingSection(initialStepParam)
+      : simpleOnboardingSection(onboardingSetup(profile).section),
   );
 
   const [completedSteps, setCompletedSteps] = useState<number[]>(
@@ -79,6 +74,7 @@ export function ManufacturerOnboarding() {
   const syncReady = useRef({ methods: !isSupabaseConfigured, pricing: !isSupabaseConfigured });
   const [customisationLoadError, setCustomisationLoadError] = useState('');
   const [syncRetry, setSyncRetry] = useState(0);
+  const [profileReady,setProfileReady]=useState(!isSupabaseConfigured);
 
   useEffect(() => () => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
@@ -112,7 +108,7 @@ export function ManufacturerOnboarding() {
       profileRef.current = merged;
       if (pendingSnapshot.current?.owner === owner) pendingSnapshot.current.profile = merged;
       setProfile(merged);
-      if(!searchParams.has('step')&&merged.onboardingStep!=null)setStep(Math.max(0,Math.min(6,merged.onboardingStep)));
+      if (!searchParams.has('section') && !searchParams.has('step')) setStep(simpleOnboardingSection(onboardingSetup(merged).section));
       saveCompleteManufacturerProfile(merged);
       const failures = [methodsResult, pricingResult].filter(result => result.status === 'rejected');
       setCustomisationLoadError(failures.map(result => String(result.reason?.message ?? result.reason)).join(' '));
@@ -131,14 +127,16 @@ export function ManufacturerOnboarding() {
       }
     }).catch(error => {
       if (!cancelled) setCustomisationLoadError(error instanceof Error ? error.message : 'Could not load saved method settings.');
-    });
+    }).finally(()=>{if(!cancelled)setProfileReady(true);});
     return () => { cancelled = true; };
   }, [syncRetry]);
 
   // Sync step changes into URL for back/forward navigation
-  const goToStep = (nextStep: number) => {
+  const goToStep = (requestedStep: number) => {
+    const nextStep = simpleOnboardingSection(requestedStep);
     setStep(nextStep);
-    setSearchParams({ step: String(nextStep) }, { replace: true });
+    setSearchParams({ section: String(nextStep) }, { replace: true });
+    handleProfileChange({ onboardingSetup: { ...onboardingSetup(profileRef.current), section: nextStep }, onboardingStep: legacyOnboardingStep(nextStep) });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -269,6 +267,7 @@ export function ManufacturerOnboarding() {
         errs[kind === 'sample' ? 'sampleLead' : 'bulkLead'] = 'Enter a valid minimum and maximum lead time (1–3650 days).';
       }
     }
+    if (!timelineReady) errs.timeline = t('onboarding.saveTimeline');
     setFieldErrors(errs);
     return Object.keys(errs).length === 0 && timelineReady;
   };
@@ -290,38 +289,36 @@ export function ManufacturerOnboarding() {
     let isValid = true;
     if (step === 0) isValid = validateStep1();
     else if (step === 1) isValid = validateStep2();
-    else if (step === 2) isValid = validateStep3();
-    else if (step === 3) isValid = validateStep4();
-    else if (step === 4) isValid = validateTimeline();
-    else if (step === 5) isValid = validateStep5();
+    else if (step === 4) isValid = validateStep3();
+    else if (step === 7) {
+      const validCapacity = validateStep4();
+      if (validCapacity) isValid = validateTimeline();
+      else isValid = false;
+    }
+    else if (step === 9) isValid = validateStep5();
 
     if (!isValid) {
       toast.error(cerigaTranslate("interface.text_5accef73af7f0380"));
       return;
     }
 
-    // Mark current step as completed
-    if (!completedSteps.includes(step)) {
-      const nextCompleted = [...completedSteps, step];
-      setCompletedSteps(nextCompleted);
-      handleProfileChange({ completedSteps: nextCompleted, onboardingStep: step + 1 });
-    } else {
-      handleProfileChange({ onboardingStep: step + 1 });
-    }
-
+    const nextCompleted = [...new Set([...completedSteps, ...simpleCompletedMilestones(step)])];
+    setCompletedSteps(nextCompleted);
+    const group = simpleOnboardingSteps[simpleOnboardingIndex(step)];
+    handleProfileChange({ completedSteps: nextCompleted, onboardingSetup: { ...onboardingSetup(profileRef.current), visited: [...new Set([...onboardingSetup(profileRef.current).visited, ...group.includes])] } });
     setFieldErrors({});
-    goToStep(Math.min(6, step + 1));
+    goToStep(simpleOnboardingSteps[Math.min(simpleOnboardingSteps.length - 1, simpleOnboardingIndex(step) + 1)].section);
   };
 
   const handleBack = () => {
     setFieldErrors({});
-    goToStep(Math.max(0, step - 1));
+    goToStep(simpleOnboardingSteps[Math.max(0, simpleOnboardingIndex(step) - 1)].section);
   };
 
   // Step 7 final submission
   const getFullValidationErrors = (): string[] => {
     const list: string[] = [];
-    if(isSupabaseConfigured&&!timelineReady)list.push("Save your production turnaround timeline in step 5");
+    if(isSupabaseConfigured&&!timelineReady)list.push("Save your production turnaround timeline before continuing");
     const pricingError = pricingValidationError(profile.pricing);
     if (pricingError) list.push(pricingError);
     if (!profile.factoryName.trim()) list.push('Facility name is missing');
@@ -375,6 +372,7 @@ export function ManufacturerOnboarding() {
         onboardingComplete: true,
         completedSteps: [0, 1, 2, 3, 4, 5, 6],
         onboardingStep: 6,
+        onboardingSetup: { ...onboardingSetup(profileRef.current), section: 11, visited: Array.from({ length: 12 }, (_, index) => index) },
       };
 
       // Never report onboarding as complete while method constraints failed to sync.
@@ -404,128 +402,39 @@ export function ManufacturerOnboarding() {
     }
   };
 
-  return (
-    <div className="factory-home factory-onboarding space-y-8 max-w-5xl mx-auto pb-16">
-      {customisationLoadError && (
-        <div role="alert" className="rounded-2xl border border-[#252528] bg-[#111113] p-6 text-sm text-white/70">
-          <p>{cerigaTranslate("interface.text_19d5f1620e8f81e5")}</p>
-          <p className="mt-2">{cerigaTranslateLabel(customisationLoadError)}</p>
-          <button type="button" onClick={() => setSyncRetry(value => value + 1)} className="mt-3 text-[#CC2D24]">{cerigaTranslate("interface.text_b6d7d34f682d96fd")}</button>
-        </div>
-      )}
-      {/* Top Banner with Auto-Save Indicator */}
-      <div className="onboarding-heading flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-[#252528] pb-6">
-        <div>
-          <div className="flex items-center gap-2 text-[#CC2D24]">
-            <Sparkles className="h-4 w-4" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">{cerigaTranslate("interface.text_81ba099f9f628afc")}</span>
-          </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-            {profile.factoryName ? cerigaTranslate("interface.text_96790963838a945e",{value0:(profile.factoryName)}) : cerigaTranslate("interface.text_dc9190a5c8f2d938")}<span>.</span>
-          </h1>
-          <p className="mt-1 text-sm text-white/45">{cerigaTranslate("interface.text_0d89b1688992d968")}</p>
-        </div>
-
-        {/* Status Pill & Resume Info */}
-        <div className="flex items-center gap-2 self-start sm:self-center">
-          <div className="onboarding-save-status flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-white/60">
-            {saveStatus === 'idle'?<span>{cerigaTranslate("interface.text_11caf5435b59cf7b")}</span>:saveStatus === 'saving' ? (
-              <>
-                <Loader2 className="h-3 w-3 animate-spin text-amber-400" />
-                <span>{cerigaTranslate("interface.text_2f265274535d078f")}</span>
-              </>
-            ) : saveStatus === 'error' ? (
-              <>
-                <AlertCircle className="h-3 w-3 text-red-400" />
-                <span className="text-red-400">{cerigaTranslate("interface.text_1947d8ece2f3368f")}</span>
-                <button type="button" onClick={() => setSyncRetry(value => value + 1)} className="ml-1 text-[#CC2D24]">{cerigaTranslate("interface.text_942087cc2d41e013")}</button>
-              </>
-            ) : (
-              <>
-                <Check className="h-3 w-3 text-emerald-400" />
-                <span>{cerigaTranslate("interface.text_7351562bacf20409")}</span>
-              </>
-            )}
-          </div>
-        </div>
+  const setup = onboardingSetup(profile);
+  const displayStep = simpleOnboardingSteps[simpleOnboardingIndex(step)];
+  const saveAndExit = async () => {
+    if (submitting) return;
+    setSubmitting(true); setCompletionError('');
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    pendingSnapshot.current = null;
+    try {
+      saveCompleteManufacturerProfile(profileRef.current);
+      if (!syncReady.current.methods || !syncReady.current.pricing) throw new Error(t('onboarding.syncRequired'));
+      await saveCustomisationSettingsToDb(profileRef.current);
+      await saveManufacturerPricingToDb(profileRef.current.pricing);
+      setSaveStatus('saved'); navigate('/');
+    } catch (cause) {
+      setSaveStatus('error'); setCompletionError(cause instanceof Error ? cause.message : t('onboarding.syncRequired'));
+    } finally { setSubmitting(false); }
+  };
+  if(!profileReady)return <ManufacturerLoading/>;
+  return <div className="factory-home factory-onboarding setup-layout" style={profileReady?undefined:{visibility:'hidden'}} aria-busy={!profileReady}>
+    <OnboardingNavigation step={step} visited={setup.visited} onSelect={target => { setFieldErrors({}); goToStep(target); }} />
+    <div className="setup-main">
+      <header className="setup-heading"><div><p>{t('onboarding.step', { current: simpleOnboardingIndex(step) + 1, total: simpleOnboardingSteps.length })}</p><h1>{t('onboarding.' + displayStep.key)}</h1><p>{t('onboarding.' + displayStep.key + 'Description')}</p></div><button type="button" className="setup-secondary" disabled={submitting} onClick={() => void saveAndExit()}>{t('onboarding.saveExit')}</button></header>
+      <div className="setup-save-status" role="status">{saveStatus === 'saving' ? cerigaTranslate('common.saving') : saveStatus === 'error' ? t('onboarding.localDraft') : saveStatus === 'saved' ? t('onboarding.saved') : t('onboarding.draftHint')}{saveStatus === 'error' && <button type="button" onClick={() => setSyncRetry(value => value + 1)}>{cerigaTranslate('interface.text_b6d7d34f682d96fd')}</button>}</div>
+      {customisationLoadError && <div role="alert" className="onboarding-validation"><p>{cerigaTranslateLabel(customisationLoadError)}</p><button type="button" onClick={() => setSyncRetry(value => value + 1)}>{cerigaTranslate('interface.text_b6d7d34f682d96fd')}</button></div>}
+      {Object.keys(fieldErrors).length > 0 && <div id="onboarding-validation" tabIndex={-1} role="alert" className="onboarding-validation"><h2>{cerigaTranslate('interface.text_15b2c6fdc27478ff')}</h2><ul>{Object.entries(fieldErrors).map(([key, message]) => <li key={key}>{cerigaTranslateLabel(message)}</li>)}</ul></div>}
+      {completionError && <div role="alert" className="onboarding-validation"><h2>{cerigaTranslate('interface.text_5081ee9d9966f7e8')}</h2><p>{cerigaTranslateLabel(completionError)}</p></div>}
+      <div className="setup-content" key={step}>
+        <OnboardingSetupSections profile={profile} step={step} onChange={handleProfileChange} errors={fieldErrors} onTimelineReady={setTimelineReady} />
+        {step === 11 && <OnboardingEvidence profile={profile} step={step} onChange={handleProfileChange} />}
+        {step === 11 && <><section className="setup-card"><h2>{t('onboarding.requiredSetup')}</h2><SetupRow title={t('onboarding.profileIntake')} summary={profile.factoryName}><button type="button" className="setup-secondary" onClick={() => goToStep(0)}>{cerigaTranslate('common.edit')}</button></SetupRow><SetupRow title={t('onboarding.capabilities')} summary={profile.garments.map(cerigaTranslateLabel).join(' · ')}><button type="button" className="setup-secondary" onClick={() => goToStep(1)}>{cerigaTranslate('common.edit')}</button></SetupRow><SetupRow title={t('onboarding.commercialDelivery')} summary={profile.shippingDestinations.join(' · ')}><button type="button" className="setup-secondary" onClick={() => goToStep(7)}>{cerigaTranslate('common.edit')}</button></SetupRow></section><section className="setup-card"><h2>{t('onboarding.beforeSending')}</h2>{getFullValidationErrors().length > 0 && <div role="alert" className="onboarding-validation"><ul>{getFullValidationErrors().map(message => <li key={message}>{cerigaTranslateLabel(message)}</li>)}</ul></div>}<SetupRow title={t('onboarding.fullSummary')} summary={t('onboarding.reviewHint')}><div className="onboarding-embedded setup-review"><StepReviewComplete profile={profile} onEditStep={legacy => goToStep(legacySectionStarts[legacy])} onSubmit={handleFinishOnboarding} onBack={handleBack} submitting={submitting} validationErrors={getFullValidationErrors()} /></div></SetupRow><p className="setup-hint">{t('onboarding.optionalLater')}</p></section>
+          {Object.values(setup.values).some(value => value.trim()) && <section className="setup-card"><SetupRow title={t('onboarding.additionalDeclarations')} summary={t('onboarding.optionalLater')}>{Object.entries(setup.values).filter(([, value]) => value.trim()).map(([key, value]) => <div className="setup-review-value" key={key}><strong>{t('onboarding.' + key)}</strong><p>{value}</p></div>)}</SetupRow></section>}</>}
       </div>
-
-      {/* 6-Step Horizontal Progress Navigation */}
-      <OnboardingProgress
-        currentStep={step}
-        completedSteps={completedSteps}
-        onSelectStep={(target) => {
-          if (completedSteps.includes(target) || target <= step) {
-            goToStep(target);
-          }
-        }}
-      />
-
-      {/* Step Content */}
-      {Object.keys(fieldErrors).length>0&&<div id="onboarding-validation" tabIndex={-1} role="alert" className="onboarding-validation"><h2>{cerigaTranslate("interface.text_15b2c6fdc27478ff")}</h2><ul>{Object.entries(fieldErrors).map(([key,message])=><li key={key}>{message}</li>)}</ul></div>}
-      {completionError&&<div role="alert" className="onboarding-validation"><h2>{cerigaTranslate("interface.text_5081ee9d9966f7e8")}</h2><p>{cerigaTranslateLabel(completionError)}</p><p>{cerigaTranslate("interface.text_d788dfb1da7ce5de")}</p></div>}
-      <div className="onboarding-step pt-2">
-        {step === 0 && (
-          <StepFactoryProfile
-            profile={profile}
-            onChange={handleProfileChange}
-            onNext={handleNext}
-            errors={fieldErrors}
-          />
-        )}
-
-        {step === 1 && (
-          <StepProductsGarments
-            profile={profile}
-            onChange={handleProfileChange}
-            onNext={handleNext}
-            onBack={handleBack}
-            errors={fieldErrors}
-          />
-        )}
-
-        {step === 2 && (
-          <StepProductionCapabilities
-            profile={profile}
-            onChange={handleProfileChange}
-            onNext={handleNext}
-            onBack={handleBack}
-            errors={fieldErrors}
-          />
-        )}
-
-        {step === 3 && (
-          <StepCapacityPricing
-            profile={profile}
-            onChange={handleProfileChange}
-            onNext={handleNext}
-            onBack={handleBack}
-            errors={fieldErrors}
-          />
-        )}
-
-        {step === 5 && (
-          <StepShippingServices
-            profile={profile}
-            onChange={handleProfileChange}
-            onNext={handleNext}
-            onBack={handleBack}
-            errors={fieldErrors}
-          />
-        )}
-
-        {step === 4 && (<div className="space-y-8"><div><h2 className="text-xl font-semibold text-white">{cerigaTranslate("interface.text_52a8658c171ab39d")}</h2><p className="mt-1 text-sm text-white/50">{cerigaTranslate("interface.text_ca0f96b9bb01976b")}</p></div><ProductionLeadTimes profile={profile} onChange={handleProfileChange} errors={fieldErrors}/><ProductionTimelineEditor onReady={setTimelineReady}/><div className="onboarding-actions flex items-center justify-between gap-3 pt-2"><Button type="button" variant="outline" onClick={handleBack} className="min-h-11 border-white/15 text-white hover:bg-white/5">{cerigaTranslate("common.back")}</Button><Button type="button" disabled={!timelineReady} onClick={handleNext} className="onboarding-primary min-h-11 bg-[#CC2D24] px-6 font-semibold text-white hover:bg-[#CC2D24]/90">{cerigaTranslate("interface.text_3603d9ee6688f8d6")}</Button></div></div>)}
-        {step === 6 && (
-          <StepReviewComplete
-            profile={profile}
-            onEditStep={(s) => goToStep(s)}
-            onSubmit={handleFinishOnboarding}
-            onBack={handleBack}
-            submitting={submitting}
-            validationErrors={getFullValidationErrors()}
-          />
-        )}
-      </div>
+      <footer className="setup-actions"><button className="setup-secondary" type="button" onClick={step ? handleBack : () => void saveAndExit()} disabled={submitting}>{step ? cerigaTranslate('common.back') : t('onboarding.exit')}</button><span>{step === 11 ? t('onboarding.reviewHint') : t('onboarding.requiredHint')}</span><button className="setup-primary" type="button" disabled={submitting || step === 11 && getFullValidationErrors().length > 0} onClick={step === 11 ? () => void handleFinishOnboarding() : handleNext}>{submitting ? cerigaTranslate('common.saving') : step === 11 ? t('onboarding.submit') : t('onboarding.continue')}</button></footer>
     </div>
-  );
+  </div>;
 }

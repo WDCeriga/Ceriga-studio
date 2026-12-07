@@ -1,5 +1,7 @@
+import {ManufacturerSecurity} from '../../components/manufacturer/ManufacturerSecurity';
+import {GarmentMinimums} from '../../components/manufacturer/GarmentMinimums';
 import { garmentMoqOverridesForProfile } from '../../data/manufacturerGarmentMoqs';
-import { CAPABILITY_GROUPS } from '../../data/manufacturerOnboardingTypes';
+import { CAPABILITY_GROUPS,ALL_GARMENT_CATEGORIES } from '../../data/manufacturerOnboardingTypes';
 import { normalizeCapabilityName } from '../../data/manufacturerMethodConstraints';
 import { useSettingsDirty } from '../../components/manufacturer/ManufacturerSettingsShell';
 import { FactorySettingsSection } from '../../components/manufacturer/FactorySettingsSection';
@@ -26,7 +28,6 @@ import {
 import { toast } from 'sonner';
 import {
   ALL_FACTORY_CAPABILITIES,
-  ALL_FACTORY_GARMENTS,
   FACTORY_SHIPPING_REGION_OPTIONS,
   getFactoryWorkspace,
   type FactoryCapability,
@@ -41,10 +42,9 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/textarea';
 import { cn } from '../../components/ui/utils';
-import { Link, Navigate, useLocation, useParams } from 'react-router';
+import { Navigate, useLocation, useParams } from 'react-router';
 import { factoryManagementPages, factoryPageAllowed, useFactoryAccess } from '../../contexts/FactoryAccessContext';
 import { ManufacturerFactoryProfile } from './ManufacturerFactoryProfile';
-import { Sparkles } from 'lucide-react';
 import { ManufacturerCurrencySettings } from '../../components/manufacturer/ManufacturerCurrencySettings';
 
 type ProfileDraft = {
@@ -141,6 +141,7 @@ const settingsPages = [
   { id: 'shipping', label: 'Shipping & logistics' },
   { id: 'production-timeline', label: 'Turnaround timeline' },
   { id: 'preferences', label: 'Preferences' },
+  { id: 'security', label: 'Security' },
   { id: 'profile', label: 'Factory profile' },
 ] as const;
 
@@ -155,7 +156,7 @@ export function ManufacturerSettings() {
   const permissions = access?.permissions ?? [];
   const canManageSettings = !isSupabaseConfigured || permissions.includes('settings');
   const canViewProfile = !isSupabaseConfigured || permissions.includes('portfolio') || permissions.includes('verification');
-  const availablePages = settingsPages.filter(page => page.id === 'preferences' || (page.id === 'profile' ? canViewProfile : canManageSettings));
+  const availablePages = settingsPages.filter(page => page.id === 'preferences' || page.id === 'security' || (page.id === 'profile' ? canViewProfile : canManageSettings));
   const selected = availablePages.find(page => page.id === (section ?? hash.slice(1))) ?? availablePages[0];
   const managementPages = factoryManagementPages.filter(page => !isSupabaseConfigured || factoryPageAllowed(page.path, permissions));
   if (!section && !hash && selected && selected.id !== 'identity') return <Navigate to={'/manufacturer/settings/' + selected.id} replace />;
@@ -164,7 +165,7 @@ export function ManufacturerSettings() {
 
   const active = selected?.id;
   const activeLabel = active === 'logistics' ? 'capacity' : active === 'production-timeline' ? 'timeline' : active || 'identity';
-  const profileSection = active === 'products' || active === 'shipping' ? active : undefined;
+  const profileSection = active === 'products' ? active : undefined;
   return (
     <div className="factory-home settings-workspace">
       <header className="settings-workspace-heading">
@@ -173,14 +174,14 @@ export function ManufacturerSettings() {
       </header>
       {active === 'identity' && <FactorySettingsSection section="identity" key={(access?.factoryId || '') + ':identity'} />}
       {active === 'logistics' && <FactorySettingsSection section="capacity" key={(access?.factoryId || '') + ':capacity'} />}
-      {active === 'shipping' && <FactorySettingsSection section="shipping" key={(access?.factoryId || '') + ':shipping'} />}
+      {canManageSettings && active === 'shipping' && <div className="ms-shipping-page"><FactoryShippingDefaults embedded key={access?.factoryId}/><ManufacturerSettingsEditor key={(access?.factoryId || '')+':shipping'} section="shipping"/></div>}
       {active === 'profile' && <ManufacturerFactoryProfile embedded />}
       {active === 'production-timeline' && <div className="factory-settings settings-timeline"><ProductionTimelineEditor /></div>}
+      {active === 'security' && <ManufacturerSecurity key="security"/>}
       {active === 'preferences' && <section className="factory-settings settings-panel settings-preferences" aria-label={cerigaTranslate("interface.text_ed7177cc99ea8daf")}><h2>{cerigaTranslate("manufacturerSettings.workspaceDisplay")}</h2><div className="ms-preference-grid"><ManufacturerCurrencySettings embedded /><div><LanguageSelect preference /></div></div></section>}
 
       {canManageSettings && profileSection && <ManufacturerSettingsEditor key={profileSection} section={profileSection} />}
-      {canManageSettings && active==='shipping' && <FactoryShippingDefaults key={access?.factoryId}/> }
-      {canManageSettings && <details className="ms-advanced"><summary>{cerigaTranslate("interface.text_fd93d8681624eff0")}</summary><div><Link className="settings-onboarding-link" to="/manufacturer/onboarding"><Sparkles size={14} aria-hidden />{cerigaTranslate("interface.text_fd93d8681624eff0")}</Link></div></details>}
+
 
     </div>
   );
@@ -356,9 +357,11 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
     if (/print|embroid|dtg|dtf|sublimat|transfer/i.test(value)) return 'printing';
     return 'branding';
   };
+  const garmentAliases:Record<string,string>={'Zip-ups':'Zip-up hoodies',Polos:'Polo shirts'};
+  const garmentOptions=[...new Set([...ALL_GARMENT_CATEGORIES.map(category=>draft.garments.find(saved=>garmentAliases[saved]===category)??category),...draft.garments])] as FactoryGarment[];
   function picker<T extends string>(key: string, options: T[], selected: T[], toggle: (value: T) => void) {
-    const values = selected.filter(value => options.includes(value)).map(cerigaTranslateLabel).join(', ');
-    return <div className="ms-picker"><span id={'settings-picker-' + key}>{cerigaTranslate('manufacturerSettings.' + key)}</span><details><summary aria-labelledby={'settings-picker-' + key} title={values}>{values || cerigaTranslate('manufacturerSettings.notSet')}</summary><div>{options.map(value => <button key={value} type="button" aria-pressed={selected.includes(value)} onClick={() => toggle(value)}>{cerigaTranslateLabel(value)}</button>)}</div></details></div>;
+    const values = selected.filter(value => options.includes(value));
+    return <div className="ms-product-picker"><details><summary><span>{cerigaTranslate('manufacturerSettings.' + key)}</span><span className="ms-product-count">{cerigaTranslate('settingsProduct.selected',{count:values.length})}</span></summary><div className="ms-product-options">{options.map(value => <button key={value} type="button" aria-pressed={selected.includes(value)} onClick={() => toggle(value)}><span aria-hidden>{selected.includes(value)?'✓':'+'}</span>{cerigaTranslateLabel(value)}</button>)}</div></details><div className="ms-product-preview">{values.length? <>{values.slice(0,4).map(value=><span key={value}>{cerigaTranslateLabel(value)}</span>)}{values.length>4&&<span>{cerigaTranslate('settingsProduct.more',{count:values.length-4})}</span>}</>:<span>{cerigaTranslate('manufacturerSettings.notSet')}</span>}</div></div>;
   }
 
   return (
@@ -482,19 +485,21 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
         </div>
       </section>}
 
-      {section === 'products' && <><section id="products" className="settings-panel">
-        <h2>{cerigaTranslate('manufacturerSettings.garmentMethods')}</h2>
-        <div className="ms-field-grid mt-5">
-          {picker('supportedGarments',[...new Set([...ALL_FACTORY_GARMENTS,...draft.garments])],draft.garments,requestToggleGarment)}
+      {section === 'products' && <div className="ms-products-page">
+        <section id="products" className="settings-panel"><header><h2>{cerigaTranslate('settingsProduct.garments')}</h2><p>{cerigaTranslate('settingsProduct.garmentsHelp')}</p></header>
+          <div className="ms-garment-options">{garmentOptions.map(garment=><button type="button" key={garment} aria-pressed={draft.garments.includes(garment)} onClick={()=>requestToggleGarment(garment)}><span aria-hidden>{draft.garments.includes(garment)?'✓':'+'}</span>{cerigaTranslateLabel(garment)}</button>)}</div>
+          <GarmentMinimums garments={draft.garments} values={draft.garmentMoqOverrides||{}} defaultMoq={draft.moq} onChange={values=>patch('garmentMoqOverrides',values)}/>
+        </section>
+        <section className="settings-panel"><header><h2>{cerigaTranslate('settingsProduct.services')}</h2><p>{cerigaTranslate('settingsProduct.servicesHelp')}</p></header>
           {picker('productionMethods',capabilityOptions.filter(value => categoryFor(value) === 'construction'),draft.capabilities,requestToggleCapability)}
           {picker('decoration',capabilityOptions.filter(value => ['printing','embroidery'].includes(categoryFor(value))),draft.capabilities,requestToggleCapability)}
           {picker('finishes',capabilityOptions.filter(value => !['construction','printing','embroidery'].includes(categoryFor(value))),draft.capabilities,requestToggleCapability)}
-        </div>
-        <div className="ms-field-grid mt-5">
-          <label htmlFor="settings-size-range">{cerigaTranslate('manufacturerSettings.sizeRange')}<Input id="settings-size-range" value={draft.sizeRange||''} onChange={event=>patch('sizeRange',event.target.value)}/></label>
+        </section>
+        <section className="settings-panel"><header><h2>{cerigaTranslate('settingsProduct.orders')}</h2><p>{cerigaTranslate('settingsProduct.ordersHelp')}</p></header><div className="ms-field-grid">
           <label htmlFor="settings-order-types">{cerigaTranslate('manufacturerSettings.supportedOrderTypes')}<select id="settings-order-types" value={(draft.supportedOrderTypes||[]).length===2?'sample_bulk':draft.supportedOrderTypes?.[0]||''} onChange={event=>patch('supportedOrderTypes',event.target.value==='sample_bulk'?['sample','bulk']:event.target.value?[event.target.value]:[])}><option value="">{cerigaTranslate('manufacturerSettings.notSet')}</option><option value="sample">{cerigaTranslate('manufacturerSettings.sample')}</option><option value="bulk">{cerigaTranslate('manufacturerSettings.bulk')}</option><option value="sample_bulk">{cerigaTranslate('manufacturerSettings.sampleAndBulk')}</option></select></label>
-        </div>
-      </section><section className="settings-panel"><h2>{cerigaTranslate('manufacturerSettings.capabilityExceptions')}</h2><p>{cerigaTranslate('manufacturerSettings.exceptionDescription')}</p><details className="ms-exceptions"><summary>{cerigaTranslate('manufacturerSettings.editExceptions')}</summary><div className="ms-field-grid mt-5">{draft.garments.map(garment=><label key={garment}>{cerigaTranslateLabel(garment)}<Input type="number" min="1" step="1" placeholder={cerigaTranslate('manufacturerSettings.defaultMoq')} value={String(draft.garmentMoqOverrides?.[garment]??'')} onChange={event=>{const values={...draft.garmentMoqOverrides};if(event.target.value==='')delete values[garment];else values[garment]=Number(event.target.value);patch('garmentMoqOverrides',values);}}/></label>)}</div></details></section></>}
+          <label htmlFor="settings-size-range">{cerigaTranslate('manufacturerSettings.sizeRange')}<Input id="settings-size-range" value={draft.sizeRange||''} onChange={event=>patch('sizeRange',event.target.value)}/></label>
+        </div></section>
+      </div>}
 
       {(section === 'logistics' || section === 'shipping') && <section id="logistics" className="settings-panel rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
         <h2 className="text-sm font-semibold text-white">{section === 'shipping' ? cerigaTranslate('manufacturerSettings.shippingCoverage') : cerigaTranslate("interface.text_2a49d131739d2809")}</h2>
@@ -554,17 +559,7 @@ export function ManufacturerSettingsEditor({ section }: { section?: ProfileSecti
             })}
           </div>
         </div>
-        <div className="mt-5">
-          <Label htmlFor="settings-notes" className="text-white/45">{cerigaTranslate("interface.text_3498e4d5ff8b2db7")}</Label>
-          <Textarea
-            id="settings-notes"
-              value={draft.notes}
-            onChange={(e) => patch('notes', e.target.value)}
-            className="mt-1 min-h-[100px] border-white/15 bg-white/5 text-white"
-            placeholder={cerigaTranslate("interface.text_ef926de1d8f16ec8")}
-          />
-          <p className="mt-1.5 text-[11px] text-white/35">{cerigaTranslate("interface.text_35e5944fa284f102")}</p>
-        </div>
+
       </section>}
       </fieldset>
 

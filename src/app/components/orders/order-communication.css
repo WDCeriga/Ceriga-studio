@@ -84,3 +84,21 @@
   .communication-form :is(select,input,textarea) { font-size: 16px; }
 }
 .communication-image-preview img{display:block;max-width:100%;max-height:320px;object-fit:contain;border:1px solid #e5e5e5;border-radius:6px;margin-top:8px}.communication-image-preview{margin:8px 0}
+
+.order-communication[data-scope=manufacturer] .communication-entry.communication-bubble{border:1px solid #e8e8e8;border-radius:8px;padding:13px 14px;margin:10px 0;gap:8px;display:grid;background:#fafafa}
+.order-communication[data-scope=manufacturer] .communication-entry.communication-incoming{background:white;border-left:3px solid #d5d5d5}
+.order-communication[data-scope=manufacturer] .communication-entry-meta{display:flex;align-items:baseline;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
+.order-communication[data-scope=manufacturer] .communication-entry-meta strong{font-size:12px;font-weight:600;color:#262626}
+.order-communication[data-scope=manufacturer] .communication-entry-meta time{font-size:10px;color:#8c8c8c;font-weight:400}
+.order-communication[data-scope=manufacturer] .communication-entry>p{font-size:12px;line-height:1.7;color:#333;margin:0}
+.order-communication[data-scope=manufacturer] .communication-thread>details{margin-top:12px;padding-top:12px;border-top:1px solid #eee}
+.order-communication[data-scope=manufacturer] .communication-thread>details>summary{font-size:12px;color:#525252;cursor:pointer}
+
+.manufacturer-conversation-toggle{border:1px solid #e5e5e5;border-radius:8px;background:#fff;margin:16px 0;padding:16px 20px}
+.manufacturer-conversation-toggle>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;font-size:13px;font-weight:600;color:#171717}
+.manufacturer-conversation-toggle>summary::-webkit-details-marker{display:none}
+.manufacturer-conversation-toggle>summary:after{content:'';width:6px;height:6px;border-right:1px solid #777;border-bottom:1px solid #777;transform:rotate(45deg);margin-right:3px}
+.manufacturer-conversation-toggle[open]>summary:after{transform:rotate(225deg)}
+.manufacturer-conversation-toggle>summary:focus-visible{outline:2px solid #ad2425;outline-offset:5px}
+.manufacturer-conversation-toggle>.order-communication{border:0;margin:16px 0 0;padding:0;box-shadow:none}
+@media(max-width:560px){.manufacturer-conversation-toggle{padding:14px}.manufacturer-conversation-toggle>summary{min-height:24px}}

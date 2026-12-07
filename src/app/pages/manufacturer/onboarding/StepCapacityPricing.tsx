@@ -30,6 +30,7 @@ type Props = {
   onNext: () => void;
   onBack: () => void;
   errors: Record<string, string>;
+  simple?: boolean;
 };
 
 export function StepCapacityPricing({
@@ -38,6 +39,7 @@ export function StepCapacityPricing({
   onNext,
   onBack,
   errors,
+  simple = false,
 }: Props) {
   useCerigaTranslation();
 
@@ -191,6 +193,7 @@ export function StepCapacityPricing({
         </div>
       </div>
 
+      <details open={!simple || undefined}><summary className="setup-hint">{cerigaTranslate('onboarding.moqExceptions')}</summary>
       {/* Garment-Specific MOQ & Customisation MOQ */}
       <div className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6 space-y-6">
         <div>
@@ -248,7 +251,8 @@ export function StepCapacityPricing({
         <MethodMoqConstraints profile={profile} onChange={onChange} />
       </div>
 
-      <IndicativePricingGuidance selectedGarments={profile.garments} value={pricing} onChange={value => updatePricing(value)} />
+      </details>
+      {(!simple || Boolean(errors.pricing)) && <IndicativePricingGuidance selectedGarments={profile.garments} value={pricing} onChange={value => updatePricing(value)} />}
 
       {/* Navigation */}
       <div className="onboarding-actions flex items-center justify-between pt-2">

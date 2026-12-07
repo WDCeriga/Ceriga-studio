@@ -20,7 +20,7 @@ export const factoryManagementPages = [
 
 export function factoryPageAllowed(path: string, permissions: string[]) {
   const page = path.replace(/\/$/, '');
-  if (page === '/manufacturer/settings/preferences') return true;
+  if (['/manufacturer/settings/preferences','/manufacturer/settings/security'].includes(page)) return true;
   const canViewProfile = permissions.includes('portfolio') || permissions.includes('verification');
   if (['/manufacturer/settings/profile', '/manufacturer/portfolio', '/manufacturer/verification'].includes(page)) {
     return canViewProfile;

@@ -35,6 +35,7 @@ try {
   // Replay the latest additive migration twice to verify repeatability without rewriting saved history.
   const completeSpecsMigration=await fs.readFile('supabase/migrations/20261125060000_complete_order_specifications.sql','utf8');
   await db.exec(completeSpecsMigration);await db.exec(completeSpecsMigration);
+  await db.exec(await fs.readFile('supabase/migrations/20261203010000_submitted_manufacturer_files.sql','utf8'));
 
   for (const [id,email] of emails) await db.query('insert into auth.users(id,email,email_confirmed_at)values($1,$2,now())',[id,email]);
   await db.query("update profiles set role='manufacturer' where id in ($1,$2)",[factory,second]);
@@ -125,6 +126,9 @@ try {
   await reset();
   await db.query("insert into storage.objects(bucket_id,name,owner)values('order-uploads',$1,$2)",[path,buyer]);
   await db.query("insert into storage.objects(bucket_id,name,owner,metadata)values('order-uploads',$1,$2,'{\"mimetype\":\"image/png\"}')",[mockupPath,buyer]);
+  await as(admin);
+  await rpc('admin_share_factory_order_document',[original.id,0,null]);
+  await rpc('admin_share_factory_order_document',[original.id,1,null]);
   await as(factory);
   assert.deepEqual(await rpc('factory_order_documents_list',[original.id]),[]);
   assert.equal((await db.query("select name from storage.objects where bucket_id='order-uploads'")).rows.length,0);

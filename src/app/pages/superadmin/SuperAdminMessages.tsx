@@ -1,3 +1,6 @@
+import { ChatAddMenu, ChatMessageActions, ChatOrderReference, ChatDay, chatDayKey, chatTimestamp } from '../../components/chat/ChatTools';
+import { useAuth } from '../../contexts/AuthContext';
+import type { MessageOrder } from '../../lib/manufacturerMessageOrders';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { MessageImagePreview } from '../../components/MessageImagePreview';
 import './superadmin-messages.css';
@@ -173,10 +176,10 @@ function AttachmentPreview({
   );
 }
 
-function MessageBubble({ message }: { message: ChatMessage }) {
+function MessageBubble({ message, own, onChanged }: { message: ChatMessage; own?: boolean; onChanged: () => void }) {
   const outbound = message.from === 'ceriga';
-  const hasText = message.text.trim().length > 0;
-  const attachments = message.attachments ?? [];
+  const hasText = !message.deletedAt && message.text.trim().length > 0;
+  const attachments = message.deletedAt ? [] : message.attachments ?? [];
 
   return (
     <div className={cn('flex', outbound ? 'justify-end' : 'justify-start')}>
@@ -199,15 +202,17 @@ function MessageBubble({ message }: { message: ChatMessage }) {
             ))}
           </div>
         ) : null}
-        {hasText ? <p>{message.text}</p> : null}
-        <time
+        {message.deletedAt ? <p className="chat-deleted-message">{cerigaTranslate('chatTools.deleted')}</p> : hasText ? <p>{message.text}</p> : null}
+        {message.orderId && !message.deletedAt && <ChatOrderReference id={message.orderId} phase={message.orderPhase} admin />}
+        <div className="chat-message-tools">
+        <time dateTime={message.createdAt} title={message.createdAt ? new Date(message.createdAt).toLocaleString() : message.at}
           className={cn(
             'mt-1.5 block text-[10px] tabular-nums',
             outbound ? 'text-white/55' : 'text-white/35',
           )}
         >
-          {message.at}
-        </time>
+          {message.createdAt ? chatTimestamp(message.createdAt) : message.at}
+        </time>{message.editedAt && !message.deletedAt && <span className="chat-edited-marker">{cerigaTranslate('chatTools.edited')}</span>}{own && !message.deletedAt && message.createdAt && <ChatMessageActions id={message.id} body={message.text} expected={message.editedAt || message.createdAt} onChanged={onChanged} />}</div>
       </div>
     </div>
   );
@@ -215,6 +220,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
 
 export function SuperAdminMessages() {
   useCerigaTranslation();
+  const { user } = useAuth();
 
   const { manufacturerList } = useSuperadminData({scope:'manufacturers'});
   const [threads, setThreads] = useState<ChatThread[]>([]);
@@ -234,7 +240,8 @@ export function SuperAdminMessages() {
   const [creatingConversation, setCreatingConversation] = useState(false);
   const [conversationError, setConversationError] = useState<string | null>(null);
   const [listError,setListError]=useState(''),[messageError,setMessageError]=useState(''),[mobileConversation,setMobileConversation]=useState(false),[unreadOnly,setUnreadOnly]=useState(false),[messageReload,setMessageReload]=useState(0);
-  const sendLock=useRef(false),createLock=useRef(false),draftsRef=useRef<Record<string,{text:string;attachments:PendingAttachment[]}>>({});
+  const sendLock=useRef(false),createLock=useRef(false),draftsRef=useRef<Record<string,{text:string;attachments:PendingAttachment[];order?:MessageOrder|null}>>({});
+  const [order, setOrder] = useState<MessageOrder | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -244,7 +251,7 @@ export function SuperAdminMessages() {
   const isAlibabaThread = thread?.type === 'alibaba' || thread?.channel === 'alibaba';
   const totalUnread = threads.reduce((sum, t) => sum + t.unread, 0);
   const canSend =
-    draft.trim().length > 0 || (!isAlibabaThread && pendingAttachments.length > 0);
+    draft.trim().length > 0 || (!isAlibabaThread && (pendingAttachments.length > 0 || !!order));
   const alibabaConfigured = alibabaStatus?.configured === true;
 
   const refreshThreads = useCallback(async () => {
@@ -365,8 +372,8 @@ export function SuperAdminMessages() {
 
   const selectThread = (threadId: string) => {
     if (threadId === active){setMobileConversation(true);return;}if(sendLock.current)return;
-    if(active)draftsRef.current[active]={text:draft,attachments:pendingAttachments};
-    const saved=draftsRef.current[threadId];setDraft(saved?.text||'');setPendingAttachments(saved?.attachments||[]);setMessages([]);setMessageError('');setMobileConversation(true);setActive(threadId);
+    if(active)draftsRef.current[active]={text:draft,attachments:pendingAttachments,order};
+    const saved=draftsRef.current[threadId];setDraft(saved?.text||'');setPendingAttachments(saved?.attachments||[]);setOrder(saved?.order||null);setMessages([]);setMessageError('');setMobileConversation(true);setActive(threadId);
   };
 
   const removePendingAttachment = (id: string) => {
@@ -377,13 +384,13 @@ export function SuperAdminMessages() {
     });
   };
 
-  const addFiles = (files: FileList | null, kind: 'image' | 'file') => {
+  const addFiles = (files: FileList | File[] | null, kind: 'image' | 'file') => {
     if (!files?.length || !thread || sendLock.current) return;
 
     const next: PendingAttachment[] = [];
 
     for (const file of Array.from(files)) {
-      if (file.size > MAX_FILE_BYTES) {
+      if (file.size === 0 || file.size > MAX_FILE_BYTES) {
         toast.error(cerigaTranslate("interface.text_7e00fd0299f3b2a6",{value0:(file.name)}));
         continue;
       }
@@ -435,6 +442,7 @@ export function SuperAdminMessages() {
         body: text,
         attachments: attachments.length > 0 ? attachments : undefined,
         channel: isAlibabaThread ? 'alibaba' : 'ceriga',
+        ...(!isAlibabaThread && order ? {orderId:order.id} : {}),
       });
       setMessages((prev) => prev.some(message => message.id === saved.id) ? prev : [...prev, saved]);
       setThreads((prev) =>
@@ -449,7 +457,7 @@ export function SuperAdminMessages() {
             : t,
         ),
       );
-      delete draftsRef.current[thread.id];setDraft('');
+      delete draftsRef.current[thread.id];setDraft('');setOrder(null);
       clearPendingAttachments();
     } catch (err) {
       setMessageError(chatErrorMessage(err, 'Message could not be sent. Your draft has been kept.'));
@@ -683,7 +691,7 @@ export function SuperAdminMessages() {
           {thread ? (
             <>
               <div className="messages-thread-heading flex items-center justify-between gap-4 border-b border-[#252528] px-4 py-4 sm:px-6">
-                <button type="button" className="messages-back" aria-label={cerigaTranslate("interface.text_d456fc75664472cc")} disabled={sending} onClick={()=>{if(active)draftsRef.current[active]={text:draft,attachments:pendingAttachments};setMobileConversation(false);setActive('');setMessages([]);}}><ArrowLeft size={18}/></button>
+                <button type="button" className="messages-back" aria-label={cerigaTranslate("interface.text_d456fc75664472cc")} disabled={sending} onClick={()=>{if(active)draftsRef.current[active]={text:draft,attachments:pendingAttachments,order};setMobileConversation(false);setActive('');setMessages([]);}}><ArrowLeft size={18}/></button>
                 <div className="flex min-w-0 items-center gap-3">
                   <ThreadAvatar thread={thread} />
                   <div className="min-w-0">
@@ -701,9 +709,7 @@ export function SuperAdminMessages() {
                   ) : messageError&&messages.length===0?null:messages.length === 0 ? (
                     <p className="py-8 text-center text-sm text-white/40">{cerigaTranslate("interface.text_5119025b198927d3")}</p>
                   ) : (
-                    messages.map((message) => (
-                      <MessageBubble key={message.id} message={message} />
-                    ))
+                    messages.map((message,index) => <div key={message.id}>{message.createdAt && (index === 0 || !messages[index-1].createdAt || chatDayKey(message.createdAt) !== chatDayKey(messages[index-1].createdAt!)) && <ChatDay date={message.createdAt} />}<MessageBubble message={message} own={!isAlibabaThread && !!user?.id && message.senderUserId === user.id} onChanged={() => {setMessageReload(value=>value+1);void refreshThreads();}} /></div>)
                   )}
                   <div ref={bottomRef} />
                 </div>
@@ -730,6 +736,7 @@ export function SuperAdminMessages() {
                   onChange={onFileChange}
                 />
 
+                {order && !isAlibabaThread && <div className="chat-pending-order"><ChatOrderReference id={order.id} phase={order.phase} admin pending /><button type="button" disabled={sending} aria-label={cerigaTranslate('chatTools.removeOrder')} onClick={() => setOrder(null)}><X size={14} /></button></div>}
                 {pendingAttachments.length > 0 && !isAlibabaThread ? (
                   <div className="mb-3 flex flex-wrap gap-2">
                     {pendingAttachments.map((attachment) => (
@@ -770,30 +777,7 @@ export function SuperAdminMessages() {
                 ) : null}
 
                 <div className="flex items-end gap-2 rounded-2xl border border-[#252528] bg-black/40 p-2">
-                  {!isAlibabaThread ? (
-                    <>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="h-10 w-10 shrink-0 rounded-xl text-white/55 hover:bg-white/10 hover:text-white"
-                        disabled={sending||messagesLoading} onClick={() => imageInputRef.current?.click()}
-                        aria-label={cerigaTranslate("interface.text_ffe4df6c7ca600c4")}
-                      >
-                        <ImagePlus className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="h-10 w-10 shrink-0 rounded-xl text-white/55 hover:bg-white/10 hover:text-white"
-                        disabled={sending||messagesLoading} onClick={() => fileInputRef.current?.click()}
-                        aria-label={cerigaTranslate("interface.text_d99bcd78b586826a")}
-                      >
-                        <Paperclip className="h-4 w-4" />
-                      </Button>
-                    </>
-                  ) : null}
+                  {!isAlibabaThread && <ChatAddMenu key={active} threadId={active} disabled={sending || messagesLoading} onFiles={files => addFiles(files,'file')} onOrder={setOrder} />}
                   <textarea rows={2} aria-label={cerigaTranslate("interface.text_2f77668a9dfbf8d5")} disabled={sending||messagesLoading}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}

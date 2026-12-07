@@ -27,7 +27,8 @@ try{
  await deny(()=>rpc('switch_factory_organisation',[f2]),/access denied/);await deny(()=>db.query('select public.team_enter($1)', ['settings']),/permission denied/);await deny(()=>rpc('team_impl_portal_dashboard',[false,30,'','all','desc']),/permission denied/);pass('Direct private APIs, settings, analytics and cross-factory selection denied');
  await actor(buyer);const create=async name=>(await rpc('create_customer_order',[{kind:'production',product_name:name,garment_type:'T-shirts',order_quantities:{sample:{id:'sample',kind:'sample',targetTotal:6,bySize:{m:6}},bulkRuns:[]}}])).id;
  const order=await create('Factory A order'),other=await create('Factory B order');
- await actor(admin);await rpc('assign_order_manufacturer',[order,f,'2026-12-01']);await rpc('assign_order_manufacturer',[other,f2,'2026-12-01']);
+ const due=(await db.query("select (current_date+7)::text as due")).rows[0].due;
+ await actor(admin);await rpc('assign_order_manufacturer',[order,f,due]);await rpc('assign_order_manufacturer',[other,f2,due]);
  await actor(staff);assert.equal((await db.query('select id from account_orders')).rows.length,0);await deny(()=>rpc('update_order_production',[order,'cutting']),/Order access denied/);
  await actor(f);await rpc('factory_team_assign_order',[staff,order,true]);await actor(staff);assert.deepEqual((await db.query('select id from account_orders')).rows.map(r=>r.id),[order]);assert.equal((await rpc('portal_dashboard',[false,30,'','all','desc'])).tasks.length,0);assert.equal(await rpc('factory_has_permission',[f,'messages']),false);pass('Staff only sees explicitly assigned orders and permitted dashboard tasks; no shared factory messaging by default');
  const tiers=[{id:'sample',kind:'sample',shipping:shippingFixture,unitPriceCents:1000,currency:'EUR',leadTimeDays:7}];

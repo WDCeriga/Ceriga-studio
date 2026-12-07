@@ -316,7 +316,7 @@ export async function uploadOrderFiles(
   const uploaded: { path: string; name: string }[] = [];
   for (const file of files) {
     const safeName = file.name.replace(/[^\w.\-()+ ]+/g, '_');
-    const path = `${user.id}/${orderId}/${Date.now()}-${safeName}`;
+    const path = `${user.id}/${orderId}/${crypto.randomUUID()}-${safeName}`;
     const { error } = await supabase.storage.from('order-uploads').upload(path, file, {
       contentType: file.type || ({svg:'image/svg+xml',ai:'application/postscript',eps:'application/postscript',pdf:'application/pdf'}[file.name.split('.').pop()?.toLowerCase()??''] || 'application/octet-stream'),
       cacheControl: '3600',

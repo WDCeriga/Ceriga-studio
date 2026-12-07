@@ -7,6 +7,7 @@ export type FactoryStatisticsReport = {
   garments: string[];
   overview: {
     activeOrders: number;
+    activity?: { production:number; quality:number; shipping:number; quotations:number; unverified:number };
     riskCount: number | null;
     riskCoverage: number;
     riskReason: string;
@@ -98,6 +99,7 @@ export function parseFactoryStatistics(value: unknown): FactoryStatisticsReport 
     throw Error('The statistics response is incomplete.');
   };
   if (!object(r) || r.schemaVersion !== 1 || !count(r.days) || !date(r.since) || !date(r.generatedAt) || !Array.isArray(r.garments) || !r.garments.every(v => typeof v === 'string') || !object(r.overview) || !object(r.production) || !object(r.quality) || !object(r.quotes)) return fail();
+  if(r.overview.activity&&(!object(r.overview.activity)||!['production','quality','shipping','quotations','unverified'].every(k=>count((r.overview.activity as Record<string,unknown>)[k]))))return fail();
   if (!count(r.overview.activeOrders) || !nullable(r.overview.riskCount) || !count(r.overview.riskCoverage) || !nullable(r.overview.nextWeekLoad)) return fail();
   if (!Array.isArray(r.production.stages) || !r.production.stages.every(v => object(v) && typeof v.stage === 'string' && amount(v.hours) && count(v.samples)) || !Array.isArray(r.production.delays) || !r.production.delays.every(v => object(v) && typeof v.category === 'string' && amount(v.hours) && count(v.samples)) || !Array.isArray(r.production.weeks) || !r.production.weeks.every(v => object(v) && date(v.week) && nullable(v.committedHours) && nullable(v.availableHours) && nullable(v.load) && count(v.unscheduledOrders) && count(v.scheduledOrders))) return fail();
   if (!count(r.quality.firstReviewed) || !count(r.quality.firstApproved) || r.quality.firstApproved > r.quality.firstReviewed || !nullable(r.quality.medianReviewHours) || !nullable(r.quality.medianCorrectionDays) || !count(r.quality.correctionSamples) || !Array.isArray(r.quality.reasons) || !r.quality.reasons.every(v => object(v) && typeof v.reason === 'string' && count(v.n)) || !Array.isArray(r.quality.actions) || !r.quality.actions.every(v => object(v) && typeof v.order_id === 'string' && typeof v.reason === 'string')) return fail();

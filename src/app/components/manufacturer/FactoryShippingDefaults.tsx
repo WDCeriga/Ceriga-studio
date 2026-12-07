@@ -5,7 +5,7 @@ import {getSupabase} from '../../lib/supabaseClient';
 import {ALL_SHIPPING_METHODS} from '../../data/manufacturerOnboardingTypes';
 
 type Defaults={revision:string;shippingMethods:string[];shippingProvidersByMethod:Record<string,string>};
-export function FactoryShippingDefaults(){
+export function FactoryShippingDefaults({embedded=false}:{embedded?:boolean}={}){
  const {t,label}=useCerigaTranslation();
  const [saved,setSaved]=useState<Defaults|null>(null),[draft,setDraft]=useState<Defaults|null>(null);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState('');
@@ -27,8 +27,9 @@ export function FactoryShippingDefaults(){
  };
  const dirty=Boolean(draft&&saved&&JSON.stringify(draft)!==JSON.stringify(saved));
  useSettingsDirty('shipping-providers', dirty || busy);
- return <details id="shipping-defaults" className="factory-shipping-defaults" open={typeof window!=='undefined'&&window.location?.hash==='#shipping-defaults'?true:undefined}>
-  <summary>{t('workflow.shippingDefaults')}</summary>
+ const Container=embedded?'section':'details';
+ return <Container id="shipping-defaults" className="factory-shipping-defaults" {...(!embedded?{open:typeof window!=='undefined'&&window.location?.hash==='#shipping-defaults'?true:undefined}:{})}>
+  {embedded?<header><h2>{t('manufacturerSettings.shippingMethodsTitle')}</h2><p>{t('manufacturerSettings.shippingMethodsHelp')}</p></header>:<summary>{t('workflow.shippingDefaults')}</summary>}
   {error&&<p role="alert">{label(error)}</p>}
   {!draft&&!error&&<p role="status">{t('messages.loading')}</p>}
   {draft&&<form onSubmit={e=>{e.preventDefault();void save();}}><fieldset disabled={busy}>
@@ -38,5 +39,5 @@ export function FactoryShippingDefaults(){
    </div>)}
   </fieldset><div className="factory-shipping-actions"><button type="submit" disabled={busy||!dirty||!draft.shippingMethods.length}>{busy?t('common.saving'):t('common.save')}</button><button type="button" disabled={busy||!dirty} onClick={()=>{setDraft(saved);setError('');}}>{t('common.cancel')}</button></div></form>}
   {feedback&&<p role="status">{feedback}</p>}
- </details>;
+ </Container>;
 }

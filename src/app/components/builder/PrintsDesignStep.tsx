@@ -1,3 +1,5 @@
+import { readArtworkUploads } from '../../lib/readArtworkUploads';
+import { toast } from 'sonner';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -834,11 +836,13 @@ export function PrintsDesignStep({
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    input.onchange = (e: Event) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (event) => {
+    input.multiple = true;
+    input.onchange = async (e: Event) => {
+      const files = Array.from((e.target as HTMLInputElement).files ?? []);
+      if (!files.length) return;
+      try {
+       const originals = await readArtworkUploads(files);
+       const added = originals.map(content => {
         const narrow = typeof window !== 'undefined' && window.innerWidth < 768;
         const zone = document.querySelector('[data-print-design-zone]') as HTMLElement | null;
         let ix = 155;
@@ -848,9 +852,9 @@ export function PrintsDesignStep({
           iy = zone.clientHeight / 2;
         }
         const next: DesignElement = {
-          id: `${Date.now()}`,
+          id: crypto.randomUUID(),
           type: 'image',
-          content: event.target?.result as string,
+          content,
           x: ix,
           y: iy,
           width: narrow ? 96 : 130,
@@ -865,10 +869,13 @@ export function PrintsDesignStep({
           locked: false,
           printMethod: DEFAULT_PRINT_METHOD,
         };
-        onChange([...elements, next]);
-        setSelectedId(next.id);
-      };
-      reader.readAsDataURL(file);
+        return next;
+       });
+       onChange([...elements, ...added]);
+       setSelectedId(added[added.length - 1].id);
+      } catch {
+       toast.error(cerigaTranslate('orderSpecification.prepareError'));
+      }
     };
     input.click();
   };

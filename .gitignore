@@ -40,3 +40,7 @@ Thumbs.db
 
 # Local-only translation models, generated working files and reversible snapshots
 .tmp-language-tools/
+
+# Local scratch screenshots, logs and exports
+.tmp-*
+output/

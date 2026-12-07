@@ -91,7 +91,7 @@
   font-size:12px;
 }
 .ful-tabs button[aria-pressed=true] {
-  border-bottom-color:#262626;
+  border-bottom-color:#c52a24;
   color:#171717;
 }
 .ful-tabs span {

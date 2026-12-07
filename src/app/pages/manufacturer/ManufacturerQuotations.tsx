@@ -1,3 +1,4 @@
+import { ManufacturerLoading } from '../../components/manufacturer/ManufacturerLoading';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -81,7 +82,7 @@ function QuotationQueue({ startId, queued, params }: { startId?: string; queued:
     <Link to={queued || startId ? quoteBack : '/manufacturer/orders'}>← {queued || startId ? cerigaTranslate("interface.text_a5ff5d3d356ac348") : cerigaTranslate("orders.back")}</Link>
     <header className="fh-heading"><div><h1>{cerigaTranslate("manufacturerOrders.quoteAction")}<span>.</span></h1></div></header>
     {feedback && <p role="status">{cerigaTranslateLabel(feedback)}</p>}
-    {loading ? <p role="status">{cerigaTranslate("interface.text_59d391fff73d934d")}</p> : error
+    {loading ? <ManufacturerLoading/> : error
       ? <div className="fh-error" role="alert"><span>{cerigaTranslateLabel(error)}</span><button type="button" onClick={onRefresh}>{cerigaTranslate("common.retry")}</button></div>
       : <p>{!permissions.includes('quote') ? cerigaTranslate("interface.text_409117a94eb2e3ee")
         : startId && !finished.length ? cerigaTranslate("interface.text_1959cd62a623644a")

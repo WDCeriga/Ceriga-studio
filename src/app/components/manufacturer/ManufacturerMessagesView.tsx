@@ -1,3 +1,5 @@
+import { ChatAddMenu, ChatMessageActions, ChatOrderReference, chatDate, chatTimestamp } from '../chat/ChatTools';
+import type { MessageOrder } from '../../lib/manufacturerMessageOrders';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useNavigate } from 'react-router';
@@ -23,17 +25,7 @@ const time = (value: string) => new Date(value).toLocaleTimeString(cerigaLocale(
   minute: '2-digit'
 });
 const dayKey = (value: string) => new Date(value).toLocaleDateString(cerigaLocale());
-const dayLabel = (value: string) => {
-  const date = new Date(value),
-    today = new Date(),
-    yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  return dayKey(value) === today.toLocaleDateString(cerigaLocale()) ? 'Today' : dayKey(value) === yesterday.toLocaleDateString(cerigaLocale()) ? 'Yesterday' : date.toLocaleDateString(cerigaLocale(), {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric'
-  });
-};
+const dayLabel = chatDate;
 const threadTime = (value: string) => dayKey(value) === new Date().toLocaleDateString(cerigaLocale()) ? time(value) : new Date(value).toLocaleDateString(cerigaLocale(), {
   day: 'numeric',
   month: 'short'
@@ -80,6 +72,7 @@ export function ManufacturerMessagesView() {
     [dragging, setDragging] = useState(false);
   const [lookupOpen, setLookupOpen] = useState(false),
     [navigationTarget, setNavigationTarget] = useState('');
+  const [order, setOrder] = useState<MessageOrder | null>(null);
   const identity = useRef(scope),
     activeRef = useRef(active),
     pending = useRef(attachments),
@@ -128,6 +121,7 @@ export function ManufacturerMessagesView() {
     setDragging(false);
     setLookupOpen(false);
     setNavigationTarget('');
+    setOrder(null);
   }, [scope]);
   useEffect(() => {
     if (!connected) return;
@@ -200,6 +194,7 @@ export function ManufacturerMessagesView() {
       setActive(id);
       setHistory(null);
       setDraft('');
+      setOrder(null);
       clearAttachments();
       setHistoryError('');
       setSendError('');
@@ -211,7 +206,7 @@ export function ManufacturerMessagesView() {
   };
   const choose = (id: string) => {
     if (sendLock.current || createLock.current) return;
-    if (id !== active && (draft.trim() || attachments.length)) {
+    if (id !== active && (draft.trim() || attachments.length || order)) {
       setSwitchTo(id);
       return;
     }
@@ -242,16 +237,18 @@ export function ManufacturerMessagesView() {
     }
   }
   async function send() {
-    if (sendLock.current || createLock.current || !connected || !selected || !historyReady || !!historyError || !!listError || !draft.trim() && !attachments.length) return;
+    if (sendLock.current || createLock.current || !connected || !selected || !historyReady || !!historyError || !!listError || !draft.trim() && !attachments.length && !order) return;
     const requested = scope,
       id = active;
     sendLock.current = true;
     setSending(true);
     setSendError('');
     try {
-      await sendSharedMessage(id, draft, attachments);
+      if (order) await sendSharedMessage(id, draft, attachments, order.id);
+      else await sendSharedMessage(id, draft, attachments);
       if (mounted.current && identity.current === requested && activeRef.current === id) {
         setDraft('');
+        setOrder(null);
         clearAttachments();
         nearBottom.current = true;
         refresh();
@@ -280,7 +277,7 @@ export function ManufacturerMessagesView() {
   };
   const chooseOrder = (href: string) => {
     setLookupOpen(false);
-    if (draft.trim() || attachments.length) setNavigationTarget(href);else navigate(href);
+    if (draft.trim() || attachments.length || order) setNavigationTarget(href);else navigate(href);
   };
   let accessMessage = '';
   if (!authReady || !ready) accessMessage = text('loading');else if (messaging.loading) accessMessage = text('checking');else if (messaging.error) accessMessage = text('accessError', {
@@ -294,7 +291,7 @@ export function ManufacturerMessagesView() {
  <aside className="messages-sidebar" aria-label={text('conversationCount', {
           count: visibleThreads.length
         })}><div className="messages-sidebar-heading"><h2>{cerigaTranslate('interface.text_1d432f58690c2b4a')}</h2></div><label className="messages-search"><input type="search" aria-label={cerigaTranslate('interface.text_8abdf3b226e73179')} placeholder={cerigaTranslate('interface.text_bd2b64636d366765')} value={search} onChange={event => setSearch(event.target.value)} /></label>
- <div className="messages-thread-list">{loading && loadedFor !== scope ? <p role="status" className="messages-list-note">{cerigaTranslate('interface.text_1eec1dfc13a43e8f')}</p> : filtered.length ? filtered.map(thread => <button key={thread.id} className="messages-thread" aria-pressed={thread.id === active} disabled={sending || creating} onClick={() => choose(thread.id)}><span><span className="messages-thread-title"><strong>{cerigaTranslate('interface.text_3f17e6f237319bf9')}</strong><time>{thread.last_message_at ? threadTime(thread.last_message_at) : ''}</time></span><span className="messages-thread-preview">{thread.last_message || cerigaTranslate('interface.text_e5e09a778387b945')}</span></span></button>) : <div className="messages-sidebar-empty"><p>{search.trim() ? cerigaTranslate('interface.text_f337dbaa27274208') : listError ? cerigaTranslate('interface.text_c96fc9eaad5a089c') : cerigaTranslate('interface.text_52a8737366b2b6bd')}</p>{search && <button type="button" onClick={() => setSearch('')}>{cerigaTranslate('interface.text_3b7ea51793e9d906')}</button>}</div>}</div><p className="messages-shared-note">{text('shared')}</p></aside>
+ <div className="messages-thread-list">{loading && loadedFor !== scope ? <p role="status" className="messages-list-note">{cerigaTranslate('interface.text_1eec1dfc13a43e8f')}</p> : filtered.length ? filtered.map(thread => <button key={thread.id} className="messages-thread" aria-pressed={thread.id === active} disabled={sending || creating} onClick={() => choose(thread.id)}><span><span className="messages-thread-title"><strong>{cerigaTranslate('interface.text_3f17e6f237319bf9')}</strong><time>{thread.last_message_at ? threadTime(thread.last_message_at) : ''}</time></span><span className="messages-thread-preview">{(thread.last_message === '[Message deleted]' ? cerigaTranslate('chatTools.deleted') : thread.last_message) || cerigaTranslate('interface.text_e5e09a778387b945')}</span></span></button>) : <div className="messages-sidebar-empty"><p>{search.trim() ? cerigaTranslate('interface.text_f337dbaa27274208') : listError ? cerigaTranslate('interface.text_c96fc9eaad5a089c') : cerigaTranslate('interface.text_52a8737366b2b6bd')}</p>{search && <button type="button" onClick={() => setSearch('')}>{cerigaTranslate('interface.text_3b7ea51793e9d906')}</button>}</div>}</div><p className="messages-shared-note">{text('shared')}</p></aside>
  <section className="messages-conversation" aria-label={cerigaTranslate('interface.text_a10bdaaa095eba51')}>
  <header className="messages-chat-heading"><button type="button" className="messages-back messages-icon" aria-label={cerigaTranslate('interface.text_d456fc75664472cc')} onClick={() => setShowList(true)}><ArrowLeft size={16} /></button><div><h2>{selected ? cerigaTranslate('interface.text_3f17e6f237319bf9') : cerigaTranslate('interface.text_1d432f58690c2b4a')}</h2><p>{selected ? text('supportHelp') : text('searchSupport')}</p></div></header>
  {selected ? <>
@@ -307,7 +304,7 @@ export function ManufacturerMessagesView() {
  {(!historyReady || historyLoading) && !messages.length && !historyError ? <div role="status" className="messages-history-empty">{cerigaTranslate('interface.text_5eb1e4a3be4147b4')}</div> : !messages.length && !historyError ? <div className="messages-history-empty"><h3>{cerigaTranslate('interface.text_d65c56ee7cad8ec5')}</h3><p>{cerigaTranslate('interface.text_d4296e9647106805')}</p></div> : messages.map((message, index) => {
                 const own = message.sender_user_id === user?.id,
                   separator = index === 0 || dayKey(messages[index - 1].created_at) !== dayKey(message.created_at);
-                return <div key={message.id} className="messages-entry">{separator && <div className="messages-day"><span>{cerigaTranslateLabel(dayLabel(message.created_at))}</span></div>}<div className={`messages-message ${own ? 'messages-message-own' : 'messages-message-received'}`}><div className="messages-message-meta"><span className="messages-author">{own ? cerigaTranslate('interface.text_08b041935798fbf6') : message.sender === 'admin' ? cerigaTranslate('interface.text_49c6fd48ec76ae54') : cerigaTranslate('interface.text_8062dbb50d1094a8')}</span><span aria-hidden> · </span><time dateTime={message.created_at} title={new Date(message.created_at).toLocaleString(cerigaLocale())}>{time(message.created_at)}{own && <Check size={10} aria-label={cerigaTranslate('interface.text_b5c120b316c237a0')} />}</time></div><div className={`messages-bubble ${own ? 'messages-own' : 'messages-received'}`}>{message.body && <p>{message.body}</p>}{message.attachments.map((file, i) => file.kind === 'image' ? <MessageImagePreview appearance="light" className="messages-saved-file" key={i} url={file.url} name={file.name}><span>{file.name}<small>{bytes(file.size)} · {text('preview')} ↗</small></span></MessageImagePreview> : <a className="messages-saved-file" key={i} href={file.url} target="_blank" rel="noopener noreferrer"><span>{file.name}<small>{bytes(file.size)} · {text('openFile')} ↗</small></span></a>)}</div></div></div>;
+                return <div key={message.id} className="messages-entry">{separator && <div className="messages-day"><span>{cerigaTranslateLabel(dayLabel(message.created_at))}</span></div>}<div className={`messages-message ${own ? 'messages-message-own' : 'messages-message-received'}`}><div className="messages-message-meta"><span className="messages-author">{own ? cerigaTranslate('interface.text_08b041935798fbf6') : message.sender === 'admin' ? cerigaTranslate('interface.text_49c6fd48ec76ae54') : cerigaTranslate('interface.text_8062dbb50d1094a8')}</span><span aria-hidden> · </span><time dateTime={message.created_at} title={new Date(message.created_at).toLocaleString(cerigaLocale())}>{chatTimestamp(message.created_at)}{own && <Check size={10} aria-label={cerigaTranslate('interface.text_b5c120b316c237a0')} />}</time>{message.edited_at && !message.deleted_at && <span className="chat-edited-marker">{cerigaTranslate('chatTools.edited')}</span>}{own && !message.deleted_at && <ChatMessageActions id={message.id} body={message.body} expected={message.edited_at || message.created_at} onChanged={refresh} />}</div><div className={`messages-bubble ${own ? 'messages-own' : 'messages-received'}`}>{message.deleted_at ? <p className="chat-deleted-message">{cerigaTranslate('chatTools.deleted')}</p> : message.body && <p>{message.body}</p>}{message.order_id && !message.deleted_at && <ChatOrderReference id={message.order_id} phase={message.order_phase} />}{message.attachments.map((file, i) => file.kind === 'image' ? <MessageImagePreview appearance="light" className="messages-saved-file" key={i} url={file.url} name={file.name}><span>{file.name}<small>{bytes(file.size)} · {text('preview')} ↗</small></span></MessageImagePreview> : <a className="messages-saved-file" key={i} href={file.url} target="_blank" rel="noopener noreferrer"><span>{file.name}<small>{bytes(file.size)} · {text('openFile')} ↗</small></span></a>)}</div></div></div>;
               })}<div ref={bottom} />
  </div>
  {unseen && <button type="button" className="messages-new" onClick={() => {
@@ -338,17 +335,18 @@ export function ManufacturerMessagesView() {
                   void send();
                 }
               }} />
+ {order && <div className="chat-pending-order"><ChatOrderReference id={order.id} phase={order.phase} pending /><button type="button" disabled={sending} aria-label={cerigaTranslate('chatTools.removeOrder')} onClick={() => setOrder(null)}><X size={14} /></button></div>}
  {attachments.length > 0 && <div className="messages-draft-files">{attachments.map((file, i) => <div key={file.url}>{file.kind === 'image' ? <MessageImagePreview appearance="light" url={file.url} name={file.name} className="messages-draft-preview"><span>{file.name}<small>{bytes(file.size)}</small></span></MessageImagePreview> : <span>{file.name}<small>{bytes(file.size)}</small></span>}<button type="button" disabled={sending} aria-label={cerigaTranslate('interface.text_e224cf245aada55a', {
                     value0: file.name
                   })} onClick={() => {
                     URL.revokeObjectURL(file.url);
                     setAttachments(previous => previous.filter((_, index) => index !== i));
                   }}><X size={13} /></button></div>)}</div>}
- <div className="messages-composer-footer"><input ref={input} type="file" multiple aria-label={cerigaTranslate('messages.attachment')} className="sr-only" disabled={sending || !historyReady} onChange={event => {
+ <div className="messages-composer-footer"><input ref={input} type="file" hidden multiple aria-label={cerigaTranslate('messages.attachment')} className="sr-only" disabled={sending || !historyReady} onChange={event => {
                   const files = Array.from(event.target.files || []);
                   event.target.value = '';
                   attach(files);
-                }} /><button className="messages-attach" type="button" disabled={sending || !historyReady || !!historyError || !!listError} onClick={() => input.current?.click()}>{cerigaTranslate('messages.attachment')}</button><span className="messages-size-note">{text('fileLimit')}</span><details className="messages-shortcuts"><summary aria-label={text('shortcuts')}>?</summary><p>{cerigaTranslate('interface.text_7134f1a6e8ad7c57')}</p></details><button className="messages-primary messages-send" disabled={sending || !historyReady || !!historyError || !!listError || !draft.trim() && !attachments.length}><span>{sending ? cerigaTranslate('authentication.sending') : cerigaTranslate('interface.text_f6f4688ff23d50c6')}</span></button></div>
+                }} /><ChatAddMenu key={scope + active} threadId={active} disabled={sending || !historyReady || !!historyError || !!listError} canAttachOrder={access?.permissions.includes('view_orders')} onFiles={attach} onOrder={setOrder} /><span className="messages-size-note">{text('fileLimit')}</span><details className="messages-shortcuts"><summary aria-label={text('shortcuts')}>?</summary><p>{cerigaTranslate('interface.text_7134f1a6e8ad7c57')}</p></details><button className="messages-primary messages-send" disabled={sending || !historyReady || !!historyError || !!listError || !draft.trim() && !attachments.length && !order}><span>{sending ? cerigaTranslate('authentication.sending') : cerigaTranslate('interface.text_f6f4688ff23d50c6')}</span></button></div>
  </form>
  </> : <div className="messages-blank"><h2>{loading ? cerigaTranslate('interface.text_1eec1dfc13a43e8f') : search.trim() ? text('chooseConversation') : cerigaTranslate('interface.text_49d804d0d73c8338')}</h2><p>{listError ? cerigaTranslate('interface.text_cc63314fd37d1b50') : search.trim() ? text('clearToReturn') : cerigaTranslate('interface.text_02fd2533bd8d59b4')}</p>{!loading && !listError && !visibleThreads.length && !search.trim() && <button className="messages-primary" disabled={creating} onClick={() => void create()}>{creating ? cerigaTranslate('interface.text_12a7ad1d379e91a6') : cerigaTranslate('interface.text_258150cb3ee4ce73')}</button>}</div>}
  </section></div></>}

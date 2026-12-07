@@ -1,15 +1,11 @@
+import { HistorySpecification, HistorySpecificationValue } from './HistorySpecification';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { teamRpc } from '../../lib/factoryTeam';
-import { clientLink, compareHistory, displaySpecification, historyDate, orderLink, orderReference, runLabels, specificationFields, stageLabels, useFactoryHistory, type OrderHistory } from '../../lib/factoryOrderHistory';
+import { clientLink, compareHistory, historyDate, orderLink, orderReference, runLabels, stageLabels, useFactoryHistory, type OrderHistory } from '../../lib/factoryOrderHistory';
 import './factory-order-history.css';
 
-function SpecificationList({ specification }: { specification: Record<string, unknown> }) {
-  useCerigaTranslation();
-
-  return <dl className="history-specs">{specificationFields.filter(([key]) => specification[key] != null).map(([key,label]) => <div key={key} className="contents"><dt>{cerigaTranslateLabel(label)}</dt><dd>{displaySpecification(specification[key])}</dd></div>)}</dl>;
-}
 
 function HistoryDetails({ history, quotation, view = 'all' }: { history: OrderHistory; quotation: boolean; view?: 'all' | 'identity' | 'history' }) {
   useCerigaTranslation();
@@ -57,27 +53,27 @@ function HistoryDetails({ history, quotation, view = 'all' }: { history: OrderHi
     {view !== 'identity' && <>
     {(!quotation || relatedOrders.length > 0 || previousSpecification) && <details className={quotation ? 'quote-disclosure' : 'history-panel'} open={!quotation && Boolean(previousSpecification) || undefined}>
       <summary>{quotation ? cerigaTranslate("interface.text_a621b6167449908a") : cerigaTranslate("interface.text_e8197e4b3e3ca4b0")}</summary>
-      <div className="history-detail-grid">
+      <div className="history-detail-grid history-product-layout">
         <section>{!quotation && <h3>{cerigaTranslate("interface.text_7fca70a1801fbbd0")}</h3>}<Link className="text-xs" to={clientLink(order.customer_code) + '?product=' + encodeURIComponent(order.product_reference)}>{cerigaTranslate("interface.text_fd2b9f7bc3c206c7")}</Link><ol className="history-timeline">{relatedOrders.map(item => <li key={item.order_id}>
           <Link to={orderLink(item.order_id)}>{orderReference(item.order_id)}</Link> · {cerigaTranslateLabel(runLabels[item.run_type])} · {historyDate(item.created_at)}
           <p>{[item.units && cerigaTranslate("interface.text_44b3c2a4a47289c6",{value0:(item.units)}), item.approved && cerigaTranslate("interface.text_c0ed79cd89c6a21f"), stageLabels[item.stage ?? ''] || item.order_group].filter(Boolean).join(' · ')}</p>
         </li>)}</ol></section>
         {!quotation && <section><h3>{order.approved ? cerigaTranslate("interface.text_9d622942d935c70c") : cerigaTranslate("interface.text_3859410e7dfec6b3")}</h3>
           <p>{cerigaTranslate("interface.text_dd167905de0defca")}{" "}{history.version} · {historyDate(history.capturedAt)}</p>
-          <SpecificationList specification={specification}/>
+          <HistorySpecification specification={specification}/>
         </section>}
       </div>
       {previousSpecification && <section className="history-comparison">
         <h3>{cerigaTranslate("interface.text_29a00ce28ede060b")}</h3><p>{order.previous_order && <Link to={orderLink(order.previous_order)}>{orderReference(order.previous_order)}</Link>}{" "}{cerigaTranslate("interface.text_9b32b1212f48ee1f")}{" "}{history.previousVersion}</p>
         {visibleComparisons.length > 0 && <div className="history-comparison-scroll"><table><thead><tr><th>{cerigaTranslate("interface.text_397324160ebbc766")}</th><th>{cerigaTranslate("common.previous")}</th><th>{cerigaTranslate("interface.text_e0d1b68224bf0b31")}</th><th>{cerigaTranslate("interface.text_6e7d50e84f4731ef")}</th></tr></thead><tbody>
-          {visibleComparisons.map(row => <tr key={row.key}><th scope="row">{cerigaTranslateLabel(row.label)}</th><td>{displaySpecification(row.before)}</td><td>{displaySpecification(row.after)}</td><td data-change={row.status}>{cerigaTranslateLabel(row.status)}</td></tr>)}
+          {visibleComparisons.map(row => <tr key={row.key}><th scope="row">{cerigaTranslateLabel(row.label)}</th><td><HistorySpecificationValue value={row.before} field={row.key}/></td><td><HistorySpecificationValue value={row.after} field={row.key}/></td><td data-change={row.status}>{cerigaTranslateLabel(row.status)}</td></tr>)}
         </tbody></table></div>}
-        {review.length > 0 && <details className="mt-3"><summary>{review.length}{" "}{cerigaTranslate("interface.text_7892f408fc1359b3")}</summary><ul className="history-timeline">{review.map(item => <li key={item.key}>{cerigaTranslateLabel(item.label)} · {displaySpecification(item.before)} → {displaySpecification(item.after)}</li>)}</ul></details>}
+        {review.length > 0 && <details className="mt-3"><summary>{review.length}{" "}{cerigaTranslate("interface.text_7892f408fc1359b3")}</summary><ul className="history-timeline">{review.map(item => <li key={item.key}>{cerigaTranslateLabel(item.label)} · <HistorySpecificationValue value={item.before} field={item.key}/> → <HistorySpecificationValue value={item.after} field={item.key}/></li>)}</ul></details>}
       </section>}
     </details>}
     {!quotation && history.versions.length > 1 && <details className="history-panel"><summary>{cerigaTranslate("interface.text_981d7e43340ae9a1")}</summary>
       {history.versions.map(version => <details key={version.version} className="mt-3 border-t border-black/10 pt-2">
-        <summary>{cerigaTranslate("interface.text_dd167905de0defca")}{" "}{version.version} · {historyDate(version.capturedAt)}</summary><SpecificationList specification={version.specification}/>
+        <summary>{cerigaTranslate("interface.text_dd167905de0defca")}{" "}{version.version} · {historyDate(version.capturedAt)}</summary><HistorySpecification specification={version.specification}/>
       </details>)}
     </details>}
     {(!quotation || history.productionNotes.length > 0 || history.quality.length > 0) && <details className={quotation ? 'quote-disclosure' : 'history-panel'}><summary>{cerigaTranslate("interface.text_771fa0be75713cbe")}</summary>

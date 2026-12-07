@@ -217,6 +217,12 @@ export type ChatAttachment = {
 export type ChatMessage = {
   id: string;
   from: 'ceriga' | 'contact';
+  createdAt?: string;
+  senderUserId?: string | null;
+  editedAt?: string | null;
+  deletedAt?: string | null;
+  orderId?: string | null;
+  orderPhase?: 'quotation' | 'production' | null;
   text: string;
   at: string;
   attachments?: ChatAttachment[];

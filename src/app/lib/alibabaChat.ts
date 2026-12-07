@@ -88,6 +88,7 @@ export async function sendAlibabaMessage(input: {
     id: data.message.id,
     from: 'ceriga',
     text: data.message.text,
+    createdAt: data.message.at,
     at,
   };
 }

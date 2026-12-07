@@ -1,3 +1,4 @@
+import { builderProductionCapabilities } from './manufacturerBuilderCapabilities';
 /**
  * Structured types and constants for Ceriga Manufacturer Onboarding,
  * Automated Order Matching, Portfolio, and Factory Verification.
@@ -84,16 +85,16 @@ export type GarmentDetail = {
 };
 
 export const GARMENT_STYLE_PRESETS: Record<GarmentCategory, string[]> = {
-  Hoodies: ['Pullover', 'Full zip', 'Oversized', 'Boxy fit', 'Cropped', 'Heavyweight', 'Lightweight', 'Custom cut-and-sew'],
-  'T-shirts': ['Relaxed fit', 'Crewneck', 'Oversized', 'Boxy fit', 'Drop shoulder', 'Slim fit', 'Long sleeve', 'Heavyweight', 'Raw cut hem'],
-  Sweatshirts: ['Crewneck', 'Raglan sleeve', 'Oversized', 'Drop shoulder', 'Heavyweight', 'Cropped'],
-  Joggers: ['Tapered', 'Baggy/relaxed', 'Cuffed ankle', 'Open hem', 'Cargo pockets', 'Heavyweight fleece'],
+  Hoodies: ['Pullover', 'Full zip', 'Cropped', 'Heavyweight', 'Lightweight', 'Custom cut-and-sew'],
+  'T-shirts': ['Crewneck', 'Drop shoulder', 'Long sleeve', 'Heavyweight', 'Raw cut hem'],
+  Sweatshirts: ['Crewneck', 'Raglan sleeve', 'Drop shoulder', 'Heavyweight', 'Cropped'],
+  Joggers: ['Tapered', 'Cuffed ankle', 'Open hem', 'Cargo pockets', 'Heavyweight fleece'],
   Tracksuits: ['Matching 2-piece', 'Zip jacket + pant', 'Velour / nylon tracksuit', 'Reflective piping'],
-  'Zip-up hoodies': ['Full-zip front', 'Double zip', 'Oversized fit', 'Heavyweight fleece', 'Thermal lined'],
+  'Zip-up hoodies': ['Full-zip front', 'Double zip', 'Heavyweight fleece', 'Thermal lined'],
   'Polo shirts': ['Classic piqué', 'Knit polo', 'Zip neck', 'Button collar', 'Oversized collar'],
   Shorts: ['Sweatshorts', 'Mesh basketball shorts', 'Cargo shorts', 'Nylon swim shorts', 'Raw hem'],
   Jackets: ['Coach jacket', 'Bomber', 'Varsity jacket', 'Denim jacket', 'Workwear jacket'],
-  Jeans: ['Straight leg', 'Baggy fit', 'Flared', 'Raw denim', 'Distressed denim'],
+  Jeans: ['Straight leg', 'Flared', 'Raw denim', 'Distressed denim'],
   Trousers: ['Chino', 'Pleated dress trouser', 'Workwear double-knee', 'Wide leg', 'Cargo'],
   Shirts: ['Oxford button-down', 'Flannel shirt', 'Bowling / camp collar', 'Overshirt'],
   Dresses: ['T-shirt dress', 'Slip dress', 'Bodycon', 'Maxi dress', 'Sweatshirt dress'],
@@ -144,6 +145,7 @@ export const CAPABILITY_GROUPS: {
     title: 'A. Printing',
     description: 'Screen print, DTG, transfer and specialised textile printing',
     items: [
+      ...builderProductionCapabilities.printing,
       'Screen printing',
       'DTG (Direct to Garment)',
       'DTF (Direct to Film)',
@@ -175,6 +177,7 @@ export const CAPABILITY_GROUPS: {
     title: 'C. Washing & Dyeing',
     description: 'Garment dyeing, acid wash, stone wash and vintage treatments',
     items: [
+      ...builderProductionCapabilities.washing,
       'Acid wash',
       'Stone wash',
       'Enzyme wash',
@@ -205,6 +208,7 @@ export const CAPABILITY_GROUPS: {
     title: 'E. Construction',
     description: 'Pattern development, cutting, sewing and sample sampling',
     items: [
+      ...builderProductionCapabilities.construction,
       'Cut and sew',
       'Pattern making',
       'Pattern grading',
@@ -220,6 +224,7 @@ export const CAPABILITY_GROUPS: {
     title: 'F. Branding & Packaging',
     description: 'Labels, tags, polybags, and retail-ready packaging',
     items: [
+      ...builderProductionCapabilities.branding,
       'Woven labels',
       'Printed neck labels',
       'Care labels',
@@ -346,6 +351,8 @@ export type FactoryVerificationData = {
 
 /** Comprehensive Onboarding Profile Shape */
 export type CompleteManufacturerProfile = {
+  /** Versioned UI progress; legacy seven-step fields remain backward compatible. */
+  onboardingSetup?: import('./manufacturerOnboardingSetup').OnboardingSetup;
   userId: string;
   // Step 1: Profile
   factoryName: string;

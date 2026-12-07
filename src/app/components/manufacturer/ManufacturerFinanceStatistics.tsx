@@ -10,12 +10,14 @@ export function ManufacturerFinanceStatistics({
   days,
   garment,
   type,
+  unverifiedReleases,
   refreshKey = 0
 }: {
   days: number;
   garment: string;
   type: string;
   refreshKey?: number;
+  unverifiedReleases?:number;
 }) {
   useCerigaTranslation();
   const {
@@ -156,7 +158,7 @@ export function ManufacturerFinanceStatistics({
   return <div className="fs-finance-dashboard">
  {error && <div role="alert" className="fs-error"><span>{text('failed')}{data && <small>{text('stale')}</small>}</span><button onClick={() => setTick(v => v + 1)} disabled={busy}>{text('retry')}</button></div>}
  {!data || !selected ? <p className="fs-loading" role="status">{error ? text('unavailable') : text('loading')}</p> : <>
- <div className="fs-finance-toolbar"><p className="fs-intro">{text('basis')}</p><label>{text('currency')}<select value={selected.currency} onChange={e => setCurrency(e.target.value)}>{data.summary.map(s => <option key={s.currency} value={s.currency}>{String(s.currency)}</option>)}</select></label></div>
+ <div className="fs-finance-toolbar"><p className="fs-intro">{text('basis')}{!!unverifiedReleases&&<> {t('statisticsActivity.unverified',{count:unverifiedReleases})}</>}</p><label>{text('currency')}<select value={selected.currency} onChange={e => setCurrency(e.target.value)}>{data.summary.map(s => <option key={s.currency} value={s.currency}>{String(s.currency)}</option>)}</select></label></div>
  <div className="fs-kpis">{card('orderValue', money(selected.orderValueCents, selected.currency), text('confirmedCount', {
           count: selected.confirmedOrders
         }))}{card('received', data.payoutsConfigured ? money(selected.receivedCents, selected.currency) : text('notConnected'), data.payoutsConfigured ? text('receivedNote') : text('providerMissing'))}{card('pending', data.payoutsConfigured ? money(selected.pendingCents, selected.currency) : text('notConnected'), selected.nextPayoutDate ? text('nextDate', {

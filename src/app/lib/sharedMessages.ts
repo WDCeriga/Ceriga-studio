@@ -4,7 +4,7 @@ import type { ChatAttachment } from '../data/superadminMock';
 
 export type MessageContact = { id: string; name: string; role: string };
 export type SharedThread = { id: string; participant_user_id: string; recipient_user_id: string | null; subject: string; last_message: string; last_message_at: string };
-export type SharedMessage = { id: string; sender: string; sender_user_id: string | null; body: string; created_at: string; attachments: ChatAttachment[] };
+export type SharedMessage = { id: string; sender: string; sender_user_id: string | null; body: string; created_at: string; attachments: ChatAttachment[]; order_id?: string | null; order_phase?: 'quotation' | 'production' | null; edited_at?: string | null; deleted_at?: string | null };
 export async function messageContacts(): Promise<MessageContact[]> {
   const { data, error } = await getSupabase().rpc('chat_contacts');
   if (error) throw error;
@@ -42,12 +42,12 @@ export async function sharedMessages(threadId: string): Promise<SharedMessage[]>
   if (error) throw error;
   return Promise.all((data || []).map(async message => ({ ...message, attachments: await resolveChatAttachments(message.attachments || []) })));
 }
-export async function sendSharedMessage(threadId: string, body: string, attachments: ChatAttachment[] = []): Promise<void> {
-  if (!body.trim() && !attachments.length) return;
+export async function sendSharedMessage(threadId: string, body: string, attachments: ChatAttachment[] = [], orderId?: string): Promise<void> {
+  if (!body.trim() && !attachments.length && !orderId) return;
   const { data: { user }, error: authError } = await getSupabase().auth.getUser();
   if (authError || !user) throw new Error('Sign in to send messages');
   const savedAttachments = await persistChatAttachments(threadId, attachments);
-  const { error } = await getSupabase().from('admin_chat_messages').insert({ thread_id: threadId, sender: 'participant', sender_user_id: user.id, body: body.trim(), attachments: savedAttachments });
+  const { error } = await getSupabase().from('admin_chat_messages').insert({ thread_id: threadId, sender: 'participant', sender_user_id: user.id, body: body.trim(), attachments: savedAttachments, ...(orderId ? { order_id: orderId } : {}) });
   if (error) throw error;
 }
 export function subscribeChatUpdates(refresh: () => void): () => void {
@@ -59,4 +59,10 @@ export function subscribeChatUpdates(refresh: () => void): () => void {
   const onFocus = () => refresh();
   window.addEventListener('focus', onFocus);
   return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); void client.removeChannel(channel); };
+}
+
+export async function changeChatMessage(id: string, action: 'edit' | 'delete', expected: string, body?: string): Promise<void> {
+  const { data, error } = await getSupabase().rpc('change_chat_message', { p_message: id, p_action: action, p_body: body ?? null, p_expected: expected });
+  if (error) throw error;
+  if (data !== id) throw new Error('The message change was not confirmed. Please retry.');
 }
