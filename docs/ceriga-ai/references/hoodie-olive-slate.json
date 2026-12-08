@@ -1,0 +1,24 @@
+{
+  "id": "hoodie-olive-slate",
+  "product": "hd-001",
+  "photo": "docs/ceriga-ai/0967d0e11daf8ee335b6fce4fed6b0f8.jpg",
+  "prompt": "Recreate the hoodie in this photo (#1) as a complete product in Ceriga: the garment with all its colour-blocked panels, construction, trims, artwork, labels and packaging. Use every tool that fits this product. Don't ask me questions; make sensible production decisions and keep going until every section is done.",
+  "expect": {
+    "shoulder": "raglan",
+    "base": { "hue": [40, 95], "maxLightness": 0.55, "name": "olive body" },
+    "sleeves": { "hue": [195, 250], "name": "slate-blue sleeves" },
+    "lining": { "hue": [20, 60], "minLightness": 0.2, "name": "tan hood lining" },
+    "cuffs": { "maxLightness": 0.2, "name": "black cuff binding" },
+    "panels": [
+      { "surface": "base", "hue": [195, 250], "name": "curved slate side panels" },
+      { "surface": "sleeve", "hue": [40, 95], "name": "olive strip on each sleeve" }
+    ],
+    "pockets": { "variant": "welt", "count": 2 },
+    "zip": { "min": 1, "name": "diagonal neck zip" },
+    "hem": "adjustable",
+    "hemTrims": ["drawstring", "toggle"],
+    "labels": 2,
+    "packaging": true,
+    "artwork": 1
+  }
+}

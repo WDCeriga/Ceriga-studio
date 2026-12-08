@@ -1,6 +1,7 @@
 import { loadEnv, type Plugin } from 'vite'
 import { appendFile, mkdir } from 'node:fs/promises'
 import { assistantModelConfig, type AssistantModelConfig } from '../shared/assistant/models.ts'
+import approvedLessons from '../shared/assistant/approved-lessons.json' with { type: 'json' }
 import { AssistantRequestError, generateAssistantImage, sanitiseTurn, streamAssistantStep } from '../shared/assistant/server.ts'
 
 /**
@@ -37,7 +38,7 @@ export function assistantDevPlugin(): Plugin {
         const send = (status: number, body: unknown) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)) }
         const action = (req.url ?? '').replace(/^\/+|\?.*$/g, '')
         try {
-          if (req.method === 'GET' && action === 'status') return send(200, { ai: Boolean(config), model: config?.chatModel ?? null })
+          if (req.method === 'GET' && action === 'status') return send(200, { ai: Boolean(config), model: config?.chatModel ?? null, lessons: (approvedLessons as unknown[]).length })
           if (req.method !== 'POST') return send(405, { error: 'Use POST.' })
           if (!config) return send(503, { error: 'Ceriga AI is not set up. Add OPENAI_API_KEY to .env and restart the dev server.' })
           const body = await readJson(req)

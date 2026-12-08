@@ -16,7 +16,7 @@ import type { AssistantAdapter, BatchHandle, ToolEnv, ToolOutcome } from './type
  * runs any tool calls through the Builder adapter (validated against the shared registry), and sends results back.
  * All edits from one reply form one batch: kept as one undo step, or rolled back completely on failure or Stop.
  */
-export type ActionItem = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'declined' | 'waiting'; detail?: string };
+export type ActionItem = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'declined' | 'waiting'; detail?: string; tool?: string };
 /** A tappable option. `send` is the request it makes (e.g. "Apply heavyweight fleece to the whole hoodie"). */
 export type ChoiceOption = { label: string; detail?: string; send?: string; swatch?: string; palette?: { hex: string; role: string; share?: number }[]; fabric?: string; font?: string; sample?: string };
 
@@ -37,6 +37,8 @@ export type Approval = { messageId: string; title: string; detail: string; resol
 
 /** Matching a reference takes several build-look-correct rounds. */
 const MAX_STEPS = 28;
+/** The server accepts 120 input items; fold older steps of a reply well before that. */
+const COMPACT_AT = 84, COMPACT_KEEP = 44;
 const HISTORY = 14;
 const STORE = 'ceriga.ai.v1:';
 const id = () => crypto.randomUUID().slice(0, 10);
@@ -150,7 +152,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     if (spec.name === 'check_production') { const issues = target.check(); return { ok: true, summary: issues.length ? `${issues.length} production note${issues.length === 1 ? '' : 's'}` : 'No production problems found', data: { issues, ready: !issues.some(issue => issue.level !== 'info') } }; }
 
     const actionId = id();
-    patch(messageId, message => ({ actions: [...(message.actions ?? []), { id: actionId, label: spec.label, status: spec.risk === 'confirm' ? 'waiting' : 'running' }] }));
+    patch(messageId, message => ({ actions: [...(message.actions ?? []), { id: actionId, label: spec.label, tool: name, status: spec.risk === 'confirm' ? 'waiting' : 'running' }] }));
     const finish = (status: ActionItem['status'], detail?: string) => patch(messageId, message => ({ actions: message.actions?.map(action => action.id === actionId ? { ...action, status, detail } : action) }));
     if (spec.risk === 'confirm') {
       const ok = await new Promise<boolean>(resolve => {
@@ -197,8 +199,30 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     const trace:AiTrace={id:reply.id,version:1,at:new Date().toISOString(),request:requestTopics(text),area:target.builder,tools:[],status:'running'};
     if(/\b(no[,. ]|instead|wrong|meant)\b/i.test(text)){const previous=[...base].reverse().find(message=>message.role==='assistant');if(previous)markTrace(previous.id,'correction',learningOwner);}
     let input = history(list), changed = false;
+    // Long replies (a full reference recreation can run 60+ tools) would pass the server's item limit and lose all
+    // the work. Older finished steps are folded into one short "already done" note; recent steps stay in full.
+    let headLength = input.length; let stepStarts: number[] = [];
+    const compact = () => {
+      if (input.length <= COMPACT_AT) return;
+      const cut = stepStarts.find(start => input.length - start <= COMPACT_KEEP);
+      if (!cut || cut <= headLength) return;
+      const removed = input.slice(headLength, cut) as { type?: string; call_id?: string; name?: string; arguments?: string; output?: unknown }[];
+      const outputs = new Map(removed.filter(item => item.type === 'function_call_output').map(item => [item.call_id, item.output]));
+      const lines = removed.filter(item => item.type === 'function_call').map(call => {
+        const out = outputs.get(call.call_id);
+        let result = 'viewed';
+        if (typeof out === 'string') { try { const r = JSON.parse(out) as { ok?: boolean; summary?: string; error?: string }; result = r.ok === false ? `FAILED: ${r.error ?? ''}` : r.summary ?? 'ok'; } catch { result = 'ok'; } }
+        return `- ${call.name}(${String(call.arguments ?? '').slice(0, 140)}) → ${String(result).slice(0, 140)}`;
+      });
+      const note = { role: 'user', content: `[Earlier in this same reply you already ran these tools; they are applied. Do not repeat them. Read the design state if you need current ids.]\n${lines.join('\n')}`.slice(0, 38_000) };
+      input = [...input.slice(0, headLength), note, ...input.slice(cut)];
+      const shift = cut - headLength - 1;
+      stepStarts = stepStarts.filter(start => start > cut).map(start => start - shift);
+      headLength += 1;
+    };
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
+        compact();
         const calls: { call_id: string; name: string; arguments: string }[] = [];
         let output: unknown[] = [], failure: { message: string } | null = null;
         await runStep({ builder: target.builder, scope: target.scope, input, context: contextFor(target) }, event => {
@@ -210,6 +234,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
         if (controller.signal.aborted) throw new DOMException('Stopped', 'AbortError');
         if (failure) throw new Error((failure as { message: string }).message);
         if (!calls.length) break;
+        stepStarts.push(input.length);
         input = [...input, ...output];
         for (const call of calls) {
           const outcome = await runTool(target, reply.id, call.name, call.arguments, controller.signal, state);
@@ -240,9 +265,15 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
       patch(reply.id, message => ({ state: 'done', text: message.text.trim() || (changed ? 'Done.' : ''), ...(handle && changed ? { batch: 'applied' as const } : {}) }));
     } catch (error) {
       const stopped = (error as Error)?.name === 'AbortError';
-      if (state.batchOpen) target.rollbackBatch();
+      // A failure partway through keeps what was already applied (one Undo still reverses it all);
+      // only Stop and undo throws the reply's changes away.
+      let kept = false;
+      if (state.batchOpen) {
+        if (!stopped && changed) { const handle = target.commitBatch(); if (handle) { batches.current.set(reply.id, handle); kept = true; } }
+        else target.rollbackBatch();
+      }
       patch(reply.id, message => ({ state: stopped ? 'stopped' : 'error', error: stopped ? undefined : (error as Error)?.message || 'Something went wrong.',
-        ...(state.batchOpen && changed ? { batch: 'rolled-back' as const } : {}),
+        ...(kept ? { batch: 'applied' as const } : state.batchOpen && changed ? { batch: 'rolled-back' as const } : {}),
         actions: message.actions?.map(action => action.status === 'running' || action.status === 'waiting' ? { ...action, status: 'failed' as const } : action) }));
     } finally {
       trace.status=controller.signal.aborted?'stopped':state.batchOpen&&!batches.current.has(reply.id)?'no-commit':'completed';void saveAiTrace(trace,learningOwner);

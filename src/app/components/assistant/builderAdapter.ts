@@ -240,7 +240,18 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           }
           case 'edit_panel_seam': {
             if(!g.panelling)return fail('Panelling is not available for this garment.');
-            return ok('Updated the editable native panel seam',g.panelling({...a,action:'edit'}));
+            type PanelRead={panels?:{id:string;parent?:string}[]};
+            const before=new Set(((live().garment.panelling?.({action:'read'}) as PanelRead)?.panels??[]).map(p=>p.id));
+            const seam=g.panelling({...a,action:'edit'}) as {id:string;surface:string};
+            // The garment re-splits its panels after a render. Wait for that, then return the panels this seam
+            // created so they can be coloured straight away with set_part_colour.
+            for(let attempt=0;attempt<24;attempt++){
+              await new Promise(resolve=>setTimeout(resolve,250));
+              const panels=((live().garment.panelling?.({action:'read'}) as PanelRead)?.panels??[]);
+              const fresh=panels.filter(p=>!before.has(p.id));
+              if(fresh.length)return ok('Updated the editable native panel seam',{...seam,new_panels:fresh,panels_on_surface:panels.filter(p=>p.parent===seam.surface),next:'Colour each new panel with set_part_colour using its id.'});
+            }
+            return ok('Updated the editable native panel seam',{...seam,next:'Read get_panelling for the resulting panel ids, then colour them with set_part_colour.'});
           }
           case 'set_garment_colour': g.setGarmentColour(a.colour, a.name); return ok(`Garment colour set to ${a.name ? `${a.name} (${a.colour})` : a.colour}`);
           case 'set_part_colour': {

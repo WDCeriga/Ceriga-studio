@@ -1,1 +1,40 @@
-[]
+[
+  {
+    "id": "auto-zip-first-try",
+    "version": 1,
+    "status": "approved",
+    "rule": "Before placing a zip with native coordinates, take both ends from inside the base outline returned by get_panelling (at least 30 units in from the edge). A zip that starts at the hood opening starts on the body just below the hood seam, not on the hood.",
+    "areas": [
+      "garment"
+    ],
+    "topics": [
+      "zip",
+      "trims",
+      "construction",
+      "zipper"
+    ],
+    "evidence": [
+      "hoodie-olive-slate: failed zip-first-try at mean score 0.800"
+    ],
+    "date": "2026-12-08"
+  },
+  {
+    "id": "auto-packaging-chosen",
+    "version": 1,
+    "status": "approved",
+    "rule": "A complete product includes packaging even when the photo shows none: pick a template with set_packaging_type that suits the garment (a folded fleece ships in a polybag or mailer), not only notes.",
+    "areas": [
+      "packaging",
+      "garment"
+    ],
+    "topics": [
+      "packaging",
+      "complete",
+      "product"
+    ],
+    "evidence": [
+      "hoodie-olive-slate: failed packaging-chosen at mean score 0.825"
+    ],
+    "date": "2026-12-08"
+  }
+]

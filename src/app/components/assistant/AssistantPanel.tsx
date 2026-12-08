@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowUp, Check, CircleAlert, ImageUp, Loader2, Maximize2, Minimize2, Paperclip, RotateCcw, Square, SquarePen, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, ImageUp, Loader2, Maximize2, Minimize2, Paperclip, RotateCcw, Square, SquarePen, X } from 'lucide-react';
 import { WoolMark } from './WoolMark';
 import { ReplyText } from './ReplyText';
 import { ChoiceVisual, hasVisual } from './ChoiceVisual';
 import { useBrandKit } from '../../lib/brandKit';
 import { assistantRoute, ATTACH_ACCEPT, readAttachment, type Attachment } from './transport';
-import { useAssistant, type ChatMessage, type ChoiceOption } from './useAssistant';
+import { useAssistant, type ActionItem, type ChatMessage, type ChoiceOption } from './useAssistant';
+import { TOOL_BY_NAME } from '../../../../shared/assistant/tools';
 import type { AssistantAdapter } from './types';
 import type { CustomPart } from './builderAdapter';
 import './assistant.css';
@@ -184,18 +185,48 @@ function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick,
   </div>;
   const streaming = message.state === 'streaming';
   return <div className="cai-reply">
-    {!!message.actions?.length && <ul className="cai-actions">{message.actions.map(action => <li key={action.id} data-status={action.status}>
-      {action.status === 'running' ? <Loader2 size={13} className="cai-spin" /> : action.status === 'done' ? <Check size={13} /> : action.status === 'waiting' ? <CircleAlert size={13} /> : <X size={13} />}
-      <span>{action.status === 'done' && action.detail ? action.detail : action.status === 'failed' && action.detail ? `${action.label}: ${action.detail}` : action.label}</span>
-    </li>)}</ul>}
+    {!!message.actions?.length && <ActionSummary actions={message.actions} working={streaming} />}
     {message.text && <ReplyText text={message.text} />}
     {!!message.previews?.length && <div className="cai-previews">{message.previews.map((item, index) => <figure key={index}><img src={item.src} alt={item.name} /><figcaption>{item.name}</figcaption></figure>)}</div>}
     {message.choices && message.state !== 'streaming' && <Choices choices={message.choices} busy={busy} onPick={onPick} onUpload={onUpload} />}
     {streaming && last && phase && <p className="cai-phase"><WoolMark size={15} busy />{phase}…</p>}
-    {message.state === 'error' && <p className="cai-error">{message.error}{message.batch === 'rolled-back' ? ' Your design is as it was before.' : ''} <button type="button" onClick={onRetry} disabled={busy}>Retry</button></p>}
+    {message.state === 'error' && <p className="cai-error">{message.error}{message.batch === 'rolled-back' ? ' Your design is as it was before.' : message.batch === 'applied' ? ' The changes made so far are kept.' : ''} <button type="button" onClick={onRetry} disabled={busy}>Retry</button></p>}
     {message.state === 'stopped' && <p className="cai-muted">Stopped.{message.batch === 'rolled-back' ? ' Changes from this reply were undone.' : ''}</p>}
-    {message.state === 'done' && message.batch === 'applied' && canUndo && <button type="button" className="cai-undo" onClick={onUndo} disabled={busy}><RotateCcw size={12} />Undo these changes</button>}
+    {(message.state === 'done' || message.state === 'error') && message.batch === 'applied' && canUndo && <button type="button" className="cai-undo" onClick={onUndo} disabled={busy}><RotateCcw size={12} />Undo these changes</button>}
     {(message.batch === 'undone' || message.batch === 'restored') && <p className="cai-muted">{message.batch === 'undone' ? 'Undone.' : 'Design restored to before this change.'}</p>}
+  </div>;
+}
+
+const ARTWORK_TOOLS = /^(create_text|create_shape|update_object|apply_effect|transform_objects|edit_artwork_structure|generate_artwork|place_object|place_reference_image|trace_artwork|align_objects|arrange_layer|delete_objects|replace_all_artwork|edit_surface_artwork|place_surface_image|apply_image_filter|create_pattern|update_pattern|add_distress|select_object)$/;
+const areaOf = (tool = '') => /label/.test(tool) ? 'Labels' : /packaging/.test(tool) ? 'Packaging' : ARTWORK_TOOLS.test(tool) ? 'Artwork' : 'Garment';
+/** Plain wording for a finished step: no internal words, no raw codes. */
+const plain = (action: ActionItem) => (action.detail ?? action.label).replace(/\bnative\s+/gi, '').replace(/\beditable\s+/gi, '').replace(/\s*\(library:[^)]*\)/i, '');
+
+/**
+ * What Ceriga AI did, without a wall of ticks: one live line while it works, then a single summary
+ * ("Made 24 changes · Garment, Labels") that opens to the full list. Reads and looks are not counted as changes.
+ */
+function ActionSummary({ actions, working }: { actions: ActionItem[]; working: boolean }) {
+  const [open, setOpen] = useState(false);
+  const changes = actions.filter(action => !action.tool || TOOL_BY_NAME.get(action.tool)?.risk !== 'read');
+  const done = changes.filter(action => action.status === 'done');
+  const missed = changes.filter(action => action.status === 'failed' || action.status === 'declined');
+  const current = [...actions].reverse().find(action => action.status === 'running' || action.status === 'waiting');
+  if (working && !open) return <p className="cai-live" aria-live="polite">
+    <Loader2 size={13} className="cai-spin" /><span>{current?.label ?? 'Working'}…</span>{done.length > 0 && <small>{done.length} {done.length === 1 ? 'change' : 'changes'} so far</small>}
+  </p>;
+  if (!done.length && !missed.length) return null;
+  const areas = [...new Set(done.map(action => areaOf(action.tool)))];
+  return <div className="cai-summary" data-open={open || undefined}>
+    <button type="button" className="cai-summary-head" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      <span>{done.length ? `Made ${done.length} ${done.length === 1 ? 'change' : 'changes'}` : 'No changes made'}</span>
+      {areas.length > 0 && <small>{areas.join(', ')}</small>}
+      {missed.length > 0 && <small className="cai-summary-miss">{missed.length} skipped</small>}
+      <ChevronDown size={13} aria-hidden="true" />
+    </button>
+    {open && <ul className="cai-summary-list">{changes.map(action => <li key={action.id} data-status={action.status}>
+      <span>{action.status === 'failed' ? `${action.label} (couldn’t be done)` : action.status === 'declined' ? `${action.label} (you said no)` : plain(action)}</span>
+    </li>)}</ul>}
   </div>;
 }
 

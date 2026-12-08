@@ -738,6 +738,9 @@ function BuilderContent() {
   const [showFront, setShowFront] = useState(true);
   const [labelCloseUpRequest,setLabelCloseUpRequest]=useState(0);
   const [garmentLabelSelectedId, setGarmentLabelSelectedId] = useState<string | null>(null);
+  // Ceriga AI reads this between consecutive edits of one reply, before React re-renders.
+  const garmentLabelSelectedRef = useRef<string | null>(null);
+  garmentLabelSelectedRef.current = garmentLabelSelectedId;
   const [garmentLabelTagView, setGarmentLabelTagView] = useState<'front' | 'back'>('front');
   const [legacyLabelEditing, setLegacyLabelEditing] = useState(false);
   const [surfaceTarget,setSurfaceTarget]=useState<{kind:'label';id:string}|{kind:'packaging';variation:string;panel:PackagingPanel}|null>(null);
@@ -5702,7 +5705,7 @@ function BuilderContent() {
         patternTargets:fabricParts.map(part=>part.id),
       },
       showSection:section=>{if(!studioAssetWorkspace.project)setRedesignSection(current=>current===section?current:section)},
-      labels:{read:()=>({labels:stateRef.current.garmentLabels??[],selectedId:garmentLabelSelectedId}),write:(labels,selectedId)=>{setState(prev=>({...prev,garmentLabels:labels}));if(selectedId!==undefined)setGarmentLabelSelectedId(selectedId)}},
+      labels:{read:()=>({labels:stateRef.current.garmentLabels??[],selectedId:garmentLabelSelectedRef.current}),write:(labels,selectedId)=>{setState(prev=>({...prev,garmentLabels:labels}));if(selectedId!==undefined){garmentLabelSelectedRef.current=selectedId;setGarmentLabelSelectedId(selectedId)}}},
       packaging:{read:()=>stateRef.current.packagingDesign??packagingValue,write:value=>changePackaging(value)},
       batch:{
         begin:label=>{
