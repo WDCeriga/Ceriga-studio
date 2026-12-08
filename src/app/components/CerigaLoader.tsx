@@ -1,7 +1,24 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import '../../styles/loader.css';
 
 const LETTERS = 'CERIGA'.split('');
+const MARK_FONT = '800 44px "Ceriga Mark"';
+const markFontReady = () => typeof document === 'undefined' || !document.fonts || document.fonts.check(MARK_FONT);
+
+/** The seam and needle are sized from the word, so they wait for the wordmark font: the wider fallback
+ *  would otherwise set where the needle starts, well left of the word. */
+function useMarkFont() {
+  const [ready, setReady] = useState(markFontReady);
+  useEffect(() => {
+    if (ready) return;
+    let live = true;
+    const done = () => { if (live) setReady(true); };
+    document.fonts.load(MARK_FONT).then(done, done);
+    const fallback = window.setTimeout(done, 3000);
+    return () => { live = false; window.clearTimeout(fallback); };
+  }, [ready]);
+  return ready;
+}
 
 type Variant = 'page' | 'overlay' | 'area' | 'inline';
 
@@ -25,6 +42,7 @@ export function CerigaLoader({
   delay?: number;
   className?: string;
 }) {
+  const fontReady = useMarkFont();
   const style = delay != null ? ({ '--cl-delay': `${delay}s` } as CSSProperties) : undefined;
   return (
     <div
@@ -42,6 +60,7 @@ export function CerigaLoader({
           ))}
           <span className="cl-dot" />
         </span>
+        {fontReady && <>
         {/* The seam: a running stitch of red thread, sewn in by the needle and tied off as the dot. */}
         <svg className="cl-seam" viewBox="0 0 160 4" preserveAspectRatio="none"><line x1="2" y1="2" x2="158" y2="2" vectorEffect="non-scaling-stroke" /></svg>
         <span className="cl-run">
@@ -54,6 +73,7 @@ export function CerigaLoader({
             </svg>
           </span>
         </span>
+        </>}
       </span>
       {label ? <p className="cl-label">{label}</p> : <span className="sr-only">Loading</span>}
     </div>

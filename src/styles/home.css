@@ -11,6 +11,46 @@
 
 .hm-welcome h1 { margin: 0; font: var(--cx-t-page); font-size: 24px; letter-spacing: -.025em; }
 .hm-welcome p { margin-top: 4px; font: var(--cx-t-desc); color: var(--cx-muted); }
+.hm-welcome { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.hm-welcome > div:first-child { min-width: 0; }
+
+/* Brand at a glance: logo, palette, type. */
+.hm-brand { display: flex; align-items: center; gap: 12px; flex: none; padding: 8px 10px 8px 8px; border-radius: var(--hm-r); background: var(--hm-cloud); color: var(--cx-ink); text-decoration: none; transition: background .15s var(--hm-ease); }
+.hm-brand:hover { background: var(--hm-stone); }
+.hm-brand:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--cx-ink); }
+.hm-brand-logo { width: 40px; height: 40px; border-radius: var(--hm-r-in); background: #fff; display: grid; place-items: center; overflow: hidden; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.06); font-size: 18px; line-height: 1; }
+.hm-brand-logo img { width: 78%; height: 78%; object-fit: contain; }
+.hm-brand[data-empty='true'] .hm-brand-logo { background: transparent; box-shadow: inset 0 0 0 1px rgba(0,0,0,.16); color: var(--cx-muted); }
+.hm-brand-meta { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hm-brand-meta b { font: var(--cx-t-meta); font-size: 12.5px; font-weight: 600; letter-spacing: -.01em; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-brand-dots { display: flex; }
+.hm-brand-dots i { width: 14px; height: 14px; border-radius: 50%; background: #e6e4df; box-shadow: 0 0 0 1.5px var(--hm-cloud), inset 0 0 0 1px rgba(0,0,0,.1); margin-left: -3px; transition: box-shadow .15s var(--hm-ease); }
+.hm-brand-dots i:first-child { margin-left: 0; }
+.hm-brand:hover .hm-brand-dots i { box-shadow: 0 0 0 1.5px var(--hm-stone), inset 0 0 0 1px rgba(0,0,0,.1); }
+.hm-brand[data-empty='true'] .hm-brand-dots i { background: transparent; box-shadow: inset 0 0 0 1px rgba(0,0,0,.16); margin-left: 3px; }
+.hm-brand[data-empty='true'] .hm-brand-dots i:first-child { margin-left: 0; }
+.hm-brand-aa { font-size: 22px; line-height: 1; letter-spacing: -.02em; padding: 0 4px 0 10px; border-left: 1px solid rgba(0,0,0,.08); }
+.hm-brand-go { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--cx-ink); box-shadow: 0 0 0 1px rgba(0,0,0,.06); transition: transform .15s var(--hm-ease); }
+.hm-brand:hover .hm-brand-go { transform: translateX(2px); }
+
+/* Motion: always gently alive. The palette ripples like swatches on a ring, a soft sheen passes over
+   the logo tile, and on hover the swatches fan out while the tile lifts. Each loop mostly rests. */
+.hm-brand-dots i { animation: hm-dot-wave 4.8s cubic-bezier(.45,0,.25,1) calc(var(--i, 0) * 160ms) infinite; transition: transform .28s var(--hm-ease), box-shadow .15s var(--hm-ease); }
+.hm-brand:hover .hm-brand-dots i { transform: translateX(calc(var(--i, 0) * 4px)); }
+@keyframes hm-dot-wave { 0%, 30%, 100% { translate: 0 0; } 14% { translate: 0 -3px; } }
+.hm-brand-logo { position: relative; transition: transform .28s var(--hm-ease), box-shadow .28s var(--hm-ease); }
+.hm-brand-logo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.75) 50%, transparent 65%); transform: translateX(-110%); animation: hm-sheen 6.4s ease-in-out 1.2s infinite; pointer-events: none; }
+.hm-brand[data-empty='true'] .hm-brand-logo::after { background: linear-gradient(105deg, transparent 35%, rgba(0,0,0,.05) 50%, transparent 65%); }
+@keyframes hm-sheen { 0% { transform: translateX(-110%); } 22%, 100% { transform: translateX(110%); } }
+.hm-brand:hover .hm-brand-logo { transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 3px 8px -2px rgba(0,0,0,.12); }
+.hm-brand-aa { transition: transform .28s var(--hm-ease); transform-origin: left center; }
+.hm-brand:hover .hm-brand-aa { transform: scale(1.06); }
+.hm-brand:active { transform: scale(.985); transition: transform .12s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .hm-brand-dots i, .hm-brand-logo::after { animation: none; }
+  .hm-brand-dots i, .hm-brand-logo, .hm-brand-aa, .hm-brand-go { transition: none; }
+  .hm-brand:hover .hm-brand-dots i, .hm-brand:hover .hm-brand-logo, .hm-brand:hover .hm-brand-aa, .hm-brand:hover .hm-brand-go { transform: none; }
+}
 
 .hm-sec { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-height: 24px; }
 .hm-sec h2 { font: var(--cx-t-section); font-weight: 600; font-size: 15px; letter-spacing: -.015em; }

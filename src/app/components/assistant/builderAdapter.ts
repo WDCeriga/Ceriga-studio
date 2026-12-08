@@ -1,0 +1,402 @@
+import {switchTagFace} from '../../data/garmentLabels';
+import {editNativeSurface,editNativeSurfaceStructure} from '../../lib/assistant/surfaceOps';
+import {artworkControls,editAdvancedArtwork,traceArtwork} from '../../lib/assistant/advancedArtworkOps';
+import {readLabelSurface,saveLabelSurface,readPackagingSurfaces,savePackagingSurface} from '../../lib/surfaceMigration';
+import {analyseReference,compareReferenceAnalyses} from './referenceAnalysis';
+import type { DesignElement } from '../builder/PrintStudioEditor';
+import type { GarmentLabel, LabelCategory, LABEL_PRESETS } from '../../data/garmentLabels';
+import type { PackagingState } from '../../data/packaging';
+import { FABRIC_LIBRARY } from '../../data/garmentFabrics';
+import * as art from '../../lib/assistant/artworkOps';
+import * as doc from '../../lib/assistant/labelPackagingOps';
+import { cropImage, imagePixels } from './transport';
+import { snapshotDesign } from './designSnapshot';
+import type { AssistantAdapter, BatchHandle, ProductionIssue, ToolOutcome } from './types';
+
+/**
+ * Ceriga AI adapter for the Builder page (Garment, Artwork, Labels and Packaging sections, and the Asset Studio canvas).
+ * The Builder supplies a host of its own operations; this file maps validated tool calls onto them.
+ */
+export type BuilderPage = 'Fit & Measurements' | 'Materials & Colour' | 'Construction' | 'Artwork & Graphics' | 'Labels & Branding' | 'Packaging'|'Order & quantities';
+/** Where each change lives, so the page follows what the AI changed. */
+const GARMENT_PAGE: Record<string, BuilderPage> = {
+  set_quantities:'Order & quantities',manage_colourways:'Materials & Colour', set_fit: 'Fit & Measurements', update_measurements: 'Fit & Measurements',
+  set_garment_colour: 'Materials & Colour', set_part_colour: 'Materials & Colour', set_fabric: 'Materials & Colour', set_wash: 'Materials & Colour', set_stitching_colour: 'Materials & Colour',
+  edit_detail:'Construction',remove_detail:'Construction',set_garment_option: 'Construction', draw_custom_part: 'Construction',
+};
+const AREA_PAGE: Record<string, BuilderPage> = { artwork: 'Artwork & Graphics', labels: 'Labels & Branding', packaging: 'Packaging' };
+export type CustomPart = 'sleeve' | 'neckline' | 'hood' | 'pocket' | 'button' | 'zip' | 'patch';
+export type GarmentOption = { key: string; label: string; current: string; choices: { id: string; label: string }[] };
+export type BuilderAssistantHost = {
+  /** Which Builder the user is in right now. */
+  builder: AssistantAdapter['builder'];
+  garment: {
+    name: string; type: string; fit?: string; fits: { id: string; name: string }[]; options: GarmentOption[];
+    parts: { id: string; label: string; role: string; group?: string }[];
+    partColours: Record<string, string>; primary: string; colourName?: string;
+    fabricDefault?: string; fabricAssignments: Record<string, string>;
+    measurements: { id: string; label: string; values: Record<string, string> }[]; baseSize: string; unit: string;
+    wash: { type: string; placement: string; intensity: number }; stitching?: string; notes: Record<string, string>;
+    quantities?:unknown;setQuantities?(args:Record<string,unknown>):unknown;
+    details?:unknown;detailCatalogue?:unknown;
+    editDetail?(args:Record<string,unknown>):unknown;
+    placeDetailImage?(id:string,dataUrl:string,name:string,signal:AbortSignal):Promise<unknown>;
+    panelling?(args:Record<string,unknown>):unknown;
+    detailGeometry?:unknown;
+    openDetails?():void;
+    controls?:unknown;
+    editControl?(name:string,args:Record<string,unknown>):unknown;
+    colourways?: {id:string;name:string;palette:Record<string,string>}[];
+    manageColourways?(action:'save'|'switch'|'compare',name?:string,id?:string):unknown;
+    setFit(fit: string): void; setOption(key: string, value: string): void; setGarmentColour(hex: string, name?: string): void;
+    setPartColour(part: string, hex: string, linked: boolean): void; setFabric(fabricId: string, part?: string): void;
+    setMeasurement(id: string, size: string, valueCm: number): void;
+    setWash(patch: { type: string; placement?: string; intensity?: number; colour?: string }): void;
+    setStitching(hex: string): void; addNote(section: string, text: string): void;
+    /** Runs Ceriga's photo-to-part drawing (the Construction page's custom upload) in the background and puts the part on the garment. */
+    drawPart(request: { part: CustomPart; image: string; detailType?: string; view?: 'front' | 'back' }, signal: AbortSignal, onProgress: (label: string) => void): Promise<{ preview: string; name: string; note?: string }>;
+  };
+  artwork: {
+    read(): { elements: DesignElement[]; selectedId: string | null; scene: art.ArtworkScene; kind: 'garment' | 'asset'; name?: string };
+    write(elements: DesignElement[], selectedId?: string | null): void;
+    select(id: string | null): void;
+    showSide(side: 'front' | 'back'): void;
+    patternTargets: string[];
+  };
+  /** Open a Builder page (a redesign section), e.g. "Materials & Colour" or "Labels & Branding". */
+  showSection?(section: BuilderPage): void;
+  labels: { read(): { labels: GarmentLabel[]; selectedId: string | null }; write(labels: GarmentLabel[], selectedId?: string | null): void };
+  packaging: { read(): PackagingState; write(state: PackagingState): void };
+  batch: { begin(label: string): void; commit(): BatchHandle | null; rollback(): void };
+};
+
+const TITLES = { garment: 'Garment Builder', artwork: 'Artwork Studio', labels: 'Labels', packaging: 'Packaging' } as const;
+const ok = (summary: string, data?: unknown): ToolOutcome => ({ ok: true, summary, data });
+const fail = (error: string): ToolOutcome => ({ ok: false, error });
+
+function suggestionsFor(host: BuilderAssistantHost): string[] {
+  const g = host.garment;
+  switch (host.builder) {
+    case 'garment': return [
+      `Make this ${g.name.toLowerCase()} a premium heavyweight piece`,
+      'Make it oversized and slightly cropped',
+      'Change the colour to washed charcoal',
+      'Which fabric suits this best?',
+    ];
+    case 'artwork': {
+      const { selectedId, elements } = host.artwork.read(), selected = elements.find(item => item.id === selectedId);
+      if (selected?.type === 'text') return ['Make this text bigger and bolder', 'Give this a vintage distressed look', 'Curve this text into an arch', 'Suggest a better font for this'];
+      if (selected?.type === 'image') return ['Remove the background', 'Turn this into a two-colour screen print', 'Add a halftone look', 'Make it smaller and centre it'];
+      return ['Create a vintage racing back graphic', 'Add my brand name on the left chest', 'Make a repeating pattern for the sleeves', 'Check this artwork for printing'];
+    }
+    case 'labels': return ['Design a minimalist woven neck label with my brand', 'Add a care label', 'Apply my Brand Kit to the labels', 'Check my labels before production'];
+    case 'packaging': return ['Design premium packaging for my streetwear brand', 'Use black and silver with a message inside the lid', 'Suggest the right size for a folded hoodie', 'Check the packaging artwork'];
+  }
+}
+
+export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | null }, builder: AssistantAdapter['builder'], projectKey: string, scope: AssistantAdapter['scope'] = [builder]): AssistantAdapter {
+  const live = () => {
+    if (!hostRef.current) throw new Error('The Builder is still loading.');
+    return hostRef.current;
+  };
+  const project = scope.length > 1;
+
+  /** One area's state. `lean` drops the long catalogues (fonts, shapes, fabrics…) for areas the user isn't looking at. */
+  function areaContext(h: BuilderAssistantHost, area: AssistantAdapter['builder'], full: boolean, lean: boolean): Record<string, unknown> {
+    const g = h.garment;
+    if (area === 'garment') return {
+      garment: g.name, garment_type: g.type, fit: g.fit, fits: g.fits.map(fit => fit.id),
+      colour: g.primary, colour_name: g.colourName, wash: g.wash.type !== 'none' ? g.wash : undefined, stitching_colour: g.stitching,
+      options: g.options.map(option => ({ key: option.key, label: option.label, current: option.current, ...(full || option.choices.length <= 8 ? { choices: option.choices } : { choices: option.choices.slice(0, 8), more: option.choices.length - 8 }) })),
+      parts: g.parts.map(part => ({ id: part.id, label: part.label, colour: g.partColours[part.id] ?? g.primary, ...(part.group ? { linked_group: part.group } : {}) })),
+      fabric: { garment: g.fabricDefault, by_part: Object.keys(g.fabricAssignments).length ? g.fabricAssignments : undefined, library: full ? FABRIC_LIBRARY.map(f => ({ id: f.id, name: f.name, composition: f.composition, gsm: f.gsm, category: f.category })) : lean ? undefined : FABRIC_LIBRARY.map(f => `${f.id} (${f.gsm} GSM)`) },
+      measurements_cm: { base_size: g.baseSize, display_unit: g.unit, points: g.measurements.map(m => ({ id: m.id, label: m.label, [g.baseSize]: m.values[g.baseSize], ...(full ? m.values : {}) })) },
+      controls:g.controls,quantities:g.quantities,details:g.details,detail_catalogue:g.detailCatalogue,colourways:g.colourways,
+      notes: Object.keys(g.notes).length ? g.notes : undefined,
+    };
+    if (area === 'artwork') {
+      const { elements, scene, kind, name } = h.artwork.read();
+      return {
+        canvas: kind === 'asset' ? `Asset Studio canvas "${name ?? 'Untitled'}" (no garment)` : `${g.name} artwork, ${scene.side} side`, garment_colour: kind === 'garment' ? g.primary : undefined,
+        print_area: { ...scene.area, note: 'artwork units; x/y are object centres' }, units_per_cm: Math.round(scene.unitsPerCm * 100) / 100, default_ink: scene.ink,
+        objects: art.artworkSummary(elements, scene, full), objects_on_other_side: scene.sided ? elements.filter(item => (item.side ?? 'front') !== scene.side).length : undefined,
+        print_methods:art.ARTWORK_PRINT_METHODS,fonts: art.ARTWORK_FONTS, text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
+        shapes: full ? art.ARTWORK_SHAPES : lean ? undefined : art.ARTWORK_SHAPES.slice(0, 40), patterns: full ? art.ARTWORK_PATTERNS : lean ? undefined : art.ARTWORK_PATTERNS.slice(0, 30),
+        pattern_targets: kind === 'garment' ? h.artwork.patternTargets : [],
+      };
+    }
+    if (area === 'labels') { const { labels, selectedId } = h.labels.read(); return { labels: doc.labelsSummary(labels, full,/trouser|sweatpants|shorts/i.test(g.type)), selected_label: selectedId, label_fonts: ['Inter', 'Arial', 'Helvetica', 'Montserrat', 'Poppins', 'Georgia'] }; }
+    return { packaging: doc.packagingSummary(h.packaging.read(), full) };
+  }
+
+  function areaIssues(h: BuilderAssistantHost, area: AssistantAdapter['builder']): ProductionIssue[] {
+    if (area === 'artwork') { const { elements, scene } = h.artwork.read(); return art.artworkProductionIssues(elements.filter(item => !scene.sided || (item.side ?? 'front') === scene.side), scene.unitsPerCm); }
+    if (area === 'labels') return doc.labelIssues(h.labels.read().labels);
+    if (area === 'packaging') return doc.packagingIssues(h.packaging.read());
+    const g = h.garment, issues: ProductionIssue[] = [];
+    if (!g.fabricDefault) issues.push({ level: 'info', message: 'No garment fabric is chosen yet.' });
+    issues.push({ level: 'info', message: 'Fabric compositions and GSM in the library are representative; the factory confirms the actual fabric.' });
+    return issues;
+  }
+
+  return {
+    builder,
+    scope,
+    /** No subtitle in a project: the AI works on all of it, whatever page is open. */
+    title: project ? '' : TITLES[builder],
+    /** One conversation per project, whichever page it's on. "draft-…" moves to "project-…" when a new project is first saved. */
+    memoryKey: project ? `${projectKey}:project` : `${projectKey}:${builder}`,
+
+    context(detail) {
+      const h = live(), full = detail === 'full';
+      if (!project) return { ...areaContext(h, h.builder, full, false), ...(h.builder === 'labels' || h.builder === 'packaging' ? { garment: h.garment.name } : {}) };
+      // Everything in the project, so any request works from any page. The open page gets the full catalogues.
+      return { page: h.builder, ...Object.fromEntries(scope.map(area => [area, areaContext(h, area, full, !full && area !== h.builder && area !== 'artwork')])) };
+    },
+
+    selection() {
+      const h = live();
+      if (h.builder === 'artwork') {
+        const { elements, selectedId } = h.artwork.read(), selected = elements.find(item => item.id === selectedId);
+        return selected ? (selected.type === 'text' ? `text “${selected.content.slice(0, 28)}”` : selected.layerName || selected.type) + ` (id ${selected.id})` : null;
+      }
+      if (h.builder === 'labels') { const { labels, selectedId } = h.labels.read(), label = labels.find(item => item.id === selectedId); return label ? `${label.name || label.category + ' label'} (id ${label.id})` : null; }
+      return null;
+    },
+    suggestions: () => suggestionsFor(live()),
+
+    check(): ProductionIssue[] {
+      const h = live();
+      if (!project) return areaIssues(h, h.builder);
+      return scope.flatMap(area => areaIssues(h, area).map(issue => ({ ...issue, message: `${TITLES[area]}: ${issue.message}` })));
+    },
+
+    reveal(tool, area) {
+      if (!project) return;
+      const page = area === 'garment' ? GARMENT_PAGE[tool] : AREA_PAGE[area];
+      if (page) live().showSection?.(page);
+    },
+
+    beginBatch: label => live().batch.begin(label),
+    commitBatch: () => live().batch.commit(),
+    rollbackBatch: () => live().batch.rollback(),
+
+    async run(name, args, env) {
+      const h = live(), g = h.garment;
+      const a = args as Record<string, any>;
+      try {
+        switch (name) {
+          /* Garment */
+          case 'set_quantities':{
+            if(!g.setQuantities)return fail('Quantity controls are not available in this workspace.');return ok('Updated native quantity controls',g.setQuantities(a));
+          }
+          case 'edit_detail_style':case 'edit_detail':case 'remove_detail': {
+            if(!g.editDetail)return fail('Native garment details are not available in this workspace.');
+            const result=await g.editDetail({...a,action:name==='remove_detail'?'remove':name==='edit_detail_style'?'update':a.action});return ok(name==='remove_detail'?'Removed the detail':'Updated the native garment detail',result);
+          }
+          case 'place_detail_image':{
+            const file=env.attachments[Number(a.attachment)-1];if(!file||file.kind!=='image')return fail('Choose an actual image attached in this chat.');
+            if(!g.placeDetailImage)return fail('Patch artwork upload is not available in this workspace.');
+            return ok('Placed the original image with native patch artwork controls',await g.placeDetailImage(a.id,file.dataUrl,file.name,env.signal));
+          }
+          case 'manage_colourways': {
+            if(!g.manageColourways)return fail('Saved colourways are not available in this workspace.');
+            const result=g.manageColourways(a.action,a.name,a.id);return ok(a.action==='compare'?'Read saved palettes':a.action==='save'?'Saved the complete palette':'Switched colourway',result);
+          }
+          case 'set_fit': {
+            const fit = g.fits.find(item => item.id === a.fit || item.name.toLowerCase() === String(a.fit).toLowerCase());
+            if (!fit) return fail(`This garment's fits are ${g.fits.map(item => item.id).join(', ') || 'fixed'}.`);
+            g.setFit(fit.id); return ok(`Fit set to ${fit.name.toLowerCase()}`);
+          }
+          case 'set_garment_option': {
+            const option = g.options.find(item => item.key === a.option || item.label.toLowerCase() === String(a.option).toLowerCase());
+            if (!option) return fail(`No option "${a.option}". Options: ${g.options.map(item => item.key).join(', ') || 'none for this garment'}.`);
+            const choice = option.choices.find(item => item.id === a.value || item.label.toLowerCase() === String(a.value).toLowerCase());
+            if (!choice) return fail(`${option.label} can be: ${option.choices.map(item => `${item.id} (${item.label})`).join(', ')}.`);
+            g.setOption(option.key, choice.id); return ok(`${option.label}: ${choice.label}`);
+          }
+          case 'edit_fabric_blend':case 'edit_fit_dimensions':case 'edit_hem':case 'edit_stitching':case 'edit_material_settings':case 'edit_grading': {
+            if(!g.editControl)return fail('These controls are not available in this workspace.');
+            return ok('Updated native builder settings',g.editControl(name,a));
+          }
+          case 'get_panelling': {
+            if(!g.panelling)return fail('Panelling is not available for this garment.');
+            g.panelling({action:'open'});
+            for(let attempt=0;attempt<40;attempt++){
+              await new Promise(resolve=>setTimeout(resolve,250));
+              const data=live().garment.panelling?.({action:'read'}) as {surfaces?:unknown[]};
+              if(data?.surfaces?.length)return ok('Read native panel surfaces and seams',data);
+            }
+            return fail('Panel geometry is still loading. Retry get_panelling before drawing seams.');
+          }
+          case 'get_detail_geometry': {
+            g.openDetails?.();
+            for(let attempt=0;attempt<40;attempt++){
+              await new Promise(resolve=>setTimeout(resolve,250));
+              const geometry=live().garment.detailGeometry;
+              if(geometry)return ok('Read native detail placement geometry',geometry);
+            }
+            return fail('Detail geometry is still loading. Retry before positioning trims.');
+          }
+          case 'edit_panel_seam': {
+            if(!g.panelling)return fail('Panelling is not available for this garment.');
+            return ok('Updated the editable native panel seam',g.panelling({...a,action:'edit'}));
+          }
+          case 'set_garment_colour': g.setGarmentColour(a.colour, a.name); return ok(`Garment colour set to ${a.name ? `${a.name} (${a.colour})` : a.colour}`);
+          case 'set_part_colour': {
+            const part = g.parts.find(item => item.id === a.part || item.label.toLowerCase() === String(a.part).toLowerCase());
+            if (!part) return fail(`No part "${a.part}". Parts: ${g.parts.map(item => item.id).join(', ')}.`);
+            g.setPartColour(part.id, a.colour, a.include_linked !== false); return ok(`${part.label} set to ${a.colour}`);
+          }
+          case 'set_fabric': {
+            const fabric = FABRIC_LIBRARY.find(item => item.id === a.fabric_id);
+            if (!fabric) return fail(`Fabric must be one of: ${FABRIC_LIBRARY.map(item => item.id).join(', ')}.`);
+            if (a.part && !g.parts.some(item => item.id === a.part)) return fail(`No part "${a.part}".`);
+            g.setFabric(fabric.id, a.part); return ok(`${a.part ? `${a.part} fabric` : 'Fabric'} set to ${fabric.name} (library: ${fabric.composition}, ${fabric.gsm} GSM, representative)`);
+          }
+          case 'update_measurements': {
+            const done: string[] = [];
+            for (const change of a.changes as { id: string; value_cm: number; size?: string }[]) {
+              const point = g.measurements.find(item => item.id === change.id);
+              if (!point) return fail(`No measurement "${change.id}". Points: ${g.measurements.map(item => item.id).join(', ')}.${done.length ? ` (Already changed: ${done.join(', ')}.)` : ''}`);
+              const size = (change.size ?? g.baseSize).toLowerCase();
+              if (!['xs', 's', 'm', 'l', 'xl', 'xxl'].includes(size)) return fail(`Size must be xs, s, m, l, xl or xxl.`);
+              g.setMeasurement(point.id, size, Math.round(change.value_cm * 10) / 10);
+              done.push(`${point.label} ${size.toUpperCase()} ${change.value_cm} cm`);
+            }
+            return ok(`Measurements: ${done.join(', ')}`);
+          }
+          case 'set_wash': g.setWash({ type: a.type, placement: a.placement, intensity: a.intensity, colour: a.colour }); return ok(a.type === 'none' ? 'Removed the wash' : `Applied a ${a.type} wash`);
+          case 'set_stitching_colour': g.setStitching(a.colour); return ok(`Stitching set to ${a.colour}`);
+          case 'add_spec_note': g.addNote(a.section, a.text); return ok(`Added a ${a.section} note`);
+          case 'draw_custom_part': {
+            const file = env.attachments[a.image - 1];
+            if (!file) return fail(`There is no attachment #${a.image}. Ask the user to attach a photo of the part.`);
+            if (file.kind !== 'image') return fail('That attachment is not a photo; ask for a photo of the part.');
+            env.progress('Drawing your ' + a.part + ' from the photo');
+            const drawn = await g.drawPart({ part: a.part, image: file.dataUrl, view: a.view }, env.signal, env.progress);
+            return ok(`Drew a custom ${a.part} from ${file.name} and put it on the garment`, { preview: drawn.preview, name: drawn.name, ...(drawn.note ? { check: drawn.note } : {}) });
+          }
+
+          /* Artwork */
+          case 'get_artwork_controls':return ok('Read native artwork controls',artworkControls(h.artwork.read().elements,a.id));
+          case 'edit_artwork_structure':case 'trace_artwork':{
+            const {elements,scene}=h.artwork.read();
+            const result=name==='trace_artwork'?await traceArtwork(elements,a as never,env.signal):await editAdvancedArtwork(elements,scene,a as never);
+            h.artwork.write(result.elements,result.selectedId);return ok(result.summary,result.data);
+          }
+          case 'create_text': case 'create_shape': case 'create_pattern': case 'update_pattern': case 'place_object':case 'update_object': case 'transform_objects': case 'align_objects':
+          case 'arrange_layer': case 'apply_effect': case 'apply_image_filter': case 'delete_objects': case 'replace_all_artwork': {
+            const { elements, scene } = h.artwork.read();
+            if (a.side && scene.sided && a.side !== scene.side) h.artwork.showSide(a.side);
+            const sceneNow = a.side && scene.sided ? { ...scene, side: a.side as 'front' | 'back' } : scene;
+            const result = name === 'create_text' ? art.createText(elements, sceneNow, a as never)
+              : name === 'create_shape' ? art.createShape(elements, sceneNow, a as never)
+              : name === 'create_pattern' ? art.createPattern(elements, sceneNow, a as never, h.artwork.patternTargets)
+              : name === 'place_object' ? art.placeArtwork(elements,sceneNow,a as never)
+              : name === 'update_pattern' ? art.updatePattern(elements, sceneNow, a as never)
+              : name === 'update_object' ? art.updateObject(elements, sceneNow, a as never)
+              : name === 'transform_objects' ? art.transformObjects(elements, a as never)
+              : name === 'align_objects' ? art.alignObjects(elements, sceneNow, a as never)
+              : name === 'arrange_layer' ? art.arrangeLayer(elements, a as never)
+              : name === 'apply_effect' ? art.applyEffect(elements, a as never)
+              : name === 'apply_image_filter' ? art.applyImageFilter(elements, a as never)
+              : name === 'delete_objects' ? art.deleteObjects(elements, a as never)
+              : art.clearSide(elements, sceneNow, a.side ?? scene.side);
+            h.artwork.write(result.elements, result.selectedId);
+            // Two-colour patterns: the ground goes on the covered garment or parts, through the Builder's own colour operations.
+            if (name === 'create_pattern' && typeof a.ground === 'string' && /^#[0-9a-f]{6}$/i.test(a.ground) && h.artwork.read().kind === 'garment') {
+              const parts = [...(a.parts ?? []), ...(a.target ? [a.target] : [])] as string[];
+              const owned = parts.filter(part => g.parts.some(item => item.id === part));
+              if (owned.length) owned.forEach(part => g.setPartColour(part, a.ground, false)); else if (!parts.length && a.cover !== 'area') g.setGarmentColour(a.ground);
+              return ok(`${result.summary}, on ${a.ground}`, result.data);
+            }
+            return ok(result.summary, result.data);
+          }
+          case 'add_distress': {
+            const { elements, scene } = h.artwork.read();
+            if (!scene.sided) return fail('Wear and holes go on a garment, not on an artwork canvas.');
+            const sceneNow = a.side && a.side !== scene.side ? (h.artwork.showSide(a.side), { ...scene, side: a.side as 'front' | 'back' }) : scene;
+            const result = art.addDistress(elements, sceneNow, a as never);
+            h.artwork.write(result.elements, result.selectedId);
+            return ok(result.summary, result.data);
+          }
+          case 'view_design': {
+            const { scene, kind } = h.artwork.read();
+            if(kind==='garment'&&(h.builder==='labels'||h.builder==='packaging'))h.showSection?.('Artwork & Graphics');
+            if (kind === 'garment' && a.side && a.side !== scene.side) h.artwork.showSide(a.side);
+            const image = await snapshotDesign();
+            const reference=env.attachments.find(file=>file.kind==='image');
+            let comparison:unknown;
+            if(reference){try{const [source,result]=await Promise.all([analyseReference(reference.dataUrl),analyseReference(image)]);comparison=compareReferenceAnalyses(source,result)}catch{comparison={unavailable:true,note:'Use visual comparison; image diagnostics could not be calculated.'}}}
+            return ok(`Looked at the ${kind === 'garment' ? `${a.side ?? scene.side} of the garment` : 'canvas'}`, { image, comparison });
+          }
+          case 'select_object': {
+            const id = a.id ? String(a.id) : null;
+            if (id && !h.artwork.read().elements.some(item => item.id === id)) return fail(`No object has id ${id}.`);
+            h.artwork.select(id); return ok(id ? 'Selected it' : 'Cleared the selection');
+          }
+          case 'show_side': {
+            if (!h.artwork.read().scene.sided) return fail('This canvas has no front and back.');
+            h.artwork.showSide(a.side); return ok(`Showing the ${a.side}`);
+          }
+          case 'place_reference_image': {
+            const file = env.attachments[a.attachment - 1];
+            if (!file) return fail(`There is no attachment #${a.attachment}. Attachments: ${env.attachments.map((item, index) => `#${index + 1} ${item.name}`).join(', ') || 'none'}.`);
+            const { elements, scene } = h.artwork.read();
+            const cut = a.crop ? await cropImage(file.dataUrl, a.crop) : null;
+            const result = art.placeImage(elements, a.side && scene.sided ? { ...scene, side: a.side } : scene, { src: cut?.dataUrl ?? file.dataUrl, pixels: cut ? { width: cut.width, height: cut.height } : { width: file.width, height: file.height }, x: a.x, y: a.y, width: a.width, name: a.name ?? file.name, remove_background: a.remove_background, side: a.side });
+            h.artwork.write(result.elements, result.selectedId);
+            return ok(result.summary, result.data);
+          }
+          case 'generate_artwork': {
+            const image = await env.generateImage({ prompt: a.prompt, kind: a.kind, transparent: a.transparent, colours: a.colours });
+            const pixels = await imagePixels(image);
+            const { elements, scene } = live().artwork.read();
+            const result = art.placeImage(elements, a.side && scene.sided ? { ...scene, side: a.side } : scene, { src: image, pixels, x: a.x, y: a.y, width: a.width, name: `AI ${a.name ?? a.kind}`, side: a.side });
+            live().artwork.write(result.elements, result.selectedId);
+            return ok(`Generated and placed "${a.name ?? a.kind}" (raster image)`, { ...result.data, note: 'Raster artwork: needs tracing or separation for screen print or embroidery.' });
+          }
+
+          /* Labels */
+          case 'create_label': { const { labels } = h.labels.read(), result = doc.createLabel(labels, { category: a.category as LabelCategory, preset: a.preset }); h.labels.write(result.labels, result.id); return ok(result.summary, { label_id: result.id }); }
+          case 'update_label': { const result = doc.updateLabel(h.labels.read().labels, a as never); h.labels.write(result.labels, a.label_id); return ok(result.summary); }
+          case 'set_label_dimensions': { const result = doc.setLabelDimensions(h.labels.read().labels, a as never); h.labels.write(result.labels, a.label_id); return ok(result.summary); }
+          case 'apply_label_preset': { const result = doc.setLabelPreset(h.labels.read().labels, a as { label_id: string; preset: keyof typeof LABEL_PRESETS }); h.labels.write(result.labels, a.label_id); return ok(result.summary); }
+          case 'apply_brand_to_label': { const result = doc.brandLabel(h.labels.read().labels, a as never, env.brand); h.labels.write(result.labels, a.label_id); return ok(result.summary); }
+          case 'select_label': { const { labels } = h.labels.read(); if (!labels.some(item => item.id === a.label_id)) return fail(`No label has id ${a.label_id}.`); h.labels.write(labels, a.label_id); return ok('Opened the label'); }
+          case 'delete_label': { const result = doc.deleteLabel(h.labels.read().labels, a as never); h.labels.write(result.labels, null); return ok(result.summary); }
+
+          case 'get_surface_artwork':case 'edit_surface_artwork':case 'place_surface_image':case 'edit_surface_structure':case 'trace_surface_artwork': {
+            const labelArea=a.area==='labels';
+            const label=labelArea?h.labels.read().labels.find(row=>row.id===a.label_id):undefined;
+            if(labelArea&&!label)return fail('Choose an existing label id.');
+            const selectedLabel=label&&a.face?switchTagFace(label,a.face):label;
+            const packaging=h.packaging.read(),design=packaging.designs[packaging.active],panel=a.panel??design.selectedPanel;
+            const selectedDesign={...design,selectedPanel:panel};
+            const surface=selectedLabel?readLabelSurface(selectedLabel):readPackagingSurfaces(selectedDesign)[panel as keyof ReturnType<typeof readPackagingSurfaces>];
+            if(!surface)return fail('Choose a panel offered by the packaging template.');
+            if(name==='get_surface_artwork')return ok('Read native surface artwork',{area:a.area,units:'mm',width:surface.surface.width,height:surface.surface.height,objects:art.artworkSummary(surface.document.elements,{side:'front',sided:false,area:{x:0,y:0,width:surface.surface.width,height:surface.surface.height},unitsPerCm:10,ink:'#171717'},true)});
+            let edit=a;
+            if(name==='place_surface_image'){const file=env.attachments[Number(a.attachment)-1];if(!file||file.kind!=='image')return fail('Choose an attached image.');edit={...a,operation:'image',image_src:file.dataUrl,image_pixels:{width:file.width,height:file.height}};}
+            const result=name==='edit_surface_structure'||name==='trace_surface_artwork'?await editNativeSurfaceStructure(surface,a.edit,env.signal,name==='trace_surface_artwork'):editNativeSurface(surface,edit as never);
+            if(selectedLabel){const next=saveLabelSurface(selectedLabel,result.value);h.labels.write(h.labels.read().labels.map(row=>row.id===next.id?next:row),next.id)}
+            else {const next=savePackagingSurface(selectedDesign,panel,result.value);h.packaging.write({...packaging,designs:{...packaging.designs,[packaging.active]:next}})}
+            return ok(result.summary,{id:result.selectedId,area:a.area,editable:true,units:'mm'});
+          }
+          /* Packaging */
+          case 'edit_label_layout':{const result=doc.editLabelLayout(h.labels.read().labels,a as never,/trouser|sweatpants|shorts/i.test(g.type));h.labels.write(result.labels,a.label_id);return ok(result.summary);}
+          case 'set_packaging_type': { const result = doc.setPackagingType(h.packaging.read(), a as never); h.packaging.write(result.state); return ok(result.summary); }
+          case 'update_packaging': { const result = doc.updatePackaging(h.packaging.read(), a as never); h.packaging.write(result.state); return ok(result.summary); }
+          case 'add_packaging_text': { const result = doc.addPackagingText(h.packaging.read(), a as never); h.packaging.write(result.state); return ok(result.summary, { id: result.id }); }
+          case 'update_packaging_element': { const result = doc.updatePackagingElement(h.packaging.read(), a as never); h.packaging.write(result.state); return ok(result.summary); }
+          case 'remove_packaging_element': { const result = doc.removePackagingElement(h.packaging.read(), a as never); h.packaging.write(result.state); return ok(result.summary); }
+        }
+        return fail(`${name} is not available here.`);
+      } catch (error) {
+        if (error instanceof art.ArtworkOpError || error instanceof doc.DocOpError) return fail(error.message);
+        throw error;
+      }
+    },
+  };
+}

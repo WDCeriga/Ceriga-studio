@@ -93,20 +93,21 @@
 .lbx .mobile-page-tools[aria-label='Label tools'] > button:nth-child(4) { display: none; }
 .lbx-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; container-type: size; background: #fff; }
 .lbx-single figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.lbx-single svg { display: block; width: auto; height: auto; max-width: min(70cqw, 560px); max-height: 62cqh; min-width: 160px; filter: drop-shadow(0 6px 16px rgba(0,0,0,.1)); }
+/* Child selectors only: styled text inside the artwork draws its own nested svgs, which must keep their size. */
+.lbx-single figure > svg { display: block; width: min(76cqw, 640px, calc(64cqh * var(--lbx-ar, 2))); height: auto; filter: drop-shadow(0 6px 16px rgba(0,0,0,.1)); }
 .lbx-single figcaption { font: var(--cx-t-meta); color: var(--cx-muted); }
 .lbx-sheet { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 28px; max-width: 92%; max-height: 92%; overflow: auto; padding: 24px; }
 .lbx-item { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 150px; padding: 10px; border: 0; border-radius: 14px; background: transparent; cursor: pointer; transition: background-color .15s ease; }
 .lbx-item:hover { background: var(--cx-tint); }
 .lbx-item-art { display: flex; align-items: flex-end; justify-content: center; min-height: 120px; margin-bottom: 8px; }
-.lbx-item-art svg { display: block; max-width: 340px; height: auto; filter: drop-shadow(0 3px 8px rgba(0,0,0,.1)); }
+.lbx-item-art > svg { display: block; max-width: 340px; height: auto; filter: drop-shadow(0 3px 8px rgba(0,0,0,.1)); }
 .lbx-item-name { font: 500 13px/1.3 var(--cx-font); color: var(--cx-ink); }
 .lbx-item-meta { font: var(--cx-t-meta); color: var(--cx-muted); }
 .lbx-hint { font: var(--cx-t-desc); color: var(--cx-muted); }
 .lbx-review ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--cx-line); }
 .lbx-review li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--cx-line); }
 .lbx-review-art { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 8px; background: var(--cx-tile-cloud); }
-.lbx-review-art svg { max-width: 34px; max-height: 34px; width: auto; height: 100%; }
+.lbx-review-art > svg { max-width: 34px; max-height: 34px; width: auto; height: 100%; }
 .lbx-review-txt { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; font: var(--cx-t-meta); color: var(--cx-muted); }
 .lbx-review-txt b { font: 500 13px/1.3 var(--cx-font); color: var(--cx-ink); }
 .lbx-warn { color: #9a5b00; font: var(--cx-t-meta); }

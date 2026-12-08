@@ -173,5 +173,12 @@ export function runPanellingSelfTests() {
     assert(panels.length===1 && Math.abs(panels[0].area-10100)<.01,'Source subpaths must not create user seam subdivisions.');
     assert((panels[0].path.match(/M/g)??[]).length===2,'Disconnected contours must remain separate paths.');
   });
+  test('mirrored sleeve seams belong to the opposite sleeve surface', () => {
+    const left={...seam('sleeve-insert',[[40,0],[60,100]]),parentSurfaceId:'sleeveLeft'};
+    const right=mirrorSeam(left,100);
+    assert(right.parentSurfaceId==='sleeveRight','Mirroring must change the owning sleeve, not only its coordinates.');
+    assert(mirrorSeam(right,100).parentSurfaceId==='sleeveLeft','Mirroring back restores the surface.');
+    assert(mirrorSeam({...left,parentSurfaceId:'base'},100).parentSurfaceId==='base','Body surface stays the same.');
+  });
   return results;
 }

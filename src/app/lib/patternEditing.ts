@@ -1,3 +1,4 @@
+import {garmentPatternReference} from './patternGeometry';
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
 import { patternDefaultColors, patternDefinition } from './patternCatalog';
 import { newPatternSeed, patternKind } from './patternGeometry';
@@ -94,4 +95,11 @@ export function isSelectedPattern(element?: DesignElement | null) {
 
 export function selectedPatternKind(element?: DesignElement | null) {
   return element && isSelectedPattern(element) ? patternKind(element) : undefined;
+}
+
+/** Shared placement contract for manual drops and the assistant. Actual part bounds stay live in the renderer. */
+export function garmentPatternPlacement(canvas:{width:number;height:number},part?:{id:string;bounds?:{x:number;y:number;width:number;height:number}},keepCollarPlain=true):PatternPatch {
+ return {x:part?.bounds?.x??canvas.width/2,y:part?.bounds?.y??canvas.height/2,width:part?.bounds?.width??canvas.width,height:part?.bounds?.height??canvas.height,
+ rotation:0,printMethod:'Fabric Print',aspectLocked:false,patternReferenceSize:garmentPatternReference(canvas.width,canvas.height),
+ ...(part?{patternTarget:part.id}:{patternCoverage:'garment',patternKeepNeckPlain:keepCollarPlain})};
 }

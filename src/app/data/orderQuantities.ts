@@ -222,3 +222,8 @@ export function formatOrderQuantitiesSummary(plan: OrderQuantityPlan): string[] 
   if (lines.length === 0) return ['Not set'];
   return lines;
 }
+
+/** Shared by the quantity inspector and Ceriga AI. */
+export function quantityLineWithTotal(line:OrderQuantityLine,quantity:number):OrderQuantityLine{const value=Math.max(line.kind==='sample'?1:0,Math.floor(quantity||0));return {...line,targetTotal:value,bySize:distributeQuantity(value)};}
+export function quantityLineWithSize(line:OrderQuantityLine,size:OrderSizeKey,value:number):OrderQuantityLine{const bySize=applySizeChange(line.bySize,size,Math.max(0,Math.floor(value||0)));return {...line,bySize,...(line.kind==='sample'?{targetTotal:sumBreakdown(bySize)}:{})};}
+export function quantityLineWithDistribution(line:OrderQuantityLine,method:'balanced'|'even'):OrderQuantityLine{const target=line.targetTotal??sumBreakdown(line.bySize);return {...line,targetTotal:target,bySize:method==='balanced'?distributeQuantity(target):Object.fromEntries(ORDER_SIZE_KEYS.map((size,index)=>[size,Math.floor(target/6)+(index<target%6?1:0)])) as SizeBreakdown};}

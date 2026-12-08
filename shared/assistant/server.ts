@@ -1,0 +1,198 @@
+import {lessonInstructions} from './lessons.ts';
+import { assistantInstructions } from './instructions.ts';
+import type { AssistantModelConfig } from './models.ts';
+import { openAiTools, type AssistantBuilder } from './tools.ts';
+
+/**
+ * Ceriga AI on the server: one model step through the OpenAI Responses API, streamed back as NDJSON events,
+ * and image generation. Used by the Vite dev endpoint and the ceriga-assistant Supabase Edge Function. Uses fetch only (Node and Deno).
+ *
+ * The browser owns the loop: it sends the conversation, the server runs one model step with the active Builder's tools,
+ * the browser executes any tool calls against the real Builder and sends the results back for the next step.
+ * The server decides which tools exist; the browser cannot add any.
+ */
+export type AssistantEvent =
+  | { type: 'text'; delta: string }
+  | { type: 'tool'; call_id: string; name: string; arguments: string }
+  | { type: 'done'; output: unknown[]; usage?: unknown }
+  | { type: 'error'; message: string; retry?: boolean };
+
+const BUILDERS: AssistantBuilder[] = ['garment', 'artwork', 'labels', 'packaging'];
+const MAX_ITEMS = 120;
+const MAX_IMAGES = 12;
+const MAX_IMAGE_CHARS = 7_000_000;
+const MAX_TEXT = 40_000;
+const IMAGE_URL = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+
+export class AssistantRequestError extends Error { constructor(message: string, public status = 400) { super(message); } }
+
+type Part = { type: string; text?: string; image_url?: string };
+/** Accepts only conversation items the assistant protocol uses, with sizes capped. Throws AssistantRequestError otherwise. */
+/** Matching a picture (a reference, or the AI checking its own work) needs closer looking than a quick edit. */
+function effortFor(turn: { input: unknown[] }, base: 'low' | 'medium' | 'high') {
+  if (base !== 'low') return base;
+  const hasImage = JSON.stringify(turn.input).includes('"input_image"');
+  return hasImage ? 'medium' : base;
+}
+
+export function sanitiseTurn(body: unknown, vision: boolean) {
+  const raw = body as { builder?: unknown; scope?: unknown; input?: unknown; context?: unknown };
+  if (!BUILDERS.includes(raw?.builder as AssistantBuilder)) throw new AssistantRequestError('Unknown builder.');
+  if (!Array.isArray(raw.input) || !raw.input.length || raw.input.length > MAX_ITEMS) throw new AssistantRequestError('Invalid conversation.');
+  let images = 0;
+  const text = (value: unknown, max = MAX_TEXT) => { if (typeof value !== 'string') throw new AssistantRequestError('Invalid message.'); return value.slice(0, max); };
+  const input = raw.input.map((item: Record<string, unknown>) => {
+    if (!item || typeof item !== 'object') throw new AssistantRequestError('Invalid message.');
+    if (item.type === 'function_call') return { type: 'function_call', call_id: text(item.call_id, 100), name: text(item.name, 80), arguments: text(item.arguments, 20_000) };
+    if (item.type === 'function_call_output') {
+      const call_id = text(item.call_id, 100);
+      if (typeof item.output === 'string') return { type: 'function_call_output', call_id, output: text(item.output, 30_000) };
+      // A tool can hand back a picture (view_design): text plus one image of the design.
+      if (!Array.isArray(item.output)) throw new AssistantRequestError('Invalid tool result.');
+      const output = (item.output as Part[]).slice(0, 3).map(part => {
+        if (part.type === 'input_text') return { type: 'input_text', text: text(part.text, 30_000) };
+        if (part.type === 'input_image') {
+          const url = text(part.image_url, MAX_IMAGE_CHARS);
+          if (!IMAGE_URL.test(url)) throw new AssistantRequestError('Invalid tool image.');
+          if (!vision || ++images > MAX_IMAGES) return { type: 'input_text', text: '[The design picture could not be included.]' };
+          return { type: 'input_image', image_url: url, detail: 'high' };
+        }
+        throw new AssistantRequestError('Invalid tool result.');
+      });
+      return { type: 'function_call_output', call_id, output };
+    }
+    if (item.type === 'reasoning') {
+      if (typeof item.encrypted_content !== 'string') return null;
+      return { type: 'reasoning', ...(typeof item.id === 'string' ? { id: item.id.slice(0, 200) } : {}), summary: [], encrypted_content: item.encrypted_content.slice(0, 200_000) };
+    }
+    const role = item.role;
+    if (role !== 'user' && role !== 'assistant') throw new AssistantRequestError('Invalid message.');
+    if (typeof item.content === 'string') return { role, content: text(item.content) };
+    if (!Array.isArray(item.content)) throw new AssistantRequestError('Invalid message.');
+    const content = (item.content as Part[]).slice(0, 24).map(part => {
+      if (role === 'assistant') return { type: 'output_text', text: text(part.text) };
+      if (part.type === 'input_text') return { type: 'input_text', text: text(part.text) };
+      if (part.type === 'input_image') {
+        const url = text(part.image_url, MAX_IMAGE_CHARS);
+        if (!IMAGE_URL.test(url)) throw new AssistantRequestError('Attach PNG, JPG, WebP or GIF images.');
+        if (!vision) return { type: 'input_text', text: '[An image was attached, but this model cannot see images.]' };
+        if (++images > MAX_IMAGES) return { type: 'input_text', text: '[More images were attached than can be reviewed at once.]' };
+        // References are matched closely, so read them at full detail.
+        return { type: 'input_image', image_url: url, detail: 'high' };
+      }
+      throw new AssistantRequestError('Invalid message part.');
+    });
+    return role === 'assistant' ? { type: 'message', role, content } : { role, content };
+  }).filter(Boolean);
+  const context = JSON.stringify(raw.context ?? {}).slice(0, 60_000);
+  const scope = Array.isArray(raw.scope) ? BUILDERS.filter(area => (raw.scope as unknown[]).includes(area)) : [];
+  const builder = raw.builder as AssistantBuilder;
+  return { builder, scope: scope.length ? (scope.includes(builder) ? scope : [builder, ...scope]) : [builder], input, context };
+}
+
+function friendly(status: number, detail?: string) {
+  if (status === 401) return 'The OpenAI API key was rejected. Check OPENAI_API_KEY on the server.';
+  if (status === 429) return 'Ceriga AI is busy or out of credit right now. Wait a moment and retry.';
+  if (status === 404) return 'The configured AI model is not available. Check CERIGA_AI_MODEL.';
+  if (status >= 500) return 'The AI service had a problem. Please retry.';
+  return 'The AI request was rejected' + (detail ? `: ${detail.slice(0, 200)}` : '.');
+}
+
+/** Runs one model step and streams events. Never throws after the first event; errors arrive as an error event. */
+export async function streamAssistantStep(config: AssistantModelConfig, turn: ReturnType<typeof sanitiseTurn>, emit: (event: AssistantEvent) => void, signal: AbortSignal, onUsage?: (metric: Record<string, unknown>) => void | Promise<void>) {
+  const started = Date.now();
+  let response: Response;
+  try {
+    response = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST', signal,
+      headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: config.chatModel,
+        store: false,
+        stream: true,
+        instructions: assistantInstructions(turn.builder, turn.scope)+lessonInstructions(turn.input.filter((item: any)=>item.role==='user').map((item:any)=>typeof item.content==='string'?item.content:JSON.stringify(item.content?.filter((part:any)=>part.type==='input_text'))).join(' ').slice(-8000),turn.scope),
+        input: [...turn.input, { role: 'developer', content: `Live design state (user is on the ${turn.builder} page), refreshed just now:\n${turn.context}` }],
+        tools: openAiTools(turn.scope),
+        tool_choice: 'auto',
+        parallel_tool_calls: true,
+        max_output_tokens: config.maxOutputTokens,
+        ...(config.reasoning !== 'none' ? { reasoning: { effort: effortFor(turn, config.reasoning) }, include: ['reasoning.encrypted_content'] } : {}),
+      }),
+    });
+  } catch (error) {
+    emit({ type: 'error', message: (error as Error)?.name === 'AbortError' ? 'Stopped.' : 'Ceriga AI could not be reached. Check the connection and retry.', retry: true });
+    return;
+  }
+  if (!response.ok || !response.body) {
+    const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+    emit({ type: 'error', message: friendly(response.status, body?.error?.message), retry: response.status === 429 || response.status >= 500 });
+    return;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finished = false;
+  try {
+    while (!finished) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let split: number;
+      while ((split = buffer.indexOf('\n\n')) >= 0) {
+        const block = buffer.slice(0, split);
+        buffer = buffer.slice(split + 2);
+        const data = block.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('');
+        if (!data || data === '[DONE]') continue;
+        let event: Record<string, any>;
+        try { event = JSON.parse(data); } catch { continue; }
+        if (event.type === 'response.output_text.delta' && typeof event.delta === 'string') emit({ type: 'text', delta: event.delta });
+        else if (event.type === 'response.output_item.done' && event.item?.type === 'function_call') emit({ type: 'tool', call_id: event.item.call_id, name: event.item.name, arguments: event.item.arguments ?? '{}' });
+        else if (event.type === 'response.completed' || event.type === 'response.incomplete') {
+          const result = event.response ?? {};
+          const output = (result.output ?? []).filter((item: { type?: string }) => item.type === 'reasoning' || item.type === 'function_call' || item.type === 'message');
+          await onUsage?.({ model: config.chatModel, builder: turn.builder, elapsedMs: Date.now() - started, usage: result.usage ?? null, status: result.status, at: new Date().toISOString() });
+          if (event.type === 'response.incomplete' && !output.some((item: { type?: string }) => item.type === 'function_call')) emit({ type: 'error', message: 'The reply was cut short. Ask for a smaller step, or retry.', retry: true });
+          emit({ type: 'done', output, usage: result.usage });
+          finished = true;
+        } else if (event.type === 'response.failed' || event.type === 'error') {
+          emit({ type: 'error', message: friendly(500, event.response?.error?.message ?? event.message), retry: true });
+          finished = true;
+        }
+      }
+    }
+    if (!finished) emit({ type: 'error', message: 'The AI reply stopped early. Please retry.', retry: true });
+  } catch (error) {
+    emit({ type: 'error', message: (error as Error)?.name === 'AbortError' ? 'Stopped.' : 'The AI reply stopped early. Please retry.', retry: true });
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/** Image generation for Artwork Studio. Returns a PNG data URL. */
+export async function generateAssistantImage(config: AssistantModelConfig, body: unknown, signal: AbortSignal) {
+  const raw = body as { prompt?: unknown; kind?: unknown; transparent?: unknown; colours?: unknown };
+  if (typeof raw?.prompt !== 'string' || raw.prompt.trim().length < 3) throw new AssistantRequestError('Describe the artwork to create.');
+  const kind = ['illustration', 'graphic', 'texture', 'pattern-tile', 'reference'].includes(raw.kind as string) ? raw.kind as string : 'illustration';
+  const colours = Array.isArray(raw.colours) ? raw.colours.filter(c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).slice(0, 6) : [];
+  const transparent = raw.transparent !== false && (kind === 'illustration' || kind === 'graphic');
+  const guidance = {
+    illustration: 'A single original illustration for a garment print, centred, clean edges, no text, no watermark, no mockup, no garment.',
+    graphic: 'An original flat graphic element for a garment print, bold shapes, crisp edges, no text, no watermark, no mockup.',
+    texture: 'A seamless, even, flat texture filling the whole square, no objects, no text.',
+    'pattern-tile': 'A seamless repeating pattern tile that tiles edge to edge, flat, no text.',
+    reference: 'A design concept image, flat lay, plain background.',
+  }[kind];
+  const prompt = `${guidance}${colours.length ? ` Limited palette: ${colours.join(', ')}.` : ''} ${transparent ? 'Transparent background.' : ''}\n\n${raw.prompt.trim().slice(0, 1600)}`;
+  const request = async (withBackground: boolean) => fetch('https://api.openai.com/v1/images/generations', {
+    method: 'POST', signal,
+    headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: config.imageModel, prompt, size: '1024x1024', n: 1, ...(withBackground && transparent ? { background: 'transparent', output_format: 'png' } : {}) }),
+  });
+  let response = await request(true);
+  if (response.status === 400 && transparent) response = await request(false);
+  const result = await response.json().catch(() => null) as { data?: { b64_json?: string; url?: string }[]; error?: { message?: string } } | null;
+  if (!response.ok) throw new AssistantRequestError(friendly(response.status, result?.error?.message), response.status >= 500 ? 502 : response.status);
+  const b64 = result?.data?.[0]?.b64_json;
+  if (!b64) throw new AssistantRequestError('No image came back. Please retry.', 502);
+  return { image: 'data:image/png;base64,' + b64, transparent };
+}

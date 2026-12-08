@@ -1,3 +1,4 @@
+import { MenuSelect } from '../components/MenuSelect';
 import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import * as Menu from '@radix-ui/react-dropdown-menu';
@@ -70,15 +71,8 @@ function stageTint(o: UserOrder) {
 }
 
 function Select({ label, value, options, onChange }: { label: string; value: string | null; options: { key: string; label: string }[]; onChange: (v: string | null) => void }) {
-  return (
-    <label className="op-select-wrap">
-      <span className="sr-only">{label}</span>
-      <select className="op-select" data-on={value ? true : undefined} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
-        <option value="">{label}</option>
-        {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-      </select>
-    </label>
-  );
+  return <MenuSelect label={label} className="op-select" active={Boolean(value)} value={value ?? ''}
+    options={[{ value: '', label }, ...options.map(o => ({ value: o.key, label: o.label }))]} onChange={v => onChange(v || null)} />;
 }
 
 function CardMenu({ order, projectHref }: { order: UserOrder; projectHref?: string }) {
@@ -154,7 +148,7 @@ function StatusCell({ order: o }: { order: UserOrder }) {
     <ol className="ot-steps" aria-label={delivered ? 'Delivered: all steps done' : `Step ${now + 1} of 4: ${STEPS[now]}`}>
       {STEPS.map((s, i) => (
         <li key={s} data-s={i < now ? 'done' : i === now ? 'now' : undefined}>
-          <i aria-hidden="true">{i <= now && <Check size={10} strokeWidth={3.2} />}</i><span>{s}</span>
+          <i aria-hidden="true">{i < now ? <Check size={10} strokeWidth={3.2} /> : i === now ? <b /> : null}</i><span>{s}</span>
         </li>
       ))}
     </ol>

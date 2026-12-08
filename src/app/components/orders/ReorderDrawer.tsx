@@ -1,0 +1,102 @@
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { Minus, Plus } from 'lucide-react';
+import { toast } from 'sonner';
+import { Drawer } from '../brand/Overlay';
+import { createOrderFromSubmit, updateUserOrder, type UserOrder } from '../../data/userOrders';
+import { ORDER_SIZE_KEYS, FABRIC_COLOR_FAMILIES } from '../../data/builderSteps';
+import { distributeQuantity, emptySizeBreakdown, sumBreakdown, type SizeBreakdown } from '../../data/orderQuantities';
+import type { ProjectListItem } from '../../lib/projectsDb';
+import '../../../styles/sample-review.css';
+
+type Colour = { key: string; name: string; hex: string };
+
+/**
+ * Reorder a past production order: same spec, sizes pre-filled from the run that was made,
+ * with the option to change sizes or colour. Creates a new order that goes to pricing like any other.
+ */
+export function ReorderDrawer({ order, project, open, onOpenChange }: { order: UserOrder; project?: ProjectListItem; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const navigate = useNavigate();
+  const made = useMemo<SizeBreakdown>(() => {
+    const runs = order.orderQuantities?.bulkRuns ?? [];
+    const run = runs.find((r) => r.id === order.selectedPriceOptionId) ?? runs[0];
+    if (!run) return distributeQuantity(100);
+    return sumBreakdown(run.bySize) > 0 ? { ...run.bySize } : distributeQuantity(run.targetTotal ?? 100);
+  }, [order]);
+  const [sizes, setSizes] = useState<SizeBreakdown>(made);
+  const total = sumBreakdown(sizes);
+
+  const sp = order.specifications ?? {};
+  const same: Colour = { key: 'same', name: sp.colorName ?? 'Same colour', hex: sp.color ?? '#d9d7d1' };
+  const saved = ((project?.state as { savedColourways?: { id: string; name?: string; design?: { colors?: { hex?: string }[] } }[] } | null)?.savedColourways ?? [])
+    .map((c) => ({ key: `cw-${c.id}`, name: c.name ?? 'Colourway', hex: c.design?.colors?.[0]?.hex ?? '' })).filter((c) => /^#[0-9a-f]{6}$/i.test(c.hex) && c.hex.toLowerCase() !== same.hex.toLowerCase());
+  const others = FABRIC_COLOR_FAMILIES.map((f) => ({ key: `fc-${f.baseColor.hex}`, name: f.baseColor.name, hex: f.baseColor.hex })).filter((c) => c.hex.toLowerCase() !== same.hex.toLowerCase());
+  const [colour, setColour] = useState<Colour>(same);
+  const [notes, setNotes] = useState('');
+
+  const step = (k: (typeof ORDER_SIZE_KEYS)[number], by: number) => setSizes((s) => ({ ...s, [k]: Math.max(0, (s[k] ?? 0) + by) }));
+  const setTo = (k: (typeof ORDER_SIZE_KEYS)[number], v: string) => { const n = Math.max(0, Math.floor(Number(v) || 0)); setSizes((s) => ({ ...s, [k]: n })); };
+
+  const submit = () => {
+    if (total <= 0) return;
+    const changedColour = colour.key !== 'same';
+    const created = createOrderFromSubmit({
+      kind: 'production',
+      productId: order.productId,
+      productName: order.productName,
+      garmentType: order.garmentType,
+      delivery: order.delivery,
+      notes: [`Reorder of ${order.id.toUpperCase()}.`, changedColour && `Colour changed from ${same.name} to ${colour.name} (${colour.hex}).`, notes.trim()].filter(Boolean).join(' '),
+      orderQuantities: {
+        mode: order.orderQuantities?.mode ?? 'custom_clothing',
+        sample: { id: 'sample', kind: 'sample', bySize: emptySizeBreakdown() },
+        bulkRuns: [{ id: 'bulk-1', kind: 'bulk', targetTotal: total, bySize: sizes }],
+      },
+    });
+    updateUserOrder(created.id, { reorderOf: order.id, specifications: { ...sp, ...(changedColour ? { color: colour.hex, colorName: colour.name } : {}) } });
+    onOpenChange(false);
+    toast.success('Reorder sent for pricing');
+    navigate(`/orders/${created.id}`);
+  };
+
+  const Swatch = ({ c }: { c: Colour }) => (
+    <button type="button" className="ro-swatch" aria-pressed={colour.key === c.key} onClick={() => setColour(c)} aria-label={c.name}>
+      <i style={{ background: c.hex }} /><span>{c.name}</span>
+    </button>
+  );
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange} title="Reorder" sub={`${order.productName} · same spec as ${order.id.toUpperCase()}`} width={460}
+      footer={<button type="button" className="bx-btn bx-btn-dark" disabled={total <= 0} onClick={submit}>Request quote for {total} units</button>}>
+      <div className="ro-sec">
+        <div className="ro-sec-h"><b>Sizes</b><button type="button" className="sr-linkbtn" onClick={() => setSizes(made)}>Same as last run</button></div>
+        <div className="ro-sizes">
+          {ORDER_SIZE_KEYS.map((k) => (
+            <div key={k} className="ro-size">
+              <span>{k.toUpperCase()}</span>
+              <div className="ro-stepper">
+                <button type="button" aria-label={`Fewer ${k.toUpperCase()}`} onClick={() => step(k, -5)} disabled={!sizes[k]}><Minus size={12} /></button>
+                <input inputMode="numeric" value={sizes[k] ?? 0} onChange={(e) => setTo(k, e.target.value)} aria-label={`${k.toUpperCase()} units`} />
+                <button type="button" aria-label={`More ${k.toUpperCase()}`} onClick={() => step(k, 5)}><Plus size={12} /></button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="sr-muted">{total} units{total !== sumBreakdown(made) ? ` · last run was ${sumBreakdown(made)}` : ''}</p>
+      </div>
+      <div className="ro-sec">
+        <div className="ro-sec-h"><b>Colour</b></div>
+        <div className="ro-swatches">
+          <Swatch c={same} />
+          {saved.map((c) => <Swatch key={c.key} c={c} />)}
+        </div>
+        <details className="ro-more"><summary>Another colour</summary><div className="ro-swatches">{others.map((c) => <Swatch key={c.key} c={c} />)}</div></details>
+        {colour.key !== 'same' && <p className="sr-muted">The factory will match {colour.name}; a new colour may need a lab dip before production.</p>}
+      </div>
+      <div className="ro-sec">
+        <div className="ro-sec-h"><b>Notes</b><span className="sr-muted">Optional</span></div>
+        <textarea className="bx-input dr-textarea ro-notes" rows={3} placeholder="Anything to change from last time" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </div>
+    </Drawer>
+  );
+}

@@ -41,3 +41,9 @@ html[data-focus-origin="pointer"] body :is(button, a, summary, [role="button"], 
   --tw-ring-shadow: 0 0 #0000 !important;
   --tw-ring-offset-shadow: 0 0 #0000 !important;
 }
+
+/* Artwork drawn on a label, tag or packaging surface keeps its own sizing.
+   Page rules such as ".thumb svg { width: 52px }" must not reach the svgs that styled text draws inside it. */
+svg[data-artwork-surface] foreignObject svg { min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; filter: none; }
+svg[data-artwork-surface] foreignObject svg.w-full { width: 100% !important; }
+svg[data-artwork-surface] foreignObject svg.h-full { height: 100% !important; }

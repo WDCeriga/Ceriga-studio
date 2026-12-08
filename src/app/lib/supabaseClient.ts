@@ -27,6 +27,12 @@ const anonKey = firstEnv(
 
 /** True when a public Supabase URL + anon/publishable key are available. */
 export const isSupabaseConfigured = Boolean(url && anonKey);
+/** Public address of a Supabase Edge Function, for streamed responses that functions.invoke cannot read. */
+export function supabaseFunctionUrl(name: string): string {
+  return `${url.replace(/\/+$/, '')}/functions/v1/${name}`;
+}
+export const supabasePublicKey = anonKey;
+
 
 let client: SupabaseClient | null = null;
 

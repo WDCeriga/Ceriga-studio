@@ -1,6 +1,7 @@
+import { MenuSelect } from '../components/MenuSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ArrowRight, Copy, LayoutGrid, List, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, Copy, FolderPlus, LayoutGrid, Link2, List, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { useProjects } from '../hooks/useProjects';
@@ -10,6 +11,10 @@ import { garmentLabel, projectSource, type ProjectSource } from '../lib/appOverv
 import { SECTIONS, builderSection, projectColour } from '../lib/builderSections';
 import { ProjectThumb, projectTypeLabel } from '../components/studio/ProjectThumb';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DropsStrip, NewDropDrawer } from '../components/drops/DropsStrip';
+import { useDrops } from '../lib/drops';
+import { ShareDrawer } from '../components/share/ShareDrawer';
+import { useBrandKit } from '../lib/brandKit';
 import '../../styles/projects.css';
 import { friendlyError } from '../lib/friendlyError';
 
@@ -54,6 +59,9 @@ export function Drafts() {
   const [view, setView] = useState<View>(() => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'; } catch { return 'grid'; } });
   const chooseView = (v: View) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* not remembered */ } };
   const [deleting, setDeleting] = useState<ProjectListItem | null>(null);
+  const [newDropWith, setNewDropWith] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<ProjectListItem | null>(null);
+  const { kit } = useBrandKit();
 
   const counts = useMemo(() => {
     const byStatus = projects.filter((p) => status === 'any' || (status === 'finished') === finished(p));
@@ -130,23 +138,18 @@ export function Drafts() {
             ))}
           </div>
           <div className="pj-tools">
-            <label className="sr-only" htmlFor="pj-status">Status</label>
-            <select id="pj-status" className="pj-select" value={status} onChange={(e) => setParam('status', e.target.value === 'any' ? null : e.target.value)}>
-              <option value="any">Any status</option>
-              <option value="progress">In progress</option>
-              <option value="finished">Finished</option>
-            </select>
-            <label className="sr-only" htmlFor="pj-sort">Sort</label>
-            <select id="pj-sort" className="pj-select" value={sort} onChange={(e) => setParam('sort', e.target.value === 'recent' ? null : e.target.value)}>
-              <option value="recent">Last edited</option>
-              <option value="name">Name</option>
-            </select>
+            <MenuSelect label="Status" className="pj-select" value={status} onChange={value => setParam('status', value === 'any' ? null : value)}
+              options={[{ value: 'any', label: 'Any status' }, { value: 'progress', label: 'In progress' }, { value: 'finished', label: 'Finished' }]} />
+            <MenuSelect label="Sort" className="pj-select" align="end" value={sort} onChange={value => setParam('sort', value === 'recent' ? null : value)}
+              options={[{ value: 'recent', label: 'Last edited' }, { value: 'name', label: 'Name' }]} />
             <div className="pj-view" role="group" aria-label="View">
               <button type="button" aria-pressed={view === 'grid'} aria-label="Grid view" title="Grid view" onClick={() => chooseView('grid')}><LayoutGrid size={14} /></button>
               <button type="button" aria-pressed={view === 'list'} aria-label="List view" title="List view" onClick={() => chooseView('list')}><List size={15} /></button>
             </div>
           </div>
         </div>
+
+        {!loading && (kind === 'all' || kind === 'garment') && !query.trim() && projects.some((p) => kindOf(p) === 'garment') && <DropsStrip projects={projects} />}
 
         {loading ? (
           <div className="pj-grid" aria-busy="true" aria-label="Loading projects">{[0, 1, 2, 3].map((i) => <span key={i} className="pj-skel" />)}</div>
@@ -158,15 +161,19 @@ export function Drafts() {
           </div>
         ) : view === 'grid' ? (
           <div className="pj-grid">
-            {shown.map((p, i) => <ProjectCard key={p.id} project={p} bg={STAGE_BG[i % STAGE_BG.length]!} onDelete={() => setDeleting(p)} onRename={(name) => void save(p, name)} onDuplicate={() => void save(p, `${p.name} copy`, true)} />)}
+            {shown.map((p, i) => <ProjectCard key={p.id} project={p} bg={STAGE_BG[i % STAGE_BG.length]!} onDelete={() => setDeleting(p)} onRename={(name) => void save(p, name)} onDuplicate={() => void save(p, `${p.name} copy`, true)} onNewDrop={() => setNewDropWith(p.id)} onShare={() => setSharing(p)} />)}
           </div>
         ) : (
           <div className="pj-list" role="list">
-            {shown.map((p, i) => <ProjectRow key={p.id} project={p} bg={STAGE_BG[i % STAGE_BG.length]!} onDelete={() => setDeleting(p)} onRename={(name) => void save(p, name)} onDuplicate={() => void save(p, `${p.name} copy`, true)} />)}
+            {shown.map((p, i) => <ProjectRow key={p.id} project={p} bg={STAGE_BG[i % STAGE_BG.length]!} onDelete={() => setDeleting(p)} onRename={(name) => void save(p, name)} onDuplicate={() => void save(p, `${p.name} copy`, true)} onNewDrop={() => setNewDropWith(p.id)} onShare={() => setSharing(p)} />)}
           </div>
         )}
         {filtered && shown.length > 0 && <Link to="/projects" className="pj-clear">Show all projects</Link>}
       </div>
+
+      {sharing && <ShareDrawer open onOpenChange={(o) => !o && setSharing(null)} kind="project" refId={sharing.id} name={sharing.name || 'Untitled design'}
+        build={async () => (await import('../lib/shareSnapshots')).projectSnapshot(sharing, kit?.name)} />}
+      <NewDropDrawer key={newDropWith ?? 'none'} open={!!newDropWith} onOpenChange={(o) => !o && setNewDropWith(null)} projects={projects} preselect={newDropWith ? [newDropWith] : []} />
 
       <ConfirmDialog
         open={!!deleting}
@@ -181,7 +188,7 @@ export function Drafts() {
   );
 }
 
-type ItemProps = { project: ProjectListItem; bg: string; onDelete: () => void; onRename: (name: string) => void; onDuplicate: () => void };
+type ItemProps = { project: ProjectListItem; bg: string; onDelete: () => void; onRename: (name: string) => void; onDuplicate: () => void; onNewDrop: () => void; onShare: () => void };
 
 /** Shared by card and row: inline rename and the actions menu. */
 function useItem(project: ProjectListItem, onRename: (name: string) => void) {
@@ -220,19 +227,41 @@ function useItem(project: ProjectListItem, onRename: (name: string) => void) {
   return { menu, setMenu, editing, setEditing, menuRef, nameField };
 }
 
-function Menu({ item, project, onDuplicate, onDelete }: { item: ReturnType<typeof useItem>; project: ProjectListItem; onDuplicate: () => void; onDelete: () => void }) {
+function Menu({ item, project, onDuplicate, onDelete, onNewDrop, onShare }: { item: ReturnType<typeof useItem>; project: ProjectListItem; onDuplicate: () => void; onDelete: () => void; onNewDrop: () => void; onShare: () => void }) {
+  const { drops, addPieces, update } = useDrops();
+  const [sub, setSub] = useState(false);
+  useEffect(() => { if (!item.menu) setSub(false); }, [item.menu]);
+  const garment = kindOf(project) === 'garment';
   return (
     <div ref={item.menuRef} className="pj-menu-wrap">
       <button type="button" className="pj-more" aria-label={`Actions for ${project.name}`} aria-haspopup="menu" aria-expanded={item.menu} onClick={() => item.setMenu(!item.menu)}>
         <MoreHorizontal size={15} />
       </button>
-      {item.menu && (
+      {item.menu && (sub ? (
+        <div className="cx-menu pj-menu pj-menu-drops" role="menu" aria-label="Add to drop">
+          <button type="button" role="menuitem" className="pj-menu-back" onClick={() => setSub(false)}><ChevronLeft size={13} />Add to drop</button>
+          {drops.map((d) => {
+            const inDrop = d.pieces.some((p) => p.projectId === project.id);
+            return (
+              <button key={d.id} type="button" role="menuitemcheckbox" aria-checked={inDrop} onClick={() => {
+                if (inDrop) update(d.id, (x) => ({ ...x, pieces: x.pieces.filter((p) => p.projectId !== project.id) }));
+                else addPieces(d.id, [project.id]);
+                toast.success(inDrop ? `Removed from ${d.name}` : `Added to ${d.name}`);
+                item.setMenu(false);
+              }}><span className="pj-menu-tick">{inDrop && <Check size={13} />}</span>{d.name}</button>
+            );
+          })}
+          <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onNewDrop(); }}><Plus size={13} />New drop…</button>
+        </div>
+      ) : (
         <div className="cx-menu pj-menu" role="menu">
           <button type="button" role="menuitem" onClick={() => { item.setMenu(false); item.setEditing(true); }}><Pencil size={13} />Rename</button>
           <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onDuplicate(); }}><Copy size={13} />Duplicate</button>
+          {garment && <button type="button" role="menuitem" onClick={() => (drops.length ? setSub(true) : (item.setMenu(false), onNewDrop()))}><FolderPlus size={13} />Add to drop</button>}
+          {garment && <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onShare(); }}><Link2 size={13} />Share link</button>}
           <button type="button" role="menuitem" className="cx-danger" onClick={() => { item.setMenu(false); onDelete(); }}><Trash2 size={13} />Delete</button>
         </div>
-      )}
+      ))}
     </div>
   );
 }
@@ -244,7 +273,7 @@ function where(project: ProjectListItem) {
   return s ? `${s.title} · ${s.n}/${SECTIONS.length}` : 'Draft';
 }
 
-function ProjectCard({ project, bg, onDelete, onRename, onDuplicate }: ItemProps) {
+function ProjectCard({ project, bg, onDelete, onRename, onDuplicate, onNewDrop, onShare }: ItemProps) {
   const item = useItem(project, onRename);
   const href = builderPath(project.product_id, project.flow_type, project.id);
   const colour = projectColour(project);
@@ -252,7 +281,7 @@ function ProjectCard({ project, bg, onDelete, onRename, onDuplicate }: ItemProps
     <article className="pj-card">
       <Link to={href} className="pj-stage" style={{ background: bg }} aria-label={`Open ${project.name}`}>
         <span className="pj-badge" data-done={finished(project) || undefined}><i />{finished(project) ? 'Finished' : KIND_LABEL[kindOf(project)]}</span>
-        <span className="pj-render"><span className="pj-hq"><ProjectThumb project={project} /></span></span>
+        <span className="pj-render" data-ls-thumb={project.id}><span className="pj-hq"><ProjectThumb project={project} /></span></span>
         <span className="pj-open" aria-hidden="true">{finished(project) ? 'Open' : 'Continue'} <ArrowRight size={12} /></span>
       </Link>
       <div className="pj-info">
@@ -262,19 +291,19 @@ function ProjectCard({ project, bg, onDelete, onRename, onDuplicate }: ItemProps
           <span className="pj-trunc">{projectTypeLabel(project)} · {where(project)}</span>
         </span>
         <span className="pj-when">Edited {formatRelativeTime(project.updated_at)}</span>
-        <Menu item={item} project={project} onDuplicate={onDuplicate} onDelete={onDelete} />
+        <Menu item={item} project={project} onDuplicate={onDuplicate} onDelete={onDelete} onNewDrop={onNewDrop} onShare={onShare} />
       </div>
     </article>
   );
 }
 
-function ProjectRow({ project, bg, onDelete, onRename, onDuplicate }: ItemProps) {
+function ProjectRow({ project, bg, onDelete, onRename, onDuplicate, onNewDrop, onShare }: ItemProps) {
   const item = useItem(project, onRename);
   const href = builderPath(project.product_id, project.flow_type, project.id);
   return (
     <div className="pj-row" role="listitem">
       <Link to={href} className="pj-row-thumb" style={{ background: bg }} aria-hidden="true" tabIndex={-1}>
-        <span className="pj-render"><span className="pj-hq"><ProjectThumb project={project} /></span></span>
+        <span className="pj-render" data-ls-thumb={project.id}><span className="pj-hq"><ProjectThumb project={project} /></span></span>
       </Link>
       <span className="pj-row-main">
         {item.editing ? item.nameField : <Link to={href} className="pj-name">{project.name}</Link>}
@@ -283,7 +312,7 @@ function ProjectRow({ project, bg, onDelete, onRename, onDuplicate }: ItemProps)
       <span className="pj-row-col pj-col-kind">{KIND_LABEL[kindOf(project)]}</span>
       <span className="pj-row-col pj-col-where pj-trunc">{where(project)}</span>
       <span className="pj-row-col pj-col-when">{formatRelativeTime(project.updated_at)}</span>
-      <Menu item={item} project={project} onDuplicate={onDuplicate} onDelete={onDelete} />
+      <Menu item={item} project={project} onDuplicate={onDuplicate} onDelete={onDelete} onNewDrop={onNewDrop} onShare={onShare} />
     </div>
   );
 }

@@ -22,6 +22,8 @@ import { GarmentFlatIcon } from '../studio/GarmentFlatIcon';
 import { OrderArt, orderStatus } from '../studio/OrderArt';
 import { useProjects } from '../../hooks/useProjects';
 import { builderPath } from '../../lib/projectFlow';
+import { SampleReview } from './SampleReview';
+import { ReorderDrawer } from './ReorderDrawer';
 import '../../../styles/orders.css';
 
 /** Carrier tracking pages we can link to with the number filled in. Anything else shows the number to copy. */
@@ -121,7 +123,7 @@ export function OrderDetailShell({ order, children }: { order: UserOrder; childr
         <header className="od-head">
           <div>
             <h1 className="cx-title">{order.productName}</h1>
-            <p className="cx-sub">{order.kind === 'tech-pack' ? 'Tech pack' : 'Made by Ceriga'} · {order.id.toUpperCase()} · placed {order.orderDate}</p>
+            <p className="cx-sub">{order.kind === 'tech-pack' ? 'Tech pack' : 'Made by Ceriga'} · {order.id.toUpperCase()} · placed {order.orderDate}{order.reorderOf && <> · reorder of <Link to={`/orders/${order.reorderOf}`} className="od-inline-link">{order.reorderOf.toUpperCase()}</Link></>}</p>
           </div>
           <span className="ost od-status" data-tone={status.tone}><i aria-hidden="true" />{next?.label ?? status.label}</span>
         </header>
@@ -296,6 +298,13 @@ function Production({ order }: { order: UserOrder }) {
       <Quantities plan={order.orderQuantities} />
     </>;
   }
+  return <ProductionLive order={order} />;
+}
+
+function ProductionLive({ order }: { order: UserOrder }) {
+  const [reordering, setReordering] = useState(false);
+  const { projects } = useProjects();
+  const project = order.productId ? projects.find((p) => p.id === order.productId) : undefined;
   const paid = order.selectedPriceOptionId ? getPriceOption(order, order.selectedPriceOptionId) : undefined;
   const done = order.status === 'completed';
   const shipping = order.status === 'shipping';
@@ -303,7 +312,7 @@ function Production({ order }: { order: UserOrder }) {
     <Next
       eyebrow={done ? 'Delivered' : shipping ? 'On the way' : 'In production'}
       title={done ? 'This order is complete' : shipping ? 'Your order has shipped' : 'Your order is being made'}
-      actions={done && order.productId ? <Link to={`/studio/manufacturer?productId=${encodeURIComponent(order.productId)}`} className="cx-btn cx-btn-dark"><Repeat size={13} aria-hidden="true" /> Reorder</Link> : undefined}
+      actions={done || shipping ? <button type="button" className="cx-btn cx-btn-dark" onClick={() => setReordering(true)}><Repeat size={13} aria-hidden="true" /> Reorder</button> : undefined}
     >
       {shipping && order.tracking && <p className="od-track"><Truck size={14} aria-hidden="true" /> Tracking number <span className="od-mono">{order.tracking}</span></p>}
       {!done && !shipping && <p>Payment received. We'll post photos here as the factory works through cutting, sewing and packing.</p>}
@@ -315,8 +324,10 @@ function Production({ order }: { order: UserOrder }) {
       )}
     </Next>
     <Timeline order={order} />
+    <SampleReview orderId={order.id} />
     <FactoryPhotos orderId={order.id} inProduction={order.status === 'processing' || order.status === 'paid'} />
     <Quantities plan={order.orderQuantities} />
+    {(done || shipping) && <ReorderDrawer order={order} project={project} open={reordering} onOpenChange={setReordering} />}
   </>;
 }
 

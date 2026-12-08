@@ -135,3 +135,8 @@
   .pj-head .pj-search { flex: 1 1 100%; width: auto; }
 }
 @media (max-width: 640px) { .pj-bar .pj-kinds { flex: none; width: calc(100% + 32px); box-sizing: border-box; } }
+
+/* Add to drop submenu */
+.pj-menu-drops { min-width: 200px; max-height: 300px; overflow-y: auto; }
+.pj-menu-drops .pj-menu-back { color: var(--cx-muted); font-weight: 500; }
+.pj-menu-tick { width: 13px; display: inline-grid; place-items: center; flex: none; }

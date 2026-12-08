@@ -220,3 +220,6 @@ select.fm-input { appearance: none; padding-right: 28px; background: #fff url("d
 .od-ship address { font: var(--cx-t-desc); font-style: normal; color: var(--cx-ink-2); line-height: 1.55; overflow-wrap: anywhere; }
 .od-ship-c { color: var(--cx-muted); }
 .od-ship p { margin: 0; font: var(--cx-t-meta); color: var(--cx-muted); white-space: pre-line; overflow-wrap: anywhere; }
+
+.od-inline-link { color: inherit; text-decoration: underline; text-decoration-color: rgba(0,0,0,.25); text-underline-offset: 2px; }
+.od-inline-link:hover { text-decoration-color: currentColor; }

@@ -61,6 +61,8 @@ export type UserOrder = {
   exportFormat?: 'pdf' | 'pdf_bundle';
   revisionUsed?: boolean;
   downloadReady?: boolean;
+  /** The order this one repeats, when it was made with Reorder. */
+  reorderOf?: string;
   /** ISO date when quote/pricing was issued — prices valid for PRICE_VALIDITY_WEEKS */
   pricedAt?: string;
   specifications?: {
@@ -511,5 +513,6 @@ export function listQuantityLabel(order: UserOrder): string | null {
   const bulkCount = order.orderQuantities.bulkRuns.filter(
     (r) => sumBreakdown(r.bySize) > 0 || r.targetTotal,
   ).length;
-  return `${sample} sample · ${bulkCount} bulk tier${bulkCount === 1 ? '' : 's'}`;
+  const tiers = `${bulkCount} bulk tier${bulkCount === 1 ? '' : 's'}`;
+  return sample > 0 ? `${sample} sample · ${tiers}` : tiers;
 }

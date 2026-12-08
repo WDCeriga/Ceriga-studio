@@ -1,0 +1,17 @@
+name: Ceriga AI contracts
+on:
+  pull_request:
+    paths: ['shared/assistant/**', 'src/app/components/assistant/**', 'src/app/lib/assistant/**', 'scripts/ai-eval/**']
+  push:
+    paths: ['shared/assistant/**', 'src/app/components/assistant/**', 'src/app/lib/assistant/**', 'scripts/ai-eval/**']
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/ai-eval/run.mjs

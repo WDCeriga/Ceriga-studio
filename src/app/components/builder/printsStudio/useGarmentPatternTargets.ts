@@ -1,3 +1,4 @@
+import {garmentPatternViewport,inheritedSvgFill} from '../../../lib/garmentPatternMask';
 import {artworkPixelRatio} from '../../../lib/artworkResolution';
 import { useEffect, useState,useRef } from 'react';
 import type { GarmentDrawingMask } from './useGarmentDrawingMask';
@@ -16,8 +17,8 @@ const names: Record<string, string> = {
 };
 
 export function targetContains(target: GarmentPatternTarget, x: number, y: number) {
-  const px = Math.floor(x / target.width * target.canvas.width);
-  const py = Math.floor(y / target.height * target.canvas.height);
+  const px = Math.floor((x-(target.offsetX??0)) / target.width * target.canvas.width);
+  const py = Math.floor((y-(target.offsetY??0)) / target.height * target.canvas.height);
   return px >= 0 && py >= 0 && px < target.canvas.width && py < target.canvas.height
     && target.alpha[(py * target.canvas.width + px) * 4 + 3] > 32;
 }
@@ -41,13 +42,12 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
       if (version !== generation) return;
       const rect = zone.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const width = zone.clientWidth;
-      const height = zone.clientHeight;
+      const {padding,width,height}=garmentPatternViewport(zone.clientWidth,zone.clientHeight);
       const resolution=artworkPixelRatio(width,height,rect.width/Math.max(1,width),window.devicePixelRatio||1);
       const pixelWidth = Math.max(1, Math.round(width * resolution));
       const pixelHeight = Math.max(1, Math.round(height * resolution));
-      const sx = pixelWidth / rect.width;
-      const sy = pixelHeight / rect.height;
+      const sx = resolution*zone.clientWidth / rect.width;
+      const sy = resolution*zone.clientHeight / rect.height;
       const layers = Array.from(preview.querySelectorAll<HTMLElement>('[data-layer-id], [data-pattern-trim-id]'))
         .filter(layer => !['outline','stitching','construction','stitch'].includes(layer.dataset.layerId??''))
         .filter(layer => getComputedStyle(layer).visibility !== 'hidden' && getComputedStyle(layer).display !== 'none')
@@ -61,7 +61,7 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
         root.setAttribute('width', String(pixelWidth));
         root.setAttribute('height', String(pixelHeight));
         const group = document.createElementNS(root.namespaceURI, 'g');
-        group.setAttribute('transform', `matrix(${matrix.a * sx} ${matrix.b * sy} ${matrix.c * sx} ${matrix.d * sy} ${(matrix.e - rect.left) * sx} ${(matrix.f - rect.top) * sy})`);
+        group.setAttribute('transform', `matrix(${matrix.a * sx} ${matrix.b * sy} ${matrix.c * sx} ${matrix.d * sy} ${(matrix.e - rect.left) * sx+padding*resolution} ${(matrix.f - rect.top) * sy+padding*resolution})`);
         for (const child of svg.childNodes) group.appendChild(child.cloneNode(true));
         let coverageRoot:SVGSVGElement|undefined;
         if(layer.dataset.patternTrimKind==='zip'&&group.querySelector('[data-opening-tape]')){
@@ -91,7 +91,13 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
         // fabric scan/texture tile. Preserve construction masks and their images.
         for(const pattern of group.querySelectorAll('pattern'))pattern.remove();
         for(const shape of group.querySelectorAll<SVGElement>('path,rect,circle,ellipse,polygon,polyline')){
-          if(!shape.closest('defs,mask,clipPath')&&shape.getAttribute('fill')!=='none'){shape.setAttribute('fill','#fff');shape.style.fill='#fff'}
+          if(shape.closest('defs,mask,clipPath'))continue;
+          // Construction paths often inherit fill=none from their group. Treating an
+          // absent path-level fill as fabric filled the entire hood opening and
+          // occluded the lining mask beneath its outline.
+          const paint=inheritedSvgFill(shape);
+          if(paint==='none'){shape.setAttribute('stroke','none');shape.style.stroke='none';continue;}
+          shape.setAttribute('fill','#fff');shape.style.fill='#fff';
         }
         let clip = 'none';
         for (let parent = svg.parentElement; parent && parent !== layer; parent = parent.parentElement) {
@@ -159,8 +165,8 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
           }
         }
         if (maxX < minX) continue;
-        next.push({ ...layer, canvas, alpha, url: canvas.toDataURL('image/png'), width, height, axis: width / 2,
-          bounds: { x: (minX + maxX + 1) / 2 / pixelWidth * width, y: (minY + maxY + 1) / 2 / pixelHeight * height,
+        next.push({ ...layer, canvas, alpha, url: canvas.toDataURL('image/png'), width, height, offsetX:-padding,offsetY:-padding,axis:zone.clientWidth/2,
+          bounds: { x: (minX + maxX + 1) / 2 / pixelWidth * width-padding, y: (minY + maxY + 1) / 2 / pixelHeight * height-padding,
             width: (maxX - minX + 1) / pixelWidth * width, height: (maxY - minY + 1) / pixelHeight * height } });
       }
       if (version === generation) setTargets(next);

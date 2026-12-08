@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react'
 import { garmentFromPhotoPlugin } from './scripts/collar/garment-vite-plugin'
 import { customAssetPlugin } from './scripts/collar/custom-asset-plugin'
 import { techPackDevPlugin } from './scripts/tech-pack-vite-plugin'
+import { assistantDevPlugin } from './scripts/assistant-vite-plugin'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // This checkout is also reachable through a symlink in Downloads. Vite resolves
@@ -56,6 +57,8 @@ export default defineConfig({
     customAssetPlugin(),
     // Tech-pack check with OpenAI while developing. Reads OPENAI_API_KEY from .env.
     techPackDevPlugin(),
+    // Ceriga AI design assistant while developing. Reads OPENAI_API_KEY from .env.
+    assistantDevPlugin(),
   ],
   resolve: {
     alias: {

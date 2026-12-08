@@ -27,11 +27,17 @@ export const router = createBrowserRouter(withLoader([
  { path: "/artwork/:assetId", Component: ArtworkStudio },
  {path:"/artwork-studies",lazy:async()=>{const{ArtworkStudies}=await import("./pages/ArtworkStudies");return{Component:ArtworkStudies}}},
   ...(import.meta.env.DEV ? [{ path: '/garment-import-review', lazy: async () => ({ Component: (await import('./pages/GarmentImportReview')).GarmentImportReview }) }] : []),
+  ...(import.meta.env.DEV ? [{ path: '/dev/clean-projects', lazy: async () => ({ Component: (await import('./pages/dev/CleanProjects')).CleanProjects }) }] : []),
   ...(import.meta.env.DEV ? [{ path: '/dev/builder-primitives', lazy: async () => ({ Component: (await import('./pages/dev/BuilderPrimitives')).BuilderPrimitives }) }] : []),
   {
     path: "/",
     HydrateFallback: PageLoadingFallback,
     lazy: async () => ({ Component: (await import("./pages/Home")).Home }),
+  },
+  {
+    path: "/s/:token",
+    HydrateFallback: PageLoadingFallback,
+    lazy: async () => ({ Component: (await import("./pages/SharedView")).SharedView }),
   },
   {
     path: "/features",
@@ -184,6 +190,16 @@ export const router = createBrowserRouter(withLoader([
           </Layout>
         ),
       };
+    },
+  },
+  {
+    path: "/projects/drops/:id",
+    lazy: async () => {
+      const [{ SidebarLayout: Layout }, { DropDetail }] = await Promise.all([
+        import("./components/SidebarLayout"),
+        import("./pages/DropDetail"),
+      ]);
+      return { element: <Layout><DropDetail /></Layout> };
     },
   },
   {

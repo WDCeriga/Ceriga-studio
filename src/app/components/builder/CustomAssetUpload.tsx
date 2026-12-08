@@ -26,7 +26,15 @@ interface Props {
     collarEditor?: { edits?: CollarManualEdits; onChange: (edits?: CollarManualEdits) => void }) => ReactNode;
   previewColor?: string;
   aiNeckTrigger?: boolean;
+  /** Ceriga AI: run this same photo-to-part pipeline in the background (no dialog) and apply the result. */
+  job?: CustomPartJob;
 }
+
+export type CustomPartJob = {
+  key: number; image: string; signal: AbortSignal; detailType?: CustomDetailType;
+  onProgress: (label: string) => void;
+  onDone: (result: { ok: true; preview: string; name: string; note?: string } | { ok: false; error: string }) => void;
+};
 
 const labels = { collar: 'Neck / Collar', sleeve: 'Sleeve', pocket: 'Pockets, Buttons, Zips & Patches', hood: 'Hood' };
 const control = 'min-h-9 rounded-md border border-white/20 bg-white/5 px-3 py-2 text-xs text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-400 disabled:cursor-not-allowed disabled:opacity-40';
@@ -290,13 +298,51 @@ export function CustomAssetUpload(props: Props) {
       setTab('final');
       setProgress('Preview');
     } catch (failure) {
+      if (job.current) jobFailure.current = failure instanceof Error ? failure.message : String(failure);
       if (!controller.signal.aborted) setError(friendlyError(failure, 'The upload didn’t finish. Check your connection and try again.'));
       controller.abort();
     } finally {
       if (request.current === controller) { request.current = undefined; busyRef.current = false; setBusy(false); }
     }
   };
+  /* Background run for Ceriga AI: the same steps as the dialog (generate, confirm the isolated shape, apply). */
+  const job = useRef<CustomPartJob>();
+  const jobStarted = useRef(false);
+  /** The pipeline's own reason, which the chat shows instead of the dialog's generic message. */
+  const jobFailure = useRef('');
+  const finishJob = (result: Parameters<CustomPartJob['onDone']>[0]) => { const current = job.current; job.current = undefined; jobStarted.current = false; current?.onDone(result); };
+  useEffect(() => {
+    const next = props.job;
+    if (!next) return;
+    job.current = next; jobStarted.current = false;
+    cancel(); invalidate(); setSource('photo'); setSide('both'); setCrop([0, 0, 1, 1]); setCropping(false); if (next.detailType) setDetailType(next.detailType); setImage(next.image);
+    const stop = () => { if (job.current !== next) return; cancel(); finishJob({ ok: false, error: 'Stopped.' }); };
+    next.signal.addEventListener('abort', stop, { once: true });
+    return () => next.signal.removeEventListener('abort', stop);
+    // A new job starts only when its key changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.job?.key]);
+  useEffect(() => { if (job.current && busy && progress) job.current.onProgress(progress); }, [busy, progress]);
+  useEffect(() => {
+    const current = job.current;
+    if (!current || busy) return;
+    if (!jobStarted.current) { if (image === current.image) { jobStarted.current = true; void process(); } return; }
+    if (error) { const reason = jobFailure.current; jobFailure.current = ''; finishJob({ ok: false, error: reason && reason !== 'Upload cancelled.' ? reason : error }); return; }
+    if (proposal) { void process(true); return; }
+    if (!result) return;
+    if (result.category !== props.category || accepted.current) return;
+    if (collarComparison?.review.status === 'Rejected') { finishJob({ ok: false, error: 'The drawn neckline did not match the photo closely enough. Try a clearer, front-on photo.' }); return; }
+    const issues = results.flatMap(asset => asset.sleeveReconstruction ? sleeveGeometry(asset.sleeveReconstruction).issues : []);
+    if (issues.length) { finishJob({ ok: false, error: `The drawn sleeve needs fixing before it can be used (${issues.slice(0, 2).join('; ')}). Try a clearer photo of the whole garment.` }); return; }
+    accepted.current = true;
+    props.onAccept(result, results.slice(1), collarEdits);
+    const note = collarComparison?.review.status === 'Needs Review' ? 'Check the neckline against your photo.' : result.registration.status === 'Needs review' ? 'Check how it sits on the garment.' : undefined;
+    finishJob({ ok: true, preview: imageUrl(result.svg), name: result.name, note });
+    // Runs on each pipeline state change while a job is active.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy, image, error, proposal, result]);
   const limited=!supportsCustomCategory(props.garmentType,category)?'This part does not belong to this preset.':'';
+  if (props.job) return null;
   return <section className="space-y-2 border-t border-white/10 pt-3">
     {props.aiNeckTrigger ? <button className="neck-custom-toggle" onClick={() => { cancel(); setImage(''); invalidate(); setSource('photo'); setCropping(true); setOpen(true); }}><span>{category === 'sleeve' ? 'Custom AI sleeves' : category === 'pocket' ? 'Custom AI detail' : category === 'hood' ? 'Custom AI hood' : 'Custom AI neckline'}</span><span>Draw from a photo <Upload size={13}/></span></button> : <div className="flex items-center justify-between gap-2"><h3 className="text-xs text-white/80">Custom {labels[props.category]}</h3>
       <button className={control} onClick={() => { cancel(); setImage(''); invalidate(); setSource('photo'); setCropping(true); setOpen(true); }}><Upload className="mr-2 inline size-3.5"/>Upload</button></div>}

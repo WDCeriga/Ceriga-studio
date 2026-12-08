@@ -1,0 +1,126 @@
+import { getSupabase, isSupabaseConfigured, supabaseFunctionUrl, supabasePublicKey } from '../../lib/supabaseClient';
+import type { AssistantEvent } from '../../../../shared/assistant/server';
+import type { AssistantBuilder } from '../../../../shared/assistant/tools';
+
+/**
+ * How the browser reaches Ceriga AI: the Vite dev endpoint while developing with a local key,
+ * otherwise the ceriga-assistant Edge Function (signed in). The OpenAI key never reaches the browser.
+ */
+type Route = { kind: 'local' } | { kind: 'remote' } | { kind: 'none'; reason: string };
+let route: Promise<Route> | null = null;
+
+export function assistantRoute(): Promise<Route> {
+  route ??= (async (): Promise<Route> => {
+    if (import.meta.env.DEV) {
+      const local = await fetch('/api/assistant/status').then(r => r.ok ? r.json() : null).catch(() => null) as { ai?: boolean } | null;
+      if (local?.ai) return { kind: 'local' };
+    }
+    if (isSupabaseConfigured) return { kind: 'remote' };
+    return { kind: 'none', reason: import.meta.env.DEV ? 'Ceriga AI is not set up here. Add OPENAI_API_KEY to .env and restart the dev server.' : 'Ceriga AI is not available right now.' };
+  })();
+  return route;
+}
+
+async function post(action: 'step' | 'image', body: Record<string, unknown>, signal: AbortSignal) {
+  const target = await assistantRoute();
+  if (target.kind === 'none') throw new Error(target.reason);
+  if (target.kind === 'local') return fetch('/api/assistant/' + action, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const { data } = await getSupabase().auth.getSession();
+  if (!data.session) throw new Error('Sign in to use Ceriga AI.');
+  return fetch(supabaseFunctionUrl('ceriga-assistant'), { method: 'POST', signal,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}`, apikey: supabasePublicKey },
+    body: JSON.stringify({ action, ...body }) });
+}
+
+async function failure(response: Response) {
+  const body = await response.json().catch(() => null) as { error?: string } | null;
+  return new Error(body?.error ?? (response.status === 413 ? 'The attachments are too large.' : 'Ceriga AI could not be reached. Please retry.'));
+}
+
+/** One model step. Streams events to onEvent; resolves when the step ends. */
+export async function runStep(body: { builder: AssistantBuilder; scope?: AssistantBuilder[]; input: unknown[]; context: unknown }, onEvent: (event: AssistantEvent) => void, signal: AbortSignal) {
+  const response = await post('step', body, signal);
+  if (!response.ok || !response.body) throw await failure(response);
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let line: number;
+    while ((line = buffer.indexOf('\n')) >= 0) {
+      const raw = buffer.slice(0, line).trim();
+      buffer = buffer.slice(line + 1);
+      if (raw) try { onEvent(JSON.parse(raw) as AssistantEvent); } catch { /* ignore a malformed line */ }
+    }
+  }
+}
+
+export async function generateImage(body: { prompt: string; kind: string; transparent?: boolean; colours?: string[] }, signal: AbortSignal): Promise<string> {
+  const response = await post('image', body, signal);
+  if (!response.ok) throw await failure(response);
+  const result = await response.json() as { image?: string };
+  if (!result.image) throw new Error('No image came back. Please retry.');
+  return result.image;
+}
+
+/* ── Attachments ─────────────────────────────────────────── */
+export type Attachment = { id: string; name: string; kind: 'image' | 'pdf-page'; dataUrl: string; thumb: string; width: number; height: number };
+export const ATTACH_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf';
+const MAX_SIDE = 1536;
+
+function loadImage(src: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => reject(new Error('This image could not be read.')); image.src = src; });
+}
+function draw(image: HTMLImageElement, max: number, type: 'image/png' | 'image/jpeg', quality = 0.86) {
+  const scale = Math.min(1, max / Math.max(image.naturalWidth || 1, image.naturalHeight || 1));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round((image.naturalWidth || max) * scale)); canvas.height = Math.max(1, Math.round((image.naturalHeight || max) * scale));
+  const context = canvas.getContext('2d')!;
+  if (type === 'image/jpeg') { context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height); }
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return { url: canvas.toDataURL(type, quality), width: canvas.width, height: canvas.height };
+}
+/** Reads a file into model-sized images: photos and screenshots down to 1536 px, SVG rasterised, PDFs as their first pages. */
+export async function readAttachment(file: File): Promise<Attachment[]> {
+  if (file.size > 25 * 1024 * 1024) throw new Error(`${file.name} is over 25 MB.`);
+  const id = () => crypto.randomUUID().slice(0, 8);
+  if (file.type === 'application/pdf') {
+    const { renderPdfThumbs } = await import('../../lib/pdfThumbs');
+    const pages: string[] = [];
+    await renderPdfThumbs(file, { max: 4, width: 640, onThumb: (index, url) => { pages[index] = url; } });
+    if (!pages.length) throw new Error(`${file.name} has no readable pages.`);
+    return Promise.all(pages.filter(Boolean).map(async (url, index) => {
+      const image = await loadImage(url), thumb = draw(image, 160, 'image/jpeg', 0.7);
+      return { id: id(), name: `${file.name} · page ${index + 1}`, kind: 'pdf-page' as const, dataUrl: url, thumb: thumb.url, width: image.naturalWidth, height: image.naturalHeight };
+    }));
+  }
+  if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) throw new Error(`${file.name}: attach PNG, JPG, WebP, GIF, SVG or PDF.`);
+  const source = URL.createObjectURL(file);
+  try {
+    const image = await loadImage(source);
+    const keepAlpha = file.type === 'image/png' || file.type === 'image/svg+xml' || file.type === 'image/webp' || file.type === 'image/gif';
+    const full = draw(image, MAX_SIDE, keepAlpha ? 'image/png' : 'image/jpeg'), thumb = draw(image, 160, 'image/jpeg', 0.7);
+    return [{ id: id(), name: file.name, kind: 'image', dataUrl: full.url, thumb: thumb.url, width: full.width, height: full.height }];
+  } finally { URL.revokeObjectURL(source); }
+}
+
+/** Cut a region (fractions of the image, 0–1) out of a picture, e.g. the graphic on a reference photo. */
+export async function cropImage(src: string, box: { x: number; y: number; width: number; height: number }) {
+  const image = await loadImage(src);
+  const clamp = (v: number) => Math.max(0, Math.min(1, v));
+  const x = clamp(box.x), y = clamp(box.y), w = Math.min(clamp(box.width), 1 - x), h = Math.min(clamp(box.height), 1 - y);
+  const sx = Math.round(x * image.naturalWidth), sy = Math.round(y * image.naturalHeight);
+  const sw = Math.max(4, Math.round(w * image.naturalWidth)), sh = Math.max(4, Math.round(h * image.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = sw; canvas.height = sh;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('This image could not be cropped.');
+  context.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+  return { dataUrl: canvas.toDataURL('image/png'), width: sw, height: sh };
+}
+
+export async function imagePixels(src: string) {
+  const image = await loadImage(src);
+  return { width: image.naturalWidth, height: image.naturalHeight };
+}

@@ -1,0 +1,39 @@
+import {createClient} from 'npm:@supabase/supabase-js@2';
+import {assistantModelConfig} from '../../../shared/assistant/models.ts';
+import {AssistantRequestError,generateAssistantImage,sanitiseTurn,streamAssistantStep} from '../../../shared/assistant/server.ts';
+
+/**
+ * Ceriga AI in production. Signed-in customers only; the browser never sees the OpenAI key.
+ * Set with: supabase secrets set OPENAI_API_KEY=... (optional CERIGA_AI_MODEL, CERIGA_AI_REASONING, OPENAI_IMAGE_MODEL).
+ * Body: { action: 'status' | 'step' | 'image', ... }. 'step' streams NDJSON events.
+ * The function holds no project data: the browser sends only the conversation and a summary of the open design.
+ */
+const config=assistantModelConfig(name=>Deno.env.get(name));
+const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type'};
+const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{...cors,'Content-Type':'application/json'}});
+
+Deno.serve(async request=>{
+  if(request.method==='OPTIONS')return new Response(null,{headers:cors});
+  if(request.method!=='POST')return reply({error:'Use POST.'},405);
+  try{
+    const session=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{global:{headers:{Authorization:request.headers.get('Authorization')??''}}});
+    const {data:identity,error:authError}=await session.auth.getUser();
+    if(authError||!identity.user)return reply({error:'Sign in to use Ceriga AI.'},401);
+    const body=await request.json().catch(()=>null) as Record<string,unknown>|null;
+    if(!body)return reply({error:'Invalid request.'},400);
+    if(body.action==='status')return reply({ai:Boolean(config),model:config?.chatModel??null});
+    if(!config)return reply({error:'Ceriga AI is not set up yet.'},503);
+    if(body.action==='image')return reply(await generateAssistantImage(config,body,AbortSignal.any([request.signal,AbortSignal.timeout(150000)])));
+    if(body.action!=='step')return reply({error:'Unknown action.'},400);
+    const turn=sanitiseTurn(body,config.vision);
+    const encoder=new TextEncoder();
+    const stream=new ReadableStream({async start(controller){
+      await streamAssistantStep(config,turn,event=>controller.enqueue(encoder.encode(JSON.stringify(event)+'\n')),AbortSignal.any([request.signal,AbortSignal.timeout(180000)]),
+        metric=>console.log(JSON.stringify({ceriga_ai:{...metric,user:identity.user.id}})));
+      controller.close();
+    }});
+    return new Response(stream,{headers:{...cors,'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-cache'}});
+  }catch(error){
+    return reply({error:error instanceof Error?error.message:'The request failed.'},error instanceof AssistantRequestError?error.status:500);
+  }
+});

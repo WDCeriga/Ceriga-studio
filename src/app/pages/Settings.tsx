@@ -1,3 +1,4 @@
+import {clearLearningTraces,learningConsent,setLearningConsent} from '../lib/assistant/learning';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Bell, Camera, Check, ChevronLeft, ChevronRight, CreditCard, Eye, LogOut, MapPin, Receipt, Ruler, Shield, Trash2, User, Users, X } from 'lucide-react';
@@ -44,6 +45,8 @@ const COUNTRIES: [string, string][] = [['UK', 'United Kingdom'], ['IE', 'Ireland
 export default function Settings() {
   const { user, usingSupabase, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
+  const [aiLearning,setAiLearning]=useState(()=>learningConsent(user?.id??user?.email??'local'));
+  useEffect(()=>setAiLearning(learningConsent(user?.id??user?.email??'local')),[user?.id,user?.email]);
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs(user));
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const timer = useRef<number>();
@@ -208,6 +211,10 @@ export default function Settings() {
           <div className="st-soon"><Users size={16} aria-hidden="true" /><span><b>Inviting teammates is coming soon.</b> Until then, share a project from its menu, or <Link to="/support">ask us</Link> to add someone to your workspace.</span></div>
         </Section>}
 
+        {!overview && tab === 'security' && <Section id="ai-learning" title="Improve Ceriga AI" note="Optional. Save request topics, numeric tool settings and success or undo feedback. Messages, names, artwork text and images are excluded. Synced feedback is linked to your account. Turning this off clears this device's traces; use Clear feedback to delete previously synced traces as well.">
+          <Toggle title="Share design feedback" subtitle="Help us review and test improvements. Off by default." checked={aiLearning} onChange={value=>{setLearningConsent(value,user?.id??user?.email??'local');setAiLearning(value)}} />
+          <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={()=>{void clearLearningTraces(user?.id??user?.email??'local').then(()=>toast.success('AI feedback cleared')).catch(error=>toast.error(error.message))}}>Clear feedback</button>
+        </Section>}
         {!overview && tab === 'security' && <Section id="security" title="Account">
           {isAuthenticated ? (
             <>

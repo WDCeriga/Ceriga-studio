@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowRight, Check, Minus, Plus, Trash2 } from 'lucide-react';
 import { ORDER_SIZE_KEYS, type OrderSizeKey } from '../../data/builderSteps';
-import { applySizeChange, distributeQuantity, isSampleQuantityValid, maxBulkRuns, newBulkRun, setOrderMode, sumBreakdown, type OrderQuantityPlan, type OrderQuantityLine } from '../../data/orderQuantities';
+import { quantityLineWithTotal,quantityLineWithSize,quantityLineWithDistribution,applySizeChange, distributeQuantity, isSampleQuantityValid, maxBulkRuns, newBulkRun, setOrderMode, sumBreakdown, type OrderQuantityPlan, type OrderQuantityLine } from '../../data/orderQuantities';
 import { BuilderSelect } from './shell/BuilderSelect';
 import './order-quantities-studio.css';
 
@@ -61,21 +61,17 @@ export function OrderRequestInspector({ plan, onChange, onContinue, selectedRunI
   const selectRun = (id:string) => { setLocalRun(id);onRunChange?.(id);setDistribution('custom'); };
   const update = (next:OrderQuantityLine) => onChange(sample ? {...plan,sample:next} : {...plan,bulkRuns:plan.bulkRuns.map(run=>run.id===line.id?next:run)});
   const setQuantity = (quantity:number) => {
-    const value = Math.max(sample?1:0,Math.floor(quantity||0));
-    update({...line,targetTotal:value,bySize:distributeQuantity(value)});
+    update(quantityLineWithTotal(line,quantity));
     setDistribution('balanced');
   };
   const setSize = (size:OrderSizeKey,value:number) => {
-    const bySize = applySizeChange(line.bySize,size,Math.max(0,Math.floor(value||0)));
-    update({...line,bySize,...(sample?{targetTotal:sumBreakdown(bySize)}:{})});
+    update(quantityLineWithSize(line,size,value));
     setDistribution('custom');
   };
   const distribute = (method:string) => {
     setDistribution(method);
     if(method==='custom')return;
-    const target = line.targetTotal ?? total;
-    const bySize = method==='balanced'?distributeQuantity(target):Object.fromEntries(ORDER_SIZE_KEYS.map((size,index)=>[size,Math.floor(target/6)+(index<target%6?1:0)])) as OrderQuantityLine['bySize'];
-    update({...line,targetTotal:target,bySize});
+    update(quantityLineWithDistribution(line,method as 'balanced'|'even')); 
   };
   return <div className="order-request">
     <div className="order-editor-scroll">

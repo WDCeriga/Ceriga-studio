@@ -74,3 +74,34 @@
 .section-pages-hint{margin:2px 0 0;font-size:12.5px;line-height:1.45;color:#6f6f6b}
 .section-pages-learn{color:#1f1f1d;font-weight:500;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
 .section-pages-learn:hover{color:#c81919}
+
+/* Shared inspector navigation: quiet dividers, clear hierarchy and restrained states. */
+.section-pages-heading{gap:7px;padding:8px 4px 24px;margin-bottom:8px;border-bottom:1px solid #e8e8e5}
+.section-pages-heading>span{font-size:10px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:#85857e}
+.section-pages-heading>h2{font-size:22px;font-weight:550;line-height:1.25;letter-spacing:-.035em}
+.section-pages-hint{max-width:34ch;margin:1px 0 0;font-size:12px;line-height:1.65;color:#777771}
+.section-pages-learn{display:inline-block;margin-left:5px;font-size:11px;font-weight:400;color:#777771;text-decoration-color:#c8c8c1}
+.section-pages ul{gap:0}
+.section-pages li+li{border-top:1px solid #efefec}
+.section-pages li>button{position:relative;min-height:76px;padding:14px 8px;gap:14px;border-radius:4px;transition:background-color 140ms ease,color 140ms ease}
+.section-pages li>button:hover{background:#f8f8f6}
+.section-pages li>button[data-current]{background:#f8f8f6}
+.section-pages li>button[data-current]:before{content:'';position:absolute;left:0;top:21px;bottom:21px;width:2px;border-radius:2px;background:#282824}
+.section-page-icon{width:30px;height:34px;border-radius:0;background:transparent;color:#66665f}
+.section-page-icon>svg{width:19px;height:19px}
+.section-page-text{gap:5px}
+.section-page-text>strong{font-size:13px;font-weight:500;letter-spacing:-.01em}
+.section-page-text>small{font-size:11.5px;line-height:1.45;color:#85857d;white-space:normal;overflow:visible}
+.section-pages li>button>svg{width:15px;height:15px;color:#a6a69e;transition:transform 140ms ease}
+.section-pages li>button:hover>svg{transform:translateX(2px);color:#33332e}
+.section-pages-next{padding:20px 0 8px;border-top:1px solid #e8e8e5}
+.section-pages-next>button{height:44px;justify-content:space-between;padding:0 16px;border-radius:5px;font-size:12px;font-weight:500}
+.section-pages-next>button:hover{background:#353530}
+.section-pages-back{padding-bottom:14px;margin-bottom:18px;border-color:#e8e8e5}
+.section-pages-back>button{background:transparent;border:1px solid #e8e8e5;border-radius:5px;font-size:12px}
+.ceriga-builder-shell[data-device=tablet] .section-pages li>button{min-height:76px;border-radius:4px}
+.ceriga-builder-shell[data-device=tablet] .section-page-icon{width:32px;height:36px;border-radius:0;background:transparent}
+.ceriga-builder-shell[data-device=tablet] .section-page-text>strong{font-size:14px}
+.ceriga-builder-shell[data-device=tablet] .section-page-text>small{font-size:12px}
+@media(max-height:820px){.section-pages-heading{padding-bottom:18px}.section-pages li>button,.ceriga-builder-shell[data-device=tablet] .section-pages li>button{min-height:64px;padding-block:10px}}
+@media(prefers-reduced-motion:reduce){.section-pages li>button,.section-pages li>button>svg{transition:none}}

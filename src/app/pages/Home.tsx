@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, Navigate } from 'react-router';
+import { useAuth } from '../contexts/AuthContext';
+import { PageLoadingFallback } from '../components/PageLoadingFallback';
 import { ArrowRight, ArrowUpRight, Download, Layers } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { MarketingShell } from '../components/marketing/MarketingShell';
@@ -10,6 +12,10 @@ import { products } from '../data/products';
 const RED = '#CC2D24';
 
 export function Home() {
+  const { isAuthenticated, authReady } = useAuth();
+  if (!authReady) return <PageLoadingFallback />;
+  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+
   return (
     <MarketingShell>
       {/* Hero */}

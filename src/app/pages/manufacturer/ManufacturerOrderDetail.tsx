@@ -37,6 +37,7 @@ import { builderTechPackUrl, formatDeliveryLines } from '../../data/orderDeliver
 import { formatOrderQuantitiesSummary, sumBreakdown } from '../../data/orderQuantities';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { OrderFloorWorkflow } from '../../components/manufacturer/OrderFloorWorkflow';
+import { FactorySampleReview } from '../../components/manufacturer/FactorySampleReview';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -414,6 +415,7 @@ export function ManufacturerOrderDetail() {
           ) : null}
 
           <OrderFloorWorkflow order={latest} onBooked={refresh} />
+          {id && <FactorySampleReview factoryOrderId={id} />}
         </div>
 
         <div className="space-y-4 lg:col-span-3">

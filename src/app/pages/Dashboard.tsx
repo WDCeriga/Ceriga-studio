@@ -9,6 +9,7 @@ import { formatRelativeTime, type ProjectListItem } from '../lib/projectsDb';
 import { euro, garmentLabel, orderNextStep, orderStage, projectSource, units } from '../lib/appOverview';
 import { ProjectThumb, projectTypeLabel } from '../components/studio/ProjectThumb';
 import { GarmentFlatIcon } from '../components/studio/GarmentFlatIcon';
+import { BrandCard } from '../components/studio/BrandCard';
 import { SECTIONS, builderSection, projectColour } from '../lib/builderSections';
 import '../../styles/home.css';
 
@@ -166,6 +167,7 @@ export function Dashboard() {
             title={`${greeting()}${firstName ? `, ${firstName}` : ''}`}
             line={isNew ? 'Welcome to Ceriga. Design, develop and manufacture your next collection.' : summary.length ? `${summary.join(', ').replace(/^./, (c) => c.toUpperCase())}.` : 'Everything is up to date.'}
           />
+          <BrandCard />
         </header>
 
         {!loading && !featured && <StartFromBase />}

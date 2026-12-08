@@ -72,7 +72,7 @@ function LabelsCanvas({ labels, selectedId, onSelect, onChange }: { labels: Garm
     return (
       <div className="lbx-stage lbx-single" onClick={(event) => { if (event.target === event.currentTarget) onSelect(null); }}>
         <figure>
-          <svg viewBox={`0 0 ${selected.widthMm} ${selected.heightMm}`} style={{ aspectRatio: `${selected.widthMm} / ${selected.heightMm}` }} role="img" aria-label={`${titleOf(selected)} preview`}>
+          <svg viewBox={`0 0 ${selected.widthMm} ${selected.heightMm}`} style={{ aspectRatio: `${selected.widthMm} / ${selected.heightMm}`, ['--lbx-ar' as string]: selected.widthMm / selected.heightMm }} role="img" aria-label={`${titleOf(selected)} preview`}>
             <LabelArtwork label={selected} careSample={showsCareSample(selected)} />
           </svg>
           <figcaption>{titleOf(selected)} · {selected.widthMm} × {selected.heightMm} mm</figcaption>

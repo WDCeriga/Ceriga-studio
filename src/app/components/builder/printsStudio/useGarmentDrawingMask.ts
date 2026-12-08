@@ -8,9 +8,10 @@ export interface GarmentDrawingMask {
   width: number;
   height: number;
   axis: number;
+  offsetX?:number;offsetY?:number;
 }
 
-export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front' | 'back', artboard = false,qualityScale=1) {
+export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front' | 'back', artboard = false,qualityScale=1,overscan=0) {
   const [mask, setMask] = useState<GarmentDrawingMask | null>(null);
   const source=useRef<{zone:HTMLElement|null;side:string;artboard:boolean}|undefined>(undefined);
   useEffect(() => {
@@ -44,10 +45,10 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
       if (!bounds.width || !bounds.height) return;
       const canvas = document.createElement('canvas');
       const resolution = artworkPixelRatio(zone.clientWidth,zone.clientHeight,bounds.width/Math.max(1,zone.clientWidth),window.devicePixelRatio||1);
-      canvas.width = Math.max(1, Math.round(zone.clientWidth * resolution));
-      canvas.height = Math.max(1, Math.round(zone.clientHeight * resolution));
-      const scaleX = canvas.width / bounds.width;
-      const scaleY = canvas.height / bounds.height;
+      canvas.width = Math.max(1, Math.round((zone.clientWidth+overscan*2) * resolution));
+      canvas.height = Math.max(1, Math.round((zone.clientHeight+overscan*2) * resolution));
+      const scaleX = resolution*zone.clientWidth / bounds.width;
+      const scaleY = resolution*zone.clientHeight / bounds.height;
       const root = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       root.setAttribute('width', String(canvas.width));
@@ -59,7 +60,7 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
         const matrix = svg.getScreenCTM();
         if (!matrix || !svg.getBoundingClientRect().width) continue;
         const group = document.createElementNS(root.namespaceURI, 'g');
-        group.setAttribute('transform', `matrix(${matrix.a * scaleX} ${matrix.b * scaleY} ${matrix.c * scaleX} ${matrix.d * scaleY} ${(matrix.e - bounds.left) * scaleX} ${(matrix.f - bounds.top) * scaleY})`);
+        group.setAttribute('transform', `matrix(${matrix.a * scaleX} ${matrix.b * scaleY} ${matrix.c * scaleX} ${matrix.d * scaleY} ${(matrix.e - bounds.left) * scaleX+overscan*resolution} ${(matrix.f - bounds.top) * scaleY+overscan*resolution})`);
         for (const child of svg.childNodes) group.appendChild(child.cloneNode(true));
         root.appendChild(group);
       }
@@ -85,7 +86,7 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
         const context = canvas.getContext('2d');
         if (!context) return;
         context.drawImage(image, 0, 0);
-        if (generation === current) setMask({ canvas,vectorUrl, url: canvas.toDataURL('image/png'), width: zone.clientWidth, height: zone.clientHeight, axis });
+        if (generation === current) setMask({ canvas,vectorUrl, url: canvas.toDataURL('image/png'), width: zone.clientWidth+overscan*2, height: zone.clientHeight+overscan*2, offsetX:-overscan,offsetY:-overscan,axis });
       } catch {
         if (generation === current) setMask(null);
       } finally { URL.revokeObjectURL(url); }
@@ -112,7 +113,7 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
     resize.observe(preview);
     schedule();
     return () => { window.clearTimeout(cameraTimer); generation++; observer.disconnect(); resize.disconnect(); cancelAnimationFrame(frame); };
-  }, [zone, side, artboard,qualityScale]);
+  }, [zone, side, artboard,qualityScale,overscan]);
   return mask;
 }
 
@@ -120,6 +121,6 @@ export function drawingMaskCss(mask: GarmentDrawingMask, width: number, height: 
   // White is neutral fabric relief, not white ink. Convert neutral pixels to
   // transparency before compositing inside an isolated/masked artwork layer.
   const shading = shadingOnly ? '<defs><filter id="relief-shade" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -.2126 -.7152 -.0722 0 1" result="shade"/><feComposite in="shade" in2="SourceAlpha" operator="in"/></filter></defs>' : '';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width + bleed * 2}" height="${height + bleed * 2}" viewBox="${-bleed} ${-bleed} ${width + bleed * 2} ${height + bleed * 2}">${shading}<image ${shadingOnly ? 'filter="url(#relief-shade)"' : ''} href="${mask.url}" width="${mask.width}" height="${mask.height}" transform="translate(${width / 2} ${height / 2}) rotate(${-rotation}) translate(${-x} ${-y})"/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width + bleed * 2}" height="${height + bleed * 2}" viewBox="${-bleed} ${-bleed} ${width + bleed * 2} ${height + bleed * 2}">${shading}<image ${shadingOnly ? 'filter="url(#relief-shade)"' : ''} href="${mask.url}" x="${mask.offsetX??0}" y="${mask.offsetY??0}" width="${mask.width}" height="${mask.height}" transform="translate(${width / 2} ${height / 2}) rotate(${-rotation}) translate(${-x} ${-y})"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }

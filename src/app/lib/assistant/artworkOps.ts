@@ -1,0 +1,386 @@
+import {productionOptions} from '../artworkProduction';
+import {placeOnGarment,garmentPlacements,type PlacementId} from '../../components/builder/artwork-engine/geometry/placement';
+import type { DesignElement } from '../../components/builder/PrintStudioEditor';
+import { DEFAULT_PRINT_METHOD, PRINT_METHODS } from '../../components/builder/PrintStudioEditor';
+import { SHAPE_ASSETS, PATTERN_ASSETS } from '../../components/builder/printsStudio/studioAssets';
+import { studioShapeDefaults } from '../studioShapePresets';
+import { initialPatternSettings, patternAppearance, garmentPatternPlacement } from '../patternEditing';
+import { createShapeEffect, createTextEffect, SHAPE_EFFECTS, TEXT_EFFECTS, RETIRED_EFFECTS, type TextEffectId } from '../textEffects';
+import { IMAGE_FILTERS, type ImageFilterId } from '../imageFilters';
+import { updateTextCurve } from '../textCurveControls';
+import { CLOTHING_FONT_NAMES } from '../displayFonts';
+
+/**
+ * Ceriga AI artwork operations: pure functions over the Artwork document, building the same objects
+ * Artwork Studio's own buttons create (text template, shape defaults, pattern settings, live effects, image filters).
+ * No React, no DOM: the adapter decides where the result is written.
+ */
+export type ArtworkScene = {
+  side: 'front' | 'back';
+  /** Printable area in artwork units. */
+  area: { x: number; y: number; width: number; height: number };
+  unitsPerCm: number;
+  /** Readable default ink on the current garment or canvas colour. */
+  ink: string;
+  /** Asset Studio canvases have no garment sides. */
+  sided: boolean;
+  /** The whole garment canvas (what "Apply across whole garment" fills). */
+  canvas?: { width: number; height: number };
+};
+export type ArtworkResult = { elements: DesignElement[]; selectedId?: string | null; summary: string; data?: Record<string, unknown> };
+export class ArtworkOpError extends Error {}
+
+export const ARTWORK_PRINT_METHODS=PRINT_METHODS;
+export const ARTWORK_FONTS = ['Inter', 'Montserrat', 'Poppins', ...CLOTHING_FONT_NAMES];
+export const ARTWORK_SHAPES = SHAPE_ASSETS.filter(shape => shape.id !== 'custom-polygon').map(shape => shape.id);
+export const ARTWORK_PATTERNS = PATTERN_ASSETS.filter(pattern => pattern.id !== 'custom').map(pattern => pattern.id);
+export const ARTWORK_TEXT_EFFECTS = TEXT_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
+export const ARTWORK_SHAPE_EFFECTS = SHAPE_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
+export const ARTWORK_FILTERS = IMAGE_FILTERS.map(filter => filter.id);
+/** Cap height is about 70% of the font size for most display faces. */
+const CAP = 0.7;
+
+const newId = () => `ai-${crypto.randomUUID().slice(0, 8)}`;
+const round = (value: number) => Math.round(value * 10) / 10;
+const fontOf = (font?: string) => {
+  if (!font) return undefined;
+  const match = ARTWORK_FONTS.find(name => name.toLowerCase() === font.trim().toLowerCase());
+  if (!match) throw new ArtworkOpError(`Font "${font}" is not available. Choose one of: ${ARTWORK_FONTS.join(', ')}.`);
+  return match;
+};
+const centre = (scene: ArtworkScene) => ({ x: scene.area.x + scene.area.width / 2, y: scene.area.y + scene.area.height / 2 });
+const onSide = (scene: ArtworkScene, side?: 'front' | 'back') => scene.sided ? side ?? scene.side : undefined;
+const visibleOnSide = (element: DesignElement, scene: ArtworkScene) => !scene.sided || (element.side ?? 'front') === scene.side;
+function find(elements: DesignElement[], id: string) {
+  const element = elements.find(item => item.id === id);
+  if (!element) throw new ArtworkOpError(`No artwork object has id ${id}. Read the design state for current ids.`);
+  return element;
+}
+const replace = (elements: DesignElement[], next: DesignElement) => elements.map(item => item.id === next.id ? next : item);
+const describe = (element: DesignElement) => element.type === 'text' ? `text "${element.content.slice(0, 40)}"` : `${element.type}${element.layerName ? ` "${element.layerName}"` : ''}`;
+
+/** A compact, model-readable list of the objects on the current side. */
+export function artworkSummary(elements: DesignElement[], scene: ArtworkScene, full: boolean) {
+  const shown = elements.filter(element => visibleOnSide(element, scene));
+  return shown.slice(-60).map(element => ({
+    id: element.id, type: element.type, name: element.layerName,
+    ...(element.type === 'text' ? { text: element.content.slice(0, 120), font: element.fontFamily, weight: element.fontWeight, cap_height_cm: round((element.fontSize ?? 30) * CAP / scene.unitsPerCm), colour: element.color, curve: element.textCurveAmount ? (element.textCurveDirection === 'down' ? -1 : 1) * element.textCurveAmount : undefined } : {}),
+    ...(element.type === 'shape' ? { shape: element.content, fill: element.shapeFilled ? element.shapeFillColor : undefined, stroke: element.borderWidth ? element.shapeStrokeColor : undefined } : {}),
+    ...(element.type === 'pattern' ? { pattern: element.content, target: element.patternTarget, coverage:element.patternCoverage, colours:element.patternColors??[element.color], repeat_cm:element.patternTileCm, sett:element.patternSett, repeat_rotation:element.patternRotation, print_method:element.printMethod } : {}),
+    ...(element.type === 'image' ? { raster: true, filter: element.imageFilter?.id, generated: element.layerName?.startsWith('AI ') || undefined } : {}),
+    x: round(element.x), y: round(element.y), width: round(element.width), height: round(element.height),
+    width_cm: round(element.width / scene.unitsPerCm), ...(element.rotation ? { rotation: round(element.rotation) } : {}),
+    ...(full ? { opacity: element.opacity, effects: [...(element.textEffects ?? []), ...(element.shapeEffects ?? [])].filter(effect => effect.enabled).map(effect => effect.type), hidden: element.hidden || undefined, locked: element.locked || undefined } : {}),
+  }));
+}
+
+let measureCanvas: CanvasRenderingContext2D | null | undefined;
+/**
+ * A text box wide enough for its words on one line. The editor wraps curved text to its box (less side margins),
+ * so a guessed width breaks "ceriga" onto two lines. Measured with the real font, plus slack in case it is still loading.
+ */
+function fitTextBox(element: DesignElement): DesignElement {
+  if (element.type !== 'text' || element.textFrameMode !== 'point' || element.textPath) return element;
+  const size = element.fontSize ?? 30, lines = element.content.split(String.fromCharCode(10));
+  if (measureCanvas === undefined) measureCanvas = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  const widest = Math.max(...lines.map(line => {
+    const tracking = Math.max(0, line.length - 1) * (element.letterSpacing ?? 0);
+    if (!measureCanvas) return line.length * size * 0.72 + tracking;
+    measureCanvas.font = `${element.fontStyle === 'italic' ? 'italic ' : ''}${element.fontWeight === 'bold' ? 700 : 400} ${size}px "${element.fontFamily ?? 'Inter'}", Inter, sans-serif`;
+    const text = element.textTransform === 'uppercase' ? line.toUpperCase() : line;
+    return measureCanvas.measureText(text).width * 1.1 + tracking;
+  }));
+  const curved = (element.textCurveAmount ?? 0) > 0;
+  // Curved rows get width - 2·min(8%, size) - size/2 in the editor; give that room back.
+  const width = curved ? widest + size * 2.5 : widest + size * 0.2;
+  return { ...element, width: Math.max(element.width ?? 0, round(width)) };
+}
+
+export function createText(elements: DesignElement[], scene: ArtworkScene, args: { text: string; font?: string; height_cm?: number; font_size?: number; colour?: string; x?: number; y?: number; weight?: 'normal' | 'bold'; align?: 'left' | 'center' | 'right'; letter_spacing?: number; curve?: number; rotation?: number; outline?: boolean; name?: string; side?: 'front' | 'back' }): ArtworkResult {
+  const text = args.text.trim();
+  if (!text) throw new ArtworkOpError('Text cannot be empty.');
+  const fontSize = args.height_cm ? args.height_cm * scene.unitsPerCm / CAP : args.font_size ?? Math.min(scene.area.width / Math.max(4, text.length) * 1.4, 4 * scene.unitsPerCm / CAP);
+  const at = centre(scene), colour = args.colour ?? scene.ink;
+  let next: DesignElement = {
+    id: newId(), type: 'text', content: text, layerName: args.name ?? text.slice(0, 32),
+    x: args.x ?? at.x, y: args.y ?? at.y, width: Math.max(20, fontSize * text.length * 0.6), height: fontSize * 1.2,
+    autoHeight: true, autoWidth: true, textFrameMode: 'point', rotation: args.rotation ?? 0,
+    fontSize: round(fontSize), fontFamily: fontOf(args.font) ?? 'Inter', color: colour, borderWidth: args.outline ? Math.max(0.6, fontSize / 40) : 0, borderColor: args.outline ? colour : '#FFFFFF',
+    opacity: 100, locked: false, textAlign: args.align ?? 'center', fontStyle: 'normal', textTransform: 'none', letterSpacing: args.letter_spacing ?? 0, lineSpacing: 115,
+    fontWeight: args.weight ?? 'normal', textFillMode: args.outline ? 'outline' : 'filled', textCurveAmount: 0, textCurveShape: 'arc', textCurveDirection: 'up', textCurveRadius: 260,
+    textCurveSpacing: 0, textCurveSide: 'outside', printMethod: DEFAULT_PRINT_METHOD, side: onSide(scene, args.side),
+  };
+  if (args.curve) next = { ...next, ...updateTextCurve(next, { textCurveAmount: Math.abs(args.curve) }), textCurveDirection: args.curve < 0 ? 'down' : 'up' };
+  next = fitTextBox(next);
+  return { elements: [...elements, next], selectedId: next.id, summary: `Added ${describe(next)}`, data: { id: next.id } };
+}
+
+export function createShape(elements: DesignElement[], scene: ArtworkScene, args: { shape: string; x?: number; y?: number; width?: number; height?: number; fill?: string; stroke?: string; stroke_width?: number; filled?: boolean; rotation?: number; opacity?: number; name?: string; side?: 'front' | 'back' }): ArtworkResult {
+  const id = ARTWORK_SHAPES.find(shape => shape === args.shape) ?? ARTWORK_SHAPES.find(shape => shape === ({ rectangle: 'rect', square: 'rect', oval: 'ellipse', circle: 'ellipse' } as Record<string, string>)[args.shape]);
+  if (!id) throw new ArtworkOpError(`Shape "${args.shape}" is not available. Choose one of: ${ARTWORK_SHAPES.join(', ')}.`);
+  const defaults = studioShapeDefaults(id), at = centre(scene);
+  const filled = args.filled ?? (args.fill ? true : defaults.shapeFilled);
+  const next: DesignElement = {
+    id: newId(), type: 'shape', content: id, layerName: args.name ?? id,
+    x: args.x ?? at.x, y: args.y ?? at.y, rotation: args.rotation ?? 0, color: args.fill ?? scene.ink, opacity: args.opacity ?? 100, locked: false,
+    printMethod: DEFAULT_PRINT_METHOD, aspectLocked: false, side: onSide(scene, args.side),
+    ...defaults,
+    width: args.width ?? defaults.width, height: args.height ?? defaults.height,
+    shapeFilled: filled, shapeFillColor: args.fill ?? scene.ink,
+    borderWidth: args.stroke_width ?? (args.stroke ? 2 : filled ? 0 : 2), shapeStrokeColor: args.stroke ?? args.fill ?? scene.ink,
+  };
+  return { elements: [...elements, next], selectedId: next.id, summary: `Added a ${id} shape`, data: { id: next.id } };
+}
+
+type PatternArgs = {
+  pattern: string; colours?: string[]; scale?: number; target?: string; parts?: string[]; cover?: 'garment' | 'parts' | 'area';
+  both_sides?: boolean; keep_collar_plain?: boolean; stripe_cm?: number; repeat_cm?: number; opacity?: number; side?: 'front' | 'back';
+};
+
+/**
+ * A repeating pattern, the way the Builder applies one: across the whole garment ("Apply across whole garment"),
+ * filling chosen garment parts, or as a free block in the print area. Stripe width and repeat can be given in cm.
+ */
+export function createPattern(elements: DesignElement[], scene: ArtworkScene, args: PatternArgs, targets: string[]): ArtworkResult {
+  if (!ARTWORK_PATTERNS.includes(args.pattern)) throw new ArtworkOpError(`Pattern "${args.pattern}" is not available. Choose one of: ${ARTWORK_PATTERNS.join(', ')}.`);
+  const parts = [...(args.parts ?? []), ...(args.target ? [args.target] : [])].filter((part, i, all) => all.indexOf(part) === i);
+  const unknown = parts.filter(part => !targets.includes(part));
+  if (unknown.length) throw new ArtworkOpError(`${unknown.join(', ')} ${unknown.length > 1 ? 'are not garment parts' : 'is not a garment part'} a pattern can fill here. Parts: ${targets.join(', ') || 'none'}.`);
+  const cover = parts.length ? 'parts' : args.cover ?? (scene.sided ? 'garment' : 'area');
+  if (cover === 'parts' && !parts.length) throw new ArtworkOpError('Say which parts to fill.');
+  const settings = initialPatternSettings(args.pattern, args.colours?.[0] ?? scene.ink);
+  const multicolour = Boolean(settings.patternColors);
+  const canvas = scene.canvas ?? { width: 800, height: 700 }, at = centre(scene);
+  // Real-world sizing: one repeat (stripe + gap) and the stripe itself, in cm.
+  const sizing: Partial<DesignElement> = {};
+  if (args.repeat_cm) { sizing.patternTileCm={width:args.repeat_cm,height:args.repeat_cm};sizing.artworkUnitsPerCm=scene.unitsPerCm;sizing.patternCount = 10; sizing.patternReferenceSize = round(args.repeat_cm * scene.unitsPerCm * 10); sizing.patternScale = 100; sizing.patternSpacing = 0; }
+  else if (args.scale) sizing.patternCount = Math.round(args.scale);
+  if (args.stripe_cm) sizing.patternThickness = round(args.stripe_cm * scene.unitsPerCm);
+  const base = (part?: string): DesignElement => ({
+    id: newId(), type: 'pattern', content: args.pattern, layerName: `${args.pattern} pattern${part ? ` · ${part}` : cover === 'garment' ? ' · whole garment' : ''}`,
+    rotation: 0, borderWidth: 0, locked: false, aspectLocked: false, ...settings,
+    ...(args.colours?.length ? { color: args.colours[0], patternColors: multicolour ? args.colours : undefined } : {}),
+    ...sizing, opacity: args.opacity ?? 100,
+    ...(cover === 'area'
+      ? { x: at.x, y: at.y, width: scene.area.width, height: scene.area.height, printMethod: DEFAULT_PRINT_METHOD, side: onSide(scene, args.side) }
+      : { x: canvas.width / 2, y: canvas.height / 2, width: canvas.width, height: canvas.height, printMethod: 'Fabric Print' as DesignElement['printMethod'], patternAlignment: 'continuous' as const,
+          ...garmentPatternPlacement(canvas,part?{id:part}:undefined,args.keep_collar_plain??true),...sizing, side: onSide(scene, args.side), patternOneSide: args.both_sides === false ? true : undefined,
+          ...(part ? { patternTarget: part } : { patternCoverage: 'garment' as const, patternKeepNeckPlain: args.keep_collar_plain ?? true }) }),
+  });
+  const added = cover === 'parts' ? parts.map(part => base(part)) : [base()];
+  const where = cover === 'parts' ? ` on ${parts.join(', ')}` : cover === 'garment' ? ` across the whole garment${args.both_sides === false ? ' (this side)' : ''}` : '';
+  return { elements: [...elements, ...added], selectedId: added[0].id, summary: `Added ${args.pattern}${where}`, data: { ids: added.map(item => item.id) } };
+}
+
+export function updateObject(elements: DesignElement[], scene: ArtworkScene, args: { id: string; text?: string; font?: string; font_size?: number; height_cm?: number; colour?: string; fill?: string; stroke?: string; stroke_width?: number; opacity?: number; weight?: 'normal' | 'bold'; letter_spacing?: number; curve?: number; outline?: boolean; shadow?: { enabled: boolean; colour?: string; blur?: number; x?: number; y?: number; opacity?: number }; name?: string; hidden?: boolean; locked?: boolean;print_method?:string }): ArtworkResult {
+  const element = find(elements, args.id);
+  if(element.locked&&!(args.locked===false&&Object.keys(args).every(key=>key==='id'||key==='locked')))throw new ArtworkOpError('This object is locked. Unlock it first.');
+  let next: DesignElement = { ...element };
+  const textOnly = ['text', 'font', 'font_size', 'height_cm', 'weight', 'letter_spacing', 'curve', 'outline'].filter(key => (args as Record<string, unknown>)[key] !== undefined);
+  if (element.type !== 'text' && textOnly.length) throw new ArtworkOpError(`${textOnly.join(', ')} only apply to text; ${args.id} is a ${element.type}.`);
+  if (args.text !== undefined) { if (!args.text.trim()) throw new ArtworkOpError('Text cannot be empty.'); next.content = args.text; }
+  if (args.font) next.fontFamily = fontOf(args.font);
+  if (args.height_cm) next.fontSize = round(args.height_cm * scene.unitsPerCm / CAP);
+  else if (args.font_size) next.fontSize = args.font_size;
+  if (args.weight) next.fontWeight = args.weight;
+  if (args.letter_spacing !== undefined) next.letterSpacing = args.letter_spacing;
+  if (args.colour) { next.color = args.colour; if (element.type === 'shape') next.shapeFillColor = args.colour; if (element.textFillMode === 'outline') next.borderColor = args.colour; }
+  if (args.fill) { next.shapeFillColor = args.fill; next.shapeFilled = true; if (element.type !== 'text') next.color = args.fill; }
+  if (args.stroke) { next.shapeStrokeColor = args.stroke; next.borderColor = args.stroke; if (!next.borderWidth) next.borderWidth = 2; }
+  if (args.stroke_width !== undefined) next.borderWidth = args.stroke_width;
+  if (args.opacity !== undefined) next.opacity = args.opacity;
+  if (args.outline !== undefined) { next.textFillMode = args.outline ? 'outline' : 'filled'; if (args.outline) { next.borderColor = next.color; next.borderWidth = Math.max(next.borderWidth ?? 0, (next.fontSize ?? 30) / 40); } }
+  if (args.curve !== undefined) next = { ...next, ...updateTextCurve(next, { textCurveAmount: Math.abs(args.curve) }), textCurveDirection: args.curve < 0 ? 'down' : 'up' };
+  if (element.type === 'text' && textOnly.some(key => key !== 'outline')) next = fitTextBox(next);
+  if (args.shadow) {
+    const { enabled, colour, blur, x, y, opacity } = args.shadow, text = element.type === 'text', clamp = (v: number) => text ? Math.max(-8, Math.min(8, v)) : v;
+    next = enabled
+      ? { ...next, textShadowEnabled: text ? true : next.textShadowEnabled, shadowColor: colour ?? (next.shadowColor && /^#/.test(next.shadowColor) ? next.shadowColor : '#000000'),
+          shadowBlur: blur ?? (next.shadowBlur || 4), shadowOffsetX: clamp(x ?? next.shadowOffsetX ?? 2), shadowOffsetY: clamp(y ?? next.shadowOffsetY ?? 3), shadowOpacity: opacity ?? next.shadowOpacity ?? 60 }
+      : { ...next, textShadowEnabled: false, shadowBlur: 0 };
+  }
+  if(args.print_method){if(!productionOptions(element).some(option=>option.id===args.print_method&&option.available))throw new ArtworkOpError('That method is not offered for this object in the manual print controls.');next.printMethod=args.print_method as DesignElement['printMethod'];}
+  if (args.name) next.layerName = args.name;
+  if (args.hidden !== undefined) next.hidden = args.hidden;
+  if (args.locked !== undefined) next.locked = args.locked;
+  return { elements: replace(elements, next), selectedId: next.id, summary: `Updated ${describe(next)}` };
+}
+
+export function transformObjects(elements: DesignElement[], args: { ids: string[]; x?: number; y?: number; dx?: number; dy?: number; width?: number; height?: number; scale?: number; rotation?: number; rotate_by?: number }): ArtworkResult {
+  const ids = new Set(args.ids);
+  for (const id of ids) find(elements, id);
+  const locked = elements.filter(element => ids.has(element.id) && element.locked);
+  if (locked.length) throw new ArtworkOpError(`${locked.map(describe).join(', ')} is locked. Unlock it first (update_object locked false) if the user wants it moved.`);
+  const next = elements.map(element => {
+    if (!ids.has(element.id)) return element;
+    const ratio = element.width ? element.height / element.width : 1;
+    let width = args.width ?? element.width * (args.scale ?? 1);
+    let height = args.height ?? (args.width && !args.height ? args.width * ratio : element.height * (args.scale ?? 1));
+    if (args.height && !args.width) width = args.height / ratio;
+    const scaleText = element.type === 'text' ? width / Math.max(1, element.width) : 1;
+    return { ...element, x: args.x ?? element.x + (args.dx ?? 0), y: args.y ?? element.y + (args.dy ?? 0), width, height,
+      ...(element.type === 'text' && scaleText !== 1 ? { fontSize: round((element.fontSize ?? 30) * scaleText) } : {}),
+      rotation: args.rotation ?? element.rotation + (args.rotate_by ?? 0) };
+  });
+  return { elements: next, summary: `Moved or resized ${ids.size} object${ids.size === 1 ? '' : 's'}` };
+}
+
+export function alignObjects(elements: DesignElement[], scene: ArtworkScene, args: { ids: string[]; align: string; to?: 'area' | 'selection'; gap?: number }): ArtworkResult {
+  const chosen = args.ids.map(id => find(elements, id));
+  if(chosen.some(row=>row.locked))throw new ArtworkOpError('Unlock the selected objects before aligning them.');
+  const box = (element: DesignElement) => ({ left: element.x - element.width / 2, right: element.x + element.width / 2, top: element.y - element.height / 2, bottom: element.y + element.height / 2 });
+  const bounds = args.to === 'selection' && chosen.length > 1
+    ? chosen.map(box).reduce((a, b) => ({ left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) }))
+    : { left: scene.area.x, right: scene.area.x + scene.area.width, top: scene.area.y, bottom: scene.area.y + scene.area.height };
+  const moved = new Map<string, Partial<DesignElement>>();
+  if (args.align === 'stack' || args.align.startsWith('distribute')) {
+    const vertical = args.align !== 'distribute-horizontal';
+    const sorted = [...chosen].sort((a, b) => vertical ? a.y - b.y : a.x - b.x);
+    const total = sorted.reduce((sum, element) => sum + (vertical ? element.height : element.width), 0);
+    const span = vertical ? bounds.bottom - bounds.top : bounds.right - bounds.left;
+    const gap = args.align === 'stack' ? args.gap ?? 0.8 * scene.unitsPerCm : sorted.length > 1 ? (span - total) / (sorted.length - 1) : 0;
+    let cursor = args.align === 'stack' ? (vertical ? (bounds.top + bounds.bottom) / 2 - (total + gap * (sorted.length - 1)) / 2 : (bounds.left + bounds.right) / 2 - (total + gap * (sorted.length - 1)) / 2) : vertical ? bounds.top : bounds.left;
+    for (const element of sorted) {
+      const size = vertical ? element.height : element.width;
+      moved.set(element.id, vertical ? { y: cursor + size / 2, ...(args.align === 'stack' ? { x: (bounds.left + bounds.right) / 2 } : {}) } : { x: cursor + size / 2 });
+      cursor += size + gap;
+    }
+  } else for (const element of chosen) {
+    const half = { w: element.width / 2, h: element.height / 2 };
+    const patch: Partial<DesignElement> = ({
+      left: { x: bounds.left + half.w }, center: { x: (bounds.left + bounds.right) / 2 }, right: { x: bounds.right - half.w },
+      top: { y: bounds.top + half.h }, middle: { y: (bounds.top + bounds.bottom) / 2 }, bottom: { y: bounds.bottom - half.h },
+    } as Record<string, Partial<DesignElement>>)[args.align] ?? {};
+    moved.set(element.id, patch);
+  }
+  return { elements: elements.map(element => moved.has(element.id) ? { ...element, ...moved.get(element.id) } : element), summary: `Aligned ${chosen.length} object${chosen.length === 1 ? '' : 's'} (${args.align})` };
+}
+
+export function arrangeLayer(elements: DesignElement[], args: { id: string; to: 'front' | 'back' | 'forward' | 'backward' }): ArtworkResult {
+  const element = find(elements, args.id), index = elements.indexOf(element), rest = elements.filter(item => item !== element);
+  if(element.locked)throw new ArtworkOpError('Unlock this object first.');
+  const position = { front: rest.length, back: 0, forward: Math.min(rest.length, index + 1), backward: Math.max(0, index - 1) }[args.to];
+  return { elements: [...rest.slice(0, position), { ...element, layerOrderExplicit: true }, ...rest.slice(position)], summary: `Moved ${describe(element)} ${args.to === 'front' || args.to === 'back' ? `to the ${args.to}` : args.to}` };
+}
+
+export function applyEffect(elements: DesignElement[], args: { id: string; effect: string; amount?: number; remove?: boolean }): ArtworkResult {
+  const element = find(elements, args.id);
+  if(element.locked)throw new ArtworkOpError('Unlock this object first.');
+  if (element.type !== 'text' && element.type !== 'shape') throw new ArtworkOpError(`Effects apply to text and shapes. For images use apply_image_filter.`);
+  const allowed = element.type === 'text' ? ARTWORK_TEXT_EFFECTS : ARTWORK_SHAPE_EFFECTS;
+  if (!allowed.includes(args.effect as TextEffectId)) throw new ArtworkOpError(`Effect "${args.effect}" is not available for ${element.type}. Choose one of: ${allowed.join(', ')}.`);
+  const key = element.type === 'text' ? 'textEffects' : 'shapeEffects';
+  const current = element[key] ?? [];
+  if (args.remove) return { elements: replace(elements, { ...element, [key]: current.filter(effect => effect.type !== args.effect) }), summary: `Removed ${args.effect} from ${describe(element)}` };
+  const base = element.type === 'text' ? createTextEffect(args.effect as TextEffectId) : createShapeEffect(args.effect as TextEffectId);
+  const amount = args.amount;
+  const effect = amount === undefined ? base : { ...base, intensity: amount, settings: 'amount' in base.settings ? { ...base.settings, amount } : base.settings };
+  return { elements: replace(elements, { ...element, [key]: [...current.filter(item => item.type !== args.effect), effect] }), summary: `Applied ${args.effect} to ${describe(element)}` };
+}
+
+export function applyImageFilter(elements: DesignElement[], args: { id: string; filter: string; ink?: string; background?: string; intensity?: number }): ArtworkResult {
+  const element = find(elements, args.id);
+  if(element.locked)throw new ArtworkOpError('Unlock this object first.');
+  if (element.type !== 'image') throw new ArtworkOpError(`${describe(element)} is not an image. Use apply_effect for text and shapes.`);
+  if (!ARTWORK_FILTERS.includes(args.filter as ImageFilterId)) throw new ArtworkOpError(`Filter "${args.filter}" is not available. Choose one of: ${ARTWORK_FILTERS.join(', ')}.`);
+  const imageFilter = args.filter === 'none' ? undefined : { id: args.filter as ImageFilterId, intensity: args.intensity ?? 100, ...(args.ink ? { inkColor: args.ink } : {}), ...(args.background ? { backgroundColor: args.background } : {}), ...(args.filter === 'remove-background' ? { backgroundAuto: true } : {}) };
+  return { elements: replace(elements, { ...element, imageFilter }), summary: args.filter === 'none' ? 'Cleared the image filter' : `Applied ${args.filter} to the image` };
+}
+
+/** Places a raster image (attachment or generated) at its natural aspect ratio. */
+export function placeImage(elements: DesignElement[], scene: ArtworkScene, args: { src: string; pixels: { width: number; height: number }; x?: number; y?: number; width?: number; name: string; remove_background?: boolean; side?: 'front' | 'back' }): ArtworkResult {
+  const at = centre(scene), width = args.width ?? Math.min(scene.area.width * 0.6, 26 * scene.unitsPerCm), height = width * args.pixels.height / Math.max(1, args.pixels.width);
+  const next: DesignElement = {
+    id: newId(), type: 'image', content: args.src, layerName: args.name, x: args.x ?? at.x, y: args.y ?? at.y, width, height, rotation: 0, opacity: 100,
+    aspectLocked: true, locked: false, printMethod: DEFAULT_PRINT_METHOD, side: onSide(scene, args.side), imagePixels: args.pixels,
+    ...(args.remove_background ? { imageFilter: { id: 'remove-background' as ImageFilterId, intensity: 100, backgroundAuto: true } } : {}),
+  };
+  return { elements: [...elements, next], selectedId: next.id, summary: `Placed image "${args.name}"`, data: { id: next.id, width_cm: round(width / scene.unitsPerCm), raster: true } };
+}
+
+/** Holes, abrasion or rips on the garment: the Artwork page's Wear tools, each mark its own editable object. */
+export function addDistress(elements: DesignElement[], scene: ArtworkScene, args: { kind: 'holes' | 'abrasion' | 'rips'; marks: { x: number; y: number; size_cm?: number; rotation?: number }[]; roughness?: number; fray?: number; side?: 'front' | 'back' }): ArtworkResult {
+  if (!['holes', 'abrasion', 'rips'].includes(args.kind)) throw new ArtworkOpError('Wear can be holes, abrasion or rips.');
+  if (!args.marks?.length) throw new ArtworkOpError('Give at least one position.');
+  const base = args.kind === 'rips' ? { width: 120, height: 26 } : args.kind === 'holes' ? { width: 36, height: 30 } : { width: 90, height: 60 };
+  const added = args.marks.slice(0, 16).map((mark, index): DesignElement => {
+    const scale = mark.size_cm ? mark.size_cm * scene.unitsPerCm / base.width : 1;
+    return {
+      id: newId(), type: 'distress', content: args.kind, layerName: `${args.kind === 'holes' ? 'Hole' : args.kind === 'rips' ? 'Rip' : 'Abrasion'} ${index + 1}`,
+      x: mark.x, y: mark.y, width: round(base.width * scale), height: round(base.height * scale), rotation: mark.rotation ?? 0,
+      color: scene.ink, borderWidth: 0, opacity: 100, locked: false, aspectLocked: false, side: onSide(scene, args.side),
+      wearDetail: { roughness: args.roughness ?? 65, fray: args.fray ?? 55, seed: 100 + Math.floor(Math.random() * 900) },
+    };
+  });
+  return { elements: [...elements, ...added], selectedId: added[0].id, summary: `Added ${added.length} ${args.kind === 'holes' ? (added.length === 1 ? 'hole' : 'holes') : args.kind === 'rips' ? (added.length === 1 ? 'rip' : 'rips') : 'abrasion marks'}`, data: { ids: added.map(item => item.id) } };
+}
+
+export function deleteObjects(elements: DesignElement[], args: { ids: string[] }): ArtworkResult {
+  const ids = new Set(args.ids);
+  for (const id of ids) find(elements, id);
+  return { elements: elements.filter(element => !ids.has(element.id)), selectedId: null, summary: `Removed ${ids.size} object${ids.size === 1 ? '' : 's'}` };
+}
+
+export function clearSide(elements: DesignElement[], scene: ArtworkScene, side: 'front' | 'back'): ArtworkResult {
+  const kept = elements.filter(element => scene.sided ? (element.side ?? 'front') !== side : false);
+  return { elements: kept, selectedId: null, summary: `Cleared ${elements.length - kept.length} objects from the ${scene.sided ? side : 'canvas'}` };
+}
+
+/** Production checks for artwork, from the objects' real sizes. */
+export function artworkProductionIssues(elements: DesignElement[], unitsPerCm: number) {
+  const issues: { level: 'warning' | 'error' | 'info'; message: string }[] = [];
+  for (const element of elements) {
+    if (element.hidden) continue;
+    if(element.printMethod&&!productionOptions(element).some(option=>option.id===element.printMethod&&option.available))issues.push({level:'error',message:`${element.layerName??element.type}: the saved production method is not available for this object.`});
+    if (element.type === 'text') {
+      const capMm = (element.fontSize ?? 30) * CAP / unitsPerCm * 10;
+      if (capMm < 3) issues.push({ level: 'warning', message: `Text "${element.content.slice(0, 30)}" is ${capMm.toFixed(1)} mm tall: too small for most screen printing (about 3–5 mm minimum) and embroidery (about 5–6 mm).` });
+      if (element.textFillMode === 'outline' && (element.borderWidth ?? 0) / unitsPerCm * 10 < 0.5) issues.push({ level: 'warning', message: `The outline on "${element.content.slice(0, 30)}" is thinner than about 0.5 mm and may not print cleanly.` });
+    }
+    if (element.type === 'shape' && element.borderWidth && !element.shapeFilled && element.borderWidth / unitsPerCm * 10 < 0.5) issues.push({ level: 'warning', message: `A ${element.content} outline is under 0.5 mm and may break up when printed.` });
+    if (element.type === 'image') {
+      const pixels = element.imagePixels;
+      const dpi = pixels ? pixels.width / (element.width / unitsPerCm / 2.54) : undefined;
+      if (dpi !== undefined && dpi < 150) issues.push({ level: 'error', message: `Image "${element.layerName ?? 'image'}" is about ${Math.round(dpi)} DPI at its printed size; 300 DPI is recommended (150 is the practical minimum). Make it smaller or supply a larger file.` });
+      else if (dpi !== undefined && dpi < 300) issues.push({ level: 'warning', message: `Image "${element.layerName ?? 'image'}" is about ${Math.round(dpi)} DPI at its printed size; 300 DPI is recommended.` });
+      if (element.layerName?.startsWith('AI ')) issues.push({ level: 'info', message: `"${element.layerName}" is generated raster artwork. It suits DTG/DTF; for screen print or embroidery it needs tracing and separation first.` });
+    }
+  }
+  const inks = new Set(elements.filter(element => !element.hidden && element.type !== 'image').flatMap(element => [element.color, element.shapeFilled ? element.shapeFillColor : undefined, element.borderWidth ? element.shapeStrokeColor ?? element.borderColor : undefined]).filter((value): value is string => Boolean(value)).map(value => value.toLowerCase()));
+  if (inks.size > 6) issues.push({ level: 'info', message: `The artwork uses about ${inks.size} solid colours; screen printing needs one screen per colour, so DTG/DTF or a reduced palette may cost less.` });
+  return issues;
+}
+
+/** Uses the same appearance validator and fields as the manual Pattern editor. */
+export function updatePattern(elements: DesignElement[], scene: ArtworkScene, args: {
+  id:string; colours?:string[]; ground?:string; repeat_cm?:number; stripe_cm?:number; rotation?:number;
+  scale?:number; keep_collar_plain?:boolean; both_sides?:boolean; opacity?:number;
+  sett?:{colour:number;width:number}[]; print_method?:string;
+}): ArtworkResult {
+  const element=find(elements,args.id);
+  if(element.locked)throw new ArtworkOpError('This pattern is locked. Unlock it first.');
+  if(element.type!=='pattern')throw new ArtworkOpError('Select a pattern to edit.');
+  const patch:Partial<DesignElement>={};
+  if(args.colours){patch.patternColors=args.colours;patch.color=args.colours[0];}
+  if(args.ground)patch.patternGround=args.ground;
+  if(args.rotation!==undefined)patch.patternRotation=args.rotation;
+  if(args.scale!==undefined)patch.patternCount=args.scale;
+  if(args.opacity!==undefined)patch.opacity=args.opacity;
+  if(args.keep_collar_plain!==undefined)patch.patternKeepNeckPlain=args.keep_collar_plain;
+  if(args.both_sides!==undefined)patch.patternOneSide=args.both_sides?undefined:true;
+  if(args.repeat_cm!==undefined){patch.patternTileCm={width:args.repeat_cm,height:args.repeat_cm};patch.artworkUnitsPerCm=scene.unitsPerCm;patch.patternCount=10;patch.patternReferenceSize=round(args.repeat_cm*scene.unitsPerCm*10);patch.patternScale=100;patch.patternSpacing=0;}
+  if(args.stripe_cm!==undefined)patch.patternThickness=round(args.stripe_cm*scene.unitsPerCm);
+  if(args.sett){const palette=args.colours??element.patternColors??[element.color];if(args.sett.length<2||args.sett.some(row=>!Number.isInteger(row.colour)||row.colour<0||row.colour>=palette.length))throw new ArtworkOpError('Every sett band must refer to an existing palette colour, with at least two bands.');patch.patternSett={stripes:args.sett.map(row=>({color:row.colour,width:row.width})),mirror:true,twill:true};}
+  if(args.print_method){if(!productionOptions(element).some(option=>option.id===args.print_method&&option.available))throw new ArtworkOpError('That method is not offered for this object in the manual print controls.');patch.printMethod=args.print_method as DesignElement['printMethod'];}
+  const next={...element,...patternAppearance(patch),...patch};
+  return {elements:elements.map(item=>item.id===element.id?next:item),selectedId:element.id,summary:`Updated pattern "${element.layerName??element.content}"`,data:{id:element.id,repeat_cm:args.repeat_cm,editable:true}};
+}
+
+/** The manual garment placement presets; retains the native object's identity. */
+export function placeArtwork(elements:DesignElement[],scene:ArtworkScene,args:{id:string;placement:PlacementId}):ArtworkResult{
+ if(!scene.sided)throw new ArtworkOpError('Garment placement presets need a garment.');
+ const element=find(elements,args.id);if(element.locked)throw new ArtworkOpError('Unlock this object first.');
+ if(!garmentPlacements(scene.side).some(p=>p.id===args.placement))throw new ArtworkOpError('Switch to the matching garment side first.');
+ const patch=placeOnGarment(element,args.placement,scene.area,scene.unitsPerCm);
+ return {elements:replace(elements,{...element,...patch,side:scene.side}),selectedId:element.id,summary:`Applied the native ${args.placement} placement`,data:{id:element.id,...patch,preset:true}};
+}

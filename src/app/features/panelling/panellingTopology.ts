@@ -1,5 +1,5 @@
 import polygonClipping, { type MultiPolygon, type Pair } from 'polygon-clipping';
-import { flattenSeam, pointInLoop, pointInSurface, signedArea } from './panellingGeometry';
+import { closestBoundaryPoint, flattenSeam, pointInLoop, pointInSurface, signedArea } from './panellingGeometry';
 import type { BoundaryLoop, GraphNode, PanellingSeam, PanellingTopology, PanelRegion, PanellingPoint } from './panellingTypes';
 
 interface Segment {
@@ -207,12 +207,21 @@ export function recomputePanellingTopology(boundaries: BoundaryLoop[], seams: Pa
 }
 /** Each construction piece owns its faces; one seam ID may contribute edges to many surfaces. */
 export function recomputeGarmentPanellingTopology(boundaries: BoundaryLoop[], seams: PanellingSeam[]): PanellingTopology {
+  // Traced left/right pieces are slightly asymmetric. Keep mirrored seam ends attached
+  // to their owning fabric edge rather than leaving a tiny gap that prevents a panel.
+  const fittedSeams=seams.map(seam=>!seam.id.endsWith(':mirror')?seam:{...seam,anchors:seam.anchors.map((anchor,index)=>{
+    if(index!==0&&index!==seam.anchors.length-1)return anchor;
+    const nearest=closestBoundaryPoint(anchor,boundaries.filter(row=>row.surfaceId===seam.parentSurfaceId));
+    if(!nearest||nearest.distance>40)return anchor;
+    const dx=nearest.point.x-anchor.x,dy=nearest.point.y-anchor.y;
+    return {...anchor,...nearest.point,...(anchor.incoming?{incoming:{x:anchor.incoming.x+dx,y:anchor.incoming.y+dy}}:{}),...(anchor.outgoing?{outgoing:{x:anchor.outgoing.x+dx,y:anchor.outgoing.y+dy}}:{})};
+  })});
   const ids = [...new Set(boundaries.map(boundary => boundary.surfaceId ?? 'base'))];
   const result: PanellingTopology = { nodes: [], edges: [], panels: [] };
   const names: Record<string, string> = { base: 'Body', sleeveLeft: 'Left Sleeve', sleeveRight: 'Right Sleeve', neck: 'Neck', bodyHem: 'Body Hem', sleeveHemLeft: 'Left Cuff', sleeveHemRight: 'Right Cuff' };
   const junctions = new Map<string, GraphNode>();
   for (const id of ids) {
-    const topology = recomputePanellingTopology(boundaries.filter(boundary => (boundary.surfaceId ?? 'base') === id), seams, id);
+    const topology = recomputePanellingTopology(boundaries.filter(boundary => (boundary.surfaceId ?? 'base') === id), fittedSeams, id);
     const prefix = (key: string) => `${id}:${key}`;
     const nodeIds = new Map<string, string>();
     for (const node of topology.nodes) {

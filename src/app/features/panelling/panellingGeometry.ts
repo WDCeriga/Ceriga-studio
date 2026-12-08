@@ -54,6 +54,7 @@ export function mirrorSeam(seam: PanellingSeam, axis: number): PanellingSeam {
   return {
     ...seam,
     id: `${seam.id}:mirror`,
+    parentSurfaceId: seam.parentSurfaceId?.replace(/^(sleeve|underSleeve|sleeveHem|underlayerHem)(Left|Right)$/, (_,part,side)=>part+(side==='Left'?'Right':'Left')),
     label: `${seam.label} mirror`,
     mirrorGroupId: seam.mirrorGroupId ?? seam.id,
     anchors: seam.anchors.map(anchor => ({

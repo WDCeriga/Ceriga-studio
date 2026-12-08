@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict';
+import {surfaceRuntime} from '../surface-test-runtime.mjs';
+const {api}=await surfaceRuntime(`export * from './src/app/lib/assistant/labelPackagingOps';export * from './src/app/data/labelCapabilities';`);
+const test=async(name,run)=>{await run();console.log('PASS',name)};
+await test('label-shape-switching-matches-manual-editor',()=>{let labels=api.createLabel([],{category:'hand'}).labels;const id=labels[0].id;labels=api.updateLabel(labels,{label_id:id,shape:'square'}).labels;const expected=api.applyLabelShape(labels[0],'rectangle');const result=api.updateLabel(labels,{label_id:id,shape:'rectangle'}).labels[0];assert.equal(result.widthMm,expected.widthMm);assert.equal(result.heightMm,expected.heightMm);assert(result.heightMm>result.widthMm)});
+await test('label-native-layout-and-hangtag-sewing-rules',()=>{const labels=api.createLabel([],{category:'hand'}).labels,id=labels[0].id;assert.throws(()=>api.editLabelLayout(labels,{label_id:id,stitching:'top'}));const r=api.editLabelLayout(labels,{label_id:id,border_width_mm:.5,blocks:[{key:'brand',align:'left'}]});assert.equal(r.labels[0].borderWidthMm,.5);assert.equal(r.labels[0].blocks.find(row=>row.key==='brand').alignment,'left')});
