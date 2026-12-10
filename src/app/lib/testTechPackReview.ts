@@ -1,3 +1,4 @@
+import {plainQuestion} from '../../../shared/techPackSuggestions';
 import {applicableBuilderRequirements,builderRequirementMet} from '../../../shared/techPackBuilderRequirements';
 import {TECH_PACK_CHECKLIST_VERSION,TECH_PACK_CHECKLIST,type Finding,type RequirementId,type TechPackAnalysis} from '../../../shared/techPackIntake';
 
@@ -63,13 +64,13 @@ export function testReviewFromPages(pages:PageText[],options:{purpose?:'sample'|
         if(length&&width&&size&&/\b(?:cm|mm|inches|inch)\b/i.test(allText))status='found';
       }
       if(status==='found')missingDetails.length=0;
-      return {id:rule.id,status,importance,value:absentOptional?'No optional '+rule.label.toLowerCase()+' specified. This does not block the intake review.':none?none.quote:hits.map(item=>item.quote).slice(0,5).join('\n'),
-        missingDetails,question:status==='conflicting'?'This optional feature is marked absent but is also specified elsewhere. Clarify which instruction applies.':missingDetails.length?'Add or clarify: '+missingDetails.join('; ')+'.':status==='found'?'Matching written specifications are present. Add corrections only if needed.':rule.id==='drawings'?'Check that the PDF contains the required garment views. This test reader cannot inspect drawings.':rule.prompt,
+      return {id:rule.id,status,importance,value:absentOptional?'No '+rule.label.toLowerCase()+' in your PDF. That is fine.':none?none.quote:hits.map(item=>item.quote).slice(0,5).join('\n'),
+        missingDetails,question:status==='conflicting'?'Your PDF says yes and no to this. Which is right?':missingDetails.length?plainQuestion(missingDetails[0]):status==='found'?'Found in your PDF. Change it only if it is wrong.':rule.id==='drawings'?'Does your PDF show the front and back?':rule.prompt,
         evidence:none?[none]:assigned.flatMap(page=>page.lines.filter(line=>rules.some(pattern=>pattern.test(line))||details.some(detail=>detail.test.test(line))).map(line=>({page:page.page,quote:line.slice(0,300)}))).slice(0,12)} as Finding;
     });
     return {id:'style-'+(index+1),name,garment,findings} as TechPackAnalysis['styles'][number];
   });
-  return {version:1,mode:'test',checklistVersion:TECH_PACK_CHECKLIST_VERSION,pageCount:pages.length,styles,summary:'Local test review based on readable PDF text. Drawings, scanned pages and manufacturing correctness need your review.'};
+  return {version:1,mode:'test',checklistVersion:TECH_PACK_CHECKLIST_VERSION,pageCount:pages.length,styles,summary:'Test check of the text in your PDF. Please look over the drawings yourself.'};
 }
 export async function testReviewPdf(file:Blob,options:{purpose?:'sample'|'quote'}={}){
   const {getDocument,GlobalWorkerOptions}=await import('pdfjs-dist');
