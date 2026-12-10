@@ -38,3 +38,40 @@ export function garmentPreviewBounds(candidates: (PotraceSvgBBox | null)[]) {
     maxY: Math.max(...bounds.map(bound => bound.maxY)),
   } : undefined;
 }
+
+const measuredDom = new Map<string, PotraceSvgBBox | null>();
+/**
+ * The true drawn bounds of a garment layer in the 2048 drawing, measured by the browser (all nested transforms
+ * applied). Used where position must match what the user sees, e.g. centring a fade on the body.
+ */
+export function measuredLayerBounds(raw: string): PotraceSvgBBox | null {
+  if (typeof document === 'undefined') return null;
+  const cached = measuredDom.get(raw);
+  if (cached !== undefined) return cached;
+  let result: PotraceSvgBBox | null = null;
+  const host = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  host.setAttribute('viewBox', '0 0 2048 2048');
+  host.setAttribute('width', '2048'); host.setAttribute('height', '2048');
+  host.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none';
+  try {
+    const inner = new DOMParser().parseFromString(raw, 'image/svg+xml').documentElement;
+    if (inner && inner.nodeName.toLowerCase() === 'svg') {
+      const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      const viewBox = inner.getAttribute('viewBox')?.split(/[\s,]+/).map(Number);
+      // Map the layer's own viewBox onto the 2048 drawing, as the preview does.
+      if (viewBox?.length === 4 && viewBox.every(Number.isFinite) && viewBox[2] > 0 && viewBox[3] > 0)
+        group.setAttribute('transform', `scale(${2048 / viewBox[2]} ${2048 / viewBox[3]}) translate(${-viewBox[0]} ${-viewBox[1]})`);
+      for (const child of [...inner.childNodes]) if (child.nodeName.toLowerCase() !== 'defs') group.appendChild(document.importNode(child, true));
+      host.appendChild(group);
+      document.body.appendChild(host);
+      const box = group.getBoundingClientRect(), frame = host.getBoundingClientRect();
+      if (box.width > 0 && box.height > 0) {
+        const k = 2048 / frame.width;
+        const minX = (box.left - frame.left) * k, minY = (box.top - frame.top) * k, maxX = (box.right - frame.left) * k, maxY = (box.bottom - frame.top) * k;
+        result = { minX, minY, maxX, maxY, centerX: (minX + maxX) / 2, centerY: (minY + maxY) / 2 };
+      }
+    }
+  } catch { result = null; } finally { host.remove(); }
+  measuredDom.set(raw, result);
+  return result;
+}

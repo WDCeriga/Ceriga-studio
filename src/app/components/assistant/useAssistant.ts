@@ -44,7 +44,12 @@ const STORE = 'ceriga.ai.v1:';
 const id = () => crypto.randomUUID().slice(0, 10);
 // Let React commit both the document update and the editor's dependent state before
 // another tool reads it (several calls can arrive together in one model response).
-const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))));
+/** Let React commit and paint between edits. Background tabs get no frames, so a timer stands in there: switching tabs mid-reply must not freeze the AI. */
+const nextFrame = () => new Promise<void>(resolve => {
+  let done = false; const finish = () => { if (!done) { done = true; resolve(); } };
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(finish, 0)));
+  setTimeout(finish, document.hidden ? 30 : 250);
+});
 
 function load(key: string): ChatMessage[] {
   try { const raw = localStorage.getItem(STORE + key); const parsed = raw ? JSON.parse(raw) : null; return Array.isArray(parsed?.messages) ? parsed.messages : []; } catch { return []; }

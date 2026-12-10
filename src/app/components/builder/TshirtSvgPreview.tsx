@@ -46,7 +46,7 @@ import { useMaterialDrop, type MaterialDropHandler } from './materialDrop';
 import { availableStitchRegions, stitchFocus, type TshirtStitching } from '../../data/tshirtStitching';
 import { StitchRegionOverlay, TshirtStitchingLayer, useStitchGeometry, type StitchEditor } from './TshirtStitching';
 import { GARMENT_PREVIEW_CANVAS_CLASS, GARMENT_PREVIEW_CONTAINER_CLASS } from './measurementPreviewSizing';
-import { garmentPreviewBounds, garmentPreviewLayerBounds } from './garmentPreviewBounds';
+import { measuredLayerBounds, garmentPreviewBounds, garmentPreviewLayerBounds } from './garmentPreviewBounds';
 import { anchorHoodTrim, detailPlacement, detailRotation, zipHardwareGeometry, detailAsset, type GarmentDetail, type DetailBounds } from '../../data/garmentDetails';
 import { GarmentDetailsOverlay, type DetailEditorState } from './GarmentDetails';
 import { reanchorOpening, compileOpeningGeometry, constructOpenings, openingLayerClip, openingPolygonPath, panellingFullZipCut, zipTapeMouth, type OpeningSource } from '../../data/garmentOpenings';
@@ -695,6 +695,7 @@ function PreviewLayer({
   layerId,
   garmentWash,
   washBounds,
+  washTorso,
   detailView,
   canvasSize,
   openingCut,
@@ -737,6 +738,7 @@ function PreviewLayer({
   layerId: string;
   garmentWash?: GarmentWash;
   washBounds?: WashBounds;
+  washTorso?: WashBounds;
   detailView: 'front' | 'back';
   canvasSize: number;
   openingCut?: ReturnType<typeof constructOpenings>['removed'];
@@ -757,8 +759,8 @@ function PreviewLayer({
   const washExterior = layer.washable !== false && !layer.fabricRegion?.interior &&
     !['outline', 'innerBackNeck', 'hoodLining', 'hoodInterior'].includes(layer.id);
   const finish = useMemo(() => washExterior && (!garmentWash||washAvailability(garmentWash.type,fabric?.composition??'').available) && washBounds && layer.kind === 'solid'
-    ? washSvg(layer.svgRaw, fill, washBounds, layer.id, garmentWash, detailView, washId, placementTransform) : '',
-    [layer.svgRaw, layer.kind, layer.id, washExterior, fill, washBounds, garmentWash, detailView, washId, placementTransform,fabric?.composition]);
+    ? washSvg(layer.svgRaw, fill, washBounds, layer.id, garmentWash, detailView, washId, placementTransform, washTorso) : '',
+    [layer.svgRaw, layer.kind, layer.id, washExterior, fill, washBounds, washTorso, garmentWash, detailView, washId, placementTransform,fabric?.composition]);
   // Selection raises handles and hit targets only. Raising the fabric itself
   // covers its construction outline and stitches with the selected colour.
   const zIndex = layer.zIndex;
@@ -1322,6 +1324,11 @@ function TshirtSvgPreviewView({
     layers.filter(layer => layer.kind === 'solid' && !['outline', 'innerBackNeck'].includes(layer.id))
       .map(layer => garmentPreviewLayerBounds(layer, customAssetState?.importedGarment)),
   ), [layers, customAssetState?.importedGarment]);
+  // Centre, shoulder and hem fades sit on the body panel itself, not the box around hood, sleeves or straps.
+  const washTorso = useMemo(() => {
+    const body = layers.filter(layer => layer.kind === 'solid' && (layer.id === 'base' || layer.id === 'bodyHem'));
+    return garmentPreviewBounds(body.map(layer => customAssetState?.importedGarment ? garmentPreviewLayerBounds(layer, customAssetState.importedGarment) : measuredLayerBounds(layer.svgRaw) ?? garmentPreviewLayerBounds(layer))) ?? washBounds;
+  }, [layers, customAssetState?.importedGarment, washBounds]);
   const sleeveLayer = layers.find((layer) => layer.id === 'sleeves');
   const sleeveHemLayer = layers.find((layer) => layer.id === 'sleeveHem');
 
@@ -2103,6 +2110,7 @@ function TshirtSvgPreviewView({
               layers={layers}
               garmentWash={showWash ? washDraft ?? garmentWash : undefined}
               washBounds={washBounds}
+              washTorso={washTorso}
               detailView={detailView}
               canvasSize={canvasSize}
               fabricColor={fabricColor}

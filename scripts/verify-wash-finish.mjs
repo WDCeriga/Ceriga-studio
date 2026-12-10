@@ -31,7 +31,8 @@ check(washAvailability('enzyme','Unknown').available,'Unknown composition is not
 check(washAvailability('acid','95% cotton / 5% elastane').reason.includes('Stretch fibre'),'Stretch/discharge needs factory validation');
 check(washAvailability('garmentDye','100% polyester').available,'Specialist dyeing of synthetics is not falsely blocked');
 const marked={...front,mode:'bleach' as const,autoWear:true,views:{...front.views,front:{...front.views.front,placement:'custom' as const,strokes:[{id:'s1',points:[{x:.5,y:.5}],size:.1,strength:65,softness:65,erase:false,mirror:false}]}}};
-for(const type of ['enzyme','stone','acid','pigment','garmentDye','overdye'] as const){const clean=normaliseWashProcess({...marked,type});check(!washCapabilities(type).local&&clean.views.front.placement==='full'&&clean.views.front.strokes.length===0,type+' excludes arbitrary painted placement');}
+for(const type of ['enzyme','garmentDye','overdye'] as const){const clean=normaliseWashProcess({...marked,type});check(!washCapabilities(type).local&&clean.views.front.placement==='full'&&clean.views.front.strokes.length===0,type+' excludes arbitrary painted placement');}
+for(const type of ['stone','acid','pigment'] as const){const clean=normaliseWashProcess({...marked,type});check(washCapabilities(type).local&&clean.views.front.placement===marked.views.front.placement&&clean.views.front.strokes.length===marked.views.front.strokes.length,type+' keeps placed and brushed fades');}
 check(normaliseWashProcess({...marked,type:'vintage'}).views.front.strokes.length===1,'Local vintage appearance retains its brush reference');
 check(marked.views.front.strokes.length===1,'Process normalization does not mutate saved marks');
 check(washCapabilities('garmentDye').dye&&!washCapabilities('garmentDye').edgeWear,'Garment dye does not expose fading or wear controls');

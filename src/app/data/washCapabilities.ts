@@ -4,9 +4,10 @@ import type {GarmentWash} from './garmentWash';
 export function washCapabilities(type:GarmentWash['type']){
  const dye=type==='garmentDye'||type==='overdye';
  const pigment=type==='pigment';
- const local=type==='vintage'||type==='mineral';
+ // Every wash that fades can be placed: factories spray or brush discharge locally. Enzyme and dyes stay overall.
+ const local=type==='vintage'||type==='mineral'||type==='acid'||type==='stone'||type==='pigment';
  return {local,dye,pigment,fade:!dye&&type!=='none',edgeWear:local,mode:(dye||pigment?'tinted':type==='acid'?'bleach':'natural') as GarmentWash['mode'],
-  note:type==='none'?'':type==='enzyme'?'Cellulase enzyme wash refines cellulosic fibres across the garment. Colour washdown depends on the original dye.':type==='stone'?'Standard stonewashing is an overall abrasion process; seam wear develops naturally.':type==='acid'?'Standard acid / snow washing produces irregular all-over discharge. Precise local discharge is a separate finishing process.':dye?'Garment dyeing is an overall colour process. Fibre, existing colour, trims and preparation must be checked by the dyehouse.':pigment?'Pigment colour requires a binder and a compatible preparation and washdown process.': 'Vintage and mineral describe an appearance. Local fading needs the factory to choose and sample a suitable finishing process.'};
+  note:type==='none'?'':type==='enzyme'?'Cellulase enzyme wash refines cellulosic fibres across the garment. Colour washdown depends on the original dye.':type==='stone'?'Stonewashing abrades the whole garment; a placed fade is added by hand (sanding or spray) and sampled by the factory.':type==='acid'?'Acid / snow washing gives irregular discharge. A placed or brushed fade is applied by spray or brush and sampled by the factory.':dye?'Garment dyeing is an overall colour process. Fibre, existing colour, trims and preparation must be checked by the dyehouse.':pigment?'Pigment colour needs a binder and a compatible washdown; a placed fade is sprayed or brushed and sampled by the factory.': 'Vintage and mineral describe an appearance. Local fading needs the factory to choose and sample a suitable finishing process.'};
 }
 export function washAvailability(type:GarmentWash['type'],composition:string):{available:boolean;reason:string}{
  const parts=Array.from(composition.matchAll(/(\d+(?:\.\d+)?)\s*%\s*([a-z -]+?)(?=\s*(?:[/,+]|\d+\s*%)|$)/gi)).map(m=>({percent:Number(m[1]),name:m[2].trim().toLowerCase()}));

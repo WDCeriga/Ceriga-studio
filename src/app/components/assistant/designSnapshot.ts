@@ -7,7 +7,7 @@ const MAX_SIDE = 900;
  * so the AI can compare its work with a reference and correct it.
  */
 export async function snapshotDesign(): Promise<string> {
-  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  await new Promise<void>(resolve => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); setTimeout(resolve, document.hidden ? 30 : 250); });
   await new Promise(resolve => setTimeout(resolve, 250));
   const candidates = [...document.querySelectorAll<HTMLElement>('[data-design-canvas], .new-drawing-frame')]
     .map(element => ({ element, box: element.getBoundingClientRect() }))

@@ -5682,7 +5682,7 @@ function BuilderContent() {
         setPartColour:(part,hex,linked)=>applyMaterialDrop(part,{kind:'colour',colour:hex.toUpperCase()},linked),
         setFabric:(fabricId,part)=>part?applyMaterialDrop(part,{kind:'fabric',fabricId},true):setState(prev=>({...prev,fabricAssignments:setGarmentFabric(initializeFabricDefaults(prev.garmentType,prev.fabricAssignments),fabricId)})),
         setMeasurement:(id,size,value)=>setState(prev=>editGradedMeasurement(prev,measurementPresetsFor(prev),id,size,String(value))),
-        setWash:({type,placement,intensity,colour})=>setState(prev=>{const base=prev.garmentWash??defaultGarmentWash();return {...prev,garmentWash:{...base,type:type as GarmentWash['type'],...(placement?{placement:placement as GarmentWash['placement']}:{}),...(intensity!==undefined?{intensity}:{}),...(colour?{colour}:{})}}}),
+        setWash:({type,placement,intensity,colour})=>setState(prev=>{const base=prev.garmentWash??defaultGarmentWash();return {...prev,garmentWash:{...base,type:type as GarmentWash['type'],...(placement?{placement:placement as GarmentWash['placement'],views:{front:{...base.views.front,placement:placement as GarmentWash['placement']},back:{...base.views.back,placement:placement as GarmentWash['placement']}}}:{}),...(intensity!==undefined?{intensity}:{}),...(colour?{colour}:{})}}}),
         setStitching:hex=>setState(prev=>({...prev,stitchingColor:hex,tshirtStitching:{...prev.tshirtStitching,global:{...prev.tshirtStitching?.global,color:hex}}} as BuilderState)),
         drawPart:({part,image,detailType,view},signal,onProgress)=>new Promise((resolve,reject)=>{
           const category:CustomAssetCategory=part==='neckline'?'collar':part==='hood'?'hood':part==='sleeve'?'sleeve':'pocket';

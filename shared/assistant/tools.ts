@@ -119,7 +119,7 @@ export const ASSISTANT_TOOLS: ToolSpec[] = [
     description: 'Set one or more points of measure in centimetres for the base size (or a named size). Other sizes regrade from the size chart rules. Only change measurements the user asked for or agreed to.',
     parameters: obj({ changes: { type: 'array', maxItems: 20, items: obj({ id: str('Measurement id from the design state.', 60), value_cm: num('New value in cm.', 0.5, 300), size: str('Size, e.g. m. Omit for the base size.', 8) }, ['id', 'value_cm']) } }, ['changes']) },
   { name: 'set_wash', label: 'Applying a wash', builders: ['garment'], risk: 'edit',
-    description: 'Apply or remove a garment wash or dye finish. type none removes it.',
+    description: 'Apply or remove a garment wash or dye finish. type none removes it. Fading washes (vintage, mineral, acid, stone, pigment) take a placement for both sides: centre, shoulders (upper), hem (lower), sleeves, seams & edges, random patches or full. Enzyme and dyes are always whole-garment. Painted or shaped custom fades are done by the user with the fade brush in Wash & Finish.',
     parameters: obj({ type: { type: 'string', enum: ['none', 'vintage', 'mineral', 'acid', 'stone', 'enzyme', 'pigment', 'garmentDye', 'overdye'] }, placement: { type: 'string', enum: ['full', 'center', 'upper', 'lower', 'sleeves', 'edges', 'random'] }, intensity: num('0–100', 0, 100), colour: hex }, ['type']) },
   { name: 'set_stitching_colour', label: 'Changing the stitching', builders: ['garment'], risk: 'edit',
     description: 'Set the visible thread colour for the garment\'s topstitching.',

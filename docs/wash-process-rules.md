@@ -15,10 +15,10 @@ Reviewed 21 October 2026. These rules describe the standard processes offered by
 
 - None: no added treatment controls.
 - Enzyme: specifically cellulase biopolishing; whole-garment application. Disabled only when a fully specified composition has no cellulose. Blends remain sample-dependent. No guaranteed local bleaching or tinting.
-- Stone: overall abrasion and relative worn appearance. No arbitrary painted placement or independent chemical-colour selector.
-- Acid/snow: standard overall, irregular discharge. No brush-shaped control presented as a machine acid wash. Existing dye and stretch components need factory verification; the app does not prescribe chlorine or a chemical recipe.
+- Stone: overall abrasion and relative worn appearance. A placed or brushed fade is allowed as hand-finishing intent (sanding or spray), sampled by the factory. No independent chemical-colour selector.
+- Acid/snow: standard overall, irregular discharge. Placed and brushed fades are allowed as spray/brush discharge intent (Cotton Incorporated lists brushing and spraying as local discharge methods), never presented as the machine acid wash itself. Existing dye and stretch components need factory verification; the app does not prescribe chlorine or a chemical recipe.
 - Vintage and legacy mineral: appearance briefs, not uniquely defined recipes. Local placement and brush tools remain available as reference intent, with an explicit factory-method/sample qualification.
-- Pigment: overall pigment colour and washdown appearance; binder, preparation and suitability need verification. No exact local fade mask.
+- Pigment: overall pigment colour and washdown appearance; binder, preparation and suitability need verification. Placed and brushed fades are allowed as spray/brush washdown intent, sampled by the factory.
 - Garment dye and overdye: overall target colour; no fading intensity, feathered edges, local brush or seam-wear construction controls. Dyeing synthetics is not categorically disabled.
 - Saved unsupported masks are ignored by the effective process settings and specification. Choosing another process resets incompatible editable settings; the original state remains recoverable through undo.
 - Strength numbers describe visual intent, never chemical concentrations, processing time or a guarantee of reproducibility. Generic previews are illustrative and do not certify a fabric/dye combination.
@@ -26,3 +26,8 @@ Reviewed 21 October 2026. These rules describe the standard processes offered by
 Known limits: supplier dye class, dye readiness, treatment recipes, coatings and trim compatibility are not stored in the current product. Unknown information prompts factory sampling instead of invented compatibility claims or unsupported numerical cutoffs.
 
 [Rit: Overdyeing](https://www.ritdye.com/faq/can-i-change-the-color-of-a-garment-by-overdyeing-it-with-a-new-dye-color/) distinguishes darkening from colour removal needed before a lighter result. The builder uses a darkening-only overdye approximation and does not expose a lightening preview for overdye. Garment-dye target colours remain subject to fabric preparation and shade approval.
+
+
+## Placement (updated 2026-12-10)
+
+Fading washes (vintage, mineral, acid/snow, stone, pigment) offer: whole garment, centre, shoulders, hem, sleeves (garments with sleeves only), seams & edges, random patches, chosen panels and a custom painted/shaped area. Centre, shoulder, hem and random presets are positioned on the measured body panel, so hoods, sleeves and straps do not pull them off-centre. Enzyme, garment dye and overdye remain whole-garment.

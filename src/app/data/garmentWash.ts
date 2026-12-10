@@ -109,7 +109,8 @@ export function washStrokePath(points: WashPoint[], bounds: WashBounds, mirror =
   return `${path} L${last.x},${last.y}`;
 }
 
-export function washSvg(raw: string, base: string, bounds: WashBounds, region: string, wash: GarmentWash | undefined, view: GarmentView, identifier: string, placementTransform = ''): string {
+/** `torso` positions the centre/shoulder/hem/random presets on the body panel; brush strokes and shapes keep `bounds`. */
+export function washSvg(raw: string, base: string, bounds: WashBounds, region: string, wash: GarmentWash | undefined, view: GarmentView, identifier: string, placementTransform = '', torso: WashBounds = bounds): string {
   if (wash) wash = normaliseWashProcess(washPreview(wash));
   if (!wash || wash.type === 'none') return '';
   const process=washCapabilities(wash.type);
@@ -128,7 +129,8 @@ export function washSvg(raw: string, base: string, bounds: WashBounds, region: s
     `<radialGradient id="${prefix}-soft"><stop offset="${Math.max(0, 1 - wash.softness / 100)}" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>`,
     `<filter id="${prefix}-edges" x="0" y="0" width="2048" height="2048" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="erode" radius="${4 + unit * .016 * wash.spread / 100}" result="inside"/><feComposite in="SourceAlpha" in2="inside" operator="out"/><feGaussianBlur stdDeviation="${1 + wash.softness / 35}" result="wear"/><feFlood flood-color="white"/><feComposite in2="wear" operator="in"/></filter>`,
   ];
-  const ellipse = (x: number, y: number, radiusX: number, radiusY: number) => `<ellipse cx="${horizontal(x)}" cy="${vertical(y)}" rx="${width * radiusX}" ry="${height * radiusY}" fill="url(#${prefix}-soft)"/>`;
+  const torsoWidth = torso.maxX - torso.minX, torsoHeight = torso.maxY - torso.minY;
+  const ellipse = (x: number, y: number, radiusX: number, radiusY: number) => `<ellipse cx="${torso.minX + x * torsoWidth}" cy="${torso.minY + y * torsoHeight}" rx="${torsoWidth * radiusX}" ry="${torsoHeight * radiusY}" fill="url(#${prefix}-soft)"/>`;
   const edge = `<image href="${source}" width="2048" height="2048" filter="url(#${prefix}-edges)"/>`;
   const spread = .12 + wash.spread / 100 * .65;
   let preset = '';
@@ -141,7 +143,7 @@ export function washSvg(raw: string, base: string, bounds: WashBounds, region: s
       preset = Array.from({ length: 16 }, () => ellipse(random(), random(), .05 + random() * spread * .35, .04 + random() * spread * .3)).join('');
       break;
     }
-    case 'center': preset = ellipse(.5, .48, spread * .55, spread * .6); break;
+    case 'center': preset = ellipse(.5, .5, spread * .6, spread * .62); break;
     case 'upper': preset = ellipse(.5, .1, spread, spread * .48); break;
     case 'lower': preset = ellipse(.5, 1, spread, spread * .5); break;
     case 'sleeves': preset = /sleeve|cuff/i.test(region) ? '<rect width="2048" height="2048" fill="white"/>' : ''; break;

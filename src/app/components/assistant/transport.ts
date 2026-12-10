@@ -10,15 +10,21 @@ type Route = { kind: 'local' } | { kind: 'remote' } | { kind: 'none'; reason: st
 let route: Promise<Route> | null = null;
 
 export function assistantRoute(): Promise<Route> {
-  route ??= (async (): Promise<Route> => {
+  const pending = route ??= (async (): Promise<Route> => {
     if (import.meta.env.DEV) {
-      const local = await fetch('/api/assistant/status').then(r => r.ok ? r.json() : null).catch(() => null) as { ai?: boolean } | null;
-      if (local?.ai) return { kind: 'local' };
+      // The dev server restarts often (file edits, config changes); try twice before giving up on it.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const local = await fetch('/api/assistant/status').then(r => r.ok ? r.json() : null).catch(() => null) as { ai?: boolean } | null;
+        if (local?.ai) return { kind: 'local' };
+        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1500));
+      }
     }
     if (isSupabaseConfigured) return { kind: 'remote' };
     return { kind: 'none', reason: import.meta.env.DEV ? 'Ceriga AI is not set up here. Add OPENAI_API_KEY to .env and restart the dev server.' : 'Ceriga AI is not available right now.' };
   })();
-  return route;
+  // While developing, only remember the local route: a check made during a restart must not stick for the tab's life.
+  if (import.meta.env.DEV) void pending.then(result => { if (result.kind !== 'local' && route === pending) route = null; });
+  return pending;
 }
 
 async function post(action: 'step' | 'image', body: Record<string, unknown>, signal: AbortSignal) {
