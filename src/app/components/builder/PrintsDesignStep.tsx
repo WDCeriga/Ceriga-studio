@@ -47,6 +47,7 @@ import {
 import { StudioColorField } from './StudioColorField';
 import { STUDIO_TEXT_MAIN_COLORS, STUDIO_TEXT_POPULAR_COLORS } from '../../data/studioColorPresets';
 import { InlineElementToolbar } from './InlineElementToolbar';
+import { trackBuilderEvent } from '../../lib/builderTracking';
 
 export interface DesignElement {
   id: string;
@@ -873,7 +874,9 @@ export function PrintsDesignStep({
        });
        onChange([...elements, ...added]);
        setSelectedId(added[added.length - 1].id);
+       trackBuilderEvent('artwork_uploaded', added.length);
       } catch {
+       trackBuilderEvent('artwork_upload_failed', files.length);
        toast.error(cerigaTranslate('orderSpecification.prepareError'));
       }
     };

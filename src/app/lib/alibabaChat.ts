@@ -31,13 +31,15 @@ async function invokeFunction<T>(name: string, body?: Record<string, unknown>): 
 
   if (error) {
     const context = (error as { context?: Response }).context;
-    if (context) {
+    if (context && typeof context.clone === 'function') {
+      let providerMessage: unknown;
       try {
-        const payload = (await context.clone().json()) as { error?: string };
-        if (payload?.error) throw new Error(payload.error);
-      } catch (inner) {
-        if (inner instanceof Error && inner.message !== error.message) throw inner;
+        const payload = (await context.clone().json()) as { error?: unknown };
+        providerMessage = payload?.error;
+      } catch {
+        // A non-JSON response must not hide the original connection error.
       }
+      if (typeof providerMessage === 'string' && providerMessage) throw new Error(providerMessage);
     }
     throw new Error(error.message || `Edge function ${name} failed`);
   }

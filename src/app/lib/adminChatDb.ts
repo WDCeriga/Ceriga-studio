@@ -38,6 +38,9 @@ type ThreadRow = {
   external_conversation_id: string | null;
   external_peer_account_id: string | null;
   external_peer_name: string | null;
+  topic?: string | null;
+  linked_order_id?: string | null;
+  assigned_to?: string | null;
 };
 
 type MessageRow = {
@@ -70,7 +73,7 @@ export async function listAdminChatThreads(): Promise<ChatThread[]> {
   const { data, error } = await supabase
     .from('admin_chat_threads')
     .select(
-      'id, channel, participant_user_id, recipient_user_id, participant_type, subject, last_message, last_message_at, unread_admin, external_conversation_id, external_peer_account_id, external_peer_name',
+      'id, channel, participant_user_id, recipient_user_id, participant_type, subject, last_message, last_message_at, unread_admin, external_conversation_id, external_peer_account_id, external_peer_name, topic, linked_order_id, assigned_to',
     )
     .order('last_message_at', { ascending: false });
   if (error) throw error;
@@ -85,6 +88,7 @@ export async function listAdminChatThreads(): Promise<ChatThread[]> {
   ];
   const names = new Map<string, string>();
   const roles = new Map<string, string>();
+  const emails = new Map<string, string>();
   if (userIds.length > 0) {
     const { data: profiles } = await supabase
       .from('profiles')
@@ -98,6 +102,7 @@ export async function listAdminChatThreads(): Promise<ChatThread[]> {
     }[]) {
       names.set(p.id, p.full_name || p.email);
       roles.set(p.id, p.role);
+      emails.set(p.id, p.email);
     }
   }
 
@@ -121,6 +126,12 @@ export async function listAdminChatThreads(): Promise<ChatThread[]> {
       messages: [],
       externalConversationId: row.external_conversation_id ?? undefined,
       externalPeerAccountId: row.external_peer_account_id ?? undefined,
+      participantUserId: row.participant_user_id ?? undefined,
+      lastMessageAt: row.last_message_at,
+      topic: row.topic ?? null,
+      linkedOrderId: row.linked_order_id ?? null,
+      assignedTo: row.assigned_to ?? null,
+      email: emails.get(row.participant_user_id ?? '') ?? null,
     };
   });
 }
@@ -183,4 +194,40 @@ export async function markAdminThreadRead(threadId: string): Promise<void> {
   requireConfigured();
   const { error } = await getSupabase().from('admin_chat_threads').update({ unread_admin: 0 }).eq('id', threadId).neq('unread_admin', 0);
   if (error) throw error;
+}
+
+/* ---------- Inbox (superadmin Messages): details, assignment, subject, linked order, mark unread ---------- */
+export type InboxAssignee = { user_id: string; name: string; kind: 'owner' | 'member'; is_you: boolean };
+export type InboxDetails = {
+  thread_id: string;
+  channel: 'ceriga' | 'alibaba';
+  topic: string | null;
+  contact: { name: string | null; company: string | null; email: string | null; phone: string | null } | null;
+  linked_order: { id: string; title: string; status: string | null; phase: 'quotation' | 'production' } | null;
+  assignee: { user_id: string; name: string } | null;
+  assigned_at: string | null;
+  attachments: (ChatAttachment & { created_at: string })[];
+};
+export type InboxAction = 'mark_unread' | 'topic' | 'link_order' | 'assign';
+
+async function resolveDetails(value: InboxDetails): Promise<InboxDetails> {
+  return { ...value, attachments: (await resolveChatAttachments(value.attachments ?? [])) as InboxDetails['attachments'] };
+}
+export async function adminChatDetails(threadId: string): Promise<InboxDetails> {
+  requireConfigured();
+  const { data, error } = await getSupabase().rpc('admin_chat_inbox_details', { p_thread: threadId });
+  if (error) throw error;
+  return resolveDetails(data as InboxDetails);
+}
+export async function adminChatAssignees(): Promise<InboxAssignee[]> {
+  requireConfigured();
+  const { data, error } = await getSupabase().rpc('admin_chat_assignees');
+  if (error) throw error;
+  return (data ?? []) as InboxAssignee[];
+}
+export async function updateAdminChatThread(threadId: string, action: InboxAction, value: string | null = null): Promise<InboxDetails> {
+  requireConfigured();
+  const { data, error } = await getSupabase().rpc('admin_chat_update_thread', { p_thread: threadId, p_action: action, p_value: value });
+  if (error) throw error;
+  return resolveDetails(data as InboxDetails);
 }

@@ -143,8 +143,8 @@ export function BuilderComponentEditor({
               </div>
               <div className="flex shrink-0 flex-col items-end gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-white/35">{holderEnabled ? cerigaTranslate("interface.text_130011756125313c") : cerigaTranslate("interface.text_ca7981b46ecf2c17")}</span>
-                  <Switch
+                  <span className="text-[11px] text-white/35">{holderEnabled ? cerigaTranslate("interface.text_130011756125313c") : cerigaTranslate("interface.text_ca7981b46ecf2c17")}</span>
+                  <Switch aria-label={cerigaTranslateLabel(comp.title)}
                     checked={holderEnabled}
                     disabled={isProductMode && !holderInBase}
                     onCheckedChange={(v) => toggleComponent(comp.stepId, v)}
@@ -214,6 +214,7 @@ export function BuilderComponentEditor({
                               <button
                                 type="button"
                                 disabled={!holderEnabled}
+                                aria-pressed={selected}
                                 onClick={() => toggleOption(group.key, option.id)}
                                 className={cn(
                                   'rounded-lg border px-2.5 py-1 text-[11px] font-medium transition',

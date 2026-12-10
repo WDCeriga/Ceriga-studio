@@ -51,6 +51,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { getProject, upsertProject } from '../lib/projectsDb';
+import { startBuilderTracking, trackBuilderEdit, trackBuilderEvent, trackBuilderProject, trackBuilderStep } from '../lib/builderTracking';
 import type { ProjectFlowType } from '../lib/projectFlow';
 
 import { Button } from '../components/ui/button';
@@ -644,6 +645,7 @@ export function Builder() {
             ? (updater as (p: BuilderState) => BuilderState)(prev)
             : updater;
         if (builderStatesEqual(prev, next)) return prev;
+        queueMicrotask(trackBuilderEdit);
         undoStackRef.current.push(cloneBuilderState(prev));
         if (undoStackRef.current.length > HISTORY_MAX) undoStackRef.current.shift();
         redoStackRef.current = [];
@@ -656,7 +658,17 @@ export function Builder() {
 
   useEffect(() => {
     dbProjectIdRef.current = dbProjectId;
+    trackBuilderProject(dbProjectId);
   }, [dbProjectId]);
+
+  // Builder session tracking for Statistics (active time, steps, tool use, saves, exports). Best effort only.
+  const trackingStartRef = useRef({ step: currentStep, garment: state.garmentType as string | null });
+  trackingStartRef.current.step = currentStep;
+  useEffect(
+    () => startBuilderTracking({ project: dbProjectIdRef.current, garment: trackingStartRef.current.garment, step: trackingStartRef.current.step, signedIn: isAuthenticated && usingSupabase }),
+    [isAuthenticated, usingSupabase, productId],
+  );
+  useEffect(() => { trackBuilderStep(currentStep); }, [currentStep]);
 
   useEffect(() => {
     if (!urlProjectId) return;
@@ -1202,6 +1214,7 @@ export function Builder() {
 
       try {
         await run;
+        if (usingSupabase) trackBuilderEvent('design_saved');
         captureVersion({ manual: false });
         if (showToast) toast.success(cerigaTranslate("interface.text_5ccb8caacdc53835"));
       } catch (err) {
@@ -1503,6 +1516,7 @@ export function Builder() {
         return;
       }
     }
+    trackBuilderEvent('order_started');
     navigate('/delivery', {
       state: {
         sourceOrderId: repeatOrder?.id,

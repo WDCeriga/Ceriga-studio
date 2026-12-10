@@ -296,7 +296,7 @@ export function SuperAdminMeasurementGuides() {
         </Select>
       </div>
 
-      <div className="grid min-h-0 flex-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <section className="flex min-h-0 flex-col rounded-2xl border border-[#252528] bg-[#111113] p-4 sm:p-5">
           <div className="mb-3 flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>

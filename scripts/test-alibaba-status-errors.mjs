@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {transformWithEsbuild} from 'vite';
+let response;
+const m={exports:{}};
+const code=(await transformWithEsbuild(await readFile('src/app/lib/alibabaChat.ts','utf8'),'alibabaChat.ts',{format:'cjs'})).code;
+new Function('require','module','exports',code)(()=>({isSupabaseConfigured:true,getSupabase:()=>({functions:{invoke:async()=>response}})}),m,m.exports);
+response={error:{message:'Connection failed',context:{}}};
+assert.equal((await m.exports.getAlibabaConnectionStatus()).message,'Connection failed');
+response={error:{message:'Service unavailable',context:{clone:()=>({json:async()=>{throw new SyntaxError('HTML response');}})}}};
+assert.equal((await m.exports.getAlibabaConnectionStatus()).message,'Service unavailable');
+response={error:{message:'Edge request failed',context:{clone:()=>({json:async()=>({error:'Provider not configured'})})}}};
+assert.equal((await m.exports.getAlibabaConnectionStatus()).message,'Provider not configured');
+response={data:{configured:true,accountId:'test'}};
+assert.equal((await m.exports.getAlibabaConnectionStatus()).configured,true);
+console.log('PASS Alibaba status: non-response context, non-JSON errors, provider errors, configured response');

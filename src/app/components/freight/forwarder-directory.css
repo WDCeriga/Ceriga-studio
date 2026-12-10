@@ -3,3 +3,18 @@
 .forwarder-directory:has(.fd-form){max-width:1100px}.fd-form{max-width:none;margin:0}.fd-form fieldset{padding:18px 0}.fd-form legend{margin-bottom:10px}.fd-heading{padding:20px 24px}.fd-form-actions{padding-bottom:20px}.fd-form input:focus-visible,.fd-form textarea:focus-visible{outline:2px solid #999;outline-offset:1px}
 .fd-form-actions{position:sticky;bottom:0;z-index:5;background:#fff;padding:14px 0;box-shadow:0 -8px 16px #ffffffd9}.fd-form{position:relative}
 .forwarder-directory:has(.fd-form){overflow:clip}.superadmin-overview-shell:has(.fd-form){overflow-x:clip!important;overflow-y:visible!important}
+/* Table layout (Figma Shipping · Freight forwarders) */
+.fd-toolbar>.fd-primary{margin-left:auto}
+.fd-table-wrap{overflow-x:auto}
+.fd-table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}
+.fd-table th{padding:12px 20px;background:var(--sa-table-head,#fafafa);color:var(--sa-muted,#737373);font-size:12px;font-weight:500;white-space:nowrap;border-bottom:1px solid var(--sa-line,#ededed)}
+.fd-table td{padding:16px 20px;border-bottom:1px solid var(--sa-line,#ededed);vertical-align:middle;overflow-wrap:anywhere}
+.fd-table tbody tr:hover,.fd-table tbody tr[aria-current]{background:var(--sa-hover,#fafafa)}
+.fd-name{font-size:14px;font-weight:600}
+.fd-table .fd-status{margin-left:8px}
+.fd-table .fd-contact{display:block;margin-top:5px!important}
+.fd-actions{white-space:nowrap;text-align:right}
+.fd-actions .fd-text{margin-left:6px}
+.fd-count{margin:0!important;padding:14px 20px;color:var(--sa-muted,#737373);font-size:12px}
+@media(max-width:1023px){.fd-table thead{display:none}.fd-table,.fd-table tbody,.fd-table tr,.fd-table td{display:block;width:100%}.fd-table tr{padding:16px 18px;border-bottom:1px solid var(--sa-line,#ededed)}.fd-table td{padding:6px 0;border:0}.fd-table td[data-label]{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px}.fd-table td[data-label]::before{content:attr(data-label);color:var(--sa-muted,#737373);font-size:12px}.fd-actions{text-align:left}}
+@media(max-width:640px){.fd-toolbar>.fd-primary{margin-left:0;width:100%}}

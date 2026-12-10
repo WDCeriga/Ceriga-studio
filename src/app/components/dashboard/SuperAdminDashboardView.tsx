@@ -1,35 +1,325 @@
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
-import {Link} from 'react-router';
-import {ArrowDown,ArrowRight,ArrowUpRight,CheckCheck,Clock3,Factory,Package,RefreshCw,Search,ShieldCheck,Users,Wallet} from 'lucide-react';
-import {displayMoney,formatAccountTotal,sumConvertedMinor} from '../../lib/accountCurrency';
-import {ACTIVITY_LABELS,STAGE_LABELS,TASK_LABELS,dashboardActivityPath,dashboardOrderPath,dashboardTaskPath,percent,waitingSince,type DashboardData} from '../../lib/dashboard';
-import './manufacturer-dashboard.css';
-import './superadmin-dashboard.css';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { Plus } from 'lucide-react';
+import { displayMoney } from '../../lib/accountCurrency';
+import {
+  ACTIVITY_LABELS,
+  STAGE_LABELS,
+  TASK_LABELS,
+  dashboardActivityPath,
+  dashboardOrderPath,
+  dashboardTaskPath,
+  waitingSince,
+  type DashboardData,
+  type DashboardTask,
+} from '../../lib/dashboard';
 
-type Props={data:DashboardData|null;loading:boolean;error:string;days:number;search:string;stage:string;sort:string;onDays:(n:number)=>void;onSearch:(s:string)=>void;onStage:(s:string)=>void;onSort:()=>void;onRefresh:()=>void};
-const date=(s:string|null)=>s?new Date(s.length===10?s+'T12:00:00':s).toLocaleDateString(cerigaLocale(),{day:'numeric',month:'short',hour:s.length>10?'2-digit':undefined,minute:s.length>10?'2-digit':undefined}):'Not recorded';
-export function SuperAdminDashboardView({data,loading,error,days,search,stage,sort,onDays,onSearch,onStage,onSort,onRefresh}:Props){
+type Props = {
+  data: DashboardData | null;
+  loading: boolean;
+  error: string;
+  days: number;
+  search: string;
+  stage: string;
+  sort: string;
+  onSearch: (value: string) => void;
+  onStage: (value: string) => void;
+  onSort: (value: 'asc' | 'desc') => void;
+  onRefresh: () => void;
+};
+
+/** Visible attention rows before "Show more". The RPC returns at most 12. */
+const ATTENTION_PREVIEW = 3;
+const DAY_MS = 86_400_000;
+
+function stamp(iso: string | null): string {
+  if (!iso) return cerigaTranslate('adminDashboard.notRecorded');
+  const value = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
+  if (Number.isNaN(value.getTime())) return cerigaTranslate('adminDashboard.notRecorded');
+  const day = value.toLocaleDateString(cerigaLocale(), { day: 'numeric', month: 'short' });
+  if (iso.length === 10) return day;
+  const time = value.toLocaleTimeString(cerigaLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return `${day} · ${time}`;
+}
+
+function daysOverdue(deadline: string | null): number {
+  if (!deadline) return 0;
+  const due = new Date(deadline.length === 10 ? `${deadline}T23:59:59` : deadline).getTime();
+  return Number.isFinite(due) ? Math.max(1, Math.ceil((Date.now() - due) / DAY_MS)) : 0;
+}
+
+function taskEyebrow(task: DashboardTask): string {
+  if (task.overdue) {
+    const count = daysOverdue(task.deadline);
+    return count ? cerigaTranslate('adminDashboard.daysOverdue', { count }) : cerigaTranslate('adminDashboard.overdue');
+  }
+  if (task.priority === 1) return cerigaTranslate('adminDashboard.priority');
+  return cerigaTranslateLabel(waitingSince(task.waiting_since));
+}
+
+export function SuperAdminDashboardView({ data, loading, error, days, search, stage, sort, onSearch, onStage, onSort, onRefresh }: Props) {
   useCerigaTranslation();
+  const navigate = useNavigate();
+  const [showAllTasks, setShowAllTasks] = useState(false);
+  const counts = data?.counts;
+  const today = new Date().toLocaleDateString(cerigaLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
 
- const root='/superadmin',c=data?.counts;
- const metrics=[{label:'Active orders',value:c?.active,href:'/orders',note:'Across the order workflow',icon:Package},{label:'Awaiting assignment',value:c?.assignment,href:'/assignment',note:'New orders and reassignments',icon:Factory},{label:'Quotations to review',value:c?.quoteReview,href:'/assignment?view=pricing',note:'Ready for your decision',icon:Wallet},{label:'QC pending approval',value:c?.qcPending,href:'/quality-control',note:'Production reports to review',icon:ShieldCheck}];
- const actions=[{label:'Assign manufacturers',note:'Match orders with factories',href:'/assignment',count:c?.assignment,icon:Factory},{label:'Review quotations',note:'Check pricing and send offers',href:'/assignment?view=pricing',count:c?.quoteReview,icon:Wallet},{label:'Review quality control',note:'Approve or request changes',href:'/quality-control',count:c?.qcPending,icon:ShieldCheck},{label:'Manufacturers',note:`${c?.manufacturers??0} in your network`,href:'/manufacturers',icon:Users}];
- return <div className="factory-home admin-home" aria-busy={loading}>
- <div className="fh-topline"><span className="fh-eyebrow">{cerigaTranslate("adminOrders.operations")}</span><span className="fh-date">{new Date().toLocaleDateString(cerigaLocale(),{weekday:'long',day:'numeric',month:'long'})}</span></div>
- <header className="fh-heading"><div><h1>{cerigaTranslate("interface.text_1cbf58cdb03b6336")}<span>.</span></h1><p>{cerigaTranslate("interface.text_9613e3126f97adcc")}</p></div><div className="fh-toolbar"><select aria-label={cerigaTranslate("interface.text_d4bd1581397c2210")} value={days} onChange={e=>onDays(Number(e.target.value))}>{[7,30,90].map(n=><option key={n} value={n}>{cerigaTranslate("interface.text_eb970eb0951c6cde")}{" "}{n}{" "}{cerigaTranslate("interface.text_ab51004e9d71a485")}</option>)}</select><button type="button" aria-label={cerigaTranslate("interface.text_d612730f16f60a14")} className="fh-icon-button" disabled={loading} onClick={onRefresh}><RefreshCw size={15} className={loading?'fh-spinning':''}/></button></div></header>
- {error&&<div className="fh-error" role="alert"><span>{cerigaTranslateLabel(error)}{data?cerigaTranslate("interface.text_3e3e66e1d262d979"):''}</span><button type="button" disabled={loading} onClick={onRefresh}>{cerigaTranslate("interface.text_942087cc2d41e013")}{" "}<ArrowRight size={14}/></button></div>}
- {!data&&loading&&<div role="status" className="fh-loading">{cerigaTranslate("interface.text_2ba44177a753482c")}</div>}
- {data&&<>
- <section aria-label={cerigaTranslate("interface.text_7ff584978794ff85")} className="fh-stats">{metrics.map(m=><Link key={m.label} to={root+m.href} className="fh-stat"><div className="fh-stat-label">{cerigaTranslateLabel(m.label)}<m.icon size={16}/></div><strong>{m.value}</strong><div className="fh-stat-note"><span>{cerigaTranslateLabel(m.note)}</span><ArrowUpRight size={14}/></div></Link>)}</section>
- <nav aria-label={cerigaTranslate("interface.text_1810407f5ab7093c")} className="fh-shortcuts">{actions.map(a=><Link key={a.href} to={root+a.href}><a.icon size={18}/><div><strong>{cerigaTranslateLabel(a.label)}{!!a.count&&<span className="admin-action-count">{a.count}</span>}</strong><span>{cerigaTranslateLabel(a.note)}</span></div><ArrowUpRight size={15}/></Link>)}</nav>
- <div className="fh-work-grid"><section className="fh-panel"><div className="fh-section-head"><div className="fh-title-row"><span className={'fh-status-dot '+(c?.attention?'fh-status-red':'')}/><h2>{cerigaTranslate("manufacturer.attention")}</h2><span className="fh-count">{c?.attention}</span></div><Link to={root+'/orders'}>{cerigaTranslate("orders.all")}{" "}<ArrowUpRight size={14}/></Link></div><p className="fh-section-description">{cerigaTranslate("interface.text_728de29073d2846e")}</p>{data.tasks.length?<><ul className="fh-task-list admin-tasks">{data.tasks.map(t=><li key={t.id}><span className={'fh-task-icon '+(t.overdue||t.priority===1?'fh-task-late':'')}><Clock3 size={18}/></span><div className="fh-task-main"><div className="fh-task-title"><strong>{t.product_name}</strong>{(t.overdue||t.priority===1)&&<span className="fh-alert-label">{t.overdue?cerigaTranslate("orders.overdue"):cerigaTranslate("interface.text_d60dbba079223254")}</span>}</div><p>{cerigaTranslateLabel(TASK_LABELS[t.task]?.title||t.task)}</p><span>#{t.id.slice(0,8)} · {t.brand_name} / {t.factory_name}</span><span>{cerigaTranslateLabel(waitingSince(t.waiting_since))}{t.deadline?cerigaTranslate("interface.text_7c71ccf50173b760",{value0:(date(t.deadline))}):''}</span></div><Link className="fh-task-action" to={dashboardTaskPath(true,t)}>{cerigaTranslateLabel(TASK_LABELS[t.task]?.action||cerigaTranslate("interface.text_ed077f3d8125d60d"))}<ArrowRight size={14}/></Link></li>)}</ul>{data.counts.attention>data.tasks.length&&<p className="fh-footnote">{cerigaTranslate("interface.text_d604310a789a1848")}{" "}{data.tasks.length}{" "}{cerigaTranslate("interface.text_28391d3bc64ec15c")}{" "}{data.counts.attention}{" "}{cerigaTranslate("interface.text_d471ceb6d315e589")}</p>}</>:<div className="fh-empty"><CheckCheck size={24}/><h3>{cerigaTranslate("interface.text_1bc77c73686e717d")}</h3><p>{cerigaTranslate("interface.text_96b159587fe3550c")}</p></div>}</section>
- <section className="fh-panel fh-activity"><div className="fh-section-head"><div className="fh-title-row"><Clock3 size={15}/><h2>{cerigaTranslate("interface.text_6cb44b56336af70b")}</h2></div><span className="fh-small">{days}{" "}{cerigaTranslate("interface.text_ab51004e9d71a485")}</span></div><ol>{data.activity.slice(0,6).map(e=><li key={e.id}><span className="fh-timeline-dot"/><Link to={dashboardActivityPath(true,e)}><p>{cerigaTranslateLabel(ACTIVITY_LABELS[e.kind]||cerigaTranslate("interface.text_00f955c35546e054"))}</p><span>{e.product_name} · #{e.order_id.slice(0,8)}</span><time dateTime={e.at}>{cerigaTranslateLabel(date(e.at))}</time></Link></li>)}</ol>{!data.activity.length&&<div className="fh-empty"><Clock3 size={22}/><h3>{cerigaTranslate("interface.text_779806c2d55e8a6f")}</h3><p>{cerigaTranslate("interface.text_0f28c52f26abc9f1")}</p></div>}</section></div>
- <section className="fh-panel fh-orders"><div className="fh-section-head"><div className="fh-title-row"><h2>{cerigaTranslate("manufacturerOrders.orderOverview")}</h2><span className="fh-count">{data.matchingOrders}</span></div><Link to={root+'/orders'}>{cerigaTranslate("interface.text_ba522581a125e67f")}{" "}<ArrowUpRight size={14}/></Link></div><div className="fh-order-toolbar"><label className="fh-search"><Search size={15}/><input type="search" aria-label={cerigaTranslate("interface.text_47b7cf5f9e5664ca")} placeholder={cerigaTranslate("interface.text_b06ea3f72d555d89")} maxLength={100} value={search} onChange={e=>onSearch(e.target.value)}/></label><select aria-label={cerigaTranslate("interface.text_282a4c954f9d019e")} value={stage} onChange={e=>onStage(e.target.value)}><option value="all">{cerigaTranslate("adminOrders.allStages")}</option>{Object.entries(STAGE_LABELS).map(([k,v])=><option key={k} value={k}>{cerigaTranslateLabel(v)}</option>)}</select><button type="button" className="fh-sort" onClick={onSort}><ArrowDown size={13} style={{transform:sort==='asc'?'rotate(180deg)':undefined}}/>{sort==='asc'?cerigaTranslate("interface.text_6e2ebdab3c02a3e6"):cerigaTranslate("interface.text_ffb6f5764bddb68c")}</button></div>
- {data.orders.length?<><div className="fh-table-wrap"><table><thead><tr><th>{cerigaTranslate("adminOrders.order")}</th><th>{cerigaTranslate("interface.text_888d5dd2c583c17b")}</th><th>{cerigaTranslate("interface.text_de838855e4a6e04e")}</th><th>{cerigaTranslate("interface.text_fa10dc21c428b480")}</th><th>{cerigaTranslate("interface.text_382ac5f308f76c24")}</th><th><span className="fh-sr-only">{cerigaTranslate("adminOrders.open")}</span></th></tr></thead><tbody>{data.orders.map(o=><tr key={o.id}><td><Link className="fh-order-title" to={dashboardOrderPath(true,o.id,o.stage)}><span><strong>{o.product}</strong><small>#{o.id.slice(0,8)} · {cerigaTranslateLabel(o.quantity)}</small></span></Link></td><td>{o.brand}<small className="fh-table-sub">{o.manufacturer==='Unassigned'?cerigaTranslate('adminOrders.unassigned'):o.manufacturer}</small></td><td><span className="fh-stage"><span className={'fh-status-dot '+(o.delayed?'fh-status-red':'')}/>{cerigaTranslateLabel(STAGE_LABELS[o.stage])}</span>{o.delayed&&<small className="fh-delayed">{cerigaTranslate("interface.text_da78cca3788ef273")}</small>}</td><td>{o.valueCents!==null&&o.currency?displayMoney(Number(o.valueCents),o.currency):cerigaTranslate("interface.text_3d7a0df32d0fcead")}</td><td>{cerigaTranslateLabel(date(o.updatedAt))}</td><td><Link className="fh-open-order" aria-label={cerigaTranslate("interface.text_b50808ac499900af",{value0:(o.product)})} to={dashboardOrderPath(true,o.id,o.stage)}><ArrowUpRight size={17}/></Link></td></tr>)}</tbody></table></div><div className="fh-mobile-orders">{data.orders.map(o=><Link key={o.id} to={dashboardOrderPath(true,o.id,o.stage)}><div><strong>{o.product}</strong><ArrowUpRight size={16}/></div><p>#{o.id.slice(0,8)} · {o.brand} / {o.manufacturer==='Unassigned'?cerigaTranslate('adminOrders.unassigned'):o.manufacturer}</p><span>{cerigaTranslateLabel(STAGE_LABELS[o.stage])} · {cerigaTranslateLabel(o.quantity)}</span>{o.delayed&&<small className="fh-delayed">{cerigaTranslate("interface.text_da78cca3788ef273")}</small>}</Link>)}</div></>:<div className="fh-empty"><Package size={24}/><h3>{search||stage!=='all'?cerigaTranslate("common.noOrders"):cerigaTranslate("interface.text_773630db2935ef95")}</h3><p>{search||stage!=='all'?cerigaTranslate("interface.text_c92cdea231820524"):cerigaTranslate("interface.text_cfa46f78b136605b")}</p></div>}</section>
- <section className="admin-results"><header><span className="fh-eyebrow">{cerigaTranslate("interface.text_a19728380b2acc36")}</span><h2>{cerigaTranslate("interface.text_b8504089ed21bf4d")}</h2><p>{cerigaTranslate("interface.recordedPeriod",{count:days})}</p></header><div className="admin-result-grid"><div><span>{cerigaTranslate("interface.text_1f0cedeb01d25218")}</span><strong>{formatAccountTotal(sumConvertedMinor(data.revenue.map(r=>({cents:Number(r.cents),currency:r.currency}))))}</strong><small>{cerigaTranslate("interface.text_04c70442a026855f")}</small></div><div><span>{cerigaTranslate("adminOrders.inProduction")}</span><strong>{c?.production}</strong><small>{cerigaTranslate("interface.text_a7f75e7bb5e289ee")}</small></div><div><span>{cerigaTranslate("interface.text_68101477eb45da69")}</span><strong>{data.metrics.completed}</strong><small>{data.metrics.received}{" "}{cerigaTranslate("interface.text_66903b7e8aae4fe8")}</small></div><div><span>{cerigaTranslate("interface.text_61a2cf0c3391a547")}</span><strong>{data.metrics.quoteHours===null?'—':data.metrics.quoteHours+'h'}</strong><small>{data.metrics.quoteSamples}{" "}{cerigaTranslate("interface.text_de58f43f3534e53b")}</small></div><div><span>{cerigaTranslate("interface.text_7b0189df5e6cee50")}</span><strong>{percent(data.metrics.qcApproved,data.metrics.qcReviewed)}</strong><small>{data.metrics.qcReviewed}{" "}{cerigaTranslate("interface.text_c3d41526eacc1447")}</small></div><div><span>{cerigaTranslate("interface.text_2b0fde4d93f8f2c6")}</span><strong>{c?.delayed}</strong><small>{cerigaTranslate("interface.text_ed113d998e01086d")}</small></div></div></section>
- <section className="fh-panel admin-trend" aria-label={cerigaTranslate("interface.text_943a2d16ab53183a")}><div className="fh-section-head"><h2>{cerigaTranslate("interface.text_943a2d16ab53183a")}</h2><span className="fh-small">{days}{" "}{cerigaTranslate("interface.text_ab51004e9d71a485")}</span></div><p className="fh-section-description">{cerigaTranslate("interface.text_1d343c048a032941")}</p>{data.trend.some(d=>d.received||d.completed)?<><svg viewBox="0 0 800 140" role="img" aria-label={cerigaTranslate("interface.text_d7fd7de5d058e9aa")} preserveAspectRatio="none">{data.trend.map((d,i)=>{const max=Math.max(1,...data.trend.flatMap(t=>[t.received,t.completed])),w=800/data.trend.length;return <g key={d.day}><title>{cerigaTranslate("interface.text_7745fa49cd07445f",{value0:(date(d.day)+': '+d.received),value1:(d.completed)})}</title><rect x={i*w+1} y={130-d.received/max*110} width={Math.max(1,w*.4)} height={d.received/max*110} fill="#cc2d24" rx="1"/><rect x={i*w+w*.48} y={130-d.completed/max*110} width={Math.max(1,w*.4)} height={d.completed/max*110} fill="#737373" rx="1"/></g>;})}</svg><div className="admin-trend-key"><span>{cerigaTranslateLabel(date(data.trend[0]?.day||null))}</span><span>{cerigaTranslate("interface.text_b9aafb6e855cb528")}</span><span>{cerigaTranslateLabel(date(data.trend.at(-1)?.day||null))}</span></div></>:<div className="fh-empty"><p>{cerigaTranslate("interface.text_fc6adefc265d7d44")}</p></div>}</section>
- <footer className="fh-footer"><span>{loading?cerigaTranslate("interface.text_b968e29c7f908ea5"):cerigaTranslate("interface.text_8f124f40e9bee7ac",{value0:(date(data.generatedAt))})}</span><span>{cerigaTranslate("interface.text_feb49d3c5202e467")}</span></footer>
- </>}
- </div>;
+  const kpis = [
+    { key: 'active', labelKey: 'adminDashboard.kpiActive', noteKey: 'adminDashboard.kpiActiveNote', value: counts?.active, to: '/superadmin/orders' },
+    { key: 'assignment', labelKey: 'adminDashboard.kpiAssignment', noteKey: 'adminDashboard.kpiAssignmentNote', value: counts?.assignment, to: '/superadmin/assignment' },
+    { key: 'quotes', labelKey: 'adminDashboard.kpiQuotes', noteKey: 'adminDashboard.kpiPendingNote', value: counts?.quoteReview, to: '/superadmin/assignment?view=pricing' },
+    { key: 'qc', labelKey: 'adminDashboard.kpiQc', noteKey: 'adminDashboard.kpiPendingNote', value: counts?.qcPending, to: '/superadmin/assignment?view=quality' },
+  ];
+
+  const tasks = data?.tasks ?? [];
+  const visibleTasks = showAllTasks ? tasks : tasks.slice(0, ATTENTION_PREVIEW);
+  const hiddenTasks = tasks.length - visibleTasks.length;
+  const filtered = Boolean(search.trim()) || stage !== 'all';
+  const quoteHours = data?.metrics.quoteHours;
+
+  return (
+    <div className="sa-page sa-dashboard" aria-busy={loading}>
+      <p className="sa-crumb">
+        {cerigaTranslate('adminShell.workspace')}<span aria-hidden="true"> / </span>{cerigaTranslate('adminShell.dashboard')}
+      </p>
+      <header className="sa-page-head">
+        <div>
+          <h1>{cerigaTranslate('adminDashboard.title')}</h1>
+          <p className="sa-page-sub">
+            {counts
+              ? cerigaTranslate('adminDashboard.subtitle', { date: today, count: counts.active })
+              : today}
+          </p>
+        </div>
+        <div className="sa-page-actions">
+          <button type="button" className="sa-btn sa-btn-secondary" disabled={loading} onClick={onRefresh}>
+            {loading ? cerigaTranslate('adminDashboard.refreshing') : cerigaTranslate('adminDashboard.refresh')}
+          </button>
+          <Link to="/superadmin/orders?create=1" className="sa-btn sa-btn-primary">
+            <Plus aria-hidden="true" />
+            {cerigaTranslate('adminDashboard.createOrder')}
+          </Link>
+        </div>
+      </header>
+
+      {error && (
+        <div className="sa-alert" role="alert">
+          <span>
+            {cerigaTranslateLabel(error)}
+            {data ? ` ${cerigaTranslate('adminDashboard.staleData')}` : ''}
+          </span>
+          <button type="button" className="sa-link-button" disabled={loading} onClick={onRefresh}>
+            {cerigaTranslate('adminDashboard.tryAgain')}
+          </button>
+        </div>
+      )}
+
+      {!data && loading && (
+        <div className="sa-panel sa-loading" role="status">{cerigaTranslate('adminDashboard.loading')}</div>
+      )}
+
+      {data && counts && (
+        <>
+          <section className="sa-panel" aria-labelledby="sa-attention-title">
+            <div className="sa-panel-head">
+              <h2 id="sa-attention-title">
+                {cerigaTranslate('adminDashboard.needsAttention')}
+                {counts.attention > 0 && <span className="sa-count">{counts.attention}</span>}
+              </h2>
+              <Link to="/superadmin/assignment" className="sa-panel-link">
+                {cerigaTranslate('adminShell.productionReview')} <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+            {tasks.length ? (
+              <>
+                <ul className="sa-attention-list">
+                  {visibleTasks.map((task) => {
+                    const urgent = task.overdue || task.priority === 1;
+                    const labels = TASK_LABELS[task.task];
+                    return (
+                      <li key={`${task.id}-${task.task}`} className={urgent ? 'sa-attention sa-attention-urgent' : 'sa-attention'}>
+                        <div className="sa-attention-main">
+                          <span className="sa-eyebrow">{taskEyebrow(task)}</span>
+                          <strong>{cerigaTranslateLabel(labels?.title || task.task)}</strong>
+                        </div>
+                        <span className="sa-attention-order">
+                          {task.product_name} · #{task.id.slice(0, 8)}
+                        </span>
+                        <Link to={dashboardTaskPath(true, task)} className={urgent ? 'sa-btn sa-btn-primary' : 'sa-btn sa-btn-secondary'}>
+                          {cerigaTranslateLabel(labels?.action || cerigaTranslate('adminDashboard.openOrder'))}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {(hiddenTasks > 0 || showAllTasks) && (
+                  <button type="button" className="sa-link-button sa-more" onClick={() => setShowAllTasks((value) => !value)}>
+                    {showAllTasks
+                      ? cerigaTranslate('adminDashboard.showLess')
+                      : cerigaTranslate('adminDashboard.showMore', { count: hiddenTasks })}
+                  </button>
+                )}
+                {counts.attention > tasks.length && (
+                  <p className="sa-footnote">
+                    {cerigaTranslate('adminDashboard.tasksCapped', { shown: tasks.length, count: counts.attention })}
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="sa-empty">
+                <strong>{cerigaTranslate('adminDashboard.allClear')}</strong>
+                <span>{cerigaTranslate('adminDashboard.allClearNote')}</span>
+              </div>
+            )}
+          </section>
+
+          <section className="sa-kpis" aria-label={cerigaTranslate('adminDashboard.currentWork')}>
+            {kpis.map((kpi) => (
+              <Link key={kpi.key} to={kpi.to} className="sa-panel sa-kpi">
+                <span className="sa-kpi-label">{cerigaTranslate(kpi.labelKey)}</span>
+                <span className="sa-kpi-value">
+                  <strong>{kpi.value ?? 0}</strong>
+                  <small>{cerigaTranslate(kpi.noteKey)}</small>
+                </span>
+              </Link>
+            ))}
+          </section>
+
+          <section className="sa-panel" aria-labelledby="sa-orders-title">
+            <div className="sa-panel-head">
+              <h2 id="sa-orders-title">{cerigaTranslate('adminDashboard.activeOrders')}</h2>
+              <Link to="/superadmin/orders" className="sa-panel-link">
+                {cerigaTranslate('adminDashboard.viewAllOrders')} <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+            <div className="sa-toolbar">
+              <input
+                type="search"
+                className="sa-input sa-search"
+                aria-label={cerigaTranslate('adminDashboard.searchLabel')}
+                placeholder={cerigaTranslate('adminDashboard.searchPlaceholder')}
+                maxLength={100}
+                value={search}
+                onChange={(event) => onSearch(event.target.value)}
+              />
+              <div className="sa-toolbar-end">
+                <select className="sa-input sa-select" aria-label={cerigaTranslate('adminDashboard.stageFilter')} value={stage} onChange={(event) => onStage(event.target.value)}>
+                  <option value="all">{cerigaTranslate('adminDashboard.allStages')}</option>
+                  {Object.entries(STAGE_LABELS)
+                    .filter(([key]) => key !== 'completed')
+                    .map(([key, label]) => (
+                      <option key={key} value={key}>{cerigaTranslateLabel(label)}</option>
+                    ))}
+                </select>
+                <select className="sa-input sa-select" aria-label={cerigaTranslate('adminDashboard.sortLabel')} value={sort} onChange={(event) => onSort(event.target.value === 'asc' ? 'asc' : 'desc')}>
+                  <option value="desc">{cerigaTranslate('adminDashboard.newestFirst')}</option>
+                  <option value="asc">{cerigaTranslate('adminDashboard.oldestFirst')}</option>
+                </select>
+              </div>
+            </div>
+
+            {data.orders.length ? (
+              <div className="sa-table-wrap">
+                <table className="sa-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{cerigaTranslate('adminDashboard.colOrder')}</th>
+                      <th scope="col">{cerigaTranslate('adminDashboard.colBrandFactory')}</th>
+                      <th scope="col">{cerigaTranslate('adminDashboard.colStage')}</th>
+                      <th scope="col">{cerigaTranslate('adminDashboard.colValue')}</th>
+                      <th scope="col">{cerigaTranslate('adminDashboard.colUpdated')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.orders.map((order) => {
+                      const path = dashboardOrderPath(true, order.id, order.stage);
+                      const factory = order.manufacturer === 'Unassigned' ? cerigaTranslate('adminDashboard.unassigned') : order.manufacturer;
+                      return (
+                        <tr key={order.id} onClick={() => navigate(path)}>
+                          <td data-label={cerigaTranslate('adminDashboard.colOrder')}>
+                            <Link to={path} className="sa-row-title" onClick={(event) => event.stopPropagation()}>
+                              {order.product}
+                            </Link>
+                          </td>
+                          <td data-label={cerigaTranslate('adminDashboard.colBrandFactory')}>{order.brand} / {factory}</td>
+                          <td data-label={cerigaTranslate('adminDashboard.colStage')}>
+                            {cerigaTranslateLabel(STAGE_LABELS[order.stage])}
+                            {order.delayed && <span className="sa-flag">{cerigaTranslate('adminDashboard.delayed')}</span>}
+                          </td>
+                          <td data-label={cerigaTranslate('adminDashboard.colValue')}>
+                            {order.valueCents !== null && order.currency
+                              ? displayMoney(Number(order.valueCents), order.currency)
+                              : cerigaTranslate('adminDashboard.notQuoted')}
+                          </td>
+                          <td data-label={cerigaTranslate('adminDashboard.colUpdated')}>{stamp(order.updatedAt)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="sa-empty">
+                <strong>{filtered ? cerigaTranslate('adminDashboard.noMatches') : cerigaTranslate('adminDashboard.noOrders')}</strong>
+                <span>{filtered ? cerigaTranslate('adminDashboard.noMatchesNote') : cerigaTranslate('adminDashboard.noOrdersNote')}</span>
+              </div>
+            )}
+          </section>
+
+          <div className="sa-split">
+            <section className="sa-panel" aria-labelledby="sa-activity-title">
+              <div className="sa-panel-head">
+                <h2 id="sa-activity-title">{cerigaTranslate('adminDashboard.recentActivity')}</h2>
+              </div>
+              {data.activity.length ? (
+                <ol className="sa-activity">
+                  {data.activity.slice(0, 6).map((event) => (
+                    <li key={event.id}>
+                      <time dateTime={event.at}>{stamp(event.at)}</time>
+                      <Link to={dashboardActivityPath(true, event)}>
+                        {cerigaTranslateLabel(ACTIVITY_LABELS[event.kind] || cerigaTranslate('adminDashboard.orderUpdated'))} · #{event.order_id.slice(0, 8)}
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="sa-muted">{cerigaTranslate('adminDashboard.noActivity', { count: days })}</p>
+              )}
+            </section>
+
+            <section className="sa-panel" aria-labelledby="sa-performance-title">
+              <div className="sa-panel-head">
+                <h2 id="sa-performance-title">{cerigaTranslate('adminDashboard.performance')}</h2>
+                <Link to="/superadmin/statistics" className="sa-panel-link">
+                  {cerigaTranslate('adminShell.statistics')} <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+              <ul className="sa-facts">
+                <li>
+                  {cerigaTranslate('adminDashboard.periodSummary', {
+                    count: days,
+                    received: data.metrics.received,
+                    completed: data.metrics.completed,
+                  })}
+                </li>
+                <li>
+                  {quoteHours === null || quoteHours === undefined
+                    ? cerigaTranslate('adminDashboard.quoteResponseNone')
+                    : cerigaTranslate('adminDashboard.quoteResponse', {
+                        hours: Number(quoteHours).toLocaleString(cerigaLocale(), { maximumFractionDigits: 1 }),
+                      })}
+                </li>
+              </ul>
+            </section>
+          </div>
+
+          <footer className="sa-page-foot">
+            {cerigaTranslate('adminDashboard.updated', { time: stamp(data.generatedAt) })}
+          </footer>
+        </>
+      )}
+    </div>
+  );
 }

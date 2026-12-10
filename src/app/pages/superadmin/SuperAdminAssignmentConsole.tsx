@@ -7,7 +7,7 @@ import { assignMatchedManufacturer, invalidateSuperadminReads } from '../../lib/
 import { checkManufacturerProduction, recommendManufacturers } from '../../data/assignmentRecommendation';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowDown, ArrowDownUp, ArrowRight, ArrowRightLeft, ArrowUp, Clock, ListFilter, Package, Route, Search, Check, Factory } from 'lucide-react';
+import { ArrowDown, ArrowDownUp, ArrowUp, ArrowUpRight, ListFilter, Route, Search, Check, Factory } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSuperadminData } from '../../hooks/useSuperadminData';
 import { STATUS_LABELS, type OrderStatus, type SuperAdminOrder } from '../../data/superadminMock';
@@ -402,199 +402,136 @@ export function SuperAdminAssignmentConsole({ embedded = false }: { embedded?: b
 
   return (
     <div className="admin-assignment space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        {!embedded && <div>
-          <div className="flex items-center gap-2 text-[#CC2D24]">
-            <Route className="h-5 w-5" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">{cerigaTranslate("adminOrders.operations")}</span>
-          </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#262626] sm:text-3xl">{cerigaTranslate("interface.text_4d57f3249dff149f")}</h1>
-          <p className="mt-1 max-w-2xl text-sm text-[#737373]">{cerigaTranslate("interface.text_cc8b7adf1cc914c4")}</p>
-        </div>}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" className="min-h-10"
-            aria-label={cerigaTranslate("interface.text_60585f25c44761cb")} aria-pressed={assignmentMode === 'automatic'}
-            disabled={!assignmentMode || savingMode} onClick={() => void toggleAssignmentMode()}>
-            {savingMode ? cerigaTranslate("common.saving") : assignmentMode === 'automatic' ? cerigaTranslate("interface.text_327d9a23b6eda22c") : assignmentMode === 'manual' ? cerigaTranslate("interface.text_ab56d8a4a51d7cbd") : cerigaTranslate("interface.text_e34bfe08d279183b")}
-          </Button>
-          <Button
-            type="button"
-            className="min-h-10 bg-[#CC2D24]"
-            disabled={loading || !!error || reviewIds.length === 0}
-            onClick={() => openReviewOrder(reviewIds, 0)}
-          >{cerigaTranslate("interface.text_8132bd19032a8d33")}{reviewIds.length}) <ArrowRight className="ml-1 h-4 w-4" />
-          </Button>
+      {!embedded && <div>
+        <div className="flex items-center gap-2 text-[#CC2D24]">
+          <Route className="h-5 w-5" />
+          <span className="text-[11px] font-semibold uppercase tracking-wider">{cerigaTranslate("adminOrders.operations")}</span>
         </div>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#262626] sm:text-3xl">{cerigaTranslate("interface.text_4d57f3249dff149f")}</h1>
+        <p className="mt-1 max-w-2xl text-sm text-[#737373]">{cerigaTranslate("interface.text_cc8b7adf1cc914c4")}</p>
+      </div>}
+      {/* Shown beside the page title on desktop (positioned by superadmin-production-review.css). */}
+      <div className="assignment-mode">
+        <button type="button" className="sa-btn sa-btn-outline"
+          aria-label={cerigaTranslate("interface.text_60585f25c44761cb")} aria-pressed={assignmentMode === 'automatic'}
+          disabled={!assignmentMode || savingMode} onClick={() => void toggleAssignmentMode()}>
+          {savingMode ? cerigaTranslate("common.saving") : assignmentMode === 'automatic' ? cerigaTranslate("adminReview.modeAutomatic") : assignmentMode === 'manual' ? cerigaTranslate("adminReview.modeManual") : cerigaTranslate("interface.text_e34bfe08d279183b")}
+        </button>
         {modeError && <p role="alert" className="assignment-error">{cerigaTranslateLabel(modeError)}</p>}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <button
-          type="button"
-          aria-pressed={filter==='overdue'} onClick={() => {setFilter('overdue');setPage(1);}}
-          className={cn(
-            'rounded-md border px-4 py-4 text-left transition',
-            filter === 'overdue'
-              ? 'border-amber-500/40 bg-amber-500/10'
-              : 'border-[#e2e2e2] bg-white hover:bg-[#fafafa]',
-          )}
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#737373]">{cerigaTranslate("interface.text_f8f858967058d792")}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-[#737373]">{loading||error?'—':overdueCount}</p>
+      <section className="assignment-filter-card">
+        <div className="assignment-tabs" role="group" aria-label={cerigaTranslate("adminReview.requestFilters")}>
+          {(
+            [
+              { id: 'all' as const, label: 'All requests' },
+              { id: 'overdue' as const, label: 'Overdue' },
+              { id: 'unassigned' as const, label: 'Unassigned' },
+              { id: 'reroute' as const, label: 'Reassignment' },
+            ] as const
+          ).map((f) => (
+            <button key={f.id} type="button" className="assignment-chip" aria-pressed={filter===f.id} onClick={() => {setFilter(f.id);setPage(1);}}>
+              {cerigaTranslateLabel(f.label)}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="sa-btn sa-btn-outline" disabled={loading || !!error || reviewIds.length === 0} onClick={() => openReviewOrder(reviewIds, 0)}>
+          {cerigaTranslate("adminReview.reviewAssignments", { count: reviewIds.length })}
         </button>
-        <button
-          type="button"
-          aria-pressed={filter==='unassigned'} onClick={() => {setFilter('unassigned');setPage(1);}}
-          className={cn(
-            'rounded-md border px-4 py-4 text-left transition',
-            filter === 'unassigned'
-              ? 'border-sky-500/40 bg-sky-500/10'
-              : 'border-[#e2e2e2] bg-white hover:bg-[#fafafa]',
-          )}
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#737373]">{cerigaTranslate("adminOrders.unassigned")}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-[#737373]">{loading||error?'—':unassignedCount}</p>
-        </button>
-        <button
-          type="button"
-          aria-pressed={filter==='reroute'} onClick={() => {setFilter('reroute');setPage(1);}}
-          className={cn(
-            'rounded-md border px-4 py-4 text-left transition',
-            filter === 'reroute'
-              ? 'border-[#CC2D24]/40 bg-[#CC2D24]/10'
-              : 'border-[#e2e2e2] bg-white hover:bg-[#fafafa]',
-          )}
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#737373]">{cerigaTranslate("interface.text_d32355c76e883f79")}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-[#737373]">{loading||error?'—':rerouteCount}</p>
-        </button>
-      </div>
+      </section>
 
       {error&&<div role="alert" className="assignment-error">{cerigaTranslate("interface.text_3420e6c94fcfc431")}{" "}{cerigaTranslateLabel(error)}<button type="button" disabled={loading} onClick={()=>void refresh()}>{cerigaTranslate("interface.text_942087cc2d41e013")}</button></div>}
-      <div className="assignment-search"><input aria-label={cerigaTranslate("interface.text_42e6430634c3258e")} type="search" placeholder={cerigaTranslate("adminOrders.search")} value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>{hasFilters&&<button type="button" onClick={()=>{setSearch('');setFilter('all');setPage(1);}}>{cerigaTranslate("orders.clear")}</button>}</div>
-      <div className="assignment-tabs flex flex-wrap gap-1.5">
-        {(
-          [
-            { id: 'all' as const, label: 'All requests' },
-            { id: 'overdue' as const, label: 'Overdue' },
-            { id: 'unassigned' as const, label: 'Unassigned' },
-            { id: 'reroute' as const, label: 'Reassignment' },
-          ] as const
-        ).map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={filter===f.id} onClick={() => {setFilter(f.id);setPage(1);}}
-            className={cn(
-              'rounded-lg border px-2.5 py-1 text-[11px] font-medium',
-              filter === f.id
-                ? 'border-[#CC2D24]/40 bg-[#CC2D24]/15 text-[#737373]'
-                : 'border-[#e2e2e2] text-[#737373] hover:text-[#737373]',
-            )}
-          >
-            {cerigaTranslateLabel(f.label)}
-          </button>
-        ))}
+      <div className="assignment-search">
+        <input aria-label={cerigaTranslate("interface.text_42e6430634c3258e")} type="search" className="sa-input sa-input-outline" placeholder={cerigaTranslate("adminReview.searchRequests")} value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
+        {hasFilters&&<button type="button" className="sa-link-button" onClick={()=>{setSearch('');setFilter('all');setPage(1);}}>{cerigaTranslate("orders.clear")}</button>}
+        <select className="sa-input sa-input-outline sa-select" aria-label={cerigaTranslate("interface.text_9358a8af7c9dbc58")} value={sort} onChange={e=>{setSort(e.target.value as AssignmentSort);setPage(1);}}>
+          <option value="priority">{cerigaTranslate("adminReview.sortPriority")}</option>
+          <option value="time">{cerigaTranslate("adminReview.sortTime")}</option>
+          <option value="manufacturer-asc">{cerigaTranslate("adminReview.sortFactoryAsc")}</option>
+          <option value="manufacturer-desc">{cerigaTranslate("adminReview.sortFactoryDesc")}</option>
+        </select>
       </div>
 
       <div className="assignment-mobile-filters" role="group" aria-label={cerigaTranslate("interface.text_9358a8af7c9dbc58")}>
         {cerigaTranslateLabel(manufacturerHeader)}{cerigaTranslateLabel(timeHeader)}{cerigaTranslateLabel(statusHeader)}
       </div>
-      <div className="assignment-table overflow-hidden rounded-md border border-[#e2e2e2] bg-white">
+      <div className="assignment-table">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] text-left">
+          <table className="assignment-grid">
             <thead>
-              <tr className="border-b border-[#e2e2e2] bg-[#fafafa] text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
-                <th scope="col" className="px-4 py-2">{cerigaTranslate("adminOrders.order")}</th>
-                <th scope="col" className="px-4 py-2" aria-sort={manufacturerSort !== 'none' ? manufacturerSort : undefined}>{cerigaTranslateLabel(manufacturerHeader)}</th>
-                <th scope="col" className="px-4 py-2">{cerigaTranslate("manufacturerOrders.quoteDue")}</th>
-                <th scope="col" className="px-4 py-2" aria-sort={sort === 'time' ? 'ascending' : undefined}>{cerigaTranslateLabel(timeHeader)}</th>
-                <th scope="col" className="px-4 py-2">{cerigaTranslateLabel(statusHeader)}</th>
-                <th className="px-4 py-3 text-right"> </th>
+              <tr>
+                <th scope="col">{cerigaTranslate("adminOrders.order")}</th>
+                <th scope="col" aria-sort={manufacturerSort !== 'none' ? manufacturerSort : undefined}>{cerigaTranslateLabel(manufacturerHeader)}</th>
+                <th scope="col">{cerigaTranslate("manufacturerOrders.quoteDue")}</th>
+                <th scope="col" aria-sort={sort === 'time' ? 'ascending' : undefined}>{cerigaTranslateLabel(timeHeader)}</th>
+                <th scope="col">{cerigaTranslateLabel(statusHeader)}</th>
+                <th scope="col">{cerigaTranslate("adminOrders.nextAction")}</th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-sm text-[#737373]">
+                  <td colSpan={6} className="assignment-empty-cell">
                     {loading ? cerigaTranslate("interface.text_8f923d0e9d192623") : error ? cerigaTranslate("interface.text_2e745b246fd8e238") : hasFilters ? cerigaTranslate("interface.text_523cb28c6ba3db23") : cerigaTranslate("interface.text_591812e5298131b8")}
                   </td>
                 </tr>
               ) : (
                 visible.map(row => { const { order, slaHoursLeft, needsReroute } = row; return (
-                  <tr key={order.id} className="border-b border-[#e2e2e2] last:border-0">
-                    <td className="px-4 py-3.5 align-middle">
+                  <tr key={order.id} className={row.overdue || needsReroute ? 'is-urgent' : undefined}>
+                    <td>
                       <Link
                         to={`/superadmin/orders/${order.id}`}
-                        className="text-sm font-medium text-[#262626] hover:text-[#CC2D24]"
+                        className="assignment-order-name"
                       >
                         {order.productName}
                       </Link>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#737373]">
-                        {order.id} · {order.userName}
-                      </p>
+                      <p className="assignment-sub">#{order.id.slice(0, 8)} · {order.userName}</p>
                     </td>
-                    <td className="px-4 py-3.5 align-middle">
+                    <td>
                       {order.manufacturerName ? (
-                        <p className="text-sm text-[#737373]">{order.manufacturerName}</p>
+                        <p className="assignment-strong">{order.manufacturerName}</p>
                       ) : (
-                        <span className="text-[12px] text-[#737373]">{cerigaTranslate("adminOrders.unassigned")}</span>
+                        <span className="assignment-muted">{cerigaTranslate("adminOrders.unassigned")}</span>
                       )}
+                      {order.factoryQuoteStatus ? <p className="assignment-sub">{cerigaTranslate("adminReview.factoryStatus", { status: cerigaTranslateLabel(order.factoryQuoteStatus) })}</p> : null}
                     </td>
-                    <td className="px-4 py-3.5 align-middle">
-                      <span className="text-[12px] tabular-nums text-[#737373]">{formatDate(order.dueQuoteBy)}</span>
+                    <td>
+                      <span className="assignment-strong">{formatDate(order.dueQuoteBy)}</span>
                     </td>
-                    <td className="px-4 py-3.5 align-middle">
+                    <td>
                       {!order.manufacturerId || slaHoursLeft == null ? (
-                        <span className="text-[12px] text-[#737373]">{order.manufacturerId ? '—' : cerigaTranslate("adminOrders.unassigned")}</span>
+                        <span className="assignment-muted">{order.manufacturerId ? '—' : cerigaTranslate("adminOrders.unassigned")}</span>
                       ) : (
                         <span
-                          className={cn(
-                            'inline-flex items-center gap-1 text-[12px] tabular-nums',
-                            slaHoursLeft < 0 ? 'text-[#737373]' : 'text-[#737373]',
-                          )}
+                          className={slaHoursLeft < 0 ? 'assignment-time is-overdue' : 'assignment-time'}
                         >
-                          <Clock className="h-3.5 w-3.5" />
                           {slaHoursLeft < 0
                             ? cerigaTranslate("interface.text_aa29a6b86caa9a92",{value0:(Math.abs(slaHoursLeft)/24)})
                             : slaHoursLeft===0?cerigaTranslate("interface.text_19e82138c35ffb6f"):cerigaTranslate("interface.text_af8b4f405e213fd8",{value0:(slaHoursLeft/24)})}
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 align-middle">
-                      <p className="text-[12px] text-[#737373]">{cerigaTranslateLabel(statusLabel(row))}</p>
-                      {order.factoryQuoteStatus ? (
-                        <p className="text-[10px] text-[#737373]">{cerigaTranslate("interface.text_eb15f88dbe7997e8")}{" "}{order.factoryQuoteStatus}
-                        </p>
-                      ) : null}
+                    <td>
+                      <span className="sa-pill">{cerigaTranslateLabel(statusLabel(row))}</span>
                       {needsReroute && order.factoryRejectReason ? (
-                        <p className="mt-1 max-w-[200px] text-[10px] text-[#737373]">{cerigaTranslate("interface.text_85be99c92549ca81")}{" "}{order.factoryRejectReason}
+                        <p className="assignment-sub assignment-decline-reason">{cerigaTranslate("interface.text_85be99c92549ca81")}{" "}{order.factoryRejectReason}
                         </p>
                       ) : null}
                       {order.quoteTiers?.length ? (
-                        <p className="text-[10px] text-[#737373]">{cerigaTranslate("interface.text_eb4cdebd82bf1194")}{" "}{displayMoney(order.quoteTiers[0].manufacturerQuoteCents,order.quoteTiers[0].currency)}+
+                        <p className="assignment-sub">{cerigaTranslate("interface.text_eb4cdebd82bf1194")}{" "}{displayMoney(order.quoteTiers[0].manufacturerQuoteCents,order.quoteTiers[0].currency)}+
                         </p>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3.5 align-middle text-right">
-                      <div className="flex flex-wrap justify-end gap-1.5">
-                        {!order.manufacturerId ? (
-                          <Button
-                            size="sm"
-                            className="bg-[#CC2D24] text-[#262626] hover:bg-[#CC2D24]/90"
-                            onClick={() => openAssign(order.id, order.productName, 'assign')}
-                          >
-                            <Package className="mr-1 h-3.5 w-3.5" />{cerigaTranslate("interface.text_8ece895c9b32c643")}</Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="border-[#dedede] bg-[#fafafa] text-[#737373]"
-                            onClick={() => openAssign(order.id, order.productName, 'reroute')}
-                          >
-                            <ArrowRightLeft className="mr-1 h-3.5 w-3.5" />{cerigaTranslate("interface.text_4591c339cfa65f0a")}</Button>
-                        )}
-                      </div>
+                    <td>
+                      {!order.manufacturerId ? (
+                        <button type="button" className="sa-btn sa-btn-primary assignment-action" onClick={() => openAssign(order.id, order.productName, 'assign')}>
+                          {cerigaTranslate("interface.text_8ece895c9b32c643")}<ArrowUpRight aria-hidden />
+                        </button>
+                      ) : (
+                        <button type="button" className={cn('sa-btn assignment-action', row.overdue || needsReroute ? 'sa-btn-primary' : 'sa-btn-outline')} onClick={() => openAssign(order.id, order.productName, 'reroute')}>
+                          {cerigaTranslate("interface.text_4591c339cfa65f0a")}<ArrowUpRight aria-hidden />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ); })
@@ -604,11 +541,11 @@ export function SuperAdminAssignmentConsole({ embedded = false }: { embedded?: b
         </div>
       </div>
 
-      <div className="assignment-mobile-list">{visible.map(row=>{const {order,overdue,needsReroute}=row;return <article key={order.id}><Link to={'/superadmin/orders/'+order.id}><strong>{order.productName}</strong><span>#{order.id.slice(0,8)} · {order.userName}</span></Link><p>{order.manufacturerName||cerigaTranslate("adminOrders.unassigned")} · {cerigaTranslateLabel(statusLabel(row))}</p><p>{needsReroute?cerigaTranslate("interface.text_8e12d5fdbc866a18"):overdue?cerigaTranslate("interface.text_b84a0750c36a1a25"):cerigaTranslate("interface.text_ce771a5ec66dc4df",{value0:(formatDate(order.dueQuoteBy))})}</p>{needsReroute&&order.factoryRejectReason&&<p className="assignment-decline">{order.factoryRejectReason}</p>}<button type="button" onClick={()=>openAssign(order.id,order.productName,order.manufacturerId?'reroute':'assign')}>{order.manufacturerId?cerigaTranslate("interface.text_a57e26d2ab95c2f1"):cerigaTranslate("adminOrders.assign")}</button></article>;})}{!visible.length&&<p>{loading?cerigaTranslate("interface.text_8f923d0e9d192623"):error?cerigaTranslate("interface.text_2e745b246fd8e238"):cerigaTranslate("interface.text_c0661a583269d084")}</p>}</div>
+      <div className="assignment-mobile-list">{visible.map(row=>{const {order,overdue,needsReroute}=row;return <article key={order.id} className={overdue||needsReroute?'is-urgent':undefined}><Link to={'/superadmin/orders/'+order.id}><strong>{order.productName}</strong><span>#{order.id.slice(0,8)} · {order.userName}</span></Link><p>{order.manufacturerName||cerigaTranslate("adminOrders.unassigned")} · {cerigaTranslateLabel(statusLabel(row))}</p><p>{needsReroute?cerigaTranslate("interface.text_8e12d5fdbc866a18"):overdue?cerigaTranslate("interface.text_b84a0750c36a1a25"):cerigaTranslate("interface.text_ce771a5ec66dc4df",{value0:(formatDate(order.dueQuoteBy))})}</p>{needsReroute&&order.factoryRejectReason&&<p className="assignment-decline">{order.factoryRejectReason}</p>}<button type="button" onClick={()=>openAssign(order.id,order.productName,order.manufacturerId?'reroute':'assign')}>{order.manufacturerId?cerigaTranslate("interface.text_a57e26d2ab95c2f1"):cerigaTranslate("adminOrders.assign")}</button></article>;})}{!visible.length&&<p>{loading?cerigaTranslate("interface.text_8f923d0e9d192623"):error?cerigaTranslate("interface.text_2e745b246fd8e238"):cerigaTranslate("interface.text_c0661a583269d084")}</p>}</div>
       <nav className="assignment-pagination" aria-label={cerigaTranslate("interface.text_88db161ef32369c8")}><span>{filtered.length?(currentPage-1)*20+1:0}–{Math.min(currentPage*20,filtered.length)}{" "}{cerigaTranslate("interface.text_28391d3bc64ec15c")}{" "}{filtered.length}{" "}{cerigaTranslate("interface.text_ec72420df5dfbdce")}</span><div><button type="button" disabled={loading||currentPage<=1} onClick={()=>setPage(currentPage-1)}>{cerigaTranslate("common.previous")}</button><span>{currentPage} / {pageCount}</span><button type="button" disabled={loading||currentPage>=pageCount} onClick={()=>setPage(currentPage+1)}>{cerigaTranslate("common.next")}</button></div></nav>
       {action ? (
         <Dialog open onOpenChange={(next) => { if (!next && !committing) setAction(null); }}>
-        <DialogContent className="assignment-dialog max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-md border-[#e2e2e2] bg-white p-6 text-[#262626] sm:max-w-[760px] sm:p-8">
+        <DialogContent className="sa-portal assignment-dialog">
           {action.review && <p className="pr-6 text-xs font-medium text-[#737373]" role="status">{cerigaTranslate("interface.text_153cdaaec56103da")}{" "}{action.review.index + 1}{" "}{cerigaTranslate("interface.text_28391d3bc64ec15c")}{" "}{action.review.orderIds.length}
           </p>}
           <DialogTitle className="pr-6 text-xl font-semibold leading-snug sm:text-2xl">
@@ -719,14 +656,14 @@ export function SuperAdminAssignmentConsole({ embedded = false }: { embedded?: b
                 type="date"
                 value={dueQuoteBy}
                 onChange={(e) => {setDueQuoteBy(e.target.value);setAssignmentError('');}}
-                className="mt-2 h-12 w-full border-[#dedede] bg-[#fafafa] text-base text-[#262626]"
+                className="assignment-date"
               />
             </div>
             <div className="assignment-confirmation">
               <p>{selectedManufacturer ? <>{cerigaTranslate("interface.text_bef9d85df8ea13fe")}{" "}<strong>{selectedManufacturer.factoryName}</strong></> : cerigaTranslate("interface.text_893602743e0bb364")}</p>
               <div className="flex flex-wrap gap-2">
               <Button
-                className="h-12 flex-1 bg-[#CC2D24] text-base text-[#262626] hover:bg-[#CC2D24]/90"
+                className="assignment-commit"
                 onClick={commit}
                 disabled={committing || !selectedMatch || (compareTwo && (!secondMatch||currentRanking?.comparisonReleaseReady===false))}
               >
@@ -736,7 +673,7 @@ export function SuperAdminAssignmentConsole({ embedded = false }: { embedded?: b
               </Button>
               <Button
                 variant="outline"
-                className="h-12 border-[#dedede] bg-transparent px-6 text-base text-[#737373]"
+                className="assignment-cancel"
                 disabled={committing} onClick={() => {
                   if (!commitLock.current && action.review) openReviewOrder(action.review.orderIds, action.review.index + 1);
                   else if (!commitLock.current) setAction(null);

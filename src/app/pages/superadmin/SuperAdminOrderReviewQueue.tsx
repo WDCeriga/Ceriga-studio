@@ -13,8 +13,6 @@ import { FactoryQuoteComparison } from '../../components/superadmin/FactoryQuote
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
-  Calculator,
-  CheckCircle2,
   Package,
   Send,
   Shirt,
@@ -115,13 +113,11 @@ function PricingReviewForm({
   return (
     <div className="qr-workspace">
       <div className="qr-workspace-heading flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#CC2D24]/15">
-            <Calculator className="h-4 w-4 text-[#CC2D24]" />
-          </span>
+        <div className="qr-offer-title">
           <div>
-            <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_5ebcecaa2ee38772")}</h2>
-            <p className="text-[11px] text-white/40">
+            <h2>{cerigaTranslate("adminReview.customerOffer")}</h2>
+            <p className="qr-offer-note">{cerigaTranslate("adminReview.customerOfferNote")}</p>
+            <p className="qr-offer-meta">
               {marginPercent}{cerigaTranslate("interface.text_11c0dab952599d11")}{" "}{resolved.planName}{" "}{cerigaTranslate("interface.text_a096c030358a4246")}{" "}{quoteTiers.length} {quoteTiers.length===1?cerigaTranslate("interface.text_a11a75e0feeecc1a"):cerigaTranslate("interface.text_a793ab8fcc2afce5")}
             </p>
           </div>
@@ -298,22 +294,22 @@ function PriceReviewQueue({ data }: { data: ReturnType<typeof useSuperadminData>
 
   if (error && reviewQueue.length === 0 && doneCount === 0) {
     return (
-      <div className="quotation-review qr-empty flex flex-col items-center gap-4 py-12 text-center">
+      <div className="sa-panel sa-empty-state">
         <p role="alert">{cerigaTranslate("interface.text_2f96785bc72c4b0c")}{" "}{cerigaTranslateLabel(error)}</p>
-        <Button onClick={() => void refresh()}>{cerigaTranslate("interface.text_942087cc2d41e013")}</Button>
+        <button type="button" className="sa-btn sa-btn-outline" onClick={() => void refresh()}>{cerigaTranslate("interface.text_942087cc2d41e013")}</button>
       </div>
     );
   }
 
   if (reviewQueue.length === 0 && doneCount===0) {
     return (
-      <div className="quotation-review qr-empty flex min-h-[50vh] flex-col items-center justify-center text-center">
-        <CheckCircle2 className="h-12 w-12 text-emerald-400/80" />
-        <h2 className="mt-4 text-xl font-semibold text-white">
-          {loading ? cerigaTranslate("interface.text_2dcda4a64d75775b") : cerigaTranslate("interface.text_1a60b0977a4f386c")}
-        </h2>
+      <div className="sa-panel sa-empty-state" role={loading ? 'status' : undefined}>
+        <h3>{loading ? cerigaTranslate("interface.text_2dcda4a64d75775b") : cerigaTranslate("adminReview.noQuotes")}</h3>
         {!loading ? (
-          <Button className="mt-6 bg-[#CC2D24] hover:bg-[#CC2D24]/90" onClick={exitReview}>{cerigaTranslate("interface.text_0735025fd4ed2d8f")}</Button>
+          <>
+            <p>{cerigaTranslate("adminReview.noQuotesNote")}</p>
+            <button type="button" className="sa-btn sa-btn-outline" onClick={exitReview}>{cerigaTranslate("interface.text_0735025fd4ed2d8f")}</button>
+          </>
         ) : null}
       </div>
     );
@@ -321,13 +317,10 @@ function PriceReviewQueue({ data }: { data: ReturnType<typeof useSuperadminData>
 
   if (finished) {
     return (
-      <div className="quotation-review qr-empty flex min-h-[50vh] flex-col items-center justify-center text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/15 ring-4 ring-emerald-500/10">
-          <CheckCircle2 className="h-9 w-9 text-emerald-400" />
-        </div>
-        <h2 className="mt-6 text-2xl font-semibold text-white">{cerigaTranslate("interface.text_73e01b91e2286677")}</h2>
-        <p className="mt-2 text-sm text-white/45">{doneCount}{" "}{cerigaTranslate("interface.plural_noun_3eeb7e96e59ce40f",{count:Number(doneCount)})}{" "}{cerigaTranslate("interface.text_b0cfabd9846a106c")}</p>
-        <Button className="mt-8 bg-[#CC2D24] hover:bg-[#CC2D24]/90" onClick={exitReview}>{cerigaTranslate("interface.text_0735025fd4ed2d8f")}</Button>
+      <div className="sa-panel sa-empty-state">
+        <h3>{cerigaTranslate("interface.text_73e01b91e2286677")}</h3>
+        <p>{doneCount}{" "}{cerigaTranslate("interface.plural_noun_3eeb7e96e59ce40f",{count:Number(doneCount)})}{" "}{cerigaTranslate("interface.text_b0cfabd9846a106c")}</p>
+        <button type="button" className="sa-btn sa-btn-outline" onClick={exitReview}>{cerigaTranslate("interface.text_0735025fd4ed2d8f")}</button>
       </div>
     );
   }

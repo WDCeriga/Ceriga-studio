@@ -19,6 +19,10 @@ const untranslatedDataOptions = {
  'components/manufacturer/OrderFloorWorkflow.tsx': ['c.name'],
  'components/manufacturer/ManufacturerLayout.tsx': ['o.name'],
  'components/WorkersArea.tsx': ['role.name','r.name','w.role_name'], // Custom role names.
+ 'pages/superadmin/SuperAdminTeam.tsx': ['role.name','item.name','worker.role_name'], // Custom role names.
+ 'pages/superadmin/SuperAdminMessages.tsx': ['person.name'], // Assignee names.
+ 'pages/superadmin/SuperAdminSettings.tsx': ['label','code'], // Native language names and ISO currency codes.
+ 'pages/superadmin/SuperAdminUsers.tsx': ['name'], // Country names exactly as customers entered them.
  'components/freight/FreightReview.tsx': ['row.company_name'],
  'components/builder/PackagingReuseBar.tsx': ['item.name'], // Saved customer designs.
  'components/superadmin/AdminRecordControls.tsx': ['u.name','u.email'],

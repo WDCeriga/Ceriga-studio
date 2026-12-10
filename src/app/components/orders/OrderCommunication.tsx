@@ -13,7 +13,7 @@ export const categories = {
   quotation: 'Quotation adjustment', other: 'Other', production_issue: 'Production issue',
 };
 const impacts = { informational: 'Informational', clarification: 'Needs clarification', approval: 'Needs customer approval', blocking: 'Blocks affected work' };
-const terms = { quantity: 'Quantity / MOQ', material: 'Material', colour: 'Colour', price: 'Price', lead_time: 'Lead time', construction: 'Artwork / construction', shipping: 'Shipping / delivery date' };
+export const terms = { quantity: 'Quantity / MOQ', material: 'Material', colour: 'Colour', price: 'Price', lead_time: 'Lead time', construction: 'Artwork / construction', shipping: 'Shipping / delivery date' };
 const statuses: Record<string, string> = {
   draft: 'Draft', pending_review: 'Waiting for Ceriga review', clarification_requested: 'Clarification requested',
   awaiting_customer: 'Waiting for customer', customer_responded: 'Customer responded', rejected: 'Rejected', resolved: 'Resolved',

@@ -199,44 +199,23 @@ export function SuperAdminCRMProduct() {
   };
 
   return (
-    <div className="admin-crm-editor space-y-6" aria-busy={saving}><fieldset className="crm-editor-fields" disabled={saving} aria-label={cerigaTranslate("interface.text_3c778933f02b2b9d")}><p className="crm-editor-hint">{cerigaTranslate("interface.text_37a48b96e8240865")}</p>{saveError&&<p role="alert" className="crm-save-error">{cerigaTranslateLabel(saveError)}</p>}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="admin-crm-editor sa-page space-y-6" aria-busy={saving}><fieldset className="crm-editor-fields" disabled={saving} aria-label={cerigaTranslate("interface.text_3c778933f02b2b9d")}><p className="crm-editor-hint">{cerigaTranslate("interface.text_37a48b96e8240865")}</p>{saveError&&<p role="alert" className="crm-save-error">{cerigaTranslateLabel(saveError)}</p>}
+      <header className="sa-page-head crm-page-head">
         <div>
-          <Button
-            asChild
-            variant="ghost"
-            className="mb-3 h-8 px-0 text-white/50 hover:bg-transparent hover:text-white"
-          >
-            <Link to="/superadmin/crm">
-              <ArrowLeft className="mr-2 h-4 w-4" />{cerigaTranslate("marketing.catalog")}</Link>
-          </Button>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#CC2D24]">
-            {isNew ? cerigaTranslate("interface.text_44e14c8d21700524") : cerigaTranslate("interface.text_42b34c0a0cb046cc")}
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-            {isNew ? cerigaTranslate("interface.text_671adc32a7a1824b") : product.name}
-          </h1>
-          {!isNew ? (
-            <p className="mt-0.5 font-mono text-xs text-white/30">{product.id}</p>
-          ) : null}
+          <p className="sa-crumb"><Link to="/superadmin/crm" className="crm-crumb-link">{cerigaTranslate("interface.text_130f70ae5b44ed4c")}</Link><span aria-hidden="true"> / </span>{isNew ? cerigaTranslate("interface.text_44e14c8d21700524") : cerigaTranslate("interface.text_42b34c0a0cb046cc")}</p>
+          <h1>{isNew ? cerigaTranslate("interface.text_671adc32a7a1824b") : product.name}</h1>
+          {!isNew ? <p className="sa-page-sub crm-product-id">{product.id}</p> : null}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="sa-page-actions">
           {!isNew ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-white/15 text-white hover:bg-white/10"
-              asChild
-            >
-              <Link to={`/builder/${product.id}`} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="mr-2 h-3.5 w-3.5" />{cerigaTranslate("interface.text_d7694d682fb3c091")}</Link>
-            </Button>
+            <Link className="sa-btn sa-btn-secondary" to={`/builder/${product.id}`} target="_blank" rel="noopener noreferrer">
+              <ExternalLink aria-hidden="true" />{cerigaTranslate("interface.text_d7694d682fb3c091")}</Link>
           ) : null}
-          <Button className="bg-[#CC2D24] hover:bg-[#CC2D24]/90" onClick={requestSave}>
+          <Button className="sa-btn sa-btn-primary" onClick={requestSave}>
             {saving?cerigaTranslate("common.saving"):isNew?cerigaTranslate("interface.text_0add49b7da1efe52"):cerigaTranslate("common.saveChanges")}
           </Button>
         </div>
-      </div>
+      </header>
 
       {isNew ? (
         <div>
@@ -390,7 +369,7 @@ export function SuperAdminCRMProduct() {
           </div>
           <div className="flex items-center justify-between rounded-xl border border-[#252528] bg-black/25 px-4 py-3">
             <p className="text-sm font-medium text-white">{cerigaTranslate("interface.text_b15dda7fbf7564e9")}</p>
-            <Switch
+            <Switch aria-label={cerigaTranslate("interface.text_b15dda7fbf7564e9")}
               checked={product.published}
               onCheckedChange={(v) => setConfirmKind(v ? 'publish' : 'unpublish')}
             />

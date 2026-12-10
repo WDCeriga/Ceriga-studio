@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {testDatabase,asAccount} from './support/testDatabase.mjs';
+const db=await testDatabase();const admin=randomUUID(),other=randomUUID(),buyer=randomUUID(),order=randomUUID(),note=randomUUID();
+const prefs=Object.fromEntries(['orders','production','shipping','payments','messages','tasks'].map(k=>[k,{inApp:true,email:false}]));
+try{
+ const migration=await readFile('supabase/migrations/20261208040000_admin_notification_workspace.sql','utf8');await db.exec(migration);await db.exec(migration);
+ await db.query("insert into auth.users(id,email)values($1,'owner@ceriga.io'),($2,'admin@admin.com'),($3,'buyer@example.invalid')",[admin,other,buyer]);
+ await db.exec("insert into public.superadmin_emails(email)values('admin@admin.com')on conflict do nothing");
+ await asAccount(db,admin,'owner@ceriga.io');
+ const workspace=async()=> (await db.query('select public.admin_notification_workspace() r')).rows[0].r;
+ assert.equal((await workspace()).total,0);
+ await db.exec('reset role');await db.query("insert into public.orders(id,user_id,kind,product_name,status,status_label)values($1,$2,'production','Test hoodie','submitted','Submitted')",[order,buyer]);
+ await db.query("insert into public.portal_notifications(id,audience,category,title,body,href,order_id)values($1,'superadmin','order','New order','Review requirements',$2,$3)",[note,'/superadmin/orders/'+order,order]);
+ await asAccount(db,admin,'owner@ceriga.io');let result=await workspace();assert.ok(result.items.some(n=>n.id===note&&n.action==='reviewOrder'));assert.ok(result.actionCount>0);
+ await db.exec('reset role');await db.query("insert into public.portal_notifications(audience,category,title,body,created_at)values('superadmin','system','Information only','No work required',now()+interval '1 minute')");await asAccount(db,admin,'owner@ceriga.io');
+ const actionPage=(await db.query("select public.admin_notification_workspace_filtered(1,'newest','action','all','')r")).rows[0].r;assert.ok(actionPage.items.some(n=>n.id===note),'Action filter applies before paging');
+ const searched=(await db.query("select public.admin_notification_workspace_filtered(1,'oldest','all','all','Information')r")).rows[0].r;assert.equal(searched.total,1);assert.equal(searched.items[0].title,'Information only');
+ const hidden={...prefs,orders:{inApp:false,email:false}};await db.query('select public.admin_notification_preferences_save($1)',[JSON.stringify(hidden)]);assert.equal((await workspace()).items.some(n=>n.id===note),false);
+ await asAccount(db,other,'admin@admin.com');assert.ok((await workspace()).items.some(n=>n.id===note),'Independent staff preferences');
+ await assert.rejects(db.query('select public.admin_notification_preferences_save($1)',[JSON.stringify({...prefs,orders:{inApp:true,email:true}})]),/not configured/);
+ await assert.rejects(db.query("select public.admin_notification_preferences_save('{}')"),/Invalid/);
+ await assert.rejects(db.query("select public.admin_notification_workspace(0,'newest')"),/Invalid/);
+ await db.exec('reset role');await db.query("select set_config('app.delivery_write',$1,false),set_config('app.routing_write',$1,false)",[order]);await db.query("update public.orders set status='admin_draft'where id=$1",[order]);
+ await asAccount(db,other,'admin@admin.com');assert.equal((await workspace()).items.find(n=>n.id===note).action,null,'Work moved out of review is not actionable');
+ await asAccount(db,buyer);await assert.rejects(workspace(),/Superadmin/);assert.equal((await db.query('select * from public.admin_notification_preferences')).rows.length,0);await assert.rejects(db.query('select public.admin_notification_preferences_save($1)',[JSON.stringify(prefs)]),/Superadmin/);
+ await db.exec('reset role;set role anon');await assert.rejects(workspace(),/permission denied/);await assert.rejects(db.query('select public.apply_superadmin_access()'),/permission denied/);
+ console.log('PASS admin notification database: repeatable migration, empty/live context, resolved actions, per-user preferences, validation, email gating, customer/anonymous isolation.');
+}finally{await db.close();}

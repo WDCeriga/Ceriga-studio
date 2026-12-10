@@ -1,106 +1,328 @@
-import { activeLocale as cerigaLocale } from '../../i18n/i18n';
-import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
-import {useState} from 'react';
-import {Link} from 'react-router';
-import {ArrowRight,ArrowUpRight,BarChart3,RefreshCw} from 'lucide-react';
-import {sumConvertedMinor,formatAccountTotal,useCurrency} from '../../lib/accountCurrency';
-import type {Report} from '../PortalReport';
-import {formatMoney} from '../../lib/currency';
+import { activeLocale as cerigaLocale, translateInterface as t, translateInterfaceLabel as tLabel, useCerigaTranslation } from '../../i18n/i18n';
+import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { ArrowRight } from 'lucide-react';
+import { sumConvertedMinor, formatAccountTotal, useCurrency } from '../../lib/accountCurrency';
+import { formatMoney } from '../../lib/currency';
+import { builderSteps } from '../../data/builderSteps';
+import type { Report } from '../PortalReport';
 import './superadmin-statistics.css';
-type Props={report:Report|null;days:number;loading:boolean;error:string;onDays:(n:number)=>void;onRefresh:()=>void};
-const labels:Record<string,string>={submitted:'Submitted',quoting:'Quotation requested',priced:'Quotation received',pending_review:'Awaiting review',processing:'Production / QC',shipping:'Dispatched',completed:'Completed',cancelled:'Cancelled',draft:'Draft',paid:'Paid'};
-const trendMetrics = {
-  orders: { label: 'Orders', noun: 'order', previous: 'previousOrders' },
-  quotes: { label: 'Quotations', noun: 'quotation', previous: 'previousQuotes' },
-  completed: { label: 'Completed', noun: 'completed order', previous: 'previousCompleted' },
-} as const;
 
-function delta(current: number | undefined, previous: number | undefined, format = String) {
-  if (current === undefined || previous === undefined) return undefined;
-  const change = current - previous;
-  return change === 0 ? 'No change' : (change > 0 ? '+' : '−') + format(Math.abs(change));
-}
-
-function StatisticsTrendChart({report}: {report: Report}) {
-  useCerigaTranslation();
-
-  const [metric, setMetric] = useState<keyof typeof trendMetrics>('orders');
-  const [selected, setSelected] = useState('');
-  const {label, noun, previous} = trendMetrics[metric];
-  const rows = report.trend ?? [];
-  const latestActivity = rows.filter(row => row[metric] || row[previous]).at(-1);
-  const active = rows.find(row => row.date === selected) ?? latestActivity;
-  const max = Math.max(1, ...rows.flatMap(row => [row[metric], row[previous]]));
-  const grain = report.grain ?? 'day';
-  const dateLabel = (value: string, compact = false) => {
-    const options: Intl.DateTimeFormatOptions = grain === 'year' ? {year:'numeric'}
-      : grain === 'month' ? {month:'short',year:'2-digit'}
-      : {day:'numeric',month:'short',...(!compact && {year:'numeric'})};
-    return new Date(value + 'T12:00:00Z').toLocaleDateString(cerigaLocale(), {...options,timeZone:'UTC'});
+/** Superadmin Statistics (Figma "Superadmin · Refined" → Statistics-Overview/Builder/Users/Operations/Financial). */
+export type ConnectedReport = Report & { operations?: { active: number; assignment: number; production: number; quoteReview: number; qcPending: number; delayed: number; dispatch: number; qcChangesRequired?: number }; pendingRequests?: number };
+type Money = { currency: 'EUR' | 'USD' | 'GBP'; cents: number; count: number };
+export type RefinedReport = {
+  days: number; generatedAt: string;
+  builder: {
+    users: number; designsSaved: number; ordersSubmitted: number; orderingUsers: number; returnedDesigns: number; medianHoursToOrder: number | null;
+    funnel: { saved: number; progressed: number; completed: number; ordered: number };
+    stops: { step: number; drafts: number; median_days_idle: number | null }[];
+    garments: { garment: string; users: number; designs: number; completed: number }[];
   };
+  financial: { payments: (Money & { kind: string })[]; balances: (Money & { bucket: 'recent' | 'aged_31_60' | 'aged_61_plus' })[]; payoutsReceived: Money[]; payoutsPending: Money[] };
+  /** Tracked builder sessions (admin_statistics_sessions); absent or empty until customers use the builder with tracking on. */
+  sessions?: SessionReport;
+};
+export type SessionReport = {
+  trackingSince: string | null; sessions: number; users: number; totalActiveSeconds: number; medianActiveSeconds: number | null; medianSecondsToFirstEdit: number | null; returnedWithin7Days: number;
+  funnel: { opened: number; edited: number; saved: number; exported: number; ordered: number };
+  outcomes: { left: number; saved: number; exported: number; ordered: number };
+  ends: { step: number; sessions: number; median_active: number | null }[];
+  features: { feature: string; users: number; uses: number; repeat_users: number }[];
+  uploads: { attempts: number; failed: number };
+};
+const tracked = (refined: RefinedReport) => refined.sessions && refined.sessions.sessions > 0 ? refined.sessions : null;
+export type StatsTab = 'overview' | 'builder' | 'users' | 'operations' | 'financial';
+export const STATS_TABS: StatsTab[] = ['overview', 'builder', 'users', 'operations', 'financial'];
+type Props = {
+  report: ConnectedReport | null; refined?: RefinedReport | null; days: number; loading: boolean; error: string;
+  tab?: StatsTab; onTab?: (tab: StatsTab) => void; onDays: (n: number) => void; onRefresh: () => void; usersView?: ReactNode;
+};
 
-  return (
-    <section className="as-panel as-trend">
-      <div className="as-panel-title"><h2>{cerigaTranslate("interface.text_7d41e8bcff3e9b5e")}</h2><span>{grain === 'day' ? cerigaTranslate("interface.text_b36c2611dcdfa190") : grain === 'week' ? cerigaTranslate("interface.text_2975132481a7a695") : grain === 'month' ? cerigaTranslate("interface.text_9b11f6b707d2a03e") : cerigaTranslate("interface.text_6e69b59ed34d42ef")}</span></div>
-      <div className="as-trend-tabs" aria-label={cerigaTranslate("interface.text_f0e4c21f1f0830d8")}>
-        {Object.entries(trendMetrics).map(([key, item]) => (
-          <button key={key} type="button" aria-pressed={metric === key} onClick={() => setMetric(key as keyof typeof trendMetrics)}>{cerigaTranslateLabel(item.label)}</button>
-        ))}
-      </div>
-      {latestActivity && active ? (
-        <>
-          <div className="as-trend-summary" aria-live="polite">
-            <span>{grain === 'week' && cerigaTranslate("interface.text_e1ec886a756873be")}{cerigaTranslateLabel(dateLabel(active.date))}</span>
-            <strong>{active[metric]} {cerigaTranslate('interface.trendNoun_'+metric,{count:Number(active[metric])})}</strong>
-            <span>{active[previous]}{" "}{cerigaTranslate("interface.text_5401daafb8b6bd4d")}</span>
-          </div>
-          <div className="as-trend-bars" aria-label={cerigaTranslate("interface.text_d754ec7d1836be7d",{value0:(label),value1:(grain)})}>
-            {rows.map((row, index) => (
-              <button key={row.date} type="button" aria-pressed={active.date === row.date}
-                aria-label={cerigaTranslate("interface.text_a96164fdb5318330",{value0:(dateLabel(row.date) + ', ' + row[metric]),value1:(row[previous])})}
-                onClick={() => setSelected(row.date)}>
-                <span className="as-bar-pair" aria-hidden="true">
-                  <span style={{height: (row[metric] / max * 100) + '%'}} />
-                  <span style={{height: (row[previous] / max * 100) + '%'}} />
-                </span>
-                <span className="as-trend-tick" aria-hidden="true">{rows.length <= 13 || index % 5 === 0 ? dateLabel(row.date, true) : '\u00a0'}</span>
-              </button>
-            ))}
-          </div>
-          <div className="as-trend-legend"><span>{cerigaTranslate("interface.text_7aa351a109bd9c63")}</span><span>{cerigaTranslate("interface.text_6d23071bcd0cd538")}</span></div>
-          <p className="as-note">{cerigaTranslate("interface.text_226dbd1a8a533686")}</p>
-        </>
-      ) : (
-        <div className="as-empty"><BarChart3 size={24}/><h3>{cerigaTranslate("interface.text_1ea442a134b2a184")}{" "}{noun}{cerigaTranslate("interface.text_082c49d8c6b20230")}</h3><p>{cerigaTranslate("interface.text_5fa9a76e2065568c")}</p></div>
-      )}
-    </section>
-  );
+const num = (n: number) => n.toLocaleString(cerigaLocale());
+const pct = (part: number, whole: number) => whole > 0 ? Math.round((part / whole) * 100) : 0;
+export const stepTitle = (step: number) => { const found = builderSteps.find(s => s.id === step); return found ? tLabel(found.title) : t('adminStatistics.stepNumber', { step }); };
+export const garmentName = (garment: string) => { const key = 'adminStatistics.garment_' + garment; const value = t(key); return value === key ? garment : value; };
+/** "8m 42s", "1h 05m" or "318 h" for active time. */
+export const secondsLabel = (total: number | null | undefined) => {
+  if (total == null) return t('adminStatistics.noData');
+  const s = Math.max(0, Math.round(total)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (h >= 24) return t('adminStatistics.hoursShort', { value: num(h) });
+  if (h) return t('adminStatistics.hm', { h, m: String(m).padStart(2, '0') });
+  return t('adminStatistics.ms', { m, s: String(sec).padStart(2, '0') });
+};
+export const featureName = (feature: string) => { const key = 'adminStatistics.feature_' + feature; const value = t(key); return value === key ? feature : value; };
+function TrackingNote({ refined }: { refined: RefinedReport }) {
+  const since = refined.sessions?.trackingSince;
+  return <p className="st-foot">{since ? t('adminStatistics.trackingSince', { date: new Date(since).toLocaleDateString(cerigaLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) }) : t('adminStatistics.trackingPending')}</p>;
+}
+export const durationLabel = (hours: number | null | undefined) => hours == null ? t('adminStatistics.noData') : hours < 48 ? t('adminStatistics.hours', { count: Math.round(hours) }) : t('adminStatistics.days', { count: Math.round(hours / 24) });
+
+function Kpi({ label, value, help }: { label: string; value: ReactNode; help: string }) {
+  return <div className="st-kpi"><span>{label}</span><strong>{value}</strong><small>{help}</small></div>;
+}
+function Panel({ title, help, children, className = '' }: { title: string; help?: string; children: ReactNode; className?: string }) {
+  return <section className={'st-panel ' + className}><header><h2>{title}</h2>{help && <p>{help}</p>}</header>{children}</section>;
+}
+function Rows({ rows, empty }: { rows: [ReactNode, ReactNode][]; empty?: string }) {
+  if (!rows.length) return <p className="st-empty">{empty || t('adminStatistics.noData')}</p>;
+  return <dl className="st-rows">{rows.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 }
 
-export function SuperAdminStatisticsView({report,days,loading,error,onDays,onRefresh}:Props){
-  useCerigaTranslation();
+function TrackedOverview({ refined, s }: { refined: RefinedReport; s: SessionReport }) {
+  const b = refined.builder, f = s.funnel;
+  const steps: [string, number][] = [[t('adminStatistics.funnelOpened'), f.opened], [t('adminStatistics.funnelEdited'), f.edited], [t('adminStatistics.funnelSaved'), f.saved], [t('adminStatistics.funnelExported'), f.exported], [t('adminStatistics.funnelOrdered'), f.ordered]];
+  const left = s.ends.reduce((n, r) => n + r.sessions, 0), top = s.ends.slice(0, 3), other = s.ends.slice(3).reduce((n, r) => n + r.sessions, 0);
+  return <>
+    <div className="st-kpis">
+      <Kpi label={t('adminStatistics.builderUsers')} value={num(s.users)} help={t('adminStatistics.openedHelp')} />
+      <Kpi label={t('adminStatistics.medianSession')} value={secondsLabel(s.medianActiveSeconds)} help={t('adminStatistics.medianSessionHelp')} />
+      <Kpi label={t('adminStatistics.designsSaved')} value={num(b.designsSaved)} help={t('adminStatistics.savedShare', { value: pct(f.saved, f.opened) })} />
+      <Kpi label={t('adminStatistics.ordersSubmitted')} value={num(b.ordersSubmitted)} help={t('adminStatistics.orderingShare', { value: pct(f.ordered, f.opened) })} />
+    </div>
+    <div className="st-split">
+      <Panel title={t('adminStatistics.funnelTitle')} help={t('adminStatistics.funnelHelp')}>
+        <ol className="st-funnel">{steps.map(([label, n]) => <li key={label}>
+          <div><span>{label}</span><strong>{num(n)} · {pct(n, f.opened)}%</strong></div>
+          <span className="st-bar" aria-hidden="true"><i style={{ width: pct(n, f.opened) + '%' }} /></span>
+        </li>)}</ol>
+        <p className="st-foot">{t('adminStatistics.funnelTrackedNote')}</p>
+      </Panel>
+      <Panel title={t('adminStatistics.whereStop')} help={t('adminStatistics.whereStopTrackedHelp')}>
+        <Rows empty={t('adminStatistics.noUnsavedSessions')} rows={[...top.map(r => [stepTitle(r.step), pct(r.sessions, left) + '%'] as [ReactNode, ReactNode]), ...(other ? [[t('adminStatistics.otherSteps'), pct(other, left) + '%'] as [ReactNode, ReactNode]] : [])]} />
+        <h3 className="st-subhead">{t('adminStatistics.returning')}</h3>
+        <p className="st-muted">{t('adminStatistics.returningTrackedHelp', { value: pct(s.returnedWithin7Days, b.designsSaved) })}</p>
+        <Link className="st-link" to="/superadmin/statistics?tab=users&view=individual">{t('adminStatistics.exploreJourneys')} <ArrowRight size={13} aria-hidden="true" /></Link>
+      </Panel>
+    </div>
+    <TrackingNote refined={refined} />
+  </>;
+}
 
- useCurrency();
- const revenueTotal = report && sumConvertedMinor(report.verifiedRevenue.map(r=>({cents:Number(r.cents),currency:r.currency})));
- const previous = report?.comparison;
- const previousRevenue = previous && sumConvertedMinor(previous.verifiedRevenue.map(r=>({cents:Number(r.cents),currency:r.currency})));
- const onTime = report?.quoteDeadlineSamples ? Math.round(report.quotesOnTime/report.quoteDeadlineSamples*100) : undefined;
- const previousOnTime = previous?.quoteDeadlineSamples ? Math.round(previous.quotesOnTime/previous.quoteDeadlineSamples*100) : undefined;
- const metrics=report ? [
-   {label:'Verified revenue',value:formatAccountTotal(revenueTotal ?? undefined),note:'Payments received in this period',change:delta(revenueTotal ?? undefined,previousRevenue,formatAccountTotal)},
-   {label:'Orders received',value:report.orders,note:'Orders created in this period',change:delta(report.orders,previous?.orders)},
-   {label:'Completed orders',value:report.completed,note:'Completed from this order cohort',change:delta(report.completed,previous?.completed)},
-   {label:'Quotes on time',value:onTime === undefined ? '—' : onTime+'%',note:report.quoteDeadlineSamples?report.quotesOnTime+' of '+report.quoteDeadlineSamples+' dated quotations':'No dated quotations to measure',change:delta(onTime,previousOnTime,n=>n+' pp')},
- ] : [];
- return <div className="admin-statistics" aria-busy={loading}><div className="as-topline"><span>{cerigaTranslate("interface.text_aa6e99c779d46ffa")}</span><span>{cerigaTranslate("interface.text_29cc868e137d37a6")}</span></div><header className="as-heading"><div><h1>{cerigaTranslate("nav.statistics")}<span>.</span></h1><p>{cerigaTranslate("interface.text_06745e1ede959a40")}</p></div><div className="as-toolbar"><select aria-label={cerigaTranslate("interface.text_d4bd1581397c2210")} value={days} disabled={loading} onChange={e=>onDays(Number(e.target.value))}>{[7,30,90,365,3650].map(n=><option key={n} value={n}>{n===3650?cerigaTranslate("interface.text_69c1c12b7d414554"):cerigaTranslate("interface.text_b05faa9556fd9ba7",{value0:(n)})}</option>)}</select><button type="button" aria-label={cerigaTranslate("interface.text_c97295eb4b2bf0c6")} disabled={loading} onClick={onRefresh}><RefreshCw size={15}/></button></div></header>
- {error&&<div role="alert" className="as-error"><span>{cerigaTranslateLabel(error)}</span><button type="button" onClick={onRefresh}>{cerigaTranslate("common.retry")}<ArrowRight size={14}/></button></div>}{loading&&<div role="status" className="as-loading">{cerigaTranslate("interface.text_b375b375884ae2e6")}</div>}
- {report&&!error&&<><section className="as-metrics" aria-label={cerigaTranslate("interface.text_adeb9087f7b33510")}>{metrics.map(m=><div key={m.label}><span>{cerigaTranslateLabel(m.label)}</span><strong>{m.value}</strong><small>{m.note}</small>{m.change && <small className="as-delta">{m.change} <span>{cerigaTranslate("interface.text_b70cbf3f9b014ab7")}{" "}{days}{" "}{cerigaTranslate("interface.text_ab51004e9d71a485")}</span></small>}</div>)}</section><p className="as-scope">{cerigaTranslate("interface.text_38a78307d3a7e6eb")}</p>
- <div className="as-chart-grid"><StatisticsTrendChart key={days} report={report} />
- <section className="as-panel"><div className="as-panel-title"><h2>{cerigaTranslate("interface.text_99f5b3c3e08a4bd4")}</h2><Link to="/superadmin/orders">{cerigaTranslate("interface.text_bf98116896a845a3")}<ArrowUpRight size={13}/></Link></div><div className="as-pipeline">{report.pipeline.map(p=><div key={p.status}><div><span>{cerigaTranslateLabel(labels[p.status]||p.status.replaceAll('_',' '))}</span><strong>{p.n}</strong></div><div className="as-progress"><span style={{width:report.orders?Math.min(100,p.n/report.orders*100)+'%':'0%'}}/></div></div>)}</div>{!report.pipeline.length&&<p className="as-empty">{cerigaTranslate("interface.text_f9cd7ef5035129fc")}</p>}</section></div>
- <div className="as-chart-grid"><section className="as-panel"><div className="as-panel-title"><h2>{cerigaTranslate("interface.text_e70c7069c32ebebe")}</h2><span>{cerigaTranslate("interface.text_1f273e348102d36a")}</span></div><div className="as-followups">{[{label:'Awaiting assignment',n:report.awaitingAssignment,to:'/superadmin/assignment'},{label:'In production / QC',n:report.production,to:'/superadmin/orders'},{label:'QC awaiting review',n:report.pendingQc,to:'/superadmin/assignment?view=quality'},{label:'QC changes required',n:report.changesRequired,to:'/superadmin/assignment?view=quality'}].map(a=><Link key={a.label} to={a.to}><span>{cerigaTranslateLabel(a.label)}</span><strong>{a.n}</strong><ArrowUpRight size={14}/></Link>)}</div><p className="as-note">{cerigaTranslate("interface.text_58040bdd3671d955")}</p></section>
- <section className="as-panel"><div className="as-panel-title"><h2>{cerigaTranslate("interface.text_2e56727060140029")}</h2><span>{cerigaTranslate("interface.text_6ab61f20c0b917eb")}</span></div><div className="as-quote"><strong>{report.quotesSubmitted}</strong><span>{cerigaTranslate("interface.text_9fad5f85c636d7c3")}</span></div><p className="as-note">{report.quoteDeadlineSamples?cerigaTranslate("interface.text_a58d4a77276705cb",{value0:(report.quotesOnTime),value1:(report.quoteDeadlineSamples)}):cerigaTranslate("interface.text_a2bcae0dfd850a1d")}{" "}{cerigaTranslate("interface.text_05c86e88936bf767")}</p><details className="as-definitions"><summary>{cerigaTranslate("interface.text_ef00e6a1c4412100")}</summary><p>{cerigaTranslate("interface.text_17ca5135bec8a2e9")}</p></details></section></div>
- <section className="as-network" aria-label={cerigaTranslate("interface.text_08917c54290ee40c")}><div><span>{cerigaTranslate("interface.text_38586d62ee9a67aa")}</span><strong>{report.users}</strong><small>{cerigaTranslate("interface.text_80c5419758b4b72c")}</small></div><Link to="/superadmin/manufacturers"><span>{cerigaTranslate("interface.text_09b7431ff5ebb33d")}</span><strong>{report.manufacturers}</strong><small>{cerigaTranslate("interface.text_b754305c5a7fb721")}<ArrowUpRight size={12}/></small></Link><Link to="/superadmin/notifications"><span>{cerigaTranslate("interface.text_b1e97dfc5eb8de74")}</span><strong>{report.unreadNotifications}</strong><small>{cerigaTranslate("interface.text_da47917222a78246")}<ArrowUpRight size={12}/></small></Link></section>
- <details className="as-finance"><summary>{cerigaTranslate("interface.text_57f0c5e5f873c6fa")}</summary><p>{cerigaTranslate("interface.text_7eec4cdff1241e35")}</p>{report.verifiedRevenue.length?<ul>{report.verifiedRevenue.map(r=><li key={r.currency}><span>{r.currency}</span><strong>{formatMoney(Number(r.cents),r.currency)}</strong><span>{r.payments}{" "}{cerigaTranslate("interface.plural_noun_bd4e40b99a907d40",{count:Number(r.payments)})}</span></li>)}</ul>:<p>{cerigaTranslate("interface.text_db69fee5a5b31b0c")}</p>}</details>
- <footer className="as-footer"><span>{cerigaTranslate("interface.text_3a5ecca188c0579c")}{" "}{new Date(report.generatedAt).toLocaleString(cerigaLocale())}</span><span>{cerigaTranslate("interface.text_22662a88339bb9e2")}</span></footer></>}
- </div>;
+function Overview({ refined }: { refined: RefinedReport }) {
+  const s = tracked(refined);
+  if (s) return <TrackedOverview refined={refined} s={s} />;
+  const b = refined.builder, f = b.funnel;
+  const steps: [string, number][] = [[t('adminStatistics.funnelSaved'), f.saved], [t('adminStatistics.funnelProgressed'), f.progressed], [t('adminStatistics.funnelCompleted'), f.completed], [t('adminStatistics.funnelOrdered'), f.ordered]];
+  const stalled = b.stops.reduce((s, r) => s + r.drafts, 0), top = b.stops.slice(0, 3), other = b.stops.slice(3).reduce((s, r) => s + r.drafts, 0);
+  return <>
+    <div className="st-kpis">
+      <Kpi label={t('adminStatistics.builderUsers')} value={num(b.users)} help={t('adminStatistics.builderUsersHelp')} />
+      <Kpi label={t('adminStatistics.timeToOrder')} value={durationLabel(b.medianHoursToOrder)} help={t('adminStatistics.timeToOrderHelp')} />
+      <Kpi label={t('adminStatistics.designsSaved')} value={num(b.designsSaved)} help={t('adminStatistics.designsSavedHelp')} />
+      <Kpi label={t('adminStatistics.ordersSubmitted')} value={num(b.ordersSubmitted)} help={t('adminStatistics.orderingShare', { value: pct(f.ordered, b.users) })} />
+    </div>
+    <div className="st-split">
+      <Panel title={t('adminStatistics.funnelTitle')} help={t('adminStatistics.funnelHelp')}>
+        {b.users ? <ol className="st-funnel">{steps.map(([label, n]) => <li key={label}>
+          <div><span>{label}</span><strong>{num(n)} · {pct(n, f.saved)}%</strong></div>
+          <span className="st-bar" aria-hidden="true"><i style={{ width: pct(n, f.saved) + '%' }} /></span>
+        </li>)}</ol> : <p className="st-empty">{t('adminStatistics.noBuilderActivity')}</p>}
+        <TrackingNote refined={refined} />
+      </Panel>
+      <Panel title={t('adminStatistics.whereStop')} help={t('adminStatistics.whereStopHelp')}>
+        <Rows empty={t('adminStatistics.noStalledDrafts')} rows={[...top.map(r => [stepTitle(r.step), pct(r.drafts, stalled) + '%'] as [ReactNode, ReactNode]), ...(other ? [[t('adminStatistics.otherSteps'), pct(other, stalled) + '%'] as [ReactNode, ReactNode]] : [])]} />
+        <h3 className="st-subhead">{t('adminStatistics.returning')}</h3>
+        <p className="st-muted">{t('adminStatistics.returningHelp', { value: pct(b.returnedDesigns, b.designsSaved) })}</p>
+        <Link className="st-link" to="/superadmin/statistics?tab=users&view=individual">{t('adminStatistics.exploreJourneys')} <ArrowRight size={13} aria-hidden="true" /></Link>
+      </Panel>
+    </div>
+  </>;
+}
+
+function FeatureAdoption({ s }: { s: SessionReport }) {
+  return <Panel title={t('adminStatistics.featureAdoption')} help={t('adminStatistics.featureAdoptionHelp')}>
+    {s.features.length ? <div className="st-table-wrap"><table className="st-table">
+      <thead><tr><th scope="col">{t('adminStatistics.feature')}</th><th scope="col">{t('adminStatistics.users')}</th><th scope="col">{t('adminStatistics.adoption')}</th><th scope="col">{t('adminStatistics.uses')}</th><th scope="col">{t('adminStatistics.repeatUse')}</th></tr></thead>
+      <tbody>{s.features.map(f => <tr key={f.feature}><th scope="row">{featureName(f.feature)}</th><td>{num(f.users)}</td><td>{pct(f.users, s.users)}%</td><td>{num(f.uses)}</td><td>{pct(f.repeat_users, f.users)}%</td></tr>)}</tbody>
+    </table></div> : <p className="st-empty">{t('adminStatistics.noFeatureUse')}</p>}
+    <p className="st-foot">{t('adminStatistics.repeatUseNote')}</p>
+  </Panel>;
+}
+
+function Builder({ refined }: { refined: RefinedReport }) {
+  const s = tracked(refined);
+  const b = refined.builder, top = b.garments[0];
+  const completed = b.garments.reduce((s, g) => s + g.completed, 0), designs = b.garments.reduce((s, g) => s + g.designs, 0);
+  return <>
+    {s ? <div className="st-kpis">
+      <Kpi label={t('adminStatistics.topFeature')} value={s.features[0] ? featureName(s.features[0].feature) : t('adminStatistics.noData')} help={s.features[0] ? t('adminStatistics.topGarmentHelp', { users: num(s.features[0].users), value: pct(s.features[0].users, s.users) }) : t('adminStatistics.noFeatureUse')} />
+      <Kpi label={t('adminStatistics.timeToEdit')} value={secondsLabel(s.medianSecondsToFirstEdit)} help={t('adminStatistics.timeToEditHelp')} />
+      <Kpi label={t('adminStatistics.draftReturn7')} value={pct(s.returnedWithin7Days, b.designsSaved) + '%'} help={t('adminStatistics.draftReturn7Help')} />
+      <Kpi label={t('adminStatistics.uploadFailures')} value={(s.uploads.attempts ? Math.round((s.uploads.failed / s.uploads.attempts) * 1000) / 10 : 0) + '%'} help={t('adminStatistics.uploadFailuresHelp', { failed: num(s.uploads.failed), count: s.uploads.attempts })} />
+    </div> : <div className="st-kpis">
+      <Kpi label={t('adminStatistics.topGarment')} value={top ? garmentName(top.garment) : t('adminStatistics.noData')} help={top ? t('adminStatistics.topGarmentHelp', { users: num(top.users), value: pct(top.users, b.users) }) : t('adminStatistics.noBuilderActivity')} />
+      <Kpi label={t('adminStatistics.timeToOrder')} value={durationLabel(b.medianHoursToOrder)} help={t('adminStatistics.timeToOrderHelp')} />
+      <Kpi label={t('adminStatistics.draftReturn')} value={pct(b.returnedDesigns, b.designsSaved) + '%'} help={t('adminStatistics.draftReturnHelp')} />
+      <Kpi label={t('adminStatistics.completionRate')} value={pct(completed, designs) + '%'} help={t('adminStatistics.completionRateHelp', { completed: num(completed), designs: num(designs) })} />
+    </div>}
+    {s && <FeatureAdoption s={s} />}
+    <Panel className={s ? 'st-gap' : ''} title={t('adminStatistics.garmentAdoption')} help={t('adminStatistics.garmentAdoptionHelp')}>
+      {b.garments.length ? <div className="st-table-wrap"><table className="st-table">
+        <thead><tr><th scope="col">{t('adminStatistics.garment')}</th><th scope="col">{t('adminStatistics.users')}</th><th scope="col">{t('adminStatistics.adoption')}</th><th scope="col">{t('adminStatistics.designs')}</th><th scope="col">{t('adminStatistics.completed')}</th></tr></thead>
+        <tbody>{b.garments.map(g => <tr key={g.garment}><th scope="row">{garmentName(g.garment)}</th><td>{num(g.users)}</td><td>{pct(g.users, b.users)}%</td><td>{num(g.designs)}</td><td>{pct(g.completed, g.designs)}%</td></tr>)}</tbody>
+      </table></div> : <p className="st-empty">{t('adminStatistics.noBuilderActivity')}</p>}
+      {!s && <TrackingNote refined={refined} />}
+    </Panel>
+  </>;
+}
+
+function TrackedUsers({ refined, s }: { refined: RefinedReport; s: SessionReport }) {
+  const left = s.ends.reduce((n, r) => n + r.sessions, 0);
+  return <>
+    <div className="st-kpis">
+      <Kpi label={t('adminStatistics.uniqueUsers')} value={num(s.users)} help={t('adminStatistics.openedHelp')} />
+      <Kpi label={t('adminStatistics.sessions')} value={num(s.sessions)} help={t('adminStatistics.sessionsPerUser', { value: s.users ? (s.sessions / s.users).toLocaleString(cerigaLocale(), { maximumFractionDigits: 2 }) : '0' })} />
+      <Kpi label={t('adminStatistics.totalActive')} value={secondsLabel(s.totalActiveSeconds)} help={t('adminStatistics.totalActiveHelp')} />
+      <Kpi label={t('adminStatistics.medianSession')} value={secondsLabel(s.medianActiveSeconds)} help={t('adminStatistics.medianSessionAll')} />
+    </div>
+    <div className="st-split">
+      <Panel title={t('adminStatistics.whereSessionsEnd')} help={t('adminStatistics.whereSessionsEndHelp', { count: left })}>
+        {s.ends.length ? <div className="st-table-wrap"><table className="st-table">
+          <thead><tr><th scope="col">{t('adminStatistics.lastStep')}</th><th scope="col">{t('adminStatistics.sessions')}</th><th scope="col">{t('adminStatistics.share')}</th><th scope="col">{t('adminStatistics.medianActive')}</th></tr></thead>
+          <tbody>{s.ends.map(r => <tr key={r.step}><th scope="row">{stepTitle(r.step)}</th><td>{num(r.sessions)}</td><td>{pct(r.sessions, left)}%</td><td>{secondsLabel(r.median_active)}</td></tr>)}</tbody>
+        </table></div> : <p className="st-empty">{t('adminStatistics.noUnsavedSessions')}</p>}
+        <p className="st-foot">{t('adminStatistics.whereSessionsEndNote')}</p>
+      </Panel>
+      <Panel title={t('adminStatistics.sessionOutcomes')} help={t('adminStatistics.sessionOutcomesHelp')}>
+        <Rows rows={[[t('adminStatistics.outcomeLeft'), num(s.outcomes.left)], [t('adminStatistics.outcomeSaved'), num(s.outcomes.saved)], [t('adminStatistics.outcomeExported'), num(s.outcomes.exported)], [t('adminStatistics.funnelOrdered'), num(s.outcomes.ordered)]]} />
+        <h3 className="st-subhead">{t('adminStatistics.individual')}</h3>
+        <p className="st-muted">{t('adminStatistics.individualHelp')}</p>
+        <Link className="st-link" to="/superadmin/statistics?tab=users&view=individual">{t('adminStatistics.viewIndividual')} <ArrowRight size={13} aria-hidden="true" /></Link>
+      </Panel>
+    </div>
+    <TrackingNote refined={refined} />
+  </>;
+}
+
+function UsersTotals({ refined }: { refined: RefinedReport }) {
+  const s = tracked(refined);
+  if (s) return <TrackedUsers refined={refined} s={s} />;
+  const b = refined.builder, f = b.funnel, stalled = b.stops.reduce((s, r) => s + r.drafts, 0);
+  return <>
+    <div className="st-kpis">
+      <Kpi label={t('adminStatistics.uniqueUsers')} value={num(b.users)} help={t('adminStatistics.builderUsersHelp')} />
+      <Kpi label={t('adminStatistics.designsSaved')} value={num(b.designsSaved)} help={t('adminStatistics.perUser', { value: b.users ? (b.designsSaved / b.users).toLocaleString(cerigaLocale(), { maximumFractionDigits: 1 }) : '0' })} />
+      <Kpi label={t('adminStatistics.usersOrdered')} value={num(f.ordered)} help={t('adminStatistics.orderingShare', { value: pct(f.ordered, b.users) })} />
+      <Kpi label={t('adminStatistics.timeToOrder')} value={durationLabel(b.medianHoursToOrder)} help={t('adminStatistics.timeToOrderHelp')} />
+    </div>
+    <div className="st-split">
+      <Panel title={t('adminStatistics.whereDraftsStop')} help={t('adminStatistics.whereDraftsStopHelp', { count: stalled })}>
+        {b.stops.length ? <div className="st-table-wrap"><table className="st-table">
+          <thead><tr><th scope="col">{t('adminStatistics.lastStep')}</th><th scope="col">{t('adminStatistics.drafts')}</th><th scope="col">{t('adminStatistics.share')}</th><th scope="col">{t('adminStatistics.medianIdle')}</th></tr></thead>
+          <tbody>{b.stops.map(r => <tr key={r.step}><th scope="row">{stepTitle(r.step)}</th><td>{num(r.drafts)}</td><td>{pct(r.drafts, stalled)}%</td><td>{r.median_days_idle == null ? '—' : t('adminStatistics.days', { count: Math.round(r.median_days_idle) })}</td></tr>)}</tbody>
+        </table></div> : <p className="st-empty">{t('adminStatistics.noStalledDrafts')}</p>}
+        <p className="st-foot">{t('adminStatistics.whereDraftsStopNote')}</p>
+      </Panel>
+      <Panel title={t('adminStatistics.outcomes')} help={t('adminStatistics.outcomesHelp')}>
+        <Rows rows={[[t('adminStatistics.funnelSaved'), num(f.saved)], [t('adminStatistics.funnelCompleted'), num(f.completed)], [t('adminStatistics.funnelOrdered'), num(f.ordered)]]} />
+        <h3 className="st-subhead">{t('adminStatistics.individual')}</h3>
+        <p className="st-muted">{t('adminStatistics.individualHelp')}</p>
+        <Link className="st-link" to="/superadmin/statistics?tab=users&view=individual">{t('adminStatistics.viewIndividual')} <ArrowRight size={13} aria-hidden="true" /></Link>
+      </Panel>
+    </div>
+  </>;
+}
+
+function Operations({ report }: { report: ConnectedReport }) {
+  const ops = report.operations, samples = report.quoteDeadlineSamples, onTime = pct(report.quotesOnTime, samples);
+  const rows: [string, number | undefined, string][] = [
+    [t('adminStatistics.awaitingAssignment'), ops?.assignment ?? report.awaitingAssignment, '/superadmin/assignment'],
+    [t('adminStatistics.inProduction'), ops?.production ?? report.production, '/superadmin/orders?status=processing'],
+    [t('adminStatistics.qcAwaiting'), ops?.qcPending ?? report.pendingQc, '/superadmin/assignment?view=quality'],
+    [t('adminStatistics.qcChanges'), ops?.qcChangesRequired ?? report.changesRequired, '/superadmin/assignment?view=quality'],
+    [t('adminStatistics.quotesToReview'), ops?.quoteReview, '/superadmin/orders?status=pending_review'],
+    [t('adminStatistics.customerRequests'), report.pendingRequests, '/superadmin/customer-requests'],
+  ];
+  return <>
+    <div className="st-split">
+      <Panel title={t('adminStatistics.followUp')} help={t('adminStatistics.followUpHelp')}>
+        <dl className="st-rows">{rows.filter(([, n]) => n !== undefined).map(([label, n, to]) => <div key={label}><dt><Link to={to}>{label}</Link></dt><dd>{num(n!)}</dd></div>)}</dl>
+        <p className="st-foot">{t('adminStatistics.followUpNote')}</p>
+      </Panel>
+      <Panel title={t('adminStatistics.quotePerformance')}>
+        {samples ? <>
+          <strong className="st-big">{onTime}%</strong>
+          <p className="st-muted">{t('adminStatistics.onTimeHelp', { onTime: num(report.quotesOnTime), count: samples })}</p>
+          <span className="st-bar st-bar-strong" aria-hidden="true"><i style={{ width: onTime + '%' }} /></span>
+        </> : <p className="st-empty">{t('adminStatistics.noDatedQuotes')}</p>}
+        <Rows rows={[[t('adminStatistics.recordedResponses'), num(report.quotesSubmitted)]]} />
+        <p className="st-foot">{t('adminStatistics.quoteNote')}</p>
+      </Panel>
+    </div>
+    <Panel title={t('adminStatistics.howCalculated')} className="st-method">
+      <p className="st-muted">{t('adminStatistics.methodOrders')}</p>
+      <p className="st-muted">{t('adminStatistics.methodQuotes')}</p>
+    </Panel>
+  </>;
+}
+
+function Financial({ refined }: { refined: RefinedReport }) {
+  const fin = refined.financial;
+  const kindLabel = (kind: string) => kind === 'sample' ? t('adminStatistics.kind_sample') : kind === 'other' ? t('adminStatistics.kind_other') : t('adminStatistics.kind_production');
+  const byKind = Object.entries(fin.payments.reduce<Record<string, Money[]>>((acc, p) => { const k = kind(p.kind); (acc[k] ||= []).push(p); return acc; }, {}));
+  function kind(k: string) { return k === 'sample' || k === 'other' ? k : 'production'; }
+  const byCurrency = Object.values(fin.payments.reduce<Record<string, Money>>((acc, p) => { const row = acc[p.currency] ||= { currency: p.currency, cents: 0, count: 0 }; row.cents += Number(p.cents); row.count += Number(p.count); return acc; }, {}));
+  const buckets: ['recent' | 'aged_31_60' | 'aged_61_plus', string][] = [['recent', t('adminStatistics.bucket_recent')], ['aged_31_60', t('adminStatistics.bucket_31_60')], ['aged_61_plus', t('adminStatistics.bucket_61_plus')]];
+  const money = (rows: Money[]) => formatAccountTotal(sumConvertedMinor(rows.map(r => ({ cents: Number(r.cents), currency: r.currency }))));
+  return <>
+    <div className="st-kpis">
+      <Kpi label={t('adminStatistics.customerPayments')} value={money(fin.payments)} help={t('adminStatistics.customerPaymentsHelp')} />
+      <Kpi label={t('adminStatistics.balancesDue')} value={money(fin.balances)} help={t('adminStatistics.balancesDueHelp')} />
+      <Kpi label={t('adminStatistics.payoutsReceived')} value={money(fin.payoutsReceived)} help={t('adminStatistics.payoutsReceivedHelp')} />
+      <Kpi label={t('adminStatistics.payoutsPending')} value={money(fin.payoutsPending)} help={t('adminStatistics.payoutsPendingHelp')} />
+    </div>
+    <div className="st-split st-split-even">
+      <Panel title={t('adminStatistics.collections')} help={t('adminStatistics.collectionsHelp')}>
+        <Rows empty={t('adminStatistics.noPayments')} rows={byKind.map(([k, rows]) => [kindLabel(k), money(rows)] as [ReactNode, ReactNode])} />
+      </Panel>
+      <Panel title={t('adminStatistics.outstanding')} help={t('adminStatistics.outstandingHelp')}>
+        <Rows empty={t('adminStatistics.noBalances')} rows={fin.balances.length ? buckets.map(([k, label]) => [label, money(fin.balances.filter(b => b.bucket === k))] as [ReactNode, ReactNode]) : []} />
+      </Panel>
+      <Panel title={t('adminStatistics.receiptsByCurrency')}>
+        {byCurrency.length ? <div className="st-table-wrap"><table className="st-table">
+          <thead><tr><th scope="col">{t('adminStatistics.currency')}</th><th scope="col">{t('adminStatistics.payments')}</th><th scope="col">{t('adminStatistics.grossReceipts')}</th></tr></thead>
+          <tbody>{byCurrency.map(r => <tr key={r.currency}><th scope="row">{r.currency}</th><td>{num(r.count)}</td><td>{formatMoney(r.cents, r.currency)}</td></tr>)}</tbody>
+        </table></div> : <p className="st-empty">{t('adminStatistics.noPayments')}</p>}
+      </Panel>
+      <Panel title={t('adminStatistics.adjustments')}>
+        <Rows rows={[[t('adminStatistics.refunds'), t('adminStatistics.notRecorded')], [t('adminStatistics.payoutsPending'), money(fin.payoutsPending)]]} />
+      </Panel>
+    </div>
+    <p className="st-note">{t('adminStatistics.financialNote')}</p>
+  </>;
+}
+
+export function SuperAdminStatisticsView({ report, refined, days, loading, error, tab: controlledTab, onTab, onDays, onRefresh, usersView }: Props) {
+  useCerigaTranslation();
+  useCurrency();
+  const [localTab, setLocalTab] = useState<StatsTab>(refined === undefined ? 'operations' : 'overview'); // Callers without the refined report only have operations data.
+  const tab = controlledTab ?? localTab;
+  const select = (next: StatsTab) => { setLocalTab(next); onTab?.(next); };
+  const subtitle = t('adminStatistics.sub_' + tab);
+  const needsRefined = tab !== 'operations';
+  const ready = needsRefined ? !!refined : !!report;
+  return <div className="sa-page admin-statistics" aria-busy={loading}>
+    <p className="sa-crumb">{t('adminShell.workspace')}<span aria-hidden="true"> / </span>{t('nav.statistics')}</p>
+    <header className="sa-page-head">
+      <div><h1>{t('nav.statistics')}</h1><p className="sa-page-sub">{subtitle}</p></div>
+      <div className="sa-page-actions">
+        <select className="sa-input sa-select" aria-label={t('adminStatistics.period')} value={days} onChange={e => onDays(Number(e.target.value))}>
+          {[7, 30, 90, 365].map(n => <option key={n} value={n}>{t('adminStatistics.lastDays', { count: n })}</option>)}
+        </select>
+        <button type="button" className="sa-btn sa-btn-outline" aria-label={t('adminStatistics.refresh')} disabled={loading} onClick={onRefresh}>{t('adminStatistics.refreshShort')}</button>
+      </div>
+    </header>
+    <nav className="sa-tabs st-tabs" aria-label={t('adminStatistics.sections')}>
+      {STATS_TABS.map(id => <button key={id} type="button" className="sa-tab" aria-pressed={tab === id} onClick={() => select(id)}>{t('adminStatistics.tab_' + id)}</button>)}
+    </nav>
+    {error && <div role="alert" className="st-error"><span>{tLabel(error)}</span><button type="button" onClick={onRefresh}>{t('common.retry')}</button></div>}
+    {tab === 'users' && usersView ? usersView
+      : !ready ? (!error && <p role="status" className="st-loading">{t('adminStatistics.loading')}</p>)
+      : tab === 'overview' ? <Overview refined={refined!} />
+      : tab === 'builder' ? <Builder refined={refined!} />
+      : tab === 'users' ? <UsersTotals refined={refined!} />
+      : tab === 'operations' ? <Operations report={report!} />
+      : <Financial refined={refined!} />}
+  </div>;
 }

@@ -1,5 +1,5 @@
 import {Navigate} from 'react-router';
-import {WorkersArea} from '../../components/WorkersArea';
-export function SuperAdminWorkers(){return <WorkersArea/>;}
-export function SuperAdminWorkerRoles(){return <WorkersArea rolesView/>;}
+import {SuperAdminTeam} from './SuperAdminTeam';
+export function SuperAdminWorkers(){return <SuperAdminTeam/>;}
+export function SuperAdminWorkerRoles(){return <SuperAdminTeam rolesView/>;}
 export function SuperAdminWorkerDetail(){return <Navigate to="/superadmin/workers" replace/>;}

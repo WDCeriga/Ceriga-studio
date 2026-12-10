@@ -17,16 +17,17 @@ export function SuperAdminProductionReview() {
   const view = quality ? 'Quality control' : pricing ? 'Price review' : 'Assignment';
 
   return (
-    <div className="admin-production-review">
-      <header className="production-review-heading">
-        <span>{cerigaTranslate("adminOrders.operations")}</span>
+    <div className="sa-page admin-production-review" data-view={quality ? 'quality' : pricing ? 'pricing' : 'assignment'}>
+      <p className="sa-crumb">
+        {cerigaTranslate("adminShell.operations")}<span aria-hidden="true"> / </span>{cerigaTranslate("nav.review")}
+      </p>
+      <header className="sa-page-head">
         <h1>{cerigaTranslate("nav.review")}</h1>
-        <p>{cerigaTranslate("interface.text_8273ecd521a41fc1")}</p>
       </header>
-      <nav className="production-review-views" aria-label={cerigaTranslate("interface.text_ac577c79a7b57974")}>
-        <Link to="/superadmin/assignment" aria-current={view === 'Assignment' ? 'page' : undefined}>{cerigaTranslate("interface.text_153cdaaec56103da")}</Link>
-        <Link to="/superadmin/assignment?view=pricing" aria-current={pricing ? 'page' : undefined}>{cerigaTranslate("interface.text_69017a5771a9d89d")}</Link>
-        <Link to="/superadmin/assignment?view=quality" aria-current={quality ? 'page' : undefined}>{cerigaTranslate("interface.text_4e732d31fab58380")}</Link>
+      <nav className="sa-tabs" aria-label={cerigaTranslate("interface.text_ac577c79a7b57974")}>
+        <Link className="sa-tab" to="/superadmin/assignment" aria-current={view === 'Assignment' ? 'page' : undefined}>{cerigaTranslate("interface.text_153cdaaec56103da")}</Link>
+        <Link className="sa-tab" to="/superadmin/assignment?view=pricing" aria-current={pricing ? 'page' : undefined}>{cerigaTranslate("interface.text_69017a5771a9d89d")}</Link>
+        <Link className="sa-tab" to="/superadmin/assignment?view=quality" aria-current={quality ? 'page' : undefined}>{cerigaTranslate("interface.text_4e732d31fab58380")}</Link>
       </nav>
       <section aria-label={view}>
         {orderId && <div className="production-review-report-links">

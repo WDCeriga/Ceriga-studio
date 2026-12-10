@@ -1,2 +1,2 @@
-import {ProductionCalendar} from '../../components/manufacturer/ProductionCalendar';
-export function SuperAdminTimeOff(){return <ProductionCalendar admin/>;}
+import {SuperAdminProductionCalendar} from './SuperAdminProductionCalendar';
+export function SuperAdminTimeOff(){return <SuperAdminProductionCalendar/>;}

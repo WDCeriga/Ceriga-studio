@@ -62,7 +62,8 @@ try {
   const errors=[];page.on('pageerror', error=>errors.push(error.message));
   await page.addInitScript(()=>localStorage.setItem('user', JSON.stringify({id:'delete-tests',email:'delete-tests@example.test',name:'Test Admin'})));
   const url=server.resolvedUrls.local[0]+'__delete-test';
-  for (const name of ['orders','users','manufacturers']) {
+  // Users are deleted from the account record page; covered by test-superadmin-users-ui.mjs.
+  for (const name of ['orders','manufacturers']) {
     await page.goto(url+'?page='+name);
     const button=page.getByRole('button',{name:/^Delete /}).first();
     await button.click();

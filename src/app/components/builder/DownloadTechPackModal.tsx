@@ -18,6 +18,7 @@ import type { MeasurementUnit } from '../../lib/measurements';
 import type { BuilderState } from '../../pages/Builder';
 import { buildTechPackData } from '../../lib/techPackData';
 import { downloadTechPackPdf, type TechPackPageOptions } from '../../lib/techPackPdf';
+import { trackBuilderEvent } from '../../lib/builderTracking';
 
 interface DownloadTechPackModalProps {
   onClose: () => void;
@@ -184,6 +185,7 @@ export function DownloadTechPackModal({
         background: selectedTechPackColor,
       };
       await downloadTechPackPdf(data, options);
+      trackBuilderEvent('techpack_exported');
       toast.success(
         cerigaTranslateLabel(includeArtworkPages && builderState.prints.some((p) => p.type === 'image')
           ? cerigaTranslate("interface.text_537050934f1f947f")
@@ -193,6 +195,7 @@ export function DownloadTechPackModal({
       onClose();
     } catch (err) {
       console.error('Tech pack export failed', err);
+      trackBuilderEvent('techpack_export_failed');
       setDownloadPhase('error');
       toast.error(cerigaTranslate("interface.text_64902208f02e2ae3"));
     }

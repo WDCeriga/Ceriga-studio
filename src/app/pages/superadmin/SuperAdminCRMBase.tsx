@@ -3,7 +3,7 @@ import './superadmin-crm.css';
 import { BuilderComponentEditor } from './crm/CrmComponentEditor';
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { ArrowLeft, ArrowRight, Layers, Ruler, Shirt } from 'lucide-react';
+import { ArrowRight, Layers, Ruler, Shirt } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   GARMENT_BASES,
@@ -51,7 +51,6 @@ export function SuperAdminCRMBase() {
     );
   }
 
-  const Icon = BASE_ICONS[baseId];
 
   const save = async () => {
     if(saveLock.current)return;saveLock.current=true;setSaving(true);setSaveError('');
@@ -69,33 +68,18 @@ export function SuperAdminCRMBase() {
   };
 
   return (
-    <div className="admin-crm-editor space-y-6" aria-busy={saving}><fieldset className="crm-editor-fields" disabled={saving} aria-label={cerigaTranslate("interface.text_63e9091f61f9aa75")}>{saveError&&<p role="alert" className="crm-save-error">{cerigaTranslateLabel(saveError)}</p>}
-      <Link
-        to="/superadmin/crm"
-        className="inline-flex items-center gap-2 text-xs font-medium text-white/45 hover:text-white/80"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />{cerigaTranslate("interface.text_0d5d85c21cc44426")}</Link>
-
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-4">
-          <div
-            className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#252528] bg-black/30"
-            style={{ color: meta.accent }}
-          >
-            <Icon className="h-7 w-7" />
-          </div>
-          <div>
-            <p
-              className="text-[11px] font-semibold uppercase tracking-[0.18em]"
-              style={{ color: meta.accent }}
-            >{cerigaTranslate("interface.text_639bfd6c04877fe3")}</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">{meta.name}</h1>
-          </div>
+    <div className="admin-crm-editor sa-page space-y-6" aria-busy={saving}><fieldset className="crm-editor-fields" disabled={saving} aria-label={cerigaTranslate("interface.text_63e9091f61f9aa75")}>{saveError&&<p role="alert" className="crm-save-error">{cerigaTranslateLabel(saveError)}</p>}
+      <header className="sa-page-head crm-page-head">
+        <div>
+          <p className="sa-crumb"><Link to="/superadmin/crm" className="crm-crumb-link">{cerigaTranslate("interface.text_130f70ae5b44ed4c")}</Link><span aria-hidden="true"> / </span>{cerigaTranslate("interface.text_639bfd6c04877fe3")}</p>
+          <h1>{meta.name}</h1>
         </div>
-        <Button className="bg-[#CC2D24] hover:bg-[#CC2D24]/90" onClick={save}>
-          {saving?cerigaTranslate("common.saving"):cerigaTranslate("interface.text_0d0af8684108f1ee")}
-        </Button>
-      </div>
+        <div className="sa-page-actions">
+          <Button className="sa-btn sa-btn-primary" onClick={save}>
+            {saving?cerigaTranslate("common.saving"):cerigaTranslate("interface.text_0d0af8684108f1ee")}
+          </Button>
+        </div>
+      </header>
 
       <div className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
         <Label className="text-white/60">{cerigaTranslate("interface.text_cb9b76c16ea20353")}</Label>

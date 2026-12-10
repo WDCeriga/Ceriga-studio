@@ -7,22 +7,8 @@ import { FactoryOnboardingChecklist } from './FactoryOnboardingChecklist';
 import { FactoryVerificationPanel } from '../../components/manufacturer/FactoryVerificationPanel';
 import { displayMoney,useCurrency,sumConvertedMinor,formatAccountTotal } from '../../lib/accountCurrency';
 import { useEffect, useMemo, useState, useRef } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
-import {
-  ArrowLeft,
-  BadgeCheck,
-  Clock,
-  Copy,
-  Factory,
-  Link2,
-  Mail,
-  Package,
-  Plus,
-  Shield,
-  TrendingUp,
-  Users,
-  X,
-} from 'lucide-react';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
+import { ArrowUpRight, Copy, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ALL_GARMENT_CATEGORIES,
@@ -43,18 +29,7 @@ import { adminPatchManufacturerProfile, getPlatformSetting, setPlatformSetting }
 import { useSuperadminData } from '../../hooks/useSuperadminData';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { PageLoadingFallback } from '../../components/PageLoadingFallback';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { Textarea } from '../../components/ui/textarea';
 import { Switch } from '../../components/ui/switch';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../../components/ui/select';
-import { cn } from '../../components/ui/utils';
 
 type PendingConfirm =
   | { kind: 'status'; next: ManufacturerStatus }
@@ -93,20 +68,6 @@ function sameList(a: string[], b: string[]) {
 
 const STATUSES: ManufacturerStatus[] = ['active', 'paused', 'onboarding'];
 
-const STATUS_STYLE: Record<ManufacturerStatus, string> = {
-  active: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
-  paused: 'border-white/15 bg-white/5 text-white/50',
-  onboarding: 'border-amber-500/30 bg-amber-500/10 text-amber-200',
-};
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('');
-}
-
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString(cerigaLocale(), {
     day: 'numeric',
@@ -139,6 +100,12 @@ export function SuperAdminManufacturerDetail() {
   const [pendingPlanId, setPendingPlanId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const [saving, setSaving] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const hashVerification = typeof window !== 'undefined' && window.location.hash === '#factory-verification';
+  const tab = hashVerification ? 'overview' : params.get('tab') === 'capabilities' ? 'capabilities' : params.get('tab') === 'commercial' ? 'commercial' : 'overview';
+  const [verifyOpen, setVerifyOpen] = useState(hashVerification);
+  const [accessOpen, setAccessOpen] = useState(false);
+  const [editing, setEditing] = useState<'garments' | 'certs' | null>(null);
   const [savedMatching, setSavedMatching] = useState({
     garmentTypes: [] as GarmentCategory[],
     specialties: [] as string[],
@@ -203,7 +170,7 @@ export function SuperAdminManufacturerDetail() {
     };
   }, [manufacturerOrders]);
 
-  if(accessError)return <div className="manufacturer-detail md-load-error" role="alert"><h1>{cerigaTranslate("interface.text_55862eb9ff3eb1a2")}</h1><p>{cerigaTranslateLabel(accessError)}</p><button onClick={()=>window.location.reload()}>{cerigaTranslate("interface.text_942087cc2d41e013")}</button></div>;
+  if(accessError)return <div className="sa-page manufacturer-detail md-refined md-load-error" role="alert"><h1>{cerigaTranslate("interface.text_55862eb9ff3eb1a2")}</h1><p>{cerigaTranslateLabel(accessError)}</p><button onClick={()=>window.location.reload()}>{cerigaTranslate("interface.text_942087cc2d41e013")}</button></div>;
   if (loading || (seed && !hydrated)) {
     return <PageLoadingFallback />;
   }
@@ -395,439 +362,143 @@ export function SuperAdminManufacturerDetail() {
     }
   };
 
-  return (
-    <div className="manufacturer-detail space-y-6">
-      <Link
-        to="/superadmin/manufacturers"
-        className="inline-flex items-center gap-2 text-sm text-white/45 transition hover:text-white"
-      >
-        <ArrowLeft className="h-4 w-4" />{cerigaTranslate("nav.manufacturers")}</Link>
+  const location = [profile.location, profile.country].filter(v => v && v.trim() !== '—' && v.trim() !== '-').join(', ');
+  const dirty = produceDirty || certsDirty || notes.trim() !== (profile.internalNotes || '').trim() || status !== profile.status || JSON.stringify(config) !== JSON.stringify(savedAccess);
+  const coverageLine = garmentTypes.length === 0 ? cerigaTranslate('adminFactories.noGarments') : garmentTypes.slice(0, 3).map(cerigaTranslateLabel).join(' · ') + (garmentTypes.length > 3 ? ' · ' + cerigaTranslate('adminFactories.moreCount', { count: garmentTypes.length - 3 }) : '');
+  const openTab = (next: string) => setParams(next === 'overview' ? {} : { tab: next }, { replace: true });
+  const chip = (label: string, on: boolean, onClick: () => void, title?: string) => <button key={label} type="button" className="md-chip" aria-pressed={on} disabled={saving} title={title} onClick={onClick}>{cerigaTranslateLabel(label)}</button>;
 
-      <header className="md-header">
-        <div className="md-identity"><span className="md-avatar">{initials(profile.name)}</span><div><p className="md-eyebrow">{cerigaTranslate("interface.text_b525d84ea5003ce2")}</p><h1>{profile.name}</h1><div className="md-contact"><a href={'mailto:'+profile.email}>{profile.email}</a><button type="button" onClick={copyEmail} aria-label={cerigaTranslate("interface.text_1449d5fb47172cac")}><Copy size={14}/></button>{[profile.location,profile.country].filter(v=>v&&v!=='—').length>0&&<span>{[profile.location,profile.country].filter(v=>v&&v!=='—').join(', ')}</span>}</div><div className="md-meta"><span className="md-status">{status.charAt(0).toUpperCase()+status.slice(1)}</span><span>{margin.platformMarginPercent}{cerigaTranslate("interface.text_e1fec1faba4a3695")}</span><span>{cerigaTranslate("interface.text_bcdf701c4dfbaee3")}{" "}{formatDate(profile.lastActive)}</span></div></div></div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+  return (
+    <div className="sa-page manufacturer-detail md-refined">
+      <p className="sa-crumb"><Link to="/superadmin/manufacturers">← {cerigaTranslate('nav.manufacturers')}</Link><span aria-hidden="true"> / </span>{cerigaTranslate('adminFactories.profile')}</p>
+      <header className="sa-page-head">
+        <div>
+          <h1>{profile.name}</h1>
+          <p className="sa-page-sub">{[location, profile.onboardingComplete ? cerigaTranslate('adminFactories.tab_complete') : cerigaTranslate('adminFactories.tab_onboarding')].filter(Boolean).join(' · ')}</p>
+        </div>
+        <div className="sa-page-actions">
           <AdminRecordControls entity="manufacturer" id={id} onSaved={refresh} />
-          <Button type="button" disabled={saving||(!produceDirty&&!certsDirty&&notes.trim()===(profile.internalNotes||'').trim()&&status===profile.status&&JSON.stringify(config)===JSON.stringify(savedAccess))} onClick={save} className="md-save">{saving?cerigaTranslate("common.saving"):cerigaTranslate("common.saveChanges")}</Button>
+          <button type="button" className="sa-btn sa-btn-primary" disabled={saving || !dirty} onClick={save}>{saving ? cerigaTranslate('common.saving') : cerigaTranslate('adminFactories.save')}</button>
         </div>
       </header>
-      {profile.status === 'onboarding' && <FactoryOnboardingChecklist key={id} manufacturerId={id} />}
-      <section className="md-stats" aria-label={cerigaTranslate("interface.text_8172b7fca7e84cf6")}>{[
-        {label:'Active orders',value:orderStats.activeOrders,hint:cerigaTranslate("interface.text_bbe9b7a0fa6d4fa9",{value0:(orderStats.totalOrders)})},
-        {label:'Completed orders',value:orderStats.completedOrders,hint:'All time'},
-        {label:'Monthly capacity',value:profile.capacityUnitsPerMonth?.toLocaleString()||'—',hint:'Units · reported by factory'},
-        {label:'Lead time',value:profile.leadTimeDays?cerigaTranslate("interface.text_707dcea8eeedebe3",{value0:(profile.leadTimeDays)}):'—',hint:cerigaTranslate("interface.text_01cc0d8f04542d47",{value0:(profile.moq||cerigaTranslate("interface.text_d83b9ff3c07a8390"))})},
-      ].map(stat=><div key={stat.label}><span>{cerigaTranslateLabel(stat.label)}</span><strong>{stat.value}</strong><small>{cerigaTranslateLabel(stat.hint)}</small></div>)}</section>
-      <div className="md-quote-summary"><span>{cerigaTranslate("interface.text_42317bd2545df0b4")}</span><strong>{quotedValue===undefined?cerigaTranslate("interface.text_ca184496974204a0"):formatAccountTotal(quotedValue)}</strong><span>{quotedValue===undefined?cerigaTranslate("interface.text_a4c7afd87d1d5fe2"):cerigaTranslate("interface.text_4783a176a1f87550")}</span></div>
-      <FactoryVerificationPanel admin manufacturerId={id}/>
-      {id && <AdminFactoryTeam key={id} factoryId={id} />}
-
-      {/* Order matching — primary control for auto-assign */}
-      <section className="rounded-2xl border border-amber-500/20 bg-[#111113] p-4 sm:p-5">
-        <div className="flex items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15">
-            <Link2 className="h-4 w-4 text-amber-300" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_aaec53ef5ee2d1d2")}</h2>
-            <p className="mt-0.5 text-[11px] text-white/40">{cerigaTranslate("interface.text_103951468f2c090f")}</p>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-white/35">{cerigaTranslate("interface.text_359fb837e59faec7")}</p>
-          <div className="flex flex-wrap gap-1.5">
-            {ALL_GARMENT_CATEGORIES.map((g) => {
-              const on = garmentTypes.includes(g);
-              return (
-                <button
-                  key={g}
-                  type="button"
-                  aria-pressed={on}
-                  disabled={saving}
-                  onClick={() => toggleGarment(g)}
-                  className={cn(
-                    'rounded-md border px-2.5 py-1 text-[11px] font-medium transition',
-                    on
-                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-100'
-                      : 'border-[#252528] bg-white/[0.02] text-white/40 hover:text-white/70',
-                  )}
-                >
-                  {g}
-                </button>
-              );
-            })}
-          </div>
-          {garmentTypes.length === 0 ? (
-            <p className="mt-2 text-[11px] text-[#CC2D24]">{cerigaTranslate("interface.text_9074def2057972b4")}</p>
-          ) : null}
-        </div>
-
-        <div className="mt-4">
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-white/35">{cerigaTranslate("interface.text_a187548574120567")}</p>
-          <div className="flex flex-wrap gap-1.5">
-            {specialties.map((s) => (
-              <span
-                key={s}
-                className="inline-flex items-center gap-1 rounded-md border border-[#252528] bg-white/[0.04] py-0.5 pl-2 pr-1 text-[11px] text-white/70"
-              >
-                {s}
-                <button
-                  type="button"
-                  onClick={() => setSpecialties((prev) => prev.filter((x) => x !== s))}
-                  className="rounded p-0.5 text-white/35 hover:bg-white/10 hover:text-white"
-                  aria-label={cerigaTranslate("interface.text_e224cf245aada55a",{value0:(s)})}
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="mt-2 flex gap-2">
-            <Input
-              value={specialtyDraft}
-              onChange={(e) => setSpecialtyDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addSpecialty();
-                }
-              }}
-              aria-label={cerigaTranslate("interface.text_0b79464b7bb5a311")}
-              placeholder={cerigaTranslate("interface.text_da3f7841f2913975")}
-              className="h-9 border-white/15 bg-white/5 text-sm text-white placeholder:text-white/30"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              aria-label={cerigaTranslate("interface.text_0b79464b7bb5a311")}
-              disabled={saving}
-              onClick={addSpecialty}
-              className="h-9 shrink-0 border-white/15 bg-transparent px-3 text-white hover:bg-white/5"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-
-        <div className="mt-5 flex flex-col gap-2 border-t border-[#252528] pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[11px] text-white/40">
-            {produceDirty
-              ? cerigaTranslate("interface.text_7ae220f275f1fc67")
-              : cerigaTranslate("interface.text_1487a207572ef8db")}
-          </p>
-          <Button
-            type="button"
-            disabled={saving||!produceDirty}
-            className="h-9 bg-amber-500 text-black hover:bg-amber-400 disabled:opacity-40"
-            onClick={() => setConfirm({ kind: 'save-produce' })}
-          >{cerigaTranslate("interface.text_a0b9211183a952fd")}</Button>
-        </div>
-      </section>
-
-      {/* Certifications */}
-      <section className="rounded-2xl border border-[#252528] bg-[#111113] p-4 sm:p-5">
-        <div className="flex items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15">
-            <BadgeCheck className="h-4 w-4 text-emerald-300" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_471502f86c773c59")}</h2>
-            <p className="mt-0.5 text-[11px] text-white/40">{cerigaTranslate("interface.text_d82b1a5480aba856")}</p>
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {COMMON_CERTIFICATIONS.map((cert) => {
-            const on = certifications.includes(cert);
-            return (
-              <button
-                key={cert}
-                type="button"
-                aria-pressed={on}
-                disabled={saving}
-                onClick={() => toggleCertification(cert)}
-                className={cn(
-                  'rounded-md border px-2.5 py-1 text-[11px] font-medium transition',
-                  on
-                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-100'
-                    : 'border-[#252528] bg-white/[0.02] text-white/40 hover:text-white/70',
-                )}
-              >
-                {cert}
-              </button>
-            );
-          })}
-          {certifications
-            .filter((c) => !(COMMON_CERTIFICATIONS as readonly string[]).includes(c))
-            .map((cert) => (
-              <button
-                key={cert}
-                type="button"
-                onClick={() => toggleCertification(cert)}
-                className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-100 transition hover:border-emerald-500/55"
-                title={cerigaTranslate("interface.text_82e24c1817319d18")}
-              >
-                {cert}
-              </button>
-            ))}
-        </div>
-
-        <div className="mt-3 flex gap-2">
-          <Input
-            value={certDraft}
-            onChange={(e) => setCertDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                addCertification();
-              }
-            }}
-            aria-label={cerigaTranslate("interface.text_23488c64d999a404")}
-            placeholder={cerigaTranslate("interface.text_a4e79be131c92de1")}
-            className="h-9 border-white/15 bg-white/5 text-sm text-white placeholder:text-white/30"
-          />
-          <Button
-            type="button"
-            variant="outline"
-            aria-label={cerigaTranslate("interface.text_5fec0dc796ec8ca7")}
-            disabled={saving}
-            onClick={addCertification}
-            className="h-9 shrink-0 border-white/15 bg-transparent px-3 text-white hover:bg-white/5"
-          >
-            <Plus className="h-4 w-4" />
-          </Button>
-        </div>
-
-        <div className="mt-5 flex flex-col gap-2 border-t border-[#252528] pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[11px] text-white/40">
-            {certsDirty
-              ? cerigaTranslate("interface.text_c6e0e4b5091b414a")
-              : cerigaTranslate("interface.text_4f038e6cae17d397")}
-          </p>
-          <Button
-            type="button"
-            disabled={saving||!certsDirty}
-            className="h-9 bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-40"
-            onClick={() => setConfirm({ kind: 'save-certs' })}
-          >{cerigaTranslate("interface.text_a7e3d804779b7cce")}</Button>
-        </div>
-      </section>
-
-      <div className="grid gap-6 lg:grid-cols-5">
-        {/* Controls column */}
-        <div className="space-y-6 lg:col-span-2">
-          <section className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
-            <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#CC2D24]/15">
-                <Shield className="h-4 w-4 text-[#CC2D24]" />
-              </span>
-              <div>
-                <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_4c9f2dba0e22839d")}</h2>
-                <p className="mt-0.5 text-[11px] text-white/40">{cerigaTranslate("interface.text_c2120a1767e84d05")}</p>
-              </div>
-            </div>
-            <div className="mt-4">
-              <Select
-                value={status}
-                onValueChange={(v) => {
-                  const next = v as ManufacturerStatus;
-                  if (next === status) return;
-                  setConfirm({ kind: 'status', next });
-                }}
-              >
-                <SelectTrigger className="border-white/15 bg-white/5 text-white">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="md-select-menu border-[#252528] bg-[#161618] text-white">
-                  {STATUSES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {cerigaTranslateLabel(s)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <dl className="mt-4 space-y-2 text-[12px] text-white/45">
-              <div className="flex justify-between gap-3">
-                <dt>{cerigaTranslate("interface.text_4cfaa9df90c53d55")}</dt>
-                <dd className="text-white/70">{profile.leadTimeDays}{" "}{cerigaTranslate("interface.text_ab51004e9d71a485")}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt>{cerigaTranslate("interface.text_69318b0c6a928e7e")}</dt>
-                <dd className="text-white/70">{formatDate(profile.joinedAt)}</dd>
-              </div>
-            </dl>
-          </section>
-
-          <section className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
-            <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_e01ca5b9a44d6c6f")}</h2>
-            <p className="mt-1 text-[11px] text-white/40">{cerigaTranslate("interface.text_7fce93417fd30c30")}</p>
-            <div className="mt-4 space-y-2">
-              {MANUFACTURER_PLANS.map((plan) => {
-                const active = config.manufacturerPlanId === plan.id && !pendingPlanId;
-                const pending = pendingPlanId === plan.id;
-                const planMargin = resolveMarginForPlan(plan.id);
-                return (
-                  <button
-                    key={plan.id}
-                    type="button"
-                    data-plan-state={pending?'pending':active?'active':'idle'}
-                    onClick={() => {
-                      if (plan.id === config.manufacturerPlanId) {
-                        setPendingPlanId(null);
-                        return;
-                      }
-                      setPendingPlanId(plan.id);
-                    }}
-                    className={cn(
-                      'w-full rounded-xl border px-4 py-3 text-left transition',
-                      pending
-                        ? 'border-amber-500/70 bg-amber-500/15 ring-1 ring-amber-500/30'
-                        : active
-                          ? 'border-amber-500/40 bg-amber-500/10'
-                          : 'border-[#252528] bg-black/20 hover:border-white/15',
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-white">{plan.name}</span>
-                      <span className="text-[10px] text-white/40">{plan.monthlyFee}</span>
-                    </div>
-                    <p className="mt-1 text-[11px] text-amber-200/85">
-                      {plan.commission}{" "}{cerigaTranslate("interface.text_398bd088b766da4b")}{" "}{planMargin.platformMarginPercent}{cerigaTranslate("interface.text_e1fec1faba4a3695")}</p>
-                    {active&&<p className="md-current-plan">{cerigaTranslate("interface.text_37ca715f53b6bb83")}</p>}
-                    {pending ? (
-                      <p className="mt-1.5 text-[10px] font-medium uppercase tracking-wider text-amber-300">{cerigaTranslate("interface.text_574305a4811bbbf2")}</p>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-            {pendingPlan && currentPlan ? (
-              <div className="mt-4 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3">
-                <p className="text-[12px] text-amber-100/90">{cerigaTranslate("interface.text_ce870f2d028966f6")}{" "}<span className="font-semibold">{currentPlan.name}</span>{' '}{cerigaTranslate("interface.text_663ea1bfffe5038f")}{" "}<span className="font-semibold">{pendingPlan.name}</span>{cerigaTranslate("interface.text_2598954d0d802354")}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-9 border-white/15 bg-transparent text-white hover:bg-white/5"
-                    onClick={() => setPendingPlanId(null)}
-                  >{cerigaTranslate("common.cancel")}</Button>
-                  <Button
-                    type="button"
-                    className="h-9 bg-amber-500 text-black hover:bg-amber-400"
-                    onClick={confirmPlanChange}
-                  >{cerigaTranslate("interface.text_d80926e20d999917")}</Button>
-                </div>
-              </div>
-            ) : null}
-          </section>
-
-          <section className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
-            <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_3498e4d5ff8b2db7")}</h2>
-            <p className="mt-1 text-[11px] text-white/40">{cerigaTranslate("interface.text_fa271149e3b13eab")}</p>
-            <Textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="mt-4 min-h-[120px] border-white/15 bg-white/5 text-sm text-white placeholder:text-white/30"
-              placeholder={cerigaTranslate("interface.text_d0e64a06e123ccca")}
-            />
-          </section>
-
-        </div>
-
-        {/* Access + orders */}
-        <div className="space-y-6 lg:col-span-3">
-
-
-          <section className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_30aca3928c340c4e")}</h2>
-                <p className="mt-0.5 text-[11px] text-white/40">{cerigaTranslate("interface.text_fdb63c43d583e849")}</p>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="text-[11px] font-medium text-[#CC2D24] hover:underline"
-                  onClick={() => setConfirm({ kind: 'pages', mode: 'all' })}
-                >{cerigaTranslate("interface.text_06f08e7c2f8a8c00")}</button>
-                <span className="text-white/20">·</span>
-                <button
-                  type="button"
-                  className="text-[11px] font-medium text-white/40 hover:text-white/70"
-                  onClick={() => setConfirm({ kind: 'pages', mode: 'none' })}
-                >{cerigaTranslate("interface.text_29a390f9237e3c84")}</button>
-              </div>
-            </div>
-            <div className="mt-5 space-y-2">
-              {pages.map((page) => {
-                const on = enabledSet.has(page.id);
-                return (
-                  <label
-                    key={page.id}
-                    className={cn(
-                      'flex cursor-pointer items-center justify-between gap-4 rounded-xl border px-4 py-3 transition',
-                      on
-                        ? 'border-[#CC2D24]/25 bg-[#CC2D24]/8'
-                        : 'border-[#252528] bg-black/20',
-                    )}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-white">{cerigaTranslateLabel(page.label)}</p>
-                      <p className="text-[11px] text-white/40">{page.description}</p>
-                    </div>
-                    <Switch checked={on} onCheckedChange={(v) => togglePage(page.id, v)} />
-                  </label>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_50899514a0528ca6")}</h2>
-                <p className="mt-0.5 text-[11px] text-white/40">{cerigaTranslate("interface.text_2bb6e76273f2e36f")}</p>
-              </div>
-              <Button
-                asChild
-                variant="outline"
-                className="border-white/15 bg-transparent text-white hover:bg-white/5"
-              >
-                <Link to="/superadmin/orders">
-                  <Mail className="mr-2 h-3.5 w-3.5" />{cerigaTranslate("interface.text_bf98116896a845a3")}</Link>
-              </Button>
-            </div>
-
-            {recentOrders.length === 0 ? (
-              <p className="mt-6 text-sm text-white/40">{cerigaTranslate("interface.text_db57d62000605cb9")}</p>
-            ) : (
-              <ul className="mt-4 divide-y divide-white/[0.06]">
-                {recentOrders.map((order) => (
-                  <li key={order.id}>
-                    <Link
-                      to={`/superadmin/orders/${order.id}`}
-                      className="flex items-center justify-between gap-3 py-3.5 transition hover:bg-white/[0.02]"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-white">{order.productName}</p>
-                        <p className="text-[11px] text-white/40">
-                          {order.id} · {order.userName} · {cerigaTranslateLabel(STATUS_LABELS[order.status])}
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-right text-[12px] tabular-nums text-white/55">
-                        {order.manufacturerQuoteCents != null
-                          ? displayMoney(order.manufacturerQuoteCents,order.quoteTiers?.[0]?.currency)
-                          : cerigaTranslate("adminOrders.awaitQuote")}
-                      </div>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
+      <div className="sa-tabs" role="tablist" aria-label={cerigaTranslate('adminFactories.profileSections')}>
+        {(['overview', 'capabilities', 'commercial'] as const).map(key => <button key={key} type="button" role="tab" className="sa-tab" aria-selected={tab === key} onClick={() => openTab(key)}>{cerigaTranslate('adminFactories.tab_' + key)}</button>)}
       </div>
+      {dirty && <p className="md-unsaved" role="status">{cerigaTranslate('adminFactories.unsaved')}</p>}
+
+      {tab === 'overview' && <>
+        {profile.status === 'onboarding' && <FactoryOnboardingChecklist key={id} manufacturerId={id} />}
+        <div className="md-grid">
+          <section className="sa-panel md-card">
+            <h2>{cerigaTranslate('adminFactories.factoryVerification')}</h2>
+            <p className="md-label">{cerigaTranslate('adminFactories.contactLocation')}</p>
+            <p className="md-strong"><a href={'mailto:' + profile.email}>{profile.email}</a><button type="button" className="md-icon" onClick={copyEmail} aria-label={cerigaTranslate('interface.text_1449d5fb47172cac')}><Copy size={13} /></button>{location && <> · {location}</>}</p>
+            <p className="md-muted">{cerigaTranslate('adminFactories.verificationSeparate')}</p>
+            <button type="button" className="sa-btn sa-btn-outline" aria-expanded={verifyOpen} onClick={() => setVerifyOpen(v => !v)}>{verifyOpen ? cerigaTranslate('adminFactories.hideVerification') : cerigaTranslate('adminFactories.viewVerification')}</button>
+          </section>
+          <section className="sa-panel md-card">
+            <h2>{cerigaTranslate('interface.text_4c9f2dba0e22839d')}</h2>
+            <p className="md-muted">{cerigaTranslate('adminFactories.partnerHelp')}</p>
+            <label className="md-field"><span>{cerigaTranslate('adminFactories.accountStatus')}</span>
+              <select className="sa-input sa-select" value={status} disabled={saving} onChange={e => { const next = e.target.value as ManufacturerStatus; if (next !== status) setConfirm({ kind: 'status', next }); }}>
+                {STATUSES.map(s => <option key={s} value={s}>{cerigaTranslate('adminFactories.status_' + s)}</option>)}
+              </select></label>
+            <p className="md-muted">{cerigaTranslate('interface.text_69318b0c6a928e7e')} {formatDate(profile.joinedAt)} · {margin.platformMarginPercent}{cerigaTranslate('interface.text_e1fec1faba4a3695')}</p>
+            <Link className="sa-btn sa-btn-outline" to={'/superadmin/time-off?manufacturer=' + encodeURIComponent(id)}>{cerigaTranslate('adminFactories.viewCalendar')} <ArrowUpRight size={13} aria-hidden="true" /></Link>
+          </section>
+        </div>
+        {verifyOpen && <div id="factory-verification" className="md-verification"><FactoryVerificationPanel admin manufacturerId={id} /></div>}
+        <section className="sa-panel md-card">
+          <div className="md-card-head"><div><h2>{cerigaTranslate('interface.text_50899514a0528ca6')}</h2><p className="md-muted">{cerigaTranslate('adminFactories.pipelineSummary', { active: orderStats.activeOrders, completed: orderStats.completedOrders, total: orderStats.totalOrders })}</p></div></div>
+          {recentOrders.length === 0 ? <p className="md-muted">{cerigaTranslate('interface.text_db57d62000605cb9')}</p> :
+            <ul className="md-pipeline">{recentOrders.map(order => <li key={order.id}><Link to={`/superadmin/orders/${order.id}`}><strong>{order.productName}</strong><span>#{order.id.slice(0, 8)} · {cerigaTranslateLabel(STATUS_LABELS[order.status])}</span><span className="md-money">{order.manufacturerQuoteCents != null ? displayMoney(order.manufacturerQuoteCents, order.quoteTiers?.[0]?.currency) : cerigaTranslate('adminOrders.awaitQuote')}</span></Link></li>)}</ul>}
+          <div className="md-card-foot">
+            <span className="md-muted">{cerigaTranslate('interface.text_42317bd2545df0b4')}: <strong>{quotedValue === undefined ? cerigaTranslate('interface.text_ca184496974204a0') : formatAccountTotal(quotedValue)}</strong></span>
+            <Link className="sa-btn sa-btn-outline" to={'/superadmin/orders?q=' + encodeURIComponent(profile.name)}>{cerigaTranslate('adminFactories.openAssigned')}</Link>
+          </div>
+        </section>
+      </>}
+
+      {tab === 'capabilities' && <>
+        <div className="md-grid md-grid-wide">
+          <section className="sa-panel md-card">
+            <h2>{cerigaTranslate('interface.text_aaec53ef5ee2d1d2')}</h2>
+            <p className="md-label">{cerigaTranslate('adminFactories.confirmedCoverage')}</p>
+            <p className="md-strong">{coverageLine}</p>
+            {specialties.length > 0 && <p className="md-muted">{specialties.join(' · ')}</p>}
+            <p className="md-muted">{cerigaTranslate('adminFactories.capabilitiesHelp')}</p>
+            <div className="md-actions">
+              <button type="button" className="sa-btn sa-btn-outline" aria-expanded={editing === 'garments'} onClick={() => setEditing(editing === 'garments' ? null : 'garments')}>{cerigaTranslate('adminFactories.editMatching')}</button>
+              <button type="button" className="sa-btn sa-btn-outline" onClick={() => setEditing('garments')}><Plus size={13} aria-hidden="true" />{cerigaTranslate('interface.text_0b79464b7bb5a311')}</button>
+            </div>
+            {editing === 'garments' && <div className="md-editor">
+              <p className="md-label">{cerigaTranslate('interface.text_359fb837e59faec7')}</p>
+              <div className="md-chips">{ALL_GARMENT_CATEGORIES.map(g => chip(g, garmentTypes.includes(g), () => toggleGarment(g)))}</div>
+              {garmentTypes.length === 0 && <p className="md-error">{cerigaTranslate('interface.text_9074def2057972b4')}</p>}
+              <p className="md-label">{cerigaTranslate('interface.text_a187548574120567')}</p>
+              <div className="md-chips">{specialties.map(s => <span key={s} className="md-tag">{s}<button type="button" aria-label={cerigaTranslate('interface.text_e224cf245aada55a', { value0: s })} onClick={() => setSpecialties(prev => prev.filter(x => x !== s))}><X size={12} /></button></span>)}</div>
+              <div className="md-inline"><input className="sa-input" value={specialtyDraft} maxLength={80} aria-label={cerigaTranslate('interface.text_0b79464b7bb5a311')} placeholder={cerigaTranslate('interface.text_da3f7841f2913975')} onChange={e => setSpecialtyDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addSpecialty(); } }} /><button type="button" className="sa-btn sa-btn-outline" disabled={saving} onClick={addSpecialty}>{cerigaTranslate('adminFactories.add')}</button></div>
+              <div className="md-editor-foot"><span className="md-muted">{produceDirty ? cerigaTranslate('interface.text_7ae220f275f1fc67') : cerigaTranslate('interface.text_1487a207572ef8db')}</span><button type="button" className="sa-btn sa-btn-primary" disabled={saving || !produceDirty} onClick={() => setConfirm({ kind: 'save-produce' })}>{cerigaTranslate('interface.text_a0b9211183a952fd')}</button></div>
+            </div>}
+          </section>
+          <section className="sa-panel md-card">
+            <h2>{cerigaTranslate('interface.text_471502f86c773c59')}</h2>
+            <p className="md-strong">{certifications.length ? certifications.join(' · ') : cerigaTranslate('adminFactories.noCertifications')}</p>
+            <button type="button" className="sa-btn sa-btn-outline" aria-expanded={editing === 'certs'} onClick={() => setEditing(editing === 'certs' ? null : 'certs')}><Plus size={13} aria-hidden="true" />{cerigaTranslate('interface.text_5fec0dc796ec8ca7')}</button>
+            {editing === 'certs' && <div className="md-editor">
+              <p className="md-muted">{cerigaTranslate('interface.text_d82b1a5480aba856')}</p>
+              <div className="md-chips">{COMMON_CERTIFICATIONS.map(cert => chip(cert, certifications.includes(cert), () => toggleCertification(cert)))}{certifications.filter(c => !(COMMON_CERTIFICATIONS as readonly string[]).includes(c)).map(cert => chip(cert, true, () => toggleCertification(cert), cerigaTranslate('interface.text_82e24c1817319d18')))}</div>
+              <div className="md-inline"><input className="sa-input" value={certDraft} maxLength={80} aria-label={cerigaTranslate('interface.text_23488c64d999a404')} placeholder={cerigaTranslate('interface.text_a4e79be131c92de1')} onChange={e => setCertDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCertification(); } }} /><button type="button" className="sa-btn sa-btn-outline" disabled={saving} onClick={addCertification}>{cerigaTranslate('adminFactories.add')}</button></div>
+              <div className="md-editor-foot"><span className="md-muted">{certsDirty ? cerigaTranslate('interface.text_c6e0e4b5091b414a') : cerigaTranslate('interface.text_4f038e6cae17d397')}</span><button type="button" className="sa-btn sa-btn-primary" disabled={saving || !certsDirty} onClick={() => setConfirm({ kind: 'save-certs' })}>{cerigaTranslate('interface.text_a7e3d804779b7cce')}</button></div>
+            </div>}
+          </section>
+        </div>
+        <section className="sa-panel md-card md-half">
+          <h2>{cerigaTranslate('adminFactories.capacityLead')}</h2>
+          <p className="md-strong">{cerigaTranslate('adminFactories.capacityLine', {
+            capacity: profile.capacityUnitsPerMonth ? profile.capacityUnitsPerMonth.toLocaleString(cerigaLocale()) : cerigaTranslate('manufacturerOrders.notRecorded'),
+            moq: profile.moq ? profile.moq.toLocaleString(cerigaLocale()) : cerigaTranslate('manufacturerOrders.notRecorded'),
+            lead: profile.leadTimeDays ? cerigaTranslate('interface.text_707dcea8eeedebe3', { value0: profile.leadTimeDays }) : cerigaTranslate('manufacturerOrders.notRecorded'),
+          })}</p>
+        </section>
+      </>}
+
+      {tab === 'commercial' && <>
+        <div className="md-grid md-grid-wide">
+          <section className="sa-panel md-card">
+            <h2>{cerigaTranslate('interface.text_e01ca5b9a44d6c6f')}</h2>
+            <p className="md-muted">{cerigaTranslate('interface.text_7fce93417fd30c30')}</p>
+            <div className="md-plans" role="radiogroup" aria-label={cerigaTranslate('interface.text_e01ca5b9a44d6c6f')}>
+              {MANUFACTURER_PLANS.map(plan => {
+                const active = config.manufacturerPlanId === plan.id && !pendingPlanId, pending = pendingPlanId === plan.id, planMargin = resolveMarginForPlan(plan.id);
+                return <button key={plan.id} type="button" role="radio" aria-checked={active || pending} data-plan-state={pending ? 'pending' : active ? 'active' : 'idle'} onClick={() => setPendingPlanId(plan.id === config.manufacturerPlanId ? null : plan.id)}>
+                  <strong>{plan.name}</strong>
+                  <span>{plan.monthlyFee} · {plan.commission} {cerigaTranslate('interface.text_398bd088b766da4b')} {planMargin.platformMarginPercent}{cerigaTranslate('interface.text_e1fec1faba4a3695')}</span>
+                  {active && <em>{cerigaTranslate('interface.text_37ca715f53b6bb83')}</em>}{pending && <em>{cerigaTranslate('interface.text_574305a4811bbbf2')}</em>}
+                </button>;
+              })}
+            </div>
+            {pendingPlan && currentPlan && <div className="md-plan-confirm"><p>{cerigaTranslate('interface.text_ce870f2d028966f6')} <strong>{currentPlan.name}</strong> {cerigaTranslate('interface.text_663ea1bfffe5038f')} <strong>{pendingPlan.name}</strong>{cerigaTranslate('interface.text_2598954d0d802354')}</p>
+              <div className="md-actions"><button type="button" className="sa-btn sa-btn-outline" onClick={() => setPendingPlanId(null)}>{cerigaTranslate('common.cancel')}</button><button type="button" className="sa-btn sa-btn-primary" onClick={confirmPlanChange}>{cerigaTranslate('interface.text_d80926e20d999917')}</button></div></div>}
+          </section>
+          <section className="sa-panel md-card">
+            <h2>{cerigaTranslate('interface.text_30aca3928c340c4e')}</h2>
+            <p className="md-muted">{cerigaTranslate('adminFactories.portalAccessHelp')}</p>
+            <button type="button" className="sa-btn sa-btn-outline" aria-expanded={accessOpen} onClick={() => setAccessOpen(v => !v)}>{accessOpen ? cerigaTranslate('adminFactories.hideAccess') : cerigaTranslate('adminFactories.manageAccess')}</button>
+          </section>
+        </div>
+        {accessOpen && <section className="sa-panel md-card">
+          <div className="md-card-head"><div><h2>{cerigaTranslate('interface.text_30aca3928c340c4e')}</h2><p className="md-muted">{cerigaTranslate('interface.text_fdb63c43d583e849')}</p></div>
+            <div className="md-actions"><button type="button" className="sa-link-button" onClick={() => setConfirm({ kind: 'pages', mode: 'all' })}>{cerigaTranslate('interface.text_06f08e7c2f8a8c00')}</button><button type="button" className="sa-link-button" onClick={() => setConfirm({ kind: 'pages', mode: 'none' })}>{cerigaTranslate('interface.text_29a390f9237e3c84')}</button></div></div>
+          <ul className="md-access">{pages.map(page => <li key={page.id}><div><strong>{cerigaTranslateLabel(page.label)}</strong><span>{cerigaTranslateLabel(page.description)}</span></div><Switch checked={enabledSet.has(page.id)} aria-label={cerigaTranslateLabel(page.label)} onCheckedChange={v => togglePage(page.id, v)} /></li>)}</ul>
+          <AdminFactoryTeam key={id} factoryId={id} />
+        </section>}
+        <section className="sa-panel md-card">
+          <h2>{cerigaTranslate('interface.text_3498e4d5ff8b2db7')}</h2>
+          <textarea className="sa-input md-notes" value={notes} maxLength={4000} aria-label={cerigaTranslate('interface.text_3498e4d5ff8b2db7')} placeholder={cerigaTranslate('adminFactories.notesPlaceholder')} onChange={e => setNotes(e.target.value)} />
+          <p className="md-muted">{cerigaTranslate('interface.text_fa271149e3b13eab')}</p>
+        </section>
+      </>}
 
       <ConfirmDialog
         open={confirm != null}

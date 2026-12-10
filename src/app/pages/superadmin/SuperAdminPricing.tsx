@@ -7,7 +7,6 @@ import { Link } from 'react-router';
 import {
   ArrowRight,
   Calculator,
-  DollarSign,
   FileText,
   MessageSquare,
   Package,
@@ -57,10 +56,12 @@ function MoneyInput({
   label,
   value,
   onChange,
+  hideLabel,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  hideLabel?: boolean;
 }) {
   useCerigaTranslation();
 
@@ -68,7 +69,7 @@ function MoneyInput({
   const [draft,setDraft]=useState<string|null>(null);
   return (
     <div className="space-y-1.5">
-      <Label className="text-white/55">{cerigaTranslateLabel(label)}</Label>
+      <Label className={hideLabel ? 'sr-only' : 'text-white/55'}>{cerigaTranslateLabel(label)}</Label>
       <Input
         type="text" inputMode="decimal" aria-label={cerigaTranslateLabel(label)}
         value={draft??value}
@@ -192,7 +193,7 @@ export function SuperAdminPricing() {
   }, [manualDraft]);
 
   if (ordersLoading || configLoading) {
-    return <div className="admin-pricing"><h1>{cerigaTranslate("nav.pricing")}</h1><p role="status" className="pricing-loading">{cerigaTranslate("interface.text_b696b67d7835aadf")}</p></div>;
+    return <div className="admin-pricing sa-page"><header className="sa-page-head"><div><p className="sa-crumb">{cerigaTranslate('adminUsers.management')}<span aria-hidden="true"> / </span>{cerigaTranslate('nav.pricing')}</p><h1>{cerigaTranslate("nav.pricing")}</h1></div></header><p role="status" className="pricing-loading">{cerigaTranslate("interface.text_b696b67d7835aadf")}</p></div>;
   }
 
   const updateTechPack = (patch: Partial<PlatformPricingConfig['techPack']>) => {
@@ -249,30 +250,29 @@ export function SuperAdminPricing() {
   };
 
   return (
-    <div className="admin-pricing space-y-8">
+    <div className="admin-pricing sa-page space-y-8">
       {configError && (
-        <div role="alert" className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">{cerigaTranslate("interface.text_986dcff29fbc0326")}{" "}{cerigaTranslateLabel(configError)}
-          <button type="button" className="ml-3 underline" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>{cerigaTranslate("interface.text_942087cc2d41e013")}</button>
+        <div role="alert" className="sa-alert">{cerigaTranslate("interface.text_986dcff29fbc0326")}{" "}{cerigaTranslateLabel(configError)}
+          <button type="button" className="sa-link-button" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>{cerigaTranslate("interface.text_942087cc2d41e013")}</button>
         </div>
       )}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="sa-page-head">
         <div>
-          <div className="flex items-center gap-2 text-[#CC2D24]">
-            <DollarSign className="h-5 w-5" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">{cerigaTranslate("interface.text_c44db865cfc2bd19")}</span>
-          </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">{cerigaTranslate("nav.pricing")}</h1>
-          <p className="pricing-intro">{cerigaTranslate("interface.text_086a9d14ced7ece0")}</p>
+          <p className="sa-crumb">{cerigaTranslate('adminUsers.management')}<span aria-hidden="true"> / </span>{cerigaTranslate('nav.pricing')}</p>
+          <h1>{cerigaTranslate("nav.pricing")}</h1>
+          <p className="sa-page-sub">{cerigaTranslate("interface.text_086a9d14ced7ece0")}</p>
         </div>
+        <div className="sa-page-actions">
         <Button
-          className="bg-[#CC2D24] hover:bg-[#CC2D24]/90"
+          className="sa-btn sa-btn-primary pricing-save"
           disabled={saving || Boolean(configError)||!dirty}
           onClick={() => void saveConfig()}
         >{saving?cerigaTranslate("common.saving"):dirty?cerigaTranslate("interface.text_fbe3f05a984f3b53"):cerigaTranslate("interface.text_83a5ef6bf6b1f4cb")}
         </Button>
-      </div>
+        </div>
+      </header>
 
-      <nav className="pricing-tabs" aria-label={cerigaTranslate("interface.text_ad102b7a8acee3c2")}>{[{id:'rules',label:'Pricing rules'},{id:'calculator',label:'Quote calculator'},{id:'estimates',label:'Order estimates'}].map(t=><button type="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)}>{cerigaTranslateLabel(t.label)}{t.id==='rules'&&dirty&&<span>{cerigaTranslate("interface.text_6250d5725dda6d9f")}</span>}</button>)}</nav>
+      <div className="sa-tabs pricing-tabs" role="tablist" aria-label={cerigaTranslate("interface.text_ad102b7a8acee3c2")}>{[{id:'rules',label:'Pricing rules'},{id:'calculator',label:'Quote calculator'},{id:'estimates',label:'Order estimates'}].map(t=><button type="button" role="tab" className="sa-tab" key={t.id} aria-selected={tab===t.id} onClick={()=>setTab(t.id)}>{cerigaTranslateLabel(t.label)}{t.id==='rules'&&dirty&&<span>{cerigaTranslate("interface.text_6250d5725dda6d9f")}</span>}</button>)}</div>
       {ordersError&&<p role="alert" className="pricing-error">{cerigaTranslate("interface.text_53343a7beeee8eb8")}{" "}{cerigaTranslateLabel(ordersError)}</p>}
       {saveError&&<p role="alert" className="pricing-error">{cerigaTranslateLabel(saveError)}</p>}
       {tab==='estimates'&&<><p className="pricing-guidance">{cerigaTranslate("interface.text_38f4b92dfc2f7ef5")}{" "}<Link to="/superadmin/statistics">{cerigaTranslate("interface.text_7602bc1e6cc97cdc")}</Link></p>
@@ -306,7 +306,7 @@ export function SuperAdminPricing() {
             <div className="rounded-2xl border border-[#252528] bg-[#111113] p-4 transition hover:border-white/[0.12]">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-white/35">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-white/35">
                     {cerigaTranslateLabel(card.label)}
                   </p>
                   <p className="mt-1 text-xl font-semibold tabular-nums text-white">{card.value}</p>
@@ -426,14 +426,15 @@ export function SuperAdminPricing() {
                   <td className="py-3 pr-4">
                     <span className="font-medium text-white">{plan.tier}</span>
                     {plan.featured ? (
-                      <span className="ml-2 rounded-full bg-[#CC2D24]/20 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#CC2D24]">{cerigaTranslate("interface.text_c533cafab69e4033")}</span>
+                      <span className="ml-2 rounded-full bg-[#CC2D24]/20 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#CC2D24]">{cerigaTranslate("interface.text_c533cafab69e4033")}</span>
                     ) : null}
                   </td>
                   <td className="py-3 pr-4">
-                    <MoneyInput label={cerigaTranslate("interface.text_62d823dadb63aaac",{value0:(plan.tier)})} value={centsToInput(plan.monthlyCents)} onChange={v=>{const c=inputToCents(v);if(c!=null)updateChatPlan(plan.id,{monthlyCents:c});}}/>
+                    <MoneyInput label={cerigaTranslate("interface.text_62d823dadb63aaac",{value0:(plan.tier)})} hideLabel value={centsToInput(plan.monthlyCents)} onChange={v=>{const c=inputToCents(v);if(c!=null)updateChatPlan(plan.id,{monthlyCents:c});}}/>
                   </td>
                   <td className="py-3 pr-4">
                     <Input
+                      aria-label={plan.tier + ' · ' + cerigaTranslate("interface.text_01d6841b263e67ab")}
                       type="number"
                       min="0"
                       value={plan.messageLimit}
@@ -445,6 +446,7 @@ export function SuperAdminPricing() {
                   </td>
                   <td className="py-3 pr-4">
                     <Switch
+                      aria-label={plan.tier + ' · ' + cerigaTranslate("interface.text_591935b15b1c88e2")}
                       checked={plan.published}
                       onCheckedChange={(v) =>
                         setPublishConfirm({
@@ -486,7 +488,7 @@ export function SuperAdminPricing() {
                 type="button"
                 aria-pressed={sourceFilter===key} onClick={() => {setSourceFilter(key);setLedgerPage(1);}}
                 className={cn(
-                  'rounded-lg border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider transition',
+                  'rounded-lg border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition',
                   sourceFilter === key
                     ? 'border-[#CC2D24]/50 bg-[#CC2D24]/15 text-white'
                     : 'border-[#252528] bg-black/20 text-white/40 hover:border-white/20',
@@ -500,19 +502,19 @@ export function SuperAdminPricing() {
 
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-[#252528] bg-black/25 px-4 py-3">
-            <p className="text-[10px] uppercase tracking-wider text-white/35">{cerigaTranslate("interface.text_2a7ea2be0841058e")}{currencyState.currency})</p>
+            <p className="text-[11px] uppercase tracking-wider text-white/35">{cerigaTranslate("interface.text_2a7ea2be0841058e")}{currencyState.currency})</p>
             <p className="mt-1 text-lg font-semibold tabular-nums text-white">
               {formatAccountTotal(summary.totalRevenueGbp)}
             </p>
           </div>
           <div className="rounded-xl border border-[#252528] bg-black/25 px-4 py-3">
-            <p className="text-[10px] uppercase tracking-wider text-white/35">{cerigaTranslate("interface.text_1996676c9e0ecde8")}{currencyState.currency})</p>
+            <p className="text-[11px] uppercase tracking-wider text-white/35">{cerigaTranslate("interface.text_1996676c9e0ecde8")}{currencyState.currency})</p>
             <p className="mt-1 text-lg font-semibold tabular-nums text-emerald-300">
               {formatAccountTotal(summary.totalProfitGbp)}
             </p>
           </div>
           <div className="rounded-xl border border-[#252528] bg-black/25 px-4 py-3">
-            <p className="text-[10px] uppercase tracking-wider text-white/35">{cerigaTranslate("interface.text_95483027201a0a04")}</p>
+            <p className="text-[11px] uppercase tracking-wider text-white/35">{cerigaTranslate("interface.text_95483027201a0a04")}</p>
             <p className="mt-1 text-lg font-semibold tabular-nums text-white">{summary.rowCount}</p>
           </div>
         </div>
@@ -661,7 +663,7 @@ function ManufacturerPlanMarginCard({
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm font-semibold text-white">{planMargin.planName}</p>
         {meta ? (
-          <span className="shrink-0 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[9px] font-medium text-amber-200/80">
+          <span className="shrink-0 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-200/80">
             {meta.commission}
           </span>
         ) : null}
@@ -693,7 +695,7 @@ function LedgerRow({ row }: { row: RevenueLedgerRow }) {
     <tr className="border-b border-[#252528] hover:bg-white/[0.02]">
       <td className="py-2.5 pr-3 text-xs text-white/50">{row.date}</td>
       <td className="py-2.5 pr-3">
-        <span className="rounded-md border border-[#252528] bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-white/55">
+        <span className="rounded-md border border-[#252528] bg-white/[0.03] px-2 py-0.5 text-[11px] font-medium text-white/55">
           {cerigaTranslateLabel(REVENUE_SOURCE_LABELS[row.source])}
         </span>
       </td>
@@ -703,7 +705,7 @@ function LedgerRow({ row }: { row: RevenueLedgerRow }) {
         {row.orderId ? (
           <Link
             to={`/superadmin/orders/${row.orderId}`}
-            className="text-[10px] font-mono text-[#CC2D24] hover:underline"
+            className="text-[11px] font-mono text-[#CC2D24] hover:underline"
           >
             {row.orderId}
           </Link>

@@ -11,7 +11,7 @@ console.log('PASS assignment UX: pagination/search, loading/errors, recommendati
 
 overrides={};
 updates=[];
-flat(tree()).find(node=>node.props?.children?.[0]==='Review assignments (').props.onClick();
+flat(tree()).find(node=>typeof node.props?.children==='string'&&node.props.children.startsWith('Review assignments · ')).props.onClick();
 const firstReview=updates.find(([index])=>index===1)[1];
 assert.equal(firstReview.orderId,'order-0');
 assert.equal(firstReview.review.orderIds.length,23);

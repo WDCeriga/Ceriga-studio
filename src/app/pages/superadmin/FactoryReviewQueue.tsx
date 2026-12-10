@@ -13,7 +13,8 @@ type PendingVerification = {
   document_count: number;
 };
 
-export function FactoryReviewQueue() {
+/** Submission queue; reload changes when the page header Refresh is pressed. */
+export function FactoryReviewQueue({ reload = 0 }: { reload?: number } = {}) {
   useCerigaTranslation();
 
   const [rows, setRows] = useState<PendingVerification[] | null>(null);
@@ -35,12 +36,12 @@ export function FactoryReviewQueue() {
     }
     void load();
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, reload]);
 
   return (
     <section id="factory-review-queue" className="am-panel am-review-queue" aria-labelledby="factory-review-heading">
       <div className="am-panel-heading">
-        <h2 id="factory-review-heading">{cerigaTranslate("interface.text_0db71552025a46ef")}</h2>
+        <h2 id="factory-review-heading">{cerigaTranslate("adminFactories.queueTitle")}</h2>
         {rows && <span>{rows.length}{" "}{cerigaTranslate("interface.text_0f503c13fb6a5aec")}</span>}
       </div>
       {error ? (
@@ -51,7 +52,7 @@ export function FactoryReviewQueue() {
       ) : !rows ? (
         <p className="am-review-message" role="status">{cerigaTranslate("interface.text_45ed14ba3a19966b")}</p>
       ) : rows.length === 0 ? (
-        <p className="am-review-message">{cerigaTranslate("interface.text_c9129afb177e348c")}</p>
+        <div className="am-review-empty"><h3>{cerigaTranslate("adminFactories.noSubmissions")}</h3><p>{cerigaTranslate("adminFactories.noSubmissionsHelp")}</p></div>
       ) : (
         <ul className="am-review-list">
           {rows.map(row => (

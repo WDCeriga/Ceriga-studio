@@ -1,7 +1,7 @@
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useRef, useState, type FormEvent } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { getSupabase } from '../../lib/supabaseClient';
 import { invalidateSuperadminReads } from '../../lib/superadminDb';
@@ -26,9 +26,9 @@ const fieldClass = 'grid gap-1 text-sm';
 const actionClass = 'border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-100 hover:text-neutral-900';
 const money = (amount:number,currency:unknown) => isCurrency(currency) ? formatMoney(amount,currency) : 'Currency unavailable';
 
-export function AdminCreateOrder({ users, customerId,loadError }: { users: SuperAdminUser[]; customerId?:string;loadError?:string|null }) {
+export function AdminCreateOrder({ users, customerId,loadError,defaultOpen=false }: { users: SuperAdminUser[]; customerId?:string;loadError?:string|null;defaultOpen?:boolean }) {
   const { t, label: translateLabel } = useCerigaTranslation();
-  const [open,setOpen]=useState(false);
+  const [open,setOpen]=useState(defaultOpen);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const navigate=useNavigate();
@@ -44,7 +44,7 @@ export function AdminCreateOrder({ users, customerId,loadError }: { users: Super
     }catch(cause){setError(message(cause));}finally{setBusy(false);}
   };
   return <>
-    <Button onClick={()=>{setError('');setOpen(true);}}>{t('orders.create')}</Button>
+    <Button onClick={()=>{setError('');setOpen(true);}}><Plus aria-hidden className="size-3.5"/>{t('orders.create')}</Button>
     <Dialog open={open} onOpenChange={value=>{if(!busy)setOpen(value);}}>
       <DialogContent className="bg-white text-neutral-900">
         <DialogTitle>{t('orders.create')}</DialogTitle>

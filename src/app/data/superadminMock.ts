@@ -240,6 +240,13 @@ export type ChatThread = {
   messages: ChatMessage[];
   externalConversationId?: string;
   externalPeerAccountId?: string;
+  /** Inbox fields (superadmin Messages). */
+  participantUserId?: string;
+  lastMessageAt?: string;
+  topic?: string | null;
+  linkedOrderId?: string | null;
+  assignedTo?: string | null;
+  email?: string | null;
 };
 
 export type SuperAdminNotificationItem = {

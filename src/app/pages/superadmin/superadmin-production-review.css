@@ -1,14 +1,170 @@
-.admin-production-review{max-width:1440px;margin:0 auto;color:#262626;color-scheme:light}
-.production-review-heading{padding-bottom:24px}
-.production-review-heading>span{font-size:10px;letter-spacing:.13em;color:#737373}
-.production-review-heading h1{margin:8px 0;font-size:34px;font-weight:500;line-height:1.2;letter-spacing:-1px}
-.production-review-heading p{margin:0;font-size:12px;line-height:1.7;color:#737373}
-.production-review-views{display:flex;gap:28px;border-bottom:1px solid #e2e2e2;margin-bottom:28px}
-.production-review-views>a{display:flex;align-items:center;min-height:46px;padding:0 0 14px;border-bottom:2px solid transparent;margin-bottom:-1px;font-size:12px;font-weight:500;color:#737373;text-decoration:none}
-.production-review-views>a:hover{color:#262626}
-.production-review-views>a[aria-current=page]{color:#262626;border-color:#262626}
-.admin-production-review a:focus-visible{outline:2px solid #737373;outline-offset:4px}
-.admin-production-review .admin-assignment>div:first-child{border:0;padding-bottom:0}
-.production-review-report-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
-.production-review-report-links>a{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#525252;min-height:36px}
-@media(max-width:640px){.production-review-heading h1{font-size:29px}.production-review-views{gap:clamp(12px,4vw,24px);margin-bottom:24px}.production-review-heading{padding-bottom:16px}}
+/* Production review (Figma "Superadmin · Refined" → Production-review-1…6). Builds on superadmin-refined.css.
+   Selectors are scoped to .admin-production-review so the manufacturer pages that share components are unaffected. */
+
+.admin-production-review { position: relative; }
+.admin-production-review .sa-page-head { margin-bottom: 26px; }
+.admin-production-review .sa-page-head h1 { margin-bottom: 0; }
+.admin-production-review .sa-tab[aria-current='page'] { font-weight: 600; color: var(--sa-ink); }
+.admin-production-review .sa-tab[aria-current='page']::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--sa-accent); }
+.admin-production-review .sa-tabs { margin-bottom: 22px; }
+.admin-production-review .sa-tab { text-decoration: none; }
+.production-review-report-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.production-review-report-links > a { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; font-size: 13px; font-weight: 600; color: var(--sa-muted); text-decoration: none; }
+.production-review-report-links > a:hover { color: var(--sa-ink); }
+
+/* Shared empty state card (frames 3 and 5). */
+
+/* ── Assignment (frame 1) ───────────────────────────── */
+.admin-production-review .admin-assignment { max-width: none; margin: 0; font-size: 13.5px; color: var(--sa-ink); display: flex; flex-direction: column; gap: 16px; }
+.admin-production-review .admin-assignment > * + * { margin-top: 0 !important; }
+.admin-production-review .admin-assignment > .assignment-mode { padding: 0; border: 0; }
+/* "Assignment mode · Manual" sits beside the page title, as in the design. */
+.admin-production-review .assignment-mode { position: absolute; top: 40px; right: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.admin-production-review .assignment-mode .sa-btn { min-height: 34px; font-weight: 600; }
+.admin-production-review .assignment-filter-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; background: var(--sa-card); border: 1px solid var(--sa-line); border-radius: var(--sa-radius); }
+.admin-production-review .assignment-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-production-review .assignment-chip,
+.admin-production-review .aq-chip {
+  min-height: 32px; min-width: 104px; padding: 0 14px; border: 1px solid var(--sa-line-strong); border-radius: var(--sa-radius-sm);
+  background: var(--sa-card); font: inherit; font-size: 13px; font-weight: 600; color: var(--sa-ink); text-align: left; cursor: pointer;
+}
+.admin-production-review .assignment-chip:hover, .admin-production-review .aq-chip:hover { background: var(--sa-hover); }
+.admin-production-review .assignment-chip[aria-pressed='true'],
+.admin-production-review .aq-chip[aria-pressed='true'] { background: var(--sa-accent); border-color: var(--sa-accent); color: #fff; }
+.admin-production-review .assignment-filter-card > .sa-btn { min-height: 32px; font-weight: 600; }
+.admin-production-review .assignment-search { display: flex; align-items: center; gap: 12px; }
+.admin-production-review .assignment-search input { flex: 1; max-width: none; min-height: 38px; }
+.admin-production-review .assignment-search .sa-select { min-width: 210px; }
+.admin-production-review .assignment-search > .sa-link-button { font-size: 13px; text-decoration: none; }
+.admin-production-review .assignment-mobile-filters { display: none; }
+
+.admin-production-review .assignment-table { overflow: hidden; overflow-x: auto; background: var(--sa-card); border: 1px solid var(--sa-line); border-radius: var(--sa-radius) var(--sa-radius) 0 0; }
+.admin-production-review .assignment-grid { width: 100%; min-width: 960px; border-collapse: collapse; font-size: 13.5px; }
+.admin-production-review .assignment-grid th { padding: 12px 16px; background: var(--sa-table-head); border-bottom: 1px solid var(--sa-line); text-align: left; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--sa-muted); white-space: nowrap; }
+.admin-production-review .assignment-grid td { padding: 14px 16px; border-bottom: 1px solid var(--sa-line); vertical-align: top; }
+.admin-production-review .assignment-grid tbody tr:last-child td { border-bottom: 0; }
+.admin-production-review .assignment-grid tbody tr:hover td { background: #fafaf9; }
+.admin-production-review .assignment-column-trigger { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.admin-production-review .assignment-column-trigger svg { opacity: 0.4; }
+.admin-production-review .assignment-column-trigger[data-active='true'] { color: var(--sa-ink); }
+.admin-production-review .assignment-column-trigger[data-active='true'] svg { opacity: 1; color: var(--sa-accent); }
+.admin-production-review .assignment-status-selection { margin-left: 4px; padding: 1px 6px; border-radius: 4px; background: var(--sa-accent-soft); color: var(--sa-accent); font-size: 11px; }
+.admin-production-review .assignment-order-name { font-size: 14px; font-weight: 600; color: var(--sa-ink); text-decoration: none; }
+.admin-production-review .assignment-order-name:hover { text-decoration: underline; }
+.admin-production-review .assignment-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--sa-muted); }
+.admin-production-review .assignment-decline-reason { max-width: 220px; }
+.admin-production-review .assignment-strong { margin: 0; font-weight: 600; color: var(--sa-ink); }
+.admin-production-review .assignment-muted { color: var(--sa-subtle); }
+.admin-production-review .assignment-time { font-size: 13px; font-weight: 600; color: var(--sa-ink); white-space: nowrap; }
+.admin-production-review .assignment-time.is-overdue { color: var(--sa-accent); }
+.admin-production-review .assignment-action { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.admin-production-review .assignment-empty-cell { padding: 44px 16px !important; text-align: center; color: var(--sa-muted); }
+.admin-production-review .assignment-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: -16px !important; padding: 12px 16px; background: var(--sa-card); border: 1px solid var(--sa-line); border-radius: 0 0 var(--sa-radius) var(--sa-radius); font-size: 13px; color: var(--sa-muted); }
+.admin-production-review .assignment-pagination > div { display: flex; align-items: center; gap: 8px; }
+.admin-production-review .assignment-pagination button { min-height: 32px; padding: 0 10px; border: 1px solid var(--sa-line-strong); border-radius: var(--sa-radius-sm); background: var(--sa-card); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--sa-ink); cursor: pointer; }
+.admin-production-review .assignment-pagination button:disabled { opacity: 0.45; cursor: default; }
+.admin-production-review .assignment-error { padding: 10px 14px; border-radius: var(--sa-radius-sm); background: var(--sa-alert); color: var(--sa-accent); font-size: 13px; }
+
+/* "Change manufacturer" panel (frame 2): full-height sheet on the right. */
+.assignment-dialog.sa-portal[data-slot='dialog-content'] {
+  top: 0 !important; right: 0 !important; bottom: 0 !important; left: auto !important; transform: none !important; translate: none !important;
+  width: min(560px, 100vw) !important; max-width: none !important; height: 100dvh; max-height: none !important; margin: 0;
+  overflow-y: auto; padding: 28px 28px calc(24px + env(safe-area-inset-bottom)) !important; border: 0 !important; border-left: 1px solid var(--sa-line) !important;
+  border-radius: 0 !important; background: var(--sa-card) !important; color: var(--sa-ink); box-shadow: -16px 0 40px rgba(20, 20, 24, 0.12) !important;
+}
+.assignment-dialog.sa-portal [data-slot='dialog-title'] { font-size: 22px !important; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; color: var(--sa-ink); }
+.assignment-dialog.sa-portal [data-slot='dialog-description'] { font-size: 13px !important; color: var(--sa-muted) !important; }
+.assignment-dialog.sa-portal .manufacturer-picker-search { border-color: var(--sa-line-strong); border-radius: var(--sa-radius-sm); }
+.assignment-dialog.sa-portal .manufacturer-picker-options { max-height: max(220px, calc(100dvh - 500px)); }
+.assignment-dialog.sa-portal .manufacturer-choice { border: 1px solid var(--sa-line); border-radius: var(--sa-radius-sm); background: var(--sa-card); }
+.assignment-dialog.sa-portal .manufacturer-choice.is-selected { border-color: var(--sa-accent); box-shadow: inset 0 0 0 1px var(--sa-accent); background: var(--sa-card); }
+.assignment-dialog.sa-portal .manufacturer-choice-icon { display: none; }
+.assignment-dialog.sa-portal .manufacturer-choice-name { font-weight: 600; }
+.assignment-dialog.sa-portal .manufacturer-choice-badge { background: none; padding: 0; font-weight: 500; color: var(--sa-muted); }
+.assignment-dialog.sa-portal .manufacturer-choice-details summary { font-size: 12px; font-weight: 600; color: var(--sa-ink); }
+.assignment-dialog.sa-portal .assignment-date { height: 40px; margin-top: 8px; width: 100%; border: 1px solid var(--sa-line-strong); border-radius: var(--sa-radius-sm); background: var(--sa-card); font-size: 13.5px; }
+.assignment-dialog.sa-portal .assignment-deadline-label { font-size: 13px; font-weight: 600; color: var(--sa-ink); }
+.assignment-dialog.sa-portal .assignment-confirmation { margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--sa-line); }
+.assignment-dialog.sa-portal .assignment-confirmation > div { flex-direction: row-reverse; justify-content: space-between; }
+.assignment-dialog.sa-portal .assignment-commit { min-height: 38px; flex: 0 0 auto; padding: 0 18px; border: 0; border-radius: var(--sa-radius-sm); background: var(--sa-accent) !important; color: #fff !important; font-size: 13.5px; font-weight: 600; }
+.assignment-dialog.sa-portal .assignment-commit:hover:not(:disabled) { background: var(--sa-accent-hover) !important; }
+.assignment-dialog.sa-portal .assignment-cancel { min-height: 38px; padding: 0 16px; border: 1px solid var(--sa-line-strong) !important; border-radius: var(--sa-radius-sm); background: var(--sa-card) !important; color: var(--sa-ink) !important; font-size: 13.5px; font-weight: 600; }
+
+/* ── Price review (frames 3–4) ──────────────────────── */
+.admin-production-review .quotation-review { max-width: none; font-size: 13.5px; }
+.admin-production-review .quotation-review button[class*='bg-[#CC2D24]'] { background: var(--sa-accent) !important; border-radius: var(--sa-radius-sm); font-weight: 600; }
+.admin-production-review .quotation-review button[class*='bg-[#CC2D24]']:hover:not(:disabled) { background: var(--sa-accent-hover) !important; }
+.admin-production-review details.quotation-review { padding: 18px 20px !important; border-color: var(--sa-line) !important; border-radius: var(--sa-radius) !important; }
+.admin-production-review details.quotation-review > summary { font-size: 16px; font-weight: 600; color: var(--sa-ink); }
+.admin-production-review .qr-order-summary, .admin-production-review .qr-review-panel, .admin-production-review .qr-context > div { border-radius: var(--sa-radius) !important; border-color: var(--sa-line) !important; }
+.admin-production-review .quotation-review .qr-progress > div { background: var(--sa-accent) !important; }
+
+/* ── Quality control (frames 5–6) ───────────────────── */
+.admin-production-review .admin-qc-page { max-width: none; font-size: 13.5px; }
+.admin-production-review .admin-qc-queue { display: flex; flex-direction: column; gap: 16px; }
+.admin-production-review .aq-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-production-review .aq-chip { min-width: 128px; }
+.admin-production-review .aq-filters { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; padding: 0; }
+.admin-production-review .aq-filters input.aq-search { flex: 1; min-width: 0; width: auto; height: 38px; padding: 0 13px; border: 1px solid var(--sa-line-strong); border-radius: var(--sa-radius-sm); background: var(--sa-card); color: var(--sa-ink); }
+.admin-production-review .aq-filters select.sa-select { height: 38px; padding: 0 30px 0 13px; border: 1px solid var(--sa-line-strong); border-radius: var(--sa-radius-sm); background-color: var(--sa-card); font-weight: 600; color: var(--sa-ink); }
+.admin-production-review .aq-status { border: 0; background: var(--sa-control); color: var(--sa-ink); }
+.admin-production-review .aq-filters .sa-select { min-width: 170px; }
+.admin-production-review .aq-filters .sa-btn { min-height: 38px; }
+.admin-production-review .aq-panel { background: var(--sa-card); border: 1px solid var(--sa-line); border-radius: var(--sa-radius); overflow: hidden; }
+.admin-production-review .aq-empty-line { margin: 0; padding: 40px 20px; text-align: center; color: var(--sa-muted); }
+.admin-production-review .aq-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: var(--sa-radius-sm); background: var(--sa-alert); color: var(--sa-accent); font-size: 13px; }
+.admin-production-review .aq-reports { display: flex; flex-direction: column; }
+.admin-production-review .aq-reports > article { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 16px; padding: 14px 18px; border-top: 1px solid var(--sa-line); background: none; border-radius: 0; }
+.admin-production-review .aq-reports > article:first-child { border-top: 0; }
+.admin-production-review .aq-report-main h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--sa-ink); }
+.admin-production-review .aq-report-main p { margin: 3px 0 0; font-size: 12.5px; color: var(--sa-muted); }
+.admin-production-review .aq-status.aq-changes_required { background: var(--sa-accent-soft); color: var(--sa-accent); }
+.admin-production-review .aq-review-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--sa-line-strong); border-radius: var(--sa-radius-sm); background: var(--sa-card); font-size: 13px; font-weight: 600; color: var(--sa-ink); text-decoration: none; white-space: nowrap; }
+.admin-production-review .aq-review-link:hover { background: var(--sa-hover); }
+.admin-production-review .aq-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--sa-line); font-size: 13px; color: var(--sa-muted); }
+.admin-production-review .aq-pagination > div { display: flex; align-items: center; gap: 8px; }
+.admin-production-review .aq-pagination button { min-height: 32px; padding: 0 10px; border: 1px solid var(--sa-line-strong); border-radius: var(--sa-radius-sm); background: var(--sa-card); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--sa-ink); cursor: pointer; }
+
+/* ── Responsive ─────────────────────────────────────── */
+@media (max-width: 1023px) {
+  .admin-production-review .assignment-mode { position: static; align-items: flex-start; }
+}
+@media (max-width: 720px) {
+  .admin-production-review .assignment-filter-card { flex-direction: column; align-items: stretch; }
+  .admin-production-review .assignment-chip, .admin-production-review .aq-chip { min-width: 0; flex: 1 1 calc(50% - 4px); min-height: 40px; }
+  .admin-production-review .assignment-search, .admin-production-review .aq-filters { flex-wrap: wrap; }
+  .admin-production-review .assignment-search input, .admin-production-review .aq-filters .aq-search { flex: 1 1 100%; min-height: 44px; }
+  .admin-production-review .assignment-search .sa-select, .admin-production-review .aq-filters .sa-select { flex: 1; min-width: 0; min-height: 44px; }
+  .admin-production-review .assignment-table { display: none; }
+  .admin-production-review .assignment-mobile-list { display: block; padding: 0 16px; background: var(--sa-card); border: 1px solid var(--sa-line); border-radius: var(--sa-radius) var(--sa-radius) 0 0; }
+  .admin-production-review .assignment-mobile-list article { padding: 14px 0; border-bottom: 1px solid var(--sa-line); }
+  .admin-production-review .assignment-mobile-list article:last-child { border-bottom: 0; }
+  .admin-production-review .assignment-mobile-list article.is-urgent > p:nth-of-type(2) { color: var(--sa-accent); font-weight: 600; }
+  .admin-production-review .assignment-mobile-list article > button { min-height: 40px; margin-top: 10px; padding: 0 14px; border: 0; border-radius: var(--sa-radius-sm); background: var(--sa-accent); color: #fff; font-weight: 600; }
+  .admin-production-review .assignment-pagination { flex-direction: column; align-items: stretch; }
+  .admin-production-review .assignment-pagination > div { justify-content: space-between; }
+  .admin-production-review .aq-reports > article { grid-template-columns: minmax(0, 1fr) auto; }
+  .admin-production-review .aq-reports > article > .aq-review-link { grid-column: 1 / -1; justify-self: start; min-height: 40px; }
+  .admin-production-review .aq-filters input.aq-search { flex: 1 1 100%; min-height: 44px; }
+  .admin-production-review .aq-filters > .sa-btn { flex: 1; min-height: 44px; }
+  .admin-production-review .aq-reports > article > .aq-review-link { margin: 0; }
+  .admin-production-review .aq-pagination { flex-direction: column; align-items: stretch; text-align: left; }
+  .admin-production-review .aq-pagination > div { justify-content: space-between; }
+  .assignment-dialog.sa-portal[data-slot='dialog-content'] { padding: 22px 18px calc(20px + env(safe-area-inset-bottom)) !important; }
+}
+
+/* QC report (frame 6). The report component is shared with the manufacturer portal, so only colours and controls
+   are aligned here; its two-column layout comes from the component itself. */
+.admin-production-review .qc-order-workspace { padding: 22px 24px !important; border-color: var(--sa-line) !important; border-radius: var(--sa-radius) !important; font-size: 13.5px; }
+.admin-production-review .qc-order-workspace h3 { font-size: 16px; font-weight: 600; }
+.admin-production-review .qc-order-workspace [class*='rounded-'] { border-radius: var(--sa-radius-sm); }
+.admin-production-review .qc-order-workspace button { font-size: 13px; font-weight: 600; border-radius: var(--sa-radius-sm); }
+.admin-production-review .qc-order-workspace button[class*='bg-[#CC2D24]'] { background: var(--sa-accent) !important; color: #fff !important; }
+.admin-production-review .qc-order-workspace button[class*='bg-[#CC2D24]']:hover:not(:disabled) { background: var(--sa-accent-hover) !important; }
+.admin-production-review .qc-order-workspace .qc-review-actions { border-color: var(--sa-line); border-radius: var(--sa-radius); }
+
+/* Customer offer heading on the pricing panel (frame 4). */
+.admin-production-review .qr-offer-title h2 { margin: 0; font-size: 18px !important; line-height: 24px; font-weight: 600; color: var(--sa-ink) !important; }
+.admin-production-review .qr-offer-note { margin: 4px 0 0; font-size: 13px; color: var(--sa-muted) !important; }
+.admin-production-review .qr-offer-meta { margin: 6px 0 0; font-size: 12px; color: var(--sa-subtle) !important; }
+.admin-production-review .qr-action-bar button { border-radius: var(--sa-radius-sm); font-weight: 600; }

@@ -1,1 +1,68 @@
-.communication-review{max-width:1440px;margin:0 auto;color:#171717}.communication-review-heading,.communication-review-context>header{display:flex;justify-content:space-between;align-items:center;gap:16px}.communication-review-heading h1{font-size:28px;font-weight:500;letter-spacing:-.5px}.communication-review-heading p{font-size:13px;color:#737373;margin-top:6px}.communication-review button{min-height:40px;border:1px solid #e1e1e1;border-radius:5px;padding:9px 12px;font-size:12px;background:white}.communication-review button:focus-visible{outline:2px solid #c92823;outline-offset:3px}.communication-review>p[role=alert]{color:#b42318;margin:16px 0}.communication-review-columns{display:grid;grid-template-columns:minmax(230px,310px) minmax(0,1fr);gap:24px;margin-top:24px;align-items:start}.communication-review-list>button{display:flex;flex-direction:column;align-items:flex-start;gap:7px;width:100%;text-align:start;border:0;border-bottom:1px solid #e5e5e5;border-radius:0;padding:15px 12px}.communication-review-list>button[aria-pressed=true]{background:#f6f6f6;border-left:2px solid #171717}.communication-review-list small,.communication-review-list time{color:#737373;font-size:11px}.communication-review-list nav{display:flex;gap:8px;margin-top:16px}.communication-review-context{min-width:0}.communication-review-context>header{margin-bottom:12px;font-size:12px}.communication-review-context>header a{overflow-wrap:anywhere}.communication-review-context .order-communication{margin:0}.communication-review-list>p{font-size:13px;padding:12px;color:#737373}@media(max-width:800px){.communication-review-columns{grid-template-columns:minmax(0,1fr)}.communication-review-list{max-height:280px;overflow:auto}.communication-review-heading h1{font-size:24px}.communication-review-context>header{align-items:flex-start}.communication-review button{min-height:44px}}
+/* Customer requests (Figma "Superadmin · Refined" → Customer-request-1…6). Builds on superadmin-refined.css. */
+.communication-review .sa-page-head { margin-bottom: 26px; }
+.communication-review .sa-page-head h1 { margin-bottom: 0; }
+.communication-toolbar { margin-bottom: 16px; }
+.communication-toolbar .communication-search { flex: 1; min-width: 0; }
+.communication-toolbar .sa-select { min-width: 170px; }
+
+/* List card */
+.communication-card { overflow: hidden; background: var(--sa-card); border: 1px solid var(--sa-line); border-radius: var(--sa-radius); }
+.communication-empty-line { margin: 0; padding: 40px 20px; text-align: center; color: var(--sa-muted); }
+.communication-table-wrap { overflow-x: auto; }
+.communication-table { width: 100%; min-width: 820px; border-collapse: collapse; font-size: 13.5px; }
+.communication-table th { padding: 12px 16px; background: var(--sa-table-head); border-bottom: 1px solid var(--sa-line); text-align: left; font-size: 12px; font-weight: 600; color: var(--sa-muted); white-space: nowrap; }
+.communication-table th:nth-child(1) { width: 38%; }
+.communication-table td { padding: 14px 16px; border-bottom: 1px solid var(--sa-line); vertical-align: top; color: var(--sa-ink); }
+.communication-table tbody tr { cursor: pointer; transition: background-color 100ms ease; }
+.communication-table tbody tr:hover td { background: #fafaf9; }
+.communication-table tbody tr:last-child td { border-bottom: 0; }
+.communication-title { display: block; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--sa-ink); text-align: left; cursor: pointer; }
+.communication-title:hover { text-decoration: underline; }
+.communication-sub { display: block; margin-top: 3px; font-size: 12.5px; color: var(--sa-muted); }
+.communication-flag { display: inline-flex; margin-top: 6px; padding: 1px 6px; border-radius: 4px; background: var(--sa-accent-soft); font-size: 11px; font-weight: 600; color: var(--sa-accent); }
+.communication-price { color: var(--sa-muted); }
+.communication-price.is-change { font-weight: 600; color: var(--sa-ink); }
+.communication-action { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.communication-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--sa-line); font-size: 13px; color: var(--sa-muted); }
+.communication-pagination > div { display: flex; gap: 8px; }
+.communication-page { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--sa-line-strong); border-radius: var(--sa-radius-sm); background: var(--sa-card); color: var(--sa-ink); cursor: pointer; }
+.communication-page svg { width: 14px; height: 14px; }
+.communication-page:disabled { opacity: 0.45; cursor: default; }
+
+/* Detail */
+.communication-back { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; font: inherit; color: var(--sa-muted); cursor: pointer; }
+.communication-back:hover { color: var(--sa-ink); }
+.communication-detail .sa-page-sub { margin-top: 2px; }
+.communication-chip { display: inline-flex; align-items: center; min-height: 24px; margin-top: 12px; padding: 0 10px; border-radius: 4px; background: var(--sa-control); font-size: 12px; font-weight: 600; color: var(--sa-ink); }
+.communication-chip.is-action { background: var(--sa-accent-soft); color: var(--sa-accent); }
+.communication-detail-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 18px; align-items: start; }
+.communication-thread { min-width: 0; padding: 18px 20px; background: var(--sa-card); border: 1px solid var(--sa-line); border-radius: var(--sa-radius); }
+.communication-thread .order-communication { margin: 0; }
+.communication-side { display: flex; flex-direction: column; gap: 18px; }
+.communication-side h2 { margin: 0 0 12px; font-size: 17px; line-height: 22px; font-weight: 600; color: var(--sa-ink); }
+.communication-facts { margin: 0; }
+.communication-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--sa-line); font-size: 13.5px; }
+.communication-facts > div:first-child { border-top: 0; padding-top: 0; }
+.communication-facts dt { color: var(--sa-muted); }
+.communication-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; color: var(--sa-ink); }
+.communication-note { margin: 12px 0 0; font-size: 12.5px; color: var(--sa-muted); }
+
+@media (max-width: 1023px) {
+  .communication-detail-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .communication-toolbar .communication-search { flex: none; min-height: 44px; }
+  .communication-toolbar .sa-select { min-width: 0; }
+  .communication-table { min-width: 0; }
+  .communication-table thead { display: none; }
+  .communication-table, .communication-table tbody, .communication-table tr, .communication-table td { display: block; width: 100%; }
+  .communication-table tr { padding: 14px 16px; border-bottom: 1px solid var(--sa-line); }
+  .communication-table tbody tr:last-child { border-bottom: 0; }
+  .communication-table td { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; border: 0; text-align: right; }
+  .communication-table td::before { content: attr(data-label); color: var(--sa-muted); text-align: left; }
+  .communication-table td:first-child { display: block; padding-bottom: 8px; text-align: left; }
+  .communication-table td:first-child::before, .communication-table td:last-child::before { display: none; }
+  .communication-table td:last-child { padding-top: 10px; }
+  .communication-action { min-height: 40px; }
+  .communication-thread { padding: 16px; }
+}

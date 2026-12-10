@@ -38,6 +38,12 @@ export default defineConfig({
       if (['jspdf','svg2pdf.js','canvg','html2canvas'].some(name=>id.includes('/node_modules/'+name+'/'))) return 'pdf-vendor';
     } } },
   },
+  // Pre-bundle libraries that are only reached through lazily loaded pages (order detail, QC report, tech pack PDF).
+  // Without this, the dev server finds them mid-session, re-optimizes, and answers "504 Outdated Optimize Dep",
+  // which breaks the page with "Failed to fetch dynamically imported module".
+  optimizeDeps: {
+    include: ['jspdf'],
+  },
   // Avoid browsers serving a stale localhost HTML/JS shell from another project on the same port.
   server: {
     headers: {

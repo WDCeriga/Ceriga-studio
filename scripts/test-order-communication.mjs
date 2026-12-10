@@ -30,7 +30,7 @@ try {
   await db.exec(extension);
   await db.exec(extension);
   await db.exec(await fs.readFile('supabase/migrations/20261117121500_order_communication_language.sql','utf8'));
-  const refreshMigration=await fs.readFile('supabase/migrations/20261204020000_prequote_communication_requests.sql','utf8');await db.exec(refreshMigration);await db.exec(refreshMigration);
+  const refreshMigration=await fs.readFile('supabase/migrations/20261204020000_prequote_communication_requests.sql','utf8');await db.exec(refreshMigration);await db.exec(refreshMigration);const queueMigration=await fs.readFile('supabase/migrations/20261207010000_customer_request_queue_views.sql','utf8');await db.exec(queueMigration);await db.exec(queueMigration);
   await actor(buyer);
   order = (await value('select public.create_customer_order($1) result',[JSON.stringify({
     kind:'production',product_name:'Communication fixture',garment_type:'T-shirts',
@@ -68,6 +68,20 @@ try {
   await assert.rejects(mutate('customer','reply',id,2),/unavailable/);
   await actor(admin);
   assert.equal((await value('select public.order_communication_queue() result')).pending,1);
+  {
+    // Tabs, search, request type and sort used by the superadmin Customer requests page.
+    const queue = (args) => value('select public.order_communication_queue($1,$2,$3,$4,$5) result', args);
+    const needs = await queue([0,'needs_review','','all','priority']);
+    assert.equal(needs.total,1);assert.equal(needs.counts.needs_review,1);assert.equal(needs.counts.awaiting_brand,0);assert.equal(needs.counts.all,1);
+    assert.equal(needs.rows[0].order_id,order);assert.ok(needs.rows[0].product_name);assert.ok(needs.rows[0].order_stage);
+    assert.equal((await queue([0,'awaiting_brand','','all','newest'])).rows.length,0,'Empty tab returns no rows');
+    assert.equal((await queue([0,'all','no-such-request','all','oldest'])).total,0,'Search filters rows');
+    assert.equal((await queue([0,'all','','colour','priority'])).total,0,'Request type filters rows');
+    assert.equal((await queue([0,'all',order.slice(0,8),'all','priority'])).total,1,'Search matches the order reference');
+    await assert.rejects(queue([0,'everything','','all','priority']),/Invalid customer request filter/);
+    await assert.rejects(queue([0,'all','','all','random']),/Invalid customer request filter/);
+    await assert.rejects(queue([-1,'all','','all','priority']),/Invalid customer request filter/);
+  }
   await mutate('admin','request_clarification',id,2,'What dimensions are needed?');
   await actor(factory);
   await mutate('manufacturer','clarify',id,3,'Need print area',{files:pdf});
@@ -84,6 +98,9 @@ try {
   await actor(factory);
   const waiting = (await history('manufacturer'))[0];
   assert.equal(waiting.status,'awaiting_customer');
+  await actor(admin);
+  { const q=await value("select public.order_communication_queue(0,'awaiting_brand','','all','priority') result"); assert.equal(q.counts.awaiting_brand+q.counts.needs_review,1); }
+  await actor(factory);
   assert.ok(!JSON.stringify(waiting).includes('Private original'));
   await actor(admin);
   const raw = (await history('admin'))[0].events.at(-1);
@@ -94,6 +111,9 @@ try {
   await actor(factory);
   const resolved = (await history('manufacturer'))[0];
   assert.equal(resolved.status,'resolved');
+  await actor(admin);
+  { const q=await value("select public.order_communication_queue(0,'resolved','','all','newest') result"); assert.equal(q.total,1); assert.equal(q.rows[0].status,'resolved'); assert.equal(q.counts.needs_review,0); }
+  await actor(factory);
   assert.equal(resolved.events.at(-1).body,'Use a 20 cm print area');
   assert.deepEqual(resolved.events.at(-1).files,[]);
   await mutate('manufacturer','follow_up',id,resolved.version,'Can we confirm the print placement too?');

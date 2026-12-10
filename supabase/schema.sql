@@ -12300,3 +12300,1789 @@ revoke all on function public.manufacturer_account_deletion(text)from public,ano
 grant execute on function public.manufacturer_account_deletion(text)to authenticated;
 notify pgrst,'reload schema';
 commit;
+
+-- Customer requests queue: tabs, search, request type and sort for the superadmin "Customer requests" page.
+-- Replaces order_communication_queue(integer) with a version whose extra parameters all have defaults, so existing
+-- calls such as order_communication_queue() and order_communication_queue(p_offset => 25) keep working.
+-- Read-only; no records are changed. Repeatable.
+begin;
+
+drop function if exists public.order_communication_queue(integer);
+drop function if exists public.order_communication_queue(integer,text,text,text,text);
+
+create or replace function public.order_communication_queue(
+  p_offset integer default 0,
+  p_view text default 'needs_review',
+  p_search text default '',
+  p_category text default 'all',
+  p_sort text default 'priority'
+)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare
+  term text:=btrim(coalesce(p_search,''));
+begin
+  if not coalesce(public.is_superadmin(),false) then raise exception 'Communication access denied' using errcode='42501'; end if;
+  if p_view is null or p_view not in ('needs_review','awaiting_brand','resolved','all')
+     or p_sort is null or p_sort not in ('priority','oldest','newest')
+     or p_category is null or p_category not in ('all','general','design','fabric','colour','moq','timeline','quotation','other','production_issue')
+     or length(term)>100 or p_offset is null or p_offset<0 then
+    raise exception 'Invalid customer request filter' using errcode='22023';
+  end if;
+  return (
+    with scoped as materialized (
+      select r.*,o.product_name,o.garment_type,
+        coalesce(f.factory_name,'Assigned manufacturer') factory_name,
+        case when r.status in ('pending_review','customer_responded') then 'needs_review'
+             when r.status in ('approved','sent','awaiting_customer') then 'awaiting_brand'
+             when r.status in ('resolved','rejected') then 'resolved'
+             else 'other' end as queue_view,
+        case when o.status in ('completed','ready') then 'completed'
+             when o.status='shipping' then 'shipping'
+             when o.status='processing' then 'production'
+             when o.status='priced' or o.offer_issued_at is not null then 'awaiting_customer'
+             when o.assigned_manufacturer_id is not null then 'quotation'
+             else 'assignment' end as order_stage
+      from public.order_communication_requests r
+      join public.orders o on o.id=r.order_id
+      left join public.manufacturer_profiles f on f.user_id=r.factory_id
+      where r.status<>'draft' and public.order_communication_factory_active(r.order_id,r.factory_id)
+    ),
+    filtered as (
+      select * from scoped s
+      where (p_view='all' or s.queue_view=p_view)
+        and (p_category='all' or s.category=p_category)
+        and (term='' or concat_ws(' ',s.id::text,s.order_id::text,s.product_name,s.garment_type,s.category,s.factory_name) ilike '%'||term||'%')
+    )
+    select jsonb_build_object(
+      'pending',(select count(*) from scoped where queue_view='needs_review'),
+      'counts',jsonb_build_object(
+        'needs_review',(select count(*) from scoped where queue_view='needs_review'),
+        'awaiting_brand',(select count(*) from scoped where queue_view='awaiting_brand'),
+        'resolved',(select count(*) from scoped where queue_view='resolved'),
+        'all',(select count(*) from scoped)),
+      'total',(select count(*) from filtered),
+      'rows',coalesce((select jsonb_agg(to_jsonb(q)) from (
+        select f.id,f.order_id,f.category,f.status,f.updated_at,f.created_at,f.impact,f.factory_name,
+          f.product_name,f.garment_type,f.order_stage,f.proposal,f.decision,
+          (f.decision='accepted' and (select e.action from public.order_communication_events e where e.request_id=f.id order by e.version desc limit 1)='share_reply') amendment,
+          (select coalesce(nullif(p.full_name,''),'Ceriga') from public.order_internal_work w left join public.profiles p on p.id=w.owner_id where w.request_id=f.id order by w.updated_at desc limit 1) owner_name
+        from filtered f
+        order by
+          case when p_sort='priority' then (f.impact='blocking') end desc nulls last,
+          case when p_sort='newest' then f.updated_at end desc,
+          case when p_sort<>'newest' then f.updated_at end asc,
+          f.id
+        limit 25 offset p_offset
+      ) q),'[]'::jsonb)
+    )
+  );
+end$$;
+
+revoke all on function public.order_communication_queue(integer,text,text,text,text) from public,anon,authenticated;
+grant execute on function public.order_communication_queue(integer,text,text,text,text) to authenticated;
+
+notify pgrst,'reload schema';
+commit;
+
+-- Read-only reporting. Period cohorts remain separate from the current operational snapshot.
+begin;
+create or replace function public.admin_statistics_connected(p_days integer default 30)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare report jsonb; dashboard jsonb; pending_requests bigint;
+begin
+ if auth.uid() is null or not coalesce(public.is_superadmin(),false) then
+  raise exception 'Superadmin access required' using errcode='42501';
+ end if;
+ -- Reuse the validated reporting period, verified payment ledger and existing workflow classification.
+ report:=public.admin_statistics_insights(p_days);
+ dashboard:=public.portal_dashboard(true,30);
+ select count(*) into pending_requests from public.order_communication_requests r
+ where r.status in ('pending_review','customer_responded')
+ and public.order_communication_factory_active(r.order_id,r.factory_id);
+ return report || jsonb_build_object('operations',(dashboard->'counts')||jsonb_build_object('qcChangesRequired',(select count(*) from public.orders where kind='production' and status='processing' and qc_status='changes_required')),'pendingRequests',pending_requests);
+end$$;
+revoke all on function public.admin_statistics_connected(integer) from public,anon,authenticated;
+grant execute on function public.admin_statistics_connected(integer) to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- Superadmin task workspace (Figma "Superadmin · Refined" → Task-workspace-*).
+-- Internal tasks for the Ceriga team: assignees, subtasks, comments, activity history, linked order / manufacturer /
+-- customer and prerequisite tasks. Only allowlisted super admins can read or change anything (apply_superadmin_access
+-- adds the superadmin_full_access policy; every function also checks is_superadmin()). Additive and repeatable.
+begin;
+
+create table if not exists public.admin_tasks(
+  id uuid primary key default gen_random_uuid(),
+  number bigint generated always as identity unique,
+  title text not null check(length(btrim(title)) between 1 and 200),
+  description text not null default '' check(length(description)<=5000),
+  status text not null default 'todo' check(status in('todo','in_progress','in_review','on_hold','done','cancelled')),
+  priority text not null default 'medium' check(priority in('low','medium','high','urgent')),
+  start_on date,
+  due_on date,
+  order_id uuid references public.orders(id) on delete set null,
+  manufacturer_id uuid references auth.users(id) on delete set null,
+  customer_id uuid references auth.users(id) on delete set null,
+  created_by uuid references auth.users(id) on delete set null,
+  completed_at timestamptz,
+  revision integer not null default 1 check(revision>0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint admin_tasks_dates_check check(due_on is null or start_on is null or due_on>=start_on)
+);
+create index if not exists admin_tasks_open_idx on public.admin_tasks(status,due_on);
+create index if not exists admin_tasks_order_idx on public.admin_tasks(order_id) where order_id is not null;
+create index if not exists admin_tasks_manufacturer_idx on public.admin_tasks(manufacturer_id) where manufacturer_id is not null;
+create index if not exists admin_tasks_customer_idx on public.admin_tasks(customer_id) where customer_id is not null;
+
+create table if not exists public.admin_task_assignees(
+  task_id uuid not null references public.admin_tasks(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key(task_id,user_id)
+);
+create index if not exists admin_task_assignees_user_idx on public.admin_task_assignees(user_id);
+
+create table if not exists public.admin_task_subtasks(
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.admin_tasks(id) on delete cascade,
+  title text not null check(length(btrim(title)) between 1 and 300),
+  done boolean not null default false,
+  position integer not null default 0,
+  completed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists admin_task_subtasks_task_idx on public.admin_task_subtasks(task_id,position);
+
+create table if not exists public.admin_task_comments(
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.admin_tasks(id) on delete cascade,
+  author_id uuid references auth.users(id) on delete set null,
+  body text not null check(length(btrim(body)) between 1 and 5000),
+  created_at timestamptz not null default now()
+);
+create index if not exists admin_task_comments_task_idx on public.admin_task_comments(task_id,created_at);
+
+create table if not exists public.admin_task_events(
+  id bigint generated always as identity primary key,
+  task_id uuid not null references public.admin_tasks(id) on delete cascade,
+  actor_id uuid references auth.users(id) on delete set null,
+  action text not null,
+  detail jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists admin_task_events_task_idx on public.admin_task_events(task_id,created_at);
+
+create table if not exists public.admin_task_dependencies(
+  task_id uuid not null references public.admin_tasks(id) on delete cascade,
+  depends_on_id uuid not null references public.admin_tasks(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key(task_id,depends_on_id),
+  constraint admin_task_dependencies_self_check check(task_id<>depends_on_id)
+);
+create index if not exists admin_task_dependencies_prerequisite_idx on public.admin_task_dependencies(depends_on_id);
+
+-- Super admin team members who can be assigned (allowlisted emails with an account).
+create or replace function public.admin_task_member_ids()returns setof uuid language sql stable security definer set search_path=pg_catalog,public as $$
+  select u.id from auth.users u join public.superadmin_emails s on lower(s.email)=lower(u.email)
+$$;
+revoke all on function public.admin_task_member_ids()from public,anon,authenticated;
+
+create or replace function public.admin_task_person(p_user uuid)returns text language sql stable security definer set search_path=pg_catalog,public as $$
+  select coalesce(nullif(btrim(p.full_name),''),nullif(split_part(u.email,'@',1),''),'Ceriga') from auth.users u left join public.profiles p on p.id=u.id where u.id=p_user
+$$;
+revoke all on function public.admin_task_person(uuid)from public,anon,authenticated;
+
+create or replace function public.admin_task_blocked(p_task uuid)returns boolean language sql stable security definer set search_path=pg_catalog,public as $$
+  select exists(select 1 from public.admin_task_dependencies d join public.admin_tasks t on t.id=d.depends_on_id
+    where d.task_id=p_task and t.status not in('done','cancelled'))
+$$;
+revoke all on function public.admin_task_blocked(uuid)from public,anon,authenticated;
+
+create or replace function public.admin_task_reference(p_number bigint)returns text language sql immutable as $$ select 'TSK-'||p_number::text $$;
+
+create or replace function public.admin_task_links(t public.admin_tasks)returns jsonb language sql stable security definer set search_path=pg_catalog,public as $$
+  select jsonb_build_object(
+    'order',(select jsonb_build_object('id',o.id,'label','ORD-'||upper(left(o.id::text,8))||' · '||o.product_name) from public.orders o where o.id=t.order_id),
+    'manufacturer',(select jsonb_build_object('id',m.user_id,'label',coalesce(nullif(m.factory_name,''),'Manufacturer')) from public.manufacturer_profiles m where m.user_id=t.manufacturer_id),
+    'customer',(select jsonb_build_object('id',t.customer_id,'label',public.admin_task_person(t.customer_id)) where t.customer_id is not null))
+$$;
+revoke all on function public.admin_task_links(public.admin_tasks)from public,anon,authenticated;
+
+create or replace function public.admin_task_members()returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+begin
+  if not coalesce(public.is_superadmin(),false) then raise exception 'Task access denied' using errcode='42501'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id',u.id,'name',public.admin_task_person(u.id),'email',u.email) order by public.admin_task_person(u.id))
+    from auth.users u where u.id in(select public.admin_task_member_ids())),'[]'::jsonb);
+end$$;
+
+create or replace function public.admin_task_link_search(p_query text default '',p_exclude uuid default null)returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare term text:=btrim(coalesce(p_query,''));
+begin
+  if not coalesce(public.is_superadmin(),false) then raise exception 'Task access denied' using errcode='42501'; end if;
+  if length(term)>100 then raise exception 'Search is too long' using errcode='22023'; end if;
+  return jsonb_build_object(
+    'orders',coalesce((select jsonb_agg(x) from(select jsonb_build_object('id',o.id,'label','ORD-'||upper(left(o.id::text,8))||' · '||o.product_name) x from public.orders o
+      where term='' or concat_ws(' ',o.id::text,o.product_name) ilike '%'||term||'%' order by o.created_at desc limit 8)q),'[]'::jsonb),
+    'manufacturers',coalesce((select jsonb_agg(x) from(select jsonb_build_object('id',m.user_id,'label',coalesce(nullif(m.factory_name,''),'Manufacturer')) x from public.manufacturer_profiles m
+      where term='' or coalesce(m.factory_name,'') ilike '%'||term||'%' order by m.factory_name limit 8)q),'[]'::jsonb),
+    'customers',coalesce((select jsonb_agg(x) from(select jsonb_build_object('id',p.id,'label',coalesce(nullif(btrim(p.full_name),''),p.email)) x from public.profiles p
+      where p.role='brand' and(term='' or concat_ws(' ',p.full_name,p.email) ilike '%'||term||'%') order by p.full_name nulls last limit 8)q),'[]'::jsonb),
+    'tasks',coalesce((select jsonb_agg(x) from(select jsonb_build_object('id',t.id,'label',public.admin_task_reference(t.number)||' · '||t.title,'status',t.status) x from public.admin_tasks t
+      where (p_exclude is null or t.id<>p_exclude) and t.status<>'cancelled' and(term='' or concat_ws(' ',public.admin_task_reference(t.number),t.title) ilike '%'||term||'%') order by t.number desc limit 8)q),'[]'::jsonb));
+end$$;
+
+create or replace function public.admin_task_board(p_view text default 'all',p_search text default '',p_assignee uuid default null,p_priority text default 'all',p_status text default 'open',p_deadline text default 'any')
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare actor uuid:=auth.uid();term text:=btrim(coalesce(p_search,''));today date:=(now() at time zone 'utc')::date;
+begin
+  if not coalesce(public.is_superadmin(),false) then raise exception 'Task access denied' using errcode='42501'; end if;
+  if p_view is null or p_view not in('all','mine') or p_priority is null or p_priority not in('all','low','medium','high','urgent')
+     or p_status is null or p_status not in('open','all','todo','in_progress','in_review','on_hold','done','cancelled')
+     or p_deadline is null or p_deadline not in('any','overdue','week','none') or length(term)>100 then
+    raise exception 'Invalid task filter' using errcode='22023';
+  end if;
+  return (
+    with scoped as materialized(
+      select t.* from public.admin_tasks t
+      where p_view='all' or exists(select 1 from public.admin_task_assignees a where a.task_id=t.id and a.user_id=actor)
+    ),
+    filtered as(
+      select * from scoped t
+      where (p_status='all' or (p_status='open' and t.status not in('done','cancelled')) or t.status=p_status)
+        and (p_priority='all' or t.priority=p_priority)
+        and (p_assignee is null or exists(select 1 from public.admin_task_assignees a where a.task_id=t.id and a.user_id=p_assignee))
+        and (p_deadline='any' or (p_deadline='overdue' and t.due_on<today) or (p_deadline='week' and t.due_on between today and today+6) or (p_deadline='none' and t.due_on is null))
+        and (term='' or concat_ws(' ',public.admin_task_reference(t.number),t.title,t.description,t.order_id::text) ilike '%'||term||'%')
+    )
+    select jsonb_build_object(
+      'today',today,
+      'counts',jsonb_build_object(
+        'overdue',(select count(*) from scoped where status not in('done','cancelled') and due_on<today),
+        'dueSoon',(select count(*) from scoped where status not in('done','cancelled') and due_on between today and today+6),
+        'outstanding',(select count(*) from scoped where status not in('done','cancelled')),
+        'completed30',(select count(*) from scoped where status='done' and completed_at>=now()-interval '30 days')),
+      'rows',coalesce((select jsonb_agg(r) from(
+        select jsonb_build_object('id',t.id,'number',t.number,'reference',public.admin_task_reference(t.number),'title',t.title,'status',t.status,'priority',t.priority,
+          'startOn',t.start_on,'dueOn',t.due_on,'completedAt',t.completed_at,'updatedAt',t.updated_at,'links',public.admin_task_links(t),
+          'blocked',public.admin_task_blocked(t.id),
+          'waitingOn',(select jsonb_agg(public.admin_task_reference(p.number)) from public.admin_task_dependencies d join public.admin_tasks p on p.id=d.depends_on_id where d.task_id=t.id and p.status not in('done','cancelled')),
+          'assignees',coalesce((select jsonb_agg(jsonb_build_object('id',a.user_id,'name',public.admin_task_person(a.user_id)) order by a.created_at) from public.admin_task_assignees a where a.task_id=t.id),'[]'::jsonb)) r
+        from filtered t
+        order by t.due_on is null, t.due_on, case t.priority when 'urgent' then 0 when 'high' then 1 when 'medium' then 2 else 3 end, t.number desc
+        limit 200)q),'[]'::jsonb))
+  );
+end$$;
+
+create or replace function public.admin_task_detail(p_task uuid)returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare t public.admin_tasks;
+begin
+  if not coalesce(public.is_superadmin(),false) then raise exception 'Task access denied' using errcode='42501'; end if;
+  select * into t from public.admin_tasks where id=p_task;
+  if t.id is null then raise exception 'Task not found' using errcode='P0002'; end if;
+  return jsonb_build_object('id',t.id,'number',t.number,'reference',public.admin_task_reference(t.number),'title',t.title,'description',t.description,'status',t.status,'priority',t.priority,
+    'startOn',t.start_on,'dueOn',t.due_on,'completedAt',t.completed_at,'revision',t.revision,'createdAt',t.created_at,'updatedAt',t.updated_at,
+    'createdBy',public.admin_task_person(t.created_by),'links',public.admin_task_links(t),'blocked',public.admin_task_blocked(t.id),
+    'assignees',coalesce((select jsonb_agg(jsonb_build_object('id',a.user_id,'name',public.admin_task_person(a.user_id)) order by a.created_at) from public.admin_task_assignees a where a.task_id=t.id),'[]'::jsonb),
+    'subtasks',coalesce((select jsonb_agg(jsonb_build_object('id',s.id,'title',s.title,'done',s.done) order by s.position,s.created_at) from public.admin_task_subtasks s where s.task_id=t.id),'[]'::jsonb),
+    'comments',coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'author',public.admin_task_person(c.author_id),'body',c.body,'createdAt',c.created_at) order by c.created_at) from public.admin_task_comments c where c.task_id=t.id),'[]'::jsonb),
+    'events',coalesce((select jsonb_agg(jsonb_build_object('id',e.id,'actor',public.admin_task_person(e.actor_id),'action',e.action,'detail',e.detail,'createdAt',e.created_at) order by e.created_at desc,e.id desc) from public.admin_task_events e where e.task_id=t.id),'[]'::jsonb),
+    'dependsOn',coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'reference',public.admin_task_reference(p.number),'title',p.title,'status',p.status) order by p.number) from public.admin_task_dependencies d join public.admin_tasks p on p.id=d.depends_on_id where d.task_id=t.id),'[]'::jsonb),
+    'blocks',coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'reference',public.admin_task_reference(c.number),'title',c.title,'status',c.status) order by c.number) from public.admin_task_dependencies d join public.admin_tasks c on c.id=d.task_id where d.depends_on_id=t.id),'[]'::jsonb));
+end$$;
+
+-- Create (p_task null) or update a task. p_revision must match for updates so concurrent edits are not overwritten.
+create or replace function public.admin_task_save(p_task uuid,p_revision integer,p_fields jsonb)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare actor uuid:=auth.uid();t public.admin_tasks;old public.admin_tasks;id_value uuid;item jsonb;position_value integer:=0;
+  assignees uuid[];prerequisites uuid[];next_status text;old_assignees uuid[];
+begin
+  if not coalesce(public.is_superadmin(),false) then raise exception 'Task access denied' using errcode='42501'; end if;
+  if p_fields is null or jsonb_typeof(p_fields)<>'object' then raise exception 'Invalid task' using errcode='22023'; end if;
+  select coalesce(array_agg(distinct x::uuid),'{}') into assignees from jsonb_array_elements_text(coalesce(p_fields->'assignees','[]'::jsonb)) x;
+  select coalesce(array_agg(distinct x::uuid),'{}') into prerequisites from jsonb_array_elements_text(coalesce(p_fields->'dependsOn','[]'::jsonb)) x;
+  if exists(select 1 from unnest(assignees) a where a not in(select public.admin_task_member_ids())) then raise exception 'Assignees must be Ceriga super admin team members' using errcode='22023'; end if;
+  if nullif(p_fields->>'orderId','') is not null and not exists(select 1 from public.orders where id=(p_fields->>'orderId')::uuid) then raise exception 'Linked order not found' using errcode='22023'; end if;
+  if nullif(p_fields->>'manufacturerId','') is not null and not exists(select 1 from public.manufacturer_profiles where user_id=(p_fields->>'manufacturerId')::uuid) then raise exception 'Linked manufacturer not found' using errcode='22023'; end if;
+  if nullif(p_fields->>'customerId','') is not null and not exists(select 1 from public.profiles where id=(p_fields->>'customerId')::uuid) then raise exception 'Linked customer not found' using errcode='22023'; end if;
+  next_status:=coalesce(nullif(p_fields->>'status',''),'todo');
+
+  if p_task is null then
+    insert into public.admin_tasks(title,description,status,priority,start_on,due_on,order_id,manufacturer_id,customer_id,created_by,completed_at)
+    values(btrim(p_fields->>'title'),coalesce(p_fields->>'description',''),next_status,coalesce(nullif(p_fields->>'priority',''),'medium'),
+      nullif(p_fields->>'startOn','')::date,nullif(p_fields->>'dueOn','')::date,nullif(p_fields->>'orderId','')::uuid,nullif(p_fields->>'manufacturerId','')::uuid,
+      nullif(p_fields->>'customerId','')::uuid,actor,case when next_status='done' then now() end)
+    returning * into t;
+    insert into public.admin_task_events(task_id,actor_id,action) values(t.id,actor,'created');
+    for item in select * from jsonb_array_elements(coalesce(p_fields->'subtasks','[]'::jsonb)) loop
+      if length(btrim(item#>>'{}'))>0 then insert into public.admin_task_subtasks(task_id,title,position) values(t.id,btrim(item#>>'{}'),position_value); position_value:=position_value+1; end if;
+    end loop;
+  else
+    select * into old from public.admin_tasks where id=p_task for update;
+    if old.id is null then raise exception 'Task not found' using errcode='P0002'; end if;
+    if p_revision is distinct from old.revision then raise exception 'This task was changed by someone else. Reload it and try again.' using errcode='40001'; end if;
+    update public.admin_tasks set title=btrim(p_fields->>'title'),description=coalesce(p_fields->>'description',''),status=next_status,
+      priority=coalesce(nullif(p_fields->>'priority',''),'medium'),start_on=nullif(p_fields->>'startOn','')::date,due_on=nullif(p_fields->>'dueOn','')::date,
+      order_id=nullif(p_fields->>'orderId','')::uuid,manufacturer_id=nullif(p_fields->>'manufacturerId','')::uuid,customer_id=nullif(p_fields->>'customerId','')::uuid,
+      completed_at=case when next_status='done' then coalesce(old.completed_at,now()) end,revision=old.revision+1,updated_at=now()
+    where id=p_task returning * into t;
+    if old.status<>t.status then insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'status_changed',jsonb_build_object('from',old.status,'to',t.status)); end if;
+    if old.title<>t.title or old.description<>t.description or old.priority<>t.priority or old.start_on is distinct from t.start_on or old.due_on is distinct from t.due_on
+       or old.order_id is distinct from t.order_id or old.manufacturer_id is distinct from t.manufacturer_id or old.customer_id is distinct from t.customer_id then
+      insert into public.admin_task_events(task_id,actor_id,action) values(t.id,actor,'updated');
+    end if;
+  end if;
+
+  select coalesce(array_agg(user_id order by user_id),'{}') into old_assignees from public.admin_task_assignees where task_id=t.id;
+  delete from public.admin_task_assignees where task_id=t.id and not(user_id=any(assignees));
+  insert into public.admin_task_assignees(task_id,user_id) select t.id,a from unnest(assignees) a on conflict do nothing;
+  if old_assignees is distinct from (select coalesce(array_agg(a order by a),'{}') from unnest(assignees) a) and cardinality(assignees)>0 then
+    insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'assigned',jsonb_build_object('names',(select jsonb_agg(public.admin_task_person(a)) from unnest(assignees) a)));
+  end if;
+
+  if t.id=any(prerequisites) then raise exception 'A task cannot wait on itself' using errcode='22023'; end if;
+  if exists(select 1 from unnest(prerequisites) p where not exists(select 1 from public.admin_tasks where id=p)) then raise exception 'Prerequisite task not found' using errcode='22023'; end if;
+  -- Refuse cycles: none of the prerequisites may (transitively) wait on this task.
+  if exists(with recursive chain(id) as(select unnest(prerequisites) union select d.depends_on_id from public.admin_task_dependencies d join chain c on d.task_id=c.id where d.task_id<>t.id) select 1 from chain where id=t.id) then
+    raise exception 'These prerequisites would create a circular dependency' using errcode='22023';
+  end if;
+  delete from public.admin_task_dependencies where task_id=t.id and not(depends_on_id=any(prerequisites));
+  insert into public.admin_task_dependencies(task_id,depends_on_id) select t.id,p from unnest(prerequisites) p on conflict do nothing;
+  if t.status='done' and public.admin_task_blocked(t.id) then raise exception 'Complete the prerequisite tasks before marking this task done' using errcode='22023'; end if;
+
+  return jsonb_build_object('id',t.id,'revision',t.revision,'reference',public.admin_task_reference(t.number));
+end$$;
+
+-- Quick actions from the task page: comment, subtasks and status.
+create or replace function public.admin_task_action(p_task uuid,p_action text,p_payload jsonb default '{}'::jsonb)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare actor uuid:=auth.uid();t public.admin_tasks;s public.admin_task_subtasks;next_status text;
+begin
+  if not coalesce(public.is_superadmin(),false) then raise exception 'Task access denied' using errcode='42501'; end if;
+  select * into t from public.admin_tasks where id=p_task for update;
+  if t.id is null then raise exception 'Task not found' using errcode='P0002'; end if;
+  if p_action='comment' then
+    if length(btrim(coalesce(p_payload->>'body','')))=0 then raise exception 'Write a comment first' using errcode='22023'; end if;
+    insert into public.admin_task_comments(task_id,author_id,body) values(t.id,actor,btrim(p_payload->>'body'));
+  elsif p_action='add_subtask' then
+    insert into public.admin_task_subtasks(task_id,title,position) values(t.id,btrim(coalesce(p_payload->>'title','')),(select coalesce(max(position)+1,0) from public.admin_task_subtasks where task_id=t.id));
+    insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'subtask_added',jsonb_build_object('title',btrim(p_payload->>'title')));
+  elsif p_action='toggle_subtask' then
+    update public.admin_task_subtasks set done=coalesce((p_payload->>'done')::boolean,not done),completed_at=case when coalesce((p_payload->>'done')::boolean,not done) then now() end
+    where id=(p_payload->>'id')::uuid and task_id=t.id returning * into s;
+    if s.id is null then raise exception 'Subtask not found' using errcode='P0002'; end if;
+    insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,case when s.done then 'subtask_completed' else 'subtask_reopened' end,jsonb_build_object('title',s.title));
+  elsif p_action='remove_subtask' then
+    delete from public.admin_task_subtasks where id=(p_payload->>'id')::uuid and task_id=t.id returning * into s;
+    if s.id is null then raise exception 'Subtask not found' using errcode='P0002'; end if;
+    insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'subtask_removed',jsonb_build_object('title',s.title));
+  elsif p_action='set_status' then
+    next_status:=p_payload->>'status';
+    if next_status is null or next_status not in('todo','in_progress','in_review','on_hold','done','cancelled') then raise exception 'Invalid status' using errcode='22023'; end if;
+    if next_status='done' and public.admin_task_blocked(t.id) then raise exception 'Complete the prerequisite tasks before marking this task done' using errcode='22023'; end if;
+    if next_status<>t.status then
+      update public.admin_tasks set status=next_status,completed_at=case when next_status='done' then now() end,revision=revision+1,updated_at=now() where id=t.id;
+      insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'status_changed',jsonb_build_object('from',t.status,'to',next_status));
+    end if;
+  else
+    raise exception 'Invalid task action' using errcode='22023';
+  end if;
+  update public.admin_tasks set updated_at=now() where id=t.id and p_action<>'set_status';
+  return public.admin_task_detail(t.id);
+end$$;
+
+revoke all on function public.admin_task_members(),public.admin_task_link_search(text,uuid),public.admin_task_board(text,text,uuid,text,text,text),
+  public.admin_task_detail(uuid),public.admin_task_save(uuid,integer,jsonb),public.admin_task_action(uuid,text,jsonb) from public,anon;
+grant execute on function public.admin_task_members(),public.admin_task_link_search(text,uuid),public.admin_task_board(text,text,uuid,text,text,text),
+  public.admin_task_detail(uuid),public.admin_task_save(uuid,integer,jsonb),public.admin_task_action(uuid,text,jsonb) to authenticated;
+
+-- Row level security and the superadmin_full_access policy for the new tables (direct table access is super admin only).
+select public.apply_superadmin_access();
+revoke all on function public.apply_superadmin_access()from public,anon,authenticated;
+
+notify pgrst,'reload schema';
+commit;
+
+-- Superadmin tasks, second pass: file attachments, repeating tasks and email reminders.
+-- * Attachments live in the private "task-attachments" bucket; only allowlisted super admins can read, add or remove them.
+-- * A repeating task creates its next occurrence (dates shifted, assignees and checklist copied, ticks cleared) when it is
+--   marked done.
+-- * Reminders are queued hourly by pg_cron (admin_task_reminders_dispatch) and delivered by the "task-reminders" Edge
+--   Function, which proves itself with a secret kept in Supabase Vault. One email per assignee, task, kind and deadline.
+--   For another project, update platform_settings.task_reminders_endpoint to that project's function URL.
+-- Additive and repeatable; existing tasks are unchanged (no repeat, no reminders).
+begin;
+
+alter table public.admin_tasks add column if not exists repeat_unit text;
+alter table public.admin_tasks add column if not exists repeat_every integer not null default 1;
+alter table public.admin_tasks add column if not exists next_task_id uuid references public.admin_tasks(id) on delete set null;
+alter table public.admin_tasks add column if not exists remind_before_days integer;
+alter table public.admin_tasks add column if not exists remind_overdue boolean not null default false;
+alter table public.admin_tasks drop constraint if exists admin_tasks_repeat_check;
+alter table public.admin_tasks add constraint admin_tasks_repeat_check check((repeat_unit is null or repeat_unit in('day','week','month')) and repeat_every between 1 and 365);
+alter table public.admin_tasks drop constraint if exists admin_tasks_reminder_check;
+alter table public.admin_tasks add constraint admin_tasks_reminder_check check(remind_before_days is null or remind_before_days between 0 and 30);
+create unique index if not exists admin_tasks_next_idx on public.admin_tasks(next_task_id) where next_task_id is not null;
+
+create table if not exists public.admin_task_attachments(
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.admin_tasks(id) on delete cascade,
+  storage_path text not null unique,
+  file_name text not null check(length(btrim(file_name)) between 1 and 255),
+  mime_type text not null default 'application/octet-stream',
+  size_bytes bigint not null default 0 check(size_bytes between 0 and 10485760),
+  uploaded_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists admin_task_attachments_task_idx on public.admin_task_attachments(task_id,created_at);
+
+create table if not exists public.admin_task_reminders(
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.admin_tasks(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  email text not null,
+  kind text not null check(kind in('due_soon','overdue')),
+  due_on date not null,
+  status text not null default 'pending' check(status in('pending','sending','sent','failed')),
+  attempts integer not null default 0,
+  error text,
+  sent_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique(task_id,user_id,kind,due_on)
+);
+create index if not exists admin_task_reminders_status_idx on public.admin_task_reminders(status,created_at);
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('task-attachments','task-attachments',false,10485760,array['image/jpeg','image/png','image/webp','image/gif','application/pdf','text/plain','text/csv',
+  'application/zip','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+on conflict(id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+drop policy if exists task_attachments_superadmin on storage.objects;
+create policy task_attachments_superadmin on storage.objects for all to authenticated
+  using(bucket_id='task-attachments' and public.is_superadmin()) with check(bucket_id='task-attachments' and public.is_superadmin());
+
+insert into public.platform_settings(key,value) values('task_reminders_endpoint',to_jsonb('https://yzpahvwywvalegsztnif.supabase.co/functions/v1/task-reminders'::text))
+on conflict(key) do nothing;
+
+-- Shared secret between pg_cron and the Edge Function, kept in Vault (created once; never stored in code).
+do $vault$
+begin
+  if to_regclass('vault.secrets') is not null and to_regproc('vault.create_secret') is not null then
+    if not exists(select 1 from vault.secrets where name='task_reminders_secret') then
+      perform vault.create_secret(replace(gen_random_uuid()::text||gen_random_uuid()::text,'-',''),'task_reminders_secret','Authorises pg_cron to trigger the task-reminders Edge Function');
+    end if;
+  end if;
+end$vault$;
+
+create or replace function public.admin_task_reminder_secret_ok(p_secret text)returns boolean language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare expected text;
+begin
+  if to_regclass('vault.decrypted_secrets') is null then return false; end if;
+  execute 'select decrypted_secret from vault.decrypted_secrets where name=$1 limit 1' into expected using 'task_reminders_secret';
+  return expected is not null and p_secret is not null and length(p_secret)>=32 and p_secret=expected;
+end$$;
+revoke all on function public.admin_task_reminder_secret_ok(text)from public,anon,authenticated;
+
+-- Create the next occurrence of a completed repeating task (once).
+create or replace function public.admin_task_spawn_next(p_task uuid,p_actor uuid)returns uuid language plpgsql security definer set search_path=pg_catalog,public as $$
+declare t public.admin_tasks;nt public.admin_tasks;step interval;
+begin
+  select * into t from public.admin_tasks where id=p_task for update;
+  if t.id is null or t.status<>'done' or t.repeat_unit is null or t.due_on is null or t.next_task_id is not null then return null; end if;
+  step:=case t.repeat_unit when 'day' then make_interval(days=>t.repeat_every) when 'week' then make_interval(weeks=>t.repeat_every) else make_interval(months=>t.repeat_every) end;
+  insert into public.admin_tasks(title,description,status,priority,start_on,due_on,order_id,manufacturer_id,customer_id,created_by,repeat_unit,repeat_every,remind_before_days,remind_overdue)
+  values(t.title,t.description,'todo',t.priority,(t.start_on+step)::date,(t.due_on+step)::date,t.order_id,t.manufacturer_id,t.customer_id,p_actor,t.repeat_unit,t.repeat_every,t.remind_before_days,t.remind_overdue)
+  returning * into nt;
+  insert into public.admin_task_assignees(task_id,user_id) select nt.id,a.user_id from public.admin_task_assignees a where a.task_id=t.id;
+  insert into public.admin_task_subtasks(task_id,title,position) select nt.id,s.title,s.position from public.admin_task_subtasks s where s.task_id=t.id;
+  update public.admin_tasks set next_task_id=nt.id where id=t.id;
+  insert into public.admin_task_events(task_id,actor_id,action,detail) values
+    (nt.id,p_actor,'created',jsonb_build_object('repeatOf',public.admin_task_reference(t.number))),
+    (t.id,p_actor,'repeated',jsonb_build_object('next',public.admin_task_reference(nt.number)));
+  return nt.id;
+end$$;
+revoke all on function public.admin_task_spawn_next(uuid,uuid)from public,anon,authenticated;
+
+create or replace function public.admin_task_detail(p_task uuid)returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare t public.admin_tasks;
+begin
+  if not coalesce(public.is_superadmin(),false) then raise exception 'Task access denied' using errcode='42501'; end if;
+  select * into t from public.admin_tasks where id=p_task;
+  if t.id is null then raise exception 'Task not found' using errcode='P0002'; end if;
+  return jsonb_build_object('id',t.id,'number',t.number,'reference',public.admin_task_reference(t.number),'title',t.title,'description',t.description,'status',t.status,'priority',t.priority,
+    'startOn',t.start_on,'dueOn',t.due_on,'completedAt',t.completed_at,'revision',t.revision,'createdAt',t.created_at,'updatedAt',t.updated_at,
+    'createdBy',public.admin_task_person(t.created_by),'links',public.admin_task_links(t),'blocked',public.admin_task_blocked(t.id),
+    'repeatUnit',t.repeat_unit,'repeatEvery',t.repeat_every,'remindBeforeDays',t.remind_before_days,'remindOverdue',t.remind_overdue,
+    'nextTask',(select jsonb_build_object('id',n.id,'reference',public.admin_task_reference(n.number)) from public.admin_tasks n where n.id=t.next_task_id),
+    'assignees',coalesce((select jsonb_agg(jsonb_build_object('id',a.user_id,'name',public.admin_task_person(a.user_id)) order by a.created_at) from public.admin_task_assignees a where a.task_id=t.id),'[]'::jsonb),
+    'subtasks',coalesce((select jsonb_agg(jsonb_build_object('id',s.id,'title',s.title,'done',s.done) order by s.position,s.created_at) from public.admin_task_subtasks s where s.task_id=t.id),'[]'::jsonb),
+    'attachments',coalesce((select jsonb_agg(jsonb_build_object('id',f.id,'path',f.storage_path,'name',f.file_name,'mimeType',f.mime_type,'size',f.size_bytes,'uploadedBy',public.admin_task_person(f.uploaded_by),'createdAt',f.created_at) order by f.created_at) from public.admin_task_attachments f where f.task_id=t.id),'[]'::jsonb),
+    'reminders',coalesce((select jsonb_agg(x) from(select jsonb_build_object('kind',r.kind,'dueOn',r.due_on,'status',r.status,'recipient',public.admin_task_person(r.user_id),'sentAt',r.sent_at,'error',r.error) x
+      from public.admin_task_reminders r where r.task_id=t.id order by r.created_at desc limit 10)q),'[]'::jsonb),
+    'comments',coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'author',public.admin_task_person(c.author_id),'body',c.body,'createdAt',c.created_at) order by c.created_at) from public.admin_task_comments c where c.task_id=t.id),'[]'::jsonb),
+    'events',coalesce((select jsonb_agg(jsonb_build_object('id',e.id,'actor',public.admin_task_person(e.actor_id),'action',e.action,'detail',e.detail,'createdAt',e.created_at) order by e.created_at desc,e.id desc) from public.admin_task_events e where e.task_id=t.id),'[]'::jsonb),
+    'dependsOn',coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'reference',public.admin_task_reference(p.number),'title',p.title,'status',p.status) order by p.number) from public.admin_task_dependencies d join public.admin_tasks p on p.id=d.depends_on_id where d.task_id=t.id),'[]'::jsonb),
+    'blocks',coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'reference',public.admin_task_reference(c.number),'title',c.title,'status',c.status) order by c.number) from public.admin_task_dependencies d join public.admin_tasks c on c.id=d.task_id where d.depends_on_id=t.id),'[]'::jsonb));
+end$$;
+
+-- Same contract as before, plus repeatUnit / repeatEvery / remindBeforeDays / remindOverdue.
+create or replace function public.admin_task_save(p_task uuid,p_revision integer,p_fields jsonb)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare actor uuid:=auth.uid();t public.admin_tasks;old public.admin_tasks;item jsonb;position_value integer:=0;
+  assignees uuid[];prerequisites uuid[];next_status text;old_assignees uuid[];repeat_value text;repeat_count integer;remind_days integer;remind_late boolean;
+begin
+  if not coalesce(public.is_superadmin(),false) then raise exception 'Task access denied' using errcode='42501'; end if;
+  if p_fields is null or jsonb_typeof(p_fields)<>'object' then raise exception 'Invalid task' using errcode='22023'; end if;
+  select coalesce(array_agg(distinct x::uuid),'{}') into assignees from jsonb_array_elements_text(coalesce(p_fields->'assignees','[]'::jsonb)) x;
+  select coalesce(array_agg(distinct x::uuid),'{}') into prerequisites from jsonb_array_elements_text(coalesce(p_fields->'dependsOn','[]'::jsonb)) x;
+  if exists(select 1 from unnest(assignees) a where a not in(select public.admin_task_member_ids())) then raise exception 'Assignees must be Ceriga super admin team members' using errcode='22023'; end if;
+  if nullif(p_fields->>'orderId','') is not null and not exists(select 1 from public.orders where id=(p_fields->>'orderId')::uuid) then raise exception 'Linked order not found' using errcode='22023'; end if;
+  if nullif(p_fields->>'manufacturerId','') is not null and not exists(select 1 from public.manufacturer_profiles where user_id=(p_fields->>'manufacturerId')::uuid) then raise exception 'Linked manufacturer not found' using errcode='22023'; end if;
+  if nullif(p_fields->>'customerId','') is not null and not exists(select 1 from public.profiles where id=(p_fields->>'customerId')::uuid) then raise exception 'Linked customer not found' using errcode='22023'; end if;
+  next_status:=coalesce(nullif(p_fields->>'status',''),'todo');
+  repeat_value:=nullif(p_fields->>'repeatUnit','');
+  repeat_count:=coalesce(nullif(p_fields->>'repeatEvery','')::integer,1);
+  remind_days:=nullif(p_fields->>'remindBeforeDays','')::integer;
+  remind_late:=coalesce((p_fields->>'remindOverdue')::boolean,false);
+  if repeat_value is not null and nullif(p_fields->>'dueOn','') is null then raise exception 'Set a deadline for a repeating task' using errcode='22023'; end if;
+  if (remind_days is not null or remind_late) and nullif(p_fields->>'dueOn','') is null then raise exception 'Set a deadline to send reminders' using errcode='22023'; end if;
+
+  if p_task is null then
+    insert into public.admin_tasks(title,description,status,priority,start_on,due_on,order_id,manufacturer_id,customer_id,created_by,completed_at,repeat_unit,repeat_every,remind_before_days,remind_overdue)
+    values(btrim(p_fields->>'title'),coalesce(p_fields->>'description',''),next_status,coalesce(nullif(p_fields->>'priority',''),'medium'),
+      nullif(p_fields->>'startOn','')::date,nullif(p_fields->>'dueOn','')::date,nullif(p_fields->>'orderId','')::uuid,nullif(p_fields->>'manufacturerId','')::uuid,
+      nullif(p_fields->>'customerId','')::uuid,actor,case when next_status='done' then now() end,repeat_value,repeat_count,remind_days,remind_late)
+    returning * into t;
+    insert into public.admin_task_events(task_id,actor_id,action) values(t.id,actor,'created');
+    for item in select * from jsonb_array_elements(coalesce(p_fields->'subtasks','[]'::jsonb)) loop
+      if length(btrim(item#>>'{}'))>0 then insert into public.admin_task_subtasks(task_id,title,position) values(t.id,btrim(item#>>'{}'),position_value); position_value:=position_value+1; end if;
+    end loop;
+  else
+    select * into old from public.admin_tasks where id=p_task for update;
+    if old.id is null then raise exception 'Task not found' using errcode='P0002'; end if;
+    if p_revision is distinct from old.revision then raise exception 'This task was changed by someone else. Reload it and try again.' using errcode='40001'; end if;
+    update public.admin_tasks set title=btrim(p_fields->>'title'),description=coalesce(p_fields->>'description',''),status=next_status,
+      priority=coalesce(nullif(p_fields->>'priority',''),'medium'),start_on=nullif(p_fields->>'startOn','')::date,due_on=nullif(p_fields->>'dueOn','')::date,
+      order_id=nullif(p_fields->>'orderId','')::uuid,manufacturer_id=nullif(p_fields->>'manufacturerId','')::uuid,customer_id=nullif(p_fields->>'customerId','')::uuid,
+      completed_at=case when next_status='done' then coalesce(old.completed_at,now()) end,revision=old.revision+1,updated_at=now(),
+      repeat_unit=repeat_value,repeat_every=repeat_count,remind_before_days=remind_days,remind_overdue=remind_late
+    where id=p_task returning * into t;
+    if old.status<>t.status then insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'status_changed',jsonb_build_object('from',old.status,'to',t.status)); end if;
+    if old.title<>t.title or old.description<>t.description or old.priority<>t.priority or old.start_on is distinct from t.start_on or old.due_on is distinct from t.due_on
+       or old.order_id is distinct from t.order_id or old.manufacturer_id is distinct from t.manufacturer_id or old.customer_id is distinct from t.customer_id
+       or old.repeat_unit is distinct from t.repeat_unit or old.repeat_every<>t.repeat_every or old.remind_before_days is distinct from t.remind_before_days or old.remind_overdue<>t.remind_overdue then
+      insert into public.admin_task_events(task_id,actor_id,action) values(t.id,actor,'updated');
+    end if;
+  end if;
+
+  select coalesce(array_agg(user_id order by user_id),'{}') into old_assignees from public.admin_task_assignees where task_id=t.id;
+  delete from public.admin_task_assignees where task_id=t.id and not(user_id=any(assignees));
+  insert into public.admin_task_assignees(task_id,user_id) select t.id,a from unnest(assignees) a on conflict do nothing;
+  if old_assignees is distinct from (select coalesce(array_agg(a order by a),'{}') from unnest(assignees) a) and cardinality(assignees)>0 then
+    insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'assigned',jsonb_build_object('names',(select jsonb_agg(public.admin_task_person(a)) from unnest(assignees) a)));
+  end if;
+
+  if t.id=any(prerequisites) then raise exception 'A task cannot wait on itself' using errcode='22023'; end if;
+  if exists(select 1 from unnest(prerequisites) p where not exists(select 1 from public.admin_tasks where id=p)) then raise exception 'Prerequisite task not found' using errcode='22023'; end if;
+  if exists(with recursive chain(id) as(select unnest(prerequisites) union select d.depends_on_id from public.admin_task_dependencies d join chain c on d.task_id=c.id where d.task_id<>t.id) select 1 from chain where id=t.id) then
+    raise exception 'These prerequisites would create a circular dependency' using errcode='22023';
+  end if;
+  delete from public.admin_task_dependencies where task_id=t.id and not(depends_on_id=any(prerequisites));
+  insert into public.admin_task_dependencies(task_id,depends_on_id) select t.id,p from unnest(prerequisites) p on conflict do nothing;
+  if t.status='done' and public.admin_task_blocked(t.id) then raise exception 'Complete the prerequisite tasks before marking this task done' using errcode='22023'; end if;
+  perform public.admin_task_spawn_next(t.id,actor);
+
+  return jsonb_build_object('id',t.id,'revision',(select revision from public.admin_tasks where id=t.id),'reference',public.admin_task_reference(t.number));
+end$$;
+
+-- Quick actions, plus add_attachment / remove_attachment.
+create or replace function public.admin_task_action(p_task uuid,p_action text,p_payload jsonb default '{}'::jsonb)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare actor uuid:=auth.uid();t public.admin_tasks;s public.admin_task_subtasks;f public.admin_task_attachments;next_status text;object_size bigint;object_type text;
+begin
+  if not coalesce(public.is_superadmin(),false) then raise exception 'Task access denied' using errcode='42501'; end if;
+  select * into t from public.admin_tasks where id=p_task for update;
+  if t.id is null then raise exception 'Task not found' using errcode='P0002'; end if;
+  if p_action='comment' then
+    if length(btrim(coalesce(p_payload->>'body','')))=0 then raise exception 'Write a comment first' using errcode='22023'; end if;
+    insert into public.admin_task_comments(task_id,author_id,body) values(t.id,actor,btrim(p_payload->>'body'));
+  elsif p_action='add_subtask' then
+    insert into public.admin_task_subtasks(task_id,title,position) values(t.id,btrim(coalesce(p_payload->>'title','')),(select coalesce(max(position)+1,0) from public.admin_task_subtasks where task_id=t.id));
+    insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'subtask_added',jsonb_build_object('title',btrim(p_payload->>'title')));
+  elsif p_action='toggle_subtask' then
+    update public.admin_task_subtasks set done=coalesce((p_payload->>'done')::boolean,not done),completed_at=case when coalesce((p_payload->>'done')::boolean,not done) then now() end
+    where id=(p_payload->>'id')::uuid and task_id=t.id returning * into s;
+    if s.id is null then raise exception 'Subtask not found' using errcode='P0002'; end if;
+    insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,case when s.done then 'subtask_completed' else 'subtask_reopened' end,jsonb_build_object('title',s.title));
+  elsif p_action='remove_subtask' then
+    delete from public.admin_task_subtasks where id=(p_payload->>'id')::uuid and task_id=t.id returning * into s;
+    if s.id is null then raise exception 'Subtask not found' using errcode='P0002'; end if;
+    insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'subtask_removed',jsonb_build_object('title',s.title));
+  elsif p_action='add_attachment' then
+    if coalesce(p_payload->>'path','') not like t.id::text||'/%' or position('..' in p_payload->>'path')>0 then raise exception 'Invalid attachment path' using errcode='22023'; end if;
+    select coalesce((o.metadata->>'size')::bigint,0),coalesce(o.metadata->>'mimetype','application/octet-stream') into object_size,object_type
+      from storage.objects o where o.bucket_id='task-attachments' and o.name=p_payload->>'path';
+    if not found then raise exception 'Upload the file before attaching it' using errcode='22023'; end if;
+    insert into public.admin_task_attachments(task_id,storage_path,file_name,mime_type,size_bytes,uploaded_by)
+    values(t.id,p_payload->>'path',left(btrim(coalesce(nullif(p_payload->>'name',''),split_part(p_payload->>'path','/',2))),255),object_type,object_size,actor)
+    on conflict(storage_path) do nothing;
+    insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'attachment_added',jsonb_build_object('title',left(coalesce(p_payload->>'name',''),255)));
+  elsif p_action='remove_attachment' then
+    delete from public.admin_task_attachments where id=(p_payload->>'id')::uuid and task_id=t.id returning * into f;
+    if f.id is null then raise exception 'Attachment not found' using errcode='P0002'; end if;
+    insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'attachment_removed',jsonb_build_object('title',f.file_name));
+  elsif p_action='set_status' then
+    next_status:=p_payload->>'status';
+    if next_status is null or next_status not in('todo','in_progress','in_review','on_hold','done','cancelled') then raise exception 'Invalid status' using errcode='22023'; end if;
+    if next_status='done' and public.admin_task_blocked(t.id) then raise exception 'Complete the prerequisite tasks before marking this task done' using errcode='22023'; end if;
+    if next_status<>t.status then
+      update public.admin_tasks set status=next_status,completed_at=case when next_status='done' then now() end,revision=revision+1,updated_at=now() where id=t.id;
+      insert into public.admin_task_events(task_id,actor_id,action,detail) values(t.id,actor,'status_changed',jsonb_build_object('from',t.status,'to',next_status));
+      perform public.admin_task_spawn_next(t.id,actor);
+    end if;
+  else
+    raise exception 'Invalid task action' using errcode='22023';
+  end if;
+  update public.admin_tasks set updated_at=now() where id=t.id and p_action<>'set_status';
+  return public.admin_task_detail(t.id);
+end$$;
+
+-- Queue one reminder per assignee, task, kind and deadline (UTC dates).
+create or replace function public.admin_task_queue_reminders()returns integer language plpgsql security definer set search_path=pg_catalog,public as $$
+declare today date:=(now() at time zone 'utc')::date;added integer;
+begin
+  insert into public.admin_task_reminders(task_id,user_id,email,kind,due_on)
+  select t.id,a.user_id,u.email,k.kind,t.due_on
+  from public.admin_tasks t
+  join public.admin_task_assignees a on a.task_id=t.id
+  join auth.users u on u.id=a.user_id and u.email is not null
+  cross join lateral(values('due_soon'),('overdue')) k(kind)
+  where t.status not in('done','cancelled') and t.due_on is not null and a.user_id in(select public.admin_task_member_ids())
+    and ((k.kind='due_soon' and t.remind_before_days is not null and t.due_on-t.remind_before_days<=today and t.due_on>=today)
+      or (k.kind='overdue' and t.remind_overdue and t.due_on<today))
+  on conflict do nothing;
+  get diagnostics added=row_count;
+  return added;
+end$$;
+revoke all on function public.admin_task_queue_reminders()from public,anon,authenticated;
+grant execute on function public.admin_task_queue_reminders()to service_role;
+
+-- Called by the Edge Function (service role): claim up to 50 reminders to send. Failed sends retry up to 3 attempts.
+create or replace function public.admin_task_reminders_claim(p_secret text)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare result jsonb;
+begin
+  if not public.admin_task_reminder_secret_ok(p_secret) then raise exception 'Reminder access denied' using errcode='42501'; end if;
+  perform public.admin_task_queue_reminders();
+  update public.admin_task_reminders set status='failed',error=coalesce(error,'Delivery was interrupted') where status='sending' and created_at<now()-interval '1 hour';
+  with picked as(
+      select id from public.admin_task_reminders where status='pending' or (status='failed' and attempts<3) order by created_at limit 50 for update skip locked),
+    claimed as(
+      update public.admin_task_reminders r set status='sending',attempts=r.attempts+1 from picked where r.id=picked.id returning r.*)
+  select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'email',c.email,'name',public.admin_task_person(c.user_id),'kind',c.kind,'dueOn',c.due_on,
+      'taskId',c.task_id,'reference',public.admin_task_reference(t.number),'title',t.title,'priority',t.priority)),'[]'::jsonb) into result
+    from claimed c join public.admin_tasks t on t.id=c.task_id;
+  return result;
+end$$;
+
+create or replace function public.admin_task_reminders_complete(p_secret text,p_results jsonb)returns integer language plpgsql security definer set search_path=pg_catalog,public as $$
+declare done_count integer;
+begin
+  if not public.admin_task_reminder_secret_ok(p_secret) then raise exception 'Reminder access denied' using errcode='42501'; end if;
+  if p_results is null or jsonb_typeof(p_results)<>'array' then raise exception 'Invalid reminder results' using errcode='22023'; end if;
+  with results as(select (x->>'id')::uuid id,coalesce((x->>'sent')::boolean,false) sent,left(x->>'error',500) error from jsonb_array_elements(p_results) x),
+    updated as(update public.admin_task_reminders r set status=case when s.sent then 'sent' else 'failed' end,error=case when s.sent then null else coalesce(s.error,'Email was not sent') end,
+      sent_at=case when s.sent then now() end from results s where r.id=s.id and r.status='sending' returning r.*),
+    logged as(insert into public.admin_task_events(task_id,action,detail)
+      select task_id,'reminder_sent',jsonb_build_object('kind',kind,'count',count(*)) from updated where status='sent' group by task_id,kind returning 1)
+  select count(*) into done_count from updated;
+  return done_count;
+end$$;
+revoke all on function public.admin_task_reminders_claim(text),public.admin_task_reminders_complete(text,jsonb) from public,anon,authenticated;
+grant execute on function public.admin_task_reminders_claim(text),public.admin_task_reminders_complete(text,jsonb) to service_role;
+
+-- pg_cron entry point: queue due reminders and, if any are waiting, call the Edge Function with the Vault secret.
+create or replace function public.admin_task_reminders_dispatch()returns bigint language plpgsql security definer set search_path=pg_catalog,public as $$
+declare endpoint text;secret text;request_id bigint;
+begin
+  perform public.admin_task_queue_reminders();
+  if not exists(select 1 from public.admin_task_reminders where status='pending' or (status='failed' and attempts<3)) then return null; end if;
+  select value#>>'{}' into endpoint from public.platform_settings where key='task_reminders_endpoint';
+  if endpoint is null or to_regclass('vault.decrypted_secrets') is null then return null; end if;
+  execute 'select decrypted_secret from vault.decrypted_secrets where name=$1 limit 1' into secret using 'task_reminders_secret';
+  if secret is null then return null; end if;
+  execute 'select net.http_post(url:=$1,headers:=$2,body:=$3,timeout_milliseconds:=15000)' into request_id
+    using endpoint,jsonb_build_object('Content-Type','application/json','x-reminder-secret',secret),'{}'::jsonb;
+  return request_id;
+end$$;
+revoke all on function public.admin_task_reminders_dispatch()from public,anon,authenticated;
+
+do $cron$
+begin
+  if to_regprocedure('cron.schedule(text,text,text)') is not null then
+    perform cron.schedule('ceriga-task-reminders','5 * * * *','select public.admin_task_reminders_dispatch();');
+  end if;
+end$cron$;
+
+select public.apply_superadmin_access();
+revoke all on function public.apply_superadmin_access()from public,anon,authenticated;
+
+notify pgrst,'reload schema';
+commit;
+
+-- Team & roles redesign: owners row and per-member recent activity.
+-- No new tables. Owners are the allowlisted super admin accounts (super admins only);
+-- activity reads the existing worker audit log (anyone allowed to view workers).
+
+create or replace function public.platform_team_owners()
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+        'user_id',u.id,
+        'name',coalesce(nullif(btrim(p.full_name),''),split_part(u.email,'@',1)),
+        'email',u.email,
+        'last_active_at',to_jsonb(u)->>'last_sign_in_at',
+        'is_you',u.id=auth.uid())
+      order by (u.id=auth.uid()) desc,lower(u.email))
+    from auth.users u
+    join public.superadmin_emails s on lower(s.email)=lower(u.email)
+    left join public.profiles p on p.id=u.id),'[]'::jsonb);
+end$$;
+revoke all on function public.platform_team_owners() from public,anon;
+grant execute on function public.platform_team_owners() to authenticated;
+
+create or replace function public.platform_worker_activity(p_user uuid)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+begin
+  if not public.platform_worker_can('workers.view') then raise exception 'Worker management access denied'; end if;
+  if p_user is null or not exists(select 1 from public.platform_workers where user_id=p_user) then raise exception 'Worker not found'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('action',x.action,'created_at',x.created_at,'actor_name',x.actor_name,'role_name',x.role_name) order by x.created_at desc)
+    from (
+      select a.action,a.created_at,
+        coalesce(nullif(btrim(p.full_name),''),nullif(split_part(p.email,'@',1),''),'Ceriga') actor_name,
+        r.name role_name
+      from public.platform_worker_audit a
+      left join public.profiles p on p.id=a.actor_id
+      left join public.platform_worker_roles r on r.id=case when coalesce(a.details->>'role_id','')~'^[0-9a-fA-F-]{36}$' then (a.details->>'role_id')::uuid end
+      where (a.subject_id=p_user and a.action in('change_role','suspend','reactivate','rename'))
+         or (a.actor_id=p_user and a.action='accept_invitation')
+      order by a.created_at desc
+      limit 15) x),'[]'::jsonb);
+end$$;
+revoke all on function public.platform_worker_activity(uuid) from public,anon;
+grant execute on function public.platform_worker_activity(uuid) to authenticated;
+
+
+-- 20261208050000_superadmin_message_inbox
+-- Messages redesign: conversation topic, linked order, assignee and "mark unread" for the
+-- super admin inbox, plus a details panel. No new tables; columns are added to
+-- admin_chat_threads. All three functions are super admin only.
+
+alter table public.admin_chat_threads add column if not exists topic text;
+alter table public.admin_chat_threads add column if not exists linked_order_id uuid references public.orders(id) on delete set null;
+alter table public.admin_chat_threads add column if not exists assigned_to uuid references auth.users(id) on delete set null;
+alter table public.admin_chat_threads add column if not exists assigned_at timestamptz;
+do $$ begin
+  if not exists(select 1 from pg_constraint where conname='admin_chat_threads_topic_len_chk') then
+    alter table public.admin_chat_threads add constraint admin_chat_threads_topic_len_chk check (topic is null or char_length(topic) between 1 and 120);
+  end if;
+end $$;
+create index if not exists admin_chat_threads_assigned_idx on public.admin_chat_threads(assigned_to, last_message_at desc) where assigned_to is not null;
+create index if not exists admin_chat_threads_linked_order_idx on public.admin_chat_threads(linked_order_id) where linked_order_id is not null;
+
+-- People a conversation can be assigned to: allowlisted super admins and active Ceriga team members.
+create or replace function public.admin_chat_assignees()
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('user_id',x.id,'name',x.name,'kind',x.kind,'is_you',x.id=auth.uid()) order by (x.id=auth.uid()) desc,lower(x.name))
+    from (
+      select u.id,coalesce(nullif(btrim(p.full_name),''),split_part(u.email,'@',1)) name,'owner' kind
+      from auth.users u join public.superadmin_emails s on lower(s.email)=lower(u.email)
+      left join public.profiles p on p.id=u.id
+      union
+      select w.user_id,coalesce(nullif(btrim(p.full_name),''),split_part(p.email,'@',1),'Team member'),'member'
+      from public.platform_workers w join public.profiles p on p.id=w.user_id
+      where w.status='active'
+        and not exists(select 1 from public.superadmin_emails s where lower(s.email)=lower(p.email))
+    ) x),'[]'::jsonb);
+end$$;
+revoke all on function public.admin_chat_assignees() from public,anon;
+grant execute on function public.admin_chat_assignees() to authenticated;
+
+create or replace function public.admin_chat_inbox_details(p_thread uuid)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare t public.admin_chat_threads%rowtype; result jsonb;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  select * into t from public.admin_chat_threads where id=p_thread;
+  if not found then raise exception 'Conversation not found'; end if;
+  select jsonb_build_object(
+    'thread_id',t.id,
+    'channel',t.channel,
+    'topic',t.topic,
+    'contact',case when t.channel='alibaba' then jsonb_build_object('name',coalesce(t.external_peer_name,t.subject),'company',null,'email',null,'phone',null)
+      else (select jsonb_build_object(
+        'name',coalesce(nullif(btrim(m.contact_name),''),nullif(btrim(p.full_name),''),m.factory_name,p.email),
+        'company',coalesce(nullif(btrim(m.factory_name),''),nullif(btrim(p.full_name),'')),
+        'email',coalesce(nullif(btrim(m.contact_email),''),p.email),
+        'phone',nullif(btrim(m.contact_phone),''))
+        from public.profiles p left join public.manufacturer_profiles m on m.user_id=p.id where p.id=t.participant_user_id) end,
+    'linked_order',(select jsonb_build_object('id',o.id,
+        'title',coalesce(nullif(btrim(o.product_name),''),nullif(btrim(o.garment_type),''),'Order'),
+        'status',coalesce(nullif(btrim(o.status_label),''),o.status),
+        'phase',case when o.production_released_at is null then 'quotation' else 'production' end)
+      from public.orders o where o.id=t.linked_order_id),
+    'assignee',(select jsonb_build_object('user_id',u.id,'name',coalesce(nullif(btrim(p.full_name),''),split_part(u.email,'@',1)))
+      from auth.users u left join public.profiles p on p.id=u.id where u.id=t.assigned_to),
+    'assigned_at',t.assigned_at,
+    'attachments',coalesce((select jsonb_agg(a.file order by a.created_at desc) from (
+        select f.value||jsonb_build_object('created_at',msg.created_at) file,msg.created_at
+        from public.admin_chat_messages msg cross join lateral jsonb_array_elements(case when jsonb_typeof(msg.attachments)='array' then msg.attachments else '[]'::jsonb end) f(value)
+        where msg.thread_id=t.id and msg.deleted_at is null
+        order by msg.created_at desc limit 20) a),'[]'::jsonb)
+  ) into result;
+  return result;
+end$$;
+revoke all on function public.admin_chat_inbox_details(uuid) from public,anon;
+grant execute on function public.admin_chat_inbox_details(uuid) to authenticated;
+
+create or replace function public.admin_chat_update_thread(p_thread uuid, p_action text, p_value text default null)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare t public.admin_chat_threads%rowtype; v text := nullif(btrim(coalesce(p_value,'')),''); target uuid;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  select * into t from public.admin_chat_threads where id=p_thread for update;
+  if not found then raise exception 'Conversation not found'; end if;
+  if p_action='mark_unread' then
+    update public.admin_chat_threads set unread_admin=greatest(unread_admin,1) where id=p_thread;
+  elsif p_action='topic' then
+    if char_length(coalesce(v,'')) > 120 then raise exception 'Subject must be 120 characters or fewer'; end if;
+    update public.admin_chat_threads set topic=v,updated_at=now() where id=p_thread;
+  elsif p_action='link_order' then
+    if v is null then
+      update public.admin_chat_threads set linked_order_id=null,updated_at=now() where id=p_thread;
+    else
+      if v !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' or t.channel<>'ceriga' or not public.chat_order_allowed(p_thread,v::uuid) then
+        raise exception 'Choose an order linked to this manufacturer';
+      end if;
+      update public.admin_chat_threads set linked_order_id=v::uuid,updated_at=now() where id=p_thread;
+    end if;
+  elsif p_action='assign' then
+    if v is null then
+      update public.admin_chat_threads set assigned_to=null,assigned_at=null,updated_at=now() where id=p_thread;
+    else
+      if v !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        or not exists(select 1 from jsonb_array_elements(public.admin_chat_assignees()) a where a->>'user_id'=v) then
+        raise exception 'Choose an active Ceriga team member';
+      end if;
+      target := v::uuid;
+      update public.admin_chat_threads set assigned_to=target,assigned_at=case when assigned_to is distinct from target then now() else assigned_at end,updated_at=now() where id=p_thread;
+    end if;
+  else
+    raise exception 'Unknown conversation action';
+  end if;
+  return public.admin_chat_inbox_details(p_thread);
+end$$;
+revoke all on function public.admin_chat_update_thread(uuid,text,text) from public,anon;
+grant execute on function public.admin_chat_update_thread(uuid,text,text) to authenticated;
+
+-- Figma Super Admin notification workspace; preserves existing notification records.
+begin;
+create table if not exists public.admin_notification_preferences(
+ user_id uuid primary key references auth.users(id) on delete cascade,
+ channels jsonb not null default '{}'::jsonb check(jsonb_typeof(channels)='object'),
+ updated_at timestamptz not null default now()
+);
+alter table public.admin_notification_preferences enable row level security;
+select public.apply_superadmin_access();
+create or replace function public.admin_notification_preferences_save(p_channels jsonb)returns jsonb
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare k text; v jsonb;
+begin
+ if auth.uid() is null or not public.is_superadmin() then raise exception 'Superadmin access required' using errcode='42501';end if;
+ if jsonb_typeof(p_channels)<>'object' or (select count(*) from jsonb_object_keys(p_channels))<>6 then raise exception 'Invalid notification preferences';end if;
+ foreach k in array array['orders','production','shipping','payments','messages','tasks']loop
+ v:=p_channels->k;
+ if v is null or jsonb_typeof(v)<>'object' or jsonb_typeof(v->'inApp')is distinct from 'boolean' or jsonb_typeof(v->'email')is distinct from 'boolean' or (select count(*)from jsonb_object_keys(v))<>2 then raise exception 'Invalid notification preferences';end if;
+ -- Category email dispatch is not configured. Do not promise delivery or accept an ineffective enabled control.
+ if (v->>'email')::boolean then raise exception 'Category email delivery is not configured';end if;
+ end loop;
+ insert into public.admin_notification_preferences(user_id,channels)values(auth.uid(),p_channels)
+ on conflict(user_id)do update set channels=excluded.channels,updated_at=now();
+ return p_channels;
+end $$;
+create or replace function public.admin_notification_workspace_filtered(p_limit integer default 50,p_sort text default 'newest',p_view text default 'all',p_category text default 'all',p_search text default '')returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare prefs jsonb; result jsonb;
+begin
+ if auth.uid() is null or not public.is_superadmin()then raise exception 'Superadmin access required' using errcode='42501';end if;
+ if p_limit not between 1 and 1000 or p_sort not in('newest','oldest') or p_view not in('all','unread','action') or p_category not in('all','orders','production','shipping','payments','messages','tasks') or length(p_search)>200 then raise exception 'Invalid notification query';end if;
+ select channels into prefs from public.admin_notification_preferences where user_id=auth.uid();
+ select jsonb_object_agg(k,coalesce(prefs->k,jsonb_build_object('inApp',true,'email',false)))into prefs
+ from unnest(array['orders','production','shipping','payments','messages','tasks'])k;
+ with source as(
+ select n.*,coalesce(n.order_id,substring(n.href from '/orders/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})')::uuid)oid,
+ substring(n.href from '/tasks/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})')::uuid tid,
+ case when n.href like '/superadmin/tasks%'then 'tasks'when n.category='shipping'then 'shipping'when n.category='message'then 'messages'
+ when n.title ~* '(payment|deposit)'then 'payments'when n.title ~* '(QC|quality|Production schedule|released to production)'then 'production'else 'orders'end category_key
+ from public.portal_notifications n where n.audience='superadmin'and(n.user_id is null or n.user_id=auth.uid())
+ ), enriched as(
+ select s.*,o.product_name,o.status order_status,
+ case when t.id is not null and t.status not in('done','cancelled')then 'openTask'
+ when o.id is not null and s.category_key='messages'and exists(select 1 from public.order_communication_requests r where r.order_id=o.id and r.status in('pending_review','customer_responded')and public.order_communication_factory_active(r.order_id,r.factory_id))then 'viewRequest'
+ when o.id is not null and s.category_key='production'and o.qc_status='pending_review'then 'reviewQc'
+ when o.id is not null and s.category='pricing'and o.factory_status='quoted'and o.offer_issued_at is null and o.status in('submitted','awaiting_payment')then 'reviewQuote'
+ when o.id is not null and s.category_key='orders'and o.status='submitted'and o.assigned_manufacturer_id is null then 'reviewOrder'else null end action_key
+ from source s left join public.orders o on o.id=s.oid left join public.admin_tasks t on t.id=s.tid
+ ), visible as(select * from enriched where coalesce((prefs->category_key->>'inApp')::boolean,true)), filtered as(select * from visible where(p_view<>'unread'or not read)and(p_view<>'action'or action_key is not null)and(p_category='all'or category_key=p_category)and(concat(title,' ',body) ilike '%'||p_search||'%')), limited as(
+ select * from filtered order by case when p_sort='newest'then created_at end desc,case when p_sort='oldest'then created_at end asc,id desc limit p_limit
+ )
+ select jsonb_build_object('preferences',prefs,'emailAvailable',false,'unread',(select count(*)from visible where not read),'actionCount',(select count(*)from visible where action_key is not null),'total',(select count(*)from filtered),
+ 'items',coalesce((select jsonb_agg(jsonb_build_object('id',id,'title',title,'body',body,'at',created_at,'read',read,'category',category_key,'action',action_key,
+ 'orderId',oid,'orderName',product_name,'orderStatus',order_status,
+ 'href',case when action_key='viewRequest'then '/superadmin/orders/communication?order='||oid
+ when action_key in('reviewQc','reviewQuote','reviewOrder')then '/superadmin/orders/'||oid||'#current-work'
+ when tid is not null then '/superadmin/tasks/'||tid
+ when oid is not null then '/superadmin/orders/'||oid||case when category_key='messages'then '#customer-communication'else '#current-work'end
+ when href ~ '^/superadmin(/|$)'and href not like '%\%'then href else null end)
+ order by case when p_sort='newest'then created_at end desc,case when p_sort='oldest'then created_at end asc,id desc)from limited),'[]'::jsonb))into result;
+ return result;
+end $$;
+create or replace function public.admin_notification_workspace(p_limit integer default 50,p_sort text default 'newest')returns jsonb language sql stable security definer set search_path=pg_catalog,public as $$select public.admin_notification_workspace_filtered(p_limit,p_sort,'all','all','')$$;
+revoke all on function public.admin_notification_workspace_filtered(integer,text,text,text,text)from public,anon,authenticated;
+grant execute on function public.admin_notification_workspace_filtered(integer,text,text,text,text)to authenticated;
+revoke all on function public.admin_notification_preferences_save(jsonb),public.admin_notification_workspace(integer,text)from public,anon,authenticated;
+grant execute on function public.admin_notification_preferences_save(jsonb),public.admin_notification_workspace(integer,text)to authenticated;
+commit;
+
+
+-- 20261208060000_superadmin_settings
+-- Settings redesign (Figma "Superadmin · Refined" → Settings): my profile, security sessions,
+-- workspace defaults and a settings audit log. Notification preferences reuse
+-- admin_notification_preferences (20261208040000_admin_notification_workspace).
+
+alter table public.profiles add column if not exists preferred_timezone text;
+
+create table if not exists public.admin_settings_audit(
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid references auth.users(id) on delete set null,
+  action text not null check (action ~ '^[a-z_]{3,40}$'),
+  record text not null default '',
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists admin_settings_audit_created_idx on public.admin_settings_audit(created_at desc);
+alter table public.admin_settings_audit enable row level security;
+revoke all on public.admin_settings_audit from anon;
+grant select, insert, update, delete on public.admin_settings_audit to authenticated;
+select public.apply_superadmin_access();
+
+create or replace function public.admin_settings_log(p_action text, p_record text, p_details jsonb default '{}'::jsonb)
+returns void language sql security definer set search_path=pg_catalog,public as $$
+  insert into public.admin_settings_audit(actor_id,action,record,details) values(auth.uid(),p_action,left(coalesce(p_record,''),200),coalesce(p_details,'{}'::jsonb));
+$$;
+revoke all on function public.admin_settings_log(text,text,jsonb) from public,anon,authenticated;
+
+create or replace function public.admin_valid_timezone(p_zone text)
+returns boolean language sql stable set search_path=pg_catalog as $$
+  select p_zone is not null and exists(select 1 from pg_timezone_names where name=p_zone);
+$$;
+
+/* ---------- my profile ---------- */
+create or replace function public.admin_my_profile()
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare result jsonb;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  select jsonb_build_object('name',coalesce(p.full_name,''),'email',u.email,'email_confirmed',u.email_confirmed_at is not null,
+      'language',p.preferred_language,'timezone',p.preferred_timezone,
+      'password_changed_at',(select max(a.created_at) from public.admin_settings_audit a where a.actor_id=u.id and a.action='change_password'))
+    into result from auth.users u left join public.profiles p on p.id=u.id where u.id=auth.uid();
+  return result;
+end$$;
+revoke all on function public.admin_my_profile() from public,anon;
+grant execute on function public.admin_my_profile() to authenticated;
+
+create or replace function public.admin_my_profile_save(p_name text, p_timezone text default null)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare v_name text := btrim(coalesce(p_name,'')); v_zone text := nullif(btrim(coalesce(p_timezone,'')),'');
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  if char_length(v_name) not between 1 and 120 then raise exception 'Display name must be 1 to 120 characters'; end if;
+  if v_zone is not null and not public.admin_valid_timezone(v_zone) then raise exception 'Choose a valid timezone'; end if;
+  update public.profiles set full_name=v_name,preferred_timezone=v_zone,updated_at=now() where id=auth.uid();
+  if not found then raise exception 'Profile not found'; end if;
+  perform public.admin_settings_log('update_profile','My profile','{}'::jsonb);
+  return public.admin_my_profile();
+end$$;
+revoke all on function public.admin_my_profile_save(text,text) from public,anon;
+grant execute on function public.admin_my_profile_save(text,text) to authenticated;
+
+/* ---------- security: own sessions and account events ---------- */
+create or replace function public.admin_my_sessions()
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare current_session text := auth.jwt()->>'session_id';
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id',s.id,'user_agent',s.user_agent,'ip',host(s.ip),
+      'created_at',s.created_at,'last_active_at',coalesce(s.refreshed_at,s.updated_at,s.created_at),'current',s.id::text=current_session)
+      order by (s.id::text=current_session) desc,coalesce(s.refreshed_at,s.updated_at,s.created_at) desc)
+    from auth.sessions s where s.user_id=auth.uid() and (s.not_after is null or s.not_after>now())),'[]'::jsonb);
+end$$;
+revoke all on function public.admin_my_sessions() from public,anon;
+grant execute on function public.admin_my_sessions() to authenticated;
+
+create or replace function public.admin_revoke_session(p_session uuid)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare agent text;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  if p_session is null or p_session::text=coalesce(auth.jwt()->>'session_id','') then raise exception 'Use sign out to end the current session'; end if;
+  delete from auth.sessions where id=p_session and user_id=auth.uid() returning user_agent into agent;
+  if not found then raise exception 'Session not found'; end if;
+  perform public.admin_settings_log('revoke_session',coalesce(left(agent,120),'Session'),'{}'::jsonb);
+  return public.admin_my_sessions();
+end$$;
+revoke all on function public.admin_revoke_session(uuid) from public,anon;
+grant execute on function public.admin_revoke_session(uuid) to authenticated;
+
+-- Password, email and 2FA changes happen through Supabase Auth in the browser; this records them.
+create or replace function public.admin_record_security_event(p_action text)
+returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  if p_action not in('change_password','change_email','enable_2fa','disable_2fa') then raise exception 'Unknown security event'; end if;
+  perform public.admin_settings_log(p_action,'My account','{}'::jsonb);
+end$$;
+revoke all on function public.admin_record_security_event(text) from public,anon;
+grant execute on function public.admin_record_security_event(text) to authenticated;
+
+/* ---------- workspace ---------- */
+create or replace function public.admin_workspace_settings()
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare v jsonb;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  select value into v from public.platform_settings where key='workspace';
+  return jsonb_build_object('name',coalesce(v->>'name','Ceriga Operations'),'contactEmail',coalesce(v->>'contactEmail',''),
+    'timezone',coalesce(v->>'timezone','Europe/Dublin'),'language',coalesce(v->>'language','en'),'currency',coalesce(v->>'currency','EUR'),
+    'updated_at',(select updated_at from public.platform_settings where key='workspace'));
+end$$;
+revoke all on function public.admin_workspace_settings() from public,anon;
+grant execute on function public.admin_workspace_settings() to authenticated;
+
+create or replace function public.admin_workspace_settings_save(p_settings jsonb)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare before jsonb; next jsonb; changed text[] := '{}'; k text;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  if jsonb_typeof(p_settings) is distinct from 'object' then raise exception 'Invalid workspace settings'; end if;
+  next := jsonb_build_object('name',btrim(coalesce(p_settings->>'name','')),'contactEmail',lower(btrim(coalesce(p_settings->>'contactEmail',''))),
+    'timezone',btrim(coalesce(p_settings->>'timezone','')),'language',coalesce(p_settings->>'language',''),'currency',upper(coalesce(p_settings->>'currency','')));
+  if char_length(next->>'name') not between 1 and 80 then raise exception 'Workspace name must be 1 to 80 characters'; end if;
+  if next->>'contactEmail'<>'' and next->>'contactEmail' !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Enter a valid contact email'; end if;
+  if not public.admin_valid_timezone(next->>'timezone') then raise exception 'Choose a valid timezone'; end if;
+  if next->>'language' not in('en','zh-CN','tr','pt','es','fr') then raise exception 'Choose a supported language'; end if;
+  if next->>'currency' not in('EUR','USD','GBP') then raise exception 'Choose a supported currency'; end if;
+  before := public.admin_workspace_settings();
+  foreach k in array array['name','contactEmail','timezone','language','currency'] loop
+    if before->>k is distinct from next->>k then changed := changed||k; end if;
+  end loop;
+  insert into public.platform_settings(key,value,updated_at) values('workspace',next,now())
+    on conflict(key) do update set value=excluded.value,updated_at=now();
+  if cardinality(changed)>0 then perform public.admin_settings_log('update_workspace','Workspace',jsonb_build_object('fields',to_jsonb(changed))); end if;
+  return public.admin_workspace_settings();
+end$$;
+revoke all on function public.admin_workspace_settings_save(jsonb) from public,anon;
+grant execute on function public.admin_workspace_settings_save(jsonb) to authenticated;
+
+/* ---------- audit log: settings changes plus team & role changes ---------- */
+create or replace function public.admin_settings_audit_log(p_search text default '', p_type text default 'all', p_days integer default 30, p_page integer default 1)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare result jsonb;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  if p_type not in('all','settings','security','team') or p_days not in(7,30,90,365) or p_page not between 1 and 1000 or length(coalesce(p_search,''))>120 then raise exception 'Invalid audit query'; end if;
+  with events as (
+    select a.id,a.action,a.record,a.created_at,a.actor_id,a.details,
+      case when a.action in('change_password','change_email','enable_2fa','disable_2fa','revoke_session') then 'security' else 'settings' end kind
+    from public.admin_settings_audit a
+    union all
+    select w.id,w.action,
+      coalesce(nullif(w.details->>'email',''),r.name,nullif(btrim(sp.full_name),''),sp.email,'Team'),
+      w.created_at,w.actor_id,w.details,'team'
+    from public.platform_worker_audit w
+    left join public.platform_worker_roles r on r.id=case when coalesce(w.details->>'role_id','')~'^[0-9a-fA-F-]{36}$' then (w.details->>'role_id')::uuid end
+    left join public.profiles sp on sp.id=w.subject_id
+    where w.action in('invite','revoke','regenerate','accept_invitation','save_role','delete_role','change_role','suspend','reactivate','remove','rename')
+  ), shaped as (
+    select e.*,coalesce(nullif(btrim(p.full_name),''),split_part(p.email,'@',1),'Ceriga') actor_name
+    from events e left join public.profiles p on p.id=e.actor_id
+    where e.created_at>=now()-make_interval(days=>p_days) and (p_type='all' or e.kind=p_type)
+      and (coalesce(p_search,'')='' or concat_ws(' ',e.action,e.record,p.full_name,p.email) ilike '%'||replace(replace(p_search,'%','\%'),'_','\_')||'%')
+  )
+  select jsonb_build_object('total',(select count(*) from shaped),'page',p_page,'pageSize',25,
+    'rows',coalesce((select jsonb_agg(jsonb_build_object('id',id,'action',action,'kind',kind,'record',record,'actor_name',actor_name,'created_at',created_at,'details',details) order by created_at desc,id)
+      from (select * from shaped order by created_at desc,id offset (p_page-1)*25 limit 25) x),'[]'::jsonb)) into result;
+  return result;
+end$$;
+revoke all on function public.admin_settings_audit_log(text,text,integer,integer) from public,anon;
+grant execute on function public.admin_settings_audit_log(text,text,integer,integer) to authenticated;
+
+/* ---------- integrations: email, Alibaba and what is not connected yet ---------- */
+create or replace function public.admin_integrations_overview()
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  return jsonb_build_object(
+    'email',(public.admin_integration_status()->>'emailConfigured')::boolean,
+    'taskReminders',exists(select 1 from public.platform_settings where key='task_reminders_endpoint'),
+    'payments',false,
+    'shipping',false);
+end$$;
+revoke all on function public.admin_integrations_overview() from public,anon;
+grant execute on function public.admin_integrations_overview() to authenticated;
+
+
+-- 20261208070000_superadmin_users_directory.sql
+-- Superadmin Users (Figma "Superadmin · Refined" → Users: Directory, Overview, Activity, Edit profile, Manage access).
+-- Customer accounts get a readable number (U-1042), brand and country, an enforced suspension and an activity history.
+-- Suspension and profile fields live in their own table so customers cannot edit them through the profiles grant.
+
+create table if not exists public.customer_accounts(
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  account_number bigint generated by default as identity (start with 1001) unique,
+  brand_name text check (brand_name is null or length(brand_name) between 1 and 120),
+  country text check (country is null or length(country) between 1 and 80),
+  suspended_at timestamptz,
+  suspended_by uuid references auth.users(id) on delete set null,
+  suspension_reason text check (suspension_reason is null or length(suspension_reason) between 3 and 500),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists customer_accounts_country_idx on public.customer_accounts(country) where country is not null;
+alter table public.customer_accounts enable row level security;
+revoke all on public.customer_accounts from anon, authenticated;
+drop policy if exists customer_accounts_select_own on public.customer_accounts;
+create policy customer_accounts_select_own on public.customer_accounts for select to authenticated using (user_id = auth.uid());
+
+create table if not exists public.account_activity(
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  actor_id uuid references auth.users(id) on delete set null,
+  action text not null check (action ~ '^[a-z_]{3,40}$'),
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists account_activity_user_idx on public.account_activity(user_id, created_at desc);
+alter table public.account_activity enable row level security;
+revoke all on public.account_activity from anon, authenticated;
+
+select public.apply_superadmin_access();
+-- Customers may read their own account row; only super admins write (through the functions below or full access).
+grant select on public.customer_accounts to authenticated;
+
+-- Every customer (brand) profile has an account row.
+create or replace function public.ensure_customer_account() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.role = 'brand' and exists (select 1 from auth.users u where u.id = new.id) then
+    insert into public.customer_accounts(user_id) values (new.id) on conflict (user_id) do nothing;
+  end if;
+  return new;
+end $$;
+revoke all on function public.ensure_customer_account() from public, anon, authenticated;
+drop trigger if exists profiles_customer_account on public.profiles;
+create trigger profiles_customer_account after insert or update of role on public.profiles
+  for each row execute function public.ensure_customer_account();
+insert into public.customer_accounts(user_id)
+  select p.id from public.profiles p join auth.users u on u.id = p.id where p.role = 'brand' order by p.created_at, p.id
+  on conflict (user_id) do nothing;
+
+create or replace function public.admin_require_superadmin() returns void
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required' using errcode = '42501'; end if;
+end $$;
+revoke all on function public.admin_require_superadmin() from public, anon;
+grant execute on function public.admin_require_superadmin() to authenticated;
+
+create or replace function public.admin_account_log(p_user uuid, p_action text, p_details jsonb default '{}'::jsonb) returns void
+language sql security definer set search_path = public as $$
+  insert into public.account_activity(user_id, actor_id, action, details) values (p_user, auth.uid(), p_action, coalesce(p_details, '{}'::jsonb));
+$$;
+revoke all on function public.admin_account_log(uuid, text, jsonb) from public, anon, authenticated;
+
+create or replace function public.admin_customer_name(p_user uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce(nullif(btrim(p.full_name), ''), split_part(coalesce(p.email, u.email, ''), '@', 1), 'Account')
+  from auth.users u left join public.profiles p on p.id = u.id where u.id = p_user;
+$$;
+revoke all on function public.admin_customer_name(uuid) from public, anon, authenticated;
+
+-- A customer is a brand account; a row stays behind if the role later changes.
+create or replace function public.admin_is_customer(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.customer_accounts c join public.profiles p on p.id = c.user_id where c.user_id = p_user and p.role = 'brand');
+$$;
+revoke all on function public.admin_is_customer(uuid) from public, anon, authenticated;
+
+-- Directory: filters, counts per status tab, country list and one page of rows.
+create or replace function public.admin_users_directory(
+  p_search text default '', p_status text default 'all', p_country text default '', p_activity text default 'all', p_sort text default 'newest', p_page integer default 1)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  v_size constant integer := 25;
+  v_page integer := greatest(coalesce(p_page, 1), 1);
+  v_q text := lower(btrim(coalesce(p_search, '')));
+  v_country text := btrim(coalesce(p_country, ''));
+  result jsonb;
+begin
+  perform public.admin_require_superadmin();
+  if coalesce(p_status, '') not in ('all', 'active', 'unverified', 'suspended') or coalesce(p_activity, '') not in ('all', 'with_orders', 'no_orders')
+     or coalesce(p_sort, '') not in ('newest', 'oldest', 'name', 'last_active', 'orders') then
+    raise exception 'Unsupported filter';
+  end if;
+  if length(v_q) > 120 then raise exception 'Search is too long'; end if;
+  with base as (
+    select p.id, c.account_number, public.admin_customer_name(p.id) as name, coalesce(p.email, u.email) as email, c.brand_name, c.country,
+      case when c.suspended_at is not null then 'suspended' when u.email_confirmed_at is null then 'unverified' else 'active' end as status,
+      (select count(*) from public.account_orders o where o.user_id = p.id)::integer as orders,
+      u.last_sign_in_at as last_active,
+      p.created_at as joined
+    from public.profiles p join auth.users u on u.id = p.id join public.customer_accounts c on c.user_id = p.id
+    where p.role = 'brand'
+  ), matched as (
+    select * from base b
+    where (v_q = '' or position(v_q in lower(b.name)) > 0 or position(v_q in lower(coalesce(b.email, ''))) > 0
+           or position(v_q in lower(coalesce(b.brand_name, ''))) > 0 or v_q in ('u-' || b.account_number, b.account_number::text, b.id::text))
+      and (v_country = '' or b.country = v_country)
+      and (p_activity = 'all' or (p_activity = 'with_orders' and b.orders > 0) or (p_activity = 'no_orders' and b.orders = 0))
+  ), filtered as (
+    select * from matched where p_status = 'all' or status = p_status
+  ), ordered as (
+    select f.*, row_number() over (order by
+      case when p_sort = 'name' then lower(f.name) end asc,
+      case when p_sort = 'oldest' then f.joined end asc,
+      case when p_sort = 'last_active' then f.last_active end desc nulls last,
+      case when p_sort = 'orders' then f.orders end desc,
+      f.joined desc, f.id) as position
+    from filtered f
+  )
+  select jsonb_build_object(
+    'total', (select count(*) from filtered), 'page', v_page, 'pageSize', v_size,
+    'counts', jsonb_build_object('all', (select count(*) from matched), 'active', (select count(*) from matched where status = 'active'),
+                                 'unverified', (select count(*) from matched where status = 'unverified'), 'suspended', (select count(*) from matched where status = 'suspended')),
+    'countries', coalesce((select jsonb_agg(country order by country) from (select distinct country from base where country is not null) x), '[]'::jsonb),
+    'rows', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'code', 'U-' || o.account_number, 'name', o.name, 'email', o.email, 'brand', o.brand_name,
+                       'country', o.country, 'status', o.status, 'orders', o.orders, 'last_active', o.last_active, 'joined', o.joined) order by o.position)
+                      from ordered o where o.position > (v_page - 1) * v_size and o.position <= v_page * v_size), '[]'::jsonb))
+  into result;
+  return result;
+end $$;
+
+-- One customer: account card, latest orders, credits and role.
+create or replace function public.admin_user_record(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare result jsonb;
+begin
+  perform public.admin_require_superadmin();
+  select jsonb_build_object(
+    'id', p.id, 'code', 'U-' || c.account_number, 'name', public.admin_customer_name(p.id), 'email', coalesce(p.email, u.email),
+    'email_verified', u.email_confirmed_at is not null, 'brand', c.brand_name, 'country', c.country,
+    'status', case when c.suspended_at is not null then 'suspended' when u.email_confirmed_at is null then 'unverified' else 'active' end,
+    'suspended_at', c.suspended_at, 'suspension_reason', c.suspension_reason,
+    'suspended_by', case when c.suspended_by is null then null else public.admin_customer_name(c.suspended_by) end,
+    'joined', p.created_at, 'last_sign_in', u.last_sign_in_at, 'role', p.role, 'credits', coalesce(p.message_credits, 0),
+    'is_superadmin', exists (select 1 from public.superadmin_emails s where lower(s.email) = lower(coalesce(p.email, u.email))),
+    'is_you', p.id = auth.uid(),
+    'orders_total', (select count(*) from public.account_orders o where o.user_id = p.id),
+    'orders', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'title', coalesce(nullif(o.product_name, ''), o.garment_type, 'Order'), 'status', o.status,
+                         'status_label', o.status_label, 'updated_at', coalesce(o.updated_at, o.created_at)) order by coalesce(o.updated_at, o.created_at) desc)
+                        from (select * from public.account_orders o where o.user_id = p.id order by coalesce(o.updated_at, o.created_at) desc limit 3) o), '[]'::jsonb))
+  into result
+  from public.profiles p join auth.users u on u.id = p.id join public.customer_accounts c on c.user_id = p.id
+  where p.id = p_user and p.role = 'brand';
+  if result is null then raise exception 'Customer account not found'; end if;
+  return result;
+end $$;
+
+-- Activity: admin changes plus account milestones (joined, verified email, orders, last sign-in), newest first.
+create or replace function public.admin_user_activity(p_user uuid, p_page integer default 1) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_size constant integer := 25; v_page integer := greatest(coalesce(p_page, 1), 1); result jsonb;
+begin
+  perform public.admin_require_superadmin();
+  if not public.admin_is_customer(p_user) then raise exception 'Customer account not found'; end if;
+  with events as (
+    select a.id::text as id, a.action, case when a.actor_id is null then null else public.admin_customer_name(a.actor_id) end as actor,
+           a.actor_id is not null and a.actor_id <> p_user as by_admin, a.details, a.created_at
+      from public.account_activity a where a.user_id = p_user
+    union all select 'joined-' || u.id, 'joined', public.admin_customer_name(u.id), false, '{}'::jsonb, u.created_at from auth.users u where u.id = p_user
+    union all select 'verified-' || u.id, 'verified_email', public.admin_customer_name(u.id), false, '{}'::jsonb, u.email_confirmed_at from auth.users u where u.id = p_user and u.email_confirmed_at is not null
+    union all select 'signin-' || u.id, 'signed_in', public.admin_customer_name(u.id), false, '{}'::jsonb, u.last_sign_in_at from auth.users u where u.id = p_user and u.last_sign_in_at is not null
+    union all select 'order-' || o.id, 'created_order', public.admin_customer_name(p_user), false,
+           jsonb_build_object('order', o.id, 'title', coalesce(nullif(o.product_name, ''), o.garment_type)), o.created_at from public.account_orders o where o.user_id = p_user
+  )
+  select jsonb_build_object('total', (select count(*) from events), 'page', v_page, 'pageSize', v_size,
+    'rows', coalesce((select jsonb_agg(to_jsonb(e) order by e.created_at desc, e.id) from (select * from events order by created_at desc, id limit v_size offset (v_page - 1) * v_size) e), '[]'::jsonb))
+  into result;
+  return result;
+end $$;
+
+create or replace function public.admin_user_update_profile(p_user uuid, p_name text, p_brand text, p_country text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_name text := nullif(btrim(coalesce(p_name, '')), '');
+  v_brand text := nullif(btrim(coalesce(p_brand, '')), '');
+  v_country text := nullif(btrim(coalesce(p_country, '')), '');
+  old_name text; old_brand text; old_country text; changes jsonb := '{}'::jsonb;
+begin
+  perform public.admin_require_superadmin();
+  if v_name is null then raise exception 'Enter a full name'; end if;
+  if length(v_name) > 120 then raise exception 'Full name is too long'; end if;
+  if length(coalesce(v_brand, '')) > 120 then raise exception 'Brand name is too long'; end if;
+  if length(coalesce(v_country, '')) > 80 then raise exception 'Country is too long'; end if;
+  select p.full_name, c.brand_name, c.country into old_name, old_brand, old_country
+    from public.profiles p join public.customer_accounts c on c.user_id = p.id where p.id = p_user and p.role = 'brand' for update;
+  if not found then raise exception 'Customer account not found'; end if;
+  if old_name is distinct from v_name then changes := changes || jsonb_build_object('name', jsonb_build_object('from', old_name, 'to', v_name)); end if;
+  if old_brand is distinct from v_brand then changes := changes || jsonb_build_object('brand', jsonb_build_object('from', old_brand, 'to', v_brand)); end if;
+  if old_country is distinct from v_country then changes := changes || jsonb_build_object('country', jsonb_build_object('from', old_country, 'to', v_country)); end if;
+  if changes <> '{}'::jsonb then
+    update public.profiles set full_name = v_name, updated_at = now() where id = p_user;
+    update public.customer_accounts set brand_name = v_brand, country = v_country, updated_at = now() where user_id = p_user;
+    perform public.admin_account_log(p_user, 'update_profile', changes);
+  end if;
+  return public.admin_user_record(p_user);
+end $$;
+
+-- Suspension is enforced by Supabase Auth (banned_until) and signs the account out everywhere.
+create or replace function public.admin_user_set_access(p_user uuid, p_suspend boolean, p_reason text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_reason text := nullif(btrim(coalesce(p_reason, '')), ''); v_email text; v_suspended timestamptz;
+begin
+  perform public.admin_require_superadmin();
+  select coalesce(p.email, u.email), c.suspended_at into v_email, v_suspended
+    from public.customer_accounts c join auth.users u on u.id = c.user_id join public.profiles p on p.id = c.user_id where c.user_id = p_user and p.role = 'brand' for update of c;
+  if not found then raise exception 'Customer account not found'; end if;
+  if p_suspend then
+    if p_user = auth.uid() then raise exception 'You cannot suspend your own account'; end if;
+    if exists (select 1 from public.superadmin_emails s where lower(s.email) = lower(v_email)) then raise exception 'Super admin accounts cannot be suspended here'; end if;
+    if v_reason is null or length(v_reason) < 3 then raise exception 'Explain why access is being suspended'; end if;
+    if length(v_reason) > 500 then raise exception 'Reason is too long'; end if;
+    if v_suspended is not null then raise exception 'This account is already suspended'; end if;
+    update public.customer_accounts set suspended_at = now(), suspended_by = auth.uid(), suspension_reason = v_reason, updated_at = now() where user_id = p_user;
+    update auth.users set banned_until = 'infinity'::timestamptz where id = p_user;
+    delete from auth.sessions where user_id = p_user;
+    perform public.admin_account_log(p_user, 'suspend', jsonb_build_object('reason', v_reason));
+  else
+    if v_suspended is null then raise exception 'This account is not suspended'; end if;
+    if length(coalesce(v_reason, '')) > 500 then raise exception 'Reason is too long'; end if;
+    update public.customer_accounts set suspended_at = null, suspended_by = null, suspension_reason = null, updated_at = now() where user_id = p_user;
+    update auth.users set banned_until = null where id = p_user;
+    perform public.admin_account_log(p_user, 'reactivate', case when v_reason is null then '{}'::jsonb else jsonb_build_object('reason', v_reason) end);
+  end if;
+  return public.admin_user_record(p_user);
+end $$;
+
+create or replace function public.admin_user_adjust_credits(p_user uuid, p_delta integer) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_old integer; v_new integer;
+begin
+  perform public.admin_require_superadmin();
+  if p_delta is null or p_delta = 0 then raise exception 'Enter a non-zero amount'; end if;
+  if abs(p_delta) > 100000 then raise exception 'Adjust by 100000 or less at a time'; end if;
+  select coalesce(message_credits, 0) into v_old from public.profiles where id = p_user and public.admin_is_customer(p_user) for update;
+  if not found then raise exception 'Customer account not found'; end if;
+  v_new := v_old + p_delta;
+  if v_new < 0 then raise exception 'Credits cannot go below zero'; end if;
+  update public.profiles set message_credits = v_new, updated_at = now() where id = p_user;
+  perform public.admin_account_log(p_user, 'adjust_credits', jsonb_build_object('from', v_old, 'to', v_new));
+  return public.admin_user_record(p_user);
+end $$;
+
+create or replace function public.admin_user_set_role(p_user uuid, p_role text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_old text;
+begin
+  perform public.admin_require_superadmin();
+  if coalesce(p_role, '') not in ('brand', 'manufacturer', 'worker') then raise exception 'Invalid account role'; end if;
+  if p_user = auth.uid() then raise exception 'You cannot change your own role'; end if;
+  select role into v_old from public.profiles where id = p_user and public.admin_is_customer(p_user) for update;
+  if not found then raise exception 'Customer account not found'; end if;
+  if v_old = p_role then raise exception 'Role unchanged'; end if;
+  update public.profiles set role = p_role, updated_at = now() where id = p_user;
+  perform public.admin_account_log(p_user, 'change_role', jsonb_build_object('from', v_old, 'to', p_role));
+  return jsonb_build_object('id', p_user, 'role', p_role);
+end $$;
+
+revoke all on function public.admin_users_directory(text, text, text, text, text, integer) from public, anon;
+revoke all on function public.admin_user_record(uuid) from public, anon;
+revoke all on function public.admin_user_activity(uuid, integer) from public, anon;
+revoke all on function public.admin_user_update_profile(uuid, text, text, text) from public, anon;
+revoke all on function public.admin_user_set_access(uuid, boolean, text) from public, anon;
+revoke all on function public.admin_user_adjust_credits(uuid, integer) from public, anon;
+revoke all on function public.admin_user_set_role(uuid, text) from public, anon;
+grant execute on function public.admin_users_directory(text, text, text, text, text, integer) to authenticated;
+grant execute on function public.admin_user_record(uuid) to authenticated;
+grant execute on function public.admin_user_activity(uuid, integer) to authenticated;
+grant execute on function public.admin_user_update_profile(uuid, text, text, text) to authenticated;
+grant execute on function public.admin_user_set_access(uuid, boolean, text) to authenticated;
+grant execute on function public.admin_user_adjust_credits(uuid, integer) to authenticated;
+grant execute on function public.admin_user_set_role(uuid, text) to authenticated;
+
+-- Refined superadmin statistics (20261208010000_admin_statistics_refined.sql)
+-- Read-only reporting for the refined superadmin Statistics page (builder, users and financial tabs).
+-- Uses saved designs (projects), submitted orders, the verified payment ledger and manufacturer payout records.
+-- Session-level builder activity (time in builder, first edit, feature use) is not recorded and is not estimated here.
+
+create or replace function public.admin_statistics_refined(p_days integer default 30)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare since_at timestamptz; result jsonb;
+begin
+ if auth.uid() is null or not coalesce(public.is_superadmin(),false) then
+  raise exception 'Superadmin access required' using errcode='42501';
+ end if;
+ if p_days is null or p_days<1 or p_days>3660 then
+  raise exception 'Reporting period must be between 1 and 3660 days' using errcode='22023';
+ end if;
+ since_at:=now()-make_interval(days=>p_days);
+ with p as (
+  select * from public.projects where created_at>=since_at or updated_at>=since_at
+ ), builders as (
+  select distinct user_id from p
+ ), o as (
+  select * from public.orders
+  where kind='production' and status not in ('draft','admin_draft','cancelled') and created_at>=since_at
+ ), ordering as (
+  select user_id,min(created_at) first_order from o group by user_id
+ ), built_ordering as (
+  select ordering.* from ordering join builders using(user_id)
+ ), user_progress as (
+  select user_id,max(current_step) max_step,max(progress) max_progress,min(created_at) first_design from public.projects
+  where user_id in(select user_id from builders) group by user_id
+ ), stops as (
+  select p.current_step step,count(*) drafts,
+   round((percentile_cont(.5) within group(order by extract(epoch from now()-p.updated_at)/86400))::numeric,1) median_days_idle
+  from p where p.progress<100 and p.user_id not in(select user_id from ordering)
+  group by p.current_step
+ ), garments as (
+  select garment_type garment,count(distinct user_id) users,count(*) designs,count(*) filter(where progress>=100) completed
+  from p group by garment_type
+ ), created as (
+  select * from public.projects where created_at>=since_at
+ ), payments as (
+  select v.*,coalesce((select opt->>'kind' from jsonb_array_elements(case when jsonb_typeof(ord.price_options)='array' then ord.price_options else '[]'::jsonb end) opt where opt->>'id'=v.option_id limit 1),'other') option_kind
+  from public.order_verified_payments v join public.orders ord on ord.id=v.order_id
+  where v.provider_paid_at>=since_at
+ ), selected as (
+  select ord.id,ord.priced_at,coalesce(ord.paid_amount_cents,0) paid,
+   (select opt from jsonb_array_elements(case when jsonb_typeof(ord.price_options)='array' then ord.price_options else '[]'::jsonb end) opt where opt->>'id'=ord.selected_price_option_id limit 1) opt
+  from public.orders ord
+  where ord.kind='production' and ord.status not in ('draft','admin_draft','cancelled','completed') and ord.selected_price_option_id is not null
+ ), balances as (
+  select case when priced_at is null or priced_at>=now()-interval '30 days' then 'recent' when priced_at>=now()-interval '60 days' then 'aged_31_60' else 'aged_61_plus' end bucket,
+   opt->>'currency' currency,((opt->>'priceCents')::bigint-paid) cents
+  from selected where opt ? 'priceCents' and opt->>'currency' in('EUR','USD','GBP') and (opt->>'priceCents') ~ '^[0-9]+$' and (opt->>'priceCents')::bigint>paid
+ )
+ select jsonb_build_object(
+  'days',p_days,'since',since_at,'generatedAt',now(),
+  'builder',jsonb_build_object(
+   'users',(select count(*) from builders),
+   'designsSaved',(select count(*) from created),
+   'ordersSubmitted',(select count(*) from o),
+   'orderingUsers',(select count(*) from ordering),
+   'funnel',jsonb_build_object(
+    'saved',(select count(*) from builders),
+    'progressed',(select count(*) from user_progress where max_step>1),
+    'completed',(select count(*) from user_progress where max_progress>=100),
+    'ordered',(select count(*) from built_ordering)),
+   'returnedDesigns',(select count(*) from created where updated_at>=created_at+interval '30 minutes'),
+   'medianHoursToOrder',(select round((percentile_cont(.5) within group(order by extract(epoch from b.first_order-u.first_design)/3600))::numeric,1)
+     from built_ordering b join user_progress u using(user_id) where b.first_order>u.first_design),
+   'stops',coalesce((select jsonb_agg(to_jsonb(stops) order by drafts desc,step) from stops),'[]'),
+   'garments',coalesce((select jsonb_agg(to_jsonb(garments) order by users desc,designs desc) from garments),'[]')),
+  'financial',jsonb_build_object(
+   'payments',coalesce((select jsonb_agg(jsonb_build_object('kind',option_kind,'currency',currency,'count',n,'cents',cents)) from (select option_kind,currency,count(*) n,sum(amount_cents) cents from payments group by 1,2) x),'[]'),
+   'balances',coalesce((select jsonb_agg(jsonb_build_object('bucket',bucket,'currency',currency,'count',n,'cents',cents)) from (select bucket,currency,count(*) n,sum(cents) cents from balances group by 1,2) x),'[]'),
+   'payoutsReceived',coalesce((select jsonb_agg(jsonb_build_object('currency',currency,'count',n,'cents',cents)) from (select currency,count(*) n,sum(amount_cents) cents from public.manufacturer_payout_records where status='received' and coalesce(received_at,occurred_at)>=since_at group by 1) x),'[]'),
+   'payoutsPending',coalesce((select jsonb_agg(jsonb_build_object('currency',currency,'count',n,'cents',cents)) from (select currency,count(*) n,sum(amount_cents) cents from public.manufacturer_payout_records where status='pending' group by 1) x),'[]'))
+ ) into result;
+ return result;
+end$$;
+revoke all on function public.admin_statistics_refined(integer) from public,anon,authenticated;
+grant execute on function public.admin_statistics_refined(integer) to authenticated;
+
+-- One row per customer who saved or edited a design in the period, for the user drill-down.
+create or replace function public.admin_statistics_builder_users(p_days integer default 30,p_search text default '',p_outcome text default 'all',p_limit integer default 25,p_offset integer default 0)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare since_at timestamptz; needle text; result jsonb;
+begin
+ if auth.uid() is null or not coalesce(public.is_superadmin(),false) then
+  raise exception 'Superadmin access required' using errcode='42501';
+ end if;
+ if p_days is null or p_days<1 or p_days>3660 then raise exception 'Reporting period must be between 1 and 3660 days' using errcode='22023'; end if;
+ if p_outcome is null or p_outcome not in('all','ordered','completed','draft') then raise exception 'Unknown outcome filter' using errcode='22023'; end if;
+ if p_limit is null or p_limit<1 or p_limit>100 or p_offset is null or p_offset<0 then raise exception 'Invalid page' using errcode='22023'; end if;
+ since_at:=now()-make_interval(days=>p_days);
+ needle:=lower(btrim(coalesce(p_search,'')));
+ if length(needle)>120 then raise exception 'Search is too long' using errcode='22023'; end if;
+ with p as (
+  select * from public.projects where created_at>=since_at or updated_at>=since_at
+ ), per_user as (
+  select p.user_id,count(*) designs,max(p.updated_at) last_active,max(p.progress) max_progress,
+   (array_agg(p.current_step order by p.updated_at desc))[1] last_step,
+   (array_agg(p.garment_type order by p.updated_at desc))[1] last_garment
+  from p group by p.user_id
+ ), enriched as (
+  select u.*,pr.full_name,pr.email,
+   (select count(*) from public.orders o where o.user_id=u.user_id and o.kind='production' and o.status not in('draft','admin_draft','cancelled') and o.created_at>=since_at) orders,
+   case when exists(select 1 from public.orders o where o.user_id=u.user_id and o.kind='production' and o.status not in('draft','admin_draft','cancelled') and o.created_at>=since_at) then 'ordered'
+        when u.max_progress>=100 then 'completed' else 'draft' end outcome
+  from per_user u left join public.profiles pr on pr.id=u.user_id
+ ), filtered as (
+  select * from enriched
+  where (p_outcome='all' or outcome=p_outcome)
+   and (needle='' or lower(coalesce(full_name,'')) like '%'||needle||'%' or lower(coalesce(email,'')) like '%'||needle||'%' or user_id::text like needle||'%')
+ )
+ select jsonb_build_object('total',(select count(*) from filtered),
+  'rows',coalesce((select jsonb_agg(jsonb_build_object('userId',user_id,'name',full_name,'email',email,'designs',designs,'orders',orders,'lastActive',last_active,'lastStep',last_step,'lastGarment',last_garment,'outcome',outcome) order by last_active desc)
+   from (select * from filtered order by last_active desc,user_id limit p_limit offset p_offset) page),'[]'))
+ into result;
+ return result;
+end$$;
+revoke all on function public.admin_statistics_builder_users(integer,text,text,integer,integer) from public,anon,authenticated;
+grant execute on function public.admin_statistics_builder_users(integer,text,text,integer,integer) to authenticated;
+
+notify pgrst,'reload schema';
+
+-- Builder session tracking (20261208020000_builder_session_tracking.sql)
+-- Builder session tracking: how long customers actively work in the builder, which steps and tools they use,
+-- and where sessions end. Customers write only through validated RPCs; super admins read everything.
+
+create table if not exists public.builder_sessions (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  project_id uuid references public.projects(id) on delete set null,
+  garment_type text check (garment_type is null or length(garment_type) between 1 and 40),
+  device text not null default 'desktop' check (device in ('desktop','tablet','mobile')),
+  started_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  ended_at timestamptz,
+  active_seconds integer not null default 0 check (active_seconds between 0 and 86400),
+  first_edit_at timestamptz,
+  first_step integer check (first_step between 1 and 13),
+  last_step integer check (last_step between 1 and 13),
+  saved boolean not null default false,
+  exported boolean not null default false,
+  order_started boolean not null default false
+);
+create index if not exists builder_sessions_started_idx on public.builder_sessions (started_at desc);
+create index if not exists builder_sessions_user_idx on public.builder_sessions (user_id, started_at desc);
+create index if not exists builder_sessions_project_idx on public.builder_sessions (project_id) where project_id is not null;
+
+create table if not exists public.builder_session_events (
+  id bigint generated always as identity primary key,
+  session_id uuid not null references public.builder_sessions(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  event_type text not null check (event_type in ('step_viewed','first_edit','feature_used','design_saved','artwork_uploaded','artwork_upload_failed','techpack_exported','techpack_export_failed','order_started','session_ended')),
+  step integer check (step between 1 and 13),
+  feature text check (feature is null or feature in ('sizing','fabrics','construction','artwork','labels_packaging','quantities','review')),
+  quantity integer not null default 1 check (quantity between 1 and 1000),
+  occurred_at timestamptz not null default now()
+);
+create index if not exists builder_session_events_session_idx on public.builder_session_events (session_id, occurred_at);
+create index if not exists builder_session_events_type_idx on public.builder_session_events (event_type, occurred_at desc);
+create index if not exists builder_session_events_user_idx on public.builder_session_events (user_id, occurred_at desc);
+
+alter table public.builder_sessions enable row level security;
+alter table public.builder_session_events enable row level security;
+drop policy if exists builder_sessions_select_own on public.builder_sessions;
+create policy builder_sessions_select_own on public.builder_sessions for select to authenticated using (user_id = auth.uid());
+drop policy if exists builder_session_events_select_own on public.builder_session_events;
+create policy builder_session_events_select_own on public.builder_session_events for select to authenticated using (user_id = auth.uid());
+
+-- Starts (or resumes) a session with a client-generated id so tracking never blocks the builder.
+create or replace function public.builder_session_start(p_session uuid, p_project uuid default null, p_garment text default null, p_device text default 'desktop', p_step integer default 1)
+returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+declare uid uuid:=auth.uid();
+begin
+ if uid is null then raise exception 'Sign in required' using errcode='42501'; end if;
+ if p_session is null then raise exception 'Session id required' using errcode='22023'; end if;
+ if p_device is null or p_device not in ('desktop','tablet','mobile') then raise exception 'Unknown device' using errcode='22023'; end if;
+ if p_step is null or p_step<1 or p_step>13 then raise exception 'Unknown builder step' using errcode='22023'; end if;
+ if p_garment is not null and length(p_garment) not between 1 and 40 then raise exception 'Unknown garment' using errcode='22023'; end if;
+ if p_project is not null and not exists(select 1 from public.projects where id=p_project and user_id=uid) then raise exception 'Project not found' using errcode='42501'; end if;
+ if exists(select 1 from public.builder_sessions where id=p_session and user_id<>uid) then raise exception 'Session not found' using errcode='42501'; end if;
+ if not exists(select 1 from public.builder_sessions where id=p_session)
+    and (select count(*) from public.builder_sessions where user_id=uid and started_at>now()-interval '1 day')>=300 then
+  raise exception 'Too many builder sessions today' using errcode='54000';
+ end if;
+ insert into public.builder_sessions(id,user_id,project_id,garment_type,device,first_step,last_step)
+ values(p_session,uid,p_project,p_garment,p_device,p_step,p_step)
+ on conflict (id) do update set last_seen_at=now(),project_id=coalesce(excluded.project_id,builder_sessions.project_id),ended_at=null;
+end$$;
+
+-- Records a batch of events and the active time so far. Active time only grows and never exceeds wall-clock time.
+create or replace function public.builder_session_track(p_session uuid, p_active_seconds integer, p_last_step integer default null, p_project uuid default null, p_events jsonb default '[]'::jsonb)
+returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+declare uid uuid:=auth.uid(); s public.builder_sessions; e jsonb; kind text; feat text; stp integer; qty integer; at timestamptz;
+begin
+ if uid is null then raise exception 'Sign in required' using errcode='42501'; end if;
+ select * into s from public.builder_sessions where id=p_session and user_id=uid for update;
+ if not found then raise exception 'Session not found' using errcode='42501'; end if;
+ if s.started_at<now()-interval '1 day' then raise exception 'Session has expired' using errcode='22023'; end if;
+ if p_active_seconds is null or p_active_seconds<0 then raise exception 'Invalid active time' using errcode='22023'; end if;
+ if p_last_step is not null and (p_last_step<1 or p_last_step>13) then raise exception 'Unknown builder step' using errcode='22023'; end if;
+ if jsonb_typeof(coalesce(p_events,'[]'::jsonb))<>'array' or jsonb_array_length(coalesce(p_events,'[]'::jsonb))>60 then raise exception 'Too many events' using errcode='22023'; end if;
+ if p_project is not null and not exists(select 1 from public.projects where id=p_project and user_id=uid) then raise exception 'Project not found' using errcode='42501'; end if;
+ for e in select * from jsonb_array_elements(coalesce(p_events,'[]'::jsonb)) loop
+  kind:=e->>'type'; feat:=nullif(e->>'feature','');
+  stp:=case when e ? 'step' and (e->>'step') ~ '^[0-9]{1,2}$' then (e->>'step')::integer end;
+  qty:=case when e ? 'quantity' and (e->>'quantity') ~ '^[0-9]{1,4}$' then least((e->>'quantity')::integer,1000) else 1 end;
+  at:=case when e ? 'at' then least(greatest((e->>'at')::timestamptz,s.started_at),now()) else now() end;
+  insert into public.builder_session_events(session_id,user_id,event_type,step,feature,quantity,occurred_at)
+  values(s.id,uid,kind,stp,feat,greatest(qty,1),at);
+  if kind='first_edit' and s.first_edit_at is null then s.first_edit_at:=at; end if;
+  if kind='design_saved' then s.saved:=true; end if;
+  if kind='techpack_exported' then s.exported:=true; end if;
+  if kind='order_started' then s.order_started:=true; end if;
+  if kind='session_ended' then s.ended_at:=at; end if;
+ end loop;
+ update public.builder_sessions set
+  active_seconds=greatest(active_seconds,least(p_active_seconds,86400,ceil(extract(epoch from now()-started_at))::integer)),
+  last_step=coalesce(p_last_step,last_step),project_id=coalesce(p_project,project_id),last_seen_at=now(),
+  first_edit_at=s.first_edit_at,saved=s.saved,exported=s.exported,order_started=s.order_started,
+  ended_at=case when s.ended_at is not null then s.ended_at else null end
+ where id=s.id;
+end$$;
+
+revoke all on function public.builder_session_start(uuid,uuid,text,text,integer) from public,anon,authenticated;
+revoke all on function public.builder_session_track(uuid,integer,integer,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.builder_session_start(uuid,uuid,text,text,integer) to authenticated;
+grant execute on function public.builder_session_track(uuid,integer,integer,uuid,jsonb) to authenticated;
+
+-- Session metrics for the superadmin Statistics page.
+create or replace function public.admin_statistics_sessions(p_days integer default 30)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare since_at timestamptz; result jsonb;
+begin
+ if auth.uid() is null or not coalesce(public.is_superadmin(),false) then raise exception 'Superadmin access required' using errcode='42501'; end if;
+ if p_days is null or p_days<1 or p_days>3660 then raise exception 'Reporting period must be between 1 and 3660 days' using errcode='22023'; end if;
+ since_at:=now()-make_interval(days=>p_days);
+ with s as (select * from public.builder_sessions where started_at>=since_at),
+ ev as (select e.* from public.builder_session_events e join s on s.id=e.session_id),
+ o as (select distinct user_id from public.orders where kind='production' and status not in('draft','admin_draft','cancelled') and created_at>=since_at),
+ outcomes as (select s.*,case when s.user_id in(select user_id from o) and s.order_started then 'ordered' when s.exported then 'exported' when s.saved then 'saved' else 'left' end outcome from s),
+ ends as (select last_step step,count(*) sessions,round((percentile_cont(.5) within group(order by active_seconds))::numeric) median_active from outcomes where outcome='left' and last_step is not null group by last_step),
+ feature_users as (select feature,user_id,count(distinct session_id) session_count,sum(quantity) uses from ev where event_type='feature_used' and feature is not null group by feature,user_id),
+ features as (select feature,count(*) users,sum(uses) uses,count(*) filter(where session_count>=2) repeat_users from feature_users group by feature),
+ first_edit as (select extract(epoch from first_edit_at-started_at) secs from s where first_edit_at is not null)
+ select jsonb_build_object(
+  'trackingSince',(select min(started_at) from public.builder_sessions),
+  'sessions',(select count(*) from s),
+  'users',(select count(distinct user_id) from s),
+  'totalActiveSeconds',coalesce((select sum(active_seconds) from s),0),
+  'medianActiveSeconds',(select round((percentile_cont(.5) within group(order by active_seconds))::numeric) from s),
+  'medianSecondsToFirstEdit',(select round((percentile_cont(.5) within group(order by secs))::numeric) from first_edit),
+  'funnel',jsonb_build_object(
+   'opened',(select count(distinct user_id) from s),
+   'edited',(select count(distinct user_id) from s where first_edit_at is not null),
+   'saved',(select count(distinct user_id) from s where saved),
+   'exported',(select count(distinct user_id) from s where exported),
+   'ordered',(select count(distinct user_id) from s where user_id in(select user_id from o))),
+  'outcomes',jsonb_build_object('left',(select count(*) from outcomes where outcome='left'),'saved',(select count(*) from outcomes where outcome='saved'),'exported',(select count(*) from outcomes where outcome='exported'),'ordered',(select count(*) from outcomes where outcome='ordered')),
+  'ends',coalesce((select jsonb_agg(to_jsonb(ends) order by sessions desc,step) from ends),'[]'),
+  'features',coalesce((select jsonb_agg(to_jsonb(features) order by users desc,uses desc) from features),'[]'),
+  'uploads',jsonb_build_object('attempts',coalesce((select sum(quantity) from ev where event_type in('artwork_uploaded','artwork_upload_failed')),0),'failed',coalesce((select sum(quantity) from ev where event_type='artwork_upload_failed'),0)),
+  'returnedWithin7Days',(select count(distinct p.id) from public.projects p where p.created_at>=since_at and exists(select 1 from public.builder_sessions b where b.project_id=p.id and b.started_at>p.created_at+interval '30 minutes' and b.started_at<=p.created_at+interval '7 days')),
+  'devices',coalesce((select jsonb_object_agg(device,n) from (select device,count(*) n from s group by device) d),'{}')
+ ) into result;
+ return result;
+end$$;
+revoke all on function public.admin_statistics_sessions(integer) from public,anon,authenticated;
+grant execute on function public.admin_statistics_sessions(integer) to authenticated;
+
+-- One customer's builder activity for the individual drill-down (orders are not readable column-by-column from the browser).
+create or replace function public.admin_statistics_builder_user(p_user uuid, p_days integer default 30)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare since_at timestamptz; latest uuid; result jsonb;
+begin
+ if auth.uid() is null or not coalesce(public.is_superadmin(),false) then raise exception 'Superadmin access required' using errcode='42501'; end if;
+ if p_user is null then raise exception 'User required' using errcode='22023'; end if;
+ if p_days is null or p_days<1 or p_days>3660 then raise exception 'Reporting period must be between 1 and 3660 days' using errcode='22023'; end if;
+ since_at:=now()-make_interval(days=>p_days);
+ select id into latest from public.builder_sessions where user_id=p_user and started_at>=since_at order by started_at desc limit 1;
+ select jsonb_build_object(
+  'designs',coalesce((select jsonb_agg(jsonb_build_object('id',id,'name',name,'garment_type',garment_type,'current_step',current_step,'progress',progress,'created_at',created_at,'updated_at',updated_at) order by updated_at desc) from (select * from public.projects where user_id=p_user order by updated_at desc limit 20) p),'[]'),
+  'orders',coalesce((select jsonb_agg(jsonb_build_object('id',id,'status',status,'created_at',created_at,'product_name',product_name) order by created_at desc) from (select * from public.orders where user_id=p_user and kind='production' and status not in('draft','admin_draft') order by created_at desc limit 20) o),'[]'),
+  'sessions',(select count(*) from public.builder_sessions where user_id=p_user and started_at>=since_at),
+  'activeSeconds',coalesce((select sum(active_seconds) from public.builder_sessions where user_id=p_user and started_at>=since_at),0),
+  'latestSession',(select jsonb_build_object('id',b.id,'startedAt',b.started_at,'device',b.device,'activeSeconds',b.active_seconds,'lastStep',b.last_step,'saved',b.saved,'exported',b.exported,
+     'events',coalesce((select jsonb_agg(jsonb_build_object('type',e.event_type,'step',e.step,'feature',e.feature,'quantity',e.quantity,'at',e.occurred_at) order by e.occurred_at) from (select * from public.builder_session_events where session_id=b.id order by occurred_at desc limit 40) e),'[]'))
+   from public.builder_sessions b where b.id=latest)
+ ) into result;
+ return result;
+end$$;
+revoke all on function public.admin_statistics_builder_user(uuid,integer) from public,anon,authenticated;
+grant execute on function public.admin_statistics_builder_user(uuid,integer) to authenticated;
+
+-- The journeys list also reports tracked sessions, active time and device per customer.
+create or replace function public.admin_statistics_builder_users(p_days integer default 30,p_search text default '',p_outcome text default 'all',p_limit integer default 25,p_offset integer default 0)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare since_at timestamptz; needle text; result jsonb;
+begin
+ if auth.uid() is null or not coalesce(public.is_superadmin(),false) then
+  raise exception 'Superadmin access required' using errcode='42501';
+ end if;
+ if p_days is null or p_days<1 or p_days>3660 then raise exception 'Reporting period must be between 1 and 3660 days' using errcode='22023'; end if;
+ if p_outcome is null or p_outcome not in('all','ordered','completed','draft') then raise exception 'Unknown outcome filter' using errcode='22023'; end if;
+ if p_limit is null or p_limit<1 or p_limit>100 or p_offset is null or p_offset<0 then raise exception 'Invalid page' using errcode='22023'; end if;
+ since_at:=now()-make_interval(days=>p_days);
+ needle:=lower(btrim(coalesce(p_search,'')));
+ if length(needle)>120 then raise exception 'Search is too long' using errcode='22023'; end if;
+ with p as (
+  select * from public.projects where created_at>=since_at or updated_at>=since_at
+ ), sess as (
+  select user_id,count(*) sessions,sum(active_seconds) active_seconds,max(last_seen_at) last_seen,(array_agg(device order by started_at desc))[1] device,(array_agg(last_step order by started_at desc))[1] session_step
+  from public.builder_sessions where started_at>=since_at group by user_id
+ ), people as (
+  select user_id from p union select user_id from sess
+ ), per_user as (
+  select pe.user_id,count(p.id) designs,greatest(max(p.updated_at),max(se.last_seen)) last_active,coalesce(max(p.progress),0) max_progress,
+   coalesce((array_agg(se.session_step) filter(where se.session_step is not null))[1],(array_agg(p.current_step order by p.updated_at desc) filter(where p.id is not null))[1],1) last_step,
+   (array_agg(p.garment_type order by p.updated_at desc) filter(where p.id is not null))[1] last_garment,
+   coalesce(max(se.sessions),0) sessions,coalesce(max(se.active_seconds),0) active_seconds,max(se.device) device
+  from people pe left join p on p.user_id=pe.user_id left join sess se on se.user_id=pe.user_id group by pe.user_id
+ ), enriched as (
+  select u.*,pr.full_name,pr.email,
+   (select count(*) from public.orders o where o.user_id=u.user_id and o.kind='production' and o.status not in('draft','admin_draft','cancelled') and o.created_at>=since_at) orders,
+   case when exists(select 1 from public.orders o where o.user_id=u.user_id and o.kind='production' and o.status not in('draft','admin_draft','cancelled') and o.created_at>=since_at) then 'ordered'
+        when u.max_progress>=100 then 'completed' else 'draft' end outcome
+  from per_user u left join public.profiles pr on pr.id=u.user_id
+ ), filtered as (
+  select * from enriched
+  where (p_outcome='all' or outcome=p_outcome)
+   and (needle='' or lower(coalesce(full_name,'')) like '%'||needle||'%' or lower(coalesce(email,'')) like '%'||needle||'%' or user_id::text like needle||'%')
+ )
+ select jsonb_build_object('total',(select count(*) from filtered),
+  'rows',coalesce((select jsonb_agg(jsonb_build_object('userId',user_id,'name',full_name,'email',email,'designs',designs,'orders',orders,'lastActive',last_active,'lastStep',last_step,'lastGarment',last_garment,'outcome',outcome,'sessions',sessions,'activeSeconds',active_seconds,'device',device) order by last_active desc nulls last)
+   from (select * from filtered order by last_active desc nulls last,user_id limit p_limit offset p_offset) page),'[]'))
+ into result;
+ return result;
+end$$;
+revoke all on function public.admin_statistics_builder_users(integer,text,text,integer,integer) from public,anon,authenticated;
+grant execute on function public.admin_statistics_builder_users(integer,text,text,integer,integer) to authenticated;
+
+select public.apply_superadmin_access();
+notify pgrst,'reload schema';
+
+-- Super admins can open files customers attached to orders (garment mockups, tech packs, artwork,
+-- references) from the superadmin order page. Read-only: uploads, edits and deletions keep their
+-- existing owner and approved-sample protections. Ordinary accounts stay limited to their own folder.
+drop policy if exists order_uploads_superadmin_read on storage.objects;
+create policy order_uploads_superadmin_read on storage.objects
+  for select to authenticated
+  using (bucket_id = 'order-uploads' and public.is_superadmin());
