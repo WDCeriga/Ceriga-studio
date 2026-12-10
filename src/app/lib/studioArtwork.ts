@@ -46,7 +46,9 @@ export function describeStudioArtwork(element: DesignElement) {
 }
 
 /** Saved assets retain native children; the thumbnail is never the editable source. */
-export type AssetPlacement={background?:string;trim?:boolean;side?:'front'|'back';width?:number};
+/** Where Add to garment sends the artwork: one of the customer's garments, or a new one from a base. */
+export type GarmentTarget={kind:'project';id:string;productId:string;flowType:string;name:string}|{kind:'new';productId:string;name:string};
+export type AssetPlacement={background?:string;trim?:boolean;side?:'front'|'back';width?:number;/** Omitted: the garment open now. */target?:GarmentTarget};
 /** The part of the canvas that goes to the garment: all of it, or just the artwork. */
 export function assetPlacementFrame(asset:{width:number;height:number;elements:DesignElement[]},trim=false){
  const boxes=trim?asset.elements.filter(e=>!e.hidden&&!e.tracingReference).map(artworkBounds):[];

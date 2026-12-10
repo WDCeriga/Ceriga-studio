@@ -1,11 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import * as Popover from '@radix-ui/react-popover';
-import { ChevronDown, Frame, PaintBucket, Shirt } from 'lucide-react';
+import { Check, ChevronDown, Frame, PaintBucket, Plus, Shirt } from 'lucide-react';
 import { AdvancedColorPopover } from '../PrintStudioColorPopover';
 import type { useAssetWorkspace } from './useAssetWorkspace';
 import { useCloseOnOutside } from '../artwork-engine/interaction/useCloseOnOutside';
 import { exportAssetArtboard } from '../../../lib/exportAssetArtboard';
-import { assetPlacementFrame } from '../../../lib/studioArtwork';
+import { assetPlacementFrame, type GarmentTarget } from '../../../lib/studioArtwork';
+import { useProjects } from '../../../hooks/useProjects';
+import { useUserOrders } from '../../../data/userOrders';
+import { BASES } from '../../create/GarmentBases';
 
 type Workspace = ReturnType<typeof useAssetWorkspace>;
 const CANVAS_SIZES = [{ name: 'Square', width: 600, height: 600 }, { name: 'Portrait', width: 600, height: 900 }, { name: 'Landscape', width: 900, height: 600 }, { name: 'Full print', width: 2400, height: 3000 }, { name: 'Sleeve', width: 600, height: 1800 }, { name: 'Label', width: 600, height: 300 }];
@@ -48,6 +51,8 @@ export function BackgroundMenu({ workspace }: { workspace: Workspace }) {
 
 export function AddToGarmentMenu({ workspace }: { workspace: Workspace }) {
   const { project, busy, garmentSide } = workspace;
+  const params = new URLSearchParams(window.location.search), standalone = params.has('asset'), currentId = params.get('projectId');
+  const [target, setTarget] = useState<GarmentTarget | null>(null), [choosing, setChoosing] = useState(false);
   const [open, setOpen] = useState(false), [keepBackground, setKeepBackground] = useState(true), [trim, setTrim] = useState(true), [side, setSide] = useState<'front' | 'back'>(garmentSide), [width, setWidth] = useState(140), [preview, setPreview] = useState<string | null>(null);
   useEffect(() => {
     if (!open || !project) return;
@@ -59,9 +64,14 @@ export function AddToGarmentMenu({ workspace }: { workspace: Workspace }) {
   }, [open]);
   if (!project) return null;
   const empty = !project.elements.some(element => !element.hidden && !element.tracingReference), background = keepBackground ? project.background : undefined, frame = assetPlacementFrame(project, trim);
-  const add = () => { setOpen(false); void workspace.save(false, undefined, { background, trim, side, width }); };
+  const needsGarment = standalone && !target;
+  const add = () => { if (needsGarment) { setChoosing(true); return; } setOpen(false); void workspace.save(false, undefined, { background, trim, side, width, ...(target ? { target } : {}) }); };
   return <Menu open={open} onOpenChange={setOpen} label="Add to garment" width={300} align="end" trigger={<button type="button" className="asset-save-primary as-add" disabled={busy}><Shirt size={14} /><span>{busy ? 'Saving…' : 'Add to garment'}</span></button>}>
     <div className="as-preview"><div style={{ aspectRatio: `${frame.width} / ${frame.height}`, background }}>{preview && <img alt="" src={preview} style={{ width: `${project.width / frame.width * 100}%`, height: `${project.height / frame.height * 100}%`, left: `${-frame.x / frame.width * 100}%`, top: `${-frame.y / frame.height * 100}%` }} />}</div></div>
+    <label className="as-field-label">Garment</label>
+    {choosing || needsGarment
+      ? <GarmentPicker here={!standalone} currentId={currentId} value={target} onPick={next => { setTarget(next); setChoosing(false); }} />
+      : <button type="button" className="as-target" onClick={() => setChoosing(true)}><Shirt size={14} /><span>{target ? target.name : 'This garment'}</span><em>Change</em></button>}
     {project.background && <><label className="as-field-label">Background</label><Seg label="Garment background" value={keepBackground ? 'keep' : 'art'} items={[{ id: 'art', label: 'Art only' }, { id: 'keep', label: 'Keep background' }]} onChange={id => setKeepBackground(id === 'keep')} /></>}
     <label className="as-field-label">Fit</label>
     <Seg label="Garment fit" value={trim ? 'trim' : 'canvas'} items={[{ id: 'trim', label: 'Trim to art' }, { id: 'canvas', label: 'Full canvas' }]} onChange={id => setTrim(id === 'trim')} />
@@ -69,6 +79,28 @@ export function AddToGarmentMenu({ workspace }: { workspace: Workspace }) {
     <Seg<'front' | 'back'> label="Garment side" value={side} items={[{ id: 'front', label: 'Front' }, { id: 'back', label: 'Back' }]} onChange={setSide} />
     <label className="as-range"><span>Size</span><input type="range" aria-label="Size on garment" min={40} max={400} value={width} onChange={event => setWidth(Number(event.target.value))} /><output>{width} px</output></label>
     {empty && <p role="alert" className="as-error">Add some artwork first.</p>}
-    <footer><span>Stays editable</span><button type="button" className="as-download" disabled={busy || empty} onClick={add}>Add to {side}</button></footer>
+    <footer><span>Stays editable</span><button type="button" className="as-download" disabled={busy || empty || needsGarment} onClick={add}>{target ? 'Add and open' : `Add to ${side}`}</button></footer>
   </Menu>;
+}
+
+const garmentKind = (p: { product_id: string; flow_type?: string | null }) => p.product_id === 'labels' || p.product_id === 'packaging' || p.flow_type === 'packaging' || p.flow_type === 'manufacturer' ? null : 'garment';
+
+/** Pick where the artwork goes: the garment open now, one of your garments, or a new garment from a base. */
+function GarmentPicker({ here, currentId, value, onPick }: { here: boolean; currentId: string | null; value: GarmentTarget | null; onPick: (target: GarmentTarget | null) => void }) {
+  const { projects, loading } = useProjects(), orders = useUserOrders();
+  const ordered = new Set(orders.map(order => order.productId).filter(Boolean));
+  const garments = projects.filter(p => garmentKind(p) && p.id !== currentId);
+  const chosen = (id: string) => value?.kind === 'project' && value.id === id;
+  return <div className="as-targets" role="group" aria-label="Choose a garment">
+    {here && <button type="button" aria-pressed={!value} onClick={() => onPick(null)}><span><b>This garment</b><small>The one open now</small></span>{!value && <Check size={14} />}</button>}
+    {loading ? <p>Loading your garments…</p> : garments.map(p => {
+      const locked = ordered.has(p.id);
+      return <button key={p.id} type="button" disabled={locked} aria-pressed={chosen(p.id)} onClick={() => onPick({ kind: 'project', id: p.id, productId: p.product_id, flowType: p.flow_type ?? 'builder', name: p.name })}>
+        <span><b>{p.name}</b><small>{locked ? 'In an order' : p.garment_type}</small></span>{chosen(p.id) && <Check size={14} />}
+      </button>;
+    })}
+    {!loading && !garments.length && !here && <p>No garments yet. Start one below.</p>}
+    <span className="as-targets-label">New garment</span>
+    <div className="as-targets-new">{BASES.map(base => <button key={base.id} type="button" aria-pressed={value?.kind === 'new' && value.productId === base.id} onClick={() => onPick({ kind: 'new', productId: base.id, name: `New ${base.name.toLowerCase()}` })}><Plus size={12} />{base.name}</button>)}</div>
+  </div>;
 }

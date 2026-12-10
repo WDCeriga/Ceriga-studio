@@ -28,7 +28,7 @@ import {detachLegacyArtworkState,type LegacyArtworkState} from '../lib/studioArt
 import {refreshArtworkSlots,restoreArtworkSource,type ArtworkSlotOverrides} from '../lib/artworkColourSlots';
 import {ArtworkLogoChecks} from '../components/builder/shell/ArtworkLogoChecks';
 import {ArtworkFontChecks} from '../components/builder/shell/ArtworkFontChecks';
-import {placeNativeStudioAsset} from '../lib/studioArtwork';
+import {placeNativeStudioAsset,type AssetPlacement} from '../lib/studioArtwork';
 import {TorsoCropControl} from '../components/builder/shell/TorsoCropControl';
 import {ShoulderConstructionPicker,SHOULDER_HINTS} from '../components/builder/shell/ShoulderConstructionPicker';
 import { setArtworkScene } from '../components/builder/artwork-engine';
@@ -130,7 +130,7 @@ import { preloadTshirtNeckPack } from '../data/tshirtNeckPack';
 import { useAuth } from '../contexts/AuthContext';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { getProject, upsertProject } from '../lib/projectsDb';
-import type { ProjectFlowType } from '../lib/projectFlow';
+import { builderPath, type ProjectFlowType } from '../lib/projectFlow';
 
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -959,8 +959,15 @@ function BuilderContent() {
   const [pendingMaterialDrop, setPendingMaterialDrop] = useState<{ partId: string; material: MaterialDrop; ids: string[]; group: string } | null>(null);
   const garmentView: 'front' | 'back' = showFront ? 'front' : 'back';
   const placedOnGarment=useRef(false);
+  const assetParamRef=useRef<string|null>(null);
   const studioAssetWorkspace = useAssetWorkspace({garmentSide:garmentView,onPlaceOnGarment: (asset, point, placement) => {
     placedOnGarment.current=true;
+    // Another garment was chosen: open it and place the artwork there (the saved asset is already in the library).
+    if(placement?.target){const {target,...rest}=placement,place=encodeURIComponent(JSON.stringify({asset:asset.id,...rest}));
+      const url=target.kind==='project'?`${builderPath(target.productId,target.flowType as ProjectFlowType,target.id)}&section=artwork&place=${place}`
+        :`/builder/${target.productId}?builder=redesign&section=artwork&name=${encodeURIComponent(`${asset.name} ${target.name.replace(/^New /,'')}`)}&place=${place}`;
+      // Leaving a garment: save it first so nothing is lost. (Opened as Artwork Studio there is no garment to keep.)
+      void (assetParamRef.current?Promise.resolve():handleSaveRef.current?.(false)).catch(()=>undefined).finally(()=>window.location.assign(url));return;}
     const zone=document.querySelector('[data-print-design-zone]') as HTMLElement|null;
     const width=placement?.width??140, side=placement?.side??garmentView, id=`asset-${crypto.randomUUID()}`;
     if(side!==garmentView)setShowFront(side==='front');
@@ -969,6 +976,7 @@ function BuilderContent() {
 
   // ?asset=<id> (Asset library) opens that saved artwork in the Asset Workspace; ?asset=new starts a blank one.
   const assetParam=redesignEnabled?searchParams.get('asset'):null;
+  assetParamRef.current=assetParam;
 
   /* ── Ceriga AI ────────────────────────────────────────────────────
    * One adapter per Builder section; the host (assigned while rendering the editor below) holds the
@@ -985,6 +993,18 @@ function BuilderContent() {
   const assistantAdapter=useMemo(()=>createBuilderAdapter(assistantHost,assistantBuilder,assistantProjectKey,assistantScope),[assistantBuilder,assistantProjectKey,assistantScope.length]);
 
   const assetOpened=useRef(false);
+  // ?place= (Add to garment from Artwork Studio): once this garment has loaded, put the saved artwork on it.
+  const placeParam=searchParams.get('place'),placeDone=useRef(false);
+  useEffect(()=>{
+    if(!placeParam||placeDone.current||projectHydrating)return;
+    const wanted=searchParams.get('projectId');if(wanted&&projectHydratedRef.current!==wanted)return;
+    let request:{asset?:string}&AssetPlacement;try{request=JSON.parse(placeParam)}catch{placeDone.current=true;return;}
+    const asset=studioAssetWorkspace.library.find(item=>item.id===request.asset);if(!asset)return;
+    placeDone.current=true;
+    const timer=window.setTimeout(()=>{const {asset:_id,...placement}=request;studioAssetWorkspace.placeOnGarment(asset,undefined,placement);toast.success(`${asset.name} added. It stays editable.`);
+      setSearchParams(prev=>{const next=new URLSearchParams(prev);next.delete('place');return next;},{replace:true});},400);
+    return()=>window.clearTimeout(timer);
+  },[placeParam,projectHydrating,studioAssetWorkspace.library]);
   useEffect(()=>{if(!assetParam||assetOpened.current)return;if(studioAssetWorkspace.project){assetOpened.current=true;return;}if(assetParam==='new'){const named=searchParams.get('name')?.trim(),now=new Date().toISOString();studioAssetWorkspace.enter(named?{id:crypto.randomUUID(),name:named,width:600,height:600,elements:[],preview:'',createdAt:now,updatedAt:now}:undefined);return;}const found=studioAssetWorkspace.library.find(asset=>asset.id===assetParam);if(found)studioAssetWorkspace.enter(found);},[assetParam,studioAssetWorkspace.project,studioAssetWorkspace.library,studioAssetWorkspace.enter]);
 
   // Opened as Artwork Studio (?asset=): closing it returns to where the customer came from, not into a garment.
@@ -1559,6 +1579,7 @@ function BuilderContent() {
             projectHydratedRef.current = id;
             const next = new URLSearchParams(searchParams);
             next.set('projectId', id);
+            if (placeDone.current) next.delete('place'); // artwork already placed: a reload must not add it again
             setSearchParams(next, { replace: true });
           }
           return;
@@ -1586,6 +1607,7 @@ function BuilderContent() {
           projectHydratedRef.current = row.id;
           const next = new URLSearchParams(searchParams);
           next.set('projectId', row.id);
+          if (placeDone.current) next.delete('place');
           setSearchParams(next, { replace: true });
         }
       };

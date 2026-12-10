@@ -173,5 +173,5 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
       const now=new Date().toISOString(),asset=await saveAssetProject({id:crypto.randomUUID(),name:name.trim(),width:w,height:h,elements:content,preview,createdAt:now,updatedAt:now},userId);if(scopeRef.current===capturedScope)setLibrary(items=>[asset,...items]);return asset;
     }catch(error){setError(message(error));throw error}finally{busyRef.current=false;setBusy(false)}
   },[scope,userId,authReady]);
-  return { garmentSide, saveSelectionToLibrary,project, selectedId: snapshot?.selectedId ?? null, select, change, changeProject, undo, redo, canUndo: !busy && past.length > 0, canRedo: !busy && future.length > 0, busy, dirty, enter, back, save, insert, library, error, libraryError, recovery, resume, confirmBack, setConfirmBack, discard, nameRequest, setNameRequest, nameInput, setNameInput, authReady };
+  return { garmentSide, placeOnGarment: onPlaceOnGarment, saveSelectionToLibrary,project, selectedId: snapshot?.selectedId ?? null, select, change, changeProject, undo, redo, canUndo: !busy && past.length > 0, canRedo: !busy && future.length > 0, busy, dirty, enter, back, save, insert, library, error, libraryError, recovery, resume, confirmBack, setConfirmBack, discard, nameRequest, setNameRequest, nameInput, setNameInput, authReady };
 }
