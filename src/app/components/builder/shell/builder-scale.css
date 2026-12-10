@@ -7,9 +7,11 @@
  * big monitors grow gently with height (2560 x 1440 = 1.14, 4K = 1.35); small or short windows shrink a little. Tablets render at 100%.
  */
 @media (min-width: 1024px) {
-  .ceriga-builder-shell { --builder-ui-scale: var(--builder-fluid-scale, .95); zoom: var(--builder-ui-scale); }
+  /* 10 Dec 2026: no CSS zoom. --ui-k scales every length natively (see postcss.config.mjs), so text boxes keep
+     their cursor where you type. The shell fills the window at its real height. */
+  .ceriga-builder-shell { --builder-ui-scale: var(--builder-fluid-scale, .95); --ui-k: var(--builder-ui-scale); }
   .ceriga-builder-shell,
-  .ceriga-builder-shell[data-section] { height: calc(var(--builder-viewport-height, 100dvh) / var(--builder-ui-scale)) !important; }
+  .ceriga-builder-shell[data-section] { height: var(--builder-viewport-height, 100dvh) !important; }
 }
 
 /* The 90% scale frees room for the full-width rail, so labels like "Fit & Measurements" and

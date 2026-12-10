@@ -174,7 +174,7 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
     const schedule = () => {
       const version = ++generation;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => { void rebuild(version).catch(() => { if (version === generation) setTargets([]); }); });
+      frame = requestAnimationFrame(() => { void rebuild(version).catch(error => { if(import.meta.env.DEV)console.warn('[garment-pattern-mask]',error instanceof Error?error.message:String(error));if (version === generation) setTargets([]); }); });
     };
     const observer = new MutationObserver(records=>{
       // Artwork being added, removed or edited never changes the garment's shape, so it does not trigger a re-render.

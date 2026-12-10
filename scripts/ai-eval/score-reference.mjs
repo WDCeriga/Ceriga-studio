@@ -1,5 +1,5 @@
-// Automatic score for one live reference run: compares the finished design (state.json, panels.json) and the
-// tool trace (trace.json) with what the reference spec expects. No person involved. 0–1 score plus each check.
+// Native feature coverage only: compares saved state and tool traces with broad expectations.
+// It does not measure silhouette, seam curvature, zip placement or perceptual similarity.
 // CLI: node scripts/ai-eval/score-reference.mjs <spec.json> <run-dir>
 import {readFile} from 'node:fs/promises';
 
@@ -19,7 +19,7 @@ const colourFits=(hex,want={})=>{
 
 export async function scoreRun(spec,dir){
  const read=async name=>{try{return JSON.parse(await readFile(`${dir}/${name}`,'utf8'))}catch{return null}};
- const [stateRaw,panelsRaw,trace]=await Promise.all([read('state.json'),read('panels.json'),read('trace.json')]);
+ const [stateRaw,panelsRaw,trace,runStatus]=await Promise.all([read('state.json'),read('panels.json'),read('trace.json'),read('run-status.json')]);
  const state=stateRaw?.data??{},garment=state.garment??{},panels=panelsRaw?.data??{},calls=trace??[];
  const e=spec.expect,checks=[];
  const check=(id,pass,detail='')=>checks.push({id,pass:Boolean(pass),detail});
@@ -28,6 +28,7 @@ export async function scoreRun(spec,dir){
  const used=name=>calls.some(c=>c.name===name&&c.result?.ok!==false);
 
  check('finished',calls.length>0&&state.garment,'run produced a design');
+ if(runStatus)check('run-complete',runStatus.complete===true,'capped or interrupted runs cannot pass');
  if(e.shoulder){const set=calls.find(c=>c.name==='set_garment_option'&&/Shoulder/i.test(c.arguments)&&c.result?.ok!==false);check('shoulder',set&&new RegExp(e.shoulder,'i').test(set.arguments),set?.arguments??'not set')}
  if(e.base)check('base-colour',colourFits(part('base')?.colour??garment.colour,e.base),`${e.base.name}: ${part('base')?.colour??garment.colour}`);
  if(e.sleeves)check('sleeve-colour',['sleeveLeft','sleeveRight'].every(id=>colourFits(part(id)?.colour,e.sleeves)),`${e.sleeves.name}: ${part('sleeveLeft')?.colour}/${part('sleeveRight')?.colour}`);
@@ -50,12 +51,12 @@ export async function scoreRun(spec,dir){
  if(e.artwork){const n=state.artwork?.objects?.length??0;check('artwork',n>=e.artwork,`${n} artwork objects`)}
  const failed=calls.filter(c=>c.result?.ok===false);check('no-failed-calls',failed.length===0,failed.map(c=>`${c.name}: ${c.result.error}`).join(' | ').slice(0,300));
  const score=checks.filter(c=>c.pass).length/checks.length;
- return {id:spec.id,score:Math.round(score*1000)/1000,status:score>=.85?'pass':'fail',checks,calls:calls.length};
+ return {id:spec.id,metric:'native-feature-coverage',visualFidelity:'not-assessed',score:Math.round(score*1000)/1000,status:checks.every(c=>c.pass)?'pass':'fail',checks,calls:calls.length};
 }
 
 if(process.argv[1]?.endsWith('score-reference.mjs')){
  const [specPath,dir]=process.argv.slice(2);
  const result=await scoreRun(JSON.parse(await readFile(specPath,'utf8')),dir);
  for(const c of result.checks)console.log(`${c.pass?'PASS':'FAIL'} ${c.id.padEnd(26)} ${c.detail}`);
- console.log(`\nScore ${result.score} (${result.checks.filter(c=>c.pass).length}/${result.checks.length})`);
+ console.log(`\nNative feature coverage ${result.score} (${result.checks.filter(c=>c.pass).length}/${result.checks.length}); ${result.status}. Visual fidelity: not assessed.`);
 }

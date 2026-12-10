@@ -1,0 +1,57 @@
+/*
+ * Ceriga signature details. One idea, used sparingly: Ceriga makes clothes, so the app is finished like a garment.
+ *   - The running stitch from the loader (grey seams between rows, ink on the current page).
+ *   - Woven-label chips with a stitched edge.
+ *   - A "cut here" pattern line round empty states.
+ * Everything is prefixed with .cx so these win over page stylesheets that load later, without !important.
+ */
+
+.cx {
+  --cx-thread: #c81919;
+  /* Running stitches: thread, then a gap. Same rhythm as the loader's seam. */
+  --cx-stitch-red: repeating-linear-gradient(90deg, var(--cx-thread) 0 6px, transparent 6px 10px);
+  --cx-stitch-ink: repeating-linear-gradient(90deg, var(--cx-ink) 0 5px, transparent 5px 8px);
+  --cx-seam: repeating-linear-gradient(90deg, #dcdbd7 0 4px, transparent 4px 7px);
+}
+
+/* ---------- Focus: a stitched outline instead of a plain ring ---------- */
+.cx :focus-visible { outline: 1.5px dashed var(--cx-ink); outline-offset: 3px; }
+
+/* ---------- Sidebar: the current page is tacked down with a short vertical stitch ---------- */
+.cx .cx-nav-item[aria-current='page'] { position: relative; }
+.cx .cx-nav-item[aria-current='page']::before {
+  content: ''; position: absolute; left: 3px; top: 9px; bottom: 9px; width: 1.5px; border-radius: 1px;
+  background: repeating-linear-gradient(180deg, var(--cx-ink) 0 4px, transparent 4px 7px);
+}
+.cx-shell[data-rail] .cx-nav-item[aria-current='page']::before { display: none; }
+
+/* ---------- Seams between list rows ---------- */
+.cx .hm-act { border-top: 0; background: var(--cx-seam) top left / 100% 1px no-repeat; }
+.cx .hm-act:first-child { background: none; }
+.cx .cx-row { border-top: 0; background-image: var(--cx-seam); background-position: top left; background-size: 100% 1px; background-repeat: no-repeat; }
+.cx .cx-row:first-child { background-image: none; }
+.cx .ot-row:not(.ot-headrow) { border-bottom: 0; background-image: var(--cx-seam); background-position: bottom left; background-size: 100% 1px; background-repeat: no-repeat; }
+.cx .ot-row[data-you] { background-image: var(--cx-seam), linear-gradient(90deg, #fdf4f3, transparent 40%); background-size: 100% 1px, 100% 100%; }
+
+/* ---------- Woven labels: order type chips get a stitched edge ---------- */
+.cx .ot-type { outline: 1px dashed rgba(31, 31, 29, .22); outline-offset: -3px; }
+.cx .ot-type[data-kind='tech-pack'] { outline-color: rgba(47, 86, 163, .3); }
+
+/* ---------- Empty states: a pattern piece with a "cut here" line ---------- */
+.cx :is(.pj-empty, .op-empty, .ib-empty) {
+  position: relative; isolation: isolate;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' rx='14' fill='none' stroke='%23c9c8c3' stroke-width='2' stroke-dasharray='7 5'/%3E%3C/svg%3E");
+}
+.cx :is(.pj-empty, .op-empty, .ib-empty)::before {
+  content: ''; position: absolute; top: -8px; left: 26px; width: 16px; height: 16px; background-color: #a3a29d;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Cpath d='M8.12 8.12 12 12'/%3E%3Cpath d='M20 4 8.12 15.88'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M14.8 14.8 20 20'/%3E%3C/svg%3E") center / 16px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Cpath d='M8.12 8.12 12 12'/%3E%3Cpath d='M20 4 8.12 15.88'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M14.8 14.8 20 20'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+.cx :is(.pj-empty, .op-empty, .ib-empty)::after {
+  content: ''; position: absolute; top: -8px; left: 22px; width: 24px; height: 16px; background: var(--cx-bg, #fff); z-index: -1;
+}
+
+
+
+/* 404: the dark button's label was painted dark by the light-theme link colour. */
+html.studio-light a.bg-neutral-900 { color: #fff; }

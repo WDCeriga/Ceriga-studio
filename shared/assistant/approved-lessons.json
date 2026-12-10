@@ -2,7 +2,7 @@
   {
     "id": "auto-zip-first-try",
     "version": 1,
-    "status": "approved",
+    "status": "retired",
     "rule": "Before placing a zip with native coordinates, take both ends from inside the base outline returned by get_panelling (at least 30 units in from the edge). A zip that starts at the hood opening starts on the body just below the hood seam, not on the hood.",
     "areas": [
       "garment"
@@ -21,7 +21,7 @@
   {
     "id": "auto-packaging-chosen",
     "version": 1,
-    "status": "approved",
+    "status": "retired",
     "rule": "A complete product includes packaging even when the photo shows none: pick a template with set_packaging_type that suits the garment (a folded fleece ships in a polybag or mailer), not only notes.",
     "areas": [
       "packaging",

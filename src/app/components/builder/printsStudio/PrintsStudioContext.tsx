@@ -1,3 +1,5 @@
+import type {HemWearBinding} from '../shell/HemDistressControls';
+import type {HemEdgeBrushSettings} from '../../../data/hemEdgeWear';
 import type {DesignElement} from '../PrintStudioEditor';
 import {
   createContext,
@@ -33,6 +35,7 @@ export interface PencilSettings {
 }
 
 export interface PrintsStudioState extends BrushSettings {
+  hemEdgeBrush:HemEdgeBrushSettings|null;
   drawingSession: number;
   distressSession: number;
   tool: PrintsStudioTool;
@@ -56,6 +59,7 @@ export const DISTRESS_LAYER_ID = 'print-distress-layer';
 
 const DEFAULT_STATE: PrintsStudioState = {
   ...DEFAULT_BRUSH_SETTINGS,
+  hemEdgeBrush:null,
   drawingSession: 0,
   distressSession: 0,
   tool: 'select',
@@ -79,6 +83,8 @@ const DEFAULT_STATE: PrintsStudioState = {
 };
 
 interface PrintsStudioContextValue extends PrintsStudioState {
+  hemEdgeBinding:MutableRefObject<HemWearBinding|null>;
+  setHemEdgeBrush:(value:HemEdgeBrushSettings|null)=>void;
   textEditRequest: string | null;
   setTextEditRequest: (id: string | null) => void;
   layerRenderer: MutableRefObject<LayerRenderer | null>;
@@ -146,6 +152,8 @@ export function PrintsStudioProvider({ children, workspaceId = 'garment' }: { ch
 function PrintsStudioDocumentProvider({ children, initialState, onStateChange }: { children: ReactNode; initialState: PrintsStudioState; onStateChange: (state: PrintsStudioState) => void }) {
   const [state, setState] = useState<PrintsStudioState>(initialState);
   useLayoutEffect(() => onStateChange(state), [state, onStateChange]);
+  const hemEdgeBinding=useRef<HemWearBinding|null>(null);
+  const setHemEdgeBrush=useCallback((hemEdgeBrush:HemEdgeBrushSettings|null)=>setState(prev=>({...prev,hemEdgeBrush})),[]);
   const layerRenderer = useRef<LayerRenderer | null>(null);
   const imageUploader = useRef<(() => void) | null>(null);
   const [cropEditingId, setCropEditingId] = useState<string | null>(null);
@@ -179,7 +187,7 @@ function PrintsStudioDocumentProvider({ children, initialState, onStateChange }:
   }, []);
 
   const setTool = useCallback((tool: PrintsStudioTool) => {
-    setState((prev) => ({ ...prev, tool, drawingSession: prev.drawingSession + (tool === 'select' && prev.tool !== 'select' ? 1 : 0) }));
+    setState((prev) => ({ ...prev, tool, hemEdgeBrush:null, drawingSession: prev.drawingSession + (tool === 'select' && prev.tool !== 'select' ? 1 : 0) }));
   }, []);
   const setPanel = useCallback((panel: PrintsStudioPanel) => {
     setState((prev) => {
@@ -271,6 +279,7 @@ function PrintsStudioDocumentProvider({ children, initialState, onStateChange }:
         state.tool === 'eraser' ||
         state.tool === 'distress' ||
         state.tool === 'distressEraser',
+      hemEdgeBinding,setHemEdgeBrush,
       setTool,
       setPanel,
       setColor,
@@ -306,6 +315,7 @@ const IDLE: PrintsStudioContextValue = {
   setBrushPreset: () => {},
   newDrawingLayer: () => {},
   newDistressLayer: () => {},
+  hemEdgeBinding:{current:null},setHemEdgeBrush:()=>{},
   drawing: false,
   distortEditingId: null,
   setDistortEditingId: () => {},

@@ -1,6 +1,11 @@
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
 import type { ProjectFlowType } from './projectFlow';
 import { deleteLocalProject, saveLocalProject } from './localProjects';
+import { migrateProjectState, PROJECT_STATE_VERSION } from './projectDocument';
+
+/* Cloud saves carry the same version number as local ones. Images stay inside cloud projects until Supabase
+   Storage is set up; then use packProjectState/unpackProjectState here with a Storage-backed image store. */
+const fromCloud = <T extends { state: Record<string, unknown> }>(row: T): T => ({ ...row, state: migrateProjectState(row.state ?? {}) });
 
 export type ProjectRow = {
   id: string;
@@ -58,7 +63,7 @@ export async function listProjects(): Promise<ProjectListItem[]> {
     .order('updated_at', { ascending: false });
 
   if (error) throw error;
-  return (data ?? []) as ProjectListItem[];
+  return ((data ?? []) as ProjectListItem[]).map(fromCloud);
 }
 
 export async function getProject(id: string): Promise<ProjectRow | null> {
@@ -66,7 +71,7 @@ export async function getProject(id: string): Promise<ProjectRow | null> {
   const supabase = getSupabase();
   const { data, error } = await supabase.from('projects').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
-  return (data as ProjectRow | null) ?? null;
+  return data ? fromCloud(data as ProjectRow) : null;
 }
 
 export async function upsertProject(input: UpsertProjectInput): Promise<ProjectRow> {
@@ -95,7 +100,7 @@ export async function upsertProject(input: UpsertProjectInput): Promise<ProjectR
     flow_type: input.flowType,
     progress: Math.round(Math.min(100, Math.max(0, input.progress))),
     current_step: input.currentStep,
-    state: input.state,
+    state: { ...input.state, stateVersion: PROJECT_STATE_VERSION },
   };
 
   const { data, error } = await supabase
@@ -104,7 +109,7 @@ export async function upsertProject(input: UpsertProjectInput): Promise<ProjectR
     .select('*')
     .single();
   if (error) throw error;
-  return data as ProjectRow;
+  return fromCloud(data as ProjectRow);
 }
 
 export async function deleteProject(id: string): Promise<void> {

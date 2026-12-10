@@ -1,4 +1,5 @@
 import { MenuSelect } from '../components/MenuSelect';
+import { useUrlText } from '../hooks/useUrlText';
 import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import * as Menu from '@radix-ui/react-dropdown-menu';
@@ -195,6 +196,7 @@ export function Orders() {
   const brand = params.get('brand');
   const garment = params.get('type');
   const q = params.get('q') ?? '';
+  const [qText, setQText] = useUrlText(q, (v) => set({ q: v || null }));
   const page = Math.max(1, Number(params.get('page')) || 1);
   const view = params.get('view') === 'grid' ? 'grid' : 'list';
   const sort = (['date', 'name', 'total'] as SortKey[]).find((k) => k === params.get('sort')) ?? 'date';
@@ -275,7 +277,7 @@ export function Orders() {
           <Select label="Any date" value={range?.key ?? null} options={[...RANGES]} onChange={(v) => set({ range: v })} />
           {filtered && <button type="button" className="op-clear" onClick={clearAll}>Clear</button>}
           <span className="op-grow" />
-          <label className="cx-search op-search"><Search size={14} aria-hidden="true" /><span className="sr-only">Search orders</span><input type="search" placeholder="Search orders" value={q} onChange={(e) => set({ q: e.target.value || null })} /></label>
+          <label className="cx-search op-search"><Search size={14} aria-hidden="true" /><span className="sr-only">Search orders</span><input type="search" placeholder="Search orders" value={qText} onChange={(e) => setQText(e.target.value)} /></label>
           <div className="op-view" role="group" aria-label="View">
             <button type="button" aria-pressed={view === 'grid'} aria-label="Cards" onClick={() => set({ view: 'grid' })}><LayoutGrid size={15} /></button>
             <button type="button" aria-pressed={view === 'list'} aria-label="Table" onClick={() => set({ view: null })}><List size={15} /></button>

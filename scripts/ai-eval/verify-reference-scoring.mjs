@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { scoreRun } from './score-reference.mjs';
+
+const dir='node_modules/.cache/ai-eval/scoring-fixture';
+await mkdir(dir,{recursive:true});
+const save=(name,value)=>writeFile(`${dir}/${name}.json`,JSON.stringify(value));
+await save('state',{data:{garment:{options:[{key:'hem:bodyHem',current:'adjustable'}]}}});
+await save('panels',{data:{panels:[]}});
+await save('trace',[{name:'edit_hem',arguments:'{}',result:{ok:true}}]);
+await save('run-status',{complete:true});
+const complete=await scoreRun({id:'fixture',expect:{hem:'adjustable'}},dir);
+assert.equal(complete.status,'pass');
+assert.equal(complete.metric,'native-feature-coverage');
+assert.equal(complete.visualFidelity,'not-assessed');
+await save('run-status',{complete:false,budgetStopped:true});
+assert.equal((await scoreRun({id:'fixture',expect:{hem:'adjustable'}},dir)).status,'fail','request-capped run must not pass');
+await save('run-status',{complete:true});
+assert.equal((await scoreRun({id:'fixture',expect:{hem:'raw'}},dir)).status,'fail','a missing required construction must fail');
+console.log('PASS reference scoring distinguishes feature coverage, missing construction and incomplete paid runs.');

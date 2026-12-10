@@ -1,4 +1,5 @@
 import { MenuSelect } from '../components/MenuSelect';
+import { useUrlText } from '../hooks/useUrlText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ArrowRight, Check, ChevronLeft, Copy, FolderPlus, LayoutGrid, Link2, List, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
@@ -56,6 +57,7 @@ export function Drafts() {
     if (value) next.set(key, value); else next.delete(key);
     return next;
   }, { replace: true });
+  const [queryText, setQueryText] = useUrlText(query, (v) => setParam('q', v || null));
   const [view, setView] = useState<View>(() => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'; } catch { return 'grid'; } });
   const chooseView = (v: View) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* not remembered */ } };
   const [deleting, setDeleting] = useState<ProjectListItem | null>(null);
@@ -124,7 +126,7 @@ export function Drafts() {
           <label className="cx-search pj-search">
             <Search size={14} aria-hidden="true" />
             <span className="sr-only">Search projects</span>
-            <input type="search" placeholder="Search projects" value={query} onChange={(e) => setParam('q', e.target.value || null)} />
+            <input type="search" placeholder="Search projects" value={queryText} onChange={(e) => setQueryText(e.target.value)} />
           </label>
           <button type="button" className="cx-btn cx-btn-dark pj-new" aria-haspopup="dialog" onClick={(e) => window.dispatchEvent(new CustomEvent('ceriga:new-project', { detail: e.currentTarget }))}><Plus size={15} strokeWidth={2.2} />New project</button>
         </header>

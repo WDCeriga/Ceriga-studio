@@ -1,3 +1,5 @@
+import {useArtwork} from './printsStudio/ArtworkContext';
+import {HemEdgeBrushLayer} from './printsStudio/HemEdgeBrushLayer';
 import {garmentPatternViewport} from '../../lib/garmentPatternMask';
 import { RepeatCentreHandle } from './artwork-engine/interaction/RepeatCentreHandle';
 import { ShapeBuilderOverlay } from './artwork-engine/interaction/ShapeBuilderOverlay';
@@ -33,6 +35,7 @@ import {ReferenceTraceOverlay} from './printsStudio/ReferenceTraceOverlay';
 import {fontIdentity} from '../../lib/workspaceFonts';
 import {writeArtworkClipboard,readArtworkClipboard,pastedArtwork} from '../../lib/artworkClipboard';
 import {loadFontLibrary} from './printsStudio/designLibrary';
+import {canSplitLetters,lettersMovedApart,splitTextIntoLetters} from '../../lib/splitTextLetters';
 import {BUILDER_CURSORS} from '../../lib/builderCursors';
 import {canEditPoints,withEditablePoints} from '../../lib/pointEditing';
 import {toast} from 'sonner';
@@ -462,6 +465,7 @@ export interface DesignElement extends ImageAdjustmentValues {
   patternRandomRotation?: number;
   patternMinScale?: number;
   patternMaxScale?: number;
+  garmentAnchorPart?:string;
   patternTarget?: string;
   patternKeepNeckPlain?: boolean;
   customAreaPoints?: CustomAreaPoint[];
@@ -2846,6 +2850,16 @@ export function PrintsDesignPreview({
   const printTexture=useGarmentPrintTexture(zoneEl,garmentSide,assetMode,sceneScale);
   const patternRelief=useGarmentPrintTexture(zoneEl,garmentSide,assetMode,sceneScale,'pattern',studio.panel==='patterns'||elements.some(function hasPattern(element):boolean{return isBackgroundPattern(element)||!!element.children?.some(hasPattern);}));
   const patternTargets = useGarmentPatternTargets(zoneEl, garmentSide,sceneScale,assetMode||Boolean(focusArtwork));
+  const garmentArtworkContext=useArtwork();
+  const [maskLayoutKey,setMaskLayoutKey]=useState<string>();
+  useEffect(()=>{
+    if(assetMode||focusArtwork||!patternTargets.length||!garmentArtworkContext?.layoutKey)return;
+    setMaskLayoutKey(garmentArtworkContext.layoutKey);
+    const targets=patternTargets.filter(t=>!t.id.startsWith('@'));
+    const frames=Object.fromEntries(targets.map(t=>[t.id,{x:t.bounds.x-t.bounds.width/2,y:t.bounds.y-t.bounds.height/2,width:t.bounds.width,height:t.bounds.height}]));
+    garmentArtworkContext.onGarmentFrames?.(garmentSide,garmentArtworkContext.layoutKey,frames,(id,x,y)=>{const target=targets.find(t=>t.id===id);return target?targetContains(target,x,y):true});
+  },[patternTargets,assetMode,focusArtwork]);
+
   useEffect(()=>{const body=patternTargets.find(target=>target.id==='body'||target.id==='base');const calibrated=elements.find(e=>e.tracingReference&&e.referenceUnitsPerCm)?.referenceUnitsPerCm;if(assetMode){studio.setUnitsPerCm(calibrated??10);studio.setPrintArea({x:0,y:0,width:zoneEl?.clientWidth??800,height:zoneEl?.clientHeight??700});}else if(body&&referenceWidthCm>0){studio.setUnitsPerCm(calibrated??body.bounds.width/referenceWidthCm);studio.setPrintArea({x:body.bounds.x-body.bounds.width/2,y:body.bounds.y-body.bounds.height/2,width:body.bounds.width,height:body.bounds.height});}},[patternTargets,referenceWidthCm,assetMode,elements.find(e=>e.tracingReference&&e.referenceUnitsPerCm)?.referenceUnitsPerCm,studio.setUnitsPerCm]);
   const patternPadding=garmentPatternViewport(zoneEl?.clientWidth??800,zoneEl?.clientHeight??700).padding;
   const patternDrawingMask=useGarmentDrawingMask(zoneEl,garmentSide,assetMode||Boolean(focusArtwork),sceneScale,patternPadding);
@@ -3300,6 +3314,14 @@ export function PrintsDesignPreview({
   useEffect(()=>{if(assetMode||!patternTargets.length){setGarmentEdges(garmentSide,[]);return;}const edges=garmentEdges(patternTargets);setGarmentEdges(garmentSide,edges);const rows=edgeElementsRef.current;let changed=false;const next=rows.map(row=>{if(row.type!=='text'||!row.textEdge)return row;const patch=refreshEdgeText(row,edges,garmentSide);if(!patch)return row;changed=true;return{...row,...patch};});if(changed)onChangeRef.current?.(next,selectedId??undefined);},[patternTargets,garmentSide,assetMode]);
   useLiveOverlaps(elements,next=>onChangeRef.current?.(next,selectedId??undefined,{transient:true}));
   const closeLetterStretch=useCallback(()=>studio.setAdjustLettersId(null),[studio.setAdjustLettersId]);
+  // Leaving Letters mode after dragging a letter away: each letter becomes its own live text box, so every one can be clicked.
+  const lettersOpen=useRef<string|null>(null);
+  useEffect(()=>{const was=lettersOpen.current;lettersOpen.current=studio.adjustLettersId;if(!was||was===studio.adjustLettersId)return;
+    const source=elementsRef.current.find(e=>e.id===was);if(!source||!lettersMovedApart(source)||!canSplitLetters(source))return;
+    void splitTextIntoLetters(source,loadFontLibrary()).then(letters=>{const rows=elementsRef.current,at=rows.findIndex(e=>e.id===was);if(at<0||rows[at]!==source)return;
+      onChangeRef.current?.([...rows.slice(0,at),...letters,...rows.slice(at+1)],letters[0].id);setSelectedId(letters[0].id);studio.setSelectionIds(letters.map(l=>l.id));
+    }).catch(()=>undefined);
+  },[studio.adjustLettersId]);
   const previewGarmentMask=(element:DesignElement)=>{const mask=element.patternTarget?patternTargets.find(part=>part.id===element.patternTarget):assetMode||focusArtwork?undefined:element.patternKeepNeckPlain?collarSafePatternMask:element.type==='pattern'?outsidePatternMask:drawingMask;return mask?drawingMaskCss(mask,element.width,element.height,element.x,element.y,element.rotation):undefined;};
 
   useEffect(() => {
@@ -3689,11 +3711,13 @@ export function PrintsDesignPreview({
 
   return (
     <ArtworkContextMenu.Root><ArtworkContextMenu.Trigger asChild><div onContextMenu={event=>{if(!editable||!zoneRef.current){event.preventDefault();return;}const hit=artworkAtPoint(zoneRef.current,event.clientX,event.clientY),target=elementsRef.current.find(element=>element.id===hit?.dataset.printId);setContextImageId(target?.id??'canvas');if(target&&!studio.selectionIds.includes(target.id)){studio.setSelectionIds([target.id]);setSelectedId(target.id);}}}
+      data-ai-canvas-host data-garment-mask-count={patternTargets.length} data-garment-layout-ready={!garmentArtworkContext?.layoutKey||maskLayoutKey===garmentArtworkContext.layoutKey}
       className={cn(
         'relative mx-auto flex h-full max-h-full w-full max-w-full flex-col items-center justify-center',
         className,
       )}
     >
+      {editable&&<HemEdgeBrushLayer host={zoneEl}/>}
       {editable && onChange && studio.tool==='select' && !studio.pathEditingId && <ArtworkSelectionTools elements={elements} side={garmentSide} selectedId={selectedId} onChange={onChange} onSelect={setSelectedId}/>}
       {/* Artwork engine context toolbar (plan §7) — replaces the old floating toolbars on this canvas. */}
         {editable && !narrowViewport && !showCanvasChromeToolbar && (

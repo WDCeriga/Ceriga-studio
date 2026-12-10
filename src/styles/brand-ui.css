@@ -101,6 +101,9 @@
 .bx-sw-add { background: #fff; color: var(--bx-muted); box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); border: 1px dashed transparent; }
 .bx-brandrow { display: grid; gap: 7px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--bx-line); }
 .bx-brandrow[data-compact] { margin-top: 12px; }
+/* Brand colours keep clear space from the colours under them (library, swatches, picker). */
+.bx-brandrow:not(:last-child) { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--bx-line); }
+.bx-brandrow:first-child { margin-top: 0; padding-top: 0; border-top: 0; padding-bottom: 14px; border-bottom: 1px solid var(--bx-line); }
 .bx-brandrow-label { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--bx-faint); }
 .bx-brandrow-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .bx-brandrow-empty { font-size: 12px; color: var(--bx-faint); }

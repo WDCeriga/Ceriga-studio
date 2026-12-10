@@ -10,6 +10,7 @@ import { TOOL_BY_NAME } from '../../../../shared/assistant/tools';
 import type { AssistantAdapter } from './types';
 import type { CustomPart } from './builderAdapter';
 import './assistant.css';
+import { LiveDesignActivity } from './LiveDesignActivity';
 
 type Rect = { x: number; y: number; w: number; h: number };
 const LAYOUT_KEY = 'ceriga.ai.panel.v1';
@@ -118,10 +119,12 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
   };
   const onDrop = (event: DragEvent) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void attach([...event.dataTransfer.files]); };
 
-  if (!open || !adapter) return null;
+  const activity = <LiveDesignActivity busy={ai.busy} phase={ai.phase} actions={ai.messages.at(-1)?.actions ?? []} waiting={Boolean(ai.approval)} />;
+  if (!adapter) return null;
+  if (!open) return activity;
   const selection = adapter.selection()?.replace(/\s*\(id [^)]*\)$/, '') ?? null;
   const empty = !ai.messages.length;
-  return (
+  return (<>{activity}
     <aside ref={panel} className="cai" data-floating={rect ? '' : undefined} data-focus={focus ? '' : undefined} role="complementary" aria-label="Ceriga AI"
       style={rect ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h } as CSSProperties : undefined} onDragOver={event => event.dataTransfer.types.includes('Files') && event.preventDefault()} onDrop={onDrop}
       onKeyDown={event => { if (event.key === 'Escape' && !ai.approval) { event.stopPropagation(); onClose(); } }}>
@@ -174,7 +177,7 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
           </div>
         </div>
       </div>
-    </aside>
+    </aside></>
   );
 }
 

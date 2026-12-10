@@ -1,5 +1,5 @@
 import {Plus,Pencil,ArrowLeft,Check,Layers,FileClock,ArrowRight} from 'lucide-react';
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, type Context as ReactContext, type ReactNode } from 'react';
 import './asset-workspace.css';
 import './asset-studio.css';
 import { AddToGarmentMenu, BackgroundMenu, CanvasMenu } from './AssetStudioMenus';
@@ -7,7 +7,9 @@ import type { useAssetWorkspace } from './useAssetWorkspace';
 import { useBrandKit } from '../../../lib/brandKit';
 export const ASSET_LIBRARY_DRAG_MIME = 'application/x-ceriga-saved-asset';
 type Workspace = ReturnType<typeof useAssetWorkspace>;
-const Context = createContext<Workspace | null>(null);
+// One shared context even if live reloading loads this file twice; otherwise Asset Studio opens but the page draws the garment.
+const shared = globalThis as typeof globalThis & { __cerigaAssetWorkspace?: ReactContext<Workspace | null> };
+const Context = shared.__cerigaAssetWorkspace ??= createContext<Workspace | null>(null);
 export function AssetWorkspaceProvider({ value, children }: { value: Workspace | null; children: ReactNode }) { return <Context.Provider value={value}>{children}</Context.Provider>; }
 export const useAssetWorkspaceContext = () => useContext(Context);
 /** Copy and controls that only make sense with a garment on the canvas. */

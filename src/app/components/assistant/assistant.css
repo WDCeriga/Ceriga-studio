@@ -208,3 +208,17 @@ html.cai-focus .ceriga-builder-shell .builder-shell-grid{grid-template-columns:m
 .cai-summary-list li{font-size:11.5px;line-height:1.4;color:var(--cai-muted)}
 .cai-summary-list li[data-status="failed"],.cai-summary-list li[data-status="declined"]{color:#a86a00}
 @media (prefers-reduced-motion: reduce){.cai-summary-head svg{transition:none}}
+
+/* Live editing feedback, placed in canvas whitespace rather than over garment artwork. */
+.cai-canvas-activity{position:fixed;z-index:39;pointer-events:none;padding:12px 14px;border:1px solid #e6e5e1;border-radius:14px;background:rgba(255,255,255,.96);box-shadow:0 6px 24px #17211b0a;font:12px/1.45 Inter,system-ui,sans-serif;color:#252923}
+.cai-canvas-activity-title{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:600;margin-bottom:8px}
+.cai-canvas-activity-title small{margin-left:auto;font-size:10px;font-weight:400;color:#797d76}
+.cai-activity-dot{width:6px;height:6px;border-radius:50%;background:#73836d}
+.cai-canvas-activity-step,.cai-canvas-activity-done{display:flex;align-items:center;gap:8px;min-width:0}
+.cai-canvas-activity-step svg,.cai-canvas-activity-done svg{flex-shrink:0}
+.cai-canvas-activity-done{margin-top:9px;padding-top:8px;border-top:1px solid #efefeb;color:#737b6f;font-size:10px;animation:cai-applied .22s ease-out}
+.cai-canvas-activity-done span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.cai-canvas-activity-done small{white-space:nowrap;color:#868b82}
+@keyframes cai-applied{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.cai-canvas-activity-done,.cai-canvas-activity .cai-spin{animation:none}}
+@media(max-width:700px){.cai-canvas-activity{display:none}}

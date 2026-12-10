@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useUrlText } from '../hooks/useUrlText';
 import { Link, useSearchParams } from 'react-router';
 import { Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -20,6 +21,7 @@ export function Library() {
   const [failed, setFailed] = useState(false);
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
+  const [queryText, setQueryText] = useUrlText(query, (v) => setParams((prev) => { const next = new URLSearchParams(prev); if (v) next.set('q', v); else next.delete('q'); return next; }, { replace: true }));
   const brandOnly = params.get('show') === 'brand';
   const { kit, addItem } = useBrandKit();
   const pinned = useMemo(() => new Map((kit?.items ?? []).filter((i) => i.assetId).map((i) => [i.assetId!, i])), [kit]);
@@ -58,7 +60,7 @@ export function Library() {
           <label className="cx-search pj-search">
             <Search size={14} aria-hidden="true" />
             <span className="sr-only">Search artwork</span>
-            <input type="search" placeholder="Search artwork" value={query} onChange={(e) => setParams((prev) => { const next = new URLSearchParams(prev); if (e.target.value) next.set('q', e.target.value); else next.delete('q'); return next; }, { replace: true })} />
+            <input type="search" placeholder="Search artwork" value={queryText} onChange={(e) => setQueryText(e.target.value)} />
           </label>
           <Link to={studio('new')} className="cx-btn cx-btn-dark cx-desk-only"><Plus size={14} /> New artwork</Link>
         </header>

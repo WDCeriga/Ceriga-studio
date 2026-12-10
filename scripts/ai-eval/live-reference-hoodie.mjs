@@ -7,8 +7,14 @@ import {chromium} from '../../node_modules/.cache/artwork-e2e/node_modules/playw
 
 const origin=process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5173';
 const photo=process.argv[2];
+// Paid tests are opt-in. A step cap bounds requests, not dollars: token/image costs vary.
+if(process.env.CERIGA_ALLOW_PAID_EVAL!=='1')throw new Error('Paid evaluation disabled. Run the free contract/replay checks first. Set CERIGA_ALLOW_PAID_EVAL=1 explicitly for a live run.');
+const maxSteps=Number(process.env.CERIGA_EVAL_MAX_STEPS??12);
+if(!Number.isInteger(maxSteps)||maxSteps<1||maxSteps>28)throw new Error('CERIGA_EVAL_MAX_STEPS must be an integer from 1 to 28.');
+let paidSteps=0,budgetStopped=false;
 const out=process.env.CERIGA_EVAL_OUT??'node_modules/.cache/ai-eval/live-hoodie';
 await mkdir(out,{recursive:true});
+await writeFile(`${out}/run-status.json`,JSON.stringify({complete:false,paidSteps:0,maxSteps,budgetStopped:false}));
 
 const PHOTO_BRIEF=`Recreate the hoodie in this photo (#1) as a complete product in Ceriga: the garment with all its colour-blocked panels, construction, trims, artwork, labels and packaging. Use every tool that fits this product. Don't ask me questions; make sensible production decisions and keep going until every section is done.`;
 const TEXT_BRIEF=`Recreate this hoodie as a complete product in Ceriga: garment, construction, artwork, labels and packaging. Don't ask me questions; make sensible production decisions and keep going until every section is done.
@@ -27,11 +33,16 @@ const BRIEF=process.env.CERIGA_EVAL_PROMPT||(photo?PHOTO_BRIEF:TEXT_BRIEF);
 const product=process.env.CERIGA_EVAL_PRODUCT||'hd-001';
 const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{})});
 const trace=[];const outputs=new Map();let live=true,finished=false,lastStep=Date.now(),readStep=0,readResults=new Map();
-const READS=[[['state','get_design_state',{detail:'full'}],['panels','get_panelling',{}]]];
+const usage=[];
+const READS=[[['state','get_design_state',{detail:'full'}],['panels','get_panelling',{}]],[['front','view_design',{side:'front'}]],[['back','view_design',{side:'back'}]]];
 try{
  const page=await browser.newPage({viewport:{width:1600,height:1000}});
  page.setDefaultTimeout(0);
  await page.addInitScript(()=>localStorage.setItem('user',JSON.stringify({email:'live-hoodie-test@example.com',name:'Live hoodie test'})));
+ if(process.env.CERIGA_EVAL_NO_GENERATION==='1')await page.route('**/api/**',route=>{
+  const path=new URL(route.request().url()).pathname;
+  return /^\/api\/assistant\/(step|status)$/.test(path)?route.fallback():route.fulfill({status:403,json:{error:'Extra generation is disabled for this low-credit reference test. Use existing native controls.'}});
+ });
  await page.route('**/api/assistant/step',async route=>{
   const body=route.request().postDataJSON();
   for(const row of body.input??[]){
@@ -39,13 +50,26 @@ try{
    const text=typeof row.output==='string'?row.output:row.output.find(p=>p.type==='input_text')?.text;
    let parsed;try{parsed=JSON.parse(text)}catch{parsed=text}
    (live?outputs:readResults).set(row.call_id,parsed);
+   if(!live&&['front','back'].includes(row.call_id)&&Array.isArray(row.output)){
+    const url=row.output.find(p=>p.type==='input_image')?.image_url;
+    if(typeof url==='string'&&url.startsWith('data:image/'))await writeFile(`${out}/${row.call_id}.png`,Buffer.from(url.split(',')[1],'base64'));
+   }
   }
   if(live){
+   if(paidSteps>=maxSteps){
+    budgetStopped=true;finished=true;process.exitCode=4;
+    await route.fulfill({contentType:'application/x-ndjson',body:JSON.stringify({type:'text',delta:'Evaluation stopped at its paid request limit; this is an incomplete run.'})+'\n'+JSON.stringify({type:'done',output:[]})+'\n'});
+    return;
+   }
+   paidSteps++;
    let response;
-   for(let attempt=0;;attempt++){try{response=await route.fetch({timeout:0});break}catch(error){if(attempt>=3)throw error;console.log('  (connection dropped, retrying)');await new Promise(r=>setTimeout(r,5000))}}
+   // Never retry an ambiguous paid request: the provider may already have processed it.
+   response=await route.fetch({timeout:0});
    const raw=await response.text();
    const events=raw.split('\n').filter(Boolean).map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(Boolean);
    const done=events.findLast?.(e=>e.type==='done')??events.reverse().find(e=>e.type==='done');
+   usage.push({step:paidSteps,usage:done?.usage??null});
+   await writeFile(`${out}/usage.json`,JSON.stringify(usage,null,2));
    const calls=(done?.output??[]).filter(o=>o.type==='function_call');
    lastStep=Date.now();
    for(const c of calls){trace.push({call_id:c.call_id,name:c.name,arguments:c.arguments});console.log(`#${trace.length} ${c.name} ${String(c.arguments).slice(0,160)}`)}
@@ -93,5 +117,7 @@ try{
  console.log('\nTool use:',JSON.stringify(counts));console.log('Failed calls:',failed.length?'\n '+failed.join('\n '):'none');
  const serviceError=await page.locator('.cai-error').last().textContent({timeout:1000}).catch(()=>null);
  if(!trace.length||serviceError){console.log('SERVICE ERROR: '+(serviceError??'no tool calls'));process.exitCode=3}
+ if(!finished)process.exitCode=4;
+ await writeFile(`${out}/run-status.json`,JSON.stringify({complete:finished&&!budgetStopped&&trace.length>0&&!serviceError,paidSteps,maxSteps,budgetStopped,serviceError:serviceError??undefined},null,2));
  console.log(`Finished in ${Math.round((Date.now()-started)/60000)} min${finished?'':' (TIMED OUT)'}`);
 }finally{await browser.close();}

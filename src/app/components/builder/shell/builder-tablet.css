@@ -2,8 +2,8 @@
  * iPad and other touch tablets (data-device=tablet). Full size, never the 90% laptop scale.
  * Targets follow Apple's 44 pt guidance where a finger is the main input; Apple Pencil still gets precision on the canvas.
  */
-.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet]{--builder-ui-scale:var(--builder-fluid-scale,1);zoom:var(--builder-ui-scale);-webkit-tap-highlight-color:transparent}
-.ceriga-builder-shell[data-device=tablet],.ceriga-builder-shell[data-device=tablet][data-section]{height:calc(var(--builder-viewport-height,100dvh) / var(--builder-ui-scale))!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet]{--builder-ui-scale:var(--builder-fluid-scale,1);--ui-k:var(--builder-ui-scale);-webkit-tap-highlight-color:transparent}
+.ceriga-builder-shell[data-device=tablet],.ceriga-builder-shell[data-device=tablet][data-section]{height:var(--builder-viewport-height,100dvh)!important}
 
 /* Canvases: no text selection, magnifier or callout while drawing and dragging. */
 .ceriga-builder-shell[data-device=tablet] :is(.print-design-canvas,.packaging-studio-canvas,.label-studio,.builder-workspace) [data-print-design-zone],

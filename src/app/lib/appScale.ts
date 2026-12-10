@@ -7,6 +7,12 @@ import { desktopScale, detectBuilderDevice, INTERFACE_SIZES, readInterfaceSize }
  * because the Builder applies the same scale to its own shell.
  */
 export function appScale() {
+  // 10 Dec 2026: the page zoom is off. Responsive layout handles each screen size at real size; zoom misplaced
+  // the text cursor in every text box. Kept as a function so callers and the interface-size setting still work.
+  return 1;
+}
+
+function previousAppScale() {
   if (typeof window === 'undefined') return 1;
   if (detectBuilderDevice() !== 'desktop' || innerWidth < 1024) return 1;
   const factor = INTERFACE_SIZES.find(size => size.id === readInterfaceSize())?.factor ?? 1;

@@ -14,6 +14,7 @@ export const TSHIRT_STITCH_OPTIONS = [
   { value: 'coverstitch', label: 'Coverstitch', hint: 'Straight rows on the outside, stretchy loops inside. Typical on T-shirt hems.' },
   { value: 'flatlock', label: 'Flatlock', hint: 'A flat, flexible seam with stitching on both sides. Common on sportswear.' },
   { value: 'chain', label: 'Chain stitch', hint: 'Linked loops that look like a chain.' },
+  { value: 'piping', label: 'Piping', hint: 'A continuous raised cord follows the existing garment seam.' },
   { value: 'none', label: 'No visible stitching', hint: 'Hides the stitch rows on this seam.' },
 ] as const;
 export const TSHIRT_STITCH_REGIONS = {
@@ -24,7 +25,7 @@ export const TSHIRT_STITCH_REGIONS = {
 export type StitchRegion = keyof typeof TSHIRT_STITCH_REGIONS;
 export type StitchStyle = typeof TSHIRT_STITCH_OPTIONS[number]['value'];
 export const STITCH_THREAD_OPTIONS = { fine: 'Fine', regular: 'Regular', heavy: 'Heavy' } as const;
-export type StitchSettings = { style?: StitchStyle; color?: string; thread?: keyof typeof STITCH_THREAD_OPTIONS; density?: number; spacingMm?: number; material?: 'core-poly'|'cotton'|'polyester'|'nylon'; notes?: string };
+export type StitchSettings = { style?: StitchStyle; color?: string; thread?: keyof typeof STITCH_THREAD_OPTIONS; density?: number; spacingMm?: number; pipingWidthMm?:number; material?: 'core-poly'|'cotton'|'polyester'|'nylon'; notes?: string };
 export type TshirtStitching = Partial<Record<StitchRegion, StitchSettings>> & { global?: StitchSettings };
 export function updateStitchSettings(settings: TshirtStitching, patch: StitchSettings, region: StitchRegion, applyToAll: boolean): TshirtStitching {
   if (!applyToAll) return { ...settings, [region]: { ...resolveStitchSettings(settings, region), ...patch } };
@@ -249,6 +250,7 @@ function curvePath(points: Point[]): string {
 }
 
 export function stitchPatternPath(points: Point[], style: StitchStyle, density = 10, spacingMm = 6): string {
+  if (style === 'piping') return curvePath(points);
   if (points.length < 2 || style === 'none') return '';
   const curve = document.createElementNS(namespace, 'path');
   curve.setAttribute('d', curvePath(points));
@@ -333,7 +335,8 @@ export function renderStitchStyles(source: ResolvedGarmentLayer, geometry: Stitc
       const selectedColor = colorValue(part.hem?.stitchColor || resolved.color || source.tint);
       const color = fabric ? constructionColor(fabric, selectedColor) : selectedColor;
       const clipId = `${prefix}stitch-region-${part.id}`;
-      const content = `<path data-stitch-weight="${partWidth/2.7}" d="${partPath}" fill="none" stroke="${color}" stroke-width="${partWidth}"${nativeDash ? ` stroke-dasharray="${dash} ${dash * 7 / 9}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
+      const cordWidth=Math.max(.5,Math.min(8,resolved.pipingWidthMm??2))*2;
+      const content = partStyle==='piping' ? `<g data-garment-piping="true" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${partPath}" stroke="#111111" stroke-opacity=".35" stroke-width="${cordWidth+1.4}"/><path d="${partPath}" stroke="${color}" stroke-width="${cordWidth}"/><path d="${partPath}" stroke="#ffffff" stroke-opacity=".32" stroke-width="${Math.max(.5,cordWidth*.22)}"/></g>` : `<path data-stitch-weight="${partWidth/2.7}" d="${partPath}" fill="none" stroke="${color}" stroke-width="${partWidth}"${nativeDash ? ` stroke-dasharray="${dash} ${dash * 7 / 9}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
       return `<defs><clipPath id="${clipId}"><path transform="scale(1.333333333333)" clip-rule="evenodd" d="${part.clip}"/></clipPath></defs><g data-stitch-region="${region}" data-hem-stitch="${part.id}" data-stitch-style="${partStyle}" data-stitch-density="${resolved.density??10}" data-stitch-spacing="${resolved.spacingMm??6}" clip-path="url(#${clipId})">${content}</g>`;
     }).join('');
   }).join('');

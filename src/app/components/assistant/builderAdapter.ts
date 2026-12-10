@@ -215,7 +215,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             if (!choice) return fail(`${option.label} can be: ${option.choices.map(item => `${item.id} (${item.label})`).join(', ')}.`);
             g.setOption(option.key, choice.id); return ok(`${option.label}: ${choice.label}`);
           }
-          case 'edit_fabric_blend':case 'edit_fit_dimensions':case 'edit_hem':case 'edit_stitching':case 'edit_material_settings':case 'edit_grading': {
+          case 'edit_fabric_blend':case 'edit_fit_dimensions':case 'edit_hem':case 'edit_hem_edge_wear':case 'edit_stitching':case 'edit_material_settings':case 'edit_grading': {
             if(!g.editControl)return fail('These controls are not available in this workspace.');
             return ok('Updated native builder settings',g.editControl(name,a));
           }
@@ -334,8 +334,16 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           }
           case 'view_design': {
             const { scene, kind } = h.artwork.read();
-            if(kind==='garment'&&(h.builder==='labels'||h.builder==='packaging'))h.showSection?.('Artwork & Graphics');
+            // Construction/material previews omit artwork wear. Inspect the complete garment,
+            // including distress and graphics, even after reading panel geometry.
+            if(kind==='garment')h.showSection?.('Artwork & Graphics');
             if (kind === 'garment' && a.side && a.side !== scene.side) h.artwork.showSide(a.side);
+            if(kind==='garment')for(let attempt=0;attempt<60;attempt++){
+              if(env.signal.aborted)throw new DOMException('Stopped','AbortError');
+              const host=[...document.querySelectorAll<HTMLElement>('[data-ai-canvas-host]')].find(el=>el.getBoundingClientRect().width>80);
+              if(host&&Number(host.dataset.garmentMaskCount)>0&&host.dataset.garmentLayoutReady!=='false')break;
+              await new Promise(resolve=>setTimeout(resolve,100));
+            }
             const image = await snapshotDesign();
             const reference=env.attachments.find(file=>file.kind==='image');
             let comparison:unknown;

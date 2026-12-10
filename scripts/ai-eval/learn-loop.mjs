@@ -16,6 +16,7 @@ import {spawn} from 'node:child_process';
 import {scoreRun} from './score-reference.mjs';
 
 const origin=process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5173';
+if(process.env.CERIGA_ALLOW_LEARNING_LOOP!=='1'||process.env.CERIGA_ALLOW_PAID_EVAL!=='1')throw new Error('Learning loop disabled: it runs many paid evaluations and changes shared lessons. Explicitly enable CERIGA_ALLOW_LEARNING_LOOP=1 and CERIGA_ALLOW_PAID_EVAL=1 only after reviewing the run count and candidates. Prefer a single capped reference test.');
 const REPEATS=Number(process.env.CERIGA_LEARN_REPEATS??2),MAX_ROUNDS=Number(process.env.CERIGA_LEARN_ROUNDS??3);
 const LESSONS_PATH='shared/assistant/approved-lessons.json',WORK='node_modules/.cache/ai-eval/learn';
 const log=(...a)=>console.log(new Date().toTimeString().slice(0,8),...a);

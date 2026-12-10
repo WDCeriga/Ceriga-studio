@@ -1,3 +1,4 @@
+import {withHemEdgeWear} from '../../data/hemEdgeWear';
 import { memo } from 'react';
 import { samePreviewProps, useStableHandlers } from './artwork-engine/state/stablePreviewProps';
 import {TANK_PRESET} from '../../data/tankTop';
@@ -1224,7 +1225,7 @@ function TshirtSvgPreviewView({
   }, [nativeTshirt, nativeLayers]);
   useEffect(() => { onRegistrationLayersChange?.(nativeLayers); }, [nativeLayers, onRegistrationLayersChange]);
   const resolvedLayers=useMemo(()=>attachPartsLast&&structuralCustomAssetState
-    ? attachRegisteredParts(nativeLayers,structuralCustomAssetState,garmentType,fit??'slim',detailView,tshirtHemStyles,uploadedThread):nativeLayers,
+    ? withHemEdgeWear(attachRegisteredParts(nativeLayers,structuralCustomAssetState,garmentType,fit??'slim',detailView,tshirtHemStyles,uploadedThread),tshirtHemStyles):withHemEdgeWear(nativeLayers,tshirtHemStyles),
     [attachPartsLast,nativeLayers,structuralCustomAssetState,garmentType,fit,detailView,tshirtHemStyles,uploadedThread]);
   useEffect(() => {
     if (tshirtSleeveAssetsReady(sleevePackFit, sleevePackVariant)) return;

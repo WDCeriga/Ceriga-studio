@@ -1,3 +1,5 @@
+import { packProjectState, removeUnusedImages, unpackProjectState } from './projectDocument';
+
 export interface LocalProject<State = Record<string, unknown>> {
   id: string;
   name: string;
@@ -21,6 +23,8 @@ async function localDatabase(): Promise<IDBDatabase> {
 }
 
 export async function saveLocalProject<State>(project: LocalProject<State>): Promise<void> {
+  // Images go to the image store and the save is stamped with its version (projectDocument.ts).
+  project = { ...project, state: await packProjectState(project.state) };
   const database = await localDatabase();
   try {
     await new Promise<void>((resolve, reject) => {
@@ -34,6 +38,11 @@ export async function saveLocalProject<State>(project: LocalProject<State>): Pro
 }
 
 export async function getLocalProject<State>(id: string): Promise<LocalProject<State> | undefined> {
+  const project = await readLocalProject<State>(id);
+  return project && { ...project, state: await unpackProjectState(project.state) };
+}
+
+async function readLocalProject<State>(id: string): Promise<LocalProject<State> | undefined> {
   const database = await localDatabase();
   try {
     return await new Promise((resolve, reject) => {
@@ -46,6 +55,11 @@ export async function getLocalProject<State>(id: string): Promise<LocalProject<S
 
 /** Every draft saved on this device (used when no cloud database is connected). */
 export async function listLocalProjects(): Promise<LocalProject[]> {
+  const projects = await readAllLocalProjects();
+  return Promise.all(projects.map(async project => ({ ...project, state: await unpackProjectState(project.state) })));
+}
+
+async function readAllLocalProjects(): Promise<LocalProject[]> {
   const database = await localDatabase();
   try {
     return await new Promise((resolve, reject) => {
@@ -66,4 +80,6 @@ export async function deleteLocalProject(id: string): Promise<void> {
       transaction.onerror = () => reject(new Error('Local draft could not be deleted.'));
     });
   } finally { database.close(); }
+  // Tidy images no remaining draft uses. A failure here never blocks the delete.
+  try { await removeUnusedImages((await readAllLocalProjects()).map(project => project.state)); } catch { /* retried on the next delete */ }
 }
