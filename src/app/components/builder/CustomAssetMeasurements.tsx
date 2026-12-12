@@ -268,9 +268,6 @@ export function CustomAssetMeasurementLayer({ fixedGuides, hoodieStyle, panels=[
   ].map(guide => ({ ...guide, x1: guide.x1 * 1000 / 2048, y1: guide.y1 * 1000 / 2048, x2: guide.x2 * 1000 / 2048, y2: guide.y2 * 1000 / 2048,
     labelX: Math.max(95, Math.min(905, guide.labelX * 1000 / 2048)), labelY: Math.max(20, Math.min(980, guide.labelY * 1000 / 2048)) })) as MeasurementGuideDef[] : [];
   const overlay = <>
-    {showGuides && !hasCurrentShapes && !shapeError && waitingSources === sources && <p role="status" className="absolute left-2 top-2 z-[270] rounded bg-black/70 px-2 py-1 text-xs text-white/80">
-      Preparing measurement guides…
-    </p>}
     {showGuides && shapeError && <p role="alert" className="absolute left-2 top-2 z-[270] rounded bg-red-950/90 px-2 py-1 text-xs text-red-100">
       Could not prepare measurement guides.
     </p>}
