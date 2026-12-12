@@ -1,0 +1,14 @@
+.order-file-preview[data-slot="dialog-content"]{width:min(980px,calc(100vw - 32px));max-width:980px;height:min(800px,calc(100dvh - 40px));padding:0;gap:0;display:flex;flex-direction:column;background:#fff;color:#171717;border:1px solid #e5e5e5;border-radius:10px;overflow:hidden}
+.order-file-preview header{display:flex;align-items:center;gap:10px;padding:18px 48px 18px 20px;border-bottom:1px solid #eee;flex:none}
+.order-file-preview h2{margin:0;font-size:15px;line-height:1.4;font-weight:600;overflow-wrap:anywhere}
+.order-file-preview-body{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;background:#f7f7f7}
+.order-file-preview-body img{display:block;max-width:100%;max-height:100%;object-fit:contain;padding:16px}
+.order-file-preview-body iframe{height:100%;width:100%;border:0;background:#fff}
+.order-file-preview-state{text-align:center;padding:24px;color:#737373;font-size:13px}
+.order-file-preview footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px;border-top:1px solid #eee;flex:none;font-size:12px;color:#737373}
+.order-file-preview footer button,.order-file-preview-state button{display:inline-flex;align-items:center;gap:7px;background:white;color:#171717;border:1px solid #ddd;border-radius:6px;padding:8px 12px;min-height:36px;font-size:12px}
+.order-file-preview button:focus-visible,.factory-file-row button:focus-visible{outline:2px solid #b91c1c;outline-offset:3px}
+.factory-file-row{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.factory-file-row .factory-file-download{display:inline-flex;align-items:center;justify-content:center;padding:8px;border:0;background:transparent;color:#737373;border-radius:5px;min-width:36px;min-height:36px}
+.factory-file-row .factory-file-download:hover{background:#f5f5f5;color:#171717}
+@media(max-width:600px){.order-file-preview[data-slot="dialog-content"]{width:calc(100vw - 16px);height:calc(100dvh - 24px);max-width:calc(100vw - 16px)}.order-file-preview header{padding-left:14px}.order-file-preview footer{padding:10px 14px}.order-file-preview footer span{max-width:55%}}

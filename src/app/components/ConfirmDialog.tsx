@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
 } from './ui/alert-dialog';
 import { cn } from './ui/utils';
+import { useCerigaTranslation } from '../i18n/i18n';
 
 export type ConfirmDialogProps = {
   open: boolean;
@@ -20,6 +21,7 @@ export type ConfirmDialogProps = {
   /** Use for destructive / irreversible actions */
   tone?: 'default' | 'danger';
   onConfirm: () => void;
+  className?: string;
 };
 
 /**
@@ -35,17 +37,19 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   tone = 'default',
   onConfirm,
+  className,
 }: ConfirmDialogProps) {
+  const { label: translateLabel } = useCerigaTranslation();
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="border-[#252528] bg-[#161618] text-[#F0EEEE] shadow-2xl shadow-black/50">
+      <AlertDialogContent className={cn('border-[#252528] bg-[#161618] text-[#F0EEEE] shadow-2xl shadow-black/50', className)}>
         <AlertDialogHeader>
           <AlertDialogTitle className="text-[#F0EEEE]">{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-[#8A8A90]">{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel className="border-[#3A3A40] bg-transparent text-[#F0EEEE] hover:bg-[#1C1C1E] hover:text-[#F0EEEE]">
-            {cancelLabel}
+            {translateLabel(cancelLabel)}
           </AlertDialogCancel>
           <AlertDialogAction
             className={cn(
@@ -57,7 +61,7 @@ export function ConfirmDialog({
               onOpenChange(false);
             }}
           >
-            {confirmLabel}
+            {translateLabel(confirmLabel)}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

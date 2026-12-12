@@ -1,334 +1,66 @@
-import { useState } from 'react';
-import { Users } from 'lucide-react';
-import { toast } from 'sonner';
-import {
-  ALL_FACTORY_PERMISSIONS,
-  FACTORY_PERMISSION_LABEL,
-  ROLE_PERMISSIONS,
-  factoryRoleLabel,
-  getActingFactoryMember,
-  getFactoryWorkspace,
-  inviteTeamMember,
-  memberHasPermission,
-  memberPermissions,
-  resetTeamMemberPermissions,
-  updateTeamMemberPermissions,
-  updateTeamMemberRole,
-  type FactoryPermission,
-  type FactoryTeamMember,
-  type FactoryTeamRole,
-} from '../../data/manufacturerPortalMock';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../../components/ui/select';
-import { cn } from '../../components/ui/utils';
+import { activeLocale as cerigaLocale } from '../../i18n/i18n';
+import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
+import { AddTeamMemberDialog } from '../../components/AddTeamMemberDialog';
+import { sendWorkspaceInvitation } from '../../lib/workspaceInvitations';
+import{useEffect,useRef,useState}from'react';import{useFactoryAccess}from'../../contexts/FactoryAccessContext';import{teamRpc,teamRoleNames,teamPermissionLabels}from'../../lib/factoryTeam';import{fieldClass,actionClass}from'../../lib/manufacturerFeatures';import{Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle}from'../../components/ui/dialog';import{Plus,RefreshCw,Users,ShieldCheck}from'lucide-react';import '../../components/dashboard/manufacturer-dashboard.css';import '../../components/manufacturer/manufacturer-team.css';
+type Member={id:string;user_id:string;name:string;member_name?:string;removed_at?:string;email:string;role:string;permissions:string[]|null;joined_at:string;last_active_at:string|null;revision:number};type Invite={id:string;email:string;member_name?:string;created_at?:string;role:string;status:string;expires_at:string;revision:number;delivery_status:string};
+type CustomRole={id:string;name:string;permissions:string[];revision:number};
+export function ManufacturerTeam(){
+  useCerigaTranslation();
+const{access,refresh:refreshAccess}=useFactoryAccess();const loadedScope=useRef(access?.factoryId);const[storedData,setData]=useState<{roles?:CustomRole[];members:Member[];invitations:Invite[];audit:any[];orders:{id:string;name:string}[];assignments:{user_id:string;order_id:string}[]}|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[email,setEmail]=useState(''),[role,setRole]=useState('staff'),[search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[roleFilter,setRoleFilter]=useState('all'),[name,setName]=useState(''),[delivery,setDelivery]=useState(''),[inviteOpen,setInviteOpen]=useState(false),[confirm,setConfirm]=useState<{title:string;description:string;run:()=>Promise<unknown>}|null>(null);
+ const[view,setView]=useState<'team'|'roles'>('team'),[resumeInvite,setResumeInvite]=useState(false);
+ const[roleEditor,setRoleEditor]=useState<{id?:string;revision?:number;name:string;permissions:string[]}|null>(null);
+ const data=loadedScope.current===access?.factoryId?storedData:null;
+ const roleNames={...teamRoleNames,...Object.fromEntries((data?.roles||[]).map(r=>[r.id,r.name]))};
+ const permissionsFor=(r:string)=>data?.roles?.find(v=>v.id===r)?.permissions||defaultPermissions[r]||[];
+ const staffMembers=(data?.members||[]).filter(m=>m.user_id!==access?.factoryId);
+ const requestVersion=useRef(0),busyRef=useRef(false),scope=useRef(access?.factoryId);scope.current=access?.factoryId;
+ const load=async()=>{const requested=scope.current,version=++requestVersion.current;try{const next=await teamRpc('factory_team_list');if(!next||!Array.isArray(next.members)||!Array.isArray(next.invitations)||!Array.isArray(next.audit)||!Array.isArray(next.orders)||!Array.isArray(next.assignments))throw new Error("Team data was not returned. Refresh to try again.");if(requested===scope.current&&version===requestVersion.current){loadedScope.current=requested;setData(next);setError('');}}catch(e){if(requested===scope.current&&version===requestVersion.current){setData(null);setError((e as Error).message);}}};useEffect(()=>{setData(null);setName('');setDelivery('');setInviteOpen(false);setRoleEditor(null);setResumeInvite(false);setConfirm(null);setSearch('');setFilter('all');setRoleFilter('all');setEmail('');const refresh=()=>{if(!busyRef.current&&document.visibilityState==='visible')void load();};void load();const timer=setInterval(refresh,30000);window.addEventListener('focus',refresh);return()=>{requestVersion.current++;clearInterval(timer);window.removeEventListener('focus',refresh);};},[access?.factoryId]);
+ const run=async(action:()=>Promise<unknown>)=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);setError('');const requested=scope.current;try{if(!access?.permissions.includes('team'))throw new Error("You do not have permission to manage this team.");await action();if(requested!==scope.current)return;await load();await refreshAccess();window.dispatchEvent(new Event('ceriga-team-updated'));return true;}catch(e){if(requested===scope.current)setError((e as Error).message);return false;}finally{busyRef.current=false;setBusy(false);}};
+ const invite = async (address: string, nextRole: string, resend?: string) => {
+   const requested = scope.current;
+   const result = await sendWorkspaceInvitation({ workspace: 'factory', name, email: address, role: nextRole, resend, factoryId: requested });
+   if (requested !== scope.current) return;
+   setDelivery(result);
+   setName('');
+   setEmail('');
+   setInviteOpen(false);
+ };
+ const change=(m:Member,action:string,nextRole?:string,permissions?:string[]|null)=>teamRpc('factory_team_change',{p_id:m.id,p_revision:m.revision,p_action:action,p_role:nextRole||null,p_permissions:permissions??null});
+ const lastOwner=data?.members.filter(m=>m.role==='owner'&&!m.removed_at).length===1;
+ const matchesMemberStatus = (member: Member) => filter === 'all' || filter === (member.removed_at ? 'Disabled' : 'Active');
+ const matches=(text:string)=>text.toLowerCase().includes(search.trim().toLowerCase());const allowed=(r:string)=>r==='owner'?access?.role==='owner':permissionsFor(r).every(p=>access?.permissions.includes(p));
+ return <div className="factory-home factory-team space-y-6"><header className="team-heading flex flex-wrap items-center justify-between gap-4"><div><p className="text-xs uppercase tracking-wider text-red-400">{cerigaTranslate("interface.text_f0d4f52f15646829")}</p><h1 className="mt-2 text-3xl font-semibold">{cerigaTranslate("nav.team")}<span>.</span></h1><p className="mt-2 text-sm text-white/50">{cerigaTranslate("interface.text_3b0aae73b994345f")}</p></div><div className="team-heading-actions"><button className="team-icon" aria-label={cerigaTranslate("interface.text_6f3ed5ac144e0fa1")} disabled={busy} onClick={()=>void load()}><RefreshCw size={15}/></button><button className={actionClass} disabled={busy||!data||!access?.permissions.includes('team')} onClick={()=>setInviteOpen(true)}><Plus size={14}/>{cerigaTranslate("interface.text_279ff6cfe4906f62")}</button></div></header><div className="team-tabs" role="tablist" aria-label={cerigaTranslate("interface.text_dcf700e68e6b719a")}><button role="tab" aria-selected={view==='team'} onClick={()=>setView('team')}><Users size={14}/>{cerigaTranslate("interface.text_5985039f106df054")}{" "}<span>{staffMembers.length}</span></button><button role="tab" aria-selected={view==='roles'} onClick={()=>setView('roles')}><ShieldCheck size={14}/>{cerigaTranslate("interface.text_9d598ceb4670b077")}{" "}<span>{Object.keys(teamRoleNames).length+(data?.roles?.length||0)}</span></button></div>
+ {error&&<p role="alert" className="rounded-xl border border-red-400/30 p-4 text-red-200">{cerigaTranslateLabel(error)} <button onClick={()=>void load()} className="underline">{cerigaTranslate("interface.text_942087cc2d41e013")}</button></p>}
+ {delivery && <p role="status" className="rounded-lg border border-neutral-200 bg-white p-3 text-sm text-neutral-800">{delivery}</p>}
+ <AddTeamMemberDialog open={inviteOpen} onOpenChange={setInviteOpen}
+   name={name} onName={setName} email={email} onEmail={setEmail} busy={busy} error={error}
+   fieldClass="mt-1 block w-full rounded-md border border-neutral-300 px-3 py-2"
+   buttonClass={actionClass} disabled={!allowed(role)}
+   permissions={permissionsFor(role).map(permission => teamPermissionLabels[permission] || permission)}
+   onSubmit={event => { event.preventDefault(); void run(() => invite(email, role)); }}
+   roleControl={<select disabled={busy} value={role} className="mt-1 block w-full rounded-md border border-neutral-300 px-3 py-2" onChange={event => {
+     if (event.target.value === '__create__') { setResumeInvite(true); setInviteOpen(false); setRoleEditor({name:'', permissions:[]}); }
+     else setRole(event.target.value);
+   }}>
+     {Object.entries(roleNames).filter(([key]) => key !== 'owner').map(([key,label]) => <option key={key} value={key} disabled={!allowed(key)}>{cerigaTranslateLabel(label)}</option>)}
+     <option value="__create__">{cerigaTranslate("interface.text_b7776ef8799fccfb")}</option>
+   </select>}
+ />
+ {view==='team'&&<><div className="team-toolbar flex flex-wrap gap-3"><input type="search" aria-label={cerigaTranslate("interface.text_c81e115cc3b90871")} placeholder={cerigaTranslate("interface.text_04bf7b7799a2120c")} value={search} onChange={e=>setSearch(e.target.value)} className={fieldClass+' max-w-sm'}/><select aria-label={cerigaTranslate("interface.text_aee008d1166b699e")} value={filter} onChange={e=>setFilter(e.target.value)} className={fieldClass+' max-w-xs'}>{['all','Active','Disabled','Pending','Accepted','Expired','Revoked'].map(s=><option key={s} value={s}>{s==='all'?cerigaTranslate("interface.text_6f27d9db4fd231e0"):cerigaTranslateLabel(s)}</option>)}</select><select aria-label={cerigaTranslate("interface.text_dfe18bdffa280da3")} value={roleFilter} onChange={e=>setRoleFilter(e.target.value)} className={fieldClass+' max-w-xs'}><option value="all">{cerigaTranslate("interface.text_78f133afd3ec55cd")}</option>{Object.entries(roleNames).map(([r,label])=><option key={r} value={r}>{cerigaTranslateLabel(label)}</option>)}</select></div>
+ {!data&&!error&&<p role="status">{cerigaTranslate("interface.text_9ce5caa4c39cd0fe")}</p>}
+ {data&&(['all','Active','Disabled'].includes(filter))&&<section className="team-people rounded-2xl border border-white/10 bg-[#111113] p-5"><div className="team-section-head"><h2 className="font-semibold">{cerigaTranslate("interface.text_95d2c1e2f2c2d056")}{staffMembers.length})</h2><span>{cerigaTranslate("interface.text_8de4ce1f0c290abd")}</span></div><ul className="divide-y divide-white/10">{staffMembers.filter(m=>matchesMemberStatus(m)&&matches(m.email+' '+(m.member_name||m.name))&&(roleFilter==='all'||m.role===roleFilter)).map(m=><li key={m.id} className="space-y-3 py-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="team-person-name font-medium">{m.member_name||m.name||m.email}<span className="team-active">{m.removed_at?cerigaTranslate("interface.text_75081b593d15cf6e"):cerigaTranslate("interface.text_92340695899bd2d8")}</span></p><p className="text-sm text-white/50">{m.email}</p><p className="mt-1 text-xs text-white/40">{cerigaTranslate("interface.text_69318b0c6a928e7e")}{" "}{new Date(m.joined_at).toLocaleDateString(cerigaLocale())}{" "}{cerigaTranslate("interface.text_b4e1e01f0bca78fd")}{" "}{m.last_active_at?new Date(m.last_active_at).toLocaleString(cerigaLocale()):cerigaTranslate("manufacturerOrders.notRecorded")}</p></div><div className="flex flex-wrap gap-2"><select aria-label={cerigaTranslate("interface.text_2b73582609ed5f50",{value0:(m.email)})} className={fieldClass+' mt-0 w-auto'} disabled={busy||!!m.removed_at||(m.role==='owner'&&(access?.role!=='owner'||lastOwner))} value={m.role} onChange={e=>{const r=e.target.value;setConfirm({title:cerigaTranslate("interface.text_008d4c6cef0294fe"),description:cerigaTranslate("interface.text_f8005b0a49bf5f6c",{value0:(m.email),value1:(roleNames[r])}),run:()=>change(m,'role',r)});}}>{Object.entries(roleNames).map(([r,label])=><option key={r} value={r} disabled={!allowed(r)}>{cerigaTranslateLabel(label)}</option>)}</select><button title={m.role==='owner'&&lastOwner?cerigaTranslate("interface.text_7da7d5328d43e4ee"):undefined} disabled={busy||!!m.removed_at||(m.role==='owner'&&(lastOwner||access?.role!=='owner'))} className="px-3 text-sm text-red-300 disabled:opacity-40" onClick={()=>setConfirm({title:cerigaTranslate("interface.text_4852eddaac9d753a"),description:cerigaTranslate("interface.text_d53b96a1673cf5ce",{value0:(m.email)}),run:()=>change(m,'remove')})}>{cerigaTranslate("interface.text_c3812fc4acb861d5")}</button></div></div>
+ <details className="team-permissions"><summary className="cursor-pointer text-xs text-white/55">{cerigaTranslate("interface.text_abccc78cc93c0793")}{" "}{m.permissions?cerigaTranslate("interface.text_2e18a20c4e64e4d4"):''}</summary><div className="mt-3 flex flex-wrap gap-2">{Object.entries(teamPermissionLabels).map(([p,label])=><label className="flex items-center gap-2 rounded-lg border border-white/10 px-2 py-1 text-xs" key={p}><input type="checkbox" disabled={busy||!!m.removed_at||m.role==='owner'||!access?.permissions.includes(p)} checked={m.role==='owner'||(m.permissions||permissionsFor(m.role)).includes(p)} onChange={e=>{const values=new Set(m.permissions||permissionsFor(m.role));if(e.target.checked)values.add(p);else values.delete(p);setConfirm({title:cerigaTranslate("interface.text_d11bb583333f83af"),description:cerigaTranslate("interface.text_98d0b5ff75f685fa",{value0:(label),value1:(m.email)}),run:()=>change(m,'permissions',undefined,[...values])});}}/>{cerigaTranslateLabel(label)}</label>)}</div>{m.permissions&&!m.removed_at&&<button className="mt-3 text-xs underline" onClick={()=>setConfirm({title:cerigaTranslate("interface.text_d2b19d9178c8d258"),description:cerigaTranslate("interface.text_5633c56d89038ac7"),run:()=>change(m,'permissions',undefined,null)})}>{cerigaTranslate("interface.text_39d2cbd1ac8ff466")}</button>}</details>
+ {m.role==='staff'&&!m.removed_at&&<details><summary className="cursor-pointer text-xs text-white/55">{cerigaTranslate("manufacturerOrders.assignedOrders")}</summary><p className="my-2 text-xs text-white/45">{cerigaTranslate("interface.text_8d3255903065bf6c")}</p><div className="max-h-56 space-y-2 overflow-y-auto">{data.orders.map(o=><label key={o.id} className="flex gap-2 text-xs"><input type="checkbox" disabled={busy} checked={data.assignments.some(a=>a.user_id===m.user_id&&a.order_id===o.id)} onChange={e=>void run(()=>teamRpc('factory_team_assign_order',{p_user:m.user_id,p_order:o.id,p_enabled:e.target.checked}))}/>{o.name} · {o.id.slice(0,8)}</label>)}</div></details>}</li>)}</ul>{!staffMembers.filter(m=>matchesMemberStatus(m)&&matches(m.email+' '+(m.member_name||m.name))&&(roleFilter==='all'||m.role===roleFilter)).length&&<p className="text-sm text-white/45">{cerigaTranslate("interface.text_459b954c596d73cd")}</p>}</section>}
+ {data&&!['Active','Disabled'].includes(filter)&&<section className="team-invitations rounded-2xl border border-white/10 bg-[#111113] p-5"><h2 className="font-semibold">{cerigaTranslate("interface.text_14210e691c877f63")}</h2><ul className="divide-y divide-white/10">{data.invitations.filter(i=>(filter==='all'||i.status===filter)&&matches(i.email+" "+(i.member_name||""))&&(roleFilter==='all'||i.role===roleFilter)).map(i=><li key={i.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="text-sm">{i.member_name && <strong>{i.member_name} · </strong>}{i.email} <span className="ml-2 text-xs text-white/50">{roleNames[i.role]}</span></p><p className="team-invitation-status mt-1 text-xs text-white/50"><span data-status={i.status}>{cerigaTranslateLabel(i.status)}</span> · {i.created_at && cerigaTranslate("interface.text_a273417d34d18992",{value0:(new Date(i.created_at).toLocaleDateString(cerigaLocale()))})}{cerigaTranslate("interface.text_f6725f3af08a06a2")}{" "}{new Date(i.expires_at).toLocaleString(cerigaLocale())}{" "}{cerigaTranslate("interface.text_4e35b86a1dcbfa34")}{" "}{i.delivery_status==='sent'?cerigaTranslate("interface.text_7afbb3347fb7252e"):i.delivery_status==='failed'?cerigaTranslate("interface.text_5d28a90f4498a814"):cerigaTranslate("interface.text_8513a9ecd7d7a0c9")}</p></div>{['Pending','Expired'].includes(i.status)&&<div className="flex gap-4 text-sm"><button disabled={busy} className="underline" onClick={()=>setConfirm({title:cerigaTranslate("interface.text_62beb669eec2242d"),description:cerigaTranslate("interface.text_98beb7c7617f5780"),run:()=>invite(i.email,i.role,i.id)})}>{cerigaTranslate("interface.text_6402d96e5fc777b8")}</button><button disabled={busy} className="text-red-300" onClick={()=>setConfirm({title:cerigaTranslate("interface.text_25f372c4eb6c7d92"),description:cerigaTranslate("interface.text_3caecf08eeb1413e",{value0:(i.email)}),run:()=>teamRpc('factory_team_change',{p_id:i.id,p_revision:i.revision,p_action:'revoke'})})}>{cerigaTranslate("interface.text_11c9c977f31cadec")}</button></div>}</li>)}</ul>{!data.invitations.filter(i=>(filter==='all'||i.status===filter)&&matches(i.email+" "+(i.member_name||""))&&(roleFilter==='all'||i.role===roleFilter)).length&&<p className="mt-4 text-sm text-white/45">{cerigaTranslate("interface.text_7f7c55146598638b")}</p>}</section>}
+ </>}
+ {view==='roles'&&<><section className="team-custom-roles space-y-4 rounded-2xl border border-white/10 bg-[#111113] p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">{cerigaTranslate("interface.text_c703c7f9cbe6a0b3")}</h2><p className="mt-1 text-xs text-white/50">{cerigaTranslate("interface.text_5c7b7da6834dc308")}</p></div><button className={actionClass} disabled={busy||!data||!access?.permissions.includes('team')} onClick={()=>{setResumeInvite(false);setRoleEditor({name:'',permissions:[]});}}>{cerigaTranslate("interface.text_221163d6e73f1c7b")}</button></div>
+ {!data?.roles?.length&&<p className="team-empty-note">{cerigaTranslate("interface.text_a52f5847cac0f149")}</p>}{(data?.roles||[]).map(r=><div key={r.id} className="flex items-center justify-between gap-3 border-t border-white/10 py-3"><div><p className="text-sm">{r.name}</p><p className="text-xs text-white/45">{r.permissions.length}{" "}{cerigaTranslate("interface.text_4fe3cdd404ea0290")}</p></div><button className="text-sm underline" disabled={busy||r.permissions.some(p=>!access?.permissions.includes(p))} onClick={()=>setRoleEditor({...r})}>{cerigaTranslate("interface.text_e2afdd4eef04ed59")}</button></div>)}
 
-const ROLES: FactoryTeamRole[] = ['admin', 'quoter', 'production', 'viewer'];
-
-const ROLE_HELP: Record<FactoryTeamRole, string> = {
-  admin: 'All actions — quote, decline, shipping, materials, team, capacity',
-  quoter: 'Quote & decline orders; view stats',
-  production: 'Edit shipping & materials; manage capacity; view stats',
-  viewer: 'View statistics only',
-};
-
-const ACTION_PERMS: FactoryPermission[] = [
-  'quote',
-  'decline',
-  'edit_shipping',
-  'edit_materials',
-  'manage_capacity',
-  'manage_team',
-  'edit_profile',
-  'view_stats',
-];
-
-function PermissionMatrix({
-  member,
-  canEdit,
-  onToggle,
-  onReset,
-}: {
-  member: FactoryTeamMember;
-  canEdit: boolean;
-  onToggle: (perm: FactoryPermission) => void;
-  onReset: () => void;
-}) {
-  const perms = memberPermissions(member);
-  const isCustom = member.permissions != null && member.permissions.length > 0;
-  const roleDefaults = ROLE_PERMISSIONS[member.role];
-
-  return (
-    <div className="mt-3 rounded-xl border border-[#252528] bg-black/20 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] font-medium text-white/50">
-          Actions {isCustom ? '(custom)' : '(from role)'}
-        </p>
-        {isCustom && canEdit ? (
-          <button
-            type="button"
-            onClick={onReset}
-            className="text-[10px] text-white/40 underline-offset-2 hover:text-white/70 hover:underline"
-          >
-            Reset to role defaults
-          </button>
-        ) : null}
-      </div>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {ACTION_PERMS.map((perm) => {
-          const on = perms.includes(perm);
-          const roleHas = roleDefaults.includes(perm);
-          return (
-            <button
-              key={perm}
-              type="button"
-              disabled={!canEdit}
-              onClick={() => onToggle(perm)}
-              title={roleHas ? 'Included in role by default' : 'Not in role by default'}
-              className={cn(
-                'rounded-lg border px-2 py-1 text-[10px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
-                on
-                  ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-100'
-                  : 'border-[#252528] text-white/35',
-              )}
-            >
-              {FACTORY_PERMISSION_LABEL[perm]}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-export function ManufacturerTeam() {
-  const [tick, setTick] = useState(0);
-  const ws = getFactoryWorkspace();
-  const acting = getActingFactoryMember();
-  const canManage = memberHasPermission(acting, 'manage_team');
-  void tick;
-
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<FactoryTeamRole>('quoter');
-  const [pendingRole, setPendingRole] = useState<{
-    memberId: string;
-    memberName: string;
-    next: FactoryTeamRole;
-  } | null>(null);
-  const [inviteConfirmOpen, setInviteConfirmOpen] = useState(false);
-
-  const invite = () => {
-    if (!canManage) {
-      toast.error('You need Manage team permission');
-      return;
-    }
-    if (!name.trim() || !email.trim()) {
-      toast.error('Name and email required');
-      return;
-    }
-    setInviteConfirmOpen(true);
-  };
-
-  const commitInvite = () => {
-    inviteTeamMember({ name, email, role });
-    setName('');
-    setEmail('');
-    setTick((n) => n + 1);
-    toast.success('Invite sent (mock)');
-  };
-
-  const togglePerm = (member: FactoryTeamMember, perm: FactoryPermission) => {
-    if (!canManage) {
-      toast.error('You need Manage team permission');
-      return;
-    }
-    const current = new Set(memberPermissions(member));
-    if (current.has(perm)) current.delete(perm);
-    else current.add(perm);
-    updateTeamMemberPermissions(member.id, [...current] as FactoryPermission[]);
-    setTick((n) => n + 1);
-  };
-
-  return (
-    <div className="space-y-8">
-      <div>
-        <div className="flex items-center gap-2 text-[#CC2D24]">
-          <Users className="h-5 w-5" />
-          <span className="text-[11px] font-semibold uppercase tracking-wider">Access</span>
-        </div>
-        <h1 className="ceriga-page-title mt-2">
-          Team & roles
-        </h1>
-        <p className="mt-1 text-sm text-white/45">
-          Permissions map to real actions (quote, decline, shipping, materials) — not just role
-          labels. Acting as {acting.name} ({factoryRoleLabel(acting.role)}).
-        </p>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {ROLES.map((r) => (
-          <div key={r} className="rounded-2xl border border-[#252528] bg-[#111113] p-4">
-            <p className="text-sm font-semibold text-white">{factoryRoleLabel(r)}</p>
-            <p className="mt-1 text-[11px] text-white/40">{ROLE_HELP[r]}</p>
-            <div className="mt-2 flex flex-wrap gap-1">
-              {ROLE_PERMISSIONS[r].slice(0, 4).map((p) => (
-                <span
-                  key={p}
-                  className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[9px] text-white/45"
-                >
-                  {FACTORY_PERMISSION_LABEL[p]}
-                </span>
-              ))}
-              {ROLE_PERMISSIONS[r].length > 4 ? (
-                <span className="text-[9px] text-white/30">+{ROLE_PERMISSIONS[r].length - 4}</span>
-              ) : null}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <section className="rounded-[var(--ceriga-radius)] border border-[#252528] bg-[#111113] p-5">
-        <h2 className="text-sm font-semibold text-white">People</h2>
-        <ul className="mt-4 divide-y divide-white/[0.06]">
-          {ws.team.map((member) => (
-            <li key={member.id} className="py-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <p className="text-sm font-medium text-white">
-                    {member.name}
-                    {member.id === acting.id ? (
-                      <span className="ml-2 text-[10px] font-normal text-[#CC2D24]">you</span>
-                    ) : null}
-                  </p>
-                  <p className="text-[11px] text-white/40">
-                    {member.email} · {member.status}
-                  </p>
-                </div>
-                <Select
-                  value={member.role}
-                  disabled={!canManage}
-                  onValueChange={(v) => {
-                    const next = v as FactoryTeamRole;
-                    if (next === member.role) return;
-                    setPendingRole({
-                      memberId: member.id,
-                      memberName: member.name,
-                      next,
-                    });
-                  }}
-                >
-                  <SelectTrigger className="w-full border-white/15 bg-white/5 text-white sm:w-[180px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="border-[#252528] bg-[#161618] text-white">
-                    {ROLES.map((r) => (
-                      <SelectItem key={r} value={r}>
-                        {factoryRoleLabel(r)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <PermissionMatrix
-                member={member}
-                canEdit={canManage}
-                onToggle={(perm) => togglePerm(member, perm)}
-                onReset={() => {
-                  resetTeamMemberPermissions(member.id);
-                  setTick((n) => n + 1);
-                  toast.success('Permissions reset to role');
-                }}
-              />
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="rounded-[var(--ceriga-radius)] border border-[#252528] bg-[#111113] p-5">
-        <h2 className="text-sm font-semibold text-white">Invite teammate</h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div>
-            <Label className="text-white/45">Name</Label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1 border-white/15 bg-white/5 text-white"
-            />
-          </div>
-          <div>
-            <Label className="text-white/45">Email</Label>
-            <Input
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 border-white/15 bg-white/5 text-white"
-            />
-          </div>
-          <div>
-            <Label className="text-white/45">Role</Label>
-            <Select value={role} onValueChange={(v) => setRole(v as FactoryTeamRole)}>
-              <SelectTrigger className="mt-1 border-white/15 bg-white/5 text-white">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="border-[#252528] bg-[#161618] text-white">
-                {ROLES.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {factoryRoleLabel(r)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        <Button
-          className="mt-4 bg-[#CC2D24] text-white hover:bg-[#CC2D24]/90"
-          onClick={invite}
-          disabled={!canManage}
-        >
-          Send invite
-        </Button>
-      </section>
-
-      <p className="text-[11px] text-white/30">
-        All permissions: {ALL_FACTORY_PERMISSIONS.map((p) => FACTORY_PERMISSION_LABEL[p]).join(' · ')}
-      </p>
-
-      <ConfirmDialog
-        open={pendingRole != null}
-        onOpenChange={(open) => {
-          if (!open) setPendingRole(null);
-        }}
-        title="Change team role?"
-        description={
-          pendingRole
-            ? `Set ${pendingRole.memberName} to ${factoryRoleLabel(pendingRole.next)}. Custom action overrides will reset to that role’s defaults.`
-            : ''
-        }
-        confirmLabel="Confirm role"
-        onConfirm={() => {
-          if (!pendingRole) return;
-          updateTeamMemberRole(pendingRole.memberId, pendingRole.next);
-          setTick((n) => n + 1);
-          toast.success('Role updated');
-        }}
-      />
-
-      <ConfirmDialog
-        open={inviteConfirmOpen}
-        onOpenChange={setInviteConfirmOpen}
-        title="Send team invite?"
-        description={`Invite ${name.trim() || 'this person'} as ${factoryRoleLabel(role)} (${email.trim() || 'no email'}).`}
-        confirmLabel="Send invite"
-        onConfirm={commitInvite}
-      />
-    </div>
-  );
-}
+ </section><section className="team-default-roles"><div className="team-section-head"><h2>{cerigaTranslate("interface.text_60abfa58c0c902b8")}</h2><span>{cerigaTranslate("interface.text_00645af241abf3f2")}</span></div>{Object.entries(teamRoleNames).map(([r,label])=><article key={r} className="team-default-role rounded-xl border border-white/10 p-4"><h2 className="text-sm font-semibold">{cerigaTranslateLabel(label)}</h2><p className="mt-2 text-xs leading-relaxed text-white/50">{roleHelp[r]}</p></article>)}</section></>}
+ {data&&<details className="team-audit rounded-xl border border-white/10 p-4"><summary className="cursor-pointer text-sm">{cerigaTranslate("interface.text_f2cbd9a4273817dd")}</summary><ul className="mt-3 space-y-2 text-xs text-white/55">{data.audit.map(a=><li key={a.id}>{new Date(a.created_at).toLocaleString(cerigaLocale())} · {a.action.replaceAll('_',' ')}{" "}{cerigaTranslate("interface.text_24c6d107ee2639b7")}{" "}{a.actor_id?.slice(0,8)||cerigaTranslate("interface.text_efb5b201f3c69933")}</li>)}</ul></details>}
+ <Dialog open={!!roleEditor} onOpenChange={open=>{if(!open&&!busyRef.current){setRoleEditor(null);if(resumeInvite){setResumeInvite(false);setInviteOpen(true);}}}}><DialogContent className="team-dialog team-role-dialog sm:max-w-2xl"><DialogHeader><DialogTitle>{roleEditor?.id?cerigaTranslate("interface.text_dd4c332e9f270d68"):cerigaTranslate("interface.text_661dd96c45c754b5")}</DialogTitle><DialogDescription>{cerigaTranslate("interface.text_708cf0b5e896a2fa")}</DialogDescription></DialogHeader>{roleEditor&&<form className="space-y-4 border-t border-white/10 pt-4" onSubmit={e=>{e.preventDefault();const draft=roleEditor;const saveRole=async()=>{const savedRole=await teamRpc('factory_team_save_role',{p_name:draft.name.trim(),p_permissions:draft.permissions,p_id:draft.id||null,p_revision:draft.revision??null});if(typeof savedRole!=='string'||!savedRole)throw new Error('The role was not confirmed by the database.');setRoleEditor(null);if(resumeInvite){setRole(savedRole);setResumeInvite(false);setInviteOpen(true);}};if(!draft.name.trim()){setError('Enter a role name.');return;}if(draft.id)setConfirm({title:cerigaTranslate("interface.text_6983b0e8cfa9f0de"),description:cerigaTranslate("interface.text_446b51d74e0e1cc7"),run:saveRole});else void run(saveRole);}}><label className="block text-sm">{cerigaTranslate("interface.text_82c784ca1c4ccf65")}<input aria-label={cerigaTranslate("interface.text_4b718b1ec9fa5327")} disabled={busy} required maxLength={60} value={roleEditor.name} onChange={e=>setRoleEditor({...roleEditor,name:e.target.value})} className={fieldClass}/></label><div className="flex gap-4 text-xs"><button type="button" disabled={busy} className="underline" onClick={()=>setRoleEditor({...roleEditor,permissions:Object.keys(teamPermissionLabels).filter(p=>access?.permissions.includes(p))})}>{cerigaTranslate("interface.text_40a041f91a02c97c")}</button><button type="button" disabled={busy} className="underline" onClick={()=>setRoleEditor({...roleEditor,permissions:[]})}>{cerigaTranslate("interface.text_29a390f9237e3c84")}</button></div><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(teamPermissionLabels).map(([p,label])=><label key={p} className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy||!access?.permissions.includes(p)} checked={roleEditor.permissions.includes(p)} onChange={e=>setRoleEditor({...roleEditor,permissions:e.target.checked?[...roleEditor.permissions,p]:roleEditor.permissions.filter(v=>v!==p)})}/>{cerigaTranslateLabel(label)}</label>)}</div><div className="flex gap-3"><button className={actionClass} disabled={busy}>{cerigaTranslate("interface.text_c7523b152e8bba1e")}</button><button type="button" disabled={busy} className="text-sm underline" onClick={()=>{setRoleEditor(null);if(resumeInvite){setResumeInvite(false);setInviteOpen(true);}}}>{cerigaTranslate("common.cancel")}</button></div></form>}{error&&<p role="alert" className="team-dialog-error">{cerigaTranslateLabel(error)}</p>}</DialogContent></Dialog>
+ <Dialog open={!!confirm} onOpenChange={open=>{if(!open&&!busyRef.current)setConfirm(null);}}><DialogContent className="team-dialog sm:max-w-md"><DialogHeader><DialogTitle>{confirm?.title}</DialogTitle><DialogDescription>{confirm?.description}</DialogDescription></DialogHeader>{error&&<p role="alert" className="team-dialog-error">{cerigaTranslateLabel(error)}</p>}<DialogFooter><button disabled={busy} onClick={()=>setConfirm(null)}>{cerigaTranslate("common.cancel")}</button><button className="team-primary" disabled={busy} onClick={()=>{const task=confirm;if(task)void run(task.run).then(ok=>{if(ok)setConfirm(null);});}}>{busy?cerigaTranslate("common.saving"):cerigaTranslate("interface.text_704ac1d7acd8032b")}</button></DialogFooter></DialogContent></Dialog>
+ </div>;}
+const defaultPermissions:Record<string,string[]>={admin:['view_orders','view_financial','quote','production','qc','shipping','calendar','inventory','customers','analytics','team','portfolio','verification','messages'],production:['view_orders','production','qc','shipping','calendar','inventory','messages'],sales:['view_orders','view_financial','quote','customers','messages'],staff:['view_orders','production']};
+const roleHelp:Record<string,string>={owner:'Full factory access. Manage owners, permissions and factory settings. The last owner is protected.',admin:'Daily operations, quotations and team management. No ownership changes or owner-only settings.',production:'Production, QC, dispatch, calendar and materials. No quotation pricing or team management.',sales:'Relevant orders, customer details and quotations. No production or factory settings.',staff:'Only assigned orders and permitted production updates. No pricing, team management or settings.'};

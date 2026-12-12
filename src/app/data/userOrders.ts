@@ -1,13 +1,31 @@
+import {displayMoney}from'../lib/accountCurrency';
+import { OFFER_VALIDITY_DAYS } from '../lib/orderOffer';
 import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import {
+  getOrder as getOrderDb,
+  insertOrder as insertOrderDb,
+  listOrders as listOrdersDb,
+  patchOrder as patchOrderDb,
+  uploadOrderFiles,
+  copyOrderFiles,
+} from '../lib/ordersDb';
+import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import type { OrderDeliveryInfo } from './orderDelivery';
 import {
   distributeQuantity,
+  emptySizeBreakdown,
   sumBreakdown,
   type OrderQuantityPlan,
+  type SizeBreakdown,
 } from './orderQuantities';
+import type { ManufacturerQuoteTierRow } from '../lib/ordersDb';
 
 export type UserOrderKind = 'tech-pack' | 'production';
 
 export type UserOrderStatus =
+  | 'admin_draft'
+  | 'customer_confirmation'
   | 'submitted'
   | 'awaiting_payment'
   | 'priced'
@@ -18,6 +36,10 @@ export type UserOrderStatus =
   | 'ready';
 
 export type OrderPriceOption = {
+  shipping?: import('../lib/freight').FreightContext['approved'];
+  currency?: import('../lib/currency').Currency;
+  currencySnapshot?:{freight?:{manufacturerSubtotalCents:number};originalManufacturerCents:number;originalCurrency:import('../lib/currency').Currency;approvedOriginalCents:number;rate:string;sourceRate?:string;targetRate?:string;rateDate?:string;provider:string;issuedAt:string;expiresAt:string;markupCents:number;shippingCents:number;taxCents:number;feesCents:number};
+  leadTimeDays?: number;
   id: string;
   kind: 'sample' | 'bulk';
   label: string;
@@ -26,21 +48,43 @@ export type OrderPriceOption = {
   priceCents: number;
 };
 
-/** Where an order ships and who to contact, as entered at Delivery. */
-export type OrderDelivery = {
-  firstName: string;
-  lastName: string;
-  email: string;
-  phone?: string;
-  address1: string;
-  address2?: string;
-  city: string;
-  postcode: string;
-  country: string;
-  instructions?: string;
+/** Where + how the POD print sits on the garment (as designed in the studio). */
+export type PodPlacement = {
+  /** Horizontal offset from the center of the chest print zone, -50..50 (% of zone width). */
+  offsetX: number;
+  /** Vertical offset from the center of the chest print zone, -50..50 (% of zone height). */
+  offsetY: number;
+  /** Print scale relative to the chest print zone, 1..160 (%; 100 = fill zone). */
+  scale: number;
+  /** Print rotation in degrees, -180..180. */
+  rotation: number;
 };
 
+/** Where an order ships and who to contact, as entered at Delivery. */
+export type OrderDelivery = OrderDeliveryInfo;
+
 export type UserOrder = {
+  /** Production notes from the customer (target date, files sent, preferences). Stored in quote_request.notes. */
+  notes?: string;
+  /** The order this one repeats, when it was made with Reorder. */
+  reorderOf?: string;
+  paidCurrency?: import('../lib/currency').Currency;
+  totalCurrency?: import('../lib/currency').Currency;
+  routingVersion?: number;
+  quoteExpiresAt?: string;
+  productionReleasedAt?: string;
+  paymentVerifiedAt?: string;
+  fullyDispatchedAt?: string;
+  completionDueAt?: string;
+  completionOnHold?: boolean;
+  completionHoldReason?: string;
+  deliveryConfirmedAt?: string;
+  deliveryConfirmedBy?: string;
+  deliveryConfirmationNote?: string;
+  completedAt?: string;
+  completionMethod?: 'admin_delivery' | 'automatic';
+  manufacturerSubmittedAt?: string;
+  qcStatus?: import('./qualityControl').QcReportStatus;
   id: string;
   kind: UserOrderKind;
   productName: string;
@@ -51,9 +95,6 @@ export type UserOrder = {
   orderDate: string;
   total: number | null;
   tracking?: string | null;
-  delivery?: OrderDelivery;
-  /** Production notes from the customer (target date, files sent, preferences). */
-  notes?: string;
   orderQuantities?: OrderQuantityPlan;
   priceOptions?: OrderPriceOption[];
   selectedPriceOptionId?: string;
@@ -61,11 +102,32 @@ export type UserOrder = {
   exportFormat?: 'pdf' | 'pdf_bundle';
   revisionUsed?: boolean;
   downloadReady?: boolean;
-  /** The order this one repeats, when it was made with Reorder. */
-  reorderOf?: string;
   /** ISO date when quote/pricing was issued — prices valid for PRICE_VALIDITY_WEEKS */
   pricedAt?: string;
+  /** Upload-for-quote / POD request details. */
+  quoteRequest?: {
+    fileNames?: string[];
+    storagePaths?: string[];
+    quantity?: string;
+    timeline?: string;
+    notes?: string;
+    /** Print-on-demand design summary */
+    pod?: {
+      designMode: 'image' | 'text';
+      text?: string;
+      textColor?: string;
+      /** Print position/size/rotation as designed in the POD studio. */
+      placement?: PodPlacement;
+    };
+  };
   specifications?: {
+    [key:string]:unknown;
+    requiredCapabilities?: string[];
+    measurements?: Record<string, Record<string, string>>;
+    artworkFingerprint?: string;
+    colours?: { hex: string; pantone: string }[];
+    decoration?: { type: string; method?: string; width: number; height: number; rotation: number }[];
+    constructionDetails?: string[];
     fit?: string;
     color?: string;
     colorName?: string;
@@ -75,9 +137,24 @@ export type UserOrder = {
     fabricType?: string;
     gsm?: number;
   };
+  /** Delivery contact captured at the brand Delivery step. */
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  /** Full shipping address captured at the brand Delivery step. */
+  delivery?: OrderDeliveryInfo;
+  /** Superadmin assignment */
+  assignedManufacturerId?: string;
+  assignedAt?: string;
+  dueQuoteBy?: string;
+  manufacturerQuote?: ManufacturerQuoteTierRow[];
+  /** Manufacturer-side pipeline status. */
+  factoryStatus?: 'new' | 'reviewing' | 'clarifying' | 'quoted' | 'rejected' | 'in_production' | 'completed';
+  factoryRejectReason?: string;
+  quotedAt?: string;
+  /** Ops-only notes. */
+  opsNotes?: string;
 };
-
-const STORAGE_KEY = 'ceriga_user_orders_v1';
 
 function customClothingSample(): OrderQuantityPlan['sample'] {
   const bySize = { xs: 1, s: 1, m: 1, l: 1, xl: 1, xxl: 1 } as OrderQuantityPlan['sample']['bySize'];
@@ -94,26 +171,6 @@ function planWithBulks(tiers: number[]): OrderQuantityPlan {
       targetTotal: tier,
       bySize: distributeQuantity(tier),
     })),
-  };
-}
-
-function techPackPlan(): OrderQuantityPlan {
-  return {
-    mode: 'techpack',
-    sample: {
-      id: 'sample',
-      kind: 'sample',
-      targetTotal: 5,
-      bySize: distributeQuantity(5),
-    },
-    bulkRuns: [
-      {
-        id: 'bulk-1',
-        kind: 'bulk',
-        targetTotal: 100,
-        bySize: distributeQuantity(100),
-      },
-    ],
   };
 }
 
@@ -160,16 +217,17 @@ export function checkoutPath(orderId: string, optionId: string): string {
 }
 
 export function formatEuro(cents: number): string {
-  return `€${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+  return displayMoney(cents,'EUR');
 }
 
 /** How long quoted prices remain valid before a new quote may be required */
-export const PRICE_VALIDITY_WEEKS = 6;
+export const PRICE_VALIDITY_DAYS = OFFER_VALIDITY_DAYS;
+export const PRICE_VALIDITY_WEEKS = Math.round(PRICE_VALIDITY_DAYS / 7);
 
 export function priceValidUntilDate(pricedAt: string): Date {
   const issued = new Date(pricedAt);
   const expires = new Date(issued);
-  expires.setDate(expires.getDate() + PRICE_VALIDITY_WEEKS * 7);
+  expires.setTime(issued.getTime() + PRICE_VALIDITY_DAYS * 24 * 60 * 60 * 1000);
   return expires;
 }
 
@@ -181,8 +239,9 @@ export function formatPriceValidUntil(pricedAt: string): string {
   });
 }
 
-export function priceValidityDisclaimer(pricedAt?: string): string {
-  const base = `This price is only valid for ${PRICE_VALIDITY_WEEKS} weeks from when it was quoted. After that, material and production costs may have changed and you may need a new quote before paying.`;
+export function priceValidityDisclaimer(pricedAt?: string,expiresAt?:string): string {
+  const base = `This price is only valid for ${PRICE_VALIDITY_DAYS} days from when it was quoted. After that, material and production costs may have changed and you may need a new quote before proceeding.`;
+  if(expiresAt)return `${base} Valid until ${new Date(expiresAt).toLocaleString('en-GB')}.`;
   if (!pricedAt) return base;
   return `${base} Valid until ${formatPriceValidUntil(pricedAt)}.`;
 }
@@ -213,7 +272,8 @@ export const ORDER_STATUS_COLORS: Record<string, string> = {
   ready: 'border border-[#345040] bg-[#14201A] text-[#7FA888]',
 };
 
-const SEED_ORDERS: UserOrder[] = [
+/** Demo seed only when Supabase is not configured (local UI preview). */
+const DEMO_SEED_ORDERS: UserOrder[] = [
   {
     id: 'ord-pending',
     kind: 'production',
@@ -221,7 +281,7 @@ const SEED_ORDERS: UserOrder[] = [
     garmentType: 'Hoodie',
     productId: 'prod-hoodie-01',
     status: 'submitted',
-    statusLabel: 'Preparing your quote',
+    statusLabel: 'Awaiting quote',
     orderDate: '12 Apr 2026',
     total: null,
     orderQuantities: planWithBulks([50, 100, 200]),
@@ -233,167 +293,41 @@ const SEED_ORDERS: UserOrder[] = [
       gsm: 320,
     },
   },
-  {
-    id: 'ord-002',
-    kind: 'production',
-    productName: 'Classic Pullover Hoodie',
-    garmentType: 'Hoodie',
-    productId: 'prod-hoodie-02',
-    status: 'priced',
-    statusLabel: 'Choose a price',
-    orderDate: '10 Mar 2026',
-    pricedAt: '2026-03-10',
-    total: null,
-    orderQuantities: planWithBulks([75]),
-    priceOptions: buildPriceOptions('ord-002', planWithBulks([75]), 31200, 427500),
-    specifications: { fit: 'Regular', color: '#2d3748', colorName: 'Charcoal', fabricType: 'Fleece', gsm: 280 },
-  },
-  {
-    id: 'ord-priced-3',
-    kind: 'production',
-    productName: 'Heavyweight crew sweatshirt',
-    garmentType: 'Sweatshirt',
-    productId: 'prod-sweat-01',
-    status: 'priced',
-    statusLabel: 'Choose a price',
-    orderDate: '8 Apr 2026',
-    pricedAt: '2026-04-08',
-    total: null,
-    orderQuantities: planWithBulks([50, 100, 250]),
-    priceOptions: buildPriceOptions('ord-priced-3', planWithBulks([50, 100, 250])),
-    specifications: { fit: 'Oversized', color: '#f5f5f5', colorName: 'Heather grey', fabricType: 'French Terry', gsm: 400 },
-  },
-  {
-    id: 'ord-001',
-    kind: 'production',
-    productName: 'Premium Cotton T-Shirt',
-    garmentType: 'T-Shirt',
-    productId: 'prod-tee-01',
-    status: 'processing',
-    statusLabel: 'In production',
-    orderDate: '14 Mar 2026',
-    total: 3247.5,
-    selectedPriceOptionId: 'bulk-1',
-    paidAmountCents: 324750,
-    orderQuantities: planWithBulks([250]),
-    priceOptions: buildPriceOptions('ord-001', planWithBulks([250]), 28500, 324750),
-    specifications: {
-      fit: 'Regular',
-      color: '#000000',
-      colorName: 'Black',
-      neckType: 'crew',
-      sleeveType: 'set-in',
-      sleeveLength: 'short',
-      fabricType: 'Jersey',
-      gsm: 180,
-    },
-  },
-  {
-    id: 'ord-004',
-    kind: 'production',
-    productName: 'French Terry Sweatshirt',
-    garmentType: 'Sweatshirt',
-    productId: 'prod-sweat-02',
-    status: 'shipping',
-    statusLabel: 'Shipping',
-    orderDate: '28 Feb 2026',
-    total: 4400,
-    tracking: 'UPS 1Z999AA10123456784',
-    selectedPriceOptionId: 'bulk-1',
-    paidAmountCents: 440000,
-    orderQuantities: planWithBulks([200]),
-  },
-  {
-    id: 'ord-003',
-    kind: 'production',
-    productName: 'Performance Joggers',
-    garmentType: 'Trousers',
-    productId: 'prod-jogger-01',
-    status: 'completed',
-    statusLabel: 'Completed',
-    orderDate: '2 Mar 2026',
-    total: 2600,
-    tracking: 'DHL 3SADKE991023',
-    selectedPriceOptionId: 'bulk-1',
-    paidAmountCents: 260000,
-    orderQuantities: planWithBulks([100]),
-  },
-  {
-    id: 'tp-awaiting',
-    kind: 'tech-pack',
-    productName: 'Studio — Rib tank top',
-    garmentType: 'Tank',
-    productId: 'prod-tank-01',
-    status: 'awaiting_payment',
-    statusLabel: 'Payment due',
-    orderDate: '11 Apr 2026',
-    pricedAt: '2026-04-11',
-    total: 29,
-    exportFormat: 'pdf',
-    orderQuantities: techPackPlan(),
-  },
-  {
-    id: 'tp-002',
-    kind: 'tech-pack',
-    productName: 'Studio — Organic cotton tee',
-    garmentType: 'T-Shirt',
-    productId: 'prod-tee-02',
-    status: 'paid',
-    statusLabel: 'Paid',
-    orderDate: '5 Apr 2026',
-    total: 29,
-    paidAmountCents: 2900,
-    exportFormat: 'pdf',
-    downloadReady: true,
-    revisionUsed: false,
-    orderQuantities: techPackPlan(),
-  },
-  {
-    id: 'tp-001',
-    kind: 'tech-pack',
-    productName: 'Studio — French Terry crew',
-    garmentType: 'Sweatshirt',
-    productId: 'prod-sweat-03',
-    status: 'ready',
-    statusLabel: 'Download ready',
-    orderDate: '8 Apr 2026',
-    total: 49,
-    paidAmountCents: 4900,
-    exportFormat: 'pdf_bundle',
-    downloadReady: true,
-    revisionUsed: true,
-    orderQuantities: techPackPlan(),
-  },
 ];
 
-const SEED_IDS = new Set(SEED_ORDERS.map((o) => o.id));
-
-function readStoredOrders(): UserOrder[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as UserOrder[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+function notifyOrdersUpdated(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('ceriga-orders-updated'));
   }
 }
 
-/** Stores every order that is not a pristine seed: new orders, plus seed orders the customer has changed (paid, etc.). */
-function writeStoredOrders(orders: UserOrder[]): void {
-  const seedById = new Map(SEED_ORDERS.map((o) => [o.id, o]));
-  const keep = orders.filter((o) => !seedById.has(o.id) || JSON.stringify(o) !== JSON.stringify(seedById.get(o.id)));
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(keep));
+export async function fetchUserOrders(): Promise<UserOrder[]> {
+  if (!isSupabaseConfigured) return DEMO_SEED_ORDERS;
+  const { data } = await getSupabase().auth.getSession();
+  if (!data.session) return [];
+  return listOrdersDb();
 }
 
+export async function fetchUserOrderById(id: string): Promise<UserOrder | undefined> {
+  if (!isSupabaseConfigured) {
+    return DEMO_SEED_ORDERS.find((o) => o.id === id);
+  }
+  const { data } = await getSupabase().auth.getSession();
+  if (!data.session) return undefined;
+  const order = await getOrderDb(id);
+  return order ?? undefined;
+}
+
+/** @deprecated Prefer fetchUserOrders — sync helper for non-DB preview only */
 export function getAllUserOrders(): UserOrder[] {
-  const stored = readStoredOrders();
-  const overrides = new Map(stored.filter((o) => SEED_IDS.has(o.id)).map((o) => [o.id, o]));
-  return [...SEED_ORDERS.map((o) => overrides.get(o.id) ?? o), ...stored.filter((o) => !SEED_IDS.has(o.id))];
+  if (!isSupabaseConfigured) return DEMO_SEED_ORDERS;
+  return [];
 }
 
+/** @deprecated Prefer fetchUserOrderById */
 export function getUserOrderById(id: string): UserOrder | undefined {
-  return getAllUserOrders().find((o) => o.id === id);
+  if (!isSupabaseConfigured) return DEMO_SEED_ORDERS.find((o) => o.id === id);
+  return undefined;
 }
 
 export function getPriceOption(
@@ -403,116 +337,362 @@ export function getPriceOption(
   return order.priceOptions?.find((o) => o.id === optionId);
 }
 
-export function upsertUserOrder(order: UserOrder): void {
-  const all = getAllUserOrders();
-  const idx = all.findIndex((o) => o.id === order.id);
-  const next = idx >= 0 ? all.map((o, i) => (i === idx ? order : o)) : [...all, order];
-  writeStoredOrders(next);
-}
+export async function updateUserOrder(
+  id: string,
+  patch: Partial<UserOrder>,
+): Promise<UserOrder | undefined> {
+  if (!isSupabaseConfigured) {
+    const idx = DEMO_SEED_ORDERS.findIndex((o) => o.id === id);
+    if (idx < 0) return undefined;
+    DEMO_SEED_ORDERS[idx] = { ...DEMO_SEED_ORDERS[idx]!, ...patch };
+    notifyOrdersUpdated();
+    return DEMO_SEED_ORDERS[idx];
+  }
 
-export function updateUserOrder(id: string, patch: Partial<UserOrder>): UserOrder | undefined {
-  const all = getAllUserOrders();
-  const idx = all.findIndex((o) => o.id === id);
-  if (idx < 0) return undefined;
-  const updated = { ...all[idx], ...patch };
-  writeStoredOrders(all.map((o, i) => (i === idx ? updated : o)));
-  window.dispatchEvent(new CustomEvent('ceriga-orders-updated'));
+  const updated = await patchOrderDb(id, {
+    status: patch.status,
+    statusLabel: patch.statusLabel,
+    total: patch.total,
+    tracking: patch.tracking,
+    orderQuantities: patch.orderQuantities,
+    priceOptions: patch.priceOptions,
+    selectedPriceOptionId: patch.selectedPriceOptionId,
+    paidAmountCents: patch.paidAmountCents,
+    exportFormat: patch.exportFormat,
+    revisionUsed: patch.revisionUsed,
+    downloadReady: patch.downloadReady,
+    pricedAt: patch.pricedAt,
+    quoteRequest: patch.quoteRequest,
+    specifications: patch.specifications,
+    assignedManufacturerId: patch.assignedManufacturerId,
+    assignedAt: patch.assignedAt,
+    dueQuoteBy: patch.dueQuoteBy,
+    manufacturerQuote: patch.manufacturerQuote,
+    factoryStatus: patch.factoryStatus,
+    factoryRejectReason: patch.factoryRejectReason,
+    quotedAt: patch.quotedAt,
+    opsNotes: patch.opsNotes,
+  });
+  notifyOrdersUpdated();
   return updated;
 }
 
-export function createOrderFromSubmit(input: {
+export async function createOrderFromSubmit(input: {
+  sourceOrderId?: string;
+  useApprovedSample?: boolean;
   productId?: string;
   productName?: string;
   garmentType?: string;
   kind: UserOrderKind;
   orderQuantities?: OrderQuantityPlan;
-  delivery?: OrderDelivery;
+  specifications?: UserOrder['specifications'];
+  quoteRequest?: UserOrder['quoteRequest'];
+  files?: File[];
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  delivery?: OrderDeliveryInfo;
+  /** Customer notes for the factory; saved with the quote request. */
   notes?: string;
-}): UserOrder {
-  const id = `ord-${Date.now().toString(36)}`;
+  /** Files already in storage (a repeat order's uploads) to copy onto the new order. */
+  referenceUploads?: { path: string; name: string }[];
+}): Promise<UserOrder> {
+  if (input.notes) input = { ...input, quoteRequest: { ...input.quoteRequest, notes: input.notes } };
   const isTechPack = input.kind === 'tech-pack';
-  const order: UserOrder = {
-    id,
+  const status: UserOrderStatus = isTechPack ? 'awaiting_payment' : 'submitted';
+  const statusLabel = isTechPack ? 'Awaiting payment' : 'Awaiting quote';
+
+  if (!isSupabaseConfigured) {
+    const order: UserOrder = {
+      id: `ord-${Date.now().toString(36)}`,
+      kind: input.kind,
+      productName: input.productName ?? 'Studio project',
+      garmentType: input.garmentType ?? 'Garment',
+      productId: input.productId,
+      status,
+      statusLabel,
+      orderDate: new Date().toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }),
+      total: isTechPack ? 29 : null,
+      orderQuantities: input.orderQuantities,
+      specifications: input.specifications,
+      exportFormat: isTechPack ? 'pdf' : undefined,
+      pricedAt: isTechPack ? new Date().toISOString().slice(0, 10) : undefined,
+      quoteRequest: input.quoteRequest,
+      contactName: input.contactName,
+      contactEmail: input.contactEmail,
+      contactPhone: input.contactPhone,
+      delivery: input.delivery,
+    };
+    DEMO_SEED_ORDERS.unshift(order);
+    notifyOrdersUpdated();
+    return order;
+  }
+
+  // Initial attachments are ready before INSERT and automatic assignment.
+  const orderId = input.files?.length||input.referenceUploads?.length ? crypto.randomUUID() : undefined;
+  const uploaded = orderId ? [...await uploadOrderFiles(orderId,input.files??[]),...await copyOrderFiles(orderId,input.referenceUploads??[])] : [];
+  const order = await insertOrderDb({
+    id: orderId,
+    sourceOrderId: input.sourceOrderId,
+    useApprovedSample: input.useApprovedSample,
     kind: input.kind,
     productName: input.productName ?? 'Studio project',
     garmentType: input.garmentType ?? 'Garment',
     productId: input.productId,
-    status: isTechPack ? 'awaiting_payment' : 'submitted',
-    statusLabel: isTechPack ? 'Payment due' : 'Preparing your quote',
-    orderDate: new Date().toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    }),
+    status,
+    statusLabel,
     total: isTechPack ? 29 : null,
     orderQuantities: input.orderQuantities,
-    ...(input.delivery ? { delivery: input.delivery } : {}),
-    ...(input.notes ? { notes: input.notes } : {}),
+    specifications: input.specifications,
     exportFormat: isTechPack ? 'pdf' : undefined,
     pricedAt: isTechPack ? new Date().toISOString().slice(0, 10) : undefined,
-  };
-  upsertUserOrder(order);
-  window.dispatchEvent(new CustomEvent('ceriga-orders-updated'));
+    quoteRequest: uploaded.length ? {
+      ...input.quoteRequest,
+      fileNames: uploaded.map(file => file.name),
+      storagePaths: uploaded.map(file => file.path),
+    } : input.quoteRequest,
+    contactName: input.contactName,
+    contactEmail: input.contactEmail,
+    contactPhone: input.contactPhone,
+    delivery: input.delivery,
+  });
+
+
+  notifyOrdersUpdated();
   return order;
 }
 
-export function completeCheckout(orderId: string, optionId: string): UserOrder | undefined {
-  const order = getUserOrderById(orderId);
-  if (!order) return undefined;
+/** Fixed unit prices for the print-on-demand flow (cents). */
+export const POD_UNIT_PRICE_CENTS: Record<'tshirt' | 'hoodie', number> = {
+  tshirt: 1899,
+  hoodie: 3299,
+};
 
-  if (order.kind === 'tech-pack') {
-    return updateUserOrder(orderId, {
-      status: 'paid',
-      statusLabel: 'Paid',
-      paidAmountCents: (order.total ?? 29) * 100,
-      downloadReady: true,
-      revisionUsed: false,
+export async function createPrintOnDemandOrder(input: {
+  productId: string;
+  productName: string;
+  garmentType: 'tshirt' | 'hoodie';
+  color: string;
+  colorName: string;
+  bySize: SizeBreakdown;
+  designMode: 'image' | 'text';
+  text?: string;
+  textColor?: string;
+  /** Print position/size/rotation chosen in the studio. */
+  placement?: PodPlacement;
+  imageFile?: File | null;
+}): Promise<UserOrder> {
+  const units = sumBreakdown(input.bySize);
+  if (units < 1) throw new Error('Add at least one unit');
+  if (input.designMode === 'text' && !input.text?.trim()) {
+    throw new Error('Enter text for your print');
+  }
+  if (input.designMode === 'image' && !input.imageFile) {
+    throw new Error('Upload an image for your print');
+  }
+
+  const unitCents = POD_UNIT_PRICE_CENTS[input.garmentType];
+  const priceCents = unitCents * units;
+  const orderQuantities: OrderQuantityPlan = {
+    mode: 'custom_clothing',
+    sample: {
+      id: 'sample',
+      kind: 'sample',
+      bySize: emptySizeBreakdown(),
+    },
+    bulkRuns: [
+      {
+        id: 'bulk-1',
+        kind: 'bulk',
+        targetTotal: units,
+        bySize: { ...input.bySize },
+      },
+    ],
+  };
+
+  const priceOptions: OrderPriceOption[] = [
+    {
+      id: 'pod',
+      kind: 'bulk',
+      label: 'Print order',
+      description: `${units} unit${units === 1 ? '' : 's'} · ${input.colorName}`,
+      totalUnits: units,
+      priceCents,
+    },
+  ];
+
+  const placement = input.placement;
+  const quoteRequest: UserOrder['quoteRequest'] = {
+    quantity: String(units),
+    notes:
+      input.designMode === 'text'
+        ? `POD text print: “${input.text?.trim()}”`
+        : 'POD image print (see uploaded file)',
+    pod: {
+      designMode: input.designMode,
+      text: input.designMode === 'text' ? input.text?.trim() : undefined,
+      textColor: input.designMode === 'text' ? input.textColor : undefined,
+      placement: placement ?? undefined,
+    },
+    fileNames: input.imageFile ? [input.imageFile.name] : undefined,
+  };
+
+  const garmentLabel = input.garmentType === 'hoodie' ? 'Hoodie' : 'T-Shirt';
+  const specs: UserOrder['specifications'] = {
+    color: input.color,
+    colorName: input.colorName,
+    fabricType: input.garmentType === 'hoodie' ? 'Fleece' : 'Jersey',
+  };
+
+  if (!isSupabaseConfigured) {
+    const order: UserOrder = {
+      id: `ord-${Date.now().toString(36)}`,
+      kind: 'production',
+      productName: input.productName,
+      garmentType: garmentLabel,
+      productId: input.productId,
+      status: 'submitted',
+      statusLabel: 'Awaiting quote',
+      orderDate: new Date().toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }),
+      total: null,
+      orderQuantities,
+      quoteRequest,
+      specifications: specs,
+    };
+    DEMO_SEED_ORDERS.unshift(order);
+    notifyOrdersUpdated();
+    return order;
+  }
+
+  let order = await insertOrderDb({
+    kind: 'production',
+    productName: input.productName,
+    garmentType: garmentLabel,
+    productId: input.productId,
+    status: 'submitted',
+    statusLabel: 'Awaiting quote',
+    total: null,
+    orderQuantities,
+    quoteRequest,
+    specifications: specs,
+  });
+
+  if (input.imageFile) {
+    const uploaded = await uploadOrderFiles(order.id, [input.imageFile]);
+    order = await patchOrderDb(order.id, {
+      quoteRequest: {
+        ...quoteRequest,
+        fileNames: uploaded.map((u) => u.name),
+        storagePaths: uploaded.map((u) => u.path),
+      },
     });
   }
 
-  const option = getPriceOption(order, optionId);
-  if (!option) return undefined;
+  notifyOrdersUpdated();
+  return order;
+}
 
-  return updateUserOrder(orderId, {
-    status: 'processing',
-    statusLabel: 'In production',
-    selectedPriceOptionId: optionId,
-    paidAmountCents: option.priceCents,
-    total: option.priceCents / 100,
-  });
+export async function completeCheckout(_orderId: string,_optionId: string): Promise<UserOrder | undefined> {
+ throw new Error('Payments are disabled. Production requires verified payment confirmation.');
 }
 
 export function useUserOrders(): UserOrder[] {
-  const [orders, setOrders] = useState<UserOrder[]>(() => getAllUserOrders());
+  const { isAuthenticated, authReady, usingSupabase } = useAuth();
+  const [orders, setOrders] = useState<UserOrder[]>([]);
 
-  const refresh = useCallback(() => setOrders(getAllUserOrders()), []);
+  const refresh = useCallback(async () => {
+    if (!authReady) return;
+    if (usingSupabase && !isAuthenticated) {
+      setOrders([]);
+      return;
+    }
+    try {
+      setOrders(await fetchUserOrders());
+    } catch {
+      setOrders([]);
+    }
+  }, [authReady, isAuthenticated, usingSupabase]);
 
   useEffect(() => {
-    refresh();
-    const handler = () => refresh();
+    void refresh();
+    const handler = () => void refresh();
     window.addEventListener('ceriga-orders-updated', handler);
-    window.addEventListener('storage', handler);
-    return () => {
-      window.removeEventListener('ceriga-orders-updated', handler);
-      window.removeEventListener('storage', handler);
-    };
+    return () => window.removeEventListener('ceriga-orders-updated', handler);
   }, [refresh]);
 
   return orders;
 }
 
-export function useUserOrder(id: string | undefined): UserOrder | undefined {
-  const orders = useUserOrders();
-  return id ? orders.find((o) => o.id === id) : undefined;
+export function useUserOrder(id: string | undefined): {
+  order: UserOrder | undefined;
+  loading: boolean;
+  error: string;
+} {
+  const { isAuthenticated, authReady, usingSupabase } = useAuth();
+  const [error,setError]=useState('');
+  const [order, setOrder] = useState<UserOrder | undefined>(undefined);
+  const [loading, setLoading] = useState(Boolean(id));
+
+  useEffect(() => {
+    if (!id || !authReady) {
+      setOrder(undefined);
+      setLoading(Boolean(id) && !authReady);
+      return;
+    }
+    if (usingSupabase && !isAuthenticated) {
+      setOrder(undefined);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    void (async () => {
+      try {
+        const row = await fetchUserOrderById(id);
+        if (!cancelled) {setOrder(row);setError('');}
+      } catch (cause) {
+        if (!cancelled) {setOrder(undefined);setError(cause instanceof Error?cause.message:'Could not load order');}
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    let refreshing=false;
+    const handler = () => {
+      if(refreshing)return;
+      refreshing=true;
+      void fetchUserOrderById(id).then((row) => {
+        if (!cancelled) setOrder(row);
+      }).catch(cause => {if(!cancelled)setError(cause instanceof Error?cause.message:'Could not refresh order');}).finally(()=>{refreshing=false;});
+    };
+    window.addEventListener('ceriga-orders-updated', handler);
+    window.addEventListener('focus',handler);
+    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')handler();},10000);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('ceriga-orders-updated', handler);
+      window.removeEventListener('focus',handler);
+      window.clearInterval(timer);
+    };
+  }, [id, authReady, isAuthenticated, usingSupabase]);
+
+  return { order, loading, error };
 }
 
 export function listQuantityLabel(order: UserOrder): string | null {
   if (order.kind === 'tech-pack') return 'PDF export';
+  if (order.quoteRequest?.quantity) return `${order.quoteRequest.quantity} units (quote)`;
   if (!order.orderQuantities) return order.total != null ? null : '—';
   const sample = sumBreakdown(order.orderQuantities.sample.bySize);
   const bulkCount = order.orderQuantities.bulkRuns.filter(
     (r) => sumBreakdown(r.bySize) > 0 || r.targetTotal,
   ).length;
-  const tiers = `${bulkCount} bulk tier${bulkCount === 1 ? '' : 's'}`;
-  return sample > 0 ? `${sample} sample · ${tiers}` : tiers;
+  return `${sample} sample · ${bulkCount} bulk tier${bulkCount === 1 ? '' : 's'}`;
 }

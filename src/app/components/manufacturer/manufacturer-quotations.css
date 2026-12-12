@@ -1,0 +1,125 @@
+/* The quotation workspace uses the same restrained, light surfaces as the new builders. */
+.quotation-detail{color:#171717;font-size:12px;line-height:1.6;color-scheme:light}
+.quotation-detail>header{padding:5px 0 20px;border-bottom:1px solid #e2e2e2}
+.quotation-detail>header h1{color:#171717;font-size:clamp(26px,2.5vw,34px);font-weight:500;letter-spacing:-.9px}
+.quotation-detail>header p:first-child{color:#737373;font-size:10px;font-weight:500;letter-spacing:.12em}
+.quotation-detail>header>span{background:#f2f2f2;border:1px solid #e2e2e2;border-radius:4px;color:#525252;font-size:11px;padding:5px 9px}
+.quotation-detail>header p:last-child{color:#909090;font-size:10px}
+.quotation-detail>a:first-child{color:#737373;font-size:11px;min-height:32px;align-items:center}
+.quotation-detail>a:first-child:hover{color:#171717}
+.quotation-detail section{border-color:#e2e2e2;background:white;border-radius:6px;padding:22px}
+.quotation-detail section h2{font-size:12px;font-weight:600;color:#171717}
+.quotation-detail section h3{font-size:12px;font-weight:500;color:#262626}
+.quotation-detail p,.quotation-detail dt{color:#737373;font-size:11px}
+.quotation-detail dd{color:#262626;font-size:12px}
+.quotation-detail dl{gap:20px}
+.quotation-detail table{color:#525252}
+.quotation-detail th{color:#737373;font-weight:400;font-size:10px;background:#fafafa}
+.quotation-detail td{color:#262626;font-size:11px}
+.quotation-detail div[class*='border-white'],.quotation-detail fieldset,.quotation-detail section div[class*='rounded-lg']{border-color:#e2e2e2;border-radius:4px}
+.quotation-detail section button{color:#525252;border-color:#e2e2e2;border-radius:4px;font-size:11px}
+.quotation-detail section button:hover{background:#f2f2f2}
+.quotation-detail :is(button,a,input,select,textarea):focus-visible{outline:2px solid #737373;outline-offset:3px}
+.quotation-detail span[class*='text-white/60']{color:#737373}
+.quotation-detail>.grid{gap:18px}
+.assigned-order-detail .assigned-order-action {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 8px 16px;
+  border-radius: 5px;
+  background: #222;
+  color: white;
+  font-weight: 600;
+}
+.assigned-order-detail .assigned-order-action:hover { background: #414141; }
+.assigned-order-detail section > h2 { font-size: 14px; }
+.assigned-order-detail header p:last-child { color: #686868; }
+
+.manufacturer-quote-detail {
+  --quote-border: #e2e2e2;
+  --quote-muted: #555;
+  --quote-accent: #a12822;
+  color: #171717;
+  color-scheme: light;
+}
+.quote-navigation,
+.quote-order-heading,
+.quote-option-heading,
+.quotation-form-light [data-quote-total] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.quote-navigation { color: var(--quote-muted); font-size: 13px; }
+.quote-navigation a { display: inline-flex; align-items: center; min-height: 44px; }
+.quote-navigation a:hover, .quote-client a:hover { text-decoration: underline; }
+.quote-order-heading { flex-wrap: wrap; padding: 10px 0 22px; }
+.quote-order-heading h1 {
+  font-size: clamp(1.65rem, 3.5vw, 2.35rem);
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.quote-reference-number { margin-bottom: 5px; color: var(--quote-muted); font-size: 12px; }
+.quote-order-status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; color: var(--quote-muted); }
+.quote-order-status > span:first-child { border-radius: 5px; background: #ededed; padding: 4px 8px; color: #333; }
+.quote-overdue { color: var(--quote-accent); }
+.quote-feedback, .quote-message { margin-block: 8px; font-size: 13px; }
+.quote-feedback { color: #35543a; }
+.quote-columns { display: grid; gap: 16px; align-items: start; }
+.quote-columns > * { min-width: 0; }
+.quote-sidebar { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1120px) {
+  .quote-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}
+.quotation-form-light, .quote-reference {
+  border: 1px solid var(--quote-border);
+  border-radius: 10px;
+  background: white;
+  padding: clamp(15px, 2vw, 24px);
+}
+.quotation-form-light > h2 { font-size: 18px; font-weight: 650; }
+.quotation-form-light > p, .quote-reference p { color: var(--quote-muted); font-size: 13px; }
+.quote-reference h2 { margin-bottom: 8px; font-size: 15px; font-weight: 650; }
+.quote-client { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; margin-bottom: 8px; }
+.quote-client a { color: var(--quote-accent); font-weight: 600; overflow-wrap: anywhere; }
+.quote-disclosure { border-top: 1px solid #ededed; }
+.quote-disclosure summary { padding-block: 12px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.quote-disclosure[open] { padding-bottom: 12px; }
+.quote-specs { display: grid; gap: 9px; padding-bottom: 4px; }
+.quote-specs dt { color: var(--quote-muted); }
+.quote-specs dd { color: #222; margin-top: 2px; }
+.quote-history .history-detail-grid { grid-template-columns: minmax(0, 1fr); }
+.quote-history a { text-decoration: underline; text-underline-offset: 2px; }
+.quote-history .history-comparison { overflow: auto; }
+.quote-history .history-comparison table { min-width: 340px; }
+.quotation-form-light label { color: #444; font-size: 13px; }
+.quotation-form-light .quotation-option { border: 1px solid var(--quote-border); border-radius: 8px; background: #fafafa; }
+.quote-option-heading { margin-bottom: 5px; }
+.quote-option-heading h3 { font-size: 14px; font-weight: 650; }
+.quote-option-heading span { color: var(--quote-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.quotation-form-light input, .quotation-form-light select, .quotation-form-light textarea {
+  border: 1px solid #d6d6d6;
+  border-radius: 6px;
+  background: white;
+  color: #171717;
+  font-size: 14px;
+}
+.quotation-form-light input::placeholder { color: #747474; }
+.quotation-form-light [data-quote-total] { border-top: 1px solid var(--quote-border); padding-top: 10px; color: #262626; }
+.quotation-form-light [role='alert'] { color: var(--quote-accent); padding: 9px 11px; border: 1px solid #efcfcc; border-radius: 6px; background: #fff6f5; }
+.quotation-form-light [role='status'] { color: #35543a; }
+.quotation-form-light p[class*='text-amber'] { color: #75501e; }
+.manufacturer-quote-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.manufacturer-quote-actions button { min-height: 44px; }
+.manufacturer-quote-actions button[type='submit'] { background: #222; color: white; border-radius: 6px; }
+.manufacturer-quote-actions button[type='submit']:hover:enabled { background: #383838; }
+.manufacturer-quote-skip { padding: 8px 14px; border: 1px solid var(--quote-border); border-radius: 6px; background: white; font-size: 13px; }
+.quotation-form-light button:disabled { opacity: .5; }
+.quotation-form-light > div:last-child { border-color: var(--quote-border); }
+.quotation-form-light > div:last-child button { color: var(--quote-accent); }
+.manufacturer-quote-detail :is(button, a, summary, input, select, textarea):focus-visible { outline: 2px solid #606060; outline-offset: 2px; }

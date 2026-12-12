@@ -353,7 +353,7 @@ import { createBuilderAdapter, type BuilderAssistantHost, type GarmentOption } f
 import type { BatchHandle } from '../components/assistant/types';
 import { palettePlacementPatch } from '../components/builder/shell/MaterialsInspector';
 
-interface BuilderState extends CustomAssetState {
+export interface BuilderState extends CustomAssetState {
   lastSurfaceCommand?:SurfaceCommandMetadata;
   packagingDesign?: PackagingState;
   garmentLabels?: GarmentLabel[];
@@ -702,6 +702,9 @@ function builderStepIdsThrough(stepId: number): number[] {
 
 /** ?section= deep links (sidebar, dashboard, Create): every Builder section has a short name. */
 const SECTION_PARAM:Record<string,BuilderSection>={fit:'Fit & Measurements',materials:'Materials & Colour',construction:'Construction',artwork:'Artwork & Graphics',labels:'Labels & Branding',packaging:'Packaging',order:'Order & quantities'};
+
+/** Builder sections as the Statistics step numbers (1 sizing, 2 fabric, 3 details, 9 artwork, 10/11 labels and packaging, 12 quote). */
+const TRACKED_SECTION_STEP: Record<string, number> = { 'Fit & Measurements': 1, 'Materials & Colour': 2, 'Construction': 3, 'Artwork & Graphics': 9, 'Labels & Branding': 10, 'Packaging': 11, 'Order & quantities': 12 };
 
 export function Builder() { return <PrintsStudioProvider><BuilderContent/></PrintsStudioProvider>; }
 function BuilderContent() {
@@ -1620,6 +1623,7 @@ function BuilderContent() {
         setSaveError(null);
         captureVersion({ manual: false });
         if (showToast) toast.success('Draft saved');
+        void import('../lib/builderTracking').then(t => t.trackBuilderEvent('design_saved'));
       } catch (err) {
         setSaveError('failed');
         const message = friendlyError(err, 'That didn’t save. Check your connection and try again.');
@@ -2366,20 +2370,42 @@ function BuilderContent() {
     setVisitedSteps((prev) => Array.from(new Set([...prev, ...visibleUpTo, stepId])));
   };
 
+  // Builder usage for superadmin Statistics (active time, sections, saves, orders). Best effort; signed-in Supabase users only.
+  const trackedStep = redesignEnabled ? (TRACKED_SECTION_STEP[redesignSection] ?? 1) : currentStep;
+  const trackingStartRef = useRef({ step: trackedStep, garment: state.garmentType as string | null });
+  trackingStartRef.current.step = trackedStep;
+  useEffect(() => {
+    let stop = () => {};
+    void import('../lib/builderTracking').then(({ startBuilderTracking }) => {
+      stop = startBuilderTracking({ project: dbProjectIdRef.current, garment: trackingStartRef.current.garment, step: trackingStartRef.current.step, signedIn: isAuthenticated && usingSupabase });
+    });
+    return () => stop();
+  }, [isAuthenticated, usingSupabase]);
+  useEffect(() => { void import('../lib/builderTracking').then(t => t.trackBuilderStep(trackedStep)); }, [trackedStep]);
+  useEffect(() => { void import('../lib/builderTracking').then(t => t.trackBuilderProject(dbProjectId)); }, [dbProjectId]);
+
+  /** Freeze the design for the order (spec summary, full state, original artwork files) and go to Delivery. */
+  const goToDelivery = async (productName: string) => {
+    let snapshot: Awaited<ReturnType<typeof import('../lib/orderSnapshot').buildOrderSnapshot>> | undefined;
+    try {
+      const { buildOrderSnapshot } = await import('../lib/orderSnapshot');
+      snapshot = await buildOrderSnapshot(state, dbProjectId);
+    } catch (error) {
+      console.warn('[Builder] order snapshot failed', error);
+      toast.error('Could not prepare your design for the order. Try again.');
+      return;
+    }
+    void import('../lib/builderTracking').then(t => t.trackBuilderEvent('order_started'));
+    navigate('/delivery', { state: { productId, projectId: dbProjectId ?? undefined, productName, garmentType: state.garmentType, orderQuantities: state.orderQuantities, specifications: snapshot.specifications, files: snapshot.files } });
+  };
+
   const handleNext = () => {
     if ((importParam(searchParams) || state.importedGarment) && (!state.importedGarment?.accepted || !canAcceptImportedConstruction(state.importedGarment))) {
       toast.error('Review and accept the imported construction before continuing.');
       return;
     }
     if (currentStep === 13) {
-      navigate('/delivery', {
-        state: {
-          productId,
-          productName: product?.name ?? 'Studio project',
-          garmentType: state.garmentType,
-          orderQuantities: state.orderQuantities,
-        },
-      });
+      void goToDelivery(product?.name ?? 'Studio project');
       return;
     }
 
@@ -5255,7 +5281,7 @@ function BuilderContent() {
       if (!isSampleQuantityValid(state.orderQuantities)) { toast.error(sampleValidationMessage(state.orderQuantities)); return; }
       const mismatch = state.orderQuantities.bulkRuns.some(run => run.targetTotal != null && run.targetTotal !== Object.values(run.bySize).reduce((sum, value) => sum + value, 0));
       if (mismatch) { toast.error('Match each bulk size split to its quote quantity before continuing.'); return; }
-      navigate('/delivery', { state: { productId, productName: projectName, garmentType: state.garmentType, orderQuantities: state.orderQuantities } });
+      void goToDelivery(projectName);
     };
     // Preview state is presentation-only. All inspectors, autosave and history keep using state.
     const displayState=state;

@@ -1,683 +1,185 @@
-import { useMemo, useState } from 'react';
+import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
+import { ForwarderDirectory } from '../../components/freight/ForwarderDirectory';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import {
-  Check,
-  Clock,
-  Package,
-  Plus,
-  Ship,
-  TrendingUp,
-  X,
-} from 'lucide-react';
+import { ArrowUpRight, Plus, Search, Truck } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  approveShippingOnboardRequest,
-  declineShippingOnboardRequest,
-  listShippingOnboardRequests,
-} from '../../data/shippingOnboardMock';
-import {
-  ALL_INCOTERMS,
-  ALL_SHIPPING_MODES,
-  addCerigaShippingCarrier,
-  listCerigaShippingCarriers,
-  updateCerigaShippingCarrier,
-  type Incoterm,
-  type ShippingMode,
-} from '../../data/factoryShipping';
-import {
-  getShippingNetworkStats,
-  listFactoryShippingNetwork,
-  listNetworkShipments,
-  INCOTERM_LABEL,
-  SHIPMENT_STATUS_LABEL,
-  SHIPPING_MODE_LABEL,
-} from '../../data/superadminShippingMock';
-import { formatMoney } from '../../data/superadminMock';
+import { getPlatformSetting, setPlatformSetting } from '../../lib/superadminDb';
+import { useSuperadminData } from '../../hooks/useSuperadminData';
+import { sumConvertedMinor, formatAccountTotal, useCurrency } from '../../lib/accountCurrency';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
-import { Textarea } from '../../components/ui/textarea';
-import { cn } from '../../components/ui/utils';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../components/ui/sheet';
+import type { SuperAdminOrder } from '../../data/superadminMock';
+import './superadmin-shipping.css';
 
-type TabId = 'overview' | 'factories' | 'catalog' | 'onboard' | 'shipments';
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
+/** Superadmin Shipping (Figma "Superadmin · Refined" → Shipping-1…7). */
+const t = cerigaTranslate;
+type ShippingCarrier = { id: string; name: string; modes: string; notes: string };
+type Tab = 'shipments' | 'carriers' | 'forwarders';
+const readCarriers = (v: unknown): ShippingCarrier[] => {
+  if (v == null) return [];
+  if (!Array.isArray(v) || v.some(c => !c || typeof c.id !== 'string' || typeof c.name !== 'string' || typeof c.modes !== 'string' || typeof c.notes !== 'string')) throw new Error('Carrier settings could not be read. Existing records have been preserved.');
+  return v;
+};
+const clean = (value?: string | null) => value && value.trim() !== '—' && value.trim() !== '-' ? value.trim() : '';
+export const destination = (order: Pick<SuperAdminOrder, 'deliveryCity' | 'deliveryCountry'>) => [clean(order.deliveryCity), clean(order.deliveryCountry)].filter(Boolean).join(', ');
+const PAGE = 20;
 
 export function SuperAdminShippingOnboard() {
-  const [tick, setTick] = useState(0);
-  void tick;
-  const [tab, setTab] = useState<TabId>('overview');
+  useCerigaTranslation();
+  useCurrency();
+  const { orders, loading: dataLoading, error: dataError, refresh } = useSuperadminData({ scope: 'orders' });
+  const [tab, setTab] = useState<Tab>(() => typeof window !== 'undefined' && window.location.hash === '#forwarders' ? 'forwarders' : 'shipments');
+  const [carriers, setCarriers] = useState<ShippingCarrier[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('all');
+  const [page, setPage] = useState(1);
+  const [draft, setDraft] = useState<ShippingCarrier | null>(null);
+  const [removing, setRemoving] = useState<ShippingCarrier | null>(null);
+  const [delivery, setDelivery] = useState<SuperAdminOrder | null>(null);
+  const [forwarderKey, setForwarderKey] = useState(0);
+  const lock = useRef(false);
 
-  const stats = useMemo(() => getShippingNetworkStats(), [tick]);
-  const factories = useMemo(() => listFactoryShippingNetwork(), [tick]);
-  const catalog = useMemo(() => listCerigaShippingCarriers(), [tick]);
-  const shipments = useMemo(() => listNetworkShipments(), [tick]);
-  const pendingOnboard = useMemo(() => listShippingOnboardRequests('pending'), [tick]);
-  const allOnboard = useMemo(() => listShippingOnboardRequests('all'), [tick]);
+  useEffect(() => {
+    let active = true; setLoading(true); setError('');
+    void (async () => {
+      try { const rows = readCarriers(await getPlatformSetting('shipping_carriers')); if (active) setCarriers(rows); }
+      catch (e) { if (active) setError(e instanceof Error ? e.message : t('interface.text_24df18305e4ff5f2')); }
+      finally { if (active) setLoading(false); }
+    })();
+    return () => { active = false; };
+  }, [reload]);
 
-  const [onboardAction, setOnboardAction] = useState<{
-    id: string;
-    name: string;
-    kind: 'approve' | 'decline';
-  } | null>(null);
+  const shipped = useMemo(() => orders.filter(o => o.kind === 'custom_clothing' && ['shipped', 'completed'].includes(o.status)), [orders]);
+  const filtered = shipped
+    .filter(o => (status === 'all' || o.status === status) && [o.id, o.productName, o.userName, o.manufacturerName || '', o.deliveryCity, o.deliveryCountry, o.trackingNumber || ''].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE)), current = Math.min(page, pages), visible = filtered.slice((current - 1) * PAGE, current * PAGE);
+  const inTransit = filtered.filter(o => o.status === 'shipped').length, completed = filtered.filter(o => o.status === 'completed').length;
 
-  const [addOpen, setAddOpen] = useState(false);
-  const [carrierName, setCarrierName] = useState('');
-  const [shortName, setShortName] = useState('');
-  const [regions, setRegions] = useState('UK, EU');
-  const [notes, setNotes] = useState('');
-  const [modes, setModes] = useState<ShippingMode[]>(['express']);
-  const [incoterms, setIncoterms] = useState<Incoterm[]>(['DDP', 'EXW']);
-
-  const refresh = () => setTick((n) => n + 1);
-
-  const commitOnboard = () => {
-    if (!onboardAction) return;
-    if (onboardAction.kind === 'approve') {
-      approveShippingOnboardRequest(onboardAction.id);
-      toast.success(`Approved ${onboardAction.name} — added to catalog`);
-    } else {
-      declineShippingOnboardRequest(onboardAction.id);
-      toast.success(`Declined ${onboardAction.name}`);
-    }
-    setOnboardAction(null);
-    refresh();
+  const save = async (kind: 'save' | 'remove', record: ShippingCarrier) => {
+    if (lock.current) return;
+    if (kind === 'save' && !record.name.trim()) { setError(t('adminShipping.nameRequired')); return; }
+    lock.current = true; setSaving(true); setError('');
+    try {
+      const latest = readCarriers(await getPlatformSetting('shipping_carriers'));
+      if (kind === 'save' && latest.some(c => c.id !== record.id && c.name.trim().toLowerCase() === record.name.trim().toLowerCase())) throw new Error('A carrier with this name already exists. Edit that carrier instead.');
+      const tidy = { ...record, name: record.name.trim(), modes: record.modes.trim(), notes: record.notes.trim() };
+      const next = kind === 'remove' ? latest.filter(c => c.id !== record.id) : latest.some(c => c.id === record.id) ? latest.map(c => c.id === record.id ? tidy : c) : [...latest, tidy];
+      await setPlatformSetting('shipping_carriers', next);
+      setCarriers(next); setDraft(null); setRemoving(null);
+      toast.success(kind === 'remove' ? t('interface.text_ff95a93e4fdaec3a') : t('interface.text_f842742875dc6db6'));
+    } catch (e) { setError(e instanceof Error ? e.message : t('interface.text_e81b1e3d21020b6f')); }
+    finally { lock.current = false; setSaving(false); }
+  };
+  const refreshAll = () => { setReload(n => n + 1); void refresh(); setForwarderKey(n => n + 1); };
+  const newCarrier = () => setDraft({ id: crypto.randomUUID(), name: '', modes: '', notes: '' });
+  const copyTracking = async (value: string) => {
+    try { await navigator.clipboard.writeText(value); toast.success(t('adminShipping.trackingCopied')); }
+    catch { toast.error(t('adminShipping.copyFailed')); }
   };
 
-  const commitAddCarrier = () => {
-    if (!carrierName.trim()) {
-      toast.error('Carrier name required');
-      return;
-    }
-    if (modes.length === 0 || incoterms.length === 0) {
-      toast.error('Pick at least one mode and Incoterm');
-      return;
-    }
-    addCerigaShippingCarrier({
-      name: carrierName,
-      shortName: shortName || undefined,
-      supportedModes: modes,
-      supportedIncoterms: incoterms,
-      regions: regions.split(/,\s*/).filter(Boolean),
-      notes: notes || undefined,
-      status: 'active',
-      trackingSupported: true,
-    });
-    toast.success(`Added ${carrierName} to Ceriga catalog`);
-    setAddOpen(false);
-    setCarrierName('');
-    setShortName('');
-    setNotes('');
-    setRegions('UK, EU');
-    setModes(['express']);
-    setIncoterms(['DDP', 'EXW']);
-    refresh();
-  };
+  return <div className="sa-page admin-shipping" aria-busy={loading || dataLoading}>
+    <p className="sa-crumb">{t('adminShell.operations')}<span aria-hidden="true"> / </span>{t('adminShipping.logistics')}</p>
+    <header className="sa-page-head">
+      <div><h1>{t('nav.shipping')}</h1></div>
+      <div className="sa-page-actions"><button type="button" className="sa-btn sa-btn-outline" disabled={loading || dataLoading || saving} onClick={refreshAll}>{t('adminShipping.refresh')}</button></div>
+    </header>
+    <nav className="sa-tabs sh-tabs" aria-label={t('interface.text_ff16bfa5ff89e331')}>
+      {([['shipments', 'interface.text_f41deb2033e43bcb'], ['carriers', 'interface.text_0d698f55b7f576d8'], ['forwarders', 'interface.text_7069d0299965111a']] as [Tab, string][]).map(([id, key]) =>
+        <button type="button" className="sa-tab" key={id} aria-pressed={tab === id} onClick={() => { setTab(id); setSearch(''); setPage(1); }}>{t(key)}</button>)}
+    </nav>
+    {(error || dataError) && <div role="alert" className="sh-error"><span>{cerigaTranslateLabel(error || dataError || '')}</span><button type="button" disabled={saving || loading} onClick={refreshAll}>{t('common.retry')}</button></div>}
 
-  const toggleMode = (m: ShippingMode) => {
-    setModes((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
-  };
-  const toggleIncoterm = (i: Incoterm) => {
-    setIncoterms((prev) => (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]));
-  };
-
-  const tabs: { id: TabId; label: string; count?: number }[] = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'factories', label: 'Factories' },
-    { id: 'catalog', label: 'Ceriga catalog', count: catalog.length },
-    { id: 'onboard', label: 'Onboard requests', count: pendingOnboard.length },
-    { id: 'shipments', label: 'Shipments', count: shipments.length },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-[#CC2D24]">
-            <Ship className="h-5 w-5" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Logistics</span>
-          </div>
-          <h1 className="ceriga-page-title mt-2">
-            Shipping
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-white/45">
-            Factory shipping options, Ceriga carrier catalog, onboard requests, and network
-            transit stats.
-          </p>
+    {tab === 'shipments' && <>
+      <section className="sh-panel">
+        <div className="sh-filters">
+          <label><Search size={15} aria-hidden="true" /><input type="search" maxLength={120} aria-label={t('interface.text_6a6c4987e2a0d6b8')} placeholder={t('adminShipping.searchPlaceholder')} value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>
+          <select aria-label={t('interface.text_3fdcb568f4efcba4')} value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="all">{t('interface.text_7f103b1f8dd763e6')}</option><option value="shipped">{t('interface.text_72055ddc7257247c')}</option><option value="completed">{t('orders.completed')}</option></select>
+          {(search || status !== 'all') && <button type="button" className="sh-text-button" onClick={() => { setSearch(''); setStatus('all'); setPage(1); }}>{t('orders.clear')}</button>}
         </div>
-        <Button
-          className="bg-[#CC2D24] text-white hover:bg-[#CC2D24]/90"
-          onClick={() => setAddOpen(true)}
-        >
-          <Plus className="mr-1.5 h-4 w-4" />
-          Add Ceriga carrier
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={cn(
-              'rounded-lg border px-2.5 py-1 text-[11px] font-medium',
-              tab === t.id
-                ? 'border-[#CC2D24]/40 bg-[#CC2D24]/15 text-red-100'
-                : 'border-[#252528] text-white/45 hover:text-white/75',
-            )}
-          >
-            {t.label}
-            {t.count != null ? ` (${t.count})` : ''}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'overview' ? (
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              {
-                label: 'Network shipments',
-                value: String(stats.totalShipments),
-                hint: `${stats.inTransit} in transit · ${stats.delivered} delivered`,
-              },
-              {
-                label: 'Avg transit time',
-                value: stats.avgTransitDays != null ? `${stats.avgTransitDays}d` : '—',
-                hint: 'ETD → ETA on delivered / planned',
-                icon: Clock,
-              },
-              {
-                label: 'On-time delivery',
-                value: stats.onTimePct != null ? `${stats.onTimePct}%` : '—',
-                hint: 'Delivered by ETA',
-                icon: TrendingUp,
-              },
-              {
-                label: 'Avg shipping quote',
-                value: stats.avgQuoteCents != null ? formatMoney(stats.avgQuoteCents) : '—',
-                hint: `${stats.activeCatalog} active catalog carriers`,
-              },
-            ].map((k) => (
-              <div
-                key={k.label}
-                className="rounded-2xl border border-[#252528] bg-[#111113] px-4 py-4"
-              >
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-white/35">
-                  {k.label}
-                </p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums text-white">{k.value}</p>
-                <p className="mt-1 text-[11px] text-white/40">{k.hint}</p>
-              </div>
-            ))}
+        {dataLoading ? <p className="sh-empty" role="status">{t('interface.text_08a52849ec869feb')}</p>
+          : dataError ? <p className="sh-empty">{t('interface.text_402d5c898a2b4110')}</p>
+          : visible.length ? <div className="sh-table-wrap"><table className="sh-table">
+            <thead><tr><th scope="col">{t('adminOrders.order')}</th><th scope="col">{t('adminShipping.destination')}</th><th scope="col">{t('adminOrders.tracking')}</th><th scope="col">{t('orders.status')}</th><th scope="col">{t('adminShipping.nextAction')}</th></tr></thead>
+            <tbody className="sh-shipments">{visible.map(o => <tr key={o.id}>
+              <td><Link className="sh-order-title" to={'/superadmin/orders/' + o.id + '#current-work'}>{o.productName}</Link><span className="sh-sub">#{o.id.slice(0, 8)} · {o.userName} · {o.manufacturerName || t('interface.text_d761c8f648e197c6')}</span></td>
+              <td data-label={t('adminShipping.destination')}>{destination(o) || t('interface.text_88f8d14694caf434')}</td>
+              <td data-label={t('adminOrders.tracking')}><span className="sh-tracking">{o.trackingNumber || t('manufacturerOrders.notRecorded')}</span></td>
+              <td data-label={t('orders.status')}><span className={'sh-status ' + (o.status === 'completed' ? 'sh-complete' : '')}>{o.status === 'completed' ? t('orders.completed') : t('interface.text_72055ddc7257247c')}</span></td>
+              <td className="sh-shipment-action"><button type="button" className="sa-btn sa-btn-outline" onClick={() => setDelivery(o)}>{t('manufacturerOrders.viewDelivery')}<ArrowUpRight size={14} aria-hidden="true" /></button></td>
+            </tr>)}</tbody>
+          </table></div>
+          : <div className="sh-empty"><Truck size={25} aria-hidden="true" /><h3>{search || status !== 'all' ? t('interface.text_f68346c5cdc432fa') : t('interface.text_b3774b928c2b3f78')}</h3><p>{search || status !== 'all' ? t('interface.text_8aa6806f634a0f92') : t('interface.text_22ef4524701fa975')}</p></div>}
+        {!dataLoading && !dataError && <footer className="sh-foot">
+          <span>{t('adminShipping.summary', { count: filtered.length, transit: inTransit, completed })}</span>
+          <div>
+            {pages > 1 && <><button type="button" className="sa-btn sa-btn-outline" disabled={current <= 1} onClick={() => setPage(current - 1)}>{t('common.previous')}</button><span>{current} / {pages}</span><button type="button" className="sa-btn sa-btn-outline" disabled={current >= pages} onClick={() => setPage(current + 1)}>{t('common.next')}</button></>}
+            <Link className="sh-all-orders" to="/superadmin/orders">{t('orders.all')} <ArrowUpRight size={13} aria-hidden="true" /></Link>
           </div>
+        </footer>}
+      </section>
+      <p className="sh-note">{t('adminShipping.physicalOnly')}</p>
+      {!dataLoading && !dataError && shipped.length > 0 && <details className="sh-value"><summary>{t('interface.text_5d2311d8f1a0cf02')}</summary><strong>{formatAccountTotal(sumConvertedMinor(shipped.filter(o => o.finalPriceCents != null).map(o => ({ cents: o.finalPriceCents!, currency: o.currency }))))}</strong><p>{t('interface.text_f71ba307e92a6b5f')}</p></details>}
+    </>}
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section className="rounded-[var(--ceriga-radius)] border border-[#252528] bg-[#111113] p-5">
-              <h2 className="text-sm font-semibold text-white">Mode mix</h2>
-              <ul className="mt-4 space-y-2">
-                {stats.modeMix.length === 0 ? (
-                  <li className="text-sm text-white/40">No shipments yet.</li>
-                ) : (
-                  stats.modeMix.map((m) => (
-                    <li key={m.mode} className="flex items-center justify-between text-[13px]">
-                      <span className="text-white/70">{m.label}</span>
-                      <span className="tabular-nums text-white">{m.count}</span>
-                    </li>
-                  ))
-                )}
-              </ul>
+    {tab === 'carriers' && <section className="sh-panel sh-carriers-panel">
+      <div className="sh-panel-heading"><div><h2>{t('adminShipping.savedCarriers')}</h2><p>{t('adminShipping.carriersHelp')}</p></div>{carriers.length > 0 && <button type="button" className="sa-btn sa-btn-primary" disabled={saving || loading || !!error} onClick={newCarrier}><Plus size={14} aria-hidden="true" />{t('interface.text_062e4557464d1754')}</button>}</div>
+      {loading ? <p role="status" className="sh-empty">{t('interface.text_173a165a4944fb1a')}</p>
+        : error ? <p className="sh-empty">{t('interface.text_cd55260b6c579bcb')}</p>
+        : carriers.length ? <div className="sh-table-wrap"><table className="sh-table">
+          <thead><tr><th scope="col">{t('interface.text_7a0fe2987d7b279f')}</th><th scope="col">{t('interface.text_b0b3b99ee1cb3586')}</th><th scope="col">{t('adminShipping.notes')}</th><th scope="col"><span className="sr-only">{t('interface.text_ff8059dc6752afdd')}</span></th></tr></thead>
+          <tbody>{carriers.map(c => <tr key={c.id}>
+            <td><strong className="sh-order-title">{c.name}</strong></td>
+            <td data-label={t('interface.text_b0b3b99ee1cb3586')}>{c.modes || t('interface.text_dcc90e50ad221add')}</td>
+            <td data-label={t('adminShipping.notes')}>{c.notes || '—'}</td>
+            <td className="sh-shipment-action"><button type="button" className="sa-btn sa-btn-outline" disabled={saving} onClick={() => setDraft({ ...c })}>{t('common.edit')}</button><button type="button" className="sh-remove" disabled={saving} onClick={() => setRemoving(c)}>{t('interface.text_c3812fc4acb861d5')}</button></td>
+          </tr>)}</tbody>
+        </table></div>
+        : <div className="sh-empty"><h3>{t('interface.text_ee5af681a9f1e64b')}</h3><button type="button" className="sa-btn sa-btn-primary" disabled={saving} onClick={newCarrier}><Plus size={14} aria-hidden="true" />{t('interface.text_062e4557464d1754')}</button></div>}
+    </section>}
+
+    {tab === 'forwarders' && <ForwarderDirectory key={forwarderKey} />}
+
+    <Sheet open={!!draft} onOpenChange={open => { if (!open && !saving) setDraft(null); }}>
+      <SheetContent side="right" className="sa-portal sh-drawer">
+        {draft && <form className="sh-drawer-form" onSubmit={e => { e.preventDefault(); void save('save', draft); }}>
+          <header><SheetTitle>{carriers.some(c => c.id === draft.id) ? t('interface.text_a2386c51967b4077') : t('interface.text_062e4557464d1754')}</SheetTitle><SheetDescription>{t('adminShipping.carrierDrawerHelp')}</SheetDescription></header>
+          <div className="sh-drawer-body">
+            <label className="sh-field"><span>{t('interface.text_7a0fe2987d7b279f')}</span><input className="sa-input" autoFocus required maxLength={120} disabled={saving} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} placeholder={t('interface.text_e7e565892146eadd')} /></label>
+            <label className="sh-field"><span>{t('interface.text_b0b3b99ee1cb3586')}</span><input className="sa-input" maxLength={180} disabled={saving} value={draft.modes} onChange={e => setDraft({ ...draft, modes: e.target.value })} placeholder={t('interface.text_2cc06fcc6bbf44ad')} /></label>
+            <label className="sh-field"><span>{t('adminShipping.notesOptional')}</span><textarea className="sa-input" rows={3} maxLength={2000} disabled={saving} value={draft.notes} onChange={e => setDraft({ ...draft, notes: e.target.value })} placeholder={t('interface.text_bd2a99efea620735')} /></label>
+            {error && <p className="sh-inline-error" role="alert">{cerigaTranslateLabel(error)}</p>}
+          </div>
+          <footer><button type="button" className="sa-btn sa-btn-outline" disabled={saving} onClick={() => setDraft(null)}>{t('common.cancel')}</button><button type="submit" className="sa-btn sa-btn-primary" disabled={saving || !draft.name.trim()}>{saving ? t('common.saving') : t('interface.text_faf45999f8690d6a')}</button></footer>
+        </form>}
+      </SheetContent>
+    </Sheet>
+
+    <Sheet open={!!delivery} onOpenChange={open => { if (!open) setDelivery(null); }}>
+      <SheetContent side="right" className="sa-portal sh-drawer">
+        {delivery && <div className="sh-drawer-form">
+          <header><SheetTitle>{t('adminShipping.deliveryDetails')}</SheetTitle><SheetDescription>{delivery.productName} · #{delivery.id.slice(0, 8)}</SheetDescription></header>
+          <div className="sh-drawer-body">
+            <section className="sh-detail-card"><h3>{t('adminShipping.shipment')}</h3>
+              <dl>
+                <div><dt>{t('orders.status')}</dt><dd>{delivery.status === 'completed' ? t('orders.completed') : t('interface.text_72055ddc7257247c')}</dd></div>
+                <div><dt>{t('adminShipping.destination')}</dt><dd>{destination(delivery) || t('interface.text_88f8d14694caf434')}</dd></div>
+                <div><dt>{t('adminShipping.trackingReference')}</dt><dd>{delivery.trackingNumber || t('manufacturerOrders.notRecorded')}</dd></div>
+                <div><dt>{t('adminOrders.factory')}</dt><dd>{delivery.manufacturerName || t('interface.text_d761c8f648e197c6')}</dd></div>
+              </dl>
+              {delivery.trackingNumber && <button type="button" className="sa-btn sa-btn-outline" onClick={() => void copyTracking(delivery.trackingNumber!)}>{t('adminShipping.copyTracking')}</button>}
             </section>
-            <section className="rounded-[var(--ceriga-radius)] border border-[#252528] bg-[#111113] p-5">
-              <h2 className="text-sm font-semibold text-white">Top carriers used</h2>
-              <ul className="mt-4 space-y-2">
-                {stats.carrierUsage.length === 0 ? (
-                  <li className="text-sm text-white/40">No usage yet.</li>
-                ) : (
-                  stats.carrierUsage.map((c) => (
-                    <li key={c.id} className="flex items-center justify-between text-[13px]">
-                      <span className="text-white/70">{c.name}</span>
-                      <span className="tabular-nums text-white">{c.count}</span>
-                    </li>
-                  ))
-                )}
-              </ul>
-            </section>
+            <Link className="sa-btn sa-btn-outline sh-manage" to={'/superadmin/orders/' + delivery.id + '#current-work'}>{t('adminShipping.manageOnOrder')} <ArrowUpRight size={13} aria-hidden="true" /></Link>
           </div>
+        </div>}
+      </SheetContent>
+    </Sheet>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <button
-              type="button"
-              onClick={() => setTab('onboard')}
-              className="rounded-xl border border-violet-500/25 bg-violet-500/10 px-4 py-3 text-left"
-            >
-              <p className="text-[11px] text-violet-200/80">Pending onboard</p>
-              <p className="mt-0.5 text-xl font-semibold text-violet-100">{stats.pendingOnboard}</p>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('catalog')}
-              className="rounded-xl border border-[#252528] bg-white/[0.03] px-4 py-3 text-left"
-            >
-              <p className="text-[11px] text-white/45">Catalog pending</p>
-              <p className="mt-0.5 text-xl font-semibold text-white">{stats.pendingCatalog}</p>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('factories')}
-              className="rounded-xl border border-[#252528] bg-white/[0.03] px-4 py-3 text-left"
-            >
-              <p className="text-[11px] text-white/45">Enabled factory options</p>
-              <p className="mt-0.5 text-xl font-semibold text-white">
-                {stats.factoriesEnabledOptions}
-              </p>
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {tab === 'factories' ? (
-        <div className="space-y-4">
-          {factories.map((f) => (
-            <section
-              key={f.factoryId}
-              className="rounded-2xl border border-[#252528] bg-[#111113] p-5"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base font-semibold text-white">{f.factoryName}</h2>
-                    {f.live ? (
-                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-semibold uppercase text-emerald-200">
-                        Live
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-0.5 text-[12px] text-white/40">{f.location}</p>
-                  <p className="mt-1 text-[11px] text-white/45">
-                    Default:{' '}
-                    {[f.defaultCarrierName, f.defaultMode && SHIPPING_MODE_LABEL[f.defaultMode], f.defaultIncoterm && INCOTERM_LABEL[f.defaultIncoterm]]
-                      .filter(Boolean)
-                      .join(' · ') || '—'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-3 text-right text-[11px] text-white/45">
-                  <div>
-                    <p className="text-white/30">Shipments</p>
-                    <p className="text-sm font-semibold tabular-nums text-white">{f.shipmentCount}</p>
-                  </div>
-                  <div>
-                    <p className="text-white/30">Avg transit</p>
-                    <p className="text-sm font-semibold tabular-nums text-white">
-                      {f.avgTransitDays != null ? `${f.avgTransitDays}d` : '—'}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-white/30">On-time</p>
-                    <p className="text-sm font-semibold tabular-nums text-white">
-                      {f.onTimePct != null ? `${f.onTimePct}%` : '—'}
-                    </p>
-                  </div>
-                  <Link
-                    to={`/superadmin/manufacturers/${f.userId}`}
-                    className="self-end text-[#CC2D24] hover:underline"
-                  >
-                    Profile
-                  </Link>
-                </div>
-              </div>
-
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left">
-                  <thead>
-                    <tr className="border-b border-[#252528] text-[10px] font-semibold uppercase tracking-wider text-white/35">
-                      <th className="pb-2 pr-3">Carrier</th>
-                      <th className="pb-2 pr-3">Status</th>
-                      <th className="pb-2 pr-3">Modes</th>
-                      <th className="pb-2 pr-3">Incoterms</th>
-                      <th className="pb-2">Account</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {f.options.map((o) => (
-                      <tr key={o.carrierId} className="border-b border-white/[0.04] last:border-0">
-                        <td className="py-2.5 pr-3 text-sm text-white/85">{o.carrierName}</td>
-                        <td className="py-2.5 pr-3">
-                          <span
-                            className={cn(
-                              'rounded-full px-2 py-0.5 text-[10px] font-medium',
-                              o.enabled
-                                ? 'bg-emerald-500/15 text-emerald-200'
-                                : 'bg-white/5 text-white/40',
-                            )}
-                          >
-                            {o.enabled ? 'Enabled' : 'Off'}
-                          </span>
-                        </td>
-                        <td className="py-2.5 pr-3 text-[11px] text-white/55">
-                          {o.modes.map((m) => SHIPPING_MODE_LABEL[m]).join(', ')}
-                        </td>
-                        <td className="py-2.5 pr-3 text-[11px] text-white/55">
-                          {o.incoterms.join(', ')}
-                        </td>
-                        <td className="py-2.5 font-mono text-[11px] text-white/40">
-                          {o.accountRef ?? '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          ))}
-        </div>
-      ) : null}
-
-      {tab === 'catalog' ? (
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {catalog.map((c) => (
-              <div
-                key={c.id}
-                className="rounded-2xl border border-[#252528] bg-[#111113] p-4"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold text-white">{c.name}</p>
-                    <p className="text-[11px] text-white/40">{c.shortName}</p>
-                  </div>
-                  <span
-                    className={cn(
-                      'rounded-full px-2 py-0.5 text-[10px] font-medium',
-                      c.status === 'active'
-                        ? 'bg-emerald-500/15 text-emerald-200'
-                        : c.status === 'pending'
-                          ? 'bg-amber-500/15 text-amber-200'
-                          : 'bg-white/5 text-white/40',
-                    )}
-                  >
-                    {c.status}
-                  </span>
-                </div>
-                <p className="mt-3 text-[11px] text-white/55">
-                  {c.supportedModes.map((m) => SHIPPING_MODE_LABEL[m]).join(' · ')}
-                </p>
-                <p className="mt-1 text-[11px] text-white/40">
-                  {c.supportedIncoterms.join(', ')} · {c.regions.join(', ')}
-                </p>
-                {c.notes ? <p className="mt-2 text-[11px] text-white/35">{c.notes}</p> : null}
-                {c.status === 'pending' ? (
-                  <Button
-                    size="sm"
-                    className="mt-3 bg-emerald-600 text-white hover:bg-emerald-500"
-                    onClick={() => {
-                      updateCerigaShippingCarrier(c.id, {
-                        status: 'active',
-                        trackingSupported: true,
-                      });
-                      toast.success(`${c.name} activated`);
-                      refresh();
-                    }}
-                  >
-                    Activate
-                  </Button>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      {tab === 'onboard' ? (
-        <section className="rounded-[var(--ceriga-radius)] border border-[#252528] bg-[#111113] p-5">
-          {allOnboard.length === 0 ? (
-            <p className="py-10 text-center text-sm text-white/40">No onboard requests.</p>
-          ) : (
-            <ul className="divide-y divide-white/[0.06]">
-              {allOnboard.map((r) => (
-                <li
-                  key={r.id}
-                  className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-white">{r.name}</p>
-                    <p className="mt-0.5 text-[12px] text-white/45">
-                      {r.factoryName} · {r.regions} · {formatDate(r.requestedAt)}
-                    </p>
-                    <p className="mt-1 text-[11px] text-white/35">
-                      Modes: {r.modes.map((m) => SHIPPING_MODE_LABEL[m]).join(', ')}
-                    </p>
-                    {r.notes ? <p className="mt-1 text-[11px] text-white/40">{r.notes}</p> : null}
-                    {r.status !== 'pending' ? (
-                      <p
-                        className={cn(
-                          'mt-1 text-[10px] font-medium uppercase tracking-wide',
-                          r.status === 'approved' ? 'text-emerald-300' : 'text-white/40',
-                        )}
-                      >
-                        {r.status}
-                        {r.reviewedAt ? ` · ${formatDate(r.reviewedAt)}` : ''}
-                      </p>
-                    ) : null}
-                  </div>
-                  {r.status === 'pending' ? (
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        className="bg-emerald-600 text-white hover:bg-emerald-500"
-                        onClick={() =>
-                          setOnboardAction({ id: r.id, name: r.name, kind: 'approve' })
-                        }
-                      >
-                        <Check className="mr-1 h-3.5 w-3.5" />
-                        Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="border-white/15 bg-white/[0.03] text-white/80"
-                        onClick={() =>
-                          setOnboardAction({ id: r.id, name: r.name, kind: 'decline' })
-                        }
-                      >
-                        <X className="mr-1 h-3.5 w-3.5" />
-                        Decline
-                      </Button>
-                    </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : null}
-
-      {tab === 'shipments' ? (
-        <div className="overflow-hidden rounded-[var(--ceriga-radius)] border border-[#252528] bg-[#111113]">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left">
-              <thead>
-                <tr className="border-b border-[#252528] bg-black/30 text-[10px] font-semibold uppercase tracking-wider text-white/40">
-                  <th className="px-4 py-3">Shipment</th>
-                  <th className="px-4 py-3">Factory</th>
-                  <th className="px-4 py-3">Carrier / mode</th>
-                  <th className="px-4 py-3">Lane</th>
-                  <th className="px-4 py-3">Transit</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Quote</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shipments.map((s) => (
-                  <tr key={s.id} className="border-b border-[#252528] last:border-0">
-                    <td className="px-4 py-3 align-middle">
-                      <p className="font-mono text-[11px] text-white/45">{s.id}</p>
-                      <p className="text-sm text-white/85">{s.brandName}</p>
-                      {s.trackingNumber ? (
-                        <p className="font-mono text-[10px] text-white/35">{s.trackingNumber}</p>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-white/70">{s.factoryName}</td>
-                    <td className="px-4 py-3">
-                      <p className="text-sm text-white/80">{s.carrierName}</p>
-                      <p className="text-[11px] text-white/40">
-                        {SHIPPING_MODE_LABEL[s.mode]} · {s.incoterm}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 text-[12px] text-white/55">
-                      {s.origin}
-                      <br />→ {s.destination}
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="text-[12px] tabular-nums text-white/75">
-                        {s.transitDays != null ? `${s.transitDays}d` : '—'}
-                      </p>
-                      <p className="text-[10px] text-white/35">
-                        {s.etd ? formatDate(s.etd) : '—'} → {s.eta ? formatDate(s.eta) : '—'}
-                      </p>
-                      {s.onTime === true ? (
-                        <p className="text-[10px] text-emerald-300">On time</p>
-                      ) : s.onTime === false ? (
-                        <p className="text-[10px] text-amber-300">Late</p>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3 text-[12px] text-white/65">
-                      {SHIPMENT_STATUS_LABEL[s.status]}
-                    </td>
-                    <td className="px-4 py-3 text-sm tabular-nums text-white/80">
-                      {s.shippingQuoteCents != null ? formatMoney(s.shippingQuoteCents) : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : null}
-
-      <ConfirmDialog
-        open={onboardAction != null}
-        onOpenChange={(open) => {
-          if (!open) setOnboardAction(null);
-        }}
-        title={onboardAction?.kind === 'approve' ? 'Approve carrier?' : 'Decline carrier?'}
-        description={
-          onboardAction?.kind === 'approve'
-            ? `Add “${onboardAction?.name ?? ''}” to the Ceriga shipping catalog.`
-            : `Decline “${onboardAction?.name ?? ''}”.`
-        }
-        confirmLabel={onboardAction?.kind === 'approve' ? 'Approve' : 'Decline'}
-        onConfirm={commitOnboard}
-      />
-
-      {addOpen ? (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#252528] bg-[#0c0c0e]/95 p-4 backdrop-blur lg:left-auto lg:right-6 lg:bottom-6 lg:w-[420px] lg:rounded-2xl lg:border">
-          <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-white/40">
-            <Package className="h-3.5 w-3.5" />
-            New Ceriga carrier
-          </p>
-          <div className="mt-3 space-y-3">
-            <div>
-              <Label className="text-white/45">Name</Label>
-              <Input
-                value={carrierName}
-                onChange={(e) => setCarrierName(e.target.value)}
-                className="mt-1 border-white/15 bg-white/5 text-white"
-                placeholder="e.g. Ceriga Express Hub"
-              />
-            </div>
-            <div>
-              <Label className="text-white/45">Short name</Label>
-              <Input
-                value={shortName}
-                onChange={(e) => setShortName(e.target.value)}
-                className="mt-1 border-white/15 bg-white/5 text-white"
-                placeholder="Optional"
-              />
-            </div>
-            <div>
-              <Label className="text-white/45">Regions (comma-separated)</Label>
-              <Input
-                value={regions}
-                onChange={(e) => setRegions(e.target.value)}
-                className="mt-1 border-white/15 bg-white/5 text-white"
-              />
-            </div>
-            <div>
-              <p className="text-[11px] text-white/45">Modes</p>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {ALL_SHIPPING_MODES.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => toggleMode(m)}
-                    className={cn(
-                      'rounded-lg border px-2 py-1 text-[10px] font-medium',
-                      modes.includes(m)
-                        ? 'border-sky-500/40 bg-sky-500/15 text-sky-100'
-                        : 'border-[#252528] text-white/40',
-                    )}
-                  >
-                    {SHIPPING_MODE_LABEL[m]}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <p className="text-[11px] text-white/45">Incoterms</p>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {ALL_INCOTERMS.map((i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => toggleIncoterm(i)}
-                    className={cn(
-                      'rounded-lg border px-2 py-1 text-[10px] font-medium',
-                      incoterms.includes(i)
-                        ? 'border-sky-500/40 bg-sky-500/15 text-sky-100'
-                        : 'border-[#252528] text-white/40',
-                    )}
-                  >
-                    {i}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <Label className="text-white/45">Notes</Label>
-              <Textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={2}
-                className="mt-1 border-white/15 bg-white/5 text-white"
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button
-                className="flex-1 bg-[#CC2D24] text-white hover:bg-[#CC2D24]/90"
-                onClick={commitAddCarrier}
-              >
-                Add to catalog
-              </Button>
-              <Button
-                variant="outline"
-                className="border-white/15 text-white/70"
-                onClick={() => setAddOpen(false)}
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
+    <ConfirmDialog className="shipping-confirmation" open={!!removing} onOpenChange={open => { if (!open && !saving) setRemoving(null); }} title={t('interface.text_ad72d6d7a39186df')} description={t('interface.text_763a896b1530407a', { value0: removing?.name || t('interface.text_370f7e38e7ec9fdd') })} confirmLabel={t('interface.text_bd642d79e3a7e8c9')} tone="danger" onConfirm={() => { if (removing) void save('remove', removing); }} />
+  </div>;
 }

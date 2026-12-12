@@ -7,8 +7,9 @@ import { useUserOrder } from '../data/userOrders';
 
 export function OrderDetail() {
   const { id } = useParams();
-  const order = useUserOrder(id);
+  const { order, loading } = useUserOrder(id);
 
+  if (!order && loading) return <div className="cx-page" aria-busy="true" />;
   if (!order) {
     return (
       <div className="cx-page">

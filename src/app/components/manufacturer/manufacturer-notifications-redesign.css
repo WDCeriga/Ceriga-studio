@@ -1,0 +1,64 @@
+.factory-home.notifications-figma{padding:0;max-width:1440px;margin:0 auto;color:#202020;font-size:13px}
+.notifications-figma .notifications-heading{border:0;padding:0 0 24px;align-items:center}
+.notifications-figma .notifications-heading .fh-eyebrow{font-size:11px;letter-spacing:0;text-transform:none;font-weight:400;color:#737373;margin:0 0 7px}
+.notifications-figma .notifications-heading h1{font-size:32px;font-weight:650;letter-spacing:-.8px;line-height:1.2;color:#171717;margin:0}
+.notifications-figma .notifications-heading-actions{gap:9px}
+.notifications-figma .nf-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid #e2e2e2;background:white;color:#262626;border-radius:6px;min-height:36px;font-size:12px;line-height:1.4;font-weight:500;padding:8px 12px;cursor:pointer;text-align:center}
+.notifications-figma .nf-button:hover{background:#fafafa}
+.notifications-figma .nf-button:disabled{opacity:.45;cursor:default}
+.notifications-figma .notifications-tabs{display:flex;gap:30px;border-bottom:1px solid #e5e5e5;margin:0;overflow:auto}
+.notifications-figma .notifications-tabs>button{display:flex;align-items:center;gap:6px;color:#525252;font-size:13px;border-bottom:2px solid transparent;min-height:44px;padding:8px 0 11px;white-space:nowrap;flex-shrink:0}
+.notifications-figma .notifications-tabs>button[aria-pressed=true]{color:#171717;border-color:#b32724;font-weight:600}
+.notifications-figma .notifications-tabs>button>span{font-size:10px;font-weight:400;color:#737373;background:none;padding:0}
+.notifications-figma .notifications-toolbar{display:grid;grid-template-columns:minmax(0,1fr) 170px 135px;gap:10px;margin:16px 0 20px;align-items:center}
+.notifications-figma .notifications-search{width:100%;height:36px;border-color:#e2e2e2;border-radius:6px;padding:0 12px}
+.notifications-figma .notifications-search input{font-size:12px;color:#262626;line-height:1.5}
+.notifications-figma .notifications-toolbar select{border:1px solid #e2e2e2;background:white;color:#262626;border-radius:6px;min-height:36px;font-size:12px;line-height:1.5;width:100%;padding:7px 10px}
+.notifications-figma .notifications-group{margin:0 0 24px}
+.notifications-figma .notifications-group>h2{font-size:14px;font-weight:600;color:#262626;margin:0 0 10px}
+.notifications-figma .notifications-group>ul{overflow:visible;border-color:#e2e2e2;border-radius:8px}
+.notifications-figma .notification-row{position:relative;display:flex;align-items:center;gap:14px;min-height:84px;padding:14px 16px;background:white;border-left:0;border-bottom:1px solid #ededed}
+.notifications-figma .notification-row:first-child{border-radius:8px 8px 0 0}.notifications-figma .notification-row:last-child{border-radius:0 0 8px 8px;border-bottom:0}.notifications-figma .notification-row:only-child{border-radius:8px}
+.notifications-figma .nf-dot{width:7px;height:7px;min-width:7px;border-radius:50%;background:#b32724;align-self:flex-start;margin-top:8px}
+.notifications-figma .nf-dot-read{background:#858585}
+.notifications-figma .notification-content{flex:1;min-width:0}
+.notifications-figma .nf-category{display:block;color:#a52a26;font-size:10px;line-height:1.5;text-transform:uppercase;font-weight:600;margin-bottom:2px}
+.notifications-figma .notification-read .nf-category{color:#737373}
+.notifications-figma .notification-open{display:block;border:0;background:none;padding:0;text-align:left;width:auto;max-width:100%;min-width:0;color:#262626;cursor:pointer}
+.notifications-figma .notification-open>strong{font-size:14px;line-height:1.4;font-weight:600;color:#262626;overflow-wrap:anywhere}
+.notifications-figma .notification-open:hover>strong{text-decoration:underline;text-underline-offset:3px}
+.notifications-figma .notification-open:disabled{opacity:1;cursor:default}
+.notifications-figma .notification-open:disabled>strong{text-decoration:none}
+.notifications-figma .nf-description{font-size:12px;line-height:1.6;color:#737373;margin:3px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.notifications-figma .nf-row-right{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex-shrink:0;max-width:50%}
+.notifications-figma .nf-row-right>time{font-size:11px;color:#737373;font-variant-numeric:tabular-nums;line-height:1.5}
+.notifications-figma .notification-actions{margin:0;width:auto;display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.notifications-figma .notification-actions>.nf-button{width:auto;height:auto;min-width:0;font-size:11px;border-color:#e2e2e2;color:#262626;min-height:36px;padding:8px 10px}
+.notifications-figma .notification-actions>.nf-primary{background:#b32724;border-color:#b32724;color:white;min-width:150px}
+.notifications-figma .notification-actions>.nf-primary:hover{background:#a32320;border-color:#a32320;color:white}
+.notifications-figma .nf-more{position:relative}
+.notifications-figma .nf-more>summary{list-style:none;display:grid;place-items:center;cursor:pointer;width:30px;min-height:36px;border:1px solid #e2e2e2;border-radius:6px;background:white;color:#525252;font-size:14px}
+.notifications-figma .nf-more>summary::-webkit-details-marker{display:none}
+.notifications-figma .nf-more>div{position:absolute;z-index:20;right:0;top:calc(100% + 5px);min-width:165px;border:1px solid #e2e2e2;border-radius:6px;box-shadow:0 4px 15px #0000000a;padding:4px;background:white}
+.notifications-figma .nf-more>div>button{width:100%;text-align:left;border:0;background:white;min-height:36px;padding:8px 10px;border-radius:3px;font-size:12px;color:#a32320;cursor:pointer}
+.notifications-figma .nf-more>div>button:hover{background:#faf4f4}
+.notifications-figma .notifications-empty{margin-top:24px;border:1px solid #e2e2e2;border-radius:8px;min-height:310px;gap:12px;padding:40px 24px;color:#737373}
+.notifications-figma .notifications-empty h2{color:#262626;font-size:22px;line-height:1.3;font-weight:600}
+.notifications-figma .notifications-empty p{font-size:12px;color:#737373;line-height:1.6}
+.notifications-figma .notifications-empty>button{font-size:12px;color:#262626;min-height:36px;border-color:#e2e2e2;border-radius:6px;margin-top:3px}
+.notifications-figma .nf-note{font-size:11px;color:#737373;margin:8px 2px 0;line-height:1.6}
+.notifications-figma .notifications-more{margin-top:20px}
+.notifications-figma .notifications-error{font-size:12px;color:#a32320}
+.notifications-figma button:focus-visible,.notifications-figma summary:focus-visible{outline:2px solid #b32724;outline-offset:3px}
+.nf-dialog{width:520px;max-width:calc(100vw - 32px);border-radius:8px!important;padding:24px!important;gap:20px}
+.nf-dialog h2{font-size:22px;font-weight:600;color:#202020;line-height:1.3}
+.nf-dialog [data-slot=dialog-header]{text-align:left}
+.nf-dialog [data-slot=dialog-description]{font-size:12px;color:#737373;line-height:1.8;white-space:pre-line}
+.nf-dialog [data-slot=dialog-footer]{display:flex;flex-direction:row;justify-content:space-between;margin-top:22px}
+.nf-dialog [data-slot=dialog-footer]>button{font-size:12px;font-weight:500;border-radius:5px;color:#262626;min-height:36px}
+.nf-dialog [data-slot=dialog-footer]>.notifications-danger{background:#b32724;border-color:#b32724;color:white;min-width:125px}
+@media(max-width:1100px){.notifications-figma .nf-row-right{max-width:44%}.notifications-figma .notification-actions>.nf-primary{min-width:0}.notifications-figma .notification-actions{gap:5px}}
+@media(max-width:767px){.notifications-figma .notifications-heading{flex-wrap:wrap;align-items:flex-start;gap:16px;padding-bottom:20px}.notifications-figma .notifications-heading h1{font-size:28px}.notifications-figma .notifications-heading-actions{width:auto;margin-left:auto;max-width:100%;flex-wrap:wrap;gap:7px}.notifications-figma .notifications-heading-actions>.nf-button{font-size:11px;min-height:44px;padding:8px 10px}.notifications-figma .notifications-tabs{gap:24px}.notifications-figma .notifications-tabs>button{font-size:12px}.notifications-figma .notifications-toolbar{grid-template-columns:minmax(0,1fr) auto;gap:9px}.notifications-figma .notifications-search{grid-column:1/-1;height:44px}.notifications-figma .notifications-search input{font-size:16px}.notifications-figma .notifications-toolbar select{max-width:100%;min-height:44px;font-size:13px;padding:9px 10px}.notifications-figma .notifications-toolbar>.nf-button{min-height:44px}.notifications-figma .notification-row{padding:15px 13px;gap:10px;flex-wrap:wrap;align-items:flex-start}.notifications-figma .notification-content{width:calc(100% - 17px);flex:auto}.notifications-figma .notification-open>strong{font-size:14px}.notifications-figma .nf-description{font-size:12px}.notifications-figma .nf-row-right{margin-left:17px;width:calc(100% - 17px);max-width:none;flex-direction:column;align-items:flex-start;gap:10px}.notifications-figma .nf-row-right>time{font-size:11px}.notifications-figma .notification-actions{margin:0;width:100%;gap:7px;justify-content:flex-start}.notifications-figma .notification-actions>.nf-button{font-size:11px;min-height:44px}.notifications-figma .nf-more{margin-left:auto}.notifications-figma .nf-more>summary{min-height:44px;width:36px}.notifications-figma .nf-more>div>button{min-height:44px}.notifications-figma .notifications-empty{min-height:280px}.notifications-figma .notifications-empty h2{font-size:20px}.notifications-figma .notifications-empty>button{min-height:44px}.nf-dialog [data-slot=dialog-footer]>button{min-height:44px}.nf-dialog>button{min-width:40px;min-height:40px}}
+
+.nf-confirm-target{display:block;color:#262626;font-weight:500;line-height:1.6;margin-top:8px;overflow-wrap:anywhere}
+.notifications-figma h1:focus{outline:none}

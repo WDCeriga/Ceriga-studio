@@ -1,13 +1,14 @@
+import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
+import './superadmin-crm.css';
 import { BuilderComponentEditor } from './crm/CrmComponentEditor';
-import { useMemo, useState, type ChangeEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { ArrowLeft, Layers, Shirt } from 'lucide-react';
+import { ArrowRight, Layers, Ruler, Shirt } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   GARMENT_BASES,
   baseComponentsForBase,
   defaultBaseConfig,
-  garmentBaseById,
   getBaseConfig,
   normalizeBaseConfig,
   upsertBaseConfig,
@@ -17,7 +18,6 @@ import {
 import { Button } from '../../components/ui/button';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/textarea';
-import { cn } from '../../components/ui/utils';
 
 const BASE_ICONS = {
   tshirt: Shirt,
@@ -26,6 +26,8 @@ const BASE_ICONS = {
 } as const;
 
 export function SuperAdminCRMBase() {
+  useCerigaTranslation();
+
   const { baseId: baseIdParam } = useParams<{ baseId: string }>();
   const baseId = baseIdParam as GarmentBaseId;
   const meta = GARMENT_BASES.find((b) => b.id === baseId);
@@ -35,68 +37,52 @@ export function SuperAdminCRMBase() {
     return existing ? { ...existing } : defaultBaseConfig(baseId);
   });
 
+  const [saving,setSaving]=useState(false),[saveError,setSaveError]=useState('');const saveLock=useRef(false);
   const baseComponents = useMemo(() => baseComponentsForBase(baseId), [baseId]);
 
   if (!meta) {
     return (
-      <div className="rounded-[var(--ceriga-radius)] border border-[#252528] bg-[#111113] px-6 py-16 text-center">
-        <p className="text-sm text-white/50">Base not found.</p>
+      <div className="rounded-2xl border border-[#252528] bg-[#111113] px-6 py-16 text-center">
+        <p className="text-sm text-white/50">{cerigaTranslate("interface.text_c4146352220e04d2")}</p>
         <Button asChild className="mt-4 bg-[#CC2D24] hover:bg-[#CC2D24]/90">
-          <Link to="/superadmin/crm">Back to CRM</Link>
+          <Link to="/superadmin/crm">{cerigaTranslate("interface.text_41ff86c7acbad276")}</Link>
         </Button>
       </div>
     );
   }
 
-  const Icon = BASE_ICONS[baseId];
 
-  const save = () => {
+  const save = async () => {
+    if(saveLock.current)return;saveLock.current=true;setSaving(true);setSaveError('');
+    try {
     const saved = normalizeBaseConfig(config);
-    upsertBaseConfig(saved);
+    await upsertBaseConfig(saved);
     setConfig(saved);
-    toast.success(`Saved ${meta.name}`);
+    toast.success(cerigaTranslate("interface.text_ce0983f3577f5ce9",{value0:(meta.name)}));
+    }catch(cause){const message=cause instanceof Error?cause.message:"Could not save base";setSaveError(message);toast.error(cerigaTranslateLabel(message));}finally{saveLock.current=false;setSaving(false);}
   };
 
   const resetToCodeDefaults = () => {
     setConfig(defaultBaseConfig(baseId));
-    toast.message('Reset to coded defaults from builder');
+    toast.message(cerigaTranslate("interface.text_13df02b6865a3dae"));
   };
 
   return (
-    <div className="space-y-6">
-      <Link
-        to="/superadmin/crm"
-        className="inline-flex items-center gap-2 text-xs font-medium text-white/45 hover:text-white/80"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        CRM catalog
-      </Link>
-
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-4">
-          <div
-            className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#252528] bg-black/30"
-            style={{ color: meta.accent }}
-          >
-            <Icon className="h-7 w-7" />
-          </div>
-          <div>
-            <p
-              className="text-[11px] font-semibold uppercase tracking-[0.18em]"
-              style={{ color: meta.accent }}
-            >
-              Garment base
-            </p>
-            <h1 className="ceriga-page-title mt-1">{meta.name}</h1>
-          </div>
+    <div className="admin-crm-editor sa-page space-y-6" aria-busy={saving}><fieldset className="crm-editor-fields" disabled={saving} aria-label={cerigaTranslate("interface.text_63e9091f61f9aa75")}>{saveError&&<p role="alert" className="crm-save-error">{cerigaTranslateLabel(saveError)}</p>}
+      <header className="sa-page-head crm-page-head">
+        <div>
+          <p className="sa-crumb"><Link to="/superadmin/crm" className="crm-crumb-link">{cerigaTranslate("interface.text_130f70ae5b44ed4c")}</Link><span aria-hidden="true"> / </span>{cerigaTranslate("interface.text_639bfd6c04877fe3")}</p>
+          <h1>{meta.name}</h1>
         </div>
-        <Button className="bg-[#CC2D24] hover:bg-[#CC2D24]/90" onClick={save}>
-          Save base
-        </Button>
-      </div>
+        <div className="sa-page-actions">
+          <Button className="sa-btn sa-btn-primary" onClick={save}>
+            {saving?cerigaTranslate("common.saving"):cerigaTranslate("interface.text_0d0af8684108f1ee")}
+          </Button>
+        </div>
+      </header>
 
-      <div className="rounded-[var(--ceriga-radius)] border border-[#252528] bg-[#111113] p-5 sm:p-6">
-        <Label className="text-white/60">Base description</Label>
+      <div className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
+        <Label className="text-white/60">{cerigaTranslate("interface.text_cb9b76c16ea20353")}</Label>
         <Textarea
           value={config.description}
           onChange={(e: ChangeEvent<HTMLTextAreaElement>) =>
@@ -106,16 +92,30 @@ export function SuperAdminCRMBase() {
         />
       </div>
 
-      <div className="rounded-[var(--ceriga-radius)] border border-[#252528] bg-[#111113] p-5 sm:p-6">
+      <Link
+        to={`/superadmin/crm/bases/${baseId}/measurement-guides`}
+        className="group flex items-center justify-between gap-4 rounded-2xl border border-[#252528] bg-[#111113] p-5 transition hover:border-[#CC2D24]/40 hover:bg-[#1C0F0F]/40 sm:p-6"
+      >
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#CC2D24]/30 bg-[#CC2D24]/10 text-[#E5534A]">
+            <Ruler className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_2f794813748d278e")}</h2>
+            <p className="mt-1 text-xs leading-5 text-white/50">{cerigaTranslate("interface.text_a5ec692eb5025a60")}{" "}{meta.name.toLowerCase()}{" "}{cerigaTranslate("interface.text_33c95b7f3c2e6761")}</p>
+          </div>
+        </div>
+        <ArrowRight className="h-4 w-4 shrink-0 text-white/35 transition group-hover:text-[#E5534A]" />
+      </Link>
+
+      <div className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-sm font-semibold text-white">Base component defaults</h2>
+          <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_4e540c30decbb3a0")}</h2>
           <button
             type="button"
             className="text-[11px] font-medium text-[#CC2D24] hover:underline"
             onClick={resetToCodeDefaults}
-          >
-            Reset to coded defaults
-          </button>
+          >{cerigaTranslate("interface.text_53f60ccc41f1d3ab")}</button>
         </div>
 
         <div className="mt-5">
@@ -130,6 +130,7 @@ export function SuperAdminCRMBase() {
           />
         </div>
       </div>
+    </fieldset>
     </div>
   );
 }

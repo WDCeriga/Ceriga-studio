@@ -141,12 +141,20 @@ function buildInitialAccess(): ProfileAccessConfig[] {
   return MOCK_SUPER_USERS.flatMap((user) => {
     const audience = audienceForUser(user);
     if (!audience) return [];
+    const isFullAdminWorker = audience === 'workers' && user.id === 'u11';
+    const workerRoleId = isFullAdminWorker
+      ? 'admin'
+      : audience === 'workers'
+        ? DEFAULT_WORKER_ROLE
+        : undefined;
     return [
       {
         userId: user.id,
         audience,
-        roleLabel: DEFAULT_ROLE_LABELS[audience],
-        enabledPages: defaultPages(audience),
+        roleLabel: isFullAdminWorker ? 'Full admin' : DEFAULT_ROLE_LABELS[audience],
+        enabledPages: isFullAdminWorker
+          ? applyWorkerRoleTemplate('admin')
+          : defaultPages(audience),
         manufacturerPlanId:
           audience === 'manufacturers'
             ? user.id === 'u2'
@@ -155,7 +163,7 @@ function buildInitialAccess(): ProfileAccessConfig[] {
                 ? 'partner'
                 : 'growth'
             : undefined,
-        workerRoleId: audience === 'workers' ? DEFAULT_WORKER_ROLE : undefined,
+        workerRoleId,
       },
     ];
   });
@@ -175,9 +183,30 @@ function syncManufacturerPlansFromStore(): void {
 
 syncManufacturerPlansFromStore();
 
-export function getProfilesForAudience(audience: AccessAudience): SuperAdminUser[] {
+export function getProfilesForAudience(
+  audience: AccessAudience,
+  users: SuperAdminUser[] = MOCK_SUPER_USERS,
+): SuperAdminUser[] {
   const role = AUDIENCE_META[audience].userRole;
-  return MOCK_SUPER_USERS.filter((u) => u.role === role);
+  return users.filter((u) => u.role === role);
+}
+
+export function ensureProfileAccess(
+  user: SuperAdminUser,
+  audience: AccessAudience,
+): ProfileAccessConfig {
+  const existing = getProfileAccess(user.id);
+  if (existing) return existing;
+  const next: ProfileAccessConfig = {
+    userId: user.id,
+    audience,
+    roleLabel: DEFAULT_ROLE_LABELS[audience],
+    enabledPages: defaultPages(audience),
+    manufacturerPlanId: audience === 'manufacturers' ? 'growth' : undefined,
+    workerRoleId: audience === 'workers' ? DEFAULT_WORKER_ROLE : undefined,
+  };
+  upsertProfileAccess(next);
+  return next;
 }
 
 export function getProfileAccess(userId: string): ProfileAccessConfig | undefined {

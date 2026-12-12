@@ -8,7 +8,7 @@ import { exportAssetArtboard } from '../../../lib/exportAssetArtboard';
 import { assetPlacementFrame, type GarmentTarget } from '../../../lib/studioArtwork';
 import { useProjects } from '../../../hooks/useProjects';
 import { useUserOrders } from '../../../data/userOrders';
-import { BASES } from '../../create/GarmentBases';
+import { BASES } from '../../create/garmentBaseList';
 
 type Workspace = ReturnType<typeof useAssetWorkspace>;
 const CANVAS_SIZES = [{ name: 'Square', width: 600, height: 600 }, { name: 'Portrait', width: 600, height: 900 }, { name: 'Landscape', width: 900, height: 600 }, { name: 'Full print', width: 2400, height: 3000 }, { name: 'Sleeve', width: 600, height: 1800 }, { name: 'Label', width: 600, height: 300 }];

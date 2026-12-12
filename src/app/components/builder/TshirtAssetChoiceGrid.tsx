@@ -125,3 +125,9 @@ export function TshirtAssetChoiceGrid({
     </div>
   );
 }
+
+/** Readable name for a garment asset; placeholder uploads read as "Garment style N". */
+export function garmentAssetLabel(displayName: string): string {
+  const placeholder = /^Untitled[_ ]Artwork[-_ ](\d+)$/i.exec(displayName);
+  return placeholder ? `Garment style ${placeholder[1]}` : displayName;
+}

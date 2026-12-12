@@ -1,0 +1,60 @@
+import { activeLocale as cerigaLocale } from '../../i18n/i18n';
+import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
+import {useEffect,useRef,useState} from 'react';
+import {ArrowLeft,ArrowUpRight,Plus,Search,Ship} from 'lucide-react';
+import {getSupabase} from '../../lib/supabaseClient';
+import {loadForwarders,type Forwarder} from '../../lib/freight';
+import {formatMoney} from '../../lib/currency';
+import './freight.css';
+import './forwarder-directory.css';
+const empty=():Forwarder=>({id:crypto.randomUUID(),company_name:'',contact_details:'',countries:'',routes:'',methods:'',typical_delivery:'',terms:'',active:true});
+type HistoricalQuote={id:string;order_id:string;terms:{priceCents:number;currency:'EUR'|'USD'|'GBP';transitDays:number};created_at:string};
+export function ForwarderDirectory(){
+  useCerigaTranslation();
+
+ const[rows,setRows]=useState<Forwarder[]>([]),[draft,setDraft]=useState<Forwarder|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[search,setSearch]=useState(''),[status,setStatus]=useState('all'),[message,setMessage]=useState('');
+ const[history,setHistory]=useState<{id:string;name:string;rows:HistoricalQuote[]}|null>(null),[historyLoading,setHistoryLoading]=useState(false),[historyError,setHistoryError]=useState('');
+ const lock=useRef(false),historyRequest=useRef(0),companyInput=useRef<HTMLInputElement>(null);
+ const refresh=async()=>{setRows(await loadForwarders());};
+ useEffect(()=>{let active=true;loadForwarders().then(r=>{if(active)setRows(r);}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;historyRequest.current++;};},[]);
+ useEffect(()=>{if(draft)companyInput.current?.focus();},[draft?.id]);
+ const open=(record:Forwarder)=>{if(lock.current||draft)return;setDraft({...record});setError('');setMessage('');setHistory(null);historyRequest.current++;};
+ const save=async()=>{
+  if(!draft||lock.current)return;if(!draft.company_name.trim()){setError('Enter the company name.');companyInput.current?.focus();return;}
+  lock.current=true;setBusy(true);setError('');setMessage('');
+  try{const cleaned={...draft,company_name:draft.company_name.trim(),contact_details:draft.contact_details.trim(),countries:draft.countries.trim(),routes:draft.routes.trim(),methods:draft.methods.trim(),typical_delivery:draft.typical_delivery.trim(),terms:draft.terms.trim(),updated_at:new Date().toISOString()};
+   const{data,error}=await getSupabase().from('freight_forwarders').upsert(cleaned).select('id').single();if(error)throw new Error(error.message);if(data?.id!==draft.id)throw new Error("The database did not confirm this save.");await refresh();setDraft(null);setMessage('Forwarder saved.');
+  }catch(e){setError(e instanceof Error?e.message:cerigaTranslate("interface.text_f1c43036e09a0d2b"));}finally{lock.current=false;setBusy(false);}
+ };
+ const showHistory=async(record:Forwarder)=>{const request=++historyRequest.current;setHistory({id:record.id,name:record.company_name,rows:[]});setHistoryLoading(true);setHistoryError('');try{const{data,error}=await getSupabase().from('order_freight_quotes').select('id,order_id,terms,created_at').eq('forwarder_id',record.id).order('created_at',{ascending:false}).limit(30);if(error)throw new Error(error.message);if(request===historyRequest.current)setHistory({id:record.id,name:record.company_name,rows:data||[]});}catch(e){if(request===historyRequest.current)setHistoryError(e instanceof Error?e.message:'Could not load quotation history.');}finally{if(request===historyRequest.current)setHistoryLoading(false);}};
+ const visible=rows.filter(r=>(status==='all'||r.active===(status==='active'))&&[r.company_name,r.routes,r.countries,r.methods,r.contact_details].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+ const field=(key:'countries'|'routes'|'methods'|'typical_delivery',label:string,placeholder:string)=><label>{cerigaTranslateLabel(label)}<input disabled={busy} maxLength={4000} value={draft?.[key]||''} placeholder={cerigaTranslateLabel(placeholder)} onChange={e=>setDraft(d=>d?{...d,[key]:e.target.value}:d)}/></label>;
+ return <section id="forwarders" className="forwarder-directory" aria-busy={loading||busy}>
+  {draft&&<header className="fd-heading"><div><h2>{draft?(rows.some(r=>r.id===draft.id)?cerigaTranslate("interface.text_21b02272e86f7ac4"):cerigaTranslate("interface.text_ed5fef30916b4b19")):cerigaTranslate("interface.text_7069d0299965111a")}</h2><p>{draft?cerigaTranslate("interface.text_9e4d99384472eef1"):cerigaTranslate("interface.text_fb83cce59935cc3d")}</p></div></header>}
+  {error&&<div role="alert" className="fd-error"><span>{cerigaTranslateLabel(error)}</span>{!draft&&<button type="button" disabled={busy||loading} onClick={()=>{setLoading(true);void refresh().then(()=>setError('')).catch(e=>setError(e.message)).finally(()=>setLoading(false));}}>{cerigaTranslate("common.retry")}</button>}</div>}
+  {message&&<p role="status" className="fd-success">{cerigaTranslateLabel(message)}</p>}
+  {draft?<form className="fd-form" onSubmit={e=>{e.preventDefault();void save();}}>
+   <fieldset disabled={busy}><legend>{cerigaTranslate("interface.text_5cd929ce1e91f295")}</legend><div className="fd-fields"><label>{cerigaTranslate("interface.text_6dfada13d2f4b97e")}{" "}<span className="fd-required">*</span><input ref={companyInput} required maxLength={200} value={draft.company_name} placeholder={cerigaTranslate("interface.text_ac654b7cce4f37fc")} onChange={e=>setDraft({...draft,company_name:e.target.value})} autoComplete="organization"/></label><label>{cerigaTranslate("interface.text_9681395de456c72b")}{" "}<span className="fd-optional">{cerigaTranslate("interface.text_59be71333c960fd0")}</span><textarea rows={2} maxLength={4000} value={draft.contact_details} onChange={e=>setDraft({...draft,contact_details:e.target.value})} placeholder={cerigaTranslate("interface.text_5072ce9720669855")}/></label></div></fieldset>
+   <fieldset disabled={busy}><legend>{cerigaTranslate("interface.text_8c4a9dceb2a97029")}</legend><p>{cerigaTranslate("interface.text_a84defb01da26410")}</p><div className="fd-fields">{field('countries','Supported countries','e.g. United Kingdom, Portugal, Germany')}{field('routes','Shipping routes','e.g. Porto → London')}{field('methods','Shipping methods','e.g. Air, sea, road')}{field('typical_delivery','Typical delivery time','e.g. 3–5 working days')}</div></fieldset>
+   <fieldset disabled={busy}><legend>{cerigaTranslate("interface.text_34242e75453388ac")}</legend><label className="fd-sr-only" htmlFor="fd-service-terms">{cerigaTranslate("interface.text_34242e75453388ac")}</label><textarea id="fd-service-terms" rows={3} maxLength={4000} value={draft.terms} onChange={e=>setDraft({...draft,terms:e.target.value})} placeholder={cerigaTranslate("interface.text_c2926c879e523964")}/></fieldset>
+   <label className="fd-availability"><input disabled={busy} type="checkbox" checked={draft.active} onChange={e=>setDraft({...draft,active:e.target.checked})}/><span><strong>{cerigaTranslate("interface.text_9318a2d3ea214f7c")}</strong><small>{cerigaTranslate("interface.text_574b35bd71f25ccc")}</small></span></label>
+   <footer className="fd-form-actions"><button type="button" className="fd-secondary" disabled={busy} onClick={()=>{setDraft(null);setError('');}}><ArrowLeft size={14}/>{cerigaTranslate("common.cancel")}</button><button className="fd-primary" disabled={busy}>{busy?cerigaTranslate("common.saving"):cerigaTranslate("interface.text_2879024bef07a9f8")}</button></footer>
+  </form>:<>
+   {loading?<p role="status" className="fd-empty">{cerigaTranslate("interface.text_3cea7a5d863a3555")}</p>:<>
+    <div className="fd-toolbar"><label><Search size={15}/><span className="fd-sr-only">{cerigaTranslate("interface.text_26ba7d33a80ca89d")}</span><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder={cerigaTranslate("adminShipping.searchForwarders")}/></label><select aria-label={cerigaTranslate("interface.text_c5d6cadeee59b407")} value={status} onChange={e=>setStatus(e.target.value)}><option value="all">{cerigaTranslate("interface.text_8ee57323a6f24cc7")}</option><option value="active">{cerigaTranslate("interface.text_92340695899bd2d8")}</option><option value="inactive">{cerigaTranslate("interface.text_ac7c949f1211b781")}</option></select><button type="button" className="fd-primary" disabled={busy||loading||!!error} onClick={()=>open(empty())}><Plus size={14} aria-hidden="true"/>{cerigaTranslate("interface.text_cf0bf194d8c1a96a")}</button></div>
+    {!error&&visible.length===0&&<div className="fd-empty"><Ship size={24}/><h3>{rows.length?cerigaTranslate("interface.text_85ecebac33a33120"):cerigaTranslate("interface.text_6f3bc0fa62180c0b")}</h3><p>{rows.length?cerigaTranslate("interface.text_88d56d0d37144cc4"):cerigaTranslate("interface.text_13965f9589b12c89")}</p>{rows.length>0&&<button type="button" className="fd-secondary" onClick={()=>{setSearch('');setStatus('all');}}>{cerigaTranslate("orders.clear")}</button>}</div>}
+    {visible.length>0&&<><div className="fd-table-wrap"><table className="fd-table">
+     <thead><tr><th scope="col">{cerigaTranslate("adminShipping.forwarder")}</th><th scope="col">{cerigaTranslate("adminShipping.coverage")}</th><th scope="col">{cerigaTranslate("adminShipping.transport")}</th><th scope="col">{cerigaTranslate("adminShipping.typicalDelivery")}</th><th scope="col"><span className="fd-sr-only">{cerigaTranslate("interface.text_ff8059dc6752afdd")}</span></th></tr></thead>
+     <tbody>{visible.map(r=><tr key={r.id} aria-current={history?.id===r.id||undefined}>
+      <td><strong className="fd-name">{r.company_name}</strong>{!r.active&&<span className="fd-status">{cerigaTranslate("interface.text_ac7c949f1211b781")}</span>}{r.contact_details&&<span className="fd-contact">{r.contact_details}</span>}</td>
+      <td data-label={cerigaTranslate("adminShipping.coverage")}>{[r.countries,r.routes].filter(Boolean).join(' · ')||cerigaTranslate("interface.text_d83b9ff3c07a8390")}</td>
+      <td data-label={cerigaTranslate("adminShipping.transport")}>{r.methods||cerigaTranslate("interface.text_d83b9ff3c07a8390")}</td>
+      <td data-label={cerigaTranslate("adminShipping.typicalDelivery")}>{r.typical_delivery||cerigaTranslate("interface.text_d83b9ff3c07a8390")}</td>
+      <td className="fd-actions"><button type="button" className="fd-secondary" onClick={()=>open(r)}>{cerigaTranslate("common.edit")}</button><button type="button" className="fd-text" onClick={()=>void showHistory(r)}>{cerigaTranslate("interface.text_a44483ee716e3f46")}<ArrowUpRight size={12} aria-hidden="true"/></button></td>
+     </tr>)}</tbody>
+    </table></div><p className="fd-count">{cerigaTranslate("adminShipping.forwarderCount",{count:visible.length})}</p></>}
+   </>}
+   {history&&<section className="fd-history" aria-label={cerigaTranslate("interface.text_bbec40be12d32f85")}><header><div><h3>{history.name}</h3><p>{cerigaTranslate("interface.text_7925367e5965100d")}</p></div><button type="button" className="fd-text" onClick={()=>{historyRequest.current++;setHistory(null);}}>{cerigaTranslate("interface.text_8aa61dbfb4db7d8b")}</button></header>{historyLoading?<p role="status">{cerigaTranslate("manufacturerOrders.loadingQuotes")}</p>:historyError?<p role="alert" className="fd-error">{cerigaTranslateLabel(historyError)}</p>:history.rows.length?history.rows.map(row=><a className="fd-history-row" key={row.id} href={'/superadmin/orders/'+row.order_id}><span>{cerigaTranslate("adminOrders.order")}{" "}{row.order_id.slice(0,8)}<small>{new Date(row.created_at).toLocaleDateString(cerigaLocale())} · {row.terms.transitDays}{" "}{cerigaTranslate("interface.text_bafacddf8238074a")}</small></span><strong>{formatMoney(row.terms.priceCents,row.terms.currency)}</strong><ArrowUpRight size={14}/></a>):<p>{cerigaTranslate("interface.text_c615536bf5d685aa")}</p>}</section>}
+  </>}
+ </section>;
+}

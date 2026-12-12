@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {transformWithEsbuild} from 'vite';
+import {randomUUID} from 'node:crypto';
+import {testDatabase,asAccount} from './support/testDatabase.mjs';
+const module={exports:{}};
+const defaultsPath='src/app/data/manufacturerGarmentDefaults.ts';
+new Function('module','exports',(await transformWithEsbuild(await readFile(defaultsPath,'utf8'),defaultsPath,{format:'cjs'})).code)(module,module.exports);
+const {GARMENT_DEFAULTS,isManufacturerFit,initializeGarmentDetails}=module.exports;
+assert.ok(Object.values(GARMENT_DEFAULTS).every(detail=>detail.styles.every(value=>!isManufacturerFit(value))));
+const saved={'T-shirts':{styles:['Relaxed fit','Crewneck'],customStyles:['Oversized fit'],materials:['Cotton'],confirmed:true}};
+const normalized=initializeGarmentDetails(['T-shirts'],saved);assert.deepEqual(normalized['T-shirts'].styles,['Crewneck']);assert.equal(saved['T-shirts'].styles.length,2);
+const db=await testDatabase();
+const fixture={garmentDetails:{'T-shirts':{confirmed:true,styles:['Relaxed fit','Crewneck','Oversized','Long sleeve'],customStyles:['Regular fit','Special collar'],materials:['Cotton (100%)'],minGsm:140,maxGsm:260}},manufacturerTypes:['Cut-and-sew factory'],onboardingSetup:{version:2,section:2,visited:[],values:{}}};
+try {
+ const migration=await readFile('supabase/migrations/20261202010000_remove_manufacturer_fit_presets.sql','utf8');await db.exec(migration);await db.exec(migration);
+ const clean=(await db.query('select public.without_manufacturer_fit_presets($1) v',[fixture])).rows[0].v;
+ assert.deepEqual(clean.garmentDetails['T-shirts'].styles,['Crewneck','Long sleeve']);assert.deepEqual(clean.garmentDetails['T-shirts'].customStyles,['Special collar']);assert.equal(clean.garmentDetails['T-shirts'].confirmed,true);assert.deepEqual(clean.onboardingSetup,fixture.onboardingSetup);
+ const [factory,buyer,other]=[randomUUID(),randomUUID(),randomUUID()];for(const id of [factory,buyer,other])await db.query('insert into auth.users(id,email)values($1,$2)',[id,id+'@example.invalid']);
+ await db.query("insert into manufacturer_profiles(user_id,factory_name,status,onboarding_complete,garments,profile_details,moq,shipping_regions)values($1,'Fit test','active',true,array['T-shirts'],$2,1,array['GB'])",[factory,fixture]);
+ await db.query('insert into manufacturer_customisation_settings(user_id,settings)values($1,$2)',[factory,fixture]);
+ assert.deepEqual((await db.query('select profile_details from manufacturer_profiles where user_id=$1',[factory])).rows[0].profile_details.garmentDetails,clean.garmentDetails);
+ const order=(await db.query("insert into orders(user_id,kind,product_name,garment_type,status,status_label,specifications,order_quantities)values($1,'production','Fit fixture','T-shirt','submitted','Submitted',$2,'{\"sample\":{\"kind\":\"sample\",\"targetTotal\":1},\"bulkRuns\":[]}')returning id",[buyer,{fit:'relaxed',fabricType:'Cotton (100%)',gsm:200}])).rows[0].id;
+ const settings={...structuredClone(clean),sampleLeadTimeMaxDays:5,bulkLeadTimeMaxDays:10};
+ const match=async()=> (await db.query('select public.matching_requirements(o,m,$3)v from orders o,manufacturer_profiles m where o.id=$1 and m.user_id=$2',[order,factory,settings])).rows[0].v;
+ let v=await match();assert.equal(v.eligible,true,JSON.stringify(v));assert.ok(v.reasons.includes('Fit covered by cut-and-sew manufacturing'));
+ settings.garmentDetails['T-shirts'].constructionDetails=[];await db.query("update orders set specifications=specifications||'{\"constructionDetails\":[\"flatlock\"]}' where id=$1",[order]);v=await match();assert.equal(v.eligible,false);assert.ok(v.failures.some(x=>x.includes('flatlock')));
+ assert.equal((await db.query('select specifications from orders where id=$1',[order])).rows[0].specifications.fit,'relaxed');
+ await asAccount(db,factory);await db.query('update manufacturer_customisation_settings set settings=$2 where user_id=$1',[factory,fixture]);assert.deepEqual((await db.query('select settings from manufacturer_customisation_settings where user_id=$1',[factory])).rows[0].settings.garmentDetails,clean.garmentDetails);
+ await asAccount(db,other);assert.equal((await db.query('select * from manufacturer_customisation_settings where user_id=$1',[factory])).rows.length,0);
+ console.log('PASS repeatable fit cleanup, legacy-write normalization, unchanged customer fit, cut-and-sew eligibility, genuine construction failures, authenticated saves and cross-factory isolation.');
+}finally {await db.close();}

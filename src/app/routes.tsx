@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate, useLocation, useParams, type RouteObject } from "react-router";
+import { RouteError } from "./components/RouteError";
 import { PageLoadingFallback } from "./components/PageLoadingFallback";
 import { BuilderLoadingFallback } from "./components/builder/BuilderLoadingFallback";
 import { NotFound } from "./pages/NotFound";
@@ -22,7 +23,29 @@ function withLoader(routes: RouteObject[]): RouteObject[] {
   return routes.map((route) => (route.HydrateFallback || route.hydrateFallbackElement ? route : { ...route, HydrateFallback: PageLoadingFallback }));
 }
 
-export const router = createBrowserRouter(withLoader([
+/** Every top-level route gets a recoverable error screen; stale lazy page files reload once automatically. */
+function withRouteErrors(routes: RouteObject[]): RouteObject[] {
+  return routes.map(route => (route.errorElement || route.ErrorBoundary ? route : { ...route, errorElement: <RouteError /> }) as RouteObject);
+}
+
+/** Keep query string when renaming routes (e.g. /studio/manufacturer?productId=). */
+function RedirectPreserveSearch({ to }: { to: string }) {
+  const location = useLocation();
+  return <Navigate to={`${to}${location.search}${location.hash}`} replace />;
+}
+
+function LegacyPriceReviewRedirect() {
+  const { search, hash, state } = useLocation();
+  const params = new URLSearchParams(search);
+  params.set('view', 'pricing');
+  if (!params.has('order') && typeof state?.startOrderId === 'string') {
+    params.set('order', state.startOrderId);
+  }
+  return <Navigate to={`/superadmin/assignment?${params}${hash}`} replace />;
+}
+
+function LegacyCrmAccessRedirect(){const{audience,userId}=useParams();return <Navigate replace to={audience==='manufacturers'?'/superadmin/manufacturers':userId?(audience==='workers'?'/superadmin/workers/'+userId:'/superadmin/users/'+userId):'/superadmin/workers/roles'}/>;}
+export const router = createBrowserRouter(withRouteErrors(withLoader([
  { path: "/artwork", Component: ArtworkStudio },
  { path: "/artwork/:assetId", Component: ArtworkStudio },
  {path:"/artwork-studies",lazy:async()=>{const{ArtworkStudies}=await import("./pages/ArtworkStudies");return{Component:ArtworkStudies}}},
@@ -359,6 +382,71 @@ export const router = createBrowserRouter(withLoader([
     },
   },
   {
+    path: "/brand",
+    lazy: async () => {
+      const [{ SidebarLayout: Layout }, { BrandKit }] = await Promise.all([
+        import("./components/SidebarLayout"),
+        import("./pages/BrandKit"),
+      ]);
+      return { element: <Layout><BrandKit /></Layout> };
+    },
+  },
+  {
+    path: "/library",
+    lazy: async () => {
+      const [{ SidebarLayout: Layout }, { Library }] = await Promise.all([
+        import("./components/SidebarLayout"),
+        import("./pages/Library"),
+      ]);
+      return { element: <Layout><Library /></Layout> };
+    },
+  },
+  { path: "/drafts", element: <Moved to="/projects" /> },
+  { path: "/studio", element: <Moved to="/create" /> },
+  { path: "/catalog", element: <Moved to="/create/garment" /> },
+  { path: "/notifications", element: <Moved to="/inbox" /> },
+  { path: "/purchases", element: <Moved to="/orders/billing" /> },
+  {path:'/worker-invite',lazy:async()=>{const{WorkerInvitation}=await import('./pages/WorkerInvitation');return{Component:WorkerInvitation};}},
+  ...['/worker','/worker/:page','/worker/orders/:orderId','/worker/quality/:orderId','/worker/workers/roles'].map(path=>({path,lazy:async()=>{const{WorkerWorkspace}=await import('./pages/WorkerWorkspace');return{Component:WorkerWorkspace};}})),
+  {path:'/superadmin/workers/roles',lazy:async()=>{const[{SuperAdminLayout},{SuperAdminWorkerRoles}]=await Promise.all([import('./components/superadmin/SuperAdminLayout'),import('./pages/superadmin/SuperAdminWorkers')]);return{element:<SuperAdminLayout><SuperAdminWorkerRoles/></SuperAdminLayout>};}},
+  {path:"/team-password",lazy:async()=>{const{TeamPasswordSetup}=await import("./pages/TeamPasswordSetup");return{Component:TeamPasswordSetup};}},
+  {path:"/team-invite",lazy:async()=>{const{TeamInvitation}=await import("./pages/TeamInvitation");return{Component:TeamInvitation};}},
+  {
+    path: "/messages",
+    element: <Navigate to="/dashboard" replace />,
+  },
+  {
+    path: "/manufacturer/login",
+    lazy: async () => ({ Component: (await import("./pages/Login")).Login }),
+  },
+  {
+    path: "/manufacturer/signup",
+    lazy: async () => ({ Component: (await import("./pages/manufacturer/ManufacturerSignup")).ManufacturerSignup }),
+  },
+  {
+    path: "/reset-password",
+    lazy: async () => {
+      const { ResetPassword } = await import("./pages/ResetPassword");
+      return { Component: ResetPassword };
+    },
+  },
+  {
+    path: "/create/print",
+    lazy: async () => {
+      const [{ SidebarLayout: Layout }, { PrintOnDemand }] = await Promise.all([
+        import("./components/SidebarLayout"),
+        import("./pages/PrintOnDemand"),
+      ]);
+      return {
+        element: (
+          <Layout>
+            <PrintOnDemand />
+          </Layout>
+        ),
+      };
+    },
+  },
+  {
     path: "/superadmin",
     lazy: async () => {
       const [{ SuperAdminLayout }, { SuperAdminDashboard }] = await Promise.all([
@@ -374,6 +462,26 @@ export const router = createBrowserRouter(withLoader([
       };
     },
   },
+  {
+    path: "/superadmin/quality-control",
+    lazy: async () => {
+      const [{ SuperAdminLayout }, { SuperAdminProductionReview }] = await Promise.all([
+        import("./components/superadmin/SuperAdminLayout"),
+        import("./pages/superadmin/SuperAdminProductionReview"),
+      ]);
+      return { element: <SuperAdminLayout><SuperAdminProductionReview /></SuperAdminLayout> };
+    },
+  },
+  ...["/superadmin/quality-control/:orderId", "/superadmin/assignment/quality/:orderId"].map(path => ({
+    path,
+    lazy: async () => {
+      const [{ SuperAdminLayout }, { SuperAdminProductionReview }] = await Promise.all([
+        import("./components/superadmin/SuperAdminLayout"),
+        import("./pages/superadmin/SuperAdminProductionReview"),
+      ]);
+      return { element: <SuperAdminLayout><SuperAdminProductionReview /></SuperAdminLayout> };
+    },
+  })),
   {
     path: "/superadmin/users/:id",
     lazy: async () => {
@@ -407,20 +515,18 @@ export const router = createBrowserRouter(withLoader([
     },
   },
   {
-    path: "/superadmin/orders/review",
+    path: "/superadmin/orders/communication",
     lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminOrderReviewQueue }] = await Promise.all([
+      const [{ SuperAdminLayout }, { SuperAdminOrderCommunication }] = await Promise.all([
         import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/SuperAdminOrderReviewQueue"),
+        import("./pages/superadmin/SuperAdminOrderCommunication"),
       ]);
-      return {
-        element: (
-          <SuperAdminLayout>
-            <SuperAdminOrderReviewQueue />
-          </SuperAdminLayout>
-        ),
-      };
+      return { element: <SuperAdminLayout><SuperAdminOrderCommunication /></SuperAdminLayout> };
     },
+  },
+  {
+    path: "/superadmin/orders/review",
+    element: <LegacyPriceReviewRedirect />,
   },
   {
     path: "/superadmin/orders/:id",
@@ -455,22 +561,6 @@ export const router = createBrowserRouter(withLoader([
     },
   },
   {
-    path: "/superadmin/statistics/:section",
-    lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminStatisticsDetail }] = await Promise.all([
-        import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/statistics/SuperAdminStatisticsDetail"),
-      ]);
-      return {
-        element: (
-          <SuperAdminLayout>
-            <SuperAdminStatisticsDetail />
-          </SuperAdminLayout>
-        ),
-      };
-    },
-  },
-  {
     path: "/superadmin/statistics",
     lazy: async () => {
       const [{ SuperAdminLayout }, { SuperAdminStatistics }] = await Promise.all([
@@ -484,6 +574,46 @@ export const router = createBrowserRouter(withLoader([
           </SuperAdminLayout>
         ),
       };
+    },
+  },
+  {
+    path: "/superadmin/tasks",
+    lazy: async () => {
+      const [{ SuperAdminLayout }, { SuperAdminTasks }] = await Promise.all([
+        import("./components/superadmin/SuperAdminLayout"),
+        import("./pages/superadmin/SuperAdminTasks"),
+      ]);
+      return { element: <SuperAdminLayout><SuperAdminTasks /></SuperAdminLayout> };
+    },
+  },
+  {
+    path: "/superadmin/tasks/new",
+    lazy: async () => {
+      const [{ SuperAdminLayout }, { SuperAdminTaskEditor }] = await Promise.all([
+        import("./components/superadmin/SuperAdminLayout"),
+        import("./pages/superadmin/SuperAdminTasks"),
+      ]);
+      return { element: <SuperAdminLayout><SuperAdminTaskEditor /></SuperAdminLayout> };
+    },
+  },
+  {
+    path: "/superadmin/tasks/:taskId",
+    lazy: async () => {
+      const [{ SuperAdminLayout }, { SuperAdminTaskDetail }] = await Promise.all([
+        import("./components/superadmin/SuperAdminLayout"),
+        import("./pages/superadmin/SuperAdminTasks"),
+      ]);
+      return { element: <SuperAdminLayout><SuperAdminTaskDetail /></SuperAdminLayout> };
+    },
+  },
+  {
+    path: "/superadmin/tasks/:taskId/edit",
+    lazy: async () => {
+      const [{ SuperAdminLayout }, { SuperAdminTaskEditor }] = await Promise.all([
+        import("./components/superadmin/SuperAdminLayout"),
+        import("./pages/superadmin/SuperAdminTasks"),
+      ]);
+      return { element: <SuperAdminLayout><SuperAdminTaskEditor /></SuperAdminLayout> };
     },
   },
   {
@@ -505,14 +635,14 @@ export const router = createBrowserRouter(withLoader([
   {
     path: "/superadmin/assignment",
     lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminAssignmentConsole }] = await Promise.all([
+      const [{ SuperAdminLayout }, { SuperAdminProductionReview }] = await Promise.all([
         import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/SuperAdminAssignmentConsole"),
+        import("./pages/superadmin/SuperAdminProductionReview"),
       ]);
       return {
         element: (
           <SuperAdminLayout>
-            <SuperAdminAssignmentConsole />
+            <SuperAdminProductionReview />
           </SuperAdminLayout>
         ),
       };
@@ -529,6 +659,22 @@ export const router = createBrowserRouter(withLoader([
         element: (
           <SuperAdminLayout>
             <SuperAdminShippingOnboard />
+          </SuperAdminLayout>
+        ),
+      };
+    },
+  },
+  {
+    path: "/superadmin/manufacturers/submissions",
+    lazy: async () => {
+      const [{ SuperAdminLayout }, { SuperAdminFactorySubmissions }] = await Promise.all([
+        import("./components/superadmin/SuperAdminLayout"),
+        import("./pages/superadmin/SuperAdminFactorySubmissions"),
+      ]);
+      return {
+        element: (
+          <SuperAdminLayout>
+            <SuperAdminFactorySubmissions />
           </SuperAdminLayout>
         ),
       };
@@ -567,53 +713,28 @@ export const router = createBrowserRouter(withLoader([
     },
   },
   {
-    path: "/superadmin/crm/access/:audience/:userId",
+    path: "/superadmin/workers",
     lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminCRMAccessProfile }] = await Promise.all([
+      const [{ SuperAdminLayout }, { SuperAdminWorkers }] = await Promise.all([
         import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/crm/SuperAdminCRMAccessProfile"),
+        import("./pages/superadmin/SuperAdminWorkers"),
       ]);
-      return {
-        element: (
-          <SuperAdminLayout>
-            <SuperAdminCRMAccessProfile />
-          </SuperAdminLayout>
-        ),
-      };
+      return { element: <SuperAdminLayout><SuperAdminWorkers /></SuperAdminLayout> };
     },
   },
   {
-    path: "/superadmin/crm/access/:audience",
+    path: "/superadmin/workers/:userId",
     lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminCRMAccessList }] = await Promise.all([
+      const [{ SuperAdminLayout }, { SuperAdminWorkerDetail }] = await Promise.all([
         import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/crm/SuperAdminCRMAccessList"),
+        import("./pages/superadmin/SuperAdminWorkers"),
       ]);
-      return {
-        element: (
-          <SuperAdminLayout>
-            <SuperAdminCRMAccessList />
-          </SuperAdminLayout>
-        ),
-      };
+      return { element: <SuperAdminLayout><SuperAdminWorkerDetail /></SuperAdminLayout> };
     },
   },
-  {
-    path: "/superadmin/crm/access",
-    lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminCRMAccess }] = await Promise.all([
-        import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/crm/SuperAdminCRMAccess"),
-      ]);
-      return {
-        element: (
-          <SuperAdminLayout>
-            <SuperAdminCRMAccess />
-          </SuperAdminLayout>
-        ),
-      };
-    },
-  },
+  {path:'/superadmin/crm/access/:audience/:userId',Component:LegacyCrmAccessRedirect},
+  {path:'/superadmin/crm/access/:audience',Component:LegacyCrmAccessRedirect},
+  {path:'/superadmin/crm/access',Component:LegacyCrmAccessRedirect},
   {
     path: "/superadmin/crm/bases/:baseId",
     lazy: async () => {
@@ -625,6 +746,22 @@ export const router = createBrowserRouter(withLoader([
         element: (
           <SuperAdminLayout>
             <SuperAdminCRMBase />
+          </SuperAdminLayout>
+        ),
+      };
+    },
+  },
+  {
+    path: "/superadmin/crm/bases/:baseId/measurement-guides",
+    lazy: async () => {
+      const [{ SuperAdminLayout }, { SuperAdminMeasurementGuides }] = await Promise.all([
+        import("./components/superadmin/SuperAdminLayout"),
+        import("./pages/superadmin/SuperAdminMeasurementGuides"),
+      ]);
+      return {
+        element: (
+          <SuperAdminLayout>
+            <SuperAdminMeasurementGuides />
           </SuperAdminLayout>
         ),
       };
@@ -727,19 +864,28 @@ export const router = createBrowserRouter(withLoader([
     },
   },
   {
+    path: "/superadmin/crm/measurement-guides",
+    lazy: async () => {
+      const { Navigate } = await import("react-router");
+      return {
+        element: <Navigate to="/superadmin/crm/bases/tshirt/measurement-guides" replace />,
+      };
+    },
+  },
+  {
     path: "/superadmin/measurement-guides",
     lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminMeasurementGuides }] = await Promise.all([
-        import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/SuperAdminMeasurementGuides"),
-      ]);
+      const { Navigate } = await import("react-router");
       return {
-        element: (
-          <SuperAdminLayout>
-            <SuperAdminMeasurementGuides />
-          </SuperAdminLayout>
-        ),
+        element: <Navigate to="/superadmin/crm/bases/tshirt/measurement-guides" replace />,
       };
+    },
+  },
+  {
+    path: "/lab/asset-drawing",
+    lazy: async () => {
+      const { AssetDrawingLab } = await import("./pages/AssetDrawingLab");
+      return { Component: AssetDrawingLab };
     },
   },
   {
@@ -758,6 +904,9 @@ export const router = createBrowserRouter(withLoader([
       };
     },
   },
+  {path: '/manufacturer/clients/:code', lazy: async () => { const [{ManufacturerLayout}, {FactoryCustomerHistory}] = await Promise.all([import('./components/manufacturer/ManufacturerLayout'), import('./components/manufacturer/FactoryHistoryOrders')]); return {element:<ManufacturerLayout><FactoryCustomerHistory/></ManufacturerLayout>}; }},
+  {path: '/manufacturer/quotations',lazy:async()=>{const[{ManufacturerLayout},{ManufacturerQuotations}]=await Promise.all([import('./components/manufacturer/ManufacturerLayout'),import('./pages/manufacturer/ManufacturerQuotations')]);return{element:<ManufacturerLayout><ManufacturerQuotations/></ManufacturerLayout>};}},
+  {path: '/manufacturer/quotations/:id',lazy:async()=>{const[{ManufacturerLayout},{ManufacturerQuotations}]=await Promise.all([import('./components/manufacturer/ManufacturerLayout'),import('./pages/manufacturer/ManufacturerQuotations')]);return{element:<ManufacturerLayout><ManufacturerQuotations/></ManufacturerLayout>};}},
   {
     path: "/manufacturer/orders/:id",
     lazy: async () => {
@@ -809,33 +958,53 @@ export const router = createBrowserRouter(withLoader([
   {
     path: "/manufacturer/shipping",
     lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerShipping }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerShipping"),
+      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
+      return { element: <LegacyFulfilmentRoute/> };
+    },
+  },
+  {
+    path: "/manufacturer/quality",
+    lazy: async () => {
+      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
+      return { element: <LegacyFulfilmentRoute/> };
+    },
+  },
+  {
+    path: "/manufacturer/quality/:orderId",
+    lazy: async () => {
+      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
+      return { element: <LegacyFulfilmentRoute/> };
+    },
+  },
+  {
+    path: "/manufacturer/shipping/:orderId",
+    lazy: async () => {
+      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
+      return { element: <LegacyFulfilmentRoute/> };
+    },
+  },
+  ...['/manufacturer/fulfilment', '/manufacturer/fulfilment/:orderId'].map(path => ({
+    path,
+    lazy: async () => {
+      const [{ ManufacturerLayout }, { ManufacturerFulfilment }] = await Promise.all([
+        import('./components/manufacturer/ManufacturerLayout'),
+        import('./pages/manufacturer/ManufacturerFulfilment'),
       ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerShipping />
-          </ManufacturerLayout>
-        ),
-      };
+      return { element: <ManufacturerLayout><ManufacturerFulfilment/></ManufacturerLayout> };
+    },
+  })),
+  {
+    path: "/manufacturer/production/:orderId",
+    lazy: async () => {
+      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
+      return { element: <LegacyFulfilmentRoute/> };
     },
   },
   {
     path: "/manufacturer/production",
     lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerProduction }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerProduction"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerProduction />
-          </ManufacturerLayout>
-        ),
-      };
+      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
+      return { element: <LegacyFulfilmentRoute/> };
     },
   },
   {
@@ -853,6 +1022,14 @@ export const router = createBrowserRouter(withLoader([
         ),
       };
     },
+  },
+  {
+    path: "/manufacturer/portfolio",
+    element: <RedirectPreserveSearch to="/manufacturer/settings/profile" />,
+  },
+  {
+    path: "/manufacturer/verification",
+    element: <Navigate to="/manufacturer/settings/profile?view=certifications" replace />,
   },
   {
     path: "/manufacturer/statistics",
@@ -919,7 +1096,7 @@ export const router = createBrowserRouter(withLoader([
     },
   },
   {
-    path: "/manufacturer/settings",
+    path: "/manufacturer/settings/:section?",
     lazy: async () => {
       const [{ ManufacturerLayout }, { ManufacturerSettings }] = await Promise.all([
         import("./components/manufacturer/ManufacturerLayout"),
@@ -951,32 +1128,44 @@ export const router = createBrowserRouter(withLoader([
     },
   },
   {
-    path: "/brand",
+    path: "/lab",
     lazy: async () => {
-      const [{ SidebarLayout: Layout }, { BrandKit }] = await Promise.all([
-        import("./components/SidebarLayout"),
-        import("./pages/BrandKit"),
-      ]);
-      return { element: <Layout><BrandKit /></Layout> };
+      const { LabIndex } = await import("./pages/lab/LabIndex");
+      return { Component: LabIndex };
     },
   },
   {
-    path: "/library",
+    path: "/lab/garment-json",
     lazy: async () => {
-      const [{ SidebarLayout: Layout }, { Library }] = await Promise.all([
-        import("./components/SidebarLayout"),
-        import("./pages/Library"),
-      ]);
-      return { element: <Layout><Library /></Layout> };
+      const { GarmentJsonLab } = await import("./pages/lab/GarmentJsonLab");
+      return { Component: GarmentJsonLab };
     },
   },
-  { path: "/drafts", element: <Moved to="/projects" /> },
-  { path: "/studio", element: <Moved to="/create" /> },
-  { path: "/catalog", element: <Moved to="/create/garment" /> },
-  { path: "/notifications", element: <Moved to="/inbox" /> },
-  { path: "/purchases", element: <Moved to="/orders/billing" /> },
+  {
+    path: "/lab/create-designs",
+    lazy: async () => {
+      const { CreateDesignsLab } = await import("./pages/lab/CreateDesignsLab");
+      return { Component: CreateDesignsLab };
+    },
+  },
+  {
+    path: "/lab/sleeve-color",
+    lazy: async () => {
+      const { SleeveColorLab } = await import("./pages/lab/SleeveColorLab");
+      return { Component: SleeveColorLab };
+    },
+  },
+  { path: "/create/manufacturer", element: <Moved to="/studio/manufacturer" /> },
   {
     path: "*",
     Component: NotFound,
-  },
-]));
+  }
+])));
+
+// Apply the portal palette before lazy routes render and on client navigation.
+function applyPortalPalette(pathname: string) {
+  document.documentElement.toggleAttribute('data-light-portal', /^\/(superadmin|manufacturer)(\/|$)/.test(pathname));
+}
+
+applyPortalPalette(router.state.location.pathname);
+router.subscribe(({ location }) => applyPortalPalette(location.pathname));

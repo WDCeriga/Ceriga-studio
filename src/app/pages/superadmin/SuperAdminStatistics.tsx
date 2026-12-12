@@ -1,85 +1,78 @@
-import { useState } from 'react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { BarChart3, TrendingUp } from 'lucide-react';
-import { monthlyRevenue, STATS_SECTIONS, type StatsPeriod } from '../../data/superadminStatsMock';
-import { PeriodSelect, RED, SectionHubCard, chartTooltipStyle, gridStroke, axisProps } from './statistics/statsShared';
+import {useEffect,useState} from 'react';
+import {useSearchParams} from 'react-router';
+import {SuperAdminStatisticsView,STATS_TABS,type ConnectedReport,type RefinedReport,type StatsTab} from '../../components/dashboard/SuperAdminStatisticsView';
+import {SuperAdminStatisticsUsers} from '../../components/dashboard/SuperAdminStatisticsUsers';
+import {useAuth} from '../../contexts/AuthContext';
+import {getSupabase,isSupabaseConfigured} from '../../lib/supabaseClient';
 
-export function SuperAdminStatistics() {
-  const [period, setPeriod] = useState<StatsPeriod>('month');
+export function validReport(data:unknown):data is ConnectedReport{
+ if(!data||typeof data!=='object')return false;
+ const row=data as Record<string,unknown>,operations=row.operations as Record<string,unknown>|null;
+ const count=(value:unknown)=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0;
+ return row.admin===true&&!!operations&&typeof operations==='object'
+  &&['active','assignment','production','quoteReview','qcPending','qcChangesRequired','delayed','dispatch'].every(key=>count(operations[key]))
+  &&['orders','production','completed','quotesSubmitted','quoteDeadlineSamples','quotesOnTime','awaitingAssignment','pendingQc','changesRequired','users','manufacturers','unreadNotifications','pendingRequests'].every(key=>count(row[key]))
+  &&['verifiedRevenue','pipeline','monthlyOrders','trend'].every(key=>Array.isArray(row[key]))
+  &&typeof row.generatedAt==='string'&&Number.isFinite(Date.parse(row.generatedAt));
+}
 
-  return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-[#CC2D24]">
-            <BarChart3 className="h-5 w-5" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Analytics</span>
-          </div>
-          <h1 className="ceriga-page-title mt-2">Statistics</h1>
-        </div>
-        <PeriodSelect period={period} onPeriodChange={setPeriod} />
-      </div>
+export function validRefined(data:unknown):data is RefinedReport{
+ if(!data||typeof data!=='object')return false;
+ const row=data as Record<string,any>,b=row.builder,f=row.financial;
+ const count=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
+ return !!b&&!!f&&['users','designsSaved','ordersSubmitted','orderingUsers','returnedDesigns'].every(k=>count(b[k]))
+  &&!!b.funnel&&['saved','progressed','completed','ordered'].every(k=>count(b.funnel[k]))
+  &&Array.isArray(b.stops)&&Array.isArray(b.garments)&&(b.medianHoursToOrder===null||typeof b.medianHoursToOrder==='number')
+  &&['payments','balances','payoutsReceived','payoutsPending'].every(k=>Array.isArray(f[k])&&f[k].every((m:any)=>['EUR','USD','GBP'].includes(m?.currency)&&Number.isSafeInteger(Number(m?.cents))));
+}
 
-      {/* Platform snapshot */}
-      <div className="rounded-[var(--ceriga-radius)] border border-[#252528] bg-[#111113] p-5 sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-white">Platform snapshot</h2>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
-            <TrendingUp className="h-3 w-3" />
-            +12% revenue vs prior period
-          </span>
-        </div>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            { label: 'Gross revenue', value: '£48.2k' },
-            { label: 'Active users', value: '124' },
-            { label: 'Orders', value: '117' },
-            { label: 'Ceriga margin', value: '£9.4k' },
-          ].map((k) => (
-            <div key={k.label} className="rounded-xl border border-[#252528] bg-white/[0.02] px-4 py-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-white/35">{k.label}</div>
-              <div className="mt-1 text-xl font-semibold tabular-nums text-white">{k.value}</div>
-            </div>
-          ))}
-        </div>
-        <div className="mt-5 h-[200px] w-full min-w-0">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={monthlyRevenue} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-              <defs>
-                <linearGradient id="hubRev" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={RED} stopOpacity={0.35} />
-                  <stop offset="100%" stopColor={RED} stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid stroke={gridStroke} vertical={false} />
-              <XAxis dataKey="m" {...axisProps} />
-              <YAxis {...axisProps} tickFormatter={(v) => `£${v / 1000}k`} />
-              <Tooltip contentStyle={chartTooltipStyle} />
-              <Area type="monotone" dataKey="revenue" stroke={RED} fill="url(#hubRev)" strokeWidth={2} />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+export function validSessions(data:unknown):data is NonNullable<RefinedReport['sessions']>{
+ if(!data||typeof data!=='object')return false;
+ const row=data as Record<string,any>;const count=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;const maybe=(v:unknown)=>v===null||count(v);
+ return ['sessions','users','totalActiveSeconds','returnedWithin7Days'].every(k=>count(row[k]))&&maybe(row.medianActiveSeconds)&&maybe(row.medianSecondsToFirstEdit)
+  &&!!row.funnel&&['opened','edited','saved','exported','ordered'].every(k=>count(row.funnel[k]))
+  &&!!row.outcomes&&['left','saved','exported','ordered'].every(k=>count(row.outcomes[k]))
+  &&Array.isArray(row.ends)&&Array.isArray(row.features)&&!!row.uploads&&count(row.uploads.attempts)&&count(row.uploads.failed)
+  &&(row.trackingSince===null||typeof row.trackingSince==='string');
+}
 
-      {/* Section cards */}
-      <div>
-        <h2 className="text-sm font-semibold text-white">Explore by area</h2>
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          {STATS_SECTIONS.map((s) => (
-            <SectionHubCard key={s.id} {...s} />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
+const asTab=(value:string|null):StatsTab=>STATS_TABS.includes(value as StatsTab)?value as StatsTab:'overview';
+
+export function SuperAdminStatistics(){
+ const {user,authReady}=useAuth();
+ const [params,setParams]=useSearchParams();
+ const tab=asTab(params.get('tab')),individual=tab==='users'&&params.get('view')==='individual';
+ const [days,setDays]=useState(30),[revision,setRevision]=useState(0);
+ const [loaded,setLoaded]=useState<{key:string;report:ConnectedReport;refined:RefinedReport}|null>(null);
+ const [error,setError]=useState(''),[loading,setLoading]=useState(true);
+ const key=JSON.stringify([user?.id,days]);
+ const current=loaded?.key===key?loaded:null;
+ useEffect(()=>{
+  let active=true,inFlight=false;setError('');
+  if(!authReady)return;
+  if(!isSupabaseConfigured||!user?.id){setError('Sign in to load statistics.');setLoading(false);return;}
+  const load=async()=>{
+   if(inFlight)return;inFlight=true;setLoading(true);
+   try{
+    const db=getSupabase();
+    const [connected,refined,sessions]=await Promise.all([db.rpc('admin_statistics_connected',{p_days:days}),db.rpc('admin_statistics_refined',{p_days:days}),db.rpc('admin_statistics_sessions',{p_days:days})]);
+    if(!active)return;
+    if(connected.error)throw new Error(connected.error.message);
+    if(refined.error)throw new Error(refined.error.message);
+    if(sessions.error)throw new Error(sessions.error.message);
+    if(!validReport(connected.data)||!validRefined(refined.data)||!validSessions(sessions.data))throw new Error('Reporting data was not returned');
+    setLoaded({key,report:connected.data,refined:{...refined.data,sessions:sessions.data}});setError('');
+   }catch(cause){if(active)setError(cause instanceof Error?cause.message:'Reporting data was not returned');}
+   finally{inFlight=false;if(active)setLoading(false);}
+  };
+  void load();
+  const update=()=>{if(document.visibilityState==='visible')void load();};
+  const events=['focus','ceriga-orders-updated','ceriga-qc-updated','ceriga-internal-work-updated'];
+  events.forEach(event=>window.addEventListener(event,update));
+  const timer=setInterval(update,60000);
+  return()=>{active=false;clearInterval(timer);events.forEach(event=>window.removeEventListener(event,update));};
+ },[authReady,key,revision]);
+ return <SuperAdminStatisticsView report={current?.report??null} refined={current?.refined??null} days={days} loading={loading||(!current&&!error)} error={error}
+  tab={tab} onTab={next=>setParams(next==='overview'?{}:{tab:next})} onDays={setDays} onRefresh={()=>setRevision(n=>n+1)}
+  usersView={individual?<SuperAdminStatisticsUsers days={days} revision={revision}/>:undefined}/>;
 }

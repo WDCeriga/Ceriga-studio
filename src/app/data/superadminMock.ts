@@ -34,16 +34,35 @@ export type OrderStatus =
 
 /** One priced tier from the manufacturer (sample + up to 3 bulk runs). */
 export type ManufacturerQuoteTier = {
+  manufacturingSubtotalCents?:number;
+  payablePriceCents?:number;payableCurrency?:import('../lib/currency').Currency;
+  finalCurrency?: import('../lib/currency').Currency;
+  currency?: import('../lib/currency').Currency;
   id: string;
   kind: 'sample' | 'bulk';
   label: string;
   totalUnits: number;
   manufacturerQuoteCents: number;
+  leadTimeDays?: number;
   calculatedPriceCents?: number;
   finalPriceCents?: number;
 };
 
 export type SuperAdminOrder = {
+  productionReleasedAt?: string;
+  manufacturerSubmittedAt?: string;
+  paymentVerifiedAt?: string;
+  qcStatus?: string;
+  completionMethod?: string;
+  statusLabel?: string;
+  currency?: import('../lib/currency').Currency;
+  currencySnapshot?:import('./userOrders').OrderPriceOption['currencySnapshot'];
+  manufacturerCurrency?: import('../lib/currency').Currency;
+  routingVersion?: number;
+  specifications?: import('./userOrders').UserOrder['specifications'];
+  requiredCapabilities?: string[];
+  rejectedManufacturerIds?: string[];
+  quoteExpiresAt?: string;
   id: string;
   kind: OrderKind;
   userId: string;
@@ -77,7 +96,7 @@ export type SuperAdminOrder = {
   /** Factory declined — reason surfaced for re-route. */
   factoryRejectReason?: string;
   /** Mirror of factory portal quote pipeline when known. */
-  factoryQuoteStatus?: 'new' | 'reviewing' | 'clarifying' | 'quoted' | 'rejected';
+  factoryQuoteStatus?: 'new' | 'reviewing' | 'clarifying' | 'quoted' | 'rejected' | 'declined' | 'expired';
   /** Ops flagged QC photos for the brand to review. */
   qcFlaggedForBrand?: boolean;
   qcFlagNote?: string;
@@ -187,6 +206,7 @@ export type CustomerTechPackRef = {
 };
 
 export type ChatAttachment = {
+  storagePath?: string;
   kind: 'image' | 'file';
   name: string;
   url: string;
@@ -197,6 +217,12 @@ export type ChatAttachment = {
 export type ChatMessage = {
   id: string;
   from: 'ceriga' | 'contact';
+  createdAt?: string;
+  senderUserId?: string | null;
+  editedAt?: string | null;
+  deletedAt?: string | null;
+  orderId?: string | null;
+  orderPhase?: 'quotation' | 'production' | null;
   text: string;
   at: string;
   attachments?: ChatAttachment[];
@@ -204,13 +230,23 @@ export type ChatMessage = {
 
 export type ChatThread = {
   id: string;
-  type: 'manufacturer' | 'user';
+  type: 'manufacturer' | 'user' | 'alibaba';
+  channel?: 'ceriga' | 'alibaba';
   name: string;
   subtitle: string;
   lastMessage: string;
   lastAt: string;
   unread: number;
   messages: ChatMessage[];
+  externalConversationId?: string;
+  externalPeerAccountId?: string;
+  /** Inbox fields (superadmin Messages). */
+  participantUserId?: string;
+  lastMessageAt?: string;
+  topic?: string | null;
+  linkedOrderId?: string | null;
+  assignedTo?: string | null;
+  email?: string | null;
 };
 
 export type SuperAdminNotificationItem = {
@@ -321,6 +357,16 @@ export const MOCK_SUPER_USERS: SuperAdminUser[] = [
     role: 'worker',
     createdAt: '2025-12-15',
     lastActive: '2026-04-07',
+    ordersCount: 0,
+  },
+  {
+    id: 'u11',
+    name: 'Xexead',
+    email: 'xexead44@gmail.com',
+    credits: 0,
+    role: 'worker',
+    createdAt: '2026-04-09',
+    lastActive: '2026-04-09',
     ordersCount: 0,
   },
 ];

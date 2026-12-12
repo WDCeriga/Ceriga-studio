@@ -1,11 +1,16 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { AuthFrame } from '../components/AuthFrame';
 import { CerigaLoader } from '../components/CerigaLoader';
 import { GoogleAuthButton } from '../components/GoogleAuthButton';
-import { getSupabase } from '../lib/supabaseClient';
+import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { workerRpc } from '../lib/platformWorkers';
+import { redeemManufacturerInvite } from '../data/manufacturerInvites';
+import { fetchMyProfileRole } from '../data/manufacturerDb';
+import { canAccessSuperadminLocalPreview } from '../lib/superadminAccess';
+import { fetchIsSuperadmin } from '../lib/superadminDb';
 
 export function Login() {
   const [email, setEmail] = useState('');
@@ -16,6 +21,7 @@ export function Login() {
   const [searchParams] = useSearchParams();
   const { login, usingSupabase } = useAuth();
   const redirectTo = searchParams.get('redirectTo');
+  const manufacturerLogin = useLocation().pathname === '/manufacturer/login';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,6 +30,27 @@ export function Login() {
     setBusy(true);
     try {
       await login(email.trim(), password);
+      // Factories, Ceriga staff and workers sign in here too: send each to their own portal.
+      const pendingInvite = localStorage.getItem('ceriga_manufacturer_invite');
+      if (pendingInvite) {
+        try { await redeemManufacturerInvite(pendingInvite); localStorage.removeItem('ceriga_manufacturer_invite'); }
+        catch (inviteErr) { console.warn('[Login] invite not redeemed', inviteErr); }
+      }
+      if (!manufacturerLogin) {
+        let isSuper = false;
+        try { isSuper = canAccessSuperadminLocalPreview(email) || (isSupabaseConfigured && await fetchIsSuperadmin()); } catch { /* not staff */ }
+        if (isSuper) { navigate(redirectTo || '/superadmin'); return; }
+      }
+      if (isSupabaseConfigured) {
+        const worker = await workerRpc('platform_worker_context').catch(() => null) as { status?: string } | null;
+        if (worker?.status === 'active' || worker?.status === 'suspended') { navigate('/worker'); return; }
+      }
+      const role = await fetchMyProfileRole();
+      if (role === 'manufacturer') { navigate('/manufacturer'); return; }
+      if (manufacturerLogin) {
+        setError('This account has no factory access. Use the invite link Ceriga sent you.');
+        return;
+      }
       if (redirectTo) {
         navigate(redirectTo);
         return;
@@ -55,7 +82,7 @@ export function Login() {
     <AuthFrame corner={<Link to="/signup" className="cx-btn cx-btn-line cx-btn-sm">Sign up</Link>}>
       <div className="au-head">
         <h1>Log in</h1>
-        <p>Welcome back to Ceriga.</p>
+        <p>{manufacturerLogin ? 'Sign in to your factory portal.' : 'Welcome back to Ceriga.'}</p>
       </div>
 
       {error && <p className="au-error" role="alert">{error}</p>}

@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {testDatabase,asAccount} from './support/testDatabase.mjs';
+const db=await testDatabase();const [admin,buyer,factory,other]=Array.from({length:4},randomUUID);
+const actor=id=>asAccount(db,id,id===admin?'owner@ceriga.io':id+'@example.invalid');
+try {
+ const migration=await readFile('supabase/migrations/20261202030000_chat_tools.sql','utf8');await db.exec(migration);await db.exec(migration);
+ for(const id of [admin,buyer,factory,other])await db.query('insert into auth.users(id,email)values($1,$2)',[id,id===admin?'owner@ceriga.io':id+'@example.invalid']);
+ for(const id of [factory,other])await db.query("insert into manufacturer_profiles(user_id,factory_name,status,onboarding_complete,garments)values($1,'Chat fixture','active',true,array['T-shirts'])",[id]);
+ await actor(factory);const thread=(await db.query('select start_chat(null) id')).rows[0].id;
+ await actor(buyer);const order=(await db.query('select create_customer_order($1)o',[{kind:'production',product_name:'Private Buyer private@example.invalid',garment_type:'T-shirts',contact_name:'Private Buyer',contact_email:'private@example.invalid',order_quantities:{sample:{kind:'sample',targetTotal:1},bulkRuns:[]}}])).rows[0].o.id;
+ const foreign=(await db.query('select create_customer_order($1)o',[{kind:'production',product_name:'Other factory',garment_type:'T-shirts',order_quantities:{sample:{kind:'sample',targetTotal:1},bulkRuns:[]}}])).rows[0].o.id;
+ await actor(admin);await db.query('select assign_order_manufacturer($1,$2,current_date+3)',[order,factory]);await db.query('select assign_order_manufacturer($1,$2,current_date+3)',[foreign,other]);
+ let lookup=(await db.query('select chat_order_lookup($1) v',[thread])).rows[0].v;assert.equal(lookup.total,1);assert.equal(lookup.rows[0].id,order);assert.doesNotMatch(JSON.stringify(lookup),/Private Buyer|private@example|contact_email|unitPrice/);
+ await actor(factory);assert.equal((await db.query('select chat_order_lookup($1) v',[thread])).rows[0].v.total,1);
+ await assert.rejects(db.query("insert into admin_chat_messages(thread_id,sender,body,order_id)values($1,'participant','Wrong order',$2)",[thread,foreign]),/not available/);
+ const message=(await db.query("insert into admin_chat_messages(thread_id,sender,body,order_id)values($1,'participant','Original message',$2)returning id,created_at::text version,order_phase",[thread,order])).rows[0];assert.equal(message.order_phase,'quotation');
+ await db.query('select change_chat_message($1,$2,$3,$4)',[message.id,'edit','Updated message',message.version]);
+ const edited=(await db.query('select body,edited_at::text version from admin_chat_messages where id=$1',[message.id])).rows[0];assert.equal(edited.body,'Updated message');
+ await assert.rejects(db.query('select change_chat_message($1,$2,$3,$4)',[message.id,'edit','Stale overwrite',message.version]),/changed/);
+ assert.equal((await db.query('select * from admin_chat_message_revisions')).rows.length,0,'Original message revisions are private');
+ await actor(other);await assert.rejects(db.query('select change_chat_message($1,$2,$3,$4)',[message.id,'delete',null,edited.version]),/own messages/);await assert.rejects(db.query('select chat_order_lookup($1)v',[thread]),/access denied/);assert.equal((await db.query('select * from admin_chat_messages where id=$1',[message.id])).rows.length,0);
+ await actor(buyer);await assert.rejects(db.query('select chat_order_lookup($1)v',[thread]),/access denied/);
+ await actor(factory);await db.query('select change_chat_message($1,$2,$3,$4)',[message.id,'delete',null,edited.version]);await db.query('select change_chat_message($1,$2,$3,$4)',[message.id,'delete',null,edited.version]);
+ const deleted=(await db.query('select body,attachments,deleted_at,created_at::text original_time from admin_chat_messages where id=$1',[message.id])).rows[0];assert.equal(deleted.body,'');assert.deepEqual(deleted.attachments,[]);assert.ok(deleted.deleted_at);assert.equal(deleted.original_time,message.version);
+ assert.equal((await db.query('select last_message from admin_chat_threads where id=$1',[thread])).rows[0].last_message,'[Message deleted]');
+ await actor(admin);const revisions=(await db.query('select action,previous from admin_chat_message_revisions where message_id=$1 order by created_at',[message.id])).rows;assert.equal(revisions.length,2);assert.equal(revisions[0].previous.body,'Original message');assert.equal(revisions[1].previous.body,'Updated message');
+ assert.ok((await db.query("select has_function_privilege('authenticated','public.apply_superadmin_access()','execute')v")).rows[0].v===false);
+ await db.exec('reset role');await db.query('delete from orders where id=$1',[order]);assert.equal((await db.query('select order_id from admin_chat_messages where id=$1',[message.id])).rows[0].order_id,null);
+ await db.exec('set role anon');await assert.rejects(db.query('select chat_order_lookup($1)v',[thread]),/permission denied/);
+ console.log('PASS safe order references, private searchable projections, sender-only edits, conflicts, idempotent soft deletion, protected original revisions, customer/factory/anonymous isolation, unchanged dates, FK cleanup and repeatable migration.');
+} finally {await db.close();}

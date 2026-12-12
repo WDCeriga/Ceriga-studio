@@ -12,7 +12,7 @@ export function builderPath(
   } else if (flow === 'packaging') {
     path = '/packaging';
   } else if (flow === 'manufacturer') {
-    path = `/studio/manufacturer?productId=${encodeURIComponent(productId)}`;
+    path = `/create/manufacturer?productId=${encodeURIComponent(productId)}`;
   } else {
     // Saved garment projects reopen in the current Builder, not the legacy one.
     path = `/builder/${productId}?builder=redesign`;

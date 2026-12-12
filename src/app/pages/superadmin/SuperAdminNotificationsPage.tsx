@@ -1,210 +1,52 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
-import {
-  CheckCheck,
-  ChevronRight,
-  Trash2,
-} from 'lucide-react';
-import { toast } from 'sonner';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { Button } from '../../components/ui/button';
-import { usePortalNotifications } from '../../hooks/usePortalNotifications';
-import {
-  PORTAL_NOTIFICATION_CATEGORY_LABEL,
-  type PortalNotificationCategory,
-} from '../../data/portalNotifications';
-import { cn } from '../../components/ui/utils';
-
-type Cat = 'all' | PortalNotificationCategory;
-
-const FILTERS: { key: Cat; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'order', label: 'Orders' },
-  { key: 'pricing', label: 'Pricing' },
-  { key: 'message', label: 'Messages' },
-  { key: 'shipping', label: 'Shipping' },
-  { key: 'capacity', label: 'Capacity' },
-  { key: 'system', label: 'System' },
-];
-
-function formatWhen(iso: string) {
-  return new Date(iso).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-export function SuperAdminNotificationsPage() {
-  const { items, unread, markRead, markAllRead, remove, clearAll } =
-    usePortalNotifications('superadmin');
-  const [filter, setFilter] = useState<Cat>('all');
-  const [clearOpen, setClearOpen] = useState(false);
-
-  const list = useMemo(() => {
-    return items.filter((n) => (filter === 'all' ? true : n.category === filter));
-  }, [filter, items]);
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#CC2D24]">
-            Inbox
-          </p>
-          <h1 className="ceriga-page-title mt-1">
-            Notifications
-          </h1>
-          <p className="mt-1 text-sm text-white/45">
-            Assignment, pricing, messages, capacity, and shipping alerts.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {unread > 0 ? (
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#CC2D24]/30 bg-[#CC2D24]/10 px-3 py-1.5 text-xs font-medium text-red-100">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#CC2D24]" />
-              {unread} unread
-            </span>
-          ) : null}
-          {unread > 0 ? (
-            <Button
-              size="sm"
-              variant="outline"
-              className="border-white/15 bg-white/[0.03] text-white/80"
-              onClick={() => {
-                markAllRead();
-                toast.success('Marked all as read');
-              }}
-            >
-              <CheckCheck className="mr-1.5 h-3.5 w-3.5" />
-              Mark all read
-            </Button>
-          ) : null}
-          {items.length > 0 ? (
-            <Button
-              size="sm"
-              variant="outline"
-              className="border-red-500/25 bg-red-500/10 text-red-200 hover:bg-red-500/20"
-              onClick={() => setClearOpen(true)}
-            >
-              Clear all
-            </Button>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setFilter(f.key)}
-            className={cn(
-              'rounded-lg border px-2.5 py-1 text-[11px] font-medium',
-              filter === f.key
-                ? 'border-[#CC2D24]/40 bg-[#CC2D24]/15 text-red-100'
-                : 'border-[#252528] text-white/45 hover:text-white/75',
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      <ul className="space-y-2">
-        {list.length === 0 ? (
-          <li className="rounded-2xl border border-dashed border-white/12 bg-[#111113] px-4 py-12 text-center text-sm text-white/40">
-            {items.length === 0 ? 'No notifications yet.' : 'Nothing in this category.'}
-          </li>
-        ) : (
-          list.map((n) => {
-            const inner = (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {!n.read ? (
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#CC2D24]" aria-hidden />
-                    ) : null}
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#CC2D24]/90">
-                      {PORTAL_NOTIFICATION_CATEGORY_LABEL[n.category]}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <time className="text-[11px] text-white/40">{formatWhen(n.at)}</time>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        remove(n.id);
-                      }}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg text-white/35 hover:bg-red-500/15 hover:text-red-300"
-                      aria-label="Delete"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-                <div className="mt-1 flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-medium text-white">{n.title}</div>
-                    <p className="mt-0.5 text-sm text-white/55">{n.body}</p>
-                  </div>
-                  {n.href ? (
-                    <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-white/30" />
-                  ) : null}
-                </div>
-              </>
-            );
-
-            return (
-              <li key={n.id}>
-                {n.href ? (
-                  <Link
-                    to={n.href}
-                    onClick={() => markRead(n.id)}
-                    className={cn(
-                      'block rounded-xl border px-4 py-3 transition hover:border-white/15 sm:px-5',
-                      !n.read
-                        ? 'border-[#CC2D24]/25 bg-[#CC2D24]/[0.06]'
-                        : 'border-[#252528] bg-[#111113]',
-                    )}
-                  >
-                    {inner}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => markRead(n.id)}
-                    className={cn(
-                      'w-full rounded-xl border px-4 py-3 text-left transition hover:border-white/15 sm:px-5',
-                      !n.read
-                        ? 'border-[#CC2D24]/25 bg-[#CC2D24]/[0.06]'
-                        : 'border-[#252528] bg-[#111113]',
-                    )}
-                  >
-                    {inner}
-                  </button>
-                )}
-              </li>
-            );
-          })
-        )}
-      </ul>
-
-      <ConfirmDialog
-        open={clearOpen}
-        onOpenChange={setClearOpen}
-        title="Clear all notifications?"
-        description="Removes every item from the owner inbox."
-        confirmLabel="Clear all"
-        tone="danger"
-        onConfirm={() => {
-          clearAll();
-          toast.success('Notifications cleared');
-        }}
-      />
-    </div>
-  );
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {Link} from 'react-router';
+import {MoreHorizontal,Search} from 'lucide-react';
+import {useAuth} from '../../contexts/AuthContext';
+import {activeLocale,useCerigaTranslation} from '../../i18n/i18n';
+import {Sheet,SheetContent,SheetTitle,SheetDescription} from '../../components/ui/sheet';
+import {Switch} from '../../components/ui/switch';
+import {ConfirmDialog} from '../../components/ConfirmDialog';
+import {getSupabase} from '../../lib/supabaseClient';
+import {loadAdminNotifications,saveAdminNotificationPreferences,notificationCategories,type AdminNotification,type NotificationWorkspace,type NotificationPreferences} from '../../lib/adminNotifications';
+import './superadmin-notifications.css';
+const date=(iso:string)=>new Date(iso).toLocaleString(activeLocale(),{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+/** Figma shows recent rows as '12 min ago' / '2 hours ago' / 'Yesterday'; older rows keep the date. Full date stays in the tooltip. */
+const upperFirst=(value:string)=>value.charAt(0).toLocaleUpperCase(activeLocale())+value.slice(1);
+export function relativeTime(iso:string,now=new Date()){return upperFirst(relativeText(iso,now));}
+function relativeText(iso:string,now:Date){const d=new Date(iso),minutes=Math.round((now.getTime()-d.getTime())/60000);const rtf=new Intl.RelativeTimeFormat(activeLocale(),{numeric:'auto',style:'short'});if(minutes<60&&minutes>=0)return rtf.format(-minutes,'minute');const start=(x:Date)=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(),days=Math.round((start(now)-start(d))/86400000);if(days===0)return rtf.format(-Math.floor(minutes/60),'hour');if(days===1)return rtf.format(-1,'day');return d.toLocaleDateString(activeLocale(),{day:'numeric',month:'short',year:d.getFullYear()===now.getFullYear()?undefined:'numeric'});}
+function dateGroup(iso:string){const d=new Date(iso),now=new Date(),yesterday=new Date();yesterday.setDate(now.getDate()-1);return d.toDateString()===now.toDateString()?'today':d.toDateString()===yesterday.toDateString()?'yesterday':d.toLocaleDateString(activeLocale(),{day:'numeric',month:'long',year:'numeric'});}
+export function SuperAdminNotificationsPage(){
+ const {t,label}=useCerigaTranslation();const {user}=useAuth();
+ const text=(key:string)=>t(('adminNotifications.'+key) as Parameters<typeof t>[0]);
+ const [view,setView]=useState('all'),[search,setSearch]=useState(''),[category,setCategory]=useState('all'),[sort,setSort]=useState('newest'),[limit,setLimit]=useState(50);
+ const [data,setData]=useState<NotificationWorkspace|null>(null),[draft,setDraft]=useState<NotificationPreferences|null>(null),[selected,setSelected]=useState<AdminNotification|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[clearOpen,setClearOpen]=useState(false);
+ const lock=useRef(false),generation=useRef(0);const account=user?.id;
+ const refresh=useCallback(async()=>{const token=++generation.current;try{const next=await loadAdminNotifications(limit,sort,view==='preferences'?'all':view,category,search.trim().slice(0,200));if(token!==generation.current)return;setData(next);setSelected(previous=>previous?next.items.find(item=>item.id===previous.id)||null:null);setError('');}catch(e){if(token===generation.current)setError(e instanceof Error?e.message:'Could not load notifications');}finally{if(token===generation.current)setLoading(false);}},[account,limit,sort,view,category,search]);
+ useEffect(()=>{setDraft(null);setSelected(null);setView('all');setSaved(false);},[account]);
+ useEffect(()=>{setData(null);setSelected(null);setLoading(true);setError('');void refresh();return()=>{generation.current++;};},[refresh]);
+ useEffect(()=>{const update=()=>{if(document.visibilityState==='visible'&&!lock.current)void refresh();};const timer=setInterval(update,30000);window.addEventListener('focus',update);window.addEventListener('ceriga-portal-notifications-updated',update);return()=>{clearInterval(timer);window.removeEventListener('focus',update);window.removeEventListener('ceriga-portal-notifications-updated',update);};},[refresh]);
+ const run=async(action:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');setSaved(false);try{await action();await refresh();window.dispatchEvent(new Event('ceriga-portal-notifications-updated'));}catch(e){setError(e instanceof Error?e.message:'Could not update notifications');}finally{lock.current=false;setBusy(false);}};
+ const markRead=async(id?:string)=>{let query=getSupabase().from('portal_notifications').update({read:true}).eq('audience','superadmin');if(id)query=query.eq('id',id);else query=query.eq('read',false);const result=await query;if(result.error)throw new Error(result.error.message);if(selected&&(!id||selected.id===id))setSelected({...selected,read:true});};
+ const remove=async(id:string|null)=>{const result=await getSupabase().rpc('dismiss_portal_notifications',{p_audience:'superadmin',p_id:id});if(result.error)throw new Error(result.error.message);if(id&&result.data!==1)throw new Error('Notification was not removed');setSelected(null);};
+ const rows=(data?.items||[]).filter(n=>(view!=='unread'||!n.read)&&(view!=='action'||!!n.action)&&(category==='all'||n.category===category)&&[n.title,n.body,text(n.category)].join(' ').toLocaleLowerCase(activeLocale()).includes(search.trim().toLocaleLowerCase(activeLocale())));
+ const groups=[...new Set(rows.map(n=>dateGroup(n.at)))];
+ const actionLabel=(n:AdminNotification)=>text(n.action||(n.category==='shipping'?'trackShipment':n.category==='messages'?'openMessage':n.category==='tasks'?'openTask':'viewOrder'));
+ const dirty=!!draft&&JSON.stringify(draft)!==JSON.stringify(data?.preferences);
+ return <div className="sa-page admin-notifications" aria-busy={loading}>
+  <p className="sa-crumb">{text('communications')} / {t('nav.notifications')}</p>
+  <header className="sa-page-head"><div><h1>{t('nav.notifications')}</h1><p className="sa-page-sub">{text('subtitle')}</p></div><button className="nt-control" type="button" onClick={()=>{setDraft(data?.preferences||null);setSaved(false);setView('preferences');}} disabled={!data||busy}>{text('preferences')}</button></header>
+  {error&&<div className="nt-error" role="alert"><span>{label(error)}</span><button type="button" disabled={busy} onClick={()=>void refresh()}>{t('common.retry')}</button></div>}
+  {view==='preferences'?<section className="nt-preferences nt-panel"><header><h2>{text('preferenceTitle')}</h2><p>{text('preferenceHelp')}</p></header>
+   {draft&&<><div className="nt-preference-head"><span>{text('category')}</span><span>{text('inApp')}</span><span>{text('email')}</span></div>{notificationCategories.map(k=><div className="nt-preference-row" key={k}><span>{text(k)}</span><Switch aria-label={`${text(k)} · ${text('inApp')}`} checked={draft[k].inApp} disabled={busy} onCheckedChange={v=>{setSaved(false);setDraft(d=>d?{...d,[k]:{...d[k],inApp:v}}:d);}}/><Switch aria-label={`${text(k)} · ${text('email')}`} checked={draft[k].email} disabled={!data?.emailAvailable||busy} onCheckedChange={v=>{setSaved(false);setDraft(d=>d?{...d,[k]:{...d[k],email:v}}:d);}}/></div>)}
+   <p className="nt-note">{text('emailUnavailable')}</p><p className="nt-note">{text('taskReminderHelp')}</p><footer className="nt-preference-actions"><button className="nt-control" type="button" onClick={()=>{setView('all');setDraft(null);}} disabled={busy}>{t('common.cancel')}</button><span role="status">{saved?text('saved'):''}</span><button className="nt-control nt-accent" type="button" disabled={busy||loading||!dirty} onClick={()=>void run(async()=>{const value=await saveAdminNotificationPreferences(draft);setDraft(value);setSaved(true);})}>{busy?t('common.saving'):text('savePreferences')}</button></footer></>}
+  </section>:<>
+   <nav className="sa-tabs nt-view-tabs" aria-label={text('views')}>{['all','unread','action'].map(key=><button type="button" className="sa-tab" key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{text(key)}{key!=='all'&&<span> · {key==='unread'?data?.unread??'—':data?.actionCount??'—'}</span>}</button>)}</nav>
+   <section className="nt-panel nt-inbox"><div className="nt-filterbar"><label><Search size={14} aria-hidden="true"/><input type="search" maxLength={200} value={search} onChange={e=>setSearch(e.target.value)} aria-label={text('search')} placeholder={text('search')}/></label><select value={category} aria-label={text('category')} onChange={e=>setCategory(e.target.value)}><option value="all">{text('allCategories')}</option>{notificationCategories.map(k=><option key={k} value={k}>{text(k)}</option>)}</select><select aria-label={text('sort')} value={sort} onChange={e=>setSort(e.target.value)}><option value="newest">{text('newest')}</option><option value="oldest">{text('oldest')}</option></select><button className="nt-control nt-mark-all" type="button" disabled={busy||!data?.unread} onClick={()=>void run(()=>markRead())}>{text('markAll')}</button><details className="nt-menu"><summary aria-label={text('more')}><MoreHorizontal size={17}/></summary><div><button type="button" disabled={busy} onClick={()=>void refresh()}>{text('refresh')}</button><button type="button" disabled={busy||!data?.total} onClick={()=>setClearOpen(true)}>{text('clearInbox')}</button></div></details></div>
+   {loading?<div className="nt-empty" role="status">{t('notifications.loading')}</div>:!data?<div className="nt-empty"><p>{text('unavailable')}</p></div>:rows.length?<div className="nt-timeline">{groups.map(g=><section key={g}><h2>{g==='today'||g==='yesterday'?text(g):g}</h2><ul>{rows.filter(n=>dateGroup(n.at)===g).map(n=><li key={n.id} className={n.read?'nt-read':'nt-unread'}><span className="nt-dot" aria-label={n.read?undefined:text('unread')}/><button type="button" className="nt-open" onClick={()=>setSelected(n)}><strong>{label(n.title)}</strong><span>{label(n.body)}</span></button><div className="nt-row-meta"><span>{text(n.category)}</span><time dateTime={n.at} title={date(n.at)}>{relativeTime(n.at)}</time></div>{n.href&&<Link className={'nt-control nt-destination '+(n.action?'nt-accent':'')} to={n.href}>{actionLabel(n)}</Link>}</li>)}</ul></section>)}</div>:<div className="nt-empty"><h2>{view==='unread'&&!search&&category==='all'?text('caughtUp'):text('noUpdates')}</h2><p>{view==='unread'&&!search&&category==='all'?text('caughtUpHelp'):text('emptyHelp')}</p></div>}
+   {data&&data.total>data.items.length&&<footer className="nt-pagination"><span>{data.items.length} / {data.total}</span><button type="button" className="nt-control" disabled={busy||loading||limit>=1000} onClick={()=>setLimit(n=>Math.min(n+50,1000))}>{text('loadOlder')}</button></footer>}
+   </section>
+  </>}
+  <Sheet open={!!selected} onOpenChange={open=>{if(!open)setSelected(null);}}><SheetContent className="sa-portal nt-detail" side="right">{selected&&<><div className="nt-detail-meta">{text(selected.category)} · {date(selected.at)}</div><SheetTitle>{label(selected.title)}</SheetTitle><SheetDescription>{label(selected.body)}</SheetDescription>{selected.orderId&&<div className="nt-linked-order"><span>{text('linkedOrder')}</span><strong>{selected.orderName||selected.orderId}</strong>{selected.orderStatus&&<p>{label(selected.orderStatus)}</p>}</div>}<div className="nt-detail-actions">{selected.href&&<Link to={selected.href} className={'nt-control '+(selected.action?'nt-accent':'')}>{actionLabel(selected)}</Link>}{!selected.read&&<button type="button" className="nt-control" disabled={busy} onClick={()=>void run(()=>markRead(selected.id))}>{text('markRead')}</button>}</div><details className="nt-menu nt-detail-menu"><summary>{text('more')}</summary><div><button type="button" disabled={busy} onClick={()=>void run(()=>remove(selected.id))}>{t('common.delete')}</button></div></details></>}</SheetContent></Sheet>
+  <ConfirmDialog className="notification-confirmation" open={clearOpen} onOpenChange={setClearOpen} title={text('clearInbox')} description={text('clearHelp')} confirmLabel={text('clearInbox')} tone="danger" onConfirm={()=>void run(()=>remove(null))}/>
+ </div>;
 }

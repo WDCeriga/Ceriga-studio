@@ -1,8 +1,9 @@
+import { toast } from 'sonner';
 import { useState, type FormEvent } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
 import type { OrderQuantityPlan } from '../data/orderQuantities';
-import { createOrderFromSubmit, type OrderDelivery } from '../data/userOrders';
+import { createOrderFromSubmit, type OrderDelivery, type UserOrder } from '../data/userOrders';
 import { useStudioLight } from '../hooks/useStudioLight';
 import { loadPrefs, hasDeliveryAddress } from '../lib/settings';
 import { Link } from 'react-router';
@@ -16,6 +17,9 @@ type FlowState = {
   garmentType?: string;
   orderQuantities?: OrderQuantityPlan;
   notes?: string;
+  /** Frozen design from the Builder (spec summary + full state) and its original artwork files. */
+  specifications?: UserOrder['specifications'];
+  files?: File[];
 } | undefined;
 
 const COUNTRIES: [string, string][] = [['UK', 'United Kingdom'], ['IE', 'Ireland'], ['US', 'United States'], ['CA', 'Canada'], ['AU', 'Australia'], ['EU', 'European Union (other)']];
@@ -49,7 +53,7 @@ export default function Delivery() {
     if (window.history.length > 1) navigate(-1); else navigate('/orders');
   };
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     setTried(true);
     const bad = REQUIRED.some((key) => !String(form[key] ?? '').trim()) || !EMAIL.test(form.email.trim());
@@ -58,7 +62,9 @@ export default function Delivery() {
       return;
     }
     const clean = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])) as OrderDelivery;
-    const order = createOrderFromSubmit({
+    let order;
+    try {
+    order = await createOrderFromSubmit({
       productId: st?.productId,
       productName: st?.productName,
       garmentType: st?.garmentType,
@@ -66,7 +72,16 @@ export default function Delivery() {
       orderQuantities: st?.orderQuantities,
       delivery: clean,
       notes: st?.notes,
+      specifications: st?.specifications,
+      files: st?.files,
+      contactName: `${clean.firstName} ${clean.lastName}`.trim(),
+      contactEmail: clean.email,
+      contactPhone: clean.phone || undefined,
     });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not send your order. Try again.');
+      return;
+    }
     navigate(`/orders/${order.id}`, { replace: true });
   };
 

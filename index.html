@@ -34,6 +34,11 @@
       @keyframes boot-seam { 0% { clip-path: inset(0 100% 0 0); } 66.67%, 80% { clip-path: inset(0 0 0 0); } 97%, 100% { clip-path: inset(0 0 0 100%); } }
       @keyframes boot-bob { 0%, 100% { transform: translateY(-.32em); } 50% { transform: none; } }
       @media (prefers-reduced-motion: reduce) { .boot-word b i { transform: none; animation: none; } .boot-run { display: none; } .boot-seam { clip-path: none; animation: none; } .boot-dot { opacity: 1; transform: none; animation: none; } }
+      html[data-light-portal], html[data-light-portal] body, html[data-light-portal] #root {
+        background-color: #fafafa;
+        color: #171717;
+        color-scheme: light;
+      }
     </style>
     <link rel="preload" href="/fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
     <script>
@@ -42,6 +47,9 @@
         var p = location.pathname;
         if (/^\/(dashboard|projects|create|orders|inbox|settings|support|help|library|artwork|labels|packaging|delivery|studio|builder|drafts|catalog|notifications|purchases|login|signup|onboarding)(\/|$)/.test(p)) document.documentElement.classList.add('app-light');
       })();
+      if (/^\/(superadmin|manufacturer)(\/|$)/.test(location.pathname)) {
+        document.documentElement.setAttribute('data-light-portal', '');
+      }
     </script>
   </head>
 

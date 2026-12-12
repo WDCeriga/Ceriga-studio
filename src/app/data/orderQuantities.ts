@@ -204,11 +204,14 @@ export function planHasAnyQuantity(plan: OrderQuantityPlan): boolean {
   return plan.bulkRuns.some((run) => sumBreakdown(run.bySize) > 0);
 }
 
-export function formatOrderQuantitiesSummary(plan: OrderQuantityPlan): string[] {
+export function formatOrderQuantitiesSummary(
+  plan: OrderQuantityPlan,
+  formatLine?: (line: { kind: 'sample' | 'bulk'; total: number; index: number; target?: number }) => string,
+): string[] {
   const lines: string[] = [];
   const sampleTotal = sumBreakdown(plan.sample.bySize);
   if (sampleTotal > 0) {
-    lines.push(`Sample · ${sampleTotal} unit${sampleTotal === 1 ? '' : 's'}`);
+    lines.push(formatLine ? formatLine({ kind: 'sample', total: sampleTotal, index: 0 }) : `Sample · ${sampleTotal} unit${sampleTotal === 1 ? '' : 's'}`);
   }
   plan.bulkRuns.forEach((run, index) => {
     const total = sumBreakdown(run.bySize);
@@ -217,7 +220,7 @@ export function formatOrderQuantitiesSummary(plan: OrderQuantityPlan): string[] 
       run.targetTotal && run.targetTotal !== total
         ? `Bulk ${index + 1} · ${total} units (quote tier ${run.targetTotal})`
         : `Bulk ${index + 1} · ${total} units`;
-    lines.push(label);
+    lines.push(formatLine ? formatLine({ kind: 'bulk', total, index: index + 1, target: run.targetTotal }) : label);
   });
   if (lines.length === 0) return ['Not set'];
   return lines;

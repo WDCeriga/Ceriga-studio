@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { Minus, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Drawer } from '../brand/Overlay';
-import { createOrderFromSubmit, updateUserOrder, type UserOrder } from '../../data/userOrders';
+import { createOrderFromSubmit, type UserOrder } from '../../data/userOrders';
 import { ORDER_SIZE_KEYS, FABRIC_COLOR_FAMILIES } from '../../data/builderSteps';
 import { distributeQuantity, emptySizeBreakdown, sumBreakdown, type SizeBreakdown } from '../../data/orderQuantities';
 import type { ProjectListItem } from '../../lib/projectsDb';
@@ -37,10 +37,13 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
   const step = (k: (typeof ORDER_SIZE_KEYS)[number], by: number) => setSizes((s) => ({ ...s, [k]: Math.max(0, (s[k] ?? 0) + by) }));
   const setTo = (k: (typeof ORDER_SIZE_KEYS)[number], v: string) => { const n = Math.max(0, Math.floor(Number(v) || 0)); setSizes((s) => ({ ...s, [k]: n })); };
 
-  const submit = () => {
+  const submit = async () => {
     if (total <= 0) return;
     const changedColour = colour.key !== 'same';
-    const created = createOrderFromSubmit({
+    let created;
+    try {
+    created = await createOrderFromSubmit({
+      sourceOrderId: order.id,
       kind: 'production',
       productId: order.productId,
       productName: order.productName,
@@ -52,8 +55,12 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
         sample: { id: 'sample', kind: 'sample', bySize: emptySizeBreakdown() },
         bulkRuns: [{ id: 'bulk-1', kind: 'bulk', targetTotal: total, bySize: sizes }],
       },
+      specifications: { ...sp, ...(changedColour ? { color: colour.hex, colorName: colour.name } : {}) },
     });
-    updateUserOrder(created.id, { reorderOf: order.id, specifications: { ...sp, ...(changedColour ? { color: colour.hex, colorName: colour.name } : {}) } });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not send the reorder. Try again.');
+      return;
+    }
     onOpenChange(false);
     toast.success('Reorder sent for pricing');
     navigate(`/orders/${created.id}`);
