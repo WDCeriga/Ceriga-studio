@@ -18,6 +18,7 @@ import {
   type AdminProfile, type AdminSession, type AuditPage, type IntegrationsOverview, type WorkspaceSettings,
 } from '../../lib/adminSettings';
 import './superadmin-settings.css';
+import { passwordProblem } from '../../lib/passwordRule';
 
 /** Superadmin Settings (Figma "Superadmin · Refined" → Settings · My profile, Security, Notifications, Workspace, Integrations, Audit log).
  *  "Operations" keeps the existing workflow reminder, matching and currency review tools. */
@@ -192,15 +193,16 @@ function Modal({ title, help, busy, error, onClose, onSubmit, submitLabel, disab
   </Dialog>;
 }
 export function PasswordDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [password, setPassword] = useState(''), [confirm, setConfirm] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const problem = password && password.length < 8 ? t('adminSettings.passwordShort') : confirm && confirm !== password ? t('adminSettings.passwordMismatch') : '';
+  const [current, setCurrent] = useState(''), [password, setPassword] = useState(''), [confirm, setConfirm] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const problem = password && passwordProblem(password) ? passwordProblem(password) : confirm && confirm !== password ? t('adminSettings.passwordMismatch') : '';
   async function submit() {
-    if (busy || problem || !password || !confirm) return;
+    if (busy || problem || !current || !password || !confirm) return;
     setBusy(true); setError('');
-    try { const { error: cause } = await getSupabase().auth.updateUser({ password }); if (cause) throw cause; await recordSecurityEvent('change_password').catch(() => undefined); onDone(); }
+    try { const { error: cause } = await getSupabase().auth.updateUser({ password, current_password: current }); if (cause) throw cause; await recordSecurityEvent('change_password').catch(() => undefined); onDone(); }
     catch (cause) { setError(errorText(cause)); setBusy(false); }
   }
-  return <Modal title={t('adminSettings.changePassword')} help={t('adminSettings.passwordHelp')} busy={busy} error={error || problem} onClose={onClose} onSubmit={() => void submit()} submitLabel={t('adminSettings.updatePassword')} disabled={!password || !confirm || !!problem}>
+  return <Modal title={t('adminSettings.changePassword')} help={t('adminSettings.passwordHelp')} busy={busy} error={error || problem} onClose={onClose} onSubmit={() => void submit()} submitLabel={t('adminSettings.updatePassword')} disabled={!current || !password || !confirm || !!problem}>
+    <label className="se-field"><span>{t('adminSettings.currentPassword')}</span><input className="sa-input" type="password" autoComplete="current-password" value={current} disabled={busy} onChange={event => setCurrent(event.target.value)} /></label>
     <label className="se-field"><span>{t('adminSettings.newPassword')}</span><input className="sa-input" type="password" autoComplete="new-password" value={password} disabled={busy} onChange={event => setPassword(event.target.value)} /></label>
     <label className="se-field"><span>{t('adminSettings.confirmPassword')}</span><input className="sa-input" type="password" autoComplete="new-password" value={confirm} disabled={busy} onChange={event => setConfirm(event.target.value)} /></label>
   </Modal>;

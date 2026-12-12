@@ -9,6 +9,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useLocation } from 'react-router';
 import { isSupabaseConfigured } from '../../lib/supabaseClient';
 import { parseInviteToken, redeemManufacturerInvite } from '../../data/manufacturerInvites';
+import { passwordProblem } from '../../lib/passwordRule';
 
 export function ManufacturerSignup() {
   
@@ -40,7 +41,8 @@ export function ManufacturerSignup() {
     setError('');
     if (!name || !email || !password || !confirmPassword) return setError('Please fill in all fields');
     if (password !== confirmPassword) return setError('Passwords do not match');
-    if (password.length < 8) return setError('Password must be at least 8 characters');
+    const weak = passwordProblem(password);
+    if (weak) return setError(weak);
     if (manufacturerSignup) {
       if (!inviteCode.trim()) return setError('Enter the manufacturer invitation code.');
       const parsed = parseInviteToken(inviteCode.trim());

@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { AuthFrame } from '../components/AuthFrame';
 import { CerigaLoader } from '../components/CerigaLoader';
 import { GoogleAuthButton, googleSignInAvailable } from '../components/GoogleAuthButton';
+import { passwordProblem, PASSWORD_RULE } from '../lib/passwordRule';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -21,7 +22,8 @@ export function Signup() {
     setError('');
     if (!name.trim() || !email.trim() || !password) return setError('Fill in your name, email and a password.');
     if (!EMAIL.test(email.trim())) return setError('Enter a valid email address.');
-    if (password.length < 8) return setError('Use at least 8 characters for your password.');
+    const weak = passwordProblem(password);
+    if (weak) return setError(weak);
     setBusy(true);
     try {
       await signup(email.trim(), password, name.trim());
@@ -52,8 +54,9 @@ export function Signup() {
           <input className="fm-input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@brand.com" />
         </label>
         <label className="fm-field">
-          <span className="fm-label">Password <small>(at least 8 characters)</small></span>
+          <span className="fm-label">Password</span>
           <input className="fm-input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <span className="fm-hint">{PASSWORD_RULE}</span>
         </label>
         <button type="submit" className="cx-btn cx-btn-dark au-submit" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
       </form>

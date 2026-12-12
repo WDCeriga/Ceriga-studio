@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/button';
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { passwordProblem } from '../lib/passwordRule';
 
 /**
  * Handles the Supabase recovery link. Supabase lands the user here with either
@@ -52,7 +53,8 @@ export function ResetPassword() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (password.length < 8) return setError('Password must be at least 8 characters');
+    const weak = passwordProblem(password);
+    if (weak) return setError(weak);
     if (password !== confirm) return setError('Passwords do not match');
     if (!isSupabaseConfigured) return setError('Database not configured');
     setSaving(true);
