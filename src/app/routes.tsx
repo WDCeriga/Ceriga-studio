@@ -4,6 +4,7 @@ import { PageLoadingFallback } from "./components/PageLoadingFallback";
 import { BuilderLoadingFallback } from "./components/builder/BuilderLoadingFallback";
 import { NotFound } from "./pages/NotFound";
 import { SidebarLayout } from "./components/SidebarLayout";
+import { useAuth } from "./contexts/AuthContext";
 
 /** Old paths keep working: they forward to the new address with the query string intact. */
 /** Artwork Studio's own address. The studio runs in the Builder's Asset Workspace, without the garment. */
@@ -34,6 +35,16 @@ function RedirectPreserveSearch({ to }: { to: string }) {
   return <Navigate to={`${to}${location.search}${location.hash}`} replace />;
 }
 
+/** No public landing pages for now: signed-out visitors go to log in, signed-in people to their own area. */
+function StartPage() {
+  const { authReady, isAuthenticated, user } = useAuth();
+  if (!authReady) return <PageLoadingFallback />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (user?.role === 'manufacturer') return <Navigate to="/manufacturer" replace />;
+  if (user?.role === 'worker') return <Navigate to="/worker" replace />;
+  return <Navigate to="/dashboard" replace />;
+}
+
 function LegacyPriceReviewRedirect() {
   const { search, hash, state } = useLocation();
   const params = new URLSearchParams(search);
@@ -54,29 +65,16 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
   ...(import.meta.env.DEV ? [{ path: '/dev/builder-primitives', lazy: async () => ({ Component: (await import('./pages/dev/BuilderPrimitives')).BuilderPrimitives }) }] : []),
   {
     path: "/",
-    HydrateFallback: PageLoadingFallback,
-    lazy: async () => ({ Component: (await import("./pages/Home")).Home }),
+    Component: StartPage,
   },
   {
     path: "/s/:token",
     HydrateFallback: PageLoadingFallback,
     lazy: async () => ({ Component: (await import("./pages/SharedView")).SharedView }),
   },
-  {
-    path: "/features",
-    HydrateFallback: PageLoadingFallback,
-    lazy: async () => ({ Component: (await import("./pages/Features")).Features }),
-  },
-  {
-    path: "/how-it-works",
-    HydrateFallback: PageLoadingFallback,
-    lazy: async () => ({ Component: (await import("./pages/HowItWorks")).HowItWorks }),
-  },
-  {
-    path: "/pricing",
-    HydrateFallback: PageLoadingFallback,
-    lazy: async () => ({ Component: (await import("./pages/PricingPage")).PricingPage }),
-  },
+  { path: "/features", element: <Navigate to="/" replace /> },
+  { path: "/how-it-works", element: <Navigate to="/" replace /> },
+  { path: "/pricing", element: <Navigate to="/" replace /> },
   {
     path: "/onboarding",
     HydrateFallback: PageLoadingFallback,

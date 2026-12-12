@@ -403,12 +403,6 @@ export function SuperAdminPricing() {
       <div className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_a618c9153a49d6fd")}</h2>
-          <Link
-            to="/pricing"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[11px] font-medium text-[#CC2D24] hover:underline"
-          >{cerigaTranslate("interface.text_128b5e974cd504e6")}</Link>
         </div>
         <div className="mt-5 overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
