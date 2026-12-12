@@ -39,7 +39,7 @@ export function Login() {
       if (!manufacturerLogin) {
         let isSuper = false;
         try { isSuper = canAccessSuperadminLocalPreview(email) || (isSupabaseConfigured && await fetchIsSuperadmin()); } catch { /* not staff */ }
-        if (isSuper) { navigate(redirectTo || '/superadmin'); return; }
+        if (isSuper) { navigate(redirectTo?.startsWith('/superadmin') ? redirectTo : '/superadmin'); return; }
       }
       if (isSupabaseConfigured) {
         const worker = await workerRpc('platform_worker_context').catch(() => null) as { status?: string } | null;
