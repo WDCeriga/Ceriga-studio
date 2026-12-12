@@ -35,7 +35,7 @@ function resolveFigmaAssets(): Plugin {
 export default defineConfig({
   // Expose Vercel Supabase integration public keys (NEXT_PUBLIC_*) to the client.
   // Do NOT add bare "SUPABASE_" — that would leak SERVICE_ROLE_KEY into the browser.
-  envPrefix: ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_GOOGLE_CLIENT_ID', 'VITE_DEV_SUPERADMIN_PREVIEW', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'],
+  envPrefix: ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_GOOGLE_CLIENT_ID', 'VITE_TOOLS_URL', 'VITE_DEV_SUPERADMIN_PREVIEW', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'],
   server: {
     // Python reads its source on each upload. Temporary processing files and
     // bytecode must not reload the browser and cancel a paid in-flight request.

@@ -10,6 +10,7 @@ import { mirroredSleeveEdits, reconstructSleeve, sleeveCuffPreview, sleeveFromDr
 import { SleeveReconstructionEditor } from './SleeveReconstructionEditor';
 import { collarEditGeometry, type CollarManualEdits } from '../../data/customCollarEditing';
 import { friendlyError } from '../../lib/friendlyError';
+import { toolsFetch } from '../../lib/toolsApi';
 
 interface Props {
   registrationSources?:CustomRegistrationSources;
@@ -130,7 +131,7 @@ export function CustomAssetUpload(props: Props) {
   const discardIsolation = () => {
     const token = isolationToken.current;
     isolationToken.current = undefined;
-    if (token) void fetch('/api/custom-assets', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isolationToken: token }) }).catch(() => {});
+    if (token) void toolsFetch('/api/custom-assets', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isolationToken: token }) }).catch(() => {});
   };
   const cancel = () => {
     fileReader.current?.abort();
@@ -178,7 +179,7 @@ export function CustomAssetUpload(props: Props) {
     try {
       const processSide = async (requestedSide: 'left' | 'right') => {
       const targetMasks=props.registrationSources&&category!=='pocket'?await customTargetMasks(props.registrationSources):undefined;
-      const response = await fetch('/api/custom-assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+      const response = await toolsFetch('/api/custom-assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({ targetMasks, image: image.split(',')[1], requestId, ...(confirmIsolation && proposal ? { isolationToken: proposal.isolationToken, confirmIsolation: true, isolationGuidance: isolation?.guidance } : {}), category, contextCategory: props.category, ...(category === 'pocket' ? { detailType } : {}), source, side: requestedSide, ...(category === 'sleeve' ? { selectionMode: side, sleeveMode: props.registrationSources ? 'target-registration-v1' : 'reconstruction-v1' } : {}), crop, garmentType: props.garmentType, fit: props.fit, view: props.view }) });
       if (!response.body) throw new Error('No processing response. Check the local server.');
       const reader = response.body.getReader();

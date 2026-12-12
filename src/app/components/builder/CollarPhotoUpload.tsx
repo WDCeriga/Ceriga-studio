@@ -3,6 +3,7 @@ import { Loader2, Upload } from 'lucide-react';
 import { Label } from '../ui/label';
 import { cn } from '../ui/utils';
 import { friendlyError } from '../../lib/friendlyError';
+import { toolsFetch } from '../../lib/toolsApi';
 
 export interface CustomCollarResult {
   neckSvg: string;
@@ -35,7 +36,7 @@ async function traceCollarFromPhoto(
     reader.readAsDataURL(file);
   });
 
-  const response = await fetch('/api/collar-from-photo', {
+  const response = await toolsFetch('/api/collar-from-photo', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ imageBase64, fileName: file.name }),

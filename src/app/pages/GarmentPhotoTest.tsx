@@ -30,6 +30,7 @@ import { cn } from '../components/ui/utils';
 import jortsReference from '../../assets/studio-jorts/reference.jpg';
 import jortsMockup from '../../assets/studio-jorts/mockup.json';
 import { friendlyError } from '../lib/friendlyError';
+import { toolsFetch } from '../lib/toolsApi';
 
 interface GarmentPart {
   id: string;
@@ -97,7 +98,7 @@ async function traceGarment(
   file: File,
   onProgress: (label: string) => void,
 ): Promise<GarmentTraceResult> {
-  const response = await fetch('/api/garment-from-photo', {
+  const response = await toolsFetch('/api/garment-from-photo', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ imageBase64: await fileToBase64(file), fileName: file.name }),

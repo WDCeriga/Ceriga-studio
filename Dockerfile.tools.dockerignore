@@ -1,0 +1,10 @@
+*
+!server/tools/**
+!scripts/build-tools-server.mjs
+!scripts/collar/**
+scripts/collar/__pycache__
+scripts/collar/**/*.pyc
+scripts/collar/**/*.html
+scripts/collar/**/*.css
+!src/assets/studio-tshirt/**
+src/assets/studio-tshirt/**/*.png

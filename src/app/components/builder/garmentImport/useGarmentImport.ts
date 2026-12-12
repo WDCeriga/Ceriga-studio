@@ -4,6 +4,7 @@ import { constructionRegionsForView, isConstructionInk } from '../../../data/imp
 import { markEstimatedBack } from '../../../data/importedGarmentBack';
 import { readGarmentImage } from '../ImportedGarmentTraceReview';
 import { friendlyError } from '../../../lib/friendlyError';
+import { toolsFetch } from '../../../lib/toolsApi';
 
 export function validateImportedResult(value: ImportedGarment) {
   if (value.source !== 'azure-garment-reconstruction-v1' || !value.manifest?.garmentType ||
@@ -95,7 +96,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
     const controller = new AbortController(); request.current = controller;
     setBusy(true); setError(''); setProgress('Finding the parts');
     try {
-      let result = await readStream(await fetch('/api/garment-construction-regions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      let result = await readStream(await toolsFetch('/api/garment-construction-regions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ garment: before, requestedView: view }), signal: controller.signal }), setProgress, 'Part finder unavailable');
       if (!result || !constructionRegionsForView(result, view)?.regions.length) throw new Error('No parts came back.');
       if (controller.signal.aborted) return;
@@ -131,12 +132,12 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
       if (controller.signal.aborted) return;
       const processImage = async (imageBase64: string, inputType: ImportedInputType | 'estimated-back', requestedView: 'front' | 'back') => {
         const progress = (label: string) => report(requestedView, label);
-        const traced = await readStream(await fetch('/api/garment-reconstruction', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        const traced = await readStream(await toolsFetch('/api/garment-reconstruction', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ imageBase64, inputType, requestedView }), signal: controller.signal }), progress, 'Garment reader unavailable');
         if (!traced) throw new Error('The garment could not be read. Try another image.');
         try {
           progress('Finding the parts');
-          const routed = await readStream(await fetch('/api/garment-construction-regions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          const routed = await readStream(await toolsFetch('/api/garment-construction-regions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ garment: traced, requestedView }), signal: controller.signal }), progress, 'Part finder unavailable');
           if (!routed) throw new Error('No parts came back.');
           const originalInk = traced.parts.filter(part => part.view === requestedView && isConstructionInk(part));

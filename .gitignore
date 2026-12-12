@@ -46,3 +46,6 @@ Thumbs.db
 # Local scratch screenshots, logs and exports
 .tmp-*
 output/
+
+dist-tools/
+supabase/.temp/

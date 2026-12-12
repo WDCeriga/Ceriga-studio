@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import type { ImportedInputDetection, ImportedInputType, ImportedTracePreview } from '../../data/importedGarment';
 import { friendlyError } from '../../lib/friendlyError';
+import { toolsFetch } from '../../lib/toolsApi';
 
 export function readGarmentImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -28,7 +29,7 @@ export function useGarmentInputType(file: File | null) {
         if (file.size > 12 * 1024 * 1024 || !/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Choose a PNG, JPEG or WebP under 12 MB.');
         const imageBase64 = await readGarmentImage(file);
         if (controller.signal.aborted) return;
-        const response = await fetch('/api/garment-input-type', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        const response = await toolsFetch('/api/garment-input-type', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ imageBase64 }), signal: controller.signal });
         if (!response.ok) throw new Error('Automatic detection unavailable. Choose an input type explicitly.');
         const detected = await response.json() as ImportedInputDetection;

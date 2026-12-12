@@ -1,0 +1,22 @@
+import { getSupabase, isSupabaseConfigured } from './supabaseClient';
+
+/**
+ * The photo tools (garment import, custom part upload) run Python. While developing, the Vite dev server answers
+ * /api/...; on the live site VITE_TOOLS_URL points at the Ceriga tools server (server/tools), which needs the
+ * signed-in session.
+ */
+const base = ((import.meta.env.VITE_TOOLS_URL as string | undefined) ?? '').trim().replace(/\/+$/, '');
+
+export async function toolsFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  if (!base) {
+    // The live site has no Python: without the tools server these tools cannot run.
+    if (import.meta.env.PROD) throw new Error('Photo tools are not switched on for this site yet.');
+    return fetch(path, init);
+  }
+  const headers = new Headers(init.headers);
+  if (isSupabaseConfigured) {
+    const { data } = await getSupabase().auth.getSession();
+    if (data.session) headers.set('Authorization', `Bearer ${data.session.access_token}`);
+  }
+  return fetch(base + path, { ...init, headers });
+}
