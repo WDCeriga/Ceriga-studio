@@ -7,22 +7,26 @@ The server mounts the same handlers the Vite dev server uses (`scripts/collar/ga
 `scripts/collar/custom-asset-plugin.ts`). It refuses requests from other sites (`TOOLS_ALLOWED_ORIGINS`) and from
 anyone without a signed-in Supabase session.
 
-## Host it (Railway)
+## Host it (Google Cloud Run)
 
-1. railway.com → sign in with GitHub → New Project → Deploy from GitHub repo → `WDCeriga/Ceriga-studio`.
-   `railway.json` makes it build `Dockerfile.tools`.
-2. Variables:
-   - `SUPABASE_URL` = `https://yzpahvwywvalegsztnif.supabase.co`
-   - `SUPABASE_ANON_KEY` = the anon (public) key
-   - `OPENAI_API_KEY` = the OpenAI key
-   - `TOOLS_ALLOWED_ORIGINS` = the site addresses, comma separated, `*` allowed in a host name,
-     e.g. `https://ceriga.com,https://*.vercel.app`
-3. Settings → Networking → Generate Domain.
-4. In Vercel add `VITE_TOOLS_URL` = that address (no trailing slash) and redeploy.
+Cloud Run → Deploy container → "Continuously deploy from a repository" → Cloud Build, GitHub
+`WDCeriga/Ceriga-studio`, branch `codex/connect-supabase` (later `main`), build type Dockerfile,
+source location `/Dockerfile.tools`.
 
-Check: `https://<address>/health` answers `{"ok":true}`.
+- Region `us-east4` (next to Supabase in us-east-1), allow unauthenticated invocations (the server checks sign-in itself)
+- Container port 8080, memory 2 GiB, 2 CPU, request timeout 3600 s, maximum concurrent requests 2,
+  minimum instances 0, maximum instances 5, session affinity on (the sleeve tool's confirm step must reach the same copy)
+- Variables:
+  - `SUPABASE_URL` = `https://yzpahvwywvalegsztnif.supabase.co`
+  - `SUPABASE_ANON_KEY` = the anon (public) key
+  - `OPENAI_API_KEY` = the OpenAI key (better: a Secret Manager secret)
+  - `TOOLS_ALLOWED_ORIGINS` = the site addresses, comma separated, `*` allowed in a host name,
+    e.g. `https://ceriga.com,https://*.vercel.app`
+- Then add `VITE_TOOLS_URL` = the service URL (no trailing slash) in Vercel and redeploy.
 
-Give it at least 2 GB of memory: tracing a garment uses OpenCV and SciPy on large images.
+Check: `https://<service URL>/health` answers `{"ok":true}`.
+
+`railway.json` is kept for Railway, which builds the same Dockerfile.
 
 ## Run it locally
 

@@ -1,4 +1,5 @@
 # Ceriga tools server (photo tools). Build from the project folder:  docker build -f Dockerfile.tools -t ceriga-tools .
+# Google Cloud Run builds it from GitHub (Cloud Build trigger, Dockerfile path /Dockerfile.tools). See server/tools/README.md.
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 RUN npm install --no-save --no-package-lock esbuild@0.25.5
@@ -6,6 +7,11 @@ COPY server ./server
 COPY scripts/build-tools-server.mjs ./scripts/
 COPY scripts/collar/garment-vite-plugin.ts scripts/collar/custom-asset-plugin.ts ./scripts/collar/
 RUN node scripts/build-tools-server.mjs
+# Only what the tools read at run time: the Python scripts and the garment SVGs (not the PNG previews or bytecode).
+COPY scripts/collar ./runtime/scripts/collar
+COPY src/assets/studio-tshirt ./runtime/src/assets/studio-tshirt
+RUN find runtime -name '__pycache__' -prune -exec rm -rf {} + \
+  && find runtime \( -name '*.pyc' -o -name '*.png' -o -name '*.html' -o -name '*.css' \) -delete
 
 FROM python:3.12-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends potrace libglib2.0-0 ca-certificates \
@@ -14,8 +20,7 @@ COPY --from=build /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 COPY scripts/collar/requirements.txt ./scripts/collar/requirements.txt
 RUN pip install --no-cache-dir -r scripts/collar/requirements.txt
-COPY scripts/collar ./scripts/collar
-COPY src/assets/studio-tshirt ./src/assets/studio-tshirt
+COPY --from=build /app/runtime ./
 COPY --from=build /app/dist-tools ./dist-tools
 ENV PYTHON=python3 POTRACE=/usr/bin/potrace PYTHONDONTWRITEBYTECODE=1 NODE_ENV=production PORT=8080
 RUN useradd --create-home tools && mkdir -p node_modules/.cache && chown -R tools /app
