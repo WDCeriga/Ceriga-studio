@@ -31,3 +31,13 @@ Known limits: supplier dye class, dye readiness, treatment recipes, coatings and
 ## Placement (updated 2026-12-10)
 
 Fading washes (vintage, mineral, acid/snow, stone, pigment) offer: whole garment, centre, shoulders, hem, sleeves (garments with sleeves only), seams & edges, random patches, chosen panels and a custom painted/shaped area. Centre, shoulder, hem and random presets are positioned on the measured body panel, so hoods, sleeves and straps do not pull them off-centre. Enzyme, garment dye and overdye remain whole-garment.
+
+## Visual appearance review — 12 December 2026
+
+Reference checks: Los Angeles Apparel's [1801 finish comparison](https://losangelesapparel.net/pages/this-is-the-1801) and [mineral-wash product](https://www.losangelesapparel-imprintable.net/product/1801MW/SS-Mineral-Wash-Crew-65oz.html), Comfort Colors' [2026 catalogue](https://online.flippingbook.com/view/1026136313), and Cotton Incorporated's [garment washing bulletin](https://www.cottoninc.com/wp-content/uploads/2017/12/TRI-3005-Garment-Washing-Techniques-for-Cotton-Apparel.pdf). Product photographs and the supplied colour-block thermal are appearance references, not quantified factory recipes.
+
+The shared preview now separates gentle pigment/vintage washdown, broader mineral mottling, broken acid/snow discharge, finer stone abrasion and restrained enzyme biopolishing. Garment dye remains a target colour and overdye remains darkening-only. A wash name alone cannot specify every commercial effect; fibre, original coloration and finishing conditions affect the outcome. Fold shadows and fabric weave must not be baked into pigment-wear marks.
+
+The earlier preview attenuated fading through noise alpha, placement opacity and blend. Whole-garment fade coverage and centre spread were revised; families now have separate deterministic noise profiles, and enzyme lightening is restrained. Native blend/spread/softness/contrast/noise-scale/tone/seed controls are also exposed to the AI. These remain visual controls, not process dosages.
+
+Free renderer validation: `node scripts/ai-eval/verify-wash-appearances.mjs` renders actual SVG pixels with equal controls. It checks visibility, distinct families, enzyme restraint, acid contrast, zero/no-wash identity and non-lightening overdye. It does not certify photorealistic garment drape or reproduction accuracy.

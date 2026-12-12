@@ -112,7 +112,7 @@ export function ArtworkWrapLayer({ elements, side, mask, onSelect, onMove }: { e
   const pieces = useMemo(() => {
     const alpha = maskAlpha(mask.canvas);
     if (!alpha || !outline) return [];
-    return elements.filter(element => (element.side ?? 'front') !== side && !element.hidden && !element.wrapOff && !element.referenceHidden && !element.customAreaOpen && !element.sketchOnly && !element.tracingReference && !element.patternTarget && element.type !== 'distress' && element.type !== 'customArea' && crossesEdge(element, alpha, mask));
+    return elements.filter(element => (element.side ?? 'front') !== side && !element.hidden && !element.wrapOff && !element.referenceHidden && !element.customAreaOpen && !element.sketchOnly && !element.tracingReference && !element.patternTarget && !element.garmentClipPart && element.type !== 'distress' && element.type !== 'customArea' && crossesEdge(element, alpha, mask));
   }, [elements, side, mask, outline]);
   useEffect(() => { if (outline) rememberWrapOutline(location.pathname, side, { outline, width: mask.width, height: mask.height }); }, [outline, side, mask.width, mask.height]);
   if (!outline) return null;

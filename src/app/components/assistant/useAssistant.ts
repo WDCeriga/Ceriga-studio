@@ -1,4 +1,6 @@
+import {beginCanvasEdit,finishCanvasEdit} from './canvasEditFeedback';
 import {toolPayload} from './toolPayload';
+import {updateVisualReview,referenceReviewReply,type VisualReview} from '../../lib/assistant/visualReview';
 import {useAuth} from '../../contexts/AuthContext';
 import {saveAiTrace,markTrace,requestTopics,traceArguments,type AiTrace} from '../../lib/assistant/learning';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -172,12 +174,14 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     if (!state.batchOpen && spec.risk !== 'read') { target.beginBatch(state.request); state.batchOpen = true; }
     setPhase(spec.label);
     const env: ToolEnv = { attachments: attachments.current, brand: brandRef.current, signal, progress: label => setPhase(label), generateImage: request => generateImage(request, signal) };
+    const canvasCue=beginCanvasEdit(actionId,name,args);
     let outcome: ToolOutcome;
     try { outcome = await target.run(name, args, env); }
     catch (error) { outcome = { ok: false, error: error instanceof Error ? error.message : 'The change could not be made.' }; }
     if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
     if (outcome.ok && spec.risk !== 'read') { const area = (name==='edit_surface_artwork'||name==='place_surface_image'||name==='edit_surface_structure'||name==='trace_surface_artwork') ? args.area as 'labels'|'packaging' : spec.builders.find(item => target.scope.includes(item)); if (area) target.reveal?.(name, area); }
     await nextFrame();
+    if(canvasCue)finishCanvasEdit(actionId,outcome.ok,outcome.ok?outcome.data:undefined);
     const preview = outcome.ok ? (outcome.data as { preview?: unknown; name?: unknown } | undefined) : undefined;
     if (typeof preview?.preview === 'string') {
       const src = preview.preview, name = String(preview.name ?? 'Drawn part');
@@ -204,6 +208,8 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     const trace:AiTrace={id:reply.id,version:1,at:new Date().toISOString(),request:requestTopics(text),area:target.builder,tools:[],status:'running'};
     if(/\b(no[,. ]|instead|wrong|meant)\b/i.test(text)){const previous=[...base].reverse().find(message=>message.role==='assistant');if(previous)markTrace(previous.id,'correction',learningOwner);}
     let input = history(list), changed = false;
+    const referenceRequest=files.some(file=>file.kind==='image')||attachments.current.some(file=>file.kind==='image')&&/\b(reference|recreat\w*|match\w*|same|photo|picture)\b/i.test(text);
+    let visualReview:VisualReview|undefined;
     // Long replies (a full reference recreation can run 60+ tools) would pass the server's item limit and lose all
     // the work. Older finished steps are folded into one short "already done" note; recent steps stay in full.
     let headLength = input.length; let stepStarts: number[] = [];
@@ -243,6 +249,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
         input = [...input, ...output];
         for (const call of calls) {
           const outcome = await runTool(target, reply.id, call.name, call.arguments, controller.signal, state);
+          visualReview=updateVisualReview(visualReview,call.name,outcome.ok,outcome.ok?outcome.data:undefined,TOOL_BY_NAME.get(call.name)?.risk!=='read');
           if (outcome.ok && TOOL_BY_NAME.get(call.name)?.risk !== 'read') changed = true;
           let parsed:Record<string,unknown>={};try{parsed=JSON.parse(call.arguments)}catch{}
           trace.tools.push({name:call.name,arguments:traceArguments(parsed),ok:outcome.ok});
@@ -267,7 +274,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
       }
       const handle = state.batchOpen ? target.commitBatch() : null;
       if (handle && changed) batches.current.set(reply.id, handle);
-      patch(reply.id, message => ({ state: 'done', text: message.text.trim() || (changed ? 'Done.' : ''), ...(handle && changed ? { batch: 'applied' as const } : {}) }));
+      patch(reply.id, message => ({ state: 'done', text: changed&&referenceRequest?referenceReviewReply(message.text.trim()||'Changes applied.',visualReview):message.text.trim() || (changed ? 'Done.' : ''), ...(handle && changed ? { batch: 'applied' as const } : {}) }));
     } catch (error) {
       const stopped = (error as Error)?.name === 'AbortError';
       // A failure partway through keeps what was already applied (one Undo still reverses it all);

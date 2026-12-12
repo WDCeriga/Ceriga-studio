@@ -1,3 +1,4 @@
+import {exportTestDraft} from './export-test-draft.mjs';
 // Live Ceriga AI run (real model, costs API credit): recreate a reference hoodie across the whole Builder.
 // Usage: CERIGA_TEST_ORIGIN=http://127.0.0.1:5180 node scripts/ai-eval/live-reference-hoodie.mjs [photo.jpg]
 // Records every tool call the model makes, then reads back the finished design (state, panels) through a
@@ -110,6 +111,7 @@ try{
  await page.getByRole('textbox',{name:'Message Ceriga AI'}).fill('Read back the design.');
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await page.getByText('Read-back completed.',{exact:true}).waitFor({timeout:240000});
+ if(process.env.CERIGA_EVAL_STUDY_ID)await exportTestDraft(page,process.env.CERIGA_EVAL_STUDY_ID,process.env.CERIGA_EVAL_STUDY_NAME??'Development reference test');
  await writeFile(`${out}/state.json`,JSON.stringify(readResults.get('state'),null,2));
  await writeFile(`${out}/panels.json`,JSON.stringify(readResults.get('panels'),null,2));
  const counts={};for(const t of trace)counts[t.name]=(counts[t.name]??0)+1;

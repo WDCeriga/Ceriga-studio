@@ -8,6 +8,11 @@ export type HemEdgeMark={at:number;radius:number;depth:number;fray:number;seed:n
 export type HemEdgeBrushSettings={region:string;mode:'paint'|'restore';size:number;depth:number;fray:number};
 export type HemEdgeFrame={ux:number;uy:number;nx:number;ny:number;left:number;right:number;top:number;bottom:number};
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
+export function hemWearColour(layerId:string,colours:Partial<Record<string,string>>|undefined,body:string){
+ const region=layerId.replace(/^edgeWear(?:Fray|Knit)-/,'');
+ const parent=region==='trouserCuffRight'?'trouserLegRight':region.startsWith('sleeveHem')?region.replace('sleeveHem','sleeve'):region.startsWith('underlayerHem')?region.replace('underlayerHem','underSleeve'):'base';
+ return colours?.[region]??colours?.[parent]??body;
+}
 export function hemEdgeFrame(shape:MultiPolygon):HemEdgeFrame|null {
  const ps=shape.flat(2);if(ps.length<4)return null;
  const xs=ps.map(p=>p[0]),ys=ps.map(p=>p[1]);
@@ -72,15 +77,24 @@ export function hemEdgeCuts(frame:HemEdgeFrame,marks:HemEdgeMark[],shape?:MultiP
   for(const ring of contours??[])for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];if((a.t>t)===(b.t>t))continue;hits.push(a.n+(t-a.t)*(b.n-a.n)/(b.t-a.t));}
   return hits.length?{bottom:Math.max(...hits),top:Math.max(frame.top,Math.min(...hits))}:{bottom:frame.bottom,top:frame.top};
  };
- const cuts:MultiPolygon=[],fibres:string[]=[];
+ const cuts:MultiPolygon=[],fibres:string[]=[],remnants:string[]=[];
  for(const mark of marks){
   let seed=mark.seed>>>0;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
   const c=frame.left+clamp(mark.at,0,1)*width,r=clamp(mark.radius,.005,.3)*width,d=clamp(mark.depth,.01,.75)*height;
   const edge:Pair[]=Array.from({length:13},(_,i)=>{const t=c-r+2*r*i/12,falloff=Math.sin(Math.PI*i/12),local=edgeAt(t),depth=Math.min(d,(local.bottom-local.top)*clamp(mark.depth,.01,.75));return world(t,local.bottom-depth*falloff*(.62+rand()*.38))});
   const ring=[world(c-r,frame.bottom+height+20),...edge,world(c+r,frame.bottom+height+20),world(c-r,frame.bottom+height+20)];cuts.push([ring]);
-  for(let i=1;i<12;i+=2){if(rand()*100>mark.fray)continue;const p=edge[i],len=height*(.06+rand()*.16);fibres.push(`M${p[0]},${p[1]}l${frame.nx*len+(rand()-.5)*3},${frame.ny*len}`)}
+  for(let i=1;i<12;i+=2){if(rand()*100>mark.fray)continue;const p=edge[i],len=height*(.06+rand()*.16)*(1+Math.max(0,mark.fray-65)/12),bend=(rand()-.5)*len*.6;fibres.push(`M${p[0]},${p[1]}q${frame.nx*len*.5+frame.ux*bend},${frame.ny*len*.5+frame.uy*bend} ${frame.nx*len},${frame.ny*len}`)}
+  // Heavy fraying leaves dyed knit strips, not just a neat scalloped cut-out.
+  // Keep the strips attached to the torn edge and inside the owning material layer,
+  // so recolouring the garment recolours the loose remnants as well.
+  if(mark.fray>75)for(const i of [2,10]){
+   const p=edge[i],length=height*(.55+rand()*.75)+r*.35,bend=(i===2?1:-1)*length*(.2+rand()*.25),thickness=Math.max(2,Math.min(10,r*.20));
+   const tip=[p[0]+frame.nx*length+frame.ux*bend,p[1]+frame.ny*length+frame.uy*bend];
+   const control=[p[0]+frame.nx*length*.55-frame.ux*bend*.6,p[1]+frame.ny*length*.55-frame.uy*bend*.6];
+   remnants.push(`M${p[0]-frame.ux*thickness},${p[1]-frame.uy*thickness} Q${control[0]},${control[1]} ${tip[0]},${tip[1]} L${tip[0]+frame.ux*thickness*.5},${tip[1]+frame.uy*thickness*.5} Q${control[0]+frame.ux*thickness},${control[1]+frame.uy*thickness} ${p[0]+frame.ux*thickness},${p[1]+frame.uy*thickness}Z`);
+  }
  }
- return {cuts,fibres};
+ return {cuts,fibres,remnants};
 }
 const cache=new Map<string,ResolvedGarmentLayer[]>();
 /** Cut real fabric geometry and its ink; never paint a white fake tear over the band. */
@@ -92,7 +106,7 @@ export function withHemEdgeWear(layers:ResolvedGarmentLayer[],styles?:TshirtHemS
  for(const [region,settings] of regions){
   const target=hemEdgeTarget(next,region,settings);if(!target)continue;
   const {layer:hem,shape,frame}=target;
-  const {cuts,fibres}=hemEdgeCuts(frame,settings.edgeWear!,shape);if(!cuts.length)continue;
+  const {cuts,fibres,remnants}=hemEdgeCuts(frame,settings.edgeWear!,shape);if(!cuts.length)continue;
   const parentId=region==='trouserCuffRight'?'trouserLegRight':region.startsWith('sleeveHem')?region.replace('sleeveHem','sleeve'):region.startsWith('underlayerHem')?region.replace('underlayerHem','underSleeve'):'base';
   const d=shoulderGeometryPath(cuts),maskId='edge-wear-'+region;
   const mask=`<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="-2048" y="-2048" width="6144" height="6144"><rect x="-2048" y="-2048" width="6144" height="6144" fill="white"/><path d="${d}" fill="black"/></mask></defs>`;
@@ -107,7 +121,8 @@ export function withHemEdgeWear(layers:ResolvedGarmentLayer[],styles?:TshirtHemS
      if(node.closest('defs,[data-ink-preserve],[data-fixed-ink],[data-hem-fray]')||inheritedSvgFill(node)==='none')continue;
      node.remove();
     }
-    const material=`<path data-hem-edge-material="true" fill="#000000" fill-rule="evenodd" d="${shoulderGeometryPath(polygonClipping.difference(materialShape,cuts))}"/>`;
+    const ownsRemnants=layer.id===hem.id&&hem.kind==='solid'||layer.id===parentId&&hem.kind!=='solid';
+    const material=`<path data-hem-edge-material="true" fill="#000000" fill-rule="evenodd" d="${shoulderGeometryPath(polygonClipping.difference(materialShape,cuts))}"/>`+(ownsRemnants&&remnants.length?`<path data-hem-loose-knit="true" fill="#000000" d="${remnants.join(' ')}"/>`:'');
     if(layer.id===hem.id){root.setAttribute('data-hem-edge-frame',JSON.stringify(frame));root.setAttribute('data-hem-edge-region',region);}
     // Keep material in the canonical transformed group used by native SVG geometry readers.
     // Definitions stay outside it so mask cut paths never inflate the band bounds.
@@ -115,7 +130,8 @@ export function withHemEdgeWear(layers:ResolvedGarmentLayer[],styles?:TshirtHemS
    }else root.innerHTML=mask+`<g mask="url(#${maskId})">${root.innerHTML}</g>`;
    return {...layer,svgRaw:new XMLSerializer().serializeToString(root),panellingClipSvgRaw:undefined};
   });
-  if(fibres.length)next=[...next,{...hem,id:'edgeWearFray-'+region,category:'Hem finish',kind:'detail',assetId:'generated:edge-wear-'+region,zIndex:95,svgRaw:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g data-ink-preserve="true" data-fixed-ink="true" fill="none" stroke-linecap="round"><path d="${fibres.join(' ')}" stroke="#302b23" stroke-width="1.7" opacity=".55"/><path d="${fibres.join(' ')}" stroke="#eee6d4" stroke-width=".7" opacity=".8"/></g></svg>`}];
+  if(remnants.length)next=[...next,{...hem,id:'edgeWearKnit-'+region,category:'Hem finish',kind:'detail',assetId:'generated:edge-knit-'+region,zIndex:96,svgRaw:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g data-ink-preserve="true" data-fixed-ink="true"><path data-hem-loose-knit="true" fill="#000000" d="${remnants.join(' ')}"/></g></svg>`}];
+  if(fibres.length)next=[...next,{...hem,id:'edgeWearFray-'+region,category:'Hem finish',kind:'detail',assetId:'generated:edge-wear-'+region,zIndex:95,svgRaw:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g data-hem-edge-fibres="true" data-ink-preserve="true" data-fixed-ink="true" fill="none" stroke-linecap="round"><path d="${fibres.join(' ')}" stroke="#302b23" stroke-width="1.7" opacity=".55"/><path d="${fibres.join(' ')}" stroke="#eee6d4" stroke-width=".7" opacity=".8"/></g></svg>`}];
  }
  cache.set(key,next);if(cache.size>12)cache.delete(cache.keys().next().value!);return next;
 }

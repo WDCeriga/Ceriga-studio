@@ -8,8 +8,8 @@ import type {GarmentDetail} from '../data/garmentDetails';
 export type PartFrame={x:number;y:number;width:number;height:number};
 export type LayoutSnapshot={key:string;fit:string;frames:Record<string,PartFrame>};
 type Point={x:number;y:number};
-export function garmentLayoutKey(s:{garmentType?:unknown;fit?:unknown;torsoCrop?:unknown;tshirtAssetSelection?:unknown;shoulderConstruction?:unknown;measurements?:unknown;customAssetInstances?:unknown;tshirtHemStyles?:{editing?:{regions?:Record<string,{construction?:unknown;depthCm?:unknown;openingCm?:unknown;finish?:unknown}>}};neckFinish?:unknown}){
- return JSON.stringify([s.garmentType,s.fit,s.torsoCrop??0,s.tshirtAssetSelection,s.shoulderConstruction,s.measurements,s.customAssetInstances,s.neckFinish,Object.entries(s.tshirtHemStyles?.editing?.regions??{}).map(([id,h])=>[id,h.construction,h.depthCm,h.openingCm,h.finish])]);
+export function garmentLayoutKey(s:{garmentType?:unknown;fit?:unknown;visualWidthPercent?:unknown;torsoCrop?:unknown;tshirtAssetSelection?:unknown;shoulderConstruction?:unknown;measurements?:unknown;customAssetInstances?:unknown;tshirtHemStyles?:{editing?:{regions?:Record<string,{construction?:unknown;depthCm?:unknown;openingCm?:unknown;finish?:unknown}>}};neckFinish?:unknown}){
+ return JSON.stringify([s.garmentType,s.fit,s.torsoCrop??0,s.visualWidthPercent??0,s.tshirtAssetSelection,s.shoulderConstruction,s.measurements,s.customAssetInstances,s.neckFinish,Object.entries(s.tshirtHemStyles?.editing?.regions??{}).map(([id,h])=>[id,h.construction,h.depthCm,h.openingCm,h.finish])]);
 }
 export function nativePartFrames(layers:ResolvedGarmentLayer[]){
  const frames:Record<string,PartFrame>={},rings:Record<string,Point[][]>={},roles:Record<string,('outer'|'hole')[]>={};
@@ -38,12 +38,13 @@ export function reflowArtwork(elements:DesignElement[],side:'front'|'back',befor
   const id=chooseAnchorPart(element,before,element.garmentAnchorPart),targetId=after[id]?id:id?.includes(':panel-')?Object.keys(after).find(key=>key.endsWith(id.slice(id.indexOf(':panel-')))):undefined;
   const a=before[id],b=targetId?after[targetId]:undefined;if(!a||!b)return {...element,garmentAnchorPart:id};
   const point=mapPartPoint(element,a,b),scale=Math.min(b.width/a.width,b.height/a.height);
-  let next={...element,garmentAnchorPart:targetId,x:point.x,y:point.y,width:Math.max(.1,element.width*scale),height:Math.max(.1,element.height*scale)};
+  let next={...element,garmentAnchorPart:targetId,x:point.x,y:point.y,width:Math.max(.1,element.width*scale),height:Math.max(.1,element.height*scale),...(element.type==='text'?{fontSize:(element.fontSize??30)*scale}:{})};
+  if(element.garmentAllowEdgeWrap)return next;
   const fit=()=>{const box=artworkBounds(next);next={...next,x:next.x+Math.max(0,b.x-box.x)-Math.max(0,box.x+box.width-b.x-b.width),y:next.y+Math.max(0,b.y-box.y)-Math.max(0,box.y+box.height-b.y-b.height)};};
-  const box=artworkBounds(next),limit=Math.min(1,b.width/Math.max(.1,box.width),b.height/Math.max(.1,box.height));next={...next,width:next.width*limit,height:next.height*limit};fit();
+  const box=artworkBounds(next),limit=Math.min(1,b.width/Math.max(.1,box.width),b.height/Math.max(.1,box.height));next={...next,width:next.width*limit,height:next.height*limit,...(next.type==='text'?{fontSize:(next.fontSize??30)*limit}:{})};fit();
   if(contains){
    if(!contains(targetId!,next.x,next.y)){let best:Point|undefined,d=Infinity;for(let row=1;row<10;row++)for(let col=1;col<10;col++){const q={x:b.x+b.width*col/10,y:b.y+b.height*row/10};if(contains(targetId!,q.x,q.y)&&Math.hypot(q.x-next.x,q.y-next.y)<d){best=q;d=Math.hypot(q.x-next.x,q.y-next.y);}}if(best)next={...next,...best};}
-   for(let i=0;i<30;i++){const r=artworkBounds(next),points=[[r.x,r.y],[r.x+r.width,r.y],[r.x,r.y+r.height],[r.x+r.width,r.y+r.height],[next.x,next.y]];if(points.every(([x,y])=>contains(targetId!,x,y)))break;next={...next,width:next.width*.92,height:next.height*.92};}
+   for(let i=0;i<30;i++){const r=artworkBounds(next),points=[[r.x,r.y],[r.x+r.width,r.y],[r.x,r.y+r.height],[r.x+r.width,r.y+r.height],[next.x,next.y]];if(points.every(([x,y])=>contains(targetId!,x,y)))break;next={...next,width:next.width*.92,height:next.height*.92,...(next.type==='text'?{fontSize:(next.fontSize??30)*.92}:{})};}
   }
   return next;
  });

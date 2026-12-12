@@ -33,6 +33,20 @@ export type GarmentWash = {
 export type WashBounds = { minX: number; minY: number; maxX: number; maxY: number };
 export type WashTool = { mode: 'brush' | 'shape'; size: number; strength: number; softness: number; erase: boolean; selectedId: string | null };
 
+/** Appearance families, not factory recipes. Keep these distinct at equal slider values:
+ * soft pigment washdown, broad mineral mottling, broken acid discharge, abrasion,
+ * and restrained enzyme biopolishing. Dye operations use no fade noise at all. */
+export function washVisualProfile(type:GarmentWash['type']){
+ switch(type){
+  case 'mineral':return {frequency:.38,octaves:3,bed:.55,variation:3.2};
+  case 'acid':return {frequency:.55,octaves:2,bed:.12,variation:8};
+  case 'stone':return {frequency:1.35,octaves:3,bed:.53,variation:2.6};
+  case 'enzyme':return {frequency:1.1,octaves:2,bed:.72,variation:.35};
+  case 'vintage':return {frequency:.65,octaves:3,bed:.67,variation:1.4};
+  default:return {frequency:.8,octaves:3,bed:.72,variation:1.6};
+ }
+}
+
 const washSources = new Map<string, string>();
 
 function washSource(raw: string): string {
@@ -60,7 +74,7 @@ export function washTone(base: string, wash: GarmentWash, tint?: string): string
   const channels = [1, 3, 5].map(offset => {
     const value = parseInt(hex.slice(offset, offset + 2), 16);
     if (tint || wash.mode === 'tinted') return Math.round(value * .3 + parseInt(target.slice(offset, offset + 2), 16) * .7);
-    const amount = Math.abs(wash.tone) / 100;
+    const amount = Math.abs(wash.tone) / 100 * (wash.type==='enzyme'?.18:1);
     return Math.round(wash.mode === 'bleach' ? value + (250 - value) * (.55 + amount * .4)
       : wash.tone >= 0 ? value + (255 - value) * amount : value * (1 - amount));
   });
@@ -136,14 +150,14 @@ export function washSvg(raw: string, base: string, bounds: WashBounds, region: s
   let preset = '';
   switch (placement) {
     case 'panels': preset = wash.selectedPanels?.includes(region) ? '<rect width="2048" height="2048" fill="white"/>' : ''; break;
-    case 'full': preset = `<rect width="2048" height="2048" fill="white" opacity="${wash.type === 'stone' ? .2 : .65}"/>`; break;
+    case 'full': preset = `<rect width="2048" height="2048" fill="white" opacity="${wash.type === 'stone' ? .2 : 1}"/>`; break;
     case 'random': {
       let randomState = wash.seed >>> 0;
       const random = () => { randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0; return randomState / 4294967296; };
       preset = Array.from({ length: 16 }, () => ellipse(random(), random(), .05 + random() * spread * .35, .04 + random() * spread * .3)).join('');
       break;
     }
-    case 'center': preset = ellipse(.5, .5, spread * .6, spread * .62); break;
+    case 'center': preset = ellipse(.5, .5, spread * .85, spread * .95); break;
     case 'upper': preset = ellipse(.5, .1, spread, spread * .48); break;
     case 'lower': preset = ellipse(.5, 1, spread, spread * .5); break;
     case 'sleeves': preset = /sleeve|cuff/i.test(region) ? '<rect width="2048" height="2048" fill="white"/>' : ''; break;
@@ -178,11 +192,15 @@ export function washSvg(raw: string, base: string, bounds: WashBounds, region: s
   const wear = wash.autoWear || wash.type === 'stone' ? `<g opacity="${wash.wearStrength / 100}">${edge}</g>` : '';
   const placedPreset = placement === 'edges' ? preset : `<g transform="${placementTransform}">${preset}</g>`;
   defs.push(`<mask id="${prefix}-placement" maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048" style="mask-type:luminance"><rect width="2048" height="2048" fill="black"/>${placedPreset}${wear}<g transform="${placementTransform}">${shapes}${strokes}</g></mask>`);
-  const frequency = .0015 + (100 - wash.noiseScale) / 100 * .009;
+  const profile=washVisualProfile(wash.type);
+  const frequency = (.0015 + (100 - wash.noiseScale) / 100 * .009)*profile.frequency;
   const contrast = wash.contrast / 100;
-  const strength = wash.type === 'vintage' ? .5 + contrast : wash.type === 'acid' ? 3 + contrast * 5 : 1.5 + contrast * 3;
-  const intercept = wash.type === 'vintage' ? .45 : .15 - strength * .38;
-  defs.push(`<filter id="${prefix}-texture" x="0" y="0" width="2048" height="2048" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="${frequency} ${wash.type === 'acid' ? frequency * 3 : frequency}" numOctaves="3" seed="${wash.seed}"/><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .333 .333 .333 0 0"/><feComponentTransfer><feFuncA type="linear" slope="${strength}" intercept="${intercept}"/></feComponentTransfer><feComposite in="SourceGraphic" operator="in"/></filter>`);
+  // Soft washdown needs a continuous tonal bed with irregular variation. Previously
+  // the noise alpha, placement opacity and blend multiplied down to near-invisibility.
+  // Keep acid's broken high-contrast discharge distinct from gentle pigment fading.
+  const strength = wash.type==='acid'?3+contrast*profile.variation:.8+contrast*profile.variation;
+  const intercept = profile.bed - strength * .5;
+  defs.push(`<filter id="${prefix}-texture" x="0" y="0" width="2048" height="2048" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="${frequency} ${wash.type === 'acid' ? frequency * 2 : frequency}" numOctaves="${profile.octaves}" seed="${wash.seed}"/><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .333 .333 .333 0 0"/><feComponentTransfer><feFuncA type="linear" slope="${strength}" intercept="${intercept}"/></feComponentTransfer><feComposite in="SourceGraphic" operator="in"/></filter>`);
   const tintShapes = local.shapes.filter(shape => shape.tint).map(shape => {
     const index = local.shapes.indexOf(shape);
     const tintId = `${prefix}-tint-${index}`;

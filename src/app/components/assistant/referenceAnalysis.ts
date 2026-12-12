@@ -245,5 +245,6 @@ export function compareReferenceAnalyses(reference:ReferenceAnalysis, design:Ref
   const nearest=(a:ReferenceAnalysis,b:ReferenceAnalysis)=>a.colours.reduce((sum,c)=>sum+c.share*Math.min(100,...b.colours.map(d=>deltaE(c.hex,d.hex))),0)/Math.max(.01,a.colours.reduce((sum,c)=>sum+c.share,0));
   const colour_distance=round((nearest(reference,design)+nearest(design,reference))/2,2);
   const repeats=reference.repeat_axes.map(axis=>{const match=design.repeat_axes.find(d=>d.direction===axis.direction);return {direction:axis.direction,relative_period_error:match?round(Math.abs(match.repeat_fraction-axis.repeat_fraction)/axis.repeat_fraction,3):null};});
-  return {colour_distance,colour_score:Math.max(0,round(100-colour_distance*2,1)),repeats,limitations:'Background-mask colour and repeat diagnostics only. Does not verify silhouette, text, trademarks, artwork placement or production readiness.'};
+  const missing_reference_colours=reference.colours.filter(c=>c.share>=.08).map(c=>({...c,nearest_distance:round(Math.min(100,...design.colours.map(d=>deltaE(c.hex,d.hex))),2)})).filter(c=>c.nearest_distance>18);
+  return {colour_distance,colour_score:Math.max(0,round(100-colour_distance*2,1)),missing_reference_colours,status:missing_reference_colours.length?'needs-correction':'not-verified',repeats,limitations:'Approximate background-mask colour and repeat diagnostics only. A missing colour is a review flag, not semantic proof. No flags does not verify silhouette, text, trademarks, artwork placement or production readiness.'};
 }

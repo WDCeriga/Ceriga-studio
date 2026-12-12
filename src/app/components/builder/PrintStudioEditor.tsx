@@ -68,6 +68,8 @@ import {DrawingArtwork} from './printsStudio/DrawingArtwork';
 import type {RecordedDrawing} from '../../lib/drawingReplay';
 import type {DistressMark,DistressMarkKind} from '../../lib/distressScatter';
 import {GarmentWearHostContext} from './printsStudio/GarmentWearAppearance';
+import {GarmentWearCutouts} from './printsStudio/GarmentWearCutouts';
+import {maskPartCrossSections} from '../../lib/assistant/partCrossSections';
 import {GarmentPatternReliefContext,GarmentPrintTextureContext,useGarmentPrintTexture} from './printsStudio/GarmentPrintTexture';
 import {orderDesignLayers,isBackgroundPattern} from '../../lib/designLayerOrdering';
 import {PatternGraphic} from './printsStudio/PatternGraphic';
@@ -219,7 +221,7 @@ export interface DesignElement extends ImageAdjustmentValues {
   textLayoutHeight?:number;textLayoutWidth?:number;
   textPrintLimits?:{minCapMm:number;minStrokeMm:number;maxColours:number};
   textUnitsPerCm?:number;textStyleId?:string;textWordSpacing?:number;textSpacingDrag?:'letterSpacing'|'lineSpacing'|'textKerning'|'textWordSpacing';textKerningMode?:'metrics'|'optical';
-  textShapeMode?:'none'|'arc'|'warp'|'path'|'badge'|'stack';textStackFit?:boolean;textStackGap?:number;
+  textShapeMode?:'none'|'arc'|'warp'|'path'|'badge'|'stack';textStackFit?:boolean;textInkFrame?:boolean;textStackGap?:number;
   textShapeSource?:Pick<DesignElement,'x'|'y'|'width'|'height'|'rotation'|'autoWidth'|'autoHeight'>;
   textBadge?:{top:string;bottom:string;centre:string;radius:number};
   id: string;
@@ -466,6 +468,8 @@ export interface DesignElement extends ImageAdjustmentValues {
   patternMinScale?: number;
   patternMaxScale?: number;
   garmentAnchorPart?:string;
+  garmentClipPart?:string;
+  garmentAllowEdgeWrap?:boolean;
   patternTarget?: string;
   patternKeepNeckPlain?: boolean;
   customAreaPoints?: CustomAreaPoint[];
@@ -2850,6 +2854,7 @@ export function PrintsDesignPreview({
   const printTexture=useGarmentPrintTexture(zoneEl,garmentSide,assetMode,sceneScale);
   const patternRelief=useGarmentPrintTexture(zoneEl,garmentSide,assetMode,sceneScale,'pattern',studio.panel==='patterns'||elements.some(function hasPattern(element):boolean{return isBackgroundPattern(element)||!!element.children?.some(hasPattern);}));
   const patternTargets = useGarmentPatternTargets(zoneEl, garmentSide,sceneScale,assetMode||Boolean(focusArtwork));
+  const artworkPartSections=useMemo(()=>maskPartCrossSections(patternTargets),[patternTargets]);
   const garmentArtworkContext=useArtwork();
   const [maskLayoutKey,setMaskLayoutKey]=useState<string>();
   useEffect(()=>{
@@ -3322,7 +3327,7 @@ export function PrintsDesignPreview({
       onChangeRef.current?.([...rows.slice(0,at),...letters,...rows.slice(at+1)],letters[0].id);setSelectedId(letters[0].id);studio.setSelectionIds(letters.map(l=>l.id));
     }).catch(()=>undefined);
   },[studio.adjustLettersId]);
-  const previewGarmentMask=(element:DesignElement)=>{const mask=element.patternTarget?patternTargets.find(part=>part.id===element.patternTarget):assetMode||focusArtwork?undefined:element.patternKeepNeckPlain?collarSafePatternMask:element.type==='pattern'?outsidePatternMask:drawingMask;return mask?drawingMaskCss(mask,element.width,element.height,element.x,element.y,element.rotation):undefined;};
+  const previewGarmentMask=(element:DesignElement)=>{const mask=(element.garmentClipPart??element.patternTarget)?patternTargets.find(part=>part.id===(element.garmentClipPart??element.patternTarget)):assetMode||focusArtwork?undefined:element.patternKeepNeckPlain?collarSafePatternMask:element.type==='pattern'?outsidePatternMask:drawingMask;return mask?drawingMaskCss(mask,element.width,element.height,element.x,element.y,element.rotation):undefined;};
 
   useEffect(() => {
     if (!manip || !editable) return;
@@ -3711,7 +3716,7 @@ export function PrintsDesignPreview({
 
   return (
     <ArtworkContextMenu.Root><ArtworkContextMenu.Trigger asChild><div onContextMenu={event=>{if(!editable||!zoneRef.current){event.preventDefault();return;}const hit=artworkAtPoint(zoneRef.current,event.clientX,event.clientY),target=elementsRef.current.find(element=>element.id===hit?.dataset.printId);setContextImageId(target?.id??'canvas');if(target&&!studio.selectionIds.includes(target.id)){studio.setSelectionIds([target.id]);setSelectedId(target.id);}}}
-      data-ai-canvas-host data-garment-mask-count={patternTargets.length} data-garment-layout-ready={!garmentArtworkContext?.layoutKey||maskLayoutKey===garmentArtworkContext.layoutKey}
+      data-ai-canvas-host data-artwork-part-sections={JSON.stringify(artworkPartSections)} data-garment-mask-count={patternTargets.length} data-garment-layout-ready={!garmentArtworkContext?.layoutKey||maskLayoutKey===garmentArtworkContext.layoutKey}
       className={cn(
         'relative mx-auto flex h-full max-h-full w-full max-w-full flex-col items-center justify-center',
         className,
@@ -3786,6 +3791,7 @@ export function PrintsDesignPreview({
           position: 'absolute', width: validCanvasSize.width, height: validCanvasSize.height,
           ['--cx-ui-inv' as string]: uiInv, left: '50%', top: '50%', transform: `translate(calc(-50% + ${canvasPan?.x ?? 0}px), calc(-50% + ${canvasPan?.y ?? 0}px)) scale(${liveCanvasS})${focusArtwork?` translate(${validCanvasSize.width/2-focusArtwork.x}px,${validCanvasSize.height/2-focusArtwork.y}px)`:``}`, transformOrigin: 'center',
         } : undefined}>
+        <GarmentWearCutouts host={zoneEl} elements={elements} side={garmentSide} enabled={!assetMode&&!focusArtwork}/>
         <div className="absolute inset-0 flex min-h-0 flex-col">
           {narrowViewport &&
           editable &&
@@ -4186,6 +4192,7 @@ export function PrintsDesignPreview({
             }
 
             const patternPart = !focusArtwork&&element.patternTarget ? patternTargets.find(target => target.id === element.patternTarget) : undefined;
+            const clipPart = !focusArtwork&&element.garmentClipPart ? patternTargets.find(target=>target.id===element.garmentClipPart) : patternPart;
             if (element.patternTarget && !patternPart && !focusArtwork) return null;
             const wholePattern = !assetMode && !focusArtwork && element.type === 'pattern' && element.patternCoverage === 'garment' && !element.patternTarget;
             const liveElement = wholePattern ? { ...element, x: (zoneEl?.clientWidth ?? 800) / 2, y: (zoneEl?.clientHeight ?? 700) / 2, width: (zoneEl?.clientWidth ?? 800)+patternPadding*2, height: (zoneEl?.clientHeight ?? 700)+patternPadding*2, rotation: 0 }
@@ -4218,7 +4225,8 @@ export function PrintsDesignPreview({
               <div
                 key={element.id}
                 data-print-id={element.id} data-artwork-type={element.type} data-tracing-reference={element.tracingReference?true:undefined}
-                data-pattern-part-mask={patternPart?drawingMaskCss(patternPart,visualElement.width,visualElement.height,visualElement.x,visualElement.y,0):undefined}
+                data-pattern-part-mask={clipPart?drawingMaskCss(clipPart,visualElement.width,visualElement.height,visualElement.x,visualElement.y,visualElement.rotation):undefined}
+                data-garment-clip-part={element.garmentClipPart}
                 data-pattern-reference-size={visualElement.patternReferenceSize}
                 data-pattern-part-label={patternPart?.label}
                 data-pattern-part-bounds={patternPart?JSON.stringify(patternPart.bounds):undefined}
@@ -4273,7 +4281,7 @@ export function PrintsDesignPreview({
                 <DesignAssetSurface clipStyle={artworkClipStyle(visualElement,elements)} interacting={manip?.id===element.id||draggingId===element.id} editingPath={studio.pathEditingId===element.id||studio.logoRegionEditing?.rootId===element.id} element={visualElement} selected={selected && studio.logoRegionEditing?.rootId!==element.id && (studio.selectionIds.length<2||Boolean(marquee)) && studio.tool!=='shapePolygon' && studio.tool!=='shapePencil' && editable && !locked && !isEditingText && !cropEditingId && studio.pathEditingId !== element.id && !(element.type === 'customArea' && (studio.tool === 'customAreaEdit' || studio.tool === 'customAreaAddPoint')) && !patternPart && !wholePattern}
                   cropping={editable && cropEditingId === element.id}
                   cropOverlay={<InteractiveCropOverlay element={cropDraft} onChange={setCropDraft} width={visualElement.width} height={visualElement.height} ratio={cropRatio} shape={cropShapeDraft} />}
-                  garmentMask={patternPart ?? (assetMode || focusArtwork ? undefined : element.patternKeepNeckPlain ? collarSafePatternMask : element.type === 'pattern' ? outsidePatternMask : drawingMask)} position={{ x: liveX, y: liveY }}
+                  garmentMask={clipPart ?? (assetMode || focusArtwork ? undefined : element.patternKeepNeckPlain ? collarSafePatternMask : element.type === 'pattern' ? outsidePatternMask : drawingMask)} position={{ x: liveX, y: liveY }}
                   distort={distortEditingId === element.id && !studio.drawing}
                   warpEditing={warpEditingId === element.id && !studio.drawing}
                   onWarpChange={(warp) => updateElement(element.id, { warp })}

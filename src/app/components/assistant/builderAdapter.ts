@@ -1,3 +1,4 @@
+import type {WashEdit} from '../../data/washEdit';
 import {switchTagFace} from '../../data/garmentLabels';
 import {editNativeSurface,editNativeSurfaceStructure} from '../../lib/assistant/surfaceOps';
 import {artworkControls,editAdvancedArtwork,traceArtwork} from '../../lib/assistant/advancedArtworkOps';
@@ -11,6 +12,7 @@ import * as art from '../../lib/assistant/artworkOps';
 import * as doc from '../../lib/assistant/labelPackagingOps';
 import { cropImage, imagePixels } from './transport';
 import { snapshotDesign } from './designSnapshot';
+import {livePartCrossSections} from '../../lib/assistant/partCrossSections';
 import type { AssistantAdapter, BatchHandle, ProductionIssue, ToolOutcome } from './types';
 
 /**
@@ -36,7 +38,7 @@ export type BuilderAssistantHost = {
     partColours: Record<string, string>; primary: string; colourName?: string;
     fabricDefault?: string; fabricAssignments: Record<string, string>;
     measurements: { id: string; label: string; values: Record<string, string> }[]; baseSize: string; unit: string;
-    wash: { type: string; placement: string; intensity: number }; stitching?: string; notes: Record<string, string>;
+    wash: WashEdit; stitching?: string; notes: Record<string, string>;
     quantities?:unknown;setQuantities?(args:Record<string,unknown>):unknown;
     details?:unknown;detailCatalogue?:unknown;
     editDetail?(args:Record<string,unknown>):unknown;
@@ -51,7 +53,7 @@ export type BuilderAssistantHost = {
     setFit(fit: string): void; setOption(key: string, value: string): void; setGarmentColour(hex: string, name?: string): void;
     setPartColour(part: string, hex: string, linked: boolean): void; setFabric(fabricId: string, part?: string): void;
     setMeasurement(id: string, size: string, valueCm: number): void;
-    setWash(patch: { type: string; placement?: string; intensity?: number; colour?: string }): void;
+    setWash(patch: WashEdit): void;
     setStitching(hex: string): void; addNote(section: string, text: string): void;
     /** Runs Ceriga's photo-to-part drawing (the Construction page's custom upload) in the background and puts the part on the garment. */
     drawPart(request: { part: CustomPart; image: string; detailType?: string; view?: 'front' | 'back' }, signal: AbortSignal, onProgress: (label: string) => void): Promise<{ preview: string; name: string; note?: string }>;
@@ -120,7 +122,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
         canvas: kind === 'asset' ? `Asset Studio canvas "${name ?? 'Untitled'}" (no garment)` : `${g.name} artwork, ${scene.side} side`, garment_colour: kind === 'garment' ? g.primary : undefined,
         print_area: { ...scene.area, note: 'artwork units; x/y are object centres' }, units_per_cm: Math.round(scene.unitsPerCm * 100) / 100, default_ink: scene.ink,
         objects: art.artworkSummary(elements, scene, full), objects_on_other_side: scene.sided ? elements.filter(item => (item.side ?? 'front') !== scene.side).length : undefined,
-        print_methods:art.ARTWORK_PRINT_METHODS,fonts: art.ARTWORK_FONTS, text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
+        print_methods:art.ARTWORK_PRINT_METHODS,fonts: art.ARTWORK_FONTS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
         shapes: full ? art.ARTWORK_SHAPES : lean ? undefined : art.ARTWORK_SHAPES.slice(0, 40), patterns: full ? art.ARTWORK_PATTERNS : lean ? undefined : art.ARTWORK_PATTERNS.slice(0, 30),
         pattern_targets: kind === 'garment' ? h.artwork.patternTargets : [],
       };
@@ -216,8 +218,17 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             g.setOption(option.key, choice.id); return ok(`${option.label}: ${choice.label}`);
           }
           case 'edit_fabric_blend':case 'edit_fit_dimensions':case 'edit_hem':case 'edit_hem_edge_wear':case 'edit_stitching':case 'edit_material_settings':case 'edit_grading': {
-            if(!g.editControl)return fail('These controls are not available in this workspace.');
-            return ok('Updated native builder settings',g.editControl(name,a));
+            let current=live().garment;
+            // A fit/sleeve change can temporarily unload the old part catalogue.
+            // Wait for the new native regions instead of treating that as a bad AI choice.
+            if(name==='edit_hem'||name==='edit_hem_edge_wear')for(let attempt=0;attempt<200;attempt++){
+              const regions=(current.controls as {hems?:{id:string}[]})?.hems;
+              if(regions?.length)break;
+              if(env.signal.aborted)throw new DOMException('Stopped','AbortError');
+              await new Promise(resolve=>setTimeout(resolve,100));current=live().garment;
+            }
+            if(!current.editControl)return fail('These controls are not available in this workspace.');
+            return ok('Updated native builder settings',await current.editControl(name,a));
           }
           case 'get_panelling': {
             if(!g.panelling)return fail('Panelling is not available for this garment.');
@@ -277,7 +288,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             }
             return ok(`Measurements: ${done.join(', ')}`);
           }
-          case 'set_wash': g.setWash({ type: a.type, placement: a.placement, intensity: a.intensity, colour: a.colour }); return ok(a.type === 'none' ? 'Removed the wash' : `Applied a ${a.type} wash`);
+          case 'set_wash': g.setWash(a as WashEdit); return ok(a.type === 'none' ? 'Removed the wash' : `Applied a ${a.type} wash`);
           case 'set_stitching_colour': g.setStitching(a.colour); return ok(`Stitching set to ${a.colour}`);
           case 'add_spec_note': g.addNote(a.section, a.text); return ok(`Added a ${a.section} note`);
           case 'draw_custom_part': {
@@ -298,6 +309,10 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           }
           case 'create_text': case 'create_shape': case 'create_pattern': case 'update_pattern': case 'place_object':case 'update_object': case 'transform_objects': case 'align_objects':
           case 'arrange_layer': case 'apply_effect': case 'apply_image_filter': case 'delete_objects': case 'replace_all_artwork': {
+            if((name==='create_text'||name==='update_object')&&typeof a.font==='string'){
+              const {ensureStudioFont}=await import('../../lib/studioFontCatalog');
+              await ensureStudioFont(a.font);
+            }
             const { elements, scene } = h.artwork.read();
             if (a.side && scene.sided && a.side !== scene.side) h.artwork.showSide(a.side);
             const sceneNow = a.side && scene.sided ? { ...scene, side: a.side as 'front' | 'back' } : scene;
@@ -314,7 +329,22 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
               : name === 'apply_image_filter' ? art.applyImageFilter(elements, a as never)
               : name === 'delete_objects' ? art.deleteObjects(elements, a as never)
               : art.clearSide(elements, sceneNow, a.side ?? scene.side);
+            if((name==='place_object'&&a.part)||(name==='transform_objects'&&(a.width!==undefined||a.height!==undefined))){
+              const {fitTextInk}=await import('../../lib/assistant/fitTextInk');
+              const ids=new Set(name==='place_object'?[a.id]:a.ids as string[]);
+              result.elements=await Promise.all(result.elements.map(element=>ids.has(element.id)?fitTextInk(element):Promise.resolve(element)));
+            }
             h.artwork.write(result.elements, result.selectedId);
+            if(name==='place_object'&&a.part&&a.edge_crop_percent!==undefined){
+              const {fitPartEdgeCrop}=await import('../../lib/assistant/fitPartEdgeCrop');
+              // Let the same native mask used by drag/drop settle before measuring.
+              await new Promise(resolve=>setTimeout(resolve,250));
+              const current=live().artwork.read(),element=current.elements.find(row=>row.id===a.id);
+              if(!element)throw Error('The placed artwork is no longer available.');
+              const fitted=await fitPartEdgeCrop(element,Number(a.edge_crop_percent),env.signal);
+              live().artwork.write(current.elements.map(row=>row.id===element.id?fitted.element:row),result.selectedId);
+              return ok('Placed editable artwork with a measured fabric-edge crop',{...result.data,visible_frame_fraction:fitted.coverage,edge_crop_percent:a.edge_crop_percent});
+            }
             // Two-colour patterns: the ground goes on the covered garment or parts, through the Builder's own colour operations.
             if (name === 'create_pattern' && typeof a.ground === 'string' && /^#[0-9a-f]{6}$/i.test(a.ground) && h.artwork.read().kind === 'garment') {
               const parts = [...(a.parts ?? []), ...(a.target ? [a.target] : [])] as string[];

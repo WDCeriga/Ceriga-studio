@@ -7,7 +7,7 @@ import {shapePathData} from '../../../lib/shapeGeometry';
 import {mapShapePath} from '../../../lib/artworkPathOperations';
 import {richTextSpans} from '../../../lib/richArtworkText';
 import './clothing-fonts.css';
-import {SVG_FONT_SOURCES} from '../../../lib/displayFonts';
+import {SVG_FONT_SOURCES,CLOTHING_FONTS} from '../../../lib/displayFonts';
 import {loadFontLibrary} from './designLibrary';
 import { useEffect, useLayoutEffect, useRef, useMemo, useState, useId, type CSSProperties } from 'react';
 import type { MouseEventHandler } from 'react';
@@ -160,6 +160,9 @@ export function TextArtwork(props:TextArtworkProps){return props.element.svgPrec
 function StandardTextArtwork(props: TextArtworkProps) {
   const { element, fontSize, defaultColor, onDoubleClick } = props;
   if(element.textAppearance)return <TextAppearanceArtwork element={element} onDoubleClick={onDoubleClick} onFrameChange={props.onFrameChange}/>;
+  // Keep the actual local display-font contours through wear effects and exports.
+  // HTML capture can otherwise rasterise an unloaded/fallback system face.
+  if(CLOTHING_FONTS.some(font=>font.family===element.fontFamily&&(element.fontWeight!=='bold'||font.weight>=600)))return <VectorTextArtwork element={element} onDoubleClick={onDoubleClick} onFrameChange={props.onFrameChange}/>;
   if(element.textUnderline||element.textStrikethrough||element.textWordSpacing||element.textKerningMode==='optical'||element.textStackFit||element.textBadge||element.textTransform==='title'||element.textPath?.flip||element.textPath?.shift||(element.textScaleX??100)!==100||(element.textScaleY??100)!==100||element.fontId||element.vectorTextEffects?.length||Object.keys(element.textGlyphTransforms??{}).length||Object.keys(element.fontAxes??{}).length||Object.keys(element.fontFeatures??{}).length)return <VectorTextArtwork element={element} onDoubleClick={onDoubleClick} onFrameChange={props.onFrameChange}/>;
   const effects = element.textEffects ?? [];
   if (!effects.some(effect => effect.enabled && effect.intensity > 0)) return <PlainTextArtwork {...props} />;

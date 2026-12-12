@@ -14,14 +14,15 @@ export function garmentWearPalette(host:HTMLElement|null,x=.5,y=.5):DistressPale
   const root=host?.closest('[data-design-canvas]');
   const garment=root?.querySelector('[data-print-garment-preview]');
   if(!host||!garment)return DEFAULT_DISTRESS_PALETTE;
-  const inner=fabricPaint(garment.querySelector('[data-layer-id="innerBackNeck"] [data-fabric-base]'))??garment.querySelector('[data-garment-interior-color]')?.getAttribute('data-garment-interior-color')??undefined;
+  // A collar facing is not the backing of every tear on the garment.
+  const inner=garment.querySelector('[data-garment-interior-color]')?.getAttribute('data-garment-interior-color')??undefined;
   const rect=host.getBoundingClientRect(),screen=new DOMPoint(rect.left+x*rect.width,rect.top+y*rect.height);
   const pieces=Array.from(garment.querySelectorAll<SVGGeometryElement>('[data-fabric-base]')).reverse();
   for(const piece of pieces) {
     try {
       const matrix=piece.getScreenCTM();if(!matrix||!piece.isPointInFill(screen.matrixTransform(matrix.inverse())))continue;
       const color=fabricPaint(piece);
-      if(color)return distressPalette(color,inner??color);
+      if(color){const palette=distressPalette(color);return {...palette,opening:inner??palette.shadow};}
     } catch { /* Detached or non-invertible source during an SVG rebuild. */ }
   }
   return distressPalette('#414141',inner);

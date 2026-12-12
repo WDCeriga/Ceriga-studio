@@ -12,6 +12,7 @@ export function sleeveHemStitchRow(ring:Point[]):Point[]{
  hits.sort((a,b)=>a-b);let lo=0,hi=0;
  for(let i=0;i+1<hits.length;i+=2)if(hits[i+1]-hits[i]>hi-lo){lo=hits[i];hi=hits[i+1];}
  if(hi<=lo)return [];
- const inset=Math.min(8,(hi-lo)*.08);
- return [lo+inset,hi-inset].map(t=>({x:t*ux+n*nx,y:t*uy+n*ny}));
+ // The intersections already lie on the fabric edges. An additional inset
+ // leaves a visible unsewn gap, especially on narrow or angled sleeve hems.
+ return [lo,hi].map(t=>({x:t*ux+n*nx,y:t*uy+n*ny}));
 }

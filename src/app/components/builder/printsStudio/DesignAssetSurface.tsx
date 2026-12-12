@@ -142,7 +142,8 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
     const current = () => !cancelled && version === captureVersion.current;
     const timer = setTimeout(async () => {
       try {
-        await document.fonts.ready;
+        const htmlLettering=Boolean(node.querySelector('[data-text-body]'));
+        if(htmlLettering)await document.fonts.ready;
         await waitForImageFilters(node);
         await waitForDrawingReplay(node);
         if (!current()) return;
@@ -175,7 +176,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
         const padding = artworkEffectPadding(element);
         const captureWidth = width + padding * 2;
         const captureHeight = actualHeight + padding * 2;
-        const canvas = await toCanvas(node, { skipFonts:element.type!=='text'&&element.type!=='group',preferredFontFormat:'woff2', pixelRatio: artworkPixelRatio(captureWidth,captureHeight,scale,window.devicePixelRatio||1), width: captureWidth, height: captureHeight, style: { width: `${width}px`, height: `${actualHeight}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
+        const canvas = await toCanvas(node, { skipFonts:!htmlLettering,preferredFontFormat:'woff2', pixelRatio: artworkPixelRatio(captureWidth,captureHeight,scale,window.devicePixelRatio||1), width: captureWidth, height: captureHeight, style: { width: `${width}px`, height: `${actualHeight}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
         const context = canvas.getContext('2d');
         const image = context?.getImageData(0, 0, canvas.width, canvas.height);
         const measured = image && alphaBounds(image);
