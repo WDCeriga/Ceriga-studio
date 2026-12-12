@@ -73,7 +73,7 @@ export function Login() {
     const supabase = getSupabase();
     if (!email.trim()) return setError('Enter your email first, then press “Forgot password?”.');
     if (!supabase) return;
-    const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/login` });
+    const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
     if (err) toast.error('Could not send the link. Try again in a minute.');
     else toast.success(`If ${email.trim()} has an account, a reset link is on its way.`);
   };

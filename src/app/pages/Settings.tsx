@@ -70,7 +70,7 @@ export default function Settings() {
   const sendReset = async () => {
     const supabase = getSupabase();
     if (!supabase || !user?.email) return;
-    const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: `${window.location.origin}/login` });
+    const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: `${window.location.origin}/reset-password` });
     if (error) toast.error('Could not send the link. Try again in a minute.');
     else toast.success(`Reset link sent to ${user.email}`);
   };
