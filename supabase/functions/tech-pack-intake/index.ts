@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {getTechPackProvider} from '../../../shared/techPackProvider.ts';
-import {parseTechPackAnalysis,readyToSubmit,type TechPackDraft} from '../../../shared/techPackIntake.ts';
+import {parseTechPackAnalysis,readyToSubmit,type TechPackAnalysis,type TechPackDraft} from '../../../shared/techPackIntake.ts';
 import {reviewAnswersOnServer} from '../../../shared/techPackServer.ts';
 // Set with: supabase secrets set OPENAI_API_KEY=... (never in the browser app). OPENAI_MODEL is optional.
 const openai={apiKey:Deno.env.get('OPENAI_API_KEY')??'',model:Deno.env.get('OPENAI_MODEL')||undefined};
@@ -8,6 +8,33 @@ const openai={apiKey:Deno.env.get('OPENAI_API_KEY')??'',model:Deno.env.get('OPEN
 
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type'};
 const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{...cors,'Content-Type':'application/json'}});
+
+/**
+ * A submitted tech pack becomes an order on the admin side, created as the customer (create_customer_order checks
+ * the signed-in user). The PDF and prints stay in the private tech-packs bucket; superadmins can read them.
+ */
+async function createIntakeOrder(session:ReturnType<typeof createClient>,db:ReturnType<typeof createClient>,row:Record<string,any>,analysis:TechPackAnalysis){
+  try{
+    const style=analysis.styles[0];
+    const garmentNames:Record<string,string>={tshirt:'T-shirt',hoodie:'Hoodie',trousers:'Joggers',tanktop:'Tank top',other:'Garment'};
+    const name=String(style?.name||row.filename||'Tech pack').replace(/\.pdf$/i,'').slice(0,300)||'Tech pack';
+    const {data,error}=await session.rpc('create_customer_order',{p_input:{
+      kind:'production',product_name:name,garment_type:garmentNames[style?.garment??'other']??'Garment',
+      contact_name:String(row.contact_name??'').slice(0,200),contact_email:String(row.email??'').slice(0,254),
+      quote_request:{notes:String(row.notes??'').slice(0,12000)||undefined,quantity:row.purpose==='sample'?'Sample':undefined},
+      specifications:{schemaVersion:3,source:'tech-pack',techPackRequestId:row.id,purpose:row.purpose,techPackPath:row.storage_path,
+        techPackFilename:row.filename,prints:row.prints??[],answers:row.answers??{},analysis},
+    }});
+    if(error||!data)throw error??new Error('No order returned');
+    const orderId=(data as {id:string}).id;
+    await db.from('tech_pack_requests').update({order_id:orderId}).eq('id',row.id);
+    return orderId;
+  }catch(error){
+    console.error('[tech-pack-intake] order not created',error);
+    return null;
+  }
+}
+
 Deno.serve(async request=>{
   if(request.method==='OPTIONS')return new Response(null,{headers:cors});
   if(request.method!=='POST')return reply({error:'Use POST.'},405);
@@ -30,7 +57,11 @@ Deno.serve(async request=>{
       return reply({answers});
     }
     if(input.action==='submit'){
-      if(row.status==='submitted')return reply({submittedAt:row.submitted_at,id:row.id});
+      if(row.status==='submitted'){
+        // A retry after a failed order step finishes the order without resubmitting.
+        const orderId=row.order_id??await createIntakeOrder(session,db,row,parseTechPackAnalysis(row.analysis));
+        return reply({submittedAt:row.submitted_at,id:row.id,orderId});
+      }
       if(!row.analysis||row.analysis.mode==='test')return reply({error:'Analyse and review your PDF first.'},400);
       const analysis=parseTechPackAnalysis(row.analysis);
       // Revalidate choices against server-owned suggestions. Only changed typed answers use AI.
@@ -49,7 +80,8 @@ Deno.serve(async request=>{
         status:'submitted',submitted_at:submittedAt,prints,
       }).eq('id',row.id).eq('status','review').select('id,submitted_at').maybeSingle();
       if(saveError||!updated)return reply({error:'This request changed. Refresh before submitting.'},409);
-      return reply({id:updated.id,submittedAt:updated.submitted_at});
+      const orderId=await createIntakeOrder(session,db,{...row,answers,purpose:input.purpose==='sample'?'sample':'quote',contact_name:input.contactName,email:input.email,notes:input.notes,prints},analysis);
+      return reply({id:updated.id,submittedAt:updated.submitted_at,orderId});
     }
     if(input.action!=='analyse')return reply({error:'Unknown action.'},400);
     if(row.analysis)return reply({analysis:row.analysis});

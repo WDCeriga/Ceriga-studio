@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import { AuthFrame } from '../components/AuthFrame';
 import { CerigaLoader } from '../components/CerigaLoader';
-import { GoogleAuthButton } from '../components/GoogleAuthButton';
+import { GoogleAuthButton, googleSignInAvailable } from '../components/GoogleAuthButton';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -58,7 +58,7 @@ export function Signup() {
         <button type="submit" className="cx-btn cx-btn-dark au-submit" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
       </form>
 
-      <div className="au-or">or</div>
+      {googleSignInAvailable && <div className="au-or">or</div>}
       <GoogleAuthButton flow="signup" />
 
       {busy && <CerigaLoader variant="overlay" label="Creating your account" delay={0.1} />}

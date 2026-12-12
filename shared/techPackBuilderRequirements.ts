@@ -1,4 +1,4 @@
-import type {RequirementId,TechPackStyle} from './techPackIntake';
+import type {RequirementId,TechPackStyle} from './techPackIntake.ts';
 
 type Garment=TechPackStyle['garment'];
 export type BuilderRequirement={id:string;group:RequirementId;label:string;families?:Garment[];trigger?:RegExp;test:RegExp;dimension?:boolean};

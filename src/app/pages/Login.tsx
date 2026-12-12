@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { AuthFrame } from '../components/AuthFrame';
 import { CerigaLoader } from '../components/CerigaLoader';
-import { GoogleAuthButton } from '../components/GoogleAuthButton';
+import { GoogleAuthButton, googleSignInAvailable } from '../components/GoogleAuthButton';
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { workerRpc } from '../lib/platformWorkers';
 import { redeemManufacturerInvite } from '../data/manufacturerInvites';
@@ -102,14 +102,14 @@ export function Login() {
         <button type="submit" className="cx-btn cx-btn-dark au-submit" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
       </form>
 
-      <div className="au-or">or</div>
+      {googleSignInAvailable && <div className="au-or">or</div>}
       <GoogleAuthButton flow="login" />
 
       <p className="au-alt">New to Ceriga? <Link to="/signup">Create an account</Link></p>
 
       {busy && <CerigaLoader variant="overlay" label="Signing you in" delay={0.1} />}
 
-      <div className="au-demo">
+      {!usingSupabase && <div className="au-demo">
         <span>Demo portals</span>
         <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={async () => { await login('ops@northmills.io', 'demo'); navigate('/manufacturer'); }}>
           Enter as manufacturer (North Mills)
@@ -117,7 +117,7 @@ export function Login() {
         <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={async () => { await login('owner@ceriga.io', 'demo'); navigate('/superadmin'); }}>
           Enter as owner
         </button>
-      </div>
+      </div>}
     </AuthFrame>
   );
 }

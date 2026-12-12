@@ -3,6 +3,7 @@ import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { friendlyError } from '../lib/friendlyError';
+import { isSupabaseConfigured } from '../lib/supabaseClient';
 
 function decodeGoogleJwt(credential: string): { email?: string; name?: string; given_name?: string } {
   const segment = credential.split('.')[1];
@@ -28,6 +29,9 @@ function profileFromCredential(res: CredentialResponse) {
 }
 
 type Flow = 'login' | 'signup';
+
+/** False when the real database is on but Google sign-in has no client ID yet: hide the button and its divider. */
+export const googleSignInAvailable = Boolean((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim()) || !isSupabaseConfigured;
 
 export function GoogleAuthButton({ flow }: { flow: Flow }) {
   const navigate = useNavigate();
@@ -69,6 +73,8 @@ export function GoogleAuthButton({ flow }: { flow: Flow }) {
     );
   };
 
+  // With the real database, Google sign-in needs VITE_GOOGLE_CLIENT_ID; the demo account is local only.
+  if (!googleSignInAvailable) return null;
   if (!clientId?.trim()) {
     return (
       <button type="button" onClick={onDemo} className="au-google">

@@ -43,6 +43,10 @@ export default defineConfig({
     fs: {
       allow: [projectRoot],
     },
+    // Avoid browsers serving a stale localhost HTML/JS shell from another project on the same port.
+    headers: {
+      'Cache-Control': 'no-store',
+    },
   },
   build: {
     chunkSizeWarningLimit: 900,
@@ -59,12 +63,6 @@ export default defineConfig({
   // which breaks the page with "Failed to fetch dynamically imported module".
   optimizeDeps: {
     include: ['jspdf'],
-  },
-  // Avoid browsers serving a stale localhost HTML/JS shell from another project on the same port.
-  server: {
-    headers: {
-      'Cache-Control': 'no-store',
-    },
   },
   plugins: [
     resolveFigmaAssets(),
