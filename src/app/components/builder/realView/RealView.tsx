@@ -13,9 +13,12 @@ type Phase = { kind: 'idle' } | { kind: 'working'; started: number } | { kind: '
  * design changed since the last photo, that photo stays up marked "Design changed" until the user asks to update.
  * Off: the layer is gone and the mockup is untouched underneath (it is never replaced or edited).
  */
-export function RealView({ hostRef, project, view, design, onClose }: {
-  hostRef: MutableRefObject<BuilderAssistantHost | null>; project: string; view: 'front' | 'back'; design: unknown; onClose: () => void;
+export function RealView({ hostRef, project, view, design, zoom = 1, pan = { x: 0, y: 0 }, onPan, onClose }: {
+  hostRef: MutableRefObject<BuilderAssistantHost | null>; project: string; view: 'front' | 'back'; design: unknown;
+  /** The canvas zoom (1 = 100%) and pan, so the photo zooms with the scroll wheel, − / + and Fit like the mockup. */
+  zoom?: number; pan?: { x: number; y: number }; onPan?: (next: { x: number; y: number }) => void; onClose: () => void;
 }) {
+  const drag = useRef<{ id: number; x: number; y: number; pan: { x: number; y: number } } | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [key, setKey] = useState<string | null>(null);
   const shown = useRef<string | null>(null);
@@ -78,7 +81,16 @@ export function RealView({ hostRef, project, view, design, onClose }: {
 
   return (
     <div className="rv" data-phase={phase.kind} aria-live="polite">
-      {phase.kind === 'ready' && <img className="rv-photo" src={phase.url} alt={`Real view of the ${view} of the garment`} draggable={false} />}
+      {phase.kind === 'ready' && (
+        <div className="rv-stage" data-dragging={drag.current ? 'true' : undefined}
+          onPointerDown={(e) => { if (e.button !== 0 || !onPan) return; drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, pan }; e.currentTarget.setPointerCapture(e.pointerId); }}
+          onPointerMove={(e) => { const d = drag.current; if (!d || d.id !== e.pointerId) return; onPan?.({ x: d.pan.x + e.clientX - d.x, y: d.pan.y + e.clientY - d.y }); }}
+          onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
+          onDoubleClick={() => onPan?.({ x: 0, y: 0 })}>
+          <img className="rv-photo" src={phase.url} alt={`Real view of the ${view} of the garment`} draggable={false}
+            style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }} />
+        </div>
+      )}
       <div className="rv-bar">
         <span className="rv-badge"><i aria-hidden="true" />Real view</span>
         {phase.kind === 'working' && <span className="rv-status">Making the photo… {Math.round((Date.now() - phase.started) / 1000)}s<small>usually 30–60 s</small></span>}
