@@ -10,7 +10,7 @@ import {
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { passwordLogin } from '../lib/passwordLogin';
 
-export type GoogleProfile = { email: string; name: string; credential?: string };
+export type GoogleProfile = { email: string; name: string; credential?: string; nonce?: string };
 
 export type AuthUser = {
   id: string | null;
@@ -265,6 +265,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.signInWithIdToken({
       provider: 'google',
       token: profile.credential,
+      nonce: profile.nonce,
     });
     if (error) throw error;
   }, []);

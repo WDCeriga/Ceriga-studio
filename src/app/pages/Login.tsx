@@ -6,11 +6,7 @@ import { AuthFrame } from '../components/AuthFrame';
 import { CerigaLoader } from '../components/CerigaLoader';
 import { GoogleAuthButton, googleSignInAvailable } from '../components/GoogleAuthButton';
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient';
-import { workerRpc } from '../lib/platformWorkers';
-import { redeemManufacturerInvite } from '../data/manufacturerInvites';
-import { fetchMyProfileRole } from '../data/manufacturerDb';
-import { canAccessSuperadminLocalPreview } from '../lib/superadminAccess';
-import { fetchIsSuperadmin } from '../lib/superadminDb';
+import { landingAfterSignIn } from '../lib/landingAfterSignIn';
 
 export function Login() {
   const [email, setEmail] = useState('');
@@ -31,37 +27,12 @@ export function Login() {
     try {
       await login(email.trim(), password);
       // Factories, Ceriga staff and workers sign in here too: send each to their own portal.
-      const pendingInvite = localStorage.getItem('ceriga_manufacturer_invite');
-      if (pendingInvite) {
-        try { await redeemManufacturerInvite(pendingInvite); localStorage.removeItem('ceriga_manufacturer_invite'); }
-        catch (inviteErr) { console.warn('[Login] invite not redeemed', inviteErr); }
-      }
-      if (!manufacturerLogin) {
-        let isSuper = false;
-        try { isSuper = canAccessSuperadminLocalPreview(email) || (isSupabaseConfigured && await fetchIsSuperadmin()); } catch { /* not staff */ }
-        if (isSuper) { navigate(redirectTo?.startsWith('/superadmin') ? redirectTo : '/superadmin'); return; }
-      }
-      if (isSupabaseConfigured) {
-        const worker = await workerRpc('platform_worker_context').catch(() => null) as { status?: string } | null;
-        if (worker?.status === 'active' || worker?.status === 'suspended') { navigate('/worker'); return; }
-      }
-      const role = await fetchMyProfileRole();
-      if (role === 'manufacturer') { navigate('/manufacturer'); return; }
-      if (manufacturerLogin) {
+      const to = await landingAfterSignIn({ email, redirectTo, manufacturerLogin });
+      if (!to) {
         setError('This account has no factory access. Use the invite link Ceriga sent you.');
         return;
       }
-      if (redirectTo) {
-        navigate(redirectTo);
-        return;
-      }
-      let onboardingDone = false;
-      try {
-        onboardingDone = localStorage.getItem('ceriga_onboarding_done') === '1';
-      } catch {
-        /* ignore */
-      }
-      navigate(onboardingDone ? '/dashboard' : '/onboarding');
+      navigate(to);
     } catch {
       setError('That email and password don’t match. Try again.');
     } finally {

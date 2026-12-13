@@ -1,4 +1,6 @@
-import { useNavigate } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { landingAfterSignIn } from '../lib/landingAfterSignIn';
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
@@ -30,6 +32,24 @@ function profileFromCredential(res: CredentialResponse) {
 
 type Flow = 'login' | 'signup';
 
+/** Supabase checks a one-time code: Google gets its SHA-256, Supabase the original. */
+function useSignInNonce() {
+  const [raw] = useState(() => {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  });
+  const [hashed, setHashed] = useState('');
+  useEffect(() => {
+    let active = true;
+    void crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw)).then(buffer => {
+      if (active) setHashed(Array.from(new Uint8Array(buffer), b => b.toString(16).padStart(2, '0')).join(''));
+    });
+    return () => { active = false; };
+  }, [raw]);
+  return { raw, hashed };
+}
+
 /** False when the real database is on but Google sign-in has no client ID yet: hide the button and its divider. */
 export const googleSignInAvailable = Boolean((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim()) || !isSupabaseConfigured;
 
@@ -37,21 +57,16 @@ export function GoogleAuthButton({ flow }: { flow: Flow }) {
   const navigate = useNavigate();
   const { loginWithGoogleProfile, signupWithGoogleProfile } = useAuth();
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+  const nonce = useSignInNonce();
+  const [searchParams] = useSearchParams();
+  const redirectTo = searchParams.get('redirectTo');
+  const manufacturerLogin = useLocation().pathname === '/manufacturer/login';
 
   const finish = async (profile: { email: string; name: string; credential?: string }) => {
-    if (flow === 'login') {
-      await loginWithGoogleProfile(profile);
-      let onboardingDone = false;
-      try {
-        onboardingDone = localStorage.getItem('ceriga_onboarding_done') === '1';
-      } catch {
-        /* ignore */
-      }
-      navigate(onboardingDone ? '/dashboard' : '/onboarding');
-    } else {
-      await signupWithGoogleProfile(profile);
-      navigate('/onboarding');
-    }
+    if (flow === 'login') await loginWithGoogleProfile({ ...profile, nonce: nonce.raw });
+    else await signupWithGoogleProfile({ ...profile, nonce: nonce.raw });
+    const to = await landingAfterSignIn({ email: profile.email, redirectTo, manufacturerLogin });
+    navigate(to ?? '/dashboard');
   };
 
   const onGoogleSuccess = (res: CredentialResponse) => {
@@ -84,9 +99,11 @@ export function GoogleAuthButton({ flow }: { flow: Flow }) {
     );
   }
 
+  if (!nonce.hashed) return <div className="h-10 w-full" aria-hidden="true" />;
   return (
     <div className="flex w-full justify-center [&>div]:!w-full [&_iframe]:!mx-auto">
       <GoogleLogin
+        nonce={nonce.hashed}
         onSuccess={onGoogleSuccess}
         onError={() => toast.error('Google sign-in was cancelled or failed')}
         useOneTap={false}
