@@ -1,0 +1,60 @@
+/* Superadmin · Feedback inbox. Uses the .sa-shell tokens from superadmin-refined.css. */
+.sa-feedback .fb-filters { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.sa-feedback .fb-filters .sa-tabs { margin: 0; }
+.sa-feedback .fb-count { margin-left: 6px; font-variant-numeric: tabular-nums; color: var(--sa-subtle); }
+
+.sa-feedback .fb-kinds { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--sa-control); }
+.sa-feedback .fb-kind {
+  height: 26px; padding: 0 11px; border: 0; border-radius: 6px; background: transparent;
+  font: inherit; font-size: 12px; font-weight: 500; color: var(--sa-muted); cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+.sa-feedback .fb-kind:hover { color: var(--sa-ink); }
+.sa-feedback .fb-kind[aria-checked='true'] { background: var(--sa-card); color: var(--sa-ink); box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.07); }
+
+.sa-feedback .fb-error {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 14px; padding: 10px 14px; border-radius: var(--sa-radius); background: var(--sa-alert); font-size: 13px; color: var(--sa-accent);
+}
+.sa-feedback .fb-error button { border: 0; background: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+
+.sa-feedback .fb-list { list-style: none; margin: 0; padding: 0; border-radius: var(--sa-radius); background: var(--sa-card); box-shadow: 0 0 0 1px var(--sa-line); overflow: hidden; }
+.sa-feedback .fb-item { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 14px; padding: 16px 18px; }
+.sa-feedback .fb-item + .fb-item { border-top: 1px solid var(--sa-line); }
+.sa-feedback .fb-item.is-done { opacity: 0.6; }
+
+.sa-feedback .fb-kind-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--sa-control); color: var(--sa-muted); }
+.sa-feedback .fb-kind-icon.is-bug { background: var(--sa-accent-soft); color: var(--sa-accent); }
+
+.sa-feedback .fb-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.sa-feedback .fb-top strong { font-weight: 600; color: var(--sa-ink); }
+.sa-feedback .fb-new { padding: 2px 6px; border-radius: 5px; background: var(--sa-ink); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 1.3; }
+.sa-feedback .fb-from { color: var(--sa-muted); }
+.sa-feedback .fb-top time { margin-left: auto; color: var(--sa-subtle); font-size: 12px; }
+
+.sa-feedback .fb-message { margin: 6px 0 8px; font-size: 13.5px; line-height: 1.55; color: var(--sa-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sa-feedback .fb-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11.5px; color: var(--sa-subtle); }
+.sa-feedback .fb-meta code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--sa-table-head); color: var(--sa-muted); overflow-wrap: anywhere; }
+
+.sa-feedback .fb-shot { display: inline-block; margin-top: 10px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--sa-line); }
+.sa-feedback .fb-shot img { display: block; max-width: 280px; max-height: 170px; object-fit: cover; }
+
+.sa-feedback .fb-actions { display: flex; align-items: flex-start; gap: 6px; }
+.sa-feedback .fb-btn {
+  height: 28px; padding: 0 11px; border: 0; border-radius: var(--sa-radius-sm);
+  background: var(--sa-control); color: var(--sa-ink); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: background-color 150ms ease-out;
+}
+.sa-feedback .fb-btn:hover:not(:disabled) { background: var(--sa-line-strong); }
+.sa-feedback .fb-btn.is-dark { background: var(--sa-ink); color: #fff; }
+.sa-feedback .fb-btn.is-dark:hover:not(:disabled) { background: #000; }
+.sa-feedback .fb-btn:disabled { opacity: 0.5; cursor: default; }
+
+.sa-feedback .fb-empty { padding: 56px 20px; border-radius: var(--sa-radius); background: var(--sa-card); box-shadow: 0 0 0 1px var(--sa-line); text-align: center; }
+.sa-feedback .fb-empty h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.sa-feedback .fb-empty p { margin: 0; font-size: 13px; color: var(--sa-muted); }
+
+@media (max-width: 720px) {
+  .sa-feedback .fb-item { grid-template-columns: 30px minmax(0, 1fr); }
+  .sa-feedback .fb-actions { grid-column: 2; }
+}

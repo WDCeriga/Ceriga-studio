@@ -7726,7 +7726,8 @@
     "logout": "Log out",
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread",
-    "tasks": "Tasks"
+    "tasks": "Tasks",
+    "feedback": "Feedback"
   },
   "adminDashboard": {
     "title": "Operations overview",
@@ -9205,5 +9206,46 @@
     "shared_quotation": "Shared for quotation",
     "shared_production": "Shared after release",
     "communicationHelp": "Messages with the customer and the manufacturer"
+  },
+  "feedback": {
+    "button": "Feedback",
+    "buttonLabel": "Feedback. Drag to move it to any side.",
+    "title": "Send feedback",
+    "subtitle": "Goes straight to the Ceriga team. Drag the button to any side.",
+    "kindLabel": "Type",
+    "kindBug": "Bug",
+    "kindIdea": "Idea",
+    "kindOther": "Other",
+    "placeholderBug": "What went wrong? What did you expect?",
+    "placeholderIdea": "What would make this better?",
+    "placeholderOther": "Tell us anything.",
+    "addScreenshot": "Add screenshot",
+    "pasteHint": "or paste one",
+    "screenshot": "Screenshot",
+    "removeScreenshot": "Remove screenshot",
+    "imageRule": "Images only, up to 10 MB.",
+    "pageNote": "We'll include the page you're on.",
+    "send": "Send",
+    "sending": "Sending…",
+    "sendError": "Couldn't send. Try again.",
+    "close": "Close",
+    "sentTitle": "Thanks, it’s sent",
+    "sentBody": "We read every one."
+  },
+  "feedbackInbox": {
+    "subtitle": "Bug reports and ideas from testers.",
+    "statusLabel": "Status",
+    "statusOpen": "Open",
+    "statusNew": "New",
+    "statusSeen": "Seen",
+    "statusDone": "Done",
+    "allKinds": "All",
+    "markSeen": "Mark seen",
+    "markDone": "Done",
+    "reopen": "Reopen",
+    "emptyTitle": "Nothing here",
+    "emptyBody": "New feedback from testers shows up here.",
+    "loadError": "Couldn't load feedback.",
+    "updateError": "Couldn't update. Try again."
   }
 }

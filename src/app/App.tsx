@@ -15,6 +15,7 @@ import { AiCursorOverlay } from "./components/AiCursorOverlay";
 import { GlobalLiveChatHost } from "./components/GlobalLiveChatHost";
 import { PageLoadingFallback } from "./components/PageLoadingFallback";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { FeedbackFloater } from "./components/feedback/FeedbackFloater";
 import { isSupabaseConfigured } from "./lib/supabaseClient";
 
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? "";
@@ -48,6 +49,7 @@ function App() {
       </Suspense>
       <GlobalLiveChatHost router={router} />
       <AiCursorOverlay />
+      <FeedbackFloater />
       <Toaster />
     </AiCursorProvider>
   );

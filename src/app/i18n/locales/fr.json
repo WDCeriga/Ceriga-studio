@@ -7726,7 +7726,8 @@
     "logout": "Se déconnecter",
     "unread_one": "{{count}} non lue",
     "unread_other": "{{count}} non lues",
-    "tasks": "Tâches"
+    "tasks": "Tâches",
+    "feedback": "Retours"
   },
   "adminDashboard": {
     "title": "Vue d’ensemble des opérations",
@@ -9205,5 +9206,46 @@
     "shared_quotation": "Partagé pour devis",
     "shared_production": "Partagé après lancement",
     "communicationHelp": "Messages avec le client et le fabricant"
+  },
+  "feedback": {
+    "button": "Retour",
+    "buttonLabel": "Retour. Glissez-le sur n’importe quel côté.",
+    "title": "Envoyer un retour",
+    "subtitle": "Arrive directement à l’équipe Ceriga. Glissez le bouton sur n’importe quel côté.",
+    "kindLabel": "Type",
+    "kindBug": "Bug",
+    "kindIdea": "Idée",
+    "kindOther": "Autre",
+    "placeholderBug": "Qu’est-ce qui n’a pas marché ? Qu’attendiez-vous ?",
+    "placeholderIdea": "Qu’est-ce qui rendrait ça meilleur ?",
+    "placeholderOther": "Dites-nous tout.",
+    "addScreenshot": "Ajouter une capture",
+    "pasteHint": "ou collez-en une",
+    "screenshot": "Capture",
+    "removeScreenshot": "Retirer la capture",
+    "imageRule": "Images uniquement, 10 Mo max.",
+    "pageNote": "Nous joindrons la page où vous êtes.",
+    "send": "Envoyer",
+    "sending": "Envoi…",
+    "sendError": "Envoi impossible. Réessayez.",
+    "close": "Fermer",
+    "sentTitle": "Merci, c’est envoyé",
+    "sentBody": "Nous lisons chaque retour."
+  },
+  "feedbackInbox": {
+    "subtitle": "Bugs et idées des testeurs.",
+    "statusLabel": "Statut",
+    "statusOpen": "Ouverts",
+    "statusNew": "Nouveau",
+    "statusSeen": "Vu",
+    "statusDone": "Traité",
+    "allKinds": "Tous",
+    "markSeen": "Marquer vu",
+    "markDone": "Traité",
+    "reopen": "Rouvrir",
+    "emptyTitle": "Rien ici",
+    "emptyBody": "Les nouveaux retours des testeurs apparaissent ici.",
+    "loadError": "Impossible de charger les retours.",
+    "updateError": "Mise à jour impossible. Réessayez."
   }
 }

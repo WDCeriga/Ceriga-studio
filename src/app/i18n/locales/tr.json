@@ -7726,7 +7726,8 @@
     "logout": "Çıkış yap",
     "unread_one": "{{count}} okunmamış",
     "unread_other": "{{count}} okunmamış",
-    "tasks": "Görevler"
+    "tasks": "Görevler",
+    "feedback": "Geri bildirim"
   },
   "adminDashboard": {
     "title": "Operasyonlara genel bakış",
@@ -9204,5 +9205,46 @@
     "shared_quotation": "Teklif için paylaşıldı",
     "shared_production": "Üretim onayından sonra paylaşıldı",
     "communicationHelp": "Müşteri ve üreticiyle mesajlar"
+  },
+  "feedback": {
+    "button": "Geri bildirim",
+    "buttonLabel": "Geri bildirim. İstediğin kenara sürükle.",
+    "title": "Geri bildirim gönder",
+    "subtitle": "Doğrudan Ceriga ekibine gider. Düğmeyi istediğin kenara sürükle.",
+    "kindLabel": "Tür",
+    "kindBug": "Hata",
+    "kindIdea": "Fikir",
+    "kindOther": "Diğer",
+    "placeholderBug": "Ne ters gitti? Ne bekliyordun?",
+    "placeholderIdea": "Bunu ne daha iyi yapardı?",
+    "placeholderOther": "Bize her şeyi anlat.",
+    "addScreenshot": "Ekran görüntüsü ekle",
+    "pasteHint": "ya da yapıştır",
+    "screenshot": "Ekran görüntüsü",
+    "removeScreenshot": "Ekran görüntüsünü kaldır",
+    "imageRule": "Yalnızca görseller, en fazla 10 MB.",
+    "pageNote": "Bulunduğun sayfayı da ekleyeceğiz.",
+    "send": "Gönder",
+    "sending": "Gönderiliyor…",
+    "sendError": "Gönderilemedi. Tekrar dene.",
+    "close": "Kapat",
+    "sentTitle": "Teşekkürler, gönderildi",
+    "sentBody": "Hepsini okuyoruz."
+  },
+  "feedbackInbox": {
+    "subtitle": "Test edenlerden gelen hatalar ve fikirler.",
+    "statusLabel": "Durum",
+    "statusOpen": "Açık",
+    "statusNew": "Yeni",
+    "statusSeen": "Görüldü",
+    "statusDone": "Bitti",
+    "allKinds": "Tümü",
+    "markSeen": "Görüldü yap",
+    "markDone": "Bitti",
+    "reopen": "Yeniden aç",
+    "emptyTitle": "Burada bir şey yok",
+    "emptyBody": "Test edenlerden gelen yeni geri bildirimler burada görünür.",
+    "loadError": "Geri bildirimler yüklenemedi.",
+    "updateError": "Güncellenemedi. Tekrar dene."
   }
 }

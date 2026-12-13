@@ -830,6 +830,16 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
     },
   },
   {
+    path: "/superadmin/feedback",
+    lazy: async () => {
+      const [{ SuperAdminLayout }, { SuperAdminFeedback }] = await Promise.all([
+        import("./components/superadmin/SuperAdminLayout"),
+        import("./pages/superadmin/SuperAdminFeedback"),
+      ]);
+      return { element: <SuperAdminLayout><SuperAdminFeedback /></SuperAdminLayout> };
+    },
+  },
+  {
     path: "/superadmin/notifications",
     lazy: async () => {
       const [{ SuperAdminLayout }, { SuperAdminNotificationsPage }] = await Promise.all([

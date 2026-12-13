@@ -7726,7 +7726,8 @@
     "logout": "退出登录",
     "unread_one": "{{count}} 条未读",
     "unread_other": "{{count}} 条未读",
-    "tasks": "任务"
+    "tasks": "任务",
+    "feedback": "反馈"
   },
   "adminDashboard": {
     "title": "业务概览",
@@ -9204,5 +9205,46 @@
     "shared_quotation": "已共享用于报价",
     "shared_production": "放行后共享",
     "communicationHelp": "与客户和制造商的消息"
+  },
+  "feedback": {
+    "button": "反馈",
+    "buttonLabel": "反馈。可拖到任意一边。",
+    "title": "发送反馈",
+    "subtitle": "直接发给 Ceriga 团队。可把按钮拖到任意一边。",
+    "kindLabel": "类型",
+    "kindBug": "问题",
+    "kindIdea": "建议",
+    "kindOther": "其他",
+    "placeholderBug": "出了什么问题？你原本期望什么？",
+    "placeholderIdea": "怎样能让它更好？",
+    "placeholderOther": "想说什么都可以。",
+    "addScreenshot": "添加截图",
+    "pasteHint": "或直接粘贴",
+    "screenshot": "截图",
+    "removeScreenshot": "移除截图",
+    "imageRule": "仅限图片，最大 10 MB。",
+    "pageNote": "我们会附上你所在的页面。",
+    "send": "发送",
+    "sending": "发送中…",
+    "sendError": "发送失败，请重试。",
+    "close": "关闭",
+    "sentTitle": "谢谢，已发送",
+    "sentBody": "每一条我们都会看。"
+  },
+  "feedbackInbox": {
+    "subtitle": "测试者提交的问题和建议。",
+    "statusLabel": "状态",
+    "statusOpen": "未完成",
+    "statusNew": "新",
+    "statusSeen": "已看",
+    "statusDone": "已完成",
+    "allKinds": "全部",
+    "markSeen": "标为已看",
+    "markDone": "完成",
+    "reopen": "重新打开",
+    "emptyTitle": "暂无内容",
+    "emptyBody": "测试者的新反馈会显示在这里。",
+    "loadError": "无法加载反馈。",
+    "updateError": "更新失败，请重试。"
   }
 }

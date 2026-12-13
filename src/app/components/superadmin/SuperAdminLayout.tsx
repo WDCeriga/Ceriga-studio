@@ -45,6 +45,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { path: '/superadmin/messages', key: 'adminShell.messages' },
       { path: '/superadmin/notifications', key: 'adminShell.notifications' },
+      { path: '/superadmin/feedback', key: 'adminShell.feedback' },
       { path: '/superadmin/settings', key: 'adminShell.settings' },
     ],
   },

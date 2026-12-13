@@ -7726,7 +7726,8 @@
     "logout": "Terminar sessão",
     "unread_one": "{{count}} não lida",
     "unread_other": "{{count}} não lidas",
-    "tasks": "Tarefas"
+    "tasks": "Tarefas",
+    "feedback": "Feedback"
   },
   "adminDashboard": {
     "title": "Visão geral das operações",
@@ -9204,5 +9205,46 @@
     "shared_quotation": "Partilhado para cotação",
     "shared_production": "Partilhado após libertação",
     "communicationHelp": "Mensagens com o cliente e o fabricante"
+  },
+  "feedback": {
+    "button": "Feedback",
+    "buttonLabel": "Feedback. Arraste para qualquer lado.",
+    "title": "Enviar feedback",
+    "subtitle": "Vai direto para a equipe Ceriga. Arraste o botão para qualquer lado.",
+    "kindLabel": "Tipo",
+    "kindBug": "Erro",
+    "kindIdea": "Ideia",
+    "kindOther": "Outro",
+    "placeholderBug": "O que deu errado? O que você esperava?",
+    "placeholderIdea": "O que deixaria isso melhor?",
+    "placeholderOther": "Conte qualquer coisa.",
+    "addScreenshot": "Adicionar captura",
+    "pasteHint": "ou cole uma",
+    "screenshot": "Captura",
+    "removeScreenshot": "Remover captura",
+    "imageRule": "Só imagens, até 10 MB.",
+    "pageNote": "Vamos incluir a página em que você está.",
+    "send": "Enviar",
+    "sending": "Enviando…",
+    "sendError": "Não foi possível enviar. Tente de novo.",
+    "close": "Fechar",
+    "sentTitle": "Obrigado, enviado",
+    "sentBody": "Lemos todos."
+  },
+  "feedbackInbox": {
+    "subtitle": "Erros e ideias dos testers.",
+    "statusLabel": "Status",
+    "statusOpen": "Abertos",
+    "statusNew": "Novo",
+    "statusSeen": "Visto",
+    "statusDone": "Feito",
+    "allKinds": "Todos",
+    "markSeen": "Marcar visto",
+    "markDone": "Feito",
+    "reopen": "Reabrir",
+    "emptyTitle": "Nada aqui",
+    "emptyBody": "Novos feedbacks dos testers aparecem aqui.",
+    "loadError": "Não foi possível carregar o feedback.",
+    "updateError": "Não foi possível atualizar. Tente de novo."
   }
 }
