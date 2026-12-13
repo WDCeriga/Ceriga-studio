@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ArrowRight, Check, Download, ImagePlus, PenLine, RotateCcw, ScanLine, Sparkles, Upload, Wand2, X } from 'lucide-react';
 import { extractPrints, makePrintReady, type ExtractedPrint } from '../../../lib/printExtraction';
 import { Dialog, DialogContent, DialogTitle } from '../../ui/dialog';
@@ -15,7 +15,7 @@ export type ImportMode = 'garment' | 'design';
 /** dpi is at the print's estimated size on the garment; rebuilt means it was redrawn from its flat colours at print size. */
 export type FoundPrint = ExtractedPrint & { view: View; keep: boolean; dpi?: number; widthCm?: number; rebuilt?: boolean };
 /** colour is the main fabric colour read from the upload's front. */
-export type AcceptedImport = { prints: FoundPrint[]; colour?: string };
+export type AcceptedImport = { prints: FoundPrint[]; colour?: string; printViews?: View[] };
 
 type ImportFlow = {
   enabled: boolean;
@@ -80,26 +80,33 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   const [preview, setPreview] = useState('');
   const [prints, setPrints] = useState<FoundPrint[]>([]);
   const [findingPrints, setFindingPrints] = useState(0);
+  const printGeneration=useRef({front:0,back:0});
+  const printJobs=useRef(0);
+  const printViews=useRef(new Set<View>());
+  const [printError,setPrintError]=useState('');
+  useEffect(()=>()=>{printGeneration.current.front++;printGeneration.current.back++},[]);
   const [fabricColour, setFabricColour] = useState<Partial<Record<View, string>>>({});
   // Prints are cut from the original image on this device while the garment is being read.
   // Only design uploads: in a photo, linings, shadows and hardware read as false prints.
   const findPrints = (file: File, side: View) => {
     if (mode !== 'design') return;
+    printViews.current.add(side);const generation=++printGeneration.current[side];printJobs.current++;setPrintError('');
     setPrints(previous => previous.filter(print => print.view !== side));
     setFindingPrints(count => count + 1);
     // Then each one is made print-ready: flat-colour art is redrawn at 300 DPI for its size on the garment.
-    void extractPrints(file, { onFabric: hex => setFabricColour(previous => ({ ...previous, [side]: hex })) }).then(found => Promise.all(found.map(async print => {
+    void extractPrints(file, { onFabric: hex => {if(printGeneration.current[side]===generation)setFabricColour(previous => ({ ...previous, [side]: hex }))} }).then(found => Promise.all(found.map(async print => {
       const ready = await makePrintReady(print).catch(() => null);
       return { ...print, ...(ready ? { dataUrl: ready.dataUrl, width: ready.width, height: ready.height, dpi: ready.dpi, widthCm: ready.widthCm, rebuilt: ready.rebuilt } : {}),
         id: `${side}-${print.id}`, view: side, keep: true };
-    }))).then(ready => setPrints(previous => [...previous.filter(print => print.view !== side), ...ready]))
-      .catch(() => undefined).finally(() => setFindingPrints(count => count - 1));
+    }))).then(ready => {if(printGeneration.current[side]===generation)setPrints(previous => [...previous.filter(print => print.view !== side), ...ready])})
+      .catch(() => {if(printGeneration.current[side]===generation)setPrintError('Print extraction did not finish. You can upload the original artwork in Artwork & prints.')}).finally(() => {printJobs.current--;setFindingPrints(count => Math.max(0,count - 1))});
   };
   const [imageType, setImageType] = useState<ImportedInputType>('auto');
   const [fixing, setFixing] = useState<View | null>(null);
   // A view added after the garment is in use joins it as it is: looking at it on the garment is the review.
   const change = (next: ImportedGarment) => {
     if (!value?.accepted) return onChange(next);
+    if(mode==='design')return onChange({...next,accepted:false,reviewed:false});
     let reviewed = next;
     for (const side of sides) if (constructionRegionsForView(reviewed, side)?.status === 'needs-review') reviewed = reviewConstructionRegions(reviewed, side);
     onChange({ ...reviewed, accepted: true, reviewed: true });
@@ -112,22 +119,24 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   const context = useMemo<ImportFlow>(() => ({
     enabled, mode, prints, findingPrints: findingPrints > 0,
     togglePrint: (side, id) => setPrints(previous => previous.map(print => print.view === side && print.id === id ? { ...print, keep: !print.keep } : print)),
-    stage, value, view, onView, selectedId, onSelect, preview, progress: flow.progress, error: flow.error, imageType, setImageType,
-    choose: file => { showPreview(file); setPrints([]); setFabricColour({}); findPrints(file, 'front'); void flow.upload({ file, frontType: imageType }); },
+    stage, value, view, onView, selectedId, onSelect, preview, progress: flow.progress, error: flow.error||printError, imageType, setImageType,
+    choose: file => {printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++; showPreview(file); setPrints([]); setFabricColour({}); findPrints(file, 'front'); void flow.upload({ file, frontType: imageType }); },
     chooseView: (file, side) => { showPreview(file); onView(side); findPrints(file, side); void flow.upload({ file, appendView: side, frontType: imageType }); },
     drawBack: () => { setPreview(''); onView('back'); flow.drawBack(); },
     canDrawBack: flow.canDrawBack,
     cancel: flow.cancel,
-    restart: () => { flow.cancel(); flow.setError(''); setPreview(''); setPrints([]); setFabricColour({}); onSelect(null); onView('front'); onReplace(); },
+    restart: () => {printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++;setPrintError(''); flow.cancel(); flow.setError(''); setPreview(''); setPrints([]); setFabricColour({}); onSelect(null); onView('front'); onReplace(); },
     accept: () => {
-      if (!value || !canAcceptImportedConstruction(value)) return;
+      if (!value || printJobs.current>0 || !canAcceptImportedConstruction(value)) return;
       // Looking at the garment and choosing to use it is the review.
       let reviewed = value;
       for (const side of sides) if (constructionRegionsForView(reviewed, side)?.status === 'needs-review') reviewed = reviewConstructionRegions(reviewed, side);
-      onAccept({ ...reviewed, accepted: true, reviewed: true }, { prints: prints.filter(print => print.keep && hasView(reviewed, print.view)), colour: fabricColour.front ?? fabricColour.back });
+      const processed=[...printViews.current];
+      onAccept({ ...reviewed, accepted: true, reviewed: true }, { prints: prints.filter(print => processed.includes(print.view)&&print.keep&&hasView(reviewed, print.view)), colour:processed.includes('front')?fabricColour.front:undefined,printViews:processed });
+      printViews.current.clear();
     },
     fixing, setFixing, onChange,
-  }), [enabled, mode, prints, fabricColour, findingPrints, stage, value, view, onView, selectedId, onSelect, preview, flow, imageType, fixing, onChange, onReplace, onAccept]);
+  }), [enabled, mode, prints, fabricColour, findingPrints, printError, stage, value, view, onView, selectedId, onSelect, preview, flow, imageType, fixing, onChange, onReplace, onAccept]);
   return <ImportFlowContext.Provider value={context}>{children}</ImportFlowContext.Provider>;
 }
 
@@ -286,7 +295,7 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
     </> : <p className="gi-tip">No {flow.view} yet. Add one on the canvas{flow.view === 'back' ? ', or skip it' : ''}.</p>}
     <footer className="gi-footer">
       <button type="button" className="gi-secondary" onClick={flow.restart}><RotateCcw size={14} aria-hidden="true"/>Start again</button>
-      <button type="button" className="gi-primary" disabled={!ready} onClick={flow.accept}>{flow.mode === 'design' ? 'Start tech pack' : 'Use this garment'}<ArrowRight size={16} aria-hidden="true"/></button>
+      <button type="button" className="gi-primary" disabled={!ready||flow.findingPrints} onClick={flow.accept}>{flow.findingPrints?'Finishing print extraction...':flow.mode === 'design' ? 'Start tech pack' : 'Use this garment'}<ArrowRight size={16} aria-hidden="true"/></button>
     </footer>
   </>;
 }

@@ -1,3 +1,4 @@
+import {designArtwork,designTechPackChecks} from './designTechPack';
 import type { BuilderState } from '../pages/Builder';
 import type { UserOrder } from '../data/userOrders';
 import { fitMeasurements } from './builderMeasurementDefaults';
@@ -57,10 +58,10 @@ const layerSummary = (layers: BuilderState['prints'] | undefined, fallbackMethod
 
 export async function buildOrderSnapshot(state: BuilderState, projectId?: string | null, defaultPrintMethod = 'DTG'): Promise<OrderSnapshot> {
   const fit = state.fit || 'regular';
-  const defaults = fitMeasurements[fit] ?? fitMeasurements.regular ?? {};
+  const defaults = state.designMode?{}:fitMeasurements[fit] ?? fitMeasurements.regular ?? {};
   const keys = [...new Set([...Object.keys(defaults), ...Object.keys(state.measurements ?? {})])];
   const measurements = Object.fromEntries(keys.map(key => [key, Object.fromEntries(SIZES.map(size => [size, state.measurements?.[key]?.[size] || defaults[key]?.[size] || '']))]));
-  const decoration = layerSummary(state.prints, defaultPrintMethod);
+  const decoration = state.designMode?designArtwork(state).map(({content,...layer})=>({...layer,method:layer.printMethod??'To confirm',...(layer.type==='text'?{text:content}:{})})):layerSummary(state.prints, defaultPrintMethod);
   const studioCount = state.studioArtwork?.length ?? 0;
   const { packed, files } = await extractImages(state);
 
@@ -69,7 +70,8 @@ export async function buildOrderSnapshot(state: BuilderState, projectId?: string
     source: 'builder',
     projectId: projectId ?? undefined,
     fit,
-    fabricType: state.fabricType,
+    fabricType: state.designMode?state.fabricAssignments?.garmentDefault??state.fabricType:state.fabricType,
+    ...(state.designMode?{materialSpecs:state.materialSpecs,fabricAssignments:state.fabricAssignments,designTechPackReview:designTechPackChecks(state),importedMeasurements:state.importedGarment?.sizeMeasurements,measurementStatus:'Only explicitly supplied numeric values; diagram guides are not measurements'}:{}),
     gsm: Number(state.gsm) || undefined,
     color: state.colors[0]?.hex,
     colorName: state.colors[0]?.pantone,
@@ -77,15 +79,15 @@ export async function buildOrderSnapshot(state: BuilderState, projectId?: string
     measurements,
     measurementUnit: 'cm',
     displayMeasurementUnit: state.measurementUnit,
-    neckType: state.neckType,
-    sleeveType: state.sleeveType,
-    sleeveLength: state.sleeveLength,
-    hemType: state.hemType,
-    cuffType: state.cuffType,
-    pocketType: state.pocketType,
-    zipType: state.zipType,
-    fadingType: state.fadingType,
-    stitchingType: state.stitchingType,
+    neckType: state.designMode?state.importedGarment?.constructionTypes?.neck:state.neckType,
+    sleeveType: state.designMode?state.importedGarment?.constructionTypes?.sleeve:state.sleeveType,
+    sleeveLength: state.designMode?state.importedGarment?.constructionTypes?.sleeveLength:state.sleeveLength,
+    hemType: state.designMode?state.importedGarment?.constructionTypes?.hem:state.hemType,
+    cuffType: state.designMode?state.importedGarment?.constructionTypes?.cuff:state.cuffType,
+    pocketType: state.designMode?undefined:state.pocketType,
+    zipType: state.designMode?undefined:state.zipType,
+    fadingType: state.designMode?undefined:state.fadingType,
+    stitchingType: state.designMode?undefined:state.stitchingType,
     stitchingColor: state.stitchingColor,
     neckTrimColor: state.neckTrimColor,
     sleeveTrimColor: state.sleeveTrimColor,
@@ -99,8 +101,8 @@ export async function buildOrderSnapshot(state: BuilderState, projectId?: string
     labels: layerSummary(state.labels),
     packaging: layerSummary(state.packaging),
     decoration: decoration as NonNullable<UserOrder['specifications']>['decoration'],
-    artworkPieces: decoration.length + studioCount,
-    constructionDetails: [
+    artworkPieces: decoration.length + (state.designMode?0:studioCount),
+    constructionDetails: state.designMode?[state.importedGarment?.manifest.construction,state.extraDetails['designConstruction'],state.extraDetails['designFinish']].filter((value):value is string=>Boolean(value)):[
       state.hemType && `${state.hemType} hem`,
       state.cuffType && `${state.cuffType} cuffs`,
       state.pocketType && state.pocketType !== 'none' ? `${state.pocketType} pocket` : undefined,
@@ -108,7 +110,7 @@ export async function buildOrderSnapshot(state: BuilderState, projectId?: string
       state.stitchingType && `${state.stitchingType} stitching`,
       state.fadingType && state.fadingType !== 'none' ? `${state.fadingType} wash` : undefined,
     ].filter((item): item is string => Boolean(item)),
-    requiredCapabilities: [...new Set([...decoration.map(layer => layer.method).filter((m): m is string => Boolean(m)), ...(studioCount ? [defaultPrintMethod] : [])])],
+    requiredCapabilities: [...new Set([...decoration.map(layer => layer.method).filter((m): m is string => Boolean(m)&&(!state.designMode||m!=='To confirm')), ...(!state.designMode&&studioCount ? [defaultPrintMethod] : [])])],
     imageFiles: Object.fromEntries([...files].map(([id, file]) => [id, file.name])),
     builderState: packed,
   };

@@ -31,7 +31,7 @@ export function designPrintArtwork(garment: ImportedGarment, print: FoundPrint, 
   const width = place.width * GARMENT.size, height = place.height * GARMENT.size;
   if (width < 4 || height < 4) return null;
   return {
-    id: crypto.randomUUID(), type: 'image', content: print.dataUrl, layerName: 'Print from design',
+    id: `design-print:${print.id}`, type: 'image', content: print.dataUrl, layerName: 'Print from design',
     x: GARMENT.x - ZONE.x + (place.x + place.width / 2) * GARMENT.size,
     y: GARMENT.y - ZONE.y + (place.y + place.height / 2) * GARMENT.size,
     width, height, rotation: 0, side: print.view, printMethod,
