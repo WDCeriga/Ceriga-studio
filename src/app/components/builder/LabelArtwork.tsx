@@ -1,4 +1,5 @@
-import {directPrintArtwork} from '../../lib/directPrintArtwork';
+import {LabelFoldFinish} from './LabelFoldFinish';
+import {readLabelSurface} from '../../lib/surfaceMigration';
 import {resolveLabelColours,labelBorderPath} from '../../lib/labelSurfaceRules';
 import {surfaceShapePath} from '../../lib/surfaceDesign';
 import {labelBlockFrame,resolvedLabelSections} from '../../lib/labelSectionFrames';
@@ -309,7 +310,7 @@ export function LegacyLabelArtwork({ label:sourceLabel, guide = false, layout: s
     </g></g>
     <g clipPath={`url(#${clip})`}>{resolvedLabelSections(label).map(section=><svg key={section.id} data-surface-frame={section.id} x={section.x} y={section.y} width={section.width} height={section.height} viewBox={`0 0 ${section.width} ${section.height}`} overflow="hidden"><g clipPath={label.borderVersion===2?`url(#${clip}-section-${section.id})`:undefined}><SurfaceText text={section.text} x={section.align==='left'?1:section.align==='right'?section.width-1:section.width/2} y={section.height/2} size={section.fontSizeMm} font={section.font} weight={section.fontWeight} color={section.color} align={section.align} options={section.textOptions}/></g></svg>)}</g>
     {physical && label.stitchingPlacement && label.stitchingPlacement !== 'none' && <g
-      data-surface-decoration="border" data-label-stitching={label.stitchingPlacement}
+      data-surface-decoration="border" data-label-stitching={label.stitchingPlacement} clipPath={`url(#${clip})`}
       fill="none" stroke={label.stitchingColour ?? '#555555'} strokeWidth={.18} strokeDasharray=".65 .5"
     ><path d={labelStitchPath(label, width, height)} /></g>}
     {physical&&label.borderVersion===2&&label.borderEnabled&&<g data-surface-decoration="border" fill="none" stroke={label.border} strokeWidth={label.borderWidthMm??.2}><path d={labelBorderPath(label)} strokeDasharray={label.borderStyle==='solid'?undefined:`${(label.borderWidthMm??.2)*3} ${(label.borderWidthMm??.2)*3}`}/></g>}
@@ -319,5 +320,8 @@ export function LegacyLabelArtwork({ label:sourceLabel, guide = false, layout: s
 import {LabelStyledText} from './LabelStyledText';
 
 const LabelSurfaceDrawing=memo(ArtworkSurfaceSvg);
-export function LabelArtwork({careSample=false,...props}:Parameters<typeof LegacyLabelArtwork>[0]&{careSample?:boolean}){return <><SavedLabelArtwork {...props}/>{careSample&&<CareInstructionSample label={props.label}/>}</>;}
-function SavedLabelArtwork(props:Parameters<typeof LegacyLabelArtwork>[0]){const label=props.label,face=['tag','hand'].includes(label.category)?label.artworkFace??label.exteriorView??'front':'label',saved=label.artworkSurfaces?.[face],native=saved&&label.construction==='printed'?directPrintArtwork(saved):saved;return native?<g transform={`scale(${label.widthMm/native.surface.width} ${label.heightMm/native.surface.height})`}><LabelSurfaceDrawing surface={native.surface} document={native.document}/></g>:<LegacyLabelArtwork {...props}/>;}
+export function LabelArtwork({careSample=false,...props}:Parameters<typeof LegacyLabelArtwork>[0]&{careSample?:boolean}){return <><SavedLabelArtwork {...props}/><LabelFoldFinish label={props.label}/>{careSample&&<CareInstructionSample label={props.label}/>}</>;}
+function SavedLabelArtwork(props:Parameters<typeof LegacyLabelArtwork>[0]){const label=props.label,face=['tag','hand'].includes(label.category)?label.artworkFace??label.exteriorView??'front':'label',saved=label.artworkSurfaces?.[face];
+ const native=saved?readLabelSurface(label):undefined;
+ return native?<LabelSurfaceDrawing surface={native.surface} document={native.document}/>:<LegacyLabelArtwork {...props}/>;
+}

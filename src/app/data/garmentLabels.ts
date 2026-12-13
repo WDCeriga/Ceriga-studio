@@ -281,7 +281,7 @@ export function unfoldedLabelSize(label: GarmentLabel) {
   if (label.construction === 'printed' || label.fold === 'straight' || label.fold === 'die') return { width, height };
   if (label.fold === 'end') return { width: width + fold * 2, height };
   if (label.fold === 'mitre') return { width: width + fold * 2, height: height + fold };
-  return { width, height: height * 2 + (label.fold === 'manhattan' ? fold * 2 : 0) };
+  return { width, height: height * 2 + (label.fold === 'manhattan' ? fold : 0) };
 }
 
 export function canAttachLabelToCollar(label: GarmentLabel) {

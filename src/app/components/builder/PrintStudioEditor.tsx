@@ -335,6 +335,8 @@ export interface DesignElement extends ImageAdjustmentValues {
   /** Text following a real garment edge; refits when the garment changes unless the user moved it. */
   textEdge?:import('./artwork-engine/geometry/garmentEdges').TextEdgeLink;
   textScaleX?:number;textScaleY?:number;
+  /** Original label layout for reversible, uniform auto-fit when its cut shape changes. */
+  surfaceResizeAnchor?:{surfaceWidth:number;surfaceHeight:number;x:number;y:number;width:number;height:number;fontSize?:number};
   textBaselineShift?:number;
   textFrameMode?:'point'|'area';
   /** Applied text recipe and the style it replaced (Artwork Phase 2). */

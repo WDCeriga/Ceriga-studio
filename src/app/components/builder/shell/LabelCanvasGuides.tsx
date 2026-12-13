@@ -39,7 +39,7 @@ export function LabelCanvasGuides({ label, width, height }: { label: GarmentLabe
     {showSafe && <rect data-label-safe x={margin} y={margin} width={width - margin * 2} height={height - margin * 2} className="is-safe" strokeWidth={line} strokeDasharray={`${px(2)} ${px(4)}`} />}
     {folds.map((zone, index) => <rect key={index} data-label-fold x={zone.x} y={zone.y} width={zone.width} height={zone.height} className="is-fold-zone" />)}
     {verticalFolds.map((zone, index) => { const x = zone.x === 0 ? zone.width : zone.x; return <line key={index} data-label-fold-line x1={x} x2={x} y1={0} y2={height} className="is-fold" strokeWidth={line} strokeDasharray={`${px(5)} ${px(4)}`} />; })}
-    {horizontalFolds.map((zone, index) => <line key={index} data-label-fold-line x1={0} x2={width} y1={zone.y} y2={zone.y} className="is-fold" strokeWidth={line} strokeDasharray={`${px(5)} ${px(4)}`} />)}
+    {horizontalFolds.map((zone, index) => <line key={index} data-label-fold-line x1={0} x2={width} y1={zone.y===0?zone.height:zone.y} y2={zone.y===0?zone.height:zone.y} className="is-fold" strokeWidth={line} strokeDasharray={`${px(5)} ${px(4)}`} />)}
     <g className="is-measure" strokeWidth={line}>
       <path d={`M0 ${-gap - tick}V${-gap + tick}M0 ${-gap}H${width}M${width} ${-gap - tick}V${-gap + tick}`} />
       <text x={width / 2} y={-gap - px(5)} fontSize={font} textAnchor="middle">{trim(width)} mm</text>

@@ -35,9 +35,9 @@ export function addLabelColourSection(value: SurfaceArtwork, position?: 'top' | 
 export function arrangeLabelSections(value: SurfaceArtwork): SurfaceArtwork {
   if (value.surface.kind !== 'label' && value.surface.kind !== 'tagFace') return value;
   const sectionIds = new Set(value.document.frames.filter(frame => frame.leaderId).map(frame => frame.id));
-  // Untouched legacy labels must retain their original SVG paint order.
-  // Only native colour sections need the fabric/section/decoration arrangement.
-  if (!sectionIds.size) return value;
+  if(!sectionIds.size&&!value.document.revision&&value.document.elements.every(element=>element.svgPrecision))return value;
+  // A new outline may replace a rectangle with an ellipse after text was saved.
+  // Its fabric must remain below content even when there are no colour sections.
   const elements = value.document.elements.map(element =>
     element.frameId && sectionIds.has(element.frameId) && element.surfaceRole !== 'frame' && !element.followSection
       ? { ...element, frameId: undefined } : element);

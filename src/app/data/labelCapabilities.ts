@@ -16,7 +16,7 @@ export function reorderLabelBlocks(label:GarmentLabel,key:LabelBlockKey,target:L
 export function labelFoldChoices(label:GarmentLabel){
  if(label.construction==='printed'||label.category==='hand')return [];
  if(['circle','oval'].includes(label.shape))return ['die'] as const;
- return ['straight','end','centre','loop','mitre'] as const;
+ return ['straight','end','centre','loop','mitre','manhattan'] as const;
 }
 
 export function applyLabelShape(label:GarmentLabel,shape:GarmentLabel['shape']){

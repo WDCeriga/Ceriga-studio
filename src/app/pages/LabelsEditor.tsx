@@ -1,3 +1,4 @@
+import {LabelFoldFinish} from '../components/builder/LabelFoldFinish';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ArrowLeft, Check, Download, Loader2 } from 'lucide-react';
@@ -10,7 +11,7 @@ import { downloadLabelArtwork, downloadLabelSpecs } from '../components/builder/
 // The shell module carries the editor chrome styles the label inspector and canvas are written against.
 import '../components/builder/shell/BuilderShell';
 import { labelWarnings, type GarmentLabel } from '../data/garmentLabels';
-import { readLabelSurface, saveLabelSurface } from '../lib/surfaceMigration';
+import { readLabelSurface, saveLabelSurface, reconcileLabelSurface } from '../lib/surfaceMigration';
 import { shapePathData } from '../lib/shapeGeometry';
 import { getProject, upsertProject } from '../lib/projectsDb';
 import { getLocalProject } from '../lib/localProjects';
@@ -51,7 +52,7 @@ function LabelsCanvas({ labels, selectedId, onSelect, onChange }: { labels: Garm
         <EmbeddedSurfaceArtworkEditor
           key={`${selected.id}:${selected.artworkFace ?? 'front'}`}
           title="Label artwork"
-          artboardBackground={<>{outline}{showsCareSample(selected) && <svg data-editor-chrome aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${box.width} ${box.height}`}><CareInstructionSample label={selected} width={box.width} height={box.height} /></svg>}<LabelCanvasGuides label={selected} width={box.width} height={box.height} /></>}
+          artboardBackground={<>{outline}<svg data-editor-chrome aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${selected!.widthMm} ${selected!.heightMm}`}><LabelFoldFinish label={selected!}/></svg>{showsCareSample(selected) && <svg data-editor-chrome aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${box.width} ${box.height}`}><CareInstructionSample label={selected} width={box.width} height={box.height} /></svg>}<LabelCanvasGuides label={selected} width={box.width} height={box.height} /></>}
           zoomHost={zoomHost}
           value={surface}
           selectedId={workflow.selection}
@@ -147,7 +148,7 @@ export function LabelsEditor() {
   }, [projectId]);
 
   const dirty = status === 'unsaved' || status === 'saving';
-  const change = useCallback((next: GarmentLabel[]) => { setLabels(next); setStatus((s) => (s === 'loading' ? s : 'unsaved')); }, []);
+  const change = useCallback((next: GarmentLabel[]) => { setLabels(next.map(reconcileLabelSurface)); setStatus((s) => (s === 'loading' ? s : 'unsaved')); }, []);
 
   const save = useCallback(async () => {
     setStatus('saving');
