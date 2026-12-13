@@ -1,8 +1,9 @@
-import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from './i18n/i18n';
+import { i18n, translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from './i18n/i18n';
 import { LanguageProvider } from './i18n/LanguageProvider';
 import {CatalogueConfiguration}from './components/CatalogueConfiguration';
 import { CurrencyProvider } from './contexts/CurrencyContext';
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { RouterProvider } from "react-router";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { router } from "./routes";
@@ -33,6 +34,12 @@ function ProductionConfigError() {
   );
 }
 
+/** Google's sign-in button follows the site's language, not the browser's. */
+function GoogleProvider({ clientId, children }: { clientId: string; children: ReactNode }) {
+  const { i18n: lang } = useTranslation('translation', { i18n });
+  return <GoogleOAuthProvider clientId={clientId} locale={lang.language}>{children}</GoogleOAuthProvider>;
+}
+
 function App() {
   const inner = (
     <AiCursorProvider>
@@ -53,7 +60,7 @@ function App() {
       <AuthProvider>
         <LanguageProvider><CurrencyProvider><CatalogueConfiguration><NotificationsProvider>
           {googleClientId.trim() ? (
-            <GoogleOAuthProvider clientId={googleClientId.trim()}>{inner}</GoogleOAuthProvider>
+            <GoogleProvider clientId={googleClientId.trim()}>{inner}</GoogleProvider>
           ) : (
             inner
           )}

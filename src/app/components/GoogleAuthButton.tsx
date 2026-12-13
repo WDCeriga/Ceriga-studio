@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { i18n } from '../i18n/i18n';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { landingAfterSignIn } from '../lib/landingAfterSignIn';
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
@@ -58,6 +60,19 @@ export function GoogleAuthButton({ flow }: { flow: Flow }) {
   const { loginWithGoogleProfile, signupWithGoogleProfile } = useAuth();
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
   const nonce = useSignInNonce();
+  // Google draws its own button: redraw it in the site's language and at the form's width (pixels only, 400 max).
+  const { i18n: lang } = useTranslation('translation', { i18n });
+  const holder = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const node = holder.current;
+    if (!node) return;
+    const measure = () => setWidth(Math.max(200, Math.min(400, Math.round(node.getBoundingClientRect().width))));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [nonce.hashed]);
   const [searchParams] = useSearchParams();
   const redirectTo = searchParams.get('redirectTo');
   const manufacturerLogin = useLocation().pathname === '/manufacturer/login';
@@ -101,20 +116,21 @@ export function GoogleAuthButton({ flow }: { flow: Flow }) {
 
   if (!nonce.hashed) return <div className="h-10 w-full" aria-hidden="true" />;
   return (
-    <div className="flex w-full justify-center [&>div]:!w-full [&_iframe]:!mx-auto">
-      <GoogleLogin
+    <div ref={holder} className="flex min-h-10 w-full justify-center [&>div]:!w-full [&_iframe]:!mx-auto">
+      {width > 0 && <GoogleLogin
+        key={`${lang.language}-${width}`}
         nonce={nonce.hashed}
         onSuccess={onGoogleSuccess}
         onError={() => toast.error('Google sign-in was cancelled or failed')}
         useOneTap={false}
         theme="outline"
         size="large"
-        width="100%"
+        width={width}
         text={flow === 'login' ? 'signin_with' : 'signup_with'}
         shape="rectangular"
         logo_alignment="left"
         type="standard"
-      />
+      />}
     </div>
   );
 }
