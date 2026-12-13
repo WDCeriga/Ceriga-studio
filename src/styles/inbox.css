@@ -76,10 +76,14 @@
 
 .ib-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 20px; border-radius: 14px; background: #f6f6f4; text-align: center; font-size: 13px; color: var(--cx-muted); }
 .ib-empty strong { font-size: 14px; color: var(--cx-ink); }
+/* Room for the scissors mark that sits on the top edge, and a gap behind it in the pane colour. */
+.ib-scroll > .ib-empty { margin-top: 12px; }
+.cx .ib-list-pane .ib-empty::after { background: #fcfcfb; }
 
 @media (max-width: 1000px) {
   .ib-panes { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .ib-list-pane { border-right: 0; background: #fff; }
+  .cx .ib-list-pane .ib-empty::after { background: #fff; }
   .ib-scroll { max-height: none; }
   .ib-detail-pane { display: none; max-height: none; }
   .ib[data-open] .ib-detail-pane { display: block; }

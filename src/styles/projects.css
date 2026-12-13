@@ -5,6 +5,10 @@
 .pj-head > div:first-child { flex: 1 1 240px; min-width: 0; }
 .pj-head .cx-title { font-size: 24px; letter-spacing: -.025em; }
 .pj-head .cx-sub { margin-top: 2px; }
+/* Header search: same height and text size as the header button beside it. */
+.pj-head .pj-search { flex: 0 1 220px; height: 30px; padding: 0 10px; gap: 7px; font-size: 13px; align-self: flex-end; }
+.pj-head .pj-search input { font-size: 13px; }
+.pj-head .pj-search svg { width: 13px; height: 13px; flex-shrink: 0; }
 .pj-new { flex: none; gap: 6px; }
 .pj-search { width: 260px; }
 
