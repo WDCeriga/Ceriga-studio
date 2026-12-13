@@ -9,11 +9,10 @@ import {artworkColours} from '../../../lib/artworkColourSlots';
 import {expandShapeAppearance} from '../../../lib/shapeAppearance';
 import {useCanonicalArtworkElements} from '../printsStudio/ArtworkContext';
 import {useAssetWorkspaceContext} from '../printsStudio/AssetWorkspace';
-import {useContext,type ReactNode} from 'react';
-import {ArtworkSurfaceContext} from '../printsStudio/ArtworkSurfaceContext';
+import {type ReactNode} from 'react';
 import type {DesignElement} from '../PrintStudioEditor';
 import {usePrintsStudio} from '../printsStudio/PrintsStudioContext';
-import {ArtworkObjectIdentity,ArtworkTransformFields,ArtworkColourSlots,ArtworkFinishControls} from './ArtworkObjectControls';
+import {ArtworkObjectIdentity,ArtworkTransformFields,ArtworkColourSlots} from './ArtworkObjectControls';
 import {ArtworkClipControls} from './ArtworkClipControls';
 import {StudioFold,StudioPaint,StudioRange} from './StudioControls';
 import {TextAppearanceControls} from './TextAppearanceControls';
@@ -21,7 +20,7 @@ import {shapeAppearance} from '../../../lib/shapeAppearance';
 import {MaterialSelect} from './MaterialSelect';
 import {inkOf,inkPatch} from '../artwork-engine';
 export function SharedArtworkObjectPanel({element,update,children}:{element:DesignElement;update:(patch:Partial<DesignElement>)=>void;children:ReactNode}){
- const surface=useContext(ArtworkSurfaceContext),workspace=useAssetWorkspaceContext(),canonical=useCanonicalArtworkElements([element],!workspace?.project)[0],studio=usePrintsStudio(),units=studio.unitsPerCm,type=element.logoTrace?'Trace':element.type==='customArea'?'Path':element.type==='drawing'?'Sketch':element.type.charAt(0).toUpperCase()+element.type.slice(1),nativeShape=element.type==='shape'&&!element.shapeBrush,quickShape=nativeShape&&!element.artworkAppearance&&!element.locked;
+ const workspace=useAssetWorkspaceContext(),canonical=useCanonicalArtworkElements([element],!workspace?.project)[0],studio=usePrintsStudio(),units=studio.unitsPerCm,type=element.logoTrace?'Trace':element.type==='customArea'?'Path':element.type==='drawing'?'Sketch':element.type.charAt(0).toUpperCase()+element.type.slice(1),nativeShape=element.type==='shape'&&!element.shapeBrush,quickShape=nativeShape&&!element.artworkAppearance&&!element.locked;
  return <div className="studio-object-panel" data-shared-object-inspector data-panel-layout="quick-adjust-advanced">
  <ArtworkObjectIdentity element={element} update={update}/>
  {element.sketchOnly&&<button className="studio-outline-action" onClick={()=>update({sketchOnly:false})}>Use as artwork</button>}
@@ -39,7 +38,7 @@ export function SharedArtworkObjectPanel({element,update,children}:{element:Desi
  <VectorEffectsPanel element={element} update={update}/>
  <ArtworkTransformFields element={element} update={update}/>
  {/* ADVANCED */}
- {!surface&&<StudioFold title="Advanced" rowHeight={40}> {!surface&&<StudioFold title="Finish" rowHeight={40} value={element.artworkFinish?.type??'Standard ink'}><fieldset disabled={element.locked}><ArtworkFinishControls element={element} update={update}/></fieldset></StudioFold>}</StudioFold>}
+
  <ArtworkPrintMethod element={element} update={update}/>
  </div>;
 }

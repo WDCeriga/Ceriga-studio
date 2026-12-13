@@ -1,4 +1,4 @@
-import {GarmentPlacementChips,ArtworkObjectIdentity,ArtworkFinishControls,ArtworkOrientationControls} from './ArtworkObjectControls';
+import {GarmentPlacementChips,ArtworkObjectIdentity,ArtworkOrientationControls} from './ArtworkObjectControls';
 import {useContext} from 'react';
 import {ArtworkSurfaceContext} from '../printsStudio/ArtworkSurfaceContext';
 import {artworkImagePlacement} from '../../../lib/artworkImagePlacement';
@@ -65,7 +65,7 @@ export function ArtworkImageEditor({element:el,update,toolsOnly=false}:{element:
    <ImageGradeControls element={el} update={update}/>
    <StudioFold title="Trace & extract" hint="Vector trace, logo outline, ink extraction" reveal={imageTool==='trace'}><ReferenceTracingControls element={el} update={update}/><OutlineLogoControls element={el} update={update}/><ImageTraceControls element={el} update={update}/><InkExtractionControls element={el} update={update}/></StudioFold>
    {!toolsOnly&&<StudioFold title="Arrange"><GarmentPlacementChips element={el} update={update}/><div className="artwork-position-grid"><StudioNumber label="Position X" unit={dimensionUnit} value={el.x/dimensionScale} min={-2000} step={.01} onChange={x=>update({x:x*dimensionScale})}/><StudioNumber label="Position Y" unit={dimensionUnit} value={el.y/dimensionScale} min={-2000} step={.01} onChange={y=>update({y:y*dimensionScale})}/></div><ArtworkOrientationControls element={el} update={update}/></StudioFold>}
-   {!surface&&<StudioFold title="Print finish"><ArtworkFinishControls element={el} update={update}/></StudioFold>}<ShapeAdvancedEditor reshapeOnly element={el} update={update}/>
+   <ShapeAdvancedEditor reshapeOnly element={el} update={update}/>
 
   <ArtworkPrintMethod element={el} update={update}/>
   </fieldset>

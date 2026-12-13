@@ -1014,7 +1014,7 @@ export function PrintsDesignStep({
           </div>
 
           <div className="space-y-5">
-            <ArtworkPrintMethod element={selected} update={({printMethod})=>updateSelected({printMethod})}/>
+            <ArtworkPrintMethod element={selected} update={updateSelected}/>
 
             {selected.type === 'text' && (
               <>

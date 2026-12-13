@@ -111,7 +111,7 @@ export function sourceSignature(element: DesignElement) {
     element.textCurveAmount, element.textCurveShape, element.textCurveDirection, element.textCurveRadius, element.textCurveSpacing,
     element.textCurveSide, element.verticalText, element.textList, element.textListLineStyles, element.textListIndent,
     JSON.stringify(element.drawing),
-    JSON.stringify(element.wear), JSON.stringify(element.wearDetail),
+    JSON.stringify(element.wear), JSON.stringify(element.wearDetail), JSON.stringify(element.artworkFinish), element.printMethod, element.artworkUnitsPerCm,
     element.shapeFilled, element.shapeFillColor, element.shapeStrokeColor, JSON.stringify(element.shapeParameters), JSON.stringify(element.shapePath), JSON.stringify(element.shapeEffects),
     element.borderWidth, element.borderColor, element.shadowBlur, element.shadowColor,
     element.shadowOffsetX, element.shadowOffsetY, element.shadowOpacity, element.shadowEdge,
