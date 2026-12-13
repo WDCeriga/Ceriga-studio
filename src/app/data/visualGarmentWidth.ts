@@ -13,7 +13,9 @@ export function withVisualGarmentWidth(layers:ResolvedGarmentLayer[],percent=0):
   root.setAttribute('data-visual-width',String(percent));
   // These paths are consumed as world-coordinate metadata, not rendered under
   // the fabric group's transform. Move the guides with their owning fabric.
-  const guides=new Set(root.querySelectorAll('path[data-cuff-stitch-row],path[data-double-fold-row],path[data-neckline-boundary],path[data-technical-neck-ribs],path[data-technical-neck-rib-clip],path[data-upper-neck-clip]'));
+  // Use standard XML DOM traversal in both browsers and the CI XML parser.
+  const guideAttributes=['data-cuff-stitch-row','data-double-fold-row','data-neckline-boundary','data-technical-neck-ribs','data-technical-neck-rib-clip','data-upper-neck-clip'];
+  const guides=new Set(Array.from(root.getElementsByTagName('*')).filter(path=>path.localName==='path'&&guideAttributes.some(name=>path.hasAttribute(name))));
   for(const guide of guides){guide.setAttribute('d',svgpath(guide.getAttribute('d')??'').transform(transform+' '+(guide.getAttribute('transform')??'')).toString());guide.removeAttribute('transform');}
   // Keep the original material-owning group first. A new outer group makes the
   // fabric painter mistake construction ink for the fabric and lose its texture.
@@ -23,8 +25,8 @@ export function withVisualGarmentWidth(layers:ResolvedGarmentLayer[],percent=0):
  const paintMask=(raw:string|undefined)=>{
   if(!raw||typeof DOMParser==='undefined')return raw;
   const doc=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">'+raw+'</svg>','image/svg+xml');
-  for(const path of doc.querySelectorAll('mask path[d],clipPath path[d]')){path.setAttribute('d',svgpath(path.getAttribute('d')??'').transform(transform+' '+(path.getAttribute('transform')??'')).toString());path.removeAttribute('transform');}
-  return Array.from(doc.documentElement.children).map(el=>new XMLSerializer().serializeToString(el)).join('');
+  for(const path of Array.from(doc.getElementsByTagName('*')).filter(path=>{if(path.localName!=='path'||!path.hasAttribute('d'))return false;for(let parent=path.parentNode;parent&&parent.nodeType===1;parent=parent.parentNode){if(['mask','clipPath'].includes((parent as Element).localName))return true;}return false;})){path.setAttribute('d',svgpath(path.getAttribute('d')??'').transform(transform+' '+(path.getAttribute('transform')??'')).toString());path.removeAttribute('transform');}
+  return Array.from(doc.documentElement.childNodes).filter(node=>node.nodeType===1).map(el=>new XMLSerializer().serializeToString(el)).join('');
  };
  return layers.map(layer=>({...layer,svgRaw:wrap(layer.svgRaw),necklinePaintMask:paintMask(layer.necklinePaintMask),constructionMask:paintMask(layer.constructionMask),stitchMask:paintMask(layer.stitchMask),panellingClipSvgRaw:layer.panellingClipSvgRaw?wrap(layer.panellingClipSvgRaw):undefined}));
 }
