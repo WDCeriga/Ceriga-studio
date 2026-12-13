@@ -2,7 +2,29 @@ import {lighterInteriorColour} from './interiorColour';
 import { getGarmentSvgConfig, garmentLayerLabel, type GarmentSvgGarmentType, type ResolvedGarmentLayer } from './garmentSvgCatalog';
 
 export type FabricTextureType = 'jersey' | 'interlock' | 'terry' | 'loopback' | 'fleece' | 'brushed-fleece' | 'rib-1x1' | 'rib-2x2' | 'waffle' | 'pique' | 'twill' | 'denim' | 'taslan' | 'mesh';
+/** A brand's edits to how a fabric looks; applies wherever that fabric is used on the garment. */
+export type FabricFinish = 'standard' | 'brushed' | 'peached' | 'mercerised';
+export interface FabricLook {
+  /** Texture size multiplier: 1 = the fabric's standard size. */
+  scale?: number;
+  /** Texture depth multiplier: 1 = standard, 0 = flat. */
+  depth?: number;
+  /** Direction of the knit or weave, degrees. */
+  angle?: number;
+  finish?: FabricFinish;
+}
+export const FABRIC_FINISHES: { id: FabricFinish; label: string; note: string }[] = [
+  { id: 'standard', label: 'Standard', note: 'As knitted or woven' },
+  { id: 'brushed', label: 'Brushed', note: 'Raised soft fibres, texture softened' },
+  { id: 'peached', label: 'Peached', note: 'Sanded, suede-like hand' },
+  { id: 'mercerised', label: 'Mercerised', note: 'Smooth with a soft lustre' },
+];
+const isDefaultLook = (look?: FabricLook) => !look || (look.scale ?? 1) === 1 && (look.depth ?? 1) === 1 && !look.angle && (look.finish ?? 'standard') === 'standard';
+export const fabricLookEdited = (look?: FabricLook) => !isDefaultLook(look);
+
 export interface GarmentFabric {
+  /** Set when the brand edited this fabric's look (never on library entries). */
+  look?: FabricLook;
   id: string;
   name: string;
   category: string;
@@ -54,6 +76,8 @@ export interface FabricAssignments {
   garmentDefault?: string;
   categoryDefaults?: Partial<Record<FabricCategory, string>>;
   interior?: InteriorMaterialState;
+  /** Fabric look edits by fabric id. */
+  looks?: Record<string, FabricLook>;
 }
 export interface FabricPart {
   id: string; label: string; role: string; group?: string; interior?: boolean;
@@ -165,6 +189,7 @@ const copyState = (current?: FabricAssignments): FabricAssignments => ({
   ...current, assignments: { ...current?.assignments }, unlinkedGroups: [...(current?.unlinkedGroups ?? [])],
   ...(current?.categoryDefaults ? { categoryDefaults: { ...current.categoryDefaults } } : {}),
   ...(current?.interior ? { interior: { ...current.interior } } : {}),
+  ...(current?.looks ? { looks: { ...current.looks } } : {}),
 });
 const members = (parts: FabricPart[], group: string) => parts.filter(part => part.group === group).sort((a, b) => a.id.localeCompare(b.id));
 
@@ -357,10 +382,49 @@ export interface ResolvedPartMaterial {
   interior: boolean;
 }
 
+const lookCache = new Map<string, GarmentFabric>();
+/** The library fabric with the brand's look edits. Stable objects, so previews only redraw when the edit changes. */
+export function withLook(fabric: GarmentFabric | undefined, look?: FabricLook): GarmentFabric | undefined {
+  if (!fabric || isDefaultLook(look)) return fabric;
+  const key = fabric.id + '|' + JSON.stringify(look);
+  let edited = lookCache.get(key);
+  if (!edited) { edited = { ...fabric, look: { ...look } }; lookCache.set(key, edited); }
+  return edited;
+}
+
+/** Set (or with undefined, reset) a fabric's look edits. */
+export function setFabricLook(current: FabricAssignments | undefined, fabricId: string, look: FabricLook | undefined): FabricAssignments {
+  const next = copyState(current);
+  const looks = { ...next.looks };
+  if (isDefaultLook(look)) delete looks[fabricId]; else looks[fabricId] = { ...look };
+  if (Object.keys(looks).length) next.looks = looks; else delete next.looks;
+  return next;
+}
+
+/** Real-world size of each fabric's surface structure at standard scale, for briefs and captions. */
+const REAL_SIZE: Record<string, { mm: number; what: string }> = {
+  jersey: { mm: .5, what: 'stitches' }, interlock: { mm: .4, what: 'stitches' }, terry: { mm: .6, what: 'face stitches' },
+  loopback: { mm: .6, what: 'face stitches' }, fleece: { mm: .6, what: 'face stitches' }, 'brushed-fleece': { mm: .6, what: 'face stitches' },
+  'rib-1x1': { mm: 1.5, what: 'ribs' }, 'rib-2x2': { mm: 3, what: 'ribs' }, waffle: { mm: 5.5, what: 'waffle cells' },
+  pique: { mm: 2, what: 'honeycomb cells' }, twill: { mm: 1, what: 'twill lines' }, denim: { mm: 1.2, what: 'twill lines' },
+  taslan: { mm: .5, what: 'weave' }, mesh: { mm: 2, what: 'holes' },
+};
+/** "waffle cells about 8.3 mm across (enlarged 150%)" — the edited real size, so photos and factories match the edit. */
+export function fabricLookSummary(fabric: GarmentFabric): string {
+  const look = fabric.look, size = REAL_SIZE[fabric.textureType], parts: string[] = [];
+  const scale = look?.scale ?? 1, depth = look?.depth ?? 1;
+  if (size) parts.push(`${size.what} about ${(size.mm * scale).toFixed(size.mm * scale < 2 ? 1 : 1)} mm${scale !== 1 ? ` (${scale > 1 ? 'enlarged' : 'reduced'} to ${Math.round(scale * 100)}% of standard)` : ''}`);
+  if (depth !== 1) parts.push(depth === 0 ? 'texture pressed flat' : `texture ${depth > 1 ? 'deeper and more pronounced' : 'flatter and subtler'} (${Math.round(depth * 100)}% depth)`);
+  if (look?.angle) parts.push(`structure turned ${Math.round(look.angle)}°`);
+  const finish = FABRIC_FINISHES.find(f => f.id === look?.finish && f.id !== 'standard');
+  if (finish) parts.push(`${finish.label.toLowerCase()} finish (${finish.note.toLowerCase()})`);
+  return parts.join(', ');
+}
+
 export function resolvePartMaterial(current: FabricAssignments | undefined, part: FabricPart, parts: readonly FabricPart[] = []): ResolvedPartMaterial {
   const surface = partSurface(part);
   const fabricId = resolvedFabricId(current, part, parts, new Set());
-  return { fabric: fabricById.get(fabricId ?? ''), fabricId, surface, interior: surface === 'reverse' };
+  return { fabric: withLook(fabricById.get(fabricId ?? ''), current?.looks?.[fabricId ?? '']), fabricId, surface, interior: surface === 'reverse' };
 }
 
 export function resolvePartFabric(current: FabricAssignments | undefined, part: FabricPart, parts: readonly FabricPart[] = []): GarmentFabric | undefined {

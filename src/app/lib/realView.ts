@@ -1,5 +1,5 @@
 import type { BuilderAssistantHost } from '../components/assistant/builderAdapter';
-import { FABRIC_LIBRARY } from '../data/garmentFabrics';
+import { FABRIC_LIBRARY, fabricLookSummary, withLook, type FabricLook } from '../data/garmentFabrics';
 import { screenColourName } from '../data/colourReferences';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
 
@@ -17,43 +17,47 @@ type Host = BuilderAssistantHost;
 type View = 'front' | 'back';
 
 const named = (hex?: string) => (hex ? `${screenColourName(hex) || 'custom colour'} ${hex.toUpperCase()}` : '');
-const fabricText = (id?: string) => {
-  const f = FABRIC_LIBRARY.find((x) => x.id === id);
-  return f ? `${f.name} (${f.composition}, ${f.gsm} GSM, ${f.drape.toLowerCase()} drape, ${f.thickness.toLowerCase()} weight, ${f.structure.toLowerCase()}; real look: ${REAL_LOOK[f.textureType] ?? 'true to the fabric type'})` : '';
-};
 /** How each fabric really looks at true scale, so the photo is not copied from the schematic mockup texture. */
 const REAL_LOOK: Record<string, string> = {
-  jersey: 'smooth flat knit face, individual stitches barely visible (about 0.5 mm)',
+  jersey: 'smooth flat knit face, individual stitches barely visible',
   interlock: 'very smooth dense face, stitches invisible from a distance',
   terry: 'smooth knit face outside, small loops on the inside',
   loopback: 'smooth face outside, loop-back texture visible on the inside and hood lining',
   fleece: 'smooth face outside, soft brushed fluffy inside, thick and structured',
   'brushed-fleece': 'soft peached, slightly fuzzy surface, matte',
-  'rib-1x1': 'fine vertical ribs about 1.5 mm apart',
-  'rib-2x2': 'clearly visible vertical ribs about 3 mm apart',
-  waffle: 'bold three-dimensional square waffle grid: recessed cells about 5 to 6 mm across, roughly 100 cells across a 60 cm chest, clearly visible from a full-garment photo with light and shadow in every cell',
-  pique: 'small honeycomb texture about 2 mm, matte',
-  twill: 'fine diagonal twill lines about 1 mm apart',
+  'rib-1x1': 'fine vertical ribs',
+  'rib-2x2': 'clearly visible vertical ribs',
+  waffle: 'bold three-dimensional square waffle grid of recessed cells, clearly visible in a full-garment photo with light and shadow in every cell',
+  pique: 'small honeycomb texture, matte',
+  twill: 'fine diagonal twill lines',
   denim: 'diagonal twill with slubby yarn and indigo/white colour variation',
   taslan: 'matte nylon with a slight crisp crinkle',
-  mesh: 'open holes about 2 mm, see-through',
+  mesh: 'open see-through holes',
+};
+/** The fabric as the designer edited it (Fabric look): sizes in the brief are the edited real sizes. */
+const fabricText = (id: string | undefined, looks?: Record<string, FabricLook>) => {
+  const f = withLook(FABRIC_LIBRARY.find((x) => x.id === id), looks?.[id ?? '']);
+  if (!f) return '';
+  const size = fabricLookSummary(f);
+  return `${f.name} (${f.composition}, ${f.gsm} GSM, ${f.drape.toLowerCase()} drape, ${f.thickness.toLowerCase()} weight, ${f.structure.toLowerCase()}; real look: ${REAL_LOOK[f.textureType] ?? 'true to the fabric type'}${size ? `; ${size}` : ''})`;
 };
 const cm = (v: number, perCm?: number) => (perCm ? `${(v / perCm).toFixed(1)} cm` : '');
 
 /** Everything about the garment that a picture of the mockup cannot fully show, in plain production language. */
 export function buildRealViewBrief(host: Host, view: View): string {
   const g = host.garment, lines: string[] = [];
-  lines.push('Fabric texture in the reference drawing is schematic and not to scale; use the real look described here.');
+  lines.push('Fabric texture in the reference drawing is schematic and not to scale; use the real look and the exact sizes described here (the designer set them).');
   lines.push(`Garment: ${g.type}${g.fit ? `, ${g.fit} fit` : ''}.`);
   const choices = g.options.map((o) => `${o.label}: ${o.choices.find((c) => c.id === o.current)?.label ?? o.current}`).filter((t) => !/: $/.test(t));
   if (choices.length) lines.push(`Construction: ${choices.join('; ')}.`);
   const size = g.baseSize, sized = g.measurements.map((m) => m.values?.[size] ? `${m.label} ${m.values[size]} ${g.unit}` : '').filter(Boolean).slice(0, 10);
   if (sized.length) lines.push(`Size ${size.toUpperCase()} measurements (keep these proportions): ${sized.join(', ')}.`);
 
-  const main = fabricText(g.fabricDefault);
+  const looks = host.garment.fabricLooks;
+  const main = fabricText(g.fabricDefault, looks);
   if (main) lines.push(`Main fabric: ${main}.`);
   const byLabel = new Map(g.parts.map((p) => [p.id, p.label]));
-  const fabricParts = Object.entries(g.fabricAssignments).filter(([, id]) => id && id !== g.fabricDefault).map(([part, id]) => `${byLabel.get(part) ?? part} in ${fabricText(id) || id}`);
+  const fabricParts = Object.entries(g.fabricAssignments).filter(([, id]) => id && id !== g.fabricDefault).map(([part, id]) => `${byLabel.get(part) ?? part} in ${fabricText(id, looks) || id}`);
   if (fabricParts.length) lines.push(`Other fabrics: ${fabricParts.join('; ')}.`);
 
   lines.push(`Main colour: ${named(g.primary)}.`);
@@ -96,7 +100,7 @@ export async function realViewKey(host: Host, view: View, brief: string): Promis
 }
 
 /** Bump when the brief or prompt improves, so older photos show as out of date. */
-const REAL_VIEW_VERSION = 'v2';
+const REAL_VIEW_VERSION = 'v3';
 const memory = new Map<string, string>();
 const lastKey = (project: string, view: View) => `ceriga.realView:${project}:${view}`;
 

@@ -5572,7 +5572,7 @@ function BuilderContent() {
       garment:{
         name:projectName||'Garment',type:baselineTank?'tank top':baselineSweatpants?'sweatpants':garmentSvgType??state.garmentType,fit:baselineHoodie?garmentSelection.hoodieFit??'boxy':activeFit,fits:assistantFits,options:assistantOptions,
         parts:fabricParts.map(part=>({id:part.id,label:part.label,role:part.role,group:part.group})),partColours:Object.fromEntries(Object.entries(renderPartColors??{}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')),primary:primaryColor,
-        fabricDefault:state.fabricAssignments?.garmentDefault,fabricAssignments:state.fabricAssignments?.assignments??{},
+        fabricDefault:state.fabricAssignments?.garmentDefault,fabricAssignments:state.fabricAssignments?.assignments??{},fabricLooks:state.fabricAssignments?.looks,
         measurements:Object.keys(assistantMeasurements).map(id=>({id,label:id.replace(/([A-Z])/g,' $1').toLowerCase(),values:{...assistantMeasurements[id],...state.measurements[id]}})),baseSize:baseSize(state.measurementGrading),unit:state.measurementUnit,
         wash:{type:garmentWash.type,placement:garmentWash.placement,intensity:garmentWash.intensity,blend:garmentWash.blend,spread:garmentWash.spread,softness:garmentWash.softness,contrast:garmentWash.contrast,noise_scale:garmentWash.noiseScale,tone:garmentWash.tone,seed:garmentWash.seed,colour:garmentWash.colour},stitching:state.stitchingColor,
         notes:Object.fromEntries(Object.entries(state.extraDetails).filter((entry):entry is [string,string]=>Boolean(entry[1]))),

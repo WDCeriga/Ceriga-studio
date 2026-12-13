@@ -58,7 +58,7 @@ function FabricShape({ as, partId, ...props }: SVGProps<SVGElement> & {
   const patternId = `schematic-fabric-${uid}`;
   return <>
     {fabric && <defs><pattern id={patternId} width={10} height={10} patternUnits="userSpaceOnUse"
-      patternTransform={`scale(${fabricPatternScale(fabric, VB_W, interior)})`}
+      patternTransform={`scale(${fabricPatternScale(fabric, VB_W, interior)}) rotate(${fabric.look?.angle ?? 0})`}
       data-fabric-texture={fabric.id} data-fabric-status={fabricScanSurface(fabric, interior)?.sourceStatus ?? 'unresolved'}
       data-fabric-surface={interior ? 'reverse' : 'face'} data-fabric-intensity={partTextureIntensity(textureIntensity, partId)}>
       <rect width={10} height={10} fill={fill} /><g dangerouslySetInnerHTML={{ __html: fabricTextureMotif(fabric, interior, partTextureIntensity(textureIntensity, partId), fill) }} />

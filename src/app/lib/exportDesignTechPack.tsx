@@ -6,7 +6,7 @@ import {toCanvas} from 'html-to-image';
 import {trimCanvas} from './garmentPicture';
 import {designArtwork,designTechPackChecks} from './designTechPack';
 import {resolveStudioArtwork} from './studioArtwork';
-import {FABRIC_LIBRARY} from '../data/garmentFabrics';
+import {FABRIC_LIBRARY,fabricLookSummary,withLook} from '../data/garmentFabrics';
 import {importedMeasurementGuides} from '../data/importedGarmentMeasurements';
 import {svgToPngDataUrl,dataUrlToPngDataUrl} from './techPackRasterize';
 import type {ImportedGarmentView} from '../data/importedGarment';
@@ -56,6 +56,7 @@ export async function buildDesignTechPack(state:BuilderState,name:string){
  if(Object.keys(state.measurements??{}).length||garment.sizeMeasurements){heading('Supplied measurement values');for(const [id,sizes] of Object.entries(state.measurements??{}))row(id+' (cm)',Object.entries(sizes).filter(([,v])=>v.trim()).map(([size,value])=>size.toUpperCase()+': '+value).join(' / '));for(const [view,rows] of Object.entries(garment.sizeMeasurements??{}))for(const [id,sizes] of Object.entries(rows??{}))row(view+' / '+id+' (mm)',Object.entries(sizes??{}).map(([size,value])=>size.toUpperCase()+': '+value).join(' / '))}
  heading('Fabric & colour');const fabric=FABRIC_LIBRARY.find(f=>f.id===state.fabricAssignments?.garmentDefault);row('Selected fabric',fabric?.name??state.fabricType);row('Composition',state.materialSpecs?.composition||'Not confirmed - library composition is a suggestion');row('Fabric weight',state.gsm?state.gsm+' GSM':'Not specified');
  for(const [key,value] of Object.entries(state.materialSpecs??{}))if(value&&!['composition','swatchPhoto','ribPresetSnapshot'].includes(key))row(key,value);
+ for(const [id,look] of Object.entries(state.fabricAssignments?.looks??{})){const edited=withLook(FABRIC_LIBRARY.find(f=>f.id===id),look);const text=edited?fabricLookSummary(edited):'';if(text)row(`${edited!.name} look`,text)}
  for(const [key,id] of Object.entries(state.fabricAssignments?.assignments??{}))row('Fabric for '+key,FABRIC_LIBRARY.find(f=>f.id===id)?.name??id);
  for(const [key,id] of Object.entries(state.fabricAssignments?.categoryDefaults??{}))row('Fabric group '+key,FABRIC_LIBRARY.find(f=>f.id===id)?.name??id);
  for(const [i,c] of state.colors.entries())row('Colour '+(i+1),c.hex+(c.pantone?' / '+c.pantone:''));for(const [part,colour] of Object.entries(state.partColors??{}))row('Part colour / '+part,colour);

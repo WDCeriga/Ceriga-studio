@@ -191,6 +191,11 @@ export async function preloadFabricScanSurfaces(
   }));
 }
 
+const FINISH_DEPTH = { standard: 1, brushed: .55, peached: .7, mercerised: .85 } as const;
+/** The brand's fabric look edits (see FabricLook), clamped. */
+export const lookScale = (fabric: GarmentFabric) => Math.max(.25, Math.min(4, fabric.look?.scale ?? 1));
+export const lookDepth = (fabric: GarmentFabric) => Math.max(0, Math.min(2.5, fabric.look?.depth ?? 1)) * FINISH_DEPTH[fabric.look?.finish ?? 'standard'];
+
 export function fabricScanSurface(fabric: GarmentFabric, interior = false) {
   const record = fabricSourceRecord(fabric);
   if (record.sourceStatus === 'unresolved' || !record.source) return undefined;
@@ -202,6 +207,6 @@ export function fabricScanSurface(fabric: GarmentFabric, interior = false) {
   const material = fabricMaterial(fabric);
   const reverse = interior ? record.reverse : undefined;
   return { image, source: reverse?.sourceType ? `ceriga-${fabric.id}-reverse-v${reverse.procedural?.version}` : `${record.source.assetId}${interior ? '-reverse' : ''}`, sourceType: reverse?.sourceType ?? record.sourceType,
-    sourceStatus: reverse?.sourceStatus ?? record.sourceStatus, repeat: material.textureScale / material.tilingDensity,
-    opacity: material.textureOpacity * material.contrast, brightnessCorrection: material.brightnessCorrection, rotation: material.rotation };
+    sourceStatus: reverse?.sourceStatus ?? record.sourceStatus, repeat: material.textureScale / material.tilingDensity * lookScale(fabric),
+    opacity: material.textureOpacity * material.contrast * lookDepth(fabric), brightnessCorrection: material.brightnessCorrection, rotation: material.rotation };
 }

@@ -37,6 +37,8 @@ export type BuilderAssistantHost = {
     parts: { id: string; label: string; role: string; group?: string }[];
     partColours: Record<string, string>; primary: string; colourName?: string;
     fabricDefault?: string; fabricAssignments: Record<string, string>;
+    /** Fabric look edits by fabric id (size, depth, direction, finish). */
+    fabricLooks?: Record<string, import('../../data/garmentFabrics').FabricLook>;
     measurements: { id: string; label: string; values: Record<string, string> }[]; baseSize: string; unit: string;
     wash: WashEdit; stitching?: string; notes: Record<string, string>;
     quantities?:unknown;setQuantities?(args:Record<string,unknown>):unknown;
