@@ -7,7 +7,15 @@ import { renderRealGarment } from '../../assistant/transport';
 import { buildRealViewBrief, findRealView, keepRealView, lastRealView, realViewKey, realViewPrints } from '../../../lib/realView';
 import './real-view.css';
 
-type Phase = { kind: 'idle' } | { kind: 'working'; started: number } | { kind: 'ready'; url: string; stale: boolean } | { kind: 'error'; message: string };
+/** What happens while a photo is made, roughly timed to the real steps (read design, AI plans the shoot, image model, finish). */
+const LOADING_STEPS = [
+  { from: 0, label: 'Reading your design', note: 'Fit, fabric, colours, wash and every print' },
+  { from: 4, label: 'Planning the shoot', note: 'Working out how each fabric and print really looks' },
+  { from: 18, label: 'Photographing the garment', note: 'Making a studio photo that matches your mockup' },
+  { from: 50, label: 'Finishing details', note: 'Stitching, texture and print finish' },
+];
+
+type Phase = { kind: 'idle' } | { kind: 'working'; started: number; previous?: string } | { kind: 'ready'; url: string; stale: boolean } | { kind: 'error'; message: string };
 
 /**
  * Real view over the Builder canvas. On: shows the AI photo of the real garment for the current design; if the
@@ -66,7 +74,8 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
-    setPhase({ kind: 'working', started: Date.now() });
+    // While updating, the last photo of this side stays visible (dimmed) under the progress card.
+    setPhase({ kind: 'working', started: Date.now(), previous: phase.kind === 'ready' && shownView.current === view ? phase.url : undefined });
     try {
       const fingerprint = await realViewKey(host, view, buildRealViewBrief(host, view));
       // Sharp mockup plus a close-up of each print, so wording, logos and colours come out exactly.
@@ -111,8 +120,31 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
   const [, tick] = useState(0);
   useEffect(() => { if (phase.kind !== 'working') return; const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, [phase.kind]);
 
+  const cancel = () => {
+    abort.current?.abort();
+    setPhase(phase.kind === 'working' && phase.previous ? { kind: 'ready', url: phase.previous, stale: shown.current !== key } : { kind: 'error', message: 'Stopped. Nothing was made.' });
+  };
+  const elapsed = phase.kind === 'working' ? (Date.now() - phase.started) / 1000 : 0;
+  const stage_ = LOADING_STEPS.reduce((at, step, i) => (elapsed >= step.from ? i : at), 0);
+  const current = LOADING_STEPS[stage_], next = LOADING_STEPS[stage_ + 1];
+  // Within the current step: eases towards full, never quite arriving until the photo is back.
+  const within = next ? Math.min(.92, (elapsed - current.from) / (next.from - current.from)) : Math.min(.92, 1 - Math.exp(-(elapsed - current.from) / 20));
+
   return (
-    <div className="rv" data-phase={phase.kind} aria-live="polite">
+    <div className="rv" data-phase={phase.kind} data-has-previous={phase.kind === 'working' && phase.previous ? 'true' : undefined} aria-live="polite">
+      {phase.kind === 'working' && phase.previous && <img className="rv-photo rv-dim" src={phase.previous} alt="" aria-hidden="true" draggable={false} style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }} />}
+      {phase.kind === 'working' && (
+        <div className="rv-loading" role="status">
+          <div className="rv-card">
+            <div className="rv-card-head"><span className="rv-spinner" aria-hidden="true" /><b key={stage_}>{elapsed > 80 ? 'Almost there' : current.label}</b></div>
+            <p>{current.note}</p>
+            <div className="rv-steps" aria-hidden="true">
+              {LOADING_STEPS.map((step, i) => <span key={step.label} data-state={i < stage_ ? 'done' : i === stage_ ? 'now' : 'next'}><i style={i === stage_ ? { transform: `scaleX(${within})` } : undefined} /></span>)}
+            </div>
+            <div className="rv-card-foot"><span>{Math.round(elapsed)}s · usually 30–60s</span><button type="button" onClick={cancel}>Cancel</button></div>
+          </div>
+        </div>
+      )}
       {phase.kind === 'ready' && (
         <div ref={stage} className="rv-stage" data-dragging={drag.current ? 'true' : undefined}
           onPointerDown={(e) => { if (e.button !== 0 || !onPan) return; drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, pan }; e.currentTarget.setPointerCapture(e.pointerId); }}
@@ -125,13 +157,12 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
       )}
       <div className="rv-bar">
         <span className="rv-badge"><i aria-hidden="true" />Real view</span>
-        {phase.kind === 'working' && <span className="rv-status">Making the photo… {Math.round((Date.now() - phase.started) / 1000)}s<small>usually 30–60 s</small></span>}
+        {phase.kind === 'working' && <span className="rv-status">{phase.previous ? 'Updating the photo' : 'Making the photo'}</span>}
         {phase.kind === 'ready' && phase.stale && <><span className="rv-status rv-stale">Design changed since this photo</span><button type="button" className="rv-btn rv-btn-dark" onClick={() => void make()}><RefreshCw size={13} aria-hidden="true" />Update</button></>}
         {phase.kind === 'ready' && !phase.stale && <button type="button" className="rv-btn" onClick={() => void make()}><RefreshCw size={13} aria-hidden="true" />New photo</button>}
         {phase.kind === 'error' && <><span className="rv-status rv-error">{phase.message}</span><button type="button" className="rv-btn rv-btn-dark" onClick={() => void make()}>Retry</button></>}
         <button type="button" className="rv-btn rv-icon" aria-label="Turn off Real view" onClick={() => { abort.current?.abort(); onClose(); }}><X size={14} aria-hidden="true" /></button>
       </div>
-      {phase.kind === 'working' && <div className="rv-scan" aria-hidden="true" />}
       <p className="rv-note">AI photo for preview · scroll to zoom, drag to move. Your mockup and tech pack are what get made.</p>
     </div>
   );
