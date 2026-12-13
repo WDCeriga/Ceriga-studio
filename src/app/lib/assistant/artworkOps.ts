@@ -1,3 +1,4 @@
+import {canUseInkWear} from '../artworkInkWear';
 import {remapTextStyles,remapTextKerning} from '../richArtworkText';
 import {effectiveArtworkFinish,productionMethodPatch} from '../artworkFinishes';
 import {PRODUCTION_METHODS} from '../artworkProduction';
@@ -272,10 +273,10 @@ export function arrangeLayer(elements: DesignElement[], args: { id: string; to: 
   return { elements: [...rest.slice(0, position), { ...element, layerOrderExplicit: true }, ...rest.slice(position)], summary: `Moved ${describe(element)} ${args.to === 'front' || args.to === 'back' ? `to the ${args.to}` : args.to}` };
 }
 
-export function applyEffect(elements: DesignElement[], args: { id: string; effect: string; amount?: number; settings?:Record<string,number>; remove?: boolean }): ArtworkResult {
+export function applyEffect(elements: DesignElement[], args: { id: string; effect: string; amount?: number; seed?:number; settings?:Record<string,number>; remove?: boolean }): ArtworkResult {
   const element = find(elements, args.id);
   if(element.locked)throw new ArtworkOpError('Unlock this object first.');
-  if (element.type !== 'text' && element.type !== 'shape') throw new ArtworkOpError(`Effects apply to text and shapes. For images use apply_image_filter.`);
+  if (element.type !== 'text' && element.type !== 'shape' && element.type !== 'drawing' && !(args.effect==='faded'&&canUseInkWear(element))) throw new ArtworkOpError(`Effects apply to text and shapes. For images use apply_image_filter.`);
   const allowed = element.type === 'text' ? ARTWORK_TEXT_EFFECTS : ARTWORK_SHAPE_EFFECTS;
   if (!allowed.includes(args.effect as TextEffectId)) throw new ArtworkOpError(`Effect "${args.effect}" is not available for ${element.type}. Choose one of: ${allowed.join(', ')}.`);
   const key = element.type === 'text' ? 'textEffects' : 'shapeEffects';
@@ -287,10 +288,11 @@ export function applyEffect(elements: DesignElement[], args: { id: string; effec
     const control=controls.find(control=>control.key===key);
     if(!control||control.type!=='range'||!Number.isFinite(value)||value<control.min||value>control.max)throw new ArtworkOpError(`Invalid ${args.effect} control ${key}. Read the native effect controls first.`);
   }
+  if(args.seed!==undefined&&(!Number.isInteger(args.seed)||args.seed<0||args.seed>4294967295))throw new ArtworkOpError('Use a non-negative 32-bit effect seed.');
   const amount = args.amount;
   // A native amount knob is the strength, not a second multiplier of the same value.
   const nativeAmount=amount!==undefined&&'amount' in base.settings;
-  const effect = {...base,...(amount===undefined?{}:{intensity:nativeAmount?100:amount}),settings:{...base.settings,...args.settings,...(nativeAmount?{amount:args.settings?.amount??amount}:{})}};
+  const effect = {...base,enabled:true,...(args.seed===undefined?{}:{seed:args.seed}),...(amount===undefined?{}:{intensity:nativeAmount?100:amount}),settings:{...base.settings,...args.settings,...(nativeAmount?{amount:args.settings?.amount??amount}:{})}};
   return { elements: replace(elements, { ...element, [key]: [...current.filter(item => item.type !== args.effect), effect] }), summary: `Applied ${args.effect} to ${describe(element)}` };
 }
 

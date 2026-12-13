@@ -3,6 +3,10 @@ export type InkWearMode='fade'|'abrasion'|'cracks'|'restore';
 export type InkWearStroke={id:string;mode:InkWearMode;radius:number;strength:number;softness:number;seed:number;points:{x:number;y:number}[]};
 export type InkWearBrush={id:string;mode:InkWearMode;size:number;strength:number;softness:number};
 export function addInkWear(strokes:InkWearStroke[]|undefined,stroke:InkWearStroke){if(!['fade','abrasion','cracks','restore'].includes(stroke.mode)||!stroke.points.length||stroke.points.length>2000||stroke.points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1||p.y<0||p.y>1)||!Number.isInteger(stroke.seed)||stroke.seed<0||stroke.seed>4294967295||!Number.isFinite(stroke.radius)||stroke.radius<.002||stroke.radius>1||!Number.isFinite(stroke.strength)||stroke.strength<0||stroke.strength>100||!Number.isFinite(stroke.softness)||stroke.softness<0||stroke.softness>100)throw Error('Invalid local ink wear stroke.');return [...(strokes??[]),{...stroke,points:stroke.points.map(p=>({...p}))}].slice(-256)}
+export function updateInkWear(strokes:InkWearStroke[]|undefined,id:string,patch:Partial<Omit<InkWearStroke,'id'>>|'remove'){
+ const source=strokes?.find(stroke=>stroke.id===id);if(!source)throw Error('Choose an existing painted wear stroke.');if(patch==='remove')return strokes!.filter(stroke=>stroke.id!==id);
+ const next=addInkWear(undefined,{...source,...patch,id})[0];return strokes!.map(stroke=>stroke.id===id?next:stroke);
+}
 export function inkWearMask(strokes:InkWearStroke[],width:number,height:number,bleed=16){
  const w=Math.max(1,width),h=Math.max(1,height);let definitions='',marks='';
  for(const [index,s]of strokes.entries()){

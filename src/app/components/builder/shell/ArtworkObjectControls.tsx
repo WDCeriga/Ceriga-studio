@@ -98,6 +98,6 @@ export function ArtworkFinishControls({element,update}:Props){
  {finish?.type==='Woven patch'&&<label className="studio-field">Edge<MaterialSelect value={finish.edge??'Merrowed'} onChange={event=>update({artworkFinish:{...finish,edge:event.target.value}})}>{['Merrowed','Laser cut','Turned edge'].map(value=><option key={value}>{value}</option>)}</MaterialSelect></label>}
  {finish&&['Embroidery','Rubber patch','Woven patch'].includes(finish.type)&&!workspace?.project&&<p className="typography-help">Included in garment components.</p>}
  {finish&&['Foil','Flock','Reflective','Glitter'].includes(finish.type)&&<StudioPaint label="Finish colour" value={finish.colour??element.color??'#737373'} allowGradients={false} onChange={colour=>update({artworkFinish:{...finish,colour}})}/>}
- <TextileInkControls element={element} update={update}/><PrintWearControls element={element} update={update}/>
+ <TextileInkControls element={element} update={update}/>
  </>;
 }

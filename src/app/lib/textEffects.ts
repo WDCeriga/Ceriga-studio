@@ -50,7 +50,7 @@ export const TEXT_EFFECTS: Array<{ id: TextEffectId; label: string }> = [
 /** Replaced by better effects: hidden from the gallery, but saved designs keep rendering. */
 export const RETIRED_EFFECTS = new Set<TextEffectId>(['noise', 'metallic']);
 export const SHAPE_EFFECTS: Array<{ id: TextEffectId; label: string }> = [
-  'distressed', 'grunge', 'rough-edges', 'grain', 'noise', 'halftone', 'screen-print', 'spray-paint',
+  'distressed', 'faded', 'grunge', 'rough-edges', 'grain', 'noise', 'halftone', 'screen-print', 'spray-paint',
   'photocopy', 'cracked', 'blur', 'shadow', 'inner-shadow', 'glow', 'inner-glow', 'long-shadow',
   'extrude', 'bevel', 'chrome', 'metallic', 'foil', 'embroidery', 'ink-bleed', 'duotone', 'texture-fill', 'image-fill', 'offset-print', 'rgb-split', 'glitch', 'gradient',
   ...NEW_PRO_EFFECTS.map(item => item.id),

@@ -22,3 +22,4 @@ jobs:
       - run: node scripts/ai-eval/verify-flag-clipping.mjs
       - run: node scripts/ai-eval/verify-real-view-wear.mjs
       - run: node scripts/ai-eval/verify-patch-ink.mjs
+      - run: node scripts/ai-eval/verify-wear-editing.mjs

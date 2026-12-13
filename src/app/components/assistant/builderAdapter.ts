@@ -305,7 +305,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           }
 
           /* Artwork */
-          case 'get_artwork_controls':return ok('Read native artwork controls',artworkControls(h.artwork.read().elements,a.id,a.effect));
+          case 'get_artwork_controls':return ok('Read native artwork controls',artworkControls(h.artwork.read().elements,a.id,a.effect,a.stroke_id));
           case 'edit_artwork_structure':case 'trace_artwork':{
             const {elements,scene}=h.artwork.read();
             const result=name==='trace_artwork'?await traceArtwork(elements,a as never,env.signal):await editAdvancedArtwork(elements,scene,a as never);
