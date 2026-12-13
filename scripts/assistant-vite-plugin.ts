@@ -2,7 +2,7 @@ import { loadEnv, type Plugin } from 'vite'
 import { appendFile, mkdir } from 'node:fs/promises'
 import { assistantModelConfig, type AssistantModelConfig } from '../shared/assistant/models.ts'
 import approvedLessons from '../shared/assistant/approved-lessons.json' with { type: 'json' }
-import { AssistantRequestError, generateAssistantImage, sanitiseTurn, streamAssistantStep } from '../shared/assistant/server.ts'
+import { AssistantRequestError, generateAssistantImage, generateGarmentRender, sanitiseTurn, streamAssistantStep } from '../shared/assistant/server.ts'
 
 /**
  * Ceriga AI while developing, without Supabase. Reads OPENAI_API_KEY (and optional CERIGA_AI_MODEL, CERIGA_AI_REASONING,
@@ -10,6 +10,7 @@ import { AssistantRequestError, generateAssistantImage, sanitiseTurn, streamAssi
  *   GET  /api/assistant/status -> { ai, model }
  *   POST /api/assistant/step   { builder, input, context } -> NDJSON events
  *   POST /api/assistant/image  { prompt, kind, transparent, colours } -> { image }
+ *   POST /api/assistant/render { reference, brief, view } -> { image }  (Real view)
  */
 const MAX_BODY = 40 * 1024 * 1024
 const LOG = 'node_modules/.cache/ceriga-ai'
@@ -45,6 +46,7 @@ export function assistantDevPlugin(): Plugin {
           const controller = new AbortController()
           res.on('close', () => { if (!res.writableEnded) controller.abort() })
           if (action === 'image') return send(200, await generateAssistantImage(config, body, AbortSignal.any([controller.signal, AbortSignal.timeout(150000)])))
+          if (action === 'render') return send(200, await generateGarmentRender(config, body, AbortSignal.any([controller.signal, AbortSignal.timeout(170000)])))
           if (action !== 'step') return send(404, { error: 'Unknown action.' })
           const turn = sanitiseTurn(body, config.vision)
           res.statusCode = 200

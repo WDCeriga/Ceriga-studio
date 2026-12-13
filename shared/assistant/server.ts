@@ -196,3 +196,51 @@ export async function generateAssistantImage(config: AssistantModelConfig, body:
   if (!b64) throw new AssistantRequestError('No image came back. Please retry.', 502);
   return { image: 'data:image/png;base64,' + b64, transparent };
 }
+
+/**
+ * Real view: turns the Builder's own mockup into a photo of the real garment.
+ * The mockup picture is the reference (shape, proportions, colours, print placement); the brief adds what a picture
+ * cannot show (fabric, weight, wash, print method, fit). Uses image edits so the result stays faithful to the mockup.
+ */
+const RENDER_STYLE = [
+  'Photorealistic e-commerce product photograph of one real, manufactured garment.',
+  'Ghost-mannequin (invisible mannequin) style, shown straight on from the same side and angle as the reference, centred, the whole garment in frame with even margins.',
+  'Pure white background (#FFFFFF) with no floor, backdrop or frame, so the garment stands free; soft diffused studio lighting, a faint natural contact shadow at most, sharp focus, true-to-life colour.',
+  'Real fabric: visible knit or weave texture, natural drape, soft folds and creases where cloth bends, realistic seam puckering and stitching, ribbing where the garment has rib.',
+  'The reference image is the exact design. Keep the same garment type, silhouette, proportions, body length, sleeve length, neckline, hems, panels, seams, trims and pockets,',
+  'the same colour on every part, and every print, embroidery or graphic in exactly the same position, size, colours and wording.',
+  'Prints sit on the fabric and follow its folds; apply each print method as described.',
+  'Do not add or invent logos, text, labels, tags, hangers, people, props or extra details that are not in the reference or the brief.',
+  'Ignore any interface marks in the reference such as outlines, measurement lines, handles or highlights.',
+].join(' ');
+
+export async function generateGarmentRender(config: AssistantModelConfig, body: unknown, signal: AbortSignal) {
+  const raw = body as { reference?: unknown; brief?: unknown; view?: unknown };
+  const match = typeof raw?.reference === 'string' ? /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(raw.reference) : null;
+  if (!match) throw new AssistantRequestError('A picture of the garment is needed.');
+  if (match[2].length > 6_000_000) throw new AssistantRequestError('The garment picture is too large.');
+  const brief = typeof raw.brief === 'string' ? raw.brief.trim().slice(0, 6000) : '';
+  const view = raw.view === 'back' ? 'back' : 'front';
+  const bytes = Uint8Array.from(atob(match[2]), c => c.charCodeAt(0));
+  const prompt = `${RENDER_STYLE} This is the ${view} of the garment.\n\nGarment brief:\n${brief || 'Use the reference only.'}`;
+  const send = (extras: boolean) => {
+    const form = new FormData();
+    form.append('model', config.imageModel);
+    form.append('image[]', new Blob([bytes], { type: match[1] }), `garment.${match[1].split('/')[1]}`);
+    form.append('prompt', prompt);
+    form.append('size', '1024x1536');
+    form.append('quality', 'high');
+    form.append('n', '1');
+    if (extras) { form.append('input_fidelity', 'high'); form.append('output_format', 'jpeg'); form.append('output_compression', '90'); }
+    return fetch('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { Authorization: 'Bearer ' + config.apiKey }, body: form });
+  };
+  let response = await send(true);
+  // Some image models reject the optional fidelity/format settings: retry with the basics.
+  if (response.status === 400) response = await send(false);
+  const result = await response.json().catch(() => null) as { data?: { b64_json?: string }[]; error?: { message?: string } } | null;
+  if (!response.ok) throw new AssistantRequestError(friendly(response.status, result?.error?.message), response.status >= 500 ? 502 : response.status);
+  const b64 = result?.data?.[0]?.b64_json;
+  if (!b64) throw new AssistantRequestError('No picture came back. Please retry.', 502);
+  const jpeg = b64.startsWith('/9j/');
+  return { image: `data:image/${jpeg ? 'jpeg' : 'png'};base64,${b64}` };
+}

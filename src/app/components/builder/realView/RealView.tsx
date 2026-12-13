@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { RefreshCw, X } from 'lucide-react';
+import type { BuilderAssistantHost } from '../../assistant/builderAdapter';
+import { snapshotDesign } from '../../assistant/designSnapshot';
+import { renderRealGarment } from '../../assistant/transport';
+import { buildRealViewBrief, findRealView, keepRealView, lastRealView, realViewKey } from '../../../lib/realView';
+import './real-view.css';
+
+type Phase = { kind: 'idle' } | { kind: 'working'; started: number } | { kind: 'ready'; url: string; stale: boolean } | { kind: 'error'; message: string };
+
+/**
+ * Real view over the Builder canvas. On: shows the AI photo of the real garment for the current design; if the
+ * design changed since the last photo, that photo stays up marked "Design changed" until the user asks to update.
+ * Off: the layer is gone and the mockup is untouched underneath (it is never replaced or edited).
+ */
+export function RealView({ hostRef, project, view, design, onClose }: {
+  hostRef: MutableRefObject<BuilderAssistantHost | null>; project: string; view: 'front' | 'back'; design: unknown; onClose: () => void;
+}) {
+  const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+  const [key, setKey] = useState<string | null>(null);
+  const shown = useRef<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+
+  // Work out the current fingerprint whenever the design or side changes (cheap: text + a hash).
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let live = true;
+    const brief = buildRealViewBrief(host, view);
+    void realViewKey(host, view, brief).then((next) => { if (live) setKey(next); });
+    return () => { live = false; };
+  }, [design, view, hostRef]);
+
+  const make = async () => {
+    const host = hostRef.current;
+    if (!host) return;
+    abort.current?.abort();
+    const controller = new AbortController();
+    abort.current = controller;
+    setPhase({ kind: 'working', started: Date.now() });
+    try {
+      const brief = buildRealViewBrief(host, view);
+      const fingerprint = await realViewKey(host, view, brief);
+      const reference = await snapshotDesign({ backgroundColor: '#FFFFFF' });
+      const { image } = await renderRealGarment({ reference, brief, view }, controller.signal);
+      await keepRealView(project, view, fingerprint, image);
+      shown.current = fingerprint;
+      setPhase({ kind: 'ready', url: image, stale: false });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setPhase({ kind: 'error', message: error instanceof Error ? error.message : 'The real view could not be made. Please retry.' });
+    }
+  };
+
+  // Show the right photo for this fingerprint: an exact match, else the last one marked as out of date, else make one.
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    if (phase.kind === 'working') return;
+    void (async () => {
+      const exact = await findRealView(key);
+      if (!live) return;
+      if (exact) { shown.current = key; setPhase({ kind: 'ready', url: exact, stale: false }); return; }
+      if (phase.kind === 'ready' && shown.current) { setPhase({ ...phase, stale: true }); return; }
+      const last = await lastRealView(project, view);
+      if (!live) return;
+      if (last) { shown.current = last.key; setPhase({ kind: 'ready', url: last.url, stale: true }); return; }
+      if (phase.kind === 'idle') void make();
+    })();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, view]);
+
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const [, tick] = useState(0);
+  useEffect(() => { if (phase.kind !== 'working') return; const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, [phase.kind]);
+
+  return (
+    <div className="rv" data-phase={phase.kind} aria-live="polite">
+      {phase.kind === 'ready' && <img className="rv-photo" src={phase.url} alt={`Real view of the ${view} of the garment`} draggable={false} />}
+      <div className="rv-bar">
+        <span className="rv-badge"><i aria-hidden="true" />Real view</span>
+        {phase.kind === 'working' && <span className="rv-status">Making the photo… {Math.round((Date.now() - phase.started) / 1000)}s<small>usually 30–60 s</small></span>}
+        {phase.kind === 'ready' && phase.stale && <><span className="rv-status rv-stale">Design changed since this photo</span><button type="button" className="rv-btn rv-btn-dark" onClick={() => void make()}><RefreshCw size={13} aria-hidden="true" />Update</button></>}
+        {phase.kind === 'ready' && !phase.stale && <button type="button" className="rv-btn" onClick={() => void make()}><RefreshCw size={13} aria-hidden="true" />New photo</button>}
+        {phase.kind === 'error' && <><span className="rv-status rv-error">{phase.message}</span><button type="button" className="rv-btn rv-btn-dark" onClick={() => void make()}>Retry</button></>}
+        <button type="button" className="rv-btn rv-icon" aria-label="Turn off Real view" onClick={() => { abort.current?.abort(); onClose(); }}><X size={14} aria-hidden="true" /></button>
+      </div>
+      {phase.kind === 'working' && <div className="rv-scan" aria-hidden="true" />}
+      <p className="rv-note">AI photo for preview. Your mockup and tech pack are what get made.</p>
+    </div>
+  );
+}

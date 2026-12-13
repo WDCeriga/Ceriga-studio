@@ -1,14 +1,15 @@
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {assistantModelConfig} from '../../../shared/assistant/models.ts';
-import {AssistantRequestError,generateAssistantImage,sanitiseTurn,streamAssistantStep} from '../../../shared/assistant/server.ts';
+import {AssistantRequestError,generateAssistantImage,generateGarmentRender,sanitiseTurn,streamAssistantStep} from '../../../shared/assistant/server.ts';
 
 /**
  * Ceriga AI in production. Signed-in customers only; the browser never sees the OpenAI key.
  * Set with: supabase secrets set OPENAI_API_KEY=... (optional CERIGA_AI_MODEL, CERIGA_AI_REASONING, OPENAI_IMAGE_MODEL).
- * Body: { action: 'status' | 'step' | 'image', ... }. 'step' streams NDJSON events.
+ * Body: { action: 'status' | 'step' | 'image' | 'render', ... }. 'render' = Real view (limited per account per day). 'step' streams NDJSON events.
  * The function holds no project data: the browser sends only the conversation and a summary of the open design.
  */
 const config=assistantModelConfig(name=>Deno.env.get(name));
+const RENDER_DAILY_LIMIT=Number(Deno.env.get('CERIGA_RENDER_DAILY_LIMIT')??'20')||20;
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type'};
 const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{...cors,'Content-Type':'application/json'}});
 
@@ -24,6 +25,15 @@ Deno.serve(async request=>{
     if(body.action==='status')return reply({ai:Boolean(config),model:config?.chatModel??null});
     if(!config)return reply({error:'Ceriga AI is not set up yet.'},503);
     if(body.action==='image')return reply(await generateAssistantImage(config,body,AbortSignal.any([request.signal,AbortSignal.timeout(150000)])));
+    if(body.action==='render'){
+      // Real view photos are the most expensive call: cap them per account per day (the table is owner-only by RLS).
+      const since=new Date(Date.now()-86400000).toISOString();
+      const {count}=await session.from('garment_renders').select('id',{count:'exact',head:true}).gte('created_at',since);
+      if((count??0)>=RENDER_DAILY_LIMIT)return reply({error:`You've made ${RENDER_DAILY_LIMIT} real views today. More are available tomorrow.`,limit:RENDER_DAILY_LIMIT},429);
+      const result=await generateGarmentRender(config,body,AbortSignal.any([request.signal,AbortSignal.timeout(170000)]));
+      await session.from('garment_renders').insert({view:body.view==='back'?'back':'front'});
+      return reply({...result,used:(count??0)+1,limit:RENDER_DAILY_LIMIT});
+    }
     if(body.action!=='step')return reply({error:'Unknown action.'},400);
     const turn=sanitiseTurn(body,config.vision);
     const encoder=new TextEncoder();

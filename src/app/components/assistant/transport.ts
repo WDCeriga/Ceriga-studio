@@ -27,7 +27,7 @@ export function assistantRoute(): Promise<Route> {
   return pending;
 }
 
-async function post(action: 'step' | 'image', body: Record<string, unknown>, signal: AbortSignal) {
+async function post(action: 'step' | 'image' | 'render', body: Record<string, unknown>, signal: AbortSignal) {
   const target = await assistantRoute();
   if (target.kind === 'none') throw new Error(target.reason);
   if (target.kind === 'local') return fetch('/api/assistant/' + action, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -129,4 +129,13 @@ export async function cropImage(src: string, box: { x: number; y: number; width:
 export async function imagePixels(src: string) {
   const image = await loadImage(src);
   return { width: image.naturalWidth, height: image.naturalHeight };
+}
+
+/** Real view: a photo of the real garment made from the mockup picture and the garment brief. */
+export async function renderRealGarment(body: { reference: string; brief: string; view: 'front' | 'back' }, signal: AbortSignal): Promise<{ image: string; used?: number; limit?: number }> {
+  const response = await post('render', body, signal);
+  if (!response.ok) throw await failure(response);
+  const result = await response.json() as { image?: string; used?: number; limit?: number };
+  if (!result.image) throw new Error('No picture came back. Please retry.');
+  return { image: result.image, used: result.used, limit: result.limit };
 }

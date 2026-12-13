@@ -1,0 +1,27 @@
+/* Real view: a layer over the canvas, white like the canvas so the photographed garment stands free (no stage). */
+.rv { position: absolute; inset: 0; z-index: 30; pointer-events: none; font-family: var(--cx-font, Inter, sans-serif); }
+.rv[data-phase='ready'] { background: #fff; pointer-events: auto; }
+.rv-photo { position: absolute; inset: 56px 24px 84px; width: calc(100% - 48px); height: calc(100% - 140px); object-fit: contain; animation: rv-in .32s ease-out both; user-select: none; }
+@keyframes rv-in { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: blur(0); } }
+.rv-bar { position: absolute; top: 14px; left: 50%; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 32px); padding: 5px 5px 5px 11px; border-radius: 12px; background: rgba(255,255,255,.94); box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 1px 2px -1px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.06); transform: translateX(-50%); pointer-events: auto; white-space: nowrap; font-size: 12px; color: #1f1f1d; }
+.rv-badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.rv-badge i { width: 7px; height: 7px; border-radius: 50%; background: #e4322b; }
+.rv[data-phase='working'] .rv-badge i { animation: rv-pulse 1.2s ease-in-out infinite; }
+@keyframes rv-pulse { 50% { opacity: .3; } }
+.rv-status { display: inline-flex; align-items: baseline; gap: 6px; overflow: hidden; text-overflow: ellipsis; color: #55554f; font-variant-numeric: tabular-nums; }
+.rv-status small { font-size: 11px; color: #9a9993; }
+.rv-stale { color: #8a5a00; }
+.rv-error { color: #b4231f; max-width: 360px; white-space: normal; }
+.rv-btn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 0; border-radius: 8px; background: #f2f1ee; font: 500 12px/1 var(--cx-font, Inter, sans-serif); color: #1f1f1d; cursor: pointer; transition: background-color .12s ease-out, transform .12s ease-out; }
+.rv-btn:hover { background: #e8e7e3; }
+.rv-btn:active { transform: scale(.97); }
+.rv-btn:focus { outline: none; }
+.rv-btn:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(31,31,29,.4); }
+.rv-btn-dark { background: #1f1f1d; color: #fff; }
+.rv-btn-dark:hover { background: #000; }
+.rv-icon { width: 26px; padding: 0; justify-content: center; }
+.rv-scan { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.55) 50%, transparent 70%) 0 0 / 220% 100%; animation: rv-scan 1.8s linear infinite; }
+@keyframes rv-scan { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.rv-note { position: absolute; left: 50%; bottom: 66px; margin: 0; transform: translateX(-50%); font-size: 11px; color: #9a9993; white-space: nowrap; pointer-events: none; }
+.rv[data-phase='idle'] .rv-note, .rv[data-phase='error'] .rv-note { display: none; }
+@media (prefers-reduced-motion: reduce) { .rv-photo, .rv-scan, .rv-badge i { animation: none !important; } }
