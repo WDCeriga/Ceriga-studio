@@ -15,8 +15,8 @@ export function FabricLookEditor({ fabric, assignments, onChange }: { fabric: Ga
   const scale = look.scale ?? 1, depth = look.depth ?? 1, angle = look.angle ?? 0, finish = look.finish ?? 'standard';
   const summary = fabricLookSummary(withLook(fabric, look) ?? fabric), edited = fabricLookEdited(look);
   return (
-    <details open className="material-section-disclosure fl">
-      <summary><span className="fl-title">Fabric look{edited && <em>Edited</em>}</span></summary>
+    <details className="material-section-disclosure fl">
+      <summary><span className="fl-title">Fabric look<small>Advanced · {fabric.name}</small>{edited && <em>Edited</em>}</span></summary>
       <div className="fl-row">
         <label htmlFor="fl-scale">Size</label>
         <input id="fl-scale" className="fl-slider" type="range" min={25} max={300} step={5} value={Math.round(scale * 100)} style={{ '--fl-fill': `${(scale * 100 - 25) / 2.75}%` } as React.CSSProperties} onChange={(e) => set({ scale: Number(e.target.value) / 100 })} />

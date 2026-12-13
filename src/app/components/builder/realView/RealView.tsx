@@ -20,8 +20,12 @@ export function RealView({ hostRef, project, view, design, zoom = 1, pan = { x: 
 }) {
   const drag = useRef<{ id: number; x: number; y: number; pan: { x: number; y: number } } | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
-  const [key, setKey] = useState<string | null>(null);
+  const [fingerprint, setFingerprint] = useState<{ view: 'front' | 'back'; key: string } | null>(null);
+  // Only trust a fingerprint made for the side on screen (just after a switch the old side's is still here).
+  const key = fingerprint?.view === view ? fingerprint.key : null;
   const shown = useRef<string | null>(null);
+  /** Which side the photo on screen belongs to: a front photo is never shown (or marked stale) on the back. */
+  const shownView = useRef<'front' | 'back' | null>(null);
   const abort = useRef<AbortController | null>(null);
 
   // Work out the current fingerprint whenever the design or side changes (cheap: text + a hash).
@@ -30,7 +34,7 @@ export function RealView({ hostRef, project, view, design, zoom = 1, pan = { x: 
     if (!host) return;
     let live = true;
     const brief = buildRealViewBrief(host, view);
-    void realViewKey(host, view, brief).then((next) => { if (live) setKey(next); });
+    void realViewKey(host, view, brief).then((next) => { if (live) setFingerprint({ view, key: next }); });
     return () => { live = false; };
   }, [design, view, hostRef]);
 
@@ -47,7 +51,7 @@ export function RealView({ hostRef, project, view, design, zoom = 1, pan = { x: 
       const reference = await snapshotDesign({ backgroundColor: '#FFFFFF' });
       const { image } = await renderRealGarment({ reference, brief, view }, controller.signal);
       await keepRealView(project, view, fingerprint, image);
-      shown.current = fingerprint;
+      shown.current = fingerprint; shownView.current = view;
       setPhase({ kind: 'ready', url: image, stale: false });
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -59,20 +63,22 @@ export function RealView({ hostRef, project, view, design, zoom = 1, pan = { x: 
   useEffect(() => {
     if (!key) return;
     let live = true;
-    if (phase.kind === 'working') return;
+    // Errors wait for Retry (never loop); a finished photo re-checks, in case the side changed while it was made.
+    if (phase.kind === 'working' || phase.kind === 'error') return;
     void (async () => {
       const exact = await findRealView(key);
       if (!live) return;
-      if (exact) { shown.current = key; setPhase({ kind: 'ready', url: exact, stale: false }); return; }
-      if (phase.kind === 'ready' && shown.current) { setPhase({ ...phase, stale: true }); return; }
+      if (exact) { shown.current = key; shownView.current = view; setPhase({ kind: 'ready', url: exact, stale: false }); return; }
+      if (phase.kind === 'ready' && shown.current && shownView.current === view) { setPhase({ ...phase, stale: true }); return; }
       const last = await lastRealView(project, view);
       if (!live) return;
-      if (last) { shown.current = last.key; setPhase({ kind: 'ready', url: last.url, stale: true }); return; }
-      if (phase.kind === 'idle') void make();
+      if (last) { shown.current = last.key; shownView.current = view; setPhase({ kind: 'ready', url: last.url, stale: true }); return; }
+      // First time on this side (or the other side's photo is up): make this side's photo.
+      if (phase.kind === 'idle' || shownView.current !== view) void make();
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, view]);
+  }, [key, view, phase.kind]);
 
   useEffect(() => () => abort.current?.abort(), []);
 

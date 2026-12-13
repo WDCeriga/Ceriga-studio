@@ -115,7 +115,7 @@ export function buildRealViewBrief(host: Host, view: View): string {
 /** Fingerprint of everything that changes how this side looks. */
 export async function realViewKey(host: Host, view: View, brief: string): Promise<string> {
   const side = host.artwork.read().elements.filter((e) => (e.side ?? 'front') === view);
-  const data = new TextEncoder().encode(REAL_VIEW_VERSION + brief + '\u0000' + JSON.stringify(side));
+  const data = new TextEncoder().encode(REAL_VIEW_VERSION + view + brief + '\u0000' + JSON.stringify(side));
   const digest = await crypto.subtle.digest('SHA-256', data);
   return [...new Uint8Array(digest)].slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
