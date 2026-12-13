@@ -103,7 +103,7 @@ export const ASSISTANT_TOOLS: ToolSpec[] = [
     description:'Create a named complete garment palette, switch to a saved palette, or compare all saved palettes. The same three saved slots as the manual Colourways panel. To create variants, apply a complete palette then save it; do not call a single colour a full colourway.',
     parameters:obj({action:{type:'string',enum:['save','switch','compare']},name:str('Name for a new palette.',60),id:str('Saved colourway id to switch to.',80)},['action']) },
   { name: 'set_fit', label: 'Changing the fit', builders: ['garment'], risk: 'edit',
-    description: 'Change the garment fit to one of the fits listed in the design state. Measurements regrade to the new fit, the same as choosing it in Fit & Measurements.',
+    description: 'Change the garment fit to one of the fits listed in the design state. Measurements regrade to the new fit, the same as choosing it in Fit & Measurements. From a reference photo, default to regular; pick slim only when the garment clearly hugs the body (hangers, flat lays, dark colours and side panels make garments look slimmer than they are).',
     parameters: obj({ fit: str('Fit id from the design state, e.g. slim, regular, boxy, oversized.', 40) }, ['fit']) },
   { name: 'draw_custom_part', label: 'Drawing a custom part', builders: ['garment'], risk: 'edit',
     description: 'Draw a garment part from a photo the user attached, with Ceriga’s custom-part generator (the same one as "Custom AI sleeves / neckline / hood" and custom details on the Construction page), and put it on the garment. Works for sleeves, necklines, hoods and pockets, buttons, zips or patches. Use when the user wants a part Ceriga does not offer and has sent a photo of it. Takes up to a minute or two.',
