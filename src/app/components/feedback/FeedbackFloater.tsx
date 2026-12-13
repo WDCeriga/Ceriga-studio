@@ -38,9 +38,10 @@ function readDock(): Dock {
 }
 
 function useViewport() {
-  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const read = () => ({ w: document.documentElement.clientWidth || window.innerWidth, h: document.documentElement.clientHeight || window.innerHeight });
+  const [size, setSize] = useState(read);
   useEffect(() => {
-    const update = () => setSize({ w: window.innerWidth, h: window.innerHeight });
+    const update = () => setSize(read());
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, []);
@@ -52,10 +53,10 @@ function dockedPosition(dock: Dock, tab: { w: number; h: number }, view: { w: nu
   const alongX = clamp(dock.at * view.w - tab.w / 2, GAP, view.w - tab.w - GAP);
   const alongY = clamp(dock.at * view.h - tab.h / 2, GAP, view.h - tab.h - GAP);
   switch (dock.edge) {
-    case 'left': return { x: GAP, y: alongY };
-    case 'right': return { x: view.w - tab.w - GAP, y: alongY };
-    case 'top': return { x: alongX, y: GAP };
-    default: return { x: alongX, y: view.h - tab.h - GAP };
+    case 'left': return { x: 0, y: alongY };
+    case 'right': return { x: view.w - tab.w, y: alongY };
+    case 'top': return { x: alongX, y: 0 };
+    default: return { x: alongX, y: view.h - tab.h };
   }
 }
 
@@ -183,7 +184,7 @@ function Floater({ role }: { role?: string }) {
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     if (!d.moved && Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) < DRAG_THRESHOLD) return;
-    if (!d.moved) { d.moved = true; setOpen(false); }
+    if (!d.moved) { d.moved = true; d.offset = { x: 20, y: 17 }; setOpen(false); }
     setDragAt({
       x: clamp(e.clientX - d.offset.x, 0, view.w - tabSize.w),
       y: clamp(e.clientY - d.offset.y, 0, view.h - tabSize.h),
@@ -265,7 +266,7 @@ function Floater({ role }: { role?: string }) {
       <button
         ref={tabRef}
         type="button"
-        className={`cfb-tab${dragAt ? ' is-dragging' : ''}${open ? ' is-open' : ''}`}
+        className={`cfb-tab${dragAt ? ' is-dragging' : ` edge-${dock.edge}`}${open ? ' is-open' : ''}`}
         style={{ transform: `translate3d(${Math.round(tabAt.x)}px, ${Math.round(tabAt.y)}px, 0)` }}
         aria-label={t('feedback.buttonLabel')}
         aria-expanded={open}
@@ -277,7 +278,7 @@ function Floater({ role }: { role?: string }) {
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(v => !v); } }}
       >
         <span className="cfb-grip" aria-hidden="true"><i /><i /><i /><i /><i /><i /></span>
-        <span className="cfb-mark" aria-hidden="true" />
+        <svg className="cfb-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M25.2 9.6A11 11 0 1 0 25.2 22.4" fill="none" stroke="currentColor" strokeWidth="4.6" strokeLinecap="round" /><circle cx="17.4" cy="16" r="3.6" fill="#e4322b" /></svg>
         <span className="cfb-label">{t('feedback.button')}</span>
       </button>
 

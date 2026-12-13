@@ -23,12 +23,13 @@ import '../../styles/brand.css';
 import { friendlyError } from '../lib/friendlyError';
 
 const LabelThumbs = lazy(() => import('../components/brand/LabelThumbs'));
+const BrandLibrary = lazy(() => import('../components/brand/BrandLibrary'));
 
 const LOGO_ROLES = [['primary', 'Primary'], ['secondary', 'Secondary'], ['wordmark', 'Wordmark'], ['mark', 'Mark']] as const;
 const COLOUR_ROLES = [['primary', 'Primary'], ['secondary', 'Secondary'], ['accent', 'Accent'], ['neutral', 'Neutral']] as const;
 const TYPE_ROLES = [['display', 'Display'], ['body', 'Body'], ['label', 'Label']] as const;
 type Ground = 'checker' | 'light' | 'dark' | 'brand' | 'garment';
-const TABS = [['overview', 'Overview'], ['logos', 'Logos'], ['colours', 'Colours'], ['type', 'Type'], ['artwork', 'Artwork'], ['labels', 'Labels'], ['packaging', 'Packaging'], ['company', 'Company']] as const;
+const TABS = [['overview', 'Overview'], ['logos', 'Logos'], ['colours', 'Colours'], ['type', 'Type'], ['artwork', 'Artwork'], ['labels', 'Labels'], ['packaging', 'Packaging'], ['company', 'Company'], ['colourways', 'Colourways'], ['text-styles', 'Text styles'], ['brushes', 'Brushes'], ['uploads', 'Uploads']] as const;
 type Tab = (typeof TABS)[number][0];
 const nameOf = (list: readonly (readonly [string, string])[], id?: string) => list.find(([v]) => v === id)?.[1] ?? '';
 const TYPE_DEFAULTS: Record<string, { size: number; weight: number; tracking: number; upper: boolean; sample: (k: Kit) => string }> = {
@@ -242,6 +243,7 @@ function ColourEditor({ item, logos, onSave, onImport, onRemove, onDone }: {
   const [role, setRole] = useState<(typeof COLOUR_ROLES)[number][0]>((item?.role as (typeof COLOUR_ROLES)[number][0]) ?? 'primary');
   const [reference, setReference] = useState(item?.data.reference ?? '');
   const [confirmed, setConfirmed] = useState(Boolean(item?.data.confirmed));
+  const [showRef, setShowRef] = useState(Boolean(item?.data.reference));
   const suggestion = screenColourName(hex);
   const save = () => {
     if (!isHex(hex)) return;
@@ -256,12 +258,14 @@ function ColourEditor({ item, logos, onSave, onImport, onRemove, onDone }: {
         <input className="bx-input" value={name} onChange={(e) => setName(e.target.value)} placeholder={suggestion || 'Name, e.g. Forest'} aria-label="Colour name" />
       </div>
       <div className="bx-field"><span>Role</span><Seg<(typeof COLOUR_ROLES)[number][0]> label="Colour role" size="sm" value={role} onChange={setRole} options={COLOUR_ROLES} /></div>
-      <div className="bk-ref">
+      {!showRef ? (
+        <button type="button" className="bk-ref-add" onClick={() => setShowRef(true)}><Plus size={13} /> Add production reference <span>Pantone or TCX</span></button>
+      ) : <div className="bk-ref">
         <p className="bk-ref-h">Production reference</p>
         <input className="bx-input" value={reference} onChange={(e) => { setReference(e.target.value); if (!e.target.value.trim()) setConfirmed(false); }} placeholder="e.g. 19-5918 TCX, from your swatch book" aria-label="Production reference" />
         <label className="bx-check"><input type="checkbox" checked={confirmed} disabled={!reference.trim()} onChange={(e) => setConfirmed(e.target.checked)} /> Confirmed against a physical swatch</label>
         <p className="bk-ref-note" data-ok={(reference.trim() && confirmed) || undefined}>{reference.trim() && confirmed ? <><Check size={12} /> Used as the production spec on tech packs.</> : reference.trim() ? 'Saved as a note. It becomes a spec once confirmed.' : 'Ceriga doesn’t guess Pantone or TCX codes. Screens and fabric differ, so use the code from your own swatch.'}</p>
-      </div>
+      </div>}
       <div className="bk-ce-foot">
         {onRemove && <button type="button" className="bx-btn bx-btn-line bx-btn-danger" onClick={() => { onRemove(); onDone(); }}>Remove</button>}
         <span className="bx-grow" />
@@ -687,9 +691,10 @@ export function BrandKit() {
                 ))}
               </ol>
             </>}
+            <Suspense fallback={null}><BrandLibrary section="saved-colours" kitHexes={colours.map((c) => c.data.hex ?? '')} onAddToKit={(hex) => addColour({ name: screenColourName(hex) || '', data: { hex } })} /></Suspense>
           </section>
         );
-      case 'type': return <section className="bk-detail bk-grid-1">{typeTile(12)}</section>;
+      case 'type': return <section className="bk-detail bk-grid-1">{typeTile(12)}<Suspense fallback={null}><BrandLibrary section="uploaded-fonts" /></Suspense></section>;
       case 'artwork':
         return (
           <section className="bk-detail">
@@ -700,6 +705,8 @@ export function BrandKit() {
       case 'labels': return <section className="bk-detail bk-grid-1">{labelsTile}</section>;
       case 'packaging': return <section className="bk-detail bk-grid-1">{packTile}</section>;
       case 'company': return <section className="bk-detail bk-grid-1">{companyTile}</section>;
+      case 'colourways': case 'text-styles': case 'brushes': case 'uploads':
+        return <section className="bk-detail"><Suspense fallback={null}><BrandLibrary section={tab} /></Suspense></section>;
       default: return null;
     }
   };
@@ -708,7 +715,7 @@ export function BrandKit() {
     <nav className="bk-tabs" aria-label="Brand kit sections">
       {TABS.map(([id, label], i) => (
         <span key={id} className="bk-tabwrap">
-          {(i === 1 || i === 5) && <span className="bk-tabsep" aria-hidden="true" />}
+          {(i === 1 || i === 5 || i === 8) && <span className="bk-tabsep" aria-hidden="true" />}
           <button type="button" className="bk-tab" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{label}{counts[id] ? <small>{counts[id]}</small> : null}</button>
         </span>
       ))}
@@ -755,6 +762,7 @@ export function BrandKit() {
               <button type="button" className="bk-also-item" onClick={() => setTab('labels')}><b>Labels</b><small>From Labels Studio</small><ChevronRight size={14} /></button>
               <button type="button" className="bk-also-item" onClick={() => setTab('packaging')}><b>Packaging</b><small>Mailers, boxes, polybags</small><ChevronRight size={14} /></button>
               <button type="button" className="bk-also-item" onClick={() => setTab('company')}><b>Company details</b><small>Reused on every label</small><ChevronRight size={14} /></button>
+              <button type="button" className="bk-also-item" onClick={() => setTab('colourways')}><b>Saved in the Builders</b><small>Colourways, text styles, brushes, uploads</small><ChevronRight size={14} /></button>
             </div>
           </section>
         </div>

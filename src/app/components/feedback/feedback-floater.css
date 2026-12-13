@@ -80,22 +80,50 @@
 .cfb-tab:hover .cfb-grip, .cfb-tab.is-dragging .cfb-grip { opacity: 1; }
 
 .cfb-mark {
-  position: relative;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--cfb-red);
+  display: block;
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
-}
-.cfb-mark::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 50%;
-  background: var(--cfb-red);
-  opacity: 0.18;
+  color: var(--cfb-ink);
 }
 .cfb-label { transform: translateY(-0.5px); }
+
+/* Docked: the button sits flush against the edge it was dropped on, as a tab.
+   Upright on the left and right, flat on the top and bottom; only the inner corners are rounded. */
+.cfb-tab.edge-left, .cfb-tab.edge-right {
+  flex-direction: column;
+  height: auto;
+  width: 32px;
+  padding: 10px 0 12px;
+  gap: 8px;
+}
+/* Only the word turns; the grip and the C stay upright. Right reads top-to-bottom, left bottom-to-top. */
+.cfb-tab.edge-right .cfb-label { writing-mode: vertical-rl; transform: none; }
+.cfb-tab.edge-left { flex-direction: column-reverse; padding: 12px 0 10px; border-radius: 0 11px 11px 0; }
+.cfb-tab.edge-left .cfb-label { writing-mode: vertical-rl; transform: rotate(180deg); }
+.cfb-tab.edge-right { border-radius: 11px 0 0 11px; }
+.cfb-tab.edge-top { height: 30px; padding: 0 13px 0 8px; border-radius: 0 0 11px 11px; }
+.cfb-tab.edge-bottom { height: 30px; padding: 0 13px 0 8px; border-radius: 11px 11px 0 0; }
+.cfb-tab.edge-left .cfb-grip, .cfb-tab.edge-right .cfb-grip { grid-template-columns: repeat(3, 3px); }
+.cfb-tab:is(.edge-left, .edge-right, .edge-top, .edge-bottom) {
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.07),
+    0 1px 2px -1px rgba(0, 0, 0, 0.08),
+    0 4px 14px -6px rgba(0, 0, 0, 0.16);
+}
+.cfb-tab:is(.edge-left, .edge-right, .edge-top, .edge-bottom):hover,
+.cfb-tab:is(.edge-left, .edge-right, .edge-top, .edge-bottom).is-open {
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.09),
+    0 1px 2px -1px rgba(0, 0, 0, 0.1),
+    0 8px 20px -6px rgba(0, 0, 0, 0.2);
+}
+.cfb-tab:is(.edge-left, .edge-right, .edge-top, .edge-bottom):focus-visible {
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.09),
+    0 0 0 4px rgba(31, 31, 29, 0.16),
+    0 8px 20px -6px rgba(0, 0, 0, 0.2);
+}
 
 /* ── Panel ──────────────────────────────── */
 .cfb-panel {

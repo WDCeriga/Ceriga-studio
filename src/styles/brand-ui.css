@@ -24,7 +24,7 @@
 .bx-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 22px 22px; overscroll-behavior: contain; }
 .bx-drawer-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px 14px 22px; border-top: 1px solid var(--bx-line); }
 .bx-drawer-foot .bx-grow { flex: 1; }
-.bx-pop { z-index: 950; max-height: min(640px, calc(100dvh - 32px)); overflow: auto; padding: 14px; background: #fff; border-radius: 14px; box-shadow: var(--bx-shadow); outline: none; transform-origin: var(--radix-popover-content-transform-origin); animation: bx-pop .16s ease-out; font-family: var(--bx-font); color: var(--bx-ink); }
+.bx-pop { z-index: 950; max-height: min(640px, calc(100dvh - 32px), var(--radix-popover-content-available-height, 640px)); overflow: auto; padding: 14px; background: #fff; border-radius: 14px; box-shadow: var(--bx-shadow); outline: none; transform-origin: var(--radix-popover-content-transform-origin); animation: bx-pop .16s ease-out; font-family: var(--bx-font); color: var(--bx-ink); }
 @keyframes bx-fade { from { opacity: 0; } }
 @keyframes bx-slide { from { opacity: 0; transform: translateX(24px); } }
 @keyframes bx-pop { from { opacity: 0; transform: scale(.97); } }

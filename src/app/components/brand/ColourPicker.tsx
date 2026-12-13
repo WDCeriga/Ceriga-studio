@@ -70,7 +70,7 @@ function Spectrum({ value, onChange }: { value: string; onChange: (hex: string) 
   const hueHex = rgbToHex(hsvToRgb(hsv[0], 1, 1));
   return (
     <>
-      <div className="bx-sv" style={{ background: hueHex }} role="slider" tabIndex={0} aria-label="Saturation and brightness" aria-valuetext={`Saturation ${Math.round(hsv[1] * 100)}%, brightness ${Math.round(hsv[2] * 100)}%`}
+      <div className="bx-sv" style={{ backgroundColor: hueHex }} role="slider" tabIndex={0} aria-label="Saturation and brightness" aria-valuetext={`Saturation ${Math.round(hsv[1] * 100)}%, brightness ${Math.round(hsv[2] * 100)}%`}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); fromPointer(e); }}
         onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) fromPointer(e); }} onKeyDown={keys}>
         <i className="bx-sv-knob" style={{ left: `${hsv[1] * 100}%`, top: `${(1 - hsv[2]) * 100}%`, background: isHex(value) ? value : undefined }} />
