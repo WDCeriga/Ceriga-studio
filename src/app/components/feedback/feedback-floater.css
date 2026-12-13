@@ -323,3 +323,6 @@
   .cfb-panel, .cfb-sent-icon { animation: none; }
 }
 @media print { .cfb-tab, .cfb-panel { display: none !important; } }
+/* On the sides the C turns so its opening faces the word: down on the right (word below), up on the left (word above). */
+.cfb-tab.edge-right .cfb-mark { transform: rotate(90deg); }
+.cfb-tab.edge-left .cfb-mark { transform: rotate(-90deg); }
