@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type MutableRefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { RefreshCw, X } from 'lucide-react';
 import type { BuilderAssistantHost } from '../../assistant/builderAdapter';
-import { snapshotDesign } from '../../assistant/designSnapshot';
+import { snapshotDesignWithArtwork } from '../../assistant/designSnapshot';
 import { renderRealGarment } from '../../assistant/transport';
-import { buildRealViewBrief, findRealView, keepRealView, lastRealView, realViewKey } from '../../../lib/realView';
+import { buildRealViewBrief, findRealView, keepRealView, lastRealView, realViewKey, realViewPrints } from '../../../lib/realView';
 import './real-view.css';
 
 type Phase = { kind: 'idle' } | { kind: 'working'; started: number } | { kind: 'ready'; url: string; stale: boolean } | { kind: 'error'; message: string };
@@ -13,12 +14,33 @@ type Phase = { kind: 'idle' } | { kind: 'working'; started: number } | { kind: '
  * design changed since the last photo, that photo stays up marked "Design changed" until the user asks to update.
  * Off: the layer is gone and the mockup is untouched underneath (it is never replaced or edited).
  */
-export function RealView({ hostRef, project, view, design, zoom = 1, pan = { x: 0, y: 0 }, onPan, onClose }: {
+export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: panProp, onPan: onPanProp, onClose }: {
   hostRef: MutableRefObject<BuilderAssistantHost | null>; project: string; view: 'front' | 'back'; design: unknown;
   /** The canvas zoom (1 = 100%) and pan, so the photo zooms with the scroll wheel, − / + and Fit like the mockup. */
   zoom?: number; pan?: { x: number; y: number }; onPan?: (next: { x: number; y: number }) => void; onClose: () => void;
 }) {
   const drag = useRef<{ id: number; x: number; y: number; pan: { x: number; y: number } } | null>(null);
+  // Canvases that do not share the Builder zoom (Artwork) get the photo's own wheel zoom and pan.
+  const own = zoomProp === undefined;
+  const [ownZoom, setOwnZoom] = useState(1), [ownPan, setOwnPan] = useState({ x: 0, y: 0 });
+  const zoom = own ? ownZoom : zoomProp, pan = own ? ownPan : panProp ?? { x: 0, y: 0 };
+  const onPan = own ? setOwnPan : onPanProp;
+  const stage = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = stage.current;
+    if (!own || !el) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault(); e.stopPropagation();
+      const box = el.getBoundingClientRect(), before = ownZoomRef.current;
+      const next = Math.min(4, Math.max(.5, before * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015))));
+      const ax = e.clientX - box.left - box.width / 2, ay = e.clientY - box.top - box.height / 2, r = next / before;
+      ownZoomRef.current = next;
+      setOwnZoom(next); setOwnPan((p) => ({ x: ax - (ax - p.x) * r, y: ay - (ay - p.y) * r }));
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  });
+  const ownZoomRef = useRef(1);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [fingerprint, setFingerprint] = useState<{ view: 'front' | 'back'; key: string } | null>(null);
   // Only trust a fingerprint made for the side on screen (just after a switch the old side's is still here).
@@ -46,10 +68,14 @@ export function RealView({ hostRef, project, view, design, zoom = 1, pan = { x: 
     abort.current = controller;
     setPhase({ kind: 'working', started: Date.now() });
     try {
-      const brief = buildRealViewBrief(host, view);
-      const fingerprint = await realViewKey(host, view, brief);
-      const reference = await snapshotDesign({ backgroundColor: '#FFFFFF' });
-      const { image } = await renderRealGarment({ reference, brief, view }, controller.signal);
+      const fingerprint = await realViewKey(host, view, buildRealViewBrief(host, view));
+      // Sharp mockup plus a close-up of each print, so wording, logos and colours come out exactly.
+      const { reference, crops } = await snapshotDesignWithArtwork(realViewPrints(host, view).map((p) => p.id), { backgroundColor: '#FFFFFF' });
+      const boxes = Object.fromEntries(crops.map((c) => [c.id, c.box]));
+      const brief = buildRealViewBrief(host, view, boxes);
+      const labels = new Map(realViewPrints(host, view, boxes).map((p) => [p.id, p.label]));
+      const prints = crops.map((c) => ({ image: c.image, label: labels.get(c.id) ?? 'artwork' }));
+      const { image } = await renderRealGarment({ reference, brief, view, prints }, controller.signal);
       await keepRealView(project, view, fingerprint, image);
       shown.current = fingerprint; shownView.current = view;
       setPhase({ kind: 'ready', url: image, stale: false });
@@ -88,11 +114,11 @@ export function RealView({ hostRef, project, view, design, zoom = 1, pan = { x: 
   return (
     <div className="rv" data-phase={phase.kind} aria-live="polite">
       {phase.kind === 'ready' && (
-        <div className="rv-stage" data-dragging={drag.current ? 'true' : undefined}
+        <div ref={stage} className="rv-stage" data-dragging={drag.current ? 'true' : undefined}
           onPointerDown={(e) => { if (e.button !== 0 || !onPan) return; drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, pan }; e.currentTarget.setPointerCapture(e.pointerId); }}
           onPointerMove={(e) => { const d = drag.current; if (!d || d.id !== e.pointerId) return; onPan?.({ x: d.pan.x + e.clientX - d.x, y: d.pan.y + e.clientY - d.y }); }}
           onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-          onDoubleClick={() => onPan?.({ x: 0, y: 0 })}>
+          onDoubleClick={() => { onPan?.({ x: 0, y: 0 }); if (own) { ownZoomRef.current = 1; setOwnZoom(1); } }}>
           <img className="rv-photo" src={phase.url} alt={`Real view of the ${view} of the garment`} draggable={false}
             style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }} />
         </div>
@@ -109,4 +135,17 @@ export function RealView({ hostRef, project, view, design, zoom = 1, pan = { x: 
       <p className="rv-note">AI photo for preview · scroll to zoom, drag to move. Your mockup and tech pack are what get made.</p>
     </div>
   );
+}
+
+/** Real view on the Artwork canvas, which is its own component: the layer is placed inside it. */
+export function ArtworkRealView(props: ComponentProps<typeof RealView>) {
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const find = () => setTarget(document.querySelector<HTMLElement>('.print-design-canvas'));
+    find();
+    const observer = new MutationObserver(find);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+  return target ? createPortal(<RealView {...props} />, target) : null;
 }

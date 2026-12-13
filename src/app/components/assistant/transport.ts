@@ -132,7 +132,7 @@ export async function imagePixels(src: string) {
 }
 
 /** Real view: a photo of the real garment made from the mockup picture and the garment brief. */
-export async function renderRealGarment(body: { reference: string; brief: string; view: 'front' | 'back' }, signal: AbortSignal): Promise<{ image: string; used?: number; limit?: number }> {
+export async function renderRealGarment(body: { reference: string; brief: string; view: 'front' | 'back'; prints?: { image: string; label: string }[] }, signal: AbortSignal): Promise<{ image: string; used?: number; limit?: number }> {
   const response = await post('render', body, signal);
   if (!response.ok) throw await failure(response);
   const result = await response.json() as { image?: string; used?: number; limit?: number };

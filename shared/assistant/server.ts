@@ -222,12 +222,12 @@ Write the art direction for an image model, as plain sentences, max 340 words, n
 0. The silhouette exactly as the spec and drawing give it: fit, body width and length, shoulder and sleeve seam type (set-in, raglan, saddle or drop shoulder: never swap one for another), sleeve shape, hood and hem.
 1. Every visible part and its exact colour, one by one (body, each sleeve, cuffs, hem band, neck rib or hood, hood lining, pockets, drawcords, trims). Say which parts share a colour so none are missed.
 2. How each fabric really looks and photographs at true scale on a garment this size: surface, knit or weave structure and its real size (e.g. cells, ribs or wales in mm and roughly how many across the chest), weight, drape, how it folds and how light falls on it.
-3. Each artwork piece: what it is, where, its size, and how its decoration method really looks (embroidery = raised satin or fill stitches with thread sheen; screen print = flat opaque ink on the surface; DTG = ink soaked into the fibres; puff = raised rounded ink; etc).
+3. Each artwork piece, using the close-ups: its exact wording (spell it letter by letter), font style, colours, where it sits and its size, and how its decoration method really looks (embroidery = raised satin or fill stitches with thread sheen; screen print = flat opaque ink on the surface; DTG = ink soaked into the fibres; puff = raised rounded ink; etc).
 4. Wash, distressing and construction details as they appear on a real finished sample.
 Never change the design. Never add anything the designer did not set.`;
 
 /** Lets the reasoning model look at the mockup and spec and write precise art direction; falls back to the raw spec. */
-async function artDirection(config: AssistantModelConfig, dataUrl: string, brief: string, view: string, signal: AbortSignal): Promise<string> {
+async function artDirection(config: AssistantModelConfig, dataUrl: string, brief: string, view: string, signal: AbortSignal, prints: { image: string; label: string }[] = []): Promise<string> {
   try {
     const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
@@ -238,6 +238,7 @@ async function artDirection(config: AssistantModelConfig, dataUrl: string, brief
         input: [{ role: 'user', content: [
           { type: 'input_text', text: `This is the ${view} of the garment.\n\nSpec:\n${brief}` },
           ...(config.vision ? [{ type: 'input_image', image_url: dataUrl, detail: 'high' }] : []),
+          ...(config.vision ? prints.flatMap((p, i) => [{ type: 'input_text', text: `Close-up ${i + 2} (artwork): ${p.label}` }, { type: 'input_image', image_url: p.image, detail: 'high' }]) : []),
         ] }],
       }),
     });
@@ -249,19 +250,28 @@ async function artDirection(config: AssistantModelConfig, dataUrl: string, brief
 }
 
 export async function generateGarmentRender(config: AssistantModelConfig, body: unknown, signal: AbortSignal) {
-  const raw = body as { reference?: unknown; brief?: unknown; view?: unknown };
+  const raw = body as { reference?: unknown; brief?: unknown; view?: unknown; prints?: unknown };
   const match = typeof raw?.reference === 'string' ? /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(raw.reference) : null;
   if (!match) throw new AssistantRequestError('A picture of the garment is needed.');
-  if (match[2].length > 6_000_000) throw new AssistantRequestError('The garment picture is too large.');
+  if (match[2].length > 8_000_000) throw new AssistantRequestError('The garment picture is too large.');
   const brief = typeof raw.brief === 'string' ? raw.brief.trim().slice(0, 6000) : '';
   const view = raw.view === 'back' ? 'back' : 'front';
   const bytes = Uint8Array.from(atob(match[2]), c => c.charCodeAt(0));
-  const direction = brief ? await artDirection(config, raw.reference as string, brief, view, signal) : '';
-  const prompt = `${RENDER_STYLE} This is the ${view} of the garment.${direction ? `\n\nArt direction (follow closely):\n${direction}` : ''}\n\nDesigner's spec:\n${brief || 'Use the reference only.'}`.slice(0, 31000);
+  // Close-ups of each print (cut from the mockup), so wording, logos and colours are copied exactly.
+  const prints = (Array.isArray(raw.prints) ? raw.prints : []).slice(0, 4).flatMap(item => {
+    const p = item as { image?: unknown; label?: unknown };
+    const m = typeof p?.image === 'string' ? /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(p.image) : null;
+    if (!m || m[2].length > 2_000_000) return [];
+    return [{ image: p.image as string, type: m[1], b64: m[2], label: typeof p.label === 'string' ? p.label.slice(0, 300) : 'artwork' }];
+  });
+  const direction = brief ? await artDirection(config, raw.reference as string, brief, view, signal, prints) : '';
+  const closeUps = prints.length ? `\n\nReference images: image 1 is the whole garment. ${prints.map((p, i) => `Image ${i + 2} is an exact close-up of one artwork piece (${p.label}).`).join(' ')} Reproduce every artwork piece exactly as in its close-up: same wording letter for letter, same font, shapes, colours and proportions, at the position and size shown in image 1, then render it with its decoration method. Do not place the close-up images themselves anywhere else.` : '';
+  const prompt = `${RENDER_STYLE} This is the ${view} of the garment.${closeUps}${direction ? `\n\nArt direction (follow closely):\n${direction}` : ''}\n\nDesigner's spec:\n${brief || 'Use the reference only.'}`.slice(0, 31000);
   const send = (extras: boolean) => {
     const form = new FormData();
     form.append('model', config.imageModel);
     form.append('image[]', new Blob([bytes], { type: match[1] }), `garment.${match[1].split('/')[1]}`);
+    prints.forEach((p, i) => form.append('image[]', new Blob([Uint8Array.from(atob(p.b64), c => c.charCodeAt(0))], { type: p.type }), `artwork-${i + 2}.${p.type.split('/')[1]}`));
     form.append('prompt', prompt);
     form.append('size', '1024x1536');
     form.append('quality', 'high');

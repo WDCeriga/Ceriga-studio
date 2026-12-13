@@ -7,6 +7,57 @@ const MAX_SIDE = 900;
  * so the AI can compare its work with a reference and correct it.
  */
 export async function snapshotDesign(options:{backgroundColor?:string}={}): Promise<string> {
+  return (await captureDesign(options)).canvas.toDataURL('image/jpeg', 0.84);
+}
+
+export type ArtworkCrop = { id: string; image: string; box: { x: number; y: number; w: number; h: number } };
+
+/** The garment's own outline in the picture (non-background pixels), so placement is measured on the garment, not the frame. */
+function garmentBounds(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return { x: 0, y: 0, w: canvas.width, h: canvas.height };
+  const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let l = width, r = -1, t = height, b = -1;
+  for (let y = 0; y < height; y += 3) for (let x = 0; x < width; x += 3) {
+    const i = (y * width + x) * 4;
+    if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+  }
+  return r < 0 ? { x: 0, y: 0, w: width, h: height } : { x: l, y: t, w: r - l, h: b - t };
+}
+
+/**
+ * Real view: a sharper picture of the garment plus a crisp close-up of each artwork piece, cut from that same
+ * picture, so the AI can copy wording, logos and colours exactly. Boxes are fractions of the garment picture.
+ */
+export async function snapshotDesignWithArtwork(ids: string[], options:{backgroundColor?:string}={}): Promise<{ reference: string; crops: ArtworkCrop[] }> {
+  const { canvas, root } = await captureDesign({ ...options, maxSide: 1536 });
+  const frame = root.getBoundingClientRect(), crops: ArtworkCrop[] = [], garment = garmentBounds(canvas);
+  for (const id of ids) {
+    const nodes = [...root.querySelectorAll<Element>(`[data-native-artwork="${CSS.escape(id)}"], [data-print-id="${CSS.escape(id)}"]`)];
+    const rects = nodes.map(node => node.getBoundingClientRect()).filter(r => r.width > 2 && r.height > 2);
+    if (!rects.length || !frame.width || !frame.height) continue;
+    const left = Math.min(...rects.map(r => r.left)), top = Math.min(...rects.map(r => r.top));
+    const right = Math.max(...rects.map(r => r.right)), bottom = Math.max(...rects.map(r => r.bottom));
+    const box = { x: (left - frame.left) / frame.width, y: (top - frame.top) / frame.height, w: (right - left) / frame.width, h: (bottom - top) / frame.height };
+    // A little fabric around the print, so the AI sees how it sits on the garment.
+    const pad = .15, sx = Math.max(0, (box.x - box.w * pad) * canvas.width), sy = Math.max(0, (box.y - box.h * pad) * canvas.height);
+    const sw = Math.min(canvas.width - sx, box.w * (1 + 2 * pad) * canvas.width), sh = Math.min(canvas.height - sy, box.h * (1 + 2 * pad) * canvas.height);
+    if (sw < 8 || sh < 8) continue;
+    const scale = Math.min(4, 768 / Math.max(sw, sh)), out = document.createElement('canvas');
+    out.width = Math.round(sw * scale); out.height = Math.round(sh * scale);
+    const ctx = out.getContext('2d');
+    if (!ctx) continue;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, out.width, out.height);
+    // Placement as fractions of the garment itself (0..1 across its width and height).
+    const onGarment = { x: (box.x * canvas.width - garment.x) / garment.w, y: (box.y * canvas.height - garment.y) / garment.h, w: box.w * canvas.width / garment.w, h: box.h * canvas.height / garment.h };
+    crops.push({ id, image: out.toDataURL('image/jpeg', 0.92), box: onGarment });
+    if (crops.length >= 4) break;
+  }
+  return { reference: canvas.toDataURL('image/jpeg', 0.92), crops };
+}
+
+async function captureDesign(options:{backgroundColor?:string; maxSide?: number}): Promise<{ canvas: HTMLCanvasElement; root: HTMLElement }> {
   await new Promise<void>(resolve => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); setTimeout(resolve, document.hidden ? 30 : 250); });
   await new Promise(resolve => setTimeout(resolve, 250));
   const candidates = [...document.querySelectorAll<HTMLElement>('[data-print-garment-preview] [data-garment-camera], [data-design-canvas], .new-drawing-frame')]
@@ -15,7 +66,7 @@ export async function snapshotDesign(options:{backgroundColor?:string}={}): Prom
     .sort((a, b) => Number(b.element.hasAttribute('data-garment-camera'))-Number(a.element.hasAttribute('data-garment-camera'))||b.box.width * b.box.height - a.box.width * a.box.height);
   const root = candidates[0]?.element;
   if (!root) throw new Error('The garment preview is not on screen, so the design could not be viewed.');
-  const ratio = Math.min(2, MAX_SIDE / Math.max(root.clientWidth, root.clientHeight));
+  const ratio = Math.min(3, (options.maxSide ?? MAX_SIDE) / Math.max(root.clientWidth, root.clientHeight));
   const canvas = await toCanvas(root, {
     // The clone has no editor parent to resolve the live 50%/translate/zoom camera.
     // Retaining that placement double-transforms it and hides cuffs from the AI.
@@ -26,5 +77,5 @@ export async function snapshotDesign(options:{backgroundColor?:string}={}): Prom
     skipFonts: !root.querySelector('[data-text-body]'), preferredFontFormat: 'woff2',
     filter: node => !(node instanceof Element) || !node.matches('[data-handles], [data-inline-toolbar], [data-editor-chrome], [data-measurement-overlay], .cai, .cai *'),
   });
-  return canvas.toDataURL('image/jpeg', 0.84);
+  return { canvas, root };
 }

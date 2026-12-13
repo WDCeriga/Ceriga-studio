@@ -43,6 +43,41 @@ const fabricText = (id: string | undefined, looks?: Record<string, FabricLook>) 
 };
 const cm = (v: number, perCm?: number) => (perCm ? `${(v / perCm).toFixed(1)} cm` : '');
 
+type Box = { x: number; y: number; w: number; h: number };
+
+/** How each decoration method really looks, so artwork reads as made, not pasted on. */
+const METHOD_LOOK: Record<string, string> = {
+  dtg: 'DTG: ink printed into the fibres, soft matte, fabric texture shows through',
+  dtf: 'DTF transfer: smooth, slightly glossy film sitting on top of the fabric with crisp edges',
+  'screen print': 'screen print: flat, opaque, slightly raised ink layer on the surface with crisp edges and a soft sheen',
+  embroidery: 'embroidery: raised satin and fill stitches in thread with visible stitch direction and a thread sheen, slight puckering around it',
+  'puff print': 'puff print: raised, rounded, foam-like ink with soft edges, matte',
+  'heat transfer': 'heat transfer: thin smooth vinyl-like layer with a slight gloss and crisp cut edges',
+  'fabric print': 'all-over fabric print: dyed into the cloth edge to edge, following seams and folds',
+};
+const placement = (b: Box) => {
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const across = cx < .42 ? 'left of centre as seen in the picture' : cx > .58 ? 'right of centre as seen in the picture' : 'centred';
+  return `${across}, its centre about ${Math.round(cy * 100)}% of the way down the garment (top of garment = 0%), about ${Math.round(b.w * 100)}% of the garment's width`;
+};
+
+/** One line per print on this side (in the order the close-ups are sent), with placement, wording, colour and method. */
+export function realViewPrints(host: Host, view: View, boxes: Record<string, Box> = {}) {
+  const side = host.artwork.read().elements.filter((e) => (e.side ?? 'front') === view && e.type !== 'customArea' && !e.sketchOnly);
+  const ordered = [...side.filter((e) => boxes[e.id]), ...side.filter((e) => !boxes[e.id])];
+  return ordered.map((e) => {
+    const methodName = (e.printMethod ?? 'DTG').toString();
+    const method = METHOD_LOOK[methodName.toLowerCase().replace(/[-_]/g, ' ')] ?? methodName;
+    const size = cm(e.width, e.artworkUnitsPerCm ?? e.textUnitsPerCm);
+    const where = boxes[e.id] ? placement(boxes[e.id]) : '';
+    const what = e.type === 'text' ? `text "${e.content.slice(0, 80)}"${e.fontFamily ? ` in ${e.fontFamily}` : ''}${e.color ? `, ${named(e.color)}` : ''}`
+      : e.type === 'distress' ? 'distressed wear marks (real abrasion, thinning and fraying of the fabric, not a print)'
+      : e.type === 'pattern' ? 'repeating pattern' : e.type === 'image' ? 'graphic / logo' : e.type === 'group' ? 'artwork group' : e.type;
+    const label = [what, where, size ? `about ${size} wide` : '', e.type === 'distress' ? '' : method].filter(Boolean).join('; ');
+    return { id: e.id, label, closeUp: Boolean(boxes[e.id]) };
+  });
+}
+
 /** What each fit and shoulder means as a silhouette, so the photo keeps the designer's cut. */
 const FIT_LOOK: Record<string, string> = {
   slim: 'slim fit: close to the body, narrow body and sleeves, natural shoulder',
@@ -61,7 +96,7 @@ const SHOULDER_LOOK: Record<string, string> = {
 };
 
 /** Everything about the garment that a picture of the mockup cannot fully show, in plain production language. */
-export function buildRealViewBrief(host: Host, view: View): string {
+export function buildRealViewBrief(host: Host, view: View, boxes: Record<string, Box> = {}): string {
   const g = host.garment, lines: string[] = [];
   lines.push('Fabric texture in the reference drawing is schematic and not to scale; use the real look and the exact sizes described here (the designer set them).');
   lines.push(`Garment: ${g.type}${g.fit ? `, ${g.fit} fit` : ''}.`);
@@ -93,18 +128,9 @@ export function buildRealViewBrief(host: Host, view: View): string {
   const details = (Array.isArray(g.details) ? g.details as { name?: string; type?: string; variant?: string; view?: string; colour?: string }[] : []).filter((d) => (d.view ?? 'front') === view);
   if (details.length) lines.push(`Details on this side: ${details.map((d) => [d.name ?? d.type, d.variant, d.colour ? named(d.colour) : ''].filter(Boolean).join(' ')).join('; ')}.`);
 
-  const { elements } = host.artwork.read();
-  const side = elements.filter((e) => (e.side ?? 'front') === view && e.type !== 'customArea' && !e.sketchOnly);
-  const prints = side.map((e) => {
-    const method = (e.printMethod ?? 'screen print').replace(/[-_]/g, ' ');
-    const size = cm(e.width, e.artworkUnitsPerCm ?? e.textUnitsPerCm);
-    if (e.type === 'text') return `text "${e.content.slice(0, 80)}"${e.fontFamily ? ` in ${e.fontFamily}` : ''}${e.color ? `, ${named(e.color)}` : ''}, ${method}${size ? `, about ${size} wide` : ''}`;
-    if (e.type === 'distress') return 'distressed wear marks (real abrasion and thinning of the fabric)';
-    if (e.type === 'pattern') return `all-over pattern, ${method}`;
-    return `${e.type === 'image' ? 'graphic' : e.type}, ${method}${size ? `, about ${size} wide` : ''}`;
-  });
+  const prints = realViewPrints(host, view, boxes);
   lines.push(prints.length
-    ? `Prints and artwork on this side (exactly as placed in the reference): ${prints.join('; ')}. Screen and plastisol prints sit slightly raised with a soft sheen; DTG and water-based prints soak into the fabric; embroidery shows raised thread stitches; puff prints are raised and rounded.`
+    ? `Prints and artwork on this side, each exactly as placed in the reference (same position, size, wording, colours and orientation):\n${prints.map((p, i) => `- ${p.label}${p.closeUp ? ` (close-up: reference image ${i + 2})` : ''}`).join('\n')}`
     : 'No prints or artwork on this side: keep it plain.');
 
   const notes = Object.entries(g.notes ?? {}).map(([k, v]) => `${k}: ${v}`).slice(0, 6);
@@ -121,7 +147,7 @@ export async function realViewKey(host: Host, view: View, brief: string): Promis
 }
 
 /** Bump when the brief or prompt improves, so older photos show as out of date. */
-const REAL_VIEW_VERSION = 'v4';
+const REAL_VIEW_VERSION = 'v5';
 const memory = new Map<string, string>();
 const lastKey = (project: string, view: View) => `ceriga.realView:${project}:${view}`;
 

@@ -27,3 +27,5 @@
 .rv-note { position: absolute; left: 50%; bottom: 66px; margin: 0; transform: translateX(-50%); font-size: 11px; color: #9a9993; white-space: nowrap; pointer-events: none; }
 .rv[data-phase='idle'] .rv-note, .rv[data-phase='error'] .rv-note { display: none; }
 @media (prefers-reduced-motion: reduce) { .rv-photo, .rv-scan, .rv-badge i { animation: none !important; } }
+/* On the Artwork canvas the photo sits under the bottom toolbar (its footer is z-index 10), so Front/Back and zoom stay usable. */
+.print-design-canvas > .rv { z-index: 9; }
