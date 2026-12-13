@@ -19,7 +19,7 @@ const FAMILIES: [string, RegExp][] = [
 const nativeEyeDropper = () => (window as unknown as { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
 
 /** Brand colours as a row of swatches, for any picker. "+" saves the current colour to the kit. */
-export function BrandColourRow({ value, onPick, allowAdd = true, compact }: { value?: string; onPick: (hex: string) => void; allowAdd?: boolean; compact?: boolean }) {
+export function BrandColourRow({ value, onPick, allowAdd = true, compact, onSwatchPointerDown }: { value?: string; onPick: (hex: string) => void; allowAdd?: boolean; compact?: boolean; /** Lets a Builder drag the swatch onto the garment. */ onSwatchPointerDown?: (event: PointerEvent<HTMLElement>, hex: string) => void }) {
   const { kit, addItem } = useBrandKit();
   const colours = itemsOf(kit, 'colour');
   const current = value && isHex(value) ? value.toUpperCase() : null;
@@ -30,7 +30,7 @@ export function BrandColourRow({ value, onPick, allowAdd = true, compact }: { va
       <span className="bx-brandrow-label">{kit ? kit.name : 'Brand colours'}</span>
       <div className="bx-brandrow-swatches" role="list">
         {colours.map((c) => (
-          <button key={c.id} type="button" role="listitem" className="bx-sw" style={{ background: c.data.hex }} title={`${c.name || c.data.hex} · ${c.data.hex}`} aria-label={`Use ${c.name || 'brand colour'} ${c.data.hex}`} aria-pressed={current === c.data.hex?.toUpperCase()} onClick={() => c.data.hex && onPick(c.data.hex)}>
+          <button key={c.id} type="button" role="listitem" className="bx-sw" style={{ background: c.data.hex }} title={`${c.name || c.data.hex} · ${c.data.hex}`} aria-label={`Use ${c.name || 'brand colour'} ${c.data.hex}`} aria-pressed={current === c.data.hex?.toUpperCase()} onClick={() => c.data.hex && onPick(c.data.hex)} onPointerDown={onSwatchPointerDown && c.data.hex ? (e) => onSwatchPointerDown(e, c.data.hex!) : undefined} data-draggable={onSwatchPointerDown ? 'true' : undefined}>
             {current === c.data.hex?.toUpperCase() && <Check size={11} color={readableOn(c.data.hex ?? '#000000')} />}
           </button>
         ))}

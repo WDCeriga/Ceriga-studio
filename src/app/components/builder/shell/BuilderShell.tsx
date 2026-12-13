@@ -302,6 +302,7 @@ export function BuilderShell({
  useEffect(()=>{const prev=pageWatch.current,now=performance.now();if(prev.section!==section){pageWatch.current={section,pageKey,at:now};setPageMenu(true);return}if(prev.pageKey!==pageKey){pageWatch.current={...prev,pageKey};if(now-prev.at>400)setPageMenu(false)}},[section,pageKey]);
  useEffect(()=>{if(artworkStudio.selectionIds.length&&section==='Artwork & Graphics')setPageMenu(false)},[artworkStudio.selectionIds.length,section]);
  useEffect(()=>{if(workflowSelection)setPageMenu(false)},[workflowSelection]);
+ useEffect(()=>{const open=()=>{if(section==='Materials & Colour')setPageMenu(false)};window.addEventListener('ceriga-material-part-picked',open);return()=>window.removeEventListener('ceriga-material-part-picked',open)},[section]);
  useEffect(()=>{if(section==='Artwork & Graphics'&&artworkStudio.tool!=='select')setPageMenu(false)},[artworkStudio.tool]);
  useEffect(()=>{if(tool==='Upload reference')setPageMenu(false)},[tool]);
  const pagesOn=!importFlow&&!phone&&!assetEditing&&sectionPages.length>0&&tool!=='Upload reference';

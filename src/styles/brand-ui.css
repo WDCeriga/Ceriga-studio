@@ -188,3 +188,4 @@
 .bx-brandset:hover { background: #ebe9e4; }
 .bx-brandset small { display: block; font-size: 11px; font-weight: 400; color: var(--bx-muted); }
 .bx-brandset:disabled { opacity: .5; }
+.bx-sw[data-draggable] { cursor: grab; touch-action: none; }
