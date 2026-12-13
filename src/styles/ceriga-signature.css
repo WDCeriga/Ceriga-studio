@@ -48,8 +48,13 @@
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Cpath d='M8.12 8.12 12 12'/%3E%3Cpath d='M20 4 8.12 15.88'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M14.8 14.8 20 20'/%3E%3C/svg%3E") center / 16px no-repeat;
 }
 .cx :is(.pj-empty, .op-empty, .ib-empty)::after {
-  content: ''; position: absolute; top: -8px; left: 22px; width: 24px; height: 16px; background: var(--cx-bg, #fff); z-index: -1;
+  /* Only breaks the dashed line under the scissors: a thin strip in the card's own colour, no box. */
+  content: ''; position: absolute; top: 0; left: 22px; width: 24px; height: 2px; background: var(--cx-empty-bg, #f6f6f4); z-index: 0;
 }
+.cx .pj-empty { --cx-empty-bg: var(--cx-tint); }
+.cx .op-empty { --cx-empty-bg: #f3f2ef; }
+.cx .ib-empty { --cx-empty-bg: #f6f6f4; }
+.cx :is(.pj-empty, .op-empty, .ib-empty)::before { z-index: 1; }
 
 
 
