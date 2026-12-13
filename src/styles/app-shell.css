@@ -271,10 +271,11 @@ html.studio-light, html.studio-light body, html.studio-light #root { background:
 a.cx-card, button.cx-card { transition: box-shadow 0.15s ease, transform 0.15s ease-out; }
 a.cx-card:hover, button.cx-card:hover { box-shadow: var(--cx-card-hover); }
 .cx-search {
-  display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 9px; background: #fff;
-  box-shadow: 0 0 0 1px var(--cx-line); color: var(--cx-muted); flex: 0 1 280px; min-width: 0;
+  display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-radius: 9px; background: #fff;
+  box-shadow: 0 0 0 1px var(--cx-line); color: var(--cx-muted); flex: 0 1 220px; min-width: 0; font-size: 13px;
 }
-.cx-search input { border: 0; outline: 0; background: transparent; font: inherit; flex: 1; min-width: 0; color: var(--cx-ink); }
+.cx-search input { border: 0; outline: 0; background: transparent; font: inherit; font-size: 13px; flex: 1; min-width: 0; color: var(--cx-ink); }
+.cx-search > svg { width: 13px; height: 13px; flex-shrink: 0; }
 .cx-search:focus-within { background: #fff; box-shadow: 0 0 0 1px var(--cx-line-2, #d6d5d0), 0 0 0 4px rgba(0,0,0,.035); }
 
 /* Doubled up so the Builder's own .cx-btn (still loaded after you leave the Builder) never repaints these. */

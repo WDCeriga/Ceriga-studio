@@ -71,7 +71,7 @@
 .bx-tabs { display: flex; gap: 2px; padding: 3px; margin-bottom: 12px; border-radius: 10px; background: var(--bx-tint); }
 .bx-tabs button { flex: 1; height: 28px; border: 0; border-radius: 8px; background: transparent; font: 500 12.5px var(--bx-font); color: var(--bx-muted); cursor: pointer; }
 .bx-tabs button[aria-selected='true'] { background: #fff; color: var(--bx-ink); box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.06); }
-.bx-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 11px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); color: var(--bx-faint); }
+.bx-search { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); color: var(--bx-faint); }
 .bx-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 13px var(--bx-font); color: var(--bx-ink); }
 .bx-search:focus-within { box-shadow: inset 0 0 0 2px var(--bx-ink); }
 .bx-chips { display: flex; gap: 5px; flex-wrap: wrap; margin: 10px 0; }
