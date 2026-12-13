@@ -107,7 +107,7 @@ function effectControls(type: TextEffectId): TextEffectControl[] {
     case 'rough-edges': return [amount(80), range('size', 'Edge Depth', 2.5, 0, 24, .5), roughness(), range('frequency', 'Frequency', 20, 1, 100)];
     case 'shadow': return [color('color', 'Shadow Colour', '#202030'), range('offsetX', 'Offset X', 10, -32, 32), range('offsetY', 'Offset Y', 10, -32, 32), range('softness', 'Softness', 8, 0, 24), opacity()];
     case 'inner-glow': return [color('color', 'Glow Colour', '#ffdb91'), range('size', 'Size', 12, 0, 32), amount(80), range('softness', 'Softness', 60)];
-    case 'distressed': return [amount(), range('size', 'Size', 4, 1, 24), roughness(), density()];
+    case 'distressed': return [amount(), range('size', 'Size', 1.4, .2, 24, .1), roughness(), density(), range('edgeWear','Edge wear',30)];
     case 'grunge': return [amount(65), range('scale', 'Scale', 14, 2, 48), roughness(), density()];
     case 'cracked': return [amount(85), range('size', 'Crack Size', 20, 4, 60), range('thickness', 'Thickness', 1.2, 0.2, 5, 0.1)];
     case 'faded': return [amount(), range('variation', 'Variation', 65), opacity()];
@@ -327,7 +327,7 @@ function applyOne(data: Uint8ClampedArray, w: number, h: number, effect: TextEff
   const type = effect.type;
   if (type === 'blur') return blurPixels(data, w, h, n('amount') * scale);
   if (isProEffect(type)) return applyProEffect(type, data, w, h, scale, seed, { n, p, col, text: key => String(settings[key]) }, { alpha, bounds, geometry, blurField, noise, hash });
-  const needsGeometry = ['rough-edges', 'inner-glow', 'vintage-print', 'screen-print', 'spray-paint', 'ink-bleed', 'embroidery', 'puff-print', 'chrome', 'metallic', 'foil', 'bevel', 'neon'].includes(type);
+  const needsGeometry = ['distressed', 'rough-edges', 'inner-glow', 'vintage-print', 'screen-print', 'spray-paint', 'ink-bleed', 'embroidery', 'puff-print', 'chrome', 'metallic', 'foil', 'bevel', 'neon'].includes(type);
   const geo = needsGeometry ? geometry(alpha, w, h) : undefined;
   let blurred: Float32Array | undefined;
   if (type === 'inner-shadow' || type === 'shadow') blurred = blurField(alpha, w, h, n('softness') * scale);
@@ -384,10 +384,12 @@ function applyOne(data: Uint8ClampedArray, w: number, h: number, effect: TextEff
       }
       case 'distressed': {
         if (!a) break;
-        const fine = hash(Math.floor(xx), Math.floor(yy), seed + 1);
-        const wear = noise(xx, yy, n('size'), seed) * (1 - p('roughness') * 0.6) + fine * p('roughness') * 0.6;
-        const removal = clamp((p('density') * 0.9 - wear) * 5) * p('amount');
-        out[i + 3] *= 1 - removal;
+        const cell=Math.max(.12,n('size')*.35),fine=hash(Math.floor(xx/cell),Math.floor(yy/cell),seed+1);
+        const wear=noise(xx,yy,Math.max(.2,n('size')),seed)*(1-p('roughness')*.65)+fine*p('roughness')*.65;
+        const removal=clamp((p('density')*.95-wear)*6)*p('amount');
+        // Fine surface pinholes should not erode the entire letter contour like rough-edges.
+        const edge=clamp((inside-.5)/Math.max(.5,n('size')*.7+.5));
+        out[i+3]*=1-removal*(p('edgeWear')+(1-p('edgeWear'))*edge);
         break;
       }
       case 'grunge': {
@@ -416,9 +418,10 @@ function applyOne(data: Uint8ClampedArray, w: number, h: number, effect: TextEff
       }
       case 'faded': {
         if (!a) break;
-        const variation = noise(xx, yy, 24, seed) * p('variation') + (1 - p('variation')) * 0.5;
-        out[i + 3] *= p('opacity') * (1 - p('amount') * (0.3 + variation * 0.7));
-        tint(out, i, [238, 224, 200], p('amount') * variation * 0.25);
+        const cloud=noise(xx,yy,24,seed),fine=hash(Math.floor(xx/.45),Math.floor(yy/.45),seed+13);
+        const pits=clamp((p('amount')*.48-fine)*4);
+        if(fine<p('amount')*p('variation')*.12){out[i+3]=0;break;}
+        out[i+3]*=p('opacity')*(1-p('amount')*.72)*(1-cloud*p('amount')*p('variation')*.55)*(1-pits*(.35+p('variation')*.65));
         break;
       }
       case 'vintage-print': {

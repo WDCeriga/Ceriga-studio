@@ -1,3 +1,4 @@
+import type {InkWearBrush} from '../../../lib/inkWearBrush';
 import type {HemWearBinding} from '../shell/HemDistressControls';
 import type {HemEdgeBrushSettings} from '../../../data/hemEdgeWear';
 import type {DesignElement} from '../PrintStudioEditor';
@@ -83,6 +84,7 @@ const DEFAULT_STATE: PrintsStudioState = {
 };
 
 interface PrintsStudioContextValue extends PrintsStudioState {
+  inkWearBrush:InkWearBrush|null;setInkWearBrush:(value:InkWearBrush|null)=>void;
   hemEdgeBinding:MutableRefObject<HemWearBinding|null>;
   setHemEdgeBrush:(value:HemEdgeBrushSettings|null)=>void;
   textEditRequest: string | null;
@@ -152,6 +154,7 @@ export function PrintsStudioProvider({ children, workspaceId = 'garment' }: { ch
 function PrintsStudioDocumentProvider({ children, initialState, onStateChange }: { children: ReactNode; initialState: PrintsStudioState; onStateChange: (state: PrintsStudioState) => void }) {
   const [state, setState] = useState<PrintsStudioState>(initialState);
   useLayoutEffect(() => onStateChange(state), [state, onStateChange]);
+  const [inkWearBrush,setInkWearBrush]=useState<InkWearBrush|null>(null);
   const hemEdgeBinding=useRef<HemWearBinding|null>(null);
   const setHemEdgeBrush=useCallback((hemEdgeBrush:HemEdgeBrushSettings|null)=>setState(prev=>({...prev,hemEdgeBrush})),[]);
   const layerRenderer = useRef<LayerRenderer | null>(null);
@@ -187,6 +190,7 @@ function PrintsStudioDocumentProvider({ children, initialState, onStateChange }:
   }, []);
 
   const setTool = useCallback((tool: PrintsStudioTool) => {
+    setInkWearBrush(null);
     setState((prev) => ({ ...prev, tool, hemEdgeBrush:null, drawingSession: prev.drawingSession + (tool === 'select' && prev.tool !== 'select' ? 1 : 0) }));
   }, []);
   const setPanel = useCallback((panel: PrintsStudioPanel) => {
@@ -279,7 +283,7 @@ function PrintsStudioDocumentProvider({ children, initialState, onStateChange }:
         state.tool === 'eraser' ||
         state.tool === 'distress' ||
         state.tool === 'distressEraser',
-      hemEdgeBinding,setHemEdgeBrush,
+      hemEdgeBinding,setHemEdgeBrush,inkWearBrush,setInkWearBrush,
       setTool,
       setPanel,
       setColor,
@@ -297,7 +301,7 @@ function PrintsStudioDocumentProvider({ children, initialState, onStateChange }:
       setDistressType,
       patchDistressScatter,
     }),
-    [outlineRequest,logoRegionEditing,penCurvature,referenceTask,adjustLettersId,selectionAdditive,printArea,textSelection, liveShape,unitsPerCm,booleanPreview,selectionIds, penTargetId, penOperation, state, textEditRequest, cropEditingId, distortEditingId, warpEditingId, pathEditingId, customAreaPointSelection, setCustomAreaPointSelection, setTool, setPanel, setColor, setBrushSize, setEraserSize, setOpacity, setPressure, setGrain, setStabilization, patchBrush, setBrushPreset, newDrawingLayer, newDistressLayer, patchPencil, setDistressType, patchDistressScatter],
+    [inkWearBrush,outlineRequest,logoRegionEditing,penCurvature,referenceTask,adjustLettersId,selectionAdditive,printArea,textSelection, liveShape,unitsPerCm,booleanPreview,selectionIds, penTargetId, penOperation, state, textEditRequest, cropEditingId, distortEditingId, warpEditingId, pathEditingId, customAreaPointSelection, setCustomAreaPointSelection, setTool, setPanel, setColor, setBrushSize, setEraserSize, setOpacity, setPressure, setGrain, setStabilization, patchBrush, setBrushPreset, newDrawingLayer, newDistressLayer, patchPencil, setDistressType, patchDistressScatter],
   );
 
   return <PrintsStudioContext.Provider value={value}>{children}</PrintsStudioContext.Provider>;
@@ -315,7 +319,7 @@ const IDLE: PrintsStudioContextValue = {
   setBrushPreset: () => {},
   newDrawingLayer: () => {},
   newDistressLayer: () => {},
-  hemEdgeBinding:{current:null},setHemEdgeBrush:()=>{},
+  inkWearBrush:null,setInkWearBrush:()=>{},hemEdgeBinding:{current:null},setHemEdgeBrush:()=>{},
   drawing: false,
   distortEditingId: null,
   setDistortEditingId: () => {},

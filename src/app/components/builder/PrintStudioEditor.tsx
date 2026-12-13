@@ -275,6 +275,7 @@ export interface DesignElement extends ImageAdjustmentValues {
   wear?:{kind:DistressMarkKind;sourceWidth:number;sourceHeight:number;marks:DistressMark[]};
   drawing?:RecordedDrawing;
   /** Normalized vector cut-outs preserve the source while erasing. */
+  inkWear?:import('../../lib/inkWearBrush').InkWearStroke[];
   eraseContours?:{x:number;y:number}[][];
   drawingOriginal?:RecordedDrawing;
   shapeBrush?:RecordedDrawing;

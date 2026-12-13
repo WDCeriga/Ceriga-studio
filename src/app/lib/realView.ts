@@ -1,3 +1,4 @@
+import {effectiveArtworkFinish,FINISH_NOTES} from './artworkFinishes';
 import type { BuilderAssistantHost } from '../components/assistant/builderAdapter';
 import { FABRIC_LIBRARY, fabricLookSummary, withLook, type FabricLook } from '../data/garmentFabrics';
 import { screenColourName } from '../data/colourReferences';
@@ -73,7 +74,10 @@ export function realViewPrints(host: Host, view: View, boxes: Record<string, Box
     const what = e.type === 'text' ? `text "${e.content.slice(0, 80)}"${e.fontFamily ? ` in ${e.fontFamily}` : ''}${e.color ? `, ${named(e.color)}` : ''}`
       : e.type === 'distress' ? 'distressed wear marks (real abrasion, thinning and fraying of the fabric, not a print)'
       : e.type === 'pattern' ? 'repeating pattern' : e.type === 'image' ? 'graphic / logo' : e.type === 'group' ? 'artwork group' : e.type;
-    const label = [what, where, size ? `about ${size} wide` : '', e.type === 'distress' ? '' : method].filter(Boolean).join('; ');
+    const finish=effectiveArtworkFinish(e),wear=[...(e.textEffects??[]),...(e.shapeEffects??[])].filter(effect=>effect.enabled&&['faded','distressed','cracked','vintage-print','rough-edges'].includes(effect.type));
+    const localWear=e.inkWear?.length?`Locally painted ink wear: ${e.inkWear.map(stroke=>stroke.mode+' brush, strength '+stroke.strength+'%, radius '+Math.round(stroke.radius*100)+'% of artwork width').join('; ')}. Keep transparent worn patches and cracks exactly where shown in the artwork close-up.`:'';
+    const wearNote=wear.length?'Printed ink wear (preserve actual gaps with garment fabric showing through, not opaque pale ink): '+wear.map(effect=>effect.type+' '+JSON.stringify(effect.settings)+'; strength '+effect.intensity+'%').join('; '):'';
+    const label = [what, where, size ? `about ${size} wide` : '', e.type === 'distress' ? '' : method,finish?`${finish.type}${finish.style?' / '+finish.style:''}: ${FINISH_NOTES[finish.type]}`:'',wearNote,localWear].filter(Boolean).join('; ');
     return { id: e.id, label, closeUp: Boolean(boxes[e.id]) };
   });
 }
@@ -128,6 +132,9 @@ export function buildRealViewBrief(host: Host, view: View, boxes: Record<string,
   const details = (Array.isArray(g.details) ? g.details as { name?: string; type?: string; variant?: string; view?: string; colour?: string }[] : []).filter((d) => (d.view ?? 'front') === view);
   if (details.length) lines.push(`Details on this side: ${details.map((d) => [d.name ?? d.type, d.variant, d.colour ? named(d.colour) : ''].filter(Boolean).join(' ')).join('; ')}.`);
 
+  const hems=(g.controls as {hems?:{id:string;label?:string;edge_wear?:{at:number;radius:number;depth:number;fray:number}[];settings?:{construction?:string;distressAmount?:number;distressDepth?:number;frayAmount?:number}}[]}|undefined)?.hems??[];
+  const damaged=hems.filter(hem=>hem.edge_wear?.length||hem.settings?.construction==='distressed');
+  if(damaged.length)lines.push('REQUIRED fabric edge damage — do not clean, heal, straighten or sew these edges closed: '+damaged.map(hem=>`${hem.label??hem.id}: ${hem.edge_wear?.length?hem.edge_wear.map(mark=>`tear at ${Math.round(mark.at*100)}% across, width ${Math.round(mark.radius*200)}%, depth ${Math.round(mark.depth*100)}% of band, loose fibres ${mark.fray}%`).join('; '):`whole-edge distress, depth ${hem.settings?.distressDepth??65}%, loose fibres ${hem.settings?.frayAmount??75}%`}`).join(' | ')+'. Preserve the rest of each band and its elastic/rib structure. Distress is missing fabric and hanging threads, not decorative print or measurement lines.');
   const prints = realViewPrints(host, view, boxes);
   lines.push(prints.length
     ? `Prints and artwork on this side, each exactly as placed in the reference (same position, size, wording, colours and orientation):\n${prints.map((p, i) => `- ${p.label}${p.closeUp ? ` (close-up: reference image ${i + 2})` : ''}`).join('\n')}`
@@ -147,7 +154,7 @@ export async function realViewKey(host: Host, view: View, brief: string): Promis
 }
 
 /** Bump when the brief or prompt improves, so older photos show as out of date. */
-const REAL_VIEW_VERSION = 'v5';
+const REAL_VIEW_VERSION = 'v6';
 const memory = new Map<string, string>();
 const lastKey = (project: string, view: View) => `ceriga.realView:${project}:${view}`;
 

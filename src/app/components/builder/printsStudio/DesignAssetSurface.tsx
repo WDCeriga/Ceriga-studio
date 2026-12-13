@@ -1,3 +1,5 @@
+import {InkWearPreview,InkWearOverlay} from './InkWearBrush';
+import type{InkWearStroke}from '../../../lib/inkWearBrush';
 import {finishFabricRelief} from '../../../lib/artworkFinishes';
 import {vectorEffectFilter} from '../../../lib/vectorEffects';
 import {surfaceArtworkClip} from '../../../lib/surfaceClipping';
@@ -41,6 +43,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   cropping?: boolean;
   cropOverlay?: ReactNode;
 }) {
+  const [wearDraft,setWearDraft]=useState<InkWearStroke|null>(null);
   const artworkSurface=useContext(ArtworkSurfaceContext);
   const sourceCut=Boolean(element.locked&&element.svgPrecision&&!element.svgPrecision.owner);
   const surfaceMask=useMemo(()=>sourceCut?undefined:surfaceArtworkClip(artworkSurface?.surface,element,position),[sourceCut,artworkSurface?.surface,element.rotation,element.x,element.y,element.width,element.height,position?.x,position?.y]);
@@ -264,8 +267,9 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
     } : {}) }}>
     <div data-asset-projection className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', transformOrigin: '0 0', transform: projectionTransform, ...fadeStyle(element) }}>
       <div ref={content} data-asset-content className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', clipPath: buildArtworkClipPath(element, { ignoreCrop: cropping }),maskImage:eraseMask,maskSize:'100% 100%',maskRepeat:'no-repeat' }}>
-        <div style={surfaceMask} className="h-full w-full"><ArtworkSurfaceContext.Provider value={null}><div data-artwork-clipped={clipStyle?true:undefined} style={{...clipStyle,filter:vectorEffectFilter(element.vectorEffects)}} className="h-full w-full"><ArtworkFinishPreview element={element}>{element.warp ? <WarpedArtwork element={element} warp={element.warp} editing={warpEditing} onCommit={onWarpChange ?? (() => {})}>{children}</WarpedArtwork> : children}</ArtworkFinishPreview></div></ArtworkSurfaceContext.Provider></div>
+        <div style={surfaceMask} className="h-full w-full"><ArtworkSurfaceContext.Provider value={null}><div data-artwork-clipped={clipStyle?true:undefined} style={{...clipStyle,filter:vectorEffectFilter(element.vectorEffects)}} className="h-full w-full"><ArtworkFinishPreview element={element}><InkWearPreview element={wearDraft?{...element,inkWear:[...(element.inkWear??[]),wearDraft]}:element}>{element.warp ? <WarpedArtwork element={element} warp={element.warp} editing={warpEditing} onCommit={onWarpChange ?? (() => {})}>{children}</WarpedArtwork> : children}</InkWearPreview></ArtworkFinishPreview></div></ArtworkSurfaceContext.Provider></div>
       </div>
+      <InkWearOverlay element={element} onDraft={setWearDraft} onCommit={inkWear=>onChange({inkWear})}/>
       {!interacting&&!editingPath&&texture&&printMask&&printMask.key===printMaskKey&&element.type!=='distress'&&element.type!=='drawing'&&<div data-print-fabric-relief data-pattern-fabric-relief={pattern?'':undefined} data-editor-chrome className="pointer-events-none absolute inset-0" style={{opacity:finishFabricRelief(element),mixBlendMode:'multiply',backgroundImage:drawingMaskCss(texture,width,actualHeight,position?.x??element.x,position?.y??element.y,element.rotation,true),backgroundSize:'100% 100%',maskImage:`url("${printMask.url}")`,maskSize:`${printMask.width}px ${printMask.height}px`,maskPosition:`${-printMask.padding}px ${-printMask.padding}px`,maskRepeat:'no-repeat'}}/>}
     </div>
     </div>

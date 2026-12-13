@@ -1,3 +1,5 @@
+import {addInkWear,type InkWearMode} from '../inkWearBrush';
+import {isFabricArtwork} from '../artworkProduction';
 import {ArtworkOpError} from './artworkOps';
 import type {DesignElement} from '../../components/builder/PrintStudioEditor';
 import type {ArtworkResult} from './artworkOps';
@@ -30,3 +32,5 @@ export function editArtworkBrush(elements:DesignElement[],args:{id:string;preset
  if(args.settings?.length){const controls=nativeBrushControls(next).settings,patch:Record<string,number>={};for(const setting of args.settings){const control=controls.find(row=>row.key===setting.key);if(!control||!Number.isFinite(setting.value)||setting.value<control.min||setting.value>control.max)throw new ArtworkOpError('Invalid setting for this brush: '+setting.key);patch[setting.key]=setting.value;}next={...next,...(item.type==='shape'?patchPathBrush(next,patch):patchDrawingStrokes(next,patch))};}
  return done(elements,next);
 }
+
+export function paintArtworkWear(elements:DesignElement[],args:{id:string;mode:InkWearMode|'reset';size_percent?:number;strength?:number;softness?:number;seed?:number;points?:{x:number;y:number}[]}):ArtworkResult{const item=pick(elements,args.id);if(item.type==='distress'||isFabricArtwork(item))throw new ArtworkOpError('Paint ink wear on a placed artwork object. Use fabric fading or hem wear for the garment itself.');if(args.mode==='reset')return done(elements,{...item,inkWear:undefined});if(args.size_percent!==undefined&&(!Number.isFinite(args.size_percent)||args.size_percent<1||args.size_percent>60))throw new ArtworkOpError('Brush size must be 1–60 percent.');if(!args.points?.length)throw new ArtworkOpError('Give normalized brush points on the artwork.');try{return done(elements,{...item,inkWear:addInkWear(item.inkWear,{id:crypto.randomUUID(),mode:args.mode,radius:(args.size_percent??15)/200,strength:args.strength??65,softness:args.softness??65,seed:args.seed??31,points:args.points})})}catch(error){throw new ArtworkOpError(error instanceof Error?error.message:'Invalid ink wear stroke.')}}

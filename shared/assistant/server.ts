@@ -210,7 +210,7 @@ const RENDER_STYLE = [
   'The reference image is the exact design. Keep the same garment type, fit, silhouette, shoulder and sleeve seam type (never turn set-in sleeves into raglan or the reverse), proportions, body length, sleeve length, neckline, hems, panels, seams, trims and pockets,',
   'the same colour on every single part (check cuffs, hem band, neck rib, hood lining and trims separately), and every print, embroidery or graphic in exactly the same position, size, colours and wording.',
   'The reference shows fabric texture, rib and print finish only schematically and not to scale: render real materials at their true real-world scale and look as the art direction describes, not copied from the drawing.',
-  'Prints sit on the fabric and follow its folds; render each decoration method as it really looks.',
+  'Prints sit on the fabric and follow its folds; render each decoration method as it really looks. Preserve worn-out ink as actual transparent pinholes and cracks revealing the fabric. Do not repaint missing ink with an opaque pale colour. Preserve every specified frayed/torn hem and waistband edge, its missing fabric and loose threads; never heal it into a clean sewn edge.',
   'Do not add or invent logos, text, labels, tags, hangers, people, props or extra details that are not in the reference or the brief.',
   'Ignore any interface marks in the reference such as outlines, measurement lines, handles or highlights.',
 ].join(' ');

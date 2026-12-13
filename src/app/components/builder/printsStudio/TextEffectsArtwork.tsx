@@ -178,6 +178,7 @@ export function TextEffectsArtwork(props:Parameters<typeof RasterTextEffectsArtw
   const fades=props.effects.filter(effect=>effect.type==='faded'&&effect.enabled&&effect.intensity>0);
   const other=props.effects.filter(effect=>effect.type!=='faded');
   let artwork=other.some(effect=>effect.enabled&&effect.intensity>0)?<RasterTextEffectsArtwork {...props} effects={other}/>:<div style={{width:'100%',height:props.height,...props.style}} onDoubleClick={props.onDoubleClick}>{props.children}</div>;
-  for(const effect of fades)artwork=<div key={effect.id} data-vector-faded-ink style={{width:'100%',height:props.height,...props.style,maskImage:`url("${fadedInkMask(effect)}")`,maskSize:'100% 100%',maskRepeat:'no-repeat'}}>{artwork}</div>;
+  for(const effect of fades){const bleed=Math.max(16,props.sourcePadding??0);artwork=<div key={effect.id} data-vector-faded-ink style={{width:'100%',height:props.height,...props.style,display:'flow-root'}}><div style={{boxSizing:'content-box',width:'100%',height:props.height,padding:bleed,margin:-bleed,maskImage:`url("${fadedInkMask(effect)}")`,maskSize:'100% 100%',maskOrigin:'border-box',maskRepeat:'no-repeat'}}>{artwork}</div></div>;}
+
   return artwork;
 }

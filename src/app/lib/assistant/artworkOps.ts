@@ -288,7 +288,9 @@ export function applyEffect(elements: DesignElement[], args: { id: string; effec
     if(!control||control.type!=='range'||!Number.isFinite(value)||value<control.min||value>control.max)throw new ArtworkOpError(`Invalid ${args.effect} control ${key}. Read the native effect controls first.`);
   }
   const amount = args.amount;
-  const effect = {...base,...(amount===undefined?{}:{intensity:amount}),settings:{...base.settings,...args.settings,...(amount!==undefined&&'amount' in base.settings?{amount}:{})}};
+  // A native amount knob is the strength, not a second multiplier of the same value.
+  const nativeAmount=amount!==undefined&&'amount' in base.settings;
+  const effect = {...base,...(amount===undefined?{}:{intensity:nativeAmount?100:amount}),settings:{...base.settings,...args.settings,...(nativeAmount?{amount:args.settings?.amount??amount}:{})}};
   return { elements: replace(elements, { ...element, [key]: [...current.filter(item => item.type !== args.effect), effect] }), summary: `Applied ${args.effect} to ${describe(element)}` };
 }
 

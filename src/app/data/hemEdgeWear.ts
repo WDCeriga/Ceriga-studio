@@ -108,20 +108,21 @@ export function withHemEdgeWear(layers:ResolvedGarmentLayer[],styles?:TshirtHemS
   const {layer:hem,shape,frame}=target;
   const {cuts,fibres,remnants}=hemEdgeCuts(frame,settings.edgeWear!,shape);if(!cuts.length)continue;
   const parentId=region==='trouserCuffRight'?'trouserLegRight':region.startsWith('sleeveHem')?region.replace('sleeveHem','sleeve'):region.startsWith('underlayerHem')?region.replace('underlayerHem','underSleeve'):'base';
+  const parentIds=region==='waistband'?['base','trouserLegRight']:[parentId];
   const d=shoulderGeometryPath(cuts),maskId='edge-wear-'+region;
   const mask=`<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="-2048" y="-2048" width="6144" height="6144"><rect x="-2048" y="-2048" width="6144" height="6144" fill="white"/><path d="${d}" fill="black"/></mask></defs>`;
   next=next.map(layer=>{
-   if(layer.id!==hem.id&&layer.id!==parentId&&!/outline|stitch|ribbing|hemFray/i.test(layer.id))return layer;
+   if(layer.id!==hem.id&&!parentIds.includes(layer.id)&&!/outline|stitch|ribbing|hemFray|waistGathering/i.test(layer.id))return layer;
    const doc=new DOMParser().parseFromString(layer.svgRaw,'image/svg+xml'),root=doc.documentElement;
    if(root.localName!=='svg')return layer;
-   if(layer.id===hem.id||layer.id===parentId){
+   if(layer.id===hem.id||parentIds.includes(layer.id)){
     const materialShape=layer.id===hem.id?shape:shoulderFabricGeometry(layer.svgRaw);
     if(layer.id!==hem.id&&!polygonClipping.intersection(materialShape,cuts).length)return layer;
     for(const node of [...root.querySelectorAll('path,polygon,rect,ellipse,circle')]){
      if(node.closest('defs,[data-ink-preserve],[data-fixed-ink],[data-hem-fray]')||inheritedSvgFill(node)==='none')continue;
      node.remove();
     }
-    const ownsRemnants=layer.id===hem.id&&hem.kind==='solid'||layer.id===parentId&&hem.kind!=='solid';
+    const ownsRemnants=layer.id===hem.id&&hem.kind==='solid'||parentIds.includes(layer.id)&&hem.kind!=='solid';
     const material=`<path data-hem-edge-material="true" fill="#000000" fill-rule="evenodd" d="${shoulderGeometryPath(polygonClipping.difference(materialShape,cuts))}"/>`+(ownsRemnants&&remnants.length?`<path data-hem-loose-knit="true" fill="#000000" d="${remnants.join(' ')}"/>`:'');
     if(layer.id===hem.id){root.setAttribute('data-hem-edge-frame',JSON.stringify(frame));root.setAttribute('data-hem-edge-region',region);}
     // Keep material in the canonical transformed group used by native SVG geometry readers.

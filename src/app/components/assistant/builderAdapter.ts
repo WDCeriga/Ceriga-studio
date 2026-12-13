@@ -1,4 +1,4 @@
-import {editArtworkProperties,editArtworkBrush} from '../../lib/assistant/artworkNativeOps';
+import {editArtworkProperties,editArtworkBrush,paintArtworkWear} from '../../lib/assistant/artworkNativeOps';
 import {editArtworkFinish,artworkFinishCapabilities} from '../../lib/assistant/artworkFinishOps';
 import type {WashEdit} from '../../data/washEdit';
 import {switchTagFace} from '../../data/garmentLabels';
@@ -305,14 +305,14 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           }
 
           /* Artwork */
-          case 'get_artwork_controls':return ok('Read native artwork controls',artworkControls(h.artwork.read().elements,a.id));
+          case 'get_artwork_controls':return ok('Read native artwork controls',artworkControls(h.artwork.read().elements,a.id,a.effect));
           case 'edit_artwork_structure':case 'trace_artwork':{
             const {elements,scene}=h.artwork.read();
             const result=name==='trace_artwork'?await traceArtwork(elements,a as never,env.signal):await editAdvancedArtwork(elements,scene,a as never);
             h.artwork.write(result.elements,result.selectedId);return ok(result.summary,result.data);
           }
           case 'create_text': case 'create_shape': case 'create_pattern': case 'update_pattern': case 'place_object':case 'update_object': case 'transform_objects': case 'align_objects':
-          case 'arrange_layer': case 'edit_artwork_properties': case 'edit_artwork_brush': case 'edit_artwork_finish': case 'apply_effect': case 'apply_image_filter': case 'delete_objects': case 'replace_all_artwork': {
+          case 'arrange_layer': case 'paint_artwork_wear': case 'edit_artwork_properties': case 'edit_artwork_brush': case 'edit_artwork_finish': case 'apply_effect': case 'apply_image_filter': case 'delete_objects': case 'replace_all_artwork': {
             if((name==='create_text'||name==='update_object')&&typeof a.font==='string'){
               const {ensureStudioFont}=await import('../../lib/studioFontCatalog');
               await ensureStudioFont(a.font);
@@ -329,6 +329,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
               : name === 'transform_objects' ? art.transformObjects(elements, a as never)
               : name === 'align_objects' ? art.alignObjects(elements, sceneNow, a as never)
               : name === 'arrange_layer' ? art.arrangeLayer(elements, a as never)
+              : name === 'paint_artwork_wear' ? paintArtworkWear(elements,a as never)
               : name === 'edit_artwork_properties' ? editArtworkProperties(elements,a as never)
               : name === 'edit_artwork_brush' ? editArtworkBrush(elements,a as never)
               : name === 'edit_artwork_finish' ? editArtworkFinish(elements,sceneNow,a as never)
