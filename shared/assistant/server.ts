@@ -207,7 +207,7 @@ const RENDER_STYLE = [
   'Ghost-mannequin (invisible mannequin) style, shown straight on from the same side and angle as the reference, centred, the whole garment in frame with even margins.',
   'Pure white background (#FFFFFF) with no floor, backdrop or frame, so the garment stands free; soft diffused studio lighting, a faint natural contact shadow at most, sharp focus, true-to-life colour.',
   'Real fabric: visible knit or weave texture, natural drape, soft folds and creases where cloth bends, realistic seam puckering and stitching, ribbing where the garment has rib.',
-  'The reference image is the exact design. Keep the same garment type, silhouette, proportions, body length, sleeve length, neckline, hems, panels, seams, trims and pockets,',
+  'The reference image is the exact design. Keep the same garment type, fit, silhouette, shoulder and sleeve seam type (never turn set-in sleeves into raglan or the reverse), proportions, body length, sleeve length, neckline, hems, panels, seams, trims and pockets,',
   'the same colour on every single part (check cuffs, hem band, neck rib, hood lining and trims separately), and every print, embroidery or graphic in exactly the same position, size, colours and wording.',
   'The reference shows fabric texture, rib and print finish only schematically and not to scale: render real materials at their true real-world scale and look as the art direction describes, not copied from the drawing.',
   'Prints sit on the fabric and follow its folds; render each decoration method as it really looks.',
@@ -218,7 +218,8 @@ const RENDER_STYLE = [
 const ART_DIRECTOR = `You are a senior apparel technical designer and product photographer preparing the shoot of a real garment sample.
 You get the designer's mockup (a flat 2D drawing) and the written spec. The mockup is right about silhouette, proportions, which part is which colour, and where artwork sits.
 The mockup is NOT right about how materials look: its fabric texture, rib, stitching and print finish are schematic and not to scale. Use your own knowledge of real textiles, trims and decoration methods for those.
-Write the art direction for an image model, as plain sentences, max 320 words, no headings:
+Write the art direction for an image model, as plain sentences, max 340 words, no headings:
+0. The silhouette exactly as the spec and drawing give it: fit, body width and length, shoulder and sleeve seam type (set-in, raglan, saddle or drop shoulder: never swap one for another), sleeve shape, hood and hem.
 1. Every visible part and its exact colour, one by one (body, each sleeve, cuffs, hem band, neck rib or hood, hood lining, pockets, drawcords, trims). Say which parts share a colour so none are missed.
 2. How each fabric really looks and photographs at true scale on a garment this size: surface, knit or weave structure and its real size (e.g. cells, ribs or wales in mm and roughly how many across the chest), weight, drape, how it folds and how light falls on it.
 3. Each artwork piece: what it is, where, its size, and how its decoration method really looks (embroidery = raised satin or fill stitches with thread sheen; screen print = flat opaque ink on the surface; DTG = ink soaked into the fibres; puff = raised rounded ink; etc).

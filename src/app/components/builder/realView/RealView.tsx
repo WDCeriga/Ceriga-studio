@@ -100,7 +100,7 @@ export function RealView({ hostRef, project, view, design, zoom = 1, pan = { x: 
         <button type="button" className="rv-btn rv-icon" aria-label="Turn off Real view" onClick={() => { abort.current?.abort(); onClose(); }}><X size={14} aria-hidden="true" /></button>
       </div>
       {phase.kind === 'working' && <div className="rv-scan" aria-hidden="true" />}
-      <p className="rv-note">AI photo for preview. Your mockup and tech pack are what get made.</p>
+      <p className="rv-note">AI photo for preview · scroll to zoom, drag to move. Your mockup and tech pack are what get made.</p>
     </div>
   );
 }

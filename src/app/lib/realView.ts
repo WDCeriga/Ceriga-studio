@@ -43,11 +43,32 @@ const fabricText = (id: string | undefined, looks?: Record<string, FabricLook>) 
 };
 const cm = (v: number, perCm?: number) => (perCm ? `${(v / perCm).toFixed(1)} cm` : '');
 
+/** What each fit and shoulder means as a silhouette, so the photo keeps the designer's cut. */
+const FIT_LOOK: Record<string, string> = {
+  slim: 'slim fit: close to the body, narrow body and sleeves, natural shoulder',
+  regular: 'regular fit: classic straight body with a little ease, natural shoulder, body to the hip',
+  relaxed: 'relaxed fit: easy and roomy without being oversized',
+  boxy: 'boxy fit: wide, square torso that is wide for its length, body ending around the upper hip (slightly cropped), roomy sleeves',
+  oversized: 'oversized fit: very wide body, shoulder dropped well below the natural shoulder, long full sleeves, longer body',
+  cropped: 'cropped fit: body ending above the hip',
+};
+const SHOULDER_LOOK: Record<string, string> = {
+  original: 'SET-IN sleeves: a curved armhole seam at the shoulder point; NOT raglan (no diagonal seam from neckline to underarm)',
+  'set-in': 'SET-IN sleeves: a curved armhole seam at the shoulder point; NOT raglan (no diagonal seam from neckline to underarm)',
+  raglan: 'RAGLAN sleeves: a diagonal seam running from the neckline to the underarm, no shoulder seam',
+  saddle: 'SADDLE shoulder: the sleeve extends as a strip along the top of the shoulder to the neckline, then a set-in style armhole',
+  'drop-shoulder': 'DROP SHOULDER: armhole seam sits down on the upper arm, below the natural shoulder',
+};
+
 /** Everything about the garment that a picture of the mockup cannot fully show, in plain production language. */
 export function buildRealViewBrief(host: Host, view: View): string {
   const g = host.garment, lines: string[] = [];
   lines.push('Fabric texture in the reference drawing is schematic and not to scale; use the real look and the exact sizes described here (the designer set them).');
   lines.push(`Garment: ${g.type}${g.fit ? `, ${g.fit} fit` : ''}.`);
+  // Silhouette first, spelled out, so the photo always keeps the chosen fit and shoulder type.
+  const shoulder = g.options.find((o) => /shoulder|sleeve construction/i.test(o.key + ' ' + o.label));
+  const silhouette = [FIT_LOOK[(g.fit ?? '').toLowerCase()], shoulder ? SHOULDER_LOOK[shoulder.current] : ''].filter(Boolean);
+  if (silhouette.length) lines.push(`Silhouette (must match exactly, as drawn in the reference): ${silhouette.join('; ')}.`);
   const choices = g.options.map((o) => `${o.label}: ${o.choices.find((c) => c.id === o.current)?.label ?? o.current}`).filter((t) => !/: $/.test(t));
   if (choices.length) lines.push(`Construction: ${choices.join('; ')}.`);
   const size = g.baseSize, sized = g.measurements.map((m) => m.values?.[size] ? `${m.label} ${m.values[size]} ${g.unit}` : '').filter(Boolean).slice(0, 10);
@@ -100,7 +121,7 @@ export async function realViewKey(host: Host, view: View, brief: string): Promis
 }
 
 /** Bump when the brief or prompt improves, so older photos show as out of date. */
-const REAL_VIEW_VERSION = 'v3';
+const REAL_VIEW_VERSION = 'v4';
 const memory = new Map<string, string>();
 const lastKey = (project: string, view: View) => `ceriga.realView:${project}:${view}`;
 
