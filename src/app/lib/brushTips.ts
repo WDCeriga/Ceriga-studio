@@ -102,3 +102,17 @@ export function renderTipStamps(context: CanvasRenderingContext2D, tip: BrushTip
   layer.setTransform(1, 0, 0, 1, 0, 0); layer.globalAlpha = 1; layer.globalCompositeOperation = 'source-in'; layer.fillStyle = context.fillStyle; layer.fillRect(0, 0, stampLayer.width, stampLayer.height);
   context.save(); context.setTransform(1, 0, 0, 1, 0, 0); context.globalAlpha = 1; context.drawImage(stampLayer, 0, 0); context.restore();
 }
+
+/* ---------- Account sync: tips follow the brand to other devices (see accountLibrary.ts). ---------- */
+export async function brushTipIds(): Promise<string[]> {
+  return (await withStore<IDBValidKey[]>('readonly', store => store.getAllKeys())).map(String);
+}
+export async function storedBrushTips(): Promise<{ id: string; blob: Blob }[]> {
+  const ids = (await withStore<IDBValidKey[]>('readonly', store => store.getAllKeys())).map(String);
+  const rows = await Promise.all(ids.map(async id => ({ id, blob: await withStore<Blob | undefined>('readonly', store => store.get(id)) })));
+  return rows.filter((row): row is { id: string; blob: Blob } => row.blob instanceof Blob);
+}
+export async function restoreBrushTip(id: string, blob: Blob) {
+  if (await withStore<number>('readonly', store => store.count(id))) return;
+  await withStore('readwrite', store => store.put(blob, id));
+}

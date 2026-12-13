@@ -13,7 +13,7 @@ const toDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
   reader.onerror = () => reject(reader.error);
   reader.readAsDataURL(blob);
 });
-async function cloudImageStore(): Promise<ImageStore> {
+export async function cloudImageStore(): Promise<ImageStore> {
   const supabase = getSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('You must be signed in to save a project');
