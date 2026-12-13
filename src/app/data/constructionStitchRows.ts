@@ -96,5 +96,9 @@ export function clipConstructionStitches(markup:string,layers:ResolvedGarmentLay
   masks.set(key,fabric);if(masks.size>24)masks.delete(masks.keys().next().value!);
  }
  const id=prefix+'-fabric-clearance';
- return markup.replace(/(<svg[^>]*>)/,'$1'+`<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048">${fabric}</mask></defs><g mask="url(#${id})">`).replace(/<\/svg>\s*$/,'</g></svg>');
+ const definitions=`<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048">${fabric}</mask></defs>`;
+ // Fold rows already have an exact band clip. Eroding them again shortens both ends
+ // and can erase an entire row on a shallow cuff. Other seams retain edge clearance.
+ if(markup.includes('data-stitch-region='))return markup.replace(/(<svg[^>]*>)/,'$1'+definitions).replace(/<g ([^>]*data-stitch-region=[^>]*)>/g,(tag,attributes:string)=>/data-hem-stitch="(?:bodyHem|sleeveHem(?:Left|Right)|underlayerHem(?:Left|Right))"/.test(attributes)?tag:`<g mask="url(#${id})" ${attributes}>`);
+ return markup.replace(/(<svg[^>]*>)/,'$1'+definitions+`<g mask="url(#${id})">`).replace(/<\/svg>\s*$/,'</g></svg>');
 }

@@ -1,3 +1,4 @@
+import {fullWidthHemRow} from '../../data/hemStitchGeometry';
 import {constructionStitchRows,clipConstructionStitches,flattenConstructionSeam} from '../../data/constructionStitchRows';
 import {clipPoloStitching} from '../../data/tshirtNecklineQuality';
 import {regularStitchRows,straightSleeveStitches,fabricRings} from '../../data/regularConstruction';
@@ -60,7 +61,7 @@ export function TshirtStitchingLayer({ layers, fit, settings, hems, fabricColor,
   const foldRows = useMemo(() => Object.fromEntries(layers.filter(layer => layer.svgRaw.includes('data-double-fold-row')).map(layer => {
     const doc = new DOMParser().parseFromString(layer.svgRaw, 'image/svg+xml');
     return [layer.id, Array.from(doc.querySelectorAll('[data-double-fold-row]'), path =>
-      flattenConstructionSeam(path.getAttribute('d') ?? ''))];
+      fullWidthHemRow(fabricRings(layer.svgRaw).sort((a,b)=>b.length-a.length)[0]??[],flattenConstructionSeam(path.getAttribute('d') ?? '')))];
   })), [layers]);
   const stitchGeometry=vectorGeometry?{...vectorGeometry,rows:straightSleeveStitches(layers,vectorGeometry.rows),foldRows}:vectorGeometry;
   const markup = source && stitchGeometry ? renderStitchStyles(source, stitchGeometry, settings, hems, colors, prefix, previewInk) : '';

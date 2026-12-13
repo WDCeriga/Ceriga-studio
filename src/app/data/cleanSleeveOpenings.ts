@@ -45,7 +45,7 @@ export function withCleanSleeveOpenings(layers:ResolvedGarmentLayer[]):ResolvedG
   hits.sort((a,b)=>a-b);let from=0,to=0;for(let i=0;i+1<hits.length;i+=2)if(hits[i+1]-hits[i]>to-from){from=hits[i];to=hits[i+1];}
   const edgeHits:number[]=[],edgeN=cut-.01;for(const poly of band)for(const ring of poly)for(let i=1;i<ring.length;i++){const a=ring[i-1],b=ring[i],an=a[0]*nx+a[1]*ny,bn=b[0]*nx+b[1]*ny;if((an>edgeN)!==(bn>edgeN)){const t=(edgeN-an)/(bn-an);edgeHits.push((a[0]+t*(b[0]-a[0]))*ux+(a[1]+t*(b[1]-a[1]))*uy);}}
   if(edgeHits.length>1){const lo=Math.min(...edgeHits),hi=Math.max(...edgeHits),a=point(lo+3.5,cut),b=point(hi-3.5,cut);openingRows.set(hemId,`M${a[0]},${a[1]}L${b[0]},${b[1]}`);if(prefix==='sleeve')outerCuffs.set(side,{nx,ny,cut,from:lo,to:hi});}
-  if(to-from>12){const a=point(from+Math.min(8,(to-from)*.08),n),b=point(to-Math.min(8,(to-from)*.08),n);stitchRows.set(hemId,`M${a[0]},${a[1]}L${b[0]},${b[1]}`);}
+  if(to-from>12){const a=point(from,n),b=point(to,n);stitchRows.set(hemId,`M${a[0]},${a[1]}L${b[0]},${b[1]}`);}
  }
  const result=layers.map(layer=>{
   const geometry=replacements.get(layer.id);if(!geometry?.length)return layer;

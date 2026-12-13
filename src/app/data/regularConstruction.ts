@@ -1,4 +1,4 @@
-import {sleeveHemStitchRow} from './hemStitchGeometry';
+import {sleeveHemStitchRow,fullWidthHemRow} from './hemStitchGeometry';
 import svgpath from 'svgpath';
 import simplify from 'simplify-js';
 import type {ResolvedGarmentLayer} from './garmentSvgCatalog';
@@ -29,8 +29,7 @@ export function regularStitchRows(layers:ResolvedGarmentLayer[]):StitchGeometry[
 
 /** Hem stitch rows follow the opening all the way to its fabric boundaries. */
 export function straightSleeveStitches(layers:ResolvedGarmentLayer[],rows:StitchGeometry['rows']):StitchGeometry['rows']{
- if(layers.some(l=>l.id==='sleeveLeft'&&/:cap(?::|$)/.test(l.assetId))&&!layers.some(l=>l.svgRaw.includes('data-live-hem-finish')||l.svgRaw.includes('data-cuff-stitch-row')))return rows;
- const row=(id:string):P[]|undefined=>{const layer=layers.find(l=>l.id===id);if(!layer)return;const marker=new DOMParser().parseFromString(layer.svgRaw,'image/svg+xml').querySelector('[data-cuff-stitch-row]');if(marker){const points=flattenPathContours(marker.getAttribute('d')??'',2,true)[0];if(points?.length>1)return points;}const r=largest(layer.svgRaw);if(r.length<3)return;
+ const row=(id:string):P[]|undefined=>{const layer=layers.find(l=>l.id===id);if(!layer)return;const marker=new DOMParser().parseFromString(layer.svgRaw,'image/svg+xml').querySelector('[data-cuff-stitch-row]');if(marker){const points=flattenPathContours(marker.getAttribute('d')??'',2,true)[0];if(points?.length>1)return fullWidthHemRow(largest(layer.svgRaw),points);}const r=largest(layer.svgRaw);if(r.length<3)return;
  return sleeveHemStitchRow(r);};
  const sleeve=['sleeveHemLeft','sleeveHemRight'].map(row).filter((p):p is P[]=>!!p),under=['underlayerHemLeft','underlayerHemRight'].map(row).filter((p):p is P[]=>!!p);return {...rows,sleeve:sleeve.length?sleeve:rows.sleeve,undersleeve:under.length?under:rows.undersleeve};
 }

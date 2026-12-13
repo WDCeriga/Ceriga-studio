@@ -1,3 +1,4 @@
+import {namespaceGarmentSvg} from '../../lib/tshirtSvgUtils';
 import {withHemEdgeWear,hemWearColour} from '../../data/hemEdgeWear';
 import { memo } from 'react';
 import { samePreviewProps, useStableHandlers } from './artwork-engine/state/stablePreviewProps';
@@ -513,11 +514,11 @@ function InlineSvg({
       for(const path of doc.querySelectorAll<SVGElement>('[data-hem-edge-fibres] path')){path.setAttribute('stroke',fabricColor??fill);path.style.stroke=fabricColor??fill;}
       painted=new XMLSerializer().serializeToString(doc.documentElement);
     }
-    if (!paintMask) return painted;
+    if (!paintMask) return namespaceGarmentSvg(painted,id);
     const maskId = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + paintMask + '</svg>', 'image/svg+xml').querySelector('mask')?.id;
-    return maskId ? painted.replace(/(<svg[^>]*>)/, '$1' + paintMask + '<g mask="url(#' + maskId + ')">')
-      .replace(/<\/svg>\s*$/, '</g></svg>') : painted;
-  }, [technical, raw, markup, linework, paintMask,fabricColor,fill]);
+    return namespaceGarmentSvg(maskId ? painted.replace(/(<svg[^>]*>)/, '$1' + paintMask + '<g mask="url(#' + maskId + ')">')
+      .replace(/<\/svg>\s*$/, '</g></svg>') : painted,id);
+  }, [technical, raw, markup, linework, paintMask,fabricColor,fill,id]);
 
   return (
     <div

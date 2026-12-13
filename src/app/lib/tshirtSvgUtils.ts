@@ -1232,3 +1232,13 @@ export async function rasterFillOutlineSvgInteriors(
     URL.revokeObjectURL(url);
   }
 }
+
+/** Each rendered SVG owns its paint servers, even when previews share the same source assets. */
+export function namespaceGarmentSvg(markup:string,prefix:string):string{
+ const ids=new Map(Array.from(markup.matchAll(/\sid=(["'])(.*?)\1/g),match=>[match[2],prefix+'-'+match[2]]));
+ if(!ids.size)return markup;
+ return markup.replace(/(\s)id=(["'])(.*?)\2/g,(all,space:string,quote:string,id:string)=>`${space}id=${quote}${ids.get(id)}${quote}`)
+  .replace(/url\(\s*(&quot;|&apos;)#([^&)]*)\1\s*\)/g,(all,quote:string,id:string)=>ids.has(id)?`url(#${ids.get(id)})`:all)
+  .replace(/url\(\s*(["']?)#([^)'"\s]+)\1\s*\)/g,(all,quote:string,id:string)=>ids.has(id)?`url(#${ids.get(id)})`:all)
+  .replace(/(\s(?:xlink:)?href\s*=\s*)(["'])#([^"']+)\2/g,(all,attribute:string,quote:string,id:string)=>ids.has(id)?`${attribute}${quote}#${ids.get(id)}${quote}`:all);
+}
