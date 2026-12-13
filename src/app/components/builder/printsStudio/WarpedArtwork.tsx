@@ -1,3 +1,4 @@
+import {ARTWORK_NATIVE_PROPERTIES} from '../../../lib/artworkNativeControls';
 import {warpSamplingScale} from '../../../lib/warpGeometry';
 import {waitForDrawingReplay} from './DrawingArtwork';
 import {artworkPixelRatio} from '../../../lib/artworkResolution';
@@ -110,7 +111,7 @@ export function sourceSignature(element: DesignElement) {
     element.textLinePosition, element.textLineColor, element.textLineThickness, element.textLineOffset,
     element.textCurveAmount, element.textCurveShape, element.textCurveDirection, element.textCurveRadius, element.textCurveSpacing,
     element.textCurveSide, element.verticalText, element.textList, element.textListLineStyles, element.textListIndent,
-    JSON.stringify(element.drawing),
+    JSON.stringify(element.drawing), JSON.stringify(element.shapeBrush), JSON.stringify(element.shapeWidthProfile), JSON.stringify(element.textKerningPairs), JSON.stringify(ARTWORK_NATIVE_PROPERTIES.map(control=>(element as unknown as Record<string,unknown>)[control.key])),
     JSON.stringify(element.wear), JSON.stringify(element.wearDetail), JSON.stringify(element.artworkFinish), element.printMethod, element.artworkUnitsPerCm,
     element.shapeFilled, element.shapeFillColor, element.shapeStrokeColor, JSON.stringify(element.shapeParameters), JSON.stringify(element.shapePath), JSON.stringify(element.shapeEffects),
     element.borderWidth, element.borderColor, element.shadowBlur, element.shadowColor,

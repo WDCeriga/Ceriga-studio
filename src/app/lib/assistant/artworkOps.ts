@@ -1,3 +1,6 @@
+import {remapTextStyles,remapTextKerning} from '../richArtworkText';
+import {effectiveArtworkFinish,productionMethodPatch} from '../artworkFinishes';
+import {PRODUCTION_METHODS} from '../artworkProduction';
 import {productionOptions} from '../artworkProduction';
 import {placeOnGarment,garmentPlacements,type PlacementId} from '../../components/builder/artwork-engine/geometry/placement';
 import type { DesignElement } from '../../components/builder/PrintStudioEditor';
@@ -31,7 +34,7 @@ export type ArtworkScene = {
 export type ArtworkResult = { elements: DesignElement[]; selectedId?: string | null; summary: string; data?: Record<string, unknown> };
 export class ArtworkOpError extends Error {}
 
-export const ARTWORK_PRINT_METHODS=PRINT_METHODS;
+export const ARTWORK_PRINT_METHODS=PRODUCTION_METHODS.map(row=>row[0]);
 export const ARTWORK_FONTS = ['Inter', 'Montserrat', 'Poppins', ...CLOTHING_FONT_NAMES];
 export const ARTWORK_FONT_VARIANTS=CLOTHING_FONTS.map(font=>({font:font.family,category:font.category,weights:[font.weight>=600?'bold':'normal'],note:'Use the supplied face; simulated bold cannot be outlined faithfully.'}));
 function validateNativeWeight(family:string|undefined,weight:string|undefined){const font=CLOTHING_FONTS.find(font=>font.family===family);if(font&&weight==='bold'&&font.weight<600)throw new ArtworkOpError(`${family} has a regular face only. Use weight normal to keep its actual editable glyphs.`);}
@@ -66,7 +69,7 @@ const describe = (element: DesignElement) => element.type === 'text' ? `text "${
 export function artworkSummary(elements: DesignElement[], scene: ArtworkScene, full: boolean) {
   const shown = elements.filter(element => visibleOnSide(element, scene));
   return shown.slice(-60).map(element => ({
-    id: element.id, type: element.type, name: element.layerName,
+    id: element.id, type: element.type, name: element.layerName,print_method:element.printMethod,finish:effectiveArtworkFinish(element)??null,
     ...(element.garmentAnchorPart?{part_anchor:element.garmentAnchorPart,clip_to_part:element.garmentClipPart??null}:{}),
     ...(element.type === 'text' ? { text: element.content.slice(0, 120), font: element.fontFamily, weight: element.fontWeight, cap_height_cm: round((element.fontSize ?? 30) * CAP / scene.unitsPerCm), colour: element.color, curve: element.textCurveAmount ? (element.textCurveDirection === 'down' ? -1 : 1) * element.textCurveAmount : undefined } : {}),
     ...(element.type === 'shape' ? { shape: element.content, fill: element.shapeFilled ? element.shapeFillColor : undefined, stroke: element.borderWidth ? element.shapeStrokeColor : undefined } : {}),
@@ -183,7 +186,7 @@ export function updateObject(elements: DesignElement[], scene: ArtworkScene, arg
   let next: DesignElement = { ...element };
   const textOnly = ['text', 'font', 'font_size', 'height_cm', 'weight', 'letter_spacing', 'curve', 'outline'].filter(key => (args as Record<string, unknown>)[key] !== undefined);
   if (element.type !== 'text' && textOnly.length) throw new ArtworkOpError(`${textOnly.join(', ')} only apply to text; ${args.id} is a ${element.type}.`);
-  if (args.text !== undefined) { if (!args.text.trim()) throw new ArtworkOpError('Text cannot be empty.'); next.content = args.text; }
+  if (args.text !== undefined) { if (!args.text.trim()) throw new ArtworkOpError('Text cannot be empty.'); next={...next,content:args.text,textCharacterStyles:remapTextStyles(element.content,args.text,element.textCharacterStyles),textKerningPairs:remapTextKerning(element.content,args.text,element.textKerningPairs),textGlyphTransforms:undefined,...(element.textBadge?{textBadge:{...element.textBadge,top:args.text}}:{})}; }
   if (args.font) next.fontFamily = fontOf(args.font);
   if(args.font!==undefined||args.weight!==undefined)validateNativeWeight(next.fontFamily,args.weight??next.fontWeight);
   if (args.height_cm) next.fontSize = round(args.height_cm * scene.unitsPerCm / CAP);
@@ -205,7 +208,7 @@ export function updateObject(elements: DesignElement[], scene: ArtworkScene, arg
           shadowBlur: blur ?? (next.shadowBlur || 4), shadowOffsetX: clamp(x ?? next.shadowOffsetX ?? 2), shadowOffsetY: clamp(y ?? next.shadowOffsetY ?? 3), shadowOpacity: opacity ?? next.shadowOpacity ?? 60 }
       : { ...next, textShadowEnabled: false, shadowBlur: 0 };
   }
-  if(args.print_method){if(!productionOptions(element).some(option=>option.id===args.print_method&&option.available))throw new ArtworkOpError('That method is not offered for this object in the manual print controls.');next.printMethod=args.print_method as DesignElement['printMethod'];}
+  if(args.print_method){if(!productionOptions(element).some(option=>option.id===args.print_method&&option.available))throw new ArtworkOpError('That method is not offered for this object in the manual print controls.');next={...next,...productionMethodPatch(args.print_method)};}
   if (args.name) next.layerName = args.name;
   if (args.hidden !== undefined) next.hidden = args.hidden;
   if (args.locked !== undefined) next.locked = args.locked;
@@ -382,7 +385,7 @@ export function updatePattern(elements: DesignElement[], scene: ArtworkScene, ar
   if(args.repeat_cm!==undefined){patch.patternTileCm={width:args.repeat_cm,height:args.repeat_cm};patch.artworkUnitsPerCm=scene.unitsPerCm;patch.patternCount=10;patch.patternReferenceSize=round(args.repeat_cm*scene.unitsPerCm*10);patch.patternScale=100;patch.patternSpacing=0;}
   if(args.stripe_cm!==undefined)patch.patternThickness=round(args.stripe_cm*scene.unitsPerCm);
   if(args.sett){const palette=args.colours??element.patternColors??[element.color];if(args.sett.length<2||args.sett.some(row=>!Number.isInteger(row.colour)||row.colour<0||row.colour>=palette.length))throw new ArtworkOpError('Every sett band must refer to an existing palette colour, with at least two bands.');patch.patternSett={stripes:args.sett.map(row=>({color:row.colour,width:row.width})),mirror:true,twill:true};}
-  if(args.print_method){if(!productionOptions(element).some(option=>option.id===args.print_method&&option.available))throw new ArtworkOpError('That method is not offered for this object in the manual print controls.');patch.printMethod=args.print_method as DesignElement['printMethod'];}
+  if(args.print_method){if(!productionOptions(element).some(option=>option.id===args.print_method&&option.available))throw new ArtworkOpError('That method is not offered for this object in the manual print controls.');Object.assign(patch,productionMethodPatch(args.print_method));}
   const next={...element,...patternAppearance(patch),...patch};
   return {elements:elements.map(item=>item.id===element.id?next:item),selectedId:element.id,summary:`Updated pattern "${element.layerName??element.content}"`,data:{id:element.id,repeat_cm:args.repeat_cm,editable:true}};
 }

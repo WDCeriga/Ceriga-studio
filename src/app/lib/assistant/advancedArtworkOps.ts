@@ -1,3 +1,8 @@
+import {ARTWORK_NATIVE_PROPERTIES} from '../artworkNativeControls';
+import {nativeBrushControls} from './artworkNativeOps';
+import {artworkFinishCapabilities} from './artworkFinishOps';
+import {effectiveArtworkFinish} from '../artworkFinishes';
+import {productionOptions} from '../artworkProduction';
 import type {DesignElement} from '../../components/builder/PrintStudioEditor';
 import type {ArtworkResult,ArtworkScene} from './artworkOps';
 import {groupDesignLayers,ungroupDesignLayer} from '../designGroups';
@@ -22,7 +27,7 @@ export type AdvancedArtworkArgs={
 const lookup=(elements:DesignElement[],id?:string)=>{const item=elements.find(row=>row.id===id);if(!item)throw new Error('Read the artwork state and choose an existing object id.');if(item.locked)throw new Error('Unlock this object first.');return item;};
 export function artworkControls(elements:DesignElement[],id:string){
  const item=elements.find(row=>row.id===id);if(!item)throw new Error('Choose an existing artwork object.');
- return {id:item.id,type:item.type,locked:item.locked,warp:item.warp,perspective:item.perspective,path:item.shapePath,repeat:item.artworkRepeat,blend:item.artworkBlend,fade:item.artworkFade,blend_mode:item.artworkBlendMode,masks:item.clipToArtworkIds??(item.clipToArtworkId?[item.clipToArtworkId]:[]),children:item.children?.map(row=>({id:row.id,type:row.type,name:row.layerName})),trace:item.imageTrace?{settings:item.imageTrace.settings,palette:item.imageTrace.palette}:undefined};
+ return {id:item.id,type:item.type,locked:item.locked,native_properties:ARTWORK_NATIVE_PROPERTIES.filter(row=>row.types.includes(item.type)).map(row=>({...row,value:(item as unknown as Record<string,unknown>)[row.key]})),brush_controls:['shape','drawing'].includes(item.type)?nativeBrushControls(item):undefined,print_method:item.printMethod,finish:effectiveArtworkFinish(item)??null,finish_controls:artworkFinishCapabilities,available_print_methods:productionOptions(item).filter(row=>row.available),warp:item.warp,perspective:item.perspective,path:item.shapePath,repeat:item.artworkRepeat,blend:item.artworkBlend,fade:item.artworkFade,blend_mode:item.artworkBlendMode,masks:item.clipToArtworkIds??(item.clipToArtworkId?[item.clipToArtworkId]:[]),children:item.children?.map(row=>({id:row.id,type:row.type,name:row.layerName})),trace:item.imageTrace?{settings:item.imageTrace.settings,palette:item.imageTrace.palette}:undefined};
 }
 /** These operations are the manual editor's own native group/geometry generators. */
 export async function editAdvancedArtwork(elements:DesignElement[],scene:ArtworkScene,args:AdvancedArtworkArgs):Promise<ArtworkResult>{

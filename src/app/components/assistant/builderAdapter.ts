@@ -1,3 +1,5 @@
+import {editArtworkProperties,editArtworkBrush} from '../../lib/assistant/artworkNativeOps';
+import {editArtworkFinish,artworkFinishCapabilities} from '../../lib/assistant/artworkFinishOps';
 import type {WashEdit} from '../../data/washEdit';
 import {switchTagFace} from '../../data/garmentLabels';
 import {editNativeSurface,editNativeSurfaceStructure} from '../../lib/assistant/surfaceOps';
@@ -124,7 +126,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
         canvas: kind === 'asset' ? `Asset Studio canvas "${name ?? 'Untitled'}" (no garment)` : `${g.name} artwork, ${scene.side} side`, garment_colour: kind === 'garment' ? g.primary : undefined,
         print_area: { ...scene.area, note: 'artwork units; x/y are object centres' }, units_per_cm: Math.round(scene.unitsPerCm * 100) / 100, default_ink: scene.ink,
         objects: art.artworkSummary(elements, scene, full), objects_on_other_side: scene.sided ? elements.filter(item => (item.side ?? 'front') !== scene.side).length : undefined,
-        print_methods:art.ARTWORK_PRINT_METHODS,fonts: art.ARTWORK_FONTS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
+        print_methods:art.ARTWORK_PRINT_METHODS,print_finishes:artworkFinishCapabilities,fonts: art.ARTWORK_FONTS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
         shapes: full ? art.ARTWORK_SHAPES : lean ? undefined : art.ARTWORK_SHAPES.slice(0, 40), patterns: full ? art.ARTWORK_PATTERNS : lean ? undefined : art.ARTWORK_PATTERNS.slice(0, 30),
         pattern_targets: kind === 'garment' ? h.artwork.patternTargets : [],
       };
@@ -310,7 +312,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             h.artwork.write(result.elements,result.selectedId);return ok(result.summary,result.data);
           }
           case 'create_text': case 'create_shape': case 'create_pattern': case 'update_pattern': case 'place_object':case 'update_object': case 'transform_objects': case 'align_objects':
-          case 'arrange_layer': case 'apply_effect': case 'apply_image_filter': case 'delete_objects': case 'replace_all_artwork': {
+          case 'arrange_layer': case 'edit_artwork_properties': case 'edit_artwork_brush': case 'edit_artwork_finish': case 'apply_effect': case 'apply_image_filter': case 'delete_objects': case 'replace_all_artwork': {
             if((name==='create_text'||name==='update_object')&&typeof a.font==='string'){
               const {ensureStudioFont}=await import('../../lib/studioFontCatalog');
               await ensureStudioFont(a.font);
@@ -327,6 +329,9 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
               : name === 'transform_objects' ? art.transformObjects(elements, a as never)
               : name === 'align_objects' ? art.alignObjects(elements, sceneNow, a as never)
               : name === 'arrange_layer' ? art.arrangeLayer(elements, a as never)
+              : name === 'edit_artwork_properties' ? editArtworkProperties(elements,a as never)
+              : name === 'edit_artwork_brush' ? editArtworkBrush(elements,a as never)
+              : name === 'edit_artwork_finish' ? editArtworkFinish(elements,sceneNow,a as never)
               : name === 'apply_effect' ? art.applyEffect(elements, a as never)
               : name === 'apply_image_filter' ? art.applyImageFilter(elements, a as never)
               : name === 'delete_objects' ? art.deleteObjects(elements, a as never)
