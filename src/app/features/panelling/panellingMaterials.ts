@@ -1,5 +1,40 @@
 import {fabricCategoryForPart,type FabricPart} from '../../data/garmentFabrics';
 import type {PanelRegion,PanellingSeam} from './panellingTypes';
+import polygonClipping,{type MultiPolygon,type Pair} from 'polygon-clipping';
+
+/** Topology paths contain linear closed rings, including holes. Keep the actual faces,
+ * not their outer point lists, when comparing a refreshed fabric boundary. */
+function faceGeometry(panel:PanelRegion):MultiPolygon{
+ let result:MultiPolygon=[];
+ for(const match of panel.path.matchAll(/M([^Z]+)Z/gi)){
+  const numbers=match[1].match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi)?.map(Number)??[];
+  const ring:Pair[]=[];for(let i=0;i+1<numbers.length;i+=2)ring.push([numbers[i],numbers[i+1]]);
+  if(ring.length<3)continue;ring.push(ring[0]);
+  result=result.length?polygonClipping.xor(result,[[ring]]):[[ring]];
+ }
+ return result;
+}
+const geometryArea=(geometry:MultiPolygon)=>geometry.reduce((sum,polygon)=>sum+polygon.reduce((total,ring,i)=>{
+ const area=Math.abs(ring.reduce((a,p,j)=>{const q=ring[(j+1)%ring.length];return a+p[0]*q[1]-q[0]*p[1]},0)/2);
+ return total+(i?-area:area);
+},0),0);
+
+/** Re-sampling after a hem/preview change can change a face's seam-side signature.
+ * Transfer only unambiguous overlapping assignments within the same piece/fit/view.
+ * Existing assignments always win. Call only when the seams themselves are unchanged. */
+export function retainRefreshedPanelAssignments<T extends {partColors?:Partial<Record<string,string>>;panellingPanelColours?:Record<string,string>;fabricAssignments?:import('../../data/garmentFabrics').FabricAssignments}>(state:T,before:PanelRegion[],after:PanelRegion[]):T{
+ const colours={...state.partColors},panels={...state.panellingPanelColours},fabrics={...state.fabricAssignments?.assignments};let changed=false;
+ const old=before.filter(p=>p.seamIds.length>0).map(panel=>({panel,geometry:faceGeometry(panel)}));
+ for(const panel of after.filter(p=>p.seamIds.length>0)){
+  const geometry=faceGeometry(panel),area=geometryArea(geometry);if(area<4)continue;
+  const matches=old.filter(p=>p.panel.parentId===panel.parentId&&p.panel.fit===panel.fit&&p.panel.view===panel.view).map(p=>({...p,coverage:geometryArea(polygonClipping.intersection(geometry,p.geometry))/area})).sort((a,b)=>b.coverage-a.coverage);
+  const best=matches[0];if(!best||best.coverage<.85||(matches[1]&&best.coverage-matches[1].coverage<.1))continue;
+  for(const [target,source] of [[colours,state.partColors],[panels,state.panellingPanelColours],[fabrics,state.fabricAssignments?.assignments]] as const){
+   if(target[panel.id]||!source?.[best.panel.id])continue;target[panel.id]=source[best.panel.id]!;changed=true;
+  }
+ }
+ return changed?{...state,partColors:colours,panellingPanelColours:panels,...(state.fabricAssignments?{fabricAssignments:{...state.fabricAssignments,assignments:fabrics}}:{})}:state;
+}
 
 /** Seam panels keep stable topology IDs and inherit their source piece until assigned. */
 export function withPanellingFabricParts(parts:FabricPart[],panels:PanelRegion[]):FabricPart[]{

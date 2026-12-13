@@ -34,3 +34,7 @@ const newRings=[loops[1].points.map(p=>({x:p.x+10,y:p.y})),loops[0].points.map(p
 const split=a.reflowPanelBoundaries(loops,'front','regular','boxy',{base:{x:0,y:0,width:100,height:100}},{base:{x:10,y:0,width:100,height:100}},{base:newRings},{base:['outer','outer']});
 assert.equal(split[0].points[0].x,10);assert.equal(split[1].points[0].x,70);
 console.log('PASS separate fabric components keep separate boundaries through a fit change.');
+const wrapped={...text,id:'sleeve-print',fontSize:40,garmentAnchorPart:'sleeveLeft',garmentAllowEdgeWrap:true,x:180,y:300,width:220,height:50};
+const moved=a.reflowArtwork([wrapped],'front',before,after,()=>false)[0];
+assert.equal(moved.id,wrapped.id);assert.equal(moved.garmentAnchorPart,'sleeveLeft');assert(moved.width>after.sleeveLeft.width,'intentional wrap is not shrunk to fit a rectangular sleeve frame');assert(Math.abs(moved.fontSize-40*.65)<.001,'actual glyph size follows the fitted artwork');
+console.log('PASS intentional sleeve wrap and editable glyph size survive fit changes.');

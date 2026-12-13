@@ -14,7 +14,7 @@ const round = (n: number, step: number) => Math.round(n / step) * step;
  * same option grid, and the same "Length adjustment" field in centimetres. State is unchanged —
  * `value` is still % shorter (0–30); the field converts using the garment's body length.
  */
-export function TorsoCropControl({value=0,onChange,garmentImage,bodyLengthCm}:{value?:number;onChange:(value:number)=>void;
+export function TorsoCropControl({value=0,onChange,garmentImage,bodyLengthCm,widthPercent=0,onWidthChange}:{value?:number;onChange:(value:number)=>void;widthPercent?:number;onWidthChange?:(value:number)=>void;
   /** Real render of this garment (e.g. hoodie). When given, previews cut that image; otherwise the T-shirt silhouette is used. */
   garmentImage?:string;
   /** Finished body length of the base size, used to show the adjustment in cm. */
@@ -42,5 +42,6 @@ export function TorsoCropControl({value=0,onChange,garmentImage,bodyLengthCm}:{v
       <button className="sweatpants-length-reset" type="button" disabled={!value} onClick={() => onChange(0)}>Reset length</button>
     </div>
     <p className="cx-section-helper">Adjusts the body and hem only.</p>
+    {onWidthChange&&<div className="sweatpants-length-adjuster"><div className="sweatpants-length-value"><label htmlFor="visual-garment-width">Silhouette width</label><span><input id="visual-garment-width" aria-label="Silhouette width percentage" type="number" min={-20} max={25} step={1} value={widthPercent} onChange={e=>{const n=Number(e.target.value);if(Number.isFinite(n))onWidthChange(Math.max(-20,Math.min(25,n)))}}/> %</span></div><div className="sweatpants-length-slider"><input aria-label="Adjust silhouette width" type="range" min={-20} max={25} value={widthPercent} onChange={e=>onWidthChange(Number(e.target.value))}/></div><button className="sweatpants-length-reset" disabled={!widthPercent} onClick={()=>onWidthChange(0)}>Reset width</button><p className="cx-section-helper">Changes pattern proportions while keeping the neckline, sleeves and seams joined. Confirm production measurements separately.</p></div>}
   </details>;
 }

@@ -1,3 +1,4 @@
+import {applyWashEdit} from '../data/washEdit';
 import {garmentLayoutKey,nativePartFrames,reflowArtwork,reflowPanelSeams,reflowPanelBoundaries,reflowDetails,remapFitAssignments,type LayoutSnapshot,type PartFrame} from '../lib/garmentEditReflow';
 import {applyHemEdgeWear,hemEdgeTarget,type HemEdgeMark} from '../data/hemEdgeWear';
 import {assistantDetailCatalogue} from '../lib/assistant/detailCatalogue';
@@ -40,7 +41,7 @@ import { OrderQuantitiesStudio, OrderRequestInspector } from '../components/buil
 import {InspectorHeading} from '../components/builder/shell/InspectorHeading';
 import {StudioArtworkPreview} from '../components/builder/StudioArtworkPreview';
 import { resolveStudioArtwork, resolveBaseStudioArtwork, describeStudioArtwork } from '../lib/studioArtwork';
-import {withPanellingFabricParts,seamsWithoutPanel,inPanellingScope,scopedPanelId,adoptPanellingAssignments} from '../features/panelling/panellingMaterials';
+import {withPanellingFabricParts,seamsWithoutPanel,inPanellingScope,scopedPanelId,adoptPanellingAssignments,retainRefreshedPanelAssignments} from '../features/panelling/panellingMaterials';
 import {PanellingStudioInspector} from '../components/builder/shell/PanellingStudioInspector';
 import { AssetWorkspaceProvider } from '../components/builder/printsStudio/AssetWorkspace';
 import { useAssetWorkspace } from '../components/builder/printsStudio/useAssetWorkspace';
@@ -434,6 +435,7 @@ export interface BuilderState extends CustomAssetState {
   artworkLayoutFrames?:Partial<Record<'front'|'back',LayoutSnapshot>>;
   garmentLayoutFrames?:Partial<Record<'front'|'back',LayoutSnapshot>>;
   torsoCrop?:number;
+  visualWidthPercent?:number;
   shoulderConstruction?:import('../data/shoulderConstruction').ShoulderConstruction;
   tshirtAssetSelection?: GarmentAssetSelection;
   /** SVG part pack pinned by the product, when it differs from the garment type default. */
@@ -1039,6 +1041,7 @@ function BuilderContent() {
   const [mirrorNewSeam, setMirrorNewSeam] = useState(false);
   const panellingPanelColours=state.panellingPanelColours??EMPTY_PANELLING_COLOURS;
   const [panellingRegions,setPanellingRegions]=useState<PanelRegion[]>([]);
+  const previousPanelTopology=useRef<{key:string;panels:PanelRegion[]}>({key:'',panels:[]});
   // Old projects used view-only colour IDs. Read them only on their original fit.
   const panellingFitRegions=useMemo(()=>panellingRegions.filter(panel=>panel.fit===panellingFit),[panellingRegions,panellingFit]);
   const panellingColourFor=(panel:PanelRegion)=>{
@@ -1745,7 +1748,10 @@ function BuilderContent() {
         const seams=mirroring.linkedMirrorSeams(topologySeams.filter(seam=>inPanellingScope(seam,panellingFit,view,panellingLegacyFit)),1024,panellingMirror);
         return topology.recomputeGarmentPanellingTopology((state.panellingBoundaries??[]).filter(boundary=>inPanellingScope(boundary,panellingFit,view,panellingLegacyFit)),seams).panels.map(panel=>({...panel,view,fit:panellingFit,id:scopedPanelId(panellingFit,view,panel.id),legacyId:panel.legacyId?scopedPanelId(panellingFit,view,panel.legacyId):undefined}));
       });
-      setPanellingRegions(nextRegions);setState(previous=>adoptPanellingAssignments(previous,nextRegions,panellingLegacyFit));
+      const old=previousPanelTopology.current;
+      const assignmentKey=JSON.stringify(topologySeams.map(({id,fit,view,parentSurfaceId,mirrorLinked})=>({id,fit,view,parentSurfaceId,mirrorLinked})));
+      previousPanelTopology.current={key:assignmentKey,panels:nextRegions};
+      setPanellingRegions(nextRegions);setState(previous=>adoptPanellingAssignments(old.key===assignmentKey?retainRefreshedPanelAssignments(previous,old.panels,nextRegions):previous,nextRegions,panellingLegacyFit));
     }).catch(error => {
       if (!active) return;
       console.error('Could not compute Builder panelling topology.', error);
@@ -3095,7 +3101,7 @@ function BuilderContent() {
         </div>;
         return (
           <div className="space-y-4">
-            <MeasurementsStep shoulderControls={garmentSvgType==='tshirt'&&!state.importedGarment?<>{!tshirtSleeveless&&<ShoulderConstructionPicker selection={garmentSelection} fit={state.fit} value={state.shoulderConstruction} onChange={shoulderConstruction=>setState(prev=>({...prev,shoulderConstruction}))}/>}<TorsoCropControl value={state.torsoCrop} onChange={torsoCrop=>setState(prev=>({...prev,torsoCrop}))}/></>:undefined} guidesVisible={showMeasurementGuides} onGuidesVisibleChange={setShowMeasurementGuides}
+            <MeasurementsStep shoulderControls={garmentSvgType==='tshirt'&&!state.importedGarment?<>{!tshirtSleeveless&&<ShoulderConstructionPicker selection={garmentSelection} fit={state.fit} value={state.shoulderConstruction} onChange={shoulderConstruction=>setState(prev=>({...prev,shoulderConstruction}))}/>}<TorsoCropControl widthPercent={state.visualWidthPercent} onWidthChange={visualWidthPercent=>setState(prev=>({...prev,visualWidthPercent}))} value={state.torsoCrop} onChange={torsoCrop=>setState(prev=>({...prev,torsoCrop}))}/></>:undefined} guidesVisible={showMeasurementGuides} onGuidesVisibleChange={setShowMeasurementGuides}
               grading={state.measurementGrading}
               sizingActions={{
                 setBase:size=>setState(prev=>changeBaseSize(prev,measurementPresetsFor(prev),size)),
@@ -5339,7 +5345,7 @@ function BuilderContent() {
                     preview: <CroppedImage region="full" src={hoodieFitThumbnail({ ...garmentSelection, hoodieShoulder: id }, true)} /> }))}
                   onChange={id => setHoodieOption('hoodieShoulder', id)} />
               </details> : garmentSvgType==='tshirt'&&!baselineTank&&!state.importedGarment&&!tshirtSleeveless?<ShoulderConstructionPicker selection={garmentSelection} fit={state.fit} value={state.shoulderConstruction} onChange={shoulderConstruction=>setState(prev=>({...prev,shoulderConstruction}))}/>:null}
-              {(baselineHoodie || (garmentSvgType==='tshirt'&&!baselineTank&&!state.importedGarment)) && <TorsoCropControl value={state.torsoCrop} onChange={torsoCrop=>setState(prev=>({...prev,torsoCrop}))} garmentImage={baselineHoodie ? hoodieFitThumbnail(garmentSelection, true) : undefined} bodyLengthCm={Number(state.measurements.bodyLength?.m ?? measurementPresetsFor(state).bodyLength?.m) || undefined}/>}</>} guidesVisible={showMeasurementGuides} onGuidesVisibleChange={setShowMeasurementGuides}
+              {(baselineHoodie || (garmentSvgType==='tshirt'&&!baselineTank&&!state.importedGarment)) && <TorsoCropControl widthPercent={state.visualWidthPercent} onWidthChange={visualWidthPercent=>setState(prev=>({...prev,visualWidthPercent}))} value={state.torsoCrop} onChange={torsoCrop=>setState(prev=>({...prev,torsoCrop}))} garmentImage={baselineHoodie ? hoodieFitThumbnail(garmentSelection, true) : undefined} bodyLengthCm={Number(state.measurements.bodyLength?.m ?? measurementPresetsFor(state).bodyLength?.m) || undefined}/>}</>} guidesVisible={showMeasurementGuides} onGuidesVisibleChange={setShowMeasurementGuides}
               grading={state.measurementGrading}
               sizingActions={{
                 setBase:size=>setState(prev=>changeBaseSize(prev,measurementPresetsFor(prev),size)),
@@ -5551,7 +5557,7 @@ function BuilderContent() {
       const ground=project?project.background??'#ffffff':primaryColor;
       const hex=/^#[0-9a-f]{6}$/i.test(ground)?ground:'#ffffff';const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));const ink=0.299*r+0.587*g+0.114*b<140?'#F4F1EA':'#171717';
       return project?{side:'front',area:{x:0,y:0,width:project.width,height:project.height},unitsPerCm:artworkTools.unitsPerCm||10,ink,sided:false}
-        :{side:showFront?'front':'back',area:artworkTools.printArea,unitsPerCm:artworkTools.unitsPerCm||10,ink,sided:true,canvas:{width:document.querySelector<HTMLElement>('[data-print-design-zone]')?.clientWidth||800,height:document.querySelector<HTMLElement>('[data-print-design-zone]')?.clientHeight||700}};
+        :{parts:stateRef.current.artworkLayoutFrames?.[showFront?'front':'back']?.frames,side:showFront?'front':'back',area:artworkTools.printArea,unitsPerCm:artworkTools.unitsPerCm||10,ink,sided:true,canvas:{width:document.querySelector<HTMLElement>('[data-print-design-zone]')?.clientWidth||800,height:document.querySelector<HTMLElement>('[data-print-design-zone]')?.clientHeight||700}};
     };
     assistantHost.current={
       builder:assistantBuilder,
@@ -5560,7 +5566,7 @@ function BuilderContent() {
         parts:fabricParts.map(part=>({id:part.id,label:part.label,role:part.role,group:part.group})),partColours:Object.fromEntries(Object.entries(renderPartColors??{}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')),primary:primaryColor,
         fabricDefault:state.fabricAssignments?.garmentDefault,fabricAssignments:state.fabricAssignments?.assignments??{},
         measurements:Object.keys(assistantMeasurements).map(id=>({id,label:id.replace(/([A-Z])/g,' $1').toLowerCase(),values:{...assistantMeasurements[id],...state.measurements[id]}})),baseSize:baseSize(state.measurementGrading),unit:state.measurementUnit,
-        wash:{type:garmentWash.type,placement:garmentWash.placement,intensity:garmentWash.intensity},stitching:state.stitchingColor,
+        wash:{type:garmentWash.type,placement:garmentWash.placement,intensity:garmentWash.intensity,blend:garmentWash.blend,spread:garmentWash.spread,softness:garmentWash.softness,contrast:garmentWash.contrast,noise_scale:garmentWash.noiseScale,tone:garmentWash.tone,seed:garmentWash.seed,colour:garmentWash.colour},stitching:state.stitchingColor,
         notes:Object.fromEntries(Object.entries(state.extraDetails).filter((entry):entry is [string,string]=>Boolean(entry[1]))),
         quantities:state.orderQuantities,
         setQuantities:args=>{
@@ -5579,7 +5585,7 @@ function BuilderContent() {
         details:(state.garmentDetails??[]).map(detail=>({id:detail.id,name:detail.name,type:detail.type,variant:detail.variant,view:detail.view??'front',x:detail.x,y:detail.y,scale:detail.scale,rotation:detail.rotation,colour:detail.fill,stitch:detail.stitch,hardware:detail.hardware,hidden:detail.hidden,cord:detail.hoodieTrim,patch:detail.patch?{material:detail.patch.material,shape:detail.patch.shape,text:detail.patch.text,textFont:detail.patch.textFont,textColour:detail.patch.textColour,textMethod:detail.patch.textMethod,finish:detail.patch.finish,edgeStyle:detail.patch.edgeStyle,hasArtwork:Boolean(detail.patch.artwork)}:undefined,zip:detail.type==='zip'?{zipPullStyle:detail.zipPullStyle,zipPullColor:detail.zipPullColor,zipPullScale:detail.zipPullScale,zipSliderPosition:detail.zipSliderPosition,zipTeethColor:detail.zipTeethColor}:undefined})),
         detailCatalogue:availableDetails,
         detailGeometry:garmentDetailBounds?{body_bounds:{minX:garmentDetailBounds.minX,minY:garmentDetailBounds.minY,maxX:garmentDetailBounds.maxX,maxY:garmentDetailBounds.maxY},coordinate_system:'native 2048 × 2048 drawing; use get_panelling for actual garment outlines'}:undefined,
-        controls:{zip_pull_styles:ZIP_PULL_STYLES.map(row=>({id:row.id,label:row.label})),hems:assistantHemRegions.map(region=>({id:region.id,label:region.name,edge_wear:state.tshirtHemStyles?.editing?.regions?.[region.id]?.edgeWear??[],uploaded:'source' in region&&region.source==='uploaded',settings:baselineHoodie?resolveHoodieFinish(garmentSelection,state.tshirtHemStyles,region.id):baselineSweatpants?{construction:garmentSelection.pantsHem,depthCm:Number(garmentSelection.pantsHemDepth)||undefined}:baselineTank?{construction:garmentSelection.tankHem,depthCm:Number(garmentSelection.tankHemDepth)||undefined}:resolveHemSettings(state.tshirtHemStyles,region.id),...(baselineHoodie?{constructions:hoodieFinishChoices(region.id).map(choice=>choice.id)}:{})})),stitching:state.tshirtStitching??{},texture:state.fabricTextureIntensity,interior:state.fabricAssignments?.interior,grading:state.measurementGrading,neck_finish:state.neckFinish},
+        controls:{proportions:{width_percent:state.visualWidthPercent??0,body_crop_percent:state.torsoCrop??0,width_range:[-20,25],note:"Visual pattern proportions, not confirmed production measurements"},zip_pull_styles:ZIP_PULL_STYLES.map(row=>({id:row.id,label:row.label})),hems:assistantHemRegions.map(region=>({id:region.id,label:region.name,edge_wear:state.tshirtHemStyles?.editing?.regions?.[region.id]?.edgeWear??[],uploaded:'source' in region&&region.source==='uploaded',settings:baselineHoodie?resolveHoodieFinish(garmentSelection,state.tshirtHemStyles,region.id):baselineSweatpants?{construction:garmentSelection.pantsHem,depthCm:Number(garmentSelection.pantsHemDepth)||undefined}:baselineTank?{construction:garmentSelection.tankHem,depthCm:Number(garmentSelection.tankHemDepth)||undefined}:resolveHemSettings(state.tshirtHemStyles,region.id),...(baselineHoodie?{constructions:hoodieFinishChoices(region.id).map(choice=>choice.id)}:{})})),stitching:state.tshirtStitching??{},texture:state.fabricTextureIntensity,interior:state.fabricAssignments?.interior,grading:state.measurementGrading,neck_finish:state.neckFinish},
         editControl:(name,args)=>{
           if(!Object.keys(args).length)throw new Error('Provide at least one setting to change.');
           if(name==='edit_fabric_blend'){
@@ -5588,9 +5594,10 @@ function BuilderContent() {
           }
           if(name==='edit_fit_dimensions'){
             if(args.length_adjust_cm!==undefined&&!baselineTank&&!baselineSweatpants)throw new Error('This preset uses body_crop_percent for its native torso control.');
+            if(args.width_percent!==undefined&&(baselineTank||baselineSweatpants))throw new Error('Visual width adjustment applies to T-shirts and hoodies.');
             if(args.body_crop_percent!==undefined&&(baselineTank||baselineSweatpants))throw new Error('This preset uses length_adjust_cm.');
             if((args.waistband_height_cm!==undefined||args.fly_length_cm!==undefined)&&!baselineSweatpants)throw new Error('Waistband/fly dimensions apply to trousers only.');
-            setState(prev=>{const selection={...prev.tshirtAssetSelection};if(typeof args.length_adjust_cm==='number')selection[baselineTank?'tankLengthAdjust':sweatpantsLength(selection.pantsLength)==='shorts'?'pantsShortLengthAdjust':'pantsFullLengthAdjust']=String(args.length_adjust_cm);if(typeof args.fly_length_cm==='number')selection.pantsFlyLength=String(args.fly_length_cm);let next={...prev,tshirtAssetSelection:selection,...(typeof args.body_crop_percent==='number'?{torsoCrop:args.body_crop_percent}:{})};if(typeof args.waistband_height_cm==='number')next=editGradedMeasurement(next,measurementPresetsFor(next),'waistbandHeight',baseSize(next.measurementGrading),String(args.waistband_height_cm));return next});setRedesignSection('Fit & Measurements');return {updated:true};
+            setState(prev=>{const selection={...prev.tshirtAssetSelection};if(typeof args.length_adjust_cm==='number')selection[baselineTank?'tankLengthAdjust':sweatpantsLength(selection.pantsLength)==='shorts'?'pantsShortLengthAdjust':'pantsFullLengthAdjust']=String(args.length_adjust_cm);if(typeof args.fly_length_cm==='number')selection.pantsFlyLength=String(args.fly_length_cm);let next={...prev,tshirtAssetSelection:selection,...(typeof args.width_percent==='number'?{visualWidthPercent:args.width_percent}:{}),...(typeof args.body_crop_percent==='number'?{torsoCrop:args.body_crop_percent}:{})};if(typeof args.waistband_height_cm==='number')next=editGradedMeasurement(next,measurementPresetsFor(next),'waistbandHeight',baseSize(next.measurementGrading),String(args.waistband_height_cm));return next});setRedesignSection('Fit & Measurements');return {updated:true};
           }
           if(name==='edit_hem_edge_wear'){
             const region=assistantHemRegions.find(row=>row.id===args.region);if(!region)throw new Error('Choose a hem from controls.hems.');
@@ -5774,7 +5781,7 @@ function BuilderContent() {
         setPartColour:(part,hex,linked)=>applyMaterialDrop(part,{kind:'colour',colour:hex.toUpperCase()},linked),
         setFabric:(fabricId,part)=>part?applyMaterialDrop(part,{kind:'fabric',fabricId},true):setState(prev=>({...prev,fabricAssignments:setGarmentFabric(initializeFabricDefaults(prev.garmentType,prev.fabricAssignments),fabricId)})),
         setMeasurement:(id,size,value)=>setState(prev=>editGradedMeasurement(prev,measurementPresetsFor(prev),id,size,String(value))),
-        setWash:({type,placement,intensity,colour})=>setState(prev=>{const base=prev.garmentWash??defaultGarmentWash();return {...prev,garmentWash:{...base,type:type as GarmentWash['type'],...(placement?{placement:placement as GarmentWash['placement'],views:{front:{...base.views.front,placement:placement as GarmentWash['placement']},back:{...base.views.back,placement:placement as GarmentWash['placement']}}}:{}),...(intensity!==undefined?{intensity}:{}),...(colour?{colour}:{})}}}),
+        setWash:patch=>setState(prev=>({...prev,garmentWash:applyWashEdit(prev.garmentWash,patch)})),
         setStitching:hex=>setState(prev=>({...prev,stitchingColor:hex,tshirtStitching:{...prev.tshirtStitching,global:{...prev.tshirtStitching?.global,color:hex}}} as BuilderState)),
         drawPart:({part,image,detailType,view},signal,onProgress)=>new Promise((resolve,reject)=>{
           const category:CustomAssetCategory=part==='neckline'?'collar':part==='hood'?'hood':part==='sleeve'?'sleeve':'pocket';

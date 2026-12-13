@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';import {createRequire} from 'node:module';import {resolve} from 'node:path';
+const outfile='node_modules/.cache/ai-eval/panel-refresh.cjs';
+await build({stdin:{contents:`export {recomputeGarmentPanellingTopology} from './src/app/features/panelling/panellingTopology';export {retainRefreshedPanelAssignments} from './src/app/features/panelling/panellingMaterials';`,resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',outfile,plugins:[{name:'catalogue-not-used',setup(b){b.onResolve({filter:/garmentFabrics$/},()=>({path:'catalogue',namespace:'stub'}));b.onLoad({filter:/.*/,namespace:'stub'},()=>({contents:'export const fabricCategoryForPart=()=>undefined;'}));}}]});
+const api=createRequire(import.meta.url)(resolve(outfile));
+const boundary=(x=0)=>[{id:'body',surfaceId:'base',role:'outer',points:[{x,y:0},{x:100,y:0},{x:100,y:100},{x,y:100}]}];
+const seam={id:'join',parentSurfaceId:'base',construction:'standard',anchors:[{id:'a',x:0,y:30},{id:'b',x:100,y:70}]};
+const before=api.recomputeGarmentPanellingTopology(boundary(),[seam]).panels;
+const after=api.recomputeGarmentPanellingTopology(boundary(.5),[seam]).panels;
+assert.equal(before.length,2);assert.equal(after.length,2,'a refreshed contour must keep original seam ends attached');
+assert.deepEqual(before.map(p=>p.id).sort(),after.map(p=>p.id).sort(),'face identities survive sub-pixel boundary refresh');
+const a={...before[0],id:'old',fit:'regular',view:'front'},b={...a,id:'new'};
+const state={partColors:{old:'#123456'},panellingPanelColours:{old:'#123456'},fabricAssignments:{assignments:{old:'nylon-taslan'}}};
+const kept=api.retainRefreshedPanelAssignments(state,[a],[b]);assert.equal(kept.partColors.new,'#123456');assert.equal(kept.fabricAssignments.assignments.new,'nylon-taslan');
+assert.equal(api.retainRefreshedPanelAssignments(state,[a],[{...b,parentId:'sleeveRight'}]),state,'never borrow another piece colour');
+assert.equal(api.retainRefreshedPanelAssignments(state,[a],[{...b,view:'back'}]),state,'never borrow the front colour for the back');
+assert.equal(api.retainRefreshedPanelAssignments({...state,partColors:{...state.partColors,new:'#abcdef'}},[a],[b]).partColors.new,'#abcdef');
+console.log('PASS seam attachment and stable panel IDs after contour refresh; scoped colour/fabric retention and explicit overrides.');

@@ -81,7 +81,7 @@ export function applyConstructedHemStyles(layers:ResolvedGarmentLayer[],styles?:
    const b=edge.length===4?{x:edge[2],y:edge[3]}:at(hi,bottom);
    const rawMarkup=rawEdgeTreatment([a.x,a.y,b.x,b.y],source.id==='bodyHem'?17:source.id.endsWith('Right')?37:23);
    result=[...result,{id:source.id+'Fray',category:'Hem finish',assetId:'generated:raw-'+source.id,
-    displayName:'Raw edge fibres',kind:'detail',zIndex:86,svgRaw:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g data-hem-fray="true" data-fixed-ink="true" fill="none" stroke-linecap="round"><path fill="#252030" opacity=".16" d="${d}"/>${rawMarkup}</g></svg>`}];
+    displayName:'Raw edge fibres',kind:'detail',zIndex:86,svgRaw:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g data-hem-fray="true" data-fixed-ink="true" fill="none" stroke-linecap="round">${rawMarkup}</g></svg>`}];
   }
  }
  return result;

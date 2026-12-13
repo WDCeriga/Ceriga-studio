@@ -1,15 +1,15 @@
 import {SeamFinish} from '../../../features/panelling/SeamFinish';
 import {useId} from 'react';
-import {seamPath} from '../../../features/panelling/panellingGeometry';
+import {seamSurfaceClip} from '../../../features/panelling/seamSurfaceClip';
 import {linkedMirrorSeams} from '../../../features/panelling/panellingMirroring';
 import type {BoundaryLoop,PanellingSeam,PanelRegion} from '../../../features/panelling/panellingTypes';
 
 /** Finished construction stays visible independently of any page's editing controls. */
 export function PanellingReadOnlyOverlay({seams,mirror,colour='#141414',boundaries=[]}:{seams:PanellingSeam[];panels?:PanelRegion[];mirror:boolean;colour?:string;boundaries?:BoundaryLoop[]}){
  const clipId='saved-seams-'+useId().replace(/:/g,'');
- const boundaryPath=boundaries.map(boundary=>'M'+boundary.points.map(point=>point.x+','+point.y).join('L')+'Z').join(' ');
+ const visibleSeams=linkedMirrorSeams(seams,1024,mirror);
  return <svg viewBox="0 0 2048 2048" className="absolute inset-0 h-full w-full pointer-events-none" style={{zIndex:90}} aria-label="Saved garment seams">
-  {boundaryPath&&<defs><clipPath id={clipId}><path d={boundaryPath} fillRule="nonzero" clipRule="nonzero"/></clipPath></defs>}
-  <g clipPath={boundaryPath?`url(#${clipId})`:undefined}>{linkedMirrorSeams(seams,1024,mirror).map(seam=><SeamFinish key={seam.id} seam={seam} colour={colour}/>)}</g>
+  <defs>{visibleSeams.map((seam,index)=><clipPath key={seam.id} id={clipId+'-'+index}><path d={seamSurfaceClip(seam,boundaries)} fillRule="nonzero" clipRule="nonzero"/></clipPath>)}</defs>
+  {visibleSeams.map((seam,index)=><g key={seam.id} clipPath={boundaries.length?`url(#${clipId}-${index})`:undefined}><SeamFinish seam={seam} colour={colour}/></g>)}
  </svg>;
 }

@@ -1,0 +1,368 @@
+[
+  {
+    "name": "analyse_reference",
+    "arguments": "{\"image\": 1}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "analyse_reference",
+    "arguments": "{\"image\": 1, \"crop\": {\"x\": 0.8, \"y\": 0.373, \"width\": 0.064, \"height\": 0.055}}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "analyse_reference",
+    "arguments": "{\"image\": 1, \"crop\": {\"x\": 0.46, \"y\": 0.31, \"width\": 0.22, \"height\": 0.067}}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "set_fit",
+    "arguments": "{\"fit\": \"boxy\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "set_fabric",
+    "arguments": "{\"fabric_id\": \"waffle\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "set_garment_option",
+    "arguments": "{\"option\": \"Neck\", \"value\": \"tshirt/Neck/Crew neck (boxy)\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "set_garment_option",
+    "arguments": "{\"option\": \"Sleeve length\", \"value\": \"tshirt/Sleeve length/Long sleeve (boxy)\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "set_garment_option",
+    "arguments": "{\"option\": \"shoulder_construction\", \"value\": \"drop\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "set_garment_colour",
+    "arguments": "{\"colour\": \"#803E3E\", \"name\": \"Washed oxblood\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "edit_material_settings",
+    "arguments": "{\"texture\": 88}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "set_stitching_colour",
+    "arguments": "{\"colour\": \"#773535\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "set_wash",
+    "arguments": "{\"type\": \"vintage\", \"placement\": \"upper\", \"intensity\": 25, \"colour\": \"#955450\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "create_text",
+    "arguments": "{\"text\": \"74\", \"name\": \"Worn varsity 74\", \"font\": \"Graduate\", \"colour\": \"#F2E1DF\", \"weight\": \"bold\", \"height_cm\": 26, \"x\": 399, \"y\": 340, \"side\": \"front\"}",
+    "result": {
+      "data": {
+        "id": "ai-77bcd0a6"
+      }
+    }
+  },
+  {
+    "name": "create_text",
+    "arguments": "{\"text\": \"1974\", \"name\": \"Gold pixel year\", \"font\": \"Jersey 10\", \"colour\": \"#E8C84A\", \"height_cm\": 7, \"x\": 477, \"y\": 214, \"side\": \"front\"}",
+    "result": {
+      "data": {
+        "id": "ai-12e3d7d7"
+      }
+    }
+  },
+  {
+    "name": "analyse_reference",
+    "arguments": "{\"image\": 1, \"crop\": {\"x\": 0.848, \"y\": 0.386, \"width\": 0.025, \"height\": 0.035}}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "set_part_colour",
+    "arguments": "{\"part\": \"neck\", \"colour\": \"#C69E3B\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "set_part_colour",
+    "arguments": "{\"part\": \"innerBackNeck\", \"colour\": \"#A37530\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "apply_effect",
+    "arguments": "{\"id\": \"ai-77bcd0a6\", \"effect\": \"distressed\", \"amount\": 87}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "apply_effect",
+    "arguments": "{\"id\": \"ai-12e3d7d7\", \"effect\": \"distressed\", \"amount\": 26}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "edit_hem_edge_wear",
+    "arguments": "{\"region\": \"bodyHem\", \"mode\": \"paint\", \"marks\": [{\"at\": 0.14, \"radius\": 0.065, \"depth\": 0.18, \"fray\": 58, \"seed\": 51}, {\"at\": 0.31, \"radius\": 0.09, \"depth\": 0.24, \"fray\": 67, \"seed\": 62}, {\"at\": 0.47, \"radius\": 0.05, \"depth\": 0.15, \"fray\": 57, \"seed\": 74}, {\"at\": 0.72, \"radius\": 0.09, \"depth\": 0.22, \"fray\": 62, \"seed\": 85}, {\"at\": 0.92, \"radius\": 0.05, \"depth\": 0.18, \"fray\": 68, \"seed\": 58}]}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "edit_hem_edge_wear",
+    "arguments": "{\"region\": \"sleeveHemLeft\", \"mode\": \"paint\", \"marks\": [{\"at\": 0.24, \"radius\": 0.12, \"depth\": 0.33, \"fray\": 63, \"seed\": 20}, {\"at\": 0.48, \"radius\": 0.08, \"depth\": 0.46, \"fray\": 75, \"seed\": 21}, {\"at\": 0.79, \"radius\": 0.13, \"depth\": 0.26, \"fray\": 55, \"seed\": 22}]}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "edit_hem_edge_wear",
+    "arguments": "{\"region\": \"sleeveHemRight\", \"mode\": \"paint\", \"marks\": [{\"at\": 0.23, \"radius\": 0.1, \"depth\": 0.26, \"fray\": 62, \"seed\": 31}, {\"at\": 0.51, \"radius\": 0.13, \"depth\": 0.49, \"fray\": 71, \"seed\": 32}, {\"at\": 0.77, \"radius\": 0.07, \"depth\": 0.21, \"fray\": 64, \"seed\": 33}]}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "analyse_reference",
+    "arguments": "{\"image\": 1, \"crop\": {\"x\": 0.851, \"y\": 0.397, \"width\": 0.02, \"height\": 0.02}}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "view_design",
+    "arguments": "{\"side\":\"front\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "transform_objects",
+    "arguments": "{\"ids\": [\"ai-77bcd0a6\"], \"x\": 360, \"y\": 226, \"scale\": 0.49}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "transform_objects",
+    "arguments": "{\"ids\": [\"ai-12e3d7d7\"], \"x\": 390, \"y\": 166, \"scale\": 0.54}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "apply_effect",
+    "arguments": "{\"id\": \"ai-77bcd0a6\", \"effect\": \"grain\", \"amount\": 51}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "get_detail_geometry",
+    "arguments": "{}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "add_spec_note",
+    "arguments": "{\"section\": \"sleeves\", \"text\": \"Viewer-left sleeve shows three interrupted rows of dark angular lettering, partly wrapped out of sight. Full text is not legible; do not reconstruct or print guessed words. Viewer-right sleeve shows only part of a light field and red round mark; do not infer its hidden continuation.\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "view_design",
+    "arguments": "{\"side\":\"front\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "transform_objects",
+    "arguments": "{\"ids\": [\"ai-12e3d7d7\"], \"dx\": 8, \"dy\": 26}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "update_object",
+    "arguments": "{\"id\": \"ai-12e3d7d7\", \"weight\": \"bold\", \"font\": \"Black Ops One\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "apply_effect",
+    "arguments": "{\"id\": \"ai-77bcd0a6\", \"effect\": \"distressed\", \"amount\": 68}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "create_shape",
+    "arguments": "{\"shape\": \"rect\", \"x\": 531, \"y\": 221, \"width\": 40, \"height\": 32, \"fill\": \"#F2E1DF\", \"stroke_width\": 0, \"name\": \"Sleeve print \u00c2\u00b7 light field\"}",
+    "result": {
+      "data": {
+        "id": "ai-b2c3ac73"
+      }
+    }
+  },
+  {
+    "name": "create_shape",
+    "arguments": "{\"shape\": \"ellipse\", \"x\": 551, \"y\": 221, \"width\": 27, \"height\": 27, \"fill\": \"#933D3A\", \"stroke_width\": 0, \"name\": \"Sleeve print \u00c2\u00b7 partial red disc\"}",
+    "result": {
+      "data": {
+        "id": "ai-5ed64fe2"
+      }
+    }
+  },
+  {
+    "name": "create_text",
+    "arguments": "{\"text\": \"UR.\", \"font\": \"Jersey 10\", \"colour\": \"#180101\", \"font_size\": 19, \"x\": 204, \"y\": 223, \"rotation\": 10, \"name\": \"Upper sleeve \u00c2\u00b7 visible fragment\"}",
+    "result": {
+      "data": {
+        "id": "ai-bba1667a"
+      }
+    }
+  },
+  {
+    "name": "create_text",
+    "arguments": "{\"text\": \"TMENT\", \"font\": \"Jersey 10\", \"colour\": \"#180101\", \"font_size\": 13, \"x\": 201, \"y\": 287, \"rotation\": 5, \"name\": \"Lower sleeve \u00c2\u00b7 visible fragment\"}",
+    "result": {
+      "data": {
+        "id": "ai-17d7c2ba"
+      }
+    }
+  },
+  {
+    "name": "create_shape",
+    "arguments": "{\"shape\": \"rect\", \"x\": 180, \"y\": 255, \"width\": 3, \"height\": 4, \"fill\": \"#180101\", \"stroke_width\": 0, \"name\": \"Middle sleeve \u00c2\u00b7 surviving ink fragment\"}",
+    "result": {
+      "data": {
+        "id": "ai-753c54b5"
+      }
+    }
+  },
+  {
+    "name": "add_distress",
+    "arguments": "{\"kind\": \"holes\", \"side\": \"front\", \"fray\": 68, \"roughness\": 81, \"marks\": [{\"x\": 283, \"y\": 127, \"size_cm\": 0.55, \"rotation\": -23}, {\"x\": 289, \"y\": 125, \"size_cm\": 0.65, \"rotation\": -13}, {\"x\": 209, \"y\": 150, \"size_cm\": 0.95, \"rotation\": -36}, {\"x\": 452, \"y\": 201, \"size_cm\": 0.65, \"rotation\": -16}, {\"x\": 458, \"y\": 198, \"size_cm\": 0.72, \"rotation\": 11}, {\"x\": 266, \"y\": 305, \"size_cm\": 0.62, \"rotation\": 28}, {\"x\": 273, \"y\": 302, \"size_cm\": 0.63, \"rotation\": -31}, {\"x\": 488, \"y\": 258, \"size_cm\": 0.96, \"rotation\": -30}, {\"x\": 181, \"y\": 314, \"size_cm\": 0.62, \"rotation\": -47}, {\"x\": 454, \"y\": 444, \"size_cm\": 0.69, \"rotation\": 11}, {\"x\": 463, \"y\": 447, \"size_cm\": 0.65, \"rotation\": -8}, {\"x\": 179, \"y\": 482, \"size_cm\": 0.75, \"rotation\": 8}, {\"x\": 538, \"y\": 479, \"size_cm\": 0.8, \"rotation\": -15}]}",
+    "result": {
+      "data": {
+        "ids": [
+          "ai-bf4ddea0",
+          "ai-1ba05940",
+          "ai-f4cd84cf",
+          "ai-ddc651c0",
+          "ai-58e697cf",
+          "ai-1ae1ea2c",
+          "ai-c9218823",
+          "ai-c6c01882",
+          "ai-bcb3d1be",
+          "ai-0eec5362",
+          "ai-8ba61e8d",
+          "ai-e50a0765",
+          "ai-337c5a86"
+        ]
+      }
+    }
+  },
+  {
+    "name": "edit_fit_dimensions",
+    "arguments": "{\"body_crop_percent\": 9}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "view_design",
+    "arguments": "{\"side\":\"front\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "transform_objects",
+    "arguments": "{\"ids\": [\"ai-5ed64fe2\"], \"x\": 541, \"y\": 221, \"width\": 15, \"height\": 24}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "apply_effect",
+    "arguments": "{\"id\": \"ai-b2c3ac73\", \"effect\": \"distressed\", \"amount\": 57}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "apply_effect",
+    "arguments": "{\"id\": \"ai-12e3d7d7\", \"effect\": \"pixelated\", \"amount\": 42}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "add_distress",
+    "arguments": "{\"kind\": \"holes\", \"roughness\": 77, \"fray\": 38, \"side\": \"front\", \"marks\": [{\"x\": 304, \"y\": 68, \"size_cm\": 0.5, \"rotation\": 43}, {\"x\": 412, \"y\": 70, \"size_cm\": 0.55, \"rotation\": -61}, {\"x\": 329, \"y\": 110, \"size_cm\": 0.42, \"rotation\": 18}, {\"x\": 385, \"y\": 112, \"size_cm\": 0.42, \"rotation\": -16}]}",
+    "result": {
+      "data": {
+        "ids": [
+          "ai-0ccfefeb",
+          "ai-b22020d7",
+          "ai-32dd31d4",
+          "ai-71a14684"
+        ]
+      }
+    }
+  },
+  {
+    "name": "add_spec_note",
+    "arguments": "{\"section\": \"fading\", \"text\": \"Front visual reference: the white 74 loses ink along individual waffle ridges. Native ink wear and knit texture approximate this separately, rather than registering each fleck to a knit cell. Gold year uses approximate block numerals; exact glyphs, fabric drape and loose fibre paths are not reproduced.\"}",
+    "result": {
+      "data": {}
+    }
+  },
+  {
+    "name": "view_design",
+    "arguments": "{\"side\":\"front\"}",
+    "result": {
+      "data": {}
+    }
+  }
+]

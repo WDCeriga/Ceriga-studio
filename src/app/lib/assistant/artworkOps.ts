@@ -5,10 +5,10 @@ import { DEFAULT_PRINT_METHOD, PRINT_METHODS } from '../../components/builder/Pr
 import { SHAPE_ASSETS, PATTERN_ASSETS } from '../../components/builder/printsStudio/studioAssets';
 import { studioShapeDefaults } from '../studioShapePresets';
 import { initialPatternSettings, patternAppearance, garmentPatternPlacement } from '../patternEditing';
-import { createShapeEffect, createTextEffect, SHAPE_EFFECTS, TEXT_EFFECTS, RETIRED_EFFECTS, type TextEffectId } from '../textEffects';
+import { createShapeEffect, createTextEffect, shapeEffectControls, textEffectControls, SHAPE_EFFECTS, TEXT_EFFECTS, RETIRED_EFFECTS, type TextEffectId } from '../textEffects';
 import { IMAGE_FILTERS, type ImageFilterId } from '../imageFilters';
 import { updateTextCurve } from '../textCurveControls';
-import { CLOTHING_FONT_NAMES } from '../displayFonts';
+import { CLOTHING_FONT_NAMES,CLOTHING_FONTS } from '../displayFonts';
 
 /**
  * Ceriga AI artwork operations: pure functions over the Artwork document, building the same objects
@@ -16,6 +16,7 @@ import { CLOTHING_FONT_NAMES } from '../displayFonts';
  * No React, no DOM: the adapter decides where the result is written.
  */
 export type ArtworkScene = {
+  parts?:Record<string,{x:number;y:number;width:number;height:number}>;
   side: 'front' | 'back';
   /** Printable area in artwork units. */
   area: { x: number; y: number; width: number; height: number };
@@ -32,6 +33,8 @@ export class ArtworkOpError extends Error {}
 
 export const ARTWORK_PRINT_METHODS=PRINT_METHODS;
 export const ARTWORK_FONTS = ['Inter', 'Montserrat', 'Poppins', ...CLOTHING_FONT_NAMES];
+export const ARTWORK_FONT_VARIANTS=CLOTHING_FONTS.map(font=>({font:font.family,category:font.category,weights:[font.weight>=600?'bold':'normal'],note:'Use the supplied face; simulated bold cannot be outlined faithfully.'}));
+function validateNativeWeight(family:string|undefined,weight:string|undefined){const font=CLOTHING_FONTS.find(font=>font.family===family);if(font&&weight==='bold'&&font.weight<600)throw new ArtworkOpError(`${family} has a regular face only. Use weight normal to keep its actual editable glyphs.`);}
 export const ARTWORK_SHAPES = SHAPE_ASSETS.filter(shape => shape.id !== 'custom-polygon').map(shape => shape.id);
 export const ARTWORK_PATTERNS = PATTERN_ASSETS.filter(pattern => pattern.id !== 'custom').map(pattern => pattern.id);
 export const ARTWORK_TEXT_EFFECTS = TEXT_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
@@ -64,6 +67,7 @@ export function artworkSummary(elements: DesignElement[], scene: ArtworkScene, f
   const shown = elements.filter(element => visibleOnSide(element, scene));
   return shown.slice(-60).map(element => ({
     id: element.id, type: element.type, name: element.layerName,
+    ...(element.garmentAnchorPart?{part_anchor:element.garmentAnchorPart,clip_to_part:element.garmentClipPart??null}:{}),
     ...(element.type === 'text' ? { text: element.content.slice(0, 120), font: element.fontFamily, weight: element.fontWeight, cap_height_cm: round((element.fontSize ?? 30) * CAP / scene.unitsPerCm), colour: element.color, curve: element.textCurveAmount ? (element.textCurveDirection === 'down' ? -1 : 1) * element.textCurveAmount : undefined } : {}),
     ...(element.type === 'shape' ? { shape: element.content, fill: element.shapeFilled ? element.shapeFillColor : undefined, stroke: element.borderWidth ? element.shapeStrokeColor : undefined } : {}),
     ...(element.type === 'pattern' ? { pattern: element.content, target: element.patternTarget, coverage:element.patternCoverage, colours:element.patternColors??[element.color], repeat_cm:element.patternTileCm, sett:element.patternSett, repeat_rotation:element.patternRotation, print_method:element.printMethod } : {}),
@@ -99,6 +103,7 @@ function fitTextBox(element: DesignElement): DesignElement {
 export function createText(elements: DesignElement[], scene: ArtworkScene, args: { text: string; font?: string; height_cm?: number; font_size?: number; colour?: string; x?: number; y?: number; weight?: 'normal' | 'bold'; align?: 'left' | 'center' | 'right'; letter_spacing?: number; curve?: number; rotation?: number; outline?: boolean; name?: string; side?: 'front' | 'back' }): ArtworkResult {
   const text = args.text.trim();
   if (!text) throw new ArtworkOpError('Text cannot be empty.');
+  validateNativeWeight(args.font,args.weight);
   const fontSize = args.height_cm ? args.height_cm * scene.unitsPerCm / CAP : args.font_size ?? Math.min(scene.area.width / Math.max(4, text.length) * 1.4, 4 * scene.unitsPerCm / CAP);
   const at = centre(scene), colour = args.colour ?? scene.ink;
   let next: DesignElement = {
@@ -180,6 +185,7 @@ export function updateObject(elements: DesignElement[], scene: ArtworkScene, arg
   if (element.type !== 'text' && textOnly.length) throw new ArtworkOpError(`${textOnly.join(', ')} only apply to text; ${args.id} is a ${element.type}.`);
   if (args.text !== undefined) { if (!args.text.trim()) throw new ArtworkOpError('Text cannot be empty.'); next.content = args.text; }
   if (args.font) next.fontFamily = fontOf(args.font);
+  if(args.font!==undefined||args.weight!==undefined)validateNativeWeight(next.fontFamily,args.weight??next.fontWeight);
   if (args.height_cm) next.fontSize = round(args.height_cm * scene.unitsPerCm / CAP);
   else if (args.font_size) next.fontSize = args.font_size;
   if (args.weight) next.fontWeight = args.weight;
@@ -219,7 +225,7 @@ export function transformObjects(elements: DesignElement[], args: { ids: string[
     if (args.height && !args.width) width = args.height / ratio;
     const scaleText = element.type === 'text' ? width / Math.max(1, element.width) : 1;
     return { ...element, x: args.x ?? element.x + (args.dx ?? 0), y: args.y ?? element.y + (args.dy ?? 0), width, height,
-      ...(element.type === 'text' && scaleText !== 1 ? { fontSize: round((element.fontSize ?? 30) * scaleText) } : {}),
+      ...(element.type === 'text' && (width!==element.width||height!==element.height) ? {autoWidth:false,autoHeight:false,fontSize:round((element.fontSize??30)*scaleText),textScaleY:(element.textScaleY??100)*(height/Math.max(1,element.height))/scaleText} : {}),
       rotation: args.rotation ?? element.rotation + (args.rotate_by ?? 0) };
   });
   return { elements: next, summary: `Moved or resized ${ids.size} object${ids.size === 1 ? '' : 's'}` };
@@ -263,7 +269,7 @@ export function arrangeLayer(elements: DesignElement[], args: { id: string; to: 
   return { elements: [...rest.slice(0, position), { ...element, layerOrderExplicit: true }, ...rest.slice(position)], summary: `Moved ${describe(element)} ${args.to === 'front' || args.to === 'back' ? `to the ${args.to}` : args.to}` };
 }
 
-export function applyEffect(elements: DesignElement[], args: { id: string; effect: string; amount?: number; remove?: boolean }): ArtworkResult {
+export function applyEffect(elements: DesignElement[], args: { id: string; effect: string; amount?: number; settings?:Record<string,number>; remove?: boolean }): ArtworkResult {
   const element = find(elements, args.id);
   if(element.locked)throw new ArtworkOpError('Unlock this object first.');
   if (element.type !== 'text' && element.type !== 'shape') throw new ArtworkOpError(`Effects apply to text and shapes. For images use apply_image_filter.`);
@@ -272,9 +278,14 @@ export function applyEffect(elements: DesignElement[], args: { id: string; effec
   const key = element.type === 'text' ? 'textEffects' : 'shapeEffects';
   const current = element[key] ?? [];
   if (args.remove) return { elements: replace(elements, { ...element, [key]: current.filter(effect => effect.type !== args.effect) }), summary: `Removed ${args.effect} from ${describe(element)}` };
-  const base = element.type === 'text' ? createTextEffect(args.effect as TextEffectId) : createShapeEffect(args.effect as TextEffectId);
+  const base = current.find(effect=>effect.type===args.effect)??(element.type === 'text' ? createTextEffect(args.effect as TextEffectId) : createShapeEffect(args.effect as TextEffectId));
+  const controls=element.type==='text'?textEffectControls(args.effect as TextEffectId):shapeEffectControls(args.effect as TextEffectId);
+  for(const [key,value]of Object.entries(args.settings??{})){
+    const control=controls.find(control=>control.key===key);
+    if(!control||control.type!=='range'||!Number.isFinite(value)||value<control.min||value>control.max)throw new ArtworkOpError(`Invalid ${args.effect} control ${key}. Read the native effect controls first.`);
+  }
   const amount = args.amount;
-  const effect = amount === undefined ? base : { ...base, intensity: amount, settings: 'amount' in base.settings ? { ...base.settings, amount } : base.settings };
+  const effect = {...base,...(amount===undefined?{}:{intensity:amount}),settings:{...base.settings,...args.settings,...(amount!==undefined&&'amount' in base.settings?{amount}:{})}};
   return { elements: replace(elements, { ...element, [key]: [...current.filter(item => item.type !== args.effect), effect] }), summary: `Applied ${args.effect} to ${describe(element)}` };
 }
 
@@ -299,7 +310,7 @@ export function placeImage(elements: DesignElement[], scene: ArtworkScene, args:
 }
 
 /** Holes, abrasion or rips on the garment: the Artwork page's Wear tools, each mark its own editable object. */
-export function addDistress(elements: DesignElement[], scene: ArtworkScene, args: { kind: 'holes' | 'abrasion' | 'rips'; marks: { x: number; y: number; size_cm?: number; rotation?: number }[]; roughness?: number; fray?: number; side?: 'front' | 'back' }): ArtworkResult {
+export function addDistress(elements: DesignElement[], scene: ArtworkScene, args: { kind: 'holes' | 'abrasion' | 'rips'; marks: { x: number; y: number; size_cm?: number; width?:number;height?:number; rotation?: number }[]; roughness?: number; fray?: number; side?: 'front' | 'back' }): ArtworkResult {
   if (!['holes', 'abrasion', 'rips'].includes(args.kind)) throw new ArtworkOpError('Wear can be holes, abrasion or rips.');
   if (!args.marks?.length) throw new ArtworkOpError('Give at least one position.');
   const base = args.kind === 'rips' ? { width: 120, height: 26 } : args.kind === 'holes' ? { width: 36, height: 30 } : { width: 90, height: 60 };
@@ -307,7 +318,7 @@ export function addDistress(elements: DesignElement[], scene: ArtworkScene, args
     const scale = mark.size_cm ? mark.size_cm * scene.unitsPerCm / base.width : 1;
     return {
       id: newId(), type: 'distress', content: args.kind, layerName: `${args.kind === 'holes' ? 'Hole' : args.kind === 'rips' ? 'Rip' : 'Abrasion'} ${index + 1}`,
-      x: mark.x, y: mark.y, width: round(base.width * scale), height: round(base.height * scale), rotation: mark.rotation ?? 0,
+      x: mark.x, y: mark.y, width: round(mark.width??base.width * scale), height: round(mark.height??base.height * scale), rotation: mark.rotation ?? 0,
       color: scene.ink, borderWidth: 0, opacity: 100, locked: false, aspectLocked: false, side: onSide(scene, args.side),
       wearDetail: { roughness: args.roughness ?? 65, fray: args.fray ?? 55, seed: 100 + Math.floor(Math.random() * 900) },
     };
@@ -377,10 +388,12 @@ export function updatePattern(elements: DesignElement[], scene: ArtworkScene, ar
 }
 
 /** The manual garment placement presets; retains the native object's identity. */
-export function placeArtwork(elements:DesignElement[],scene:ArtworkScene,args:{id:string;placement:PlacementId}):ArtworkResult{
+export function placeArtwork(elements:DesignElement[],scene:ArtworkScene,args:{id:string;placement?:PlacementId;part?:string;x_fraction?:number;y_fraction?:number;width_fraction?:number;height_fraction?:number;rotation?:number;clip_to_part?:boolean}):ArtworkResult{
  if(!scene.sided)throw new ArtworkOpError('Garment placement presets need a garment.');
  const element=find(elements,args.id);if(element.locked)throw new ArtworkOpError('Unlock this object first.');
+ if(args.part){const part=scene.parts?.[args.part];if(!part)throw new ArtworkOpError('Read the current garment artwork view first. This part has no current artwork frame.');const width=args.width_fraction!==undefined?part.width*args.width_fraction:element.width,height=args.height_fraction!==undefined?part.height*args.height_fraction:width*element.height/Math.max(1,element.width);const patch={x:part.x+part.width*(args.x_fraction??.5),y:part.y+part.height*(args.y_fraction??.5),width,height,rotation:args.rotation??element.rotation};const result=transformObjects(elements,{ids:[args.id],...patch});return {...result,elements:result.elements.map(row=>row.id===args.id?{...row,garmentAnchorPart:args.part,garmentClipPart:args.clip_to_part===false?undefined:args.part,garmentAllowEdgeWrap:true}:row),selectedId:args.id,summary:`Placed editable artwork relative to ${args.part}`,data:{id:args.id,part:args.part,...patch}};}
+ if(!args.placement)throw new ArtworkOpError('Choose a placement preset or a real garment part.');
  if(!garmentPlacements(scene.side).some(p=>p.id===args.placement))throw new ArtworkOpError('Switch to the matching garment side first.');
  const patch=placeOnGarment(element,args.placement,scene.area,scene.unitsPerCm);
- return {elements:replace(elements,{...element,...patch,side:scene.side}),selectedId:element.id,summary:`Applied the native ${args.placement} placement`,data:{id:element.id,...patch,preset:true}};
+ return {elements:replace(elements,{...element,...patch,garmentAnchorPart:scene.parts?.base?'base':undefined,garmentAllowEdgeWrap:false,garmentClipPart:undefined,side:scene.side}),selectedId:element.id,summary:`Applied the native ${args.placement} placement`,data:{id:element.id,...patch,preset:true}};
 }

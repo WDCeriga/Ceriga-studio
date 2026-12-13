@@ -1,4 +1,4 @@
-import {withHemEdgeWear} from '../../data/hemEdgeWear';
+import {withHemEdgeWear,hemWearColour} from '../../data/hemEdgeWear';
 import { memo } from 'react';
 import { samePreviewProps, useStableHandlers } from './artwork-engine/state/stablePreviewProps';
 import {TANK_PRESET} from '../../data/tankTop';
@@ -12,6 +12,7 @@ import { flattenPathContours } from '../../features/panelling/panellingGeometry'
 import svgpath from 'svgpath';
 import {withDistressedHem} from '../../data/distressedHem';
 import {withTorsoCrop} from '../../data/torsoCrop';
+import {withVisualGarmentWidth} from '../../data/visualGarmentWidth';
 import {withRoundedShoulderCaps} from '../../data/tshirtShoulderGeometry';
 import {refreshCroppedTshirtHem,refreshRawTshirtCuffs,registerTshirtBottomHem,withTshirtCasing} from '../../data/tshirtLiveHems';
 import {withoutBodyHemFoldInk} from '../../data/tshirtHemInk';
@@ -502,13 +503,21 @@ function InlineSvg({
     [raw,source, fill, fabricColor, linework, regions, id, edgeSealWidth, fabric, interior, textureIntensity, fabricScanRevision],
   );
   const paintedMarkup = useMemo(() => {
-    const painted = technical && !raw.includes('data-hem-fray')
+    let painted = technical && !raw.includes('data-hem-fray')
       ? normalizeTechnicalSvg(markup, 1, linework ? 'outline' : 'construction', linework) : markup;
+    // Torn knit is dyed fabric, even when its source hem was a construction layer.
+    // Reapply its parent fabric colour after linework normalization, never black ink.
+    if(painted.includes('data-hem-loose-knit')||painted.includes('data-hem-edge-fibres')){
+      const doc=new DOMParser().parseFromString(painted,'image/svg+xml');
+      for(const path of doc.querySelectorAll<SVGElement>('[data-hem-loose-knit]')){path.setAttribute('fill',fabricColor??fill);path.style.fill=fabricColor??fill;}
+      for(const path of doc.querySelectorAll<SVGElement>('[data-hem-edge-fibres] path')){path.setAttribute('stroke',fabricColor??fill);path.style.stroke=fabricColor??fill;}
+      painted=new XMLSerializer().serializeToString(doc.documentElement);
+    }
     if (!paintMask) return painted;
     const maskId = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + paintMask + '</svg>', 'image/svg+xml').querySelector('mask')?.id;
     return maskId ? painted.replace(/(<svg[^>]*>)/, '$1' + paintMask + '<g mask="url(#' + maskId + ')">')
       .replace(/<\/svg>\s*$/, '</g></svg>') : painted;
-  }, [technical, raw, markup, linework, paintMask]);
+  }, [technical, raw, markup, linework, paintMask,fabricColor,fill]);
 
   return (
     <div
@@ -805,7 +814,7 @@ function PreviewLayer({
           interior={interior}
           textureIntensity={textureIntensity}
           fill={['outline', 'hoodFaceOutline', 'hoodFaceSeams'].includes(layer.id) ? '#141414' : fill}
-          fabricColor={bodyColor}
+          fabricColor={/^edgeWear(?:Fray|Knit)-/.test(layer.id)?hemWearColour(layer.id,partColors,bodyColor):bodyColor}
           linework={layer.id === 'outline' || layer.kind === 'detail'}
           regions={regions}
         />
@@ -1218,8 +1227,8 @@ function TshirtSvgPreviewView({
     const cleanUpperNeck=detailView==='front'&&((fit==='slim'&&neckKind==='thincrew')||
       ((fit==='regular'||fit==='oversized')&&(neckKind==='scoop'||neckKind==='polo')));
     const owned=garmentType==='tshirt'&&!rawOpening&&!customAssetState?.importedGarment&&(technical||['slim','regular','boxy','oversized'].includes(fit??''))?withGarmentOutlineOwnership(ready,cleanUpperNeck):ready;
-    return owned;
-  },[tankTop,catalogueReady,technical,garmentType,nativeTshirt,sleevePackFit,sleevePackVariant,customAssetState?.importedGarment,preparedLayers,sourceResolvedLayers,fit,neckFinish,detailView,selection,tshirtHemStyles,customAssetState?.torsoCrop,bodyColor]);
+    return !customAssetState?.importedGarment&&(garmentType==='hoodie'||nativeTshirt)?withVisualGarmentWidth(owned,customAssetState?.visualWidthPercent):owned;
+  },[tankTop,catalogueReady,technical,garmentType,nativeTshirt,sleevePackFit,sleevePackVariant,customAssetState?.importedGarment,preparedLayers,sourceResolvedLayers,fit,neckFinish,detailView,selection,tshirtHemStyles,customAssetState?.torsoCrop,customAssetState?.visualWidthPercent,bodyColor]);
   useLayoutEffect(() => {
     if (nativeTshirt) lastReadyDrawing.current = nativeLayers;
   }, [nativeTshirt, nativeLayers]);

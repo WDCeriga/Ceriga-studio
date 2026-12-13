@@ -46,7 +46,9 @@ function sourceTransform(value:string){
 export function normalizeTechnicalSvg(raw:string, garmentUnitsPerRootUnit=1, defaultRole:TechnicalRole='outline',filledInk=false, previewInk=false):string{
   const doc=new DOMParser().parseFromString(raw,'image/svg+xml'),root=doc.documentElement;
   for(const el of root.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse')){
-    if(el.closest('defs,clipPath,mask'))continue;
+    // Piping is layered, coloured cord, not a single technical ink stroke.
+    // Equalising its three widths/opacities makes the white glint cover the cord.
+    if(el.closest('defs,clipPath,mask,[data-garment-piping]'))continue;
     const inherited=(name:string)=>{for(let node:Element|null=el;node;node=node.parentElement){const value=(node as SVGElement).style?.getPropertyValue(name)||node.getAttribute(name);if(value&&value!=='inherit')return value;}return null;};
     let stroke=inherited('stroke');
     const fill=inherited('fill');

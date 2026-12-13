@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';import {build} from 'esbuild';import {createRequire} from 'node:module';import {resolve} from 'node:path';
+const outfile='node_modules/.cache/ai-eval/visual-review.cjs';
+await build({stdin:{contents:`export {compareReferenceAnalyses} from './src/app/components/assistant/referenceAnalysis';export * from './src/app/lib/assistant/visualReview';`,resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',outfile});
+const {compareReferenceAnalyses,referenceReviewReply,updateVisualReview}=createRequire(import.meta.url)(resolve(outfile));
+const base={colours:[],repeat_axes:[]};const reference={...base,colours:[{hex:'#F4CA24',share:.65},{hex:'#263B34',share:.25},{hex:'#1C7255',share:.10}]};
+const missing=compareReferenceAnalyses(reference,{...base,colours:[{hex:'#F4CA24',share:1}]});assert.equal(missing.status,'needs-correction');assert.equal(missing.missing_reference_colours.length,2);
+const good=compareReferenceAnalyses(reference,reference);assert.equal(good.status,'not-verified','palette coverage never certifies perceptual match');assert.equal(good.missing_reference_colours.length,0);
+const badReview=updateVisualReview(undefined,'view_design',true,{comparison:missing},false);
+assert(!referenceReviewReply('Everything matches perfectly.',badReview).includes('perfectly'));assert(referenceReviewReply('Everything matches perfectly.',badReview).includes('cannot call this a reference match'));
+const clear=updateVisualReview(undefined,'view_design',true,{comparison:good},false);assert.equal(updateVisualReview(clear,'get_design_state',true,{},false),clear);
+assert.equal(updateVisualReview(clear,'set_part_colour',true,{},true),undefined,'edits invalidate earlier inspection');
+assert.match(referenceReviewReply('Perfect.',undefined),/unverified/);
+assert.equal(updateVisualReview(badReview,'set_part_colour',false,{},true),badReview,'failed edits do not erase unresolved evidence');
+console.log('PASS missing green detection, no automatic match certificate, false success blocked and later edits invalidate inspection.');
