@@ -6,6 +6,7 @@ type Box={x:number;y:number;width:number;height:number};
 type Surface={box:Box;focus:Box;mask?:string;clip?:string;path?:string};
 type Cue={id:string;target:EditTarget;before?:Box;finished?:number};
 type Paint=Cue&{surface:Surface};
+const APPLIED_CUE_MS=3000;
 const visible=(r:DOMRect)=>r.width>1&&r.height>1&&r.right>0&&r.bottom>40&&r.left<innerWidth&&r.top<innerHeight;
 function surfaceFor(target:EditTarget):Surface|null{
  const selectors=[...target.objects.flatMap(id=>[`[data-print-id="${CSS.escape(id)}"]`,`[data-detail-id="${CSS.escape(id)}"]`,`[data-seam-id="${CSS.escape(id)}"]`]),...target.parts.flatMap(id=>[`[data-semantic-panel-fill="${CSS.escape(id)}"]`,`[data-layer-id="${CSS.escape(id)}"]`])];
@@ -28,13 +29,13 @@ export function GarmentEditFeedback({busy,phase,actions,waiting}:{busy:boolean;p
  const [paints,setPaints]=useState<Paint[]>([]),[reduced,setReduced]=useState(false);
  useEffect(()=>{const media=matchMedia('(prefers-reduced-motion: reduce)'),change=()=>setReduced(media.matches);change();media.addEventListener('change',change);return()=>media.removeEventListener('change',change)},[]);
  useEffect(()=>{
-  if(!busy||waiting){setPaints([]);return;}
+  if(waiting){setPaints([]);return;}
   const cues=new Map<string,Cue>();
-  const update=()=>{const now=performance.now();for(const [id,cue]of cues)if(cue.finished&&now-cue.finished>1100)cues.delete(id);setPaints([...cues.values()].slice(-2).flatMap(cue=>{const surface=surfaceFor(cue.target);return surface?[{...cue,surface}]:[]}));};
+  const update=()=>{const now=performance.now();for(const [id,cue]of cues)if(cue.finished&&now-cue.finished>APPLIED_CUE_MS)cues.delete(id);setPaints([...cues.values()].slice(-2).flatMap(cue=>{const surface=surfaceFor(cue.target);return surface?[{...cue,surface}]:[]}));};
   const receive=(event:Event)=>{const e=(event as CustomEvent<CanvasEditEvent>).detail;if(e.stage==='start'&&e.target){const surface=surfaceFor(e.target);cues.set(e.id,{id:e.id,target:e.target,before:surface?.focus});}else if(e.stage==='cancel')cues.delete(e.id);else{const cue=cues.get(e.id);if(cue){cue.finished=performance.now();if(e.created?.length)cue.target={...cue.target,objects:e.created};}}update();};
   window.addEventListener(CANVAS_EDIT_EVENT,receive);const timer=window.setInterval(update,120);return()=>{window.removeEventListener(CANVAS_EDIT_EVENT,receive);clearInterval(timer);};
- },[busy,waiting]);
- if(!busy||waiting||!paints.length)return null;
+ },[waiting]);
+ if(waiting||!paints.length)return null;
  const label=[...actions].reverse().find(a=>a.status==='running')?.label||phase||'Updating the garment';
  return createPortal(<div className="cai-garment-feedback" data-ai-edit-feedback style={{pointerEvents:'none'}} aria-hidden="true">{paints.map(cue=>{
   const {box,focus,mask,clip,path}=cue.surface,before=cue.before;
@@ -42,7 +43,7 @@ export function GarmentEditFeedback({busy,phase,actions,waiting}:{busy:boolean;p
   const to={x:focus.x+focus.width*(cue.target.mode==='move'?.5:.65),y:focus.y+focus.height*(cue.target.mode==='move'?.5:.7)},motion=path||`M${from.x},${from.y} Q${(from.x+to.x)/2},${from.y} ${to.x},${to.y}`;
   return <div key={cue.id} data-edit-mode={cue.target.mode} data-edit-target={[...cue.target.parts,...cue.target.objects].join(',')} data-edit-phase={cue.finished?'applied':'editing'}>
    {mask?<div className="cai-garment-surface" style={{left:box.x,top:box.y,width:box.width,height:box.height,clipPath:clip}}><div className="cai-garment-sweep" style={{maskImage:mask,WebkitMaskImage:mask,maskMode:'alpha'}}/></div>:<div className="cai-artwork-focus" style={{left:focus.x-4,top:focus.y-4,width:focus.width+8,height:focus.height+8}}/>}
-   {!reduced&&<svg className="cai-design-gesture" width="100%" height="100%"><path className="cai-design-trail" d={motion} pathLength="1"/><g className="cai-design-cursor"><animateMotion key={cue.id+Boolean(cue.finished)} dur=".85s" fill="freeze" path={motion}/><circle r="10" fill="white" fillOpacity=".9"/><path d={cue.target.mode==='move'?'M-3 -5L5 1L1 2L0 6Z':'M-4 4L-2 0L3 -5L6 -2L1 3Z'} fill="#48776c" stroke="white" strokeWidth="1"/></g></svg>}
+   {!reduced&&<svg className="cai-design-gesture" width="100%" height="100%"><path className="cai-design-trail" d={motion} pathLength="1"/><g className="cai-design-cursor"><animateMotion key={cue.id+Boolean(cue.finished)} dur="1.6s" fill="freeze" path={motion}/><circle r="10" fill="white" fillOpacity=".9"/><path d={cue.target.mode==='move'?'M-3 -5L5 1L1 2L0 6Z':'M-4 4L-2 0L3 -5L6 -2L1 3Z'} fill="#48776c" stroke="white" strokeWidth="1"/></g></svg>}
   </div>;
  })}<span className="cai-feedback-label">{label}</span></div>,document.body);
 }
