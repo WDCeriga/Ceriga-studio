@@ -19,13 +19,31 @@ type View = 'front' | 'back';
 const named = (hex?: string) => (hex ? `${screenColourName(hex) || 'custom colour'} ${hex.toUpperCase()}` : '');
 const fabricText = (id?: string) => {
   const f = FABRIC_LIBRARY.find((x) => x.id === id);
-  return f ? `${f.name} (${f.composition}, ${f.gsm} GSM, ${f.drape.toLowerCase()} drape, ${f.thickness.toLowerCase()} weight, ${f.structure.toLowerCase()})` : '';
+  return f ? `${f.name} (${f.composition}, ${f.gsm} GSM, ${f.drape.toLowerCase()} drape, ${f.thickness.toLowerCase()} weight, ${f.structure.toLowerCase()}; real look: ${REAL_LOOK[f.textureType] ?? 'true to the fabric type'})` : '';
+};
+/** How each fabric really looks at true scale, so the photo is not copied from the schematic mockup texture. */
+const REAL_LOOK: Record<string, string> = {
+  jersey: 'smooth flat knit face, individual stitches barely visible (about 0.5 mm)',
+  interlock: 'very smooth dense face, stitches invisible from a distance',
+  terry: 'smooth knit face outside, small loops on the inside',
+  loopback: 'smooth face outside, loop-back texture visible on the inside and hood lining',
+  fleece: 'smooth face outside, soft brushed fluffy inside, thick and structured',
+  'brushed-fleece': 'soft peached, slightly fuzzy surface, matte',
+  'rib-1x1': 'fine vertical ribs about 1.5 mm apart',
+  'rib-2x2': 'clearly visible vertical ribs about 3 mm apart',
+  waffle: 'bold three-dimensional square waffle grid: recessed cells about 5 to 6 mm across, roughly 100 cells across a 60 cm chest, clearly visible from a full-garment photo with light and shadow in every cell',
+  pique: 'small honeycomb texture about 2 mm, matte',
+  twill: 'fine diagonal twill lines about 1 mm apart',
+  denim: 'diagonal twill with slubby yarn and indigo/white colour variation',
+  taslan: 'matte nylon with a slight crisp crinkle',
+  mesh: 'open holes about 2 mm, see-through',
 };
 const cm = (v: number, perCm?: number) => (perCm ? `${(v / perCm).toFixed(1)} cm` : '');
 
 /** Everything about the garment that a picture of the mockup cannot fully show, in plain production language. */
 export function buildRealViewBrief(host: Host, view: View): string {
   const g = host.garment, lines: string[] = [];
+  lines.push('Fabric texture in the reference drawing is schematic and not to scale; use the real look described here.');
   lines.push(`Garment: ${g.type}${g.fit ? `, ${g.fit} fit` : ''}.`);
   const choices = g.options.map((o) => `${o.label}: ${o.choices.find((c) => c.id === o.current)?.label ?? o.current}`).filter((t) => !/: $/.test(t));
   if (choices.length) lines.push(`Construction: ${choices.join('; ')}.`);
@@ -39,8 +57,9 @@ export function buildRealViewBrief(host: Host, view: View): string {
   if (fabricParts.length) lines.push(`Other fabrics: ${fabricParts.join('; ')}.`);
 
   lines.push(`Main colour: ${named(g.primary)}.`);
-  const partColours = Object.entries(g.partColours).filter(([, hex]) => hex && hex.toUpperCase() !== g.primary?.toUpperCase()).map(([part, hex]) => `${byLabel.get(part) ?? part} ${named(hex)}`);
-  if (partColours.length) lines.push(`Part colours: ${partColours.join('; ')}.`);
+  // Every part, including ones in the main colour: otherwise e.g. navy cuffs on cream sleeves get painted cream.
+  const everyPart = g.parts.map((p) => `${p.label} ${named(g.partColours[p.id] || g.primary)}${!g.fabricAssignments[p.id] && /cuff|rib|waistband|hem band|collar band/i.test(p.label) ? ' (rib knit)' : ''}`);
+  if (everyPart.length) lines.push(`Colour of every part (each one exactly): ${everyPart.join('; ')}.`);
   if (g.stitching) lines.push(`Stitching thread: ${named(g.stitching)}.`);
 
   const w = g.wash;
@@ -71,11 +90,13 @@ export function buildRealViewBrief(host: Host, view: View): string {
 /** Fingerprint of everything that changes how this side looks. */
 export async function realViewKey(host: Host, view: View, brief: string): Promise<string> {
   const side = host.artwork.read().elements.filter((e) => (e.side ?? 'front') === view);
-  const data = new TextEncoder().encode(brief + '\u0000' + JSON.stringify(side));
+  const data = new TextEncoder().encode(REAL_VIEW_VERSION + brief + '\u0000' + JSON.stringify(side));
   const digest = await crypto.subtle.digest('SHA-256', data);
   return [...new Uint8Array(digest)].slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** Bump when the brief or prompt improves, so older photos show as out of date. */
+const REAL_VIEW_VERSION = 'v2';
 const memory = new Map<string, string>();
 const lastKey = (project: string, view: View) => `ceriga.realView:${project}:${view}`;
 

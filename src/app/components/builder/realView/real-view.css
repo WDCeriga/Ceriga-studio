@@ -1,7 +1,7 @@
 /* Real view: a layer over the canvas, white like the canvas so the photographed garment stands free (no stage). */
 .rv { position: absolute; inset: 0; z-index: 30; pointer-events: none; font-family: var(--cx-font, Inter, sans-serif); }
 .rv[data-phase='ready'] { background: #fff; pointer-events: auto; }
-.rv-photo { position: absolute; inset: 56px 24px 84px; width: calc(100% - 48px); height: calc(100% - 140px); object-fit: contain; animation: rv-in .32s ease-out both; user-select: none; }
+.rv-photo { position: absolute; inset: 56px 24px 84px; width: calc(100% - 48px); height: calc(100% - 140px); object-fit: contain; mix-blend-mode: multiply; animation: rv-in .32s ease-out both; user-select: none; }
 @keyframes rv-in { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: blur(0); } }
 .rv-bar { position: absolute; top: 14px; left: 50%; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 32px); padding: 5px 5px 5px 11px; border-radius: 12px; background: rgba(255,255,255,.94); box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 1px 2px -1px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.06); transform: translateX(-50%); pointer-events: auto; white-space: nowrap; font-size: 12px; color: #1f1f1d; }
 .rv-badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }

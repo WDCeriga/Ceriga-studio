@@ -208,11 +208,44 @@ const RENDER_STYLE = [
   'Pure white background (#FFFFFF) with no floor, backdrop or frame, so the garment stands free; soft diffused studio lighting, a faint natural contact shadow at most, sharp focus, true-to-life colour.',
   'Real fabric: visible knit or weave texture, natural drape, soft folds and creases where cloth bends, realistic seam puckering and stitching, ribbing where the garment has rib.',
   'The reference image is the exact design. Keep the same garment type, silhouette, proportions, body length, sleeve length, neckline, hems, panels, seams, trims and pockets,',
-  'the same colour on every part, and every print, embroidery or graphic in exactly the same position, size, colours and wording.',
-  'Prints sit on the fabric and follow its folds; apply each print method as described.',
+  'the same colour on every single part (check cuffs, hem band, neck rib, hood lining and trims separately), and every print, embroidery or graphic in exactly the same position, size, colours and wording.',
+  'The reference shows fabric texture, rib and print finish only schematically and not to scale: render real materials at their true real-world scale and look as the art direction describes, not copied from the drawing.',
+  'Prints sit on the fabric and follow its folds; render each decoration method as it really looks.',
   'Do not add or invent logos, text, labels, tags, hangers, people, props or extra details that are not in the reference or the brief.',
   'Ignore any interface marks in the reference such as outlines, measurement lines, handles or highlights.',
 ].join(' ');
+
+const ART_DIRECTOR = `You are a senior apparel technical designer and product photographer preparing the shoot of a real garment sample.
+You get the designer's mockup (a flat 2D drawing) and the written spec. The mockup is right about silhouette, proportions, which part is which colour, and where artwork sits.
+The mockup is NOT right about how materials look: its fabric texture, rib, stitching and print finish are schematic and not to scale. Use your own knowledge of real textiles, trims and decoration methods for those.
+Write the art direction for an image model, as plain sentences, max 320 words, no headings:
+1. Every visible part and its exact colour, one by one (body, each sleeve, cuffs, hem band, neck rib or hood, hood lining, pockets, drawcords, trims). Say which parts share a colour so none are missed.
+2. How each fabric really looks and photographs at true scale on a garment this size: surface, knit or weave structure and its real size (e.g. cells, ribs or wales in mm and roughly how many across the chest), weight, drape, how it folds and how light falls on it.
+3. Each artwork piece: what it is, where, its size, and how its decoration method really looks (embroidery = raised satin or fill stitches with thread sheen; screen print = flat opaque ink on the surface; DTG = ink soaked into the fibres; puff = raised rounded ink; etc).
+4. Wash, distressing and construction details as they appear on a real finished sample.
+Never change the design. Never add anything the designer did not set.`;
+
+/** Lets the reasoning model look at the mockup and spec and write precise art direction; falls back to the raw spec. */
+async function artDirection(config: AssistantModelConfig, dataUrl: string, brief: string, view: string, signal: AbortSignal): Promise<string> {
+  try {
+    const response = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+      headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: config.chatModel, store: false, instructions: ART_DIRECTOR, max_output_tokens: 4000,
+        ...(config.reasoning !== 'none' ? { reasoning: { effort: 'medium' } } : {}),
+        input: [{ role: 'user', content: [
+          { type: 'input_text', text: `This is the ${view} of the garment.\n\nSpec:\n${brief}` },
+          ...(config.vision ? [{ type: 'input_image', image_url: dataUrl, detail: 'high' }] : []),
+        ] }],
+      }),
+    });
+    if (!response.ok) return '';
+    const result = await response.json() as { output_text?: string; output?: { type?: string; content?: { type?: string; text?: string }[] }[] };
+    const text = result.output_text ?? (result.output ?? []).flatMap(item => item.type === 'message' ? item.content ?? [] : []).map(part => part.text ?? '').join('');
+    return text.trim().slice(0, 4000);
+  } catch { return ''; }
+}
 
 export async function generateGarmentRender(config: AssistantModelConfig, body: unknown, signal: AbortSignal) {
   const raw = body as { reference?: unknown; brief?: unknown; view?: unknown };
@@ -222,7 +255,8 @@ export async function generateGarmentRender(config: AssistantModelConfig, body: 
   const brief = typeof raw.brief === 'string' ? raw.brief.trim().slice(0, 6000) : '';
   const view = raw.view === 'back' ? 'back' : 'front';
   const bytes = Uint8Array.from(atob(match[2]), c => c.charCodeAt(0));
-  const prompt = `${RENDER_STYLE} This is the ${view} of the garment.\n\nGarment brief:\n${brief || 'Use the reference only.'}`;
+  const direction = brief ? await artDirection(config, raw.reference as string, brief, view, signal) : '';
+  const prompt = `${RENDER_STYLE} This is the ${view} of the garment.${direction ? `\n\nArt direction (follow closely):\n${direction}` : ''}\n\nDesigner's spec:\n${brief || 'Use the reference only.'}`.slice(0, 31000);
   const send = (extras: boolean) => {
     const form = new FormData();
     form.append('model', config.imageModel);
