@@ -5,7 +5,7 @@ import type { BuilderAssistantHost } from '../../assistant/builderAdapter';
 import { snapshotDesignWithArtwork } from '../../assistant/designSnapshot';
 import { renderRealGarment } from '../../assistant/transport';
 import { WoolMark } from '../../assistant/WoolMark';
-import { buildRealViewBrief, findRealView, keepRealView, lastRealView, realViewKey, realViewPrints } from '../../../lib/realView';
+import { buildRealViewBrief, findRealView, keepRealView, lastRealView, projectHasRealView, realViewKey, realViewPrints } from '../../../lib/realView';
 import './real-view.css';
 
 /** What happens while a photo is made, roughly timed to the real steps (read design, AI plans the shoot, image model, finish). */
@@ -58,6 +58,13 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
   /** Which side the photo on screen belongs to: a front photo is never shown (or marked stale) on the back. */
   const shownView = useRef<'front' | 'back' | null>(null);
   const abort = useRef<AbortController | null>(null);
+  // Another project in the same Builder: drop the previous project's photo (a saved draft keeps its own, see adoptRealViews).
+  const shownProject = useRef(project);
+  if (shownProject.current !== project) {
+    const draftSaved = shownProject.current.startsWith('draft-') && projectHasRealView(project, shown.current ?? '');
+    shownProject.current = project;
+    if (!draftSaved) { abort.current?.abort(); shown.current = null; shownView.current = null; if (phase.kind !== 'idle') setPhase({ kind: 'idle' }); }
+  }
 
   // Work out the current fingerprint whenever the design or side changes (cheap: text + a hash).
   useEffect(() => {
@@ -102,7 +109,7 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
     // Errors wait for Retry (never loop); a finished photo re-checks, in case the side changed while it was made.
     if (phase.kind === 'working' || phase.kind === 'error') return;
     void (async () => {
-      const exact = await findRealView(key);
+      const exact = projectHasRealView(project, key) ? await findRealView(key) : null;
       if (!live) return;
       if (exact) { shown.current = key; shownView.current = view; setPhase({ kind: 'ready', url: exact, stale: false }); return; }
       if (phase.kind === 'ready' && shown.current && shownView.current === view) { setPhase({ ...phase, stale: true }); return; }

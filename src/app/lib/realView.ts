@@ -157,6 +157,22 @@ export async function realViewKey(host: Host, view: View, brief: string): Promis
 const REAL_VIEW_VERSION = 'v7';
 const memory = new Map<string, string>();
 const lastKey = (project: string, view: View) => `ceriga.realView:${project}:${view}`;
+const ownKey = (project: string) => `ceriga.realView:${project}:keys`;
+const ownKeys = (project: string): string[] => { try { return JSON.parse(localStorage.getItem(ownKey(project)) ?? '[]'); } catch { return []; } };
+
+/** Photos belong to one project: a new garment never reuses another project's photo, even for the same design. */
+export function projectHasRealView(project: string, key: string) { return ownKeys(project).includes(key); }
+
+/** A new design's photos move to its project once it is saved (the draft id becomes the project id). */
+export function adoptRealViews(from: string, to: string) {
+  if (from === to) return;
+  try {
+    const keys = ownKeys(from);
+    if (keys.length) localStorage.setItem(ownKey(to), JSON.stringify([...new Set([...ownKeys(to), ...keys])].slice(-40)));
+    for (const view of ['front', 'back'] as View[]) { const last = localStorage.getItem(lastKey(from, view)); if (last) localStorage.setItem(lastKey(to, view), last); }
+    localStorage.removeItem(ownKey(from)); localStorage.removeItem(lastKey(from, 'front')); localStorage.removeItem(lastKey(from, 'back'));
+  } catch { /* storage unavailable: the project simply makes a fresh photo */ }
+}
 
 async function ownerId(): Promise<string | null> {
   if (!isSupabaseConfigured) return null;
@@ -188,7 +204,7 @@ export async function lastRealView(project: string, view: View): Promise<{ key: 
 /** Keep a new photo: in memory now, and in the account's private storage so it survives reloads and devices. */
 export async function keepRealView(project: string, view: View, key: string, image: string): Promise<void> {
   memory.set(key, image);
-  try { localStorage.setItem(lastKey(project, view), key); } catch { /* storage full: still shown this session */ }
+  try { localStorage.setItem(lastKey(project, view), key); localStorage.setItem(ownKey(project), JSON.stringify([...new Set([...ownKeys(project), key])].slice(-40))); } catch { /* storage full: still shown this session */ }
   const uid = await ownerId();
   if (!uid) return;
   const blob = await (await fetch(image)).blob();
