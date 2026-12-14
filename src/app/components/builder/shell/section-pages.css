@@ -105,3 +105,16 @@
 .ceriga-builder-shell[data-device=tablet] .section-page-text>small{font-size:12px}
 @media(max-height:820px){.section-pages-heading{padding-bottom:18px}.section-pages li>button,.ceriga-builder-shell[data-device=tablet] .section-pages li>button{min-height:64px;padding-block:10px}}
 @media(prefers-reduced-motion:reduce){.section-pages li>button,.section-pages li>button>svg{transition:none}}
+
+/* Every section's list scrolls when the window is short (Artwork's hidden editor otherwise clips the panel). */
+.ceriga-builder-shell .builder-inspector:has(>.builder-inspector-content[data-page-menu=true]){overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:contain}
+
+/* Artwork list: the layers sit under the pages, above Next, so all the artwork on the garment is in view. */
+.builder-inspector-content[data-page-menu=true]:has(>.studio-inspector-v2){display:flex;flex-direction:column}
+.builder-inspector-content[data-page-menu=true]>.section-pages:has(~.studio-inspector-v2){display:contents}
+.builder-inspector-content[data-page-menu=true]>.section-pages:has(~.studio-inspector-v2)>.section-pages-heading{order:1}
+.builder-inspector-content[data-page-menu=true]>.section-pages:has(~.studio-inspector-v2)>ul{order:2}
+.builder-inspector-content[data-page-menu=true]>.section-pages:has(~.studio-inspector-v2)>.section-pages-next{order:4}
+.builder-inspector-content[data-page-menu=true]>.studio-inspector-v2.studio-clean{display:contents!important}
+.builder-inspector-content[data-page-menu=true]>.studio-inspector-v2.studio-clean>:not(.studio-layer-dock){display:none!important}
+.builder-inspector-content[data-page-menu=true]>.studio-inspector-v2.studio-clean>.studio-layer-dock{order:3;margin:14px 0 0;flex:none}
