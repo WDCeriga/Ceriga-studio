@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { ILLUSTRATOR_ACCEPT } from '../../../lib/illustrator';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import type { DesignElement } from '../PrintStudioEditor';
 import { MaterialSelect } from '../shell/MaterialSelect';
@@ -49,7 +50,7 @@ export function PatternMaker({ color, selected, onChange, onPlace, uploads, laye
   return <section className="cx-maker" aria-label="Pattern maker">
     <label className="cx-maker__drop" data-over={over || undefined} data-disabled={full || locked || undefined} onDragOver={(event: DragEvent) => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(event: DragEvent) => { event.preventDefault(); setOver(false); if (!full && !locked) addFiles(event.dataTransfer.files); }}>
       <ImagePlus size={18} /><span>{full ? 'Four motifs added' : 'Drop or upload motifs'}</span>
-      <input type="file" multiple accept="image/*" aria-label="Upload pattern image" className="sr-only" disabled={busy || locked || full} onChange={event => { if (event.target.files) addFiles(event.target.files); event.target.value = ''; }} />
+      <input type="file" multiple accept={`image/*,${ILLUSTRATOR_ACCEPT}`} aria-label="Upload pattern image" className="sr-only" disabled={busy || locked || full} onChange={event => { if (event.target.files) addFiles(event.target.files); event.target.value = ''; }} />
     </label>
     {uploads.length > 0 && !full && <div className="cx-maker__uploads" role="group" aria-label="Your uploads">{uploads.slice(0, 12).map(item => <button key={item.id} type="button" aria-label={`Use ${item.name}`} title={item.name} disabled={busy || locked} onClick={() => void add(async () => [await fromImage(item.dataUrl, item.name)])}><img src={item.dataUrl} alt="" /></button>)}</div>}
     {(layers.length > 0 || Boolean(workspace?.library.length)) && !full && <MaterialSelect aria-label="Use a layer or saved asset" value="" disabled={busy || locked} onChange={event => {

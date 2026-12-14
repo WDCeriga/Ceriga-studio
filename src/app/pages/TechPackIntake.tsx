@@ -1,4 +1,5 @@
 import { RETURN_STATE, useEditorExit } from '../lib/navigation';
+import { ILLUSTRATOR_ACCEPT } from '../lib/illustrator';
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {Link} from 'react-router';
 import {AlertCircle,ArrowLeft,ArrowRight,Download,Brush,Check,FileText,Hash,Layers,Loader2,Package,Palette,Paperclip,PenLine,Plus,Ruler,Scissors,Shirt,Tag,X} from 'lucide-react';
@@ -21,7 +22,7 @@ const ASK:Partial<Record<RequirementId,string>>={identity:'Which garment?',mater
 const ORDER:RequirementId[]=['identity','materials','quantities','measurements','colours','drawings','construction','artwork','trims','labels','packaging'];
 const ICON:Record<RequirementId,(size:number)=>ReactNode>={identity:s=><Shirt size={s}/>,drawings:s=><PenLine size={s}/>,measurements:s=><Ruler size={s}/>,materials:s=><Layers size={s}/>,colours:s=><Palette size={s}/>,construction:s=><Scissors size={s}/>,trims:s=><Paperclip size={s}/>,artwork:s=><Brush size={s}/>,labels:s=><Tag size={s}/>,packaging:s=><Package size={s}/>,quantities:s=><Hash size={s}/>};
 const ADVISE='Ceriga to advise';
-const ACCEPT=['application/pdf','.pdf',...TECH_PACK_IMAGE_TYPES,'.jpg','.jpeg','.png','.webp'].join(',');
+const ACCEPT=['application/pdf','.pdf',...TECH_PACK_IMAGE_TYPES,'.jpg','.jpeg','.png','.webp',ILLUSTRATOR_ACCEPT].join(',');
 const reducedMotion=()=>typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const firstLine=(text:string,max=600)=>{const line=(text||'').split('\n').map(l=>l.trim()).find(Boolean)??'';return line.length>max?line.slice(0,max-1)+'…':line;};
 const plural=(n:number,word:string)=>n+' '+word+(n===1?'':'s');
@@ -523,7 +524,7 @@ function Prints({kit}:{kit:PrintKit}){
         {!p.kept&&<span className="tpx-print-off">Removed</span>}
       </li>)}
       <li className="tpx-print-add"><label><Plus size={16}/><span>Add your own</span>
-        <input type="file" accept="image/png,image/jpeg,image/webp" multiple aria-label="Add prints" onChange={e=>{const files=[...(e.target.files??[])];e.target.value='';add(files);}}/></label></li>
+        <input type="file" accept={`image/png,image/jpeg,image/webp,${ILLUSTRATOR_ACCEPT}`} multiple aria-label="Add prints" onChange={e=>{const files=[...(e.target.files??[])];e.target.value='';add(files);}}/></label></li>
     </ul>
   </div>;
 }

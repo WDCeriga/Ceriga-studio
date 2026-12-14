@@ -1,4 +1,5 @@
 import {SurfaceTextControls,SurfaceAppearanceControls} from './shell/SurfaceDesignControls';
+import { ILLUSTRATOR_ACCEPT } from '../../lib/illustrator';
 import { askToConfirm } from '../NativeUiLayers';
 import {PackagingPanelIllustration} from './PackagingPanelIllustration';
 import {MaterialSelect} from './shell/MaterialSelect';
@@ -144,7 +145,7 @@ export function PackagingDesigner({ value, onChange, selectedId, onSelect, onBou
         {design.category === 'mailer' && <label className="pkg-check"><input type="checkbox" checked={design.shippingLabel} onChange={event => { const checked = event.target.checked; if (checked && design.elements.some(element => element.panel === 'front')) { void askToConfirm('Reserve the front-right area for a shipping label? Front branding will be fitted into the remaining print-safe area.', { confirmLabel: 'Reserve area' }).then(ok => { if (ok) update({ shippingLabel: true }); }); return; } update({ shippingLabel: checked }); }} />Reserve shipping-label area</label>}
       </details></section>
       <section hidden={Boolean(studioTool&&selected)} data-pkg-tool="Design"><details open className="pkg-disclosure"><summary>Add artwork</summary><div className="pkg-actions"><button type="button" onClick={() => chooseUpload('logo')}><Upload size={15} />Logo</button><button type="button" onClick={() => chooseUpload('artwork')}><ImagePlus size={15} />Artwork</button></div>
-        <input ref={uploadRef} aria-label="Packaging image upload" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={async event => {
+        <input ref={uploadRef} aria-label="Packaging image upload" type="file" accept={`image/png,image/jpeg,image/webp,image/svg+xml,${ILLUSTRATOR_ACCEPT}`} hidden onChange={async event => {
           const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
           const target = value.active; const targetPanel = design.selectedPanel; const intent = { ...uploadIntent.current }; setError('');
           try {

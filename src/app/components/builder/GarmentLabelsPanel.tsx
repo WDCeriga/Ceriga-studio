@@ -1,4 +1,5 @@
 import {embedSurfaceFonts} from '../../lib/embedSurfaceFonts';
+import { ILLUSTRATOR_ACCEPT, pickedUpload } from '../../lib/illustrator';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Copy, Download, FlipHorizontal2, FlipVertical2, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import {renderSurfaceViewToSvg} from './ArtworkSurfaceSvg';
@@ -132,11 +133,11 @@ export function GarmentLabelsPanel({ labels, selectedId, onSelect, onChange, lay
   const number = (key: keyof GarmentLabel, title: string, min: number, max: number, step = .5) => <NumberField key={`${selectedId}-${key}`} title={title} value={Number(selected?.[key] ?? 0)} min={min} max={max} step={step} onCommit={value => update({ [key]: value })} />;
   const select = (key: keyof GarmentLabel, title: string, options: Record<string, string>) => <Field title={title}><select className={fieldClass} value={String(selected?.[key] ?? '')} onChange={event => update({ [key]: event.target.value })}>{Object.entries(options).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></Field>;
   const upload = (font: boolean) => {
-    const input = document.createElement('input'); input.type = 'file'; input.accept = font ? '.woff,.woff2,.ttf,.otf' : 'image/png,image/svg+xml';
+    const input = document.createElement('input'); input.type = 'file'; input.accept = font ? '.woff,.woff2,.ttf,.otf' : `image/png,image/svg+xml,${ILLUSTRATOR_ACCEPT}`;
     const id = selectedId;
     const targetBlock = blockKey;
     input.onchange = async () => {
-      const file = input.files?.[0]; if (!file) return;
+      const file = font ? input.files?.[0] : await pickedUpload(input.files?.[0]); if (!file) return;
       try {
         if (file.size > 5 * 1024 * 1024) throw new Error('Maximum file size is 5 MB');
         if (!(font ? /\.(woff2?|ttf|otf)$/i : /\.(png|svg)$/i).test(file.name)) throw new Error('Unsupported file format');

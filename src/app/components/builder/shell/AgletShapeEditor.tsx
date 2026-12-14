@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { ILLUSTRATOR_ACCEPT } from '../../../lib/illustrator';
 import { ImagePlus, PenLine, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { tipOutlineFromFile } from '../../../lib/tipShape';
@@ -47,7 +48,7 @@ export function AgletShapeEditor({ value, onChange }: { value?: CustomTip; onCha
       <g style={SWATCH_STYLE} dangerouslySetInnerHTML={{ __html: customTipMarkup(shape) }} />
       {!shape.outline && shape.half.map((point, index) => <g key={index}><circle className="aglet-mirror" cx={-point.x} cy={point.y} r=".45" /><circle data-aglet-point={index} className="aglet-point" data-selected={selected === index || undefined} cx={point.x} cy={point.y} r=".72" onPointerDown={event => drag(index, event)} /></g>)}
     </svg>
-    <input ref={upload} type="file" hidden accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Tip shape image" onChange={event => void fromImage(event.target.files?.[0])} />
+    <input ref={upload} type="file" hidden accept={`image/png,image/jpeg,image/webp,image/svg+xml,${ILLUSTRATOR_ACCEPT}`} aria-label="Tip shape image" onChange={event => void fromImage(event.target.files?.[0])} />
     <div className="aglet-actions"><button type="button" disabled={reading} onClick={() => upload.current?.click()}><ImagePlus size={14} />{reading ? 'Reading…' : 'Upload shape'}</button>{shape.outline && <button type="button" onClick={() => onChange({ ...shape, outline: undefined })}><PenLine size={14} />Draw instead</button>}</div>
     {!shape.outline && <><label className="aglet-range"><span>Corners</span><input type="range" aria-label="Tip corner rounding" min={0} max={100} value={Math.round(shape.round * 100)} onChange={event => onChange({ ...shape, round: event.currentTarget.valueAsNumber / 100 })} /><output>{Math.round(shape.round * 100)}%</output></label>
     <div className="aglet-actions"><button type="button" onClick={addPoint}><Plus size={14} />Add point</button><button type="button" disabled={selected === null || selected === 0 || shape.half.length <= 2} onClick={removePoint}><Trash2 size={14} />Remove</button></div></>}

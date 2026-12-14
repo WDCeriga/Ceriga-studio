@@ -1,4 +1,5 @@
 import { SelectionTransformControls } from './SelectionTransformControls';
+import { ILLUSTRATOR_ACCEPT, pickedUpload } from '../../lib/illustrator';
 import {ArtworkPrintMethod} from './shell/ArtworkPrintMethod';
 import {
   useCallback,
@@ -665,9 +666,9 @@ export function PrintsDesignStep({
   const handleUploadImage = () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = (e: Event) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
+    input.accept = `image/*,${ILLUSTRATOR_ACCEPT}`;
+    input.onchange = async (e: Event) => {
+      const file = await pickedUpload((e.target as HTMLInputElement).files?.[0]);
       if (!file) return;
       const reader = new FileReader();
       reader.onload = (event) => {

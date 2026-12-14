@@ -1,4 +1,5 @@
 import {TankDetailsLibrary} from './TankDetailsLibrary';
+import { ILLUSTRATOR_ACCEPT } from '../../lib/illustrator';
 import {TrouserDetailsLibrary,type TrouserDetailConstruction} from './TrouserDetailsLibrary';
 import {zipRoute} from '../../lib/zipCurve';
 import * as DetailMenu from '@radix-ui/react-dropdown-menu';
@@ -171,7 +172,7 @@ function PatchControls({ detail, onChange }: { detail: GarmentDetail; onChange: 
       </MaterialSelect></label>}
     </div>
 
-    <input ref={input} type="file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" aria-label="Patch artwork file" className="hidden" onChange={async event => {
+    <input ref={input} type="file" accept={`.png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml,${ILLUSTRATOR_ACCEPT}`} aria-label="Patch artwork file" className="hidden" onChange={async event => {
       const file = event.currentTarget.files?.[0]; event.currentTarget.value = '';
       if (!file) return;
       setBusy(true); setError('');
