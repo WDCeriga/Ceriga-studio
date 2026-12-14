@@ -25,7 +25,7 @@ const STEPS = [
 ];
 
 /** What the photo service is told about a mockup the customer brought (it already knows how to shoot a garment). */
-function mockupBrief(side: Side, notes: string) {
+export function mockupBrief(side: Side, notes: string) {
   return [
     `The customer uploaded their own mockup of a garment (image 1). Photograph this exact garment as a real, finished product.`,
     `Copy its shape, proportions, fit, colours, fabric look, construction, trims and every print, embroidery, patch and label exactly as drawn.`,
@@ -49,6 +49,8 @@ export function MockupRealView() {
   const [notes, setNotes] = useState('');
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [over, setOver] = useState(false);
+  // The photo's own studio backdrop colour, so the panel continues it instead of framing a box.
+  const [shotBg, setShotBg] = useState('');
   const abort = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const preview = useMemo(() => source?.canvas.toDataURL('image/jpeg', 0.85) ?? '', [source]);
@@ -113,67 +115,86 @@ export function MockupRealView() {
         </div>
 
         {tab === 'designs' ? <YourDesigns onOpen={project => navigate(withRealView(builderPath(project.product_id, project.flow_type, project.id)))} /> : (
-          <div className="mrv-grid">
-            <section className="mrv-source" aria-label="Your mockup">
-              {!source ? (
-                <div className="mrv-drop" data-illustrator="raw" data-over={over || undefined} onDragOver={event => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
-                  <Upload size={22} aria-hidden="true" />
-                  <strong>{reading ? 'Opening your file…' : 'Drop your mockup here'}</strong>
-                  <small>{MOCKUP_FORMATS}</small>
-                  <button type="button" className="cx-btn cx-btn-dark" disabled={reading} onClick={() => input.current?.click()}>Choose file</button>
-                  {readError && <p className="mrv-error" role="alert">{readError}</p>}
+          <div className="mrv-studio">
+            <div className="mrv-panels">
+              <section className="mrv-panel" aria-label="Your mockup" data-empty={!source || undefined} data-over={over || undefined}
+                data-illustrator="raw" onDragOver={event => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
+                <header className="mrv-panel-head">
+                  <span className="mrv-panel-label">Mockup</span>
+                  {source && <>
+                    <span className="mrv-file" title={file?.name}>{file?.name}</span>
+                    {source.pages > 1 && <select className="mrv-page" aria-label="Page" value={source.page} onChange={event => file && void open(file, Number(event.target.value))} disabled={reading}>
+                      {Array.from({ length: source.pages }, (_, i) => <option key={i} value={i + 1}>Page {i + 1} of {source.pages}</option>)}
+                    </select>}
+                    <button type="button" className="mrv-chip" onClick={() => input.current?.click()}>Replace</button>
+                    <button type="button" className="mrv-chip mrv-chip-icon" aria-label="Remove mockup" onClick={clear}><X size={14} /></button>
+                  </>}
+                </header>
+                <div className="mrv-panel-body">
+                  {!source ? (
+                    <div className="mrv-drop">
+                      <span className="mrv-drop-icon"><Upload size={18} aria-hidden="true" /></span>
+                      <strong>{reading ? 'Opening your file…' : 'Drop your mockup here'}</strong>
+                      <small>{MOCKUP_FORMATS}</small>
+                      <button type="button" className="cx-btn cx-btn-dark" disabled={reading} onClick={() => input.current?.click()}>Choose file</button>
+                      {readError && <p className="mrv-error" role="alert">{readError}</p>}
+                    </div>
+                  ) : <Framer src={preview} box={box} onBox={setBox} />}
                 </div>
-              ) : (
-                <>
-                  <div className="mrv-source-head">
-                    <span title={file?.name}>{file?.name}</span>
-                    {source.pages > 1 && <label className="mrv-page">Page
-                      <select value={source.page} onChange={event => file && void open(file, Number(event.target.value))} disabled={reading}>
-                        {Array.from({ length: source.pages }, (_, i) => <option key={i} value={i + 1}>{i + 1} of {source.pages}</option>)}
-                      </select></label>}
-                    <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={() => input.current?.click()}>Replace</button>
-                    <button type="button" className="mrv-icon" aria-label="Remove mockup" onClick={clear}><X size={15} /></button>
-                  </div>
-                  <Framer src={preview} box={box} onBox={setBox} />
-                  <p className="mrv-hint">{box ? <>Only the framed area is used. <button type="button" className="mrv-link" onClick={() => setBox(null)}>Use the whole mockup</button></> : 'Drag over the mockup to frame one garment, for example when the front and back are side by side.'}</p>
-                </>
-              )}
-              <input ref={input} type="file" accept={MOCKUP_ACCEPT} data-illustrator="raw" className="sr-only" aria-label="Choose a mockup file"
-                onChange={event => { const picked = event.target.files?.[0]; event.target.value = ''; if (picked) void open(picked); }} />
-            </section>
+                {source && <footer className="mrv-panel-foot">
+                  {box ? <>Only the framed area is used · <button type="button" className="mrv-link" onClick={() => setBox(null)}>Use whole mockup</button></> : 'Drag to frame one garment'}
+                </footer>}
+                <input ref={input} type="file" accept={MOCKUP_ACCEPT} data-illustrator="raw" className="sr-only" aria-label="Choose a mockup file"
+                  onChange={event => { const picked = event.target.files?.[0]; event.target.value = ''; if (picked) void open(picked); }} />
+              </section>
 
-            <section className="mrv-result" aria-label="Real view">
-              <div className="mrv-controls">
-                <div className="mrv-field"><span>Side</span>
-                  <div className="cx-tabs" role="radiogroup" aria-label="Side to photograph">
-                    {(['front', 'back'] as Side[]).map(value => <button key={value} type="button" role="radio" className="cx-tab" aria-checked={side === value} aria-selected={side === value} onClick={() => setSide(value)}>{value === 'front' ? 'Front' : 'Back'}</button>)}
-                  </div>
+              <section className="mrv-panel" aria-label="Real view" data-phase={phase.kind} style={phase.kind === 'ready' && shotBg ? { background: shotBg } : undefined}>
+                <header className="mrv-panel-head">
+                  <span className="mrv-panel-label">Real view</span>
+                  {phase.kind === 'ready' && <>
+                    <span className="mrv-file">{side === 'front' ? 'Front' : 'Back'}</span>
+                    <button type="button" className="mrv-chip" onClick={download}><Download size={13} aria-hidden="true" />Download</button>
+                    <button type="button" className="mrv-chip" onClick={() => void make(true)}><RefreshCw size={13} aria-hidden="true" />New photo</button>
+                  </>}
+                </header>
+                <div className="mrv-panel-body">
+                  {phase.kind === 'idle' && <p className="mrv-empty">{source ? 'Ready when you are' : 'Your photo appears here'}</p>}
+                  {phase.kind === 'working' && <Working started={phase.started} onCancel={cancel} />}
+                  {phase.kind === 'error' && <div className="mrv-failed" role="alert"><p>{phase.message}</p><button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={() => void make()}>Try again</button></div>}
+                  {phase.kind === 'ready' && <img className="mrv-shot" crossOrigin="anonymous" src={phase.url} alt={`Real view of the ${side} of your garment`} onLoad={event => setShotBg(backdropOf(event.currentTarget))} />}
                 </div>
-                <label className="mrv-field mrv-notes"><span>Notes <small>optional</small></span>
-                  <textarea rows={2} maxLength={800} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Fabric, wash or anything the mockup doesn’t show" /></label>
-                <button type="button" className="cx-btn cx-btn-dark mrv-make" disabled={!source || phase.kind === 'working'} onClick={() => void make()}>
-                  <WoolMark size={15} busy={phase.kind === 'working'} />{phase.kind === 'ready' ? 'Make Real view again' : 'Make Real view'}
-                </button>
+                <footer className="mrv-panel-foot">AI photo for preview. Your mockup and tech pack are what get made.</footer>
+              </section>
+            </div>
+
+            <div className="mrv-bar">
+              <div className="mrv-seg" role="radiogroup" aria-label="Side to photograph">
+                {(['front', 'back'] as Side[]).map(value => <button key={value} type="button" role="radio" aria-checked={side === value} onClick={() => setSide(value)}>{value === 'front' ? 'Front' : 'Back'}</button>)}
               </div>
-              <div className="mrv-photo" data-phase={phase.kind}>
-                {phase.kind === 'idle' && <p className="mrv-empty">{source ? 'Ready when you are.' : 'Your photo appears here.'}</p>}
-                {phase.kind === 'working' && <Working started={phase.started} onCancel={cancel} />}
-                {phase.kind === 'error' && <div className="mrv-failed" role="alert"><p>{phase.message}</p><button type="button" className="cx-btn cx-btn-line" onClick={() => void make()}>Try again</button></div>}
-                {phase.kind === 'ready' && <>
-                  <img src={phase.url} alt={`Real view of the ${side} of your garment`} />
-                  <div className="mrv-photo-actions">
-                    <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={download}><Download size={14} aria-hidden="true" />Download</button>
-                    <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={() => void make(true)}><RefreshCw size={14} aria-hidden="true" />New photo</button>
-                  </div>
-                </>}
-              </div>
-              <p className="mrv-foot">AI photo for preview. Your mockup and tech pack are what get made.</p>
-            </section>
+              <input className="mrv-notes" type="text" maxLength={800} value={notes} onChange={event => setNotes(event.target.value)}
+                onKeyDown={event => { if (event.key === 'Enter' && source && phase.kind !== 'working') void make(); }}
+                placeholder="Notes (optional): fabric, wash, anything the mockup doesn’t show" aria-label="Notes" />
+              <button type="button" className="mrv-make" disabled={!source || phase.kind === 'working'} onClick={() => void make()}>
+                <WoolMark size={14} busy={phase.kind === 'working'} />{phase.kind === 'working' ? 'Making…' : phase.kind === 'ready' ? 'Make again' : 'Make Real view'}
+              </button>
+            </div>
           </div>
         )}
       </div>
     </div>
   );
+}
+
+/** Average colour of the photo's four corners (its studio backdrop). */
+function backdropOf(image: HTMLImageElement) {
+  try {
+    const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    context.drawImage(image, 0, 0, 16, 16);
+    const pixels = [[0, 0], [15, 0], [0, 15], [15, 15]].map(([x, y]) => context.getImageData(x, y, 1, 1).data);
+    const mean = (i: number) => Math.round(pixels.reduce((sum, p) => sum + p[i], 0) / pixels.length);
+    return `rgb(${mean(0)}, ${mean(1)}, ${mean(2)})`;
+  } catch { return ''; }
 }
 
 function withRealView(path: string) { return path + (path.includes('?') ? '&' : '?') + 'realView=1'; }
@@ -194,7 +215,7 @@ function Framer({ src, box, onBox }: { src: string; box: Box | null; onBox: (box
     onBox({ x: Math.min(s.x, p.x), y: Math.min(s.y, p.y), w: Math.abs(p.x - s.x), h: Math.abs(p.y - s.y) });
   };
   const up = () => { start.current = null; if (box && (box.w < .04 || box.h < .04)) onBox(null); };
-  return <div className="mrv-frame" ref={area} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+  return <div className="mrv-frame" data-framed={box ? true : undefined} ref={area} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
     <img src={src} alt="Your mockup" draggable={false} />
     {box && <span className="mrv-box" style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` }} aria-hidden="true" />}
   </div>;

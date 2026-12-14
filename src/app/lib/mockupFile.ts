@@ -28,7 +28,26 @@ function toCanvas(image: CanvasImageSource, width: number, height: number) {
   context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height);
   context.imageSmoothingQuality = 'high';
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas;
+  try { return trimWhite(canvas); } catch { return canvas; }
+}
+
+/** Cut away the empty page around the mockup (artboards are often mostly blank), keeping a small margin. */
+function trimWhite(canvas: HTMLCanvasElement) {
+  const { width, height } = canvas;
+  const data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+  let top = height, left = width, right = -1, bottom = -1;
+  for (let y = 0; y < height; y += 2) for (let x = 0; x < width; x += 2) {
+    const i = (y * width + x) * 4;
+    if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) { if (x < left) left = x; if (x > right) right = x; if (y < top) top = y; if (y > bottom) bottom = y; }
+  }
+  if (right < 0) return canvas;
+  const pad = Math.round(Math.max(right - left, bottom - top) * 0.05);
+  left = Math.max(0, left - pad); top = Math.max(0, top - pad); right = Math.min(width - 1, right + pad); bottom = Math.min(height - 1, bottom + pad);
+  const w = right - left + 1, h = bottom - top + 1;
+  if (w > width * 0.92 && h > height * 0.92) return canvas;
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  out.getContext('2d')!.drawImage(canvas, left, top, w, h, 0, 0, w, h);
+  return out;
 }
 
 async function loadImage(url: string) {
