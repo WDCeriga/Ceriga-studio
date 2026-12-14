@@ -10,7 +10,6 @@ import { listProjects, formatRelativeTime, type ProjectListItem } from '../lib/p
 import { builderPath } from '../lib/projectFlow';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { friendlyError } from '../lib/friendlyError';
-import '../../styles/create.css';
 import '../../styles/mockup-real-view.css';
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -101,20 +100,18 @@ export function MockupRealView() {
   const onDrop = (event: DragEvent) => { event.preventDefault(); setOver(false); const dropped = event.dataTransfer.files?.[0]; if (dropped) void open(dropped); };
 
   return (
-    <div className="cx-page cr mrv">
-      <div className="cr-wrap">
-        <header className="cr-head">
-          <Link to="/create" className="cr-crumb"><ArrowLeft size={13} aria-hidden="true" /> Create</Link>
-          <h1 className="cx-title">Mockup to Real view</h1>
-          <p className="cx-sub">Turn a mockup into a photo of the real garment.</p>
-        </header>
-
-        <div className="cx-tabs mrv-tabs" role="tablist" aria-label="Where the mockup comes from">
-          <button type="button" role="tab" className="cx-tab" aria-selected={tab === 'upload'} onClick={() => setTab('upload')}>Upload a mockup</button>
-          <button type="button" role="tab" className="cx-tab" aria-selected={tab === 'designs'} onClick={() => setTab('designs')}>From your designs</button>
+    <div className="cx mrv mrv-full">
+      <header className="mrv-top">
+        <Link to="/create" className="mrv-back" aria-label="Back to Create"><ArrowLeft size={15} /></Link>
+        <h1 className="mrv-title">Mockup to Real view</h1>
+        <div className="mrv-switch" role="tablist" aria-label="Where the mockup comes from">
+          <button type="button" role="tab" aria-selected={tab === 'upload'} onClick={() => setTab('upload')}>Upload a mockup</button>
+          <button type="button" role="tab" aria-selected={tab === 'designs'} onClick={() => setTab('designs')}>From your designs</button>
         </div>
+      </header>
 
-        {tab === 'designs' ? <YourDesigns onOpen={project => navigate(withRealView(builderPath(project.product_id, project.flow_type, project.id)))} /> : (
+      <main className="mrv-main">
+        {tab === 'designs' ? <div className="mrv-designs-wrap"><YourDesigns onOpen={project => navigate(withRealView(builderPath(project.product_id, project.flow_type, project.id)))} /></div> : (
           <div className="mrv-studio">
             <div className="mrv-panels">
               <section className="mrv-panel" aria-label="Your mockup" data-empty={!source || undefined} data-over={over || undefined}
@@ -180,7 +177,7 @@ export function MockupRealView() {
             </div>
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }

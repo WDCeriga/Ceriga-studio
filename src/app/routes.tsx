@@ -225,12 +225,10 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
   },
   {
     path: "/create/real-view",
+    // A focused full-screen flow, like the Builder and the tech pack upload.
     lazy: async () => {
-      const [{ SidebarLayout: Layout }, { MockupRealView }] = await Promise.all([
-        import("./components/SidebarLayout"),
-        import("./pages/MockupRealView"),
-      ]);
-      return { element: <Layout><MockupRealView /></Layout> };
+      const { MockupRealView } = await import("./pages/MockupRealView");
+      return { element: <MockupRealView /> };
     },
   },
   {
