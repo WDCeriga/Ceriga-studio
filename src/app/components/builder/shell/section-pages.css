@@ -118,3 +118,13 @@
 .builder-inspector-content[data-page-menu=true]>.studio-inspector-v2.studio-clean{display:contents!important}
 .builder-inspector-content[data-page-menu=true]>.studio-inspector-v2.studio-clean>:not(.studio-layer-dock){display:none!important}
 .builder-inspector-content[data-page-menu=true]>.studio-inspector-v2.studio-clean>.studio-layer-dock{order:3;margin:14px 0 0;flex:none}
+/* Layers stay in view: pinned above Next (scrolling inside when there are many), never painting over Next. */
+.builder-inspector-content[data-page-menu=true]>.section-pages:has(~.studio-inspector-v2)>.section-pages-next{z-index:3;flex:none;box-sizing:border-box;height:80px;padding:14px 0 0!important}
+.builder-inspector-content[data-page-menu=true]>.studio-inspector-v2.studio-clean>.studio-layer-dock{position:sticky;bottom:80px;z-index:2;display:flex;flex-direction:column;max-height:min(46vh,420px);background:#fff;box-shadow:0 -10px 14px -12px rgb(0 0 0 / .12)}
+.builder-inspector-content[data-page-menu=true]>.studio-inspector-v2.studio-clean>.studio-layer-dock>.studio-layer-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+/* Inside an Artwork page: the editor fills what is left under the back header, so Layers stay pinned at the bottom
+   (scrolling inside when there are many) and the page's own controls scroll above them. */
+.builder-inspector-content:not([data-page-menu=true]):has(>.section-pages-back+.studio-inspector-v2){display:flex;flex-direction:column;height:100%;min-height:0}
+.builder-inspector-content:not([data-page-menu=true])>.section-pages-back+.studio-inspector-v2{flex:1 1 0;min-height:0;height:auto!important;max-height:none!important}
+.builder-inspector-content:not([data-page-menu=true])>.section-pages-back+.studio-inspector-v2>.studio-layer-dock{display:flex;flex-direction:column;max-height:42%;min-height:0}
+.builder-inspector-content:not([data-page-menu=true])>.section-pages-back+.studio-inspector-v2>.studio-layer-dock>.studio-layer-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
