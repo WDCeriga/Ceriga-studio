@@ -748,7 +748,8 @@ function BuilderContent() {
   const [showMeasurementGuides,setShowMeasurementGuides]=useState(true);
   const [materialBrush,setMaterialBrush]=useState<MaterialDrop|null>(null);
   /** Real view: an AI photo of the real garment over the canvas; the mockup underneath is never changed. */
-  const [realView,setRealView]=useState(false);
+  // ?realView=1 (from Mockup to Real view) opens the design with its Real view photo showing.
+  const [realView,setRealView]=useState(()=>searchParams.get('realView')==='1');
   // The Artwork toolbar lives in its own component: it toggles Real view by event and mirrors its state.
   useEffect(()=>{const toggle=()=>setRealView(v=>!v);window.addEventListener('ceriga-real-view-toggle',toggle);return()=>window.removeEventListener('ceriga-real-view-toggle',toggle)},[]);
   useEffect(()=>{(window as Window&{cerigaRealView?:boolean}).cerigaRealView=realView;window.dispatchEvent(new CustomEvent('ceriga-real-view-state',{detail:realView}))},[realView]);

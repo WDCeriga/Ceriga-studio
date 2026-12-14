@@ -135,7 +135,7 @@
 .cr-tile:hover .cr-tile-go { transform: translateX(2px); }
 
 .cr-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.cr-cards[data-n='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cr-cards[data-n='2'], .cr-cards[data-n='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cr-cards[data-n='1'] { grid-template-columns: minmax(0, 1fr); max-width: 620px; }
 .cr-card {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: stretch; gap: 8px;

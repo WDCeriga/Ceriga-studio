@@ -6,6 +6,7 @@ import { BASES } from '../components/create/GarmentBases';
 import { getProductById } from '../data/products';
 import checkAnorak from '../assets/home/check-anorak.webp';
 import stripeFleece from '../assets/home/stripe-fleece.webp';
+import hoodieGreen from '../assets/home/hoodie-green.webp';
 import yellowJogger from '../assets/home/yellow-jogger.webp';
 import '../../styles/create.css';
 
@@ -75,6 +76,7 @@ const FROM_WHAT_YOU_HAVE: Card[] = [
   { to: '/studio/tech-pack', filter: 'techpacks', title: 'Upload a tech pack', text: 'We check every part and ask only for what is missing.', action: 'Upload', art: PackArt, tone: 'dark', bg: 'var(--cr-forest)', phone: true },
   { to: '/create/new/design', filter: 'designs', title: 'From a design', text: 'Already have a design? Upload it and get a tech pack you can edit.', action: 'Upload', art: DesignArt, bg: 'var(--cx-tile-sand)', phone: true },
   { to: '/create/new/photo', filter: 'designs', title: 'Photo to mockup', text: 'Turn a photo of a garment into a mockup you can edit.', action: 'Upload', art: <img src={checkAnorak} alt="" className="cr-art-photo" />, bg: 'var(--cx-tile-cloud)' },
+  { to: '/create/real-view', filter: 'designs', title: 'Mockup to Real view', text: 'Turn a mockup you have, or one you made here, into a photo of the real garment.', action: 'Upload', art: <img src={hoodieGreen} alt="" className="cr-art-photo" />, bg: 'var(--cx-tile-putty)' },
 ];
 
 const BRAND: Card[] = [
