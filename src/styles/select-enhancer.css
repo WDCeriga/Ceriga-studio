@@ -9,4 +9,4 @@
 
 /* Closed field: no browser focus ring; a soft ring for keyboard focus, and a quiet one while the list is open. */
 :where(select):focus { outline: none; }
-:where(select):focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(23, 23, 23, .12); }
+:where(select):focus-visible { outline: none; }

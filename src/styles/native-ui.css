@@ -68,7 +68,7 @@
 .nu-confirm-actions .nu-primary { background: #171717; color: #fff; }
 .nu-confirm-actions .nu-primary:hover { background: #2e2e2e; }
 .nu-confirm-actions button:focus { outline: none; }
-.nu-confirm-actions button:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(23, 23, 23, .35); }
+.nu-confirm-actions button:focus-visible { }
 
 @media (prefers-reduced-motion: reduce) { .nu-tip, .nu-invalid, .nu-pop, .nu-scrim, .nu-confirm { animation: none; } }
 

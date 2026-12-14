@@ -1,0 +1,23 @@
+/*
+ * One focus look for the whole app (loaded last, overrides every page's own focus outline).
+ * No double borders: fields darken their own border instead of drawing an outline around it, and buttons/links
+ * get a thin ring sitting right on their edge (keyboard focus only), never a second line with a gap.
+ */
+html body :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea, [contenteditable='true']):is(:focus, :focus-visible) {
+  outline: none !important;
+}
+html body :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']), select, textarea):focus {
+  border-color: #171717;
+}
+
+html body :is(button, a, summary, [role='button'], [role='tab'], [role='menuitem'], [role='option'], [tabindex]:not(input):not(select):not(textarea)):focus {
+  outline: none !important;
+}
+html body :is(button, a, summary, [role='button'], [role='tab'], [role='menuitem'], [role='option'], [tabindex]:not(input):not(select):not(textarea)):focus-visible {
+  outline: 1.5px solid #171717 !important;
+  outline-offset: 0 !important;
+}
+
+html body :is(input[type='checkbox'], input[type='radio'], input[type='range']):focus { outline: none !important; }
+html body :is(input[type='checkbox'], input[type='radio']):focus-visible { outline: 1.5px solid #171717 !important; outline-offset: 1px !important; }
+html body input[type='range']:focus-visible { outline: none !important; }

@@ -190,7 +190,7 @@ legend.np-label { margin-bottom: 10px; } /* legends ignore the fieldset's flex g
   box-shadow: 0 0 0 1px var(--cx-line-2); transition: box-shadow .15s ease;
 }
 .np-input::placeholder { color: var(--cx-faint); }
-.np-input:focus, .np-input:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--cx-ink), 0 0 0 4px rgba(31,31,29,.08); }
+.np-input:focus, .np-input:focus-visible { outline: none; }
 .np-hint { font: var(--cx-t-meta); color: var(--cx-muted); }
 .np-bases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .np-base { display: flex; flex-direction: column; gap: 7px; cursor: pointer; }
@@ -198,7 +198,7 @@ legend.np-label { margin-bottom: 10px; } /* legends ignore the fieldset's flex g
 .np-base-stage img { display: block; width: auto; max-width: 66%; max-height: 84%; object-fit: contain; }
 .np-base:hover .np-base-stage { filter: brightness(.975); }
 .np-base[data-on] .np-base-stage { box-shadow: 0 0 0 2px var(--cx-ink); }
-.np-base:has(input:focus-visible) .np-base-stage { box-shadow: 0 0 0 2px var(--cx-ink), 0 0 0 5px rgba(31,31,29,.12); }
+.np-base:has(input:focus-visible) .np-base-stage { }
 .np-base-name { display: inline-flex; align-items: center; gap: 5px; font: 500 13px/1.3 var(--cx-font); padding: 0 2px; }
 .np-more { width: fit-content; font: var(--cx-t-meta); color: var(--cx-muted); }
 .np-more:hover { color: var(--cx-ink); }

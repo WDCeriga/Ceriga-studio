@@ -298,7 +298,6 @@
 
 .cfb-panel :is(.cfb-icon-btn, .cfb-kind, .cfb-ghost, .cfb-send, .cfb-thumb button):focus { outline: none; }
 .cfb-panel :is(.cfb-icon-btn, .cfb-kind, .cfb-ghost, .cfb-send, .cfb-thumb button):focus-visible {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(31, 31, 29, 0.35);
 }
 
 /* Sent */

@@ -3,6 +3,7 @@
   import App from "./app/App.tsx";
   import "./styles/index.css";
   import "./styles/responsive-layout.css";
+  import "./styles/focus-final.css";
   import { hydrateFontLibrary } from "./app/components/builder/printsStudio/designLibrary";
   import { installAppScale } from "./app/lib/appScale";
 

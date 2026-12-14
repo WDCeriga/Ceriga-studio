@@ -16,7 +16,7 @@
 .rv-btn:hover { background: #e8e7e3; }
 .rv-btn:active { transform: scale(.97); }
 .rv-btn:focus { outline: none; }
-.rv-btn:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(31,31,29,.4); }
+.rv-btn:focus-visible { }
 .rv-btn-dark { background: #1f1f1d; color: #fff; }
 .rv-btn-dark:hover { background: #000; }
 .rv-icon { width: 26px; padding: 0; justify-content: center; }
@@ -47,5 +47,5 @@
 .rv-card-foot button:hover { background: #e8e7e3; }
 .rv-card-foot button:active { transform: scale(.97); }
 .rv-card-foot button:focus { outline: none; }
-.rv-card-foot button:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(31,31,29,.35); }
+.rv-card-foot button:focus-visible { }
 @media (prefers-reduced-motion: reduce) { .rv-photo, .rv, .rv-card, .rv-card-head b { animation: none !important; } .rv-steps i { transition: none; } }

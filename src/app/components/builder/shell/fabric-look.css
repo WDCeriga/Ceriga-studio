@@ -39,7 +39,7 @@
 .fl .fl-finish small { font-size: 10.5px; line-height: 1.35; color: var(--fl-muted); }
 
 .fl :is(.fl-seg, .fl-finish) button:focus { outline: none; }
-.fl :is(.fl-seg, .fl-finish) button:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(31,31,29,.3); }
+.fl :is(.fl-seg, .fl-finish) button:focus-visible { }
 
 /* Real size note + reset, on one line. */
 .fl .fl-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 9px 10px; border-radius: 8px; background: var(--fl-tile); }
@@ -49,5 +49,5 @@
 .fl .fl-reset:hover { box-shadow: 0 0 0 1px rgba(0,0,0,.1), 0 1px 2px rgba(0,0,0,.08); }
 .fl .fl-reset:active { transform: scale(.97); }
 .fl .fl-reset:focus { outline: none; }
-.fl .fl-reset:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(31,31,29,.3); }
+.fl .fl-reset:focus-visible { }
 @media (prefers-reduced-motion: reduce) { .fl * { transition: none !important; } }

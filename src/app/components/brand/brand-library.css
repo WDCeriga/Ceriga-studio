@@ -78,4 +78,4 @@ a.bl-card:hover { background: #ebeae6; }
 .bl-rename input { width: 140px; height: 26px; padding: 0 8px; border: 0; border-radius: 7px; background: #fff; font: 12px var(--cx-font, Inter, sans-serif); color: var(--cx-ink, #1f1f1d); box-shadow: 0 0 0 1px rgba(0,0,0,.14); }
 .bl-rename input:focus { outline: none; box-shadow: 0 0 0 1px rgba(0,0,0,.24), 0 0 0 4px rgba(0,0,0,.05); }
 .bl-section :is(button, a):focus { outline: none; }
-.bl-section :is(button, a):focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(31,31,29,.35); }
+.bl-section :is(button, a):focus-visible { }
