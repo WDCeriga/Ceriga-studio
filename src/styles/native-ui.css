@@ -1,0 +1,129 @@
+/*
+ * The app's own look for things browsers otherwise draw themselves. Everything here uses :where() so it has
+ * no specificity: any page or component that already styles these wins. See NativeUiLayers.tsx for the popups.
+ */
+
+/* Tooltip (title="…") */
+.nu-tip {
+  position: fixed; z-index: 2147483001; max-width: 260px; padding: 5px 8px; border-radius: 7px; pointer-events: none;
+  background: #171717; color: #fff; font: 500 11.5px/1.35 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .005em;
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, .25); white-space: pre-line; animation: nu-fade .12s ease-out;
+}
+@keyframes nu-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Required-field message */
+.nu-invalid {
+  position: fixed; z-index: 2147483001; display: flex; align-items: center; gap: 7px; max-width: 300px; padding: 7px 10px; border-radius: 9px;
+  background: #fff; color: #171717; font: 500 12px/1.35 Inter, ui-sans-serif, system-ui, sans-serif;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .07), 0 2px 4px -1px rgba(0, 0, 0, .06), 0 10px 28px -6px rgba(0, 0, 0, .14); animation: nu-pop-in .14s ease-out;
+}
+.nu-invalid i { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: #e4322b; }
+
+/* Popovers (calendar, colour) */
+.nu-pop {
+  position: fixed; z-index: 2147483000; border-radius: 12px; background: #fff; color: #171717;
+  font: 400 13px/1.3 Inter, ui-sans-serif, system-ui, sans-serif;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .07), 0 2px 4px -1px rgba(0, 0, 0, .06), 0 10px 28px -6px rgba(0, 0, 0, .14);
+  animation: nu-pop-in .14s ease-out;
+}
+@keyframes nu-pop-in { from { opacity: 0; transform: translateY(-2px) scale(.98); } to { opacity: 1; transform: none; } }
+.nu-pop button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+.nu-pop button:focus { outline: none; }
+.nu-pop button:focus-visible { box-shadow: 0 0 0 2px rgba(23, 23, 23, .3); }
+
+.nu-cal { width: 252px; padding: 10px; }
+.nu-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.nu-cal-head b { font-size: 13px; font-weight: 600; }
+.nu-cal-head button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: #525252; }
+.nu-cal-head button:hover { background: #f4f4f2; color: #171717; }
+.nu-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.nu-cal-dow { display: grid; place-items: center; height: 24px; font-size: 11px; color: #a3a3a3; }
+.nu-cal-grid button { height: 32px; border-radius: 8px; font-variant-numeric: tabular-nums; transition: background-color .1s ease-out; }
+.nu-cal-grid button:hover:not(:disabled) { background: #f4f4f2; }
+.nu-cal-grid button[data-out] { color: #b5b5b0; }
+.nu-cal-grid button[data-today] { box-shadow: inset 0 0 0 1px #d4d4d0; }
+.nu-cal-grid button[data-cursor]:not([aria-selected='true']) { background: #f4f4f2; }
+.nu-cal-grid button[aria-selected='true'] { background: #171717; color: #fff; font-weight: 600; }
+.nu-cal-grid button:disabled { color: #d4d4d0; cursor: default; }
+.nu-cal-foot { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid #f0f0ee; }
+.nu-cal-foot button { height: 26px; padding: 0 8px; border-radius: 7px; font-size: 12px; font-weight: 500; color: #525252; }
+.nu-cal-foot button:hover:not(:disabled) { background: #f4f4f2; color: #171717; }
+.nu-cal-foot button:disabled { color: #d4d4d0; cursor: default; }
+
+.nu-colour { width: 280px; padding: 10px; }
+.nu-colour-wait { height: 260px; }
+
+/* Confirm dialog */
+.nu-scrim { position: fixed; inset: 0; z-index: 2147483002; display: grid; place-items: center; background: rgba(23, 23, 23, .28); animation: nu-fade .14s ease-out; }
+.nu-confirm {
+  width: min(360px, calc(100vw - 32px)); padding: 18px; border-radius: 14px; background: #fff; color: #171717;
+  font: 400 13.5px/1.45 Inter, ui-sans-serif, system-ui, sans-serif;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 20px 50px -12px rgba(0, 0, 0, .3); animation: nu-pop-in .16s ease-out;
+}
+.nu-confirm p { margin: 0 0 16px; }
+.nu-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.nu-confirm-actions button { height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: #f2f1ee; color: #171717; font: 500 13px/1 inherit; cursor: pointer; transition: background-color .12s ease-out, transform .12s ease-out; }
+.nu-confirm-actions button:hover { background: #e8e7e3; }
+.nu-confirm-actions button:active { transform: scale(.97); }
+.nu-confirm-actions .nu-primary { background: #171717; color: #fff; }
+.nu-confirm-actions .nu-primary:hover { background: #2e2e2e; }
+.nu-confirm-actions button:focus { outline: none; }
+.nu-confirm-actions button:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(23, 23, 23, .35); }
+
+@media (prefers-reduced-motion: reduce) { .nu-tip, .nu-invalid, .nu-pop, .nu-scrim, .nu-confirm { animation: none; } }
+
+/* ───────── Field details browsers draw ───────── */
+
+/* Focus: a soft ring instead of the browser outline, for anything that doesn't set its own. */
+:where(a, button, input, textarea, select, summary, [tabindex], [contenteditable]):focus { outline: none; }
+:where(a, button, input, textarea, select, summary, [tabindex], [contenteditable]):focus-visible { outline: 2px solid rgba(23, 23, 23, .32); outline-offset: 2px; }
+
+/* Number spinners, search clear, Edge's password eye and clear buttons. */
+:where(input[type='number'])::-webkit-inner-spin-button, :where(input[type='number'])::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+:where(input[type='number']) { -moz-appearance: textfield; appearance: textfield; }
+:where(input[type='search'])::-webkit-search-cancel-button, :where(input[type='search'])::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
+:where(input)::-ms-reveal, :where(input)::-ms-clear { display: none; }
+
+/* Date/time: the app's calendar opens on click (NativeUiLayers); the browser's icon and list are hidden. */
+:where(input[type='date'], input[type='datetime-local'], input[type='time'], input[type='month'], input[type='week'])::-webkit-calendar-picker-indicator { display: none; }
+:where(input[type='date'], input[type='datetime-local']) { cursor: pointer; }
+:where(input)::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+:where(input)::-webkit-datetime-edit-day-field:focus, :where(input)::-webkit-datetime-edit-month-field:focus, :where(input)::-webkit-datetime-edit-year-field:focus,
+:where(input)::-webkit-datetime-edit-hour-field:focus, :where(input)::-webkit-datetime-edit-minute-field:focus { background: #ecebe7; color: #171717; border-radius: 3px; }
+
+/* Autofill: no yellow/blue browser fill. */
+:where(input, textarea, select):-webkit-autofill { -webkit-box-shadow: 0 0 0 1000px #fff inset; -webkit-text-fill-color: #171717; caret-color: #171717; transition: background-color 9999s; }
+
+/* File inputs that show their button. */
+:where(input[type='file'])::file-selector-button {
+  height: 30px; margin-right: 10px; padding: 0 12px; border: 0; border-radius: 8px; background: #f2f1ee; color: #171717;
+  font: 500 12.5px/1 Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: background-color .12s ease-out;
+}
+:where(input[type='file'])::file-selector-button:hover { background: #e8e7e3; }
+:where(input[type='file']) { font: 400 12.5px/1.3 Inter, ui-sans-serif, system-ui, sans-serif; color: #737373; }
+
+/* Checkboxes, radios, sliders and progress: ink instead of browser blue. */
+:where(input[type='checkbox'], input[type='radio'], input[type='range'], progress, meter) { accent-color: #171717; }
+/* Plain checkboxes and radios with no styling of their own get the app's box. */
+:where(input[type='checkbox']:not([class]), input[type='radio']:not([class])) {
+  -webkit-appearance: none; appearance: none; display: inline-grid; place-content: center; flex-shrink: 0; margin: 0;
+  width: 16px; height: 16px; border: 1.5px solid #c9c9c4; background: #fff; cursor: pointer; vertical-align: -3px;
+  transition: background-color .12s ease-out, border-color .12s ease-out;
+}
+:where(input[type='checkbox']:not([class])) { border-radius: 5px; }
+:where(input[type='radio']:not([class])) { border-radius: 50%; }
+:where(input[type='checkbox']:not([class]))::before { content: ''; width: 9px; height: 9px; transform: scale(0); transition: transform .12s ease-out; background: #fff; clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 24%, 86% 10%, 38% 70%); }
+:where(input[type='radio']:not([class]))::before { content: ''; width: 6px; height: 6px; border-radius: 50%; transform: scale(0); transition: transform .12s ease-out; background: #fff; }
+:where(input[type='checkbox']:not([class]), input[type='radio']:not([class])):checked { background: #171717; border-color: #171717; }
+:where(input[type='checkbox']:not([class]), input[type='radio']:not([class])):checked::before { transform: scale(1); }
+:where(input[type='checkbox']:not([class]), input[type='radio']:not([class])):hover:not(:checked):not(:disabled) { border-color: #a3a3a3; }
+:where(input[type='checkbox']:not([class]), input[type='radio']:not([class])):disabled { opacity: .45; cursor: default; }
+
+:where(progress) { -webkit-appearance: none; appearance: none; height: 6px; border: 0; border-radius: 6px; overflow: hidden; background: #ecebe7; }
+:where(progress)::-webkit-progress-bar { background: #ecebe7; border-radius: 6px; }
+:where(progress)::-webkit-progress-value { background: #171717; border-radius: 6px; }
+:where(progress)::-moz-progress-bar { background: #171717; border-radius: 6px; }
+
+/* Disclosure triangles: a quiet grey marker rather than the browser's black one. */
+:where(summary)::marker { color: #a3a3a3; font-size: .85em; }
+:where(summary) { cursor: pointer; }

@@ -8,7 +8,7 @@ import '../../styles/select-enhancer.css';
  * Every plain <select> in the app keeps its own closed look (each page styles it), but its open list is ours:
  * the browser draws a native list itself and CSS can't reach it. Mounted once at the app root.
  * Value changes go through the real <select> and a real `change` event, so React onChange, forms and
- * controlled values all work unchanged. Opt out with data-native on a select. Touch screens keep the
+ * controlled values all work unchanged. Opt out with data-native on a select. A finger press keeps the
  * phone's own picker, which is the expected control there.
  */
 type Item = { kind: 'option'; value: string; label: string; disabled: boolean; index: number } | { kind: 'group'; label: string };
@@ -59,10 +59,13 @@ export function SelectEnhancer() {
 
   // Take over opening: mouse press and the keys that would open the browser's list.
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia('(pointer: fine)').matches) return;
+    if (typeof window === 'undefined') return;
+    // Decide per press, not per device: touch-screen laptops still get our list for mouse and trackpad clicks.
+    let touch = false;
+    const onPointer = (event: PointerEvent) => { touch = event.pointerType === 'touch' || event.pointerType === 'pen'; };
     const onDown = (event: MouseEvent) => {
       const select = enhanced(event.target);
-      if (!select || event.button !== 0) return;
+      if (!select || event.button !== 0 || touch) return;
       event.preventDefault();
       select.focus({ preventScroll: true });
       setOpen(current => (current?.select === select ? null : current));
@@ -77,9 +80,10 @@ export function SelectEnhancer() {
       event.preventDefault();
       show(select);
     };
+    document.addEventListener('pointerdown', onPointer, true);
     document.addEventListener('mousedown', onDown, true);
     document.addEventListener('keydown', onKey, true);
-    return () => { document.removeEventListener('mousedown', onDown, true); document.removeEventListener('keydown', onKey, true); };
+    return () => { document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('mousedown', onDown, true); document.removeEventListener('keydown', onKey, true); };
   }, [open, show]);
 
   // While open: keyboard, outside clicks, scrolling and resizing.

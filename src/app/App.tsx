@@ -1,5 +1,6 @@
 import { i18n, translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from './i18n/i18n';
 import { SelectEnhancer } from './components/SelectEnhancer';
+import { NativeUiLayers } from './components/NativeUiLayers';
 import { LanguageProvider } from './i18n/LanguageProvider';
 import {CatalogueConfiguration}from './components/CatalogueConfiguration';
 import { CurrencyProvider } from './contexts/CurrencyContext';
@@ -55,6 +56,7 @@ function App() {
       <AccountLibrarySync />
       <Toaster />
       <SelectEnhancer />
+      <NativeUiLayers />
     </AiCursorProvider>
   );
   if (isProdBuild && !isSupabaseConfigured) {

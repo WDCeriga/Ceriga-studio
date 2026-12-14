@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { askToConfirm } from '../components/NativeUiLayers';
 import { ArrowLeft, Check, Loader2 } from 'lucide-react';
 import { PackagingPanelPreviewProvider } from '../components/builder/PackagingPanelPreviewContext';
 import { PackagingStudioInspector, PackagingStudioPreview } from '../components/builder/shell/PackagingStudio';
@@ -123,7 +124,9 @@ export function PackagingEditor() {
   }, [dirty]);
 
   const leave = (event: MouseEvent) => {
-    if (dirty && !window.confirm('You have unsaved changes. Leave without saving?')) event.preventDefault();
+    if (!dirty) return;
+    event.preventDefault();
+    void askToConfirm('You have unsaved changes. Leave without saving?', { confirmLabel: 'Leave', cancelLabel: 'Stay' }).then(ok => { if (ok) navigate(exit.to, { state: RETURN_STATE }); });
   };
 
   const toDelivery = async () => {
