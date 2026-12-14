@@ -4,6 +4,7 @@ import { RefreshCw, X } from 'lucide-react';
 import type { BuilderAssistantHost } from '../../assistant/builderAdapter';
 import { snapshotDesignWithArtwork } from '../../assistant/designSnapshot';
 import { renderRealGarment } from '../../assistant/transport';
+import { WoolMark } from '../../assistant/WoolMark';
 import { buildRealViewBrief, findRealView, keepRealView, lastRealView, realViewKey, realViewPrints } from '../../../lib/realView';
 import './real-view.css';
 
@@ -136,7 +137,7 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
       {phase.kind === 'working' && (
         <div className="rv-loading" role="status">
           <div className="rv-card">
-            <div className="rv-card-head"><span className="rv-spinner" aria-hidden="true" /><b key={stage_}>{elapsed > 80 ? 'Almost there' : current.label}</b></div>
+            <div className="rv-card-head"><WoolMark size={16} busy /><b key={stage_}>{elapsed > 80 ? 'Almost there' : current.label}</b></div>
             <p>{current.note}</p>
             <div className="rv-steps" aria-hidden="true">
               {LOADING_STEPS.map((step, i) => <span key={step.label} data-state={i < stage_ ? 'done' : i === stage_ ? 'now' : 'next'}><i style={i === stage_ ? { transform: `scaleX(${within})` } : undefined} /></span>)}
@@ -156,7 +157,7 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
         </div>
       )}
       <div className="rv-bar">
-        <span className="rv-badge"><i aria-hidden="true" />Real view</span>
+        <span className="rv-badge"><WoolMark size={15} busy={phase.kind === 'working'} />Real view</span>
         {phase.kind === 'working' && <span className="rv-status">{phase.previous ? 'Updating the photo' : 'Making the photo'}</span>}
         {phase.kind === 'ready' && phase.stale && <><span className="rv-status rv-stale">Design changed since this photo</span><button type="button" className="rv-btn rv-btn-dark" onClick={() => void make()}><RefreshCw size={13} aria-hidden="true" />Update</button></>}
         {phase.kind === 'ready' && !phase.stale && <button type="button" className="rv-btn" onClick={() => void make()}><RefreshCw size={13} aria-hidden="true" />New photo</button>}
