@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowUp, Check, ChevronDown, ImageUp, Loader2, Maximize2, Minimize2, Paperclip, RotateCcw, Square, SquarePen, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { WoolMark } from './WoolMark';
 import { ReplyText } from './ReplyText';
 import { ChoiceVisual, hasVisual } from './ChoiceVisual';
@@ -30,6 +31,8 @@ type Handle = 'move' | 'w' | 'e' | 's' | 'sw' | 'se';
 export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantAdapter | null; open: boolean; onClose: () => void }) {
   const { kit } = useBrandKit();
   const ai = useAssistant(adapter, kit);
+  const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
+  const closeViewer = useCallback(() => setViewer(null), []);
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
   const [reading, setReading] = useState(false);
@@ -147,7 +150,7 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
           <p>{adapter.title ? `Describe what you want to make or change. I'll work in the ${adapter.title} for you.` : 'Describe what you want to make or change.'}</p>
           <div className="cai-suggestions">{adapter.suggestions().map(prompt => <button key={prompt} type="button" onClick={() => { setDraft(prompt); input.current?.focus(); }}>{prompt}</button>)}</div>
         </div>}
-        {ai.messages.map((message, index) => <Message key={message.id} message={message} last={index === ai.messages.length - 1} phase={ai.phase}
+        {ai.messages.map((message, index) => <Message onOpen={setViewer} fullImage={ai.fullImage} key={message.id} message={message} last={index === ai.messages.length - 1} phase={ai.phase}
           canUndo={ai.canUndo(message.id)} onUndo={() => ai.undo(message.id)} onRetry={() => ai.retry(message.id)} busy={ai.busy}
           onPick={option => { pinned.current = true; ai.pick(message.id, option); }} onUpload={part => { drawFor.current = { part, messageId: message.id }; picker.current?.click(); }} />)}
         {ai.approval && <div className="cai-approval" role="alertdialog" aria-label={ai.approval.title}>
@@ -177,20 +180,20 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
           </div>
         </div>
       </div>
-    </aside></>
+    </aside>{viewer && <ImageViewer image={viewer} onClose={closeViewer} />}</>
   );
 }
 
-function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick, onUpload }: { message: ChatMessage; last: boolean; phase: string; canUndo: boolean; onUndo: () => void; onRetry: () => void; busy: boolean; onPick: (option: ChoiceOption) => void; onUpload: (part: CustomPart) => void }) {
+function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick, onUpload, onOpen, fullImage }: { onOpen: (image: { src: string; alt: string }) => void; fullImage: (id: string) => string | undefined; message: ChatMessage; last: boolean; phase: string; canUndo: boolean; onUndo: () => void; onRetry: () => void; busy: boolean; onPick: (option: ChoiceOption) => void; onUpload: (part: CustomPart) => void }) {
   if (message.role === 'user') return <div className="cai-user">
-    {!!message.attachments?.length && <div className="cai-user-files">{message.attachments.map((file, index) => file.thumb ? <img key={file.id} src={file.thumb} alt={file.name} /> : <span key={file.id}>Image {index + 1}</span>)}</div>}
+    {!!message.attachments?.length && <div className="cai-user-files">{message.attachments.map((file, index) => file.thumb ? <button key={file.id} type="button" className="cai-open" aria-label={`Enlarge ${file.name}`} onClick={() => onOpen({ src: fullImage(file.id) ?? file.thumb, alt: file.name })}><img src={file.thumb} alt={file.name} /></button> : <span key={file.id}>Image {index + 1}</span>)}</div>}
     {message.text && <p>{message.text}</p>}
   </div>;
   const streaming = message.state === 'streaming';
   return <div className="cai-reply">
     {!!message.actions?.length && <ActionSummary actions={message.actions} working={streaming} />}
     {message.text && <ReplyText text={message.text} />}
-    {!!message.previews?.length && <div className="cai-previews">{message.previews.map((item, index) => <figure key={index}><img src={item.src} alt={item.name} /><figcaption>{item.name}</figcaption></figure>)}</div>}
+    {!!message.previews?.length && <div className="cai-previews">{message.previews.map((item, index) => <figure key={index}><button type="button" className="cai-open" aria-label={`Enlarge ${item.name}`} onClick={() => onOpen({ src: item.src, alt: item.name })}><img src={item.src} alt={item.name} /></button><figcaption>{item.name}</figcaption></figure>)}</div>}
     {message.choices && message.state !== 'streaming' && <Choices choices={message.choices} busy={busy} onPick={onPick} onUpload={onUpload} />}
     {streaming && last && phase && !message.actions?.some(action => action.status === 'running' || action.status === 'waiting') && <p className="cai-phase"><WoolMark size={15} busy />{phase}…</p>}
     {message.state === 'error' && <p className="cai-error">{message.error}{message.batch === 'rolled-back' ? ' Your design is as it was before.' : message.batch === 'applied' ? ' The changes made so far are kept.' : ''} <button type="button" onClick={onRetry} disabled={busy}>Retry</button></p>}
@@ -252,4 +255,24 @@ function Choices({ choices, busy, onPick, onUpload }: { choices: NonNullable<Cha
       </button>}
     </div>
   </div>;
+}
+
+/** A chat picture at full size: click outside, the close button or Esc to go back. */
+function ImageViewer({ image, onClose }: { image: { src: string; alt: string }; onClose: () => void }) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    close.current?.focus();
+    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); } };
+    document.addEventListener('keydown', onKey, true);
+    return () => { document.removeEventListener('keydown', onKey, true); back?.focus?.({ preventScroll: true }); };
+  }, [onClose]);
+  return createPortal(
+    <div className="cai-viewer" role="dialog" aria-modal="true" aria-label={image.alt} onClick={onClose}>
+      <img src={image.src} alt={image.alt} onClick={event => event.stopPropagation()} />
+      <button ref={close} type="button" className="cai-viewer-close" aria-label="Close picture" onClick={onClose}><X size={16} aria-hidden="true" /></button>
+      {image.alt && <p className="cai-viewer-name">{image.alt}</p>}
+    </div>,
+    document.body,
+  );
 }

@@ -322,5 +322,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     patch(messageId, message => ({ choices: message.choices && { ...message.choices, picked: files.length ? `upload:${message.choices.upload}` : label } }));
     void send(request, files);
   }, [busy, patch, send]);
-  return { messages, busy, phase, approval, send, stop, retry, undo, canUndo, clear, pick };
+  /** The full-size picture for an attachment sent in this tab (saved chats keep only thumbnails). */
+  const fullImage = useCallback((id: string) => attachments.current.find(item => item.id === id)?.dataUrl, []);
+  return { messages, busy, phase, approval, send, stop, retry, undo, canUndo, clear, pick, fullImage };
 }
