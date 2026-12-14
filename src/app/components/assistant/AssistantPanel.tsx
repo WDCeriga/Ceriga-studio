@@ -212,7 +212,8 @@ const plain = (action: ActionItem) => (action.detail ?? action.label).replace(/\
 function ActionSummary({ actions, working }: { actions: ActionItem[]; working: boolean }) {
   const [open, setOpen] = useState(false);
   const changes = actions.filter(action => !action.tool || TOOL_BY_NAME.get(action.tool)?.risk !== 'read');
-  const done = changes.filter(action => action.status === 'done');
+  const done = changes.filter(action => action.status === 'done'&&action.tool!=='add_spec_note');
+  const notes=changes.filter(action=>action.status==='done'&&action.tool==='add_spec_note');
   const missed = changes.filter(action => action.status === 'failed' || action.status === 'declined');
   const current = [...actions].reverse().find(action => action.status === 'running' || action.status === 'waiting');
   // Between tool calls the reply's own status line ("Updating the design…") speaks; show nothing twice.
@@ -220,12 +221,12 @@ function ActionSummary({ actions, working }: { actions: ActionItem[]; working: b
   if (working && !open) return <p className="cai-live" aria-live="polite">
     <Loader2 size={13} className="cai-spin" /><span>{current!.label}…</span>{done.length > 0 && <small>{done.length} {done.length === 1 ? 'change' : 'changes'} so far</small>}
   </p>;
-  if (!done.length && !missed.length) return null;
+  if (!done.length && !missed.length&&!notes.length) return null;
   const areas = [...new Set(done.map(action => areaOf(action.tool)))];
   return <div className="cai-summary" data-open={open || undefined}>
     <button type="button" className="cai-summary-head" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      <span>{done.length ? `Made ${done.length} ${done.length === 1 ? 'change' : 'changes'}` : 'No changes made'}</span>
-      {areas.length > 0 && <small>{areas.join(', ')}</small>}
+      <span>{done.length ? `Made ${done.length} ${done.length === 1 ? 'change' : 'changes'}` : notes.length?`Saved ${notes.length} ${notes.length===1?'note':'notes'}`:'No changes made'}</span>
+      {areas.length > 0 && <small>{areas.join(', ')}</small>}{done.length>0&&notes.length>0&&<small>{notes.length} {notes.length===1?'note':'notes'}</small>}
       {missed.length > 0 && <small className="cai-summary-miss">{missed.length} skipped</small>}
       <ChevronDown size={13} aria-hidden="true" />
     </button>

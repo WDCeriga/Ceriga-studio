@@ -122,7 +122,7 @@ export function WashEditor({ wash, bounds, view, tool, onDraft, onCommit }: {
     const point = pointAt(event, matrix.inverse());
     if(cursorRef.current){cursorRef.current.setAttribute('cx',String(bounds.minX+point.x*width));cursorRef.current.setAttribute('cy',String(bounds.minY+point.y*height));cursorRef.current.style.visibility='visible';}
     const local = wash.views[view];
-    const stroke: WashStroke = { id: crypto.randomUUID(), points: [point], size: tool.size / 100, strength: tool.strength, softness: tool.softness, erase: tool.erase, mirror: wash.symmetry };
+    const stroke: WashStroke = { ...(tool.parts?.length?{parts:[...tool.parts]}:{}),id: crypto.randomUUID(), points: [point], size: tool.size / 100, strength: tool.strength, softness: tool.softness, erase: tool.erase, mirror: tool.parts?.length?false:wash.symmetry };
     gesture.current = { initial: wash, stroke: { ...stroke, points: [...stroke.points] }, index: local.strokes.length, pointerId: event.pointerId };
     svgRef.current!.setPointerCapture(event.pointerId);
     onDraft(updateWashView(wash, view, { ...local, strokes: [...local.strokes, stroke] }));

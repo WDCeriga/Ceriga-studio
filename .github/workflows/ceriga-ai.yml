@@ -23,3 +23,6 @@ jobs:
       - run: node scripts/ai-eval/verify-real-view-wear.mjs
       - run: node scripts/ai-eval/verify-patch-ink.mjs
       - run: node scripts/ai-eval/verify-wear-editing.mjs
+      - run: node scripts/ai-eval/verify-fabric-fade.mjs
+        env:
+          CERIGA_FABRIC_FADE_UNIT_ONLY: "1"
