@@ -27,6 +27,7 @@ export function mockupBrief(side: Side, notes: string) {
   return [
     `The customer uploaded their own mockup of a garment (image 1). Photograph this exact garment as a real, finished product.`,
     `Copy its shape, proportions, fit, colours, fabric look, construction, trims and every print, embroidery, patch and label exactly as drawn.`,
+    `Copy every colour fade or gradient exactly where it is drawn: the same light and dark areas, direction and strength, made as a real fabric fade, not a flat single colour.`,
     `Ignore everything that is not the garment itself: notes, arrows, callout text, measurements, colour swatches, logos of design tools, rulers, grids and background.`,
     `If more than one view of the garment is shown, photograph only the ${side} view.`,
     notes.trim() ? `Customer's notes (follow them): ${notes.trim().slice(0, 800)}` : '',
