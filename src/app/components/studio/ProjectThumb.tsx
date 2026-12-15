@@ -3,14 +3,14 @@ import { ProjectGarmentPreview } from './ProjectGarmentPreview';
 import { GarmentFlatIcon } from './GarmentFlatIcon';
 import { packagingTemplate, type PackagingState } from '../../data/packaging';
 import { garmentLabel } from '../../lib/appOverview';
-import { STATE_PENDING, type ProjectListItem } from '../../lib/projectsDb';
+import { STATE_PENDING, saveProjectCover, type ProjectListItem } from '../../lib/projectsDb';
 import { requestProjectDesigns } from '../../hooks/useProjects';
 import './project-thumb.css';
 
 const ProjectLabelsPreview = lazy(() => import('./ProjectLabelsPreview').then((m) => ({ default: m.ProjectLabelsPreview })));
 const ProjectPackagingPreview = lazy(() => import('./ProjectPackagingPreview').then((m) => ({ default: m.ProjectPackagingPreview })));
 
-type Item = Pick<ProjectListItem, 'flow_type' | 'garment_type' | 'state'> & { product_id?: string; id?: string; updated_at?: string };
+type Item = Pick<ProjectListItem, 'flow_type' | 'garment_type' | 'state'> & { product_id?: string; id?: string; updated_at?: string; cover?: string };
 
 /** Packaging projects show the packaging itself; everything else shows the garment. */
 /** One project's picture failing (an odd or old saved state) must never take the page down with it: show a plain flat instead. */
@@ -22,14 +22,19 @@ class ThumbBoundary extends Component<{ type: string; children: ReactNode }, { f
 }
 
 /** Redraws only when the project itself changes (not when its card opens a menu or is hovered). */
-export const ProjectThumb = memo(function ProjectThumb({ project }: { project: Item }) {
+export const ProjectThumb = memo(function ProjectThumb({ project, onPicture }: { project: Item; onPicture?: () => void }) {
   const pending = Boolean((project.state as Record<string, unknown> | null)?.[STATE_PENDING]);
+  // A project saved with its picture shows that picture: no design download, no drawing. If the picture
+  // can't load, the card falls back to drawing the design.
+  const [coverFailed, setCoverFailed] = useState(false);
+  const cover = project.cover && !coverFailed ? project.cover : null;
   // Project lists load names first; a thumbnail on screen fetches its own design.
-  useEffect(() => { if (pending && project.id) requestProjectDesigns([project.id]); }, [pending, project.id]);
-  return <ThumbBoundary type={project.garment_type ?? 'tshirt'}><ProjectThumbInner project={project} /></ThumbBoundary>;
-}, (a, b) => a.project === b.project || (a.project.id !== undefined && a.project.id === b.project.id && a.project.updated_at === b.project.updated_at && a.project.state === b.project.state));
+  useEffect(() => { if (!cover && pending && project.id) requestProjectDesigns([project.id]); }, [cover, pending, project.id]);
+  if (cover) return <span className="pt-snap"><img src={cover} alt="" draggable={false} decoding="async" onError={() => setCoverFailed(true)} /></span>;
+  return <ThumbBoundary type={project.garment_type ?? 'tshirt'}><ProjectThumbInner project={project} onPicture={onPicture} /></ThumbBoundary>;
+}, (a, b) => a.project === b.project || (a.project.id !== undefined && a.project.id === b.project.id && a.project.updated_at === b.project.updated_at && a.project.state === b.project.state && a.project.cover === b.project.cover));
 
-function ProjectThumbInner({ project }: { project: Item }) {
+function ProjectThumbInner({ project, onPicture }: { project: Item; onPicture?: () => void }) {
   // The design is still on its way (project lists load names first): leave the stage empty, never a default garment.
   if ((project.state as Record<string, unknown> | null)?.[STATE_PENDING]) {
     const kept = project.id && project.updated_at ? savedPicture(`${project.id}:${project.updated_at}:front`) : null;
@@ -37,7 +42,7 @@ function ProjectThumbInner({ project }: { project: Item }) {
   }
   if (project.product_id === 'labels') return <Suspense fallback={null}><ProjectLabelsPreview state={project.state} /></Suspense>;
   if (project.flow_type === 'packaging') return <Suspense fallback={null}><ProjectPackagingPreview state={project.state} /></Suspense>;
-  return <GarmentThumb project={project} />;
+  return <GarmentThumb project={project} onPicture={onPicture} />;
 }
 
 
@@ -63,8 +68,17 @@ function TracedThumb({ project }: { project: Item }) {
     setSrc(url);
     return () => URL.revokeObjectURL(url);
   }, [svg, still]);
+  // Saved with the project as its picture, so lists stop downloading the (often megabytes of) trace.
+  const keep = (img: HTMLImageElement) => {
+    if (!project.id || !project.updated_at || !src?.startsWith('blob:') || !img.naturalWidth) return;
+    const k = Math.min(1, 640 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * k)); canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
+    canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((blob) => { if (blob) void saveProjectCover(project.id!, project.updated_at!, blob).catch(() => {}); }, 'image/webp', 0.86);
+  };
   if (!src) return <span className="pt-fallback"><GarmentFlatIcon type={project.garment_type} /></span>;
-  return <span className="pt-snap"><img src={src} alt="" draggable={false} decoding="async" /></span>;
+  return <span className="pt-snap"><img src={src} alt="" draggable={false} decoding="async" onLoad={(e) => keep(e.currentTarget)} /></span>;
 }
 
 /*
@@ -98,7 +112,7 @@ function nextTurn() { if (drawing || !turns.length) return; drawing = true; cons
 function waitTurn(run: () => void) { turns.push(run); nextTurn(); return () => { const i = turns.indexOf(run); if (i >= 0) turns.splice(i, 1); }; }
 function endTurn() { drawing = false; setTimeout(nextTurn, 0); }
 
-function CachedGarment({ project, view = 'front' }: { project: Item; view?: 'front' | 'back' }) {
+function CachedGarment({ project, view = 'front', onPicture }: { project: Item; view?: 'front' | 'back'; onPicture?: () => void }) {
   const key = project.id && project.updated_at ? `${project.id}:${project.updated_at}:${view}` : null;
   const [picture, setPicture] = useState(() => savedPicture(key));
   const [draw, setDraw] = useState(false);
@@ -141,6 +155,9 @@ function CachedGarment({ project, view = 'front' }: { project: Item; view?: 'fro
         if (!live || !canvas) return;
         const webp = canvas.toDataURL('image/webp', 0.86);
         keepPicture(key, project.id!, webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png'));
+        // Saved with the project too, so every list on every device shows it without drawing.
+        if (project.updated_at) canvas.toBlob((blob) => { if (blob) void saveProjectCover(project.id!, project.updated_at!, blob).catch(() => {}).finally(() => onPicture?.()); else onPicture?.(); }, 'image/webp', 0.86);
+        else onPicture?.();
       }).catch(() => {});
     }, 250);
     return () => { live = false; window.clearInterval(check); };
@@ -151,9 +168,9 @@ function CachedGarment({ project, view = 'front' }: { project: Item; view?: 'fro
 }
 
 /** One face only: no second (back or upload) look on hover, which redrew a whole garment each time. */
-function GarmentThumb({ project }: { project: Item }) {
+function GarmentThumb({ project, onPicture }: { project: Item; onPicture?: () => void }) {
   const imported = (project.state as { importedGarment?: { constructionVersion?: number } } | null)?.importedGarment;
-  return imported?.constructionVersion === 2 ? <TracedThumb project={project} /> : <CachedGarment project={project} />;
+  return imported?.constructionVersion === 2 ? <TracedThumb project={project} /> : <CachedGarment project={project} onPicture={onPicture} />;
 }
 
 /** "T-shirt", or for packaging the packaging style ("Kraft paper mailer"). */

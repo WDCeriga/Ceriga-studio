@@ -219,6 +219,7 @@ import {
 import { friendlyError } from '../lib/friendlyError';
 import { PageLoadingFallback } from '../components/PageLoadingFallback';
 
+const LazyBuilderCover = lazy(() => import('../components/studio/BuilderCover'));
 const LazyPanellingCanvas = lazy(() => import('../features/panelling/PanellingCanvas')
   .then(module => ({ default: module.PanellingCanvas })));
 const LazyBuilderPanellingSidebar = lazy(() => import('../features/panelling/BuilderPanellingSidebar')
@@ -782,6 +783,8 @@ function BuilderContent() {
   const [pageReferenceOpen,setPageReferenceOpen]=useState(false);
   const [washTool, setWashTool] = useState<WashTool>({ mode: 'brush', size: 12, strength: 65, softness: 65, erase: false, selectedId: null });
   const [saving, setSaving] = useState(false);
+  /** The last version saved to the cloud: BuilderCover draws its picture for project lists once editing pauses. */
+  const [coverJob, setCoverJob] = useState<import('../components/studio/BuilderCover').CoverJob | null>(null);
   const [projectName, setProjectName] = useState(searchParams.get('name')?.trim() || product?.name || 'Untitled Project');
   const [isEditingName, setIsEditingName] = useState(false);
   const [showExtraDetails, setShowExtraDetails] = useState(false);
@@ -1627,6 +1630,7 @@ function BuilderContent() {
           currentStep,
           state: { ...state } as unknown as Record<string, unknown>,
         });
+        setCoverJob({ id: row.id, updated_at: row.updated_at, garment_type: row.garment_type, flow_type: row.flow_type, product_id: row.product_id, state: row.state });
 
         if (row.id !== dbProjectIdRef.current) {
           dbProjectIdRef.current = row.id;
@@ -5028,6 +5032,7 @@ function BuilderContent() {
   );
 
   const builderDialogs=<>
+    {coverJob ? <Suspense fallback={null}><LazyBuilderCover job={coverJob} editing={state} /></Suspense> : null}
       {showDownloadModal && (state.designMode?<DesignTechPackExportDialog state={state} name={projectName} onClose={()=>setShowDownloadModal(false)}/>:<DownloadTechPackModal
           appearance={redesignEnabled?'light':undefined}
           onClose={() => setShowDownloadModal(false)}

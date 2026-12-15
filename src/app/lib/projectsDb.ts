@@ -83,7 +83,10 @@ export type ProjectListItem = Pick<
   | 'updated_at'
   | 'created_at'
   | 'state'
->;
+> & {
+  /** Signed link to the picture saved with this version of the project (absent: draw it from the design). */
+  cover?: string;
+};
 
 export type UpsertProjectInput = {
   id?: string;
@@ -121,6 +124,60 @@ function swapRefs(value: unknown, link: (id: string) => string | undefined): unk
   return value;
 }
 
+/*
+ * Project pictures ("covers"): one small picture per saved version, made after a save from the same drawing the
+ * project cards use, stored as <owner>/covers/<project>/<version>.webp. A version is the row's updated_at, so a
+ * picture is only ever shown for the exact save it was made from. Lists sign every cover in one request and show
+ * it at once, without downloading the design.
+ */
+const coverStamp = (updatedAt: string) => updatedAt.replace(/\D/g, '');
+const coverFolder = (owner: string, id: string) => `${owner}/covers/${id}`;
+const coverPath = (owner: string, id: string, updatedAt: string) => `${coverFolder(owner, id)}/${coverStamp(updatedAt)}.webp`;
+/** Signed cover links by path; an empty url means "no picture yet", asked again after a minute. */
+const coverLinks = new Map<string, { url: string; until: number }>();
+async function signCovers(rows: { id: string; user_id: string; updated_at: string }[]) {
+  const now = Date.now();
+  const want = rows.map(row => coverPath(row.user_id, row.id, row.updated_at)).filter(path => {
+    const known = coverLinks.get(path);
+    return !known || (known.url ? known.until < now + 600_000 : known.until < now);
+  });
+  for (let i = 0; i < want.length; i += 500) {
+    const batch = want.slice(i, i + 500);
+    const { data } = await getSupabase().storage.from(BUCKET).createSignedUrls(batch, LINK_HOURS * 3600);
+    const found = new Map((data ?? []).filter(item => item.path && item.signedUrl && !item.error).map(item => [item.path!, item.signedUrl]));
+    for (const path of batch) coverLinks.set(path, found.has(path) ? { url: found.get(path)!, until: now + LINK_HOURS * 3600_000 } : { url: '', until: now + 60_000 });
+  }
+}
+const coverOf = (row: { id: string; user_id: string; updated_at: string }) => coverLinks.get(coverPath(row.user_id, row.id, row.updated_at))?.url || undefined;
+
+/** Store the picture of one saved version (and drop older ones). Quietly does nothing if it can't. */
+export async function saveProjectCover(id: string, updatedAt: string, picture: Blob): Promise<void> {
+  if (!isSupabaseConfigured || id.startsWith('local-')) return;
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+  const storage = supabase.storage.from(BUCKET);
+  const path = coverPath(user.id, id, updatedAt);
+  if (coverLinks.get(path)?.url) return;
+  const { error } = await storage.upload(path, picture, { contentType: picture.type || 'image/webp', upsert: false });
+  if (error && !/exists|duplicate/i.test(error.message)) return;
+  coverLinks.delete(path);
+  const { data } = await storage.list(coverFolder(user.id, id), { limit: 100 });
+  const old = (data ?? []).map(file => `${coverFolder(user.id, id)}/${file.name}`).filter(file => file !== path);
+  if (old.length) await storage.remove(old);
+}
+async function removeCovers(ids: string[]) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+  const storage = supabase.storage.from(BUCKET);
+  const files = (await Promise.all(ids.map(async id => {
+    const { data } = await storage.list(coverFolder(user.id, id), { limit: 100 });
+    return (data ?? []).map(file => `${coverFolder(user.id, id)}/${file.name}`);
+  }))).flat();
+  if (files.length) await storage.remove(files);
+}
+
 type ListRow = ProjectListItem & { user_id: string };
 const META_COLUMNS = 'id, user_id, product_id, name, garment_type, flow_type, progress, current_step, updated_at, created_at';
 const LIST_COLUMNS = `${META_COLUMNS}, state`;
@@ -151,7 +208,8 @@ async function listItems(rows: ListRow[]): Promise<ProjectListItem[]> {
   return rows.map(({ user_id: owner, ...row }) => {
     const state = migrateProjectState((swapRefs(row.state ?? {}, id => signed.get(`${owner}/${id}`)?.url) ?? {}) as Record<string, unknown>);
     listedStates.set(row.id, { at: row.updated_at, state });
-    return { ...row, state };
+    const cover = coverOf({ ...row, user_id: owner });
+    return cover ? { ...row, state, cover } : { ...row, state };
   });
 }
 
@@ -176,9 +234,12 @@ export async function listProjects(options: { designs?: 'all' | 'none'; onProgre
   const { data, error } = await supabase.from('projects').select(META_COLUMNS).order('updated_at', { ascending: false });
   if (error) throw error;
   const rows = (data ?? []) as Omit<ListRow, 'state'>[];
-  const build = (): ProjectListItem[] => rows.map(({ user_id: _owner, ...row }) => {
+  await signCovers(rows).catch(() => {});
+  const build = (): ProjectListItem[] => rows.map(({ user_id: owner, ...row }) => {
     const kept = listedStates.get(row.id);
-    return { ...row, state: kept?.at === row.updated_at ? kept.state : { [STATE_PENDING]: true } };
+    const cover = coverOf({ ...row, user_id: owner });
+    const state = kept?.at === row.updated_at ? kept.state : { [STATE_PENDING]: true };
+    return cover ? { ...row, state, cover } : { ...row, state };
   });
   const missing = rows.filter(row => listedStates.get(row.id)?.at !== row.updated_at).map(row => row.id);
   if (!missing.length || options.designs === 'none') return build();
@@ -198,10 +259,21 @@ export async function renameProject(id: string, name: string): Promise<{ updated
     return { updated_at: new Date().toISOString() };
   }
   requireConfigured();
+  const before = await getSupabase().from('projects').select('user_id, updated_at').eq('id', id).maybeSingle();
   const { data, error } = await getSupabase().from('projects').update({ name }).eq('id', id).select('updated_at').single();
   if (error) throw error;
   const kept = listedStates.get(id);
   if (kept) kept.at = (data as { updated_at: string }).updated_at;
+  // A new name is a new version of the same design: its picture still fits, so carry it over.
+  const old = before.data as { user_id: string; updated_at: string } | null;
+  if (old) {
+    const from = coverPath(old.user_id, id, old.updated_at), to = coverPath(old.user_id, id, (data as { updated_at: string }).updated_at);
+    void getSupabase().storage.from(BUCKET).copy(from, to).then(({ error: copyError }) => {
+      if (copyError) return;
+      coverLinks.delete(to);
+      void getSupabase().storage.from(BUCKET).remove([from]);
+    });
+  }
   return data as { updated_at: string };
 }
 
@@ -213,6 +285,7 @@ export async function deleteProjects(ids: string[]): Promise<void> {
   requireConfigured();
   const { error } = await getSupabase().from('projects').delete().in('id', cloud);
   if (error) throw error;
+  void removeCovers(cloud).catch(() => {});
 }
 
 /** Copy your own projects as they are saved (pictures already stored are shared, nothing is re-uploaded). */
@@ -297,6 +370,7 @@ export async function deleteProject(id: string): Promise<void> {
   const supabase = getSupabase();
   const { error } = await supabase.from('projects').delete().eq('id', id);
   if (error) throw error;
+  void removeCovers([id]).catch(() => {});
   changed();
 }
 
