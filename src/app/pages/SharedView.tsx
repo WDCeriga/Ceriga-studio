@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { readShare, type SharePayload, type SharePiece } from '../lib/shares';
 import '../../styles/share.css';
@@ -36,11 +36,11 @@ export function SharedView() {
     <div className="sv">
       <div className="sv-wrap">
         <div className="sv-top">
-          <span className="sv-brand">{p.brand || ' '}</span>
+          {p.brand ? <span className="sv-brand">{p.brand}</span> : <a href="/" className="sv-logo">CERIGA<i>.</i></a>}
           <span className="sv-badge">{p.kind === 'drop' ? 'Collection' : 'Design'}</span>
         </div>
         {single ? (
-          <div className="sv-single"><Piece piece={p.pieces[0]!} index={0} large /></div>
+          <div className="sv-single"><Piece piece={p.pieces[0]!} index={0} large cta={CTA} /></div>
         ) : (
           <>
             <header className="sv-head">
@@ -51,13 +51,16 @@ export function SharedView() {
           </>
         )}
         {p.terms && <div className="sv-terms">{p.terms}</div>}
+        {!single && CTA}
         <div className="sv-foot">Shared with <a href="/">Ceriga</a></div>
       </div>
     </div>
   );
 }
 
-function Piece({ piece, index, large }: { piece: SharePiece; index: number; large?: boolean }) {
+const CTA = <aside className="sv-cta"><div><strong>Design your own garment</strong><span>Build it on Ceriga, see it as a real photo and get a factory-ready tech pack.</span></div><a href="/signup">Start designing</a></aside>;
+
+function Piece({ piece, index, large, cta }: { piece: SharePiece; index: number; large?: boolean; cta?: ReactNode }) {
   const facts = [piece.type, piece.fabric].filter(Boolean).join(' · ');
   return (
     <article className="sv-piece" style={{ '--i': index } as CSSProperties}>
@@ -79,6 +82,7 @@ function Piece({ piece, index, large }: { piece: SharePiece; index: number; larg
           </span>
         )}
         {piece.note && <span className="sv-note">{piece.note}</span>}
+        {cta}
       </div>
     </article>
   );

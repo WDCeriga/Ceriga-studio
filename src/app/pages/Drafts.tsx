@@ -1,6 +1,6 @@
 import { MenuSelect } from '../components/MenuSelect';
 import { useUrlText } from '../hooks/useUrlText';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useLayoutEffect, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Copy, FolderPlus, LayoutGrid, Link2, List, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -372,6 +372,15 @@ function Menu({ item, project, onDuplicate, onDelete, onNewDrop, onShare }: { it
   const { drops, addPieces, update } = useDrops();
   const [sub, setSub] = useState(false);
   useEffect(() => { if (!item.menu) setSub(false); }, [item.menu]);
+  // Open upwards when there is no room below, so every option stays on screen without scrolling.
+  const [up, setUp] = useState(false);
+  useLayoutEffect(() => {
+    if (!item.menu) { setUp(false); return; }
+    const wrap = item.menuRef.current, menu = wrap?.querySelector<HTMLElement>('.pj-menu');
+    if (!wrap || !menu) return;
+    const anchor = wrap.getBoundingClientRect(), room = window.innerHeight - anchor.bottom, need = menu.offsetHeight + 12;
+    setUp(room < need && anchor.top > room);
+  }, [item.menu, item.menuRef, sub]);
   const garment = kindOf(project) === 'garment';
   return (
     <div ref={item.menuRef} className="pj-menu-wrap">
@@ -379,7 +388,7 @@ function Menu({ item, project, onDuplicate, onDelete, onNewDrop, onShare }: { it
         <MoreHorizontal size={15} />
       </button>
       {item.menu && (sub ? (
-        <div className="cx-menu pj-menu pj-menu-drops" role="menu" aria-label="Add to drop">
+        <div className="cx-menu pj-menu pj-menu-drops" data-up={up || undefined} role="menu" aria-label="Add to drop">
           <button type="button" role="menuitem" className="pj-menu-back" onClick={() => setSub(false)}><ChevronLeft size={13} />Add to drop</button>
           {drops.map((d) => {
             const inDrop = d.pieces.some((p) => p.projectId === project.id);
@@ -395,7 +404,7 @@ function Menu({ item, project, onDuplicate, onDelete, onNewDrop, onShare }: { it
           <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onNewDrop(project.id); }}><Plus size={13} />New drop…</button>
         </div>
       ) : (
-        <div className="cx-menu pj-menu" role="menu">
+        <div className="cx-menu pj-menu" data-up={up || undefined} role="menu">
           <button type="button" role="menuitem" onClick={() => { item.setMenu(false); item.setEditing(true); }}><Pencil size={13} />Rename</button>
           <button type="button" role="menuitem" onClick={() => { item.setMenu(false); void onDuplicate([project.id]); }}><Copy size={13} />Duplicate</button>
           {garment && <button type="button" role="menuitem" onClick={() => (drops.length ? setSub(true) : (item.setMenu(false), onNewDrop(project.id)))}><FolderPlus size={13} />Add to drop</button>}

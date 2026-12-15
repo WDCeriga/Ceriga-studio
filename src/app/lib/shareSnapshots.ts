@@ -1,10 +1,22 @@
 import { money, pieceFacts, styleCode, type Drop } from './drops';
 import { garmentImageForWeb } from './garmentPicture';
-import type { ProjectListItem } from './projectsDb';
+import { getProject, STATE_PENDING, type ProjectListItem } from './projectsDb';
 import type { SharePayload, SharePiece } from './shares';
 
 /** Snapshots for Ceriga links. Pictures are taken from the thumbnails on the current page. */
 const brandOf = (name?: string | null) => (name && name !== 'My brand' ? name : undefined);
+
+/** Garments are drawn again at full size so the share page is sharp; labels and packaging keep the card picture. */
+async function sharpPicture(project: ProjectListItem): Promise<string | null> {
+  if (project.product_id === 'labels' || project.flow_type === 'packaging') return null;
+  try {
+    let state = project.state as Record<string, unknown> | null | undefined;
+    if (!state || state[STATE_PENDING]) state = (await getProject(project.id))?.state as Record<string, unknown> | null | undefined;
+    if (!state) return null;
+    const { garmentPictureHd } = await import('./garmentHd');
+    return await garmentPictureHd(state, project.garment_type);
+  } catch { return null; }
+}
 
 async function piece(project: ProjectListItem, extra: Partial<SharePiece> = {}): Promise<SharePiece> {
   const facts = pieceFacts(project);
@@ -14,7 +26,7 @@ async function piece(project: ProjectListItem, extra: Partial<SharePiece> = {}):
     fabric: facts.fabric ?? undefined,
     colourways: facts.colourways,
     sizes: facts.sizes ?? undefined,
-    image: (await garmentImageForWeb(project.id)) ?? undefined,
+    image: (await sharpPicture(project)) ?? (await garmentImageForWeb(project.id)) ?? undefined,
     ...extra,
   };
 }

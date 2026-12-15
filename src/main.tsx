@@ -27,6 +27,14 @@
     document.removeEventListener("pointerdown", markPointerFocus, true);
     document.removeEventListener("keydown", markKeyboardFocus, true);
   });
+  // A newer version was deployed while this tab was open, and a feature loaded on click (Share, exports...) asked for
+  // a file that no longer exists. Offer a reload instead of failing as if the connection were down.
+  window.addEventListener("vite:preloadError", () => {
+    void import("sonner").then(({ toast }) => toast("Ceriga has just been updated.", {
+      id: "ceriga-updated", duration: Infinity, description: "Reload to keep going with the latest version.",
+      action: { label: "Reload", onClick: () => window.location.reload() },
+    }));
+  });
   // Size the whole app like the Builders (95% on a laptop, scaled for smaller and bigger screens).
   const removeAppScale = installAppScale();
   if (import.meta.hot) import.meta.hot.dispose(removeAppScale);

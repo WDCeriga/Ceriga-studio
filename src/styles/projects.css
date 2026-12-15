@@ -67,6 +67,7 @@
 .pj-more { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--cx-muted); display: grid; place-items: center; cursor: pointer; }
 .pj-more:hover, .pj-more[aria-expanded='true'] { background: var(--cx-tint); color: var(--cx-ink); }
 .pj-menu { right: 0; top: 34px; z-index: 20; transform-origin: top right; animation: pj-pop .12s ease-out; }
+.pj-menu[data-up] { top: auto; bottom: 34px; transform-origin: bottom right; }
 @keyframes pj-pop { from { opacity: 0; transform: scale(.97); } }
 
 /* List */
