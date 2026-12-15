@@ -29,9 +29,11 @@ export function trimCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
 export function framePicture(drawn: HTMLCanvasElement, aspect: number): HTMLCanvasElement {
   const garment = trimCanvas(drawn);
   if (garment === drawn || !garment.width || !garment.height || !(aspect > 0)) return drawn;
-  const scale = Math.min((drawn.height * 0.88) / garment.height, (drawn.height * aspect * 0.9) / garment.width);
+  // The frame is sized so the garment keeps its own pixels (never enlarged, so never soft).
+  const height = Math.max(garment.height / 0.88, garment.width / (aspect * 0.9));
+  const scale = Math.min((height * 0.88) / garment.height, (height * aspect * 0.9) / garment.width);
   const out = document.createElement('canvas');
-  out.height = drawn.height; out.width = Math.round(drawn.height * aspect);
+  out.height = Math.round(height); out.width = Math.round(height * aspect);
   const w = garment.width * scale, h = garment.height * scale;
   const ctx = out.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';

@@ -9,6 +9,17 @@ const frames = () => new Promise<void>(resolve => requestAnimationFrame(() => re
  * List cards keep a small picture; copying that would look soft. Returns WebP (PNG where WebP isn't supported).
  */
 export async function garmentPictureHd(state: Record<string, unknown>, garmentType: string | null | undefined, max = 1600, view: 'front' | 'back' = 'front'): Promise<string | null> {
+  const out = await garmentCanvasHd(state, garmentType, max, view);
+  if (!out) return null;
+  const webp = out.toDataURL('image/webp', 0.9);
+  return webp.startsWith('data:image/webp') ? webp : out.toDataURL('image/png');
+}
+
+/**
+ * The garment alone (trimmed), drawn in its own box on the page body, so nothing around it (the Builder's
+ * interface size, card scaling) changes its size or sharpness. Longest side is at most `max` pixels.
+ */
+export async function garmentCanvasHd(state: Record<string, unknown>, garmentType: string | null | undefined, max = 1600, view: 'front' | 'back' = 'front'): Promise<HTMLCanvasElement | null> {
   const host = document.createElement('div');
   Object.assign(host.style, { position: 'fixed', left: '0', top: '0', zIndex: '-2147483647', width: '760px', height: '760px', pointerEvents: 'none', background: 'transparent' });
   document.body.appendChild(host);
@@ -32,7 +43,6 @@ export async function garmentPictureHd(state: Record<string, unknown>, garmentTy
     const ctx = out.getContext('2d')!;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(canvas, 0, 0, out.width, out.height);
-    const webp = out.toDataURL('image/webp', 0.9);
-    return webp.startsWith('data:image/webp') ? webp : out.toDataURL('image/png');
+    return out;
   } finally { root.unmount(); host.remove(); }
 }

@@ -88,7 +88,7 @@ function TracedThumb({ project }: { project: Item }) {
  *   later visits and page changes show it at once.
  */
 const pictures = new Map<string, string>();
-const SNAP = 'ceriga.thumb.hd:';
+const SNAP = 'ceriga.thumb.hd2:';
 const idle = (run: () => void) => { if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 400 }); else setTimeout(run, 30); };
 function savedPicture(key: string | null): string | null {
   if (!key) return null;
@@ -148,11 +148,13 @@ function CachedGarment({ project, view = 'front', onPicture }: { project: Item; 
       void import('../../lib/garmentPicture').then(async ({ drawSvgLayers, captureElement, framePicture }) => {
         const box = el.getBoundingClientRect();
         if (!box.width) return;
-        // Sharp on high-density screens: about 1400px across, then trimmed to the garment with an even margin.
+        // Drawn again on its own, away from this card (and the Builder's interface size), about 1400px across,
+        // then framed to the card's shape: every saved picture is the same size and sharpness.
         const ratio = Math.min(5, 1400 / box.width);
+        const alone = await import('../../lib/garmentHd').then((m) => m.garmentCanvasHd(project.state as Record<string, unknown>, project.garment_type, 1400, view)).catch(() => null);
         // Artwork (pictures, masks) can't take the fast route: capture it once the long way, then it is kept,
         // so the card never rebuilds the whole design canvas again until the project is saved.
-        const drawn = await drawSvgLayers(el, ratio) ?? (live ? await captureElement(el, ratio) : null);
+        const drawn = alone ?? await drawSvgLayers(el, ratio) ?? (live ? await captureElement(el, ratio) : null);
         if (!live || !drawn) return;
         const canvas = framePicture(drawn, box.width / box.height);
         const webp = canvas.toDataURL('image/webp', 0.86);
