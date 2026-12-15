@@ -1,4 +1,4 @@
-import {addInkWear,type InkWearMode} from '../inkWearBrush';
+import {addInkWear,updateInkWear,type InkWearMode} from '../inkWearBrush';
 import {isFabricArtwork} from '../artworkProduction';
 import {ArtworkOpError} from './artworkOps';
 import type {DesignElement} from '../../components/builder/PrintStudioEditor';
@@ -33,4 +33,13 @@ export function editArtworkBrush(elements:DesignElement[],args:{id:string;preset
  return done(elements,next);
 }
 
-export function paintArtworkWear(elements:DesignElement[],args:{id:string;mode:InkWearMode|'reset';size_percent?:number;strength?:number;softness?:number;seed?:number;points?:{x:number;y:number}[]}):ArtworkResult{const item=pick(elements,args.id);if(item.type==='distress'||isFabricArtwork(item))throw new ArtworkOpError('Paint ink wear on a placed artwork object. Use fabric fading or hem wear for the garment itself.');if(args.mode==='reset')return done(elements,{...item,inkWear:undefined});if(args.size_percent!==undefined&&(!Number.isFinite(args.size_percent)||args.size_percent<1||args.size_percent>60))throw new ArtworkOpError('Brush size must be 1–60 percent.');if(!args.points?.length)throw new ArtworkOpError('Give normalized brush points on the artwork.');try{return done(elements,{...item,inkWear:addInkWear(item.inkWear,{id:crypto.randomUUID(),mode:args.mode,radius:(args.size_percent??15)/200,strength:args.strength??65,softness:args.softness??65,seed:args.seed??31,points:args.points})})}catch(error){throw new ArtworkOpError(error instanceof Error?error.message:'Invalid ink wear stroke.')}}
+export function paintArtworkWear(elements:DesignElement[],args:{id:string;mode:InkWearMode|'reset'|'remove';stroke_id?:string;size_percent?:number;strength?:number;softness?:number;seed?:number;points?:{x:number;y:number}[]}):ArtworkResult{
+ const item=pick(elements,args.id);if(item.type==='distress'||isFabricArtwork(item))throw new ArtworkOpError('Paint ink wear on placed artwork. Use fabric fading or hem wear for the garment itself.');
+ if(args.mode==='reset'){if(args.stroke_id)throw new ArtworkOpError('Use remove with a stroke_id to remove one stroke.');return done(elements,{...item,inkWear:undefined})}
+ if(args.size_percent!==undefined&&(!Number.isFinite(args.size_percent)||args.size_percent<1||args.size_percent>60))throw new ArtworkOpError('Brush size must be 1–60 percent.');
+ try{
+  if(args.stroke_id){const inkWear=updateInkWear(item.inkWear,args.stroke_id,args.mode==='remove'?'remove':{mode:args.mode,...(args.size_percent!==undefined?{radius:args.size_percent/200}:{}),...(args.strength!==undefined?{strength:args.strength}:{}),...(args.softness!==undefined?{softness:args.softness}:{}),...(args.seed!==undefined?{seed:args.seed}:{}),...(args.points?{points:args.points}:{})});const result=done(elements,{...item,inkWear});return{...result,data:{...result.data,stroke_id:args.stroke_id}}}
+  if(args.mode==='remove')throw Error('Give the stroke_id to remove.');if(!args.points?.length)throw Error('Give normalized brush points on the artwork.');
+  const stroke_id=crypto.randomUUID(),inkWear=addInkWear(item.inkWear,{id:stroke_id,mode:args.mode,radius:(args.size_percent??15)/200,strength:args.strength??65,softness:args.softness??65,seed:args.seed??31,points:args.points});const result=done(elements,{...item,inkWear});return{...result,data:{...result.data,stroke_id}};
+ }catch(error){throw new ArtworkOpError(error instanceof Error?error.message:'Invalid ink wear stroke.')}
+}

@@ -1,3 +1,4 @@
+import {fadedInkField} from './fadedInk';
 import { NEW_PRO_EFFECTS, applyProEffect, isProEffect, proEffectControls } from './textEffectsPro';
 
 export type TextEffectId =
@@ -49,7 +50,7 @@ export const TEXT_EFFECTS: Array<{ id: TextEffectId; label: string }> = [
 /** Replaced by better effects: hidden from the gallery, but saved designs keep rendering. */
 export const RETIRED_EFFECTS = new Set<TextEffectId>(['noise', 'metallic']);
 export const SHAPE_EFFECTS: Array<{ id: TextEffectId; label: string }> = [
-  'distressed', 'grunge', 'rough-edges', 'grain', 'noise', 'halftone', 'screen-print', 'spray-paint',
+  'distressed', 'faded', 'grunge', 'rough-edges', 'grain', 'noise', 'halftone', 'screen-print', 'spray-paint',
   'photocopy', 'cracked', 'blur', 'shadow', 'inner-shadow', 'glow', 'inner-glow', 'long-shadow',
   'extrude', 'bevel', 'chrome', 'metallic', 'foil', 'embroidery', 'ink-bleed', 'duotone', 'texture-fill', 'image-fill', 'offset-print', 'rgb-split', 'glitch', 'gradient',
   ...NEW_PRO_EFFECTS.map(item => item.id),
@@ -323,6 +324,7 @@ function applyOne(data: Uint8ClampedArray, w: number, h: number, effect: TextEff
   const col = (key: string) => parseColor(settings[key], String(textEffectControls(effect.type).find(c => c.key === key)?.default ?? '#000000'));
   const seed = finite(effect.seed, 0) | 0;
   const alpha = alphaOf(data), bounds = glyphBounds(alpha, w, h), out = data.slice();
+  const fadedField=effect.type==='faded'?fadedInkField(effect):undefined;
   if (bounds.empty) return out;
   const type = effect.type;
   if (type === 'blur') return blurPixels(data, w, h, n('amount') * scale);
@@ -418,10 +420,7 @@ function applyOne(data: Uint8ClampedArray, w: number, h: number, effect: TextEff
       }
       case 'faded': {
         if (!a) break;
-        const cloud=noise(xx,yy,24,seed),fine=hash(Math.floor(xx/.45),Math.floor(yy/.45),seed+13);
-        const pits=clamp((p('amount')*.48-fine)*4);
-        if(fine<p('amount')*p('variation')*.12){out[i+3]=0;break;}
-        out[i+3]*=p('opacity')*(1-p('amount')*.72)*(1-cloud*p('amount')*p('variation')*.55)*(1-pits*(.35+p('variation')*.65));
+        out[i+3]*=fadedField![Math.min(239,Math.floor(y*240/h))*400+Math.min(399,Math.floor(x*400/w))];
         break;
       }
       case 'vintage-print': {
@@ -728,7 +727,8 @@ export function applyTextEffects(
     if (!effect.enabled || ![...TEXT_EFFECTS, ...SHAPE_EFFECTS].some(item => item.id === effect.type)) continue;
     const intensity = clamp(finite(effect.intensity, 100), 0, 100) / 100;
     if (!intensity) continue;
-    result = mixPixels(result, applyOne(result, width, height, effect, assets, scale), intensity);
+    const applied=applyOne(result, width, height, effect, assets, scale);
+    result=effect.type==='faded'?applied:mixPixels(result,applied,intensity);
   }
   return result;
 }

@@ -1,0 +1,12 @@
+/* The open list for every plain <select> (SelectEnhancer). Shares MenuSelect's look. */
+.se-menu { z-index: 2147483000; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; transform-origin: top left; }
+.se-menu[data-above] { transform-origin: bottom left; animation-name: se-in-above; }
+@keyframes se-in-above { from { opacity: 0; transform: translateY(calc(-100% + 2px)) scale(.97); } to { opacity: 1; transform: translateY(-100%); } }
+.se-item { white-space: nowrap; }
+.se-item[aria-disabled] { color: var(--cx-ink-4, #a3a3a3); cursor: default; }
+.se-group { padding: 8px 10px 4px; font-size: 11px; font-weight: 500; color: var(--cx-ink-3, #737373); user-select: none; }
+.se-group:not(:first-child) { margin-top: 4px; border-top: 1px solid rgba(0, 0, 0, .06); }
+
+/* Closed field: no browser focus ring; a soft ring for keyboard focus, and a quiet one while the list is open. */
+:where(select):focus { outline: none; }
+:where(select):focus-visible { outline: none; }

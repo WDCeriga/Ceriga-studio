@@ -4,7 +4,8 @@ import { RefreshCw, X } from 'lucide-react';
 import type { BuilderAssistantHost } from '../../assistant/builderAdapter';
 import { snapshotDesignWithArtwork } from '../../assistant/designSnapshot';
 import { renderRealGarment } from '../../assistant/transport';
-import { buildRealViewBrief, findRealView, keepRealView, lastRealView, realViewKey, realViewPrints } from '../../../lib/realView';
+import { WoolMark } from '../../assistant/WoolMark';
+import { buildRealViewBrief, claimRealView, findRealView, keepRealView, lastRealView, mayShowRealView, projectHasRealView, realViewKey, realViewPrints } from '../../../lib/realView';
 import './real-view.css';
 
 /** What happens while a photo is made, roughly timed to the real steps (read design, AI plans the shoot, image model, finish). */
@@ -57,6 +58,14 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
   /** Which side the photo on screen belongs to: a front photo is never shown (or marked stale) on the back. */
   const shownView = useRef<'front' | 'back' | null>(null);
   const abort = useRef<AbortController | null>(null);
+  // Another project in the same Builder: drop the previous project's photo (a saved draft keeps its own, see adoptRealViews).
+  const shownProject = useRef(project);
+  if (shownProject.current !== project) {
+    // A new design being saved keeps its photo (and one still being made); only a different project starts over.
+    const draftSaved = shownProject.current.startsWith('draft-');
+    shownProject.current = project;
+    if (!draftSaved) { abort.current?.abort(); shown.current = null; shownView.current = null; if (phase.kind !== 'idle') setPhase({ kind: 'idle' }); }
+  }
 
   // Work out the current fingerprint whenever the design or side changes (cheap: text + a hash).
   useEffect(() => {
@@ -101,7 +110,8 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
     // Errors wait for Retry (never loop); a finished photo re-checks, in case the side changed while it was made.
     if (phase.kind === 'working' || phase.kind === 'error') return;
     void (async () => {
-      const exact = await findRealView(key);
+      const exact = mayShowRealView(project, key) ? await findRealView(key) : null;
+      if (exact && !projectHasRealView(project, key)) claimRealView(project, view, key);
       if (!live) return;
       if (exact) { shown.current = key; shownView.current = view; setPhase({ kind: 'ready', url: exact, stale: false }); return; }
       if (phase.kind === 'ready' && shown.current && shownView.current === view) { setPhase({ ...phase, stale: true }); return; }
@@ -136,7 +146,7 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
       {phase.kind === 'working' && (
         <div className="rv-loading" role="status">
           <div className="rv-card">
-            <div className="rv-card-head"><span className="rv-spinner" aria-hidden="true" /><b key={stage_}>{elapsed > 80 ? 'Almost there' : current.label}</b></div>
+            <div className="rv-card-head"><WoolMark size={16} busy /><b key={stage_}>{elapsed > 80 ? 'Almost there' : current.label}</b></div>
             <p>{current.note}</p>
             <div className="rv-steps" aria-hidden="true">
               {LOADING_STEPS.map((step, i) => <span key={step.label} data-state={i < stage_ ? 'done' : i === stage_ ? 'now' : 'next'}><i style={i === stage_ ? { transform: `scaleX(${within})` } : undefined} /></span>)}
@@ -156,7 +166,7 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
         </div>
       )}
       <div className="rv-bar">
-        <span className="rv-badge"><i aria-hidden="true" />Real view</span>
+        <span className="rv-badge"><WoolMark size={15} busy={phase.kind === 'working'} />Real view</span>
         {phase.kind === 'working' && <span className="rv-status">{phase.previous ? 'Updating the photo' : 'Making the photo'}</span>}
         {phase.kind === 'ready' && phase.stale && <><span className="rv-status rv-stale">Design changed since this photo</span><button type="button" className="rv-btn rv-btn-dark" onClick={() => void make()}><RefreshCw size={13} aria-hidden="true" />Update</button></>}
         {phase.kind === 'ready' && !phase.stale && <button type="button" className="rv-btn" onClick={() => void make()}><RefreshCw size={13} aria-hidden="true" />New photo</button>}

@@ -1,4 +1,5 @@
 import {customTargetMasks,supportsCustomCategory,type CustomRegistrationSources} from '../../data/customAssetTargets';
+import { ILLUSTRATOR_ACCEPT } from '../../lib/illustrator';
 import {MaterialSelect} from './shell/MaterialSelect';
 import './custom-asset-upload.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -378,7 +379,7 @@ export function CustomAssetUpload(props: Props) {
             {category === 'pocket' ? <><option value="pocket">Pockets</option><option value="button">Buttons</option><option value="zip">Zips</option><option value="patch">Patches</option></> : <option value={category}>{labels[category]}</option>}</MaterialSelect></label>}
           {category === 'sleeve' && <MaterialSelect aria-label="Sleeve side" disabled={busy} value={side} onChange={event => { setSide(event.target.value as 'both' | 'left' | 'right'); invalidate(); }} className={control}><option value="both">Both sleeves</option><option value="left">Left sleeve</option><option value="right">Right sleeve</option></MaterialSelect>}
           <button className={control + (!image ? ' hidden' : '')} onClick={() => { cancel(); invalidate(); setImage(''); setCropping(true); setCrop([0, 0, 1, 1]); input.current?.click(); }}><Upload className="mr-2 inline size-3.5"/>{image ? 'Replace image' : 'Choose image'}</button>
-          <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async event => {
+          <input ref={input} type="file" accept={`image/png,image/jpeg,image/webp,${ILLUSTRATOR_ACCEPT}`} className="hidden" onChange={async event => {
             const file = event.target.files?.[0];
             event.target.value = '';
             if (!file) return;

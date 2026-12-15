@@ -1,3 +1,4 @@
+import {PrintWearControls} from './PrintWearControls';
 import {productionMethodPatch,finishMethod} from '../../../lib/artworkFinishes';
 import {ArtworkFinishControls} from './ArtworkObjectControls';
 import {useContext} from 'react';
@@ -12,7 +13,7 @@ export function ArtworkPrintMethod({element,update,initiallyOpen=false}:{element
  const fabric=isFabricArtwork(element),methods=productionOptions(element),current=element.artworkFinish?finishMethod(element.artworkFinish.type):element.printMethod??(fabric?'Fabric Print':'DTG');
  const selected=methods.find(method=>method.id===current),invalid=!selected?.available;
  const repeat=element.type==='pattern'||element.type==='customArea'&&Boolean(element.customAreaPattern);
- return <StudioFold title="Print & embroidery" hint={invalid?'Choose a suitable method':current} open={initiallyOpen||invalid}>
+ return <><StudioFold title="Print & embroidery" hint={invalid?'Choose a suitable method':current} open={initiallyOpen||invalid}>
   {fabric?<div className="production-fabric-summary"><div className="production-fabric-heading"><span className="production-fabric-icon"><Layers size={19} strokeWidth={1.5}/></span><span><strong>Fabric print</strong><small>Printed into the garment fabric</small></span><span className="production-fabric-badge">Fabric fill</span></div>{invalid?<button className="production-fabric-confirm" disabled={element.locked} onClick={()=>update({printMethod:'Fabric Print'})}><Check size={14}/>Use fabric print</button>:<div className="production-fabric-applied"><Check size={13}/><span>Applied to {element.patternTarget==='sleeveLeft'?'left sleeve':element.patternTarget==='sleeveRight'?'right sleeve':element.patternTarget==='base'||element.patternTarget==='body'?'body':element.patternTarget?'this garment part':'the garment'}</span></div>}<details className="production-fabric-details"><summary>Fabric & process<ChevronDown size={14}/></summary><p>{methods.find(method=>method.id==='Fabric Print')?.note}</p><small>The maker confirms the process for your fabric.</small></details></div>:<>
   {repeat&&<p className="production-coverage-label">{fabric?'Fabric fill':'Placed fabric'}</p>}
   <p className="print-method-help">{fabric?'A repeat covering fabric is produced before garment assembly.':'Choose how this graphic will be applied to the garment.'}</p>
@@ -22,5 +23,5 @@ export function ArtworkPrintMethod({element,update,initiallyOpen=false}:{element
   <fieldset disabled={element.locked} className="production-texture-controls"><ArtworkFinishControls element={element} update={update}/></fieldset>
   <p className="production-preview-note">Material previews show the intended finish, not a production-ready stitch file. Final size and fabric are checked before production.</p>
   </>}
- </StudioFold>
+ </StudioFold><PrintWearControls element={element} update={update}/></>
 }

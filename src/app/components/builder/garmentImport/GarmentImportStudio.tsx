@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { ILLUSTRATOR_ACCEPT, illustratorToImage, isIllustratorFile } from '../../../lib/illustrator';
 import { ArrowRight, Check, Download, ImagePlus, PenLine, RotateCcw, ScanLine, Sparkles, Upload, Wand2, X } from 'lucide-react';
 import { extractPrints, makePrintReady, type ExtractedPrint } from '../../../lib/printExtraction';
 import { Dialog, DialogContent, DialogTitle } from '../../ui/dialog';
@@ -114,14 +115,21 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect,
     onUploaded: result => { if (!hasView(result, view)) onView(hasView(result, 'front') ? 'front' : 'back'); } });
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  // Illustrator files are drawn into a picture here first (first artboard, white behind it, like a flat drawing).
+  const readable = async (file: File): Promise<File | null> => {
+    if (!isIllustratorFile(file)) return file;
+    flow.setError('');
+    try { return await illustratorToImage(file, { background: '#ffffff', maxSide: 3000, type: 'image/jpeg' }); }
+    catch (failure) { flow.setError(failure instanceof Error ? failure.message : 'We couldn’t open this Illustrator file.'); return null; }
+  };
   const showPreview = (file: File) => setPreview(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(file); });
   const stage: Stage = flow.busy ? 'reading' : value && hasView(value, 'front') || value && hasView(value, 'back') ? 'check' : 'upload';
   const context = useMemo<ImportFlow>(() => ({
     enabled, mode, prints, findingPrints: findingPrints > 0,
     togglePrint: (side, id) => setPrints(previous => previous.map(print => print.view === side && print.id === id ? { ...print, keep: !print.keep } : print)),
     stage, value, view, onView, selectedId, onSelect, preview, progress: flow.progress, error: flow.error||printError, imageType, setImageType,
-    choose: file => {printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++; showPreview(file); setPrints([]); setFabricColour({}); findPrints(file, 'front'); void flow.upload({ file, frontType: imageType }); },
-    chooseView: (file, side) => { showPreview(file); onView(side); findPrints(file, side); void flow.upload({ file, appendView: side, frontType: imageType }); },
+    choose: file => void readable(file).then(file => {if(!file)return;printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++; showPreview(file); setPrints([]); setFabricColour({}); findPrints(file, 'front'); void flow.upload({ file, frontType: imageType }); }),
+    chooseView: (file, side) => void readable(file).then(file => {if(!file)return; showPreview(file); onView(side); findPrints(file, side); void flow.upload({ file, appendView: side, frontType: imageType }); }),
     drawBack: () => { setPreview(''); onView('back'); flow.drawBack(); },
     canDrawBack: flow.canDrawBack,
     cancel: flow.cancel,
@@ -155,14 +163,14 @@ const READING = ['Reading', 'Tracing', 'Finding parts'];
 export function GarmentImportCanvas({ children }: { children: ReactNode }) {
   const flow = useImportFlow()!;
   const drop = useDrop(flow.choose);
-  if (flow.stage === 'upload') return <div className="gi-canvas" {...drop.handlers}>
+  if (flow.stage === 'upload') return <div className="gi-canvas" data-illustrator="flat" {...drop.handlers}>
     <label className="gi-drop" data-over={drop.over || undefined}>
       <span className="gi-drop-art" aria-hidden="true"><GarmentGlyph/></span>
       <strong>{flow.mode === 'design' ? 'Drop your design here' : 'Drop a garment here'}</strong>
-      <small>{flow.mode === 'design' ? 'Mockup, flat or photo · PNG, JPG, WebP' : 'Photo or flat drawing · PNG, JPG, WebP'}</small>
+      <small>{flow.mode === 'design' ? 'Mockup, flat or photo · PNG, JPG, WebP, Illustrator' : 'Photo or flat drawing · PNG, JPG, WebP, Illustrator'}</small>
       <small>Front first. You add the back next.</small>
       <span className="gi-drop-button"><Upload size={15} aria-hidden="true"/>Choose image</span>
-      <input aria-label="Upload whole garment" className="sr-only" type="file" accept="image/png,image/jpeg,image/webp"
+      <input aria-label="Upload whole garment" className="sr-only" type="file" data-illustrator="flat" accept={`image/png,image/jpeg,image/webp,${ILLUSTRATOR_ACCEPT}`}
         onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.choose(file); }}/>
     </label>
     {flow.error && <p className="gi-canvas-error" role="alert">{flow.error}</p>}
@@ -192,13 +200,13 @@ function MissingView() {
   const flow = useImportFlow()!;
   const side = flow.view;
   const drop = useDrop(file => flow.chooseView(file, side));
-  return <div className="gi-canvas" {...drop.handlers}>
+  return <div className="gi-canvas" data-illustrator="flat" {...drop.handlers}>
     <label className="gi-drop gi-drop-small" data-over={drop.over || undefined}>
       <span className="gi-drop-art" aria-hidden="true"><GarmentGlyph back={side === 'back'}/></span>
       <strong>Add the {side}</strong>
       <small>Drop a {side} photo or drawing</small>
       <span className="gi-drop-button"><Upload size={15} aria-hidden="true"/>Choose image</span>
-      <input aria-label={`Upload ${side} reference`} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp"
+      <input aria-label={`Upload ${side} reference`} className="sr-only" type="file" data-illustrator="flat" accept={`image/png,image/jpeg,image/webp,${ILLUSTRATOR_ACCEPT}`}
         onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.chooseView(file, side); }}/>
     </label>
     {side === 'back' && flow.canDrawBack && <button type="button" className="gi-ghost" onClick={flow.drawBack}><Wand2 size={14} aria-hidden="true"/>Or draw it from the front</button>}
@@ -228,7 +236,7 @@ export function GarmentImportPanel() {
       <ul>
         <li><label className="gi-row"><span className="section-page-icon"><ImagePlus size={20} strokeWidth={1.7}/></span>
           <span className="section-page-text"><strong>Choose image</strong><small>{design ? 'Front of your design' : 'Front of the garment'}</small></span>
-          <input aria-label="Choose garment image" className="sr-only" type="file" accept="image/png,image/jpeg,image/webp"
+          <input aria-label="Choose garment image" className="sr-only" type="file" data-illustrator="flat" accept={`image/png,image/jpeg,image/webp,${ILLUSTRATOR_ACCEPT}`}
             onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.choose(file); }}/></label></li>
       </ul>
       <div className="gi-field"><span>Image is a</span>
@@ -289,7 +297,7 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
           <span className="section-page-text"><strong>Redraw the back</strong><small>Drawn from the front</small></span></button></li>}
         <li><label className="gi-row"><span className="section-page-icon"><ImagePlus size={18} strokeWidth={1.7}/></span>
           <span className="section-page-text"><strong>Replace {flow.view}</strong><small>Use another image</small></span>
-          <input aria-label={`Replace ${flow.view} image`} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp"
+          <input aria-label={`Replace ${flow.view} image`} className="sr-only" type="file" data-illustrator="flat" accept={`image/png,image/jpeg,image/webp,${ILLUSTRATOR_ACCEPT}`}
             onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.chooseView(file, flow.view); }}/></label></li>
       </ul>
     </> : <p className="gi-tip">No {flow.view} yet. Add one on the canvas{flow.view === 'back' ? ', or skip it' : ''}.</p>}

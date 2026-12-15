@@ -5,7 +5,7 @@ import type { GarmentView } from './garmentView';
 export const WASH_TYPES = { none: 'No wash', vintage: 'Vintage wash', mineral: 'Mineral wash', acid: 'Acid / snow wash', stone: 'Stone wash', enzyme: 'Enzyme wash', pigment: 'Pigment wash', garmentDye: 'Garment dye', overdye: 'Overdye' } as const;
 export const WASH_PLACEMENTS = { full: 'Whole garment', center: 'Centre fade', upper: 'Shoulder fade', lower: 'Hem fade', sleeves: 'Sleeve fade', edges: 'Edge and seam fade', random: 'All-over, random', panels: 'Selected panels', custom: 'Custom area' } as const;
 export type WashPoint = { x: number; y: number };
-export type WashStroke = { id: string; points: WashPoint[]; size: number; strength: number; softness: number; erase: boolean; mirror: boolean };
+export type WashStroke = { parts?:string[]; id: string; points: WashPoint[]; size: number; strength: number; softness: number; erase: boolean; mirror: boolean };
 export type WashShape = { id: string; kind: 'circle' | 'oval' | 'rectangle' | 'band'; x: number; y: number; width: number; height: number; rotation: number; intensity: number; softness: number; tint?: string; mirror: boolean };
 export type WashView = { strokes: WashStroke[]; shapes: WashShape[]; placement?: keyof typeof WASH_PLACEMENTS };
 export type GarmentWash = {
@@ -31,7 +31,7 @@ export type GarmentWash = {
   views: Record<GarmentView, WashView>;
 };
 export type WashBounds = { minX: number; minY: number; maxX: number; maxY: number };
-export type WashTool = { mode: 'brush' | 'shape'; size: number; strength: number; softness: number; erase: boolean; selectedId: string | null };
+export type WashTool = { parts?:string[]; mode: 'brush' | 'shape'; size: number; strength: number; softness: number; erase: boolean; selectedId: string | null };
 
 /** Appearance families, not factory recipes. Keep these distinct at equal slider values:
  * soft pigment washdown, broad mineral mottling, broken acid discharge, abrasion,
@@ -124,7 +124,7 @@ export function washStrokePath(points: WashPoint[], bounds: WashBounds, mirror =
 }
 
 /** `torso` positions the centre/shoulder/hem/random presets on the body panel; brush strokes and shapes keep `bounds`. */
-export function washSvg(raw: string, base: string, bounds: WashBounds, region: string, wash: GarmentWash | undefined, view: GarmentView, identifier: string, placementTransform = '', torso: WashBounds = bounds): string {
+function washLayerSvg(raw: string, base: string, bounds: WashBounds, region: string, wash: GarmentWash | undefined, view: GarmentView, identifier: string, placementTransform = '', torso: WashBounds = bounds): string {
   if (wash) wash = normaliseWashProcess(washPreview(wash));
   if (!wash || wash.type === 'none') return '';
   const process=washCapabilities(wash.type);
@@ -219,3 +219,11 @@ export function washSpecification(value:GarmentWash):string{
 }
 
 export function washPreview(wash:GarmentWash):GarmentWash{return wash.preview?{...wash,...wash.preview}:wash}
+
+/** Targeted brush strokes use their own pass so an existing full wash cannot swallow them. */
+export function washSvg(raw:string,base:string,bounds:WashBounds,region:string,wash:GarmentWash|undefined,view:GarmentView,identifier:string,placementTransform='',torso:WashBounds=bounds):string{
+ if(!wash)return '';const hasTargeted=wash.views[view].strokes.some(stroke=>stroke.parts?.includes(region));const targeted=wash.views[view].strokes.filter(stroke=>stroke.parts?.includes(region)||!stroke.parts?.length&&stroke.erase);
+ const baseline={...wash,views:{...wash.views,[view]:{...wash.views[view],strokes:wash.views[view].strokes.filter(stroke=>!stroke.parts?.length)}}};
+ const ordinary=washLayerSvg(raw,base,bounds,region,baseline,view,identifier,placementTransform,torso);if(!hasTargeted)return ordinary;
+ const local={...wash,autoWear:false,preview:undefined,views:{...wash.views,[view]:{placement:'custom' as const,shapes:[],strokes:targeted}}};return `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 2048 2048">${ordinary}${washLayerSvg(raw,base,bounds,region,local,view,identifier+'-local',placementTransform,torso)}</svg>`;
+}

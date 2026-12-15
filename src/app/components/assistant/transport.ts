@@ -1,4 +1,5 @@
 import { getSupabase, isSupabaseConfigured, supabaseFunctionUrl, supabasePublicKey } from '../../lib/supabaseClient';
+import { ILLUSTRATOR_ACCEPT } from '../../lib/illustrator';
 import type { AssistantEvent } from '../../../../shared/assistant/server';
 import type { AssistantBuilder } from '../../../../shared/assistant/tools';
 
@@ -72,7 +73,7 @@ export async function generateImage(body: { prompt: string; kind: string; transp
 
 /* ── Attachments ─────────────────────────────────────────── */
 export type Attachment = { id: string; name: string; kind: 'image' | 'pdf-page'; dataUrl: string; thumb: string; width: number; height: number };
-export const ATTACH_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf';
+export const ATTACH_ACCEPT = `image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf,${ILLUSTRATOR_ACCEPT}`;
 const MAX_SIDE = 1536;
 
 function loadImage(src: string) {

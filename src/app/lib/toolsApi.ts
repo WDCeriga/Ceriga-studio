@@ -18,5 +18,11 @@ export async function toolsFetch(path: string, init: RequestInit = {}): Promise<
     const { data } = await getSupabase().auth.getSession();
     if (data.session) headers.set('Authorization', `Bearer ${data.session.access_token}`);
   }
-  return fetch(base + path, { ...init, headers });
+  try { return await fetch(base + path, { ...init, headers }); }
+  catch (error) {
+    // Online but no answer: the tools server is down or refused this site (a refusal reaches the page as a failed
+    // fetch). Say that, not "check your internet".
+    if ((error as Error)?.name !== 'AbortError' && (typeof navigator === 'undefined' || navigator.onLine)) throw new Error('Ceriga’s photo tools didn’t answer. Try again in a minute; if it keeps happening, let us know.');
+    throw error;
+  }
 }

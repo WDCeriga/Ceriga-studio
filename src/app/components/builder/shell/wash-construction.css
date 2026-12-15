@@ -62,3 +62,5 @@
 .wash-active-brush{padding:12px;border:1px solid var(--builder-ui-line);border-top:0;border-radius:0 0 7px 7px}.wash-brush-entry:has(.wash-active-brush)>button{border-radius:7px 7px 0 0}.wash-active-brush .wash-brush-size{margin-bottom:0}
 
 .wash-treatment-grid>button:disabled{opacity:.4;cursor:not-allowed;filter:grayscale(.5)}.wash-description .wash-process-note{border-top:1px solid var(--builder-ui-line);margin-top:9px;padding-top:9px;font-size:10px;line-height:1.6}
+
+.wash-fade-target{display:grid;gap:7px;margin-bottom:12px;font-size:13px;font-weight:500}.wash-fade-target select{width:100%;min-height:38px;border:1px solid #dedcd7;border-radius:7px;background:#fff;padding:8px 10px;color:inherit}

@@ -224,6 +224,16 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
     },
   },
   {
+    path: "/create/real-view",
+    lazy: async () => {
+      const [{ SidebarLayout: Layout }, { MockupRealView }] = await Promise.all([
+        import("./components/SidebarLayout"),
+        import("./pages/MockupRealView"),
+      ]);
+      return { element: <Layout><MockupRealView /></Layout> };
+    },
+  },
+  {
     path: "/create/new/:kind",
     lazy: async () => {
       const [{ SidebarLayout: Layout }, { NewProject }] = await Promise.all([

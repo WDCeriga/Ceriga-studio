@@ -26,7 +26,7 @@ export type BuilderPage = 'Fit & Measurements' | 'Materials & Colour' | 'Constru
 const GARMENT_PAGE: Record<string, BuilderPage> = {
   set_quantities:'Order & quantities',manage_colourways:'Materials & Colour', set_fit: 'Fit & Measurements', update_measurements: 'Fit & Measurements',
   set_garment_colour: 'Materials & Colour', set_part_colour: 'Materials & Colour', set_fabric: 'Materials & Colour', set_wash: 'Materials & Colour', set_stitching_colour: 'Materials & Colour',
-  edit_detail:'Construction',remove_detail:'Construction',set_garment_option: 'Construction', draw_custom_part: 'Construction',
+  edit_fabric_fade:'Construction',edit_detail:'Construction',remove_detail:'Construction',set_garment_option: 'Construction', draw_custom_part: 'Construction',
 };
 const AREA_PAGE: Record<string, BuilderPage> = { artwork: 'Artwork & Graphics', labels: 'Labels & Branding', packaging: 'Packaging' };
 export type CustomPart = 'sleeve' | 'neckline' | 'hood' | 'pocket' | 'button' | 'zip' | 'patch';
@@ -221,7 +221,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             if (!choice) return fail(`${option.label} can be: ${option.choices.map(item => `${item.id} (${item.label})`).join(', ')}.`);
             g.setOption(option.key, choice.id); return ok(`${option.label}: ${choice.label}`);
           }
-          case 'edit_fabric_blend':case 'edit_fit_dimensions':case 'edit_hem':case 'edit_hem_edge_wear':case 'edit_stitching':case 'edit_material_settings':case 'edit_grading': {
+          case 'get_fabric_fade':case 'edit_fabric_fade':case 'edit_fabric_blend':case 'edit_fit_dimensions':case 'edit_hem':case 'edit_hem_edge_wear':case 'edit_stitching':case 'edit_material_settings':case 'edit_grading': {
             let current=live().garment;
             // A fit/sleeve change can temporarily unload the old part catalogue.
             // Wait for the new native regions instead of treating that as a bad AI choice.
@@ -232,7 +232,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
               await new Promise(resolve=>setTimeout(resolve,100));current=live().garment;
             }
             if(!current.editControl)return fail('These controls are not available in this workspace.');
-            return ok('Updated native builder settings',await current.editControl(name,a));
+            try{return ok(name==='get_fabric_fade'?'Read native fabric fade strokes':'Updated native builder settings',await current.editControl(name,a));}catch(error){if(name==='get_fabric_fade'||name==='edit_fabric_fade')return fail(error instanceof Error?error.message:'Could not edit fabric fading.');throw error;}
           }
           case 'get_panelling': {
             if(!g.panelling)return fail('Panelling is not available for this garment.');
@@ -305,7 +305,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           }
 
           /* Artwork */
-          case 'get_artwork_controls':return ok('Read native artwork controls',artworkControls(h.artwork.read().elements,a.id,a.effect));
+          case 'get_artwork_controls':return ok('Read native artwork controls',artworkControls(h.artwork.read().elements,a.id,a.effect,a.stroke_id));
           case 'edit_artwork_structure':case 'trace_artwork':{
             const {elements,scene}=h.artwork.read();
             const result=name==='trace_artwork'?await traceArtwork(elements,a as never,env.signal):await editAdvancedArtwork(elements,scene,a as never);

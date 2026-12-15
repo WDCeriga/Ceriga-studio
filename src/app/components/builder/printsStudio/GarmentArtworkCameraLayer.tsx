@@ -13,7 +13,11 @@ export function GarmentArtworkCameraLayer({zone,enabled,insets,interactive=false
    if(!canvas||!parent){setRegistration(null);return;}
    const r=root.getBoundingClientRect(),p=parent.getBoundingClientRect(),unit=r.width/root.clientWidth,side=Math.min(parent.clientWidth,parent.clientHeight);
    if(!unit||!side)return;
-   const left=(p.left-r.left)/unit+(parent.clientWidth-side)/2,top=(p.top-r.top)/unit+(parent.clientHeight-side)/2;
+   // The garment may be drawn scaled about its centre (thumbnails use 92%). The layer lives inside that
+   // scaled box, so measure the box's untransformed position; otherwise the scale is counted twice and
+   // artwork drifts up and left. With no transform this is exactly the measured position.
+   const px=p.left+(p.width-parent.offsetWidth*unit)/2,py=p.top+(p.height-parent.offsetHeight*unit)/2;
+   const left=(px-r.left)/unit+(parent.clientWidth-side)/2,top=(py-r.top)/unit+(parent.clientHeight-side)/2;
    const next={canvas,side,left:root.clientWidth*insets.left/100-left,top:root.clientHeight*insets.top/100-top,width:root.clientWidth*(1-(insets.left+insets.right)/100),height:root.clientHeight*(1-(insets.top+insets.bottom)/100)};
    setRegistration(previous=>previous&&Object.keys(next).every(key=>next[key as keyof Registration]===previous[key as keyof Registration])?previous:next);
   };

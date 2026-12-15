@@ -1,6 +1,7 @@
 import {LabelFoldFinish} from '../components/builder/LabelFoldFinish';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { askToConfirm } from '../components/NativeUiLayers';
 import { ArrowLeft, Check, Download, Loader2 } from 'lucide-react';
 import { LabelsInspector } from '../components/builder/shell/LabelsInspector';
 import { LABEL_TOOLS, StudioWorkflowContext, useStudioWorkflow } from '../components/builder/shell/StudioWorkflow';
@@ -191,8 +192,11 @@ export function LabelsEditor() {
     return () => window.removeEventListener('beforeunload', guard);
   }, [dirty]);
 
+  const navigateTo = useNavigate();
   const leave = (event: MouseEvent) => {
-    if (dirty && !window.confirm('You have unsaved changes. Leave without saving?')) event.preventDefault();
+    if (!dirty) return;
+    event.preventDefault();
+    void askToConfirm('You have unsaved changes. Leave without saving?', { confirmLabel: 'Leave', cancelLabel: 'Stay' }).then(ok => { if (ok) navigateTo(exit.to, { state: RETURN_STATE }); });
   };
 
   const setWorkflowTool = (next: string) => { setTool(next); if (next !== 'Design') setSelection(null); setMode('design'); };

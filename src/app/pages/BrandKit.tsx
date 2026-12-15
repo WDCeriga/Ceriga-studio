@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ILLUSTRATOR_ACCEPT } from '../lib/illustrator';
 import { Link, useSearchParams } from 'react-router';
 import { AlertTriangle, ArrowRight, Check, ChevronRight, Download, FileText, GripVertical, ImagePlus, Info, Library as LibraryIcon, Pencil, Plus, Replace, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -155,7 +156,7 @@ function AddAsset({ label, assets, userId, onAdd, onUploaded, kind, trigger }: {
       {mode === 'menu' ? (
         <div className="bk-addmenu">
           <label className="bk-menu-item">
-            <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" disabled={busy} onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
+            <input type="file" accept={`image/png,image/jpeg,image/webp,image/svg+xml,${ILLUSTRATOR_ACCEPT}`} className="sr-only" disabled={busy} onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
             <Upload size={15} /><span><b>{busy ? 'Adding…' : 'Upload'}</b><small>SVG or transparent PNG works best</small></span>
           </label>
           <button type="button" className="bk-menu-item" onClick={() => setMode('library')}><LibraryIcon size={15} /><span><b>From Asset Library</b><small>{assets === null ? 'Loading…' : `${assets.length} saved`}</small></span><ChevronRight size={14} /></button>
@@ -226,7 +227,7 @@ function LogoDrawer({ kit, item, assets, userId, primaryHex, usage, onClose, pat
       <div className="bk-actions">
         {item.assetId && <Link className="bk-act" to={`/artwork/${encodeURIComponent(item.assetId)}`}><Pencil size={14} /> Edit in Artwork Studio</Link>}
         {asset?.preview && <a className="bk-act" href={asset.preview} download={`${(item.name || 'logo').replace(/[^\w-]+/g, '-')}.png`}><Download size={14} /> Download</a>}
-        <label className="bk-act"><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={(e) => { void replaceFile(e.target.files?.[0]); e.target.value = ''; }} /><Replace size={14} /> Replace file</label>
+        <label className="bk-act"><input type="file" accept={`image/png,image/jpeg,image/webp,image/svg+xml,${ILLUSTRATOR_ACCEPT}`} className="sr-only" onChange={(e) => { void replaceFile(e.target.files?.[0]); e.target.value = ''; }} /><Replace size={14} /> Replace file</label>
       </div>
       <p className="bk-usage">{usage ? `Applied to ${usage} ${usage === 1 ? 'project' : 'projects'}. Each keeps its copy until you apply again.` : `Not applied to a project yet. ${kit.name} logos show first in the Builder’s saved assets.`}</p>
     </Drawer>

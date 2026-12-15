@@ -1,4 +1,5 @@
 import * as EffectMenu from '@radix-ui/react-dropdown-menu';
+import { ILLUSTRATOR_ACCEPT } from '../../../lib/illustrator';
 import {MoreHorizontal} from 'lucide-react';
 import '../shell/studio-layers.css';
 import {PaintInput} from '../PrintStudioColorPopover';
@@ -238,7 +239,7 @@ export function TextEffectsPanel({ element, onChange, images = [], target = 'tex
           <h4 className="text-[10px] font-semibold text-[#737373]">Image source</h4>
           {active.source ? <img src={active.source} alt="Current fill source" className="h-20 w-full rounded-lg border border-[#e2e2e2] object-contain" /> : <p className="text-[10px] text-[#737373]">Choose an image or texture to fill the {target === 'text' ? 'lettering' : target === 'shape' ? 'shape' : 'strokes'}. The gallery shows a sample.</p>}
           <label className="block text-[10px] text-[#737373]">Upload image (up to 20 MB)
-            <input type="file" accept="image/*" aria-label="Upload fill image" onChange={event => { uploadSource(event.target.files?.[0]); event.target.value = ''; }} className="mt-1 block w-full min-w-0 text-[10px] text-[#737373] file:mr-2 file:rounded file:border-0 file:bg-[#f2f2f2] file:px-2 file:py-1.5 file:text-[#262626]" />
+            <input type="file" accept={`image/*,${ILLUSTRATOR_ACCEPT}`} aria-label="Upload fill image" onChange={event => { uploadSource(event.target.files?.[0]); event.target.value = ''; }} className="mt-1 block w-full min-w-0 text-[10px] text-[#737373] file:mr-2 file:rounded file:border-0 file:bg-[#f2f2f2] file:px-2 file:py-1.5 file:text-[#262626]" />
           </label>
           {loadingSource && <p role="status" className="text-[10px] text-[#737373]">Loading image…</p>}
           {sourceError && <p role="alert" className="text-[10px] text-red-300">{sourceError}</p>}

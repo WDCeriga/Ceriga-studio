@@ -1,4 +1,5 @@
 import {useArtwork} from './printsStudio/ArtworkContext';
+import { ILLUSTRATOR_ACCEPT, pickedUpload } from '../../lib/illustrator';
 import {HemEdgeBrushLayer} from './printsStudio/HemEdgeBrushLayer';
 import {garmentPatternViewport} from '../../lib/garmentPatternMask';
 import { RepeatCentreHandle } from './artwork-engine/interaction/RepeatCentreHandle';
@@ -1182,9 +1183,9 @@ export function PrintsDesignStep({
   const handleUploadImage = () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = (e: Event) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
+    input.accept = `image/*,${ILLUSTRATOR_ACCEPT}`;
+    input.onchange = async (e: Event) => {
+      const file = await pickedUpload((e.target as HTMLInputElement).files?.[0]);
       if (!file) return;
       const reader = new FileReader();
       reader.onload = async (event) => {
@@ -1622,7 +1623,7 @@ export function PrintsDesignStep({
                 <label className="flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#e2e2e2] bg-[#fafafa] text-[10px] font-semibold text-[#737373] hover:text-[#262626]">
                   <ImagePlus className="h-3.5 w-3.5" />
                   {selected.customAreaImage ? 'Replace image fill' : 'Add image fill'}
-                  <input aria-label="Custom Area image fill" type="file" accept="image/*" className="sr-only"
+                  <input aria-label="Custom Area image fill" type="file" accept={`image/*,${ILLUSTRATOR_ACCEPT}`} className="sr-only"
                     onChange={(event) => {
                       const file = event.target.files?.[0];
                       if (!file) return;
