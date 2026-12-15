@@ -5,6 +5,7 @@ import { AuthFrame } from '../components/AuthFrame';
 import { CerigaLoader } from '../components/CerigaLoader';
 import { GoogleAuthButton, googleSignInAvailable } from '../components/GoogleAuthButton';
 import { passwordProblem, PASSWORD_RULE } from '../lib/passwordRule';
+import { PasswordInput } from '../components/PasswordInput';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -55,7 +56,7 @@ export function Signup() {
         </label>
         <label className="fm-field">
           <span className="fm-label">Password</span>
-          <input className="fm-input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput className="fm-input"  autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           <span className="fm-hint">{PASSWORD_RULE}</span>
         </label>
         <button type="submit" className="cx-btn cx-btn-dark au-submit" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>

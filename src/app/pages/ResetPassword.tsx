@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/button';
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { passwordProblem } from '../lib/passwordRule';
+import { PasswordInput } from '../components/PasswordInput';
 
 /**
  * Handles the Supabase recovery link. Supabase lands the user here with either
@@ -114,9 +115,9 @@ export function ResetPassword() {
                   <label htmlFor="new-password" className="mb-1.5 block text-[11px] uppercase tracking-wider text-white/55">
                     {t('authentication.password')}
                   </label>
-                  <input
+                  <PasswordInput
                     id="new-password"
-                    type="password"
+                    
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="h-10 w-full rounded-lg border border-[#252528] bg-black/20 px-3 text-sm text-white placeholder:text-white/35 focus:border-[#CC2D24] focus:outline-none"
@@ -128,9 +129,9 @@ export function ResetPassword() {
                   <label htmlFor="confirm-password" className="mb-1.5 block text-[11px] uppercase tracking-wider text-white/55">
                     {t('authentication.confirmPassword')}
                   </label>
-                  <input
+                  <PasswordInput
                     id="confirm-password"
-                    type="password"
+                    
                     value={confirm}
                     onChange={(e) => setConfirm(e.target.value)}
                     className="h-10 w-full rounded-lg border border-[#252528] bg-black/20 px-3 text-sm text-white placeholder:text-white/35 focus:border-[#CC2D24] focus:outline-none"

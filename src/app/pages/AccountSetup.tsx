@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { Button } from '../components/ui/button';
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { passwordProblem } from '../lib/passwordRule';
+import { PasswordInput } from '../components/PasswordInput';
 
 /**
  * Landing page for the "Create account" email a super admin sends from Users.
@@ -85,11 +86,11 @@ export function AccountSetup() {
               </div>
               <div>
                 <label htmlFor="setup-password" className="mb-1.5 block text-[11px] uppercase tracking-wider text-white/55">{t('authentication.password')}</label>
-                <input id="setup-password" type="password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} className={field} placeholder={t('authentication.min')} autoComplete="new-password" />
+                <PasswordInput id="setup-password"  required minLength={8} value={password} onChange={e => setPassword(e.target.value)} className={field} placeholder={t('authentication.min')} autoComplete="new-password" />
               </div>
               <div>
                 <label htmlFor="setup-confirm" className="mb-1.5 block text-[11px] uppercase tracking-wider text-white/55">{t('authentication.confirmPassword')}</label>
-                <input id="setup-confirm" type="password" required minLength={8} value={confirm} onChange={e => setConfirm(e.target.value)} className={field} placeholder={t('authentication.repeat')} autoComplete="new-password" />
+                <PasswordInput id="setup-confirm"  required minLength={8} value={confirm} onChange={e => setConfirm(e.target.value)} className={field} placeholder={t('authentication.repeat')} autoComplete="new-password" />
               </div>
               <Button type="submit" disabled={saving} className="h-10 w-full bg-[#CC2D24] text-xs font-semibold hover:bg-[#CC2D24]/90 disabled:opacity-50">
                 {t(saving ? 'common.saving' : 'authentication.setupSave')}

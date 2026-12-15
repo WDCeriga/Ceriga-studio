@@ -7,6 +7,7 @@ import { CerigaLoader } from '../components/CerigaLoader';
 import { GoogleAuthButton, googleSignInAvailable } from '../components/GoogleAuthButton';
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { landingAfterSignIn } from '../lib/landingAfterSignIn';
+import { PasswordInput } from '../components/PasswordInput';
 
 export function Login() {
   const [email, setEmail] = useState('');
@@ -68,7 +69,7 @@ export function Login() {
             <label htmlFor="password" className="fm-label">Password</label>
             {usingSupabase && <button type="button" className="au-textbtn" onClick={forgot}>Forgot password?</button>}
           </div>
-          <input id="password" className="fm-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput id="password" className="fm-input"  autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         <button type="submit" className="cx-btn cx-btn-dark au-submit" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
       </form>
