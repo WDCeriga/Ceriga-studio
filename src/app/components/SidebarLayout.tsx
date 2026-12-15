@@ -277,7 +277,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   const openCreate = (event: React.MouseEvent<HTMLElement>) => { createTrigger.current = event.currentTarget; setCreateAnchor(null); setDrawer(false); setCreating(true); };
   const closeCreate = useCallback(() => setCreating(false), []);
 
-  const handleLogout = () => { void logout(); navigate('/'); };
+  const handleLogout = () => { void logout().finally(() => navigate('/login', { replace: true })); };
 
   return (
     <div className="cx cx-shell ceriga-page" data-rail={rail || narrow || undefined} data-rail-forced={narrow || undefined}>

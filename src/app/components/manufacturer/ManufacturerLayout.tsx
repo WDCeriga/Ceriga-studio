@@ -176,9 +176,8 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
   const sidebarW = collapsed ? 72 : 220;
 
   const handleLogout = () => {
-    logout();
-    navigate('/');
     setSheetOpen(false);
+    void logout().finally(() => navigate('/manufacturer/login', { replace: true }));
   };
 
   const visibleNavItems=navItems.filter(item=>!isSupabaseConfigured||factoryPageAllowed(item.path,access?.permissions||[]));
