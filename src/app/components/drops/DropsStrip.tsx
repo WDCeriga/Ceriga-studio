@@ -16,14 +16,14 @@ export function DropsStrip({ projects }: { projects: ProjectListItem[] }) {
   return (
     <section className="dr-strip" aria-labelledby="dr-strip-h">
       <div className="dr-strip-head">
-        <h2 id="dr-strip-h">Drops</h2>
+        <h2 id="dr-strip-h">Collections</h2>
         <span>Group pieces you release together and export a line sheet.</span>
       </div>
       <div className="dr-strip-row">
         {drops.map((drop) => <DropCard key={drop.id} drop={drop} projects={projects} />)}
         <button type="button" className="dr-new" onClick={() => setCreating(true)}>
           <span className="dr-new-ic"><Plus size={16} /></span>
-          <b>New drop</b>
+          <b>New collection</b>
           <small>{drops.length ? 'Another season or capsule' : 'e.g. SS27, 6 pieces'}</small>
         </button>
       </div>
@@ -64,7 +64,7 @@ export function NewDropDrawer({ open, onOpenChange, projects, preselect = [] }: 
     navigate(`/projects/drops/${drop.id}`);
   };
   return (
-    <Drawer open={open} onOpenChange={(o) => { onOpenChange(o); if (o) setPicked(preselect); }} title="New drop" sub="Pieces you release together. You can add more later."
+    <Drawer open={open} onOpenChange={(o) => { onOpenChange(o); if (o) setPicked(preselect); }} title="New collection" sub="Pieces you release together. You can add more later."
       footer={<button type="button" className="bx-btn bx-btn-dark" disabled={!name.trim()} onClick={done}>Create drop{picked.length ? ` with ${picked.length}` : ''}</button>}>
       <label className="dr-field"><span>Name</span><input className="bx-input" autoFocus placeholder="SS27" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) done(); }} /></label>
       <PiecePicker projects={garments} picked={picked} onToggle={toggle} />

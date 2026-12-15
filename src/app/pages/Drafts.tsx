@@ -254,11 +254,11 @@ export function Drafts() {
           <button type="button" className="pj-bulk-btn" disabled={!picked.length} onClick={() => void duplicate(picked)}><Copy size={13} />Duplicate</button>
           {pickedGarments.length > 0 && (
             <span className="pj-bulk-drop">
-              <button type="button" className="pj-bulk-btn" aria-haspopup="menu" aria-expanded={dropMenu} onClick={() => (drops.length ? setDropMenu((o) => !o) : setNewDropWith(pickedGarments))}><FolderPlus size={13} />Add to drop</button>
+              <button type="button" className="pj-bulk-btn" aria-haspopup="menu" aria-expanded={dropMenu} onClick={() => (drops.length ? setDropMenu((o) => !o) : setNewDropWith(pickedGarments))}><FolderPlus size={13} />Add to collection</button>
               {dropMenu && (
                 <div className="cx-menu pj-menu pj-bulk-menu" role="menu">
                   {drops.map((d) => <button key={d.id} type="button" role="menuitem" onClick={() => { addPieces(d.id, pickedGarments); toast.success(`Added ${pickedGarments.length === 1 ? '1 piece' : `${pickedGarments.length} pieces`} to ${d.name}`); setDropMenu(false); }}>{d.name}</button>)}
-                  <button type="button" role="menuitem" onClick={() => { setDropMenu(false); setNewDropWith(pickedGarments); }}><Plus size={13} />New drop…</button>
+                  <button type="button" role="menuitem" onClick={() => { setDropMenu(false); setNewDropWith(pickedGarments); }}><Plus size={13} />New collection…</button>
                 </div>
               )}
             </span>
@@ -388,8 +388,8 @@ function Menu({ item, project, onDuplicate, onDelete, onNewDrop, onShare }: { it
         <MoreHorizontal size={15} />
       </button>
       {item.menu && (sub ? (
-        <div className="cx-menu pj-menu pj-menu-drops" data-up={up || undefined} role="menu" aria-label="Add to drop">
-          <button type="button" role="menuitem" className="pj-menu-back" onClick={() => setSub(false)}><ChevronLeft size={13} />Add to drop</button>
+        <div className="cx-menu pj-menu pj-menu-drops" data-up={up || undefined} role="menu" aria-label="Add to collection">
+          <button type="button" role="menuitem" className="pj-menu-back" onClick={() => setSub(false)}><ChevronLeft size={13} />Add to collection</button>
           {drops.map((d) => {
             const inDrop = d.pieces.some((p) => p.projectId === project.id);
             return (
@@ -401,13 +401,13 @@ function Menu({ item, project, onDuplicate, onDelete, onNewDrop, onShare }: { it
               }}><span className="pj-menu-tick">{inDrop && <Check size={13} />}</span>{d.name}</button>
             );
           })}
-          <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onNewDrop(project.id); }}><Plus size={13} />New drop…</button>
+          <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onNewDrop(project.id); }}><Plus size={13} />New collection…</button>
         </div>
       ) : (
         <div className="cx-menu pj-menu" data-up={up || undefined} role="menu">
           <button type="button" role="menuitem" onClick={() => { item.setMenu(false); item.setEditing(true); }}><Pencil size={13} />Rename</button>
           <button type="button" role="menuitem" onClick={() => { item.setMenu(false); void onDuplicate([project.id]); }}><Copy size={13} />Duplicate</button>
-          {garment && <button type="button" role="menuitem" onClick={() => (drops.length ? setSub(true) : (item.setMenu(false), onNewDrop(project.id)))}><FolderPlus size={13} />Add to drop</button>}
+          {garment && <button type="button" role="menuitem" onClick={() => (drops.length ? setSub(true) : (item.setMenu(false), onNewDrop(project.id)))}><FolderPlus size={13} />Add to collection</button>}
           {garment && <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onShare(project); }}><Link2 size={13} />Share link</button>}
           <button type="button" role="menuitem" className="cx-danger" onClick={() => { item.setMenu(false); onDelete(project); }}><Trash2 size={13} />Delete</button>
         </div>

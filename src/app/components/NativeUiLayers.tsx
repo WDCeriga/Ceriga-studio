@@ -374,11 +374,19 @@ function ColourLayer() {
 
 /* ───────────── Confirm: the app's dialog instead of window.confirm ───────────── */
 
-type Ask = { message: string; confirmLabel?: string; cancelLabel?: string; resolve: (ok: boolean) => void };
+type Answer = 'confirm' | 'cancel' | 'alt';
+type Ask = { message: string; confirmLabel?: string; cancelLabel?: string; altLabel?: string; resolve: (answer: Answer) => void };
 const ASK_EVENT = 'ceriga-confirm';
 /** The app's confirm dialog. Resolves true when the person confirms. */
 export function askToConfirm(message: string, options: { confirmLabel?: string; cancelLabel?: string } = {}) {
-  return new Promise<boolean>(resolve => window.dispatchEvent(new CustomEvent<Ask>(ASK_EVENT, { detail: { message, ...options, resolve } })));
+  return new Promise<boolean>(resolve => window.dispatchEvent(new CustomEvent<Ask>(ASK_EVENT, { detail: { message, ...options, resolve: answer => resolve(answer === 'confirm') } })));
+}
+/** Leaving an editor with unsaved changes: Save, Discard or Keep editing. */
+export function askToSaveChanges(message = 'You have unsaved changes.') {
+  return new Promise<'save' | 'discard' | 'stay'>(resolve => window.dispatchEvent(new CustomEvent<Ask>(ASK_EVENT, { detail: {
+    message, confirmLabel: 'Save', cancelLabel: 'Keep editing', altLabel: 'Discard',
+    resolve: answer => resolve(answer === 'confirm' ? 'save' : answer === 'alt' ? 'discard' : 'stay'),
+  } })));
 }
 
 function ConfirmLayer() {
@@ -390,9 +398,10 @@ function ConfirmLayer() {
     window.addEventListener(ASK_EVENT, on);
     return () => window.removeEventListener(ASK_EVENT, on);
   }, []);
-  const answer = useCallback((ok: boolean) => {
-    setAsk(current => { current?.resolve(ok); return null; });
-    if (!ok && back.current instanceof HTMLElement) back.current.focus({ preventScroll: true });
+  const answer = useCallback((choice: Answer | boolean) => {
+    const value: Answer = choice === true ? 'confirm' : choice === false ? 'cancel' : choice;
+    setAsk(current => { current?.resolve(value); return null; });
+    if (value === 'cancel' && back.current instanceof HTMLElement) back.current.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     if (!ask) return;
@@ -416,6 +425,7 @@ function ConfirmLayer() {
         <p id="nu-confirm-text">{ask.message}</p>
         <div className="nu-confirm-actions">
           <button ref={stay} type="button" onClick={() => answer(false)}>{ask.cancelLabel ?? 'Cancel'}</button>
+          {ask.altLabel && <button type="button" onClick={() => answer('alt')}>{ask.altLabel}</button>}
           <button type="button" className="nu-primary" onClick={() => answer(true)}>{ask.confirmLabel ?? 'OK'}</button>
         </div>
       </div>

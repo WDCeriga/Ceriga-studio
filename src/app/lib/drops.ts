@@ -139,7 +139,7 @@ export function useDrops() {
   }, [scope, userId]);
 
   const create = useCallback((name: string, projectIds: string[] = []) => save({
-    id: crypto.randomUUID(), name: name.trim() || 'New drop', currency: 'EUR',
+    id: crypto.randomUUID(), name: name.trim() || 'New collection', currency: 'EUR',
     pieces: projectIds.map((projectId) => ({ projectId })), createdAt: now(), updatedAt: now(),
   }), [save]);
 
