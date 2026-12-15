@@ -93,11 +93,11 @@ export function ShareDrawer({ open, onOpenChange, kind, refId, name, build, pric
               : links.map((link) => (
                 <div key={link.token} className="sh-link">
                   <div className="sh-link-row">
-                    <input className="sh-url" readOnly value={shareUrl(link.token)} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
-                    <button type="button" className="sh-icon" onClick={() => void copy(link.token)} aria-label="Copy link">{copied === link.token ? <Check size={14} /> : <Copy size={14} />}</button>
+                    <Link2 size={14} className="sh-link-ic" aria-hidden="true" /><input className="sh-url" readOnly value={shareUrl(link.token)} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
+                    <button type="button" className="sh-copy" onClick={() => void copy(link.token)}>{copied === link.token ? <Check size={13} /> : <Copy size={13} />}{copied === link.token ? 'Copied' : 'Copy'}</button>
                   </div>
                   <div className="sh-link-meta">
-                    <span>{link.views === 1 ? '1 view' : `${link.views} views`} · updated {new Date(link.updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+                    <span>{link.views === 1 ? '1 view' : `${link.views} views`} · Updated {new Date(link.updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
                     <button type="button" className="sh-linkbtn" disabled={busy != null} onClick={() => void refresh(link)}>{busy === link.token ? <Loader2 size={12} className="sh-spin" /> : <RefreshCw size={12} />}Update</button>
                     <button type="button" className="sh-linkbtn sh-danger" disabled={busy != null} onClick={() => void stop(link)}>Stop sharing</button>
                   </div>

@@ -146,12 +146,17 @@ export function technicalBoundaryPaths(boundaries:BoundaryLoop[],stitchOnlyHems:
   if(run.length)d+=garmentOutlineCurve(run,false);return d;
  }).join('')+openingLines;
  const outerSegments=exterior.flatMap(r=>r.map((a,i)=>({a,b:r[(i+1)%r.length]})));
+ // Grid of outline segments by their (padded) bounds, so each seam edge only tests nearby segments.
+ const CELL=32,cellIndex=new Map<string,{a:PanellingPoint,b:PanellingPoint}[]>();
+ for(const seg of outerSegments){const x0=Math.floor((Math.min(seg.a.x,seg.b.x)-.8)/CELL),x1=Math.floor((Math.max(seg.a.x,seg.b.x)+.8)/CELL),y0=Math.floor((Math.min(seg.a.y,seg.b.y)-.8)/CELL),y1=Math.floor((Math.max(seg.a.y,seg.b.y)+.8)/CELL);
+  for(let cx=x0;cx<=x1;cx++)for(let cy=y0;cy<=y1;cy++){const k=cx+':'+cy;const list=cellIndex.get(k);if(list)list.push(seg);else cellIndex.set(k,[seg]);}}
+ const nearOutline=(m:PanellingPoint)=>(cellIndex.get(Math.floor(m.x/CELL)+':'+Math.floor(m.y/CELL))??[]);
  const key=(p:PanellingPoint)=>p.x.toFixed(4)+','+p.y.toFixed(4);
  const edges=new Map<string,{a:PanellingPoint,b:PanellingPoint}>();
  for(const loop of boundaries)for(let i=0;i<loop.points.length;i++){
    const a=loop.points[i],b=loop.points[(i+1)%loop.points.length],m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
    if(distance(a,b)<1e-5)continue;
-   if(outerSegments.some(s=>m.x>=Math.min(s.a.x,s.b.x)-.8&&m.x<=Math.max(s.a.x,s.b.x)+.8&&m.y>=Math.min(s.a.y,s.b.y)-.8&&m.y<=Math.max(s.a.y,s.b.y)+.8&&distance(m,projectToSegment(m,s.a,s.b).point)<.8))continue;
+   if(nearOutline(m).some(s=>m.x>=Math.min(s.a.x,s.b.x)-.8&&m.x<=Math.max(s.a.x,s.b.x)+.8&&m.y>=Math.min(s.a.y,s.b.y)-.8&&m.y<=Math.max(s.a.y,s.b.y)+.8&&distance(m,projectToSegment(m,s.a,s.b).point)<.8))continue;
    edges.set([key(a),key(b)].sort().join('|'),{a,b});
  }
  const adjacency=new Map<string,string[]>();for(const [id,e]of edges)for(const p of [e.a,e.b])adjacency.set(key(p),[...(adjacency.get(key(p))??[]),id]);

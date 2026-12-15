@@ -96,7 +96,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type SetStateAction,
 } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { askToSaveChanges } from '../components/NativeUiLayers';
+import { Link, useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -219,6 +220,7 @@ import {
 import { friendlyError } from '../lib/friendlyError';
 import { PageLoadingFallback } from '../components/PageLoadingFallback';
 
+const LazyBuilderCover = lazy(() => import('../components/studio/BuilderCover'));
 const LazyPanellingCanvas = lazy(() => import('../features/panelling/PanellingCanvas')
   .then(module => ({ default: module.PanellingCanvas })));
 const LazyBuilderPanellingSidebar = lazy(() => import('../features/panelling/BuilderPanellingSidebar')
@@ -715,6 +717,22 @@ const SECTION_PARAM:Record<string,BuilderSection>={fit:'Fit & Measurements',mate
 /** Builder sections as the Statistics step numbers (1 sizing, 2 fabric, 3 details, 9 artwork, 10/11 labels and packaging, 12 quote). */
 const TRACKED_SECTION_STEP: Record<string, number> = { 'Fit & Measurements': 1, 'Materials & Colour': 2, 'Construction': 3, 'Artwork & Graphics': 9, 'Labels & Branding': 10, 'Packaging': 11, 'Order & quantities': 12 };
 
+
+/** A copy kept in this browser when the page is refreshed or closed before a save finished; put back when the design opens again. */
+type UnsavedCopy = { state: BuilderState; name?: string; at: number };
+/** Saved projects are keyed by id; a garment not stored yet by the address it was opened at. */
+const unsavedKey = (id: string) => `ceriga.builder.unsaved:${id}`;
+function readUnsaved(id: string): UnsavedCopy | null {
+  try { const raw = localStorage.getItem(unsavedKey(id)); const copy = raw ? JSON.parse(raw) as UnsavedCopy : null; return copy && Date.now() - copy.at < 30 * 60_000 ? copy : null; } catch { return null; }
+}
+function writeUnsaved(id: string, copy: UnsavedCopy) {
+  try { localStorage.setItem(unsavedKey(id), JSON.stringify(copy)); } catch { /* too large or storage unavailable */ }
+}
+function dropUnsaved(id: string | null | undefined) {
+  if (!id) return;
+  try { localStorage.removeItem(unsavedKey(id)); } catch { /* storage unavailable */ }
+}
+
 export function Builder() { return <PrintsStudioProvider><BuilderContent/></PrintsStudioProvider>; }
 function BuilderContent() {
   const artworkTools=usePrintsStudio();
@@ -782,6 +800,8 @@ function BuilderContent() {
   const [pageReferenceOpen,setPageReferenceOpen]=useState(false);
   const [washTool, setWashTool] = useState<WashTool>({ mode: 'brush', size: 12, strength: 65, softness: 65, erase: false, selectedId: null });
   const [saving, setSaving] = useState(false);
+  /** The last version saved to the cloud: BuilderCover draws its picture for project lists once editing pauses. */
+  const [coverJob, setCoverJob] = useState<import('../components/studio/BuilderCover').CoverJob | null>(null);
   const [projectName, setProjectName] = useState(searchParams.get('name')?.trim() || product?.name || 'Untitled Project');
   const [isEditingName, setIsEditingName] = useState(false);
   const [showExtraDetails, setShowExtraDetails] = useState(false);
@@ -921,6 +941,28 @@ function BuilderContent() {
   }, [state]);
 
   const undoStackRef = useRef<BuilderState[]>([]);
+  // The design as last saved (or as opened). Changes are measured against it.
+  const savedStateRef = useRef<BuilderState | null>(null);
+  const editedRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const leavingRef = useRef(false);
+  const [dirty, setDirty] = useState(false);
+  const projectNameRef = useRef(projectName);
+  projectNameRef.current = projectName;
+  const savedNameRef = useRef<string | null>(null);
+  const newCopyKey = useRef(`new:${location.pathname}${location.search}`).current;
+  const hasUnsavedChanges = useCallback(() => {
+    if (!editedRef.current && undoStackRef.current.length === 0) return false;
+    const saved = savedStateRef.current;
+    return !saved || !builderStatesEqualResolved(saved, stateRef.current) || (savedNameRef.current !== null && savedNameRef.current !== projectNameRef.current);
+  }, []);
+  const markSaved = useCallback((saved: BuilderState, name: string) => {
+    savedStateRef.current = saved;
+    savedNameRef.current = name;
+    const next = hasUnsavedChanges();
+    dirtyRef.current = next;
+    setDirty(next);
+  }, [hasUnsavedChanges]);
   const redoStackRef = useRef<BuilderState[]>([]);
   const dragUndoSnapshotRef = useRef<BuilderState | null>(null);
 
@@ -1190,7 +1232,12 @@ function BuilderContent() {
         setCurrentStep(row.current_step);
         setVisitedSteps(prev => Array.from(new Set([...prev, ...builderStepIdsThrough(row.current_step)])));
 
-        const saved = row.state;
+        const copy = readUnsaved(row.id);
+        const restore = copy && copy.at > (Date.parse(row.updated_at ?? '') || 0) ? copy : null;
+        if (copy && !restore) dropUnsaved(row.id);
+        if (restore?.name) setProjectName(restore.name);
+        const saved = restore ? restore.state : row.state;
+        if (restore) editedRef.current = true;
         if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
           _setStateRaw(normalizeBuilderState({
             ...(saved as BuilderState),
@@ -1580,17 +1627,24 @@ function BuilderContent() {
   }, []);
 
   const handleSave = useCallback(
-    async (showToast = true) => {
+    async (showToast = true): Promise<boolean> => {
+      // Like Artwork: nothing changed, nothing to save (a new garment is not stored until it is edited).
+      if (!hasUnsavedChanges()) {
+        if (showToast) toast('No changes to save');
+        return true;
+      }
+      const savedSnapshot = state;
+      const savedName = projectName;
       const localDraft = !usingSupabase || Boolean(dbProjectIdRef.current?.startsWith('local-'));
       if (!navigator.onLine && !localDraft) {
         setSaveError('offline');
         if (showToast) toast.error('Offline — draft not synced. Reconnect and try again.');
-        return;
+        return false;
       }
       if (!localDraft && !isAuthenticated) {
         setSaveError('failed');
         if (showToast) toast.error('Sign in to save your draft to the cloud');
-        return;
+        return false;
       }
 
       setSaveError(null);
@@ -1627,6 +1681,7 @@ function BuilderContent() {
           currentStep,
           state: { ...state } as unknown as Record<string, unknown>,
         });
+        setCoverJob({ id: row.id, updated_at: row.updated_at, garment_type: row.garment_type, flow_type: row.flow_type, product_id: row.product_id, state: row.state });
 
         if (row.id !== dbProjectIdRef.current) {
           dbProjectIdRef.current = row.id;
@@ -1643,15 +1698,20 @@ function BuilderContent() {
 
       try {
         const written=await run;
-        if(!written)return;
+        if(!written)return true;
+        markSaved(savedSnapshot, savedName);
+        dropUnsaved(dbProjectIdRef.current);
+        dropUnsaved(newCopyKey);
         setSaveError(null);
         captureVersion({ manual: false });
         if (showToast) toast.success('Draft saved');
         void import('../lib/builderTracking').then(t => t.trackBuilderEvent('design_saved'));
+        return true;
       } catch (err) {
         setSaveError('failed');
         const message = friendlyError(err, 'That didn’t save. Check your connection and try again.');
         if (showToast) toast.error(message);
+        return false;
       } finally {
         setSaving(saveQueueRef.current.pending>0);
       }
@@ -1659,6 +1719,8 @@ function BuilderContent() {
     [
       captureVersion,
       currentStep,
+      hasUnsavedChanges,
+      markSaved,
       isAuthenticated,
       productId,
       projectName,
@@ -2337,18 +2399,62 @@ function BuilderContent() {
     return '';
   }, [visibleDetailKey, currentStep, state.extraDetails]);
 
-  const skipInitialAutoSave = useRef(true);
+  // Every change is saved automatically a moment after it is made. A new garment is only stored once it has been edited.
   useEffect(() => {
     if (projectHydrating) return;
-    if (skipInitialAutoSave.current) {
-      skipInitialAutoSave.current = false;
-      return;
+    if (!editedRef.current && undoStackRef.current.length === 0 && (savedNameRef.current === null || savedNameRef.current === projectName)) {
+      savedStateRef.current = state; savedNameRef.current = projectName; dirtyRef.current = false; setDirty(false); return;
     }
-    const id = window.setTimeout(() => {
+    editedRef.current = true;
+    const mark = window.setTimeout(() => { const next = hasUnsavedChanges(); dirtyRef.current = next; setDirty(next); }, 150);
+    const save = window.setTimeout(() => { if (hasUnsavedChanges()) void handleSaveRef.current(false); }, 900);
+    return () => { window.clearTimeout(mark); window.clearTimeout(save); };
+  }, [state, projectName, projectHydrating, hasUnsavedChanges]);
+  // A new unsaved garment that was refreshed: put the edits back (its autosave then stores it).
+  useEffect(() => {
+    if (urlProjectId) return;
+    const copy = readUnsaved(newCopyKey);
+    if (!copy?.state) return;
+    dropUnsaved(newCopyKey);
+    editedRef.current = true;
+    if (copy.name) setProjectName(copy.name);
+    _setStateRaw(normalizeBuilderState(copy.state));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Refreshing or closing the tab: keep the latest edits in this browser and start saving them straight away.
+  useEffect(() => {
+    const keep = () => {
+      if (!dirtyRef.current && !hasUnsavedChanges()) return;
+      writeUnsaved(dbProjectIdRef.current ?? newCopyKey, { state: stateRef.current, name: projectNameRef.current, at: Date.now() });
       void handleSaveRef.current(false);
-    }, 1200);
-    return () => window.clearTimeout(id);
-  }, [state, projectHydrating]);
+    };
+    window.addEventListener('beforeunload', keep);
+    window.addEventListener('pagehide', keep);
+    return () => { window.removeEventListener('beforeunload', keep); window.removeEventListener('pagehide', keep); };
+  }, [hasUnsavedChanges]);
+  // Leaving the Builder: finish saving first. Only if that fails is the person asked what to do.
+  const leaveBlocker = useBlocker(({ currentLocation, nextLocation }) => !leavingRef.current && currentLocation.pathname !== nextLocation.pathname && (dirtyRef.current || hasUnsavedChanges() || saveQueueRef.current.pending > 0));
+  const leaveBlockerRef = useRef(leaveBlocker);
+  leaveBlockerRef.current = leaveBlocker;
+  useEffect(() => {
+    const blocker = leaveBlockerRef.current;
+    if (blocker.state !== 'blocked') return;
+    void (async () => {
+      let saved = await handleSaveRef.current(false).catch(() => false);
+      for (let i = 0; i < 80 && saveQueueRef.current.pending > 0; i++) await new Promise(r => setTimeout(r, 120));
+      if (saved && hasUnsavedChanges()) saved = await handleSaveRef.current(false).catch(() => false);
+      if (!saved) {
+        const choice = await askToSaveChanges('Your latest changes couldn’t be saved.');
+        if (choice === 'stay') { blocker.reset?.(); return; }
+        if (choice === 'save' && !(await handleSaveRef.current(true).catch(() => false))) { blocker.reset?.(); return; }
+        if (choice === 'discard') { dropUnsaved(dbProjectIdRef.current); dropUnsaved(newCopyKey); }
+      }
+      dirtyRef.current = false;
+      leavingRef.current = true;
+      blocker.proceed?.();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaveBlocker.state]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2423,6 +2529,9 @@ function BuilderContent() {
       return;
     }
     void import('../lib/builderTracking').then(t => t.trackBuilderEvent('order_started'));
+    // Ordering keeps the design: save it first, then leave without the unsaved-changes prompt.
+    if (dirtyRef.current && !(await handleSaveRef.current(false))) { toast.error('Save your design before ordering.'); return; }
+    leavingRef.current = true;
     navigate('/delivery', { state: { productId, projectId: dbProjectId ?? undefined, productName, garmentType: state.garmentType, orderQuantities: state.orderQuantities, specifications: snapshot.specifications, files: snapshot.files } });
   };
 
@@ -2447,7 +2556,6 @@ function BuilderContent() {
         const next = techpackNavigationList[idx + 1]!;
         setCurrentStep(next);
         markVisitedThrough(next);
-        handleSave(false);
         ensurePhoneEditorExpanded();
       }
       return;
@@ -2459,7 +2567,6 @@ function BuilderContent() {
       const next = nextStep.id;
       setCurrentStep(next);
       markVisitedThrough(next);
-      handleSave(false);
       ensurePhoneEditorExpanded();
     }
   };
@@ -5028,6 +5135,7 @@ function BuilderContent() {
   );
 
   const builderDialogs=<>
+    {coverJob ? <Suspense fallback={null}><LazyBuilderCover job={coverJob} editing={state} /></Suspense> : null}
       {showDownloadModal && (state.designMode?<DesignTechPackExportDialog state={state} name={projectName} onClose={()=>setShowDownloadModal(false)}/>:<DownloadTechPackModal
           appearance={redesignEnabled?'light':undefined}
           onClose={() => setShowDownloadModal(false)}
@@ -5861,7 +5969,7 @@ function BuilderContent() {
         },
       },
     };
-    return <ArtworkProvider layoutKey={garmentLayoutKey(state)} onGarmentFrames={registerArtworkFrames} sourceElements={resolveBaseStudioArtwork(state)} overrides={state.artworkSlotOverrides??EMPTY_ARTWORK_OVERRIDES} colourwayId={state.activeColourwayId} onSelectArtwork={studioSelect} onOverrides={artworkSlotOverrides=>setState(prev=>({...prev,artworkSlotOverrides,savedColourways:prev.savedColourways?.map(colourway=>colourway.id===prev.activeColourwayId?{...colourway,design:{...colourway.design,artworkSlotOverrides}}:colourway)}))}><ProductArtworkHistoryContext.Provider value={{onUndo:undo,onRedo:redo,canUndo:undoAvailable,canRedo:redoAvailable}}><AssetWorkspaceProvider value={studioAssetWorkspace}><SizeComparisonContext.Provider value={{measurements:state.measurements,presets:reviewPresets,grading:state.measurementGrading,enabled:redesignSection==='Fit & Measurements'&&measurementTool==='Advanced sizing'&&Boolean(state.measurementGrading?.compare?.enabled)}}><MeasurementValueContext.Provider value={{measurements:Object.fromEntries(Object.entries(reviewPresets).map(([id,defaults])=>[id,{...defaults,...state.measurements[id]}])),unit:state.measurementUnit}}>{sharedEditor}{realView&&!assetParam&&!projectHydrating&&<ArtworkRealView hostRef={assistantHost} project={realViewProject} view={showFront?'front':'back'} design={state} onClose={()=>setRealView(false)}/>}{assetParam&&!studioAssetWorkspace.project&&<div className="cl-cover"><CerigaLoader variant="inline" tone="light" label="Opening Artwork Studio" delay={0.1}/></div>}<GarmentImportProvider enabled={importPending} mode={designUpload?'design':'garment'} value={state.importedGarment} view={garmentView} onView={view=>setShowFront(view==='front')} selectedId={tshirtLayerSelectedId} onSelect={id=>setTshirtLayerSelectedId(id as GarmentLayerId|null)} onChange={changeImport} onReplace={clearImport} onAccept={acceptImport}><BuilderShell hiddenSections={[]} importFlow={importPending?{canvas:children=><GarmentImportCanvas>{children}</GarmentImportCanvas>,inspector:<GarmentImportPanel/>}:undefined} canvasWrap={state.importedGarment?.accepted?children=><GarmentBackCanvas>{children}</GarmentBackCanvas>:undefined} tankTop={baselineTank} sweatpants={baselineSweatpants} fixedHoodie={baselineHoodie} materialTool={materialTool} onMaterialTool={tool=>{setMaterialTool(tool);setMaterialBrush(null)}} sizeComparison={measurementTool==='Advanced sizing'&&redesignSection==='Fit & Measurements'?state.measurementGrading?.compare:undefined} reviewOpen={showReviewDrawer} onReview={()=>setShowReviewDrawer(v=>!v)} onWorkspaceFit={()=>{setPreviewZoom(previewZoomDefault);setPreviewPan({x:0,y:0})}} section={redesignSection} onSection={section=>{setRedesignSection(section);if(section==='Labels & Branding'&&!garmentLabelSelectedId)setGarmentLabelSelectedId(state.garmentLabels?.[0]?.id??null);if(section==='Fit & Measurements')setMeasurementTool('Core measurements')}} tool={pageReferenceOpen?'Upload reference':measurementTool} onTool={tool=>{if(tool==='Upload reference'){setPageReferenceOpen(v=>!v);return}setPageReferenceOpen(false);setRedesignSection('Fit & Measurements');setMeasurementTool(tool)}} constructionTool={constructionTool} onConstructionTool={setConstructionTool} inspector={state.designMode&&!importPending?<><DesignTechPackInspector state={state} section={redesignSection} onChange={patch=>setState(previous=>invalidateDesignConfirmation(previous,{...previous,...patch,...(patch.extraDetails?{extraDetails:{...previous.extraDetails,...patch.extraDetails}}:{})}))} onSection={setRedesignSection}/>{shellInspector}</>:shellInspector} topbar={<BuilderTopBar onSaveVersion={saveManualVersion} name={importPending?'':projectName} onName={setProjectName} background={previewBackground} onBackground={setPreviewBackground} onUndo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.undo:undo} onRedo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.redo:redo} canUndo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.canUndo:undoAvailable} canRedo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.canRedo:redoAvailable} onHistory={()=>setShowVersionHistory(true)} onReview={()=>setShowReviewDrawer(true)} onSave={()=>handleSave(false)} status={saving?'Saving…':!networkOnline?'Offline':saveError?'Not synced':'Saved'} legacyUrl={legacyUrl} assistant={layoutTier==='phone'?undefined:<button type="button" className="cai-toggle" aria-pressed={assistantOpen} onClick={()=>setAssistantOpen(v=>!v)}><WoolMark size={15}/>Ceriga AI</button>}/>}>{redesignSection==='Order & quantities'?<OrderQuantitiesStudio garmentFrame={baselineTank?garmentFrameStyle(tankDrawingFrame(),layoutTier==='phone',previewZoomDefault*garmentZoomBaseline):undefined} garmentScale={baselineSweatpants?1.45:1} selectedRunId={orderRunId} colour={primaryColor} name={projectName} plan={state.orderQuantities} onChange={orderQuantities=>setState(prev=>({...prev,orderQuantities}))} garment={<StudioArtworkPreview elements={studioArtwork} view="front" garment={<TshirtSvgPreview savedPanelling={savedPanellingForView('front')} semanticPanels={semanticPanelsForView('front')} garmentType={garmentSvgType??'tshirt'} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView="front" fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} partColors={renderPartColors} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} stitchingColor={state.stitchingColor} garmentDetails={state.garmentDetails} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} garmentLabels={state.garmentLabels} className="h-full w-full min-h-0"/>}/>}/>:redesignSection==='Artwork & Graphics'?<PrintDesignCanvas referenceWidthCm={Number(state.measurements.chestWidth?.m)||50} drawingBounds={canvasDrawingBounds} garmentZoomBaseline={garmentZoomBaseline} history={{onUndo:undo,onRedo:redo,canUndo:undoAvailable,canRedo:redoAvailable}} elements={studioArtwork} onChange={studioChange} selectedId={state.printsLayerSelectedId} onSelect={studioSelect} side={showFront?'front':'back'} onSide={side=>{setShowFront(side==='front');studioSelect(null)}} zoom={artworkZoom} onZoom={setArtworkZoom} onFit={()=>setArtworkZoom(100)} garment={<TshirtSvgPreview renderMeasurementsDeps={[showFront,updateRedesignDrawingBounds]} renderMeasurements={(sources,bounds)=><CustomAssetMeasurementLayer showGuides={false} sources={sources} bounds={bounds} view={showFront?'front':'back'} onDrawingBounds={updateRedesignDrawingBounds} presentation="redesign"/>} savedPanelling={savedPanellingForView(garmentView)} semanticPanels={panellingPanels} garmentType={garmentSvgType??'tshirt'} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView={showFront?'front':'back'} partColors={renderPartColors} fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} garmentDetails={state.garmentDetails} garmentLabels={state.garmentLabels} labelReferenceWidthMm={Number(state.measurements.chestWidth?.m) * 10 || undefined} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} stitchingColor={state.stitchingColor} className="h-full w-full min-h-0"/>}/>:redesignSection==='Labels & Branding'?<div className="label-preview-studio"><GarmentLabelsPreview onGarmentFrameStyle={baselineTank ? zoom=>garmentFrameStyle(tankDrawingFrame(),layoutTier==='phone',previewZoomDefault * garmentZoomBaseline * zoom) : baselineHoodie && garmentSelection.hoodieStyle === 'crewneck' ? zoom=>garmentFrameStyle(hoodieFrame,layoutTier==='phone',previewZoomDefault * garmentZoomBaseline * zoom) : undefined} onArtworkSelect={id=>selectPreviewArtwork(id)} artwork={studioArtwork} studio closeUpRequest={labelCloseUpRequest} labels={state.garmentLabels??[]} selectedId={garmentLabelSelectedId} onSelect={setGarmentLabelSelectedId} tagView={garmentLabelTagView} onTagViewChange={setGarmentLabelTagView} onChange={garmentLabels=>setState(prev=>({...prev,garmentLabels}))} garmentProps={{savedPanelling:savedPanellingForView(garmentView),semanticPanels:panellingPanels,garmentType:garmentSvgType,color:primaryColor,selection:garmentSelection,fit:activeFit,fabricAssignments:state.fabricAssignments,fabricTextureIntensity:state.fabricTextureIntensity,garmentWash:washProcessAllowed?washProcess:{...washProcess,type:'none'},showWash,detailView:garmentView,partColors:renderPartColors,tshirtHemStyles:state.tshirtHemStyles,neckFinish:state.neckFinish,tshirtStitching:state.tshirtStitching,stitchingColor:state.stitchingColor,garmentDetails:state.garmentDetails,customAssetState:state,customCollar:state.customCollar,customCollars:state.customCollars,layerTransforms:state.tshirtLayerTransforms,labelReferenceWidthMm:Number(baselineSweatpants?state.measurements.hip?.m??measurementPresetsFor(state).hip?.m:state.measurements.chestWidth?.m)*10||undefined,className:'h-full w-full min-h-0'}}/></div>:redesignSection==='Packaging'?<PackagingStudioPreview garmentPreview={garmentSvgType?(reverse)=><StudioArtworkPreview onArtworkSelect={id=>selectPreviewArtwork(id,reverse?'back':'front')} elements={studioArtwork} view={reverse?'back':'front'} garment={<TshirtSvgPreview savedPanelling={savedPanellingForView(reverse?'back':'front')} semanticPanels={semanticPanelsForView(reverse?'back':'front')} garmentType={garmentSvgType} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView={reverse?'back':'front'} fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} neckTrimColor={state.neckTrimColor} sleeveTrimColor={state.sleeveTrimColor} cuffTrimColor={state.cuffTrimColor} pocketTrimColor={state.pocketTrimColor} stitchingColor={state.stitchingColor} partColors={state.partColors} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} garmentDetails={state.garmentDetails} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} garmentLabels={state.garmentLabels} className="h-full w-full min-h-0"/>}/>:undefined} design={packagingDesign} garmentColor={primaryColor} garmentType={baselineTank?'tanktop':garmentSvgType??'garment'} onChange={design=>changePackaging({...packagingValue,designs:{...packagingValue.designs,[packagingValue.active]:design}})} selectedId={state.packagingLayerSelectedId} onSelect={id=>setState(prev=>({...prev,packagingLayerSelectedId:id}))} limited={packagingBoundary} onBoundary={setPackagingBoundary}/>:<div ref={previewShellRef} className="new-builder-canvas" onPointerDown={event=>{if(redesignSection!=='Materials & Colour')return;const target=event.target as Element;if(target.closest('[data-tshirt-hit-target],[data-construction-region-hit],[data-tshirt-selection],button,input,select,textarea,[role="button"],[role="slider"]'))return;setTshirtLayerSelectedId(null);setMaterialBrush(null)}} data-material-brush={redesignSection==='Materials & Colour'?materialBrush?.kind:undefined} style={previewSurfaceStyle}>{redesignSection==='Materials & Colour'&&<ColourwayCanvasBar state={{...state,colors:state.colors.length?state.colors:[{hex:primaryColor,pantone:''}],partColors:{...panellingEffectiveColours,...state.partColors}}} onChange={patch=>{if('activeColourwayId' in patch)setMaterialBrush(null);setState(prev=>({...prev,...patch}))}} onOpen={()=>setMaterialTool('Colourways')}/>} <div className="new-canvas-area" onPointerDownCapture={e=>{if(redesignSection==='Construction'&&constructionTool==='Details & trims'&&e.button===0&&!(e.target as Element).closest('[data-detail-id],[data-opening-id],[data-measurement-guide],[data-asset-measurement],[data-tshirt-selection]'))selectGarmentDetail(null)}} onPointerDown={e=>{if(!(e.target as Element).closest('[data-measurement-guide],[data-asset-measurement]'))beginCanvasPanFromPointer(e)}}><div ref={previewStageRef} className="new-canvas-stage" style={{transform:`translate(${Math.round(previewPan.x)}px, ${Math.round(previewPan.y)}px)`,transition:'none'}}><div className="new-drawing-frame" style={garmentFrameStyle(canvasDrawingBounds,layoutTier==='phone',previewZoom * garmentZoomBaseline)}> <MeasurementMotionContext.Provider value={JSON.stringify(state.measurements)}><MeasurementPreview showGuides={redesignSection==='Fit & Measurements'&&showMeasurementGuides&&!importPending}  onDrawingBounds={updateRedesignDrawingBounds} presentation="redesign" onGuideSelect={setHighlightedMeasurementId}
+    return <ArtworkProvider layoutKey={garmentLayoutKey(state)} onGarmentFrames={registerArtworkFrames} sourceElements={resolveBaseStudioArtwork(state)} overrides={state.artworkSlotOverrides??EMPTY_ARTWORK_OVERRIDES} colourwayId={state.activeColourwayId} onSelectArtwork={studioSelect} onOverrides={artworkSlotOverrides=>setState(prev=>({...prev,artworkSlotOverrides,savedColourways:prev.savedColourways?.map(colourway=>colourway.id===prev.activeColourwayId?{...colourway,design:{...colourway.design,artworkSlotOverrides}}:colourway)}))}><ProductArtworkHistoryContext.Provider value={{onUndo:undo,onRedo:redo,canUndo:undoAvailable,canRedo:redoAvailable}}><AssetWorkspaceProvider value={studioAssetWorkspace}><SizeComparisonContext.Provider value={{measurements:state.measurements,presets:reviewPresets,grading:state.measurementGrading,enabled:redesignSection==='Fit & Measurements'&&measurementTool==='Advanced sizing'&&Boolean(state.measurementGrading?.compare?.enabled)}}><MeasurementValueContext.Provider value={{measurements:Object.fromEntries(Object.entries(reviewPresets).map(([id,defaults])=>[id,{...defaults,...state.measurements[id]}])),unit:state.measurementUnit}}>{sharedEditor}{realView&&!assetParam&&!projectHydrating&&<ArtworkRealView hostRef={assistantHost} project={realViewProject} view={showFront?'front':'back'} design={state} onClose={()=>setRealView(false)}/>}{assetParam&&!studioAssetWorkspace.project&&<div className="cl-cover"><CerigaLoader variant="inline" tone="light" label="Opening Artwork Studio" delay={0.1}/></div>}<GarmentImportProvider enabled={importPending} mode={designUpload?'design':'garment'} value={state.importedGarment} view={garmentView} onView={view=>setShowFront(view==='front')} selectedId={tshirtLayerSelectedId} onSelect={id=>setTshirtLayerSelectedId(id as GarmentLayerId|null)} onChange={changeImport} onReplace={clearImport} onAccept={acceptImport}><BuilderShell hiddenSections={[]} importFlow={importPending?{canvas:children=><GarmentImportCanvas>{children}</GarmentImportCanvas>,inspector:<GarmentImportPanel/>}:undefined} canvasWrap={state.importedGarment?.accepted?children=><GarmentBackCanvas>{children}</GarmentBackCanvas>:undefined} tankTop={baselineTank} sweatpants={baselineSweatpants} fixedHoodie={baselineHoodie} materialTool={materialTool} onMaterialTool={tool=>{setMaterialTool(tool);setMaterialBrush(null)}} sizeComparison={measurementTool==='Advanced sizing'&&redesignSection==='Fit & Measurements'?state.measurementGrading?.compare:undefined} reviewOpen={showReviewDrawer} onReview={()=>setShowReviewDrawer(v=>!v)} onWorkspaceFit={()=>{setPreviewZoom(previewZoomDefault);setPreviewPan({x:0,y:0})}} section={redesignSection} onSection={section=>{setRedesignSection(section);if(section==='Labels & Branding'&&!garmentLabelSelectedId)setGarmentLabelSelectedId(state.garmentLabels?.[0]?.id??null);if(section==='Fit & Measurements')setMeasurementTool('Core measurements')}} tool={pageReferenceOpen?'Upload reference':measurementTool} onTool={tool=>{if(tool==='Upload reference'){setPageReferenceOpen(v=>!v);return}setPageReferenceOpen(false);setRedesignSection('Fit & Measurements');setMeasurementTool(tool)}} constructionTool={constructionTool} onConstructionTool={setConstructionTool} inspector={state.designMode&&!importPending?<><DesignTechPackInspector state={state} section={redesignSection} onChange={patch=>setState(previous=>invalidateDesignConfirmation(previous,{...previous,...patch,...(patch.extraDetails?{extraDetails:{...previous.extraDetails,...patch.extraDetails}}:{})}))} onSection={setRedesignSection}/>{shellInspector}</>:shellInspector} topbar={<BuilderTopBar onSaveVersion={saveManualVersion} name={importPending?'':projectName} onName={setProjectName} background={previewBackground} onBackground={setPreviewBackground} onUndo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.undo:undo} onRedo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.redo:redo} canUndo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.canUndo:undoAvailable} canRedo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.canRedo:redoAvailable} onHistory={()=>setShowVersionHistory(true)} onReview={()=>setShowReviewDrawer(true)} onSave={()=>handleSave(false)} status={saving?'Saving…':!networkOnline?'Offline':saveError?'Not synced':dirty?'Saving…':'Saved'} legacyUrl={legacyUrl} assistant={layoutTier==='phone'?undefined:<button type="button" className="cai-toggle" aria-pressed={assistantOpen} onClick={()=>setAssistantOpen(v=>!v)}><WoolMark size={15}/>Ceriga AI</button>}/>}>{redesignSection==='Order & quantities'?<OrderQuantitiesStudio garmentFrame={baselineTank?garmentFrameStyle(tankDrawingFrame(),layoutTier==='phone',previewZoomDefault*garmentZoomBaseline):undefined} garmentScale={baselineSweatpants?1.45:1} selectedRunId={orderRunId} colour={primaryColor} name={projectName} plan={state.orderQuantities} onChange={orderQuantities=>setState(prev=>({...prev,orderQuantities}))} garment={<StudioArtworkPreview elements={studioArtwork} view="front" garment={<TshirtSvgPreview savedPanelling={savedPanellingForView('front')} semanticPanels={semanticPanelsForView('front')} garmentType={garmentSvgType??'tshirt'} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView="front" fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} partColors={renderPartColors} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} stitchingColor={state.stitchingColor} garmentDetails={state.garmentDetails} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} garmentLabels={state.garmentLabels} className="h-full w-full min-h-0"/>}/>}/>:redesignSection==='Artwork & Graphics'?<PrintDesignCanvas referenceWidthCm={Number(state.measurements.chestWidth?.m)||50} drawingBounds={canvasDrawingBounds} garmentZoomBaseline={garmentZoomBaseline} history={{onUndo:undo,onRedo:redo,canUndo:undoAvailable,canRedo:redoAvailable}} elements={studioArtwork} onChange={studioChange} selectedId={state.printsLayerSelectedId} onSelect={studioSelect} side={showFront?'front':'back'} onSide={side=>{setShowFront(side==='front');studioSelect(null)}} zoom={artworkZoom} onZoom={setArtworkZoom} onFit={()=>setArtworkZoom(100)} garment={<TshirtSvgPreview renderMeasurementsDeps={[showFront,updateRedesignDrawingBounds]} renderMeasurements={(sources,bounds)=><CustomAssetMeasurementLayer showGuides={false} sources={sources} bounds={bounds} view={showFront?'front':'back'} onDrawingBounds={updateRedesignDrawingBounds} presentation="redesign"/>} savedPanelling={savedPanellingForView(garmentView)} semanticPanels={panellingPanels} garmentType={garmentSvgType??'tshirt'} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView={showFront?'front':'back'} partColors={renderPartColors} fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} garmentDetails={state.garmentDetails} garmentLabels={state.garmentLabels} labelReferenceWidthMm={Number(state.measurements.chestWidth?.m) * 10 || undefined} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} stitchingColor={state.stitchingColor} className="h-full w-full min-h-0"/>}/>:redesignSection==='Labels & Branding'?<div className="label-preview-studio"><GarmentLabelsPreview onGarmentFrameStyle={baselineTank ? zoom=>garmentFrameStyle(tankDrawingFrame(),layoutTier==='phone',previewZoomDefault * garmentZoomBaseline * zoom) : baselineHoodie && garmentSelection.hoodieStyle === 'crewneck' ? zoom=>garmentFrameStyle(hoodieFrame,layoutTier==='phone',previewZoomDefault * garmentZoomBaseline * zoom) : undefined} onArtworkSelect={id=>selectPreviewArtwork(id)} artwork={studioArtwork} studio closeUpRequest={labelCloseUpRequest} labels={state.garmentLabels??[]} selectedId={garmentLabelSelectedId} onSelect={setGarmentLabelSelectedId} tagView={garmentLabelTagView} onTagViewChange={setGarmentLabelTagView} onChange={garmentLabels=>setState(prev=>({...prev,garmentLabels}))} garmentProps={{savedPanelling:savedPanellingForView(garmentView),semanticPanels:panellingPanels,garmentType:garmentSvgType,color:primaryColor,selection:garmentSelection,fit:activeFit,fabricAssignments:state.fabricAssignments,fabricTextureIntensity:state.fabricTextureIntensity,garmentWash:washProcessAllowed?washProcess:{...washProcess,type:'none'},showWash,detailView:garmentView,partColors:renderPartColors,tshirtHemStyles:state.tshirtHemStyles,neckFinish:state.neckFinish,tshirtStitching:state.tshirtStitching,stitchingColor:state.stitchingColor,garmentDetails:state.garmentDetails,customAssetState:state,customCollar:state.customCollar,customCollars:state.customCollars,layerTransforms:state.tshirtLayerTransforms,labelReferenceWidthMm:Number(baselineSweatpants?state.measurements.hip?.m??measurementPresetsFor(state).hip?.m:state.measurements.chestWidth?.m)*10||undefined,className:'h-full w-full min-h-0'}}/></div>:redesignSection==='Packaging'?<PackagingStudioPreview garmentPreview={garmentSvgType?(reverse)=><StudioArtworkPreview onArtworkSelect={id=>selectPreviewArtwork(id,reverse?'back':'front')} elements={studioArtwork} view={reverse?'back':'front'} garment={<TshirtSvgPreview savedPanelling={savedPanellingForView(reverse?'back':'front')} semanticPanels={semanticPanelsForView(reverse?'back':'front')} garmentType={garmentSvgType} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView={reverse?'back':'front'} fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} neckTrimColor={state.neckTrimColor} sleeveTrimColor={state.sleeveTrimColor} cuffTrimColor={state.cuffTrimColor} pocketTrimColor={state.pocketTrimColor} stitchingColor={state.stitchingColor} partColors={state.partColors} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} garmentDetails={state.garmentDetails} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} garmentLabels={state.garmentLabels} className="h-full w-full min-h-0"/>}/>:undefined} design={packagingDesign} garmentColor={primaryColor} garmentType={baselineTank?'tanktop':garmentSvgType??'garment'} onChange={design=>changePackaging({...packagingValue,designs:{...packagingValue.designs,[packagingValue.active]:design}})} selectedId={state.packagingLayerSelectedId} onSelect={id=>setState(prev=>({...prev,packagingLayerSelectedId:id}))} limited={packagingBoundary} onBoundary={setPackagingBoundary}/>:<div ref={previewShellRef} className="new-builder-canvas" onPointerDown={event=>{if(redesignSection!=='Materials & Colour')return;const target=event.target as Element;if(target.closest('[data-tshirt-hit-target],[data-construction-region-hit],[data-tshirt-selection],button,input,select,textarea,[role="button"],[role="slider"]'))return;setTshirtLayerSelectedId(null);setMaterialBrush(null)}} data-material-brush={redesignSection==='Materials & Colour'?materialBrush?.kind:undefined} style={previewSurfaceStyle}>{redesignSection==='Materials & Colour'&&<ColourwayCanvasBar state={{...state,colors:state.colors.length?state.colors:[{hex:primaryColor,pantone:''}],partColors:{...panellingEffectiveColours,...state.partColors}}} onChange={patch=>{if('activeColourwayId' in patch)setMaterialBrush(null);setState(prev=>({...prev,...patch}))}} onOpen={()=>setMaterialTool('Colourways')}/>} <div className="new-canvas-area" onPointerDownCapture={e=>{if(redesignSection==='Construction'&&constructionTool==='Details & trims'&&e.button===0&&!(e.target as Element).closest('[data-detail-id],[data-opening-id],[data-measurement-guide],[data-asset-measurement],[data-tshirt-selection]'))selectGarmentDetail(null)}} onPointerDown={e=>{if(!(e.target as Element).closest('[data-measurement-guide],[data-asset-measurement]'))beginCanvasPanFromPointer(e)}}><div ref={previewStageRef} className="new-canvas-stage" style={{transform:`translate(${Math.round(previewPan.x)}px, ${Math.round(previewPan.y)}px)`,transition:'none'}}><div className="new-drawing-frame" style={garmentFrameStyle(canvasDrawingBounds,layoutTier==='phone',previewZoom * garmentZoomBaseline)}> <MeasurementMotionContext.Provider value={JSON.stringify(state.measurements)}><MeasurementPreview showGuides={redesignSection==='Fit & Measurements'&&showMeasurementGuides&&!importPending}  onDrawingBounds={updateRedesignDrawingBounds} presentation="redesign" onGuideSelect={setHighlightedMeasurementId}
 
                 garmentType={garmentSvgType ?? displayState.garmentType}
                 color={displayPrimary}
@@ -6181,7 +6289,7 @@ function BuilderContent() {
                 </Button>
               </div>
               <span className="text-[9px] font-medium uppercase tracking-wider text-white/35">
-                {saving ? 'Saving…' : !networkOnline ? 'Offline' : saveError ? 'Not synced' : 'Saved'}
+                {saving ? 'Saving…' : !networkOnline ? 'Offline' : saveError ? 'Not synced' : dirty ? 'Saving…' : 'Saved'}
               </span>
               <button
                 type="button"

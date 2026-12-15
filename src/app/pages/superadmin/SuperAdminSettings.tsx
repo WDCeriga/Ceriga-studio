@@ -19,6 +19,7 @@ import {
 } from '../../lib/adminSettings';
 import './superadmin-settings.css';
 import { passwordProblem } from '../../lib/passwordRule';
+import { PasswordInput } from '../../components/PasswordInput';
 
 /** Superadmin Settings (Figma "Superadmin · Refined" → Settings · My profile, Security, Notifications, Workspace, Integrations, Audit log).
  *  "Operations" keeps the existing workflow reminder, matching and currency review tools. */
@@ -202,9 +203,9 @@ export function PasswordDialog({ onClose, onDone }: { onClose: () => void; onDon
     catch (cause) { setError(errorText(cause)); setBusy(false); }
   }
   return <Modal title={t('adminSettings.changePassword')} help={t('adminSettings.passwordHelp')} busy={busy} error={error || problem} onClose={onClose} onSubmit={() => void submit()} submitLabel={t('adminSettings.updatePassword')} disabled={!current || !password || !confirm || !!problem}>
-    <label className="se-field"><span>{t('adminSettings.currentPassword')}</span><input className="sa-input" type="password" autoComplete="current-password" value={current} disabled={busy} onChange={event => setCurrent(event.target.value)} /></label>
-    <label className="se-field"><span>{t('adminSettings.newPassword')}</span><input className="sa-input" type="password" autoComplete="new-password" value={password} disabled={busy} onChange={event => setPassword(event.target.value)} /></label>
-    <label className="se-field"><span>{t('adminSettings.confirmPassword')}</span><input className="sa-input" type="password" autoComplete="new-password" value={confirm} disabled={busy} onChange={event => setConfirm(event.target.value)} /></label>
+    <label className="se-field"><span>{t('adminSettings.currentPassword')}</span><PasswordInput className="sa-input" autoComplete="current-password" value={current} disabled={busy} onChange={event => setCurrent(event.target.value)} /></label>
+    <label className="se-field"><span>{t('adminSettings.newPassword')}</span><PasswordInput className="sa-input" autoComplete="new-password" value={password} disabled={busy} onChange={event => setPassword(event.target.value)} /></label>
+    <label className="se-field"><span>{t('adminSettings.confirmPassword')}</span><PasswordInput className="sa-input" autoComplete="new-password" value={confirm} disabled={busy} onChange={event => setConfirm(event.target.value)} /></label>
   </Modal>;
 }
 export function EmailDialog({ current, onClose, onDone }: { current: string; onClose: () => void; onDone: () => void }) {

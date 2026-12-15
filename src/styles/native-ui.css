@@ -127,3 +127,17 @@
 /* Disclosure triangles: a quiet grey marker rather than the browser's black one. */
 :where(summary)::marker { color: #a3a3a3; font-size: .85em; }
 :where(summary) { cursor: pointer; }
+
+/* Password fields: eye button to show or hide what you type */
+.pw-field { position: relative; display: block; width: 100%; }
+.pw-field > input { width: 100%; }
+.pw-field > input::-ms-reveal, .pw-field > input::-ms-clear { display: none; }
+.pw-eye {
+  position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
+  display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border: 0; border-radius: 8px; background: transparent; color: inherit; opacity: .5; cursor: pointer;
+  transition: opacity .14s ease-out, background-color .14s ease-out;
+}
+.pw-eye:hover, .pw-eye:focus-visible { opacity: .9; background: color-mix(in oklab, currentColor 8%, transparent); }
+.pw-eye:focus-visible { outline: none; }
+.pw-eye svg { flex-shrink: 0; }

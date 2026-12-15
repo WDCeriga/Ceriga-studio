@@ -17,6 +17,8 @@ export type SharePiece = {
   retail?: string;
   note?: string;
   image?: string;
+  /** Back view, when the garment has one. */
+  back?: string;
 };
 export type SharePayload = {
   v: 1;

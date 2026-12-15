@@ -1,20 +1,42 @@
 import { money, pieceFacts, styleCode, type Drop } from './drops';
 import { garmentImageForWeb } from './garmentPicture';
-import type { ProjectListItem } from './projectsDb';
+import { getProject, STATE_PENDING, type ProjectListItem } from './projectsDb';
 import type { SharePayload, SharePiece } from './shares';
 
 /** Snapshots for Ceriga links. Pictures are taken from the thumbnails on the current page. */
 const brandOf = (name?: string | null) => (name && name !== 'My brand' ? name : undefined);
 
-async function piece(project: ProjectListItem, extra: Partial<SharePiece> = {}): Promise<SharePiece> {
+/** The saved design (project lists hold only names until a card is drawn). */
+async function fullProject(project: ProjectListItem): Promise<ProjectListItem> {
+  const state = project.state as Record<string, unknown> | null | undefined;
+  if (state && !state[STATE_PENDING]) return project;
+  try { const row = await getProject(project.id); return row?.state ? { ...project, state: row.state } as ProjectListItem : project; } catch { return project; }
+}
+
+/** Garments are drawn again at full size so the share page is sharp; labels and packaging keep the card picture. */
+async function sharpPicture(project: ProjectListItem, view: 'front' | 'back'): Promise<string | null> {
+  if (project.product_id === 'labels' || project.flow_type === 'packaging') return null;
+  const state = project.state as Record<string, unknown> | null | undefined;
+  if (!state || state[STATE_PENDING]) return null;
+  try {
+    const { garmentPictureHd } = await import('./garmentHd');
+    return await garmentPictureHd(state, project.garment_type, 1600, view);
+  } catch { return null; }
+}
+
+async function piece(listed: ProjectListItem, extra: Partial<SharePiece> = {}): Promise<SharePiece> {
+  const project = await fullProject(listed);
   const facts = pieceFacts(project);
+  const image = (await sharpPicture(project, 'front')) ?? (await garmentImageForWeb(project.id)) ?? undefined;
+  const back = (await sharpPicture(project, 'back')) ?? undefined;
   return {
     name: project.name || 'Untitled design',
     type: facts.type ?? undefined,
     fabric: facts.fabric ?? undefined,
     colourways: facts.colourways,
     sizes: facts.sizes ?? undefined,
-    image: (await garmentImageForWeb(project.id)) ?? undefined,
+    image,
+    back,
     ...extra,
   };
 }

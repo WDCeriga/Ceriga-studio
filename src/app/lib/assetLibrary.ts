@@ -1,6 +1,6 @@
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
 import { getSupabase } from './supabaseClient';
-import { cacheRemoteAssets, readStoredAssets, withAssetLock, writeStoredAsset } from './assetLibraryStorage';
+import { cacheRemoteAssets, deleteStoredAsset, readStoredAssets, withAssetLock, writeStoredAsset } from './assetLibraryStorage';
 
 export type AssetProject = {
   id: string;
@@ -183,4 +183,28 @@ export async function saveAssetProject(asset: AssetProject, userId: string | nul
       throw new AssetSyncError(saved, error);
     }
   });
+}
+
+/** Delete saved artwork: from the account first (one request), then from this browser's copy. */
+export async function deleteAssetProjects(ids: string[], userId: string | null): Promise<void> {
+  if (!ids.length) return;
+  const scope = scopeFor(userId);
+  return withAssetLock(scope, async () => {
+    await assertOwner(userId);
+    if (userId !== null) {
+      const { error } = await getSupabase().from('asset_projects').delete().eq('user_id', userId).in('id', ids);
+      if (error) throw error;
+    }
+    await Promise.all(ids.map(id => deleteStoredAsset(scope, id)));
+  });
+}
+
+/** Save copies of artwork as new assets ("… copy"), layers and all, so each copy stays fully editable. */
+export async function duplicateAssetProjects(assets: AssetProject[], userId: string | null): Promise<AssetProject[]> {
+  const copies: AssetProject[] = [];
+  for (const asset of assets) {
+    const now = new Date().toISOString();
+    copies.push(await saveAssetProject({ ...structuredClone(asset), id: createAssetProjectId(), name: `${asset.name} copy`, createdAt: now, updatedAt: now }, userId));
+  }
+  return copies;
 }

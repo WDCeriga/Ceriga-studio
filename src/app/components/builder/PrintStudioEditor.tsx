@@ -2857,7 +2857,11 @@ export function PrintsDesignPreview({
 
   const printTexture=useGarmentPrintTexture(zoneEl,garmentSide,assetMode,sceneScale);
   const patternRelief=useGarmentPrintTexture(zoneEl,garmentSide,assetMode,sceneScale,'pattern',studio.panel==='patterns'||elements.some(function hasPattern(element):boolean{return isBackgroundPattern(element)||!!element.children?.some(hasPattern);}));
-  const patternTargets = useGarmentPatternTargets(zoneEl, garmentSide,sceneScale,assetMode||Boolean(focusArtwork));
+  // Part masks (rasterising every garment part) are for editing and part-placed artwork. A read-only picture whose
+  // artwork uses no garment part (project thumbnails, mostly) skips them: they cost seconds on pages full of cards.
+  const readOnlyPicture=!editable&&!garmentInteractive&&!onChange;
+  const needsPartMasks=!readOnlyPicture||elements.some(function usesParts(element):boolean{return Boolean(element.patternTarget||element.garmentClipPart||(element.type==='text'&&element.textEdge)||element.type==='pattern'||isBackgroundPattern(element)||element.children?.some(usesParts));});
+  const patternTargets = useGarmentPatternTargets(zoneEl, garmentSide,sceneScale,assetMode||Boolean(focusArtwork)||!needsPartMasks);
   const artworkPartSections=useMemo(()=>maskPartCrossSections(patternTargets),[patternTargets]);
   const garmentArtworkContext=useArtwork();
   const [maskLayoutKey,setMaskLayoutKey]=useState<string>();
@@ -2871,7 +2875,8 @@ export function PrintsDesignPreview({
 
   useEffect(()=>{const body=patternTargets.find(target=>target.id==='body'||target.id==='base');const calibrated=elements.find(e=>e.tracingReference&&e.referenceUnitsPerCm)?.referenceUnitsPerCm;if(assetMode){studio.setUnitsPerCm(calibrated??10);studio.setPrintArea({x:0,y:0,width:zoneEl?.clientWidth??800,height:zoneEl?.clientHeight??700});}else if(body&&referenceWidthCm>0){studio.setUnitsPerCm(calibrated??body.bounds.width/referenceWidthCm);studio.setPrintArea({x:body.bounds.x-body.bounds.width/2,y:body.bounds.y-body.bounds.height/2,width:body.bounds.width,height:body.bounds.height});}},[patternTargets,referenceWidthCm,assetMode,elements.find(e=>e.tracingReference&&e.referenceUnitsPerCm)?.referenceUnitsPerCm,studio.setUnitsPerCm]);
   const patternPadding=garmentPatternViewport(zoneEl?.clientWidth??800,zoneEl?.clientHeight??700).padding;
-  const patternDrawingMask=useGarmentDrawingMask(zoneEl,garmentSide,assetMode||Boolean(focusArtwork),sceneScale,patternPadding);
+  const needsPatternMask=!readOnlyPicture||elements.some(function hasPatternFill(element):boolean{return Boolean(element.type==='pattern'||element.patternKeepNeckPlain||element.children?.some(hasPatternFill));});
+  const patternDrawingMask=useGarmentDrawingMask(zoneEl,garmentSide,assetMode||Boolean(focusArtwork)||!needsPatternMask,sceneScale,patternPadding);
   const preservePatternCollar=elements.some(element=>element.patternKeepNeckPlain&&!element.patternTarget);
   const wholeGarmentPattern=elements.some(element=>element.type==='pattern'&&!element.patternTarget);
   // Whole-garment patterns are fabric on the outside: they never run onto the hood lining or the inside back neck.

@@ -181,7 +181,7 @@ function exportCsv(rows: UserOrder[]) {
 /** Orders: what needs you, what is being made, what is done, and what it all cost. */
 export function Orders() {
   const orders = useUserOrders();
-  const { projects } = useProjects();
+  const { projects } = useProjects({ designs: true });
   const [params, setParams] = useSearchParams();
   const set = (patch: Record<string, string | null>) => setParams((prev) => {
     const next = new URLSearchParams(prev);
