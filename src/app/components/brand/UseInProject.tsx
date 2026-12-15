@@ -4,7 +4,7 @@ import { ArrowRight, Check, Lock, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProjects } from '../../hooks/useProjects';
 import { useUserOrders } from '../../data/userOrders';
-import { getProject, upsertProject, type ProjectListItem } from '../../lib/projectsDb';
+import { getProject, STATE_PENDING, upsertProject, type ProjectListItem } from '../../lib/projectsDb';
 import { getLocalProject } from '../../lib/localProjects';
 import { isSupabaseConfigured } from '../../lib/supabaseClient';
 import { builderPath } from '../../lib/projectFlow';
@@ -26,7 +26,7 @@ export async function loadState(id: string): Promise<Record<string, unknown> | n
  * so later kit edits never change the project by themselves. Projects already in an order are locked.
  */
 export function UseInProject({ kit, open, onOpenChange }: { kit: BrandKit; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { projects, loading, refresh } = useProjects();
+  const { projects, loading, refresh } = useProjects({ designs: true });
   const orders = useUserOrders();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
@@ -61,7 +61,9 @@ export function UseInProject({ kit, open, onOpenChange }: { kit: BrandKit; open:
     if (!project) return;
     setBusy(true);
     try {
-      const state = { ...(await loadState(project.id) ?? project.state ?? {}) };
+      // Never fall back to a listed design that hasn't arrived yet: that would save an empty design.
+      const listed = (project.state as Record<string, unknown> | null)?.[STATE_PENDING] ? null : project.state;
+      const state = { ...(await loadState(project.id) ?? listed ?? {}) };
       const chosen = choices.filter((c) => c.applies && picked.has(c.item.id)).map((c) => c.item);
       for (const item of chosen) {
         if (!item.data.projectId) continue;

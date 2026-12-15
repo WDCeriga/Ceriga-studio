@@ -155,12 +155,22 @@ async function listItems(rows: ListRow[]): Promise<ProjectListItem[]> {
   });
 }
 
+/** Designs for these projects (newest saves only), ready for thumbnails; also kept for the session. */
+export async function loadListedStates(ids: string[]): Promise<Map<string, ProjectListItem>> {
+  const out = new Map<string, ProjectListItem>();
+  if (!ids.length) return out;
+  const { data, error } = await getSupabase().from('projects').select(LIST_COLUMNS).in('id', ids);
+  if (error) throw error;
+  for (const item of await listItems((data ?? []) as ListRow[])) out.set(item.id, item);
+  return out;
+}
+
 /**
- * All projects, newest first. Names and details come first (tiny); designs, which can be megabytes for older
- * projects, follow in small batches, newest first, and only for projects changed since they were last fetched.
- * `onProgress` gets the list each time more of it is ready.
+ * All projects, newest first. Names and details only (tiny); a project's design, which can be megabytes, is
+ * fetched when it is needed: `designs: 'all'` fetches every one in small batches, `'none'` leaves them to
+ * loadListedStates (thumbnails ask as they scroll into view). Designs already fetched this session are reused.
  */
-export async function listProjects(onProgress?: (projects: ProjectListItem[]) => void): Promise<ProjectListItem[]> {
+export async function listProjects(options: { designs?: 'all' | 'none'; onProgress?: (projects: ProjectListItem[]) => void } = {}): Promise<ProjectListItem[]> {
   requireConfigured();
   const supabase = getSupabase();
   const { data, error } = await supabase.from('projects').select(META_COLUMNS).order('updated_at', { ascending: false });
@@ -171,21 +181,12 @@ export async function listProjects(onProgress?: (projects: ProjectListItem[]) =>
     return { ...row, state: kept?.at === row.updated_at ? kept.state : { [STATE_PENDING]: true } };
   });
   const missing = rows.filter(row => listedStates.get(row.id)?.at !== row.updated_at).map(row => row.id);
-  if (!missing.length) return build();
-  onProgress?.(build());
-  const batches: string[][] = [];
-  for (let i = 0; i < missing.length; i += 8) batches.push(missing.slice(i, i + 8));
-  let next = 0;
-  const worker = async () => {
-    while (next < batches.length) {
-      const ids = batches[next++]!;
-      const { data: full, error: stateError } = await supabase.from('projects').select('id, user_id, updated_at, state').in('id', ids);
-      if (stateError) throw stateError;
-      await listItems((full ?? []) as ListRow[]);
-      onProgress?.(build());
-    }
-  };
-  await Promise.all([worker(), worker(), worker()]);
+  if (!missing.length || options.designs === 'none') return build();
+  options.onProgress?.(build());
+  for (let i = 0; i < missing.length; i += 6) {
+    await loadListedStates(missing.slice(i, i + 6));
+    options.onProgress?.(build());
+  }
   return build();
 }
 
@@ -249,6 +250,8 @@ export async function getProject(id: string): Promise<ProjectRow | null> {
 }
 
 export async function upsertProject(input: UpsertProjectInput): Promise<ProjectRow> {
+  // A listed design that hasn't arrived yet must never overwrite the real one.
+  if ((input.state as Record<string, unknown> | null)?.[STATE_PENDING]) throw new Error('This project is still loading. Try again in a moment.');
   if (!isSupabaseConfigured || input.id?.startsWith('local-')) {
     // No cloud database: keep the draft on this device, as the Builder does.
     const id = input.id ?? `local-${crypto.randomUUID()}`;

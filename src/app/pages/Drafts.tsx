@@ -164,6 +164,20 @@ export function Drafts() {
   const pickedGarments = shown.filter((p) => selected.has(p.id) && kindOf(p) === 'garment').map((p) => p.id);
   const openNewDrop = useCallback((id: string) => setNewDropWith([id]), []);
 
+  // Show a page of projects and add the next as the end comes into view.
+  const PAGE = 24;
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [kind, status, query, sort]);
+  const more = useRef<HTMLDivElement>(null);
+  const visible = useMemo(() => shown.slice(0, limit), [shown, limit]);
+  useEffect(() => {
+    const el = more.current;
+    if (!el || limit >= shown.length) return;
+    const watch = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setLimit((n) => n + PAGE); }, { rootMargin: '600px' });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [limit, shown.length]);
+
   const filtered = kind !== 'all' || status !== 'any' || query.trim() !== '';
   const empty = usingSupabase && !isAuthenticated
     ? { title: 'Sign in to see your projects', text: 'Your projects sync to your account.', to: '/login', cta: 'Sign in' }
@@ -220,13 +234,14 @@ export function Drafts() {
           </div>
         ) : view === 'grid' ? (
           <div className="pj-grid">
-            {shown.map((p, i) => <ProjectCard key={p.id} project={p} bg={STAGE_BG[i % STAGE_BG.length]!} selectMode={selectMode} checked={selected.has(p.id)} onToggle={toggle} onDelete={setDeleting} onRename={rename} onDuplicate={duplicate} onNewDrop={openNewDrop} onShare={setSharing} />)}
+            {visible.map((p, i) => <ProjectCard key={p.id} project={p} bg={STAGE_BG[i % STAGE_BG.length]!} selectMode={selectMode} checked={selected.has(p.id)} onToggle={toggle} onDelete={setDeleting} onRename={rename} onDuplicate={duplicate} onNewDrop={openNewDrop} onShare={setSharing} />)}
           </div>
         ) : (
           <div className="pj-list" role="list">
-            {shown.map((p, i) => <ProjectRow key={p.id} project={p} bg={STAGE_BG[i % STAGE_BG.length]!} selectMode={selectMode} checked={selected.has(p.id)} onToggle={toggle} onDelete={setDeleting} onRename={rename} onDuplicate={duplicate} onNewDrop={openNewDrop} onShare={setSharing} />)}
+            {visible.map((p, i) => <ProjectRow key={p.id} project={p} bg={STAGE_BG[i % STAGE_BG.length]!} selectMode={selectMode} checked={selected.has(p.id)} onToggle={toggle} onDelete={setDeleting} onRename={rename} onDuplicate={duplicate} onNewDrop={openNewDrop} onShare={setSharing} />)}
           </div>
         )}
+        {limit < shown.length && <div ref={more} className="pj-more-rows" aria-hidden="true" />}
         {filtered && shown.length > 0 && <Link to="/projects" className="pj-clear">Show all projects</Link>}
       </div>
 

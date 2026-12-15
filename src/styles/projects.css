@@ -198,3 +198,5 @@
 .lb-cell[data-selecting] .lb-card:hover .lb-stage { filter: none; }
 .lb-stage { position: relative; }
 .lb-brand { position: absolute; left: 10px; bottom: 10px; height: 20px; padding: 0 7px; border-radius: 6px; background: rgba(255,255,255,.88); font: var(--cx-t-meta); font-size: 11px; line-height: 20px; color: var(--cx-ink-2); }
+
+.pj-more-rows { height: 1px; }

@@ -384,7 +384,7 @@ function PerProductNote() {
 export function BrandKit() {
   const { kit, update, addItem, patchItem, removeItem, moveItem, userId, authReady } = useBrandKit();
   const { assets, setAssets } = useAssets(userId, authReady);
-  const { projects } = useProjects();
+  const { projects } = useProjects({ designs: true });
   const phone = useIsPhone();
   const [params, setParams] = useSearchParams();
   const tab = (TABS.find(([t]) => t === params.get('tab'))?.[0] ?? 'overview') as Tab;

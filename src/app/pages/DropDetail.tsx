@@ -23,7 +23,7 @@ export function DropDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { drops, update, remove } = useDrops();
-  const { projects, loading } = useProjects();
+  const { projects, loading } = useProjects({ designs: true });
   const { kit } = useBrandKit();
   const drop = drops.find((d) => d.id === id);
   const [adding, setAdding] = useState(false);

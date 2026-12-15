@@ -10,3 +10,7 @@ a:hover .pt-flip[data-armed] > .pt-face:first-child, button:hover .pt-flip[data-
 @media (prefers-reduced-motion: reduce) { .pt-face { transition: opacity .15s linear; transform: none !important; } }
 .pt-fallback { display: grid; place-items: center; width: 100%; height: 100%; color: #8a8984; }
 .pt-fallback svg { width: 60%; height: 60%; }
+
+/* Traced garment line drawing in list cards (see TracedThumb). */
+.pt-snap { position: relative; display: block; width: 100%; height: 100%; }
+.pt-snap img { display: block; width: 100%; height: 100%; object-fit: contain; }
