@@ -187,3 +187,14 @@
 .pj-bulk-menu { position: absolute; top: auto; right: auto; bottom: calc(100% + 8px); left: 0; min-width: 200px; color: var(--cx-ink); transform-origin: bottom left; }
 @container (max-width: 640px) { .pj-bulk-btn { padding: 0 8px; } .pj-bulk-count { margin-right: 2px; } }
 @media (prefers-reduced-motion: reduce) { .pj-bulk { animation: none; } }
+
+/* Asset Library selecting: same ticks and bar as Projects. */
+.lb-bar { display: flex; align-items: center; gap: 8px; }
+.lb-bar .pj-selectbtn { margin-left: auto; }
+.lb-cell { position: relative; }
+.lb-cell .pj-check { top: 9px; left: 9px; }
+.lb-cell:hover .pj-check, .lb-cell[data-selecting] > .pj-check, .lb-cell[data-checked] > .pj-check { opacity: 1; transform: none; }
+.lb-cell[data-checked] .lb-stage { box-shadow: 0 0 0 2px var(--cx-ink); }
+.lb-cell[data-selecting] .lb-card:hover .lb-stage { filter: none; }
+.lb-stage { position: relative; }
+.lb-brand { position: absolute; left: 10px; bottom: 10px; height: 20px; padding: 0 7px; border-radius: 6px; background: rgba(255,255,255,.88); font: var(--cx-t-meta); font-size: 11px; line-height: 20px; color: var(--cx-ink-2); }
