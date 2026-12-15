@@ -1,6 +1,6 @@
 import { formatQuantityLine as cerigaQuantityLine } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
-import { FactoryHistoryOrders } from '../../components/manufacturer/FactoryHistoryOrders';
+import { FactoryOrdersBoard } from '../../components/manufacturer/FactoryOrdersBoard';
 import { isSupabaseConfigured } from '../../lib/supabaseClient';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -84,7 +84,7 @@ function totalUnits(order: ReturnType<typeof listFactoryOrders>[number]) {
   return sample + bulk;
 }
 
-export function ManufacturerOrders(){return isSupabaseConfigured?<FactoryHistoryOrders/>:<ManufacturerOrdersPreview/>;}
+export function ManufacturerOrders(){return isSupabaseConfigured?<FactoryOrdersBoard/>:<ManufacturerOrdersPreview/>;}
 function ManufacturerOrdersPreview() {
   useCerigaTranslation();
 

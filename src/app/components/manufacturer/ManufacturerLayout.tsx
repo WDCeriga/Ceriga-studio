@@ -23,9 +23,7 @@ import {
   MessageCircle,
   Package,
   Settings,
-  ClipboardList,
   Ship,
-  Truck,
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle } from '../ui/sheet';
 import { getFactoryWorkspace } from '../../data/manufacturerPortalMock';
@@ -40,9 +38,7 @@ const RED = '#CC2D24';
 
 const navItems = [
   { path: '/manufacturer', label: 'Overview', icon: LayoutDashboard, end: true },
-  { path: '/manufacturer/quotations', label: 'Quotes', icon: ClipboardList },
   { path: '/manufacturer/orders', label: 'Orders', icon: Package },
-  { path: '/manufacturer/fulfilment', label: 'Production & delivery', icon: Truck },
   { path: '/manufacturer/statistics', label: 'Statistics', icon: BarChart3 },
   { path: '/manufacturer/messages', label: 'Messages', icon: MessageCircle },
   { path: '/manufacturer/settings', label: 'Settings', icon: Settings },
@@ -165,9 +161,10 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
     return <Navigate to="/manufacturer/onboarding" replace />;
   }
 
-  const inClientHistory = location.pathname.startsWith('/manufacturer/clients/');
+  // Quotes, production and client history are views of Orders, so they keep Orders highlighted.
+  const insideOrders = /^\/manufacturer\/(clients|quotations|fulfilment)(\/|$)/.test(location.pathname);
   const isActive = (path: string, end?: boolean) => {
-    if (path === '/manufacturer/orders' && inClientHistory) return true;
+    if (path === '/manufacturer/orders' && insideOrders) return true;
     if (path === '/manufacturer/settings' && factoryManagementPages.some(item => item.path === location.pathname.replace(/\/$/, ''))) return true;
     if (end) return location.pathname === path;
     return location.pathname === path || location.pathname.startsWith(`${path}/`);
@@ -244,7 +241,7 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
 
   const DashboardNavBlock=({compact=false,onNavigate}:{compact?:boolean;onNavigate?:()=>void})=><>
     <nav aria-label={t('nav.workspace')} className="md-sidebar-nav">
-      {[...visibleNavItems].sort((a,b)=>['/manufacturer','/manufacturer/orders','/manufacturer/quotations','/manufacturer/fulfilment','/manufacturer/statistics','/manufacturer/messages','/manufacturer/settings'].indexOf(a.path)-['/manufacturer','/manufacturer/orders','/manufacturer/quotations','/manufacturer/fulfilment','/manufacturer/statistics','/manufacturer/messages','/manufacturer/settings'].indexOf(b.path)).filter(item=>item.path!=='/manufacturer/settings').map(item=><Link key={item.path} to={item.path} aria-current={isActive(item.path,'end'in item?item.end:false)?'page':undefined} onClick={onNavigate} title={compact?translateLabel(item.label):undefined} aria-label={compact?translateLabel(item.label):undefined}>{compact?<item.icon size={18}/>:item.path==='/manufacturer'?t('nav.dashboard'):item.path==='/manufacturer/fulfilment'?t('manufacturerDashboard.fulfilment'):translateLabel(item.label)}</Link>)}
+      {visibleNavItems.filter(item=>item.path!=='/manufacturer/settings').map(item=><Link key={item.path} to={item.path} aria-current={isActive(item.path,'end'in item?item.end:false)?'page':undefined} onClick={onNavigate} title={compact?translateLabel(item.label):undefined} aria-label={compact?translateLabel(item.label):undefined}>{compact?<item.icon size={18}/>:item.path==='/manufacturer'?t('nav.dashboard'):translateLabel(item.label)}</Link>)}
       <Link to="/manufacturer/notifications" aria-label={compact?t('nav.notifications'):undefined} onClick={onNavigate}>{compact?<Bell size={18}/>:t('nav.notifications')}{notifUnread>0&&<span className="md-sidebar-unread">{notifUnread>9?'9+':notifUnread}</span>}</Link>
       {visibleNavItems.some(item=>item.path==='/manufacturer/settings')&&<Link to="/manufacturer/settings" onClick={onNavigate} aria-label={compact?t('nav.settings'):undefined}>{compact?<Settings size={18}/>:t('nav.settings')}</Link>}
     </nav>

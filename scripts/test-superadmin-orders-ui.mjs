@@ -1,41 +1,80 @@
-localeMocks['../../i18n/i18n'].i18n = {resolvedLanguage:'en',t:localeMocks['../../i18n/i18n'].useCerigaTranslation().t};
-import { localeMocks } from './support/localeMocks.mjs';
-import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {transformWithEsbuild} from 'vite';import * as React from 'react';import * as Icons from 'lucide-react';import {renderToStaticMarkup} from 'react-dom/server';
-const c={exports:{}};new Function('require','module','exports',(await transformWithEsbuild(await readFile('src/app/lib/currency.ts','utf8'),'currency.ts',{format:'cjs'})).code)(((original)=>specifier=>{if(/\/i18n\/i18n$/.test(specifier)){let actual;try{actual=original(specifier)}catch{}if(!actual)return localeMocks['../../i18n/i18n'];for(const [key,value]of Object.entries(localeMocks['../../i18n/i18n']))if(!(key in actual))actual[key]=value;return actual}return original(specifier)})(()=>({displayLocale:()=> 'en-GB'})),c,c.exports);
-let index=0,overrides={},updates=[],error='',loading=false,messages=[],copied='';const base={kind:'custom_clothing',productName:'Cotton shirt',userName:'Brand One',userEmail:'brand@example.test',userId:'brand',status:'submitted',manufacturerName:'Factory One',deliveryCity:'Porto',deliveryCountry:'Portugal',createdAt:'2026-10-30',finalPriceCents:10000,currency:'USD'};let orders=Array.from({length:30},(_,i)=>({...base,id:String(i).padStart(2,'0')}));const rates={rates:{EUR:'1',USD:'1.2',GBP:'0.8'},retrieved_at:new Date().toISOString(),rate_date:new Date().toISOString().slice(0,10),provider:'TEST ONLY',valid_until:new Date(Date.now()+86400000).toISOString()};
-const wrap=tag=>({children,...p})=>React.createElement(tag,{className:p.className},children);
-const imports={...localeMocks,'../../components/superadmin/AdminRecordControls':{AdminCreateOrder:()=>null},react:{...React,useEffect:()=>{},useMemo:fn=>fn(),useState:initial=>{const i=index++;return [i in overrides?overrides[i]:typeof initial==="function"?initial():initial,v=>updates.push([i,v])];}},'react-router':{Link:({to,children,...p})=>React.createElement('a',{...p,href:to},children),useNavigate:()=>()=>{}},'lucide-react':Icons,sonner:{toast:{success:v=>messages.push(['success',v]),error:v=>messages.push(['error',v])}},'../../lib/currency':c.exports,'../../lib/accountCurrency':{useCurrency:()=>({currency:'EUR',rates}),sumConvertedMinor:()=>10000,formatAccountTotal:()=> '€100.00',displayMoney:(c,currency)=>currency+' '+c/100},'../../data/superadminMock':{ORDER_STAGE_GROUPS:{review:['pending_review'],at_manufacturer:['assigned'],with_brand:['sent_to_brand'],fulfilment:['in_production','shipped']},STATUS_LABELS:{submitted:'Submitted',pending_review:'Review',assigned:'Assigned'},SUPERADMIN_REVIEW_STATUSES:['pending_review'],getOrderQuoteTiers:()=>[],formatMoney:()=>''},'../../hooks/useSuperadminData':{useSuperadminData:()=>({orders,loading,error,deleteOrder:async()=>{},refresh:async()=>{}})},'../../components/DeleteRecordButton':{DeleteRecordButton:()=>null},'../../components/ui/button':{Button:wrap('button')},'../../components/ui/select':{},'../../components/ui/sheet':{Sheet:({open,children})=>open?children:null,SheetContent:wrap('div'),SheetHeader:wrap('header'),SheetTitle:wrap('h2'),SheetDescription:wrap('div')},'../../components/ui/utils':{cn:(...v)=>v.filter(Boolean).join(' ')},'../../components/ui/scroll-area':{ScrollArea:wrap('div')}};
-const m={exports:{}};new Function('React','require','module','exports',(await transformWithEsbuild(await readFile('src/app/pages/superadmin/SuperAdminOrders.tsx','utf8'),'orders.tsx',{format:'cjs'})).code)(React,((original)=>specifier=>{if(/\/i18n\/i18n$/.test(specifier)){let actual;try{actual=original(specifier)}catch{}if(!actual)return localeMocks['../../i18n/i18n'];for(const [key,value]of Object.entries(localeMocks['../../i18n/i18n']))if(!(key in actual))actual[key]=value;return actual}return original(specifier)})(n=>n.endsWith('.css')?{}:imports[n]),m,m.exports);const tree=()=>{index=0;return m.exports.SuperAdminOrders();};const render=()=>renderToStaticMarkup(tree());const flatten=n=>!n||typeof n!=='object'?[]:[n,...React.Children.toArray(n.props?.children).flatMap(flatten)];const rows=()=>flatten(tree()).filter(n=>n.type?.name==='OrderTableRow');
-assert.equal(rows().length,25);assert.match(render(),/Page 1 of 2/);assert.match(render(),/Assign manufacturer/);overrides={1:2};assert.equal(rows().length,5);overrides={0:'factory one'};assert.equal(rows().length,25);overrides={2:'techpack'};assert.equal(rows().length,0);overrides={3:'review'};assert.equal(rows().length,0);overrides={};updates=[];flatten(tree()).find(n=>n.props?.['aria-label']==='Search orders').props.onChange({target:{value:'shirt'}});assert.deepEqual(updates,[[0,'shirt'],[1,1]]);
-orders=[{...base,id:'usd'},{...base,id:'gbp',currency:'GBP',finalPriceCents:9000},{...base,id:'unknown',currency:null}];overrides={4:'price',5:'asc'};assert.deepEqual(rows().map(n=>n.props.order.id),['usd','gbp','unknown']);overrides={4:'price',5:'desc'};assert.deepEqual(rows().map(n=>n.props.order.id),['gbp','usd','unknown']);
-orders=[];overrides={};assert.match(render(),/No orders yet/);loading=true;assert.match(render(),/Loading orders/);loading=false;error='Database unavailable';assert.match(render(),/Orders could not be loaded. Database unavailable/);assert.match(render(),/Orders could not be loaded/);error='';orders=[{...base,id:'usd'}];overrides={6:'usd'};const preview=flatten(tree()).find(n=>n.type?.name==='OrderPreview');const nodes=flatten(preview.type(preview.props));Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText:async v=>{copied=v;}}}});await nodes.find(n=>n.props?.['aria-label']==='Copy order ID').props.onClick();assert.equal(copied,'usd');assert.equal(messages.at(-1)[0],'success');navigator.clipboard.writeText=async()=>{throw Error('Denied');};await nodes.find(n=>n.props?.['aria-label']==='Copy order ID').props.onClick();assert.equal(messages.at(-1)[0],'error');
-console.log('PASS orders UI: pagination, type/stage/search filters, page reset, next-step links, real cross-currency sorting, unknown currencies last, loading/empty/errors, preview and clipboard success/failure.');
+// Renders the real superadmin and manufacturer Orders pages in every state and language.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'vite';
+import { adminBoard, factoryBoard } from './support/ordersBoardFixtures.mjs';
+import { fixtures, PERMISSIONS } from './support/ordersPreview.mjs';
 
-// Mobile next actions must use the same routes as the desktop table.
-for (const [status, suffix] of [['submitted','/superadmin/assignment?order=contextual'],['pending_review','/superadmin/orders/contextual#quotation-review'],['in_production','/superadmin/orders/contextual#current-work']]) {
-  overrides={};orders=[{...base,id:'contextual',status}];
-  assert.equal(render().split('href="'+suffix+'"').length-1,2,'Desktop/mobile contextual action: '+status);
-}
+const server = await createServer({ cacheDir: 'node_modules/.vite-orders-tests', logLevel: 'error', server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true }, appType: 'custom', plugins: [fixtures({ board: true })] });
+try {
+  const load = path => server.ssrLoadModule(path);
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { MemoryRouter } = await load('/__router.ts');
+  const { SuperAdminOrders } = await load('/src/app/pages/superadmin/SuperAdminOrders.tsx');
+  const { ManufacturerOrders } = await load('/src/app/pages/manufacturer/ManufacturerOrders.tsx');
+  const { displayLanguage, prepareLanguage } = await load('/src/app/i18n/i18n.ts').catch(() => load('/src/app/i18n/i18n.tsx'));
+  globalThis.document ??= { documentElement: {} };
+  globalThis.window ??= { dispatchEvent() {}, addEventListener() {}, removeEventListener() {} };
+  const show = (Page, path, board, permissions = PERMISSIONS) => {
+    globalThis.__board = board;
+    globalThis.__access = { factoryId: 'factory-1', role: 'owner', permissions, organisations: [] };
+    return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [path] }, createElement(Page)));
+  };
+  const admin = (query = '', data = adminBoard(), extra = {}) => show(SuperAdminOrders, '/superadmin/orders' + query, { data, ...extra });
+  const factory = (query = '', data = factoryBoard(), permissions) => show(ManufacturerOrders, '/manufacturer/orders' + query, { data }, permissions);
+  const count = (html, text) => html.split(text).length - 1;
 
-const dictionaries = await Promise.all(['en','zh-CN','tr','pt','es','fr'].map(async language => [language,JSON.parse(await readFile('src/app/i18n/locales/'+language+'.json','utf8'))]));
-const englishLabels = new Map(Object.entries(dictionaries[0][1]).flatMap(([group,entries])=>Object.entries(entries).map(([key,text])=>[text,group+'.'+key])));
-const locale = imports['../../i18n/i18n'];
-for(const [language,dictionary] of dictionaries){
-  const translate = (key,options={}) => {const [group,name]=key.split('.');return (dictionary[group]?.[name]??key).replace(/{{(\w+)}}/g,(_,name)=>String(options[name]??''));};
-  locale.useCerigaTranslation = ()=>({t:translate,label:text=>{const key=englishLabels.get(text);return key?translate(key):text;}});
-  locale.i18n.resolvedLanguage = language; locale.i18n.t = translate; locale.translateInterface = translate; locale.translateInterfaceLabel = locale.useCerigaTranslation().label;
-  overrides={};error='';loading=false;orders=[{...base,id:'language-fixture',status:'assigned'}];
-  const html=render();
-  for(const key of ['allOrders','awaitingReview','atFactory','quotedValue','nextAction','note','search','allTypes','customer','factory','open']) assert.ok(html.includes(dictionary.adminOrders[key]), language+' missing '+key);
-  assert.ok(html.includes(dictionary.nav.orders));
-  assert.ok(html.includes(base.productName));
-  assert.ok(html.includes(base.userEmail));
-  if(language!=='en') assert.doesNotMatch(html,/Every order in view|Search order, customer or manufacturer|Open order/);
-}
-console.log('PASS all six locales translate order content, filters, statuses, actions and pagination while preserving customer data');
+  let html = admin();
+  assert.match(html, /What needs Ceriga/); assert.equal(count(html, 'class="ob-task"'), 7);
+  for (const link of ['/superadmin/assignment?order=', '#quotation-review', '#current-work']) assert.ok(html.includes(link), 'keeps the link to ' + link);
+  assert.match(html, /Nudge 1 late factory order/); assert.match(html, /Gone quiet/); assert.match(html, /Create order/);
+  html = admin('?view=everything');
+  assert.equal(count(html, 'class="ob-order"'), 10, 'delivered orders start folded'); assert.match(html, /£4,800/);
+  assert.match(admin('?q=' + encodeURIComponent('brand@example.test')), /value="brand@example.test"/);
+  assert.match(admin('?q=' + 'x'.repeat(300)), new RegExp('value="x{120}"'));
+  assert.match(admin('?q=zzz'), /No orders match “zzz”/);
+  assert.match(admin('?view=everything&saved=late&factory=none'), /No orders match “Late · Unassigned”/);
+  html = admin('?view=my');
+  assert.match(html, /Recently viewed/); assert.match(html, /You assigned the factory/); assert.match(html, /aria-pressed="true" aria-label="Remove star from Black fleece hoodie"/);
+  assert.match(admin('?view=my&show=gallery'), /class="ob-cards"/);
+  assert.match(admin('?view=quotes&show=quick'), /0 of 2 done/);
+  assert.match(admin('', { ...adminBoard(), total: 1500 }), /Showing the 11 most recent of 1500 orders/);
+  assert.match(admin('', { ...adminBoard(), view: { defaultView: 'my', canSwitch: true } }), /Recently viewed/, 'opens on the saved view');
+  html = admin('', null, { loading: true }); assert.match(html, /Loading orders/);
+  html = admin('', null, { error: 'Database unavailable' }); assert.match(html, /role="alert".*Database unavailable/); assert.doesNotMatch(html, /ob-task|ob-table|No orders yet/);
+  assert.match(admin('', adminBoard(), { error: 'Network lost' }), /may be out of date\. Network lost/);
+  const empty = { orders: [], total: 0, delivered30: 0, view: { defaultView: null, canSwitch: true } };
+  html = admin('', empty); assert.match(html, /No orders yet/); assert.match(html, /Invite a brand/);
+  const waiting = adminBoard(); waiting.orders = waiting.orders.filter(order => ['Forest hoodie', 'Ecru heavyweight tee'].includes(order.title));
+  assert.match(admin('', waiting), /You’re all caught up.*With factories: 1 order\. With brands: 1 order/);
 
-// The Users record links here with ?q=<customer email>; the search box starts from it (capped at 120 characters).
-orders=[{...base,id:'linked'}];overrides={};globalThis.window={location:{search:'?q='+encodeURIComponent('brand@example.test')}};
-assert.match(render(),/type="search"[^>]*value="brand@example.test"/);assert.equal(rows().length,1);
-globalThis.window={location:{search:'?q='+'x'.repeat(300)}};assert.match(render(),new RegExp('value="'+'x'.repeat(120)+'"'));delete globalThis.window;
-console.log('PASS orders search starts from the ?q link used by the Users record page.');
+  html = factory();
+  assert.match(html, /What needs your factory/); assert.match(html, /82%/); assert.match(html, /90%/); assert.doesNotMatch(html, /Northline|example\.test|Create order|Delete/);
+  html = factory('?view=quotes');
+  assert.match(html, /75%/); assert.match(html, /250\+ tier above market/); assert.match(html, /£210/); assert.match(html, /Quick list/);
+  html = factory('?view=quotes', undefined, ['view_orders', 'production']);
+  assert.doesNotMatch(html, /£210|Build quote|Quick list/, 'prices and quote actions need their permissions');
+  assert.match(factory('?view=production'), /Weekly check-in · 2 orders/);
+  const overdueQuote = factoryBoard(); overdueQuote.orders = overdueQuote.orders.filter(order => order.title === 'Navy pullover hoodie').map(order => ({ ...order, due: '2020-01-01' }));
+  const lateCard = page => page.match(/<button[^>]*ob-stat[^>]*>(?:(?!<\/button>).)*Late(?:(?!<\/button>).)*/)?.[0].replace(/<[^>]+>/g, '');
+  assert.equal(lateCard(factory('?view=production', overdueQuote)), 'Late0', 'a late quote is not late production');
+  assert.equal(lateCard(factory('?view=production')), 'Late1');
+  assert.match(factory('?view=production&saved=late'), /Olive field jacket/); assert.doesNotMatch(factory('?view=production&saved=late'), /ob-order.*Forest hoodie/);
+  assert.doesNotMatch(factory('?view=production', undefined, ['view_orders']), /Weekly check-in/);
+  html = factory('?view=everything', { ...factoryBoard(), view: { defaultView: 'quality', canSwitch: false, setBy: 'Ana R.' } });
+  assert.match(html, /Your view is set by your factory admin, Ana R\./); assert.doesNotMatch(html, /ob-tabs|ob-view-button/, 'a locked member cannot switch by changing the address');
+  html = factory('', { ...empty, setup: { onboarded: true, status: 'onboarding', capacity: false } });
+  assert.match(html, /Verified by Ceriga/); assert.match(html, /view=certifications/);
+
+  for (const language of ['es', 'fr', 'pt', 'tr', 'zh-CN']) {
+    await prepareLanguage(language); await displayLanguage(language);
+    const text = JSON.parse(await readFile(`src/app/i18n/locales/${language}.json`, 'utf8')).ordersBoard;
+    html = admin() + admin('?view=everything') + factory() + factory('?view=production');
+    for (const key of ['title', 'needsAdmin', 'needsFactory', 'waitingOthers', 'savedViews', 'col_where', 'checkInStart', 'stage_bulk', 'health_late']) assert.ok(html.includes(text[key].replaceAll('&', '&amp;')), language + ' shows ' + key);
+    assert.doesNotMatch(html, /ordersBoard\.|What needs|Waiting on others|Review quote|On track/);
+    assert.match(html, /Northline Studio/);
+  }
+  console.log('PASS Orders pages: queues, tables, search links, gallery, quick list, permissions, locked view, errors, empty states and six languages.');
+} finally { await server.close(); }
+process.exit();

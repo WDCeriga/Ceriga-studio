@@ -63,7 +63,8 @@ try {
   await page.addInitScript(()=>localStorage.setItem('user', JSON.stringify({id:'delete-tests',email:'delete-tests@example.test',name:'Test Admin'})));
   const url=server.resolvedUrls.local[0]+'__delete-test';
   // Users are deleted from the account record page; covered by test-superadmin-users-ui.mjs.
-  for (const name of ['orders','manufacturers']) {
+  // Orders are deleted from the row menu on the Orders page, which reads its own board data.
+  for (const name of ['manufacturers']) {
     await page.goto(url+'?page='+name);
     const button=page.getByRole('button',{name:/^Delete /}).first();
     await button.click();

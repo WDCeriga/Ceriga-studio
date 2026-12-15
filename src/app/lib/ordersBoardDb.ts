@@ -1,0 +1,69 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getSupabase } from './supabaseClient';
+import type { BoardData, BoardRole, BoardView } from './ordersBoard';
+
+async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await getSupabase().rpc(name, args);
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+
+export async function fetchOrdersBoard(role: BoardRole): Promise<BoardData> {
+  const data = await rpc<BoardData | null>(role === 'admin' ? 'admin_orders_board' : 'factory_orders_board');
+  if (!data || !Array.isArray(data.orders)) throw new Error('The database did not return the orders.');
+  return data;
+}
+/** Records a visit, or sets the star when `starred` is given. Returns the saved star. */
+export const markOrder = (id: string, role: BoardRole, starred?: boolean) =>
+  rpc<boolean>('mark_order', { p_order: id, p_factory: role === 'factory', p_starred: starred ?? null });
+export async function saveOrdersView(role: BoardRole, view: BoardView) {
+  if (await rpc<string>('save_orders_view', { p_factory: role === 'factory', p_view: view }) !== view) throw new Error('The default view was not saved.');
+}
+export const nudgeOrders = (ids: string[]) => rpc<{ sent: number; requested: number }>('admin_nudge_orders', { p_orders: ids });
+export const requestOrdersView = () => rpc<boolean>('factory_request_orders_view');
+
+export type TeamView = Exclude<BoardView, 'my' | 'needs'>;
+export type MemberView = { userId: string; name: string; role: string; lastActiveAt: string | null; defaultView: BoardView; canSwitch: boolean; counts: Record<TeamView, number> };
+export const fetchTeamViews = () => rpc<MemberView[]>('factory_team_orders_views');
+export const setMemberView = (user: string, view: BoardView, canSwitch: boolean) =>
+  rpc<unknown>('factory_set_orders_view', { p_user: user, p_view: view, p_can_switch: canSwitch });
+
+export type ProductionUpdate = { id: string; stage: string; note: string; expected: string | null; delay: string; version: number };
+export const sendProductionUpdate = (update: ProductionUpdate) => rpc<string>('update_order_production', {
+  p_order: update.id, p_stage: update.stage, p_note: update.note, p_expected: update.expected, p_delay_reason: update.delay, p_version: update.version,
+});
+
+/** Loads the board and keeps it fresh. `scope` is the account or factory, so one workspace never shows another's orders. */
+export function useOrdersBoard(role: BoardRole, scope: string | null) {
+  const [state, setState] = useState<{ scope: string; data: BoardData } | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const request = useRef(0);
+  const refresh = useCallback(async () => {
+    if (!scope) return;
+    const current = ++request.current;
+    setLoading(true);
+    try {
+      const data = await fetchOrdersBoard(role);
+      if (current === request.current) { setState({ scope, data }); setError(''); }
+    } catch (cause) {
+      if (current === request.current) setError(cause instanceof Error ? cause.message : 'The orders could not be loaded.');
+    } finally {
+      if (current === request.current) setLoading(false);
+    }
+  }, [role, scope]);
+  useEffect(() => {
+    setError('');
+    void refresh();
+    const reload = () => void refresh();
+    const shown = () => { if (document.visibilityState === 'visible') void refresh(); };
+    window.addEventListener('ceriga-orders-updated', reload);
+    document.addEventListener('visibilitychange', shown);
+    return () => { request.current++; window.removeEventListener('ceriga-orders-updated', reload); document.removeEventListener('visibilitychange', shown); };
+  }, [refresh]);
+  const setStarred = (id: string, starred: boolean) => setState(previous => previous && {
+    ...previous, data: { ...previous.data, orders: previous.data.orders.map(order => order.id === id ? { ...order, starred } : order) },
+  });
+  const setDefaultView = (view: BoardView) => setState(previous => previous && { ...previous, data: { ...previous.data, view: { ...previous.data.view, defaultView: view } } });
+  return { data: state && state.scope === scope ? state.data : null, error, loading, refresh, setStarred, setDefaultView };
+}
