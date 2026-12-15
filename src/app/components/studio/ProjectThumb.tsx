@@ -71,7 +71,7 @@ function TracedThumb({ project }: { project: Item }) {
   // Saved with the project as its picture, so lists stop downloading the (often megabytes of) trace.
   const keep = (img: HTMLImageElement) => {
     if (!project.id || !project.updated_at || !src?.startsWith('blob:') || !img.naturalWidth) return;
-    const k = Math.min(1, 640 / Math.max(img.naturalWidth, img.naturalHeight));
+    const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(img.naturalWidth * k)); canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
     canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -88,7 +88,7 @@ function TracedThumb({ project }: { project: Item }) {
  *   later visits and page changes show it at once.
  */
 const pictures = new Map<string, string>();
-const SNAP = 'ceriga.thumb:';
+const SNAP = 'ceriga.thumb.hd:';
 const idle = (run: () => void) => { if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 400 }); else setTimeout(run, 30); };
 function savedPicture(key: string | null): string | null {
   if (!key) return null;
@@ -145,14 +145,16 @@ function CachedGarment({ project, view = 'front', onPicture }: { project: Item; 
       if (steady < 2 && tries < 16) return;
       window.clearInterval(check);
       if (steady < 2) return;
-      void import('../../lib/garmentPicture').then(async ({ drawSvgLayers, captureElement }) => {
+      void import('../../lib/garmentPicture').then(async ({ drawSvgLayers, captureElement, framePicture }) => {
         const box = el.getBoundingClientRect();
         if (!box.width) return;
-        const ratio = Math.min(2, 520 / box.width);
+        // Sharp on high-density screens: about 1400px across, then trimmed to the garment with an even margin.
+        const ratio = Math.min(5, 1400 / box.width);
         // Artwork (pictures, masks) can't take the fast route: capture it once the long way, then it is kept,
         // so the card never rebuilds the whole design canvas again until the project is saved.
-        const canvas = await drawSvgLayers(el, ratio) ?? (live ? await captureElement(el, ratio) : null);
-        if (!live || !canvas) return;
+        const drawn = await drawSvgLayers(el, ratio) ?? (live ? await captureElement(el, ratio) : null);
+        if (!live || !drawn) return;
+        const canvas = framePicture(drawn, box.width / box.height);
         const webp = canvas.toDataURL('image/webp', 0.86);
         keepPicture(key, project.id!, webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png'));
         // Saved with the project too, so every list on every device shows it without drawing.

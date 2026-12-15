@@ -130,7 +130,8 @@ function swapRefs(value: unknown, link: (id: string) => string | undefined): unk
  * picture is only ever shown for the exact save it was made from. Lists sign every cover in one request and show
  * it at once, without downloading the design.
  */
-const coverStamp = (updatedAt: string) => updatedAt.replace(/\D/g, '');
+/** "-hd": pictures made before sharp, trimmed covers are ignored and drawn again. */
+const coverStamp = (updatedAt: string) => `${updatedAt.replace(/\D/g, '')}-hd`;
 const coverFolder = (owner: string, id: string) => `${owner}/covers/${id}`;
 const coverPath = (owner: string, id: string, updatedAt: string) => `${coverFolder(owner, id)}/${coverStamp(updatedAt)}.webp`;
 /** Signed cover links by path; an empty url means "no picture yet", asked again after a minute. */
