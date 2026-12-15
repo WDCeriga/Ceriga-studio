@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, lazy, memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ProjectGarmentPreview } from './ProjectGarmentPreview';
 import { GarmentFlatIcon } from './GarmentFlatIcon';
 import { packagingTemplate, type PackagingState } from '../../data/packaging';
@@ -21,12 +21,13 @@ class ThumbBoundary extends Component<{ type: string; children: ReactNode }, { f
   render() { return this.state.failed ? <span className="pt-fallback"><GarmentFlatIcon type={this.props.type} /></span> : this.props.children; }
 }
 
-export function ProjectThumb({ project }: { project: Item }) {
+/** Redraws only when the project itself changes (not when its card opens a menu or is hovered). */
+export const ProjectThumb = memo(function ProjectThumb({ project }: { project: Item }) {
   const pending = Boolean((project.state as Record<string, unknown> | null)?.[STATE_PENDING]);
   // Project lists load names first; a thumbnail on screen fetches its own design.
   useEffect(() => { if (pending && project.id) requestProjectDesigns([project.id]); }, [pending, project.id]);
   return <ThumbBoundary type={project.garment_type ?? 'tshirt'}><ProjectThumbInner project={project} /></ThumbBoundary>;
-}
+}, (a, b) => a.project === b.project || (a.project.id !== undefined && a.project.id === b.project.id && a.project.updated_at === b.project.updated_at && a.project.state === b.project.state));
 
 function ProjectThumbInner({ project }: { project: Item }) {
   // The design is still on its way (project lists load names first): leave the stage empty, never a default garment.
@@ -39,7 +40,6 @@ function ProjectThumbInner({ project }: { project: Item }) {
   return <GarmentThumb project={project} />;
 }
 
-const isImage = (v: unknown): v is string => typeof v === 'string' && /^(data:image\/|https?:|blob:)/.test(v);
 
 /**
  * The garment as the Builder draws it. On hover it shows a second look:
@@ -131,9 +131,13 @@ function CachedGarment({ project, view = 'front' }: { project: Item; view?: 'fro
       if (steady < 2 && tries < 16) return;
       window.clearInterval(check);
       if (steady < 2) return;
-      void import('../../lib/garmentPicture').then(async ({ drawSvgLayers }) => {
+      void import('../../lib/garmentPicture').then(async ({ drawSvgLayers, captureElement }) => {
         const box = el.getBoundingClientRect();
-        const canvas = box.width ? await drawSvgLayers(el, Math.min(2, 520 / box.width)) : null;
+        if (!box.width) return;
+        const ratio = Math.min(2, 520 / box.width);
+        // Artwork (pictures, masks) can't take the fast route: capture it once the long way, then it is kept,
+        // so the card never rebuilds the whole design canvas again until the project is saved.
+        const canvas = await drawSvgLayers(el, ratio) ?? (live ? await captureElement(el, ratio) : null);
         if (!live || !canvas) return;
         const webp = canvas.toDataURL('image/webp', 0.86);
         keepPicture(key, project.id!, webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png'));
@@ -146,36 +150,10 @@ function CachedGarment({ project, view = 'front' }: { project: Item; view?: 'fro
   return <span ref={host} className="pt-snap">{draw && <ProjectGarmentPreview garmentType={project.garment_type} state={project.state} view={view} />}</span>;
 }
 
+/** One face only: no second (back or upload) look on hover, which redrew a whole garment each time. */
 function GarmentThumb({ project }: { project: Item }) {
-  const [armed, setArmed] = useState(false);
-  const ref = useRef<HTMLSpanElement>(null);
-  // Arm when the pointer reaches the card, not just the picture, so the second look is ready in time.
-  useEffect(() => {
-    const card = ref.current?.closest('a, button') ?? ref.current;
-    if (!card || armed) return;
-    const on = () => setArmed(true);
-    card.addEventListener('pointerenter', on);
-    card.addEventListener('focusin', on);
-    return () => { card.removeEventListener('pointerenter', on); card.removeEventListener('focusin', on); };
-  }, [armed]);
-  const imported = (project.state as { importedGarment?: { sourceImages?: { front?: string }; sourceImage?: string } } | null)?.importedGarment;
-  const traced = (imported as { constructionVersion?: number } | undefined)?.constructionVersion === 2;
-  const upload = imported ? [imported.sourceImages?.front, imported.sourceImage].find(isImage) : undefined;
-  const hasBack = !imported;
-  if (!upload && !hasBack) return traced ? <TracedThumb project={project} /> : <CachedGarment project={project} />;
-  return (
-    <span ref={ref} className="pt-flip" data-armed={armed || undefined}>
-      <span className="pt-face">{traced ? <TracedThumb project={project} /> : <CachedGarment project={project} />}</span>
-      {armed && (
-        <span className="pt-face pt-alt">
-          {upload
-            ? <img src={upload} alt="" draggable={false} />
-            : <CachedGarment project={project} view="back" />}
-          <span className="pt-tag">{upload ? 'Your upload' : 'Back'}</span>
-        </span>
-      )}
-    </span>
-  );
+  const imported = (project.state as { importedGarment?: { constructionVersion?: number } } | null)?.importedGarment;
+  return imported?.constructionVersion === 2 ? <TracedThumb project={project} /> : <CachedGarment project={project} />;
 }
 
 /** "T-shirt", or for packaging the packaging style ("Kraft paper mailer"). */

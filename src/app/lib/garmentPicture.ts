@@ -68,6 +68,16 @@ export async function drawSvgLayers(el: HTMLElement, ratio: number): Promise<HTM
   return canvas;
 }
 
+/** Any element as a canvas (html-to-image, without web fonts); gives up after 10 s. */
+export async function captureElement(el: HTMLElement, ratio: number): Promise<HTMLCanvasElement | null> {
+  try {
+    return await Promise.race([
+      toCanvas(el, { pixelRatio: ratio, cacheBust: false, skipFonts: true }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 10000)),
+    ]);
+  } catch { return null; }
+}
+
 /**
  * Draw one garment thumbnail at about `targetPx` tall and crop it to the garment.
  * Web fonts are skipped (garment pictures have no text, and embedding them is slow), and one slow

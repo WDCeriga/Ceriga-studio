@@ -34,7 +34,7 @@
 .pj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 18px 14px; }
 .pj-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .pj-stage { position: relative; display: block; aspect-ratio: 4 / 3.4; border-radius: 14px; overflow: hidden; transition: filter .15s ease; }
-.pj-stage:hover { filter: brightness(.975); }
+.pj-stage:hover { box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .025); }
 .pj-stage:active { transform: scale(.995); }
 .pj-render { position: absolute; inset: 11% 9% 4%; display: block; }
 .pj-row-thumb .pj-render { inset: 8%; }
@@ -100,7 +100,7 @@
   aspect-ratio: 1; margin-bottom: 7px; border-radius: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden; transition: filter .15s ease;
   background: #f4f3f0 repeating-conic-gradient(#efeeea 0 25%, transparent 0 50%) 0 0 / 16px 16px;
 }
-.lb-card:hover .lb-stage { filter: brightness(.975); }
+.lb-card:hover .lb-stage { box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .025); }
 .lb-stage img { max-width: 78%; max-height: 78%; object-fit: contain; display: block; }
 .lb-none { font: var(--cx-t-meta); color: var(--cx-faint); }
 .lb-name { font: var(--cx-t-card); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -163,7 +163,7 @@
 
 .pj-card[data-checked] .pj-stage { box-shadow: 0 0 0 2px var(--cx-ink); }
 .pj-card[data-selecting] .pj-stage, .pj-row[data-selecting] .pj-row-thumb { cursor: default; }
-.pj-card[data-selecting] .pj-stage:hover { filter: none; }
+.pj-card[data-selecting] .pj-stage:hover { box-shadow: none; }
 .pj-row[data-selecting] { padding-left: 32px; }
 .pj-row[data-checked] { background: #f6f6f4; }
 .pj-row { transition: background-color .12s ease, padding-left .15s ease-out; }
@@ -195,7 +195,7 @@
 .lb-cell .pj-check { top: 9px; left: 9px; }
 .lb-cell:hover .pj-check, .lb-cell[data-selecting] > .pj-check, .lb-cell[data-checked] > .pj-check { opacity: 1; transform: none; }
 .lb-cell[data-checked] .lb-stage { box-shadow: 0 0 0 2px var(--cx-ink); }
-.lb-cell[data-selecting] .lb-card:hover .lb-stage { filter: none; }
+.lb-cell[data-selecting] .lb-card:hover .lb-stage { box-shadow: none; }
 .lb-stage { position: relative; }
 .lb-brand { position: absolute; left: 10px; bottom: 10px; height: 20px; padding: 0 7px; border-radius: 6px; background: rgba(255,255,255,.88); font: var(--cx-t-meta); font-size: 11px; line-height: 20px; color: var(--cx-ink-2); }
 

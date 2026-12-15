@@ -448,6 +448,95 @@ export function pathGeometryBox(d: string): LocalBox | null {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
+type Matrix = [number, number, number, number, number, number];
+const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+const multiply = (m: Matrix, n: Matrix): Matrix => [
+  m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+  m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+  m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
+];
+/** An SVG transform attribute as one matrix; null when it can't be read. */
+function parseTransform(value: string | null): Matrix | null {
+  if (!value?.trim()) return IDENTITY;
+  let out = IDENTITY;
+  const re = /(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/g;
+  let rest = value, match: RegExpExecArray | null;
+  while ((match = re.exec(value))) {
+    rest = rest.replace(match[0], '');
+    const v = match[2].split(/[\s,]+/).filter(Boolean).map(Number);
+    if (v.some(n => !Number.isFinite(n))) return null;
+    const [a = 0, b, c] = v;
+    let m: Matrix;
+    switch (match[1]) {
+      case 'matrix': if (v.length !== 6) return null; m = v as Matrix; break;
+      case 'translate': m = [1, 0, 0, 1, a, b ?? 0]; break;
+      case 'scale': m = [a, 0, 0, b ?? a, 0, 0]; break;
+      case 'rotate': {
+        const r = a * Math.PI / 180, cos = Math.cos(r), sin = Math.sin(r);
+        m = [cos, sin, -sin, cos, 0, 0];
+        if (b !== undefined) m = multiply(multiply([1, 0, 0, 1, b, c ?? 0], m), [1, 0, 0, 1, -b, -(c ?? 0)]);
+        break;
+      }
+      case 'skewX': m = [1, 0, Math.tan(a * Math.PI / 180), 1, 0, 0]; break;
+      default: m = [1, Math.tan(a * Math.PI / 180), 0, 1, 0, 0];
+    }
+    out = multiply(out, m);
+  }
+  return rest.replace(/[\s,]/g, '') ? null : out;
+}
+const num = (el: Element, name: string) => { const v = el.getAttribute(name); if (v === null || v.trim() === '') return 0; const n = Number(v); return Number.isFinite(n) ? n : NaN; };
+const SKIP = new Set(['defs', 'clippath', 'mask', 'pattern', 'marker', 'symbol', 'lineargradient', 'radialgradient', 'filter', 'style', 'title', 'desc', 'metadata', 'script']);
+/**
+ * A group's getBBox() worked out from the markup: each shape's own box, carried through the transforms
+ * below the group as the browser does (the box of the transformed corners). Undefined for anything the
+ * maths doesn't model (text, use, images, percentages, hidden content), which keeps the DOM route.
+ */
+function groupGeometryBox(group: Element): LocalBox | null | undefined {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let unsupported = false;
+  const visit = (el: Element, m: Matrix) => {
+    if (unsupported) return;
+    for (const child of Array.from(el.children)) {
+      const tag = child.localName.toLowerCase();
+      if (SKIP.has(tag)) continue;
+      if (child.getAttribute('display') === 'none' || /display\s*:\s*none/.test(child.getAttribute('style') ?? '')) { unsupported = true; return; }
+      const own = parseTransform(child.getAttribute('transform'));
+      if (!own) { unsupported = true; return; }
+      const at = multiply(m, own);
+      let box: LocalBox | null = null;
+      if (tag === 'g' || tag === 'a' || tag === 'switch') { visit(child, at); continue; }
+      if (/%/.test(['x', 'y', 'width', 'height', 'cx', 'cy', 'r', 'rx', 'ry', 'x1', 'x2', 'y1', 'y2'].map(n => child.getAttribute(n) ?? '').join(''))) { unsupported = true; return; }
+      if (tag === 'path') box = pathGeometryBox(child.getAttribute('d') ?? '');
+      else if (tag === 'rect') { const w = num(child, 'width'), h = num(child, 'height'); box = w > 0 && h > 0 ? { x: num(child, 'x'), y: num(child, 'y'), width: w, height: h } : null; }
+      else if (tag === 'circle') { const r = num(child, 'r'); box = r > 0 ? { x: num(child, 'cx') - r, y: num(child, 'cy') - r, width: 2 * r, height: 2 * r } : null; }
+      else if (tag === 'ellipse') {
+        let rx = child.getAttribute('rx') === null || child.getAttribute('rx') === 'auto' ? NaN : num(child, 'rx');
+        let ry = child.getAttribute('ry') === null || child.getAttribute('ry') === 'auto' ? NaN : num(child, 'ry');
+        if (Number.isNaN(rx)) rx = ry; if (Number.isNaN(ry)) ry = rx;
+        box = rx > 0 && ry > 0 ? { x: num(child, 'cx') - rx, y: num(child, 'cy') - ry, width: 2 * rx, height: 2 * ry } : null;
+      } else if (tag === 'line') {
+        const x1 = num(child, 'x1'), y1 = num(child, 'y1'), x2 = num(child, 'x2'), y2 = num(child, 'y2');
+        box = { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
+      } else if (tag === 'polyline' || tag === 'polygon') {
+        const v = (child.getAttribute('points') ?? '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
+        if (v.length < 2) continue;
+        let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+        for (let i = 0; i + 1 < v.length; i += 2) { a = Math.min(a, v[i]); c = Math.max(c, v[i]); b = Math.min(b, v[i + 1]); d = Math.max(d, v[i + 1]); }
+        box = { x: a, y: b, width: c - a, height: d - b };
+      } else { unsupported = true; return; }
+      if (!box) continue;
+      if (![box.x, box.y, box.width, box.height].every(Number.isFinite)) { unsupported = true; return; }
+      for (const [px, py] of [[box.x, box.y], [box.x + box.width, box.y], [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]]) {
+        const x = at[0] * px + at[2] * py + at[4], y = at[1] * px + at[3] * py + at[5];
+        if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+  };
+  visit(group, IDENTITY);
+  if (unsupported) return undefined;
+  return Number.isFinite(minX) ? { x: minX, y: minY, width: maxX - minX, height: maxY - minY } : null;
+}
+
 /** Path bounds and per-contour bounds from the markup alone, when the SVG is a plain potrace drawing. */
 function computePotraceBBoxes(svgRaw: string, canvas: number, sampleSides: boolean):
   { full: PotraceSvgBBox | null; left: PotraceSvgBBox | null; right: PotraceSvgBBox | null } | undefined {
@@ -458,14 +547,21 @@ function computePotraceBBoxes(svgRaw: string, canvas: number, sampleSides: boole
   const group = svg.querySelector('g[transform]');
   const paths = Array.from(svg.querySelectorAll('path')).filter(path => !path.closest('defs, [data-hem-decoration]'));
   if (!group || paths.length === 0) return { full: null, left: null, right: null };
-  // Anything the maths can't reproduce exactly (other shapes, nested transforms, text) keeps the DOM route.
-  if (svg.querySelector('rect, circle, ellipse, line, polyline, polygon, text, use, image')) return undefined;
-  if (Array.from(group.querySelectorAll('[transform]')).length) return undefined;
+  // The DOM route's per-path pass only measures <path> elements, each in its own user space (getBBox ignores
+  // transforms), which is exactly what the maths does. Only its whole-group shortcut (sampleSides off) also
+  // counts other shapes and nested transforms, so that case alone keeps the DOM route.
   const { tx, ty, sx, sy } = parsePotraceGroupTransform(group.getAttribute('transform') ?? '');
   const vbParts = svg.getAttribute('viewBox')?.trim().split(/\s+|,/).map(Number);
   const metrics: PotraceSvgMetrics = { tx, ty, sx, sy, vbW: vbParts?.[2] ?? 2048, vbH: vbParts?.[3] ?? 2048 };
   const toViewBox = (b: LocalBox) => potraceLocalBBoxToViewBox(b as DOMRect, metrics);
   const mid = canvas / 2;
+  if (!sampleSides) {
+    // Mirrors the DOM route's whole-group getBBox(); its per-path fallback only runs if that box is empty.
+    const box = groupGeometryBox(group);
+    if (box === undefined) return undefined;
+    const full = box ? toViewBox(box) : null;
+    if (full) { const split = splitBBoxAtCenter(full, canvas); return { full, left: split.left, right: split.right }; }
+  }
   let fullMinX = Infinity, fullMaxX = -Infinity, fullMinY = Infinity, fullMaxY = -Infinity;
   const subpathEntries: SubpathEntry[] = [];
   for (const path of paths) {
