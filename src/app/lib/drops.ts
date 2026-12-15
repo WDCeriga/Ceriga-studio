@@ -82,32 +82,52 @@ async function pullCloud(userId: string): Promise<Drop[] | null> {
   } catch (error) { if (missing(error)) cloudMissing = true; return null; }
 }
 
+/*
+ * One shared copy per scope for the whole app: every card's menu, the strip and the drop page read the same
+ * list, so opening Projects reads storage once and asks the cloud once (not once per card).
+ */
+const shared = new Map<string, Drop[]>();
+const pulled = new Map<string, number>();
+const PULL_FRESH_MS = 60_000;
+const sortDrops = (drops: Drop[]) => [...drops].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+function sharedDrops(scope: string): Drop[] {
+  let drops = shared.get(scope);
+  if (!drops) { drops = sortDrops(read(scope).drops); shared.set(scope, drops); }
+  return drops;
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener(EVENT, (event) => { const scope = (event as CustomEvent).detail as string; shared.set(scope, sortDrops(read(scope).drops)); });
+  window.addEventListener('storage', (event) => { if (event.key?.startsWith('ceriga.drops:')) { const scope = event.key.slice('ceriga.drops:'.length); shared.set(scope, sortDrops(read(scope).drops)); window.dispatchEvent(new CustomEvent(EVENT, { detail: scope })); } });
+}
+function pullOnce(userId: string, scope: string) {
+  const last = pulled.get(scope);
+  if (last && Date.now() - last < PULL_FRESH_MS) return;
+  pulled.set(scope, Date.now());
+  void pullCloud(userId).then((remote) => {
+    if (!remote?.length) return;
+    const local = read(scope).drops;
+    const merged = remote.map((r) => { const l = local.find((d) => d.id === r.id); return l && Date.parse(l.updatedAt) > Date.parse(r.updatedAt) ? l : r; });
+    const next = [...merged, ...local.filter((l) => !remote.some((r) => r.id === l.id))];
+    if (JSON.stringify(next) !== JSON.stringify(local)) write(scope, { drops: next });
+  });
+}
+
 /** The signed-in brand's drops (or this device's, for guests), newest first. */
 export function useDrops() {
   const { user, authReady } = useAuth();
   const userId = user?.id ?? null;
   const scope = scopeOf(userId);
-  const [store, setStore] = useState<Store>(() => read(scope));
+  const [drops, setDrops] = useState<Drop[]>(() => sharedDrops(scope));
 
   useEffect(() => {
-    setStore(read(scope));
-    const on = (event: Event) => { if ((event as CustomEvent).detail === scope) setStore(read(scope)); };
-    const onStorage = (event: StorageEvent) => { if (event.key === keyFor(scope)) setStore(read(scope)); };
+    setDrops(sharedDrops(scope));
+    const on = (event: Event) => { if ((event as CustomEvent).detail === scope) setDrops(sharedDrops(scope)); };
     window.addEventListener(EVENT, on);
-    window.addEventListener('storage', onStorage);
-    return () => { window.removeEventListener(EVENT, on); window.removeEventListener('storage', onStorage); };
+    return () => window.removeEventListener(EVENT, on);
   }, [scope]);
 
   useEffect(() => {
-    if (!authReady || !userId) return;
-    let cancelled = false;
-    void pullCloud(userId).then((remote) => {
-      if (cancelled || !remote?.length) return;
-      const local = read(scope).drops;
-      const merged = remote.map((r) => { const l = local.find((d) => d.id === r.id); return l && Date.parse(l.updatedAt) > Date.parse(r.updatedAt) ? l : r; });
-      write(scope, { drops: [...merged, ...local.filter((l) => !remote.some((r) => r.id === l.id))] });
-    });
-    return () => { cancelled = true; };
+    if (authReady && userId) pullOnce(userId, scope);
   }, [authReady, userId, scope]);
 
   const save = useCallback((drop: Drop) => {
@@ -137,7 +157,6 @@ export function useDrops() {
     ...d, pieces: [...d.pieces, ...projectIds.filter((p) => !d.pieces.some((x) => x.projectId === p)).map((projectId) => ({ projectId }))],
   })), [update]);
 
-  const drops = [...store.drops].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return { drops, create, update, remove, addPieces, save };
 }
 

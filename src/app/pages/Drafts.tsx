@@ -2,7 +2,7 @@ import { MenuSelect } from '../components/MenuSelect';
 import { useUrlText } from '../hooks/useUrlText';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ArrowRight, Check, ChevronLeft, Copy, FolderPlus, LayoutGrid, Link2, List, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Copy, FolderPlus, LayoutGrid, Link2, List, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { useProjects } from '../hooks/useProjects';
@@ -165,18 +165,19 @@ export function Drafts() {
   const openNewDrop = useCallback((id: string) => setNewDropWith([id]), []);
 
   // Show a page of projects and add the next as the end comes into view.
-  const PAGE = 24;
-  const [limit, setLimit] = useState(PAGE);
-  useEffect(() => setLimit(PAGE), [kind, status, query, sort]);
-  const more = useRef<HTMLDivElement>(null);
-  const visible = useMemo(() => shown.slice(0, limit), [shown, limit]);
-  useEffect(() => {
-    const el = more.current;
-    if (!el || limit >= shown.length) return;
-    const watch = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setLimit((n) => n + PAGE); }, { rootMargin: '600px' });
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [limit, shown.length]);
+  // Pages of 12: only one page of cards is ever drawn.
+  const PAGE = 12;
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [kind, status, query, sort]);
+  useEffect(() => { if (page > pages) setPage(pages); }, [page, pages]);
+  const top = useRef<HTMLDivElement>(null);
+  const visible = useMemo(() => shown.slice((page - 1) * PAGE, page * PAGE), [shown, page]);
+  const goTo = (n: number) => {
+    setPage(n);
+    const el = top.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
+  };
 
   const filtered = kind !== 'all' || status !== 'any' || query.trim() !== '';
   const empty = usingSupabase && !isAuthenticated
@@ -233,15 +234,15 @@ export function Drafts() {
             <Link to={empty.to} className="cx-btn cx-btn-line cx-btn-sm">{empty.cta}</Link>
           </div>
         ) : view === 'grid' ? (
-          <div className="pj-grid">
+          <div className="pj-grid" ref={top}>
             {visible.map((p, i) => <ProjectCard key={p.id} project={p} bg={STAGE_BG[i % STAGE_BG.length]!} selectMode={selectMode} checked={selected.has(p.id)} onToggle={toggle} onDelete={setDeleting} onRename={rename} onDuplicate={duplicate} onNewDrop={openNewDrop} onShare={setSharing} />)}
           </div>
         ) : (
-          <div className="pj-list" role="list">
+          <div className="pj-list" role="list" ref={top}>
             {visible.map((p, i) => <ProjectRow key={p.id} project={p} bg={STAGE_BG[i % STAGE_BG.length]!} selectMode={selectMode} checked={selected.has(p.id)} onToggle={toggle} onDelete={setDeleting} onRename={rename} onDuplicate={duplicate} onNewDrop={openNewDrop} onShare={setSharing} />)}
           </div>
         )}
-        {limit < shown.length && <div ref={more} className="pj-more-rows" aria-hidden="true" />}
+        {pages > 1 && <Pager page={page} pages={pages} onPage={goTo} />}
         {filtered && shown.length > 0 && <Link to="/projects" className="pj-clear">Show all projects</Link>}
       </div>
 
@@ -460,3 +461,20 @@ const ProjectRow = memo(function ProjectRow({ project, bg, selectMode, checked, 
     </div>
   );
 });
+
+/** Page numbers with the ends and the pages around the current one; gaps shown as an ellipsis. */
+function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (n: number) => void }) {
+  const nums = Array.from({ length: pages }, (_, i) => i + 1).filter((n) => n === 1 || n === pages || Math.abs(n - page) <= 1);
+  return (
+    <nav className="pj-pager" aria-label="Pages">
+      <button type="button" className="pj-page pj-page-step" disabled={page === 1} onClick={() => onPage(page - 1)} aria-label="Previous page"><ChevronLeft size={15} /></button>
+      {nums.map((n, i) => (
+        <span key={n} className="pj-page-group">
+          {i > 0 && n - nums[i - 1]! > 1 && <span className="pj-page-gap" aria-hidden="true">…</span>}
+          <button type="button" className="pj-page" aria-current={n === page ? 'page' : undefined} onClick={() => onPage(n)}>{n}</button>
+        </span>
+      ))}
+      <button type="button" className="pj-page pj-page-step" disabled={page === pages} onClick={() => onPage(page + 1)} aria-label="Next page"><ChevronRight size={15} /></button>
+    </nav>
+  );
+}

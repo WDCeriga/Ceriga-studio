@@ -199,4 +199,12 @@
 .lb-stage { position: relative; }
 .lb-brand { position: absolute; left: 10px; bottom: 10px; height: 20px; padding: 0 7px; border-radius: 6px; background: rgba(255,255,255,.88); font: var(--cx-t-meta); font-size: 11px; line-height: 20px; color: var(--cx-ink-2); }
 
-.pj-more-rows { height: 1px; }
+/* Pages of projects */
+.pj-pager { display: flex; align-items: center; justify-content: center; gap: 4px; margin: 26px 0 4px; }
+.pj-page-group { display: contents; }
+.pj-page { min-width: 32px; height: 32px; padding: 0 8px; display: inline-grid; place-items: center; border: 0; border-radius: 9px; background: transparent; color: var(--cx-muted); font: 500 13px/1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color 120ms ease-out, color 120ms ease-out; }
+.pj-page:hover:not(:disabled) { background: var(--cx-tile-stone); color: var(--cx-ink); }
+.pj-page[aria-current='page'] { background: var(--cx-ink); color: #fff; }
+.pj-page:disabled { opacity: .35; cursor: default; }
+.pj-page:focus-visible { outline: 2px solid var(--cx-ink); outline-offset: 2px; }
+.pj-page-gap { min-width: 20px; text-align: center; color: var(--cx-muted); font-size: 13px; }

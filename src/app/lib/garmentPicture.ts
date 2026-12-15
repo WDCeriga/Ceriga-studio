@@ -29,7 +29,8 @@ const BLEND = new Set(['multiply', 'screen', 'overlay', 'darken', 'lighten', 'co
  * second, where cloning the whole DOM (html-to-image) can take over ten for a detailed garment.
  * Returns null when the thumbnail holds anything else, so the caller falls back to the general route.
  */
-async function drawSvgLayers(el: HTMLElement, ratio: number): Promise<HTMLCanvasElement | null> {
+/** Flatten a drawn garment's SVG layers into a canvas (fast; no web fonts or html-to-image). Null when it can't be done faithfully. */
+export async function drawSvgLayers(el: HTMLElement, ratio: number): Promise<HTMLCanvasElement | null> {
   if (el.querySelector('img, canvas, video, iframe, foreignObject')) return null;
   // Pictures linked from storage can't load inside an SVG drawn as an image: let the general route inline them.
   if ([...el.querySelectorAll('image')].some((image) => !/^data:/.test(image.getAttribute('href') ?? image.getAttribute('xlink:href') ?? ''))) return null;
