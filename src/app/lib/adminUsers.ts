@@ -42,3 +42,21 @@ export function emailDraftLink(recipients: string[], subject: string, body: stri
   const link = 'mailto:?bcc=' + encodeURIComponent(unique.join(',')) + '&subject=' + encodeURIComponent(subject.trim()) + '&body=' + encodeURIComponent(body.trim());
   return link.length > 1800 ? null : link;
 }
+
+export type CustomerInvite = { email: string; name: string; brand: string; country: string };
+export type CustomerInviteResult = { userId: string; resend: boolean; delivery: 'sent' | 'failed'; error?: string };
+
+/** Creates a customer account (or renews an unused invite) and emails a link to create a password (supabase/functions/admin-invite-customer). */
+export async function inviteCustomer(input: CustomerInvite): Promise<CustomerInviteResult> {
+  try {
+    const { data, error } = await getSupabase().functions.invoke('admin-invite-customer', { body: input });
+    if (error) {
+      const response = (error as { context?: Response }).context;
+      const details = response ? await response.json().catch(() => null) : null;
+      if (details?.delivery === 'failed') return details as CustomerInviteResult;
+      throw new Error(details?.error || error.message);
+    }
+    if (!data?.userId) throw new Error(data?.error || 'The account was not created');
+    return data as CustomerInviteResult;
+  } finally { invalidateSuperadminReads(); }
+}

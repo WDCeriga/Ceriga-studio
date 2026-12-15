@@ -2,7 +2,7 @@ import { activeLocale as cerigaLocale, translateInterface as cerigaTranslate, tr
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { X } from 'lucide-react';
-import { emailDraftLink, loadUserDirectory, type DirectoryActivity, type DirectoryPage, type DirectorySort, type DirectoryStatus, type UserStatus } from '../../lib/adminUsers';
+import { emailDraftLink, inviteCustomer, loadUserDirectory, type DirectoryActivity, type DirectoryPage, type DirectorySort, type DirectoryStatus, type UserStatus } from '../../lib/adminUsers';
 import './superadmin-users.css';
 
 /** Superadmin Users (Figma "Superadmin · Refined" → Users-Directory). Customer accounts only; manufacturers and the internal team have their own pages. */
@@ -39,6 +39,8 @@ export function SuperAdminUsers() {
   const [reload, setReload] = useState(0);
   const [selected, setSelected] = useState<Record<string, { name: string; email: string }>>({});
   const [composing, setComposing] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let live = true; setLoading(true); setError('');
@@ -69,8 +71,10 @@ export function SuperAdminUsers() {
       <div className="sa-page-actions">
         {chosen > 0 && <button type="button" className="sa-btn sa-btn-secondary" onClick={() => setSelected({})}>{t('adminUsers.clearSelection')}</button>}
         <button type="button" className="sa-btn sa-btn-secondary" onClick={() => setComposing(true)}>{chosen ? t('adminUsers.emailSelected', { count: chosen }) : t('adminUsers.emailDraft')}</button>
+        <button type="button" className="sa-btn sa-btn-primary" onClick={() => { setNotice(''); setCreating(true); }}>{t('adminUsers.createAccount')}</button>
       </div>
     </header>
+    {notice && <p role="status" className="us-notice">{notice}</p>}
 
     <section className="sa-panel us-panel">
       <div className="us-tabs" role="group" aria-label={t('adminUsers.accountStatus')}>
@@ -126,7 +130,35 @@ export function SuperAdminUsers() {
     </section>
 
     {composing && <EmailDraft initial={selected} onClose={() => setComposing(false)} />}
+    {creating && <CreateAccount onClose={() => setCreating(false)} onDone={message => { setCreating(false); setNotice(message); setReload(v => v + 1); }} />}
   </div>;
+}
+
+/* ---------- Create account: onboarding details, then Ceriga emails a link to create a password ---------- */
+export function CreateAccount({ onClose, onDone, invite = inviteCustomer }: { onClose: () => void; onDone: (message: string) => void; invite?: typeof inviteCustomer }) {
+  const [form, setForm] = useState({ email: '', name: '', brand: '', country: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (field: keyof typeof form) => (event: { target: { value: string } }) => setForm(previous => ({ ...previous, [field]: event.target.value }));
+  const submit = () => {
+    if (busy) return;
+    const email = form.email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { setError(t('adminUsers.invalidEmail')); return; }
+    if (!form.name.trim()) { setError(t('adminUsers.needName')); return; }
+    setBusy(true); setError('');
+    void invite({ ...form, email }).then(result => {
+      if (result.delivery === 'failed') { setError(result.error || t('adminUsers.inviteNotSent')); return; }
+      onDone(t(result.resend ? 'adminUsers.inviteResent' : 'adminUsers.inviteSent', { email }));
+    }, cause => setError(errorText(cause))).finally(() => setBusy(false));
+  };
+  return <UsersPanel labelId="us-create-title" title={t('adminUsers.createAccountTitle')} subtitle={t('adminUsers.createAccountHelp')} busy={busy} onClose={onClose} onSubmit={submit}
+    footer={<><button type="button" className="sa-btn sa-btn-secondary" disabled={busy} onClick={onClose}>{t('adminUsers.cancel')}</button><button type="submit" className="sa-btn sa-btn-primary" disabled={busy}>{busy ? t('adminUsers.sendingInvite') : t('adminUsers.sendInvite')}</button></>}>
+    <label className="us-field"><span>{t('adminUsers.email')}</span><input className="sa-input" type="email" required autoFocus maxLength={254} autoComplete="off" placeholder={t('adminUsers.emailPlaceholder')} value={form.email} onChange={set('email')} /></label>
+    <label className="us-field"><span>{t('adminUsers.fullName')}</span><input className="sa-input" required maxLength={120} autoComplete="off" value={form.name} onChange={set('name')} /></label>
+    <label className="us-field"><span>{t('adminUsers.brandOptional')}</span><input className="sa-input" maxLength={120} autoComplete="off" value={form.brand} onChange={set('brand')} /></label>
+    <label className="us-field"><span>{t('adminUsers.countryOptional')}</span><input className="sa-input" maxLength={80} autoComplete="off" value={form.country} onChange={set('country')} /></label>
+    {error && <p role="alert" className="us-alert">{cerigaTranslateLabel(error)}</p>}
+  </UsersPanel>;
 }
 
 /* ---------- Email draft (opens the person's email app; Ceriga does not send it) ---------- */

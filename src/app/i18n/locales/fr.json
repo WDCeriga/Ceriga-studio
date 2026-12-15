@@ -236,7 +236,14 @@
     "verifyReset": "Vérification de votre lien de réinitialisation…",
     "choosePassword": "Choisissez un nouveau mot de passe pour votre compte.",
     "updatedPassword": "Mot de passe mis à jour. Redirection vers votre tableau de bord…",
-    "updatePassword": "Mettre à jour le mot de passe"
+    "updatePassword": "Mettre à jour le mot de passe",
+    "setupTitle": "Créez votre mot de passe",
+    "setupIntro": "Choisissez un mot de passe pour votre compte Ceriga. Vous l’utiliserez avec votre e-mail pour vous connecter.",
+    "setupVerifying": "Vérification du lien…",
+    "setupExpired": "Ce lien a expiré ou a déjà été utilisé. Demandez-en un nouveau à l’équipe Ceriga.",
+    "setupDone": "Votre mot de passe est créé. Connectez-vous pour commencer.",
+    "setupSave": "Créer le mot de passe",
+    "goToSignIn": "Aller à la connexion"
   },
   "manufacturer": {
     "attention": "À traiter",
@@ -8801,7 +8808,20 @@
     "deleteAccount": "Supprimer le compte",
     "deleteHelp": "Supprime définitivement le compte. Les commandes du compte doivent d’abord être supprimées.",
     "deleteConfirmTitle": "Supprimer {{name}} ?",
-    "deleteConfirm": "Cela supprime définitivement le compte et ses données. Action irréversible."
+    "deleteConfirm": "Cela supprime définitivement le compte et ses données. Action irréversible.",
+    "createAccount": "Créer un compte",
+    "createAccountTitle": "Créer un compte",
+    "createAccountHelp": "Ajoutez ses informations et Ceriga lui envoie un lien pour créer son mot de passe. La personne pourra ensuite se connecter.",
+    "brandOptional": "Marque (facultatif)",
+    "countryOptional": "Pays (facultatif)",
+    "needName": "Saisissez un nom complet",
+    "sendInvite": "Créer et envoyer l’invitation",
+    "sendingInvite": "Envoi…",
+    "inviteSent": "Compte créé. Un lien de mot de passe a été envoyé à {{email}}.",
+    "inviteResent": "Un nouveau lien de mot de passe a été envoyé à {{email}}.",
+    "inviteNotSent": "Le compte a été créé, mais l’e-mail n’a pas pu être envoyé. Réessayez.",
+    "event_invite_sent": "Compte créé et invitation envoyée",
+    "event_invite_resent": "Invitation renvoyée"
   },
   "adminFactories": {
     "network": "Fabricants",

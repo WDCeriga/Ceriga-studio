@@ -236,7 +236,14 @@
     "verifyReset": "A verificar a ligação de redefinição…",
     "choosePassword": "Escolha uma nova palavra-passe para a sua conta.",
     "updatedPassword": "Palavra-passe atualizada. A redirecionar para o painel…",
-    "updatePassword": "Atualizar palavra-passe"
+    "updatePassword": "Atualizar palavra-passe",
+    "setupTitle": "Crie a sua palavra-passe",
+    "setupIntro": "Escolha uma palavra-passe para a sua conta Ceriga. Vai usá-la com o seu e-mail para iniciar sessão.",
+    "setupVerifying": "A verificar o link…",
+    "setupExpired": "Este link expirou ou já foi usado. Peça um novo à equipa Ceriga.",
+    "setupDone": "A palavra-passe foi criada. Inicie sessão para começar.",
+    "setupSave": "Criar palavra-passe",
+    "goToSignIn": "Ir para iniciar sessão"
   },
   "manufacturer": {
     "attention": "Requer atenção",
@@ -8800,7 +8807,20 @@
     "deleteAccount": "Eliminar conta",
     "deleteHelp": "Remove a conta permanentemente. Contas com encomendas têm de ter essas encomendas eliminadas primeiro.",
     "deleteConfirmTitle": "Eliminar {{name}}?",
-    "deleteConfirm": "Isto elimina permanentemente a conta e os dados do perfil. Não pode ser anulado."
+    "deleteConfirm": "Isto elimina permanentemente a conta e os dados do perfil. Não pode ser anulado.",
+    "createAccount": "Criar conta",
+    "createAccountTitle": "Criar conta",
+    "createAccountHelp": "Adicione os dados e a Ceriga envia um link para criar a palavra-passe. Depois pode iniciar sessão.",
+    "brandOptional": "Marca (opcional)",
+    "countryOptional": "País (opcional)",
+    "needName": "Introduza o nome completo",
+    "sendInvite": "Criar e enviar convite",
+    "sendingInvite": "A enviar…",
+    "inviteSent": "Conta criada. Foi enviado um link de palavra-passe para {{email}}.",
+    "inviteResent": "Foi enviado um novo link de palavra-passe para {{email}}.",
+    "inviteNotSent": "A conta foi criada, mas não foi possível enviar o e-mail. Tente novamente.",
+    "event_invite_sent": "Conta criada e convite enviado",
+    "event_invite_resent": "Convite reenviado"
   },
   "adminFactories": {
     "network": "Fabricantes",

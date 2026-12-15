@@ -236,7 +236,14 @@
     "verifyReset": "正在验证重置链接…",
     "choosePassword": "为您的账户选择新密码。",
     "updatedPassword": "密码已更新，正在转到仪表板…",
-    "updatePassword": "更新密码"
+    "updatePassword": "更新密码",
+    "setupTitle": "创建密码",
+    "setupIntro": "为你的 Ceriga 账户设置密码。登录时与邮箱一起使用。",
+    "setupVerifying": "正在验证链接…",
+    "setupExpired": "此链接已过期或已被使用。请联系 Ceriga 团队重新发送。",
+    "setupDone": "密码已设置。请登录开始使用。",
+    "setupSave": "创建密码",
+    "goToSignIn": "前往登录"
   },
   "manufacturer": {
     "attention": "需要处理",
@@ -8800,7 +8807,20 @@
     "deleteAccount": "删除账户",
     "deleteHelp": "永久删除此账户。拥有订单的账户须先删除订单。",
     "deleteConfirmTitle": "要删除 {{name}} 吗？",
-    "deleteConfirm": "这将永久删除账户及其资料数据，且无法撤销。"
+    "deleteConfirm": "这将永久删除账户及其资料数据，且无法撤销。",
+    "createAccount": "创建账户",
+    "createAccountTitle": "创建账户",
+    "createAccountHelp": "填写对方信息后，Ceriga 会发送一个创建密码的链接。设置好密码后即可登录。",
+    "brandOptional": "品牌（可选）",
+    "countryOptional": "国家（可选）",
+    "needName": "请输入全名",
+    "sendInvite": "创建并发送邀请",
+    "sendingInvite": "正在发送…",
+    "inviteSent": "账户已创建，密码链接已发送至 {{email}}。",
+    "inviteResent": "新的密码链接已发送至 {{email}}。",
+    "inviteNotSent": "账户已创建，但邮件未能发送。请重试。",
+    "event_invite_sent": "已创建账户并发送邀请",
+    "event_invite_resent": "已重新发送邀请"
   },
   "adminFactories": {
     "network": "制造商",

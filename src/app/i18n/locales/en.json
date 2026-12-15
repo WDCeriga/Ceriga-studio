@@ -236,7 +236,14 @@
     "verifyReset": "Verifying your reset link…",
     "choosePassword": "Choose a new password for your account.",
     "updatedPassword": "Password updated — redirecting to your dashboard…",
-    "updatePassword": "Update password"
+    "updatePassword": "Update password",
+    "setupTitle": "Create your password",
+    "setupIntro": "Choose a password for your Ceriga account. You will use it with your email to sign in.",
+    "setupVerifying": "Checking your link…",
+    "setupExpired": "This link has expired or was already used. Ask the Ceriga team to send a new one.",
+    "setupDone": "Your password is set. Sign in to get started.",
+    "setupSave": "Create password",
+    "goToSignIn": "Go to sign in"
   },
   "manufacturer": {
     "attention": "Needs your attention",
@@ -8801,7 +8808,20 @@
     "deleteAccount": "Delete account",
     "deleteHelp": "Permanently removes the account. Accounts that own orders must have those orders deleted first.",
     "deleteConfirmTitle": "Delete {{name}}?",
-    "deleteConfirm": "This permanently deletes the account and its profile data. It cannot be undone."
+    "deleteConfirm": "This permanently deletes the account and its profile data. It cannot be undone.",
+    "createAccount": "Create account",
+    "createAccountTitle": "Create account",
+    "createAccountHelp": "Add their details and Ceriga emails them a link to create a password. They can sign in once it is set.",
+    "brandOptional": "Brand (optional)",
+    "countryOptional": "Country (optional)",
+    "needName": "Enter a full name",
+    "sendInvite": "Create and send invite",
+    "sendingInvite": "Sending…",
+    "inviteSent": "Account created. A password link was sent to {{email}}.",
+    "inviteResent": "A new password link was sent to {{email}}.",
+    "inviteNotSent": "The account was created, but the email could not be sent. Try sending it again.",
+    "event_invite_sent": "Account created and invite sent",
+    "event_invite_resent": "Invite sent again"
   },
   "adminFactories": {
     "network": "Manufacturers",

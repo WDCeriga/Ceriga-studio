@@ -236,7 +236,14 @@
     "verifyReset": "Sıfırlama bağlantınız doğrulanıyor…",
     "choosePassword": "Hesabınız için yeni bir parola seçin.",
     "updatedPassword": "Parola güncellendi. Kontrol panelinize yönlendiriliyorsunuz…",
-    "updatePassword": "Parolayı güncelle"
+    "updatePassword": "Parolayı güncelle",
+    "setupTitle": "Parolanızı oluşturun",
+    "setupIntro": "Ceriga hesabınız için bir parola seçin. Giriş yaparken e-postanızla birlikte kullanacaksınız.",
+    "setupVerifying": "Bağlantınız kontrol ediliyor…",
+    "setupExpired": "Bu bağlantının süresi doldu veya kullanıldı. Ceriga ekibinden yenisini isteyin.",
+    "setupDone": "Parolanız oluşturuldu. Başlamak için giriş yapın.",
+    "setupSave": "Parola oluştur",
+    "goToSignIn": "Girişe git"
   },
   "manufacturer": {
     "attention": "İşlem gerekiyor",
@@ -8800,7 +8807,20 @@
     "deleteAccount": "Hesabı sil",
     "deleteHelp": "Hesabı kalıcı olarak siler. Siparişi olan hesapların önce siparişleri silinmelidir.",
     "deleteConfirmTitle": "{{name}} silinsin mi?",
-    "deleteConfirm": "Bu, hesabı ve profil verilerini kalıcı olarak siler. Geri alınamaz."
+    "deleteConfirm": "Bu, hesabı ve profil verilerini kalıcı olarak siler. Geri alınamaz.",
+    "createAccount": "Hesap oluştur",
+    "createAccountTitle": "Hesap oluştur",
+    "createAccountHelp": "Bilgilerini ekleyin; Ceriga parola oluşturması için bir bağlantı gönderir. Parolayı oluşturunca giriş yapabilir.",
+    "brandOptional": "Marka (isteğe bağlı)",
+    "countryOptional": "Ülke (isteğe bağlı)",
+    "needName": "Ad soyad girin",
+    "sendInvite": "Oluştur ve davet gönder",
+    "sendingInvite": "Gönderiliyor…",
+    "inviteSent": "Hesap oluşturuldu. {{email}} adresine parola bağlantısı gönderildi.",
+    "inviteResent": "{{email}} adresine yeni bir parola bağlantısı gönderildi.",
+    "inviteNotSent": "Hesap oluşturuldu ancak e-posta gönderilemedi. Tekrar deneyin.",
+    "event_invite_sent": "Hesap oluşturuldu ve davet gönderildi",
+    "event_invite_resent": "Davet yeniden gönderildi"
   },
   "adminFactories": {
     "network": "Üreticiler",

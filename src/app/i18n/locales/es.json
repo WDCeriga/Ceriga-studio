@@ -236,7 +236,14 @@
     "verifyReset": "Verificando tu enlace de restablecimiento…",
     "choosePassword": "Elige una contraseña nueva para tu cuenta.",
     "updatedPassword": "Contraseña actualizada. Redirigiendo a tu panel…",
-    "updatePassword": "Actualizar contraseña"
+    "updatePassword": "Actualizar contraseña",
+    "setupTitle": "Crea tu contraseña",
+    "setupIntro": "Elige una contraseña para tu cuenta de Ceriga. La usarás con tu correo para iniciar sesión.",
+    "setupVerifying": "Comprobando tu enlace…",
+    "setupExpired": "Este enlace ha caducado o ya se usó. Pide al equipo de Ceriga uno nuevo.",
+    "setupDone": "Tu contraseña está lista. Inicia sesión para empezar.",
+    "setupSave": "Crear contraseña",
+    "goToSignIn": "Ir a iniciar sesión"
   },
   "manufacturer": {
     "attention": "Requiere atención",
@@ -8801,7 +8808,20 @@
     "deleteAccount": "Eliminar cuenta",
     "deleteHelp": "Elimina la cuenta de forma permanente. Las cuentas con pedidos deben borrarlos primero.",
     "deleteConfirmTitle": "¿Eliminar a {{name}}?",
-    "deleteConfirm": "Esto elimina de forma permanente la cuenta y sus datos. No se puede deshacer."
+    "deleteConfirm": "Esto elimina de forma permanente la cuenta y sus datos. No se puede deshacer.",
+    "createAccount": "Crear cuenta",
+    "createAccountTitle": "Crear cuenta",
+    "createAccountHelp": "Añade sus datos y Ceriga le enviará un enlace para crear su contraseña. Podrá iniciar sesión cuando la cree.",
+    "brandOptional": "Marca (opcional)",
+    "countryOptional": "País (opcional)",
+    "needName": "Introduce un nombre completo",
+    "sendInvite": "Crear y enviar invitación",
+    "sendingInvite": "Enviando…",
+    "inviteSent": "Cuenta creada. Se envió un enlace de contraseña a {{email}}.",
+    "inviteResent": "Se envió un nuevo enlace de contraseña a {{email}}.",
+    "inviteNotSent": "La cuenta se creó, pero no se pudo enviar el correo. Inténtalo de nuevo.",
+    "event_invite_sent": "Cuenta creada e invitación enviada",
+    "event_invite_resent": "Invitación reenviada"
   },
   "adminFactories": {
     "network": "Fabricantes",
