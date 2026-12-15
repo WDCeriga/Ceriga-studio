@@ -92,7 +92,9 @@
 .mrv-design-text { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; }
 .mrv-design-text b { font-size: 13.5px; font-weight: 500; color: var(--cx-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mrv-design-text small { font-size: 12px; color: var(--cx-muted); }
-.mrv-none { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; font-size: 13px; color: var(--cx-muted); }
+/* No designs yet (or still loading): sit in the middle of the page. */
+.mrv-designs-wrap:has(> .mrv-none, > .mrv-empty) { min-height: 100%; padding-top: 0; justify-content: center; align-items: center; }
+.mrv-none { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; font-size: 13px; color: var(--cx-muted); }
 .mrv-none p { margin: 0; }
 
 @media (max-width: 860px) {
