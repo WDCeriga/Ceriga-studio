@@ -149,14 +149,20 @@ export function LabelsEditor() {
   }, [projectId]);
 
   const dirty = status === 'unsaved' || status === 'saving';
-  const change = useCallback((next: GarmentLabel[]) => { setLabels(next.map(reconcileLabelSurface)); setStatus((s) => (s === 'loading' ? s : 'unsaved')); }, []);
+  // Every change is saved automatically a moment after it is made.
+  const versionRef = useRef(0);
+  const createdIdRef = useRef<string | null>(null);
+  const inFlightRef = useRef<Promise<string | null> | null>(null);
+  const markChanged = () => { versionRef.current += 1; setStatus((s) => (s === 'loading' ? s : 'unsaved')); };
+  const change = useCallback((next: GarmentLabel[]) => { setLabels(next.map(reconcileLabelSurface)); markChanged(); }, []);
 
-  const save = useCallback(async () => {
+  const saveOnce = useCallback(async () => {
+    const version = versionRef.current;
     setStatus('saving');
     try {
       const done = labels.length > 0 && labels.every((label) => labelWarnings(label).length === 0);
       const row = await upsertProject({
-        id: projectId ?? undefined,
+        id: projectId ?? createdIdRef.current ?? undefined,
         productId: LABELS_PRODUCT_ID,
         name: name.trim() || 'Untitled labels',
         garmentType: 'labels',
@@ -165,8 +171,9 @@ export function LabelsEditor() {
         currentStep: 1,
         state: { garmentLabels: labels },
       });
-      setStatus('saved');
-      if (!projectId) {
+      setStatus(versionRef.current === version ? 'saved' : 'unsaved');
+      if (!projectId && !createdIdRef.current) {
+        createdIdRef.current = row.id;
         loadedFor.current = row.id;
         setParams((prev) => { const next = new URLSearchParams(prev); next.set('projectId', row.id); return next; }, { replace: true });
       }
@@ -176,6 +183,20 @@ export function LabelsEditor() {
       return null;
     }
   }, [labels, name, projectId, setParams]);
+  const saveOnceRef = useRef(saveOnce);
+  saveOnceRef.current = saveOnce;
+  /** One save at a time, so a new project is never created twice. */
+  const save = useCallback(async (): Promise<string | null> => {
+    while (inFlightRef.current) await inFlightRef.current;
+    const run = saveOnceRef.current();
+    inFlightRef.current = run;
+    try { return await run; } finally { inFlightRef.current = null; }
+  }, []);
+  useEffect(() => {
+    if (status !== 'unsaved') return;
+    const id = window.setTimeout(() => { void save(); }, 900);
+    return () => window.clearTimeout(id);
+  }, [status, labels, name, save]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -185,22 +206,28 @@ export function LabelsEditor() {
     return () => window.removeEventListener('keydown', onKey);
   }, [save]);
 
+  // Refreshing or closing the tab saves straight away; the browser only asks if a save is still running.
   useEffect(() => {
     if (!dirty) return;
-    const guard = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    const guard = (event: BeforeUnloadEvent) => {
+      if (status === 'unsaved') void save();
+      if (inFlightRef.current || status === 'unsaved') event.preventDefault();
+    };
     window.addEventListener('beforeunload', guard);
     return () => window.removeEventListener('beforeunload', guard);
-  }, [dirty]);
+  }, [dirty, status, save]);
 
   const navigateTo = useNavigate();
   const leave = (event: MouseEvent) => {
     if (!dirty) return;
     event.preventDefault();
-    void askToSaveChanges().then(async choice => {
+    void (async () => {
+      if (await save()) { navigateTo(exit.to, { state: RETURN_STATE }); return; }
+      const choice = await askToSaveChanges('Your latest changes couldn’t be saved.');
       if (choice === 'stay') return;
       if (choice === 'save' && !(await save())) return;
       navigateTo(exit.to, { state: RETURN_STATE });
-    });
+    })();
   };
 
   const setWorkflowTool = (next: string) => { setTool(next); if (next !== 'Design') setSelection(null); setMode('design'); };
@@ -222,7 +249,7 @@ export function LabelsEditor() {
           <span className="pk-sep" aria-hidden="true" />
           <label className="pk-name">
             <span className="sr-only">Label set name</span>
-            <input value={name} maxLength={80} onChange={(e) => { setName(e.target.value); setStatus((s) => (s === 'loading' ? s : 'unsaved')); }} />
+            <input value={name} maxLength={80} onChange={(e) => { setName(e.target.value); markChanged(); }} />
           </label>
           <span className="pk-status" aria-live="polite" data-status={status}>
             {status === 'saving' ? <Loader2 size={12} className="pk-spin" aria-hidden="true" /> : status === 'saved' ? <Check size={12} aria-hidden="true" /> : null}
@@ -243,7 +270,7 @@ export function LabelsEditor() {
             <span>It may have been deleted, or saved in another browser.</span>
             <div>
               <Link to="/projects?type=labels" className="cx-btn cx-btn-line cx-btn-sm">Back to projects</Link>
-              <Link to="/labels" className="cx-btn cx-btn-dark cx-btn-sm" onClick={() => { loadedFor.current = null; setLoadError(''); setStatus('new'); setLabels([]); setName('Untitled labels'); }}>Start new labels</Link>
+              <Link to="/labels" className="cx-btn cx-btn-dark cx-btn-sm" onClick={() => { loadedFor.current = null; createdIdRef.current = null; setLoadError(''); setStatus('new'); setLabels([]); setName('Untitled labels'); }}>Start new labels</Link>
             </div>
           </div>
         ) : status === 'loading' ? (
