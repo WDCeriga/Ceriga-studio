@@ -142,3 +142,48 @@
 .pj-menu-drops { min-width: 200px; max-height: 300px; overflow-y: auto; }
 .pj-menu-drops .pj-menu-back { color: var(--cx-muted); font-weight: 500; }
 .pj-menu-tick { width: 13px; display: inline-grid; place-items: center; flex: none; }
+
+/* Selecting projects: a tick on each item, a Select toggle in the toolbar, and a bar for what to do with them. */
+.pj-selectbtn { height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--cx-tint); font: var(--cx-t-nav); font-size: 12.5px; color: var(--cx-ink-2); cursor: pointer;
+  transition: background-color .12s ease, color .12s ease; }
+.pj-selectbtn:hover { background: var(--cx-active); }
+.pj-selectbtn[aria-pressed='true'] { background: var(--cx-ink); color: #fff; }
+.pj-selectbtn:disabled { opacity: .45; cursor: default; }
+
+.pj-check { position: absolute; z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 7px; cursor: pointer;
+  background: rgba(255,255,255,.92); color: #fff; box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.22), 0 1px 2px rgba(0,0,0,.06);
+  opacity: 0; transform: scale(.9); transition: opacity .12s ease-out, transform .12s ease-out, background-color .12s ease; }
+.pj-check:hover { box-shadow: inset 0 0 0 1.5px var(--cx-ink), 0 1px 2px rgba(0,0,0,.06); }
+.pj-check[aria-checked='true'] { background: var(--cx-ink); box-shadow: none; }
+.pj-card .pj-check { top: 9px; right: 9px; }
+.pj-row .pj-check { left: 0; top: 50%; margin-top: -11px; }
+.pj-card:hover .pj-check, .pj-row:hover .pj-check, .pj-check:focus-visible,
+[data-selecting] > .pj-check, [data-checked] > .pj-check { opacity: 1; transform: none; }
+@media (hover: none) { .pj-check { opacity: 1; transform: none; } }
+
+.pj-card[data-checked] .pj-stage { box-shadow: 0 0 0 2px var(--cx-ink); }
+.pj-card[data-selecting] .pj-stage, .pj-row[data-selecting] .pj-row-thumb { cursor: default; }
+.pj-card[data-selecting] .pj-stage:hover { filter: none; }
+.pj-row[data-selecting] { padding-left: 32px; }
+.pj-row[data-checked] { background: #f6f6f4; }
+.pj-row { transition: background-color .12s ease, padding-left .15s ease-out; }
+
+/* Sticks to the bottom of the page area (not the window), so it stays centred beside the sidebar. */
+.pj-bulk { position: sticky; bottom: 22px; z-index: 40; display: flex; align-items: center; gap: 2px; width: fit-content; max-width: calc(100% - 24px); height: 44px; margin: 18px auto 0; padding: 0 6px 0 14px; border-radius: 13px;
+  background: var(--cx-ink); color: #fff;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 8px 24px -6px rgba(0,0,0,.28); animation: pj-bulk-in .18s ease-out; }
+@keyframes pj-bulk-in { from { opacity: 0; translate: 0 8px; } }
+.pj-bulk-count { margin-right: 6px; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pj-bulk-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; font-size: 12.5px; color: rgba(255,255,255,.82); cursor: pointer; white-space: nowrap; transition: background-color .12s ease, color .12s ease; }
+.pj-bulk-btn:hover:not(:disabled) { background: rgba(255,255,255,.1); color: #fff; }
+.pj-bulk-btn:disabled { opacity: .4; cursor: default; }
+.pj-bulk-btn svg { flex-shrink: 0; }
+.pj-bulk-danger:hover:not(:disabled) { background: rgba(255,92,80,.18); color: #ffb4ad; }
+.pj-bulk-sep { width: 1px; height: 18px; margin: 0 4px; background: rgba(255,255,255,.16); }
+.pj-bulk-close { display: grid; place-items: center; width: 32px; height: 32px; margin-left: 2px; border: 0; border-radius: 8px; background: transparent; color: rgba(255,255,255,.7); cursor: pointer; }
+.pj-bulk-close:hover { background: rgba(255,255,255,.1); color: #fff; }
+.pj-bulk-drop { position: relative; }
+.pj-bulk-menu { position: absolute; top: auto; right: auto; bottom: calc(100% + 8px); left: 0; min-width: 200px; color: var(--cx-ink); transform-origin: bottom left; }
+@container (max-width: 640px) { .pj-bulk-btn { padding: 0 8px; } .pj-bulk-count { margin-right: 2px; } }
+@media (prefers-reduced-motion: reduce) { .pj-bulk { animation: none; } }

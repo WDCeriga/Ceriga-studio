@@ -3,13 +3,12 @@ import { Link, useNavigate } from 'react-router';
 import { ArrowLeft, Download, RefreshCw, Upload, X } from 'lucide-react';
 import { WoolMark } from '../components/assistant/WoolMark';
 import { renderRealGarment } from '../components/assistant/transport';
-import { ProjectGarmentPreview } from '../components/studio/ProjectGarmentPreview';
+import { ProjectThumb } from '../components/studio/ProjectThumb';
 import { findRealView, keepRealView } from '../lib/realView';
 import { cropMockup, fingerprint, MOCKUP_ACCEPT, MOCKUP_FORMATS, readMockup, type MockupSource } from '../lib/mockupFile';
-import { listProjects, formatRelativeTime, type ProjectListItem } from '../lib/projectsDb';
+import { formatRelativeTime, type ProjectListItem } from '../lib/projectsDb';
+import { useProjects } from '../hooks/useProjects';
 import { builderPath } from '../lib/projectFlow';
-import { isSupabaseConfigured } from '../lib/supabaseClient';
-import { friendlyError } from '../lib/friendlyError';
 import '../../styles/mockup-real-view.css';
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -232,22 +231,15 @@ function Working({ started, onCancel }: { started: number; onCancel: () => void 
 }
 
 function YourDesigns({ onOpen }: { onOpen: (project: ProjectListItem) => void }) {
-  const [projects, setProjects] = useState<ProjectListItem[] | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (!isSupabaseConfigured) { setProjects([]); return; }
-    let live = true;
-    listProjects().then(list => { if (live) setProjects(list.filter(isGarmentProject)); }).catch(failure => { if (live) { setProjects([]); setError(friendlyError(failure, 'Your designs didn’t load. Refresh to try again.')); } });
-    return () => { live = false; };
-  }, []);
+  const { projects: all, loading } = useProjects();
+  const projects = loading ? null : all.filter(isGarmentProject);
   if (!projects) return <p className="mrv-empty">Loading your designs…</p>;
-  if (error) return <p className="mrv-error" role="alert">{error}</p>;
   if (!projects.length) return <div className="mrv-none"><p>No garment designs yet.</p><Link to="/create/garment" className="cx-btn cx-btn-dark">Design a garment</Link></div>;
   return <>
     <p className="mrv-hint">Pick a design. It opens in the Builder with Real view on.</p>
     <ul className="mrv-designs">{projects.map(project => <li key={project.id}>
       <button type="button" onClick={() => onOpen(project)}>
-        <span className="mrv-design-art"><ProjectGarmentPreview garmentType={project.garment_type} state={project.state} /></span>
+        <span className="mrv-design-art"><ProjectThumb project={project} /></span>
         <span className="mrv-design-text"><b>{project.name || 'Untitled garment'}</b><small>{formatRelativeTime(project.updated_at)}</small></span>
       </button>
     </li>)}</ul>

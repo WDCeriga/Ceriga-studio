@@ -3,7 +3,7 @@ import { ProjectGarmentPreview } from './ProjectGarmentPreview';
 import { GarmentFlatIcon } from './GarmentFlatIcon';
 import { packagingTemplate, type PackagingState } from '../../data/packaging';
 import { garmentLabel } from '../../lib/appOverview';
-import type { ProjectListItem } from '../../lib/projectsDb';
+import { STATE_PENDING, type ProjectListItem } from '../../lib/projectsDb';
 import './project-thumb.css';
 
 const ProjectLabelsPreview = lazy(() => import('./ProjectLabelsPreview').then((m) => ({ default: m.ProjectLabelsPreview })));
@@ -25,6 +25,8 @@ export function ProjectThumb({ project }: { project: Item }) {
 }
 
 function ProjectThumbInner({ project }: { project: Item }) {
+  // The design is still on its way (project lists load names first): leave the stage empty, never a default garment.
+  if ((project.state as Record<string, unknown> | null)?.[STATE_PENDING]) return <span className="pt-pending" aria-hidden="true" />;
   if (project.product_id === 'labels') return <Suspense fallback={null}><ProjectLabelsPreview state={project.state} /></Suspense>;
   if (project.flow_type === 'packaging') return <Suspense fallback={null}><ProjectPackagingPreview state={project.state} /></Suspense>;
   return <GarmentThumb project={project} />;

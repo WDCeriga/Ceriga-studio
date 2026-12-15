@@ -31,6 +31,8 @@ const BLEND = new Set(['multiply', 'screen', 'overlay', 'darken', 'lighten', 'co
  */
 async function drawSvgLayers(el: HTMLElement, ratio: number): Promise<HTMLCanvasElement | null> {
   if (el.querySelector('img, canvas, video, iframe, foreignObject')) return null;
+  // Pictures linked from storage can't load inside an SVG drawn as an image: let the general route inline them.
+  if ([...el.querySelectorAll('image')].some((image) => !/^data:/.test(image.getAttribute('href') ?? image.getAttribute('xlink:href') ?? ''))) return null;
   for (const node of [el, ...el.querySelectorAll<HTMLElement>('*:not(svg *)')]) {
     const cs = getComputedStyle(node);
     if (cs.backgroundImage !== 'none' || cs.maskImage !== 'none' || cs.filter !== 'none' || cs.clipPath !== 'none') return null;
