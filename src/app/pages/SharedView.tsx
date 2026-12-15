@@ -37,10 +37,10 @@ export function SharedView() {
       <div className="sv-wrap">
         <div className="sv-top">
           {p.brand ? <span className="sv-brand">{p.brand}</span> : <a href="/" className="sv-logo">CERIGA<i>.</i></a>}
-          <span className="sv-badge">{p.kind === 'drop' ? 'Collection' : 'Design'}</span>
+          <span className="sv-badge">{p.kind === 'drop' ? 'Shared collection' : 'Shared design'}</span>
         </div>
         {single ? (
-          <div className="sv-single"><Piece piece={p.pieces[0]!} index={0} large cta={CTA} /></div>
+          <Single piece={p.pieces[0]!} />
         ) : (
           <>
             <header className="sv-head">
@@ -53,6 +53,36 @@ export function SharedView() {
         {p.terms && <div className="sv-terms">{p.terms}</div>}
         {!single && CTA}
         <div className="sv-foot">Shared with <a href="/">Ceriga</a></div>
+      </div>
+    </div>
+  );
+}
+
+/** One design: a large picture with Front / Back, and its details beside it. */
+function Single({ piece }: { piece: SharePiece }) {
+  const [side, setSide] = useState<'front' | 'back'>('front');
+  const src = side === 'back' && piece.back ? piece.back : piece.image;
+  const rows: [string, ReactNode][] = [];
+  if (piece.fabric) rows.push(['Fabric', piece.fabric]);
+  if (piece.colourways.length) rows.push([piece.colourways.length > 1 ? 'Colourways' : 'Colour', <span className="sv-cw">{piece.colourways.map((c) => <span key={c.name + c.hex}><i style={{ background: c.hex }} />{c.name}</span>)}</span>]);
+  if (piece.sizes) rows.push(['Sizes', piece.sizes]);
+  if (piece.retail) rows.push(['RRP', piece.retail]);
+  return (
+    <div className="sv-one">
+      <div className="sv-gallery">
+        <div className="sv-stage">{src && <img key={side} src={src} alt={`${piece.name}, ${side}`} />}</div>
+        {piece.back && (
+          <div className="sv-views" role="group" aria-label="View">
+            {(['front', 'back'] as const).map((v) => <button key={v} type="button" aria-pressed={side === v} onClick={() => setSide(v)}>{v === 'front' ? 'Front' : 'Back'}</button>)}
+          </div>
+        )}
+      </div>
+      <div className="sv-details">
+        {piece.type && <span className="sv-kicker">{piece.type}</span>}
+        <h1 className="sv-one-name">{piece.name}</h1>
+        {rows.length > 0 && <dl className="sv-specs">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+        {piece.note && <p className="sv-note">{piece.note}</p>}
+        {CTA}
       </div>
     </div>
   );

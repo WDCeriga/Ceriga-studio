@@ -8,13 +8,13 @@ const frames = () => new Promise<void>(resolve => requestAnimationFrame(() => re
  * The garment drawn again from its design at full size, for pages people look at closely (share links).
  * List cards keep a small picture; copying that would look soft. Returns WebP (PNG where WebP isn't supported).
  */
-export async function garmentPictureHd(state: Record<string, unknown>, garmentType: string | null | undefined, max = 1600): Promise<string | null> {
+export async function garmentPictureHd(state: Record<string, unknown>, garmentType: string | null | undefined, max = 1600, view: 'front' | 'back' = 'front'): Promise<string | null> {
   const host = document.createElement('div');
   Object.assign(host.style, { position: 'fixed', left: '0', top: '0', zIndex: '-2147483647', width: '760px', height: '760px', pointerEvents: 'none', background: 'transparent' });
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
-    root.render(<ProjectGarmentPreview state={state} garmentType={garmentType ?? 'tshirt'} view="front" fill={false} className="h-full w-full" />);
+    root.render(<ProjectGarmentPreview state={state} garmentType={garmentType ?? 'tshirt'} view={view} fill={false} className="h-full w-full" />);
     for (let i = 0; i < 100 && !host.querySelector('svg path'); i++) await new Promise(r => setTimeout(r, 50));
     if (!host.querySelector('svg path')) return null;
     // Wait until the drawing stops changing (parts, fabric and artwork arrive over a few frames).
