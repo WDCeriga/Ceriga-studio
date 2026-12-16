@@ -1,3 +1,4 @@
+import {validImportedOutline} from './importedOutline';
 import polygonClipping from 'polygon-clipping';
 import type { ResolvedGarmentLayer } from './garmentSvgCatalog';
 import { constructionRegionsForView, isConstructionInk } from './importedConstructionRegions';
@@ -8,18 +9,6 @@ const cross = (a: ImportedPoint, b: ImportedPoint, c: ImportedPoint) => (b[0] - 
 const bounds = (points: ImportedPoint[]) => [Math.min(...points.map(p => p[0])), Math.min(...points.map(p => p[1])), Math.max(...points.map(p => p[0])), Math.max(...points.map(p => p[1]))];
 const role = (part: ImportedPart) => `${part.id} ${part.name} ${part.structuralRole ?? ''}`;
 
-function validOutline(part: ImportedPart): part is ImportedPart & { outline: ImportedPoint[] } {
-  const points = part.outline;
-  if (!points || points.length < 3 || points.some(p => p.length !== 2 || p.some(n => !Number.isFinite(n) || n < 0 || n > 1))) return false;
-  const transform = part.transform;
-  if (transform && (transform.x !== 0 || transform.y !== 0 || transform.rotation !== 0 || transform.scale !== 1)) return false;
-  for (let i = 0; i < points.length; i++) for (let j = i + 2; j < points.length; j++) {
-    if (i === 0 && j === points.length - 1) continue;
-    const a = points[i], b = points[(i + 1) % points.length], c = points[j], d = points[(j + 1) % points.length];
-    if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) return false;
-  }
-  return true;
-}
 
 function convexHull(points: ImportedPoint[]): ImportedPoint[] {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -52,7 +41,7 @@ function hoodBackingLayer(garment: ImportedGarment, parts: ImportedPart[], hoods
   const crowns = hoods.filter(part => /\bcrown\b/i.test(role(part)));
   // A panelled torso has no single body colour; its hood crown supplies the backing fabric colour.
   const fabric = bodies.length === 1 ? bodies[0] : crowns.length === 1 ? crowns[0] : null;
-  if (!fabric || !validOutline(fabric) || hoods.some(part => !validOutline(part))) return null;
+  if (!fabric || !validImportedOutline(fabric) || hoods.some(part => !validImportedOutline(part))) return null;
   try {
     const hoodBounds = bounds(hoods.flatMap(part => part.outline!));
     const touchesHood = (part: ImportedPart) => {
@@ -60,7 +49,7 @@ function hoodBackingLayer(garment: ImportedGarment, parts: ImportedPart[], hoods
       return !b || b.length !== 4 || b[0] <= hoodBounds[2] && b[2] >= hoodBounds[0] && b[1] <= hoodBounds[3] && b[3] >= hoodBounds[1];
     };
     const closures = parts.filter(part => ['zip', 'placket', 'neckband'].includes(part.semanticType) && touchesHood(part));
-    if (closures.some(part => !validOutline(part))) return null;
+    if (closures.some(part => !validImportedOutline(part))) return null;
     // A real high-neck zipper may complete the aperture; never bridge its gap without observed closure geometry.
     const enclosure = [...hoods, ...closures];
     const hoodFabric = polygonClipping.union([enclosure[0].outline!], ...enclosure.slice(1).map(part => [part.outline!]));
@@ -76,7 +65,7 @@ function hoodBackingLayer(garment: ImportedGarment, parts: ImportedPart[], hoods
       const [x1, y1, x2, y2] = bounds(part.outline);
       return x1 <= right && x2 >= left && y1 <= bottom && y2 >= top;
     });
-    if (occluders.some(part => !validOutline(part))) return null;
+    if (occluders.some(part => !validImportedOutline(part))) return null;
     const visible = polygonClipping.difference([aperture], hoodFabric, ...occluders.map(part => [part.outline!]));
     return backingLayer(garment, parts, fabric, visible, colors, true);
   } catch {
@@ -139,7 +128,7 @@ export function importedNeckBackingLayer(garment: ImportedGarment, view: Importe
   if (parts.some(part => /inner.*neck|neck.*interior/i.test(role(part)))) return null;
   const bodies = parts.filter(part => part.semanticType === 'body');
   const bands = parts.filter(part => part.semanticType === 'neckband' && !/rear|back/i.test(role(part)));
-  if (bodies.length !== 1 || bands.length !== 1 || !validOutline(bodies[0]) || !validOutline(bands[0])) return null;
+  if (bodies.length !== 1 || bands.length !== 1 || !validImportedOutline(bodies[0]) || !validImportedOutline(bands[0])) return null;
   const body = bodies[0], band = bands[0];
   const [left, top, right, bottom] = bounds(band.outline!);
   const [bodyLeft, bodyTop, bodyRight, bodyBottom] = bounds(body.outline!);
@@ -159,7 +148,7 @@ export function importedNeckBackingLayer(garment: ImportedGarment, view: Importe
       return x1 <= openingBounds[2] && x2 >= openingBounds[0] && y1 <= openingBounds[3] && y2 >= openingBounds[1];
     };
     const occluders = parts.filter(part => part !== band && overlaps(part));
-    if (occluders.some(part => !validOutline(part))) return null;
+    if (occluders.some(part => !validImportedOutline(part))) return null;
     // In particular retain the rear binding and subtract the Henley placket, including its button holes.
     const visible = polygonClipping.difference(openings, ...occluders.map(part => [part.outline!]))
       .filter(polygon => bounds(polygon[0])[3] > top + height * .5);
