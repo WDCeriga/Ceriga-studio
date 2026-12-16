@@ -1,15 +1,23 @@
 import {useLayoutEffect} from 'react';
 import type {DesignElement} from '../PrintStudioEditor';
+import {lighterInteriorColour} from '../../../data/interiorColour';
 
 /** Use the very same editable tear contours to remove front fabric and overprinted ink.
  * Registration is measured in the garment camera, so zoom/pan cannot detach a hole. */
-/** Fallback when a garment has no inside-neck fabric: its inside colour. */
-function insideColour(color:string|null){
- const hex=color?.match(/^#([a-f\d]{6}|[a-f\d]{3})$/i)?.[1];
- const full=hex?(hex.length===3?hex.split('').map(c=>c+c).join(''):hex):null;
- const rgb=full?[0,2,4].map(i=>parseInt(full.slice(i,i+2),16)):color?.match(/[\d.]+/g)?.slice(0,3).map(Number);
- if(!rgb||rgb.length!==3||!rgb.every(Number.isFinite))return '#2b2b2b';
- return `rgb(${rgb.map(c=>Math.round(c)).join(',')})`;
+/** The paint of the garment's inside, for every garment type. */
+function insidePaint(camera:HTMLElement){
+ const layers=[...camera.querySelectorAll<HTMLElement>('[data-layer-id]')];
+ const inner=layers.find(layer=>layer.getAttribute('data-layer-id')==='innerBackNeck')
+  ??layers.find(layer=>/(inner|inside|interior|lining|backing)/i.test(layer.getAttribute('data-layer-id')??''));
+ const fabric=inner?.querySelector<SVGElement>('[data-fabric-base]')??inner?.querySelector<SVGElement>('path[fill]:not([fill="none"]):not([fill="white"]):not([fill="#fff"]):not([fill="#ffffff"])');
+ const paint=fabric?.getAttribute('fill')??'';
+ if(/^url\(#[^)]+\)$/.test(paint)||/^#[\da-f]{3,8}$/i.test(paint)||/^rgb/i.test(paint))return paint;
+ const body=camera.getAttribute('data-garment-interior-color')??'';
+ return lighterInteriorColour(/^#[\da-f]{3}([\da-f]{3})?$/i.test(body)?body:toHex(body)??'#414141');
+}
+function toHex(color:string){
+ const rgb=color.match(/[\d.]+/g)?.slice(0,3).map(Number);
+ return rgb?.length===3&&rgb.every(Number.isFinite)?'#'+rgb.map(c=>Math.round(c).toString(16).padStart(2,'0')).join(''):undefined;
 }
 export function GarmentWearCutouts({host,side,enabled}:{host:HTMLElement|null;elements:DesignElement[];side:string;enabled:boolean}){
  useLayoutEffect(()=>{
@@ -33,11 +41,10 @@ export function GarmentWearCutouts({host,side,enabled}:{host:HTMLElement|null;el
    const sx=outer.width/Math.max(1,parent.offsetWidth)||1,sy=outer.height/Math.max(1,parent.offsetHeight)||1;
    const frame=`position:absolute;pointer-events:none;margin:0;left:${(box.left-outer.left)/sx}px;top:${(box.top-outer.top)/sy}px;width:${box.width/sx}px;height:${box.height/sy}px`;
    if(lastFrame!==frame){backing.style.cssText=frame;lastFrame=frame;}
-   // Holes show the garment's inside exactly as the neck opening does: the inside-neck fabric, knit texture included.
-   // Inline SVGs share one document, so its fabric pattern can be referenced directly.
-   const neckFabric=camera.querySelector<SVGElement>('[data-layer-id="innerBackNeck"] [data-fabric-base]');
-   const neckPaint=neckFabric?.getAttribute('fill')??'';
-   const inside=/^url\(#[^)]+\)$/.test(neckPaint)||/^#[\da-f]{3,8}$/i.test(neckPaint)?neckPaint:insideColour(camera.getAttribute('data-garment-interior-color'));
+   // Holes show the garment's inside, as its neck or hood opening does: the inside fabric layer when the garment has one
+   // (knit texture included; inline SVGs share one document, so its pattern can be referenced directly), otherwise the
+   // standard inside colour, a lighter version of the garment colour.
+   const inside=insidePaint(camera);
    const markup=`<svg viewBox="0 0 2048 2048" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"><g fill="${inside}">${shapes}</g></svg>`;
    if(lastMarkup!==markup){backing.innerHTML=markup;lastMarkup=markup;}
   };
