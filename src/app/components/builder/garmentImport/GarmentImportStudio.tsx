@@ -1,3 +1,6 @@
+import {getProject} from '../../../lib/projectsDb';
+import {getLocalProject} from '../../../lib/localProjects';
+import type {DesignSpecImage} from '../../../lib/designSpec';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ILLUSTRATOR_ACCEPT, illustratorToImage, isIllustratorFile } from '../../../lib/illustrator';
 import { ArrowRight, Check, Download, ImagePlus, PenLine, RotateCcw, ScanLine, Sparkles, Upload, Wand2, X } from 'lucide-react';
@@ -20,6 +23,8 @@ export type AcceptedImport = { prints: FoundPrint[]; colour?: string; printViews
 
 type ImportFlow = {
   enabled: boolean;
+  references: DesignSpecImage[];
+  useReference: (image:DesignSpecImage)=>void;
   mode: ImportMode;
   prints: FoundPrint[];
   findingPrints: boolean;
@@ -78,6 +83,9 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   onAccept: (value: ImportedGarment, extras: AcceptedImport) => void;
   children: ReactNode;
 }) {
+  const [references,setReferences]=useState<DesignSpecImage[]>([]);
+  useEffect(()=>{const projectId=new URLSearchParams(location.search).get('fromDesignProject');if(!enabled||mode!=='design'||!projectId)return;let live=true;(projectId.startsWith('local-')?getLocalProject<{designSpec?:{images:DesignSpecImage[]}}>(projectId):getProject(projectId)).then(p=>{if(live)setReferences(((p?.state as {designSpec?:{images:DesignSpecImage[]}})?.designSpec?.images||[]).filter(i=>i.view!=='detail'))}).catch(()=>{if(live)setReferenceError('Saved designs could not be opened. You can upload the originals below.')});return()=>{live=false}},[enabled,mode]);
+  const [referenceError,setReferenceError]=useState('');
   const [preview, setPreview] = useState('');
   const [prints, setPrints] = useState<FoundPrint[]>([]);
   const [findingPrints, setFindingPrints] = useState(0);
@@ -125,9 +133,11 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   const showPreview = (file: File) => setPreview(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(file); });
   const stage: Stage = flow.busy ? 'reading' : value && hasView(value, 'front') || value && hasView(value, 'back') ? 'check' : 'upload';
   const context = useMemo<ImportFlow>(() => ({
-    enabled, mode, prints, findingPrints: findingPrints > 0,
+    enabled, mode, references,
+    useReference: image=>{void fetch(image.src).then(r=>r.blob()).then(blob=>{const file=new File([blob],image.name,{type:blob.type});if(image.view==='front')context.choose(file);else context.chooseView(file,'back')}).catch(()=>setReferenceError('This saved image could not be opened. Please upload it below.'))},
+    prints, findingPrints: findingPrints > 0,
     togglePrint: (side, id) => setPrints(previous => previous.map(print => print.view === side && print.id === id ? { ...print, keep: !print.keep } : print)),
-    stage, value, view, onView, selectedId, onSelect, preview, progress: flow.progress, error: flow.error||printError, imageType, setImageType,
+    stage, value, view, onView, selectedId, onSelect, preview, progress: flow.progress, error: flow.error||printError||referenceError, imageType, setImageType,
     choose: file => void readable(file).then(file => {if(!file)return;printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++; showPreview(file); setPrints([]); setFabricColour({}); findPrints(file, 'front'); void flow.upload({ file, frontType: imageType }); }),
     chooseView: (file, side) => void readable(file).then(file => {if(!file)return; showPreview(file); onView(side); findPrints(file, side); void flow.upload({ file, appendView: side, frontType: imageType }); }),
     drawBack: () => { setPreview(''); onView('back'); flow.drawBack(); },
@@ -144,7 +154,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
       printViews.current.clear();
     },
     fixing, setFixing, onChange,
-  }), [enabled, mode, prints, fabricColour, findingPrints, printError, stage, value, view, onView, selectedId, onSelect, preview, flow, imageType, fixing, onChange, onReplace, onAccept]);
+  }), [enabled, mode, references, referenceError, prints, fabricColour, findingPrints, printError, stage, value, view, onView, selectedId, onSelect, preview, flow, imageType, fixing, onChange, onReplace, onAccept]);
   return <ImportFlowContext.Provider value={context}>{children}</ImportFlowContext.Provider>;
 }
 
@@ -164,7 +174,7 @@ export function GarmentImportCanvas({ children }: { children: ReactNode }) {
   const flow = useImportFlow()!;
   const drop = useDrop(flow.choose);
   if (flow.stage === 'upload') return <div className="gi-canvas" data-illustrator="flat" {...drop.handlers}>
-    <label className="gi-drop" data-over={drop.over || undefined}>
+    <SavedDesignReferences/><label className="gi-drop" data-over={drop.over || undefined}>
       <span className="gi-drop-art" aria-hidden="true"><GarmentGlyph/></span>
       <strong>{flow.mode === 'design' ? 'Drop your design here' : 'Drop a garment here'}</strong>
       <small>{flow.mode === 'design' ? 'Mockup, flat or photo · PNG, JPG, WebP, Illustrator' : 'Photo or flat drawing · PNG, JPG, WebP, Illustrator'}</small>
@@ -201,7 +211,7 @@ function MissingView() {
   const side = flow.view;
   const drop = useDrop(file => flow.chooseView(file, side));
   return <div className="gi-canvas" data-illustrator="flat" {...drop.handlers}>
-    <label className="gi-drop gi-drop-small" data-over={drop.over || undefined}>
+    <SavedDesignReferences side={side}/><label className="gi-drop gi-drop-small" data-over={drop.over || undefined}>
       <span className="gi-drop-art" aria-hidden="true"><GarmentGlyph back={side === 'back'}/></span>
       <strong>Add the {side}</strong>
       <small>Drop a {side} photo or drawing</small>
@@ -303,7 +313,7 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
     </> : <p className="gi-tip">No {flow.view} yet. Add one on the canvas{flow.view === 'back' ? ', or skip it' : ''}.</p>}
     <footer className="gi-footer">
       <button type="button" className="gi-secondary" onClick={flow.restart}><RotateCcw size={14} aria-hidden="true"/>Start again</button>
-      <button type="button" className="gi-primary" disabled={!ready||flow.findingPrints} onClick={flow.accept}>{flow.findingPrints?'Finishing print extraction...':flow.mode === 'design' ? 'Start tech pack' : 'Use this garment'}<ArrowRight size={16} aria-hidden="true"/></button>
+      <button type="button" className="gi-primary" disabled={!ready||flow.findingPrints} onClick={flow.accept}>{flow.findingPrints?'Finishing print extraction...':flow.mode === 'design' ? 'Open editable mockup' : 'Use this garment'}<ArrowRight size={16} aria-hidden="true"/></button>
     </footer>
   </>;
 }
@@ -336,3 +346,5 @@ function GarmentGlyph({ back = false }: { back?: boolean }) {
     <path d="M17 49h30" opacity=".35" strokeDasharray="2 3"/>
   </svg>;
 }
+
+function SavedDesignReferences({side='front'}:{side?:View}){const flow=useImportFlow();const image=flow?.references.find(i=>i.view===side);if(!image||!flow)return null;return <div style={{display:'grid',justifyItems:'center',gap:12,padding:24}}><img src={image.src} alt={'Saved '+side+' design'} style={{height:140,maxWidth:220,objectFit:'contain'}}/><button type="button" className="gi-primary" onClick={()=>flow.useReference(image)}>Use saved {side} design<ArrowRight size={14}/></button><small>Your tech pack remains separate. Conversion starts when you choose this image.</small></div>}

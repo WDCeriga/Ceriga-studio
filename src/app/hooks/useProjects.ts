@@ -1,3 +1,4 @@
+import {designSpecProgress,type DesignSpec} from '../lib/designSpec';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
@@ -17,7 +18,7 @@ function fromLocal(p: LocalProject): ProjectListItem {
     name: p.name || 'Untitled project',
     garment_type: p.flow_type === 'packaging' ? 'packaging' : p.product_id === 'labels' ? 'labels' : typeof state.garmentType === 'string' ? state.garmentType : 'tshirt',
     flow_type: p.flow_type ?? 'techpack',
-    progress: Math.round(Math.min(100, Math.max(0, (p.current_step / builderSteps.length) * 100))),
+    progress: p.product_id==='design-techpack'&&state.designSpec?designSpecProgress(state.designSpec as DesignSpec):Math.round(Math.min(100, Math.max(0, (p.current_step / builderSteps.length) * 100))),
     current_step: p.current_step,
     state,
     updated_at: at,

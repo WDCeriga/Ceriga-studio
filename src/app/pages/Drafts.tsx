@@ -38,7 +38,7 @@ function readKind(value: string | null): Kind {
   return 'all';
 }
 
-const kindOf = (p: ProjectListItem) => KIND_OF[projectSource(p)] ?? 'garment';
+const kindOf = (p: ProjectListItem) => p.product_id==='design-techpack'?'techpack':KIND_OF[projectSource(p)] ?? 'garment';
 const finished = (p: ProjectListItem) => p.progress >= 100;
 
 /** Projects: everything you've started, in one place, easy to find and pick up again. */

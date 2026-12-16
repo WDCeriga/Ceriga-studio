@@ -40,6 +40,7 @@ function ProjectThumbInner({ project, onPicture }: { project: Item; onPicture?: 
     const kept = project.id && project.updated_at ? savedPicture(`${project.id}:${project.updated_at}:front`) : null;
     return kept ? <span className="pt-snap"><img src={kept} alt="" draggable={false} decoding="async" /></span> : <span className="pt-pending" aria-hidden="true" />;
   }
+  if (project.product_id === 'design-techpack') { const image=(project.state as {designSpec?:{images?:{src:string;view:string}[]}})?.designSpec?.images?.find(i=>i.view==='front'); return image?<span className="pt-snap"><img src={image.src} alt="Original design" draggable={false}/></span>:<span className="pt-pending"/>; }
   if (project.product_id === 'labels') return <Suspense fallback={null}><ProjectLabelsPreview state={project.state} /></Suspense>;
   if (project.flow_type === 'packaging') return <Suspense fallback={null}><ProjectPackagingPreview state={project.state} /></Suspense>;
   return <GarmentThumb project={project} onPicture={onPicture} />;
@@ -179,6 +180,7 @@ function GarmentThumb({ project, onPicture }: { project: Item; onPicture?: () =>
 
 /** "T-shirt", or for packaging the packaging style ("Kraft paper mailer"). */
 export function projectTypeLabel(project: Item) {
+  if (project.product_id === 'design-techpack') { const image=(project.state as {designSpec?:{images?:{src:string;view:string}[]}})?.designSpec?.images?.find(i=>i.view==='front'); return image?<span className="pt-snap"><img src={image.src} alt="Original design" draggable={false}/></span>:<span className="pt-pending"/>; }
   if (project.product_id === 'labels') {
     const n = ((project.state as { garmentLabels?: unknown[] } | null)?.garmentLabels ?? []).length;
     return n === 1 ? '1 label' : `${n} labels`;

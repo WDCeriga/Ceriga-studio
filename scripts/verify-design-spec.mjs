@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+await build({entryPoints:['src/app/lib/designSpec.ts','src/app/lib/projectFlow.ts','src/app/lib/designSpecIntake.ts'],outdir:'node_modules/.cache/design-spec',bundle:true,format:'esm',platform:'node',logLevel:'silent'});
+const {newDesignSpec,applyDesignSpecAnalysis,designSpecIssues}=await import('../node_modules/.cache/design-spec/designSpec.js');
+const {builderPath}=await import('../node_modules/.cache/design-spec/projectFlow.js');
+const doc=newDesignSpec('Customer design');doc.images=[{id:'front',view:'front',name:'front.png',src:'data:image/png;base64,ORIGINAL',width:800,height:1000}];
+doc.fields.colours={value:'Customer blue',origin:'user',reviewed:false};
+const analysis={version:1,mode:'ai',summary:'Details',pageCount:1,styles:[{id:'style-1',name:'Tee',garment:'tshirt',findings:[{id:'colours',status:'found',value:'Red',question:'',evidence:[{page:1,quote:'red'}]},{id:'measurements',status:'found',value:'Chest 54 cm',question:'',evidence:[{page:1,quote:'Estimated 54 cm'}]},{id:'materials',status:'found',value:'Cotton jersey, 240 GSM',question:'',evidence:[{page:1,quote:'Cotton jersey, 240 GSM'}]}]}]};
+const next=applyDesignSpecAnalysis(doc,analysis);assert.equal(next.fields.colours.value,'Customer blue');assert.equal(next.fields.measurements.value,'');assert.equal(next.fields.materials.value,'Cotton jersey, 240 GSM');assert.equal(next.fields.materials.reviewed,false);assert.equal(next.images[0].src,doc.images[0].src);assert.equal(next.measurements.length,0);assert.ok(!designSpecIssues(next).some(s=>s.startsWith('Labels')||s.startsWith('Packaging')));assert.equal(builderPath('design-techpack','techpack','local-1'),'/studio/design-tech-pack?projectId=local-1');
+const confirmed={...next,fields:{...next.fields,materials:{value:'My fabric',origin:'user',reviewed:true}}};assert.equal(applyDesignSpecAnalysis(confirmed,analysis).fields.materials.value,'My fabric');console.log('Design tech pack: originals preserved; observations unconfirmed; customer edits protected; optional requirements and reopening passed.');
+
+const {designSpecIntakeDraft}=await import('../node_modules/.cache/design-spec/designSpecIntake.js');const intake=designSpecIntakeDraft(confirmed,'design.pdf');assert.equal(intake.analysis,null);assert.equal(intake.remote,false);assert.equal(intake.answers['style-1.materials'].text,'My fabric');assert.equal(intake.answers['style-1.labels'].choice,'not_applicable');assert.ok(!intake.answers['style-1.measurements']);console.log('Quote handoff preserves confirmed customer answers, requires the real final check, and does not invent an AI analysis.');
+
+const fabricated=structuredClone(analysis);fabricated.styles[0].findings[2].value='Cotton jersey, 350 GSM';assert.equal(applyDesignSpecAnalysis(doc,fabricated).fields.materials.value,'');console.log('Unsupported numeric specifications are rejected even when the analysis labels them found.');

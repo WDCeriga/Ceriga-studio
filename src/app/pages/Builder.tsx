@@ -1,3 +1,4 @@
+import {Navigate} from 'react-router';
 import {editFabricFade,type FabricFadeEdit} from '../data/fabricFadeEdit';
 import {garmentPreviewBounds,garmentPreviewLayerBounds} from '../components/builder/garmentPreviewBounds';
 import {DesignTechPackExportDialog} from '../components/builder/garmentImport/DesignTechPackExportDialog';
@@ -733,7 +734,7 @@ function dropUnsaved(id: string | null | undefined) {
   try { localStorage.removeItem(unsavedKey(id)); } catch { /* storage unavailable */ }
 }
 
-export function Builder() { return <PrintsStudioProvider><BuilderContent/></PrintsStudioProvider>; }
+export function Builder() { const [params]=useSearchParams(); if(params.get('import')==='design'&&!params.get('projectId')&&params.get('workflow')!=='editable')return <Navigate replace to={'/studio/design-tech-pack?name='+encodeURIComponent(params.get('name')||'Untitled design')}/>; return <PrintsStudioProvider><BuilderContent/></PrintsStudioProvider>; }
 function BuilderContent() {
   const artworkTools=usePrintsStudio();
   const [hemWearRequest,setHemWearRequest]=useState(0);

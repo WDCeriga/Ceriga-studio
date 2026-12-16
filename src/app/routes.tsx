@@ -257,6 +257,7 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
       };
     },
   },
+  { path: "/studio/design-tech-pack", lazy: async () => { const {DesignTechPack}=await import("./pages/DesignTechPack"); return {element:<DesignTechPack/>}; } },
   {
     path: "/studio/tech-pack",
     // A focused full-screen flow, like the Builder.

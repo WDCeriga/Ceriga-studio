@@ -7,7 +7,9 @@ export function builderPath(
   projectId?: string,
 ): string {
   let path: string;
-  if (productId === 'labels') {
+  if (productId === 'design-techpack') {
+    path = '/studio/design-tech-pack';
+  } else if (productId === 'labels') {
     path = '/labels';
   } else if (flow === 'packaging') {
     path = '/packaging';
