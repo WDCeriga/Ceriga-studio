@@ -106,7 +106,22 @@ function Art({ src, alt = '', className = 'bk-img' }: { src?: string; alt?: stri
   return src ? <img className={className} src={src} alt={alt} draggable={false} /> : <span className="bk-img-missing">Not in your library</span>;
 }
 
+/** The Builder's own t-shirt in the brand colour (drawn sharp once per colour); a simple flat shows while it draws. */
 function Tee({ fill, children }: { fill: string; children: ReactNode }) {
+  const [picture, setPicture] = useState<{ hex: string; src: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('../lib/plainGarment').then(({ plainGarmentPicture }) => plainGarmentPicture('ts-001', fill)).then((src) => { if (live && src) setPicture({ hex: fill, src }); });
+    return () => { live = false; };
+  }, [fill]);
+  if (picture?.hex === fill) {
+    return (
+      <span className="bk-tee" data-real="">
+        <img src={picture.src} alt="" draggable={false} />
+        <span className="bk-tee-print">{children}</span>
+      </span>
+    );
+  }
   return (
     <span className="bk-tee">
       <svg viewBox="0 0 120 120" aria-hidden="true"><g stroke="rgba(0,0,0,.16)" strokeWidth=".8" strokeLinejoin="round"><path d="M47 14 Q60 19 73 14 L92 20 L112 42 L101 53 L90 43 L90 104 Q60 107 30 104 L30 43 L19 53 L8 42 L28 20 Z" fill={fill} /><path d="M47 14 Q60 31 73 14 Q60 19 47 14 Z" fill={fill} /><path d="M50 15.5 Q60 27 70 15.5 M30 43 Q31 32 28 20 M90 43 Q89 32 92 20" fill="none" /></g></svg>
