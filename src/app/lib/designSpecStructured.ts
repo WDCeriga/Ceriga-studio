@@ -4,7 +4,7 @@ export const emptySpecDetails=():SpecDetails=>({colours:[],fabrics:[],constructi
 export function specDetails(doc:DesignSpec):SpecDetails{return {...emptySpecDetails(),...doc.details}}
 export const measurementCode=(index:number)=>index<26?String.fromCharCode(65+index):String(index+1);
 export function validSpecPoint(point:SpecPoint){return Number.isFinite(point.x)&&Number.isFinite(point.y)&&point.x>=0&&point.x<=1&&point.y>=0&&point.y<=1}
-export function measurementCaption(doc:DesignSpec,row:SpecMeasurement,index:number){const value=doc.baseSize?row.values[doc.baseSize]:'';return measurementCode(index)+(row.label?' · '+row.label:'')+(value?' · '+value+' '+doc.unit:'')}
+export function measurementCaption(doc:DesignSpec,row:SpecMeasurement,index:number){const value=doc.baseSize?row.values[doc.baseSize]:row.sampleValue;return measurementCode(index)+(row.label?' · '+row.label:'')+(value?' · '+value+' '+doc.unit:'')}
 export function designSpecSectionText(doc:DesignSpec,id:RequirementId){const d=specDetails(doc);let lines:string[]=[];
  if(id==='drawings')lines=doc.images.map(i=>i.view[0].toUpperCase()+i.view.slice(1)+' view: '+i.name);
  if(id==='measurements'&&doc.measurements.length)lines=[doc.measurements.length+' points of measure',doc.baseSize?'Base size: '+doc.baseSize:'Base size to confirm','Size range: '+doc.sizes.filter(Boolean).join(', '),'Unit: '+doc.unit];
@@ -28,7 +28,7 @@ export function observedSpecDetails(doc:DesignSpec,id:RequirementId,value:string
 
 export function convertSpecUnits(doc:DesignSpec,next:'cm'|'in'):Partial<DesignSpec>{
  if(next===doc.unit)return{};const factor=next==='in'?1/2.54:2.54;const convert=(v:string)=>v.trim()&&Number.isFinite(Number(v))?String(Math.round(Number(v)*factor*100)/100):v;
- return{unit:next,measurements:doc.measurements.map(row=>{if(row.unitSnapshot?.unit===next)return{...row,values:{...row.unitSnapshot.values},tolerance:row.unitSnapshot.tolerance,unitSnapshot:undefined};return{...row,unitSnapshot:{unit:doc.unit,values:{...row.values},tolerance:row.tolerance},values:Object.fromEntries(Object.entries(row.values).map(([k,v])=>[k,convert(v)])),tolerance:convert(row.tolerance)}})};
+ return{unit:next,measurements:doc.measurements.map(row=>{if(row.unitSnapshot?.unit===next)return{...row,values:{...row.unitSnapshot.values},tolerance:row.unitSnapshot.tolerance,sampleValue:row.unitSnapshot.sampleValue,unitSnapshot:undefined};return{...row,unitSnapshot:{unit:doc.unit,values:{...row.values},tolerance:row.tolerance,sampleValue:row.sampleValue},sampleValue:convert(row.sampleValue||''),values:Object.fromEntries(Object.entries(row.values).map(([k,v])=>[k,convert(v)])),tolerance:convert(row.tolerance)}})};
 }
 
 export function structuredSpecIssues(doc:DesignSpec){const d=specDetails(doc),issues:string[]=[];if(d.colours.some(c=>c.hex&&!/^#[0-9a-f]{6}$/i.test(c.hex)))issues.push('Check the colour hex values');if(d.fabrics.some(f=>f.gsm&&(!Number.isFinite(Number(f.gsm))||Number(f.gsm)<=0||Number(f.gsm)>2000)))issues.push('Check the fabric weights');if(d.quantities.Total?.trim()&&Number(d.quantities.Total)<=0)issues.push('Enter a positive target quantity');const quantities=doc.sizes.map(s=>d.quantities['Size '+s]).filter(v=>v?.trim());if([d.quantities.Total,...quantities].some(v=>v?.trim()&&(!Number.isInteger(Number(v))||Number(v)<0)))issues.push('Quantities must be whole numbers');if(d.quantities.Total&&quantities.length&&Number(d.quantities.Total)!==quantities.reduce((sum,v)=>sum+Number(v||0),0))issues.push('Size quantities do not match the target total');return issues}
@@ -36,3 +36,6 @@ export function structuredSpecIssues(doc:DesignSpec){const d=specDetails(doc),is
 export function garmentTypeName(value:string){const names:Record<string,string>={tshirt:'T-shirt',hoodie:'Hoodie',trousers:'Trousers',tanktop:'Tank top',other:''};return Object.hasOwn(names,value)?names[value]:value.trim()}
 /** Family is only an internal compatibility tag; the customer's garment name is unrestricted. */
 export function designGarmentFamily(name:string):DesignSpec['garment']{const n=name.toLowerCase();if(/hoodie|hooded (sweatshirt|top)/.test(n))return'hoodie';if(/tank|singlet|camisole/.test(n))return'tanktop';if(/trouser|pants|joggers?|shorts/.test(n))return'trousers';if(/t-?shirt|\btee\b/.test(n))return'tshirt';return'other'}
+
+/** Values can be entered before sizing is decided; adopting a base never overwrites an existing value. */
+export function setSpecBaseSize(doc:DesignSpec,baseSize:string):Partial<DesignSpec>{return{baseSize,measurements:doc.measurements.map(row=>{if(!baseSize||!row.sampleValue?.trim()||row.values[baseSize]?.trim())return row;return{...row,values:{...row.values,[baseSize]:row.sampleValue},sampleValue:undefined,unitSnapshot:undefined}})}}
