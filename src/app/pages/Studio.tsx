@@ -4,10 +4,12 @@ import type { ReactNode } from 'react';
 import { GarmentFlatIcon } from '../components/studio/GarmentFlatIcon';
 import { BASES } from '../components/create/GarmentBases';
 import { getProductById } from '../data/products';
-import checkAnorak from '../assets/home/check-anorak.webp';
 import stripeFleece from '../assets/home/stripe-fleece.webp';
-import hoodieGreen from '../assets/home/hoodie-green.webp';
 import yellowJogger from '../assets/home/yellow-jogger.webp';
+import coffeePhoto from '../assets/home/hoodie-coffee-photo.webp';
+import coffeeMockup from '../assets/home/hoodie-coffee-mockup.webp';
+import sandPhoto from '../assets/home/hoodie-sand-photo.webp';
+import sandMockup from '../assets/home/hoodie-sand-mockup.webp';
 import '../../styles/create.css';
 
 
@@ -32,6 +34,26 @@ const DesignArt = (
     <img src={stripeFleece} alt="" className="cr-art-photo" style={{ height: 92 }} />
     <svg width="22" height="10" viewBox="0 0 30 12" aria-hidden="true"><path d="M1 6h24M20 1l5 5-5 5" fill="none" stroke="#1f1f1d" strokeWidth="1.4" /></svg>
     <span className="cr-art-svg cr-art-sketch tp-mini" aria-hidden="true"><span className="tp-mini-h"><b>CERIGA<em>.</em></b><i>Tech pack</i></span><span className="tp-mini-art"><GarmentFlatIcon type="Hoodie" /></span><span className="tp-mini-rows"><i /><i /><i /></span></span>
+  </span>
+);
+
+const Arrow = <svg width="22" height="10" viewBox="0 0 30 12" aria-hidden="true"><path d="M1 6h24M20 1l5 5-5 5" fill="none" stroke="#1f1f1d" strokeWidth="1.4" /></svg>;
+
+/** A real photo becoming an editable mockup of the same hoodie. */
+const PhotoToMockupArt = (
+  <span className="cr-art-pair cr-art-turn">
+    <img src={coffeePhoto} alt="" className="cr-art-photo" data-kind="photo" />
+    {Arrow}
+    <img src={coffeeMockup} alt="" className="cr-art-photo" data-kind="mockup" />
+  </span>
+);
+
+/** A mockup becoming a photo of the real hoodie. */
+const MockupToRealArt = (
+  <span className="cr-art-pair cr-art-turn">
+    <img src={sandMockup} alt="" className="cr-art-photo" data-kind="mockup" />
+    {Arrow}
+    <img src={sandPhoto} alt="" className="cr-art-photo" data-kind="photo" />
   </span>
 );
 
@@ -75,8 +97,8 @@ type Card = { to: string; filter: Filter; title: string; text: string; action: s
 const FROM_WHAT_YOU_HAVE: Card[] = [
   { to: '/studio/tech-pack', filter: 'techpacks', title: 'Upload a tech pack', text: 'We check every part and ask only for what is missing.', action: 'Upload', art: PackArt, tone: 'dark', bg: 'var(--cr-forest)', phone: true },
   { to: '/create/new/design', filter: 'designs', title: 'From a design', text: 'Already have a design? Upload it and get a tech pack you can edit.', action: 'Upload', art: DesignArt, bg: 'var(--cx-tile-sand)', phone: true },
-  { to: '/create/new/photo', filter: 'designs', title: 'Photo to mockup', text: 'Turn a photo of a garment into a mockup you can edit.', action: 'Upload', art: <img src={checkAnorak} alt="" className="cr-art-photo" />, bg: 'var(--cx-tile-cloud)' },
-  { to: '/create/real-view', filter: 'designs', title: 'Mockup to Real view', text: 'Turn a mockup you have, or one you made here, into a photo of the real garment.', action: 'Upload', art: <img src={hoodieGreen} alt="" className="cr-art-photo" />, bg: 'var(--cx-tile-putty)' },
+  { to: '/create/new/photo', filter: 'designs', title: 'Photo to mockup', text: 'Turn a photo of a garment into a mockup you can edit.', action: 'Upload', art: PhotoToMockupArt, bg: 'var(--cx-tile-cloud)' },
+  { to: '/create/real-view', filter: 'designs', title: 'Mockup to Real view', text: 'Turn a mockup you have, or one you made here, into a photo of the real garment.', action: 'Upload', art: MockupToRealArt, bg: 'var(--cx-tile-putty)' },
 ];
 
 const BRAND: Card[] = [

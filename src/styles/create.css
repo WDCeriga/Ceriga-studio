@@ -237,3 +237,8 @@ legend.np-label { margin-bottom: 10px; } /* legends ignore the fieldset's flex g
 .tp-mini-rows { display: flex; flex-direction: column; gap: 2.5px; }
 .tp-mini-rows i { display: block; height: 2px; border-radius: 1px; background: #e7e6e1; }
 .tp-mini-rows i:nth-child(1) { width: 80%; } .tp-mini-rows i:nth-child(2) { width: 64%; } .tp-mini-rows i:nth-child(3) { width: 72%; }
+
+/* Photo <-> mockup cards: the same hoodie before and after. Photos are wider than mockups, so heights differ to match. */
+.cr-card-art .cr-art-turn { gap: 8px; }
+.cr-card-art .cr-art-turn img[data-kind="photo"] { height: 84px !important; }
+.cr-card-art .cr-art-turn img[data-kind="mockup"] { height: 96px !important; }
