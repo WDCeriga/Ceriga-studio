@@ -157,7 +157,7 @@ function removeSpecks(px: Uint8ClampedArray, width: number, height: number) {
 }
 
 /** `onFabric` gets the garment's main fabric colour as hex, even when no print is found. */
-export async function extractPrints(source: string | Blob, options: { maxPrints?: number; onFabric?: (hex: string) => void } = {}): Promise<ExtractedPrint[]> {
+export async function extractPrints(source: string | Blob, options: { maxPrints?: number; onFabric?: (hex: string) => void; preserveSmallDetails?:boolean } = {}): Promise<ExtractedPrint[]> {
   const image = await loadImage(source);
   const fullWidth = image.naturalWidth, fullHeight = image.naturalHeight;
   if (!fullWidth || !fullHeight) return [];
@@ -240,7 +240,8 @@ export async function extractPrints(source: string | Blob, options: { maxPrints?
       const i = (y * cropWidth + x) * 4;
       // Outside the print's own blob, or off the garment, is never part of the print.
       const sx = Math.min(width - 1, Math.floor((x0 + x) * scale)), sy = Math.min(height - 1, Math.floor((y0 + y) * scale));
-      const inBlob = keep[sy * width + sx] || solid[sy * width + sx];
+      const foreign=options.preserveSmallDetails&&blobs.some(other=>other!==blob&&sx>=other.x0&&sx<=other.x1&&sy>=other.y0&&sy<=other.y1&&(sx<blob.x0-1||sx>blob.x1+1||sy<blob.y0-1||sy>blob.y1+1));
+      const inBlob = !foreign&&(keep[sy * width + sx] || solid[sy * width + sx]);
       const d = nearestFabric(px[i], px[i + 1], px[i + 2], fabric);
       const alpha = !inBlob || !garmentRaw[sy * width + sx] ? 0 : Math.max(0, Math.min(1, (d - THRESHOLD * .55) / (THRESHOLD * .45)));
       px[i + 3] = Math.round(px[i + 3] * alpha);
@@ -253,7 +254,7 @@ export async function extractPrints(source: string | Blob, options: { maxPrints?
       if (px[i + 3] > 24) { if (x < ax0) ax0 = x; if (x > ax1) ax1 = x; if (y < ay0) ay0 = y; if (y > ay1) ay1 = y; }
     }
     if (ax1 < ax0 || ay1 < ay0) continue;
-    removeSpecks(px, cropWidth, cropHeight);
+    if(!options.preserveSmallDetails)removeSpecks(px, cropWidth, cropHeight);
     crop.context.putImageData(pixels, 0, 0);
     const outWidth = ax1 - ax0 + 1, outHeight = ay1 - ay0 + 1;
     const out = canvasOf(outWidth, outHeight);

@@ -130,6 +130,7 @@ export interface ImportedPart extends ImportedRegion {
   stitchSvg: string;
   area: number;
   color: string;
+  sourceColor?: string;
   parentGarment: string;
   layerOrder: number;
   view: 'front' | 'back';
@@ -299,7 +300,7 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
   }).map(region => [region.id, region]));
   const bodyPart = importedBodyPart(garment, view);
   // The inside of a hood or a lining follows the body in its lighter shade until it is given its own colour.
-  const insideColour = (part: ImportedPart) => bodyPart && part.id !== bodyPart.id && !colors?.[part.id] && part.color === bodyPart.color && isInsidePart(part)
+  const insideColour = (part: ImportedPart) => bodyPart && part.id !== bodyPart.id && !colors?.[part.id] && !part.sourceColor && part.color === bodyPart.color && isInsidePart(part)
     ? lighterInteriorColour(importedPartColor(bodyPart, colors)) : undefined;
   const layers: ResolvedGarmentLayer[] = garment.parts.filter(part => part.view === view && !plan.removed.has(part.id)).map(part => {
     // A traced drawing has its stitching in the ink: lift it out so the thread controls reach it.

@@ -20,7 +20,7 @@ function drawingBox(garment: ImportedGarment, view: 'front' | 'back') {
   if (!parts.length) return null;
   const x1 = Math.min(...parts.map(part => part.bounds[0])), y1 = Math.min(...parts.map(part => part.bounds[1]));
   const x2 = Math.max(...parts.map(part => part.bounds[2])), y2 = Math.max(...parts.map(part => part.bounds[3]));
-  return x2 > x1 && y2 > y1 ? { x: x1, y: y1, width: x2 - x1, height: y2 - y1 } : null;
+  const unit=Math.max(x2,y2)>2?2048:1;return x2 > x1 && y2 > y1 ? { x: x1/unit, y: y1/unit, width: (x2-x1)/unit, height: (y2-y1)/unit } : null;
 }
 
 /** A found print as artwork on the garment, where it sat on the upload. */
@@ -72,3 +72,6 @@ export function designFit(fit: string | undefined): string | undefined {
   if (/regular|classic|standard|straight/.test(text)) return 'regular';
   return undefined;
 }
+
+/** White collar/yoke shapes are construction, not extracted logos. Only reject strong structural overlaps. */
+export async function designStructuralPrint(garment:ImportedGarment,print:FoundPrint):Promise<boolean>{const box=drawingBox(garment,print.view);if(!box)return false;const p=printPlacementOnDrawing(print,box),area=p.width*p.height;if(!area)return false;const primary=garment.manifest.view??'front';const regions=garment.manifest.regions.filter(r=>r.structural&&(r.view??primary)===print.view&&/neck|collar|yoke|chest.?inset|hood/i.test(r.name+' '+r.semanticType));const overlap=regions.reduce((sum,r)=>{const unit=Math.max(...r.bounds)>2?2048:1;const[x0,y0,x1,y1]=r.bounds.map(v=>v/unit);return sum+Math.max(0,Math.min(p.x+p.width,x1)-Math.max(p.x,x0))*Math.max(0,Math.min(p.y+p.height,y1)-Math.max(p.y,y0))},0);if(overlap/area<.6)return false;const image=new Image();image.src=print.dataUrl;await image.decode();const c=document.createElement('canvas');c.width=128;c.height=Math.max(1,Math.round(128*image.height/image.width));const ctx=c.getContext('2d',{willReadFrequently:true})!;ctx.drawImage(image,0,0,c.width,c.height);const data=ctx.getImageData(0,0,c.width,c.height).data;let opaque=0,white=0;for(let i=0;i<data.length;i+=4)if(data[i+3]>160){opaque++;if(Math.min(data[i],data[i+1],data[i+2])>210&&Math.max(data[i],data[i+1],data[i+2])-Math.min(data[i],data[i+1],data[i+2])<20)white++}return opaque>0&&white/opaque>.85}

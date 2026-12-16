@@ -1,10 +1,12 @@
+import {designStructuralPrint} from './designUpload';
+import {designSourceViews,cropDesignSource,sourcePartColours,type DesignSourceView} from '../../../lib/designSource';
 import {getProject} from '../../../lib/projectsDb';
 import {getLocalProject} from '../../../lib/localProjects';
 import type {DesignSpecImage} from '../../../lib/designSpec';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ILLUSTRATOR_ACCEPT, illustratorToImage, isIllustratorFile } from '../../../lib/illustrator';
 import { ArrowRight, Check, Download, ImagePlus, PenLine, RotateCcw, ScanLine, Sparkles, Upload, Wand2, X } from 'lucide-react';
-import { extractPrints, makePrintReady, type ExtractedPrint } from '../../../lib/printExtraction';
+import { extractPrints, type ExtractedPrint } from '../../../lib/printExtraction';
 import { Dialog, DialogContent, DialogTitle } from '../../ui/dialog';
 import { canAcceptImportedConstruction, importedBuilderCategories, type ImportedGarment, type ImportedInputType } from '../../../data/importedGarment';
 import { constructionRegionsForView, reviewConstructionRegions } from '../../../data/importedConstructionRegions';
@@ -86,12 +88,16 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   const [references,setReferences]=useState<DesignSpecImage[]>([]);
   useEffect(()=>{const projectId=new URLSearchParams(location.search).get('fromDesignProject');if(!enabled||mode!=='design'||!projectId)return;let live=true;(projectId.startsWith('local-')?getLocalProject<{designSpec?:{images:DesignSpecImage[]}}>(projectId):getProject(projectId)).then(p=>{if(live)setReferences(((p?.state as {designSpec?:{images:DesignSpecImage[]}})?.designSpec?.images||[]).filter(i=>i.view!=='detail'))}).catch(()=>{if(live)setReferenceError('Saved designs could not be opened. You can upload the originals below.')});return()=>{live=false}},[enabled,mode]);
   const [referenceError,setReferenceError]=useState('');
+  const [sourceChoice,setSourceChoice]=useState<{file:File;views:DesignSourceView[];resolve:(file:File|null)=>void}|null>(null);
+  const pendingChoice=useRef<((file:File|null)=>void)|null>(null),sourceFiles=useRef<Partial<Record<View,File>>>({});
+  useEffect(()=>()=>{pendingChoice.current?.(null)},[]);
   const [preview, setPreview] = useState('');
   const [prints, setPrints] = useState<FoundPrint[]>([]);
   const [findingPrints, setFindingPrints] = useState(0);
   const printGeneration=useRef({front:0,back:0});
   const printJobs=useRef(0);
   const printViews=useRef(new Set<View>());
+  const printTasks=useRef<Partial<Record<View,Promise<FoundPrint[]>>>>({});
   const [printError,setPrintError]=useState('');
   useEffect(()=>()=>{printGeneration.current.front++;printGeneration.current.back++},[]);
   const [fabricColour, setFabricColour] = useState<Partial<Record<View, string>>>({});
@@ -102,14 +108,12 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     printViews.current.add(side);const generation=++printGeneration.current[side];printJobs.current++;setPrintError('');
     setPrints(previous => previous.filter(print => print.view !== side));
     setFindingPrints(count => count + 1);
-    // Then each one is made print-ready: flat-colour art is redrawn at 300 DPI for its size on the garment.
-    void extractPrints(file, { onFabric: hex => {if(printGeneration.current[side]===generation)setFabricColour(previous => ({ ...previous, [side]: hex }))} }).then(found => Promise.all(found.map(async print => {
-      const ready = await makePrintReady(print).catch(() => null);
-      return { ...print, ...(ready ? { dataUrl: ready.dataUrl, width: ready.width, height: ready.height, dpi: ready.dpi, widthCm: ready.widthCm, rebuilt: ready.rebuilt } : {}),
-        id: `${side}-${print.id}`, view: side, keep: true };
-    }))).then(ready => {if(printGeneration.current[side]===generation)setPrints(previous => [...previous.filter(print => print.view !== side), ...ready])})
-      .catch(() => {if(printGeneration.current[side]===generation)setPrintError('Print extraction did not finish. You can upload the original artwork in Artwork & prints.')}).finally(() => {printJobs.current--;setFindingPrints(count => Math.max(0,count - 1))});
+    // Preserve the actual uploaded artwork pixels; automatic palette rebuilding damages worn prints.
+    const task=extractPrints(file, { preserveSmallDetails:true,onFabric: hex => {if(printGeneration.current[side]===generation)setFabricColour(previous => ({ ...previous, [side]: hex }))} }).then(found => found.map(print=>({...print,id:`${side}-${print.id}`,view:side,keep:true})))
+      .then(ready => {if(printGeneration.current[side]===generation)setPrints(previous => [...previous.filter(print => print.view !== side), ...ready]);return ready})
+      .catch(() => {if(printGeneration.current[side]===generation)setPrintError('Print extraction did not finish. You can upload the original artwork in Artwork & prints.');return []}).finally(() => {printJobs.current--;setFindingPrints(count => Math.max(0,count - 1))});printTasks.current[side]=task;
   };
+
   const [imageType, setImageType] = useState<ImportedInputType>('auto');
   const [fixing, setFixing] = useState<View | null>(null);
   // A view added after the garment is in use joins it as it is: looking at it on the garment is the review.
@@ -120,15 +124,16 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     for (const side of sides) if (constructionRegionsForView(reviewed, side)?.status === 'needs-review') reviewed = reviewConstructionRegions(reviewed, side);
     onChange({ ...reviewed, accepted: true, reviewed: true });
   };
-  const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect,
+  const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect, prepareResult:mode==='design'?async (result,updatedViews)=>{let coloured=result;for(const side of updatedViews){const file=sourceFiles.current[side];if(file&&result.parts.some(p=>p.view===side)){try{coloured=await sourcePartColours(coloured,file,side)}catch{setPrintError('Source colours could not be transferred. Review the garment colours before continuing.')}}}for(const side of updatedViews){const file=sourceFiles.current[side];if(!file)continue;const candidates=await(printTasks.current[side]??Promise.resolve([]));const checked=await Promise.all(candidates.map(async print=>({print,structural:await designStructuralPrint(coloured,print).catch(()=>false)})));if(sourceFiles.current[side]===file)setPrints(previous=>[...previous.filter(p=>p.view!==side),...checked.filter(p=>!p.structural).map(p=>p.print)])}return coloured}:undefined,
     onUploaded: result => { if (!hasView(result, view)) onView(hasView(result, 'front') ? 'front' : 'back'); } });
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   // Illustrator files are drawn into a picture here first (first artboard, white behind it, like a flat drawing).
   const readable = async (file: File): Promise<File | null> => {
-    if (!isIllustratorFile(file)) return file;
-    flow.setError('');
-    try { return await illustratorToImage(file, { background: '#ffffff', maxSide: 3000, type: 'image/jpeg' }); }
-    catch (failure) { flow.setError(failure instanceof Error ? failure.message : 'We couldn’t open this Illustrator file.'); return null; }
+    flow.setError('');const illustrator=isIllustratorFile(file);
+    try {const image=illustrator?await illustratorToImage(file,{background:'#ffffff',maxSide:3000,type:'image/png'}):file;
+      if(mode==='design'&&image.type.startsWith('image/')){const views=await designSourceViews(image);if(views.length>1){pendingChoice.current?.(null);return await new Promise<File|null>(resolve=>{const finish=(chosen:File|null)=>{pendingChoice.current=null;resolve(chosen)};pendingChoice.current=finish;setSourceChoice({file:image,views,resolve:finish})})}}
+      return image;
+    } catch (failure) { flow.setError(failure instanceof Error ? failure.message : 'We couldn’t open this design.'); return null; }
   };
   const showPreview = (file: File) => setPreview(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(file); });
   const stage: Stage = flow.busy ? 'reading' : value && hasView(value, 'front') || value && hasView(value, 'back') ? 'check' : 'upload';
@@ -138,12 +143,12 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     prints, findingPrints: findingPrints > 0,
     togglePrint: (side, id) => setPrints(previous => previous.map(print => print.view === side && print.id === id ? { ...print, keep: !print.keep } : print)),
     stage, value, view, onView, selectedId, onSelect, preview, progress: flow.progress, error: flow.error||printError||referenceError, imageType, setImageType,
-    choose: file => void readable(file).then(file => {if(!file)return;printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++; showPreview(file); setPrints([]); setFabricColour({}); findPrints(file, 'front'); void flow.upload({ file, frontType: imageType }); }),
-    chooseView: (file, side) => void readable(file).then(file => {if(!file)return; showPreview(file); onView(side); findPrints(file, side); void flow.upload({ file, appendView: side, frontType: imageType }); }),
+    choose: file => void readable(file).then(file => {if(!file)return;sourceFiles.current={front:file};printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++; showPreview(file); setPrints([]); setFabricColour({}); findPrints(file, 'front'); void flow.upload({ file, frontType:imageType }); }),
+    chooseView: (file, side) => void readable(file).then(file => {if(!file)return;sourceFiles.current[side]=file; showPreview(file); onView(side); findPrints(file, side); void flow.upload({ file, appendView: side, frontType:imageType }); }),
     drawBack: () => { setPreview(''); onView('back'); flow.drawBack(); },
     canDrawBack: flow.canDrawBack,
     cancel: flow.cancel,
-    restart: () => {printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++;setPrintError(''); flow.cancel(); flow.setError(''); setPreview(''); setPrints([]); setFabricColour({}); onSelect(null); onView('front'); onReplace(); },
+    restart: () => {sourceFiles.current={};printTasks.current={};printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++;setPrintError(''); flow.cancel(); flow.setError(''); setPreview(''); setPrints([]); setFabricColour({}); onSelect(null); onView('front'); onReplace(); },
     accept: () => {
       if (!value || printJobs.current>0 || !canAcceptImportedConstruction(value)) return;
       // Looking at the garment and choosing to use it is the review.
@@ -155,7 +160,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     },
     fixing, setFixing, onChange,
   }), [enabled, mode, references, referenceError, prints, fabricColour, findingPrints, printError, stage, value, view, onView, selectedId, onSelect, preview, flow, imageType, fixing, onChange, onReplace, onAccept]);
-  return <ImportFlowContext.Provider value={context}>{children}</ImportFlowContext.Provider>;
+  return <ImportFlowContext.Provider value={context}>{children}<Dialog open={Boolean(sourceChoice)} onOpenChange={open=>{if(!open){sourceChoice?.resolve(null);setSourceChoice(null)}}}><DialogContent className="gi-source-dialog"><DialogTitle>Choose the garment drawing</DialogTitle><p>This artboard contains separate drawings. Choose the view you want to import so colours and prints come from the same garment.</p><div className="gi-source-choices">{sourceChoice?.views.map((candidate,index)=><button type="button" key={candidate.id} onClick={()=>{const choice=sourceChoice;if(!choice)return;void cropDesignSource(choice.file,candidate).then(file=>{choice.resolve(file);setSourceChoice(null)}).catch(e=>{flow.setError(e.message);choice.resolve(null);setSourceChoice(null)})}}><img src={candidate.preview} alt={'Drawing '+(index+1)}/><span>Use drawing {index+1}<ArrowRight size={14}/></span></button>)}</div><small>The selected view keeps its original pixels. Upload the other view separately for the back.</small></DialogContent></Dialog></ImportFlowContext.Provider>;
 }
 
 function useDrop(onFile: (file: File) => void) {
