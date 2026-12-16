@@ -1,3 +1,4 @@
+import {isWearCutoutMutation} from './GarmentWearAppearance';
 import {garmentPatternViewport,inheritedSvgFill} from '../../../lib/garmentPatternMask';
 import {artworkPixelRatio} from '../../../lib/artworkResolution';
 import { useEffect, useState,useRef } from 'react';
@@ -179,13 +180,14 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
     const observer = new MutationObserver(records=>{
       // Artwork being added, removed or edited never changes the garment's shape, so it does not trigger a re-render.
       records=records.filter(record=>record.target===zone?record.type==='attributes':!(record.target instanceof Element)||!record.target.closest('[data-artwork-camera-layer],[data-print-id],[data-editor-chrome]'));
+      records=records.filter(record=>!isWearCutoutMutation(record));
       if(!records.length)return;
       // Geometry stays in garment coordinates during zoom. Refresh its raster once
       // the camera settles instead of encoding a new full-size mask every frame.
       if(records.every(record=>record.target===zone)){window.clearTimeout(cameraTimer);cameraTimer=window.setTimeout(schedule,120);}
       else schedule();
     });
-    observer.observe(preview, { subtree: true, childList: true, attributes: true });
+    observer.observe(preview, { subtree: true, childList: true, attributes: true, attributeOldValue: true });
     // The read-only camera transforms the artwork zone as well as the garment.
     observer.observe(zone, {attributes:true,attributeFilter:['style']});
     const resize = new ResizeObserver(schedule); resize.observe(zone); resize.observe(preview);

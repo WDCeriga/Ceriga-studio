@@ -1,5 +1,5 @@
 import {outsideDrawing,isDrawingFinishTap} from '../../../lib/drawingCompletion';
-import {drawingPixelRatio} from '../../../lib/artworkResolution';
+import {liveDrawingPixelRatio} from '../../../lib/artworkResolution';
 import {snapshotBrush,offsetRecordedStroke,type RecordedStroke} from '../../../lib/drawingReplay';
 import {garmentWearMarks,cropWearMarks} from '../../../lib/wearEditing';
 import {garmentWearPalette} from './GarmentWearAppearance';
@@ -266,6 +266,11 @@ export function PrintsDrawLayer({
   const distressPaletteRef = useRef(new Map<string, ReturnType<typeof garmentWearPalette>>());
   const distressOccupiedRef = useRef<DistressMark[]>([]);
   const distressFrameRef = useRef<number | null>(null);
+  // Brush moves are painted once per frame (a fast mouse or pen sends several moves per frame).
+  const brushFrameRef = useRef<number | null>(null);
+  const hoverFrameRef = useRef<number | null>(null);
+  const hoverOccupiedRef = useRef<{elements:unknown;side:unknown;scale:number;marks:ReturnType<typeof garmentWearMarks>}|null>(null);
+  const cancelBrushFrame = () => { if (brushFrameRef.current !== null) cancelAnimationFrame(brushFrameRef.current); brushFrameRef.current = null; };
   const eraseQueueRef = useRef<Pt[]>([]);
   const sessionRef = useRef<{ element: DesignElement; canvas: HTMLCanvasElement } | null>(null);
   const distressSessionsRef = useRef(new Map<string, { element: DesignElement; canvas: HTMLCanvasElement }>());
@@ -296,7 +301,7 @@ export function PrintsDrawLayer({
     const w = Math.max(1, host.clientWidth);
     const h = Math.max(1, host.clientHeight);
     if(drawingRef.current)return;
-    const dpr = drawingPixelRatio(w,h,displayScale,window.devicePixelRatio||1);
+    const dpr = liveDrawingPixelRatio(w,h,displayScale,window.devicePixelRatio||1);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -509,7 +514,13 @@ export function PrintsDrawLayer({
       canvasScale,
     );
     if(studio.distressType==='holes') {
-      const occupied=elementsRef.current.filter(el=>!el.hidden&&(el.side??'front')===sideRef.current&&el.wear?.kind==='holes').flatMap(garmentWearMarks).map(mark=>({...mark,x:mark.x*canvasScale,y:mark.y*canvasScale,width:mark.width*canvasScale,height:mark.height*canvasScale}));
+      // Existing holes only change when the design does, so they are gathered once rather than on every hover move.
+      const cached=hoverOccupiedRef.current;
+      let occupied=cached&&cached.elements===elementsRef.current&&cached.side===sideRef.current&&cached.scale===canvasScale?cached.marks:undefined;
+      if(!occupied){
+        occupied=elementsRef.current.filter(el=>!el.hidden&&(el.side??'front')===sideRef.current&&el.wear?.kind==='holes').flatMap(garmentWearMarks).map(mark=>({...mark,x:mark.x*canvasScale,y:mark.y*canvasScale,width:mark.width*canvasScale,height:mark.height*canvasScale}));
+        hoverOccupiedRef.current={elements:elementsRef.current,side:sideRef.current,scale:canvasScale,marks:occupied};
+      }
       distressStampsRef.current=separateDistressMarks(distressStampsRef.current,occupied,canvasScale);
     }
     paintStroke([pt], 'distress');
@@ -796,6 +807,8 @@ export function PrintsDrawLayer({
 
   useEffect(() => () => {
     cancelEraser();
+    cancelBrushFrame();
+    if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current);
     if (shapeTimerRef.current) clearTimeout(shapeTimerRef.current);
     if (holdTimerRef.current) clearInterval(holdTimerRef.current);
     drawingRef.current = false;
@@ -982,9 +995,13 @@ export function PrintsDrawLayer({
     }
     if (!drawingRef.current) {
       if (tool === 'distress' && garmentMask) {
-        const point = eventPoint(e, canvas);
-        distressCursorRef.current = point;
-        previewDistressAt(point, canvas);
+        distressCursorRef.current = eventPoint(e, canvas);
+        // The hover preview follows the pointer once per frame.
+        if (hoverFrameRef.current === null) hoverFrameRef.current = requestAnimationFrame(() => {
+          hoverFrameRef.current = null;
+          const point = distressCursorRef.current;
+          if (point && !drawingRef.current && studioRef.current.tool === 'distress' && canvasRef.current) previewDistressAt(point, canvasRef.current);
+        });
       }
       return;
     }
@@ -992,7 +1009,12 @@ export function PrintsDrawLayer({
     for (const sample of samples.length ? samples : [e.nativeEvent]) {
       appendPointerSample(sample, canvas, tool);
     }
-    if (tool !== 'distress' && !shapeRef.current) paintStroke(strokeRef.current, tool);
+    if (tool !== 'distress' && !shapeRef.current && brushFrameRef.current === null) {
+      brushFrameRef.current = requestAnimationFrame(() => {
+        brushFrameRef.current = null;
+        if (drawingRef.current && !shapeRef.current) paintStroke(strokeRef.current, studioRef.current.tool);
+      });
+    }
   };
 
   const onPointerLeave = () => {
@@ -1006,6 +1028,8 @@ export function PrintsDrawLayer({
 
   const endStroke = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!drawingRef.current || pointerIdRef.current !== event.pointerId) return;
+    const paintPending = brushFrameRef.current !== null;
+    cancelBrushFrame();
     drawingRef.current = false;
     pointerIdRef.current = null;
     if (shapeTimerRef.current) clearTimeout(shapeTimerRef.current);
@@ -1032,7 +1056,7 @@ export function PrintsDrawLayer({
       if (!last || endpoint.x !== last.x || endpoint.y !== last.y) {
         strokeRef.current.push(endpoint);
         paintStroke(strokeRef.current, tool);
-      }
+      } else if (paintPending) paintStroke(strokeRef.current, tool);
       if (settings.smoothing > 0) {
         paintStroke(smoothBrushPoints(strokeRef.current, settings.smoothing, canvas.width / Math.max(1, canvas.clientWidth)), tool);
       }

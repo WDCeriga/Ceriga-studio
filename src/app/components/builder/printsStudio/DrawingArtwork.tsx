@@ -16,12 +16,15 @@ export async function waitForDrawingReplay(root:HTMLElement) {
  const start=performance.now();
  while(root.querySelector('[data-drawing-ready="false"]')){if(performance.now()-start>6000)throw new Error('Drawing detail is still rendering');await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))}
 }
+/** A short stand-in for a saved drawing (its strokes can be megabytes), so checking for changes never re-encodes it. */
+const drawingIds=new WeakMap<object,number>();let nextDrawingId=1;
+function drawingId(source:object){let id=drawingIds.get(source);if(!id){id=nextDrawingId++;drawingIds.set(source,id)}return id}
 /** Repaint original brush commands at the current display density, instead of enlarging an old bitmap. */
 function RasterDrawingArtwork({element}:{element:DesignElement}) {
  const studio=usePrintsStudio(),erasing=studio.tool==='eraser',texture=useContext(GarmentPrintTextureContext);
  const source=element.drawing!,display=useContext(ArtworkResolutionContext),interacting=useContext(ArtworkInteractionContext),canvas=useRef<HTMLCanvasElement>(null);
  const ratio=artworkPixelRatio(source.width,source.height,display*Math.max(element.width/source.width,element.height/source.height),window.devicePixelRatio||1);
- const lane=useId(),effects=activeDrawingEffects(element),key=JSON.stringify([source,ratio,element.color,effects,effects.length?[element.width,element.height]:null,texture?.url,texture?[element.x,element.y,element.width,element.height,element.rotation]:null]);const [status,setStatus]=useState<{key:string;error?:boolean;padding?:number}>();
+ const lane=useId(),effects=activeDrawingEffects(element),key=JSON.stringify([drawingId(source),ratio,element.color,effects,effects.length?[element.width,element.height]:null,texture?.url,texture?[element.x,element.y,element.width,element.height,element.rotation]:null]);const [status,setStatus]=useState<{key:string;error?:boolean;padding?:number}>();
  const ready=status?.key===key&&!status.error,pending=status?.key!==key;
  useEffect(()=>{
   if(interacting||erasing)return;let cancelled=false;

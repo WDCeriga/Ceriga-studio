@@ -6,10 +6,10 @@ import {ShapeAppearanceArtwork} from './ShapeAppearanceArtwork';
 import {BrushVectorArtwork} from './BrushVectorArtwork';
 import {garmentWearMarks} from '../../../lib/wearEditing';
 import type {DistressMark,DistressMarkKind} from '../../../lib/distressScatter';
-import {distressPaths,singleDistressMarks} from '../../../lib/distressRendering';
-import {useGarmentWearPalette} from './GarmentWearAppearance';
+import {distressPaths,singleDistressMarks,type DistressPalette,type DistressPath} from '../../../lib/distressRendering';
+import {useGarmentWearPalette,useGarmentWearPalettes} from './GarmentWearAppearance';
 import type { DesignElement } from '../PrintStudioEditor';
-import { memo,useId } from 'react';
+import { memo,useId,useMemo } from 'react';
 import { svgPaint } from '../../../lib/studioPaint';
 import { PatternGraphic } from './PatternGraphic';
 import { artworkFlipStyle } from '../../../lib/artworkFlip';
@@ -157,14 +157,31 @@ function DistressGraphic({element}:{element:DesignElement}) {
   const seed=Array.from(element.id??'wear').reduce((v,c)=>Math.imul(v^c.charCodeAt(0),16777619),2166136261);
   const marks=element.wear?.marks??singleDistressMarks(kind,element.width,element.height,seed);
   const world=element.wear?garmentWearMarks(element):[{x:element.x,y:element.y}];
-  return element.content.startsWith('data:')&&!element.wear?<LegacyWearGraphic element={element}/>:<svg viewBox={`0 0 ${element.wear?.sourceWidth??element.width} ${element.wear?.sourceHeight??element.height}`} className="h-full w-full" preserveAspectRatio="none" style={artworkFlipStyle(element)} aria-hidden data-wear-graphic={kind}>
-    {marks.map((mark,i)=><WearVectorMark key={i} mark={{...mark,...element.wearDetail,...(element.wearDetail?.roughness!==undefined?{roughness:element.wearDetail.roughness/100}:{}),...(element.wearDetail?.fray!==undefined?{fray:element.wearDetail.fray/100}:{})}} kind={kind} x={world[i]?.x??element.x} y={world[i]?.y??element.y}/>)}</svg>;
+  // One colour lookup for the whole layer; each mark only redraws when its own shape, detail or colour changes.
+  const palettes=useGarmentWearPalettes(marks.map((_,i)=>world[i]??{x:element.x,y:element.y}));
+  if(element.content.startsWith('data:')&&!element.wear)return <LegacyWearGraphic element={element}/>;
+  return <svg viewBox={`0 0 ${element.wear?.sourceWidth??element.width} ${element.wear?.sourceHeight??element.height}`} className="h-full w-full" preserveAspectRatio="none" style={artworkFlipStyle(element)} aria-hidden data-wear-graphic={kind}>
+    {marks.map((mark,i)=><WearVectorMark key={i} mark={mark} detail={element.wearDetail} kind={kind} palette={palettes[i]}/>)}</svg>;
 }
-function WearVectorMark({mark,kind,x,y}:{mark:DistressMark;kind:DistressMarkKind;x:number;y:number}) {
- const palette=useGarmentWearPalette(x,y);
+/**
+ * A mark's fibres and edges depend only on its shape, never on where it sits (that is the group transform). Adding wear
+ * re-bases every mark of the layer to its new bounds, so the drawn detail is cached by shape and reused instead of being
+ * regenerated for hundreds of marks on every stroke.
+ */
+const wearPathCache=new WeakMap<DistressPalette,Map<string,DistressPath[]>>();
+const shapeKey=(mark:DistressMark)=>Object.entries(mark).filter(([key])=>key!=='x'&&key!=='y'&&key!=='rotation'&&key!=='opacity').sort(([a],[b])=>a<b?-1:1).map(([key,value])=>key+':'+(typeof value==='number'?Math.round(value*1000)/1000:String(value))).join('|');
+function wearPaths(mark:DistressMark,kind:DistressMarkKind,palette:DistressPalette){
+ let cache=wearPathCache.get(palette);if(!cache){cache=new Map();wearPathCache.set(palette,cache)}
+ const key=kind+'#'+shapeKey(mark);let paths=cache.get(key);
+ if(!paths){if(cache.size>6000)cache.clear();paths=distressPaths(mark,kind,palette);cache.set(key,paths)}
+ return paths;
+}
+const sameMark=(a:DistressMark,b:DistressMark)=>a===b||(Object.keys(a).length===Object.keys(b).length&&(Object.keys(a) as (keyof DistressMark)[]).every(key=>{const x=a[key],y=b[key];return x===y||(typeof x==='number'&&typeof y==='number'&&Math.abs(x-y)<1e-6)}));
+const WearVectorMark=memo(function WearVectorMark({mark,detail,kind,palette}:{mark:DistressMark;detail:DesignElement['wearDetail'];kind:DistressMarkKind;palette:DistressPalette}) {
+ const paths=useMemo(()=>wearPaths({...mark,...detail,...(detail?.roughness!==undefined?{roughness:detail.roughness/100}:{}),...(detail?.fray!==undefined?{fray:detail.fray/100}:{})},kind,palette),[mark,detail,kind,palette]);
  return <g opacity={mark.opacity} transform={`translate(${mark.x} ${mark.y}) rotate(${mark.rotation*180/Math.PI})`}>
-  {distressPaths(mark,kind,palette).map((p,j)=><path key={j} d={p.d} data-wear-detail={p.role} fill={p.fill??'none'} stroke={p.stroke} strokeWidth={p.strokeWidth} opacity={p.opacity??1} strokeLinecap="round" strokeLinejoin="round"/>)}</g>;
-}
+  {paths.map((p,j)=><path key={j} d={p.d} data-wear-detail={p.role} fill={p.fill??'none'} stroke={p.stroke} strokeWidth={p.strokeWidth} opacity={p.opacity??1} strokeLinecap="round" strokeLinejoin="round"/>)}</g>;
+},(a,b)=>a.kind===b.kind&&a.palette===b.palette&&a.detail===b.detail&&sameMark(a.mark,b.mark));
 /** Older flattened wear layers have no recoverable hole geometry. Keep their alpha and recolour the old white backing. */
 function LegacyWearGraphic({element}:{element:DesignElement}) {
  const palette=useGarmentWearPalette(element.x,element.y),id=useId().replace(/:/g,'');

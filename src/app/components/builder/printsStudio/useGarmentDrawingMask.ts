@@ -1,4 +1,6 @@
 import {artworkPixelRatio} from '../../../lib/artworkResolution';
+import {maskOutlineUrl} from '../../../lib/maskOutline';
+import {isWearCutoutMutation} from './GarmentWearAppearance';
 import { useEffect, useState,useRef } from 'react';
 
 export interface GarmentDrawingMask {
@@ -77,7 +79,6 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
         if(shape.getAttribute('fill')!=='none'){shape.setAttribute('fill','#fff');shape.style.fill='#fff'}
       }
       const serialized=new XMLSerializer().serializeToString(root);
-      const vectorUrl=`data:image/svg+xml,${encodeURIComponent(serialized)}`;
       const url=URL.createObjectURL(new Blob([serialized],{type:'image/svg+xml'}));
       try {
         const image = new Image();
@@ -86,6 +87,9 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
         const context = canvas.getContext('2d');
         if (!context) return;
         context.drawImage(image, 0, 0);
+        if (generation !== current) return;
+        // Strokes keep this outline (not the full garment drawing, which is over a megabyte) for replay at any size.
+        const vectorUrl = maskOutlineUrl(canvas);
         if (generation === current) setMask({ canvas,vectorUrl, url: canvas.toDataURL('image/png'), width: zone.clientWidth+overscan*2, height: zone.clientHeight+overscan*2, offsetX:-overscan,offsetY:-overscan,axis });
       } catch {
         if (generation === current) setMask(null);
@@ -99,13 +103,14 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
     const observer = new MutationObserver(records=>{
       // Artwork being added, removed or edited never changes the garment's shape, so it does not trigger a re-render.
       records=records.filter(record=>record.target===zone?record.type==='attributes':!(record.target instanceof Element)||!record.target.closest('[data-artwork-camera-layer],[data-print-id],[data-editor-chrome]'));
+      records=records.filter(record=>!isWearCutoutMutation(record));
       if(!records.length)return;
       // Geometry stays in garment coordinates during zoom. Refresh its raster once
       // the camera settles instead of encoding a new full-size mask every frame.
       if(records.every(record=>record.target===zone)){window.clearTimeout(cameraTimer);cameraTimer=window.setTimeout(schedule,120);}
       else schedule();
     });
-    observer.observe(preview, { subtree: true, childList: true, attributes: true });
+    observer.observe(preview, { subtree: true, childList: true, attributes: true, attributeOldValue: true });
     // The read-only camera transforms the artwork zone as well as the garment.
     observer.observe(zone, {attributes:true,attributeFilter:['style']});
     const resize = new ResizeObserver(schedule);
