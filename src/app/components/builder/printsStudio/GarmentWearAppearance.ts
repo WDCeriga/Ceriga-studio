@@ -110,11 +110,11 @@ export function useGarmentWearPalettes(points:Array<{x:number;y:number}>) {
  */
 export function isWearCutoutMutation(record:MutationRecord) {
   const target=record.target instanceof Element?record.target:record.target.parentElement;
-  if(target?.closest('[data-wear-mask-probe]'))return true;
+  if(target?.closest('[data-wear-mask-probe],[data-wear-backing]'))return true;
   if(record.type==='attributes'&&target?.hasAttribute('data-garment-camera')){
     if(record.attributeName==='data-garment-wear-cutouts')return true;
     const withoutMask=(style:string|null)=>(style??'').split(';').map(part=>part.trim()).filter(part=>part&&!/^(-webkit-)?mask/i.test(part)).join(';');
     if(record.attributeName==='style'&&record.oldValue!==null&&withoutMask(record.oldValue)===withoutMask(target.getAttribute('style')))return true;
   }
-  return record.type==='childList'&&record.addedNodes.length+record.removedNodes.length>0&&[...record.addedNodes,...record.removedNodes].every(node=>node instanceof Element&&node.hasAttribute('data-wear-mask-probe'));
+  return record.type==='childList'&&record.addedNodes.length+record.removedNodes.length>0&&[...record.addedNodes,...record.removedNodes].every(node=>node instanceof Element&&(node.hasAttribute('data-wear-mask-probe')||node.hasAttribute('data-wear-backing')));
 }

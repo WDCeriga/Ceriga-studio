@@ -32,7 +32,7 @@ export function useGarmentPrintTexture(zone: HTMLDivElement | null, side: 'front
       root.setAttribute('height', String(canvas.height));
       root.setAttribute('viewBox', `0 0 ${canvas.width} ${canvas.height}`);
       for (const svg of preview.querySelectorAll<SVGSVGElement>('svg')) {
-        if(svg.closest('[data-artwork-camera-layer]'))continue;
+        if(svg.closest('[data-artwork-camera-layer],[data-wear-backing]'))continue;
         if (svg.parentElement?.closest('svg') || getComputedStyle(svg).visibility === 'hidden') continue;
         if(mode==='artwork'&&!svg.querySelector('[data-fabric-base]'))continue;
         if(mode==='pattern'&&!svg.closest('[data-layer-id]')&&!svg.hasAttribute('data-technical-linework'))continue;
