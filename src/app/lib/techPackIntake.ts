@@ -96,23 +96,24 @@ export async function uploadTechPack(draft:TechPackDraft,file:Blob){
   const {error}=await db.from('tech_pack_requests').insert({id:draft.id,user_id:user.id,filename:draft.filename,storage_path:path,purpose:draft.purpose});
   if(error)throw new Error('The uploaded file could not be linked to your request. Please retry.');
 }
-export async function analyseUploadedTechPack(draft:TechPackDraft,file:Blob):Promise<{analysis:TechPackAnalysis;remote:boolean}>{
+export async function analyseUploadedTechPack(draft:TechPackDraft,file:Blob,options:{designSpec?:boolean}={}):Promise<{analysis:TechPackAnalysis;remote:boolean}>{
   const mode=await techPackCheckMode();
+  const parseForFlow=(raw:unknown)=>{const analysis=parseTechPackAnalysis(raw);if(options.designSpec&&analysis.mode==='ai'&&analysis.styles.some(style=>!style.designFields))throw new Error('The structured design reader needs its server update. Your designs are safe; you can fill the fields manually.');return analysis};
   if(mode==='ai-local'){
-    const result=await localAiRequest('analyse',{pdfBase64:await base64(file),filename:draft.filename,purpose:draft.purpose});
-    return {analysis:parseTechPackAnalysis(result.analysis),remote:false};
+    const result=await localAiRequest('analyse',{pdfBase64:await base64(file),filename:draft.filename,purpose:draft.purpose,designSpec:options.designSpec===true});
+    return {analysis:parseForFlow(result.analysis),remote:false};
   }
   if(mode==='ai-remote'){
     try{
       await uploadTechPack(draft,file);
-      const result=await invoke({id:draft.id,action:'analyse'});
-      return {analysis:parseTechPackAnalysis(result.analysis),remote:true};
+      const result=await invoke({id:draft.id,action:'analyse',designSpec:options.designSpec===true});
+      return {analysis:parseForFlow(result.analysis),remote:true};
     }catch(error){
       // Until the function and its tables are deployed, keep the flow usable with the on-device check.
       if(!(error instanceof Error)||!/not (?:configured|set up)/i.test(error.message))throw error;
     }
   }
-  return {analysis:await testReviewPdf(file,{purpose:draft.purpose}),remote:false};
+  const analysis=await testReviewPdf(file,{purpose:draft.purpose});return{analysis:options.designSpec?{...analysis,styles:analysis.styles.map(style=>({...style,designFields:{values:[],measurementArrows:[]}}))}:analysis,remote:false};
 }
 /**
  * Checks every answer that changed since its last check. Test mode uses the rule-based check on this device;

@@ -8,7 +8,7 @@ export function measurementCaption(doc:DesignSpec,row:SpecMeasurement,index:numb
 export function designSpecSectionText(doc:DesignSpec,id:RequirementId){const d=specDetails(doc);let lines:string[]=[];
  if(id==='drawings')lines=doc.images.map(i=>i.view[0].toUpperCase()+i.view.slice(1)+' view: '+i.name);
  if(id==='measurements'&&doc.measurements.length)lines=[doc.measurements.length+' points of measure',doc.baseSize?'Base size: '+doc.baseSize:'Base size to confirm','Size range: '+doc.sizes.filter(Boolean).join(', '),'Unit: '+doc.unit];
- if(id==='artwork')lines=doc.artwork.filter(a=>a.included).map(a=>a.name+' / '+a.view+' / '+a.width+' x '+a.height+' px');
+ if(id==='artwork')lines=[...(doc.decorationSpecs||[]).map(s=>[s.description,s.method,s.size,s.placement].filter(Boolean).join(' / ')),...doc.artwork.filter(a=>a.included).map(a=>a.name+' / '+a.view+' / '+a.width+' x '+a.height+' px')];
  if(id==='colours')lines=d.colours.map(c=>[c.name||'Colour',c.hex,c.reference,c.parts?'Used on: '+c.parts:''].filter(Boolean).join(' / '));
  if(id==='materials')lines=d.fabrics.map(f=>[f.part,f.type,f.composition,f.gsm?f.gsm+' GSM':'',f.supplier?'Supplier: '+f.supplier:''].filter(Boolean).join(' / '));
  if(['construction','labels','packaging'].includes(id))lines=Object.entries(d[id as 'construction'|'labels'|'packaging']).filter(([,v])=>v.trim()).map(([k,v])=>k+': '+v);

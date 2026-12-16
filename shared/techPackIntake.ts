@@ -1,3 +1,4 @@
+import {parseDesignAiFields,DESIGN_FIELDS_SCHEMA,type DesignAiFields} from './designSpecAnalysis.ts';
 import {BUILDER_REQUIREMENTS} from './techPackBuilderRequirements.ts';
 import {intakeFindings,findingAnswerKey,selectedSuggestion,type IntakeOption,type IntakeQuestion} from './techPackSuggestions.ts';
 export const TECH_PACK_CHECKLIST_VERSION=5;
@@ -21,7 +22,7 @@ export type Finding = {
   id:RequirementId; status:FindingStatus; value:string; question:string; missingDetails?:string[]; importance?:'required'|'recommended'|'optional';
   evidence:{page:number; quote:string}[]; questions?:IntakeQuestion[]; detailId?:string; options?:IntakeOption[];
 };
-export type TechPackStyle = {id:string; name:string; garment:'tshirt'|'hoodie'|'trousers'|'tanktop'|'other'; findings:Finding[]};
+export type TechPackStyle = {id:string; name:string; garment:'tshirt'|'hoodie'|'trousers'|'tanktop'|'other'; findings:Finding[];designFields?:DesignAiFields};
 export type TechPackAnalysis = {version:1; mode:'test'|'ai'; checklistVersion?:number; summary:string; pageCount:number; styles:TechPackStyle[]};
 /** The reviewer's verdict on an answer. `checkedText` is the text it judged, so an edited answer is checked again. */
 export type AnswerReview = {status:'ok'|'needs_more'; followUp:string; checkedText:string; checkedChoice:TechPackAnswer['choice']; followUpCount?:number; cerigaToConfirm?:boolean};
@@ -120,7 +121,7 @@ export function parseTechPackAnalysis(raw:unknown):TechPackAnalysis{
       const questions=Array.isArray(f.questions)?f.questions.filter(q=>q&&typeof q.question==='string'&&Array.isArray(q.options)).map(q=>({...q,options:q.options.filter(o=>o&&typeof o.id==='string'&&typeof o.label==='string'&&typeof o.value==='string')})):undefined;
       return {...f,id:rule.id,status,importance,evidence,questions,missingDetails:Array.isArray(f.missingDetails)?f.missingDetails.filter(item=>typeof item==='string'):[]} as Finding;
     });
-    return {id:'style-'+(index+1),name:style.name.slice(0,200),garment:['tshirt','hoodie','trousers','tanktop','other'].includes(style.garment)?style.garment:'other',findings} as TechPackStyle;
+    return {id:'style-'+(index+1),name:style.name.slice(0,200),garment:['tshirt','hoodie','trousers','tanktop','other'].includes(style.garment)?style.garment:'other',findings,...(style.designFields?{designFields:parseDesignAiFields(style.designFields,source.pageCount)}:{})} as TechPackStyle;
   });
   return {version:1,checklistVersion:source.checklistVersion,mode:source.mode==='test'?'test':'ai',summary:source.summary,pageCount:source.pageCount,styles};
 }
@@ -207,6 +208,7 @@ export const TECH_PACK_ANALYSIS_OUTPUT_SCHEMA = strict({
     })},
   })},
 });
+export const DESIGN_SPEC_ANALYSIS_OUTPUT_SCHEMA={...TECH_PACK_ANALYSIS_OUTPUT_SCHEMA,properties:{...TECH_PACK_ANALYSIS_OUTPUT_SCHEMA.properties,styles:{type:'array',items:strict({...TECH_PACK_ANALYSIS_OUTPUT_SCHEMA.properties.styles.items.properties,designFields:DESIGN_FIELDS_SCHEMA})}}};
 export const ANSWER_REVIEW_OUTPUT_SCHEMA = strict({
   reviews:{type:'array',items:strict({
     styleId:{type:'string'},id:{type:'string',enum:TECH_PACK_CHECKLIST.map(rule=>rule.id)},questionId:{type:'string'},

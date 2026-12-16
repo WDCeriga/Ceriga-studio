@@ -84,7 +84,7 @@ Deno.serve(async request=>{
       return reply({id:updated.id,submittedAt:updated.submitted_at,orderId});
     }
     if(input.action!=='analyse')return reply({error:'Unknown action.'},400);
-    if(row.analysis)return reply({analysis:row.analysis});
+    if(row.analysis&&(input.designSpec!==true||row.analysis.styles?.every((style:{designFields?:unknown})=>style.designFields)))return reply({analysis:row.analysis});
     if(row.status==='submitted')return reply({error:'This request is already submitted.'},409);
     const provider=getTechPackProvider(openai);
     if(!provider)return reply({error:'PDF analysis is not configured yet. Your uploaded draft is saved.'},503);
@@ -98,7 +98,7 @@ Deno.serve(async request=>{
     try{
       const {data:file,error:fileError}=await db.storage.from('tech-packs').download(row.storage_path);
       if(fileError||!file)throw new Error('The uploaded PDF could not be opened.');
-      const analysis=parseTechPackAnalysis(await provider.analyse({pdf:new Uint8Array(await file.arrayBuffer()),filename:row.filename,purpose:row.purpose,signal:AbortSignal.timeout(140000)}));
+      const analysis=parseTechPackAnalysis(await provider.analyse({pdf:new Uint8Array(await file.arrayBuffer()),filename:row.filename,purpose:row.purpose,designSpec:input.designSpec===true,signal:AbortSignal.timeout(140000)}));
       analysis.mode='ai';
       const {error:saveError}=await db.from('tech_pack_requests').update({analysis,status:'review'}).eq('id',row.id).eq('status','analysing').eq('analysis_started_at',startedAt);
       if(saveError)throw new Error('The analysis could not be saved. Please retry.');

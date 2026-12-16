@@ -1,3 +1,4 @@
+import {DESIGN_SPEC_EXTRACTION_PROMPT} from '../shared/designSpecAnalysis.ts'
 import { loadEnv, type Plugin } from 'vite'
 import { parseTechPackAnalysis, type TechPackDraft } from '../shared/techPackIntake.ts'
 import { getTechPackProvider } from '../shared/techPackProvider.ts'
@@ -5,7 +6,7 @@ import { reviewAnswersOnServer } from '../shared/techPackServer.ts'
 import type { OpenAIConfig } from '../shared/techPackOpenAI.ts'
 import {createHash} from 'node:crypto'
 import {mkdir,readFile,writeFile,appendFile} from 'node:fs/promises'
-import {TECH_PACK_PROMPT,TECH_PACK_ANALYSIS_OUTPUT_SCHEMA} from '../shared/techPackIntake.ts'
+import {TECH_PACK_PROMPT,TECH_PACK_ANALYSIS_OUTPUT_SCHEMA,DESIGN_SPEC_ANALYSIS_OUTPUT_SCHEMA} from '../shared/techPackIntake.ts'
 
 /**
  * Local testing of the tech-pack check with OpenAI, without Supabase.
@@ -56,11 +57,11 @@ export function techPackDevPlugin(): Plugin {
             if (typeof input.pdfBase64 !== 'string' || !input.pdfBase64) return send(400, { error: 'Missing PDF.' })
             const pdf = new Uint8Array(Buffer.from(input.pdfBase64, 'base64'))
             if(pdf.length>20*1024*1024||!Buffer.from(pdf.subarray(0,1024)).toString().includes('%PDF-'))return send(400,{error:'Choose a readable PDF under 20 MB.'})
-            const cacheKey=createHash('sha256').update(pdf).update(JSON.stringify([input.purpose,openai?.model,TECH_PACK_PROMPT,TECH_PACK_ANALYSIS_OUTPUT_SCHEMA])).digest('hex')
+            const cacheKey=createHash('sha256').update(pdf).update(JSON.stringify([input.purpose,input.designSpec===true?DESIGN_SPEC_EXTRACTION_PROMPT:'',openai?.model,TECH_PACK_PROMPT,input.designSpec===true?DESIGN_SPEC_ANALYSIS_OUTPUT_SCHEMA:TECH_PACK_ANALYSIS_OUTPUT_SCHEMA])).digest('hex')
             const cachePath=`node_modules/.cache/tech-pack-ai/${cacheKey}.json`
             try{return send(200,{analysis:parseTechPackAnalysis(JSON.parse(await readFile(cachePath,'utf8'))),cached:true})}catch{/* No usable saved result. */}
             const analysis = parseTechPackAnalysis(await provider.analyse({
-              pdf, filename: String(input.filename ?? 'techpack.pdf'), purpose: input.purpose === 'sample' ? 'sample' : 'quote', signal: AbortSignal.timeout(170000),
+              pdf, designSpec:input.designSpec===true, filename: String(input.filename ?? 'techpack.pdf'), purpose: input.purpose === 'sample' ? 'sample' : 'quote', signal: AbortSignal.timeout(170000),
             }))
             await mkdir('node_modules/.cache/tech-pack-ai',{recursive:true})
             await writeFile(cachePath,JSON.stringify(analysis))
