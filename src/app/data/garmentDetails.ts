@@ -672,7 +672,7 @@ export function detailSvg(detail: GarmentDetail, displayRatio?: number, part?: '
       }
     }
   }
-  if (detail.customAsset && /^#[\da-f]{6}$/i.test(detail.stitch)) svg.querySelectorAll('[data-line-kind="stitch"]').forEach(path => path.setAttribute('stroke', detail.stitch));
+  if (detail.customAsset && (detail.stitch === 'none' || /^#[\da-f]{6}$/i.test(detail.stitch))) svg.querySelectorAll('[data-line-kind="stitch"]').forEach(path => path.setAttribute('stroke', detail.stitch));
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('stroke-linecap', 'round');
@@ -709,7 +709,7 @@ export function detailSvg(detail: GarmentDetail, displayRatio?: number, part?: '
     pull: detail.zipPullColor ?? detail.hardware, slider: detail.zipSliderColor ?? detail.hardware, teeth: detail.zipTeethColor ?? detail.outline };
   const serialized = new XMLSerializer().serializeToString(svg);
   return serialized.replace(/var\(--detail-(\w+), (?:none|black)\)/g,
-    (_match, channel: string) => /^#[\da-f]{6}$/i.test(colors[channel]) ? colors[channel] : '#141414');
+    (_match, channel: string) => colors[channel] === 'none' ? 'none' : /^#[\da-f]{6}$/i.test(colors[channel]) ? colors[channel] : '#141414');
 }
 
 export function adjustZipPull(detail: GarmentDetail, bounds: DetailBounds, dx: number, dy: number, action: 'move' | 'resize'): GarmentDetail {

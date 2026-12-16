@@ -26,7 +26,8 @@ export type StitchRegion = keyof typeof TSHIRT_STITCH_REGIONS;
 export type StitchStyle = typeof TSHIRT_STITCH_OPTIONS[number]['value'];
 export const STITCH_THREAD_OPTIONS = { fine: 'Fine', regular: 'Regular', heavy: 'Heavy' } as const;
 export type StitchSettings = { style?: StitchStyle; color?: string; thread?: keyof typeof STITCH_THREAD_OPTIONS; density?: number; spacingMm?: number; pipingWidthMm?:number; material?: 'core-poly'|'cotton'|'polyester'|'nylon'; notes?: string };
-export type TshirtStitching = Partial<Record<StitchRegion, StitchSettings>> & { global?: StitchSettings };
+/** `hidden`: no stitching shows anywhere on the garment; the chosen setups are kept for when it is turned back on. */
+export type TshirtStitching = Partial<Record<StitchRegion, StitchSettings>> & { global?: StitchSettings; hidden?: boolean };
 export function updateStitchSettings(settings: TshirtStitching, patch: StitchSettings, region: StitchRegion, applyToAll: boolean): TshirtStitching {
   if (!applyToAll) return { ...settings, [region]: { ...resolveStitchSettings(settings, region), ...patch } };
   const global = { style: 'standard' as const, thread: 'regular' as const, ...settings.global, ...patch };
@@ -88,7 +89,8 @@ export function chooseStitchFocusRegion(visible:StitchRegion[],selected:StitchRe
 }
 
 export function resolveStitchSettings(settings: TshirtStitching, region: StitchRegion): StitchSettings {
-  return settings[region] ?? settings.global ?? (region === 'armhole' || region === 'side' ? settings.shoulder : undefined) ?? {};
+  const resolved = settings[region] ?? settings.global ?? (region === 'armhole' || region === 'side' ? settings.shoulder : undefined) ?? {};
+  return settings.hidden ? { ...resolved, style: 'none' } : resolved;
 }
 
 export function stitchFocus(geometry: StitchGeometry, region: StitchRegion) {
