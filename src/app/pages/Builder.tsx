@@ -2114,20 +2114,27 @@ function BuilderContent() {
       category: id, adjustable: true,
     }))
     : availableHemRegions(hemLayers, garmentSvgType ?? '');
-  /** New Real view photos for the tech pack: the same AI photo as Real view, made from each side shown on the plain canvas. */
-  const makeRealViewPhotos=async(views:('front'|'back')[])=>{
+  /** The tech pack's Real view: for each side, the photo of the design exactly as it is now. A photo that matches the
+   *  current design is reused; any other side gets a new AI photo (as Real view makes it), saved to the project. */
+  const latestRealViewPhotos=async(views:('front'|'back')[],onMaking?:()=>void)=>{
+    type Photos=import('../lib/techPack/assets').RealViewPhotos;
     const host=assistantHost.current;
-    if(!host)return {};
+    if(!host)return {photos:{} as Photos,problem:'The design is still loading. Try again in a moment.'};
     const [rv,{snapshotDesignWithArtwork},{renderRealGarment}]=await Promise.all([import('../lib/realView'),import('../components/assistant/designSnapshot'),import('../components/assistant/transport')]);
     const before={section:redesignSection,front:showFront};
-    const jobs:Promise<[('front'|'back'),string]|null>[]=[];
-    let failure:unknown=null;
+    const photos:Photos={};
+    const jobs:Promise<void>[]=[];
+    let problem='';
     try{
       setRedesignSection('Materials & Colour');setMaterialBrush(null);
       for(const view of views){
         setShowFront(view==='front');
         await new Promise(resolve=>setTimeout(resolve,900));
+        // The fingerprint of this side as it is now, worked out with the side on screen, as Real view does.
         const key=await rv.realViewKey(host,view,rv.buildRealViewBrief(host,view));
+        const exact=rv.mayShowRealView(realViewProject,key)?await rv.findRealView(key):null;
+        if(exact){if(!rv.projectHasRealView(realViewProject,key))rv.claimRealView(realViewProject,view,key);photos[view]={url:exact,current:true};continue}
+        onMaking?.();
         // Sharp mockup plus a close-up of each print, as the Builder's Real view sends.
         const {reference,crops}=await snapshotDesignWithArtwork(rv.realViewPrints(host,view).map(p=>p.id),{backgroundColor:'#FFFFFF'});
         const boxes=Object.fromEntries(crops.map(c=>[c.id,c.box]));
@@ -2135,13 +2142,13 @@ function BuilderContent() {
         const labels=new Map(rv.realViewPrints(host,view,boxes).map(p=>[p.id,p.label]));
         const prints=crops.map(c=>({image:c.image,label:labels.get(c.id)??'artwork'}));
         // The AI work for both sides runs at the same time; only the snapshots need the canvas.
-        jobs.push(renderRealGarment({reference,brief,view,prints},new AbortController().signal).then(async({image})=>{await rv.keepRealView(realViewProject,view,key,image);return [view,image] as [('front'|'back'),string]}).catch(error=>{failure??=error;return null}));
+        jobs.push(renderRealGarment({reference,brief,view,prints},new AbortController().signal)
+          .then(async({image})=>{await rv.keepRealView(realViewProject,view,key,image);photos[view]={url:image,current:true}})
+          .catch(error=>{problem||=error instanceof Error&&error.message?error.message:'The Real view photo could not be made.'}));
       }
     }finally{setRedesignSection(before.section);setShowFront(before.front)}
-    const done=(await Promise.all(jobs)).filter((entry):entry is [('front'|'back'),string]=>Boolean(entry));
-    // Nothing made: the export window says why (for example, signed out).
-    if(!done.length&&failure)throw failure;
-    return Object.fromEntries(done.map(([view,url])=>[view,{url,current:true}])) as import('../lib/techPack/assets').RealViewPhotos;
+    await Promise.all(jobs);
+    return {photos,problem};
   };
   /** The tech pack's measurement guide: the canvas briefly shows Fit & Measurements (behind the export window), front then back. */
   const captureMeasurementGuide=async(accent='#171717')=>{
@@ -5223,7 +5230,7 @@ function BuilderContent() {
           onArtworkFiles={async()=>{const {downloadProductionArtwork}=await import('../lib/downloadProductionArtwork');await downloadProductionArtwork(artworkForReview,projectName,artworkTools.unitsPerCm);}}
           onGoTo={section=>{setShowReviewDrawer(false);setRedesignSection(section==='Quantities'?'Order & quantities':section)}}
           realViewPhotos={loadRealViewPhotos}
-          makeRealViewPhotos={makeRealViewPhotos}
+          latestRealViewPhotos={latestRealViewPhotos}
           measurementGuide={captureMeasurementGuide}
         />:<DownloadTechPackModal
           appearance={redesignEnabled?'light':undefined}

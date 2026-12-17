@@ -36,7 +36,7 @@ function Toggle({ label, hint, value, onChange }: { label: string; hint: string;
   return <button type="button" className="tp-toggle" role="switch" aria-checked={value} onClick={() => onChange(!value)}><span><strong>{label}</strong><small>{hint}</small></span><i><b /></i></button>;
 }
 
-export function TechPackExportDialog({ source, stored, onSave, onClose, onArtworkFiles, onGoTo, realViewPhotos, makeRealViewPhotos, measurementGuide }: {
+export function TechPackExportDialog({ source, stored, onSave, onClose, onArtworkFiles, onGoTo, realViewPhotos, latestRealViewPhotos, measurementGuide }: {
   source: TechPackSource;
   stored?: StoredTechPackSettings;
   onSave: (settings: StoredTechPackSettings) => void;
@@ -45,8 +45,8 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
   onGoTo?: (section: ReadinessCheck['section']) => void;
   /** The project's saved Real view photos (front and back), if any were made. */
   realViewPhotos?: () => Promise<import('../../lib/techPack/assets').RealViewPhotos>;
-  /** Makes new Real view photos (AI) for these sides, as the Builder's Real view does, and keeps them on the project. */
-  makeRealViewPhotos?: (views: ('front' | 'back')[]) => Promise<import('../../lib/techPack/assets').RealViewPhotos>;
+  /** At export: the photo of the design exactly as it is now, for each side; reused when it matches, otherwise made (AI) and kept on the project. */
+  latestRealViewPhotos?: (views: ('front' | 'back')[], onMaking?: () => void) => Promise<{ photos: RealViewPhotos; problem: string }>;
   /** Pictures of the garment with its lettered measurement guides, taken from the Builder canvas. */
   measurementGuide?: (accent: string) => Promise<import('../../lib/techPack/assets').TechPackAssets['measureGuide']>;
 }) {
@@ -66,7 +66,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
   // On by default when the project already has a photo; otherwise the customer switches it on.
   const realViewOn = settings.includeRealView ?? photoCount > 0;
   const toMake = realSides.filter(view => !photos?.[view]?.current);
-  const canMake = Boolean(makeRealViewPhotos);
+  const canMake = Boolean(latestRealViewPhotos);
   const withRealView = Boolean(realViewOn && (canMake || realSides.some(view => photos?.[view])));
   const [brandLogo, setBrandLogo] = useState<string | null>(null);
   const [phase, setPhase] = useState<{ busy: boolean; step?: string; error?: string }>({ busy: false });
@@ -119,10 +119,13 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
       if (measurementGuide && spec.measurements.length) { setPhase({ busy: true, step: 'Measurement guide' }); assets.measureGuide = await measurementGuide(settings.accent).catch(() => undefined); }
       if (withRealView) {
         let found: RealViewPhotos = { ...photos };
-        if (toMake.length && makeRealViewPhotos) {
-          setPhase({ busy: true, step: `Making the Real view photo${toMake.length > 1 ? 's' : ''} (about a minute)` });
-          // A photo that cannot be made leaves the older one (if any) in place; the rest of the pack still exports.
-          found = { ...found, ...await makeRealViewPhotos(toMake).catch(error => { realViewProblem = error instanceof Error && error.message ? error.message : 'The Real view photo could not be made.'; return {}; }) };
+        if (latestRealViewPhotos) {
+          // Checked now, not when this window opened: the PDF always shows the design as it is at export.
+          setPhase({ busy: true, step: 'Checking Real view' });
+          const latest = await latestRealViewPhotos(realSides, () => setPhase({ busy: true, step: 'Making the latest Real view (about a minute)' }));
+          // A side whose new photo could not be made keeps its older photo, marked as older in the PDF.
+          found = { ...Object.fromEntries(Object.entries(found).map(([view, photo]) => [view, photo && { ...photo, current: false }])), ...latest.photos };
+          realViewProblem = latest.problem;
           setPhotos(found);
         }
         setPhase({ busy: true, step: 'Real view photos' });
@@ -140,7 +143,11 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
       const { length, brandName, logo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, realViewSides, confidential, status } = settings;
       onSave({ length, brandName, logo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, realViewSides, confidential, status, history: nextHistory.slice(-20) });
       // The PDF is downloaded either way; when its Real view page could not be made, say why and stay open.
-      if (realViewProblem) { setPhase({ busy: false, error: `PDF downloaded without Real view. ${realViewProblem}` }); return; }
+      if (realViewProblem) {
+        const older = realSides.some(view => assets.realView?.[view]);
+        setPhase({ busy: false, error: `${older ? 'PDF downloaded with an older Real view photo.' : 'PDF downloaded without Real view.'} ${realViewProblem}` });
+        return;
+      }
       setPhase({ busy: false });
       onClose();
     } catch (error) {
@@ -203,7 +210,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
                   <figcaption>{view === 'front' ? 'Front' : 'Back'}{photos?.[view] && !photos[view]!.current ? (canMake ? ' · updated on export' : ' · older than the design') : ''}</figcaption>
                 </figure>)}
               </div>
-              {toMake.length > 0 && canMake && photos && <p className="tp-note">Making {toMake.length > 1 ? 'the photos' : 'a photo'} adds about a minute to the export. It is saved to the project, so Real view in the Builder shows it too.</p>}
+              {canMake && <p className="tp-note">Always the latest design: if it changed since the last photo, a new one is made when you export (about a minute) and saved to the project.</p>}
             </>}
           </section>}
           <section>
