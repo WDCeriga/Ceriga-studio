@@ -2114,6 +2114,35 @@ function BuilderContent() {
       category: id, adjustable: true,
     }))
     : availableHemRegions(hemLayers, garmentSvgType ?? '');
+  /** New Real view photos for the tech pack: the same AI photo as Real view, made from each side shown on the plain canvas. */
+  const makeRealViewPhotos=async(views:('front'|'back')[])=>{
+    const host=assistantHost.current;
+    if(!host)return {};
+    const [rv,{snapshotDesignWithArtwork},{renderRealGarment}]=await Promise.all([import('../lib/realView'),import('../components/assistant/designSnapshot'),import('../components/assistant/transport')]);
+    const before={section:redesignSection,front:showFront};
+    const jobs:Promise<[('front'|'back'),string]|null>[]=[];
+    let failure:unknown=null;
+    try{
+      setRedesignSection('Materials & Colour');setMaterialBrush(null);
+      for(const view of views){
+        setShowFront(view==='front');
+        await new Promise(resolve=>setTimeout(resolve,900));
+        const key=await rv.realViewKey(host,view,rv.buildRealViewBrief(host,view));
+        // Sharp mockup plus a close-up of each print, as the Builder's Real view sends.
+        const {reference,crops}=await snapshotDesignWithArtwork(rv.realViewPrints(host,view).map(p=>p.id),{backgroundColor:'#FFFFFF'});
+        const boxes=Object.fromEntries(crops.map(c=>[c.id,c.box]));
+        const brief=rv.buildRealViewBrief(host,view,boxes);
+        const labels=new Map(rv.realViewPrints(host,view,boxes).map(p=>[p.id,p.label]));
+        const prints=crops.map(c=>({image:c.image,label:labels.get(c.id)??'artwork'}));
+        // The AI work for both sides runs at the same time; only the snapshots need the canvas.
+        jobs.push(renderRealGarment({reference,brief,view,prints},new AbortController().signal).then(async({image})=>{await rv.keepRealView(realViewProject,view,key,image);return [view,image] as [('front'|'back'),string]}).catch(error=>{failure??=error;return null}));
+      }
+    }finally{setRedesignSection(before.section);setShowFront(before.front)}
+    const done=(await Promise.all(jobs)).filter((entry):entry is [('front'|'back'),string]=>Boolean(entry));
+    // Nothing made: the export window says why (for example, signed out).
+    if(!done.length&&failure)throw failure;
+    return Object.fromEntries(done.map(([view,url])=>[view,{url,current:true}])) as import('../lib/techPack/assets').RealViewPhotos;
+  };
   /** The tech pack's measurement guide: the canvas briefly shows Fit & Measurements (behind the export window), front then back. */
   const captureMeasurementGuide=async()=>{
     const {captureElement}=await import('../lib/techPack/assets');
@@ -5194,6 +5223,7 @@ function BuilderContent() {
           onArtworkFiles={async()=>{const {downloadProductionArtwork}=await import('../lib/downloadProductionArtwork');await downloadProductionArtwork(artworkForReview,projectName,artworkTools.unitsPerCm);}}
           onGoTo={section=>{setShowReviewDrawer(false);setRedesignSection(section==='Quantities'?'Order & quantities':section)}}
           realViewPhotos={loadRealViewPhotos}
+          makeRealViewPhotos={makeRealViewPhotos}
           measurementGuide={captureMeasurementGuide}
         />:<DownloadTechPackModal
           appearance={redesignEnabled?'light':undefined}

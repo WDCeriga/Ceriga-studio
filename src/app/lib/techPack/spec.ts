@@ -68,6 +68,8 @@ export type TechPackSettings = {
   includeSignOff: boolean;
   /** A page with the Real view photos (AI photo of the finished garment), when the project has any. */
   includeRealView?: boolean;
+  /** Which sides the Real view page shows. */
+  realViewSides?: 'both' | 'front';
   confidential: boolean;
   /** Draft / Sample / Production — printed on every page. */
   status: 'Draft' | 'For sampling' | 'For production';

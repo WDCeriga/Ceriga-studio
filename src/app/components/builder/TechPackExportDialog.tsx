@@ -5,6 +5,7 @@ import { listLocalAssetProjects } from '../../lib/assetLibrary';
 import { friendlyError } from '../../lib/friendlyError';
 import { AdvancedColorPopover } from './PrintStudioColorPopover';
 import { buildTechPackSpec, type Check as ReadinessCheck, type TechPackLength, type TechPackSettings, type TechPackSource } from '../../lib/techPack/spec';
+import type { RealViewPhotos } from '../../lib/techPack/assets';
 import './tech-pack-export.css';
 
 export type StoredTechPackSettings = Partial<Omit<TechPackSettings, 'logo'>> & { logo?: string; history?: { version: number; date: string; length: string }[] };
@@ -35,7 +36,7 @@ function Toggle({ label, hint, value, onChange }: { label: string; hint: string;
   return <button type="button" className="tp-toggle" role="switch" aria-checked={value} onClick={() => onChange(!value)}><span><strong>{label}</strong><small>{hint}</small></span><i><b /></i></button>;
 }
 
-export function TechPackExportDialog({ source, stored, onSave, onClose, onArtworkFiles, onGoTo, realViewPhotos, measurementGuide }: {
+export function TechPackExportDialog({ source, stored, onSave, onClose, onArtworkFiles, onGoTo, realViewPhotos, makeRealViewPhotos, measurementGuide }: {
   source: TechPackSource;
   stored?: StoredTechPackSettings;
   onSave: (settings: StoredTechPackSettings) => void;
@@ -44,6 +45,8 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
   onGoTo?: (section: ReadinessCheck['section']) => void;
   /** The project's saved Real view photos (front and back), if any were made. */
   realViewPhotos?: () => Promise<import('../../lib/techPack/assets').RealViewPhotos>;
+  /** Makes new Real view photos (AI) for these sides, as the Builder's Real view does, and keeps them on the project. */
+  makeRealViewPhotos?: (views: ('front' | 'back')[]) => Promise<import('../../lib/techPack/assets').RealViewPhotos>;
   /** Pictures of the garment with its lettered measurement guides, taken from the Builder canvas. */
   measurementGuide?: () => Promise<import('../../lib/techPack/assets').TechPackAssets['measureGuide']>;
 }) {
@@ -52,15 +55,19 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
   const defaultStyle = useMemo(() => 'CS-' + (source.state.productId || 'STYLE').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), [source.state.productId]);
   const [settings, setSettings] = useState<TechPackSettings>(() => ({
     length: 'standard', brandName: kit?.name ?? '', accent: '#171717', styleNumber: defaultStyle, season: '', preparedFor: '', contact: '',
-    paper: 'A4', unit: source.state.measurementUnit === 'in' ? 'in' : 'cm', includeQuantities: true, includeSignOff: true, includeRealView: true, confidential: true, status: 'For sampling',
+    paper: 'A4', unit: source.state.measurementUnit === 'in' ? 'in' : 'cm', includeQuantities: true, includeSignOff: true, confidential: true, status: 'For sampling',
     ...stored, version: (history.at(-1)?.version ?? 0) + 1,
   }));
   const [artworkFiles, setArtworkFiles] = useState(false);
-  const [photos, setPhotos] = useState<import('../../lib/techPack/assets').RealViewPhotos | null>(null);
+  const [photos, setPhotos] = useState<RealViewPhotos | null>(null);
   useEffect(() => { let off = false; void realViewPhotos?.().then(found => { if (!off) setPhotos(found); }).catch(() => { if (!off) setPhotos({}); }); return () => { off = true; }; }, [realViewPhotos]);
   const photoCount = photos ? Object.keys(photos).length : 0;
-  const photosStale = Boolean(photos && Object.values(photos).some(photo => photo && !photo.current));
-  const withRealView = Boolean(settings.includeRealView && photoCount);
+  const realSides: ('front' | 'back')[] = settings.realViewSides === 'front' ? ['front'] : ['front', 'back'];
+  // On by default when the project already has a photo; otherwise the customer switches it on.
+  const realViewOn = settings.includeRealView ?? photoCount > 0;
+  const toMake = realSides.filter(view => !photos?.[view]?.current);
+  const canMake = Boolean(makeRealViewPhotos);
+  const withRealView = Boolean(realViewOn && (canMake || realSides.some(view => photos?.[view])));
   const [brandLogo, setBrandLogo] = useState<string | null>(null);
   const [phase, setPhase] = useState<{ busy: boolean; step?: string; error?: string }>({ busy: false });
   const fileRef = useRef<HTMLInputElement>(null);
@@ -103,13 +110,24 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
   };
 
   const run = async () => {
+    let realViewProblem = '';
     setPhase({ busy: true, step: 'Preparing' });
     try {
       const [{ techPackAssets }, { renderTechPack }] = await Promise.all([import('../../lib/techPack/assets'), import('../../lib/techPack/render')]);
       const { realViewPictures } = await import('../../lib/techPack/assets');
       const assets = await techPackAssets({ state: source.state, artwork: spec.artwork.map(item => item.element), packaging: source.packaging, length: settings.length, onStep: step => setPhase({ busy: true, step }) });
       if (measurementGuide && spec.measurements.length) { setPhase({ busy: true, step: 'Measurement guide' }); assets.measureGuide = await measurementGuide().catch(() => undefined); }
-      if (withRealView && photos) { setPhase({ busy: true, step: 'Real view photos' }); assets.realView = await realViewPictures(photos); }
+      if (withRealView) {
+        let found: RealViewPhotos = { ...photos };
+        if (toMake.length && makeRealViewPhotos) {
+          setPhase({ busy: true, step: `Making the Real view photo${toMake.length > 1 ? 's' : ''} (about a minute)` });
+          // A photo that cannot be made leaves the older one (if any) in place; the rest of the pack still exports.
+          found = { ...found, ...await makeRealViewPhotos(toMake).catch(error => { realViewProblem = error instanceof Error && error.message ? error.message : 'The Real view photo could not be made.'; return {}; }) };
+          setPhotos(found);
+        }
+        setPhase({ busy: true, step: 'Real view photos' });
+        assets.realView = await realViewPictures(Object.fromEntries(realSides.filter(view => found[view]).map(view => [view, found[view]])));
+      }
       setPhase({ busy: true, step: 'Laying out pages' });
       const date = new Date();
       const nextHistory = [...history, { version: settings.version, date: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), length: LENGTH_NAMES[settings.length] }];
@@ -118,8 +136,10 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
       anchor.href = url; anchor.download = result.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
       if (artworkFiles && onArtworkFiles) { setPhase({ busy: true, step: 'Artwork files' }); await onArtworkFiles(); }
-      const { length, brandName, logo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, confidential, status } = settings;
-      onSave({ length, brandName, logo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, confidential, status, history: nextHistory.slice(-20) });
+      const { length, brandName, logo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, realViewSides, confidential, status } = settings;
+      onSave({ length, brandName, logo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, realViewSides, confidential, status, history: nextHistory.slice(-20) });
+      // The PDF is downloaded either way; when its Real view page could not be made, say why and stay open.
+      if (realViewProblem) { setPhase({ busy: false, error: `PDF downloaded without Real view. ${realViewProblem}` }); return; }
       setPhase({ busy: false });
       onClose();
     } catch (error) {
@@ -171,6 +191,20 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
             </div>
             <Segmented label="Status" value={settings.status} onChange={status => set({ status })} options={[{ id: 'Draft', name: 'Draft' }, { id: 'For sampling', name: 'For sampling' }, { id: 'For production', name: 'For production' }]} />
           </section>
+          {(realViewPhotos || canMake) && <section>
+            <h3>Real view</h3>
+            <Toggle label="Add a Real view page" hint="An AI photo of the finished garment, so the factory sees the look you want" value={realViewOn} onChange={includeRealView => set({ includeRealView })} />
+            {realViewOn && <>
+              <Segmented label="Sides" value={settings.realViewSides ?? 'both'} onChange={realViewSides => set({ realViewSides })} options={[{ id: 'both', name: 'Front and back' }, { id: 'front', name: 'Front only' }]} />
+              <div className="tp-real">
+                {realSides.map(view => <figure key={view}>
+                  {photos?.[view] ? <img src={photos[view]!.url} alt={`Real view, ${view}`} /> : <span>{photos ? 'Made when you export' : 'Checking…'}</span>}
+                  <figcaption>{view === 'front' ? 'Front' : 'Back'}{photos?.[view] && !photos[view]!.current ? (canMake ? ' · updated on export' : ' · older than the design') : ''}</figcaption>
+                </figure>)}
+              </div>
+              {toMake.length > 0 && canMake && photos && <p className="tp-note">Making {toMake.length > 1 ? 'the photos' : 'a photo'} adds about a minute to the export. It is saved to the project, so Real view in the Builder shows it too.</p>}
+            </>}
+          </section>}
           <section>
             <h3>Format</h3>
             <div className="tp-grid">
@@ -179,10 +213,6 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
             </div>
             <Toggle label="Order quantities" hint="Sample and bulk sizes" value={settings.includeQuantities} onChange={includeQuantities => set({ includeQuantities })} />
             <Toggle label="Approval boxes" hint="Sign-off for brand and factory" value={settings.includeSignOff} onChange={includeSignOff => set({ includeSignOff })} />
-            {photoCount > 0
-              ? <Toggle label="Real view" hint={photosStale ? 'AI photo, made before your latest changes' : `AI photo of the garment, ${photoCount === 2 ? 'front and back' : photos?.front ? 'front' : 'back'}`} value={Boolean(settings.includeRealView)} onChange={includeRealView => set({ includeRealView })} />
-              : photos && realViewPhotos && <div className="tp-toggle tp-toggle-empty"><span><strong>Real view</strong><small>No photo yet. Make one in the Builder to add a Real view page.</small></span>
-                <button type="button" className="tp-text-button" onClick={() => { onClose(); window.dispatchEvent(new Event('ceriga-real-view-toggle')); }}>Make photo</button></div>}
             <Toggle label="Mark as confidential" hint="Printed on every page" value={settings.confidential} onChange={confidential => set({ confidential })} />
             {onArtworkFiles && spec.artwork.length > 0 && <Toggle label="Print-ready artwork files" hint="SVGs downloaded with the PDF" value={artworkFiles} onChange={setArtworkFiles} />}
           </section>

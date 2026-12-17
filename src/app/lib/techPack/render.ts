@@ -529,7 +529,8 @@ function references(doc: Doc) {
 /** The garment as it will really look: the Real view photos, front and back. */
 function realView(doc: Doc) {
   const photos = doc.input.assets.realView;
-  if (!doc.input.settings.includeRealView || !photos) return;
+  // The export window only fills these when the customer chose a Real view page.
+  if (!photos || !Object.keys(photos).length) return;
   const views = (['front', 'back'] as const).filter(view => photos[view]);
   doc.page('Real view', 'How the finished garment should look · for look and feel only');
   const gap = 6, noteHeight = 12, w = (doc.content - gap * (views.length - 1)) / views.length, top = doc.y, h = doc.bottom - top - noteHeight;
