@@ -453,7 +453,7 @@ export function SuperAdminAssignmentConsole({ embedded = false }: { embedded?: b
       </div>
 
       <div className="assignment-mobile-filters" role="group" aria-label={cerigaTranslate("interface.text_9358a8af7c9dbc58")}>
-        {cerigaTranslateLabel(manufacturerHeader)}{cerigaTranslateLabel(timeHeader)}{cerigaTranslateLabel(statusHeader)}
+        {manufacturerHeader}{timeHeader}{statusHeader}
       </div>
       <div className="assignment-table">
         <div className="overflow-x-auto">
@@ -461,10 +461,10 @@ export function SuperAdminAssignmentConsole({ embedded = false }: { embedded?: b
             <thead>
               <tr>
                 <th scope="col">{cerigaTranslate("adminOrders.order")}</th>
-                <th scope="col" aria-sort={manufacturerSort !== 'none' ? manufacturerSort : undefined}>{cerigaTranslateLabel(manufacturerHeader)}</th>
+                <th scope="col" aria-sort={manufacturerSort !== 'none' ? manufacturerSort : undefined}>{manufacturerHeader}</th>
                 <th scope="col">{cerigaTranslate("manufacturerOrders.quoteDue")}</th>
-                <th scope="col" aria-sort={sort === 'time' ? 'ascending' : undefined}>{cerigaTranslateLabel(timeHeader)}</th>
-                <th scope="col">{cerigaTranslateLabel(statusHeader)}</th>
+                <th scope="col" aria-sort={sort === 'time' ? 'ascending' : undefined}>{timeHeader}</th>
+                <th scope="col">{statusHeader}</th>
                 <th scope="col">{cerigaTranslate("adminOrders.nextAction")}</th>
               </tr>
             </thead>

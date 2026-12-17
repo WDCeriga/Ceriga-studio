@@ -26,7 +26,7 @@ export function ManufacturerQuoteWorkspace({order,factoryId,permissions,comparis
   const [draftReady,setDraftReady]=useState(!permissions.includes('quote'));
   const restored=useRef(false);
   const heading=useRef<HTMLHeadingElement>(null);
-  const requests=useRef<HTMLElement>(null);
+  const requests=useRef<HTMLDetailsElement>(null);
   useEffect(()=>{if(focusRequests&&permissions.includes('messages')){requests.current?.scrollIntoView({block:'center'});requests.current?.focus();}},[focusRequests,order.id]);
   const formId='factory-quote-'+order.id;
   const options=customerQuoteOptions(order);

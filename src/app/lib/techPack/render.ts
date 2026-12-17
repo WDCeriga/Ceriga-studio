@@ -43,7 +43,9 @@ class Doc {
     }
     this.pdf.setLineHeightFactor(1.3);
   }
-  get accent() { return /^#[\da-f]{6}$/i.test(this.input.settings.accent) ? this.input.settings.accent : '#CC2D24'; }
+  get accent() { return /^#[\da-f]{6}$/i.test(this.input.settings.accent) ? this.input.settings.accent : INK; }
+  /** The accent for text and thin lines; a very light brand colour would not read on white, so ink stands in. */
+  get accentInk() { return light(this.accent) ? INK : this.accent; }
   get content() { return this.W - this.M * 2; }
   type(size: number, weight: 'normal' | 'bold' = 'normal', colour = INK) { this.pdf.setFont(this.font, weight); this.pdf.setFontSize(size); this.pdf.setTextColor(...rgb(colour)); }
   fill(hex: string) { this.pdf.setFillColor(...rgb(hex)); }
@@ -57,7 +59,7 @@ class Doc {
     this.pageTitles.push(title);
     if (!continued) this.sections.push({ title, page: this.pageTitles.length });
     const number = String(this.sections.length).padStart(2, '0');
-    this.type(7, 'normal', FAINT); this.pdf.text(number, this.M, 28.6);
+    this.type(7, 'bold', this.accentInk); this.pdf.text(number, this.M, 28.6);
     this.type(14, 'bold'); this.pdf.text(title + (continued ? ' (continued)' : ''), this.M + 6.5, 29);
     if (subtitle && !continued) { this.type(7.2, 'normal', MUTED); this.pdf.text(subtitle, this.M + 6.5, 33.8); }
     this.y = this.top;
@@ -76,12 +78,13 @@ class Doc {
       let x = this.M;
       if (settings.logo) {
         try {
-          const props = this.pdf.getImageProperties(settings.logo), h = 6, w = Math.min(30, h * props.width / props.height);
-          this.pdf.addImage(settings.logo, 'PNG', x, 8, w, w * props.height / props.width, undefined, 'FAST'); x += w + 3.5;
+          const props = this.pdf.getImageProperties(settings.logo), h = 8, w = Math.min(34, h * props.width / props.height);
+          const lh = w * props.height / props.width;
+          this.pdf.addImage(settings.logo, 'PNG', x, 11 - lh / 2, w, lh, undefined, 'FAST'); x += w + 3.5;
         } catch { /* Logo that cannot be read: the brand name is still printed. */ }
       }
       const brand = settings.brandName.trim();
-      if (brand) { this.type(8.5, 'bold'); this.pdf.text(brand, x, 12.4); }
+      if (brand) { this.type(9.5, 'bold'); this.pdf.text(brand, x, 12.6); }
       else if (!settings.logo) { this.type(7, 'normal', MUTED); this.pdf.text(lengthName, x, 12.4); }
       this.type(8.5, 'bold'); this.pdf.text(spec.title, this.W - this.M, 12.4, { align: 'right' });
       const titleWidth = this.pdf.getTextWidth(spec.title);
@@ -148,7 +151,7 @@ class Doc {
     const widths = columns.map(column => column.width / total * w);
     const header = () => {
       this.fill('#F4F4F3'); this.pdf.rect(x, this.y, w, 6.4, 'F');
-      this.stroke('#BDBDBD', .25); this.pdf.line(x, this.y + 6.4, x + w, this.y + 6.4);
+      this.stroke(this.accentInk, .4); this.pdf.line(x, this.y + 6.4, x + w, this.y + 6.4);
       let cx = x;
       columns.forEach((column, i) => {
         this.type(6, 'bold', '#525252');
@@ -211,9 +214,16 @@ function cover(doc: Doc, contents: { title: string; page: number }[]) {
   doc.picture(assets.flats.front, doc.M + 10, 30, split - doc.M - 24, doc.bottom - 36);
   const x = split + 4, w = doc.W - doc.M - x;
   let y = 32;
-  doc.eyebrow(`${spec.garment} · ${spec.fit}`, x, y); y += 9;
+  if (settings.logo) {
+    try {
+      const props = doc.pdf.getImageProperties(settings.logo), h = 14, lw = Math.min(46, h * props.width / props.height), lh = lw * props.height / props.width;
+      doc.pdf.addImage(settings.logo, 'PNG', x, y - 6, lw, lh, undefined, 'FAST'); y += lh + 2;
+    } catch { /* Unreadable logo: the brand name below still shows. */ }
+  }
+  doc.type(6.5, 'bold', doc.accentInk); doc.pdf.text(`${spec.garment} · ${spec.fit}`.toUpperCase(), x, y, { charSpace: .35 }); y += 9;
   doc.type(24, 'bold'); const title = doc.lines(spec.title, w); doc.pdf.text(title, x, y); y += title.length * 9.5;
-  doc.type(9, 'normal', MUTED); doc.pdf.text(settings.brandName || '', x, y); y += 9;
+  if (settings.brandName) { doc.type(10, 'bold', doc.accentInk); doc.pdf.text(settings.brandName, x, y); }
+  y += 9;
   y += doc.facts([
     { label: 'Style number', value: settings.styleNumber || '—' },
     ...(settings.season ? [{ label: 'Season', value: settings.season }] : []),
@@ -287,8 +297,8 @@ function measurementGuide(doc: Doc) {
   let y = top + 7;
   for (const row of spec.measurements) {
     if (y > doc.bottom - 6) break;
-    doc.fill(doc.input.settings.accent); doc.pdf.circle(x + 2.6, y + 2.1, 2.4, 'F');
-    doc.type(6.6, 'bold', '#FFFFFF'); doc.pdf.text(row.code, x + 2.6, y + 3.1, { align: 'center' });
+    doc.fill(doc.accent); doc.pdf.circle(x + 2.6, y + 2.1, 2.4, 'F');
+    doc.type(6.6, 'bold', light(doc.accent) ? INK : '#FFFFFF'); doc.pdf.text(row.code, x + 2.6, y + 3.1, { align: 'center' });
     doc.type(7.4, 'normal', INK); const lines = doc.lines(row.name, legendWidth - 8); doc.pdf.text(lines, x + 7.5, y + 3.1);
     y += Math.max(6.4, lines.length * doc.lineHeight(7.4) + 2.6);
     doc.stroke(LINE, .15); doc.pdf.line(x, y - 1.2, x + legendWidth, y - 1.2);

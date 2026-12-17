@@ -73,8 +73,6 @@ function toSuperStatus(order: UserOrder): OrderStatus {
     case 'submitted':
     case 'awaiting_payment':
       return 'submitted';
-    case 'priced':
-      return 'sent_to_brand';
     case 'paid':
       return 'paid';
     case 'processing':
@@ -391,7 +389,7 @@ async function loadfetchAllUsers(): Promise<SuperAdminUser[]> {
       message_credits: number | null;
       created_at: string;
       updated_at: string;
-    }[]).map((row) => ({
+    }[]).map((row):SuperAdminUser => ({
       id: row.id,
       name: row.full_name || row.email?.split('@')[0] || 'User',
       email: row.email || '',
@@ -507,7 +505,7 @@ async function loadfetchManufacturerList(): Promise<ManufacturerListItem[]> {
     }[]).filter(row => row.role === 'manufacturer' || (factoryRows || []).some(factory => factory.user_id === row.id)).map((row) => {
       const mp = (factoryRows || []).find((factory) => factory.user_id === row.id) as
         NonNullable<typeof row.manufacturer_profiles>[number] | undefined;
-      const status =
+      const status:ManufacturerListItem['status'] =
         mp?.status === 'active' || mp?.status === 'paused' || mp?.status === 'onboarding'
           ? mp.status
           : mp?.onboarding_complete
@@ -634,7 +632,7 @@ async function loadfetchManufacturerAccounts(): Promise<ManufacturerAccount[]> {
  const supabase=getSupabase();
  const [list,profileResult,settingsResult,ordersResult,calendarResult]=await Promise.all([fetchManufacturerList(),supabase.from('manufacturer_profiles').select('*'),supabase.from('manufacturer_customisation_settings').select('user_id,settings'),supabase.from('account_orders').select('assigned_manufacturer_id,status,factory_status,due_quote_by,quoted_at'),supabase.rpc('manufacturer_calendar_signals')]);
  for(const result of [profileResult,settingsResult,ordersResult,calendarResult])if(result.error)throw new Error(result.error.message);
- return (profileResult.data??[]).map(profile=>{
+ return (profileResult.data??[]).map((profile):ManufacturerAccount=>{
   const existing=list.find(item=>item.userId===profile.user_id);const settings=settingsResult.data?.find(row=>row.user_id===profile.user_id)?.settings||{};
   const assigned=(ordersResult.data??[]).filter(row=>row.assigned_manufacturer_id===profile.user_id);
   const measured=assigned.filter(row=>row.quoted_at&&row.due_quote_by);
@@ -642,7 +640,7 @@ async function loadfetchManufacturerAccounts(): Promise<ManufacturerAccount[]> {
    assignedOrders:assigned.filter(row=>!['completed','ready'].includes(row.status)&&row.factory_status!=='rejected').length,
    capabilities:settings.capabilitiesMap ? Object.entries(settings.capabilitiesMap).filter(([,source])=>source==='in_house'||source==='outsourced').map(([name])=>name) : (profile.capabilities||[]),
    garmentDetails:settings.garmentDetails,
-   acceptingNewOrders:settings.acceptingNewOrders,maxSingleOrderQuantity:settings.maxSingleOrderQuantity,unavailableUntil:settings.unavailableUntil,availableCapacity:settings.currentAvailableMonthlyCapacity,garmentMoqOverrides:Object.fromEntries(Object.entries(settings.garmentMoqOverrides||{}).filter(([garment])=>(settings.confirmedGarmentMoqOverrides||[]).includes(garment))),methodMoqs:settings.customMethodMoqs,shippingRegions:settings.shippingDestinations||profile.shipping_regions,
+   acceptingNewOrders:settings.acceptingNewOrders,maxSingleOrderQuantity:settings.maxSingleOrderQuantity,unavailableUntil:settings.unavailableUntil,availableCapacity:settings.currentAvailableMonthlyCapacity,garmentMoqOverrides:Object.fromEntries(Object.entries(settings.garmentMoqOverrides||{}).filter((entry):entry is [string,number]=>typeof entry[1]==='number'&&Number.isFinite(entry[1])&&(settings.confirmedGarmentMoqOverrides||[]).includes(entry[0]))),methodMoqs:settings.customMethodMoqs,shippingRegions:settings.shippingDestinations||profile.shipping_regions,
    calendar:calendarResult.data?.find((row:{id:string})=>row.id===profile.user_id),
    quoteStats:{observed:measured.length,onTime:measured.filter(row=>new Date(row.quoted_at).getTime()<=new Date(row.due_quote_by+'T23:59:59.999Z').getTime()).length}};
  });
@@ -696,9 +694,6 @@ async function performadminPatchOrder(
         break;
       case 'completed':
         payload.status = 'completed';
-        break;
-      case 'sent_to_brand':
-        payload.status = 'priced';
         break;
       case 'submitted':
         payload.status = 'submitted';

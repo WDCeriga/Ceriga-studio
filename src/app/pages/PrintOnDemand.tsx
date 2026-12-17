@@ -209,7 +209,7 @@ function Section({
 
 /** One row of the Position & size section: label, stepper + readout, slider. */
 function PlacementControl({
-  icon,
+  icon: Icon,
   label,
   display,
   min,
@@ -234,7 +234,7 @@ function PlacementControl({
     <div>
       <div className="mb-1.5 flex items-center justify-between">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#8A8A90]">
-          {icon({ className: 'h-3 w-3 text-[#6B6B72]' })}
+          <Icon className="h-3 w-3 text-[#6B6B72]" />
           {cerigaTranslateLabel(label)}
         </span>
         <span className="inline-flex items-center gap-1">

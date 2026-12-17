@@ -521,7 +521,7 @@ function pageCover(pdf: Pdf, d: TechPackData, opts: TechPackPageOptions, pageNum
     try {
       pdf.addImage(coverImg, 'PNG', cardX + cardW / 2 - side / 2, cardY + cardH / 2 + 4 - side / 2, side, side, undefined, 'FAST');
     } catch {
-      garmentOutline(pdf, cardX + cardW / 2, cardY + cardH / 2 + 4, scale, {
+      garmentOutline(pdf, cardX + cardW / 2, cardY + cardH / 2 + 4, garmentFit(cardW * 0.8, cardH * 0.86), {
         dashedLines: [
           [150, 83, 150, 307],
           [86, 151, 214, 151],
@@ -531,7 +531,7 @@ function pageCover(pdf: Pdf, d: TechPackData, opts: TechPackPageOptions, pageNum
       });
     }
   } else {
-    garmentOutline(pdf, cardX + cardW / 2, cardY + cardH / 2 + 4, scale, {
+    garmentOutline(pdf, cardX + cardW / 2, cardY + cardH / 2 + 4, garmentFit(cardW * 0.8, cardH * 0.86), {
       dashedLines: [
         [150, 83, 150, 307],
         [86, 151, 214, 151],
@@ -904,7 +904,7 @@ function pageConstruction(
         });
       }
     } else {
-      garmentOutline(pdf, MX + halfW / 2, mapY + mapH / 2, fitC, {
+      garmentOutline(pdf, MX + halfW / 2, mapY + mapH / 2, garmentFit(halfW * 0.8, mapH * 0.86), {
         dashedLines: [
           [150, 43, 150, 83],
           [61, 110, 86, 139],

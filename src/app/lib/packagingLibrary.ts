@@ -77,7 +77,7 @@ export async function listReusablePackaging(opts?: {
 
     const fromProjects: ReusablePackagingItem[] = projects
       .filter((p) => p.flow_type === 'packaging')
-      .map((p: ProjectListItem) => {
+      .map((p: ProjectListItem):ReusablePackagingItem|null => {
         const snapshot = packagingSnapshotFromProjectState(p.state);
         return snapshot
           ? {

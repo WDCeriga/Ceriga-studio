@@ -48,7 +48,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
   /** Makes new Real view photos (AI) for these sides, as the Builder's Real view does, and keeps them on the project. */
   makeRealViewPhotos?: (views: ('front' | 'back')[]) => Promise<import('../../lib/techPack/assets').RealViewPhotos>;
   /** Pictures of the garment with its lettered measurement guides, taken from the Builder canvas. */
-  measurementGuide?: () => Promise<import('../../lib/techPack/assets').TechPackAssets['measureGuide']>;
+  measurementGuide?: (accent: string) => Promise<import('../../lib/techPack/assets').TechPackAssets['measureGuide']>;
 }) {
   const { kit, userId, authReady } = useBrandKit();
   const history = stored?.history ?? [];
@@ -116,7 +116,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
       const [{ techPackAssets }, { renderTechPack }] = await Promise.all([import('../../lib/techPack/assets'), import('../../lib/techPack/render')]);
       const { realViewPictures } = await import('../../lib/techPack/assets');
       const assets = await techPackAssets({ state: source.state, artwork: spec.artwork.map(item => item.element), packaging: source.packaging, length: settings.length, onStep: step => setPhase({ busy: true, step }) });
-      if (measurementGuide && spec.measurements.length) { setPhase({ busy: true, step: 'Measurement guide' }); assets.measureGuide = await measurementGuide().catch(() => undefined); }
+      if (measurementGuide && spec.measurements.length) { setPhase({ busy: true, step: 'Measurement guide' }); assets.measureGuide = await measurementGuide(settings.accent).catch(() => undefined); }
       if (withRealView) {
         let found: RealViewPhotos = { ...photos };
         if (toMake.length && makeRealViewPhotos) {
@@ -131,7 +131,8 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
       setPhase({ busy: true, step: 'Laying out pages' });
       const date = new Date();
       const nextHistory = [...history, { version: settings.version, date: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), length: LENGTH_NAMES[settings.length] }];
-      const result = renderTechPack({ spec, settings, assets, date, history: nextHistory });
+      // The brand-kit logo is shown in this window but not stored in settings; the PDF needs it too.
+      const result = renderTechPack({ spec, settings: { ...settings, logo: settings.logo ?? brandLogo ?? undefined }, assets, date, history: nextHistory });
       const url = URL.createObjectURL(result.blob), anchor = document.createElement('a');
       anchor.href = url; anchor.download = result.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);

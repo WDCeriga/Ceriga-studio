@@ -137,7 +137,7 @@ export function GarmentJsonLab() {
     setJsonText(text);
     setJsonDirtyFromEditor(true);
     const result = parseGarmentDrawingJson(text);
-    if (!result.ok) {
+    if (result.ok === false) {
       setParseError(result.error);
       return;
     }
@@ -150,7 +150,7 @@ export function GarmentJsonLab() {
 
   function handleFormatJson() {
     const result = parseGarmentDrawingJson(jsonText);
-    if (!result.ok) {
+    if (result.ok === false) {
       setParseError(result.error);
       return;
     }

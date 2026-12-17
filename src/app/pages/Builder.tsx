@@ -2144,7 +2144,7 @@ function BuilderContent() {
     return Object.fromEntries(done.map(([view,url])=>[view,{url,current:true}])) as import('../lib/techPack/assets').RealViewPhotos;
   };
   /** The tech pack's measurement guide: the canvas briefly shows Fit & Measurements (behind the export window), front then back. */
-  const captureMeasurementGuide=async()=>{
+  const captureMeasurementGuide=async(accent='#171717')=>{
     const {captureElement}=await import('../lib/techPack/assets');
     const before={section:redesignSection,front:showFront,guides:showMeasurementGuides,highlight:highlightedMeasurementId};
     const out:import('../lib/techPack/assets').TechPackAssets['measureGuide']={};
@@ -2161,7 +2161,7 @@ function BuilderContent() {
         const restore:(()=>void)[]=[];
         const stage=ready();
         stage?.querySelectorAll<SVGElement>('.measurement-badge circle, .measurement-badge text').forEach(node=>{
-          const attrs=node.tagName==='circle'?{r:'19',fill:'#171717'}:{'font-size':'19'};
+          const attrs=node.tagName==='circle'?{r:'19',fill:accent}:{'font-size':'19'};
           Object.entries(attrs).forEach(([name,value])=>{const old=node.getAttribute(name);node.setAttribute(name,value);restore.push(()=>old===null?node.removeAttribute(name):node.setAttribute(name,old))});
         });
         stage?.querySelectorAll<SVGElement>('.measurement-badge').forEach(node=>{const old=node.style.transform;node.style.transform='none';restore.push(()=>{node.style.transform=old})});

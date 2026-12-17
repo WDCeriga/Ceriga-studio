@@ -8,9 +8,9 @@ function HealthContent(){
  const [data,setData]=useState<Health|null>(null),[draft,setDraft]=useState<Settings|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false);
  const lock=useRef(false);
  const load=async(settings?:Settings)=>{
-  const {data,error}=await getSupabase().rpc('admin_workflow_health',settings?{p_settings:{...settings,_expected:data?.settings}}:{});
-  if(error||!data)throw new Error(error?.message??'The database did not confirm this action.');
-  return data as Health;
+  const {data:result,error}=await getSupabase().rpc('admin_workflow_health',settings?{p_settings:{...settings,_expected:data?.settings}}:{});
+  if(error||!result)throw new Error(error?.message??'The database did not confirm this action.');
+  return result as Health;
  };
  useEffect(()=>{let active=true;void load().then(result=>{if(active){setData(result);setDraft(result.settings);}}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[]);
  const save=async()=>{

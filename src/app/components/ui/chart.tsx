@@ -148,7 +148,7 @@ function ChartTooltipContent({
     if (labelFormatter) {
       return (
         <div className={cn("font-medium", labelClassName)}>
-          {cerigaTranslateLabel(labelFormatter(value, payload))}
+          {labelFormatter(value, payload)}
         </div>
       );
     }

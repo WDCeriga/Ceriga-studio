@@ -348,12 +348,12 @@ export function IntegrationsSection() {
     setChecking(false);
   };
   useEffect(() => { void check(); return () => { generation.current++; }; }, []);
-  const alibabaFailed = !!alibaba && !alibaba.configured && alibaba.reason === 'error';
+  const alibabaFailed = !!alibaba && alibaba.configured === false && alibaba.reason === 'error';
   const rows: { id: string; connected: boolean | null; failed?: boolean; detail: ReactNode }[] = [
     { id: 'email', connected: overview ? overview.email : null, detail: <><p>{t(overview?.email ? 'adminSettings.emailConnectedDetail' : 'adminSettings.emailMissingDetail')}</p>{overview && <p className="se-muted">{t(overview.taskReminders ? 'adminSettings.remindersScheduled' : 'adminSettings.remindersNotScheduled')}</p>}</> },
     { id: 'alibaba', connected: alibaba ? alibaba.configured : null, failed: alibabaFailed, detail: <>
       <p>{alibaba?.configured ? t('adminSettings.alibabaConnected', { account: alibaba.accountId || '' }) : alibabaFailed ? t('adminSettings.alibabaError') : t('adminSettings.alibabaMissing')}</p>
-      {alibaba && !alibaba.configured && alibaba.message && <p className="se-muted">{alibaba.message}</p>}
+      {alibaba && alibaba.configured === false && alibaba.message && <p className="se-muted">{alibaba.message}</p>}
       <ol className="se-steps"><li>{t('adminSettings.alibabaStep1')} <a href="https://developer.alibaba.com" target="_blank" rel="noopener noreferrer">{ALIBABA_DEVELOPER_HOST}</a></li><li>{t('adminSettings.alibabaStep2')}</li><li>{t('adminSettings.alibabaStep3')}</li></ol>
       <Link className="sa-btn sa-btn-secondary" to="/superadmin/messages">{t('adminSettings.openMessages')}</Link></> },
     { id: 'payments', connected: overview ? overview.payments : null, detail: <p>{t('adminSettings.paymentsDetail')}</p> },

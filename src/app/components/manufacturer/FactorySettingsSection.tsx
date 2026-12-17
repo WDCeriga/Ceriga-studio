@@ -31,11 +31,11 @@ export function FactorySettingsSection({ section }: { section: Section }) {
   const text = (key: string) => t('manufacturerSettings.' + key);
   useEffect(() => {
     let active = true; alive.current = true; setSaved(null); setDraft({}); setError(''); setFeedback('');
-    getSupabase().rpc('factory_settings_section', { p_section: section }).then(({ data, error }) => {
+    Promise.resolve(getSupabase().rpc('factory_settings_section', { p_section: section }).then(({ data, error }) => {
       if (!active) return;
       if (error || !data) setError(error?.message || text('loadError'));
       else { setSaved(data); setDraft(data.data); }
-    }).catch(cause => { if (active) setError(cause.message); });
+    })).catch(cause => { if (active) setError(cause.message); });
     return () => { active = false; alive.current = false; };
   }, [scope, retry]);
   const dirty = saved && JSON.stringify(saved.data) !== JSON.stringify(draft);

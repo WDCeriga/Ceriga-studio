@@ -149,7 +149,7 @@ export function loadCompleteManufacturerProfile(userEmailOrId?: string): Complet
     contactPhone: legacy.contactPhone,
     addressLine: legacy.addressLine,
     website: legacy.website,
-    moq: legacy.moq,
+    generalMoq: legacy.moq,
     monthlyCapacity: legacy.monthlyCapacity,
     onboardingComplete: legacy.onboardingComplete,
   });
