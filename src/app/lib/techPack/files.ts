@@ -24,10 +24,15 @@ export async function techPackFolder(input: {
   input.onStep?.('Artwork files');
   for (const item of spec.artwork) {
     const name = `${pad(item.number)} ${fileSafe(item.name, 'Artwork')}`;
+    // An uploaded image goes in exactly as uploaded: redrawing it would add the garment's fabric texture and lose detail.
+    const original = item.element.type === 'image' ? item.element.content : '';
+    if (original && /^(data:image\/|https?:|blob:)/.test(original)) {
+      const before = entries.length;
+      await add(`Artwork/${name}.${original.startsWith('data:') ? extension(original) : (original.match(/\.(png|jpe?g|webp|svg)(?:[?#]|$)/i)?.[1]?.toLowerCase().replace('jpeg', 'jpg') ?? 'png')}`, original);
+      if (entries.length > before) continue;
+    }
     const full = (await input.artworkFile?.(item.id).catch(() => undefined)) ?? assets.artwork[item.id];
     await add(`Artwork/${name}.png`, full?.src);
-    const original = item.element.type === 'image' ? item.element.content : '';
-    if (original && /^(data:image\/|https?:|blob:)/.test(original)) await add(`Artwork/${name} (original upload).${original.startsWith('data:') ? extension(original) : 'png'}`, original);
   }
   for (const file of input.svgs ?? []) entries.push({ path: `${folder}/Artwork/Print-ready vector/${fileSafe(file.fileName)}`, data: new TextEncoder().encode(file.svg) });
 
