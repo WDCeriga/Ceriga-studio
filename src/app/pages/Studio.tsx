@@ -8,8 +8,6 @@ import stripeFleece from '../assets/home/stripe-fleece.webp';
 import yellowJogger from '../assets/home/yellow-jogger.webp';
 import coffeePhoto from '../assets/home/hoodie-coffee-photo.webp';
 import coffeeMockup from '../assets/home/hoodie-coffee-mockup.webp';
-import sandPhoto from '../assets/home/hoodie-sand-editorial.webp';
-import sandMockup from '../assets/home/hoodie-sand-mockup.webp';
 import '../../styles/create.css';
 
 
@@ -51,9 +49,9 @@ const PhotoToMockupArt = (
 /** A mockup becoming a photo of the real hoodie. */
 const MockupToRealArt = (
   <span className="cr-art-pair cr-art-turn">
-    <img src={sandMockup} alt="" className="cr-art-photo" data-kind="mockup" />
+    <img src={coffeeMockup} alt="" className="cr-art-photo" data-kind="mockup" />
     {Arrow}
-    <span className="cr-real-photo"><img src={sandPhoto} alt="" width="640" height="640" loading="lazy" decoding="async" /></span>
+    <img src={coffeePhoto} alt="" className="cr-art-photo" data-kind="photo" />
   </span>
 );
 
