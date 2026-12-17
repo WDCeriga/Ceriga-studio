@@ -11,9 +11,9 @@ import './tech-pack-export.css';
 export type StoredTechPackSettings = Partial<Omit<TechPackSettings, 'logo'>> & { logo?: string; history?: { version: number; date: string; length: string }[] };
 
 const LENGTHS: { id: TechPackLength; name: string; pages: string; text: string }[] = [
-  { id: 'short', name: 'Spec sheet', pages: '2–4 pages', text: 'Views, key facts, measurements and materials. For quotes and quick checks.' },
-  { id: 'standard', name: 'Tech pack', pages: '6–10 pages', text: 'Everything a factory needs to make the first sample without asking.' },
-  { id: 'full', name: 'Full production pack', pages: '10+ pages', text: 'Adds a page per artwork, labels at actual size, references and revision history.' },
+  { id: 'short', name: 'Spec sheet', pages: '2–4 pages', text: 'Views, key facts, measurements, materials and a parts list. For quotes.' },
+  { id: 'standard', name: 'Tech pack', pages: '6–10 pages', text: 'For the first sample: construction, every part and artwork placed in cm, labels.' },
+  { id: 'full', name: 'Full production pack', pages: '10+ pages', text: 'For bulk: each part and artwork shown large with close-ups, quality control, labels at actual size, references and history.' },
 ];
 const ACCENTS = ['#171717', '#CC2D24', '#1F3A5F', '#2F5D50', '#8A5A2B', '#6B4C9A'];
 const LENGTH_NAMES: Record<TechPackLength, string> = { short: 'Spec sheet', standard: 'Tech pack', full: 'Full production pack' };
@@ -36,12 +36,13 @@ function Toggle({ label, hint, value, onChange }: { label: string; hint: string;
   return <button type="button" className="tp-toggle" role="switch" aria-checked={value} onClick={() => onChange(!value)}><span><strong>{label}</strong><small>{hint}</small></span><i><b /></i></button>;
 }
 
-export function TechPackExportDialog({ source, stored, onSave, onClose, onArtworkFiles, onGoTo, realViewPhotos, latestRealViewPhotos, measurementGuide }: {
+export function TechPackExportDialog({ source, stored, onSave, onClose, artworkSvgs, onGoTo, realViewPhotos, latestRealViewPhotos, measurementGuide, designShots }: {
   source: TechPackSource;
   stored?: StoredTechPackSettings;
   onSave: (settings: StoredTechPackSettings) => void;
   onClose: () => void;
-  onArtworkFiles?: () => Promise<void>;
+  /** Print-ready vector artwork (one SVG per side) for the files folder. */
+  artworkSvgs?: () => Promise<{ fileName: string; svg: string }[]>;
   onGoTo?: (section: ReadinessCheck['section']) => void;
   /** The project's saved Real view photos (front and back), if any were made. */
   realViewPhotos?: () => Promise<import('../../lib/techPack/assets').RealViewPhotos>;
@@ -49,6 +50,8 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
   latestRealViewPhotos?: (views: ('front' | 'back')[], onMaking?: () => void) => Promise<{ photos: RealViewPhotos; problem: string }>;
   /** Pictures of the garment with its lettered measurement guides, taken from the Builder canvas. */
   measurementGuide?: (accent: string) => Promise<import('../../lib/techPack/assets').TechPackAssets['measureGuide']>;
+  /** Close-ups of each part and artwork cut from the Builder canvas, with where each sits. */
+  designShots?: (targets: (import('../../lib/techPack/assets').ShotTarget & { view: 'front' | 'back' })[]) => Promise<Record<string, import('../../lib/techPack/assets').Shot>>;
 }) {
   const { kit, userId, authReady } = useBrandKit();
   const history = stored?.history ?? [];
@@ -58,7 +61,6 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
     paper: 'A4', unit: source.state.measurementUnit === 'in' ? 'in' : 'cm', includeQuantities: true, includeSignOff: true, confidential: true, status: 'For sampling',
     ...stored, version: (history.at(-1)?.version ?? 0) + 1,
   }));
-  const [artworkFiles, setArtworkFiles] = useState(false);
   const [photos, setPhotos] = useState<RealViewPhotos | null>(null);
   useEffect(() => { let off = false; void realViewPhotos?.().then(found => { if (!off) setPhotos(found); }).catch(() => { if (!off) setPhotos({}); }); return () => { off = true; }; }, [realViewPhotos]);
   const photoCount = photos ? Object.keys(photos).length : 0;
@@ -115,7 +117,17 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
     try {
       const [{ techPackAssets }, { renderTechPack }] = await Promise.all([import('../../lib/techPack/assets'), import('../../lib/techPack/render')]);
       const { realViewPictures } = await import('../../lib/techPack/assets');
-      const assets = await techPackAssets({ state: source.state, artwork: spec.artwork.map(item => item.element), packaging: source.packaging, length: settings.length, onStep: step => setPhase({ busy: true, step }) });
+      const assets = await techPackAssets({ state: source.state, artwork: spec.artwork.map(item => item.element), details: spec.details, packaging: source.packaging, length: settings.length, onStep: step => setPhase({ busy: true, step }) });
+      if (designShots && (spec.details.length || spec.artwork.length)) {
+        setPhase({ busy: true, step: 'Details & artwork close-ups' });
+        assets.shots = await designShots([
+          ...spec.details.map(item => ({ id: item.id, view: item.side, outline: true, selector: item.find.detail ? `[data-detail-id="${CSS.escape(item.find.detail)}"]` : `[data-layer-id="${CSS.escape(item.find.layer ?? '')}"]` })),
+          ...spec.artwork.map(item => ({ id: item.id, view: item.side, outline: false, selector: `[data-print-id="${CSS.escape(item.id)}"]` })),
+        ]).catch(() => undefined);
+        for (const item of spec.details) { const shot = assets.shots?.[item.id]; if (shot?.closeUp) (assets.details[item.id] ??= {}).closeUp = shot.closeUp; }
+        // An artwork whose own picture could not be drawn is shown as it looks on the garment.
+        for (const item of spec.artwork) { const shot = assets.shots?.[item.id]; if (!assets.artwork[item.id] && shot?.closeUp) assets.artwork[item.id] = shot.closeUp; }
+      }
       if (measurementGuide && spec.measurements.length) { setPhase({ busy: true, step: 'Measurement guide' }); assets.measureGuide = await measurementGuide(settings.accent).catch(() => undefined); }
       if (withRealView) {
         let found: RealViewPhotos = { ...photos };
@@ -135,13 +147,21 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
       const date = new Date();
       const nextHistory = [...history, { version: settings.version, date: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), length: LENGTH_NAMES[settings.length] }];
       // The brand-kit logo is shown in this window but not stored in settings; the PDF needs it too.
-      const result = renderTechPack({ spec, settings: { ...settings, logo: settings.noLogo ? undefined : settings.logo ?? brandLogo ?? undefined }, assets, date, history: nextHistory });
-      const url = URL.createObjectURL(result.blob), anchor = document.createElement('a');
-      anchor.href = url; anchor.download = result.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      const printLogo = settings.noLogo ? undefined : settings.logo ?? brandLogo ?? undefined;
+      const result = renderTechPack({ spec, settings: { ...settings, logo: printLogo }, assets, date, history: nextHistory });
+      let download: { blob: Blob; fileName: string } = result;
+      if (settings.includeFiles !== false) {
+        // One folder for the factory: the PDF, and each logo, artwork, patch and label as its own file.
+        const [{ techPackFolder }, { artworkFile }] = await Promise.all([import('../../lib/techPack/files'), import('../../lib/techPack/assets')]);
+        const svgs = artworkSvgs && spec.artwork.length ? await artworkSvgs().catch(() => []) : [];
+        download = await techPackFolder({ spec, assets, pdf: result, logo: printLogo, svgs, onStep: step => setPhase({ busy: true, step }),
+          artworkFile: id => { const element = spec.artwork.find(item => item.id === id)?.element; return element ? artworkFile(element) : Promise.resolve(undefined); } });
+      }
+      const url = URL.createObjectURL(download.blob), anchor = document.createElement('a');
+      anchor.href = url; anchor.download = download.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
-      if (artworkFiles && onArtworkFiles) { setPhase({ busy: true, step: 'Artwork files' }); await onArtworkFiles(); }
-      const { length, brandName, logo, noLogo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, realViewSides, confidential, status } = settings;
-      onSave({ length, brandName, logo, noLogo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, realViewSides, confidential, status, history: nextHistory.slice(-20) });
+      const { length, brandName, logo, noLogo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeFiles, includeRealView, realViewSides, confidential, status } = settings;
+      onSave({ length, brandName, logo, noLogo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeFiles, includeRealView, realViewSides, confidential, status, history: nextHistory.slice(-20) });
       // The PDF is downloaded either way; when its Real view page could not be made, say why and stay open.
       if (realViewProblem) {
         const older = realSides.some(view => assets.realView?.[view]);
@@ -223,7 +243,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
             <Toggle label="Order quantities" hint="Sample and bulk sizes" value={settings.includeQuantities} onChange={includeQuantities => set({ includeQuantities })} />
             <Toggle label="Approval boxes" hint="Sign-off for brand and factory" value={settings.includeSignOff} onChange={includeSignOff => set({ includeSignOff })} />
             <Toggle label="Mark as confidential" hint="Printed on every page" value={settings.confidential} onChange={confidential => set({ confidential })} />
-            {onArtworkFiles && spec.artwork.length > 0 && <Toggle label="Print-ready artwork files" hint="SVGs downloaded with the PDF" value={artworkFiles} onChange={setArtworkFiles} />}
+            <Toggle label="Separate files (ZIP)" hint="The PDF in a folder with every logo, artwork, patch and label as its own PNG" value={settings.includeFiles !== false} onChange={includeFiles => set({ includeFiles })} />
           </section>
         </div>
         <aside className="tp-summary">
@@ -249,7 +269,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
       <footer className="tp-foot">
         <span>{phase.error ? <em role="alert">{phase.error}</em> : phase.busy ? `${phase.step}…` : `Version ${settings.version} · ${LENGTH_NAMES[settings.length]} · ${settings.paper}`}</span>
         <button type="button" className="tp-secondary" disabled={phase.busy} onClick={onClose}>Cancel</button>
-        <button type="button" className="tp-primary" disabled={phase.busy} onClick={() => void run()}><Download size={14} />{phase.busy ? 'Making PDF' : 'Download PDF'}</button>
+        <button type="button" className="tp-primary" disabled={phase.busy} onClick={() => void run()}><Download size={14} />{phase.busy ? 'Making tech pack' : settings.includeFiles !== false ? 'Download PDF + files' : 'Download PDF'}</button>
       </footer>
     </div>
   </div>;

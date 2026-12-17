@@ -209,7 +209,12 @@ export function packagingSummary(design: PackagingDesign): [string, string][] {
   if (packagingTemplate(design.templateId).transparency) rows.push(['Material opacity', `${Math.round(design.opacity * 100)}% (visual target)`]);
   rows.push(['Dimensions', design.dimensionsConfirmed ? `${design.dimensions.width} x ${design.dimensions.height}${design.category === 'box' ? ` x ${design.dimensions.depth}` : ''} mm (requested)` : 'Not selected; manufacturer to confirm']);
   if (design.category === 'mailer') rows.push(['Shipping-label reservation', design.shippingLabel ? 'Front right; reserved' : 'Disabled']);
-  rows.push(['Printed surfaces', [...new Set(design.elements.map(element => PANEL_NAMES[element.panel]))].join(', ') || 'None']);
+  // Artwork lives in the older element list and in the newer per-panel artwork surfaces; both are printed.
+  const surfaceArt = (Object.entries(design.artworkSurfaces ?? {}) as [PackagingPanel, NonNullable<PackagingDesign['artworkSurfaces']>[PackagingPanel]][])
+    .filter(([, surface]) => surface?.document?.elements?.some(element => !element.hidden));
+  rows.push(['Printed surfaces', [...new Set([...design.elements.map(element => PANEL_NAMES[element.panel]), ...surfaceArt.map(([panel]) => PANEL_NAMES[panel])])].filter(Boolean).join(', ') || 'None']);
+  for (const [panel, surface] of surfaceArt) for (const element of surface!.document.elements.filter(element => !element.hidden))
+    rows.push([`${PANEL_NAMES[panel]} / ${element.layerName ?? (element.type === 'text' ? 'Text' : element.type === 'image' ? 'Image' : 'Artwork')}`, element.type === 'text' ? `Text: ${String(element.content ?? '').slice(0, 60)}` : element.type === 'image' ? 'Printed image (supplied in the files folder)' : 'Printed artwork']);
   for (const element of design.elements) rows.push([`${PANEL_NAMES[element.panel]} / ${element.name}`, `${element.kind === 'text' ? element.content : element.kind}; ${element.width.toFixed(1)} x ${element.height.toFixed(1)} mm; centre ${element.x.toFixed(1)}, ${element.y.toFixed(1)} mm; ${element.rotation} deg${element.kind === 'text' ? `; ${element.font}; ${element.color}` : element.kind==='section'?`; ${element.color}`:''}`]);
   if (design.notes.trim()) rows.push(['Manufacturing request', design.notes.trim()]);
   rows.push(['Production status', 'Concept only. Confirm dieline, material, colour, dimensions and print compatibility with manufacturer.']);

@@ -8,7 +8,7 @@
  *             notes, references and the revision history.
  */
 import { jsPDF } from 'jspdf';
-import type { TechPackAssets, Picture } from './assets';
+import type { TechPackAssets, Picture, Shot } from './assets';
 import type { TechPackSettings, TechPackSpec, Row } from './spec';
 
 type Pdf = jsPDF;
@@ -194,6 +194,35 @@ class Doc {
   }
 }
 
+/**
+ * Where something sits, measured from the drawing: side as worn, then the distance below the shoulder line and from the
+ * centre line. The drawing is scaled by the base size's chest width (or the artwork's own print width when known).
+ */
+function pxPerCm(doc: Doc, view: 'front' | 'back') {
+  const { spec, assets } = doc.input;
+  const fromArtwork = spec.artwork.filter(item => item.side === view && item.widthCm > .5).map(item => assets.shots?.[item.id]).filter(Boolean) as Shot[];
+  const values = spec.artwork.filter(item => item.side === view && assets.shots?.[item.id]).map(item => assets.shots![item.id].widthPx / item.widthCm).filter(value => value > 0).sort((a, b) => a - b);
+  if (values.length && fromArtwork.length) return values[Math.floor(values.length / 2)];
+  const any = Object.values(assets.shots ?? {}).find(shot => shot.bodyWidthPx > 0);
+  return any && spec.scale.bodyWidth ? any.bodyWidthPx / spec.scale.bodyWidth : 0;
+}
+function placementFrom(doc: Doc, shot: Shot | undefined, view: 'front' | 'back', fallback: string) {
+  if (!shot || !shot.bodyWidthPx) return fallback;
+  const perCm = pxPerCm(doc, view);
+  const onSleeve = shot.offsetPx > shot.bodyWidthPx / 2;
+  const v = shot.topPx / Math.max(1, shot.bodyHeightPx);
+  const zone = onSleeve ? 'sleeve' : view === 'front' ? (v < .35 ? 'chest' : v < .65 ? 'front body' : 'lower front') : (v < .3 ? 'upper back' : v < .65 ? 'centre back' : 'lower back');
+  const area = shot.across === 'centre' ? `Centre ${zone}` : `Wearer’s ${shot.across} ${zone}`;
+  if (!perCm) return area;
+  const down = `top edge ${Math.max(0, shot.topPx / perCm).toFixed(1)} cm below the shoulder line`;
+  const across = shot.across === 'centre' ? 'centred on the centre line' : `centre ${(shot.offsetPx / perCm).toFixed(1)} cm from the centre line`;
+  return [area, down, onSleeve ? '' : across].filter(Boolean).join(' · ');
+}
+function sizeFrom(doc: Doc, shot: Shot | undefined, view: 'front' | 'back') {
+  const perCm = shot ? pxPerCm(doc, view) : 0;
+  return shot && perCm ? `about ${(shot.widthPx / perCm).toFixed(1)} × ${(shot.heightPx / perCm).toFixed(1)} cm (W × H), size ${doc.input.spec.baseSize}` : undefined;
+}
+
 /* ── pages ─────────────────────────────────────────────────────────────── */
 
 function views(doc: Doc, pictures: TechPackAssets['flats'], x: number, y: number, w: number, h: number) {
@@ -370,6 +399,64 @@ function construction(doc: Doc) {
   }
 }
 
+/** Pockets, zips, patches, hardware and the customer's own uploaded parts: a close-up of each with its specification beside it. */
+function measuredDetail(doc: Doc, listed: TechPackSpec['details'][number]) {
+  const shot = doc.input.assets.shots?.[listed.id], size = sizeFrom(doc, shot, listed.side);
+  const rows = listed.rows.filter(row => row.label !== 'Placement' && !(size && row.label === 'Size'));
+  rows.splice(rows.findIndex(row => row.label === 'Side') + 1, 0, ...(shot ? [{ label: 'Placement', value: placementFrom(doc, shot, listed.side, '') }] : listed.rows.filter(row => row.label === 'Placement')), ...(size ? [{ label: 'Size', value: size }] : []));
+  return { ...listed, rows: rows.filter(row => row.value) };
+}
+
+/** Spec sheet and tech pack: every part in one table, with a small picture. The full pack shows each one large. */
+function detailsTable(doc: Doc, compact: boolean) {
+  const { spec, assets } = doc.input;
+  if (!spec.details.length) return;
+  const title = 'Details & trims';
+  if (compact) { doc.room(24, title); doc.eyebrow(title, doc.M, doc.y + 2); doc.y += 4; }
+  else doc.page(title, 'Every part added to the garment, where it sits and how to make it');
+  const value = (rows: Row[], label: string) => rows.find(row => row.label === label)?.value ?? '';
+  doc.table([{ title: '#', width: 5 }, ...(compact ? [] : [{ title: 'Close-up', width: 16 }]), { title: 'Part', width: 26 }, { title: 'Make', width: 42 }, { title: 'Placement', width: 36 }, { title: 'Size', width: 26 }],
+    spec.details.map(listed => {
+      const item = measuredDetail(doc, listed), picture = assets.details[item.id];
+      const make = item.rows.filter(row => !['Side', 'Placement', 'Size', 'Type'].includes(row.label)).map(row => `${row.label}: ${row.value}`).join('\n');
+      return [{ text: String(item.number), bold: true }, ...(compact ? [] : [{ text: '', image: picture?.closeUp ?? picture?.drawing }]),
+        { text: `${item.name}\n${value(item.rows, 'Type')}`, bold: false }, make || '—', `${item.side === 'back' ? 'Back' : 'Front'} · ${value(item.rows, 'Placement') || 'as drawn'}`, value(item.rows, 'Size').replace(/^about /, '≈ ') || 'As drawn'];
+    }), { title, rowHeight: compact ? 0 : 22, size: 6.8 });
+}
+
+/** Full pack: each part large, a close-up where it sits and its own drawing, with the specification beside it. */
+function details(doc: Doc) {
+  const { spec, assets } = doc.input;
+  if (!spec.details.length) return;
+  const title = 'Details & trims';
+  doc.page(title, 'Every part added to the garment, shown where it sits, with how to make it');
+  const columnWidth = (doc.content - 6) / 2, tile = 48;
+  let column = 0, rowTop = doc.y, rowHeight = 0;
+  for (const listed of spec.details) {
+    const item = measuredDetail(doc, listed);
+    const pictures = assets.details[item.id] ?? {};
+    const shots = [pictures.closeUp && { picture: pictures.closeUp, label: item.side === "back" ? "Part · back" : "Part · front" }, pictures.drawing && { picture: pictures.drawing, label: 'Part drawing' }].filter(Boolean) as { picture: NonNullable<typeof pictures.closeUp>; label: string }[];
+    const textWidth = columnWidth - tile - 5;
+    const rowsHeight = item.rows.reduce((sum, row) => sum + Math.max(1, doc.lines(row.value, textWidth - 26).length) * doc.lineHeight(7) + 3.2, 0);
+    const height = Math.max(shots.length ? shots.length * (tile + 3) - 3 : tile, 10 + rowsHeight);
+    if (rowTop + height > doc.bottom) { doc.page(title, undefined, true); rowTop = doc.y; column = 0; rowHeight = 0; }
+    const x = doc.M + column * (columnWidth + 6), y = rowTop;
+    if (shots.length) shots.forEach((shot, i) => {
+      const ty = y + i * (tile + 3);
+      doc.tile(x, ty, tile, tile);
+      doc.picture(shot.picture, x + 2.5, ty + 5.5, tile - 5, tile - 8);
+      doc.type(5.6, 'bold', MUTED); doc.pdf.text(shot.label.toUpperCase(), x + 2.5, ty + 3.6, { charSpace: .3 });
+    });
+    else { doc.tile(x, y, tile, tile); doc.picture(undefined, x, y, tile, tile, 'Shown on the flats'); }
+    const tx = x + tile + 5;
+    doc.type(7, 'bold', doc.accentInk); doc.pdf.text(String(item.number).padStart(2, '0'), tx, y + 3.6);
+    doc.type(9, 'bold'); doc.pdf.text(doc.lines(item.name, textWidth - 8)[0] ?? '', tx + 6, y + 3.8);
+    doc.facts(item.rows, tx, y + 6.5, textWidth, { labelWidth: 26, size: 7 });
+    rowHeight = Math.max(rowHeight, height);
+    if (column === 1) { rowTop += rowHeight + 6; rowHeight = 0; column = 0; } else column = 1;
+  }
+}
+
 function artworkPlacement(doc: Doc) {
   const { spec, assets } = doc.input;
   for (const side of ['front', 'back'] as const) {
@@ -383,7 +470,7 @@ function artworkPlacement(doc: Doc) {
       items.map(item => [
         { text: String(item.number), bold: true }, { text: '', image: assets.artwork[item.id], ground: spec.colours[0]?.hex },
         { text: [item.name, item.colours.length ? `${item.colours.length} colour${item.colours.length > 1 ? 's' : ''}: ${item.colours.slice(0, 4).join(', ')}${item.colours.length > 4 ? '…' : ''}` : ''].filter(Boolean).join('\n') },
-        `${item.method}\n${item.finish}`, `${item.widthCm.toFixed(1)} × ${item.heightCm.toFixed(1)} cm`, item.placement + (item.notes ? `\n${item.notes}` : ''),
+        `${item.method}\n${item.finish}`, `${item.widthCm.toFixed(1)} × ${item.heightCm.toFixed(1)} cm`, placementFrom(doc, assets.shots?.[item.id], item.side, item.placement) + (item.notes ? `\n${item.notes}` : ''),
       ]), { x: doc.M + left + 6, w: doc.content - left - 6, title: `Artwork · ${side}`, rowHeight: 18, size: 7 });
     doc.type(6.5, 'normal', MUTED);
     doc.pdf.text(doc.lines('Positions are measured on the base size and are approximate. Match the sample to this view; send a strike-off for approval before bulk.', doc.content - left - 6), doc.M + left + 6, Math.min(doc.y + 2, doc.bottom));
@@ -402,7 +489,7 @@ function artworkDetail(doc: Doc) {
     doc.facts([
       { label: 'Print size', value: `${item.widthCm.toFixed(1)} × ${item.heightCm.toFixed(1)} cm (W × H)` },
       { label: 'Method', value: item.method }, { label: 'Finish', value: item.finish },
-      { label: 'Placement', value: item.placement },
+      { label: 'Placement', value: placementFrom(doc, assets.shots?.[item.id], item.side, item.placement) },
       ...(item.fonts.length ? [{ label: 'Fonts', value: item.fonts.join(', '), note: 'Outline text before printing, or use the supplied artwork file.' }] : []),
       ...(item.notes ? [{ label: 'Notes', value: item.notes }] : []),
     ], x, start, w, { labelWidth: 26 });
@@ -513,6 +600,28 @@ function orderAndSignOff(doc: Doc, full: boolean) {
   }
 }
 
+/** Full pack: what the factory checks before shipping. Sensible defaults for this garment, to agree with the factory. */
+function qualityControl(doc: Doc) {
+  const { spec, settings } = doc.input;
+  doc.page('Quality control', 'Standards the bulk must meet · defaults to confirm with your factory');
+  const knit = /fleece|terry|jersey|rib|knit|interlock|pique/i.test(spec.bom.map(row => row.material).join(' '));
+  const rows: Row[] = [
+    { label: 'Measurements', value: `Every point of measure within the tolerance in the Measurements table (base size ${spec.baseSize}). Measure garments flat after a relaxation of 24 hours.` },
+    { label: 'Shrinkage', value: `${knit ? '5' : '3'}% maximum in length and width after 3 home washes at 30 °C (ISO 6330, ISO 5077).` },
+    { label: 'Colour fastness', value: 'Washing grade 4 or better (ISO 105-C06). Rubbing grade 4 dry, 3 wet (ISO 105-X12). Light grade 4 (ISO 105-B02).' },
+    { label: 'Pilling', value: 'Grade 3–4 or better after 2,000 cycles (ISO 12945-2).' },
+    { label: 'Spirality', value: knit ? 'Side seam twist no more than 5% after washing.' : 'Not applicable to woven fabric.' },
+    ...(spec.artwork.length ? [{ label: 'Prints & embroidery', value: 'No cracking, peeling or fading after 5 home washes at 30 °C, inside out. Embroidery backing trimmed, no loose threads, no puckering.' }] : []),
+    { label: 'Stitching', value: spec.stitchingHidden ? 'No stitches visible on the outside. Inside seams secure, no open or skipped stitches.' : 'Stitch type, density and thread colour as in the Stitching table. No skipped, broken or loose stitches; back-tacks at every seam end.' },
+    ...(spec.details.length ? [{ label: 'Details & trims', value: 'Every part in Details & trims present, placed within 0.5 cm of the stated position, securely attached (zips run smoothly, pulls and patches pass a 70 N pull test).' }] : []),
+    { label: 'Labels', value: spec.labels.length ? 'Labels as specified, straight, centred and securely attached; care label matches the final fabric.' : 'Care and content labels required by the destination country.' },
+    { label: 'Appearance', value: 'Clean, pressed, no stains, holes, shading between panels or loose threads. Colour matched to the approved lab dip.' },
+    { label: 'Inspection', value: 'Final random inspection to AQL 2.5 for major and 4.0 for minor defects (ISO 2859-1). Critical defects (broken needle, sharp parts, mould): zero.' },
+    { label: 'Approved sample', value: `Bulk to match the approved sample of version ${settings.version}${settings.styleNumber ? ` (${settings.styleNumber})` : ''}. Keep one sealed sample per colour.` },
+  ];
+  doc.facts(rows, doc.M, doc.y, doc.content * .72, { labelWidth: 38, title: 'Quality control' });
+}
+
 function references(doc: Doc) {
   const { spec } = doc.input;
   if (!spec.references.length) return;
@@ -566,6 +675,7 @@ function layout(doc: Doc, contents: { title: string; page: number }[]) {
     realView(doc);
     measurements(doc, false);
     materials(doc, false);
+    detailsTable(doc, true);
     return;
   }
   cover(doc, contents);
@@ -574,10 +684,11 @@ function layout(doc: Doc, contents: { title: string; page: number }[]) {
   measurements(doc, true);
   materials(doc, length === 'full');
   construction(doc);
+  if (length === 'full') details(doc); else detailsTable(doc, false);
   artworkPlacement(doc);
   if (length === 'full') artworkDetail(doc);
   labelsAndPackaging(doc, length === 'full');
-  if (length === 'full') references(doc);
+  if (length === 'full') { qualityControl(doc); references(doc); }
   orderAndSignOff(doc, length === 'full');
 }
 

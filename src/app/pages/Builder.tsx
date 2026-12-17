@@ -1846,6 +1846,24 @@ function BuilderContent() {
     return {photos,problem};
   };
   /** The tech pack's measurement guide: the canvas briefly shows Fit & Measurements (behind the export window), front then back. */
+  /** The tech pack's close-ups: each part and artwork cut from the canvas (front, then back), behind the export window. */
+  const captureDesignShots=async(targets:(import('../lib/techPack/assets').ShotTarget&{view:'front'|'back'})[])=>{
+    const {captureShots}=await import('../lib/techPack/assets');
+    const before={section:redesignSection,front:showFront,guides:showMeasurementGuides};
+    const out:Record<string,import('../lib/techPack/assets').Shot>={};
+    const stage=()=>document.querySelector<HTMLElement>('.new-canvas-stage');
+    try{
+      setRedesignSection('Materials & Colour');setMaterialBrush(null);setShowMeasurementGuides(false);
+      for(const view of ['front','back'] as const){
+        const mine=targets.filter(target=>target.view===view);
+        if(!mine.length)continue;
+        setShowFront(view==='front');
+        await new Promise(resolve=>setTimeout(resolve,700));
+        Object.assign(out,await captureShots(stage,view,mine));
+      }
+    }finally{setRedesignSection(before.section);setShowFront(before.front);setShowMeasurementGuides(before.guides)}
+    return out;
+  };
   const captureMeasurementGuide=async(accent='#171717')=>{
     const {captureElement}=await import('../lib/techPack/assets');
     const before={section:redesignSection,front:showFront,guides:showMeasurementGuides,highlight:highlightedMeasurementId};
@@ -1867,7 +1885,7 @@ function BuilderContent() {
           Object.entries(attrs).forEach(([name,value])=>{const old=node.getAttribute(name);node.setAttribute(name,value);restore.push(()=>old===null?node.removeAttribute(name):node.setAttribute(name,old))});
         });
         stage?.querySelectorAll<SVGElement>('.measurement-badge').forEach(node=>{const old=node.style.transform;node.style.transform='none';restore.push(()=>{node.style.transform=old})});
-        const picture=await captureElement(ready).finally(()=>restore.forEach(undo=>undo()));
+        const picture=await captureElement(ready,5).finally(()=>restore.forEach(undo=>undo()));
         if(picture)out[view]=picture;
       }
     }finally{setRedesignSection(before.section);setShowFront(before.front);setShowMeasurementGuides(before.guides);setHighlightedMeasurementId(before.highlight)}
@@ -3261,11 +3279,12 @@ function BuilderContent() {
           stored={state.techPackSettings}
           onSave={techPackSettings=>setState(prev=>({...prev,techPackSettings}))}
           onClose={()=>setShowDownloadModal(false)}
-          onArtworkFiles={async()=>{const {downloadProductionArtwork}=await import('../lib/downloadProductionArtwork');await downloadProductionArtwork(artworkForReview,projectName,artworkTools.unitsPerCm);}}
+          artworkSvgs={async()=>{const {productionArtworkFiles}=await import('../lib/downloadProductionArtwork');return productionArtworkFiles(artworkForReview,projectName,artworkTools.unitsPerCm);}}
           onGoTo={section=>{setShowReviewDrawer(false);setRedesignSection(section==='Quantities'?'Order & quantities':section)}}
           realViewPhotos={loadRealViewPhotos}
           latestRealViewPhotos={latestRealViewPhotos}
           measurementGuide={captureMeasurementGuide}
+          designShots={captureDesignShots}
         />
       )}
 
