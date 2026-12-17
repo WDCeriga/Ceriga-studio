@@ -18,6 +18,21 @@ export type UserRecord = {
 };
 export type ActivityRow = { id: string; action: string; actor: string | null; by_admin: boolean; details: Record<string, unknown>; created_at: string };
 export type ActivityPage = { total: number; page: number; pageSize: number; rows: ActivityRow[] };
+type Money = { cents: number; currency: string };
+export type ProfileInsights = {
+  days: number; since: string; timezone: string | null; providers: string[]; mfa: boolean;
+  signIns: string[]; adminActions: number; lastActive: string | null;
+  drafts: number; stale: number; firstDesign: string | null; firstOrder: string | null;
+  techPacks: number; quotes: number; samples: number; delivered: number; open: number; overdue: number;
+  orders: (UserOrder & { factory: string | null; cents: number | null; currency: string | null; overdue: boolean | null })[];
+  payments: (Money & { id: string; title: string; paid: string })[];
+  totals: (Money & { orders: number })[];
+  credits: { id: string; created_at: string; actor: string | null; details: { from: number; to: number; reason?: string } }[];
+  notes: { id: string; created_at: string; actor: string | null; reason: string }[];
+  feedback: number; unread: number; sessions: number; seconds: number; exports: number;
+  daily: { day: string; feature: string; calls: number }[];
+  calls: { created_at: string; feature: string; result_code: string | null }[];
+};
 
 async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await getSupabase().rpc(name, args);
@@ -30,6 +45,12 @@ async function write<T>(name: string, args: Record<string, unknown>): Promise<T>
 
 export const loadUserDirectory = (q: DirectoryQuery) => rpc<DirectoryPage>('admin_users_directory', { p_search: q.search, p_status: q.status, p_country: q.country, p_activity: q.activity, p_sort: q.sort, p_page: q.page });
 export const loadUserRecord = (id: string) => rpc<UserRecord>('admin_user_record', { p_user: id });
+export const loadProfileInsights = (id: string, days: number) => rpc<ProfileInsights>('admin_user_insights', { p_user: id, p_days: days });
+export const addProfileNote = (id: string, reason: string) => write('admin_record_action', {
+  p_entity: 'customer', p_id: id, p_action: 'support', p_data: { reason },
+});
+export const adjustCreditsWithReason = (record: UserRecord, delta: number, reason: string) =>
+  write<UserRecord>('admin_user_adjust_with_reason', { p_user: record.id, p_delta: delta, p_balance: record.credits, p_reason: reason });
 export const loadUserActivity = (id: string, page = 1) => rpc<ActivityPage>('admin_user_activity', { p_user: id, p_page: page });
 export const updateUserProfile = (id: string, name: string, brand: string, country: string) => write<UserRecord>('admin_user_update_profile', { p_user: id, p_name: name, p_brand: brand, p_country: country });
 export const setUserAccess = (id: string, suspend: boolean, reason: string) => write<UserRecord>('admin_user_set_access', { p_user: id, p_suspend: suspend, p_reason: reason });

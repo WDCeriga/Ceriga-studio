@@ -7,7 +7,7 @@ const report={admin:true,orders:12,production:5,completed:3,quotesSubmitted:6,qu
 const refined={days:30,generatedAt:'2026-12-08T12:00:00Z',builder:{users:8,designsSaved:20,ordersSubmitted:3,orderingUsers:2,returnedDesigns:5,medianHoursToOrder:286.3,funnel:{saved:8,progressed:7,completed:4,ordered:2},
  stops:[{step:1,drafts:6,median_days_idle:4.2},{step:12,drafts:2,median_days_idle:10},{step:9,drafts:1,median_days_idle:null},{step:4,drafts:1,median_days_idle:2}],
  garments:[{garment:'tshirt',users:8,designs:15,completed:3},{garment:'hoodie',users:3,designs:5,completed:1},{garment:'mystery',users:1,designs:1,completed:0}]},
- financial:{payments:[{kind:'sample',currency:'EUR',count:2,cents:9800},{kind:'bulk',currency:'GBP',count:1,cents:50000}],balances:[{bucket:'recent',currency:'EUR',count:1,cents:4000},{bucket:'aged_61_plus',currency:'EUR',count:1,cents:1000}],payoutsReceived:[],payoutsPending:[{currency:'EUR',count:1,cents:3000}]}};
+ financial:{payments:[{kind:'deposit',currency:'EUR',count:2,cents:9800},{kind:'paid_in_full',currency:'GBP',count:1,cents:50000}],balances:[{bucket:'not_due',currency:'EUR',count:1,cents:4000},{bucket:'overdue_31_plus',currency:'EUR',count:1,cents:1000}],payoutsReceived:[],payoutsPending:[{currency:'EUR',count:1,cents:3000}],adjustments:[{kind:'refund',currency:'GBP',count:1,cents:2000}]}};
 const currency={useCurrency:()=>{},sumConvertedMinor:rows=>rows.reduce((s,r)=>s+r.cents,0),formatAccountTotal:n=>n===undefined?'Conversion unavailable':'EUR '+(n/100).toFixed(2),displayMoney:()=>{throw Error('Original currency must use original formatter');}};
 const imports={react:{...React,useState:i=>[typeof i==='function'?i():i,()=>{}]},'react-router':{Link:({to,children,...p})=>React.createElement('a',{href:to,...p},children)},'lucide-react':Icons,'../../lib/ordersLinks':ordersLinks,'../../lib/accountCurrency':currency,'../../lib/currency':{formatMoney:(n,c)=>c+' '+(n/100).toFixed(2)},'../../data/builderSteps':{builderSteps:[{id:1,title:'Measurement'},{id:4,title:'Sleeves'},{id:9,title:'Upload references'},{id:12,title:'Labels'}]}};
 const viewExports=await load('src/app/components/dashboard/SuperAdminStatisticsView.tsx',n=>n.endsWith('.css')?{}:imports[n]);const view={exports:viewExports};
@@ -22,7 +22,7 @@ assert.match(html,/Builder users<\/span><strong>8/);assert.match(html,/12 days/,
 assert.match(html,/Designs saved<\/span><strong>20/);assert.match(html,/25% of builder users ordered/);
 assert.match(html,/Saved a design<\/span><strong>8 · 100%/);assert.match(html,/Moved past the first step<\/span><strong>7 · 88%/);assert.match(html,/Completed a design<\/span><strong>4 · 50%/);assert.match(html,/Submitted an order<\/span><strong>2 · 25%/);
 assert.match(html,/Session tracking is on/,'Before tracking data exists the page says so instead of inventing figures');assert.doesNotMatch(html,/Opened builder/);
-assert.match(html,/Measurement<\/dt><dd>60%/);assert.match(html,/Labels<\/dt><dd>20%/);assert.match(html,/Other steps<\/dt><dd>10%/);
+assert.match(html,/Fit &amp; measurements<\/dt><dd>60%/);assert.match(html,/Order &amp; quantities<\/dt><dd>20%/);assert.match(html,/Artwork<\/dt><dd>10%/);assert.match(html,/Other steps<\/dt><dd>10%/);
 assert.match(html,/25% of new designs were edited again/);assert.match(html,/statistics\?tab=users&amp;view=individual/);
 const empty={...refined,builder:{...refined.builder,users:0,designsSaved:0,ordersSubmitted:0,orderingUsers:0,returnedDesigns:0,medianHoursToOrder:null,funnel:{saved:0,progressed:0,completed:0,ordered:0},stops:[],garments:[]}};
 html=render({...props,refined:empty,tab:'overview'});assert.match(html,/No builder activity in this period/);assert.match(html,/No unfinished drafts/);assert.match(html,/No data/);assert.match(html,/0% of builder users ordered/);
@@ -35,7 +35,7 @@ assert.match(render({...props,refined:empty,tab:'builder'}),/No builder activity
 console.log('PASS statistics builder: top garment, draft return, completion rate, garment adoption table, unknown garments and empty state.');
 html=render({...props,tab:'users'});
 assert.match(html,/Unique builder users<\/span><strong>8/);assert.match(html,/2\.5 designs per user/);assert.match(html,/Users who ordered<\/span><strong>2/);
-assert.match(html,/Last saved step in 10 unfinished drafts without an order/);assert.match(html,/<th scope="row">Measurement<\/th><td>6<\/td><td>60%<\/td><td>4 days<\/td>/);assert.match(html,/<th scope="row">Upload references<\/th><td>1<\/td><td>10%<\/td><td>—<\/td>/);
+assert.match(html,/Last saved step in 10 unfinished drafts without an order/);assert.match(html,/<th scope="row">Fit &amp; measurements<\/th><td>6<\/td><td>60%<\/td><td>4 days<\/td>/);assert.match(html,/<th scope="row">Artwork<\/th><td>1<\/td><td>10%<\/td><td>—<\/td>/);
 assert.match(html,/View individual users/);
 const usersView=React.createElement('p',null,'Drill-down here');assert.match(render({...props,tab:'users',usersView}),/Drill-down here/);
 console.log('PASS statistics users totals: KPIs, where-drafts-stop table with idle time, outcomes and drill-down slot.');
@@ -46,10 +46,13 @@ assert.match(render({...props,tab:'operations',report:{...report,quoteDeadlineSa
 console.log('PASS statistics operations: live queues with links, on-time quotation rate, recorded responses, method notes and no-deadline state.');
 html=render({...props,tab:'financial'});
 assert.match(html,/Customer payments<\/span><strong>EUR 598.00/);assert.match(html,/Customer balances due<\/span><strong>EUR 50.00/);assert.match(html,/Manufacturer payouts<\/span><strong>EUR 0.00/);
-assert.match(html,/Samples<\/dt><dd>EUR 98.00/);assert.match(html,/Production orders<\/dt><dd>EUR 500.00/);
-assert.match(html,/Quoted in the last 30 days<\/dt><dd>EUR 40.00/);assert.match(html,/Quoted over 60 days ago<\/dt><dd>EUR 10.00/);
-assert.match(html,/<th scope="row">GBP<\/th><td>1<\/td><td>GBP 500.00<\/td>/,'Gross receipts keep the original currency');
-assert.match(html,/Refunds &amp; chargebacks<\/dt><dd>Not recorded yet/);
+assert.match(html,/Net collections<\/span><strong>EUR 578.00/,'Net collections subtract refunds');assert.match(html,/3 verified payments/);assert.match(html,/EUR 10.00 overdue/);
+assert.match(html,/Deposits<\/dt><dd>EUR 98.00/);assert.match(html,/Final balances<\/dt><dd>EUR 0.00/);assert.match(html,/Paid in full<\/dt><dd>EUR 500.00/);
+assert.match(html,/Not yet due<\/dt><dd>EUR 40.00/);assert.match(html,/Overdue 1–30 days<\/dt><dd>EUR 0.00/);assert.match(html,/Overdue 31\+ days<\/dt><dd>EUR 10.00/);assert.doesNotMatch(html,/No due date set/);
+assert.match(html,/<th scope="row">GBP<\/th><td>1<\/td><td>GBP 500.00<\/td><td>GBP 480.00<\/td>/,'Gross and net receipts keep the original currency');
+assert.match(html,/Refunds &amp; chargebacks<\/dt><dd>EUR 20.00/);
+html=render({...props,tab:'financial',refined:{...refined,financial:{...refined.financial,adjustments:[],balances:[{bucket:'no_due_date',currency:'EUR',count:1,cents:700}]}}});
+assert.match(html,/Refunds &amp; chargebacks<\/dt><dd>None recorded/,'Refunds are not invented');assert.match(html,/No due date set<\/dt><dd>EUR 7.00/,'Balances without a due date are shown, not hidden');
 html=render({...props,tab:'financial',refined:{...refined,financial:{payments:[],balances:[],payoutsReceived:[],payoutsPending:[]}}});assert.match(html,/No verified payments in this period/);assert.match(html,/No outstanding balances/);
 console.log('PASS statistics financial: converted KPIs, collections by type, balance ageing, receipts in original currency, refunds not invented, empty ledger.');
 assert.match(render({...props,refined:null,loading:true,tab:'overview'}),/role="status"/);
@@ -70,12 +73,12 @@ html=render({...props,refined:trackedRefined,tab:'overview'});
 for(const [label,value] of [['Opened builder','40 · 100%'],['Made first edit','30 · 75%'],['Saved a design','20 · 50%'],['Exported tech pack','8 · 20%'],['Submitted an order','4 · 10%']])assert.match(html,new RegExp(label+'</span><strong>'+value),label);
 assert.match(html,/Median active session<\/span><strong>12m 34s/);assert.match(html,/Session tracking started on/);assert.doesNotMatch(html,/Session tracking is on/);
 html=render({...props,refined:trackedRefined,tab:'builder'});
-assert.match(html,/Feature adoption/);assert.match(html,/<th scope="row">Fabric &amp; colour<\/th>/);assert.match(html,/<th scope="row">mystery<\/th>/,'Unknown features show the stored value');
-assert.match(html,/Most used feature<\/span><strong>Fabric &amp; colour/);assert.match(html,/Time to first edit<\/span><strong>0m 42s/);
+assert.match(html,/Feature adoption/);assert.match(html,/<th scope="row">Fabrics &amp; colours<\/th>/);assert.match(html,/<th scope="row">mystery<\/th>/,'Unknown features show the stored value');
+assert.match(html,/Most used feature<\/span><strong>Fabrics &amp; colours/);assert.match(html,/Time to first edit<\/span><strong>0m 42s/);
 assert.match(html,/Upload failure rate<\/span><strong>15%/);assert.match(html,/3 of 20 artwork uploads failed/);assert.match(html,/7-day draft return/);
 html=render({...props,refined:trackedRefined,tab:'users'});
 assert.match(html,/Sessions<\/span><strong>40/);assert.match(html,/4\.0 per active user|4 per active user/);assert.match(html,/Total active time<\/span><strong>10h 00m/);
-assert.match(html,/Where sessions end/);assert.match(html,/20 sessions ended without saving/);assert.match(html,/<th scope="row">Measurement<\/th><td>12<\/td>/);
+assert.match(html,/Where sessions end/);assert.match(html,/20 sessions ended without saving/);assert.match(html,/<th scope="row">Fit &amp; measurements<\/th><td>12<\/td>/);
 assert.match(html,/Session outcomes/);assert.match(html,/Left without saving/);assert.match(html,/Exported a tech pack/);
 const quiet={...sessions,sessions:0,users:0,trackingSince:'2026-12-01T09:00:00Z'};html=render({...props,refined:{...refined,sessions:quiet},tab:'overview'});assert.match(html,/Session tracking started on/,'A period without sessions falls back to saved-design figures');assert.doesNotMatch(html,/Opened builder/);
 console.log('PASS statistics tracked sessions: five-step funnel, median session, feature adoption with repeat use, upload failures, time to first edit, sessions, where sessions end, outcomes and quiet periods.');
@@ -100,17 +103,17 @@ assert.deepEqual(rpcCalls.at(-1),['admin_statistics_builder_user',{p_user:'aaaaa
 rpcMode='detailError';uUpdates=[];uTree();uEffects[2]();await uSettle();assert.ok(uUpdates.some(([i,v])=>i===9&&v==='Orders unavailable'));rpcMode='detailInvalid';uUpdates=[];uTree();uEffects[2]();await uSettle();assert.ok(uUpdates.some(([i,v])=>i===9&&v==='Activity could not be loaded'));rpcMode='ok';
 uOverrides={4:journeys,7:'aaaaaaaa-1111',8:detail};let uHtml=renderToStaticMarkup(uTree());
 assert.match(uHtml,/Back to totals/);assert.match(uHtml,/User journeys/);assert.match(uHtml,/>Ada Brand<\/button>/);assert.match(uHtml,/>U-BBBBBB<\/button>/,'Users without a name get a short ID');
-assert.match(uHtml,/<td>Labels<\/td>/);assert.match(uHtml,/>Ordered<\/span>/);assert.match(uHtml,/>Draft only<\/span>/);assert.match(uHtml,/1–10 of 12 users/);
-assert.match(uHtml,/3 designs · 1 orders in this period/);assert.match(uHtml,/Submitted order #order-12 Summer tee/);assert.match(uHtml,/Saved “Summer tee” at Labels · 80%/);assert.match(uHtml,/Created “Summer tee” \(T-shirt\)/);
+assert.match(uHtml,/<td>Order &amp; quantities<\/td>/);assert.match(uHtml,/>Ordered<\/span>/);assert.match(uHtml,/>Draft only<\/span>/);assert.match(uHtml,/1–10 of 12 users/);
+assert.match(uHtml,/3 designs · 1 orders in this period/);assert.match(uHtml,/Submitted order #order-12 Summer tee/);assert.match(uHtml,/Saved “Summer tee” at Order &amp; quantities · 80%/);assert.match(uHtml,/Created “Summer tee” \(T-shirt\)/);
 assert.doesNotMatch(uHtml,/Possible exit point/,'Ordered users have no exit point');
-uOverrides={4:journeys,7:'bbbbbbbb-2222',8:{designs:[],orders:[]}};uHtml=renderToStaticMarkup(uTree());assert.match(uHtml,/Possible exit point/);assert.match(uHtml,/Sleeves was the last saved step/);assert.match(uHtml,/No recorded activity/);
+uOverrides={4:journeys,7:'bbbbbbbb-2222',8:{designs:[],orders:[]}};uHtml=renderToStaticMarkup(uTree());assert.match(uHtml,/Possible exit point/);assert.match(uHtml,/Construction was the last saved step/);assert.match(uHtml,/No recorded activity/);
 // Tracked user: active time column and latest session timeline.
 const trackedJourneys={total:1,rows:[{...journeys.rows[1],sessions:3,activeSeconds:1500,device:'mobile'}]};
 const latestSession={id:'s1',startedAt:'2026-12-05T09:00:00Z',device:'mobile',activeSeconds:610,lastStep:9,saved:true,exported:false,events:[{type:'step_viewed',step:4,feature:null,quantity:1,at:'2026-12-05T09:00:00Z'},{type:'first_edit',step:4,feature:'construction',quantity:1,at:'2026-12-05T09:01:00Z'},{type:'feature_used',step:null,feature:'fabrics',quantity:3,at:'2026-12-05T09:03:00Z'},{type:'artwork_uploaded',step:9,feature:'artwork',quantity:2,at:'2026-12-05T09:05:00Z'},{type:'design_saved',step:9,feature:null,quantity:1,at:'2026-12-05T09:06:00Z'},{type:'session_ended',step:9,feature:null,quantity:1,at:'2026-12-05T09:10:00Z'}]};
 uOverrides={4:trackedJourneys,7:'bbbbbbbb-2222',8:{designs:[],orders:[],sessions:3,activeSeconds:1500,latestSession}};uHtml=renderToStaticMarkup(uTree());
 assert.match(uHtml,/<td>25m 00s<\/td><td>3<\/td>/);assert.match(uHtml,/3 sessions · 25m 00s active in this period/);assert.match(uHtml,/Latest session/);assert.match(uHtml,/Mobile · 10m 10s active/);
-for(const text of ['Opened Sleeves','First change at Sleeves','Changed Fabric &amp; colour \\(3 edits\\)','Uploaded 2 artwork files','Saved draft','Last action · left at Upload references'])assert.match(uHtml,new RegExp(text),text);
-assert.match(uHtml,/class="st-last"/);assert.match(uHtml,/Upload references was the last saved step/);
+for(const text of ['Opened Construction','First change at Construction','Changed Fabrics &amp; colours \\(3 edits\\)','Uploaded 2 artwork files','Saved draft','Last action · left at Artwork'])assert.match(uHtml,new RegExp(text),text);
+assert.match(uHtml,/class="st-last"/);assert.match(uHtml,/Artwork was the last saved step/);
 assert.equal(users.eventText({type:'artwork_upload_failed',step:9,feature:'artwork',quantity:1,at:''}),'Artwork upload failed (1 file)');assert.equal(users.eventText({type:'unknown_type',step:null,feature:null,quantity:1,at:''}),'unknown_type');
 assert.equal(users.validDetail({designs:[],orders:[],latestSession:{startedAt:1,events:[]}}),false);assert.equal(users.validDetail({designs:[],orders:[]}),true);
 uOverrides={4:{total:0,rows:[]},1:'zzz'};uHtml=renderToStaticMarkup(uTree());assert.match(uHtml,/No users match these filters/);assert.match(uHtml,/Select a user/);

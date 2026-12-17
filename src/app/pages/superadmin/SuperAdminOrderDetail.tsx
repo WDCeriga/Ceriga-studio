@@ -8,6 +8,7 @@ import { useOrderThreads } from '../../components/orders/useOrderThreads';
 import { InternalOrderTask } from '../../components/superadmin/InternalOrderTask';
 import { OrderFilesTab, OrderGarment, ProductionUpdates } from '../../components/superadmin/order/AdminOrderContent';
 import { useOrderFiles } from '../../components/superadmin/order/orderFiles';
+import { OrderPaymentsCard } from '../../components/superadmin/order/OrderPaymentsCard';
 import { Card, Facts, orderText, useOrderText } from '../../components/manufacturer/order/parts';
 import { Empty, GarmentArt, HealthPill, boardText, dueText, joined, shortDate, useBoardText } from '../../components/orders/board/parts';
 import '../../components/orders/board/orders-board.css';
@@ -679,6 +680,7 @@ function CustomClothingOrderDetail({
         <CustomerCard order={order} />
         <ManufacturerCard order={order} />
         <DeliveryCard order={order} />
+        {isSupabaseConfigured && order.kind !== 'techpack' && <OrderPaymentsCard orderId={order.id} />}
         <OrderRecordCard order={order} marginPercent={marginPercent} />
       </aside></div>}
 

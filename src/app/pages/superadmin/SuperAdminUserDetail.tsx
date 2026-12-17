@@ -3,20 +3,19 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { AdminCreateOrder } from '../../components/superadmin/AdminRecordControls';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { STATUS_LABELS, type OrderStatus } from '../../data/superadminMock';
+import { Ellipsis, Mail } from 'lucide-react';
+import { Overview, Billing, Security, Team, Usage, ExportRows } from './UserProfilePanels';
+export { orderRef, orderStatusLabel } from './UserProfilePanels';
 import { adminDeleteAccount } from '../../lib/superadminDb';
-import { adjustUserCredits, loadUserActivity, loadUserRecord, setUserAccess, setUserRole, updateUserProfile, type ActivityPage, type ActivityRow, type UserRecord, type UserRole } from '../../lib/adminUsers';
-import { joinedLabel, lastActiveLabel, statusLabel, UsersPanel } from './SuperAdminUsers';
+import { adjustCreditsWithReason, loadProfileInsights, type ProfileInsights, loadUserActivity, loadUserRecord, setUserAccess, setUserRole, updateUserProfile, type ActivityPage, type ActivityRow, type UserRecord, type UserRole } from '../../lib/adminUsers';
+import { joinedLabel, lastActiveLabel, statusLabel, EmailDraft, UsersPanel } from './SuperAdminUsers';
 import './superadmin-users.css';
+import './user-profile.css';
 
-/** Superadmin user record (Figma "Superadmin · Refined" → Users-Overview, Users-Activity, Users-Edit-profile, Users-Manage-access). */
 const t = cerigaTranslate;
 const errorText = (cause: unknown) => (cause as { message?: string } | null)?.message || t('adminUsers.genericError');
 const dateTime = (iso: string) => new Date(iso).toLocaleString(cerigaLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const shortDate = (iso: string) => lastActiveLabel(iso);
-export const orderRef = (id: string) => 'ORD-' + id.slice(0, 8).toUpperCase();
 const ROLES: UserRole[] = ['brand', 'manufacturer', 'worker'];
-export const orderStatusLabel = (status: string, label: string | null) => cerigaTranslateLabel(STATUS_LABELS[status as OrderStatus] || label || status);
 
 /** Readable activity line, e.g. "Updated brand name", "Adjusted AI chat credits · 40 → 30". */
 export function activityLabel(row: ActivityRow) {
@@ -32,135 +31,184 @@ export function activityLabel(row: ActivityRow) {
   return label === key ? row.action.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : label;
 }
 
+const tabs = ['overview','billing','usage','team','security'] as const;
+type Tab = typeof tabs[number];
+type Drawer = 'edit' | 'access' | 'message' | null;
+const p = (key: string) => t('adminProfile.' + key);
+
 export function SuperAdminUserDetail() {
-  useCerigaTranslation();
   const { id = '' } = useParams();
+  // Never reuse another customer's record, drafts or open confirmation on navigation.
+  return <UserProfile key={id} id={id} />;
+}
+
+function UserProfile({ id }: { id: string }) {
+  useCerigaTranslation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'activity' ? 'activity' : 'overview';
-  // 0 record, 1 error, 2 reload, 3 activity, 4 activityError, 5 activityPage, 6 drawer, 7 notice
+  const requested = params.get('tab');
+  const tab = requested === 'activity' ? 'security' : tabs.find(key => key === requested) ?? 'overview';
   const [record, setRecord] = useState<UserRecord | null>(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [activity, setActivity] = useState<ActivityPage | null>(null);
   const [activityError, setActivityError] = useState('');
   const [activityPage, setActivityPage] = useState(1);
-  const [drawer, setDrawer] = useState<'edit' | 'access' | null>(null);
+  const [drawer, setDrawer] = useState<Drawer>(null);
   const [notice, setNotice] = useState('');
-
-  useEffect(() => { let live = true; setError(''); void loadUserRecord(id).then(value => { if (live) setRecord(value); }, cause => { if (live) setError(errorText(cause)); }); return () => { live = false; }; }, [id, reload]);
+  const [days, setDays] = useState(30);
+  const [insights, setInsights] = useState<ProfileInsights | null>(null);
+  const [insightError, setInsightError] = useState('');
+  const period = tab === 'usage' ? days : 30;
+  const data = period === insights?.days ? insights : null;
+  const page = tab === 'security' ? activityPage : 1;
+  const showActivity = tab === 'security' || tab === 'overview';
+  const retry = () => setReload(value => value + 1);
+  function select(key: Tab) {
+    const next = new URLSearchParams(params);
+    if (key === 'overview') next.delete('tab'); else next.set('tab',key);
+    setActivityPage(1);
+    setNotice('');
+    setParams(next);
+  }
   useEffect(() => {
-    if (tab !== 'activity') return;
-    let live = true; setActivityError('');
-    void loadUserActivity(id, activityPage).then(value => { if (live) setActivity(value); }, cause => { if (live) setActivityError(errorText(cause)); });
+    let live = true;
+    setError('');
+    void loadUserRecord(id).then(value => { if (live) setRecord(value); }, cause => { if (live) setError(errorText(cause)); });
     return () => { live = false; };
-  }, [id, tab, activityPage, reload]);
+  }, [id,reload]);
+  useEffect(() => {
+    let live = true;
+    setInsightError('');
+    void loadProfileInsights(id, period).then(value => { if (live) setInsights(value); }, cause => {
+      if (live) { setInsights(null); setInsightError(errorText(cause)); }
+    });
+    return () => { live = false; };
+  }, [id,period,reload]);
+  useEffect(() => {
+    if (!showActivity) return;
+    let live = true;
+    setActivityError('');
+    void loadUserActivity(id,page).then(value => { if (live) setActivity(value); }, cause => { if (live) setActivityError(errorText(cause)); });
+    return () => { live = false; };
+  }, [id,showActivity,page,reload]);
 
-  const updated = (next: UserRecord, message: string) => { setRecord(next); setDrawer(null); setNotice(message); setActivity(null); setReload(v => v + 1); };
+  const updated = (next: UserRecord, message: string) => {
+    setRecord(next); setDrawer(null); setNotice(message); setActivity(null); setInsights(null); retry();
+  };
+  const alert = (message: string) => <div role="alert" className="us-alert"><span>{cerigaTranslateLabel(message)}</span>
+    <button className="sa-btn sa-btn-secondary" onClick={retry}>{t('adminUsers.retry')}</button></div>;
+  const loading = <p role="status" className="us-muted">{t('adminUsers.loading')}</p>;
   if (error && !record) return <div className="sa-page us-page">
     <p className="sa-crumb"><Link to="/superadmin/users">{t('adminUsers.title')}</Link></p>
     <div className="sa-panel us-missing" role="alert"><h1>{/not found/i.test(error) ? t('adminUsers.notFound') : t('adminUsers.loadFailed')}</h1><p>{cerigaTranslateLabel(error)}</p>
-      <div><Link className="sa-btn sa-btn-secondary" to="/superadmin/users">{t('adminUsers.backToUsers')}</Link>{!/not found/i.test(error) && <button type="button" className="sa-btn sa-btn-secondary" onClick={() => setReload(v => v + 1)}>{t('adminUsers.retry')}</button>}</div></div>
+      <div><Link className="sa-btn sa-btn-secondary" to="/superadmin/users">{t('adminUsers.backToUsers')}</Link>{!/not found/i.test(error) && <button type="button" className="sa-btn sa-btn-secondary" onClick={retry}>{t('adminUsers.retry')}</button>}</div></div>
   </div>;
-  if (!record) return <div className="sa-page us-page"><p role="status" className="us-muted">{t('adminUsers.loading')}</p></div>;
+  if (!record) return <div className="sa-page us-page">{loading}</div>;
 
   const subtitle = [record.code, record.brand, t('adminUsers.joinedOn', { date: joinedLabel(record.joined) })].filter(Boolean).join(' · ');
-  return <div className="sa-page us-page us-record">
+  const initials = record.name.trim().split(/\s+/).slice(0,2).map(word => Array.from(word)[0]).join('').toUpperCase();
+  const activityContent = activityError ? alert(activityError) : !activity || activity.page!==page ? loading :
+    !activity.rows.length ? <p className="us-muted">{t('adminUsers.noActivity')}</p> :
+    tab === 'overview' ? <ul className="up-events">{activity.rows.slice(0,5).map(row => <li key={row.id}>
+      <div>{activityLabel(row)}<small>{row.actor}</small></div>
+      <time dateTime={row.created_at} title={dateTime(row.created_at)}>{lastActiveLabel(row.created_at)}</time>
+    </li>)}</ul> : <ActivityTable activity={activity} onPage={setActivityPage} />;
+
+  return <div className="sa-page us-page up-profile">
     <p className="sa-crumb">{t('adminUsers.management')}<span aria-hidden> / </span><Link to="/superadmin/users">{t('adminUsers.title')}</Link><span aria-hidden> / </span>{record.code}</p>
-    <header className="sa-page-head us-record-head">
-      <div><h1>{record.name}</h1><p className="sa-page-sub">{subtitle}</p></div>
-      <div className="sa-page-actions">
-        <button type="button" className="sa-btn sa-btn-secondary" onClick={() => setDrawer('edit')}>{t('adminUsers.editProfile')}</button>
-        <button type="button" className="sa-btn sa-btn-secondary" onClick={() => setDrawer('access')}>{t('adminUsers.manageAccess')}</button>
+    <header className="up-header">
+      <div className="up-identity"><span className="up-avatar" aria-hidden>{initials}</span>
+        <div><div className="up-title"><h1>{record.name}</h1>
+          <span className={'us-status us-status-' + record.status}>{statusLabel(record.status)}</span>
+          {!!data?.overdue && <span className="up-tag up-warn">{p('check')}</span>}
+        </div><p className="sa-page-sub">{subtitle}</p></div>
+      </div>
+      <div className="up-actions">
+        <button className="sa-btn sa-btn-outline" onClick={() => setDrawer('message')} disabled={!record.email}><Mail size={14} aria-hidden />{p('message')}</button>
+        <button className="sa-btn sa-btn-outline" onClick={() => {
+          if (tab !== 'billing') select('billing');
+          requestAnimationFrame(() => document.getElementById('up-amount')?.focus());
+        }}><span aria-hidden>±</span>{p('adjust')}</button>
+        <div className="us-create"><AdminCreateOrder customerId={record.id} users={[{ id: record.id, name: record.name, email: record.email, role: 'brand', credits: record.credits, createdAt: record.joined, lastActive: record.last_sign_in ?? '', ordersCount: record.orders_total }]} /></div>
+        <details className="up-more" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false; }}
+          onKeyDown={e => { if(e.key==='Escape'){ e.currentTarget.open=false; e.currentTarget.querySelector('summary')?.focus(); } }}>
+          <summary className="sa-btn sa-btn-outline" aria-label={p('more')}><Ellipsis size={18}/></summary>
+          <div className="sa-panel">{(['edit','access'] as const).map(key => <button key={key} onClick={e => {
+            e.currentTarget.closest('details')?.removeAttribute('open'); setDrawer(key);
+          }}>{t(key==='edit'?'adminUsers.editProfile':'adminUsers.manageAccess')}</button>)}</div>
+        </details>
       </div>
     </header>
     <div className="sa-tabs" role="tablist" aria-label={t('adminUsers.recordSections')}>
-      {(['overview', 'activity'] as const).map(id => <button key={id} type="button" role="tab" className="sa-tab" aria-selected={tab === id} onClick={() => setParams(id === 'overview' ? {} : { tab: id })}>{t('adminUsers.tab_' + id)}</button>)}
+      {tabs.map((key,i) => <button key={key} type="button" id={'up-'+key} aria-controls="up-content" tabIndex={key===tab?0:-1}
+        onKeyDown={e => {
+          const index = {ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+          if (index===undefined) return;
+          e.preventDefault(); select(tabs[index]); document.getElementById('up-'+tabs[index])?.focus();
+        }} onClick={() => select(key)} role="tab" className="sa-tab" aria-selected={tab===key}>{key==='overview'?t('adminUsers.tab_overview'):p(key)}</button>)}
     </div>
     {notice && <p role="status" className="us-notice">{notice}</p>}
-    {error && <div role="alert" className="us-alert"><span>{cerigaTranslateLabel(error)}</span></div>}
-
-    <div className="us-grid">
-      <div className="us-side">
-        <AccountCard record={record} />
-        <CreditsCard record={record} onSaved={next => updated(next, t('adminUsers.creditsSaved'))} />
-      </div>
-      {tab === 'overview' ? <div className="us-main">
-        <section className="sa-panel us-card">
-          <div className="us-card-head"><h2>{t('adminUsers.orders')}</h2>
-            <div className="us-create"><AdminCreateOrder customerId={record.id} users={[{ id: record.id, name: record.name, email: record.email, role: 'brand', credits: record.credits, createdAt: record.joined, lastActive: record.last_sign_in ?? '', ordersCount: record.orders_total }]} /></div></div>
-          {!record.orders.length ? <p className="us-muted">{t('adminUsers.noOrders')}</p> :
-            <div className="us-table-wrap"><table className="us-table us-mini">
-              <thead><tr><th scope="col">{t('adminUsers.order')}</th><th scope="col">{t('adminUsers.item')}</th><th scope="col">{t('adminUsers.status')}</th><th scope="col">{t('adminUsers.updated')}</th></tr></thead>
-              <tbody>{record.orders.map(order => <tr key={order.id} tabIndex={0} onClick={() => void navigate('/superadmin/orders/' + order.id)} onKeyDown={event => { if (event.key === 'Enter') void navigate('/superadmin/orders/' + order.id); }}>
-                <th scope="row"><Link to={'/superadmin/orders/' + order.id} onClick={event => event.stopPropagation()}>{orderRef(order.id)}</Link></th>
-                <td data-label={t('adminUsers.item')}>{order.title}</td><td data-label={t('adminUsers.status')}>{orderStatusLabel(order.status, order.status_label)}</td><td data-label={t('adminUsers.updated')}>{shortDate(order.updated_at)}</td>
-              </tr>)}</tbody></table></div>}
-          {record.orders_total > 0 && <Link className="us-more" to={'/superadmin/orders?q=' + encodeURIComponent(record.email)}>{t('adminUsers.viewAllOrders', { count: record.orders_total })}</Link>}
-          <div className="us-builder"><h3>{t('adminUsers.builderActivity')}</h3><p>{t('adminUsers.builderHelp', { code: record.code })} <Link to="/superadmin/statistics">{t('adminUsers.openStatistics')}</Link></p></div>
-        </section>
-      </div> : <div className="us-main">
-        <section className="sa-panel us-card">
-          <h2>{t('adminUsers.accountActivity')}</h2>
-          {activityError ? <div role="alert" className="us-alert"><span>{cerigaTranslateLabel(activityError)}</span><button type="button" className="sa-btn sa-btn-secondary" onClick={() => setReload(v => v + 1)}>{t('adminUsers.retry')}</button></div>
-            : !activity ? <p role="status" className="us-muted">{t('adminUsers.loading')}</p>
-            : !activity.rows.length ? <p className="us-muted">{t('adminUsers.noActivity')}</p>
-            : <div className="us-table-wrap"><table className="us-table us-mini us-activity">
-                <thead><tr><th scope="col">{t('adminUsers.event')}</th><th scope="col">{t('adminUsers.actor')}</th><th scope="col">{t('adminUsers.date')}</th></tr></thead>
-                <tbody>{activity.rows.map(row => <tr key={row.id}>
-                  <th scope="row">{activityLabel(row)}{typeof row.details?.reason === 'string' && <small>{row.details.reason}</small>}</th>
-                  <td data-label={t('adminUsers.actor')}>{row.by_admin ? t('adminUsers.actorAdmin', { name: row.actor || '' }) : row.actor || '—'}</td>
-                  <td data-label={t('adminUsers.date')}><time dateTime={row.created_at} title={dateTime(row.created_at)}>{joinedLabel(row.created_at)}</time></td>
-                </tr>)}</tbody></table></div>}
-          {activity && activity.total > activity.pageSize && <footer className="us-foot"><span>{t('adminUsers.eventCount', { count: activity.total })}</span><div>
-            {activityPage > 1 && <button type="button" className="us-page-link" onClick={() => setActivityPage(v => v - 1)}>{t('adminUsers.previous')}</button>}
-            {activityPage * activity.pageSize < activity.total && <button type="button" className="us-page-link" onClick={() => setActivityPage(v => v + 1)}>{t('adminUsers.next')}</button>}</div></footer>}
-        </section>
-      </div>}
+    {error && alert(error)}
+    {insightError && alert(insightError)}
+    <div role="tabpanel" id="up-content" aria-labelledby={'up-'+tab}>
+      {tab==='overview' && <Overview record={record} data={data} onEdit={() => setDrawer('edit')} more={() => select('security')}
+        onNote={() => { setNotice(p('noteSaved')); retry(); }} activity={activityContent} />}
+      {tab==='billing' && <Billing record={record} data={data}>
+        <CreditsCard record={record} onSaved={next => updated(next,t('adminUsers.creditsSaved'))} />
+      </Billing>}
+      {tab==='usage' && <Usage record={record} data={data} days={days} setDays={setDays} />}
+      {tab==='team' && <Team record={record} data={data}/>}
+      {tab==='security' && <Security record={record} data={data} manage={() => setDrawer('access')} edit={() => setDrawer('edit')}>{activityContent}</Security>}
     </div>
-
+    {drawer==='message' && <EmailDraft initial={{[id]:{name:record.name,email:record.email}}} onClose={() => setDrawer(null)} />}
     {drawer === 'edit' && <EditProfile record={record} onClose={() => setDrawer(null)} onSaved={next => updated(next, t('adminUsers.profileSaved'))} />}
-    {drawer === 'access' && <ManageAccess record={record} onClose={() => setDrawer(null)} onSaved={(next, message) => updated(next, message)}
-      onRoleChanged={() => { setDrawer(null); void navigate('/superadmin/users', { replace: true }); }} onDeleted={() => void navigate('/superadmin/users', { replace: true })} />}
+    {drawer === 'access' && <ManageAccess record={record} onClose={() => setDrawer(null)} onSaved={updated}
+      onRoleChanged={() => void navigate('/superadmin/users', { replace: true })} onDeleted={() => void navigate('/superadmin/users', { replace: true })} />}
   </div>;
 }
 
-export function AccountCard({ record }: { record: UserRecord }) {
-  return <section className="sa-panel us-card us-account">
-    <h2>{t('adminUsers.account')}</h2>
-    <span className={'us-status us-status-' + record.status}>{statusLabel(record.status)}</span>
-    {record.status === 'suspended' && <p className="us-suspension">{t('adminUsers.suspendedBy', { name: record.suspended_by || '—', date: record.suspended_at ? joinedLabel(record.suspended_at) : '' })}{record.suspension_reason && <><br /><q>{record.suspension_reason}</q></>}</p>}
-    <dl>
-      <div><dt>{t('adminUsers.email')}</dt><dd><a href={'mailto:' + record.email}>{record.email}</a><small>{record.email_verified ? t('adminUsers.emailVerified') : t('adminUsers.emailNotVerified')}</small></dd></div>
-      <div><dt>{t('adminUsers.brand')}</dt><dd>{record.brand || '—'}</dd></div>
-      <div><dt>{t('adminUsers.country')}</dt><dd>{record.country || '—'}</dd></div>
-      <div><dt>{t('adminUsers.lastSignIn')}</dt><dd>{record.last_sign_in ? dateTime(record.last_sign_in) : t('adminUsers.neverSignedIn')}</dd></div>
-    </dl>
-  </section>;
+function ActivityTable({ activity, onPage }: { activity: ActivityPage; onPage: (page:number)=>void }) {
+  const {page,rows,total,pageSize} = activity;
+  const actor = (row:ActivityRow) => row.by_admin ? t('adminUsers.actorAdmin', { name: row.actor || '' }) : row.actor || '—';
+  const headings = ['event','actor','date'].map(key=>t('adminUsers.'+key));
+  return <>
+    <ExportRows name="activity" headings={[...headings,t('interface.text_f81ab834de5f8491')]} rows={rows.map(row=>[activityLabel(row),actor(row),row.created_at,String(row.details?.reason??'')])}/>
+    <div className="up-scroll"><table><thead><tr>{headings.map(h=><th key={h} scope="col">{h}</th>)}</tr></thead>
+      <tbody>{rows.map(row => <tr key={row.id}>
+        <th scope="row">{activityLabel(row)}{typeof row.details?.reason === 'string' && <small>{row.details.reason}</small>}</th>
+        <td data-label={t('adminUsers.actor')}>{actor(row)}</td>
+        <td data-label={t('adminUsers.date')}><time dateTime={row.created_at}>{dateTime(row.created_at)}</time></td>
+      </tr>)}</tbody></table></div>
+    {total>pageSize && <footer className="us-foot"><span>{t('adminUsers.eventCount',{count:total})}</span><div>
+      {page>1 && <button className="us-page-link" onClick={()=>onPage(page-1)}>{t('adminUsers.previous')}</button>}
+      {page*pageSize<total && <button className="us-page-link" onClick={()=>onPage(page+1)}>{t('adminUsers.next')}</button>}</div></footer>}
+  </>;
 }
 
 export function CreditsCard({ record, onSaved }: { record: UserRecord; onSaved: (next: UserRecord) => void }) {
-  // 0 amount, 1 busy, 2 error, 3 confirming
+  const [reason, setReason] = useState('');
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState(false);
   const delta = /^-?\d{1,6}$/.test(amount.trim()) ? Number(amount.trim()) : NaN;
-  const valid = Number.isInteger(delta) && delta !== 0 && record.credits + delta >= 0;
+  const valid = Number.isInteger(delta) && delta !== 0 && Math.abs(delta)<=100000 && record.credits + delta >= 0;
   async function apply() {
-    if (!valid || busy) return;
+    if (!valid || busy || reason.trim().length<3) return;
     setBusy(true); setError('');
-    try { const next = await adjustUserCredits(record.id, delta); setAmount(''); onSaved(next); }
+    try { const next = await adjustCreditsWithReason(record, delta, reason.trim()); setAmount(''); setReason(''); onSaved(next); }
     catch (cause) { setError(errorText(cause)); } finally { setBusy(false); setConfirming(false); }
   }
-  return <section className="sa-panel us-card us-credits">
-    <h2>{t('adminUsers.credits')}</h2>
+  return <section className="sa-panel up-card up-adjust">
+    <h2>{p('adjust')}</h2>
     <p className="us-balance"><strong>{record.credits.toLocaleString(cerigaLocale())}</strong> {t('adminUsers.messagesLeft')}</p>
-    <div className="us-inline">
-      <label className="us-field"><span>{t('adminUsers.adjustBy')}</span><input className="sa-input" inputMode="numeric" placeholder={t('adminUsers.adjustPlaceholder')} value={amount} disabled={busy} onChange={event => { setAmount(event.target.value.replace(/[^\d-]/g, '')); setError(''); }} /></label>
-      <button type="button" className="sa-btn sa-btn-secondary" disabled={!valid || busy} onClick={() => setConfirming(true)}>{t('adminUsers.apply')}</button>
+    <div className="up-stack">
+      <label className="us-field"><span>{t('adminUsers.adjustBy')}</span><input id="up-amount" className="sa-input" inputMode="text" placeholder={t('adminUsers.adjustPlaceholder')} value={amount} disabled={busy} onChange={event => { setAmount(event.target.value.replace(/[^\d-]/g, '')); setError(''); }} /></label>
+      <label className="us-field"><span>{p('reason')}</span><textarea rows={2} className="sa-input" disabled={busy} maxLength={500} required minLength={3} value={reason} onChange={event=>setReason(event.target.value)} /></label>
+      <button type="button" className="sa-btn sa-btn-primary" disabled={!valid || busy || reason.trim().length<3} onClick={() => setConfirming(true)}>{t('adminUsers.apply')}</button>
     </div>
-    {amount.trim() && !valid && <small className="us-hint">{Number.isInteger(delta) && delta !== 0 ? t('adminUsers.creditsBelowZero') : t('adminUsers.creditsWholeNumber')}</small>}
+    {amount.trim() && !valid && <small className="us-hint">{Math.abs(delta)>100000 ? cerigaTranslateLabel('Adjust by 100000 or less at a time') : Number.isInteger(delta) && delta !== 0 ? t('adminUsers.creditsBelowZero') : t('adminUsers.creditsWholeNumber')}</small>}
     {error && <p role="alert" className="us-alert">{cerigaTranslateLabel(error)}</p>}
     <ConfirmDialog open={confirming} onOpenChange={open => { if (!open && !busy) setConfirming(false); }} title={t('adminUsers.creditsConfirmTitle')}
       description={t('adminUsers.creditsConfirm', { change: (delta > 0 ? '+' : '') + delta, total: record.credits + (Number.isInteger(delta) ? delta : 0) })} confirmLabel={t('adminUsers.apply')} onConfirm={() => void apply()} />

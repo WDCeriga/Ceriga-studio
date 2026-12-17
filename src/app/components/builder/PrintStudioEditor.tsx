@@ -1185,9 +1185,13 @@ export function PrintsDesignStep({
     input.type = 'file';
     input.accept = `image/*,${ILLUSTRATOR_ACCEPT}`;
     input.onchange = async (e: Event) => {
-      const file = await pickedUpload((e.target as HTMLInputElement).files?.[0]);
-      if (!file) return;
+      const picked = (e.target as HTMLInputElement).files?.[0];
+      const file = await pickedUpload(picked);
+      // Builder usage for superadmin Statistics: a picked file that cannot be opened counts as a failed upload.
+      const track = (type: 'artwork_uploaded' | 'artwork_upload_failed') => void import('../../lib/builderTracking').then(t => t.trackBuilderEvent(type));
+      if (!file) { if (picked) track('artwork_upload_failed'); return; }
       const reader = new FileReader();
+      reader.onerror = () => track('artwork_upload_failed');
       reader.onload = async (event) => {
         const narrow = typeof window !== 'undefined' && window.innerWidth < 768;
         const zone = document.querySelector('[data-print-design-zone]') as HTMLElement | null;
@@ -1198,7 +1202,7 @@ export function PrintsDesignStep({
           iy = zone.clientHeight / 2;
         }
         const source=event.target?.result as string;
-        let placement;try{placement=await artworkImagePlacement(source,assetMode?{width:assetWorkspace!.project!.width,height:assetWorkspace!.project!.height}:{width:narrow?96:130,height:narrow?96:130},assetMode)}catch{toast.error('This image could not be opened. Try another image file.');return;}
+        let placement;try{placement=await artworkImagePlacement(source,assetMode?{width:assetWorkspace!.project!.width,height:assetWorkspace!.project!.height}:{width:narrow?96:130,height:narrow?96:130},assetMode)}catch{track('artwork_upload_failed');toast.error('This image could not be opened. Try another image file.');return;}
         const next: DesignElement = {
           id: `${Date.now()}`,
           type: 'image',
@@ -1221,6 +1225,7 @@ export function PrintsDesignStep({
           side: garmentSide,
         };
         setPreviousUploads(saveUploadToLibrary(file.name, next.content));
+        track('artwork_uploaded');
         onChange([...elements, next]);
         setSelectedId(next.id);
       };

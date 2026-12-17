@@ -96,3 +96,17 @@ html:has(.admin-order-detail) [role=dialog] button[class*='bg-[#CC2D24]'], html:
   .od-money { max-width: none; }
   .od-files .ob-button { min-height: 40px; }
 }
+
+/* Payments card: balance due date, refunds and chargebacks (feeds Statistics → Financial). */
+.od-payments :is(input, select) { border: 1px solid var(--ob-strong); border-radius: 6px; background: #fff; padding: 5px 8px; font-size: 12px; min-height: 30px; min-width: 0; color: var(--ob-ink); }
+.od-pay-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.od-pay-row label { color: var(--ob-muted); font-size: 12px; margin-right: auto; }
+.od-pay-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.od-pay-list li { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; border-top: 1px solid var(--ob-line); padding-top: 6px; }
+.od-pay-list span { display: grid; gap: 2px; font-size: 12px; min-width: 0; }
+.od-pay-list small { color: var(--ob-muted); overflow-wrap: anywhere; }
+.od-pay-form { display: grid; gap: 8px; margin-top: 10px; }
+.od-pay-form label { display: grid; gap: 4px; font-size: 12px; color: var(--ob-muted); }
+.od-pay-money { display: grid; grid-template-columns: 76px 1fr; gap: 6px; }
+.od-pay-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.od-payments > .ob-button { margin-top: 10px; align-self: flex-start; }

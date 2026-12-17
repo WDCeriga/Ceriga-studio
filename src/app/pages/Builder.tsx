@@ -2024,6 +2024,8 @@ function BuilderContent() {
       savedStateRef.current = state; savedNameRef.current = projectName; dirtyRef.current = false; setDirty(false); return;
     }
     editedRef.current = true;
+    // Builder usage for superadmin Statistics: the first change marks the first edit; later ones count tool use by section.
+    void import('../lib/builderTracking').then(t => t.trackBuilderEdit());
     const mark = window.setTimeout(() => { const next = hasUnsavedChanges(); dirtyRef.current = next; setDirty(next); }, 150);
     const save = window.setTimeout(() => { if (hasUnsavedChanges()) void handleSaveRef.current(false); }, 900);
     return () => { window.clearTimeout(mark); window.clearTimeout(save); };
