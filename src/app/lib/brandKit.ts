@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import {mergeBrandCopies,sameBrandContent} from './brandKitMerge';
+import { useCallback, useEffect, useState,useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { getSupabase } from './supabaseClient';
 
@@ -70,7 +71,7 @@ export type BrandKit = {
   updatedAt: string;
 };
 
-type Store = { active: string | null; brands: BrandKit[] };
+type Store = { active: string | null; brands: BrandKit[];pending?:string[] };
 
 const EVENT = 'ceriga:brand';
 const keyFor = (scope: string) => `ceriga.brand:${scope}`;
@@ -125,31 +126,27 @@ function migrate(item: BrandItem): BrandItem {
 export const itemsOf = (kit: BrandKit | null, kind: BrandItemKind) =>
   (kit?.items ?? []).filter((i) => i.kind === kind).sort((a, b) => a.sort - b.sort);
 
-/* ---------------- Cloud mirror (best effort) ---------------- */
+/* ---------------- Account cloud sync ---------------- */
 
-let cloudMissing = false;
-
-async function pushCloud(userId: string, kit: BrandKit) {
-  if (cloudMissing) return;
-  try {
-    const supabase = getSupabase();
-    const { error } = await supabase.from('brands').upsert({ id: kit.id, owner_id: userId, name: kit.name, profile: kit.profile, updated_at: kit.updatedAt });
-    if (error) throw error;
-    const rows = kit.items.map((i) => ({ id: i.id, brand_id: kit.id, kind: i.kind, role: i.role ?? null, name: i.name, asset_id: i.assetId ?? null, data: i.data, version: i.version, sort: i.sort, updated_at: i.updatedAt }));
-    if (rows.length) { const { error: e } = await supabase.from('brand_items').upsert(rows); if (e) throw e; }
-    const ids = kit.items.map((i) => i.id);
-    let del = supabase.from('brand_items').delete().eq('brand_id', kit.id);
-    if (ids.length) del = del.not('id', 'in', `(${ids.join(',')})`);
-    const { error: d } = await del; if (d) throw d;
-  } catch (error) {
-    // Tables not created yet (or offline): stay local for this session, silently.
-    const code = (error as { code?: string })?.code;
-    if (code === '42P01' || code === 'PGRST205' || code === 'PGRST204') cloudMissing = true;
-  }
+type SyncState={status:'loading'|'saving'|'saved'|'error'|'local';error:string};
+const syncStates=new Map<string,SyncState>(),queues=new Map<string,Promise<void>>(),hydrations=new Map<string,Promise<void>>();
+function signal(scope:string,status:SyncState['status'],error=''){syncStates.set(scope,{status,error});window.dispatchEvent(new CustomEvent(EVENT,{detail:scope}));}
+async function pushCloud(userId:string,kit:BrandKit){
+ const scope=scopeOf(userId),key=userId+':'+kit.id;signal(scope,'saving');
+ const previous=queues.get(key)??Promise.resolve();
+ const job=previous.catch(()=>{}).then(async()=>{
+  const client=getSupabase();const session=(await client.auth.getSession()).data.session;
+  if(session?.user.id!==userId)throw Error('Sign in to sync this brand kit.');
+  const {data,error}=await client.rpc('save_brand_kit',{p_kit:kit}).setHeader('Authorization','Bearer '+session.access_token);if(error)throw error;
+  if(data!==true)throw Error('A newer copy was saved on another device. Retry to load it.');
+  const current=read(scope);if(current.brands.find(b=>b.id===kit.id)?.updatedAt===kit.updatedAt)write(scope,{...current,pending:(current.pending??[]).filter(id=>id!==kit.id)});
+  signal(scope,read(scope).pending?.length?'saving':'saved');
+ });queues.set(key,job);
+ try{await job}catch(error){signal(scope,'error',error instanceof Error?error.message:'Cloud sync failed. Your kit is safe on this device.');throw error;}
+ finally{if(queues.get(key)===job)queues.delete(key);}
 }
 
 async function pullCloud(userId: string): Promise<BrandKit[] | null> {
-  if (cloudMissing) return null;
   try {
     const supabase = getSupabase();
     const { data: brands, error } = await supabase.from('brands').select('id,name,profile,created_at,updated_at').eq('owner_id', userId).is('archived_at', null);
@@ -162,10 +159,22 @@ async function pullCloud(userId: string): Promise<BrandKit[] | null> {
       items: (items ?? []).filter((i) => i.brand_id === b.id).map((i) => migrate({ id: i.id, kind: i.kind, role: i.role ?? undefined, name: i.name, assetId: i.asset_id ?? undefined, data: i.data ?? {}, version: i.version, sort: i.sort, createdAt: i.created_at, updatedAt: i.updated_at } as BrandItem)),
     }));
   } catch (error) {
-    const code = (error as { code?: string })?.code;
-    if (code === '42P01' || code === 'PGRST205') cloudMissing = true;
-    return null;
+    throw error;
   }
+}
+
+async function syncScope(userId:string):Promise<void>{
+ const existing=hydrations.get(userId);if(existing)return existing;
+ const scope=scopeOf(userId);signal(scope,'loading');
+ const job=(async()=>{try{
+  const remote=await pullCloud(userId);if(!remote)throw Error('Could not load cloud brand kits.');
+  const local=read(scope),brands=mergeBrandCopies(local.brands,remote);
+  const unsent=brands.filter(b=>!remote.some(r=>r.id===b.id&&(Date.parse(r.updatedAt)>Date.parse(b.updatedAt)||(r.updatedAt===b.updatedAt&&sameBrandContent(r,b)))));
+  write(scope,{active:brands.some(b=>b.id===local.active)?local.active:brands[0]?.id??null,brands,pending:unsent.map(b=>b.id)});
+  for(const kit of unsent)await pushCloud(userId,kit);
+  signal(scope,read(scope).pending?.length?'saving':'saved');
+ }catch(error){signal(scope,'error',error instanceof Error?error.message:'Could not sync your brand kit.');throw error;}})();
+ hydrations.set(userId,job);try{await job}finally{if(hydrations.get(userId)===job)hydrations.delete(userId);}
 }
 
 /* ---------------- Hook ---------------- */
@@ -176,9 +185,10 @@ export function useBrandKit() {
   const userId = user?.id ?? null;
   const scope = scopeOf(userId);
   const [store, setStore] = useState<Store>(() => read(scope));
+  const storeScope=useRef(scope);
 
   useEffect(() => {
-    setStore(read(scope));
+    storeScope.current=scope;setStore(read(scope));
     const on = (event: Event) => { if ((event as CustomEvent).detail === scope) setStore(read(scope)); };
     const onStorage = (event: StorageEvent) => { if (event.key === keyFor(scope)) setStore(read(scope)); };
     window.addEventListener(EVENT, on);
@@ -186,35 +196,30 @@ export function useBrandKit() {
     return () => { window.removeEventListener(EVENT, on); window.removeEventListener('storage', onStorage); };
   }, [scope]);
 
-  // Signed in: take the cloud copy when it is newer.
-  useEffect(() => {
-    if (!authReady || !userId) return;
-    let cancelled = false;
-    void pullCloud(userId).then((remote) => {
-      if (cancelled || !remote?.length) return;
-      const local = read(scope);
-      const merged = remote.map((r) => { const l = local.brands.find((b) => b.id === r.id); return l && Date.parse(l.updatedAt) > Date.parse(r.updatedAt) ? l : r; });
-      const extra = local.brands.filter((l) => !remote.some((r) => r.id === l.id));
-      write(scope, { active: local.active ?? merged[0]?.id ?? null, brands: [...merged, ...extra] });
-    });
-    return () => { cancelled = true; };
-  }, [authReady, userId, scope]);
+  useEffect(()=>{
+    if(!authReady||!userId)return;
+    const retry=()=>{void syncScope(userId).catch(()=>{})};retry();
+    window.addEventListener('online',retry);return()=>window.removeEventListener('online',retry);
+  },[authReady,userId,scope]);
+  const retrySync=useCallback(()=>{if(userId)void syncScope(userId).catch(()=>{})},[userId]);
+  const sync=syncStates.get(scope)??{status:userId?'loading' as const:'local' as const,error:''};
 
-  const kit = activeBrand(store);
+  const visibleStore=storeScope.current===scope?store:read(scope);
+  const kit = activeBrand(visibleStore);
 
   /** Change the active kit (creating one if needed). Bumps the version of items that changed. */
   const update = useCallback((change: (kit: BrandKit) => BrandKit) => {
     const current = read(scope);
     const base = activeBrand(current) ?? newBrand('My brand');
-    const next = { ...change(base), updatedAt: now() };
+    const next = { ...change(base), updatedAt: new Date(Math.max(Date.now(),Date.parse(base.updatedAt)+1)).toISOString() };
     next.items = next.items.map((item) => {
       const before = base.items.find((i) => i.id === item.id);
       return before && before !== item && JSON.stringify({ ...before, version: 0, updatedAt: '' }) !== JSON.stringify({ ...item, version: 0, updatedAt: '' })
         ? { ...item, version: before.version + 1, updatedAt: now() } : item;
     });
     const brands = current.brands.some((b) => b.id === next.id) ? current.brands.map((b) => (b.id === next.id ? next : b)) : [...current.brands, next];
-    write(scope, { active: next.id, brands });
-    if (userId) void pushCloud(userId, next);
+    write(scope, { active: next.id, brands,pending:userId?[...new Set([...(current.pending??[]),next.id])]:[] });
+    if (userId) void pushCloud(userId, next).catch(()=>{});
     return next;
   }, [scope, userId]);
 
@@ -232,7 +237,7 @@ export function useBrandKit() {
     return { ...k, items: k.items.map((i) => (order.has(i.id) ? { ...i, sort: order.get(i.id)! } : i)) };
   }), [update]);
 
-  return { kit, brands: store.brands, update, addItem, patchItem, removeItem, moveItem, userId, authReady };
+  return { kit, syncStatus:sync.status,syncError:sync.error,retrySync,brands: visibleStore.brands, update, addItem, patchItem, removeItem, moveItem, userId, authReady };
 }
 
 /**

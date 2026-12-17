@@ -23,7 +23,7 @@ export function DropDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { drops, update, remove } = useDrops();
-  const { projects, loading } = useProjects();
+  const { projects, loading } = useProjects({ designs: true });
   const { kit } = useBrandKit();
   const drop = drops.find((d) => d.id === id);
   const [adding, setAdding] = useState(false);
@@ -36,7 +36,7 @@ export function DropDetail() {
     return (
       <div className="cx-page">
         <div className="cx-card cx-empty" style={{ maxWidth: 420, margin: '10vh auto 0' }}>
-          <strong>Drop not found</strong>
+          <strong>Collection not found</strong>
           <span>It may have been deleted, or it was made on another device.</span>
           <Link to="/projects" className="cx-btn cx-btn-line cx-btn-sm" style={{ marginTop: 4 }}>Back to projects</Link>
         </div>
@@ -96,8 +96,8 @@ export function DropDetail() {
               <div className="dr-pieces" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="pj-skel" />)}</div>
             ) : !ready.length ? (
               <div className="pj-empty">
-                <strong>No pieces in this drop yet</strong>
-                <span>Add the garments you’re releasing together. Each keeps its own project; the drop only groups them.</span>
+                <strong>No pieces in this collection yet</strong>
+                <span>Add the garments you’re releasing together. Each keeps its own project; the collection only groups them.</span>
                 <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={() => { setPicked([]); setAdding(true); }}>Add pieces</button>
               </div>
             ) : (
@@ -125,7 +125,7 @@ export function DropDetail() {
               <label className="dr-field"><span>Terms</span><Field multiline value={drop.terms ?? ''} placeholder="Minimum 6 units per style. Ships within 4 weeks of order." onCommit={(terms) => set({ terms: terms || undefined })} /></label>
               {ready.length > 0 && unpriced > 0 && <p className="dr-hint">{unpriced === 1 ? 'One piece has' : `${unpriced} pieces have`} no wholesale or retail price yet. They export with the price left blank.</p>}
             </div>
-            <button type="button" className="dr-delete" onClick={() => setDeleting(true)}><Trash2 size={13} /> Delete drop</button>
+            <button type="button" className="dr-delete" onClick={() => setDeleting(true)}><Trash2 size={13} /> Delete collection</button>
           </aside>
         </div>
       </div>
@@ -135,7 +135,7 @@ export function DropDetail() {
         <PiecePicker projects={garments} picked={picked} exclude={drop.pieces.map((p) => p.projectId)} onToggle={(pid) => setPicked((prev) => (prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid]))} />
       </Drawer>
 
-      <ConfirmDialog open={deleting} onOpenChange={setDeleting} title="Delete this drop?" tone="danger" confirmLabel="Delete drop"
+      <ConfirmDialog open={deleting} onOpenChange={setDeleting} title="Delete this collection?" tone="danger" confirmLabel="Delete collection"
         description={`“${drop.name}” and its prices will be removed. The projects in it are kept. This can't be undone.`}
         onConfirm={() => { remove(drop.id); navigate('/projects'); }} />
     </div>
@@ -194,7 +194,7 @@ function PieceMenu({ first, last, onMove, onRemove, name }: { first: boolean; la
         <div className="cx-menu pj-menu" role="menu">
           {!first && <button type="button" role="menuitem" onClick={() => { setOpen(false); onMove(-1); }}><ChevronLeft size={13} />Move earlier</button>}
           {!last && <button type="button" role="menuitem" onClick={() => { setOpen(false); onMove(1); }}><ChevronRight size={13} />Move later</button>}
-          <button type="button" role="menuitem" className="cx-danger" onClick={() => { setOpen(false); onRemove(); }}><X size={13} />Remove from drop</button>
+          <button type="button" role="menuitem" className="cx-danger" onClick={() => { setOpen(false); onRemove(); }}><X size={13} />Remove from collection</button>
         </div>
       )}
     </div>

@@ -1,3 +1,5 @@
+import type {TechPackVisualState} from './techPackData';
+type PrintZoneSize=Pick<TechPackVisualState,'printZoneWidth'|'printZoneHeight'>;
 /**
  * Browser-side rasterizer for the tech pack PDF.
  *
@@ -242,7 +244,7 @@ const PRINT_ZONE = { left: 0.05, top: 0.06, right: 0.05, bottom: 0.07 };
  * element x/y were px of the live zone, so fractions of the zone are the
  * only stable coordinate system across screen sizes.
  */
-function zoneFraction(el: DesignElement, visual: TechPackVisualState) {
+function zoneFraction(el: DesignElement, visual: PrintZoneSize) {
   const zw = visual.printZoneWidth || 0;
   const zh = visual.printZoneHeight || 0;
   if (zw > 1 && zh > 1) {
@@ -258,7 +260,7 @@ function drawPrintsToCtx(
   ctx: CanvasRenderingContext2D,
   prints: DesignElement[],
   zonePx: { x: number; y: number; w: number; h: number },
-  visual: TechPackVisualState,
+  visual: PrintZoneSize,
 ) {
   const draw = async () => {
     for (const el of prints) {
@@ -420,7 +422,7 @@ export async function renderPrintFrontPng(
     await drawPrintsToCtx(ctx, input.prints, zone, {
       printZoneWidth: input.printZoneWidth,
       printZoneHeight: input.printZoneHeight,
-    } as TechPackVisualState);
+    });
     return canvas.toDataURL('image/png');
   } catch {
     return garment;

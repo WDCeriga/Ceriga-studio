@@ -13,9 +13,9 @@ const KINDS: Record<Kind, { title: string; sub: string; fallback: string; placeh
     to: (name, base) => `/builder/${base}?builder=redesign&name=${encodeURIComponent(name)}`,
   },
   design: {
-    title: 'New garment from a design', sub: 'Next you upload your design (a sketch, flat, mockup or photo), and we turn it into a tech pack you can edit.',
+    title: 'New garment from a design', sub: 'Upload your front and back designs to complete a tech pack, or choose an editable mockup.',
     fallback: 'Untitled design', placeholder: 'e.g. Striped fleece',
-    to: (name) => `/builder/sh-001?import=design&builder=redesign&name=${encodeURIComponent(name)}`,
+    to: (name) => `/studio/design-tech-pack?name=${encodeURIComponent(name)}`,
   },
   photo: {
     title: 'New mockup from a photo', sub: 'Next you upload a photo of a garment, and it becomes a mockup you can edit.',

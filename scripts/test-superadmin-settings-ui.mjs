@@ -1,3 +1,4 @@
+import {passwordRule,passwordInput} from './support/passwordControls.mjs';
 import { localeMocks } from './support/localeMocks.mjs';
 import assert from 'node:assert/strict'; import { readFile } from 'node:fs/promises'; import { transformWithEsbuild } from 'vite'; import * as React from 'react'; import * as Icons from 'lucide-react'; import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -42,7 +43,7 @@ const auth = {
   },
 };
 const el = React.createElement;
-const imports = {
+const imports = {'../../lib/passwordRule':passwordRule,'../../components/PasswordInput':passwordInput,
   ...localeMocks, 'lucide-react': Icons,
   'react-router': { Link: ({ to, children, ...p }) => el('a', { ...p, href: to }, children), useSearchParams: () => [params, next => { paramWrites.push(next); params = new URLSearchParams(next); }] },
   '../../components/superadmin/MatchingSettings': { MatchingSettings: () => el('section', null, 'Matching settings panel') },
@@ -134,12 +135,13 @@ out = await mount(page.SecuritySection); states[1] = []; out = html(); assert.ma
 // Change password dialog.
 out = await mount(page.SecuritySection); button('Change password').onClick(); out = html();
 assert.match(out, /role="dialog"/); assert.match(out, /Use at least 8 characters\. You stay signed in on this device\./); assert.match(out, /type="submit"[^>]*disabled=""[^>]*>Update password/);
-type('New password', 'short'); type('Confirm new password', 'short'); out = html(); assert.match(out, /role="alert"[^>]*>Use at least 8 characters\./);
-type('New password', 'longenough1'); type('Confirm new password', 'different1'); out = html(); assert.match(out, /The passwords do not match\./);
-type('Confirm new password', 'longenough1'); fail = { updateUser: 'New password should be different from the old password.' }; calls = []; submit(); await flush(); out = html();
-assert.deepEqual(calls, [['updateUser', { password: 'longenough1' }]], 'no audit event when the password change fails'); assert.match(out, /New password should be different/); assert.match(out, /role="dialog"/);
+type('New password', 'Strong-password-123'); type('Confirm new password', 'Strong-password-123'); calls=[]; submit(); await flush(); assert.deepEqual(calls, [], 'changing a password requires the current password');
+type('Current password', 'Current-password-123'); type('New password', 'short'); type('Confirm new password', 'short'); out = html(); assert.match(out, /role="alert"[^>]*>Use at least 8 characters and add/);
+type('New password', 'Strong-password-123'); type('Confirm new password', 'different1'); out = html(); assert.match(out, /The passwords do not match\./);
+type('Confirm new password', 'Strong-password-123'); fail = { updateUser: 'New password should be different from the old password.' }; calls = []; submit(); await flush(); out = html();
+assert.deepEqual(calls, [['updateUser', { password: 'Strong-password-123', current_password: 'Current-password-123' }]], 'no audit event when the password change fails'); assert.match(out, /New password should be different/); assert.match(out, /role="dialog"/);
 fail = {}; calls = []; submit(); await flush(); out = html();
-assert.deepEqual(calls.slice(0, 2), [['updateUser', { password: 'longenough1' }], ['recordSecurityEvent', 'change_password']]); assert.doesNotMatch(out, /role="dialog"/); assert.match(out, /Password changed\./);
+assert.deepEqual(calls.slice(0, 2), [['updateUser', { password: 'Strong-password-123', current_password: 'Current-password-123' }], ['recordSecurityEvent', 'change_password']]); assert.doesNotMatch(out, /role="dialog"/); assert.match(out, /Password changed\./);
 
 // Change email dialog.
 out = await mount(page.SecuritySection); button('Change email').onClick(); out = html(); assert.match(out, /You sign in with aoife@ceriga\.example/);

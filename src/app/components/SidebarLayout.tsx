@@ -133,6 +133,7 @@ function AccountSheet({ open, onClose, trigger, name, email, avatar, waiting, on
         <Link to="/settings?tab=billing" onClick={onClose}><CreditCard size={16} aria-hidden="true" /><span>Billing</span><ChevronRight size={16} aria-hidden="true" /></Link>
         <button type="button" className="cx-acct-out" onClick={() => { onClose(); onLogout(); }}><LogOut size={16} aria-hidden="true" /><span>Log out</span></button>
       </div>
+      <p className="cx-version">Ceriga version {__APP_VERSION__}<span>Build {__APP_BUILD__}</span></p>
     </Sheet>
   );
 }
@@ -184,6 +185,7 @@ function ProfileMenu({ name, sub, email, avatar, waiting, current, onLogout }: {
           <Link to="/help" role="menuitem" aria-current={current('/help')}><CircleHelp size={15} aria-hidden="true" />Help</Link>
           <span className="cx-pm-sep" aria-hidden="true" />
           <button type="button" role="menuitem" onClick={onLogout}><LogOut size={15} aria-hidden="true" />Log out</button>
+          <p className="cx-version">Version {__APP_VERSION__}<span>Build {__APP_BUILD__}</span></p>
         </div>
       )}
       <button ref={trigger} type="button" className="cx-me" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} title={name}>
@@ -277,7 +279,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   const openCreate = (event: React.MouseEvent<HTMLElement>) => { createTrigger.current = event.currentTarget; setCreateAnchor(null); setDrawer(false); setCreating(true); };
   const closeCreate = useCallback(() => setCreating(false), []);
 
-  const handleLogout = () => { void logout(); navigate('/'); };
+  const handleLogout = () => { void logout().finally(() => navigate('/login', { replace: true })); };
 
   return (
     <div className="cx cx-shell ceriga-page" data-rail={rail || narrow || undefined} data-rail-forced={narrow || undefined}>

@@ -9,7 +9,7 @@ import {openAiTechPackProvider,type OpenAIConfig} from './techPackOpenAI.ts';
  * Return parsed JSON; the function validates it before saving.
  */
 export interface TechPackAnalysisProvider {
-  analyse(input:{pdf:Uint8Array;filename:string;purpose?:'sample'|'quote';attachments?:{filename:string;mime:string;styleId:string;requirementId:string;data:Uint8Array}[];signal:AbortSignal}):Promise<TechPackAnalysis>;
+  analyse(input:{pdf:Uint8Array;filename:string;purpose?:'sample'|'quote';designSpec?:boolean;attachments?:{filename:string;mime:string;styleId:string;requirementId:string;data:Uint8Array}[];signal:AbortSignal}):Promise<TechPackAnalysis>;
   /** Optional. Without it the function uses the rule-based check (reviewAnswerLocally). */
   reviewAnswers?(input:{analysis:TechPackAnalysis;answers:TechPackDraft['answers'];signal:AbortSignal}):Promise<AnswerReviewItem[]>;
 }

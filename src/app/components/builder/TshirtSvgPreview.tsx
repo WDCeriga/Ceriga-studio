@@ -1729,12 +1729,14 @@ function TshirtSvgPreviewView({
       polo: /polo/i.test(layers.find(layer => layer.id === 'neck')?.displayName ?? ''), openingGeometry };
   })();
   useEffect(() => { onDetailBoundsChange?.(detailBounds); }, [onDetailBoundsChange, detailBounds?.minX, detailBounds?.minY, detailBounds?.maxX, detailBounds?.maxY, detailBounds?.necklineY, detailBounds?.pocketEnd?.x, detailBounds?.pocketEnd?.y, openingGeometry]);
+  // "Show stitching" off: no thread anywhere — seams, hems, cuffs, collars, hood, zips, pockets and other details.
+  const stitchingHidden = Boolean(tshirtStitching?.hidden);
   const liveDetails = useMemo(() => decorationsForView(garmentType === 'hoodie' ? garmentDetails.map(detail =>
     detail.type === 'hoodDetail' ? { ...detail, view: 'back' as const } : detail) : garmentDetails, detailView).map(detail => {
     const draft = openingDraft ?? detailEditor?.draft;
     const current=draft?.id === detail.id ? draft : detail;
     return detailBounds&&draft?.id!==detail.id?anchorHoodTrim(reanchorOpening(current,detailBounds),detailBounds):current;
-  }), [garmentType, garmentDetails, detailView, openingDraft, detailEditor?.draft,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,openingGeometry]);
+  }).map(detail => stitchingHidden ? { ...detail, stitch: 'none' } : detail), [garmentType, garmentDetails, detailView, openingDraft, detailEditor?.draft,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,openingGeometry,stitchingHidden]);
   useEffect(()=>{
     if(!detailBounds||!onDetailsChange||openingDraft||detailEditor?.draft)return;
     let changed=false;
@@ -2028,6 +2030,7 @@ function TshirtSvgPreviewView({
       <div
         ref={canvasRef}
       data-garment-camera="true"
+        data-stitching-hidden={stitchingHidden || undefined}
         data-garment-interior-color={openingInteriorColor}
         className={cn(GARMENT_PREVIEW_CANVAS_CLASS, 'motion-reduce:!transition-none')}
         data-stitch-camera={stitchEditor ? `${focusedStitchRegion}:${stitchEditor.closeUp ? 'close-up' : 'garment'}` : undefined}
@@ -2050,6 +2053,7 @@ function TshirtSvgPreviewView({
           const sourceLayer = trouserPocketLayers === layers ? layout.sourceLayer
             : trouserPocketLayers.find(layer => layer.id === layout.sourceLayer.id) ?? layout.sourceLayer;
           if (overriddenTrimIds.has(id)) return null;
+          if (stitchingHidden && /stitch/i.test(`${id} ${sourceLayer.displayName ?? ''}`)) return null;
           if (garmentType === 'trousers' && labelEditor?.interior &&
               ['pocketFacingLeft','pocketFacingRight','pocketEdges','pocketZipTeeth','backPocket','pocket','pocketStitch','drawstring','eyelets','frontRiseSeam'].includes(id)) return null;
           if (garmentType === 'trousers' && overriddenTrimIds.has('backPocket') && ['pocket','pocketStitch'].includes(id)) return null;

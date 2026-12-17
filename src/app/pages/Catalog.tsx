@@ -29,7 +29,7 @@ export function Catalog() {
           <Link to="/create" className="cr-crumb"><ArrowLeft size={13} aria-hidden="true" /> Create</Link>
           <h1 className="cx-title">Garment design</h1>
           <p className="cx-sub">Choose a starting garment. You set the fit, fabric, details and artwork in the Builder.</p>
-          <p className="cx-phone-only cx-phone-note">The Builder opens on iPad or computer. Have a design already? <Link to="/builder/sh-001?import=design&builder=redesign">Turn it into a tech pack</Link> on your phone.</p>
+          <p className="cx-phone-only cx-phone-note">The Builder opens on iPad or computer. Have a design already? <Link to="/studio/design-tech-pack">Turn it into a tech pack</Link> on your phone.</p>
         </header>
 
         <GarmentBases size="large" techpackSpec={techpackSpec} />
@@ -49,7 +49,7 @@ export function Catalog() {
           </div>
         </section>
 
-        <Link to="/builder/sh-001?import=design&builder=redesign" className="cr-row">
+        <Link to="/studio/design-tech-pack" className="cr-row">
           <span><b>Have something else in mind?</b><span>Upload a sketch or photo and we build the garment from it</span></span>
           <ArrowRight size={14} aria-hidden="true" />
         </Link>

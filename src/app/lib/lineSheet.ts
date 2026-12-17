@@ -147,5 +147,5 @@ export async function downloadLineSheet({ drop, pieces, brandName }: { drop: Dro
     doc.text(label, x, ly); doc.setDrawColor(...faint); doc.line(x + 26, ly + 0.5, x + (W - 2 * M) / 2 - 6, ly + 0.5);
   });
 
-  doc.save(`${drop.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'drop'}-line-sheet.pdf`);
+  doc.save(`${drop.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'collection'}-line-sheet.pdf`);
 }

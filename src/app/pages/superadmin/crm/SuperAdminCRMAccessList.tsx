@@ -105,6 +105,7 @@ export function SuperAdminCRMAccessList() {
                 key={profile.id}
                 user={profile}
                 audience={audience}
+                meta={meta}
                 enabledCount={access ? countEnabledPages(access) : 0}
                 totalPages={totalPages}
               />

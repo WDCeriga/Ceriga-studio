@@ -17,6 +17,7 @@ export function FabricLookEditor({ fabric, assignments, onChange }: { fabric: Ga
   return (
     <details className="material-section-disclosure fl">
       <summary><span className="fl-title">Fabric look<small>Advanced · {fabric.name}</small>{edited && <em>Edited</em>}</span></summary>
+      <p className="fl-group">Texture</p>
       <div className="fl-row">
         <label htmlFor="fl-scale">Size</label>
         <input id="fl-scale" className="fl-slider" type="range" min={25} max={300} step={5} value={Math.round(scale * 100)} style={{ '--fl-fill': `${(scale * 100 - 25) / 2.75}%` } as React.CSSProperties} onChange={(e) => set({ scale: Number(e.target.value) / 100 })} />
@@ -33,6 +34,7 @@ export function FabricLookEditor({ fabric, assignments, onChange }: { fabric: Ga
           {ANGLES.map((a) => <button key={a} type="button" role="radio" aria-checked={angle === a} onClick={() => set({ angle: a })}><i style={{ transform: `rotate(${a}deg)` }} aria-hidden="true" /><span>{a}°</span></button>)}
         </div>
       </div>
+      <p className="fl-group">Finish</p>
       <div className="fl-finish" role="radiogroup" aria-label="Fabric finish">
         {FABRIC_FINISHES.map((f) => <button key={f.id} type="button" role="radio" aria-checked={finish === f.id} onClick={() => set({ finish: f.id })}><b>{f.label}</b><small>{f.note}</small></button>)}
       </div>

@@ -620,3 +620,8 @@
 .tpx-sendbar-state:not([data-ready]):hover{background:var(--tpx-red-bg)}
 .tpx-sendbar-state[data-ready]{cursor:default}
 .tpx-spec-top span:first-child{color:var(--tpx-sub);font-family:var(--ui-font-sans,Inter,system-ui,sans-serif);letter-spacing:0;font-weight:500}
+
+/* Document-led intake: use the customer's file, never invented garment artwork. */
+.tpx-upload-document{display:grid;place-items:center;width:88px;height:104px;background:#fff;border:1px solid #dedfd8;border-radius:12px;box-shadow:0 12px 30px #22222207;color:#777f6a;margin-bottom:26px}.tpx-upload .tpx-drop{border:1px dashed #d1d5c7;border-radius:14px;background:#fafbf8;padding:48px 65px;box-shadow:0 6px 26px #22222203}.tpx-upload .tpx-drop strong{font-weight:550;letter-spacing:-.4px;font-size:23px}.tpx-upload .tpx-drop small{margin-top:12px;color:#8a8e7c}.tpx-spec{grid-template-columns:1fr!important;background:#fff;border:1px solid #e4e6dc;border-radius:12px;overflow:hidden}.tpx-spec-info{padding:28px!important}.tpx{background:#fafaf7}.tpx-top{background:#fff}.tpx-reading{background:#fafaf7}@media(max-width:600px){.tpx-upload .tpx-drop{padding:35px 22px;width:calc(100vw - 40px)}.tpx-spec-info{padding:20px!important}}
+
+.tpx-prepared{text-align:center;max-width:500px;display:grid;justify-items:center;gap:14px;padding:35px}.tpx-prepared>svg{color:#7b876f}.tpx-prepared h1{font-size:28px;letter-spacing:-.7px;font-weight:550;margin:0}.tpx-prepared p{color:#858976;font-size:13px;line-height:1.75}.tpx-prepared small{font-size:11px;color:#929683}.tpx-upload:has(.tpx-prepared)>.tpx-link{background:#252a21;color:white;padding:13px 22px;border-radius:7px;text-decoration:none}.tpx-eyebrow{font-size:9px;letter-spacing:.13em;color:#929683}

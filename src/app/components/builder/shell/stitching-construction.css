@@ -26,3 +26,9 @@
 .stitch-inspector .stitch-copy-footer>span{font-size:11px;color:var(--builder-ui-muted,#737373)}
 .stitch-inspector .stitch-copy-footer>button{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:auto;min-height:34px;padding:8px 12px;border:1px solid #262626;border-radius:5px;background:#262626;color:#fff;font-size:11px;font-weight:500}
 .stitch-inspector .stitch-copy-footer>button:disabled{background:#f5f5f5;border-color:#e5e5e5;color:#a3a3a3;opacity:1;cursor:not-allowed}
+
+.stitch-visibility{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin:-9px 0 19px;padding:11px 13px;border:1px solid var(--builder-ui-line);border-radius:7px;background:#fff;text-align:left;cursor:pointer}
+.stitch-visibility>span:first-child{display:grid;gap:3px}.stitch-visibility strong{font-size:12px;font-weight:500;color:var(--builder-ui-text)}.stitch-visibility small{font-size:10px;color:var(--builder-ui-muted)}
+.stitch-visibility .guides-switch-track{flex-shrink:0}.stitch-visibility[aria-checked=true] .guides-switch-track{background:var(--builder-ui-text)}.stitch-visibility[aria-checked=true] .guides-switch-track>span{transform:translateX(12px)}
+.stitch-visibility:focus-visible{outline:2px solid var(--builder-ui-muted);outline-offset:2px}
+.stitch-inspector-hidden>:not(.materials-heading):not(.stitch-current):not(.stitch-visibility){opacity:.45}

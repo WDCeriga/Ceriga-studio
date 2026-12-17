@@ -5,10 +5,12 @@
 .fl .fl-title em { padding: 2px 6px; border-radius: 999px; background: var(--fl-tile); font-style: normal; font-size: 10px; font-weight: 500; color: var(--fl-muted); }
 .fl .fl-title em::before { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 4px 1px 0; border-radius: 50%; background: #e4322b; }
 
-.fl .fl-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) 40px; align-items: center; gap: 10px; min-height: 30px; margin: 0 0 6px; font-size: 12px; color: var(--fl-ink); }
+.fl .fl-group { margin: 2px 0 8px; font-size: 11px; font-weight: 500; letter-spacing: .01em; color: var(--fl-muted); }
+.fl .fl-group:not(:first-of-type) { margin-top: 16px; }
+.fl .fl-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 46px; align-items: center; gap: 12px; min-height: 30px; margin: 0 0 4px; font-size: 12px; color: var(--fl-ink); }
 .fl .fl-row > :is(label, span) { color: var(--fl-muted); font-size: 11.5px; }
-.fl .fl-row output { font-size: 11px; font-weight: 500; color: var(--fl-ink); text-align: right; font-variant-numeric: tabular-nums; }
-.fl .fl-row:has(.fl-seg) { grid-template-columns: 58px minmax(0, 1fr); margin: 4px 0 12px; }
+.fl .fl-row output { justify-self: end; min-width: 44px; padding: 4px 0; border-radius: 6px; background: var(--fl-tile); font-size: 11px; font-weight: 500; line-height: 1; color: var(--fl-ink); text-align: center; font-variant-numeric: tabular-nums; }
+.fl .fl-row:has(.fl-seg) { grid-template-columns: 56px minmax(0, 1fr); margin: 6px 0 0; }
 
 /* Slider: thin filled track, white thumb with a soft ring. */
 .fl .fl-slider { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: 0; background: transparent; cursor: pointer; }
@@ -24,17 +26,21 @@
 
 /* Direction: one grey track, the chosen angle is a raised white segment. */
 .fl .fl-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; border-radius: 8px; background: var(--fl-tile); }
-.fl .fl-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--fl-muted); font: 500 11px/1 inherit; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .14s ease-out, color .14s ease-out, box-shadow .14s ease-out; }
+.fl .fl-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--fl-muted); font: 500 11px/1 inherit; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .14s ease-out, color .14s ease-out, box-shadow .14s ease-out; }
 .fl .fl-seg button:hover { color: var(--fl-ink); }
 .fl .fl-seg button[aria-checked='true'] { background: #fff; color: var(--fl-ink); box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.08); }
-.fl .fl-seg i { display: block; width: 2px; height: 11px; border-radius: 2px; background: currentColor; opacity: .7; }
+.fl .fl-seg i { display: block; flex-shrink: 0; width: 1.5px; height: 10px; border-radius: 2px; background: currentColor; opacity: .55; }
+.fl .fl-seg button[aria-checked='true'] i { opacity: 1; }
 
 /* Finish: grey tiles; the chosen one turns white and lifts, a thin ink edge marks it. */
-.fl .fl-finish { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0 0 12px; }
-.fl .fl-finish button { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 52px; padding: 9px 10px; border: 0; border-radius: 8px; background: var(--fl-tile); color: var(--fl-ink); text-align: left; font: inherit; cursor: pointer; transition: background-color .14s ease-out, box-shadow .14s ease-out, transform .12s ease-out; }
+.fl .fl-finish { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; }
+.fl .fl-finish button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 58px; padding: 10px 30px 10px 11px; border: 0; border-radius: 8px; background: var(--fl-tile); color: var(--fl-ink); text-align: left; font: inherit; cursor: pointer; transition: background-color .14s ease-out, box-shadow .14s ease-out, transform .12s ease-out; }
 .fl .fl-finish button:hover { background: var(--fl-tile-hover); }
 .fl .fl-finish button:active { transform: scale(.98); }
-.fl .fl-finish button[aria-checked='true'] { background: #fff; box-shadow: 0 0 0 1px var(--fl-ink), 0 1px 2px rgba(0,0,0,.06), 0 4px 10px rgba(0,0,0,.05); }
+.fl .fl-finish button[aria-checked='true'] { background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.16), 0 1px 2px rgba(0,0,0,.06), 0 4px 10px rgba(0,0,0,.04); }
+/* Radio dot: shows the chosen finish without a heavy outline. */
+.fl .fl-finish button::after { content: ''; position: absolute; top: 11px; right: 10px; width: 12px; height: 12px; box-sizing: border-box; border: 1.5px solid #c9c8c2; border-radius: 50%; background: #fff; transition: border-color .14s ease-out, border-width .14s ease-out; }
+.fl .fl-finish button[aria-checked='true']::after { border: 4px solid var(--fl-ink); }
 .fl .fl-finish b { font-size: 12px; font-weight: 500; }
 .fl .fl-finish small { font-size: 10.5px; line-height: 1.35; color: var(--fl-muted); }
 
@@ -42,8 +48,8 @@
 .fl :is(.fl-seg, .fl-finish) button:focus-visible { }
 
 /* Real size note + reset, on one line. */
-.fl .fl-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 9px 10px; border-radius: 8px; background: var(--fl-tile); }
-.fl .fl-size { display: flex; align-items: flex-start; gap: 7px; margin: 0; font-size: 11px; line-height: 1.45; color: var(--fl-ink); }
+.fl .fl-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0 2px; border-top: 1px solid #ecebe7; }
+.fl .fl-size { display: flex; align-items: flex-start; gap: 7px; margin: 0; font-size: 11px; line-height: 1.45; color: var(--fl-muted); }
 .fl .fl-size svg { flex-shrink: 0; margin-top: 1px; color: var(--fl-muted); }
 .fl .fl-reset { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.06); font: 500 11px/1 inherit; color: var(--fl-ink); cursor: pointer; transition: transform .12s ease-out; }
 .fl .fl-reset:hover { box-shadow: 0 0 0 1px rgba(0,0,0,.1), 0 1px 2px rgba(0,0,0,.08); }

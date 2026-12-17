@@ -19,6 +19,7 @@ import {
 } from '../../lib/adminSettings';
 import './superadmin-settings.css';
 import { passwordProblem } from '../../lib/passwordRule';
+import { PasswordInput } from '../../components/PasswordInput';
 
 /** Superadmin Settings (Figma "Superadmin · Refined" → Settings · My profile, Security, Notifications, Workspace, Integrations, Audit log).
  *  "Operations" keeps the existing workflow reminder, matching and currency review tools. */
@@ -202,9 +203,9 @@ export function PasswordDialog({ onClose, onDone }: { onClose: () => void; onDon
     catch (cause) { setError(errorText(cause)); setBusy(false); }
   }
   return <Modal title={t('adminSettings.changePassword')} help={t('adminSettings.passwordHelp')} busy={busy} error={error || problem} onClose={onClose} onSubmit={() => void submit()} submitLabel={t('adminSettings.updatePassword')} disabled={!current || !password || !confirm || !!problem}>
-    <label className="se-field"><span>{t('adminSettings.currentPassword')}</span><input className="sa-input" type="password" autoComplete="current-password" value={current} disabled={busy} onChange={event => setCurrent(event.target.value)} /></label>
-    <label className="se-field"><span>{t('adminSettings.newPassword')}</span><input className="sa-input" type="password" autoComplete="new-password" value={password} disabled={busy} onChange={event => setPassword(event.target.value)} /></label>
-    <label className="se-field"><span>{t('adminSettings.confirmPassword')}</span><input className="sa-input" type="password" autoComplete="new-password" value={confirm} disabled={busy} onChange={event => setConfirm(event.target.value)} /></label>
+    <label className="se-field"><span>{t('adminSettings.currentPassword')}</span><PasswordInput className="sa-input" autoComplete="current-password" value={current} disabled={busy} onChange={event => setCurrent(event.target.value)} /></label>
+    <label className="se-field"><span>{t('adminSettings.newPassword')}</span><PasswordInput className="sa-input" autoComplete="new-password" value={password} disabled={busy} onChange={event => setPassword(event.target.value)} /></label>
+    <label className="se-field"><span>{t('adminSettings.confirmPassword')}</span><PasswordInput className="sa-input" autoComplete="new-password" value={confirm} disabled={busy} onChange={event => setConfirm(event.target.value)} /></label>
   </Modal>;
 }
 export function EmailDialog({ current, onClose, onDone }: { current: string; onClose: () => void; onDone: () => void }) {
@@ -347,12 +348,12 @@ export function IntegrationsSection() {
     setChecking(false);
   };
   useEffect(() => { void check(); return () => { generation.current++; }; }, []);
-  const alibabaFailed = !!alibaba && !alibaba.configured && alibaba.reason === 'error';
+  const alibabaFailed = !!alibaba && alibaba.configured === false && alibaba.reason === 'error';
   const rows: { id: string; connected: boolean | null; failed?: boolean; detail: ReactNode }[] = [
     { id: 'email', connected: overview ? overview.email : null, detail: <><p>{t(overview?.email ? 'adminSettings.emailConnectedDetail' : 'adminSettings.emailMissingDetail')}</p>{overview && <p className="se-muted">{t(overview.taskReminders ? 'adminSettings.remindersScheduled' : 'adminSettings.remindersNotScheduled')}</p>}</> },
     { id: 'alibaba', connected: alibaba ? alibaba.configured : null, failed: alibabaFailed, detail: <>
       <p>{alibaba?.configured ? t('adminSettings.alibabaConnected', { account: alibaba.accountId || '' }) : alibabaFailed ? t('adminSettings.alibabaError') : t('adminSettings.alibabaMissing')}</p>
-      {alibaba && !alibaba.configured && alibaba.message && <p className="se-muted">{alibaba.message}</p>}
+      {alibaba && alibaba.configured === false && alibaba.message && <p className="se-muted">{alibaba.message}</p>}
       <ol className="se-steps"><li>{t('adminSettings.alibabaStep1')} <a href="https://developer.alibaba.com" target="_blank" rel="noopener noreferrer">{ALIBABA_DEVELOPER_HOST}</a></li><li>{t('adminSettings.alibabaStep2')}</li><li>{t('adminSettings.alibabaStep3')}</li></ol>
       <Link className="sa-btn sa-btn-secondary" to="/superadmin/messages">{t('adminSettings.openMessages')}</Link></> },
     { id: 'payments', connected: overview ? overview.payments : null, detail: <p>{t('adminSettings.paymentsDetail')}</p> },

@@ -60,9 +60,9 @@ export function InternalWorkPanel({orderId,kind}:{orderId:string;kind:'amendment
  const [availability,setAvailability]=useState({visible:kind==='shipping_preparation'||hash===target,pending:true});
  useEffect(()=>{
   if(kind!=='amendment')return;
-  let active=true;const check=()=>void getSupabase().rpc('internal_order_work',{p_order:orderId,p_kind:kind,p_action:'read'}).then(({data,error})=>{
+  let active=true;const check=()=>void Promise.resolve(getSupabase().rpc('internal_order_work',{p_order:orderId,p_kind:kind,p_action:'read'}).then(({data,error})=>{
    if(active)setAvailability({visible:!!error||Array.isArray(data)&&data.length>0,pending:!!error||Array.isArray(data)&&data.some((row:Work)=>['draft','review'].includes(row.state))});
-  }).catch(()=>{if(active)setAvailability({visible:true,pending:false});});
+  })).catch(()=>{if(active)setAvailability({visible:true,pending:false});});
   check();window.addEventListener('ceriga-internal-work-updated',check);
   return()=>{active=false;window.removeEventListener('ceriga-internal-work-updated',check);};
  },[orderId,kind]);

@@ -127,6 +127,7 @@ interface PrintsStudioContextValue extends PrintsStudioState {
   adjustLettersId:string|null;setAdjustLettersId:(id:string|null)=>void;
   pathEditingId: string | null;
   setPathEditingId: (id: string | null) => void;
+  penDraftExit: MutableRefObject<(()=>void)|null>;
   setTool: (tool: PrintsStudioTool) => void;
   setPanel: (panel: PrintsStudioPanel) => void;
   setColor: (color: string) => void;
@@ -158,6 +159,8 @@ function PrintsStudioDocumentProvider({ children, initialState, onStateChange }:
   const hemEdgeBinding=useRef<HemWearBinding|null>(null);
   const setHemEdgeBrush=useCallback((hemEdgeBrush:HemEdgeBrushSettings|null)=>setState(prev=>({...prev,hemEdgeBrush})),[]);
   const layerRenderer = useRef<LayerRenderer | null>(null);
+  const penDraftExit=useRef<(()=>void)|null>(null);
+  const finishPen=useCallback(()=>{const finish=penDraftExit.current;penDraftExit.current=null;finish?.()},[]);
   const imageUploader = useRef<(() => void) | null>(null);
   const [cropEditingId, setCropEditingId] = useState<string | null>(null);
   const [textEditRequest, setTextEditRequest] = useState<string | null>(null);
@@ -190,10 +193,12 @@ function PrintsStudioDocumentProvider({ children, initialState, onStateChange }:
   }, []);
 
   const setTool = useCallback((tool: PrintsStudioTool) => {
+    if(tool!=='shapePolygon')finishPen();
     setInkWearBrush(null);
     setState((prev) => ({ ...prev, tool, hemEdgeBrush:null, drawingSession: prev.drawingSession + (tool === 'select' && prev.tool !== 'select' ? 1 : 0) }));
   }, []);
   const setPanel = useCallback((panel: PrintsStudioPanel) => {
+    finishPen();
     setState((prev) => {
       const tool: PrintsStudioTool =
         panel === 'brush'
@@ -264,7 +269,7 @@ function PrintsStudioDocumentProvider({ children, initialState, onStateChange }:
   const value = useMemo<PrintsStudioContextValue>(
     () => ({
       ...state,
-      layerRenderer,
+      layerRenderer,penDraftExit,
       imageUploader,
       textEditRequest,
       setTextEditRequest,
@@ -328,6 +333,7 @@ const IDLE: PrintsStudioContextValue = {
   printArea:{x:0,y:0,width:800,height:700},setPrintArea:()=>{},textSelection:null,setTextSelection:()=>{},liveShape:'rect',setLiveShape:()=>{},unitsPerCm:10,setUnitsPerCm:()=>{},booleanPreview:[],setBooleanPreview:()=>{},selectionAdditive: false, setSelectionAdditive: () => {}, selectionIds: [], setSelectionIds: () => {}, penTargetId: null, setPenTargetId: () => {}, penOperation: 'subtract', setPenOperation: () => {},
   outlineRequest:null,requestOutline:()=>{},logoRegionEditing:null,setLogoRegionEditing:()=>{},penCurvature:false,setPenCurvature:()=>{},referenceTask:null,setReferenceTask:()=>{},adjustLettersId:null,setAdjustLettersId:()=>{},pathEditingId: null,
   setPathEditingId: () => {},
+  penDraftExit:{current:null},
   setTool: () => {},
   setPanel: () => {},
   setColor: () => {},

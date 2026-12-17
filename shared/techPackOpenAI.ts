@@ -1,4 +1,5 @@
-import {ANSWER_REVIEW_OUTPUT_SCHEMA,ANSWER_REVIEW_PROMPT,TECH_PACK_ANALYSIS_OUTPUT_SCHEMA,TECH_PACK_CHECKLIST,TECH_PACK_PROMPT,type AnswerReviewItem,type TechPackAnalysis} from './techPackIntake.ts';
+import {DESIGN_SPEC_EXTRACTION_PROMPT} from './designSpecAnalysis.ts';
+import {ANSWER_REVIEW_OUTPUT_SCHEMA,ANSWER_REVIEW_PROMPT,DESIGN_SPEC_ANALYSIS_OUTPUT_SCHEMA,TECH_PACK_ANALYSIS_OUTPUT_SCHEMA,TECH_PACK_CHECKLIST,TECH_PACK_PROMPT,type AnswerReviewItem,type TechPackAnalysis} from './techPackIntake.ts';
 import type {TechPackAnalysisProvider} from './techPackProvider.ts';
 import {intakeFindings,findingAnswerKey} from './techPackSuggestions.ts';
 
@@ -47,13 +48,13 @@ async function respond(config:OpenAIConfig,body:Record<string,unknown>,signal:Ab
 
 export function openAiTechPackProvider(config:OpenAIConfig,fetchImpl:typeof fetch=fetch):TechPackAnalysisProvider{
   return {
-    async analyse({pdf,filename,purpose,attachments,signal}){
+    async analyse({pdf,filename,purpose,designSpec,attachments,signal}){
       const images=(attachments??[]).filter(a=>a.mime.startsWith('image/')).slice(0,12);
       const raw=await respond(config,{
-        instructions:TECH_PACK_PROMPT,
+        instructions:TECH_PACK_PROMPT+(designSpec?'\n'+DESIGN_SPEC_EXTRACTION_PROMPT:''),
         reasoning:{effort:'medium'},
         max_output_tokens:32000,
-        text:{format:{type:'json_schema',name:'tech_pack_analysis',strict:true,schema:TECH_PACK_ANALYSIS_OUTPUT_SCHEMA}},
+        text:{format:{type:'json_schema',name:'tech_pack_analysis',strict:true,schema:designSpec?DESIGN_SPEC_ANALYSIS_OUTPUT_SCHEMA:TECH_PACK_ANALYSIS_OUTPUT_SCHEMA}},
         input:[{role:'user',content:[
           {type:'input_file',filename:filename.slice(0,200)||'techpack.pdf',file_data:'data:application/pdf;base64,'+base64(pdf)},
           ...images.flatMap(image=>[{type:'input_text',text:`Supporting image for ${image.styleId}, requirement ${image.requirementId}: ${image.filename}`},{type:'input_image',image_url:`data:${image.mime};base64,${base64(image.data)}`}]),

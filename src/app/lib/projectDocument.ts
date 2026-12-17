@@ -81,22 +81,38 @@ function isImage(value: unknown): value is string {
   return typeof value === 'string' && value.length >= MIN_INLINE_BYTES && value.startsWith('data:');
 }
 
-/** Copy `value`, replacing every string the `replace` callback returns a substitute for. */
-async function mapStrings(value: unknown, replace: (text: string) => Promise<string | undefined>): Promise<unknown> {
-  if (typeof value === 'string') return (await replace(value)) ?? value;
-  if (Array.isArray(value)) return Promise.all(value.map(item => mapStrings(item, replace)));
-  if (value && typeof value === 'object') {
-    const entries = await Promise.all(Object.entries(value).map(async ([key, item]) => [key, await mapStrings(item, replace)] as const));
-    return Object.fromEntries(entries);
-  }
-  return value;
+/**
+ * Copy `value`, replacing every string that `match` picks with what `replace` returns for it.
+ * The walk itself is synchronous: only the matched strings (images) are awaited, once each. Saved designs can
+ * hold hundreds of thousands of numbers, and a promise per value froze the page for seconds.
+ */
+async function mapStrings(value: unknown, match: (text: string) => boolean, replace: (text: string) => Promise<string | undefined>): Promise<unknown> {
+  const found = new Set<string>();
+  const collect = (item: unknown): void => {
+    if (typeof item === 'string') { if (match(item)) found.add(item); return; }
+    if (Array.isArray(item)) { for (const entry of item) collect(entry); return; }
+    if (item && typeof item === 'object') for (const entry of Object.values(item)) collect(entry);
+  };
+  collect(value);
+  const swaps = new Map<string, string>();
+  await Promise.all([...found].map(async text => { const next = await replace(text); if (next !== undefined) swaps.set(text, next); }));
+  const copy = (item: unknown): unknown => {
+    if (typeof item === 'string') return swaps.get(item) ?? item;
+    if (Array.isArray(item)) return item.map(copy);
+    if (item && typeof item === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [key, entry] of Object.entries(item)) out[key] = copy(entry);
+      return out;
+    }
+    return item;
+  };
+  return copy(value);
 }
 
 /** State as it should be stored: current version, images moved to the image store. */
 export async function packProjectState<T>(state: T, store: ImageStore = browserImageStore): Promise<T> {
   const saved = new Set<string>();
-  const packed = await mapStrings(state, async text => {
-    if (!isImage(text)) return undefined;
+  const packed = await mapStrings(state, isImage, async text => {
     const id = await imageId(text);
     if (!saved.has(id)) {
       saved.add(id);
@@ -110,8 +126,7 @@ export async function packProjectState<T>(state: T, store: ImageStore = browserI
 /** State as the app expects it: images restored, upgraded to the current version, no storage fields. */
 export async function unpackProjectState<T>(state: T, store: ImageStore = browserImageStore): Promise<T> {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
-  const restored = await mapStrings(state, async text => {
-    if (!text.startsWith(REF)) return undefined;
+  const restored = await mapStrings(state, text => text.startsWith(REF), async text => {
     const id = text.slice(REF.length);
     const cached = dataUrlById.get(id);
     if (cached) return cached;

@@ -269,6 +269,7 @@ function ProductionPulseCard({
   useCerigaTranslation();
 
   useCurrency();
+  const [, refreshPulse] = useState(0);
   const pulse = getProductionPulse(order.id);
   const [flagOpen, setFlagOpen] = useState(false);
 
@@ -287,6 +288,7 @@ function ProductionPulseCard({
             onClick={() => {
               clearQcBrandFlag(order.id);
               toast.success(cerigaTranslate("interface.text_1c0885a69cc91a16"));
+              refreshPulse(value => value + 1);
               onOpsChange?.();
             }}
           >{cerigaTranslate("interface.text_eaf05d552ed6174f")}</Button>
@@ -338,6 +340,7 @@ function ProductionPulseCard({
         onConfirm={() => {
           flagQcForBrand(order.id, 'Please review published QC photos');
           toast.success(cerigaTranslate("interface.text_c24a181a403f83df"));
+          refreshPulse(value => value + 1);
           onOpsChange?.();
         }}
       />
@@ -370,7 +373,7 @@ async function exportOrderTechPackPdf(order: SuperAdminOrder): Promise<void> {
 }
 
 /** Download button used across the tech pack surfaces. */
-function TechPackDownloadButton({ order, label, primary = false }: { order: SuperAdminOrder; label?: string; primary?: boolean }) {
+function TechPackDownloadButton({ order, label, primary = false,className }: { order: SuperAdminOrder; label?: string; primary?: boolean;className?:string }) {
   useCerigaTranslation();
   const [exporting, setExporting] = useState(false);
   const handle = async () => {
@@ -386,7 +389,7 @@ function TechPackDownloadButton({ order, label, primary = false }: { order: Supe
     }
   };
   return (
-    <button type="button" className={cn('ob-button', primary && 'ob-dark')} onClick={() => void handle()} disabled={exporting}>
+    <button type="button" className={cn('ob-button', primary && 'ob-dark', className)} onClick={() => void handle()} disabled={exporting}>
       {exporting ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />}
       {exporting ? cerigaTranslate('interface.text_d20a4476a0a85978') : label ?? cerigaTranslateLabel('Download PDF')}
     </button>

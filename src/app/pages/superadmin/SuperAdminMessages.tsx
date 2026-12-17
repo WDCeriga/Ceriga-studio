@@ -230,7 +230,7 @@ export function SuperAdminMessages() {
     setSyncing(true); setNotice('');
     try {
       const status = await getAlibabaConnectionStatus(); setAlibaba(status);
-      if (!status.configured) { setListError(status.message || t('adminMessages.alibabaNotConnected')); return; }
+      if (status.configured === false) { setListError(status.message || t('adminMessages.alibabaNotConnected')); return; }
       const result = await syncAlibabaInbox(); await refreshThreads();
       setNotice(t('adminMessages.alibabaSynced', { count: Number(result.conversations) }));
     } catch (cause) { setListError(errorText(cause, t('adminMessages.alibabaSyncError'))); }

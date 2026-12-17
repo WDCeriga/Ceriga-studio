@@ -1146,14 +1146,11 @@ export function createFreshFactoryWorkspace(
     internalNotes: '',
     materials: [],
     shipping: {
-      preferredCarriers: [],
-      defaultPackaging: 'box',
-      customPackagingNote: '',
       carriers: [
         {
           carrierId: 'dpd',
           enabled: true,
-          enabledModes: ['express', 'standard'],
+          enabledModes: ['express'],
           enabledIncoterms: ['DDP'],
         },
         {
@@ -1163,8 +1160,6 @@ export function createFreshFactoryWorkspace(
           enabledIncoterms: ['DDP'],
         },
       ],
-      labelsGeneratedThisMonth: 0,
-      estimatedShippingSpendMonthCents: 0,
     },
     shipments: [],
     capacityBlocks: [],
@@ -1223,12 +1218,7 @@ function loadWorkspace(targetKey?: string): FactoryWorkspace {
       }
       if (!parsed.shipping?.carriers?.length) {
         parsed.shipping = isDemo ? seedFactoryShippingPrefs() : {
-          preferredCarriers: [],
-          defaultPackaging: 'box',
-          customPackagingNote: '',
           carriers: [],
-          labelsGeneratedThisMonth: 0,
-          estimatedShippingSpendMonthCents: 0,
         };
       }
       if (!parsed.shipments) {

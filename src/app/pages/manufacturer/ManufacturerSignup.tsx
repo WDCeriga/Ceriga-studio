@@ -10,6 +10,7 @@ import { useLocation } from 'react-router';
 import { isSupabaseConfigured } from '../../lib/supabaseClient';
 import { parseInviteToken, redeemManufacturerInvite } from '../../data/manufacturerInvites';
 import { passwordProblem } from '../../lib/passwordRule';
+import { PasswordInput } from '../../components/PasswordInput';
 
 export function ManufacturerSignup() {
   
@@ -146,7 +147,9 @@ function Field({ id, label, value, onChange, placeholder, type = 'text' }: { id:
   return (
     <div>
       <label htmlFor={id} className="mb-1.5 block text-[11px] uppercase tracking-wider text-white/55">{cerigaTranslateLabel(label)}</label>
-      <input id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)} className="h-10 w-full rounded-lg border border-[#252528] bg-black/20 px-3 text-sm text-white placeholder:text-white/35 focus:border-[#CC2D24] focus:outline-none" placeholder={cerigaTranslateLabel(placeholder)} />
+      {type === 'password'
+        ? <PasswordInput id={id} value={value} onChange={(e) => onChange(e.target.value)} className="h-10 w-full rounded-lg border border-[#252528] bg-black/20 px-3 text-sm text-white placeholder:text-white/35 focus:border-[#CC2D24] focus:outline-none" placeholder={cerigaTranslateLabel(placeholder)} />
+        : <input id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)} className="h-10 w-full rounded-lg border border-[#252528] bg-black/20 px-3 text-sm text-white placeholder:text-white/35 focus:border-[#CC2D24] focus:outline-none" placeholder={cerigaTranslateLabel(placeholder)} />}
     </div>
   );
 }

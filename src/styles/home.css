@@ -77,10 +77,8 @@
 /* Builder renders are drawn for a 2048px canvas: draw at 2x and scale down so outlines and stitching stay clean. */
 .hm-render { overflow: hidden; }
 .hm-hq { position: absolute; left: 0; top: 0; width: 200%; height: 200%; transform: scale(.5); transform-origin: 0 0; will-change: transform; }
-.hm-feature:hover .hm-stage > .hm-render { transform: scale(1.03); }
 .hm-stage-go { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 7px; background: rgba(255,255,255,.94); font: var(--cx-t-meta); font-weight: 500; color: var(--cx-ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); opacity: 0; translate: 0 3px; transition: opacity .18s ease, translate .25s var(--hm-ease); }
 .hm-stage:hover .hm-stage-go, .hm-stage:focus-visible .hm-stage-go { opacity: 1; translate: 0 0; }
-.hm-stage:active > .hm-render { transform: scale(.99); }
 .hm-info { padding: 16px 18px 14px 20px; display: flex; flex-direction: column; min-width: 0; gap: 12px; }
 .hm-head { display: flex; align-items: flex-start; gap: 8px; }
 .hm-head > div { flex: 1; }
@@ -105,7 +103,7 @@
 .hm-tile { position: relative; height: 184px; border-radius: var(--hm-r-in); display: flex; align-items: center; justify-content: center; padding-bottom: 22px; overflow: hidden; transition: filter .15s ease, transform .12s ease; }
 .hm-tile img { display: block; width: auto; max-width: 78%; object-fit: contain; transition: transform .25s var(--hm-ease, ease-out); }
 .hm-tile span { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font: 500 12.5px/1 var(--cx-font); color: var(--cx-ink); }
-.hm-tile:hover { filter: brightness(.975); }
+.hm-tile:hover { box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .025); }
 .hm-tile:hover img { transform: translateY(-2px) scale(1.02); }
 .hm-tile:active { transform: scale(.99); }
 .hm-tile:focus-visible { outline: 2px solid var(--cx-ink); outline-offset: 2px; }

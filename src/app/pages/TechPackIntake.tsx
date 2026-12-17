@@ -1,7 +1,8 @@
+import {TechPackProcessing} from '../components/TechPackProcessing';
 import { RETURN_STATE, useEditorExit } from '../lib/navigation';
 import { ILLUSTRATOR_ACCEPT } from '../lib/illustrator';
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {Link} from 'react-router';
+import {Link,useSearchParams} from 'react-router';
 import {AlertCircle,ArrowLeft,ArrowRight,Download,Brush,Check,FileText,Hash,Layers,Loader2,Package,Palette,Paperclip,PenLine,Plus,Ruler,Scissors,Shirt,Tag,X} from 'lucide-react';
 import {useAuth} from '../contexts/AuthContext';
 import {analyseUploadedTechPack,clearTechPackDraft,loadTechPackDraft,saveTechPackDraft,submitTechPack,techPackCheckMode,validateTechPackPdf,type StoredTechPack,type TechPackCheckMode} from '../lib/techPackIntake';
@@ -99,25 +100,12 @@ const qtyIn=(text:string)=>text.match(/\d[\d,.]*/)?.[0]??'';
 /* ---------- Line-art garment flats: the page's illustrations ---------- */
 type Garment=TechPackStyle['garment'];
 const GARMENT_NAME:Record<Garment,string>={tshirt:'T-shirt',hoodie:'Hoodie',trousers:'Trousers',tanktop:'Tank top',other:'Garment'};
-const FLATS:Record<Garment,string[]>={
-  tshirt:['M47 14 Q60 19 73 14 L92 20 L112 42 L101 53 L90 43 L90 104 Q60 107 30 104 L30 43 L19 53 L8 42 L28 20 Z','M47 14 Q60 31 73 14','M50 15.5 Q60 27 70 15.5','M30 43 Q31 32 28 20 M90 43 Q89 32 92 20','M33 100 Q60 103 87 100'],
-  hoodie:['M46 24 L24 30 C18 44 12 70 10 92 L21 94 C24 76 28 60 32 50 L32 100 L88 100 L88 50 C92 60 96 76 99 94 L110 92 C108 70 102 44 96 30 L74 24 Z','M39 31 C32 17 41 4 60 4 C79 4 88 17 81 31 C74 36 67 38 60 38 C53 38 46 36 39 31 Z','M46 31 C44 19 50 10.5 60 10.5 C70 10.5 76 19 74 31 C69 34 64 36 60 38 C56 36 51 34 46 31 Z M46 31 C52 33.5 57 35.5 63 39.5 M74 31 C68 33.5 63 35.5 57 39.5','M40 96 L45.5 72 H74.5 L80 96 Z','M10 92 L9.4 100 L20.4 102 L21 94 M110 92 L110.6 100 L99.6 102 L99 94 M32 100 V108 H88 V100','M56.5 37.5 C56 42 57 47 55.5 53 M63.5 37.5 C64 42 63 47 64.5 53','M28 29 C30 36 31 43 32 50 M92 29 C90 36 89 43 88 50'],
-  trousers:['M34 18 H86 C88 52 88 80 85 108 H63 L60 50 L57 108 H35 C32 80 32 52 34 18 Z','M34 9 H86 V18 H34 Z','M60 18 V40','M36 22 L43 36 M84 22 L77 36','M58 14 C56 20 53 24 52 30 M62 14 C64 20 67 24 68 30','M35 102 H57 M63 102 H85'],
-  tanktop:['M45 10 L38 10 C38 28 34 38 28 43 L30 104 Q60 107 90 104 L92 43 C86 38 82 28 82 10 L75 10 C72 30 48 30 45 10 Z','M47.5 11 C51 26 69 26 72.5 11','M33 100.5 Q60 103.5 87 100.5'],
-  other:['M47 14 Q60 19 73 14 L92 20 L112 42 L101 53 L90 43 L90 104 Q60 107 30 104 L30 43 L19 53 L8 42 L28 20 Z','M47 14 Q60 31 73 14','M50 15.5 Q60 27 70 15.5'],
-};
-// Paths painted in the garment colour (body, hood, pocket); the rest are seams and details.
-const FILLED:Record<Garment,number[]>={tshirt:[0],hoodie:[0,1,3],trousers:[0,1],tanktop:[0],other:[0]};
-function GarmentFlat({garment,className,draw,fill}:{garment:Garment;className?:string;draw?:boolean;fill?:string}){
-  return <svg className={'tpx-flat'+(className?' '+className:'')} data-draw={draw||undefined} data-dark={fill&&isDark(fill)||undefined} style={fill?{'--tpx-g':fill} as CSSProperties:undefined} viewBox="0 0 120 120" aria-hidden="true">
-    {FLATS[garment].map((d,i)=><path key={i} d={d} pathLength={1} data-fill={FILLED[garment].includes(i)||undefined} style={{'--d':i} as CSSProperties}/>)}
-  </svg>;
-}
-
 export function TechPackIntake(){
   const exit = useEditorExit({ to: '/create', label: 'Create' });
   const {user,authReady}=useAuth();
-  const owner=user?.id??user?.email??'guest';
+  const [query]=useSearchParams();
+  const designDraft=query.get('designDraft');
+  const owner=(user?.id??user?.email??'guest')+(designDraft?':design:'+designDraft:'');
   const [stored,setStored]=useState<StoredTechPack>();
   const [phase,setPhase]=useState<Phase>('loading');
   const [error,setError]=useState(''),[saveError,setSaveError]=useState('');
@@ -223,14 +211,14 @@ export function TechPackIntake(){
     try{await validateTechPackPdf(file);}catch(e){setError(friendlyError(e, 'That file can’t be opened.'));return;}
     const current=++generation.current;
     const next:StoredTechPack={file,draft:{id:crypto.randomUUID(),filename:file.name,uploadedAt:new Date().toISOString(),purpose:draft?.purpose??'quote',
-      analysis:null,answers:{},contactName:draft?.contactName||user?.name||'',email:draft?.email||user?.email||'',notes:'',consent:false,remote:false}};
+      analysis:null,answers:designDraft?(draft?.answers??{}):{},...(designDraft?{prints:draft?.prints,printsScanned:true}:{}),contactName:draft?.contactName||user?.name||'',email:draft?.email||user?.email||'',notes:'',consent:false,remote:false},...(designDraft?{printFiles:stored?.printFiles}:{})};
     setStored(next);setResult(null);setStyleIndex(0);setEditing(null);setStep(0);setPhase('reading');
     try{
       await saveTechPackDraft(owner,next);
       const {analysis:found,remote}=await analyseUploadedTechPack(next.draft,file);
       if(current!==generation.current)return;
       // Keep anything typed while the file was read (request type, name, email).
-      let done:StoredTechPack={...next,draft:{...next.draft,analysis:found,remote,answers:defaultAnswers(found)}};
+      let done:StoredTechPack={...next,draft:{...next.draft,analysis:found,remote,answers:defaultAnswers(found,designDraft?next.draft.answers:{})}};
       setStored(old=>{
         if(old?.draft.id===next.draft.id)done={...done,draft:{...done.draft,purpose:old.draft.purpose,contactName:old.draft.contactName,email:old.draft.email,notes:old.draft.notes}};
         return done;
@@ -327,24 +315,18 @@ export function TechPackIntake(){
 
     {(error||saveError)&&<div className="tpx-alert" role="alert"><AlertCircle size={14}/><span>{error||saveError}</span><button type="button" aria-label="Dismiss" onClick={()=>{setError('');setSaveError('');}}><X size={13}/></button></div>}
 
-    {phase==='loading'?<div className="tpx-center"><Loader2 className="tpx-spin" size={18}/></div>
+    {phase==='loading'?<div className="tpx-center"><TechPackProcessing title="Opening your tech pack" description="Restoring your document and saved details."/></div>
 
     :phase==='upload'?<main className="tpx-center tpx-upload">
-      <label className="tpx-drop" onDragOver={e=>{e.preventDefault();e.currentTarget.dataset.over='';}} onDragLeave={e=>{delete e.currentTarget.dataset.over;}} onDrop={e=>{e.preventDefault();delete e.currentTarget.dataset.over;void choose([...e.dataTransfer.files]);}}>
-        <span className="tpx-sheets" aria-hidden="true">
-          <span className="tpx-sheet tpx-sheet-back"><i/><i/><i/><i/><i/><i/></span>
-          <span className="tpx-sheet tpx-sheet-mid"><svg viewBox="0 0 120 150"><path d="M20 30 H100 M20 50 H100 M20 70 H100 M20 90 H100 M20 110 H100 M50 20 V120 M75 20 V120"/></svg></span>
-          <span className="tpx-sheet tpx-sheet-front">
-            <GarmentFlat garment="tshirt"/>
-            <svg className="tpx-dims" viewBox="0 0 120 150"><path d="M36 128 H84 M36 124 V132 M84 124 V132 M100 36 V112 M96 36 H104 M96 112 H104"/></svg>
-          </span>
-        </span>
+      {!designDraft&&<label className="tpx-drop" onDragOver={e=>{e.preventDefault();e.currentTarget.dataset.over='';}} onDragLeave={e=>{delete e.currentTarget.dataset.over;}} onDrop={e=>{e.preventDefault();delete e.currentTarget.dataset.over;void choose([...e.dataTransfer.files]);}}>
+        <span className="tpx-upload-document" aria-hidden="true"><FileText size={32}/></span>
         <strong>Drop your tech pack</strong>
         <small>PDF or images · JPG, PNG · up to 20 MB</small>
         <span className="tpx-btn tpx-primary">Choose files</span>
         <input type="file" accept={ACCEPT} multiple aria-label="Upload tech pack" onChange={e=>{const files=[...(e.target.files??[])];e.target.value='';void choose(files);}}/>
-      </label>
-      {draft&&!analysis&&<button type="button" className="tpx-link" onClick={()=>void read(new File([stored!.file],draft.filename,{type:'application/pdf'}))}>Read {firstLine(draft.filename,32)} again</button>}
+      </label>}
+      {designDraft&&draft&&<div className="tpx-prepared"><FileText size={32}/><span className="tpx-eyebrow">YOUR DESIGN TECH PACK</span><h1>Ready for a final check</h1><p>Your original views, details and kept artwork are attached. Check the completed document before sending a quote request.</p><small>{draft.filename}</small></div>}
+      {draft&&!analysis&&<button type="button" className="tpx-link" onClick={()=>void read(new File([stored!.file],draft.filename,{type:'application/pdf'}))}>{designDraft?'Check completed tech pack':<>Read {firstLine(draft.filename,32)} again</>}</button>}
     </main>
 
     :phase==='reading'&&draft?<Reading thumbs={thumbs} pageCount={pageCount} result={result} filename={draft.filename} purpose={purpose} onDone={()=>{setPhase('review');setResult(null);}}
@@ -429,75 +411,8 @@ export function TechPackIntake(){
 }
 
 /* ---------- Reading: pages scan, fields fill in as they're found ---------- */
-function Reading({thumbs,pageCount,result,filename,purpose,onDone,expected,contact,onContact}:{thumbs:string[];pageCount:number;result:TechPackAnalysis|null;filename:string;purpose:Purpose;onDone:()=>void;expected:number;contact:{name:string;email:string;purpose:Purpose};onContact:(value:Partial<TechPackDraft>)=>void}){
-  const pages=Math.max(1,Math.min(pageCount||3,8));
-  const reduce=reducedMotion();
-  const [active,setActive]=useState(0),[cursor,setCursor]=useState(0),[filled,setFilled]=useState(0),[canFill,setCanFill]=useState(false);
-  const [started]=useState(()=>Date.now()),[elapsed,setElapsed]=useState(0);
-  useEffect(()=>{if(result)return;const t=setInterval(()=>setElapsed((Date.now()-started)/1000),500);return()=>clearInterval(t);},[result,started]);
-  const done=useRef(onDone);done.current=onDone;
-  useEffect(()=>{const t=setInterval(()=>setActive(a=>(a+1)%pages),reduce?1600:900);return()=>clearInterval(t);},[pages,reduce]);
-  useEffect(()=>{if(result)return;const t=setInterval(()=>setCursor(c=>(c+1)%ORDER.length),reduce?1400:700);return()=>clearInterval(t);},[result,reduce]);
-  // Hold the scan long enough to be seen, even when the read is instant.
-  useEffect(()=>{const t=setTimeout(()=>setCanFill(true),reduce?300:1300);return()=>clearTimeout(t);},[reduce]);
-  useEffect(()=>{
-    if(!result||!canFill)return;
-    if(filled>=ORDER.length){const t=setTimeout(()=>done.current(),reduce?250:520);return()=>clearTimeout(t);}
-    const t=setTimeout(()=>setFilled(f=>reduce?ORDER.length:f+1),reduce?0:75);
-    return()=>clearTimeout(t);
-  },[result,canFill,filled,reduce]);
-  const style=result?.styles[0];
-  const answers=useMemo(()=>result?defaultAnswers(result):{},[result]);
-  const toAdd=result?outstandingFindings({analysis:result,answers:{},purpose}).length:0;
-  // Steady progress against the expected time (about 80% at the estimate, still creeping after it), then the fields fill.
-  const progress=result?.9+.1*filled/ORDER.length:.92*(1-Math.exp(-1.7*elapsed/expected));
-  const left=Math.max(0,expected-elapsed);
-  const wait=expected<=10?'':left>60?'About '+Math.ceil(left/60)+' min left':left>8?'About '+Math.ceil(left/5)*5+' s left':'Almost done…';
-  const longWait=expected>10&&!result;
-  const finished=Boolean(result)&&filled>=ORDER.length;
-  const stack=Math.min(pages,4);
-  return <main className="tpx-reading" aria-live="polite" aria-busy={!result}>
-    <div className="tpx-progress" aria-hidden="true"><i style={{transform:`scaleX(${progress})`}}/></div>
-    <div className="tpx-read-grid">
-      <div className="tpx-doc" aria-hidden="true" data-done={finished||undefined}>
-        {Array.from({length:pages},(_,i)=>{const depth=(i-active+pages)%pages;return <span key={i} className="tpx-page" data-depth={depth<stack?depth:'hidden'} data-front={depth===0&&!finished||undefined}>
-          {thumbs[i]?<img src={thumbs[i]} alt=""/>:<i className="tpx-page-blank"/>}
-        </span>;})}
-        {pageCount>0&&<span className="tpx-doc-count">{finished?plural(pageCount,'page'):`${active+1} / ${pageCount}`}</span>}
-      </div>
-      <div className="tpx-read-side">
-        <h1>{finished?(toAdd?`${toAdd} to add`:'All read'):'Reading your tech pack'}</h1>
-        <p className="tpx-reading-sub">{style?`${GARMENT_NAME[style.garment]} · ${firstLine(style.name,40)}`:wait?<>{wait} · <span>{LABELS[ORDER[cursor]]}</span></>:pageCount?`Page ${active+1} of ${pageCount}`:firstLine(filename,40)}</p>
-    <ul className="tpx-fields">
-      {ORDER.map((id,i)=>{
-        const finding=style?.findings.find(f=>f.id===id);
-        const view=finding&&i<filled?viewOf(style!,finding,answers):null;
-        const state=view?view.state:!result&&i===cursor?'scan':'wait';
-        return <li key={id} data-state={state} data-optional={findingTier(id,purpose)==='optional'||undefined}>
-          <span className="tpx-field-icon">{ICON[id](13)}</span>
-          <span className="tpx-field-label">{LABELS[id]}</span>
-          <span className="tpx-field-value">{view?(view.state==='empty'?(findingTier(id,purpose)==='optional'?'—':'Needed'):shortValue(id,view.text)):<i className="tpx-bar-shimmer"/>}</span>
-          <span className="tpx-field-mark">{view&&['found','answered','none'].includes(view.state)?<Check size={12} strokeWidth={2.5}/>:null}</span>
-        </li>;
-      })}
-    </ul>
-        {longWait&&<div className="tpx-wait">
-          <p><strong>While you wait</strong>You can leave this tab open; your file is saved.</p>
-          <div className="tpx-seg" role="radiogroup" aria-label="Request">
-            {(['quote','sample'] as const).map(value=><button key={value} type="button" role="radio" aria-checked={contact.purpose===value} onClick={()=>onContact({purpose:value})}>{value==='quote'?'Price quote':'Sample first'}</button>)}
-          </div>
-          <div className="tpx-two">
-            <label className="tpx-field"><span>Name</span><input autoComplete="name" maxLength={200} value={contact.name} onChange={e=>onContact({contactName:e.target.value})}/></label>
-            <label className="tpx-field"><span>Email</span><input type="email" autoComplete="email" maxLength={254} value={contact.email} onChange={e=>onContact({email:e.target.value})}/></label>
-          </div>
-        </div>}
-      </div>
-    </div>
-  </main>;
-}
+function Reading({result,onDone}:{thumbs:string[];pageCount:number;result:TechPackAnalysis|null;filename:string;purpose:Purpose;onDone:()=>void;expected:number;contact:{name:string;email:string;purpose:Purpose};onContact:(value:Partial<TechPackDraft>)=>void}){const done=useRef(onDone);done.current=onDone;useEffect(()=>{if(result)done.current()},[result]);return <main className="tpx-center"><TechPackProcessing/></main>}
 
-/* ---------- Prints pulled from the PDF: keep, remove, download, or add your own ---------- */
-/** What the print gives at print size. Under 150 DPI is flagged so the customer can send the original. */
 function printQuality(p:TechPackPrint):{text:string;low:boolean}{
   if(p.source==='vector')return {text:'Vector: sharp at any size',low:false};
   if(p.dpi&&p.widthCm)return p.dpi<150?{text:`Too small for ${p.widthCm} cm. Upload the original file.`,low:true}:{text:`Sharp at ${p.widthCm} cm`,low:false};
@@ -608,12 +523,6 @@ function StyleReview({style,answers,purpose,editing,flash,setEditing,onPage,onAn
   };
   return <>
     <section className="tpx-spec" style={{'--tpx-g':main} as CSSProperties}>
-      <div className="tpx-spec-stage">
-        <span className="tpx-spec-kind">{GARMENT_NAME[style.garment]}</span>
-        <span className="tpx-spec-art"><GarmentFlat garment={style.garment} fill={main} draw/>{cm&&<span className="tpx-spec-dim"><i/>{cm} cm</span>}</span>
-        {fileThumb&&<button type="button" className="tpx-spec-file-thumb" onClick={()=>onPage(fileThumb.page)} title="Open your file">{fileThumb.src?<img src={fileThumb.src} alt=""/>:<FileText size={14}/>}<span>Your file</span></button>}
-        {colours.length>1&&<span className="tpx-spec-ways">{colours.map(c=><i key={c} style={{background:c}}/>)}</span>}
-      </div>
       <div className="tpx-spec-info">
         {head}
         <div className="tpx-facts">

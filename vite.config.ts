@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import path from 'path'
@@ -32,7 +33,17 @@ function resolveFigmaAssets(): Plugin {
   }
 }
 
+/** Shown in the account menu: the version people talk about, and the exact build (commit and date) behind it. */
+const appVersion = '1.0'
+const appBuild = (() => {
+  let commit = (process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 7)
+  if (!commit) { try { commit = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { commit = 'local' } }
+  const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' })
+  return `${commit} · ${date}`
+})()
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(appVersion), __APP_BUILD__: JSON.stringify(appBuild) },
   // Expose Vercel Supabase integration public keys (NEXT_PUBLIC_*) to the client.
   // Do NOT add bare "SUPABASE_" — that would leak SERVICE_ROLE_KEY into the browser.
   envPrefix: ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_GOOGLE_CLIENT_ID', 'VITE_TOOLS_URL', 'VITE_DEV_SUPERADMIN_PREVIEW', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'],

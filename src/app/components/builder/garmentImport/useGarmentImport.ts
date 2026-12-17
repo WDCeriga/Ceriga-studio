@@ -71,7 +71,7 @@ export type GarmentUpload = {
   backType?: ImportedInputType;
 };
 
-export function useGarmentImport({ value, view, onChange, onReplace, onSelect, onUploaded, onSegmented }: {
+export function useGarmentImport({ value, view, onChange, onReplace, onSelect, onUploaded, onSegmented, prepareResult }: {
   value?: ImportedGarment;
   view: 'front' | 'back';
   onChange: (value: ImportedGarment) => void;
@@ -79,6 +79,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
   onSelect: (id: string | null) => void;
   onUploaded?: (result: ImportedGarment) => void;
   onSegmented?: (view: 'front' | 'back') => void;
+  prepareResult?: (garment:ImportedGarment, views:('front'|'back')[])=>Promise<ImportedGarment>;
 }) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
@@ -167,7 +168,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
       }
       if (!controller.signal.aborted) {
         const current = currentValue.current;
-        const next = appendView && current ? mergeImportedGarmentView(current, sameGarment(result, current), appendView) : result;
+        let next = appendView && current ? mergeImportedGarmentView(current, sameGarment(result, current), appendView) : result;if(prepareResult)next=await prepareResult(next,appendView?[appendView]:back?['front','back']:['front']);if(controller.signal.aborted)return;
         if (!appendView) onReplace();
         onChange(next); onSelect(null); onUploaded?.(result);
       }

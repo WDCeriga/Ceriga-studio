@@ -1,4 +1,6 @@
 import {artworkPixelRatio} from '../../../lib/artworkResolution';
+import {maskOutlineUrl} from '../../../lib/maskOutline';
+import {isWearCutoutMutation} from './GarmentWearAppearance';
 import { useEffect, useState,useRef } from 'react';
 
 export interface GarmentDrawingMask {
@@ -11,7 +13,34 @@ export interface GarmentDrawingMask {
   offsetX?:number;offsetY?:number;
 }
 
-export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front' | 'back', artboard = false,qualityScale=1,overscan=0) {
+/** Paint changes do not change the brush clipping silhouette. Keep rasterisation tied to geometry. */
+export function garmentMaskGeometryKey(preview: HTMLElement, zone: HTMLElement): string {
+  const bounds = zone.getBoundingClientRect();
+  const geometry = ['d','points','x','y','x1','y1','x2','y2','cx','cy','r','rx','ry','width','height','viewBox','preserveAspectRatio','transform','fill-rule','clip-rule','clip-path','mask','maskUnits','maskContentUnits','clipPathUnits','href','stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin','opacity','fill-opacity','stroke-opacity','display','visibility'];
+  const keys = [zone.clientWidth, zone.clientHeight, bounds.width, bounds.height].map(String);
+  for (const svg of maskSourceSvgs(preview)) {
+    const matrix = svg.getScreenCTM();
+    if (!matrix) continue;
+    keys.push([matrix.a,matrix.b,matrix.c,matrix.d,matrix.e-bounds.left,matrix.f-bounds.top].join(','));
+    for (const node of [svg, ...svg.querySelectorAll<SVGElement>('*')]) {
+      if (node.closest('pattern,filter,image,foreignObject,title,desc,metadata')) continue;
+      if (!['svg','g','path','rect','circle','ellipse','polygon','polyline','line','use','mask','clipPath'].includes(node.localName)) continue;
+      keys.push(node.localName, ...geometry.map(name => node.getAttribute(name) ?? ''));
+      if (node.matches('mask,clipPath')) keys.push(node.id);
+      // A mask's black/white values matter; ordinary opaque fabric colours do not.
+      const fill=node.style.fill||node.getAttribute('fill')||'', stroke=node.style.stroke||node.getAttribute('stroke')||'';
+      keys.push(node.closest('mask')?fill:fill==='none'?'none':'paint',stroke==='none'?'none':'paint',node.style.opacity,node.style.fillOpacity,node.style.strokeOpacity,node.style.strokeWidth,node.style.display,node.style.visibility,node.style.transform);
+    }
+  }
+  return keys.join('|');
+}
+function maskSourceSvgs(preview: HTMLElement) {
+  return [...preview.querySelectorAll<SVGSVGElement>('svg')].filter(svg =>
+    !svg.closest('[data-artwork-camera-layer],[data-wear-backing],[data-garment-label-overlay],[data-editor-chrome],[data-print-id]') &&
+    !svg.parentElement?.closest('svg') && getComputedStyle(svg).visibility !== 'hidden');
+}
+
+export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front' | 'back', artboard = false,_qualityScale=1,overscan=0) {
   const [mask, setMask] = useState<GarmentDrawingMask | null>(null);
   const source=useRef<{zone:HTMLElement|null;side:string;artboard:boolean}|undefined>(undefined);
   useEffect(() => {
@@ -39,6 +68,7 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
     let generation = 0;
     let frame = 0;
     let cameraTimer=0;
+    let requestedGeometry='';
     const rebuild = async () => {
       const current = ++generation;
       const bounds = zone.getBoundingClientRect();
@@ -54,9 +84,7 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
       root.setAttribute('width', String(canvas.width));
       root.setAttribute('height', String(canvas.height));
       root.setAttribute('viewBox', `0 0 ${canvas.width} ${canvas.height}`);
-      for (const svg of preview.querySelectorAll<SVGSVGElement>('svg')) {
-        if(svg.closest('[data-artwork-camera-layer]'))continue;
-        if (svg.parentElement?.closest('svg') || svg.closest('[data-garment-label-overlay],[data-editor-chrome],[data-print-id]') || getComputedStyle(svg).visibility === 'hidden') continue;
+      for (const svg of maskSourceSvgs(preview)) {
         const matrix = svg.getScreenCTM();
         if (!matrix || !svg.getBoundingClientRect().width) continue;
         const group = document.createElementNS(root.namespaceURI, 'g');
@@ -77,7 +105,6 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
         if(shape.getAttribute('fill')!=='none'){shape.setAttribute('fill','#fff');shape.style.fill='#fff'}
       }
       const serialized=new XMLSerializer().serializeToString(root);
-      const vectorUrl=`data:image/svg+xml,${encodeURIComponent(serialized)}`;
       const url=URL.createObjectURL(new Blob([serialized],{type:'image/svg+xml'}));
       try {
         const image = new Image();
@@ -86,26 +113,34 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
         const context = canvas.getContext('2d');
         if (!context) return;
         context.drawImage(image, 0, 0);
+        if (generation !== current) return;
+        // Strokes keep this outline (not the full garment drawing, which is over a megabyte) for replay at any size.
+        const vectorUrl = maskOutlineUrl(canvas);
         if (generation === current) setMask({ canvas,vectorUrl, url: canvas.toDataURL('image/png'), width: zone.clientWidth+overscan*2, height: zone.clientHeight+overscan*2, offsetX:-overscan,offsetY:-overscan,axis });
       } catch {
-        if (generation === current) setMask(null);
+        if (generation === current) { requestedGeometry='';setMask(null); }
       } finally { URL.revokeObjectURL(url); }
     };
     const schedule = () => {
-      generation++;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => { void rebuild(); });
+      frame = requestAnimationFrame(() => {
+        const key=garmentMaskGeometryKey(preview,zone);
+        if(key===requestedGeometry)return;
+        requestedGeometry=key;
+        void rebuild();
+      });
     };
     const observer = new MutationObserver(records=>{
       // Artwork being added, removed or edited never changes the garment's shape, so it does not trigger a re-render.
       records=records.filter(record=>record.target===zone?record.type==='attributes':!(record.target instanceof Element)||!record.target.closest('[data-artwork-camera-layer],[data-print-id],[data-editor-chrome]'));
+      records=records.filter(record=>!isWearCutoutMutation(record));
       if(!records.length)return;
       // Geometry stays in garment coordinates during zoom. Refresh its raster once
       // the camera settles instead of encoding a new full-size mask every frame.
       if(records.every(record=>record.target===zone)){window.clearTimeout(cameraTimer);cameraTimer=window.setTimeout(schedule,120);}
       else schedule();
     });
-    observer.observe(preview, { subtree: true, childList: true, attributes: true });
+    observer.observe(preview, { subtree: true, childList: true, attributes: true, attributeOldValue: true });
     // The read-only camera transforms the artwork zone as well as the garment.
     observer.observe(zone, {attributes:true,attributeFilter:['style']});
     const resize = new ResizeObserver(schedule);
@@ -113,7 +148,7 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
     resize.observe(preview);
     schedule();
     return () => { window.clearTimeout(cameraTimer); generation++; observer.disconnect(); resize.disconnect(); cancelAnimationFrame(frame); };
-  }, [zone, side, artboard,qualityScale,overscan]);
+  }, [zone, side, artboard,overscan]);
   return mask;
 }
 

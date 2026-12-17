@@ -6,10 +6,10 @@ import {ShapeAppearanceArtwork} from './ShapeAppearanceArtwork';
 import {BrushVectorArtwork} from './BrushVectorArtwork';
 import {garmentWearMarks} from '../../../lib/wearEditing';
 import type {DistressMark,DistressMarkKind} from '../../../lib/distressScatter';
-import {distressPaths,singleDistressMarks} from '../../../lib/distressRendering';
-import {useGarmentWearPalette} from './GarmentWearAppearance';
+import {distressPaths,singleDistressMarks,DEFAULT_DISTRESS_PALETTE,type DistressPalette,type DistressPath} from '../../../lib/distressRendering';
+import {useGarmentWearPalette,useGarmentWearPalettes} from './GarmentWearAppearance';
 import type { DesignElement } from '../PrintStudioEditor';
-import { memo,useId } from 'react';
+import { memo,useEffect,useId,useMemo,useState } from 'react';
 import { svgPaint } from '../../../lib/studioPaint';
 import { PatternGraphic } from './PatternGraphic';
 import { artworkFlipStyle } from '../../../lib/artworkFlip';
@@ -157,13 +157,79 @@ function DistressGraphic({element}:{element:DesignElement}) {
   const seed=Array.from(element.id??'wear').reduce((v,c)=>Math.imul(v^c.charCodeAt(0),16777619),2166136261);
   const marks=element.wear?.marks??singleDistressMarks(kind,element.width,element.height,seed);
   const world=element.wear?garmentWearMarks(element):[{x:element.x,y:element.y}];
-  return element.content.startsWith('data:')&&!element.wear?<LegacyWearGraphic element={element}/>:<svg viewBox={`0 0 ${element.wear?.sourceWidth??element.width} ${element.wear?.sourceHeight??element.height}`} className="h-full w-full" preserveAspectRatio="none" style={artworkFlipStyle(element)} aria-hidden data-wear-graphic={kind}>
-    {marks.map((mark,i)=><WearVectorMark key={i} mark={{...mark,...element.wearDetail,...(element.wearDetail?.roughness!==undefined?{roughness:element.wearDetail.roughness/100}:{}),...(element.wearDetail?.fray!==undefined?{fray:element.wearDetail.fray/100}:{})}} kind={kind} x={world[i]?.x??element.x} y={world[i]?.y??element.y}/>)}</svg>;
+  // One colour lookup for the whole layer.
+  const palettes=useGarmentWearPalettes(marks.map((_,i)=>world[i]??{x:element.x,y:element.y}));
+  const width=element.wear?.sourceWidth??element.width,height=element.wear?.sourceHeight??element.height,detail=element.wearDetail;
+  const shaped=useMemo(()=>marks.map((mark,i)=>({mark,paths:wearPaths(withDetail(mark,detail),kind,palettes[i]??DEFAULT_DISTRESS_PALETTE)})),[marks,detail,kind,palettes]);
+  // Fibres and frayed edges are thousands of tiny shapes. As live SVG every change anywhere on the artwork made the
+  // browser re-measure all of them (a visible pause per edit), so they are drawn as one picture. The openings stay
+  // live shapes: the garment is cut through along them and their fabric colour is read from the garment.
+  const detailSrc=useMemo(()=>{
+    const body=shaped.map(({mark,paths})=>{const inner=detailMarkup(paths);return inner?`<g opacity="${mark.opacity}" transform="translate(${mark.x} ${mark.y}) rotate(${mark.rotation*180/Math.PI})">${inner}</g>`:''}).join('');
+    return body?`data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">${body}</svg>`)}`:'';
+  },[shaped,width,height]);
+  const shownSrc=useDecodedSrc(detailSrc);
+  // Every opening of the layer, placed and merged into a few shapes (one per look), so hundreds of holes cost the page
+  // what one shape does. The garment is still cut along exactly these outlines.
+  const openings=useMemo(()=>{
+    const groups=new Map<string,{key:string;d:string[];fill:string;opacity:number}>();
+    for(const {mark,paths} of shaped)for(const path of paths){
+      if(path.role!=='opening')continue;
+      const opacity=Math.round(mark.opacity*(path.opacity??1)*20)/20,key=[path.fill,opacity].join('|');
+      let group=groups.get(key);if(!group){group={key,d:[],fill:path.fill??'none',opacity};groups.set(key,group)}
+      group.d.push(placePath(path.d,mark));
+    }
+    return [...groups.values()].map(group=>({...group,d:group.d.join('')}));
+  },[shaped]);
+  if(element.content.startsWith('data:')&&!element.wear)return <LegacyWearGraphic element={element}/>;
+  return <div className="relative h-full w-full" style={artworkFlipStyle(element)} aria-hidden>
+    <svg viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 h-full w-full" preserveAspectRatio="none" aria-hidden data-wear-graphic={kind}>
+      {openings.map(group=><path key={group.key} d={group.d} data-wear-detail="opening" fill={group.fill} opacity={group.opacity}/>)}</svg>
+    {shownSrc&&<img src={shownSrc} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full select-none" data-wear-detail-image=""/>}
+  </div>;
 }
-function WearVectorMark({mark,kind,x,y}:{mark:DistressMark;kind:DistressMarkKind;x:number;y:number}) {
- const palette=useGarmentWearPalette(x,y);
- return <g opacity={mark.opacity} transform={`translate(${mark.x} ${mark.y}) rotate(${mark.rotation*180/Math.PI})`}>
-  {distressPaths(mark,kind,palette).map((p,j)=><path key={j} d={p.d} data-wear-detail={p.role} fill={p.fill??'none'} stroke={p.stroke} strokeWidth={p.strokeWidth} opacity={p.opacity??1} strokeLinecap="round" strokeLinejoin="round"/>)}</g>;
+const withDetail=(mark:DistressMark,detail:DesignElement['wearDetail'])=>detail?{...mark,...detail,...(detail.roughness!==undefined?{roughness:detail.roughness/100}:{}),...(detail.fray!==undefined?{fray:detail.fray/100}:{})}:mark;
+/** Show a new detail picture only once it is decoded, so editing never flashes the fibres away. */
+function useDecodedSrc(src:string){
+  const [shown,setShown]=useState(src);
+  useEffect(()=>{
+    if(src===shown)return;
+    if(!src){setShown('');return;}
+    let live=true;const image=new Image();image.src=src;
+    image.decode().catch(()=>undefined).then(()=>{if(live)setShown(src)});
+    return()=>{live=false};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[src]);
+  return shown;
+}
+const escapeAttr=(value:string)=>value.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const detailFragments=new WeakMap<DistressPath[],string>();
+function detailMarkup(paths:DistressPath[]){
+  let markup=detailFragments.get(paths);
+  if(markup===undefined){
+    // The opening's dark rim is drawn here (its fill stays live, below); everything else is detail.
+    markup=paths.filter(p=>p.role!=='opening'||p.stroke).map(p=>`<path d="${escapeAttr(p.d)}" fill="${p.role==='opening'?'none':escapeAttr(p.fill??'none')}"${p.stroke?` stroke="${escapeAttr(p.stroke)}"`:''}${p.strokeWidth!==undefined?` stroke-width="${p.strokeWidth}"`:''} opacity="${p.opacity??1}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+    detailFragments.set(paths,markup);
+  }
+  return markup;
+}
+/**
+ * A mark's fibres and edges depend only on its shape, never on where it sits (that is the group transform). Adding wear
+ * re-bases every mark of the layer to its new bounds, so the drawn detail is cached by shape and reused instead of being
+ * regenerated for hundreds of marks on every stroke.
+ */
+const wearPathCache=new WeakMap<DistressPalette,Map<string,DistressPath[]>>();
+const shapeKey=(mark:DistressMark)=>Object.entries(mark).filter(([key])=>key!=='x'&&key!=='y'&&key!=='rotation'&&key!=='opacity').sort(([a],[b])=>a<b?-1:1).map(([key,value])=>key+':'+(typeof value==='number'?Math.round(value*1000)/1000:String(value))).join('|');
+function wearPaths(mark:DistressMark,kind:DistressMarkKind,palette:DistressPalette){
+ let cache=wearPathCache.get(palette);if(!cache){cache=new Map();wearPathCache.set(palette,cache)}
+ const key=kind+'#'+shapeKey(mark);let paths=cache.get(key);
+ if(!paths){if(cache.size>6000)cache.clear();paths=distressPaths(mark,kind,palette);cache.set(key,paths)}
+ return paths;
+}
+/** Move a hole outline (absolute M/L commands around the mark's centre) to where the mark sits on the layer. */
+function placePath(d:string,mark:DistressMark){
+  const cos=Math.cos(mark.rotation),sin=Math.sin(mark.rotation),r=(v:number)=>Math.round(v*1000)/1000;
+  return d.replace(/(-?[\d.]+(?:e-?\d+)?),(-?[\d.]+(?:e-?\d+)?)/gi,(_,a:string,b:string)=>{const x=Number(a),y=Number(b);return `${r(mark.x+x*cos-y*sin)},${r(mark.y+x*sin+y*cos)}`});
 }
 /** Older flattened wear layers have no recoverable hole geometry. Keep their alpha and recolour the old white backing. */
 function LegacyWearGraphic({element}:{element:DesignElement}) {

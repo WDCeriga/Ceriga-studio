@@ -8527,6 +8527,7 @@
     "revokeHelp": "{{device}} 需要重新登录。",
     "sessionRevoked": "会话已撤销。",
     "passwordHelp": "至少 8 个字符。此设备将保持登录。",
+    "currentPassword": "当前密码",
     "newPassword": "新密码",
     "confirmPassword": "确认新密码",
     "passwordShort": "至少使用 8 个字符。",

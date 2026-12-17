@@ -1,4 +1,4 @@
-import type { PodPlacement } from '../data/userOrders';
+import type { PodPlacement } from '../../data/userOrders';
 
 /** Human-readable summary of a POD print placement, e.g. "+5% down · 120% size · 15°". */
 export function podPlacementSummary(p: PodPlacement | undefined | null): string | null {

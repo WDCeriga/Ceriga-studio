@@ -1,3 +1,4 @@
+import {isWearCutoutMutation} from './GarmentWearAppearance';
 import {artworkPixelRatio} from '../../../lib/artworkResolution';
 import {createContext,useEffect,useState,useRef} from 'react';
 import type {GarmentDrawingMask} from './useGarmentDrawingMask';
@@ -31,7 +32,7 @@ export function useGarmentPrintTexture(zone: HTMLDivElement | null, side: 'front
       root.setAttribute('height', String(canvas.height));
       root.setAttribute('viewBox', `0 0 ${canvas.width} ${canvas.height}`);
       for (const svg of preview.querySelectorAll<SVGSVGElement>('svg')) {
-        if(svg.closest('[data-artwork-camera-layer]'))continue;
+        if(svg.closest('[data-artwork-camera-layer],[data-wear-backing]'))continue;
         if (svg.parentElement?.closest('svg') || getComputedStyle(svg).visibility === 'hidden') continue;
         if(mode==='artwork'&&!svg.querySelector('[data-fabric-base]'))continue;
         if(mode==='pattern'&&!svg.closest('[data-layer-id]')&&!svg.hasAttribute('data-technical-linework'))continue;
@@ -103,13 +104,14 @@ export function useGarmentPrintTexture(zone: HTMLDivElement | null, side: 'front
     const observer = new MutationObserver(records=>{
       // Artwork being added, removed or edited never changes the garment's shape, so it does not trigger a re-render.
       records=records.filter(record=>record.target===zone?record.type==='attributes':!(record.target instanceof Element)||!record.target.closest('[data-artwork-camera-layer],[data-print-id],[data-editor-chrome]'));
+      records=records.filter(record=>!isWearCutoutMutation(record));
       if(!records.length)return;
       // Geometry stays in garment coordinates during zoom. Refresh its raster once
       // the camera settles instead of encoding a new full-size mask every frame.
       if(records.every(record=>record.target===zone)){window.clearTimeout(cameraTimer);cameraTimer=window.setTimeout(schedule,120);}
       else schedule();
     });
-    observer.observe(preview, { subtree: true, childList: true, attributes: true });
+    observer.observe(preview, { subtree: true, childList: true, attributes: true, attributeOldValue: true });
     // The read-only camera transforms the artwork zone as well as the garment.
     observer.observe(zone, {attributes:true,attributeFilter:['style']});
     const resize = new ResizeObserver(schedule);

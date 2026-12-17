@@ -1,10 +1,23 @@
 /* Mockup to Real view: two matching panels (mockup | photo) with one settings bar under them. */
-.mrv { --mrv-h: clamp(420px, calc(100vh - 340px), 720px); --mrv-panel: #f3f3f0; }
-.mrv-tabs { margin-top: -12px; }
-.mrv-studio { display: flex; flex-direction: column; gap: 10px; }
-.mrv-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mrv { --mrv-panel: #f3f3f0; --mrv-h: calc(100dvh - 48px - 16px - 10px - 48px - 16px); }
 
-.mrv-panel { position: relative; display: flex; flex-direction: column; height: var(--mrv-h); min-width: 0; border-radius: 18px; background: var(--mrv-panel); overflow: hidden;
+/* Full screen of its own, like the Builder: a slim top bar, then the work area filling the window. */
+.mrv-full { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; background: #fff; color: var(--cx-ink); font-family: Inter, system-ui, sans-serif; }
+.mrv-top { position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 12px; box-shadow: inset 0 -1px 0 rgba(0,0,0,.06); }
+.mrv-back { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--cx-muted); transition: background-color .12s ease, color .12s ease; }
+.mrv-back:hover { background: var(--mrv-panel); color: var(--cx-ink); }
+.mrv-title { margin: 0; font-size: 13.5px; font-weight: 500; letter-spacing: -.005em; white-space: nowrap; }
+.mrv-switch { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--mrv-panel); }
+.mrv-switch button { height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 12.5px; color: var(--cx-muted); cursor: pointer; white-space: nowrap;
+  transition: background-color .12s ease, color .12s ease; }
+.mrv-switch button:hover { color: var(--cx-ink); }
+.mrv-switch button[aria-selected='true'] { background: #fff; color: var(--cx-ink); font-weight: 500; box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.06); }
+.mrv-main { flex: 1; min-height: 0; padding: 16px; overflow: auto; }
+.mrv-designs-wrap { max-width: 1240px; margin: 0 auto; padding-top: 8px; display: flex; flex-direction: column; gap: 12px; }
+.mrv-studio { display: flex; flex-direction: column; gap: 10px; height: 100%; }
+.mrv-panels { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+.mrv-panel { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; border-radius: 18px; background: var(--mrv-panel); overflow: hidden;
   transition: box-shadow .15s ease-out, background-color .15s ease-out; }
 .mrv-panel[data-over] { background: #ecebe6; box-shadow: inset 0 0 0 1.5px var(--cx-ink); }
 
@@ -79,12 +92,18 @@
 .mrv-design-text { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; }
 .mrv-design-text b { font-size: 13.5px; font-weight: 500; color: var(--cx-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mrv-design-text small { font-size: 12px; color: var(--cx-muted); }
-.mrv-none { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; font-size: 13px; color: var(--cx-muted); }
+/* No designs yet (or still loading): sit in the middle of the page. */
+.mrv-designs-wrap:has(> .mrv-none, > .mrv-empty) { min-height: 100%; padding-top: 0; justify-content: center; align-items: center; }
+.mrv-none { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; font-size: 13px; color: var(--cx-muted); }
 .mrv-none p { margin: 0; }
 
 @media (max-width: 860px) {
   .mrv { --mrv-h: 380px; }
+  .mrv-studio { height: auto; }
   .mrv-panels { grid-template-columns: 1fr; }
+  .mrv-panel { height: var(--mrv-h); }
+  .mrv-switch { position: static; transform: none; margin-left: auto; }
+  .mrv-title { overflow: hidden; text-overflow: ellipsis; }
   .mrv-bar { flex-wrap: wrap; }
   .mrv-notes { order: 3; flex-basis: 100%; }
   .mrv-make { margin-left: auto; }

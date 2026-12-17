@@ -90,8 +90,7 @@ export function SuperAdminLayout({ children }: { children: ReactNode }) {
   }
 
   const handleLogout = () => {
-    void logout();
-    navigate('/');
+    void logout().finally(() => navigate('/login', { replace: true }));
   };
 
   const navigation = (

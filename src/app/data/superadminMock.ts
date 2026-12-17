@@ -98,7 +98,7 @@ export type SuperAdminOrder = {
   /** Factory declined — reason surfaced for re-route. */
   factoryRejectReason?: string;
   /** Mirror of factory portal quote pipeline when known. */
-  factoryQuoteStatus?: 'new' | 'reviewing' | 'clarifying' | 'quoted' | 'rejected' | 'declined' | 'expired';
+  factoryQuoteStatus?: 'new' | 'reviewing' | 'clarifying' | 'quoted' | 'rejected' | 'declined' | 'expired' | 'in_production' | 'completed';
   /** Ops flagged QC photos for the brand to review. */
   qcFlaggedForBrand?: boolean;
   qcFlagNote?: string;

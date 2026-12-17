@@ -305,7 +305,7 @@ export function buildTechPackData(
   });
   constructionRows.push({
     label: 'Stitching',
-    value: labelForOption(stitchingOptions, state.stitchingType, 'Not set'),
+    value: state.tshirtStitching?.hidden ? 'No visible stitching' : labelForOption(stitchingOptions, state.stitchingType, 'Not set'),
     note: state.extraDetails.stitching || undefined,
   });
 
@@ -347,7 +347,7 @@ export function buildTechPackData(
     pockets: labelForOption(pocketOptions, state.pocketType, 'Not set'),
     zip: labelForOption(zipOptions, state.zipType, 'None'),
     fading: labelForOption(fadingOptions, state.fadingType, 'None'),
-    stitching: labelForOption(stitchingOptions, state.stitchingType, 'Not set'),
+    stitching: state.tshirtStitching?.hidden ? 'No visible stitching' : labelForOption(stitchingOptions, state.stitchingType, 'Not set'),
     stitchingColor: state.stitchingColor,
     trims: {
       neckTrimColor: state.neckTrimColor,

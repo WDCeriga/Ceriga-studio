@@ -49,7 +49,8 @@ export default function Delivery() {
   const back = () => {
     if (st?.from === 'manufacturer') { navigate(-1); return; }
     if (st?.from === 'packaging') { navigate(st.projectId ? `/packaging?projectId=${encodeURIComponent(st.projectId)}` : '/packaging'); return; }
-    if (st?.productId) { navigate(`/builder/${st.productId}`, { state: { currentStep: 13 } }); return; }
+    // Back to the same design, on its quantities, in the current Builder.
+    if (st?.productId) { navigate(`/builder/${st.productId}?builder=redesign&section=order${st.projectId ? `&projectId=${encodeURIComponent(st.projectId)}` : ''}`); return; }
     if (window.history.length > 1) navigate(-1); else navigate('/orders');
   };
 

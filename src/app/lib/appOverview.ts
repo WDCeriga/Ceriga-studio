@@ -45,6 +45,7 @@ export type ProjectSource = 'Tech pack' | 'From design' | 'Builder' | 'Packaging
 export const LABELS_PRODUCT_ID = 'labels';
 
 export function projectSource(project: Pick<ProjectListItem, 'flow_type' | 'state'> & { product_id?: string }): ProjectSource {
+  if (project.product_id === 'design-techpack') return 'From design';
   if (project.product_id === LABELS_PRODUCT_ID) return 'Labels';
   if (project.flow_type === 'packaging') return 'Packaging';
   if (project.flow_type === 'manufacturer') return 'Tech pack';

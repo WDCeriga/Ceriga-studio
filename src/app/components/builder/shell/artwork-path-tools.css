@@ -43,3 +43,5 @@
 .cx-combine-thumb path{fill:#1f1f1d}
 .cx-combine-thumb.is-empty path{fill:none;stroke:#bdbdb8;stroke-width:1;stroke-linecap:round}
 .cx-context-menu .cx-combine-thumb path{fill:currentColor}
+
+.print-design-canvas>.pen-canvas-bar{position:absolute;top:14px;bottom:auto;left:50%;max-width:calc(100% - 32px);z-index:75}.pen-canvas-bar>span{font-size:11px}.pen-canvas-bar>button{height:34px;font-size:12px;padding:0 10px}

@@ -1,4 +1,4 @@
-import { getSupabase, isSupabaseConfigured } from './supabaseClient';
+import { getSupabase, isSupabaseConfigured, supabaseFunctionUrl } from './supabaseClient';
 import {
   extractAiCursorActionsFromStream,
   parseAiCursorActions,
@@ -538,7 +538,7 @@ export async function askOpenRouter(
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let cursorEmitted = false;
     try {
-      const res = await fetch(getSupabase().supabaseUrl + '/functions/v1/ai-chat', {
+      const res = await fetch(supabaseFunctionUrl('ai-chat'), {
         method: "POST",
         signal: controller.signal,
         headers: {

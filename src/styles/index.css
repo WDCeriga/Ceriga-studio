@@ -11,3 +11,6 @@
 @import './studio-light.css';
 @import './app-shell.css';
 @import './ceriga-signature.css';
+
+/* Stitching > Show stitching off: no thread anywhere on the garment preview. */
+[data-stitching-hidden] :is([data-hem-stitch],[data-collar-stitches],[data-hood-facing-stitch],[data-neckline-tape-stitch],[data-zip-placket-stitch],[data-opening-stitch],[data-hoodie-stitch-region],[data-trouser-stitch-region],[data-stitch-region],[data-line-kind="stitch"]) { display: none !important; }

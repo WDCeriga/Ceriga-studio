@@ -22,6 +22,25 @@ export function trimCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
   return out;
 }
 
+/**
+ * The garment trimmed out of its drawing and set on a clear canvas of the card's shape, filling 88% of its
+ * height (or 90% of its width), so every saved card picture is framed the same, whatever box it was drawn in.
+ */
+export function framePicture(drawn: HTMLCanvasElement, aspect: number): HTMLCanvasElement {
+  const garment = trimCanvas(drawn);
+  if (garment === drawn || !garment.width || !garment.height || !(aspect > 0)) return drawn;
+  // The frame is sized so the garment keeps its own pixels (never enlarged, so never soft).
+  const height = Math.max(garment.height / 0.88, garment.width / (aspect * 0.9));
+  const scale = Math.min((height * 0.88) / garment.height, (height * aspect * 0.9) / garment.width);
+  const out = document.createElement('canvas');
+  out.height = Math.round(height); out.width = Math.round(height * aspect);
+  const w = garment.width * scale, h = garment.height * scale;
+  const ctx = out.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(garment, (out.width - w) / 2, (out.height - h) / 2, w, h);
+  return out;
+}
+
 const BLEND = new Set(['multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity']);
 
 /**
@@ -29,8 +48,11 @@ const BLEND = new Set(['multiply', 'screen', 'overlay', 'darken', 'lighten', 'co
  * second, where cloning the whole DOM (html-to-image) can take over ten for a detailed garment.
  * Returns null when the thumbnail holds anything else, so the caller falls back to the general route.
  */
-async function drawSvgLayers(el: HTMLElement, ratio: number): Promise<HTMLCanvasElement | null> {
+/** Flatten a drawn garment's SVG layers into a canvas (fast; no web fonts or html-to-image). Null when it can't be done faithfully. */
+export async function drawSvgLayers(el: HTMLElement, ratio: number): Promise<HTMLCanvasElement | null> {
   if (el.querySelector('img, canvas, video, iframe, foreignObject')) return null;
+  // Pictures linked from storage can't load inside an SVG drawn as an image: let the general route inline them.
+  if ([...el.querySelectorAll('image')].some((image) => !/^data:/.test(image.getAttribute('href') ?? image.getAttribute('xlink:href') ?? ''))) return null;
   for (const node of [el, ...el.querySelectorAll<HTMLElement>('*:not(svg *)')]) {
     const cs = getComputedStyle(node);
     if (cs.backgroundImage !== 'none' || cs.maskImage !== 'none' || cs.filter !== 'none' || cs.clipPath !== 'none') return null;
@@ -63,6 +85,16 @@ async function drawSvgLayers(el: HTMLElement, ratio: number): Promise<HTMLCanvas
     } finally { URL.revokeObjectURL(url); }
   }
   return canvas;
+}
+
+/** Any element as a canvas (html-to-image, without web fonts); gives up after 10 s. */
+export async function captureElement(el: HTMLElement, ratio: number): Promise<HTMLCanvasElement | null> {
+  try {
+    return await Promise.race([
+      toCanvas(el, { pixelRatio: ratio, cacheBust: false, skipFonts: true }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 10000)),
+    ]);
+  } catch { return null; }
 }
 
 /**

@@ -1,3 +1,4 @@
+import {accountSetup,completeAccountSetup} from '../lib/accountSetup';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ArrowRight, FileText, Image, Shirt } from 'lucide-react';
@@ -5,7 +6,6 @@ import { AuthFrame } from '../components/AuthFrame';
 import { useAuth } from '../contexts/AuthContext';
 import { loadPrefs, savePrefs } from '../lib/settings';
 
-const STORAGE_DONE = 'ceriga_onboarding_done';
 const STORAGE_PERSONA = 'ceriga_persona';
 
 type PersonaId = 'brand' | 'manufacturer' | 'agency' | 'creator';
@@ -26,39 +26,22 @@ const STARTS = [
 /** Two short steps after sign up: who you are, then where to start. Skip goes straight to the dashboard. */
 export function Onboarding() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user,authReady } = useAuth();
+  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0);
   const [step, setStep] = useState<0 | 1>(0);
   const [persona, setPersona] = useState<PersonaId | null>(null);
-  const [brand, setBrand] = useState(() => loadPrefs(user).brand);
+  const [brand, setBrand] = useState('');
 
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(STORAGE_DONE) === '1') navigate('/dashboard', { replace: true });
-    } catch {
-      /* ignore */
-    }
-  }, [navigate]);
+  useEffect(()=>{if(!authReady)return;let live=true;setLoading(true);setError('');void accountSetup(user?.id).then(setup=>{if(!live)return;if(setup.onboarding_completed_at)navigate('/dashboard',{replace:true});else{if(setup.brand_name)setBrand(setup.brand_name);setLoading(false)}}).catch(()=>{if(live){setError('Could not load your saved setup. Please retry.');setLoading(false)}});return()=>{live=false}},[authReady,user?.id,navigate,retry]);
+  const finish=async(to='/dashboard')=>{if(saving)return;setSaving(true);setError('');try{await completeAccountSetup(user?.id??null,persona,brand);const prefs=loadPrefs(user);if(brand.trim())savePrefs({...prefs,brand:brand.trim()});if(persona)localStorage.setItem(STORAGE_PERSONA,persona);navigate(to,{replace:true});}catch{setError('Setup was not saved to your account. Please retry.');}finally{setSaving(false)}};
 
-  const remember = () => {
-    try {
-      localStorage.setItem(STORAGE_DONE, '1');
-      if (persona) localStorage.setItem(STORAGE_PERSONA, persona);
-      const prefs = loadPrefs(user);
-      if (brand.trim() && brand.trim() !== prefs.brand) savePrefs({ ...prefs, brand: brand.trim() });
-    } catch {
-      /* ignore */
-    }
-  };
-  const finish = (to = '/dashboard') => {
-    remember();
-    navigate(to, { replace: true });
-  };
+  const skip = <button type="button" className="au-skip" disabled={saving} onClick={() => finish()}>Skip</button>;
 
-  const skip = <button type="button" className="au-skip" onClick={() => finish()}>Skip</button>;
-
+  if(loading)return <AuthFrame><p role="status">Loading your account…</p></AuthFrame>;
   return (
     <AuthFrame corner={skip} wide>
-      {step === 0 ? (
+      {error&&<p role="alert">{error} <button type="button" onClick={()=>setRetry(n=>n+1)}>Retry</button></p>}
+      <fieldset disabled={saving} style={{border:0,padding:0,margin:0}}>{step === 0 ? (
         <>
           <div className="au-head">
             <span className="au-step">Step 1 of 2</span>
@@ -91,7 +74,7 @@ export function Onboarding() {
           </div>
           <div className="au-starts">
             {STARTS.map(({ to, icon: Icon, label, note, desk }) => (
-              <Link key={to} to={to} className={desk ? 'au-choice cx-desk-only' : 'au-choice'} onClick={remember}>
+              <Link key={to} to={to} className={desk ? 'au-choice cx-desk-only' : 'au-choice'} onClick={event=>{event.preventDefault();void finish(to)}}>
                 <span className="au-choice-row">
                   <span className="au-choice-icon" aria-hidden="true"><Icon size={16} /></span>
                   <span>{label}<small style={{ display: 'block' }}>{note}</small></span>
@@ -107,6 +90,7 @@ export function Onboarding() {
           </div>
         </>
       )}
+      </fieldset>
     </AuthFrame>
   );
 }

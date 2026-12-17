@@ -96,7 +96,7 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
   },[order.quotedAt,order.factoryStatus]);
   useEffect(()=>{
     let active=true;if(!canQuote){onDraftRestored?.(Boolean(order.manufacturerQuote?.length));return;}
-    void getSupabase().rpc('factory_quote_draft',{p_order:order.id}).then(({data,error})=>{
+    void Promise.resolve(getSupabase().rpc('factory_quote_draft',{p_order:order.id}).then(({data,error})=>{
       if(!active)return;if(error){setError(error.message);onDraftRestored?.(false);return;}if(!data){if(!dirtyDraft.current)onDraftRestored?.(Boolean(order.manufacturerQuote?.length));return;}
       draftRevision.current=data.revision;
       if(dirtyDraft.current)return;
@@ -108,7 +108,7 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
       if(JSON.stringify(data.base_revision)!==JSON.stringify(expected))setStale(true);
       onDraftRestored?.(quoteDraftReady(payload,customerQuoteOptions(order),today));
       setDraftFeedback(cerigaTranslate('interface.text_be997844b2a8950f'));
-    }).catch(cause=>{if(active){setError(cause.message);onDraftRestored?.(false);}});
+    })).catch(cause=>{if(active){setError(cause.message);onDraftRestored?.(false);}});
     return()=>{active=false;};
   },[order.id]);
   const saveDraft=async()=>{

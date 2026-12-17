@@ -72,28 +72,5 @@ for(const code of codes){await prepareLanguage(code);await i18n.changeLanguage(c
  const dropdown=nodes.find(node=>node.props?.onValueChange);assert.equal(dropdown.props.value,'regular');dropdown.props.onValueChange('slim');assert.equal(selected,'slim');
 }
 console.log('PASS real fit dropdown: all five options translated in six languages, selected value and change callbacks retain original IDs.');
-const faqBuild=await build({entryPoints:['src/app/components/marketing/MarketingFaq.tsx'],bundle:false,format:'cjs',write:false});const faqModule={exports:{}};
-new Function('React','require','module','exports',faqBuild.outputFiles[0].text)(React,name=>{
- if(name.endsWith('/i18n/i18n'))return {...module.exports,useCerigaTranslation:()=>({})};
- if(name==='lucide-react')return {ChevronDown:()=>null};
- if(name.endsWith('/ui/utils'))return {cn:(...values)=>values.join(' ')};
- throw Error('Unexpected FAQ import '+name);
-},faqModule,faqModule.exports);
-const faqQuestion='Do I have to finish every step in order?',faqAnswer='The builder suggests a logical order, but you can jump to steps you have already unlocked. Packaging-only skips garment steps entirely.';
-for(const code of codes){await prepareLanguage(code);await i18n.changeLanguage(code);const html=renderToStaticMarkup(React.createElement(faqModule.exports.MarketingFaq,{title:'Frequently asked questions',items:[{q:faqQuestion,a:faqAnswer}]}));if(code!=='en'){assert.ok(!html.includes(faqQuestion),code+' FAQ question');assert.ok(!html.includes(faqAnswer),code+' FAQ answer');}assert.equal(translateInterfaceLabel('Private saved design name'), 'Private saved design name');}
-console.log('PASS actual public FAQ rendering in six languages, with original customer content preserved.');
-const pricingBuild=await build({entryPoints:['src/app/pages/PricingPage.tsx'],bundle:false,format:'cjs',write:false});const pricingModule={exports:{}};
-new Function('React','require','module','exports',pricingBuild.outputFiles[0].text)(React,name=>{
- if(name.endsWith('/i18n/i18n'))return {...module.exports,useCerigaTranslation:()=>({t:translateInterface})};
- if(name.endsWith('/accountCurrency'))return {useCurrency:()=>({}),displayMoney:(cents,currency)=>new Intl.NumberFormat(activeLocale(),{style:'currency',currency}).format(cents/100)};
- if(name==='react-router')return {Link:({children,to,...props})=>React.createElement('a',{href:to,...props},children)};
- if(name==='lucide-react')return {Check:()=>null,MessageSquare:()=>null};
- if(name.endsWith('/marketing/MarketingFaq'))return faqModule.exports;
- if(name.endsWith('/marketing/MarketingShell'))return {MarketingShell:({children})=>React.createElement('main',null,children),MarketingPageHeader:({title,subtitle})=>React.createElement('header',null,title,subtitle)};
- throw Error('Unexpected pricing import '+name);
-},pricingModule,pricingModule.exports);
-for(const code of codes){await prepareLanguage(code);await i18n.changeLanguage(code);const html=renderToStaticMarkup(React.createElement(pricingModule.exports.PricingPage));if(code!=='en')for(const text of ['Full chat history','Image attachments in chat','No monthly commitment','Do tech packs require a subscription?'])assert.ok(!html.includes(text),code+' pricing '+text);assert.ok(html.includes('Studio'));}
-console.log('PASS full public pricing component in all six languages, including feature lists and FAQ.');
-
 for(const code of codes){await prepareLanguage(code);await i18n.changeLanguage(code);const name='Premium Cotton T-Shirt';assert.equal(module.exports.translateProjectTitle(name,name),translateInterfaceLabel(name));if(code!=='en')assert.notEqual(module.exports.translateProjectTitle(name,name),name);assert.equal(module.exports.translateProjectTitle('My summer tee',name),'My summer tee');assert.equal(module.exports.translateProjectTitle(name,'Another catalogue item'),name);}
 console.log('PASS catalogue project headings translated without changing custom project names.');

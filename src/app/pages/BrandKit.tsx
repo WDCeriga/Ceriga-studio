@@ -106,7 +106,22 @@ function Art({ src, alt = '', className = 'bk-img' }: { src?: string; alt?: stri
   return src ? <img className={className} src={src} alt={alt} draggable={false} /> : <span className="bk-img-missing">Not in your library</span>;
 }
 
+/** The Builder's own t-shirt in the brand colour (drawn sharp once per colour); a simple flat shows while it draws. */
 function Tee({ fill, children }: { fill: string; children: ReactNode }) {
+  const [picture, setPicture] = useState<{ hex: string; src: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('../lib/plainGarment').then(({ plainGarmentPicture }) => plainGarmentPicture('ts-001', fill)).then((src) => { if (live && src) setPicture({ hex: fill, src }); });
+    return () => { live = false; };
+  }, [fill]);
+  if (picture?.hex === fill) {
+    return (
+      <span className="bk-tee" data-real="">
+        <img src={picture.src} alt="" draggable={false} />
+        <span className="bk-tee-print">{children}</span>
+      </span>
+    );
+  }
   return (
     <span className="bk-tee">
       <svg viewBox="0 0 120 120" aria-hidden="true"><g stroke="rgba(0,0,0,.16)" strokeWidth=".8" strokeLinejoin="round"><path d="M47 14 Q60 19 73 14 L92 20 L112 42 L101 53 L90 43 L90 104 Q60 107 30 104 L30 43 L19 53 L8 42 L28 20 Z" fill={fill} /><path d="M47 14 Q60 31 73 14 Q60 19 47 14 Z" fill={fill} /><path d="M50 15.5 Q60 27 70 15.5 M30 43 Q31 32 28 20 M90 43 Q89 32 92 20" fill="none" /></g></svg>
@@ -382,9 +397,9 @@ function PerProductNote() {
 /* ---------------- Page ---------------- */
 
 export function BrandKit() {
-  const { kit, update, addItem, patchItem, removeItem, moveItem, userId, authReady } = useBrandKit();
+  const { kit, update, addItem, patchItem, removeItem, moveItem, userId, authReady,syncStatus,syncError,retrySync } = useBrandKit();
   const { assets, setAssets } = useAssets(userId, authReady);
-  const { projects } = useProjects();
+  const { projects } = useProjects({ designs: true });
   const phone = useIsPhone();
   const [params, setParams] = useSearchParams();
   const tab = (TABS.find(([t]) => t === params.get('tab'))?.[0] ?? 'overview') as Tab;
@@ -472,12 +487,16 @@ export function BrandKit() {
   const artAdd = (trigger: ReactNode) => <AddAsset kind="artwork" label="Add artwork" assets={assets} userId={userId} onAdd={addArt} onUploaded={onUploaded} trigger={trigger} />;
 
   /* ---------- Header ---------- */
+  if(!authReady||(userId&&syncStatus==='loading'&&!kit))return <div className="cx-page bk"><div className="bk-wrap"><p role="status">Loading your account’s brand kit…</p></div></div>;
+  if(userId&&syncStatus==='error'&&!kit)return <div className="cx-page bk"><div className="bk-wrap"><p role="alert">Your brand kit could not be loaded. Your saved kit has not been changed.</p><button className="cx-btn cx-btn-line" onClick={retrySync}>Retry sync</button></div></div>;
+
   const header = (
     <header className="bk-head">
       <span className="bk-mark" style={{ background: markAsset ? '#fff' : kit ? primaryHex : undefined }} data-empty={!kit || undefined} aria-hidden="true">
         {markAsset && assetById.get(markAsset)?.preview ? <Art src={assetById.get(markAsset)?.preview} /> : <b style={{ color: kit ? readableOn(primaryHex) : undefined }}>{kit ? kit.name.charAt(0).toUpperCase() : <Plus size={18} />}</b>}
       </span>
       <div className="bk-head-text">
+        <div role={syncStatus==='error'?'alert':'status'} style={{fontSize:12,color:syncStatus==='error'?'#a32924':'#74776e',marginBottom:10}}>{syncStatus==='error'?<>Saved on this device. Cloud sync needs attention. <button type="button" className="cx-btn cx-btn-line" onClick={retrySync}>Retry sync</button><span style={{display:'block'}}>{syncError}</span></>:syncStatus==='loading'?'Loading your account’s brand kit…':syncStatus==='saving'?'Syncing your brand kit…':syncStatus==='saved'?'Synced across devices':'Saved on this device'}</div>
         <InlineText value={kit?.name ?? ''} placeholder="Name your brand" className="bk-name" label="Brand name" onSave={(v) => update((x) => ({ ...x, name: v.trim() || x.name }))} />
         <InlineText value={kit?.profile.description ?? ''} placeholder={kit ? 'Add a one-line description' : 'Your logos, colours, type and labels, ready in every Builder.'} className="bk-desc" label="Description" onSave={(v) => update((x) => ({ ...x, profile: { ...x.profile, description: v.trim() } }))} />
       </div>
