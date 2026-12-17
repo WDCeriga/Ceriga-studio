@@ -397,7 +397,7 @@ function PerProductNote() {
 /* ---------------- Page ---------------- */
 
 export function BrandKit() {
-  const { kit, update, addItem, patchItem, removeItem, moveItem, userId, authReady } = useBrandKit();
+  const { kit, update, addItem, patchItem, removeItem, moveItem, userId, authReady,syncStatus,syncError,retrySync } = useBrandKit();
   const { assets, setAssets } = useAssets(userId, authReady);
   const { projects } = useProjects({ designs: true });
   const phone = useIsPhone();
@@ -487,12 +487,16 @@ export function BrandKit() {
   const artAdd = (trigger: ReactNode) => <AddAsset kind="artwork" label="Add artwork" assets={assets} userId={userId} onAdd={addArt} onUploaded={onUploaded} trigger={trigger} />;
 
   /* ---------- Header ---------- */
+  if(!authReady||(userId&&syncStatus==='loading'&&!kit))return <div className="cx-page bk"><div className="bk-wrap"><p role="status">Loading your account’s brand kit…</p></div></div>;
+  if(userId&&syncStatus==='error'&&!kit)return <div className="cx-page bk"><div className="bk-wrap"><p role="alert">Your brand kit could not be loaded. Your saved kit has not been changed.</p><button className="cx-btn cx-btn-line" onClick={retrySync}>Retry sync</button></div></div>;
+
   const header = (
     <header className="bk-head">
       <span className="bk-mark" style={{ background: markAsset ? '#fff' : kit ? primaryHex : undefined }} data-empty={!kit || undefined} aria-hidden="true">
         {markAsset && assetById.get(markAsset)?.preview ? <Art src={assetById.get(markAsset)?.preview} /> : <b style={{ color: kit ? readableOn(primaryHex) : undefined }}>{kit ? kit.name.charAt(0).toUpperCase() : <Plus size={18} />}</b>}
       </span>
       <div className="bk-head-text">
+        <div role={syncStatus==='error'?'alert':'status'} style={{fontSize:12,color:syncStatus==='error'?'#a32924':'#74776e',marginBottom:10}}>{syncStatus==='error'?<>Saved on this device. Cloud sync needs attention. <button type="button" className="cx-btn cx-btn-line" onClick={retrySync}>Retry sync</button><span style={{display:'block'}}>{syncError}</span></>:syncStatus==='loading'?'Loading your account’s brand kit…':syncStatus==='saving'?'Syncing your brand kit…':syncStatus==='saved'?'Synced across devices':'Saved on this device'}</div>
         <InlineText value={kit?.name ?? ''} placeholder="Name your brand" className="bk-name" label="Brand name" onSave={(v) => update((x) => ({ ...x, name: v.trim() || x.name }))} />
         <InlineText value={kit?.profile.description ?? ''} placeholder={kit ? 'Add a one-line description' : 'Your logos, colours, type and labels, ready in every Builder.'} className="bk-desc" label="Description" onSave={(v) => update((x) => ({ ...x, profile: { ...x.profile, description: v.trim() } }))} />
       </div>

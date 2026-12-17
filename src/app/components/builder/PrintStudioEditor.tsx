@@ -4138,7 +4138,7 @@ export function PrintsDesignPreview({
                 else {
                   const strokeWidth = surfaceContext?.surface.units === 'mm' ? (isPackagingSurface ? 0.8 : 0.15) : 2;
                   let placedId:string;if(mirrored){const next = createPenArtwork(path, studio.color, garmentSide, crypto.randomUUID(), strokeWidth);onChange?.([...elements,next],next.id);setSelectedId(next.id);placedId=next.id;}else placedId=placeDrawnPath(path,strokeWidth);
-                  if (path.closed) studio.setPathEditingId(placedId);
+                  studio.setPathEditingId(null);
                 }
                 studio.setTool('select');studio.setPenTargetId(null);setPenResumeStartId(null);setPenError('');
               } catch(error){setPenError(friendlyError(error, 'Could not apply this path.'));}

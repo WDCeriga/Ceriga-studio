@@ -1,3 +1,4 @@
+import {accountSetup} from './accountSetup';
 import { isSupabaseConfigured } from './supabaseClient';
 import { workerRpc } from './platformWorkers';
 import { redeemManufacturerInvite } from '../data/manufacturerInvites';
@@ -34,7 +35,6 @@ export async function landingAfterSignIn({ email, redirectTo, manufacturerLogin 
   if (role === 'manufacturer') return '/manufacturer';
   if (manufacturerLogin) return null;
   if (redirectTo) return redirectTo;
-  let onboardingDone = false;
-  try { onboardingDone = localStorage.getItem('ceriga_onboarding_done') === '1'; } catch { /* ignore */ }
-  return onboardingDone ? '/dashboard' : '/onboarding';
+  try{return (await accountSetup()).onboarding_completed_at?'/dashboard':'/onboarding';}
+  catch(error){console.warn('Account setup could not be checked',error);return '/dashboard';}
 }
