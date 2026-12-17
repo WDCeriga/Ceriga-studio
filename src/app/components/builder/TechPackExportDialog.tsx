@@ -1,0 +1,217 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, Check, Download, ImagePlus, Info, X } from 'lucide-react';
+import { itemsOf, useBrandKit } from '../../lib/brandKit';
+import { listLocalAssetProjects } from '../../lib/assetLibrary';
+import { friendlyError } from '../../lib/friendlyError';
+import { AdvancedColorPopover } from './PrintStudioColorPopover';
+import { buildTechPackSpec, type Check as ReadinessCheck, type TechPackLength, type TechPackSettings, type TechPackSource } from '../../lib/techPack/spec';
+import './tech-pack-export.css';
+
+export type StoredTechPackSettings = Partial<Omit<TechPackSettings, 'logo'>> & { logo?: string; history?: { version: number; date: string; length: string }[] };
+
+const LENGTHS: { id: TechPackLength; name: string; pages: string; text: string }[] = [
+  { id: 'short', name: 'Spec sheet', pages: '2–4 pages', text: 'Views, key facts, measurements and materials. For quotes and quick checks.' },
+  { id: 'standard', name: 'Tech pack', pages: '6–10 pages', text: 'Everything a factory needs to make the first sample without asking.' },
+  { id: 'full', name: 'Full production pack', pages: '10+ pages', text: 'Adds a page per artwork, labels at actual size, references and revision history.' },
+];
+const ACCENTS = ['#171717', '#CC2D24', '#1F3A5F', '#2F5D50', '#8A5A2B', '#6B4C9A'];
+const LENGTH_NAMES: Record<TechPackLength, string> = { short: 'Spec sheet', standard: 'Tech pack', full: 'Full production pack' };
+
+async function toPng(src: string): Promise<string | undefined> {
+  try {
+    const image = new Image(); image.crossOrigin = 'anonymous'; image.src = src; await image.decode();
+    const scale = Math.min(1, 600 / Math.max(image.naturalWidth || 600, image.naturalHeight || 600));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round((image.naturalWidth || 600) * scale)); canvas.height = Math.max(1, Math.round((image.naturalHeight || 200) * scale));
+    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  } catch { return undefined; }
+}
+
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; name: string }[]; onChange: (value: T) => void }) {
+  return <div className="tp-field"><span>{label}</span><div className="tp-segmented" role="group" aria-label={label}>{options.map(option => <button type="button" key={option.id} aria-pressed={value === option.id} onClick={() => onChange(option.id)}>{option.name}</button>)}</div></div>;
+}
+function Toggle({ label, hint, value, onChange }: { label: string; hint: string; value: boolean; onChange: (value: boolean) => void }) {
+  return <button type="button" className="tp-toggle" role="switch" aria-checked={value} onClick={() => onChange(!value)}><span><strong>{label}</strong><small>{hint}</small></span><i><b /></i></button>;
+}
+
+export function TechPackExportDialog({ source, stored, onSave, onClose, onArtworkFiles, onGoTo, realViewPhotos, measurementGuide }: {
+  source: TechPackSource;
+  stored?: StoredTechPackSettings;
+  onSave: (settings: StoredTechPackSettings) => void;
+  onClose: () => void;
+  onArtworkFiles?: () => Promise<void>;
+  onGoTo?: (section: ReadinessCheck['section']) => void;
+  /** The project's saved Real view photos (front and back), if any were made. */
+  realViewPhotos?: () => Promise<import('../../lib/techPack/assets').RealViewPhotos>;
+  /** Pictures of the garment with its lettered measurement guides, taken from the Builder canvas. */
+  measurementGuide?: () => Promise<import('../../lib/techPack/assets').TechPackAssets['measureGuide']>;
+}) {
+  const { kit, userId, authReady } = useBrandKit();
+  const history = stored?.history ?? [];
+  const defaultStyle = useMemo(() => 'CS-' + (source.state.productId || 'STYLE').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), [source.state.productId]);
+  const [settings, setSettings] = useState<TechPackSettings>(() => ({
+    length: 'standard', brandName: kit?.name ?? '', accent: '#171717', styleNumber: defaultStyle, season: '', preparedFor: '', contact: '',
+    paper: 'A4', unit: source.state.measurementUnit === 'in' ? 'in' : 'cm', includeQuantities: true, includeSignOff: true, includeRealView: true, confidential: true, status: 'For sampling',
+    ...stored, version: (history.at(-1)?.version ?? 0) + 1,
+  }));
+  const [artworkFiles, setArtworkFiles] = useState(false);
+  const [photos, setPhotos] = useState<import('../../lib/techPack/assets').RealViewPhotos | null>(null);
+  useEffect(() => { let off = false; void realViewPhotos?.().then(found => { if (!off) setPhotos(found); }).catch(() => { if (!off) setPhotos({}); }); return () => { off = true; }; }, [realViewPhotos]);
+  const photoCount = photos ? Object.keys(photos).length : 0;
+  const photosStale = Boolean(photos && Object.values(photos).some(photo => photo && !photo.current));
+  const withRealView = Boolean(settings.includeRealView && photoCount);
+  const [brandLogo, setBrandLogo] = useState<string | null>(null);
+  const [phase, setPhase] = useState<{ busy: boolean; step?: string; error?: string }>({ busy: false });
+  const fileRef = useRef<HTMLInputElement>(null);
+  const set = (patch: Partial<TechPackSettings>) => setSettings(current => ({ ...current, ...patch }));
+
+  // Brand kit: name, logo and colours are offered first.
+  const logoItem = itemsOf(kit, 'logo').sort((a, b) => (a.role === 'primary' ? -1 : b.role === 'primary' ? 1 : 0))[0];
+  const kitColours = itemsOf(kit, 'colour').map(item => item.data.hex).filter((hex): hex is string => Boolean(hex && /^#[\da-f]{6}$/i.test(hex))).slice(0, 6);
+  useEffect(() => { if (!settings.brandName && kit?.name) set({ brandName: kit.name }); }, [kit?.name]);
+  useEffect(() => {
+    if (!authReady || !logoItem?.assetId) return;
+    let off = false;
+    void listLocalAssetProjects(userId).then(async all => { const preview = all.find(asset => asset.id === logoItem.assetId)?.preview; const png = preview ? await toPng(preview) : undefined; if (!off && png) setBrandLogo(png); }).catch(() => {});
+    return () => { off = true; };
+  }, [authReady, userId, logoItem?.assetId]);
+  useEffect(() => { const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !phase.busy) onClose(); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [phase.busy, onClose]);
+
+  const spec = useMemo(() => buildTechPackSpec(source, { unit: settings.unit }), [source, settings.unit]);
+  const sections = useMemo(() => {
+    const list = settings.length === 'short' ? ['Spec sheet', 'Measurements', 'Materials & colour'] : ['Cover & contents', 'Measurements', 'Materials & colour', 'Construction'];
+    if (withRealView) list.splice(1, 0, 'Real view');
+    if (measurementGuide && settings.length !== 'short' && spec.measurements.length) list.splice(list.indexOf('Measurements'), 0, 'Measurement guide');
+    if (settings.length !== 'short') {
+      for (const side of ['front', 'back'] as const) if (spec.artwork.some(item => item.side === side)) list.push(`Artwork · ${side}`);
+      if (settings.length === 'full' && spec.artwork.length) list.push(`Artwork details (${spec.artwork.length})`);
+      if (spec.labels.length || spec.packaging) list.push('Labels & packaging');
+      if (settings.length === 'full' && spec.labels.length) list.push(`Label artwork (${spec.labels.length})`);
+      if (settings.length === 'full' && spec.references.length) list.push('References');
+      list.push(settings.length === 'full' ? 'Notes, order & approval' : 'Order & approval');
+    }
+    return list;
+  }, [settings.length, settings.includeSignOff, settings.includeQuantities, spec, withRealView, measurementGuide]);
+  const missing = spec.checks.filter(check => check.level === 'missing');
+
+  const upload = (file?: File) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = async () => { const png = await toPng(String(reader.result)); if (png) set({ logo: png }); };
+    reader.readAsDataURL(file);
+  };
+
+  const run = async () => {
+    setPhase({ busy: true, step: 'Preparing' });
+    try {
+      const [{ techPackAssets }, { renderTechPack }] = await Promise.all([import('../../lib/techPack/assets'), import('../../lib/techPack/render')]);
+      const { realViewPictures } = await import('../../lib/techPack/assets');
+      const assets = await techPackAssets({ state: source.state, artwork: spec.artwork.map(item => item.element), packaging: source.packaging, length: settings.length, onStep: step => setPhase({ busy: true, step }) });
+      if (measurementGuide && spec.measurements.length) { setPhase({ busy: true, step: 'Measurement guide' }); assets.measureGuide = await measurementGuide().catch(() => undefined); }
+      if (withRealView && photos) { setPhase({ busy: true, step: 'Real view photos' }); assets.realView = await realViewPictures(photos); }
+      setPhase({ busy: true, step: 'Laying out pages' });
+      const date = new Date();
+      const nextHistory = [...history, { version: settings.version, date: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), length: LENGTH_NAMES[settings.length] }];
+      const result = renderTechPack({ spec, settings, assets, date, history: nextHistory });
+      const url = URL.createObjectURL(result.blob), anchor = document.createElement('a');
+      anchor.href = url; anchor.download = result.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      if (artworkFiles && onArtworkFiles) { setPhase({ busy: true, step: 'Artwork files' }); await onArtworkFiles(); }
+      const { length, brandName, logo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, confidential, status } = settings;
+      onSave({ length, brandName, logo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, confidential, status, history: nextHistory.slice(-20) });
+      setPhase({ busy: false });
+      onClose();
+    } catch (error) {
+      setPhase({ busy: false, error: friendlyError(error, 'The tech pack could not be made. Try again.') });
+    }
+  };
+
+  const logo = settings.logo ?? brandLogo ?? undefined;
+  return <div className="tp-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !phase.busy) onClose(); }}>
+    <div className="tp-dialog" role="dialog" aria-modal="true" aria-labelledby="tp-title">
+      <header className="tp-head">
+        <div><h2 id="tp-title">Export tech pack</h2><p>A PDF your factory can make the garment from.</p></div>
+        <button type="button" className="tp-close" aria-label="Close" disabled={phase.busy} onClick={onClose}><X size={16} /></button>
+      </header>
+      <div className="tp-body">
+        <div className="tp-options">
+          <section>
+            <h3>Length</h3>
+            <div className="tp-lengths" role="radiogroup" aria-label="Tech pack length">
+              {LENGTHS.map(item => <button type="button" role="radio" key={item.id} aria-checked={settings.length === item.id} onClick={() => set({ length: item.id })}>
+                <span className={'tp-length-pages tp-length-' + item.id} aria-hidden="true"><i /><i /><i /></span>
+                <strong>{item.name}</strong><small>{item.pages}</small><p>{item.text}</p>
+              </button>)}
+            </div>
+          </section>
+          <section>
+            <h3>Branding</h3>
+            <div className="tp-brand">
+              <button type="button" className="tp-logo" onClick={() => fileRef.current?.click()} aria-label={logo ? 'Change logo' : 'Add logo'}>
+                {logo ? <img src={logo} alt="" /> : <ImagePlus size={18} />}
+                <span>{logo ? 'Change' : 'Logo'}</span>
+              </button>
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden onChange={event => { upload(event.target.files?.[0]); event.target.value = ''; }} />
+              <label className="tp-input"><span>Brand name</span><input value={settings.brandName} placeholder="Your brand" onChange={event => set({ brandName: event.target.value })} /></label>
+            </div>
+            {logo && <button type="button" className="tp-text-button" onClick={() => { set({ logo: undefined }); setBrandLogo(null); }}>Remove logo</button>}
+            <div className="tp-field"><span>Accent colour</span><div className="tp-accents">
+              {[...new Set([...kitColours.map(hex => hex.toUpperCase()), ...ACCENTS])].slice(0, 9).map(hex => <button type="button" key={hex} aria-label={hex} aria-pressed={settings.accent.toUpperCase() === hex} style={{ background: hex }} onClick={() => set({ accent: hex })} />)}
+              <AdvancedColorPopover value={settings.accent} onChange={accent => set({ accent })} colourLibrary={false}><button type="button" className="tp-accent-custom" aria-label="Custom accent colour">+</button></AdvancedColorPopover>
+            </div></div>
+          </section>
+          <section>
+            <h3>Details</h3>
+            <div className="tp-grid">
+              <label className="tp-input"><span>Style number</span><input value={settings.styleNumber} onChange={event => set({ styleNumber: event.target.value })} /></label>
+              <label className="tp-input"><span>Season or collection</span><input value={settings.season} placeholder="SS27" onChange={event => set({ season: event.target.value })} /></label>
+              <label className="tp-input"><span>Prepared for</span><input value={settings.preparedFor} placeholder="Factory name" onChange={event => set({ preparedFor: event.target.value })} /></label>
+              <label className="tp-input"><span>Contact</span><input value={settings.contact} placeholder="Name or email" onChange={event => set({ contact: event.target.value })} /></label>
+            </div>
+            <Segmented label="Status" value={settings.status} onChange={status => set({ status })} options={[{ id: 'Draft', name: 'Draft' }, { id: 'For sampling', name: 'For sampling' }, { id: 'For production', name: 'For production' }]} />
+          </section>
+          <section>
+            <h3>Format</h3>
+            <div className="tp-grid">
+              <Segmented label="Units" value={settings.unit} onChange={unit => set({ unit })} options={[{ id: 'cm', name: 'cm' }, { id: 'in', name: 'inches' }]} />
+              <Segmented label="Paper" value={settings.paper} onChange={paper => set({ paper })} options={[{ id: 'A4', name: 'A4' }, { id: 'Letter', name: 'Letter' }]} />
+            </div>
+            <Toggle label="Order quantities" hint="Sample and bulk sizes" value={settings.includeQuantities} onChange={includeQuantities => set({ includeQuantities })} />
+            <Toggle label="Approval boxes" hint="Sign-off for brand and factory" value={settings.includeSignOff} onChange={includeSignOff => set({ includeSignOff })} />
+            {photoCount > 0
+              ? <Toggle label="Real view" hint={photosStale ? 'AI photo, made before your latest changes' : `AI photo of the garment, ${photoCount === 2 ? 'front and back' : photos?.front ? 'front' : 'back'}`} value={Boolean(settings.includeRealView)} onChange={includeRealView => set({ includeRealView })} />
+              : photos && realViewPhotos && <div className="tp-toggle tp-toggle-empty"><span><strong>Real view</strong><small>No photo yet. Make one in the Builder to add a Real view page.</small></span>
+                <button type="button" className="tp-text-button" onClick={() => { onClose(); window.dispatchEvent(new Event('ceriga-real-view-toggle')); }}>Make photo</button></div>}
+            <Toggle label="Mark as confidential" hint="Printed on every page" value={settings.confidential} onChange={confidential => set({ confidential })} />
+            {onArtworkFiles && spec.artwork.length > 0 && <Toggle label="Print-ready artwork files" hint="SVGs downloaded with the PDF" value={artworkFiles} onChange={setArtworkFiles} />}
+          </section>
+        </div>
+        <aside className="tp-summary">
+          <div className="tp-preview" style={{ ['--tp-accent' as string]: settings.accent }}>
+            <div className="tp-preview-page">
+              
+              <div className="tp-preview-head">{logo ? <img src={logo} alt="" /> : null}<strong>{settings.brandName || 'Your brand'}</strong><small>{source.projectName}</small></div>
+              <div className="tp-preview-lines"><i /><i /><i /></div>
+              <div className="tp-preview-block"><i /><i /><i /></div>
+            </div>
+          </div>
+          <h3>What’s inside</h3>
+          <ol className="tp-sections">{sections.map(section => <li key={section}>{section}</li>)}</ol>
+          <h3>Before you send</h3>
+          {spec.checks.length ? <ul className="tp-checks">{spec.checks.slice(0, 6).map(check => <li key={check.text} data-level={check.level}>
+            {check.level === 'missing' ? <AlertCircle size={13} /> : <Info size={13} />}
+            <span>{check.text}</span>
+            {onGoTo && <button type="button" onClick={() => { onGoTo(check.section); onClose(); }}>Fix</button>}
+          </li>)}</ul> : <p className="tp-ready"><Check size={13} /> Nothing missing. The factory has what it needs.</p>}
+          {missing.length > 0 && <p className="tp-note">You can still export. Missing items are marked in the PDF for the factory to confirm.</p>}
+        </aside>
+      </div>
+      <footer className="tp-foot">
+        <span>{phase.error ? <em role="alert">{phase.error}</em> : phase.busy ? `${phase.step}…` : `Version ${settings.version} · ${LENGTH_NAMES[settings.length]} · ${settings.paper}`}</span>
+        <button type="button" className="tp-secondary" disabled={phase.busy} onClick={onClose}>Cancel</button>
+        <button type="button" className="tp-primary" disabled={phase.busy} onClick={() => void run()}><Download size={14} />{phase.busy ? 'Making PDF' : 'Download PDF'}</button>
+      </footer>
+    </div>
+  </div>;
+}

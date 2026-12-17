@@ -240,6 +240,7 @@ import { GarmentLabelsPanel, downloadLabelArtwork, downloadLabelSpecs } from '..
 import { GarmentLabelsPreview } from '../components/builder/GarmentLabelsPreview';
 import { LABEL_CATEGORIES, LABEL_POSITIONS, LABEL_METHODS, isInteriorLabel, labelWarnings, type GarmentLabel } from '../data/garmentLabels';
 import { DownloadTechPackModal } from '../components/builder/DownloadTechPackModal';
+import { TechPackExportDialog, type StoredTechPackSettings } from '../components/builder/TechPackExportDialog';
 import {
   OrderQuantitiesStep,
   OrderQuantitiesSummary,
@@ -369,6 +370,8 @@ export interface BuilderState extends CustomAssetState {
   lastSurfaceCommand?:SurfaceCommandMetadata;
   packagingDesign?: PackagingState;
   garmentLabels?: GarmentLabel[];
+  /** Last tech pack export choices (branding, style number, length) and its version history. */
+  techPackSettings?: StoredTechPackSettings;
   garmentWash?: GarmentWash;
   productId: string;
   garmentType: GarmentType;
@@ -755,6 +758,19 @@ function BuilderContent() {
   // Real view photos belong to this project. A new, unsaved design gets its own id, carried over once it is saved.
   const realViewDraftRef = useRef(`draft-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`);
   const realViewProject = dbProjectId ?? realViewDraftRef.current;
+  /** Saved Real view photos for the tech pack, each marked current when it still matches the design. */
+  const loadRealViewPhotos=useCallback(async()=>{
+    const rv=await import('../lib/realView');
+    const out:import('../lib/techPack/assets').RealViewPhotos={};
+    for(const view of ['front','back'] as const){
+      const last=await rv.lastRealView(realViewProject,view);
+      if(!last)continue;
+      const host=assistantHost.current;
+      const current=host?await rv.realViewKey(host,view,rv.buildRealViewBrief(host,view)).then(key=>key===last.key).catch(()=>false):false;
+      out[view]={url:last.url,current};
+    }
+    return out;
+  },[realViewProject]);
   // Moved before Real view looks up its photo for the new id (child effects run before this component's effects).
   const realViewAdoptedRef = useRef<string | null>(null);
   if (dbProjectId && realViewAdoptedRef.current !== dbProjectId) { realViewAdoptedRef.current = dbProjectId; adoptRealViews(realViewDraftRef.current, dbProjectId); }
@@ -2098,6 +2114,34 @@ function BuilderContent() {
       category: id, adjustable: true,
     }))
     : availableHemRegions(hemLayers, garmentSvgType ?? '');
+  /** The tech pack's measurement guide: the canvas briefly shows Fit & Measurements (behind the export window), front then back. */
+  const captureMeasurementGuide=async()=>{
+    const {captureElement}=await import('../lib/techPack/assets');
+    const before={section:redesignSection,front:showFront,guides:showMeasurementGuides,highlight:highlightedMeasurementId};
+    const out:import('../lib/techPack/assets').TechPackAssets['measureGuide']={};
+    // The stage, not the drawing frame: the frame is sized by its container and comes out cropped on its own.
+    const frame=()=>document.querySelector<HTMLElement>('.new-canvas-stage');
+    try{
+      setRedesignSection('Fit & Measurements');setShowMeasurementGuides(true);setHighlightedMeasurementId(null);
+      for(const view of ['front','back'] as const){
+        setShowFront(view==='front');
+        await new Promise(resolve=>setTimeout(resolve,450));
+        const ready=()=>{const node=frame();return node?.querySelector('[data-measurement-guide] text')?node:null};
+        if(!ready()){await new Promise(resolve=>setTimeout(resolve,900));if(!ready())continue}
+        // Bigger, ink letter badges for print; the canvas's own values are put back straight after.
+        const restore:(()=>void)[]=[];
+        const stage=ready();
+        stage?.querySelectorAll<SVGElement>('.measurement-badge circle, .measurement-badge text').forEach(node=>{
+          const attrs=node.tagName==='circle'?{r:'19',fill:'#171717'}:{'font-size':'19'};
+          Object.entries(attrs).forEach(([name,value])=>{const old=node.getAttribute(name);node.setAttribute(name,value);restore.push(()=>old===null?node.removeAttribute(name):node.setAttribute(name,old))});
+        });
+        stage?.querySelectorAll<SVGElement>('.measurement-badge').forEach(node=>{const old=node.style.transform;node.style.transform='none';restore.push(()=>{node.style.transform=old})});
+        const picture=await captureElement(ready).finally(()=>restore.forEach(undo=>undo()));
+        if(picture)out[view]=picture;
+      }
+    }finally{setRedesignSection(before.section);setShowFront(before.front);setShowMeasurementGuides(before.guides);setHighlightedMeasurementId(before.highlight)}
+    return out;
+  };
   const activeHemRegion = hemRegions.find(region => region.id === hemRegion)?.id ?? hemRegions[0]?.id ?? '';
   const hemEditor = { regions: hemRegions, region: activeHemRegion, closeUp: hemCloseUp, onSelect: setHemRegion };
   const panellingParts = fabricParts
@@ -5138,7 +5182,20 @@ function BuilderContent() {
 
   const builderDialogs=<>
     {coverJob ? <Suspense fallback={null}><LazyBuilderCover job={coverJob} editing={state} /></Suspense> : null}
-      {showDownloadModal && (state.designMode?<DesignTechPackExportDialog state={state} name={projectName} onClose={()=>setShowDownloadModal(false)}/>:<DownloadTechPackModal
+      {showDownloadModal && (state.designMode?<DesignTechPackExportDialog state={state} name={projectName} onClose={()=>setShowDownloadModal(false)}/>:redesignEnabled?<TechPackExportDialog
+          source={{state,projectName,garmentLabel:baselineTank?'Tank top':baselineSweatpants?'Trousers':({tshirt:'T-shirt',hoodie:'Hoodie',trousers:'Trousers',sweatshirt:'Sweatshirt'} as Record<string,string>)[state.garmentType]??state.garmentType,
+            fitLabel:String(baselineHoodie?garmentSelection.hoodieFit??'boxy':activeFit||state.fit||'regular'),
+            parts:fabricParts.map(part=>({id:part.id,label:part.label,role:part.role,interior:part.interior,fabric:resolvePartFabric(state.fabricAssignments,part,fabricParts),colour:renderPartColors[part.id]})),
+            constructionRows:reviewConstructionRows,measurementPresets:measurementPresetsFor(state),artwork:artworkForReview,
+            packaging:state.packagingDesign||state.packagingType||state.packaging.length?packagingDesign:undefined,trousers:baselineSweatpants,hems:hemRegions,selection:garmentSelection}}
+          stored={state.techPackSettings}
+          onSave={techPackSettings=>setState(prev=>({...prev,techPackSettings}))}
+          onClose={()=>setShowDownloadModal(false)}
+          onArtworkFiles={async()=>{const {downloadProductionArtwork}=await import('../lib/downloadProductionArtwork');await downloadProductionArtwork(artworkForReview,projectName,artworkTools.unitsPerCm);}}
+          onGoTo={section=>{setShowReviewDrawer(false);setRedesignSection(section==='Quantities'?'Order & quantities':section)}}
+          realViewPhotos={loadRealViewPhotos}
+          measurementGuide={captureMeasurementGuide}
+        />:<DownloadTechPackModal
           appearance={redesignEnabled?'light':undefined}
           onClose={() => setShowDownloadModal(false)}
           onArtworkExport={async()=>{const {downloadProductionArtwork}=await import('../lib/downloadProductionArtwork');await downloadProductionArtwork(artworkForReview,projectName,artworkTools.unitsPerCm);}}
