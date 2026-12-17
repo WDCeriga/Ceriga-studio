@@ -8629,6 +8629,7 @@
     "revokeHelp": "{{device}} yeniden giriş yapmak zorunda kalacak.",
     "sessionRevoked": "Oturum iptal edildi.",
     "passwordHelp": "En az 8 karakter kullanın. Bu cihazda oturumunuz açık kalır.",
+    "currentPassword": "Mevcut şifre",
     "newPassword": "Yeni parola",
     "confirmPassword": "Yeni parolayı onaylayın",
     "passwordShort": "En az 8 karakter kullanın.",

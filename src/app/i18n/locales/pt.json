@@ -8629,6 +8629,7 @@
     "revokeHelp": "{{device}} terá de iniciar sessão novamente.",
     "sessionRevoked": "Sessão revogada.",
     "passwordHelp": "Use pelo menos 8 caracteres. Mantém a sessão neste dispositivo.",
+    "currentPassword": "Palavra-passe atual",
     "newPassword": "Nova palavra-passe",
     "confirmPassword": "Confirmar nova palavra-passe",
     "passwordShort": "Use pelo menos 8 caracteres.",
