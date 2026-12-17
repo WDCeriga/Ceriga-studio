@@ -385,10 +385,12 @@ export function CustomAssetUpload(props: Props) {
         <div className="space-y-1 pr-7"><DialogTitle className="text-base font-semibold">Custom {labels[category]} Drawing</DialogTitle>
           <p className="text-xs capitalize text-white/50">{({tshirtTest:'Test tee',tshirt:'T-shirt',hoodie:'Hoodie',trousers:'Trousers',tanktop:'Tank top'} as Record<string,string>)[props.garmentType]??props.garmentType} / {props.fit} / {props.view}</p><p className="drawing-dialog-description">Create a clean AI drawing from your photo, review it, then apply it to your garment.</p></div>
         <div className="drawing-source-toolbar flex flex-wrap items-end gap-3 border-y border-white/10 py-3">
-          {category === 'pocket' && <label className="grid min-w-0 gap-1.5 text-[11px] text-white/50">Asset type
-          <MaterialSelect aria-label="Asset type" disabled={busy || category !== 'pocket'} value={category === 'pocket' ? detailType : category}
-            onChange={event => { setDetailType(event.target.value as CustomDetailType); invalidate(); }} className={control}>
-            {category === 'pocket' ? <><option value="pocket">Pockets</option><option value="button">Buttons</option><option value="zip">Zips</option><option value="patch">Patches</option></> : <option value={category}>{labels[category]}</option>}</MaterialSelect></label>}
+          {category === 'pocket' && <div className="grid min-w-0 gap-1.5 text-[11px] text-white/50"><span id="custom-asset-type">Asset type</span>
+          <div role="radiogroup" aria-labelledby="custom-asset-type" className="flex gap-1 rounded-md border border-white/15 bg-white/5 p-0.5">
+            {([['pocket', 'Pocket'], ['button', 'Button'], ['zip', 'Zip'], ['patch', 'Patch']] as const).map(([value, name]) => <button key={value} type="button" role="radio" aria-checked={detailType === value} disabled={busy}
+              onClick={() => { if (detailType !== value) { setDetailType(value as CustomDetailType); invalidate(); } }}
+              className={'min-h-8 rounded px-3 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40 ' + (detailType === value ? 'bg-white text-[#171717]' : 'text-white/75 hover:bg-white/10 hover:text-white')}>{name}</button>)}
+          </div></div>}
           {category === 'sleeve' && <MaterialSelect aria-label="Sleeve side" disabled={busy} value={side} onChange={event => { setSide(event.target.value as 'both' | 'left' | 'right'); invalidate(); }} className={control}><option value="both">Both sleeves</option><option value="left">Left sleeve</option><option value="right">Right sleeve</option></MaterialSelect>}
           <button className={control + (!image ? ' hidden' : '')} onClick={() => { cancel(); invalidate(); setImage(''); setCropping(true); setCrop([0, 0, 1, 1]); input.current?.click(); }}><Upload className="mr-2 inline size-3.5"/>{image ? 'Replace image' : 'Choose image'}</button>
           <input ref={input} type="file" accept={`image/png,image/jpeg,image/webp,${ILLUSTRATOR_ACCEPT}`} className="hidden" onChange={async event => {
