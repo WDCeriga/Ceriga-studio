@@ -16,5 +16,5 @@ export function parseMessageOrders(value: unknown): MessageOrderPage {
   return p;
 }
 export function messageOrderDestination(order: MessageOrder) {
-  return (order.phase === 'quotation' ? '/manufacturer/quotations/' : '/manufacturer/orders/') + order.id + '?section=requests';
+  return '/manufacturer/orders/' + order.id + '?tab=messages';
 }

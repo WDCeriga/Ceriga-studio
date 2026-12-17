@@ -54,7 +54,7 @@ function QuoteOrder({ order, position, previous, next, finish, workspace, factor
   return <section className="ob-quick-main" aria-busy={busy}>
     <header><GarmentArt order={order} /><div><h2>{order.title}<HealthPill health={order.health} /></h2><p>{joined(orderCode(order.id, 'factory'), order.client && b(order.returning ? 'clientReturning' : 'clientNamed', { client: order.client }), unitsText(order), dueText(order))}</p></div>{position}</header>
     {order.where === 'revision' && order.reason && <p className="ob-warn">{b('cerigaAsked', { reason: order.reason })}</p>}
-    <p><Link className="ob-link" to={'/manufacturer/quotations/' + order.id} onClick={() => workspace.visit(order.id)}>{b('openRequest')}</Link></p>
+    <p><Link className="ob-link" to={'/manufacturer/orders/' + order.id + '?tab=quote'} onClick={() => workspace.visit(order.id)}>{b('openRequest')}</Link></p>
     {error && <div className="ob-error" role="alert"><p>{translateInterfaceLabel(error)}</p><button type="button" className="ob-button" onClick={() => setAttempt(value => value + 1)}>{b('retry')}</button></div>}
     {editable && !full && !error && <p role="status" className="ob-muted">{b('loading')}</p>}
     {!editable && <p className="ob-muted">{b('quoteWithCeriga')}</p>}

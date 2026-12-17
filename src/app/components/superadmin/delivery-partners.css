@@ -1,0 +1,75 @@
+/* Carriers and freight forwarders: wide panel on the right of the Orders page. */
+.delivery-partners.sa-portal { width: min(900px, 100vw); max-width: 100vw !important; gap: 0; padding: 26px 28px; overflow-y: auto; background: var(--sa-page); color: var(--sa-ink); }
+.delivery-partners>header { margin-bottom: 18px; }
+.delivery-partners>header h2 { margin: 0; color: var(--sa-ink); font-size: 20px; font-weight: 600; }
+.delivery-partners>header p { margin: 6px 0 0; color: var(--sa-muted); font-size: 13px; }
+.delivery-partners .sa-tabs { margin-bottom: 20px; }
+.delivery-partners .sa-tab[aria-pressed='true'] { color: var(--sa-ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--sa-accent); }
+.dp-form { border: 1px solid var(--sa-line); border-radius: var(--sa-radius); background: var(--sa-card); }
+.dp-form>header { padding: 20px; }
+.dp-form>header h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.dp-form>header p { margin: 6px 0 0; color: var(--sa-muted); font-size: 12px; }
+.dp-fields { display: grid; gap: 16px; padding: 0 20px 20px; }
+.dp-form>footer { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 20px; border-top: 1px solid var(--sa-line); }
+@media (max-width: 640px) { .delivery-partners.sa-portal { padding: 20px 16px; } }
+.delivery-partners :is(h2,h3,p) { margin-top: 0; }
+.delivery-partners button:disabled { opacity: .5; cursor: default; }
+.sh-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; margin-bottom: 20px; border-radius: var(--sa-radius-sm); background: var(--sa-alert); color: var(--sa-accent); font-size: 13px; }
+.sh-error button { border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.sh-panel { border: 1px solid var(--sa-line); border-radius: var(--sa-radius); background: var(--sa-card); }
+.sh-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 20px; }
+.sh-panel-heading h2 { margin: 0; color: var(--sa-ink); font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.sh-panel-heading p { margin: 6px 0 0; color: var(--sa-muted); font-size: 12px; }
+.sh-panel-heading>a { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; color: var(--sa-muted); text-decoration: none; font-size: 12px; font-weight: 500; }
+.sh-panel-heading>a:hover { color: var(--sa-ink); }
+.sh-remove { border: 0; background: none; color: var(--sa-accent); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; }
+.sh-table-wrap { overflow-x: auto; }
+.sh-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.sh-table th { padding: 13px 18px; border-top: 1px solid var(--sa-line); background: var(--sa-table-head); color: var(--sa-muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.sh-table th:first-child { width: 25%; min-width: 160px; }
+.sh-table td { padding: 19px 18px; border-top: 1px solid var(--sa-line); vertical-align: middle; overflow-wrap: anywhere; }
+.sh-table tbody tr:hover { background: var(--sa-hover); }
+.sh-order-title { color: var(--sa-ink); text-decoration: none; font-size: 14px; font-weight: 600; }
+.sh-order-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sh-shipment-action { white-space: nowrap; }
+.sh-empty { min-height: 200px; padding: 40px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: var(--sa-muted); font-size: 13px; }
+.sh-empty h3 { margin: 0; color: var(--sa-ink); font-size: 15px; font-weight: 600; }
+.sh-empty p { margin: 0; font-size: 13px; }
+.delivery-partners .forwarder-directory { width: 100%; max-width: none; border-color: var(--sa-line); border-radius: var(--sa-radius); color: var(--sa-ink); font-family: inherit; }
+.delivery-partners .fd-heading h2 { font-size: 18px; font-weight: 600; }
+.delivery-partners :is(.fd-primary,.fd-secondary) { min-height: 34px; padding: 0 12px; border-radius: var(--sa-radius-sm); font-size: 13px; }
+.delivery-partners .fd-primary { background: var(--sa-accent); border-color: var(--sa-accent); color: white; }
+.delivery-partners .fd-primary:hover { background: var(--sa-accent-hover); }
+.delivery-partners :is(.fd-secondary,.fd-toolbar select) { border-color: var(--sa-line-strong); color: var(--sa-ink); }
+.delivery-partners :is(.fd-record-heading h3,.fd-form legend) { color: var(--sa-ink); font-size: 14px; font-weight: 600; }
+.delivery-partners :is(.fd-toolbar>label,.fd-form input,.fd-form textarea,.fd-form select) { border-color: var(--sa-line-strong); border-radius: var(--sa-radius-sm); }
+.shipping-confirmation[data-slot="alert-dialog-content"] { background: #fff; color: #242428; border-color: #ebebec; border-radius: 10px; color-scheme: light; }
+.shipping-confirmation [data-slot="alert-dialog-title"] { color: #242428; }
+.shipping-confirmation [data-slot="alert-dialog-description"] { color: #62646b; }
+.shipping-confirmation [data-slot="alert-dialog-cancel"] { background: #fff; color: #242428; border-color: #dcdcde; }
+@media (max-width: 1023px) {
+.sh-table thead { display: none; }
+.sh-table, .sh-table tbody, .sh-table tr, .sh-table td { display: block; width: 100%; }
+.sh-table tbody tr { padding: 18px 20px; }
+.sh-table tbody tr+tr { border-top: 1px solid var(--sa-line); }
+.sh-table td { padding: 7px 0; border: 0; }
+.sh-table td[data-label] { display: grid; grid-template-columns: 115px minmax(0,1fr); gap: 14px; }
+.sh-table td[data-label]::before { content: attr(data-label); color: var(--sa-muted); font-size: 12px; }
+.sh-table td:first-child { padding-top: 0; padding-bottom: 12px; }
+}
+@media (max-width: 640px) {
+.sh-panel-heading { align-items: flex-start; flex-wrap: wrap; padding: 18px; }
+.sh-error { align-items: flex-start; flex-direction: column; }
+}
+.sh-shipment-action { text-align: right; }
+.sh-shipment-action .sa-btn { gap: 5px; }
+.sh-shipment-action .sh-remove { margin-left: 12px; }
+.sh-carriers-panel .sh-panel-heading { border-bottom: 0; }
+.sh-field { display: grid; gap: 7px; color: var(--sa-muted); font-size: 12px; }
+.sh-field :is(input,textarea) { width: 100%; }
+.sh-field textarea { min-height: 88px; padding: 9px 12px; resize: vertical; }
+.sh-inline-error { margin: 0; color: var(--sa-accent); font-size: 12px; }
+@media (max-width: 1023px) {
+.sh-shipment-action { text-align: left; }
+}
+.delivery-partners .sh-table td { padding-top: 13px; padding-bottom: 13px; }

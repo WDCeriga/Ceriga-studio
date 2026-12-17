@@ -53,8 +53,8 @@ const actionPermissions: Record<string, string> = {
 const orderType = (work: Work) => runLabels[work.run_type] || 'Type not recorded';
 const quantity = (work: Work) => work.units ? Number(work.units).toLocaleString(cerigaLocale()) + ' units' : 'Quantity not recorded';
 const orderPath = (id: string) => '/manufacturer/orders/' + id;
-const workPath = (work: Work) => work.action === 'View order' ? orderPath(work.id) : '/manufacturer/fulfilment/' + work.id;
-const taskPath = (task: Task) => '/manufacturer/' + (actionPermissions[task.task] === 'quote' ? 'quotations' : 'fulfilment') + '/' + task.id;
+const workPath = (work: Work) => orderPath(work.id);
+const taskPath = (task: Task) => orderPath(task.id) + (actionPermissions[task.task] === 'quote' ? '?tab=quote' : '');
 
 function date(value: string, timezone: string, includeTime = false) {
   return new Intl.DateTimeFormat(cerigaLocale(), includeTime
@@ -130,7 +130,7 @@ export function ManufacturerDashboardView({ data, loading, error, filters, facto
       </section>
       <section className="md-panel md-schedule" aria-labelledby="md-schedule-title"><header><h2 id="md-schedule-title">{t('manufacturerDashboard.schedule')}</h2>{allowed('calendar')&&<Link className="md-outline" to="/manufacturer/capacity">{t('nav.calendar')} ↗</Link>}</header>
         <div className="md-days" role="group" aria-label={t('manufacturerDashboard.schedule')}>{data.schedule.map(item=><button type="button" key={item.date} aria-pressed={day?.date===item.date} onClick={()=>setSelectedDay(item.date)}>{new Intl.DateTimeFormat(cerigaLocale(),{day:'numeric',weekday:'short',timeZone:'UTC'}).format(new Date(item.date+'T12:00:00Z'))}</button>)}</div>
-        {day&&day.count>0?<><ul className="md-schedule-list">{day.orders.map(order=><li key={order.id}><Link to={'/manufacturer/fulfilment/'+order.id}><strong>{order.product}</strong><small>{orderReference(order.id)} · {stageLabel(order.stage)}</small></Link></li>)}</ul>{day.count>day.orders.length&&<button type="button" className="md-text-button" onClick={()=>openFloor({due:day.date,stage:'production',page:0})}>{t('manufacturerDashboard.viewDay',{count:day.count})}</button>}</>:<p className="md-empty-day">{t(day?.date===data.today?'manufacturerDashboard.noOrdersToday':'manufacturerDashboard.noOrdersDate')}</p>}
+        {day&&day.count>0?<><ul className="md-schedule-list">{day.orders.map(order=><li key={order.id}><Link to={orderPath(order.id)}><strong>{order.product}</strong><small>{orderReference(order.id)} · {stageLabel(order.stage)}</small></Link></li>)}</ul>{day.count>day.orders.length&&<button type="button" className="md-text-button" onClick={()=>openFloor({due:day.date,stage:'production',page:0})}>{t('manufacturerDashboard.viewDay',{count:day.count})}</button>}</>:<p className="md-empty-day">{t(day?.date===data.today?'manufacturerDashboard.noOrdersToday':'manufacturerDashboard.noOrdersDate')}</p>}
         <button type="button" className="md-undated" onClick={()=>openFloor({due:'unset',stage:'production',page:0})}>{t('manufacturerDashboard.withoutDate',{count:data.undatedProduction})}</button>
         <details className="md-deadlines"><summary>{t('manufacturerDashboard.allDeadlines')}</summary><div className="md-deadline-counts">{deadlines.map(([key,text])=><button type="button" key={key} onClick={()=>openFloor({due:key,stage:'production',page:0})}><span>{label(text)}</span><strong>{data.deadlineCounts[key]}</strong></button>)}</div><ul>{data.deadlines.map(work=><li key={work.id}><Link to={workPath(work)}>{work.nickname||work.product}</Link><span>{formatCompletion(work)} · {label(deadlineLabel(work.days_left))}</span></li>)}</ul></details>
       </section></div>

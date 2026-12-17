@@ -9,16 +9,16 @@ const code=(await transformWithEsbuild(await readFile(path,'utf8'),path,{format:
 const render=quote=>{stateIndex=0;renderIdentity=JSON.stringify([order.id,'factory',quote]);return renderToStaticMarkup(React.createElement(MemoryRouter,null,React.createElement(module.exports.AssignedOrderDetails,{id:order.id,quotationOnly:quote})));};let html=render(true);assert.match(html,/Quotation form marker/);assert.equal((html.match(/Quotation garment/g)||[]).length,1);assert.match(html,/Order reference/);assert.doesNotMatch(html,/Order overview|Quantities &amp; sizes/);assert.match(html,/manufacturer\/orders/);assert.doesNotMatch(html,/QC controls marker|Production controls marker|production released/);html=render(false);assert.doesNotMatch(html,/Quotation form marker|QC controls marker|Production controls marker/);assert.match(html,/Order Details layout: quotation-order/);
 const queuePath='src/app/components/manufacturer/AssignedOrdersInbox.tsx';const queueModule={exports:{}};let filter='revision',rows=[order,{...order,id:'submitted',productName:'Submitted garment',factoryStatus:'quoted'},{...order,id:'production',productName:'Production garment',status:'processing',factoryStatus:'in_production'}];const queueImports={'./ManufacturerOrdersView':{ManufacturerOrdersView:()=>null},...imports,'lucide-react':Icons,'../../data/manufacturerDb':{fetchAssignedOrders:()=>{}},'../../data/orderQuantities':{formatOrderQuantitiesSummary:()=>[]},react:{...React,useEffect:()=>{},useState:initial=>React.useState(Array.isArray(initial)?rows:initial==='pending'?filter:initial===true?false:initial)}};const queueView={exports:{}};const queueViewPath='src/app/components/manufacturer/ManufacturerOrdersView.tsx';new Function('React','require','module','exports',(await transformWithEsbuild(await readFile(queueViewPath,'utf8'),queueViewPath,{format:'cjs'})).code)(React,((original)=>specifier=>{if(/\/i18n\/i18n$/.test(specifier)){let actual;try{actual=original(specifier)}catch{}if(!actual)return localeMocks['../../i18n/i18n'];for(const [key,value]of Object.entries(localeMocks['../../i18n/i18n']))if(!(key in actual))actual[key]=value;return actual}return original(specifier)})(n=>n==='../../lib/manufacturerOrderView'?orderHelpers.exports:n.endsWith('.css')?{}:queueImports[n]),queueView,queueView.exports);queueImports['./ManufacturerOrdersView']=queueView.exports;
 const queueCode=(await transformWithEsbuild(await readFile(queuePath,'utf8'),queuePath,{format:'cjs',target:'es2022'})).code;new Function('React','require','module','exports',queueCode)(React,((original)=>specifier=>{if(/\/i18n\/i18n$/.test(specifier)){let actual;try{actual=original(specifier)}catch{}if(!actual)return localeMocks['../../i18n/i18n'];for(const [key,value]of Object.entries(localeMocks['../../i18n/i18n']))if(!(key in actual))actual[key]=value;return actual}return original(specifier)})(n=>{if(!queueImports[n])throw Error(n);return queueImports[n];}),queueModule,queueModule.exports);const queueRender=()=>renderToStaticMarkup(React.createElement(MemoryRouter,null,React.createElement(queueModule.exports.AssignedOrdersInbox,{quotationOnly:true})));html=queueRender();assert.match(html,/Revise quote/);assert.doesNotMatch(html,/Submitted garment|Production garment/);filter='submitted';html=queueRender();assert.match(html,/View quote/);assert.doesNotMatch(html,/Quotation garment|Production garment/);filter='all';html=queueRender();assert.match(html,/Quotation garment/);assert.match(html,/Submitted garment/);assert.doesNotMatch(html,/Production garment/);rows=[];assert.match(queueRender(),/No quotation requests yet/);
-const routes=await readFile('src/app/routes.tsx','utf8');assert.ok(routes.includes('/manufacturer/quotations/:id'));assert.ok(routes.includes('/manufacturer/quotations'));console.log('PASS dedicated quotation routes, pending/revised/submitted filters, empty state, quotation form relocation and no QC/production controls on quotation details');
+const routes=await readFile('src/app/routes.tsx','utf8');assert.ok(routes.includes('OrderPageRedirect'));assert.ok(routes.includes('/manufacturer/quotations'));console.log('PASS dedicated quotation routes, pending/revised/submitted filters, empty state, quotation form relocation and no QC/production controls on quotation details');
 
 const pagePath = 'src/app/pages/manufacturer/ManufacturerQuotations.tsx';
 const pageModule = {exports:{}};
 const pageCode = (await transformWithEsbuild(await readFile(pagePath,'utf8'),pagePath,{format:'cjs'})).code;
-let quoteId, params = new URLSearchParams('group=revision&search=cotton'), activeDetail, destination;
+let params = new URLSearchParams('group=revision&search=cotton'), activeDetail, destination;
 const nextOrder = {...order, id:'next-order', dueQuoteBy:'2026-10-28'};
 const pageImports = {
   react: React,
-  'react-router': {Link, useParams:()=>({id:quoteId}), useSearchParams:()=>[params], useNavigate:()=>value=>{destination=value;}},
+  'react-router': {Link, useSearchParams:()=>[params], useNavigate:()=>value=>{destination=value;}},
   sonner: {toast:{success:()=>{}}},
   '../../components/manufacturer/AssignedOrdersInbox': {useAssignedOrders:()=>({orders:[nextOrder,{...order,dueQuoteBy:'2026-10-27'}],permissions:['quote']})},
   '../../components/manufacturer/ManufacturerOrdersView': queueView.exports,
@@ -27,15 +27,10 @@ const pageImports = {
 new Function('React','require','module','exports',pageCode)(React,((original)=>specifier=>{if(/\/i18n\/i18n$/.test(specifier)){let actual;try{actual=original(specifier)}catch{}if(!actual)return localeMocks['../../i18n/i18n'];for(const [key,value]of Object.entries(localeMocks['../../i18n/i18n']))if(!(key in actual))actual[key]=value;return actual}return original(specifier)})(name=>pageImports[name]??{}),pageModule,pageModule.exports);
 const renderPage = () => renderToStaticMarkup(React.createElement(MemoryRouter,null,React.createElement(pageModule.exports.ManufacturerQuotations)));
 assert.match(renderPage(), /Start quoting/);
-quoteId = order.id;
-renderPage();
-assert.equal(activeDetail.queue, undefined);
-activeDetail.onResolved('Quote sent');
-assert.equal(destination, '/manufacturer/quotations?group=revision&search=cotton');
-quoteId = undefined;
+assert.equal(activeDetail, undefined);
 params = new URLSearchParams('mode=queue&group=revision');
 renderPage();
 assert.equal(activeDetail.id, order.id);
 assert.equal(activeDetail.queue.remaining, 1);
 assert.equal(activeDetail.quoteBack, '/manufacturer/quotations?group=revision');
-console.log('PASS direct quote returns to its filters and the explicit queue opens the earliest deadline');
+console.log('PASS the list opens no quote by itself and the explicit queue opens the earliest deadline');

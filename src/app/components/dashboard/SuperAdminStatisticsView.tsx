@@ -1,3 +1,4 @@
+import { ORDERS_TO_ASSIGN, QUALITY_ORDERS } from '../../lib/ordersLinks';
 import { activeLocale as cerigaLocale, translateInterface as t, translateInterfaceLabel as tLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -227,12 +228,12 @@ function UsersTotals({ refined }: { refined: RefinedReport }) {
 function Operations({ report }: { report: ConnectedReport }) {
   const ops = report.operations, samples = report.quoteDeadlineSamples, onTime = pct(report.quotesOnTime, samples);
   const rows: [string, number | undefined, string][] = [
-    [t('adminStatistics.awaitingAssignment'), ops?.assignment ?? report.awaitingAssignment, '/superadmin/assignment'],
+    [t('adminStatistics.awaitingAssignment'), ops?.assignment ?? report.awaitingAssignment, ORDERS_TO_ASSIGN],
     [t('adminStatistics.inProduction'), ops?.production ?? report.production, '/superadmin/orders?status=processing'],
-    [t('adminStatistics.qcAwaiting'), ops?.qcPending ?? report.pendingQc, '/superadmin/assignment?view=quality'],
-    [t('adminStatistics.qcChanges'), ops?.qcChangesRequired ?? report.changesRequired, '/superadmin/assignment?view=quality'],
+    [t('adminStatistics.qcAwaiting'), ops?.qcPending ?? report.pendingQc, QUALITY_ORDERS],
+    [t('adminStatistics.qcChanges'), ops?.qcChangesRequired ?? report.changesRequired, QUALITY_ORDERS],
     [t('adminStatistics.quotesToReview'), ops?.quoteReview, '/superadmin/orders?status=pending_review'],
-    [t('adminStatistics.customerRequests'), report.pendingRequests, '/superadmin/customer-requests'],
+    [t('adminStatistics.customerRequests'), report.pendingRequests, '/superadmin/orders/communication'],
   ];
   return <>
     <div className="st-split">

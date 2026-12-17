@@ -4,6 +4,7 @@ import { PageLoadingFallback } from "./components/PageLoadingFallback";
 import { BuilderLoadingFallback } from "./components/builder/BuilderLoadingFallback";
 import { NotFound } from "./pages/NotFound";
 import { SidebarLayout } from "./components/SidebarLayout";
+import { replacedPageHref } from "./lib/ordersLinks";
 import { useAuth } from "./contexts/AuthContext";
 
 /** Old paths keep working: they forward to the new address with the query string intact. */
@@ -45,14 +46,10 @@ function StartPage() {
   return <Navigate to="/dashboard" replace />;
 }
 
-function LegacyPriceReviewRedirect() {
-  const { search, hash, state } = useLocation();
-  const params = new URLSearchParams(search);
-  params.set('view', 'pricing');
-  if (!params.has('order') && typeof state?.startOrderId === 'string') {
-    params.set('order', state.startOrderId);
-  }
-  return <Navigate to={`/superadmin/assignment?${params}${hash}`} replace />;
+/** Production review, Production calendar and Shipping are now part of Orders. */
+function ReplacedByOrders() {
+  const { pathname, search, hash, state } = useLocation();
+  return <Navigate to={replacedPageHref(pathname, search, hash, typeof state?.startOrderId === 'string' ? state.startOrderId : undefined)} replace />;
 }
 
 function LegacyCrmAccessRedirect(){const{audience,userId}=useParams();return <Navigate replace to={audience==='manufacturers'?'/superadmin/manufacturers':userId?(audience==='workers'?'/superadmin/workers/'+userId:'/superadmin/users/'+userId):'/superadmin/workers/roles'}/>;}
@@ -455,6 +452,10 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
       };
     },
   },
+  ...["quality-control", "quality-control/:orderId", "assignment", "assignment/quality/:orderId", "orders/review", "time-off", "shipping-onboard"].map(path => ({
+    path: "/superadmin/" + path,
+    Component: ReplacedByOrders,
+  })),
   {
     path: "/superadmin",
     lazy: async () => {
@@ -471,26 +472,6 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
       };
     },
   },
-  {
-    path: "/superadmin/quality-control",
-    lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminProductionReview }] = await Promise.all([
-        import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/SuperAdminProductionReview"),
-      ]);
-      return { element: <SuperAdminLayout><SuperAdminProductionReview /></SuperAdminLayout> };
-    },
-  },
-  ...["/superadmin/quality-control/:orderId", "/superadmin/assignment/quality/:orderId"].map(path => ({
-    path,
-    lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminProductionReview }] = await Promise.all([
-        import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/SuperAdminProductionReview"),
-      ]);
-      return { element: <SuperAdminLayout><SuperAdminProductionReview /></SuperAdminLayout> };
-    },
-  })),
   {
     path: "/superadmin/users/:id",
     lazy: async () => {
@@ -532,10 +513,6 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
       ]);
       return { element: <SuperAdminLayout><SuperAdminOrderCommunication /></SuperAdminLayout> };
     },
-  },
-  {
-    path: "/superadmin/orders/review",
-    element: <LegacyPriceReviewRedirect />,
   },
   {
     path: "/superadmin/orders/:id",
@@ -623,54 +600,6 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
         import("./pages/superadmin/SuperAdminTasks"),
       ]);
       return { element: <SuperAdminLayout><SuperAdminTaskEditor /></SuperAdminLayout> };
-    },
-  },
-  {
-    path: "/superadmin/time-off",
-    lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminTimeOff }] = await Promise.all([
-        import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/SuperAdminTimeOff"),
-      ]);
-      return {
-        element: (
-          <SuperAdminLayout>
-            <SuperAdminTimeOff />
-          </SuperAdminLayout>
-        ),
-      };
-    },
-  },
-  {
-    path: "/superadmin/assignment",
-    lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminProductionReview }] = await Promise.all([
-        import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/SuperAdminProductionReview"),
-      ]);
-      return {
-        element: (
-          <SuperAdminLayout>
-            <SuperAdminProductionReview />
-          </SuperAdminLayout>
-        ),
-      };
-    },
-  },
-  {
-    path: "/superadmin/shipping-onboard",
-    lazy: async () => {
-      const [{ SuperAdminLayout }, { SuperAdminShippingOnboard }] = await Promise.all([
-        import("./components/superadmin/SuperAdminLayout"),
-        import("./pages/superadmin/SuperAdminShippingOnboard"),
-      ]);
-      return {
-        element: (
-          <SuperAdminLayout>
-            <SuperAdminShippingOnboard />
-          </SuperAdminLayout>
-        ),
-      };
     },
   },
   {
@@ -925,7 +854,14 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
   },
   {path: '/manufacturer/clients/:code', lazy: async () => { const [{ManufacturerLayout}, {FactoryCustomerHistory}] = await Promise.all([import('./components/manufacturer/ManufacturerLayout'), import('./components/manufacturer/FactoryHistoryOrders')]); return {element:<ManufacturerLayout><FactoryCustomerHistory/></ManufacturerLayout>}; }},
   {path: '/manufacturer/quotations',lazy:async()=>{const[{ManufacturerLayout},{ManufacturerQuotations}]=await Promise.all([import('./components/manufacturer/ManufacturerLayout'),import('./pages/manufacturer/ManufacturerQuotations')]);return{element:<ManufacturerLayout><ManufacturerQuotations/></ManufacturerLayout>};}},
-  {path: '/manufacturer/quotations/:id',lazy:async()=>{const[{ManufacturerLayout},{ManufacturerQuotations}]=await Promise.all([import('./components/manufacturer/ManufacturerLayout'),import('./pages/manufacturer/ManufacturerQuotations')]);return{element:<ManufacturerLayout><ManufacturerQuotations/></ManufacturerLayout>};}},
+  ...['quotations', 'fulfilment', 'production', 'quality', 'shipping'].map(section => ({
+    path: '/manufacturer/' + section + '/:id',
+    lazy: async () => { const { OrderPageRedirect } = await import('./pages/manufacturer/OrderPageRedirect'); return { element: <OrderPageRedirect/> }; },
+  })),
+  ...['production', 'quality', 'shipping'].map(section => ({
+    path: '/manufacturer/' + section,
+    lazy: async () => { const { StageListRedirect } = await import('./pages/manufacturer/OrderPageRedirect'); return { element: <StageListRedirect/> }; },
+  })),
   {
     path: "/manufacturer/orders/:id",
     lazy: async () => {
@@ -975,55 +911,13 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
     },
   },
   {
-    path: "/manufacturer/shipping",
-    lazy: async () => {
-      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
-      return { element: <LegacyFulfilmentRoute/> };
-    },
-  },
-  {
-    path: "/manufacturer/quality",
-    lazy: async () => {
-      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
-      return { element: <LegacyFulfilmentRoute/> };
-    },
-  },
-  {
-    path: "/manufacturer/quality/:orderId",
-    lazy: async () => {
-      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
-      return { element: <LegacyFulfilmentRoute/> };
-    },
-  },
-  {
-    path: "/manufacturer/shipping/:orderId",
-    lazy: async () => {
-      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
-      return { element: <LegacyFulfilmentRoute/> };
-    },
-  },
-  ...['/manufacturer/fulfilment', '/manufacturer/fulfilment/:orderId'].map(path => ({
-    path,
+    path: '/manufacturer/fulfilment',
     lazy: async () => {
       const [{ ManufacturerLayout }, { ManufacturerFulfilment }] = await Promise.all([
         import('./components/manufacturer/ManufacturerLayout'),
         import('./pages/manufacturer/ManufacturerFulfilment'),
       ]);
       return { element: <ManufacturerLayout><ManufacturerFulfilment/></ManufacturerLayout> };
-    },
-  })),
-  {
-    path: "/manufacturer/production/:orderId",
-    lazy: async () => {
-      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
-      return { element: <LegacyFulfilmentRoute/> };
-    },
-  },
-  {
-    path: "/manufacturer/production",
-    lazy: async () => {
-      const { LegacyFulfilmentRoute } = await import('./pages/manufacturer/ManufacturerFulfilment');
-      return { element: <LegacyFulfilmentRoute/> };
     },
   },
   {

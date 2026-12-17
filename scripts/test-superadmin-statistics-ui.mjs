@@ -1,3 +1,4 @@
+import { ordersLinks } from './support/ordersLinks.mjs';
 import { localeMocks } from './support/localeMocks.mjs';
 import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {transformWithEsbuild} from 'vite';import * as React from 'react';import * as Icons from 'lucide-react';import {renderToStaticMarkup} from 'react-dom/server';
 const i18n=((original)=>specifier=>{if(/\/i18n\/i18n$/.test(specifier)){let actual;try{actual=original(specifier)}catch{}if(!actual)return localeMocks['../../i18n/i18n'];for(const [key,value]of Object.entries(localeMocks['../../i18n/i18n']))if(!(key in actual))actual[key]=value;return actual}return original(specifier)});
@@ -8,7 +9,7 @@ const refined={days:30,generatedAt:'2026-12-08T12:00:00Z',builder:{users:8,desig
  garments:[{garment:'tshirt',users:8,designs:15,completed:3},{garment:'hoodie',users:3,designs:5,completed:1},{garment:'mystery',users:1,designs:1,completed:0}]},
  financial:{payments:[{kind:'sample',currency:'EUR',count:2,cents:9800},{kind:'bulk',currency:'GBP',count:1,cents:50000}],balances:[{bucket:'recent',currency:'EUR',count:1,cents:4000},{bucket:'aged_61_plus',currency:'EUR',count:1,cents:1000}],payoutsReceived:[],payoutsPending:[{currency:'EUR',count:1,cents:3000}]}};
 const currency={useCurrency:()=>{},sumConvertedMinor:rows=>rows.reduce((s,r)=>s+r.cents,0),formatAccountTotal:n=>n===undefined?'Conversion unavailable':'EUR '+(n/100).toFixed(2),displayMoney:()=>{throw Error('Original currency must use original formatter');}};
-const imports={react:{...React,useState:i=>[typeof i==='function'?i():i,()=>{}]},'react-router':{Link:({to,children,...p})=>React.createElement('a',{href:to,...p},children)},'lucide-react':Icons,'../../lib/accountCurrency':currency,'../../lib/currency':{formatMoney:(n,c)=>c+' '+(n/100).toFixed(2)},'../../data/builderSteps':{builderSteps:[{id:1,title:'Measurement'},{id:4,title:'Sleeves'},{id:9,title:'Upload references'},{id:12,title:'Labels'}]}};
+const imports={react:{...React,useState:i=>[typeof i==='function'?i():i,()=>{}]},'react-router':{Link:({to,children,...p})=>React.createElement('a',{href:to,...p},children)},'lucide-react':Icons,'../../lib/ordersLinks':ordersLinks,'../../lib/accountCurrency':currency,'../../lib/currency':{formatMoney:(n,c)=>c+' '+(n/100).toFixed(2)},'../../data/builderSteps':{builderSteps:[{id:1,title:'Measurement'},{id:4,title:'Sleeves'},{id:9,title:'Upload references'},{id:12,title:'Labels'}]}};
 const viewExports=await load('src/app/components/dashboard/SuperAdminStatisticsView.tsx',n=>n.endsWith('.css')?{}:imports[n]);const view={exports:viewExports};
 const changes=[];const props={report,refined,days:30,loading:false,error:'',onDays:n=>changes.push(['days',n]),onRefresh:()=>changes.push(['refresh']),onTab:t=>changes.push(['tab',t])};
 const render=p=>renderToStaticMarkup(React.createElement(viewExports.SuperAdminStatisticsView,p));
@@ -40,7 +41,7 @@ const usersView=React.createElement('p',null,'Drill-down here');assert.match(ren
 console.log('PASS statistics users totals: KPIs, where-drafts-stop table with idle time, outcomes and drill-down slot.');
 html=render({...props,tab:'operations',report:{...report,operations:{active:20,assignment:9,production:4,qcPending:2,quoteReview:7,qcChangesRequired:5,delayed:0,dispatch:0},pendingRequests:6}});
 assert.match(html,/Awaiting assignment<\/a><\/dt><dd>9/);assert.match(html,/QC changes required<\/a><\/dt><dd>5/);assert.match(html,/Customer requests<\/a><\/dt><dd>6/);assert.match(html,/Quotes to review<\/a><\/dt><dd>7/);
-assert.match(html,/href="\/superadmin\/assignment\?view=quality"/);assert.match(html,/75%/);assert.match(html,/3 of 4 quotations with a deadline arrived on time/);assert.match(html,/Recorded responses<\/dt><dd>6/);assert.match(html,/How these metrics are calculated/);
+assert.match(html,/href="\/superadmin\/orders\?view=quality"/);assert.match(html,/href="\/superadmin\/orders\/communication"/);assert.match(html,/75%/);assert.match(html,/3 of 4 quotations with a deadline arrived on time/);assert.match(html,/Recorded responses<\/dt><dd>6/);assert.match(html,/How these metrics are calculated/);
 assert.match(render({...props,tab:'operations',report:{...report,quoteDeadlineSamples:0}}),/No quotations with a deadline/);
 console.log('PASS statistics operations: live queues with links, on-time quotation rate, recorded responses, method notes and no-deadline state.');
 html=render({...props,tab:'financial'});

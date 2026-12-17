@@ -7,7 +7,7 @@ import {localeMocks} from './support/localeMocks.mjs';
 const load=async(path,imports)=>{const m={exports:{}};new Function('React','require','module','exports',(await transformWithEsbuild(await fs.readFile(path,'utf8'),path,{format:'cjs'})).code)(React,n=>imports[n]??localeMocks[n]??(()=>{throw Error(n)})(),m,m.exports);return m.exports;};
 const lib=await load('src/app/lib/manufacturerMessageOrders.ts',{});
 const order={id:'11111111-1111-4111-8111-111111111111',title:'Recorded garment',garment:'T-shirt',phase:'quotation'},data={rows:[order],total:21,page:1,pageSize:20};
-assert.equal(lib.messageOrderDestination(order),'/manufacturer/quotations/'+order.id+'?section=requests');assert.equal(lib.messageOrderDestination({...order,phase:'production'}),'/manufacturer/orders/'+order.id+'?section=requests');assert.deepEqual(lib.parseMessageOrders(data),data);for(const bad of[null,{}, {...data,page:0},{...data,rows:[{...order,phase:'other'}]},{...data,pageSize:50}])assert.throws(()=>lib.parseMessageOrders(bad));
+assert.equal(lib.messageOrderDestination(order),'/manufacturer/orders/'+order.id+'?tab=messages');assert.equal(lib.messageOrderDestination({...order,phase:'production'}),'/manufacturer/orders/'+order.id+'?tab=messages');assert.deepEqual(lib.parseMessageOrders(data),data);for(const bad of[null,{}, {...data,page:0},{...data,rows:[{...order,phase:'other'}]},{...data,pageSize:50}])assert.throws(()=>lib.parseMessageOrders(bad));
 let state={},changes=[],effects=[],hook=0,permissions=['view_orders','messages'],rpcCalls=[],fail=false,selected='';
 const box=({children,...props})=>React.createElement('div',props,children);
 const {ManufacturerMessageOrderLookup:View}=await load('src/app/components/manufacturer/ManufacturerMessageOrderLookup.tsx',{

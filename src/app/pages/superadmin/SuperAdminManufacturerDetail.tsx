@@ -404,7 +404,7 @@ export function SuperAdminManufacturerDetail() {
                 {STATUSES.map(s => <option key={s} value={s}>{cerigaTranslate('adminFactories.status_' + s)}</option>)}
               </select></label>
             <p className="md-muted">{cerigaTranslate('interface.text_69318b0c6a928e7e')} {formatDate(profile.joinedAt)} · {margin.platformMarginPercent}{cerigaTranslate('interface.text_e1fec1faba4a3695')}</p>
-            <Link className="sa-btn sa-btn-outline" to={'/superadmin/time-off?manufacturer=' + encodeURIComponent(id)}>{cerigaTranslate('adminFactories.viewCalendar')} <ArrowUpRight size={13} aria-hidden="true" /></Link>
+            <Link className="sa-btn sa-btn-outline" to={'/superadmin/orders?view=everything&factory=' + encodeURIComponent(id)}>{cerigaTranslate('adminFactories.viewOrders')} <ArrowUpRight size={13} aria-hidden="true" /></Link>
           </section>
         </div>
         {verifyOpen && <div id="factory-verification" className="md-verification"><FactoryVerificationPanel admin manufacturerId={id} /></div>}

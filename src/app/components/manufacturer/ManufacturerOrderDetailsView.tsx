@@ -15,12 +15,12 @@ import {OrderSpecificationDetails} from './OrderSpecificationDetails';
 import './manufacturer-order-details.css';
 
 type Tab = 'overview' | 'measurements' | 'materials' | 'artwork' | 'files';
-type Asset = { id: string; type: string; role?:string; position?:number; extension?:string;view?:'front'|'back'|null };
+export type Asset = { id: string; type: string; role?:string; position?:number; extension?:string;view?:'front'|'back'|null };
 const tabs: Tab[] = ['overview', 'measurements', 'materials', 'artwork', 'files'];
 const formatDate = (value?: string | null) => value && Number.isFinite(Date.parse(value))
   ? new Intl.DateTimeFormat(activeLocale(), { dateStyle: 'medium' }).format(new Date(value.length === 10 ? value + 'T12:00:00' : value)) : '—';
 
-function ApprovedImage({ orderId, factoryId, asset }: { orderId: string; factoryId: string; asset: Asset }) {
+export function ApprovedImage({ orderId, factoryId, asset }: { orderId: string; factoryId: string; asset: Asset }) {
   const { t } = useCerigaTranslation();
   const identity=JSON.stringify([orderId,factoryId,asset.id]);
   const [loadedIdentity,setLoadedIdentity]=useState('');

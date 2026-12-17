@@ -149,6 +149,7 @@ export function toSuperAdminOrder(
     deliveryCountry: order.delivery?.country ?? '—',
     deliveryCity: order.delivery?.city ?? '—',
     orderQuantities: order.orderQuantities,
+    selectedOptionId: order.selectedPriceOptionId,
     quoteTiers: toQuoteTiers(order),
     manufacturerQuoteCents: manufacturerTier?.manufacturerQuoteCents,
     dueQuoteBy: order.dueQuoteBy,

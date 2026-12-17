@@ -1,0 +1,85 @@
+/* Assign a factory: full-height panel on the right of the Orders page. */
+.assignment-dialog :is(a,button,input,select,summary):focus-visible { outline:2px solid #737373;outline-offset:3px }
+.assignment-dialog button[class*="bg-[#CC2D24]"] { background:#262626;color:#fff;border-radius:4px;box-shadow:none }
+.assignment-dialog button:disabled { opacity:.4;cursor:not-allowed }
+.assignment-error { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border:1px solid #f0dcd9;border-radius:4px;background:#fff8f7;color:#ad352d;font-size:12px }
+.assignment-error button { background:none;border:0;text-decoration:underline }
+.assignment-dialog[data-slot="dialog-content"] { background:#fff;color:#262626;border:1px solid #e2e2e2;border-radius:6px;color-scheme:light }
+.assignment-dialog [data-slot="dialog-title"] { font-size:23px;font-weight:500;letter-spacing:-.5px }
+.assignment-dialog [data-slot="dialog-description"] { font-size:12px }
+.assignment-dialog select, .assignment-dialog input { display:block;width:100%;min-height:44px;margin-top:8px;background:#fff;border:1px solid #d4d4d4;border-radius:4px;color:#262626;font-size:12px;padding:10px 12px }
+.assignment-dialog button { border-radius:4px;font-size:12px }
+.assignment-dialog [data-slot="dialog-close"] { color:#737373 }
+.assignment-dialog details { font-size:11px;color:#737373 }
+.assignment-dialog [role=alert] { color:#ad352d }
+@media(max-width:640px) {
+  .assignment-dialog { padding:20px }
+  .assignment-dialog [data-slot="dialog-title"] { font-size:21px }
+}
+.manufacturer-picker { border:0;padding:0;margin:0;min-width:0 }
+.manufacturer-picker legend { display:flex;align-items:center;gap:10px;width:100%;font-size:12px;font-weight:500;margin-bottom:12px }
+.manufacturer-picker legend>span { font-size:10px;font-weight:400;color:#737373;padding:3px 7px;background:#f5f5f5;border-radius:4px }
+.manufacturer-picker-search { display:flex;align-items:center;gap:10px;border:1px solid #dedede;border-radius:6px;padding:0 12px;color:#737373;margin-bottom:12px }
+.assignment-dialog .manufacturer-picker-search input { margin:0;border:0;background:transparent;padding:12px 0;min-width:0;flex:1;outline:0 }
+.manufacturer-picker-search:focus-within { outline:2px solid #a3a3a3;outline-offset:2px }
+.manufacturer-picker-search button { border:0;background:transparent;font-size:11px;color:#525252;cursor:pointer }
+.manufacturer-picker-options { display:flex;flex-direction:column;gap:10px;max-height:clamp(140px,26dvh,280px);overflow-y:auto;padding:3px;scrollbar-width:thin }
+.manufacturer-choice { border:1px solid #e2e2e2;border-radius:7px;background:#fff;transition:border-color .15s,background .15s }
+.manufacturer-choice:hover { border-color:#a3a3a3 }
+.manufacturer-choice.is-selected { border-color:#525252;background:#fafafa;box-shadow:0 0 0 1px #525252 }
+.manufacturer-choice-label { display:flex;align-items:center;gap:12px;padding:15px;cursor:pointer }
+.assignment-dialog .manufacturer-choice-label input { width:16px;height:16px;min-height:0;margin:0;flex:0 0 16px;padding:0;accent-color:#262626 }
+.manufacturer-choice-icon { display:grid;place-items:center;width:36px;height:36px;border:1px solid #ededed;border-radius:6px;flex-shrink:0;background:#fff;color:#737373 }
+.manufacturer-choice-body { min-width:0;flex:1 }
+.manufacturer-choice-name { display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;font-weight:500;color:#262626;overflow-wrap:anywhere }
+.manufacturer-choice-badge { font-size:9px;line-height:16px;font-weight:400;color:#4d6b58;background:#edf4ef;padding:1px 6px;border-radius:3px }
+.manufacturer-choice-meta { display:block;font-size:10px;line-height:1.7;color:#737373;margin-top:4px }
+.manufacturer-choice-selected { display:flex;align-items:center;gap:4px;font-size:10px;color:#737373;flex-shrink:0 }
+.is-selected .manufacturer-choice-selected { color:#262626 }
+.manufacturer-choice-details { padding:0 15px 12px 55px }
+.manufacturer-choice-details summary, .manufacturer-unavailable summary { cursor:pointer;font-size:11px;color:#737373 }
+.manufacturer-choice-details ul { margin:10px 0;padding-left:16px;line-height:1.8 }
+.manufacturer-choice-details p { line-height:1.8;margin:8px 0 0 }
+.manufacturer-unavailable { padding:10px 4px }
+.manufacturer-unavailable>div { padding:12px 0;border-bottom:1px solid #ededed }
+.manufacturer-unavailable strong { font-size:12px;font-weight:500;color:#525252 }
+.manufacturer-unavailable p { font-size:11px;line-height:1.8;margin-top:4px }
+.manufacturer-picker-empty { padding:20px 12px;font-size:12px;line-height:1.8;text-align:center;color:#737373 }
+.assignment-deadline-label { font-size:12px;font-weight:500;color:#525252 }
+.assignment-confirmation { border-top:1px solid #e2e2e2;padding-top:16px }
+.assignment-confirmation>p { font-size:11px;color:#737373;margin:0 0 12px }
+.assignment-confirmation strong { font-weight:500;color:#262626 }
+@media(max-width:640px) {
+  .manufacturer-choice-label { gap:9px;padding:13px 11px }
+  .manufacturer-choice-icon { display:none }
+  .manufacturer-choice-selected { font-size:9px }
+  .manufacturer-choice-details { padding-left:36px }
+  .manufacturer-choice-meta { font-size:10px }
+  .manufacturer-picker-options { max-height:clamp(130px,24dvh,240px) }
+  .manufacturer-picker-search button { min-height:40px }
+}
+.assignment-dialog.sa-portal[data-slot='dialog-content'] { top: 0 !important; right: 0 !important; bottom: 0 !important; left: auto !important; transform: none !important; translate: none !important; width: min(560px, 100vw) !important; max-width: none !important; height: 100dvh; max-height: none !important; margin: 0; overflow-y: auto; padding: 28px 28px calc(24px + env(safe-area-inset-bottom)) !important; border: 0 !important; border-left: 1px solid var(--sa-line) !important; border-radius: 0 !important; background: var(--sa-card) !important; color: var(--sa-ink); box-shadow: -16px 0 40px rgba(20, 20, 24, 0.12) !important; }
+.assignment-dialog.sa-portal [data-slot='dialog-title'] { font-size: 22px !important; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; color: var(--sa-ink); }
+.assignment-dialog.sa-portal [data-slot='dialog-description'] { font-size: 13px !important; color: var(--sa-muted) !important; }
+.assignment-dialog.sa-portal .manufacturer-picker-search { border-color: var(--sa-line-strong); border-radius: var(--sa-radius-sm); }
+.assignment-dialog.sa-portal .manufacturer-picker-options { max-height: max(220px, calc(100dvh - 500px)); }
+.assignment-dialog.sa-portal .manufacturer-choice { border: 1px solid var(--sa-line); border-radius: var(--sa-radius-sm); background: var(--sa-card); }
+.assignment-dialog.sa-portal .manufacturer-choice.is-selected { border-color: var(--sa-accent); box-shadow: inset 0 0 0 1px var(--sa-accent); background: var(--sa-card); }
+.assignment-dialog.sa-portal .manufacturer-choice-icon { display: none; }
+.assignment-dialog.sa-portal .manufacturer-choice-name { font-weight: 600; }
+.assignment-dialog.sa-portal .manufacturer-choice-badge { background: none; padding: 0; font-weight: 500; color: var(--sa-muted); }
+.assignment-dialog.sa-portal .manufacturer-choice-details summary { font-size: 12px; font-weight: 600; color: var(--sa-ink); }
+.assignment-dialog.sa-portal .assignment-date { height: 40px; margin-top: 8px; width: 100%; border: 1px solid var(--sa-line-strong); border-radius: var(--sa-radius-sm); background: var(--sa-card); font-size: 13.5px; }
+.assignment-dialog.sa-portal .assignment-deadline-label { font-size: 13px; font-weight: 600; color: var(--sa-ink); }
+.assignment-dialog.sa-portal .assignment-confirmation { margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--sa-line); }
+.assignment-dialog.sa-portal .assignment-confirmation > div { flex-direction: row-reverse; justify-content: space-between; }
+.assignment-dialog.sa-portal .assignment-commit { min-height: 38px; flex: 0 0 auto; padding: 0 18px; border: 0; border-radius: var(--sa-radius-sm); background: var(--sa-accent) !important; color: #fff !important; font-size: 13.5px; font-weight: 600; }
+.assignment-dialog.sa-portal .assignment-commit:hover:not(:disabled) { background: var(--sa-accent-hover) !important; }
+.assignment-dialog.sa-portal .assignment-cancel { min-height: 38px; padding: 0 16px; border: 1px solid var(--sa-line-strong) !important; border-radius: var(--sa-radius-sm); background: var(--sa-card) !important; color: var(--sa-ink) !important; font-size: 13.5px; font-weight: 600; }
+@media (max-width: 720px) {
+  .assignment-dialog.sa-portal[data-slot='dialog-content'] { padding: 22px 18px calc(20px + env(safe-area-inset-bottom)) !important; }
+}
+.assignment-dialog .assignment-error { margin: 0; padding: 10px 14px; border-radius: var(--sa-radius-sm); background: var(--sa-alert); color: var(--sa-accent); font-size: 13px; }
+.assignment-error button { margin-left: 8px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+/* The general input rule above is for text and date fields; tick boxes and radio buttons keep their own shape. */
+.assignment-dialog.sa-portal input:is([type='checkbox'], [type='radio']) { appearance: auto; display: inline-block; flex: 0 0 16px; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--sa-accent); }

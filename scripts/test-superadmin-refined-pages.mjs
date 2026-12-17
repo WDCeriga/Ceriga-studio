@@ -61,7 +61,7 @@ const page = extra => { hook = 0; overrides = { ...hydratedState, ...extra }; re
 html = page();
 assert.match(html, /Porto Knit/); assert.match(html, /role="tab"[^>]*aria-selected="true"[^>]*>Overview/); assert.match(html, />Capabilities</); assert.match(html, />Commercial &amp; access</);
 assert.match(html, /Factory &amp; verification/); assert.match(html, /ops@porto\.example/); assert.match(html, /View verification/); assert.doesNotMatch(html, /Verification panel/, 'Verification stays collapsed until opened');
-assert.match(html, /1 active · 1 completed · 2 in total/); assert.match(html, /href="\/superadmin\/orders\?q=Porto%20Knit"|href="\/superadmin\/orders\?q=Porto Knit"/); assert.match(html, /href="\/superadmin\/time-off\?manufacturer=f1"/);
+assert.match(html, /1 active · 1 completed · 2 in total/); assert.match(html, /href="\/superadmin\/orders\?q=Porto%20Knit"|href="\/superadmin\/orders\?q=Porto Knit"/); assert.match(html, /href="\/superadmin\/orders\?view=everything&amp;factory=f1"/);
 assert.match(page({ 14: true }), /Verification panel/);
 params = new URLSearchParams('tab=capabilities'); html = page();
 assert.match(html, /aria-selected="true"[^>]*>Capabilities/); assert.match(html, /Hoodies/); assert.match(html, /Embroidery/); assert.match(html, /No certifications recorded/); assert.match(html, /5,000 units \/ month · MOQ 100/);

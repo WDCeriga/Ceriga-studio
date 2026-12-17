@@ -53,7 +53,7 @@ function seedPortalNotifications(): PortalNotification[] {
       body: 'ord-1003 submitted by guest@example.com — needs assignment.',
       at: '2026-04-09T09:00:00Z',
       read: false,
-      href: '/superadmin/assignment',
+      href: '/superadmin/orders?view=quotes',
     },
     {
       id: 'sa-n2',
@@ -83,7 +83,7 @@ function seedPortalNotifications(): PortalNotification[] {
       body: 'North Mills requested a custom shutdown week — review capacity.',
       at: '2026-04-07T14:30:00Z',
       read: false,
-      href: '/superadmin/time-off',
+      href: '/superadmin/orders?view=production',
     },
     {
       id: 'sa-n5',
@@ -93,7 +93,7 @@ function seedPortalNotifications(): PortalNotification[] {
       body: 'Euro Stitch requested onboarding for a regional express carrier.',
       at: '2026-04-06T10:15:00Z',
       read: false,
-      href: '/superadmin/shipping-onboard',
+      href: '/superadmin/orders?view=shipping&partners=carriers',
     },
     {
       id: 'sa-n6',
@@ -103,7 +103,7 @@ function seedPortalNotifications(): PortalNotification[] {
       body: '2 assigned orders are past the quote due window.',
       at: '2026-04-05T08:40:00Z',
       read: true,
-      href: '/superadmin/assignment',
+      href: '/superadmin/orders?view=quotes',
     },
     // —— Manufacturer ——
     {

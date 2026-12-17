@@ -367,3 +367,5 @@
 @media (min-width: 768px) { .ob .ob-search input { font-size: 13px !important; } }
 .ob-team-editor fieldset strong { font-size: 13px; font-weight: 600; }
 @media (max-width: 767px) { .ob-table .ob-picked td { background: none; } }
+.ob .ob-mode { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.ob .ob-mode small { color: var(--ob-red, #a82b24); font-size: 12px; }
