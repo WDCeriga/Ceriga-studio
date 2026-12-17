@@ -56,6 +56,8 @@ export type TechPackSettings = {
   brandName: string;
   /** Data URL of the logo shown in the header and on the cover. */
   logo?: string;
+  /** The customer chose no logo: none is printed, not even the brand kit's. */
+  noLogo?: boolean;
   accent: string;
   styleNumber: string;
   season: string;

@@ -105,7 +105,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
   const upload = (file?: File) => {
     if (!file || !file.type.startsWith('image/')) return;
     const reader = new FileReader();
-    reader.onload = async () => { const png = await toPng(String(reader.result)); if (png) set({ logo: png }); };
+    reader.onload = async () => { const png = await toPng(String(reader.result)); if (png) set({ logo: png, noLogo: false }); };
     reader.readAsDataURL(file);
   };
 
@@ -135,13 +135,13 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
       const date = new Date();
       const nextHistory = [...history, { version: settings.version, date: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), length: LENGTH_NAMES[settings.length] }];
       // The brand-kit logo is shown in this window but not stored in settings; the PDF needs it too.
-      const result = renderTechPack({ spec, settings: { ...settings, logo: settings.logo ?? brandLogo ?? undefined }, assets, date, history: nextHistory });
+      const result = renderTechPack({ spec, settings: { ...settings, logo: settings.noLogo ? undefined : settings.logo ?? brandLogo ?? undefined }, assets, date, history: nextHistory });
       const url = URL.createObjectURL(result.blob), anchor = document.createElement('a');
       anchor.href = url; anchor.download = result.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
       if (artworkFiles && onArtworkFiles) { setPhase({ busy: true, step: 'Artwork files' }); await onArtworkFiles(); }
-      const { length, brandName, logo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, realViewSides, confidential, status } = settings;
-      onSave({ length, brandName, logo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, realViewSides, confidential, status, history: nextHistory.slice(-20) });
+      const { length, brandName, logo, noLogo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, realViewSides, confidential, status } = settings;
+      onSave({ length, brandName, logo, noLogo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeRealView, realViewSides, confidential, status, history: nextHistory.slice(-20) });
       // The PDF is downloaded either way; when its Real view page could not be made, say why and stay open.
       if (realViewProblem) {
         const older = realSides.some(view => assets.realView?.[view]);
@@ -155,7 +155,8 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
     }
   };
 
-  const logo = settings.logo ?? brandLogo ?? undefined;
+  const logo = settings.noLogo ? undefined : settings.logo ?? brandLogo ?? undefined;
+  const hasLogo = Boolean(settings.logo ?? brandLogo);
   return <div className="tp-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !phase.busy) onClose(); }}>
     <div className="tp-dialog" role="dialog" aria-modal="true" aria-labelledby="tp-title">
       <header className="tp-head">
@@ -178,12 +179,12 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, onArtwor
             <div className="tp-brand">
               <button type="button" className="tp-logo" onClick={() => fileRef.current?.click()} aria-label={logo ? 'Change logo' : 'Add logo'}>
                 {logo ? <img src={logo} alt="" /> : <ImagePlus size={18} />}
-                <span>{logo ? 'Change' : 'Logo'}</span>
+                <span>{logo ? 'Change' : settings.noLogo ? 'No logo' : 'Logo'}</span>
               </button>
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden onChange={event => { upload(event.target.files?.[0]); event.target.value = ''; }} />
               <label className="tp-input"><span>Brand name</span><input value={settings.brandName} placeholder="Your brand" onChange={event => set({ brandName: event.target.value })} /></label>
             </div>
-            {logo && <button type="button" className="tp-text-button" onClick={() => { set({ logo: undefined }); setBrandLogo(null); }}>Remove logo</button>}
+            {hasLogo && <Segmented label="Logo" value={settings.noLogo ? 'none' : 'show'} onChange={choice => set({ noLogo: choice === 'none' })} options={[{ id: 'show', name: 'Show logo' }, { id: 'none', name: 'No logo' }]} />}
             <div className="tp-field"><span>Accent colour</span><div className="tp-accents">
               {[...new Set([...kitColours.map(hex => hex.toUpperCase()), ...ACCENTS])].slice(0, 9).map(hex => <button type="button" key={hex} aria-label={hex} aria-pressed={settings.accent.toUpperCase() === hex} style={{ background: hex }} onClick={() => set({ accent: hex })} />)}
               <AdvancedColorPopover value={settings.accent} onChange={accent => set({ accent })} colourLibrary={false}><button type="button" className="tp-accent-custom" aria-label="Custom accent colour">+</button></AdvancedColorPopover>
