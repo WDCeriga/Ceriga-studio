@@ -32,6 +32,10 @@ interface Props {
   job?: CustomPartJob;
 }
 
+
+/** A reason from the photo tool (or about its answer) that is shown to the customer as it is. */
+class ToolMessage extends Error {}
+
 export type CustomPartJob = {
   key: number; image: string; signal: AbortSignal; detailType?: CustomDetailType;
   onProgress: (label: string) => void;
@@ -183,6 +187,11 @@ export function CustomAssetUpload(props: Props) {
       const response = await toolsFetch('/api/custom-assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({ targetMasks, image: image.split(',')[1], requestId, ...(confirmIsolation && proposal ? { isolationToken: proposal.isolationToken, confirmIsolation: true, isolationGuidance: isolation?.guidance } : {}), category, contextCategory: props.category, ...(category === 'pocket' ? { detailType } : {}), source, side: requestedSide, ...(category === 'sleeve' ? { selectionMode: side, sleeveMode: props.registrationSources ? 'target-registration-v1' : 'reconstruction-v1' } : {}), crop, garmentType: props.garmentType, fit: props.fit, view: props.view }) });
       if (!response.body) throw new Error('No processing response. Check the local server.');
+      // Not the tool's own answer (for example the server ran out of memory or time and returned a page): say so plainly.
+      if (!response.ok && !(response.headers.get('content-type') ?? '').includes('ndjson')) {
+        console.warn('[Ceriga] photo tool answered', response.status, (await response.text().catch(() => '')).slice(0, 500));
+        throw new ToolMessage(response.status === 413 ? 'This image is too large. Use a smaller image or a tighter crop.' : response.status >= 500 ? `Ceriga’s photo tool stopped before it finished (error ${response.status}). Try again with a tighter crop.` : `Ceriga’s photo tool couldn’t take this image (error ${response.status}).`);
+      }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let pending = '';
@@ -192,9 +201,12 @@ export function CustomAssetUpload(props: Props) {
       let collarReview: CollarDrawingReview | undefined;
       const consume = (line: string) => {
         if (!line.trim()) return;
-        const message = JSON.parse(line);
+        let message;
+        try { message = JSON.parse(line); }
+        catch { console.warn('[Ceriga] photo tool sent', line.slice(0, 500)); throw new ToolMessage('Ceriga’s photo tool sent an answer it couldn’t read. Try again.'); }
         if (controller.signal.aborted || request.current !== controller || contextRef.current !== startedContext) return;
-        if (message.type === 'error') throw new Error(message.error);
+        // The tool's own words, shown as they are (shortened), so the reason is never hidden behind a generic message.
+        if (message.type === 'error') throw new ToolMessage(String(message.error || 'The photo tool could not process this image.').replace(/\s+/g, ' ').slice(0, 220));
         if (message.requestId !== requestId) throw new Error('Processing response belongs to a different upload. Nothing was installed.');
         if (message.type === 'collar-review' && category === 'collar') {
           collarReview = validateCollarReview(message.review);
@@ -301,7 +313,7 @@ export function CustomAssetUpload(props: Props) {
       setProgress('Preview');
     } catch (failure) {
       if (job.current) jobFailure.current = failure instanceof Error ? failure.message : String(failure);
-      if (!controller.signal.aborted) setError(friendlyError(failure, 'The upload didn’t finish. Check your connection and try again.'));
+      if (!controller.signal.aborted) setError(failure instanceof ToolMessage ? failure.message : friendlyError(failure, 'The upload didn’t finish. Check your connection and try again.'));
       controller.abort();
     } finally {
       if (request.current === controller) { request.current = undefined; busyRef.current = false; setBusy(false); }
