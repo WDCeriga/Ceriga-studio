@@ -86,7 +86,7 @@ export function BuilderTopBar({
   onReview,
   onSave,
   status,
-  legacyUrl,onSaveVersion,assistant
+  onSaveVersion,assistant
 }: {
   name: string;
   onName: (v: string) => void;
@@ -100,7 +100,7 @@ export function BuilderTopBar({
   onReview: () => void;
   onSave: () => void;
   status: string;
-  legacyUrl: string;onSaveVersion:()=>void;
+  onSaveVersion:()=>void;
   /** Ceriga AI toggle, shown before Version history. */
   assistant?: ReactNode;
 }) {

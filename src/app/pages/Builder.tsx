@@ -26,7 +26,7 @@ import {documentEqual} from '../lib/documentEquality';
 import {snapshotBuilderState} from '../lib/builderStateSnapshot';
 import {SurfaceArtworkEditor,ProductArtworkHistoryContext} from '../components/builder/SurfaceArtworkEditor';
 import {readLabelSurface,readPackagingSurfaces,saveLabelSurface,savePackagingSurface,reconcileLabelSurface,reconcilePackagingSurfaces} from '../lib/surfaceMigration';
-import {surfaceEditorEnabled,type SurfaceCommandMetadata} from '../lib/surfaceDocumentEditing';
+import { type SurfaceCommandMetadata } from '../lib/surfaceDocumentEditing';
 import type {SurfaceArtwork} from '../lib/artworkSurface';
 import type {PackagingPanel} from '../data/packaging';
 import {PackagingArtwork} from '../components/builder/PackagingArtwork';
@@ -34,8 +34,6 @@ import {ArtworkReview} from '../components/builder/shell/ArtworkReview';
 import {ArtworkProvider} from '../components/builder/printsStudio/ArtworkContext';
 import {detachLegacyArtworkState,type LegacyArtworkState} from '../lib/studioArtwork';
 import {refreshArtworkSlots,restoreArtworkSource,type ArtworkSlotOverrides} from '../lib/artworkColourSlots';
-import {ArtworkLogoChecks} from '../components/builder/shell/ArtworkLogoChecks';
-import {ArtworkFontChecks} from '../components/builder/shell/ArtworkFontChecks';
 import {placeNativeStudioAsset,type AssetPlacement} from '../lib/studioArtwork';
 import {TorsoCropControl} from '../components/builder/shell/TorsoCropControl';
 import {ShoulderConstructionPicker,SHOULDER_HINTS} from '../components/builder/shell/ShoulderConstructionPicker';
@@ -73,14 +71,12 @@ import {getGarmentAssetsForFit,garmentChoiceLabel,isTshirtSleeveless} from '../d
 import {NeckChoiceGrid, NeckConstructionInspector, NeckFinishSections} from '../components/builder/shell/NeckConstructionInspector';
 import {suggestedColourReference} from '../data/colourReferences';
 import {MaterialPartDiagram} from '../components/builder/shell/MaterialPartDiagram';
-import {restoreColourway,captureColourway,ColourwayCanvasBar,MaterialsInspector,type MaterialTool,type MaterialsState,type SavedColourway} from '../components/builder/shell/MaterialsInspector';
+import { restoreColourway, captureColourway, ColourwayCanvasBar, MaterialsInspector, type MaterialTool, type SavedColourway } from '../components/builder/shell/MaterialsInspector';
 import {MeasurementGuidesToggle} from '../components/builder/shell/MeasurementGuidesToggle';
 import {SizeComparisonContext} from '../components/builder/shell/SizeComparisonOverlay';
 import {type MeasurementGrading,GARMENT_SIZES,baseSize,editGradedMeasurement,applyGrade,changeBaseSize,resetSizeToGrade,resetGradingRow,regradeForFit} from '../lib/measurementGrading';
 import {BuilderReview,ReviewFacts,ReviewMeasurements,type ReviewGroup} from '../components/builder/shell/BuilderReview';
-import {formatMeasurementDisplay} from '../lib/measurements';
-import {getMeasurementTolerance,formatToleranceMagnitude} from '../lib/measurementTolerances';
-import {BuilderSheet} from '../components/builder/shell/responsiveBuilder';
+import { getMeasurementTolerance } from '../lib/measurementTolerances';
 import {BuilderVersionHistory} from '../components/builder/shell/BuilderVersionHistory';
 import {MeasurementMotionContext,MeasurementValueContext} from '../components/builder/shell/NewMeasurementOverlay';
 import {NewAssetMeasurements,NewReferencePanel,ImportMeasurementsPanel,CustomMeasurementPanel} from '../components/builder/shell/MeasurementSupportingPanels';
@@ -99,39 +95,8 @@ import {
   type SetStateAction,
 } from 'react';
 import { askToSaveChanges } from '../components/NativeUiLayers';
-import { Link, useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  CircleDot,
-  Download,
-  Droplets,
-  FileCheck,
-  Hash,
-  History,
-  ImageIcon,
-  Layers,
-  Link2,
-  Minus,
-  Package,
-  Palette,
-  Plus,
-  Pocket,
-  Redo2,
-  RotateCcw,
-  Ruler,
-  Save,
-  Scissors,
-  Tag,
-  Trash2,
-  Undo2,
-  X,
-  SquarePen,
-  Info,
-  ChevronDown,
-  type LucideIcon,
-} from 'lucide-react';
+import { useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Download, FileCheck, ImageIcon, Layers, Package, Ruler, Save, Scissors, Tag, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { getGarmentAssetRevision, notifyGarmentSvgAssetsLoaded, preloadGarmentSvgAssets } from '../data/garmentSvgCatalog';
 import { getTshirtSleeveAssetRevision, preloadTshirtSleeveAssets, tshirtSleeveVariant } from '../data/tshirtLongSleeves';
@@ -144,81 +109,38 @@ import { builderPath, type ProjectFlowType } from '../lib/projectFlow';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
 
 import { getProductById } from '../data/products';
-import {
-  builderSteps,
-  TECHPACK_SPEC_FLOW_ORDER,
-  type BuilderStep,
-  cuffOptions,
-  fabricColors,
-  fadingOptions,
-  hemOptions,
-  neckOptions,
-  pocketOptions,
-  sleeveLengthOptions,
-  sleeveTypeOptions,
-  stitchingOptions,
-  zipOptions,
-  type GarmentType,
-} from '../data/builderSteps';
+import { builderSteps, cuffOptions, fadingOptions, hemOptions, neckOptions, pocketOptions, sleeveLengthOptions, sleeveTypeOptions, stitchingOptions, zipOptions, type GarmentType } from '../data/builderSteps';
 import { STUDIO_MAIN_COLORS, STUDIO_POPULAR_COLORS } from '../data/studioColorPresets';
 import { normalizeHex6 } from '../lib/colorUtils';
-import {
-  Panel,
-  PanelGroup,
-  PanelResizeHandle,
-  type ImperativePanelHandle,
-} from 'react-resizable-panels';
+import { type ImperativePanelHandle } from 'react-resizable-panels';
 
 import { MeasurementsStep, MeasurementPreview, fitMeasurements } from '../components/builder/MeasurementsStep';
 import { CustomAssetMeasurements, editAssetDimension, type AssetMeasurementSnapshot } from '../components/builder/CustomAssetMeasurements';
 import { getLocalProject, saveLocalProject } from '../lib/localProjects';
-import {
-  PREVIEW_STAGE_CLASS,
-} from '../components/builder/measurementPreviewSizing';
-import { BuilderGarmentPreview } from '../components/builder/BuilderGarmentPreview';
-import { constructionColor } from '../lib/tshirtSvgUtils';
 import { TshirtSvgPreview } from '../components/builder/TshirtSvgPreview';
 import { FabricControls } from '../components/builder/FabricControls';
-import { FABRIC_LIBRARY, assignFabric, setGarmentFabric, fabricCategoryForPart, fabricTargets, setFabricGroupLinked, initializeFabricDefaults, fabricPartsFromLayers, resolvePartFabric, resolvePartMaterial, resolveInteriorColour, type FabricAssignments } from '../data/garmentFabrics';
+import { FABRIC_LIBRARY, assignFabric, setGarmentFabric, fabricTargets, setFabricGroupLinked, initializeFabricDefaults, fabricPartsFromLayers, resolvePartFabric, resolvePartMaterial, resolveInteriorColour, type FabricAssignments } from '../data/garmentFabrics';
 import { DEFAULT_FABRIC_TEXTURE_INTENSITY, setGarmentTextureIntensity, setPartTextureIntensity, type FabricTextureIntensity } from '../data/fabricTextureIntensity';
 import { resolveGarmentColours, setPartColours, type GarmentColourDefaults } from '../data/garmentMaterialColours';
-import { applyGarmentPanels, GarmentPanellingSidebar, clipPanelEdgeToFabric, panelColourOverrides, panelEdgeDefinitions, splitPanelAtLine, splitPanelPoints,
-  type GarmentPanel, type GarmentPanelEdgeConstruction, type GarmentPanelPoint,
-  type GarmentPanelTool, type GarmentPanelType } from '../data/garmentPanelling';
+import { applyGarmentPanels, clipPanelEdgeToFabric, panelColourOverrides, type GarmentPanel, type GarmentPanelPoint, type GarmentPanelTool } from '../data/garmentPanelling';
 import type { MaterialDrop } from '../components/builder/materialDrop';
 import { reconcileImportedRegionAssignments } from '../data/importedRegionAssignments';
 import { schematicFabricParts } from '../data/schematicFabricParts';
 import { WashFinishPanel } from '../components/builder/WashFinish';
 import { defaultGarmentWash, washSpecification, WASH_TYPES, type GarmentWash, type WashTool } from '../data/garmentWash';
-import { TshirtLayerToolbar } from '../components/builder/TshirtLayerToolbar';
 import { GarmentAssetChoiceGrid } from '../components/builder/TshirtAssetChoiceGrid';
 import { CustomAssetUpload } from '../components/builder/CustomAssetUpload';
-import { setAssetUserTransform, type AssetUserTransform } from '../data/customAssetEditing';
 import type { PanellingCanvasHandle,PanellingCanvasSelection } from '../features/panelling/PanellingCanvas';
 import type { BoundaryLoop, PanellingSeam, PanelRegion } from '../features/panelling/panellingTypes';
 import '../features/panelling/builder-panelling.css';
-import { activeCustomAssets, removedUploadedPanels, uploadedPanelKey, installCustomAsset, setCustomCollarEdits, updateCustomAssetTransform, type CustomAssetCategory, type CustomAssetState } from '../data/customAssets';
-import { collarEditGeometry } from '../data/customCollarEditing';
+import { activeCustomAssets, removedUploadedPanels, uploadedPanelKey, installCustomAsset, setCustomCollarEdits, type CustomAssetCategory, type CustomAssetState } from '../data/customAssets';
 import { TrimColorFamilyPicker } from '../components/builder/TrimColorFamilyPicker';
 import { GarmentPartColorPickers } from '../components/builder/GarmentPartColorPickers';
 import { StudioColorField } from '../components/builder/StudioColorField';
-import {
-  DEFAULT_PRINT_METHOD,
-  PRINT_METHOD_DESCRIPTIONS,
-  DesignElement,
-  PrintsDesignPreview,
-  PrintsDesignStep,
-} from '../components/builder/PrintsDesignStep';
+import { DEFAULT_PRINT_METHOD, PRINT_METHOD_DESCRIPTIONS, DesignElement, PrintsDesignStep } from '../components/builder/PrintsDesignStep';
 import { friendlyError } from '../lib/friendlyError';
 import { PageLoadingFallback } from '../components/PageLoadingFallback';
 
@@ -227,19 +149,14 @@ const LazyPanellingCanvas = lazy(() => import('../features/panelling/PanellingCa
   .then(module => ({ default: module.PanellingCanvas })));
 const LazyBuilderPanellingSidebar = lazy(() => import('../features/panelling/BuilderPanellingSidebar')
   .then(module => ({ default: module.BuilderPanellingSidebar })));
-import { TechPackReferenceUpload } from '../components/builder/TechPackReferenceUpload';
-import {
-  LabelPreview,
-  LabelsPackagingStep,
-} from '../components/builder/LabelsPackagingStep';
-import { PackagingDesigner, PackagingDesignerPreview } from '../components/builder/PackagingDesigner';
+import { LabelsPackagingStep } from '../components/builder/LabelsPackagingStep';
+import { PackagingDesigner } from '../components/builder/PackagingDesigner';
 import { RETURN_STATE, useEditorExit } from '../lib/navigation';
 import { PackagingReview } from '../components/builder/PackagingReview';
 import { migrateLegacyPackaging, mapPackagingImages, type PackagingState } from '../data/packaging';
 import { GarmentLabelsPanel, downloadLabelArtwork, downloadLabelSpecs } from '../components/builder/GarmentLabelsPanel';
 import { GarmentLabelsPreview } from '../components/builder/GarmentLabelsPreview';
 import { LABEL_CATEGORIES, LABEL_POSITIONS, LABEL_METHODS, isInteriorLabel, labelWarnings, type GarmentLabel } from '../data/garmentLabels';
-import { DownloadTechPackModal } from '../components/builder/DownloadTechPackModal';
 import { TechPackExportDialog, type StoredTechPackSettings } from '../components/builder/TechPackExportDialog';
 import {
   OrderQuantitiesStep,
@@ -254,7 +171,6 @@ import {
   sampleValidationMessage,
   type OrderQuantityPlan,
 } from '../data/orderQuantities';
-import { cn } from '../components/ui/utils';
 import type { MeasurementUnit } from '../lib/measurements';
 import { TSHIRT_HEM_OPTIONS, applyHemRegionColours, availableHemRegions, resolveHemSettings, updateHemSettings, type HemSettings, type TshirtHemStyles } from '../data/tshirtHemStyles';
 import { HemCuffsPanel } from '../components/builder/HemCuffsPanel';
@@ -269,30 +185,7 @@ import { createOpening, setOpeningEndpoint } from '../data/garmentOpenings';
 import { decorationsForView, replaceViewDecorations } from '../data/garmentView';
 import { GarmentDetailsPanel } from '../components/builder/GarmentDetails';
 import { ProjectGarmentPreview } from '../components/studio/ProjectGarmentPreview';
-import {
-  applyGarmentFitAndLinks,
-  supportsGarmentSvgPreview,
-  getDefaultGarmentSelection,
-  resolveGarmentPackFit,
-  getGarmentAsset,
-  getGarmentCategoriesForStep,
-  getGarmentChoiceCategoriesForStep,
-  getGarmentSelectionLabel,
-  getGarmentSpecRows,
-  getGarmentSvgConfig,
-  resolveGarmentLayers,
-  resolveProductSvgType,
-  garmentSourceLayerId,
-  garmentBuilderStepForLayerId,
-  garmentTransformStorageId,
-  customCollarNeckId,
-  listCustomCollars,
-  type CustomCollarSvgs,
-  type GarmentAssetSelection,
-  type GarmentSvgGarmentType,
-  type GarmentLayerId,
-  type TshirtLayerTransform,
-} from '../data/tshirtLayerAssets';
+import { applyGarmentFitAndLinks, supportsGarmentSvgPreview, getDefaultGarmentSelection, resolveGarmentPackFit, getGarmentAsset, getGarmentCategoriesForStep, getGarmentChoiceCategoriesForStep, getGarmentSpecRows, getGarmentSvgConfig, resolveGarmentLayers, resolveProductSvgType, customCollarNeckId, listCustomCollars, type CustomCollarSvgs, type GarmentAssetSelection, type GarmentSvgGarmentType, type GarmentLayerId, type TshirtLayerTransform } from '../data/tshirtLayerAssets';
 
 const EMPTY_ARTWORK_OVERRIDES={};
 const HISTORY_MAX = 50;
@@ -329,12 +222,6 @@ function describePrintMethodLabel(method: string | undefined) {
   return (PRINT_METHOD_DESCRIPTIONS as Record<string, string>)[k] ?? k;
 }
 
-/** When a side panel crosses below this % while shrinking, snap to fully collapsed (see minSize on Panel). */
-const PANEL_SNAP_COLLAPSE_BELOW_PCT = 22;
-
-/** Minimum width (%) for side panels — prevents the editor column from shrinking into broken layouts. */
-const SIDE_PANEL_MIN_PCT = 22;
-
 type DetailKey =
   | 'measurements'
   | 'fabric'
@@ -342,8 +229,6 @@ type DetailKey =
   | 'sleeves'
   | 'hem'
   | 'pockets';
-
-import { ImportedGarmentEditor, ImportedMeasurementOverlay } from '../components/builder/ImportedGarmentEditor';
 import { GarmentBackCanvas, GarmentImportCanvas, GarmentImportPanel, GarmentImportProvider, type AcceptedImport } from '../components/builder/garmentImport/GarmentImportStudio';
 import { designPrintArtwork, designFabricId, designFit } from '../components/builder/garmentImport/designUpload';
 import { saveUploadToLibrary } from '../components/builder/printsStudio/designLibrary';
@@ -351,13 +236,10 @@ import { saveUploadToLibrary } from '../components/builder/printsStudio/designLi
 const importParam = (params: URLSearchParams) => params.get('import') === 'photo' || params.get('import') === 'design';
 import { IMPORTED_PAGE_CATEGORIES, ImportedPartsInspector } from '../components/builder/garmentImport/ImportedBuilderPanels';
 import { ImportedStitchingInspector } from '../components/builder/garmentImport/ImportedStitchingInspector';
-import { ImportedClosureControls } from '../components/builder/ImportedClosureControls';
-import { convertImportedZip, importedZipClosures } from '../data/importedClosures';
-import { canAcceptImportedConstruction, importedBuilderCategories, normalizeImportedGarment, recolorImportedParts } from '../data/importedGarment';
+import { canAcceptImportedConstruction, normalizeImportedGarment, recolorImportedParts } from '../data/importedGarment';
 import { constructionRegionsForView } from '../data/importedConstructionRegions';
 import { canRemoveImportedRegion } from '../data/importedRegionEdits';
-import { importedColourParts } from '../data/importedGarmentColourPanels';
-import { canShowImportedBuilderOptions, importedBuilderControlNotice } from '../data/importedGarmentControls';
+import { canShowImportedBuilderOptions } from '../data/importedGarmentControls';
 import { WoolMark } from '../components/assistant/WoolMark';
 import { AssistantPanel } from '../components/assistant/AssistantPanel';
 import { createBuilderAdapter, type BuilderAssistantHost, type GarmentOption } from '../components/assistant/builderAdapter';
@@ -635,23 +517,6 @@ function builderStatesEqualResolved(a: BuilderState, b: BuilderState): boolean {
   return documentEqual(resolveBuilderState(a),resolveBuilderState(b));
 }
 
-/** Vertical rail icons (desktop / tablet) — short labels come from `stepTabTitle`. */
-const BUILDER_STEP_ICONS: Record<number, LucideIcon> = {
-  1: Ruler,
-  2: Palette,
-  3: CircleDot,
-  4: Scissors,
-  5: Layers,
-  6: Pocket,
-  7: Droplets,
-  8: Link2,
-  9: ImageIcon,
-  10: Tag,
-  11: Package,
-  12: Hash,
-  13: FileCheck,
-};
-
 const PREVIEW_ZOOM_MIN = 50;
 const PREVIEW_ZOOM_MAX = 200;
 /** On narrow phones the canvas is already large; capping zoom keeps controls readable. */
@@ -669,24 +534,8 @@ const DETAIL_META: Record<
   hem: { title: 'Hem & Cuffs', defaultTop: '78%', defaultLeft: '14px', lineSide: 'left' },
   pockets: { title: 'Details & trims', defaultTop: '48%', defaultLeft: '14px', lineSide: 'left' },
 };
-
-/** Pixels of movement before a detail callout counts as a drag (tap/click does not move it). */
-const DETAIL_DRAG_THRESHOLD_PX = 8;
 /** Pixels of movement before blank-space drag starts panning the preview canvas. */
 const CANVAS_PAN_THRESHOLD_PX = 4;
-
-/**
- * Phone garment / guide images: never force both axes to 100% (avoids squashed look).
- * Let object-contain fit inside the preview panel; cap width by vw so small phones still scale.
- */
-const PREVIEW_STAGE_CLASS_PHONE =
-  'relative z-[1] mx-auto block h-auto w-auto max-h-full max-w-[min(100%,92vw,420px)] shrink-0 object-contain';
-/** One consistent frame for garment / design previews on phone (centered, proportional). */
-const PHONE_PREVIEW_FRAME_CLASS =
-  'mx-auto w-full min-h-0 min-w-0 max-w-[min(100%,88vw,300px)] max-h-[min(42dvh,360px)]';
-/** Slightly larger preview when the config sheet is fully collapsed (more shirt visible). */
-const PHONE_PREVIEW_FRAME_EXPANDED_CLASS =
-  'mx-auto w-full min-h-0 min-w-0 max-w-[min(100%,92vw,360px)] max-h-[min(50dvh,440px)]';
 
 function formatPlanSummary(kind: 'label' | 'packaging', value?: string): string {
   const fallback = kind === 'label' ? 'woven' : 'polybag';
@@ -698,13 +547,6 @@ function formatPlanSummary(kind: 'label' | 'packaging', value?: string): string 
 function isTechpackSpecUrl(): boolean {
   if (typeof window === 'undefined') return false;
   return new URLSearchParams(window.location.search).get('flow') === 'techpack-spec';
-}
-
-function stepTabTitle(item: BuilderStep, techpackSpecFlow: boolean, garmentType?: string): string {
-  if (item.id === 6 && garmentType === 'tshirt') return 'Details & trims';
-  if (item.id === 7 && garmentType === 'tshirt') return 'Wash & Finish';
-  if (techpackSpecFlow && item.id === 9) return 'Upload design';
-  return item.title;
 }
 
 const EMPTY_PANELLING_BOUNDARIES: BoundaryLoop[] = [];
@@ -747,10 +589,6 @@ function BuilderContent() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isAuthenticated, usingSupabase } = useAuth();
-  const techpackSpecFlow =
-    searchParams.get('flow') === 'techpack-spec' ||
-    (location.state as { builderFlow?: string } | null)?.builderFlow === 'techpack-spec';
-  const techpackFlowInitRef = useRef(false);
   const product = productId ? getProductById(productId) : null;
   const urlProjectId = searchParams.get('projectId');
   const [dbProjectId, setDbProjectId] = useState<string | null>(urlProjectId);
@@ -778,7 +616,6 @@ function BuilderContent() {
   const [projectHydrating, setProjectHydrating] = useState(Boolean(urlProjectId && (urlProjectId.startsWith('local-') || isSupabaseConfigured)));
   const projectHydratedRef = useRef<string | null>(null);
 
-  const redesignEnabled=searchParams.get('builder')==='redesign'&&!techpackSpecFlow;
   const [redesignDrawingBounds,setRedesignDrawingBounds]=useState({left:0,right:1000,top:0,bottom:1000});
   const updateRedesignDrawingBounds=useCallback((next:{left:number;right:number;top:number;bottom:number})=>setRedesignDrawingBounds(previous=>Math.abs(previous.left-next.left)+Math.abs(previous.right-next.right)+Math.abs(previous.top-next.top)+Math.abs(previous.bottom-next.bottom)<.05?previous:next),[]);
   const [showMeasurementGuides,setShowMeasurementGuides]=useState(true);
@@ -799,7 +636,7 @@ function BuilderContent() {
   const [constructionTool,setConstructionTool]=useState('Neck & Collar');
   const [neckCloseUp,setNeckCloseUp]=useState(false);
   const [currentStep, setCurrentStep] = useState(() => (isTechpackSpecUrl() ? 9 : 1));
-  const [visitedSteps, setVisitedSteps] = useState<number[]>(() =>
+  const [, setVisitedSteps] = useState<number[]>(() =>
     isTechpackSpecUrl() ? [9] : [1],
   );
   const [showFront, setShowFront] = useState(true);
@@ -821,29 +658,24 @@ function BuilderContent() {
   /** The last version saved to the cloud: BuilderCover draws its picture for project lists once editing pauses. */
   const [coverJob, setCoverJob] = useState<import('../components/studio/BuilderCover').CoverJob | null>(null);
   const [projectName, setProjectName] = useState(searchParams.get('name')?.trim() || product?.name || 'Untitled Project');
-  const [isEditingName, setIsEditingName] = useState(false);
-  const [showExtraDetails, setShowExtraDetails] = useState(false);
-  const [previewBackground, setPreviewBackground] = useState<'black' | 'white' | 'beige' | 'transparent'>(redesignEnabled?'white':'black');
+  const [previewBackground, setPreviewBackground] = useState<'black' | 'white' | 'beige' | 'transparent'>('white');
   const previewZoomDefault=PREVIEW_ZOOM_DEFAULT;
   const [previewZoom, setPreviewZoom] = useState(previewZoomDefault);
   const [artworkZoom, setArtworkZoom] = useState(100);
-  const [zoomDraft,setZoomDraft]=useState<string|null>(null);
-  useEffect(()=>{if(redesignEnabled&&currentStep!==1)setCurrentStep(1);},[redesignEnabled,currentStep]);
+  useEffect(()=>{if(currentStep!==1)setCurrentStep(1);},[currentStep]);
 
   const [previewPan, setPreviewPan] = useState({ x: 0, y: 0 });
-  const [isPanningCanvas, setIsPanningCanvas] = useState(false);
-  const [highlightedMeasurementId, setHighlightedMeasurementId] = useState<string | null>(redesignEnabled?'chestWidth':null);
+  const [, setIsPanningCanvas] = useState(false);
+  const [highlightedMeasurementId, setHighlightedMeasurementId] = useState<string | null>('chestWidth');
   const [selectedMeasurementAssetId, setSelectedMeasurementAssetId] = useState<string | null>(null);
   const [assetMeasurementSnapshot, setAssetMeasurementSnapshot] = useState<AssetMeasurementSnapshot>({ view: 'front', assets: [] });
   const [tshirtLayerSelectedId, setTshirtLayerSelectedId] = useState<GarmentLayerId | null>(null);
   /** When true, the phone configuration sheet (not the step icons) is fully collapsed. */
-  const [phoneEditorCollapsed, setPhoneEditorCollapsed] = useState(false);
-  const [leftPanelCollapsed, setLeftPanelCollapsed] = useState(false);
+  const [phoneEditorCollapsed] = useState(false);
+  const [, setLeftPanelCollapsed] = useState(false);
   const [showReviewDrawer, setShowReviewDrawer] = useState(false);
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versions, setVersions] = useState<BuilderVersion[]>([]);
-  const [draggingDetail, setDraggingDetail] = useState<DetailKey | null>(null);
-  const [isOverDeleteZone, setIsOverDeleteZone] = useState(false);
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   /** phone: preview + editor stack; tablet: 3 columns narrow; desktop: full */
   const [layoutTier, setLayoutTier] = useState<'phone' | 'tablet' | 'desktop'>(() => {
@@ -857,8 +689,6 @@ function BuilderContent() {
   const previewShellRef = useRef<HTMLDivElement>(null);
   /** Scaled canvas stage (transform: scale); detail callouts live inside it so they scale with the garment. */
   const previewStageRef = useRef<HTMLDivElement>(null);
-  /** Same box as detail callout `position:absolute` (inside the scaled stage); drag math reads this and divides by current scale. */
-  const detailPositionRootRef = useRef<HTMLDivElement>(null);
   /** Latest scale factor (previewZoom / 100); read inside pointer handlers without retriggering listeners. */
   const previewScaleRef = useRef(previewZoomDefault / 100);
   const previewZoomRef = useRef(previewZoomDefault);
@@ -872,27 +702,7 @@ function BuilderContent() {
     panning: boolean;
   } | null>(null);
   const canvasPanCleanupRef = useRef<(() => void) | null>(null);
-  const deleteZoneRef = useRef<HTMLDivElement>(null);
-  const lastPointerRef = useRef({ x: 0, y: 0 });
-  const detailOverDeleteRef = useRef(false);
-  const detailPendingDragRef = useRef<{
-    key: DetailKey;
-    startX: number;
-    startY: number;
-    offset: { x: number; y: number };
-    initialLeftPx: number;
-    initialTopPx: number;
-  } | null>(null);
-  const activeDetailDragKeyRef = useRef<DetailKey | null>(null);
-  const detailDragOffsetRef = useRef({ x: 0, y: 0 });
-  /** Shell-relative px; matches clamped position applied to the card (see pointermove). */
-  const detailLastClampedPosRef = useRef<{ left: number; top: number } | null>(null);
-  const detailGestureCleanupRef = useRef<(() => void) | null>(null);
-  const detailPointerCaptureRef = useRef<{ el: HTMLElement; pointerId: number } | null>(null);
-  const detailMoveRafRef = useRef<number | null>(null);
-  const detailMovePendingRef = useRef<{ key: DetailKey; left: number; top: number } | null>(null);
   const prevExtraTextByDetailKeyRef = useRef<Partial<Record<DetailKey, string>>>({});
-  const leftPanelRef = useRef<ImperativePanelHandle>(null);
   const phoneEditorPanelRef = useRef<ImperativePanelHandle>(null);
   /** Scrollable step editor (left / phone bottom sheet); reset to top when the step changes. */
   const editorScrollRef = useRef<HTMLDivElement>(null);
@@ -982,7 +792,6 @@ function BuilderContent() {
     setDirty(next);
   }, [hasUnsavedChanges]);
   const redoStackRef = useRef<BuilderState[]>([]);
-  const dragUndoSnapshotRef = useRef<BuilderState | null>(null);
 
   const [undoAvailable, setUndoAvailable] = useState(false);
   const [redoAvailable, setRedoAvailable] = useState(false);
@@ -1041,8 +850,7 @@ function BuilderContent() {
   );
 
   const [technicalView, setTechnicalView] = useState(false);
-  const [colourScope, setColourScope] = useState<'part' | 'group' | 'category'>('part');
-  const [pendingMaterialDrop, setPendingMaterialDrop] = useState<{ partId: string; material: MaterialDrop; ids: string[]; group: string } | null>(null);
+  const [, setPendingMaterialDrop] = useState<{ partId: string; material: MaterialDrop; ids: string[]; group: string } | null>(null);
   const garmentView: 'front' | 'back' = showFront ? 'front' : 'back';
   const placedOnGarment=useRef(false);
   const assetParamRef=useRef<string|null>(null);
@@ -1061,7 +869,7 @@ function BuilderContent() {
   }});
 
   // ?asset=<id> (Asset library) opens that saved artwork in the Asset Workspace; ?asset=new starts a blank one.
-  const assetParam=redesignEnabled?searchParams.get('asset'):null;
+  const assetParam=searchParams.get('asset');
   assetParamRef.current=assetParam;
 
   /* ── Ceriga AI ────────────────────────────────────────────────────
@@ -1102,17 +910,11 @@ function BuilderContent() {
   const [stitchCloseUp, setStitchCloseUp] = useState(false);
   const [panellingTool, setPanellingTool] = useState<GarmentPanelTool>('pen');
   const [panellingEditAction,setPanellingEditAction]=useState<import('../features/panelling/PanellingCanvas').PanellingEditAction>('reshape');
-  const [panellingTarget, setPanellingTarget] = useState('base');
-  const [panellingType, setPanellingType] = useState<GarmentPanelType>('cut-replace');
-  const [panellingEdge, setPanellingEdge] = useState<GarmentPanelEdgeConstruction>('seam');
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
-  const [selectedPanelEdgeId, setSelectedPanelEdgeId] = useState<string | null>(null);
   const [panellingDraftPointCount, setPanellingDraftPointCount] = useState(0);
-  const [panellingFinishRequest, setPanellingFinishRequest] = useState(0);
-  const [zipPanelRequest, setZipPanelRequest] = useState<{ panelId: string; edgeId: string; parentPartId: string; nonce: number } | undefined>();
-  const zipPanelRequestSequence = useRef(0);
+  const [, setZipPanelRequest] = useState<{ panelId: string; edgeId: string; parentPartId: string; nonce: number } | undefined>();
   const panellingCanvasRef = useRef<PanellingCanvasHandle>(null);
-  const panellingActive=currentStep===14||(redesignEnabled&&redesignSection==='Construction'&&constructionTool==='Seams & panelling');
+  const panellingActive=redesignSection==='Construction'&&constructionTool==='Seams & panelling';
   const [panellingSelection,setPanellingSelection]=useState<PanellingCanvasSelection|null>(null);
   const panellingFit=state.fit||'regular';
   const panellingLegacyFit=state.panellingSourceFit??panellingFit;
@@ -1465,23 +1267,6 @@ function BuilderContent() {
     [],
   );
 
-  /**
-   * Snap-collapse only when the user crosses from >= threshold to below it while shrinking.
-   * Avoids calling collapse() on every resize tick while already below the threshold (reduces jank).
-   */
-  const handleLeftPanelResize = useCallback((size: number, prevSize: number | undefined) => {
-    const panel = leftPanelRef.current;
-    if (!panel || panel.isCollapsed()) return;
-    if (prevSize === undefined) return;
-    if (size > prevSize) return;
-    if (prevSize < PANEL_SNAP_COLLAPSE_BELOW_PCT) return;
-    if (size >= PANEL_SNAP_COLLAPSE_BELOW_PCT) return;
-    queueMicrotask(() => {
-      const p = leftPanelRef.current;
-      if (p && !p.isCollapsed()) p.collapse();
-    });
-  }, []);
-
   useEffect(() => {
     syncHistoryAvailability();
   }, [syncHistoryAvailability, state]);
@@ -1493,26 +1278,6 @@ function BuilderContent() {
     }
   }, [productId, product, searchParams, navigate]);
 
-  useEffect(() => {
-    if (!product) return;
-    /** Spec-only flow always opens on upload (step 9); do not restore a saved step from history. */
-    if (techpackSpecFlow) return;
-
-    const st = location.state as { builderFlow?: string; currentStep?: number } | undefined;
-
-    const stepFromLocation = st?.currentStep;
-    const stepFromHistory = window.history.state?.usr?.currentStep;
-    const requestedStep =
-      typeof stepFromLocation === 'number' ? stepFromLocation : stepFromHistory;
-
-    if (typeof requestedStep === 'number' && builderSteps.some(item => item.id === requestedStep)) {
-      setCurrentStep(requestedStep);
-      setVisitedSteps((prev) => {
-        const visibleVisited = builderStepIdsThrough(requestedStep);
-        return Array.from(new Set([...prev, ...visibleVisited]));
-      });
-    }
-  }, [product, location.state, techpackSpecFlow]);
 
   useEffect(() => {
     if (!product) navigate('/create/garment');
@@ -1595,7 +1360,7 @@ function BuilderContent() {
     };
     shell.addEventListener('wheel',onWheel,{passive:false});
     return()=>{shell.removeEventListener('wheel',onWheel);if(frame!==undefined)cancelAnimationFrame(frame)};
-  },[currentStep,layoutTier,redesignEnabled,projectHydrating,product,redesignSection]);
+  },[currentStep,layoutTier,projectHydrating,product,redesignSection]);
 
   // Pinch uses the same zoom state as the buttons on both phones and tablets.
   useEffect(()=>{
@@ -1615,7 +1380,7 @@ function BuilderContent() {
     const end=(event:TouchEvent)=>{if(event.touches.length<2)gesture=undefined};
     shell.addEventListener('touchstart',start,{passive:true});shell.addEventListener('touchmove',move,{passive:false});shell.addEventListener('touchend',end);shell.addEventListener('touchcancel',end);
     return()=>{shell.removeEventListener('touchstart',start);shell.removeEventListener('touchmove',move);shell.removeEventListener('touchend',end);shell.removeEventListener('touchcancel',end);if(frame!==undefined)cancelAnimationFrame(frame)};
-  },[layoutTier,currentStep,redesignEnabled,projectHydrating,product,redesignSection]);
+  },[layoutTier,currentStep,projectHydrating,product,redesignSection]);
 
   const prevPhoneEditorCollapsed = useRef(phoneEditorCollapsed);
   useEffect(() => {
@@ -1752,10 +1517,6 @@ function BuilderContent() {
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
 
-  const retrySave = useCallback(() => {
-    handleSave(true);
-  }, [handleSave]);
-
   /** Garment-construction steps; each maps to part categories in the SVG pack. */
   const GARMENT_PART_STEPS = { first: 3, last: 8 };
 
@@ -1774,56 +1535,8 @@ function BuilderContent() {
     return getGarmentCategoriesForStep(pack, stepId).length === 0;
   };
 
-  const techpackNavigationList = useMemo(() => {
-    if (!techpackSpecFlow) return null as number[] | null;
-    return TECHPACK_SPEC_FLOW_ORDER.filter(
-      (id) =>
-        !builderSteps
-          .find((item) => item.id === id)
-          ?.skipForGarmentTypes?.includes(state.garmentType),
-    );
-  }, [techpackSpecFlow, state.garmentType]);
-
-  const firstBuilderNavStepId =
-    techpackSpecFlow && techpackNavigationList && techpackNavigationList.length > 0
-      ? techpackNavigationList[0]!
-      : 1;
-
-  useEffect(() => {
-    techpackFlowInitRef.current = false;
-  }, [productId]);
-
-  useEffect(() => {
-    if (!product || !techpackSpecFlow || techpackFlowInitRef.current) return;
-    techpackFlowInitRef.current = true;
-    setCurrentStep(9);
-    setVisitedSteps((prev) => Array.from(new Set([...prev, 9])));
-  }, [product, techpackSpecFlow]);
-
-  const ensurePhoneEditorExpanded = useCallback(() => {
-    if (layoutTier !== 'phone') return;
-    setPhoneEditorCollapsed(false);
-    queueMicrotask(() => {
-      requestAnimationFrame(() => {
-        phoneEditorPanelRef.current?.expand();
-        requestAnimationFrame(() => phoneEditorPanelRef.current?.expand());
-      });
-    });
-  }, [layoutTier]);
-
-  const step = builderSteps.find((item) => item.id === currentStep);
-  const stepTitleLabel =
-    step ? stepTabTitle(step, techpackSpecFlow, state.garmentType) : '';
-  const stepDescriptionLabel =
-    techpackSpecFlow && currentStep === 9
-      ? 'Attach reference artwork or notes for your factory (spec-only — no on-shirt placement editor).'
-      : step?.description ?? '';
   const progress =
-    techpackSpecFlow && techpackNavigationList && techpackNavigationList.length > 0
-      ? ((Math.max(0, techpackNavigationList.indexOf(currentStep)) + 1) /
-          techpackNavigationList.length) *
-        100
-      : (() => {
+      (() => {
           const visible = builderSteps.filter(item => !shouldSkipStep(item.id));
           const index = visible.findIndex(item => item.id === currentStep);
           return ((Math.max(0, index) + 1) / visible.length) * 100;
@@ -1975,7 +1688,6 @@ function BuilderContent() {
     return () => window.clearTimeout(timer);
   }, [garmentSvgType, state.importedGarment, activeFit, state.neckFinish]);
   const garmentAssetRevision = getGarmentAssetRevision();
-  const [customAssetCanvasSize, setCustomAssetCanvasSize] = useState(2048);
   const [registrationLayers, setRegistrationLayers] = useState<ReturnType<typeof resolveGarmentLayers>>([]);
   const registrationView=useRef({view:garmentView,fit:panellingFit});registrationView.current={view:garmentView,fit:panellingFit};
   const registerGarmentLayers=useCallback((layers:ReturnType<typeof resolveGarmentLayers>)=>{
@@ -2006,12 +1718,6 @@ function BuilderContent() {
     };
     if(aiBatchRef.current)setState(update);else _setStateRaw(update);
   };
-
-  const changeCustomAssetTransform = (id: string, transform?: AssetUserTransform) => setState(prev => ({ ...prev,
-    customAssetInstances: setAssetUserTransform(prev, garmentSvgType ?? '', activeFit, garmentView, id, transform, prev.customSleevesLinked !== false) }));
-  const garmentPreviewStepMax = garmentSvgType
-    ? getGarmentSvgConfig(garmentSvgType).previewStepMax
-    : 0;
   const stitchingLayers = useMemo(() => garmentSvgType === 'tshirt' || garmentSvgType === 'hoodie' || baselineSweatpants ? resolveGarmentLayers({
     customAssetState: state,
     garmentType: garmentSvgType, view: garmentView, selection: garmentSelection, fit: activeFit,
@@ -2019,9 +1725,6 @@ function BuilderContent() {
     partColors: state.partColors, customCollar: state.customCollar, customCollars: state.customCollars,
   }) : [], [garmentSvgType, garmentView, garmentSelection, activeFit, state.tshirtHemStyles, state.neckFinish, state.stitchingColor,
     state.partColors, state.customCollar,     state.customCollars, state.customAssets, state.customAssetInstances, garmentAssetRevision]);
-  const showGarmentLayerToolbar =
-    !state.importedGarment && isGarmentSvgFlow && currentStep >= 2 && currentStep <= garmentPreviewStepMax &&
-    currentStep !== 5 && !(garmentSvgType === 'tshirt' && currentStep === 8);
   const hemLayers = useMemo(() => garmentSvgType ? resolveGarmentLayers({
     customAssetState: state,
     garmentType: garmentSvgType, view: garmentView, selection: garmentSelection, fit: activeFit,
@@ -2096,14 +1799,6 @@ function BuilderContent() {
     setPendingMaterialDrop(null);
   };
   useEffect(()=>{const drop=(event:Event)=>{const {partId,material}=(event as CustomEvent).detail??{};if(!fabricParts.some(p=>p.id===partId)||!material||!['fabric','colour'].includes(material.kind))return;const unlinked=material.kind==='fabric'?state.fabricAssignments?.unlinkedGroups:state.colourDefaults?.unlinkedGroups;const group=materialGroupFor(partId);applyMaterialDrop(partId,material,Boolean(group?.group&&!unlinked?.includes(group.group)));setTshirtLayerSelectedId(partId as GarmentLayerId)};window.addEventListener('ceriga-material-pointer-drop',drop);return()=>window.removeEventListener('ceriga-material-pointer-drop',drop)},[fabricParts,state.fabricAssignments,state.colourDefaults]);
-  const receiveMaterialDrop = (partId: string, material: MaterialDrop) => {
-    if (!fabricParts.some(part => part.id === partId)) return;
-    setTshirtLayerSelectedId(partId as GarmentLayerId);
-    const group = materialGroupFor(partId);
-    const unlinked = material.kind === 'fabric' ? state.fabricAssignments?.unlinkedGroups : state.colourDefaults?.unlinkedGroups;
-    if (group?.group && !unlinked?.includes(group.group)) setPendingMaterialDrop({ partId, material, ids: group.partIds, group: group.group });
-    else applyMaterialDrop(partId, material, false);
-  };
   const fabricSummary = fabricParts.flatMap(part => {
     const fabric = resolvePartFabric(state.fabricAssignments, part, fabricParts);
     return fabric ? [`${part.label}: ${fabric.name}`] : [];
@@ -2179,99 +1874,6 @@ function BuilderContent() {
     return out;
   };
   const activeHemRegion = hemRegions.find(region => region.id === hemRegion)?.id ?? hemRegions[0]?.id ?? '';
-  const hemEditor = { regions: hemRegions, region: activeHemRegion, closeUp: hemCloseUp, onSelect: setHemRegion };
-  const panellingParts = fabricParts
-    .filter(part => ['base', 'sleeveLeft', 'sleeveRight'].includes(part.id))
-    .map(part => ({ id: part.id, label: part.id === 'base' ? 'Body' : part.id === 'sleeveLeft' ? 'Left sleeve' : 'Right sleeve' }));
-  const nextPanelId = (panels: GarmentPanel[], view: 'front' | 'back') => {
-    let index = panels.filter(panel => panel.view === view).length + 1;
-    let id = `${view}-panel-${String(index).padStart(3, '0')}`;
-    while (panels.some(panel => panel.id === id)) {
-      index++;
-      id = `${view}-panel-${String(index).padStart(3, '0')}`;
-    }
-    return id;
-  };
-  const createPanel = (points: GarmentPanelPoint[], parentPartId = panellingTarget) => {
-    if (points.length < 3) return;
-    const createdId = nextPanelId(state.garmentPanels ?? [], garmentView);
-    setState(previous => {
-      const panels = previous.garmentPanels ?? [];
-      return { ...previous, garmentPanels: [...panels, {
-        id: createdId, name: `Panel ${panels.filter(panel => panel.view === garmentView).length + 1}`,
-        parentPartId, view: garmentView, geometry: { type: 'polygon', points },
-        panelType: panellingType, edgeConstruction: panellingEdge, layerOrder: panels.length,
-      }] };
-    });
-    setSelectedPanelId(createdId);
-    setSelectedPanelEdgeId(null);
-    setPanellingTool('select');
-  };
-  const createVerticalSplit = () => {
-    const { left, right, boundary } = splitPanelPoints(1024);
-    const existingPanels = state.garmentPanels ?? [];
-    const createdId = nextPanelId(existingPanels, garmentView);
-    let rightId = `${createdId}-right`;
-    let rightIndex = 2;
-    while (existingPanels.some(panel => panel.id === rightId)) {
-      rightId = `${createdId}-right-${rightIndex}`;
-      rightIndex++;
-    }
-    setState(previous => {
-      const panels = previous.garmentPanels ?? [];
-      const common = { parentPartId: panellingTarget, view: garmentView, panelType: panellingType, edgeConstruction: panellingEdge, layerOrder: panels.length };
-      const partName = panellingTarget === 'base' ? 'body' : panellingTarget === 'sleeveLeft' ? 'left sleeve' : 'right sleeve';
-      return { ...previous, garmentPanels: [...panels,
-        { ...common, id: createdId, name: `Left ${partName} panel`, geometry: { type: 'polygon', points: left }, boundaryPath: boundary },
-        { ...common, id: rightId, name: `Right ${partName} panel`, geometry: { type: 'polygon', points: right }, edgeConstruction: 'none' as const },
-      ] };
-    });
-    setSelectedPanelId(createdId);
-    setSelectedPanelEdgeId(null);
-    setPanellingTool('select');
-  };
-  const createLineSplit = (start: GarmentPanelPoint, end: GarmentPanelPoint) => {
-    const halves = splitPanelAtLine(start, end);
-    const valid = [halves.first, halves.second].filter(points => points.length >= 3);
-    if (valid.length !== 2) {
-      toast.error('Draw a cut line that crosses the full garment part.');
-      return;
-    }
-    const existingPanels = state.garmentPanels ?? [];
-    const firstId = nextPanelId(existingPanels, garmentView);
-    let secondId = `${firstId}-b`;
-    let suffix = 2;
-    while (existingPanels.some(panel => panel.id === secondId)) secondId = `${firstId}-b-${suffix++}`;
-    setState(previous => {
-      const panels = previous.garmentPanels ?? [];
-      const common = { parentPartId: panellingTarget, view: garmentView, panelType: panellingType, edgeConstruction: panellingEdge, layerOrder: panels.length };
-      return { ...previous, garmentPanels: [...panels,
-        { ...common, id: firstId, name: 'Split panel A', geometry: { type: 'polygon' as const, points: halves.first } },
-        { ...common, id: secondId, name: 'Split panel B', geometry: { type: 'polygon' as const, points: halves.second } },
-      ] };
-    });
-    setSelectedPanelId(firstId);
-    setSelectedPanelEdgeId(null);
-    setPanellingTool('select');
-  };
-  const updatePanel = (id: string, patch: Partial<GarmentPanel>) => setState(previous => ({
-    ...previous, garmentPanels: (previous.garmentPanels ?? []).map(panel => panel.id === id ? { ...panel, ...patch } : panel),
-  }));
-  const updatePanelEdge = (panelId: string, edgeId: string, construction: GarmentPanelEdgeConstruction) => setState(previous => ({
-    ...previous, garmentPanels: (previous.garmentPanels ?? []).map(panel => {
-      if (panel.id !== panelId) return panel;
-      const edges = panelEdgeDefinitions(panel).map(edge => ({
-        id: edge.id, path: edge.path, construction: edge.id === edgeId ? construction : edge.construction,
-      }));
-      return { ...panel, edges };
-    }),
-  }));
-  const requestPanelZip = (panelId: string, edgeId: string) => {
-    const panel = (state.garmentPanels ?? []).find(item => item.id === panelId);
-    if (!panel) return;
-    zipPanelRequestSequence.current += 1;
-    setZipPanelRequest({ panelId, edgeId, parentPartId: panel.parentPartId, nonce: zipPanelRequestSequence.current });
-  };
   const createPanelZip = (panelId: string, start: GarmentPanelPoint, end: GarmentPanelPoint, curve?:PanellingSeam['anchors']) => {
     const bounds = garmentDetailBounds;
     if (!bounds?.openingGeometry) {
@@ -2309,88 +1911,6 @@ function BuilderContent() {
     setZipPanelRequest(undefined);
     toast.success('Constructed zipper opening added.');
   };
-  const movePanelAnchor = (id: string, anchorIndex: number, point: GarmentPanelPoint) => setState(previous => ({
-    ...previous, garmentPanels: (previous.garmentPanels ?? []).map(panel => {
-      if (panel.id !== id) return panel;
-      const points = panel.geometry.points.map((original, index) => index === anchorIndex ? point : original);
-      return { ...panel, geometry: { ...panel.geometry, points }, boundaryPath: undefined };
-    }),
-  }));
-  const deletePanel = (id: string) => {
-    const deleted = (state.garmentPanels ?? []).find(panel => panel.id === id);
-    setState(previous => ({ ...previous, garmentPanels: (previous.garmentPanels ?? []).filter(panel =>
-      panel.id !== id && (!deleted?.symmetryLink || panel.id !== deleted.symmetryLink)) }));
-    setSelectedPanelId(null);
-    setSelectedPanelEdgeId(null);
-  };
-  const duplicatePanel = (id: string) => {
-    const source = (state.garmentPanels ?? []).find(panel => panel.id === id);
-    if (!source) return;
-    const createdId = nextPanelId(state.garmentPanels ?? [], source.view);
-    setState(previous => ({ ...previous, garmentPanels: [...(previous.garmentPanels ?? []), {
-      ...source, id: createdId, name: `${source.name} copy`, symmetryLink: undefined, boundaryPath: undefined,
-      geometry: { ...source.geometry, points: source.geometry.points.map(([x, y]) => [Math.min(2048, x + 36), Math.min(2048, y + 36)] as GarmentPanelPoint) },
-    }] }));
-    setSelectedPanelId(createdId);
-    setSelectedPanelEdgeId(null);
-  };
-  const mirrorPanel = (id: string) => {
-    const source = (state.garmentPanels ?? []).find(panel => panel.id === id);
-    if (!source) return;
-    const createdId = nextPanelId(state.garmentPanels ?? [], source.view);
-    const oppositeParent = source.parentPartId === 'sleeveLeft' ? 'sleeveRight'
-      : source.parentPartId === 'sleeveRight' ? 'sleeveLeft' : source.parentPartId;
-    setState(previous => ({ ...previous, garmentPanels: [
-      ...(previous.garmentPanels ?? []).map(panel => panel.id === id ? { ...panel, symmetryLink: createdId } : panel),
-      { ...source, id: createdId, name: `${source.name} mirror`, parentPartId: oppositeParent, symmetryLink: id, boundaryPath: undefined,
-        geometry: { ...source.geometry, points: [...source.geometry.points].reverse().map(([x, y]) => [2048 - x, y] as GarmentPanelPoint) } },
-    ] }));
-    setSelectedPanelId(createdId);
-    setSelectedPanelEdgeId(null);
-  };
-  const panellingEditor = currentStep === 14 ? {
-    enabled: true, tool: panellingTool, targetPartId: panellingTarget,
-    finishRequest: panellingFinishRequest, selectedPanelId,
-    selectedEdgeId: selectedPanelEdgeId, zipRequest: zipPanelRequest,
-    onSelect: (id: string | null) => { setSelectedPanelId(id); setSelectedPanelEdgeId(null); },
-    onSelectEdge: setSelectedPanelEdgeId,
-    onCreate: (points: GarmentPanelPoint[]) => createPanel(points),
-    onCreateZip: createPanelZip, onZipRequestHandled: () => setZipPanelRequest(undefined),
-    onDraftPointCountChange: setPanellingDraftPointCount,
-    onMoveAnchor: movePanelAnchor,
-  } : undefined;
-  const tshirtSelectedAssetName = useMemo(() => {
-    if (!tshirtLayerSelectedId || !garmentSvgType) return undefined;
-    return resolveGarmentLayers({
-      customAssetState: state,
-      view: garmentView,
-      garmentType: garmentSvgType,
-      selection: garmentSelection,
-      neckTrimColor: state.neckTrimColor,
-      sleeveTrimColor: state.sleeveTrimColor,
-      cuffTrimColor: state.cuffTrimColor,
-      pocketTrimColor: state.pocketTrimColor,
-      fit: activeFit,
-      customCollar: state.customCollar,
-      customCollars: state.customCollars,
-    }).find((layer) => layer.id === garmentSourceLayerId(garmentSvgType, tshirtLayerSelectedId))
-      ?.displayName;
-  }, [
-    tshirtLayerSelectedId,
-    garmentSvgType,
-    garmentSelection,
-    activeFit,
-    state.neckTrimColor,
-    state.sleeveTrimColor,
-    state.cuffTrimColor,
-    state.pocketTrimColor,
-    state.customCollar,
-    state.customCollars,
-    state.customAssets,
-    state.customAssetInstances,
-    garmentAssetRevision,
-    garmentView,
-  ]);
 
   const garmentConfig = garmentSvgType ? getGarmentSvgConfig(garmentSvgType) : null;
   const selectedSleeveAssetId = garmentConfig?.sleeveCategory
@@ -2441,8 +1961,6 @@ function BuilderContent() {
     if (currentStep === 6) return 'pockets';
     return null;
   }, [currentStep]);
-
-  const visibleDetailText = visibleDetailKey ? state.extraDetails[visibleDetailKey] || '' : '';
 
   useEffect(() => {
     if (!visibleDetailKey) return;
@@ -2567,26 +2085,8 @@ function BuilderContent() {
     return () => window.removeEventListener('keydown', onKey);
   }, [handleSave, undo, redo,panellingActive,panellingDraftPointCount,studioAssetWorkspace.project,studioAssetWorkspace.undo,studioAssetWorkspace.redo]);
 
-  const markVisitedThrough = (stepId: number) => {
-    if (techpackSpecFlow && techpackNavigationList && techpackNavigationList.length > 0) {
-      const idx = techpackNavigationList.indexOf(stepId);
-      if (idx >= 0) {
-        const upThrough = techpackNavigationList.slice(0, idx + 1);
-        setVisitedSteps((prev) => Array.from(new Set([...prev, ...upThrough])));
-        return;
-      }
-    }
-    const index = builderSteps.findIndex(item => item.id === stepId);
-    const visibleUpTo = builderSteps
-      .slice(0, index + 1)
-      .filter((item) => !shouldSkipStep(item.id))
-      .map((item) => item.id);
-
-    setVisitedSteps((prev) => Array.from(new Set([...prev, ...visibleUpTo, stepId])));
-  };
-
   // Builder usage for superadmin Statistics (active time, sections, saves, orders). Best effort; signed-in Supabase users only.
-  const trackedStep = redesignEnabled ? (TRACKED_SECTION_STEP[redesignSection] ?? 1) : currentStep;
+  const trackedStep = TRACKED_SECTION_STEP[redesignSection] ?? 1;
   const trackingStartRef = useRef({ step: trackedStep, garment: state.garmentType as string | null });
   trackingStartRef.current.step = trackedStep;
   useEffect(() => {
@@ -2615,64 +2115,6 @@ function BuilderContent() {
     if (dirtyRef.current && !(await handleSaveRef.current(false))) { toast.error('Save your design before ordering.'); return; }
     leavingRef.current = true;
     navigate('/delivery', { state: { productId, projectId: dbProjectId ?? undefined, productName, garmentType: state.garmentType, orderQuantities: state.orderQuantities, specifications: snapshot.specifications, files: snapshot.files } });
-  };
-
-  const handleNext = () => {
-    if ((importParam(searchParams) || state.importedGarment) && (!state.importedGarment?.accepted || !canAcceptImportedConstruction(state.importedGarment))) {
-      toast.error('Review and accept the imported construction before continuing.');
-      return;
-    }
-    if (currentStep === 13) {
-      void goToDelivery(product?.name ?? 'Studio project');
-      return;
-    }
-
-    if (currentStep === 12 && !isSampleQuantityValid(state.orderQuantities)) {
-      toast.error(sampleValidationMessage(state.orderQuantities));
-      return;
-    }
-
-    if (techpackSpecFlow && techpackNavigationList && techpackNavigationList.length > 0) {
-      const idx = techpackNavigationList.indexOf(currentStep);
-      if (idx >= 0 && idx < techpackNavigationList.length - 1) {
-        const next = techpackNavigationList[idx + 1]!;
-        setCurrentStep(next);
-        markVisitedThrough(next);
-        ensurePhoneEditorExpanded();
-      }
-      return;
-    }
-
-    const currentIndex = builderSteps.findIndex(item => item.id === currentStep);
-    const nextStep = builderSteps.slice(currentIndex + 1).find(item => !shouldSkipStep(item.id));
-    if (nextStep) {
-      const next = nextStep.id;
-      setCurrentStep(next);
-      markVisitedThrough(next);
-      ensurePhoneEditorExpanded();
-    }
-  };
-
-  const handleBack = () => {
-    if (techpackSpecFlow && techpackNavigationList && techpackNavigationList.length > 0) {
-      const idx = techpackNavigationList.indexOf(currentStep);
-      if (idx > 0) {
-        const prev = techpackNavigationList[idx - 1]!;
-        setCurrentStep(prev);
-        markVisitedThrough(prev);
-        ensurePhoneEditorExpanded();
-      }
-      return;
-    }
-
-    const currentIndex = builderSteps.findIndex(item => item.id === currentStep);
-    const prevStep = builderSteps.slice(0, currentIndex).reverse().find(item => !shouldSkipStep(item.id));
-    if (prevStep) {
-      const prev = prevStep.id;
-      setCurrentStep(prev);
-      markVisitedThrough(prev);
-      ensurePhoneEditorExpanded();
-    }
   };
 
   useEffect(() => {
@@ -2706,68 +2148,6 @@ function BuilderContent() {
     }
     previousStepForPhoneExpandRef.current = currentStep;
   }, [currentStep, layoutTier]);
-
-  const openBuilderStep = useCallback(
-    (
-      stepId: number,
-      opts?: { allowUnvisited?: boolean; toggleIfSame?: boolean },
-    ) => {
-      if ((importParam(searchParams) || state.importedGarment) && (!state.importedGarment?.accepted || !canAcceptImportedConstruction(state.importedGarment)) && stepId > 2) {
-        toast.error('Review and accept the imported construction first.');
-        return;
-      }
-      if (shouldSkipStep(stepId)) return;
-      if (!opts?.allowUnvisited && !visitedSteps.includes(stepId)) return;
-
-      setVisitedSteps((prev) => (prev.includes(stepId) ? prev : [...prev, stepId]));
-
-      if (layoutTier === 'phone') {
-        phoneEditorPanelRef.current?.expand();
-      }
-      const panel = leftPanelRef.current;
-      if (layoutTier !== 'phone' && panel) {
-        if (opts?.toggleIfSame && currentStep === stepId && !panel.isCollapsed()) {
-          panel.collapse();
-          return;
-        }
-        if (panel.isCollapsed()) panel.expand();
-      }
-      setCurrentStep(stepId);
-    },
-    [currentStep, layoutTier, visitedSteps, state.garmentType, state.importedGarment, searchParams],
-  );
-
-  const handleStepClick = (stepId: number) => {
-    keepLayerSelectionForStepRef.current = null;
-    setTshirtLayerSelectedId(null);
-    openBuilderStep(stepId, { toggleIfSame: true });
-  };
-
-  const handleTshirtLayerSelect = useCallback(
-    (layerId: GarmentLayerId | null) => {
-      setTshirtLayerSelectedId(layerId);
-      keepLayerSelectionForStepRef.current = null;
-      if (!layerId || !garmentSvgType) return;
-      _setStateRaw(previous => previous.garmentDetails?.some(detail => detail.selected)
-        ? { ...previous, garmentDetails: previous.garmentDetails.map(detail => ({ ...detail, selected: false })) }
-        : previous);
-      if (state.importedGarment) {
-        const part = state.importedGarment.parts.find(part => part.id === layerId);
-        if (part?.builderCategory && state.importedGarment.accepted && canAcceptImportedConstruction(state.importedGarment)) {
-          const stepId = importedBuilderCategories[part.builderCategory].step;
-          keepLayerSelectionForStepRef.current = stepId !== currentStep ? stepId : null;
-          openBuilderStep(stepId, { allowUnvisited: true });
-        }
-        return;
-      }
-      const stepId = garmentBuilderStepForLayerId(garmentSvgType, layerId);
-      if (stepId != null) {
-        keepLayerSelectionForStepRef.current = stepId !== currentStep ? stepId : null;
-        openBuilderStep(stepId, { allowUnvisited: true });
-      }
-    },
-    [currentStep, garmentSvgType, openBuilderStep, state.importedGarment],
-  );
 
   /** Drag empty preview space to pan the canvas (assets still drag via their own hit targets). */
   const beginCanvasPanFromPointer = useCallback((e: ReactPointerEvent<HTMLElement>) => {
@@ -2868,323 +2248,6 @@ function BuilderContent() {
     };
   }, []);
 
-  const flushPendingDetailMove = () => {
-    if (detailMoveRafRef.current != null) {
-      cancelAnimationFrame(detailMoveRafRef.current);
-      detailMoveRafRef.current = null;
-    }
-    const p = detailMovePendingRef.current;
-    detailMovePendingRef.current = null;
-    if (!p) return;
-    _setStateRaw((prev) => ({
-      ...prev,
-      detailPositions: {
-        ...prev.detailPositions,
-        [p.key]: {
-          top: `${Math.round(p.top)}px`,
-          left: `${Math.round(p.left)}px`,
-        },
-      },
-    }));
-  };
-
-  const scheduleDetailPositionUpdate = (key: DetailKey, left: number, top: number) => {
-    detailMovePendingRef.current = { key, left, top };
-    if (detailMoveRafRef.current != null) {
-      cancelAnimationFrame(detailMoveRafRef.current);
-    }
-    detailMoveRafRef.current = requestAnimationFrame(() => {
-      detailMoveRafRef.current = null;
-      const pending = detailMovePendingRef.current;
-      if (!pending) return;
-      detailMovePendingRef.current = null;
-      _setStateRaw((prev) => ({
-        ...prev,
-        detailPositions: {
-          ...prev.detailPositions,
-          [pending.key]: {
-            top: `${Math.round(pending.top)}px`,
-            left: `${Math.round(pending.left)}px`,
-          },
-        },
-      }));
-    });
-  };
-
-  const handleDetailPointerDown = (e: React.PointerEvent, key: DetailKey) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    const positionRoot = detailPositionRootRef.current ?? previewShellRef.current;
-    if (!positionRoot) return;
-
-    detailGestureCleanupRef.current?.();
-    detailGestureCleanupRef.current = null;
-    if (detailMoveRafRef.current != null) {
-      cancelAnimationFrame(detailMoveRafRef.current);
-      detailMoveRafRef.current = null;
-    }
-    detailMovePendingRef.current = null;
-    detailLastClampedPosRef.current = null;
-
-    const shellRect = positionRoot.getBoundingClientRect();
-    const card = e.currentTarget as HTMLElement;
-    const cardRect = card.getBoundingClientRect();
-    /** `shellRect` / `cardRect` are screen px (already include any CSS scale above). Convert to stage-local px by dividing by scale. */
-    const s = Math.max(0.0001, previewScaleRef.current);
-
-    try {
-      card.setPointerCapture(e.pointerId);
-      detailPointerCaptureRef.current = { el: card, pointerId: e.pointerId };
-    } catch {
-      detailPointerCaptureRef.current = null;
-    }
-
-    detailPendingDragRef.current = {
-      key,
-      startX: e.clientX,
-      startY: e.clientY,
-      offset: {
-        x: (e.clientX - cardRect.left) / s,
-        y: (e.clientY - cardRect.top) / s,
-      },
-      initialLeftPx: Math.round((cardRect.left - shellRect.left) / s),
-      initialTopPx: Math.round((cardRect.top - shellRect.top) / s),
-    };
-    activeDetailDragKeyRef.current = null;
-
-    const thresholdPx =
-      layoutTier === 'phone' ? Math.max(4, DETAIL_DRAG_THRESHOLD_PX - 4) : DETAIL_DRAG_THRESHOLD_PX;
-    const thresholdSq = thresholdPx * thresholdPx;
-
-    const onPointerMove = (ev: PointerEvent) => {
-      let dragKey = activeDetailDragKeyRef.current;
-
-      if (!dragKey) {
-        const pending = detailPendingDragRef.current;
-        if (!pending) return;
-        const dx = ev.clientX - pending.startX;
-        const dy = ev.clientY - pending.startY;
-        if (dx * dx + dy * dy < thresholdSq) return;
-
-        const keyForDrag = pending.key;
-        dragKey = keyForDrag;
-        activeDetailDragKeyRef.current = keyForDrag;
-        detailPendingDragRef.current = null;
-        detailDragOffsetRef.current = pending.offset;
-
-        if (!dragUndoSnapshotRef.current) {
-          dragUndoSnapshotRef.current = cloneBuilderState(stateRef.current);
-          redoStackRef.current = [];
-          queueMicrotask(syncHistoryAvailability);
-        }
-        _setStateRaw((prev) => ({
-          ...prev,
-          detailPositions: {
-            ...prev.detailPositions,
-            [keyForDrag]: {
-              left: `${pending.initialLeftPx}px`,
-              top: `${pending.initialTopPx}px`,
-            },
-          },
-        }));
-        setDraggingDetail(keyForDrag);
-        if (typeof document !== 'undefined') {
-          document.body.style.cursor = 'grabbing';
-          document.body.style.userSelect = 'none';
-          document.body.style.touchAction = 'none';
-        }
-      }
-
-      const boundsEl = detailPositionRootRef.current ?? previewShellRef.current;
-      if (!boundsEl || !dragKey) return;
-
-      const bounds = boundsEl.getBoundingClientRect();
-      const deleteRect = deleteZoneRef.current?.getBoundingClientRect();
-      const off = detailDragOffsetRef.current;
-      /** Convert screen px → stage-local px (CSS scale on the stage wrapper affects getBoundingClientRect output). */
-      const s = Math.max(0.0001, previewScaleRef.current);
-
-      /** Intentionally unclamped — user can drag details freely anywhere on (or off) the stage. */
-      const newLeft = (ev.clientX - bounds.left) / s - off.x;
-      const newTop = (ev.clientY - bounds.top) / s - off.y;
-
-      detailLastClampedPosRef.current = { left: newLeft, top: newTop };
-      lastPointerRef.current = { x: ev.clientX, y: ev.clientY };
-
-      scheduleDetailPositionUpdate(dragKey, newLeft, newTop);
-
-      /** Pointer-based delete test is zoom-independent and generous (works even when zoomed-out card is tiny). */
-      const padHit = 36;
-      if (deleteRect) {
-        const over =
-          ev.clientX >= deleteRect.left - padHit &&
-          ev.clientX <= deleteRect.right + padHit &&
-          ev.clientY >= deleteRect.top - padHit &&
-          ev.clientY <= deleteRect.bottom + padHit;
-        detailOverDeleteRef.current = over;
-        setIsOverDeleteZone(over);
-      }
-    };
-
-    const releasePointerCaptureIfNeeded = () => {
-      const cap = detailPointerCaptureRef.current;
-      detailPointerCaptureRef.current = null;
-      if (!cap) return;
-      try {
-        if (cap.el.hasPointerCapture(cap.pointerId)) {
-          cap.el.releasePointerCapture(cap.pointerId);
-        }
-      } catch {
-        /* ignore */
-      }
-    };
-
-    const detachDetailGesture = () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUpOrCancel);
-      window.removeEventListener('pointercancel', onPointerUpOrCancel);
-      detailGestureCleanupRef.current = null;
-      if (typeof document !== 'undefined') {
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-        document.body.style.touchAction = '';
-      }
-      releasePointerCaptureIfNeeded();
-    };
-
-    const onPointerUpOrCancel = () => {
-      flushPendingDetailMove();
-      const snap = dragUndoSnapshotRef.current;
-      dragUndoSnapshotRef.current = null;
-      if (snap) {
-        _setStateRaw((current) => {
-          if (!builderStatesEqual(snap, current)) {
-            undoStackRef.current.push(snap);
-            if (undoStackRef.current.length > HISTORY_MAX) undoStackRef.current.shift();
-            redoStackRef.current = [];
-            queueMicrotask(syncHistoryAvailability);
-          }
-          return current;
-        });
-      }
-      const endedKey = activeDetailDragKeyRef.current;
-      const dzEl = deleteZoneRef.current;
-      const lp = lastPointerRef.current;
-      const padHit = 36;
-      let shouldDelete = detailOverDeleteRef.current;
-      if (endedKey && dzEl) {
-        const dr = dzEl.getBoundingClientRect();
-        shouldDelete =
-          lp.x >= dr.left - padHit &&
-          lp.x <= dr.right + padHit &&
-          lp.y >= dr.top - padHit &&
-          lp.y <= dr.bottom + padHit;
-      }
-      detailLastClampedPosRef.current = null;
-      if (endedKey && shouldDelete) {
-        const meta = DETAIL_META[endedKey];
-        setState((prev) => ({
-          ...prev,
-          extraDetails: { ...prev.extraDetails, [endedKey]: '' },
-          detailPositions: {
-            ...prev.detailPositions,
-            [endedKey]: { top: meta.defaultTop, left: meta.defaultLeft },
-          },
-        }));
-        toast.success('Detail removed');
-      }
-      detailOverDeleteRef.current = false;
-      activeDetailDragKeyRef.current = null;
-      detailPendingDragRef.current = null;
-      setDraggingDetail(null);
-      setIsOverDeleteZone(false);
-      detachDetailGesture();
-    };
-
-    detailGestureCleanupRef.current = detachDetailGesture;
-
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('pointerup', onPointerUpOrCancel);
-    window.addEventListener('pointercancel', onPointerUpOrCancel);
-  };
-
-  const renderAnnotation = (key: DetailKey, text: string) => {
-    const position = state.detailPositions[key] || {
-      top: DETAIL_META[key].defaultTop,
-      left: DETAIL_META[key].defaultLeft,
-    };
-    const lineRight = DETAIL_META[key].lineSide === 'right';
-
-    return (
-      <div
-        className={`pointer-events-auto absolute z-20 touch-none select-none will-change-transform ${
-          draggingDetail === key
-            ? 'z-[60] cursor-grabbing scale-[1.01] opacity-[0.98] shadow-[0_20px_50px_rgba(0,0,0,0.5)]'
-            : 'cursor-grab transition-shadow duration-200 active:cursor-grabbing'
-        }`}
-        style={{
-          top: position.top,
-          left: position.left,
-          WebkitTouchCallout: 'none',
-          touchAction: 'none',
-        }}
-        onPointerDown={(e) => handleDetailPointerDown(e, key)}
-      >
-        {lineRight ? (
-          <svg
-            className="pointer-events-none absolute -right-12 top-1/2 -translate-y-1/2"
-            width="48"
-            height="2"
-          >
-            <line
-              x1="0"
-              y1="1"
-              x2="48"
-              y2="1"
-              stroke="#FF3B30"
-              strokeWidth="1.5"
-              strokeDasharray="3 3"
-            />
-          </svg>
-        ) : (
-          <svg
-            className="pointer-events-none absolute -left-12 top-1/2 -translate-y-1/2"
-            width="48"
-            height="2"
-          >
-            <line
-              x1="0"
-              y1="1"
-              x2="48"
-              y2="1"
-              stroke="#FF3B30"
-              strokeWidth="1.5"
-              strokeDasharray="3 3"
-            />
-          </svg>
-        )}
-        <div
-          /* `w-max` is the important bit: absolutely-positioned elements default
-           * to `width: auto`, which is shrink-to-fit based on the *available*
-           * horizontal space inside the containing block. So the same card
-           * squashes as you drag it toward the right edge because there's less
-           * room there. Using `max-content` makes the card size to its text
-           * first and only get clipped by the max-width cap, no matter where
-           * on the canvas it lives. */
-          className="w-max max-w-[min(88vw,200px)] min-w-0 rounded-lg border border-dashed border-[#FF3B30] bg-black/88 px-2.5 py-1.5 backdrop-blur-md sm:max-w-[min(92vw,220px)] sm:rounded-xl sm:px-3 sm:py-2"
-        >
-          <div className="mb-0.5 text-[8px] font-bold uppercase tracking-[0.16em] text-[#FF3B30] sm:mb-1 sm:text-[9px] sm:tracking-[0.18em]">
-            {DETAIL_META[key].title}
-          </div>
-          <div className="break-words text-[10px] leading-snug text-white [overflow-wrap:anywhere] sm:text-[11px] sm:leading-relaxed">
-            {text.trim()}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
   const renderCustomAssets = (category: CustomAssetCategory, aiNeckTrigger = false, job?: CustomPartJob) => {
     const family=baselineTank?'tanktop':garmentSvgType;
     const customFit=baselineHoodie?garmentSelection.hoodieFit??activeFit:activeFit;
@@ -3281,7 +2344,7 @@ function BuilderContent() {
   };
 
   const renderPartColorPickers = (step: number) => {
-    if (!garmentSvgType || state.importedGarment || !garmentConfig?.perPartColors || techpackSpecFlow) return null;
+    if (!garmentSvgType || state.importedGarment || !garmentConfig?.perPartColors) return null;
     return (
       <GarmentPartColorPickers
         garmentType={garmentSvgType}
@@ -3325,7 +2388,7 @@ function BuilderContent() {
               onToleranceChange={(id,size,value)=>setState(prev=>({...prev,measurementTolerances:{...prev.measurementTolerances,[id]:{...prev.measurementTolerances?.[id],[size]:value}}}))}
               notes={state.extraDetails.measurements??''}
               onNotesChange={notes=>setState(prev=>({...prev,extraDetails:{...prev.extraDetails,measurements:notes}}))}
-              appearance={redesignEnabled?'shell':undefined}
+              appearance='shell'
               tool={measurementTool}
               garmentType={state.garmentType}
               fit={activeFit || 'regular'}
@@ -3410,7 +2473,7 @@ function BuilderContent() {
               onSelectPart={id => setTshirtLayerSelectedId(id as GarmentLayerId | null)}
               onChange={fabricAssignments => setState(prev => ({ ...prev, fabricAssignments }))} />
 
-            {!techpackSpecFlow ? (
+            {(
             <div>
               <Label className="mb-1.5 block text-[10px] uppercase tracking-wider text-white/60">
                 Colour Selection
@@ -3430,11 +2493,6 @@ function BuilderContent() {
                 </p>
               ) : null}
             </div>
-            ) : (
-              <p className="text-[11px] leading-relaxed text-white/42">
-                Fabric colour is specified in your notes or uploaded files. Use the first step to attach artwork
-                and the fabric notes below for dye or Pantone callouts.
-              </p>
             )}
 
             {isGarmentSvgFlow ? (
@@ -3500,7 +2558,7 @@ function BuilderContent() {
                 </div>
               ) : null}
               {garmentSvgType !== 'tshirt' ? renderPartColorPickers(3) : null}
-              {garmentSvgType !== 'tshirt' && !techpackSpecFlow && !garmentConfig?.perPartColors ? (
+              {garmentSvgType !== 'tshirt' && !garmentConfig?.perPartColors ? (
                 <TrimColorFamilyPicker
                   label="Neck / collar trim colour"
                   value={state.neckTrimColor}
@@ -3543,14 +2601,14 @@ function BuilderContent() {
               }
               placeholder="Add any specific neck or collar requirements..."
             />
-            {!techpackSpecFlow ? (
+            {(
               <TrimColorFamilyPicker
                 label="Neck / collar trim colour"
                 value={state.neckTrimColor}
                 onChange={(hex) => setState((prev) => ({ ...prev, neckTrimColor: hex }))}
                 onClear={() => setState((prev) => ({ ...prev, neckTrimColor: undefined }))}
               />
-            ) : null}
+            )}
           </div>
         );
 
@@ -3562,7 +2620,7 @@ function BuilderContent() {
               {renderGarmentAssetGrids(4)}
               {renderCustomAssets('sleeve')}
               {renderPartColorPickers(4)}
-              {!techpackSpecFlow && garmentSvgType === 'tshirt' &&
+              {garmentSvgType === 'tshirt' &&
                 getGarmentAsset(garmentSelection['Sleeve length'] ?? '')?.displayName.startsWith('Layered Long Sleeve') &&
                 (['Left', 'Right'] as const).map((side) => {
                   const layerId = `underSleeve${side}`;
@@ -3582,7 +2640,7 @@ function BuilderContent() {
                     />
                   );
                 })}
-              {!techpackSpecFlow && !garmentConfig?.perPartColors ? (
+              {!garmentConfig?.perPartColors ? (
                 <TrimColorFamilyPicker
                   label="Sleeve colour"
                   value={state.sleeveTrimColor}
@@ -3627,14 +2685,14 @@ function BuilderContent() {
                 columns="grid-cols-3"
               />
             )}
-            {!techpackSpecFlow ? (
+            {(
               <TrimColorFamilyPicker
                 label="Sleeve trim colour"
                 value={state.sleeveTrimColor}
                 onChange={(hex) => setState((prev) => ({ ...prev, sleeveTrimColor: hex }))}
                 onClear={() => setState((prev) => ({ ...prev, sleeveTrimColor: undefined }))}
               />
-            ) : null}
+            )}
             <div>
               <Label className="mb-1.5 block text-[10px] uppercase tracking-wider text-white/60">
                 Extra Details
@@ -3727,7 +2785,7 @@ function BuilderContent() {
             return {...prev,tshirtAssetSelection:{...prev.tshirtAssetSelection,...patch},
               garmentDetails:frontChanged || backChanged ? prev.garmentDetails?.filter(detail => !detail.draftedPocket || !detail.sourceLayerId ||
                 (detail.sourceLayerId === 'backPocket' ? !backChanged : !frontChanged)) : prev.garmentDetails};
-          }),onView:view=>setShowFront(view==='front'),onAddToView:detail=>{setState(prev=>({...prev,garmentDetails:[...(prev.garmentDetails??[]).map(d=>({...d,selected:false})),detail]}));setShowFront(detail.view!=='back')}}:undefined} hoodie={baselineHoodie} customUpload={renderCustomAssets('pocket', redesignEnabled)} details={visibleGarmentDetails} selectedId={selectedGarmentDetailId}
+          }),onView:view=>setShowFront(view==='front'),onAddToView:detail=>{setState(prev=>({...prev,garmentDetails:[...(prev.garmentDetails??[]).map(d=>({...d,selected:false})),detail]}));setShowFront(detail.view!=='back')}}:undefined} hoodie={baselineHoodie} customUpload={renderCustomAssets('pocket', true)} details={visibleGarmentDetails} selectedId={selectedGarmentDetailId}
             bounds={garmentDetailBounds}
             referenceWidthCm={Number(baselineSweatpants?state.measurements.hip?.m??measurementPresetsFor(state).hip?.m:state.measurements.chestWidth?.m??measurementPresetsFor(state).chestWidth?.m) || 50}
             unit={state.measurementUnit}
@@ -3744,7 +2802,7 @@ function BuilderContent() {
               setShowFront(view === 'front');
             }}
             onChange={garmentDetails => setState(prev => ({ ...prev, garmentDetails: replaceViewDecorations(prev.garmentDetails ?? [], garmentView, garmentDetails),...(baselineSweatpants&&(prev.garmentDetails??[]).some(d=>d.type==='drawstring'&&!d.hidden&&(d.view??'front')===garmentView)&&!garmentDetails.some(d=>d.type==='drawstring'&&!d.hidden)?{tshirtAssetSelection:{...prev.tshirtAssetSelection,pantsDrawstring:'none'}}:{}) }))} />
-              {state.garmentType !== 'tshirt' && !baselineHoodie && !baselineSweatpants && !techpackSpecFlow && garmentConfig?.trimBindings.pocket?.length ? (
+              {state.garmentType !== 'tshirt' && !baselineHoodie && !baselineSweatpants && garmentConfig?.trimBindings.pocket?.length ? (
                 <TrimColorFamilyPicker
                   label={
                     state.garmentType === 'trousers' || state.garmentType === 'shorts'
@@ -3792,14 +2850,14 @@ function BuilderContent() {
               onSelect={(value) => setState((prev) => ({ ...prev, zipType: value }))}
               columns="grid-cols-2"
             />
-            {!techpackSpecFlow ? (
+            {(
               <TrimColorFamilyPicker
                 label="Pocket & zip trim colour"
                 value={state.pocketTrimColor}
                 onChange={(hex) => setState((prev) => ({ ...prev, pocketTrimColor: hex }))}
                 onClear={() => setState((prev) => ({ ...prev, pocketTrimColor: undefined }))}
               />
-            ) : null}
+            )}
             <div>
               <Label className="mb-1.5 block text-[10px] uppercase tracking-wider text-white/60">
                 Extra Details
@@ -3884,7 +2942,7 @@ function BuilderContent() {
                   color={state.partColors?.stitching ?? state.stitchingColor}
                   onChange={tshirtStitching => setState(prev => ({ ...prev, tshirtStitching }))} />
               ) : renderGarmentAssetGrids(8)}
-              {!techpackSpecFlow && garmentSvgType !== 'tshirt' ? (
+              {garmentSvgType !== 'tshirt' ? (
                 <TrimColorFamilyPicker
                   label="Stitch / thread colour"
                   value={state.stitchingColor}
@@ -3932,14 +2990,14 @@ function BuilderContent() {
               onSelect={(value) => setState((prev) => ({ ...prev, stitchingType: value }))}
               columns="grid-cols-2"
             />
-            {!techpackSpecFlow ? (
+            {(
               <TrimColorFamilyPicker
                 label="Stitch / thread colour"
                 value={state.stitchingColor}
                 onChange={(hex) => setState((prev) => ({ ...prev, stitchingColor: hex }))}
                 onClear={() => setState((prev) => ({ ...prev, stitchingColor: undefined }))}
               />
-            ) : null}
+            )}
             <div>
               <Label className="mb-1.5 block text-[10px] uppercase tracking-wider text-white/60">
                 Extra Details
@@ -3980,23 +3038,7 @@ function BuilderContent() {
         </Suspense>;
 
       case 9:
-        if (techpackSpecFlow) {
-          return (
-            <TechPackReferenceUpload
-              fileNamesText={state.referenceUploadFileNames ?? ''}
-              notes={state.extraDetails.referenceUploadNotes ?? ''}
-              onFileNamesChange={(names) =>
-                setState((prev) => ({ ...prev, referenceUploadFileNames: names || undefined }))
-              }
-              onNotesChange={(value) =>
-                setState((prev) => ({
-                  ...prev,
-                  extraDetails: { ...prev.extraDetails, referenceUploadNotes: value },
-                }))
-              }
-            />
-          );
-        }
+        
         return (
           <PrintsDesignStep
             key={garmentView}
@@ -4180,244 +3222,11 @@ function BuilderContent() {
   };
 
   const isPhone = layoutTier === 'phone';
-  /** Uniform square hit areas for phone top bar (Canva-style); preview swatches stay smaller in the center. */
-  const phoneNavIconCell =
-    'flex size-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg';
-  /** `size-*` so Button’s svg rule does not force Lucide icons to `size-4`. */
-  const phoneNavIconClass = 'size-[1.35rem]';
-  const phoneFrameClass = isPhone
-    ? phoneEditorCollapsed
-      ? PHONE_PREVIEW_FRAME_EXPANDED_CLASS
-      : PHONE_PREVIEW_FRAME_CLASS
-    : '';
   const previewZoomMax = isPhone ? PREVIEW_ZOOM_MAX_PHONE : PREVIEW_ZOOM_MAX;
-  /** Prints / label / packaging / t-shirt editors extend outside the stage; hidden overflow clips them when zoomed. */
-  const isGarmentPreviewStep =
-    currentStep !== 1 &&
-    currentStep !== 9 &&
-    currentStep !== 10 &&
-    currentStep !== 11 &&
-    currentStep !== 12;
-  const previewSurfaceNeedsVisibleOverflow =
-    draggingDetail ||
-    (!techpackSpecFlow && currentStep === 9) ||
-    currentStep === 10 ||
-    currentStep === 11 ||
-    (isGarmentSvgFlow && isGarmentPreviewStep);
 
-  const visibleBuilderSteps =
-    techpackSpecFlow && techpackNavigationList && techpackNavigationList.length > 0
-      ? techpackNavigationList
-          .map((id) => builderSteps.find((s) => s.id === id))
-          .filter((s): s is (typeof builderSteps)[number] => Boolean(s))
-      : builderSteps.filter((item) => !shouldSkipStep(item.id));
-
-  const phoneProcessStepCount =
-    techpackSpecFlow && techpackNavigationList && techpackNavigationList.length > 0
-      ? `${Math.max(0, techpackNavigationList.indexOf(currentStep)) + 1} / ${techpackNavigationList.length}`
-      : `${currentStep} / ${builderSteps.length}`;
-
-  const currentVisibleStep = useMemo(
-    () => visibleBuilderSteps.find((s) => s.id === currentStep),
-    [visibleBuilderSteps, currentStep],
-  );
 
   if (!product) return <PageLoadingFallback />;
   if (projectHydrating) return <PageLoadingFallback />;
-
-  const phoneProcessTitle = currentVisibleStep
-    ? stepTabTitle(currentVisibleStep, techpackSpecFlow, state.garmentType)
-    : 'Step';
-
-  const renderSummaryBody = () => (
-    <div className="space-y-4 text-sm">
-        {(state.garmentLabels ?? []).length > 0 && <section className="space-y-3 border-b border-[#171717] pb-4">
-          <h4 className="text-xs font-semibold text-white">Labels &amp; Branding</h4>
-          {state.garmentLabels!.map(label => <div key={label.id} className="space-y-1 text-xs text-white/65">
-            <strong className="text-white">{label.brand || LABEL_CATEGORIES[label.category]}</strong>
-            <p>{LABEL_METHODS[label.method]} / {label.widthMm} x {label.heightMm} mm</p>
-            <p>{LABEL_POSITIONS[label.position]}</p>
-            {labelWarnings(label).map(warning => <p key={warning} className="text-amber-300">{warning}</p>)}
-            <button type="button" className="underline" onClick={() => void downloadLabelArtwork(label)}>Download label SVG</button>
-          </div>)}
-          <button type="button" className="text-xs text-white underline" onClick={() => downloadLabelSpecs(state.garmentLabels!)}>Download label specifications</button>
-        </section>}
-        <SpecRow label="Product" value={product.name} />
-        <SpecRow label="Garment Type" value={state.garmentType} capitalize />
-        {state.fit ? <SpecRow label="Fit" value={state.fit} capitalize /> : null}
-        <SpecRow
-          label="Measurement"
-          value={state.measurementUnit === 'in' ? 'Inches' : 'Centimeters'}
-        />
-        {fabricSummary ? (
-          <SpecRow label="Fabric" value={fabricSummary} />
-        ) : null}
-        {state.gsm ? <SpecRow label="GSM" value={state.gsm} /> : null}
-
-        {state.colors[0] ? (
-          <div className="border-b border-[#171717] pb-4">
-            <div className="mb-1.5 text-[10px] uppercase tracking-wider text-white/40">Colour</div>
-            <div className="flex items-center gap-2">
-              <div
-                className="h-6 w-6 flex-shrink-0 rounded border border-white/20"
-                style={{ backgroundColor: state.colors[0].hex }}
-              />
-              <div>
-                <div className="text-xs font-semibold text-white">{state.colors[0].hex}</div>
-                {state.colors[0].pantone ? (
-                  <div className="text-[10px] text-white/50">{state.colors[0].pantone}</div>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {isGarmentSvgFlow && garmentSvgType ? (
-          <>
-            {getGarmentSpecRows(garmentSvgType, garmentSelection).map((row) => (
-              <SpecRow key={row.label} label={row.label} value={row.value} />
-            ))}
-            {state.neckFinish ? <SpecRow label="Neck finish" value={NECK_FINISH_OPTIONS.find(option => option.value === state.neckFinish)?.label ?? state.neckFinish} /> : null}
-            {hemRegions.map(region => {
-              const hem = resolveHemSettings(state.tshirtHemStyles, region.id);
-              return <SpecRow key={region.id} label={region.name} value={[
-                region.adjustable ? TSHIRT_HEM_OPTIONS.find(option => option.value === hem.finish)?.label : 'Native construction',
-                hem.color ? `Fabric ${hem.color}` : '', hem.stitchColor ? `Stitch ${hem.stitchColor}` : '',
-                region.adjustable ? `${Math.round((hem.depth ?? 1) * 100)}% allowance` : '',
-              ].filter(Boolean).join(' · ')} />;
-            })}
-          </>
-        ) : (
-          <>
-            {state.neckType ? (
-              <SpecRow label="Neck" value={state.neckType.replace('-', ' ')} capitalize />
-            ) : null}
-            {state.sleeveType ? (
-              <SpecRow
-                label="Sleeves"
-                value={`${state.sleeveType}${
-                  state.sleeveLength ? ` (${state.sleeveLength})` : ''
-                }`}
-                capitalize
-              />
-            ) : null}
-            {state.hemType ? <SpecRow label="Hem" value={state.hemType} capitalize /> : null}
-            {state.cuffType ? <SpecRow label="Cuffs" value={state.cuffType} capitalize /> : null}
-            {state.pocketType ? (
-              <SpecRow label="Pockets" value={state.pocketType} capitalize />
-            ) : null}
-            {state.zipType ? <SpecRow label="Zip" value={state.zipType} capitalize /> : null}
-          </>
-        )}
-        {state.garmentWash && <SpecRow label="Wash & Finish" value={`${washSpecification(state.garmentWash)} ${state.garmentWash.specification?.notes??''} · ${state.garmentWash.specification?.confirmed?'Confirmed':'Needs review'}`} />}
-        {state.fadingType ? (
-          <SpecRow label="Fading" value={state.fadingType.replace('-', ' ')} capitalize />
-        ) : null}
-        {state.garmentType === 'tshirt' && state.garmentDetails?.map(detail => (
-          <SpecRow key={detail.id} label={detail.name} value={`${detail.fill} / ${Math.round(detail.x * 100)}%, ${Math.round(detail.y * 100)}%`} />
-        ))}
-        {state.stitchingType ? (
-          <SpecRow label="Stitching" value={state.stitchingType.replace('-', ' ')} capitalize />
-        ) : null}
-        {state.stitchingColor ? (
-          <div className="border-b border-[#171717] pb-4">
-            <div className="mb-1.5 text-[10px] uppercase tracking-wider text-white/40">Stitch colour</div>
-            <div className="flex items-center gap-2">
-              <div
-                className="h-6 w-6 flex-shrink-0 rounded border border-white/20"
-                style={{ backgroundColor: state.stitchingColor }}
-              />
-              <span className="text-sm font-semibold text-white">{state.stitchingColor}</span>
-            </div>
-          </div>
-        ) : null}
-        {state.neckTrimColor ? (
-          <div className="border-b border-[#171717] pb-4">
-            <div className="mb-1.5 text-[10px] uppercase tracking-wider text-white/40">Neck trim</div>
-            <div className="flex items-center gap-2">
-              <div
-                className="h-6 w-6 flex-shrink-0 rounded border border-white/20"
-                style={{ backgroundColor: state.neckTrimColor }}
-              />
-              <span className="text-sm font-semibold text-white">{state.neckTrimColor}</span>
-            </div>
-          </div>
-        ) : null}
-        {state.sleeveTrimColor ? (
-          <div className="border-b border-[#171717] pb-4">
-            <div className="mb-1.5 text-[10px] uppercase tracking-wider text-white/40">Sleeve colour</div>
-            <div className="flex items-center gap-2">
-              <div
-                className="h-6 w-6 flex-shrink-0 rounded border border-white/20"
-                style={{ backgroundColor: state.sleeveTrimColor }}
-              />
-              <span className="text-sm font-semibold text-white">{state.sleeveTrimColor}</span>
-            </div>
-          </div>
-        ) : null}
-        {state.cuffTrimColor ? (
-          <div className="border-b border-[#171717] pb-4">
-            <div className="mb-1.5 text-[10px] uppercase tracking-wider text-white/40">Cuff trim</div>
-            <div className="flex items-center gap-2">
-              <div
-                className="h-6 w-6 flex-shrink-0 rounded border border-white/20"
-                style={{ backgroundColor: state.cuffTrimColor }}
-              />
-              <span className="text-sm font-semibold text-white">{state.cuffTrimColor}</span>
-            </div>
-          </div>
-        ) : null}
-        {state.pocketTrimColor ? (
-          <div className="border-b border-[#171717] pb-4">
-            <div className="mb-1.5 text-[10px] uppercase tracking-wider text-white/40">Pocket / zip trim</div>
-            <div className="flex items-center gap-2">
-              <div
-                className="h-6 w-6 flex-shrink-0 rounded border border-white/20"
-                style={{ backgroundColor: state.pocketTrimColor }}
-              />
-              <span className="text-sm font-semibold text-white">{state.pocketTrimColor}</span>
-            </div>
-          </div>
-        ) : null}
-        {artworkForReview.length > 0
-          ? artworkForReview.map((p, i) => (
-              <SpecRow
-                key={p.id}
-                label={describeStudioArtwork(p)||`Print ${i + 1}`}
-                value={`${describePrintMethodLabel(p.printMethod)} — ${
-                  describeStudioArtwork(p)
-                }`}
-              />
-            ))
-          : null}
-        <SpecRow label="Neck label" value={formatPlanSummary('label', state.labelType)} />
-        {state.labelColor ? (
-          <div className="border-b border-[#171717] pb-4">
-            <div className="mb-1.5 text-[10px] uppercase tracking-wider text-white/40">Label colour</div>
-            <div className="flex items-center gap-2">
-              <div
-                className="h-6 w-6 flex-shrink-0 rounded border border-white/20"
-                style={{ backgroundColor: state.labelColor }}
-              />
-              <span className="text-sm font-semibold text-white">{state.labelColor}</span>
-            </div>
-          </div>
-        ) : null}
-        <PackagingReview design={state.packagingDesign || state.packagingType || state.packaging.length ? packagingDesign : undefined} />
-        <OrderQuantitiesSummary plan={state.orderQuantities} />
-
-        {summaryStepNotes ? (
-          <div className="border-b border-[#171717] pb-4">
-            <div className="mb-1.5 text-[10px] uppercase tracking-wider text-white/40">
-              Step notes
-            </div>
-            <div className="rounded-lg border border-[#171717] bg-white/5 p-3 text-xs leading-relaxed text-white/80">
-              {summaryStepNotes}
-            </div>
-          </div>
-        ) : null}
-    </div>
-  );
 
   const reviewPresets=measurementPresetsFor(state);
   const reviewMeasurementContent=<ReviewMeasurements measurements={state.measurements} presets={reviewPresets} tolerances={state.measurementTolerances} unit={state.measurementUnit} notes={state.extraDetails.measurements}/>;
@@ -4432,793 +3241,18 @@ function BuilderContent() {
    {id:'packaging',title:'Packaging & quantities',description:'Packaging specification and order plan',Icon:Package,content:<><PackagingReview design={state.packagingDesign||state.packagingType||state.packaging.length?packagingDesign:undefined}/><OrderQuantitiesSummary plan={state.orderQuantities}/></>},
    {id:'references',title:'References & notes',description:'Reference file names and design instructions',Icon:FileCheck,content:<><ReviewFacts rows={[{label:'Reference files',value:state.referenceUploadFileNames||'No reference files selected'}]}/>{state.extraDetails.referenceUploadNotes&&<p className="review-note">{state.extraDetails.referenceUploadNotes}</p>}{Object.entries(state.pageReferences??{}).map(([key,entry])=><div className="review-note" key={key}><strong>{entry.title}</strong><p>{entry.files.map(f=>f.name).join(', ')||'No attachments'}</p>{entry.notes&&<p>{entry.notes}</p>}{entry.specification&&<p>{entry.specification}</p>}</div>)}{summaryStepNotes?<p className="review-note">{summaryStepNotes}</p>:<p className="review-empty">No additional design notes.</p>}</>}
   ];
-
-  const isLabelEditor = currentStep === 10 && garmentSvgType === 'tshirt' && !legacyLabelEditing;
-  const legacyPreviewScale=currentStep===11||(currentStep===10&&garmentSvgType==='tshirt'&&!legacyLabelEditing)?1:previewZoom/100;
   const previewSurfaceStyle: CSSProperties = {
     backgroundColor:
-      redesignEnabled?'#FFFFFF':previewBackground === 'transparent'
-        ? 'transparent'
-        : previewBackground === 'white'
-          ? '#FFFFFF'
-          : previewBackground==='beige' ? '#f2e8d8' : '#000000',
+      '#FFFFFF',
     backgroundImage:
-      redesignEnabled?'none':previewBackground === 'transparent'
-        ? 'linear-gradient(45deg, #2a2a2a 25%, transparent 25%, transparent 75%, #2a2a2a 75%, #2a2a2a), linear-gradient(45deg, #2a2a2a 25%, transparent 25%, transparent 75%, #2a2a2a 75%, #2a2a2a)'
-        : 'none',
+      'none',
     backgroundSize: previewBackground === 'transparent' ? '20px 20px' : 'auto',
     backgroundPosition: previewBackground === 'transparent' ? '0 0, 10px 10px' : '0 0',
   };
 
-  const renderEditorMain = (opts?: { leftPanelCollapse?: boolean }) => {
-    const showLeftCollapse = Boolean(opts?.leftPanelCollapse);
-    /** Laptop / tablet: pinned to the bottom of the sidebar (not inside the scroll stack). Phone: stays below step content inside the scroll area. */
-    const editorNavFooter = (
-      <div
-        className={cn(
-          'border-t border-[#171717] bg-[#171717]/50 pt-4',
-          isPhone
-            ? 'mt-5 mb-[max(0.5rem,env(safe-area-inset-bottom,0px))] rounded-xl px-0.5 pb-1'
-            : 'shrink-0 px-3 pb-4 pt-3.5 sm:px-4 md:px-4 lg:px-5',
-        )}
-      >
-        <div className="flex gap-2.5">
-          <Button
-            variant="outline"
-            onClick={handleBack}
-            disabled={currentStep === firstBuilderNavStepId}
-            className={cn(
-              'h-9 flex-1 rounded-xl border-[#262626] bg-white/[0.04] text-[11px] font-semibold !text-white hover:bg-white/10 disabled:opacity-30',
-              isPhone && 'min-h-11',
-            )}
-          >
-            <ChevronLeft className="mr-0.5 h-4 w-4" />
-            Back
-          </Button>
-          <Button
-            onClick={handleNext}
-            className={cn(
-              'h-9 flex-1 rounded-xl bg-[#CC2D24] text-[11px] font-semibold hover:bg-[#CC2D24]/90',
-              isPhone && 'min-h-11',
-            )}
-          >
-            {currentStep === 13 ? 'Order' : 'Continue'}
-            <ChevronRight className="ml-0.5 h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-    );
-
-    return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div
-          ref={editorScrollRef}
-          className={cn(
-            'min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 md:p-4 lg:p-5',
-            isPhone && 'px-3.5 py-3',
-          )}
-        >
-          {isPhone ? (
-            <div className="mb-3 flex min-w-0 items-center justify-between gap-2 border-b border-[#171717] pb-2.5">
-              <div className="min-w-0 text-[8px] font-bold uppercase tracking-[0.2em] text-[#CC2D24]">
-                Step {phoneProcessStepCount}
-              </div>
-              <button
-                type="button"
-                onClick={() => phoneEditorPanelRef.current?.collapse()}
-                className="builder-focus flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/55 hover:bg-white/[0.06] hover:text-white"
-                aria-label="Close configuration panel"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          ) : null}
-          {showLeftCollapse && !isPhone ? (
-            <div className="mb-3 min-w-0 sm:mb-4">
-                <div className="mb-2 flex min-w-0 items-center justify-between gap-3">
-                <div className="min-w-0 text-[9px] font-bold uppercase tracking-[2px] text-[#CC2D24] md:text-[10px]">
-                  {stepTitleLabel}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => leftPanelRef.current?.collapse()}
-                  className={cn(
-                    'builder-focus flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/55 hover:bg-white/[0.06] hover:text-white md:h-9 md:w-9',
-                  )}
-                  aria-label="Close panel"
-                >
-                  <X className="h-4 w-4 md:h-[18px] md:w-[18px]" />
-                </button>
-              </div>
-              <h2 className="break-words font-['Plus_Jakarta_Sans',sans-serif] text-[15px] font-extrabold leading-tight tracking-[-0.5px] text-white sm:text-[16px] md:text-[17px] xl:text-[18px]">
-                {stepTitleLabel.toUpperCase()}
-              </h2>
-            </div>
-          ) : !isPhone ? (
-            <>
-              <div className="mb-1 text-[9px] font-bold uppercase tracking-[2px] text-[#CC2D24] md:text-[10px]">
-                {stepTitleLabel}
-              </div>
-              <h2 className="mb-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[16px] font-extrabold tracking-[-0.5px] text-white md:mb-2.5 md:text-[17px] xl:text-[18px]">
-                {stepTitleLabel.toUpperCase()}
-              </h2>
-            </>
-          ) : (
-            <div className="mb-3 min-w-0">
-              <h2 className="font-['Plus_Jakarta_Sans',sans-serif] text-[15px] font-extrabold leading-tight tracking-[-0.4px] text-white">
-                {stepTitleLabel.toUpperCase()}
-              </h2>
-            </div>
-          )}
-          {!(currentStep === 6 && state.garmentType === 'tshirt') && <p
-            className={cn(
-              'mb-4 text-[11px] leading-relaxed text-white/55 md:mb-5 md:text-[11px]',
-              isPhone && 'mb-3',
-            )}
-          >
-            {stepDescriptionLabel}
-          </p>}
-          {(state.importedGarment || importParam(searchParams)) && <ImportedGarmentEditor
-            value={state.importedGarment} step={currentStep} view={garmentView} selectedId={tshirtLayerSelectedId} onSelect={id => handleTshirtLayerSelect(id as GarmentLayerId | null)}
-            highlightedMeasurementId={highlightedMeasurementId} onHighlightMeasurement={setHighlightedMeasurementId}
-            colors={state.partColors}
-            onColor={(id, color, scope) => setState(previous => previous.importedGarment ? { ...previous, partColors: recolorImportedParts(previous.importedGarment, id, color, scope, previous.partColors) } : previous)}
-            onResetColors={() => setState(previous => ({ ...previous, partColors: {} }))}
-            onReplace={() => setState(previous => ({ ...previous, importedGarment: undefined, partColors: {}, fabricAssignments: undefined, tshirtLayerTransforms: {},
-              garmentWash: undefined, garmentDetails: [], garmentLabels: [], prints: [], labels: [], measurements: {},
-              customAssets: [], customAssetInstances: {}, tshirtHemStyles: undefined, tshirtStitching: undefined }))}
-            onChange={importedGarment => {
-              if (!state.importedGarment || !importedGarment.parts.some(part => part.view === garmentView)) {
-                setProjectName(importedGarment.processingMode === 'trace-only' ? 'Imported clean mockup' : `Imported ${importedGarment.manifest.garmentType}`); setShowFront(importedGarment.parts.some(part => part.view === 'front'));
-              }
-              setState(previous => ({ ...previous,
-                ...reconcileImportedRegionAssignments(previous.importedGarment, importedGarment, previous.partColors, previous.fabricAssignments),
-                garmentType: importedGarment.manifest.garmentType as BuilderState['garmentType'], importedGarment }));
-            }}/ >}
-          {state.importedGarment?.accepted && currentStep === 6 && <ImportedClosureControls garment={state.importedGarment} view={garmentView} colors={state.partColors} details={state.garmentDetails}
-            onChange={importedGarment => setState(previous => ({ ...previous, importedGarment }))}
-            onColor={(id, color) => setState(previous => previous.importedGarment ? { ...previous, partColors: recolorImportedParts(previous.importedGarment, id, color, 'part', previous.partColors) } : previous)}
-            onConvert={id => {
-              setTshirtLayerSelectedId(null); setDetailDraft(null);
-              setState(previous => {
-                const zip = previous.importedGarment && importedZipClosures(previous.importedGarment, garmentView).find(item => item.id === id);
-                return zip ? { ...previous, garmentDetails: convertImportedZip(zip, previous.garmentDetails ?? [], previous.partColors?.[id]) } : previous;
-              });
-            }}
-            onRestore={id => { setDetailDraft(null); setState(previous => ({ ...previous, garmentDetails: previous.garmentDetails?.filter(detail => detail.importedClosureId !== id || (detail.view ?? 'front') !== garmentView) })); }}/ >}
-          {fabricParts.some(part => part.id === tshirtLayerSelectedId) && currentStep >= 3 && currentStep <= 6 && <div className="mt-4 border-t border-white/10 pt-4">
-            <FabricControls parts={fabricParts} value={state.fabricAssignments} textureIntensity={state.fabricTextureIntensity}
-              onTextureIntensityChange={fabricTextureIntensity => setState(prev => ({ ...prev, fabricTextureIntensity }))}
-              garmentType={state.garmentType} technicalView={technicalView} onTechnicalViewChange={setTechnicalView} selectedPartId={tshirtLayerSelectedId}
-              onSelectPart={id => setTshirtLayerSelectedId(id as GarmentLayerId)}
-              onChange={fabricAssignments => setState(prev => ({ ...prev, fabricAssignments }))} />
-          </div>}
-          {renderStepContent()}
-          {currentStep >= 2 && currentStep <= 6 && (() => {
-            const part = fabricParts.find(part => part.id === tshirtLayerSelectedId);
-            if (!part) return null;
-            const group = materialGroupFor(part.id);
-            return <div className="mt-4 space-y-2 border-t border-white/10 pt-3" data-part-colour-controls>
-              <Label className="text-[11px] text-white/70">{part.label} colour</Label>
-              <select aria-label="Colour assignment scope" value={colourScope} onChange={event => setColourScope(event.target.value as typeof colourScope)} className="w-full rounded bg-[#171717] p-2 text-[11px] text-white">
-                <option value="part">This part only</option>
-                {group && <option value="group">Linked matching parts</option>}
-                <option value="category">{fabricCategoryForPart(part)} category default</option>
-              </select>
-              <StudioColorField value={renderPartColors[part.id] ?? primaryColor} mainColors={STUDIO_MAIN_COLORS} popularColors={STUDIO_POPULAR_COLORS}
-                onChange={colour => {
-                  if (colourScope === 'category') setState(previous => ({ ...previous, colourDefaults: {
-                    unlinkedGroups: previous.colourDefaults?.unlinkedGroups ?? [], ...previous.colourDefaults,
-                    categoryDefaults: { ...previous.colourDefaults?.categoryDefaults, [fabricCategoryForPart(part)]: colour },
-                  } }));
-                  else applyMaterialDrop(part.id, { kind: 'colour', colour }, colourScope === 'group');
-                }}
-                clearVisible={!!state.partColors?.[part.id]} clearLabel="Inherit default colour"
-                onClear={() => setState(previous => ({ ...previous, partColors: setPartColours(previous.partColors, [part.id]) }))} />
-              <button type="button" className="text-[10px] text-white/50 underline" onClick={() => setState(previous => ({ ...previous,
-                colors: [], partColors: {}, colourDefaults: undefined, neckTrimColor: undefined, sleeveTrimColor: undefined, cuffTrimColor: undefined, pocketTrimColor: undefined }))}>Reset garment colours</button>
-            </div>;
-          })()}
-          {isPhone ? editorNavFooter : null}
-        </div>
-        {!isPhone ? editorNavFooter : null}
-      </div>
-    );
-  };
-
-  const livePreviewBlock = (
-    <div
-      className={cn(
-        'flex min-h-0 flex-col bg-[#171717]',
-        previewSurfaceNeedsVisibleOverflow && 'overflow-visible',
-        isPhone ? 'h-full min-h-0 w-full min-w-0 flex-1' : 'h-full min-h-0 min-w-0 flex-1',
-      )}
-    >
-      <div
-        ref={previewShellRef}
-        className={cn(
-          'relative flex min-h-0 flex-1 flex-col',
-          isPhone && draggingDetail && 'touch-none',
-        )}
-        style={previewSurfaceStyle}
-      >
-        {pendingMaterialDrop && <div role="group" aria-label="Apply dropped material" className="absolute left-1/2 top-14 z-[350] flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-sky-400/40 bg-[#171717] p-3 text-[11px] text-white shadow-xl">
-          <span>{fabricParts.find(part => part.id === pendingMaterialDrop.partId)?.label}</span>
-          <button type="button" className="rounded bg-sky-600 px-2 py-1" onClick={() => applyMaterialDrop(pendingMaterialDrop.partId, pendingMaterialDrop.material, true)}>
-            {pendingMaterialDrop.ids.every(id => /sleeve/i.test(id)) ? 'Both sleeves' : 'All linked parts'}
-          </button>
-          <button type="button" className="rounded bg-white/10 px-2 py-1" onClick={() => applyMaterialDrop(pendingMaterialDrop.partId, pendingMaterialDrop.material, false)}>{fabricParts.find(part => part.id === pendingMaterialDrop.partId)?.label} only</button>
-          <button type="button" onClick={() => setPendingMaterialDrop(null)}>Cancel</button>
-        </div>}
-        {showGarmentLayerToolbar ? (
-          <div
-            className={cn(
-              'pointer-events-none absolute inset-x-0 z-[39] flex justify-center px-2',
-              isPhone ? 'top-1.5' : 'top-2 sm:top-3',
-            )}
-          >
-            <TshirtLayerToolbar
-              className="pointer-events-auto"
-              garmentType={garmentSvgType ?? undefined}
-              selectedLayerId={tshirtLayerSelectedId}
-              selectedAssetName={tshirtSelectedAssetName}
-              onClearSelection={() => setTshirtLayerSelectedId(null)}
-              onResetTransform={() => {
-                if (!tshirtLayerSelectedId) return;
-                const storageId = garmentTransformStorageId(tshirtLayerSelectedId);
-                if (activeCustomAssets(state, garmentSvgType ?? '', activeFit, garmentView).some(item => item.definition.category === 'collar' && item.definition.registration.layerId === storageId && collarEditGeometry(item.definition.svg))) {
-                  setState(prev => ({ ...prev, ...setCustomCollarEdits(prev, garmentSvgType ?? '', activeFit, garmentView, storageId) }));
-                  return;
-                }
-                if (activeCustomAssets(state, garmentSvgType ?? '', activeFit, garmentView).some(item => item.definition.registration.layerId === storageId)) {
-                  changeCustomAssetTransform(storageId);
-                  return;
-                }
-                setState((prev) => {
-                  const customAssetInstances = updateCustomAssetTransform(prev, garmentSvgType ?? '', activeFit, garmentView, storageId);
-                  if (customAssetInstances) return { ...prev, customAssetInstances };
-                  if (!prev.tshirtLayerTransforms?.[storageId]) return prev;
-                  const nextTransforms = { ...prev.tshirtLayerTransforms };
-                  delete nextTransforms[storageId];
-                  return {
-                    ...prev,
-                    tshirtLayerTransforms:
-                      Object.keys(nextTransforms).length > 0 ? nextTransforms : undefined,
-                  };
-                });
-              }}
-            />
-          </div>
-        ) : null}
-        {!isLabelEditor && currentStep !== 11 && <div
-          className={cn(
-            'pointer-events-none absolute z-[38] flex flex-col gap-1',
-            isPhone ? 'right-3 top-1.5' : 'right-2 top-2 sm:right-3 sm:top-3',
-          )}
-        >
-          <div data-builder-view-switch
-            className={cn(
-              'pointer-events-auto flex flex-col gap-1 rounded-xl border border-[#171717] bg-black/45 shadow-[0_6px_20px_rgba(0,0,0,0.35)] backdrop-blur-md',
-              isPhone ? 'p-1.5' : 'p-1',
-            )}
-          >
-            <button
-              type="button"
-              aria-pressed={showFront}
-              onClick={() => { setShowFront(true); setTshirtLayerSelectedId(null); setHighlightedMeasurementId(null); }}
-              disabled={Boolean(state.importedGarment && !state.importedGarment.parts.some(part => part.view === 'front'))}
-              title={state.importedGarment && !state.importedGarment.parts.some(part => part.view === 'front') ? 'Upload front reference' : 'Front'}
-              className={cn(
-                'builder-focus flex flex-col items-center justify-center rounded-lg font-bold uppercase leading-tight tracking-wide transition-colors',
-                isPhone
-                  ? 'min-h-[2.35rem] min-w-[3.1rem] px-2 py-1 text-[9px]'
-                  : 'min-h-[1.75rem] min-w-[2.6rem] px-1.5 py-0.5 text-[7px] sm:min-h-[2rem] sm:min-w-[2.85rem] sm:px-2 sm:py-1 sm:text-[8px]',
-                showFront
-                  ? 'bg-[#CC2D24] text-white'
-                  : 'text-white/60 hover:bg-white/10 hover:text-white',
-              )}
-            >
-              Front
-            </button>
-            <button
-              type="button"
-              aria-pressed={!showFront}
-              onClick={() => { setShowFront(false); setTshirtLayerSelectedId(null); setHighlightedMeasurementId(null); }}
-              disabled={Boolean(state.importedGarment && !state.importedGarment.parts.some(part => part.view === 'back'))}
-              title={state.importedGarment && !state.importedGarment.parts.some(part => part.view === 'back') ? 'Upload back reference' : 'Back'}
-              className={cn(
-                'builder-focus flex flex-col items-center justify-center rounded-lg font-bold uppercase leading-tight tracking-wide transition-colors',
-                isPhone
-                  ? 'min-h-[2.35rem] min-w-[3.1rem] px-2 py-1 text-[9px]'
-                  : 'min-h-[1.75rem] min-w-[2.6rem] px-1.5 py-0.5 text-[7px] sm:min-h-[2rem] sm:min-w-[2.85rem] sm:px-2 sm:py-1 sm:text-[8px]',
-                !showFront
-                  ? 'bg-[#CC2D24] text-white'
-                  : 'text-white/60 hover:bg-white/10 hover:text-white',
-              )}
-            >
-              Back
-            </button>
-            {state.importedGarment && !state.importedGarment.parts.some(part => part.view === 'back') && <span className="max-w-24 px-1 text-center text-[9px] text-amber-200">Upload back reference</span>}
-            {!showFront && state.importedGarment?.manifest.backView?.inference && <span role="status" title={state.importedGarment.manifest.backView.inference.notice} className="max-w-28 px-1 text-center text-[9px] text-amber-200">Estimated back · not observed</span>}
-          </div>
-        </div>}
-
-        <div
-          className={cn(
-            'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-            previewSurfaceNeedsVisibleOverflow && 'overflow-visible',
-          )}
-        >
-          <div
-            className={cn(
-              'relative flex h-full min-h-0 w-full flex-1 items-center justify-center',
-              !isLabelEditor && currentStep !== 11 && 'px-2 py-6 sm:px-4 sm:py-8',
-              !isLabelEditor && currentStep !== 11 && isPhone && 'px-1.5 py-5',
-              !isLabelEditor && currentStep !== 11 && (isPanningCanvas ? 'cursor-grabbing' : 'cursor-grab'),
-            )}
-            onPointerDown={(e) => {
-              const t = e.target as HTMLElement;
-              if (t.closest('[data-inline-toolbar]')) return;
-              if (currentStep === 6) {
-                if (t.closest('[data-detail-id], [data-opening-id]')) return;
-                selectGarmentDetail(null);
-                setDetailDraft(null);
-                setOpeningStage('final');
-              }
-              if (
-                t.closest('[data-tshirt-hit-target]') ||
-                t.closest('[data-tshirt-selection]')
-              ) {
-                return;
-              }
-              if (currentStep === 9) {
-                if (
-                  t.closest('[data-print-id]') ||
-                  t.closest('[data-surface-id]') ||
-                  t.closest('[data-handles]')
-                ) {
-                  return;
-                }
-                setState((prev) => ({ ...prev, printsLayerSelectedId: null }));
-              } else if (currentStep === 10) {
-                if (
-                  t.closest('[data-surface-id]') ||
-                  t.closest('[data-handles]') ||
-                  t.closest('[data-label-packaging-surface]')
-                ) {
-                  return;
-                }
-                setState((prev) => ({ ...prev, labelLayerSelectedId: null }));
-              } else if (currentStep === 11) {
-                if (
-                  t.closest('[data-surface-id]') ||
-                  t.closest('[data-handles]') ||
-                  t.closest('[data-label-packaging-surface]')
-                ) {
-                  return;
-                }
-                setState((prev) => ({ ...prev, packagingLayerSelectedId: null }));
-              } else if (isGarmentSvgFlow && isGarmentPreviewStep) {
-                setTshirtLayerSelectedId(null);
-              }
-              beginCanvasPanFromPointer(e);
-            }}
-          >
-          <div
-            ref={previewStageRef}
-            className="relative flex h-full w-full min-h-0 items-center justify-center"
-            style={{
-              width: `${legacyPreviewScale*100}%`,
-              height: `${legacyPreviewScale*100}%`,
-              flexShrink:0,
-              zoom:legacyPreviewScale,
-              transform: legacyPreviewScale===1&&previewPan.x===0&&previewPan.y===0?'none':`translate(${Math.round(previewPan.x/legacyPreviewScale)}px, ${Math.round(previewPan.y/legacyPreviewScale)}px)`,
-              transformOrigin: 'center center',
-              transition:
-                'none',
-            }}
-          >
-        <div className="relative flex h-full min-h-0 w-full max-w-full min-w-0 flex-col items-center justify-center">
-        {currentStep !== 1 &&
-        currentStep !== 9 &&
-        currentStep !== 10 &&
-        currentStep !== 11 &&
-        currentStep !== 12 ? (
-          <div
-            ref={detailPositionRootRef}
-            className="pointer-events-none absolute inset-0 z-[30] overflow-visible"
-          >
-            {showExtraDetails && visibleDetailKey && visibleDetailText.trim()
-              ? renderAnnotation(visibleDetailKey, visibleDetailText)
-              : null}
-          </div>
-        ) : null}
-        <div
-          className={cn(
-            'relative z-20 flex h-full min-h-0 w-full max-w-full min-w-0 flex-1 flex-col items-center justify-center',
-            !isLabelEditor && currentStep !== 11 && 'sm:py-1',
-            isPhone || isLabelEditor || currentStep === 11 ? 'py-0' : 'py-0.5',
-            previewSurfaceNeedsVisibleOverflow ? 'overflow-visible' : 'overflow-hidden',
-          )}
-        >
-          {importParam(searchParams) && !state.importedGarment ? <div aria-label="Awaiting garment source" /> : currentStep === 1 && !state.importedGarment ? (
-            <div
-              className={cn(
-                'flex h-full min-h-0 w-full flex-1 items-center justify-center overflow-hidden px-1',
-                isPhone && 'px-0',
-              )}
-            >
-              <MeasurementPreview showGuides={redesignSection==='Fit & Measurements'&&showMeasurementGuides}
-                garmentType={garmentSvgType ?? state.garmentType}
-                color={primaryColor}
-                selection={garmentSelection}
-                fit={activeFit}
-                partColors={renderPartColors}
-                tshirtHemStyles={state.tshirtHemStyles}
-                neckFinish={state.neckFinish}
-                tshirtStitching={state.tshirtStitching}
-                stitchingColor={state.stitchingColor}
-                garmentDetails={state.garmentDetails}
-                detailView={showFront ? 'front' : 'back'}
-                highlightedMeasurementId={highlightedMeasurementId}
-                prints={state.prints}
-                measurementUnit={state.measurementUnit}
-                selectedAssetId={selectedMeasurementAssetId}
-                onAssetSelect={setSelectedMeasurementAssetId}
-                onAssetMeasurementsChange={setAssetMeasurementSnapshot}
-                sharedGarmentProps={{ fabricAssignments:state.fabricAssignments,fabricTextureIntensity:state.fabricTextureIntensity,technicalView, ...(redesignSection==='Materials & Colour'?{showSelectionHint:false,materialHighlightIds:tshirtLayerSelectedId&&materialGroupFor(tshirtLayerSelectedId)?.group&&!state.fabricAssignments?.unlinkedGroups?.includes(materialGroupFor(tshirtLayerSelectedId)!.group!)?materialGroupFor(tshirtLayerSelectedId)!.partIds:[],selectedLayerId:tshirtLayerSelectedId,onSelectedLayerChange:(id:string|null)=>{if(id&&!fabricParts.some(p=>p.id===id))return;if(id)pickMaterialPart();setTshirtLayerSelectedId(id as GarmentLayerId|null)},onMaterialDrop:(id:string,material:MaterialDrop)=>{const group=materialGroupFor(id);const unlinked=material.kind==='fabric'?state.fabricAssignments?.unlinkedGroups:state.colourDefaults?.unlinkedGroups;applyMaterialDrop(id,material,Boolean(group?.group&&!unlinked?.includes(group.group)));setTshirtLayerSelectedId(id as GarmentLayerId)}}:{}), customAssetState: state, garmentWash: state.garmentWash??garmentWash, showWash, layerTransforms: state.tshirtLayerTransforms,
-                  garmentLabels: state.garmentLabels, labelReferenceWidthMm: Number(state.measurements.chestWidth?.m) * 10 || undefined,
-                  customCollar: state.customCollar, customCollars: state.customCollars,
-                  neckTrimColor: state.neckTrimColor, sleeveTrimColor: state.sleeveTrimColor,
-                  cuffTrimColor: state.cuffTrimColor, pocketTrimColor: state.pocketTrimColor }}
-              />
-            </div>
-          ) : currentStep === 9 ? (
-            <div
-              className={cn(
-                'relative flex h-full min-h-0 w-full min-w-0 flex-1 items-center justify-center overflow-visible px-1',
-                isPhone && 'px-0',
-              )}
-            >
-              <PrintsDesignPreview
-                className="h-full max-h-full w-full max-w-full"
-                key={garmentView}
-                elements={visiblePrints}
-                onChange={(prints) => setState((prev) => ({ ...prev, prints: replaceViewDecorations(prev.prints, garmentView, prints) }))}
-                selectedLayerId={state.printsLayerSelectedId}
-                onSelectedLayerIdChange={(id) =>
-                  setState((prev) => ({ ...prev, printsLayerSelectedId: id }))
-                }
-                liveCanvasScale={previewZoom / 100}
-                phoneConfigSheetCollapsed={isPhone && phoneEditorCollapsed}
-                editable
-                garmentBackdrop={
-                  isGarmentSvgFlow && garmentSvgType ? (
-                    <TshirtSvgPreview
-                      constructionPanels={state.garmentPanels}
-                      fabricAssignments={state.fabricAssignments}
-                      fabricTextureIntensity={state.fabricTextureIntensity}
-                      garmentWash={state.garmentWash}
-                      garmentLabels={state.garmentLabels}
-                      labelReferenceWidthMm={Number(state.measurements.chestWidth?.m) * 10 || undefined}
-                      showWash={showWash}
-                      garmentType={garmentSvgType}
-                      color={primaryColor}
-                      selection={garmentSelection}
-                      fit={activeFit}
-                      neckTrimColor={state.neckTrimColor}
-                      sleeveTrimColor={state.sleeveTrimColor}
-                      cuffTrimColor={state.cuffTrimColor}
-                      pocketTrimColor={state.pocketTrimColor}
-                      stitchingColor={state.stitchingColor}
-                      partColors={renderPartColors}
-                      tshirtHemStyles={state.tshirtHemStyles}
-                      neckFinish={state.neckFinish}
-                      tshirtStitching={state.tshirtStitching}
-                      garmentDetails={state.garmentDetails}
-                      detailView={showFront ? 'front' : 'back'}
-                      customCollar={state.customCollar}
-                      customAssetState={state}
-                      customCollars={state.customCollars}
-                      layerTransforms={state.tshirtLayerTransforms}
-                      className="h-full w-full min-h-0"
-                    />
-                  ) : (
-                    <BuilderGarmentPreview
-                      partColors={renderPartColors} technicalView={technicalView} selectedPartId={tshirtLayerSelectedId}
-                  onSelectPart={id => handleTshirtLayerSelect(id as GarmentLayerId)} onMaterialDrop={receiveMaterialDrop}
-                  fabricAssignments={state.fabricAssignments}
-                  fabricTextureIntensity={state.fabricTextureIntensity}
-                      garmentType={state.garmentType}
-                      color={primaryColor}
-                      neckType={state.neckType}
-                      sleeveType={state.sleeveType}
-                      sleeveLength={state.sleeveLength}
-                      hemType={state.hemType}
-                      cuffType={state.cuffType}
-                      pocketType={state.pocketType}
-                      zipType={state.zipType}
-                      fadingType={state.fadingType}
-                      stitchingType={state.stitchingType}
-                      stitchingColor={state.stitchingColor}
-                      neckTrimColor={state.neckTrimColor}
-                      sleeveTrimColor={state.sleeveTrimColor}
-                      pocketTrimColor={state.pocketTrimColor}
-                      className="h-full w-full"
-                    />
-                  )
-                }
-              />
-            </div>
-          ) : currentStep === 10 && (state.importedGarment || garmentSvgType === 'tshirt') && !legacyLabelEditing ? (
-            <GarmentLabelsPreview labels={state.garmentLabels ?? []} selectedId={garmentLabelSelectedId} onSelect={setGarmentLabelSelectedId}
-              tagView={garmentLabelTagView} onTagViewChange={setGarmentLabelTagView}
-              animateEntry={currentStepRef.current === 9}
-              onChange={garmentLabels => setState(prev => ({ ...prev, garmentLabels }))}
-              garmentProps={{ savedPanelling:{seams:panellingSeams,mirror:panellingMirror,boundaries:panellingBoundaries},semanticPanels:panellingPanels,garmentType: garmentSvgType, color: primaryColor, selection: garmentSelection, fit: activeFit, fabricAssignments: state.fabricAssignments, fabricTextureIntensity: state.fabricTextureIntensity,
-                garmentWash: state.garmentWash, showWash, detailView: showFront ? 'front' : 'back',
-                neckTrimColor: state.neckTrimColor, sleeveTrimColor: state.sleeveTrimColor, cuffTrimColor: state.cuffTrimColor,
-                pocketTrimColor: state.pocketTrimColor, stitchingColor: state.stitchingColor, partColors: state.partColors,
-                tshirtHemStyles: state.tshirtHemStyles, neckFinish: state.neckFinish, tshirtStitching: state.tshirtStitching, garmentDetails: state.garmentDetails,
-                customAssetState: state, customCollar: state.customCollar, customCollars: state.customCollars, layerTransforms: state.tshirtLayerTransforms,
-                labelReferenceWidthMm: Number(state.measurements.chestWidth?.m) * 10 || undefined, className: 'h-full w-full min-h-0' }} />
-          ) : currentStep === 10 ? (
-            <div
-              className={cn(
-                'flex max-h-full w-full min-w-0 max-w-full flex-1 cursor-default items-center justify-center overflow-visible px-1',
-                isPhone && phoneFrameClass,
-              )}
-            >
-              <LabelPreview
-                color={state.labelColor ?? '#FFFFFF'}
-                elements={state.labels}
-                onElementsChange={(labels) => setState((prev) => ({ ...prev, labels }))}
-                selectedId={state.labelLayerSelectedId}
-                onSelectedIdChange={(id) =>
-                  setState((prev) => ({ ...prev, labelLayerSelectedId: id }))
-                }
-                liveCanvasScale={previewZoom / 100}
-                phoneConfigSheetCollapsed={isPhone && phoneEditorCollapsed}
-              />
-            </div>
-          ) : currentStep === 11 ? (
-            <div
-              className={cn(
-                'flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 cursor-default items-center justify-center',
-              )}
-            >
-              <PackagingDesignerPreview garmentPreview={garmentSvgType||state.importedGarment?(reverse)=><TshirtSvgPreview garmentType={garmentSvgType??'tshirt'} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView={reverse?'back':'front'} fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} neckTrimColor={state.neckTrimColor} sleeveTrimColor={state.sleeveTrimColor} cuffTrimColor={state.cuffTrimColor} pocketTrimColor={state.pocketTrimColor} stitchingColor={state.stitchingColor} partColors={state.partColors} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} garmentDetails={state.garmentDetails} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} garmentLabels={state.garmentLabels} className="h-full w-full min-h-0"/>:undefined} design={packagingDesign} garmentColor={primaryColor} garmentType={garmentSvgType ?? 'garment'}
-                onChange={design => changePackaging({ ...packagingValue, designs: { ...packagingValue.designs, [packagingValue.active]: design } })}
-                selectedId={state.packagingLayerSelectedId} onSelect={id => setState(prev => ({ ...prev, packagingLayerSelectedId: id }))}
-                limited={packagingBoundary} onBoundary={setPackagingBoundary} />
-            </div>
-          ) : (
-            <div
-              className={cn(
-                'relative flex h-full min-h-0 w-full flex-1 items-center justify-center px-1',
-                draggingDetail || isGarmentSvgFlow ? 'overflow-visible' : 'overflow-hidden',
-                isPhone && 'px-0',
-              )}
-            >
-              <div className="pointer-events-none absolute inset-0 bg-gradient-radial from-white/5 to-transparent blur-3xl" />
-              {isGarmentSvgFlow && garmentSvgType ? (
-                <TshirtSvgPreview
-                  constructionPanels={state.garmentPanels}
-                  semanticPanels={panellingPanels}
-                  renderPanellingOverlay={currentStep === 14 && garmentSvgType === 'tshirt' && !state.importedGarment ? geometryMarkup => (
-                    <Suspense fallback={null}>
-                      <LazyPanellingCanvas key={garmentView+':'+panellingFit} className="builder-panelling-canvas absolute inset-0 h-full w-full z-[180]"
-                        ref={panellingCanvasRef} surfaceAware overlayOnly garmentMarkup={geometryMarkup} seamColour={constructionColor(renderPartColors.base ?? primaryColor)}
-                        parentSurfaceId="base" parentLabel="Garment" parentFill={renderPartColors.base ?? primaryColor}
-                        boundaries={panellingBoundaries} symmetryAxis={1024} seams={panellingSeams} panels={panellingPanels}
-                        mirror={mirrorNewSeam} legacyMirror={panellingMirror} tool={panellingTool === 'pen' ? 'pen' : 'select'} selectedPanelId={selectedPanelId}
-                        onSeamsChange={updatePanellingSeams} onPanelSelect={setSelectedPanelId} onBoundariesChange={updatePanellingBoundaries}
-                        onDrawingStateChange={active => setPanellingDraftPointCount(active ? 1 : 0)} onSelectionChange={() => {}} />
-                    </Suspense>
-                  ) : undefined}
-                  panellingEditor={currentStep === 14 ? undefined : panellingEditor}
-                  fabricAssignments={state.fabricAssignments}
-                  fabricTextureIntensity={state.fabricTextureIntensity}
-                  garmentWash={garmentWash}
-                  renderMeasurementsDeps={[currentStep === 1, state.importedGarment, garmentView, highlightedMeasurementId]}
-                  renderMeasurements={currentStep === 1 && state.importedGarment ? () => <ImportedMeasurementOverlay value={state.importedGarment!} view={garmentView} highlightedId={highlightedMeasurementId} onHighlight={id=>setHighlightedMeasurementId(id)} onChange={importedGarment=>setState(prev=>({...prev,importedGarment}))}/> : undefined}
-                  garmentLabels={state.garmentLabels}
-                  labelReferenceWidthMm={Number(state.measurements.chestWidth?.m) * 10 || undefined}
-                  showWash={showWash}
-                  washTool={currentStep === 7 ? washTool : undefined}
-                  stitchEditor={currentStep === 8 && garmentSvgType === 'tshirt' ? stitchEditor : undefined}
-                  hemEditor={currentStep === 5 ? hemEditor : undefined}
-                  onWashToolChange={setWashTool}
-                  onWashChange={changeWash}
-                  garmentType={garmentSvgType}
-                  color={primaryColor}
-                  selection={garmentSelection}
-                  fit={activeFit}
-                  neckTrimColor={state.neckTrimColor}
-                  sleeveTrimColor={state.sleeveTrimColor}
-                  cuffTrimColor={state.cuffTrimColor}
-                  pocketTrimColor={state.pocketTrimColor}
-                  stitchingColor={state.stitchingColor}
-                  partColors={renderPartColors}
-                  tshirtHemStyles={state.tshirtHemStyles}
-                  neckFinish={state.neckFinish}
-                  tshirtStitching={state.tshirtStitching}
-                  garmentDetails={state.garmentDetails}
-                  detailView={showFront ? 'front' : 'back'}
-                  selectedDetailId={currentStep === 6 ? selectedGarmentDetailId : null}
-                  onDetailBoundsChange={setGarmentDetailBounds}
-                  onBuiltinDetailsChange={updateBuiltinDetails}
-                  detailEditor={currentStep === 6 ? detailEditor : undefined}
-                  onDetailSelect={selectGarmentDetail}
-                  onDetailsChange={currentStep === 6 ? garmentDetails => setState(prev => ({ ...prev, garmentDetails })) : undefined}
-                  customCollar={state.customCollar}
-                  customAssetState={state}
-                  customCollars={state.customCollars}
-                  layerTransforms={state.tshirtLayerTransforms}
-                  onCustomAssetTransformChange={changeCustomAssetTransform}
-                  onCustomCollarEditsChange={(id, edits) => setState(prev => ({ ...prev, ...setCustomCollarEdits(prev, garmentSvgType, activeFit, garmentView, id, edits) }))}
-                  onCustomAssetCanvasSizeChange={setCustomAssetCanvasSize}
-                  onRegistrationLayersChange={registerGarmentLayers}
-                  onLayerTransformChange={(id, transform) => setState(prev => {
-                    const customAssetInstances = updateCustomAssetTransform(prev, garmentSvgType, activeFit, garmentView, id, transform);
-                    return customAssetInstances ? { ...prev, customAssetInstances }
-                      : { ...prev, tshirtLayerTransforms: { ...prev.tshirtLayerTransforms, [id]: transform } };
-                  })}
-                  selectedLayerId={tshirtLayerSelectedId}
-                  selectionContext={`${currentStep}:${technicalView}:${activeFit}:${garmentView}`}
-                  onSelectedLayerChange={handleTshirtLayerSelect}
-                  technicalView={technicalView}
-                  onMaterialDrop={receiveMaterialDrop}
-                  liveCanvasScale={previewZoom / 100}
-                  className="h-full w-full min-h-0"
-                />
-              ) : (
-                <BuilderGarmentPreview
-                  partColors={renderPartColors} technicalView={technicalView} selectedPartId={tshirtLayerSelectedId}
-                  onSelectPart={id => handleTshirtLayerSelect(id as GarmentLayerId)} onMaterialDrop={receiveMaterialDrop}
-                  fabricAssignments={state.fabricAssignments}
-                  fabricTextureIntensity={state.fabricTextureIntensity}
-                  garmentType={state.garmentType}
-                  color={primaryColor}
-                  neckType={state.neckType}
-                  sleeveType={state.sleeveType}
-                  sleeveLength={state.sleeveLength}
-                  hemType={state.hemType}
-                  cuffType={state.cuffType}
-                  pocketType={state.pocketType}
-                  zipType={state.zipType}
-                  fadingType={state.fadingType}
-                  stitchingType={state.stitchingType}
-                  stitchingColor={state.stitchingColor}
-                  neckTrimColor={state.neckTrimColor}
-                  sleeveTrimColor={state.sleeveTrimColor}
-                  pocketTrimColor={state.pocketTrimColor}
-                  className={cn(
-                    'mx-auto h-auto w-full max-w-full',
-                    isPhone
-                      ? phoneEditorCollapsed
-                        ? 'max-h-[min(50dvh,420px)] max-w-[min(100%,92vw,360px)]'
-                        : 'max-h-[min(42dvh,340px)] max-w-[min(100%,88vw,300px)]'
-                      : PREVIEW_STAGE_CLASS,
-                  )}
-                />
-              )}
-            </div>
-          )}
-        </div>
-          </div>
-          </div>
-          </div>
-        </div>
-
-        {!isPhone && !isLabelEditor && currentStep !== 11 ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[36] flex flex-wrap items-end justify-between gap-1.5 px-1.5 pb-1.5 sm:gap-2 sm:px-3 sm:pb-3">
-            <div className="pointer-events-auto flex items-center gap-1 rounded-2xl border border-[#171717] bg-black/55 px-1.5 py-1 shadow-[0_8px_28px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:gap-2 sm:px-2.5 sm:py-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Zoom out"
-                className="h-7 w-7 shrink-0 p-0 !text-white/80 hover:bg-white/10 hover:!text-white sm:h-8 sm:w-8"
-                onClick={() => setPreviewZoom((z) => Math.max(PREVIEW_ZOOM_MIN, z - 10))}
-              >
-                <Minus className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-              </Button>
-              <input
-                aria-label="Canvas zoom"
-                className="h-1 w-[3rem] cursor-pointer accent-[#CC2D24] sm:w-[5.5rem]"
-                type="range"
-                min={PREVIEW_ZOOM_MIN}
-                max={previewZoomMax}
-                step={1}
-                value={Math.min(previewZoom, previewZoomMax)}
-                onChange={(e) => setPreviewZoom(Number(e.target.value))}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Zoom in"
-                className="h-7 w-7 shrink-0 p-0 !text-white/80 hover:bg-white/10 hover:!text-white sm:h-8 sm:w-8"
-                onClick={() => setPreviewZoom((z) => Math.min(previewZoomMax, z + 10))}
-              >
-                <Plus className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-              </Button>
-              <span
-                className="min-w-0 min-w-[2.5rem] cursor-pointer text-center text-[10px] font-semibold tabular-nums text-white/75 sm:min-w-[2.75rem] sm:text-[11px]"
-                title="Reset zoom & position"
-                onClick={() => {
-                  setPreviewZoom(PREVIEW_ZOOM_DEFAULT);
-                  setPreviewPan({ x: 0, y: 0 });
-                }}
-              >
-                {Math.min(previewZoom, previewZoomMax)}%
-              </span>
-              <span className="hidden max-w-[7rem] border-l border-[#171717] pl-2 text-[8px] leading-tight text-white/35 lg:inline">
-                Drag empty · Ctrl+scroll
-              </span>
-            </div>
-            <div data-builder-completion className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-[#171717] bg-black/55 px-2 py-1 shadow-[0_8px_28px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:gap-2.5 sm:px-3 sm:py-2">
-              <CircularProgress value={progress} compact />
-              <div>
-                <div className="text-[11px] font-bold tabular-nums text-white sm:text-xs">
-                  {Math.round(progress)}%
-                </div>
-                <div className="hidden text-[7px] font-semibold uppercase tracking-wider text-white/35 sm:block sm:text-[8px]">
-                  Complete
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {draggingDetail && currentStep < 9 ? (
-          <div
-            className={cn(
-              'pointer-events-none absolute inset-x-0 z-[55] flex justify-center px-2',
-              isPhone ? 'bottom-8' : 'bottom-16 sm:bottom-20',
-            )}
-          >
-            <div
-              ref={deleteZoneRef}
-              className={cn(
-                'builder-delete-zone pointer-events-auto flex min-w-[160px] items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-2 shadow-[0_16px_40px_rgba(0,0,0,0.28)] transition-all duration-200 max-md:min-w-[128px] max-md:gap-1.5 max-md:rounded-xl max-md:px-2.5 max-md:py-1.5 max-md:shadow-[0_8px_24px_rgba(0,0,0,0.25)] motion-reduce:transition-none motion-reduce:transform-none',
-                isOverDeleteZone
-                  ? 'scale-105 border-[#FF3B30] bg-[#FF3B30]/15 text-white max-md:scale-100'
-                  : 'border-white/20 bg-black/50 text-white/70',
-              )}
-            >
-              <Trash2
-                className={cn(
-                  'h-4 w-4 max-md:h-3 max-md:w-3',
-                  isOverDeleteZone && 'animate-pulse',
-                )}
-              />
-              <span className="text-[10px] font-semibold uppercase tracking-[0.18em] max-md:text-[8px] max-md:tracking-[0.14em]">
-                {isOverDeleteZone ? 'Release to delete' : 'Drag here'}
-              </span>
-            </div>
-          </div>
-        ) : null}
-
-        {isPhone && phoneEditorCollapsed ? (
-          <div className="pointer-events-auto absolute inset-x-0 bottom-12 z-[37] flex justify-center px-4">
-            <Button
-              type="button"
-              onClick={() => phoneEditorPanelRef.current?.expand()}
-              className="h-9 min-h-9 rounded-full border border-[#262626] bg-[#171717]/95 px-5 text-[11px] font-semibold text-white shadow-[0_8px_28px_rgba(0,0,0,0.4)] backdrop-blur-md"
-            >
-              Edit step
-            </Button>
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-
   const builderDialogs=<>
     {coverJob ? <Suspense fallback={null}><LazyBuilderCover job={coverJob} editing={state} /></Suspense> : null}
-      {showDownloadModal && (state.designMode?<DesignTechPackExportDialog state={state} name={projectName} onClose={()=>setShowDownloadModal(false)}/>:redesignEnabled?<TechPackExportDialog
+      {showDownloadModal && (state.designMode?<DesignTechPackExportDialog state={state} name={projectName} onClose={()=>setShowDownloadModal(false)}/>:<TechPackExportDialog
           source={{state,projectName,garmentLabel:baselineTank?'Tank top':baselineSweatpants?'Trousers':({tshirt:'T-shirt',hoodie:'Hoodie',trousers:'Trousers',sweatshirt:'Sweatshirt'} as Record<string,string>)[state.garmentType]??state.garmentType,
             fitLabel:String(baselineHoodie?garmentSelection.hoodieFit??'boxy':activeFit||state.fit||'regular'),
             parts:fabricParts.map(part=>({id:part.id,label:part.label,role:part.role,interior:part.interior,fabric:resolvePartFabric(state.fabricAssignments,part,fabricParts),colour:renderPartColors[part.id]})),
@@ -5232,234 +3266,14 @@ function BuilderContent() {
           realViewPhotos={loadRealViewPhotos}
           latestRealViewPhotos={latestRealViewPhotos}
           measurementGuide={captureMeasurementGuide}
-        />:<DownloadTechPackModal
-          appearance={redesignEnabled?'light':undefined}
-          onClose={() => setShowDownloadModal(false)}
-          onArtworkExport={async()=>{const {downloadProductionArtwork}=await import('../lib/downloadProductionArtwork');await downloadProductionArtwork(artworkForReview,projectName,artworkTools.unitsPerCm);}}
-          availableColors={state.colors}
-          measurementUnit={state.measurementUnit}
         />
       )}
 
-      {showReviewDrawer ? (redesignEnabled?<BuilderReview name={projectName} fit={activeFit||state.fit||'Regular'} progress={progress} preview={<ProjectGarmentPreview garmentType={state.garmentType} state={state} view={showFront?'front':'back'} fill={false} className="h-full w-full"/>} groups={reviewGroups} onClose={()=>setShowReviewDrawer(false)} onExport={()=>{setShowReviewDrawer(false);setShowDownloadModal(true)}}/>:
-        <div className={cn('fixed inset-0 flex justify-end', isPhone ? 'z-[300]' : 'z-[70]')}>
-          <button
-            type="button"
-            aria-label="Close review"
-            className="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
-            onClick={() => setShowReviewDrawer(false)}
-          />
-          <aside
-            role="dialog"
-            aria-label="Tech pack review"
-            className="relative z-10 flex h-full w-full max-w-[min(420px,94vw)] flex-col border-l border-[#171717] bg-[#171717] shadow-[0_-8px_60px_rgba(0,0,0,0.55)] animate-in slide-in-from-right duration-200"
-          >
-            {isPhone ? (
-              <div className="flex shrink-0 border-b border-[#171717] bg-black/40 px-2 py-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-11 min-h-11 shrink-0 gap-1.5 rounded-xl px-3 !text-white hover:bg-white/10"
-                  onClick={() => setShowReviewDrawer(false)}
-                >
-                  <ChevronLeft className="h-5 w-5" strokeWidth={2.2} />
-                  <span className="text-[13px] font-semibold">Back</span>
-                </Button>
-              </div>
-            ) : null}
-            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.07] px-4 pb-3.5 pt-3.5 sm:px-5 sm:pt-4 sm:pb-4">
-              <div className="min-w-0">
-                <div className="mb-1 text-[10px] uppercase tracking-wider text-white/40">
-                  Specification
-                </div>
-                <h3 className="text-balance text-[16px] font-bold leading-snug text-white">
-                  Review tech pack
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowReviewDrawer(false)}
-                aria-label="Close"
-                className="builder-focus flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/60 hover:bg-white/[0.06] hover:text-white md:h-9 md:w-9"
-              >
-                <X className="h-4 w-4 md:h-[18px] md:w-[18px]" />
-              </button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
-              {renderSummaryBody()}
-            </div>
-          </aside>
-        </div>
+      {showReviewDrawer ? (<BuilderReview name={projectName} fit={activeFit||state.fit||'Regular'} progress={progress} preview={<ProjectGarmentPreview garmentType={state.garmentType} state={state} view={showFront?'front':'back'} fill={false} className="h-full w-full"/>} groups={reviewGroups} onClose={()=>setShowReviewDrawer(false)} onExport={()=>{setShowReviewDrawer(false);setShowDownloadModal(true)}}/>
       ) : null}
 
-      {showVersionHistory ? (redesignEnabled ? <BuilderVersionHistory versions={versions} onClose={()=>setShowVersionHistory(false)} onSave={saveManualVersion} onRestore={restoreVersion} onRemove={removeVersion} formatDate={formatVersionDate} renderThumbnail={version=><VersionThumbnail state={version?.state??state} currentStep={version?.currentStep??currentStep} showFront={version?.showFront??showFront} light/>}/> : (
-        <div
-          className={cn(
-            'fixed inset-0 flex justify-end',
-            isPhone ? 'z-[320]' : 'z-[70]',
-          )}
-        >
-          <button
-            type="button"
-            aria-label="Close version history"
-            className="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
-            onClick={() => setShowVersionHistory(false)}
-          />
-          <aside
-            role="dialog"
-            aria-label="Version history"
-            className="relative z-10 flex h-full w-full max-w-[min(440px,96vw)] flex-col border-l border-[#171717] bg-[#171717] shadow-[0_-8px_60px_rgba(0,0,0,0.55)] animate-in slide-in-from-right duration-200"
-          >
-            {isPhone ? (
-              <div className="flex shrink-0 border-b border-[#171717] bg-black/40 px-2 py-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-11 min-h-11 shrink-0 gap-1.5 rounded-xl px-3 !text-white hover:bg-white/10"
-                  onClick={() => setShowVersionHistory(false)}
-                >
-                  <ChevronLeft className="h-5 w-5" strokeWidth={2.2} />
-                  <span className="text-[13px] font-semibold">Back</span>
-                </Button>
-              </div>
-            ) : null}
-            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.07] px-4 pb-3.5 pt-3.5 sm:px-5 sm:pt-4 sm:pb-4">
-              <div className="min-w-0">
-                <div className="mb-1 text-[10px] uppercase tracking-wider text-white/40">
-                  Timeline
-                </div>
-                <h3 className="text-balance text-[17px] font-bold leading-snug text-white">
-                  Version history
-                </h3>
-                <div className="mt-0.5 text-[11px] text-white/50">
-                  {versions.length === 0
-                    ? 'No versions yet — save one to start the timeline.'
-                    : `${versions.length + 1} version${versions.length + 1 === 1 ? '' : 's'}`}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowVersionHistory(false)}
-                aria-label="Close"
-                className="builder-focus flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/60 hover:bg-white/[0.06] hover:text-white md:h-9 md:w-9"
-              >
-                <X className="h-4 w-4 md:h-[18px] md:w-[18px]" />
-              </button>
-            </div>
-
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.05] bg-black/30 px-4 py-2.5 sm:px-5">
-              <div className="text-[10px] leading-snug text-white/45">
-                Auto-saves every few minutes
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-10 min-h-10 shrink-0 border-[#262626] bg-white/[0.04] px-3.5 text-[11px] font-semibold uppercase tracking-wider !text-white hover:!bg-white/[0.1] sm:h-9 sm:min-h-9 sm:px-3 sm:text-[10px]"
-                onClick={saveManualVersion}
-              >
-                <Save className="mr-2 h-4 w-4 sm:mr-1.5 sm:h-3 sm:w-3" />
-                Save version
-              </Button>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
-              <ol className="flex flex-col gap-2.5">
-                {/* Current (live) version — always pinned at top */}
-                <li className="relative overflow-hidden rounded-xl border border-[#FF3B30]/55 bg-[#FF3B30]/[0.06] p-2.5 ring-1 ring-[#FF3B30]/25">
-                  <div className="flex items-stretch gap-3">
-                    <div className="h-[88px] w-[88px] shrink-0 overflow-hidden rounded-lg border border-[#262626] bg-[#171717]">
-                      <VersionThumbnail
-                        state={state}
-                        currentStep={currentStep}
-                        showFront={showFront}
-                      />
-                    </div>
-                    <div className="flex min-w-0 flex-1 flex-col justify-center">
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded-full bg-[#FF3B30]/25 px-2 py-[2px] text-[9px] font-bold uppercase tracking-wider text-[#FF8C85]">
-                          Current
-                        </span>
-                      </div>
-                      <div className="mt-1 text-[12px] font-semibold text-white">
-                        {formatVersionDate(Date.now())}
-                      </div>
-                      <div className="mt-0.5 text-[10.5px] text-white/55">
-                        Live — all unsaved changes
-                      </div>
-                    </div>
-                  </div>
-                </li>
-
-                {versions.length === 0 ? (
-                  <li className="mx-auto my-6 max-w-[260px] rounded-lg border border-dashed border-[#171717] px-3 py-6 text-center text-[11px] leading-relaxed text-white/45">
-                    Your saves land here. We also snapshot automatically as you edit.
-                  </li>
-                ) : (
-                  versions.map((v, idx) => (
-                    <li
-                      key={v.id}
-                      className="group relative overflow-hidden rounded-xl border border-[#171717] bg-black/30 p-2.5 transition hover:border-white/22 hover:bg-white/[0.04]"
-                    >
-                      <div className="flex items-stretch gap-3">
-                        <div className="h-[88px] w-[88px] shrink-0 overflow-hidden rounded-lg border border-[#171717] bg-[#171717]">
-                          <VersionThumbnail
-                            state={v.state}
-                            currentStep={v.currentStep}
-                            showFront={v.showFront}
-                          />
-                        </div>
-                        <div className="flex min-w-0 flex-1 flex-col">
-                          <div className="flex items-center gap-1.5">
-                            {idx === 0 ? (
-                              <span className="rounded-full bg-white/10 px-1.5 py-[1px] text-[8.5px] font-bold uppercase tracking-wider text-white/75">
-                                Latest
-                              </span>
-                            ) : null}
-                            <span className="rounded-full bg-white/[0.04] px-1.5 py-[1px] text-[8.5px] font-bold uppercase tracking-wider text-white/55">
-                              {v.manual ? 'Saved' : 'Auto'}
-                            </span>
-                          </div>
-                          <div className="mt-1 text-[12px] font-semibold text-white">
-                            {formatVersionDate(v.createdAt)}
-                          </div>
-                          <div className="mt-0.5 truncate text-[10.5px] text-white/55">
-                            {v.summary}
-                          </div>
-                          <div className="mt-auto flex items-center gap-2 pt-1.5 opacity-90 transition group-hover:opacity-100">
-                            <button
-                              type="button"
-                              onClick={() => restoreVersion(v.id)}
-                              className="builder-focus press-feedback flex min-h-10 items-center gap-1.5 rounded-lg border border-[#262626] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-white hover:bg-white/[0.1] sm:h-8 sm:min-h-0 sm:gap-1 sm:rounded-md sm:px-2 sm:py-1 sm:text-[10px]"
-                              title="Restore this version"
-                            >
-                              <RotateCcw className="h-4 w-4 sm:h-3 sm:w-3" strokeWidth={2.25} />
-                              Restore
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeVersion(v.id)}
-                              aria-label="Delete version"
-                              title="Delete"
-                              className="builder-focus flex min-h-10 min-w-10 items-center justify-center rounded-lg text-white/40 hover:bg-white/[0.06] hover:text-[#FF3B30] sm:h-8 sm:min-h-0 sm:min-w-0 sm:w-8 sm:rounded-md"
-                            >
-                              <Trash2 className="h-4 w-4 sm:h-3 sm:w-3" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </li>
-                  ))
-                )}
-              </ol>
-            </div>
-          </aside>
-        </div>
-      )) : null}
+      {showVersionHistory ? (<BuilderVersionHistory versions={versions} onClose={()=>setShowVersionHistory(false)} onSave={saveManualVersion} onRestore={restoreVersion} onRemove={removeVersion} formatDate={formatVersionDate} renderThumbnail={version=><VersionThumbnail state={version?.state??state} currentStep={version?.currentStep??currentStep} showFront={version?.showFront??showFront} light/>}/>) : null}
   </>;
-  if(redesignEnabled){
-    const legacySearch=new URLSearchParams(searchParams);legacySearch.delete('builder');
-    const legacyUrl=location.pathname+(legacySearch.toString()?'?'+legacySearch.toString():'');
     const title=measurementTool==='Core measurements'?'Fit & Measurements':measurementTool;
     const neckCategory=garmentSvgType?getGarmentChoiceCategoriesForStep(garmentSvgType,3)[0]:undefined;
     const neckChoices=garmentSvgType&&neckCategory?[...getGarmentAssetsForFit(garmentSvgType,neckCategory,activeFit).map(asset=>({id:asset.id,name:garmentChoiceLabel(asset.displayName)})),...listCustomCollars(state.customCollar,state.customCollars).map(c=>({id:customCollarNeckId(c.id||'legacy'),name:c.displayName||'Uploaded collar'}))]:(neckOptions[state.garmentType]??[]).map(choice=>({id:choice.id,name:choice.name}));
@@ -5584,7 +3398,7 @@ function BuilderContent() {
               onToleranceChange={(id,size,value)=>setState(prev=>({...prev,measurementTolerances:{...prev.measurementTolerances,[id]:{...prev.measurementTolerances?.[id],[size]:value}}}))}
               notes={state.extraDetails.measurements??''}
               onNotesChange={notes=>setState(prev=>({...prev,extraDetails:{...prev.extraDetails,measurements:notes}}))}
-              appearance={redesignEnabled?'shell':undefined}
+              appearance='shell'
               tool={measurementTool}
               garmentType={state.garmentType}
               fit={baselineHoodie ? (garmentSelection.hoodieFit === 'relaxed' ? 'boxy' : garmentSelection.hoodieFit ?? 'boxy') : activeFit || 'regular'}
@@ -5607,7 +3421,6 @@ function BuilderContent() {
               onMeasurementChange={(measurementId,size,value)=>setState(prev=>editGradedMeasurement(prev,measurementPresetsFor(prev),measurementId,size,value))}
             /><NewAssetMeasurements onEditPanel={id=>{setRedesignSection('Construction');setConstructionTool('Seams & panelling');setPanellingTool('select');setPanellingEditAction('reshape');setSelectedPanelId(id);setPanellingSelection(null)}} assets={assetMeasurementSnapshot.view===garmentView?assetMeasurementSnapshot.assets:[]} unit={state.measurementUnit} selectedId={selectedMeasurementAssetId} onSelect={setSelectedMeasurementAssetId} onEdit={(asset,field,value)=>{const result=editAssetDimension(state,asset,field,value);if(result.changes)setState(prev=>({...prev,...result.changes}));return result.error}}/></>:measurementTool==='Import measurements'?<ImportMeasurementsPanel/>:measurementTool==='Upload reference'?<><p>Attach reference file names and notes. These files are references only; this does not import measurement values.</p><NewReferencePanel fileNamesText={state.referenceUploadFileNames??''} notes={state.extraDetails.referenceUploadNotes??''} onFileNamesChange={names=>setState(prev=>({...prev,referenceUploadFileNames:names||undefined}))} onNotesChange={notes=>setState(prev=>({...prev,extraDetails:{...prev.extraDetails,referenceUploadNotes:notes}}))}/></>:<><CustomMeasurementPanel onCore={()=>setMeasurementTool('Core measurements')}/></>}
     </>;
-    const selectedSharedLabel=state.garmentLabels?.find(l=>l.id===garmentLabelSelectedId)??state.garmentLabels?.[0];
     
     const hoodieStyle = garmentSelection.hoodieStyle === 'crewneck' ? 'crewneck' : 'pullover';
     const setHoodieOption = (key: string, value: string) => setState(prev => {
@@ -6065,7 +3878,7 @@ function BuilderContent() {
         },
       },
     };
-    return <ArtworkProvider layoutKey={garmentLayoutKey(state)} onGarmentFrames={registerArtworkFrames} sourceElements={resolveBaseStudioArtwork(state)} overrides={state.artworkSlotOverrides??EMPTY_ARTWORK_OVERRIDES} colourwayId={state.activeColourwayId} onSelectArtwork={studioSelect} onOverrides={artworkSlotOverrides=>setState(prev=>({...prev,artworkSlotOverrides,savedColourways:prev.savedColourways?.map(colourway=>colourway.id===prev.activeColourwayId?{...colourway,design:{...colourway.design,artworkSlotOverrides}}:colourway)}))}><ProductArtworkHistoryContext.Provider value={{onUndo:undo,onRedo:redo,canUndo:undoAvailable,canRedo:redoAvailable}}><AssetWorkspaceProvider value={studioAssetWorkspace}><SizeComparisonContext.Provider value={{measurements:state.measurements,presets:reviewPresets,grading:state.measurementGrading,enabled:redesignSection==='Fit & Measurements'&&measurementTool==='Advanced sizing'&&Boolean(state.measurementGrading?.compare?.enabled)}}><MeasurementValueContext.Provider value={{measurements:Object.fromEntries(Object.entries(reviewPresets).map(([id,defaults])=>[id,{...defaults,...state.measurements[id]}])),unit:state.measurementUnit}}>{sharedEditor}{realView&&!assetParam&&!projectHydrating&&<ArtworkRealView hostRef={assistantHost} project={realViewProject} view={showFront?'front':'back'} design={state} onClose={()=>setRealView(false)}/>}{assetParam&&!studioAssetWorkspace.project&&<div className="cl-cover"><CerigaLoader variant="inline" tone="light" label="Opening Artwork Studio" delay={0.1}/></div>}<GarmentImportProvider enabled={importPending} mode={designUpload?'design':'garment'} value={state.importedGarment} view={garmentView} onView={view=>setShowFront(view==='front')} selectedId={tshirtLayerSelectedId} onSelect={id=>setTshirtLayerSelectedId(id as GarmentLayerId|null)} onChange={changeImport} onReplace={clearImport} onAccept={acceptImport}><BuilderShell hiddenSections={[]} importFlow={importPending?{canvas:children=><GarmentImportCanvas>{children}</GarmentImportCanvas>,inspector:<GarmentImportPanel/>}:undefined} canvasWrap={state.importedGarment?.accepted?children=><GarmentBackCanvas>{children}</GarmentBackCanvas>:undefined} tankTop={baselineTank} sweatpants={baselineSweatpants} fixedHoodie={baselineHoodie} materialTool={materialTool} onMaterialTool={tool=>{setMaterialTool(tool);setMaterialBrush(null)}} sizeComparison={measurementTool==='Advanced sizing'&&redesignSection==='Fit & Measurements'?state.measurementGrading?.compare:undefined} reviewOpen={showReviewDrawer} onReview={()=>setShowReviewDrawer(v=>!v)} onWorkspaceFit={()=>{setPreviewZoom(previewZoomDefault);setPreviewPan({x:0,y:0})}} section={redesignSection} onSection={section=>{setRedesignSection(section);if(section==='Labels & Branding'&&!garmentLabelSelectedId)setGarmentLabelSelectedId(state.garmentLabels?.[0]?.id??null);if(section==='Fit & Measurements')setMeasurementTool('Core measurements')}} tool={pageReferenceOpen?'Upload reference':measurementTool} onTool={tool=>{if(tool==='Upload reference'){setPageReferenceOpen(v=>!v);return}setPageReferenceOpen(false);setRedesignSection('Fit & Measurements');setMeasurementTool(tool)}} constructionTool={constructionTool} onConstructionTool={setConstructionTool} inspector={shellInspector} topbar={<BuilderTopBar onSaveVersion={saveManualVersion} name={importPending?'':projectName} onName={setProjectName} background={previewBackground} onBackground={setPreviewBackground} onUndo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.undo:undo} onRedo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.redo:redo} canUndo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.canUndo:undoAvailable} canRedo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.canRedo:redoAvailable} onHistory={()=>setShowVersionHistory(true)} onReview={()=>setShowReviewDrawer(true)} onSave={()=>handleSave(false)} status={saving?'Saving…':!networkOnline?'Offline':saveError?'Not synced':dirty?'Saving…':'Saved'} legacyUrl={legacyUrl} assistant={layoutTier==='phone'?undefined:<button type="button" className="cai-toggle" aria-pressed={assistantOpen} onClick={()=>setAssistantOpen(v=>!v)}><WoolMark size={15}/>Ceriga AI</button>}/>}>{redesignSection==='Order & quantities'?<OrderQuantitiesStudio garmentFrame={baselineTank?garmentFrameStyle(tankDrawingFrame(),layoutTier==='phone',previewZoomDefault*garmentZoomBaseline):undefined} garmentScale={baselineSweatpants?1.45:1} selectedRunId={orderRunId} colour={primaryColor} name={projectName} plan={state.orderQuantities} onChange={orderQuantities=>setState(prev=>({...prev,orderQuantities}))} garment={<StudioArtworkPreview elements={studioArtwork} view="front" garment={<TshirtSvgPreview savedPanelling={savedPanellingForView('front')} semanticPanels={semanticPanelsForView('front')} garmentType={garmentSvgType??'tshirt'} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView="front" fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} partColors={renderPartColors} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} stitchingColor={state.stitchingColor} garmentDetails={state.garmentDetails} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} garmentLabels={state.garmentLabels} className="h-full w-full min-h-0"/>}/>}/>:redesignSection==='Artwork & Graphics'?<PrintDesignCanvas referenceWidthCm={Number(state.measurements.chestWidth?.m)||50} drawingBounds={canvasDrawingBounds} garmentZoomBaseline={garmentZoomBaseline} history={{onUndo:undo,onRedo:redo,canUndo:undoAvailable,canRedo:redoAvailable}} elements={studioArtwork} onChange={studioChange} selectedId={state.printsLayerSelectedId} onSelect={studioSelect} side={showFront?'front':'back'} onSide={side=>{setShowFront(side==='front');studioSelect(null)}} zoom={artworkZoom} onZoom={setArtworkZoom} onFit={()=>setArtworkZoom(100)} garment={<TshirtSvgPreview renderMeasurementsDeps={[showFront,updateRedesignDrawingBounds]} renderMeasurements={(sources,bounds)=><CustomAssetMeasurementLayer showGuides={false} sources={sources} bounds={bounds} view={showFront?'front':'back'} onDrawingBounds={updateRedesignDrawingBounds} presentation="redesign"/>} savedPanelling={savedPanellingForView(garmentView)} semanticPanels={panellingPanels} garmentType={garmentSvgType??'tshirt'} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView={showFront?'front':'back'} partColors={renderPartColors} fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} garmentDetails={state.garmentDetails} garmentLabels={state.garmentLabels} labelReferenceWidthMm={Number(state.measurements.chestWidth?.m) * 10 || undefined} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} stitchingColor={state.stitchingColor} className="h-full w-full min-h-0"/>}/>:redesignSection==='Labels & Branding'?<div className="label-preview-studio"><GarmentLabelsPreview onGarmentFrameStyle={baselineTank ? zoom=>garmentFrameStyle(tankDrawingFrame(),layoutTier==='phone',previewZoomDefault * garmentZoomBaseline * zoom) : baselineHoodie && garmentSelection.hoodieStyle === 'crewneck' ? zoom=>garmentFrameStyle(hoodieFrame,layoutTier==='phone',previewZoomDefault * garmentZoomBaseline * zoom) : undefined} onArtworkSelect={id=>selectPreviewArtwork(id)} artwork={studioArtwork} studio closeUpRequest={labelCloseUpRequest} labels={state.garmentLabels??[]} selectedId={garmentLabelSelectedId} onSelect={setGarmentLabelSelectedId} tagView={garmentLabelTagView} onTagViewChange={setGarmentLabelTagView} onChange={garmentLabels=>setState(prev=>({...prev,garmentLabels}))} garmentProps={{savedPanelling:savedPanellingForView(garmentView),semanticPanels:panellingPanels,garmentType:garmentSvgType,color:primaryColor,selection:garmentSelection,fit:activeFit,fabricAssignments:state.fabricAssignments,fabricTextureIntensity:state.fabricTextureIntensity,garmentWash:washProcessAllowed?washProcess:{...washProcess,type:'none'},showWash,detailView:garmentView,partColors:renderPartColors,tshirtHemStyles:state.tshirtHemStyles,neckFinish:state.neckFinish,tshirtStitching:state.tshirtStitching,stitchingColor:state.stitchingColor,garmentDetails:state.garmentDetails,customAssetState:state,customCollar:state.customCollar,customCollars:state.customCollars,layerTransforms:state.tshirtLayerTransforms,labelReferenceWidthMm:Number(baselineSweatpants?state.measurements.hip?.m??measurementPresetsFor(state).hip?.m:state.measurements.chestWidth?.m)*10||undefined,className:'h-full w-full min-h-0'}}/></div>:redesignSection==='Packaging'?<PackagingStudioPreview garmentPreview={garmentSvgType?(reverse)=><StudioArtworkPreview onArtworkSelect={id=>selectPreviewArtwork(id,reverse?'back':'front')} elements={studioArtwork} view={reverse?'back':'front'} garment={<TshirtSvgPreview savedPanelling={savedPanellingForView(reverse?'back':'front')} semanticPanels={semanticPanelsForView(reverse?'back':'front')} garmentType={garmentSvgType} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView={reverse?'back':'front'} fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} neckTrimColor={state.neckTrimColor} sleeveTrimColor={state.sleeveTrimColor} cuffTrimColor={state.cuffTrimColor} pocketTrimColor={state.pocketTrimColor} stitchingColor={state.stitchingColor} partColors={state.partColors} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} garmentDetails={state.garmentDetails} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} garmentLabels={state.garmentLabels} className="h-full w-full min-h-0"/>}/>:undefined} design={packagingDesign} garmentColor={primaryColor} garmentType={baselineTank?'tanktop':garmentSvgType??'garment'} onChange={design=>changePackaging({...packagingValue,designs:{...packagingValue.designs,[packagingValue.active]:design}})} selectedId={state.packagingLayerSelectedId} onSelect={id=>setState(prev=>({...prev,packagingLayerSelectedId:id}))} limited={packagingBoundary} onBoundary={setPackagingBoundary}/>:<div ref={previewShellRef} className="new-builder-canvas" onPointerDown={event=>{if(redesignSection!=='Materials & Colour')return;const target=event.target as Element;if(target.closest('[data-tshirt-hit-target],[data-construction-region-hit],[data-tshirt-selection],button,input,select,textarea,[role="button"],[role="slider"]'))return;setTshirtLayerSelectedId(null);setMaterialBrush(null)}} data-material-brush={redesignSection==='Materials & Colour'?materialBrush?.kind:undefined} style={previewSurfaceStyle}>{redesignSection==='Materials & Colour'&&<ColourwayCanvasBar state={{...state,colors:state.colors.length?state.colors:[{hex:primaryColor,pantone:''}],partColors:{...panellingEffectiveColours,...state.partColors}}} onChange={patch=>{if('activeColourwayId' in patch)setMaterialBrush(null);setState(prev=>({...prev,...patch}))}} onOpen={()=>setMaterialTool('Colourways')}/>} <div className="new-canvas-area" onPointerDownCapture={e=>{if(redesignSection==='Construction'&&constructionTool==='Details & trims'&&e.button===0&&!(e.target as Element).closest('[data-detail-id],[data-opening-id],[data-measurement-guide],[data-asset-measurement],[data-tshirt-selection]'))selectGarmentDetail(null)}} onPointerDown={e=>{if(!(e.target as Element).closest('[data-measurement-guide],[data-asset-measurement]'))beginCanvasPanFromPointer(e)}}><div ref={previewStageRef} className="new-canvas-stage" style={{transform:`translate(${Math.round(previewPan.x)}px, ${Math.round(previewPan.y)}px)`,transition:'none'}}><div className="new-drawing-frame" style={garmentFrameStyle(canvasDrawingBounds,layoutTier==='phone',previewZoom * garmentZoomBaseline)}> <MeasurementMotionContext.Provider value={JSON.stringify(state.measurements)}><MeasurementPreview showGuides={redesignSection==='Fit & Measurements'&&showMeasurementGuides&&!importPending}  onDrawingBounds={updateRedesignDrawingBounds} presentation="redesign" onGuideSelect={setHighlightedMeasurementId}
+    return <ArtworkProvider layoutKey={garmentLayoutKey(state)} onGarmentFrames={registerArtworkFrames} sourceElements={resolveBaseStudioArtwork(state)} overrides={state.artworkSlotOverrides??EMPTY_ARTWORK_OVERRIDES} colourwayId={state.activeColourwayId} onSelectArtwork={studioSelect} onOverrides={artworkSlotOverrides=>setState(prev=>({...prev,artworkSlotOverrides,savedColourways:prev.savedColourways?.map(colourway=>colourway.id===prev.activeColourwayId?{...colourway,design:{...colourway.design,artworkSlotOverrides}}:colourway)}))}><ProductArtworkHistoryContext.Provider value={{onUndo:undo,onRedo:redo,canUndo:undoAvailable,canRedo:redoAvailable}}><AssetWorkspaceProvider value={studioAssetWorkspace}><SizeComparisonContext.Provider value={{measurements:state.measurements,presets:reviewPresets,grading:state.measurementGrading,enabled:redesignSection==='Fit & Measurements'&&measurementTool==='Advanced sizing'&&Boolean(state.measurementGrading?.compare?.enabled)}}><MeasurementValueContext.Provider value={{measurements:Object.fromEntries(Object.entries(reviewPresets).map(([id,defaults])=>[id,{...defaults,...state.measurements[id]}])),unit:state.measurementUnit}}>{sharedEditor}{realView&&!assetParam&&!projectHydrating&&<ArtworkRealView hostRef={assistantHost} project={realViewProject} view={showFront?'front':'back'} design={state} onClose={()=>setRealView(false)}/>}{assetParam&&!studioAssetWorkspace.project&&<div className="cl-cover"><CerigaLoader variant="inline" tone="light" label="Opening Artwork Studio" delay={0.1}/></div>}<GarmentImportProvider enabled={importPending} mode={designUpload?'design':'garment'} value={state.importedGarment} view={garmentView} onView={view=>setShowFront(view==='front')} selectedId={tshirtLayerSelectedId} onSelect={id=>setTshirtLayerSelectedId(id as GarmentLayerId|null)} onChange={changeImport} onReplace={clearImport} onAccept={acceptImport}><BuilderShell hiddenSections={[]} importFlow={importPending?{canvas:children=><GarmentImportCanvas>{children}</GarmentImportCanvas>,inspector:<GarmentImportPanel/>}:undefined} canvasWrap={state.importedGarment?.accepted?children=><GarmentBackCanvas>{children}</GarmentBackCanvas>:undefined} tankTop={baselineTank} sweatpants={baselineSweatpants} fixedHoodie={baselineHoodie} materialTool={materialTool} onMaterialTool={tool=>{setMaterialTool(tool);setMaterialBrush(null)}} sizeComparison={measurementTool==='Advanced sizing'&&redesignSection==='Fit & Measurements'?state.measurementGrading?.compare:undefined} reviewOpen={showReviewDrawer} onReview={()=>setShowReviewDrawer(v=>!v)} onWorkspaceFit={()=>{setPreviewZoom(previewZoomDefault);setPreviewPan({x:0,y:0})}} section={redesignSection} onSection={section=>{setRedesignSection(section);if(section==='Labels & Branding'&&!garmentLabelSelectedId)setGarmentLabelSelectedId(state.garmentLabels?.[0]?.id??null);if(section==='Fit & Measurements')setMeasurementTool('Core measurements')}} tool={pageReferenceOpen?'Upload reference':measurementTool} onTool={tool=>{if(tool==='Upload reference'){setPageReferenceOpen(v=>!v);return}setPageReferenceOpen(false);setRedesignSection('Fit & Measurements');setMeasurementTool(tool)}} constructionTool={constructionTool} onConstructionTool={setConstructionTool} inspector={shellInspector} topbar={<BuilderTopBar onSaveVersion={saveManualVersion} name={importPending?'':projectName} onName={setProjectName} background={previewBackground} onBackground={setPreviewBackground} onUndo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.undo:undo} onRedo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.redo:redo} canUndo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.canUndo:undoAvailable} canRedo={!surfaceTarget&&studioAssetWorkspace.project?studioAssetWorkspace.canRedo:redoAvailable} onHistory={()=>setShowVersionHistory(true)} onReview={()=>setShowReviewDrawer(true)} onSave={()=>handleSave(false)} status={saving?'Saving…':!networkOnline?'Offline':saveError?'Not synced':dirty?'Saving…':'Saved'} assistant={layoutTier==='phone'?undefined:<button type="button" className="cai-toggle" aria-pressed={assistantOpen} onClick={()=>setAssistantOpen(v=>!v)}><WoolMark size={15}/>Ceriga AI</button>}/>}>{redesignSection==='Order & quantities'?<OrderQuantitiesStudio garmentFrame={baselineTank?garmentFrameStyle(tankDrawingFrame(),layoutTier==='phone',previewZoomDefault*garmentZoomBaseline):undefined} garmentScale={baselineSweatpants?1.45:1} selectedRunId={orderRunId} colour={primaryColor} name={projectName} plan={state.orderQuantities} onChange={orderQuantities=>setState(prev=>({...prev,orderQuantities}))} garment={<StudioArtworkPreview elements={studioArtwork} view="front" garment={<TshirtSvgPreview savedPanelling={savedPanellingForView('front')} semanticPanels={semanticPanelsForView('front')} garmentType={garmentSvgType??'tshirt'} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView="front" fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} partColors={renderPartColors} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} stitchingColor={state.stitchingColor} garmentDetails={state.garmentDetails} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} garmentLabels={state.garmentLabels} className="h-full w-full min-h-0"/>}/>}/>:redesignSection==='Artwork & Graphics'?<PrintDesignCanvas referenceWidthCm={Number(state.measurements.chestWidth?.m)||50} drawingBounds={canvasDrawingBounds} garmentZoomBaseline={garmentZoomBaseline} history={{onUndo:undo,onRedo:redo,canUndo:undoAvailable,canRedo:redoAvailable}} elements={studioArtwork} onChange={studioChange} selectedId={state.printsLayerSelectedId} onSelect={studioSelect} side={showFront?'front':'back'} onSide={side=>{setShowFront(side==='front');studioSelect(null)}} zoom={artworkZoom} onZoom={setArtworkZoom} onFit={()=>setArtworkZoom(100)} garment={<TshirtSvgPreview renderMeasurementsDeps={[showFront,updateRedesignDrawingBounds]} renderMeasurements={(sources,bounds)=><CustomAssetMeasurementLayer showGuides={false} sources={sources} bounds={bounds} view={showFront?'front':'back'} onDrawingBounds={updateRedesignDrawingBounds} presentation="redesign"/>} savedPanelling={savedPanellingForView(garmentView)} semanticPanels={panellingPanels} garmentType={garmentSvgType??'tshirt'} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView={showFront?'front':'back'} partColors={renderPartColors} fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} garmentDetails={state.garmentDetails} garmentLabels={state.garmentLabels} labelReferenceWidthMm={Number(state.measurements.chestWidth?.m) * 10 || undefined} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} stitchingColor={state.stitchingColor} className="h-full w-full min-h-0"/>}/>:redesignSection==='Labels & Branding'?<div className="label-preview-studio"><GarmentLabelsPreview onGarmentFrameStyle={baselineTank ? zoom=>garmentFrameStyle(tankDrawingFrame(),layoutTier==='phone',previewZoomDefault * garmentZoomBaseline * zoom) : baselineHoodie && garmentSelection.hoodieStyle === 'crewneck' ? zoom=>garmentFrameStyle(hoodieFrame,layoutTier==='phone',previewZoomDefault * garmentZoomBaseline * zoom) : undefined} onArtworkSelect={id=>selectPreviewArtwork(id)} artwork={studioArtwork} studio closeUpRequest={labelCloseUpRequest} labels={state.garmentLabels??[]} selectedId={garmentLabelSelectedId} onSelect={setGarmentLabelSelectedId} tagView={garmentLabelTagView} onTagViewChange={setGarmentLabelTagView} onChange={garmentLabels=>setState(prev=>({...prev,garmentLabels}))} garmentProps={{savedPanelling:savedPanellingForView(garmentView),semanticPanels:panellingPanels,garmentType:garmentSvgType,color:primaryColor,selection:garmentSelection,fit:activeFit,fabricAssignments:state.fabricAssignments,fabricTextureIntensity:state.fabricTextureIntensity,garmentWash:washProcessAllowed?washProcess:{...washProcess,type:'none'},showWash,detailView:garmentView,partColors:renderPartColors,tshirtHemStyles:state.tshirtHemStyles,neckFinish:state.neckFinish,tshirtStitching:state.tshirtStitching,stitchingColor:state.stitchingColor,garmentDetails:state.garmentDetails,customAssetState:state,customCollar:state.customCollar,customCollars:state.customCollars,layerTransforms:state.tshirtLayerTransforms,labelReferenceWidthMm:Number(baselineSweatpants?state.measurements.hip?.m??measurementPresetsFor(state).hip?.m:state.measurements.chestWidth?.m)*10||undefined,className:'h-full w-full min-h-0'}}/></div>:redesignSection==='Packaging'?<PackagingStudioPreview garmentPreview={garmentSvgType?(reverse)=><StudioArtworkPreview onArtworkSelect={id=>selectPreviewArtwork(id,reverse?'back':'front')} elements={studioArtwork} view={reverse?'back':'front'} garment={<TshirtSvgPreview savedPanelling={savedPanellingForView(reverse?'back':'front')} semanticPanels={semanticPanelsForView(reverse?'back':'front')} garmentType={garmentSvgType} color={primaryColor} selection={garmentSelection} fit={activeFit} detailView={reverse?'back':'front'} fabricAssignments={state.fabricAssignments} fabricTextureIntensity={state.fabricTextureIntensity} garmentWash={state.garmentWash} showWash={showWash} neckTrimColor={state.neckTrimColor} sleeveTrimColor={state.sleeveTrimColor} cuffTrimColor={state.cuffTrimColor} pocketTrimColor={state.pocketTrimColor} stitchingColor={state.stitchingColor} partColors={state.partColors} tshirtHemStyles={state.tshirtHemStyles} neckFinish={state.neckFinish} tshirtStitching={state.tshirtStitching} garmentDetails={state.garmentDetails} customAssetState={state} customCollar={state.customCollar} customCollars={state.customCollars} layerTransforms={state.tshirtLayerTransforms} garmentLabels={state.garmentLabels} className="h-full w-full min-h-0"/>}/>:undefined} design={packagingDesign} garmentColor={primaryColor} garmentType={baselineTank?'tanktop':garmentSvgType??'garment'} onChange={design=>changePackaging({...packagingValue,designs:{...packagingValue.designs,[packagingValue.active]:design}})} selectedId={state.packagingLayerSelectedId} onSelect={id=>setState(prev=>({...prev,packagingLayerSelectedId:id}))} limited={packagingBoundary} onBoundary={setPackagingBoundary}/>:<div ref={previewShellRef} className="new-builder-canvas" onPointerDown={event=>{if(redesignSection!=='Materials & Colour')return;const target=event.target as Element;if(target.closest('[data-tshirt-hit-target],[data-construction-region-hit],[data-tshirt-selection],button,input,select,textarea,[role="button"],[role="slider"]'))return;setTshirtLayerSelectedId(null);setMaterialBrush(null)}} data-material-brush={redesignSection==='Materials & Colour'?materialBrush?.kind:undefined} style={previewSurfaceStyle}>{redesignSection==='Materials & Colour'&&<ColourwayCanvasBar state={{...state,colors:state.colors.length?state.colors:[{hex:primaryColor,pantone:''}],partColors:{...panellingEffectiveColours,...state.partColors}}} onChange={patch=>{if('activeColourwayId' in patch)setMaterialBrush(null);setState(prev=>({...prev,...patch}))}} onOpen={()=>setMaterialTool('Colourways')}/>} <div className="new-canvas-area" onPointerDownCapture={e=>{if(redesignSection==='Construction'&&constructionTool==='Details & trims'&&e.button===0&&!(e.target as Element).closest('[data-detail-id],[data-opening-id],[data-measurement-guide],[data-asset-measurement],[data-tshirt-selection]'))selectGarmentDetail(null)}} onPointerDown={e=>{if(!(e.target as Element).closest('[data-measurement-guide],[data-asset-measurement]'))beginCanvasPanFromPointer(e)}}><div ref={previewStageRef} className="new-canvas-stage" style={{transform:`translate(${Math.round(previewPan.x)}px, ${Math.round(previewPan.y)}px)`,transition:'none'}}><div className="new-drawing-frame" style={garmentFrameStyle(canvasDrawingBounds,layoutTier==='phone',previewZoom * garmentZoomBaseline)}> <MeasurementMotionContext.Provider value={JSON.stringify(state.measurements)}><MeasurementPreview showGuides={redesignSection==='Fit & Measurements'&&showMeasurementGuides&&!importPending}  onDrawingBounds={updateRedesignDrawingBounds} presentation="redesign" onGuideSelect={setHighlightedMeasurementId}
 
                 garmentType={garmentSvgType ?? displayState.garmentType}
                 color={displayPrimary}
@@ -6102,546 +3915,6 @@ function BuilderContent() {
         {redesignSection==='Construction'&&!baselineSweatpants&&(()=>{const pair:[boolean,(v:boolean)=>void]|null=constructionTool==='Stitching'?[stitchCloseUp,setStitchCloseUp]:constructionTool==='Hem & Cuffs'?[hemCloseUp,setHemCloseUp]:constructionTool==='Neck & Collar'||(constructionTool==='Sleeves'&&!tshirtSleeveless&&!hoodieSleeveless&&!baselineTank)?[neckCloseUp,setNeckCloseUp]:null;if(!pair)return null;const [on,set]=pair;const stitchBlocked=constructionTool==='Stitching'&&!on&&!stitchRegion;return <><span className="cx-toolbar-sep" aria-hidden="true"/><button type="button" className="cx-dock-toggle cx-dock-closeup" aria-pressed={on} disabled={stitchBlocked} title={stitchBlocked?'Select stitching to zoom in':on?'Back to the full garment':'Zoom in on this part'} onClick={()=>set(!on)}>Close-up</button></>})()}
         {redesignSection==='Construction'&&constructionTool==='Wash & Finish'&&<><span className="cx-toolbar-sep" aria-hidden="true"/><button type="button" className="cx-dock-toggle" aria-pressed={showWash} title="Compare with and without the wash" onClick={()=>setShowWash(v=>!v)}>Show wash</button></>}</div></div>}</BuilderShell></GarmentImportProvider><div className="builder-shell-dialogs">{builderDialogs}{partJob&&<div hidden aria-hidden="true">{renderCustomAssets(partJob.category,false,partJob)??(queueMicrotask(()=>{partJob.onDone({ok:false,error:'This part cannot be drawn on this garment view.'})}),null)}</div>}{layoutTier!=='phone'&&<AssistantPanel adapter={assistantAdapter} open={assistantOpen} onClose={()=>setAssistantOpen(false)}/>}<PageReferenceDialog key={referenceKey} open={pageReferenceOpen} onClose={()=>setPageReferenceOpen(false)} entry={{...pageReferenceEntry,title:referenceTitle,confirmed:washReferencePage?washProcess.specification?.confirmed:pageReferenceEntry.confirmed}} onChange={changePageReferences} brief={washReferencePage?washSpecification(garmentWash):undefined}/></div></MeasurementValueContext.Provider></SizeComparisonContext.Provider></AssetWorkspaceProvider></ProductArtworkHistoryContext.Provider></ArtworkProvider>;
 
-  }
-
-  return (
-    <div
-      className={cn(
-        'builder-surface flex min-h-0 min-w-0 max-w-[100vw] flex-col overflow-x-clip bg-[#171717]',
-        'h-[100dvh] max-h-[100dvh] min-h-0 pt-[max(0px,env(safe-area-inset-top))] pb-[max(0px,env(safe-area-inset-bottom))] pl-[max(0px,env(safe-area-inset-left))] pr-[max(0px,env(safe-area-inset-right))]',
-      )}
-    >
-      {!(isPhone && currentStep === 13) ? (
-      <div
-        className={cn(
-          'relative flex border-b border-white/[0.09] bg-[#171717]',
-          /** Above portaled design toolbars (z-[200]) so nav + dropdown trigger stay tappable. */
-          isPhone && 'z-[220]',
-          isPhone
-            ? 'min-h-[4.5rem] items-center border-[#171717] py-1.5 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]'
-            : 'flex-wrap items-center gap-2 px-2 py-2 sm:gap-3 sm:px-4 sm:py-2.5 md:px-5',
-        )}
-      >
-        {isPhone ? (
-          <div
-            className="no-scrollbar flex w-full min-w-0 flex-1 items-center gap-2.5 overflow-x-auto overflow-y-hidden overscroll-x-contain [-webkit-overflow-scrolling:touch]"
-          >
-            <div className="grid shrink-0 grid-cols-2 gap-0.5" role="toolbar" aria-label="Project">
-              <Button
-                variant="ghost"
-                size="sm"
-                asChild
-                aria-label="Back to catalog"
-                className={cn(
-                  phoneNavIconCell,
-                  'p-0 !text-white/60 hover:bg-white/10 hover:!text-white active:bg-white/[0.08]',
-                )}
-              >
-                <Link to="/create/garment" className="flex size-full items-center justify-center">
-                  <ArrowLeft className={phoneNavIconClass} strokeWidth={2} />
-                </Link>
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                className={cn(
-                  phoneNavIconCell,
-                  'relative z-[1] p-0 !text-white/75 hover:bg-white/10 hover:!text-white active:bg-white/[0.08]',
-                )}
-                aria-label="Edit project name"
-                title="Edit name"
-                onClick={() => setIsEditingName(true)}
-              >
-                <SquarePen className={phoneNavIconClass} strokeWidth={2} />
-              </Button>
-            </div>
-
-            {isEditingName ? (
-              <div className="flex min-w-0 flex-1 justify-center px-2">
-                <Input
-                  value={projectName}
-                  onChange={(e) => setProjectName(e.target.value)}
-                  onBlur={() => setIsEditingName(false)}
-                  onKeyDown={(e) => e.key === 'Enter' && setIsEditingName(false)}
-                  className="h-10 min-h-10 w-full max-w-[min(100%,18rem)] rounded-lg border-white/20 bg-white/5 px-3 text-[13px] font-semibold text-white"
-                  autoFocus
-                />
-              </div>
-            ) : (
-              <div
-                className="flex min-w-0 flex-1 justify-center px-2"
-                role="group"
-                aria-label="Preview background"
-              >
-                <div className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-lg border border-[#171717] bg-white/[0.06] px-1 shadow-inner">
-                  {!isLabelEditor && (['black', 'white', 'transparent'] as const).map((bg) => (
-                    <button
-                      key={bg}
-                      type="button"
-                      onClick={() => setPreviewBackground(bg)}
-                      title={bg}
-                      aria-label={`Background ${bg}`}
-                      className={cn(
-                        'builder-focus press-feedback size-[1.65rem] shrink-0 rounded-md border-2 transition-transform active:scale-95',
-                        previewBackground === bg
-                          ? 'border-[#CC2D24] ring-1 ring-[#CC2D24]/35'
-                          : 'border-transparent hover:border-white/25',
-                      )}
-                      style={
-                        bg === 'transparent'
-                          ? {
-                              backgroundImage:
-                                'linear-gradient(45deg, #666 25%, transparent 25%, transparent 75%, #666 75%, #666), linear-gradient(45deg, #666 25%, transparent 25%, transparent 75%, #666 75%, #666)',
-                              backgroundSize: '6px 6px',
-                              backgroundPosition: '0 0, 3px 3px',
-                            }
-                          : { backgroundColor: bg === 'white' ? '#FFFFFF' : '#000000' }
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div
-              className="grid shrink-0 grid-cols-4 gap-0.5"
-              aria-live="polite"
-              role="toolbar"
-              aria-label="Editor actions"
-            >
-              <button
-                type="button"
-                onClick={() => setShowExtraDetails((prev) => !prev)}
-                className={cn(
-                  phoneNavIconCell,
-                  'builder-focus press-feedback transition-colors',
-                  showExtraDetails
-                    ? 'bg-white/10 text-white'
-                    : 'text-white/55 hover:bg-white/[0.06] hover:text-white',
-                )}
-                title={showExtraDetails ? 'Hide measurement callouts' : 'Show details on preview'}
-                aria-label={showExtraDetails ? 'Hide details' : 'Show details'}
-                aria-pressed={showExtraDetails}
-              >
-                <Info className={phoneNavIconClass} strokeWidth={2} />
-              </button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={undo}
-                disabled={!undoAvailable}
-                aria-label="Undo"
-                className={cn(phoneNavIconCell, 'p-0 !text-white/70 hover:!text-white disabled:opacity-30')}
-              >
-                <Undo2 className={phoneNavIconClass} strokeWidth={2} />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={redo}
-                disabled={!redoAvailable}
-                aria-label="Redo"
-                className={cn(phoneNavIconCell, 'p-0 !text-white/70 hover:!text-white disabled:opacity-30')}
-              >
-                <Redo2 className={phoneNavIconClass} strokeWidth={2} />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowVersionHistory(true)}
-                aria-label="Version history"
-                title="Version history"
-                className={cn(phoneNavIconCell, 'p-0 !text-white/70 hover:!text-white')}
-              >
-                <History className={phoneNavIconClass} strokeWidth={2} />
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                asChild
-                aria-label="Back to catalog"
-                className="h-8 w-8 shrink-0 p-0 !text-white/60 hover:bg-white/10 hover:!text-white sm:h-7 sm:w-auto sm:px-2 sm:text-[10px]"
-              >
-                <Link to="/create/garment">
-                  <ArrowLeft className="h-4 w-4 sm:mr-1 sm:h-3 sm:w-3" />
-                  <span className="hidden sm:inline">BACK</span>
-                </Link>
-              </Button>
-            </div>
-
-            <div
-              className={cn(
-                'order-last flex min-w-0 flex-1 basis-full flex-col items-center justify-center gap-1 sm:order-none sm:basis-auto sm:flex-row sm:gap-3',
-              )}
-            >
-              <div className="min-w-0 max-w-full">
-                {isEditingName ? (
-                  <Input
-                    value={projectName}
-                    onChange={(e) => setProjectName(e.target.value)}
-                    onBlur={() => setIsEditingName(false)}
-                    onKeyDown={(e) => e.key === 'Enter' && setIsEditingName(false)}
-                    className="h-8 border-white/20 bg-white/5 text-center text-[13px] font-semibold text-white sm:h-7"
-                    autoFocus
-                  />
-                ) : (
-                  <div
-                    className="cursor-pointer truncate text-center text-[13px] font-semibold text-white hover:text-white/85"
-                    onClick={() => setIsEditingName(true)}
-                    title="Rename project"
-                  >
-                    {projectName}
-                  </div>
-                )}
-              </div>
-
-              <div className="hidden h-5 w-px bg-white/10 sm:block" aria-hidden />
-
-              <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowExtraDetails((prev) => !prev)}
-                  className={cn(
-                    'builder-focus press-feedback shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wider sm:px-2.5',
-                    showExtraDetails
-                      ? 'bg-white/10 text-white hover:bg-white/15'
-                      : 'text-white/55 hover:bg-white/[0.06] hover:text-white',
-                  )}
-                >
-                  {showExtraDetails ? 'Hide details' : 'Show details'}
-                </button>
-                <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-[#171717] bg-white/[0.04] p-0.5">
-                  {!isLabelEditor && (['black', 'white', 'transparent'] as const).map((bg) => (
-                    <button
-                      key={bg}
-                      type="button"
-                      onClick={() => setPreviewBackground(bg)}
-                      title={bg}
-                      aria-label={`Background ${bg}`}
-                      className={cn(
-                        'builder-focus press-feedback h-5 w-5 shrink-0 rounded border',
-                        previewBackground === bg
-                          ? 'border-[#FF3B30] ring-1 ring-[#FF3B30]'
-                          : 'border-[#262626] hover:border-white/30',
-                      )}
-                      style={
-                        bg === 'transparent'
-                          ? {
-                              backgroundImage:
-                                'linear-gradient(45deg, #666 25%, transparent 25%, transparent 75%, #666 75%, #666), linear-gradient(45deg, #666 25%, transparent 25%, transparent 75%, #666 75%, #666)',
-                              backgroundSize: '8px 8px',
-                              backgroundPosition: '0 0, 4px 4px',
-                            }
-                          : { backgroundColor: bg === 'white' ? '#FFFFFF' : '#000000' }
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2" aria-live="polite">
-              <div className="flex items-center gap-0.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={undo}
-                  disabled={!undoAvailable}
-                  aria-label="Undo"
-                  className="h-8 w-8 shrink-0 p-0 !text-white/70 hover:!text-white disabled:opacity-30"
-                >
-                  <Undo2 className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={redo}
-                  disabled={!redoAvailable}
-                  aria-label="Redo"
-                  className="h-8 w-8 shrink-0 p-0 !text-white/70 hover:!text-white disabled:opacity-30"
-                >
-                  <Redo2 className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowVersionHistory(true)}
-                  aria-label="Version history"
-                  title="Version history"
-                  className="h-8 w-8 shrink-0 p-0 !text-white/70 hover:!text-white"
-                >
-                  <History className="h-4 w-4" />
-                </Button>
-              </div>
-              <span className="text-[9px] font-medium uppercase tracking-wider text-white/35">
-                {saving ? 'Saving…' : !networkOnline ? 'Offline' : saveError ? 'Not synced' : dirty ? 'Saving…' : 'Saved'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowReviewDrawer(true)}
-                disabled={Boolean((importParam(searchParams) || state.importedGarment) && (!state.importedGarment?.accepted || !canAcceptImportedConstruction(state.importedGarment)))}
-                className="builder-focus press-feedback flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-white px-3 text-[11px] font-bold uppercase tracking-wider text-black hover:bg-white/90"
-              >
-                <FileCheck className="h-3.5 w-3.5" strokeWidth={2.25} />
-                Review
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-      ) : null}
-
-      {(!networkOnline || saveError) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CC2D24]/25 bg-[#CC2D24]/[0.07] px-3 py-2 sm:px-5">
-          <p className="max-w-[min(100%,560px)] text-[11px] leading-snug text-white/82">
-            {!networkOnline
-              ? 'You appear to be offline. Edits stay in this session; reconnect, then use Save or Continue.'
-              : saveError === 'failed'
-                ? 'Last save did not finish. Check your connection, then retry.'
-                : 'Save again to sync your draft to the server.'}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 shrink-0 border-white/22 text-[10px] !text-white hover:bg-white/10"
-            onClick={retrySave}
-            disabled={saving || !networkOnline}
-          >
-            Retry save
-          </Button>
-        </div>
-      )}
-
-      <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
-        {!isPhone ? (
-          <aside
-            className="flex w-[4.5rem] shrink-0 flex-col bg-[#171717] py-2 md:w-[5rem] lg:w-[5.75rem]"
-            aria-label="Builder steps"
-          >
-            <div className="scrollbar-dark flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden pb-3 pl-1.5 pr-0">
-              {visibleBuilderSteps.map((item) => {
-                const current = currentStep === item.id;
-                const enabled = visitedSteps.includes(item.id);
-                const StepIcon = BUILDER_STEP_ICONS[item.id] ?? Hash;
-                return (
-                  <button
-                    key={item.id}
-                    id={`builder-step-${item.id}`}
-                    type="button"
-                    onClick={() => handleStepClick(item.id)}
-                    disabled={!enabled}
-                    title={stepTabTitle(item, techpackSpecFlow, state.garmentType)}
-                    aria-current={current ? 'step' : undefined}
-                    className={cn(
-                      'builder-focus press-feedback group relative flex w-full shrink-0 flex-col items-center gap-1 px-1 py-2.5 text-center',
-                      current
-                        ? 'rounded-l-lg bg-[#171717] text-white'
-                        : enabled
-                          ? 'mr-1.5 rounded-lg text-white/60 hover:bg-white/[0.04] hover:text-white'
-                          : 'mr-1.5 cursor-not-allowed rounded-lg text-white/22',
-                    )}
-                  >
-                    <StepIcon
-                      className={cn(
-                        'h-[18px] w-[18px] shrink-0 transition-colors md:h-5 md:w-5',
-                        current
-                          ? 'text-white'
-                          : enabled
-                            ? 'text-white/55 group-hover:text-white'
-                            : 'text-white/25',
-                      )}
-                      strokeWidth={1.75}
-                    />
-                    <span className="max-w-[4.75rem] text-[7.5px] font-semibold uppercase leading-tight tracking-[0.06em] md:max-w-none md:text-[9px] md:leading-snug">
-                      {stepTabTitle(item, techpackSpecFlow, state.garmentType)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
-        ) : null}
-
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {isPhone ? (
-          currentStep === 13 ? (
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#171717]">
-              <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden border-t border-white/[0.04] bg-[#171717]">
-                {renderEditorMain()}
-              </div>
-            </div>
-          ) : (
-            <PanelGroup
-              key="builder-phone-panels"
-              direction="vertical"
-              className="flex min-h-0 flex-1 flex-col"
-              // Bump when phone panel constraints change so saved % from localStorage cannot block collapse.
-              autoSaveId="ceriga-builder-phone-v12"
-            >
-              {/*
-              Top: min ~48% keeps the garment visible; bottom max 52% caps how far the editor can slide up.
-            */}
-              <Panel
-                id="phone-builder-preview"
-                defaultSize={42}
-                minSize={48}
-                maxSize={100}
-                className={cn(
-                  'relative z-10 flex min-h-0 min-w-0 overflow-hidden',
-                  draggingDetail && 'z-40 overflow-visible',
-                )}
-              >
-                {livePreviewBlock}
-              </Panel>
-              <PanelResizeHandle
-                title="Drag to resize preview and configure"
-                className={cn(
-                  'group relative z-20 flex shrink-0 cursor-ns-resize items-center justify-center bg-[#171717] transition-colors hover:bg-[#171717] data-[resize-handle-state=drag]:bg-[#171717]',
-                  isPhone ? 'min-h-10 py-2' : 'h-3 py-0.5',
-                  isPhone && phoneEditorCollapsed && 'pointer-events-none h-0 min-h-0 overflow-hidden !py-0 opacity-0',
-                )}
-              >
-                <div className="h-1 w-[4.5rem] rounded-full bg-white/20 transition-colors group-hover:bg-white/35 group-data-[resize-handle-state=drag]:bg-[#CC2D24]/80" aria-hidden />
-                <span className="sr-only">Drag to resize preview and configure panels</span>
-              </PanelResizeHandle>
-              <Panel
-                id="phone-builder-editor"
-                ref={phoneEditorPanelRef}
-                defaultSize={50}
-                minSize={18}
-                maxSize={52}
-                collapsible
-                collapsedSize={0}
-                onCollapse={() => setPhoneEditorCollapsed(true)}
-                onExpand={() => setPhoneEditorCollapsed(false)}
-                className="relative z-0 flex min-h-0 min-w-0 overflow-hidden"
-              >
-                <div
-                  className={cn(
-                    'flex h-full min-h-0 w-full flex-col border-t border-white/[0.04] bg-[#171717]',
-                    // Softer upward shadow on phone so it does not visually cover the live preview toolbar.
-                    'rounded-t-[1.25rem] shadow-[0_-4px_28px_rgba(0,0,0,0.38)] backdrop-blur-xl sm:rounded-t-2xl sm:shadow-[0_-12px_40px_rgba(0,0,0,0.5)]',
-                  )}
-                >
-                  {renderEditorMain()}
-                </div>
-              </Panel>
-            </PanelGroup>
-          )
-        ) : (
-          <PanelGroup
-            key="builder-desktop-panels"
-            direction="horizontal"
-            className="flex min-h-0 min-w-0 flex-1"
-            autoSaveId="ceriga-builder-panels-v5"
-          >
-            <Panel
-              ref={leftPanelRef}
-              defaultSize={24}
-              minSize={SIDE_PANEL_MIN_PCT}
-              maxSize={32}
-              collapsible
-              collapsedSize={0}
-              onCollapse={() => setLeftPanelCollapsed(true)}
-              onExpand={() => setLeftPanelCollapsed(false)}
-              onResize={handleLeftPanelResize}
-              className="flex min-h-0"
-            >
-              <div
-                key={leftPanelCollapsed ? 'collapsed' : `open-${currentStep}`}
-                className={cn(
-                  'flex h-full min-h-0 w-full min-w-0 flex-col bg-[#171717]',
-                  !leftPanelCollapsed && 'animate-builder-slide-up-in',
-                )}
-              >
-                {!leftPanelCollapsed ? renderEditorMain({ leftPanelCollapse: true }) : null}
-              </div>
-            </Panel>
-            <PanelResizeHandle
-              className={cn(
-                'group relative z-10 flex w-3 max-w-[12px] shrink-0 cursor-col-resize items-stretch justify-center bg-transparent before:absolute before:inset-y-0 before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-white/12 before:content-[""] before:transition-colors hover:before:bg-white/22 data-[resize-handle-state=drag]:before:bg-[#FF3B30]/45',
-                leftPanelCollapsed && 'pointer-events-none w-0 max-w-0 opacity-0',
-              )}
-            />
-            <Panel
-              defaultSize={76}
-              minSize={40}
-              className={cn(
-                'flex min-h-0 min-w-0',
-                draggingDetail && 'z-40 overflow-visible',
-              )}
-            >
-              {livePreviewBlock}
-            </Panel>
-          </PanelGroup>
-        )}
-        </div>
-      </div>
-
-      {isPhone ? (
-        <div
-          className="z-[25] flex shrink-0 flex-col border-t border-white/[0.1] bg-[#171717] shadow-[0_-2px_20px_rgba(0,0,0,0.35)]"
-        >
-          <div className="px-2.5 pt-1.5">
-            <div className="text-[7px] font-bold uppercase tracking-[0.2em] text-[#CC2D24]">Process</div>
-            <div className="truncate text-[10px] text-white/50">
-              Step {phoneProcessStepCount} · {phoneProcessTitle}
-            </div>
-          </div>
-          <div className="scrollbar-dark flex min-h-[4.25rem] touch-pan-x gap-0 overflow-x-auto overflow-y-hidden overscroll-x-contain px-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-1.5 [-webkit-overflow-scrolling:touch]">
-            {visibleBuilderSteps.map((item) => {
-              const current = currentStep === item.id;
-              const enabled = visitedSteps.includes(item.id);
-              const StepIcon = BUILDER_STEP_ICONS[item.id] ?? Hash;
-              return (
-                <button
-                  key={item.id}
-                  id={`builder-step-${item.id}`}
-                  type="button"
-                  onClick={() => handleStepClick(item.id)}
-                  disabled={!enabled}
-                  title={stepTabTitle(item, techpackSpecFlow, state.garmentType)}
-                  className={cn(
-                    'builder-focus press-feedback flex min-h-[4rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 py-1.5 text-center',
-                    item.id === 10 || item.id === 11
-                      ? 'w-[min(8.5rem,calc((100vw-1rem)/4.25))] min-w-[min(7rem,calc((100vw-1rem)/4.25))] max-w-[9rem]'
-                      : 'w-[calc((100vw-1.25rem)/5)] min-w-[calc((100vw-1.25rem)/5)] max-w-[5.25rem]',
-                    current
-                      ? 'bg-[#171717] text-white'
-                      : enabled
-                        ? 'text-white/60 active:text-white'
-                        : 'cursor-not-allowed text-white/25',
-                  )}
-                >
-                  <StepIcon
-                    className={cn('h-8 w-8 shrink-0', current ? 'text-white' : 'text-white/50')}
-                    strokeWidth={1.9}
-                  />
-                  <span className="line-clamp-2 w-full text-[8px] font-bold uppercase leading-tight tracking-wide">
-                    {stepTabTitle(item, techpackSpecFlow, state.garmentType)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-
-      {builderDialogs}
-    </div>
-  );
 }
 
 function formatVersionDate(ts: number): string {
@@ -6802,46 +4075,6 @@ function VersionThumbnail({ state, currentStep, showFront, light=false }: Versio
   );
 }
 
-function CircularProgress({ value, compact }: { value: number; compact?: boolean }) {
-  const radius = compact ? 15 : 22;
-  const stroke = compact ? 3 : 4;
-  const vb = compact ? 38 : 52;
-  const c = vb / 2;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (value / 100) * circumference;
-
-  return (
-    <svg
-      width={vb}
-      height={vb}
-      viewBox={`0 0 ${vb} ${vb}`}
-      className="shrink-0"
-      aria-hidden
-    >
-      <circle
-        cx={c}
-        cy={c}
-        r={radius}
-        stroke="rgba(255,255,255,0.12)"
-        strokeWidth={stroke}
-        fill="none"
-      />
-      <circle
-        cx={c}
-        cy={c}
-        r={radius}
-        stroke="#CC2D24"
-        strokeWidth={stroke}
-        fill="none"
-        strokeLinecap="round"
-        strokeDasharray={circumference}
-        strokeDashoffset={offset}
-        transform={`rotate(-90 ${c} ${c})`}
-      />
-    </svg>
-  );
-}
-
 function ChoiceStep({
   label,
   options,
@@ -6956,29 +4189,6 @@ function ReviewRow({
       ) : (
         <span className="text-xs font-medium capitalize text-white">{value}</span>
       )}
-    </div>
-  );
-}
-
-function SpecRow({
-  label,
-  value,
-  capitalize = false,
-}: {
-  label: string;
-  value: string;
-  capitalize?: boolean;
-}) {
-  return (
-    <div className="border-b border-[#171717] pb-4">
-      <div className="mb-1.5 text-[10px] uppercase tracking-wider text-white/40">{label}</div>
-      <div
-        className={`flex items-center gap-2 text-sm font-semibold text-white ${
-          capitalize ? 'capitalize' : ''
-        }`}
-      >
-        <span>{value}</span>
-      </div>
     </div>
   );
 }

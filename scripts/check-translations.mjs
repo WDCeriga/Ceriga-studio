@@ -24,7 +24,6 @@ const untranslatedDataOptions = {
  'pages/superadmin/SuperAdminSettings.tsx': ['label','code'], // Native language names and ISO currency codes.
  'pages/superadmin/SuperAdminUsers.tsx': ['name'], // Country names exactly as customers entered them.
  'components/freight/FreightReview.tsx': ['row.company_name'],
- 'components/builder/PackagingReuseBar.tsx': ['item.name'], // Saved customer designs.
  'components/superadmin/AdminRecordControls.tsx': ['u.name','u.email'],
  'components/Money.tsx': ['c'],
  'components/superadmin/QuoteCalculator.tsx': ['c'],
