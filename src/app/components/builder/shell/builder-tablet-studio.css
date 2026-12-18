@@ -41,8 +41,8 @@
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-view-controls=open] .tablet-view-toggle{background:#1f1f1d;color:#fff}
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-view-controls=closed] .builder-workspace .canvas-dock{display:none!important}
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-view-controls=open] .builder-workspace .canvas-dock{
-  position:absolute!important;left:72px!important;right:auto!important;top:auto!important;bottom:11px!important;transform:none!important;margin:0!important;
-  max-width:calc(100% - 88px)!important;overflow-x:auto;scrollbar-width:none;z-index:34;animation:tablet-dock-in 180ms cubic-bezier(.2,.8,.2,1)}
+  position:absolute!important;left:112px!important;right:auto!important;top:auto!important;bottom:11px!important;transform:none!important;margin:0!important;
+  max-width:calc(100% - 128px)!important;overflow-x:auto;scrollbar-width:none;z-index:34;animation:tablet-dock-in 180ms cubic-bezier(.2,.8,.2,1)}
 @keyframes tablet-dock-in{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
 /* Pinch zooms on an iPad, so the zoom steps go; Fit stays. */
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet] .canvas-dock :is(button[aria-label="Zoom out"],button[aria-label="Zoom in"]){display:none!important}
@@ -138,3 +138,5 @@ html[data-device=tablet] body:has(.ceriga-builder-shell) :is(.cfb-tab,.cfb-panel
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-section] :is(.label-preview-studio,.packaging-studio-canvas) div:has(>.artwork-canvas-tools)>div:first-child{margin-left:0;width:100%!important;margin-top:64px;height:calc(100% - 64px)!important}
 /* Pinch and two-finger pan belong to the canvas on iPad, not to Safari's page zoom. */
 html[data-device=tablet] .ceriga-builder-shell :is(.print-design-canvas,[data-surface-pan-viewport],.new-canvas-area,.new-builder-canvas){touch-action:none}
+/* Layers sit after the tool list on iPad instead of floating over it; scroll down to reach them. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet] .builder-inspector .studio-layer-dock{position:static!important;bottom:auto!important;margin-top:20px;box-shadow:none!important}
