@@ -19,7 +19,7 @@ import { waitForImageFilters } from '../../../lib/imageFilterRendering';
 import { artworkEffectPadding } from '../../../lib/textEffectRendering';
 import { alphaBounds, boundsQuad, quadMap, validQuad, UNIT_QUAD, type Bounds, type Quad } from '../../../lib/designGeometry';
 import type { DesignElement } from '../PrintStudioEditor';
-import { drawingMaskCss, type GarmentDrawingMask } from './useGarmentDrawingMask';
+import { drawingMaskCss, costlyLiveMasks, type GarmentDrawingMask } from './useGarmentDrawingMask';
 import { textAppearanceBleed } from '../../../lib/textAppearance';
 import { fadeStyle } from '../artwork-engine/geometry/fade';
 import { sourceSignature, WarpedArtwork } from './WarpedArtwork';
@@ -261,7 +261,8 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   return <ArtworkInteractionContext.Provider value={interacting}><ArtworkResolutionContext.Provider value={scale}>
     <div ref={surface} data-pattern-clip={element.patternTarget} data-drawing-clip={element.type === 'drawing' && garmentMask !== undefined ? '' : undefined} className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', ...(!artworkSurface && (element.type === 'drawing' || element.patternTarget || garmentMask) && garmentMask !== undefined ? {
       visibility: garmentMask ? undefined : 'hidden',
-      maskImage: garmentMask ? drawingMaskCss(garmentMask, width, actualHeight, position?.x ?? element.x, position?.y ?? element.y, element.rotation, false, appearanceBleed) : undefined,
+      // iPad: no mask rebuild on every drag frame; the print clips to the garment again when it is let go.
+      maskImage: garmentMask && !(interacting && costlyLiveMasks) ? drawingMaskCss(garmentMask, width, actualHeight, position?.x ?? element.x, position?.y ?? element.y, element.rotation, false, appearanceBleed) : undefined,
       maskSize: appearanceBleed ? `calc(100% + ${appearanceBleed * 2}px) calc(100% + ${appearanceBleed * 2}px)` : '100% 100%', maskRepeat: 'no-repeat',
       ...(appearanceBleed ? { maskPosition: `${-appearanceBleed}px ${-appearanceBleed}px`, maskClip: 'no-clip' as const } : {}),
     } : {}) }}>

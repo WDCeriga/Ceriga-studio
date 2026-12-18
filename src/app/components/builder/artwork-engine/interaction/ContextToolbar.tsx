@@ -94,7 +94,19 @@ function frameFor(host: HTMLElement): Frame {
   const rail = document.querySelector<HTMLElement>('.artwork-canvas-tools')?.getBoundingClientRect();
   const bar = document.querySelector<HTMLElement>('[aria-label="Canvas controls"]')?.getBoundingClientRect();
   let left = Math.max(space.left, h.left - 1e4), right = Math.min(space.right, innerWidth), top = Math.max(space.top, 0), bottom = Math.min(space.bottom, innerHeight);
-  if (rail && rail.width && rail.left < space.left + space.width / 3) left = Math.max(left, rail.right + 4);
+  // Stay inside every box that clips the canvas (the label and packaging editors clip their board), or the bar
+  // could be dropped where it is technically allowed but cut off and lost.
+  for (let node = host.parentElement; node && node !== document.body; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
+      const clip = node.getBoundingClientRect();
+      if (clip.width > 40 && clip.height > 40) { left = Math.max(left, clip.left); right = Math.min(right, clip.right); top = Math.max(top, clip.top); bottom = Math.min(bottom, clip.bottom); }
+    }
+    if (node.classList.contains('builder-workspace')) break;
+  }
+  // A tool column on the left pushes the bar right; a tool bar across the top (iPad) pushes it down.
+  if (rail && rail.width && rail.width > rail.height * 1.5 && rail.top < space.top + space.height / 3) top = Math.max(top, rail.bottom + 4);
+  else if (rail && rail.width && rail.left < space.left + space.width / 3) left = Math.max(left, rail.right + 4);
   if (bar && bar.height && bar.top > space.top + space.height / 2) bottom = Math.min(bottom, bar.top);
   return { left: (left - h.left) / ui + DOCK_INSET, right: (right - h.left) / ui - DOCK_INSET, top: (top - h.top) / ui + DOCK_INSET, bottom: (bottom - h.top) / ui - DOCK_INSET };
 }
@@ -124,6 +136,13 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
     addEventListener('resize', measure);
     return () => { observer.disconnect(); removeEventListener('resize', measure); };
   }, [shown, place.mode === 'dock']);
+  // iPad: the bar is docked at the bottom of the visible canvas (like a drawing app's transform bar), not floating
+  // by the artwork or dragged around; it re-measures as the selection or view changes.
+  const tabletDock = typeof document !== 'undefined' && document.documentElement.dataset.device === 'tablet';
+  useLayoutEffect(() => {
+    if (!tabletDock) return;
+    const host = bar.current?.offsetParent as HTMLElement | null; if (host) setFrame(frameFor(host));
+  }, [tabletDock, anchor?.x, anchor?.y, anchor?.width, anchor?.height, hostWidth, hostHeight]);
   if (!anchor || hidden) return null;
 
   const docked = drag ? drag.dock : place.mode === 'dock' ? place.side : null;
@@ -133,7 +152,8 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
   const clampTop = (top: number) => Math.max(f.top, Math.min(Math.max(f.top, f.bottom - size.height), top));
   // Free and docked positions are kept as fractions of the visible canvas, so they survive zoom and window changes.
   const across = (x: number) => f.left + x * Math.max(1, f.right - f.left), down = (y: number) => f.top + y * Math.max(1, f.bottom - f.top);
-  if (drag && !drag.dock) { mode = 'free'; style = { left: clampLeft(drag.x - 14), top: clampTop(drag.y - size.height / 2) }; }
+  if (tabletDock) { mode = 'free'; side = 'top'; style = { left: clampLeft((f.left + f.right) / 2 - size.width / 2), top: Math.max(f.top, f.bottom - size.height) }; }
+  else if (drag && !drag.dock) { mode = 'free'; style = { left: clampLeft(drag.x - 14), top: clampTop(drag.y - size.height / 2) }; }
   else if (docked) {
     mode = 'dock';
     const centre = drag ? drag.y : place.mode === 'dock' ? down(place.y) : down(.5);
@@ -150,9 +170,12 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
     const edges = frameFor(host); setFrame(edges);
     const at = (e: PointerEvent | ReactPointerEvent) => { const box = host.getBoundingClientRect(), ui = box.width / Math.max(1, host.offsetWidth) || 1; const x = (e.clientX - box.left) / ui, y = (e.clientY - box.top) / ui; return { x, y, dock: x < edges.left + DOCK_ZONE ? 'left' as const : x > edges.right - DOCK_ZONE ? 'right' as const : null }; };
     let last = at(event), moved = false;
-    const move = (e: PointerEvent) => { last = at(e); moved = true; setDrag(last); };
+    // One update per frame: the Pencil reports up to 240 moves a second, and each re-rendered the bar.
+    let frame = 0;
+    const move = (e: PointerEvent) => { last = at(e); moved = true; if (!frame) frame = requestAnimationFrame(() => { frame = 0; setDrag(last); }); };
     const end = () => {
       grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', end); grip.removeEventListener('pointercancel', end);
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
       setDrag(null);
       if (!moved) return;
       const w = Math.max(1, edges.right - edges.left), h = Math.max(1, edges.bottom - edges.top), clamp = (v: number) => Math.max(0, Math.min(1, v));
@@ -163,7 +186,7 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
   };
 
   return <MenuSide.Provider value={docked === 'left' ? 'right' : docked === 'right' ? 'left' : undefined}>
-    <div ref={bar} className="cx-context-bar" role="toolbar" aria-label={label} aria-orientation={docked ? 'vertical' : 'horizontal'} data-side={side} data-place={mode} data-dock={docked ?? undefined} data-dragging={drag ? '' : undefined}
+    <div ref={bar} className="cx-context-bar" role="toolbar" aria-label={label} aria-orientation={docked ? 'vertical' : 'horizontal'} data-side={side} data-place={mode} data-dock={docked ?? undefined} data-dragging={drag ? '' : undefined} data-tablet-dock={tabletDock ? '' : undefined}
       style={style} onPointerDown={event => event.stopPropagation()}>
       <button type="button" className="cx-context-bar__grip" aria-label="Move toolbar" title={place.mode === 'follow' ? 'Drag to move · drop at a side to dock' : 'Drag to move · double-click to follow the selection'}
         onPointerDown={startDrag} onDoubleClick={() => setPlace({ mode: 'follow' })}

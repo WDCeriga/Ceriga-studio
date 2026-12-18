@@ -152,7 +152,47 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
   return mask;
 }
 
+// Safari (all iPad browsers) draws a CSS mask that is an SVG wrapping a large PNG unreliably: the inner image
+// decodes late or in pieces, so prints showed cut off on the garment. There the same mask is drawn to a canvas.
+const webkitMasks = typeof navigator !== 'undefined' && (navigator.vendor === 'Apple Computer, Inc.' || (() => { try { return localStorage.getItem('ceriga.svgfix') === '1'; } catch { return false; } })());
+/** True where rebuilding a print's garment mask on every drag frame is too slow (Safari / iPad). */
+export const costlyLiveMasks = webkitMasks;
+const rasterMasks = new WeakMap<HTMLCanvasElement, Map<string, string>>();
+function rasterMaskCss(mask: GarmentDrawingMask, width: number, height: number, x: number, y: number, rotation: number, shadingOnly: boolean, bleed: number) {
+  const fullW = width + bleed * 2, fullH = height + bleed * 2;
+  if (!(fullW > 0 && fullH > 0) || !mask.canvas?.width) return null;
+  const key = [fullW, fullH, x, y, rotation, shadingOnly, bleed, mask.offsetX ?? 0, mask.offsetY ?? 0, mask.width, mask.height].map(v => typeof v === 'number' ? Math.round(v * 100) / 100 : v).join('|');
+  let cache = rasterMasks.get(mask.canvas);
+  if (!cache) { cache = new Map(); rasterMasks.set(mask.canvas, cache); }
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const density = Math.min(3, 2048 / Math.max(fullW, fullH), Math.max(1, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1) * 1.5);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(fullW * density)); canvas.height = Math.max(1, Math.round(fullH * density));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  // Same placement as the SVG: viewBox starts at -bleed, then translate(w/2,h/2) rotate(-rotation) translate(-x,-y).
+  ctx.scale(density, density);
+  ctx.translate(bleed + width / 2, bleed + height / 2);
+  ctx.rotate(-rotation * Math.PI / 180);
+  ctx.translate(-x, -y);
+  ctx.drawImage(mask.canvas, mask.offsetX ?? 0, mask.offsetY ?? 0, mask.width, mask.height);
+  if (shadingOnly) {
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height), d = pixels.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const shade = Math.max(0, Math.min(1, 1 - (.2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]) / 255));
+      d[i + 3] = Math.round(shade * d[i + 3]); d[i] = d[i + 1] = d[i + 2] = 0;
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }
+  const css = `url("${canvas.toDataURL('image/png')}")`;
+  if (cache.size > 160) cache.delete(cache.keys().next().value as string);
+  cache.set(key, css);
+  return css;
+}
+
 export function drawingMaskCss(mask: GarmentDrawingMask, width: number, height: number, x: number, y: number, rotation: number, shadingOnly = false, bleed = 0) {
+  if (webkitMasks) { try { const raster = rasterMaskCss(mask, width, height, x, y, rotation, shadingOnly, bleed); if (raster) return raster; } catch { /* fall back to the SVG mask */ } }
   // White is neutral fabric relief, not white ink. Convert neutral pixels to
   // transparency before compositing inside an isolated/masked artwork layer.
   const shading = shadingOnly ? '<defs><filter id="relief-shade" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -.2126 -.7152 -.0722 0 1" result="shade"/><feComposite in="shade" in2="SourceAlpha" operator="in"/></filter></defs>' : '';
