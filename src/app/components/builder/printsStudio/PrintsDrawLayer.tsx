@@ -1099,6 +1099,9 @@ export function PrintsDrawLayer({
       className={cn(
         'absolute inset-0 z-[18] h-full w-full touch-none',
         active ? 'pointer-events-auto' : 'pointer-events-none',
+        // Off the page unless a raster tool is active: on iPad Safari the canvas turns the scaled label/artboard into a
+        // GPU layer that is painted at its small layout size, so everything went blurry while using the Pencil or Pen tool.
+        !active && 'hidden',
         isEraseTool(studio.tool) && active && 'cursor-none',
         studio.tool === 'brush' && active && 'cursor-crosshair',
         studio.tool === 'distress' && active && 'cursor-crosshair',

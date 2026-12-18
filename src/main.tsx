@@ -6,6 +6,7 @@
   import "./styles/focus-final.css";
   import { hydrateFontLibrary } from "./app/components/builder/printsStudio/designLibrary";
   import { installAppScale } from "./app/lib/appScale";
+  import { installSvgScreenMatrixFix } from "./app/lib/svgScreenMatrix";
 
   // Restore imported typefaces for every editor, including labels and packaging.
   void hydrateFontLibrary();
@@ -53,6 +54,8 @@
     window.setInterval(check, 5 * 60_000);
   }
   // Size the whole app like the Builders (95% on a laptop, scaled for smaller and bigger screens).
+  // iPad Safari: drawing tools land under the Pencil (see svgScreenMatrix.ts). localStorage ceriga.svgfix=1 tests it elsewhere.
+  installSvgScreenMatrixFix((() => { try { return localStorage.getItem("ceriga.svgfix") === "1"; } catch { return false; } })());
   const removeAppScale = installAppScale();
   if (import.meta.hot) import.meta.hot.dispose(removeAppScale);
   createRoot(document.getElementById("root")!).render(<App />);

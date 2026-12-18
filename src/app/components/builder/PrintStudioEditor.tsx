@@ -1347,7 +1347,8 @@ export function PrintsDesignStep({
       rotation: 0,
       color: newObjectInk,
       borderWidth: 0,
-      ...(kind === 'shape' ? {...studioShapeDefaults(id),borderWidth:2,shapeStrokeColor:newObjectInk,shapeFilled:false} : {}),
+      // Outline weight follows the shape's size so a new shape reads clearly on the garment (2px vanished on a large star).
+      ...(kind === 'shape' ? {...studioShapeDefaults(id),borderWidth:Math.max(2,Math.round(Math.min(size.width,size.height)*.04)),shapeStrokeColor:newObjectInk,shapeFilled:false} : {}),
       // Phase 1: solid fashion shapes (badges, barcode, flames…) land filled in the readable ink.
       ...(kind==='shape'&&PARAMETRIC_SHAPES[id]?.filled?{shapeFilled:true,shapeFillColor:newObjectInk,borderWidth:0}:{}),
       ...(kind==='shape'&&id==='paint-stain'?{shapeGeometry:'bounds' as const,shapeFilled:true,shapeFillColor:studio.color,shapePath:paintStainPath(),paintStain:{style:'splash',seed:37,spread:65},width:110,height:110}:{}),

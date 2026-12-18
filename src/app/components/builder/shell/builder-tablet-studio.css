@@ -140,3 +140,8 @@ html[data-device=tablet] body:has(.ceriga-builder-shell) :is(.cfb-tab,.cfb-panel
 html[data-device=tablet] .ceriga-builder-shell :is(.print-design-canvas,[data-surface-pan-viewport],.new-canvas-area,.new-builder-canvas){touch-action:none}
 /* Layers sit after the tool list on iPad instead of floating over it; scroll down to reach them. */
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet] .builder-inspector .studio-layer-dock{position:static!important;bottom:auto!important;margin-top:20px;box-shadow:none!important}
+/* Artwork panel in the drawer: one scroll for the whole panel, never a small scroll box inside the drawer. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-inspector-content:has(>.studio-inspector-v2){display:block!important;height:auto!important;min-height:0}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-inspector .studio-inspector-v2{display:block!important;height:auto!important;flex:none!important;min-height:0}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-inspector .studio-inspector-main{overflow:visible!important;height:auto!important;max-height:none!important;flex:none!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-inspector .studio-layer-dock{max-height:none!important}
