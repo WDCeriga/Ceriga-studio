@@ -13,15 +13,39 @@ function outerSvg(element: SVGElement): SVGSVGElement | null {
   return svg;
 }
 
-/** Screen matrix of an outer <svg> from its box, viewBox and preserveAspectRatio; null when it is rotated or skewed. */
+/** Screen matrix of an outer <svg> from its box, viewBox and preserveAspectRatio (rotated or flipped: WebKit's own, corrected). */
 export function rootScreenMatrix(svg: SVGSVGElement, native: DOMMatrix | null): DOMMatrix | null {
-  // Rotated, skewed or mirrored outer svgs keep the native matrix; the box alone cannot describe them.
-  if (native && (Math.abs(native.b) > 1e-6 || Math.abs(native.c) > 1e-6 || native.a < 0 || native.d < 0)) return null;
+  // Rotated, skewed or mirrored outer svgs: the box alone cannot describe them, so correct WebKit's own matrix instead.
+  if (native && (Math.abs(native.b) > 1e-6 || Math.abs(native.c) > 1e-6 || native.a < 0 || native.d < 0)) return turnedScreenMatrix(svg, native);
   const rect = svg.getBoundingClientRect();
-  const left = rect.left, top = rect.top, width = rect.width, height = rect.height;
+  return viewBoxMatrix(svg, rect.left, rect.top, rect.width, rect.height);
+}
+
+/**
+ * A rotated or flipped outer svg (turned artwork): map its own box corners through WebKit's matrix and move/scale the
+ * result so it covers the box the browser reports, which is measured the same way as the pointer. When WebKit's
+ * matrix is already right this changes nothing.
+ */
+function turnedScreenMatrix(svg: SVGSVGElement, native: DOMMatrix): DOMMatrix | null {
+  const w = svg.clientWidth, h = svg.clientHeight;
+  const local = viewBoxMatrix(svg, 0, 0, w, h);
+  if (!local || w < 1 || h < 1) return null;
+  const toScreen = native.multiply(local.inverse());
+  const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(toScreen));
+  const minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
+  const minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
+  const rect = svg.getBoundingClientRect();
+  if (maxX - minX < 1 || maxY - minY < 1 || rect.width < 1 || rect.height < 1) return null;
+  const correction = new DOMMatrix().translate(rect.left, rect.top).scale(rect.width / (maxX - minX), rect.height / (maxY - minY)).translate(-minX, -minY);
+  return correction.multiply(native);
+}
+
+/** viewBox and preserveAspectRatio mapped onto a box at left/top with the given size. */
+function viewBoxMatrix(svg: SVGSVGElement, left: number, top: number, width: number, height: number): DOMMatrix | null {
   if (width < 1 || height < 1) return null;
+  const rect = { width, height };
   const view = svg.viewBox?.baseVal;
-  if (!view || view.width <= 0 || view.height <= 0) { const w = svg.clientWidth || width, h = svg.clientHeight || height; return new DOMMatrix([width / w, 0, 0, height / h, left, top]); }
+  if (!view || view.width <= 0 || view.height <= 0) { const w = svg.clientWidth || rect.width, h = svg.clientHeight || rect.height; return new DOMMatrix([width / w, 0, 0, height / h, left, top]); }
   const ratio = svg.preserveAspectRatio?.baseVal;
   let scaleX = width / view.width, scaleY = height / view.height, offsetX = 0, offsetY = 0;
   if (ratio && ratio.align !== SVGPreserveAspectRatio.SVG_PRESERVEASPECTRATIO_NONE) {

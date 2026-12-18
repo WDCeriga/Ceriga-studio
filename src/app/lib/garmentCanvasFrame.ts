@@ -37,7 +37,11 @@ export function hoodieDrawingFrameForFit(fit?: string, hoodless = false): Garmen
 export function garmentFrameStyle(bounds:GarmentDrawingBounds,phone=false,zoom=100) {
  const scale = bounds.scale ?? 1;
  const width=`min(calc(100cqw / ${(bounds.right-bounds.left+(phone?100:160))/(900*scale)}),calc(100cqh / ${(bounds.bottom-bounds.top+100)/(900*scale)}))`;
- return {zoom:zoom/100,width,height:width,transform:`translate(${-100*(bounds.left+bounds.right)/2000}%,${-100*(bounds.top+bounds.bottom)/2000}%)`};
+ // Scale with a transform, not CSS zoom: iPad Safari reports pointer and box positions inside a zoomed element
+ // differently from how it draws them, so brush circles and drawn strokes drifted away from the Pencil once the
+ // garment was zoomed. A transform is measured the same way everywhere. Origin 0 0 keeps the old framing:
+ // the bounds centre stays on the canvas centre at every zoom.
+ return {width,height:width,transformOrigin:'0 0',transform:`scale(${zoom/100}) translate(${-100*(bounds.left+bounds.right)/2000}%,${-100*(bounds.top+bounds.bottom)/2000}%)`};
 }
 
 /** The garment SVG is square; the legacy artwork coordinates remain 800 x 700. */
