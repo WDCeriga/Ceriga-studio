@@ -13,7 +13,7 @@ Cloud Run → Deploy container → "Continuously deploy from a repository" → C
 `WDCeriga/Ceriga-studio`, branch `codex/connect-supabase` (later `main`), build type Dockerfile,
 source location `/Dockerfile.tools`.
 
-- Region `us-east4` (next to Supabase in us-east-1), allow unauthenticated invocations (the server checks sign-in itself)
+- Current production: project `ceriga-tools`, service `ceriga-tools`, region `europe-west1`. Allow unauthenticated invocations at the Cloud Run layer; the server checks Supabase sign-in itself.
 - Container port 8080, memory 2 GiB, 2 CPU, request timeout 3600 s, maximum concurrent requests 2,
   minimum instances 0, maximum instances 5, session affinity on (the sleeve tool's confirm step must reach the same copy)
 - Variables:
@@ -25,7 +25,7 @@ source location `/Dockerfile.tools`.
     e.g. `https://ceriga.com,https://*.vercel.app`
 - Then add `VITE_TOOLS_URL` = the service URL (no trailing slash) in Vercel and redeploy.
 
-Check: `https://<service URL>/health` answers `{"ok":true}`.
+Check: `https://<service URL>/health` answers `{"ok":true,"spendingProtectionConfigured":true}` when the server credential is configured. This is a configuration check; verify an authenticated zero-limit account is blocked before provider work when changing deployment settings.
 
 `railway.json` is kept for Railway, which builds the same Dockerfile.
 
