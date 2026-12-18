@@ -122,3 +122,25 @@ unchanged. Team pooling, financial refunds, final pricing and paid-plan restrict
 Checks: `test-ai-customer-requests-db.mjs`, `test-ai-price-consent.mjs`, `test-ai-credits-edge.mjs`,
 `test-tools-upload-lifecycle.mjs`, and `npm run test:ai-price:browser`. Paid-price fixtures run only in the isolated
 test database. Browser checks use synthetic quotes; no paid AI calls are needed.
+
+
+### Credit prices (18 December 2026)
+
+Migration `20261218070000_ai_credit_prices.sql` sets a price on every customer request. Charging stays off, so
+every quote is still a free preview until both the global and the account switch are enabled. One credit covers
+up to $0.025 of provider cost (the pricing review's rule).
+
+| Request | Credits | Cost basis |
+| --- | --- | --- |
+| Real view, one side | 15 | Measured about $0.10 a side (two runs); review ceiling $0.375 |
+| AI artwork image | 6 | About $0.13 |
+| Custom AI part | 14 | About $0.25–$0.35 |
+| Ceriga AI request | 8 | GPT-6.2 Astra, about $0.19 |
+| Garment from a photo, per view | 60 | Several reads, drawings and region passes, $0.80–$1.50 |
+| Find garment parts, one view | 10 | Region pass |
+| Support chat | 0 | Free models |
+| Tech-pack analysis, review, submission check | 0 | Tech packs lead to production orders; still capped daily |
+
+Internal provider steps stay unpriced and cannot charge on their own. Only Real view has measured usage so far;
+re-check every price against two weeks of `ai_usage_events` before switching charging on.
+Test: `node scripts/test-ai-credit-prices.mjs`.
