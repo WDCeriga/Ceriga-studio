@@ -23,7 +23,7 @@ import { drawingMaskCss, costlyLiveMasks, type GarmentDrawingMask } from './useG
 import { textAppearanceBleed } from '../../../lib/textAppearance';
 import { fadeStyle } from '../artwork-engine/geometry/fade';
 import { sourceSignature, WarpedArtwork } from './WarpedArtwork';
-import { warpGrid } from '../../../lib/warpGeometry';
+import { warpAspect, warpGrid } from '../../../lib/warpGeometry';
 import type { WarpSettings } from '../../../lib/warpGeometry';
 import { buildArtworkClipPath } from '../../../lib/artworkCrop';
 import { registerArtworkHitTest } from '../../../lib/artworkHitTesting';
@@ -257,7 +257,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   // Outlines and shadows may sit outside the text frame; the garment mask must reach them.
   // Glows, shadows and stickers reach past the object, so the garment mask must cover them too.
   // A freeform warp can pull the artwork up to half its size outside its box; the garment mask must reach that far too.
-  const warpReach=element.warp?warpGrid(element.warp).reduce((most,point)=>Math.max(most,-point.x,-point.y,point.x-1,point.y-1),0):0;
+  const warpReach=element.warp?warpGrid(element.warp,warpAspect(width,actualHeight)).reduce((most,point)=>Math.max(most,-point.x,-point.y,point.x-1,point.y-1),0):0;
   const warpBleed=warpEditing||warpReach>0?(warpEditing?.5:Math.min(.5,Math.ceil(warpReach*4)/4))*Math.max(width,actualHeight)+artworkEffectPadding(element):0;
   const projected=(live??element.perspective)?.some((point,index)=>Math.abs(point.x-UNIT_QUAD[index].x)>1e-8||Math.abs(point.y-UNIT_QUAD[index].y)>1e-8);
   // Distort moves the corners, possibly outside the box: reach as far as the furthest corner (or any distance while distorting).

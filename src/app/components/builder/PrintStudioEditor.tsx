@@ -194,7 +194,7 @@ import { shapeToEditablePath, type ShapePath } from '../../lib/shapeGeometry';
 import { FilteredImage } from './printsStudio/FilteredImage';
 import { CustomAreaGraphic } from './printsStudio/CustomAreaGraphic';
 import { TextArtwork } from './printsStudio/TextArtwork';
-import { createWarpSettings, resizeWarpGrid, warpGrid, type WarpPreset, type WarpSettings } from '../../lib/warpGeometry';
+import { createWarpSettings, resizeWarpGrid, warpAspect, warpGrid, type WarpPreset, type WarpSettings } from '../../lib/warpGeometry';
 import { customAreaBounds, customAreaGeometryPatch, customAreaPath, customAreaTransformedPath, customAreaViewport, nearestCustomAreaSegment, splitCustomAreaSegment, type CustomAreaPoint } from '../../lib/customAreaGeometry';
 import { shapePointMapping } from '../../lib/shapePathEditing';
 import { CustomAreaPathEditor } from './printsStudio/CustomAreaPathEditor';
@@ -1698,7 +1698,7 @@ export function PrintsDesignStep({
                   {(['preset', 'freeform'] as const).map((mode) => <button key={mode} type="button"
                     aria-pressed={settings.mode === mode}
                     onClick={() => updateWarp(mode === 'freeform'
-                      ? { mode, points: settings.mode === 'preset' ? warpGrid(settings) : settings.points }
+                      ? { mode, points: settings.mode === 'preset' ? warpGrid(settings, warpAspect(selected?.width ?? 1, selected?.height ?? 1)) : settings.points }
                       : { mode })}
                     className={cn('h-9 rounded-lg border text-[10px] font-semibold', settings.mode === mode ? 'border-[#262626] bg-[#262626]/15 text-[#262626]' : 'border-[#e2e2e2] bg-[#fafafa] text-[#737373]')}>
                     {mode === 'preset' ? 'Preset Warp' : 'Freeform'}
@@ -1721,7 +1721,7 @@ export function PrintsDesignStep({
                     <select id="warp-grid-density" aria-label="Warp grid density" value={settings.gridSize}
                       onChange={(event) => {
                         const gridSize = Number(event.target.value) as 2 | 3 | 4;
-                        updateWarp({ gridSize, points: resizeWarpGrid(settings, gridSize) });
+                        updateWarp({ gridSize, points: resizeWarpGrid(settings, gridSize, warpAspect(selected?.width ?? 1, selected?.height ?? 1)) });
                       }}
                       className="h-9 w-full rounded-lg border border-[#e2e2e2] bg-[#fafafa] px-2 text-[11px] text-[#262626]">
                       <option value={2}>2 × 2</option><option value={3}>3 × 3</option><option value={4}>4 × 4</option>

@@ -1,6 +1,6 @@
 import { quadMap, type Quad } from './designGeometry';
 import { normalizeCrop, type CropInsets } from './artworkCrop';
-import { interpolateWarpGrid, warpGrid, type WarpSettings } from './warpGeometry';
+import { interpolateWarpGrid, warpAspect, warpGrid, type WarpSettings } from './warpGeometry';
 
 interface DrawingPlacement extends Partial<CropInsets> {
   x: number; y: number; width: number; height: number; rotation: number;
@@ -13,7 +13,7 @@ export function removeBrushMask(source: HTMLCanvasElement, mask: ImageData, elem
   if (!context || !element.width || !element.height) return false;
   const pixels = context.getImageData(0, 0, source.width, source.height);
   const map = quadMap(element.perspective);
-  const grid = element.warp ? warpGrid(element.warp) : null;
+  const grid = element.warp ? warpGrid(element.warp, warpAspect(element.width, element.height)) : null;
   const gridSize = element.warp?.mode === 'freeform' ? element.warp.gridSize : 3;
   const crop = normalizeCrop(element);
   const angle = element.rotation * Math.PI / 180;

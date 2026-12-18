@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { DesignElement } from '../PrintStudioEditor';
 import { usePrintsStudio } from '../printsStudio/PrintsStudioContext';
 import { StudioFold, StudioRange } from './StudioControls';
-import { createWarpSettings, interpolateWarpGrid, resizeWarpGrid, warpGrid, type WarpPreset, type WarpSettings } from '../../../lib/warpGeometry';
+import { createWarpSettings, interpolateWarpGrid, resizeWarpGrid, warpAspect, warpGrid, type WarpPreset, type WarpSettings } from '../../../lib/warpGeometry';
 import './reshape-controls.css';
 
 const PRESETS: { id: WarpPreset; label: string }[] = [
@@ -43,7 +43,7 @@ export function ReshapeControls({ element: el, update }: { element: DesignElemen
   const startFreeform = () => {
     quiet(); studio.setDistortEditingId(null);
     const base = warp ?? createWarpSettings();
-    if (base.mode !== 'freeform') setWarp({ ...base, mode: 'freeform', points: warp ? warpGrid(warp) : createWarpSettings().points, gridSize: 3 });
+    if (base.mode !== 'freeform') setWarp({ ...base, mode: 'freeform', points: warp ? warpGrid(warp, warpAspect(el.width, el.height)) : createWarpSettings().points, gridSize: 3 });
     studio.setWarpEditingId(el.id);
   };
   const choosePreset = (preset: WarpPreset | null) => {
@@ -83,7 +83,7 @@ export function ReshapeControls({ element: el, update }: { element: DesignElemen
             <MeshPreview settings={warp} /><span><strong>{warpEditing ? 'Done' : 'Edit mesh on canvas'}</strong><small>{warpEditing ? 'Drag the points on the artwork' : 'Bend the artwork by dragging its points'}</small></span>
           </button>
           <div className="reshape-seg reshape-seg--small" role="group" aria-label="Mesh points">
-            {([2, 3, 4] as const).map(gridSize => <button key={gridSize} type="button" aria-pressed={warp?.gridSize === gridSize} onClick={() => warp && setWarp({ ...warp, gridSize, points: resizeWarpGrid(warp, gridSize) })}>{gridSize} × {gridSize}</button>)}
+            {([2, 3, 4] as const).map(gridSize => <button key={gridSize} type="button" aria-pressed={warp?.gridSize === gridSize} onClick={() => warp && setWarp({ ...warp, gridSize, points: resizeWarpGrid(warp, gridSize, warpAspect(el.width, el.height)) })}>{gridSize} × {gridSize}</button>)}
           </div>
         </>}
         {warp && <button type="button" className="reshape-reset" onClick={() => { studio.setWarpEditingId(null); setWarp(undefined); }}>Reset warp</button>}

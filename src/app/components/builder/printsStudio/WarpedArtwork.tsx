@@ -8,7 +8,7 @@ import {ArtworkInteractionContext} from './ArtworkInteractionContext';
 import { toCanvas } from 'html-to-image';
 import { waitForImageFilters } from '../../../lib/imageFilterRendering';
 import { artworkEffectPadding } from '../../../lib/textEffectRendering';
-import { isIdentityWarp, interpolateWarpGrid, warpGrid, type WarpControlPoint, type WarpSettings } from '../../../lib/warpGeometry';
+import { isIdentityWarp, interpolateWarpGrid, warpAspect, warpGrid, type WarpControlPoint, type WarpSettings } from '../../../lib/warpGeometry';
 import type { DesignElement } from '../PrintStudioEditor';
 
 function affineMap(source: WarpControlPoint[], target: WarpControlPoint[]) {
@@ -55,11 +55,12 @@ function drawMesh(
   height: number,
   padding = 0,
   room = 0,
+  aspect = 1,
 ) {
   // width/height are the artwork's own raster; room is extra canvas on every side for points pulled outside the box.
   if(isIdentityWarp(settings)){context.clearRect(0,0,width+room*2,height+room*2);context.drawImage(image,room,room,width,height);return {x:0,y:0,width:1,height:1}}
   const size = settings.mode === 'freeform' ? settings.gridSize : 3;
-  const points = warpGrid(settings);
+  const points = warpGrid(settings, aspect);
   const segments = (size - 1) * 8;
   const mapPoint = (x: number, y: number) => {
     const innerWidth = Math.max(1, width - padding * 2);
@@ -163,9 +164,10 @@ export function WarpedArtwork({
   const signature = useMemo(() => sourceSignature(element), [element]);
   const displayedWarp = liveWarp ?? warp;
   displayedWarpRef.current = displayedWarp;
-  const displayPoints = warpGrid(displayedWarp);
+  const aspect = warpAspect(dimensions.width, dimensions.height);
+  const displayPoints = warpGrid(displayedWarp, aspect);
   const padding = artworkEffectPadding(element);
-  const sampling=warpSamplingScale(warp);
+  const sampling=warpSamplingScale(warp,aspect);
   // Room around the artwork for mesh points pulled outside its box (up to half its size), in steps so the canvas
   // isn't resized on every move.
   const reach = displayPoints.reduce((most, point) => Math.max(most, -point.x, -point.y, point.x - 1, point.y - 1), 0);
@@ -225,7 +227,7 @@ export function WarpedArtwork({
       frameRef.current = null;
       if (capturedSignature.current !== signature) return;
       const pixelPadding = padding * sourceScale + roomPx;
-      const gridBounds = drawMesh(context, sourceCanvas, displayedWarpRef.current, sourceCanvas.width, sourceCanvas.height, padding * sourceScale, roomPx);
+      const gridBounds = drawMesh(context, sourceCanvas, displayedWarpRef.current, sourceCanvas.width, sourceCanvas.height, padding * sourceScale, roomPx, aspect);
       canvas.dataset.warpReady = signature + JSON.stringify(displayedWarpRef.current);
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
       let minX = canvas.width;
