@@ -98,7 +98,7 @@ export function PrintDesignCanvas({ garment, side, onSide, zoom, onZoom, onFit, 
   const touchSurface = useRef<HTMLDivElement>(null);
   const navigation = useCanvasTouchNavigation(touchSurface, responsive.canvasFocus, zoom, onZoom, project ? {min:.01,max:1000000} : {min:10,max:1600});
   const fitCanvas = () => { navigation.reset(); if(project)setAssetZoom(100);else onFit(); };
-  useArtworkNavigation(touchSurface,{pasteboardPan:true,panMode,zoom,pan:navigation.pan,onPan:navigation.setPan,onZoom,onFit:fitCanvas,selection:studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[],minZoom:project ? .01 : 10,maxZoom:project?1000000:1600,penActive:studio.tool==='shapePolygon'||studio.tool==='shapePencil'});
+  useArtworkNavigation(touchSurface,{pinch:!responsive.canvasFocus,pasteboardPan:true,panMode,zoom,pan:navigation.pan,onPan:navigation.setPan,onZoom,onFit:fitCanvas,selection:studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[],minZoom:project ? .01 : 10,maxZoom:project?1000000:1600,penActive:studio.tool==='shapePolygon'||studio.tool==='shapePencil'});
   useEffect(()=>navigation.reset(),[side,project?.id,artworkView]);
   useEffect(()=>{pendingDrawing.current=null},[side,project?.id]);
   useEffect(()=>{if(studio.tool!=='brush')pendingDrawing.current=null},[studio.tool]);

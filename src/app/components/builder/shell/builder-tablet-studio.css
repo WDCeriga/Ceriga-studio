@@ -136,3 +136,5 @@ html[data-device=tablet] body:has(.ceriga-builder-shell) :is(.cfb-tab,.cfb-panel
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait]:not(:has(.builder-workspace .canvas-dock)) .tablet-view-toggle{display:none!important}
 /* Label and packaging editors, portrait: tools in the top row, the board below them across the full width. */
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-section] :is(.label-preview-studio,.packaging-studio-canvas) div:has(>.artwork-canvas-tools)>div:first-child{margin-left:0;width:100%!important;margin-top:64px;height:calc(100% - 64px)!important}
+/* Pinch and two-finger pan belong to the canvas on iPad, not to Safari's page zoom. */
+html[data-device=tablet] .ceriga-builder-shell :is(.print-design-canvas,[data-surface-pan-viewport],.new-canvas-area,.new-builder-canvas){touch-action:none}
