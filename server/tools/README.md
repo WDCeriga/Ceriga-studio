@@ -60,3 +60,18 @@ for verification tests. Existing high-quality image settings are preserved.
 Deploy this Dockerfile and configure the service-role secret before enabling the updated frontend. Without
 billing configuration the provider call fails closed. `CERIGA_ALLOW_UNMETERED_AI=1` is an explicit offline/CLI
 developer escape hatch only; do not set it on production. The upload handlers always supply a protected proxy.
+
+
+## One-request price approval
+
+New clients send `X-Ceriga-Customer-Request-Id` from a server-issued, accepted quote. The tools host binds it
+to the verified Supabase owner, validates the operation/view on every paid stage, and reserves customer credits
+once for the complete request. Each provider stage still receives its own budget reservation and safe usage log.
+The parent reservation is credit-only and cannot be used as an unbudgeted provider call. A front/back batch
+shares one approval and completes after every approved view. Custom-part isolation retains its approved request;
+confirmation from a different request/account is rejected. Expiry and explicit discard release the parent hold.
+Assistant-driven custom parts borrow the assistant's request and do not show a second price review.
+
+Apply migration `20261218050000_ai_customer_requests.sql` before deploying this tools version. The old preview
+client remains usable with charging off; it cannot start a positive paid action by sending a numeric price.
+Customer charging remains off until prices and the rest of the paid launch requirements are agreed.

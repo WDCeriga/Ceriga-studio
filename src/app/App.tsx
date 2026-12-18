@@ -1,3 +1,4 @@
+import {AiPriceConfirmationHost} from './components/AiPriceConfirmation';
 import { i18n, translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from './i18n/i18n';
 import { SelectEnhancer } from './components/SelectEnhancer';
 import { NativeUiLayers } from './components/NativeUiLayers';
@@ -55,6 +56,7 @@ function App() {
       <AiCursorOverlay />
       <FeedbackFloater />
       <AccountLibrarySync />
+      <AiPriceConfirmationHost />
       <Toaster />
       <SelectEnhancer />
       <NativeUiLayers />

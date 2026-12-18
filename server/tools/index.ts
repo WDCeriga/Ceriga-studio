@@ -60,7 +60,7 @@ const server = createServer(async (req, res) => {
     if (!allowed.some(pattern => pattern.test(origin))) return refuse(res, 403, 'This site may not use the Ceriga tools.');
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type, x-ceriga-request-id');
+    res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type, x-ceriga-request-id, x-ceriga-customer-request-id');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     res.setHeader('Access-Control-Max-Age', '600');
   }

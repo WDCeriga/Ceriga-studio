@@ -1,4 +1,4 @@
-import {reserveAiAction,AiCreditError} from '../_shared/aiCredits.ts';
+import {reserveAiAction,completeCustomerRequest,AiCreditError} from '../_shared/aiCredits.ts';
 import {edgeAiUsage} from '../_shared/aiUsage.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {getTechPackProvider} from '../../../shared/techPackProvider.ts';
@@ -40,7 +40,7 @@ async function createIntakeOrder(session:ReturnType<typeof createClient>,db:Retu
 Deno.serve(async request=>{
   if(request.method==='OPTIONS')return new Response(null,{headers:cors});
   if(request.method!=='POST')return reply({error:'Use POST.'},405);
-  let credits:Awaited<ReturnType<typeof reserveAiAction>>|null=null;let meter:ReturnType<typeof edgeAiUsage>|null=null;let successful=false;
+  let credits:Awaited<ReturnType<typeof reserveAiAction>>|null=null;let meter:ReturnType<typeof edgeAiUsage>|null=null;let successful=false;let finishFree:(()=>Promise<void>)|undefined;
   const respond=(value:unknown,status=200)=>{successful=status<400;return reply(value,status);};
   try{
     const url=Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SUPABASE_ANON_KEY')!;
@@ -52,8 +52,9 @@ Deno.serve(async request=>{
     if(!/^[a-f0-9-]{36}$/i.test(input.id??''))return respond({error:'Invalid request.'},400);
     const db=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
     const action=input.action==='review'?'techpack_review':input.action==='submit'?'techpack_submit':'techpack_analysis';
+    finishFree=()=>completeCustomerRequest(db,identity.user.id,input.customerRequestId,successful,action);
     const meteredFetch:typeof fetch=async(...args)=>{
-      if(!credits){credits=await reserveAiAction(db,identity.user.id,action,input.requestId,input.maxCredits);meter=edgeAiUsage(db,identity.user.id,action,credits.id,credits.budgeted);}
+      if(!credits){credits=await reserveAiAction(db,identity.user.id,action,input.requestId,input.maxCredits,input.customerRequestId,action);meter=edgeAiUsage(db,identity.user.id,action,credits.id,credits.budgeted);}
       return meter!.fetch(...args);
     };
     const meteredOpenai={...openai,fetchImpl:meteredFetch};
@@ -123,6 +124,6 @@ Deno.serve(async request=>{
     if(credits){
       await meter?.flush();
       try{await credits.finish(successful,(meter?.attempts??0)>0);}catch{return reply({error:'The credit update could not be confirmed. Any unfinished hold will expire automatically.'},503);}
-    }
+    }else if(finishFree){try{await finishFree();}catch{return reply({error:'The request credit update could not be confirmed.'},503);}}
   }
 });

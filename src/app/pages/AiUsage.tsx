@@ -1,10 +1,11 @@
+import {AI_REQUEST_LABELS} from '../lib/aiCustomerRequests';
 import {useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router';
 import {ArrowLeft,RefreshCw,ShieldCheck} from 'lucide-react';
 import {useAuth} from '../contexts/AuthContext';
 import {loadAiCredits,saveAiSpendingLimits,type AiCreditBalance} from '../lib/aiCredits';
 import '../../styles/ai-usage.css';
-const names:Record<string,string>={custom_part:'Custom part processing stages',photo_to_mockup:'Photo mockup processing stages',assistant_step:'Assistant steps',artwork_image:'Artwork images',real_view:'Real view sides',techpack_analysis:'Tech pack analysis',techpack_review:'Answer reviews',techpack_submit:'Submission checks'};
+const names:Record<string,string>={...Object.fromEntries(Object.entries(AI_REQUEST_LABELS).map(([key,label])=>['request:'+key,label])),custom_part:'Custom part processing stages',photo_to_mockup:'Photo mockup processing stages',assistant_step:'Assistant steps',artwork_image:'Artwork images',real_view:'Real view sides',techpack_analysis:'Tech pack analysis',techpack_review:'Answer reviews',techpack_submit:'Submission checks'};
 const events:Record<string,string>={grant:'Credits added',reserve:'Credits reserved',settle:'AI action completed',release:'Reservation released',refund:'Credits refunded'};
 export function AiUsage(){
  const {user,authReady}=useAuth();const [loaded,setLoaded]=useState<{owner:string;value:AiCreditBalance}|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[daily,setDaily]=useState(''),[monthly,setMonthly]=useState(''),[tick,setTick]=useState(0);const lock=useRef(false),owner=useRef(user?.id);owner.current=user?.id;
@@ -25,7 +26,7 @@ export function AiUsage(){
    <section className="ai-usage-panel"><div className="ai-usage-section-head"><h2>Your spending limits</h2><span>{balance.todayActions} actions today</span></div><p>Leave a field blank for no extra personal limit. Set the daily limit to 0 to pause new AI actions. Credits are counted only once charging is enabled.</p>
     <form onSubmit={e=>{e.preventDefault();void save();}}><label>Daily AI actions<input type="number" min="0" max="10000" step="1" placeholder="No extra limit" value={daily} onChange={e=>setDaily(e.target.value)}/></label><label>Monthly credits<input type="number" min="0" max="100000000" step="1" placeholder="No extra limit" value={monthly} onChange={e=>setMonthly(e.target.value)}/></label><button disabled={busy}>{busy?'Saving…':'Save limits'}</button>{saved&&<span role="status">Limits saved</span>}</form>
    </section>
-   <section className="ai-usage-panel"><h2>Daily action limits</h2><p>These server limits apply in addition to your personal limit. Days reset at midnight UTC. Failed attempts also count toward these safety limits.</p><div className="ai-usage-actions">{balance.actions.map(a=><div key={a.action}><span>{names[a.action]??a.action}</span><strong>{a.dailyLimit} a day</strong></div>)}</div></section>
+   <section className="ai-usage-panel"><h2>Daily action limits</h2><p>These server limits apply in addition to your personal limit. One request counts once, including its internal AI steps. Days reset at midnight UTC. Failed attempts also count toward these safety limits.</p><div className="ai-usage-actions">{balance.actions.filter(a=>!balance.actions.some(item=>item.action.startsWith('request:'))||a.action.startsWith('request:')).map(a=><div key={a.action}><span>{names[a.action]??a.action}</span><strong>{a.dailyLimit} a day</strong></div>)}</div></section>
    <section className="ai-usage-panel"><h2>Credit activity</h2><p>Failed actions release their reserved credits. Refunds keep the original credit expiry date.</p>{balance.history.length?<ol>{balance.history.map((event,i)=><li key={event.created_at+':'+i}><div><strong>{events[event.kind]??event.kind}</strong><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time></div><span>{event.credits>0?'+':''}{event.credits} credits</span></li>)}</ol>:<p className="ai-usage-empty">No credit activity yet. Nothing has been charged.</p>}</section>
   </>}
  </main>;

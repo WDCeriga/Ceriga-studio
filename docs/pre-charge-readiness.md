@@ -14,7 +14,7 @@ Deployed to production on 18 December 2026 after explicit approval; verified wit
 - Unknown usage/pricing remains null. Reports distinguish known cost from unpriced calls: zero known cost does **not** mean free usage. Text-token prices never price image generation. Verified Standard rates now cover the default Astra/Sol models and their long-context tier. For the default image model, a separate conservative estimate prices all input at the higher image-input rate when usage is available; absent usage stays unpriced. Priced rows retain the exact rate snapshot.
 - `CERIGA_AI_RATE_CARD` is optional server configuration: JSON keyed by the exact returned model ID with `input`, `cachedInput`, `output` USD per million tokens. Defaults use official public rates checked on 18 December 2026, not the review estimates. Configure overrides only with verified rates for exact model IDs. Budgeted unknown-model requests pause before a provider call. Responses requests explicitly use the Standard/default tier; other reported tiers remain unpriced.
 - Logging failures produce a content-free server warning. This observation phase does not charge, block existing tools, grant credits, or claim to be ready for billing.
-- The full custom garment/part Python pipeline and legacy OpenRouter endpoint still need authenticated central metering. Local Python logs are not yet a billing source.
+- Custom garment/part Python jobs now use the protected Cloud Run provider proxy. Legacy OpenRouter remains outside the shared ledger and needs migration or disabling before paid access.
 
 ## Before enabling paid access
 
@@ -52,7 +52,7 @@ References: [Stripe webhooks](https://docs.stripe.com/webhooks), [subscription w
 - Atomic daily limits cover the instrumented endpoints: 200 assistant model steps, 40 artwork images, 20 Real view sides, 20 tech-pack analyses, 60 answer reviews and 60 submission checks per UTC day. Failed attempts count too. These are safety caps, not paid-plan entitlements. Real view no longer trusts editable customer render counts for enforcement. Users may set a lower combined daily cap, including 0 to pause AI.
 - Users may set a monthly credit cap. Optional per-account and global USD app budgets count active reservations (including prior-month in-flight work), known spend and conservative bounds for unknown spend. Budgeted actions fail closed if no positive per-action cost bound is configured. After Richy delegated the choice, the initial app-wide budget is $50 USD/month, editable at Superadmin Settings → Operations. Changes are audited and use stale-edit protection. Priced estimates receive 25% budget headroom; unknown costs keep their conservative reservation. Default bounds are $20 per assistant step, $2 per artwork image, and $25 per Real view/tech-pack action, covering the present Standard-tier model/output limits and retry headroom. These conservative bounds are accounting safeguards, not customer prices or exact invoices. Reassess them whenever model/request limits change.
 - Manual grants and refunds use superadmin-only RPCs; the app has not added Stripe-funded grants. A source reference cannot issue credits twice or be reused with different values.
-- Assistant steps remain non-chargeable: a model/tool step is not the same as a complete editing request. Paid chat must wait for a logical-request orchestrator. Logical upload pricing, legacy OpenRouter, workspace pooling, provider-wide caps and final rate cards are still required before enabling general charging.
+- Internal provider steps are not customer charge events. The customer-request layer below groups them behind one accepted quote. Legacy OpenRouter, workspace pooling (if offered), provider-wide caps, agreed prices and Stripe lifecycle handling remain launch requirements.
 - A monetary safety bound must cover every model step, image and automatic retry in that action. Provider limits remain a separate required safeguard. Unpriced image calls are not presented as zero cost.
 
 Second-layer tests: `node scripts/test-ai-credits-db.mjs` and `node scripts/test-ai-credits-edge.mjs`. They use synthetic users, credits and provider responses; no paid AI calls are made. Production credit tests must roll back all fixture data and never enable charging for real accounts.
@@ -87,3 +87,38 @@ call. Provider usage events remained empty, the synthetic account was removed, c
 monthly app budget stayed $50. The verified revision received 100% of traffic through LATEST routing.
 The GitHub deployment updates the image while preserving the runtime secret configuration.
 Production URL: https://ceriga-tools-c6xw7b3eaa-ew.a.run.app .
+
+
+### One-request billing and price consent
+
+Migration `20261218050000_ai_customer_requests.sql` adds owner-bound price quotes, explicit acceptance,
+customer-request history and service-only completion. Charging flags are preserved and all new request prices
+start unset. Preview quotes are 0 credits; the browser never chooses a price or claims successful billing.
+A changed/expired quote must be reviewed again. Quotes are limited to 30 open reviews and 200 per hour per account.
+
+Credits are held once, lazily before the first provider call, using a billing-only parent reservation. Internal
+provider calls retain individual budget reservations and usage logs, but their customer credit cost is zero.
+Parent holds reserve no provider budget, so spend is counted once through the child reservations. The browser
+cannot invoke the service-only reservation/completion functions. Legacy paid requests without an accepted
+customer quote are refused. No Stripe charge, allowance or paid entitlement is enabled by these changes.
+
+An assistant reply shares its quote across model steps, generated artwork and custom-part tools; only the
+server-observed final reply settles it. Standalone images and Real view settle after a successful result.
+Custom-part isolation and confirmation reuse the same request; cancelling or expiring an isolation releases
+the hold. A paired front/back import receives one quote (the server computes the total from the approved views)
+and settles only after both views finish. Views are processed in sequence to avoid reserving two conservative
+provider ceilings at once. Tech-pack cache-only work completes free. Any request with no provider attempt is
+free; a completed request with some AI work uses its fixed approved price. Failures/stops release the parent.
+
+Parent requests expire after 60 minutes; individual provider holds retain the 15-minute safety expiry.
+Customer daily counts and credit history exclude the internal child steps. Raw provider safety caps remain
+separate. Duplicate generations and parallel assistant steps cannot reuse a customer request for extra outputs.
+
+The shared price-review interface covers assistant requests, Real view, artwork generation, custom parts,
+photo imports and tech-pack actions. It displays the server price and balance, with explicit free-preview,
+insufficient-balance, expiry, refresh and cancellation states. The app keeps manufacturing/design controls
+unchanged. Team pooling, financial refunds, final pricing and paid-plan restrictions are separate work.
+
+Checks: `test-ai-customer-requests-db.mjs`, `test-ai-price-consent.mjs`, `test-ai-credits-edge.mjs`,
+`test-tools-upload-lifecycle.mjs`, and `npm run test:ai-price:browser`. Paid-price fixtures run only in the isolated
+test database. Browser checks use synthetic quotes; no paid AI calls are needed.

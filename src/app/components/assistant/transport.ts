@@ -1,3 +1,4 @@
+import {confirmAiRequest,closeAiRequest,type AiCustomerRequest,type AiRequestKind} from '../../lib/aiCustomerRequests';
 import { getSupabase, isSupabaseConfigured, supabaseFunctionUrl, supabasePublicKey } from '../../lib/supabaseClient';
 import { ILLUSTRATOR_ACCEPT } from '../../lib/illustrator';
 import type { AssistantEvent } from '../../../../shared/assistant/server';
@@ -30,7 +31,8 @@ export function assistantRoute(): Promise<Route> {
   return pending;
 }
 
-async function post(action: 'step' | 'image' | 'render', body: Record<string, unknown>, signal: AbortSignal) {
+export async function confirmAssistantBilling(kind:AiRequestKind,signal:AbortSignal){const target=await assistantRoute();if(target.kind==='none')throw Error(target.reason);return target.kind==='remote'?confirmAiRequest(kind,signal):undefined;}
+async function post(action: 'step' | 'image' | 'render', body: Record<string, unknown>, signal: AbortSignal, billing?:AiCustomerRequest) {
   const target = await assistantRoute();
   if (target.kind === 'none') throw new Error(target.reason);
   if (target.kind === 'local') return fetch('/api/assistant/' + action, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -38,7 +40,7 @@ async function post(action: 'step' | 'image' | 'render', body: Record<string, un
   if (!data.session) throw new Error('Sign in to use Ceriga AI.');
   return fetch(supabaseFunctionUrl('ceriga-assistant'), { method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}`, apikey: supabasePublicKey },
-    body: JSON.stringify({ action, ...body, requestId: crypto.randomUUID() }) });
+    body: JSON.stringify({ action, ...body, requestId: crypto.randomUUID(), customerRequestId: billing?.id }) });
 }
 
 async function failure(response: Response) {
@@ -47,8 +49,8 @@ async function failure(response: Response) {
 }
 
 /** One model step. Streams events to onEvent; resolves when the step ends. */
-export async function runStep(body: { builder: AssistantBuilder; scope?: AssistantBuilder[]; input: unknown[]; context: unknown }, onEvent: (event: AssistantEvent) => void, signal: AbortSignal) {
-  const response = await post('step', body, signal);
+export async function runStep(body: { builder: AssistantBuilder; scope?: AssistantBuilder[]; input: unknown[]; context: unknown }, onEvent: (event: AssistantEvent) => void, signal: AbortSignal, billing?:AiCustomerRequest) {
+  const response = await post('step', body, signal,billing);
   if (!response.ok || !response.body) throw await failure(response);
   const reader = response.body.getReader(), decoder = new TextDecoder();
   let buffer = '';
@@ -65,12 +67,14 @@ export async function runStep(body: { builder: AssistantBuilder; scope?: Assista
   }
 }
 
-export async function generateImage(body: { prompt: string; kind: string; transparent?: boolean; colours?: string[] }, signal: AbortSignal): Promise<string> {
-  const response = await post('image', body, signal);
+export async function generateImage(body: { prompt: string; kind: string; transparent?: boolean; colours?: string[] }, signal: AbortSignal,billing?:AiCustomerRequest): Promise<string> {
+  const own=billing?undefined:await confirmAssistantBilling('artwork_image',signal);try{
+  const response = await post('image', body, signal,billing??own);
   if (!response.ok) throw await failure(response);
   const result = await response.json() as { image?: string };
   if (!result.image) throw new Error('No image came back. Please retry.');
   return result.image;
+  }finally{await closeAiRequest(own);}
 }
 
 /* ── Attachments ─────────────────────────────────────────── */
@@ -136,9 +140,11 @@ export async function imagePixels(src: string) {
 
 /** Real view: a photo of the real garment made from the mockup picture and the garment brief. */
 export async function renderRealGarment(body: { reference: string; brief: string; view: 'front' | 'back'; prints?: { image: string; label: string }[] }, signal: AbortSignal): Promise<{ image: string; used?: number; limit?: number }> {
-  const response = await post('render', body, signal);
+  const billing=await confirmAssistantBilling('real_view',signal);try{
+  const response = await post('render', body, signal,billing);
   if (!response.ok) throw await failure(response);
   const result = await response.json() as { image?: string; used?: number; limit?: number };
   if (!result.image) throw new Error('No picture came back. Please retry.');
   return { image: result.image, used: result.used, limit: result.limit };
+  }finally{await closeAiRequest(billing);}
 }

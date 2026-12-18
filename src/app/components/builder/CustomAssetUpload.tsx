@@ -1,3 +1,4 @@
+import {confirmAiRequest,closeAiRequest,aiRequestForSignal,type AiCustomerRequest} from '../../lib/aiCustomerRequests';
 import {customTargetMasks,supportsCustomCategory,type CustomRegistrationSources} from '../../data/customAssetTargets';
 import { ILLUSTRATOR_ACCEPT } from '../../lib/illustrator';
 import {MaterialSelect} from './shell/MaterialSelect';
@@ -132,8 +133,10 @@ export function CustomAssetUpload(props: Props) {
   const context = `${category}:${props.garmentType}:${props.fit}:${props.view}:${props.registrationSources?.key??'legacy'}`;
   const contextRef = useRef(context);
   contextRef.current = context;
+  const billingRequest=useRef<{handle:AiCustomerRequest;owned:boolean}>();
   const isolationToken = useRef<string>();
   const discardIsolation = () => {
+    const billing=billingRequest.current;billingRequest.current=undefined;if(billing?.owned)void closeAiRequest(billing.handle);
     const token = isolationToken.current;
     isolationToken.current = undefined;
     if (token) void toolsFetch('/api/custom-assets', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isolationToken: token }) }).catch(() => {});
@@ -181,10 +184,12 @@ export function CustomAssetUpload(props: Props) {
     const requestId = crypto.randomUUID();
     request.current = controller;
     const startedContext = context;
+    let keepBilling=false;
     try {
+      if(!billingRequest.current){const borrowed=aiRequestForSignal(props.job?.signal);billingRequest.current={handle:borrowed??await confirmAiRequest('custom_part',controller.signal),owned:!borrowed};}
       const processSide = async (requestedSide: 'left' | 'right') => {
       const targetMasks=props.registrationSources&&category!=='pocket'?await customTargetMasks(props.registrationSources):undefined;
-      const response = await toolsFetch('/api/custom-assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+      const response = await toolsFetch('/api/custom-assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,customerRequest:billingRequest.current?.handle,
         body: JSON.stringify({ targetMasks, image: image.split(',')[1], requestId, ...(confirmIsolation && proposal ? { isolationToken: proposal.isolationToken, confirmIsolation: true, isolationGuidance: isolation?.guidance } : {}), category, contextCategory: props.category, ...(category === 'pocket' ? { detailType } : {}), source, side: requestedSide, ...(category === 'sleeve' ? { selectionMode: side, sleeveMode: props.registrationSources ? 'target-registration-v1' : 'reconstruction-v1' } : {}), crop, garmentType: props.garmentType, fit: props.fit, view: props.view }) });
       if (!response.body) throw new Error('No processing response. Check the local server.');
       // Not the tool's own answer (for example the server ran out of memory or time and returned a page): say so plainly.
@@ -282,6 +287,7 @@ export function CustomAssetUpload(props: Props) {
       };
       const processed = [await processSide(side === 'right' ? 'right' : 'left')];
       if (processed[0].proposed) {
+        keepBilling=true;
         isolationToken.current = processed[0].proposed.isolationToken;
         setProposal(processed[0].proposed);
         setStageProvenance(processed[0].provenance);
@@ -316,6 +322,7 @@ export function CustomAssetUpload(props: Props) {
       if (!controller.signal.aborted) setError(failure instanceof ToolMessage ? failure.message : friendlyError(failure, 'The upload didn’t finish. Check your connection and try again.'));
       controller.abort();
     } finally {
+      if(!keepBilling){const billing=billingRequest.current;billingRequest.current=undefined;if(billing?.owned)await closeAiRequest(billing.handle);}
       if (request.current === controller) { request.current = undefined; busyRef.current = false; setBusy(false); }
     }
   };

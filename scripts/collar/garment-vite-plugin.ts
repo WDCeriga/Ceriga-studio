@@ -144,7 +144,7 @@ export function garmentFromPhotoPlugin(): Plugin {
           if (!env.POTRACE && !env.POTRACE_EXE && existsSync(localPotrace)) env.POTRACE = localPotrace
           const { bin, prefix } = pythonCommand()
           const args = regions ? ['--view', regions.view] : detection ? ['--detect-input'] : upload ? ['--input-type', upload.inputType, '--view', upload.view] : ['--local-only']
-          billing = await toolsBilling(req, env, 'photo_to_mockup')
+          billing = await toolsBilling(req, env, 'photo_to_mockup',undefined,fetch,regions?.view??upload?.view??'front')
           const child = spawn(env.PYTHON || (existsSync(localPython) ? localPython : bin), [...prefix, '-u', segmentation ? REGION_SCRIPT : SCRIPT, photoPath, ...args], {
             cwd: __dirname,
             env: { ...billing.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1', TMP: tmpDir, TEMP: tmpDir, TMPDIR: tmpDir },

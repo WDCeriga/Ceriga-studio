@@ -1,3 +1,4 @@
+import {closeAiRequest,type AiCustomerRequest} from '../../lib/aiCustomerRequests';
 import {beginCanvasEdit,finishCanvasEdit} from './canvasEditFeedback';
 import {toolPayload} from './toolPayload';
 import {updateVisualReview,referenceReviewReply,type VisualReview} from '../../lib/assistant/visualReview';
@@ -9,7 +10,7 @@ import { analyseReference } from './referenceAnalysis';
 import { searchKnowledge } from '../../../../shared/assistant/knowledge';
 import type { CustomPart } from './builderAdapter';
 import type { BrandKit } from '../../lib/brandKit';
-import { cropImage, generateImage, runStep, type Attachment } from './transport';
+import { cropImage, generateImage, runStep, confirmAssistantBilling, type Attachment } from './transport';
 import type { AssistantAdapter, BatchHandle, ToolEnv, ToolOutcome } from './types';
 
 /**
@@ -87,7 +88,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     setMessages(key ? load(key) : []); attachments.current = []; batches.current.clear();
   }, [key]);
   useEffect(() => { if (key && !busy) save(key, messages); }, [key, messages, busy]);
-  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => () => abort.current?.abort(), [learningOwner]);
 
   const patch = useCallback((messageId: string, change: Partial<ChatMessage> | ((message: ChatMessage) => Partial<ChatMessage>)) =>
     setMessages(list => list.map(message => message.id === messageId ? { ...message, ...(typeof change === 'function' ? change(message) : change) } : message)), []);
@@ -124,7 +125,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
   }), []);
 
   /** Runs one tool through the adapter, after validating it against the registry and getting approval if needed. */
-  const runTool = useCallback(async (target: AssistantAdapter, messageId: string, name: string, rawArgs: string, signal: AbortSignal, state: { batchOpen: boolean; request: string }): Promise<ToolOutcome> => {
+  const runTool = useCallback(async (target: AssistantAdapter, messageId: string, name: string, rawArgs: string, signal: AbortSignal, state: { batchOpen: boolean; request: string;billing?:AiCustomerRequest }): Promise<ToolOutcome> => {
     const spec = TOOL_BY_NAME.get(name);
     if (!spec || !spec.builders.some(area => target.scope.includes(area))) return { ok: false, error: `The tool ${name} is not available ${target.title ? `in the ${target.title}` : 'here'}.` };
     let args: Record<string, unknown>;
@@ -173,7 +174,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     }
     if (!state.batchOpen && spec.risk !== 'read') { target.beginBatch(state.request); state.batchOpen = true; }
     setPhase(spec.label);
-    const env: ToolEnv = { attachments: attachments.current, brand: brandRef.current, signal, progress: label => setPhase(label), generateImage: request => generateImage(request, signal) };
+    const env: ToolEnv = { attachments: attachments.current, brand: brandRef.current, signal, progress: label => setPhase(label), generateImage: request => generateImage(request, signal,state.billing) };
     const canvasCue=beginCanvasEdit(actionId,name,args);
     let outcome: ToolOutcome;
     try { outcome = await target.run(name, args, env); }
@@ -204,7 +205,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     setBusy(true);
     setPhase(files.length ? 'Reviewing your references' : 'Understanding your request');
     const controller = new AbortController(); abort.current = controller;
-    const state = { batchOpen: false, request: text.trim().slice(0, 80) || 'Ceriga AI change' };
+    const state = { billing:undefined as AiCustomerRequest|undefined,batchOpen: false, request: text.trim().slice(0, 80) || 'Ceriga AI change' };
     const trace:AiTrace={id:reply.id,version:1,at:new Date().toISOString(),request:requestTopics(text),area:target.builder,tools:[],status:'running'};
     if(/\b(no[,. ]|instead|wrong|meant)\b/i.test(text)){const previous=[...base].reverse().find(message=>message.role==='assistant');if(previous)markTrace(previous.id,'correction',learningOwner);}
     let input = history(list), changed = false;
@@ -232,6 +233,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
       headLength += 1;
     };
     try {
+      setPhase('Reviewing credit cost');state.billing=await confirmAssistantBilling('assistant',controller.signal);
       for (let step = 0; step < MAX_STEPS; step++) {
         compact();
         const calls: { call_id: string; name: string; arguments: string }[] = [];
@@ -241,7 +243,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
           else if (event.type === 'tool') calls.push(event);
           else if (event.type === 'done') output = event.output;
           else if (event.type === 'error') failure = event;
-        }, controller.signal);
+        }, controller.signal,state.billing);
         if (controller.signal.aborted) throw new DOMException('Stopped', 'AbortError');
         if (failure) throw new Error((failure as { message: string }).message);
         if (!calls.length) break;
@@ -288,6 +290,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
         ...(kept ? { batch: 'applied' as const } : state.batchOpen && changed ? { batch: 'rolled-back' as const } : {}),
         actions: message.actions?.map(action => action.status === 'running' || action.status === 'waiting' ? { ...action, status: 'failed' as const } : action) }));
     } finally {
+      await closeAiRequest(state.billing);
       trace.status=controller.signal.aborted?'stopped':state.batchOpen&&!batches.current.has(reply.id)?'no-commit':'completed';void saveAiTrace(trace,learningOwner);
       setApproval(null); setBusy(false); setPhase(''); abort.current = null;
     }

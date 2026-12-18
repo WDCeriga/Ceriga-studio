@@ -14,7 +14,7 @@ export function customAssetUploadIdentity(payload: Record<string, unknown>, imag
 
 export function customAssetPlugin(): Plugin {
   let active = false;
-  const isolations = new Map<string, { directory: string; options: Record<string, unknown>; owner: string }>();
+  const isolations = new Map<string, { directory: string; options: Record<string, unknown>; owner: string; customerRequest?:string; cancel?:()=>Promise<void> }>();
   return {
     name: 'custom-asset-upload',
     configureServer(server) {
@@ -65,7 +65,7 @@ export function customAssetPlugin(): Plugin {
           if (request.method === 'DELETE') {
             const saved = isolations.get(payload?.isolationToken);
             if (saved && saved.owner !== owner) throw new Error('This isolation belongs to another account.');
-            if (saved) { isolations.delete(payload.isolationToken); await rm(saved.directory, { recursive: true, force: true }); }
+            if (saved) { await saved.cancel?.();isolations.delete(payload.isolationToken); await rm(saved.directory, { recursive: true, force: true }); }
             send({ type: 'discarded' }); response.end(); return;
           }
           if(!['tshirt','tshirtTest','hoodie','trousers','tanktop'].includes(payload?.garmentType))throw new Error('Choose a supported garment preset.');
@@ -79,6 +79,7 @@ export function customAssetPlugin(): Plugin {
           let options: Record<string, unknown>;
           if (payload.isolationToken) {
             const saved = isolations.get(payload.isolationToken);
+            if (saved && saved.customerRequest !== request.headers['x-ceriga-customer-request-id'])throw new Error('This isolation belongs to a different approved request. Start the upload again.');
             if (!saved || saved.owner !== owner) throw new Error('Sleeve isolation expired or belongs to another account. Retry processing.');
             if (saved.options.uploadIdentity !== uploadIdentity) throw new Error('Sleeve isolation belongs to a different source image, crop or upload context. Process the current image again.');
             directory = saved.directory;
@@ -131,17 +132,17 @@ export function customAssetPlugin(): Plugin {
             child.once('error', () => reject(new Error('Could not start Python. Configure the project virtual environment.')));
             child.once('close', async code => {
               try {
-                await billing!.finish(!cancelled && code === 0 && !error && !!result && !result.isolationPending);
+                await billing!.finish(!cancelled && code === 0 && !error && !!result, !result?.isolationPending);
               } catch { reject(new Error('The credit update could not be confirmed. Retry shortly; unfinished holds expire automatically.')); return; }
               if (!cancelled) {
                 if (code !== 0 || error || !result) fail(error || 'Processing failed. Check the local tracing runtime and retry.');
                 else if (result.isolationPending) {
                   if (!isolationToken) {
                     isolationToken = randomUUID();
-                    isolations.set(isolationToken, { directory, options, owner });
+                    isolations.set(isolationToken, { directory, options, owner,customerRequest:request.headers['x-ceriga-customer-request-id'] as string|undefined,cancel:billing?.cancel });
                     const expiryDirectory = directory;
                     const expiryToken = isolationToken;
-                    setTimeout(() => { isolations.delete(expiryToken); void rm(expiryDirectory, { recursive: true, force: true }); }, 15 * 60_000).unref();
+                    setTimeout(() => { const expired=isolations.get(expiryToken);isolations.delete(expiryToken);void expired?.cancel?.().catch(()=>console.error('[tools] Expired isolation credit update unavailable.')); void rm(expiryDirectory, { recursive: true, force: true }); }, 15 * 60_000).unref();
                   }
                   retained = true;
                   send({ type: 'isolation', ...result, isolationToken });

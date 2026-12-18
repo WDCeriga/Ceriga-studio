@@ -29,7 +29,7 @@ Deno.serve(async request=>{
     const action=body.action==='render'?'real_view':body.action==='image'?'artwork_image':'assistant_step';
     if(!['step','image','render'].includes(String(body.action)))return reply({error:'Unknown action.'},400);
     const turn=body.action==='step'?sanitiseTurn(body,config.vision):null;
-    const credits=await reserveAiAction(db,identity.user.id,action,body.requestId,body.maxCredits);
+    const credits=await reserveAiAction(db,identity.user.id,action,body.requestId,body.maxCredits,body.customerRequestId,action);
     const meter=edgeAiUsage(db,identity.user.id,action,credits.id,credits.budgeted);
     const meteredConfig={...config,fetchImpl:meter.fetch};
     if(body.action==='image')return reply(await credits.run(()=>generateAssistantImage(meteredConfig,body,AbortSignal.any([request.signal,AbortSignal.timeout(150000)])),()=>meter.attempts));
@@ -39,19 +39,19 @@ Deno.serve(async request=>{
       return reply(result);
     }
     const encoder=new TextEncoder();
-    const disconnected=new AbortController();let cancelled=false,completed=false,failed=false;
+    const disconnected=new AbortController();let cancelled=false,completed=false,failed=false,finalReply=false;
     const stream=new ReadableStream({
       cancel(){cancelled=true;disconnected.abort();},
       async start(controller){
         try{
           await streamAssistantStep(meteredConfig,turn!,event=>{
             if(event.type==='error')failed=true;
-            if(event.type==='done'){completed=true;if(JSON.stringify(event.output).includes('\"type\":\"refusal\"'))failed=true;}
+            if(event.type==='done'){completed=true;finalReply=Array.isArray(event.output)&&!event.output.some((item:any)=>item.type==='function_call')&&event.output.some((item:any)=>item.type==='message');if(JSON.stringify(event.output).includes('\"type\":\"refusal\"'))failed=true;}
             if(!cancelled)controller.enqueue(encoder.encode(JSON.stringify(event)+'\n'));},
             AbortSignal.any([request.signal,disconnected.signal,AbortSignal.timeout(180000)]));
         }finally{
           await meter.flush();
-          try{await credits.finish(completed&&!failed&&!cancelled,meter.attempts>0);}catch(error){if(!cancelled)controller.enqueue(encoder.encode(JSON.stringify({type:'error',message:error instanceof Error?error.message:'Credit update unavailable.'})+'\n'));}
+          try{await credits.finish(completed&&!failed&&!cancelled,meter.attempts>0,finalReply?'assistant_final':'assistant_step');}catch(error){if(!cancelled)controller.enqueue(encoder.encode(JSON.stringify({type:'error',message:error instanceof Error?error.message:'Credit update unavailable.'})+'\n'));}
           if(!cancelled)controller.close();
         }
       }
