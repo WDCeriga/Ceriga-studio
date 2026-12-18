@@ -77,21 +77,3 @@ html[data-device=tablet] .cx-context-bar__grip { position: relative; }
 html[data-device=tablet] .cx-context-bar__grip::after { content: ""; position: absolute; inset: -10px -8px; }
 /* iPad: docked at the bottom of the canvas, so there is nothing to drag. */
 .cx-context-bar[data-tablet-dock] .cx-context-bar__grip { display: none; }
-
-/* Docked above the view controls: one quiet island. With transform modes, a segmented row sits on top
-   (like a drawing app's transform bar) and the edits for the selection sit underneath. */
-.cx-context-bar[data-tablet-dock] { transform: none; animation: cx-context-dock-in 160ms ease-out; transition: left .16s ease-out, top .16s ease-out; }
-@keyframes cx-context-dock-in { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
-.cx-context-bar__row { display: flex; align-items: center; gap: 2px; }
-.cx-context-bar[data-has-modes] { flex-direction: column; align-items: stretch; height: auto; gap: 4px; padding: 6px; border-radius: 14px; }
-.cx-context-bar__modes { display: flex; align-self: center; gap: 2px; padding: 2px; border-radius: 9px; background: #f2f2f0; }
-.cx-context-bar__mode { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 26px; min-width: 76px; padding: 0 12px; border: 0; border-radius: 7px;
-  background: transparent; color: #525252; font: 400 12.5px/1 Inter, system-ui, sans-serif; cursor: pointer; transition: background-color .12s ease-out, color .12s ease-out; }
-.cx-context-bar__mode svg { width: 14px; height: 14px; flex: none; }
-.cx-context-bar__mode:hover:not(:disabled) { color: #171717; }
-.cx-context-bar__mode[aria-pressed='true'] { background: #fff; color: #171717; box-shadow: 0 0 0 1px rgb(0 0 0 / .05), 0 1px 2px rgb(0 0 0 / .08); }
-.cx-context-bar__mode:disabled { color: #c4c4c2; cursor: not-allowed; }
-.cx-context-bar__mode:focus-visible { outline: 2px solid #171717; outline-offset: 1px; }
-html[data-device=tablet] .cx-context-bar__mode { height: 32px; min-width: 88px; font-size: 13.5px; }
-html[data-device=tablet] .cx-context-bar[data-tablet-dock] .cx-context-bar__btn { height: 34px; min-width: 34px; }
-@media (prefers-reduced-motion: reduce) { .cx-context-bar[data-tablet-dock] { animation: none; transition: none; } }

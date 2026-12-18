@@ -258,16 +258,23 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   // A freeform warp can pull the artwork up to half its size outside its box; the garment mask must reach that far too.
   const warpReach=element.warp?.mode==='freeform'?element.warp.points.reduce((most,point)=>Math.max(most,-point.x,-point.y,point.x-1,point.y-1),0):0;
   const warpBleed=warpEditing||warpReach>0?(warpEditing?.5:Math.min(.5,Math.ceil(warpReach*4)/4))*Math.max(width,actualHeight)+artworkEffectPadding(element):0;
-  const appearanceBleed=Math.max(textAppearanceBleed(element),element.textEffects?.length||element.shapeEffects?.length?artworkEffectPadding(element):0,warpBleed);
   const projected=(live??element.perspective)?.some((point,index)=>Math.abs(point.x-UNIT_QUAD[index].x)>1e-8||Math.abs(point.y-UNIT_QUAD[index].y)>1e-8);
-  const projectionTransform=projected?map.css(width,actualHeight):undefined;
+  // Distort moves the corners, possibly outside the box: reach as far as the furthest corner (or any distance while distorting).
+  const quad=live??element.perspective;
+  const distortReach=distort?1:projected&&quad?quad.reduce((most,point)=>Math.max(most,-point.x,-point.y,point.x-1,point.y-1),0):0;
+  const distortBleed=distortReach>0?Math.min(1,distortReach)*Math.max(width,actualHeight):0;
+  const appearanceBleed=Math.max(textAppearanceBleed(element),element.textEffects?.length||element.shapeEffects?.length||element.vectorEffects||element.shadowBlur?artworkEffectPadding(element):0,warpBleed,distortBleed);
+  // One transform at a time while editing: the warp mesh is edited flat, then the distort comes back on Done.
+  const projectionTransform=projected&&!(warpEditing&&element.warp?.mode==='freeform')?map.css(width,actualHeight):undefined;
   return <ArtworkInteractionContext.Provider value={interacting}><ArtworkResolutionContext.Provider value={scale}>
     <div ref={surface} data-pattern-clip={element.patternTarget} data-drawing-clip={element.type === 'drawing' && garmentMask !== undefined ? '' : undefined} className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', ...(!artworkSurface && (element.type === 'drawing' || element.patternTarget || garmentMask) && garmentMask !== undefined ? {
       visibility: garmentMask ? undefined : 'hidden',
       // iPad: no mask rebuild on every drag frame; the print clips to the garment again when it is let go.
       maskImage: garmentMask && !(interacting && costlyLiveMasks) ? drawingMaskCss(garmentMask, width, actualHeight, position?.x ?? element.x, position?.y ?? element.y, element.rotation, false, appearanceBleed) : undefined,
-      maskSize: appearanceBleed ? `calc(100% + ${appearanceBleed * 2}px) calc(100% + ${appearanceBleed * 2}px)` : '100% 100%', maskRepeat: 'no-repeat',
-      ...(appearanceBleed ? { maskPosition: `${-appearanceBleed}px ${-appearanceBleed}px`, maskClip: 'no-clip' as const } : {}),
+      maskSize: '100% 100%', maskRepeat: 'no-repeat',
+      // Room for effects and warps outside the artwork's box: the masked box itself grows by the bleed on every side
+      // (padding keeps the artwork where it was), so the mask covers it without mask-clip: no-clip, which Safari ignores.
+      ...(appearanceBleed ? { margin: -appearanceBleed, padding: appearanceBleed, boxSizing: 'border-box' as const, width: `calc(100% + ${appearanceBleed * 2}px)`, height: element.type === 'text' ? undefined : `calc(100% + ${appearanceBleed * 2}px)` } : {}),
     } : {}) }}>
     <div data-asset-projection className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', transformOrigin: '0 0', transform: projectionTransform, ...fadeStyle(element) }}>
       <div ref={content} data-asset-content className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', clipPath: buildArtworkClipPath(element, { ignoreCrop: cropping }),maskImage:eraseMask,maskSize:'100% 100%',maskRepeat:'no-repeat' }}>
@@ -279,7 +286,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
     </div>
     {cropping ? <div data-editor-chrome className="pointer-events-auto absolute inset-0" style={{ height: actualHeight, transformOrigin: '0 0', transform: projectionTransform }}>{cropOverlay}</div> : null}
     <div data-visible-bounds className="pointer-events-none absolute" style={{ left: selectionLeft, top: selectionTop, width: selectionWidth, height: selectionHeight }}>
-      {selected && !distort && !warpEditing ? overlay : null}
+      {selected && !distort && !(warpEditing && element.warp?.mode === 'freeform') ? overlay : null}
     </div>
     {selected && distort && !warpEditing && <div data-handles data-editor-chrome className="pointer-events-none absolute inset-0 z-50">
       <>
@@ -287,7 +294,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
           <polygon data-distort-outline points={corners.map(point => `${point.x * width},${point.y * actualHeight}`).join(' ')}
             fill="none" stroke="#737373" strokeWidth="1" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         </svg>
-        {corners.map((point, index) => <button key={index} type="button" aria-label={`Distort corner ${index + 1}`} title={`Distort corner ${index + 1}`} onPointerDown={event => startCorner(event, index)} className="artwork-perspective-handle" style={{ left: point.x * width, top: point.y * actualHeight, transform:`translate(-50%,-50%) scale(${1/scale})` }} />)}
+        {corners.map((point, index) => <button key={index} type="button" aria-label={`Distort corner ${index + 1}`} onPointerDown={event => startCorner(event, index)} className="artwork-perspective-handle" style={{ left: point.x * width, top: point.y * actualHeight, transform:`translate(-50%,-50%) scale(${1/scale})` }} />)}
       </>
     </div>}
   </ArtworkResolutionContext.Provider></ArtworkInteractionContext.Provider>;

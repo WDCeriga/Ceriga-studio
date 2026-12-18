@@ -132,7 +132,7 @@ html[data-device=tablet] body:has(.ceriga-builder-shell) :is(.cfb-tab,.cfb-panel
 /* The open drawer shows the page's own heading, so the bar only names the section when lowered. */
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait]:not([data-drawer=peek]) .tablet-drawer-bar>strong{visibility:hidden}
 /* The Shift button sits in the bottom row opposite View, off the artboard. */
-.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet] .tablet-modifier{bottom:14px!important;right:16px!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .tablet-modifier{bottom:14px!important;right:16px!important}
 /* No view controls on this page (the quote), no View button. */
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait]:not(:has(.builder-workspace .canvas-dock)) .tablet-view-toggle{display:none!important}
 /* Label and packaging editors, portrait: tools in the top row, the board below them across the full width. */
