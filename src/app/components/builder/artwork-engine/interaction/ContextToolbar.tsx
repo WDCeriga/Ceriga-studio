@@ -92,7 +92,10 @@ function frameFor(host: HTMLElement): Frame {
   const h = host.getBoundingClientRect(), ui = h.width / Math.max(1, host.offsetWidth) || 1;
   const space = (host.closest('.builder-workspace') ?? host).getBoundingClientRect();
   const rail = document.querySelector<HTMLElement>('.artwork-canvas-tools')?.getBoundingClientRect();
-  const bar = document.querySelector<HTMLElement>('[aria-label="Canvas controls"]')?.getBoundingClientRect();
+  const spaceNode = host.closest('.builder-workspace') ?? document;
+  // The bottom controls: the view bar, and on iPad the View and Shift buttons beside it.
+  const bar = [...spaceNode.querySelectorAll<HTMLElement>('[aria-label="Canvas controls"], [aria-label="Label canvas controls"], .canvas-dock'), ...document.querySelectorAll<HTMLElement>('.ceriga-builder-shell .tablet-view-toggle, .ceriga-builder-shell .tablet-modifier')]
+    .map(node => node.getBoundingClientRect()).filter(box => box.width > 0 && box.height > 0).sort((a, b) => a.top - b.top)[0];
   let left = Math.max(space.left, h.left - 1e4), right = Math.min(space.right, innerWidth), top = Math.max(space.top, 0), bottom = Math.min(space.bottom, innerHeight);
   // Stay inside every box that clips the canvas (the label and packaging editors clip their board), or the bar
   // could be dropped where it is technically allowed but cut off and lost.
@@ -116,8 +119,10 @@ function frameFor(host: HTMLElement): Frame {
  * It follows the selection (above it, flipping below near the top edge), or stays where the user moved or docked it;
  * its controls always belong to the artwork that is selected.
  */
-export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, overflow, label = 'Selection actions', hidden = false }: {
-  anchor: AnchorRect | null; hostWidth: number; hostHeight?: number; actions: ContextAction[]; overflow?: ContextAction[]; label?: string; hidden?: boolean;
+export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, overflow, modes, label = 'Selection actions', hidden = false }: {
+  anchor: AnchorRect | null; hostWidth: number; hostHeight?: number; actions: ContextAction[]; overflow?: ContextAction[];
+  /** How the selection is being transformed (Move, Distort, Warp): a segmented row above the actions. */
+  modes?: ContextAction[]; label?: string; hidden?: boolean;
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -136,9 +141,9 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
     addEventListener('resize', measure);
     return () => { observer.disconnect(); removeEventListener('resize', measure); };
   }, [shown, place.mode === 'dock']);
-  // iPad: the bar is docked at the bottom of the visible canvas (like a drawing app's transform bar), not floating
-  // by the artwork or dragged around; it re-measures as the selection or view changes.
-  const tabletDock = typeof document !== 'undefined' && document.documentElement.dataset.device === 'tablet';
+  // Docked at the bottom of the visible canvas, just above the view controls (like a drawing app's transform bar),
+  // on every device; it re-measures as the selection or view changes, so it never covers the controls or gets lost.
+  const tabletDock = true;
   useLayoutEffect(() => {
     if (!tabletDock) return;
     const host = bar.current?.offsetParent as HTMLElement | null; if (host) setFrame(frameFor(host));
@@ -186,15 +191,20 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
   };
 
   return <MenuSide.Provider value={docked === 'left' ? 'right' : docked === 'right' ? 'left' : undefined}>
-    <div ref={bar} className="cx-context-bar" role="toolbar" aria-label={label} aria-orientation={docked ? 'vertical' : 'horizontal'} data-side={side} data-place={mode} data-dock={docked ?? undefined} data-dragging={drag ? '' : undefined} data-tablet-dock={tabletDock ? '' : undefined}
+    <div ref={bar} className="cx-context-bar" role="toolbar" aria-label={label} aria-orientation={docked ? 'vertical' : 'horizontal'} data-side={side} data-place={mode} data-dock={docked ?? undefined} data-dragging={drag ? '' : undefined} data-tablet-dock={tabletDock ? '' : undefined} data-has-modes={modes?.length ? '' : undefined}
       style={style} onPointerDown={event => event.stopPropagation()}>
       <button type="button" className="cx-context-bar__grip" aria-label="Move toolbar" title={place.mode === 'follow' ? 'Drag to move · drop at a side to dock' : 'Drag to move · double-click to follow the selection'}
         onPointerDown={startDrag} onDoubleClick={() => setPlace({ mode: 'follow' })}
         onKeyDown={event => { if (event.key === 'Escape' || event.key === 'Home') { event.preventDefault(); setPlace({ mode: 'follow' }); } if (event.key === 'ArrowLeft') { event.preventDefault(); setPlace({ mode: 'dock', side: 'left', y: .5 }); } if (event.key === 'ArrowRight') { event.preventDefault(); setPlace({ mode: 'dock', side: 'right', y: .5 }); } }}>
         <GripVertical size={14} aria-hidden="true" />
       </button>
-      {actions.map(action => <ActionItem key={action.id} action={action} />)}
-      {overflow?.length ? <><span className="cx-context-bar__sep" aria-hidden="true" /><ActionMenu action={{ id: 'more', label: 'More actions', icon: <MoreHorizontal size={16} />, menu: overflow }} /></> : null}
+      {modes?.length ? <div className="cx-context-bar__modes" role="group" aria-label="Transform">
+        {modes.map(mode => <button key={mode.id} type="button" className="cx-context-bar__mode" aria-pressed={Boolean(mode.pressed)} disabled={mode.disabled} onClick={mode.onSelect}>{mode.icon}<span>{mode.label}</span></button>)}
+      </div> : null}
+      <div className="cx-context-bar__row">
+        {actions.map(action => <ActionItem key={action.id} action={action} />)}
+        {overflow?.length ? <><span className="cx-context-bar__sep" aria-hidden="true" /><ActionMenu action={{ id: 'more', label: 'More actions', icon: <MoreHorizontal size={16} />, menu: overflow }} /></> : null}
+      </div>
     </div>
     {drag?.dock && <div className="cx-context-dock-hint" data-side={drag.dock} style={{ left: drag.dock === 'left' ? f.left - 4 : f.right - 44, top: f.top, height: Math.max(0, f.bottom - f.top) }} aria-hidden="true" />}
   </MenuSide.Provider>;
@@ -219,7 +229,7 @@ function ActionMenu({ action }: { action: ContextAction }) {
       </button>
     </Menu.Trigger>
     <Menu.Portal>
-      <Menu.Content className="cx-context-menu" side={side} sideOffset={8} align={side ? 'start' : 'center'} collisionPadding={12}>
+      <Menu.Content className="cx-context-menu" side={side ?? 'top'} sideOffset={8} align={side ? 'start' : 'center'} collisionPadding={12}>
         {action.menu!.map(item => item.id.startsWith('sep')
           ? <Menu.Separator key={item.id} className="cx-context-menu__sep" />
           : <Menu.Item key={item.id} className="cx-context-menu__item" data-tone={item.tone} disabled={item.disabled} onSelect={() => item.onSelect?.()}>

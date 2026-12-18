@@ -6,6 +6,9 @@ import type { DesignElement } from '../../PrintStudioEditor';
 import { alignArtwork, arrangeArtwork, distributeArtwork, type Area } from '../../../../lib/artworkArrange';
 import { ContextToolbar, useSelectionAnchor } from './ContextToolbar';
 import { contextActionsFor, type ContextHandlers } from './contextActions';
+import type { ContextAction } from './ContextToolbar';
+import { Move, Scan, Waves } from 'lucide-react';
+import { createWarpSettings, warpGrid } from '../../../../lib/warpGeometry';
 import { inkOf, selectionColours, recolourSelection, inkPatch } from '../state/sharedProperties';
 import { groupDesignLayers, groupLayersIssue } from '../../../../lib/designGroups';
 import { useCombine } from './useCombine';
@@ -140,6 +143,11 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
       clear: selected.textRecipe ? () => onUpdate(selected.id, clearTextRecipe(selected)) : undefined,
     } : undefined,
     blend: multi && !hidden && !blendIssue(elements, ids) ? () => { const id = crypto.randomUUID(); onChange(createBlend(elements, ids, id, studio.unitsPerCm, onSurface ? undefined : scene.surfaceColour), id); studio.setSelectionIds([]); studio.setSelectionAdditive(false); } : undefined,
+    rotate45: selected ? () => onUpdate(selected.id, { rotation: (((selected.rotation ?? 0) + 45) % 360 + 360) % 360 }) : undefined,
+    resetTransform: selected && (selected.rotation || selected.warp || selected.perspective) ? () => {
+      studio.setWarpEditingId(null); studio.setDistortEditingId(null);
+      onUpdate(selected.id, { rotation: 0, warp: undefined, perspective: undefined });
+    } : undefined,
     centreOnGarment: () => { if (!area) return; onChange(alignArtwork(alignArtwork(elements, ids, 'center', area), ids, 'middle', area), selectedId ?? undefined); },
   };
 
@@ -149,8 +157,23 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
     : contextActionsFor({ kind: 'single', type: selected?.type ?? '', locked: selected?.locked,
         colourControl: colourable && selected ? <SelectionColours elements={elements} ids={[selected.id]} onChange={next => onChange(next, selected.id)} /> : undefined }, handlers);
 
+  // Transform modes, like a drawing app: Move (the normal handles), Distort (drag the four corners) and Warp (bend a mesh).
+  const transformable = selected && !['group', 'customArea', 'distress'].includes(selected.type);
+  const mode = !selected ? 'move' : studio.warpEditingId === selected.id ? 'warp' : studio.distortEditingId === selected.id ? 'distort' : 'move';
+  const modes: ContextAction[] | undefined = transformable && selected ? [
+    { id: 'move', label: 'Move', icon: <Move size={14} />, pressed: mode === 'move', onSelect: () => { studio.setWarpEditingId(null); studio.setDistortEditingId(null); } },
+    { id: 'distort', label: 'Distort', icon: <Scan size={14} />, pressed: mode === 'distort', disabled: selected.locked, onSelect: () => { studio.setTool('select'); studio.setWarpEditingId(null); studio.setDistortEditingId(selected.id); } },
+    { id: 'warp', label: 'Warp', icon: <Waves size={14} />, pressed: mode === 'warp', disabled: selected.locked, onSelect: () => {
+      studio.setTool('select'); studio.setDistortEditingId(null);
+      const warp = selected.warp;
+      if (!warp) onUpdate(selected.id, { warp: { ...createWarpSettings(), mode: 'freeform' } });
+      else if (warp.mode !== 'freeform') onUpdate(selected.id, { warp: { ...warp, mode: 'freeform', points: warpGrid(warp) } });
+      studio.setWarpEditingId(selected.id);
+    } },
+  ] : undefined;
+
   return <div ref={setHost} data-editor-chrome className="cx-context-host" aria-hidden={!anchor}>
-    {(multi || selected) && <ContextToolbar anchor={anchor} hostWidth={host?.offsetWidth ?? 0} hostHeight={host?.offsetHeight ?? 0} actions={actions} overflow={overflow}
+    {(multi || selected) && <ContextToolbar anchor={anchor} hostWidth={host?.offsetWidth ?? 0} hostHeight={host?.offsetHeight ?? 0} actions={actions} overflow={overflow} modes={modes}
       label={multi ? `${ids.length} objects selected` : `${selected?.type ?? 'Artwork'} actions`} hidden={hidden} />}
   </div>;
 }

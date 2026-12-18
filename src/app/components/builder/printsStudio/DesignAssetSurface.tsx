@@ -255,7 +255,10 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   const eraseMask=element.eraseContours?.length?'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" preserveAspectRatio="none"><defs><mask id="cut" maskContentUnits="objectBoundingBox" style="mask-type:luminance"><rect width="1" height="1" fill="white"/>'+element.eraseContours.map(ps=>'<path fill="black" d="M'+ps.map(p=>p.x+','+p.y).join('L')+'Z"/>').join('')+'</mask></defs><rect width="1" height="1" fill="white" mask="url(#cut)"/></svg>')+'")':undefined;
   // Outlines and shadows may sit outside the text frame; the garment mask must reach them.
   // Glows, shadows and stickers reach past the object, so the garment mask must cover them too.
-  const appearanceBleed=Math.max(textAppearanceBleed(element),element.textEffects?.length||element.shapeEffects?.length?artworkEffectPadding(element):0);
+  // A freeform warp can pull the artwork up to half its size outside its box; the garment mask must reach that far too.
+  const warpReach=element.warp?.mode==='freeform'?element.warp.points.reduce((most,point)=>Math.max(most,-point.x,-point.y,point.x-1,point.y-1),0):0;
+  const warpBleed=warpEditing||warpReach>0?(warpEditing?.5:Math.min(.5,Math.ceil(warpReach*4)/4))*Math.max(width,actualHeight)+artworkEffectPadding(element):0;
+  const appearanceBleed=Math.max(textAppearanceBleed(element),element.textEffects?.length||element.shapeEffects?.length?artworkEffectPadding(element):0,warpBleed);
   const projected=(live??element.perspective)?.some((point,index)=>Math.abs(point.x-UNIT_QUAD[index].x)>1e-8||Math.abs(point.y-UNIT_QUAD[index].y)>1e-8);
   const projectionTransform=projected?map.css(width,actualHeight):undefined;
   return <ArtworkInteractionContext.Provider value={interacting}><ArtworkResolutionContext.Provider value={scale}>

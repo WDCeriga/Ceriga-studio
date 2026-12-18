@@ -3,7 +3,7 @@ import {
   Copy, FlipHorizontal2, FlipVertical2, Trash2, Lock, Unlock, Type, Crop, ArrowUpToLine, ArrowUp, ArrowDown, ArrowDownToLine,
   AlignHorizontalJustifyStart, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd,
   AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd,
-  AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, LayoutGrid, Target, Layers, Group, Blend, MousePointerClick, Flower2, ALargeSmall, Waves, Sparkles, TypeOutline, SquareDot, Spline, SquareDashed, Eraser, Palette, ScanLine, Brush,
+  AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, LayoutGrid, Target, Layers, Group, Blend, MousePointerClick, Flower2, ALargeSmall, Waves, Sparkles, TypeOutline, SquareDot, Spline, SquareDashed, Eraser, RotateCw, RotateCcw, Palette, ScanLine, Brush,
 } from 'lucide-react';
 import type { ContextAction } from './ContextToolbar';
 import type { BooleanOperation } from '../../../../lib/booleanArtwork';
@@ -21,6 +21,10 @@ export type ContextHandlers = {
   duplicate: () => void;
   remove: () => void;
   flip: (axis: 'x' | 'y') => void;
+  /** Single object: turn by 45°. */
+  rotate45?: () => void;
+  /** Single object: undo rotation, warp and distort (absent when there is nothing to reset). */
+  resetTransform?: () => void;
   toggleLock: () => void;
   arrange: (direction: ArrangeDirection) => void;
   editText?: () => void;
@@ -139,12 +143,14 @@ export function contextActionsFor(selection: ContextSelection, h: ContextHandler
       { id: 'duplicate', label: 'Duplicate', icon: <Copy size={ICON} />, onSelect: h.duplicate },
       ...(h.repeat ? [{ id: 'repeat', label: 'Repeat', icon: <Flower2 size={ICON} />, disabled: locked, menu: REPEAT_MODES.map(({ mode, label }): ContextAction => ({ id: 'repeat-' + mode, label, icon: <RepeatGlyph mode={mode} />, onSelect: () => h.repeat!(mode) })) } as ContextAction] : []),
       { id: 'flip', label: 'Flip horizontally', icon: <FlipHorizontal2 size={ICON} />, disabled: locked, onSelect: () => h.flip('x') },
+      { id: 'flip-y', label: 'Flip vertically', icon: <FlipVertical2 size={ICON} />, disabled: locked, onSelect: () => h.flip('y') },
+      ...(h.rotate45 ? [{ id: 'rotate', label: 'Rotate 45°', icon: <RotateCw size={ICON} />, disabled: locked, onSelect: h.rotate45 } as ContextAction] : []),
+      ...(h.resetTransform ? [{ id: 'reset', label: 'Reset rotation, warp and distort', icon: <RotateCcw size={ICON} />, disabled: locked, onSelect: h.resetTransform } as ContextAction] : []),
       arrangeMenu(h),
       { id: 'lock', label: locked ? 'Unlock' : 'Lock', icon: locked ? <Unlock size={ICON} /> : <Lock size={ICON} />, pressed: locked, onSelect: h.toggleLock },
       { id: 'delete', label: 'Delete', icon: <Trash2 size={ICON} />, tone: 'danger', disabled: locked, onSelect: h.remove },
     ],
     overflow: [
-      { id: 'flip-y', label: 'Flip vertically', icon: <FlipVertical2 size={ICON} />, disabled: locked, onSelect: () => h.flip('y') },
       ...(h.reflect ? [{ id: 'reflect', label: 'Add reflection', icon: <FlipVertical2 size={ICON} />, disabled: locked, onSelect: h.reflect } as ContextAction] : []),
       { id: 'sep-o', label: '' },
       ...(alignMenu(h, 'print-area', 'Align to print area').menu ?? []).map((item): ContextAction => ({
