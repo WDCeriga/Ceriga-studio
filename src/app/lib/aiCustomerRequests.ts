@@ -1,6 +1,6 @@
 import {getSupabase} from './supabaseClient';
 import {toast} from 'sonner';
-export const AI_REQUEST_LABELS={assistant:'Ceriga AI request',artwork_image:'Generate artwork',real_view:'Generate Real view',custom_part:'Create a custom part',photo_mockup:'Photo to editable mockup',photo_regions:'Find garment parts',techpack_analysis:'Analyse your design or tech pack',techpack_review:'Review tech-pack details',techpack_submit:'Check tech-pack submission'} as const;
+export const AI_REQUEST_LABELS={support_chat:'Ask support',assistant:'Ceriga AI request',artwork_image:'Generate artwork',real_view:'Generate Real view',custom_part:'Create a custom part',photo_mockup:'Photo to editable mockup',photo_regions:'Find garment parts',techpack_analysis:'Analyse your design or tech pack',techpack_review:'Review tech-pack details',techpack_submit:'Check tech-pack submission'} as const;
 export type AiRequestKind=keyof typeof AI_REQUEST_LABELS;
 export type AiQuote={id:string;kind:AiRequestKind;status:string;credits:number;enforced:boolean;expiresAt:string;available:number;views?:string[]};
 export type AiCustomerRequest={id:string;kind:AiRequestKind;close:()=>Promise<void>};
@@ -36,6 +36,10 @@ export async function confirmAiRequest(kind:AiRequestKind,signal?:AbortSignal,vi
  if(signal?.aborted)throw stopped();const{data}=await getSupabase().auth.getSession();const owner=data.session?.user.id;if(!owner)throw Error('Sign in to review AI credit prices.');
  const value=quote(await rpc('quote_ai_customer_request',{p_kind:kind,p_key:crypto.randomUUID(),p_views:views}));
  if(signal?.aborted){await cancelQuote(value.id);throw stopped();}
- return new Promise((resolve,reject)=>{const entry:AiPricePrompt={key:crypto.randomUUID(),owner,quote:value,busy:false,error:'',signal,cancelled:false,resolve,reject,abort:()=>{}};entry.abort=()=>cancelAiPrice(entry);signal?.addEventListener('abort',entry.abort,{once:true});queue=[...queue,entry];emit();});
+ return new Promise((resolve,reject)=>{const entry:AiPricePrompt={key:crypto.randomUUID(),owner,quote:value,busy:false,error:'',signal,cancelled:false,resolve,reject,abort:()=>{}};entry.abort=()=>cancelAiPrice(entry);signal?.addEventListener('abort',entry.abort,{once:true});
+  // Free support chat: no price to review, so accept it straight away (the server still checks the quote, the account and its limits).
+  // If that fails, the prompt appears with the reason instead of the chat waiting silently.
+  if(value.kind==='support_chat'&&value.credits===0){void approveAiPrice(entry).then(()=>{if(entry.error&&!entry.cancelled){queue=[...queue,entry];emit();}});return;}
+  queue=[...queue,entry];emit();});
 }
 export async function closeAiRequest(request:AiCustomerRequest|undefined){if(request)await request.close().catch(reportAiCreditIssue);}

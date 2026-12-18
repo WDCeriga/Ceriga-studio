@@ -5,7 +5,7 @@ import {ArrowLeft,RefreshCw,ShieldCheck} from 'lucide-react';
 import {useAuth} from '../contexts/AuthContext';
 import {loadAiCredits,saveAiSpendingLimits,type AiCreditBalance} from '../lib/aiCredits';
 import '../../styles/ai-usage.css';
-const names:Record<string,string>={...Object.fromEntries(Object.entries(AI_REQUEST_LABELS).map(([key,label])=>['request:'+key,label])),custom_part:'Custom part processing stages',photo_to_mockup:'Photo mockup processing stages',assistant_step:'Assistant steps',artwork_image:'Artwork images',real_view:'Real view sides',techpack_analysis:'Tech pack analysis',techpack_review:'Answer reviews',techpack_submit:'Submission checks'};
+const names:Record<string,string>={...Object.fromEntries(Object.entries(AI_REQUEST_LABELS).map(([key,label])=>['request:'+key,label])),support_chat:'Support chat processing',custom_part:'Custom part processing stages',photo_to_mockup:'Photo mockup processing stages',assistant_step:'Assistant steps',artwork_image:'Artwork images',real_view:'Real view sides',techpack_analysis:'Tech pack analysis',techpack_review:'Answer reviews',techpack_submit:'Submission checks'};
 const events:Record<string,string>={grant:'Credits added',reserve:'Credits reserved',settle:'AI action completed',release:'Reservation released',refund:'Credits refunded'};
 export function AiUsage(){
  const {user,authReady}=useAuth();const [loaded,setLoaded]=useState<{owner:string;value:AiCreditBalance}|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[daily,setDaily]=useState(''),[monthly,setMonthly]=useState(''),[tick,setTick]=useState(0);const lock=useRef(false),owner=useRef(user?.id);owner.current=user?.id;

@@ -1,3 +1,4 @@
+import {confirmAiRequest,closeAiRequest} from './aiCustomerRequests';
 import { getSupabase, isSupabaseConfigured, supabaseFunctionUrl } from './supabaseClient';
 import {
   extractAiCursorActionsFromStream,
@@ -489,6 +490,7 @@ async function readSseStream(res: Response, onDelta: (accumulated: string) => vo
       if (!data || data === "[DONE]") continue;
       try {
         const json = JSON.parse(data) as { choices?: Array<{ delta?: { content?: string } }> };
+        if((json as any).error)throw Error((json as any).error.message||'Support AI failed');
         const delta = json.choices?.[0]?.delta?.content;
         if (delta) {
           full += delta;
@@ -511,11 +513,12 @@ export async function askOpenRouter(
   history: ChatTurn[],
   options: OpenRouterStreamOptions = {},
 ): Promise<OpenRouterResult> {
-  const apiKey = (import.meta.env.VITE_OPENROUTER_API_KEY as string | undefined)?.trim();
+  const session = isSupabaseConfigured ? (await getSupabase().auth.getSession()).data.session : null;
+  const apiKey = session?.access_token;
   if (!apiKey) {
     return {
       ok: false,
-      error: "no-key",
+      error: "Sign in to use support AI",
     };
   }
 
@@ -529,7 +532,10 @@ export async function askOpenRouter(
   let lastError = "AI service unavailable";
 
   const chain = await resolveModelChain(apiKey, history);
-  for (const model of chain) {
+  let request:Awaited<ReturnType<typeof confirmAiRequest>>|undefined;
+  try {
+  request=await confirmAiRequest('support_chat',signal);
+  for (const model of chain.slice(0,1)) {
     const controller = new AbortController();
     if (signal) {
       if (signal.aborted) return { ok: false, error: "aborted" };
@@ -544,12 +550,13 @@ export async function askOpenRouter(
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
+          apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
           // Optional attribution headers recommended by OpenRouter.
           "HTTP-Referer": typeof window !== "undefined" ? window.location.origin : "https://ceriga.io",
           "X-Title": "Ceriga Studio",
         },
         body: JSON.stringify({
-          model,
+          model, models:chain, customerRequestId:request.id,requestId:crypto.randomUUID(),
           messages,
           stream: true,
           max_tokens: MAX_TOKENS,
@@ -597,4 +604,6 @@ export async function askOpenRouter(
   }
 
   return { ok: false, error: lastError };
+  }catch(error){return{ok:false,error:error instanceof Error?error.message:'Support AI unavailable'};}
+  finally{await closeAiRequest(request);}
 }

@@ -32,9 +32,9 @@ Deno.serve(async request=>{
     const credits=await reserveAiAction(db,identity.user.id,action,body.requestId,body.maxCredits,body.customerRequestId,action);
     const meter=edgeAiUsage(db,identity.user.id,action,credits.id,credits.budgeted);
     const meteredConfig={...config,fetchImpl:meter.fetch};
-    if(body.action==='image')return reply(await credits.run(()=>generateAssistantImage(meteredConfig,body,AbortSignal.any([request.signal,AbortSignal.timeout(150000)])),()=>meter.attempts));
+    if(body.action==='image')return reply(await credits.run(async()=>{try{return await generateAssistantImage(meteredConfig,body,AbortSignal.any([request.signal,AbortSignal.timeout(150000)]));}finally{await meter.flush();}},()=>meter.attempts));
     if(body.action==='render'){
-      const result=await credits.run(()=>generateGarmentRender(meteredConfig,body,AbortSignal.any([request.signal,AbortSignal.timeout(170000)])),()=>meter.attempts);
+      const result=await credits.run(async()=>{try{return await generateGarmentRender(meteredConfig,body,AbortSignal.any([request.signal,AbortSignal.timeout(170000)]));}finally{await meter.flush();}},()=>meter.attempts);
       await session.from('garment_renders').insert({view:body.view==='back'?'back':'front'});
       return reply(result);
     }

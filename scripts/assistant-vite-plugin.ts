@@ -33,7 +33,7 @@ export function assistantDevPlugin(): Plugin {
     apply: 'serve',
     configResolved(resolved) {
       const env = loadEnv(resolved.mode, resolved.envDir ?? process.cwd(), '')
-      config = assistantModelConfig(name => env[name])
+      config = env.CERIGA_ALLOW_UNMETERED_AI === '1' ? assistantModelConfig(name => env[name]) : null
     },
     configureServer(server) {
       server.middlewares.use('/api/assistant', async (req, res) => {
@@ -42,7 +42,7 @@ export function assistantDevPlugin(): Plugin {
         try {
           if (req.method === 'GET' && action === 'status') return send(200, { ai: Boolean(config), model: config?.chatModel ?? null, lessons: (approvedLessons as unknown[]).length })
           if (req.method !== 'POST') return send(405, { error: 'Use POST.' })
-          if (!config) return send(503, { error: 'Ceriga AI is not set up. Add OPENAI_API_KEY to .env and restart the dev server.' })
+          if (!config) return send(503, { error: 'Ceriga AI is not set up. Use the signed-in production AI service. Direct local provider calls require the explicit CERIGA_ALLOW_UNMETERED_AI=1 developer override.' })
           const body = await readJson(req)
           const meter=createAiUsageMeter({userId:'00000000-0000-0000-0000-000000000000',action:action==='render'?'real_view':action==='image'?'artwork_image':'assistant_step'},async metric=>{await mkdir(LOG,{recursive:true});await appendFile(`${LOG}/usage.jsonl`,JSON.stringify(metric)+'\n')})
           const meteredConfig={...config,fetchImpl:meter.fetch}
