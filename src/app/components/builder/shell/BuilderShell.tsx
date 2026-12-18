@@ -8,6 +8,7 @@ import {PRINT_TOOL_GROUPS} from './PrintDesignStudio';
 import {usePrintsStudio} from '../printsStudio/PrintsStudioContext';
 import './phone-builder-refinements.css';
 import './builder-tablet.css';
+import './builder-tablet-studio.css';
 import {useBuilderDevice} from './builderDevice';
 import {InterfaceSizeMenu} from './InterfaceSizeMenu';
 import {installBuilderCursors} from '../../../lib/builderCursors';
@@ -270,6 +271,8 @@ export function BuilderShell({
   const [inspectorCollapsed,setInspectorCollapsed]=useState(tablet&&!touchTablet);
  useEffect(()=>{setInspectorCollapsed(tablet&&!touchTablet)},[tablet,touchTablet]);
   const [resizing,setResizing]=useState(false);
+  // iPad portrait: the canvas keeps the full height and the panel floats over it as a card that opens and closes.
+  const portraitTablet=touchTablet&&!landscape;
   const startResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
     if(inspectorCollapsed||event.button!==0)return;
     event.preventDefault();const target=event.currentTarget;const start=event.clientX;const width=inspectorWidth;
@@ -285,6 +288,9 @@ export function BuilderShell({
   const baseWidth=tablet?Math.max(280,Math.min(430,inspectorWidth, width-(collapsed||!tabletExpanded||width<1000?64:190)-300)):Math.max(300,inspectorWidth);
   const effectiveWidth=sizingTable?Math.max(baseWidth,Math.min(700,width-(collapsed?64:190)-460)):baseWidth;
  const artworkStudio=usePrintsStudio();
+ // iPad portrait: picking a section or tool family opens the panel card; Artwork Studio opens with it hidden so the artboard gets the screen.
+ useEffect(()=>{if(portraitTablet)setInspectorCollapsed(false)},[section,artworkStudio.panel]);
+ useEffect(()=>{if(portraitTablet&&assetEditing)setInspectorCollapsed(true)},[assetEditing,portraitTablet]);
  const revealInspector=()=>openInspector(inspectorSnap==='peek'?'half':inspectorSnap);
  const mobileTools=section==='Artwork & Graphics'?<MobileToolTabs label="Artwork tools" items={PRINT_TOOL_GROUPS.map(t=>({id:t.id,label:t.label}))} value={artworkStudio.panel} onChange={id=>{artworkStudio.setPanel(id as typeof artworkStudio.panel);revealInspector()}}/>:section==='Materials & Colour'?<MobileToolTabs label="Material tools" items={MATERIAL_TOOLS.map(t=>({id:t,label:t}))} value={materialTool??MATERIAL_TOOLS[0]} onChange={id=>{onMaterialTool?.(id as MaterialTool);revealInspector()}}/>:section==='Construction'?<MobileToolTabs label="Construction tools" items={construction.map((t,index)=>({id:t,label:tankTop?['Neck & armhole','Tank construction','Hem'][index]??t:sweatpants?['Waistband','Leg construction','Hems & cuffs'][index]??t:fixedHoodie&&index===0?'Hood & neckline':t}))} value={constructionTool} onChange={id=>{onConstructionTool(id);revealInspector()}}/>:section==='Fit & Measurements'?<MobileToolTabs label="Measurement tools" items={MEASUREMENT_TOOLS.map(t=>({id:t,label:t}))} value={tool} onChange={id=>{onTool(id as MeasurementTool);revealInspector()}}/>:null;
  const garment=fixedHoodie?'hoodie':sweatpants?'trousers':tankTop?'tank':'tee';

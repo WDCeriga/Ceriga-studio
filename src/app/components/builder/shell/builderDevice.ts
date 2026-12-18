@@ -16,8 +16,15 @@ function touchScreen() {
   return iPadDesktopMode || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
 }
 
+/** Testing aid: localStorage 'ceriga.device' = 'tablet' or 'phone' makes a desktop browser behave like that device. */
+function forcedDevice(): BuilderDevice | null {
+  try { const value = localStorage.getItem('ceriga.device'); return value === 'tablet' || value === 'phone' ? value : null; } catch { return null; }
+}
+
 export function detectBuilderDevice(): BuilderDevice {
   if (typeof window === 'undefined') return 'desktop';
+  const forced = forcedDevice();
+  if (forced) return forced;
   const touch = touchScreen(), shortSide = Math.min(screen.width || innerWidth, screen.height || innerHeight, Math.max(innerWidth, innerHeight));
   if (touch && shortSide < 600) return 'phone';
   if (touch) return 'tablet';

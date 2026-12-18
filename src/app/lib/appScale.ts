@@ -26,10 +26,14 @@ export function installAppScale() {
     const scale = appScale();
     root.style.setProperty('--app-scale', String(scale));
     root.toggleAttribute('data-app-scaled', scale !== 1);
+    // The whole site reads this for its touch-tablet layout (iPad), which differs from a squashed laptop layout.
+    const device = detectBuilderDevice();
+    if (root.dataset.device !== device) root.dataset.device = device;
   };
   const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(apply); };
   apply();
   addEventListener('resize', schedule);
+  addEventListener('orientationchange', schedule);
   addEventListener('ceriga-interface-size', schedule);
   return () => { cancelAnimationFrame(frame); removeEventListener('resize', schedule); removeEventListener('ceriga-interface-size', schedule); };
 }

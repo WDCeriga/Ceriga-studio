@@ -1,0 +1,101 @@
+/*
+ * iPad studio layout (18 Dec 2026). Tablets get their own arrangement, not the laptop layout made smaller:
+ * portrait keeps the canvas at full height with the panel as a floating card that opens and closes, and the
+ * sections as a labelled tab bar; both orientations keep floating tools clear of the artboard and of each other.
+ */
+
+/* ---------- Portrait: the canvas keeps the whole screen; the panel is a floating card ---------- */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait]{--tablet-card-width:min(380px,calc(100vw - 120px));--tablet-card-top:12px}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-asset-editing=true]{--tablet-card-top:calc(var(--asset-header-height,89px) + 10px)}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-shell-grid{
+  position:relative;display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+  grid-template-rows:minmax(0,1fr) calc(66px + env(safe-area-inset-bottom))!important;grid-template-areas:"canvas" "nav"!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-workspace{grid-area:canvas;grid-column:1;grid-row:1;min-height:0;min-width:0;width:auto}
+
+/* The card: right side, full canvas height, rounded and lifted. Hidden, it takes no room at all. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-inspector-rail{
+  position:absolute!important;grid-area:auto;z-index:40;right:12px;top:var(--tablet-card-top);bottom:calc(66px + env(safe-area-inset-bottom) + 12px);
+  width:var(--tablet-card-width)!important;min-width:0;height:auto;overflow:visible;border:0!important;border-radius:20px;background:#fff;
+  box-shadow:0 0 0 1px rgba(0,0,0,.06),0 2px 4px -1px rgba(0,0,0,.06),0 18px 40px -12px rgba(0,0,0,.22);
+  transition:transform 200ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease-out}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-inspector-collapsed=true] .builder-inspector-rail{
+  transform:translateX(calc(100% + 24px));box-shadow:none;background:transparent;pointer-events:none}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-inspector{
+  position:absolute!important;inset:0!important;width:auto!important;height:auto!important;overflow-y:auto;overscroll-behavior:contain;
+  padding:20px 20px 0!important;border:0!important;border-radius:20px;background:transparent}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-inspector-resize{display:none!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-inspector-content>:first-child{padding-right:48px}
+
+/* Hide the card from its corner; bring it back from a pill on the canvas. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-inspector-collapse{
+  position:absolute;left:auto!important;right:12px!important;top:12px!important;z-index:7;width:40px!important;height:40px!important;min-height:40px;
+  display:grid;place-items:center;border:0;border-radius:12px;background:#f3f3f1;color:#3f3f3c;box-shadow:none;pointer-events:auto}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-inspector-collapsed=true] .builder-inspector-collapse{
+  right:calc(100% + 24px)!important;top:0!important;width:auto!important;height:44px!important;padding:0 16px 0 12px;gap:6px;display:flex;align-items:center;background:#fff;
+  box-shadow:0 0 0 1px rgba(0,0,0,.06),0 1px 2px -1px rgba(0,0,0,.08),0 4px 12px rgba(0,0,0,.08)}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-inspector-collapsed=true] .builder-inspector-collapse::after{content:"Panel";font-size:14px;font-weight:500}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-inspector-collapsed=true] .builder-inspector{visibility:hidden}
+
+/* With the card open, the canvas fits its content in the space left of the card. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait]:not([data-inspector-collapsed=true]) .builder-workspace :is(.new-canvas-area,.print-garment-stage,.packaging-studio-canvas>.packaging-stage){right:calc(var(--tablet-card-width) + 24px)!important}
+
+/* Sections: a labelled tab bar along the bottom, every name readable. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar{
+  grid-area:nav;grid-column:1;display:flex!important;flex-direction:row;align-items:center;gap:6px;width:auto!important;min-width:0;height:auto;
+  padding:0 max(12px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(12px,env(safe-area-inset-left))!important;
+  border:0!important;border-top:1px solid var(--builder-ui-line,#e7e7e4)!important;background:#fff;overflow:hidden;z-index:21}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar>.builder-collapse{display:none!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar :is(nav,.builder-context){
+  display:flex!important;flex-direction:row!important;flex:1;min-width:0;gap:4px!important;row-gap:0!important;margin:0!important;padding:0!important;height:66px;align-items:center;overflow-x:auto;scrollbar-width:none}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar :is(nav,.builder-context)>button{
+  flex:1 1 0;min-width:72px;width:auto!important;height:54px!important;min-height:54px!important;margin:0!important;padding:0 4px!important;
+  display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:12px}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar :is(nav,.builder-context)>button::before{display:none}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar :is(nav,.builder-context)>button>svg{width:21px;height:21px;flex-shrink:0}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar :is(nav,.builder-context)>button :is(small.builder-section-short){
+  display:block!important;position:static;font-size:11.5px;line-height:1.1;white-space:nowrap;opacity:1}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar .builder-context>h2,
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar :is(hr,[role=separator]){display:none}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar-footer{
+  position:static!important;display:flex;align-items:center;margin:0!important;padding:0 0 0 8px!important;border:0;border-left:1px solid var(--builder-ui-line,#e7e7e4);height:40px;width:auto!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar-footer>button{width:54px!important;height:48px!important;min-height:48px;border-radius:12px}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar-footer>small{display:none}
+
+/* ---------- Both orientations ---------- */
+/* The feedback tab and update notice never cover the panel or the canvas tools on a tablet. */
+html[data-device=tablet] body:has(.ceriga-builder-shell) :is(.feedback-tab,[data-feedback-tab],.cx-feedback-tab){display:none!important}
+
+/* Artwork Studio, portrait: tools below the Studio header; the artboard clear of the tools, the bar and the bottom bar. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .print-design-canvas[data-asset-workspace=true]>.artwork-canvas-tools{top:calc(var(--asset-header-height,89px) + 10px)!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .print-design-canvas[data-asset-workspace=true]>.print-garment-stage{top:calc(var(--asset-header-height,89px) + 16px)!important;bottom:78px!important;left:84px!important}
+
+/* Artwork Studio, portrait: the design tool families become the bottom tabs, with names. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar>.asset-navigation-heading{display:none!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar .builder-context>.print-family-navigation{
+  display:flex!important;flex-direction:row!important;flex:1;gap:4px!important;margin:0!important;padding:0!important;height:66px;align-items:center;position:static!important;width:auto!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar .print-family-navigation>h2{display:none!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar .print-family-navigation>button{
+  flex:1 1 0;min-width:72px;width:auto!important;height:54px!important;min-height:54px!important;margin:0!important;padding:0 4px!important;
+  display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:12px}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar .print-family-navigation>button>span{
+  display:block!important;position:static!important;width:auto!important;height:auto!important;clip:auto!important;overflow:visible!important;font-size:11.5px;line-height:1.1;white-space:nowrap;opacity:1!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar .print-family-navigation>button::before{display:none}
+
+/* ---------- Landscape ---------- */
+/* The panel toggle sits below the Artwork Studio bar, never over "Add to garment". */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape][data-asset-editing=true]:not([data-inspector-collapsed=true]) .builder-inspector-collapse{top:66px!important}
+/* Artwork Studio rail: no clipped "Artwork Studio" heading or expand arrow; each tool family shows its name. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar>.asset-navigation-heading{display:none!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-asset-editing=true] .builder-sidebar>.builder-collapse{display:none!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar .print-family-navigation{gap:2px!important;padding-top:10px!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar .print-family-navigation>h2{display:none!important}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar .print-family-navigation>button{
+  width:auto!important;height:62px!important;min-height:62px!important;margin:0 4px!important;padding:0!important;
+  display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:5px;border-radius:12px}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar .print-family-navigation>button>span{
+  display:block!important;position:static!important;width:auto!important;height:auto!important;clip:auto!important;overflow:visible!important;font-size:11px;line-height:1.1;white-space:nowrap;opacity:1!important}
+/* Landscape panel: a little slimmer so the canvas gets the room. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape]:not([data-inspector-collapsed=true]){--builder-inspector-width:clamp(300px,28vw,340px)!important}
+/* Artwork Studio, landscape: the artboard fits between the tool column, the Studio bar and the bottom bar, never under them. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .print-design-canvas[data-asset-workspace=true]>.print-garment-stage{
+  top:68px!important;bottom:82px!important;left:84px!important;right:64px!important}
