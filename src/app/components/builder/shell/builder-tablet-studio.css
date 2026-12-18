@@ -36,8 +36,11 @@
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-inspector-collapsed=true] .builder-inspector-collapse::after{content:"Panel";font-size:14px;font-weight:500}
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-inspector-collapsed=true] .builder-inspector{visibility:hidden}
 
-/* With the card open, the canvas fits its content in the space left of the card. */
-.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait]:not([data-inspector-collapsed=true]) .builder-workspace :is(.new-canvas-area,.print-garment-stage,.packaging-studio-canvas>.packaging-stage){right:calc(var(--tablet-card-width) + 24px)!important}
+/* With the card open, every section's canvas (garment, labels, packaging) fits in the space left of the card. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait]:not([data-inspector-collapsed=true]):not([data-asset-editing=true]) .builder-workspace{margin-right:calc(var(--tablet-card-width) + 24px)}
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-shell-grid{background:var(--builder-canvas-bg,#fff)}
+/* Artwork Studio keeps its bar full width; only the artboard moves aside. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-asset-editing=true]:not([data-inspector-collapsed=true]) .print-design-canvas>.print-garment-stage{right:calc(var(--tablet-card-width) + 24px)!important}
 
 /* Sections: a labelled tab bar along the bottom, every name readable. */
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .builder-sidebar{
@@ -63,7 +66,7 @@
 
 /* ---------- Both orientations ---------- */
 /* The feedback tab and update notice never cover the panel or the canvas tools on a tablet. */
-html[data-device=tablet] body:has(.ceriga-builder-shell) :is(.feedback-tab,[data-feedback-tab],.cx-feedback-tab){display:none!important}
+html[data-device=tablet] body:has(.ceriga-builder-shell) :is(.cfb-tab,.cfb-panel){display:none!important}
 
 /* Artwork Studio, portrait: tools below the Studio header; the artboard clear of the tools, the bar and the bottom bar. */
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait] .print-design-canvas[data-asset-workspace=true]>.artwork-canvas-tools{top:calc(var(--asset-header-height,89px) + 10px)!important}
@@ -99,3 +102,13 @@ html[data-device=tablet] body:has(.ceriga-builder-shell) :is(.feedback-tab,[data
 /* Artwork Studio, landscape: the artboard fits between the tool column, the Studio bar and the bottom bar, never under them. */
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .print-design-canvas[data-asset-workspace=true]>.print-garment-stage{
   top:68px!important;bottom:82px!important;left:84px!important;right:64px!important}
+
+/* ---------- Labels and packaging ---------- */
+/* Label and packaging editors: the board starts right of the tool column instead of under it. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet] :is(.label-preview-studio,.packaging-studio-canvas) div:has(>.artwork-canvas-tools)>div:first-child{margin-left:72px;width:calc(100% - 72px)!important}
+
+/* Ceriga AI on iPad portrait: the same floating card as the panel, above it, leaving the canvas and section tabs visible. */
+html[data-device=tablet] body:has(.ceriga-builder-shell[data-orientation=portrait]) aside.cai.cai{
+  left:auto!important;right:12px!important;top:56px!important;bottom:calc(66px + env(safe-area-inset-bottom) + 12px)!important;
+  width:min(380px,calc(100vw - 120px))!important;height:auto!important;max-height:none!important;z-index:85;border-radius:20px!important;
+  box-shadow:0 0 0 1px rgba(0,0,0,.06),0 2px 4px -1px rgba(0,0,0,.06),0 18px 40px -12px rgba(0,0,0,.22)!important}

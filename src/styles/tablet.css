@@ -33,3 +33,19 @@ html[data-device=tablet] .hm-tile { height: clamp(160px, 18vh, 220px); }
 /* ---------- Finger-sized controls across the site ---------- */
 html[data-device=tablet] .cx-shell .cx-btn { min-height: 40px; }
 html[data-device=tablet] .cx-shell :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) { font-size: 16px; }
+
+/* Small controls get finger-sized on a tablet: back links, search fields, view switches, filters and tabs. */
+html[data-device=tablet] .cx-shell :is(.cr-crumb, .cr-more, .np-more) { display: inline-flex; align-items: center; min-height: 40px; }
+html[data-device=tablet] .cx-shell .cx-search { min-height: 40px; }
+html[data-device=tablet] .cx-shell .cx-search input { height: 38px; }
+html[data-device=tablet] .cx-shell .pj-view { height: auto; }
+html[data-device=tablet] .cx-shell .pj-view > button { min-width: 40px; min-height: 40px; }
+html[data-device=tablet] .cx-shell .ib-chips > button { min-height: 38px; padding-inline: 14px; }
+html[data-device=tablet] .cx-shell .st-tabs { height: auto; }
+html[data-device=tablet] .cx-shell .st-tabs > button { min-height: 44px; }
+html[data-device=tablet] .cx-shell .bk-inline { min-height: 40px; }
+/* Actions that only appeared on mouse hover show at rest on touch (there is no hover on an iPad). */
+@media (hover: none) {
+  html[data-device=tablet] :is(.bk-acell-acts, .bk-packcell-x, .sr-thumb-x, .sr-icon, .sc-tools, .bl-card-acts, .cx-my-brush > .is-delete, .gi-print-save, .detail-colour-reset, .draw-brush-star, .studio-brush-row-actions, .layer-drag-grip, .cfb-grip) { opacity: 1 !important; }
+  html[data-device=tablet] .lb-cell > .pj-check { opacity: 1; transform: none; }
+}
