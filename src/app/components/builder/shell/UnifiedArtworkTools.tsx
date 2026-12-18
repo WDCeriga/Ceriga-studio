@@ -10,6 +10,7 @@ import {useAssetWorkspaceContext} from '../printsStudio/AssetWorkspace';
 import {shapeToEditablePath} from '../../../lib/shapeGeometry';
 import {PaintInput} from '../PrintStudioColorPopover';
 import {ArtworkHistoryControls} from './ArtworkHistoryControls';
+import {useNewObjectInk} from '../artwork-engine/state/useNewObjectInk';
 import type {DrawHistory} from './DrawPaintStudio';
 import { friendlyError } from '../../../lib/friendlyError';
 export function AddArtworkMenu({ onActivate }: { onActivate?: () => void }) {
@@ -31,7 +32,7 @@ export function AddArtworkMenu({ onActivate }: { onActivate?: () => void }) {
 export function UnifiedArtworkTools({elements,selectedId,onChange,onSelect,history,pan}:{elements:DesignElement[];selectedId:string|null;onChange:(elements:DesignElement[],id?:string)=>void;onSelect:(id:string|null)=>void;history?:DrawHistory;pan?:{active:boolean;onChange:(active:boolean)=>void}}){
  // Undo/redo sit in the Builder top bar on garments; the Asset Workspace replaces that bar, so it keeps them on the rail.
  const assetProject=useAssetWorkspaceContext()?.project;
- const picker=useRef<AbortController|null>(null);useEffect(()=>()=>picker.current?.abort(),[]);const studio=usePrintsStudio(),selected=elements.find(element=>element.id===selectedId),editable=selected&&!selected.locked;
+ const picker=useRef<AbortController|null>(null);useEffect(()=>()=>picker.current?.abort(),[]);const studio=usePrintsStudio(),selected=elements.find(element=>element.id===selectedId),editable=selected&&!selected.locked;const newInk=useNewObjectInk(studio.color);
  const select=()=>{pan?.onChange(false);studio.setTool('select');studio.setPathEditingId(null);studio.setLogoRegionEditing(null);studio.setCropEditingId(null);studio.setWarpEditingId(null);studio.setDistortEditingId(null);studio.setAdjustLettersId(null);};
  const direct=()=>{if(!editable||!selected)return;select();if(selected.type==='customArea'){studio.setTool('customAreaEdit');return;}if(!canEditPoints(selected,Boolean(assetProject)))return;const snapshot=elements;void withEditablePoints(selected,loadFontLibrary()).then(next=>{if(!next)return;if(next!==selected)onChange(snapshot.map(element=>element.id===next.id?next:element),next.id);studio.setPathEditingId(next.id);}).catch(error=>toast.error(friendlyError(error, 'This artwork can’t be edited point by point. Try selecting a single shape.')));};
  const tool=(kind:'pen'|'pencil'|'shape'|'type'|'eraser')=>{select();if(kind==='pen'||kind==='pencil'||kind==='shape'){studio.setPanel('shapes');studio.setPenTargetId(null);studio.setSelectionIds([]);if(kind==='shape')studio.setLiveShape('rect');studio.setTool(kind==='pen'?'shapePolygon':kind==='pencil'?'shapePencil':'shapeLive')}else{studio.setPanel(kind==='type'?'text':'brush');studio.setTool(kind==='type'?'textPlace':'eraser')}onSelect(null);};
@@ -49,7 +50,7 @@ export function UnifiedArtworkTools({elements,selectedId,onChange,onSelect,histo
  <button aria-label="Eraser tool" title="Eraser (E)" aria-pressed={studio.tool==='eraser'} onClick={()=>tool('eraser')}><Eraser size={18}/><span>Eraser</span></button>
  <button type="button" aria-label="Mirror new artwork" title="Mirror while drawing" aria-pressed={studio.symmetry} onClick={()=>studio.patchBrush({symmetry:!studio.symmetry})}><FlipHorizontal2 size={18}/><span>Mirror</span></button>
  <i/><button aria-label="Eyedropper" title="Eyedropper (I)" onClick={async()=>{picker.current?.abort();const controller=new AbortController();picker.current=controller;try{paint(await sampleCanvasColor(controller.signal))}catch(error){if(!(error instanceof DOMException&&error.name==='AbortError'))toast.error(friendlyError(error, 'The colour couldn’t be picked here. Try clicking on the artwork itself.'))}}}><Pipette size={18}/><span>Pick colour</span></button>
- <div className="shape-tool-paint"><PaintInput ariaLabel="Artwork ink colour" value={selected?.shapeFilled?selected.shapeFillColor??selected.color??studio.color:selected?.shapeStrokeColor??selected?.color??studio.color} onChange={event=>paint(event.target.value)}/><span>Colour</span></div>
+ <div className="shape-tool-paint"><PaintInput ariaLabel="Artwork ink colour" value={selected?.shapeFilled?selected.shapeFillColor??selected.color??newInk:selected?.shapeStrokeColor??selected?.color??newInk} onChange={event=>paint(event.target.value)}/><span>Colour</span></div>
  <ArtworkHistoryControls history={assetProject?history:undefined}/>
  </div>;
 }

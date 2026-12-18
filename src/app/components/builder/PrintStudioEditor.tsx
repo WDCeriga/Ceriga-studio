@@ -2856,7 +2856,7 @@ export function PrintsDesignPreview({
 
   // A mirrored line that reaches the axis is saved as one editable shape.
   const placeDrawnPath = (path: ShapePath, strokeWidth: number) => {
-    const axis = mirrorAxis ?? (guideSymmetry?.mode === 'vertical' && zoneEl ? zoneEl.clientWidth / 2 : undefined), joined = axis === undefined ? null : joinMirroredPenPath(path, axis, 12 * uiInv), next = createPenArtwork(joined ?? path, studio.color, garmentSide, crypto.randomUUID(), strokeWidth);
+    const axis = mirrorAxis ?? (guideSymmetry?.mode === 'vertical' && zoneEl ? zoneEl.clientWidth / 2 : undefined), joined = axis === undefined ? null : joinMirroredPenPath(path, axis, 12 * uiInv), next = createPenArtwork(joined ?? path, newObjectInk, garmentSide, crypto.randomUUID(), strokeWidth);
     if (joined) { onChange?.([...elements, next], next.id); setSelectedId(next.id); } else addDrawnShape(next);
     return next.id;
   };
@@ -4116,16 +4116,16 @@ export function PrintsDesignPreview({
               )}
             />
           ) : null}
-          {editable&&studio.tool==='textPlace'&&<TextPlacementDraft width={zoneEl?.clientWidth??800} height={zoneEl?.clientHeight??700} color={studio.color} side={garmentSide} onComplete={text=>{onChange?.([...elements,text],text.id);setSelectedId(text.id);studio.setTool('select');beginTextEditing(text);}}/>}
+          {editable&&studio.tool==='textPlace'&&<TextPlacementDraft width={zoneEl?.clientWidth??800} height={zoneEl?.clientHeight??700} color={newObjectInk} fontSize={surfaceContext?.surface.units==='mm'?Math.min(isPackagingSurface?12:3,surfaceContext.surface.height*.2):30} side={garmentSide} onComplete={text=>{onChange?.([...elements,text],text.id);setSelectedId(text.id);studio.setTool('select');beginTextEditing(text);}}/>}
           {editable&&selectedElement?.type==='group'&&!selectedElement.logoTrace&&studio.logoRegionEditing?.rootId===selectedElement.id&&<GroupPathOverlay root={selectedElement} scale={1/uiInv} onChange={patch=>updateElement(selectedElement.id,patch)} onPreview={(id,path)=>setLiveShapePath(path?{id,path}:null)}/>}
           {editable&&selectedElement?.logoTrace&&(studio.tool==='select'||studio.logoRegionEditing?.rootId===selectedElement.id)&&<LogoTraceRegionOverlay scale={sceneScale} root={selectedElement} elements={elements} onChange={(next,id)=>{onChange?.(next,id);if(id)setSelectedId(id)}}/>}
           {editable&&selectedElement?.type==='text'&&studio.adjustLettersId===selectedElement.id&&<LetterStretchOverlay element={selectedElement} width={zoneEl?.clientWidth??800} height={zoneEl?.clientHeight??700} scale={1/uiInv} onChange={(patch,transient)=>updateElement(selectedElement.id,patch,false,Boolean(transient))} onDone={closeLetterStretch}/>}
           {editable&&studio.referenceTask&&elements.find(e=>e.id===studio.referenceTask?.id)&&<ReferenceTraceOverlay element={elements.find(e=>e.id===studio.referenceTask?.id)!} width={zoneEl?.clientWidth??800} height={zoneEl?.clientHeight??700} onChange={patch=>updateElement(studio.referenceTask!.id,patch)} onAdd={shape=>{onChange?.([...elements,shape],shape.id);setSelectedId(shape.id);}}/>}
           {editable&&studio.tool==='textTracking'&&selectedElement?.type==='text'&&<TrackingDrag key={selectedElement.textSpacingDrag??'letterSpacing'} property={selectedElement.textSpacingDrag??'letterSpacing'} element={selectedElement} width={zoneEl?.clientWidth??800} height={zoneEl?.clientHeight??700} onCancel={()=>studio.setTool('select')} onComplete={value=>{const property=selectedElement.textSpacingDrag??'letterSpacing',index=studio.textSelection?.id===selectedElement.id?studio.textSelection.start:0;updateElement(selectedElement.id,property==='textKerning'&&index>0?{textKerningPairs:[...(selectedElement.textKerningPairs??[]).filter(pair=>pair.index!==index),{index,offset:value}]}:{[property]:value});studio.setTool('select');}}/>}
-          {editable&&studio.tool==='shapeLive'&&<LiveShapeDraft key={studio.liveShape} mirrorAxis={mirrorAxis} guideAngle={guideAngle} guideLines={guideLines} symmetry={guideSymmetry} kind={studio.liveShape} width={zoneEl?.clientWidth??800} height={zoneEl?.clientHeight??700} unitsPerCm={studio.unitsPerCm} color={newObjectInk} side={garmentSide} onCancel={()=>studio.setTool('select')} onComplete={shape=>{addDrawnShape(shape);studio.setTool('select');}}/>}
-          {editable&&studio.tool==='shapePencil'&&<ShapePencilDraft mirrorAxis={mirrorAxis} guideAngle={guideAngle} guideLines={strokeGuideLines} guideCurves={strokeGuideCurves} symmetry={guideSymmetry} width={zoneEl?.clientWidth??1} height={zoneEl?.clientHeight??1} onCancel={()=>studio.setTool('select')} onComplete={path=>{placeDrawnPath(path,surfaceContext?.surface.units==='mm'?.15:2);studio.setTool('select');}}/>}
+          {editable&&studio.tool==='shapeLive'&&<LiveShapeDraft key={studio.liveShape} mirrorAxis={mirrorAxis} guideAngle={guideAngle} guideLines={guideLines} symmetry={guideSymmetry} kind={studio.liveShape} width={zoneEl?.clientWidth??800} height={zoneEl?.clientHeight??700} unitsPerCm={studio.unitsPerCm} color={newObjectInk} side={garmentSide} onCancel={()=>studio.setTool('select')} onComplete={shape=>{/* Labels and packaging work in mm: a garment-sized 2 unit outline would be 2 mm thick. */addDrawnShape(surfaceContext?.surface.units==='mm'&&shape.borderWidth?{...shape,borderWidth:isPackagingSurface?.8:.3}:shape);studio.setTool('select');}}/>}
+          {editable&&studio.tool==='shapePencil'&&<ShapePencilDraft mirrorAxis={mirrorAxis} guideAngle={guideAngle} guideLines={strokeGuideLines} guideCurves={strokeGuideCurves} symmetry={guideSymmetry} width={zoneEl?.clientWidth??1} height={zoneEl?.clientHeight??1} onCancel={()=>studio.setTool('select')} onComplete={path=>{placeDrawnPath(path,surfaceContext?.surface.units==='mm'?(isPackagingSurface?.8:.15):2);/* The pencil stays in hand for the next stroke, like any drawing tool. */}}/>}
           {editable && studio.tool === 'shapePolygon' && <PenPathDraft key={garmentSide + (studio.penTargetId ?? '')}
-            width={zoneEl?.clientWidth ?? 1} height={zoneEl?.clientHeight ?? 1} color={studio.color}
+            width={zoneEl?.clientWidth ?? 1} height={zoneEl?.clientHeight ?? 1} color={newObjectInk}
             emphasizeStroke={isPackagingSurface}
             mirrorAxis={studio.penTargetId ? undefined : mirrorAxis}
             guideLines={guideLines} guideAngle={guideAngle} symmetry={studio.penTargetId ? undefined : guideSymmetry}
@@ -4143,7 +4143,7 @@ export function PrintsDesignPreview({
                 else if(target){const next=studio.penOperation==='continue'?{...target,...fitPenPath(path,Math.max(1,(target.borderWidth??2)/2+1)),shapeGeometry:'bounds' as const,rotation:0,flipHorizontal:false,flipVertical:false}:cutOrAddPenPath(target,path,studio.penOperation as 'join'|'subtract');onChange?.(elements.map(element=>element.id===target.id?next:element));setSelectedId(target.id);}
                 else {
                   const strokeWidth = surfaceContext?.surface.units === 'mm' ? (isPackagingSurface ? 0.8 : 0.15) : 2;
-                  let placedId:string;if(mirrored){const next = createPenArtwork(path, studio.color, garmentSide, crypto.randomUUID(), strokeWidth);onChange?.([...elements,next],next.id);setSelectedId(next.id);placedId=next.id;}else placedId=placeDrawnPath(path,strokeWidth);
+                  let placedId:string;if(mirrored){const next = createPenArtwork(path, newObjectInk, garmentSide, crypto.randomUUID(), strokeWidth);onChange?.([...elements,next],next.id);setSelectedId(next.id);placedId=next.id;}else placedId=placeDrawnPath(path,strokeWidth);
                   studio.setPathEditingId(null);
                 }
                 studio.setTool('select');studio.setPenTargetId(null);setPenResumeStartId(null);setPenError('');
@@ -4400,11 +4400,10 @@ export function PrintsDesignPreview({
                     }}
                     onKeyDown={(ev) => {
                       if (ev.key === 'Escape') {
+                        // Escape finishes typing and keeps the words, like other design tools (undo brings back the old text).
                         ev.preventDefault();
-                        const original = formatTextListInput(element.content, element.textListLineStyles, element.textList ?? 'none');
-                        setEditDraft(original);
-                        editDraftRef.current = original;
-                        setEditingTextId(null);
+                        ev.stopPropagation();
+                        ev.currentTarget.blur();
                       } else if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) {
                         const result = continueTextListInput(
                           ev.currentTarget.value,
