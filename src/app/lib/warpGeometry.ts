@@ -27,7 +27,8 @@ export function createWarpSettings(): WarpSettings {
   };
 }
 
-const clampUnit = (value: number) => Math.max(0, Math.min(1, value));
+// Presets may bend past the artwork's box; the canvas and garment mask leave room for up to half its size.
+const clampUnit = (value: number) => Math.max(-.5, Math.min(1.5, value));
 
 export function warpGrid(settings: WarpSettings): WarpControlPoint[] {
   if (settings.mode === 'freeform') return settings.points;

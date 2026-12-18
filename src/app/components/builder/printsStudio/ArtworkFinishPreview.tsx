@@ -1,11 +1,12 @@
+import {artworkEffectPadding} from '../../../lib/textEffectRendering';
 import {useId,type ReactNode} from 'react';
 import type {DesignElement} from '../PrintStudioEditor';
 import type {ArtworkFinish} from '../../../lib/artworkGeometry';
 import {effectiveArtworkFinish} from '../../../lib/artworkFinishes';
 
 /** A deterministic, alpha-clipped material overlay; never textures the image's transparent canvas. */
-export function finishTextureSvg(element:DesignElement,finish:ArtworkFinish){
- const w=Math.max(.1,element.width),h=Math.max(.1,element.height),units=element.artworkUnitsPerCm??element.textUnitsPerCm??10;
+export function finishTextureSvg(element:DesignElement,finish:ArtworkFinish,bleed=0){
+ const w=Math.max(.1,element.width)+bleed*2,h=Math.max(.1,element.height)+bleed*2,units=element.artworkUnitsPerCm??element.textUnitsPerCm??10;
  const p=Math.max(.8,units*.09)*(finish.textureScale??1),a=Math.max(0,Math.min(1,(finish.strength??75)/100)),type=finish.type,style=finish.style??'Satin',angle=finish.stitchAngle??35;
  let tile='',size=p*2,rotation=0,body='';
  const line=(d:string,stroke:string,width:number,extra='')=>`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" ${extra}/>`;
@@ -37,14 +38,16 @@ export function finishTextureSvg(element:DesignElement,finish:ArtworkFinish){
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}${tile?`<defs><pattern id="thread" width="${size}" height="${size}" patternUnits="userSpaceOnUse" patternTransform="rotate(${rotation})">${tile}</pattern></defs><rect width="100%" height="100%" fill="url(#thread)" opacity="${a}"/>`:''}</svg>`;
  return 'data:image/svg+xml,'+encodeURIComponent(svg);
 }
-export function ArtworkFinishFilter({element,id}:{element:DesignElement;id:string}){
+/** bleed: room (px) around the artwork's box that the finish also covers, e.g. a warp bent past its edges. */
+export function ArtworkFinishFilter({element,id,bleed=0}:{element:DesignElement;id:string;bleed?:number}){
  const finish=effectiveArtworkFinish(element);if(!finish)return null;
  const units=element.artworkUnitsPerCm??element.textUnitsPerCm??10,type=finish.type,style=finish.style,thread=type==='Embroidery',running=thread&&finish.style==='Running stitch',raised=thread||['Puff','Flock','High density','Silicone','Rubber patch','Woven patch','Appliqué'].includes(type);
  const height=Math.min(6,Math.max(.15,finish.heightMm??(thread&&finish.style==='3D puff'?2:thread?.6:.8)))*units/10;
- return <filter id={id} x="-20%" y="-20%" width="140%" height="140%" colorInterpolationFilters="sRGB">
+ const region=bleed>0?{filterUnits:'userSpaceOnUse' as const,x:-bleed,y:-bleed,width:Math.max(.1,element.width)+bleed*2,height:Math.max(.1,element.height)+bleed*2}:{x:'-20%',y:'-20%',width:'140%',height:'140%'};
+ return <filter id={id} {...region} colorInterpolationFilters="sRGB">
   {finish.colour?<><feFlood floodColor={finish.colour} result="colour"/><feComposite in="colour" in2="SourceAlpha" operator="in" result="ink"/></>:<feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0" result="ink"/>}
   {running&&<><feMorphology in="SourceAlpha" operator="erode" radius={Math.max(.7,units*.12)} result="inner"/><feComposite in="SourceAlpha" in2="inner" operator="out" result="stitch-edge"/><feComposite in="ink" in2="stitch-edge" operator="in" result="ink"/></>}
-  <feImage href={finishTextureSvg(element,finish)} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="texture"/>
+  <feImage href={finishTextureSvg(element,finish,bleed)} {...(bleed>0?{x:-bleed,y:-bleed,width:region.width,height:region.height}:{x:'0',y:'0',width:'100%',height:'100%'})} preserveAspectRatio="none" result="texture"/>
   <feComposite in="texture" in2={running?'stitch-edge':'SourceAlpha'} operator="in" result="cut-texture"/>
   {running?<feComposite in="ink" in2="cut-texture" operator="in" result="textured"/>:<feBlend in="ink" in2="cut-texture" mode="soft-light" result="textured"/>}
   {['Woven patch','Appliqué'].includes(type)&&<><feMorphology in="SourceAlpha" operator="erode" radius={units*(finish.edge==='Laser cut'?.04:finish.edge==='Turned edge'?.1:.2)} result="patch-inner"/><feComposite in="SourceAlpha" in2="patch-inner" operator="out" result="patch-edge"/><feFlood floodColor="#ffffff" floodOpacity=".45" result="edge-colour"/><feComposite in="edge-colour" in2="patch-edge" operator="in" result="edge-thread"/><feBlend in="textured" in2="edge-thread" mode="soft-light" result="textured"/></>}
@@ -54,5 +57,7 @@ export function ArtworkFinishFilter({element,id}:{element:DesignElement;id:strin
 export function ArtworkFinishPreview({element,children}:{element:DesignElement;children:ReactNode}){
  const id='finish-'+useId().replace(/[^a-z0-9]/gi,''),finish=effectiveArtworkFinish(element);
  if(!finish)return <>{children}</>;
- return <><svg width="0" height="0" aria-hidden="true" style={{position:'absolute'}}><defs><ArtworkFinishFilter element={element} id={id}/></defs></svg><div className="h-full w-full" data-finish-preview={finish.type} style={{filter:`url(#${id})`}}>{children}</div></>;
+ // A warp may bend past the box (up to half its size), so the finish covers that room too.
+ const warpBleed=element.warp?Math.max(element.width,element.height)*.5+artworkEffectPadding(element):0;
+ return <><svg width="0" height="0" aria-hidden="true" style={{position:'absolute'}}><defs><ArtworkFinishFilter element={element} id={id} bleed={warpBleed}/></defs></svg><div className="h-full w-full" data-finish-preview={finish.type} style={{filter:`url(#${id})`}}>{children}</div></>;
 }

@@ -52,9 +52,9 @@ export function ReshapeControls({ element: el, update }: { element: DesignElemen
     setWarp({ ...(warp ?? createWarpSettings()), mode: 'preset', preset, bend: warp?.mode === 'preset' && warp.bend ? warp.bend : 50, gridSize: 3 });
   };
   const toggleDistort = () => { quiet(); studio.setWarpEditingId(null); studio.setDistortEditingId(distortEditing ? null : el.id); };
-  const summary = [warp ? 'Warped' : '', el.perspective ? 'Distorted' : ''].filter(Boolean).join(' · ') || 'Warp & distort';
+  const summary = [warp ? 'Warped' : '', el.perspective ? 'Distorted' : ''].filter(Boolean).join(' · ') || 'Off';
 
-  return <StudioFold title="Reshape" hint={summary}>
+  return <StudioFold title="Reshape" value={summary} rowHeight={40}>
     <fieldset className="reshape" disabled={el.locked}>
       <div className="reshape-seg" role="tablist" aria-label="Reshape">
         <button type="button" role="tab" aria-selected={tab === 'warp'} onClick={() => { setTab('warp'); studio.setDistortEditingId(null); }}>Warp</button>
@@ -70,7 +70,7 @@ export function ReshapeControls({ element: el, update }: { element: DesignElemen
           <div className="reshape-tiles">
             <button type="button" aria-pressed={!warp} onClick={() => choosePreset(null)}><MeshPreview settings={null} /><span>None</span></button>
             {PRESETS.map(preset => <button key={preset.id} type="button" aria-label={`Warp ${preset.label}`} aria-pressed={warp?.mode === 'preset' && warp.preset === preset.id} onClick={() => choosePreset(preset.id)}>
-              <MeshPreview settings={{ ...createWarpSettings(), preset: preset.id, bend: 100 }} exaggerate={1.6} /><span>{preset.label}</span>
+              <MeshPreview settings={{ ...createWarpSettings(), preset: preset.id, bend: 100 }} exaggerate={1.2} /><span>{preset.label}</span>
             </button>)}
           </div>
           {warp?.mode === 'preset' && <div className="reshape-sliders">
