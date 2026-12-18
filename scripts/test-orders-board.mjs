@@ -1,3 +1,4 @@
+import { ordersLinks } from './support/ordersLinks.mjs';
 // Rules behind both Orders pages: stage, next owner, health, filters, groups, and the wording they need in every language.
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import { transformWithEsbuild } from 'vite';
 import { adminBoard, day, fact, factoryBoard, time } from './support/ordersBoardFixtures.mjs';
 
 const loaded = { exports: {} };
-new Function('module', 'exports', (await transformWithEsbuild(await readFile('src/app/lib/ordersBoard.ts', 'utf8'), 'board.ts', { format: 'cjs' })).code)(loaded, loaded.exports);
+new Function('require', 'module', 'exports', (await transformWithEsbuild(await readFile('src/app/lib/ordersBoard.ts', 'utf8'), 'board.ts', { format: 'cjs' })).code)(() => ordersLinks, loaded, loaded.exports);
 const board = loaded.exports;
 const all = ['quote', 'production', 'qc', 'shipping'];
 const admin = values => board.describeOrder(fact({ factoryId: 'f', ...values }), 'admin');
@@ -100,3 +101,19 @@ for (const language of ['en', 'es', 'fr', 'pt', 'tr', 'zh-CN']) {
   for (const key of words) assert.ok(text[key] || (text[key + '_one'] && text[key + '_other']), `${language} is missing ordersBoard.${key}`);
 }
 console.log(`PASS orders board: steps, permissions, health, views, filters, check-in, export and ${words.size} texts in six languages.`);
+
+// Addresses of the pages that Orders replaced: saved links and stored notifications still use them.
+for (const [from, to] of [
+  ['/superadmin/assignment', '/superadmin/orders?view=quotes&factory=none'], ['/superadmin/assignment/', '/superadmin/orders?view=quotes&factory=none'],
+  ['/superadmin/assignment?order=o1', '/superadmin/orders?assign=o1'],
+  ['/superadmin/assignment?view=pricing&order=o1', '/superadmin/orders/o1#quotation-review'], ['/superadmin/assignment?view=pricing', '/superadmin/orders?view=quotes&show=quick'], ['/superadmin/orders/review?order=o1', '/superadmin/orders/o1#quotation-review'],
+  ['/superadmin/assignment?view=quality', '/superadmin/orders?view=quality'], ['/superadmin/quality-control', '/superadmin/orders?view=quality'],
+  ['/superadmin/quality-control/o1', '/superadmin/orders/o1#current-work'], ['/superadmin/assignment/quality/o1', '/superadmin/orders/o1#current-work'],
+  ['/superadmin/time-off', '/superadmin/orders?view=production'], ['/superadmin/time-off?manufacturer=f1', '/superadmin/orders?view=everything&factory=f1'],
+  ['/superadmin/shipping-onboard', '/superadmin/orders?view=shipping'], ['/superadmin/shipping-onboard#forwarders', '/superadmin/orders?view=shipping&partners=forwarders'],
+]) { const url = new URL(from, 'http://x'); assert.equal(ordersLinks.replacedPageHref(url.pathname, url.search, url.hash), to, from); }
+assert.equal(ordersLinks.replacedPageHref('/superadmin/orders/review', '', '', 'o2'), '/superadmin/orders/o2#quotation-review');
+const routes = await readFile('src/app/routes.tsx', 'utf8');
+for (const path of ['quality-control', 'quality-control/:orderId', 'assignment', 'assignment/quality/:orderId', 'orders/review', 'time-off', 'shipping-onboard']) assert.ok(routes.includes('"' + path + '"'), path + ' still redirects');
+assert.doesNotMatch(await readFile('src/app/components/superadmin/SuperAdminLayout.tsx', 'utf8'), /assignment|time-off|shipping-onboard/);
+console.log('PASS pages replaced by Orders: gone from the sidebar, old addresses lead to the matching view or order.');

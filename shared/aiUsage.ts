@@ -74,6 +74,7 @@ export function createAiUsageMeter(context:{userId:string;action:string;invocati
               try{const event=JSON.parse(data);
                 if(['response.completed','response.incomplete','response.failed'].includes(event.type)){
                   payload=event.response;status=event.type==='response.completed'?'succeeded':event.type==='response.incomplete'?'incomplete':'failed';
+                  void reader.cancel().catch(()=>{});return;
                 }else if(event.type==='error')status='failed';
               }catch{/* Ignore non-JSON stream events. */}
             }

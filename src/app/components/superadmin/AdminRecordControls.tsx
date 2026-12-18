@@ -1,6 +1,6 @@
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { getSupabase } from '../../lib/supabaseClient';
@@ -84,7 +84,9 @@ function OrderFields({ record }: { record:Snapshot['record'] }) {
   </>;
 }
 
-export function AdminRecordControls({ entity,id,onSaved,inline = false }: {entity:Entity;id:string;onSaved?:()=>unknown;inline?:boolean}) {
+/** `request` opens one of the dialogs from elsewhere on the page; a new `key` asks again. */
+export type RecordRequest = { view:'edit'|'payment'; key:number };
+export function AdminRecordControls({ entity,id,onSaved,inline = false,request }: {entity:Entity;id:string;onSaved?:()=>unknown;inline?:boolean;request?:RecordRequest|null}) {
   useCerigaTranslation();
 
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
@@ -105,6 +107,7 @@ export function AdminRecordControls({ entity,id,onSaved,inline = false }: {entit
       else setSnapshot(await rpc(entity,id,'read'));
     }catch(cause){setError(message(cause));}finally{setBusy(false);}
   };
+  useEffect(()=>{if(request)void load(request.view);},[request?.key]);
   const save=async(event:FormEvent<HTMLFormElement>,action:string)=>{
     event.preventDefault();
     if(busy)return;

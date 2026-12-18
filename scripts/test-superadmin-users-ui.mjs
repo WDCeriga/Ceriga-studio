@@ -55,17 +55,24 @@ let activity = { total: 4, page: 1, pageSize: 25, rows: [
   { id: 'a4', action: 'suspend', actor: 'Aoife Byrne', by_admin: true, details: { reason: 'Chargeback dispute' }, created_at: '2026-12-05T09:00:00Z' },
 ] };
 const usersDb = {
+  loadProfileInsights: async (id,days) => call('loadProfileInsights',id,days) ?? {
+    days, since:'2026-12-01T00:00:00Z', providers:['email'], mfa:false, open:record.orders.length, orders:record.orders,
+    daily:[{day:'2026-12-01',feature:'garment',calls:3}], calls:[{created_at:now.toISOString(),feature:'garment',result_code:'completed'}],
+    notes:[], totals:[], payments:[], credits:[], signIns:[], sessions:4, seconds:120, drafts:2, stale:0, overdue:0
+  },
+  addProfileNote: async (id,reason) => call('addProfileNote',id,reason),
   loadUserDirectory: async query => call('loadUserDirectory', query) ?? directory,
   loadUserRecord: async id => call('loadUserRecord', id) ?? record,
   loadUserActivity: async (id, page) => call('loadUserActivity', id, page) ?? activity,
   updateUserProfile: async (id, name, brand, country) => call('updateUserProfile', id, name, brand, country) ?? (record = { ...record, name, brand, country }),
   setUserAccess: async (id, suspend, reason) => call('setUserAccess', id, suspend, reason) ?? (record = { ...record, status: suspend ? 'suspended' : 'active', suspension_reason: suspend ? reason : null }),
-  adjustUserCredits: async (id, delta) => call('adjustUserCredits', id, delta) ?? (record = { ...record, credits: record.credits + delta }),
+  adjustCreditsWithReason: async ({id}, delta, reason) => call('adjustUserCredits', id, delta, reason) ?? (record = { ...record, credits: record.credits + delta }),
   setUserRole: async (id, role) => call('setUserRole', id, role) ?? { id, role },
   emailDraftLink: lib.emailDraftLink,
 };
 const el = React.createElement;
 const imports = {
+  'react/jsx-runtime': await import('react/jsx-runtime'),
   ...localeMocks, 'lucide-react': Icons,
   'react-router': {
     Link: ({ to, children, ...p }) => el('a', { ...p, href: to }, children),
@@ -90,6 +97,7 @@ const listeners = {};
 globalThis.window = { addEventListener: (type, fn) => { listeners[type] = fn; }, removeEventListener: () => {}, location: { href: '' } };
 const users = await load('src/app/pages/superadmin/SuperAdminUsers.tsx', imports);
 imports['./SuperAdminUsers'] = users;
+imports['./UserProfilePanels'] = await load('src/app/pages/superadmin/UserProfilePanels.tsx',imports);
 const detail = await load('src/app/pages/superadmin/SuperAdminUserDetail.tsx', imports);
 
 const flush = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms)).then(() => new Promise(resolve => setTimeout(resolve, 0)));
@@ -107,8 +115,8 @@ const select = (label, value) => nodes().find(n => n.type === 'select' && n.prop
 const submit = () => nodes().find(n => n.type === 'form').props.onSubmit({ preventDefault() {} });
 async function mount(Component, wait = 0) { Current = Component; states = {}; calls = []; navigations = []; html(); effects.forEach(effect => effect()); await flush(wait); return html(); }
 async function rerunEffects(wait = 0) { html(); effects.forEach(effect => effect()); await flush(wait); return html(); }
-// A closed drawer unmounts in React; the plain store keeps its slots (record page uses 0-11), so clear them before reopening.
-const freshDrawer = () => { for (const key of Object.keys(states)) if (Number(key) >= 12) delete states[key]; };
+// A closed drawer unmounts in React; the plain store keeps its slots (record and notes use 0-14), so clear them before reopening.
+const freshDrawer = () => { for (const key of Object.keys(states)) if (Number(key) >= 15) delete states[key]; };
 const lastCall = name => calls.filter(entry => entry[0] === name).pop();
 
 /* ---------- 2. Directory (Users-Directory) ---------- */
@@ -184,15 +192,15 @@ console.log('PASS email draft: BCC recipients, validation, duplicate and invalid
 params = new URLSearchParams(); record = { ...baseRecord };
 Current = detail.SuperAdminUserDetail; states = {}; assert.match(html(), /Loading…/);
 out = await mount(detail.SuperAdminUserDetail);
-assert.deepEqual(lastCall('loadUserRecord'), ['loadUserRecord', 'u1']); assert.equal(lastCall('loadUserActivity'), undefined, 'activity loads only on its tab');
+assert.deepEqual(lastCall('loadUserRecord'), ['loadUserRecord', 'u1']); assert.deepEqual(lastCall('loadUserActivity'), ['loadUserActivity','u1',1]);
 assert.match(out, /Management<span aria-hidden="true"> \/ <\/span><a href="\/superadmin\/users">Users<\/a><span aria-hidden="true"> \/ <\/span>U-1042/);
-assert.match(out, /<h1>Maya Chen<\/h1><p class="sa-page-sub">U-1042 · Northline Studio · Joined 18 Oct 2026<\/p>/);
+assert.match(out, /<h1>Maya Chen<\/h1>.*<p class="sa-page-sub">U-1042 · Northline Studio · Joined 18 Oct 2026<\/p>/);
 assert.match(out, />Edit profile</); assert.match(out, />Manage access</);
-assert.match(out, /role="tab" class="sa-tab" aria-selected="true">Overview</); assert.match(out, /aria-selected="false">Activity</);
-assert.match(out, /<a href="mailto:maya@example.com">maya@example.com<\/a><small>Email verified<\/small>/); assert.match(out, /<dt>Country<\/dt><dd>Ireland<\/dd>/); assert.match(out, /<dt>Last sign-in<\/dt>/);
-assert.match(out, /<strong>40<\/strong> messages left/);
+assert.match(out, /role="tab" class="sa-tab" aria-selected="true">Overview</); assert.match(out, /aria-selected="false">Security &amp; audit</);
+assert.match(out, /<a href="mailto:maya@example.com">maya@example.com<\/a>.*Email verified</); assert.match(out, /<dt>Country<\/dt><dd>Ireland<\/dd>/); assert.match(out, /<dt>Last sign-in<\/dt>/);
+assert.match(out, /AI credits left<\/small><strong>40<\/strong>/);
 assert.match(out, /data-customer="u1"[^>]*>Create order</); assert.match(out, />ORD-ABCDEF12</); assert.match(out, />Heavyweight hoodie</); assert.match(out, />Priced</);
-assert.match(out, /href="\/superadmin\/orders\?q=maya%40example.com"[^>]*>View all 5 orders →</); assert.match(out, /Review session history for U-1042 in Statistics\./); assert.match(out, /href="\/superadmin\/statistics">Open Statistics →</);
+assert.match(out, /href="\/superadmin\/orders\?q=maya%40example.com"[^>]*>View all 5 orders →</); assert.match(out, /href="\/superadmin\/statistics">Open Statistics →</);
 nodes().find(n => n.type === 'tr' && n.props.tabIndex === 0).props.onKeyDown({ key: 'Enter' }); assert.deepEqual(navigations, ['/superadmin/orders/abcdef12-3456']);
 assert.equal(detail.orderRef('abcdef12-3456'), 'ORD-ABCDEF12');
 record = { ...baseRecord, email_verified: false, brand: null, country: null, last_sign_in: null, orders: [], orders_total: 0, status: 'suspended', suspended_by: 'Aoife Byrne', suspended_at: '2026-12-05T09:00:00Z', suspension_reason: 'Chargeback dispute' };
@@ -208,7 +216,7 @@ console.log('PASS user overview: breadcrumb, Figma header and tabs, account card
 record = { ...baseRecord }; params = new URLSearchParams({ tab: 'activity' });
 out = await mount(detail.SuperAdminUserDetail);
 assert.deepEqual(lastCall('loadUserActivity'), ['loadUserActivity', 'u1', 1]);
-assert.match(out, /aria-selected="true">Activity</); assert.match(out, /<h2>Account activity<\/h2>/);
+assert.match(out, /aria-selected="true">Security &amp; audit</); assert.match(out, /<h2>Account activity<\/h2>/);
 for (const column of ['Event', 'Actor', 'Date']) assert.match(out, new RegExp('<th scope="col">' + column + '</th>'));
 assert.match(out, /<th scope="row">Signed in<\/th><td data-label="Actor">Maya Chen<\/td>/);
 assert.match(out, /Updated brand name<\/th><td data-label="Actor">Aoife Byrne \(Superadmin\)</);
@@ -217,7 +225,7 @@ assert.equal(detail.activityLabel({ action: 'created_order', details: { title: '
 assert.equal(detail.activityLabel({ action: 'change_role', details: { to: 'worker' } }), 'Changed role to Internal worker');
 assert.equal(detail.activityLabel({ action: 'update_profile', details: { name: {}, brand: {} } }), 'Updated profile');
 assert.equal(detail.activityLabel({ action: 'future_event', details: {} }), 'Future event', 'unknown events still read cleanly');
-button('Overview').onClick(); assert.equal(params.toString(), ''); button('Activity').onClick(); assert.equal(params.get('tab'), 'activity');
+button('Overview').onClick(); assert.equal(params.toString(), ''); button('Security & audit').onClick(); assert.equal(params.get('tab'), 'security');
 activity = { total: 60, page: 1, pageSize: 25, rows: activity.rows }; out = await mount(detail.SuperAdminUserDetail); assert.match(out, /60 events/);
 button('Next →').onClick(); await rerunEffects(); assert.deepEqual(lastCall('loadUserActivity'), ['loadUserActivity', 'u1', 2]);
 activity = { total: 0, page: 1, pageSize: 25, rows: [] }; out = await mount(detail.SuperAdminUserDetail); assert.match(out, /No account activity yet\./);
@@ -225,22 +233,42 @@ fail = { loadUserActivity: 'Activity unavailable' }; out = await mount(detail.Su
 fail = {}; params = new URLSearchParams();
 console.log('PASS user activity: tab in URL, Event/Actor/Date table, readable event labels with admin actor and reasons, paging, empty and error states.');
 
+params = new URLSearchParams({tab:'usage'});
+out=await mount(detail.SuperAdminUserDetail);
+assert.match(out,/Review session history for U-1042 in Statistics/);
+assert.match(out,/Recorded AI calls<\/small><strong>3<\/strong>/);
+select('Period','7'); await rerunEffects(); assert.deepEqual(lastCall('loadProfileInsights'),['loadProfileInsights','u1',7]);
+params = new URLSearchParams({tab:'team'});
+out=await mount(detail.SuperAdminUserDetail);
+assert.match(out,/Brand team memberships and invitations are not tracked yet/);
+params = new URLSearchParams();
+fail={loadProfileInsights:'Metrics unavailable'}; out=await mount(detail.SuperAdminUserDetail);
+assert.match(out,/Metrics unavailable/); assert.match(out,/Heavyweight hoodie/); fail={};
+out=await mount(detail.SuperAdminUserDetail);
+button('+ Add').onClick(); selectNote('Contact tomorrow');
+function selectNote(value){nodes().find(n=>n.type==='textarea' && n.props['aria-label']==='Internal notes').props.onChange({target:{value}});}
+submit(); await flush(); assert.deepEqual(lastCall('addProfileNote'),['addProfileNote','u1','Contact tomorrow']);
+button('Message').onClick(); assert.match(html(),/Prepare email draft/);
+
 /* ---------- 6. AI chat credits ---------- */
+params = new URLSearchParams({tab:'billing'});
 record = { ...baseRecord }; out = await mount(detail.SuperAdminUserDetail);
 const applyDisabled = () => nodes().find(n => n.type === 'button' && text(n) === 'Apply' && !n.props['data-confirm']).props.disabled;
+type('Adjust by', '10'); assert.equal(applyDisabled(),true); type('Reason (required)','Courtesy credit');
 type('Adjust by', '-50'); out = html(); assert.match(out, /The balance cannot go below zero\./); assert.equal(applyDisabled(), true);
 type('Adjust by', '0'); assert.match(html(), /Enter a whole number other than zero\./); assert.equal(applyDisabled(), true);
 type('Adjust by', '1a0'); assert.equal(field('Adjust by').value, '10', 'non-numeric characters are dropped'); assert.equal(applyDisabled(), false);
 button('Apply').onClick(); assert.match(html(), /role="alertdialog"><h2>Apply credit change\?<\/h2><p>\+10 messages\. The new balance will be 50\.<\/p>/);
 confirm(); await flush(); out = await rerunEffects();
-assert.deepEqual(lastCall('adjustUserCredits'), ['adjustUserCredits', 'u1', 10]); assert.match(out, /<strong>50<\/strong> messages left/); assert.match(out, /role="status" class="us-notice">Credits updated\./);
-fail = { adjustUserCredits: 'Credits cannot go below zero' }; type('Adjust by', '-5'); button('Apply').onClick(); confirm(); await flush(); out = html();
+assert.deepEqual(lastCall('adjustUserCredits'), ['adjustUserCredits', 'u1', 10, 'Courtesy credit']); assert.match(out, /<strong>50<\/strong> messages left/); assert.match(out, /role="status" class="us-notice">Credits updated\./);
+fail = { adjustUserCredits: 'Credits cannot go below zero' }; type('Adjust by', '-5'); type('Reason (required)','Correction'); button('Apply').onClick(); confirm(); await flush(); out = html();
 assert.match(out, /role="alert" class="us-alert">Credits cannot go below zero</); assert.match(out, /<strong>50<\/strong>/, 'balance unchanged after a failure'); fail = {};
 console.log('PASS credits: whole-number and below-zero validation, confirmation shows the new balance, persisted change, database errors shown.');
 
+params = new URLSearchParams();
 /* ---------- 7. Edit profile (Users-Edit-profile) ---------- */
 record = { ...baseRecord }; out = await mount(detail.SuperAdminUserDetail);
-button('Edit profile').onClick(); out = html();
+button('Edit profile').onClick({currentTarget:{closest:()=>null}}); out = html();
 assert.match(out, /role="dialog" aria-modal="true" aria-labelledby="us-edit-title"/); assert.match(out, /<h2 id="us-edit-title">Edit user profile<\/h2><p>Maya Chen · U-1042<\/p>/);
 assert.match(out, /Full name.*value="Maya Chen"/s); assert.match(out, /Sign-in email<\/span><p>maya@example.com · Verified<\/p>/); assert.match(out, /Only the customer can change their sign-in email/);
 assert.match(out, /type="submit" class="sa-btn sa-btn-primary" disabled="">Save changes/, 'save waits for a change');
@@ -251,34 +279,34 @@ assert.match(out, /role="dialog"/); assert.match(out, /role="alert" class="us-al
 submit(); await flush(); out = await rerunEffects();
 assert.deepEqual(lastCall('updateUserProfile'), ['updateUserProfile', 'u1', 'Maya Chen', 'Northline Labs', 'Portugal']);
 assert.doesNotMatch(out, /role="dialog"/); assert.match(out, /Profile updated\./); assert.match(out, /U-1042 · Northline Labs · Joined/); assert.match(out, /<dd>Portugal<\/dd>/);
-freshDrawer(); button('Edit profile').onClick(); assert.match(await rerunEffects(), /role="dialog"/); listeners.keydown({ key: 'Escape' }); assert.doesNotMatch(html(), /role="dialog"/, 'Escape closes the drawer');
+freshDrawer(); button('Edit profile').onClick({currentTarget:{closest:()=>null}}); assert.match(await rerunEffects(), /role="dialog"/); listeners.keydown({ key: 'Escape' }); assert.doesNotMatch(html(), /role="dialog"/, 'Escape closes the drawer');
 console.log('PASS edit profile: Figma drawer, read-only sign-in email, save only after changes, name required, errors keep the drawer open, saved values shown.');
 
 /* ---------- 8. Manage access (Users-Manage-access), role and delete ---------- */
 record = { ...baseRecord }; out = await mount(detail.SuperAdminUserDetail);
-button('Manage access').onClick(); out = html();
+button('Manage access').onClick({currentTarget:{closest:()=>null}}); out = html();
 assert.match(out, /<h2 id="us-access-title">Manage account access<\/h2>/); assert.match(out, /Suspension prevents this user from signing in/); assert.match(out, /Existing orders stay available to Superadmins\.<br\/>This change is recorded in account activity\./);
 assert.match(out, /type="submit"[^>]*disabled="">Suspend access/, 'nothing changes until a new status is picked');
 type('Account status', 'change'); out = html(); assert.match(out, /Internal reason \*/); assert.match(out, /placeholder="Explain why access is being suspended"/);
 type('Internal reason *', 'ab'); out = html(); assert.match(out, /Use at least 3 characters\./); assert.match(out, /type="submit"[^>]*disabled="">Suspend access/);
 type('Internal reason *', '  Chargeback dispute  '); submit(); await flush(); out = await rerunEffects();
 assert.deepEqual(lastCall('setUserAccess'), ['setUserAccess', 'u1', true, 'Chargeback dispute']); assert.match(out, /Access suspended\. The user has been signed out\./); assert.match(out, /us-status-suspended/);
-freshDrawer(); button('Manage access').onClick(); out = html(); assert.match(out, />Keep suspended</); assert.match(out, /Reactivating lets this user sign in again\./);
+freshDrawer(); button('Manage access').onClick({currentTarget:{closest:()=>null}}); out = html(); assert.match(out, />Keep suspended</); assert.match(out, /Reactivating lets this user sign in again\./);
 type('Account status', 'change'); assert.match(html(), /Internal note \(optional\)/); submit(); await flush(); out = await rerunEffects();
 assert.deepEqual(lastCall('setUserAccess'), ['setUserAccess', 'u1', false, ''], 'reactivation needs no reason'); assert.match(out, /Access reactivated\./);
 
-record = { ...baseRecord, is_you: true }; out = await mount(detail.SuperAdminUserDetail); button('Manage access').onClick(); out = html();
+record = { ...baseRecord, is_you: true }; out = await mount(detail.SuperAdminUserDetail); button('Manage access').onClick({currentTarget:{closest:()=>null}}); out = html();
 assert.match(out, /You cannot suspend your own account\./); assert.match(out, /<select class="sa-input sa-select" disabled="">/); assert.match(out, /disabled="">Delete account/); assert.match(out, /aria-label="Platform role" disabled=""/);
-record = { ...baseRecord, is_superadmin: true }; out = await mount(detail.SuperAdminUserDetail); button('Manage access').onClick(); assert.match(html(), /Super admin accounts cannot be suspended here\./);
+record = { ...baseRecord, is_superadmin: true }; out = await mount(detail.SuperAdminUserDetail); button('Manage access').onClick({currentTarget:{closest:()=>null}}); assert.match(html(), /Super admin accounts cannot be suspended here\./);
 
-record = { ...baseRecord }; out = await mount(detail.SuperAdminUserDetail); button('Manage access').onClick();
+record = { ...baseRecord }; out = await mount(detail.SuperAdminUserDetail); button('Manage access').onClick({currentTarget:{closest:()=>null}});
 assert.match(html(), /disabled="">Update role/, 'role button waits for a different role');
 select('Platform role', 'manufacturer'); button('Update role').onClick(); assert.match(html(), /Change platform role\?<\/h2><p>This account becomes Manufacturer admin\./);
 fail = { setUserRole: 'Role is unchanged' }; confirm(); await flush(); assert.match(html(), /role="alert" class="us-alert">Role is unchanged</); assert.deepEqual(navigations, []); fail = {};
 button('Update role').onClick(); confirm(); await flush();
 assert.deepEqual(lastCall('setUserRole'), ['setUserRole', 'u1', 'manufacturer']); assert.deepEqual(navigations, [['/superadmin/users', { replace: true }]], 'the account leaves the customer list');
 
-record = { ...baseRecord }; out = await mount(detail.SuperAdminUserDetail); button('Manage access').onClick();
+record = { ...baseRecord }; out = await mount(detail.SuperAdminUserDetail); button('Manage access').onClick({currentTarget:{closest:()=>null}});
 button('Delete account').onClick(); assert.match(html(), /Delete Maya Chen\?<\/h2><p>This permanently deletes the account and its profile data\. It cannot be undone\./);
 fail = { adminDeleteAccount: 'Account owns orders' }; confirm(); await flush(); out = html(); assert.match(out, /role="alert" class="us-alert">Account owns orders</); assert.deepEqual(navigations, [], 'failed deletes stay on the record'); fail = {};
 button('Delete account').onClick(); confirm(); await flush();

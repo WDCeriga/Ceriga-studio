@@ -1,66 +1,60 @@
 import {ManufacturerQuotationTerms} from '../../components/superadmin/ManufacturerQuotationTerms';
 import {InternalWorkPanel} from '../../components/superadmin/InternalWorkPanel';
-import { formatQuantityLine as cerigaQuantityLine } from '../../i18n/i18n';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
-import { AdminRecordControls } from '../../components/superadmin/AdminRecordControls';
+import { AdminRecordControls, type RecordRequest } from '../../components/superadmin/AdminRecordControls';
 import { OrderCommunication } from '../../components/orders/OrderCommunication';
+import { useOrderThreads } from '../../components/orders/useOrderThreads';
 import { InternalOrderTask } from '../../components/superadmin/InternalOrderTask';
-import { AdminFactoryDocuments } from '../../components/superadmin/AdminFactoryDocuments';
+import { OrderFilesTab, OrderGarment, ProductionUpdates } from '../../components/superadmin/order/AdminOrderContent';
+import { useOrderFiles } from '../../components/superadmin/order/orderFiles';
+import { OrderPaymentsCard } from '../../components/superadmin/order/OrderPaymentsCard';
+import { Card, Facts, orderText, useOrderText } from '../../components/manufacturer/order/parts';
+import { Empty, GarmentArt, HealthPill, boardText, dueText, joined, shortDate, useBoardText } from '../../components/orders/board/parts';
+import '../../components/orders/board/orders-board.css';
+import '../../components/manufacturer/order/order-page.css';
 import './superadmin-order-detail.css';
 import {FreightTotalPreview} from '../../components/freight/FreightTotalPreview';
 import {FreightReview} from '../../components/freight/FreightReview';
-import { ProductionProgress } from '../../components/manufacturer/ProductionProgress';
 import { amountToCents } from '../../lib/currency';
 import { formatMoney as originalMoney } from '../../lib/currency';
 import { displayMoney,useCurrency } from '../../lib/accountCurrency';
 import { RejectQuotation } from '../../components/superadmin/RejectQuotation';
 import { OrderRoutingHistory } from '../../components/superadmin/OrderRoutingHistory';
-import { AdminOrderDetailsTabs } from '../../components/superadmin/AdminOrderDetailsTabs';
-import { useMemo, useState, useRef, type ReactNode } from 'react';
-import { Link, useParams, useNavigate } from 'react-router';
+import { useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
-  ArrowLeft,
   ArrowUpRight,
   Check,
-  ChevronDown,
-  Calculator,
   CheckCircle2,
-  Circle,
-  Clock,
   Copy,
   Download,
   ExternalLink,
-  Factory,
   FileText,
   Flag,
+  Loader2,
   Mail,
-  MapPin,
-  Package,
-  Phone,
   Send,
-  Shirt,
+  Star,
   Truck,
-  User,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { ADMIN_TABS, adminTab, factFromAdminOrder } from '../../lib/adminOrderPage';
+import { orderSteps, requestedRuns, type OrderTab } from '../../lib/orderPage';
+import { describeOrder, orderCode, type BoardOrder } from '../../lib/ordersBoard';
+import { markOrder, useOrdersBoard } from '../../lib/ordersBoardDb';
 import {
-  STATUS_LABELS,
-  formatMoney,
   getOrderQuoteTiers,
   resolveMarginForManufacturer,
   withCalculatedQuoteTiers,
   type CustomerTechPackRef,
-  type OrderStatus,
   type SuperAdminOrder,
 } from '../../data/superadminMock';
-import { downloadTechPackPdf } from '../../lib/techPackPdf';
+import { assignHref, QUOTES_TO_REVIEW } from '../../lib/ordersLinks';
 import { resolveTechPackData } from '../../lib/techPackResolve';
-import type { UserOrder } from '../../data/userOrders';
 import { useSuperadminData } from '../../hooks/useSuperadminData';
-import { formatDeliveryLines, type OrderDeliveryInfo } from '../../data/orderDelivery';
-import { formatOrderQuantitiesSummary, sumBreakdown } from '../../data/orderQuantities';
+import { formatDeliveryLines } from '../../data/orderDelivery';
 import { getProductById } from '../../data/products';
 import { ProductionQcGallery } from '../../components/orders/ProductionQcGallery';
 import { OrderQualityControl } from '../../components/quality/OrderQualityControl';
@@ -81,70 +75,14 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
 import { cn } from '../../components/ui/utils';
-
-const KIND_STYLE = {
-  techpack: 'border-violet-500/30 bg-violet-500/10 text-violet-200',
-  custom_clothing: 'border-sky-500/30 bg-sky-500/10 text-sky-200',
-} as const;
 
 const EXPORT_LABEL = {
   pdf: 'PDF export',
   pdf_bundle: 'PDF + ZIP bundle',
 } as const;
 
-const TECHPACK_STEPS: { status: OrderStatus; label: string }[] = [
-  { status: 'submitted', label: 'Payment' },
-  { status: 'paid', label: 'Processing' },
-  { status: 'completed', label: 'Ready' },
-];
-
-const CUSTOM_STEPS: { status: OrderStatus; label: string }[] = [
-  { status: 'draft', label: 'Draft' },
-  { status: 'submitted', label: 'Submitted' },
-  { status: 'assigned', label: 'Assigned' },
-  { status: 'pending_review', label: 'Review' },
-  { status: 'sent_to_brand', label: 'To brand' },
-  { status: 'in_production', label: 'Production' },
-  { status: 'shipped', label: 'Shipped' },
-  { status: 'completed', label: 'Done' },
-];
-
-const STATUS_RANK: Record<OrderStatus, number> = {
-  draft: 0,
-  submitted: 1,
-  assigned: 2,
-  priced: 2,
-  pending_review: 3,
-  sent_to_brand: 4,
-  paid: 4,
-  in_production: 5,
-  shipped: 6,
-  completed: 7,
-};
-
-function statusTone(status: OrderStatus) {
-  if (status === 'pending_review') return 'border-[#CC2D24]/40 bg-[#CC2D24]/15 text-red-200';
-  if (status === 'sent_to_brand' || status === 'paid' || status === 'completed')
-    return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200';
-  if (status === 'assigned' || status === 'in_production')
-    return 'border-amber-500/30 bg-amber-500/10 text-amber-200';
-  if (status === 'draft') return 'border-white/15 bg-white/5 text-white/55';
-  return 'border-white/15 bg-white/5 text-white/60';
-}
-
-function techPackStatusLabel(status: OrderStatus) {
-  if (status === 'completed') return 'Download ready';
-  if (status === 'paid') return 'Processing export';
-  if (status === 'submitted') return 'Awaiting payment';
-  return STATUS_LABELS[status];
-}
-
-function customStatusLabel(status: OrderStatus) {
-  if (status === 'draft') return 'Draft';
-  return STATUS_LABELS[status];
-}
+const CHARGES = { feesCents: 'Shipping service fee', taxCents: 'Taxes', dutiesCents: 'Known duties', otherCents: 'Other known charges' } as const;
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString(cerigaLocale(), {
@@ -152,15 +90,6 @@ function formatDate(iso: string) {
     month: 'short',
     year: 'numeric',
   });
-}
-
-function orderInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase();
 }
 
 async function copyText(text: string, label: string) {
@@ -173,41 +102,40 @@ function displayPrice(order: SuperAdminOrder) {
   return null;
 }
 
+const ORDERS = '/superadmin/orders';
+const t = cerigaTranslate;
+
 export function SuperAdminOrderDetail() {
   useCerigaTranslation();
-
   useCurrency();
+  const o = useOrderText(), b = useBoardText();
   const { id } = useParams();
-  const { orders, patchOrder, refresh,loading,error } = useSuperadminData({scope:'orders',orderId:id});
-  const order = id ? orders.find((o) => o.id === id) : undefined;
+  const { user } = useAuth();
+  const { orders, patchOrder, refresh, loading, error } = useSuperadminData({scope:'orders',orderId:id});
+  const board = useOrdersBoard('admin', user && isSupabaseConfigured ? user.id ?? user.email : null);
+  const order = id ? orders.find((item) => item.id === id) : undefined;
+  const [request, setRequest] = useState<RecordRequest | null>(null);
+  useEffect(() => { window.scrollTo(0, 0); setRequest(null); }, [id]);
+  useEffect(() => { if (order?.id && isSupabaseConfigured) void markOrder(order.id, 'admin').catch(() => { /* A missed visit only changes the recent list. */ }); }, [order?.id]);
 
-  if (!order) {
-    return (
-      <div className="sa-page admin-order-detail">
-        <p className="sa-crumb od-crumb"><Link to="/superadmin/orders"><ArrowLeft aria-hidden />{cerigaTranslate('nav.orders')}</Link></p>
-        <div role={error ? 'alert' : loading ? 'status' : undefined} className="sa-panel od-missing">
-          <Package aria-hidden />
-          <h1>{error ? cerigaTranslateLabel(error) : loading ? cerigaTranslate('interface.text_5a5f7fb48c3b602b') : cerigaTranslate('interface.text_30658cae73f22632')}</h1>
-          <div className="od-button-row">
-            {error && <button type="button" className="sa-btn sa-btn-primary" onClick={() => void refresh()}>{cerigaTranslate('common.retry')}</button>}
-            {loading ? null : <Link className="sa-btn sa-btn-outline" to="/superadmin/orders"><ArrowLeft aria-hidden />{cerigaTranslate('orders.back')}</Link>}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (!order && !loading) return <div className="ob op admin-order-detail">{error
+    ? <div className="ob-error" role="alert"><p>{cerigaTranslateLabel(error)}</p><button type="button" className="ob-button" onClick={() => void refresh()}>{b('retry')}</button><Link className="ob-link" to={ORDERS}>{o('backToOrders')}</Link></div>
+    : <Empty title={o('notFound')} text={t('adminOrderDetail.notFoundText')}><Link className="ob-button ob-dark" to={ORDERS}>{o('backToOrders')}</Link></Empty>}</div>;
+  // The header waits for the list so the stage does not jump; without the list the order itself is enough.
+  if (!order || (isSupabaseConfigured && !board.data && !board.error)) return <div className="ob op admin-order-detail" role="status" aria-label={b('loading')}><div className="ob-loading" aria-hidden><i /><i /><i /><i /><i /><b /></div></div>;
 
-  const actions = <AdminRecordControls entity="order" id={order.id} onSaved={refresh} />;
-  if (order.kind === 'techpack') {
-    return <TechPackOrderDetail order={order} actions={actions} />;
-  }
-
+  const listed = board.data?.orders.find((item) => item.id === order.id);
+  const stage = describeOrder(listed ?? factFromAdminOrder(order), 'admin');
+  const header = { order, stage, problem: error || board.error, onRetry: () => { void refresh(); void board.refresh(); },
+    onStar: listed ? () => void markOrder(order.id, 'admin', !stage.starred).then((saved) => board.setStarred(order.id, saved)).catch((cause) => { toast.error(cause instanceof Error ? cause.message : b('actionFailed')); }) : undefined,
+    controls: <AdminRecordControls entity="order" id={order.id} onSaved={() => { void board.refresh(); return refresh(); }} request={request} />, onOpen: (view: RecordRequest['view']) => setRequest((previous) => ({ view, key: (previous?.key ?? 0) + 1 })) };
+  if (order.kind === 'techpack') return <TechPackOrderDetail key={order.id} {...header} />;
   return (
     <CustomClothingOrderDetail
-      order={order}
-      actions={actions}
+      key={order.id}
+      {...header}
       onOpsChange={async(patch) => {
-        const saved=await patchOrder(order.id,patch);if(!saved)throw new Error('Order update was not saved. Please try again.');
+        const saved=await patchOrder(order.id,patch);if(!saved)throw new Error('Order update was not saved. Please try again.');void board.refresh();
       }}
       onOpsSubmitPricing={async (rows) => {
         const ok = await patchOrder(order.id, {
@@ -215,264 +143,121 @@ export function SuperAdminOrderDetail() {
           status: 'sent_to_brand',
           statusLabel: 'Quote sent to brand',
         });
+        // The stage, owner and due date in the header come from the orders list.
+        if (ok) void board.refresh();
         return ok;
       }}
     />
   );
 }
 
-const t = cerigaTranslate;
+type HeaderProps = { order: SuperAdminOrder; stage: BoardOrder; problem: string; onRetry: () => void; onStar?: () => void; controls: ReactNode; onOpen: (view: RecordRequest['view']) => void };
+type Step = { key: string; label: string; state: 'done' | 'now' | 'next'; note: string };
 
-function shortId(id: string) { return '#' + id.replace(/^order-/, '').slice(0, 8); }
-
-function quantityTotals(order: SuperAdminOrder) {
-  const plan = order.orderQuantities;
-  if (!plan) return null;
-  const sample = sumBreakdown(plan.sample.bySize);
-  const bulk = plan.bulkRuns.map((run) => sumBreakdown(run.bySize)).filter((n) => n > 0);
-  return sample > 0 || bulk.length ? { sample, bulk } : null;
+const town = (order: SuperAdminOrder) => [order.deliveryCity, order.deliveryCountry].filter((part) => part && part !== '—').join(', ');
+function quantityText(order: SuperAdminOrder) {
+  const runs = requestedRuns(order), chosen = runs.find((run) => run.id === order.selectedOptionId);
+  if (chosen) return t('adminOrders.units', { count: chosen.total });
+  const sample = runs.find((run) => run.kind === 'sample'), bulk = runs.filter((run) => run.kind === 'bulk');
+  return [sample && orderText('sampleOf', { count: sample.total }), bulk.length && orderText('bulkOf', { units: bulk.map((run) => run.total.toLocaleString(cerigaLocale())).join(' / ') })].filter(Boolean).join(' + ');
+}
+function customSteps(order: SuperAdminOrder, stage: BoardOrder): Step[] {
+  return orderSteps({ ...stage, quotedAt: order.manufacturerSubmittedAt }, order).map((step) => ({ key: step.key, label: boardText('stage_' + step.key), state: step.state,
+    note: step.note ? orderText(step.note, { date: shortDate(step.date) }) : step.state === 'done' ? t('orders.completed') : step.state === 'now' ? orderText('inProgress') : ' ' }));
+}
+function techPackSteps(order: SuperAdminOrder): Step[] {
+  const at = order.status === 'completed' ? 3 : order.status === 'paid' ? 1 : 0;
+  return (['Payment', 'Processing', 'Ready'] as const).map((label, index) => {
+    const state = index < at ? 'done' as const : index === at ? 'now' as const : 'next' as const;
+    return { key: label, label: cerigaTranslateLabel(label), state, note: state === 'done' ? t('orders.completed') : state === 'now' ? orderText('inProgress') : ' ' };
+  });
 }
 
-function quantityValue(order: SuperAdminOrder) {
-  const totals = quantityTotals(order);
-  if (!totals) return { value: t('adminOrderDetail.notSet'), help: t('adminOrderDetail.quantityMissing') };
-  const value = totals.bulk.length ? totals.bulk.map((n) => n.toLocaleString(cerigaLocale())).join(' / ') : t('adminOrders.units', { count: totals.sample });
-  const help = totals.bulk.length
-    ? [totals.sample > 0 ? t('adminOrderDetail.sampleUnits', { count: totals.sample }) : null, t('adminOrderDetail.bulkRuns', { count: totals.bulk.length })].filter(Boolean).join(' · ')
-    : t('adminOrderDetail.sampleOnly');
-  return { value, help };
-}
-
-function OrderCrumb({ order }: { order: SuperAdminOrder }) {
-  useCerigaTranslation();
-  return (
-    <p className="sa-crumb od-crumb">
-      <Link to="/superadmin/orders"><ArrowLeft aria-hidden />{t('nav.orders')}</Link>
-      <span aria-hidden="true"> / </span>
-      <span>{shortId(order.id)}</span>
-    </p>
-  );
-}
-
-function WorkflowPipeline({ order, steps }: { order: SuperAdminOrder; steps: { status: OrderStatus; label: string }[] }) {
-  useCerigaTranslation();
-  const currentRank = STATUS_RANK[order.status];
-  const stepState = (stepStatus: OrderStatus) => {
-    if (order.status === stepStatus) return 'current' as const;
-    if (currentRank > STATUS_RANK[stepStatus]) return 'done' as const;
-    return 'upcoming' as const;
-  };
-  const currentIndex = Math.max(0, steps.findIndex((s) => stepState(s.status) === 'current'));
-  return (
-    <section className="sa-panel od-progress" aria-label={t('adminOrders.progress')}>
-      <div className="od-progress-head">
-        <h2>{t('adminOrders.progress')}</h2>
-        <span className="sa-muted">{t('adminOrderDetail.stepOf', { step: currentIndex + 1, count: steps.length })}</span>
-      </div>
-      <ol className="od-steps">
-        {steps.map((step) => {
-          const state = stepState(step.status);
-          return (
-            <li key={step.status} data-step-state={state} aria-current={state === 'current' ? 'step' : undefined}>
-              <span className="od-step-dot" aria-hidden="true">{state === 'done' ? <Check /> : null}</span>
-              <span className="od-step-label">{cerigaTranslateLabel(step.label)}</span>
-              <span className="sr-only">{state === 'done' ? t('adminOrderDetail.stepDone') : state === 'current' ? t('adminOrderDetail.stepCurrent') : t('adminOrderDetail.stepUpcoming')}</span>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
-
-function OrderHeader({ order, isTechPack, statusLabel, children }: { order: SuperAdminOrder; isTechPack: boolean; statusLabel: string; children?: ReactNode }) {
-  useCerigaTranslation();
-  const urgent = order.status === 'pending_review';
-  return (
-    <header className="od-head">
-      <div className="od-head-main">
-        <span className="od-icon" aria-hidden="true">{isTechPack ? <Package /> : <Shirt />}</span>
-        <div className="od-head-text">
-          <h1>{order.productName}</h1>
-          <div className="od-meta">
-            <span className={cn('sa-pill', urgent && 'od-pill-alert')}>{cerigaTranslateLabel(statusLabel)}</span>
-            <span>{isTechPack ? t('adminOrders.techpack') : t('adminOrders.clothing')}</span>
-            <span aria-hidden="true">·</span>
-            <button type="button" className="od-id" onClick={() => copyText(order.id, 'order ID')} aria-label={t('adminOrders.copy')} title={order.id}>
-              {shortId(order.id)}<Copy aria-hidden />
-            </button>
-            <span aria-hidden="true">·</span>
-            <span>{t('adminOrderDetail.createdOn', { date: formatDate(order.createdAt) })}</span>
-          </div>
-        </div>
-      </div>
-      <div className="od-head-actions">{children}</div>
+function OrderHeader({ order, stage, problem, onRetry, onStar, controls, steps, children }: HeaderProps & { steps: Step[]; children?: ReactNode }) {
+  const o = useOrderText(), b = useBoardText();
+  return <>
+    <header className="op-head">
+      <nav className="op-crumb" aria-label={o('crumb')}><Link to={ORDERS}>{t('nav.orders')}</Link><span aria-hidden>›</span><Link to={ORDERS + '?view=' + (['quote', 'approval', 'declined'].includes(stage.group) ? 'quotes' : 'everything')}>{b('stage_' + stage.group)}</Link><span aria-hidden>›</span>
+        <button type="button" className="od-code" onClick={() => void copyText(order.id, 'order ID')} aria-label={t('adminOrders.copy')} title={order.id}>{orderCode(order.id, 'admin')}<Copy aria-hidden /></button></nav>
+      <div className="op-title"><GarmentArt order={stage} /><h1>{order.productName || b('untitled')}</h1><HealthPill health={stage.health} />
+        {stage.owner !== 'none' && <span className={'ob-tag ob-to-' + stage.owner}>{b('owner_' + stage.owner)}</span>}
+        <span className="op-title-actions">{onStar && <button type="button" className="ob-button op-more od-star" aria-pressed={stage.starred} aria-label={b(stage.starred ? 'unstar' : 'star', { title: order.productName })} onClick={onStar}><Star aria-hidden /></button>}{controls}{children}</span></div>
+      <p>{joined(order.userName, b('where_' + stage.where), order.kind === 'custom_clothing' && quantityText(order), stage.days !== null && stage.health !== 'done' && dueText(stage))}</p>
     </header>
-  );
+    {problem && <div className="ob-error" role="alert"><p>{cerigaTranslateLabel(problem)}</p><button type="button" className="ob-button" onClick={onRetry}>{b('retry')}</button></div>}
+    <ol className="op-steps" aria-label={o('progress')}>{steps.map((step) => <li key={step.key} data-state={step.state} aria-current={step.state === 'now' ? 'step' : undefined}><i aria-hidden>{step.state === 'done' && <Check />}</i><strong>{step.label}</strong><small>{step.note}</small></li>)}</ol>
+  </>;
 }
 
-function Fact({ label, value, help, alert }: { label: string; value: ReactNode; help?: ReactNode; alert?: boolean }) {
-  return (
-    <div className={cn('sa-panel od-fact', alert && 'od-fact-alert')}>
-      <span className="od-fact-label">{label}</span>
-      <strong>{value}</strong>
-      {help ? <small>{help}</small> : null}
-    </div>
-  );
-}
-
-function CustomFacts({ order }: { order: SuperAdminOrder }) {
-  useCerigaTranslation();
-  const price = displayPrice(order);
-  const qty = quantityValue(order);
-  const tiers = getOrderQuoteTiers(order);
-  const active = ['paid', 'in_production', 'shipped', 'completed'].includes(order.status);
-  const due = order.dueQuoteBy && !tiers.length && !active ? new Date(order.dueQuoteBy.length === 10 ? order.dueQuoteBy + 'T23:59:59' : order.dueQuoteBy) : null;
-  const overdue = !!due && due.getTime() < Date.now();
-  const delivery = order.delivery ? `${order.delivery.city}, ${order.delivery.country}` : [order.deliveryCity, order.deliveryCountry].filter(Boolean).join(', ');
-  return (
-    <div className="od-facts">
-      <Fact
-        label={t('adminOrderDetail.orderValue')}
-        value={price ?? t('adminOrders.notQuoted')}
-        help={order.finalPriceCents != null ? t('adminOrderDetail.valueApproved') : order.calculatedPriceCents != null ? t('adminOrderDetail.valueCalculated') : tiers.length ? t('adminOrders.tiers', { count: tiers.length }) : t('adminOrderDetail.valueWaiting')}
-      />
-      <Fact label={t('adminOrderDetail.quantity')} value={qty.value} help={qty.help} />
-      <Fact
-        label={t('adminOrders.factory')}
-        value={order.manufacturerName ?? t('adminOrders.unassigned')}
-        help={due ? (overdue ? t('adminOrders.quoteOverdue', { date: formatDate(due.toISOString()) }) : t('adminOrders.quoteDue', { date: formatDate(due.toISOString()) })) : order.assignedAt ? t('adminOrderDetail.assignedOn', { date: formatDate(order.assignedAt) }) : order.manufacturerName ? undefined : t('adminOrderDetail.needsAssignment')}
-        alert={overdue || (!order.manufacturerName && order.status !== 'draft')}
-      />
-      <Fact label={t('adminOrderDetail.deliverTo')} value={delivery || t('adminOrderDetail.notSet')} help={order.trackingNumber ? t('adminOrderDetail.trackingValue', { value: order.trackingNumber }) : order.delivery ? `${order.delivery.firstName} ${order.delivery.lastName}`.trim() : undefined} />
-    </div>
-  );
-}
-
-function SideCard({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-  return (
-    <section className="sa-panel od-side-card">
-      <div className="od-side-head"><h2>{title}</h2>{action}</div>
-      {children}
-    </section>
-  );
-}
+const lines = (values: ReactNode[]) => <span className="od-lines">{values.filter(Boolean).map((value, index) => <span key={index}>{value}</span>)}</span>;
 
 function CustomerCard({ order }: { order: SuperAdminOrder }) {
-  useCerigaTranslation();
-  return (
-    <SideCard title={t('adminOrders.customer')}>
-      <div className="od-person">
-        <span className="od-avatar" aria-hidden="true">{orderInitials(order.userName) || 'U'}</span>
-        <div className="od-person-text">
-          <strong>{order.userName}</strong>
-          <span>{order.userEmail}</span>
-        </div>
-      </div>
-      <div className="od-side-actions">
-        <Link className="sa-btn sa-btn-outline" to={`/superadmin/users/${order.userId}`}><User aria-hidden />{t('adminOrders.viewProfile')}</Link>
-        <a className="sa-btn sa-btn-outline od-icon-btn" href={`mailto:${encodeURIComponent(order.userEmail)}?subject=${encodeURIComponent(`Ceriga order ${order.id}`)}`} aria-label={t('adminOrderDetail.emailCustomer')} title={t('adminOrderDetail.emailCustomer')}><Mail aria-hidden /></a>
-      </div>
-    </SideCard>
-  );
+  return <Card title={t('adminOrders.customer')}>
+    <div className="od-person"><strong>{order.userName}</strong><span>{order.userEmail}</span></div>
+    <div className="op-files-row"><Link to={`/superadmin/users/${order.userId}`}>{t('adminOrders.viewProfile')}</Link>
+      {order.userEmail && <a href={`mailto:${encodeURIComponent(order.userEmail)}?subject=${encodeURIComponent(`Ceriga order ${order.id}`)}`}><Mail aria-hidden />{t('adminOrderDetail.emailCustomer')}</a>}</div>
+  </Card>;
 }
 
 function DeliveryCard({ order }: { order: SuperAdminOrder }) {
-  useCerigaTranslation();
-  const delivery: OrderDeliveryInfo | undefined = order.delivery;
-  return (
-    <SideCard title={t('nav.delivery')}>
-      {delivery ? (
-        <dl className="od-dl">
-          <div><dt>{t('adminOrderDetail.contact')}</dt><dd><strong>{delivery.firstName} {delivery.lastName}</strong>{delivery.email ? <span>{delivery.email}</span> : null}{delivery.phone ? <span className="od-inline-icon"><Phone aria-hidden />{delivery.phone}</span> : null}</dd></div>
-          <div><dt>{t('adminOrderDetail.address')}</dt><dd>{formatDeliveryLines(delivery).map((line) => <span key={line}>{line}</span>)}</dd></div>
-          {delivery.instructions ? <div><dt>{t('adminOrderDetail.instructions')}</dt><dd>{delivery.instructions}</dd></div> : null}
-        </dl>
-      ) : (
-        <p className="sa-muted od-inline-icon"><MapPin aria-hidden />{[order.deliveryCity, order.deliveryCountry].filter(Boolean).join(', ') || t('adminOrderDetail.notSet')}</p>
-      )}
-    </SideCard>
-  );
+  const delivery = order.delivery;
+  return <Card title={t('nav.delivery')}>{delivery ? <Facts rows={[
+    [t('adminOrderDetail.contact'), lines([`${delivery.firstName ?? ''} ${delivery.lastName ?? ''}`.trim(), delivery.email, delivery.phone])],
+    [t('adminOrderDetail.address'), lines(formatDeliveryLines(delivery))],
+    [t('adminOrderDetail.instructions'), delivery.instructions],
+  ]} /> : <p className="ob-muted">{town(order) || t('adminOrderDetail.notSet')}</p>}</Card>;
 }
 
-function ManufacturerCard({ order }: { order: SuperAdminOrder }) {
-  useCerigaTranslation();
-  const tiers = getOrderQuoteTiers(order);
-  const hasQuote = tiers.length > 0;
-  const awaitingQuote = Boolean(order.manufacturerName) && !hasQuote;
-  return (
-    <SideCard title={t('adminOrders.factory')} action={<Link className="sa-panel-link" to={`/superadmin/assignment?order=${encodeURIComponent(order.id)}`}>{order.manufacturerName ? t('adminOrderDetail.reassign') : t('adminOrders.assign')}</Link>}>
-      {order.manufacturerName ? (
-        <>
-          <div className="od-person">
-            <span className="od-avatar od-avatar-square" aria-hidden="true"><Factory /></span>
-            <div className="od-person-text">
-              <strong>{order.manufacturerName}</strong>
-              <span>{order.factoryQuoteStatus ? t('adminOrderDetail.fq_' + order.factoryQuoteStatus) : hasQuote ? t('adminOrderDetail.fq_quoted') : t('adminOrders.awaitQuote')}</span>
-            </div>
-          </div>
-          <p className={cn('od-note', awaitingQuote && 'od-note-wait')}>
-            {hasQuote ? cerigaTranslate('interface.plural_6908bca22f99f40a', { value0: tiers.length, count: Number(tiers.length) }) : awaitingQuote ? cerigaTranslate('interface.text_b43312d5304c5eaf') : cerigaTranslate('interface.text_fb8d687288430613')}
-          </p>
-          {order.factoryRejectReason ? <p className="od-note od-note-alert">{cerigaTranslate('interface.text_85be99c92549ca81')} {order.factoryRejectReason}</p> : null}
-          {hasQuote ? (
-            <ul className="od-tier-list">
-              {tiers.map((tier) => (
-                <li key={tier.id}>
-                  <span>{cerigaTranslateLabel(tier.label)}{tier.totalUnits > 0 ? <small>{t('adminOrders.units', { count: tier.totalUnits })}</small> : null}</span>
-                  <span className="od-tier-money">
-                    {displayMoney(tier.manufacturerQuoteCents, tier.currency)}
-                    <small>{cerigaTranslate('interface.text_71cd5f2db91a7385')} {tier.currency ? originalMoney(tier.manufacturerQuoteCents, tier.currency) : cerigaTranslate('interface.text_7e1bb820a1eb1b10')}</small>
-                    {tier.payableCurrency && tier.payablePriceCents != null ? <small>{cerigaTranslate('interface.text_d8e76aca7a91f729')} {originalMoney(tier.payablePriceCents, tier.payableCurrency)} {cerigaTranslate('interface.text_f832bb4f4783ada1')}</small> : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </>
-      ) : (
-        <p className="sa-muted">{cerigaTranslate('interface.text_6369a2e68384742f')}</p>
-      )}
-    </SideCard>
-  );
+/** The stored factory status can also be a later one, such as in production; the header already names that stage. */
+const QUOTE_STATES = ['new', 'reviewing', 'clarifying', 'quoted', 'rejected', 'declined', 'expired'];
+function ManufacturerCard({ order, prices = false }: { order: SuperAdminOrder; prices?: boolean }) {
+  const tiers = getOrderQuoteTiers(order), hasQuote = tiers.length > 0;
+  return <Card title={t('adminOrders.factory')} side={<Link className="ob-link" to={assignHref(order.id)}>{order.manufacturerName ? t('adminOrderDetail.reassign') : t('adminOrders.assign')}</Link>}>
+    {!order.manufacturerName ? <p className="ob-muted">{cerigaTranslate('interface.text_6369a2e68384742f')}</p> : <>
+      <div className="od-person"><strong>{order.manufacturerName}</strong><span>{order.factoryQuoteStatus && QUOTE_STATES.includes(order.factoryQuoteStatus) ? t(`adminOrderDetail.fq_${order.factoryQuoteStatus}`) : hasQuote ? t('adminOrderDetail.fq_quoted') : t('adminOrders.awaitQuote')}</span></div>
+      {!hasQuote && <p className="ob-muted">{cerigaTranslate('interface.text_b43312d5304c5eaf')}</p>}
+      {order.factoryRejectReason && <p className="ob-text-late">{cerigaTranslate('interface.text_85be99c92549ca81')} {order.factoryRejectReason}</p>}
+      {prices && hasQuote && <Facts rows={tiers.map((tier) => [cerigaTranslateLabel(tier.label), displayMoney(tier.manufacturerQuoteCents, tier.currency)])} />}
+    </>}
+  </Card>;
+}
+
+/** The few facts worth repeating beside the work on every tab. */
+/** Lowest to highest approved price, while the brand still has several options to choose from. */
+function sentPrices(order: SuperAdminOrder) {
+  const tiers = getOrderQuoteTiers(order), prices = tiers.flatMap((tier) => tier.finalPriceCents ?? []);
+  if (!prices.length || prices.length !== tiers.length || new Set(tiers.map((tier) => tier.currency)).size > 1) return null;
+  return [...new Set([Math.min(...prices), Math.max(...prices)])].map((cents) => displayMoney(cents, tiers[0].currency)).join(' – ');
+}
+function SummaryCard({ order, stage }: { order: SuperAdminOrder; stage: BoardOrder }) {
+  const tiers = getOrderQuoteTiers(order).length;
+  return <Card title={orderText('details')}><Facts rows={[
+    [t('adminOrderDetail.orderValue'), lines([displayPrice(order) ?? sentPrices(order) ?? t('adminOrders.notQuoted'), <small>{order.finalPriceCents != null || sentPrices(order) ? t('adminOrderDetail.valueApproved') : order.calculatedPriceCents != null ? t('adminOrderDetail.valueCalculated') : tiers ? t('adminOrders.tiers', { count: tiers }) : t('adminOrderDetail.valueWaiting')}</small>])],
+    [t('adminOrderDetail.quantity'), quantityText(order) || t('adminOrderDetail.notSet')],
+    [t('adminOrderDetail.deliverTo'), town(order) || t('adminOrderDetail.notSet')],
+    [t('adminOrders.tracking'), order.trackingNumber],
+    [t('manufacturerOrderDetails.dueDate'), stage.due && shortDate(stage.due, true)],
+  ]} /></Card>;
 }
 
 /** Dates and identifiers kept for audits: everything the team may need to look up later. */
 function OrderRecordCard({ order, marginPercent }: { order: SuperAdminOrder; marginPercent?: number }) {
-  useCerigaTranslation();
-  const rows: [string, ReactNode][] = [
+  const day = (value?: string) => value && formatDate(value);
+  return <Card title={t('adminOrderDetail.record')}><Facts rows={[
     [t('adminOrderDetail.orderId'), <span className="od-mono">{order.id}</span>],
     [t('adminOrders.type'), order.kind === 'techpack' ? t('adminOrders.techpack') : t('adminOrders.clothing')],
-    [t('adminOrders.created'), formatDate(order.createdAt)],
-  ];
-  if (order.assignedAt) rows.push([t('adminOrderDetail.assigned'), formatDate(order.assignedAt)]);
-  if (order.manufacturerSubmittedAt) rows.push([t('adminOrderDetail.quoteReceived'), formatDate(order.manufacturerSubmittedAt)]);
-  if (order.quoteExpiresAt) rows.push([t('adminOrderDetail.offerExpires'), new Date(order.quoteExpiresAt).toLocaleString(cerigaLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })]);
-  if (order.paymentVerifiedAt) rows.push([t('adminOrderDetail.paymentVerified'), formatDate(order.paymentVerifiedAt)]);
-  if (order.productionReleasedAt) rows.push([t('adminOrderDetail.productionReleased'), formatDate(order.productionReleasedAt)]);
-  if (order.kind !== 'techpack' && marginPercent != null) rows.push([t('adminOrderDetail.margin'), `${marginPercent}%`]);
-  if (order.currency) rows.push([t('adminOrderDetail.currency'), order.currency]);
-  if (order.routingVersion === 2) rows.push([t('adminOrderDetail.routing'), t('adminOrderDetail.routingAutomatic')]);
-  if (order.requiredCapabilities?.length) rows.push([t('adminOrderDetail.capabilities'), order.requiredCapabilities.map(cerigaTranslateLabel).join(', ')]);
-  return (
-    <SideCard title={t('adminOrderDetail.record')}>
-      <dl className="od-rows">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      {order.notes ? <div className="od-notes"><span className="sa-eyebrow">{t('adminOrders.notes')}</span><p>{order.notes}</p></div> : null}
-    </SideCard>
-  );
-}
-
-/** Collapsible main-column section with a title, one-line summary and chevron. */
-function OrderSection({ id, title, summary, open, children, className }: { id?: string; title: string; summary?: ReactNode; open?: boolean; children: ReactNode; className?: string }) {
-  return (
-    <details id={id} className={cn('od-section', className)} open={open || (typeof window !== 'undefined' && !!id && window.location?.hash === '#' + id) || undefined}>
-      <summary>
-        <span className="od-section-title"><strong>{title}</strong>{summary ? <span>{summary}</span> : null}</span>
-        <ChevronDown className="od-chevron" aria-hidden />
-      </summary>
-      <div className="od-section-body">{children}</div>
-    </details>
-  );
+    [t('adminOrders.created'), day(order.createdAt)],
+    [t('adminOrderDetail.assigned'), day(order.assignedAt)],
+    [t('adminOrderDetail.quoteReceived'), day(order.manufacturerSubmittedAt)],
+    [t('adminOrderDetail.offerExpires'), order.quoteExpiresAt && new Date(order.quoteExpiresAt).toLocaleString(cerigaLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
+    [t('adminOrderDetail.paymentVerified'), day(order.paymentVerifiedAt)],
+    [t('adminOrderDetail.productionReleased'), day(order.productionReleasedAt)],
+    [t('adminOrderDetail.margin'), order.kind !== 'techpack' && marginPercent != null && `${marginPercent}%`],
+    [t('adminOrderDetail.currency'), order.currency],
+    [t('adminOrderDetail.routing'), order.routingVersion === 2 && t('adminOrderDetail.routingAutomatic')],
+    [t('adminOrderDetail.capabilities'), order.requiredCapabilities?.map(cerigaTranslateLabel).join(', ')],
+    [t('adminOrders.notes'), order.notes],
+  ]} /></Card>;
 }
 
 function ProductionPulseCard({
@@ -583,6 +368,8 @@ async function exportOrderTechPackPdf(order: SuperAdminOrder): Promise<void> {
     specifications: techPackLike.specifications,
     orderQuantities: techPackLike.orderQuantities ?? order.orderQuantities,
   });
+  // Loaded on demand: the PDF libraries are ~740 KB and only needed when a tech pack is downloaded.
+  const { downloadTechPackPdf } = await import('../../lib/techPackPdf');
   await downloadTechPackPdf(data);
 }
 
@@ -603,7 +390,7 @@ function TechPackDownloadButton({ order, label, primary = false,className }: { o
     }
   };
   return (
-    <button type="button" className={cn('sa-btn', primary ? 'sa-btn-primary' : 'sa-btn-outline',className)} onClick={() => void handle()} disabled={exporting}>
+    <button type="button" className={cn('ob-button', primary && 'ob-dark', className)} onClick={() => void handle()} disabled={exporting}>
       {exporting ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />}
       {exporting ? cerigaTranslate('interface.text_d20a4476a0a85978') : label ?? cerigaTranslateLabel('Download PDF')}
     </button>
@@ -696,7 +483,6 @@ function TechPackViewerDialog({
             </Button>
             <TechPackDownloadButton
               order={order}
-              className="flex-1 border-white/15 text-white hover:bg-white/10"
             />
           </div>
         </div>
@@ -710,7 +496,7 @@ function TechPackBlock({ order }: { order: SuperAdminOrder }) {
   useCerigaTranslation();
   const techPack = order.customerTechPack;
   const [viewerOpen, setViewerOpen] = useState(false);
-  if (!techPack) return <div className="sa-empty"><strong>{t('adminOrderDetail.noTechPack')}</strong>{cerigaTranslate('interface.text_df108974640c479e')}</div>;
+  if (!techPack) return <p className="ob-muted">{cerigaTranslate('interface.text_df108974640c479e')}</p>;
   const product = getProductById(techPack.builderProductId);
   return (
     <div className="od-techpack">
@@ -723,9 +509,9 @@ function TechPackBlock({ order }: { order: SuperAdminOrder }) {
         </span>
         <ArrowUpRight aria-hidden />
       </button>
-      <div className="od-button-row">
-        <button type="button" className="sa-btn sa-btn-primary" onClick={() => setViewerOpen(true)}><FileText aria-hidden />{cerigaTranslate('interface.text_d97ec00f47fd96a9')}</button>
-        <a className="sa-btn sa-btn-outline" href={builderUrl(techPack)} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden />{cerigaTranslate('interface.text_28516bcfe43e79de')}</a>
+      <div className="op-checkin-actions">
+        <button type="button" className="ob-button ob-dark" onClick={() => setViewerOpen(true)}><FileText aria-hidden />{cerigaTranslate('interface.text_d97ec00f47fd96a9')}</button>
+        <a className="ob-button" href={builderUrl(techPack)} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden />{cerigaTranslate('interface.text_28516bcfe43e79de')}</a>
         <TechPackDownloadButton order={order} label={cerigaTranslate('interface.text_1d393b0081b632c5')} />
       </div>
       <TechPackViewerDialog techPack={techPack} customerName={order.userName} order={order} open={viewerOpen} onOpenChange={setViewerOpen} />
@@ -733,63 +519,40 @@ function TechPackBlock({ order }: { order: SuperAdminOrder }) {
   );
 }
 
-function TechPackOrderDetail({ order, actions }: { order: SuperAdminOrder; actions: ReactNode }) {
+function TechPackOrderDetail(header: HeaderProps) {
   useCerigaTranslation();
   useCurrency();
+  const { order } = header;
   const isReady = order.status === 'completed';
   const isPaid = order.status === 'paid' || isReady;
-  const exportLabel = order.exportFormat ? EXPORT_LABEL[order.exportFormat] : 'PDF export';
-  const price = displayPrice(order);
-
-  return (
-    <div className="sa-page admin-order-detail">
-      <OrderCrumb order={order} />
-      <OrderHeader order={order} isTechPack statusLabel={techPackStatusLabel(order.status)}>
-        {actions}
-        {isReady ? <TechPackDownloadButton order={order} primary /> : null}
-      </OrderHeader>
-      {order.quoteExpiresAt && <p className="sa-alert">{cerigaTranslate('interface.text_14dbbdb2de98b6ba')} {new Date(order.quoteExpiresAt).toLocaleString(cerigaLocale())}{cerigaTranslate('interface.text_f46c191399dd8703')}</p>}
-      <WorkflowPipeline order={order} steps={TECHPACK_STEPS} />
-      <div className="od-facts">
-        <Fact label={t('adminOrders.billing')} value={price ?? t('adminOrders.awaitPayment')} help={t('adminOrders.perExport')} />
-        <Fact label={t('adminOrders.export')} value={cerigaTranslateLabel(exportLabel)} help={order.garmentType ? cerigaTranslateLabel(order.garmentType) : undefined} />
-        <Fact label={t('adminOrderDetail.deliverTo')} value={[order.deliveryCity, order.deliveryCountry].filter(Boolean).join(', ') || t('adminOrderDetail.notSet')} help={t('adminOrders.digital')} />
-        <Fact label={t('adminOrders.created')} value={formatDate(order.createdAt)} />
-      </div>
-      {order.routingVersion === 2 && <OrderRoutingHistory orderId={order.id} />}
-      <div className="od-layout">
-        <div className="od-main">
-          <section className="sa-panel">
-            <div className="sa-panel-head"><h2>{cerigaTranslate('interface.text_6e4e19b0b873d745')}</h2></div>
-            <div className={cn('od-status-box', isReady ? 'od-status-ok' : !isPaid ? 'od-status-wait' : '')}>
-              {isReady ? <CheckCircle2 aria-hidden /> : <Clock aria-hidden />}
-              <p>{isReady ? cerigaTranslate('interface.text_8b10ded78074384c') : !isPaid ? cerigaTranslate('interface.text_f6d939c193739283') : cerigaTranslate('adminOrders.processing')}</p>
-            </div>
-            {isReady ? (
-              <div className="od-button-row">
-                <TechPackDownloadButton order={order} primary label={cerigaTranslate('interface.text_6183be0883d2a89c')} />
-                <a className="sa-btn sa-btn-outline" href={`mailto:${encodeURIComponent(order.userEmail)}?subject=${encodeURIComponent(`Download link for order ${order.id}`)}`}><Mail aria-hidden />{cerigaTranslate('interface.text_25a200daeda8bad0')}</a>
-              </div>
-            ) : null}
-          </section>
-        </div>
-        <aside className="od-side">
-          <CustomerCard order={order} />
-          <OrderRecordCard order={order} />
-        </aside>
-      </div>
-    </div>
-  );
+  return <div className="ob op admin-order-detail">
+    <OrderHeader {...header} steps={techPackSteps(order)}>{isReady ? <TechPackDownloadButton order={order} primary /> : null}</OrderHeader>
+    {order.quoteExpiresAt && <p className="ob-note">{cerigaTranslate('interface.text_14dbbdb2de98b6ba')} {new Date(order.quoteExpiresAt).toLocaleString(cerigaLocale())}{cerigaTranslate('interface.text_f46c191399dd8703')}</p>}
+    <div className="op-columns"><div>
+      <Card title={cerigaTranslate('interface.text_6e4e19b0b873d745')} text={isReady ? cerigaTranslate('interface.text_8b10ded78074384c') : !isPaid ? cerigaTranslate('interface.text_f6d939c193739283') : cerigaTranslate('adminOrders.processing')}
+        side={<i className={cn('op-state', isReady ? 'op-done' : isPaid ? 'op-now' : 'op-delayed')}>{isReady ? t('adminOrders.downloadReady') : isPaid ? t('adminOrders.processing') : t('adminOrders.awaitPayment')}</i>}>
+        {isReady && <div className="op-checkin-actions"><TechPackDownloadButton order={order} primary label={cerigaTranslate('interface.text_6183be0883d2a89c')} />
+          <a className="ob-button" href={`mailto:${encodeURIComponent(order.userEmail)}?subject=${encodeURIComponent(`Download link for order ${order.id}`)}`}><Mail aria-hidden />{cerigaTranslate('interface.text_25a200daeda8bad0')}</a></div>}
+      </Card>
+      {order.routingVersion === 2 && <div className="od-legacy od-plain"><OrderRoutingHistory orderId={order.id} /></div>}
+    </div><aside>
+      <Card title={orderText('details')}><Facts rows={[
+        [t('adminOrders.billing'), lines([displayPrice(order) ?? (isPaid ? t('adminOrders.paid') : t('adminOrders.awaitPayment')), <small>{t('adminOrders.perExport')}</small>])],
+        [t('adminOrders.export'), cerigaTranslateLabel(order.exportFormat ? EXPORT_LABEL[order.exportFormat] : 'PDF export')],
+        [orderText('garment'), order.garmentType && cerigaTranslateLabel(order.garmentType)],
+        [t('nav.delivery'), t('adminOrders.digital')],
+      ]} /></Card>
+      <CustomerCard order={order} />
+      <OrderRecordCard order={order} />
+    </aside></div>
+  </div>;
 }
 
 function CustomClothingOrderDetail({
-  order,
-  actions,
   onOpsChange,
   onOpsSubmitPricing,
-}: {
-  order: SuperAdminOrder;
-  actions: ReactNode;
+  ...header
+}: HeaderProps & {
   onOpsChange?: (patch: {
     tracking?: string | null;
     opsNotes?: string | null;
@@ -805,6 +568,8 @@ function CustomClothingOrderDetail({
   useCerigaTranslation();
 
   useCurrency();
+  const o = useOrderText(), b = useBoardText();
+  const { order, stage } = header;
   const resolved = resolveMarginForManufacturer(order.manufacturerId, order.manufacturerName);
   const marginPercent = order.cerigaMarginPercent ?? resolved.platformMarginPercent;
 
@@ -813,14 +578,12 @@ function CustomClothingOrderDetail({
     [order, marginPercent],
   );
 
-  const [finalByTier, setFinalByTier] = useState<Record<string, string>>(() => {
-    const init: Record<string, string> = {};
-    for (const tier of withCalculatedQuoteTiers(getOrderQuoteTiers(order), marginPercent)) {
-      const cents = tier.manufacturingSubtotalCents ?? tier.calculatedPriceCents;
-      init[tier.id] = cents != null ? (cents / 100).toFixed(2) : '';
-    }
-    return init;
-  });
+  // Typed prices only; until then each option starts from its stored subtotal or the calculated price.
+  const [finalByTier, setFinalByTier] = useState<Record<string, string>>({});
+  const finalPrice = (tier: (typeof quoteTiers)[number]) => {
+    const cents = tier.manufacturingSubtotalCents ?? tier.calculatedPriceCents;
+    return finalByTier[tier.id] ?? (cents != null ? (cents / 100).toFixed(2) : '');
+  };
   const pricingLock=useRef(false);
   const [savingPricing,setSavingPricing]=useState(false);
   const [shippingReady,setShippingReady]=useState(false);
@@ -832,14 +595,10 @@ function CustomClothingOrderDetail({
 
   const canReview = order.status === 'pending_review' && quoteTiers.length > 0;
   const awaitingQuote = Boolean(order.manufacturerName) && quoteTiers.length === 0;
-  const quantityLines = order.orderQuantities
-    ? formatOrderQuantitiesSummary(order.orderQuantities, cerigaQuantityLine).map(cerigaTranslateLabel)
-    : [];
-
   const parseTierFinals = () => {
     const rows: { id: string; label: string; cents: number; calculated: number | null; charges:Record<string,number> }[] = [];
     for (const tier of quoteTiers) {
-      const n = amountToCents(finalByTier[tier.id]??'');
+      const n = amountToCents(finalPrice(tier));
       if (!Number.isSafeInteger(n) || n==null || n <= 0) return null;
       rows.push({
         id: tier.id,
@@ -858,7 +617,7 @@ function CustomClothingOrderDetail({
       next[tier.id] =
         tier.calculatedPriceCents != null
           ? (tier.calculatedPriceCents / 100).toFixed(2)
-          : finalByTier[tier.id] ?? '';
+          : finalPrice(tier);
     }
     setFinalByTier(next);
   };
@@ -883,191 +642,132 @@ function CustomClothingOrderDetail({
     }catch(e){toast.error(cerigaTranslateLabel(e instanceof Error?e.message:cerigaTranslate("interface.text_689aef46e4ebba56")));}finally{pricingLock.current=false;setSavingPricing(false);}})();
   };
 
+  const { user } = useAuth();
+  const { hash } = useLocation();
+  const [params] = useSearchParams();
+  const asked = params.get('tab'), tab = adminTab(asked, hash, stage);
+  const files = useOrderFiles(order.id);
+  const threads = useOrderThreads(order.id, 'admin', user?.id, isSupabaseConfigured);
+  const count: Partial<Record<OrderTab, number>> = { messages: threads.length, files: files.files.length };
   const navigate=useNavigate();
   const expiredOffer=Boolean(order.quoteExpiresAt && new Date(order.quoteExpiresAt).getTime()<=Date.now());
   const canPrepareQuote=['draft','submitted','assigned','pending_review'].includes(order.status)||(order.status==='sent_to_brand'&&expiredOffer);
   const fulfilment=['paid','in_production','shipped','completed'].includes(order.status);
-  const deliveryStage=['shipped','completed'].includes(order.status);
   const pricingLocked = !canPrepareQuote || (!expiredOffer && (
     submitted ||
     (order.status === 'sent_to_brand' && quoteTiers.some(tier=>tier.finalPriceCents!=null)) ||
     quoteTiers.some((t) => t.finalPriceCents != null) ||
     order.finalPriceCents != null));
 
-  const quotationSummary = quoteTiers.length
-    ? (pricingLocked ? t('adminOrderDetail.quoteLocked', { count: quoteTiers.length }) : t('adminOrderDetail.quoteReady', { count: quoteTiers.length }))
-    : awaitingQuote ? t('adminOrders.awaitQuote') : t('adminOrderDetail.noQuoteYet');
+  const side = <><SummaryCard order={order} stage={stage} /><ManufacturerCard order={order} /></>;
+  const quoteTitle = canPrepareQuote ? cerigaTranslate('interface.text_a46713fdca737282') : cerigaTranslate('interface.text_823daabd3ff07973');
+  const priceLabel = t(pricingLocked ? 'adminOrderDetail.finalPrice' : 'adminOrderDetail.yourPrice');
 
   return (
-    <div className="sa-page admin-order-detail">
-      <OrderCrumb order={order} />
-      <OrderHeader order={order} isTechPack={false} statusLabel={customStatusLabel(order.status)}>
-        {actions}
-        {canReview && !submitted && shippingReady ? (
-          <button type="button" className="sa-btn sa-btn-primary" onClick={submitToBrand} disabled={savingPricing}><Send aria-hidden />{cerigaTranslate('interface.text_7dad3d5a8fabf751')}</button>
-        ) : null}
+    <div className="ob op admin-order-detail">
+      <OrderHeader {...header} steps={customSteps(order, stage)}>
+        {canReview && !submitted && shippingReady && tab !== 'quote' ? <button type="button" className="ob-button ob-dark" onClick={submitToBrand} disabled={savingPricing}><Send aria-hidden />{cerigaTranslate('interface.text_7dad3d5a8fabf751')}</button> : null}
       </OrderHeader>
+      <nav className="ob-tabs-row op-tabs" aria-label={o('tabs')}><div className="ob-tabs">{ADMIN_TABS.map((item) => <Link key={item} to={'?tab=' + item} replace={Boolean(asked)} preventScrollReset aria-current={item === tab ? 'page' : undefined}>{o('tab_' + item)}{Boolean(count[item]) && <b>{count[item]}</b>}</Link>)}</div></nav>
+      {submitted && <p className="od-sent" role="status"><CheckCircle2 aria-hidden /><span><strong>{cerigaTranslate('interface.text_2fca47afd0bffdff')}</strong> {quoteTiers.length} {cerigaTranslate('interface.text_23da944803b4991c')} {order.userEmail}</span></p>}
 
-      <WorkflowPipeline order={order} steps={CUSTOM_STEPS} />
-      <InternalOrderTask order={order} shippingReady={shippingReady} />
-      <CustomFacts order={order} />
+      {tab === 'overview' && <div className="op-columns op-overview"><div>
+        <InternalOrderTask order={order} stage={stage} shippingReady={shippingReady} onOpen={header.onOpen} />
+        <OrderGarment order={order} files={files} />
+        {order.routingVersion === 2 && <div className="od-legacy od-plain"><OrderRoutingHistory orderId={order.id} /></div>}
+      </div><aside>
+        <SummaryCard order={order} stage={stage} />
+        <CustomerCard order={order} />
+        <ManufacturerCard order={order} />
+        <DeliveryCard order={order} />
+        {isSupabaseConfigured && order.kind !== 'techpack' && <OrderPaymentsCard orderId={order.id} />}
+        <OrderRecordCard order={order} marginPercent={marginPercent} />
+      </aside></div>}
 
-      {submitted ? (
-        <div className="od-status-box od-status-ok od-banner" role="status">
-          <CheckCircle2 aria-hidden />
-          <p><strong>{cerigaTranslate('interface.text_2fca47afd0bffdff')}</strong> {quoteTiers.length} {cerigaTranslate('interface.text_23da944803b4991c')} {order.userEmail}</p>
-        </div>
-      ) : null}
+      {/* Stays mounted: typed prices survive a look at another tab, and the header needs to know when shipping is approved. */}
+      <div className="op-columns" hidden={tab !== 'quote'}><div>
+        {quoteTiers.length > 0 ? <Card title={quoteTitle} text={<>{cerigaTranslate('interface.text_1f5c14216fb866c8')} {marginPercent}% {resolved.planName} {cerigaTranslate('interface.text_34e39f662ff56641')}</>}
+          side={!pricingLocked && <button type="button" className="ob-link" onClick={useAllCalculated}>{cerigaTranslate('interface.text_3e4323a63fc4a9df')}</button>}>
+          {canPrepareQuote && <p className="ob-muted">{cerigaTranslate('interface.text_9e1847bd1d397ccb')}</p>}
+          <table className="op-table od-prices"><thead><tr><th scope="col">{o('option')}</th><th scope="col">{cerigaTranslate('interface.text_0de5a45c89895e77')}</th><th scope="col">{cerigaTranslate('interface.text_f1c6550050537f04')}</th><th scope="col">{priceLabel}</th></tr></thead>
+            <tbody>{quoteTiers.map((tier) => {
+              const cents = amountToCents(finalPrice(tier)), changed = tier.calculatedPriceCents != null && cents != null && cents > 0 && cents !== tier.calculatedPriceCents;
+              return <tr key={tier.id}>
+                <th scope="row">{cerigaTranslateLabel(tier.label)}<small>{joined(b(tier.kind === 'sample' ? 'stage_sample' : 'stage_bulk'), tier.totalUnits > 0 && t('adminOrders.units', { count: tier.totalUnits }))}</small></th>
+                <td data-label={cerigaTranslate('interface.text_0de5a45c89895e77')}>{displayMoney(tier.manufacturerQuoteCents, tier.currency)}{(!tier.currency || originalMoney(tier.manufacturerQuoteCents, tier.currency) !== displayMoney(tier.manufacturerQuoteCents, tier.currency)) && <small>{cerigaTranslate('interface.text_71cd5f2db91a7385')} {tier.currency ? originalMoney(tier.manufacturerQuoteCents, tier.currency) : cerigaTranslate('interface.text_7e1bb820a1eb1b10')}</small>}</td>
+                <td data-label={cerigaTranslate('interface.text_f1c6550050537f04')}>{tier.calculatedPriceCents != null ? displayMoney(tier.calculatedPriceCents, tier.currency) : '—'}</td>
+                <td data-label={priceLabel}>{pricingLocked ? <>
+                  {tier.finalPriceCents != null ? displayMoney(tier.finalPriceCents, tier.currency) : finalPrice(tier) ? `${finalPrice(tier)} ${tier.currency ?? ''}` : '—'}
+                  <small>{tier.finalPriceCents != null ? cerigaTranslate('interface.text_6d3e027aaa96943f') : cerigaTranslate('interface.text_b6516040373a79b8')}</small>
+                  {tier.payableCurrency && tier.payablePriceCents != null && <small>{cerigaTranslate('interface.text_d8e76aca7a91f729')} {originalMoney(tier.payablePriceCents, tier.payableCurrency)} {cerigaTranslate('interface.text_f832bb4f4783ada1')}</small>}
+                </> : <>
+                  <span className="od-money"><i aria-hidden>{tier.currency}</i><input id={`final-${tier.id}`} inputMode="decimal" placeholder="0.00" disabled={savingPricing} value={finalPrice(tier)}
+                    aria-label={`${cerigaTranslate('interface.text_fcb8f31a271bca1d')} (${tier.currency ?? cerigaTranslate('interface.text_42e19750d12233c0')}), ${cerigaTranslateLabel(tier.label)}`}
+                    onChange={(event) => setFinalByTier((previous) => ({ ...previous, [tier.id]: event.target.value }))} /></span>
+                  {changed && <small className="ob-text-risk">{cerigaTranslate('interface.text_a2889aff5f141b3d')}</small>}
+                </>}</td></tr>;
+            })}</tbody></table>
+        </Card> : <Card title={quoteTitle} text={awaitingQuote ? cerigaTranslate('interface.text_290d42a4f3d0fe0a', { value0: order.manufacturerName }) : cerigaTranslate('interface.text_3cb401c0f3c81e8e')}
+          side={!order.manufacturerName && <Link className="ob-button ob-dark" to={assignHref(order.id)}>{t('adminOrders.assign')}</Link>} />}
 
-      <div className="od-layout">
-        <div className="od-main">
-          {fulfilment && isSupabaseConfigured && (
-            <section id="current-work" className="sa-panel od-current-work od-legacy">
-              <div className="od-stage-heading">
-                <span className="sa-eyebrow">{cerigaTranslate('interface.text_89b1b15f967e3553')}</span>
-                <h2>{deliveryStage ? cerigaTranslate('interface.text_45b41c8d5ff43b57') : cerigaTranslate('interface.text_fa9028fa2df41fe9')}</h2>
-                <p className="sa-muted">{deliveryStage ? cerigaTranslate('interface.text_fb93c5d31ef59008') : cerigaTranslate('interface.text_463c309690425bbe')}</p>
-              </div>
-              {!deliveryStage && <ProductionProgress orderId={order.id} />}
-              <OrderQualityControl orderId={order.id} view={deliveryStage ? 'delivery' : 'quality'} />
-            </section>
-          )}
+        {!pricingLocked && quoteTiers.length > 0 && <Card title={t('adminOrderDetail.charges')} text={t('adminOrderDetail.chargesText')}>
+          <table className="op-table od-charges"><thead><tr><th scope="col">{o('option')}</th>{Object.values(CHARGES).map((label) => <th key={label} scope="col">{cerigaTranslateLabel(label)}</th>)}</tr></thead>
+            <tbody>{quoteTiers.map((tier) => <tr key={tier.id}><th scope="row">{cerigaTranslateLabel(tier.label)}<small>{tier.currency}</small></th>{Object.entries(CHARGES).map(([key, label]) => <td key={key} data-label={cerigaTranslateLabel(label)}>
+              <input type="number" min="0" step="0.01" placeholder="0.00" disabled={savingPricing} aria-label={`${cerigaTranslateLabel(label)} (${tier.currency ?? ''}), ${cerigaTranslateLabel(tier.label)}`} value={charges[tier.id]?.[key] || ''}
+                onChange={(event) => setCharges((previous) => ({ ...previous, [tier.id]: { ...previous[tier.id], [key]: event.target.value } }))} /></td>)}</tr>)}</tbody></table>
+        </Card>}
 
-          <OrderSection
-            id="quotation-review"
-            className={cn(canReview && !submitted && 'od-section-alert')}
-            title={canPrepareQuote ? cerigaTranslate('interface.text_a46713fdca737282') : cerigaTranslate('interface.text_823daabd3ff07973')}
-            summary={quotationSummary}
-            open={canReview && quoteTiers.length > 0}
-          >
-            <div className="od-legacy">
-              <div className="od-quote-head">
-                <p className="sa-muted">{cerigaTranslate('interface.text_1f5c14216fb866c8')} {marginPercent}% {resolved.planName} {cerigaTranslate('interface.text_34e39f662ff56641')}</p>
-                {quoteTiers.length > 0 && !pricingLocked ? <button type="button" className="sa-link-button" onClick={useAllCalculated}>{cerigaTranslate('interface.text_3e4323a63fc4a9df')}</button> : null}
-              </div>
-              {quantityLines.length > 0 ? (
-                <div className="od-qty-box">
-                  <span className="sa-eyebrow">{cerigaTranslate('interface.text_92291e8eb6925ffd')}</span>
-                  <ul>{quantityLines.map((line) => <li key={line}>{line}</li>)}</ul>
-                </div>
-              ) : null}
-
-              <ManufacturerQuotationTerms orderId={order.id} />
-              {canPrepareQuote && <FreightReview orderId={order.id} onReady={setShippingReady} />}
-              {!canPrepareQuote && <details className="od-shipping-audit"><summary>{cerigaTranslate('interface.text_d8fd290490b326d9')}</summary><FreightReview orderId={order.id} /></details>}
-              {!pricingLocked && <FreightTotalPreview orderId={order.id} prices={() => parseTierFinals()?.map((r) => ({ id: r.id, cents: r.cents, ...r.charges })) || null} />}
-              {canPrepareQuote && <p className="sa-footnote">{cerigaTranslate('interface.text_9e1847bd1d397ccb')}</p>}
-
-              {quoteTiers.length > 0 ? (
-                <div className="od-tiers">
-                  {quoteTiers.map((tier) => {
-                    const edited = Number(finalByTier[tier.id]);
-                    const editedCents = Number.isFinite(edited) && edited > 0 ? Math.round(edited * 100) : null;
-                    const changed = tier.calculatedPriceCents != null && editedCents != null && editedCents !== tier.calculatedPriceCents;
-                    return (
-                      <div key={tier.id} className="od-tier">
-                        <div className="od-tier-head">
-                          <div>
-                            <strong>{cerigaTranslateLabel(tier.label)}</strong>
-                            <span>{tier.kind === 'sample' ? cerigaTranslate('interface.text_1405635fe7ab913d') : cerigaTranslate('interface.text_a23e5cc9e908115f')}{tier.totalUnits > 0 ? cerigaTranslate('interface.text_cd5d90c4d566a384', { value0: tier.totalUnits }) : ''}</span>
-                          </div>
-                          <span className="sa-pill">{tier.kind === 'sample' ? t('adminOrderDetail.kindSample') : t('adminOrderDetail.kindBulk')}</span>
-                        </div>
-                        <div className="od-tier-grid">
-                          <div>
-                            <span className="od-fact-label">{cerigaTranslate('interface.text_0de5a45c89895e77')}</span>
-                            <strong>{displayMoney(tier.manufacturerQuoteCents, tier.currency)}</strong>
-                            <small>{cerigaTranslate('interface.text_71cd5f2db91a7385')} {tier.currency ? originalMoney(tier.manufacturerQuoteCents, tier.currency) : cerigaTranslate('interface.text_7e1bb820a1eb1b10')}</small>
-                            {tier.payableCurrency && tier.payablePriceCents != null && <small>{cerigaTranslate('interface.text_d8e76aca7a91f729')} {originalMoney(tier.payablePriceCents, tier.payableCurrency)} {cerigaTranslate('interface.text_f832bb4f4783ada1')}</small>}
-                          </div>
-                          <div>
-                            <span className="od-fact-label">{cerigaTranslate('interface.text_f1c6550050537f04')}</span>
-                            <strong>{tier.calculatedPriceCents != null ? displayMoney(tier.calculatedPriceCents, tier.currency) : '—'}</strong>
-                          </div>
-                          <div className="od-tier-final">
-                            <Label htmlFor={`final-${tier.id}`} className="od-fact-label">
-                              {pricingLocked ? (tier.finalPriceCents != null ? cerigaTranslate('interface.text_6d3e027aaa96943f') : cerigaTranslate('interface.text_b6516040373a79b8')) : cerigaTranslate('interface.text_fcb8f31a271bca1d')} ({tier.currency ?? cerigaTranslate('interface.text_42e19750d12233c0')})
-                            </Label>
-                            <Input
-                              id={`final-${tier.id}`}
-                              value={pricingLocked && tier.finalPriceCents != null ? (tier.finalPriceCents / 100).toFixed(2) : finalByTier[tier.id] ?? ''}
-                              onChange={(e) => setFinalByTier((prev) => ({ ...prev, [tier.id]: e.target.value }))}
-                              disabled={pricingLocked || savingPricing}
-                              className="sa-input od-money-input"
-                              placeholder="0.00"
-                              inputMode="decimal"
-                            />
-                          </div>
-                        </div>
-                        {changed && !pricingLocked ? <p className="od-note od-note-wait">{cerigaTranslate('interface.text_a2889aff5f141b3d')}</p> : null}
-                        {!pricingLocked && (
-                          <div className="freight-fields od-charges">
-                            {Object.entries({ feesCents: 'Shipping service fee', taxCents: 'Taxes', dutiesCents: 'Known duties', otherCents: 'Other known charges' }).map(([k, label]) => (
-                              <label key={k}>{cerigaTranslateLabel(label)} ({tier.currency})<input type="number" min="0" step="0.01" value={charges[tier.id]?.[k] || ''} placeholder="0.00" onChange={(e) => setCharges((previous) => ({ ...previous, [tier.id]: { ...previous[tier.id], [k]: e.target.value } }))} /></label>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-
-                  {!pricingLocked && order.factoryQuoteStatus === 'quoted' && <RejectQuotation orderId={order.id} onRejected={(action) => { toast.success(cerigaTranslateLabel(action === 'revise' ? 'Revised quotation requested from manufacturer' : 'Quotation rejected — choose another manufacturer')); if (action === 'reassign') navigate('/superadmin/assignment'); }} />}
-                  {!pricingLocked ? (
-                    <div className="od-button-row">
-                      <button type="button" className="sa-btn sa-btn-primary" disabled={savingPricing || !shippingReady} onClick={submitToBrand}>
-                        <Send aria-hidden />
-                        {savingPricing ? cerigaTranslate('authentication.sending') : expiredOffer ? cerigaTranslate('interface.text_e350dac7311bbc08') : canReview ? cerigaTranslate('interface.text_250a02e057466a3b') : cerigaTranslate('interface.text_7af81e30fee5aee2')}
-                      </button>
-                      {canReview ? <Link className="sa-btn sa-btn-outline" to={`/superadmin/assignment?view=pricing&order=${encodeURIComponent(order.id)}`}>{cerigaTranslate('interface.text_f6f3fa20b88d121a')}</Link> : null}
-                      <p className="od-draft-note">{cerigaTranslate('interface.text_85724c38ef350cf1')}</p>
-                    </div>
-                  ) : null}
-                </div>
-              ) : (
-                <div className="sa-empty od-empty-quote">
-                  <strong>{awaitingQuote ? cerigaTranslate('interface.text_290d42a4f3d0fe0a', { value0: order.manufacturerName }) : cerigaTranslate('interface.text_3cb401c0f3c81e8e')}</strong>
-                  {!order.manufacturerName ? <Link className="sa-link-button" to={`/superadmin/assignment?order=${encodeURIComponent(order.id)}`}>{t('adminOrders.assign')} →</Link> : null}
-                </div>
-              )}
-            </div>
-          </OrderSection>
-
-          <OrderSection id="order-specifications" className="od-details-section" title={t('adminOrderDetail.orderDetails')} summary={cerigaTranslate('interface.text_709869099cf0baee')} open>
-            <AdminOrderDetailsTabs order={order} statusLabel={customStatusLabel(order.status)} techPack={<TechPackBlock order={order} />} />
-          </OrderSection>
-
-          {isSupabaseConfigured && (
-            <OrderSection id="customer-communication" title={cerigaTranslateLabel('Order communication')} summary={t('adminOrderDetail.communicationHelp')}>
-              <div className="od-legacy"><OrderCommunication key={order.id} orderId={order.id} scope="admin" /></div>
-            </OrderSection>
-          )}
-          {isSupabaseConfigured && <div className="od-legacy od-plain"><InternalWorkPanel orderId={order.id} kind="amendment" /></div>}
-          {order.routingVersion === 2 && <div className="od-legacy od-plain"><OrderRoutingHistory orderId={order.id} /></div>}
-          {!isSupabaseConfigured && <div className="od-legacy"><ProductionPulseCard order={order} /></div>}
-          {!isSupabaseConfigured && <div className="od-legacy"><ProductionQcGallery orderId={order.id} emptyHint="No factory QC photos published for this order yet." /></div>}
+        <div className="od-legacy od-freight">
+          {canPrepareQuote ? <FreightReview orderId={order.id} onReady={setShippingReady} /> : <details className="op-card od-fold"><summary>{cerigaTranslate('interface.text_d8fd290490b326d9')}</summary><FreightReview orderId={order.id} /></details>}
+          {!pricingLocked && <FreightTotalPreview orderId={order.id} prices={() => parseTierFinals()?.map((r) => ({ id: r.id, cents: r.cents, ...r.charges })) || null} />}
         </div>
 
-        <aside className="od-side">
-          <CustomerCard order={order} />
-          <ManufacturerCard order={order} />
-          <DeliveryCard order={order} />
-          {fulfilment ? (
-            <SideCard title={t('adminOrders.tracking')}>
-              <form className="od-tracking" onSubmit={async (e) => {
-                e.preventDefault();
-                if (trackingLock.current) return; trackingLock.current = true; setSavingTracking(true);
-                try { if (!onOpsChange) throw new Error('Order updates are unavailable'); await onOpsChange({ tracking: tracking.trim() || null }); toast.success(cerigaTranslate('interface.text_fbbee35a17c54c96')); }
-                catch (err) { toast.error(cerigaTranslateLabel(err instanceof Error ? err.message : 'Tracking could not be saved')); }
-                finally { trackingLock.current = false; setSavingTracking(false); }
-              }}>
-                <Input value={tracking} onChange={(e) => setTracking(e.target.value)} className="sa-input od-mono" aria-label={cerigaTranslate('interface.text_655d949d53580045')} placeholder={cerigaTranslate('interface.text_655d949d53580045')} />
-                <button type="submit" className="sa-btn sa-btn-secondary" disabled={savingTracking}><Truck aria-hidden />{savingTracking ? cerigaTranslate('common.saving') : cerigaTranslate('interface.text_84991bae1c6db15b')}</button>
-              </form>
-            </SideCard>
-          ) : null}
-          <OrderRecordCard order={order} marginPercent={marginPercent} />
-        </aside>
-      </div>
+        {!pricingLocked && quoteTiers.length > 0 && <>
+          {order.factoryQuoteStatus === 'quoted' && <div className="od-legacy od-reject"><RejectQuotation orderId={order.id} onRejected={(action) => { toast.success(cerigaTranslateLabel(action === 'revise' ? 'Revised quotation requested from manufacturer' : 'Quotation rejected — choose another manufacturer')); header.onRetry(); if (action === 'reassign') navigate(assignHref(order.id)); }} /></div>}
+          <div className="op-bar"><span>{shippingReady ? cerigaTranslate('interface.text_85724c38ef350cf1') : t('workflow.missingShipping')}</span>
+            {canReview && <Link className="ob-button" to={QUOTES_TO_REVIEW}>{cerigaTranslate('interface.text_f6f3fa20b88d121a')}</Link>}
+            <button type="button" className="ob-button ob-dark" disabled={savingPricing || !shippingReady} onClick={submitToBrand}><Send aria-hidden />{savingPricing ? cerigaTranslate('authentication.sending') : expiredOffer ? cerigaTranslate('interface.text_e350dac7311bbc08') : canReview ? cerigaTranslate('interface.text_250a02e057466a3b') : cerigaTranslate('interface.text_7af81e30fee5aee2')}</button></div>
+        </>}
+      </div><aside>
+        <SummaryCard order={order} stage={stage} />
+        <ManufacturerCard order={order} prices />
+        {isSupabaseConfigured && <div className="od-legacy od-terms"><ManufacturerQuotationTerms orderId={order.id} /></div>}
+      </aside></div>
+
+      {tab === 'production' && <div className="op-columns"><div>
+        {!fulfilment ? <Card title={o('productionClosed')} text={t('adminOrderDetail.productionClosedText')} />
+          : isSupabaseConfigured ? <>{stage.group === 'approval' && <InternalOrderTask order={order} stage={stage} shippingReady={shippingReady} onOpen={header.onOpen} />}<ProductionUpdates orderId={order.id} /></>
+            : <div className="od-legacy"><ProductionPulseCard order={order} onOpsChange={header.onRetry} /></div>}
+      </div><aside>{side}</aside></div>}
+
+      {tab === 'qc' && <div className="op-columns"><div>
+        {!fulfilment ? <Card title={o('qcClosed')} text={t('adminOrderDetail.qcClosedText')} />
+          : <div className="op-card od-legacy">{isSupabaseConfigured ? <OrderQualityControl orderId={order.id} view="quality" /> : <ProductionQcGallery orderId={order.id} emptyHint="No factory QC photos published for this order yet." />}</div>}
+      </div><aside>{side}</aside></div>}
+
+      {tab === 'shipping' && <div className="op-columns"><div>
+        {!fulfilment || !isSupabaseConfigured ? <Card title={o('shippingClosed')} text={t('adminOrderDetail.shippingClosedText')} /> : <div className="op-card od-legacy"><OrderQualityControl orderId={order.id} view="delivery" /></div>}
+      </div><aside>
+        {fulfilment && <Card title={t('adminOrders.tracking')}><form className="od-tracking" onSubmit={async (e) => {
+          e.preventDefault();
+          if (trackingLock.current) return; trackingLock.current = true; setSavingTracking(true);
+          try { if (!onOpsChange) throw new Error('Order updates are unavailable'); await onOpsChange({ tracking: tracking.trim() || null }); toast.success(cerigaTranslate('interface.text_fbbee35a17c54c96')); }
+          catch (err) { toast.error(cerigaTranslateLabel(err instanceof Error ? err.message : 'Tracking could not be saved')); }
+          finally { trackingLock.current = false; setSavingTracking(false); }
+        }}>
+          <Input value={tracking} onChange={(e) => setTracking(e.target.value)} aria-label={cerigaTranslate('interface.text_655d949d53580045')} placeholder={cerigaTranslate('interface.text_655d949d53580045')} />
+          <button type="submit" className="ob-button" disabled={savingTracking}><Truck aria-hidden />{savingTracking ? cerigaTranslate('common.saving') : cerigaTranslate('interface.text_84991bae1c6db15b')}</button>
+        </form></Card>}
+        <SummaryCard order={order} stage={stage} />
+        <DeliveryCard order={order} />
+      </aside></div>}
+
+      {tab === 'messages' && isSupabaseConfigured && <div className="op-columns"><div>
+        <div className="od-legacy od-messages"><OrderCommunication orderId={order.id} scope="admin" /></div>
+        <div className="od-legacy"><InternalWorkPanel orderId={order.id} kind="amendment" /></div>
+      </div><aside><CustomerCard order={order} /><ManufacturerCard order={order} /></aside></div>}
+
+      {tab === 'files' && <OrderFilesTab order={order} files={files} techPack={<TechPackBlock order={order} />} />}
     </div>
   );
 }

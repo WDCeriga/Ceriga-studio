@@ -7,11 +7,12 @@ type Specification=Record<string,unknown>;
 const object=(value:unknown):Specification=>value&&typeof value==='object'&&!Array.isArray(value)?value as Specification:{};
 const present=(value:unknown)=>value!==undefined&&value!==null&&value!==''&&(!(typeof value==='object')||Object.keys(value).length>0);
 const title=(key:string)=>key.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[-_]/g,' ').replace(/^./,v=>v.toUpperCase());
-const hidden=new Set(['schemaVersion','artworkFingerprint','supportingFiles','quantity','quantityPlan','techPackVersion','id','filePosition','fileRole']);
+const hidden=new Set(['schemaVersion','builderState','imageFiles','source','projectId','artworkPieces','designTechPackReview','importedMeasurements','artworkFingerprint','supportingFiles','quantity','quantityPlan','techPackVersion','id','filePosition','fileRole']);
 const measurements=new Set(['measurements','measurementLabels','measurementUnit','displayMeasurementUnit','sizing','sizeChart','sizeGuide','tolerances']);
 const artwork=new Set(['decoration','printing','embroidery','artwork','artworkRevision','requiredCapabilities','labels','labelType','labelColor','packaging','packagingType','packagingColor','printZone']);
 const aliases:Record<string,string>={fabricType:'Fabric',color:'Colour code',colorName:'Pantone',colourCode:'Colour code',colours:'Colourways',neckType:'Neckline',sleeveType:'Sleeve style',fadingType:'Fading',stitchingType:'Stitching',neckTrimColor:'Neck trim colour',sleeveTrimColor:'Sleeve trim colour',cuffTrimColor:'Cuff trim colour',pocketTrimColor:'Pocket trim colour',stitchingColor:'Thread colour',garmentAssets:'Selected garment parts',garmentTransforms:'Garment part placement',detailPositions:'Annotation positions',referenceUploadNotes:'Reference file notes'};
 const notesByTab:Record<string,string[]>={measurements:['measurements'],materials:['fabric','neck','sleeves','hem','pockets','fading','stitching'],artwork:['labels','packaging'],files:['referenceUploadNotes']};
+export const optionName=(id:string)=>catalog.find(item=>item.id===id)?.name??id;
 const catalog=[...options.fitOptions,...options.fadingOptions,...options.stitchingOptions,...options.sleeveTypeOptions,...options.sleeveLengthOptions,...options.hemOptions,...options.cuffOptions,...options.pocketOptions,...options.zipOptions,...options.printMethodOptions,...Object.values(options.neckOptions).flat(),...FABRIC_OPTIONS_FALLBACK];
 
 /** Displays the approved immutable snapshot, including extension fields, without flattening objects into JSON. */

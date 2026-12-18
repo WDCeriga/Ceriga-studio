@@ -1,15 +1,16 @@
+import { ORDERS_TO_ASSIGN, QUALITY_ORDERS } from '../../lib/ordersLinks';
 import { activeLocale as cerigaLocale, translateInterface as t, translateInterfaceLabel as tLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import { sumConvertedMinor, formatAccountTotal, useCurrency } from '../../lib/accountCurrency';
 import { formatMoney } from '../../lib/currency';
-import { builderSteps } from '../../data/builderSteps';
 import type { Report } from '../PortalReport';
 import './superadmin-statistics.css';
 
 /** Superadmin Statistics (Figma "Superadmin · Refined" → Statistics-Overview/Builder/Users/Operations/Financial). */
 export type ConnectedReport = Report & { operations?: { active: number; assignment: number; production: number; quoteReview: number; qcPending: number; delayed: number; dispatch: number; qcChangesRequired?: number }; pendingRequests?: number };
+type Bucket = 'not_due' | 'overdue_1_30' | 'overdue_31_plus' | 'no_due_date';
 type Money = { currency: 'EUR' | 'USD' | 'GBP'; cents: number; count: number };
 export type RefinedReport = {
   days: number; generatedAt: string;
@@ -19,7 +20,15 @@ export type RefinedReport = {
     stops: { step: number; drafts: number; median_days_idle: number | null }[];
     garments: { garment: string; users: number; designs: number; completed: number }[];
   };
-  financial: { payments: (Money & { kind: string })[]; balances: (Money & { bucket: 'recent' | 'aged_31_60' | 'aged_61_plus' })[]; payoutsReceived: Money[]; payoutsPending: Money[] };
+  financial: {
+    /** kind: deposit (first payment below the price), final_balance (a later payment) or paid_in_full. */
+    payments: (Money & { kind: string })[];
+    /** bucket: from the balance-due date a super admin sets on the order. */
+    balances: (Money & { bucket: Bucket })[];
+    payoutsReceived: Money[]; payoutsPending: Money[];
+    /** Refunds and chargebacks recorded on orders. */
+    adjustments?: (Money & { kind: 'refund' | 'chargeback' })[];
+  };
   /** Tracked builder sessions (admin_statistics_sessions); absent or empty until customers use the builder with tracking on. */
   sessions?: SessionReport;
 };
@@ -41,7 +50,16 @@ type Props = {
 
 const num = (n: number) => n.toLocaleString(cerigaLocale());
 const pct = (part: number, whole: number) => whole > 0 ? Math.round((part / whole) * 100) : 0;
-export const stepTitle = (step: number) => { const found = builderSteps.find(s => s.id === step); return found ? tLabel(found.title) : t('adminStatistics.stepNumber', { step }); };
+/** Builder steps as the current builder's sections. The old builder's construction steps (3–8) share one section. */
+export const stepSection = (step: number) => step === 1 ? 'fit' : step === 2 ? 'fabrics' : step >= 3 && step <= 8 ? 'construction' : step === 9 ? 'artwork' : step === 10 ? 'labels' : step === 11 ? 'packaging' : step === 12 ? 'order' : step === 13 ? 'review' : '';
+export const stepTitle = (step: number) => { const section = stepSection(step); return section ? t('adminStatistics.section_' + section) : t('adminStatistics.stepNumber', { step }); };
+/** Session ends added up by builder section, largest first. */
+const endsBySection = (ends: SessionReport['ends']) => Object.values(ends.reduce<Record<string, { step: number; sessions: number; median_active: number | null }>>((acc, r) => {
+  const key = stepSection(r.step) || 'step' + r.step, row = acc[key];
+  if (!row) acc[key] = { ...r };
+  else { if (r.sessions > row.sessions) row.median_active = r.median_active; row.sessions += r.sessions; }
+  return acc;
+}, {})).sort((a, b) => b.sessions - a.sessions);
 export const garmentName = (garment: string) => { const key = 'adminStatistics.garment_' + garment; const value = t(key); return value === key ? garment : value; };
 /** "8m 42s", "1h 05m" or "318 h" for active time. */
 export const secondsLabel = (total: number | null | undefined) => {
@@ -72,7 +90,7 @@ function Rows({ rows, empty }: { rows: [ReactNode, ReactNode][]; empty?: string 
 function TrackedOverview({ refined, s }: { refined: RefinedReport; s: SessionReport }) {
   const b = refined.builder, f = s.funnel;
   const steps: [string, number][] = [[t('adminStatistics.funnelOpened'), f.opened], [t('adminStatistics.funnelEdited'), f.edited], [t('adminStatistics.funnelSaved'), f.saved], [t('adminStatistics.funnelExported'), f.exported], [t('adminStatistics.funnelOrdered'), f.ordered]];
-  const left = s.ends.reduce((n, r) => n + r.sessions, 0), top = s.ends.slice(0, 3), other = s.ends.slice(3).reduce((n, r) => n + r.sessions, 0);
+  const ends = endsBySection(s.ends), left = ends.reduce((n, r) => n + r.sessions, 0), top = ends.slice(0, 3), other = ends.slice(3).reduce((n, r) => n + r.sessions, 0);
   return <>
     <div className="st-kpis">
       <Kpi label={t('adminStatistics.builderUsers')} value={num(s.users)} help={t('adminStatistics.openedHelp')} />
@@ -168,7 +186,7 @@ function Builder({ refined }: { refined: RefinedReport }) {
 }
 
 function TrackedUsers({ refined, s }: { refined: RefinedReport; s: SessionReport }) {
-  const left = s.ends.reduce((n, r) => n + r.sessions, 0);
+  const ends = endsBySection(s.ends), left = ends.reduce((n, r) => n + r.sessions, 0);
   return <>
     <div className="st-kpis">
       <Kpi label={t('adminStatistics.uniqueUsers')} value={num(s.users)} help={t('adminStatistics.openedHelp')} />
@@ -178,9 +196,9 @@ function TrackedUsers({ refined, s }: { refined: RefinedReport; s: SessionReport
     </div>
     <div className="st-split">
       <Panel title={t('adminStatistics.whereSessionsEnd')} help={t('adminStatistics.whereSessionsEndHelp', { count: left })}>
-        {s.ends.length ? <div className="st-table-wrap"><table className="st-table">
+        {ends.length ? <div className="st-table-wrap"><table className="st-table">
           <thead><tr><th scope="col">{t('adminStatistics.lastStep')}</th><th scope="col">{t('adminStatistics.sessions')}</th><th scope="col">{t('adminStatistics.share')}</th><th scope="col">{t('adminStatistics.medianActive')}</th></tr></thead>
-          <tbody>{s.ends.map(r => <tr key={r.step}><th scope="row">{stepTitle(r.step)}</th><td>{num(r.sessions)}</td><td>{pct(r.sessions, left)}%</td><td>{secondsLabel(r.median_active)}</td></tr>)}</tbody>
+          <tbody>{ends.map(r => <tr key={r.step}><th scope="row">{stepTitle(r.step)}</th><td>{num(r.sessions)}</td><td>{pct(r.sessions, left)}%</td><td>{secondsLabel(r.median_active)}</td></tr>)}</tbody>
         </table></div> : <p className="st-empty">{t('adminStatistics.noUnsavedSessions')}</p>}
         <p className="st-foot">{t('adminStatistics.whereSessionsEndNote')}</p>
       </Panel>
@@ -227,12 +245,12 @@ function UsersTotals({ refined }: { refined: RefinedReport }) {
 function Operations({ report }: { report: ConnectedReport }) {
   const ops = report.operations, samples = report.quoteDeadlineSamples, onTime = pct(report.quotesOnTime, samples);
   const rows: [string, number | undefined, string][] = [
-    [t('adminStatistics.awaitingAssignment'), ops?.assignment ?? report.awaitingAssignment, '/superadmin/assignment'],
+    [t('adminStatistics.awaitingAssignment'), ops?.assignment ?? report.awaitingAssignment, ORDERS_TO_ASSIGN],
     [t('adminStatistics.inProduction'), ops?.production ?? report.production, '/superadmin/orders?status=processing'],
-    [t('adminStatistics.qcAwaiting'), ops?.qcPending ?? report.pendingQc, '/superadmin/assignment?view=quality'],
-    [t('adminStatistics.qcChanges'), ops?.qcChangesRequired ?? report.changesRequired, '/superadmin/assignment?view=quality'],
+    [t('adminStatistics.qcAwaiting'), ops?.qcPending ?? report.pendingQc, QUALITY_ORDERS],
+    [t('adminStatistics.qcChanges'), ops?.qcChangesRequired ?? report.changesRequired, QUALITY_ORDERS],
     [t('adminStatistics.quotesToReview'), ops?.quoteReview, '/superadmin/orders?status=pending_review'],
-    [t('adminStatistics.customerRequests'), report.pendingRequests, '/superadmin/customer-requests'],
+    [t('adminStatistics.customerRequests'), report.pendingRequests, '/superadmin/orders/communication'],
   ];
   return <>
     <div className="st-split">
@@ -258,35 +276,40 @@ function Operations({ report }: { report: ConnectedReport }) {
 }
 
 function Financial({ refined }: { refined: RefinedReport }) {
-  const fin = refined.financial;
-  const kindLabel = (kind: string) => kind === 'sample' ? t('adminStatistics.kind_sample') : kind === 'other' ? t('adminStatistics.kind_other') : t('adminStatistics.kind_production');
-  const byKind = Object.entries(fin.payments.reduce<Record<string, Money[]>>((acc, p) => { const k = kind(p.kind); (acc[k] ||= []).push(p); return acc; }, {}));
-  function kind(k: string) { return k === 'sample' || k === 'other' ? k : 'production'; }
-  const byCurrency = Object.values(fin.payments.reduce<Record<string, Money>>((acc, p) => { const row = acc[p.currency] ||= { currency: p.currency, cents: 0, count: 0 }; row.cents += Number(p.cents); row.count += Number(p.count); return acc; }, {}));
-  const buckets: ['recent' | 'aged_31_60' | 'aged_61_plus', string][] = [['recent', t('adminStatistics.bucket_recent')], ['aged_31_60', t('adminStatistics.bucket_31_60')], ['aged_61_plus', t('adminStatistics.bucket_61_plus')]];
+  const fin = refined.financial, adjustments = fin.adjustments ?? [];
   const money = (rows: Money[]) => formatAccountTotal(sumConvertedMinor(rows.map(r => ({ cents: Number(r.cents), currency: r.currency }))));
+  const count = (rows: Money[]) => rows.reduce((n, r) => n + Number(r.count), 0);
+  const kinds: [string, string][] = [['deposit', t('adminStatistics.pay_deposit')], ['final_balance', t('adminStatistics.pay_final_balance')], ['paid_in_full', t('adminStatistics.pay_paid_in_full')]];
+  const buckets: [Bucket, string][] = [['not_due', t('adminStatistics.bucket_not_due')], ['overdue_1_30', t('adminStatistics.bucket_overdue_1_30')], ['overdue_31_plus', t('adminStatistics.bucket_overdue_31_plus')]];
+  if (fin.balances.some(b => b.bucket === 'no_due_date')) buckets.push(['no_due_date', t('adminStatistics.bucket_no_due_date')]);
+  const byCurrency = Object.values(fin.payments.reduce<Record<string, Money & { refunded: number }>>((acc, p) => { const row = acc[p.currency] ||= { currency: p.currency, cents: 0, count: 0, refunded: 0 }; row.cents += Number(p.cents); row.count += Number(p.count); return acc; }, {}));
+  for (const a of adjustments) { const row = byCurrency.find(r => r.currency === a.currency); if (row) row.refunded += Number(a.cents); else byCurrency.push({ currency: a.currency, cents: 0, count: 0, refunded: Number(a.cents) }); }
+  // Net collections: verified receipts less refunds and chargebacks, converted to the display currency.
+  const net = formatAccountTotal(sumConvertedMinor([...fin.payments.map(r => ({ cents: Number(r.cents), currency: r.currency })), ...adjustments.map(r => ({ cents: -Number(r.cents), currency: r.currency }))]));
+  const overdue = fin.balances.filter(b => b.bucket === 'overdue_1_30' || b.bucket === 'overdue_31_plus');
   return <>
     <div className="st-kpis">
-      <Kpi label={t('adminStatistics.customerPayments')} value={money(fin.payments)} help={t('adminStatistics.customerPaymentsHelp')} />
-      <Kpi label={t('adminStatistics.balancesDue')} value={money(fin.balances)} help={t('adminStatistics.balancesDueHelp')} />
+      <Kpi label={t('adminStatistics.customerPayments')} value={money(fin.payments)} help={t('adminStatistics.customerPaymentsCount', { count: count(fin.payments) })} />
+      <Kpi label={t('adminStatistics.netCollections')} value={net} help={t('adminStatistics.netCollectionsHelp')} />
+      <Kpi label={t('adminStatistics.balancesDue')} value={money(fin.balances)} help={overdue.length ? t('adminStatistics.overdueHelp', { value: money(overdue) }) : t('adminStatistics.balancesDueHelp')} />
       <Kpi label={t('adminStatistics.payoutsReceived')} value={money(fin.payoutsReceived)} help={t('adminStatistics.payoutsReceivedHelp')} />
-      <Kpi label={t('adminStatistics.payoutsPending')} value={money(fin.payoutsPending)} help={t('adminStatistics.payoutsPendingHelp')} />
     </div>
     <div className="st-split st-split-even">
       <Panel title={t('adminStatistics.collections')} help={t('adminStatistics.collectionsHelp')}>
-        <Rows empty={t('adminStatistics.noPayments')} rows={byKind.map(([k, rows]) => [kindLabel(k), money(rows)] as [ReactNode, ReactNode])} />
+        <Rows empty={t('adminStatistics.noPayments')} rows={fin.payments.length ? kinds.map(([k, label]) => [label, money(fin.payments.filter(p => p.kind === k))] as [ReactNode, ReactNode]) : []} />
       </Panel>
       <Panel title={t('adminStatistics.outstanding')} help={t('adminStatistics.outstandingHelp')}>
         <Rows empty={t('adminStatistics.noBalances')} rows={fin.balances.length ? buckets.map(([k, label]) => [label, money(fin.balances.filter(b => b.bucket === k))] as [ReactNode, ReactNode]) : []} />
       </Panel>
       <Panel title={t('adminStatistics.receiptsByCurrency')}>
         {byCurrency.length ? <div className="st-table-wrap"><table className="st-table">
-          <thead><tr><th scope="col">{t('adminStatistics.currency')}</th><th scope="col">{t('adminStatistics.payments')}</th><th scope="col">{t('adminStatistics.grossReceipts')}</th></tr></thead>
-          <tbody>{byCurrency.map(r => <tr key={r.currency}><th scope="row">{r.currency}</th><td>{num(r.count)}</td><td>{formatMoney(r.cents, r.currency)}</td></tr>)}</tbody>
+          <thead><tr><th scope="col">{t('adminStatistics.currency')}</th><th scope="col">{t('adminStatistics.payments')}</th><th scope="col">{t('adminStatistics.grossReceipts')}</th><th scope="col">{t('adminStatistics.netReceipts')}</th></tr></thead>
+          <tbody>{byCurrency.map(r => <tr key={r.currency}><th scope="row">{r.currency}</th><td>{num(r.count)}</td><td>{formatMoney(r.cents, r.currency)}</td><td>{formatMoney(r.cents - r.refunded, r.currency)}</td></tr>)}</tbody>
         </table></div> : <p className="st-empty">{t('adminStatistics.noPayments')}</p>}
       </Panel>
       <Panel title={t('adminStatistics.adjustments')}>
-        <Rows rows={[[t('adminStatistics.refunds'), t('adminStatistics.notRecorded')], [t('adminStatistics.payoutsPending'), money(fin.payoutsPending)]]} />
+        <Rows rows={[[t('adminStatistics.refunds'), adjustments.length ? money(adjustments) : t('adminStatistics.noneRecorded')], [t('adminStatistics.payoutsPending'), money(fin.payoutsPending)]]} />
+        <p className="st-foot">{t('adminStatistics.adjustmentsNote')}</p>
       </Panel>
     </div>
     <p className="st-note">{t('adminStatistics.financialNote')}</p>

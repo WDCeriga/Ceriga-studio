@@ -22,11 +22,8 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { path: '/superadmin', key: 'adminShell.dashboard', end: true },
       { path: '/superadmin/orders', key: 'adminShell.orders' },
-      { path: '/superadmin/assignment', key: 'adminShell.productionReview' },
       { path: '/superadmin/orders/communication', key: 'adminShell.customerRequests' },
       { path: '/superadmin/manufacturers', key: 'adminShell.manufacturers' },
-      { path: '/superadmin/time-off', key: 'adminShell.productionCalendar' },
-      { path: '/superadmin/shipping-onboard', key: 'adminShell.shipping' },
     ],
   },
   {
@@ -54,8 +51,6 @@ const NAV_GROUPS: NavGroup[] = [
 function isActivePath(pathname: string, item: NavItem): boolean {
   const path = pathname.replace(/\/$/, '') || '/';
   if (item.end) return path === item.path;
-  // Production review also owns the quality-control report routes.
-  if (item.path === '/superadmin/assignment' && path.startsWith('/superadmin/quality-control')) return true;
   // Customer requests lives under /orders but is its own section.
   if (item.path === '/superadmin/orders' && path.startsWith('/superadmin/orders/communication')) return false;
   return path === item.path || path.startsWith(item.path + '/');

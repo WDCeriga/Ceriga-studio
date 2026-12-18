@@ -4,6 +4,7 @@ import { Download, LayoutGrid, List, Send, X } from 'lucide-react';
 import { displayMoney, useCurrency } from '../../../lib/accountCurrency';
 import { isCurrency } from '../../../lib/currency';
 import { DUE_GROUPS, isActive, orderHref, ordersCsv, orderType, productionStep, STAGES, whereKey, type BoardOrder, type BoardView, type Owner, type Stage } from '../../../lib/ordersBoard';
+import { assignHref } from '../../../lib/ordersLinks';
 import { ago, dueText, FilterSelect, HealthPill, joined, OrderTitle, OwnerPill, Segments, shortDate, StageChip, StarButton, useBoardText } from './parts';
 import { OrdersTable, type Column, type TableGroup } from './OrdersTable';
 import { OrderCards } from './OrderCards';
@@ -48,7 +49,7 @@ export function AllOrders({ workspace, orders, view, locked = false }: { workspa
       return <span className="ob-step">{joined(whereText(order), step && b('stepOf', { step }))}<span className="ob-bar" aria-hidden><i style={{ width: (step ?? 0) * 25 + '%' }} /></span></span>;
     } },
     action: { key: 'action', label: b('col_action'), hideLabel: true, cell: order => <span className="ob-actions">
-      {quotes && order.where === 'revision' && order.reason && <Link className="ob-button" to={'/manufacturer/quotations/' + order.id + '?section=requests'} onClick={() => visit(order.id)}>{b('seeFeedback')}</Link>}
+      {quotes && order.where === 'revision' && order.reason && <Link className="ob-button" to={'/manufacturer/orders/' + order.id + '?tab=messages'} onClick={() => visit(order.id)}>{b('seeFeedback')}</Link>}
       <Link className={'ob-button' + (order.task ? ' ob-dark' : '')} to={order.href} onClick={() => visit(order.id)}>{b('action_' + order.action)}</Link></span> },
     more: { key: 'menu', label: b('moreActions'), hideLabel: true, cell: order => <span className="ob-actions"><StarButton order={order} onStar={star} />{menu(order)}</span> },
   };
@@ -94,7 +95,7 @@ export function AllOrders({ workspace, orders, view, locked = false }: { workspa
       : <OrdersTable caption={b('allOrders')} columns={layout.map(key => column[key])} groups={groups} selection={admin ? { selected, toggle } : undefined}
         footer={admin ? <><span>{b('activeTotal', { count: orders.filter(isActive).length })}</span><span>{b('bulkHint')}</span></> : quotes ? <span>{b('quotesFooter')}</span> : undefined} />}
     {chosen.length > 0 && <div className="ob-bulk" role="region" aria-label={b('bulkActions')}><strong>{b('selected', { count: chosen.length })}</strong>
-      {chosen.length === 1 && chosen[0].group === 'quote' && chosen[0].kind !== 'tech-pack' && <Link className="ob-button" to={'/superadmin/assignment?order=' + chosen[0].id}>{b('action_reassign')}</Link>}
+      {chosen.length === 1 && chosen[0].group === 'quote' && chosen[0].kind !== 'tech-pack' && <Link className="ob-button" to={assignHref(chosen[0].id)}>{b('action_reassign')}</Link>}
       <button type="button" className="ob-button" disabled={!reachable.length} title={reachable.length ? undefined : b('nudgeNobody')} onClick={() => nudge(reachable)}><Send aria-hidden />{b('nudge')}</button>
       <button type="button" className="ob-button" onClick={exportCsv}><Download aria-hidden />{b('export')}</button>
       <button type="button" className="ob-icon-button" aria-label={b('clearSelection')} onClick={() => setSelected(new Set())}><X aria-hidden /></button></div>}

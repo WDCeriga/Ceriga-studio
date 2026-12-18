@@ -1,3 +1,4 @@
+import { ORDERS_TO_ASSIGN, QUALITY_ORDERS, QUOTES_TO_REVIEW } from '../../lib/ordersLinks';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useState } from 'react';
@@ -68,9 +69,9 @@ export function SuperAdminDashboardView({ data, loading, error, days, search, st
 
   const kpis = [
     { key: 'active', labelKey: 'adminDashboard.kpiActive', noteKey: 'adminDashboard.kpiActiveNote', value: counts?.active, to: '/superadmin/orders' },
-    { key: 'assignment', labelKey: 'adminDashboard.kpiAssignment', noteKey: 'adminDashboard.kpiAssignmentNote', value: counts?.assignment, to: '/superadmin/assignment' },
-    { key: 'quotes', labelKey: 'adminDashboard.kpiQuotes', noteKey: 'adminDashboard.kpiPendingNote', value: counts?.quoteReview, to: '/superadmin/assignment?view=pricing' },
-    { key: 'qc', labelKey: 'adminDashboard.kpiQc', noteKey: 'adminDashboard.kpiPendingNote', value: counts?.qcPending, to: '/superadmin/assignment?view=quality' },
+    { key: 'assignment', labelKey: 'adminDashboard.kpiAssignment', noteKey: 'adminDashboard.kpiAssignmentNote', value: counts?.assignment, to: ORDERS_TO_ASSIGN },
+    { key: 'quotes', labelKey: 'adminDashboard.kpiQuotes', noteKey: 'adminDashboard.kpiPendingNote', value: counts?.quoteReview, to: QUOTES_TO_REVIEW },
+    { key: 'qc', labelKey: 'adminDashboard.kpiQc', noteKey: 'adminDashboard.kpiPendingNote', value: counts?.qcPending, to: QUALITY_ORDERS },
   ];
 
   const tasks = data?.tasks ?? [];
@@ -128,8 +129,8 @@ export function SuperAdminDashboardView({ data, loading, error, days, search, st
                 {cerigaTranslate('adminDashboard.needsAttention')}
                 {counts.attention > 0 && <span className="sa-count">{counts.attention}</span>}
               </h2>
-              <Link to="/superadmin/assignment" className="sa-panel-link">
-                {cerigaTranslate('adminShell.productionReview')} <span aria-hidden="true">→</span>
+              <Link to="/superadmin/orders?view=needs" className="sa-panel-link">
+                {cerigaTranslate('adminShell.orders')} <span aria-hidden="true">→</span>
               </Link>
             </div>
             {tasks.length ? (

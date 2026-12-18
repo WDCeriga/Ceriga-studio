@@ -15,7 +15,7 @@ const stageText = (v: string) => text('stage_' + v),
   typeText = (v: string) => text('type_' + v),
   periodText = (v: number) => text('period' + v),
   delayText = (v: string) => text('delay_' + v),
-  productionLink = (v: string) => '/manufacturer/fulfilment/' + v + '?step=quality';
+  productionLink = (v: string) => '/manufacturer/orders/' + v + '?tab=qc';
 const countText = (key: string, count: number) => t('factoryStatistics.' + key as TranslationKey, {
   count
 });

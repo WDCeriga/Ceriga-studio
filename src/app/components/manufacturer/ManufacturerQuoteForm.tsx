@@ -16,14 +16,19 @@ import type { UserOrder } from '../../data/userOrders';
 import { customerQuoteOptions } from '../../data/customerQuoteOptions';
 import type { ManufacturerQuoteTierRow } from '../../lib/ordersDb';
 import { rejectOrderQuotation, respondToComparison, submitManufacturerQuote } from '../../lib/manufacturerQuote';
+import { OrderQuoteSheet } from './order/OrderQuoteSheet';
 import { amountToCents,isCurrency,formatMoney, type Currency } from '../../lib/currency';
 
 type Draft = { id: string; kind: 'sample' | 'bulk'; label: string; quantity: number; unitPrice: string; days: string };
-export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,comparison=false,appearance='dark',formId,phase='build',onReview,onEdit,onPreview,onBusy,initialTerms,today,onDraftRestored }: {
-  comparison?:boolean;appearance?:'light'|'dark'|'figma';order:UserOrder;onSubmitted:(tiers:ManufacturerQuoteTierRow[])=>void;onRejected:(reason:string)=>void;onSkip?:()=>void;
+export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,comparison=false,appearance='dark',formId,phase='build',onReview,onEdit,onPreview,onBusy,initialTerms,today,onDraftRestored,capacity }: {
+  comparison?:boolean;appearance?:'light'|'dark'|'figma'|'order';order:UserOrder;onSubmitted:(tiers:ManufacturerQuoteTierRow[])=>void;onRejected:(reason:string)=>void;onSkip?:()=>void;
   formId?:string;phase?:'build'|'review';onReview?:()=>void;onEdit?:()=>void;onPreview?:(preview:FactoryQuotePreview)=>void;onBusy?:(busy:boolean)=>void;initialTerms?:FactoryQuoteTerms;today?:string;onDraftRestored?:(complete:boolean)=>void;
+  /** Spare units this month, shown beside the quantities on the order page. */
+  capacity?:(wanted:number)=>{left:number;booked:number;fits:boolean}|null;
 }) {
   const {t}=useCerigaTranslation();
+  // These two send the validity date, the notes and what the price covers with the quotation.
+  const withTerms=appearance==='figma'||appearance==='order';
 
   const {currency: preferredCurrency,ready: currencyReady,error: currencyError,saving: currencySaving} = useManufacturerPricing();
   const [draftCurrency,setDraftCurrency] = useState<Currency | null>(() => order.manufacturerQuote?.length ? order.manufacturerQuote[0].currency || null : null);
@@ -78,9 +83,11 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
   const canQuote = ['submitted', 'awaiting_payment'].includes(order.status) && ['new', 'reviewing', 'clarifying', 'quoted'].includes(order.factoryStatus || 'new');
   const [expected,setExpected]=useState(()=>({at:order.quotedAt??null,status:order.factoryStatus??'new'}));
   const [stale,setStale]=useState(false),[draftFeedback,setDraftFeedback]=useState('');
+  const [includes,setIncludes]=useState<string[]>(initialTerms?.includes??[]);
+  const [savedAt,setSavedAt]=useState<string|null>(null);
   const dirtyDraft=useRef(false),draftRevision=useRef(0),draftLock=useRef(false);
   const unsavedDraft=useRef(false);
-  useEffect(()=>{if(initialTerms&&!dirtyDraft.current){setComments(initialTerms.notes);setValidUntil(initialTerms.validUntil||quoteValidityDate(today));}},[initialTerms?.at]);
+  useEffect(()=>{if(initialTerms&&!dirtyDraft.current){setComments(initialTerms.notes);setIncludes(initialTerms.includes??[]);setValidUntil(initialTerms.validUntil||quoteValidityDate(today));}},[initialTerms?.at]);
   useEffect(()=>{if(!dirtyDraft.current&&!initialTerms?.validUntil)setValidUntil(quoteValidityDate(today));},[today]);
   useEffect(()=>{onPreview?.({options:rows.map(row=>({id:row.id,label:row.label,quantity:row.quantity,unitCents:amountToCents(row.unitPrice),shippingCents:amountToCents(shippingFor(row.id).priceCents),days:row.days})),currency,shippingCurrency:preferredCurrency,validUntil,notes:comments});},[rows,shipping,currency,preferredCurrency,validUntil,comments,onPreview,leadTimes]);
   useEffect(()=>{
@@ -96,7 +103,7 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
       const payload=data.payload;
       setRows(current=>current.map(row=>{const saved=payload.rows?.find((item:Draft)=>item.id===row.id);return saved?{...row,unitPrice:String(saved.unitPrice??''),days:String(saved.days??'')}:row;}));
       payload.rows?.forEach((_:Draft,index:number)=>touchedDays.current.add(index));
-      setShipping(payload.shipping??{});setDraftCurrency(isCurrency(payload.currency)?payload.currency:null);setComments(payload.comments??'');setValidUntil(payload.validUntil||quoteValidityDate(today));
+      setShipping(payload.shipping??{});setDraftCurrency(isCurrency(payload.currency)?payload.currency:null);setComments(payload.comments??'');setIncludes(Array.isArray(payload.includes)?payload.includes:[]);setSavedAt(data.updated_at??null);setValidUntil(payload.validUntil||quoteValidityDate(today));
       dirtyDraft.current=true;
       if(JSON.stringify(data.base_revision)!==JSON.stringify(expected))setStale(true);
       onDraftRestored?.(quoteDraftReady(payload,customerQuoteOptions(order),today));
@@ -107,9 +114,9 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
   const saveDraft=async()=>{
     if(draftLock.current||savingLock.current)return false;draftLock.current=true;setSaving(true);setError('');setDraftFeedback('');
     try{
-      const {data,error}=await getSupabase().rpc('factory_quote_draft',{p_order:order.id,p_action:'save',p_expected:draftRevision.current,p_base:expected,p_data:{rows,shipping,currency,comments,...(appearance==='figma'?{validUntil}:{})}});
+      const {data,error}=await getSupabase().rpc('factory_quote_draft',{p_order:order.id,p_action:'save',p_expected:draftRevision.current,p_base:expected,p_data:{rows,shipping,currency,comments,...(withTerms?{validUntil}:{}),...(appearance==='order'?{includes}:{})}});
       if(error||!data)throw new Error(error?.message??'The database did not confirm this action.');
-      draftRevision.current=data.revision;unsavedDraft.current=false;setDraftFeedback(cerigaTranslate('interface.text_be997844b2a8950f'));return true;
+      draftRevision.current=data.revision;unsavedDraft.current=false;setSavedAt(data.updated_at??new Date().toISOString());setDraftFeedback(cerigaTranslate('interface.text_be997844b2a8950f'));return true;
     }catch(cause){setError(cause instanceof Error?cause.message:'The request could not be completed.');return false;}finally{draftLock.current=false;setSaving(false);}
   };
   const adoptLatest=async(keep:boolean)=>{
@@ -124,7 +131,7 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
         const unit=quote?.unitPriceCents??(quote&&quote.totalUnits>0?quote.manufacturerQuoteCents/quote.totalUnits:undefined);
         return {...option,unitPrice:saved?.unitPrice??(unit?(unit/100).toFixed(2):''),days:saved?.days??(quote?.leadTimeDays?String(quote.leadTimeDays):'')};
       }));
-      if(!keep){setShipping(Object.fromEntries(choices.map(option=>{const terms=latest.manufacturerQuote?.find(tier=>tier.id===option.id)?.shipping;return [option.id,terms?shippingDraft(terms,preferredCurrency):{}];})));setComments('');setDraftCurrency(latest.manufacturerQuote?.[0]?.currency??null);}
+      if(!keep){setShipping(Object.fromEntries(choices.map(option=>{const terms=latest.manufacturerQuote?.find(tier=>tier.id===option.id)?.shipping;return [option.id,terms?shippingDraft(terms,preferredCurrency):{}];})));setComments('');setIncludes([]);setDraftCurrency(latest.manufacturerQuote?.[0]?.currency??null);}
       setExpected({at:latest.quotedAt??null,status:latest.factoryStatus??'new'});setStale(false);dirtyDraft.current=keep;unsavedDraft.current=keep;onEdit?.();
       window.dispatchEvent(new Event('ceriga-orders-updated'));
     }catch(cause){setError(cause instanceof Error?cause.message:'The request could not be completed.');}finally{draftLock.current=false;setSaving(false);}
@@ -136,7 +143,7 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
     if(stale){setError(cerigaTranslate('workflow.draftConflict'));return;}
     if(uncertainCurrency){setError('This historical quotation has no verified currency. Ask Ceriga to request a revised quotation.');return;}
     if(!currencyReady || currencySaving || currencyError){setError('Load and save your account currency in Settings before submitting.');return;}
-    if(appearance==='figma'&&(!/^\d{4}-\d{2}-\d{2}$/.test(validUntil)||(today&&validUntil<today))){setError(t('manufacturerQuotes.validityError'));return;}
+    if(withTerms&&(!/^\d{4}-\d{2}-\d{2}$/.test(validUntil)||(today&&validUntil<today))){setError(t('manufacturerQuotes.validityError'));return;}
     if (!rows.length) { setError('Customer quantity is missing. Ask Ceriga to complete it.'); return; }
     if (rows.some(row => !row.id?.trim()) || new Set(rows.map(row => row.id)).size !== rows.length) {
       setError('Some quantity options could not be identified. Refresh this order. If the issue persists, ask Ceriga to check the order.');
@@ -164,9 +171,9 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
     if(appearance==='figma'&&phase==='build'){onReview?.();return;}
     savingLock.current=true;setSaving(true);
     try {
-      if(appearance==='figma')await submitFactoryQuoteWorkspace(order.id,tiers,expected,comparison,{validUntil,notes:comments});
+      if(withTerms)await submitFactoryQuoteWorkspace(order.id,tiers,expected,comparison,{validUntil,notes:comments,includes});
       else await submitCheckedFactoryQuote(order.id,tiers,expected,comparison,comments);
-      dirtyDraft.current=false;draftRevision.current=0;
+      dirtyDraft.current=false;unsavedDraft.current=false;draftRevision.current=0;setSavedAt(null);
       onSubmitted(tiers); setSent(true);
       void (comparison?fetchComparisonRequests(order.id).then(rows=>rows[0]):getOrder(order.id)).then(persisted=>{
         if(persisted)setExpected({at:persisted.quotedAt??null,status:persisted.factoryStatus??'new'});
@@ -187,7 +194,18 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
     catch (cause) { setError(cause instanceof Error ? cause.message : cerigaTranslate("interface.text_30582c5333579ad3")); }
     finally { setSaving(false); }
   };
-  const skip = async () => { if(savingLock.current||draftLock.current||saving)return; if(appearance==='figma'&&unsavedDraft.current&&!(await saveDraft()))return;onSkip?.(); };
+  const skip = async () => { if(savingLock.current||draftLock.current||saving)return; if(withTerms&&unsavedDraft.current&&!(await saveDraft()))return;onSkip?.(); };
+  if(appearance==='order'){
+    const touch=()=>{dirtyDraft.current=true;unsavedDraft.current=true;setSent(false);};
+    const locked=uncertainCurrency||saving||!currencyReady||currencySaving||Boolean(currencyError);
+    return <OrderQuoteSheet order={order} rows={rows} currency={currency} shippingCurrency={preferredCurrency} canQuote={canQuote} locked={locked} saving={saving} stale={stale} sent={sent}
+      error={error} warnings={[uncertainCurrency&&cerigaTranslate('interface.text_524d55c2700d0b86'),currencyError&&cerigaTranslateLabel(currencyError),leadTimeError&&cerigaTranslateLabel(leadTimeError)].filter(Boolean) as string[]}
+      unsaved={unsavedDraft.current} savedAt={savedAt} methods={shippingMethods} shippingFor={shippingFor} today={today} validUntil={validUntil} includes={includes} notes={comments} capacity={capacity}
+      onRow={update} onShipping={updateShipping} onValidUntil={value=>{touch();setValidUntil(value);}} onNotes={value=>{touch();setComments(value);}}
+      onInclude={key=>{touch();setIncludes(previous=>previous.includes(key)?previous.filter(item=>item!==key):[...previous,key]);}}
+      onSave={()=>void saveDraft()} onSubmit={submit} onLatest={keep=>void adoptLatest(keep)}
+      declining={rejecting} reason={reason} onDeclining={setRejecting} onReason={setReason} onDecline={()=>void decline()}/>;
+  }
   const inputClass = 'mt-2 h-11 w-full rounded-lg border border-white/15 bg-black/25 px-3 text-sm text-white disabled:opacity-60';
   return <section className={appearance!=='dark'?"quotation-form quotation-form-light"+(appearance==='figma'?' quotation-form-figma':''):"rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6"}>
     <h2 className="text-lg font-semibold">{appearance==='figma'?t(phase==='review'?'manufacturerQuotes.reviewQuote':'manufacturerQuotes.pricing'):cerigaTranslate("interface.text_b7b12c58fb12a850")}</h2>

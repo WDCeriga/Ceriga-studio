@@ -27,7 +27,7 @@ try {
 
   let html = admin();
   assert.match(html, /What needs Ceriga/); assert.equal(count(html, 'class="ob-task"'), 7);
-  for (const link of ['/superadmin/assignment?order=', '#quotation-review', '#current-work']) assert.ok(html.includes(link), 'keeps the link to ' + link);
+  for (const link of ['/superadmin/orders?assign=', '#quotation-review', '#current-work']) assert.ok(html.includes(link), 'keeps the link to ' + link);
   assert.match(html, /Nudge 1 late factory order/); assert.match(html, /Gone quiet/); assert.match(html, /Create order/);
   html = admin('?view=everything');
   assert.equal(count(html, 'class="ob-order"'), 10, 'delivered orders start folded'); assert.match(html, /£4,800/);

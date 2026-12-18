@@ -3,6 +3,8 @@
  * The database returns plain facts per order; this file decides the stage, health, who has the next step
  * and what that step is. No React and no requests here, so every rule can be tested on its own.
  */
+import { assignHref } from './ordersLinks';
+
 export type BoardRole = 'admin' | 'factory';
 export type Stage = 'quote' | 'sample' | 'approval' | 'bulk' | 'qc' | 'shipping' | 'delivered' | 'declined';
 export type Owner = 'ceriga' | 'factory' | 'brand' | 'courier' | 'none';
@@ -85,7 +87,7 @@ const PRODUCTION_WHERE = ['preparation', 'cutting_sewing', 'finishing', 'quality
 function productionGroup(order: BoardFact): Stage { return order.run === 'sample' ? 'sample' : 'bulk'; }
 
 function adminStep(order: BoardFact, overdue: boolean, quiet: boolean): Step {
-  const open = '/superadmin/orders/' + order.id, assign = '/superadmin/assignment?order=' + order.id;
+  const open = '/superadmin/orders/' + order.id, assign = assignHref(order.id);
   const done = ['completed', 'ready'].includes(order.status);
   if (order.kind === 'tech-pack') {
     if (done) return { group: 'delivered', owner: 'none', where: 'techpackReady', action: 'view' };
@@ -119,7 +121,8 @@ function adminStep(order: BoardFact, overdue: boolean, quiet: boolean): Step {
 }
 
 function factoryStep(order: BoardFact, overdue: boolean, quiet: boolean): Step {
-  const quote = '/manufacturer/quotations/' + order.id, floor = '/manufacturer/fulfilment/' + order.id;
+  const page = '/manufacturer/orders/' + order.id + '?tab=', quote = page + 'quote';
+  const floor = page + (order.status === 'shipping' || order.qcStatus === 'approved' ? 'shipping' : ['pending_review', 'changes_required'].includes(order.qcStatus ?? '') || order.stage === 'quality_control' ? 'qc' : 'production');
   if (['completed', 'ready'].includes(order.status) || order.factoryStatus === 'completed') return { group: 'delivered', owner: 'none', where: 'delivered', action: 'view' };
   if (order.status === 'shipping') return { group: 'shipping', owner: 'courier', where: 'inTransit', action: 'view', href: floor };
   if (order.factoryStatus === 'rejected') return { group: 'declined', owner: 'none', where: 'declined', action: 'view' };
@@ -155,17 +158,16 @@ export function describeOrder(order: BoardFact, role: BoardRole, permissions: st
   return {
     ...order, due, group: step.group, owner: step.owner, where: step.where,
     action: allowed ? step.action : 'view', task: allowed && !finished ? step.task ?? null : null,
-    href: allowed && step.href ? step.href : order.comparison && permissions.includes('quote') ? '/manufacturer/quotations/' + order.id : base + order.id,
+    href: allowed && step.href ? step.href : base + order.id,
     days, health, quietDays, garmentType: garmentType(order), tint: colourTint(order),
     dueGroup: days === null ? 'undated' : days < 0 ? 'overdue' : days === 0 ? 'today' : days <= 7 ? 'week' : 'later',
   };
 }
 
-/** Full order page. Quotation requests shared with several factories only have their quotation page. */
 /** The wording for where an order is: a request with a saved draft reads "Drafting". */
 export const whereKey = (order: BoardOrder) => order.where === 'newRequest' && order.drafting ? 'drafting' : order.where;
-export const orderHref = (order: BoardOrder, role: BoardRole) => role === 'admin' ? '/superadmin/orders/' + order.id
-  : order.comparison ? '/manufacturer/quotations/' + order.id : '/manufacturer/orders/' + order.id;
+/** Full order page. */
+export const orderHref = (order: BoardOrder, role: BoardRole) => (role === 'admin' ? '/superadmin/orders/' : '/manufacturer/orders/') + order.id;
 export const orderCode = (id: string, role: BoardRole) => (role === 'admin' ? 'CER-' : 'ORD-') + id.slice(0, 8).toUpperCase();
 
 /** Step 1 to 4 of the factory floor, or null when the order is not being made. */
@@ -217,12 +219,15 @@ export function matchesSaved(order: BoardOrder, saved: SavedView | ''): boolean 
 
 export const orderType = (order: BoardOrder) => order.kind === 'tech-pack' ? 'techpack' : order.run === 'sample' ? 'sample' : order.run === 'bulk' ? 'bulk' : 'options';
 
+/** A declined order still names its old factory, but it counts as unassigned: someone must choose a new one. */
+export const factoryKey = (order: BoardOrder) => order.where === 'unassigned' ? 'none' : order.factoryId ?? 'none';
+
 /** `text` adds translated words (stage, step) so search works in the reader's language. */
 export function matchesFilters(order: BoardOrder, filters: Filters, role: BoardRole, text = ''): boolean {
   if (filters.stage && order.group !== filters.stage) return false;
   if (filters.health && order.health !== filters.health) return false;
   if (filters.owner && order.owner !== filters.owner) return false;
-  if (filters.factory && (order.factoryId ?? 'none') !== filters.factory) return false;
+  if (filters.factory && factoryKey(order) !== filters.factory) return false;
   if (filters.brand && (role === 'admin' ? order.brandId : order.client) !== filters.brand) return false;
   if (filters.type && orderType(order) !== filters.type) return false;
   const words = filters.q.trim().toLowerCase().split(/\s+/).filter(Boolean);

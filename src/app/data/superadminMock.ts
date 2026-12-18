@@ -84,6 +84,8 @@ export type SuperAdminOrder = {
   quoteTiers?: ManufacturerQuoteTier[];
   /** Quantities the brand requested (sample + bulk quote tiers). */
   orderQuantities?: OrderQuantityPlan;
+  /** The priced option the brand chose; matches a run in orderQuantities. */
+  selectedOptionId?: string;
   /**
    * @deprecated Prefer quoteTiers — kept as a summary of the primary bulk/sample quote
    * for list cards that still read a single number.

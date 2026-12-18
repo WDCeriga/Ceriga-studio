@@ -16,7 +16,7 @@ export const chatTimestamp = (value: string) => new Date(value).toLocaleString(a
 export function ChatDay({ date }: { date: string }) { return <div className="chat-date-divider"><time dateTime={date}>{chatDate(date)}</time></div>; }
 export function ChatOrderReference({ id, phase, admin = false, pending = false }: { id: string; phase?: string | null; admin?: boolean; pending?: boolean }) {
   const content = <><Package size={15} aria-hidden="true" /><span>{text('order') + ' · ' + orderNumber(id)}</span></>;
-  return pending ? <span className="chat-order-reference">{content}</span> : <Link className="chat-order-reference" to={(admin ? '/superadmin/orders/' : phase === 'quotation' ? '/manufacturer/quotations/' : '/manufacturer/orders/') + id}>{content}</Link>;
+  return pending ? <span className="chat-order-reference">{content}</span> : <Link className="chat-order-reference" to={(admin ? '/superadmin/orders/' : '/manufacturer/orders/') + id + (!admin && phase === 'quotation' ? '?tab=quote' : '')}>{content}</Link>;
 }
 
 export function ChatCamera({ open, onClose, onPhoto }: { open: boolean; onClose: () => void; onPhoto: (file: File) => void }) {

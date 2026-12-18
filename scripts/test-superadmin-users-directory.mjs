@@ -124,6 +124,39 @@ try {
   assert.deepEqual((await value('select admin_user_activity($1, 9) v', [maya])).rows, [], 'empty later page');
   await assert.rejects(value('select admin_user_activity($1) v', [factory]), /Customer account not found/);
 
+  // Profile redesign. The fresh schema and the standalone upgrade must agree.
+  await asPostgres();
+  await db.exec(await readFile('supabase/migrations/202612180001_superadmin_user_insights.sql', 'utf8'));
+  const insights = id => value('select admin_user_insights($1,30) v', [id]);
+  const adjust = balance => value("select admin_user_adjust_with_reason($1,5,$2,'Support adjustment') v", [maya, balance]);
+  await as(outsider);
+  await assert.rejects(insights(maya), /Super admin access required/);
+  await assert.rejects(adjust(0), /Super admin access required/);
+  await asPostgres();
+  await db.query("insert into public.projects(user_id, product_id, progress) values($1,'test',20),($1,'test',100)", [maya]);
+  await db.query("insert into public.ai_traces(id,owner_id,trace) values ('profile-test',$1,$2)", [maya, {area:'garment',status:'completed',request:['private']}]);
+  await db.query("insert into public.builder_sessions(id,user_id,active_seconds) values(gen_random_uuid(),$1,150)", [maya]);
+  await db.query("insert into public.order_verified_payments(order_id,provider_event_id,option_id,amount_cents,currency,provider_paid_at) select id,'test-'||id,'sample',1234,'GBP',now() from orders where user_id=$1 and status='completed'", [maya]);
+  await as(admin);
+  await assert.rejects(insights(factory), /Customer account not found/);
+  await assert.rejects(value('select admin_user_insights($1,0) v', [maya]), /Invalid period/);
+  assert.deepEqual((await insights(nia)).orders, []);
+  await value("select admin_record_action('customer',$1,'support','{\"reason\":\"Support note\"}') v", [maya]);
+  const profile = await insights(maya);
+  assert.equal(profile.notes[0].reason, 'Support note');
+  assert.equal(profile.drafts, 1);
+  assert.equal(profile.open, 1);
+  assert.equal(profile.delivered, 1);
+  assert.equal(profile.seconds, 150);
+  assert.equal(profile.daily[0].calls, 1);
+  assert.equal(profile.calls[0].request, undefined);
+  assert.deepEqual(profile.totals, [{ currency:'GBP', cents:1234, orders:1 }]);
+  const balance = (await value('select admin_user_record($1) v', [maya])).credits;
+  assert.equal((await adjust(balance)).credits, balance+5);
+  await assert.rejects(adjust(balance), /Balance changed/);
+  assert.equal((await insights(maya)).credits[0].details.reason, 'Support adjustment');
+  assert.equal((await insights(nia)).credits.length, 0);
+
   // Deleting an account removes its customer row and history.
   await asPostgres(); await db.query('delete from auth.users where id=$1', [nia]);
   assert.equal(await value('select count(*)::int v from customer_accounts where user_id=$1', [nia]), 0);

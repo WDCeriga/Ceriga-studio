@@ -17,7 +17,7 @@ function stage(row: HistoryOrder) {
     qcStatus: row.qc_status, productionReleasedAt: row.released ? row.created_at : undefined,
   } as Parameters<typeof manufacturerOrderState>[0]);
   if (row.order_group === 'quality' && state.group !== 'quality') {
-    return { ...state, label: 'Quality control', action: 'Submit QC', permission: 'qc', href: '/manufacturer/fulfilment/' + row.order_id };
+    return { ...state, label: 'Quality control', action: 'Submit QC', permission: 'qc', href: '/manufacturer/orders/' + row.order_id + '?tab=qc' };
   }
   return { ...state, label: row.order_group === 'production' ? stageLabels[row.stage ?? ''] ?? state.label : state.label };
 }

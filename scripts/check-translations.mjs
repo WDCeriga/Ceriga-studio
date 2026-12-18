@@ -13,7 +13,7 @@ for(let index=1;!process.argv.includes('--source-only')&&index<languages.length;
 // These dropdown values are user-owned names or international codes, not UI copy.
 const untranslatedDataOptions = {
  'pages/WorkerWorkspace.tsx': ['m.name'],
- 'pages/superadmin/SuperAdminAssignmentConsole.tsx': ['match.name'],
+ 'components/superadmin/AssignFactory.tsx': ['match.name'],
  'pages/manufacturer/ManufacturerShipping.tsx': ['c.name','t'], // Carrier names and Incoterms.
  'pages/manufacturer/ManufacturerOrderDetail.tsx': ['c.name'],
  'components/manufacturer/OrderFloorWorkflow.tsx': ['c.name'],

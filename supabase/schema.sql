@@ -14910,6 +14910,52 @@ revoke all on public.admin_task_reactions,public.admin_task_reads,public.admin_t
 notify pgrst,'reload schema';
 commit;
 
+-- What a factory's price covers (202612160001) ------------------------------------------------
+-- What a factory's price covers, stored with each submitted quotation and in its private draft.
+begin;
+alter table public.manufacturer_quote_terms add column if not exists includes text[] not null default '{}';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'manufacturer_quote_terms_includes_known') then
+    alter table public.manufacturer_quote_terms add constraint manufacturer_quote_terms_includes_known
+      check (includes <@ array['fabric','trims','labels','packaging','decoration']::text[]);
+  end if;
+end $$;
+
+-- The existing functions are extended in place, so their access checks stay exactly as they are.
+do $patch$ declare d text; before text; begin
+  select pg_get_functiondef('public.factory_quote_draft(uuid,text,jsonb,jsonb,integer)'::regprocedure) into d;
+  if position('''includes''' in d) = 0 then
+    before := d;
+    d := replace(d, $q$'comments','validUntil')$q$, $q$'comments','validUntil','includes')$q$);
+    if d = before then raise exception 'factory_quote_draft has changed; update this migration'; end if;
+    execute d;
+  end if;
+
+  select pg_get_functiondef('public.factory_quote_workspace(uuid)'::regprocedure) into d;
+  if position('''includes''' in d) = 0 then
+    before := d;
+    d := replace(d, $q$'notes',x.notes)$q$, $q$'notes',x.notes,'includes',to_jsonb(x.includes))$q$);
+    if d = before then raise exception 'factory_quote_workspace has changed; update this migration'; end if;
+    execute d;
+  end if;
+
+  select pg_get_functiondef('public.submit_factory_quote_workspace(uuid,jsonb,jsonb,boolean,jsonb)'::regprocedure) into d;
+  if position('includes' in d) = 0 then
+    before := d;
+    d := replace(d, $q$ v:=(p_terms->>'validUntil')::date;$q$, $q$ if jsonb_typeof(coalesce(p_terms->'includes','[]'::jsonb))is distinct from 'array'
+ or exists(select 1 from jsonb_array_elements(coalesce(p_terms->'includes','[]'::jsonb))i where jsonb_typeof(i)<>'string' or i#>>'{}' not in('fabric','trims','labels','packaging','decoration')) then raise exception 'Enter valid quotation terms';end if;
+ v:=(p_terms->>'validUntil')::date;$q$);
+    d := replace(d, $q$quoted_at,valid_until,notes,submitted_by)$q$, $q$quoted_at,valid_until,notes,submitted_by,includes)$q$);
+    d := replace(d, $q$trim(coalesce(p_terms->>'notes','')),auth.uid());$q$, $q$trim(coalesce(p_terms->>'notes','')),auth.uid(),
+ array(select distinct i from jsonb_array_elements_text(coalesce(p_terms->'includes','[]'::jsonb))i order by i));$q$);
+    if (length(d) - length(replace(d, 'includes', ''))) / length('includes') < 4 then raise exception 'submit_factory_quote_workspace has changed; update this migration'; end if;
+    execute d;
+  end if;
+end $patch$;
+select public.apply_superadmin_access();
+revoke all on function public.apply_superadmin_access()from public,anon,authenticated;
+notify pgrst, 'reload schema';
+commit;
 
 -- Account setup and reliable brand kit sync (202612170001).
 -- Brand Kit (Phase 1). The app works without these tables (the kit stays in the browser);
@@ -15004,6 +15050,1004 @@ revoke all on function public.save_brand_kit(jsonb) from public,anon;
 grant execute on function public.save_brand_kit(jsonb) to authenticated;
 select public.apply_superadmin_access();
 notify pgrst,'reload schema';
+
+-- ── migrations/202611250001_tech_pack_intake.sql ──
+-- Apply before deploying the tech-pack-intake Edge Function.
+create table if not exists public.tech_pack_requests (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  filename text not null,
+  storage_path text not null unique,
+  purpose text not null check (purpose in ('sample','quote')),
+  status text not null default 'draft' check (status in ('draft','analysing','review','submitted')),
+  analysis jsonb,
+  analysis_started_at timestamptz,
+  answers jsonb not null default '{}'::jsonb,
+  -- The answers exactly as the server last checked them. Submission must match these.
+  answers_checked jsonb,
+  contact_name text not null default '',
+  email text not null default '',
+  notes text not null default '',
+  created_at timestamptz not null default now(),
+  submitted_at timestamptz
+);
+create index if not exists tech_pack_requests_owner on public.tech_pack_requests(user_id,created_at desc);
+alter table public.tech_pack_requests enable row level security;
+create policy "tech_pack_read_own" on public.tech_pack_requests for select to authenticated using (user_id=auth.uid());
+create policy "tech_pack_create_own" on public.tech_pack_requests for insert to authenticated
+  with check (user_id=auth.uid() and status='draft' and analysis is null and submitted_at is null
+    and storage_path=auth.uid()::text||'/'||id::text||'/techpack.pdf');
+create policy "tech_pack_staff_read" on public.tech_pack_requests for select to authenticated
+  using (auth.jwt()->'app_metadata'->>'role' in ('admin','superadmin'));
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values ('tech-packs','tech-packs',false,20971520,array['application/pdf'])
+on conflict(id) do nothing;
+create policy "tech_pack_upload_own" on storage.objects for insert to authenticated
+  with check (bucket_id='tech-packs' and (storage.foldername(name))[1]=auth.uid()::text);
+create policy "tech_pack_download_own" on storage.objects for select to authenticated
+  using (bucket_id='tech-packs' and (storage.foldername(name))[1]=auth.uid()::text);
+create policy "tech_pack_staff_download" on storage.objects for select to authenticated
+  using (bucket_id='tech-packs' and auth.jwt()->'app_metadata'->>'role' in ('admin','superadmin'));
+-- Analysis, answers and submission status are written by the authenticated Edge Function.
+-- The service role is available only on the server.
+
+
+-- ── migrations/202612030001_tech_pack_prints.sql ──
+-- Prints (artwork) sent with a tech pack request: pulled from the PDF on the customer's device, or uploaded.
+-- Vector prints also keep an SVG rebuilt from the PDF's own paths (generated on the device, paths only).
+-- Files live next to the PDF in the private tech-packs bucket, under <user>/<request>/prints/.
+alter table public.tech_pack_requests add column if not exists prints jsonb not null default '[]'::jsonb;
+update storage.buckets
+  set allowed_mime_types=array['application/pdf','image/png','image/jpeg','image/webp','image/svg+xml']
+  where id='tech-packs';
+-- Re-uploading a kept print replaces it (upsert), which needs update on the customer's own files.
+create policy "tech_pack_update_own" on storage.objects for update to authenticated
+  using (bucket_id='tech-packs' and (storage.foldername(name))[1]=auth.uid()::text)
+  with check (bucket_id='tech-packs' and (storage.foldername(name))[1]=auth.uid()::text);
+
+
+-- ── migrations/202612050001_brand_kit.sql ──
+-- Brand Kit (Phase 1). The app works without these tables (the kit stays in the browser);
+-- once applied, signed-in kits sync across devices.
+
+create table if not exists public.brands (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  workspace_id uuid null,                 -- reserved for teams
+  name text not null,
+  profile jsonb not null default '{}',    -- description, website, company, address, origin, rn, ca
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  archived_at timestamptz null
+);
+
+create table if not exists public.brand_items (
+  id uuid primary key default gen_random_uuid(),
+  brand_id uuid not null references public.brands(id) on delete cascade,
+  kind text not null check (kind in ('logo','graphic','pattern','colour','palette','font','type_role',
+        'label','label_set','care_profile','packaging','guideline','fabric','trim','method','fit')),
+  role text null,
+  name text not null default '',
+  asset_id uuid null,                     -- points at public.asset_projects(id); not a FK so guests' ids never block a sync
+  data jsonb not null default '{}',
+  version int not null default 1,
+  sort bigint not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  archived_at timestamptz null
+);
+
+create index if not exists brands_owner_idx on public.brands(owner_id);
+create index if not exists brand_items_brand_idx on public.brand_items(brand_id);
+
+alter table public.brands enable row level security;
+alter table public.brand_items enable row level security;
+
+drop policy if exists "brands owner" on public.brands;
+create policy "brands owner" on public.brands
+  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+drop policy if exists "brand items via brand" on public.brand_items;
+create policy "brand items via brand" on public.brand_items
+  for all using (exists (select 1 from public.brands b where b.id = brand_id and b.owner_id = auth.uid()))
+  with check (exists (select 1 from public.brands b where b.id = brand_id and b.owner_id = auth.uid()));
+
+-- Projects can optionally belong to a brand. Existing projects keep null and behave as before.
+alter table public.projects add column if not exists brand_id uuid null references public.brands(id) on delete set null;
+
+
+-- ── migrations/202612080001_ai_learning.sql ──
+-- Opt-in, structural telemetry only. Approval content is never writable by app clients.
+create table if not exists public.ai_traces(id text primary key,owner_id uuid not null references auth.users(id) on delete cascade,trace jsonb not null,created_at timestamptz not null default now());
+alter table public.ai_traces enable row level security;
+create policy "Own AI traces" on public.ai_traces for all to authenticated using(auth.uid()=owner_id) with check(auth.uid()=owner_id and octet_length(trace::text)<40000);
+create table if not exists public.ai_lessons(id text primary key,version integer not null check(version>0),rule text not null,evidence text[] not null default '{}',status text not null check(status in ('proposed','approved','retired')),areas text[] not null default '{}',topics text[] not null default '{}',evaluation jsonb,created_at timestamptz not null default now());
+alter table public.ai_lessons enable row level security;
+-- No client write policy. A reviewed dev command publishes approved lessons in the build.
+
+
+-- ── migrations/202612080002_drops.sql ──
+-- Drops: groups of projects released together, with line sheet prices.
+-- The app works without this table (drops stay in the browser); once applied, signed-in drops sync.
+
+create table if not exists public.drops (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  data jsonb not null default '{}',       -- season, launch, currency, terms, pieces [{projectId, wholesaleCents, retailCents, note}]
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists drops_owner_idx on public.drops(owner_id);
+alter table public.drops enable row level security;
+drop policy if exists "drops owner" on public.drops;
+create policy "drops owner" on public.drops
+  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+
+-- ── migrations/202612080003_shares.sql ──
+-- Share links: a read-only snapshot of a drop or a design that anyone with the link can open at /s/<token>.
+-- The snapshot holds the pictures and facts the owner chose to share, never the live project.
+-- Nobody can list shares: a visitor reads exactly one, by its token, through get_share().
+
+create table if not exists public.shares (
+  token text primary key check (char_length(token) between 10 and 40),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  kind text not null check (kind in ('drop', 'project')),
+  ref_id text not null,                    -- the drop or project it was made from
+  title text not null,
+  payload jsonb not null,                  -- brand, title, meta, pieces [{name, code, facts, colourways, prices, image}]
+  revoked boolean not null default false,
+  views integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists shares_owner_ref_idx on public.shares(owner_id, kind, ref_id);
+alter table public.shares enable row level security;
+drop policy if exists "shares owner" on public.shares;
+create policy "shares owner" on public.shares
+  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+-- Public read by token only. Counts the view.
+create or replace function public.get_share(share_token text)
+returns table (kind text, title text, payload jsonb, updated_at timestamptz)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.shares s set views = s.views + 1 where s.token = share_token and not s.revoked;
+  return query
+    select s.kind, s.title, s.payload, s.updated_at
+    from public.shares s
+    where s.token = share_token and not s.revoked;
+end;
+$$;
+revoke all on function public.get_share(text) from public;
+grant execute on function public.get_share(text) to anon, authenticated;
+
+
+-- ── migrations/202612100001_asset_projects.sql ──
+-- Asset Library (Artwork Studio documents: logos, prints, graphics).
+-- The app already reads and writes this table (src/app/lib/assetLibrary.ts) but it was never defined in the repo.
+-- Until it exists, artwork stays in the browser; once applied, signed-in artwork syncs.
+-- Ids are text, not uuid: guests create ids on their device and keep them when they sign in.
+
+create table if not exists public.asset_projects (
+  id text not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null default 'Untitled artwork',
+  width double precision not null check (width > 0),
+  height double precision not null check (height > 0),
+  elements jsonb not null default '[]'::jsonb,   -- DesignElement[]; the canvas background is element '__asset_canvas_background__'
+  preview text not null default '',              -- small preview image
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)                      -- the app upserts on (user_id, id)
+);
+create index if not exists asset_projects_user_updated_idx on public.asset_projects(user_id, updated_at desc);
+
+create or replace function public.set_asset_projects_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+drop trigger if exists asset_projects_set_updated_at on public.asset_projects;
+create trigger asset_projects_set_updated_at before update on public.asset_projects
+  for each row execute function public.set_asset_projects_updated_at();
+
+alter table public.asset_projects enable row level security;
+drop policy if exists "asset_projects owner" on public.asset_projects;
+create policy "asset_projects owner" on public.asset_projects
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+
+-- ── migrations/202612120001_connect_customer_app.sql ──
+-- Connects the customer app's own tables to the admin side's rules.
+-- Superadmins are identified by public.is_superadmin() everywhere (the earlier tech pack policies used a JWT role
+-- that this project never sets). Customers keep owner-only access; nothing here widens what customers can see.
+
+-- Tech pack requests: staff access through is_superadmin(); a submitted request links to the order it created.
+alter table public.tech_pack_requests add column if not exists order_id uuid null references public.orders(id) on delete set null;
+drop policy if exists "tech_pack_staff_read" on public.tech_pack_requests;
+create policy "tech_pack_staff_read" on public.tech_pack_requests for select to authenticated using (public.is_superadmin());
+drop policy if exists "tech_pack_staff_download" on storage.objects;
+create policy "tech_pack_staff_download" on storage.objects for select to authenticated
+  using (bucket_id = 'tech-packs' and public.is_superadmin());
+
+-- Superadmin can read customers' brand kits, drops and artwork (support and order review). Writes stay owner-only.
+drop policy if exists "brands superadmin read" on public.brands;
+create policy "brands superadmin read" on public.brands for select to authenticated using (public.is_superadmin());
+drop policy if exists "brand items superadmin read" on public.brand_items;
+create policy "brand items superadmin read" on public.brand_items for select to authenticated using (public.is_superadmin());
+drop policy if exists "drops superadmin read" on public.drops;
+create policy "drops superadmin read" on public.drops for select to authenticated using (public.is_superadmin());
+drop policy if exists "asset_projects superadmin read" on public.asset_projects;
+create policy "asset_projects superadmin read" on public.asset_projects for select to authenticated using (public.is_superadmin());
+
+-- Owner policies were created without a role; limit them to signed-in users.
+alter policy "brands owner" on public.brands to authenticated;
+alter policy "brand items via brand" on public.brand_items to authenticated;
+alter policy "drops owner" on public.drops to authenticated;
+alter policy "shares owner" on public.shares to authenticated;
+alter policy "asset_projects owner" on public.asset_projects to authenticated;
+
+alter function public.set_asset_projects_updated_at() set search_path = public;
+
+-- Images inside saved projects (artwork, labels, packaging, custom garments) are stored once by content hash under
+-- <user>/<hash>, and the project keeps a short reference. Private: the owner reads and writes; superadmin reads.
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('project-images', 'project-images', false, 26214400)
+on conflict (id) do nothing;
+drop policy if exists "project_images_owner_read" on storage.objects;
+create policy "project_images_owner_read" on storage.objects for select to authenticated
+  using (bucket_id = 'project-images' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "project_images_owner_write" on storage.objects;
+create policy "project_images_owner_write" on storage.objects for insert to authenticated
+  with check (bucket_id = 'project-images' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "project_images_owner_delete" on storage.objects;
+create policy "project_images_owner_delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'project-images' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "project_images_superadmin_read" on storage.objects;
+create policy "project_images_superadmin_read" on storage.objects for select to authenticated
+  using (bucket_id = 'project-images' and public.is_superadmin());
+
+
+-- ── migrations/202612130001_tester_feedback.sql ──
+-- Tester feedback: bug reports, ideas and other notes sent from the floating Feedback button on every page.
+-- Signed-in people send and read their own; superadmin reads all and sets the status.
+create table if not exists public.tester_feedback (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  email text,
+  kind text not null check (kind in ('bug', 'idea', 'other')),
+  message text not null check (char_length(message) between 1 and 5000),
+  page text,
+  context jsonb not null default '{}'::jsonb,
+  screenshot_path text,
+  status text not null default 'new' check (status in ('new', 'seen', 'done')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists tester_feedback_created_idx on public.tester_feedback (created_at desc);
+create index if not exists tester_feedback_user_idx on public.tester_feedback (user_id);
+
+alter table public.tester_feedback enable row level security;
+
+drop policy if exists "tester_feedback_insert_own" on public.tester_feedback;
+create policy "tester_feedback_insert_own" on public.tester_feedback for insert to authenticated
+  with check (user_id = (select auth.uid()) and status = 'new');
+drop policy if exists "tester_feedback_read" on public.tester_feedback;
+create policy "tester_feedback_read" on public.tester_feedback for select to authenticated
+  using (user_id = (select auth.uid()) or public.is_superadmin());
+drop policy if exists "tester_feedback_staff_update" on public.tester_feedback;
+create policy "tester_feedback_staff_update" on public.tester_feedback for update to authenticated
+  using (public.is_superadmin()) with check (public.is_superadmin());
+
+create or replace function public.set_tester_feedback_updated_at() returns trigger
+language plpgsql set search_path = public as $$
+begin new.updated_at = now(); return new; end $$;
+drop trigger if exists tester_feedback_updated_at on public.tester_feedback;
+create trigger tester_feedback_updated_at before update on public.tester_feedback
+  for each row execute function public.set_tester_feedback_updated_at();
+
+-- Optional screenshot, stored under <user>/<file>. Private: the sender writes, superadmin reads.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('tester-feedback', 'tester-feedback', false, 10485760, array['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+on conflict (id) do nothing;
+drop policy if exists "tester_feedback_upload_own" on storage.objects;
+create policy "tester_feedback_upload_own" on storage.objects for insert to authenticated
+  with check (bucket_id = 'tester-feedback' and (storage.foldername(name))[1] = (select auth.uid())::text);
+drop policy if exists "tester_feedback_read_own" on storage.objects;
+create policy "tester_feedback_read_own" on storage.objects for select to authenticated
+  using (bucket_id = 'tester-feedback' and (storage.foldername(name))[1] = (select auth.uid())::text);
+drop policy if exists "tester_feedback_staff_read" on storage.objects;
+create policy "tester_feedback_staff_read" on storage.objects for select to authenticated
+  using (bucket_id = 'tester-feedback' and public.is_superadmin());
+
+
+-- ── migrations/202612130002_account_library.sql ──
+-- Brand libraries that the builders used to keep only in one browser (saved brushes, brush tips, text styles,
+-- uploaded fonts, artwork uploads, brand inks, saved colours, packaging and measurement guides) are mirrored here,
+-- one row per library, so they follow the account to any device. Large images and font files go to the
+-- private project-images bucket and are referenced from data. Owner-only.
+create table if not exists public.account_library (
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  key text not null check (char_length(key) between 1 and 80),
+  data jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (owner_id, key)
+);
+
+alter table public.account_library enable row level security;
+
+drop policy if exists "account_library_owner_all" on public.account_library;
+create policy "account_library_owner_all" on public.account_library for all to authenticated
+  using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+drop policy if exists "account_library_superadmin_read" on public.account_library;
+create policy "account_library_superadmin_read" on public.account_library for select to authenticated
+  using (public.is_superadmin());
+
+
+-- ── migrations/202612130003_garment_renders.sql ──
+-- Real view: one row per realistic garment photo made, so the AI function can cap them per account per day.
+create table if not exists public.garment_renders (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  view text not null default 'front' check (view in ('front', 'back')),
+  created_at timestamptz not null default now()
+);
+create index if not exists garment_renders_user_created on public.garment_renders (user_id, created_at desc);
+alter table public.garment_renders enable row level security;
+create policy "garment_renders own insert" on public.garment_renders for insert to authenticated with check (user_id = auth.uid());
+create policy "garment_renders own read" on public.garment_renders for select to authenticated using (user_id = auth.uid() or public.is_superadmin());
+
+
+-- ── migrations/202612130004_superadmin_access_customer_tables.sql ──
+-- Super admin access for the customer-app tables added since the last access pass:
+-- tech_pack_requests, brands, brand_items, ai_lessons, ai_traces, drops, shares, asset_projects,
+-- tester_feedback, account_library and garment_renders.
+-- apply_superadmin_access() adds the superadmin_full_access policy (select, insert, update, delete through
+-- public.is_superadmin()) to every public table that lacks it, and keeps RLS on. Customer policies are unchanged,
+-- so customers still see only their own rows (and shares stay readable only through get_share()).
+select public.apply_superadmin_access();
+
+-- Superadmin Statistics (Figma "Superadmin · Refined" → Statistics-*): figures built only from Ceriga's own records.
+-- * Orders get a "balance due by" date, and super admins record refunds and chargebacks per order, so Financial can
+--   show outstanding balances as not yet due / overdue and net collections after refunds.
+-- * Customer payments are grouped as deposits, final balances or paid in full from each order's payment history.
+-- * Builder feature adoption counts tech pack exports as a feature.
+
+alter table public.orders add column if not exists balance_due_on date;
+
+create table if not exists public.order_payment_adjustments (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id) on delete cascade,
+  kind text not null check (kind in ('refund','chargeback')),
+  amount_cents bigint not null check (amount_cents > 0 and amount_cents <= 100000000000),
+  currency text not null check (currency in ('EUR','USD','GBP')),
+  occurred_on date not null default current_date,
+  reason text check (reason is null or length(reason) between 1 and 500),
+  recorded_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists order_payment_adjustments_order_idx on public.order_payment_adjustments(order_id, occurred_on desc);
+create index if not exists order_payment_adjustments_occurred_idx on public.order_payment_adjustments(occurred_on desc);
+alter table public.order_payment_adjustments enable row level security;
+revoke all on public.order_payment_adjustments from anon, authenticated;
+select public.apply_superadmin_access();
+
+-- Payment record for the superadmin order page: what was paid, when the balance is due, and recorded refunds.
+create or replace function public.admin_order_payments(p_order uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare o public.orders; opt jsonb;
+begin
+  perform public.admin_require_superadmin();
+  select * into o from public.orders where id = p_order;
+  if not found then raise exception 'Order not found'; end if;
+  select x into opt from jsonb_array_elements(case when jsonb_typeof(o.price_options)='array' then o.price_options else '[]'::jsonb end) x
+    where x->>'id' = o.selected_price_option_id limit 1;
+  return jsonb_build_object(
+    'orderId', o.id,
+    'balanceDueOn', o.balance_due_on,
+    'priceCents', case when (opt->>'priceCents') ~ '^[0-9]+$' then (opt->>'priceCents')::bigint end,
+    'priceCurrency', opt->>'currency',
+    'paidCents', coalesce(o.paid_amount_cents, 0),
+    'paidCurrency', coalesce(o.paid_currency, opt->>'currency'),
+    'payments', coalesce((select jsonb_agg(jsonb_build_object('cents', v.amount_cents, 'currency', v.currency, 'paidAt', v.provider_paid_at) order by v.provider_paid_at)
+      from public.order_verified_payments v where v.order_id = o.id), '[]'::jsonb),
+    'adjustments', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'kind', a.kind, 'cents', a.amount_cents, 'currency', a.currency,
+      'occurredOn', a.occurred_on, 'reason', a.reason, 'createdAt', a.created_at) order by a.occurred_on desc, a.created_at desc)
+      from public.order_payment_adjustments a where a.order_id = o.id), '[]'::jsonb));
+end $$;
+
+create or replace function public.admin_set_order_balance_due(p_order uuid, p_due date) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_require_superadmin();
+  if p_due is not null and (p_due < date '2000-01-01' or p_due > current_date + 3650) then raise exception 'Choose a realistic due date'; end if;
+  update public.orders set balance_due_on = p_due where id = p_order;
+  if not found then raise exception 'Order not found'; end if;
+  return public.admin_order_payments(p_order);
+end $$;
+
+create or replace function public.admin_record_payment_adjustment(
+  p_order uuid, p_kind text, p_amount_cents bigint, p_currency text, p_occurred_on date default current_date, p_reason text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+begin
+  perform public.admin_require_superadmin();
+  if not exists (select 1 from public.orders where id = p_order) then raise exception 'Order not found'; end if;
+  if p_kind is null or p_kind not in ('refund','chargeback') then raise exception 'Choose refund or chargeback'; end if;
+  if p_amount_cents is null or p_amount_cents <= 0 then raise exception 'Enter an amount above zero'; end if;
+  if p_amount_cents > 100000000000 then raise exception 'Amount is too large'; end if;
+  if p_currency is null or p_currency not in ('EUR','USD','GBP') then raise exception 'Choose EUR, USD or GBP'; end if;
+  if p_occurred_on is null or p_occurred_on > current_date then raise exception 'The date cannot be in the future'; end if;
+  if length(coalesce(v_reason, '')) > 500 then raise exception 'Reason is too long'; end if;
+  insert into public.order_payment_adjustments(order_id, kind, amount_cents, currency, occurred_on, reason, recorded_by)
+    values (p_order, p_kind, p_amount_cents, p_currency, p_occurred_on, v_reason, auth.uid());
+  return public.admin_order_payments(p_order);
+end $$;
+
+create or replace function public.admin_delete_payment_adjustment(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_order uuid;
+begin
+  perform public.admin_require_superadmin();
+  delete from public.order_payment_adjustments where id = p_id returning order_id into v_order;
+  if v_order is null then raise exception 'Refund or chargeback not found'; end if;
+  return public.admin_order_payments(v_order);
+end $$;
+
+revoke all on function public.admin_order_payments(uuid) from public, anon;
+revoke all on function public.admin_set_order_balance_due(uuid, date) from public, anon;
+revoke all on function public.admin_record_payment_adjustment(uuid, text, bigint, text, date, text) from public, anon;
+revoke all on function public.admin_delete_payment_adjustment(uuid) from public, anon;
+grant execute on function public.admin_order_payments(uuid) to authenticated;
+grant execute on function public.admin_set_order_balance_due(uuid, date) to authenticated;
+grant execute on function public.admin_record_payment_adjustment(uuid, text, bigint, text, date, text) to authenticated;
+grant execute on function public.admin_delete_payment_adjustment(uuid) to authenticated;
+
+create or replace function public.admin_statistics_refined(p_days integer default 30)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare since_at timestamptz; result jsonb;
+begin
+ if auth.uid() is null or not coalesce(public.is_superadmin(),false) then
+  raise exception 'Superadmin access required' using errcode='42501';
+ end if;
+ if p_days is null or p_days<1 or p_days>3660 then
+  raise exception 'Reporting period must be between 1 and 3660 days' using errcode='22023';
+ end if;
+ since_at:=now()-make_interval(days=>p_days);
+ with p as (
+  select * from public.projects where created_at>=since_at or updated_at>=since_at
+ ), builders as (
+  select distinct user_id from p
+ ), o as (
+  select * from public.orders
+  where kind='production' and status not in ('draft','admin_draft','cancelled') and created_at>=since_at
+ ), ordering as (
+  select user_id,min(created_at) first_order from o group by user_id
+ ), built_ordering as (
+  select ordering.* from ordering join builders using(user_id)
+ ), user_progress as (
+  select user_id,max(current_step) max_step,max(progress) max_progress,min(created_at) first_design from public.projects
+  where user_id in(select user_id from builders) group by user_id
+ ), stops as (
+  select p.current_step step,count(*) drafts,
+   round((percentile_cont(.5) within group(order by extract(epoch from now()-p.updated_at)/86400))::numeric,1) median_days_idle
+  from p where p.progress<100 and p.user_id not in(select user_id from ordering)
+  group by p.current_step
+ ), garments as (
+  select garment_type garment,count(distinct user_id) users,count(*) designs,count(*) filter(where progress>=100) completed
+  from p group by garment_type
+ ), created as (
+  select * from public.projects where created_at>=since_at
+ ), all_payments as (
+  -- Every verified payment with its place in the order's payment history and the price of the option it paid for.
+  select v.*,row_number() over(partition by v.order_id order by v.provider_paid_at,v.verified_at,v.id) seq,
+   (select opt from jsonb_array_elements(case when jsonb_typeof(ord.price_options)='array' then ord.price_options else '[]'::jsonb end) opt where opt->>'id'=v.option_id limit 1) opt
+  from public.order_verified_payments v join public.orders ord on ord.id=v.order_id
+ ), payments as (
+  -- Paid in full: the first payment covers the price. Deposit: the first payment covers part of it. Final balance: any later payment.
+  select a.*,case when a.seq>1 then 'final_balance'
+   when a.opt->>'currency'=a.currency and (a.opt->>'priceCents') ~ '^[0-9]+$' and a.amount_cents<(a.opt->>'priceCents')::bigint then 'deposit'
+   else 'paid_in_full' end option_kind
+  from all_payments a where a.provider_paid_at>=since_at
+ ), adjustments as (
+  select kind,currency,count(*) n,sum(amount_cents) cents from public.order_payment_adjustments where occurred_on>=since_at::date group by 1,2
+ ), selected as (
+  select ord.id,ord.balance_due_on,coalesce(ord.paid_amount_cents,0) paid,
+   (select opt from jsonb_array_elements(case when jsonb_typeof(ord.price_options)='array' then ord.price_options else '[]'::jsonb end) opt where opt->>'id'=ord.selected_price_option_id limit 1) opt
+  from public.orders ord
+  where ord.kind='production' and ord.status not in ('draft','admin_draft','cancelled','completed') and ord.selected_price_option_id is not null
+ ), balances as (
+  select case when balance_due_on is null then 'no_due_date' when balance_due_on>=current_date then 'not_due'
+   when balance_due_on>=current_date-30 then 'overdue_1_30' else 'overdue_31_plus' end bucket,
+   opt->>'currency' currency,((opt->>'priceCents')::bigint-paid) cents
+  from selected where opt ? 'priceCents' and opt->>'currency' in('EUR','USD','GBP') and (opt->>'priceCents') ~ '^[0-9]+$' and (opt->>'priceCents')::bigint>paid
+ )
+ select jsonb_build_object(
+  'days',p_days,'since',since_at,'generatedAt',now(),
+  'builder',jsonb_build_object(
+   'users',(select count(*) from builders),
+   'designsSaved',(select count(*) from created),
+   'ordersSubmitted',(select count(*) from o),
+   'orderingUsers',(select count(*) from ordering),
+   'funnel',jsonb_build_object(
+    'saved',(select count(*) from builders),
+    'progressed',(select count(*) from user_progress where max_step>1),
+    'completed',(select count(*) from user_progress where max_progress>=100),
+    'ordered',(select count(*) from built_ordering)),
+   'returnedDesigns',(select count(*) from created where updated_at>=created_at+interval '30 minutes'),
+   'medianHoursToOrder',(select round((percentile_cont(.5) within group(order by extract(epoch from b.first_order-u.first_design)/3600))::numeric,1)
+     from built_ordering b join user_progress u using(user_id) where b.first_order>u.first_design),
+   'stops',coalesce((select jsonb_agg(to_jsonb(stops) order by drafts desc,step) from stops),'[]'),
+   'garments',coalesce((select jsonb_agg(to_jsonb(garments) order by users desc,designs desc) from garments),'[]')),
+  'financial',jsonb_build_object(
+   'payments',coalesce((select jsonb_agg(jsonb_build_object('kind',option_kind,'currency',currency,'count',n,'cents',cents)) from (select option_kind,currency,count(*) n,sum(amount_cents) cents from payments group by 1,2) x),'[]'),
+   'balances',coalesce((select jsonb_agg(jsonb_build_object('bucket',bucket,'currency',currency,'count',n,'cents',cents)) from (select bucket,currency,count(*) n,sum(cents) cents from balances group by 1,2) x),'[]'),
+   'payoutsReceived',coalesce((select jsonb_agg(jsonb_build_object('currency',currency,'count',n,'cents',cents)) from (select currency,count(*) n,sum(amount_cents) cents from public.manufacturer_payout_records where status='received' and coalesce(received_at,occurred_at)>=since_at group by 1) x),'[]'),
+   'payoutsPending',coalesce((select jsonb_agg(jsonb_build_object('currency',currency,'count',n,'cents',cents)) from (select currency,count(*) n,sum(amount_cents) cents from public.manufacturer_payout_records where status='pending' group by 1) x),'[]'),
+   'adjustments',coalesce((select jsonb_agg(jsonb_build_object('kind',kind,'currency',currency,'count',n,'cents',cents)) from adjustments),'[]'))
+ ) into result;
+ return result;
+end$$;
+revoke all on function public.admin_statistics_refined(integer) from public,anon,authenticated;
+grant execute on function public.admin_statistics_refined(integer) to authenticated;
+
+create or replace function public.admin_statistics_sessions(p_days integer default 30)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare since_at timestamptz; result jsonb;
+begin
+ if auth.uid() is null or not coalesce(public.is_superadmin(),false) then raise exception 'Superadmin access required' using errcode='42501'; end if;
+ if p_days is null or p_days<1 or p_days>3660 then raise exception 'Reporting period must be between 1 and 3660 days' using errcode='22023'; end if;
+ since_at:=now()-make_interval(days=>p_days);
+ with s as (select * from public.builder_sessions where started_at>=since_at),
+ ev as (select e.* from public.builder_session_events e join s on s.id=e.session_id),
+ o as (select distinct user_id from public.orders where kind='production' and status not in('draft','admin_draft','cancelled') and created_at>=since_at),
+ outcomes as (select s.*,case when s.user_id in(select user_id from o) and s.order_started then 'ordered' when s.exported then 'exported' when s.saved then 'saved' else 'left' end outcome from s),
+ ends as (select last_step step,count(*) sessions,round((percentile_cont(.5) within group(order by active_seconds))::numeric) median_active from outcomes where outcome='left' and last_step is not null group by last_step),
+ feature_users as (select feature,user_id,count(distinct session_id) session_count,sum(quantity) uses from (
+   select feature,user_id,session_id,quantity from ev where event_type='feature_used' and feature is not null
+   union all select 'techpack',user_id,session_id,quantity from ev where event_type='techpack_exported') used group by feature,user_id),
+ features as (select feature,count(*) users,sum(uses) uses,count(*) filter(where session_count>=2) repeat_users from feature_users group by feature),
+ first_edit as (select extract(epoch from first_edit_at-started_at) secs from s where first_edit_at is not null)
+ select jsonb_build_object(
+  'trackingSince',(select min(started_at) from public.builder_sessions),
+  'sessions',(select count(*) from s),
+  'users',(select count(distinct user_id) from s),
+  'totalActiveSeconds',coalesce((select sum(active_seconds) from s),0),
+  'medianActiveSeconds',(select round((percentile_cont(.5) within group(order by active_seconds))::numeric) from s),
+  'medianSecondsToFirstEdit',(select round((percentile_cont(.5) within group(order by secs))::numeric) from first_edit),
+  'funnel',jsonb_build_object(
+   'opened',(select count(distinct user_id) from s),
+   'edited',(select count(distinct user_id) from s where first_edit_at is not null),
+   'saved',(select count(distinct user_id) from s where saved),
+   'exported',(select count(distinct user_id) from s where exported),
+   'ordered',(select count(distinct user_id) from s where user_id in(select user_id from o))),
+  'outcomes',jsonb_build_object('left',(select count(*) from outcomes where outcome='left'),'saved',(select count(*) from outcomes where outcome='saved'),'exported',(select count(*) from outcomes where outcome='exported'),'ordered',(select count(*) from outcomes where outcome='ordered')),
+  'ends',coalesce((select jsonb_agg(to_jsonb(ends) order by sessions desc,step) from ends),'[]'),
+  'features',coalesce((select jsonb_agg(to_jsonb(features) order by users desc,uses desc) from features),'[]'),
+  'uploads',jsonb_build_object('attempts',coalesce((select sum(quantity) from ev where event_type in('artwork_uploaded','artwork_upload_failed')),0),'failed',coalesce((select sum(quantity) from ev where event_type='artwork_upload_failed'),0)),
+  'returnedWithin7Days',(select count(distinct p.id) from public.projects p where p.created_at>=since_at and exists(select 1 from public.builder_sessions b where b.project_id=p.id and b.started_at>p.created_at+interval '30 minutes' and b.started_at<=p.created_at+interval '7 days')),
+  'devices',coalesce((select jsonb_object_agg(device,n) from (select device,count(*) n from s group by device) d),'{}')
+ ) into result;
+ return result;
+end$$;
+revoke all on function public.admin_statistics_sessions(integer) from public,anon,authenticated;
+grant execute on function public.admin_statistics_sessions(integer) to authenticated;
+
+-- Super Admin profile. Only return aggregates and the fields displayed in the record.
+begin;
+create index if not exists ai_traces_owner_created_idx on public.ai_traces(owner_id, created_at desc);
+
+create or replace function public.admin_user_insights(p_user uuid, p_days integer default 30)
+returns jsonb language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare
+  since_at timestamptz;
+  result jsonb;
+begin
+  if auth.uid() is null or not coalesce(public.is_superadmin(),false) then
+    raise exception 'Super admin access required' using errcode='42501';
+  end if;
+  if not public.admin_is_customer(p_user) then raise exception 'Customer account not found'; end if;
+  if p_days is null or p_days not in (7,30,90) then raise exception 'Invalid period'; end if;
+  since_at := (date_trunc('day',now() at time zone 'UTC') - make_interval(days=>p_days-1)) at time zone 'UTC';
+
+  with work as (
+    select o.id, o.product_name title, o.kind, o.status, o.status_label, o.updated_at, o.created_at,
+      f.factory_name factory, o.quoted_at, o.offer_issued_at, o.selected_price_option_id,
+      public.order_history_run_kind(o) run, v.amount_cents cents, v.currency, v.provider_paid_at paid,
+      o.status not in ('admin_draft','draft','cancelled','declined','completed','ready') as is_open,
+      case when o.status='submitted' and o.quoted_at is null then o.due_quote_by
+           when o.status='priced' then o.quote_expires_at::date end as due
+    from public.orders o left join public.manufacturer_profiles f on f.user_id=o.assigned_manufacturer_id
+    left join public.order_verified_payments v on v.order_id=o.id
+    where o.user_id=p_user
+  ), designs as (
+    select created_at, updated_at, progress from public.projects where user_id=p_user
+  ), sessions as (
+    select started_at, active_seconds, last_seen_at, exported from public.builder_sessions
+    where user_id=p_user and started_at>=since_at
+  ), traces as (
+    select created_at, coalesce(nullif(left(trace->>'area',50),''),'—') as feature,
+      left(trace->>'status',40) as result_code
+    from public.ai_traces where owner_id=p_user and created_at>=since_at
+  )
+  select jsonb_build_object(
+    'days', p_days, 'since',since_at, 'timezone',p.preferred_timezone,
+    'providers', coalesce(to_jsonb(u)->'raw_app_meta_data'->'providers','[]'::jsonb),
+    'mfa', exists(select 1 from auth.mfa_factors where user_id=p_user and status='verified'),
+    'signIns', coalesce((select jsonb_agg(created_at order by created_at desc) from
+      (select created_at from auth.sessions where user_id=p_user and created_at >= now()-interval '30 days' order by created_at desc limit 10) s),'[]'),
+    'adminActions', (select count(*) from public.account_activity where user_id=p_user and actor_id<>p_user),
+    'drafts', (select count(*) from designs where progress<100),
+    'stale', (select count(*) from designs where progress<100 and updated_at<now()-interval '30 days'),
+    'firstDesign',(select min(created_at) from designs),
+    'firstOrder',(select min(created_at) from work where status not in ('draft','admin_draft')),
+    'techPacks',(select count(*) from work where kind='tech-pack' and status not in ('draft','admin_draft')),
+    'quotes',(select count(*) from work where kind='production' and (offer_issued_at is not null or status='priced')),
+    'samples',(select count(*) from work where kind='production' and run='sample' and status not in ('draft','admin_draft')),
+    'delivered',(select count(*) from work where kind='production' and status='completed'),
+    'open',(select count(*) from work where is_open),
+    'overdue',(select count(*) from work where is_open and due<current_date),
+    'orders',coalesce((select jsonb_agg(to_jsonb(item) order by item.updated_at desc) from
+      (select id,title,status,status_label,updated_at,factory,cents,currency,due<current_date overdue
+       from work where is_open order by updated_at desc limit 5) item),'[]'),
+    'payments',coalesce((select jsonb_agg(to_jsonb(item) order by item.paid desc) from
+      (select id,title,paid,cents,currency from work where paid is not null order by paid desc limit 10) item),'[]'),
+    'totals',coalesce((select jsonb_agg(to_jsonb(item) order by item.currency) from
+      (select currency,sum(cents) cents,count(*) orders from work where paid is not null group by currency) item),'[]'),
+    'credits',coalesce((select jsonb_agg(to_jsonb(item) order by item.created_at desc) from
+      (select id,created_at,details,public.admin_customer_name(actor_id) actor from public.account_activity
+       where user_id=p_user and action='adjust_credits' order by created_at desc limit 50) item),'[]'),
+    'notes',coalesce((select jsonb_agg(to_jsonb(item) order by item.created_at desc) from
+      (select id,created_at,reason,public.admin_customer_name(actor_id) actor from public.admin_record_activity
+       where entity='customer' and record_id=p_user and action='support' order by created_at desc limit 10) item),'[]'),
+    'feedback',(select count(*) from public.tester_feedback where user_id=p_user),
+    'unread',(select coalesce(sum(unread_admin),0) from public.admin_chat_threads where participant_user_id=p_user and channel='ceriga'),
+    'sessions',(select count(*) from sessions),
+    'seconds',(select coalesce(sum(active_seconds),0) from sessions),
+    'exports',(select count(*) from sessions where exported),
+    'lastActive',greatest(u.last_sign_in_at,(select max(last_seen_at) from sessions),(select max(updated_at) from designs)),
+    'daily',coalesce((select jsonb_agg(to_jsonb(item) order by item.day) from
+      (select (created_at at time zone 'UTC')::date as day,feature,count(*) calls from traces group by 1,2) item),'[]'),
+    'calls',coalesce((select jsonb_agg(to_jsonb(item) order by item.created_at desc) from
+      (select * from traces order by created_at desc limit 100) item),'[]')
+  ) into result from public.profiles p join auth.users u on u.id=p.id where p.id=p_user;
+  return result;
+end $$;
+
+-- Keep the existing two-argument API for older clients. Record the reason atomically
+-- and reject stale confirmations when the balance has changed in another session.
+create or replace function public.admin_user_adjust_with_reason(p_user uuid,p_delta integer,p_balance integer,p_reason text)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare prior integer;
+begin
+  if auth.uid() is null or not coalesce(public.is_superadmin(),false) then
+    raise exception 'Super admin access required' using errcode='42501';
+  end if;
+  if p_delta is null or p_delta=0 or p_delta not between -100000 and 100000 then raise exception 'Invalid credit adjustment'; end if;
+  if length(btrim(coalesce(p_reason,''))) not between 3 and 500 then raise exception 'Enter a reason'; end if;
+  select coalesce(message_credits,0) into prior from public.profiles where id=p_user and public.admin_is_customer(p_user) for update;
+  if not found then raise exception 'Customer account not found'; end if;
+  if p_balance is distinct from prior then raise exception 'Balance changed. Refresh the profile before trying again.'; end if;
+  if prior+p_delta<0 then raise exception 'Credits cannot go below zero'; end if;
+  update public.profiles set message_credits=prior+p_delta,updated_at=now() where id=p_user;
+  perform public.admin_account_log(p_user,'adjust_credits',jsonb_build_object('from',prior,'to',prior+p_delta,'reason',btrim(p_reason)));
+  return public.admin_user_record(p_user);
+end $$;
+
+revoke all on function public.admin_user_insights(uuid,integer),public.admin_user_adjust_with_reason(uuid,integer,integer,text) from public,anon;
+grant execute on function public.admin_user_insights(uuid,integer),public.admin_user_adjust_with_reason(uuid,integer,integer,text) to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- Superadmin Statistics v2 (migration 202612190001_admin_statistics_v2).
+begin;
+-- Superadmin Statistics v2 (Figma "Statistics · Redesign"): one report for the Overview, Product usage,
+-- Orders, Financial, Users and Team tabs. Everything comes from Ceriga's own tables; nothing is estimated
+-- from outside services. Manufacturer statistics are separate (admin-only here).
+
+create or replace function public.admin_stats_cents(p jsonb) returns bigint
+language sql immutable set search_path=pg_catalog as $$
+ select case
+  when jsonb_typeof(p)='number' and (p#>>'{}') ~ '^-?[0-9]+(\.0+)?$' then (p#>>'{}')::numeric::bigint
+  when jsonb_typeof(p)='string' and (p#>>'{}') ~ '^-?[0-9]+$' then (p#>>'{}')::bigint
+ end $$;
+revoke all on function public.admin_stats_cents(jsonb) from public, anon, authenticated;
+
+create or replace function public.admin_stats_hours(p_from timestamptz, p_to timestamptz) returns numeric
+language sql immutable set search_path=pg_catalog as $$
+ select case when p_from is not null and p_to is not null and p_to>=p_from then round((extract(epoch from p_to-p_from)/3600)::numeric,1) end $$;
+revoke all on function public.admin_stats_hours(timestamptz,timestamptz) from public, anon, authenticated;
+
+create or replace function public.admin_statistics_v2(p_days integer default 30)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare
+ now_at timestamptz:=now(); since_at timestamptz; prev_at timestamptz; window_at timestamptz;
+ v_orders jsonb; v_users jsonb; v_factories jsonb; v_usage jsonb; v_team jsonb; v_support jsonb; v_money jsonb; v_qc jsonb;
+begin
+ if auth.uid() is null or not coalesce(public.is_superadmin(),false) then raise exception 'Superadmin access required' using errcode='42501'; end if;
+ if p_days is null or p_days<1 or p_days>366 then raise exception 'Reporting period must be between 1 and 366 days' using errcode='22023'; end if;
+ since_at:=now_at-make_interval(days=>p_days);
+ prev_at:=since_at-make_interval(days=>p_days);
+ window_at:=now_at-make_interval(days=>greatest(2*p_days,400));
+
+ -- One row per order: what the customer pays, where it goes, and how long each stage took.
+ with o as (
+  select ord.*,(select x from jsonb_array_elements(case when jsonb_typeof(ord.price_options)='array' then ord.price_options else '[]'::jsonb end) x
+                where x->>'id'=ord.selected_price_option_id limit 1) opt
+  from public.orders ord
+  where ord.status<>'admin_draft' and ord.created_at>=window_at
+ ), pay as (
+  select order_id,min(coalesce(provider_paid_at,verified_at)) first_paid from public.order_verified_payments group by order_id
+ ), qc as (
+  select order_id,count(*) filter(where submitted_at is not null and result<>'draft') rounds,
+   (array_agg(result order by submitted_at desc) filter(where submitted_at is not null and result<>'draft'))[1] last_result,
+   min(submitted_at) first_submitted,max(reviewed_at) last_reviewed
+  from public.qc_inspections where coalesce(draft_superseded,false)=false group by order_id
+ ), tp as (
+  select distinct order_id from public.tech_pack_requests where order_id is not null
+ ), r as (
+  select o.*,pay.first_paid,qc.rounds,qc.last_result,qc.first_submitted,qc.last_reviewed,(tp.order_id is not null) has_techpack,
+   o.opt->'currencySnapshot' snap,
+   coalesce(public.admin_stats_cents(o.opt->'priceCents'),case when o.total is not null then round(o.total*100)::bigint end) price_cents
+  from o left join pay on pay.order_id=o.id left join qc on qc.order_id=o.id left join tp on tp.order_id=o.id
+ )
+ select coalesce(jsonb_agg(jsonb_build_object(
+   'id',r.id,'name',r.product_name,'created',r.created_at,'status',r.status,
+   'type',case when r.kind='tech-pack' then 'techpack' when r.has_techpack then 'both' else 'custom' end,
+   'garment',nullif(lower(btrim(coalesce(r.garment_type,''))),''),
+   'factory',r.assigned_manufacturer_id,'brand',r.user_id,
+   'country',nullif(btrim(coalesce(r.delivery_address->>'country','')),''),
+   'currency',coalesce(case when r.opt->>'currency' in('EUR','USD','GBP') then r.opt->>'currency' end,
+                       case when r.total_currency in('EUR','USD','GBP') then r.total_currency end,
+                       case when r.paid_currency in('EUR','USD','GBP') then r.paid_currency end),
+   'price',r.price_cents,
+   'ship',case when r.kind='tech-pack' then 0 else public.admin_stats_cents(r.snap->'shippingCents') end,
+   'fees',case when r.kind='tech-pack' then 0 when r.snap is null then null
+               else coalesce(public.admin_stats_cents(r.snap->'feesCents'),0)+coalesce(public.admin_stats_cents(r.snap->'taxCents'),0) end,
+   'markup',case when r.kind='tech-pack' then r.price_cents else public.admin_stats_cents(r.snap->'markupCents') end,
+   'sample',r.opt->>'kind'='sample',
+   'units',public.admin_stats_cents(r.opt->'totalUnits'),
+   'paid',coalesce(r.paid_amount_cents,0),
+   'paidAt',coalesce(r.payment_verified_at,r.first_paid),
+   'offerAt',r.offer_issued_at,'expiresAt',r.quote_expires_at,'dueOn',r.balance_due_on,
+   'dispatchedAt',r.fully_dispatched_at,
+   'quoteH',public.admin_stats_hours(r.created_at,coalesce(r.offer_issued_at,r.quoted_at)),
+   'acceptH',public.admin_stats_hours(r.assigned_at,r.manufacturer_submitted_at),
+   'prodH',public.admin_stats_hours(r.production_released_at,coalesce(r.first_submitted,r.fully_dispatched_at)),
+   'qcH',public.admin_stats_hours(r.first_submitted,r.last_reviewed),
+   'shipH',public.admin_stats_hours(r.fully_dispatched_at,coalesce(r.delivery_confirmed_at,r.completed_at)),
+   'leadH',public.admin_stats_hours(r.created_at,r.fully_dispatched_at),
+   'onTime',case when r.completion_due_at is null then null
+                 when r.fully_dispatched_at is not null then r.fully_dispatched_at<=r.completion_due_at
+                 when now_at>r.completion_due_at then false end,
+   'qcRounds',coalesce(r.rounds,0),'qcResult',r.last_result
+  ) order by r.created_at),'[]'::jsonb) into v_orders from r;
+
+ -- Accounts with their role, onboarding steps and last activity.
+ with team as (select lower(email) email from public.superadmin_emails),
+ fw as (select distinct user_id from public.manufacturer_team_members where removed_at is null and user_id is not null and user_id<>manufacturer_id),
+ seen as (
+  select user_id,max(t) t from (
+   select user_id,last_seen_at t from public.builder_sessions
+   union all select user_id,last_active_at from public.manufacturer_team_members where user_id is not null
+   union all select u.id,(to_jsonb(u)->>'last_sign_in_at')::timestamptz from auth.users u
+   union all select actor_id,created_at from public.admin_task_events where actor_id is not null and created_at>=now_at-interval '400 days'
+   union all select user_id,updated_at from public.projects
+  ) x where user_id is not null and t is not null group by user_id
+ ), members as (
+  select manufacturer_id,count(*) n from public.manufacturer_team_members where removed_at is null and user_id is not null and user_id<>manufacturer_id group by manufacturer_id
+ )
+ select coalesce(jsonb_agg(jsonb_build_object(
+   'id',p.id,'created',p.created_at,'lastActive',seen.t,
+   'role',case when lower(p.email) in(select email from team) or exists(select 1 from public.platform_workers w where w.user_id=p.id and w.status='active') then 'team'
+               when p.id in(select user_id from fw) then 'factory_worker'
+               when p.role='manufacturer' then 'manufacturer' else 'brand' end,
+   'name',coalesce(nullif(btrim(ca.brand_name),''),nullif(btrim(uas.brand_name),''),nullif(btrim(mp.factory_name),''),nullif(btrim(p.full_name),''),p.email),
+   'country',nullif(initcap(btrim(coalesce(ca.country,mp.country,''))),''),
+   'teamSize',1+coalesce(members.n,0),
+   'onboarded',coalesce(uas.onboarding_completed_at is not null,false) or coalesce(mp.onboarding_complete,false),
+   'steps',case when p.role='manufacturer' then jsonb_build_object(
+      'profile',nullif(btrim(coalesce(mp.factory_name,'')),'') is not null,
+      'capabilities',coalesce(cardinality(mp.capabilities),0)>0,
+      'certificates',exists(select 1 from public.manufacturer_verification_submissions v where v.manufacturer_id=p.id),
+      'verified',exists(select 1 from public.manufacturer_verification_submissions v where v.manufacturer_id=p.id and v.status='verified'))
+    else jsonb_build_object(
+      'company',nullif(btrim(coalesce(ca.brand_name,uas.brand_name,'')),'') is not null,
+      'brandProfile',exists(select 1 from public.brands b where b.owner_id=p.id and b.archived_at is null),
+      'design',exists(select 1 from public.projects pr where pr.user_id=p.id),
+      'quote',exists(select 1 from public.orders od where od.user_id=p.id and od.status<>'admin_draft')) end
+  ) order by p.created_at),'[]'::jsonb) into v_users
+ from public.profiles p
+ left join public.customer_accounts ca on ca.user_id=p.id
+ left join public.user_account_settings uas on uas.user_id=p.id
+ left join public.manufacturer_profiles mp on mp.user_id=p.id
+ left join members on members.manufacturer_id=p.id
+ left join seen on seen.user_id=p.id;
+
+ -- Factories: capacity and how quickly they answer quote requests.
+ select coalesce(jsonb_agg(jsonb_build_object(
+   'id',mp.user_id,'name',coalesce(nullif(btrim(mp.factory_name),''),mp.contact_email,'—'),
+   'capacity',mp.monthly_capacity,'moq',mp.moq,'status',mp.status,
+   'replyH',(select round((percentile_cont(.5) within group(order by extract(epoch from q.submitted_at-q.requested_at)/3600))::numeric,1)
+             from public.order_factory_quotes q where q.factory_id=mp.user_id and q.submitted_at is not null and q.requested_at>=since_at),
+   'requests',(select count(*) from public.order_factory_quotes q where q.factory_id=mp.user_id and q.requested_at>=since_at),
+   'declined',(select count(*) from public.order_factory_quotes q where q.factory_id=mp.user_id and q.requested_at>=since_at and q.status='declined')
+  ) order by mp.factory_name),'[]'::jsonb) into v_factories
+ from public.manufacturer_profiles mp;
+
+ -- Refunds, chargebacks and factory payouts.
+ select jsonb_build_object(
+  'adjustments',coalesce((select jsonb_agg(jsonb_build_object('order',a.order_id,'kind',a.kind,'cents',a.amount_cents,'currency',a.currency,'on',a.occurred_on,'reason',a.reason) order by a.occurred_on)
+                 from public.order_payment_adjustments a where a.occurred_on>=(window_at)::date),'[]'::jsonb),
+  'payouts',coalesce((select jsonb_agg(jsonb_build_object('currency',x.currency,'cents',x.cents,'status',x.status,'count',x.n))
+                 from (select currency,case when received_at is not null then 'received' else 'pending' end status,sum(amount_cents) cents,count(*) n
+                       from public.manufacturer_payout_records
+                       where (received_at is not null and received_at>=since_at) or (received_at is null and status='pending')
+                       group by 1,2) x),'[]'::jsonb)
+ ) into v_money;
+
+ -- QC: most common defects this period.
+ select jsonb_build_object(
+  'defects',coalesce((select jsonb_agg(jsonb_build_object('title',d.title,'count',d.n) order by d.n desc) from (
+     select btrim(title) title,count(*) n from public.qc_defects where created_at>=since_at and nullif(btrim(title),'') is not null group by 1 order by 2 desc limit 5) d),'[]'::jsonb),
+  'passed',(select count(*) from public.qc_inspections where submitted_at>=since_at and result='passed' and coalesce(draft_superseded,false)=false),
+  'failed',(select count(*) from public.qc_inspections where submitted_at>=since_at and result='failed' and coalesce(draft_superseded,false)=false)
+ ) into v_qc;
+
+ -- Product usage from builder sessions, saved designs and sign-ups.
+ with s as (select * from public.builder_sessions where started_at>=prev_at),
+ firsts as (select user_id,min(started_at) f,(min(started_at)>=since_at) cur from s where user_id is not null group by user_id,(started_at>=since_at)),
+ back as (select fs.cur,count(*) users,count(*) filter(where exists(select 1 from s s2 where s2.user_id=fs.user_id and s2.started_at>fs.f+interval '12 hours' and s2.started_at<=fs.f+interval '7 days')) returned from firsts fs group by fs.cur),
+ signups as (
+  select p.id,(p.created_at>=since_at) cur from public.profiles p
+  where p.created_at>=prev_at and coalesce(p.role,'brand')<>'manufacturer' and lower(p.email) not in(select lower(email) from public.superadmin_emails)
+ ), funnel as (
+  select sg.cur,count(*) signed,
+   count(*) filter(where exists(select 1 from public.user_account_settings u where u.user_id=sg.id and u.onboarding_completed_at is not null)) onboarded,
+   count(*) filter(where exists(select 1 from public.projects pr where pr.user_id=sg.id)) designed,
+   count(*) filter(where exists(select 1 from public.orders od where od.user_id=sg.id and od.status<>'admin_draft')) quoted,
+   count(*) filter(where exists(select 1 from public.orders od where od.user_id=sg.id and (od.offer_issued_at is not null or od.status in('awaiting_payment','priced','paid','processing','shipping','completed','ready')))) checkout,
+   count(*) filter(where exists(select 1 from public.orders od where od.user_id=sg.id and (od.payment_verified_at is not null or coalesce(od.paid_amount_cents,0)>0))) paid
+  from signups sg group by sg.cur
+ ), cols as (
+  select upper(pr.state->'colors'->0->>'hex') c1,
+   upper(coalesce(pr.state->'colors'->1->>'hex',
+     (select v.value from jsonb_each_text(case when jsonb_typeof(pr.state->'partColors')='object' then pr.state->'partColors' else '{}'::jsonb end) v
+      where v.value ~ '^#[0-9A-Fa-f]{6}$' and upper(v.value)<>upper(pr.state->'colors'->0->>'hex') order by v.key limit 1))) c2
+  from public.projects pr
+  where pr.updated_at>=since_at and jsonb_typeof(pr.state->'colors')='array' and coalesce(pr.state->'colors'->0->>'hex','') ~ '^#[0-9A-Fa-f]{6}$'
+ ), cohort_users as (
+  select p.id,date_trunc('week',p.created_at) wk from public.profiles p
+  where p.created_at>=date_trunc('week',now_at)-interval '6 weeks' and coalesce(p.role,'brand')<>'manufacturer'
+   and lower(p.email) not in(select lower(email) from public.superadmin_emails)
+ ), activity as (
+  select user_id,date_trunc('week',started_at) wk from public.builder_sessions where started_at>=date_trunc('week',now_at)-interval '6 weeks'
+  union select user_id,date_trunc('week',updated_at) from public.projects where updated_at>=date_trunc('week',now_at)-interval '6 weeks'
+  union select user_id,date_trunc('week',created_at) from public.orders where created_at>=date_trunc('week',now_at)-interval '6 weeks'
+ ), weeks as (
+  select wk,count(*) people from cohort_users group by wk
+ )
+ select jsonb_build_object(
+  'cur',(select jsonb_build_object('users',count(distinct user_id),'sessions',count(*),'median',round((percentile_cont(.5) within group(order by active_seconds))::numeric)) from s where started_at>=since_at),
+  'prev',(select jsonb_build_object('users',count(distinct user_id),'sessions',count(*),'median',round((percentile_cont(.5) within group(order by active_seconds))::numeric)) from s where started_at<since_at),
+  'back',jsonb_build_object('cur',(select jsonb_build_object('users',users,'returned',returned) from back where cur),'prev',(select jsonb_build_object('users',users,'returned',returned) from back where not cur)),
+  'funnel',jsonb_build_object(
+    'cur',(select to_jsonb(f)-'cur' from funnel f where f.cur),
+    'prev',(select to_jsonb(f)-'cur' from funnel f where not f.cur)),
+  'devices',coalesce((select jsonb_agg(jsonb_build_object('device',d.device,'sessions',d.n,'median',d.m) order by d.n desc) from (
+     select coalesce(device,'other') device,count(*) n,round((percentile_cont(.5) within group(order by active_seconds))::numeric) m from s where started_at>=since_at group by 1) d),'[]'::jsonb),
+  'hours',(select jsonb_agg(coalesce(x.c,0) order by h.h) from generate_series(0,23) h(h)
+           left join (select extract(hour from started_at at time zone 'UTC')::int hr,count(*) c from s where started_at>=since_at group by 1) x on x.hr=h.h),
+  'combos',coalesce((select jsonb_agg(jsonb_build_object('main',c.c1,'second',c.c2,'designs',c.n) order by c.n desc,c.c1) from (
+     select c1,c2,count(*) n from cols where c2 is not null group by 1,2 order by 3 desc,1 limit 6) c),'[]'::jsonb),
+  'singles',coalesce((select jsonb_agg(jsonb_build_object('colour',c.c1,'designs',c.n) order by c.n desc,c.c1) from (
+     select c1,count(*) n from cols group by 1 order by 2 desc,1 limit 1) c),'[]'::jsonb),
+  'designs',(select count(*) from cols),
+  'cohorts',coalesce((select jsonb_agg(jsonb_build_object('week',w.wk,'people',w.people,'retained',
+     (select jsonb_agg(case when k=0 then 100 else round(100.0*(select count(distinct a.user_id) from activity a join cohort_users cu on cu.id=a.user_id and cu.wk=w.wk where a.wk=w.wk+make_interval(weeks=>k))/w.people) end order by k)
+      from generate_series(0,6) k where w.wk+make_interval(weeks=>k)<=date_trunc('week',now_at))) order by w.wk) from weeks w),'[]'::jsonb),
+  'failures',jsonb_build_object(
+    'artwork',(select count(*) from public.builder_session_events e where e.occurred_at>=since_at and e.event_type='artwork_upload_failed'),
+    'techpack',(select count(*) from public.builder_session_events e where e.occurred_at>=since_at and e.event_type='techpack_export_failed'))
+ ) into v_usage;
+
+ -- Support chats and how quickly the team answers them.
+ with m as (
+  select msg.thread_id,msg.sender,msg.created_at,t.participant_type,t.topic from public.admin_chat_messages msg join public.admin_chat_threads t on t.id=msg.thread_id
+  where msg.deleted_at is null and msg.created_at>=prev_at-interval '30 days'
+ ), replies as (
+  select q.thread_id,q.participant_type,q.created_at asked,(q.created_at>=since_at) cur,
+   (select min(a.created_at) from m a where a.thread_id=q.thread_id and a.sender='admin' and a.created_at>q.created_at) answered
+  from m q where q.sender='participant' and q.created_at>=prev_at
+   and not exists(select 1 from m e where e.thread_id=q.thread_id and e.sender='participant' and e.created_at<q.created_at and e.created_at>q.created_at-interval '10 minutes')
+ ), threads as (
+  select thread_id,min(created_at) first_ask from m where sender='participant' and created_at>=since_at group by thread_id
+ ), first_reply as (
+  select th.thread_id,
+   (select min(a.created_at) from m a where a.thread_id=th.thread_id and a.sender='admin' and a.created_at>th.first_ask) replied,
+   th.first_ask from threads th
+ )
+ select jsonb_build_object(
+  'chats',(select count(*) from threads),
+  'firstReplyMin',(select round((percentile_cont(.5) within group(order by extract(epoch from replied-first_ask)/60))::numeric) from first_reply where replied is not null),
+  'solvedFirst',(select count(*) from first_reply f where f.replied is not null
+     and (select count(*) from m a where a.thread_id=f.thread_id and a.sender='admin' and a.created_at>=f.first_ask)=1
+     and not exists(select 1 from m b where b.thread_id=f.thread_id and b.sender='participant' and b.created_at>f.replied)),
+  'topics',coalesce((select jsonb_agg(jsonb_build_object('topic',x.topic,'count',x.n) order by x.n desc) from (
+     select coalesce(nullif(btrim(t.topic),''),'general') topic,count(*) n from threads th join public.admin_chat_threads t on t.id=th.thread_id group by 1 order by 2 desc limit 4) x),'[]'::jsonb),
+  'response',coalesce((select jsonb_agg(jsonb_build_object('channel',x.ch,'medianMin',x.med,'slowMin',x.slow,'count',x.n)) from (
+     select participant_type ch,count(*) n,round((percentile_cont(.5) within group(order by extract(epoch from answered-asked)/60))::numeric) med,
+      round((percentile_cont(.9) within group(order by extract(epoch from answered-asked)/60))::numeric) slow
+     from replies where cur and answered is not null group by 1) x),'[]'::jsonb)
+ ) into v_support;
+
+ -- Ceriga team: tasks, reviews waiting and response times for quotes and QC.
+ with tk as (
+  select t.*,array(select a.user_id from public.admin_task_assignees a where a.task_id=t.id) people
+  from public.admin_tasks t where t.status<>'cancelled'
+ ), open_tk as (select * from tk where status<>'done' and archived_at is null),
+ done_tk as (select * from tk where status='done' and completed_at is not null),
+ person_rows as (
+  select u.user_id,
+   (select count(*) from open_tk o where u.user_id=any(o.people)) open_n,
+   (select count(*) from done_tk d where u.user_id=any(d.people) and d.completed_at>=since_at) done_n,
+   (select count(*) from open_tk o where u.user_id=any(o.people) and o.due_on<now_at::date) overdue_n,
+   (select round(avg(extract(epoch from d.completed_at-d.created_at)/86400)::numeric,1) from done_tk d where u.user_id=any(d.people) and d.completed_at>=since_at) avg_close
+  from (select distinct unnest(people) user_id from tk) u
+ ), quotes as (
+  select public.admin_stats_hours(manufacturer_submitted_at,offer_issued_at) h from public.orders
+  where manufacturer_submitted_at>=since_at and offer_issued_at is not null
+ ), qcs as (
+  select public.admin_stats_hours(submitted_at,reviewed_at) h from public.qc_inspections
+  where submitted_at>=since_at and reviewed_at is not null and coalesce(draft_superseded,false)=false
+ )
+ select jsonb_build_object(
+  'cur',jsonb_build_object('done',(select count(*) from done_tk where completed_at>=since_at),
+     'avgCloseDays',(select round(avg(extract(epoch from completed_at-created_at)/86400)::numeric,1) from done_tk where completed_at>=since_at)),
+  'prev',jsonb_build_object('done',(select count(*) from done_tk where completed_at>=prev_at and completed_at<since_at),
+     'avgCloseDays',(select round(avg(extract(epoch from completed_at-created_at)/86400)::numeric,1) from done_tk where completed_at>=prev_at and completed_at<since_at)),
+  'overdue',(select count(*) from open_tk where due_on<now_at::date),
+  'open',(select count(*) from open_tk),
+  'people',coalesce((select jsonb_agg(jsonb_build_object('id',pr.user_id,
+      'name',coalesce(nullif(btrim(w.member_name),''),nullif(btrim(p.full_name),''),p.email,'—'),
+      'open',pr.open_n,'done',pr.done_n,'overdue',pr.overdue_n,'avgClose',pr.avg_close) order by pr.open_n desc,pr.done_n desc)
+     from person_rows pr left join public.profiles p on p.id=pr.user_id left join public.platform_workers w on w.user_id=pr.user_id),'[]'::jsonb),
+  'weeks',(select jsonb_agg(jsonb_build_object('week',wk,'done',(select count(*) from done_tk d where d.completed_at>=wk and d.completed_at<wk+interval '1 week')) order by wk)
+     from generate_series(date_trunc('week',now_at)-interval '7 weeks',date_trunc('week',now_at),interval '1 week') wk),
+  'kinds',(select jsonb_build_object(
+      'orders',count(*) filter(where order_id is not null),
+      'factories',count(*) filter(where order_id is null and manufacturer_id is not null),
+      'support',count(*) filter(where order_id is null and manufacturer_id is null and customer_id is not null),
+      'admin',count(*) filter(where order_id is null and manufacturer_id is null and customer_id is null)) from done_tk where completed_at>=since_at),
+  'repeating',(select count(*) from open_tk where repeat_unit is not null),
+  'blocked',(select count(*) from open_tk where status='blocked' or nullif(btrim(coalesce(blocked_reason,'')),'') is not null),
+  'weekdays',(select jsonb_agg(coalesce(x.n,0) order by d.d) from generate_series(1,7) d(d)
+     left join (select extract(isodow from completed_at)::int dow,count(*) n from done_tk where completed_at>=since_at group by 1) x on x.dow=d.d),
+  'quoteReview',(select jsonb_build_object('medianH',round((percentile_cont(.5) within group(order by h))::numeric,1),'slowH',round((percentile_cont(.9) within group(order by h))::numeric,1),'count',count(*)) from quotes where h is not null),
+  'qcReview',(select jsonb_build_object('medianH',round((percentile_cont(.5) within group(order by h))::numeric,1),'slowH',round((percentile_cont(.9) within group(order by h))::numeric,1),'count',count(*)) from qcs where h is not null),
+  'waiting',jsonb_build_object(
+    'quotes',(select jsonb_build_object('count',count(*),'oldest',min(manufacturer_submitted_at)) from public.orders where manufacturer_submitted_at is not null and offer_issued_at is null and status in('submitted','customer_confirmation')),
+    'qc',(select jsonb_build_object('count',count(*),'oldest',min(submitted_at)) from public.qc_inspections where submitted_at is not null and reviewed_at is null and result<>'draft' and coalesce(draft_superseded,false)=false),
+    'factories',(select jsonb_build_object('count',count(*),'oldest',min(submitted_at)) from public.manufacturer_verification_submissions where status='pending_review'),
+    'changes',(select jsonb_build_object('count',count(*),'oldest',min(created_at)) from public.order_communication_requests where status='pending_review'))
+ ) into v_team;
+
+ return jsonb_build_object(
+  'days',p_days,'generatedAt',now_at,'since',since_at,'previousSince',prev_at,
+  'orders',v_orders,'users',v_users,'factories',v_factories,'money',v_money,'qc',v_qc,
+  'usage',v_usage,'support',v_support,'team',v_team);
+end $$;
+revoke all on function public.admin_statistics_v2(integer) from public, anon;
+grant execute on function public.admin_statistics_v2(integer) to authenticated;
+notify pgrst,'reload schema';
+commit;
 
 -- Billing preparation, phase 1: server-owned cost telemetry, separate from consent-based AI learning.
 create table if not exists public.ai_usage_events (

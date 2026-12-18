@@ -7,9 +7,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { translateInterfaceLabel } from '../../../i18n/i18n';
 import { markOrder, nudgeOrders, requestOrdersView, saveOrdersView, type useOrdersBoard } from '../../../lib/ordersBoardDb';
 import {
-  byUrgency, describeOrder, inView, isActive, isMine, matchesFilters, matchesSaved, needsCheckIn, NO_FILTERS, orderCode, orderHref, orderType, SAVED_VIEWS, STAGES,
+  byUrgency, describeOrder, factoryKey, inView, isActive, isMine, matchesFilters, matchesSaved, needsCheckIn, NO_FILTERS, orderCode, orderHref, orderType, SAVED_VIEWS, STAGES,
   type BoardData, type BoardOrder, type BoardRole, type BoardView, type Filters, type SavedView, whereKey,
 } from '../../../lib/ordersBoard';
+import { assignHref } from '../../../lib/ordersLinks';
 import { boardText, Empty, FilterSelect, joined, Segments, StatCard, unitsText, useBoardText } from './parts';
 import { NeedsAction } from './NeedsAction';
 import { AllOrders } from './AllOrders';
@@ -22,7 +23,7 @@ export type Workspace = {
   go: (next: Record<string, string>) => void; nudge: (orders: BoardOrder[]) => void;
 };
 type Props = {
-  role: BoardRole; board: ReturnType<typeof useOrdersBoard>; permissions?: string[]; crumb: string; actions?: ReactNode; person?: { name: string; detail: string };
+  role: BoardRole; board: ReturnType<typeof useOrdersBoard>; permissions?: string[]; crumb: string; actions?: ReactNode; viewTools?: (view: BoardView) => ReactNode; person?: { name: string; detail: string };
   onDelete?: (id: string) => Promise<void>; emptyState: ReactNode; productionBanner?: (orders: BoardOrder[]) => ReactNode; picture?: (order: BoardOrder) => ReactNode;
   quickList?: (orders: BoardOrder[], workspace: Workspace) => ReactNode;
 };
@@ -32,7 +33,7 @@ const VIEW_ICONS = { my: Star, needs: Bell, everything: Rows3, quotes: Send, pro
 const FILTER_KEYS = ['q', 'stage', 'health', 'owner', 'factory', 'brand', 'type'] as const;
 const message = (cause: unknown) => translateInterfaceLabel(cause instanceof Error ? cause.message : boardText('actionFailed'));
 
-export function OrdersWorkspace({ role, board, permissions = [], crumb, actions, person, onDelete, emptyState, productionBanner, picture, quickList }: Props) {
+export function OrdersWorkspace({ role, board, permissions = [], crumb, actions, viewTools, person, onDelete, emptyState, productionBanner, picture, quickList }: Props) {
   const b = useBoardText();
   const { data, error, loading, refresh } = board;
   const [params, setParams] = useSearchParams();
@@ -94,7 +95,7 @@ export function OrdersWorkspace({ role, board, permissions = [], crumb, actions,
       <DropdownMenuItem onSelect={() => void copy(order.id)}>{b('copyId')}</DropdownMenuItem>
       {role === 'admin' && <>
         {order.brandEmail && <DropdownMenuItem onSelect={() => void copy(order.brandEmail!)}>{b('copyEmail')}</DropdownMenuItem>}
-        {order.kind !== 'tech-pack' && order.group === 'quote' && <DropdownMenuItem asChild><Link to={'/superadmin/assignment?order=' + order.id}>{b(order.factoryId ? 'action_reassign' : 'action_assignFactory')}</Link></DropdownMenuItem>}
+        {order.kind !== 'tech-pack' && order.group === 'quote' && <DropdownMenuItem asChild><Link to={assignHref(order.id)}>{b(order.factoryId ? 'action_reassign' : 'action_assignFactory')}</Link></DropdownMenuItem>}
         {order.owner === 'factory' && order.factoryId && <DropdownMenuItem onSelect={() => setNudging([order])}>{b('nudge')}</DropdownMenuItem>}
         {onDelete && <><DropdownMenuSeparator /><DropdownMenuItem className="ob-danger" onSelect={() => setDeleting(order)}>{b('delete')}</DropdownMenuItem></>}
       </>}
@@ -183,12 +184,13 @@ export function OrdersWorkspace({ role, board, permissions = [], crumb, actions,
     for (const order of orders) { const entry = inView(order, view) ? pick(order) : null; if (entry) found.set(...entry); }
     return [...found].map(([value, label]) => ({ value, label })).sort((first, second) => first.label.localeCompare(second.label));
   };
+  const factories = choices(order => factoryKey(order) === 'none' ? ['none', b('unassigned')] : [order.factoryId!, order.factory || b('untitled')]);
   const filterRow = <div className="ob-filters"><ListFilter aria-hidden />
     <FilterSelect label={b('filter_stage')} value={filters.stage} onChange={value => change({ stage: value })} options={STAGES.filter(stage => orders.some(order => order.group === stage)).map(value => ({ value, label: b('stage_' + value) }))} />
     <FilterSelect label={b('filter_health')} value={filters.health} onChange={value => change({ health: value })} options={['late', 'risk', 'ok', 'done'].map(value => ({ value, label: b('health_' + value) }))} />
     {role === 'admin' && <>
       <FilterSelect label={b('filter_owner')} value={filters.owner} onChange={value => change({ owner: value })} options={['ceriga', 'factory', 'brand', 'courier'].map(value => ({ value, label: b('owner_' + value) }))} />
-      <FilterSelect label={b('filter_factory')} value={filters.factory} onChange={value => change({ factory: value })} options={choices(order => order.factoryId ? [order.factoryId, order.factory || b('untitled')] : ['none', b('unassigned')])} />
+      <FilterSelect label={b('filter_factory')} value={filters.factory} onChange={value => change({ factory: value })} options={factories} />
     </>}
     <FilterSelect label={b(role === 'admin' ? 'filter_brand' : 'filter_client')} value={filters.brand} onChange={value => change({ brand: value })} options={choices(order => role === 'admin' ? [order.brandId ?? '', order.brand ?? ''] : order.client ? [order.client, order.client] : null)} />
     <FilterSelect label={b('filter_type')} value={filters.type} onChange={value => change({ type: value })} options={choices(order => [orderType(order), b('type_' + orderType(order))])} />
@@ -196,17 +198,17 @@ export function OrdersWorkspace({ role, board, permissions = [], crumb, actions,
   </div>;
   const name = (list: { value: string; label: string }[], value: string) => list.find(item => item.value === value)?.label;
   const filterNames = joined(filters.q, saved && b('saved_' + saved), filters.stage && b('stage_' + filters.stage), filters.health && b('health_' + filters.health), filters.owner && b('owner_' + filters.owner),
-    filters.factory && name(choices(order => order.factoryId ? [order.factoryId, order.factory ?? ''] : ['none', b('unassigned')]), filters.factory), filters.brand && name(choices(order => [order.brandId ?? order.client ?? '', order.brand ?? order.client ?? '']), filters.brand), filters.type && b('type_' + filters.type));
+    filters.factory && name(factories, filters.factory), filters.brand && name(choices(order => [order.brandId ?? order.client ?? '', order.brand ?? order.client ?? '']), filters.brand), filters.type && b('type_' + filters.type));
 
   const tabButton = (key: 'my' | 'needs' | 'all', to: BoardView, Icon: typeof Star, label: string, total: number) => <button type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => go({ view: to })}>
     <Icon aria-hidden />{label}<b data-alert={key === 'needs' && tab === 'needs' && total ? '' : undefined}>{total}</b></button>;
   return <div className="ob" data-role={role} aria-busy={loading}>
-    {head(<>{searchBox}{actions}</>)}
+    {head(<>{searchBox}{viewTools?.(view)}{actions}</>)}
     <div className="ob-tabs-row"><nav className="ob-tabs" aria-label={b('tabs')}>
       {tabButton('my', 'my', Star, b('view_my'), count('my'))}
       {tabButton('needs', 'needs', Bell, b('view_needs'), needs.length)}
       {tabButton('all', 'everything', Rows3, b('allOrders'), count('everything'))}
-      {role === 'admin' ? <Link to="/superadmin/time-off"><CalendarDays aria-hidden />{b('timeline')}</Link> : permissions.includes('calendar') && <Link to="/manufacturer/capacity"><CalendarDays aria-hidden />{b('calendar')}</Link>}
+      {role === 'factory' && permissions.includes('calendar') && <Link to="/manufacturer/capacity"><CalendarDays aria-hidden />{b('calendar')}</Link>}
     </nav>
       {tab === 'my' ? <div className="ob-person">{person && <span><i aria-hidden>{person.name.trim().slice(0, 2).toUpperCase()}</i>{joined(person.name, person.detail)}</span>}{modeSwitch('list', 'gallery')}</div>
         : <div className="ob-saved"><span>{b('savedViews')}</span>{savedChips.map(chip => <button type="button" key={chip.key} aria-pressed={chip.active} onClick={() => go(chip.active ? { view: 'everything' } : chip.to)}>{b('saved_' + chip.key)}<b>{chip.count}</b></button>)}</div>}

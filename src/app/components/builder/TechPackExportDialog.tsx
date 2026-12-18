@@ -160,6 +160,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
       const url = URL.createObjectURL(download.blob), anchor = document.createElement('a');
       anchor.href = url; anchor.download = download.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
+      void import('../../lib/builderTracking').then(t => t.trackBuilderEvent('techpack_exported'));
       const { length, brandName, logo, noLogo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeFiles, includeRealView, realViewSides, confidential, status } = settings;
       onSave({ length, brandName, logo, noLogo, accent, styleNumber, season, preparedFor, contact, paper, unit, includeQuantities, includeSignOff, includeFiles, includeRealView, realViewSides, confidential, status, history: nextHistory.slice(-20) });
       // The PDF is downloaded either way; when its Real view page could not be made, say why and stay open.
@@ -171,6 +172,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
       setPhase({ busy: false });
       onClose();
     } catch (error) {
+      void import('../../lib/builderTracking').then(t => t.trackBuilderEvent('techpack_export_failed'));
       setPhase({ busy: false, error: friendlyError(error, 'The tech pack could not be made. Try again.') });
     }
   };
