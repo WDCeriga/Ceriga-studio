@@ -1,3 +1,4 @@
+import {cacheSvgResult} from '../../lib/svgResultCache';
 import {stablePolygonUnion} from '../../lib/stablePolygonUnion';
 import svgpath from 'svgpath';
 import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -180,7 +181,8 @@ export function technicalBoundaryPaths(boundaries:BoundaryLoop[],stitchOnlyHems:
  const retained=segments.filter(points=>!hemBands.some(b=>points.every(p=>p.x>=b.minX&&p.x<=b.maxX&&p.y>=b.minY&&p.y<=b.maxY))&&!attachments.some(arc=>points.every(p=>p.y>=arc.minY-8&&p.y<=arc.maxY+8&&(arc.left?p.x<750:p.x>1298))));
  return {fabric:united.map(poly=>poly.map(r=>'M'+r.map(([x,y])=>x.toFixed(3)+','+y.toFixed(3)).join('L')+'Z').join('')).join(''),outline,construction:[...retained.map(points=>technicalContourPath(points,distance(points[0],points.at(-1)!)<.01)),...(explicitAttachments?[]:attachments).map(arc=>{const a=arc.points[0],b=arc.points.at(-1)!,dx=b.x-a.x,dy=b.y-a.y;return 'M'+a.x+','+a.y+'C'+(a.x+dx*.65)+','+(a.y+dy*.25)+' '+b.x+','+(b.y-dy*.3)+' '+b.x+','+b.y;})].join(''),maxDeviation:TECH_CURVE_TOLERANCE+TECH_OUTLINE_WIDTH/2};
 }
-export function repairClipPaths(geometryMarkup:string){
+export const repairClipPaths=cacheSvgResult(repairClipPathsUncached,16);
+function repairClipPathsUncached(geometryMarkup:string){
  const repairClip=new DOMParser().parseFromString(geometryMarkup,'image/svg+xml').querySelectorAll('[data-ink-repair]');
  // SVG clipPath only accepts shape children. Bake repair-window placement into
  // these disposable shapes so no invalid group can hide the replacement ink.

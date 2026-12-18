@@ -1,3 +1,4 @@
+import {cacheSvgResult} from './svgResultCache';
 import {createContext,useContext} from 'react';
 /** Shared technical-flat palette. Never compensate for CSS/screen zoom. */
 /** All weights are in the shared 2048-unit garment viewBox and scale with garment zoom. */
@@ -43,7 +44,8 @@ function sourceTransform(value:string){
 
 /** Stroke-only normalization: never edit path data, viewBoxes or placement transforms.
  * filledInk adds only the 1.6-unit boldness increment to original traced ink. */
-export function normalizeTechnicalSvg(raw:string, garmentUnitsPerRootUnit=1, defaultRole:TechnicalRole='outline',filledInk=false, previewInk=false):string{
+export const normalizeTechnicalSvg=cacheSvgResult(normalizeTechnicalSvgUncached);
+function normalizeTechnicalSvgUncached(raw:string, garmentUnitsPerRootUnit=1, defaultRole:TechnicalRole='outline',filledInk=false, previewInk=false):string{
   const doc=new DOMParser().parseFromString(raw,'image/svg+xml'),root=doc.documentElement;
   for(const el of root.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse')){
     // Piping is layered, coloured cord, not a single technical ink stroke.

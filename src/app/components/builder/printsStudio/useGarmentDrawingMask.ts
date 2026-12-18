@@ -18,6 +18,11 @@ export function garmentMaskGeometryKey(preview: HTMLElement, zone: HTMLElement):
   const bounds = zone.getBoundingClientRect();
   const geometry = ['d','points','x','y','x1','y1','x2','y2','cx','cy','r','rx','ry','width','height','viewBox','preserveAspectRatio','transform','fill-rule','clip-rule','clip-path','mask','maskUnits','maskContentUnits','clipPathUnits','href','stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin','opacity','fill-opacity','stroke-opacity','display','visibility'];
   const keys = [zone.clientWidth, zone.clientHeight, bounds.width, bounds.height].map(String);
+  // Element ids differ every time the garment mounts (React ids); number them in order so the same garment gives
+  // the same key and its mask can be reused.
+  const ids = new Map<string, number>();
+  const ordinal = (id: string) => { if (!ids.has(id)) ids.set(id, ids.size); return ids.get(id)!; };
+  const plain = (value: string) => value.includes('#') ? value.replace(/#([^\s)"']+)/g, (_, id: string) => '#' + ordinal(id)) : value;
   for (const svg of maskSourceSvgs(preview)) {
     const matrix = svg.getScreenCTM();
     if (!matrix) continue;
@@ -25,8 +30,8 @@ export function garmentMaskGeometryKey(preview: HTMLElement, zone: HTMLElement):
     for (const node of [svg, ...svg.querySelectorAll<SVGElement>('*')]) {
       if (node.closest('pattern,filter,image,foreignObject,title,desc,metadata')) continue;
       if (!['svg','g','path','rect','circle','ellipse','polygon','polyline','line','use','mask','clipPath'].includes(node.localName)) continue;
-      keys.push(node.localName, ...geometry.map(name => node.getAttribute(name) ?? ''));
-      if (node.matches('mask,clipPath')) keys.push(node.id);
+      keys.push(node.localName, ...geometry.map(name => plain(node.getAttribute(name) ?? '')));
+      if (node.matches('mask,clipPath')) keys.push('#' + ordinal(node.id));
       // A mask's black/white values matter; ordinary opaque fabric colours do not.
       const fill=node.style.fill||node.getAttribute('fill')||'', stroke=node.style.stroke||node.getAttribute('stroke')||'';
       keys.push(node.closest('mask')?fill:fill==='none'?'none':'paint',stroke==='none'?'none':'paint',node.style.opacity,node.style.fillOpacity,node.style.strokeOpacity,node.style.strokeWidth,node.style.display,node.style.visibility,node.style.transform);
@@ -40,6 +45,9 @@ function maskSourceSvgs(preview: HTMLElement) {
     !svg.parentElement?.closest('svg') && getComputedStyle(svg).visibility !== 'hidden');
 }
 
+// The last few garment masks, by exact geometry, so returning to Artwork (or remounting the canvas) reuses one
+// instead of rasterising, reading back and re-encoding the whole garment again. That took about a second on iPad.
+const builtMasks=new Map<string,GarmentDrawingMask>();
 export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front' | 'back', artboard = false,_qualityScale=1,overscan=0) {
   const [mask, setMask] = useState<GarmentDrawingMask | null>(null);
   const source=useRef<{zone:HTMLElement|null;side:string;artboard:boolean}|undefined>(undefined);
@@ -69,8 +77,10 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
     let frame = 0;
     let cameraTimer=0;
     let requestedGeometry='';
-    const rebuild = async () => {
+    const rebuild = async (cacheKey='') => {
       const current = ++generation;
+      const reused=cacheKey?builtMasks.get(cacheKey):undefined;
+      if(reused){builtMasks.delete(cacheKey);builtMasks.set(cacheKey,reused);setMask(reused);return}
       const bounds = zone.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
       const canvas = document.createElement('canvas');
@@ -116,7 +126,7 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
         if (generation !== current) return;
         // Strokes keep this outline (not the full garment drawing, which is over a megabyte) for replay at any size.
         const vectorUrl = maskOutlineUrl(canvas);
-        if (generation === current) setMask({ canvas,vectorUrl, url: canvas.toDataURL('image/png'), width: zone.clientWidth+overscan*2, height: zone.clientHeight+overscan*2, offsetX:-overscan,offsetY:-overscan,axis });
+        if (generation === current) {const built={ canvas,vectorUrl, url: canvas.toDataURL('image/png'), width: zone.clientWidth+overscan*2, height: zone.clientHeight+overscan*2, offsetX:-overscan,offsetY:-overscan,axis };if(cacheKey){builtMasks.set(cacheKey,built);if(builtMasks.size>4)builtMasks.delete(builtMasks.keys().next().value as string)}setMask(built);}
       } catch {
         if (generation === current) { requestedGeometry='';setMask(null); }
       } finally { URL.revokeObjectURL(url); }
@@ -127,7 +137,7 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
         const key=garmentMaskGeometryKey(preview,zone);
         if(key===requestedGeometry)return;
         requestedGeometry=key;
-        void rebuild();
+        void rebuild([side,overscan,window.devicePixelRatio||1,key].join('|'));
       });
     };
     const observer = new MutationObserver(records=>{

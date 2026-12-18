@@ -156,3 +156,44 @@ html[data-device=tablet] .ceriga-builder-shell :is(.print-design-canvas,[data-su
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet]:not([data-orientation=portrait])[data-section] .print-design-canvas>.artwork-canvas-tools{left:64px!important}
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet]:not([data-orientation=portrait])[data-section] .print-design-canvas:not([data-asset-workspace=true])>.artwork-canvas-tools{top:16px!important}
 .ceriga-builder-shell.ceriga-builder-shell[data-device=tablet]:not([data-orientation=portrait])[data-section] .print-design-canvas:not([data-asset-workspace=true])>.print-garment-stage{top:84px!important}
+
+/* ---------- Artwork page and Artwork Studio: tools in a rail down the left (18 Dec) ----------
+   The top bar sat over the garment and the artboard. On these pages the tools run down the left side of the
+   canvas, like the laptop, and the garment or artboard starts to the right of them. Labels and packaging keep
+   the top row above: their boards are wide and short, so a top row costs the least room there. */
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-section] .print-design-canvas>.artwork-canvas-tools{
+  top:64px!important;left:12px!important;right:auto!important;bottom:auto!important;transform:none!important;
+  flex-direction:column!important;align-items:center;width:56px!important;max-width:none!important;height:auto!important;max-height:calc(100% - 150px)!important;
+  padding:6px 4px!important;gap:2px;overflow-x:hidden;overflow-y:auto;border-radius:16px;scrollbar-width:none}
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-section] .print-design-canvas>.artwork-canvas-tools>i,
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-section] .print-design-canvas>.artwork-canvas-tools>i:first-of-type{
+  flex:0 0 1px!important;width:24px!important;min-width:0!important;height:1px!important;margin:4px 0!important;background:#e5e5e5!important}
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-section] .print-design-canvas>.artwork-canvas-tools .artwork-rail-history{flex-direction:column!important}
+/* Garment: clear of the rail on the left and the navigation button above it. */
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-section] .print-design-canvas:not([data-asset-workspace=true])>.print-garment-stage{top:16px!important;left:80px!important}
+/* Artwork Studio: the rail starts under the Studio bar; the artboard sits right of the rail and under the bar. */
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-section] .print-design-canvas[data-asset-workspace=true]>.artwork-canvas-tools{top:68px!important}
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-section] .print-design-canvas[data-asset-workspace=true]>.print-garment-stage{top:68px!important;left:80px!important;right:24px!important}
+/* Portrait: the Studio bar is two rows (89px). */
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-section] .print-design-canvas[data-asset-workspace=true]>.artwork-canvas-tools{top:101px!important}
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=portrait][data-section] .print-design-canvas[data-asset-workspace=true]>.print-garment-stage{top:101px!important}
+/* Brush size and opacity card: left of the panel button, never over it. */
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet] .print-design-canvas>.draw-quick-settings{right:64px!important}
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .print-design-canvas[data-asset-workspace=true]>.draw-quick-settings{top:68px!important}
+
+/* ---------- Left rail (Builder pages and Artwork Studio tool families), landscape ----------
+   Even, centred tiles: soft grey icons and names, the open page a solid grey tile with dark ink. No hairline
+   box, no square corners, no stretched full-width highlight. */
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar :is(nav,.print-family-navigation)>button:not(.builder-collapse){
+  width:62px!important;min-width:0!important;height:58px!important;min-height:58px!important;margin:2px auto!important;padding:0!important;
+  display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  border:0!important;border-radius:14px!important;box-shadow:none!important;background:transparent!important;color:#6f6f6b!important;
+  transition:background-color .15s ease-out,color .15s ease-out}
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar :is(nav,.print-family-navigation)>button:not(.builder-collapse) svg{width:20px!important;height:20px!important;stroke-width:1.75;flex-shrink:0}
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar :is(nav,.print-family-navigation)>button:not(.builder-collapse) :is(small,span){font-size:10.5px!important;line-height:1.1!important;font-weight:500!important;letter-spacing:0;color:inherit!important}
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar :is(nav,.print-family-navigation)>button:not(.builder-collapse):active{background:#f2f2f0!important}
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar :is(nav,.print-family-navigation)>button.is-selected{background:#ebebe8!important;color:#171717!important}
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar :is(nav,.print-family-navigation)>button.is-selected :is(small,span){font-weight:600!important}
+.ceriga-builder-shell.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar :is(nav,.print-family-navigation)>button::before{display:none!important}
+/* The rail already shows every name on iPad, so its expand arrow only clutters the edge. */
+.ceriga-builder-shell.ceriga-builder-shell[data-device=tablet][data-orientation=landscape] .builder-sidebar>.builder-collapse{display:none!important}

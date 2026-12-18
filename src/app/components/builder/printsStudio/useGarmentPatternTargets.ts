@@ -27,6 +27,9 @@ export function targetContains(target: GarmentPatternTarget, x: number, y: numbe
 /** Mask building is split across tasks so clicks and painting are never held up. */
 const breathe = () => new Promise<void>(resolve => window.setTimeout(resolve, 0));
 
+// The last few built target sets, by exact garment geometry: returning to Artwork reuses them instead of
+// rasterising and reading back every garment part again.
+const builtTargets=new Map<string,GarmentPatternTarget[]>();
 export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'front' | 'back',_qualityScale=1,disabled=false) {
   const [targets, setTargets] = useState<GarmentPatternTarget[]>([]);
   const source=useRef<{zone:HTMLElement|null;side:string}|undefined>(undefined);
@@ -39,6 +42,7 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
     let frame = 0;
     let cameraTimer=0;
     let requestedGeometry='';
+    let targetCacheKey='';
     const rebuild = async (version: number) => {
       await breathe();
       if (version !== generation) return;
@@ -171,7 +175,7 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
           bounds: { x: (minX + maxX + 1) / 2 / pixelWidth * width-padding, y: (minY + maxY + 1) / 2 / pixelHeight * height-padding,
             width: (maxX - minX + 1) / pixelWidth * width, height: (maxY - minY + 1) / pixelHeight * height } });
       }
-      if (version === generation) setTargets(next);
+      if (version === generation) {if(targetCacheKey){builtTargets.set(targetCacheKey,next);if(builtTargets.size>3)builtTargets.delete(builtTargets.keys().next().value as string)}setTargets(next);}
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -181,6 +185,9 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
         if(key===requestedGeometry)return;
         requestedGeometry=key;
         const version=++generation;
+        const cacheKey=[side,window.devicePixelRatio||1,key].join('|'),reused=builtTargets.get(cacheKey);
+        if(reused){builtTargets.delete(cacheKey);builtTargets.set(cacheKey,reused);setTargets(reused);return}
+        targetCacheKey=cacheKey;
         void rebuild(version).catch(error => { if(import.meta.env.DEV)console.warn('[garment-pattern-mask]',error instanceof Error?error.message:String(error));if (version === generation) {requestedGeometry='';setTargets([]);} });
       });
     };

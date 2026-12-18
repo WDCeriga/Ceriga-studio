@@ -121,6 +121,7 @@ type ScaleAnchor =
   | 'bottom-left'
   | 'bottom-right';
 
+const FABRIC_ID_TOKEN = "cgfabricidtoken";
 const SCALE_MIN = 0.2;
 const SCALE_MAX = 3;
 
@@ -498,14 +499,17 @@ function InlineSvg({
   // Preserve every original asset path and collar join; normalize paint only.
   const source=raw;
   const fabricScanRevision = getFabricScanAssetRevision();
+  // Fabric layers render with a fixed placeholder id and get this instance's id swapped in afterwards, so the
+  // cached fabric and linework results are reused when the garment remounts (every Builder page switch).
   const markup = useMemo(
     () => inlineTshirtKeepMasks(linework ? renderConstructionSvg(raw, fabricColor ?? fill, fill, id, regions)
-      : renderTexturedFabricSvg(source, fill, fabric, id, interior, edgeSealWidth, textureIntensity)),
+      : renderTexturedFabricSvg(source, fill, fabric, FABRIC_ID_TOKEN, interior, edgeSealWidth, textureIntensity)),
     [raw,source, fill, fabricColor, linework, regions, id, edgeSealWidth, fabric, interior, textureIntensity, fabricScanRevision],
   );
   const paintedMarkup = useMemo(() => {
     let painted = technical && !raw.includes('data-hem-fray')
       ? normalizeTechnicalSvg(markup, 1, linework ? 'outline' : 'construction', linework) : markup;
+    if(!linework)painted=painted.replaceAll(FABRIC_ID_TOKEN,id);
     // Torn knit is dyed fabric, even when its source hem was a construction layer.
     // Reapply its parent fabric colour after linework normalization, never black ink.
     if(painted.includes('data-hem-loose-knit')||painted.includes('data-hem-edge-fibres')){

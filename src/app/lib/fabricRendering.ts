@@ -1,6 +1,7 @@
+import { cacheSvgResult } from './svgResultCache';
 import type { GarmentFabric } from '../data/garmentFabrics';
 import { renderFabricSvg, tintPotraceSvg } from './tshirtSvgUtils';
-import { fabricMaterial, fabricScanSurface, hasFabricScanSurface, lookScale } from './fabricTextureScans';
+import { fabricMaterial, fabricScanSurface, getFabricScanAssetRevision, hasFabricScanSurface, lookScale } from './fabricTextureScans';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -76,7 +77,12 @@ function inheritedFill(shape: Element, root: Element): string {
  * masks and clips are the texture mask. No silhouette clone, displacement or bounding
  * rectangle can leak past the fabric. Strokes and later construction ink stay on top.
  */
-export function renderTexturedFabricSvg(
+// Cached per fabric-scan revision, so a scan finishing loading still redraws the fabric.
+const renderTexturedFabricSvgCached = cacheSvgResult((raw: string, revision: number, ...rest: Parameters<typeof renderTexturedFabricSvgUncached> extends [string, ...infer R] ? R : never) => renderTexturedFabricSvgUncached(raw, ...rest));
+export function renderTexturedFabricSvg(...[raw, ...rest]: Parameters<typeof renderTexturedFabricSvgUncached>): string {
+  return renderTexturedFabricSvgCached(raw, getFabricScanAssetRevision(), ...rest);
+}
+function renderTexturedFabricSvgUncached(
   raw: string, fill: string, fabric: GarmentFabric | undefined, id: string, interior = false, edgeSealWidth = 0, intensity = 40,
 ): string {
   const markup = edgeSealWidth ? tintPotraceSvg(raw, fill, 'solid', false, edgeSealWidth) : renderFabricSvg(raw, fill);
