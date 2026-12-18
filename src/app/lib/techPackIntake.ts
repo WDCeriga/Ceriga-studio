@@ -74,7 +74,7 @@ export async function validateTechPackPdf(file:File){
   if(!new TextDecoder().decode(await file.slice(0,1024).arrayBuffer()).includes('%PDF-'))throw new Error('This file is not a readable PDF.');
 }
 async function invoke(input:Record<string,unknown>){
-  const {data,error}=await getSupabase().functions.invoke('tech-pack-intake',{body:input});
+  const {data,error}=await getSupabase().functions.invoke('tech-pack-intake',{body:{...input,requestId:crypto.randomUUID()}});
   if(error){
     const context=(error as {context?:Response}).context;
     const body=await context?.json().catch(()=>null);

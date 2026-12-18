@@ -130,6 +130,7 @@ function AccountSheet({ open, onClose, trigger, name, email, avatar, waiting, on
       <p className="cx-acct-h">Account</p>
       <div className="cx-acct-group">
         <Link to="/settings" onClick={onClose}><SettingsIcon size={16} aria-hidden="true" /><span>Settings</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link to="/settings/ai-usage" onClick={onClose}><CreditCard size={16} aria-hidden="true" /><span>AI usage &amp; credits</span><ChevronRight size={16} aria-hidden="true" /></Link>
         <Link to="/settings?tab=billing" onClick={onClose}><CreditCard size={16} aria-hidden="true" /><span>Billing</span><ChevronRight size={16} aria-hidden="true" /></Link>
         <button type="button" className="cx-acct-out" onClick={() => { onClose(); onLogout(); }}><LogOut size={16} aria-hidden="true" /><span>Log out</span></button>
       </div>
@@ -178,6 +179,7 @@ function ProfileMenu({ name, sub, email, avatar, waiting, current, onLogout }: {
           </>}
           <span className="cx-pm-sep" aria-hidden="true" />
           <Link to="/settings?tab=profile" role="menuitem"><User size={15} aria-hidden="true" />Profile</Link>
+          <Link to="/settings/ai-usage" role="menuitem"><CreditCard size={15} aria-hidden="true" />AI usage &amp; credits</Link>
           <Link to="/settings?tab=billing" role="menuitem"><CreditCard size={15} aria-hidden="true" />Billing</Link>
           <Link to="/settings" role="menuitem" aria-current={current('/settings')}><SettingsIcon size={15} aria-hidden="true" />Settings</Link>
           <span className="cx-pm-sep" aria-hidden="true" />

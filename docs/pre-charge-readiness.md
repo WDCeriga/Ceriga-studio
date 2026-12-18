@@ -4,21 +4,21 @@ Pricing remains provisional at Richy's request (18 December 2026). The review's 
 
 ## First layer: usage measurement
 
-Implemented in this change, pending approval for production deployment:
+Deployed to production on 18 December 2026 after explicit approval; verified with rolled-back synthetic records and endpoint authentication checks:
 
 - `ai_usage_events`: server-owned provider attempts, authenticated user, logical invocation, action, actual model, provider request ID, status, duration, available input/output/cached tokens, generated image count and USD cost estimate.
 - Prompts, designs, conversations, images, API keys and provider error bodies are excluded. Existing consent-based `ai_traces` stays separate and unchanged.
 - Assistant steps, artwork images, Real view art direction and image edits, and tech-pack analysis/review use the meter. Optional-parameter image retries are separate attempts grouped under one invocation.
 - Local assistant testing records the same safe metadata in `node_modules/.cache/ceriga-ai/usage.jsonl`, with a zero UUID identifying local development, never a customer's bill.
 - Only the server can write normal customer usage. Superadmins can inspect records and call `admin_ai_usage_summary(14)`. Ordinary accounts cannot read or alter internal costs.
-- Unknown usage/pricing remains null. Reports distinguish known cost from unpriced calls: zero known cost does **not** mean free usage. Text-token prices never price image generation. Priced rows retain the exact rate snapshot.
-- `CERIGA_AI_RATE_CARD` is optional server configuration: JSON keyed by the exact returned model ID with `input`, `cachedInput`, `output` USD per million tokens. Configure only verified rates; no assumptions from the review are hardcoded.
+- Unknown usage/pricing remains null. Reports distinguish known cost from unpriced calls: zero known cost does **not** mean free usage. Text-token prices never price image generation. Verified Standard rates now cover the default Astra/Sol models and their long-context tier. For the default image model, a separate conservative estimate prices all input at the higher image-input rate when usage is available; absent usage stays unpriced. Priced rows retain the exact rate snapshot.
+- `CERIGA_AI_RATE_CARD` is optional server configuration: JSON keyed by the exact returned model ID with `input`, `cachedInput`, `output` USD per million tokens. Defaults use official public rates checked on 18 December 2026, not the review estimates. Configure overrides only with verified rates for exact model IDs. Budgeted unknown-model requests pause before a provider call. Responses requests explicitly use the Standard/default tier; other reported tiers remain unpriced.
 - Logging failures produce a content-free server warning. This observation phase does not charge, block existing tools, grant credits, or claim to be ready for billing.
 - The full custom garment/part Python pipeline and legacy OpenRouter endpoint still need authenticated central metering. Local Python logs are not yet a billing source.
 
 ## Before enabling paid access
 
-1. Finish provider coverage, expose internal usage reporting and alert on missing/failed writes. Reconcile recorded usage and model rates with provider invoices for at least two weeks. Image modality rates need their own verified estimator; they currently remain unpriced.
+1. Finish provider coverage, expose internal usage reporting and alert on missing/failed writes. Reconcile recorded usage and model rates with provider invoices for at least two weeks. Reconcile conservative image estimates against invoices before using them to set customer prices.
 2. Add billing accounts and authenticated workspace membership. Never trust a browser-supplied workspace ID or let unrelated users spend pooled credits.
 3. Build an atomic credit ledger: reserve once before work, settle only on an accepted successful action, release on failure/refusal/cancellation, expire unused reservations, and prevent duplicate or concurrent charges. Provider attempts are cost records, **not** customer charge events; one editing request can contain several model steps and retries.
 4. Add subscription grants, monthly renewal/rollover, expiring top-up lots and immutable receipts. Keep existing `profiles.message_credits` separate until an explicit migration policy is agreed.
@@ -34,8 +34,36 @@ Implemented in this change, pending approval for production deployment:
 
 Migration: `supabase/migrations/20261218010000_ai_usage_metering.sql`; fresh schema updated. Deploy the migration before `ceriga-assistant` and `tech-pack-intake`. Both functions still authenticate the user before the metering transport is created. Do not deploy the functions while the table is absent.
 
-Production migration was blocked by automatic approval review because the required existing `apply_superadmin_access()` helper refreshes RLS/grants across all public tables. No deployment workaround was attempted. Production deployment needs explicit user approval; no live billing or paid AI test has been enabled.
+The initial production migration was paused by automatic approval review because `apply_superadmin_access()` refreshes RLS/grants across public tables. Richy explicitly approved deployment; the logging table and both endpoints are now deployed and verified. No paid AI test or customer charging was enabled.
 
 Offline checks: `node scripts/test-ai-usage.mjs`, `node scripts/test-ai-usage-db.mjs`, `node scripts/verify-tech-pack-openai.mjs`, `node scripts/verify-design-spec-ai.mjs`, `node scripts/typecheck.mjs`.
 
 References: [Stripe webhooks](https://docs.stripe.com/webhooks), [subscription webhooks](https://docs.stripe.com/billing/subscriptions/webhooks), [Stripe Tax](https://docs.stripe.com/tax), [OpenAI spend limits](https://developers.openai.com/api/docs/guides/spend-limits).
+
+
+## Credit balances, refunds and limits (second layer)
+
+- Personal accounts only; workspace pooling still needs a customer-workspace membership model. The authenticated server determines the owner, never the browser. Existing `profiles.message_credits` is untouched; no free grant or purchased credit has been invented.
+- `ai_credit_accounts`, expiring `ai_credit_grants`, reservations, grant allocations and audit events provide available/reserved/monthly-used balances. `ai_credit_balance()` and `set_ai_spending_limits()` are owner-bound RPCs; the account page is `/settings/ai-usage`, linked from the account menu.
+- Charging requires both global and account-level enablement. Both default off. All action credit prices start null, not the provisional review values. Even if enabled accidentally, a positive charge requires explicit client price acknowledgement; the present UI does not send one.
+- Reservations and settlements are atomic, use one global-then-account lock order, and are idempotent by account/request UUID. Provider attempts share the reservation's invocation ID. Duplicates do not call the provider again. Credits are allocated from the earliest-expiring available grants.
+- Failed/refused/cancelled or provider-free actions release their credits. Completed actions can be refunded once by a superadmin. Refunds restore the original grants, including their original expiration, rather than creating fresh credits.
+- Holds expire after 15 minutes; balance reads and new actions reap expired holds. Uncertain provider spend remains conservatively budgeted even when customer credits are released. Credit refunds do not refund the provider's cost.
+- Atomic daily limits cover the instrumented endpoints: 200 assistant model steps, 40 artwork images, 20 Real view sides, 20 tech-pack analyses, 60 answer reviews and 60 submission checks per UTC day. Failed attempts count too. These are safety caps, not paid-plan entitlements. Real view no longer trusts editable customer render counts for enforcement. Users may set a lower combined daily cap, including 0 to pause AI.
+- Users may set a monthly credit cap. Optional per-account and global USD app budgets count active reservations (including prior-month in-flight work), known spend and conservative bounds for unknown spend. Budgeted actions fail closed if no positive per-action cost bound is configured. After Richy delegated the choice, the initial app-wide budget is $50 USD/month, editable at Superadmin Settings → Operations. Changes are audited and use stale-edit protection. Priced estimates receive 25% budget headroom; unknown costs keep their conservative reservation. Default bounds are $20 per assistant step, $2 per artwork image, and $25 per Real view/tech-pack action, covering the present Standard-tier model/output limits and retry headroom. These conservative bounds are accounting safeguards, not customer prices or exact invoices. Reassess them whenever model/request limits change.
+- Manual grants and refunds use superadmin-only RPCs; the app has not added Stripe-funded grants. A source reference cannot issue credits twice or be reused with different values.
+- Assistant steps remain non-chargeable: a model/tool step is not the same as a complete editing request. Paid chat must wait for a logical-request orchestrator. Full custom-part/photo pipelines, legacy OpenRouter, workspace pooling, provider-wide caps and final rate cards are still required before enabling general charging.
+- A monetary safety bound must cover every model step, image and automatic retry in that action. Provider limits remain a separate required safeguard. Unpriced image calls are not presented as zero cost.
+
+Second-layer tests: `node scripts/test-ai-credits-db.mjs` and `node scripts/test-ai-credits-edge.mjs`. They use synthetic users, credits and provider responses; no paid AI calls are made. Production credit tests must roll back all fixture data and never enable charging for real accounts.
+
+
+Budget references checked 18 December 2026: [OpenAI Standard/long-context prices](https://developers.openai.com/api/docs/pricing), [Astra input/output limits](https://developers.openai.com/api/docs/models/gpt-6.2-astra), [Sunburst input modality rates](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst). The app budget covers only instrumented endpoints, does not configure the provider account's own limit, and must not be presented as an exact invoice or an all-provider guarantee.
+
+
+Normal localhost assistant use now follows the authenticated production route when Supabase is configured, so it shares account credits and limits. `VITE_USE_LOCAL_AI=1` is an explicit developer-only opt-in for local provider calls; those developer calls, custom-part/Python jobs and legacy OpenRouter calls remain outside the app budget until their own authentication/metering adapters are complete. The $50 setting is not represented as a provider-wide hard account cap.
+
+
+Deployment status (18 December 2026): both credit migrations and the $50 budget are applied to production. The updated `ceriga-assistant` and `tech-pack-intake` endpoints are deployed. Rolled-back production verification covered balances, server-only reservation, duplicate protection, settlement, failure release, refunds, daily pause and cross-account isolation. A separate read confirmed global charging is false and no credit grants were issued. All new AI tests used synthetic responses, not paid provider requests.
+
+Optional UI regression: `npm run test:credits:browser` checks desktop/phone previews and saved limits with synthetic data. Set `CERIGA_PLAYWRIGHT_MODULE` to the installed Playwright module if needed, and `CERIGA_CHROME` for a custom browser binary.

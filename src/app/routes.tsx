@@ -323,6 +323,13 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
     },
   },
   {
+    path: "/settings/ai-usage",
+    lazy: async () => {
+      const [{SidebarLayout:Layout},{AiUsage}]=await Promise.all([import('./components/SidebarLayout'),import('./pages/AiUsage')]);
+      return {element:<Layout><AiUsage /></Layout>};
+    },
+  },
+  {
     path: "/orders/billing",
     lazy: async () => {
       const [{ SidebarLayout: Layout }, { Purchases }] = await Promise.all([

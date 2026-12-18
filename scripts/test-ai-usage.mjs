@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 await build({entryPoints:['shared/aiUsage.ts'],outfile:'node_modules/.cache/ai-usage-test.mjs',bundle:true,format:'esm',platform:'node',logLevel:'silent'});
-const {createAiUsageMeter,parseAiRateCard}=await import('../node_modules/.cache/ai-usage-test.mjs');
+const {createAiUsageMeter,parseAiRateCard,aiUsageFields,VERIFIED_AI_RATES}=await import('../node_modules/.cache/ai-usage-test.mjs');
 const userId=crypto.randomUUID(),rows=[],rates=parseAiRateCard('{"test-model":{"input":2,"cachedInput":0.5,"output":10}}');
 assert.throws(()=>parseAiRateCard('{"bad":{"input":-1}}'));
 const result={model:'test-model',status:'completed',usage:{input_tokens:1000,input_tokens_details:{cached_tokens:200},output_tokens:100},output:[{text:'PRIVATE DESIGN'}]};
@@ -18,6 +18,10 @@ response=new Response('data: '+JSON.stringify({type:'response.incomplete',respon
 const aborted=new AbortController();aborted.abort();const failed=createAiUsageMeter({userId,action:'test'},async r=>rows.push(r),{},async()=>{throw new DOMException('Aborted','AbortError')});await assert.rejects(failed.fetch('https://api.openai.com/v1/responses',{...init,signal:aborted.signal}));assert.equal(rows[5].status,'cancelled');
 assert.equal(new Set(rows.map(r=>r.request_id)).size,rows.length);assert.equal(new Set(rows.slice(0,5).map(r=>r.invocation_id)).size,1);assert(!JSON.stringify(rows).match(/PRIVATE|SECRET/));
 await assert.rejects(meter.fetch('https://evil.example/steal',init));
+const long=aiUsageFields({usage:{input_tokens:300000,input_tokens_details:{cached_tokens:1000},output_tokens:1000}},'gpt-6.2-astra',false,VERIFIED_AI_RATES);assert.equal(long.pricing_rates.input,16);assert.equal(long.pricing_rates.output,60);
+const imageEstimate=aiUsageFields({data:[{}],usage:{input_tokens:1000,output_tokens:1000}},'gpt-image-2.6-sunburst',true,VERIFIED_AI_RATES);assert.equal(imageEstimate.cost_usd,0.038);assert.match(imageEstimate.pricing_rates.unit,/conservative_image/);
+assert.equal(aiUsageFields({...result,service_tier:'ultrafast'},'test-model',false,rates).cost_usd,null);
+const strict=createAiUsageMeter({userId,action:'test',requireKnownPricing:true},async()=>{},rates,async()=>{throw Error('must not reach provider')});await assert.rejects(strict.fetch('https://api.openai.com/v1/responses',{...init,body:JSON.stringify({model:'unpriced'})}),/verified budget rate/);assert.equal(strict.attempts,0);
 const originalError=console.error;const warnings=[];console.error=(...args)=>warnings.push(args.join(' '));
 try{const unavailable=createAiUsageMeter({userId,action:'test'},async()=>{throw Error('SECRET DB FAILURE')},{},async()=>new Response(JSON.stringify(result),{headers:{'content-type':'application/json'}}));assert.deepEqual(await(await unavailable.fetch('https://api.openai.com/v1/responses',init)).json(),result);assert.equal(warnings.length,1);assert(!warnings[0].includes('SECRET'));}finally{console.error=originalError;}
 console.log('PASS metering: cached token pricing, unknown costs, image modality safety, retries, split SSE, unchanged response stream, incomplete/cancelled calls, grouping and no private content. No provider calls.');

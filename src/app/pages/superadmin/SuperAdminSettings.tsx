@@ -1,3 +1,4 @@
+import {AiBudgetPanel} from '../../components/superadmin/AiBudgetPanel';
 import { MatchingSettings } from '../../components/superadmin/MatchingSettings';
 import { WorkflowHealth } from '../../components/superadmin/WorkflowHealth';
 import { CurrencyReviewQueue } from '../../components/superadmin/CurrencyReviewQueue';
@@ -381,7 +382,7 @@ export function OperationsSection() {
   const [reviewOpen, setReviewOpen] = useState(false);
   return <>
     <Head id="operations" />
-    <div className="se-ops"><WorkflowHealth /><MatchingSettings /></div>
+    <AiBudgetPanel /><div className="se-ops"><WorkflowHealth /><MatchingSettings /></div>
     <details className="sa-panel se-card se-history" onToggle={event => setReviewOpen(event.currentTarget.open)}><summary>{t('adminSettings.currencyHistory')}</summary><p className="se-help">{t('adminSettings.currencyHistoryHelp')}</p>{reviewOpen && <CurrencyReviewQueue />}</details>
   </>;
 }

@@ -26,7 +26,7 @@ async function respond(config:OpenAIConfig,body:Record<string,unknown>,signal:Ab
   try{
     response=await fetchImpl('https://api.openai.com/v1/responses',{method:'POST',signal,
       headers:{Authorization:'Bearer '+config.apiKey,'Content-Type':'application/json'},
-      body:JSON.stringify({model:config.model||TECH_PACK_OPENAI_MODEL,store:false,...body})});
+      body:JSON.stringify({model:config.model||TECH_PACK_OPENAI_MODEL,store:false,service_tier:'default',...body})});
   }catch(error){
     if((error as Error)?.name==='TimeoutError'||(error as Error)?.name==='AbortError')throw new Error('The check took too long. Please retry.');
     throw new Error('OpenAI could not be reached. Check the connection and retry.');

@@ -43,7 +43,7 @@ const auth = {
   },
 };
 const el = React.createElement;
-const imports = {'../../lib/passwordRule':passwordRule,'../../components/PasswordInput':passwordInput,
+const imports = {'../../components/superadmin/AiBudgetPanel':{AiBudgetPanel:()=>el('section',null,'AI provider budget')},'../../lib/passwordRule':passwordRule,'../../components/PasswordInput':passwordInput,
   ...localeMocks, 'lucide-react': Icons,
   'react-router': { Link: ({ to, children, ...p }) => el('a', { ...p, href: to }, children), useSearchParams: () => [params, next => { paramWrites.push(next); params = new URLSearchParams(next); }] },
   '../../components/superadmin/MatchingSettings': { MatchingSettings: () => el('section', null, 'Matching settings panel') },

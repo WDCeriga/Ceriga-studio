@@ -12,6 +12,8 @@ let route: Promise<Route> | null = null;
 
 export function assistantRoute(): Promise<Route> {
   const pending = route ??= (async (): Promise<Route> => {
+    // Normal local use shares production credits/caps. A local key is an explicit developer opt-in.
+    if (import.meta.env.DEV && isSupabaseConfigured && import.meta.env.VITE_USE_LOCAL_AI !== '1') return { kind: 'remote' };
     if (import.meta.env.DEV) {
       // The dev server restarts often (file edits, config changes); try twice before giving up on it.
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -36,7 +38,7 @@ async function post(action: 'step' | 'image' | 'render', body: Record<string, un
   if (!data.session) throw new Error('Sign in to use Ceriga AI.');
   return fetch(supabaseFunctionUrl('ceriga-assistant'), { method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}`, apikey: supabasePublicKey },
-    body: JSON.stringify({ action, ...body }) });
+    body: JSON.stringify({ action, ...body, requestId: crypto.randomUUID() }) });
 }
 
 async function failure(response: Response) {

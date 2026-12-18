@@ -5,15 +5,22 @@ export type AiUsageRecord = {
   input_tokens:number|null; cached_input_tokens:number|null; output_tokens:number|null; image_count:number|null;
   cost_usd:number|null; cost_basis:'unpriced'|'token_estimate'; pricing_rates:{input:number;cachedInput:number;output:number;unit:string}|null; http_status:number|null; duration_ms:number; started_at:string;
 };
-type Rate={input:number;cachedInput:number;output:number};
+type Rate={input:number;cachedInput:number;output:number;kind?:'text'|'image-conservative';long?:{input:number;cachedInput:number;output:number};threshold?:number};
 export type AiRateCard=Record<string,Rate>;
+/** Standard public rates checked 2026-12-18: https://developers.openai.com/api/docs/pricing
+ * Image input uses the highest input modality rate, deliberately overestimating text/cached input. */
+export const VERIFIED_AI_RATES:AiRateCard={
+ 'gpt-6.2-astra':{input:8,cachedInput:0.4,output:40,threshold:272000,long:{input:16,cachedInput:0.8,output:60}},
+ 'gpt-6.2-sol':{input:2,cachedInput:0.1,output:10,threshold:272000,long:{input:4,cachedInput:0.2,output:15}},
+ 'gpt-image-2.6-sunburst':{input:8,cachedInput:8,output:30,kind:'image-conservative'},
+};
 const whole=(v:unknown):number|null=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:null;
 export function parseAiRateCard(raw:string|undefined):AiRateCard {
   if(!raw)return {};
   const parsed=JSON.parse(raw);if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('AI rate card must be an object.');
   for(const value of Object.values(parsed)) {
     const r=value as Rate;
-    if(!r||[r.input,r.cachedInput,r.output].some(n=>typeof n!=='number'||!Number.isFinite(n)||n<0)||r.cachedInput>r.input)throw Error('Invalid AI token rates.');
+    if(!r||[r.input,r.cachedInput,r.output,...(r.long?[r.long.input,r.long.cachedInput,r.long.output]:[])].some(n=>typeof n!=='number'||!Number.isFinite(n)||n<0)||r.cachedInput>r.input||(r.kind&&!['text','image-conservative'].includes(r.kind))||(r.long&&(!Number.isSafeInteger(r.threshold)||Number(r.threshold)<1||r.long.cachedInput>r.long.input)))throw Error('Invalid AI token rates.');
   }
   return parsed;
 }
@@ -21,17 +28,23 @@ export function aiUsageFields(payload:any,model:string,images:boolean,rates:AiRa
   const usage=payload?.usage;
   const input=whole(usage?.input_tokens??usage?.prompt_tokens),output=whole(usage?.output_tokens??usage?.completion_tokens);
   const cached=whole(usage?.input_tokens_details?.cached_tokens??usage?.prompt_tokens_details?.cached_tokens);
-  const rate=rates[model];
-  // Image billing has modality-specific rates. Never price it using text-token rates.
-  const cost=!images&&rate&&input!==null&&output!==null&&cached!==null&&cached<=input
-    ? ((input-cached)*rate.input+cached*rate.cachedInput+output*rate.output)/1_000_000 : null;
+  const configured=rates[model];
+  const rate=configured&&input!==null&&configured.long&&input>Number(configured.threshold)?configured.long:configured;
+  const standard=payload?.service_tier===undefined||['default','standard'].includes(payload.service_tier);
+  const imageRate=images&&configured?.kind==='image-conservative';
+  const textRate=!images&&configured?.kind!=='image-conservative';
+  const cost=standard&&rate&&input!==null&&output!==null
+    ? imageRate?(input*rate.input+output*rate.output)/1_000_000
+      : textRate&&cached!==null&&cached<=input?((input-cached)*rate.input+cached*rate.cachedInput+output*rate.output)/1_000_000:null
+    :null;
   return {input_tokens:input,cached_input_tokens:cached,output_tokens:output,
     image_count:images&&Array.isArray(payload?.data)?payload.data.length:null,
-    cost_usd:cost,pricing_rates:cost===null?null:{input:rate.input,cachedInput:rate.cachedInput,output:rate.output,unit:'usd_per_million_tokens'},cost_basis:cost===null?'unpriced' as const:'token_estimate' as const};
+    cost_usd:cost,pricing_rates:cost===null?null:{input:rate.input,cachedInput:rate.cachedInput,output:rate.output,unit:imageRate?'conservative_image_usd_per_million_tokens':'usd_per_million_tokens'},cost_basis:cost===null?'unpriced' as const:'token_estimate' as const};
 }
 /** Each provider attempt gets a separate row, including optional-parameter retries. flush() awaits all writes. */
-export function createAiUsageMeter(context:{userId:string;action:string;invocationId?:string},
+export function createAiUsageMeter(context:{userId:string;action:string;invocationId?:string;requireKnownPricing?:boolean},
   write:(row:AiUsageRecord)=>Promise<void>,rates:AiRateCard={},upstream:typeof fetch=fetch) {
+  let attempts=0;
   const invocationId=context.invocationId??crypto.randomUUID();const pending=new Set<Promise<void>>();
   const tracked=(task:Promise<void>)=>{pending.add(task);void task.finally(()=>pending.delete(task)).catch(()=>{});};
   const meteredFetch:typeof fetch=async(input,init)=>{
@@ -40,6 +53,7 @@ export function createAiUsageMeter(context:{userId:string;action:string;invocati
     const images=url.includes('/images/');let model='unknown';
     if(typeof init?.body==='string'){try{model=JSON.parse(init.body).model??model;}catch{/* Provider handles invalid bodies. */}}
     else if(init?.body instanceof FormData)model=String(init.body.get('model')??model);
+    if(context.requireKnownPricing&&!rates[model])throw Error('This AI model does not have a verified budget rate yet. Ask Ceriga to configure it before continuing.');
     const start=Date.now();const requestId=crypto.randomUUID();let written=false;
     const record=async(response:Response|null,payload:any,status:AiUsageRecord['status'])=>{
       if(written)return;written=true;
@@ -50,6 +64,7 @@ export function createAiUsageMeter(context:{userId:string;action:string;invocati
       catch{console.error('[ai-usage] Persistence failed',JSON.stringify({requestId,invocationId,action:context.action}));}
     };
     let response:Response;
+    attempts++;
     try{response=await upstream(input,init);}catch(error){await record(null,null,init?.signal?.aborted?'cancelled':'failed');throw error;}
     if(!response.headers.get('content-type')?.includes('text/event-stream')){
       const payload=await response.clone().json().catch(()=>null);
@@ -86,5 +101,5 @@ export function createAiUsageMeter(context:{userId:string;action:string;invocati
     }
     return response;
   };
-  return {fetch:meteredFetch,flush:async()=>{while(pending.size)await Promise.allSettled([...pending]);}};
+  return {fetch:meteredFetch,get attempts(){return attempts;},flush:async()=>{while(pending.size)await Promise.allSettled([...pending]);}};
 }

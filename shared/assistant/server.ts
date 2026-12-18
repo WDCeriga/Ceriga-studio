@@ -108,7 +108,7 @@ export async function streamAssistantStep(config: AssistantModelConfig, turn: Re
       headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: config.chatModel,
-        store: false,
+        store: false, service_tier: 'default',
         stream: true,
         instructions: assistantInstructions(turn.builder, turn.scope)+lessonInstructions(turn.input.filter((item: any)=>item.role==='user').map((item:any)=>typeof item.content==='string'?item.content:JSON.stringify(item.content?.filter((part:any)=>part.type==='input_text'))).join(' ').slice(-8000),turn.scope),
         input: [...turn.input, { role: 'developer', content: `Live design state (user is on the ${turn.builder} page), refreshed just now:\n${turn.context}` }],
@@ -234,7 +234,7 @@ async function artDirection(config: AssistantModelConfig, dataUrl: string, brief
       method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
       headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: config.chatModel, store: false, instructions: ART_DIRECTOR, max_output_tokens: 4000,
+        model: config.chatModel, store: false, service_tier: 'default', instructions: ART_DIRECTOR, max_output_tokens: 4000,
         ...(config.reasoning !== 'none' ? { reasoning: { effort: 'medium' } } : {}),
         input: [{ role: 'user', content: [
           { type: 'input_text', text: `This is the ${view} of the garment.\n\nSpec:\n${brief}` },
