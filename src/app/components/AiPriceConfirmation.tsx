@@ -2,7 +2,8 @@ import {useEffect,useState,useSyncExternalStore} from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {ArrowRight,LoaderCircle,Wallet,X} from 'lucide-react';
 import {useAuth} from '../contexts/AuthContext';
-import {AI_REQUEST_LABELS,aiPriceSnapshot,currentAiPricePrompt,approveAiPrice,cancelAiPrice,refreshAiPrice,subscribeAiPrices,type AiQuote} from '../lib/aiCustomerRequests';
+import {Link} from 'react-router';
+import {explainAiLimit,isAiLimitMessage,AI_REQUEST_LABELS,aiPriceSnapshot,currentAiPricePrompt,approveAiPrice,cancelAiPrice,refreshAiPrice,subscribeAiPrices,type AiQuote} from '../lib/aiCustomerRequests';
 import '../../styles/ai-price-review.css';
 export function AiPriceReview({quote,busy,error,onAccept,onCancel,onRefresh}:{quote:AiQuote;busy:boolean;error:string;onAccept:()=>void;onCancel:()=>void;onRefresh:()=>void}){
  const[now,setNow]=useState(Date.now());
@@ -16,7 +17,7 @@ export function AiPriceReview({quote,busy,error,onAccept,onCancel,onRefresh}:{qu
   <div className="ai-price-summary"><div><span>Credit cost</span><strong>{quote.credits}<small> credits</small></strong></div><div><span>Your balance</span><span>{quote.available.toLocaleString()} credits</span></div></div>
   {!quote.enforced&&<p className="ai-price-free"><span/>Currently free. Credit charging is switched off.</p>}
   <p className="ai-price-note">If no AI processing is needed, this request is free. Failed or stopped requests release their credit hold.</p>
-  {(error||expired||insufficient)&&<div className="ai-price-error" role="alert">{error|| (expired?'This price review expired. Refresh it before continuing.':'You don’t have enough credits for this request.')}<button type="button" disabled={busy} onClick={onRefresh}>Refresh price</button></div>}
+  {(error||expired||insufficient)&&<div className="ai-price-error" role="alert">{error?explainAiLimit(error):expired?'This price review expired. Refresh it before continuing.':explainAiLimit('Not enough AI credits')}{(insufficient||isAiLimitMessage(error))&&<Link to="/settings/ai-usage" onClick={onCancel}>Credits &amp; usage</Link>}<button type="button" disabled={busy} onClick={onRefresh}>Refresh price</button></div>}
   <div className="ai-price-actions"><button type="button" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="ai-price-confirm" disabled={busy||expired||insufficient||!!error} onClick={onAccept}>{busy?<><LoaderCircle size={16} className="ai-price-spin"/>Confirming…</>:<>{quote.credits>0?`Use ${quote.credits} credits`:'Continue for free'}<ArrowRight size={16}/></>}</button></div>
  </Dialog.Content></Dialog.Portal></Dialog.Root>;
 }

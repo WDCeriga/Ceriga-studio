@@ -144,3 +144,12 @@ up to $0.025 of provider cost (the pricing review's rule).
 Internal provider steps stay unpriced and cannot charge on their own. Only Real view has measured usage so far;
 re-check every price against two weeks of `ai_usage_events` before switching charging on.
 Test: `node scripts/test-ai-credit-prices.mjs`.
+
+### Customer billing screen (18 December 2026)
+
+Settings → Credits & usage (`/settings/ai-usage`) reads one owner-bound function, `ai_billing_overview()`
+(migration `20261218080000_ai_billing_overview.sql`): balance, credits held, used and refunded this month, the next
+credits to expire, every price with today's use against its daily limit, each AI request with its outcome and charge,
+credits added (plan, top-up, welcome) and the customer's own limits. Provider costs, prompts, internal steps and grant
+references are never returned. Server limit messages are shown in plain words in the price dialog with a link to this
+page. Test: `node scripts/test-ai-billing-overview.mjs`.
