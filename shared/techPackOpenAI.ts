@@ -9,7 +9,7 @@ import {intakeFindings,findingAnswerKey} from './techPackSuggestions.ts';
  * OPENAI_API_KEY is required; OPENAI_MODEL overrides the model.
  */
 export const TECH_PACK_OPENAI_MODEL='gpt-6.2-astra';
-export type OpenAIConfig={apiKey:string;model?:string;onUsage?:(metric:{model:string;elapsedMs:number;usage:unknown;at:string})=>void|Promise<void>};
+export type OpenAIConfig={apiKey:string;model?:string;fetchImpl?:typeof fetch;onUsage?:(metric:{model:string;elapsedMs:number;usage:unknown;at:string})=>void|Promise<void>};
 
 function base64(bytes:Uint8Array){
   let out='';
@@ -46,7 +46,7 @@ async function respond(config:OpenAIConfig,body:Record<string,unknown>,signal:Ab
   try{return JSON.parse(text);}catch{throw new Error('The review came back incomplete. Please retry.');}
 }
 
-export function openAiTechPackProvider(config:OpenAIConfig,fetchImpl:typeof fetch=fetch):TechPackAnalysisProvider{
+export function openAiTechPackProvider(config:OpenAIConfig,fetchImpl:typeof fetch=config.fetchImpl??fetch):TechPackAnalysisProvider{
   return {
     async analyse({pdf,filename,purpose,designSpec,attachments,signal}){
       const images=(attachments??[]).filter(a=>a.mime.startsWith('image/')).slice(0,12);

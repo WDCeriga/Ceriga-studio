@@ -1,3 +1,4 @@
+import {edgeAiUsage} from '../_shared/aiUsage.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {getTechPackProvider} from '../../../shared/techPackProvider.ts';
 import {parseTechPackAnalysis,readyToSubmit,type TechPackAnalysis,type TechPackDraft} from '../../../shared/techPackIntake.ts';
@@ -47,11 +48,13 @@ Deno.serve(async request=>{
     const input=await request.json();
     if(!/^[a-f0-9-]{36}$/i.test(input.id??''))return reply({error:'Invalid request.'},400);
     const db=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const meter=edgeAiUsage(db,identity.user.id,input.action==='review'?'techpack_review':input.action==='submit'?'techpack_submit':'techpack_analysis');
+    const meteredOpenai={...openai,fetchImpl:meter.fetch};
     const {data:row,error}=await db.from('tech_pack_requests').select('*').eq('id',input.id).eq('user_id',identity.user.id).single();
     if(error||!row)return reply({error:'Tech pack not found.'},404);
     if(input.action==='review'){
       if(row.status!=='review'||!row.analysis)return reply({error:'Analyse your PDF first.'},400);
-      const answers=await reviewAnswersOnServer(getTechPackProvider(openai),parseTechPackAnalysis(row.analysis),input.answers,row.answers_checked??{});
+      const answers=await reviewAnswersOnServer(getTechPackProvider(meteredOpenai),parseTechPackAnalysis(row.analysis),input.answers,row.answers_checked??{});
       const {error:saveError}=await db.from('tech_pack_requests').update({answers,answers_checked:answers}).eq('id',row.id).eq('status','review');
       if(saveError)return reply({error:'Your answers could not be saved. Please retry.'},409);
       return reply({answers});
@@ -65,7 +68,7 @@ Deno.serve(async request=>{
       if(!row.analysis||row.analysis.mode==='test')return reply({error:'Analyse and review your PDF first.'},400);
       const analysis=parseTechPackAnalysis(row.analysis);
       // Revalidate choices against server-owned suggestions. Only changed typed answers use AI.
-      const answers=await reviewAnswersOnServer(getTechPackProvider(openai),analysis,input.answers??{},row.answers_checked??{});
+      const answers=await reviewAnswersOnServer(getTechPackProvider(meteredOpenai),analysis,input.answers??{},row.answers_checked??{});
       if(!readyToSubmit({analysis,answers,purpose:input.purpose==='sample'?'sample':'quote'}))return reply({error:'Check your answers before submitting.'},400);
       if(input.consent!==true||typeof input.contactName!=='string'||!input.contactName.trim()||
         typeof input.email!=='string'||!/^\S+@\S+\.\S+$/.test(input.email))return reply({error:'Add your contact details and confirm the review.'},400);
@@ -86,7 +89,7 @@ Deno.serve(async request=>{
     if(input.action!=='analyse')return reply({error:'Unknown action.'},400);
     if(row.analysis&&(input.designSpec!==true||row.analysis.styles?.every((style:{designFields?:unknown})=>style.designFields)))return reply({analysis:row.analysis});
     if(row.status==='submitted')return reply({error:'This request is already submitted.'},409);
-    const provider=getTechPackProvider(openai);
+    const provider=getTechPackProvider(meteredOpenai);
     if(!provider)return reply({error:'PDF analysis is not configured yet. Your uploaded draft is saved.'},503);
     const stale=row.status==='analysing'&&Date.now()-Date.parse(row.analysis_started_at??row.created_at)>5*60*1000;
     if(row.status==='analysing'&&!stale)return reply({error:'This PDF is already being analysed. Try again shortly.'},409);

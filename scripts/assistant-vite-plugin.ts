@@ -1,3 +1,4 @@
+import {createAiUsageMeter} from '../shared/aiUsage.ts'
 import { loadEnv, type Plugin } from 'vite'
 import { appendFile, mkdir } from 'node:fs/promises'
 import { assistantModelConfig, type AssistantModelConfig } from '../shared/assistant/models.ts'
@@ -43,19 +44,22 @@ export function assistantDevPlugin(): Plugin {
           if (req.method !== 'POST') return send(405, { error: 'Use POST.' })
           if (!config) return send(503, { error: 'Ceriga AI is not set up. Add OPENAI_API_KEY to .env and restart the dev server.' })
           const body = await readJson(req)
+          const meter=createAiUsageMeter({userId:'00000000-0000-0000-0000-000000000000',action:action==='render'?'real_view':action==='image'?'artwork_image':'assistant_step'},async metric=>{await mkdir(LOG,{recursive:true});await appendFile(`${LOG}/usage.jsonl`,JSON.stringify(metric)+'\n')})
+          const meteredConfig={...config,fetchImpl:meter.fetch}
           const controller = new AbortController()
           res.on('close', () => { if (!res.writableEnded) controller.abort() })
-          if (action === 'image') return send(200, await generateAssistantImage(config, body, AbortSignal.any([controller.signal, AbortSignal.timeout(150000)])))
-          if (action === 'render') return send(200, await generateGarmentRender(config, body, AbortSignal.any([controller.signal, AbortSignal.timeout(170000)])))
+          if (action === 'image') return send(200, await generateAssistantImage(meteredConfig, body, AbortSignal.any([controller.signal, AbortSignal.timeout(150000)])))
+          if (action === 'render') return send(200, await generateGarmentRender(meteredConfig, body, AbortSignal.any([controller.signal, AbortSignal.timeout(170000)])))
           if (action !== 'step') return send(404, { error: 'Unknown action.' })
           const turn = sanitiseTurn(body, config.vision)
           res.statusCode = 200
           res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8')
           res.setHeader('Cache-Control', 'no-cache, no-transform')
           res.flushHeaders?.()
-          await streamAssistantStep(config, turn, event => { if (!res.writableEnded) res.write(JSON.stringify(event) + '\n') },
+          await streamAssistantStep(meteredConfig, turn, event => { if (!res.writableEnded) res.write(JSON.stringify(event) + '\n') },
             AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]),
-            async metric => { await mkdir(LOG, { recursive: true }); await appendFile(`${LOG}/usage.jsonl`, JSON.stringify(metric) + '\n') })
+            undefined)
+          await meter.flush()
           res.end()
         } catch (error) {
           if (res.headersSent) { res.end(JSON.stringify({ type: 'error', message: 'The request failed.' }) + '\n'); return }

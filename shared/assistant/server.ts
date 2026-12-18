@@ -103,7 +103,7 @@ export async function streamAssistantStep(config: AssistantModelConfig, turn: Re
   const started = Date.now();
   let response: Response;
   try {
-    response = await fetch('https://api.openai.com/v1/responses', {
+    response = await (config.fetchImpl ?? fetch)('https://api.openai.com/v1/responses', {
       method: 'POST', signal,
       headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -183,7 +183,7 @@ export async function generateAssistantImage(config: AssistantModelConfig, body:
     reference: 'A design concept image, flat lay, plain background.',
   }[kind];
   const prompt = `${guidance}${colours.length ? ` Limited palette: ${colours.join(', ')}.` : ''} ${transparent ? 'Transparent background.' : ''}\n\n${raw.prompt.trim().slice(0, 1600)}`;
-  const request = async (withBackground: boolean) => fetch('https://api.openai.com/v1/images/generations', {
+  const request = async (withBackground: boolean) => (config.fetchImpl ?? fetch)('https://api.openai.com/v1/images/generations', {
     method: 'POST', signal,
     headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: config.imageModel, prompt, size: '1024x1024', n: 1, ...(withBackground && transparent ? { background: 'transparent', output_format: 'png' } : {}) }),
@@ -230,7 +230,7 @@ Never change the design. Never add anything the designer did not set.`;
 /** Lets the reasoning model look at the mockup and spec and write precise art direction; falls back to the raw spec. */
 async function artDirection(config: AssistantModelConfig, dataUrl: string, brief: string, view: string, signal: AbortSignal, prints: { image: string; label: string }[] = []): Promise<string> {
   try {
-    const response = await fetch('https://api.openai.com/v1/responses', {
+    const response = await (config.fetchImpl ?? fetch)('https://api.openai.com/v1/responses', {
       method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
       headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -278,7 +278,7 @@ export async function generateGarmentRender(config: AssistantModelConfig, body: 
     form.append('quality', 'high');
     form.append('n', '1');
     if (extras) { form.append('input_fidelity', 'high'); form.append('output_format', 'jpeg'); form.append('output_compression', '90'); }
-    return fetch('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { Authorization: 'Bearer ' + config.apiKey }, body: form });
+    return (config.fetchImpl ?? fetch)('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { Authorization: 'Bearer ' + config.apiKey }, body: form });
   };
   let response = await send(true);
   // Some image models reject the optional fidelity/format settings: retry with the basics.

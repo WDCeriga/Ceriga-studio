@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+await build({entryPoints:['shared/aiUsage.ts'],outfile:'node_modules/.cache/ai-usage-test.mjs',bundle:true,format:'esm',platform:'node',logLevel:'silent'});
+const {createAiUsageMeter,parseAiRateCard}=await import('../node_modules/.cache/ai-usage-test.mjs');
+const userId=crypto.randomUUID(),rows=[],rates=parseAiRateCard('{"test-model":{"input":2,"cachedInput":0.5,"output":10}}');
+assert.throws(()=>parseAiRateCard('{"bad":{"input":-1}}'));
+const result={model:'test-model',status:'completed',usage:{input_tokens:1000,input_tokens_details:{cached_tokens:200},output_tokens:100},output:[{text:'PRIVATE DESIGN'}]};
+let response=new Response(JSON.stringify(result),{headers:{'content-type':'application/json','x-request-id':'provider-1'}});
+const meter=createAiUsageMeter({userId,action:'test'},async r=>rows.push(r),rates,async()=>response);
+const init={method:'POST',body:JSON.stringify({model:'test-model',input:'PRIVATE PROMPT'}),headers:{Authorization:'Bearer SECRET'}};
+await meter.fetch('https://api.openai.com/v1/responses',init);assert.equal(rows.length,1);assert.equal(rows[0].cost_usd,0.0027);assert.equal(rows[0].provider_request_id,'provider-1');assert.equal(rows[0].status,'succeeded');assert(!JSON.stringify(rows).match(/PRIVATE|SECRET/));
+response=new Response(JSON.stringify({error:{message:'PRIVATE ERROR'}}),{status:429,headers:{'content-type':'application/json'}});await meter.fetch('https://api.openai.com/v1/responses',init);assert.equal(rows[1].status,'failed');assert.equal(rows[1].cost_usd,null);
+response=new Response(JSON.stringify({data:[{b64_json:'PRIVATE IMAGE'}],usage:result.usage}),{headers:{'content-type':'application/json'}});await meter.fetch('https://api.openai.com/v1/images/generations',init);assert.equal(rows[2].image_count,1);assert.equal(rows[2].cost_usd,null,'image modality must not use text prices');
+const text='data: '+JSON.stringify({type:'response.completed',response:result})+'\r\n\r\n';
+response=new Response(new ReadableStream({start(c){const bytes=new TextEncoder().encode(text);c.enqueue(bytes.slice(0,20));c.enqueue(bytes.slice(20));c.close();}}),{headers:{'content-type':'text/event-stream'}});
+const returned=await meter.fetch('https://api.openai.com/v1/responses',init);assert.equal(await returned.text(),text);await meter.flush();assert.equal(rows[3].status,'succeeded');assert.equal(rows[3].output_tokens,100);
+response=new Response('data: '+JSON.stringify({type:'response.incomplete',response:{...result,status:'incomplete'}})+'\n\n',{headers:{'content-type':'text/event-stream'}});await (await meter.fetch('https://api.openai.com/v1/responses',init)).text();await meter.flush();assert.equal(rows[4].status,'incomplete');
+const aborted=new AbortController();aborted.abort();const failed=createAiUsageMeter({userId,action:'test'},async r=>rows.push(r),{},async()=>{throw new DOMException('Aborted','AbortError')});await assert.rejects(failed.fetch('https://api.openai.com/v1/responses',{...init,signal:aborted.signal}));assert.equal(rows[5].status,'cancelled');
+assert.equal(new Set(rows.map(r=>r.request_id)).size,rows.length);assert.equal(new Set(rows.slice(0,5).map(r=>r.invocation_id)).size,1);assert(!JSON.stringify(rows).match(/PRIVATE|SECRET/));
+await assert.rejects(meter.fetch('https://evil.example/steal',init));
+const originalError=console.error;const warnings=[];console.error=(...args)=>warnings.push(args.join(' '));
+try{const unavailable=createAiUsageMeter({userId,action:'test'},async()=>{throw Error('SECRET DB FAILURE')},{},async()=>new Response(JSON.stringify(result),{headers:{'content-type':'application/json'}}));assert.deepEqual(await(await unavailable.fetch('https://api.openai.com/v1/responses',init)).json(),result);assert.equal(warnings.length,1);assert(!warnings[0].includes('SECRET'));}finally{console.error=originalError;}
+console.log('PASS metering: cached token pricing, unknown costs, image modality safety, retries, split SSE, unchanged response stream, incomplete/cancelled calls, grouping and no private content. No provider calls.');
