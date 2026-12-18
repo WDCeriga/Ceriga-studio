@@ -54,7 +54,7 @@ function WarpThumb({ outline, type }: { outline: Outline; type: WarpType }) {
   return <svg viewBox={view.box} preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d={view.d} fillRule="evenodd" /></svg>;
 }
 
-/** Shape gallery for text: straight / circle / path / stack, then every warp drawn with the user's word. */
+/** Layout for text: straight / circle / path / stack (plus an older warp, if this text has one). */
 export function TextShapeGallery({ element, active, onPick }: { element: DesignElement; active: string; onPick: (pick: TextShapePick) => void }) {
   const outline = useWordOutline(element);
   return <div className="cx-text-shapes">
@@ -63,11 +63,12 @@ export function TextShapeGallery({ element, active, onPick }: { element: DesignE
         <svg viewBox="0 0 24 24" aria-hidden="true" className="cx-text-shapes__glyph"><path d={tile.icon} /></svg><span>{tile.label}</span>
       </button>)}
     </div>
-    <div className="cx-text-shapes__warps" role="group" aria-label="Warp">
-      {WARP_TILES.map(tile => <button key={tile.type} type="button" aria-pressed={active === 'warp:' + tile.type} onClick={() => onPick({ kind: 'warp', type: tile.type })} title={tile.label}>
+    {/* Bending lives in Reshape now; an older text warp keeps its tile so it stays editable. */}
+    {active.startsWith('warp:') && <div className="cx-text-shapes__warps" role="group" aria-label="Warp">
+      {WARP_TILES.filter(tile => active === 'warp:' + tile.type).map(tile => <button key={tile.type} type="button" aria-pressed={active === 'warp:' + tile.type} onClick={() => onPick({ kind: 'warp', type: tile.type })}>
         <span className="cx-text-shapes__preview">{outline ? <WarpThumb outline={outline} type={tile.type} /> : <i aria-hidden="true" />}</span>
         <span>{tile.label}</span>
       </button>)}
-    </div>
+    </div>}
   </div>;
 }
