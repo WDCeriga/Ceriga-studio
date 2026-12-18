@@ -1,3 +1,4 @@
+import {toolsBilling} from './tools-billing';
 import { spawn, execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -123,6 +124,7 @@ export function garmentFromPhotoPlugin(): Plugin {
         let counted = processing
         const finished = () => { if (counted) { counted = false; reconstructing-- } }
         let tmpDir = ''
+        let billing: Awaited<ReturnType<typeof toolsBilling>> | undefined
         const fail = (error: string, status = 500) => {
           if (res.writableEnded || res.destroyed) return
           if (!res.headersSent) res.statusCode = status
@@ -136,19 +138,23 @@ export function garmentFromPhotoPlugin(): Plugin {
           tmpDir = await mkdtemp(path.join(server.config.root, '.garment-upload-'))
           const photoPath = path.join(tmpDir, segmentation ? 'trace-result.json' : 'photo.png')
           await writeFile(photoPath, bytes)
-          const env = { ...process.env, ...loadEnv(server.config.mode, server.config.root, ''), CERIGA_AI_CACHE_DIR: path.join(server.config.root, 'node_modules/.cache/openai-uploads') }
+          const env: Record<string, string | undefined> = { ...process.env, ...loadEnv(server.config.mode, server.config.root, ''), CERIGA_AI_CACHE_DIR: path.join(server.config.root, 'node_modules/.cache/openai-uploads') }
           const localPython = path.join(server.config.root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
           const localPotrace = path.join(server.config.root, '.venv/tools/potrace-1.16.win64/potrace.exe')
           if (!env.POTRACE && !env.POTRACE_EXE && existsSync(localPotrace)) env.POTRACE = localPotrace
           const { bin, prefix } = pythonCommand()
           const args = regions ? ['--view', regions.view] : detection ? ['--detect-input'] : upload ? ['--input-type', upload.inputType, '--view', upload.view] : ['--local-only']
+          billing = await toolsBilling(req, env, 'photo_to_mockup')
           const child = spawn(env.PYTHON || (existsSync(localPython) ? localPython : bin), [...prefix, '-u', segmentation ? REGION_SCRIPT : SCRIPT, photoPath, ...args], {
             cwd: __dirname,
-            env: { ...env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1', TMP: tmpDir, TEMP: tmpDir, TMPDIR: tmpDir },
+            env: { ...billing.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1', TMP: tmpDir, TEMP: tmpDir, TMPDIR: tmpDir },
             stdio: ['ignore', 'pipe', 'pipe'],
             windowsHide: true,
           })
           let stdout = ''
+          let pendingOutput = ''
+          const results: string[] = []
+          let outputFailed = false
           let stderr = ''
           const cancel = () => {
             if (!child.pid || child.exitCode !== null) return
@@ -160,14 +166,24 @@ export function garmentFromPhotoPlugin(): Plugin {
             fail(detection ? 'Garment input detection timed out.' : 'Garment processing timed out. Retry.', 504)
             cancel()
           }, detection ? 30_000 : 900_000)
-          child.stdout.on('data', (chunk: Buffer) => {
-            stdout += chunk.toString('utf8')
+          child.stdout.setEncoding('utf8')
+          child.stdout.on('data', (chunk: string) => {
+            stdout += chunk
             if (stdout.length > (detection ? 64_000 : 64_000_000)) {
               fail('Garment output is too large.')
               cancel()
               return
             }
-            if (!detection && !res.writableEnded && !res.destroyed) res.write(chunk)
+            if (!detection && !res.writableEnded && !res.destroyed) {
+              pendingOutput += chunk
+              const lines = pendingOutput.split('\n'); pendingOutput = lines.pop() || ''
+              for (const line of lines) if (line.trim()) {
+                try { const message = JSON.parse(line)
+                  if (message.type === 'result') results.push(line)
+                  else { if (message.type === 'error') outputFailed = true; res.write(line+'\n') }
+                } catch { outputFailed = true }
+              }
+            }
           })
           child.stderr.on('data', (chunk: Buffer) => {
             stderr += chunk.toString('utf8')
@@ -176,6 +192,13 @@ export function garmentFromPhotoPlugin(): Plugin {
           child.on('error', (error) => fail(error.message))
           child.on('close', async (code) => {
             clearTimeout(timer)
+            if (pendingOutput.trim()) {
+              try { const message=JSON.parse(pendingOutput); if(message.type==='result')results.push(pendingOutput);else outputFailed=true } catch { outputFailed=true }
+            }
+            let validDetection = false
+            if(detection)try{const r=JSON.parse(stdout);validDetection=code===0&&['photo','trace-only'].includes(r.mode)&&typeof r.confidence==='number'&&r.confidence>=0&&r.confidence<=1&&typeof r.reason==='string'}catch{}
+            try { await billing!.finish(!res.destroyed && !res.writableEnded && code===0 && (detection?validDetection:results.length===1&&!outputFailed)) }
+            catch { fail('The credit update could not be confirmed. Unfinished holds expire automatically.'); }
             res.off('close', cancel)
             finished()
             if (tmpDir) await rm(tmpDir, { recursive: true, force: true }).catch(() => undefined)
@@ -204,9 +227,12 @@ export function garmentFromPhotoPlugin(): Plugin {
                   || `Garment trace exited ${code}`,
               })}\n`)
             }
+            if (!code && !outputFailed && results.length===1) res.write(results[0]+'\n')
+            else if (!hasError) res.write(JSON.stringify({type:'error',error:'Garment processing did not return a complete result.'})+'\n')
             res.end()
           })
         } catch (error) {
+          await billing?.finish(false).catch(() => {})
           finished()
           if (tmpDir) await rm(tmpDir, { recursive: true, force: true }).catch(() => undefined)
           const message = error instanceof Error ? error.message : 'Garment upload failed'

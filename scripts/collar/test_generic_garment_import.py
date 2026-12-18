@@ -57,7 +57,7 @@ def response(manifest):
 
 
 def provider_fixture():
-    return AstraProvider({"OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
+    return AstraProvider({"CERIGA_ALLOW_UNMETERED_AI": "1", "OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
 
 
 class GenericGarmentImportTests(unittest.TestCase):

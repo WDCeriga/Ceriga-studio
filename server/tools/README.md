@@ -19,6 +19,7 @@ source location `/Dockerfile.tools`.
 - Variables:
   - `SUPABASE_URL` = `https://yzpahvwywvalegsztnif.supabase.co`
   - `SUPABASE_ANON_KEY` = the anon (public) key
+  - `SUPABASE_SERVICE_ROLE_KEY` = server-only Supabase service-role key, supplied through Secret Manager. Never use a `VITE_` variable for this key.
   - `OPENAI_API_KEY` = the OpenAI key (better: a Secret Manager secret)
   - `TOOLS_ALLOWED_ORIGINS` = the site addresses, comma separated, `*` allowed in a host name,
     e.g. `https://ceriga.com,https://*.vercel.app`
@@ -33,3 +34,29 @@ Check: `https://<service URL>/health` answers `{"ok":true}`.
 `npm run tools` builds `dist-tools/server.mjs` and starts it on port 8080. Set the variables above, plus `PYTHON`
 and `POTRACE` if they are not on the PATH. While developing you don't need it: `npm run dev` answers the same
 `/api/...` routes itself.
+
+## Credit and spending protection
+
+The shared upload handlers authenticate the owner themselves, including local Vite requests. Set the Supabase
+URL, anon key and service-role key on the trusted Node host. Python receives only a temporary loopback proxy
+address and a placeholder provider key. It cannot directly use the provider or database credentials.
+
+Each uncached custom-part or photo processing stage reserves against `custom_part` / `photo_to_mockup` before
+its first provider call. The SQL migration is `20261218040000_ai_upload_policies.sql`. Both prices are unset;
+charging stays disabled. If paid pricing is enabled later, these routes refuse unacknowledged prices.
+
+Input detection that stays local, trace-only work and cache hits make no reservation. Reconstruction and the
+later construction-region pass are separate stages in the account's daily limits. Isolation previews release
+customer credits; confirmation is a new processing stage. Actual provider costs from every stage still count.
+An isolation token is bound to the authenticated owner. It cannot be resumed or deleted by another account.
+
+A stage allows at most eight provider attempts, one image per image request, and a 13-minute protected session
+(shorter than the ledger hold). All attempts are metered against the same reservation. Provider failures,
+cancellation and incomplete output release customer credits; unknown costs keep the conservative budget bound.
+The stage's $25 budget reservation is an estimate, not a provider-enforced dollar cap. Model prices must be
+configured and the OpenAI project should retain its own spending controls. No extra image generation is used
+for verification tests. Existing high-quality image settings are preserved.
+
+Deploy this Dockerfile and configure the service-role secret before enabling the updated frontend. Without
+billing configuration the provider call fails closed. `CERIGA_ALLOW_UNMETERED_AI=1` is an explicit offline/CLI
+developer escape hatch only; do not set it on production. The upload handlers always supply a protected proxy.

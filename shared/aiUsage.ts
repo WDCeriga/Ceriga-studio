@@ -95,7 +95,7 @@ export function createAiUsageMeter(context:{userId:string;action:string;invocati
             }
             if(buffer.length>2_000_000){status='unknown';void reader.cancel().catch(()=>{});break;}
           }
-        }catch{if(status!=='cancelled')status='failed';}
+        }catch{status=init?.signal?.aborted?'cancelled':'failed';}
         finally{init?.signal?.removeEventListener('abort',abort);await record(response,payload,status);}
       })();tracked(task);
     }

@@ -11,9 +11,10 @@ export async function toolsFetch(path: string, init: RequestInit = {}): Promise<
   if (!base) {
     // The live site has no Python: without the tools server these tools cannot run.
     if (import.meta.env.PROD) throw new Error('Photo tools are not switched on for this site yet.');
-    return fetch(path, init);
+
   }
   const headers = new Headers(init.headers);
+  if (!headers.has("X-Ceriga-Request-Id")) headers.set("X-Ceriga-Request-Id", crypto.randomUUID());
   if (isSupabaseConfigured) {
     const { data } = await getSupabase().auth.getSession();
     if (data.session) headers.set('Authorization', `Bearer ${data.session.access_token}`);

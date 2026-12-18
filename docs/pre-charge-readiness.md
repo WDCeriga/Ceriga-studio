@@ -52,7 +52,7 @@ References: [Stripe webhooks](https://docs.stripe.com/webhooks), [subscription w
 - Atomic daily limits cover the instrumented endpoints: 200 assistant model steps, 40 artwork images, 20 Real view sides, 20 tech-pack analyses, 60 answer reviews and 60 submission checks per UTC day. Failed attempts count too. These are safety caps, not paid-plan entitlements. Real view no longer trusts editable customer render counts for enforcement. Users may set a lower combined daily cap, including 0 to pause AI.
 - Users may set a monthly credit cap. Optional per-account and global USD app budgets count active reservations (including prior-month in-flight work), known spend and conservative bounds for unknown spend. Budgeted actions fail closed if no positive per-action cost bound is configured. After Richy delegated the choice, the initial app-wide budget is $50 USD/month, editable at Superadmin Settings → Operations. Changes are audited and use stale-edit protection. Priced estimates receive 25% budget headroom; unknown costs keep their conservative reservation. Default bounds are $20 per assistant step, $2 per artwork image, and $25 per Real view/tech-pack action, covering the present Standard-tier model/output limits and retry headroom. These conservative bounds are accounting safeguards, not customer prices or exact invoices. Reassess them whenever model/request limits change.
 - Manual grants and refunds use superadmin-only RPCs; the app has not added Stripe-funded grants. A source reference cannot issue credits twice or be reused with different values.
-- Assistant steps remain non-chargeable: a model/tool step is not the same as a complete editing request. Paid chat must wait for a logical-request orchestrator. Full custom-part/photo pipelines, legacy OpenRouter, workspace pooling, provider-wide caps and final rate cards are still required before enabling general charging.
+- Assistant steps remain non-chargeable: a model/tool step is not the same as a complete editing request. Paid chat must wait for a logical-request orchestrator. Deployment of the protected photo/custom-part host, logical upload pricing, legacy OpenRouter, workspace pooling, provider-wide caps and final rate cards are still required before enabling general charging.
 - A monetary safety bound must cover every model step, image and automatic retry in that action. Provider limits remain a separate required safeguard. Unpriced image calls are not presented as zero cost.
 
 Second-layer tests: `node scripts/test-ai-credits-db.mjs` and `node scripts/test-ai-credits-edge.mjs`. They use synthetic users, credits and provider responses; no paid AI calls are made. Production credit tests must roll back all fixture data and never enable charging for real accounts.
@@ -61,9 +61,24 @@ Second-layer tests: `node scripts/test-ai-credits-db.mjs` and `node scripts/test
 Budget references checked 18 December 2026: [OpenAI Standard/long-context prices](https://developers.openai.com/api/docs/pricing), [Astra input/output limits](https://developers.openai.com/api/docs/models/gpt-6.2-astra), [Sunburst input modality rates](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst). The app budget covers only instrumented endpoints, does not configure the provider account's own limit, and must not be presented as an exact invoice or an all-provider guarantee.
 
 
-Normal localhost assistant use now follows the authenticated production route when Supabase is configured, so it shares account credits and limits. `VITE_USE_LOCAL_AI=1` is an explicit developer-only opt-in for local provider calls; those developer calls, custom-part/Python jobs and legacy OpenRouter calls remain outside the app budget until their own authentication/metering adapters are complete. The $50 setting is not represented as a provider-wide hard account cap.
+Normal localhost assistant use now follows the authenticated production route when Supabase is configured, so it shares account credits and limits. `VITE_USE_LOCAL_AI=1` is an explicit developer-only opt-in for local provider calls; those explicitly opted-in developer calls and legacy OpenRouter calls remain outside the app budget. Photo/custom-part jobs now have protected adapters, pending deployment to the separate tools host (see below). The $50 setting is not represented as a provider-wide hard account cap.
 
 
 Deployment status (18 December 2026): both credit migrations and the $50 budget are applied to production. The updated `ceriga-assistant` and `tech-pack-intake` endpoints are deployed. Rolled-back production verification covered balances, server-only reservation, duplicate protection, settlement, failure release, refunds, daily pause and cross-account isolation. A separate read confirmed global charging is false and no credit grants were issued. All new AI tests used synthetic responses, not paid provider requests.
 
 Optional UI regression: `npm run test:credits:browser` checks desktop/phone previews and saved limits with synthetic data. Set `CERIGA_PLAYWRIGHT_MODULE` to the installed Playwright module if needed, and `CERIGA_CHROME` for a custom browser binary.
+
+
+### Photo/custom-part tools protection (18 December 2026)
+
+Upload stage policies are deployed with unset prices, charging off, and the existing $50 monthly app budget.
+The Node/Python tools now use a per-stage loopback provider proxy, verified account identity, lazy reservations,
+shared attempt metering, cancellation/error release, owner-bound isolation tokens and an eight-attempt ceiling.
+Local/cache-only stages remain free. Reconstruction, region analysis and isolation confirmation are separate
+processing stages for daily caps; intermediate isolation previews release customer credits. Credit pricing for
+an entire multi-stage upload must be agreed before activating charging. Unknown costs retain budget headroom.
+
+The tools Dockerfile includes the new protection. Hosting requires a server-only SUPABASE_SERVICE_ROLE_KEY.
+Production Node-host deployment is not verified: no hosting CLI was available, and automatic approval review
+rejected direct use of cached Google OAuth credentials. Deploy using the normal hosting sign-in / deployment
+integration. Database policy deployment alone does not update a running tools container.

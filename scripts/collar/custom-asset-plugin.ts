@@ -1,3 +1,4 @@
+import {toolsBilling, toolsOwner} from './tools-billing';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -13,7 +14,7 @@ export function customAssetUploadIdentity(payload: Record<string, unknown>, imag
 
 export function customAssetPlugin(): Plugin {
   let active = false;
-  const isolations = new Map<string, { directory: string; options: Record<string, unknown> }>();
+  const isolations = new Map<string, { directory: string; options: Record<string, unknown>; owner: string }>();
   return {
     name: 'custom-asset-upload',
     configureServer(server) {
@@ -36,6 +37,7 @@ export function customAssetPlugin(): Plugin {
         if (request.method === 'POST' && active) return fail('Another custom asset is processing. Try again when it finishes.', 409);
         if (request.method === 'POST') active = true;
         let directory = '';
+        let billing: Awaited<ReturnType<typeof toolsBilling>> | undefined;
         let retained = false;
         let isolationToken = '';
         let child: ChildProcess | undefined;
@@ -57,9 +59,12 @@ export function customAssetPlugin(): Plugin {
             chunks.push(Buffer.from(chunk));
           }
           const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          const settings = { ...process.env, ...loadEnv(server.config.mode, server.config.root, '') };
+          const owner = await toolsOwner(request, settings);
           requestId = typeof payload?.requestId === 'string' ? payload.requestId : undefined;
           if (request.method === 'DELETE') {
             const saved = isolations.get(payload?.isolationToken);
+            if (saved && saved.owner !== owner) throw new Error('This isolation belongs to another account.');
             if (saved) { isolations.delete(payload.isolationToken); await rm(saved.directory, { recursive: true, force: true }); }
             send({ type: 'discarded' }); response.end(); return;
           }
@@ -74,7 +79,7 @@ export function customAssetPlugin(): Plugin {
           let options: Record<string, unknown>;
           if (payload.isolationToken) {
             const saved = isolations.get(payload.isolationToken);
-            if (!saved) throw new Error('Sleeve isolation expired. Retry processing.');
+            if (!saved || saved.owner !== owner) throw new Error('Sleeve isolation expired or belongs to another account. Retry processing.');
             if (saved.options.uploadIdentity !== uploadIdentity) throw new Error('Sleeve isolation belongs to a different source image, crop or upload context. Process the current image again.');
             directory = saved.directory;
             isolationToken = payload.isolationToken;
@@ -89,14 +94,15 @@ export function customAssetPlugin(): Plugin {
           await writeFile(path.join(directory, 'request.json'), JSON.stringify(options));
           if (cancelled) return;
           const root = server.config.root;
-          const env = { ...process.env, ...loadEnv(server.config.mode, root, ''), CERIGA_AI_CACHE_DIR:path.join(root,'node_modules/.cache/openai-uploads') };
+          const env: Record<string, string | undefined> = { ...process.env, ...loadEnv(server.config.mode, root, ''), CERIGA_AI_CACHE_DIR:path.join(root,'node_modules/.cache/openai-uploads') };
           const localPython = path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
           const python = env.PYTHON || (existsSync(localPython) ? localPython : process.platform === 'win32' ? 'python' : 'python3');
           const localPotrace = path.join(root, '.venv/tools/potrace-1.16.win64/potrace.exe');
           if (!env.POTRACE && !env.POTRACE_EXE && existsSync(localPotrace)) env.POTRACE = localPotrace;
+          billing = await toolsBilling(request, env, 'custom_part', owner);
           await new Promise<void>((resolve, reject) => {
             child = spawn(python, ['-u', path.join(root, 'scripts/collar/custom_asset_pipeline.py'), path.join(directory, 'image'), path.join(directory, 'request.json')], {
-              cwd: root, env: { ...env, PYTHONIOENCODING: 'utf-8' }, windowsHide: true,
+              cwd: root, env: { ...billing!.env, PYTHONIOENCODING: 'utf-8' }, windowsHide: true,
               stdio: ['ignore', 'pipe', 'pipe'],
             });
             let pending = '';
@@ -123,13 +129,16 @@ export function customAssetPlugin(): Plugin {
             });
             child.stderr?.resume();
             child.once('error', () => reject(new Error('Could not start Python. Configure the project virtual environment.')));
-            child.once('close', code => {
+            child.once('close', async code => {
+              try {
+                await billing!.finish(!cancelled && code === 0 && !error && !!result && !result.isolationPending);
+              } catch { reject(new Error('The credit update could not be confirmed. Retry shortly; unfinished holds expire automatically.')); return; }
               if (!cancelled) {
                 if (code !== 0 || error || !result) fail(error || 'Processing failed. Check the local tracing runtime and retry.');
                 else if (result.isolationPending) {
                   if (!isolationToken) {
                     isolationToken = randomUUID();
-                    isolations.set(isolationToken, { directory, options });
+                    isolations.set(isolationToken, { directory, options, owner });
                     const expiryDirectory = directory;
                     const expiryToken = isolationToken;
                     setTimeout(() => { isolations.delete(expiryToken); void rm(expiryDirectory, { recursive: true, force: true }); }, 15 * 60_000).unref();
@@ -150,6 +159,7 @@ export function customAssetPlugin(): Plugin {
           if (!cancelled) fail(error instanceof SyntaxError ? 'Invalid upload request' : error instanceof Error ? error.message : 'Upload failed');
         } finally {
           clearTimeout(timer);
+          await billing?.finish(false).catch(() => {});
           response.off('close', cancel);
           if (directory && !retained) await rm(directory, { recursive: true, force: true }).catch(() => {});
           if (request.method === 'POST') active = false;

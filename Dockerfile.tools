@@ -4,8 +4,9 @@ FROM node:22-bookworm-slim AS build
 WORKDIR /app
 RUN npm install --no-save --no-package-lock esbuild@0.25.5
 COPY server ./server
+COPY shared/aiUsage.ts ./shared/aiUsage.ts
 COPY scripts/build-tools-server.mjs ./scripts/
-COPY scripts/collar/garment-vite-plugin.ts scripts/collar/custom-asset-plugin.ts ./scripts/collar/
+COPY scripts/collar/garment-vite-plugin.ts scripts/collar/custom-asset-plugin.ts scripts/collar/tools-billing.ts ./scripts/collar/
 RUN node scripts/build-tools-server.mjs
 # Only what the tools read at run time: the Python scripts and the garment SVGs (not the PNG previews or bytecode).
 COPY scripts/collar ./runtime/scripts/collar

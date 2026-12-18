@@ -60,13 +60,13 @@ const server = createServer(async (req, res) => {
     if (!allowed.some(pattern => pattern.test(origin))) return refuse(res, 403, 'This site may not use the Ceriga tools.');
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type');
+    res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type, x-ceriga-request-id');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     res.setHeader('Access-Control-Max-Age', '600');
   }
   if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }
   const route = req.url?.split('?')[0];
-  if (route === '/health') { res.setHeader('Content-Type', 'application/json'); return res.end('{"ok":true}'); }
+  if (route === '/health') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ok:true,spendingProtectionConfigured:Boolean(supabaseUrl&&anonKey&&process.env.SUPABASE_SERVICE_ROLE_KEY)})); }
   if (!(await signedIn(req.headers.authorization))) return refuse(res, 401, 'Sign in to use this tool.');
   // The handlers only accept same-site requests; the origin was checked above.
   delete req.headers.origin;

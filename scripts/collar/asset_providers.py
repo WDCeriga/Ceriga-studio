@@ -279,7 +279,12 @@ class OpenAITransport(ResponsesTransport):
         if not key:
             raise ValueError("OpenAI is not configured: add OPENAI_API_KEY to .env and restart the dev server.")
         self.key = key
-        self.root = "https://api.openai.com"
+        proxy = settings.get("CERIGA_OPENAI_PROXY", "").strip()
+        if not proxy and settings.get("CERIGA_ALLOW_UNMETERED_AI") != "1":
+            raise ValueError("Protected photo tools are required. Restart the tools server with spending protection configured.")
+        if proxy and not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+/[a-f0-9-]+", proxy):
+            raise ValueError("Invalid protected photo tool session.")
+        self.root = proxy or "https://api.openai.com"
         self.reasoning_model = settings.get("OPENAI_MODEL", "").strip() or OPENAI_REASONING_MODEL
         self.image_model = settings.get("OPENAI_IMAGE_MODEL", "").strip() or OPENAI_IMAGE_MODEL
         self.cache_directory = settings.get("CERIGA_AI_CACHE_DIR", "").strip()
