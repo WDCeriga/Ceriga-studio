@@ -184,7 +184,9 @@ export function WarpedArtwork({
         await waitForImageFilters(source);
         await waitForDrawingReplay(source);
         if (cancelled) return;
-        const raster = await toCanvas(source, { pixelRatio: artworkPixelRatio(width+padding*2,height+padding*2,displayScale*sampling,density), width: width + padding * 2, height: height + padding * 2, skipFonts: true, style: { width: `${width}px`, height: `${height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
+        // Small artwork in physical units (labels are drawn in mm) can sit far larger on screen than its own size says.
+        const shown = source.getBoundingClientRect(), screenScale = Math.max(shown.width / width, shown.height / height) || 1;
+        const raster = await toCanvas(source, { pixelRatio: artworkPixelRatio(width+padding*2,height+padding*2,Math.max(displayScale,screenScale)*sampling,density), width: width + padding * 2, height: height + padding * 2, skipFonts: true, style: { width: `${width}px`, height: `${height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
         if (!cancelled) { capturedSignature.current = signature; setSourceCanvas(raster); }
       } catch {
         if (!cancelled) setSourceCanvas(null);
