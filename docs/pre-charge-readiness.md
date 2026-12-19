@@ -153,3 +153,13 @@ credits to expire, every price with today's use against its daily limit, each AI
 credits added (plan, top-up, welcome) and the customer's own limits. Provider costs, prompts, internal steps and grant
 references are never returned. Server limit messages are shown in plain words in the price dialog with a link to this
 page. Test: `node scripts/test-ai-billing-overview.mjs`.
+
+### Billing failure cases (19 December 2026)
+
+`node scripts/test-ai-billing-failures.mjs` runs the real `ceriga-assistant` function against a test database with
+charging on: single charge, no charge on replay, provider failure, cancel during work, expiry during work, two approved
+requests with credits for one, accepting without credits, a personal monthly limit, matching history, no stuck holds.
+It found that a request cancelled while the provider was working still returned its result for free; the shared edge
+credit helper now withholds the result when the hold or request has ended (`supabase/functions/_shared/aiCredits.ts`).
+Known limits: streamed chat text already sent cannot be withdrawn (at most one free step), and the tools server under
+`scripts/collar` streams provider responses straight through and has the same gap for custom parts and photo uploads.
