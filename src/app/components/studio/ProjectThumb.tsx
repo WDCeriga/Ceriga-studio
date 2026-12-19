@@ -89,7 +89,7 @@ function TracedThumb({ project }: { project: Item }) {
  *   later visits and page changes show it at once.
  */
 const pictures = new Map<string, string>();
-const SNAP = 'ceriga.thumb.hd2:';
+const SNAP = 'ceriga.thumb.hd3:';
 const idle = (run: () => void) => { if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 400 }); else setTimeout(run, 30); };
 function savedPicture(key: string | null): string | null {
   if (!key) return null;
@@ -102,7 +102,7 @@ function keepPicture(key: string, id: string, picture: string) {
   try {
     for (let i = localStorage.length - 1; i >= 0; i -= 1) {
       const k = localStorage.key(i);
-      if (k?.startsWith(`${SNAP}${id}:`) && k !== SNAP + key) localStorage.removeItem(k);
+      if ((k?.startsWith(`${SNAP}${id}:`) && k !== SNAP + key) || k?.startsWith('ceriga.thumb.hd2:')) localStorage.removeItem(k!);
     }
     localStorage.setItem(SNAP + key, picture);
   } catch { /* storage full: the session copy still works */ }

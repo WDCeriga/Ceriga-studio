@@ -80,7 +80,7 @@ import { artworkResizeCursor, ARTWORK_ROTATE_CURSOR } from '../../lib/artworkCur
 import {ShapeAdvancedEditor} from './shell/ShapeAdvancedEditor';
 import { studioShapeDefaults } from '../../lib/studioShapePresets';
 import { SliderValueInput } from './SliderValueInput';
-import { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type ComponentProps, type PointerEvent as ReactPointerEvent } from 'react';
+import { useContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type ComponentProps, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { textCurveRadius, updateTextCurve, type TextCurvePatch } from '../../lib/textCurveControls';
 import { cn } from '../ui/utils';
@@ -201,6 +201,7 @@ import { CustomAreaPathEditor } from './printsStudio/CustomAreaPathEditor';
 import { CustomAreaPathControls } from './printsStudio/CustomAreaPathControls';
 import { CustomAreaAppearanceControls } from './printsStudio/CustomAreaAppearanceControls';
 import { friendlyError } from '../../lib/friendlyError';
+import { publishPatternedTrims } from '../../lib/patternedTrims';
 
 export interface DesignElement extends ImageAdjustmentValues {
   behindTrims?: boolean;
@@ -2867,6 +2868,11 @@ export function PrintsDesignPreview({
   // artwork uses no garment part (project thumbnails, mostly) skips them: they cost seconds on pages full of cards.
   const readOnlyPicture=!editable&&!garmentInteractive&&!onChange;
   const needsPartMasks=!readOnlyPicture||elements.some(function usesParts(element):boolean{return Boolean(element.patternTarget||element.garmentClipPart||(element.type==='text'&&element.textEdge)||element.type==='pattern'||isBackgroundPattern(element)||element.children?.some(usesParts));});
+  // Trims with a pattern on them are drawn white underneath it, so the pattern keeps its true colours.
+  const patternedTrimSource=useId();
+  const patternedTrimIds=assetMode?'':elements.filter(element=>!element.hidden&&element.patternTarget?.startsWith('trim:')).map(element=>element.patternTarget!.slice(5)).sort().join('|');
+  useEffect(()=>{publishPatternedTrims(patternedTrimSource,patternedTrimIds?patternedTrimIds.split('|'):null);},[patternedTrimSource,patternedTrimIds]);
+  useEffect(()=>()=>publishPatternedTrims(patternedTrimSource,null),[patternedTrimSource]);
   const patternTargets = useGarmentPatternTargets(zoneEl, garmentSide,sceneScale,assetMode||Boolean(focusArtwork)||!needsPartMasks);
   const artworkPartSections=useMemo(()=>maskPartCrossSections(patternTargets),[patternTargets]);
   const garmentArtworkContext=useArtwork();

@@ -1,6 +1,16 @@
 import { createRoot } from 'react-dom/client';
 import { ProjectGarmentPreview } from '../components/studio/ProjectGarmentPreview';
 import { captureElement, drawSvgLayers, trimCanvas } from './garmentPicture';
+import { resolveStudioArtwork } from './studioArtwork';
+import { coversBothSides } from '../components/builder/PrintStudioEditor';
+
+const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+/** Artwork that shows on this side. Patterns on garment parts wait for the parts' shapes, so they arrive a second or so after the garment. */
+function artworkOnSide(state: Record<string, unknown>, view: 'front' | 'back') {
+  try {
+    return resolveStudioArtwork(state as Parameters<typeof resolveStudioArtwork>[0]).some(element => !element.hidden && !element.sketchOnly && ((element.side ?? 'front') === view || coversBothSides(element)));
+  } catch { return false; }
+}
 
 const frames = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
@@ -32,6 +42,13 @@ export async function garmentCanvasHd(state: Record<string, unknown>, garmentTyp
     await document.fonts.ready;
     let prior = '', stable = 0;
     for (let i = 0; i < 80 && stable < 3; i++) { await frames(); const markup = host.innerHTML; stable = markup === prior ? stable + 1 : 0; prior = markup; }
+    // Artwork on this side: wait for it to appear and finish drawing, or the picture shows a bare garment.
+    if (artworkOnSide(state, view)) {
+      for (let i = 0; i < 40 && !host.querySelector('[data-print-id]'); i++) await pause(200);
+      let size = -1;
+      for (let i = 0; i < 40; i++) { await pause(250); const next = host.innerHTML.length; if (next === size) break; size = next; }
+      await frames();
+    }
     await Promise.all([...host.querySelectorAll('img')].map(img => img.decode().catch(() => undefined)));
     const ratio = Math.min(4, (max * 1.15) / 760);
     const drawn = await drawSvgLayers(host, ratio).catch(() => null) ?? await captureElement(host, ratio).catch(() => null);

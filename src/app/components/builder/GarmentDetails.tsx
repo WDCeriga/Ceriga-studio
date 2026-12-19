@@ -29,6 +29,7 @@ function TrimColorFamilyPicker({label,value,onChange,onClear}:{label:string;valu
 import { formatMeasurementDisplay, parseMeasurementInput, type MeasurementUnit } from '../../lib/measurements';
 import { patchSettings, patchAttachments, patchTextMethods, PATCH_TEXT_METHODS, PATCH_TYPES, PATCH_SHAPES, PATCH_FINISHES, PATCH_EDGES, PATCH_DEPTHS, PATCH_APPLICATIONS, PATCH_MATERIAL_APPLICATIONS, readPatchArtwork, type PatchSettings } from '../../data/garmentPatches';
 import { friendlyError } from '../../lib/friendlyError';
+import { usePatternedTrims } from '../../lib/patternedTrims';
 
 interface DetailEditorProps {
   details: GarmentDetail[];
@@ -579,6 +580,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
   editor?: DetailEditorState;
   onSelect?: (id: string | null) => void; onChange?: (details: GarmentDetail[]) => void;
 }) {
+  const patternedTrims = usePatternedTrims();
   const [wordSelection, setWordSelection] = useState<string|null>(null);
   const copiedDetail = useRef<GarmentDetail|null>(null);
   useEffect(() => { const select = (event: Event) => { const id = (event as CustomEvent<string>).detail; if (!details.some(d => d.id === id)) return; onSelect?.(id); setWordSelection(id); requestAnimationFrame(() => document.querySelector<SVGSVGElement>(`[data-detail-id="${id}"] .patch-wording-overlay`)?.focus()); }; window.addEventListener('ceriga-select-patch-wording', select); return () => window.removeEventListener('ceriga-select-patch-wording', select); }, [details, onSelect]);
@@ -724,7 +726,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
           onChange?.(details.map(item => item.id === detail.id ? next : item));
         }}>
         {editable && detail.type === 'zip' && <span aria-hidden="true" className="absolute inset-y-0 left-1/2 -translate-x-1/2" style={{ width: 'max(100%, 24px)' }} />}
-        <DetailArtwork garmentWidth={placement.width} detail={current} ratio={placement.width / placement.height}
+        <DetailArtwork garmentWidth={placement.width} detail={patternedTrims.has(detail.id)?{...current,fill:'#FFFFFF'}:current} ratio={placement.width / placement.height}
           integratedPlacket={false} joinedNeckline={openingNecklineReach(current, bounds) > 0} />
         </button>
         {editable && detail.type === 'patch' && !detail.customAsset && <PatchWordingOverlay detail={current} ratio={placement.width / placement.height} selected={selected && wordSelection === detail.id}
