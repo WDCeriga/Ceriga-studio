@@ -1,4 +1,5 @@
 import {effectiveArtworkFinish,FINISH_NOTES} from './artworkFinishes';
+import {isFabricArtwork} from './artworkProduction';
 import type { BuilderAssistantHost } from '../components/assistant/builderAdapter';
 import { FABRIC_LIBRARY, fabricLookSummary, withLook, type FabricLook } from '../data/garmentFabrics';
 import { screenColourName } from '../data/colourReferences';
@@ -62,9 +63,27 @@ const placement = (b: Box) => {
   return `${across}, its centre about ${Math.round(cy * 100)}% of the way down the garment (top of garment = 0%), about ${Math.round(b.w * 100)}% of the garment's width`;
 };
 
+type Element = ReturnType<Host['artwork']['read']>['elements'][number];
+/** A pattern that is the cloth of a part (or the whole garment), described so it cannot be mistaken for a plain colour. */
+function fabricPatternText(host: Host, e: Element) {
+  const part = e.patternTarget ? host.garment.parts.find((p) => p.id === e.patternTarget)?.label ?? e.patternTarget : 'the whole garment';
+  const kind = String(e.patternSourceName || e.content || 'pattern').replace(/[-_]/g, ' ');
+  const colours = [...new Set([e.patternGround, ...(e.patternColors ?? []), e.color].filter((c): c is string => Boolean(c)))].map(named).join(', ');
+  const tile = e.patternTileCm ? `repeat about ${e.patternTileCm.width.toFixed(1)} × ${e.patternTileCm.height.toFixed(1)} cm` : '';
+  return [`${kind} pattern fabric covering ${part}: the cloth itself is this pattern edge to edge, following seams, curves and folds`, colours ? `colours ${colours}` : '', tile, e.patternRotation ? `rotated ${Math.round(e.patternRotation)}°` : ''].filter(Boolean).join('; ');
+}
+/** Part patterns show wherever the part is seen; other artwork belongs to one side. */
+const onSide = (e: Element, view: View) => (e.side ?? 'front') === view || (isFabricArtwork(e) && !e.patternOneSide);
+/** Parts whose cloth is a pattern, by part id ('*' = whole garment). */
+export function patternedParts(host: Host, view: View) {
+  const map = new Map<string, string>();
+  for (const e of host.artwork.read().elements) if (!e.hidden && !e.sketchOnly && isFabricArtwork(e) && onSide(e, view)) map.set(e.patternTarget ?? '*', fabricPatternText(host, e));
+  return map;
+}
+
 /** One line per print on this side (in the order the close-ups are sent), with placement, wording, colour and method. */
 export function realViewPrints(host: Host, view: View, boxes: Record<string, Box> = {}) {
-  const side = host.artwork.read().elements.filter((e) => (e.side ?? 'front') === view && e.type !== 'customArea' && !e.sketchOnly);
+  const side = host.artwork.read().elements.filter((e) => onSide(e, view) && (e.type !== 'customArea' || isFabricArtwork(e)) && !e.sketchOnly && !e.hidden);
   const ordered = [...side.filter((e) => boxes[e.id]), ...side.filter((e) => !boxes[e.id])];
   return ordered.map((e) => {
     const methodName = (e.printMethod ?? 'DTG').toString();
@@ -77,6 +96,7 @@ export function realViewPrints(host: Host, view: View, boxes: Record<string, Box
     const finish=effectiveArtworkFinish(e),wear=[...(e.textEffects??[]),...(e.shapeEffects??[])].filter(effect=>effect.enabled&&['faded','distressed','cracked','vintage-print','rough-edges'].includes(effect.type));
     const localWear=e.inkWear?.length?`Locally painted ink wear: ${e.inkWear.map(stroke=>stroke.mode+' brush, strength '+stroke.strength+'%, radius '+Math.round(stroke.radius*100)+'% of artwork width').join('; ')}. Keep transparent worn patches and cracks exactly where shown in the artwork close-up.`:'';
     const wearNote=wear.length?'Printed ink wear (preserve actual gaps with garment fabric showing through, not opaque pale ink): '+wear.map(effect=>effect.type+' '+JSON.stringify(effect.settings)+'; strength '+effect.intensity+'%').join('; '):'';
+    if (isFabricArtwork(e)) return { id: e.id, label: fabricPatternText(host, e) + `; ${METHOD_LOOK['fabric print']}`, closeUp: Boolean(boxes[e.id]) };
     const label = [what, where, size ? `about ${size} wide` : '', e.type === 'distress' ? '' : method,finish?`${finish.type}${finish.style?' / '+finish.style:''}: ${FINISH_NOTES[finish.type]}`:'',wearNote,localWear].filter(Boolean).join('; ');
     return { id: e.id, label, closeUp: Boolean(boxes[e.id]) };
   });
@@ -122,8 +142,10 @@ export function buildRealViewBrief(host: Host, view: View, boxes: Record<string,
 
   lines.push(`Main colour: ${named(g.primary)}.`);
   // Every part, including ones in the main colour: otherwise e.g. navy cuffs on cream sleeves get painted cream.
-  const everyPart = g.parts.map((p) => `${p.label} ${named(g.partColours[p.id] || g.primary)}${!g.fabricAssignments[p.id] && /cuff|rib|waistband|hem band|collar band/i.test(p.label) ? ' (rib knit)' : ''}`);
+  const patterned = patternedParts(host, view);
+  const everyPart = g.parts.map((p) => patterned.has(p.id) || patterned.has('*') ? `${p.label} PATTERNED FABRIC (see Patterned parts; not a plain colour)` : `${p.label} ${named(g.partColours[p.id] || g.primary)}${!g.fabricAssignments[p.id] && /cuff|rib|waistband|hem band|collar band/i.test(p.label) ? ' (rib knit)' : ''}`);
   if (everyPart.length) lines.push(`Colour of every part (each one exactly): ${everyPart.join('; ')}.`);
+  if (patterned.size) lines.push(`Patterned parts (REQUIRED: show the pattern clearly wherever the part is visible, including inside the hood and other linings; never replace it with a plain colour):\n${[...patterned.values()].map((t) => `- ${t}`).join('\n')}`);
   if (g.stitching) lines.push(`Stitching thread: ${named(g.stitching)}.`);
 
   const w = g.wash;
@@ -154,7 +176,7 @@ export async function realViewKey(host: Host, view: View, brief: string): Promis
 }
 
 /** Bump when the brief or prompt improves, so older photos show as out of date. */
-const REAL_VIEW_VERSION = 'v7';
+const REAL_VIEW_VERSION = 'v8';
 const memory = new Map<string, string>();
 const lastKey = (project: string, view: View) => `ceriga.realView:${project}:${view}`;
 // A new design's draft id points at its saved project id once saved (a photo still being made lands there).
