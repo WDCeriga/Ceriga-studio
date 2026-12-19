@@ -4,6 +4,8 @@ import type { BuilderAssistantHost } from '../components/assistant/builderAdapte
 import { FABRIC_LIBRARY, fabricLookSummary, withLook, type FabricLook } from '../data/garmentFabrics';
 import { screenColourName } from '../data/colourReferences';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
+import { TSHIRT_STITCH_OPTIONS, TSHIRT_STITCH_REGIONS, type TshirtStitching } from '../data/tshirtStitching';
+import { LABEL_METHODS, LABEL_POSITIONS } from '../data/garmentLabels';
 
 /**
  * Real view: a photo of the real garment, made by the AI from the Builder's own mockup plus a written brief.
@@ -83,7 +85,7 @@ export function patternedParts(host: Host, view: View) {
 
 /** One line per print on this side (in the order the close-ups are sent), with placement, wording, colour and method. */
 export function realViewPrints(host: Host, view: View, boxes: Record<string, Box> = {}) {
-  const side = host.artwork.read().elements.filter((e) => onSide(e, view) && (e.type !== 'customArea' || isFabricArtwork(e)) && !e.sketchOnly && !e.hidden);
+  const side = host.artwork.read().elements.filter((e) => onSide(e, view) && !e.sketchOnly && !e.hidden);
   const ordered = [...side.filter((e) => boxes[e.id]), ...side.filter((e) => !boxes[e.id])];
   return ordered.map((e) => {
     const methodName = (e.printMethod ?? 'DTG').toString();
@@ -97,6 +99,7 @@ export function realViewPrints(host: Host, view: View, boxes: Record<string, Box
     const localWear=e.inkWear?.length?`Locally painted ink wear: ${e.inkWear.map(stroke=>stroke.mode+' brush, strength '+stroke.strength+'%, radius '+Math.round(stroke.radius*100)+'% of artwork width').join('; ')}. Keep transparent worn patches and cracks exactly where shown in the artwork close-up.`:'';
     const wearNote=wear.length?'Printed ink wear (preserve actual gaps with garment fabric showing through, not opaque pale ink): '+wear.map(effect=>effect.type+' '+JSON.stringify(effect.settings)+'; strength '+effect.intensity+'%').join('; '):'';
     if (isFabricArtwork(e)) return { id: e.id, label: fabricPatternText(host, e) + `; ${METHOD_LOOK['fabric print']}`, closeUp: Boolean(boxes[e.id]) };
+    if (e.type === 'customArea') return { id: e.id, label: [`colour-block area${e.customAreaName ? ` "${e.customAreaName}"` : ''}: a separate piece of fabric sewn in, exactly the shape drawn in the reference`, e.color ? named(e.color) : '', boxes[e.id] ? placement(boxes[e.id]) : ''].filter(Boolean).join('; '), closeUp: Boolean(boxes[e.id]) };
     const label = [what, where, size ? `about ${size} wide` : '', e.type === 'distress' ? '' : method,finish?`${finish.type}${finish.style?' / '+finish.style:''}: ${FINISH_NOTES[finish.type]}`:'',wearNote,localWear].filter(Boolean).join('; ');
     return { id: e.id, label, closeUp: Boolean(boxes[e.id]) };
   });
@@ -119,18 +122,55 @@ const SHOULDER_LOOK: Record<string, string> = {
   'drop-shoulder': 'DROP SHOULDER: armhole seam sits down on the upper arm, below the natural shoulder',
 };
 
+type Detail = { name?: string; type?: string; variant?: string; view?: string; x?: number; y?: number; scale?: number; rotation?: number; colour?: string; stitch?: string; hardware?: string; hidden?: boolean;
+  cord?: Record<string, unknown>; patch?: { material?: string; shape?: string; text?: string; textFont?: string; textColour?: string; textMethod?: string; finish?: string; edgeStyle?: string; hasArtwork?: boolean };
+  zip?: { zipPullStyle?: string; zipPullColor?: string; zipPullScale?: number; zipSliderPosition?: number; zipTeethColor?: string } };
+const words = (v: unknown) => String(v).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ').toLowerCase();
+/** Small settings objects in plain words; colours named. Skips empty and internal values. */
+const settingsText = (o: Record<string, unknown> | undefined) => Object.entries(o ?? {}).filter(([k, v]) => v !== undefined && v !== null && v !== '' && typeof v !== 'object' && !/id$|seed|version/i.test(k))
+  .map(([k, v]) => /cm$/i.test(k) && typeof v === 'number' ? `${words(k.replace(/cm$/i, ''))} ${v} cm` : `${words(k)} ${typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? named(v) : typeof v === 'boolean' ? (v ? 'yes' : 'no') : words(v)}`).join(', ');
+const across = (x?: number) => typeof x !== 'number' ? '' : x < .4 ? 'left of centre as seen in the picture' : x > .6 ? 'right of centre as seen in the picture' : 'centred';
+/** Every detail (pockets, zips, drawcords, patches, plackets, trims) with where it sits, its size and every colour. */
+function detailText(d: Detail) {
+  const where = typeof d.x === 'number' && typeof d.y === 'number' ? `${across(d.x)}, about ${Math.round(d.y * 100)}% of the way down` : '';
+  const patch = d.patch ? `patch: ${[d.patch.material, d.patch.shape && `${d.patch.shape} shape`, d.patch.edgeStyle && `${words(d.patch.edgeStyle)} edge`, d.patch.finish, d.patch.text && `text "${d.patch.text.slice(0, 60)}"${d.patch.textFont ? ` in ${d.patch.textFont}` : ''}${d.patch.textColour ? ` ${named(d.patch.textColour)}` : ''}${d.patch.textMethod ? ` (${words(d.patch.textMethod)})` : ''}`, d.patch.hasArtwork && 'with artwork as drawn'].filter(Boolean).join(', ')}` : '';
+  const zip = d.zip ? `zip: ${[d.zip.zipPullStyle && `${words(d.zip.zipPullStyle)} pull`, d.zip.zipPullColor && `pull ${named(d.zip.zipPullColor)}`, d.zip.zipTeethColor && `teeth ${named(d.zip.zipTeethColor)}`, typeof d.zip.zipSliderPosition === 'number' && `slider ${Math.round(d.zip.zipSliderPosition * 100)}% open`].filter(Boolean).join(', ')}` : '';
+  return [`${d.name ?? d.type ?? 'detail'}${d.variant ? ` (${words(d.variant)})` : ''}`, where, typeof d.scale === 'number' && d.scale !== 1 ? `${Math.round(d.scale * 100)}% of standard size` : '', d.rotation ? `rotated ${Math.round(d.rotation)}°` : '',
+    d.colour && `fabric ${named(d.colour)}`, d.stitch && `stitching ${named(d.stitch)}`, d.hardware && `hardware (eyelets, rivets, snaps, aglets) ${named(d.hardware)}`, d.cord && `drawcord ${settingsText(d.cord)}`, patch, zip].filter(Boolean).join('; ');
+}
+const STITCH_NAME = Object.fromEntries(TSHIRT_STITCH_OPTIONS.map((o) => [o.value, o.label])) as Record<string, string>;
+function stitchingText(st: TshirtStitching | undefined, thread?: string) {
+  if (st?.hidden) return 'No visible stitching anywhere on the outside of the garment: hide every stitch row (seams are still sewn, just not visible).';
+  type Row = { style?: string; color?: string; thread?: string; spacingMm?: number };
+  const one = (label: string, r?: Row) => r?.style ? `${label}: ${STITCH_NAME[r.style] ?? r.style}${r.color ? ` ${named(r.color)}` : ''}${r.thread ? `, ${r.thread} thread` : ''}${r.spacingMm ? `, rows ${r.spacingMm} mm apart` : ''}` : '';
+  const rows = [one('All seams', st?.global as Row | undefined), ...Object.entries(TSHIRT_STITCH_REGIONS).map(([region, label]) => one(label, (st as Record<string, Row> | undefined)?.[region]))].filter(Boolean);
+  return [thread ? `Stitching thread: ${named(thread)}.` : '', rows.length ? `Stitching by seam (show exactly this type and number of rows): ${rows.join('; ')}.` : ''].filter(Boolean).join(' ');
+}
+/** Labels that can be seen on the outside of this side (and the neck label through the neck opening). */
+function visibleLabels(host: Host, view: View) {
+  const outside = new Set(['neck-outside', 'sleeve-left', 'sleeve-right', 'seam-left', 'seam-right', 'hem', 'hand']);
+  let labels: { name?: string; position: string; exteriorView?: string; method: string; widthMm: number; heightMm: number; background: string; foreground: string; brand?: string; fold?: string }[] = [];
+  try { labels = (host.labels?.read().labels ?? []) as typeof labels; } catch { return []; }
+  return labels.filter((l) => outside.has(l.position) ? (l.exteriorView ?? 'back') === view || l.position === 'hand' : view === 'front' && l.position.startsWith('neck-'))
+    .map((l) => `${LABEL_POSITIONS[l.position as keyof typeof LABEL_POSITIONS] ?? l.position}${outside.has(l.position) ? '' : ' (only the top edge may show through the neck opening)'}: ${LABEL_METHODS[l.method as keyof typeof LABEL_METHODS] ?? l.method} label ${Math.round(l.widthMm)} × ${Math.round(l.heightMm)} mm, ${named(l.background)} with ${named(l.foreground)} text${l.brand ? ` "${l.brand.slice(0, 40)}"` : ''}`);
+}
+
 /** Everything about the garment that a picture of the mockup cannot fully show, in plain production language. */
 export function buildRealViewBrief(host: Host, view: View, boxes: Record<string, Box> = {}): string {
   const g = host.garment, lines: string[] = [];
   lines.push('Fabric texture in the reference drawing is schematic and not to scale; use the real look and the exact sizes described here (the designer set them).');
-  lines.push(`Garment: ${g.type}${g.fit ? `, ${g.fit} fit` : ''}.`);
+  lines.push(`Garment: ${g.type}${g.fit ? `, ${g.fit} fit` : ''}${g.colourName ? `, colourway "${g.colourName}"` : ''}.`);
+  const controls = (g.controls ?? {}) as { proportions?: { width_percent?: number; body_crop_percent?: number }; interior?: string; neck_finish?: unknown; stitching?: TshirtStitching; hems?: { id: string; label?: string; settings?: Record<string, unknown> }[] };
+  const prop = controls.proportions;
+  if (prop?.width_percent || prop?.body_crop_percent) lines.push(`Proportions as drawn: body ${prop.width_percent ? `${prop.width_percent > 0 ? 'wider' : 'narrower'} by ${Math.abs(prop.width_percent)}%` : 'standard width'}${prop.body_crop_percent ? `, body length cropped ${prop.body_crop_percent}%` : ''}.`);
   // Silhouette first, spelled out, so the photo always keeps the chosen fit and shoulder type.
   const shoulder = g.options.find((o) => /shoulder|sleeve construction/i.test(o.key + ' ' + o.label));
   const silhouette = [FIT_LOOK[(g.fit ?? '').toLowerCase()], shoulder ? SHOULDER_LOOK[shoulder.current] : ''].filter(Boolean);
   if (silhouette.length) lines.push(`Silhouette (must match exactly, as drawn in the reference): ${silhouette.join('; ')}.`);
   const choices = g.options.map((o) => `${o.label}: ${o.choices.find((c) => c.id === o.current)?.label ?? o.current}`).filter((t) => !/: $/.test(t));
   if (choices.length) lines.push(`Construction: ${choices.join('; ')}.`);
-  const size = g.baseSize, sized = g.measurements.map((m) => m.values?.[size] ? `${m.label} ${m.values[size]} ${g.unit}` : '').filter(Boolean).slice(0, 10);
+  const size = g.baseSize, sized = g.measurements.map((m) => m.values?.[size] ? `${m.label} ${m.values[size]} ${g.unit}` : '').filter(Boolean);
+  if (sized.length > 16) sized.length = 16;
   if (sized.length) lines.push(`Size ${size.toUpperCase()} measurements (keep these proportions): ${sized.join(', ')}.`);
 
   const looks = host.garment.fabricLooks;
@@ -139,6 +179,8 @@ export function buildRealViewBrief(host: Host, view: View, boxes: Record<string,
   const byLabel = new Map(g.parts.map((p) => [p.id, p.label]));
   const fabricParts = Object.entries(g.fabricAssignments).filter(([, id]) => id && id !== g.fabricDefault).map(([part, id]) => `${byLabel.get(part) ?? part} in ${fabricText(id, looks) || id}`);
   if (fabricParts.length) lines.push(`Other fabrics: ${fabricParts.join('; ')}.`);
+  const inside = fabricText(controls.interior, looks);
+  if (inside) lines.push(`Inside of the garment (visible in the hood, neck opening, cuffs and anywhere the inside shows): ${inside}.`);
 
   lines.push(`Main colour: ${named(g.primary)}.`);
   // Every part, including ones in the main colour: otherwise e.g. navy cuffs on cream sleeves get painted cream.
@@ -146,13 +188,20 @@ export function buildRealViewBrief(host: Host, view: View, boxes: Record<string,
   const everyPart = g.parts.map((p) => patterned.has(p.id) || patterned.has('*') ? `${p.label} PATTERNED FABRIC (see Patterned parts; not a plain colour)` : `${p.label} ${named(g.partColours[p.id] || g.primary)}${!g.fabricAssignments[p.id] && /cuff|rib|waistband|hem band|collar band/i.test(p.label) ? ' (rib knit)' : ''}`);
   if (everyPart.length) lines.push(`Colour of every part (each one exactly): ${everyPart.join('; ')}.`);
   if (patterned.size) lines.push(`Patterned parts (REQUIRED: show the pattern clearly wherever the part is visible, including inside the hood and other linings; never replace it with a plain colour):\n${[...patterned.values()].map((t) => `- ${t}`).join('\n')}`);
-  if (g.stitching) lines.push(`Stitching thread: ${named(g.stitching)}.`);
+  const stitches = stitchingText(controls.stitching ?? (g.controls as { stitching?: TshirtStitching } | undefined)?.stitching, g.stitching);
+  if (stitches) lines.push(stitches);
+  if (controls.neck_finish && typeof controls.neck_finish === 'object') { const t = settingsText(controls.neck_finish as Record<string, unknown>); if (t) lines.push(`Neck finish: ${t}.`); }
+  else if (typeof controls.neck_finish === 'string') lines.push(`Neck finish: ${words(controls.neck_finish)}.`);
+  const finishes = (controls.hems ?? []).map((h) => { const t = settingsText(h.settings); return t ? `${h.label ?? h.id}: ${t}` : ''; }).filter(Boolean);
+  if (finishes.length) lines.push(`Hems, cuffs and bands (construction, depth, finish): ${finishes.join('; ')}.`);
 
   const w = g.wash;
   if (w?.type && w.type !== 'none') lines.push(`Wash / finish: ${w.type.replace(/-/g, ' ')}${w.placement ? `, placed ${w.placement.replace(/-/g, ' ')}` : ''}${typeof w.intensity === 'number' ? `, intensity ${w.intensity}%` : ''}${w.colour ? `, tint ${named(w.colour)}` : ''}. Make the fading, wear and colour variation look like a real garment wash, not a filter.`);
 
-  const details = (Array.isArray(g.details) ? g.details as { name?: string; type?: string; variant?: string; view?: string; colour?: string }[] : []).filter((d) => (d.view ?? 'front') === view);
-  if (details.length) lines.push(`Details on this side: ${details.map((d) => [d.name ?? d.type, d.variant, d.colour ? named(d.colour) : ''].filter(Boolean).join(' ')).join('; ')}.`);
+  const details = (Array.isArray(g.details) ? g.details as Detail[] : []).filter((d) => !d.hidden && (d.view ?? 'front') === view);
+  lines.push(details.length ? `Details on this side (pockets, zips, drawcords, patches, trims), each exactly as drawn in the reference:\n${details.map((d) => `- ${detailText(d)}`).join('\n')}` : 'No added details (pockets, zips, patches, trims) on this side beyond the garment construction.');
+  const tags = visibleLabels(host, view);
+  if (tags.length) lines.push(`Labels that show on this side: ${tags.join('; ')}.`);
 
   const hems=(g.controls as {hems?:{id:string;label?:string;edge_wear?:{at:number;radius:number;depth:number;fray:number}[];settings?:{construction?:string;distressAmount?:number;distressDepth?:number;frayAmount?:number}}[]}|undefined)?.hems??[];
   const damaged=hems.filter(hem=>hem.edge_wear?.length||hem.settings?.construction==='distressed');
@@ -162,9 +211,15 @@ export function buildRealViewBrief(host: Host, view: View, boxes: Record<string,
     ? `Prints and artwork on this side, each exactly as placed in the reference (same position, size, wording, colours and orientation):\n${prints.map((p, i) => `- ${p.label}${p.closeUp ? ` (close-up: reference image ${i + 2})` : ''}`).join('\n')}`
     : 'No prints or artwork on this side: keep it plain.');
 
-  const notes = Object.entries(g.notes ?? {}).map(([k, v]) => `${k}: ${v}`).slice(0, 6);
+  const notes = Object.entries(g.notes ?? {}).map(([k, v]) => `${k}: ${v}`).slice(0, 10);
   if (notes.length) lines.push(`Designer notes: ${notes.join('; ')}.`);
-  return lines.join('\n');
+  // The server keeps the first 6000 characters. Drop the least important lines first so prints and details are never cut off.
+  for (const start of ['Labels that show', 'Proportions as drawn', 'Neck finish', 'Hems, cuffs and bands', 'Size ', 'Stitching', 'Inside of the garment', 'Fabric texture']) {
+    if (lines.join('\n').length <= 5900) break;
+    const at = lines.findIndex((l) => l.startsWith(start));
+    if (at >= 0) lines.splice(at, 1);
+  }
+  return lines.join('\n').slice(0, 5900);
 }
 
 /** Fingerprint of everything that changes how this side looks. */
@@ -176,7 +231,7 @@ export async function realViewKey(host: Host, view: View, brief: string): Promis
 }
 
 /** Bump when the brief or prompt improves, so older photos show as out of date. */
-const REAL_VIEW_VERSION = 'v8';
+const REAL_VIEW_VERSION = 'v9';
 const memory = new Map<string, string>();
 const lastKey = (project: string, view: View) => `ceriga.realView:${project}:${view}`;
 // A new design's draft id points at its saved project id once saved (a photo still being made lands there).
