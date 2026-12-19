@@ -1,3 +1,5 @@
+import {useViewport} from '../../../lib/viewportStore';
+import {frameGesture} from '../../../lib/frameGesture';
 import {Link,useLocation} from 'react-router';
 import {RETURN_STATE,useEditorExit} from '../../../lib/navigation';
 import {useAssetWorkspaceContext} from '../printsStudio/AssetWorkspace';
@@ -243,8 +245,7 @@ export function BuilderShell({
   constructionTool: string;
   onConstructionTool: (s: string) => void;
 }) {
-  const [viewportHeight,setViewportHeight]=useState(()=>window.visualViewport?.height??window.innerHeight);const [viewportTop,setViewportTop]=useState(0);
- useEffect(()=>{const update=()=>{setViewportHeight(window.visualViewport?.height??window.innerHeight);setViewportTop(window.visualViewport?.offsetTop??0)};window.addEventListener('resize',update);window.visualViewport?.addEventListener('resize',update);window.visualViewport?.addEventListener('scroll',update);return()=>{window.removeEventListener('resize',update);window.visualViewport?.removeEventListener('resize',update);window.visualViewport?.removeEventListener('scroll',update)}},[]);
+  const {height:viewportHeight,top:viewportTop}=useViewport();
  const assetWorkspace=useAssetWorkspaceContext(),assetEditing=Boolean(assetWorkspace?.project);useArtworkDismissal(section==='Artwork & Graphics');
  const width=useBuilderWidth();const phone=width<768;const tablet=width>=768&&width<1200;
  const {device,landscape}=useBuilderDevice();const touchTablet=device==='tablet';
@@ -279,27 +280,31 @@ export function BuilderShell({
   const [viewControls,setViewControls]=useState(false);
   const drawerHeights:Record<DrawerSnap,number>={peek:56,half:Math.round(viewportHeight*.4),full:Math.round(viewportHeight*.72)};
   const drawerHeight=drawerDrag??drawerHeights[drawer];
+  const resizeCleanup=useRef<(()=>void)|null>(null);
+  useEffect(()=>()=>resizeCleanup.current?.(),[]);
   const startDrawer=(event:ReactPointerEvent<HTMLDivElement>)=>{
     if(event.button!==0)return;
-    const target=event.currentTarget,startY=event.clientY,startH=drawerHeight;let moved=false;
-    target.setPointerCapture(event.pointerId);
-    const move=(e:PointerEvent)=>{if(Math.abs(e.clientY-startY)>6)moved=true;if(moved)setDrawerDrag(Math.max(drawerHeights.peek,Math.min(drawerHeights.full,startH+startY-e.clientY)))};
-    const stop=(e:PointerEvent)=>{
-      target.removeEventListener('pointermove',move);target.removeEventListener('pointerup',stop);target.removeEventListener('pointercancel',stop);
-      if(!moved){setDrawerDrag(null);setDrawer(d=>d==='peek'?'half':'peek');return}
-      const h=Math.max(drawerHeights.peek,Math.min(drawerHeights.full,startH+startY-e.clientY));
-      const next=(Object.keys(drawerHeights) as DrawerSnap[]).reduce((a,b)=>Math.abs(drawerHeights[b]-h)<Math.abs(drawerHeights[a]-h)?b:a);
-      setDrawerDrag(null);setDrawer(next);
-    };
-    target.addEventListener('pointermove',move);target.addEventListener('pointerup',stop);target.addEventListener('pointercancel',stop);
+    resizeCleanup.current?.();
+    const target=event.currentTarget,shell=target.closest<HTMLElement>('.ceriga-builder-shell');if(!shell)return;
+    const startY=event.clientY,startH=drawerHeight;let moved=false;
+    target.setPointerCapture(event.pointerId);setDrawerDrag(startH);
+    const live=frameGesture<number>(height=>shell.style.setProperty('--tablet-live-drawer-h',`${height}px`));
+    const move=(e:PointerEvent)=>{if(Math.abs(e.clientY-startY)>6)moved=true;if(moved)live.push(Math.max(drawerHeights.peek,Math.min(drawerHeights.full,startH+startY-e.clientY)))};
+    const cleanup=()=>{live.cancel();shell.style.removeProperty('--tablet-live-drawer-h');setDrawerDrag(null);target.removeEventListener('pointermove',move);target.removeEventListener('pointerup',stop);target.removeEventListener('pointercancel',cancel);target.removeEventListener('lostpointercapture',cancel);window.removeEventListener('resize',cancel);resizeCleanup.current=null;};
+    const cancel=()=>cleanup();
+    const stop=(e:PointerEvent)=>{live.flush();const h=Math.max(drawerHeights.peek,Math.min(drawerHeights.full,startH+startY-e.clientY));cleanup();if(!moved){setDrawer(d=>d==='peek'?'half':'peek');return}const next=(Object.keys(drawerHeights) as DrawerSnap[]).reduce((a,b)=>Math.abs(drawerHeights[b]-h)<Math.abs(drawerHeights[a]-h)?b:a);setDrawer(next);};
+    resizeCleanup.current=cleanup;target.addEventListener('pointermove',move);target.addEventListener('pointerup',stop);target.addEventListener('pointercancel',cancel);target.addEventListener('lostpointercapture',cancel);window.addEventListener('resize',cancel);
   };
   const startResize=(event:ReactPointerEvent<HTMLDivElement>)=>{
     if(inspectorCollapsed||event.button!==0)return;
-    event.preventDefault();const target=event.currentTarget;const start=event.clientX;const width=inspectorWidth;
+    resizeCleanup.current?.();event.preventDefault();const target=event.currentTarget,shell=target.closest<HTMLElement>('.ceriga-builder-shell');if(!shell)return;
+    const start=event.clientX,width=inspectorWidth;let latest=width;
     target.setPointerCapture(event.pointerId);setResizing(true);
-    const move=(e:PointerEvent)=>setInspectorWidth(Math.max(tablet?280:300,Math.min(tablet?430:480,window.innerWidth-(collapsed||tablet&&(!tabletExpanded||window.innerWidth<1000)?64:tablet?190:205)-300,width+start-e.clientX)));
-    const stop=()=>{setResizing(false);target.removeEventListener('pointermove',move);target.removeEventListener('pointerup',stop);target.removeEventListener('pointercancel',stop);target.removeEventListener('lostpointercapture',stop)};
-    target.addEventListener('pointermove',move);target.addEventListener('pointerup',stop);target.addEventListener('pointercancel',stop);target.addEventListener('lostpointercapture',stop);
+    const live=frameGesture<number>(value=>shell.style.setProperty('--builder-live-inspector-width',`${value}px`));
+    const move=(e:PointerEvent)=>{latest=Math.max(tablet?280:300,Math.min(tablet?430:480,window.innerWidth-(collapsed||tablet&&(!tabletExpanded||window.innerWidth<1000)?64:tablet?190:205)-300,width+start-e.clientX));live.push(latest);};
+    const cleanup=()=>{live.cancel();shell.style.removeProperty('--builder-live-inspector-width');setResizing(false);target.removeEventListener('pointermove',move);target.removeEventListener('pointerup',stop);target.removeEventListener('pointercancel',cancel);target.removeEventListener('lostpointercapture',cancel);window.removeEventListener('resize',cancel);resizeCleanup.current=null;};
+    const cancel=()=>cleanup();const stop=()=>{live.flush();setInspectorWidth(latest);cleanup();};
+    resizeCleanup.current=cleanup;target.addEventListener('pointermove',move);target.addEventListener('pointerup',stop);target.addEventListener('pointercancel',cancel);target.addEventListener('lostpointercapture',cancel);window.addEventListener('resize',cancel);
   };
 
   // Advanced sizing is a size × measurement grid: on desktop the inspector temporarily widens to show every
@@ -334,7 +339,7 @@ export function BuilderShell({
  const shownSections=BUILDER_SECTIONS.filter(s=>!hiddenSections.includes(s)),sectionIndex=shownSections.indexOf(section),nextSection=shownSections[sectionIndex+1];
  const pageNav=!pagesOn?undefined:pageMenu?<SectionPageList section={section} step={sectionIndex+1} total={shownSections.length} pages={sectionPages} current={pageKey} onOpen={openPage} next={nextSection} onNext={nextSection?()=>onSection(nextSection):undefined}/>:<SectionPageBack section={section} onBack={()=>setPageMenu(true)}/>;
  const responsiveValue=useMemo(()=>({detailMode,setDetailMode,detailAddRequest,onDetailAddHandled:()=>setDetailAddRequest(0),size,setSize,panel,setPanel,canvasFocus:phone&&canvasFocus,inspectorSnap,setInspectorSnap:openInspector,openSections:()=>setPanel('sections')}),[size,panel,inspectorSnap,detailAddRequest,detailMode,phone,tablet,touchTablet,canvasFocus]);
- return <PackagingPanelPreviewProvider enabled={section==='Packaging'}><StudioWorkflowContext.Provider value={{tool:workflowTool,setTool:name=>{rememberedWorkflow.current[section]=name;setWorkflowTool(name);if(name!=='Design')setWorkflowSelection(null);revealInspector()},selection:workflowSelection,setSelection:setWorkflowSelection,controlsHost,setControlsHost}}><MobileSectionToolsContext.Provider value={mobileTools}><ResponsiveBuilderContext.Provider value={responsiveValue}><div className="ceriga-builder-shell" data-device={device} data-orientation={landscape?'landscape':'portrait'} data-drawer={portraitTablet?drawer:undefined} data-drawer-dragging={drawerDrag!==null||undefined} data-view-controls={portraitTablet?(viewControls?'open':'closed'):undefined} data-asset-editing={assetEditing} data-sizing-table={sizingTable||undefined} style={{'--builder-viewport-top':`${viewportTop}px`,'--builder-viewport-height':`${viewportHeight}px`,'--builder-inspector-width':`${inspectorCollapsed?40:effectiveWidth}px`,'--tablet-drawer-h':`${drawerHeight}px`,'--phone-inspector-height':`${canvasFocus||panel||reviewOpen?0:sheetSnapHeight(inspectorSnap,viewportHeight,true)}px`} as CSSProperties} data-canvas-focus={phone&&canvasFocus} data-inspector-collapsed={inspectorCollapsed} data-resizing={resizing} data-section={section} data-importing={Boolean(importFlow)||undefined} data-construction-tool={section==='Construction'?constructionTool:undefined} data-size-compare={Boolean(sizeComparison?.enabled)} data-tool={tool} data-phone-snap={inspectorSnap} data-nav-collapsed={collapsed||tablet&&(!tabletExpanded||width<1000)}><BuilderTooltips/>{!assetEditing&&topbar}<div className="builder-shell-grid" onClickCapture={portraitTablet?event=>{const tab=(event.target as Element).closest?.('.builder-sidebar :is(nav,.builder-context) button');if(!tab)return;const current=tab.classList.contains('is-selected')||tab.getAttribute('aria-current')==='page'||tab.getAttribute('aria-pressed')==='true';setDrawer(d=>current?(d==='peek'?'half':'peek'):(d==='peek'?'half':d))}:undefined}><BuilderSidebar {...{
+ return <PackagingPanelPreviewProvider enabled={section==='Packaging'}><StudioWorkflowContext.Provider value={{tool:workflowTool,setTool:name=>{rememberedWorkflow.current[section]=name;setWorkflowTool(name);if(name!=='Design')setWorkflowSelection(null);revealInspector()},selection:workflowSelection,setSelection:setWorkflowSelection,controlsHost,setControlsHost}}><MobileSectionToolsContext.Provider value={mobileTools}><ResponsiveBuilderContext.Provider value={responsiveValue}><div className="ceriga-builder-shell" data-device={device} data-orientation={landscape?'landscape':'portrait'} data-drawer={portraitTablet?drawer:undefined} data-drawer-dragging={drawerDrag!==null||undefined} data-view-controls={portraitTablet?(viewControls?'open':'closed'):undefined} data-asset-editing={assetEditing} data-sizing-table={sizingTable||undefined} style={{'--builder-viewport-top':`${viewportTop}px`,'--builder-viewport-height':`${viewportHeight}px`,'--builder-inspector-width':`var(--builder-live-inspector-width, ${inspectorCollapsed?40:effectiveWidth}px)`,'--tablet-drawer-h':`var(--tablet-live-drawer-h, ${drawerHeight}px)`,'--phone-inspector-height':`${canvasFocus||panel||reviewOpen?0:sheetSnapHeight(inspectorSnap,viewportHeight,true)}px`} as CSSProperties} data-canvas-focus={phone&&canvasFocus} data-inspector-collapsed={inspectorCollapsed} data-resizing={resizing} data-section={section} data-importing={Boolean(importFlow)||undefined} data-construction-tool={section==='Construction'?constructionTool:undefined} data-size-compare={Boolean(sizeComparison?.enabled)} data-tool={tool} data-phone-snap={inspectorSnap} data-nav-collapsed={collapsed||tablet&&(!tabletExpanded||width<1000)}><BuilderTooltips/>{!assetEditing&&topbar}<div className="builder-shell-grid" onClickCapture={portraitTablet?event=>{const tab=(event.target as Element).closest?.('.builder-sidebar :is(nav,.builder-context) button');if(!tab)return;const current=tab.classList.contains('is-selected')||tab.getAttribute('aria-current')==='page'||tab.getAttribute('aria-pressed')==='true';setDrawer(d=>current?(d==='peek'?'half':'peek'):(d==='peek'?'half':d))}:undefined}><BuilderSidebar {...{
         section,materialTool,onMaterialTool,fixedHoodie,sweatpants,tankTop,locked:Boolean(importFlow),hiddenSections,
         onSection:(next:BuilderSection)=>{onSection(next)},
         tool,

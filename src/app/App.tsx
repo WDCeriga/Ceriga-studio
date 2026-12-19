@@ -1,3 +1,4 @@
+import {RecoveryScreen} from './components/RecoveryScreen';
 import {AiPriceConfirmationHost} from './components/AiPriceConfirmation';
 import { i18n, translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from './i18n/i18n';
 import { SelectEnhancer } from './components/SelectEnhancer';
@@ -30,14 +31,7 @@ const isProdBuild = import.meta.env.PROD;
 function ProductionConfigError() {
   useCerigaTranslation();
 
-  return (
-    <div className="flex min-h-dvh items-center justify-center bg-[#09090B] px-5 text-white">
-      <div className="max-w-md rounded-2xl border border-[#252528] bg-white/5 p-6 text-center">
-        <h1 className="font-['Plus_Jakarta_Sans',sans-serif] text-lg font-extrabold">{cerigaTranslate("interface.text_0a48c29a3392f4ac")}</h1>
-        <p className="mt-2 text-sm text-white/55">{cerigaTranslate("interface.text_b19011e56d74f174")}</p>
-      </div>
-    </div>
-  );
+  return <RecoveryScreen configuration/>;
 }
 
 /** Google's sign-in button follows the site's language, not the browser's. */

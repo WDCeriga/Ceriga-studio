@@ -1,3 +1,4 @@
+import {allowSpeculativeArtworkLoads} from '../lib/editorResourcePolicy';
 import {Navigate} from 'react-router';
 import {editFabricFade,type FabricFadeEdit} from '../data/fabricFadeEdit';
 import {garmentPreviewBounds,garmentPreviewLayerBounds} from '../components/builder/garmentPreviewBounds';
@@ -1658,6 +1659,7 @@ function BuilderContent() {
   const selectedTshirtSleeve = tshirtSleeveVariant(getGarmentAsset(garmentSelection['Sleeve length'] ?? '')?.displayName ?? '');
   useEffect(() => {
     if (baselineTank || garmentSvgType !== 'tshirt' || state.importedGarment || !selectedTshirtNeck) return;
+    if(!allowSpeculativeArtworkLoads())return;
     const finish = state.neckFinish === 'raw' && /polo/i.test(selectedTshirtNeck) ? 'clean' : state.neckFinish ?? 'ribbed';
     const timer = window.setTimeout(() => {
       void Promise.allSettled(['slim', 'regular', 'boxy', 'oversized'].flatMap(fit => [
@@ -1665,11 +1667,12 @@ function BuilderContent() {
         preloadTshirtSleeveAssets(fit, selectedTshirtSleeve),
         ...(['front', 'back'] as const).map(view => preloadTshirtNeckPack(fit, selectedTshirtNeck, view, finish)),
       ]));
-    }, 250);
+    }, 1800);
     return () => window.clearTimeout(timer);
   }, [garmentSvgType, state.importedGarment, selectedTshirtNeck, selectedTshirtSleeve, state.neckFinish]);
   useEffect(() => {
     if (baselineTank || garmentSvgType !== 'tshirt' || state.importedGarment || !activeFit) return;
+    if(!allowSpeculativeArtworkLoads())return;
     const warm = async () => {
       const necks = getGarmentAssetsForFit('tshirt', 'Neck', activeFit);
       const sleeves = getGarmentAssetsForFit('tshirt', 'Sleeve length', activeFit);
@@ -1684,7 +1687,7 @@ function BuilderContent() {
         }),
       ]);
     };
-    const timer = window.setTimeout(() => { void warm(); }, 450);
+    const timer = window.setTimeout(() => { if(allowSpeculativeArtworkLoads())void warm(); }, 2800);
     return () => window.clearTimeout(timer);
   }, [garmentSvgType, state.importedGarment, activeFit, state.neckFinish]);
   const garmentAssetRevision = getGarmentAssetRevision();

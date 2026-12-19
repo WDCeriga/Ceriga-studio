@@ -1,6 +1,6 @@
 import {canvasPaint} from '../../../lib/studioPaint';
 import {useContext} from 'react';
-import {ArtworkResolutionContext} from './ArtworkResolutionContext';
+import {ArtworkResolutionContext,ArtworkThumbnailContext,ArtworkExportContext} from './ArtworkResolutionContext';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ImageFilterSettings } from '../../../lib/imageFilters';
 import { gradeIsActive, type ImageGrade } from '../artwork-engine/image/grade';
@@ -9,12 +9,19 @@ import { friendlyError } from '../../../lib/friendlyError';
 
 type Rendered = Awaited<ReturnType<typeof filteredImagePixels>>;
 
-export function FilteredImage({ source, settings, grade, alt, className, style, tint, thumbnail = false }: {
+export function FilteredImage({ source, settings, grade, alt, className, style, tint, thumbnail:explicitThumbnail = false }: {
   source: string; settings?: ImageFilterSettings; grade?: ImageGrade; alt: string; className?: string; style?: CSSProperties; thumbnail?: boolean; tint?:string;
 }) {
+  const exporting=useContext(ArtworkExportContext);
+  const inheritedThumbnail=useContext(ArtworkThumbnailContext);
+  const thumbnail=explicitThumbnail||inheritedThumbnail;
+  const running=useRef<Promise<unknown>|null>(null);
   const graded = gradeIsActive(grade), active = Boolean(tint) || graded || (!!settings && settings.id !== 'none' && (settings.intensity ?? 100) > 0);
-  const displayScale=useContext(ArtworkResolutionContext),host=useRef<HTMLSpanElement>(null),[detail,setDetail]=useState(2048);
-  useLayoutEffect(()=>{if(thumbnail)return;const update=()=>{const edge=Math.max(host.current?.offsetWidth??0,host.current?.offsetHeight??0)*displayScale*(window.devicePixelRatio||1)*1.25;setDetail(Math.min(8192,Math.max(2048,Math.ceil(edge/512)*512)))};update();const observer=new ResizeObserver(update);if(host.current)observer.observe(host.current);return()=>observer.disconnect()},[displayScale,thumbnail,active]);
+  const displayScale=useContext(ArtworkResolutionContext),host=useRef<HTMLSpanElement>(null),[detail,setDetail]=useState(exporting?8192:256);
+  useLayoutEffect(()=>{if(exporting){setDetail(8192);return;}if(thumbnail||!active)return;let timer=0;
+    const update=()=>{clearTimeout(timer);timer=window.setTimeout(()=>{const edge=Math.max(host.current?.offsetWidth??0,host.current?.offsetHeight??0)*displayScale*(window.devicePixelRatio||1)*1.25;setDetail(Math.min(8192,Math.max(256,Math.ceil(edge/256)*256)))},80)};
+    update();const observer=new ResizeObserver(update);if(host.current)observer.observe(host.current);return()=>{clearTimeout(timer);observer.disconnect()};
+  },[displayScale,thumbnail,active,exporting]);
   const effect = JSON.stringify({ id: 'none', ...settings, intensity: 100 }), gradeKey = graded ? JSON.stringify(grade) : '';
   const key = `${source}:${effect}:${gradeKey}:${thumbnail}:${detail}`;
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -28,9 +35,15 @@ export function FilteredImage({ source, settings, grade, alt, className, style, 
     let cancelled = false;
     // Slider drags change the grade every frame: wait for a pause so the worker only renders the latest value.
     const timer = window.setTimeout(() => {
-      void filteredImagePixels(source, JSON.parse(effect), thumbnail ? 96 : detail, gradeKey ? JSON.parse(gradeKey) : undefined)
-        .then(pixels => { if (!cancelled) setResult({ key, source, pixels }); })
-        .catch(error => { if (!cancelled) setResult({ key, source, error: friendlyError(error, 'This filter isn’t available for this image.') }); });
+      // Never enqueue every intermediate slider/resize value behind a busy filter worker.
+      // A stale task waits for the current render, then exits before allocating pixels.
+      const previous=running.current;
+      const task=(async()=>{
+        if(previous)await previous.catch(()=>{});
+        if(cancelled)return;
+        try{const pixels=await filteredImagePixels(source, JSON.parse(effect), thumbnail ? 96 : detail, gradeKey ? JSON.parse(gradeKey) : undefined);if(!cancelled)setResult({key,source,pixels});}
+        catch(error){if(!cancelled)setResult({key,source,error:friendlyError(error,'This filter isn’t available for this image.')});}
+      })();running.current=task;void task.finally(()=>{if(running.current===task)running.current=null;});
     }, gradeKey ? 45 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [active, source, effect, gradeKey, key, thumbnail, attempt,detail]);

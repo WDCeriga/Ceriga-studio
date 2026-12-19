@@ -1,4 +1,5 @@
-import {tankThumbnail} from './tankTop';
+// A catalogue card must not pull the full editable neck masters into the app shell.
+import tankThumbnail from '../../assets/catalog/tank-top.svg?url';
 import type { GarmentSvgGarmentType } from './garmentSvgCatalog';
 
 export interface Product {
@@ -25,7 +26,7 @@ export const DEFAULT_TECHPACK_SPEC_PRODUCT_ID = 'hd-001';
 export const products: Product[] = [
   {
     id:'tk-001',name:'Singlet / Tank Top',description:'Sleeveless tanks with coordinated fits, neckline and armhole finishes',
-    categories:['Tops','All'],garmentType:'tshirt',image:tankThumbnail(),moq:50,startingPrice:12.99,leadTime:'4-6 weeks',origin:'Made to order'
+    categories:['Tops','All'],garmentType:'tshirt',image:tankThumbnail,moq:50,startingPrice:12.99,leadTime:'4-6 weeks',origin:'Made to order'
   },
   {
     id: 'ts-001',

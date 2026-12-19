@@ -1,8 +1,9 @@
+import {useViewport,useViewportWidth} from '../../../lib/viewportStore';
 import {createContext,useContext,useEffect,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import {X,ChevronUp} from 'lucide-react';
 export type SheetSnap='peek'|'half'|'full';
 export type BuilderPanel='sections'|'tools'|'add'|'menu'|'appearance'|'fit'|'picker'|'how'|'settings'|null;
-export function useBuilderWidth(){const [width,setWidth]=useState(()=>window.innerWidth);useEffect(()=>{const update=()=>setWidth(window.innerWidth);window.addEventListener('resize',update);return()=>window.removeEventListener('resize',update)},[]);return width}
+export const useBuilderWidth=useViewportWidth;
 export const ResponsiveBuilderContext=createContext({detailMode:null as 'add'|'edit'|null,setDetailMode:(_mode:'add'|'edit')=>{},detailAddRequest:0,onDetailAddHandled:()=>{},size:'m',setSize:(_s:string)=>{},canvasFocus:false,panel:null as BuilderPanel,setPanel:(_s:BuilderPanel)=>{},inspectorSnap:'peek' as SheetSnap,setInspectorSnap:(_s:SheetSnap)=>{},openSections:()=>{}});
 export const useResponsiveBuilder=()=>useContext(ResponsiveBuilderContext);
 /** Shared snap geometry; drag moves only the panel DOM until release. */
@@ -14,8 +15,7 @@ export function nearestSheetSnap(height:number,viewportHeight:number,persistent:
  const snaps:SheetSnap[]=persistent?['peek','half','full']:['half','full'];return snaps.reduce((best,next)=>Math.abs(sheetSnapHeight(next,viewportHeight,persistent)-height)<Math.abs(sheetSnapHeight(best,viewportHeight,persistent)-height)?next:best)
 }
 export function BuilderSheet({title,onClose,children,persistent=false,snap:controlledSnap,onSnap,initialSnap='full',compactHeader=false}:{title:string;onClose:()=>void;children:ReactNode;persistent?:boolean;snap?:SheetSnap;onSnap?:(snap:SheetSnap)=>void;initialSnap?:SheetSnap;compactHeader?:boolean}){
- const [viewportHeight,setViewportHeight]=useState(()=>window.visualViewport?.height??window.innerHeight);
- useEffect(()=>{const update=()=>setViewportHeight(window.visualViewport?.height??window.innerHeight);window.addEventListener('resize',update);window.visualViewport?.addEventListener('resize',update);return()=>{window.removeEventListener('resize',update);window.visualViewport?.removeEventListener('resize',update)}},[]);
+ const {height:viewportHeight}=useViewport();
  const suppressClick=useRef(0);const dragCleanup=useRef<(()=>void)|null>(null);const ref=useRef<HTMLElement>(null);const close=useRef(onClose);close.current=onClose;const [localSnap,setLocalSnap]=useState<SheetSnap>(initialSnap);const snap=controlledSnap??localSnap;
  useEffect(()=>()=>dragCleanup.current?.(),[]);
  const setSnap=(next:SheetSnap)=>{setLocalSnap(next);onSnap?.(next)};

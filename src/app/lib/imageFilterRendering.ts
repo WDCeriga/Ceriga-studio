@@ -1,27 +1,19 @@
+import {PixelCache,pixelBytes} from './pixelCache';
 import { applyImageFilter, type ImageFilterSettings } from './imageFilters';
 import { applyImageGrade, gradeIsActive, type ImageGrade } from '../components/builder/artwork-engine/image/grade';
 
 type Pixels = { data: Uint8ClampedArray; width: number; height: number };
 type FilteredPixels = Pixels & { original: Uint8ClampedArray };
-const sources = new Map<string, Promise<Pixels>>();
-const thumbnails = new Map<string, Promise<FilteredPixels>>();
-const artwork = new Map<string, Promise<FilteredPixels>>();
+// Keep decoded/filtered working sets bounded on iPads, regardless of source upload size.
+const sources = new PixelCache<Pixels>(24*1024*1024,4,p=>pixelBytes(p.data));
+const thumbnails = new PixelCache<FilteredPixels>(4*1024*1024,40,p=>pixelBytes(p.data,p.original));
+const artwork = new PixelCache<FilteredPixels>(32*1024*1024,4,p=>pixelBytes(p.data,p.original));
 let worker: Worker | undefined;
 let nextId = 0;
 const requests = new Map<number, { resolve: (pixels: Uint8ClampedArray) => void; reject: (error: Error) => void }>();
 
-function remember<T>(cache: Map<string, Promise<T>>, key: string, limit: number, load: () => Promise<T>) {
-  const existing = cache.get(key);
-  if (existing) { cache.delete(key); cache.set(key, existing); return existing; }
-  const value = load();
-  cache.set(key, value);
-  while (cache.size > limit) cache.delete(cache.keys().next().value!);
-  void value.catch(() => { if (cache.get(key) === value) cache.delete(key); });
-  return value;
-}
-
 function sourcePixels(source: string, size: number) {
-  return remember(sources, `${size}:${source}`, 4, async () => {
+  return sources.get(`${size}:${source}`, async () => {
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.src = source;
@@ -34,7 +26,9 @@ function sourcePixels(source: string, size: number) {
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) throw new Error('Image processing is unavailable in this browser.');
     context.drawImage(image, 0, 0, width, height);
-    return { data: context.getImageData(0, 0, width, height).data, width, height };
+    const data=context.getImageData(0,0,width,height).data;
+    canvas.width=canvas.height=0;
+    return {data,width,height};
   });
 }
 
@@ -68,8 +62,8 @@ function processPixels(pixels: Pixels, settings: ImageFilterSettings, grade?: Im
 
 export function filteredImagePixels(source: string, settings: ImageFilterSettings, size = 4096, imageGrade?: ImageGrade) {
   const full = { ...settings, intensity: 100 }, grade = gradeIsActive(imageGrade) ? imageGrade : undefined;
-  const key = JSON.stringify([source, full, size, grade]);
-  return remember(size <= 96 ? thumbnails : artwork, key, size <= 96 ? 40 : 2, async () => {
+  const key = `${source}:${JSON.stringify([full,size,grade])}`;
+  return (size <= 128 ? thumbnails : artwork).get(key, async () => {
     const raw = await sourcePixels(source, size);
     const original = grade ? { ...raw, data: await processPixels(raw, full, grade) } : raw;
     const data = full.id === 'none' ? original.data : await processPixels(original, full);
@@ -79,13 +73,14 @@ export function filteredImagePixels(source: string, settings: ImageFilterSetting
 
 export function paintFilteredImage(canvas: HTMLCanvasElement, pixels: FilteredPixels, intensity: number) {
   const amount = Math.max(0, Math.min(100, Number.isFinite(intensity) ? intensity : 100)) / 100;
-  const data = new Uint8ClampedArray(pixels.data.length);
-  for (let index = 0; index < data.length; index += 4) {
+  const data = amount===1?pixels.data:amount===0?pixels.original:new Uint8ClampedArray(pixels.data.length);
+  if(amount!==0&&amount!==1)for (let index = 0; index < data.length; index += 4) {
     for (let channel = 0; channel < 3; channel++) data[index + channel] = pixels.original[index + channel] + (pixels.data[index + channel] - pixels.original[index + channel]) * amount;
     data[index + 3] = pixels.original[index + 3] + (pixels.data[index + 3] - pixels.original[index + 3]) * amount;
   }
-  canvas.width = pixels.width; canvas.height = pixels.height;
-  canvas.getContext('2d')!.putImageData(new ImageData(data, pixels.width, pixels.height), 0, 0);
+  if(canvas.width!==pixels.width)canvas.width=pixels.width;
+  if(canvas.height!==pixels.height)canvas.height=pixels.height;
+  canvas.getContext('2d')!.putImageData(new ImageData(data.buffer instanceof ArrayBuffer ? data as Uint8ClampedArray<ArrayBuffer> : new Uint8ClampedArray(data), pixels.width, pixels.height), 0, 0);
 }
 
 export async function waitForImageFilters(root: Element, timeout = 15000) {
