@@ -184,6 +184,13 @@ export default function Settings() {
 
         {!overview && tab === 'billing' && <>
           <BillingOverview />
+          <Section id="credits" title="AI credits & plan" note="Your plan, credit balance and what AI has used.">
+            <Link to="/settings/ai-usage" className="st-pay-empty st-credits-link">
+              <span className="st-pay-ic"><Receipt size={18} aria-hidden="true" /></span>
+              <span><b>Credits &amp; usage</b><small>See your balance, buy credits or change your plan.</small></span>
+              <ChevronRight size={16} aria-hidden="true" />
+            </Link>
+          </Section>
           <Section id="payment-methods" title="Payment methods" note="Cards and other ways you pay for orders.">
             <div className="st-pay-empty">
               <span className="st-pay-ic"><CreditCard size={18} aria-hidden="true" /></span>
