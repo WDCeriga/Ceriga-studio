@@ -1,8 +1,9 @@
 import {useEffect,useRef,useState} from 'react';
-import {Link} from 'react-router';
+import {Link,useSearchParams} from 'react-router';
 import {ArrowLeft,RefreshCw} from 'lucide-react';
 import {useAuth} from '../contexts/AuthContext';
 import {loadAiBilling,saveAiSpendingLimits,type AiBillingOverview,type AiBillingStatus} from '../lib/aiCredits';
+import {formatPrice,loadBillingPlan,openBilling,type BillingPlan} from '../lib/billing';
 import '../../styles/ai-usage.css';
 
 /** Customer credits and billing: balance, what each AI action costs, every AI request with its outcome, credits added and limits. */
@@ -38,6 +39,18 @@ export function AiUsage(){
   catch(e){if(owner.current===id)setError(e instanceof Error?e.message:'Limits could not be saved.');}finally{lock.current=false;if(owner.current===id)setBusy(false);}
  }
  const preview=billing?.mode==='preview';
+ const [plan,setPlan]=useState<{owner:string;value:BillingPlan}|null>(null),[paying,setPaying]=useState(''),[payError,setPayError]=useState('');
+ const [params,setParams]=useSearchParams();const checkout=params.get('checkout');
+ useEffect(()=>{let active=true;if(!authReady||!user){setPlan(null);return;}
+  loadBillingPlan().then(value=>{if(active)setPlan({owner:user.id,value});}).catch(()=>{if(active)setPlan(null);});
+  // Credits arrive by webhook a moment after Stripe returns: look again shortly.
+  const again=checkout==='success'?setTimeout(()=>setTick(v=>v+1),4000):undefined;
+  return()=>{active=false;if(again)clearTimeout(again);};
+ },[user?.id,authReady,tick]);
+ const plans=plan&&user&&plan.owner===user.id?plan.value:null;
+ async function pay(action:'checkout'|'portal',product?:string){if(paying)return;setPaying(product??action);setPayError('');
+  try{await openBilling(action,product);}catch(e){setPayError(e instanceof Error?e.message:'Payments are unavailable right now.');setPaying('');}}
+ const current=plans?.subscription,currentProduct=plans?.products.find(p=>p.code===current?.product);
  return <main className="ai-usage"><Link className="ai-usage-back" to="/settings"><ArrowLeft size={15}/>Settings</Link>
   <header><div><p className="ai-usage-eyebrow">YOUR ACCOUNT</p><h1>Credits &amp; usage</h1><p>Your AI credits, what each AI action costs and everything you’ve used.</p></div>
    <button type="button" className="ai-usage-refresh" disabled={!user||busy} onClick={()=>setTick(v=>v+1)}><RefreshCw size={15}/>Refresh</button></header>
@@ -50,6 +63,21 @@ export function AiUsage(){
     <div><span>Used this month</span><strong>{n(billing.usedThisMonth)}</strong><small>{billing.refundedThisMonth>0?`${n(billing.refundedThisMonth)} refunded · `:''}Resets {date(billing.monthResetsAt)}</small></div>
     <div><span>Next to expire</span>{billing.nextExpiry?<><strong>{n(billing.nextExpiry.credits)}</strong><small>on {date(billing.nextExpiry.at)}</small></>:<><strong className="ai-usage-none">—</strong><small>Nothing expiring</small></>}</div>
    </section>
+
+   {checkout&&<section className="ai-usage-notice" role="status"><div><strong>{checkout==='success'?'Payment received':'Payment cancelled'}</strong><p>{checkout==='success'?'Your credits are being added and will show here in a moment.':'Nothing was charged.'}</p></div><button type="button" className="ai-usage-dismiss" onClick={()=>{params.delete('checkout');setParams(params,{replace:true});}}>Dismiss</button></section>}
+
+   {plans&&<section className="ai-usage-panel"><div className="ai-usage-section-head"><h2>Plan &amp; credits</h2>{plans.hasCustomer&&<button type="button" className="ai-usage-link" disabled={!!paying} onClick={()=>void pay('portal')}>{paying==='portal'?'Opening…':'Manage billing'}</button>}</div>
+    <p>{current&&currentProduct?<>You’re on <strong>{currentProduct.name}</strong>: {n(currentProduct.credits)} credits a month.{current.status==='past_due'?' Your last payment didn’t go through; update your card in Manage billing.':current.periodEnd?current.cancelAtPeriodEnd?` Ends on ${date(current.periodEnd)}.`:` Renews on ${date(current.periodEnd)}.`:''}</>:'You’re on the free plan. Choose a plan for monthly credits, or buy credits when you need them.'}</p>
+    {payError&&<div role="alert" className="ai-usage-error">{payError}</div>}
+    <div className="ai-usage-plans">{plans.products.filter(p=>p.kind==='plan').map(p=>{const mine=current?.product===p.code;return <div key={p.code} data-current={mine}>
+     <span>{p.name}</span><strong>{formatPrice(p.amountCents,p.currency)}<small> a month</small></strong>
+     <small>{n(p.credits)} credits a month{p.carryMonths?` · unused credits carry over ${p.carryMonths===1?'one month':p.carryMonths+' months'}`:''}</small>
+     <button type="button" disabled={mine||!!paying} onClick={()=>void pay(current?'portal':'checkout',current?undefined:p.code)}>{mine?'Current plan':paying===p.code?'Opening…':current?'Switch':'Choose'}</button></div>;})}</div>
+    <h3>Buy credits</h3>
+    <div className="ai-usage-topups">{plans.products.filter(p=>p.kind==='topup').map(p=><button type="button" key={p.code} disabled={!!paying} onClick={()=>void pay('checkout',p.code)}>
+     <strong>{n(p.credits)} credits</strong><span>{paying===p.code?'Opening…':formatPrice(p.amountCents,p.currency)}</span></button>)}</div>
+    <p className="ai-usage-fine">Prices include VAT. Bought credits last {plans.products.find(p=>p.kind==='topup')?.validMonths??12} months. Payment is handled securely by Stripe.</p>
+   </section>}
 
    <section className="ai-usage-panel"><div className="ai-usage-section-head"><h2>What AI costs</h2><span>Only charged when it works</span></div>
     <p>Failed or stopped requests are free. Designing, saving and exporting never use credits.</p>

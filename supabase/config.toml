@@ -10,3 +10,7 @@ verify_jwt = false
 [functions.task-reminders]
 # Called by pg_cron; authenticated by the Vault secret checked in admin_task_reminders_claim.
 verify_jwt = false
+
+[functions.stripe-webhook]
+# Called by Stripe, not a signed-in user: every request is authenticated by its Stripe-Signature (STRIPE_WEBHOOK_SECRET).
+verify_jwt = false

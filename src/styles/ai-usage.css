@@ -29,3 +29,18 @@
 .ai-usage input:focus-visible,.ai-usage-refresh:focus-visible,.ai-usage form>button:focus-visible{outline:2px solid #242522;outline-offset:1px}
 @media(max-width:600px){.ai-usage-metrics{grid-template-columns:1fr 1fr}.ai-usage-metrics>div:first-child{grid-column:1/-1}.ai-usage-prices,.ai-usage-meters,.ai-usage-help{grid-template-columns:1fr}.ai-usage .ai-usage-list li{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}.ai-usage-status{grid-column:1;grid-row:2;text-align:left}.ai-usage-amount{grid-row:1/3;grid-column:2}}
 @media(max-width:600px){.ai-usage{padding:4px 16px 28px;box-sizing:border-box}.ai-usage header p{max-width:none}.ai-usage-refresh{padding:8px 11px}}
+/* Plan & credits */
+.ai-usage h3{margin:22px 0 0;font-size:13px;font-weight:600}.ai-usage .ai-usage-fine{font-size:12px;margin-top:14px}
+.ai-usage-notice{align-items:flex-start;justify-content:space-between}.ai-usage-dismiss,.ai-usage-link{border:0;background:none;font-size:13px;color:#242522;text-decoration:underline;padding:0}
+.ai-usage-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.ai-usage-plans>div{display:flex;flex-direction:column;gap:8px;padding:18px;border-radius:12px;background:#f6f6f4}
+.ai-usage-plans>div[data-current=true]{background:#fff;box-shadow:0 0 0 1.5px #242522}
+.ai-usage-plans span{font-size:13px;font-weight:600}.ai-usage-plans strong{font-size:24px;font-weight:500;letter-spacing:-.03em}.ai-usage-plans strong small{font-size:12px;color:#85877d;letter-spacing:0}
+.ai-usage-plans>div>small{font-size:12px;color:#74756e;line-height:1.45;flex:1}
+.ai-usage-plans button{margin-top:6px;padding:10px 12px;border:0;border-radius:9px;background:#242522;color:#fff;font-size:13px}
+.ai-usage-plans>div[data-current=true] button{background:#ebebe8;color:#242522;opacity:1}
+.ai-usage-topups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.ai-usage-topups button{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border:1px solid #e4e3de;border-radius:11px;background:#fff;font-size:13px;color:#242522}
+.ai-usage-topups button:hover:not(:disabled){border-color:#c9c9c3}.ai-usage-topups strong{font-weight:500}.ai-usage-topups span{color:#74756e}
+.ai-usage-plans button:focus-visible,.ai-usage-topups button:focus-visible,.ai-usage-link:focus-visible,.ai-usage-dismiss:focus-visible{outline:2px solid #242522;outline-offset:2px}
+@media(max-width:600px){.ai-usage-plans,.ai-usage-topups{grid-template-columns:1fr}}

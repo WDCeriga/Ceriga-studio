@@ -163,3 +163,24 @@ It found that a request cancelled while the provider was working still returned 
 credit helper now withholds the result when the hold or request has ended (`supabase/functions/_shared/aiCredits.ts`).
 Known limits: streamed chat text already sent cannot be withdrawn (at most one free step), and the tools server under
 `scripts/collar` streams provider responses straight through and has the same gap for custom parts and photo uploads.
+
+### Stripe in test mode (19 December 2026)
+
+Plans (Creator €22 / 350 credits, Studio €59 / 1,000, Brand €149 / 2,500, monthly; Studio and Brand carry one month over)
+and top-ups (100 / €7, 500 / €29, 1,500 / €75, valid 12 months) live in `billing_products`
+(migration `20261219090000_stripe_billing.sql`). Prices include VAT (`tax_behavior=inclusive`).
+- `billing` edge function: Stripe Checkout for a plan or top-up, and the Stripe customer portal. The browser names only a
+  product code. Requires a verified email. Return links only point back at Ceriga.
+- `stripe-webhook` edge function (`verify_jwt=false`, authenticated by Stripe-Signature): paid top-ups and every paid plan
+  invoice add credits once per Stripe reference; subscription events keep the plan status current; out-of-order events
+  are ignored; test-mode setups ignore live events.
+- Live keys are refused unless `STRIPE_LIVE_ENABLED=1`. Buying credits does not switch AI charging on.
+- Test: `node scripts/test-stripe-billing.mjs`.
+
+To switch on in test mode: set Supabase secrets `STRIPE_SECRET_KEY` (sk_test_...) and `STRIPE_WEBHOOK_SECRET`, deploy
+`billing` and `stripe-webhook`, and add a Stripe test webhook to `.../functions/v1/stripe-webhook` for
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid` and
+`customer.subscription.created/updated/deleted`. Turn on the customer portal in Stripe (test mode).
+
+Not done yet: refunds and chargebacks do not remove credits; plan switching relies on the Stripe portal; yearly plans;
+the free plan's monthly 25 credits; Stripe Tax for other EU countries; GBP and USD prices.
