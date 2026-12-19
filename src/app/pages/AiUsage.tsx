@@ -41,10 +41,12 @@ export function AiUsage(){
  const preview=billing?.mode==='preview';
  const [plan,setPlan]=useState<{owner:string;value:BillingPlan}|null>(null),[paying,setPaying]=useState(''),[payError,setPayError]=useState('');
  const [params,setParams]=useSearchParams();const checkout=params.get('checkout');
+ // A plan or top-up added in the last 15 minutes: the payment has come through.
+ const arrived=Boolean(billing?.grants.some(g=>(g.kind==='topup'||g.kind==='plan')&&Date.now()-Date.parse(g.createdAt)<15*60e3));
  useEffect(()=>{let active=true;if(!authReady||!user){setPlan(null);return;}
   loadBillingPlan().then(value=>{if(active)setPlan({owner:user.id,value});}).catch(()=>{if(active)setPlan(null);});
   // Credits arrive by webhook a moment after Stripe returns: look again shortly.
-  const again=checkout==='success'?setTimeout(()=>setTick(v=>v+1),4000):undefined;
+  const again=checkout==='success'&&!arrived&&tick<6?setTimeout(()=>setTick(v=>v+1),4000):undefined;
   return()=>{active=false;if(again)clearTimeout(again);};
  },[user?.id,authReady,tick]);
  const plans=plan&&user&&plan.owner===user.id?plan.value:null;
@@ -64,7 +66,7 @@ export function AiUsage(){
     <div><span>Next to expire</span>{billing.nextExpiry?<><strong>{n(billing.nextExpiry.credits)}</strong><small>on {date(billing.nextExpiry.at)}</small></>:<><strong className="ai-usage-none">—</strong><small>Nothing expiring</small></>}</div>
    </section>
 
-   {checkout&&<section className="ai-usage-notice" role="status"><div><strong>{checkout==='success'?'Payment received':'Payment cancelled'}</strong><p>{checkout==='success'?'Your credits are being added and will show here in a moment.':'Nothing was charged.'}</p></div><button type="button" className="ai-usage-dismiss" onClick={()=>{params.delete('checkout');setParams(params,{replace:true});}}>Dismiss</button></section>}
+   {checkout&&<section className="ai-usage-notice" role="status"><div><strong>{checkout==='success'?'Payment received':'Payment cancelled'}</strong><p>{checkout!=='success'?'Nothing was charged.':arrived?'Your credits have been added.':'Your credits are being added and will show here in a moment.'}</p></div><button type="button" className="ai-usage-dismiss" onClick={()=>{params.delete('checkout');setParams(params,{replace:true});}}>Dismiss</button></section>}
 
    {plans&&<section className="ai-usage-panel"><div className="ai-usage-section-head"><h2>Plan &amp; credits</h2>{plans.hasCustomer&&<button type="button" className="ai-usage-link" disabled={!!paying} onClick={()=>void pay('portal')}>{paying==='portal'?'Opening…':'Manage billing'}</button>}</div>
     <p>{current&&currentProduct?<>You’re on <strong>{currentProduct.name}</strong>: {n(currentProduct.credits)} credits a month.{current.status==='past_due'?' Your last payment didn’t go through; update your card in Manage billing.':current.periodEnd?current.cancelAtPeriodEnd?` Ends on ${date(current.periodEnd)}.`:` Renews on ${date(current.periodEnd)}.`:''}</>:'You’re on the free plan. Choose a plan for monthly credits, or buy credits when you need them.'}</p>
