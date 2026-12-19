@@ -28,7 +28,7 @@
 .ai-usage-help{display:grid;grid-template-columns:1fr 1fr;gap:16px 28px;margin:16px 0 0}.ai-usage-help dt{font-size:13px;font-weight:500;margin-bottom:4px}.ai-usage-help dd{margin:0;font-size:13px;line-height:1.5;color:#74756e}
 .ai-usage input:focus-visible,.ai-usage-refresh:focus-visible,.ai-usage form>button:focus-visible{outline:2px solid #242522;outline-offset:1px}
 @media(max-width:600px){.ai-usage-metrics{grid-template-columns:1fr 1fr}.ai-usage-metrics>div:first-child{grid-column:1/-1}.ai-usage-prices,.ai-usage-meters,.ai-usage-help{grid-template-columns:1fr}.ai-usage .ai-usage-list li{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}.ai-usage-status{grid-column:1;grid-row:2;text-align:left}.ai-usage-amount{grid-row:1/3;grid-column:2}}
-@media(max-width:600px){.ai-usage{padding:4px 16px 28px;box-sizing:border-box}.ai-usage header p{max-width:none}.ai-usage-refresh{padding:8px 11px}}
+@media(max-width:600px){.ai-usage header p{max-width:none}.ai-usage-refresh{padding:8px 11px}}
 /* Plan & credits */
 .ai-usage h3{margin:22px 0 0;font-size:13px;font-weight:600}.ai-usage .ai-usage-fine{font-size:12px;margin-top:14px}
 .ai-usage-notice{align-items:flex-start;justify-content:space-between}.ai-usage-dismiss,.ai-usage-link{border:0;background:none;font-size:13px;color:#242522;text-decoration:underline;padding:0}
@@ -44,3 +44,10 @@
 .ai-usage-topups button:hover:not(:disabled){border-color:#c9c9c3}.ai-usage-topups strong{font-weight:500}.ai-usage-topups span{color:#74756e}
 .ai-usage-plans button:focus-visible,.ai-usage-topups button:focus-visible,.ai-usage-link:focus-visible,.ai-usage-dismiss:focus-visible{outline:2px solid #242522;outline-offset:2px}
 @media(max-width:600px){.ai-usage-plans,.ai-usage-topups{grid-template-columns:1fr}}
+
+/* Page frame: the shared page padding comes from .cx-page; back link and title match Settings. */
+.ai-usage{gap:22px}
+.ai-usage-back{gap:5px;font:var(--cx-t-meta);color:var(--cx-muted);text-decoration:none;margin-bottom:-6px;transition:color .12s ease}
+.ai-usage-back:hover{color:var(--cx-ink)}
+.ai-usage header h1.cx-title{font:var(--cx-t-page);letter-spacing:-.025em;margin:0 0 6px}
+.ai-usage header p.cx-sub{margin:0}

@@ -53,8 +53,8 @@ export function AiUsage(){
  async function pay(action:'checkout'|'portal',product?:string){if(paying)return;setPaying(product??action);setPayError('');
   try{await openBilling(action,product);}catch(e){setPayError(e instanceof Error?e.message:'Payments are unavailable right now.');setPaying('');}}
  const current=plans?.subscription,currentProduct=plans?.products.find(p=>p.code===current?.product);
- return <main className="ai-usage"><Link className="ai-usage-back" to="/settings"><ArrowLeft size={15}/>Settings</Link>
-  <header><div><p className="ai-usage-eyebrow">YOUR ACCOUNT</p><h1>Credits &amp; usage</h1><p>Your AI credits, what each AI action costs and everything you’ve used.</p></div>
+ return <div className="cx-page"><main className="ai-usage"><Link className="ai-usage-back" to="/settings?tab=billing"><ArrowLeft size={14} aria-hidden="true"/>Settings</Link>
+  <header><div><h1 className="cx-title">Credits &amp; usage</h1><p className="cx-sub">Your AI credits, what each AI action costs and everything you’ve used.</p></div>
    <button type="button" className="ai-usage-refresh" disabled={!user||busy} onClick={()=>setTick(v=>v+1)}><RefreshCw size={15}/>Refresh</button></header>
   {error&&<div role="alert" className="ai-usage-error">{error}<button type="button" onClick={()=>setTick(v=>v+1)}>Try again</button></div>}
   {!authReady?<p role="status">Loading your account…</p>:!user?<p><Link to="/login">Sign in</Link> to see your AI credits.</p>:!billing&&!error?<p role="status">Loading your credit details…</p>:billing&&<>
@@ -121,5 +121,5 @@ export function AiUsage(){
     </dl>
    </section>
   </>}
- </main>;
+ </main></div>;
 }
