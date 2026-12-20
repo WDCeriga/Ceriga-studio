@@ -59,3 +59,34 @@ export function projectNameFrom(text: string) {
   if (name.length > 48) name = name.slice(0, 48).replace(/\s\S*$/, '');
   return name ? name.charAt(0).toUpperCase() + name.slice(1) : '';
 }
+
+/**
+ * The prompt for drawing a garment from words, so it can be read into editable parts.
+ * Plain construction only: no prints or graphics unless the words ask for them, and clear seams even on black.
+ */
+export function flatSketchPrompt(words: string) {
+  const asksForArt = /\b(print|graphic|logo|pattern|artwork|embroider|text|slogan|motif|camo|stripe|check|plaid|floral|leopard|cheetah|mountain|patch)\w*/i.test(words);
+  return [
+    `Clean technical flat drawing (fashion CAD flat) of the front view of: ${words.slice(0, 600)}.`,
+    'Draw exactly the garment described and nothing more.',
+    asksForArt ? 'Draw only the prints or graphics the description names, simply, where it says.' : 'No prints, graphics, logos, patterns, text, badges or decoration of any kind.',
+    'Show the construction clearly: body panels, sleeves, collar, cuffs, hems, pockets, zips, quilting channels and seams as separate closed shapes with crisp outlines.',
+    'Flat solid colour fills in the described colours (mid grey if none), no shading, gradients or texture.',
+    'If the garment is black or very dark, fill it dark charcoal and draw every outline and seam in light grey so they stay visible.',
+    'Symmetrical, straight-on, laid flat. The whole garment sits in the middle with a wide white margin on every side, about two thirds of the image tall.',
+    'Plain pure white background, no model, no hanger, no shadow, no text.',
+  ].join(' ');
+}
+
+/** Puts a drawn garment on a larger white canvas, so it never touches the edges or fills the screen. */
+export async function padSketch(blob: Blob, margin = 0.14): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob);
+  const size = Math.round(Math.max(bitmap.width, bitmap.height) / (1 - margin * 2));
+  const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size;
+  const context = canvas.getContext('2d');
+  if (!context) return blob;
+  context.fillStyle = '#ffffff'; context.fillRect(0, 0, size, size);
+  context.drawImage(bitmap, (size - bitmap.width) / 2, (size - bitmap.height) / 2);
+  bitmap.close();
+  return await new Promise<Blob>(resolve => canvas.toBlob(result => resolve(result ?? blob), 'image/png'));
+}

@@ -14,6 +14,7 @@ import { importedColourPanels } from '../../../data/importedGarmentColourPanels'
 import { ImportedConstructionRegionReview } from '../ImportedConstructionRegionReview';
 import { useGarmentImport } from './useGarmentImport';
 import { generateImage } from '../../assistant/transport';
+import { flatSketchPrompt, padSketch } from '../../../lib/startHandoff';
 import './garment-import.css';
 
 type View = 'front' | 'back';
@@ -317,8 +318,8 @@ export function GarmentImportPanel() {
     setSketching(true); setSketchError('');
     const controller = new AbortController(); sketchAbort.current = controller;
     try {
-      const image = await generateImage({ prompt: `Flat technical fashion sketch (CAD flat) of the front view of this garment: ${words.slice(0, 600)}. One garment only, centred, straight-on, laid flat, clean black outlines with visible seams and trims, flat fills in the described colours, prints drawn where described, plain white background, no model, no text, no shadows.`, kind: 'reference', transparent: false }, controller.signal);
-      const blob = await (await fetch(image)).blob();
+      const image = await generateImage({ prompt: flatSketchPrompt(words), kind: 'reference', transparent: false }, controller.signal);
+      const blob = await padSketch(await (await fetch(image)).blob());
       flow.setImageType('trace-only');
       flow.choose(new File([blob], 'Ceriga sketch (front).png', { type: blob.type || 'image/png' }));
     } catch (cause) { if ((cause as Error).name !== 'AbortError') setSketchError((cause as Error).message || 'The sketch could not be made. Try again.'); }
