@@ -87,6 +87,8 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
 export type ImportedConstructionPage = { id: string; label: string; hint: string };
 const PART_PAGES: [string, string][] = [['Neck & Collar', 'Neck & collar'], ['Sleeves', 'Sleeves'], ['Hem & Cuffs', 'Hem & cuffs'], ['Details & trims', 'Details & trims']];
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** Lower-case a name's first word for a list, leaving acronyms ("AB badge") alone. */
+const lower = (text: string) => /^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 /**
  * Only the pages that fit the garment that was read: a beanie has a cuff and maybe a pom-pom, not a neck or sleeves.
  * Part pages are named after the parts found ("Cuff", "Pom-pom & patch"); seams, stitching and wash fit any garment.
@@ -99,12 +101,14 @@ export function importedConstructionPages(garment: ImportedGarment): ImportedCon
     const parts = garment.parts.filter(part => part.builderCategory && categories.includes(part.builderCategory) && part.colorable !== false && !/source ink|construction.?ink/i.test(`${part.id} ${part.userFacingName ?? part.name ?? ''}`));
     if (!parts.length) continue;
     // "Left cuff" and "Right cuff" are one cuff page: sides and views are dropped from the names.
-    const names = [...new Set(parts.map(part => (part.userFacingName || part.name || '').replace(/\s*\((front|back)\)\s*$/i, '').replace(/^(image[- ])?(left|right)[- ]+/i, '').replace(/\b(front|back)[- ]+(left|right)[- ]+/i, '').trim().toLowerCase()).filter(Boolean).map(cap))];
-    const label = id === 'Details & trims' || !names.length ? fallback : names.length <= 2 ? [names[0], ...names.slice(1).map(name => name.toLowerCase())].join(' & ') : `${names[0]} & more`;
-    const listed = names.length ? [names[0], ...names.slice(1, 4).map(name => name.toLowerCase())].join(', ') + (names.length > 4 ? '…' : '') : '';
+    const names = [...new Set(parts.map(part => (part.userFacingName || part.name || '').replace(/\s*\((front|back)\)\s*$/i, '').replace(/^(image[- ])?(left|right)[- ]+/i, '').replace(/\b(front|back)[- ]+(left|right)[- ]+/i, '').trim().replace(/\b[A-Z][a-z]+\b/g, word => word.toLowerCase())).filter(Boolean).map(cap))];
+    const label = id === 'Details & trims' || !names.length ? fallback : names.length <= 2 ? [names[0], ...names.slice(1).map(lower)].join(' & ') : `${names[0]} & more`;
+    const listed = names.length ? [names[0], ...names.slice(1, 4).map(lower)].join(', ') + (names.length > 4 ? '…' : '') : '';
     pages.push({ id, label, hint: listed && listed !== label ? listed : 'Type, colour and fabric' });
   }
-  pages.push({ id: 'Seams & panelling', label: 'Seams & panelling', hint: 'Draw seams and colour panels' },
+  const panels = [...new Set(garment.parts.filter(part => part.view !== 'back' && part.builderCategory === 'fabric-colour' && part.colorable !== false && !/source ink|construction.?ink/i.test(`${part.id} ${part.userFacingName ?? ''}`))
+    .map(part => (part.userFacingName || part.name || '').replace(/^(image[- ])?(left|right)[- ]+/i, '').trim()).filter(Boolean).map(name => cap(name.replace(/\b[A-Z][a-z]+\b/g, word => word.toLowerCase()))))];
+  pages.push({ id: 'Seams & panelling', label: 'Seams & panelling', hint: panels.length ? [panels[0], ...panels.slice(1, 4).map(lower)].join(', ') + (panels.length > 4 ? '…' : '') : 'Draw seams and colour panels' },
     { id: 'Stitching', label: 'Stitching', hint: 'Stitch types and thread colour' },
     { id: 'Wash & Finish', label: 'Wash & finish', hint: 'Washes, dyes and wear' });
   return pages;
