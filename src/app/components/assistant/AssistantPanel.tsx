@@ -28,7 +28,7 @@ type Handle = 'move' | 'w' | 'e' | 's' | 'sw' | 'se';
  * Ceriga AI panel: floats over the right of the canvas, opens and closes without touching the design.
  * One panel for every Builder; the adapter supplies the Builder's context, tools and suggestions.
  */
-export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantAdapter | null; open: boolean; onClose: () => void }) {
+export function AssistantPanel({ adapter, open, onClose, start }: { adapter: AssistantAdapter | null; open: boolean; onClose: () => void; start?: string }) {
   const { kit } = useBrandKit();
   const ai = useAssistant(adapter, kit);
   const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
@@ -53,6 +53,16 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
 
   useEffect(() => { void assistantRoute().then(route => setAvailable(route.kind === 'none' ? route.reason : '')); }, []);
   useEffect(() => { if (open) requestAnimationFrame(() => input.current?.focus()); }, [open]);
+  // A garment started from a description: send it once, as soon as Ceriga AI can answer (or leave it ready to send).
+  const startSent = useRef(false);
+  useEffect(() => {
+    if (!open || !start || startSent.current || available === null || !adapter || ai.busy) return;
+    startSent.current = true;
+    if (available) { setDraft(start); return; }
+    pinned.current = true;
+    void ai.send(start);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, start, available, adapter, ai.busy]);
   useEffect(() => { const el = list.current; if (el && pinned.current) el.scrollTop = el.scrollHeight; }, [ai.messages, ai.phase, ai.approval]);
   useEffect(() => {
     const el = input.current; if (!el) return;

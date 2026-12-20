@@ -243,6 +243,7 @@ import { canRemoveImportedRegion } from '../data/importedRegionEdits';
 import { canShowImportedBuilderOptions } from '../data/importedGarmentControls';
 import { WoolMark } from '../components/assistant/WoolMark';
 import { AssistantPanel } from '../components/assistant/AssistantPanel';
+import { clearDescription, describePrompt, peekDescription } from '../lib/startHandoff';
 import { createBuilderAdapter, type BuilderAssistantHost, type GarmentOption } from '../components/assistant/builderAdapter';
 import { ArtworkRealView, RealView } from '../components/builder/realView/RealView';
 import { adoptRealViews } from '../lib/realView';
@@ -877,7 +878,10 @@ function BuilderContent() {
    * One adapter per Builder section; the host (assigned while rendering the editor below) holds the
    * Builder's own operations, so AI edits go through the same code as manual ones.
    */
-  const [assistantOpen,setAssistantOpen]=useState(false);
+  // Started from a description on the New project sheet: Ceriga AI opens and sets the garment up from it.
+  const [startPrompt]=useState(()=>{const text=peekDescription();return text?describePrompt(text):'';});
+  const [assistantOpen,setAssistantOpen]=useState(()=>Boolean(startPrompt));
+  useEffect(()=>{if(startPrompt)clearDescription();},[startPrompt]);
   const [partJob,setPartJob]=useState<(CustomPartJob&{category:CustomAssetCategory})|null>(null);
   const assistantHost=useRef<BuilderAssistantHost|null>(null);
   const [assistantDraftKey]=useState(()=>`draft-${crypto.randomUUID().slice(0,8)}`);
@@ -3937,7 +3941,7 @@ function BuilderContent() {
         {redesignSection==='Materials & Colour'&&<><span className="cx-toolbar-sep" aria-hidden="true"/>          <button type="button" className="cx-dock-toggle" aria-pressed={technicalView} title="Hide fabric texture to check colour blocking" onClick={()=>setTechnicalView(v=>!v)}>Clean view</button></>}
         {/* Construction close-up lives in the bar (same state the panel used; the panel copy hides while this shows). */}
         {redesignSection==='Construction'&&!baselineSweatpants&&(()=>{const pair:[boolean,(v:boolean)=>void]|null=constructionTool==='Stitching'?[stitchCloseUp,setStitchCloseUp]:constructionTool==='Hem & Cuffs'?[hemCloseUp,setHemCloseUp]:constructionTool==='Neck & Collar'||(constructionTool==='Sleeves'&&!tshirtSleeveless&&!hoodieSleeveless&&!baselineTank)?[neckCloseUp,setNeckCloseUp]:null;if(!pair)return null;const [on,set]=pair;const stitchBlocked=constructionTool==='Stitching'&&!on&&!stitchRegion;return <><span className="cx-toolbar-sep" aria-hidden="true"/><button type="button" className="cx-dock-toggle cx-dock-closeup" aria-pressed={on} disabled={stitchBlocked} title={stitchBlocked?'Select stitching to zoom in':on?'Back to the full garment':'Zoom in on this part'} onClick={()=>set(!on)}>Close-up</button></>})()}
-        {redesignSection==='Construction'&&constructionTool==='Wash & Finish'&&<><span className="cx-toolbar-sep" aria-hidden="true"/><button type="button" className="cx-dock-toggle" aria-pressed={showWash} title="Compare with and without the wash" onClick={()=>setShowWash(v=>!v)}>Show wash</button></>}</div></div>}</BuilderShell></GarmentImportProvider><div className="builder-shell-dialogs">{builderDialogs}{partJob&&<div hidden aria-hidden="true">{renderCustomAssets(partJob.category,false,partJob)??(queueMicrotask(()=>{partJob.onDone({ok:false,error:'This part cannot be drawn on this garment view.'})}),null)}</div>}{layoutTier!=='phone'&&<AssistantPanel adapter={assistantAdapter} open={assistantOpen} onClose={()=>setAssistantOpen(false)}/>}<PageReferenceDialog key={referenceKey} open={pageReferenceOpen} onClose={()=>setPageReferenceOpen(false)} entry={{...pageReferenceEntry,title:referenceTitle,confirmed:washReferencePage?washProcess.specification?.confirmed:pageReferenceEntry.confirmed}} onChange={changePageReferences} brief={washReferencePage?washSpecification(garmentWash):undefined}/></div></MeasurementValueContext.Provider></SizeComparisonContext.Provider></AssetWorkspaceProvider></ProductArtworkHistoryContext.Provider></ArtworkProvider>;
+        {redesignSection==='Construction'&&constructionTool==='Wash & Finish'&&<><span className="cx-toolbar-sep" aria-hidden="true"/><button type="button" className="cx-dock-toggle" aria-pressed={showWash} title="Compare with and without the wash" onClick={()=>setShowWash(v=>!v)}>Show wash</button></>}</div></div>}</BuilderShell></GarmentImportProvider><div className="builder-shell-dialogs">{builderDialogs}{partJob&&<div hidden aria-hidden="true">{renderCustomAssets(partJob.category,false,partJob)??(queueMicrotask(()=>{partJob.onDone({ok:false,error:'This part cannot be drawn on this garment view.'})}),null)}</div>}{layoutTier!=='phone'&&<AssistantPanel adapter={assistantAdapter} open={assistantOpen} onClose={()=>setAssistantOpen(false)} start={startPrompt}/>}<PageReferenceDialog key={referenceKey} open={pageReferenceOpen} onClose={()=>setPageReferenceOpen(false)} entry={{...pageReferenceEntry,title:referenceTitle,confirmed:washReferencePage?washProcess.specification?.confirmed:pageReferenceEntry.confirmed}} onChange={changePageReferences} brief={washReferencePage?washSpecification(garmentWash):undefined}/></div></MeasurementValueContext.Provider></SizeComparisonContext.Provider></AssetWorkspaceProvider></ProductArtworkHistoryContext.Provider></ArtworkProvider>;
 
 }
 

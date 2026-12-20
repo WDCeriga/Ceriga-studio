@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
-import { Link } from 'react-router';
-import { ArrowRight } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { ArrowRight, Paperclip } from 'lucide-react';
+import { baseForDescription, handOffDescription, handOffStart, startKindFor } from '../lib/startHandoff';
 import presetHoodie from '../assets/home/hoodie-green.webp';
 import presetTee from '../assets/home/tee-white.webp';
 import presetJogger from '../assets/home/jogger-sand.webp';
@@ -37,7 +38,7 @@ export function CreateMenu({ open, onClose, returnFocus, anchor }: { open: boole
 
   useEffect(() => {
     if (!open) return;
-    const first = panel.current?.querySelector<HTMLElement>('a,button');
+    const first = panel.current?.querySelector<HTMLElement>(phone ? 'a' : 'textarea');
     first?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); onClose(); }
@@ -62,6 +63,7 @@ export function CreateMenu({ open, onClose, returnFocus, anchor }: { open: boole
       <button type="button" className="cx-create-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
       <div ref={panel} className="cx-create" style={placed} role="dialog" aria-modal="true" aria-label="New project" onClick={(event) => { if ((event.target as Element).closest('a')) onClose(); }}>
         <span className="cx-create-grip" data-sheet-grab aria-hidden="true" />
+        <StartBox onDone={onClose} />
         <div className="cx-create-head cx-desk-only">
           <h2 id="cx-create-title">Start a garment</h2>
           <Link to="/create/garment" className="cx-create-more">All garments</Link>
@@ -89,4 +91,55 @@ export function CreateMenu({ open, onClose, returnFocus, anchor }: { open: boole
       </div>
     </>
   );
+}
+
+const START_ACCEPT = 'image/png,image/jpeg,image/webp,application/pdf,.pdf,.ai,.eps';
+const projectName = (text: string) => { const words = text.trim().replace(/\s+/g, ' ').slice(0, 48); return words.length < text.trim().length ? words.replace(/\s\S*$/, '') : words; };
+
+/**
+ * One place to start from what the customer already has: a design picture goes to Design to tech pack,
+ * a PDF or several files to the tech pack check, and a written description opens that garment in the
+ * Builder with Ceriga AI setting it up. Nothing is sent anywhere until the flow it opens says so.
+ */
+function StartBox({ onDone }: { onDone: () => void }) {
+  const navigate = useNavigate();
+  const [text, setText] = useState('');
+  const [over, setOver] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const files = (list: File[]) => {
+    if (!list.length) return;
+    const kind = startKindFor(list);
+    handOffStart(kind, list, text);
+    onDone();
+    navigate(kind === 'design' ? `/studio/design-tech-pack?name=${encodeURIComponent(list[0].name.replace(/\.[^.]+$/, '') || 'Untitled design')}` : '/studio/tech-pack');
+  };
+  const open = (base: string) => {
+    handOffDescription(text);
+    onDone();
+    navigate(`/builder/${base}?builder=redesign&name=${encodeURIComponent(projectName(text) || 'Untitled garment')}`);
+  };
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!text.trim()) return;
+    const base = baseForDescription(text);
+    if (base) open(base.id); else setAsk(true);
+  };
+  const drop = (event: DragEvent) => { event.preventDefault(); setOver(false); files([...event.dataTransfer.files]); };
+  return <form className="cx-start" data-over={over || undefined} onSubmit={submit}
+    onDragOver={event => { if ([...event.dataTransfer.types].includes('Files')) { event.preventDefault(); setOver(true); } }}
+    onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(false); }} onDrop={drop}>
+    <textarea className="cx-desk-only" value={text} rows={2} maxLength={600} aria-label="Describe a garment"
+      placeholder="Describe a garment, or drop a design or tech pack"
+      onChange={event => { setText(event.target.value); setAsk(false); }}
+      onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); } }} />
+    <div className="cx-start-row">
+      <label className="cx-start-file"><Paperclip size={13} aria-hidden="true" />Upload<input type="file" multiple accept={START_ACCEPT} aria-label="Upload a design or tech pack" onChange={event => { const list = [...(event.target.files ?? [])]; event.target.value = ''; files(list); }} /></label>
+      <span className="cx-start-hint">{over ? 'Drop to start' : 'Design, PDF or a few words'}</span>
+      <button type="submit" className="cx-start-go cx-desk-only" disabled={!text.trim()} aria-label="Start from description"><ArrowRight size={14} aria-hidden="true" /></button>
+    </div>
+    {ask && <div className="cx-start-ask" role="group" aria-label="Choose a garment">
+      <span>Which garment is it?</span>
+      {BASES.map(base => <button key={base.id} type="button" onClick={() => open(base.id)}>{base.name}</button>)}
+    </div>}
+  </form>;
 }

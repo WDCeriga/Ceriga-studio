@@ -690,3 +690,24 @@ input[type='search']::-webkit-search-decoration { -webkit-appearance: none; }
 
 /* Toast secondary line: readable on the white toast whatever the system theme. */
 [data-sonner-toast] [data-description] { color: #5f5e59 !important; opacity: 1 !important; }
+
+/* New project: start from a description, a design or a tech pack. */
+.cx-start { position: relative; margin-bottom: 14px; padding: 10px 10px 8px 12px; border-radius: 12px; background: var(--cx-tint); box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .15s ease-out, background-color .15s ease-out; }
+.cx-start[data-over] { background: #fff; box-shadow: inset 0 0 0 1.5px var(--cx-ink); }
+.cx-start:focus-within { background: #fff; box-shadow: inset 0 0 0 1px var(--cx-line), 0 1px 2px rgba(0,0,0,.04); }
+.cx-start textarea { display: block; width: 100%; min-height: 40px; max-height: 120px; resize: none; padding: 0; border: 0; outline: 0; background: transparent; font: var(--cx-t-body); font-size: 13px; line-height: 1.45; color: var(--cx-ink); field-sizing: content; }
+.cx-start textarea::placeholder { color: var(--cx-faint); }
+.cx-start-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.cx-start-file { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 7px; border-radius: 7px; background: #fff; box-shadow: 0 0 0 1px var(--cx-line); font: var(--cx-t-meta); color: var(--cx-ink-2); cursor: pointer; }
+.cx-start-file:hover { color: var(--cx-ink); }
+.cx-start-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.cx-start-file svg { flex-shrink: 0; }
+.cx-start-hint { flex: 1; min-width: 0; font: var(--cx-t-meta); color: var(--cx-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-start-go { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: var(--cx-ink); color: #fff; cursor: pointer; transition: transform .125s ease-out, opacity .15s ease-out; }
+.cx-start-go:active:not(:disabled) { transform: scale(.94); }
+.cx-start-go:disabled { opacity: .25; cursor: default; }
+.cx-start-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--cx-line); font: var(--cx-t-meta); color: var(--cx-muted); }
+.cx-start-ask span { flex-basis: 100%; }
+.cx-start-ask button { height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: #fff; box-shadow: 0 0 0 1px var(--cx-line); font: var(--cx-t-meta); color: var(--cx-ink); cursor: pointer; }
+.cx-start-ask button:hover { box-shadow: 0 0 0 1px var(--cx-ink); }
+@media (max-width: 767.98px) { .cx-start { padding: 8px 10px; } .cx-start-row { margin-top: 0; } }

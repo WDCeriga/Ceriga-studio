@@ -13,6 +13,7 @@ import {DEFAULT_ANSWERS,answerGiven,answerKey,categoryAnswer,defaultAnswers,find
 import {fallbackOptions} from '../../../shared/techPackSuggestions';
 import './tech-pack-intake.css';
 import { friendlyError } from '../lib/friendlyError';
+import {takeStart} from '../lib/startHandoff';
 
 type Phase='loading'|'upload'|'reading'|'review'|'done';
 type Purpose=TechPackDraft['purpose'];
@@ -299,6 +300,8 @@ export function TechPackIntake(){
     goTo(at+1);
   };
 
+  // Files dropped on the New project sheet start reading straight away.
+  useEffect(()=>{const start=takeStart('techpack');if(start)void choose(start.files);},[]);// eslint-disable-line react-hooks/exhaustive-deps
   const fileInput=(label:ReactNode,className:string)=><label className={className}>{label}<input type="file" accept={ACCEPT} multiple aria-label="Choose tech pack files" onChange={e=>{const files=[...(e.target.files??[])];e.target.value='';void choose(files);}}/></label>;
 
   const pdfShown=Boolean(phase==='review'&&pdfPage&&pdfUrl);
