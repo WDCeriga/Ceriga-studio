@@ -70,6 +70,8 @@ export type GarmentUpload = {
   frontDrawing?: string;
   frontType?: ImportedInputType;
   backType?: ImportedInputType;
+  /** The customer's own description. Sent with the image so the reader can use it; saved to the tech pack either way. */
+  notes?: string;
 };
 
 export function useGarmentImport({ value, view, onChange, onReplace, onSelect, onUploaded, onSegmented, prepareResult }: {
@@ -119,7 +121,8 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
     } finally { await closeAiRequest(billing);if (request.current === controller) { setBusy(false); setProgress(''); } }
   };
 
-  const upload = async ({ file, back, appendView, frontDrawing, frontType = 'auto', backType = 'auto' }: GarmentUpload) => {
+  const upload = async ({ file, back, appendView, frontDrawing, frontType = 'auto', backType = 'auto', notes }: GarmentUpload) => {
+    const customerNotes = notes?.trim().slice(0, 600) || undefined;
     if ([file, back].some(item => item && (item.size > 12 * 1024 * 1024 || !/^image\/(png|jpeg|webp)$/.test(item.type)))) { setError('Use a PNG, JPEG or WebP under 12 MB.'); return; }
     request.current?.abort();
     const controller = new AbortController();
@@ -139,7 +142,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
       const processImage = async (imageBase64: string, inputType: ImportedInputType | 'estimated-back', requestedView: 'front' | 'back') => {
         const progress = (label: string) => report(requestedView, label);
         const traced = await readStream(await toolsFetch('/api/garment-reconstruction', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageBase64, inputType, requestedView }), signal: controller.signal,customerRequest:billing }), progress, 'Garment reader unavailable');
+          body: JSON.stringify({ imageBase64, inputType, requestedView, ...(customerNotes ? { customerNotes } : {}) }), signal: controller.signal,customerRequest:billing }), progress, 'Garment reader unavailable');
         if (!traced) throw new Error('The garment could not be read. Try another image.');
         try {
           progress('Finding the parts');

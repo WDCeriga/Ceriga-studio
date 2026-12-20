@@ -3565,7 +3565,7 @@ function BuilderContent() {
       ...reconcileImportedRegionAssignments(previous.importedGarment,importedGarment,previous.partColors,previous.fabricAssignments),
       garmentType:importedGarment.manifest.garmentType as BuilderState['garmentType'],importedGarment}));
     const designUpload=searchParams.get('import')==='design'||Boolean(state.designMode);
-    const acceptImport=(importedGarment:NonNullable<BuilderState['importedGarment']>,{prints,colour,printViews}:AcceptedImport={prints:[]})=>{
+    const acceptImport=(importedGarment:NonNullable<BuilderState['importedGarment']>,{prints,colour,printViews,notes}:AcceptedImport={prints:[]})=>{
       const type=importedGarment.manifest.garmentType.replace(/[-_]/g,' ');
       if(!designUpload)setProjectName(type.charAt(0).toUpperCase()+type.slice(1));changeImport(importedGarment);
       // Found prints land on the garment as ordinary artwork, and in the upload library for reuse.
@@ -3573,7 +3573,7 @@ function BuilderContent() {
       prints.forEach((print,index)=>{try{saveUploadToLibrary(`${type} print ${index+1}`,print.dataUrl)}catch{/* too large for the library; it is still on the garment */}});
       // A design upload fills in what the analysis could read; anything it could not stays for the user.
       const fabricId=designUpload?designFabricId(importedGarment.manifest.material):undefined,fit=designUpload?designFit(importedGarment.manifest.fit):undefined;
-      setState(previous=>({...previous,...(designUpload?{designMode:true}:{}),...(designUpload&&colour?{colors:[{hex:colour.toUpperCase(),pantone:''},...previous.colors.slice(1)]}:{}),...(fit?{fit}:{}),
+      setState(previous=>({...previous,...(designUpload?{designMode:true}:{}),...(notes?{extraDetails:{...previous.extraDetails,referenceUploadNotes:[previous.extraDetails.referenceUploadNotes,notes].filter(Boolean).join('\n\n')}}:{}),...(designUpload&&colour?{colors:[{hex:colour.toUpperCase(),pantone:''},...previous.colors.slice(1)]}:{}),...(fit?{fit}:{}),
         ...(fabricId?{fabricAssignments:{...(previous.fabricAssignments??{assignments:{},unlinkedGroups:[]}),garmentDefault:fabricId.body,...(fabricId.rib?{categoryDefaults:{...previous.fabricAssignments?.categoryDefaults,cuffs:fabricId.rib,hem:fabricId.rib,waistband:fabricId.rib}}:{})}}:{}),
         ...(designUpload||artwork.length?{studioArtwork:[...(previous.studioArtwork??previous.prints.map(el=>({...el,side:(el.view==='back'?'back':'front') as 'front'|'back'}))).filter(el=>!designUpload||!el.id.startsWith('design-print:')||!printViews?.includes(el.side??'front')),...artwork]}:{})}));
       if(artwork.length)toast.success(`${artwork.length} ${artwork.length===1?'print':'prints'} added to the garment`);
