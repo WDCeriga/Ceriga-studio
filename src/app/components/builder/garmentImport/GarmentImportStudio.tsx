@@ -158,9 +158,10 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   const findPrints = (file: File, side: View) => {
     if (mode !== 'design') return;
     // Ceriga's own line drawing is white: its colour is the one the words name, and it has no prints to find.
-    if (file.name === SKETCH_FILE_NAME) { setFabricColour(previous => ({ ...previous, [side]: colourFromWords(notesRef.current) ?? '#34363B' })); return; }
+    // Either way the side counts as processed, so its colour is handed to the Builder on accept.
+    if (file.name === SKETCH_FILE_NAME) { printViews.current.add(side); setFabricColour(previous => ({ ...previous, [side]: colourFromWords(notesRef.current) ?? '#34363B' })); return; }
     // Prints left behind still tell us the fabric colour, so the Colour row never waits forever.
-    if (!bringRef.current.prints) { const generation = ++printGeneration.current[side]; void extractPrints(file, { preserveSmallDetails: true, onFabric: hex => { if (printGeneration.current[side] === generation) setFabricColour(previous => ({ ...previous, [side]: hex })); } }).catch(() => undefined); return; }
+    if (!bringRef.current.prints) { printViews.current.add(side); const generation = ++printGeneration.current[side]; void extractPrints(file, { preserveSmallDetails: true, onFabric: hex => { if (printGeneration.current[side] === generation) setFabricColour(previous => ({ ...previous, [side]: hex })); } }).catch(() => undefined); return; }
     printViews.current.add(side);const generation=++printGeneration.current[side];printJobs.current++;setPrintError('');
     setPrints(previous => previous.filter(print => print.view !== side));
     setFindingPrints(count => count + 1);
