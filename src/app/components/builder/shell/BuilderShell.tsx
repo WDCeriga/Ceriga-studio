@@ -278,7 +278,7 @@ export function BuilderShell({
   const [inspectorCollapsed,setInspectorCollapsed]=useState(tablet&&!touchTablet);
   // An import's steps live in the side panel, so it opens with the import.
   useEffect(()=>{if(importFlow)setInspectorCollapsed(false)},[Boolean(importFlow)]);
- useEffect(()=>{setInspectorCollapsed(tablet&&!touchTablet)},[tablet,touchTablet]);
+ useEffect(()=>{setInspectorCollapsed(tablet&&!touchTablet&&!importFlow)},[tablet,touchTablet]);
   const [resizing,setResizing]=useState(false);
   // iPad portrait: the controls are a drawer above the section tabs. It rests as a title bar, half or tall; the canvas fits above it.
   const portraitTablet=touchTablet&&!landscape;

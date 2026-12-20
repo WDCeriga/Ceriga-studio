@@ -95,11 +95,14 @@ export function importedConstructionPages(garment: ImportedGarment): ImportedCon
   const pages: ImportedConstructionPage[] = [];
   for (const [id, fallback] of PART_PAGES) {
     const categories = IMPORTED_PAGE_CATEGORIES[id];
-    const parts = garment.parts.filter(part => part.builderCategory && categories.includes(part.builderCategory));
+    // Construction ink (the drawing's own outlines) is not a part anyone edits.
+    const parts = garment.parts.filter(part => part.builderCategory && categories.includes(part.builderCategory) && part.colorable !== false && !/source ink|construction.?ink/i.test(`${part.id} ${part.userFacingName ?? part.name ?? ''}`));
     if (!parts.length) continue;
-    const names = [...new Set(parts.map(part => (part.userFacingName || part.name || '').replace(/\s*\((front|back)\)\s*$/i, '').trim()).filter(Boolean).map(cap))];
-    const label = id === 'Details & trims' || !names.length ? fallback : names.length <= 2 ? names.join(' & ') : `${names[0]} & more`;
-    pages.push({ id, label, hint: names.length ? names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : '') : 'Parts read from your upload' });
+    // "Left cuff" and "Right cuff" are one cuff page: sides and views are dropped from the names.
+    const names = [...new Set(parts.map(part => (part.userFacingName || part.name || '').replace(/\s*\((front|back)\)\s*$/i, '').replace(/^(image[- ])?(left|right)[- ]+/i, '').replace(/\b(front|back)[- ]+(left|right)[- ]+/i, '').trim().toLowerCase()).filter(Boolean).map(cap))];
+    const label = id === 'Details & trims' || !names.length ? fallback : names.length <= 2 ? [names[0], ...names.slice(1).map(name => name.toLowerCase())].join(' & ') : `${names[0]} & more`;
+    const listed = names.length ? [names[0], ...names.slice(1, 4).map(name => name.toLowerCase())].join(', ') + (names.length > 4 ? '…' : '') : '';
+    pages.push({ id, label, hint: listed && listed !== label ? listed : 'Type, colour and fabric' });
   }
   pages.push({ id: 'Seams & panelling', label: 'Seams & panelling', hint: 'Draw seams and colour panels' },
     { id: 'Stitching', label: 'Stitching', hint: 'Stitch types and thread colour' },
