@@ -48,3 +48,14 @@ export function otherGarmentFor(text: string) { const t = text.toLowerCase(); re
 
 /** Words only, for the garment importer: it opens with the description filled in and offers to draw it. Same key the importer reads. */
 export function handOffImportWords(text: string) { try { sessionStorage.setItem('ceriga.import.handoff', JSON.stringify({ notes: text.trim().slice(0, 600) })); } catch { /* storage off: the importer still opens */ } }
+
+/** A project name from a description: "i want to design a black beanie with a patch" → "Black beanie with a patch". */
+export function projectNameFrom(text: string) {
+  let name = text.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '');
+  name = name.replace(/^(hi|hey|hello)[,!\s]+/i, '')
+    .replace(/^(please\s+)?((i|we)('d| would)? (really )?(want|wanna|would like|need|like|am looking|'m looking)( to)?|can you|could you|help me|let's|lets)\s+/i, '')
+    .replace(/^(design|make|create|build|do|get|start|for)\s+(me\s+)?/i, '')
+    .replace(/^(a|an|some|my|our|the)\s+/i, '');
+  if (name.length > 48) name = name.slice(0, 48).replace(/\s\S*$/, '');
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : '';
+}

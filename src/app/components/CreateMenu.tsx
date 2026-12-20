@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ArrowRight, Paperclip } from 'lucide-react';
-import { baseForDescription, handOffDescription, handOffImportWords, handOffStart, otherGarmentFor, startKindFor } from '../lib/startHandoff';
+import { baseForDescription, handOffDescription, handOffImportWords, handOffStart, otherGarmentFor, projectNameFrom, startKindFor } from '../lib/startHandoff';
 import presetHoodie from '../assets/home/hoodie-green.webp';
 import presetTee from '../assets/home/tee-white.webp';
 import presetJogger from '../assets/home/jogger-sand.webp';
@@ -94,7 +94,7 @@ export function CreateMenu({ open, onClose, returnFocus, anchor }: { open: boole
 }
 
 const START_ACCEPT = 'image/png,image/jpeg,image/webp,application/pdf,.pdf,.ai,.eps';
-const projectName = (text: string) => { const words = text.trim().replace(/\s+/g, ' ').slice(0, 48); return words.length < text.trim().length ? words.replace(/\s\S*$/, '') : words; };
+const projectName = projectNameFrom;
 
 /**
  * One place to start from what the customer already has: a design picture goes to Design to tech pack,

@@ -82,3 +82,27 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
       <div key={region.id}><span>{region.label}</span><button type="button" onClick={() => onChange({ ...value, removedRegions: [...removed].filter(id => id !== region.id) })}><RotateCcw size={12}/>Restore</button></div>)}</section>}
   </div>;
 }
+
+/** A Garment details page for an uploaded garment. `id` stays the Builder's own tool value. */
+export type ImportedConstructionPage = { id: string; label: string; hint: string };
+const PART_PAGES: [string, string][] = [['Neck & Collar', 'Neck & collar'], ['Sleeves', 'Sleeves'], ['Hem & Cuffs', 'Hem & cuffs'], ['Details & trims', 'Details & trims']];
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/**
+ * Only the pages that fit the garment that was read: a beanie has a cuff and maybe a pom-pom, not a neck or sleeves.
+ * Part pages are named after the parts found ("Cuff", "Pom-pom & patch"); seams, stitching and wash fit any garment.
+ */
+export function importedConstructionPages(garment: ImportedGarment): ImportedConstructionPage[] {
+  const pages: ImportedConstructionPage[] = [];
+  for (const [id, fallback] of PART_PAGES) {
+    const categories = IMPORTED_PAGE_CATEGORIES[id];
+    const parts = garment.parts.filter(part => part.builderCategory && categories.includes(part.builderCategory));
+    if (!parts.length) continue;
+    const names = [...new Set(parts.map(part => (part.userFacingName || part.name || '').replace(/\s*\((front|back)\)\s*$/i, '').trim()).filter(Boolean).map(cap))];
+    const label = id === 'Details & trims' || !names.length ? fallback : names.length <= 2 ? names.join(' & ') : `${names[0]} & more`;
+    pages.push({ id, label, hint: names.length ? names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : '') : 'Parts read from your upload' });
+  }
+  pages.push({ id: 'Seams & panelling', label: 'Seams & panelling', hint: 'Draw seams and colour panels' },
+    { id: 'Stitching', label: 'Stitching', hint: 'Stitch types and thread colour' },
+    { id: 'Wash & Finish', label: 'Wash & finish', hint: 'Washes, dyes and wear' });
+  return pages;
+}

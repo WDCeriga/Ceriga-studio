@@ -83,9 +83,10 @@ export const PACKAGING_PAGES: Record<string, { hint: string; icon: ReactNode }> 
 };
 
 /** The section's pages. Tapping one opens it in the same panel. */
-export function SectionPageList({ section, step, total = 7, pages, current, onOpen, next, onNext }: { section: string; step: number; total?: number; pages: SectionPage[]; current?: string; onOpen: (id: string) => void; next?: string; onNext?: () => void }) {
+export function SectionPageList({ section, step, total = 7, pages, current, onOpen, next, onNext, hint }: { section: string; step: number; total?: number; pages: SectionPage[]; current?: string; onOpen: (id: string) => void; next?: string; onNext?: () => void; hint?: string }) {
+  const intro = hint ?? SECTION_HINT[section as BuilderSection];
   return <nav className="section-pages" aria-label={`${label(section)} pages`}>
-    <header className="section-pages-heading"><span>Step {step} of {total}</span><h2>{label(section)}</h2>{SECTION_HINT[section as BuilderSection] && <p className="section-pages-hint">{SECTION_HINT[section as BuilderSection]}{SECTION_GUIDE[section as BuilderSection] && <> <a href={`/resources?guide=${SECTION_GUIDE[section as BuilderSection]}`} target="_blank" rel="noopener" className="section-pages-learn">Learn more<span className="sr-only"> (opens in a new tab)</span></a></>}</p>}</header>
+    <header className="section-pages-heading"><span>Step {step} of {total}</span><h2>{label(section)}</h2>{intro && <p className="section-pages-hint">{intro}{SECTION_GUIDE[section as BuilderSection] && <> <a href={`/resources?guide=${SECTION_GUIDE[section as BuilderSection]}`} target="_blank" rel="noopener" className="section-pages-learn">Learn more<span className="sr-only"> (opens in a new tab)</span></a></>}</p>}</header>
     <ul>{pages.map((page, index) => <li key={page.id}>
       {page.group && pages[index - 1]?.group !== page.group && <h3>{page.group}</h3>}
       <button type="button" data-current={page.id === current || undefined} onClick={() => onOpen(page.id)}>
@@ -104,4 +105,16 @@ export function SectionPageBack({ section, page, onBack }: { section: string; pa
     <button type="button" onClick={onBack} aria-label={`Back to ${label(section)}`}><ChevronLeft size={18} aria-hidden="true" /><span>{label(section)}</span></button>
     {page && <span className="section-pages-crumb" aria-hidden="true">{page}</span>}
   </div>;
+}
+
+/** Icons for an uploaded garment's Garment details pages: plain marks, since its shape isn't a tee or a hoodie. */
+export function importedPageIcon(id: string): ReactNode {
+  const box = (d: string, dashed?: boolean) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dashed ? '2 2.4' : undefined} aria-hidden="true"><path d={d} /></svg>;
+  if (id === 'Wash & Finish') return ICONS.wash;
+  if (id === 'Stitching') return box('M5 12h14M5 16h14', true);
+  if (id === 'Seams & panelling') return box('M4 5h16v14H4zM12 5v14M4 12h8');
+  if (id === 'Details & trims') return box('M7 7h10v10H7zM10 10h4v4h-4z');
+  if (id === 'Hem & Cuffs') return box('M4 14h16v5H4zM4 14V8');
+  if (id === 'Sleeves') return box('M5 6l5-2 9 9-3 3-9-5z');
+  return box('M8 4c.8 2 2.2 3 4 3s3.2-1 4-3M4 20V8l4-4M20 20V8l-4-4');
 }
