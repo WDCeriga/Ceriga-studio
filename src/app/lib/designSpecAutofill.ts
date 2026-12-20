@@ -1,7 +1,8 @@
 import {parseDesignAiFields,type DesignAiCell} from '../../../shared/designSpecAnalysis';
 import type {DesignSpec,SpecDetails,SpecMeasurement} from './designSpec';
 import {specDetails,garmentTypeName,designGarmentFamily} from './designSpecStructured';
-export type SpecEvidence={value:string;source:'written'|'visual';page:number;evidence:string};
+/** written: stated in the customer's own files; visual: read from their images by AI; standard: a Ceriga default for a blank. */
+export type SpecEvidence={value:string;source:'written'|'visual'|'standard';page:number;evidence:string};
 const groupSection=(s:string)=>s==='garment'?'identity':s==='fabrics'?'materials':s==='sizing'?'measurements':s;
 const norm=(s:string)=>s.trim().toLowerCase();
 function flatten(doc:DesignSpec){const d=specDetails(doc),values:Record<string,string>={unit:doc.unit,baseSize:doc.baseSize,sizes:doc.sizes.join(','),garment:doc.garmentName||doc.garment};for(const section of ['colours','fabrics'] as const)for(const row of d[section])for(const[k,v]of Object.entries(row))if(typeof v==='string'&&k!=='id')values[section+'.'+row.id+'.'+k]=v;for(const section of ['construction','labels','packaging','quantities'] as const)for(const[k,v]of Object.entries(d[section]))values[section+'.'+k]=v;for(const r of doc.measurements){values['measurements.'+r.id+'.label']=r.label;values['measurements.'+r.id+'.tolerance']=r.tolerance;values['measurements.'+r.id+'.sampleValue']=r.sampleValue||'';values['measurements.'+r.id+'.annotation']=r.annotation?JSON.stringify(r.annotation):'';for(const[k,v]of Object.entries(r.values))values['measurements.'+r.id+'.value.'+k]=v;}for(const r of doc.decorationSpecs||[])for(const[k,v]of Object.entries(r))if(typeof v==='string'&&k!=='id')values['artwork.'+r.id+'.'+k]=v;return values}
@@ -38,4 +39,21 @@ export function applyStructuredDesignFields(doc:DesignSpec,raw:unknown,pageCount
  return next;
 }
 
-export function designSpecEvidence(doc:DesignSpec,section:string){const values=flatten(doc);return Object.entries(doc.specEvidence||{}).filter(([path,e])=>{const group=path.split('.')[0];const matches=section==='materials'?group==='fabrics':section==='measurements'?['measurements','unit','baseSize','sizes'].includes(group):group===section;return matches&&!doc.specEdited?.includes(path)&&values[path]===e.value}).map(([path,e])=>({path,...e}))}
+export function designSpecEvidence(doc:DesignSpec,section:string):(SpecEvidence&{path:string})[]{const values=flatten(doc);return Object.entries(doc.specEvidence||{}).filter(([path,e])=>{const group=path.split('.')[0];const matches=section==='materials'?group==='fabrics':section==='measurements'?['measurements','unit','baseSize','sizes'].includes(group):group===section;return matches&&!doc.specEdited?.includes(path)&&values[path]===e.value}).map(([path,e])=>({path,...e}))}
+
+/** How each source is named to the customer and on the factory PDF. Values with no mark were entered by the customer. */
+export const SPEC_SOURCE_LABEL:Record<SpecEvidence['source'],string>={written:'From your design',visual:'AI read · check',standard:'Ceriga standard'};
+/** Where a single value came from, while it is still the value that was filled in. Once the customer changes it, it is theirs. */
+export function designSpecSource(doc:DesignSpec,path:string):SpecEvidence|undefined{const e=doc.specEvidence?.[path];if(!e||doc.specEdited?.includes(path))return undefined;return flatten(doc)[path]===e.value?e:undefined}
+/** Plain names for evidence paths, for the PDF's source list. */
+export function specPathLabel(path:string){const parts=path.split('.');const field=parts[parts.length-1];const names:Record<string,string>={name:'Colour name',hex:'Screen colour',reference:'Colour reference',parts:'Used on',part:'Used on',type:'Fabric type',composition:'Composition',gsm:'Weight (GSM)',supplier:'Supplier',label:'Measurement',tolerance:'Tolerance',description:'Decoration',method:'Method',size:'Size',placement:'Placement',unit:'Unit',baseSize:'Base size',sizes:'Size range',garment:'Garment',Packing:'Individual packing'};if(parts[0]==='measurements'&&parts[2]==='value')return 'Measurement · size '+parts[3];return names[field]??field}
+/**
+ * Ceriga's defaults for details customers often leave blank. Only blank, untouched fields are filled, each is marked
+ * as a Ceriga standard, and any value read from the customer's files or typed by them always wins.
+ */
+const CERIGA_STANDARDS:Partial<Record<'construction'|'labels'|'packaging',Record<string,string>>>={construction:{'Seam finish':'Overlocked'},labels:{'Brand label':'Woven','Size label':'Printed','Care label':'Printed',Position:'Back neck'},packaging:{Packing:'Standard supplier packing',Hangtag:'Not needed'}};
+const STANDARD_TOLERANCE={cm:'1',in:'0.375'};
+const standardEvidence=(value:string):SpecEvidence=>({value,source:'standard',page:0,evidence:'Ceriga default where nothing was supplied'});
+function standardBlanks(doc:DesignSpec,section:string){const d=specDetails(doc),edited=new Set(doc.specEdited||[]),fills:{path:string;value:string}[]=[];const set=CERIGA_STANDARDS[section as 'construction'];if(set)for(const[key,value]of Object.entries(set))if(!d[section as 'construction'][key]?.trim()&&!edited.has(section+'.'+key))fills.push({path:section+'.'+key,value});if(section==='measurements')for(const r of doc.measurements)if(!r.tolerance.trim()&&!edited.has('measurements.'+r.id+'.tolerance'))fills.push({path:'measurements.'+r.id+'.tolerance',value:STANDARD_TOLERANCE[doc.unit]});return fills}
+export const cerigaStandardsAvailable=(doc:DesignSpec,section:string)=>!doc.fields[section as keyof DesignSpec['fields']]?.reviewed&&standardBlanks(doc,section).length>0;
+export function applyCerigaStandards(doc:DesignSpec,section:string):DesignSpec{const fills=standardBlanks(doc,section);if(!fills.length)return doc;const details=structuredClone(specDetails(doc)),measurements=doc.measurements.map(r=>({...r})),specEvidence={...doc.specEvidence};for(const{path,value}of fills){const[group,key,field]=path.split('.');if(group==='measurements'&&field==='tolerance'){const row=measurements.find(r=>r.id===key);if(row)row.tolerance=value}else details[group as 'construction'][key]=value;specEvidence[path]=standardEvidence(value)}return{...doc,details,measurements,specEvidence}}
