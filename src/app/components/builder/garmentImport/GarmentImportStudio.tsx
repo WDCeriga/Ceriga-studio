@@ -411,7 +411,9 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
     return all;
   }, {}));
   const estimate = value.manifest.backView?.inference;
-  const ready = canAcceptImportedConstruction(value);
+  // The reader can come back with nothing usable (only the drawing's own outline): say so instead of an empty canvas.
+  const nothing = !value.parts.some(part => part.colorable);
+  const ready = canAcceptImportedConstruction(value) && !nothing;
   return <>
     <div className="gi-found">
       <span className="gi-found-type"><ScanLine size={14} aria-hidden="true"/>{garmentName(value)}</span>
@@ -419,7 +421,8 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
         {hasView(value, side) ? <Check size={12} strokeWidth={3} aria-hidden="true"/> : <span className="gi-dot" aria-hidden="true"/>}{side === 'front' ? 'Front' : 'Back'}{side === 'back' && estimate ? ' · drawn' : ''}
       </button>)}
     </div>
-    {hasView(value, flow.view) ? <>
+    {nothing ? <p className="gi-tip gi-nothing" role="alert">Ceriga AI couldn’t find the garment’s parts in this picture. Start again to redraw it, or upload a cleaner flat drawing.</p>
+    : hasView(value, flow.view) ? <>
       <FoundSummary value={value}/>
       {groups.length > 0 && <section className="gi-parts" aria-label="Parts found">
         <h3>{regions.length} parts found</h3>
@@ -444,8 +447,8 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
       </ul>
     </> : <p className="gi-tip">No {flow.view} yet. Add one on the canvas{flow.view === 'back' ? ', or skip it' : ''}.</p>}
     <footer className="gi-footer">
-      <button type="button" className="gi-secondary" onClick={flow.restart}><RotateCcw size={14} aria-hidden="true"/>Start again</button>
-      <button type="button" className="gi-primary" disabled={!ready||flow.findingPrints} onClick={flow.accept}>{flow.findingPrints?'Finishing print extraction...':flow.mode === 'design' ? 'Open editable mockup' : 'Use this garment'}<ArrowRight size={16} aria-hidden="true"/></button>
+      <button type="button" className={nothing ? 'gi-primary' : 'gi-secondary'} onClick={flow.restart}><RotateCcw size={14} aria-hidden="true"/>Start again</button>
+      {!nothing && <button type="button" className="gi-primary" disabled={!ready||flow.findingPrints} onClick={flow.accept}>{flow.findingPrints?'Finishing print extraction...':flow.mode === 'design' ? 'Open editable mockup' : 'Use this garment'}<ArrowRight size={16} aria-hidden="true"/></button>}
     </footer>
   </>;
 }

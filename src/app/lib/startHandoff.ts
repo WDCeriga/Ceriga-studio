@@ -56,6 +56,8 @@ export function projectNameFrom(text: string) {
     .replace(/^(please\s+)?((i|we)('d| would)? (really )?(want|wanna|would like|need|like|am looking|'m looking)( to)?|can you|could you|help me|let's|lets)\s+/i, '')
     .replace(/^(design|make|create|build|do|get|start|for)\s+(me\s+)?/i, '')
     .replace(/^(a|an|some|my|our|the)\s+/i, '');
+  // Long descriptions keep the garment and drop the details: "Cream corduroy bucket hat", not "…hat with a small".
+  if (name.length > 40) { const cut = name.search(/\s(with|in|and|for|that|which|featuring|plus|but)\s/i); if (cut >= 8) name = name.slice(0, cut); }
   if (name.length > 48) name = name.slice(0, 48).replace(/\s\S*$/, '');
   return name ? name.charAt(0).toUpperCase() + name.slice(1) : '';
 }
@@ -71,7 +73,8 @@ export function flatSketchPrompt(words: string) {
   return [
     `Clean technical flat drawing (fashion CAD flat) of the front view of: ${words.slice(0, 600)}.`,
     'Draw exactly the garment described and nothing more.',
-    asksForArt ? 'Draw only the prints or graphics the description names, simply, where it says.' : 'No prints, graphics, logos, patterns, text, badges or decoration of any kind.',
+    asksForArt ? 'Draw only the prints or graphics the description names, simply, where it says. Any logo is a plain generic placeholder mark (a simple circle or initials), never a real brand\'s logo.' : 'No prints, graphics, logos, patterns, text, badges or decoration of any kind.',
+    'Never draw fabric texture: no corduroy wales, rib lines, knit stitches, twill, denim or fleece texture. Only outlines, seams, panels, quilting and stitching.',
     'Show the construction clearly: body panels, sleeves, collar, cuffs, hems, pockets, zips, quilting channels and seams as separate closed shapes with crisp outlines.',
     'Black line art only: every part filled plain white, crisp black outlines and seams, whatever colour the garment is (colour is added afterwards). No shading, grey tones, gradients or texture.',
     'Symmetrical, straight-on, laid flat. The whole garment sits in the middle with a wide white margin on every side, about two thirds of the image tall.',

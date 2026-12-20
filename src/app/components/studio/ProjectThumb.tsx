@@ -57,18 +57,35 @@ function ProjectThumbInner({ project, onPicture }: { project: Item; onPicture?: 
  * page for seconds. Lists show the trace's own saved line drawing as a plain picture instead (the browser
  * decodes images off the main thread); the Builder still draws the full garment.
  */
-type Traced = { lineArtSvg?: string; cleanDrawing?: string; sourceImage?: string; sourceImages?: { front?: string }; manifest?: { frontView?: { lineArtSvg?: string; cleanDrawing?: string } } };
+type Traced = { lineArtSvg?: string; cleanDrawing?: string; sourceImage?: string; sourceImages?: { front?: string }; manifest?: { frontView?: { lineArtSvg?: string; cleanDrawing?: string } }; parts?: { id: string; view?: string; svg?: string; color?: string; colorable?: boolean }[] };
+/** The line drawing over its parts' colours, so a black jacket shows black, not white. Same 2048 frame for both. */
+async function colouredTrace(svg: string, parts: NonNullable<Traced['parts']>, colours: Record<string, string | undefined>): Promise<Blob | null> {
+  const size = 700, canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d'); if (!context) return null;
+  const draw = (markup: string) => new Promise<HTMLImageElement>((resolve, reject) => { const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' })); const image = new Image(); image.onload = () => { URL.revokeObjectURL(url); resolve(image); }; image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('part')); }; image.src = url; });
+  const layer = document.createElement('canvas'); layer.width = layer.height = size; const paint = layer.getContext('2d')!;
+  for (const part of parts) {
+    const colour = colours[part.id] ?? part.color;
+    if (part.view === 'back' || !part.colorable || !part.svg || !colour) continue;
+    try { const image = await draw(part.svg); paint.globalCompositeOperation = 'source-over'; paint.clearRect(0, 0, size, size); paint.drawImage(image, 0, 0, size, size); paint.globalCompositeOperation = 'source-in'; paint.fillStyle = colour; paint.fillRect(0, 0, size, size); context.drawImage(layer, 0, 0); } catch { /* one missing part leaves a gap, the outline still shows it */ }
+  }
+  context.drawImage(await draw(svg), 0, 0, size, size);
+  return await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.9));
+}
 function TracedThumb({ project }: { project: Item }) {
   const traced = (project.state as { importedGarment?: Traced } | null)?.importedGarment;
   const svg = traced?.manifest?.frontView?.lineArtSvg || traced?.lineArtSvg;
   const still = traced?.manifest?.frontView?.cleanDrawing || traced?.cleanDrawing || traced?.sourceImages?.front || traced?.sourceImage;
   const [src, setSrc] = useState<string | null>(null);
+  const colours = (project.state as { partColors?: Record<string, string | undefined> } | null)?.partColors;
   useEffect(() => {
     if (!svg?.startsWith('<svg')) { setSrc(still ?? null); return; }
-    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    let url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })), live = true;
+    const parts = traced?.parts?.filter(part => part.colorable && part.view !== 'back' && part.svg) ?? [];
+    if (parts.length) void colouredTrace(svg, parts, colours ?? {}).then(blob => { if (!live || !blob) return; URL.revokeObjectURL(url); url = URL.createObjectURL(blob); setSrc(url); }).catch(() => undefined);
     setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [svg, still]);
+    return () => { live = false; URL.revokeObjectURL(url); };
+  }, [svg, still, traced?.parts, colours]);
   // Saved with the project as its picture, so lists stop downloading the (often megabytes of) trace.
   const keep = (img: HTMLImageElement) => {
     if (!project.id || !project.updated_at || !src?.startsWith('blob:') || !img.naturalWidth) return;
@@ -186,7 +203,7 @@ export function projectTypeLabel(project: Item) {
     return n === 1 ? '1 label' : `${n} labels`;
   }
   // An uploaded garment the reader couldn't name shows as a plain garment, never "unknown".
-  if (project.flow_type !== 'packaging') return /^(unknown|other)?$/i.test(String(project.garment_type ?? '').trim()) ? 'Garment' : garmentLabel(project.garment_type);
+  if (project.flow_type !== 'packaging') return /^(unknown|other)?$/i.test(String(project.garment_type ?? '').trim()) ? 'Garment' : (label => label.charAt(0).toUpperCase() + label.slice(1))(garmentLabel(project.garment_type));
   const saved = (project.state as { packagingDesign?: PackagingState } | null)?.packagingDesign;
   const design = saved?.designs?.[saved.active];
   return design ? packagingTemplate(design.templateId).name : 'Packaging';
