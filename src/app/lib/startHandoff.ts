@@ -73,8 +73,7 @@ export function flatSketchPrompt(words: string) {
     'Draw exactly the garment described and nothing more.',
     asksForArt ? 'Draw only the prints or graphics the description names, simply, where it says.' : 'No prints, graphics, logos, patterns, text, badges or decoration of any kind.',
     'Show the construction clearly: body panels, sleeves, collar, cuffs, hems, pockets, zips, quilting channels and seams as separate closed shapes with crisp outlines.',
-    'Flat solid colour fills in the described colours (mid grey if none), no shading, gradients or texture.',
-    'If the garment is black or very dark, fill it dark charcoal and draw every outline and seam in light grey so they stay visible.',
+    'Black line art only: every part filled plain white, crisp black outlines and seams, whatever colour the garment is (colour is added afterwards). No shading, grey tones, gradients or texture.',
     'Symmetrical, straight-on, laid flat. The whole garment sits in the middle with a wide white margin on every side, about two thirds of the image tall.',
     'Plain pure white background, no model, no hanger, no shadow, no text.',
   ].join(' ');
@@ -92,3 +91,30 @@ export async function padSketch(blob: Blob, margin = 0.14): Promise<Blob> {
   bitmap.close();
   return await new Promise<Blob>(resolve => canvas.toBlob(result => resolve(result ?? blob), 'image/png'));
 }
+
+/** The garment named in a description: "i want a black puffer jacket" → "Puffer jacket". */
+export function garmentNounFrom(text: string) {
+  const match = text.toLowerCase().match(/\b((?:puffer|bomber|denim|varsity|rain|zip|track|coach|field|quilted|leather|work|trucker|harrington|shell|fleece|knit|ribbed|bucket|baseball|snapback|trucker|cargo|wide|straight|pleated|mini|midi|maxi|crew|crewneck|v-neck|polo|rugby|flannel|oxford)[ -])?(jacket|coat|parka|gilet|vest|windbreaker|anorak|beanie|cap|hat|balaclava|scarf|gloves|socks|shirt|overshirt|hoodie|sweatshirt|crewneck|sweater|jumper|cardigan|t-shirt|tee|polo|tank top|vest top|dress|skirt|shorts|trousers|pants|jeans|joggers|sweatpants|leggings|blazer|tote|bag|apron)s?\b/);
+  if (!match) return null;
+  const words = (match[1] ?? '') + match[2];
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const WORD_COLOURS: [RegExp, string][] = [
+  [/\boff[- ]?white|cream|ecru|ivory\b/, '#EFE8D8'], [/\bwhite\b/, '#F4F4F2'], [/\bcharcoal\b/, '#36383C'], [/\bblack\b/, '#1E1F22'],
+  [/\b(light|pale) gr[ae]y|heather\b/, '#B9BBBE'], [/\bgr[ae]y\b/, '#7D8085'], [/\bnavy\b/, '#1F2A44'], [/\b(light|baby|sky) blue\b/, '#A9C9E8'],
+  [/\bblue|cobalt|royal\b/, '#2F5DA8'], [/\bburgundy|maroon|wine\b/, '#6D1F2B'], [/\bred\b/, '#B3261E'], [/\bpink|rose\b/, '#E3A4B5'],
+  [/\bolive|khaki green|army\b/, '#5F6B3A'], [/\bforest|bottle green|dark green\b/, '#24452F'], [/\bgreen|sage\b/, '#4F7A55'],
+  [/\bkhaki|beige|sand|stone|tan\b/, '#C9B48E'], [/\bbrown|chocolate|mocha\b/, '#5E4030'], [/\borange|rust\b/, '#C9652A'],
+  [/\byellow|mustard\b/, '#D9B23A'], [/\bpurple|lilac|lavender\b/, '#7A62A8'],
+];
+/** The first colour named in a description, as a hex, if any. */
+export function colourFromWords(text: string) {
+  const t = text.toLowerCase();
+  // The colour said first wins: "black jacket with white zips" is black.
+  const hits = WORD_COLOURS.map(([pattern, hex]) => ({ at: t.search(pattern), hex })).filter(hit => hit.at >= 0).sort((a, b) => a.at - b.at);
+  return hits[0]?.hex ?? null;
+}
+
+/** File name for a garment Ceriga AI drew from words: the importer colours it from the words, not the line art. */
+export const SKETCH_FILE_NAME = 'Ceriga sketch (front).png';

@@ -14,7 +14,7 @@ import { importedColourPanels } from '../../../data/importedGarmentColourPanels'
 import { ImportedConstructionRegionReview } from '../ImportedConstructionRegionReview';
 import { useGarmentImport } from './useGarmentImport';
 import { generateImage } from '../../assistant/transport';
-import { asksForArtwork, flatSketchPrompt, padSketch } from '../../../lib/startHandoff';
+import { asksForArtwork, colourFromWords, flatSketchPrompt, garmentNounFrom, padSketch, SKETCH_FILE_NAME } from '../../../lib/startHandoff';
 import './garment-import.css';
 
 type View = 'front' | 'back';
@@ -42,6 +42,9 @@ type ImportFlow = {
   start: () => void;
   notes: string;
   setNotes: (notes: string) => void;
+  /** Ceriga AI is drawing the garment from the notes. */
+  sketching: boolean;
+  setSketching: (sketching: boolean) => void;
   bring: BringOver;
   setBring: (bring: BringOver) => void;
   colour?: string;
@@ -139,6 +142,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
   const bringRef = useRef(bring); bringRef.current = bring;
+  const notesRef = useRef(notes); notesRef.current = notes;
   const [prints, setPrints] = useState<FoundPrint[]>([]);
   const [findingPrints, setFindingPrints] = useState(0);
   const printGeneration=useRef({front:0,back:0});
@@ -148,10 +152,15 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   const [printError,setPrintError]=useState('');
   useEffect(()=>()=>{printGeneration.current.front++;printGeneration.current.back++},[]);
   const [fabricColour, setFabricColour] = useState<Partial<Record<View, string>>>({});
+  const [sketching, setSketching] = useState(false);
   // Prints are cut from the original image on this device while the garment is being read.
   // Only design uploads: in a photo, linings, shadows and hardware read as false prints.
   const findPrints = (file: File, side: View) => {
-    if (mode !== 'design' || !bringRef.current.prints) return;
+    if (mode !== 'design') return;
+    // Ceriga's own line drawing is white: its colour is the one the words name, and it has no prints to find.
+    if (file.name === SKETCH_FILE_NAME) { setFabricColour(previous => ({ ...previous, [side]: colourFromWords(notesRef.current) ?? '#34363B' })); return; }
+    // Prints left behind still tell us the fabric colour, so the Colour row never waits forever.
+    if (!bringRef.current.prints) { const generation = ++printGeneration.current[side]; void extractPrints(file, { preserveSmallDetails: true, onFabric: hex => { if (printGeneration.current[side] === generation) setFabricColour(previous => ({ ...previous, [side]: hex })); } }).catch(() => undefined); return; }
     printViews.current.add(side);const generation=++printGeneration.current[side];printJobs.current++;setPrintError('');
     setPrints(previous => previous.filter(print => print.view !== side));
     setFindingPrints(count => count + 1);
@@ -171,7 +180,17 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     for (const side of sides) if (constructionRegionsForView(reviewed, side)?.status === 'needs-review') reviewed = reviewConstructionRegions(reviewed, side);
     onChange({ ...reviewed, accepted: true, reviewed: true });
   };
-  const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect, prepareResult:mode==='design'?async (result,updatedViews)=>{let coloured=result;for(const side of updatedViews){const file=sourceFiles.current[side];if(bringRef.current.colours&&file&&result.parts.some(p=>p.view===side)){try{coloured=await sourcePartColours(coloured,file,side)}catch{setPrintError('Source colours could not be transferred. Review the garment colours before continuing.')}}}for(const side of updatedViews){const file=sourceFiles.current[side];if(!file)continue;const candidates=await(printTasks.current[side]??Promise.resolve([]));const checked=await Promise.all(candidates.map(async print=>({print,structural:await designStructuralPrint(coloured,print).catch(()=>false)})));if(sourceFiles.current[side]===file)setPrints(previous=>[...previous.filter(p=>p.view!==side),...checked.filter(p=>!p.structural).map(p=>p.print)])}return coloured}:undefined,
+  // A garment Ceriga AI drew from words is black line art: its parts take the colour the words name, not the white of
+  // the drawing, and an unread garment type comes from the words ("Puffer jacket").
+  const fromWords = (result: ImportedGarment, sides: readonly View[]): ImportedGarment => {
+    if (!sides.some(side => sourceFiles.current[side]?.name === SKETCH_FILE_NAME)) return result;
+    const words = notesRef.current, colour = colourFromWords(words) ?? '#34363B', noun = garmentNounFrom(words);
+    const trim = new Set(['zip', 'button', 'rivet', 'label', 'decoration', 'stitch']);
+    const parts = result.parts.map(part => part.colorable && !trim.has(part.semanticType) && !/construction.?ink|stitch/i.test(part.id) ? { ...part, color: colour, sourceColor: colour } : part);
+    const unread = !result.manifest.garmentType || /^(unknown|other|garment)$/i.test(result.manifest.garmentType);
+    return { ...result, parts, manifest: unread && noun ? { ...result.manifest, garmentType: noun.toLowerCase() } : result.manifest };
+  };
+  const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect, prepareResult:mode==='design'?async (result,updatedViews)=>{let coloured=fromWords(result,updatedViews);for(const side of updatedViews){const file=sourceFiles.current[side];if(bringRef.current.colours&&file&&file.name!==SKETCH_FILE_NAME&&result.parts.some(p=>p.view===side)){try{coloured=await sourcePartColours(coloured,file,side)}catch{setPrintError('Source colours could not be transferred. Review the garment colours before continuing.')}}}for(const side of updatedViews){const file=sourceFiles.current[side];if(!file)continue;const candidates=await(printTasks.current[side]??Promise.resolve([]));const checked=await Promise.all(candidates.map(async print=>({print,structural:await designStructuralPrint(coloured,print).catch(()=>false)})));if(sourceFiles.current[side]===file)setPrints(previous=>[...previous.filter(p=>p.view!==side),...checked.filter(p=>!p.structural).map(p=>p.print)])}return coloured}:undefined,
     onUploaded: result => { if (!hasView(result, view)) onView(hasView(result, 'front') ? 'front' : 'back'); } });
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   // Illustrator files are drawn into a picture here first (first artboard, white behind it, like a flat drawing).
@@ -190,7 +209,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     prints, findingPrints: findingPrints > 0,
     togglePrint: (side, id) => setPrints(previous => previous.map(print => print.view === side && print.id === id ? { ...print, keep: !print.keep } : print)),
     stage, value, view, onView, selectedId, onSelect, preview, progress: flow.progress, error: flow.error||printError||referenceError, imageType, setImageType,
-    pending, notes, setNotes, bring, setBring, colour: fabricColour.front,
+    pending, notes, setNotes, sketching, setSketching, bring, setBring, colour: fabricColour.front,
     choose: file => void readable(file).then(file => { if (file) keepPending('front', file); }),
     chooseBack: file => void readable(file).then(file => { if (file) keepPending('back', file); }),
     removeBack: () => keepPending('back', null),
@@ -241,6 +260,11 @@ export function GarmentImportCanvas({ children }: { children: ReactNode }) {
     </figure> : null; })}</div>
     <small className="gi-pending-hint">Drop another image to replace the front</small>
     {flow.error && <p className="gi-canvas-error" role="alert">{flow.error}</p>}
+  </div>;
+  if (flow.stage === 'upload' && flow.sketching) return <div className="gi-canvas" aria-busy="true">
+    <figure className="gi-reading" data-step="0"><span className="gi-reading-blank"><GarmentGlyph/></span>
+      <span className="gi-scan" aria-hidden="true"/><span className="gi-grid" aria-hidden="true"/><span className="gi-corners" aria-hidden="true"><i/><i/><i/><i/></span>
+      <figcaption className="gi-sketching">Drawing your garment from your words…<small>About a minute. Then check it and read it into parts.</small></figcaption></figure>
   </div>;
   if (flow.stage === 'upload') return <div className="gi-canvas" data-illustrator="flat" {...drop.handlers}>
     <SavedDesignReferences/><label className="gi-drop" data-over={drop.over || undefined}>
@@ -309,7 +333,7 @@ export function GarmentImportPanel() {
   const current = flow.stage === 'upload' ? 0 : flow.stage === 'reading' ? 1 : 2;
   // No picture yet, only words ("a black ribbed beanie with a woven patch"): Ceriga AI sketches a flat front first,
   // then it is read like any drawing. One AI image, priced before it runs.
-  const [sketching, setSketching] = useState(false), [sketchError, setSketchError] = useState('');
+  const { sketching, setSketching } = flow, [sketchError, setSketchError] = useState('');
   const sketchAbort = useRef<AbortController | null>(null);
   useEffect(() => () => sketchAbort.current?.abort(), []);
   const words = flow.notes.trim(), canSketch = !flow.pending.front && words.length >= 3;
@@ -323,7 +347,7 @@ export function GarmentImportPanel() {
       flow.setImageType('trace-only');
       // Only bring prints over when the words asked for some.
       flow.setBring({ ...flow.bring, prints: asksForArtwork(words) });
-      flow.choose(new File([blob], 'Ceriga sketch (front).png', { type: blob.type || 'image/png' }));
+      flow.choose(new File([blob], SKETCH_FILE_NAME, { type: blob.type || 'image/png' }));
     } catch (cause) { if ((cause as Error).name !== 'AbortError') setSketchError((cause as Error).message || 'The sketch could not be made. Try again.'); }
     finally { setSketching(false); }
   };

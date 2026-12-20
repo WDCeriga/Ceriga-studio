@@ -1,6 +1,6 @@
 import {getSupabase} from './supabaseClient';
 import {toast} from 'sonner';
-export const AI_REQUEST_LABELS={support_chat:'Ask support',assistant:'Ceriga AI request',artwork_image:'Generate artwork',real_view:'Generate Real view',custom_part:'Create a custom part',photo_mockup:'Photo to editable mockup',photo_regions:'Find garment parts',techpack_analysis:'Analyse your design or tech pack',techpack_review:'Review tech-pack details',techpack_submit:'Check tech-pack submission'} as const;
+export const AI_REQUEST_LABELS={support_chat:'Ask support',assistant:'Ceriga AI request',artwork_image:'Create an image',real_view:'Generate Real view',custom_part:'Create a custom part',photo_mockup:'Make it editable',photo_regions:'Find garment parts',techpack_analysis:'Analyse your design or tech pack',techpack_review:'Review tech-pack details',techpack_submit:'Check tech-pack submission'} as const;
 export type AiRequestKind=keyof typeof AI_REQUEST_LABELS;
 export type AiQuote={id:string;kind:AiRequestKind;status:string;credits:number;enforced:boolean;expiresAt:string;available:number;views?:string[]};
 export type AiCustomerRequest={id:string;kind:AiRequestKind;close:()=>Promise<void>};

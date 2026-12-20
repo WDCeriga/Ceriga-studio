@@ -212,3 +212,6 @@
 .gi-note-text{display:flex;flex-direction:column;gap:2px;white-space:pre-wrap;overflow-wrap:anywhere}
 .gi-note-text small{font-size:10px;color:#a3a3a3}
 @media (max-width:767.98px){.gi-pending-row{flex-direction:column}.gi-pending{width:min(300px,100%)}}
+/* Ceriga AI drawing a garment from words: the same card as reading, with a caption. */
+.gi-sketching{position:absolute;left:16px;right:16px;bottom:18px;display:grid;gap:4px;text-align:center;font-size:13px;font-weight:500;color:#1f1f1f}
+.gi-sketching small{font-size:12px;font-weight:400;color:#77746f}
