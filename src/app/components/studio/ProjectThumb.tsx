@@ -185,7 +185,8 @@ export function projectTypeLabel(project: Item) {
     const n = ((project.state as { garmentLabels?: unknown[] } | null)?.garmentLabels ?? []).length;
     return n === 1 ? '1 label' : `${n} labels`;
   }
-  if (project.flow_type !== 'packaging') return garmentLabel(project.garment_type);
+  // An uploaded garment the reader couldn't name shows as a plain garment, never "unknown".
+  if (project.flow_type !== 'packaging') return /^(unknown|other)?$/i.test(String(project.garment_type ?? '').trim()) ? 'Garment' : garmentLabel(project.garment_type);
   const saved = (project.state as { packagingDesign?: PackagingState } | null)?.packagingDesign;
   const design = saved?.designs?.[saved.active];
   return design ? packagingTemplate(design.templateId).name : 'Packaging';
