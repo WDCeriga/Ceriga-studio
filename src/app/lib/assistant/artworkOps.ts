@@ -8,7 +8,7 @@ import type { DesignElement } from '../../components/builder/PrintStudioEditor';
 import { DEFAULT_PRINT_METHOD, PRINT_METHODS } from '../../components/builder/PrintStudioEditor';
 import { SHAPE_ASSETS, PATTERN_ASSETS } from '../../components/builder/printsStudio/studioAssets';
 import { studioShapeDefaults } from '../studioShapePresets';
-import { initialPatternSettings, patternAppearance, garmentPatternPlacement } from '../patternEditing';
+import { initialPatternSettings, patternAppearance, garmentPatternPlacement, customPatternSettings } from '../patternEditing';
 import { createShapeEffect, createTextEffect, shapeEffectControls, textEffectControls, SHAPE_EFFECTS, TEXT_EFFECTS, RETIRED_EFFECTS, type TextEffectId } from '../textEffects';
 import { IMAGE_FILTERS, type ImageFilterId } from '../imageFilters';
 import { updateTextCurve } from '../textCurveControls';
@@ -144,6 +144,8 @@ export function createShape(elements: DesignElement[], scene: ArtworkScene, args
 type PatternArgs = {
   pattern: string; colours?: string[]; scale?: number; target?: string; parts?: string[]; cover?: 'garment' | 'parts' | 'area';
   both_sides?: boolean; keep_collar_plain?: boolean; stripe_cm?: number; repeat_cm?: number; opacity?: number; side?: 'front' | 'back';
+  /** A generated tile for pattern "custom", set by the adapter before this runs. */
+  source?: { src: string; width: number; height: number; name: string }; layout?: 'grid' | 'brick' | 'half-drop' | 'mirror' | 'random' | 'toss'; name?: string;
 };
 
 /**
@@ -151,13 +153,17 @@ type PatternArgs = {
  * filling chosen garment parts, or as a free block in the print area. Stripe width and repeat can be given in cm.
  */
 export function createPattern(elements: DesignElement[], scene: ArtworkScene, args: PatternArgs, targets: string[]): ArtworkResult {
-  if (!ARTWORK_PATTERNS.includes(args.pattern)) throw new ArtworkOpError(`Pattern "${args.pattern}" is not available. Choose one of: ${ARTWORK_PATTERNS.join(', ')}.`);
+  const custom = args.pattern === 'custom' && Boolean(args.source);
+  if (args.pattern === 'custom' && !custom) throw new ArtworkOpError('A custom pattern needs a motif to draw.');
+  if (!custom && !ARTWORK_PATTERNS.includes(args.pattern)) throw new ArtworkOpError(`Pattern "${args.pattern}" is not available. Choose one of: ${ARTWORK_PATTERNS.join(', ')}.`);
   const parts = [...(args.parts ?? []), ...(args.target ? [args.target] : [])].filter((part, i, all) => all.indexOf(part) === i);
   const unknown = parts.filter(part => !targets.includes(part));
   if (unknown.length) throw new ArtworkOpError(`${unknown.join(', ')} ${unknown.length > 1 ? 'are not garment parts' : 'is not a garment part'} a pattern can fill here. Parts: ${targets.join(', ') || 'none'}.`);
   const cover = parts.length ? 'parts' : args.cover ?? (scene.sided ? 'garment' : 'area');
   if (cover === 'parts' && !parts.length) throw new ArtworkOpError('Say which parts to fill.');
-  const settings = initialPatternSettings(args.pattern, args.colours?.[0] ?? scene.ink);
+  const settings = { ...initialPatternSettings(args.pattern, args.colours?.[0] ?? scene.ink),
+    ...(custom && args.source ? { ...customPatternSettings(args.source), patternRepeat: args.layout ?? 'half-drop' } : {}) };
+  const title = custom ? args.name?.trim() || 'Custom pattern' : `${args.pattern} pattern`;
   const multicolour = Boolean(settings.patternColors);
   const canvas = scene.canvas ?? { width: 800, height: 700 }, at = centre(scene);
   // Real-world sizing: one repeat (stripe + gap) and the stripe itself, in cm.
@@ -166,7 +172,7 @@ export function createPattern(elements: DesignElement[], scene: ArtworkScene, ar
   else if (args.scale) sizing.patternCount = Math.round(args.scale);
   if (args.stripe_cm) sizing.patternThickness = round(args.stripe_cm * scene.unitsPerCm);
   const base = (part?: string): DesignElement => ({
-    id: newId(), type: 'pattern', content: args.pattern, layerName: `${args.pattern} pattern${part ? ` · ${part}` : cover === 'garment' ? ' · whole garment' : ''}`,
+    id: newId(), type: 'pattern', content: args.pattern, layerName: `${title}${part ? ` · ${part}` : cover === 'garment' ? ' · whole garment' : ''}`,
     rotation: 0, borderWidth: 0, locked: false, aspectLocked: false, ...settings,
     ...(args.colours?.length ? { color: args.colours[0], patternColors: multicolour ? args.colours : undefined } : {}),
     ...sizing, opacity: args.opacity ?? 100,
@@ -178,7 +184,7 @@ export function createPattern(elements: DesignElement[], scene: ArtworkScene, ar
   });
   const added = cover === 'parts' ? parts.map(part => base(part)) : [base()];
   const where = cover === 'parts' ? ` on ${parts.join(', ')}` : cover === 'garment' ? ` across the whole garment${args.both_sides === false ? ' (this side)' : ''}` : '';
-  return { elements: [...elements, ...added], selectedId: added[0].id, summary: `Added ${args.pattern}${where}`, data: { ids: added.map(item => item.id) } };
+  return { elements: [...elements, ...added], selectedId: added[0].id, summary: `Added ${custom ? title.toLowerCase() : args.pattern}${where}`, data: { ids: added.map(item => item.id) } };
 }
 
 export function updateObject(elements: DesignElement[], scene: ArtworkScene, args: { id: string; text?: string; font?: string; font_size?: number; height_cm?: number; colour?: string; fill?: string; stroke?: string; stroke_width?: number; opacity?: number; weight?: 'normal' | 'bold'; letter_spacing?: number; curve?: number; outline?: boolean; shadow?: { enabled: boolean; colour?: string; blur?: number; x?: number; y?: number; opacity?: number }; name?: string; hidden?: boolean; locked?: boolean;print_method?:string }): ArtworkResult {

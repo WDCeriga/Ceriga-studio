@@ -313,6 +313,14 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           }
           case 'create_text': case 'create_shape': case 'create_pattern': case 'update_pattern': case 'place_object':case 'update_object': case 'transform_objects': case 'align_objects':
           case 'arrange_layer': case 'paint_artwork_wear': case 'edit_artwork_properties': case 'edit_artwork_brush': case 'edit_artwork_finish': case 'apply_effect': case 'apply_image_filter': case 'delete_objects': case 'replace_all_artwork': {
+            // A print that isn't in the pattern list: draw one repeat tile, then it is an ordinary editable pattern.
+            if(name==='create_pattern'&&a.pattern==='custom'){
+              if(typeof a.motif!=='string'||a.motif.trim().length<3)return fail('Describe the motif for the custom pattern.');
+              env.progress('Drawing your pattern');
+              const tile=await env.generateImage({prompt:`One square repeat tile of an all-over garment print: ${a.motif.trim()}. Motifs spread evenly to every edge and wrap across the edges so the tile repeats without visible seams. Flat colour, no shading, no garment, no text.`,kind:'pattern-tile',transparent:typeof a.ground==='string',colours:a.colours});
+              const size=await imagePixels(tile);
+              a.source={src:tile,width:size.width,height:size.height,name:String(a.name||'Custom pattern')};
+            }
             if((name==='create_text'||name==='update_object')&&typeof a.font==='string'){
               const {ensureStudioFont}=await import('../../lib/studioFontCatalog');
               await ensureStudioFont(a.font);

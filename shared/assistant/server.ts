@@ -174,7 +174,8 @@ export async function generateAssistantImage(config: AssistantModelConfig, body:
   if (typeof raw?.prompt !== 'string' || raw.prompt.trim().length < 3) throw new AssistantRequestError('Describe the artwork to create.');
   const kind = ['illustration', 'graphic', 'texture', 'pattern-tile', 'reference'].includes(raw.kind as string) ? raw.kind as string : 'illustration';
   const colours = Array.isArray(raw.colours) ? raw.colours.filter(c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).slice(0, 6) : [];
-  const transparent = raw.transparent !== false && (kind === 'illustration' || kind === 'graphic');
+  // Pattern tiles are opaque unless asked: a transparent tile lets an all-over print sit on the garment colour.
+  const transparent = kind === 'pattern-tile' ? raw.transparent === true : raw.transparent !== false && (kind === 'illustration' || kind === 'graphic');
   const guidance = {
     illustration: 'A single original illustration for a garment print, centred, clean edges, no text, no watermark, no mockup, no garment.',
     graphic: 'An original flat graphic element for a garment print, bold shapes, crisp edges, no text, no watermark, no mockup.',

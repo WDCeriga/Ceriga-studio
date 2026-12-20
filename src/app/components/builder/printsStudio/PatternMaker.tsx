@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { ILLUSTRATOR_ACCEPT } from '../../../lib/illustrator';
-import { ImagePlus, Trash2 } from 'lucide-react';
+import { Crop, ImagePlus, Trash2 } from 'lucide-react';
+import { SwatchCropper } from './SwatchCropper';
 import type { DesignElement } from '../PrintStudioEditor';
 import { MaterialSelect } from '../shell/MaterialSelect';
 import { StudioRange } from '../shell/StudioControls';
@@ -33,7 +34,7 @@ export function PatternMaker({ color, selected, onChange, onPlace, uploads, laye
   color: string; selected: DesignElement | null; onChange: (patch: PatternPatch) => void; onPlace: (id: string, settings: PatternPatch) => void;
   uploads: SavedUpload[]; layers: { id: string; name: string }[]; onCaptureLayer?: (id: string) => Promise<CustomPatternSource>;
 }) {
-  const workspace = useAssetWorkspaceContext(), [motifs, setMotifs] = useState<CustomPatternSource[]>([]), [draft, setDraft] = useState<Partial<DesignElement>>({ patternRepeat: 'half-drop', patternCount: 4, patternMotifScale: 90 }), [busy, setBusy] = useState(false), [error, setError] = useState(''), [over, setOver] = useState(false), token = useRef(0);
+  const workspace = useAssetWorkspaceContext(), [motifs, setMotifs] = useState<CustomPatternSource[]>([]), [draft, setDraft] = useState<Partial<DesignElement>>({ patternRepeat: 'half-drop', patternCount: 4, patternMotifScale: 90 }), [busy, setBusy] = useState(false), [error, setError] = useState(''), [over, setOver] = useState(false), [cropping, setCropping] = useState<number | null>(null), token = useRef(0);
   useEffect(() => () => { token.current++; }, []);
   const locked = Boolean(selected?.locked), replacing = Boolean(selected && (isSelectedPattern(selected) || selected.type === 'customArea'));
   const add = async (work: () => Promise<CustomPatternSource[]>) => {
@@ -61,12 +62,20 @@ export function PatternMaker({ color, selected, onChange, onPlace, uploads, laye
     {busy && <p role="status">Preparing…</p>}
     {error && <p role="alert">{error}</p>}
     {motifs.length > 0 && <>
-      <div className="cx-maker__motifs" role="group" aria-label="Motifs">{motifs.map((motif, index) => <div key={motif.src.slice(-32) + index}><img src={motif.src} alt={motif.name} /><button type="button" aria-label={`Remove motif ${index + 1}`} onClick={() => setMotifs(current => current.filter((_, i) => i !== index))}><Trash2 size={12} /></button></div>)}</div>
+      <div className="cx-maker__motifs" role="group" aria-label="Motifs">{motifs.map((motif, index) => <div key={motif.src.slice(-32) + index}><img src={motif.src} alt={motif.name} /><button type="button" aria-label={`Remove motif ${index + 1}`} onClick={() => { setCropping(null); setMotifs(current => current.filter((_, i) => i !== index)); }}><Trash2 size={12} /></button><button type="button" className="cx-maker__crop" aria-label={`Crop a swatch from motif ${index + 1}`} aria-pressed={cropping === index} onClick={() => setCropping(cropping === index ? null : index)}><Crop size={11} /></button></div>)}</div>
+      {cropping !== null && motifs[cropping] && <SwatchCropper key={cropping} motif={motifs[cropping]} onCancel={() => setCropping(null)} onDone={swatch => {
+        setMotifs(current => current.map((motif, i) => i === cropping ? swatch : motif));
+        // A swatch is a texture: it repeats edge to edge, full size, with no gap.
+        setDraft(current => ({ ...current, patternRepeat: 'grid', patternMotifScale: 100, patternSpacing: 0, patternSpacingX: 0, patternSpacingY: 0, patternCount: Math.max(current.patternCount ?? 4, 6) }));
+        setCropping(null);
+      }} />}
+      {cropping === null && <>
       <div className="cx-maker__preview" role="img" aria-label="Live repeat preview"><PatternGraphic element={preview} /></div>
       <CustomRepeatControls element={preview} onChange={patch => setDraft(current => ({ ...current, ...patch }))} />
       <StudioRange label="Repeats" min={1} max={16} unit="" value={draft.patternCount ?? 4} onChange={patternCount => setDraft(current => ({ ...current, patternCount }))} />
       <StudioRange label="Gap" min={0} max={80} unit="" value={draft.patternSpacing ?? 0} onChange={patternSpacing => setDraft(current => ({ ...current, patternSpacing, patternSpacingX: patternSpacing, patternSpacingY: patternSpacing }))} />
       <button type="button" className="cx-maker__create" disabled={busy || locked} onClick={create}>{replacing ? 'Apply to selection' : 'Create pattern'}</button>
+      </>}
     </>}
   </section>;
 }
