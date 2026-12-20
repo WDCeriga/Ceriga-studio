@@ -276,6 +276,8 @@ export function BuilderShell({
   useEffect(()=>{try{sessionStorage.setItem('ceriga-inspector-width',String(desktopInspectorWidth));sessionStorage.setItem('ceriga-tablet-inspector-width',String(tabletInspectorWidth))}catch{}},[desktopInspectorWidth,tabletInspectorWidth]);
   // Touch tablets keep the panel open: on an iPad the controls are the point, and hiding them hides the Builder.
   const [inspectorCollapsed,setInspectorCollapsed]=useState(tablet&&!touchTablet);
+  // An import's steps live in the side panel, so it opens with the import.
+  useEffect(()=>{if(importFlow)setInspectorCollapsed(false)},[Boolean(importFlow)]);
  useEffect(()=>{setInspectorCollapsed(tablet&&!touchTablet)},[tablet,touchTablet]);
   const [resizing,setResizing]=useState(false);
   // iPad portrait: the controls are a drawer above the section tabs. It rests as a title bar, half or tall; the canvas fits above it.

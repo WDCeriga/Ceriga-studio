@@ -64,8 +64,10 @@ export function projectNameFrom(text: string) {
  * The prompt for drawing a garment from words, so it can be read into editable parts.
  * Plain construction only: no prints or graphics unless the words ask for them, and clear seams even on black.
  */
+/** Whether a description asks for prints, graphics or patterns, rather than just the garment. */
+export const asksForArtwork = (words: string) => /\b(print|graphic|logo|pattern|artwork|embroider|text|slogan|motif|camo|stripe|check|plaid|floral|leopard|cheetah|mountain|patch)\w*/i.test(words);
 export function flatSketchPrompt(words: string) {
-  const asksForArt = /\b(print|graphic|logo|pattern|artwork|embroider|text|slogan|motif|camo|stripe|check|plaid|floral|leopard|cheetah|mountain|patch)\w*/i.test(words);
+  const asksForArt = asksForArtwork(words);
   return [
     `Clean technical flat drawing (fashion CAD flat) of the front view of: ${words.slice(0, 600)}.`,
     'Draw exactly the garment described and nothing more.',

@@ -14,7 +14,7 @@ import { importedColourPanels } from '../../../data/importedGarmentColourPanels'
 import { ImportedConstructionRegionReview } from '../ImportedConstructionRegionReview';
 import { useGarmentImport } from './useGarmentImport';
 import { generateImage } from '../../assistant/transport';
-import { flatSketchPrompt, padSketch } from '../../../lib/startHandoff';
+import { asksForArtwork, flatSketchPrompt, padSketch } from '../../../lib/startHandoff';
 import './garment-import.css';
 
 type View = 'front' | 'back';
@@ -321,6 +321,8 @@ export function GarmentImportPanel() {
       const image = await generateImage({ prompt: flatSketchPrompt(words), kind: 'reference', transparent: false }, controller.signal);
       const blob = await padSketch(await (await fetch(image)).blob());
       flow.setImageType('trace-only');
+      // Only bring prints over when the words asked for some.
+      flow.setBring({ ...flow.bring, prints: asksForArtwork(words) });
       flow.choose(new File([blob], 'Ceriga sketch (front).png', { type: blob.type || 'image/png' }));
     } catch (cause) { if ((cause as Error).name !== 'AbortError') setSketchError((cause as Error).message || 'The sketch could not be made. Try again.'); }
     finally { setSketching(false); }
