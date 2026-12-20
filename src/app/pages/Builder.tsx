@@ -250,12 +250,31 @@ import { adoptRealViews } from '../lib/realView';
 import type { BatchHandle } from '../components/assistant/types';
 import { palettePlacementPatch } from '../components/builder/shell/MaterialsInspector';
 
-/** The front part a back part of an uploaded garment mirrors: its estimate source, same id, or same name. */
+/** The front part a back part of an uploaded garment mirrors: its estimate source, the same id or name, else the same kind of part. Same side first. */
 function importedFrontPartner(garment:NonNullable<BuilderState['importedGarment']>,backId:string){
   const back=garment.parts.find(part=>part.id===backId);if(!back||back.view!=='back')return undefined;
-  const name=(value?:string)=>(value??'').replace(/\s*\((front|back)\)\s*$/i,'').trim().toLowerCase();
-  const fronts=garment.parts.filter(part=>part.view!=='back');
-  return (fronts.find(front=>front.id===back.estimatedFromPartId)??fronts.find(front=>front.id.replace(/^front:/,'')===back.id.replace(/^back:/,''))??fronts.find(front=>Boolean(name(front.userFacingName))&&name(front.userFacingName)===name(back.userFacingName)))?.id;
+  const label=(part:{userFacingName?:string;name?:string})=>part.userFacingName||part.name||'';
+  const core=(value:string)=>value.toLowerCase().replace(/\((front|back)\)/g,'').replace(/\b(image[- ])?(left|right|front|back|centre|center)\b/g,'').replace(/\s+/g,' ').trim();
+  const side=(part:{id:string;userFacingName?:string;name?:string})=>{const text=(part.id+' '+label(part)).toLowerCase();return /\bleft\b|-l\b|-left\b/.test(text)?'l':/\bright\b|-r\b|-right\b/.test(text)?'r':''};
+  const fronts=garment.parts.filter(part=>part.view!=='back'&&part.colorable!==false);
+  const sameSide=(list:typeof fronts)=>list.find(front=>side(front)===side(back))??list[0];
+  const exact=fronts.find(front=>front.id===back.estimatedFromPartId)??fronts.find(front=>front.id.replace(/^front[:-]/,'')===back.id.replace(/^back[:-]/,''));
+  if(exact)return exact.id;
+  const byName=fronts.filter(front=>Boolean(core(label(front)))&&core(label(front))===core(label(back)));
+  if(byName.length)return sameSide(byName)?.id;
+  const byKind=fronts.filter(front=>front.semanticType===back.semanticType&&front.builderCategory===back.builderCategory&&!['zip','button','rivet','label','decoration','pocket'].includes(front.semanticType));
+  return byKind.length?sameSide(byKind)?.id:undefined;
+}
+/** A starting fabric from the garment type when the picture shows no material (a line drawing): never cotton jersey for a puffer. */
+function fabricForGarmentType(type:string):{body:string;rib?:string}|undefined{
+  const t=type.toLowerCase();
+  if(/denim|jean|trucker/.test(t))return{body:'denim-twill'};
+  if(/puffer|parka|windbreaker|anorak|shell|rain|bomber|coach|gilet|track jacket/.test(t))return{body:'nylon-taslan',rib:'rib-1x1'};
+  if(/beanie|balaclava|scarf|knit|sweater|jumper|cardigan|gloves|socks/.test(t))return{body:'rib-2x2'};
+  if(/hoodie|sweatshirt|crewneck|jogger|sweatpant/.test(t))return{body:'french-terry',rib:'rib-1x1'};
+  if(/jacket|coat|blazer|overshirt|trouser|pant|short|skirt|cargo|chino|work/.test(t))return{body:'cotton-twill'};
+  if(/polo/.test(t))return{body:'pique'};
+  return undefined;
 }
 export interface BuilderState extends CustomAssetState {
   /** An uploaded garment's back takes the front's colours. Unset means yes. */
@@ -3634,7 +3653,7 @@ function BuilderContent() {
       const artwork=prints.map(print=>designPrintArtwork(importedGarment,print,designUpload?'To confirm':DEFAULT_PRINT_METHOD)).filter(element=>element!==null);
       prints.forEach((print,index)=>{try{saveUploadToLibrary(`${type} print ${index+1}`,print.dataUrl)}catch{/* too large for the library; it is still on the garment */}});
       // A design upload fills in what the analysis could read; anything it could not stays for the user.
-      const fabricId=designUpload?designFabricId(importedGarment.manifest.material):undefined,fit=designUpload?designFit(importedGarment.manifest.fit):undefined;
+      const fabricId=designUpload?designFabricId(importedGarment.manifest.material)??fabricForGarmentType(type):undefined,fit=designUpload?designFit(importedGarment.manifest.fit):undefined;
       setState(previous=>({...previous,...(designUpload?{designMode:true}:{}),...(notes?{extraDetails:{...previous.extraDetails,referenceUploadNotes:[previous.extraDetails.referenceUploadNotes,notes].filter(Boolean).join('\n\n')}}:{}),...(designUpload&&colour?{colors:[{hex:colour.toUpperCase(),pantone:''},...previous.colors.slice(1)]}:{}),...(fit?{fit}:{}),
         ...(fabricId?{fabricAssignments:{...(previous.fabricAssignments??{assignments:{},unlinkedGroups:[]}),garmentDefault:fabricId.body,...(fabricId.rib?{categoryDefaults:{...previous.fabricAssignments?.categoryDefaults,cuffs:fabricId.rib,hem:fabricId.rib,waistband:fabricId.rib}}:{})}}:{}),
         ...(designUpload||artwork.length?{studioArtwork:[...(previous.studioArtwork??previous.prints.map(el=>({...el,side:(el.view==='back'?'back':'front') as 'front'|'back'}))).filter(el=>!designUpload||!el.id.startsWith('design-print:')||!printViews?.includes(el.side??'front')),...artwork]}:{})}));
