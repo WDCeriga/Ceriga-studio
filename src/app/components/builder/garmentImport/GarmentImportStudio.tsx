@@ -22,6 +22,8 @@ export type ImportMode = 'garment' | 'design';
 /** dpi is at the print's estimated size on the garment; rebuilt means it was redrawn from its flat colours at print size. */
 export type FoundPrint = ExtractedPrint & { view: View; keep: boolean; dpi?: number; widthCm?: number; rebuilt?: boolean };
 /** colour is the main fabric colour read from the upload's front. */
+/** A picture handed over from another page (Mockup to Real view) to become this upload's front image. */
+export const IMPORT_HANDOFF_KEY = 'ceriga.import.handoff';
 export type AcceptedImport = { prints: FoundPrint[]; colour?: string; printViews?: View[]; notes?: string };
 /** What the customer chose to carry over from the upload. The shape and parts always come over. */
 export type BringOver = { colours: boolean; prints: boolean };
@@ -115,6 +117,24 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   });
   const [notes, setNotes] = useState('');
   const [bring, setBring] = useState<BringOver>({ colours: true, prints: true });
+  useEffect(() => {
+    if (!enabled) return;
+    const raw = sessionStorage.getItem(IMPORT_HANDOFF_KEY); if (!raw) return;
+    sessionStorage.removeItem(IMPORT_HANDOFF_KEY);
+    let live = true;
+    try {
+      const handoff = JSON.parse(raw) as { src?: string; name?: string; notes?: string };
+      if (typeof handoff.src !== 'string' || !/^(data:image\/|https:\/\/|blob:)/.test(handoff.src)) return;
+      if (handoff.notes) setNotes(handoff.notes.slice(0, 600));
+      void fetch(handoff.src).then(response => response.blob()).then(blob => {
+        if (!live) return;
+        const type = /^image\/(png|jpeg|webp)$/.test(blob.type) ? blob.type : 'image/jpeg';
+        keepPending('front', new File([blob], handoff.name || 'Real view.jpg', { type }));
+      }).catch(() => { if (live) setReferenceError('The photo could not be opened here. Download it and upload it below.'); });
+    } catch { /* not a handoff we made */ }
+    return () => { live = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled]);
   const bringRef = useRef(bring); bringRef.current = bring;
   const [prints, setPrints] = useState<FoundPrint[]>([]);
   const [findingPrints, setFindingPrints] = useState(0);
