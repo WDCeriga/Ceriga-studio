@@ -3,9 +3,9 @@
  * Files stay in memory in this tab (a single-page navigation), so nothing is uploaded or put in a URL on the way.
  */
 export type StartKind = 'design' | 'techpack';
-let pending: { kind: StartKind; files: File[]; notes?: string } | null = null;
+let pending: { kind: StartKind; files: File[]; notes?: string; garment?: string } | null = null;
 
-export function handOffStart(kind: StartKind, files: File[], notes?: string) { pending = { kind, files, notes: notes?.trim() || undefined }; }
+export function handOffStart(kind: StartKind, files: File[], notes?: string, garment?: string) { pending = { kind, files, notes: notes?.trim() || undefined, garment }; }
 /** Returns the hand-off once, to the flow it was meant for. */
 export function takeStart(kind: StartKind) { if (pending?.kind !== kind) return null; const taken = pending; pending = null; return taken; }
 
@@ -33,4 +33,15 @@ export function baseForDescription(text: string): { id: string; name: string } |
 
 /** What the Builder's Ceriga AI is asked when a garment starts from a description. */
 export const describePrompt = (text: string) =>
-  `Set this garment up from my description: fit, colours, fabric, construction and details. Change only what the description asks for, then tell me in a short list what you set and anything you couldn't do. My description: ${text}`;
+  `Set this garment up from my description: fit, colours, fabric, construction and details. Change only what the description asks for. If it asks for a print, pattern or graphic and doesn't say where it goes or how it should look, ask me first with choices before making it. Then tell me in a short list what you set and anything you couldn't do. My description: ${text}`;
+
+/** Garments people ask for that the Builder doesn't make yet. They still get a tech pack, from the description. */
+const OTHER_GARMENTS: [RegExp, string][] = [
+  [/beanies?|toques?/, 'Beanie'], [/bucket hats?/, 'Bucket hat'], [/\bcaps?\b|snapbacks?|trucker/, 'Cap'], [/\bhats?\b/, 'Hat'],
+  [/puffers?|parkas?|\bcoats?\b/, 'Coat'], [/jackets?|bombers?|windbreakers?|anoraks?|track ?tops?/, 'Jacket'], [/gilets?|body ?warmers?/, 'Gilet'],
+  [/\bshorts\b/, 'Shorts'], [/jeans|denim pants/, 'Jeans'], [/cargo/, 'Cargo trousers'], [/leggings/, 'Leggings'], [/skirts?/, 'Skirt'], [/dress(es)?\b/, 'Dress'],
+  [/polo/, 'Polo shirt'], [/overshirts?|button[- ]?(up|down)|\bshirts?\b/, 'Shirt'], [/blazers?/, 'Blazer'], [/socks?/, 'Socks'], [/scarf|scarves/, 'Scarf'],
+  [/gloves?|mittens?/, 'Gloves'], [/tote|\bbags?\b|backpacks?/, 'Bag'], [/swim|bikini/, 'Swimwear'], [/\bbras?\b|underwear|boxers|briefs/, 'Underwear'],
+];
+/** A garment the description names that isn't one of the Builder bases, e.g. "Beanie". */
+export function otherGarmentFor(text: string) { const t = text.toLowerCase(); return OTHER_GARMENTS.find(([pattern]) => pattern.test(t))?.[1] ?? null; }

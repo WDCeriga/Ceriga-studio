@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ArrowRight, Paperclip } from 'lucide-react';
-import { baseForDescription, handOffDescription, handOffStart, startKindFor } from '../lib/startHandoff';
+import { baseForDescription, handOffDescription, handOffStart, otherGarmentFor, startKindFor } from '../lib/startHandoff';
 import presetHoodie from '../assets/home/hoodie-green.webp';
 import presetTee from '../assets/home/tee-white.webp';
 import presetJogger from '../assets/home/jogger-sand.webp';
@@ -101,45 +101,58 @@ const projectName = (text: string) => { const words = text.trim().replace(/\s+/g
  * a PDF or several files to the tech pack check, and a written description opens that garment in the
  * Builder with Ceriga AI setting it up. Nothing is sent anywhere until the flow it opens says so.
  */
-function StartBox({ onDone }: { onDone: () => void }) {
+export function StartBox({ onDone, variant = 'menu' }: { onDone?: () => void; variant?: 'menu' | 'page' }) {
   const navigate = useNavigate();
   const [text, setText] = useState('');
   const [over, setOver] = useState(false);
-  const [ask, setAsk] = useState(false);
+  // After an unclear description: 'which' = name the garment, or the Builder doesn't make it yet (e.g. 'Beanie').
+  const [ask, setAsk] = useState<null | { other: string | null }>(null);
   const files = (list: File[]) => {
     if (!list.length) return;
     const kind = startKindFor(list);
     handOffStart(kind, list, text);
-    onDone();
+    onDone?.();
     navigate(kind === 'design' ? `/studio/design-tech-pack?name=${encodeURIComponent(list[0].name.replace(/\.[^.]+$/, '') || 'Untitled design')}` : '/studio/tech-pack');
   };
   const open = (base: string) => {
     handOffDescription(text);
-    onDone();
+    onDone?.();
     navigate(`/builder/${base}?builder=redesign&name=${encodeURIComponent(projectName(text) || 'Untitled garment')}`);
   };
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     if (!text.trim()) return;
     const base = baseForDescription(text);
-    if (base) open(base.id); else setAsk(true);
+    if (base) open(base.id); else setAsk({ other: otherGarmentFor(text) });
+  };
+  // Not a Builder garment: a tech pack from the description, which Ceriga quotes like any other.
+  const techPack = (garment: string | null) => {
+    handOffStart('design', [], text, garment ?? undefined);
+    onDone?.();
+    navigate(`/studio/design-tech-pack?name=${encodeURIComponent(projectName(text) || garment || 'Untitled design')}`);
   };
   const drop = (event: DragEvent) => { event.preventDefault(); setOver(false); files([...event.dataTransfer.files]); };
-  return <form className="cx-start" data-over={over || undefined} onSubmit={submit}
+  return <form className="cx-start" data-variant={variant} data-over={over || undefined} onSubmit={submit}
     onDragOver={event => { if ([...event.dataTransfer.types].includes('Files')) { event.preventDefault(); setOver(true); } }}
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(false); }} onDrop={drop}>
     <textarea className="cx-desk-only" value={text} rows={2} maxLength={600} aria-label="Describe a garment"
       placeholder="Describe a garment, or drop a design or tech pack"
-      onChange={event => { setText(event.target.value); setAsk(false); }}
+      onChange={event => { setText(event.target.value); setAsk(null); }}
       onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); } }} />
     <div className="cx-start-row">
       <label className="cx-start-file"><Paperclip size={13} aria-hidden="true" />Upload<input type="file" multiple accept={START_ACCEPT} aria-label="Upload a design or tech pack" onChange={event => { const list = [...(event.target.files ?? [])]; event.target.value = ''; files(list); }} /></label>
       <span className="cx-start-hint">{over ? 'Drop to start' : 'Design, PDF or a few words'}</span>
       <button type="submit" className="cx-start-go cx-desk-only" disabled={!text.trim()} aria-label="Start from description"><ArrowRight size={14} aria-hidden="true" /></button>
     </div>
-    {ask && <div className="cx-start-ask" role="group" aria-label="Choose a garment">
-      <span>Which garment is it?</span>
-      {BASES.map(base => <button key={base.id} type="button" onClick={() => open(base.id)}>{base.name}</button>)}
+    {ask && <div className="cx-start-ask" role="group" aria-label={ask.other ? 'Start a tech pack' : 'Choose a garment'}>
+      {ask.other ? <>
+        <span>There's no {ask.other.toLowerCase()} base in the Builder yet. Ceriga can still make it: start a tech pack from your words and we'll quote it.</span>
+        <button type="button" className="cx-start-primary" onClick={() => techPack(ask.other)}>Start a tech pack <ArrowRight size={13} aria-hidden="true" /></button>
+      </> : <>
+        <span>Which garment is it?</span>
+        {BASES.map(base => <button key={base.id} type="button" onClick={() => open(base.id)}>{base.name}</button>)}
+        <button type="button" className="cx-start-other" onClick={() => techPack(null)}>Something else</button>
+      </>}
     </div>}
   </form>;
 }

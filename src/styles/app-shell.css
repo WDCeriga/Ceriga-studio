@@ -711,3 +711,15 @@ input[type='search']::-webkit-search-decoration { -webkit-appearance: none; }
 .cx-start-ask button { height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: #fff; box-shadow: 0 0 0 1px var(--cx-line); font: var(--cx-t-meta); color: var(--cx-ink); cursor: pointer; }
 .cx-start-ask button:hover { box-shadow: 0 0 0 1px var(--cx-ink); }
 @media (max-width: 767.98px) { .cx-start { padding: 8px 10px; } .cx-start-row { margin-top: 0; } }
+
+.cx-start-ask .cx-start-primary { display: inline-flex; align-items: center; gap: 6px; background: var(--cx-ink); color: #fff; box-shadow: none; }
+.cx-start-ask .cx-start-primary:hover { box-shadow: none; opacity: .9; }
+.cx-start-ask .cx-start-other { background: transparent; box-shadow: none; color: var(--cx-muted); }
+.cx-start-ask .cx-start-other:hover { box-shadow: none; color: var(--cx-ink); }
+.cx-start-ask span { line-height: 1.45; }
+/* The same box on the Create page: roomier, and white on the page's own ground. */
+.cx-start[data-variant='page'] { max-width: 720px; margin: 20px 0 4px; padding: 14px 14px 10px 16px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.07), 0 1px 2px -1px rgba(0,0,0,.06), 0 2px 4px rgba(0,0,0,.04); }
+.cx-start[data-variant='page']:focus-within { box-shadow: 0 0 0 1px rgba(0,0,0,.14), 0 1px 2px -1px rgba(0,0,0,.08), 0 4px 10px rgba(0,0,0,.05); }
+.cx-start[data-variant='page'][data-over] { box-shadow: inset 0 0 0 1.5px var(--cx-ink); }
+.cx-start[data-variant='page'] textarea { min-height: 46px; font-size: 14px; }
+.cx-start[data-variant='page'] .cx-start-go { width: 32px; height: 32px; border-radius: 9px; }
