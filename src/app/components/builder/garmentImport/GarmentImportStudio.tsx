@@ -13,6 +13,7 @@ import { constructionRegionsForView, reviewConstructionRegions } from '../../../
 import { importedColourPanels } from '../../../data/importedGarmentColourPanels';
 import { ImportedConstructionRegionReview } from '../ImportedConstructionRegionReview';
 import { useGarmentImport } from './useGarmentImport';
+import { generateImage } from '../../assistant/transport';
 import './garment-import.css';
 
 type View = 'front' | 'back';
@@ -124,8 +125,9 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     let live = true;
     try {
       const handoff = JSON.parse(raw) as { src?: string; name?: string; notes?: string };
-      if (typeof handoff.src !== 'string' || !/^(data:image\/|https:\/\/|blob:)/.test(handoff.src)) return;
       if (handoff.notes) setNotes(handoff.notes.slice(0, 600));
+      // Words only (from New project): the panel then offers to draw it.
+      if (typeof handoff.src !== 'string' || !/^(data:image\/|https:\/\/|blob:)/.test(handoff.src)) return;
       void fetch(handoff.src).then(response => response.blob()).then(blob => {
         if (!live) return;
         const type = /^image\/(png|jpeg|webp)$/.test(blob.type) ? blob.type : 'image/jpeg';
@@ -304,6 +306,24 @@ export function GarmentImportPanel() {
   const steps = ['Upload', 'Read', 'Check'];
   const design = flow.mode === 'design';
   const current = flow.stage === 'upload' ? 0 : flow.stage === 'reading' ? 1 : 2;
+  // No picture yet, only words ("a black ribbed beanie with a woven patch"): Ceriga AI sketches a flat front first,
+  // then it is read like any drawing. One AI image, priced before it runs.
+  const [sketching, setSketching] = useState(false), [sketchError, setSketchError] = useState('');
+  const sketchAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => sketchAbort.current?.abort(), []);
+  const words = flow.notes.trim(), canSketch = !flow.pending.front && words.length >= 3;
+  const sketch = async () => {
+    if (!canSketch || sketching) return;
+    setSketching(true); setSketchError('');
+    const controller = new AbortController(); sketchAbort.current = controller;
+    try {
+      const image = await generateImage({ prompt: `Flat technical fashion sketch (CAD flat) of the front view of this garment: ${words.slice(0, 600)}. One garment only, centred, straight-on, laid flat, clean black outlines with visible seams and trims, flat fills in the described colours, prints drawn where described, plain white background, no model, no text, no shadows.`, kind: 'reference', transparent: false }, controller.signal);
+      const blob = await (await fetch(image)).blob();
+      flow.setImageType('trace-only');
+      flow.choose(new File([blob], 'Ceriga sketch (front).png', { type: blob.type || 'image/png' }));
+    } catch (cause) { if ((cause as Error).name !== 'AbortError') setSketchError((cause as Error).message || 'The sketch could not be made. Try again.'); }
+    finally { setSketching(false); }
+  };
   return <nav className="section-pages gi-panel" aria-label={design ? 'Design to tech pack' : 'Import garment'}>
     <header className="section-pages-heading"><span>{design ? 'Design to tech pack' : 'Import garment'}</span><h2>{flow.stage === 'upload' ? 'Upload' : flow.stage === 'reading' ? 'Reading…' : 'Check it'}</h2></header>
     <ol className="gi-steps" aria-label="Import steps">{steps.map((step, index) =>
@@ -326,15 +346,18 @@ export function GarmentImportPanel() {
       </div>
       <label className="gi-notes"><span>Describe it<small>Optional</small></span>
         <textarea rows={4} maxLength={600} value={flow.notes} onChange={event => flow.setNotes(event.target.value)}
-          placeholder="What the picture doesn’t show: fabric, stripes, trims, where prints go"/></label>
+          placeholder={flow.pending.front ? "What the picture doesn’t show: fabric, stripes, trims, where prints go" : "No picture? Describe the garment, e.g. black ribbed beanie, fold-over cuff, small woven patch"}/></label>
       {design && <fieldset className="gi-bring"><legend>Bring over</legend>
         <div className="gi-bring-row" data-locked=""><span>Shape and parts</span><small>Always</small></div>
         {([['colours', 'Colours'], ['prints', 'Prints and graphics']] as const).map(([key, label]) =>
           <button key={key} type="button" role="switch" aria-checked={flow.bring[key]} className="gi-bring-row" onClick={() => flow.setBring({ ...flow.bring, [key]: !flow.bring[key] })}>
             <span>{label}</span><i aria-hidden="true"/></button>)}
       </fieldset>}
-      <p className="gi-tip"><Sparkles size={13} aria-hidden="true"/>{flow.notes.trim() ? 'Your notes go into the tech pack as reference notes.' : design ? 'Flat, front-on images read best.' : 'Flat, front-on images work best.'}</p>
-      <footer className="gi-footer"><button type="button" className="gi-primary" disabled={!flow.pending.front} onClick={flow.start}>{design ? 'Read my design' : 'Read the garment'}<ArrowRight size={16} aria-hidden="true"/></button></footer>
+      <p className="gi-tip"><Sparkles size={13} aria-hidden="true"/>{canSketch ? 'No picture? Ceriga AI can draw it from your words first, then read it like any drawing.' : flow.notes.trim() ? 'Your notes go into the tech pack as reference notes.' : design ? 'Flat, front-on images read best.' : 'Flat, front-on images work best.'}</p>
+      {sketchError && <p className="gi-tip" role="alert">{sketchError}</p>}
+      <footer className="gi-footer">{canSketch
+        ? <button type="button" className="gi-primary" disabled={sketching} onClick={() => void sketch()}>{sketching ? 'Drawing…' : 'Draw it from my words'}<PenLine size={16} aria-hidden="true"/></button>
+        : <button type="button" className="gi-primary" disabled={!flow.pending.front} onClick={flow.start}>{design ? 'Read my design' : 'Read the garment'}<ArrowRight size={16} aria-hidden="true"/></button>}</footer>
     </>}
     {flow.stage === 'reading' && <>
       <p className="gi-tip">{flow.progress || 'Reading the image'}</p>

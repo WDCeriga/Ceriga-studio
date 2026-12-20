@@ -45,3 +45,6 @@ const OTHER_GARMENTS: [RegExp, string][] = [
 ];
 /** A garment the description names that isn't one of the Builder bases, e.g. "Beanie". */
 export function otherGarmentFor(text: string) { const t = text.toLowerCase(); return OTHER_GARMENTS.find(([pattern]) => pattern.test(t))?.[1] ?? null; }
+
+/** Words only, for the garment importer: it opens with the description filled in and offers to draw it. Same key the importer reads. */
+export function handOffImportWords(text: string) { try { sessionStorage.setItem('ceriga.import.handoff', JSON.stringify({ notes: text.trim().slice(0, 600) })); } catch { /* storage off: the importer still opens */ } }

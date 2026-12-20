@@ -76,3 +76,4 @@
 .ceriga-builder-shell .builder-inspector .cx-swatch__use{border:0;background:#1f1f1d;color:#fff}
 .ceriga-builder-shell .builder-inspector .cx-swatch__use:disabled{opacity:.5}
 @media (prefers-reduced-motion:reduce){.cx-swatch__switch>span,.cx-swatch__switch>span::after{transition:none}}
+.cx-maker p.cx-maker__hint{font-size:11.5px;line-height:1.4}

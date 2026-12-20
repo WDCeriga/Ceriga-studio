@@ -70,6 +70,7 @@ export function PatternMaker({ color, selected, onChange, onPlace, uploads, laye
         setCropping(null);
       }} />}
       {cropping === null && <>
+      <p className="cx-maker__hint">Want only part of a motif to repeat? Press the crop button on it.</p>
       <div className="cx-maker__preview" role="img" aria-label="Live repeat preview"><PatternGraphic element={preview} /></div>
       <CustomRepeatControls element={preview} onChange={patch => setDraft(current => ({ ...current, ...patch }))} />
       <StudioRange label="Repeats" min={1} max={16} unit="" value={draft.patternCount ?? 4} onChange={patternCount => setDraft(current => ({ ...current, patternCount }))} />

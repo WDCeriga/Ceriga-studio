@@ -182,7 +182,7 @@ export function MockupRealView() {
                   {phase.kind === 'ready' && <>
                     <span className="mrv-file">{side === 'front' ? 'Front' : 'Back'}</span>
                     <button type="button" className="mrv-chip" onClick={download}><Download size={13} aria-hidden="true" />Download</button>
-                    <button type="button" className="mrv-chip" onClick={() => void make(true, made)}><RefreshCw size={13} aria-hidden="true" />New photo</button>
+                    <button type="button" className="mrv-chip" onClick={() => void make(true, made)}><RefreshCw size={13} aria-hidden="true" />Try again</button>
                     <button type="button" className="mrv-chip" onClick={editable}><PenLine size={13} aria-hidden="true" />Make it editable</button>
                   </>}
                 </header>
@@ -211,7 +211,7 @@ export function MockupRealView() {
                 onKeyDown={event => { if (event.key === 'Enter' && source && phase.kind !== 'working') void make(false, phase.kind === 'ready' ? made : {}); }}
                 placeholder="Notes (optional): fabric, wash, anything the mockup doesn’t show" aria-label="Notes" />
               <button type="button" className="mrv-make" disabled={!source || phase.kind === 'working'} onClick={() => void make(false, phase.kind === 'ready' ? made : {})}>
-                <WoolMark size={14} busy={phase.kind === 'working'} />{phase.kind === 'working' ? 'Making…' : phase.kind === 'ready' ? 'Make again' : 'Make Real view'}
+                <WoolMark size={14} busy={phase.kind === 'working'} />{phase.kind === 'working' ? 'Making…' : phase.kind === 'ready' ? 'Update photo' : 'Make Real view'}
               </button>
             </div>
           </div>

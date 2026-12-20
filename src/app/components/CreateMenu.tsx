@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ArrowRight, Paperclip } from 'lucide-react';
-import { baseForDescription, handOffDescription, handOffStart, otherGarmentFor, startKindFor } from '../lib/startHandoff';
+import { baseForDescription, handOffDescription, handOffImportWords, handOffStart, otherGarmentFor, startKindFor } from '../lib/startHandoff';
 import presetHoodie from '../assets/home/hoodie-green.webp';
 import presetTee from '../assets/home/tee-white.webp';
 import presetJogger from '../assets/home/jogger-sand.webp';
@@ -125,7 +125,13 @@ export function StartBox({ onDone, variant = 'menu' }: { onDone?: () => void; va
     const base = baseForDescription(text);
     if (base) open(base.id); else setAsk({ other: otherGarmentFor(text) });
   };
-  // Not a Builder garment: a tech pack from the description, which Ceriga quotes like any other.
+  // Not a Builder garment: Ceriga AI draws it from the words on the next page and reads it into an editable garment.
+  const draw = () => {
+    handOffImportWords(text);
+    onDone?.();
+    navigate(`/builder/sh-001?import=design&workflow=editable&builder=redesign&name=${encodeURIComponent(projectName(text) || 'Untitled garment')}`);
+  };
+  // Or skip the drawing: a tech pack from the description, which Ceriga quotes like any other.
   const techPack = (garment: string | null) => {
     handOffStart('design', [], text, garment ?? undefined);
     onDone?.();
@@ -146,12 +152,13 @@ export function StartBox({ onDone, variant = 'menu' }: { onDone?: () => void; va
     </div>
     {ask && <div className="cx-start-ask" role="group" aria-label={ask.other ? 'Start a tech pack' : 'Choose a garment'}>
       {ask.other ? <>
-        <span>There's no {ask.other.toLowerCase()} base in the Builder yet. Ceriga can still make it: start a tech pack from your words and we'll quote it.</span>
-        <button type="button" className="cx-start-primary" onClick={() => techPack(ask.other)}>Start a tech pack <ArrowRight size={13} aria-hidden="true" /></button>
+        <span>There's no {ask.other.toLowerCase()} base in the Builder yet. Ceriga AI can draw one from your words and make it editable.</span>
+        <button type="button" className="cx-start-primary" onClick={draw}>Draw and edit it <ArrowRight size={13} aria-hidden="true" /></button>
+        <button type="button" className="cx-start-other" onClick={() => techPack(ask.other)}>Just a tech pack</button>
       </> : <>
         <span>Which garment is it?</span>
         {BASES.map(base => <button key={base.id} type="button" onClick={() => open(base.id)}>{base.name}</button>)}
-        <button type="button" className="cx-start-other" onClick={() => techPack(null)}>Something else</button>
+        <button type="button" className="cx-start-other" onClick={draw}>Something else</button>
       </>}
     </div>}
   </form>;
