@@ -5,7 +5,7 @@ import { getCapabilityCatalog, linkLegacyMethodConstraints } from './manufacture
 import { garmentMoqOverridesForProfile } from './manufacturerGarmentMoqs';
 
 export type CustomisationSettings = SavedLeadTimes & Pick<CompleteManufacturerProfile, 'capabilitiesMap' | 'customCapabilities' | 'capabilityCatalog' | 'customMethodMoqs' | 'customisationUpdatedAt'>
-  & Partial<Pick<CompleteManufacturerProfile, 'acceptingNewOrders' | 'maxSingleOrderQuantity' | 'generalMoq' | 'garmentMoqOverrides' | 'confirmedGarmentMoqOverrides' | 'currentAvailableMonthlyCapacity' | 'shippingDestinations' | 'garmentDetails'>> & {factoryProfile?:Partial<CompleteManufacturerProfile>};
+  & Partial<Pick<CompleteManufacturerProfile, 'acceptingNewOrders' | 'maxSingleOrderQuantity' | 'generalMoq' | 'garmentMoqOverrides' | 'confirmedGarmentMoqOverrides' | 'currentAvailableMonthlyCapacity' | 'shippingDestinations' | 'garmentDetails' | 'capabilityAnswers'>> & {factoryProfile?:Partial<CompleteManufacturerProfile>};
 
 export function toCustomisationSettings(profile: CustomisationSettings): CustomisationSettings {
   return {
@@ -15,6 +15,7 @@ export function toCustomisationSettings(profile: CustomisationSettings): Customi
     ...(profile.garmentDetails !== undefined ? {garmentDetails:profile.garmentDetails} : {}),
     ...(profile.acceptingNewOrders!==undefined?{acceptingNewOrders:profile.acceptingNewOrders}:{}),
     ...(profile.maxSingleOrderQuantity!==undefined?{maxSingleOrderQuantity:profile.maxSingleOrderQuantity}:{}),
+    ...(profile.capabilityAnswers !== undefined ? {capabilityAnswers:profile.capabilityAnswers} : {}),
     capabilitiesMap: profile.capabilitiesMap,
     customCapabilities: profile.customCapabilities,
     capabilityCatalog: getCapabilityCatalog(profile),

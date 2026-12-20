@@ -22,7 +22,7 @@ try{
  await assert.rejects(db.query('select * from public.pending_factory_verifications()'),/Superadmin access required/);
  await assert.rejects(db.query('select public.factory_onboarding_checklist($1)',[factory]),/Superadmin access required/);
  await asAccount(db,admin,'owner@ceriga.io');
- const checklist = async id => (await db.query('select public.factory_onboarding_checklist($1) as checklist',[id])).rows[0].checklist;
+ const checklist = async id => { const all=(await db.query('select public.factory_onboarding_checklist($1) as checklist',[id])).rows[0].checklist; return all&&{setup_complete:all.setup_complete,completed_steps:all.completed_steps,onboarding_step:all.onboarding_step,verification_status:all.verification_status}; };
  assert.equal(await checklist('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),null);
  assert.deepEqual(await checklist(other),{setup_complete:false,completed_steps:null,onboarding_step:null,verification_status:'not_submitted'});
  assert.deepEqual(await checklist(factory),{setup_complete:true,completed_steps:null,onboarding_step:null,verification_status:'pending_review'});

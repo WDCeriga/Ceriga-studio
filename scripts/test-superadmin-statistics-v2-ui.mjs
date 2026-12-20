@@ -14,7 +14,8 @@ const base = { 'react/jsx-runtime': JsxRuntime, react: { ...React, useState: i =
 const resolver = extra => n => n.endsWith('.css') ? {} : n in extra ? extra[n] : base[n];
 const oldView = await load('src/app/components/dashboard/SuperAdminStatisticsView.tsx', resolver({}));
 const lib = await load('src/app/lib/statisticsV2.ts', resolver({}));
-const v2 = await load('src/app/components/dashboard/SuperAdminStatisticsV2.tsx', resolver({ './SuperAdminStatisticsView': oldView, '../../lib/statisticsV2': lib }));
+const parts = await load('src/app/components/dashboard/statisticsParts.tsx', resolver({ '../../lib/statisticsV2': lib }));
+const v2 = await load('src/app/components/dashboard/SuperAdminStatisticsV2.tsx', resolver({ './SuperAdminStatisticsView': oldView, './statisticsParts': parts, '../../lib/statisticsV2': lib }));
 
 const props = { report, sessions, days: 30, loading: false, error: '', onTab: () => {}, onDays: () => {}, onRefresh: () => {} };
 const render = p => renderToStaticMarkup(React.createElement(v2.SuperAdminStatisticsV2, { ...props, ...p }));

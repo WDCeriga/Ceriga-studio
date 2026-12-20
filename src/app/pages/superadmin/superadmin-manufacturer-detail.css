@@ -75,3 +75,4 @@
 .md-verification{margin-bottom:16px}
 @media(max-width:1000px){.md-grid,.md-grid-wide{grid-template-columns:1fr}.md-half{max-width:none}}
 @media(max-width:640px){.md-pipeline a{grid-template-columns:1fr;gap:3px}.md-money{text-align:left}.md-plans button{grid-template-columns:1fr}.md-card-foot{flex-direction:column;align-items:flex-start}.md-refined .sa-page-actions{width:100%}}
+.md-onboarding-levels{list-style:none!important;padding:0!important;display:grid;gap:6px}.md-onboarding-levels small{margin-top:1px}

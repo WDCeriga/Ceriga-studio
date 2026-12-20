@@ -1,440 +1,129 @@
-import { ManufacturerLoading } from '../../components/manufacturer/ManufacturerLoading';
-import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
-import '../../components/dashboard/manufacturer-dashboard.css';
-import './onboarding/manufacturer-onboarding.css';
-import './onboarding/onboarding-setup.css';
-import {workerRpc as productionRpc} from '../../lib/platformWorkers';
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router';
-import { toast } from 'sonner';
-
-import {
-  loadCompleteManufacturerProfile,
-  saveCompleteManufacturerProfile,
-  getProfileStorageKey,
-} from '../../data/manufacturerOnboardingStore';
-import type { CompleteManufacturerProfile } from '../../data/manufacturerOnboardingTypes';
-
-import { garmentReviewError, isGarmentConfirmed } from '../../data/manufacturerGarmentDefaults';
+import { Check, HelpCircle } from 'lucide-react';
+import { ManufacturerLoading } from '../../components/manufacturer/ManufacturerLoading';
+import { useFactoryAccess } from '../../contexts/FactoryAccessContext';
+import { factorySetup, legacyMilestones, levelReady, needsCheck, screenFromParams, SETUP_GROUPS, STEP_ORDER, stepDone, stepErrors, nextStep, type ScreenId, type StepId } from '../../data/factorySetup';
 import { completeOnboardingInDb } from '../../data/manufacturerOnboarding';
-import { isSupabaseConfigured } from '../../lib/supabaseClient';
-import { loadCustomisationSettingsFromDb, saveCustomisationSettingsToDb } from '../../data/manufacturerCustomisationDb';
-import { loadManufacturerPricingFromDb, saveManufacturerPricingToDb } from '../../data/manufacturerPricing';
-import { normalizePricing, pricingValidationError } from '../../data/manufacturerPricingModel';
+import { featureAction } from '../../lib/manufacturerFeatures';
+import { useProfileSync } from '../../lib/factorySetupSync';
+import { getSupabase, isSupabaseConfigured } from '../../lib/supabaseClient';
+import { CapacityScreen, DecorationScreen, FactoryScreen, GarmentsScreen, MakeScreen, ShippingScreen } from './setup/LevelOneScreens';
+import { CalendarScreen, HowScreen, LabelsScreen, QualityScreen } from './setup/LevelTwoScreens';
+import { ProofScreen, TeamScreen, WorkScreen } from './setup/ProofScreens';
+import { factsOf, ImportScreen, RequestForm, RequestList, StartScreen } from './setup/StartScreens';
+import { Card, SetupContext, useText, type SetupContextValue, type SetupMatches, type SetupState } from './setup/parts';
+import './setup/factory-setup.css';
 
-import { OnboardingEvidence } from './onboarding/OnboardingEvidence';
-import { OnboardingNavigation, OnboardingSetupSections, SetupRow } from './onboarding/OnboardingSetupSections';
-import { onboardingSetup, legacyOnboardingStep, legacySectionStarts, simpleOnboardingSteps, simpleOnboardingSection, simpleOnboardingIndex, simpleCompletedMilestones } from '../../data/manufacturerOnboardingSetup';
-import { StepReviewComplete } from './onboarding/StepReviewComplete';
-
-function withConfiguredShippingMethods(profile: CompleteManufacturerProfile): CompleteManufacturerProfile {
-  const shippingMethods = (profile.shippingMethods ?? []).filter(method => {
-    const provider = profile.shippingProvidersByMethod?.[method] ?? profile.shippingProvider;
-    const days = profile.shippingTransitDaysByMethod?.[method];
-    return !!provider?.trim() || (typeof days === 'number' && Number.isInteger(days) && days >= 0);
-  });
-  return { ...profile, shippingMethods };
-}
+const SCREENS: Record<ScreenId, () => React.JSX.Element> = {
+  start: StartScreen, import: ImportScreen, factory: FactoryScreen, make: MakeScreen, garments: GarmentsScreen, decoration: DecorationScreen, capacity: CapacityScreen, shipping: ShippingScreen,
+  how: HowScreen, labels: LabelsScreen, calendar: CalendarScreen, quality: QualityScreen, proof: ProofScreen, work: WorkScreen, team: TeamScreen,
+};
+const text = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
 
 export function ManufacturerOnboarding() {
-  const { t } = useCerigaTranslation();
+  const { say, l } = useText(), navigate = useNavigate(), [params, setParams] = useSearchParams(), { access } = useFactoryAccess();
+  const can = useCallback((permission: string) => !isSupabaseConfigured || !access?.factoryId || access.permissions.includes(permission), [access]);
+  const [state, setState] = useState<SetupState | null>(null), [matches, setMatches] = useState<SetupMatches | null>(null), [errors, setErrors] = useState<Record<string, string>>({}), [problem, setProblem] = useState(''), [busy, setBusy] = useState(false), [help, setHelp] = useState(false), [slot, setSlot] = useState<HTMLElement | null>(null);
+  const alive = useRef(true), lock = useRef(false), beforeNext = useRef<(() => Promise<void>) | null>(null);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  const navigate = useNavigate();
-  const submitLock=useRef(false);
-  const [timelineReady,setTimelineReady]=useState(false);
-  useEffect(()=>{if(isSupabaseConfigured)void productionRpc('production_template').then(v=>setTimelineReady(v.saved)).catch(()=>setTimelineReady(false));},[]);
-  const [searchParams, setSearchParams] = useSearchParams();
-
-  // Load persisted state or bootstrap
-  const [profile, setProfile] = useState<CompleteManufacturerProfile>(() =>
-    withConfiguredShippingMethods(loadCompleteManufacturerProfile()),
-  );
-  const profileRef = useRef(profile);
-
-  const initialStepParam = searchParams.has('section') ? Number(searchParams.get('section')) : searchParams.has('step') ? legacySectionStarts[Math.max(0, Math.min(6, Number(searchParams.get('step')) || 0))] : NaN;
-  const [step, setStep] = useState<number>(
-    !Number.isNaN(initialStepParam) && initialStepParam >= 0 && initialStepParam < 12
-      ? simpleOnboardingSection(initialStepParam)
-      : simpleOnboardingSection(onboardingSetup(profile).section),
-  );
-
-  const [completedSteps, setCompletedSteps] = useState<number[]>(
-    profile.completedSteps?.length ? profile.completedSteps : [0],
-  );
-
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'saving' | 'error'>('idle');
-  const [submitting, setSubmitting] = useState(false);
-  const [completionError,setCompletionError]=useState('');
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const saveSequence = useRef(0);
-  const pendingSnapshot = useRef<{ profile: CompleteManufacturerProfile; owner: string } | null>(null);
-  // A failed cloud read must not hide the local onboarding draft or permit a
-  // blind overwrite of settings that have not been loaded successfully.
-  const syncReady = useRef({ methods: !isSupabaseConfigured, pricing: !isSupabaseConfigured });
-  const [customisationLoadError, setCustomisationLoadError] = useState('');
-  const [syncRetry, setSyncRetry] = useState(0);
-  const [profileReady,setProfileReady]=useState(!isSupabaseConfigured);
-
-  useEffect(() => () => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    const pending = pendingSnapshot.current;
-    if (pending && pending.owner === getProfileStorageKey()) {
-      saveCompleteManufacturerProfile(pending.profile);
-      void Promise.allSettled([
-        ...(syncReady.current.methods ? [saveCustomisationSettingsToDb(pending.profile)] : []),
-        ...(syncReady.current.pricing ? [saveManufacturerPricingToDb(pending.profile.pricing)] : []),
-      ]);
-    }
-  }, []);
-
-  useEffect(() => {
+  const loadMatches = useCallback(async () => {
     if (!isSupabaseConfigured) return;
-    let cancelled = false;
-    setCustomisationLoadError('');
-    const owner = getProfileStorageKey();
-    void Promise.allSettled([loadCustomisationSettingsFromDb(), loadManufacturerPricingFromDb()]).then(async ([methodsResult, pricingResult]) => {
-      if (cancelled || owner !== getProfileStorageKey()) return;
-      syncReady.current = { methods: methodsResult.status === 'fulfilled', pricing: pricingResult.status === 'fulfilled' };
-      const remote = methodsResult.status === 'fulfilled' ? methodsResult.value : null;
-      const remotePricing = pricingResult.status === 'fulfilled' ? pricingResult.value : null;
-      const {factoryProfile:remoteProfile,...remoteSettings}=remote??{};
-      const local = profileRef.current;
-      const profileBase=remoteProfile&&(!local.updatedAt||String(remoteProfile.updatedAt||'')>local.updatedAt)?{...local,...remoteProfile}:local;
-      let merged = remote && (!local.customisationUpdatedAt || remote.customisationUpdatedAt! > local.customisationUpdatedAt)
-        ? { ...profileBase, ...remoteSettings } : profileBase;
-      if (remotePricing) merged = { ...merged, pricing: remotePricing };
-      merged = withConfiguredShippingMethods(merged);
-      profileRef.current = merged;
-      if (pendingSnapshot.current?.owner === owner) pendingSnapshot.current.profile = merged;
-      setProfile(merged);
-      if (!searchParams.has('section') && !searchParams.has('step')) setStep(simpleOnboardingSection(onboardingSetup(merged).section));
-      saveCompleteManufacturerProfile(merged);
-      const failures = [methodsResult, pricingResult].filter(result => result.status === 'rejected');
-      setCustomisationLoadError(failures.map(result => String(result.reason?.message ?? result.reason)).join(' '));
-      if (failures.length) setSaveStatus('error');
-      // Retry first reads the cloud, merges newer data, then saves the retained
-      // draft. Never write an unread resource after a failed load.
-      if (syncRetry > 0) {
-        const sequence = saveSequence.current;
-        const writes = await Promise.allSettled([
-          ...(syncReady.current.methods ? [saveCustomisationSettingsToDb(merged)] : []),
-          ...(syncReady.current.pricing ? [saveManufacturerPricingToDb(merged.pricing)] : []),
-        ]);
-        if (!cancelled && owner === getProfileStorageKey() && sequence === saveSequence.current) {
-          setSaveStatus(failures.length || writes.some(result => result.status === 'rejected') ? 'error' : 'saved');
-        }
-      }
-    }).catch(error => {
-      if (!cancelled) setCustomisationLoadError(error instanceof Error ? error.message : 'Could not load saved method settings.');
-    }).finally(()=>{if(!cancelled)setProfileReady(true);});
-    return () => { cancelled = true; };
-  }, [syncRetry]);
-
-  // Sync step changes into URL for back/forward navigation
-  const goToStep = (requestedStep: number) => {
-    const nextStep = simpleOnboardingSection(requestedStep);
-    setStep(nextStep);
-    setSearchParams({ section: String(nextStep) }, { replace: true });
-    handleProfileChange({ onboardingSetup: { ...onboardingSetup(profileRef.current), section: nextStep }, onboardingStep: legacyOnboardingStep(nextStep) });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  // Autosave implementation with debouncing
-  const persistChanges = useCallback((updated: CompleteManufacturerProfile) => {
-    const sequence = ++saveSequence.current;
-    const owner = getProfileStorageKey();
-    pendingSnapshot.current = { profile: updated, owner };
-    setSaveStatus('saving');
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-
-    debounceTimerRef.current = setTimeout(async () => {
-      if (owner !== getProfileStorageKey()) return;
-      pendingSnapshot.current = null;
-      try {
-        const saved = saveCompleteManufacturerProfile(profileRef.current);
-        const results = await Promise.allSettled([
-          ...(syncReady.current.methods ? [saveCustomisationSettingsToDb(saved)] : []),
-          ...(syncReady.current.pricing ? [saveManufacturerPricingToDb(saved.pricing)] : []),
-        ]);
-        if (!syncReady.current.methods || !syncReady.current.pricing || results.some(result => result.status === 'rejected')) {
-          throw new Error("Cloud sync is unavailable. Your draft is saved on this device.");
-        }
-        if (sequence === saveSequence.current) setSaveStatus('saved');
-      } catch (err) {
-        console.error('[ManufacturerOnboarding] Autosave failed:', err);
-        if (sequence === saveSequence.current) setSaveStatus('error');
-      }
-    }, 600);
+    // A missing match preview never blocks setup; the card is simply not shown.
+    const { data } = await getSupabase().rpc('factory_setup_matches'); if (alive.current) setMatches(data && typeof data.orders === 'number' ? data : null);
   }, []);
+  const reload = useCallback(async () => {
+    if (!isSupabaseConfigured) return null;
+    const { data, error } = await getSupabase().rpc('factory_setup_state');
+    if (error) throw new Error(error.message);
+    if (alive.current) setState(data); return data as SetupState;
+  }, []);
+  const stateRef = useRef(state); stateRef.current = state;
+  const sync = useProfileSync(can('view_financial'), () => { void loadMatches(); if (!stateRef.current) void reload().catch(() => undefined); });
+  const { profile, current, change, flush } = sync, setup = useMemo(() => factorySetup(profile), [profile]), facts = factsOf(state);
+  useEffect(() => {
+    // A brand-new account gets its factory record with the first save, so this can fail once.
+    if (!sync.ready) return;
+    if (access?.factoryId) void reload().catch(cause => setProblem(text(cause, say('loadFailed'))));
+    void loadMatches(); setSlot(document.getElementById('factory-setup-topbar'));
+  }, [sync.ready, access?.factoryId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleProfileChange = (patch: Partial<CompleteManufacturerProfile>) => {
-    setCompletionError('');
-    const customisationChanged = ['capabilitiesMap', 'customCapabilities', 'capabilityCatalog', 'customMethodMoqs', 'generalMoq', 'garmentMoqOverrides', 'confirmedGarmentMoqOverrides'].some(key => Object.prototype.hasOwnProperty.call(patch, key));
-    const next = { ...profileRef.current, ...patch, ...(patch.pricing ? { pricing: normalizePricing({ ...patch.pricing, updatedAt: new Date().toISOString() }) } : {}), ...(customisationChanged ? { customisationUpdatedAt: new Date().toISOString() } : {}) };
-    const saved = saveCompleteManufacturerProfile(withConfiguredShippingMethods(next));
-    profileRef.current = saved;
-    setProfile(saved);
-    persistChanges(saved);
+  const fresh = !setup.start && !setup.done.length && !profile.onboardingComplete;
+  const screen = screenFromParams(params) ?? (fresh || profile.onboardingComplete ? 'start' : nextStep(profile, facts) ?? 'start');
+  const step = (screen === 'garments' ? 'make' : screen) as StepId, isStep = STEP_ORDER.includes(step);
+  const go = useCallback((next: ScreenId) => { setErrors({}); setProblem(''); setParams({ step: next }); window.scrollTo({ top: 0 }); requestAnimationFrame(() => document.querySelector<HTMLElement>('.fs-main h1')?.focus({ preventScroll: true })); }, [setParams]);
+  const save = useCallback<SetupContextValue['save']>(patch => change({ factorySetup: { ...factorySetup(current.current), ...patch } }), [change, current]);
+  const run = useCallback<SetupContextValue['run']>(async (name, args) => {
+    if (lock.current) return false;
+    lock.current = true; setBusy(true); setProblem('');
+    try { if (!stateRef.current) await flush(); const data = await featureAction(name, args); if (alive.current) setState(data); return true; }
+    catch (cause) { if (alive.current) setProblem(text(cause, say('saveFailed'))); return false; }
+    finally { lock.current = false; if (alive.current) setBusy(false); }
+  }, [flush]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const advance = () => {
+    const from = STEP_ORDER.indexOf(step), later = STEP_ORDER.slice(from + 1);
+    go(later[0] ?? 'start');
   };
-
-  // Validation functions per step
-  const validateStep1 = (): boolean => {
-    const errs: Record<string, string> = {};
-    if (!profile.factoryName.trim()) errs.factoryName = 'Facility name is required';
-    if (!profile.contactName.trim()) errs.contactName = 'Primary contact person is required';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.contactEmail.trim())) {
-      errs.contactEmail = 'A valid business email is required';
-    }
-    if (!profile.contactPhone.trim()) errs.contactPhone = 'Phone number with country code is required';
-    if (!profile.country.trim()) errs.country = 'Country is required';
-    if (!profile.city.trim()) errs.city = 'City is required';
-    if (!profile.manufacturerTypes || profile.manufacturerTypes.length === 0) {
-      errs.manufacturerTypes = 'Select at least one manufacturer type';
-    }
-    setFieldErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  const validateStep2 = (): boolean => {
-    const errs: Record<string, string> = {};
-    if (!profile.garments || profile.garments.length === 0) {
-      errs.garments = 'Select at least one garment category (e.g. Hoodies, T-shirts)';
-    }
-    for (const category of profile.garments) {
-      const detail = profile.garmentDetails?.[category];
-      if (!isGarmentConfirmed(detail)) {
-        errs[category] = garmentReviewError(detail) ?? 'Review and confirm these garment specifications.';
-      }
-    }
-    if (Object.keys(errs).length && !errs.garments) {
-      errs.garments = 'Review and confirm each selected garment category before continuing.';
-    }
-    setFieldErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  const validateStep3 = (): boolean => {
-    const errs: Record<string, string> = {};
-    if (!profile.capabilitiesMap || Object.keys(profile.capabilitiesMap).length === 0) {
-      errs.capabilities = 'Select at least one relevant production capability';
-    }
-    setFieldErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  const validateStep4 = (): boolean => {
-    const errs: Record<string, string> = {};
-    const pricingError = pricingValidationError(profile.pricing);
-    if (pricingError) errs.pricing = pricingError;
-    if (!profile.generalMoq || profile.generalMoq <= 0) {
-      errs.generalMoq = 'MOQ must be greater than 0';
-    }
-    if (!profile.monthlyCapacity || profile.monthlyCapacity <= 0) {
-      errs.monthlyCapacity = 'Monthly capacity must be greater than 0';
-    }
-    if (
-      profile.currentAvailableMonthlyCapacity &&
-      profile.currentAvailableMonthlyCapacity > profile.monthlyCapacity
-    ) {
-      errs.currentAvailableMonthlyCapacity =
-        'Available capacity cannot exceed total monthly capacity';
-    }
-    setFieldErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  const validateTimeline = (): boolean => {
-    const errs: Record<string,string> = {};
-    if (
-      profile.sampleLeadTimeMinDays &&
-      profile.sampleLeadTimeMaxDays &&
-      profile.sampleLeadTimeMinDays > profile.sampleLeadTimeMaxDays
-    ) {
-      errs.sampleLead = 'Minimum sample lead time cannot exceed maximum';
-    }
-    if (
-      profile.bulkLeadTimeMinDays &&
-      profile.bulkLeadTimeMaxDays &&
-      profile.bulkLeadTimeMinDays > profile.bulkLeadTimeMaxDays
-    ) {
-      errs.bulkLead = 'Minimum bulk lead time cannot exceed maximum';
-    }
-    for (const kind of ['sample', 'bulk'] as const) {
-      const min = kind === 'sample' ? profile.sampleLeadTimeMinDays : profile.bulkLeadTimeMinDays;
-      const max = kind === 'sample' ? profile.sampleLeadTimeMaxDays : profile.bulkLeadTimeMaxDays;
-      if (![min,max].every(value => Number.isInteger(value) && value >= 1 && value <= 3650) || min > max) {
-        errs[kind === 'sample' ? 'sampleLead' : 'bulkLead'] = 'Enter a valid minimum and maximum lead time (1–3650 days).';
-      }
-    }
-    if (!timelineReady) errs.timeline = t('onboarding.saveTimeline');
-    setFieldErrors(errs);
-    return Object.keys(errs).length === 0 && timelineReady;
-  };
-
-  const validateStep5 = (): boolean => {
-    const errs: Record<string, string> = {};
-    if (!profile.shippingDestinations || profile.shippingDestinations.length === 0) {
-      errs.destinations = 'Select at least one destination country or region';
-    }
-    if (!profile.shippingMethods || profile.shippingMethods.length === 0) {
-      errs.methods = 'Select at least one shipping method';
-    }
-    setFieldErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  useEffect(()=>{if(Object.keys(fieldErrors).length){const notice=document.getElementById('onboarding-validation');notice?.focus();notice?.scrollIntoView({block:'start',behavior:'smooth'});}},[fieldErrors]);
-  const handleNext = () => {
-    let isValid = true;
-    if (step === 0) isValid = validateStep1();
-    else if (step === 1) isValid = validateStep2();
-    else if (step === 4) isValid = validateStep3();
-    else if (step === 7) {
-      const validCapacity = validateStep4();
-      if (validCapacity) isValid = validateTimeline();
-      else isValid = false;
-    }
-    else if (step === 9) isValid = validateStep5();
-
-    if (!isValid) {
-      toast.error(cerigaTranslate("interface.text_5accef73af7f0380"));
-      return;
-    }
-
-    const nextCompleted = [...new Set([...completedSteps, ...simpleCompletedMilestones(step)])];
-    setCompletedSteps(nextCompleted);
-    const group = simpleOnboardingSteps[simpleOnboardingIndex(step)];
-    handleProfileChange({ completedSteps: nextCompleted, onboardingSetup: { ...onboardingSetup(profileRef.current), visited: [...new Set([...onboardingSetup(profileRef.current).visited, ...group.includes])] } });
-    setFieldErrors({});
-    goToStep(simpleOnboardingSteps[Math.min(simpleOnboardingSteps.length - 1, simpleOnboardingIndex(step) + 1)].section);
-  };
-
-  const handleBack = () => {
-    setFieldErrors({});
-    goToStep(simpleOnboardingSteps[Math.max(0, simpleOnboardingIndex(step) - 1)].section);
-  };
-
-  // Step 7 final submission
-  const getFullValidationErrors = (): string[] => {
-    const list: string[] = [];
-    if(isSupabaseConfigured&&!timelineReady)list.push("Save your production turnaround timeline before continuing");
-    const pricingError = pricingValidationError(profile.pricing);
-    if (pricingError) list.push(pricingError);
-    if (!profile.factoryName.trim()) list.push('Facility name is missing');
-    if (!profile.contactName.trim()) list.push('Primary contact person is missing');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.contactEmail.trim())) list.push('A valid business email is required');
-    if(!profile.contactPhone.trim())list.push('Business phone is required');
-    if(!profile.manufacturerTypes?.length)list.push('Select a manufacturer type');
-    if(!profile.shippingMethods?.length)list.push('Select a shipping method');
-    if (!profile.country.trim()) list.push('Country is missing');
-    if (!profile.city.trim()) list.push('City is missing');
-    if (profile.garments.length === 0) list.push('At least one garment category must be selected');
-    for (const category of profile.garments) {
-      if (!isGarmentConfirmed(profile.garmentDetails?.[category])) {
-        list.push(`${category}: review and confirm the garment specifications`);
-      }
-    }
-    if (Object.keys(profile.capabilitiesMap || {}).length === 0) {
-      list.push('At least one production capability must be selected');
-    }
-    if (profile.generalMoq <= 0) list.push('General MOQ must be greater than 0');
-    if (profile.monthlyCapacity <= 0) list.push('Monthly capacity must be greater than 0');
-    if (
-      profile.currentAvailableMonthlyCapacity &&
-      profile.currentAvailableMonthlyCapacity > profile.monthlyCapacity
-    ) {
-      list.push('Available monthly capacity cannot exceed total monthly capacity');
-    }
-    for (const kind of ['sample','bulk'] as const) {
-      const min=kind==='sample'?profile.sampleLeadTimeMinDays:profile.bulkLeadTimeMinDays;
-      const max=kind==='sample'?profile.sampleLeadTimeMaxDays:profile.bulkLeadTimeMaxDays;
-      if(![min,max].every(value=>Number.isInteger(value)&&value>=1&&value<=3650)||min>max) list.push(`Enter a valid ${kind} lead-time range`);
-    }
-    if (profile.shippingDestinations.length === 0) {
-      list.push('At least one shipping destination must be selected');
-    }
-    return list;
-  };
-
-  const handleFinishOnboarding = async () => {
-    if(submitLock.current)return;
-    const errors = getFullValidationErrors();
-    if (errors.length > 0) {
-      toast.error(cerigaTranslate("interface.text_21bd8b0442a899a9"));
-      return;
-    }
-
-    setCompletionError('');submitLock.current=true;setSubmitting(true);
+  const next = async () => {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setErrors({}); setProblem('');
     try {
-      const completedProfile: CompleteManufacturerProfile = {
-        ...profile,
-        onboardingComplete: true,
-        completedSteps: [0, 1, 2, 3, 4, 5, 6],
-        onboardingStep: 6,
-        onboardingSetup: { ...onboardingSetup(profileRef.current), section: 11, visited: Array.from({ length: 12 }, (_, index) => index) },
-      };
-
-      // Never report onboarding as complete while method constraints failed to sync.
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      pendingSnapshot.current = null;
-      if (!syncReady.current.methods || !syncReady.current.pricing) {
-        saveCompleteManufacturerProfile(profileRef.current);
-        throw new Error("Your draft is saved on this device. Restore cloud sync using Retry sync before completing onboarding.");
+      let latest = facts;
+      if (beforeNext.current) { await beforeNext.current(); latest = factsOf(await reload()); }
+      let found = stepErrors(step, current.current, latest);
+      if (screen === 'make') { if (!found.garments && Object.keys(found).length) { go('garments'); return; } }
+      if (step === 'proof' || step === 'work') found = {};
+      if (Object.keys(found).length) { setErrors(found); requestAnimationFrame(() => document.getElementById('fs-problems')?.focus()); return; }
+      const done = [...new Set([...factorySetup(current.current).done, step])], marked = { ...current.current, factorySetup: { ...factorySetup(current.current), done } };
+      const patch = { factorySetup: marked.factorySetup, completedSteps: legacyMilestones(marked, latest), onboardingStep: Math.max(1, Math.min(6, done.length)) };
+      if (!marked.onboardingComplete && levelReady(marked, latest)) {
+        // Level 1 is finished only once the database has checked and accepted it.
+        await flush(patch);
+        await completeOnboardingInDb({ ...current.current, onboardingComplete: true, completedSteps: [0, 1, 2, 3, 4, 5, 6], onboardingStep: 6 });
+        change({ onboardingComplete: true, completedSteps: [0, 1, 2, 3, 4, 5, 6], onboardingStep: 6 });
+        await flush(); go('start'); return;
       }
-      await saveCustomisationSettingsToDb(completedProfile);
-      await saveManufacturerPricingToDb(completedProfile.pricing);
-      // Persist via existing database bridge for backward-compatibility
-      await completeOnboardingInDb(completedProfile);
-      saveCompleteManufacturerProfile(completedProfile);
-
-      toast.success(cerigaTranslate("interface.text_e9aee7770b723479"));
-      navigate('/manufacturer', {
-        replace: true,
-        state: { manufacturerOnboardingComplete: true },
-      });
-    } catch (err) {
-      console.error('[ManufacturerOnboarding] Final submit failed:', err);
-      setCompletionError(err instanceof Error?err.message:'Could not complete setup. Your draft remains available.');
-      toast.error(cerigaTranslateLabel(err instanceof Error ? err.message : cerigaTranslate("interface.text_f0777a181ffecaad")));
-    } finally {
-      submitLock.current=false;setSubmitting(false);
-    }
+      change(patch);
+      const missing = step === 'shipping' ? SETUP_GROUPS[0].steps.find(id => !stepDone(id, marked, latest)) : undefined;
+      if (missing) { go(missing); setProblem(say('finishFirst', { step: say('step_' + missing) })); } else advance();
+    } catch (cause) { if (alive.current) setProblem(text(cause, say('saveFailed'))); }
+    finally { lock.current = false; if (alive.current) setBusy(false); }
+  };
+  const exit = async () => {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setProblem('');
+    try { await flush(); navigate(current.current.onboardingComplete ? '/manufacturer' : '/', current.current.onboardingComplete ? { state: { manufacturerOnboardingComplete: true } } : undefined); }
+    catch (cause) { setProblem(text(cause, say('saveFailed'))); }
+    finally { lock.current = false; if (alive.current) setBusy(false); }
   };
 
-  const setup = onboardingSetup(profile);
-  const displayStep = simpleOnboardingSteps[simpleOnboardingIndex(step)];
-  const saveAndExit = async () => {
-    if (submitting) return;
-    setSubmitting(true); setCompletionError('');
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    pendingSnapshot.current = null;
-    try {
-      saveCompleteManufacturerProfile(profileRef.current);
-      if (!syncReady.current.methods || !syncReady.current.pricing) throw new Error(t('onboarding.syncRequired'));
-      await saveCustomisationSettingsToDb(profileRef.current);
-      await saveManufacturerPricingToDb(profileRef.current.pricing);
-      setSaveStatus('saved'); navigate('/');
-    } catch (cause) {
-      setSaveStatus('error'); setCompletionError(cause instanceof Error ? cause.message : t('onboarding.syncRequired'));
-    } finally { setSubmitting(false); }
-  };
-  if(!profileReady)return <ManufacturerLoading/>;
-  return <div className="factory-home factory-onboarding setup-layout" style={profileReady?undefined:{visibility:'hidden'}} aria-busy={!profileReady}>
-    <OnboardingNavigation step={step} visited={setup.visited} onSelect={target => { setFieldErrors({}); goToStep(target); }} />
-    <div className="setup-main">
-      <header className="setup-heading"><div><p>{t('onboarding.step', { current: simpleOnboardingIndex(step) + 1, total: simpleOnboardingSteps.length })}</p><h1>{t('onboarding.' + displayStep.key)}</h1><p>{t('onboarding.' + displayStep.key + 'Description')}</p></div><button type="button" className="setup-secondary" disabled={submitting} onClick={() => void saveAndExit()}>{t('onboarding.saveExit')}</button></header>
-      <div className="setup-save-status" role="status">{saveStatus === 'saving' ? cerigaTranslate('common.saving') : saveStatus === 'error' ? t('onboarding.localDraft') : saveStatus === 'saved' ? t('onboarding.saved') : t('onboarding.draftHint')}{saveStatus === 'error' && <button type="button" onClick={() => setSyncRetry(value => value + 1)}>{cerigaTranslate('interface.text_b6d7d34f682d96fd')}</button>}</div>
-      {customisationLoadError && <div role="alert" className="onboarding-validation"><p>{cerigaTranslateLabel(customisationLoadError)}</p><button type="button" onClick={() => setSyncRetry(value => value + 1)}>{cerigaTranslate('interface.text_b6d7d34f682d96fd')}</button></div>}
-      {Object.keys(fieldErrors).length > 0 && <div id="onboarding-validation" tabIndex={-1} role="alert" className="onboarding-validation"><h2>{cerigaTranslate('interface.text_15b2c6fdc27478ff')}</h2><ul>{Object.entries(fieldErrors).map(([key, message]) => <li key={key}>{cerigaTranslateLabel(message)}</li>)}</ul></div>}
-      {completionError && <div role="alert" className="onboarding-validation"><h2>{cerigaTranslate('interface.text_5081ee9d9966f7e8')}</h2><p>{cerigaTranslateLabel(completionError)}</p></div>}
-      <div className="setup-content" key={step}>
-        <OnboardingSetupSections profile={profile} step={step} onChange={handleProfileChange} errors={fieldErrors} onTimelineReady={setTimelineReady} />
-        {step === 11 && <OnboardingEvidence profile={profile} step={step} onChange={handleProfileChange} />}
-        {step === 11 && <><section className="setup-card"><h2>{t('onboarding.requiredSetup')}</h2><SetupRow title={t('onboarding.profileIntake')} summary={profile.factoryName}><button type="button" className="setup-secondary" onClick={() => goToStep(0)}>{cerigaTranslate('common.edit')}</button></SetupRow><SetupRow title={t('onboarding.capabilities')} summary={profile.garments.map(cerigaTranslateLabel).join(' · ')}><button type="button" className="setup-secondary" onClick={() => goToStep(1)}>{cerigaTranslate('common.edit')}</button></SetupRow><SetupRow title={t('onboarding.commercialDelivery')} summary={profile.shippingDestinations.join(' · ')}><button type="button" className="setup-secondary" onClick={() => goToStep(7)}>{cerigaTranslate('common.edit')}</button></SetupRow></section><section className="setup-card"><h2>{t('onboarding.beforeSending')}</h2>{getFullValidationErrors().length > 0 && <div role="alert" className="onboarding-validation"><ul>{getFullValidationErrors().map(message => <li key={message}>{cerigaTranslateLabel(message)}</li>)}</ul></div>}<SetupRow title={t('onboarding.fullSummary')} summary={t('onboarding.reviewHint')}><div className="onboarding-embedded setup-review"><StepReviewComplete profile={profile} onEditStep={legacy => goToStep(legacySectionStarts[legacy])} onSubmit={handleFinishOnboarding} onBack={handleBack} submitting={submitting} validationErrors={getFullValidationErrors()} /></div></SetupRow><p className="setup-hint">{t('onboarding.optionalLater')}</p></section>
-          {Object.values(setup.values).some(value => value.trim()) && <section className="setup-card"><SetupRow title={t('onboarding.additionalDeclarations')} summary={t('onboarding.optionalLater')}>{Object.entries(setup.values).filter(([, value]) => value.trim()).map(([key, value]) => <div className="setup-review-value" key={key}><strong>{t('onboarding.' + key)}</strong><p>{value}</p></div>)}</SetupRow></section>}</>}
-      </div>
-      <footer className="setup-actions"><button className="setup-secondary" type="button" onClick={step ? handleBack : () => void saveAndExit()} disabled={submitting}>{step ? cerigaTranslate('common.back') : t('onboarding.exit')}</button><span>{step === 11 ? t('onboarding.reviewHint') : t('onboarding.requiredHint')}</span><button className="setup-primary" type="button" disabled={submitting || step === 11 && getFullValidationErrors().length > 0} onClick={step === 11 ? () => void handleFinishOnboarding() : handleNext}>{submitting ? cerigaTranslate('common.saving') : step === 11 ? t('onboarding.submit') : t('onboarding.continue')}</button></footer>
+  if (!sync.ready) return <ManufacturerLoading />;
+  const total = STEP_ORDER.length, finished = STEP_ORDER.filter(id => stepDone(id, profile, facts)).length, Screen = SCREENS[screen];
+  const initials = (name: string) => name.split(/\s+/).map(word => word[0]).slice(0, 2).join('').toUpperCase();
+  const context: SetupContextValue = { profile, setup, errors, state, matches, change, save, go, run, reload, can, busy, beforeNext, factoryId: access?.factoryId ?? undefined };
+  const saved = sync.status === 'error' ? say('saveError') : sync.status === 'saving' ? say('saving') : say('allSaved');
+  const back = screen === 'garments' ? 'make' : STEP_ORDER[STEP_ORDER.indexOf(step) - 1] ?? 'start';
+  return <SetupContext.Provider value={context}><div className="fs-layout">
+    {slot && createPortal(<><i className="fs-tag">{profile.factoryName || say('newFactory')}</i><span role="status" data-state={sync.status}>{saved}</span><button type="button" onClick={() => setHelp(!help)} aria-expanded={help}><HelpCircle size={14} aria-hidden />{say('getHelp')}</button><button type="button" className="fs-button" disabled={busy} onClick={() => void exit()}>{say('exit')}</button></>, slot)}
+    <nav className="fs-nav" aria-label={say('steps')}>
+      <select aria-label={say('steps')} value={isStep ? step : 'start'} onChange={event => go(event.target.value as ScreenId)}><option value="start">{say('step_start')}</option>{STEP_ORDER.map(id => <option key={id} value={id}>{stepDone(id, profile, facts) ? '✓ ' : ''}{say('step_' + id)}</option>)}</select>
+      <button type="button" className="fs-nav-start" aria-current={screen === 'start' ? 'step' : undefined} onClick={() => go('start')}>{say('step_start')}</button>
+      {SETUP_GROUPS.map(group => { const steps = group.steps as readonly StepId[], done = steps.filter(id => stepDone(id, profile, facts)).length; return <section key={group.id}><h2>{say('group_' + group.id)}<small>{done === steps.length ? say('groupReady') : say('answered', { done, total: steps.length })}</small></h2>
+        {steps.map(id => { const complete = stepDone(id, profile, facts), person = state?.assignments.find(item => item.section === id), name = person && state?.members.find(member => member.id === person.member)?.name; return <button type="button" key={id} aria-current={isStep && step === id ? 'step' : undefined} data-done={complete || undefined} onClick={() => go(id)}><i aria-hidden>{complete && <Check size={10} />}</i><span>{say('step_' + id)}</span>
+          {complete && <span className="sr-only">{say('done')}</span>}{needsCheck(id, profile) && <em>{say('check')}</em>}{name && <b title={name}>{initials(name)}</b>}</button>; })}</section>; })}
+      <div className="fs-progress"><b>{say('progress', { done: finished, total })}</b><div className="fs-bar" aria-hidden><i style={{ width: finished / total * 100 + '%' }} /></div><small>{profile.onboardingComplete ? say('progressReady') : say('progressHint')}</small></div>
+    </nav>
+    <div className="fs-main">
+      {help && <Card title={say('getHelp')} hint={say('helpText')} action={<button type="button" className="fs-link" onClick={() => setHelp(false)}>{say('close')}</button>}><RequestList kinds={['help']} /><RequestForm kind="help" /></Card>}
+      {sync.status === 'error' && <div role="alert" className="fs-note is-bad"><p>{l(sync.loadError || say('saveErrorText'))}</p><button type="button" className="fs-button" onClick={sync.retry}>{say('retry')}</button></div>}
+      {problem && <div role="alert" className="fs-note is-bad"><p>{l(problem)}</p></div>}
+      {Object.keys(errors).length > 0 && <div id="fs-problems" role="alert" tabIndex={-1} className="fs-note is-bad"><p>{say('fixThese')}</p><ul>{Object.entries(errors).map(([field, key]) => <li key={field}>{field.startsWith('garment:') ? l(field.slice(8)) : say('field_' + field)}: {say(key)}</li>)}</ul></div>}
+      <Screen key={screen} />
+      {isStep && <footer className="fs-footer"><button type="button" className="fs-button" onClick={() => go(back)}>{say('back')}</button><span>{say(profile.onboardingComplete ? 'footerReady' : 'footerNote')}</span>{step !== 'team' && <button type="button" className="fs-link" onClick={advance}>{say('skip')}</button>}
+        <button type="button" className="fs-primary" disabled={busy} onClick={() => void next()}>{busy ? say('saving') : step === 'team' ? say('finishSetup') : step === 'shipping' && !profile.onboardingComplete ? say('finishLevel') : say('saveContinue')}</button></footer>}
     </div>
-  </div>;
+  </div></SetupContext.Provider>;
 }

@@ -11,8 +11,13 @@ export function ManufacturerFinanceStatistics({
   garment,
   type,
   unverifiedReleases,
-  refreshKey = 0
+  refreshKey = 0,
+  costsOnly = false,
+  onSaved
 }: {
+  /** Shows only the orders and their cost form (used by the Statistics page). */
+  costsOnly?: boolean;
+  onSaved?: () => void;
   days: number;
   garment: string;
   type: string;
@@ -145,6 +150,7 @@ export function ManufacturerFinanceStatistics({
         setEditing(null);
         setSaved(true);
         setTick(v => v + 1);
+        onSaved?.();
       }
     } catch (cause) {
       if (scope.current === requested) setSaveError((cause as {
@@ -159,6 +165,7 @@ export function ManufacturerFinanceStatistics({
  {error && <div role="alert" className="fs-error"><span>{text('failed')}{data && <small>{text('stale')}</small>}</span><button onClick={() => setTick(v => v + 1)} disabled={busy}>{text('retry')}</button></div>}
  {!data || !selected ? <p className="fs-loading" role="status">{error ? text('unavailable') : text('loading')}</p> : <>
  <div className="fs-finance-toolbar"><p className="fs-intro">{text('basis')}{!!unverifiedReleases&&<> {t('statisticsActivity.unverified',{count:unverifiedReleases})}</>}</p><label>{text('currency')}<select value={selected.currency} onChange={e => setCurrency(e.target.value)}>{data.summary.map(s => <option key={s.currency} value={s.currency}>{String(s.currency)}</option>)}</select></label></div>
+ {!costsOnly && <>
  <div className="fs-kpis">{card('orderValue', money(selected.orderValueCents, selected.currency), text('confirmedCount', {
           count: selected.confirmedOrders
         }))}{card('received', data.payoutsConfigured ? money(selected.receivedCents, selected.currency) : text('notConnected'), data.payoutsConfigured ? text('receivedNote') : text('providerMissing'))}{card('pending', data.payoutsConfigured ? money(selected.pendingCents, selected.currency) : text('notConnected'), selected.nextPayoutDate ? text('nextDate', {
@@ -186,6 +193,7 @@ export function ManufacturerFinanceStatistics({
                     count: a.orders
                   })}</small></dd></div>)}</dl><p className="fs-note">{text('repeatNote')}</p></section></div>
  {data.payoutsConfigured && <section className="fs-panel"><header><div><h2>{text('payouts')}</h2><p>{text('payoutNote')}</p></div></header><div className="fs-table-wrap"><table><thead><tr>{['order', 'amount', 'status', 'expected', 'receivedDate'].map(v => <th key={v}>{text(v)}</th>)}</tr></thead><tbody>{data.payouts.filter(p => p.currency === selected.currency).map((p, i) => <tr key={i}><td>{p.orderId.slice(0, 8)}</td><td>{money(p.amountCents, p.currency)}</td><td>{text(p.status)}</td><td>{p.expectedOn ? date(p.expectedOn) : '—'}</td><td>{p.receivedAt ? date(p.receivedAt) : '—'}</td></tr>)}</tbody></table></div></section>}
+ </>}
  <section className="fs-panel"><header><div><h2>{text('orders')}</h2><p>{text('ordersNote')}</p></div></header>{saved && <p role="status" className="fs-note">{text('saved')}</p>}{data.orders.filter(o => o.currency === selected.currency).length ? <div className="fs-table-wrap"><table><thead><tr>{['order', 'type', 'orderValue', 'productionCost', 'fees', 'profit', 'costs'].map(v => <th key={v}>{text(v)}</th>)}</tr></thead><tbody>{data.orders.filter(o => o.currency === selected.currency).map(o => <tr key={o.id}><td>{access?.permissions.includes('view_orders') ? <Link className="fs-link" to={'/manufacturer/orders/' + o.id}>{o.id.slice(0, 8)}</Link> : o.id.slice(0, 8)}<small className="fs-finance-date">{date(o.confirmedAt)}</small></td><td>{text(o.kind)}</td><td>{money(o.valueCents, o.currency)}</td><td>{money(o.costs?.productionCents ?? null, o.currency)}</td><td>{money(o.costs?.feeCents ?? null, o.currency)}</td><td>{money(o.profitCents, o.currency)}</td><td><button className="fs-cost-action" onClick={() => edit(o)} disabled={saving}>{o.costs ? text('editCosts') : text('recordCosts')}</button></td></tr>)}</tbody></table></div> : <p className="fs-empty">{text('empty')}</p>}
  {editing && <form className="fs-cost-editor" onSubmit={e => {
           e.preventDefault();

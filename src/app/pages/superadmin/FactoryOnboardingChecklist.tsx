@@ -2,33 +2,22 @@ import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerig
 import { useEffect, useState } from 'react';
 import { ChevronDown, ClipboardList } from 'lucide-react';
 import { getSupabase } from '../../lib/supabaseClient';
-
-const setupSteps = [
-  'Factory and contact details',
-  'Garments and specifications',
-  'Production capabilities',
-  'Capacity and pricing',
-  'Production timeline',
-  'Shipping methods and destinations',
-];
+import { CONTACT_EVENTS, factorySetup, SETUP_GROUPS } from '../../data/factorySetup';
 
 type Checklist = {
   setup_complete: boolean;
-  completed_steps: number[] | null;
-  onboarding_step: number | null;
   verification_status: 'not_submitted' | 'pending_review' | 'changes_required' | 'verified';
+  verified?: boolean;
+  setup?: unknown;
+  capabilities?: Record<string, string>;
+  members?: { id: string; name: string }[];
+  requests?: { id: string; kind: 'call' | 'help' | 'video_tour'; language?: string | null; preferredAt?: string | null; message?: string | null; status: 'open' | 'in_progress' | 'done' | 'cancelled' }[];
 };
 
-const verificationLabels = {
-  not_submitted: 'Submit business verification documents',
-  pending_review: 'Verification submitted · awaiting Ceriga review',
-  changes_required: 'Update and resubmit verification documents',
-  verified: 'Business verification approved',
-};
-
+/** What a factory has answered during setup, for the Ceriga team looking after it. */
 export function FactoryOnboardingChecklist({ manufacturerId }: { manufacturerId: string }) {
-  useCerigaTranslation();
-
+  const { t, label } = useCerigaTranslation();
+  const say = (key: string, values?: Record<string, unknown>) => String(t(('factorySetup.' + key) as never, values as never));
   const [checklist, setChecklist] = useState<Checklist | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -37,67 +26,76 @@ export function FactoryOnboardingChecklist({ manufacturerId }: { manufacturerId:
     let active = true;
     async function load() {
       try {
-        const { data, error } = await getSupabase().rpc('factory_onboarding_checklist', {
-          p_manufacturer: manufacturerId,
-        });
+        const { data, error } = await getSupabase().rpc('factory_onboarding_checklist', { p_manufacturer: manufacturerId });
         if (error) throw new Error(error.message);
-        if (!data) throw new Error("No matching factory account was found.");
-        if (active) {
-          setChecklist(data);
-          setError('');
-        }
+        if (!data) throw new Error('No matching factory account was found.');
+        if (active) { setChecklist(data); setError(''); }
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : cerigaTranslate("interface.text_eea4fb33efd38283"));
+        if (active) setError(cause instanceof Error ? cause.message : cerigaTranslate('interface.text_eea4fb33efd38283'));
       }
     }
     void load();
     window.addEventListener('ceriga-manufacturer-data-updated', load);
-    return () => {
-      active = false;
-      window.removeEventListener('ceriga-manufacturer-data-updated', load);
-    };
+    return () => { active = false; window.removeEventListener('ceriga-manufacturer-data-updated', load); };
   }, [manufacturerId, attempt]);
 
-  const completedSteps = checklist?.completed_steps;
-  const hasSavedSteps = Array.isArray(completedSteps);
-  const remaining = hasSavedSteps ? setupSteps.filter((_, index) => {
-    // New drafts start with step zero marked. Advancing confirms that first step.
-    return !completedSteps.includes(index) || (index === 0 && !checklist?.onboarding_step);
-  }) : [];
+  const setup = factorySetup({ factorySetup: checklist?.setup } as never);
+  const asks = Object.entries(checklist?.capabilities ?? {}).filter(([, answer]) => answer === 'ask').map(([name]) => name);
+  const open = (checklist?.requests ?? []).filter(request => request.status === 'open' || request.status === 'in_progress');
+  const who = (value: string | undefined) => !value || value === 'main' ? say('mainContact') : checklist?.members?.find(member => member.id === value)?.name ?? say('mainContact');
+  const contacts = CONTACT_EVENTS.filter(([key]) => setup.values['contact_' + key]);
+  const verification = checklist?.verified ? 'verified' : checklist?.verification_status ?? 'not_submitted';
 
   return (
     <details className="md-onboarding-checklist">
       <summary>
         <ClipboardList size={16} aria-hidden />
-        <span>{cerigaTranslate("interface.text_0e469680e675b11f")}</span>
+        <span>{cerigaTranslate('interface.text_0e469680e675b11f')}</span>
         <ChevronDown size={14} className="md-onboarding-chevron" aria-hidden />
       </summary>
       <div className="md-onboarding-content">
         {error ? (
           <div role="alert">
-            <p>{cerigaTranslate("interface.text_80be3c3dab2d590b")}{" "}{cerigaTranslateLabel(error)}</p>
-            <button type="button" onClick={() => { setError(''); setChecklist(null); setAttempt(value => value + 1); }}>{cerigaTranslate("interface.text_942087cc2d41e013")}</button>
+            <p>{cerigaTranslate('interface.text_80be3c3dab2d590b')}{' '}{cerigaTranslateLabel(error)}</p>
+            <button type="button" onClick={() => { setError(''); setChecklist(null); setAttempt(value => value + 1); }}>{cerigaTranslate('interface.text_942087cc2d41e013')}</button>
           </div>
         ) : !checklist ? (
-          <p role="status">{cerigaTranslate("interface.text_7bd44b721abda129")}</p>
+          <p role="status">{cerigaTranslate('interface.text_7bd44b721abda129')}</p>
         ) : (
           <dl>
             <div>
-              <dt>{cerigaTranslate("interface.text_a81c0c8e9743c0ef")}</dt>
+              <dt>{say('adminLevels')}</dt>
               <dd>
-                {checklist.setup_complete ? cerigaTranslate("interface.text_ec093813d485bde8") : (
-                  <>
-                    {remaining.length > 0 && <ul>{remaining.map(step => <li key={step}>{step}</li>)}</ul>}
-                    <p>{cerigaTranslate("interface.text_c9f909b502f8ae62")}</p>
-                    {!hasSavedSteps && <small>{cerigaTranslate("interface.text_259f43a9e971a674")}</small>}
-                  </>
-                )}
+                <ul className="md-onboarding-levels">
+                  {SETUP_GROUPS.map(group => {
+                    const missing = group.steps.filter(step => !setup.done.includes(step));
+                    const finished = group.id === 'ready' ? checklist.setup_complete || !missing.length : !missing.length;
+                    return <li key={group.id}><b>{say('group_' + group.id)}</b>{' · '}{finished ? say('groupReady') : say('answered', { done: group.steps.length - missing.length, total: group.steps.length })}
+                      {!finished && <small>{missing.map(step => say('step_' + step)).join(', ')}</small>}</li>;
+                  })}
+                </ul>
               </dd>
             </div>
             <div>
-              <dt>{cerigaTranslate("interface.text_f9a0e7ca499dd4f2")}</dt>
-              <dd><a href="#factory-verification">{cerigaTranslateLabel(verificationLabels[checklist.verification_status])}</a></dd>
+              <dt>{cerigaTranslate('interface.text_f9a0e7ca499dd4f2')}</dt>
+              <dd><a href="#factory-verification">{say('verify_' + verification)}</a></dd>
             </div>
+            {asks.length > 0 && <div>
+              <dt>{say('adminAsk')}</dt>
+              <dd>{asks.map(name => label(name)).join(', ')}</dd>
+            </div>}
+            {open.length > 0 && <div>
+              <dt>{say('adminRequests')}</dt>
+              <dd><ul>{open.map(request => <li key={request.id}>
+                <b>{say('request_' + request.kind)}</b>{' · '}{say('status_' + request.status)}
+                {(request.language || request.preferredAt) && <small>{[request.language, request.preferredAt && new Date(request.preferredAt).toLocaleString()].filter(Boolean).join(' · ')}</small>}
+                {request.message && <small>{request.message}</small>}
+              </li>)}</ul></dd>
+            </div>}
+            {contacts.length > 0 && <div>
+              <dt>{say('adminContacts')}</dt>
+              <dd><ul>{contacts.map(([key, name]) => <li key={key}>{label(name)}{': '}{who(setup.values['contact_' + key])}</li>)}</ul></dd>
+            </div>}
           </dl>
         )}
       </div>

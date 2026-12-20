@@ -11,7 +11,9 @@ export type ManufacturerType =
   | 'Private-label manufacturer'
   | 'Sourcing agent'
   | 'Clothing production studio'
-  | 'Specialist printing/embroidery facility';
+  | 'Specialist printing/embroidery facility'
+  | 'Knitting factory'
+  | 'Denim & washing factory';
 
 export const ALL_MANUFACTURER_TYPES: ManufacturerType[] = [
   'Direct garment manufacturer',
@@ -21,6 +23,8 @@ export const ALL_MANUFACTURER_TYPES: ManufacturerType[] = [
   'Sourcing agent',
   'Clothing production studio',
   'Specialist printing/embroidery facility',
+  'Knitting factory',
+  'Denim & washing factory',
 ];
 
 export type GarmentCategory =
@@ -82,6 +86,13 @@ export type GarmentDetail = {
   /** Manufacturer-reviewed suggestions, not independently verified capabilities. */
   confirmed?: boolean;
   moqOverride?: number;
+  /** Wider category filled in from the chosen garments (a bomber is also a jacket). Never shown as a choice. */
+  derived?: boolean;
+  fits?: string[];
+  sizes?: string[];
+  linings?: string[];
+  closures?: string[];
+  padding?: string[];
 };
 
 export const GARMENT_STYLE_PRESETS: Record<GarmentCategory, string[]> = {
@@ -274,6 +285,10 @@ export type PricingStructure = {
   quantityTierDiscount: boolean;
   requiresCustomQuotation: boolean;
   notes?: string;
+  /** Guide price per garment for 100, 500 and 1,000 units. */
+  guidePrices?: Record<string, { currency: import('../lib/currency').Currency; cents: (number | null)[] }>;
+  depositPercent?: number;
+  includes?: string[];
 };
 
 /** Step 5: Shipping & Services Types */
@@ -282,7 +297,9 @@ export type ShippingMethod =
   | 'Express shipping'
   | 'Air freight'
   | 'Sea freight'
-  | 'Courier shipping';
+  | 'Courier shipping'
+  | 'Road freight'
+  | 'Brand collects';
 
 export const ALL_SHIPPING_METHODS: ShippingMethod[] = [
   'Standard shipping',
@@ -290,6 +307,8 @@ export const ALL_SHIPPING_METHODS: ShippingMethod[] = [
   'Air freight',
   'Sea freight',
   'Courier shipping',
+  'Road freight',
+  'Brand collects',
 ];
 
 export type AdditionalService =
@@ -378,6 +397,10 @@ export type CompleteManufacturerProfile = {
   // Step 3: Capabilities
   capabilitiesMap: Record<string, CapabilitySource>;
   customCapabilities?: string[];
+  /** Methods the factory does not offer, or wants to be asked about for each order. */
+  capabilityAnswers?: Record<string, 'no' | 'ask'>;
+  /** Setup screens, version 3. See factorySetup.ts. */
+  factorySetup?: import('./factorySetup').FactorySetup;
 
   // Step 4: Capacity & Timelines & Pricing
   generalMoq: number;
