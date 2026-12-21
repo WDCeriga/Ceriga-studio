@@ -12,6 +12,7 @@ import base64
 import io
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -459,6 +460,11 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
     return result
 
 
+def has_front_peak(garment_type: str) -> bool:
+    """A cap or peaked hat: its peak is at the front, so it is not seen from behind."""
+    return bool(re.search(r"\b(cap|peaked|visor)\b", garment_type.lower()))
+
+
 def estimate_back(front_bytes: bytes, garment_type: str = "") -> dict:
     """The back of an imported garment, drawn from its own front flat. Always labelled as an estimate."""
     from asset_providers import AstraProvider
@@ -477,7 +483,7 @@ def estimate_back(front_bytes: bytes, garment_type: str = "") -> dict:
     for attempt in range(2):
         drawing, cleaning = prepare(provider.raster.generateBackRaster(reference, analysis, lambda label: progress("redraw", label)))
         progress("clean", "Matching the back to the front outline")
-        aligned, overlap = align_to_front(drawing, front)
+        aligned, overlap = align_to_front(drawing, front, from_top=has_front_peak(garment_type))
         if overlap >= .86:
             break
     else:

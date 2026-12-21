@@ -59,13 +59,13 @@ function ProjectThumbInner({ project, onPicture }: { project: Item; onPicture?: 
  */
 type Traced = { lineArtSvg?: string; cleanDrawing?: string; sourceImage?: string; sourceImages?: { front?: string }; manifest?: { frontView?: { lineArtSvg?: string; cleanDrawing?: string } }; parts?: { id: string; view?: string; svg?: string; color?: string; colorable?: boolean }[] };
 /** The line drawing over its parts' colours, so a black jacket shows black, not white. Same 2048 frame for both. */
-async function colouredTrace(svg: string, parts: NonNullable<Traced['parts']>, colours: Record<string, string | undefined>): Promise<Blob | null> {
+async function colouredTrace(svg: string, parts: NonNullable<Traced['parts']>, colours: Record<string, string | undefined>, main?: string): Promise<Blob | null> {
   const size = 700, canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
   const context = canvas.getContext('2d'); if (!context) return null;
   const draw = (markup: string) => new Promise<HTMLImageElement>((resolve, reject) => { const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' })); const image = new Image(); image.onload = () => { URL.revokeObjectURL(url); resolve(image); }; image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('part')); }; image.src = url; });
   const layer = document.createElement('canvas'); layer.width = layer.height = size; const paint = layer.getContext('2d')!;
   for (const part of parts) {
-    const colour = colours[part.id] ?? part.color;
+    const colour = colours[part.id] ?? main ?? part.color; // The Builder's rule: the garment's colour unless the part has its own.
     if (part.view === 'back' || !part.colorable || !part.svg || !colour) continue;
     try { const image = await draw(part.svg); paint.globalCompositeOperation = 'source-over'; paint.clearRect(0, 0, size, size); paint.drawImage(image, 0, 0, size, size); paint.globalCompositeOperation = 'source-in'; paint.fillStyle = colour; paint.fillRect(0, 0, size, size); context.drawImage(layer, 0, 0); } catch { /* one missing part leaves a gap, the outline still shows it */ }
   }
@@ -78,17 +78,22 @@ function TracedThumb({ project }: { project: Item }) {
   const still = traced?.manifest?.frontView?.cleanDrawing || traced?.cleanDrawing || traced?.sourceImages?.front || traced?.sourceImage;
   const [src, setSrc] = useState<string | null>(null);
   const colours = (project.state as { partColors?: Record<string, string | undefined> } | null)?.partColors;
+  const main = (project.state as { colors?: { hex?: string }[] } | null)?.colors?.[0]?.hex;
+  const finished = useRef(false);
   useEffect(() => {
+    finished.current = false;
     if (!svg?.startsWith('<svg')) { setSrc(still ?? null); return; }
     let url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })), live = true;
     const parts = traced?.parts?.filter(part => part.colorable && part.view !== 'back' && part.svg) ?? [];
-    if (parts.length) void colouredTrace(svg, parts, colours ?? {}).then(blob => { if (!live || !blob) return; URL.revokeObjectURL(url); url = URL.createObjectURL(blob); setSrc(url); }).catch(() => undefined);
+    if (parts.length) void colouredTrace(svg, parts, colours ?? {}, main).then(blob => { if (!live || !blob) return; URL.revokeObjectURL(url); url = URL.createObjectURL(blob); finished.current = true; setSrc(url); }).catch(() => undefined);
+    else finished.current = true;
     setSrc(url);
     return () => { live = false; URL.revokeObjectURL(url); };
-  }, [svg, still, traced?.parts, colours]);
+  }, [svg, still, traced?.parts, colours, main]);
   // Saved with the project as its picture, so lists stop downloading the (often megabytes of) trace.
   const keep = (img: HTMLImageElement) => {
-    if (!project.id || !project.updated_at || !src?.startsWith('blob:') || !img.naturalWidth) return;
+    // The bare outline shows first: only the coloured picture is kept.
+    if (!finished.current || !project.id || !project.updated_at || !src?.startsWith('blob:') || !img.naturalWidth) return;
     const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(img.naturalWidth * k)); canvas.height = Math.max(1, Math.round(img.naturalHeight * k));

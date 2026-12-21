@@ -26,6 +26,18 @@ export function fillPartColours(garment:ImportedGarment,view:'front'|'back'):Imp
   const main=[...count].sort((a,b)=>b[1]-a[1])[0]?.[0];if(!main)return garment;
   return{...garment,parts:garment.parts.map(part=>part.view===view&&part.colorable&&!part.sourceColor&&/^#f{3,6}$/i.test(part.color)&&!/construction.?ink|stitch/i.test(part.id)&&!['zip','button','rivet','label','decoration'].includes(part.semanticType)?{...part,color:main}:part)};
 }
+const rgb=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+/** True when two colours read from a photo are one fabric in more or less light. */
+export function sameFabricColour(a:string,b:string):boolean{
+  if(!/^#[0-9a-f]{6}$/i.test(a)||!/^#[0-9a-f]{6}$/i.test(b))return false;
+  const x=rgb(a),y=rgb(b),light=(c:number[])=>.3*c[0]+.59*c[1]+.11*c[2],sum=(c:number[])=>Math.max(1,c[0]+c[1]+c[2]);
+  const hue=Math.hypot(...x.map((v,i)=>v/sum(x)-y[i]/sum(y))),grey=(c:number[])=>Math.max(...c)-Math.min(...c)<18;
+  return hue<.18&&Math.abs(light(x)-light(y))<(grey(x)||grey(y)?40:70);
+}
+/** Parts that really are another colour than the main fabric (contrast sleeves, a white peak), not the same fabric in shadow. */
+export function contrastPartColours(garment:ImportedGarment,main:string):Record<string,string>{
+  return Object.fromEntries(garment.parts.flatMap(part=>part.colorable&&part.sourceColor&&!sameFabricColour(part.sourceColor,main)?[[part.id,part.sourceColor]]:[]));
+}
 /** The bounding box [x0,y0,x1,y1] of the largest connected shape. */
 function largestShape(width:number,height:number,filled:(pixel:number)=>boolean):[number,number,number,number]|null{
   const seen=new Uint8Array(width*height),queue=new Int32Array(width*height);let best:[number,number,number,number]|null=null,most=0;

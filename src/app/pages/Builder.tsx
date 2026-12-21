@@ -1,3 +1,4 @@
+import { contrastPartColours } from '../lib/designSource';
 import {allowSpeculativeArtworkLoads} from '../lib/editorResourcePolicy';
 import {Navigate} from 'react-router';
 import {editFabricFade,type FabricFadeEdit} from '../data/fabricFadeEdit';
@@ -1839,7 +1840,9 @@ function BuilderContent() {
   // An uploaded garment's back follows its front unless the customer unlinks it ("Match front" in the view bar).
   const imported=state.importedGarment;
   if (imported) {
-    const own=state.partColors??{}, linked=state.backMatchesFront!==false;
+    // While an upload is being checked its contrast parts already show; opening it saves them as the parts' colours.
+    const own={...(imported.accepted?{}:contrastPartColours(imported,primaryColor)),...state.partColors}, linked=state.backMatchesFront!==false;
+    if(!imported.accepted)Object.assign(result,own);
     for (const part of imported.parts) {
       if (part.view!=='back'||!linked&&own[part.id]) continue;
       const partner=importedFrontPartner(imported,part.id), colour=partner&&own[partner];
@@ -3654,7 +3657,7 @@ function BuilderContent() {
       prints.forEach((print,index)=>{try{saveUploadToLibrary(`${type} print ${index+1}`,print.dataUrl)}catch{/* too large for the library; it is still on the garment */}});
       // A design upload fills in what the analysis could read; anything it could not stays for the user.
       const fabricId=designUpload?designFabricId(importedGarment.manifest.material)??fabricForGarmentType(type):undefined,fit=designUpload?designFit(importedGarment.manifest.fit):undefined;
-      setState(previous=>({...previous,...(designUpload?{designMode:true}:{}),...(notes?{extraDetails:{...previous.extraDetails,referenceUploadNotes:[previous.extraDetails.referenceUploadNotes,notes].filter(Boolean).join('\n\n')}}:{}),...(designUpload&&colour?{colors:[{hex:colour.toUpperCase(),pantone:''},...previous.colors.slice(1)]}:{}),...(fit?{fit}:{}),
+      setState(previous=>({...previous,...(designUpload?{designMode:true}:{}),...(notes?{extraDetails:{...previous.extraDetails,referenceUploadNotes:[previous.extraDetails.referenceUploadNotes,notes].filter(Boolean).join('\n\n')}}:{}),...(designUpload&&colour?{colors:[{hex:colour.toUpperCase(),pantone:''},...previous.colors.slice(1)],partColors:{...contrastPartColours(importedGarment,colour),...previous.partColors}}:{}),...(fit?{fit}:{}),
         ...(fabricId?{fabricAssignments:{...(previous.fabricAssignments??{assignments:{},unlinkedGroups:[]}),garmentDefault:fabricId.body,...(fabricId.rib?{categoryDefaults:{...previous.fabricAssignments?.categoryDefaults,cuffs:fabricId.rib,hem:fabricId.rib,waistband:fabricId.rib}}:{})}}:{}),
         ...(designUpload||artwork.length?{studioArtwork:[...(previous.studioArtwork??previous.prints.map(el=>({...el,side:(el.view==='back'?'back':'front') as 'front'|'back'}))).filter(el=>!designUpload||!el.id.startsWith('design-print:')||!printViews?.includes(el.side??'front')),...artwork]}:{})}));
       if(artwork.length)toast.success(`${artwork.length} ${artwork.length===1?'print':'prints'} added to the garment`);

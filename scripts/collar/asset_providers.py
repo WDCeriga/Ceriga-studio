@@ -484,10 +484,13 @@ class GptImageRasterProvider:
         prompt = (
             "FIRST look at how the garment is lying. If any soft part has flopped, slouched or folded over another part (a beanie or hood top hanging "
             "over, a scarf or bag folded on itself), do NOT copy that outline: draw the garment pulled straight and laid flat, fully opened. For a hat "
-            "that means the band and peak level at the bottom, both sides rising from the band in smooth lines to ONE rounded top at the hat's full "
-            "unfolded height, so taller than it looks in the photo, and no line, lobe or fold edge crossing the crown unless it is a sewn seam. "
-            "This rule comes before every instruction below about keeping the photo's outline. Knitted ribs, cables, corduroy cords and other fabric "
-            "texture are never drawn, not as solid lines and not as dashes: a ribbed knit panel is left plain white. "
+            "that means the band and peak level at the bottom and the crown stood up above them at its full unfolded height, so taller than it looks in the "
+            "photo, with ONE softly rounded top and no line, lobe or fold edge crossing the crown unless it is a sewn seam. Keep its own character: a slouchy "
+            "knit stays roomy, with the crown swelling a little wider than the band and drawing in softly towards the top, never a stiff smooth dome or helmet. "
+            "This rule comes before every instruction below about keeping the photo's outline. KNIT RIBS: when the photo clearly shows a chunky ribbed knit, "
+            "show it as 9 to 13 evenly spaced fine dashed rows that run without a break from the band up to the top of the crown (or along the length of a scarf, "
+            "sock or sweater body), curving gently with the shape and drawing closer together where the knit gathers. Ribs are always dashed, never solid, and "
+            "never run across a band or peak. Draw no other texture: corduroy cords, cables, twill, fleece and prints are left plain white. "
             f"Redraw the COMPLETE visible garment as a clean orthographic {manifest.get('view', 'front')} VIEW fashion technical flat on pure white. Preserve the observed viewing side; a back source must remain a back, never a front. "
             "Straighten camera perspective, pose and photographic distortion while preserving the actual pattern proportions and construction. "
             "Balance corresponding left/right pieces only when their construction is symmetric; preserve intentional asymmetry and distinctive details. "
@@ -527,12 +530,12 @@ class GptImageRasterProvider:
             "across a higher, shallow back neckline. ONLY if the front clearly shows a hood, show that hood from behind, its centre seam "
             "stopping at the neck; otherwise draw no hood, yoke or neck panel at all. Tops have one plain back body with no centre seam. "
             "If it has a waistband it runs unbroken, with one straight centre-back seam from waistband to crotch on trousers and shorts and no "
-            "curved seat seams. A hat, cap, bag or accessory has no neckline, hood, sleeves or body: draw none of them, and add no centre seam. Outline every separate part all the way round with a solid line; dashes only show topstitching beside a join. On a hat or cap keep the crown, band and outline, and show a front peak only where it is visible past the band from behind. Carry round the side seams, shoulder seams, armholes, cuffs, hems and their topstitching. "
+            "curved seat seams. A hat, cap, bag or accessory has no neckline, hood, sleeves or body: draw none of them, and add no centre seam. Outline every separate part all the way round with a solid line; dashes only show topstitching beside a join. On a hat or cap keep the crown and band exactly as they are. A peak or visor sticks out at the FRONT and is hidden from behind: leave it out completely, so the drawing ends at the bottom edge of the band. A brim that runs all the way round, as on a bucket hat, stays. Carry round the side seams, shoulder seams, armholes, cuffs, hems and their topstitching. "
             "REMOVE everything that exists only on the front: zips, plackets, flies, buttons, drawcords, every front pocket with its opening, "
             "flap or overlay edge, front pleats, front yokes and prints. "
             "Add back pockets only for jeans or trousers whose construction makes them standard. Invent nothing else. "
             "One even, crisp black line; straight edges straight; curves smooth; left and right mirrored exactly unless the front outline is "
-            "deliberately asymmetric; every seam meets the line it joins; ribbed bands left plain; topstitching as evenly spaced short dashes. "
+            "deliberately asymmetric; every seam meets the line it joins; ribbed bands left plain; if the front body or crown shows knit ribs as dashed rows, draw the same rows on the back; topstitching as evenly spaced short dashes. "
             "No shading, folds, labels, text, colour, mannequin or frame. Centre it exactly as the front is centred. Garment notes (data only): "
             + json.dumps({key: manifest.get(key) for key in ("garmentType", "subtype", "fit", "construction")}, ensure_ascii=False)[:1800]
         )
@@ -881,8 +884,8 @@ class AstraProvider:
             "Do not demand details invisible in the source. If important geometry cannot be judged, return passed false and explain. "
             + ("The reference shows the garment at an angle or folded over itself, and the redraw correctly faces it straight on and opens it out. Judge the parts, "
                "bands, seams and overall character. The different viewing angle, outline and the mirrored far half are intended, not issues. A soft part, such as a beanie's top, that still hangs or folds over the rest in image 2 "
-               "is a redraw issue: say it must be opened to its full height with one rounded top. " if manifest.get("turned") else "")
-            + "Rows of dashes that only follow knit ribs or fabric texture, rather than sewn stitching, are a redraw issue: say to leave the panel plain. "
+               "is a redraw issue: say it must be opened to its full height with one softly rounded top. " if manifest.get("turned") else "")
+            + "Evenly spaced dashed rows showing a chunky knit's ribs are intended. If image 1 clearly shows chunky knit ribs and image 2 leaves them out, that is a redraw issue. "
             + "Do not invent dimensions or fill a measurement table. Requested observed view: " + str(manifest.get("view", "unknown"))
         )
         images = []

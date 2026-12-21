@@ -328,8 +328,12 @@ def prepare(drawing: Image.Image) -> tuple[Image.Image, dict]:
     return softened(drawing), {"method": "softened", "reason": reason}
 
 
-def align_to_front(back: Image.Image, front: Image.Image) -> tuple[Image.Image, float]:
-    """Scale and place the back so its outline sits on the front's."""
+def align_to_front(back: Image.Image, front: Image.Image, *, from_top: bool = False) -> tuple[Image.Image, float]:
+    """Scale and place the back so its outline sits on the front's.
+
+    from_top is for a peaked hat: its back ends at the band, above the front's peak, so it is matched
+    from the crown down and compared only as far as it reaches.
+    """
     target = silhouette(square_ink(front))
     source = silhouette(square_ink(back))
     box = lambda mask: (np.flatnonzero(mask.any(axis=0))[[0, -1]], np.flatnonzero(mask.any(axis=1))[[0, -1]])
@@ -337,10 +341,19 @@ def align_to_front(back: Image.Image, front: Image.Image) -> tuple[Image.Image, 
     # A back neck may sit higher than the front's: match the width and the hem, limit the stretch to 4%.
     width = float(np.ptp(tx) / max(1, np.ptp(sx)))
     height = float(np.clip(np.ptp(ty) / max(1, np.ptp(sy)), width * .96, width * 1.04))
+    if from_top:
+        height = width
+    edge = 0 if from_top else -1
     page = back.convert("L").resize((SIZE, SIZE), Image.Resampling.LANCZOS)
     moved = page.transform((SIZE, SIZE), Image.Transform.AFFINE,
-                           (1/width, 0, float(sx.mean()) - float(tx.mean())/width, 0, 1/height, float(sy[-1]) - float(ty[-1])/height),
+                           (1/width, 0, float(sx.mean()) - float(tx.mean())/width, 0, 1/height, float(sy[edge]) - float(ty[edge])/height),
                            Image.Resampling.BICUBIC, fillcolor=255)
     placed = silhouette(np.asarray(moved) < 128)
+    if from_top and placed.any():
+        end = int(np.flatnonzero(placed.any(axis=1))[-1]) + 1
+        # Most of the front must still be covered: a short back is a wrong drawing, not a hidden peak.
+        if end - float(ty[0]) >= .68 * float(np.ptp(ty)):
+            target = target.copy()
+            target[end:] = False
     overlap = float((placed & target).sum() / max(1, (placed | target).sum()))
     return moved.convert("RGB"), overlap
