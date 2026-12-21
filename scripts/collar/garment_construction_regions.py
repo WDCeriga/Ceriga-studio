@@ -592,11 +592,16 @@ def segment_construction(garment: dict, *, analyst: Callable[..., dict] | None =
             kind = re.sub(r"[^a-zA-Z -]+", " ", str((garment.get("manifest") or {}).get("garmentType") or ""))[:40].strip()
             known = {} if analyst or kind.lower() in {"", "unknown", "other"} else {"garment_type": kind}
             analysis = (analyst or _default_analyst)(technical.convert("RGB"), overlay, public, view=view, **known)
-            regions, hardware, notes = _classify(analysis, candidates, labels, view)
-            warnings.extend(notes)
         except Exception as exc:
             # Never expose transport payloads/secrets or invent a fallback panel.
             warnings.append(f"Construction semantic analysis failed ({type(exc).__name__}); no fabric regions installed. Retry analysis or review retained cells.")
+        else:
+            try:
+                regions, hardware, notes = _classify(analysis, candidates, labels, view)
+                warnings.extend(notes)
+            except Exception as exc:
+                # These are this file's own checks on the reply, so their wording says which rule the reply broke.
+                warnings.append(f"Construction semantic analysis failed ({type(exc).__name__}: {str(exc)[:160]}); no fabric regions installed. Retry analysis or review retained cells.")
             for candidate in candidates:
                 candidate["regionId"] = None
                 candidate["classification"] = "unassigned"
