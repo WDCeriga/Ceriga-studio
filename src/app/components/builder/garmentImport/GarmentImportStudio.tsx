@@ -501,7 +501,9 @@ function FoundSummary({ value }: { value: ImportedGarment }) {
   const panels = importedColourPanels(value).filter(panel => value.parts.some(part => part.id === panel.partId && part.view === flow.view)).length;
   const design = flow.mode === 'design';
   const rows: [string, ReactNode][] = [];
-  if (design) rows.push(['Colour', flow.bring.colours ? flow.colour ? <span className="gi-swatch-row"><i style={{ background: flow.colour }}/>{flow.colour.toUpperCase()}</span> : 'Reading…' : 'Not brought over']);
+  // After a reload the photo is no longer being read: the colour kept with the parts stands in.
+  const colour = flow.colour ?? value.parts.find(part => part.sourceColor && part.view !== 'back')?.sourceColor;
+  if (design) rows.push(['Colour', flow.bring.colours ? colour ? <span className="gi-swatch-row"><i style={{ background: colour }}/>{colour.toUpperCase()}</span> : 'Reading…' : 'Not brought over']);
   if (panels) rows.push(['Colour panels', `${panels} found`]);
   if (design && !flow.bring.prints) rows.push(['Prints', 'Not brought over']);
   if (flow.notes.trim()) rows.push(['Your notes', <span className="gi-note-text">{flow.notes.trim()}<small>Goes into the tech pack</small></span>]);

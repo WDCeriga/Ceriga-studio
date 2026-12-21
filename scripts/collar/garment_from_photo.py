@@ -417,7 +417,7 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
             cleaning_job = pool.submit(prepare, drawing)
             quality = provider.reviewWholeGarmentRaster(photo, drawing, analysis)
             # A correction costs another drawing: only a real fault is worth it. Smaller notes go to the user's review.
-            if quality["passed"] or not quality.get("blocked", True):
+            if quality["passed"] or not (quality.get("blocked", True) or quality.get("redraw")):
                 break
             if attempt == 0:
                 progress("correction", "Correcting the drawing (about 45 seconds)")
