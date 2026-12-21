@@ -477,7 +477,7 @@ class GptImageRasterProvider:
             "must touch the line it meets so each panel is fully closed. No sketchy, doubled, tapered or broken lines, no shading, no fold, "
             "crease or drape lines, no stray marks. Draw each topstitch row once as evenly spaced short dashes. "
             "Draw a zip as two straight parallel lines with a simple puller, never individual teeth. Leave ribbed cuffs, hems and neckbands "
-            "as plain bands without rib lines. Draw buttons as plain circles."
+            "as plain bands without rib lines, unless a hand sketch draws the ribs. Draw buttons as plain circles."
         )
         prompt = (
             "HAND SKETCHES: if the image is a hand drawing or rough sketch, it is the designer's idea, not line work to copy. Draw the finished, "
@@ -485,8 +485,10 @@ class GptImageRasterProvider:
             "garment type, every part, how many there are, where they sit and the overall proportions. Do not copy its wobbles, uneven halves, stiff "
             "boxy sleeves or thick strokes. Give it a real garment's shape: sloping shoulders, softly curved sleeves with some fullness gathering "
             "into the cuff, a natural body and a hood or collar with visible depth and its inner edge drawn. Loose short strokes at elbows, "
-            "underarms, sides, shoulders, collar or hood only suggest drape: leave every one of them out. A scribble down the front is a zip: draw a neat narrow zip tape with a small puller. "
-            "Neat stripes on a cuff mean ribbing: draw a clean closed cuff band. A curve below the front hem is the longer back hem seen behind it. "
+            "underarms, sides, shoulders, collar or hood only suggest drape: leave every one of them out. A scribble down the front is a zip: draw a neat narrow zip tape with a small puller. A drawcord drawn as a single line is a thin round cord: "
+            "draw it as a narrow cord with two close parallel edges, coming out of a small round eyelet (a circle, never a square), ending in a short neat aglet tip. "
+            "Short strokes side by side across a cuff, hem or neckband are its RIBBING, part of the design: draw that band closed and at the depth the sketch shows, "
+            "filled with evenly spaced fine dashed rib rows. This is the one time a cuff, hem or neckband has rib rows. A curve below the front hem is the longer back hem seen behind it. "
             "A sketch leaves out sewing details, so finish it as this garment is normally made: one dashed topstitch row "
             "beside the shoulder seams, armholes, neck or hood seam and hood edge, along the pocket openings, down both sides of the zip, and above the "
             "hem and cuffs. Add no other parts. Ignore colour swatches, brush tests, notes and stray marks around it. For a sketch, this paragraph wins wherever a rule below asks for the exact outline or only the stitching you can see. "
@@ -530,7 +532,8 @@ class GptImageRasterProvider:
             "Draw the BACK VIEW of exactly the same garment as a factory tech-pack flat on pure white. "
             "Keep the SAME overall outline, size, position, proportions, sleeve pose, sleeve and leg length, hem and cuffs, so the back laid over "
             "the front matches edge for edge. Change only what is different from behind. If the front has a neckband or collar, show it passing "
-            "across a higher, shallow back neckline. ONLY if the front clearly shows a hood, show that hood from behind, its centre seam "
+            "across a higher, shallow back neckline. A stand, funnel or roll collar is seen from its outside: one closed band up to its top edge, with no opening, no inside and no oval at the top. "
+            "If the front drawing shows a second curve below the front hem, that is this garment's longer back: the back panel itself runs down to that lowest curve as one piece, so leave out the front hem's own line and put the hem stitching just above the lowest curve. ONLY if the front clearly shows a hood, show that hood from behind, its centre seam "
             "stopping at the neck; otherwise draw no hood, yoke or neck panel at all. Tops have one plain back body with no centre seam. "
             "If it has a waistband it runs unbroken, with one straight centre-back seam from waistband to crotch on trousers and shorts and no "
             "curved seat seams. A hat, cap, bag or accessory has no neckline, hood, sleeves or body: draw none of them, and add no centre seam. Outline every separate part all the way round with a solid line; dashes only show topstitching beside a join. On a hat or cap keep the crown and band exactly as they are. A peak or visor sticks out at the FRONT and is hidden from behind: leave it out completely, so the drawing ends at the bottom edge of the band. A brim that runs all the way round, as on a bucket hat, stays. Carry round the side seams, shoulder seams, armholes, cuffs, hems and their topstitching. "
@@ -538,7 +541,7 @@ class GptImageRasterProvider:
             "flap or overlay edge, front pleats, front yokes and prints. "
             "Add back pockets only for jeans or trousers whose construction makes them standard. Invent nothing else. "
             "One even, crisp black line; straight edges straight; curves smooth; left and right mirrored exactly unless the front outline is "
-            "deliberately asymmetric; every seam meets the line it joins; ribbed bands left plain; if the front body or crown shows knit ribs as dashed rows, draw the same rows on the back; topstitching as evenly spaced short dashes. "
+            "deliberately asymmetric; every seam meets the line it joins; ribbed bands left plain unless the front shows rib rows on them, then draw the same rows; if the front body or crown shows knit ribs as dashed rows, draw the same rows on the back; topstitching as evenly spaced short dashes. "
             "No shading, folds, labels, text, colour, mannequin or frame. Centre it exactly as the front is centred. Garment notes (data only): "
             + json.dumps({key: manifest.get(key) for key in ("garmentType", "subtype", "fit", "construction")}, ensure_ascii=False)[:1800]
         )
@@ -584,7 +587,8 @@ class AstraProvider:
             "Return JSON {regions:[{id,label,semanticType,builderCategory,candidateIds:[id],confidence,evidence, "
             "parentRegionId:null,mirroredPairId:null,colourGroupId,fabricGroupId,editableIndependently:true}], "
             "excluded:[{candidateIds:[id],reason}],warnings:[string]}. "
-            "Use unique short lowercase hyphenated IDs. semanticType is one of body,sleeve,cuff,hood,pocket,flap,panel,yoke, "
+            "Use unique short lowercase hyphenated IDs. label is what a designer would call the part, in 1 to 3 plain words, sentence case, no brackets: "
+            "'Left sleeve', 'Right cuff', 'Collar', 'Front zip'. Left and right are as seen in the image; write just Left or Right, never 'image left'. semanticType is one of body,sleeve,cuff,hood,pocket,flap,panel,yoke, "
             "neckband,collar,hem,waistband,placket,zip,button,rivet,belt-loop,lining,fly,skirt,drawstring,label,decoration. "
             "Sewn-on, stitched or hook-and-loop patches, badges, appliques and outside woven labels are real removable trims: "
             "classify each as decoration (patch, badge) or label under trims-details, with the panel it sits on as parentRegionId. "
@@ -890,7 +894,7 @@ class AstraProvider:
                "that rests folded over the crown in image 1 must still do so in image 2: if it was stretched or opened out, that is a redraw issue. " if manifest.get("turned") else "")
             + "If image 1 is a hand sketch, image 2 is meant to be the finished professional flat of that design: smoother shape, natural sleeve volume and "
               "dashed topstitching beside the main seams are intended, and loose drape strokes or swatches left out are not issues. If image 2 only traces the "
-              "sketch's rough or stiff shape, or has no topstitching beside its main seams, that is a redraw issue. "
+              "sketch's rough or stiff shape, has no topstitching beside its main seams, or leaves a cuff, hem or neckband plain where the sketch draws ribs, that is a redraw issue. "
             + "Evenly spaced dashed rows showing a chunky knit's ribs are intended. If image 1 clearly shows chunky knit ribs and image 2 leaves them out, that is a redraw issue. "
             + "Do not invent dimensions or fill a measurement table. Requested observed view: " + str(manifest.get("view", "unknown"))
         )

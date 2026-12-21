@@ -68,6 +68,18 @@ class ConstructionRegionError(ValueError):
     """No valid, aligned, source-authoritative traced input is available."""
 
 
+def plain_label(label: str) -> str:
+    """'Wrist cuff (image left)' becomes 'Left wrist cuff': the side first, no brackets."""
+    text = " ".join(label.split())
+    side = re.search(r"\s*[(\[,-]?\s*\bimage[- ](left|right)\b\s*[)\]]?\s*", text, re.I)
+    if not side:
+        return text
+    rest = (text[:side.start()] + " " + text[side.end():]).strip()
+    if not rest:
+        return side.group(1).capitalize()
+    return f"{side.group(1).capitalize()} {rest[0].lower() + rest[1:]}"
+
+
 def _image(url: str) -> Image.Image:
     if not isinstance(url, str) or not url.startswith("data:image/") or ";base64," not in url or len(url) > 80_000_000:
         raise ConstructionRegionError("Expected an embedded source raster, not an external URL.")
@@ -338,7 +350,7 @@ def _classify(analysis: object, candidates: list[dict], labels: np.ndarray, view
         category = group.get("builderCategory", _category(kind))
         if category not in CATEGORIES:
             raise ValueError("Unknown builder category.")
-        region = {"id": identifier, "label": label.strip(), "semanticType": kind, "builderCategory": category,
+        region = {"id": identifier, "label": plain_label(label), "semanticType": kind, "builderCategory": category,
                   "view": view, **geometry, "confidence": min(confidence, *(available[i]["confidence"] for i in chosen)),
                   "parentRegionId": group.get("parentRegionId"), "mirroredPairId": group.get("mirroredPairId"),
                   "colourGroupId": _identifier(view, "colour-" + str(group.get("colourGroupId") or identifier), "colour"),

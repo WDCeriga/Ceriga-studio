@@ -16,9 +16,40 @@ export async function sourcePartColours(garment:ImportedGarment,file:Blob,view:'
  // The garment is the largest thing in the picture: a logo or caption beside it must not stretch the area colours are read from.
  const far=(r:number,g:number,b:number)=>Math.hypot(r-bg[0],g-bg[1],b-bg[2])>30;const box=largestShape(scan.width,scan.height,p=>pixels[p*4+3]>128&&far(pixels[p*4],pixels[p*4+1],pixels[p*4+2]));if(!box||box[2]<=box[0])return garment;const [sx0,sy0,sx1,sy1]=box;
  ctx.drawImage(image,sx0/scan.width*image.width,sy0/scan.height*image.height,(sx1-sx0+1)/scan.width*image.width,(sy1-sy0+1)/scan.height*image.height,x0*w,y0*w,(x1-x0)*w,(y1-y0)*w);const source=ctx.getImageData(0,0,w,w).data;
- const output=await Promise.all(garment.parts.map(async part=>{if(part.view!==view||!part.colorable||!part.svg||/construction.?ink|stitch/i.test(part.id))return part;const url=URL.createObjectURL(new Blob([part.svg],{type:'image/svg+xml'}));try{const maskImage=await load(url),mask=document.createElement('canvas');mask.width=mask.height=w;const mc=mask.getContext('2d',{willReadFrequently:true})!;mc.drawImage(maskImage,0,0,w,w);const alpha=mc.getImageData(0,0,w,w).data,bins=new Map<string,{n:number;r:number;g:number;b:number}>();for(let y=2;y<w-2;y+=2)for(let x=2;x<w-2;x+=2){const p=y*w+x,i=p*4;if(alpha[i+3]<230||source[i+3]<230||alpha[(p-2)*4+3]<230||alpha[(p+2)*4+3]<230||alpha[(p-2*w)*4+3]<230||alpha[(p+2*w)*4+3]<230)continue;const r=source[i],g=source[i+1],b=source[i+2];if(!far(r,g,b))continue;const key=[r>>4,g>>4,b>>4].join(',');const bin=bins.get(key)||{n:0,r:0,g:0,b:0};bin.n++;bin.r+=r;bin.g+=g;bin.b+=b;bins.set(key,bin)}const best=[...bins.values()].sort((a,b)=>b.n-a.n)[0];if(!best||best.n<8)return part;const color='#'+[best.r,best.g,best.b].map(v=>Math.round(v/best.n).toString(16).padStart(2,'0')).join('');return{...part,color,sourceColor:color}}finally{URL.revokeObjectURL(url)}}));
+ const {outside,line,fabric}=readableFabric(source,w,far);
+ const output=await Promise.all(garment.parts.map(async part=>{if(part.view!==view||!part.colorable||!part.svg||/construction.?ink|stitch/i.test(part.id))return part;const thin=thinTrims.has(part.semanticType),url=URL.createObjectURL(new Blob([part.svg],{type:'image/svg+xml'}));try{const maskImage=await load(url),mask=document.createElement('canvas');mask.width=mask.height=w;const mc=mask.getContext('2d',{willReadFrequently:true})!;mc.drawImage(maskImage,0,0,w,w);const alpha=mc.getImageData(0,0,w,w).data,bins=new Map<string,{n:number;r:number;g:number;b:number}>(),inked={n:0,r:0,g:0,b:0};for(let y=2;y<w-2;y+=2)for(let x=2;x<w-2;x+=2){const p=y*w+x,i=p*4;if(alpha[i+3]<230||source[i+3]<230||!thin&&(alpha[(p-2)*4+3]<230||alpha[(p+2)*4+3]<230||alpha[(p-2*w)*4+3]<230||alpha[(p+2*w)*4+3]<230))continue;const r=source[i],g=source[i+1],b=source[i+2];if(outside[p])continue;if(line[p]){if(thin){inked.n++;inked.r+=r;inked.g+=g;inked.b+=b}continue}const key=[r>>4,g>>4,b>>4].join(',');const bin=bins.get(key)||{n:0,r:0,g:0,b:0};bin.n++;bin.r+=r;bin.g+=g;bin.b+=b;bins.set(key,bin)}const hex=(bin:{n:number;r:number;g:number;b:number})=>'#'+[bin.r,bin.g,bin.b].map(v=>Math.round(v/bin.n).toString(16).padStart(2,'0')).join('');let best=[...bins.values()].sort((a,b)=>b.n-a.n)[0];
+ // A cord or zip sketched as one pen line: its own colour is that line, not the fabric showing round it.
+ if(thin&&inked.n>=3&&(!best||(fabric&&sameFabricColour(hex(best),fabric))))best=inked;if(!best||best.n<(thin?3:8))return part;const color='#'+[best.r,best.g,best.b].map(v=>Math.round(v/best.n).toString(16).padStart(2,'0')).join('');return{...part,color,sourceColor:color}}finally{URL.revokeObjectURL(url)}}));
  // A part whose own area showed only background (a turned photo) takes the garment's main colour instead of white.
- return fillPartColours({...garment,parts:output},view);}
+ return fillPartColours({...garment,parts:matchCuffs(output,view)},view);}
+
+/** Trims thin enough that a dark one looks just like a drawn line. */
+const thinTrims=new Set(['drawstring','zip','button','rivet','label','decoration','belt-loop']);
+/**
+ * What a part's colour may be read from. Background is only the white reachable from the picture's edge, so white
+ * cuffs on a coloured jacket stay white. Thin dark strokes are the drawing's own lines, never fabric.
+ */
+function readableFabric(source:Uint8ClampedArray,w:number,far:(r:number,g:number,b:number)=>boolean){
+  const outside=new Uint8Array(w*w),line=new Uint8Array(w*w),dark=new Uint8Array(w*w),queue=new Int32Array(w*w);let tail=0;
+  const open=(p:number)=>source[p*4+3]<230||!far(source[p*4],source[p*4+1],source[p*4+2]);
+  const visit=(p:number)=>{if(!outside[p]&&open(p)){outside[p]=1;queue[tail++]=p}};
+  for(let i=0;i<w;i++){visit(i);visit((w-1)*w+i);visit(i*w);visit(i*w+w-1)}
+  for(let head=0;head<tail;head++){const p=queue[head],x=p%w;if(x>0)visit(p-1);if(x<w-1)visit(p+1);if(p>=w)visit(p-w);if(p<w*(w-1))visit(p+w)}
+  for(let p=0;p<dark.length;p++){const r=source[p*4],g=source[p*4+1],b=source[p*4+2];dark[p]=source[p*4+3]>=230&&r*.3+g*.59+b*.11<100&&Math.max(r,g,b)-Math.min(r,g,b)<40?1:0}
+  for(const step of [1,w])for(let row=0;row<w;row++){const first=step===1?row*w:row;let run=0;
+    for(let i=0;i<=w;i++){if(i<w&&dark[first+i*step]){run++;continue}if(run&&run<=5)for(let k=i-run;k<i;k++)line[first+k*step]=1;run=0}}
+  const count=new Map<string,number>();for(let p=0;p<dark.length;p+=3)if(!outside[p]&&!line[p]&&source[p*4+3]>=230){const k=[source[p*4]>>4,source[p*4+1]>>4,source[p*4+2]>>4].join();count.set(k,(count.get(k)??0)+1)}
+  const top=[...count].sort((a,b)=>b[1]-a[1])[0]?.[0].split(',').map(v=>Number(v)*16+8);
+  return{outside,line,fabric:top?'#'+top.map(v=>v.toString(16).padStart(2,'0')).join(''):undefined};
+}
+/** Cuffs come in pairs: when only one of the two was readable, or one caught the sleeve above it, both take the cuff's own colour. */
+function matchCuffs(parts:ImportedGarment['parts'],view:'front'|'back'){
+  const seen=(kind:string)=>parts.filter(part=>part.view===view&&part.semanticType===kind),cuffs=seen('cuff'),sleeves=seen('sleeve');
+  if(cuffs.length!==2||sleeves.length!==2||!sleeves[0].sourceColor||!sleeves[1].sourceColor||!sameFabricColour(sleeves[0].sourceColor,sleeves[1].sourceColor))return parts;
+  const own=cuffs.map(cuff=>cuff.sourceColor).filter((colour):colour is string=>Boolean(colour)&&!sameFabricColour(colour!,sleeves[0].sourceColor!));
+  if(own.length!==1)return parts;
+  return parts.map(part=>cuffs.includes(part)?{...part,color:own[0],sourceColor:own[0]}:part);
+}
 
 /** Gives parts of one view with no colour of their own the colour most of the garment's front has. */
 export function fillPartColours(garment:ImportedGarment,view:'front'|'back'):ImportedGarment{
