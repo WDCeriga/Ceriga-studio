@@ -17,6 +17,8 @@ export function friendlyError(error: unknown, fallback: string): string {
   // A new version was deployed while this tab was open: its old files are gone. Not a connection problem.
   if (STALE.test(message)) return 'Ceriga has just been updated. Reload the page and try again.';
   if (OFFLINE.test(message)) return 'Ceriga couldn’t connect. Check your internet connection and try again.';
+  // The account's daily allowance for one AI tool is used up: say so, not that the picture was unreadable.
+  if (/daily limit reached/i.test(message)) return 'You’ve used today’s allowance for this Ceriga AI tool. It resets tomorrow.';
   if (message.length > 180 || TECHNICAL.test(message) || CONSTANT.test(message)) return fallback;
   return message;
 }
