@@ -1,3 +1,4 @@
+import { sameFabricColour } from './designSource';
 /**
  * Finds the prints on an uploaded garment image and cuts each one out as a
  * transparent PNG at the image's own resolution. Runs on this device: no API call.
@@ -101,10 +102,10 @@ function dilate(mask: Uint8Array, width: number, height: number, radius: number)
 }
 
 /** k-means on garment pixels; clusters holding a fair share of the garment are fabric. */
-function fabricColours(data: Uint8ClampedArray, garment: Uint8Array): RGB[] {
+function fabricColours(data: Uint8ClampedArray, garment: Uint8Array): { fabric: RGB[]; main?: RGB } {
   const samples: RGB[] = [];
   for (let p = 0; p < garment.length; p += 3) if (garment[p]) samples.push([data[p * 4], data[p * 4 + 1], data[p * 4 + 2]]);
-  if (!samples.length) return [];
+  if (!samples.length) return { fabric: [] };
   const k = Math.min(6, samples.length);
   let centres: RGB[] = Array.from({ length: k }, (_, i) => [...samples[Math.floor((i + .5) * samples.length / k)]] as RGB);
   let counts = new Array(k).fill(0);
@@ -120,7 +121,23 @@ function fabricColours(data: Uint8ClampedArray, garment: Uint8Array): RGB[] {
   // Largest first, so the first colour is the garment's main fabric.
   const ranked = centres.map((colour, i) => ({ colour, share: counts[i] / samples.length })).sort((a, b) => b.share - a.share);
   const fabric = ranked.filter(item => item.share >= .12).map(item => item.colour);
-  return fabric.length ? fabric : [ranked[0].colour];
+  return { fabric: fabric.length ? fabric : [ranked[0].colour], main: mainFabric(ranked) };
+}
+
+const hexOf = (colour: RGB) => '#' + colour.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+/**
+ * The garment's colour. A flat mockup is mostly one colour, so that is it. A photo of folded or knitted fabric
+ * splits into many shades of one colour: take a well-lit shade of that fabric, not whichever shadow covers most.
+ */
+function mainFabric(ranked: { colour: RGB; share: number }[]): RGB {
+  const [top] = ranked;
+  if (top.share >= .5) return top.colour;
+  const light = (c: RGB) => c[0] * .299 + c[1] * .587 + c[2] * .114;
+  const shades = ranked.filter(item => item.share > 0 && sameFabricColour(hexOf(item.colour), hexOf(top.colour))).sort((a, b) => light(a.colour) - light(b.colour));
+  const total = shades.reduce((sum, item) => sum + item.share, 0);
+  let covered = 0;
+  for (const item of shades) { covered += item.share; if (covered >= total * .65) return item.colour; }
+  return top.colour;
 }
 
 function nearestFabric(r: number, g: number, b: number, fabric: RGB[]) {
@@ -177,8 +194,8 @@ export async function extractPrints(source: string | Blob, options: { maxPrints?
     if (x < gx0) gx0 = x; if (x > gx1) gx1 = x; if (y < gy0) gy0 = y; if (y > gy1) gy1 = y;
   }
   if (garmentArea < width * height * .03) return [];
-  const fabric = fabricColours(data, garment);
-  if (fabric.length) options.onFabric?.('#' + fabric[0].map(v => Math.round(v).toString(16).padStart(2, '0')).join(''));
+  const { fabric, main } = fabricColours(data, garment);
+  if (main) options.onFabric?.(hexOf(main));
 
   const candidate: Uint8Array = new Uint8Array(garment.length);
   // Drawing lines, seams, zips and shadows are dark and colourless. Those must be solid to count as a
