@@ -1,3 +1,4 @@
+import { fillStitchHoles } from '../../data/inkStitches';
 import {namespaceGarmentSvg} from '../../lib/tshirtSvgUtils';
 import {withHemEdgeWear,hemWearColour} from '../../data/hemEdgeWear';
 import { memo } from 'react';
@@ -828,7 +829,7 @@ function PreviewLayer({
           const material=panelPart?resolvePartMaterial(fabricAssignments,panelPart,materialParts):undefined;
           const panelFabric=technicalView?undefined:material?.fabric??fabric;
           return <div key={panel.id} data-semantic-panel-fill={panel.id} data-fabric-id={panelFabric?.id} className="pointer-events-none absolute inset-0" style={{maskImage:`url("data:image/svg+xml,${encodeURIComponent(layer.svgRaw)}")`,WebkitMaskImage:`url("data:image/svg+xml,${encodeURIComponent(layer.svgRaw)}")`,maskSize:'100% 100%',WebkitMaskSize:'100% 100%',maskRepeat:'no-repeat',WebkitMaskRepeat:'no-repeat'}}>
-            <InlineSvg raw={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><path d="${panel.path}" transform="${placementTransform}" fill="#000000" fill-rule="evenodd"/></svg>`}
+            <InlineSvg raw={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><path d="${fillStitchHoles(panel.path)}" transform="${placementTransform}" fill="#000000" fill-rule="evenodd"/></svg>`}
               fill={partColors?.[panel.id]??panel.fillOverride??fill} fabric={panelFabric} interior={material?.interior??interior} textureIntensity={partTextureIntensity(fabricTextureIntensity,panel.id)} fabricColor={bodyColor} />
           </div>;
         })}
@@ -2221,7 +2222,9 @@ function TshirtSvgPreviewView({
           : null}
 
         {editable && constructionRegions && <ConstructionRegionHitTargets
-          regions={constructionRegions.regions.filter(region => region.view === detailView && !importedMovableIds.includes(region.id))}
+          regions={constructionRegions.regions.filter(region => region.view === detailView && !importedMovableIds.includes(region.id)
+            // A part split by a seam is picked panel by panel; its own target would cover them.
+            && !(onMaterialDrop && semanticPanels?.some(panel => panel.seamIds.length > 0 && panel.parentId === region.id)))}
           selectedId={selectedLayerId} linkedIds={materialHighlightIds} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop} />}
 
         {editable&&onMaterialDrop&&semanticPanels?.filter(panel=>panel.seamIds.length>0).map(panel=><SeamPanelMaterialTarget key={panel.id} panel={panel} selected={selectedLayerId===panel.id} hovered={!selectedLayerId&&hoveredLayerId===panel.id} onHover={setHoveredLayerId} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop}/>)}

@@ -1,5 +1,5 @@
 import {SeamFinish} from './SeamFinish';
-import {seamSurfaceClip} from './seamSurfaceClip';
+import {seamSurfaceClip, surfaceForSeam} from './seamSurfaceClip';
 import * as ContextMenu from '@radix-ui/react-context-menu';
 import {useTechnicalDrawing,TECH_OUTLINE_WIDTH,TECH_TRACE_INK_BOLDNESS} from '../../lib/technicalDrawing';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useId, useRef, useState, type ForwardedRef, type PointerEvent as ReactPointerEvent } from 'react';
@@ -176,7 +176,7 @@ function PanellingCanvasInner({ className, surfaceAware = false, overlayOnly = f
       onSeamsChange(seams.map(seam => seam.id === continuation.id ? finished! : seam));
     } else {
       const id = crypto.randomUUID();
-      const startSurface = boundaries.find(loop => loop.role === 'outer' && pointInSurface(active[0], boundaries.filter(other => other.surfaceId === loop.surfaceId)))?.surfaceId ?? parentSurfaceId;
+      const startSurface = surfaceForSeam(active, boundaries) ?? parentSurfaceId;
       finished={ id, label: `${parentLabel} seam ${seams.length + 1}`, parentSurfaceId: startSurface, anchors: active, construction: 'standard', mirrorLinked: mirror, ...(mirror ? { mirrorGroupId: id } : {}) };
       onSeamsChange([...seams,finished]);
     }

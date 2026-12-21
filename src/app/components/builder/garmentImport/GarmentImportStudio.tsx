@@ -1,5 +1,5 @@
 import {designStructuralPrint} from './designUpload';
-import {designSourceViews,cropDesignSource,sourcePartColours,type DesignSourceView} from '../../../lib/designSource';
+import {designSourceViews,cropDesignSource,fillPartColours,sourcePartColours,type DesignSourceView} from '../../../lib/designSource';
 import {getProject} from '../../../lib/projectsDb';
 import {getLocalProject} from '../../../lib/localProjects';
 import type {DesignSpecImage} from '../../../lib/designSpec';
@@ -93,7 +93,7 @@ function readingStep(progress: string) {
   return 0;
 }
 
-export function GarmentImportProvider({ enabled, mode = 'garment', value, view, onView, selectedId, onSelect, onChange, onReplace, onAccept, children }: {
+export function GarmentImportProvider({ enabled, mode = 'garment', value, view, onView, selectedId, onSelect, onChange, onReplace, onAccept, onColour, children }: {
   enabled: boolean;
   /** 'design': a finished design becoming a tech pack. Same steps, design wording. */
   mode?: ImportMode;
@@ -105,6 +105,8 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   onChange: (value: ImportedGarment) => void;
   onReplace: () => void;
   onAccept: (value: ImportedGarment, extras: AcceptedImport) => void;
+  /** The fabric colour read from the design, so the garment shows in it while it is being checked. */
+  onColour?: (colour: string) => void;
   children: ReactNode;
 }) {
   const [references,setReferences]=useState<DesignSpecImage[]>([]);
@@ -194,7 +196,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     const unread = !result.manifest.garmentType || /^(unknown|other|garment)$/i.test(result.manifest.garmentType);
     return { ...result, parts, manifest: unread && noun ? { ...result.manifest, garmentType: noun.toLowerCase() } : result.manifest };
   };
-  const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect, prepareResult:mode==='design'?async (result,updatedViews)=>{let coloured=fromWords(result,updatedViews);for(const side of updatedViews){const file=sourceFiles.current[side];if(bringRef.current.colours&&file&&file.name!==SKETCH_FILE_NAME&&result.parts.some(p=>p.view===side)){try{coloured=await sourcePartColours(coloured,file,side)}catch{setPrintError('Source colours could not be transferred. Review the garment colours before continuing.')}}}for(const side of updatedViews){const file=sourceFiles.current[side];if(!file)continue;const candidates=await(printTasks.current[side]??Promise.resolve([]));const checked=await Promise.all(candidates.map(async print=>({print,structural:await designStructuralPrint(coloured,print).catch(()=>false)})));if(sourceFiles.current[side]===file)setPrints(previous=>[...previous.filter(p=>p.view!==side),...checked.filter(p=>!p.structural).map(p=>p.print)])}return coloured}:undefined,
+  const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect, prepareResult:mode==='design'?async (result,updatedViews)=>{let coloured=fromWords(result,updatedViews);for(const side of updatedViews){const file=sourceFiles.current[side];if(bringRef.current.colours&&file&&file.name!==SKETCH_FILE_NAME&&result.parts.some(p=>p.view===side)){try{coloured=await sourcePartColours(coloured,file,side)}catch{setPrintError('Source colours could not be transferred. Review the garment colours before continuing.')}}else if(bringRef.current.colours&&!file)coloured=fillPartColours(coloured,side)}for(const side of updatedViews){const file=sourceFiles.current[side];if(!file)continue;const candidates=await(printTasks.current[side]??Promise.resolve([]));const checked=await Promise.all(candidates.map(async print=>({print,structural:await designStructuralPrint(coloured,print).catch(()=>false)})));if(sourceFiles.current[side]===file)setPrints(previous=>[...previous.filter(p=>p.view!==side),...checked.filter(p=>!p.structural).map(p=>p.print)])}return coloured}:undefined,
     onUploaded: result => { if (!hasView(result, view)) onView(hasView(result, 'front') ? 'front' : 'back'); } });
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   // Illustrator files are drawn into a picture here first (first artboard, white behind it, like a flat drawing).
@@ -224,6 +226,10 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     })().finally(() => setOpeningSaved(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [references]);
+  const foundColour = bring.colours ? fabricColour.front : undefined, checking = Boolean(value && !value.accepted);
+  useEffect(() => { if (enabled && mode === 'design' && checking && foundColour) onColour?.(foundColour);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, mode, checking, foundColour]);
   // "Front and back" in the words: once the front is read, its back is drawn from it without having to ask again.
   const backWanted = useRef(false);
   useEffect(() => {

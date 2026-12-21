@@ -130,6 +130,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
     setBusy(true); setError(''); setProgress(frontDrawing ? 'Drawing the back' : 'Reading the image');
     let billing:AiCustomerRequest|undefined;
     const steps: Partial<Record<'front' | 'back', string>> = {};
+    let result: ImportedGarment | undefined;
     const report = (side: 'front' | 'back', label: string) => {
       steps[side] = label;
       setProgress(steps.front && steps.back ? `Front: ${steps.front} · Back: ${steps.back}` : label);
@@ -141,9 +142,13 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
       billing=await confirmAiRequest('photo_mockup',controller.signal,backImageBase64?['front','back']:[appendView??'front']);
       const processImage = async (imageBase64: string, inputType: ImportedInputType | 'estimated-back', requestedView: 'front' | 'back') => {
         const progress = (label: string) => report(requestedView, label);
-        const traced = await readStream(await toolsFetch('/api/garment-reconstruction', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageBase64, inputType, requestedView, ...(customerNotes ? { customerNotes } : {}) }), signal: controller.signal,customerRequest:billing }), progress, 'Garment reader unavailable');
-        if (!traced) throw new Error('The garment could not be read. Try another image.');
+        // The other side of a garment already read is the same garment: say what it is, so a hat's back is not drawn as a hoodie.
+        const known = (requestedView === 'back' && result ? result : appendView ? currentValue.current : undefined)?.manifest.garmentType;
+        const knownType = known && !/^(unknown|other)$/i.test(known) ? known : undefined;
+        const read = await readStream(await toolsFetch('/api/garment-reconstruction', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageBase64, inputType, requestedView, ...(customerNotes ? { customerNotes } : {}), ...(knownType ? { garmentType: knownType } : {}) }), signal: controller.signal,customerRequest:billing }), progress, 'Garment reader unavailable');
+        if (!read) throw new Error('The garment could not be read. Try another image.');
+        const traced = knownType ? { ...read, manifest: { ...read.manifest, garmentType: knownType } } : read;
         try {
           progress('Finding the parts');
           const routed = await readStream(await toolsFetch('/api/garment-construction-regions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -161,7 +166,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
       };
       // Process each view within the same approved price without holding two full provider budgets at once.
       const backJob = backImageBase64 ? () => processImage(backImageBase64, backType, 'back').then(value => ({ value }), error => ({ error })) : undefined;
-      let result = await processImage(imageBase64, frontDrawing ? 'estimated-back' : frontType, appendView ?? 'front');
+      result = await processImage(imageBase64, frontDrawing ? 'estimated-back' : frontType, appendView ?? 'front');
       if (frontDrawing) result = markEstimatedBack(result);
       if (backJob && !controller.signal.aborted) {
         try {

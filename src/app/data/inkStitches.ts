@@ -60,3 +60,30 @@ export function splitInkStitches(svg: string | undefined) {
   cache.set(svg, result);
   return result;
 }
+
+const filled = new Map<string, string>();
+
+/**
+ * A fabric area read from a traced drawing has a hole where every stitch dash sat, so the stitching
+ * still shows once it is hidden or changed. This closes those holes; pockets, buttons and openings stay.
+ */
+export function fillStitchHoles(path: string): string {
+  if (/[^MLZmlz\d\s,.e-]/.test(path) || /[ml]/.test(path)) return path;
+  const known = filled.get(path);
+  if (known !== undefined) return known;
+  const loops = path.match(/M[^M]*/g) ?? [];
+  const kept = loops.filter(loop => {
+    const n = (loop.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number);
+    let area = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i + 1 < n.length; i += 2) {
+      const j = i + 3 < n.length ? i + 2 : 0;
+      area += n[i] * n[j + 1] - n[j] * n[i + 1];
+      minX = Math.min(minX, n[i]); maxX = Math.max(maxX, n[i]); minY = Math.min(minY, n[i + 1]); maxY = Math.max(maxY, n[i + 1]);
+    }
+    return Math.max(maxX - minX, maxY - minY) > DASH_MAX + 6 || Math.abs(area / 2) > 220;
+  });
+  const result = kept.length && kept.length < loops.length ? kept.join('') : path;
+  if (filled.size > 200) filled.clear();
+  filled.set(path, result);
+  return result;
+}

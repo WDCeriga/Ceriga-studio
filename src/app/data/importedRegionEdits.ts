@@ -1,3 +1,4 @@
+import { fillStitchHoles } from './inkStitches';
 import ClipperLib from 'clipper-lib';
 import type { ConstructionRegion } from './importedConstructionRegions';
 
@@ -195,7 +196,8 @@ export function importedHostedPaths(plan: ImportedRegionPlan, regions: Construct
 
 const hostedShapes = new Map<string, string>();
 /** One shape for a panel and everything it took over, so it paints as a single piece. */
-export function hostedRegionSvg(path: string, hosted: string[]) {
+export function hostedRegionSvg(source: string, hosted: string[]) {
+  const path = fillStitchHoles(source);
   const key = `${path.length}:${path.slice(0, 40)}|${hosted.map(item => `${item.length}:${item.slice(0, 40)}`).join('|')}`;
   let merged = hostedShapes.get(key);
   if (merged === undefined) {

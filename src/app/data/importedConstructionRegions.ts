@@ -1,3 +1,4 @@
+import { fillStitchHoles } from './inkStitches';
 import polygonClipping, { type MultiPolygon, type Pair } from 'polygon-clipping';
 import { normalizeImportedGarment, type ImportedGarment, type ImportedGarmentView, type ImportedPart, type ImportedRegionType, type importedBuilderCategories } from './importedGarment';
 
@@ -111,7 +112,7 @@ const pathFor = (geometry: MultiPolygon) => geometry.map(polygon => polygon.map(
 const area = (geometry: MultiPolygon) => geometry.reduce((sum, polygon) => sum + polygon.reduce((total, ring, index) => total + (index ? -1 : 1) * Math.abs(ring.reduce((value, p, i) => { const next = ring[(i + 1) % ring.length]; return value + p[0] * next[1] - p[1] * next[0]; }, 0) / 2), 0), 0);
 const emptySvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"/>';
 export function constructionRegionSvg(path: string): string {
-  const escaped = path.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const escaped = fillStitchHoles(path).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   // Each area reaches a little under the lines around it, so no background shows between the fill and the outline.
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><path fill="#000000" fill-rule="evenodd" stroke="#000000" stroke-width="4" stroke-linejoin="round" d="${escaped}"/></svg>`;
 }
