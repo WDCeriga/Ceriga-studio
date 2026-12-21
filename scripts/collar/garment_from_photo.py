@@ -406,7 +406,7 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
         describing = pool.submit(provider.describeGarment, photo, view=view)
         drawing_job = pool.submit(provider.raster.generateWholeGarmentRaster, photo, brief, lambda label: None)
         analysis = describing.result()
-        if analysis.get("view") in {"front", "back"} and analysis["view"] != view and float(analysis.get("confidence", 0)) >= .7:
+        if not analysis.get("turned") and analysis.get("view") in {"front", "back"} and analysis["view"] != view and float(analysis.get("confidence", 0)) >= .7:
             raise GarmentError(f"The selected {view} upload appears to show the {analysis['view']}. Select the matching view or upload the correct reference.")
         analysis = {**analysis, "view": view}
         drawing = drawing_job.result()
