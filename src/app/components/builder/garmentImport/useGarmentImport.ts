@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { canAcceptImportedConstruction, importedBuilderCategories, importedRegionTypes, mergeImportedGarmentView, normalizeImportedGarment, type ImportedGarment, type ImportedInputType } from '../../../data/importedGarment';
 import { constructionRegionsForView, isConstructionInk } from '../../../data/importedConstructionRegions';
 import { markEstimatedBack } from '../../../data/importedGarmentBack';
+import { drawingForBack } from './frontOnlyParts';
 import { readGarmentImage } from '../ImportedGarmentTraceReview';
 import { friendlyError } from '../../../lib/friendlyError';
 import { toolsFetch } from '../../../lib/toolsApi';
@@ -136,7 +137,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
       setProgress(steps.front && steps.back ? `Front: ${steps.front} · Back: ${steps.back}` : label);
     };
     try {
-      const imageBase64 = frontDrawing ?? await readGarmentImage(file!);
+      const imageBase64 = frontDrawing ? await drawingForBack(currentValue.current, frontDrawing) : await readGarmentImage(file!);
       const backImageBase64 = back ? await readGarmentImage(back) : undefined;
       if (controller.signal.aborted) return;
       billing=await confirmAiRequest('photo_mockup',controller.signal,backImageBase64?['front','back']:[appendView??'front']);
