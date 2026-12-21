@@ -278,10 +278,10 @@ def _component_defaults(regions: list[dict], view: str) -> None:
                 region[field] = _identifier(view, f'{region[field]}-{region["builderCategory"]}', field)
 
 
-def _default_analyst(technical: Image.Image, overlay: Image.Image, candidates: list[dict], *, view: str) -> dict:
+def _default_analyst(technical: Image.Image, overlay: Image.Image, candidates: list[dict], *, view: str, garment_type: str = "") -> dict:
     import lineart
     from asset_providers import AstraProvider
-    return AstraProvider(lineart.load_secrets()).analyzeConstructionRegions(technical, overlay, candidates, view=view)
+    return AstraProvider(lineart.load_secrets()).analyzeConstructionRegions(technical, overlay, candidates, view=view, garment_type=garment_type)
 
 
 def _classify(analysis: object, candidates: list[dict], labels: np.ndarray, view: str) -> tuple[list[dict], list[dict], list[str]]:
@@ -577,7 +577,9 @@ def segment_construction(garment: dict, *, analyst: Callable[..., dict] | None =
     if candidates or analyst is not None:
         try:
             public = [{key: value for key, value in item.items() if key not in {"_label", "path", "outline", "regionId"}} for item in candidates]
-            analysis = (analyst or _default_analyst)(technical.convert("RGB"), overlay, public, view=view)
+            kind = re.sub(r"[^a-zA-Z -]+", " ", str((garment.get("manifest") or {}).get("garmentType") or ""))[:40].strip()
+            known = {} if analyst or kind.lower() in {"", "unknown", "other"} else {"garment_type": kind}
+            analysis = (analyst or _default_analyst)(technical.convert("RGB"), overlay, public, view=view, **known)
             regions, hardware, notes = _classify(analysis, candidates, labels, view)
             warnings.extend(notes)
         except Exception as exc:

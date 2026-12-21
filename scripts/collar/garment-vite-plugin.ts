@@ -37,7 +37,7 @@ function readBody(req: NodeJS.ReadableStream, limit = MAX_BODY): Promise<Buffer>
 }
 
 type InputType = 'auto' | 'photo' | 'trace-only' | 'estimated-back'
-type Upload = { bytes: Buffer; inputType: InputType; view: 'front' | 'back' }
+type Upload = { bytes: Buffer; inputType: InputType; view: 'front' | 'back'; garmentType: string }
 
 function decodeUpload(raw: Buffer): Upload {
   let payload: Record<string, unknown>
@@ -59,7 +59,9 @@ function decodeUpload(raw: Buffer): Upload {
   if (payload.backImageBase64 != null && payload.backImageBase64 !== '') {
     throw new Error('Paired back uploads are not supported. Import the front first, then upload the back with requestedView="back".')
   }
-  return { bytes, inputType, view }
+  // Letters only: it becomes a command argument and part of a prompt.
+  const garmentType = typeof payload.garmentType === 'string' ? payload.garmentType.replace(/[^a-zA-Z ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : ''
+  return { bytes, inputType, view, garmentType }
 }
 
 export function decodeRegionUpload(raw: Buffer): { bytes: Buffer; view: 'front' | 'back' } {
@@ -143,7 +145,7 @@ export function garmentFromPhotoPlugin(): Plugin {
           const localPotrace = path.join(server.config.root, '.venv/tools/potrace-1.16.win64/potrace.exe')
           if (!env.POTRACE && !env.POTRACE_EXE && existsSync(localPotrace)) env.POTRACE = localPotrace
           const { bin, prefix } = pythonCommand()
-          const args = regions ? ['--view', regions.view] : detection ? ['--detect-input'] : upload ? ['--input-type', upload.inputType, '--view', upload.view] : ['--local-only']
+          const args = regions ? ['--view', regions.view] : detection ? ['--detect-input'] : upload ? ['--input-type', upload.inputType, '--view', upload.view, ...(upload.garmentType ? ['--garment-type', upload.garmentType] : [])] : ['--local-only']
           billing = await toolsBilling(req, env, 'photo_to_mockup',undefined,fetch,regions?.view??upload?.view??'front')
           const child = spawn(env.PYTHON || (existsSync(localPython) ? localPython : bin), [...prefix, '-u', segmentation ? REGION_SCRIPT : SCRIPT, photoPath, ...args], {
             cwd: __dirname,

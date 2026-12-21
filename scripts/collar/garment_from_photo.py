@@ -322,6 +322,7 @@ def main() -> None:
     parser.add_argument("--input-type", choices=("auto", "photo", "trace-only", "estimated-back"), default="auto")
     parser.add_argument("--detect-input", action="store_true", help="Return local input detection JSON without processing")
     parser.add_argument("--view", choices=("front", "back"), default="front")
+    parser.add_argument("--garment-type", default="", help="What the garment is, read from its front; used to draw its back")
     parser.add_argument("--local-only", action="store_true", help="Use the legacy experimental local photo importer")
     args = parser.parse_args()
     source_bytes = Path(args.photo).read_bytes()
@@ -332,14 +333,14 @@ def main() -> None:
         with Image.open(io.BytesIO(source_bytes)) as photo:
             result = build(photo)
     else:
-        result = process_upload(source_bytes, input_type=args.input_type, view=args.view)
+        result = process_upload(source_bytes, input_type=args.input_type, view=args.view, garment_type=args.garment_type)
     print(json.dumps(result), flush=True)
 
 
-def process_upload(source_bytes: bytes, *, input_type: str = "auto", view: str = "front") -> dict:
+def process_upload(source_bytes: bytes, *, input_type: str = "auto", view: str = "front", garment_type: str = "") -> dict:
     """Route before creating a provider; trace-only artwork is never reconstructed."""
     if input_type == "estimated-back":
-        return estimate_back(source_bytes)
+        return estimate_back(source_bytes, garment_type)
     if input_type not in {"auto", "photo", "trace-only"}:
         raise GarmentError("inputType must be auto, photo or trace-only.")
     if view not in {"front", "back"}:
@@ -458,7 +459,7 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
     return result
 
 
-def estimate_back(front_bytes: bytes) -> dict:
+def estimate_back(front_bytes: bytes, garment_type: str = "") -> dict:
     """The back of an imported garment, drawn from its own front flat. Always labelled as an estimate."""
     from asset_providers import AstraProvider
     from clean_flat import align_to_front, prepare
@@ -469,7 +470,7 @@ def estimate_back(front_bytes: bytes) -> dict:
             raise GarmentError("The front drawing is too large.")
         front = opened.convert("RGB")
     provider = AstraProvider(dict(os.environ))
-    analysis = {"garmentType": "unknown", "construction": "See the front drawing.", "subtype": "unknown", "fit": "unknown"}
+    analysis = {"garmentType": garment_type[:40] or "unknown", "construction": "See the front drawing.", "subtype": "unknown", "fit": "unknown"}
     progress("redraw", "Drawing the back from the front (about 35 seconds)")
     reference = front.copy()
     reference.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
