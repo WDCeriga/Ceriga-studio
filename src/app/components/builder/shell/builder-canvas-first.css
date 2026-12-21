@@ -41,7 +41,9 @@
  .ceriga-builder-shell .builder-topbar{gap:8px;padding-inline:12px}
  .ceriga-builder-shell .builder-project-actions{gap:4px;flex-shrink:0}
  .ceriga-builder-shell .builder-save{display:none}
- .ceriga-builder-shell .builder-project-actions>button{min-height:44px}
+ /* Drawn smaller than the bar; the invisible ::after keeps a full-height tap area. */
+ .ceriga-builder-shell .builder-project-actions>button{position:relative;min-height:30px;height:30px}
+ .ceriga-builder-shell .builder-project-actions>button::after{content:"";position:absolute;inset:-7px 0}
  .ceriga-builder-shell .builder-breadcrumb{min-width:0;flex:1;overflow:hidden}
  .ceriga-builder-shell .builder-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .ceriga-builder-shell .new-canvas-area{touch-action:none}
