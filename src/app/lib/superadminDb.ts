@@ -36,14 +36,17 @@ async function performadminDeleteOrder(id: string): Promise<void> {
  if(data!==id)throw new Error('Order was not deleted. Check permissions and whether it still exists.');
 }
 
-async function performadminDeleteAccount(userId: string): Promise<void> {
+/** Thrown when Settings → Sign-in & security requires a second superadmin to approve the deletion. */
+export class ApprovalPendingError extends Error { constructor(readonly approvalId: string | null) { super('Sent to another superadmin for approval. They can approve it in Settings → Sign-in & security.'); } }
+async function performadminDeleteAccount(userId: string, approvalId?: string): Promise<void> {
   requireConfigured();
-  const { data, error } = await getSupabase().functions.invoke('admin-delete-account', { body: { userId } });
+  const { data, error } = await getSupabase().functions.invoke('admin-delete-account', { body: approvalId ? { userId, approvalId } : { userId } });
   if (error) {
     const response = (error as { context?: Response }).context;
     const details = response ? await response.json().catch(() => null) : null;
     throw new Error(details?.error || error.message);
   }
+  if (data?.pending) throw new ApprovalPendingError(data.approvalId ?? null);
   if (!data?.deleted) throw new Error(data?.error || 'Account was not deleted');
 }
 

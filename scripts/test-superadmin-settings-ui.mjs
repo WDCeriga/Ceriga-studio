@@ -1,222 +1,301 @@
-import {passwordRule,passwordInput} from './support/passwordControls.mjs';
-import { localeMocks } from './support/localeMocks.mjs';
-import assert from 'node:assert/strict'; import { readFile } from 'node:fs/promises'; import { transformWithEsbuild } from 'vite'; import * as React from 'react'; import * as Icons from 'lucide-react'; import { renderToStaticMarkup } from 'react-dom/server';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { createServer } from 'vite';
+import { launchBrowser } from './support/edgeBrowser.mjs';
 
-// Superadmin Settings (Figma "Superadmin · Refined" → Settings: My profile, Security, Notifications, Workspace, Integrations, Audit log)
-// plus the Operations section that keeps the existing workflow, matching and currency tools.
-// Hooks run against a plain state store so handlers can be called directly and the persisted calls checked.
+// Superadmin Settings (Figma "redesigned pages" → Settings · SA 01–10) in a real browser.
+// The database client is replaced completely: these checks never contact the real project.
+const harness = '/__superadmin-settings.tsx', shots = process.env.CERIGA_SETTINGS_SHOTS;
+const client = `
+  export const isSupabaseConfigured = true;
+  const me = 'sa-1', other = 'sa-2';
+  const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));
+  const categories = ['orders','production','shipping','payments','messages','tasks'];
+  const db = window.db = { calls: [], fail: '', denied: !!window.__denied, files: [], signedOut: [], identities: [{ identity_id: 'g1', provider: 'google', created_at: '2026-10-01T09:00:00Z' }, { identity_id: 'e1', provider: 'email' }],
+    profile: { name: 'Aoife Byrne', email: 'aoife@ceriga.example', email_confirmed: true, timezone: null, password_changed_at: '2026-11-03T10:00:00Z', phone: '', signature: '', avatar_path: null, prefs: { startPage: 'dashboard', density: 'comfortable', dateFormat: 'long' }, role: 'Operations lead' },
+    sessions: [{ id: 's-here', user_agent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0', created_at: '2026-12-01T09:00:00Z', last_active_at: '2026-12-19T09:00:00Z', current: true }, { id: 's-phone', user_agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari/604.1', created_at: '2026-11-20T09:00:00Z', last_active_at: '2026-12-02T09:00:00Z', current: false }],
+    prefs: Object.fromEntries(categories.map(k => [k, { inApp: true, email: false }])),
+    workspace: { name: 'Ceriga Operations', contactEmail: '', timezone: 'Europe/Dublin', language: 'en', currency: 'GBP' },
+    settings: {
+      company: { legalName: 'Ceriga Ltd', companyNumber: '', vatNumber: '', address: '', supportEmail: 'help@ceriga.example', workingHours: '' },
+      account_defaults: { measurements: 'cm', fabricWeight: 'gsm', languages: ['en', 'pt', 'zh-CN'] },
+      sensitive_approvals: { credits: true, creditsOver: 1000, deletion: true },
+      matching_rules: { minLevel: 'ready', unknown: 'warning', saidNo: 'exclude', excludePaused: true, ranking: ['capacity','unknowns','rating','verified','active'], quoteHours: 48, remindHours: 12, capacityStaleDays: 30, askReminderHours: 24, suggestSecond: true },
+      factory_rating_rules: { ordersNeeded: 3, windowMonths: 12, recentBoost: 1.5, recentDays: 90, reviewRequestDays: 2, warnBelow: 65, warnMonths: 2, brandsSeeStars: true, brandsSeeScore: false, factoriesSeeScore: true },
+      plan_rules: { trialDays: 14, trialPlan: '', rollover: false }, audit_retention: { years: 7 },
+      data_retention: { closedAccountsDays: 90, orderYears: 7, aiLogMonths: 12 }, ai_privacy: { feedbackSharingDefault: false, noTraining: true },
+    },
+    approvals: [
+      { id: 'ap-1', action: 'adjust_credits', subject: 'u-9', subjectName: 'Northline Studio', payload: { delta: 5000 }, reason: 'Launch bonus', requestedBy: 'Jamie', mine: false, requestedAt: '2026-12-19T10:00:00Z', status: 'pending', decidedBy: null, decidedByMe: false, decidedAt: null },
+      { id: 'ap-2', action: 'delete_account', subject: 'u-7', subjectName: 'Old Brand', payload: {}, reason: '', requestedBy: 'Aoife Byrne', mine: true, requestedAt: '2026-12-18T10:00:00Z', status: 'pending', decidedBy: null, decidedByMe: false, decidedAt: null },
+    ],
+    plans: [], topups: [{ id: 't1', credits: 500, priceCents: 900, currency: 'GBP' }], coupons: [],
+    costs: [{ action: 'tech_pack', credits: 5, chargeable: true, uses: 12, avgCostUsd: 0.041 }, { action: 'request:quote_review', credits: 2, chargeable: true, uses: 0, avgCostUsd: null }],
+    mode: 'manual', weights: { quality: 20, delivery: 15, reviews: 15, speed: 10, price: 10, communication: 8, variety: 7, production: 5, reliability: 5, verification: 5 },
+    audit: [
+      { id: 'a1', action: 'update_settings', kind: 'settings', record: 'company', actor_name: 'Aoife Byrne', created_at: '2026-12-19T10:00:00Z', details: { from: 'cm', to: 'inches' } },
+      { id: 'a2', action: 'invite', kind: 'team', record: 'jamie@ceriga.example', actor_name: 'Jamie', created_at: '2026-12-18T10:00:00Z', details: {} },
+      { id: 'a3', action: 'adjust_credits', kind: 'accounts', record: 'U-1025 Northline', actor_name: 'Jamie', created_at: '2026-12-17T10:00:00Z', details: { delta: 200 } },
+    ],
+    privacy: [{ id: 'pr-1', userId: 'u-3', who: 'U-1031 · Lena Park', kind: 'export', note: 'Asked by email', requestedAt: '2026-12-01T10:00:00Z', dueOn: '2026-12-31', status: 'open', handledAt: null },
+      { id: 'pr-2', userId: 'u-4', who: 'U-1040 · Tom Ellis', kind: 'delete', note: '', requestedAt: '2026-11-01T10:00:00Z', dueOn: '2026-12-01', status: 'open', handledAt: null }],
+  };
+  const refuse = message => { throw Error(message); };
+  const overview = () => ({ plans: db.plans, topups: db.topups, coupons: db.coupons, costs: db.costs, paymentsLive: false, rules: db.settings.plan_rules });
+  const checks = {
+    company: v => { if (v.supportEmail !== undefined && v.supportEmail && !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(v.supportEmail)) refuse('Enter a valid support email'); },
+    sensitive_approvals: v => { if (v.creditsOver !== undefined && !(v.creditsOver >= 1 && v.creditsOver <= 1000000)) refuse('Use a limit between 1 and 1,000,000'); },
+    matching_rules: v => { if (v.quoteHours !== undefined && !(v.quoteHours >= 1 && v.quoteHours <= 720)) refuse('Use 1 to 720 hours'); },
+  };
+  const actions = {
+    admin_my_profile: () => db.profile,
+    admin_my_profile_update: a => { const p = a.p_patch; if (p.phone !== undefined && p.phone && !/^[+0-9 ()-]{6,40}$/.test(p.phone)) refuse('Enter a valid phone number');
+      const { prefs, ...rest } = p; db.profile = { ...db.profile, ...rest, prefs: { ...db.profile.prefs, ...(prefs || {}) } }; return db.profile; },
+    admin_my_sessions: () => db.sessions, admin_revoke_session: a => (db.sessions = db.sessions.filter(s => s.id !== a.p_session)),
+    admin_record_security_event: () => null,
+    admin_notification_workspace_filtered: () => ({ items: [], preferences: db.prefs, emailAvailable: true, unread: 0, actionCount: 0, total: 0 }),
+    admin_notification_preferences_save: a => (db.prefs = a.p_channels),
+    admin_settings_get: a => Object.fromEntries(a.p_keys.map(k => [k, db.settings[k]])),
+    admin_settings_put: a => { checks[a.p_key]?.(a.p_value); db.settings[a.p_key] = { ...db.settings[a.p_key], ...a.p_value }; return { [a.p_key]: db.settings[a.p_key] }; },
+    admin_workspace_settings: () => db.workspace, admin_workspace_settings_save: a => (db.workspace = { ...a.p_settings }),
+    admin_currency_overview: () => ({ rates: { EUR: 1, GBP: 0.84, USD: 1.05 }, rateDate: '2026-12-19', provider: 'Frankfurter / ECB', error: null }),
+    admin_approvals: () => db.approvals,
+    admin_approval_decide: a => { const r = db.approvals.find(x => x.id === a.p_id); if (r.mine) refuse('A second superadmin must approve your own request'); r.status = a.p_approve ? (r.action === 'adjust_credits' ? 'done' : 'approved') : 'declined'; r.decidedBy = 'Aoife Byrne'; r.decidedByMe = true; return db.approvals; },
+    admin_approval_cancel: a => { db.approvals.find(x => x.id === a.p_id).status = 'cancelled'; return db.approvals; },
+    admin_plans_overview: overview,
+    admin_plan_save: a => { const p = a.p_plan; if (db.plans.some(x => x.name === p.name && x.id !== p.id)) refuse('A plan with this name already exists'); if (p.id) Object.assign(db.plans.find(x => x.id === p.id), p); else db.plans.push({ ...p, id: 'pl' + db.plans.length }); return overview(); },
+    admin_topup_save: a => { db.topups.push({ id: 't' + (db.topups.length + 1), credits: a.p_credits, priceCents: a.p_price_cents, currency: a.p_currency }); return overview(); },
+    admin_coupon_save: a => { const c = a.p_coupon; if (!/^[A-Z0-9_-]{3,24}$/.test(c.code)) refuse('Codes use 3 to 24 letters or numbers'); db.coupons.unshift({ id: 'c' + db.coupons.length, code: c.code, kind: c.kind, amount: c.amount, months: c.months, plan: null, planId: c.planId ?? null, endsOn: c.endsOn ?? null, used: 0 }); return overview(); },
+    admin_plan_item_delete: a => { const list = { plan: 'plans', topup: 'topups', coupon: 'coupons' }[a.p_kind]; db[list] = db[list].filter(x => x.id !== a.p_id); return overview(); },
+    admin_credit_cost_save: a => { if (!(a.p_credits >= 0 && a.p_credits <= 1000)) refuse('Use 0 to 1000 credits'); db.costs.find(x => x.action === a.p_action).credits = a.p_credits; return overview(); },
+    admin_assignment_mode: a => { if (a?.p_mode) db.mode = a.p_mode; return db.mode; },
+    admin_matching_settings: () => ({ settings: {}, revision: 1 }), admin_workflow_health: () => null,
+    save_factory_weights: a => { db.weights = a.p_weights; return true; },
+    admin_integrations_overview: () => ({ email: true, taskReminders: true, payments: false, shipping: false, ai: true, aiSpendUsd: 3.42, aiRequests: 57, slack: false, whatsapp: false }),
+    admin_audit_v2: a => { let rows = db.audit.filter(r => (a.p_kind === 'all' || r.kind === a.p_kind) && (!a.p_search || JSON.stringify(r).toLowerCase().includes(a.p_search.toLowerCase())));
+      return { total: rows.length, page: a.p_page, pageSize: a.p_page_size, rows: rows.slice((a.p_page - 1) * a.p_page_size, a.p_page * a.p_page_size), people: [{ id: me, name: 'Aoife Byrne' }, { id: other, name: 'Jamie' }] }; },
+    admin_privacy_requests: () => db.privacy,
+    admin_privacy_request_set: a => { db.privacy.find(x => x.id === a.p_id).status = a.p_status; return db.privacy; },
+    admin_privacy_request_log: a => { db.privacy.unshift({ id: 'pr-' + db.privacy.length + 1, userId: a.p_user, who: 'U-1099 · New person', kind: a.p_kind, note: a.p_note, requestedAt: new Date().toISOString(), dueOn: '2027-01-19', status: 'open', handledAt: null }); return db.privacy; },
+    admin_privacy_export: () => ({ generatedAt: new Date().toISOString(), account: { email: 'lena@example.test' }, orders: [] }),
+  };
+  const result = async (name, args) => { db.calls.push([name, copy(args)]); await new Promise(r => setTimeout(r, 5));
+    if (db.denied) return { data: null, error: { message: 'Super admin access required' } };
+    if (db.fail && new RegExp(db.fail).test(name)) return { data: null, error: { message: 'Connection lost' } };
+    if (!actions[name]) return { data: null, error: null };
+    try { return { data: copy(actions[name](args || {})), error: null }; } catch (e) { return { data: null, error: { message: e.message } }; } };
+  const thenable = promise => Object.assign(promise, { abortSignal: () => promise, maybeSingle: () => promise, single: () => promise });
+  export const getSupabase = () => ({
+    auth: {
+      getUser: async () => ({ data: { user: { id: me, email: db.profile.email } }, error: null }), getSession: async () => ({ data: { session: null }, error: null }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+      getUserIdentities: async () => ({ data: { identities: db.identities }, error: null }),
+      unlinkIdentity: async identity => { db.calls.push(['unlinkIdentity', identity.provider]); db.identities = db.identities.filter(i => i.identity_id !== identity.identity_id); return { error: null }; },
+      linkIdentity: async o => { db.calls.push(['linkIdentity', o.provider]); return { error: null }; },
+      signOut: async o => { db.calls.push(['signOut', o?.scope]); db.sessions = db.sessions.filter(s => s.current); return { error: null }; },
+      updateUser: async input => { db.calls.push(['updateUser', input]); return { error: null }; },
+      mfa: { listFactors: async () => ({ data: { totp: [{ id: 'f-1', status: 'verified', friendly_name: 'Phone', created_at: '2026-10-02T09:00:00Z' }] }, error: null }), enroll: async () => ({ data: null, error: null }), challengeAndVerify: async () => ({ error: null }), unenroll: async () => ({ error: null }) },
+    },
+    rpc: (name, args) => thenable(result(name, args)),
+    from: table => { const q = { select: () => q, order: () => q, range: () => q, eq: () => q, in: () => q, limit: () => q,
+      maybeSingle: async () => { db.calls.push(['from', table]); if (db.denied) return { data: null, error: { message: 'Super admin access required' } }; return { data: table === 'platform_settings' ? { value: copy(db.weights) } : null, error: null }; },
+      then: (ok, no) => Promise.resolve({ data: [], error: null }).then(ok, no) }; return q; },
+    storage: { from: () => ({ upload: async (path, file) => { db.files.push([path, file.type]); return { data: { path }, error: null }; }, createSignedUrl: async () => ({ data: { signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }, error: null }) }) },
+    functions: { invoke: async (name, o) => { db.calls.push([name, copy(o?.body)]); if (name === 'alibaba-status') return { data: { configured: false, reason: 'missing_secrets' }, error: null }; if (name === 'admin-delete-account') return { data: { deleted: true }, error: null }; return { data: null, error: null }; } },
+  });`;
+const server = await createServer({
+  cacheDir: '.sandbox/vite-superadmin-settings', logLevel: 'error', server: { host: '127.0.0.1', port: 5197, hmr: false, watch: null },
+  plugins: [{
+    name: 'superadmin-settings', enforce: 'pre', resolveId: id => id === harness ? id : undefined,
+    transform(code, id) {
+      const file = id.replaceAll('\\', '/').split('?')[0];
+      if (file.endsWith('/src/app/lib/supabaseClient.ts')) return client;
+      if (file.endsWith('/src/app/contexts/AuthContext.tsx')) return `const user={id:'sa-1',email:'aoife@ceriga.example'};export const useAuth=()=>({user,authReady:true,usingSupabase:true});export const AuthProvider=({children})=>children;`;
+    },
+    load: id => id === harness ? `
+      import React from 'react';import {createRoot} from 'react-dom/client';import {BrowserRouter,Routes,Route} from 'react-router';
+      import {SuperAdminSettings} from '/src/app/pages/superadmin/SuperAdminSettings.tsx';import {LanguageProvider} from '/src/app/i18n/LanguageProvider.tsx';
+      import '/src/styles/index.css';import '/src/app/components/superadmin/superadmin-refined.css';
+      createRoot(document.getElementById('root')).render(<LanguageProvider><BrowserRouter><div className="sa-shell superadmin-overview-shell"><main className="sa-main"><div className="sa-main-inner"><Routes><Route path="/superadmin/settings" element={<SuperAdminSettings/>}/></Routes></div></main></div></BrowserRouter></LanguageProvider>);` : undefined,
+    configureServer(vite) { vite.middlewares.use('/superadmin/settings', async (req, res, next) => { try { res.setHeader('Content-Type', 'text/html'); res.end(await vite.transformIndexHtml('/superadmin/settings', `<html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="${harness}"></script></body></html>`)); } catch (error) { next(error); } }); },
+  }],
+});
+let browser;
+try {
+  await server.listen(); browser = await launchBrowser();
+  const origin = 'http://127.0.0.1:5197', errors = [];
+  const open = async (query = '', size, setup) => { const page = await browser.newPage(size); page.errors = errors; if (setup) await page.addInitScript(setup); await page.goto(origin + '/superadmin/settings' + query); await page.locator('.ss-head h1').waitFor().catch(error => { throw new Error(error.message + '\nPage errors: ' + errors.join('\n')); }); return page; };
+  const heading = (page, name) => page.getByRole('heading', { level: 1, name }).waitFor();
+  const saved = page => page.getByText('All changes saved').waitFor();
+  const calls = (page, name) => page.evaluate(n => db.calls.filter(c => c[0] === n).map(c => c[1]), name);
+  const blur = page => page.evaluate(() => document.activeElement?.blur());
+  const go = async (page, name) => { await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name }).click(); await heading(page, name); };
+  const shot = async (page, name) => { if (shots) { await fs.mkdir(shots, { recursive: true }); await page.screenshot({ path: shots + '/' + name + '.png' }); } };
 
-/* ---------- Mocked data layer ---------- */
-let calls = [], fail = {}, params = new URLSearchParams(), paramWrites = [];
-const call = (name, ...args) => { calls.push([name, ...args]); if (fail[name]) return Promise.reject(Error(fail[name])); return null; };
-const profile = { name: 'Aoife Byrne', email: 'aoife@ceriga.example', email_confirmed: true, language: 'en', timezone: null, password_changed_at: null };
-const sessionRows = [
-  { id: 's-here', user_agent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0', ip: '10.0.0.1', created_at: '2026-12-01T09:00:00Z', last_active_at: '2026-12-08T09:00:00Z', current: true },
-  { id: 's-phone', user_agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari/604.1', ip: null, created_at: '2026-11-20T09:00:00Z', last_active_at: '2026-12-02T09:00:00Z', current: false },
-];
-const prefs = () => Object.fromEntries(['orders', 'production', 'shipping', 'payments', 'messages', 'tasks'].map(key => [key, { inApp: true, email: false }]));
-const workspace = { name: 'Ceriga Operations', contactEmail: '', timezone: 'Europe/Dublin', language: 'en', currency: 'EUR' };
-let auditPage = { total: 2, page: 1, pageSize: 25, rows: [
-  { id: 'a1', action: 'update_workspace', kind: 'settings', record: 'Workspace', actor_name: 'Aoife Byrne', created_at: '2026-12-07T10:00:00Z', details: {} },
-  { id: 'a2', action: 'invite', kind: 'team', record: 'jamie@ceriga.example', actor_name: 'Aoife Byrne', created_at: '2026-12-06T10:00:00Z', details: {} },
-] };
-let factors = [], emailAvailable = false, alibabaStatus = { configured: false, reason: 'missing' };
-const settingsDb = {
-  loadAdminProfile: async () => call('loadAdminProfile') ?? { ...profile },
-  saveAdminProfile: async (name, timezone) => call('saveAdminProfile', name, timezone) ?? { ...profile, name, timezone },
-  loadAdminSessions: async () => call('loadAdminSessions') ?? sessionRows,
-  revokeAdminSession: async id => call('revokeAdminSession', id) ?? sessionRows.filter(row => row.id !== id),
-  recordSecurityEvent: async action => call('recordSecurityEvent', action),
-  loadWorkspaceSettings: async () => call('loadWorkspaceSettings') ?? { ...workspace },
-  saveWorkspaceSettings: async settings => call('saveWorkspaceSettings', settings) ?? { ...settings },
-  loadAuditLog: async (...args) => call('loadAuditLog', ...args) ?? auditPage,
-  loadIntegrations: async () => call('loadIntegrations') ?? { email: true, taskReminders: true, payments: false, shipping: false },
-  deviceLabel: agent => !agent ? '' : /iPhone/.test(agent) ? 'Safari · iPhone' : 'Chrome · Windows',
-};
-const auth = {
-  updateUser: async input => { calls.push(['updateUser', input]); return { error: fail.updateUser ? { message: fail.updateUser } : null }; },
-  mfa: {
-    listFactors: async () => ({ data: { totp: factors }, error: null }),
-    enroll: async input => { calls.push(['enroll', input.factorType]); return { data: { id: 'f-new', totp: { qr_code: 'data:image/svg+xml;base64,AA==', secret: 'SECRET123' } }, error: null }; },
-    challengeAndVerify: async input => { calls.push(['verify', input]); return { error: fail.verify ? { message: fail.verify } : null }; },
-    unenroll: async input => { calls.push(['unenroll', input.factorId]); return { error: null }; },
-  },
-};
-const el = React.createElement;
-const imports = {'../../lib/passwordRule':passwordRule,'../../components/PasswordInput':passwordInput,
-  ...localeMocks, 'lucide-react': Icons,
-  'react-router': { Link: ({ to, children, ...p }) => el('a', { ...p, href: to }, children), useSearchParams: () => [params, next => { paramWrites.push(next); params = new URLSearchParams(next); }] },
-  '../../components/superadmin/MatchingSettings': { MatchingSettings: () => el('section', null, 'Matching settings panel') },
-  '../../components/superadmin/WorkflowHealth': { WorkflowHealth: () => el('section', null, 'Workflow health panel') },
-  '../../components/superadmin/CurrencyReviewQueue': { CurrencyReviewQueue: () => el('section', null, 'Currency review queue panel') },
-  '../../components/Money': { AccountCurrencySettings: () => el('div', null, 'Account currency panel') },
-  '../../components/ConfirmDialog': { ConfirmDialog: ({ open, title, description, confirmLabel, onConfirm }) => open ? el('div', { role: 'alertdialog' }, title, ' ', description, el('button', { type: 'button', onClick: onConfirm }, confirmLabel)) : null },
-  '../../components/ui/switch': { Switch: ({ checked, disabled, onCheckedChange, ...p }) => el('button', { type: 'button', role: 'switch', 'aria-checked': String(checked), disabled, 'aria-label': p['aria-label'], onClick: () => onCheckedChange(!checked) }) },
-  '../../components/ui/dialog': { Dialog: ({ children }) => el('div', { role: 'dialog' }, children), DialogContent: ({ children }) => el('div', null, children), DialogHeader: ({ children }) => el('div', null, children), DialogFooter: ({ children }) => el('div', null, children), DialogTitle: ({ children }) => el('h2', null, children), DialogDescription: ({ children }) => el('p', null, children) },
-  '../../lib/supabaseClient': { getSupabase: () => ({ auth }) },
-  '../../lib/alibabaChat': { getAlibabaConnectionStatus: async () => { calls.push(['alibaba']); if (fail.alibaba) throw Error(fail.alibaba); return alibabaStatus; } },
-  '../../lib/adminNotifications': {
-    notificationCategories: ['orders', 'production', 'shipping', 'payments', 'messages', 'tasks'],
-    loadAdminNotifications: async (...args) => call('loadAdminNotifications', ...args) ?? { items: [], preferences: prefs(), emailAvailable, unread: 0, actionCount: 0, total: 0 },
-    saveAdminNotificationPreferences: async next => call('saveAdminNotificationPreferences', next) ?? next,
-  },
-  '../../lib/adminSettings': settingsDb,
-};
+  /* 01 Profile: the menu, autosave and the "All changes saved" confirmation. */
+  const page = await open();
+  await heading(page, 'Profile'); assert.equal(await page.getByLabel(/^Role/).inputValue(), 'Operations lead · Superadmin');
+  for (const group of ['You', 'Ceriga', 'Records']) await page.locator('.ss-nav-heading', { hasText: group }).waitFor();
+  assert.equal(await page.locator('.ss-nav-link').count(), 10);
+  assert.equal(await page.locator('.ss-new').count(), 2, 'Plans and Matching are marked New');
+  await page.getByLabel(/^Full name/).fill('Aoife B.'); await blur(page); await saved(page);
+  assert.deepEqual((await calls(page, 'admin_my_profile_update')).at(-1), { p_patch: { name: 'Aoife B.' } });
+  await page.getByLabel(/^Phone/).fill('not a phone'); await blur(page);
+  await page.locator('.ss-field-error', { hasText: 'Enter a valid phone number' }).waitFor(); await page.locator('.ss-status-error').waitFor();
+  assert.equal(await page.evaluate(() => db.profile.phone), '', 'refused values are not stored');
+  await page.getByLabel(/^Phone/).fill('+44 7700 900456'); await blur(page); await saved(page);
+  await page.getByLabel('Start page', { exact: true }).getByRole('button', { name: 'Orders' }).click(); await saved(page);
+  await page.getByLabel('Date format', { exact: true }).getByRole('button', { name: '2026-12-18' }).click(); await saved(page);
+  assert.deepEqual(await page.evaluate(() => db.profile.prefs), { startPage: 'orders', density: 'comfortable', dateFormat: 'iso' });
+  await page.locator('input[type=file]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: Buffer.from('89504e47', 'hex') }); await saved(page);
+  assert.match(await page.evaluate(() => db.profile.avatar_path), /^sa-1\/avatar-\d+\.png$/); await page.locator('img.ss-avatar').waitFor();
+  await shot(page, '01-profile');
 
-/* ---------- Plain hook store ---------- */
-let hook = 0, refIndex = 0, states = {}, refs = [], effects = [];
-imports.react = { ...React,
-  useState: initial => { const i = hook++; if (!(i in states)) states[i] = initial; return [states[i], value => { states[i] = typeof value === 'function' ? value(states[i]) : value; }]; },
-  useRef: initial => { const i = refIndex++; return refs[i] || (refs[i] = { current: initial }); },
-  useEffect: effect => { effects.push(effect); },
-};
-const path = 'src/app/pages/superadmin/SuperAdminSettings.tsx', m = { exports: {} };
-new Function('React', 'require', 'module', 'exports', (await transformWithEsbuild(await readFile(path, 'utf8'), path, { format: 'cjs', target: 'es2022' })).code)(React, n => n.endsWith('.css') ? {} : (n in imports ? imports[n] : (() => { throw Error('Unexpected import ' + n); })()), m, m.exports);
-const page = m.exports;
+  /* 02 Sign-in & security: sessions, Google, two-person approval. */
+  await go(page, 'Sign-in & security');
+  await page.getByText('Safari · iPhone').waitFor(); await page.getByText('Last changed 3 Nov 2026').waitFor();
+  await page.getByRole('button', { name: 'Sign out everywhere else' }).click(); await page.getByText('Signed out of every other device.').waitFor();
+  assert.deepEqual(await calls(page, 'signOut'), ['others']); assert.deepEqual((await calls(page, 'admin_record_security_event')).at(-1), { p_action: 'sign_out_others' });
+  await page.getByText('Safari · iPhone').waitFor({ state: 'detached' });
+  assert.equal(await page.getByText('Not available').count(), 1, 'backup codes are shown as not available, not faked');
+  await page.getByText('5000 credits for Northline Studio').waitFor(); await page.getByText('Delete Old Brand').waitFor();
+  assert.equal(await page.locator('.ss-row', { hasText: 'Delete Old Brand' }).getByRole('button', { name: 'Approve' }).count(), 0, 'your own request cannot be approved by you');
+  await page.locator('.ss-row', { hasText: 'Northline Studio' }).getByRole('button', { name: 'Approve' }).click(); await saved(page);
+  await page.getByText('5000 credits for Northline Studio').waitFor({ state: 'detached' });
+  await page.locator('.ss-row', { hasText: 'Delete Old Brand' }).getByRole('button', { name: 'Cancel request' }).click(); await page.getByText('Nothing is waiting for approval.').waitFor();
+  await page.getByRole('switch', { name: 'Deleting a user or factory account' }).click(); await saved(page);
+  assert.equal(await page.evaluate(() => db.settings.sensitive_approvals.deletion), false);
+  await page.getByLabel(/^Credit limit/).fill('0'); await blur(page); await page.getByText('Use a limit between 1 and 1,000,000').waitFor();
+  await page.getByRole('button', { name: 'Disconnect' }).click(); await page.getByText('Google sign-in disconnected.').waitFor();
+  await shot(page, '02-security');
 
-const flush = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms)).then(() => new Promise(resolve => setTimeout(resolve, 0)));
-let Current;
-const reset = () => { hook = 0; refIndex = 0; effects = []; };
-const html = () => { reset(); return renderToStaticMarkup(el(Current)); };
-// Expands function components so handlers inside Head/Card/Modal can be called directly.
-const expand = node => Array.isArray(node) ? node.map(expand) : node && typeof node === 'object' && node.props ? typeof node.type === 'function' ? expand(node.type(node.props)) : { type: node.type, props: { ...node.props, children: expand(node.props.children) } } : node;
-const nodes = () => { reset(); const all = [], walk = n => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object' && n.props) { all.push(n); walk(n.props.children); } }; walk(expand(el(Current))); return all; };
-const text = n => Array.isArray(n) ? n.map(text).join('') : n == null || typeof n === 'boolean' ? '' : typeof n === 'object' ? text(n.props?.children) : String(n);
-const button = label => { const found = nodes().find(n => n.type === 'button' && (text(n).trim() === label || n.props['aria-label'] === label)); assert.ok(found, 'button ' + label); return found.props; };
-const field = label => { const found = nodes().find(n => n.type === 'label' && text(n).startsWith(label)); assert.ok(found, 'field ' + label); const input = []; const walk = c => { if (Array.isArray(c)) c.forEach(walk); else if (c?.props) { if (c.type === 'input' || c.type === 'select') input.push(c.props); walk(c.props.children); } }; walk(found.props.children); return input[0]; };
-const type = (label, value) => field(label).onChange({ target: { value } });
-const submit = () => nodes().find(n => n.type === 'form').props.onSubmit({ preventDefault() {} });
-async function mount(Component, wait = 0) { Current = Component; states = {}; refs = []; calls = []; html(); const first = effects; first.forEach(effect => effect()); await flush(wait); return html(); }
-async function rerunEffects(wait = 0) { html(); effects.forEach(effect => effect()); await flush(wait); return html(); }
+  /* 03 Notifications: In-app and Email save on tick; Slack and the phone app stay off. */
+  await go(page, 'Notifications');
+  await page.getByLabel('Email alerts for Payments').check(); await saved(page);
+  assert.equal(await page.evaluate(() => db.prefs.payments.email), true);
+  assert.equal(await page.getByLabel('Slack alerts for Payments').isDisabled(), true); assert.equal(await page.getByLabel('Phone app alerts for Payments').isDisabled(), true);
+  await shot(page, '03-notifications');
 
-/* ---------- 1. Shell: in-page settings menu (Figma Settings sidebar) ---------- */
-Current = page.SuperAdminSettings; states = {};
-let out = html();
-assert.match(out, /aria-label="Settings sections"/); assert.match(out, /href="\/superadmin"[^>]*>.*Back to workspace/); assert.match(out, />Personal</); assert.match(out, />Administration</);
-for (const label of ['My profile', 'Security', 'Notifications', 'Workspace', 'Integrations', 'Operations', 'Audit log']) assert.match(out, new RegExp('se-nav-link"[^>]*>' + label + '<'));
-assert.match(out, /aria-current="page">My profile</, 'profile is the default section'); assert.match(out, /href="\/superadmin\/workers"[^>]*>Team &amp; roles/);
-assert.match(out, /Settings<span aria-hidden="true"> \/ <\/span>My profile/); assert.match(out, /Update your personal details and display preferences\./);
-params = new URLSearchParams('section=audit'); states = {}; out = html(); assert.match(out, /aria-current="page">Audit log</); assert.match(out, /Review changes to access, settings and connected services\./);
-params = new URLSearchParams('section=bogus'); states = {}; out = html(); assert.match(out, /aria-current="page">My profile</, 'unknown sections fall back to My profile');
-paramWrites = []; states = {}; button('Security').onClick(); states = {}; button('My profile').onClick(); assert.deepEqual(paramWrites, [{ section: 'security' }, {}]);
-params = new URLSearchParams();
+  /* 04 Company & regional. */
+  await go(page, 'Company & regional');
+  await page.getByText('Rates from Frankfurter / ECB').waitFor();
+  await page.getByLabel(/^Support email/).fill('not-an-email'); await blur(page); await page.getByText('Enter a valid support email').waitFor();
+  assert.equal(await page.evaluate(() => db.settings.company.supportEmail), 'help@ceriga.example');
+  await page.getByLabel(/^VAT number/).fill('GB123456789'); await blur(page); await saved(page);
+  await page.getByLabel('Measurements', { exact: true }).getByRole('button', { name: 'inches' }).click(); await saved(page);
+  await page.getByLabel('Languages offered', { exact: true }).getByRole('button', { name: 'Türkçe' }).click(); await saved(page);
+  assert.deepEqual(await page.evaluate(() => [db.settings.company.vatNumber, db.settings.account_defaults.measurements, db.settings.account_defaults.languages]), ['GB123456789', 'inches', ['en', 'pt', 'zh-CN', 'tr']]);
+  await page.locator('tr', { hasText: 'USD' }).getByRole('button', { name: 'Use for reports' }).click(); await saved(page);
+  assert.equal(await page.evaluate(() => db.workspace.currency), 'USD');
+  await shot(page, '04-company');
 
-/* ---------- 2. My profile ---------- */
-Current = page.ProfileSection; states = {}; out = html(); assert.match(out, /role="status"[^>]*>Loading…/);
-out = await mount(page.ProfileSection);
-assert.match(out, /Personal details/); assert.match(out, /Used to identify you in assignments and activity\./); assert.match(out, /value="Aoife Byrne"/);
-assert.match(out, /readonly="" aria-readonly="true" value="aoife@ceriga\.example"/); assert.match(out, /Change your sign-in email from Security\./);
-assert.match(out, /These preferences apply to your account\./); assert.match(out, /Use workspace default/); assert.match(out, /Europe\/Dublin|Europe\/London/); assert.match(out, /Account currency panel/);
-assert.match(out, /<button type="button" class="sa-btn sa-btn-primary" disabled="">Save changes/, 'nothing to save until edited');
-type('Display name', '   '); out = html(); assert.doesNotMatch(out, /primary" disabled="">Save/); await button('Save changes').onClick(); await flush(); out = html();
-assert.match(out, /role="alert"[^>]*><span>Enter a display name\./); assert.equal(calls.filter(c => c[0] === 'saveAdminProfile').length, 0, 'blank names are not saved');
-type('Display name', 'Aoife B.'); type('Timezone', 'Europe/Paris'); calls = []; button('Save changes').onClick(); assert.match(html(), /primary" disabled="">Saving…/, 'disabled while saving'); await flush(); out = html();
-assert.deepEqual(calls.filter(c => c[0] === 'saveAdminProfile'), [['saveAdminProfile', 'Aoife B.', 'Europe/Paris']], 'one save with the edited values');
-assert.match(out, /role="status" class="se-notice">Changes saved\./); assert.match(out, /primary" disabled="">Save changes/, 'saved values become the baseline');
-type('Display name', 'Kept draft'); fail = { saveAdminProfile: 'Display name is too long' }; button('Save changes').onClick(); await flush(); out = html();
-assert.match(out, /Display name is too long/); assert.match(out, /value="Kept draft"/, 'failed saves keep the draft'); assert.doesNotMatch(out, /Changes saved/);
-fail = { loadAdminProfile: 'Super admin access required' }; out = await mount(page.ProfileSection);
-assert.match(out, /Super admin access required/); assert.doesNotMatch(out, /Personal details/, 'no demo data when the read fails'); assert.match(out, />Try again</);
-fail = {}; button('Try again').onClick(); out = await rerunEffects(); assert.match(out, /value="Aoife Byrne"/, 'retry reloads the profile');
+  /* 05 Plans & AI credits: not live, plans, coupons, top-ups and credit costs. */
+  await go(page, 'Plans & AI credits');
+  await page.getByText("Subscriptions aren't live yet").waitFor(); assert.equal(await page.getByRole('button', { name: 'Go live' }).isDisabled(), true);
+  await page.getByText('No plans yet. Add the first one.').waitFor();
+  await page.getByRole('button', { name: 'Add plan' }).click();
+  for (const [label, value] of [['Name', 'Pro'], ['Price per month (£)', '49'], ['AI credits per month', '2000'], ['Seats', '3'], ['Storage (GB)', '20']]) await page.getByLabel(label, { exact: true }).fill(value);
+  await page.getByRole('button', { name: 'Save plan' }).click(); await page.locator('tr', { hasText: 'Pro' }).getByText('£49/mo').waitFor();
+  assert.deepEqual((await calls(page, 'admin_plan_save')).at(-1).p_plan, { name: 'Pro', priceCents: 4900, currency: 'GBP', credits: 2000, techPacks: null, seats: 3, storageGb: 20 });
+  await page.getByRole('button', { name: 'Add plan' }).click(); await page.getByLabel('Name', { exact: true }).fill('Pro'); await page.getByRole('button', { name: 'Save plan' }).click();
+  await page.getByText('A plan with this name already exists').waitFor(); await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'New coupon' }).click(); await page.getByLabel('Code', { exact: true }).fill('launch20'); await page.getByRole('button', { name: 'Save coupon' }).click();
+  await page.locator('tr', { hasText: 'LAUNCH20' }).getByText('20% off for 3 months').waitFor();
+  await page.getByLabel('Credits for Tech pack').fill('7'); await blur(page); await saved(page);
+  assert.equal(await page.evaluate(() => db.costs[0].credits), 7);
+  await page.getByRole('switch', { name: 'Unused monthly credits roll over' }).click(); await saved(page);
+  assert.equal(await page.evaluate(() => db.settings.plan_rules.rollover), true);
+  await page.getByRole('button', { name: 'Delete 500 credits' }).click(); await saved(page); assert.equal(await page.evaluate(() => db.topups.length), 0);
+  await shot(page, '05-plans');
 
-/* ---------- 3. Security ---------- */
-out = await mount(page.SecuritySection);
-assert.match(out, /Sign-in security/); assert.match(out, /No change recorded yet/); assert.match(out, /Not set up/); assert.match(out, /aoife@ceriga\.example · Verified/);
-assert.match(out, /Chrome · Windows/); assert.match(out, /Current session/); assert.match(out, /Safari · iPhone/); assert.match(out, /Last active 2 December 2026/);
-assert.equal((out.match(/>Revoke session</g) || []).length, 1, 'the current session cannot be revoked here');
-button('Revoke session').onClick(); out = html(); assert.match(out, /role="alertdialog"[^>]*>Sign out this device\? Safari · iPhone will need to sign in again\./);
-calls = []; nodes().find(n => n.type === 'button' && text(n) === 'Revoke session' && !n.props.className).props.onClick(); await flush(); out = html();
-assert.deepEqual(calls, [['revokeAdminSession', 's-phone']]); assert.doesNotMatch(out, /Safari · iPhone/); assert.match(out, /Session revoked\./); assert.doesNotMatch(out, /alertdialog/);
-states[0] = { ...profile, password_changed_at: '2026-11-03T10:00:00Z', email_confirmed: false }; out = html(); assert.match(out, /Last changed 3 November 2026/); assert.match(out, /Not verified/);
-fail = { loadAdminSessions: 'Session list unavailable' }; out = await mount(page.SecuritySection); assert.match(out, /Session list unavailable/); assert.doesNotMatch(out, /No active sessions found/); fail = {};
-calls = []; states[1] = []; out = html(); assert.match(out, /Session list unavailable/);
-out = await mount(page.SecuritySection); states[1] = []; out = html(); assert.match(out, /No active sessions found\./);
+  /* 06 Matching & assignment. */
+  await go(page, 'Matching & assignment');
+  await page.getByLabel('Minimum setup level', { exact: true }).getByRole('button', { name: 'Verified' }).click(); await saved(page);
+  await page.getByRole('button', { name: 'Move Manufacturer rating up' }).click(); await saved(page);
+  assert.deepEqual(await page.evaluate(() => db.settings.matching_rules.ranking), ['capacity', 'rating', 'unknowns', 'verified', 'active']);
+  await page.getByLabel(/^Default quote deadline/).fill('900'); await blur(page); await page.getByText('Use 1 to 720 hours').waitFor();
+  await page.getByRole('switch', { name: 'Auto-assign the top match' }).click(); await page.getByText('New orders go straight to the top match.').waitFor();
+  assert.equal(await page.evaluate(() => db.mode), 'automatic');
+  await page.getByRole('button', { name: 'Rating settings →' }).click(); await heading(page, 'Manufacturer rating');
+  assert.match(await page.evaluate(() => location.search), /section=rating/);
 
-// Change password dialog.
-out = await mount(page.SecuritySection); button('Change password').onClick(); out = html();
-assert.match(out, /role="dialog"/); assert.match(out, /Use at least 8 characters\. You stay signed in on this device\./); assert.match(out, /type="submit"[^>]*disabled=""[^>]*>Update password/);
-type('New password', 'Strong-password-123'); type('Confirm new password', 'Strong-password-123'); calls=[]; submit(); await flush(); assert.deepEqual(calls, [], 'changing a password requires the current password');
-type('Current password', 'Current-password-123'); type('New password', 'short'); type('Confirm new password', 'short'); out = html(); assert.match(out, /role="alert"[^>]*>Use at least 8 characters and add/);
-type('New password', 'Strong-password-123'); type('Confirm new password', 'different1'); out = html(); assert.match(out, /The passwords do not match\./);
-type('Confirm new password', 'Strong-password-123'); fail = { updateUser: 'New password should be different from the old password.' }; calls = []; submit(); await flush(); out = html();
-assert.deepEqual(calls, [['updateUser', { password: 'Strong-password-123', current_password: 'Current-password-123' }]], 'no audit event when the password change fails'); assert.match(out, /New password should be different/); assert.match(out, /role="dialog"/);
-fail = {}; calls = []; submit(); await flush(); out = html();
-assert.deepEqual(calls.slice(0, 2), [['updateUser', { password: 'Strong-password-123', current_password: 'Current-password-123' }], ['recordSecurityEvent', 'change_password']]); assert.doesNotMatch(out, /role="dialog"/); assert.match(out, /Password changed\./);
+  /* 07 Manufacturer rating: weights must total 100. */
+  await page.getByText('Total 100%').waitFor(); await page.locator('.ss-bars li', { hasText: 'Quality' }).getByText('20%').waitFor();
+  await page.getByRole('button', { name: 'Edit weights' }).click(); await page.getByLabel(/^Quality/).fill('25');
+  await page.getByText('Weights add up to 105%').waitFor(); assert.equal(await page.getByRole('button', { name: 'Save weights' }).isDisabled(), true);
+  await page.getByLabel(/^On-time delivery/).fill('10'); await page.getByRole('button', { name: 'Save weights' }).click(); await page.locator('.ss-bars li', { hasText: 'Quality' }).getByText('25%').waitFor();
+  assert.deepEqual((await calls(page, 'save_factory_weights')).at(-1).p_previous.quality, 20);
+  await page.getByLabel('Orders needed for a score').selectOption('5'); await saved(page);
+  await page.getByRole('switch', { name: 'Brands see the full score' }).click(); await saved(page);
+  assert.deepEqual(await page.evaluate(() => [db.settings.factory_rating_rules.ordersNeeded, db.settings.factory_rating_rules.brandsSeeScore]), [5, true]);
+  await shot(page, '07-rating');
 
-// Change email dialog.
-out = await mount(page.SecuritySection); button('Change email').onClick(); out = html(); assert.match(out, /You sign in with aoife@ceriga\.example/);
-type('New email', 'AOIFE@ceriga.example'); out = html(); assert.match(out, /type="submit"[^>]*disabled=""[^>]*>Send confirmation/, 'the same email cannot be requested');
-type('New email', 'aoife.byrne@ceriga.example'); calls = []; submit(); await flush(); out = html();
-assert.deepEqual(calls.slice(0, 2), [['updateUser', { email: 'aoife.byrne@ceriga.example' }], ['recordSecurityEvent', 'change_email']]); assert.match(out, /Check your inbox to confirm the new email\./);
+  /* 08 Integrations: only real statuses; nothing pretends to connect. */
+  await go(page, 'Integrations');
+  await page.locator('.ss-services li', { hasText: 'AI provider' }).getByText('$3.42 this month, 57 requests').waitFor();
+  assert.equal(await page.locator('.ss-services li', { hasText: 'Slack' }).getByText('Not connected').count(), 1);
+  assert.equal(await page.locator('.ss-services li', { hasText: 'Payments' }).getByText('Not live').count(), 1);
+  await page.locator('.ss-services li', { hasText: 'Email sending' }).getByText('Connected').waitFor();
+  await page.locator('.ss-services li', { hasText: 'Alibaba sourcing' }).getByRole('button', { name: 'Details' }).click(); await page.getByText("Alibaba isn't connected.").waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Connect' }).count(), 0, 'no fake connect buttons');
+  await shot(page, '08-integrations');
 
-// Two-factor: enrol then verify; remove when enabled.
-out = await mount(page.SecuritySection); button('Manage 2FA').onClick(); out = html(); assert.match(out, /Add an authenticator app/);
-calls = []; submit(); await flush(); out = html(); assert.deepEqual(calls, [['enroll', 'totp']]); assert.match(out, /<img class="se-qr" src="data:image\/svg\+xml;base64,AA=="/); assert.match(out, /SECRET123/);
-assert.match(out, /type="submit"[^>]*disabled=""[^>]*>Verify code/); type('6-digit code', '12a3456'); out = html(); assert.match(out, /value="123456"/, 'only digits are kept');
-fail = { verify: 'Invalid TOTP code entered' }; calls = []; submit(); await flush(); out = html(); assert.match(out, /Invalid TOTP code entered/); assert.equal(calls.some(c => c[0] === 'recordSecurityEvent'), false);
-fail = {}; calls = []; submit(); await flush(); out = html(); assert.deepEqual(calls.slice(0, 2), [['verify', { factorId: 'f-new', code: '123456' }], ['recordSecurityEvent', 'enable_2fa']]); assert.match(out, /Two-factor authentication is on\./);
-factors = [{ id: 'f-1', status: 'verified', friendly_name: 'Ceriga 2026-12-01' }, { id: 'f-2', status: 'unverified' }];
-out = await mount(page.SecuritySection); assert.match(out, /Authenticator app enabled/); button('Manage 2FA').onClick(); out = html(); assert.match(out, /Ceriga 2026-12-01/); assert.doesNotMatch(out, /f-2/);
-calls = []; button('Remove').onClick(); await flush(); out = html(); assert.deepEqual(calls.slice(0, 2), [['unenroll', 'f-1'], ['recordSecurityEvent', 'disable_2fa']]); assert.match(out, /Two-factor authentication removed\./);
-factors = [];
+  /* 09 Audit log: filters reach the database, CSV export, retention. */
+  await go(page, 'Audit log');
+  await page.getByText('Changed settings').waitFor(); await page.getByText('cm → inches').waitFor(); await page.getByText('3 changes').waitFor();
+  await page.getByLabel('Action').selectOption('accounts'); await page.getByText('1 change').waitFor();
+  await page.getByLabel('Person').selectOption('sa-2'); await page.getByLabel('Date').selectOption('90');
+  await page.getByLabel('Brand or factory').fill('nobody'); await page.getByText('No changes match these filters.').waitFor();
+  assert.deepEqual((await calls(page, 'admin_audit_v2')).at(-1), { p_person: 'sa-2', p_kind: 'accounts', p_search: 'nobody', p_days: 90, p_page: 1, p_page_size: 25 });
+  await page.getByLabel('Brand or factory').fill(''); await page.getByLabel('Action').selectOption('all'); await page.getByText('3 changes').waitFor();
+  await page.evaluate(() => { window.downloads = []; URL.createObjectURL = blob => { window.downloads.push(blob); return 'blob:x'; }; });
+  await page.getByRole('button', { name: 'Export CSV' }).click(); await saved(page);
+  assert.equal((await calls(page, 'admin_audit_v2')).at(-1).p_page_size, 5000, 'the export reads every matching row');
+  assert.match(await page.evaluate(() => window.downloads[0].text()), /^When,Who,Action,On,Details\n.*Changed settings,company,"\{""from"":""cm"",""to"":""inches""\}"/);
+  await page.getByLabel('Keep records for', { exact: true }).getByRole('button', { name: 'Forever' }).click(); await saved(page);
+  assert.equal(await page.evaluate(() => db.settings.audit_retention.years), 0);
+  await shot(page, '09-audit');
 
-/* ---------- 4. Notifications (shared with the notification centre) ---------- */
-out = await mount(page.NotificationsSection);
-assert.deepEqual(calls[0], ['loadAdminNotifications', 1, 'newest']); assert.match(out, /Delivery channels/); assert.match(out, /Choose how you receive each category of notifications\./);
-for (const label of ['Orders &amp; customer requests', 'Production &amp; QC', 'Shipping updates', 'Payments', 'Messages', 'Task reminders']) assert.match(out, new RegExp('<th scope="row">' + label + '</th>'));
-assert.equal((out.match(/disabled="" aria-label="Email notifications for [^"]+"/g) || []).length, 6, 'email switches stay off until email by category exists');
-assert.match(out, /Email by category is not set up yet/); assert.match(out, /primary" disabled="">Save changes/);
-button('In-app notifications for Shipping updates').onClick(); out = html(); assert.match(out, /aria-checked="false"[^>]*aria-label="In-app notifications for Shipping updates"/);
-calls = []; button('Save changes').onClick(); await flush(); out = html();
-assert.equal(calls[0][0], 'saveAdminNotificationPreferences'); assert.equal(calls[0][1].shipping.inApp, false); assert.equal(calls[0][1].orders.inApp, true); assert.match(out, /Changes saved\./);
-button('In-app notifications for Messages').onClick(); fail = { saveAdminNotificationPreferences: 'Notification preferences could not be saved' }; button('Save changes').onClick(); await flush(); out = html();
-assert.match(out, /Notification preferences could not be saved/); assert.match(out, /aria-checked="false"[^>]*aria-label="In-app notifications for Messages"/, 'draft kept after a failed save'); fail = {};
-emailAvailable = true; out = await mount(page.NotificationsSection); assert.doesNotMatch(out, /disabled="" aria-label="Email notifications for Payments"/); assert.match(out, /Task reminder timing is set on each task/); emailAvailable = false;
-fail = { loadAdminNotifications: 'Super admin access required' }; out = await mount(page.NotificationsSection); assert.match(out, /Super admin access required/); assert.doesNotMatch(out, /Delivery channels/); fail = {};
+  /* 10 Data & privacy. */
+  await go(page, 'Data & privacy');
+  await page.getByText('2 open').waitFor(); await page.locator('.ss-overdue').waitFor();
+  await page.evaluate(() => { window.downloads = []; URL.createObjectURL = blob => { window.downloads.push(blob); return 'blob:x'; }; });
+  await page.locator('tr', { hasText: 'Lena Park' }).getByRole('button', { name: 'Prepare export' }).click(); await saved(page);
+  assert.match(await page.evaluate(() => window.downloads[0].text()), /lena@example\.test/);
+  assert.equal(await page.evaluate(() => db.privacy[0].status), 'in_progress');
+  await page.locator('tr', { hasText: 'Lena Park' }).getByRole('button', { name: 'Mark sent' }).click(); await page.locator('tr', { hasText: 'Lena Park' }).getByText('Done').waitFor();
+  await page.getByText('1 open').waitFor();
+  await page.getByRole('button', { name: 'Log a request' }).click(); await page.getByLabel('User ID').fill('someone'); await page.locator('.ss-form').getByRole('button', { name: 'Log a request' }).click();
+  await page.getByText("Paste the user's ID from their profile page.").waitFor();
+  assert.equal((await calls(page, 'admin_privacy_request_log')).length, 0, 'bad ids never reach the database');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByLabel('AI usage logs', { exact: true }).getByRole('button', { name: '24 months' }).click(); await saved(page);
+  await page.getByRole('switch', { name: 'Share feedback by default' }).click(); await saved(page);
+  assert.deepEqual(await page.evaluate(() => [db.settings.data_retention.aiLogMonths, db.settings.ai_privacy.feedbackSharingDefault]), [24, true]);
+  assert.equal(await page.locator('.ss-card', { hasText: 'Backups' }).getByText('Not connected').count(), 1);
+  await shot(page, '10-privacy');
+  await page.close();
 
-/* ---------- 5. Workspace ---------- */
-out = await mount(page.WorkspaceSection);
-assert.match(out, /Workspace details/); assert.match(out, /Shown to internal team members\./); assert.match(out, /value="Ceriga Operations"/); assert.match(out, /Operations contact email/);
-assert.match(out, /Regional defaults/); assert.match(out, /Used when a member has no personal override\./); assert.match(out, /Reporting currency does not change order or payment currencies\./);
-assert.match(out, /<option value="zh-CN" lang="zh-CN">简体中文<\/option>/); assert.match(out, /<option value="GBP">GBP<\/option>/); assert.doesNotMatch(out, /<option value="CNY"/, 'only supported currencies');
-type('Workspace name', 'Ceriga Ops'); type('Operations contact email', 'ops@ceriga.example'); type('Reporting currency', 'USD'); calls = []; button('Save changes').onClick(); await flush(); out = html();
-assert.deepEqual(calls, [['saveWorkspaceSettings', { ...workspace, name: 'Ceriga Ops', contactEmail: 'ops@ceriga.example', currency: 'USD' }]]); assert.match(out, /Changes saved\./); assert.match(out, /primary" disabled="">Save changes/);
-type('Operations contact email', 'not-an-email'); fail = { saveWorkspaceSettings: 'Enter a valid contact email' }; button('Save changes').onClick(); await flush(); out = html();
-assert.match(out, /Enter a valid contact email/); assert.match(out, /value="not-an-email"/); fail = {};
-fail = { loadWorkspaceSettings: 'Super admin access required' }; out = await mount(page.WorkspaceSection); assert.match(out, /Super admin access required/); assert.doesNotMatch(out, /Workspace details/); fail = {};
+  /* Links saved before the redesign keep working. */
+  const old = await open('?section=operations'); await heading(old, 'Matching & assignment'); await old.close();
+  const old2 = await open('?section=workspace'); await heading(old2, 'Company & regional'); await old2.close();
 
-/* ---------- 6. Integrations ---------- */
-out = await mount(page.IntegrationsSection);
-assert.match(out, /Connected services/); assert.match(out, /Check status before changing a connection\./);
-for (const label of ['Outbound email', 'Alibaba', 'Payments', 'Shipping &amp; tracking']) assert.match(out, new RegExp('<strong>' + label + '</strong>'));
-assert.match(out, /Used for invitations and task reminders\./); assert.match(out, /Payment provider connection and webhook health\./); assert.match(out, /Carrier connection settings\./);
-assert.equal((out.match(/class="se-state">Connected</g) || []).length, 1); assert.equal((out.match(/class="se-state">Not connected</g) || []).length, 3);
-assert.match(out, /Manage →/); assert.match(out, /Team &amp; roles controls who can manage connected services\./); assert.doesNotMatch(out, /se-service-detail/);
-states[3] = 'email'; out = html(); assert.match(out, /An email provider key is saved on the server/); assert.match(out, /Task reminder emails are scheduled hourly\./); assert.match(out, /aria-expanded="true">Close</);
-states[3] = 'alibaba'; out = html(); assert.match(out, /href="https:\/\/developer\.alibaba\.com"[^>]*>developer\.alibaba\.com/); assert.match(out, /href="\/superadmin\/messages"/);
-states[3] = 'payments'; out = html(); assert.match(out, /Payments are confirmed manually on each order\./); assert.doesNotMatch(out, />Connect</, 'no fake connect button');
-fail = { alibaba: 'Edge Function unavailable' }; out = await mount(page.IntegrationsSection); assert.match(out, /role="alert">Check failed</); assert.match(out, /Connected</, 'other services still load'); fail = {};
-fail = { loadIntegrations: 'Super admin access required' }; out = await mount(page.IntegrationsSection); assert.match(out, /Super admin access required/); assert.match(out, /class="se-state">Checking…<\/span>/); fail = {};
-calls = []; button('Try again').onClick(); await flush(); out = html(); assert.equal(calls.filter(c => c[0] === 'loadIntegrations').length, 1); assert.doesNotMatch(out, /Super admin access required/);
+  /* Not a superadmin: every section shows the refusal and no stand-in data. */
+  const denied = await open('', undefined, () => { window.__denied = true; });
+  for (const name of ['Profile', 'Sign-in & security', 'Notifications', 'Company & regional', 'Plans & AI credits', 'Matching & assignment', 'Manufacturer rating', 'Integrations', 'Audit log', 'Data & privacy']) {
+    if (name !== 'Profile') await go(denied, name);
+    await denied.locator('.ss-alert', { hasText: 'Super admin access required' }).first().waitFor();
+    for (const leak of ['Aoife', 'Ceriga Ltd', 'Northline', 'Lena Park', 'LAUNCH20', 'Total 100%']) assert.equal(await denied.getByText(leak).count(), 0, leak + ' shown to a non-superadmin on ' + name);
+  }
+  await denied.close();
 
-/* ---------- 7. Operations keeps the existing tools; history loads only when opened ---------- */
-out = await mount(page.OperationsSection);
-assert.match(out, /Workflow health panel/); assert.match(out, /Matching settings panel/); assert.match(out, /Currency review history/); assert.doesNotMatch(out, /Currency review queue panel/);
-states[0] = true; out = html(); assert.match(out, /Currency review queue panel/);
-
-/* ---------- 8. Audit log ---------- */
-out = await mount(page.AuditSection, 250);
-assert.deepEqual(calls[0], ['loadAuditLog', '', 'all', 30, 1]);
-assert.match(out, /placeholder="Search actor, event or record"/); assert.match(out, /<option value="all" selected="">All event types/); assert.match(out, /<option value="30" selected="">Last 30 days/);
-assert.match(out, /<th scope="row">Updated workspace settings<\/th><td>Aoife Byrne<\/td><td>Workspace<\/td>/); assert.match(out, /<th scope="row">Sent invitation<\/th>/); assert.match(out, /jamie@ceriga\.example/);
-assert.match(out, /2 workspace audit events/); assert.match(out, /disabled="">← Previous/); assert.match(out, /disabled="">Next →/);
-assert.equal(page.eventLabel('future_action'), 'Future action', 'unknown events stay readable');
-nodes().find(n => n.type === 'select' && n.props['aria-label'] === 'Event type').props.onChange({ target: { value: 'security' } }); calls = []; out = await rerunEffects(250); assert.deepEqual(calls[0], ['loadAuditLog', '', 'security', 30, 1]);
-auditPage = { total: 60, page: 1, pageSize: 25, rows: auditPage.rows }; out = await rerunEffects(250); assert.doesNotMatch(out, /disabled="">Next →/);
-calls = []; button('Next →').onClick(); out = await rerunEffects(250); assert.deepEqual(calls[0], ['loadAuditLog', '', 'security', 30, 2]);
-nodes().find(n => n.type === 'input' && n.props.type === 'search').props.onChange({ target: { value: 'jamie' } }); calls = []; out = await rerunEffects(250); assert.deepEqual(calls[0], ['loadAuditLog', 'jamie', 'security', 30, 1], 'filters reset to page 1');
-auditPage = { total: 0, page: 1, pageSize: 25, rows: [] }; out = await rerunEffects(250); assert.match(out, /No events match these filters\./); assert.match(out, /0 workspace audit events/);
-out = await mount(page.AuditSection, 250); assert.match(out, /No events in this period\./);
-fail = { loadAuditLog: 'Super admin access required' }; out = await mount(page.AuditSection, 250); assert.match(out, /role="alert"[^>]*><span>Super admin access required/); assert.doesNotMatch(out, /<table/); fail = {};
-
-console.log('PASS settings UI: in-page menu and section routing, profile save/validation/failure, password/email/2FA flows with audit events, session revoke, shared notification preferences, workspace defaults, integration statuses without fake connections, lazy currency history, audit filters, paging, empty and error states.');
+  /* Phone: no sideways scrolling on any section. */
+  const phone = await open('', { width: 390, height: 844 });
+  for (const section of ['', 'security', 'notifications', 'company', 'plans', 'matching', 'rating', 'integrations', 'audit', 'privacy']) {
+    await phone.goto(origin + '/superadmin/settings' + (section ? '?section=' + section : '')); await phone.locator('.ss-card').first().waitFor();
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'sideways scroll on ' + (section || 'profile'));
+  }
+  await shot(phone, 'phone-plans'); await phone.close();
+  assert.deepEqual(errors, []);
+  console.log('PASS superadmin settings in the browser: ten sections with autosave and "All changes saved", refused values kept out, two-person approvals, sessions and Google, notification channels, company and currencies, plans/coupons/top-ups/credit costs, matching and rating rules, honest integration statuses, audit filters and CSV, data requests and retention, old links, non-superadmin refusal and phone layout.');
+} finally { await browser?.close(); await server.close(); }

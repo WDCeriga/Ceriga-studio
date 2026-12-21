@@ -7,7 +7,7 @@ export type WorkspaceSettings = { name: string; contactEmail: string; timezone: 
 export type AuditRow = { id: string; action: string; kind: 'settings' | 'security' | 'team'; record: string; actor_name: string; created_at: string; details: Record<string, unknown> };
 export type AuditPage = { total: number; page: number; pageSize: number; rows: AuditRow[] };
 export type IntegrationsOverview = { email: boolean; taskReminders: boolean; payments: boolean; shipping: boolean };
-export type SecurityEvent = 'change_password' | 'change_email' | 'enable_2fa' | 'disable_2fa';
+export type SecurityEvent = 'change_password' | 'change_email' | 'enable_2fa' | 'disable_2fa' | 'sign_out_others' | 'unlink_google';
 
 async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await getSupabase().rpc(name, args);

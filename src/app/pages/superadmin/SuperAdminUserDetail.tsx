@@ -192,12 +192,16 @@ export function CreditsCard({ record, onSaved }: { record: UserRecord; onSaved: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(false);
   const delta = /^-?\d{1,6}$/.test(amount.trim()) ? Number(amount.trim()) : NaN;
   const valid = Number.isInteger(delta) && delta !== 0 && Math.abs(delta)<=100000 && record.credits + delta >= 0;
   async function apply() {
     if (!valid || busy || reason.trim().length<3) return;
-    setBusy(true); setError('');
-    try { const next = await adjustCreditsWithReason(record, delta, reason.trim()); setAmount(''); setReason(''); onSaved(next); }
+    setBusy(true); setError(''); setPending(false);
+    try {
+      const next = await adjustCreditsWithReason(record, delta, reason.trim()); setAmount(''); setReason('');
+      if (next.approvalPending) setPending(true); else onSaved(next);
+    }
     catch (cause) { setError(errorText(cause)); } finally { setBusy(false); setConfirming(false); }
   }
   return <section className="sa-panel up-card up-adjust">
@@ -210,6 +214,7 @@ export function CreditsCard({ record, onSaved }: { record: UserRecord; onSaved: 
     </div>
     {amount.trim() && !valid && <small className="us-hint">{Math.abs(delta)>100000 ? cerigaTranslateLabel('Adjust by 100000 or less at a time') : Number.isInteger(delta) && delta !== 0 ? t('adminUsers.creditsBelowZero') : t('adminUsers.creditsWholeNumber')}</small>}
     {error && <p role="alert" className="us-alert">{cerigaTranslateLabel(error)}</p>}
+    {pending && <p role="status" className="us-note">{t('saSettings.creditsPending')}</p>}
     <ConfirmDialog open={confirming} onOpenChange={open => { if (!open && !busy) setConfirming(false); }} title={t('adminUsers.creditsConfirmTitle')}
       description={t('adminUsers.creditsConfirm', { change: (delta > 0 ? '+' : '') + delta, total: record.credits + (Number.isInteger(delta) ? delta : 0) })} confirmLabel={t('adminUsers.apply')} onConfirm={() => void apply()} />
   </section>;

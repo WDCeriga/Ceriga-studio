@@ -100,7 +100,7 @@ try {
 
   // Wiring.
   await db.exec('reset role');
-  const page = await readFile('src/app/pages/superadmin/SuperAdminSettings.tsx', 'utf8') + await readFile('src/app/lib/adminSettings.ts', 'utf8');
+  const page = (await Promise.all(['src/app/pages/superadmin/SuperAdminSettings.tsx', 'src/app/pages/superadmin/settings/YouSections.tsx', 'src/app/pages/superadmin/settings/CerigaSections.tsx', 'src/app/pages/superadmin/settings/RecordsSections.tsx', 'src/app/lib/adminSettings.ts'].map(file => readFile(file, 'utf8')))).join('\n');
   for (const name of ['admin_my_profile_save', 'admin_my_sessions', 'admin_revoke_session', 'admin_workspace_settings_save', 'admin_settings_audit_log', 'admin_integrations_overview', 'saveAdminNotificationPreferences']) assert.match(page, new RegExp(name));
   const schema = await readFile('supabase/schema.sql', 'utf8');
   for (const name of ['admin_settings_audit_log', 'admin_workspace_settings_save', 'preferred_timezone']) assert.ok(schema.includes(name), `schema.sql includes ${name}`);

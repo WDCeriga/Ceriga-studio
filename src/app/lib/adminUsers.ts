@@ -11,7 +11,7 @@ export type DirectoryRow = { id: string; code: string; name: string; email: stri
 export type DirectoryPage = { total: number; page: number; pageSize: number; counts: Record<DirectoryStatus, number>; countries: string[]; rows: DirectoryRow[] };
 export type UserOrder = { id: string; title: string; status: string; status_label: string | null; updated_at: string };
 export type UserRole = 'brand' | 'manufacturer' | 'worker';
-export type UserRecord = {
+export type UserRecord = { approvalPending?: string;
   id: string; code: string; name: string; email: string; email_verified: boolean; brand: string | null; country: string | null; status: UserStatus;
   suspended_at: string | null; suspension_reason: string | null; suspended_by: string | null; joined: string; last_sign_in: string | null;
   role: UserRole; credits: number; is_superadmin: boolean; is_you: boolean; orders_total: number; orders: UserOrder[];
