@@ -22,6 +22,7 @@ import {
   Menu,
   MessageCircle,
   Package,
+  CalendarRange,
   Settings,
   Ship,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ const RED = '#CC2D24';
 const navItems = [
   { path: '/manufacturer', label: 'Overview', icon: LayoutDashboard, end: true },
   { path: '/manufacturer/orders', label: 'Orders', icon: Package },
+  { path: '/manufacturer/schedule', label: 'Schedule', icon: CalendarRange },
   { path: '/manufacturer/statistics', label: 'Statistics', icon: BarChart3 },
   { path: '/manufacturer/messages', label: 'Messages', icon: MessageCircle },
   { path: '/manufacturer/settings', label: 'Settings', icon: Settings },
@@ -50,7 +52,7 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
 
  const {access,ready:accessReady,error:accessError}=useFactoryAccess();
   const location = useLocation();
-  const dashboardOnly=['/manufacturer','/manufacturer/orders','/manufacturer/quotations','/manufacturer/fulfilment','/manufacturer/statistics','/manufacturer/messages','/manufacturer/notifications'].includes(location.pathname.replace(/\/$/,'')) || /^\/manufacturer\/(orders|quotations|fulfilment|clients)\/[^/]+\/?$/.test(location.pathname);
+  const dashboardOnly=['/manufacturer','/manufacturer/orders','/manufacturer/quotations','/manufacturer/fulfilment','/manufacturer/schedule','/manufacturer/statistics','/manufacturer/messages','/manufacturer/notifications'].includes(location.pathname.replace(/\/$/,'')) || /^\/manufacturer\/(orders|quotations|fulfilment|clients)\/[^/]+\/?$/.test(location.pathname);
   const dashboardMenuBody=useRef<HTMLDivElement>(null),dashboardMenuButton=useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const { logout, user, authReady } = useAuth();

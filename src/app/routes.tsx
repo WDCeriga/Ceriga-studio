@@ -546,6 +546,13 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
     },
   },
   {
+    path: '/superadmin/schedule',
+    lazy: async () => {
+      const [{ SuperAdminLayout }, { SuperAdminSchedule }] = await Promise.all([import('./components/superadmin/SuperAdminLayout'), import('./pages/superadmin/SuperAdminSchedule')]);
+      return { element: <SuperAdminLayout><SuperAdminSchedule /></SuperAdminLayout> };
+    },
+  },
+  {
     path: "/superadmin/statistics",
     lazy: async () => {
       const [{ SuperAdminLayout }, { SuperAdminStatistics }] = await Promise.all([
@@ -919,20 +926,19 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
       return { element: <ManufacturerLayout><ManufacturerFulfilment/></ManufacturerLayout> };
     },
   },
+  { path: '/manufacturer/capacity', element: <Navigate to="/manufacturer/schedule?view=capacity" replace /> },
   {
-    path: "/manufacturer/capacity",
+    path: '/manufacturer/schedule',
     lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerCapacity }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerCapacity"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerCapacity />
-          </ManufacturerLayout>
-        ),
-      };
+      const [{ ManufacturerLayout }, { ManufacturerSchedule }] = await Promise.all([import('./components/manufacturer/ManufacturerLayout'), import('./pages/manufacturer/ManufacturerSchedule')]);
+      return { element: <ManufacturerLayout><ManufacturerSchedule /></ManufacturerLayout> };
+    },
+  },
+  {
+    path: '/manufacturer/settings/lines',
+    lazy: async () => {
+      const [{ ManufacturerLayout }, { CapacityLinesSettings }] = await Promise.all([import('./components/manufacturer/ManufacturerLayout'), import('./pages/manufacturer/CapacityLinesSettings')]);
+      return { element: <ManufacturerLayout><CapacityLinesSettings /></ManufacturerLayout> };
     },
   },
   {

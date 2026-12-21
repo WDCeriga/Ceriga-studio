@@ -7,7 +7,8 @@ import { launchBrowser } from './support/edgeBrowser.mjs';
 const harness = '/__factory-setup.tsx', shots = process.env.CERIGA_SETUP_SHOTS;
 const client = `
   export const isSupabaseConfigured = true;
-  const db = window.db = { details: null, settings: null, pricing: null, complete: false, calls: [], fail: '', certificates: { revision: 0, data: { items: [] } }, rows: { manufacturer_availability: [], manufacturer_portfolio_items: [] }, files: [],
+  const db = window.db = { details: null, settings: null, pricing: null, complete: false, calls: [], fail: '',
+    capacity: { rules: { method: 'monthly', shiftHours: 8, efficiency: 80, bufferDays: 3, overtime: 0, warnOver: 90, pencilQuotes: true, confirmedAt: null, askedAt: null }, lines: [], minutes: [], partners: [], monthly: 9000, garments: [], workdays: null, timezone: 'UTC', revision: 0 }, certificates: { revision: 0, data: { items: [] } }, rows: { manufacturer_availability: [], manufacturer_portfolio_items: [] }, files: [],
     state: { members: [{ id: 'setup-tests', name: 'Ana Silva', role: 'owner', canEdit: true }, { id: 'm2', name: 'Rui Costa', role: 'admin', canEdit: true }, { id: 'm3', name: 'Lia', role: 'staff', canEdit: false }], assignments: [], requests: [], calendar: { workdays: null, timezone: 'UTC', revision: 0 }, verification: { status: 'not_submitted' }, verified: false, portfolio: 0 } };
   const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));
   const actions = {
@@ -21,6 +22,10 @@ const client = `
     factory_setup_request_cancel: a => { db.state.requests.find(x => x.id === a.p_id).status = 'cancelled'; return db.state; },
     save_calendar_schedule: a => { db.state.calendar = { workdays: a.p_days, timezone: a.p_timezone, revision: 1 }; return true; },
     save_calendar_availability: a => { if (a.p_remove) db.rows.manufacturer_availability.find(x => x.id === a.p_id).status = 'withdrawn'; else db.rows.manufacturer_availability.push({ id: 'c1', starts_on: a.p_ranges[0].start, ends_on: a.p_ranges[0].end, reason: a.p_reason, status: 'approved', revision: 1 }); return true; },
+    factory_capacity: () => ({ ...db.capacity, garments: db.details?.garments ?? [] }),
+    factory_line_save: a => { const n = a.p_line; db.capacity.lines.push({ id: 'l' + db.capacity.lines.length, area: n.area, name: n.name, garments: n.garments, machines: Number(n.machines) || null, people: Number(n.people) || null, shifts: Number(n.shifts), lead: n.lead, dailyUnits: Number(n.dailyUnits) || null, partnerId: n.partnerId || null }); return actions.factory_capacity(); },
+    factory_minutes_save: a => { db.capacity.minutes = a.p_rows.map(x => ({ garment: x.garment, sewing: Number(x.sewing), finishing: null, lineId: null })); return actions.factory_capacity(); },
+    factory_planning_save: a => { Object.assign(db.capacity.rules, a.p_rules); return actions.factory_capacity(); },
     factory_statistics_v2: () => ({ orders: [] }),
     factory_settings_section: a => { if (a.p_data) db.certificates = { revision: db.certificates.revision + 1, data: a.p_data }; return db.certificates; },
     current_factory_id: () => 'setup-tests',
@@ -51,7 +56,7 @@ const server = await createServer({
       import {ManufacturerOnboarding} from '/src/app/pages/manufacturer/ManufacturerOnboarding.tsx';import {ManufacturerOnboardingShell} from '/src/app/components/manufacturer/ManufacturerOnboardingShell.tsx';import {LanguageProvider} from '/src/app/i18n/LanguageProvider.tsx';
       import '/src/styles/index.css';
       createRoot(document.getElementById('root')).render(<BrowserRouter><Routes><Route path="/manufacturer/onboarding" element={<ManufacturerOnboardingShell><ManufacturerOnboarding/></ManufacturerOnboardingShell>}/><Route path="*" element={<h1>Left setup</h1>}/></Routes></BrowserRouter>);` : undefined,
-    configureServer(vite) { vite.middlewares.use('/manufacturer/onboarding', async (req, res, next) => { try { res.setHeader('Content-Type', 'text/html'); res.end(await vite.transformIndexHtml('/manufacturer/onboarding', `<html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="${harness}"></script></body></html>`)); } catch (error) { next(error); } }); },
+    configureServer(vite) { vite.middlewares.use('/manufacturer/onboarding', async (req, res, next) => { try { res.setHeader('Content-Type', 'text/html'); res.end(await vite.transformIndexHtml('/manufacturer/onboarding', `<!doctype html><html lang="en" class="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="${harness}"></script></body></html>`)); } catch (error) { next(error); } }); },
   }],
 });
 let browser;
@@ -113,7 +118,13 @@ try {
   const go = (name) => page.getByRole('navigation').getByRole('button', { name }).click();
   await go('How you make it'); await page.locator('.fs-all').first().getByRole('button', { name: 'In-house' }).click(); await shot(page, '05-how'); await next(page);
   await heading(page, 'Labels & packaging'); await shot(page, '07-labels'); await next(page);
-  await heading(page, 'Your calendar'); await page.getByRole('button', { name: 'Add closure' }).click(); await page.getByLabel('From', { exact: true }).fill('2027-08-02'); await page.getByLabel('To', { exact: true }).fill('2027-08-13'); await page.getByRole('button', { name: 'Add closure' }).click(); await page.getByText('2 Aug 2027 – 13 Aug 2027').waitFor(); await shot(page, '09-calendar');
+  // Production lines save on their own; continuing turns per-line counting on, and a refusal keeps the person on the step.
+  await heading(page, 'Production lines'); await page.getByText('Your capacity').first().waitFor(); await page.getByRole('button', { name: 'Add line' }).click(); await page.getByLabel('Machines').fill('12'); await page.locator('.sc-dialog').getByRole('button', { name: 'Save' }).click(); await page.locator('.sc-dialog').waitFor({ state: 'detached' });
+  await page.getByLabel('Sewing minutes for Hoodies').fill('21'); await page.locator('.sc-setup').until(async () => (await page.evaluate(() => db.capacity.minutes)).length, 'the sewing time'); await saved(page);
+  await page.locator('.sc-setup').until(async () => await page.getByLabel('Sewing minutes for Hoodies').inputValue() === '21', 'the saved minutes to show'); await shot(page, '08b-lines');
+  assert.equal(await page.locator('.sc-minutes tbody th').first().run('return getComputedStyle(all[0]).color;'), 'rgb(36, 36, 40)', 'Garment names are readable');
+  await page.evaluate(() => { db.fail = 'factory_planning_save'; }); await next(page); await page.getByText('Connection lost').first().waitFor(); await heading(page, 'Production lines'); await page.evaluate(() => { db.fail = ''; }); await next(page);
+  await heading(page, 'Your calendar'); assert.deepEqual(await page.evaluate(() => [db.capacity.rules.method, db.capacity.lines[0].machines]), ['lines', 12]); await page.getByRole('button', { name: 'Add closure' }).click(); await page.getByLabel('From', { exact: true }).fill('2027-08-02'); await page.getByLabel('To', { exact: true }).fill('2027-08-13'); await page.getByRole('button', { name: 'Add closure' }).click(); await page.getByText('2 Aug 2027 – 13 Aug 2027').waitFor(); await shot(page, '09-calendar');
   await page.getByRole('combobox', { name: 'Assigned to' }).selectOption('m2'); await page.getByRole('button', { name: 'Send a reminder' }).click(); await page.getByRole('button', { name: 'Reminder sent' }).waitFor(); assert.equal(await page.locator('option', { hasText: 'Lia (cannot edit setup)' }).isDisabled(), true);
   await next(page); await heading(page, 'Quality checks'); assert.deepEqual(await page.evaluate(() => db.state.calendar.workdays), [1, 2, 3, 4, 5]);
   await next(page); await page.getByText('Who checks quality: Choose who').waitFor(); await page.getByRole('button', { name: 'Our own team' }).click(); await shot(page, '11-quality'); await next(page);
@@ -126,7 +137,7 @@ try {
   await page.getByText('Only JPG, PNG and WebP photos').waitFor(); await page.getByRole('button', { name: 'Confirm', exact: true }).click(); await page.getByText('Your photos show methods').waitFor(); await shot(page, '13-work'); await page.getByRole('button', { name: 'Mark as in-house' }).click();
   await saved(page); assert.equal(await page.evaluate(() => db.settings.capabilitiesMap['Chenille embroidery']), 'in_house'); await next(page);
   await heading(page, 'Your team'); await page.getByLabel('Name', { exact: true }).fill('Eva'); await page.getByLabel('Email', { exact: true }).fill('Eva@Example.test'); await page.getByRole('button', { name: 'Send invitation' }).click(); await page.getByText('Invitation email sent.').waitFor(); await page.getByLabel('A quote is due soon').selectOption('m2'); await shot(page, '14-team');
-  await next(page, 'Finish setup'); await heading(page, 'You are ready for orders'); await page.getByText('12 of 12 steps done').waitFor();
+  await next(page, 'Finish setup'); await heading(page, 'You are ready for orders'); await page.getByText('13 of 13 steps done').waitFor();
   await page.getByRole('button', { name: 'Get help from Ceriga' }).click(); await page.getByLabel('What do you need help with?').fill('How do I add a garment?'); await page.getByRole('button', { name: 'Send to Ceriga' }).click(); await page.getByText('Question for Ceriga').waitFor(); await page.getByRole('button', { name: 'Cancel', exact: true }).click(); await page.getByText('Question for Ceriga').waitFor({ state: 'detached' });
   await saved(page);
 
@@ -144,8 +155,8 @@ try {
 
   // Phone: no sideways scrolling on any screen, in the longest language too.
   for (const language of ['en', 'fr']) { const phone = await open('', { width: 390, height: 844 }); await phone.evaluate(code => localStorage.setItem('ceriga_language', code), language);
-    for (const step of ['start', 'import', 'factory', 'make', 'garments', 'decoration', 'capacity', 'shipping', 'how', 'labels', 'calendar', 'quality', 'proof', 'work', 'team']) { await phone.goto(origin + '/manufacturer/onboarding?step=' + step); await phone.locator('.fs-main h1').waitFor(); const wide = await phone.evaluate(() => [document.documentElement.scrollWidth, innerWidth, [...document.querySelectorAll('.fs-layout *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.fs-scroll')).slice(0, 3).map(e => e.className || e.tagName)]); assert.ok(wide[0] <= wide[1] && !wide[2].length, language + ' ' + step + ' ' + JSON.stringify(wide)); if (language === 'en') await shot(phone, 'm-' + step); }
+    for (const step of ['start', 'import', 'factory', 'make', 'garments', 'decoration', 'capacity', 'shipping', 'how', 'labels', 'lines', 'calendar', 'quality', 'proof', 'work', 'team']) { await phone.goto(origin + '/manufacturer/onboarding?step=' + step); await phone.locator('.fs-main h1').waitFor(); const wide = await phone.evaluate(() => [document.documentElement.scrollWidth, innerWidth, [...document.querySelectorAll('.fs-layout *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.fs-scroll')).slice(0, 3).map(e => e.className || e.tagName)]); assert.ok(wide[0] <= wide[1] && !wide[2].length, language + ' ' + step + ' ' + JSON.stringify(wide)); if (language === 'en') await shot(phone, 'm-' + step); }
     await phone.close(); }
   assert.deepEqual(errors, []);
-  console.log('PASS factory setup in the browser: template and file review, all twelve steps, teammate edits kept, database refusal, completion, calendar, verification, portfolio, team, help requests, offline recovery, limited access and phone layout.');
+  console.log('PASS factory setup in the browser: template and file review, all thirteen steps, teammate edits kept, database refusal, completion, calendar, verification, portfolio, team, help requests, offline recovery, limited access and phone layout.');
 } finally { await browser?.close(); await server.close(); }

@@ -24,6 +24,7 @@ const NAV_GROUPS: NavGroup[] = [
       { path: '/superadmin/orders', key: 'adminShell.orders' },
       { path: '/superadmin/orders/communication', key: 'adminShell.customerRequests' },
       { path: '/superadmin/manufacturers', key: 'adminShell.manufacturers' },
+      { path: '/superadmin/schedule', key: 'adminShell.schedule' },
     ],
   },
   {

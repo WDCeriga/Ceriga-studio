@@ -7,10 +7,12 @@ import { useFactoryAccess } from '../../contexts/FactoryAccessContext';
 import { factorySetup, legacyMilestones, levelReady, needsCheck, screenFromParams, SETUP_GROUPS, STEP_ORDER, stepDone, stepErrors, nextStep, type ScreenId, type StepId } from '../../data/factorySetup';
 import { completeOnboardingInDb } from '../../data/manufacturerOnboarding';
 import { featureAction } from '../../lib/manufacturerFeatures';
+import { s as scheduleText } from '../../lib/schedule';
 import { useProfileSync } from '../../lib/factorySetupSync';
 import { getSupabase, isSupabaseConfigured } from '../../lib/supabaseClient';
 import { CapacityScreen, DecorationScreen, FactoryScreen, GarmentsScreen, MakeScreen, ShippingScreen } from './setup/LevelOneScreens';
 import { CalendarScreen, HowScreen, LabelsScreen, QualityScreen } from './setup/LevelTwoScreens';
+import { LinesScreen } from './setup/LinesScreen';
 import { ProofScreen, TeamScreen, WorkScreen } from './setup/ProofScreens';
 import { factsOf, ImportScreen, RequestForm, RequestList, StartScreen } from './setup/StartScreens';
 import { Card, SetupContext, useText, type SetupContextValue, type SetupMatches, type SetupState } from './setup/parts';
@@ -18,7 +20,7 @@ import './setup/factory-setup.css';
 
 const SCREENS: Record<ScreenId, () => React.JSX.Element> = {
   start: StartScreen, import: ImportScreen, factory: FactoryScreen, make: MakeScreen, garments: GarmentsScreen, decoration: DecorationScreen, capacity: CapacityScreen, shipping: ShippingScreen,
-  how: HowScreen, labels: LabelsScreen, calendar: CalendarScreen, quality: QualityScreen, proof: ProofScreen, work: WorkScreen, team: TeamScreen,
+  how: HowScreen, labels: LabelsScreen, lines: LinesScreen, calendar: CalendarScreen, quality: QualityScreen, proof: ProofScreen, work: WorkScreen, team: TeamScreen,
 };
 const text = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
 
@@ -122,7 +124,7 @@ export function ManufacturerOnboarding() {
       {problem && <div role="alert" className="fs-note is-bad"><p>{l(problem)}</p></div>}
       {Object.keys(errors).length > 0 && <div id="fs-problems" role="alert" tabIndex={-1} className="fs-note is-bad"><p>{say('fixThese')}</p><ul>{Object.entries(errors).map(([field, key]) => <li key={field}>{field.startsWith('garment:') ? l(field.slice(8)) : say('field_' + field)}: {say(key)}</li>)}</ul></div>}
       <Screen key={screen} />
-      {isStep && <footer className="fs-footer"><button type="button" className="fs-button" onClick={() => go(back)}>{say('back')}</button><span>{say(profile.onboardingComplete ? 'footerReady' : 'footerNote')}</span>{step !== 'team' && <button type="button" className="fs-link" onClick={advance}>{say('skip')}</button>}
+      {isStep && <footer className="fs-footer"><button type="button" className="fs-button" onClick={() => go(back)}>{say('back')}</button><span>{say(profile.onboardingComplete ? 'footerReady' : 'footerNote')}</span>{step !== 'team' && <button type="button" className="fs-link" onClick={advance}>{step === 'lines' ? scheduleText('skipLines') : say('skip')}</button>}
         <button type="button" className="fs-primary" disabled={busy} onClick={() => void next()}>{busy ? say('saving') : step === 'team' ? say('finishSetup') : step === 'shipping' && !profile.onboardingComplete ? say('finishLevel') : say('saveContinue')}</button></footer>}
     </div>
   </div></SetupContext.Provider>;

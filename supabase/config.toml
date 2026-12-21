@@ -10,3 +10,7 @@ verify_jwt = false
 [functions.task-reminders]
 # Called by pg_cron; authenticated by the Vault secret checked in admin_task_reminders_claim.
 verify_jwt = false
+
+# Calendar apps cannot sign in: the long private key in the address is checked by the function itself.
+[functions.schedule-calendar]
+verify_jwt = false

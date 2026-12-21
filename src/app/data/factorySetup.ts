@@ -5,11 +5,11 @@ import { pricingValidationError } from './manufacturerPricingModel';
 import type { CapabilitySource, CompleteManufacturerProfile, GarmentCategory, GarmentDetail } from './manufacturerOnboardingTypes';
 
 /** Factory setup, version 3: three levels, every answer saved on the factory profile. */
-export type StepId = 'factory' | 'make' | 'decoration' | 'capacity' | 'shipping' | 'how' | 'labels' | 'calendar' | 'quality' | 'proof' | 'work' | 'team';
+export type StepId = 'factory' | 'make' | 'decoration' | 'capacity' | 'shipping' | 'how' | 'labels' | 'lines' | 'calendar' | 'quality' | 'proof' | 'work' | 'team';
 export type ScreenId = StepId | 'start' | 'import' | 'garments';
 export const SETUP_GROUPS = [
   { id: 'ready', steps: ['factory', 'make', 'decoration', 'capacity', 'shipping'] },
-  { id: 'full', steps: ['how', 'labels', 'calendar', 'quality'] },
+  { id: 'full', steps: ['how', 'labels', 'lines', 'calendar', 'quality'] },
   { id: 'verified', steps: ['proof', 'work'] },
   { id: 'team', steps: ['team'] },
 ] as const satisfies readonly { id: string; steps: readonly StepId[] }[];

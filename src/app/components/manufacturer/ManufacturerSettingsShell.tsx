@@ -23,17 +23,17 @@ export function SettingsDisclosure({ enabled = true, title, children }: { enable
 export const manufacturerSettingsNavigation = [
   { group: 'factory', items: [
     ['identity', '/manufacturer/settings/identity'], ['products', '/manufacturer/settings/products'],
-    ['capacity', '/manufacturer/settings/logistics'], ['shipping', '/manufacturer/settings/shipping'],
+    ['capacity', '/manufacturer/settings/logistics'], ['lines', '/manufacturer/settings/lines'], ['shipping', '/manufacturer/settings/shipping'],
     ['profile', '/manufacturer/settings/profile'],
   ] },
   { group: 'operations', items: [
-    ['timeline', '/manufacturer/settings/production-timeline'], ['calendar', '/manufacturer/capacity'], ['materials', '/manufacturer/materials'],
+    ['timeline', '/manufacturer/settings/production-timeline'], ['materials', '/manufacturer/materials'],
   ] },
   { group: 'workspace', items: [['team', '/manufacturer/team'], ['preferences', '/manufacturer/settings/preferences'], ['security', '/manufacturer/settings/security']] },
 ] as const;
 
 export function isManufacturerSettingsPath(path: string) {
-  return /^\/manufacturer\/(settings(?:\/[^/]+)?|materials|capacity|team|portfolio|verification)\/?$/.test(path);
+  return /^\/manufacturer\/(settings(?:\/[^/]+)?|materials|team|portfolio|verification)\/?$/.test(path);
 }
 
 export function ManufacturerSettingsShell({ children }: { children: ReactNode }) {
