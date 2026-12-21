@@ -16,7 +16,7 @@
 html[data-builder-device=tablet] .ceriga-builder-shell{-webkit-tap-highlight-color:transparent}
 /* A selection that started before this page loaded is drawn invisibly rather than as a blue wash. */
 html[data-builder-device=tablet] .ceriga-builder-shell ::selection{background:transparent}
-html[data-builder-device=tablet] .ceriga-builder-shell :is(input,textarea,[contenteditable=""],[contenteditable="true"])::selection{background:rgba(37,99,235,.24)}
+html[data-builder-device=tablet] .ceriga-builder-shell :is(input,textarea,[contenteditable=""],[contenteditable="true"],[data-allow-select],[data-allow-select] *)::selection{background:rgba(37,99,235,.24)}
 
 /* Pen tool on touch screens: finish, close or undo without a keyboard. */
 .pen-touch-bar{position:fixed;left:50%;top:calc(72px + env(safe-area-inset-top));z-index:1200;display:flex;align-items:center;gap:4px;padding:5px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.07),0 2px 4px -1px rgba(0,0,0,.08),0 8px 20px rgba(0,0,0,.1);transform:translateX(-50%);font-family:var(--ui-font-sans,inherit);-webkit-user-select:none;user-select:none;touch-action:manipulation}

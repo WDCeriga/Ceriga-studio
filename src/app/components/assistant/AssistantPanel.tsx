@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowUp, Check, ChevronDown, ImageUp, Loader2, Maximize2, Minimize2, Paperclip, RotateCcw, Square, SquarePen, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, Copy, ImageUp, Loader2, Maximize2, Minimize2, Paperclip, RotateCcw, Square, SquarePen, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { WoolMark } from './WoolMark';
 import { ReplyText } from './ReplyText';
@@ -127,6 +127,8 @@ export function AssistantPanel({ adapter, open, onClose, start }: { adapter: Ass
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); }
   };
   const onPaste = (event: ClipboardEvent) => {
+    // Word, Excel and web pages copy a picture along with the text: the text wins.
+    if (event.clipboardData.getData('text/plain').trim()) return;
     const images = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'));
     if (images.length) { event.preventDefault(); void attach(images); }
   };
@@ -194,19 +196,28 @@ export function AssistantPanel({ adapter, open, onClose, start }: { adapter: Ass
   );
 }
 
+/** Copies a whole message. Where the browser refuses, it says so: the text can still be selected. */
+function CopyText({ text }: { text: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useEffect(() => { if (state === 'idle') return; const timer = setTimeout(() => setState('idle'), 1800); return () => clearTimeout(timer); }, [state]);
+  const copy = async () => { try { await navigator.clipboard.writeText(text.replace(/\*\*/g, '')); setState('copied'); } catch { setState('failed'); } };
+  return <button type="button" className="cai-copy" onClick={() => void copy()} aria-live="polite">{state === 'copied' ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}{state === 'copied' ? 'Copied' : state === 'failed' ? 'Select the text to copy it' : 'Copy'}</button>;
+}
+
 function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick, onUpload, onOpen, fullImage }: { onOpen: (image: { src: string; alt: string }) => void; fullImage: (id: string) => string | undefined; message: ChatMessage; last: boolean; phase: string; canUndo: boolean; onUndo: () => void; onRetry: () => void; busy: boolean; onPick: (option: ChoiceOption) => void; onUpload: (part: CustomPart) => void }) {
   if (message.role === 'user') return <div className="cai-user">
     {!!message.attachments?.length && <div className="cai-user-files">{message.attachments.map((file, index) => file.thumb ? <button key={file.id} type="button" className="cai-open" aria-label={`Enlarge ${file.name}`} onClick={() => onOpen({ src: fullImage(file.id) ?? file.thumb, alt: file.name })}><img src={file.thumb} alt={file.name} /></button> : <span key={file.id}>Image {index + 1}</span>)}</div>}
-    {message.text && <p>{message.text}</p>}
+    {message.text && <><p data-allow-select>{message.text}</p><CopyText text={message.text} /></>}
   </div>;
   const streaming = message.state === 'streaming';
   return <div className="cai-reply">
     {!!message.actions?.length && <ActionSummary actions={message.actions} working={streaming} />}
-    {message.text && <ReplyText text={message.text} />}
+    {message.text && <div data-allow-select><ReplyText text={message.text} /></div>}
     {!!message.previews?.length && <div className="cai-previews">{message.previews.map((item, index) => <figure key={index}><button type="button" className="cai-open" aria-label={`Enlarge ${item.name}`} onClick={() => onOpen({ src: item.src, alt: item.name })}><img src={item.src} alt={item.name} /></button><figcaption>{item.name}</figcaption></figure>)}</div>}
     {message.choices && message.state !== 'streaming' && <Choices choices={message.choices} busy={busy} onPick={onPick} onUpload={onUpload} />}
     {streaming && last && phase && !message.actions?.some(action => action.status === 'running' || action.status === 'waiting') && <p className="cai-phase"><WoolMark size={15} busy />{phase}…</p>}
-    {message.state === 'error' && <p className="cai-error">{message.error}{message.batch === 'rolled-back' ? ' Your design is as it was before.' : message.batch === 'applied' ? ' The changes made so far are kept.' : ''} <button type="button" onClick={onRetry} disabled={busy}>Retry</button></p>}
+    {message.text && !streaming && <CopyText text={message.text} />}
+    {message.state === 'error' && <p className="cai-error"><span data-allow-select>{message.error}</span>{message.batch === 'rolled-back' ? ' Your design is as it was before.' : message.batch === 'applied' ? ' The changes made so far are kept.' : ''} <button type="button" onClick={onRetry} disabled={busy}>Retry</button></p>}
     {message.state === 'stopped' && <p className="cai-muted">Stopped.{message.batch === 'rolled-back' ? ' Changes from this reply were undone.' : ''}</p>}
     {(message.state === 'done' || message.state === 'error') && message.batch === 'applied' && canUndo && <button type="button" className="cai-undo" onClick={onUndo} disabled={busy}><RotateCcw size={12} />Undo these changes</button>}
     {(message.batch === 'undone' || message.batch === 'restored') && <p className="cai-muted">{message.batch === 'undone' ? 'Undone.' : 'Design restored to before this change.'}</p>}

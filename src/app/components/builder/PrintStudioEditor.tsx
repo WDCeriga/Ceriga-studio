@@ -3232,7 +3232,7 @@ export function PrintsDesignPreview({
 
   useEffect(()=>{
     if(!editable)return;
-    const eligible=(event:ClipboardEvent)=>!(event.target as Element)?.closest('input,textarea,select,[contenteditable="true"],[role="dialog"]')&&!editingTextId;
+    const eligible=(event:ClipboardEvent)=>!(event.target as Element)?.closest('input,textarea,select,[contenteditable="true"],[data-allow-select],[role="dialog"]')&&!editingTextId;
     const copy=(event:ClipboardEvent)=>{if(!eligible(event))return;const ids=studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[],sources=elementsRef.current.filter(e=>ids.includes(e.id)&&canGroupLayer(e));if(writeArtworkClipboard(event,sources)&&event.type==='cut'){onChangeRef.current?.(elementsRef.current.filter(e=>!sources.includes(e)));studio.setSelectionIds([]);setSelectedId(null);}};
     const paste=(event:ClipboardEvent)=>{if(!eligible(event))return;const source=readArtworkClipboard(event);if(!source)return;event.preventDefault();const copies=pastedArtwork(source,garmentSideRef.current);onChangeRef.current?.([...elementsRef.current,...copies],copies[0].id);studio.setTool('select');studio.setSelectionIds(copies.length>1?copies.map(e=>e.id):[]);setSelectedId(copies[0].id);};
     document.addEventListener('copy',copy);document.addEventListener('cut',copy);document.addEventListener('paste',paste);return()=>{document.removeEventListener('copy',copy);document.removeEventListener('cut',copy);document.removeEventListener('paste',paste);};

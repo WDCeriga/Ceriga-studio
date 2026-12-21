@@ -181,7 +181,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
         onChange(next); onSelect(null); onUploaded?.(result);
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setError(friendlyError(failure, 'The upload didn’t finish. Check your connection and try again.'));
+      if (!controller.signal.aborted) setError(friendlyError(failure, 'Ceriga AI couldn’t read this picture. Try again, or use a clearer picture of the whole garment, front on.'));
       controller.abort();
     } finally { await closeAiRequest(billing);if (request.current === controller) { setBusy(false); setProgress(''); } }
   };

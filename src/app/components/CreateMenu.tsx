@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ArrowRight, Paperclip } from 'lucide-react';
-import { baseForDescription, handOffDescription, handOffImportWords, handOffStart, otherGarmentFor, projectNameFrom, startKindFor } from '../lib/startHandoff';
+import { baseForDescription, DESCRIBE_MAX, designNameFrom, handOffDescription, handOffImportWords, handOffStart, otherGarmentFor, pastedPictures, projectNameFrom, startKindFor } from '../lib/startHandoff';
 import presetHoodie from '../assets/home/hoodie-green.webp';
 import presetTee from '../assets/home/tee-white.webp';
 import presetJogger from '../assets/home/jogger-sand.webp';
@@ -112,7 +112,7 @@ export function StartBox({ onDone, variant = 'menu' }: { onDone?: () => void; va
     const kind = startKindFor(list);
     handOffStart(kind, list, text);
     onDone?.();
-    navigate(kind === 'design' ? `/studio/design-tech-pack?name=${encodeURIComponent(list[0].name.replace(/\.[^.]+$/, '') || 'Untitled design')}` : '/studio/tech-pack');
+    navigate(kind === 'design' ? `/studio/design-tech-pack?name=${encodeURIComponent(projectName(text) || designNameFrom(list[0].name))}` : '/studio/tech-pack');
   };
   const open = (base: string) => {
     handOffDescription(text);
@@ -141,13 +141,14 @@ export function StartBox({ onDone, variant = 'menu' }: { onDone?: () => void; va
   return <form className="cx-start" data-variant={variant} data-over={over || undefined} onSubmit={submit}
     onDragOver={event => { if ([...event.dataTransfer.types].includes('Files')) { event.preventDefault(); setOver(true); } }}
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(false); }} onDrop={drop}>
-    <textarea className="cx-desk-only" value={text} rows={2} maxLength={600} aria-label="Describe a garment"
+    <textarea className="cx-desk-only" value={text} rows={2} maxLength={DESCRIBE_MAX} aria-label="Describe a garment"
+      onPaste={event => { const pictures = pastedPictures(event.clipboardData); if (pictures.length) { event.preventDefault(); files(pictures); } }}
       placeholder="Describe a garment, or drop a design or tech pack"
       onChange={event => { setText(event.target.value); setAsk(null); }}
       onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); } }} />
     <div className="cx-start-row">
       <label className="cx-start-file"><Paperclip size={13} aria-hidden="true" />Upload<input type="file" multiple accept={START_ACCEPT} aria-label="Upload a design or tech pack" onChange={event => { const list = [...(event.target.files ?? [])]; event.target.value = ''; files(list); }} /></label>
-      <span className="cx-start-hint">{over ? 'Drop to start' : 'Design, PDF or a few words'}</span>
+      <span className="cx-start-hint">{over ? 'Drop to start' : text.length >= DESCRIBE_MAX ? `Full: ${DESCRIBE_MAX} characters is the most it holds` : 'Design, PDF or a few words'}</span>
       <button type="submit" className="cx-start-go cx-desk-only" disabled={!text.trim()} aria-label="Start from description"><ArrowRight size={14} aria-hidden="true" /></button>
     </div>
     {ask && <div className="cx-start-ask" role="group" aria-label={ask.other ? 'Start a tech pack' : 'Choose a garment'}>

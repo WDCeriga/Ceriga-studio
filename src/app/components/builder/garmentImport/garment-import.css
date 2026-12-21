@@ -23,6 +23,10 @@
 .gi-drop-button{display:inline-flex;align-items:center;gap:7px;height:34px;margin-top:14px;padding:0 14px;border-radius:9px;background:#1f1f1d;color:#fff;font-size:12px;font-weight:500;transition:transform .125s ease-out}
 .gi-drop:active .gi-drop-button{transform:scale(.97)}
 .gi-canvas-error{max-width:420px;margin:0;font-size:12px;color:#b42318;text-align:center}
+.gi-saved{display:flex;align-items:center;gap:12px;width:min(340px,100%);padding:8px 14px 8px 8px;border:0;border-radius:12px;background:#f4f4f3;color:#262626;font:inherit;font-size:12px;font-weight:500;text-align:left;cursor:pointer}
+.gi-saved:hover{background:#ececea}
+.gi-saved img{width:44px;height:44px;border-radius:8px;object-fit:contain;background:#fff}
+.gi-saved span{flex:1}
 .gi-ghost{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#525252;font:inherit;font-size:12px;cursor:pointer}
 .gi-ghost:hover{background:#f2f2f0;color:#262626}
 

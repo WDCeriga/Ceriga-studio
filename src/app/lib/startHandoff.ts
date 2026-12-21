@@ -15,6 +15,21 @@ export function startKindFor(files: File[]): StartKind {
   return files.length <= 2 && files.every(file => DESIGN_IMAGE.test(file.type)) ? 'design' : 'techpack';
 }
 
+/** Longest description the start boxes hold; the boxes say so when a paste reaches it. */
+export const DESCRIBE_MAX = 600;
+/** Pictures in a paste. Word, Excel and web pages copy text with a picture of it: then the text is what was meant. */
+export function pastedPictures(data: DataTransfer): File[] {
+  if (data.getData('text/plain').trim()) return [];
+  return [...data.files].filter(file => DESIGN_IMAGE.test(file.type))
+    .map(file => /^image\.\w+$/i.test(file.name) ? new File([file], `Pasted design.${file.type.split('/')[1]}`, { type: file.type }) : file);
+}
+/** A project name from a file name, or "Untitled design" when it is only a camera number or a download id. */
+export function designNameFrom(fileName: string) {
+  const name = fileName.replace(/\.(png|jpe?g|webp|pdf|ai|svg)$/i, '').trim();
+  const id = name.replace(/[-_\s]/g, '');
+  return !name || /^[0-9a-f]{16,}$/i.test(id) || /^(img|dsc|pxl|image)?\d+$/i.test(id) ? 'Untitled design' : name;
+}
+
 const DESCRIBE_KEY = 'ceriga.start.describe';
 /** A description kept for the Builder's Ceriga AI to set the garment up from. Session storage, never the URL. */
 export function handOffDescription(text: string) { try { sessionStorage.setItem(DESCRIBE_KEY, text.trim().slice(0, 600)); } catch { /* storage off: the garment still opens */ } }
@@ -68,11 +83,13 @@ export function projectNameFrom(text: string) {
  */
 /** Whether a description asks for prints, graphics or patterns, rather than just the garment. */
 export const asksForArtwork = (words: string) => /\b(print|graphic|logo|pattern|artwork|embroider|text|slogan|motif|camo|stripe|check|plaid|floral|leopard|cheetah|mountain|patch)\w*/i.test(words);
+/** Whether a description asks for the garment's back as well as its front: "front and back", "both sides", "with a back view". */
+export const asksForBack = (words: string) => /\bfront\s*(and|&|\+|\/|,|plus)\s*(the\s+)?back\b|\bback\s*(and|&|\+|\/|,|plus)\s*(the\s+)?front\b|\bboth\s+(sides|views)\b|\bback\s+(view|side)\s+(too|as well|also)\b|\b(with|and|add|include|draw|make)\s+(a|the)\s+back\s+view\b/i.test(words);
 export function flatSketchPrompt(words: string) {
   const asksForArt = asksForArtwork(words);
   return [
     `Clean technical flat drawing (fashion CAD flat) of the front view of: ${words.slice(0, 600)}.`,
-    'Draw exactly the garment described and nothing more.',
+    'Draw exactly the garment described and nothing more. One drawing only, the front, even if the description mentions the back.',
     asksForArt ? 'Draw only the prints or graphics the description names, simply, where it says. Any logo is a plain generic placeholder mark (a simple circle or initials), never a real brand\'s logo.' : 'No prints, graphics, logos, patterns, text, badges or decoration of any kind.',
     'Never draw fabric texture: no corduroy wales, rib lines, knit stitches, twill, denim or fleece texture. Only outlines, seams, panels, quilting and stitching.',
     'Show the construction clearly: body panels, sleeves, collar, cuffs, hems, pockets, zips, quilting channels and seams as separate closed shapes with crisp outlines.',

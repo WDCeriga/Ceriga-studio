@@ -62,6 +62,10 @@
 .cai-error{margin:0;font-size:12.5px;color:var(--cai-red)}
 .cai-error button{border:0;background:none;padding:0;margin-left:4px;text-decoration:underline;color:var(--cai-ink)}
 .cai-muted{margin:0;font-size:12px;color:var(--cai-muted)}
+.cai [data-allow-select],.cai [data-allow-select] *{-webkit-user-select:text;user-select:text;cursor:text}
+.cai-copy{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;min-height:24px;border:0;background:none;padding:2px 0;font-size:12px!important;color:var(--cai-muted)!important;cursor:pointer}
+.cai-user .cai-copy{align-self:flex-end}
+.cai-copy:hover{color:var(--cai-ink)!important}
 .cai-undo{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;border:0;background:none;padding:2px 0;font-size:12px!important;color:var(--cai-muted)!important}
 .cai-undo:not(:disabled):hover{color:var(--cai-ink)!important}
 .cai-spin{animation:cai-spin 1s linear infinite}
