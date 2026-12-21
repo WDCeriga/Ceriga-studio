@@ -1,11 +1,34 @@
-import { localeMocks } from './support/localeMocks.mjs';
-import assert from 'node:assert/strict';import{readFile}from'node:fs/promises';import{transformWithEsbuild}from'vite';import *as React from'react';import{renderToStaticMarkup}from'react-dom/server';
-const load=async(path,imports)=>{const m={exports:{}};new Function('React','require','module','exports',(await transformWithEsbuild(await readFile(path,'utf8'),path,{format:'cjs'})).code)(React,((original)=>specifier=>{if(/\/i18n\/i18n$/.test(specifier)){let actual;try{actual=original(specifier)}catch{}if(!actual)return localeMocks['../../i18n/i18n'];for(const [key,value]of Object.entries(localeMocks['../../i18n/i18n']))if(!(key in actual))actual[key]=value;return actual}return original(specifier)})(n=>n.endsWith('.css')?{}:imports[n]),m,m.exports);return m.exports;};
-let permissions=['portfolio','verification'],pathname='/manufacturer/portfolio',view='',ready=true,error='';
-const imports={'react-router':{Link:({to,children,...props})=>React.createElement('a',{href:to,...props},children),useLocation:()=>({pathname}),useSearchParams:()=>[new URLSearchParams(view)]},'../../contexts/FactoryAccessContext':{useFactoryAccess:()=>({access:{permissions},ready,error})},'../../lib/supabaseClient':{isSupabaseConfigured:true},'../../components/manufacturer/FactoryPortfolioPanel':{FactoryPortfolioPanel:()=>React.createElement('p',null,'Portfolio content')},'../../components/manufacturer/ManufacturerVerificationView':{ManufacturerVerificationView:()=>React.createElement('p',null,'Credential content')}};
-imports['../../components/manufacturer/FactorySettingsSection']={FactorySettingsSection:()=>React.createElement('p',null,'Certificate records')};
-const module=await load('src/app/pages/manufacturer/ManufacturerFactoryProfile.tsx',imports),render=()=>renderToStaticMarkup(React.createElement(module.ManufacturerFactoryProfile));
-assert.match(render(),/Portfolio content/);assert.equal((render().match(/<h1>/g)||[]).length,1);view='view=certifications';assert.match(render(),/Credential content/);pathname='/manufacturer/verification';view='';assert.match(render(),/Credential content/);permissions=['portfolio'];assert.match(render(),/Portfolio content/);assert.doesNotMatch(render(),/Credential content|>Certifications<\/a>/);permissions=['verification'];pathname='/manufacturer/portfolio';assert.match(render(),/Credential content/);assert.doesNotMatch(render(),/Portfolio content|>Portfolio<\/a>/);permissions=[];assert.match(render(),/does not have access/);ready=false;assert.match(render(),/Loading factory profile/);ready=true;error='Access lookup failed';assert.match(render(),/Access lookup failed/);
-const context=await load('src/app/contexts/FactoryAccessContext.tsx',{react:React,'../lib/factoryWorkspaceIdentity':{setActiveFactoryCacheId(){}},'../lib/supabaseClient':{},'./AuthContext':{}});
-for(const path of ['/manufacturer/portfolio','/manufacturer/verification','/manufacturer/settings/profile','/manufacturer/settings']){assert.equal(context.factoryPageAllowed(path,['portfolio']),true);assert.equal(context.factoryPageAllowed(path,['verification']),true);assert.equal(context.factoryPageAllowed(path,[]),false);}assert.equal(context.factoryPageAllowed('/manufacturer/team',['portfolio']),false);assert.equal(context.factoryPageAllowed('/manufacturer/settings/identity',['portfolio']),false);assert.equal(context.factoryPageAllowed('/manufacturer/settings/profile',['settings']),false);
-console.log('PASS shared factory profile: legacy links, selected view, one heading, portfolio-only and verification-only access, no-permission denial, loading/errors and shared navigation permissions.');
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { transformWithEsbuild } from 'vite';
+import * as React from 'react';
+import { matchRoutes, Navigate } from 'react-router';
+
+// Check that static redirects outrank the generic settings/:section? route.
+const file = 'src/app/routes.tsx';
+const {code} = await transformWithEsbuild(await readFile(file,'utf8'),file,{
+  format:'cjs',jsx:'transform',define:{'import.meta.env.DEV':'false'},
+});
+const stub = () => null;
+const router = {
+  Navigate,
+  createBrowserRouter: routes => ({routes,state:{location:{pathname:'/'}},subscribe:stub}),
+};
+const m={exports:{}};
+new Function('React','require','module','exports','document',code)(
+  React,name=>name==='react-router'?router:new Proxy({},{get:()=>stub}),m,m.exports,
+  {documentElement:{toggleAttribute:stub}}
+);
+const match = path => matchRoutes(m.exports.router.routes,'/manufacturer/'+path).at(-1).route;
+for(const path of ['portfolio','verification','settings/profile?view=certifications','settings/profile',
+  'materials','capacity','settings/products','settings/logistics','settings/production-timeline','settings/shipping']) {
+  const {element,lazy} = match(path);
+  assert.equal(element?.type,Navigate,path);
+  assert.equal(element.props.to,path==='capacity'?'/manufacturer/schedule?view=capacity':path==='materials'?'/manufacturer/settings/materials':'/manufacturer/settings',path);
+  assert.equal(element.props.replace,true,path);
+  assert.equal(lazy,undefined,path);
+}
+for(const path of ['settings','settings/identity','settings/setup','settings/preferences','team','onboarding']) {
+  assert.equal(typeof match(path).lazy,'function',path);
+}
+console.log('PASS retired Operations bookmarks redirect and current settings routes remain available');

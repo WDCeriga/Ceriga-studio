@@ -13,18 +13,18 @@ export const useFactoryAccess=()=>useContext(Context);
 export function factoryPagePermission(path:string){const section=path.split('/')[2]||'';return({fulfilment:'view_orders',quotations:'quote',production:'production',quality:'view_orders',shipping:'shipping',materials:'inventory',capacity:'calendar',schedule:'calendar',portfolio:'portfolio',verification:'verification',statistics:'analytics',team:'team',settings:'settings',messages:'messages',onboarding:'settings'}as Record<string,string>)[section]||'view_orders';}
 
 export const factoryManagementPages = [
-  { path: '/manufacturer/materials', label: 'Materials', description: 'Manage fabrics and inventory.' },
   { path: '/manufacturer/team', label: 'Team & roles', description: 'Manage access to your factory workspace.' },
 ] as const;
 
 export function factoryPageAllowed(path: string, permissions: string[]) {
   const page = path.replace(/\/$/, '');
-  if (['/manufacturer/settings/preferences','/manufacturer/settings/security'].includes(page)) return true;
-  const canViewProfile = permissions.includes('portfolio') || permissions.includes('verification');
-  if (['/manufacturer/settings/profile', '/manufacturer/portfolio', '/manufacturer/verification'].includes(page)) {
-    return canViewProfile;
+  if (page === '/manufacturer/settings/payouts') return permissions.includes('analytics') && permissions.includes('view_financial');
+  if (['/manufacturer/settings/notifications','/manufacturer/settings/preferences','/manufacturer/settings/security'].includes(page)) return true;
+  if (page === '/manufacturer/settings') return permissions.length > 0;
+  if (page === '/manufacturer/settings/materials') return permissions.includes('inventory');
+  if (page.startsWith('/manufacturer/settings/')) {
+    return ['/manufacturer/settings/identity', '/manufacturer/settings/setup', '/manufacturer/settings/lines'].includes(page) && permissions.includes('settings');
   }
-  if (page === '/manufacturer/settings') return permissions.length > 0 || permissions.includes('settings') || canViewProfile ||
-    factoryManagementPages.some(item => permissions.includes(factoryPagePermission(item.path)));
+  if (['/manufacturer/portfolio','/manufacturer/verification','/manufacturer/materials','/manufacturer/capacity'].includes(page)) return false;
   return permissions.includes(factoryPagePermission(page));
 }

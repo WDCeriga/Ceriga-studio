@@ -14,6 +14,15 @@ export type AppNotification = {
   href?: string;
 };
 
+/** True when a refreshed list shows exactly what is already on screen, so nothing needs redrawing. */
+export function sameNotifications(a: readonly AppNotification[], b: readonly AppNotification[]): boolean {
+  return a.length === b.length && a.every((n, i) => {
+    const m = b[i]!;
+    return n.id === m.id && n.read === m.read && n.title === m.title && n.body === m.body
+      && n.category === m.category && n.createdAt === m.createdAt && n.href === m.href;
+  });
+}
+
 export const NOTIFICATION_CATEGORY_LABEL: Record<NotificationCategory, string> = {
   admin: 'From admin',
   order: 'Orders',

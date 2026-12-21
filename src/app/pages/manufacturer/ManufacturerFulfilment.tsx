@@ -95,8 +95,7 @@ export function ManufacturerFulfilment() {
 
   return <div className="factory-home manufacturer-quality-page manufacturer-delivery-page fulfilment" aria-busy={loading}>
     <div className="fh-topline"><span className="fh-eyebrow">{cerigaTranslate("interface.text_4589592ebde7924c")}</span>
-      <div className="ful-toolbar">{access?.permissions.includes('settings') &&
-        <Link className="ful-secondary" to="/manufacturer/settings/production-timeline">{cerigaTranslate("interface.text_49ddfbe50dbaf2c5")}</Link>}
+      <div className="ful-toolbar">
         <button type="button" className="ful-secondary" disabled={loading} onClick={refresh}><RefreshCw size={14}/>{cerigaTranslate("common.refresh")}</button></div></div>
     <header className="fh-heading"><div>
       <h1>{filter === 'dispatch' ? cerigaTranslate("interface.text_3dbb0f62af23c873") : t('nav.fulfilment')}<span>.</span></h1>

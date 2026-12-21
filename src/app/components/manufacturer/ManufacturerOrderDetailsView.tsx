@@ -1,3 +1,4 @@
+import type {SpecificationUnits} from '../../lib/specificationUnits';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
 import { ArrowUpRight, ImageOff } from 'lucide-react';
@@ -48,6 +49,7 @@ export function ManufacturerOrderDetailsView({ order, factoryId, permissions, em
   const [composeRequest, setComposeRequest] = useState(0);
   const [pdfBusy, setPdfBusy] = useState(false), [pdfError, setPdfError] = useState('');
   const pdfLock = useRef(false), tabList = useRef<HTMLDivElement>(null);
+  const units=useFactoryHistory<{data:SpecificationUnits}>('factory_settings_hub',{p_section:'units',p_factory:factoryId},factoryId);
   const { data: history, error: historyError, loading: historyLoading, refresh: refreshHistory } = useFactoryHistory<OrderHistory>(
     'factory_order_history_detail', { p_order: order.id }, order.kind === 'production' && !quotationComparison ? factoryId : undefined);
   const { data: assets, error: assetsError, loading: assetsLoading, refresh: refreshAssets } = useFactoryHistory<Asset[]>(
@@ -109,7 +111,8 @@ export function ManufacturerOrderDetailsView({ order, factoryId, permissions, em
         {history && <p className="mod-muted mod-version">{t('manufacturerOrderDetails.version', { version: history.version })}</p>}
         {!embedded && history && <FactoryOrderHistoryPanel orderId={order.id} factoryId={factoryId} history={history} view="identity"/>}
       </section>
-      <section className="mod-card"><h2>{t('manufacturerOrderDetails.specifications')}</h2>{<OrderSpecificationDetails specs={specs} section="overview"/>}</section>
+      {units.error&&<p role="alert">{t('settingsHub.unitError')} <button type="button" onClick={units.refresh}>{t('common.retry')}</button></p>}
+      <section className="mod-card"><h2>{t('manufacturerOrderDetails.specifications')}</h2>{<OrderSpecificationDetails specs={specs} units={units.data?.data} section="overview"/>}</section>
       <section className="mod-card"><h2>{embedded?label('Files'):t('manufacturerOrderDetails.files')}</h2><p className="mod-muted">{t('manufacturerOrderDetails.approvedFiles')}</p><button type="button" className="mod-files-link" onClick={() => go('files', true)}>{t('manufacturerOrderDetails.viewFiles')}</button>
         {!embedded && permissions.includes('messages') && order.kind === 'production' && <button type="button" className="mod-files-link" onClick={() => { go('files', true); setComposeRequest(value => value + 1); }}>{t('messages.new')}</button>}
         {!embedded && permissions.includes('messages') && order.kind === 'production' && <p className="mod-muted">{t('manufacturerOrderDetails.reviewedMessages')}</p>}
@@ -117,15 +120,15 @@ export function ManufacturerOrderDetailsView({ order, factoryId, permissions, em
       {!embedded && order.kind === 'production' && history && <div className="mod-history"><FactoryOrderHistoryPanel orderId={order.id} factoryId={factoryId} history={history} view="history"/></div>}
     </div>
     <div role="tabpanel" id="mod-panel-measurements" aria-labelledby="mod-tab-measurements" hidden={tab !== 'measurements'}>
-      <section className="mod-card"><h2>{t('manufacturerOrderDetails.measurements')}</h2>{<OrderSpecificationDetails specs={specs} section="measurements"/>}</section>
+      <section className="mod-card"><h2>{t('manufacturerOrderDetails.measurements')}</h2>{<OrderSpecificationDetails specs={specs} units={units.data?.data} section="measurements"/>}</section>
       <section className="mod-card mod-quantities"><h2>{t('manufacturerOrderDetails.quantities')}</h2>{requestedLines.length ? requestedLines.map((line, index) => <div key={line.id || index} className="mod-size-run"><h3>{line.kind === 'sample' ? t('manufacturerOrders.sample') : t('manufacturerOrders.bulk', { index })}</h3><div className="mod-table-scroll"><table><caption>{t('adminOrders.units', { count: line.targetTotal ?? ORDER_SIZE_KEYS.reduce((sum, size) => sum + (line.bySize?.[size] ?? 0), 0) })}</caption><thead><tr>{ORDER_SIZE_KEYS.map(size => <th key={size} scope="col">{size.toUpperCase()}</th>)}</tr></thead><tbody><tr>{ORDER_SIZE_KEYS.map(size => <td key={size}>{line.bySize?.[size] ?? 0}</td>)}</tr></tbody></table></div></div>) : <p className="mod-muted">{order.quoteRequest?.quantity || t('manufacturerOrderDetails.notRecorded')}</p>}
         {requestedLines.some(line => line.kind === 'bulk') && <p className="mod-muted">{t('interface.text_a6ec23a12d43e511')}</p>}</section>
     </div>
-    <div role="tabpanel" id="mod-panel-materials" aria-labelledby="mod-tab-materials" hidden={tab !== 'materials'}><section className="mod-card"><h2>{t('manufacturerOrderDetails.materials')}</h2>{<OrderSpecificationDetails specs={specs} section="materials"/>}</section></div>
-    <div role="tabpanel" id="mod-panel-artwork" aria-labelledby="mod-tab-artwork" hidden={tab !== 'artwork'}><section className="mod-card"><h2>{t('manufacturerOrderDetails.artwork')}</h2>{<OrderSpecificationDetails specs={specs} section="artwork"/>}</section>{tab==='artwork'&&<FactoryOrderDocuments orderId={order.id} factoryId={factoryId} roles={['artwork','label','packaging']}/>}</div>
+    <div role="tabpanel" id="mod-panel-materials" aria-labelledby="mod-tab-materials" hidden={tab !== 'materials'}><section className="mod-card"><h2>{t('manufacturerOrderDetails.materials')}</h2>{<OrderSpecificationDetails specs={specs} units={units.data?.data} section="materials"/>}</section></div>
+    <div role="tabpanel" id="mod-panel-artwork" aria-labelledby="mod-tab-artwork" hidden={tab !== 'artwork'}><section className="mod-card"><h2>{t('manufacturerOrderDetails.artwork')}</h2>{<OrderSpecificationDetails specs={specs} units={units.data?.data} section="artwork"/>}</section>{tab==='artwork'&&<FactoryOrderDocuments orderId={order.id} factoryId={factoryId} roles={['artwork','label','packaging']}/>}</div>
     <div role="tabpanel" id="mod-panel-files" aria-labelledby="mod-tab-files" hidden={tab !== 'files'}>{filesVisited && <>
       <FactoryOrderDocuments orderId={order.id} factoryId={factoryId}/>
-      <section className="mod-card"><h2>{label('Notes')}</h2><OrderSpecificationDetails specs={specs} section="files"/></section>
+      <section className="mod-card"><h2>{label('Notes')}</h2><OrderSpecificationDetails specs={specs} units={units.data?.data} section="files"/></section>
       {order.quoteRequest?.timeline && <section className="mod-card"><h2>{t('manufacturerOrderDetails.timeline')}</h2><p>{order.quoteRequest.timeline}</p></section>}
       {!embedded && permissions.includes('messages') && order.kind === 'production' && <details className="manufacturer-conversation-toggle" open={composeRequest>0||focusRequests}><summary>{t('messages.questions')}</summary><OrderCommunication orderId={order.id} scope="manufacturer" quotationSubmitted={Boolean(order.quotedAt||order.manufacturerQuote?.length)} production={!!order.productionReleasedAt} composeRequest={composeRequest} hideTitle/></details>}</>}
     </div>

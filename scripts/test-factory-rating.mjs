@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import {transformWithEsbuild} from 'vite';
+const source=await readFile('src/app/lib/factoryRating.ts','utf8');
+const {rate,median,factors}=await import('data:text/javascript;base64,'+Buffer.from((await transformWithEsbuild(source,'factoryRating.ts',{format:'esm'})).code).toString('base64'));
+const now=Date.parse('2026-12-20T14:00:00Z'),date='2026-12-15';
+const weights=Object.fromEntries(factors.map(k=>[k,10]));
+const job={finished:2,methods:[],capabilities:{},qc:[],quotes:[],reviews:[],prices:[],replies:[],verification:null,completions:[]};
+assert.equal(median([]),null);
+assert.equal(median([3,5,1,7]),4);
+assert.equal(rate(job,10,weights,now).score,null);
+job.finished=3;
+assert.equal(rate(job,0,weights,now).score,null);
+job.qc=[{date,pass:true},{date:'2026-03-01',pass:false},{date:'2023-10-10',pass:false}];
+const first=rate(job,0,weights,now);
+assert.equal(first.score,60);
+assert.equal(first.coverage,10);
+job.reviews=[{date,stars:5,promised:date,delivered:'2026-12-16'}];
+job.quotes=[{date,hours:3,due:date,status:'submitted'},{status:'pending',due:date}];
+job.prices=[{date,cents:150,peer:null},{date,cents:200,peer:150}];
+job.replies=[{date,hours:24}];
+job.capabilities={a:'in_house',b:'outsourced',c:'unsupported'};
+job.verification='verified';
+const full=rate(job,8,weights,now);
+assert.deepEqual(full.scores,{quality:60,reviews:100,delivery:0,price:75,communication:100,production:50,reliability:50,verification:100,variety:50,speed:100});
+assert.equal(full.coverage,100);
+assert.equal(full.overdue,1);
+assert.equal(rate(job,8,weights,now,true).score,null);
+for(const lang of ['en','es','pt','fr','tr','zh-CN']){
+ const locale=JSON.parse(await readFile('src/app/i18n/locales/'+lang+'.json','utf8')).factoryNetwork;
+ for (const key of factors) assert.ok(locale[key]&&locale[key+'Hint'],lang+' '+key);
+}
+console.log('PASS 10 rating factors, missing data, threshold, dated evidence, recency and locale checks');

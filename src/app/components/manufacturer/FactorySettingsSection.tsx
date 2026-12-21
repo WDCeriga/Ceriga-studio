@@ -1,5 +1,5 @@
+import {FactoryProfileCards} from './FactoryProfileCards';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
 import { useFactoryAccess } from '../../contexts/FactoryAccessContext';
 import { useCerigaTranslation } from '../../i18n/i18n';
 import { getSupabase } from '../../lib/supabaseClient';
@@ -26,16 +26,27 @@ export function FactorySettingsSection({ section }: { section: Section }) {
   const [confirm, setConfirm] = useState(false);
   const [expanded, setExpanded] = useState('');
   const lock = useRef(false), alive = useRef(true);
+  const originalEditor = useRef(false);
   const scope = access?.factoryId + ':' + section;
   const current = useRef(scope); current.current = scope;
   const text = (key: string) => t('manufacturerSettings.' + key);
   useEffect(() => {
     let active = true; alive.current = true; setSaved(null); setDraft({}); setError(''); setFeedback('');
-    Promise.resolve(getSupabase().rpc('factory_settings_section', { p_section: section }).then(({ data, error }) => {
+    const read = async () => {
+      const client=getSupabase();
+      originalEditor.current=false;
+      if(section==='identity'){
+        const result=await client.rpc('factory_settings_hub',{p_factory:access?.factoryId,p_section:section});
+        if(result.error?.code!=='PGRST202'||!active)return result;
+        originalEditor.current=true;
+      }
+      return client.rpc('factory_settings_section',{p_section:section});
+    };
+    read().then(({ data, error }) => {
       if (!active) return;
       if (error || !data) setError(error?.message || text('loadError'));
       else { setSaved(data); setDraft(data.data); }
-    })).catch(cause => { if (active) setError(cause.message); });
+    }).catch(cause => { if (active) setError(cause.message); });
     return () => { active = false; alive.current = false; };
   }, [scope, retry]);
   const dirty = saved && JSON.stringify(saved.data) !== JSON.stringify(draft);
@@ -50,7 +61,8 @@ export function FactorySettingsSection({ section }: { section: Section }) {
     if (!saved || lock.current) return;
     const requested = scope; lock.current = true; setBusy(true); setError(''); setFeedback('');
     try {
-      const { data, error } = await getSupabase().rpc('factory_settings_section', { p_section: section, p_expected: saved.revision, p_data: draft });
+      const hub=section==='identity'&&!originalEditor.current;
+      const { data, error } = await getSupabase().rpc(hub?'factory_settings_hub':'factory_settings_section', { ...(hub?{p_factory:access?.factoryId}:{}),p_section: section, p_expected: saved.revision, p_data: draft });
       if (error || !data) throw Error(error?.message || text('saveError'));
       if (alive.current && current.current === requested) { setSaved(data); setDraft(data.data); setConfirm(false); setFeedback(text('saved')); window.dispatchEvent(new Event('ceriga-manufacturer-profile-changed')); }
     } catch (cause) { if (alive.current && current.current === requested) setError((cause as Error).message); }
@@ -68,13 +80,10 @@ export function FactorySettingsSection({ section }: { section: Section }) {
     {error && <div role="alert" className="ms-error">{label(error)} {!saved && <button type="button" onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</button>}</div>}
     {!saved && !error && <p role="status">{t('common.loading')}</p>}
     {saved && <>
-      <div className="settings-editor-actions"><button type="submit" disabled={busy || !dirty}>{busy ? t('common.saving') : text('saveChanges')}</button></div>
+      <div className="settings-editor-actions">{section==='identity'&&!dirty?<span className="mh-saved">✓ {t('settingsHub.saved')}</span>:<button type="submit" disabled={busy || !dirty}>{busy ? t('common.saving') : text('saveChanges')}</button>}</div>
       <fieldset disabled={busy} className="ms-reference-fields">
-        {section === 'identity' && <>
-          {panel('factoryIdentity', <>{field('factoryName')}<div className="ms-facility-field"><span>{text('facilityType')}</span><details className="ms-facility-types"><summary>{(draft.manufacturerTypes as string[] || []).length ? (draft.manufacturerTypes as string[]).map(label).join(', ') : text('notSet')}</summary><div>{ALL_MANUFACTURER_TYPES.map(type => <label key={type}><input type="checkbox" checked={(draft.manufacturerTypes as string[] || []).includes(type)} onChange={event => patch('manufacturerTypes', event.target.checked ? [...(draft.manufacturerTypes as string[] || []), type] : (draft.manufacturerTypes as string[] || []).filter(value => value !== type))} />{label(type)}</label>)}</div></details></div>{field('website', 'url')}{field('country')}{field('city')}{field('addressLine', 'text', true)}</>)}
-          {panel('primaryContact', <>{field('contactName')}{field('contactEmail', 'email')}{field('contactPhone', 'tel')}</>)}
-        </>}
-        {section === 'capacity' && <section className="settings-panel"><header className="ms-capacity-heading"><div><h2>{t('capacityLayout.production')}</h2><p>{t('capacityLayout.productionHelp')}</p></div><Link to="/manufacturer/capacity">{text('openCalendar')} ↗</Link></header><div className="ms-field-grid">
+        {section === 'identity' && <FactoryProfileCards basic={originalEditor.current} draft={draft} patch={patch} field={field} types={<div className="ms-facility-field"><span>{text('facilityType')}</span><details className="ms-facility-types"><summary>{(draft.manufacturerTypes as string[] || []).length ? (draft.manufacturerTypes as string[]).map(label).join(', ') : text('notSet')}</summary><div>{ALL_MANUFACTURER_TYPES.map(type => <label key={type}><input type="checkbox" checked={(draft.manufacturerTypes as string[] || []).includes(type)} onChange={event => patch('manufacturerTypes', event.target.checked ? [...(draft.manufacturerTypes as string[] || []), type] : (draft.manufacturerTypes as string[] || []).filter(value => value !== type))} />{label(type)}</label>)}</div></details></div>}/>}
+        {section === 'capacity' && <section className="settings-panel"><header className="ms-capacity-heading"><div><h2>{t('capacityLayout.production')}</h2><p>{t('capacityLayout.productionHelp')}</p></div></header><div className="ms-field-grid">
           <label htmlFor="ms-accepting">{text('acceptingNewOrders')}<select id="ms-accepting" value={draft.acceptingNewOrders==null?'':String(draft.acceptingNewOrders)} onChange={event=>patch('acceptingNewOrders',event.target.value===''?null:event.target.value==='true')}><option value="">{text('unknown')}</option><option value="true">{text('available')}</option><option value="false">{text('unavailable')}</option></select></label>
           <label htmlFor="ms-available-capacity">{text('availableCapacity')}<input id="ms-available-capacity" type="number" min="0" step="1" placeholder={text('unknown')} value={String(draft.currentAvailableMonthlyCapacity??'')} onChange={event=>patch('currentAvailableMonthlyCapacity',event.target.value===''?null:Number(event.target.value))}/></label>
           {field('monthlyCapacity','number')}{field('moq','number')}
@@ -83,7 +92,7 @@ export function FactorySettingsSection({ section }: { section: Section }) {
         {section === 'availability' && panel('currentAvailability', <>
           <label htmlFor="ms-accepting">{text('acceptingNewOrders')}<select id="ms-accepting" value={draft.acceptingNewOrders == null ? '' : String(draft.acceptingNewOrders)} onChange={event => patch('acceptingNewOrders', event.target.value === '' ? null : event.target.value === 'true')}><option value="">{text('unknown')}</option><option value="true">{text('available')}</option><option value="false">{text('unavailable')}</option></select></label>
           <label htmlFor="ms-available-capacity">{text('availableCapacity')}<input id="ms-available-capacity" type="number" min="0" step="1" placeholder={text('unknown')} value={String(draft.currentAvailableMonthlyCapacity ?? '')} onChange={event => patch('currentAvailableMonthlyCapacity', event.target.value === '' ? null : Number(event.target.value))} /></label>
-          <Link to="/manufacturer/capacity">{text('openCalendar')} ↗</Link>
+
         </>)}
         {section === 'shipping' && <>
           {panel('shippingArrangements', <>{field('dispatchOrigin')}{field('carrierAccount')}{field('freightForwarding')}{field('dispatchInstructions', 'textarea', true)}</>)}

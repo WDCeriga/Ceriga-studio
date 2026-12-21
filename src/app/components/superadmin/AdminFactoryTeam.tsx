@@ -24,10 +24,10 @@ type FactoryTeam = {
   invitations: TeamRecord[];
 };
 
-export function AdminFactoryTeam({ factoryId }: { factoryId: string }) {
+export function AdminFactoryTeam({ factoryId, defaultOpen = false }: { factoryId: string; defaultOpen?: boolean }) {
   useCerigaTranslation();
 
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [team, setTeam] = useState<FactoryTeam | null>(null);
   const [error, setError] = useState('');
   const [revision, refresh] = useState(0);

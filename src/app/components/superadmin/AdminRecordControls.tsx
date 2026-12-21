@@ -85,7 +85,7 @@ function OrderFields({ record }: { record:Snapshot['record'] }) {
 }
 
 /** `request` opens one of the dialogs from elsewhere on the page; a new `key` asks again. */
-export type RecordRequest = { view:'edit'|'payment'; key:number };
+export type RecordRequest = { view:'edit'|'payment'|'support'; key:number };
 export function AdminRecordControls({ entity,id,onSaved,inline = false,request }: {entity:Entity;id:string;onSaved?:()=>unknown;inline?:boolean;request?:RecordRequest|null}) {
   useCerigaTranslation();
 

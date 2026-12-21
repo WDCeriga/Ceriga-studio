@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { Eye, Lock, ShieldCheck, X } from 'lucide-react';
 import { translateInterfaceLabel } from '../../i18n/i18n';
-import { teamRoleNames } from '../../lib/factoryTeam';
+import { translateInterface as t } from '../../i18n/i18n';
+import { teamPermissionLabels, teamRoleNames } from '../../lib/factoryTeam';
 import { fetchTeamViews, setMemberView, type MemberView, type TeamView } from '../../lib/ordersBoardDb';
 import { ago, useBoardText } from '../orders/board/parts';
 import '../orders/board/orders-board.css';
@@ -14,7 +15,13 @@ const teamView = (member: MemberView): TeamView => VIEWS.find(view => view === m
 const initials = (name: string) => name.trim().slice(0, 2).toUpperCase();
 
 /** "Team & access" in the Orders designs: what each person sees when they open Orders. */
-export function TeamOrdersViews({ factoryId }: { factoryId: string }) {
+type TeamOverview = {
+  names: Record<string,string>;
+  permissionsFor: (role:string)=>string[];
+  invitations: {id:string;email:string;member_name?:string;role:string;status:string}[];
+  invite: React.ReactNode;
+};
+export function TeamOrdersViews({ factoryId, overview }: { factoryId: string; overview?: TeamOverview }) {
   const b = useBoardText();
   const [members, setMembers] = useState<MemberView[] | null>(null);
   const [error, setError] = useState('');
@@ -41,6 +48,48 @@ export function TeamOrdersViews({ factoryId }: { factoryId: string }) {
   if (error) return <div className="ob"><div className="ob-error" role="alert"><p>{translateInterfaceLabel(error)}</p><button type="button" className="ob-button" onClick={() => setAttempt(value => value + 1)}>{b('retry')}</button></div></div>;
   if (!members) return <div className="ob"><p role="status" className="ob-muted">{b('loading')}</p></div>;
 
+  if (overview) {
+    const { names, permissionsFor, invitations, invite } = overview;
+    const permissions = ['quote','production','qc','shipping','view_financial','team','settings'];
+    const roleLabel = (role:string)=>translateInterfaceLabel(names[role] ?? b('teamMember'));
+    return <div className="mh-stack">
+      <section className="mh-card">
+        <header><h2>{t('settingsHub.members')}</h2>{invite}</header>
+        <div className="mh-scroll mh-members"><table><thead><tr>
+          <th>{b('member')}</th><th>{translateInterfaceLabel('Role')}</th><th>{t('settingsHub.view')}</th>
+          <th>{t('settingsHub.switch')}</th><th>{translateInterfaceLabel('Status')}</th>
+        </tr></thead><tbody>
+          {members.map(row=><tr key={row.userId}>
+            <td><span className="mh-avatar" aria-hidden>{initials(row.name)}</span>{row.name}</td>
+            <td>{roleLabel(row.role)}</td>
+            <td data-field={t('settingsHub.view')}><select aria-label={b('viewFor',{name:row.name})} disabled={busy} value={row.defaultView??'needs'}
+              onChange={event=>void save(row,event.target.value as TeamView,row.canSwitch)}>
+              {!VIEWS.some(v=>v===row.defaultView)&&<option disabled value={row.defaultView??'needs'}>{b('view_'+(row.defaultView??'needs'))}</option>}
+              {VIEWS.map(v=><option key={v} value={v}>{b('view_'+v)}</option>)}
+            </select></td>
+            <td data-field={t('settingsHub.switch')}><input type="checkbox" role="switch" aria-label={b('switchFor',{name:row.name})}
+              disabled={busy||isAdmin(row)||!VIEWS.some(v=>v===row.defaultView)}
+              checked={isAdmin(row)||row.canSwitch} onChange={()=>void save(row,teamView(row),!row.canSwitch)}/></td>
+            <td><span className="mh-success">{translateInterfaceLabel('Active')}</span></td>
+          </tr>)}
+          {invitations.filter(i=>i.status==='Pending').map(i=><tr key={i.id}>
+            <td>{i.member_name||i.email}</td><td>{roleLabel(i.role)}</td><td>—</td><td>—</td>
+            <td><span className="mh-alert">{translateInterfaceLabel(i.status)}</span></td>
+          </tr>)}
+        </tbody></table></div>
+        <small>{b('teamNote')}</small>
+      </section>
+      <section className="mh-card">
+        <h2>{t('settingsHub.can')}</h2>
+        <div className="mh-scroll mh-roles"><table><thead><tr>
+          <th>{translateInterfaceLabel('Role')}</th>{permissions.map(p=><th key={p}>{translateInterfaceLabel(teamPermissionLabels[p])}</th>)}
+        </tr></thead><tbody>{Object.keys(names).map(role=><tr key={role}>
+          <td>{roleLabel(role)}</td>{permissions.map(p=><td key={p}>{role==='owner'||permissionsFor(role).includes(p)
+            ?<span className="mh-success" aria-label={translateInterfaceLabel('Yes')}>✓</span>:'—'}</td>)}
+        </tr>)}</tbody></table></div>
+      </section>
+    </div>;
+  }
   const member = members.find(row => row.userId === draft?.id);
   const edit = (row: MemberView) => setDraft({ id: row.userId, view: teamView(row), canSwitch: row.canSwitch });
   return <div className="ob"><p className="ob-muted">{b('teamIntro')}</p><div className="ob-team" data-single={member ? undefined : ''}>

@@ -4,7 +4,6 @@ import {quoteValidityDate} from '../../lib/quoteValidity';
 import {getSupabase} from '../../lib/supabaseClient';
 import {getOrder} from '../../lib/ordersDb';
 import {fetchComparisonRequests,submitCheckedFactoryQuote,submitFactoryQuoteWorkspace,type FactoryQuoteTerms,type FactoryQuotePreview} from '../../lib/manufacturerQuote';
-import {Link} from 'react-router';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import {shippingDraft,type ShippingDraft} from '../freight/ShippingFields';
@@ -220,7 +219,6 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
     {stale&&<div role="alert" className="quote-stale-warning"><p>{cerigaTranslate('workflow.draftConflict')}</p><button type="button" disabled={saving} onClick={()=>void adoptLatest(true)}>{cerigaTranslate('workflow.keepDraft')}</button><button type="button" disabled={saving} onClick={()=>void adoptLatest(false)}>{cerigaTranslate('workflow.loadLatest')}</button></div>}
     {draftFeedback&&<p role="status">{draftFeedback}</p>}
     {canQuote&&appearance!=='figma'&&<button type="button" className="quote-save-draft" disabled={saving||stale} onClick={()=>void saveDraft()}>{cerigaTranslate('adminOrders.saveDraft')}</button>}
-    <Link className="quote-settings-link" to="/manufacturer/settings/shipping#shipping-defaults">{cerigaTranslate("workflow.shippingDefaults")}</Link>
     {canQuote ? <form id={formId} onSubmit={submit} className="mt-5 space-y-5">
       {!rows.length && <p className="text-sm text-amber-200">{cerigaTranslate("interface.text_8da1af6b3efeae82")}</p>}
       <fieldset hidden={appearance==='figma'&&phase==='review'} disabled={uncertainCurrency || saving || !currencyReady || currencySaving || Boolean(currencyError)} className="space-y-4 disabled:opacity-60">

@@ -111,10 +111,6 @@ export function OrderFloorWorkflow({
             <Boxes className="h-4 w-4 text-[#CC2D24]" />
             <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_a3b31cb2ea807e1d")}</h2>
           </div>
-          <Link
-            to="/manufacturer/materials"
-            className="text-[11px] font-medium text-[#CC2D24] hover:underline"
-          >{cerigaTranslate("interface.text_d5cade7ef3191690")}</Link>
         </div>
         <p className="mt-1 text-[11px] text-white/40">{cerigaTranslate("interface.text_084845e4a9b84c27")}{" "}<span className="text-white/55">{order.fabricNotes}</span>
         </p>

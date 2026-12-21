@@ -5,10 +5,10 @@
 .admin-manufacturers .sa-tab[aria-pressed='true']::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--sa-accent); }
 .am-tab-count { margin-left: 7px; color: var(--sa-muted); font-size: 11px; font-weight: 450; font-variant-numeric: tabular-nums; }
 .admin-manufacturers .am-filters { padding: 0; margin-bottom: 18px; }
-.am-search { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; height: 38px; border: 1px solid var(--sa-line-strong); border-radius: var(--sa-radius-sm); padding: 0 12px; background: var(--sa-card); color: var(--sa-muted); }
-.am-search:focus-within { outline: 2px solid var(--sa-accent); outline-offset: 2px; }
-.am-search input { width: 100%; min-width: 0; height: 100%; border: 0; outline: none !important; background: transparent; color: var(--sa-ink); font: inherit; font-size: 13px; }
-.am-search input::placeholder { color: var(--sa-muted); }
+.am-factory-search { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; height: 38px; border: 1px solid var(--sa-line-strong); border-radius: var(--sa-radius-sm); padding: 0 12px; background: var(--sa-card); color: var(--sa-muted); }
+.am-factory-search:focus-within { outline: 2px solid var(--sa-accent); outline-offset: 2px; }
+.am-factory-search input { width: 100%; min-width: 0; height: 100%; border: 0; outline: none !important; background: transparent; color: var(--sa-ink); font: inherit; font-size: 13px; }
+.am-factory-search input::placeholder { color: var(--sa-muted); }
 .am-filter-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -5px 0 14px; color: var(--sa-muted); font-size: 12px; }
 .am-directory { background: var(--sa-card); border: 1px solid var(--sa-line); border-radius: var(--sa-radius); }
 .am-table-wrap { overflow-x: auto; border-radius: inherit; }
@@ -83,7 +83,7 @@
 @media (max-width: 1200px) and (min-width: 761px) { .am-table th,.am-table td { padding-left: 12px; padding-right: 12px; } .am-factory-actions>.sa-btn { font-size: 12px; padding: 0 8px; } }
 @media (max-width: 1023px) {
  .admin-manufacturers .sa-toolbar { align-items: stretch; flex-direction: column; }
- .am-search { flex: auto; min-height: 44px; }
+ .am-factory-search { flex: auto; min-height: 44px; }
  .admin-manufacturers .sa-toolbar-end { display: flex; width: 100%; }
  .admin-manufacturers .sa-toolbar-end { flex-wrap: wrap; } .admin-manufacturers .sa-toolbar-end>* { flex: 1 1 140px; min-width: 0; min-height: 44px; }
  .am-table thead { display: none; }

@@ -30,12 +30,6 @@ function withRouteErrors(routes: RouteObject[]): RouteObject[] {
   return routes.map(route => (route.errorElement || route.ErrorBoundary ? route : { ...route, errorElement: <RouteError /> }) as RouteObject);
 }
 
-/** Keep query string when renaming routes (e.g. /studio/manufacturer?productId=). */
-function RedirectPreserveSearch({ to }: { to: string }) {
-  const location = useLocation();
-  return <Navigate to={`${to}${location.search}${location.hash}`} replace />;
-}
-
 /** No public landing pages for now: signed-out visitors go to log in, signed-in people to their own area. */
 function StartPage() {
   const { authReady, isAuthenticated, user } = useAuth();
@@ -901,22 +895,6 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
     },
   },
   {
-    path: "/manufacturer/materials",
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerMaterials }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerMaterials"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerMaterials />
-          </ManufacturerLayout>
-        ),
-      };
-    },
-  },
-  {
     path: '/manufacturer/fulfilment',
     lazy: async () => {
       const [{ ManufacturerLayout }, { ManufacturerFulfilment }] = await Promise.all([
@@ -942,13 +920,19 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
     },
   },
   {
-    path: "/manufacturer/portfolio",
-    element: <RedirectPreserveSearch to="/manufacturer/settings/profile" />,
+    path: '/manufacturer/settings/materials',
+    lazy: async () => {
+      const [{ ManufacturerLayout }, { MaterialsSettings }] = await Promise.all([import('./components/manufacturer/ManufacturerLayout'), import('./pages/manufacturer/MaterialsSettings')]);
+      return { element: <ManufacturerLayout><MaterialsSettings /></ManufacturerLayout> };
+    },
   },
-  {
-    path: "/manufacturer/verification",
-    element: <Navigate to="/manufacturer/settings/profile?view=certifications" replace />,
-  },
+  { path: '/manufacturer/materials', element: <Navigate to="/manufacturer/settings/materials" replace /> },
+  // Keep old Operations bookmarks and notification links usable.
+  ...['portfolio', 'verification', 'settings/products', 'settings/logistics',
+    'settings/production-timeline', 'settings/shipping', 'settings/profile'].map(section => ({
+    path: '/manufacturer/' + section,
+    element: <Navigate to="/manufacturer/settings" replace />,
+  })),
   {
     path: "/manufacturer/statistics",
     lazy: async () => {

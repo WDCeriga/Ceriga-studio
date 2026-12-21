@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { localeMocks } from './support/localeMocks.mjs';
 const load = async (path, imports = {}) => {
   const module = { exports: {} };
-  new Function('React', 'require', 'module', 'exports', (await transformWithEsbuild(await fs.readFile(path,'utf8'),path,{format:'cjs'})).code)(React, name => {
+  new Function('React', 'require', 'module', 'exports', (await transformWithEsbuild(await fs.readFile(path,'utf8'),path,{format:'cjs',jsx:'transform'})).code)(React, name => {
     if (name.endsWith('.css')) return {};
     if (name in imports) return imports[name];
     if (name in localeMocks) return localeMocks[name];
@@ -27,7 +27,7 @@ assert.equal(destination({...base,status:'shipping',productionReleasedAt:'2026-1
 assert.equal(destination({...base,factoryStatus:'rejected'},['quote']),null);
 assert.equal(destination(base,['view_orders']),null);
 const builderOptions=await load('src/app/data/builderSteps.ts');
-const specDetails=await load('src/app/components/manufacturer/OrderSpecificationDetails.tsx',{'../../data/builderSteps':builderOptions,'../../lib/techPackLabels':await load('src/app/lib/techPackLabels.ts')});
+const specDetails=await load('src/app/components/manufacturer/OrderSpecificationDetails.tsx',{'../../lib/specificationUnits':await load('src/app/lib/specificationUnits.ts'),'../../data/builderSteps':builderOptions,'../../lib/techPackLabels':await load('src/app/lib/techPackLabels.ts')});
 const helpers = await load('src/app/lib/manufacturerOrderView.ts');
 let states = [], index = 0, calls = [], assets = [], assetsError, historyError;
 const hooks = {...React,useEffect:()=>{},useRef:()=>({current:null}),useState:initial=>{
@@ -41,7 +41,7 @@ const {ManufacturerOrderDetailsView:View} = await load('src/app/components/manuf
   '../../data/builderSteps':{ORDER_SIZE_KEYS:['s','m','l']},'../../lib/supabaseClient':{getSupabase:()=>({})},
   '../../lib/manufacturerOrderView':helpers,'../../lib/manufacturerOrderDetails':{manufacturerOrderDestination:destination},
   '../../lib/factoryOrderHistory':{runLabels:{sample:'Sample'},stageLabels:{preparation:'Preparations'},orderReference:id=>'ORD-'+id,displaySpecification:value=>typeof value==='object'?JSON.stringify(value):String(value),useFactoryHistory:(name,args,scope)=>{
-    calls.push({name,args,scope});return name==='factory_order_detail_assets'?{data:assets,error:assetsError,refresh(){}}:{data:historyError?undefined:history,error:historyError,refresh(){}};
+    calls.push({name,args,scope});if(name==="factory_settings_hub")return {data:{data:{length:"cm",weight:"gsm"}}};return name==='factory_order_detail_assets'?{data:assets,error:assetsError,refresh(){}}:{data:historyError?undefined:history,error:historyError,refresh(){}};
   }},'./FactoryOrderHistoryPanel':{FactoryOrderHistoryPanel:stub('Preserved client history and nickname editing')},
   './FactoryOrderDocuments':{FactoryOrderDocuments:stub('Approved documents')},'../orders/OrderCommunication':{OrderCommunication:stub('Ceriga reviewed conversation')},
 });
@@ -52,7 +52,7 @@ const flatten=node=>!node||typeof node!=='object'?[]:[node,...React.Children.toA
 let html=render();
 assert.match(html,/Open quote/);assert.match(html,/manufacturer\/orders\/order-a\?tab=quote/);assert.match(html,/C-ANONYMOUS/);assert.match(html,/Front view not provided/);assert.match(html,/Preserved client history/);
 assert.doesNotMatch(html,/View specification PDF|Ceriga reviewed conversation|Approved documents|Start production/);
-assert.ok(calls.every(call=>call.scope==='factory-a'&&call.args.p_order==='order-a'));
+assert.ok(calls.every(call=>call.scope==='factory-a'&&(call.name==='factory_settings_hub'?call.args.p_factory==='factory-a'&&call.args.p_section==='units':call.args.p_order==='order-a')));
 let ui=tree();flatten(ui).find(node=>node.props?.['data-tab']==='measurements').props.onClick();
 ui=tree();assert.equal(flatten(ui).find(node=>node.props?.id==='mod-panel-measurements').props.hidden,false);
 assert.equal(flatten(ui).find(node=>node.props?.id==='mod-panel-overview').props.hidden,true);

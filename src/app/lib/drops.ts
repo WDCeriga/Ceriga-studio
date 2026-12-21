@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { getSupabase } from './supabaseClient';
-import { FABRIC_LIBRARY } from '../data/garmentFabrics';
+import { FABRIC_LIBRARY } from '../data/fabricLibrary';
 import { ORDER_SIZE_KEYS } from '../data/builderSteps';
 import { garmentLabel } from './appOverview';
 import type { ProjectListItem } from './projectsDb';

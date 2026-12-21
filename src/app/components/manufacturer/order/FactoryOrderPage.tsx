@@ -24,6 +24,9 @@ import { ManufacturerQuoteForm } from '../ManufacturerQuoteForm';
 import { optionName, OrderSpecificationDetails } from '../OrderSpecificationDetails';
 import { OrderOverview } from './OrderOverview';
 import { Activity, OrderProductionTab, type Event } from './OrderProductionTab';
+import { useStock } from '../../materials/useStock';
+import { CuttingCheckIn, OrderMaterialsTab, shortCount } from '../../materials/OrderMaterials';
+import { m as stockText } from '../../../lib/materials';
 import { Card, Facts, useOrderText } from './parts';
 import '../../dashboard/manufacturer-dashboard.css';
 import '../../quality/manufacturer-quality.css';
@@ -124,8 +127,10 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
   const o = useOrderText(), b = useBoardText();
   const { t, label } = useCerigaTranslation();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const tabs = orderTabs(order, permissions);
+  const [params, setParams] = useSearchParams();
+  // Materials & stock is optional: the tab only exists while the factory tracks stock.
+  const stockAllowed = permissions.includes('inventory') || permissions.includes('production'), materials = useStock(stockAllowed ? factoryId : undefined, stockAllowed), tracking = !!materials.stock?.tracking && !comparison;
+  const tabs = orderTabs(order, permissions, { materials: tracking || params.get('tab') === 'materials' && !materials.stock });
   // The opening tab is chosen once, so finishing a step does not move somebody off the tab they are reading.
   const [home] = useState(() => openingTab(order, permissions));
   // Older notifications point at the conversation with ?section=requests.
@@ -142,7 +147,7 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
   const ask = [asking.sample > 0 && o('sampleOf', { count: asking.sample }), asking.bulk.length > 0 && o('bulkOf', { units: asking.bulk.map(count => count.toLocaleString()).join(' / ') })].filter(Boolean).join(' + ');
   const quantity = (units ? t('adminOrders.units', { count: units }) : ask) || unitsText(order) || full.quoteRequest?.quantity || '';
   const toMessages = orderTabHref(order.id, 'messages') + '&compose=1';
-  const count: Partial<Record<OrderTab, number>> = { messages: threads.length, files: files.data?.length };
+  const count: Partial<Record<OrderTab, number>> = { messages: threads.length, files: files.data?.length, materials: materials.plan ? shortCount(materials.plan, order.id) : 0 };
 
   const details: [string, ReactNode][] = [
     [o('quantity'), quantity], [o('colours'), summary.colours.join(', ')], [o('sizes'), orderSizes(full).map(({ size, count: pieces }) => pieces ? size + ' ' + pieces : size).join(' · ')],
@@ -177,13 +182,14 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
     {order.group !== 'declined' && <ol className="op-steps" aria-label={o('progress')}>{orderSteps(order, full).map(step => <li key={step.key} data-state={step.state} aria-current={step.state === 'now' ? 'step' : undefined}>
       <i aria-hidden>{step.state === 'done' && <Check />}</i><strong>{b('stage_' + step.key)}</strong><small>{step.note ? o(step.note, { date: shortDate(step.date) }) : step.state === 'done' ? t('orders.completed') : step.state === 'now' ? o('inProgress') : ' '}</small></li>)}</ol>}
 
-    <nav className="ob-tabs-row op-tabs" aria-label={o('tabs')}><div className="ob-tabs">{tabs.map(item => <Link key={item} to={orderTabHref(order.id, item)} replace={Boolean(asked)} preventScrollReset aria-current={item === tab ? 'page' : undefined}>{o('tab_' + item)}{Boolean(count[item]) && <b>{count[item]}</b>}</Link>)}</div></nav>
+    <nav className="ob-tabs-row op-tabs" aria-label={o('tabs')}><div className="ob-tabs">{tabs.map(item => <Link key={item} to={orderTabHref(order.id, item)} replace={Boolean(asked)} preventScrollReset aria-current={item === tab ? 'page' : undefined}>{o('tab_' + item)}{Boolean(count[item]) && <b className={item === 'materials' ? 'mt-tab-alert' : undefined}>{count[item]}</b>}</Link>)}</div></nav>
 
     {tabs.includes('quote') && (tab === 'quote' || quoteOpened) && <div hidden={tab !== 'quote'}><QuoteTab order={order} full={full} comparison={comparison} board={board} summary={summary} ask={ask || quantity} files={fileNames} threads={threads} canMessage={tabs.includes('messages')} /></div>}
     {tab === 'overview' && <OrderOverview order={order} full={full} factoryId={factoryId} specs={specs} recorded={!comparison && full.kind === 'production'} history={history} files={files}>
       <Card title={o('details')}><Facts rows={[[o('garment'), label(full.garmentType)], [o('fabric'), summary.fabric.map(item => label(item)).join(', ')], [o('decoration'), summary.decoration.map(item => label(item)).join(', ')], ...details, [t('manufacturerOrderDetails.dueDate'), order.due && shortDate(order.due)], [o('wantedBy'), full.quoteRequest?.timeline]]} /></Card>
       <Activity events={events} error={floorError} /></OrderOverview>}
-    {tab === 'production' && <div className="op-columns"><div>{floor?.needs_review && <p className="ob-note">{translateInterfaceLabel(floor.needs_review)}</p>}<OrderProductionTab order={order} permissions={permissions} releasedAt={full.productionReleasedAt} /></div>
+    {tab === 'materials' && (materials.stock && materials.plan ? <OrderMaterialsTab api={materials} stock={materials.stock} plan={materials.plan} orderId={order.id} permissions={permissions} /> : materials.error ? <Card title={o('tab_materials')} text={translateInterfaceLabel(materials.error)} /> : <p className="ob-muted" role="status">{stockText('loading')}</p>)}
+    {tab === 'production' && tracking && params.get('cut') === '1' && materials.plan ? <CuttingCheckIn api={materials} stock={materials.stock!} plan={materials.plan} orderId={order.id} factoryId={factoryId} onDone={() => setParams({ tab: 'materials' }, { replace: true })} /> : tab === 'production' && <div className="op-columns"><div>{floor?.needs_review && <p className="ob-note">{translateInterfaceLabel(floor.needs_review)}</p>}{tracking && permissions.includes('production') && materials.stock?.orders.some(item => item.id === order.id && item.cuttable && !item.cut) && <Card title={stockText('cuttingDone')} text={stockText('cuttingDoneText')} side={<Link className="ob-button ob-dark" to={orderTabHref(order.id, 'production') + '&cut=1'}>{stockText('logCutting')}</Link>} />}<OrderProductionTab order={order} permissions={permissions} releasedAt={full.productionReleasedAt} /></div>
       <aside><Card title={o('details')}><Facts rows={details} /></Card><ShippingCard order={order} /><Activity events={events} error={floorError} /></aside></div>}
     {tab === 'qc' && <div className="op-columns"><div className="op-legacy manufacturer-quality-page">{!order.released || order.group === 'sample' || order.group === 'bulk' ? <Card title={o('qcClosed')} text={o('qcLaterText')} /> : <OrderQualityControl orderId={order.id} view="quality" />}</div>
       <aside><Card title={o('details')}><Facts rows={details} /></Card><Activity events={events} error={floorError} /></aside></div>}

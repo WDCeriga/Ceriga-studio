@@ -49,3 +49,6 @@ output/
 
 dist-tools/
 supabase/.temp/
+
+# Database backups (contain customer data, never commit)
+backups/

@@ -52,7 +52,8 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
 
  const {access,ready:accessReady,error:accessError}=useFactoryAccess();
   const location = useLocation();
-  const dashboardOnly=['/manufacturer','/manufacturer/orders','/manufacturer/quotations','/manufacturer/fulfilment','/manufacturer/schedule','/manufacturer/statistics','/manufacturer/messages','/manufacturer/notifications'].includes(location.pathname.replace(/\/$/,'')) || /^\/manufacturer\/(orders|quotations|fulfilment|clients)\/[^/]+\/?$/.test(location.pathname);
+  const settingsPage=isManufacturerSettingsPath(location.pathname);
+  const dashboardOnly=settingsPage || ['/manufacturer','/manufacturer/orders','/manufacturer/quotations','/manufacturer/fulfilment','/manufacturer/schedule','/manufacturer/statistics','/manufacturer/messages','/manufacturer/notifications'].includes(location.pathname.replace(/\/$/,'')) || /^\/manufacturer\/(orders|quotations|fulfilment|clients)\/[^/]+\/?$/.test(location.pathname);
   const dashboardMenuBody=useRef<HTMLDivElement>(null),dashboardMenuButton=useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const { logout, user, authReady } = useAuth();
@@ -244,7 +245,7 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
     <nav aria-label={t('nav.workspace')} className="md-sidebar-nav">
       {visibleNavItems.filter(item=>item.path!=='/manufacturer/settings').map(item=><Link key={item.path} to={item.path} aria-current={isActive(item.path,'end'in item?item.end:false)?'page':undefined} onClick={onNavigate} title={compact?translateLabel(item.label):undefined} aria-label={compact?translateLabel(item.label):undefined}>{compact?<item.icon size={18}/>:item.path==='/manufacturer'?t('nav.dashboard'):translateLabel(item.label)}</Link>)}
       <Link to="/manufacturer/notifications" aria-label={compact?t('nav.notifications'):undefined} onClick={onNavigate}>{compact?<Bell size={18}/>:t('nav.notifications')}{notifUnread>0&&<span className="md-sidebar-unread">{notifUnread>9?'9+':notifUnread}</span>}</Link>
-      {visibleNavItems.some(item=>item.path==='/manufacturer/settings')&&<Link to="/manufacturer/settings" onClick={onNavigate} aria-label={compact?t('nav.settings'):undefined}>{compact?<Settings size={18}/>:t('nav.settings')}</Link>}
+      {visibleNavItems.some(item=>item.path==='/manufacturer/settings')&&<Link to="/manufacturer/settings" aria-current={settingsPage?'page':undefined} onClick={onNavigate} aria-label={compact?t('nav.settings'):undefined}>{compact?<Settings size={18}/>:t('nav.settings')}</Link>}
     </nav>
     <div className="md-sidebar-footer"><button type="button" onClick={handleLogout} aria-label={t('authentication.logout')}><LogOut size={16}/>{!compact&&<span>{t('authentication.logout')}</span>}</button></div>
   </>;
@@ -257,7 +258,7 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
     );
   }
 
-  if (isManufacturerSettingsPath(location.pathname)) return <ManufacturerSettingsShell key={JSON.stringify([access?.factoryId,location.pathname])}>{isSupabaseConfigured && !accessReady ? <ManufacturerLoading/> : isSupabaseConfigured && accessError ? <p role="alert">{cerigaTranslateLabel(accessError)}</p> : isSupabaseConfigured && !factoryPageAllowed(location.pathname, access?.permissions || []) ? <p role="alert">{cerigaTranslate("interface.text_44594404ba637c58")}</p> : children}</ManufacturerSettingsShell>;
+  const content = settingsPage ? <ManufacturerSettingsShell key={JSON.stringify([access?.factoryId,location.pathname])}>{isSupabaseConfigured && !accessReady ? <ManufacturerLoading/> : isSupabaseConfigured && accessError ? <p role="alert">{cerigaTranslateLabel(accessError)}</p> : isSupabaseConfigured && !factoryPageAllowed(location.pathname, access?.permissions || []) ? <p role="alert">{cerigaTranslate("interface.text_44594404ba637c58")}</p> : children}</ManufacturerSettingsShell> : children;
 
   return (
     <div className={cn("min-h-dvh overflow-x-hidden bg-[#09090B] pb-[env(safe-area-inset-bottom)] text-[#F0EEEE]",'manufacturer-home-shell',dashboardOnly&&'dashboard-redesign-shell')}>
@@ -398,7 +399,7 @@ function ManufacturerWorkspace({ children }: { children: ReactNode }) {
           paddingTop: isLgUp ? 0 : 'calc(3.75rem + env(safe-area-inset-top))',
         }}
       >
-        <div key={JSON.stringify([access?.factoryId,location.pathname])} className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div>
+        <div key={JSON.stringify([access?.factoryId,location.pathname])} className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{content}</div>
       </main>
     </div>
   );

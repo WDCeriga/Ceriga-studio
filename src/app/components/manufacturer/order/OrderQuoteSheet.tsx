@@ -1,5 +1,4 @@
 import type { FormEvent } from 'react';
-import { Link } from 'react-router';
 import { Check, Plus, Send } from 'lucide-react';
 import type { UserOrder } from '../../../data/userOrders';
 import { activeLocale, translateInterface, translateInterfaceLabel, useCerigaTranslation } from '../../../i18n/i18n';
@@ -61,7 +60,7 @@ export function OrderQuoteSheet(q: QuoteSheetProps) {
       {q.canQuote && space && <p className={space.fits ? 'ob-good' : 'ob-warn'}>{space.fits && <Check aria-hidden />}{o(space.fits ? 'roomFor' : 'roomShort', { left: number(space.left), booked: space.booked, wanted: wanted.map(number).join(' / ') })}</p>}
     </Card>}
 
-    {q.rows.length > 0 && <Card title={o('shippingTitle')} text={o('shippingText')} side={q.canQuote && <Link className="ob-link" to="/manufacturer/settings/shipping#shipping-defaults">{t('workflow.shippingDefaults')}</Link>}>
+    {q.rows.length > 0 && <Card title={o('shippingTitle')} text={o('shippingText')}>
       {q.canQuote && !q.locked && !q.methods.length && <p className="ob-note">{translateInterface('interface.text_b2f94701fd0e2dd5')}</p>}
       <table className="op-table"><thead><tr><th scope="col">{o('option')}</th><th scope="col">{o('shippingMethod')}</th><th scope="col">{o('shippingPrice')}</th></tr></thead>
         <tbody>{q.rows.map(row => { const shipping = q.shippingFor(row.id), methods = readOnly && shipping.method && !q.methods.includes(shipping.method) ? [shipping.method] : q.methods; return <tr key={row.id}><th scope="row">{name(row)}</th>

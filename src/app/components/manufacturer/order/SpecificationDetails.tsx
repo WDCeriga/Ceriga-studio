@@ -1,5 +1,6 @@
+import { unitHint, type SpecificationUnits } from '../../../lib/specificationUnits';
 import { useMemo, type ReactNode } from 'react';
-import { translateInterface, translateInterfaceLabel as label, useCerigaTranslation, type TranslationKey } from '../../../i18n/i18n';
+import { activeLocale, translateInterface, translateInterfaceLabel as label, useCerigaTranslation, type TranslationKey } from '../../../i18n/i18n';
 import { colourText, designSummary, plain, type SpecColour, type SpecItem, type SpecRow } from '../../../lib/designSummary';
 
 export type SpecSection = 'materials' | 'measurements' | 'artwork';
@@ -11,7 +12,7 @@ const SIZE = /^(?:x{0,4}[sl]|m|[0-9]{1,3}(?:xl)?)$/i;
 const ORDER = ['xxxs', 'xxs', 'xs', 's', 'm', 'l', 'xl', 'xxl', 'xxxl'];
 
 /** The tech pack in words: what to make it from, its measurements, and what goes on it. */
-export function SpecificationDetails({ specs, section }: { specs: Data; section: SpecSection }) {
+export function SpecificationDetails({ specs, section, units }: { units?:SpecificationUnits; specs: Data; section: SpecSection }) {
   const { t } = useCerigaTranslation();
   const o = (key: string) => translateInterface(('orderPage.' + key) as TranslationKey);
   const design = useMemo(() => designSummary(specs), [specs]);
@@ -41,7 +42,7 @@ export function SpecificationDetails({ specs, section }: { specs: Data; section:
     const names = object(specs.measurementLabels), unit = String(specs.measurementUnit || 'cm');
     content = [
       sizes.length > 0 && <div className="op-scroll" key="table"><table className="op-sizes"><caption>{t('orderSpecification.recordedUnit', { unit })}</caption><thead><tr><th scope="col">{label('Measurement')}</th>{sizes.map(size => <th key={size} scope="col">{size.toUpperCase()}</th>)}</tr></thead>
-        <tbody>{rows.map(([key, values]) => <tr key={key}><th scope="row">{label(String(names[key] ?? plain(key)))}</th>{sizes.map(size => <td key={size}>{String(values[size] ?? '') || '—'}</td>)}</tr>)}</tbody></table></div>,
+        <tbody>{rows.map(([key, values]) => <tr key={key}><th scope="row">{label(String(names[key] ?? plain(key)))}</th>{sizes.map(size => <td key={size}>{String(values[size] ?? '') || '—'}{unitHint(values[size],unit,units?.length,activeLocale())}</td>)}</tr>)}</tbody></table></div>,
       typeof specs.measurementStatus === 'string' && <p className="ob-muted" key="status">{label(specs.measurementStatus)}</p>,
     ];
   } else if (section === 'artwork') {
@@ -55,6 +56,11 @@ export function SpecificationDetails({ specs, section }: { specs: Data; section:
     ];
   } else {
     const material = shown(design.materials);
+    const weightIndex = design.materials.findIndex(row=>row.label==='weight');
+    if (weightIndex>=0 && units?.weight==='oz') {
+      const row = design.materials[weightIndex];
+      material[weightIndex][1] = said(row.value)+unitHint(row.value.replace(/\s*gsm$/i,''),'gsm',units.weight,activeLocale());
+    }
     if (design.colours.length) material.push([o('colours'), <span className="op-swatches">{design.colours.map(swatch)}</span>]);
     content = [
       material.length > 0 && group(t('orderSpecification.fabricGroup'), facts(material)),

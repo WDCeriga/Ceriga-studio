@@ -60,6 +60,7 @@ const revoke = (files: { url?: string }[]) => files.forEach(file => { if (file.u
 export function SuperAdminMessages() {
   useCerigaTranslation();
   const { user } = useAuth();
+  const requestedFactory = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('factory');
   // useState order is relied on by scripts/test-superadmin-messages-ui.mjs.
   const [threads, setThreads] = useState<ChatThread[]>([]);                  // 0
   const [loading, setLoading] = useState(true);                              // 1
@@ -77,12 +78,12 @@ export function SuperAdminMessages() {
   const [sending, setSending] = useState(false);                             // 13
   const [syncing, setSyncing] = useState(false);                             // 14
   const [alibaba, setAlibaba] = useState<AlibabaConnectionStatus | null>(null); // 15
-  const [composing, setComposing] = useState(false);                         // 16
+  const [composing, setComposing] = useState(!!requestedFactory);                        // 16
   const [details, setDetails] = useState<InboxDetails | null>(null);         // 17
   const [detailsError, setDetailsError] = useState('');                      // 18
   const [showDetails, setShowDetails] = useState(() => typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(min-width: 1280px)').matches); // 19
   const [assignees, setAssignees] = useState<InboxAssignee[]>([]);           // 20
-  const [chatOpen, setChatOpen] = useState(false);                           // 21 (mobile: conversation instead of list)
+  const [chatOpen, setChatOpen] = useState(!!requestedFactory);                          // 21 (mobile: conversation instead of list)
   const [unseen, setUnseen] = useState(false);                               // 22
   const [dragging, setDragging] = useState(false);                           // 23
   const [reload, setReload] = useState(0);                                   // 24
@@ -91,6 +92,7 @@ export function SuperAdminMessages() {
 
   const sendLock = useRef(false), drafts = useRef<Record<string, Draft>>({}), pendingRef = useRef(pending), activeRef = useRef(active);
   const bottom = useRef<HTMLDivElement>(null), nearBottom = useRef(true), lastSeen = useRef(''), composerDirty = useRef(false);
+  const initialFactory = useRef(requestedFactory);
   pendingRef.current = pending; activeRef.current = active;
 
   const thread = threads.find(item => item.id === active) || null;
@@ -174,6 +176,7 @@ export function SuperAdminMessages() {
     if (sendLock.current) return;
     if (active) drafts.current[active] = { text: draft, attachments: pending, order };
     setPending([]); setDraft(''); setOrder(null);
+    initialFactory.current = null;
     setActive(''); setComposing(true); setChatOpen(true); setNotice('');
   }
   function addFiles(files: File[]) {
@@ -279,7 +282,7 @@ export function SuperAdminMessages() {
       </aside>
 
       <section className="sa-panel am-chat" aria-label={t('adminMessages.conversation')}>
-        {composing ? <NewMessage onCancel={() => { composerDirty.current = false; setComposing(false); setChatOpen(false); }} onDirty={dirty => { composerDirty.current = dirty; }}
+        {composing ? <NewMessage initialFactory={initialFactory.current} onCancel={() => { composerDirty.current = false; setComposing(false); setChatOpen(false); }} onDirty={dirty => { composerDirty.current = dirty; }}
           onSent={async id => { composerDirty.current = false; setComposing(false); await refreshThreads(); setActive(id); setReload(value => value + 1); setNotice(t('adminMessages.sent')); }} />
           : thread ? <>
             <header className="am-chat-head">
@@ -412,7 +415,7 @@ export function DetailsPanel({ thread, details, error, assignees, meId, onClose,
 }
 
 /* ---------- New message (Figma "Messages · New message") ---------- */
-export function NewMessage({ onCancel, onSent, onDirty }: { onCancel: () => void; onSent: (threadId: string) => void | Promise<void>; onDirty: (dirty: boolean) => void }) {
+export function NewMessage({ onCancel, onSent, onDirty, initialFactory }: { initialFactory?: string | null; onCancel: () => void; onSent: (threadId: string) => void | Promise<void>; onDirty: (dirty: boolean) => void }) {
   // 0 contacts, 1 contactsError, 2 query, 3 recipient, 4 order, 5 subject, 6 body, 7 files, 8 busy, 9 error, 10 pickerThread, 11 pickerOpen
   const [people, setPeople] = useState<MessageContact[] | null>(null);
   const [peopleError, setPeopleError] = useState('');
@@ -428,7 +431,10 @@ export function NewMessage({ onCancel, onSent, onDirty }: { onCancel: () => void
   const [pickerOpen, setPickerOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null), filesRef = useRef(files);
   filesRef.current = files;
-  useEffect(() => { void messageContacts().then(setPeople, cause => { setPeople([]); setPeopleError(errorText(cause, t('adminMessages.contactsError'))); }); }, []);
+  useEffect(() => { void messageContacts(initialFactory).then(contacts => {
+    setPeople(contacts);
+    if (initialFactory) setRecipient(contacts.find(contact => contact.id === initialFactory) ?? null);
+  }, cause => { setPeople([]); setPeopleError(errorText(cause, t('adminMessages.contactsError'))); }); }, [initialFactory]);
   useEffect(() => () => revoke(filesRef.current), []);
   useEffect(() => { onDirty(!!(recipient || subject.trim() || body.trim() || files.length || order)); }, [recipient, subject, body, files.length, order, onDirty]);
   const matches = (people ?? []).filter(person => !query.trim() || person.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0, 8);

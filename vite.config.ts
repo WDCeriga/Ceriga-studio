@@ -62,6 +62,9 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 900,
     rollupOptions: { output: { manualChunks(id) {
+      // Vite's lazy-loading helper is used by every page. Left alone, Rollup put it inside pdf-vendor,
+      // so every page downloaded the PDF libraries (~740 KB) just to load the helper.
+      if (id.includes('vite/preload-helper')) return 'vite-runtime';
       if (!id.includes('node_modules')) return;
       if (['react','react-dom','react-router','react-router-dom','scheduler'].some(name=>id.includes('/node_modules/'+name+'/'))) return 'react-vendor';
       if (id.includes('/@supabase/')) return 'supabase-vendor';

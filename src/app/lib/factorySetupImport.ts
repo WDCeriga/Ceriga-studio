@@ -15,7 +15,7 @@ async function inflate(data: Uint8Array): Promise<string> {
   }
 }
 /** Word and Excel files are zip archives. Only the parts asked for are unpacked. */
-async function unzip(buffer: ArrayBuffer, wanted: (name: string) => boolean): Promise<Map<string, string>> {
+export async function unzip(buffer: ArrayBuffer, wanted: (name: string) => boolean): Promise<Map<string, string>> {
   const view = new DataView(buffer), bytes = new Uint8Array(buffer), found = new Map<string, string>();
   let end = buffer.byteLength - 22;
   while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
@@ -32,11 +32,11 @@ async function unzip(buffer: ArrayBuffer, wanted: (name: string) => boolean): Pr
   }
   return found;
 }
-const unescapeXml = (text: string) => text.replace(/&(lt|gt|quot|apos|amp|#x?[\da-f]+);/gi, (_, code: string) =>
+export const unescapeXml = (text: string) => text.replace(/&(lt|gt|quot|apos|amp|#x?[\da-f]+);/gi, (_, code: string) =>
   ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' } as Record<string, string>)[code.toLowerCase()] ?? String.fromCodePoint(Math.min(0x10ffff, code[1]?.toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : Number(code.slice(1)) || 32)));
-const plainXml = (xml: string) => unescapeXml(xml.replace(/<[^>]+>/g, ''));
+export const plainXml = (xml: string) => unescapeXml(xml.replace(/<[^>]+>/g, ''));
 
-async function readPdf(buffer: ArrayBuffer): Promise<string> {
+export async function readPdf(buffer: ArrayBuffer): Promise<string> {
   const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist');
   GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
   const task = getDocument({ data: new Uint8Array(buffer) });

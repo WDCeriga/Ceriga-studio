@@ -144,7 +144,7 @@ function seedPortalNotifications(): PortalNotification[] {
       body: 'Your Easter shutdown week is approved and blocks capacity.',
       at: '2026-04-03T12:00:00Z',
       read: true,
-      href: '/manufacturer/capacity',
+      href: '/manufacturer/settings',
     },
     {
       id: 'mf-n5',

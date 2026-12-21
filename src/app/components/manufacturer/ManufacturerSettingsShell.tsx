@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react';
-import { Link, useBlocker, useLocation, useNavigate } from 'react-router';
-import { ArrowLeft, ChevronDown } from 'lucide-react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useBlocker, useLocation } from 'react-router';
+import { ChevronDown } from 'lucide-react';
 import { useFactoryAccess, factoryPageAllowed } from '../../contexts/FactoryAccessContext';
 import { useCerigaTranslation } from '../../i18n/i18n';
 import './manufacturer-settings-redesign.css';
+import './settings-hub.css';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 
 const SettingsDirtyContext = createContext<((key: string, dirty: boolean) => void) | null>(null);
@@ -21,55 +22,58 @@ export function SettingsDisclosure({ enabled = true, title, children }: { enable
 }
 
 export const manufacturerSettingsNavigation = [
-  { group: 'factory', items: [
-    ['identity', '/manufacturer/settings/identity'], ['products', '/manufacturer/settings/products'],
-    ['capacity', '/manufacturer/settings/logistics'], ['lines', '/manufacturer/settings/lines'], ['shipping', '/manufacturer/settings/shipping'],
-    ['profile', '/manufacturer/settings/profile'],
-  ] },
-  { group: 'operations', items: [
-    ['timeline', '/manufacturer/settings/production-timeline'], ['materials', '/manufacturer/materials'],
-  ] },
-  { group: 'workspace', items: [['team', '/manufacturer/team'], ['preferences', '/manufacturer/settings/preferences'], ['security', '/manufacturer/settings/security']] },
+  {group:'factory', items:[['identity','/manufacturer/settings/identity'],['setup','/manufacturer/settings/setup'],['lines','/manufacturer/settings/lines'],['materials','/manufacturer/settings/materials'],['team','/manufacturer/team']]},
+  {group:'money',items:[['payouts','/manufacturer/settings/payouts']]},
+  {group:'you',items:[['notifications','/manufacturer/settings/notifications'],['preferences','/manufacturer/settings/preferences']]},
 ] as const;
 
 export function isManufacturerSettingsPath(path: string) {
-  return /^\/manufacturer\/(settings(?:\/[^/]+)?|materials|team|portfolio|verification)\/?$/.test(path);
+  return /^\/manufacturer\/(settings(?:\/[^/]+)?|team)\/?$/.test(path);
 }
 
 export function ManufacturerSettingsShell({ children }: { children: ReactNode }) {
   const { t } = useCerigaTranslation();
   const { access } = useFactoryAccess();
   const { pathname, hash } = useLocation();
-  const navigate = useNavigate();
+
   const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState('');
+  const [changed,setChanged]=useState(false);
   const dirty = useRef(new Set<string>());
-  const blocker = useBlocker(({ historyAction }) => historyAction === 'POP' && dirty.current.size > 0);
-  const registerDirty = useCallback((key: string, changed: boolean) => { if (changed) dirty.current.add(key); else dirty.current.delete(key); }, []);
+  const blocker = useBlocker(({currentLocation,nextLocation})=>dirty.current.size>0&&(currentLocation.pathname!==nextLocation.pathname||currentLocation.hash!==nextLocation.hash));
+  const registerDirty = useCallback((key: string, changed: boolean) => { if (changed) dirty.current.add(key); else dirty.current.delete(key); setChanged(dirty.current.size>0); }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
-  function follow(event: MouseEvent, path: string) {
-    if (path !== current && dirty.current.size && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) { event.preventDefault(); setPending(path); }
-    else setOpen(false);
-  }
-  const current = ['/manufacturer/portfolio','/manufacturer/verification'].includes(pathname) ? '/manufacturer/settings/profile' : pathname === '/manufacturer/settings' ? '/manufacturer/settings/' + (hash.slice(1) || 'identity') : pathname.replace(/\/$/, '');
-  const navigation = manufacturerSettingsNavigation.map(group => ({ ...group, items: group.items.filter(([, path]) => factoryPageAllowed(path, access?.permissions || [])) }));
-  const active = navigation.flatMap(group => group.items).find(([, path]) => path === current);
-  return <SettingsDirtyContext.Provider value={registerDirty}><div className="manufacturer-settings-shell">
+  const permissions=access?.permissions||[];
+  const path=pathname.replace(/\/$/,'');
+  const current=path==='/manufacturer/settings' ? hash.slice(1)||'identity' : path.split('/').pop()||'identity';
+  const active=current==='security'?'preferences':current;
+  const navigation=manufacturerSettingsNavigation.map(group=>({
+    ...group, items:group.items.filter(([,url])=>factoryPageAllowed(url,permissions)),
+  }));
+  const title=t('settingsHub.'+active);
+  const close=()=>{if(blocker.state==='blocked')blocker.reset();};
+  return <SettingsDirtyContext.Provider value={registerDirty}><div className="manufacturer-settings-shell msh">
+    <header className="msh-heading"><small>{t('nav.settings')}</small><div><h1>{title}</h1>
+      {changed&&<span>{t('manufacturerSettings.unsaved')}</span>}
+    </div><p>{t('settingsHub.'+active+'Help')}</p></header>
     <aside className="ms-sidebar">
-      <Link to="/manufacturer" className="ms-back" onClick={event => follow(event, '/manufacturer')}><ArrowLeft size={15} />{t('manufacturerSettings.back')}</Link>
-      <h1>{t('nav.settings')}</h1>
-      <button className="ms-mobile-toggle" aria-expanded={open} aria-controls="ms-navigation" onClick={() => setOpen(value => !value)}>{t('manufacturerSettings.' + (active?.[0] || 'identity'))}<ChevronDown size={16} /></button>
-      <nav id="ms-navigation" className={open ? 'is-open' : ''} aria-label={t('nav.settings')}>
-        {navigation.filter(group => group.items.length).map(group => <section key={group.group}>
-          <h2>{t('manufacturerSettings.' + group.group)}</h2>
-          {group.items.map(([label, path]) => <Link key={path} to={path} aria-current={current === path ? 'page' : undefined} onClick={event => follow(event, path)}>{t('manufacturerSettings.' + label)}</Link>)}
+      <button className="ms-mobile-toggle" aria-expanded={open} aria-controls="ms-navigation" onClick={()=>setOpen(!open)}>{title}<ChevronDown size={16}/></button>
+      <nav id="ms-navigation" className={open?'is-open':''} aria-label={t('nav.settings')}>
+        {navigation.filter(g=>g.items.length).map(g=><section key={g.group}>
+          <h2>{t('settingsHub.'+g.group)}</h2>
+          {g.items.map(([name,url])=><Link key={url} to={url} aria-current={active===name?'page':undefined} onClick={()=>setOpen(false)}>{t('settingsHub.'+name)}</Link>)}
         </section>)}
       </nav>
     </aside>
-    <main className="ms-content" key={access?.factoryId} onClickCapture={event => {
-      const anchor = (event.target as Element).closest('a');
-      if (anchor) { const url = new URL(anchor.href, window.location.href); if (url.origin === window.location.origin) follow(event, url.pathname + url.search + url.hash); }
-    }}>{children}</main>
-    <Dialog open={!!pending || blocker.state === 'blocked'} onOpenChange={value => { if (!value) { setPending(''); if (blocker.state === 'blocked') blocker.reset(); } }}><DialogContent className="settings-dialog"><DialogHeader><DialogTitle>{t('manufacturerSettings.unsaved')}</DialogTitle><DialogDescription>{t('manufacturerSettings.leaveWarning')}</DialogDescription></DialogHeader><DialogFooter><button onClick={() => { setPending(''); if (blocker.state === 'blocked') blocker.reset(); }}>{t('common.cancel')}</button><button className="settings-danger" onClick={() => { const path = pending; dirty.current.clear(); window.dispatchEvent(new Event('ceriga-settings-discard')); setPending(''); setOpen(false); if (blocker.state === 'blocked') blocker.proceed(); else navigate(path); }}>{t('manufacturerSettings.leave')}</button></DialogFooter></DialogContent></Dialog>
+    <div className="ms-content" data-hub={current}>
+      {children}
+    </div>
+    <Dialog open={blocker.state==='blocked'} onOpenChange={value=>{if(!value)close();}}>
+      <DialogContent className="settings-dialog"><DialogHeader><DialogTitle>{t('manufacturerSettings.unsaved')}</DialogTitle>
+        <DialogDescription>{t('manufacturerSettings.leaveWarning')}</DialogDescription></DialogHeader>
+        <DialogFooter><button onClick={close}>{t('common.cancel')}</button>
+          <button className="settings-danger" onClick={()=>{dirty.current.clear();window.dispatchEvent(new Event('ceriga-settings-discard'));if(blocker.state==='blocked')blocker.proceed();}}>{t('manufacturerSettings.leave')}</button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div></SettingsDirtyContext.Provider>;
 }

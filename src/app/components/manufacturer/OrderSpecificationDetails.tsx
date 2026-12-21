@@ -1,5 +1,6 @@
+import {unitHint,type SpecificationUnits} from '../../lib/specificationUnits';
 import type {ReactNode} from 'react';
-import {useCerigaTranslation} from '../../i18n/i18n';
+import {activeLocale,useCerigaTranslation} from '../../i18n/i18n';
 import * as options from '../../data/builderSteps';
 import {FABRIC_OPTIONS_FALLBACK} from '../../lib/techPackLabels';
 
@@ -16,7 +17,7 @@ export const optionName=(id:string)=>catalog.find(item=>item.id===id)?.name??id;
 const catalog=[...options.fitOptions,...options.fadingOptions,...options.stitchingOptions,...options.sleeveTypeOptions,...options.sleeveLengthOptions,...options.hemOptions,...options.cuffOptions,...options.pocketOptions,...options.zipOptions,...options.printMethodOptions,...Object.values(options.neckOptions).flat(),...FABRIC_OPTIONS_FALLBACK];
 
 /** Displays the approved immutable snapshot, including extension fields, without flattening objects into JSON. */
-export function OrderSpecificationDetails({specs,section}:{specs:Specification;section:'overview'|'measurements'|'materials'|'artwork'|'files'}){
+export function OrderSpecificationDetails({specs,section,units}:{units?:SpecificationUnits;specs:Specification;section:'overview'|'measurements'|'materials'|'artwork'|'files'}){
  const {t,label}=useCerigaTranslation();
  const heading=(key:string)=>label(aliases[key]??title(key));
  const scalar=(value:unknown):ReactNode=>{
@@ -39,12 +40,12 @@ export function OrderSpecificationDetails({specs,section}:{specs:Specification;s
  const sizes=[...new Set(Object.values(rows).flatMap(row=>Object.keys(object(row))))].filter(size=>/^(xxxs|xxs|xs|s|m|l|xl|xxl|xxxl|[0-9]{1,3})$/i.test(size));
  if(section==='measurements'&&sizes.length)selected=selected.filter(([key])=>!['measurements','measurementLabels','measurementUnit','displayMeasurementUnit'].includes(key));
  const primary=selected.filter(([key])=>!['garmentAssets','garmentTransforms','detailPositions'].includes(key));
- const renderFields=(items:typeof primary)=><dl className="mod-specs">{items.map(([key,value])=><div key={key} className={typeof value==='object'?'mod-full-field':undefined}><dt>{heading(key)}</dt><dd>{tree(value,key)}</dd></div>)}</dl>;
+ const renderFields=(items:typeof primary)=><dl className="mod-specs">{items.map(([key,value])=><div key={key} className={typeof value==='object'?'mod-full-field':undefined}><dt>{heading(key)}</dt><dd>{tree(value,key)}{key==='gsm'&&unitHint(String(value).replace(/\s*gsm$/i,''),'gsm',units?.weight,activeLocale())}</dd></div>)}</dl>;
  const materialGroups=[['fabricGroup',new Set(['fabric','fabricType','gsm','color','colorName','colour','colourCode','colourways','colours','materials','fit'])],['finishGroup',new Set(['fadingType','stitchingType','stitchingColor'])]] as const;
  const grouped=new Set(materialGroups.flatMap(([,keys])=>[...keys]));
  const technical=selected.filter(([key])=>['garmentAssets','garmentTransforms','detailPositions'].includes(key));
  return <>
-  {section==='measurements'&&sizes.length>0&&<div className="mod-table-scroll"><table className="mod-measurement-table"><caption>{t('orderSpecification.recordedUnit',{unit:recordedUnit})}</caption><thead><tr><th scope="col">{label('Measurement')}</th>{sizes.map(size=><th key={size} scope="col">{size.toUpperCase()}</th>)}</tr></thead><tbody>{Object.entries(rows).map(([key,value])=><tr key={key}><th scope="row">{label(String(rowLabels[key]??title(key)))}</th>{sizes.map(size=><td key={size}>{String(object(value)[size]??'—')}</td>)}</tr>)}</tbody></table></div>}
+  {section==='measurements'&&sizes.length>0&&<div className="mod-table-scroll"><table className="mod-measurement-table"><caption>{t('orderSpecification.recordedUnit',{unit:recordedUnit})}</caption><thead><tr><th scope="col">{label('Measurement')}</th>{sizes.map(size=><th key={size} scope="col">{size.toUpperCase()}</th>)}</tr></thead><tbody>{Object.entries(rows).map(([key,value])=><tr key={key}><th scope="row">{label(String(rowLabels[key]??title(key)))}</th>{sizes.map(size=><td key={size}>{String(object(value)[size]??'—')}{unitHint(object(value)[size],recordedUnit,units?.length,activeLocale())}</td>)}</tr>)}</tbody></table></div>}
   {section==='materials'?<>{materialGroups.map(([name,keys])=>{const items=primary.filter(([key])=>keys.has(key));return items.length>0&&<section key={name} className="mod-spec-group"><h3>{t('orderSpecification.'+name)}</h3>{renderFields(items)}</section>})}{primary.some(([key])=>!grouped.has(key))&&<section className="mod-spec-group"><h3>{t('orderSpecification.constructionGroup')}</h3>{renderFields(primary.filter(([key])=>!grouped.has(key)))}</section>}</>:primary.length>0&&renderFields(primary)}
   {section==='artwork'&&primary.some(([key,value])=>['decoration','labels','packaging'].includes(key)&&Array.isArray(value)&&value.length>0)&&<p className="mod-muted mod-spec-note">{t('orderSpecification.designUnits')}</p>}
   {notes.length>0&&<div className="mod-section-notes">{notes.map(([key,value])=><div key={key}><h3>{heading(key)} · {label('Notes')}</h3><p>{String(value)}</p></div>)}</div>}

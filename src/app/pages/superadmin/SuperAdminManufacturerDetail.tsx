@@ -28,8 +28,17 @@ import { STATUS_LABELS, formatMoney } from '../../data/superadminMock';
 import { adminPatchManufacturerProfile, getPlatformSetting, setPlatformSetting } from '../../lib/superadminDb';
 import { useSuperadminData } from '../../hooks/useSuperadminData';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { PageLoadingFallback } from '../../components/PageLoadingFallback';
 import { Switch } from '../../components/ui/switch';
+
+import { AssignFactory } from '../../components/superadmin/AssignFactory';
+import { Sheet, SheetContent, SheetTitle, SheetDescription } from '../../components/ui/sheet';
+import { rate } from '../../lib/factoryRating';
+import { FactoryOrders, FactoryPrices, FactoryMethods, FactoryPayouts } from './FactoryOperations';
+import { FactoryActivity, FactoryContact } from './FactoryActivity';
+import { FactoryPanels, f, Setup, Score, Stars, usePerformance } from './FactoryPerformance';
+import { AdminStock } from '../../components/materials/AdminStock';
+
+const sections=['overview','rating','orders','capabilities','commercial','documents','stock','team','payouts','notes'];
 
 type PendingConfirm =
   | { kind: 'status'; next: ManufacturerStatus }
@@ -81,7 +90,17 @@ export function SuperAdminManufacturerDetail() {
 
   useCurrency();
   const { id } = useParams<{ id: string }>();
-  const { manufacturerList, orders, loading, refresh } = useSuperadminData();
+  return <FactoryDetail key={id} id={id} />;
+}
+
+function FactoryDetail({id}:{id?:string}) {
+  const {data,notice,reload}=usePerformance(id);
+  const [assign,setAssign]=useState(false);
+  const [query,search]=useState('');
+  const [target,pick]=useState('');
+  const [edit,requestEdit]=useState<{view:'edit'|'support';key:number}|null>(null);
+  const [revision,updateHistory]=useState(0);
+  const { manufacturerList, orders, loading, refresh, error } = useSuperadminData();
   const seed = id ? manufacturerList.find((m) => m.userId === id) : undefined;
   const pages = PAGE_ACCESS.manufacturers;
 
@@ -102,8 +121,9 @@ export function SuperAdminManufacturerDetail() {
   const [saving, setSaving] = useState(false);
   const [params, setParams] = useSearchParams();
   const hashVerification = typeof window !== 'undefined' && window.location.hash === '#factory-verification';
-  const tab = hashVerification ? 'overview' : params.get('tab') === 'capabilities' ? 'capabilities' : params.get('tab') === 'commercial' ? 'commercial' : 'overview';
-  const [verifyOpen, setVerifyOpen] = useState(hashVerification);
+  const requested=params.get('tab')||'overview';
+  const tab=hashVerification?'documents':sections.includes(requested)?requested:'overview';
+
   const [accessOpen, setAccessOpen] = useState(false);
   const [editing, setEditing] = useState<'garments' | 'certs' | null>(null);
   const [savedMatching, setSavedMatching] = useState({
@@ -170,9 +190,9 @@ export function SuperAdminManufacturerDetail() {
     };
   }, [manufacturerOrders]);
 
-  if(accessError)return <div className="sa-page manufacturer-detail md-refined md-load-error" role="alert"><h1>{cerigaTranslate("interface.text_55862eb9ff3eb1a2")}</h1><p>{cerigaTranslateLabel(accessError)}</p><button onClick={()=>window.location.reload()}>{cerigaTranslate("interface.text_942087cc2d41e013")}</button></div>;
+  if(accessError||error)return <div className="sa-page manufacturer-detail md-refined md-load-error" role="alert"><h1>{cerigaTranslate("interface.text_55862eb9ff3eb1a2")}</h1><p>{cerigaTranslateLabel(accessError||error||'')}</p><button onClick={()=>window.location.reload()}>{cerigaTranslate("interface.text_942087cc2d41e013")}</button></div>;
   if (loading || (seed && !hydrated)) {
-    return <PageLoadingFallback />;
+    return <div className="sa-page fn-page" aria-busy="true"><p className="sa-crumb" role="status">{cerigaTranslate('interface.text_c314775790110d12')}</p><div className="fn-skeleton" aria-hidden="true"><i/><i/><i/></div></div>;
   }
 
   if (!id || !seed || !config || !status) {
@@ -180,7 +200,11 @@ export function SuperAdminManufacturerDetail() {
   }
 
   const profile = seed;
-  const recentOrders = manufacturerOrders.slice(0, 8);
+  const recentOrders=manufacturerOrders.slice(0,8);
+  const info=data?.factories[id];
+  const rating=info&&data?rate(info,profile.garmentTypes.length,data.weights,Date.parse(data.now)):undefined;
+  const candidates=orders.filter(o=>o.kind==='custom_clothing'&&o.status==='submitted'&&!o.manufacturerId&&
+    (o.id+' '+o.productName).toLowerCase().includes(query.toLowerCase().trim()));
   const margin = resolveMarginForPlan(config.manufacturerPlanId);
   const quotedValue=sumConvertedMinor(manufacturerOrders.filter(o=>o.manufacturerQuoteCents!=null).map(o=>({cents:o.manufacturerQuoteCents!,currency:o.manufacturerCurrency})));
 
@@ -303,8 +327,11 @@ export function SuperAdminManufacturerDetail() {
     toast.message(cerigaTranslate("interface.text_5790a8f8b42fce8c"));
   };
 
+  const notesDirty = notes.trim() !== (profile.internalNotes || '').trim();
+  const accessDirty = JSON.stringify(config) !== JSON.stringify(savedAccess);
+  const statusDirty = status !== profile.status;
   const commitSave = async () => {
-    if (garmentTypes.length === 0) {
+    if (produceDirty && garmentTypes.length === 0) {
       toast.error(cerigaTranslate("interface.text_cfe36394bca21e3c"));
       return;
     }
@@ -312,14 +339,15 @@ export function SuperAdminManufacturerDetail() {
       toast.error(cerigaTranslate("interface.text_b1ad0c3d28190213"));
       return;
     }
-    await adminPatchManufacturerProfile(profile.userId, {
-      status,
-      internalNotes: notes.trim(),
-      garments: garmentTypes,
-      specialties,
-      certifications,
-    });
-    await persistAccess(config);
+    if (produceDirty || certsDirty || notesDirty || statusDirty) {
+      await adminPatchManufacturerProfile(profile.userId, {
+        ...(statusDirty && {status}),
+        ...(notesDirty && {internalNotes: notes.trim()}),
+        ...(produceDirty && {garments: garmentTypes, specialties}),
+        ...(certsDirty && {certifications}),
+      });
+    }
+    if (accessDirty) await persistAccess(config);
     setSavedMatching({
       garmentTypes: [...garmentTypes],
       specialties: [...specialties],
@@ -330,7 +358,7 @@ export function SuperAdminManufacturerDetail() {
   };
 
   const save = () => {
-    if (garmentTypes.length === 0) {
+    if (produceDirty && garmentTypes.length === 0) {
       toast.error(cerigaTranslate("interface.text_cfe36394bca21e3c"));
       return;
     }
@@ -363,38 +391,62 @@ export function SuperAdminManufacturerDetail() {
   };
 
   const location = [profile.location, profile.country].filter(v => v && v.trim() !== '—' && v.trim() !== '-').join(', ');
-  const dirty = produceDirty || certsDirty || notes.trim() !== (profile.internalNotes || '').trim() || status !== profile.status || JSON.stringify(config) !== JSON.stringify(savedAccess);
+  const dirty = produceDirty || certsDirty || notesDirty || statusDirty || accessDirty;
   const coverageLine = garmentTypes.length === 0 ? cerigaTranslate('adminFactories.noGarments') : garmentTypes.slice(0, 3).map(cerigaTranslateLabel).join(' · ') + (garmentTypes.length > 3 ? ' · ' + cerigaTranslate('adminFactories.moreCount', { count: garmentTypes.length - 3 }) : '');
   const openTab = (next: string) => setParams(next === 'overview' ? {} : { tab: next }, { replace: true });
   const chip = (label: string, on: boolean, onClick: () => void, title?: string) => <button key={label} type="button" className="md-chip" aria-pressed={on} disabled={saving} title={title} onClick={onClick}>{cerigaTranslateLabel(label)}</button>;
 
   return (
-    <div className="sa-page manufacturer-detail md-refined">
-      <p className="sa-crumb"><Link to="/superadmin/manufacturers">← {cerigaTranslate('nav.manufacturers')}</Link><span aria-hidden="true"> / </span>{cerigaTranslate('adminFactories.profile')}</p>
+    <div className="sa-page manufacturer-detail md-refined fn-page">
+      <p className="sa-crumb">{cerigaTranslate('adminShell.operations')} / <Link to="/superadmin/manufacturers">{cerigaTranslate('nav.manufacturers')}</Link> / {profile.name}</p>
       <header className="sa-page-head">
-        <div>
-          <h1>{profile.name}</h1>
-          <p className="sa-page-sub">{[location, profile.onboardingComplete ? cerigaTranslate('adminFactories.tab_complete') : cerigaTranslate('adminFactories.tab_onboarding')].filter(Boolean).join(' · ')}</p>
+        <div className="fn-identity">
+          <span aria-hidden>{profile.name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase()}</span>
+          <div><div className="fn-chips"><h1>{profile.name}</h1><Setup factory={profile} info={info}/><Score rating={rating}/>{rating&&<Stars rating={rating}/>}</div>
+          <small>{[location,coverageLine,formatDate(profile.joinedAt),profile.email].filter(Boolean).join(' · ')}</small></div>
         </div>
         <div className="sa-page-actions">
-          <AdminRecordControls entity="manufacturer" id={id} onSaved={refresh} />
-          <button type="button" className="sa-btn sa-btn-primary" disabled={saving || !dirty} onClick={save}>{saving ? cerigaTranslate('common.saving') : cerigaTranslate('adminFactories.save')}</button>
+          <Link className="sa-btn sa-btn-outline" to={'/superadmin/messages?factory='+id}>{f('message')}</Link>
+          <button className="sa-btn sa-btn-outline" disabled={dirty||saving} onClick={()=>requestEdit(v=>({view:'edit',key:(v?.key??0)+1}))}>{f('editSetup')}</button>
+          <button className="sa-btn sa-btn-primary" disabled={dirty||saving} onClick={()=>setAssign(true)}><Plus size={14}/>{f('assign')}</button>
         </div>
       </header>
-      <div className="sa-tabs" role="tablist" aria-label={cerigaTranslate('adminFactories.profileSections')}>
-        {(['overview', 'capabilities', 'commercial'] as const).map(key => <button key={key} type="button" role="tab" className="sa-tab" aria-selected={tab === key} onClick={() => openTab(key)}>{cerigaTranslate('adminFactories.tab_' + key)}</button>)}
+      <Sheet open={assign} onOpenChange={setAssign}><SheetContent className="sa-portal am-drawer"><div className="fn-chooser">
+        <SheetTitle>{f('assign')} · {profile.name}</SheetTitle><SheetDescription>{f('eligibility')}</SheetDescription>
+        <input type="search" className="sa-input" aria-label={f('order')} placeholder={f('order')} value={query} onChange={e=>search(e.target.value)}/>
+        {candidates.map(o=><button key={o.id} className="fn-line" onClick={()=>{setAssign(false);pick(o.id);}}>{o.productName}<small>#{o.id.slice(0,8)}</small></button>)}
+        {!candidates.length&&<p>{f('empty')}</p>}
+      </div></SheetContent></Sheet>
+      {target&&<AssignFactory orderId={target} preferredFactory={id} onClose={()=>pick('')} onSaved={()=>{pick('');void refresh();reload();}}/>}
+      <div className="sa-tabs" role="group" aria-label={cerigaTranslate('adminFactories.profileSections')}>
+        {sections.map(key => <button key={key} type="button" className="sa-tab" aria-pressed={tab===key} onClick={()=>openTab(key)}>{f(key)}{key==='orders'?' '+orderStats.totalOrders:key==='team'&&info?' '+info.team:''}</button>)}
+      </div>
+      {notice}
+      {tab==='orders'&&<FactoryOrders orders={manufacturerOrders} info={info} rating={rating} now={data?.now??new Date().toISOString()}/>}
+      {tab==='commercial'&&rating&&<FactoryPrices factory={profile} orders={manufacturerOrders} rating={rating}/>}
+      {tab==='capabilities'&&rating&&info&&<FactoryMethods factory={profile} info={info} rating={rating}/>}
+      {tab==='payouts'&&data&&info&&<FactoryPayouts info={info} now={data.now}/>}
+      {data&&info&&rating&&['overview','rating','commercial'].includes(tab)&&<FactoryPanels factory={profile} data={data} info={info} rating={rating} tab={tab} open={openTab} reload={reload}/>}
+      {data&&!info&&['rating','commercial','payouts'].includes(tab)&&<p>{f('empty')}</p>}
+      {!data&&!notice&&['rating','commercial','payouts'].includes(tab)&&<p role="status">{cerigaTranslate('interface.text_c314775790110d12')}</p>}
+      <div className="fn-tools">
+        <AdminRecordControls entity="manufacturer" id={id} request={edit} onSaved={()=>{
+          updateHistory(v=>v+1);
+          if(!dirty){reload();return refresh();}
+        }}/>
+        {dirty&&<button className="sa-btn sa-btn-primary" disabled={saving} onClick={save}>{saving?cerigaTranslate('common.saving'):cerigaTranslate('adminFactories.save')}</button>}
       </div>
       {dirty && <p className="md-unsaved" role="status">{cerigaTranslate('adminFactories.unsaved')}</p>}
 
       {tab === 'overview' && <>
-        {profile.status === 'onboarding' && <FactoryOnboardingChecklist key={id} manufacturerId={id} />}
+        {!profile.onboardingComplete && <FactoryOnboardingChecklist key={id} manufacturerId={id} />}
         <div className="md-grid">
           <section className="sa-panel md-card">
             <h2>{cerigaTranslate('adminFactories.factoryVerification')}</h2>
             <p className="md-label">{cerigaTranslate('adminFactories.contactLocation')}</p>
             <p className="md-strong"><a href={'mailto:' + profile.email}>{profile.email}</a><button type="button" className="md-icon" onClick={copyEmail} aria-label={cerigaTranslate('interface.text_1449d5fb47172cac')}><Copy size={13} /></button>{location && <> · {location}</>}</p>
             <p className="md-muted">{cerigaTranslate('adminFactories.verificationSeparate')}</p>
-            <button type="button" className="sa-btn sa-btn-outline" aria-expanded={verifyOpen} onClick={() => setVerifyOpen(v => !v)}>{verifyOpen ? cerigaTranslate('adminFactories.hideVerification') : cerigaTranslate('adminFactories.viewVerification')}</button>
+            <button type="button" className="sa-btn sa-btn-outline" onClick={()=>openTab('documents')}>{cerigaTranslate('adminFactories.viewVerification')}</button>
           </section>
           <section className="sa-panel md-card">
             <h2>{cerigaTranslate('interface.text_4c9f2dba0e22839d')}</h2>
@@ -407,14 +459,17 @@ export function SuperAdminManufacturerDetail() {
             <Link className="sa-btn sa-btn-outline" to={'/superadmin/orders?view=everything&factory=' + encodeURIComponent(id)}>{cerigaTranslate('adminFactories.viewOrders')} <ArrowUpRight size={13} aria-hidden="true" /></Link>
           </section>
         </div>
-        {verifyOpen && <div id="factory-verification" className="md-verification"><FactoryVerificationPanel admin manufacturerId={id} /></div>}
+      </>}
+      {tab==='stock'&&<AdminStock factoryId={id}/>}
+      {tab==='documents'&&<div id="factory-verification" className="md-verification"><FactoryVerificationPanel admin manufacturerId={id}/></div>}
+      {tab==='overview'&&<>
         <section className="sa-panel md-card">
           <div className="md-card-head"><div><h2>{cerigaTranslate('interface.text_50899514a0528ca6')}</h2><p className="md-muted">{cerigaTranslate('adminFactories.pipelineSummary', { active: orderStats.activeOrders, completed: orderStats.completedOrders, total: orderStats.totalOrders })}</p></div></div>
           {recentOrders.length === 0 ? <p className="md-muted">{cerigaTranslate('interface.text_db57d62000605cb9')}</p> :
             <ul className="md-pipeline">{recentOrders.map(order => <li key={order.id}><Link to={`/superadmin/orders/${order.id}`}><strong>{order.productName}</strong><span>#{order.id.slice(0, 8)} · {cerigaTranslateLabel(STATUS_LABELS[order.status])}</span><span className="md-money">{order.manufacturerQuoteCents != null ? displayMoney(order.manufacturerQuoteCents, order.quoteTiers?.[0]?.currency) : cerigaTranslate('adminOrders.awaitQuote')}</span></Link></li>)}</ul>}
           <div className="md-card-foot">
             <span className="md-muted">{cerigaTranslate('interface.text_42317bd2545df0b4')}: <strong>{quotedValue === undefined ? cerigaTranslate('interface.text_ca184496974204a0') : formatAccountTotal(quotedValue)}</strong></span>
-            <Link className="sa-btn sa-btn-outline" to={'/superadmin/orders?q=' + encodeURIComponent(profile.name)}>{cerigaTranslate('adminFactories.openAssigned')}</Link>
+            <Link className="sa-btn sa-btn-outline" to={'/superadmin/orders?view=everything&factory=' + encodeURIComponent(id)}>{cerigaTranslate('adminFactories.openAssigned')}</Link>
           </div>
         </section>
       </>}
@@ -491,14 +546,18 @@ export function SuperAdminManufacturerDetail() {
           <div className="md-card-head"><div><h2>{cerigaTranslate('interface.text_30aca3928c340c4e')}</h2><p className="md-muted">{cerigaTranslate('interface.text_fdb63c43d583e849')}</p></div>
             <div className="md-actions"><button type="button" className="sa-link-button" onClick={() => setConfirm({ kind: 'pages', mode: 'all' })}>{cerigaTranslate('interface.text_06f08e7c2f8a8c00')}</button><button type="button" className="sa-link-button" onClick={() => setConfirm({ kind: 'pages', mode: 'none' })}>{cerigaTranslate('interface.text_29a390f9237e3c84')}</button></div></div>
           <ul className="md-access">{pages.map(page => <li key={page.id}><div><strong>{cerigaTranslateLabel(page.label)}</strong><span>{cerigaTranslateLabel(page.description)}</span></div><Switch checked={enabledSet.has(page.id)} aria-label={cerigaTranslateLabel(page.label)} onCheckedChange={v => togglePage(page.id, v)} /></li>)}</ul>
-          <AdminFactoryTeam key={id} factoryId={id} />
+
         </section>}
+      </>}
+      {tab==='team'&&<div className="fn-split"><AdminFactoryTeam key={id} factoryId={id} defaultOpen/><FactoryContact factory={profile}/></div>}
+      {tab==='notes'&&<FactoryActivity key={id} revision={revision} factory={profile} orders={manufacturerOrders} info={info} rating={rating} open={openTab}
+        record={()=>requestEdit(v=>({view:'support',key:(v?.key??0)+1}))}>
         <section className="sa-panel md-card">
           <h2>{cerigaTranslate('interface.text_3498e4d5ff8b2db7')}</h2>
           <textarea className="sa-input md-notes" value={notes} maxLength={4000} aria-label={cerigaTranslate('interface.text_3498e4d5ff8b2db7')} placeholder={cerigaTranslate('adminFactories.notesPlaceholder')} onChange={e => setNotes(e.target.value)} />
           <p className="md-muted">{cerigaTranslate('interface.text_fa271149e3b13eab')}</p>
         </section>
-      </>}
+      </FactoryActivity>}
 
       <ConfirmDialog
         open={confirm != null}

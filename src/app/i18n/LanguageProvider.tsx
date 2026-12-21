@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { getSupabase } from '../lib/supabaseClient';
 import { availableLanguage, browserLanguage, displayLanguage, languages, prepareLanguage, useCerigaTranslation, type Language, type TranslationKey } from './i18n';
 
+export const useLanguagePreference = () => useContext(LanguageContext);
 const storageKey = 'ceriga_language';
 const visitorLanguage = () => {
   try { return availableLanguage(localStorage.getItem(storageKey)) ?? browserLanguage(navigator.languages); }

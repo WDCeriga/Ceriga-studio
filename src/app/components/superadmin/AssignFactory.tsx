@@ -64,14 +64,14 @@ function isMissingFunction(error: unknown) {
 }
 
 /** Chooses the factory (or two to compare) that should quote an order. Opened on the Orders page with ?assign=<order id>. */
-export function AssignFactory({ orderId, onClose, onSaved }: { orderId: string; onClose: () => void; onSaved: () => void }) {
+export function AssignFactory({ orderId, onClose, onSaved, preferredFactory }: { preferredFactory?: string; orderId: string; onClose: () => void; onSaved: () => void }) {
   useCerigaTranslation();
   const { orders, manufacturers, loading, error, patchOrder, refresh } = useSuperadminData({ scope: 'assignment' });
   const selectedOrder = orders.find(order => order.id === orderId);
   const reroute = Boolean(selectedOrder?.manufacturerId);
   const activeManufacturers = manufacturers.filter(m => m.onboardingComplete && m.status !== 'paused');
 
-  const [manufacturerId, setManufacturerId] = useState('');
+  const [manufacturerId, setManufacturerId] = useState(preferredFactory ?? '');
   const [dueQuoteBy, setDueQuoteBy] = useState(addDaysIso(3));
   const [committing, setCommitting] = useState(false);
   const [assignmentError, setAssignmentError] = useState('');
@@ -119,7 +119,7 @@ export function AssignFactory({ orderId, onClose, onSaved }: { orderId: string; 
           setRanking({ key: rankKey, ...result });
           setManufacturerId(previous =>
             result.candidates.some(match => match.id === previous && match.eligible)
-              ? previous : result.candidates.find(match => match.rank === 1)?.id ?? '');
+              ? previous : preferredFactory ? '' : result.candidates.find(match => match.rank === 1)?.id ?? '');
         }
       } catch (cause) {
         if (cancelled) return;

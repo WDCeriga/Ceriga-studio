@@ -38,7 +38,8 @@ const base = {
 };
 const load = async react => {
   const m = { exports: {} }, path = 'src/app/pages/superadmin/SuperAdminMessages.tsx', imports = { ...base, react };
-  new Function('React', 'require', 'module', 'exports', (await transformWithEsbuild(await readFile(path, 'utf8'), path, { format: 'cjs', target: 'es2022' })).code)(React, n => n.endsWith('.css') ? {} : (n in imports ? imports[n] : (() => { throw Error('Unexpected import ' + n); })()), m, m.exports);
+  const runtime = await import('react/jsx-runtime');
+  new Function('React', 'require', 'module', 'exports', (await transformWithEsbuild(await readFile(path, 'utf8'), path, { format: 'cjs', target: 'es2022' })).code)(React, n => n === 'react/jsx-runtime' ? runtime : n.endsWith('.css') ? {} : (n in imports ? imports[n] : (() => { throw Error('Unexpected import ' + n); })()), m, m.exports);
   return m.exports;
 };
 

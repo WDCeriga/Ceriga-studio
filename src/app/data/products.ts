@@ -1,4 +1,6 @@
-import {tankThumbnail} from './tankTop';
+// Saved picture of tankThumbnail(): importing ./tankTop here put its ~9 MB of neckline artwork in every page's
+// startup download. Regenerate with scripts/build-tank-thumbnail.mjs.
+import tankThumbnail from '../../assets/products/tank-top-thumbnail.svg';
 import type { GarmentSvgGarmentType } from './garmentSvgCatalog';
 
 export interface Product {
@@ -25,7 +27,7 @@ export const DEFAULT_TECHPACK_SPEC_PRODUCT_ID = 'hd-001';
 export const products: Product[] = [
   {
     id:'tk-001',name:'Singlet / Tank Top',description:'Sleeveless tanks with coordinated fits, neckline and armhole finishes',
-    categories:['Tops','All'],garmentType:'tshirt',image:tankThumbnail(),moq:50,startingPrice:12.99,leadTime:'4-6 weeks',origin:'Made to order'
+    categories:['Tops','All'],garmentType:'tshirt',image:tankThumbnail,moq:50,startingPrice:12.99,leadTime:'4-6 weeks',origin:'Made to order'
   },
   {
     id: 'ts-001',

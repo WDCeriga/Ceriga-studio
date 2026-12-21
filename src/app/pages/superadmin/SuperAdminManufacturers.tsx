@@ -1,7 +1,7 @@
 import { activeLocale as cerigaLocale, translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
-import { ArrowUpRight, Check, Copy, Factory, MoreHorizontal, Plus, Search } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { RefreshCw, Check, Copy, Factory, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSuperadminData } from '../../hooks/useSuperadminData';
 import { DeleteRecordButton } from '../../components/DeleteRecordButton';
@@ -9,6 +9,8 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../compone
 import { createManufacturerInvite, getStoredInvites, deleteStoredInvite, type StoredInvite } from '../../data/manufacturerInvites';
 import type { ManufacturerListItem } from '../../lib/superadminDb';
 import './superadmin-manufacturers.css';
+import { median, rate, type Rating } from '../../lib/factoryRating';
+import { Card, Metrics, Meter, Score, Settings, Setup, Stars, f, number, usePerformance } from './FactoryPerformance';
 
 /** Superadmin Manufacturers (Figma "Superadmin · Refined" → Manufacturer-1 directory, Manufacturer-5 invite drawer). */
 const t = cerigaTranslate;
@@ -33,7 +35,7 @@ export function SuperAdminManufacturers() {
   const [search, setSearch] = useState('');
   const [garment, setGarment] = useState('all');
   const [status, setStatus] = useState('all');
-  const [sort, setSort] = useState('name');
+  const [sort, setSort] = useState('rating');
   const [page, setPage] = useState(1);
   const [inviting, setInviting] = useState(false);
 
@@ -46,65 +48,137 @@ export function SuperAdminManufacturers() {
       .sort((a, b) => sort === 'orders' ? b.assignedOrders - a.assignedOrders || a.name.localeCompare(b.name)
         : sort === 'capacity' ? b.capacityUnitsPerMonth - a.capacityUnitsPerMonth || a.name.localeCompare(b.name) : a.name.localeCompare(b.name));
   }, [manufacturerList, search, garment, status, sort, tab]);
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE)), current = Math.min(page, pages), visible = filtered.slice((current - 1) * PAGE, current * PAGE);
-  const filteredView = !!search.trim() || garment !== 'all' || status !== 'all' || tab !== 'all';
-  const clear = () => { setSearch(''); setGarment('all'); setStatus('all'); setTab('all'); setPage(1); };
-  const reset = <T,>(set: (value: T) => void) => (value: T) => { set(value); setPage(1); };
+  const [country,setCountry]=useState(''),[method,setMethod]=useState(''),[band,setBand]=useState(''),[free,setFree]=useState(false);
+  const [assisting,assist]=useState(false);
+  const [params,setParams]=useSearchParams();
+  const {data,notice,reload}=usePerformance();
+  const ratings=useMemo(()=>{
+    const map=new Map<string,Rating>();
+    if(data)for(const p of manufacturerList){
+      const info=data.factories[p.userId];
+      if(info)map.set(p.userId,rate(info,p.garmentTypes.length,data.weights,Date.parse(data.now)));
+    }
+    return map;
+  },[manufacturerList,data]);
+  const all=[...ratings.values()];
+  const methods=[...new Set(all.flatMap(r=>r.methods))].sort();
+  const countries=[...new Set(manufacturerList.map(p=>clean(p.country)).filter(Boolean))].sort();
+  // Match the database's assignment eligibility for legacy onboarded profiles.
+  const active=manufacturerList.filter(p=>inTab(p,'complete'));
+  const setup=manufacturerList.filter(p=>inTab(p,'onboarding'));
+  const scores=all.flatMap(r=>r.score==null?[]:[r.score]);
+  const rows=Object.values(data?.factories??{});
+  const capacity=active.flatMap(p=>{const v=data?.factories[p.userId]?.free;return v==null?[]:[v];});
+  const gaps=data?.gaps.filter(g=>!active.some(p=>Object.entries(data.factories[p.userId]?.capabilities??{}).some(([name,mode])=>mode==='in_house'&&name.toLowerCase()===g.name.toLowerCase())))??[];
+  const attention=manufacturerList.flatMap(p=>{
+    const r=ratings.get(p.userId),info=data?.factories[p.userId];
+    const reasons=[
+      r?.failures && r.failures+' '+f('qcFails'),r?.overdue && r.overdue+' '+f('overdue'),
+      info?.verification==='pending_review'&&f('pending'),info?.verification==='changes_required'&&f('changes'),
+      r?.score!=null && r.score<65 && f('low'),inTab(p,'onboarding')&&f('setup'),
+    ].filter(Boolean);
+    return reasons.length?[{p,reason:reasons.join(' · ')}]:[];
+  });
+  const result=filtered.filter(p=>{
+    const r=ratings.get(p.userId);
+    return (!country||country===p.country)&&(!method||r?.methods.includes(method))
+      &&(!free||(data?.factories[p.userId]?.free??0)>0)
+      &&(!band||(band==='new'?(!r||r.finished<3):r?.score!=null&&(band==='low'?r.score<65:r.score>=Number(band))));
+  });
+  if(sort==='rating')result.sort((a,b)=>(ratings.get(b.userId)?.score??-1)-(ratings.get(a.userId)?.score??-1));
+  const pages=Math.max(1,Math.ceil(result.length/PAGE)),current=Math.min(page,pages),visible=result.slice((current-1)*PAGE,current*PAGE);
+  const filteredView=!!(search.trim()||garment!=='all'||status!=='all'||tab!=='all'||country||method||band||free);
+  const clear=()=>{setSearch('');setGarment('all');setStatus('all');setTab('all');setCountry('');setMethod('');setBand('');setFree(false);setPage(1);};
+  const reset = <T,>(set:(value:T)=>void)=>(value:T)=>{set(value);setPage(1);};
   const coverage = garments.map(g => ({ garment: g, n: manufacturerList.filter(p => p.garmentTypes.includes(g)).length })).sort((a, b) => b.n - a.n || a.garment.localeCompare(b.garment));
-  const number = (value: number) => value.toLocaleString(cerigaLocale());
-
-  return <div className="sa-page admin-manufacturers" aria-busy={loading}>
+  const profile=(p:ManufacturerListItem)=>'/superadmin/manufacturers/'+p.userId;
+  const close=()=>setParams({},{replace:true});
+  if(params.get('ratings')==='edit'&&data&&!loading)return <Settings items={manufacturerList} data={data} close={close} saved={()=>{close();reload();toast.success(f('saved'));}}/>;
+  const select=(title:string,value:string,set:(v:string)=>void,items:string[],empty='')=><select className="sa-input sa-select" aria-label={title} value={value} onChange={e=>reset(set)(e.target.value)}>
+    <option value={empty}>{cerigaTranslateLabel(title)}</option>{items.map(k=><option key={k} value={k}>{cerigaTranslateLabel(k)}</option>)}</select>;
+  return <div className="sa-page admin-manufacturers fn-page" aria-busy={loading}>
     <p className="sa-crumb">{t('adminShell.operations')}<span aria-hidden="true"> / </span>{t('adminFactories.network')}</p>
-    <header className="sa-page-head">
-      <div><h1>{t('nav.manufacturers')}</h1></div>
+    <header className="sa-page-head"><h1>{t('nav.manufacturers')}</h1>
       <div className="sa-page-actions">
-        <Link className="sa-btn sa-btn-outline" to="/superadmin/manufacturers/submissions">{t('interface.text_b3d295665a9e9275')}</Link>
-        <button type="button" className="sa-btn sa-btn-primary" onClick={() => setInviting(true)}><Plus size={15} aria-hidden="true" />{t('interface.text_18e1b507b8749bd4')}</button>
+        <button className="sa-btn sa-btn-outline" disabled={!data||loading} onClick={()=>setParams({ratings:'edit'})}>{f('settings')}</button>
+        <button className="sa-btn sa-btn-outline" onClick={()=>setInviting(true)}><Plus size={14}/>{f('invite')}</button>
+        <button className="sa-btn sa-btn-primary" onClick={()=>assist(true)}><Factory size={14}/>{f('assist')}</button>
       </div>
     </header>
-    {error && <div role="alert" className="sa-alert"><span>{cerigaTranslateLabel(error)}</span><button type="button" className="sa-link-button" disabled={loading} onClick={() => void refresh()}>{t('common.retry')}</button></div>}
-
-    <div className="sa-tabs" role="group" aria-label={t('interface.text_8172b7fca7e84cf6')}>
-      {TABS.map(key => <button type="button" key={key} className="sa-tab" aria-pressed={tab === key} onClick={() => reset(setTab)(key)}>{t('adminFactories.tab_' + key)}</button>)}
+    {notice}
+    {error&&<div role="alert" className="sa-alert">{cerigaTranslateLabel(error)}<button className="sa-link-button" disabled={loading} onClick={()=>void refresh()}>{t('common.retry')}</button></div>}
+    {!loading&&!error&&<Metrics items={[
+      [f('activeFactories'),number(active.length),number(setup.length)+' '+f('setup')],
+      [f('average'),number(scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null),number(scores.length)+' '+f('rated')],
+      [f('productionOrders'),number(data?rows.reduce((n,r)=>n+r.active,0):null)],
+      [f('free'),number(capacity.length?capacity.reduce((s,n)=>s+n,0):null),f('reported')],
+      [f('median'),number(median(all.flatMap(r=>r.hours)),'h'),f('range')],
+      [f('attention'),number(data?attention.length:null),<a href="#factory-attention">{f('see')} →</a>],
+    ]}/>}
+    <div className="fn-filters">
+      {select(f('country'),country,setCountry,countries)}
+      {select(f('garment'),garment,setGarment,garments,'all')}
+      {select(f('method'),method,setMethod,methods)}
+      <select className="sa-input sa-select" aria-label={f('rating')} value={band} onChange={e=>reset(setBand)(e.target.value)}>
+        <option value="">{f('rating')}</option><option value="85">85+</option><option value="75">75+</option><option value="65">65+</option><option value="low">&lt; 65</option><option value="new">{f('new')}</option>
+      </select>
+      <select className="sa-input sa-select" aria-label={f('level')} value={tab} onChange={e=>reset(setTab)(e.target.value as Tab)}>
+        {TABS.map(k=><option key={k} value={k}>{k==='all'?f('level'):t('adminFactories.tab_'+k)}</option>)}
+      </select>
+      <button className="sa-btn sa-btn-outline" aria-pressed={free} onClick={()=>reset(setFree)(!free)}>{free&&<Check size={12}/>}{f('capacity')}</button>
+      {filteredView&&<button className="sa-link-button" onClick={clear}>{t('orders.clear')}</button>}
+      <label className="am-factory-search"><Search size={15}/><input type="search" maxLength={120} aria-label={f('find')} value={search} onChange={e=>reset(setSearch)(e.target.value)} placeholder={f('find')}/></label>
     </div>
-    <div className="sa-toolbar am-filters">
-      <label className="am-search"><Search size={16} aria-hidden="true" /><input type="search" maxLength={120} aria-label={t('interface.text_45e581d780d8902a')} value={search} onChange={e => reset(setSearch)(e.target.value)} placeholder={t('adminFactories.searchPlaceholder')} /></label>
-      <div className="sa-toolbar-end">
-        <select className="sa-input sa-input-outline sa-select" aria-label={t('interface.text_e2d4b15174dfffca')} value={garment} onChange={e => reset(setGarment)(e.target.value)}><option value="all">{t('interface.text_7b3e3b34534476b0')}</option>{garments.map(g => <option key={g} value={g}>{cerigaTranslateLabel(g)}</option>)}</select>
-        <select className="sa-input sa-input-outline sa-select" aria-label={t('adminFactories.accountStatus')} value={status} onChange={e => reset(setStatus)(e.target.value)}>
-          <option value="all">{t('adminFactories.allStatuses')}</option><option value="active">{t('adminFactories.status_active')}</option><option value="onboarding">{t('adminFactories.status_onboarding')}</option><option value="paused">{t('adminFactories.status_paused')}</option>
-        </select>
-        <select className="sa-input sa-input-outline sa-select" aria-label={t('interface.text_84858d0cc77e1b8f')} value={sort} onChange={e => reset(setSort)(e.target.value)}><option value="name">{t('interface.text_7ed96629073e8305')}</option><option value="orders">{t('interface.text_bcb0b4e6c4c5d53b')}</option><option value="capacity">{t('interface.text_645b80edbb5ee3d6')}</option></select>
-        <button type="button" className="sa-btn sa-btn-outline" disabled={loading} onClick={() => void refresh()}>{t('adminFactories.refresh')}</button>
-      </div>
-    </div>
-
+    <div className="fn-directory">
     <section className="am-directory" aria-label={t('interface.text_e70e867015403b42')}>
-      {loading ? <div role="status" className="am-empty">{t('interface.text_c314775790110d12')}</div>
-        : error ? <div className="am-empty">{t('interface.text_31034d57ea22bd7d')}</div>
-        : visible.length ? <div className="am-table-wrap"><table className="am-table">
-          <thead><tr>
-            <th scope="col">{t('adminFactories.factory')}</th><th scope="col">{t('adminFactories.garmentCoverage')}</th><th scope="col" className="am-number">{t('adminFactories.moq')}</th>
-            <th scope="col">{t('adminFactories.leadTime')}</th><th scope="col" className="am-number">{t('adminFactories.capacity')}</th><th scope="col" className="am-number">{t('adminFactories.assigned')}</th>
-            <th scope="col"><span className="sr-only">{t('interface.text_ff8059dc6752afdd')}</span></th>
-          </tr></thead>
-          <tbody className="am-factories">{visible.map(p => <tr key={p.userId}>
-            <td className="am-factory-main"><Link className="am-name" to={'/superadmin/manufacturers/' + p.userId}>{p.name}</Link><span className="am-sub">{factoryLocation(p) || t('adminFactories.locationMissing')}</span>{p.status === 'paused' && <span className="am-status am-paused">{t('adminFactories.status_paused')}</span>}</td>
-            <td data-label={t('adminFactories.garmentCoverage')} title={p.garmentTypes.map(cerigaTranslateLabel).join(', ')}>{garmentCoverage(p.garmentTypes)}</td>
-            <td data-label={t('adminFactories.moq')} className="am-number">{p.moq > 0 ? number(p.moq) : t('manufacturerOrders.notRecorded')}</td>
-            <td data-label={t('adminFactories.leadTime')}>{p.leadTimeDays > 0 ? t('interface.text_707dcea8eeedebe3', { value0: p.leadTimeDays }) : t('manufacturerOrders.notRecorded')}</td>
-            <td data-label={t('adminFactories.capacity')} className="am-number">{p.capacityUnitsPerMonth > 0 ? number(p.capacityUnitsPerMonth) : t('manufacturerOrders.notRecorded')}</td>
-            <td data-label={t('adminFactories.assigned')} className="am-number">{number(p.assignedOrders)}</td>
-            <td className="am-factory-actions"><Link className="sa-btn sa-btn-outline" to={'/superadmin/manufacturers/' + p.userId}>{t('interface.text_d4788f256f730423')}<ArrowUpRight size={14} aria-hidden="true" /></Link>
-              <details className="am-more"><summary aria-label={t('interface.text_ff8059dc6752afdd') + ' · ' + p.name}><MoreHorizontal size={17} aria-hidden="true" /></summary><div><DeleteRecordButton label={p.name} description={t('interface.text_2177f1ca7b3aaa3a')} onDelete={() => deleteAccount(p.userId)} /></div></details></td>
-          </tr>)}</tbody>
-        </table></div>
+      <header className="fn-list-head"><div><h2>{t('adminFactories.tab_all')}</h2><small>{f('hint')}</small></div>
+        <select className="sa-input sa-select" aria-label={t('adminFactories.accountStatus')} value={status} onChange={e=>reset(setStatus)(e.target.value)}>
+          <option value="all">{t('adminFactories.allStatuses')}</option>{['active','onboarding','paused'].map(k=><option key={k} value={k}>{t('adminFactories.status_'+k)}</option>)}
+        </select>
+        <select className="sa-input sa-select" aria-label={t('interface.text_84858d0cc77e1b8f')} value={sort} onChange={e=>reset(setSort)(e.target.value)}><option value="rating">{f('rating')}</option><option value="name">{t('interface.text_7ed96629073e8305')}</option><option value="orders">{t('interface.text_bcb0b4e6c4c5d53b')}</option><option value="capacity">{t('interface.text_645b80edbb5ee3d6')}</option></select>
+        <button className="sa-link-button" disabled={loading} aria-label={t('adminFactories.refresh')} onClick={()=>{void refresh();reload();}}><RefreshCw size={14}/></button>
+      </header>
+      {loading?<div role="status" className="am-empty">{t('interface.text_c314775790110d12')}</div>:error?<div className="am-empty">{t('interface.text_31034d57ea22bd7d')}</div>:visible.length?<div className="am-table-wrap"><table className="am-table">
+        <thead><tr>{[t('adminFactories.factory'),f('rating'),f('inside'),f('active'),f('freeShort'),f('onTime'),f('quote'),f('level'),''].map(k=><th key={k} scope="col">{k}</th>)}</tr></thead>
+        <tbody className="am-factories">{visible.map(p=>{
+          const info=data?.factories[p.userId], r=ratings.get(p.userId);
+          return <tr key={p.userId}>
+            <td className="am-factory-main"><Link className="am-name" to={profile(p)}>{p.name}</Link><small title={p.garmentTypes.join(', ')}>{factoryLocation(p)||t('adminFactories.locationMissing')} · {garmentCoverage(p.garmentTypes)}</small></td>
+            <td data-label={f('rating')}><Score rating={r}/>{r&&<Stars rating={r}/>}</td>
+            <td data-label={f('inside')}>{number(r?.inHouse,'%')}</td>
+            <td data-label={f('active')}>{number(info?.active)}</td>
+            <td data-label={f('freeShort')}><div className="fn-cap">{info?.free!=null&&p.capacityUnitsPerMonth>0&&<Meter value={100*info.free/p.capacityUnitsPerMonth}/>}{number(info?.free)}</div></td>
+            <td data-label={f('onTime')}>{number(r?.onTime,'%')}</td>
+            <td data-label={f('quote')}>{number(r?.median,'h')}</td>
+            <td data-label={f('level')}><Setup factory={p} info={info}/></td>
+            <td className="am-factory-actions"><details className="am-more"><summary aria-label={t('interface.text_ff8059dc6752afdd')+' · '+p.name}><MoreHorizontal size={16}/></summary><div>
+              <small>{t('adminFactories.moq')} · {number(p.moq||null)}</small><small>{t('adminFactories.leadTime')} · {p.leadTimeDays?t('interface.text_707dcea8eeedebe3',{value0:p.leadTimeDays}):'—'}</small>
+              <small>{t('adminFactories.capacity')} · {number(p.capacityUnitsPerMonth||null)}</small><small>{t('adminFactories.assigned')} · {number(p.assignedOrders)}</small>
+              <DeleteRecordButton label={p.name} description={t('interface.text_2177f1ca7b3aaa3a')} onDelete={()=>deleteAccount(p.userId)}/></div></details></td>
+          </tr>;
+        })}</tbody>
+      </table></div>
         : <div className="am-empty"><Factory size={24} aria-hidden="true" /><h3>{manufacturerList.length ? t('interface.text_f61545190e3a394a') : t('interface.text_e885df7638b4cfae')}</h3><p>{manufacturerList.length ? t('manufacturerOrders.clearHelp') : t('interface.text_db58afb7fb545d0b')}</p>{filteredView && manufacturerList.length > 0 && <button type="button" className="sa-btn sa-btn-outline" onClick={clear}>{t('orders.clear')}</button>}</div>}
-      {!loading && !error && filtered.length > 0 && <nav className="am-pagination" aria-label={t('interface.text_19b95a7cbd3c7507')}>
-        <span>{t('adminFactories.range', { from: (current - 1) * PAGE + 1, to: Math.min(current * PAGE, filtered.length), count: filtered.length })}</span>
+      {!loading && !error && result.length > 0 && <nav className="am-pagination" aria-label={t('interface.text_19b95a7cbd3c7507')}>
+        <span>{t('adminFactories.range', { from: (current - 1) * PAGE + 1, to: Math.min(current * PAGE, result.length), count: result.length })}</span>
         <div><button type="button" className="sa-btn sa-btn-outline" disabled={current <= 1} onClick={() => setPage(current - 1)}>{t('adminFactories.previous')}</button><button type="button" className="sa-btn sa-btn-outline" disabled={current >= pages} onClick={() => setPage(current + 1)}>{t('adminFactories.next')}</button></div>
       </nav>}
+      <p className="fn-foot">{f('ratingHelp')}</p>
     </section>
+    <aside className="fn-stack" id="factory-attention">
+      <Card title={f('attention')} action={<span className="fn-tag" data-tone="red">{attention.length}</span>}>
+        {attention.map(({p,reason})=><Link className="fn-item" key={p.userId} to={profile(p)+(data?.factories[p.userId]?.verification==='pending_review'?'?tab=documents':'')}><b>{p.name}</b><small>{reason}</small></Link>)}
+        {!attention.length&&<small>{data?f('empty'):'—'}</small>}
+        <Link className="sa-panel-link" to="/superadmin/manufacturers/submissions">{t('interface.text_b3d295665a9e9275')}</Link>
+      </Card>
+      <Card title={f('gaps')}><small>{f('gapHelp')}</small>{gaps.length?gaps.map(g=><div className="fn-item" key={g.name}><b>{g.name}</b><small>{number(g.count)} · {f('orders')}</small></div>):<p>{data?f('empty'):'—'}</p>}</Card>
+      <Card title={f('assisted')}>{setup.map(p=><Link key={p.userId} className="fn-item" to={profile(p)+'?tab=capabilities'}><b>{p.name}</b><small>{f('setup')}</small></Link>)}{!setup.length&&<small>{f('empty')}</small>}</Card>
+    </aside></div>
+    <Sheet open={assisting} onOpenChange={assist}><SheetContent className="sa-portal am-drawer"><div className="fn-chooser">
+      <SheetTitle>{f('assist')}</SheetTitle><SheetDescription>{f('choose')}</SheetDescription>
+      {manufacturerList.map(p=><Link key={p.userId} className="fn-line" to={profile(p)+'?tab=capabilities'}>{p.name}<Setup factory={p} info={data?.factories[p.userId]}/></Link>)}
+      <button className="sa-btn sa-btn-primary" onClick={()=>{assist(false);setInviting(true);}}>{f('invite')}</button>
+    </div></SheetContent></Sheet>
 
     {!loading && !error && manufacturerList.length > 0 && <details className="am-network-details"><summary>{t('interface.text_ce58db7e8e690561')}</summary><p>{t('interface.text_62de30d3b45ce0fc')}</p><div className="am-network-grid">
       <section><h3>{t('interface.text_5b30ad9cadb30ca9')}</h3>{coverage.map(r => <div key={r.garment}><span>{cerigaTranslateLabel(r.garment)}</span><strong>{r.n} {t('interface.text_e0e1e0673f424c9f')}</strong></div>)}</section>

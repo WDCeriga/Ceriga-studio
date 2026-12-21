@@ -282,7 +282,7 @@ export function calculateProfileCompleteness(profile: CompleteManufacturerProfil
       completed: Boolean(profile.portfolio && profile.portfolio.length > 0),
       score: Boolean(profile.portfolio && profile.portfolio.length > 0) ? 10 : 0,
       hint: 'Showcase previously produced garments with fabric and GSM details',
-      link: '/manufacturer/portfolio',
+      link: '/manufacturer/onboarding?step=work',
     },
     {
       id: 'verification',
@@ -291,7 +291,7 @@ export function calculateProfileCompleteness(profile: CompleteManufacturerProfil
       completed: profile.verification?.status === 'verified',
       score: profile.verification?.status === 'verified' ? 5 : profile.verification?.status === 'pending_review' ? 3 : 0,
       hint: 'Official company registration, address verification and certifications',
-      link: '/manufacturer/verification',
+      link: '/manufacturer/onboarding?step=proof',
     },
   ];
 

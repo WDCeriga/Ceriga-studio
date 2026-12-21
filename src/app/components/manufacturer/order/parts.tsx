@@ -1,3 +1,4 @@
+import type { SpecificationUnits } from '../../../lib/specificationUnits';
 import { useState, type ReactNode } from 'react';
 import { ORDER_SIZE_KEYS } from '../../../data/builderSteps';
 import type { requestedRuns } from '../../../lib/orderPage';
@@ -32,12 +33,12 @@ export function QuantitiesCard({ runs, chosen, text, missing }: { runs: ReturnTy
 
 const SECTIONS = ['materials', 'measurements', 'artwork'] as const;
 /** The tech pack, one part at a time. `notice` replaces it while it loads or when it cannot. */
-export function SpecificationCard({ specs, text, notice }: { specs: Record<string, unknown>; text?: string; notice?: ReactNode }) {
+export function SpecificationCard({ specs, text, notice, units }: { units?: SpecificationUnits; specs: Record<string, unknown>; text?: string; notice?: ReactNode }) {
   const o = useOrderText();
   const { t } = useCerigaTranslation();
   const [section, setSection] = useState<typeof SECTIONS[number]>('materials');
   return <Card title={t('manufacturerOrderDetails.specifications')} text={text}
     side={<div className="op-segment" role="group" aria-label={t('manufacturerOrderDetails.specifications')}>{SECTIONS.map(item => <button key={item} type="button" aria-pressed={item === section} onClick={() => setSection(item)}>{o('spec_' + item)}</button>)}</div>}>
-    {notice ?? <SpecificationDetails specs={specs} section={section} />}
+    {notice ?? <SpecificationDetails specs={specs} units={units} section={section} />}
   </Card>;
 }

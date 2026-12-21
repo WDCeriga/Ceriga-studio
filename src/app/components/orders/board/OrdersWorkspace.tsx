@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { Bell, CalendarDays, Check, ChevronDown, LayoutGrid, List, ListFilter, Lock, MoreHorizontal, RefreshCw, Rows3, Search, Send, Star, Truck } from 'lucide-react';
+import { Bell, Check, ChevronDown, LayoutGrid, List, ListFilter, Lock, MoreHorizontal, RefreshCw, Rows3, Search, Send, Star, Truck } from 'lucide-react';
 import { ConfirmDialog } from '../../ConfirmDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../ui/dropdown-menu';
 import { translateInterfaceLabel } from '../../../i18n/i18n';
@@ -208,7 +208,6 @@ export function OrdersWorkspace({ role, board, permissions = [], crumb, actions,
       {tabButton('my', 'my', Star, b('view_my'), count('my'))}
       {tabButton('needs', 'needs', Bell, b('view_needs'), needs.length)}
       {tabButton('all', 'everything', Rows3, b('allOrders'), count('everything'))}
-      {role === 'factory' && permissions.includes('calendar') && <Link to="/manufacturer/capacity"><CalendarDays aria-hidden />{b('calendar')}</Link>}
     </nav>
       {tab === 'my' ? <div className="ob-person">{person && <span><i aria-hidden>{person.name.trim().slice(0, 2).toUpperCase()}</i>{joined(person.name, person.detail)}</span>}{modeSwitch('list', 'gallery')}</div>
         : <div className="ob-saved"><span>{b('savedViews')}</span>{savedChips.map(chip => <button type="button" key={chip.key} aria-pressed={chip.active} onClick={() => go(chip.active ? { view: 'everything' } : chip.to)}>{b('saved_' + chip.key)}<b>{chip.count}</b></button>)}</div>}

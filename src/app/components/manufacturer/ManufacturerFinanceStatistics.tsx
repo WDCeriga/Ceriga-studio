@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useFactoryAccess } from '../../contexts/FactoryAccessContext';
 import { getSupabase } from '../../lib/supabaseClient';
 import { activeLocale, translateInterface as t, useCerigaTranslation, type TranslationKey } from '../../i18n/i18n';
+import { MaterialCost } from '../materials/MaterialCost';
 import { parseFactoryFinance, parseFactoryCost, formatFinanceMoney, type FactoryFinanceReport, type FinanceOrder } from '../../lib/factoryFinance';
 const text = (key: string, values?: Record<string, unknown>) => t('factoryFinance.' + key as TranslationKey, values);
 export function ManufacturerFinanceStatistics({
@@ -200,7 +201,7 @@ export function ManufacturerFinanceStatistics({
           void save();
         }} aria-label={text('costEditor')}><header><h3>{text('costFor', {
                 order: editing.id.slice(0, 8)
-              })}</h3><span>{editing.currency}</span></header><div className="fs-cost-fields"><label>{text('productionCost')}<input autoFocus inputMode="decimal" maxLength={16} autoComplete="off" value={production} onChange={e => setProduction(e.target.value)} disabled={saving} required /></label><label>{text('fees')}<input inputMode="decimal" maxLength={16} autoComplete="off" value={fees} onChange={e => setFees(e.target.value)} disabled={saving} required /></label></div><label className="fs-cost-complete"><input type="checkbox" checked={complete} onChange={e => setComplete(e.target.checked)} disabled={saving} />{text('complete')}</label><p className="fs-note">{text('costNote')}</p>{saveError && <p role="alert" className="fs-cost-error">{text(saveError)}</p>}<footer><button type="submit" disabled={saving}>{saving ? text('saving') : text('save')}</button><button type="button" onClick={() => setEditing(null)} disabled={saving}>{text('cancel')}</button></footer></form>}
+              })}</h3><span>{editing.currency}</span></header><div className="fs-cost-fields"><label>{text('productionCost')}<input autoFocus inputMode="decimal" maxLength={16} autoComplete="off" value={production} onChange={e => setProduction(e.target.value)} disabled={saving} required /></label><label>{text('fees')}<input inputMode="decimal" maxLength={16} autoComplete="off" value={fees} onChange={e => setFees(e.target.value)} disabled={saving} required /></label></div><label className="fs-cost-complete"><input type="checkbox" checked={complete} onChange={e => setComplete(e.target.checked)} disabled={saving} />{text('complete')}</label><p className="fs-note">{text('costNote')}</p><MaterialCost orderId={editing.id} onUse={setProduction} />{saveError && <p role="alert" className="fs-cost-error">{text(saveError)}</p>}<footer><button type="submit" disabled={saving}>{saving ? text('saving') : text('save')}</button><button type="button" onClick={() => setEditing(null)} disabled={saving}>{text('cancel')}</button></footer></form>}
  </section>{data.excludedOrders > 0 && <p className="fs-note">{text('excluded', {
           count: data.excludedOrders
         })}</p>}<details className="fs-finance-definitions"><summary>{t('interface.text_709dd1a3060d6a45')}</summary><p className="fs-note">{text('profitNote')}</p></details>

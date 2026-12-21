@@ -56,8 +56,7 @@ function CaughtUp({ workspace }: { workspace: Workspace }) {
   return <div className="ob-caught"><section className="ob-card">
     <Empty done title={b(admin ? 'caughtAdmin' : 'caughtFactory')} text={admin ? b('caughtAdminText', { factories: held('factory'), brands: held('brand') }) : b('caughtFactoryText', { ceriga: held('ceriga'), clients: held('brand') })}>
       <button type="button" className="ob-button ob-dark" onClick={() => go({ view: 'everything' })}>{b('viewAll')}</button>
-      {admin ? <button type="button" className="ob-button" onClick={() => go({ view: 'everything', saved: 'dueWeek' })}>{b('seeDueWeek')}</button>
-        : workspace.permissions.includes('calendar') && <Link className="ob-button" to="/manufacturer/capacity">{b('updateCapacity')}</Link>}
+      {admin && <button type="button" className="ob-button" onClick={() => go({ view: 'everything', saved: 'dueWeek' })}>{b('seeDueWeek')}</button>}
     </Empty></section>
     {next.length > 0 && <section className="ob-card ob-next"><h2>{b('comingNext')}</h2><ul>{next.map(order => <li key={order.id}>
       <div className="ob-order"><GarmentArt order={order} /><span><Link to={order.href} onClick={() => workspace.visit(order.id)}>{order.title}</Link><small>{joined(b('where_' + whereKey(order)), admin ? order.brand : order.client)}</small></span></div>

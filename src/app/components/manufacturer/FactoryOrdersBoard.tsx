@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { CheckCircle2, Circle, Gauge } from 'lucide-react';
+import { CheckCircle2, Circle } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFactoryAccess } from '../../contexts/FactoryAccessContext';
 import { translateInterfaceLabel } from '../../i18n/i18n';
@@ -30,9 +30,7 @@ export function FactoryOrdersBoard() {
     return () => { current = false; };
   }, [ids, factoryId]);
 
-  const capacity = permissions.includes('calendar');
   return <OrdersWorkspace key={factoryId} role="factory" board={board} permissions={permissions} crumb={b('crumbFactory')}
-    actions={capacity && <Link className="ob-button" to="/manufacturer/capacity"><Gauge aria-hidden />{b('updateCapacity')}</Link>}
     person={user ? { name: user.name || user.email, detail: translateInterfaceLabel(teamRoleNames[access?.role ?? ''] ?? b('teamMember')) } : undefined}
     productionBanner={permissions.includes('production') ? orders => <WeeklyCheckIn orders={orders} onSaved={() => void board.refresh()} /> : undefined}
     picture={order => { const document = mockups.get(order.id); return document && factoryId ? <GarmentThumbnail orderId={order.id} factoryId={factoryId} documentId={document} /> : null; }}
@@ -45,6 +43,6 @@ function SetupState({ setup, permissions }: { setup: { onboarded: boolean; statu
   const steps: [string, boolean][] = setup ? [['setupProfile', setup.onboarded], ['setupCapacity', setup.capacity], ['setupVerified', setup.status === 'active']] : [];
   return <div className="ob-empty ob-setup"><h2>{b('emptyAll')}</h2><p>{b('emptyFactoryText')}</p>
     {steps.length > 0 && <ol>{steps.map(([key, done]) => <li key={key} data-done={done ? '' : undefined}>{done ? <CheckCircle2 aria-hidden /> : <Circle aria-hidden />}{b(key)}<small>{b(done ? 'setupDone' : 'setupTodo')}</small></li>)}</ol>}
-    <div className="ob-empty-actions">{permissions.includes('verification') && <Link className="ob-button ob-dark" to="/manufacturer/settings/profile?view=certifications">{b('uploadCertificates')}</Link>}
-      {permissions.includes('calendar') && <Link className="ob-button" to="/manufacturer/capacity">{b('setCapacity')}</Link>}</div></div>;
+    <div className="ob-empty-actions">{permissions.includes('settings') && permissions.includes('verification') && <Link className="ob-button ob-dark" to="/manufacturer/onboarding?step=proof">{b('uploadCertificates')}</Link>}
+      {permissions.includes('settings') && <Link className="ob-button" to="/manufacturer/onboarding?step=capacity">{b('setCapacity')}</Link>}</div></div>;
 }

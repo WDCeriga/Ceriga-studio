@@ -18,8 +18,12 @@ import {
   fetchBrandNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  sameNotifications,
   type AppNotification,
 } from "../data/notifications";
+
+/** How often notifications refresh while the tab is visible (they also refresh when the tab regains focus). */
+const NOTIFICATIONS_REFRESH_MS = 60_000;
 
 type NotificationsContextValue = {
   items: AppNotification[];
@@ -45,7 +49,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     }
     try {
       const account=user?.id;const next=await fetchBrandNotifications();
-      if(currentAccount.current===account)setItems(next);
+      // Keep the same list when nothing changed, so the bell and every page using it do not redraw.
+      if(currentAccount.current===account)setItems(prev=>sameNotifications(prev,next)?prev:next);
     } catch {
       if(currentAccount.current===user?.id)setItems([]);
     }
@@ -53,7 +58,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setItems([]);void refresh();
-    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},10000);
+    // Every minute while the tab is visible, and straight away when the user comes back to the tab.
+    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},NOTIFICATIONS_REFRESH_MS);
     window.addEventListener('focus',refresh);
     return()=>{window.clearInterval(timer);window.removeEventListener('focus',refresh);};
   }, [refresh]);

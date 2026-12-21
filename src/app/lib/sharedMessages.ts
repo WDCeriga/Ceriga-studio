@@ -5,9 +5,17 @@ import type { ChatAttachment } from '../data/superadminMock';
 export type MessageContact = { id: string; name: string; role: string };
 export type SharedThread = { id: string; participant_user_id: string; recipient_user_id: string | null; subject: string; last_message: string; last_message_at: string };
 export type SharedMessage = { id: string; sender: string; sender_user_id: string | null; body: string; created_at: string; attachments: ChatAttachment[]; order_id?: string | null; order_phase?: 'quotation' | 'production' | null; edited_at?: string | null; deleted_at?: string | null };
-export async function messageContacts(): Promise<MessageContact[]> {
+export async function messageContacts(factoryId?:string|null): Promise<MessageContact[]> {
   const { data, error } = await getSupabase().rpc('chat_contacts');
   if (error) throw error;
+  // Only enrich an existing authorised contact. Factory names can differ from account names.
+  if (factoryId && data?.some((contact:MessageContact) => contact.id===factoryId)) {
+    const result=await getSupabase().from('manufacturer_profiles').select('factory_name').eq('user_id',factoryId).maybeSingle();
+    if(result.error) throw result.error;
+    const name=result.data?.factory_name;
+    if(name) return data.map((contact:MessageContact)=>contact.id===factoryId && name!==contact.name
+      ? {...contact,name:name+' · '+contact.name} : contact);
+  }
   return data || [];
 }
 export async function sharedThreads(): Promise<SharedThread[]> {

@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { ImageOff } from 'lucide-react';
 import type { UserOrder } from '../../../data/userOrders';
 import { useCerigaTranslation } from '../../../i18n/i18n';
-import type { useFactoryHistory, OrderHistory } from '../../../lib/factoryOrderHistory';
+import type { SpecificationUnits } from '../../../lib/specificationUnits';
+import { useFactoryHistory, type OrderHistory } from '../../../lib/factoryOrderHistory';
 import type { BoardOrder } from '../../../lib/ordersBoard';
 import { requestedRuns } from '../../../lib/orderPage';
 import { dueText, joined, useBoardText } from '../../orders/board/parts';
@@ -21,6 +22,7 @@ export function OrderOverview({ order, full, factoryId, specs, recorded, history
 }) {
   const o = useOrderText(), b = useBoardText();
   const { t } = useCerigaTranslation();
+  const units = useFactoryHistory<{data:SpecificationUnits}>('factory_settings_hub',{p_section:'units',p_factory:factoryId},factoryId);
   const runs = requestedRuns(full);
   const view = (side: 'front' | 'back') => files.data?.find(asset => asset.role === 'mockup' && ['image/png', 'image/jpeg', 'image/webp'].includes(asset.type) && (asset.view === side || (side === 'front' && !asset.view)));
   const failed = (text: string, retry: () => void) => <div className="ob-error" role="alert"><p>{text}</p><button type="button" className="ob-button" onClick={retry}>{b('retry')}</button></div>;
@@ -40,7 +42,8 @@ export function OrderOverview({ order, full, factoryId, specs, recorded, history
     </Card>
 
     <QuantitiesCard runs={runs} chosen={full.selectedPriceOptionId} text={runs.length > 1 && !order.released ? o('quantitiesText') : undefined} missing={full.quoteRequest?.quantity} />
-    <SpecificationCard specs={specs} text={history.data ? t('manufacturerOrderDetails.version', { version: history.data.version }) : undefined}
+    {units.error && failed(t('settingsHub.unitError'),units.refresh)}
+    <SpecificationCard specs={specs} units={units.data?.data} text={history.data ? t('manufacturerOrderDetails.version', { version: history.data.version }) : undefined}
       notice={recorded && !history.data ? history.error ? failed(t('manufacturerOrderDetails.historyUnavailable'), history.refresh) : <p role="status" className="ob-muted">{t('common.loading')}</p> : undefined} />
     {history.data && <div className="op-history"><FactoryOrderHistoryPanel orderId={full.id} factoryId={factoryId} history={history.data} view="history" /></div>}
   </div><aside>

@@ -424,6 +424,8 @@ async function performadminPatchProfile(
 }
 
 export type ManufacturerListItem = {
+  setup?: Partial<import('../data/manufacturerOnboardingTypes').CompleteManufacturerProfile> & { sizeRange?:string };
+  pricing?: import('../data/manufacturerOnboardingTypes').PricingStructure;
   userId: string;
   entityId: string;
   name: string;
@@ -490,6 +492,8 @@ async function loadfetchManufacturerList(): Promise<ManufacturerListItem[]> {
       manufacturer_profiles:
         | {
             factory_name: string;
+            profile_details?: ManufacturerListItem['setup'];
+            pricing?: ManufacturerListItem['pricing'];
             contact_email: string | null;
             address_line: string | null;
             city: string | null;
@@ -519,6 +523,8 @@ async function loadfetchManufacturerList(): Promise<ManufacturerListItem[]> {
         userId: row.id,
         entityId: row.id,
         name: mp?.factory_name ?? row.email,
+        setup: mp?.profile_details,
+        pricing: mp?.pricing,
         email: mp?.contact_email || row.email,
         location: mp?.city || mp?.address_line || '—',
         country: mp?.country || '—',
@@ -564,27 +570,31 @@ export async function adminPatchManufacturerProfile(
   if (patch.certifications !== undefined) payload.certifications = patch.certifications;
   if (patch.factoryName !== undefined) payload.factory_name = patch.factoryName;
 
-  const { data: existing } = await supabase
+  const { data: existing, error: lookupError } = await supabase
     .from('manufacturer_profiles')
     .select('user_id')
     .eq('user_id', userId)
     .maybeSingle();
+  if (lookupError) throw lookupError;
 
   if (!existing) {
     const { error } = await supabase.from('manufacturer_profiles').insert({
       user_id: userId,
       factory_name: patch.factoryName ?? 'Factory',
       ...payload,
-    });
+    }).select('user_id').single();
     if (error) throw error;
+    invalidateSuperadminReads();
     return;
   }
 
   const { error } = await supabase
     .from('manufacturer_profiles')
     .update(payload)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .select('user_id').single();
   if (error) throw error;
+  invalidateSuperadminReads();
 }
 
 export async function getPlatformSetting<T>(key: string): Promise<T | null> {

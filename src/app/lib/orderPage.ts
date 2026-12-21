@@ -4,12 +4,13 @@ import { ORDER_SIZE_KEYS } from '../data/builderSteps';
 import { designSummary } from './designSummary';
 import type { BoardFact, BoardOrder, Stage } from './ordersBoard';
 
-export type OrderTab = 'overview' | 'quote' | 'production' | 'qc' | 'shipping' | 'messages' | 'files';
+export type OrderTab = 'overview' | 'quote' | 'production' | 'materials' | 'qc' | 'shipping' | 'messages' | 'files';
 export const orderTabHref = (id: string, tab?: OrderTab) => '/manufacturer/orders/' + id + (tab ? '?tab=' + tab : '');
 
 /** A quotation request shared with several factories has no production, checks or delivery for this factory yet. */
-export function orderTabs(order: Pick<BoardOrder, 'comparison'>, permissions: string[]): OrderTab[] {
-  return (['overview', 'quote', ...(order.comparison ? [] : ['production', 'qc', 'shipping']), 'messages', 'files'] as OrderTab[])
+/** Materials only appears when the factory tracks stock (Settings → Materials & stock). */
+export function orderTabs(order: Pick<BoardOrder, 'comparison'>, permissions: string[], extra: { materials?: boolean } = {}): OrderTab[] {
+  return (['overview', 'quote', ...(order.comparison ? [] : ['production']), ...(extra.materials ? ['materials'] : []), ...(order.comparison ? [] : ['qc', 'shipping']), 'messages', 'files'] as OrderTab[])
     .filter(tab => (tab !== 'quote' || permissions.includes('quote')) && (tab !== 'messages' || permissions.includes('messages')));
 }
 const STAGE_TAB: Partial<Record<Stage, OrderTab>> = { quote: 'quote', sample: 'production', bulk: 'production', qc: 'qc', shipping: 'shipping', delivered: 'shipping' };
