@@ -1,5 +1,5 @@
 import {designStructuralPrint} from './designUpload';
-import {designSourceViews,cropDesignSource,fillPartColours,sourcePartColours,type DesignSourceView} from '../../../lib/designSource';
+import { garmentOnly, designSourceViews,cropDesignSource,fillPartColours,sourcePartColours,type DesignSourceView} from '../../../lib/designSource';
 import {getProject} from '../../../lib/projectsDb';
 import {getLocalProject} from '../../../lib/localProjects';
 import type {DesignSpecImage} from '../../../lib/designSpec';
@@ -166,12 +166,12 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     // Either way the side counts as processed, so its colour is handed to the Builder on accept.
     if (file.name === SKETCH_FILE_NAME) { printViews.current.add(side); setFabricColour(previous => ({ ...previous, [side]: colourFromWords(notesRef.current) ?? '#34363B' })); return; }
     // Prints left behind still tell us the fabric colour, so the Colour row never waits forever.
-    if (!bringRef.current.prints) { printViews.current.add(side); const generation = ++printGeneration.current[side]; void extractPrints(file, { preserveSmallDetails: true, onFabric: hex => { if (printGeneration.current[side] === generation) setFabricColour(previous => ({ ...previous, [side]: hex })); } }).catch(() => undefined); return; }
+    if (!bringRef.current.prints) { printViews.current.add(side); const generation = ++printGeneration.current[side]; void garmentOnly(file).then(image => extractPrints(image, { preserveSmallDetails: true, onFabric: hex => { if (printGeneration.current[side] === generation) setFabricColour(previous => ({ ...previous, [side]: hex })); } })).catch(() => undefined); return; }
     printViews.current.add(side);const generation=++printGeneration.current[side];printJobs.current++;setPrintError('');
     setPrints(previous => previous.filter(print => print.view !== side));
     setFindingPrints(count => count + 1);
     // Preserve the actual uploaded artwork pixels; automatic palette rebuilding damages worn prints.
-    const task=extractPrints(file, { preserveSmallDetails:true,onFabric: hex => {if(printGeneration.current[side]===generation)setFabricColour(previous => ({ ...previous, [side]: hex }))} }).then(found => found.map(print=>({...print,id:`${side}-${print.id}`,view:side,keep:true})))
+    const task=garmentOnly(file).then(image => extractPrints(image, { preserveSmallDetails:true,onFabric: hex => {if(printGeneration.current[side]===generation)setFabricColour(previous => ({ ...previous, [side]: hex }))} })).then(found => found.map(print=>({...print,id:`${side}-${print.id}`,view:side,keep:true})))
       .then(ready => {if(printGeneration.current[side]===generation)setPrints(previous => [...previous.filter(print => print.view !== side), ...ready]);return ready})
       .catch(() => {if(printGeneration.current[side]===generation)setPrintError('Print extraction did not finish. You can upload the original artwork in Artwork & prints.');return []}).finally(() => {printJobs.current--;setFindingPrints(count => Math.max(0,count - 1))});printTasks.current[side]=task;
   };
@@ -408,7 +408,7 @@ export function GarmentImportPanel() {
           {flow.pending.back && <button type="button" className="gi-remove" aria-label="Remove back image" onClick={flow.removeBack}><X size={14} aria-hidden="true"/></button>}</li>}
       </ul>
       <div className="gi-field"><span>Image is a</span>
-        <div className="gi-segment" role="radiogroup" aria-label="Image type">{([['auto', 'Auto'], ['photo', 'Photo'], ['trace-only', 'Drawing']] as const).map(([id, label]) =>
+        <div className="gi-segment" role="radiogroup" aria-label="Image type">{([['auto', 'Auto'], ['photo', 'Photo or sketch'], ['trace-only', 'Flat']] as const).map(([id, label]) =>
           <button key={id} type="button" role="radio" aria-checked={flow.imageType === id} onClick={() => flow.setImageType(id)}>{label}</button>)}</div>
       </div>
       <label className="gi-notes"><span>Describe it<small>{flow.notes.length >= DESCRIBE_MAX ? `Full: ${DESCRIBE_MAX} characters` : 'Optional'}</small></span>

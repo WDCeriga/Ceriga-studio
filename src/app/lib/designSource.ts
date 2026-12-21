@@ -26,6 +26,28 @@ export function fillPartColours(garment:ImportedGarment,view:'front'|'back'):Imp
   const main=[...count].sort((a,b)=>b[1]-a[1])[0]?.[0];if(!main)return garment;
   return{...garment,parts:garment.parts.map(part=>part.view===view&&part.colorable&&!part.sourceColor&&/^#f{3,6}$/i.test(part.color)&&!/construction.?ink|stitch/i.test(part.id)&&!['zip','button','rivet','label','decoration'].includes(part.semanticType)?{...part,color:main}:part)};
 }
+/**
+ * The picture with swatches, brush tests and notes beside the garment painted out, so they are not read as prints.
+ * Unchanged when the background is not plain, nothing sits apart, or no one shape is clearly the garment.
+ */
+export async function garmentOnly(file:File):Promise<File>{
+  try{
+    const image=await sourceImage(file),scale=Math.min(1,600/Math.max(image.width,image.height)),w=Math.max(8,Math.round(image.width*scale)),h=Math.max(8,Math.round(image.height*scale));
+    const small=document.createElement('canvas');small.width=w;small.height=h;const ctx=small.getContext('2d',{willReadFrequently:true})!;ctx.drawImage(image,0,0,w,h);const px=ctx.getImageData(0,0,w,h).data;
+    const at=(x:number,y:number)=>Array.from(px.slice((y*w+x)*4,(y*w+x)*4+4)),corners=[at(2,2),at(w-3,2),at(2,h-3),at(w-3,h-3)];
+    const bg=[0,1,2,3].map(k=>corners.reduce((sum,c)=>sum+c[k],0)/4);if(corners.some(c=>Math.hypot(...c.map((v,k)=>v-bg[k]))>45))return file;
+    const filled=(p:number)=>bg[3]<128?px[p*4+3]>40:px[p*4+3]>128&&Math.hypot(px[p*4]-bg[0],px[p*4+1]-bg[1],px[p*4+2]-bg[2])>12;
+    const box=largestShape(w,h,filled);if(!box)return file;
+    const pad=Math.round(Math.max(w,h)*.015),x0=Math.max(0,box[0]-pad),y0=Math.max(0,box[1]-pad),x1=Math.min(w-1,box[2]+pad),y1=Math.min(h-1,box[3]+pad);
+    if((x1-x0)<w*.15||(y1-y0)<h*.3)return file;
+    let inside=0,outside=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(filled(y*w+x)){if(x>=x0&&x<=x1&&y>=y0&&y<=y1)inside++;else outside++}
+    if(!outside||outside>inside*.35)return file;
+    const page=document.createElement('canvas');page.width=image.width;page.height=image.height;const paint=page.getContext('2d')!;
+    if(bg[3]>=128){paint.fillStyle=`rgb(${bg.slice(0,3).map(Math.round).join(',')})`;paint.fillRect(0,0,page.width,page.height)}
+    const sx=x0/w*image.width,sy=y0/h*image.height,sw=(x1-x0+1)/w*image.width,sh=(y1-y0+1)/h*image.height;paint.drawImage(image,sx,sy,sw,sh,sx,sy,sw,sh);
+    const blob=await new Promise<Blob|null>(resolve=>page.toBlob(resolve,'image/png'));return blob?new File([blob],file.name,{type:'image/png'}):file;
+  }catch{return file}
+}
 const rgb=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
 /** True when two colours read from a photo are one fabric in more or less light. */
 export function sameFabricColour(a:string,b:string):boolean{

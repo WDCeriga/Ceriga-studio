@@ -485,7 +485,7 @@ class GptImageRasterProvider:
             "garment type, every part, how many there are, where they sit and the overall proportions. Do not copy its wobbles, uneven halves, stiff "
             "boxy sleeves or thick strokes. Give it a real garment's shape: sloping shoulders, softly curved sleeves with some fullness gathering "
             "into the cuff, a natural body and a hood or collar with visible depth and its inner edge drawn. Loose short strokes at elbows, "
-            "underarms and sides only suggest drape: leave them out. A scribble down the front is a zip: draw a neat narrow zip tape with a small puller. "
+            "underarms, sides, shoulders, collar or hood only suggest drape: leave every one of them out. A scribble down the front is a zip: draw a neat narrow zip tape with a small puller. "
             "Neat stripes on a cuff mean ribbing: draw a clean closed cuff band. A curve below the front hem is the longer back hem seen behind it. "
             "A sketch leaves out sewing details, so finish it as this garment is normally made: one dashed topstitch row "
             "beside the shoulder seams, armholes, neck or hood seam and hood edge, along the pocket openings, down both sides of the zip, and above the "
