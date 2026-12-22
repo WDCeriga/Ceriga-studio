@@ -239,6 +239,7 @@ import { saveUploadToLibrary } from '../components/builder/printsStudio/designLi
 const importParam = (params: URLSearchParams) => params.get('import') === 'photo' || params.get('import') === 'design';
 import { IMPORTED_PAGE_CATEGORIES, ImportedPartsInspector, importedConstructionPages } from '../components/builder/garmentImport/ImportedBuilderPanels';
 import { ImportedStitchingInspector } from '../components/builder/garmentImport/ImportedStitchingInspector';
+import { backPartsByPlace } from '../data/importedBackMatch';
 import { canAcceptImportedConstruction, normalizeImportedGarment, recolorImportedParts } from '../data/importedGarment';
 import { constructionRegionsForView } from '../data/importedConstructionRegions';
 import { canRemoveImportedRegion } from '../data/importedRegionEdits';
@@ -262,6 +263,7 @@ function importedFrontPartner(garment:NonNullable<BuilderState['importedGarment'
   const sameSide=(list:typeof fronts)=>list.find(front=>side(front)===side(back))??list[0];
   const exact=fronts.find(front=>front.id===back.estimatedFromPartId)??fronts.find(front=>front.id.replace(/^front[:-]/,'')===back.id.replace(/^back[:-]/,''));
   if(exact)return exact.id;
+  const byPlace=backPartsByPlace(garment).get(back.id);if(byPlace)return byPlace;
   const byName=fronts.filter(front=>Boolean(core(label(front)))&&core(label(front))===core(label(back)));
   if(byName.length)return sameSide(byName)?.id;
   const byKind=fronts.filter(front=>front.semanticType===back.semanticType&&front.builderCategory===back.builderCategory&&!['zip','button','rivet','label','decoration','pocket'].includes(front.semanticType));

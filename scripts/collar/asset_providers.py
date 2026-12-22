@@ -604,6 +604,7 @@ class AstraProvider:
             "Sewn-on, stitched or hook-and-loop patches, badges, appliques and outside woven labels are real removable trims: "
             "classify each as decoration (patch, badge) or label under trims-details, with the panel it sits on as parentRegionId. "
             "Never exclude a patch or badge outline; only flat printed artwork is excluded. "
+            "Never leave cloth out: a cell holding two parts that cannot be separated goes to the larger of them. "
             "Drawstrings/drawcords are supported colourable trim: classify their visible enclosed cord, knot and end "
             "cells as drawstring under trims-details, independently of body/hood fabric. Do not exclude them as unsupported. "
             "Candidates with boundaryRecovery were split LOCALLY across short source-ink gaps (including stitch gaps), "

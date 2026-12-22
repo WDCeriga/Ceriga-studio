@@ -341,11 +341,44 @@ def _adopt_slivers(analysis: dict, candidates: list[dict], labels: np.ndarray) -
     return adopted
 
 
+CLOTH = re.compile(r"\b(cloth|fabric|panel|sleeve|cuff|body|hem|waistband|plain|ribbed|yoke|hood)\b", re.I)
+
+
+def _keep_skipped_cloth(analysis: dict, candidates: list[dict], labels: np.ndarray) -> list[str]:
+    """A large piece the analyst calls cloth but left out (two parts it could not separate) becomes its own panel, never a white gap."""
+    groups = [g for g in analysis["regions"] if isinstance(g, dict) and isinstance(g.get("candidateIds"), list)]
+    taken = {i for g in groups for i in g["candidateIds"] if isinstance(i, str)}
+    names, kept = {str(g.get("id")) for g in groups}, []
+    for item in analysis.get("excluded", []):
+        if not isinstance(item, dict) or not isinstance(item.get("candidateIds"), list):
+            continue
+        reason = str(item.get("reason") or "").strip()
+        if not CLOTH.search(reason) or OPENING.search(reason):
+            continue
+        for candidate in candidates:
+            if candidate["id"] not in item["candidateIds"] or candidate["id"] in taken or len(analysis["regions"]) >= 64:
+                continue
+            if int((labels == candidate["_label"]).sum()) < labels.size * .002:
+                continue
+            sleeve = bool(re.search(r"\bsleeve\b", reason, re.I))
+            name = "outer-sleeve-panel" if sleeve else "extra-panel"
+            while name in names:
+                name += "-2"
+            names.add(name)
+            item["candidateIds"].remove(candidate["id"])
+            analysis["regions"].append({"id": name, "label": "Outer sleeve panel" if sleeve else "Extra panel", "semanticType": "panel",
+                                        "builderCategory": "sleeves" if sleeve else "fabric-colour", "candidateIds": [candidate["id"]],
+                                        "confidence": .85, "evidence": reason[:2000]})
+            kept.append(candidate["id"])
+    return kept
+
+
 def _classify(analysis: object, candidates: list[dict], labels: np.ndarray, view: str) -> tuple[list[dict], list[dict], list[str]]:
     if not isinstance(analysis, dict) or not isinstance(analysis.get("regions"), list) or len(analysis["regions"]) > 64:
         raise ValueError("Semantic analysis must return at most 64 construction groups.")
     available = {item["id"]: item for item in candidates}
     _adopt_slivers(analysis, candidates, labels)
+    _keep_skipped_cloth(analysis, candidates, labels)
     claimed: set[str] = set()
     excluded: set[str] = set()
     for item in analysis.get("excluded", []):

@@ -62,6 +62,21 @@ class RibPartitions(unittest.TestCase):
                                       "excluded": [{"candidateIds": [thin], "reason": reason}]}, candidates, labels, "front")
             self.assertEqual(len(output[0]["candidateIds"]), regions)
 
+    def test_skipped_cloth_becomes_a_panel_but_an_opening_does_not(self):
+        page = Image.new("L", (1024, 1024), 255)
+        draw = ImageDraw.Draw(page)
+        draw.rectangle((300, 200, 600, 800), outline=0, width=4)
+        draw.rectangle((600, 200, 720, 800), outline=0, width=4)
+        ink = np.asarray(page) < 128
+        for reason, regions in (("Contains both plain outer sleeve cloth and the plain cuff end", 2), ("Gap between sleeve and body", 1)):
+            labels, candidates, _ = _candidate_cells(ink, "back", 0)
+            wide = max(candidates, key=lambda c: (labels == c["_label"]).sum())["id"]
+            other = next(c["id"] for c in candidates if c["id"] != wide)
+            output, _, _ = _classify({"regions": [{"id": "body", "label": "Body", "semanticType": "body", "candidateIds": [wide],
+                                                   "confidence": .9, "evidence": "Main panel"}],
+                                      "excluded": [{"candidateIds": [other], "reason": reason}]}, candidates, labels, "back")
+            self.assertEqual(len(output), regions)
+
     def test_specks_in_a_frayed_edge_are_coloured(self):
         page = Image.new("L", (1024, 1024), 255)
         draw = ImageDraw.Draw(page)

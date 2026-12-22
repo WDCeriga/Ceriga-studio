@@ -501,7 +501,10 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
   const estimate = value.manifest.backView?.inference;
   // The reader can come back with nothing usable (only the drawing's own outline): say so instead of an empty canvas.
   const nothing = !value.parts.some(part => part.colorable);
-  const ready = canAcceptImportedConstruction(value) && !nothing;
+  // One side can be drawn without its parts (the part step was cut off): that side would open blank.
+  const partless = sides.filter(side => hasView(value, side) && !value.parts.some(part => part.view === side && part.colorable));
+  const canFindParts = partless.includes(flow.view) && !(flow.view === 'back' && estimate);
+  const ready = canAcceptImportedConstruction(value) && !partless.length;
   return <>
     <div className="gi-found">
       <span className="gi-found-type"><ScanLine size={14} aria-hidden="true"/>{garmentName(value)}</span>
@@ -511,6 +514,7 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
     </div>
     {nothing ? <p className="gi-tip gi-nothing" role="alert">{flow.canDrawBack ? 'Your garment is drawn, but splitting it into parts didn’t finish. Try that step again: the drawing is kept.' : 'Ceriga AI couldn’t find the garment’s parts in this picture. Start again to redraw it, or upload a cleaner flat drawing.'}</p>
     : hasView(value, flow.view) ? <>
+      {partless.map(side => <p key={side} className="gi-tip gi-nothing" role="alert">{side === 'back' && estimate ? 'The back didn’t finish. Redraw it to carry on; your front is kept.' : `The ${side} is drawn, but splitting it into parts didn’t finish. ${flow.view === side ? 'Try that step again' : `Open the ${side} and try that step again`}: the drawing is kept.`}</p>)}
       <FoundSummary value={value}/>
       {groups.length > 0 && <section className="gi-parts" aria-label="Parts found">
         <h3>{regions.length} parts found</h3>
@@ -535,8 +539,8 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
     </> : <p className="gi-tip">No {flow.view} yet. Add one on the canvas{flow.view === 'back' ? ', or skip it' : ''}.</p>}
     <footer className="gi-footer">
       <button type="button" className={nothing && !flow.canDrawBack ? 'gi-primary' : 'gi-secondary'} onClick={flow.restart}><RotateCcw size={14} aria-hidden="true"/>Start again</button>
-      {nothing && flow.canDrawBack && <button type="button" className="gi-primary" onClick={flow.findParts}>Find the parts again<ArrowRight size={16} aria-hidden="true"/></button>}
-      {!nothing && <button type="button" className="gi-primary" disabled={!ready||flow.findingPrints} onClick={flow.accept}>{flow.findingPrints?'Finishing print extraction...':flow.mode === 'design' ? 'Open editable mockup' : 'Use this garment'}<ArrowRight size={16} aria-hidden="true"/></button>}
+      {canFindParts && flow.canDrawBack && <button type="button" className="gi-primary" onClick={flow.findParts}>Find the parts again<ArrowRight size={16} aria-hidden="true"/></button>}
+      {!nothing && !canFindParts && <button type="button" className="gi-primary" disabled={!ready||flow.findingPrints} onClick={flow.accept}>{flow.findingPrints?'Finishing print extraction...':flow.mode === 'design' ? 'Open editable mockup' : 'Use this garment'}<ArrowRight size={16} aria-hidden="true"/></button>}
     </footer>
   </>;
 }
