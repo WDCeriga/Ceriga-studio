@@ -153,11 +153,11 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
       let download: { blob: Blob; fileName: string } = result;
       if (settings.includeFiles !== false) {
         // One folder for the factory: the PDF, and each logo, artwork, patch and label as its own file.
-        const [{ techPackFolder }, { artworkFile }] = await Promise.all([import('../../lib/techPack/files'), import('../../lib/techPack/assets')]);
+        const [{ techPackFolder }, { artworkFile }] = await Promise.all([import('../../lib/techPack/files'), import('../../lib/printFiles')]);
         const svgs = artworkSvgs && spec.artwork.length ? await artworkSvgs().catch(() => []) : [];
         download = await techPackFolder({ spec, assets, pdf: result, logo: printLogo, svgs, onStep: step => setPhase({ busy: true, step }),
           films: async id => { const item = spec.artwork.find(row => row.id === id); return item && (await import('../../lib/printFiles')).standardFilms(item.element, item.name, item.element.width / item.widthCm, garmentColour); },
-          artworkFile: id => { const element = spec.artwork.find(item => item.id === id)?.element; return element ? artworkFile(element) : Promise.resolve(undefined); } });
+          artworkFile });
       }
       const url = URL.createObjectURL(download.blob), anchor = document.createElement('a');
       anchor.href = url; anchor.download = download.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();

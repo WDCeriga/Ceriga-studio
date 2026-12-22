@@ -147,15 +147,15 @@ function join(parts: Uint8Array[]) {
   return out;
 }
 
-const MM = 72 / 25.4, MARGIN = 16, FOOT = 12;
+const MM = 72 / 25.4, MARGIN = 16, HEAD = 10, FOOT = 12;
 const n = (value: number) => String(Math.round(value * 1000) / 1000);
 const plain = (value: string) => value.replace(/[^\x20-\x7e\xa0-\xff]/g, '').replace(/[\\()]/g, '\\$&');
 export type Film = { name: string; colour: string; film: Uint8Array };
 
 /** One page per ink at true size, after a colour page. Every page has the same marks in the same place. */
 export async function filmsPdf(films: Film[], sheet: Sheet, info: { title: string; mode: FilmMode; screen?: string; proof: { rgb: Uint8Array; width: number; height: number } }): Promise<Uint8Array> {
-  const w = sheet.widthMm, h = w * sheet.height / sheet.width, pageW = Math.max(w + MARGIN * 2, 90), swatches = films.length * 6 + 6, pageH = h + MARGIN * 2 + Math.max(FOOT, swatches);
-  const left = (pageW - w) / 2, top = MARGIN, base = pageH - top - h;
+  const w = sheet.widthMm, h = w * sheet.height / sheet.width, pageW = Math.max(w + MARGIN * 2, 90), swatches = films.length * 6 + 6, pageH = h + HEAD + MARGIN * 2 + Math.max(FOOT, swatches);
+  const left = (pageW - w) / 2, top = HEAD + MARGIN, base = pageH - top - h;
   const text = (x: number, y: number, size: number, value: string) => `BT /F1 ${size} Tf ${n(x * MM)} ${n(y * MM)} Td (${plain(value)}) Tj ET\n`;
   const mark = (x: number, y: number) => {
     const r = 2, k = r * .5523, p = (a: number, b: number) => `${n((x + a) * MM)} ${n((y + b) * MM)}`;
@@ -173,15 +173,18 @@ export async function filmsPdf(films: Film[], sheet: Sheet, info: { title: strin
     const body = add('<< >>', latin(content));
     pages.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(pageW * MM)} ${n(pageH * MM)}] /Resources << /Font << /F1 3 0 R >> /XObject << /Im ${im} 0 R >> >> /Contents ${body} 0 R >>`));
   };
+  // Two lines above the top mark, so they never run through it on a small print. A long name is cut to the page.
+  const room = Math.floor((pageW - 12) / 1.8), title = info.title.length > room ? info.title.slice(0, room - 3).trimEnd() + '...' : info.title;
+  const heading = (note: string) => text(6, pageH - 6, 8, title) + text(6, pageH - 10.5, 8, `${size}   ${note}`);
   const list = films.map((film, i) => {
     const y = base - 18 - i * 6, rgb = [1, 3, 5].map(at => n(channel(film.colour, at) / 255)).join(' ');
     return `q ${rgb} rg .6 G .5 w ${n(6 * MM)} ${n((y - .8) * MM)} ${n(4 * MM)} ${n(4 * MM)} re B Q\n0 g ${text(12, y, 8, `${i + 1}. ${film.name}   ${film.colour.toUpperCase()}`)}`;
   }).join('');
   await page(info.proof.rgb, `/Width ${info.proof.width} /Height ${info.proof.height} /ColorSpace /DeviceRGB /BitsPerComponent 8`,
-    `${picture}${marks}${text(6, pageH - 6, 8, `${info.title}   ${size}   Colour guide, not a film`)}${list}`);
+    `${picture}${marks}${heading('Colour guide, not a film')}${list}`);
   const bits = info.mode === 'soft' ? 8 : 1;
   for (const [i, film] of films.entries()) await page(filmRows(film.film, sheet.width, sheet.height, bits, 0), `/Width ${sheet.width} /Height ${sheet.height} /ColorSpace /DeviceGray /BitsPerComponent ${bits}`,
-    `${picture}${marks}${text(6, pageH - 6, 8, `${info.title}   ${size}   Print at 100%`)}${text(6, base - 18, 9, `Film ${i + 1} of ${films.length}   ${film.name}   ${film.colour.toUpperCase()}`)}${info.screen ? text(6, base - 23, 7, info.screen) : ''}`);
+    `${picture}${marks}${heading('Print at 100%')}${text(6, base - 18, 9, `Film ${i + 1} of ${films.length}   ${film.name}   ${film.colour.toUpperCase()}`)}${info.screen ? text(6, base - 23, 7, info.screen) : ''}`);
   objects[1] = latin(`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map(id => `${id} 0 R`).join(' ')}] >>`);
   const parts = [encoder.encode('%PDF-1.4\n')], offsets: number[] = []; let at = parts[0].length;
   objects.forEach((body, i) => { offsets.push(at); const part = join([latin(`${i + 1} 0 obj\n`), body, latin('\nendobj\n')]); parts.push(part); at += part.length; });

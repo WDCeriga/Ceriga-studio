@@ -45,7 +45,7 @@ export function AreaSelectOverlay({ element, area, scale, onChange }: { element:
   }, [cover, pixels, scale, element.width]);
 
   const pointAt = (event: { clientX: number; clientY: number }): AreaPoint => {
-    const node = box.current!, rect = node.getBoundingClientRect(), angle = element.rotation * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle), w = node.offsetWidth, h = node.offsetHeight;
+    const node = box.current!, rect = node.getBoundingClientRect(), angle = element.rotation * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle), size = getComputedStyle(node), w = parseFloat(size.width) || node.offsetWidth, h = parseFloat(size.height) || node.offsetHeight;
     const scale = rect.width / (Math.abs(cos) * w + Math.abs(sin) * h) || 1, dx = (event.clientX - rect.left - rect.width / 2) / scale, dy = (event.clientY - rect.top - rect.height / 2) / scale;
     const x = (dx * cos + dy * sin) / w, y = (-dx * sin + dy * cos) / h;
     return { x: (element.flipHorizontal ? -x : x) + .5, y: (element.flipVertical ? -y : y) + .5 };
@@ -137,7 +137,7 @@ export function AreaSelectBar({ element, editing, colour, onEditing, onUpdate, o
       const made = await changeArea(element.content, area, change.trim(), control.signal);
       if (control.signal.aborted) return;
       if (onPicture(element.content, { ...made, label: change.trim() })) onEditing(null); else toast('The picture changed while this was being made, so nothing was replaced.');
-    } catch (error) { if (!control.signal.aborted) toast.error(friendlyError(error, 'The picture could not be changed. Try again.')); }
+    } catch (error) { if (!control.signal.aborted && (error as Error)?.name !== 'AbortError') toast.error(friendlyError(error, 'The picture could not be changed. Try again.')); }
     if (job.current === control) setBusy(false);
   };
   const setTolerance = (tolerance: number) => { setAreaTool({ tolerance }); if (last?.kind === 'colour') set({ ...area, parts: [...area.parts.slice(0, -1), { ...last, tolerance }] }); };

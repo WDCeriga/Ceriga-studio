@@ -86,6 +86,15 @@ export function paintFilteredImage(canvas: HTMLCanvasElement, pixels: FilteredPi
   canvas.getContext('2d')!.putImageData(new ImageData(data.buffer instanceof ArrayBuffer ? data as Uint8ClampedArray<ArrayBuffer> : new Uint8ClampedArray(data), pixels.width, pixels.height), 0, 0);
 }
 
+/** Waits while effects are still being drawn, and says whether they finished. Failed effects show the plain picture, so they don't hold it up. */
+export async function effectsDrawn(root: Element, timeout = 20000) {
+  const deadline = performance.now() + timeout;
+  const pending = () => root.querySelector('[data-image-filter-pending="true"], [data-text-effects-pending="true"]')
+    || [...root.querySelectorAll<HTMLCanvasElement>('[data-warp-expected]')].some(canvas => canvas.dataset.warpReady !== canvas.dataset.warpExpected);
+  while (pending()) { if (performance.now() > deadline) return false; await new Promise(resolve => setTimeout(resolve, 40)); }
+  return true;
+}
+
 export async function waitForImageFilters(root: Element, timeout = 15000) {
   const deadline = performance.now() + timeout;
   while (true) {

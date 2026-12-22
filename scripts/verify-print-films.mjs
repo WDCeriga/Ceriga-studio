@@ -39,9 +39,16 @@ for (const mode of ['solid', 'dots', 'soft']) {
   const made = mode === 'solid' ? files : await makeFilms({ ...job, film: { ...job.film, mode } });
   const pdf = await getDocument({ data: made[0].data.slice(), verbosity: 0 }).promise; assert.equal(pdf.numPages, 4);
   const boxes = [];
-  for (let i = 1; i <= 4; i++) { const page = await pdf.getPage(i), view = page.getViewport({ scale: 1 }), text = (await page.getTextContent()).items.map(t => t.str).join(' '); boxes.push(`${view.width.toFixed(2)}x${view.height.toFixed(2)}`); if (i === 4) { assert.match(text, /Film 3 of 3 {3}Navy \(ink\) {3}#182A52/); assert.match(text, /Test é {3}10\.0 x 6\.7 cm/); }
+  for (let i = 1; i <= 4; i++) { const page = await pdf.getPage(i), view = page.getViewport({ scale: 1 }), text = (await page.getTextContent()).items.map(t => t.str).join(' '); boxes.push(`${view.width.toFixed(2)}x${view.height.toFixed(2)}`); if (i === 4) { assert.match(text, /Film 3 of 3 {3}Navy \(ink\) {3}#182A52/); assert.match(text, /Test é\s+10\.0 x 6\.7 cm/); }
     const ops = await page.getOperatorList(); assert.ok(ops.fnArray.length > 10); }
   assert.equal(new Set(boxes).size, 1, 'every page is the same size'); assert.ok(Math.abs(parseFloat(boxes[0]) - 132 * 72 / 25.4) < .1, 'true width plus margins');
+}
+// On a small print the heading stays clear of the top mark (which starts 14 mm down) and inside the page.
+{
+  const small = await makeFilms({ ...job, title: 'A very long artwork name that would never fit on a small label film', sheet: { ...job.sheet, widthMm: 16 } });
+  const page = await (await getDocument({ data: small[0].data.slice(), verbosity: 0 }).promise).getPage(2), view = page.getViewport({ scale: 1 });
+  const top = (await page.getTextContent()).items.filter(t => t.str.trim()).slice(0, 2);
+  for (const line of top) { assert.ok(view.height - line.transform[5] < 12 * 72 / 25.4, 'heading above the mark'); assert.ok(line.transform[4] + line.width < view.width, 'heading inside the page'); }
 }
 await assert.rejects(makeFilms({ ...job, picture: { data, colours: [] } }));
 console.log('Print films passed.');

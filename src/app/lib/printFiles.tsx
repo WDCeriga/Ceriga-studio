@@ -39,6 +39,14 @@ async function draw(elements: DesignElement[], perUnit: number, box = layout(ele
   if (!canvas) throw new Error('The artwork could not be drawn. Try again.');
   return canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, canvas.width, canvas.height);
 }
+/** One artwork on its own, about 3600 px on the long side, on a clear ground: the ink, without the fabric or stitch preview. */
+export async function artworkFile(element: DesignElement) {
+  const shown = [{ ...element, hidden: false }], box = layout(shown), all = await draw(shown, 3600 / Math.max(box.width, box.height), box), ink = inkBox(all.data, all.width, all.height);
+  if (!ink) return undefined;
+  const canvas = document.createElement('canvas'); canvas.width = ink.width; canvas.height = ink.height;
+  canvas.getContext('2d')!.putImageData(all, -ink.x, -ink.y);
+  return { src: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
+}
 function cut(image: ImageData, box: { x: number; y: number; width: number; height: number }) {
   const out = new Uint8ClampedArray(box.width * box.height * 4);
   for (let y = 0; y < box.height; y++) { const from = ((box.y + y) * image.width + box.x) * 4; out.set(image.data.subarray(from, from + box.width * 4), y * box.width * 4); }
