@@ -173,8 +173,84 @@ function removeSpecks(px: Uint8ClampedArray, width: number, height: number) {
   }
 }
 
+/**
+ * Prints on a garment in an ordinary photo. Folds, ribs and frayed seams are as far from the fabric's colour as real
+ * artwork is, so the flat-drawing rules invent prints. Here a print is a row of marks that stand out sharply from the
+ * cloth right around them: lettering and logos. Anything less certain is left for the customer to add.
+ */
+function photoPrints(image: HTMLImageElement, garmentSmall: Uint8Array, sw: number, sh: number, garmentBox: ExtractedPrint['garment'], maxPrints: number): ExtractedPrint[] {
+  const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight)), w = Math.round(image.naturalWidth * scale), h = Math.round(image.naturalHeight * scale);
+  const { context } = canvasOf(w, h); context.drawImage(image, 0, 0, w, h);
+  const { data } = context.getImageData(0, 0, w, h), light = new Float32Array(w * h), on = new Uint8Array(w * h);
+  const inner = erode(garmentSmall, sw, sh, 5);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = y * w + x; light[p] = data[p * 4] * .299 + data[p * 4 + 1] * .587 + data[p * 4 + 2] * .114; on[p] = inner[Math.min(sh - 1, Math.floor(y * sh / h)) * sw + Math.min(sw - 1, Math.floor(x * sw / w))]; }
+  // The cloth's own lightness round each spot, from the garment only.
+  const total = new Float64Array((w + 1) * (h + 1)), count = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) { let a = 0, b = 0; for (let x = 0; x < w; x++) { const p = y * w + x; if (on[p]) { a += light[p]; b++; } const q = (y + 1) * (w + 1) + x + 1; total[q] = total[q - w - 1] + a; count[q] = count[q - w - 1] + b; } }
+  const radius = Math.max(8, Math.round(garmentBox.width * w * .03)), mark = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x; if (!on[p]) continue;
+    const x0 = Math.max(0, x - radius), x1 = Math.min(w, x + radius + 1), y0 = Math.max(0, y - radius), y1 = Math.min(h, y + radius + 1);
+    const box = (m: Float64Array) => m[y1 * (w + 1) + x1] - m[y0 * (w + 1) + x1] - m[y1 * (w + 1) + x0] + m[y0 * (w + 1) + x0];
+    const round = box(total) / Math.max(1, box(count)), away = light[p] - round;
+    if (away < -Math.max(26, round * .38) || away > Math.max(60, round * .55)) mark[p] = 1;
+  }
+  const garmentWidth = garmentBox.width * w;
+  const pieces: { x0: number; y0: number; x1: number; y1: number; pixels: number[] }[] = [], seen = new Uint8Array(w * h);
+  for (let start = 0; start < mark.length; start++) {
+    if (!mark[start] || seen[start]) continue;
+    const piece = { x0: w, y0: h, x1: 0, y1: 0, pixels: [start] }; seen[start] = 1;
+    for (let head = 0; head < piece.pixels.length; head++) { const p = piece.pixels[head], x = p % w, y = (p - x) / w; piece.x0 = Math.min(piece.x0, x); piece.x1 = Math.max(piece.x1, x); piece.y0 = Math.min(piece.y0, y); piece.y1 = Math.max(piece.y1, y); for (const q of [p - 1, p + 1, p - w, p + w, p - w - 1, p - w + 1, p + w - 1, p + w + 1]) if (q >= 0 && q < mark.length && Math.abs(q % w - x) < 2 && mark[q] && !seen[q]) { seen[q] = 1; piece.pixels.push(q); } }
+    pieces.push(piece);
+  }
+  // A shadow between ribs or in a fold keeps the strength of the cloth's own colour. Dark ink is much duller.
+  const shadow = (item: (typeof pieces)[number]) => {
+    const pad = Math.max(6, Math.round((item.y1 - item.y0 + 1) * .4)), cloth: number[][] = [];
+    for (let y = Math.max(0, item.y0 - pad); y <= Math.min(h - 1, item.y1 + pad); y += 2) for (let x = Math.max(0, item.x0 - pad); x <= Math.min(w - 1, item.x1 + pad); x += 2) { const p = y * w + x; if (on[p] && !mark[p]) cloth.push([data[p * 4], data[p * 4 + 1], data[p * 4 + 2]]); }
+    const dark = [...item.pixels].sort((a, b) => light[a] - light[b]).slice(0, Math.ceil(item.pixels.length / 2)).map(p => [data[p * 4], data[p * 4 + 1], data[p * 4 + 2]]);
+    const mid = (values: number[][]) => [0, 1, 2].map(k => values.map(v => v[k]).sort((a, b) => a - b)[values.length >> 1] ?? 0);
+    const a = mid(dark), b = mid(cloth), tone = (v: number[]) => v[0] * .299 + v[1] * .587 + v[2] * .114, colour = (v: number[]) => Math.max(...v) - Math.min(...v);
+    return tone(a) < tone(b) && colour(b) > 30 && colour(a) > colour(b) * .74;
+  };
+  // Letter-sized marks: solid enough, not a long thin seam, fold or rib.
+  const letters = pieces.filter(item => { const pw = item.x1 - item.x0 + 1, ph = item.y1 - item.y0 + 1; return ph > garmentWidth * .012 && ph < garmentWidth * .25 && pw < garmentWidth * .5 && pw / ph < 8 && ph / pw < 3 && item.pixels.length > pw * ph * .22 && item.pixels.length > 14 && !shadow(item); });
+  const rows: (typeof letters)[] = [];
+  for (const letter of [...letters].sort((a, b) => a.x0 - b.x0)) {
+    const height = letter.y1 - letter.y0 + 1, middle = (letter.y0 + letter.y1) / 2;
+    const row = rows.find(items => { const last = items[items.length - 1], lh = last.y1 - last.y0 + 1; return letter.x0 - last.x1 < Math.max(height, lh) * 1.3 && Math.abs(middle - (last.y0 + last.y1) / 2) < Math.max(height, lh) * .55 && Math.max(height, lh) / Math.min(height, lh) < 2.2; });
+    if (row) row.push(letter); else rows.push([letter]);
+  }
+  const words = rows.filter(items => items.length >= 3).sort((a, b) => b.reduce((n, i) => n + i.pixels.length, 0) - a.reduce((n, i) => n + i.pixels.length, 0));
+  const prints: ExtractedPrint[] = [];
+  let garmentArea = 0; for (const value of garmentSmall) garmentArea += value; garmentArea *= w * h / (sw * sh);
+  for (const word of words.slice(0, maxPrints)) {
+    const x0 = Math.min(...word.map(i => i.x0)), x1 = Math.max(...word.map(i => i.x1)), y0 = Math.min(...word.map(i => i.y0)), y1 = Math.max(...word.map(i => i.y1)), tall = y1 - y0 + 1;
+    // Small marks belonging to it (a ®, a date under it) come along; the seams and folds beside it do not.
+    const own = pieces.filter(item => word.includes(item) || item.pixels.length > 5 && item.x0 >= x0 - tall * .5 && item.x1 <= x1 + tall * .6 && item.y0 >= y0 - tall * .4 && item.y1 <= y1 + tall * .7 && item.y1 - item.y0 < tall && item.x1 - item.x0 < tall * 1.5 && !shadow(item));
+    const pad = 3, bx = Math.max(0, Math.min(...own.map(i => i.x0)) - pad), by = Math.max(0, Math.min(...own.map(i => i.y0)) - pad), bw = Math.min(w, Math.max(...own.map(i => i.x1)) + pad + 1) - bx, bh = Math.min(h, Math.max(...own.map(i => i.y1)) + pad + 1) - by;
+    const keep = new Uint8Array(w * h); for (const item of own) for (const p of item.pixels) keep[p] = 1;
+    const near = dilate(keep, w, h, 1), out = canvasOf(Math.round(bw / scale), Math.round(bh / scale));
+    out.context.drawImage(image, bx / scale, by / scale, bw / scale, bh / scale, 0, 0, out.canvas.width, out.canvas.height);
+    const pixels = out.context.getImageData(0, 0, out.canvas.width, out.canvas.height), inks: number[][] = [], cloth: number[][] = [];
+    const smallAt = (x: number, y: number) => Math.min(h - 1, by + Math.floor(y * scale)) * w + Math.min(w - 1, bx + Math.floor(x * scale));
+    for (let y = 0; y < out.canvas.height; y++) for (let x = 0; x < out.canvas.width; x++) { const i = (y * out.canvas.width + x) * 4, at = smallAt(x, y); (keep[at] ? inks : near[at] ? [] : cloth).push([pixels.data[i], pixels.data[i + 1], pixels.data[i + 2]]); }
+    const middle = (values: number[][], k: number) => values.map(v => v[k]).sort((a, b) => a - b)[values.length >> 1] ?? 0;
+    const fabric = [0, 1, 2].map(k => middle(cloth, k)), ink = [0, 1, 2].map(k => middle(inks, k)), axis = ink.map((v, k) => v - fabric[k]), length = Math.max(1, axis.reduce((n, v) => n + v * v, 0));
+    for (let y = 0; y < out.canvas.height; y++) for (let x = 0; x < out.canvas.width; x++) {
+      const i = (y * out.canvas.width + x) * 4, amount = axis.reduce((n, v, k) => n + v * (pixels.data[i + k] - fabric[k]), 0) / length;
+      const alpha = near[smallAt(x, y)] ? Math.max(0, Math.min(1, (amount - .25) / .45)) : 0;
+      // Part ink, part cloth at the edge: take the cloth back out so there is no halo.
+      if (alpha > 0) for (let k = 0; k < 3; k++) pixels.data[i + k] = Math.max(0, Math.min(255, Math.round(alpha < 1 ? ink[k] : pixels.data[i + k])));
+      pixels.data[i + 3] = Math.round(alpha * 255);
+    }
+    out.context.putImageData(pixels, 0, 0);
+    prints.push({ id: `print-${prints.length + 1}`, dataUrl: out.canvas.toDataURL('image/png'), width: out.canvas.width, height: out.canvas.height, box: { x: bx / w, y: by / h, width: bw / w, height: bh / h }, garment: garmentBox, coverage: own.reduce((n, i) => n + i.pixels.length, 0) / Math.max(1, garmentArea) });
+  }
+  return prints;
+}
+
 /** `onFabric` gets the garment's main fabric colour as hex, even when no print is found. */
-export async function extractPrints(source: string | Blob, options: { maxPrints?: number; onFabric?: (hex: string) => void; preserveSmallDetails?:boolean } = {}): Promise<ExtractedPrint[]> {
+export async function extractPrints(source: string | Blob, options: { maxPrints?: number; onFabric?: (hex: string) => void; preserveSmallDetails?:boolean; photo?: boolean } = {}): Promise<ExtractedPrint[]> {
   const image = await loadImage(source);
   const fullWidth = image.naturalWidth, fullHeight = image.naturalHeight;
   if (!fullWidth || !fullHeight) return [];
@@ -196,6 +272,8 @@ export async function extractPrints(source: string | Blob, options: { maxPrints?
   if (garmentArea < width * height * .03) return [];
   const { fabric, main } = fabricColours(data, garment);
   if (main) options.onFabric?.(hexOf(main));
+
+  if (options.photo) return photoPrints(image, garmentRaw, width, height, { x: gx0 / width, y: gy0 / height, width: (gx1 - gx0 + 1) / width, height: (gy1 - gy0 + 1) / height }, options.maxPrints ?? 4);
 
   const candidate: Uint8Array = new Uint8Array(garment.length);
   // Drawing lines, seams, zips and shadows are dark and colourless. Those must be solid to count as a

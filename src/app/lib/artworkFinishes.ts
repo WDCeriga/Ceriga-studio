@@ -19,6 +19,19 @@ export const FINISH_NOTES:Record<ArtworkFinish['type'],string>={
 };
 const methodFinish:Record<string,ArtworkFinish['type']>={'DTG':'DTG','DTF':'DTF','Screen Print':'Screen ink','Embroidery':'Embroidery','Puff Print':'Puff','Heat Transfer':'Vinyl','Sublimation':'Sublimation','Water-based Print':'Water-based','Discharge Print':'Discharge','High Density Print':'High density','Silicone Print':'Silicone','Appliqué':'Appliqué'};
 export function effectiveArtworkFinish(element:DesignElement):ArtworkFinish|undefined{return element.artworkFinish??(methodFinish[element.printMethod??'']?{type:methodFinish[element.printMethod!]}:undefined)}
+const effectFinish:Record<string,ArtworkFinish['type']>={embroidery:'Embroidery','puff-print':'Puff',foil:'Foil',glitter:'Glitter','screen-print':'Screen ink'};
+/**
+ * How an artwork is really made. Embroidery, puff and foil can be picked as a look on the artwork while its method is
+ * still the DTG it started with: the look the customer chose is what gets made.
+ */
+export function decorationOf(element:DesignElement):{method:string;finish?:ArtworkFinish}{
+ const saved=element.printMethod??'DTG',own=element.artworkFinish;
+ if(saved!=='DTG'||own&&own.type!=='DTG')return{method:own&&saved==='DTG'?finishMethod(own.type):saved,finish:effectiveArtworkFinish(element)};
+ const look=[...(element.textEffects??[]),...(element.shapeEffects??[])].find(effect=>effect.enabled&&effectFinish[effect.type]);
+ if(look){const type=effectFinish[look.type];return{method:finishMethod(type),finish:{...finishDefaults(type),type}}}
+ const child=element.children?.map(decorationOf).find(item=>item.method!=='DTG');
+ return child??{method:saved,finish:effectiveArtworkFinish(element)};
+}
 export function finishDefaults(type:ArtworkFinish['type']):ArtworkFinish{return {type,...(FINISH_STYLES[type]?{style:FINISH_STYLES[type]![0]}:{}),...(['Puff','High density','Silicone','Flock','Rubber patch'].includes(type)?{heightMm:type==='Puff'?1:.6}:{}),...(type==='Embroidery'?{thread:'Polyester',style:'Satin',stitchAngle:35}:{}),...(['Foil','Reflective'].includes(type)?{colour:'#b8b8b8'}:{})}}
 export function finishMethod(type:ArtworkFinish['type']){return Object.entries(methodFinish).find(([,finish])=>finish===type)?.[0]??(['Foil','Flock','Reflective','Glitter','Rubber patch','Woven patch'].includes(type)?'Heat Transfer':'Screen Print')}
 export function productionMethodPatch(printMethod:string):Partial<DesignElement>{return {printMethod,artworkFinish:methodFinish[printMethod]?finishDefaults(methodFinish[printMethod]):undefined}}

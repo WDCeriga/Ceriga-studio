@@ -1,4 +1,4 @@
-import { toCanvas } from 'html-to-image';
+import { captureCanvas } from './captureCanvas';
 import { waitForImageFilters } from './imageFilterRendering';
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
 import { sourceSignature } from '../components/builder/printsStudio/WarpedArtwork';
@@ -26,7 +26,7 @@ export async function exportAssetArtboard(width: number, height: number, element
   ]);
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   const nodes = [...zone.querySelectorAll(':scope > [data-print-id]')];
-  const canvas = await toCanvas(zone, {
+  const canvas = await captureCanvas(zone, {
     width, height, pixelRatio, backgroundColor: background ?? 'transparent',
     style: { position: 'relative', left: '0', top: '0', right: 'auto', bottom: 'auto', margin: '0', width: `${width}px`, height: `${height}px`, overflow: 'hidden', transform: 'none', border: 'none', boxShadow: 'none', background: background ?? 'transparent' },
     filter: node => {

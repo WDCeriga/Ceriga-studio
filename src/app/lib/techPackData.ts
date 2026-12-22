@@ -5,6 +5,7 @@
  * structured TechPackData model that the PDF renderer consumes. Everything on
  * the PDF is filled from real customization-step data; nothing is mocked.
  */
+import { decorationOf } from './artworkFinishes';
 import { getProductById } from '../data/products';
 import type { BuilderState } from '../pages/Builder';
 import {
@@ -195,7 +196,7 @@ function toPrintRows(elements: DesignElement[] | undefined, prefix: string): Tec
         el.type === 'text'
           ? `“${el.content.trim().slice(0, 32)}”`
           : `Artwork ${i + 1}`,
-      printMethod: el.printMethod ?? 'DTG',
+      printMethod: decorationOf(el).method,
       x: el.x,
       y: el.y,
       width: el.width,

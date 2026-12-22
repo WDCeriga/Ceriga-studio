@@ -4,6 +4,7 @@
  * Everything here is plain data. The PDF renderer decides what each export length shows;
  * this file decides what is true, what is missing and how it is worded for a manufacturer.
  */
+import { decorationOf } from '../artworkFinishes';
 import type { BuilderState } from '../../pages/Builder';
 import type { DesignElement } from '../../components/builder/PrintStudioEditor';
 import type { GarmentFabric } from '../../data/garmentFabrics';
@@ -279,6 +280,9 @@ function artworkPlacement(element: DesignElement, state: BuilderState): string {
   return `${area} · top edge ${Math.max(0, down).toFixed(1)} cm below shoulder line · ${across}`;
 }
 
+/** The finish chosen as a look (embroidery, puff) when no production finish was set. Plain DTG adds nothing. */
+const made = (element: ArtworkSpec['element']) => { const { method, finish } = decorationOf(element); return method === 'DTG' || method === element.printMethod ? undefined : finish; };
+
 function artworkSpecs(source: TechPackSource): ArtworkSpec[] {
   const items = source.artwork.filter(element => !element.hidden && !element.sketchOnly && !element.tracingReference && element.type !== 'distress');
   const notes = source.state.extraDetails as Record<string, string | undefined>;
@@ -287,9 +291,9 @@ function artworkSpecs(source: TechPackSource): ArtworkSpec[] {
     const fonts = [...new Set([element.fontFamily, ...(element.textCharacterStyles ?? []).map(style => style.style.fontDisplayName ?? style.style.fontFamily), ...(element.children ?? []).map(child => child.fontFamily)].filter((font): font is string => Boolean(font)))];
     return {
       number: index + 1, id: element.id, name: describeStudioArtwork(element) || `Artwork ${index + 1}`, side: element.side ?? 'front',
-      method: element.printMethod ?? 'DTG', widthCm: element.width / units, heightCm: element.height / units,
+      method: decorationOf(element).method, widthCm: element.width / units, heightCm: element.height / units,
       colours: artworkColours(element).map(colour => colour.toUpperCase()),
-      finish: [element.artworkFinish?.type, element.artworkFinish?.heightMm ? `${element.artworkFinish.heightMm} mm raised` : ''].filter(Boolean).join(' · ') || 'Standard ink',
+      finish: [(element.artworkFinish ?? made(element))?.type, (element.artworkFinish ?? made(element))?.heightMm ? `${(element.artworkFinish ?? made(element))!.heightMm} mm raised` : ''].filter(Boolean).join(' · ') || 'Standard ink',
       placement: artworkPlacement(element, source.state), fonts: element.type === 'text' || fonts.length ? fonts : [],
       notes: notes['designPrint:' + element.id]?.trim() || undefined, element,
     };

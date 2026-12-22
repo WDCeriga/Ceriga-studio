@@ -1,4 +1,4 @@
-import { toCanvas } from 'html-to-image';
+import { captureCanvas } from './captureCanvas';
 
 /**
  * Pictures of garments exactly as the Builder draws them, taken from a rendered thumbnail on the page
@@ -91,7 +91,7 @@ export async function drawSvgLayers(el: HTMLElement, ratio: number): Promise<HTM
 export async function captureElement(el: HTMLElement, ratio: number): Promise<HTMLCanvasElement | null> {
   try {
     return await Promise.race([
-      toCanvas(el, { pixelRatio: ratio, cacheBust: false, skipFonts: true }),
+      captureCanvas(el, { pixelRatio: ratio, cacheBust: false, skipFonts: true }),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 10000)),
     ]);
   } catch { return null; }
@@ -110,7 +110,7 @@ export async function captureGarment(projectId: string, targetPx = 1800): Promis
     const fast = await drawSvgLayers(el, ratio).catch(() => null);
     if (fast) return trimCanvas(fast);
     const canvas = await Promise.race([
-      toCanvas(el, { pixelRatio: ratio, cacheBust: false, skipFonts: true }),
+      captureCanvas(el, { pixelRatio: ratio, cacheBust: false, skipFonts: true }),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 10000)),
     ]);
     return canvas ? trimCanvas(canvas) : null;

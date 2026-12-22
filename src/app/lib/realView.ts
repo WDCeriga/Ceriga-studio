@@ -1,4 +1,4 @@
-import {effectiveArtworkFinish,FINISH_NOTES} from './artworkFinishes';
+import {decorationOf,FINISH_NOTES} from './artworkFinishes';
 import {isFabricArtwork} from './artworkProduction';
 import type { BuilderAssistantHost } from '../components/assistant/builderAdapter';
 import { FABRIC_LIBRARY, fabricLookSummary, withLook, type FabricLook } from '../data/garmentFabrics';
@@ -85,22 +85,23 @@ export function patternedParts(host: Host, view: View) {
 
 /** One line per print on this side (in the order the close-ups are sent), with placement, wording, colour and method. */
 export function realViewPrints(host: Host, view: View, boxes: Record<string, Box> = {}) {
-  const side = host.artwork.read().elements.filter((e) => onSide(e, view) && !e.sketchOnly && !e.hidden);
+  // Everything the customer sees on the garment, freehand drawing included.
+  const side = host.artwork.read().elements.filter((e) => onSide(e, view) && !e.hidden && !e.tracingReference);
   const ordered = [...side.filter((e) => boxes[e.id]), ...side.filter((e) => !boxes[e.id])];
   return ordered.map((e) => {
-    const methodName = (e.printMethod ?? 'DTG').toString();
+    const made = decorationOf(e), methodName = made.method.toString();
     const method = METHOD_LOOK[methodName.toLowerCase().replace(/[-_]/g, ' ')] ?? methodName;
     const size = cm(e.width, e.artworkUnitsPerCm ?? e.textUnitsPerCm);
     const where = boxes[e.id] ? placement(boxes[e.id]) : '';
     const what = e.type === 'text' ? `text "${e.content.slice(0, 80)}"${e.fontFamily ? ` in ${e.fontFamily}` : ''}${e.color ? `, ${named(e.color)}` : ''}`
       : e.type === 'distress' ? 'distressed wear marks (real abrasion, thinning and fraying of the fabric, not a print)'
       : e.type === 'pattern' ? 'repeating pattern' : e.type === 'image' ? 'graphic / logo' : e.type === 'group' ? 'artwork group' : e.type;
-    const finish=effectiveArtworkFinish(e),wear=[...(e.textEffects??[]),...(e.shapeEffects??[])].filter(effect=>effect.enabled&&['faded','distressed','cracked','vintage-print','rough-edges'].includes(effect.type));
+    const finish=made.finish,looks=[...(e.textEffects??[]),...(e.shapeEffects??[])].filter(effect=>effect.enabled&&['chrome','metallic','rhinestone','neon','glow','extrude','bevel','halftone','gradient'].includes(effect.type)).map(effect=>effect.type.replace(/-/g,' ')),wear=[...(e.textEffects??[]),...(e.shapeEffects??[])].filter(effect=>effect.enabled&&['faded','distressed','cracked','vintage-print','rough-edges'].includes(effect.type));
     const localWear=e.inkWear?.length?`Locally painted ink wear: ${e.inkWear.map(stroke=>stroke.mode+' brush, strength '+stroke.strength+'%, radius '+Math.round(stroke.radius*100)+'% of artwork width').join('; ')}. Keep transparent worn patches and cracks exactly where shown in the artwork close-up.`:'';
     const wearNote=wear.length?'Printed ink wear (preserve actual gaps with garment fabric showing through, not opaque pale ink): '+wear.map(effect=>effect.type+' '+JSON.stringify(effect.settings)+'; strength '+effect.intensity+'%').join('; '):'';
     if (isFabricArtwork(e)) return { id: e.id, label: fabricPatternText(host, e) + `; ${METHOD_LOOK['fabric print']}`, closeUp: Boolean(boxes[e.id]) };
     if (e.type === 'customArea') return { id: e.id, label: [`colour-block area${e.customAreaName ? ` "${e.customAreaName}"` : ''}: a separate piece of fabric sewn in, exactly the shape drawn in the reference`, e.color ? named(e.color) : '', boxes[e.id] ? placement(boxes[e.id]) : ''].filter(Boolean).join('; '), closeUp: Boolean(boxes[e.id]) };
-    const label = [what, where, size ? `about ${size} wide` : '', e.type === 'distress' ? '' : method,finish?`${finish.type}${finish.style?' / '+finish.style:''}: ${FINISH_NOTES[finish.type]}`:'',wearNote,localWear].filter(Boolean).join('; ');
+    const label = [what, where, size ? `about ${size} wide` : '', e.type === 'distress' ? '' : method,finish?`${finish.type}${finish.style?' / '+finish.style:''}: ${FINISH_NOTES[finish.type]}`:'',looks.length?`look: ${looks.join(', ')}`:'',wearNote,localWear].filter(Boolean).join('; ');
     return { id: e.id, label, closeUp: Boolean(boxes[e.id]) };
   });
 }
@@ -208,7 +209,7 @@ export function buildRealViewBrief(host: Host, view: View, boxes: Record<string,
   if(damaged.length)lines.push('REQUIRED fabric edge damage — do not clean, heal, straighten or sew these edges closed: '+damaged.map(hem=>`${hem.label??hem.id}: ${hem.edge_wear?.length?hem.edge_wear.map(mark=>`tear at ${Math.round(mark.at*100)}% across, width ${Math.round(mark.radius*200)}%, depth ${Math.round(mark.depth*100)}% of band, loose fibres ${mark.fray}%`).join('; '):`whole-edge distress, depth ${hem.settings?.distressDepth??65}%, loose fibres ${hem.settings?.frayAmount??75}%`}`).join(' | ')+'. Preserve the rest of each band and its elastic/rib structure. Distress is missing fabric and hanging threads, not decorative print or measurement lines.');
   const prints = realViewPrints(host, view, boxes);
   lines.push(prints.length
-    ? `Prints and artwork on this side, each exactly as placed in the reference (same position, size, wording, colours and orientation):\n${prints.map((p, i) => `- ${p.label}${p.closeUp ? ` (close-up: reference image ${i + 2})` : ''}`).join('\n')}`
+    ? `REQUIRED: ${prints.length} ${prints.length === 1 ? 'piece' : 'pieces'} of artwork on this side. Every one must be clearly visible in the photo, exactly as placed in the reference (same position, size, wording, colours and orientation); a photo without them is wrong:\n${prints.map((p, i) => `- ${p.label}${p.closeUp ? ` (close-up: reference image ${i + 2})` : ''}`).join('\n')}`
     : 'No prints or artwork on this side: keep it plain.');
 
   const notes = Object.entries(g.notes ?? {}).map(([k, v]) => `${k}: ${v}`).slice(0, 10);
@@ -231,7 +232,7 @@ export async function realViewKey(host: Host, view: View, brief: string): Promis
 }
 
 /** Bump when the brief or prompt improves, so older photos show as out of date. */
-const REAL_VIEW_VERSION = 'v9';
+const REAL_VIEW_VERSION = 'v10';
 const memory = new Map<string, string>();
 const lastKey = (project: string, view: View) => `ceriga.realView:${project}:${view}`;
 // A new design's draft id points at its saved project id once saved (a photo still being made lands there).
@@ -282,10 +283,13 @@ export async function findRealView(key: string): Promise<string | null> {
   const uid = await ownerId();
   if (!uid) return null;
   const { data, error } = await getSupabase().storage.from('project-images').createSignedUrl(storagePath(uid, key), 3600);
-  if (error || !data?.signedUrl) return null;
+  if (error || !data?.signedUrl || data.signedUrl.endsWith('undefined')) return null;
   memory.set(key, data.signedUrl);
   return data.signedUrl;
 }
+
+/** Forgets an address that no longer opens, so the photo is fetched again. */
+export const forgetRealView = (key: string) => { memory.delete(key); };
 
 /** The last photo made for this project side, even if the design has changed since. */
 export async function lastRealView(project: string, view: View): Promise<{ key: string; url: string } | null> {

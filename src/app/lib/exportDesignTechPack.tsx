@@ -2,7 +2,7 @@ import {jsPDF} from 'jspdf';
 import {createRoot} from 'react-dom/client';
 import {ProjectGarmentPreview} from '../components/studio/ProjectGarmentPreview';
 import type {BuilderState} from '../pages/Builder';
-import {toCanvas} from 'html-to-image';
+import { captureCanvas } from './captureCanvas';
 import {trimCanvas} from './garmentPicture';
 import {designArtwork,designTechPackChecks} from './designTechPack';
 import {resolveStudioArtwork} from './studioArtwork';
@@ -21,7 +21,7 @@ async function picture(state:BuilderState,view:ImportedGarmentView){
   for(let i=0;i<100&&!host.querySelector('svg path');i++)await new Promise(r=>setTimeout(r,50));
   if(!host.querySelector('svg path'))throw new Error('The uploaded garment preview is not ready. Reopen the garment and try again.');
   await document.fonts.ready;let prior='',stable=0;for(let i=0;i<60&&stable<3;i++){await frames();const markup=host.innerHTML;stable=markup===prior?stable+1:0;prior=markup;}await Promise.all([...host.querySelectorAll('img')].map(img=>img.decode()));await frames();
-  const canvas=await toCanvas(host,{pixelRatio:2,cacheBust:false,skipFonts:false,style:{position:'relative',left:'0',top:'0',transform:'none',zIndex:'0'}});
+  const canvas=await captureCanvas(host,{pixelRatio:2,cacheBust:false,skipFonts:false,style:{position:'relative',left:'0',top:'0',transform:'none',zIndex:'0'}});
   const pixels=canvas.getContext('2d')!.getImageData(0,0,canvas.width,canvas.height).data;
   if(!pixels.some((v,i)=>i%4===3&&v>8))throw new Error('The garment preview was blank. Reopen the design before exporting.');
   return trimCanvas(canvas).toDataURL('image/png');

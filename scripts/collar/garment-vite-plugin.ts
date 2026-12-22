@@ -37,7 +37,7 @@ function readBody(req: NodeJS.ReadableStream, limit = MAX_BODY): Promise<Buffer>
 }
 
 type InputType = 'auto' | 'photo' | 'trace-only' | 'estimated-back'
-type Upload = { bytes: Buffer; inputType: InputType; view: 'front' | 'back'; garmentType: string }
+type Upload = { bytes: Buffer; inputType: InputType; view: 'front' | 'back'; garmentType: string; notes: string }
 
 function decodeUpload(raw: Buffer): Upload {
   let payload: Record<string, unknown>
@@ -61,7 +61,9 @@ function decodeUpload(raw: Buffer): Upload {
   }
   // Letters only: it becomes a command argument and part of a prompt.
   const garmentType = typeof payload.garmentType === 'string' ? payload.garmentType.replace(/[^a-zA-Z ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : ''
-  return { bytes, inputType, view, garmentType }
+  // The customer's words for a back drawn from its front. Passed as one argument, never through a shell.
+  const notes = inputType === 'estimated-back' && typeof payload.customerNotes === 'string' ? payload.customerNotes.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 600) : ''
+  return { bytes, inputType, view, garmentType, notes }
 }
 
 export function decodeRegionUpload(raw: Buffer): { bytes: Buffer; view: 'front' | 'back' } {
@@ -145,7 +147,7 @@ export function garmentFromPhotoPlugin(): Plugin {
           const localPotrace = path.join(server.config.root, '.venv/tools/potrace-1.16.win64/potrace.exe')
           if (!env.POTRACE && !env.POTRACE_EXE && existsSync(localPotrace)) env.POTRACE = localPotrace
           const { bin, prefix } = pythonCommand()
-          const args = regions ? ['--view', regions.view] : detection ? ['--detect-input'] : upload ? ['--input-type', upload.inputType, '--view', upload.view, ...(upload.garmentType ? ['--garment-type', upload.garmentType] : [])] : ['--local-only']
+          const args = regions ? ['--view', regions.view] : detection ? ['--detect-input'] : upload ? ['--input-type', upload.inputType, '--view', upload.view, ...(upload.garmentType ? ['--garment-type', upload.garmentType] : []), ...(upload.notes ? [`--notes=${upload.notes}`] : [])] : ['--local-only']
           billing = await toolsBilling(req, env, 'photo_to_mockup',undefined,fetch,regions?.view??upload?.view??'front')
           const child = spawn(env.PYTHON || (existsSync(localPython) ? localPython : bin), [...prefix, '-u', segmentation ? REGION_SCRIPT : SCRIPT, photoPath, ...args], {
             cwd: __dirname,

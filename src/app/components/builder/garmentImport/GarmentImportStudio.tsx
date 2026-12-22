@@ -1,5 +1,5 @@
 import {designStructuralPrint} from './designUpload';
-import { garmentOnly, designSourceViews,cropDesignSource,fillPartColours,sourcePartColours,type DesignSourceView} from '../../../lib/designSource';
+import { garmentPicture, designSourceViews,cropDesignSource,fillPartColours,sourcePartColours,type DesignSourceView} from '../../../lib/designSource';
 import {getProject} from '../../../lib/projectsDb';
 import {getLocalProject} from '../../../lib/localProjects';
 import type {DesignSpecImage} from '../../../lib/designSpec';
@@ -67,6 +67,9 @@ type ImportFlow = {
   choose: (file: File) => void;
   chooseView: (file: File, view: View) => void;
   drawBack: () => void;
+  /** What the customer wants on the back, in their own words. Used when it is drawn from the front. */
+  backNotes: string;
+  setBackNotes: (words: string) => void;
   canDrawBack: boolean;
   cancel: () => void;
   restart: () => void;
@@ -158,6 +161,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   useEffect(()=>()=>{printGeneration.current.front++;printGeneration.current.back++},[]);
   const [fabricColour, setFabricColour] = useState<Partial<Record<View, string>>>({});
   const [sketching, setSketching] = useState(false);
+  const [backNotes, setBackNotes] = useState('');
   // Prints are cut from the original image on this device while the garment is being read.
   // Only design uploads: in a photo, linings, shadows and hardware read as false prints.
   const findPrints = (file: File, side: View) => {
@@ -166,12 +170,12 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     // Either way the side counts as processed, so its colour is handed to the Builder on accept.
     if (file.name === SKETCH_FILE_NAME) { printViews.current.add(side); setFabricColour(previous => ({ ...previous, [side]: colourFromWords(notesRef.current) ?? '#34363B' })); return; }
     // Prints left behind still tell us the fabric colour, so the Colour row never waits forever.
-    if (!bringRef.current.prints) { printViews.current.add(side); const generation = ++printGeneration.current[side]; void garmentOnly(file).then(image => extractPrints(image, { preserveSmallDetails: true, onFabric: hex => { if (printGeneration.current[side] === generation) setFabricColour(previous => ({ ...previous, [side]: hex })); } })).catch(() => undefined); return; }
+    if (!bringRef.current.prints) { printViews.current.add(side); const generation = ++printGeneration.current[side]; void garmentPicture(file).then(({ file: image, photo }) => extractPrints(image, { photo, preserveSmallDetails: true, onFabric: hex => { if (printGeneration.current[side] === generation) setFabricColour(previous => ({ ...previous, [side]: hex })); } })).catch(() => undefined); return; }
     printViews.current.add(side);const generation=++printGeneration.current[side];printJobs.current++;setPrintError('');
     setPrints(previous => previous.filter(print => print.view !== side));
     setFindingPrints(count => count + 1);
     // Preserve the actual uploaded artwork pixels; automatic palette rebuilding damages worn prints.
-    const task=garmentOnly(file).then(image => extractPrints(image, { preserveSmallDetails:true,onFabric: hex => {if(printGeneration.current[side]===generation)setFabricColour(previous => ({ ...previous, [side]: hex }))} })).then(found => found.map(print=>({...print,id:`${side}-${print.id}`,view:side,keep:true})))
+    const task=garmentPicture(file).then(({ file: image, photo }) => extractPrints(image, { photo, preserveSmallDetails:true,onFabric: hex => {if(printGeneration.current[side]===generation)setFabricColour(previous => ({ ...previous, [side]: hex }))} })).then(found => found.map(print=>({...print,id:`${side}-${print.id}`,view:side,keep:true})))
       .then(ready => {if(printGeneration.current[side]===generation)setPrints(previous => [...previous.filter(print => print.view !== side), ...ready]);return ready})
       .catch(() => {if(printGeneration.current[side]===generation)setPrintError('Print extraction did not finish. You can upload the original artwork in Artwork & prints.');return []}).finally(() => {printJobs.current--;setFindingPrints(count => Math.max(0,count - 1))});printTasks.current[side]=task;
   };
@@ -236,7 +240,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     if (!backWanted.current || flow.busy || !value) return;
     if (!hasView(value, 'front') || hasView(value, 'back') || !flow.canDrawBack || !value.parts.some(part => part.colorable)) return;
     backWanted.current = false;
-    setPreview(''); onView('back'); flow.drawBack();
+    setPreview(''); onView('back'); setBackNotes(notes); flow.drawBack(notes);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow.busy, value]);
   const showPreview = (file: File) => setPreview(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(file); });
@@ -260,7 +264,8 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
       void flow.upload({ file: front, back: back ?? null, frontType: imageType, backType: imageType, notes });
     },
     chooseView: (file, side) => void readable(file).then(file => {if(!file)return;sourceFiles.current[side]=file; showPreview(file); onView(side); findPrints(file, side); void flow.upload({ file, appendView: side, frontType:imageType }); }),
-    drawBack: () => { setPreview(''); onView('back'); flow.drawBack(); },
+    drawBack: () => { setPreview(''); onView('back'); flow.drawBack(backNotes); },
+    backNotes, setBackNotes,
     canDrawBack: flow.canDrawBack,
     cancel: flow.cancel,
     restart: () => {sourceFiles.current={};printTasks.current={};printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++;setPrintError(''); flow.cancel(); flow.setError(''); setPreview(''); setPrints([]); setFabricColour({}); onSelect(null); onView('front'); onReplace(); },
@@ -352,9 +357,25 @@ function MissingView() {
       <input aria-label={`Upload ${side} reference`} className="sr-only" type="file" data-illustrator="flat" accept={`image/png,image/jpeg,image/webp,${ILLUSTRATOR_ACCEPT}`}
         onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.chooseView(file, side); }}/>
     </label>
-    {side === 'back' && flow.canDrawBack && <button type="button" className="gi-ghost" onClick={flow.drawBack}><Wand2 size={14} aria-hidden="true"/>Or draw it from the front</button>}
+    {side === 'back' && flow.canDrawBack && <BackFromFront title="Or draw it from the front"/>}
     {flow.error && <p className="gi-canvas-error" role="alert">{flow.error}</p>}
   </div>;
+}
+
+const BACK_IDEAS = ['Same panels as the front', 'Plain back'];
+
+/** Draws the back from the front, with a box to say what should be on it. */
+function BackFromFront({ title, again }: { title: string; again?: boolean }) {
+  const flow = useImportFlow()!;
+  return <section className="gi-back">
+    <label className="gi-notes"><span>{title}<small>Optional</small></span>
+      <textarea rows={2} maxLength={DESCRIBE_MAX} value={flow.backNotes} onChange={event => flow.setBackNotes(event.target.value)}
+        placeholder="Say what the back should have, e.g. a ribbed panel across the shoulders"/></label>
+    <div className="gi-back-row">
+      {BACK_IDEAS.map(idea => <button key={idea} type="button" className="gi-idea" aria-pressed={flow.backNotes === idea} onClick={() => flow.setBackNotes(flow.backNotes === idea ? '' : idea)}>{idea}</button>)}
+      <button type="button" className="gi-back-go" onClick={flow.drawBack}><Wand2 size={14} aria-hidden="true"/>{again ? 'Redraw the back' : 'Draw the back'}</button>
+    </div>
+  </section>;
 }
 
 /** In the Builder, a garment used without its back still gets one: the Back view offers the same upload or draw-from-front. */
@@ -475,13 +496,12 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
         </div>)}
       </section>}
       <PrintsFound/>
+      {flow.view === 'back' && estimate && flow.canDrawBack && <BackFromFront title="Change this back" again/>}
       <ul className="gi-actions">
         {regions.length > 0 && <li><button type="button" onClick={() => flow.setFixing(flow.view)}><span className="section-page-icon"><PenLine size={18} strokeWidth={1.7}/></span>
           <span className="section-page-text"><strong>Fix parts</strong><small>Rename, merge or repaint</small></span></button></li>}
         {flow.view === 'front' && !hasView(value, 'back') && <li><button type="button" onClick={() => flow.onView('back')}><span className="section-page-icon"><ImagePlus size={18} strokeWidth={1.7}/></span>
           <span className="section-page-text"><strong>Add the back</strong><small>{flow.canDrawBack ? 'Upload it, or draw it from the front' : 'Upload a back image'}</small></span></button></li>}
-        {flow.view === 'back' && estimate && flow.canDrawBack && <li><button type="button" onClick={flow.drawBack}><span className="section-page-icon"><Wand2 size={18} strokeWidth={1.7}/></span>
-          <span className="section-page-text"><strong>Redraw the back</strong><small>Drawn from the front</small></span></button></li>}
         <li><label className="gi-row"><span className="section-page-icon"><ImagePlus size={18} strokeWidth={1.7}/></span>
           <span className="section-page-text"><strong>Replace {flow.view}</strong><small>Use another image</small></span>
           <input aria-label={`Replace ${flow.view} image`} className="sr-only" type="file" data-illustrator="flat" accept={`image/png,image/jpeg,image/webp,${ILLUSTRATOR_ACCEPT}`}

@@ -193,7 +193,7 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
   };
 
   const frontDrawing = (value?.manifest.frontView?.cleanDrawing ?? (value?.manifest.view === 'front' ? value.cleanDrawing : ''))?.split(',')[1];
-  const drawBack = () => { if (frontDrawing) void upload({ file: null, appendView: 'back', frontDrawing }); };
+  const drawBack = (notes?: string) => { if (frontDrawing) void upload({ file: null, appendView: 'back', frontDrawing, notes }); };
 
   return { busy, progress, error, setError, upload, segmentConstruction, drawBack, canDrawBack: Boolean(frontDrawing), cancel };
 }

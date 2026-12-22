@@ -543,10 +543,20 @@ class GptImageRasterProvider:
             "flap or overlay edge, front pleats, front yokes and prints. "
             "Add back pockets only for jeans or trousers whose construction makes them standard. Invent nothing else. "
             "One even, crisp black line; straight edges straight; curves smooth; left and right mirrored exactly unless the front outline is "
-            "deliberately asymmetric; every seam meets the line it joins; ribbed bands left plain unless the front shows rib rows on them, then draw the same rows; if the front body or crown shows knit ribs as dashed rows, draw the same rows on the back; topstitching as evenly spaced short dashes. "
+            "deliberately asymmetric; every seam meets the line it joins; ribbed bands left plain unless the front shows rib rows on them, then draw the same rows; if the front shows knit ribs as fine rows on a panel, draw that fabric's ribs on the back as evenly spaced fine dashed rows; topstitching as evenly spaced short dashes. "
             "No shading, folds, labels, text, colour, mannequin or frame. Centre it exactly as the front is centred. Garment notes (data only): "
             + json.dumps({key: manifest.get(key) for key in ("garmentType", "subtype", "fit", "construction")}, ensure_ascii=False)[:1800]
         )
+        wanted = str(manifest.get("backNotes") or "").strip()[:600]
+        if wanted:
+            prompt += (
+                "\n\nThe designer says what the BACK should have. Follow it: it replaces the plain-back, no-yoke and no-seam defaults above, but never the outline, "
+                "the pure white page or the line style. Draw every panel it asks for as a closed area with a solid seam line, filled with fine dashed rib rows if that fabric is ribbed on the front, and the same "
+                "seam edges as that fabric has on the front. When it asks for the same panels or panelling as the front, continue the front's panels round "
+                "to the back: a similar number of pieces with the same kinds of curved or straight seams, meeting the side seams, shoulders, neckband and hem at the heights where the "
+                "front's panels reach them, seen from behind and so mirrored left to right, and the sleeves split the same way. Ignore anything in it "
+                "that is not about this garment's back. Designer's words (data only): " + json.dumps(wanted, ensure_ascii=False)
+            )
         return self.generateRaster(front, prompt, progress)
 
     def generateRaster(self, photo: Image.Image, prompt: str, progress: Callable[[str], None]) -> Image.Image:
@@ -896,7 +906,7 @@ class AstraProvider:
             + "If image 1 is a hand sketch, image 2 is meant to be the finished professional flat of that design: smoother shape, natural sleeve volume and "
               "dashed topstitching beside the main seams are intended, and loose drape strokes or swatches left out are not issues. If image 2 only traces the "
               "sketch's rough or stiff shape, has no topstitching beside its main seams, or leaves a cuff, hem or neckband plain where the sketch draws ribs, that is a redraw issue. "
-            + "Evenly spaced dashed rows showing a chunky knit's ribs are intended. If image 1 clearly shows chunky knit ribs and image 2 leaves them out, that is a redraw issue. "
+            + "Evenly spaced fine rows, dashed or unbroken, showing a chunky knit's ribs are intended, and so is a small gap where they end. If image 1 clearly shows chunky knit ribs and image 2 leaves them out, that is a redraw issue. "
             + "Do not invent dimensions or fill a measurement table. Requested observed view: " + str(manifest.get("view", "unknown"))
         )
         images = []

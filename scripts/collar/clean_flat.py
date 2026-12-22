@@ -197,6 +197,78 @@ def repair(source_ink: np.ndarray, result_ink: np.ndarray) -> np.ndarray:
     return result_ink
 
 
+def rib_families(rows: list[np.ndarray], longest: float) -> set[int]:
+    """Which dashed rows are knit ribs: five or more side by side, evenly close. Topstitching runs in ones and twos."""
+    if len(rows) < 5:
+        return set()
+    # Each row as evenly spaced points that remember their direction.
+    points, ways, owner = [], [], []
+    for index, row in enumerate(rows):
+        steps = np.linalg.norm(np.diff(row, axis=0), axis=1)
+        along = np.concatenate(([0], np.cumsum(steps)))
+        if along[-1] < longest * .02:
+            continue
+        at = np.linspace(0, along[-1], max(3, int(along[-1] / (longest * .008))))
+        line = np.column_stack([np.interp(at, along, row[:, k]) for k in (0, 1)])
+        way = np.gradient(line, axis=0)
+        points.append(line)
+        ways.append(way / np.maximum(np.linalg.norm(way, axis=1), 1e-9)[:, None])
+        owner.append(np.full(len(line), index))
+    if not points:
+        return set()
+    points, ways, owner = np.vstack(points), np.vstack(ways), np.concatenate(owner)
+    beside: dict[tuple[int, int], int] = {}
+    for a, b in cKDTree(points).query_pairs(longest * .036):
+        if owner[a] == owner[b] or abs(float(ways[a] @ ways[b])) < .955:
+            continue
+        step = points[b] - points[a]
+        away = float(np.linalg.norm(step))
+        # Side by side, not one continuing the other.
+        if away > 2 and abs(float(step @ ways[a])) < away * .5:
+            key = (int(min(owner[a], owner[b])), int(max(owner[a], owner[b])))
+            beside[key] = beside.get(key, 0) + 1
+    parent = list(range(len(rows)))
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for (a, b), count in beside.items():
+        if count >= 3:
+            parent[root(a)] = root(b)
+    sizes = np.bincount([root(i) for i in range(len(rows))], minlength=len(rows))
+    return {i for i in range(len(rows)) if sizes[root(i)] >= 5}
+
+
+def rib_lines(row: np.ndarray, distance: np.ndarray, clear: float) -> list[np.ndarray]:
+    """One dashed rib as unbroken line. It stops just short of every seam, so its panel stays one piece."""
+    row = row.copy()
+    for head in (True, False):
+        run = row[::-1] if head else row
+        if len(run) < 6:
+            continue
+        way = run[-1] - run[-min(24, len(run))]
+        way = way / max(1e-9, float(np.linalg.norm(way)))
+        extra = [run[-1] + way * k for k in range(1, int(clear * 1.6))]
+        run = np.vstack((run, extra)) if extra else run
+        row = run[::-1] if head else run
+    steps = np.linalg.norm(np.diff(row, axis=0), axis=1)
+    along = np.concatenate(([0], np.cumsum(steps)))
+    at = np.arange(0, along[-1], 1.0)
+    line = np.column_stack([np.interp(at, along, row[:, k]) for k in (0, 1)])
+    height, width = distance.shape
+    free = distance[np.clip(line[:, 1].astype(int), 0, height-1), np.clip(line[:, 0].astype(int), 0, width-1)] >= clear
+    pieces, start = [], None
+    for index, ok in enumerate([*free, False]):
+        if ok and start is None:
+            start = index
+        elif not ok and start is not None:
+            if index - start > clear * 1.2:
+                pieces.append(line[start:index])
+            start = None
+    return pieces
+
+
 def clean_flat(drawing: Image.Image, reach_scale: float = 1.0) -> tuple[Image.Image, dict]:
     import resvg_py
 
@@ -237,7 +309,7 @@ def clean_flat(drawing: Image.Image, reach_scale: float = 1.0) -> tuple[Image.Im
     limit = max(9, round(longest * .022))
     rows, members = stitch_rows(chains, limit)
     centre = lambda c: np.asarray(c, dtype=float)[:, ::-1] + .5
-    stitches = []
+    stitches, tracks = [], []
     for row in rows:
         ordered = []
         for k, item in enumerate(row):
@@ -247,6 +319,7 @@ def clean_flat(drawing: Image.Image, reach_scale: float = 1.0) -> tuple[Image.Im
         on = float(np.median([np.linalg.norm(c[-1]-c[0]) + 1 for c in ordered])) * scale
         off = float(np.median([np.linalg.norm(b[0]-a[-1]) - 1 for a, b in zip(ordered, ordered[1:])])) * scale
         stitches.append((lined(np.vstack(ordered), False, scale, offset), max(7.0, on), max(5.0, off)))
+        tracks.append(np.vstack(ordered))
     solid = [c for k, c in enumerate(chains) if k not in members]
     inner = ndimage.binary_erosion(body, iterations=max(1, round(stroke / 2)))
     edge = [tuple(p) for p in np.argwhere(inner & ~ndimage.binary_erosion(inner))]
@@ -274,9 +347,27 @@ def clean_flat(drawing: Image.Image, reach_scale: float = 1.0) -> tuple[Image.Im
     svg += [f'<path d="{d}" stroke-width="{CONSTRUCTION}"/>' for d in paths]
     svg += [f'<path d="{d}" stroke-width="{OUTLINE}"/>' for d in outer]
     svg.append("</g></svg>")
-    image = Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_string="".join(svg), width=SIZE, height=SIZE))).convert("RGB")
+    draw = lambda parts: Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_string="".join(parts), width=SIZE, height=SIZE))).convert("RGB")
+    image = draw(svg)
+    ribs = rib_families(tracks, longest)
+    ribbed = None
+    if ribs:
+        seams = rim.copy()
+        for chain in solid:
+            at = np.asarray(chain, dtype=int)
+            seams[at[:, 0], at[:, 1]] = True
+        distance = ndimage.distance_transform_edt(~seams)
+        # A row running right beside a seam is its topstitching, even where it lies parallel to the ribs.
+        beside = lambda row: float(np.median(distance[np.clip(row[:, 1].astype(int), 0, height-1), np.clip(row[:, 0].astype(int), 0, width-1)]))
+        ribs = {index for index in ribs if beside(tracks[index]) > longest * .013}
+        # Wider than the gaps part finding closes (6 px of 1024), so a rib is never taken for a seam.
+        lines = [lined(piece, False, scale, offset) for index in sorted(ribs) for piece in rib_lines(tracks[index], distance, 19 / scale)]
+        kept = [part for part in svg if 'stroke-dasharray' not in part]
+        kept[2:2] = [f'<path d="{d}" stroke-width="{STITCH+.4}" stroke-dasharray="9 9"/>' for index, (d, on, off) in enumerate(stitches) if index not in ribs]
+        kept[2:2] = [f'<path d="{d}" stroke-width="{STITCH}"/>' for d in lines]
+        ribbed = draw(kept)
     return image, {"outlines": len(outer), "lines": len(paths), "stitchRows": len(stitches), "removedMarks": dropped,
-                   "svg": "".join(svg)}
+                   "ribRows": len(ribs), "ribbed": ribbed, "svg": "".join(svg)}
 
 
 def softened(drawing: Image.Image) -> Image.Image:
@@ -313,6 +404,17 @@ def check_flat(drawing: Image.Image, cleaned: Image.Image) -> dict:
     return {"silhouette": overlap, "linesKept": kept, "linesAdded": added}
 
 
+def panel_count(ink: np.ndarray) -> int:
+    """How many fabric areas part finding would see in this drawing, by its own rules."""
+    from garment_local_partitions import recover_partitions
+    small = np.asarray(Image.fromarray(np.where(ink, 0, 255).astype(np.uint8)).resize((1024, 1024), Image.Resampling.LANCZOS)) < 128
+    labels, _ = ndimage.label(~small & ndimage.binary_fill_holes(small))
+    sizes = np.bincount(labels.ravel())
+    eligible = [label for label in range(1, len(sizes)) if sizes[label] >= 262]
+    recovered, _ = recover_partitions(small, labels, eligible)
+    return int((np.bincount(recovered.ravel())[1:] >= 262).sum())
+
+
 def prepare(drawing: Image.Image) -> tuple[Image.Image, dict]:
     """The cleanest faithful version of an AI drawing."""
     reason = ""
@@ -320,6 +422,7 @@ def prepare(drawing: Image.Image) -> tuple[Image.Image, dict]:
         try:
             cleaned, report = clean_flat(drawing, reach_scale)
             report.pop("svg", None)
+            ribbed = report.pop("ribbed", None)
             drawn = np.asarray(cleaned.convert("L")) < 128
             fixed = repair(square_ink(drawing), drawn)
             if fixed is not drawn:
@@ -327,7 +430,16 @@ def prepare(drawing: Image.Image) -> tuple[Image.Image, dict]:
                 page[fixed & ~drawn] = 0
                 cleaned = Image.fromarray(page).convert("RGB")
                 report["repairedGaps"] = int(ndimage.label(fixed & ~drawn, np.ones((3, 3)))[1])
-            return cleaned, {"method": "rebuilt", **report, **check_flat(drawing, cleaned)}
+            checks = check_flat(drawing, cleaned)
+            if ribbed is not None:
+                # Ribs as unbroken lines, unless that would cut a panel into pieces.
+                before, page = np.asarray(cleaned.convert("L")) < 128, np.asarray(ribbed.convert("L")).copy()
+                page[fixed & ~drawn] = 0
+                report["panels"] = [panel_count(before), panel_count(page < 128)]
+                report["ribs"] = "lines" if panel_count(page < 128) <= panel_count(before) + 1 else "dashes"
+                if report["ribs"] == "lines":
+                    cleaned = Image.fromarray(page).convert("RGB")
+            return cleaned, {"method": "rebuilt", **report, **checks}
         except ValueError as error:
             reason = str(error)[:200]
             if "open panel" not in reason:

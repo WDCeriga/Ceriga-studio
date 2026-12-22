@@ -5,7 +5,7 @@
  */
 import { createRoot } from 'react-dom/client';
 import type { ReactNode } from 'react';
-import { getFontEmbedCSS, toCanvas } from 'html-to-image';
+import { getFontEmbedCSS } from 'html-to-image'; import { captureCanvas } from '../captureCanvas';
 import { ProjectGarmentPreview } from '../../components/studio/ProjectGarmentPreview';
 import { ArtworkThumbnail } from '../../components/builder/printsStudio/ArtworkThumbnail';
 import { LabelArtwork, loadLabelFont } from '../../components/builder/LabelArtwork';
@@ -50,7 +50,7 @@ export async function captureElement(find: () => HTMLElement | null, pixelRatio 
   try {
     const key = fontKey(node);
     if (!fontCss.has(key)) fontCss.set(key, getFontEmbedCSS(node).catch(() => ''));
-    const raw = await toCanvas(node, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key) });
+    const raw = await captureCanvas(node, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key) });
     try { extract?.(node, raw); } catch (error) { console.warn('Tech pack close-ups skipped', error); }
     const canvas = trimCanvas(raw);
     if (canvas.width < 4 || canvas.height < 4) return undefined;
@@ -210,7 +210,7 @@ async function capture(node: ReactNode, size: number, ready: (host: HTMLElement)
     await frames();
     const key = fontKey(host);
     if (!fontCss.has(key)) fontCss.set(key, getFontEmbedCSS(host).catch(() => ''));
-    const canvas = trimCanvas(await toCanvas(host, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key), style: { position: 'relative', left: '0', top: '0', transform: 'none', zIndex: '0' } }));
+    const canvas = trimCanvas(await captureCanvas(host, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key), style: { position: 'relative', left: '0', top: '0', transform: 'none', zIndex: '0' } }));
     if (canvas.width < 4 || canvas.height < 4) return undefined;
     return { src: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
   } catch (error) {
