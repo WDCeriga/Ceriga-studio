@@ -7,9 +7,12 @@ import {Check,ChevronDown,Layers} from 'lucide-react';
 import type {DesignElement} from '../PrintStudioEditor';
 import {productionOptions,isFabricArtwork} from '../../../lib/artworkProduction';
 import {StudioFold} from './StudioControls';
+import {PrintFilesButton} from '../artwork-engine/inspector/PrintFilesDialog';
 import './artwork-production.css';
+/** Thread and patches are digitised, not printed from films. */
+const STITCHED=new Set(['Embroidery','Appliqué','Woven Patch','Patch','Fabric Print']);
 export function ArtworkPrintMethod({element,update,initiallyOpen=false}:{element:DesignElement;update:(patch:Partial<DesignElement>)=>void;initiallyOpen?:boolean}){
- const surface=useContext(ArtworkSurfaceContext);if(surface||element.type==='distress')return null;
+ const surface=useContext(ArtworkSurfaceContext);if(element.type==='distress')return null;if(surface)return <PrintFilesButton elements={[element]}/>;
  const fabric=isFabricArtwork(element),methods=productionOptions(element),current=element.artworkFinish?finishMethod(element.artworkFinish.type):element.printMethod??(fabric?'Fabric Print':'DTG');
  const selected=methods.find(method=>method.id===current),invalid=!selected?.available;
  const repeat=element.type==='pattern'||element.type==='customArea'&&Boolean(element.customAreaPattern);
@@ -23,5 +26,5 @@ export function ArtworkPrintMethod({element,update,initiallyOpen=false}:{element
   <fieldset disabled={element.locked} className="production-texture-controls"><ArtworkFinishControls element={element} update={update}/></fieldset>
   <p className="production-preview-note">Material previews show the intended finish, not a production-ready stitch file. Final size and fabric are checked before production.</p>
   </>}
- </StudioFold><PrintWearControls element={element} update={update}/></>
+ </StudioFold><PrintWearControls element={element} update={update}/>{!fabric&&!STITCHED.has(current)&&<PrintFilesButton elements={[element]}/>}</>
 }

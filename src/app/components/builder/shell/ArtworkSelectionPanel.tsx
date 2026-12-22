@@ -1,6 +1,7 @@
 import {Group,Lock} from 'lucide-react';
 import type {DesignElement} from '../PrintStudioEditor';
 import {PaintInput} from '../PrintStudioColorPopover';
+import {PrintFilesButton} from '../artwork-engine/inspector/PrintFilesDialog';
 import {groupDesignLayers,groupLayersIssue} from '../../../lib/designGroups';
 import {StudioRange} from './StudioControls';
 import {inkOf,inkPatch,isInkable,patchSelection,sharedValue} from '../artwork-engine/state/sharedProperties';
@@ -22,6 +23,7 @@ export function ArtworkSelectionPanel({elements,ids,onChange,onSelect,onSelectio
   <StudioRange label={opacity===null?'Opacity · mixed':'Opacity'} value={opacity??100} onChange={value=>keep(patchSelection(elements,ids,{opacity:value}))}/>
   <button className="studio-outline-action cx-multi-panel__group" disabled={Boolean(issue)} title={issue??'Keep elements editable and transform them together'} onClick={()=>{const id=crypto.randomUUID();finish(groupDesignLayers(elements,ids,id),[id])}}><Group size={16}/>Group<span>Ctrl / ⌘ G</span></button>{issue&&<small>{issue}</small>}
   <button className="studio-outline-action" onClick={()=>keep(elements.map(e=>ids.includes(e.id)?{...e,locked:!locked}:e))}><Lock size={15}/>{locked?'Unlock all':'Lock all'}</button>
+  <PrintFilesButton elements={chosen} title="Artwork"/>
   <button className="studio-outline-action cx-multi-panel__clear" onClick={()=>{onSelection([]);onSelect(null)}}>Clear selection</button>
  </section>;
 }

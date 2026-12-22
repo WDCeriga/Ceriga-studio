@@ -4,8 +4,11 @@
  */
 import type { TechPackAssets, Picture } from './assets';
 import type { TechPackSpec } from './spec';
+import { decorationOf } from '../artworkFinishes';
 import { makeZip, bytesOf, fileSafe, type ZipEntry } from './zip';
 
+/** Methods that push ink through one screen per colour. */
+const SCREEN_PRINTED = new Set(['Screen Print', 'Water-based Print', 'Discharge Print', 'Puff Print', 'High Density Print', 'Silicone Print']);
 const pad = (n: number) => String(n).padStart(2, '0');
 const extension = (url: string) => { const mime = url.match(/^data:image\/([\w+.-]+)/)?.[1] ?? 'png'; return mime === 'jpeg' ? 'jpg' : mime === 'svg+xml' ? 'svg' : mime; };
 
@@ -14,6 +17,8 @@ export async function techPackFolder(input: {
   svgs?: { fileName: string; svg: string }[];
   /** Print-resolution artwork, made on demand (the PDF's own previews are smaller). */
   artworkFile?: (id: string) => Promise<Picture | undefined>;
+  /** One page per ink, for artwork printed through screens. */
+  films?: (id: string) => Promise<{ path: string; data: Uint8Array }[] | undefined>;
   onStep?: (text: string) => void;
 }) {
   const { spec, assets } = input;
@@ -33,6 +38,13 @@ export async function techPackFolder(input: {
     }
     const full = (await input.artworkFile?.(item.id).catch(() => undefined)) ?? assets.artwork[item.id];
     await add(`Artwork/${name}.png`, full?.src);
+  }
+  for (const item of spec.artwork) {
+    if (!input.films || !SCREEN_PRINTED.has(decorationOf(item.element).method)) continue;
+    input.onStep?.('Print files');
+    // Films are an extra: when one cannot be made, the rest of the folder still downloads.
+    const made = await input.films(item.id).catch(error => { console.warn('Print files skipped', error); return undefined; });
+    for (const file of made ?? []) entries.push({ path: `${folder}/Print files/${pad(item.number)} ${fileSafe(item.name, 'Artwork')}/${file.path}`, data: file.data });
   }
   for (const file of input.svgs ?? []) entries.push({ path: `${folder}/Artwork/Print-ready vector/${fileSafe(file.fileName)}`, data: new TextEncoder().encode(file.svg) });
 

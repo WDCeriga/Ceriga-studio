@@ -1,3 +1,4 @@
+import { getArtworkScene } from './artwork-engine/state/scene';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, Download, ImagePlus, Info, X } from 'lucide-react';
 import { itemsOf, useBrandKit } from '../../lib/brandKit';
@@ -144,7 +145,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
         assets.realView = await realViewPictures(Object.fromEntries(realSides.filter(view => found[view]).map(view => [view, found[view]])));
       }
       setPhase({ busy: true, step: 'Laying out pages' });
-      const date = new Date();
+      const date = new Date(), garmentColour = getArtworkScene().surfaceColour;
       const nextHistory = [...history, { version: settings.version, date: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), length: LENGTH_NAMES[settings.length] }];
       // The brand-kit logo is shown in this window but not stored in settings; the PDF needs it too.
       const printLogo = settings.noLogo ? undefined : settings.logo ?? brandLogo ?? undefined;
@@ -155,6 +156,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
         const [{ techPackFolder }, { artworkFile }] = await Promise.all([import('../../lib/techPack/files'), import('../../lib/techPack/assets')]);
         const svgs = artworkSvgs && spec.artwork.length ? await artworkSvgs().catch(() => []) : [];
         download = await techPackFolder({ spec, assets, pdf: result, logo: printLogo, svgs, onStep: step => setPhase({ busy: true, step }),
+          films: async id => { const item = spec.artwork.find(row => row.id === id); return item && (await import('../../lib/printFiles')).standardFilms(item.element, item.name, item.element.width / item.widthCm, garmentColour); },
           artworkFile: id => { const element = spec.artwork.find(item => item.id === id)?.element; return element ? artworkFile(element) : Promise.resolve(undefined); } });
       }
       const url = URL.createObjectURL(download.blob), anchor = document.createElement('a');

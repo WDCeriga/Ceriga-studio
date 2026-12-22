@@ -12,7 +12,7 @@ let worker: Worker | undefined;
 let nextId = 0;
 const requests = new Map<number, { resolve: (pixels: Uint8ClampedArray) => void; reject: (error: Error) => void }>();
 
-function sourcePixels(source: string, size: number) {
+export function sourcePixels(source: string, size: number) {
   return sources.get(`${size}:${source}`, async () => {
     const image = new Image();
     image.crossOrigin = 'anonymous';
@@ -32,8 +32,8 @@ function sourcePixels(source: string, size: number) {
   });
 }
 
-function processPixels(pixels: Pixels, settings: ImageFilterSettings, grade?: ImageGrade): Promise<Uint8ClampedArray> {
-  if (typeof Worker === 'undefined') return Promise.resolve(grade ? applyImageGrade(pixels.data, pixels.width, pixels.height, grade) : applyImageLooks(pixels.data, pixels.width, pixels.height, settings));
+function processPixels(pixels: Pixels, settings: ImageFilterSettings, grade?: ImageGrade, original?: Uint8ClampedArray): Promise<Uint8ClampedArray> {
+  if (typeof Worker === 'undefined') return Promise.resolve(grade ? applyImageGrade(pixels.data, pixels.width, pixels.height, grade) : applyImageLooks(pixels.data, pixels.width, pixels.height, settings, original));
   if (!worker) {
     worker = new Worker(new URL('./imageFilter.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = event => {
@@ -52,7 +52,7 @@ function processPixels(pixels: Pixels, settings: ImageFilterSettings, grade?: Im
     const data = pixels.data.slice();
     requests.set(id, { resolve, reject });
     try {
-      worker!.postMessage({ id, data, width: pixels.width, height: pixels.height, settings, grade }, [data.buffer]);
+      worker!.postMessage({ id, data, width: pixels.width, height: pixels.height, settings, grade, original }, [data.buffer]);
     } catch (error) {
       requests.delete(id);
       reject(error);
@@ -69,7 +69,7 @@ export function filteredImagePixels(source: string, settings: ImageFilterSetting
   return (size <= 128 ? thumbnails : artwork).get(key, async () => {
     const raw = await sourcePixels(source, size);
     const original = grade ? { ...raw, data: await processPixels(raw, full, grade) } : raw;
-    const data = !looks.length ? original.data : await processPixels(original, full);
+    const data = !looks.length ? original.data : await processPixels(original, full, undefined, grade && looks.some(look => look.area) ? raw.data : undefined);
     return { ...original, original: original.data, data, stacked };
   });
 }

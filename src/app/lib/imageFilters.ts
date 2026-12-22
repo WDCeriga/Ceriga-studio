@@ -1,4 +1,5 @@
 import {removeImageBackground} from './removeImageBackground';
+import {areaCover,blendArea,type ImageArea} from './imageArea';
 /** Pure RGBA filters. Distances use a 600px longest-edge reference; angles use degrees.
  * Intensity is 0–100 (default 100). Alpha and fully transparent RGB are never changed.
  * Outputs are independent copies, suitable for caching at intensity 100 and blending later.
@@ -46,6 +47,8 @@ export const IMAGE_FILTERS = [
   { id: 'emboss', label: 'Emboss' },
   { id: 'screen-print', label: 'Screen Print' },
   { id: 'ink-layer', label: 'Ink layer' },
+  { id: 'area-fill', label: 'Colour fill' },
+  { id: 'area-clear', label: 'Erased area' },
 ] as const;
 
 export type ImageFilterId = (typeof IMAGE_FILTERS)[number]['id'];
@@ -89,6 +92,8 @@ export type ImageFilterSettings = {
   /** One print colour of a split picture: the picture's colours, and which one this layer keeps. */
   plateColours?: string[];
   plateIndex?: number;
+  /** Works only on this part of the picture. */
+  area?: ImageArea;
   /** Switched off without losing its settings. */
   hidden?: boolean;
   /** More looks applied on top of this one, in order. */
@@ -100,7 +105,7 @@ export type ImageFilterControl =
   | { key: string; label: string; type: 'color'; default: string }
   | { key: string; label: string; type: 'choice'; default: string; options: { id: string; label: string }[] };
 
-type SettingKey = Exclude<keyof ImageFilterSettings, 'id' | 'layers' | 'hidden'>;
+type SettingKey = Exclude<keyof ImageFilterSettings, 'id' | 'layers' | 'hidden' | 'area'>;
 const range = (key: SettingKey, label: string, min: number, max: number, value: number, suffix?: string): ImageFilterControl =>
   ({ key, label, type: 'range', min, max, step: 1, default: value, ...(suffix ? { suffix } : {}) });
 const color = (key: SettingKey, label: string, value: string): ImageFilterControl => ({ key, label, type: 'color', default: value });
@@ -331,6 +336,20 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
         r += data[i] * a; g += data[i + 1] * a; b += data[i + 2] * a; weight += a;
       }
       if (weight) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) write((y * width + x) * 4, r / weight, g / weight, b / weight);
+    }
+    return output;
+  }
+
+  if (id === 'area-clear') {
+    for (let i = 3; i < output.length; i += 4) output[i] = data[i] * (1 - intensity);
+    return output;
+  }
+  if (id === 'area-fill') {
+    // Shading kept: the fill gets lighter and darker with the picture, as if the ink itself changed.
+    const ink = parseColor(settings.inkColor ?? '#c8102e', '#c8102e'), shade = number('detail', 0, 0, 100) / 100;
+    for (let i = 0; i < data.length; i += 4) {
+      const light = shade ? 1 + ((.299 * data[i] + .587 * data[i + 1] + .114 * data[i + 2]) / 128 - 1) * shade : 1;
+      for (let c = 0; c < 3; c++) output[i + c] = data[i + c] + ((light > 1 ? ink[c] + (255 - ink[c]) * (light - 1) : ink[c] * light) - data[i + c]) * intensity;
     }
     return output;
   }
@@ -598,8 +617,8 @@ function pullIn(pixels: Uint8ClampedArray, width: number, height: number, radius
 /** Looks that cut the picture out rather than style it; they have their own controls. */
 export const CUT_LOOKS: ImageFilterId[] = ['remove-background', 'extract-light', 'extract-dark', 'remove-colour'];
 /** Set by a tool, never picked from the gallery. */
-export const SYSTEM_LOOKS: ImageFilterId[] = ['ink-layer'];
-export const MAX_LOOKS = 6;
+export const SYSTEM_LOOKS: ImageFilterId[] = ['ink-layer', 'area-fill', 'area-clear'];
+export const MAX_LOOKS = 10;
 
 /** The looks on a picture in the order they are applied. The first keeps its place in saved projects. */
 export function lookStack(settings?: ImageFilterSettings): ImageLook[] {
@@ -631,9 +650,12 @@ export function addLook(settings: ImageFilterSettings | undefined, look: ImageLo
   return looks.length >= MAX_LOOKS ? settings : lookSettings([...looks, look]);
 }
 
-/** Applies every visible look in order, each at its own strength. */
-export function applyImageLooks(data: Uint8ClampedArray, width: number, height: number, settings?: ImageFilterSettings): Uint8ClampedArray {
+/** Applies every visible look in order, each at its own strength and in its own area. Areas read their colours from `original`. */
+export function applyImageLooks(data: Uint8ClampedArray, width: number, height: number, settings?: ImageFilterSettings, original = data): Uint8ClampedArray {
   let pixels = data;
-  for (const look of activeLooks(settings)) pixels = applyImageFilter(pixels, width, height, look);
+  for (const look of activeLooks(settings)) {
+    const next = applyImageFilter(pixels, width, height, look);
+    pixels = look.area ? blendArea(pixels, next, areaCover(look.area, original, width, height)) : next;
+  }
   return pixels === data ? new Uint8ClampedArray(data) : pixels;
 }

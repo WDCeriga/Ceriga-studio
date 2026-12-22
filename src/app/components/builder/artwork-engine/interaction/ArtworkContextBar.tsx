@@ -100,6 +100,7 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
     arrange: direction => onChange(arrangeArtwork(elements, ids, direction), selectedId ?? undefined),
     editText: selected?.type === 'text' ? () => onEditText(selected.id) : undefined,
     crop: selected?.type === 'image' ? () => onCrop(selected.id) : undefined,
+    chooseArea: selected?.type === 'image' ? () => studio.setAreaEditing({ id: selected.id, area: { parts: [] } }) : undefined,
     makeVector: selected?.type === 'drawing' && selected.drawing?.strokes.length ? () => revealImageTool('vector') : undefined,
     drawingEffects: selected?.type === 'drawing' && selected.drawing?.strokes.length ? {
       options: QUICK_DRAWING_EFFECTS, active: (selected.shapeEffects ?? []).map(effect => effect.type),

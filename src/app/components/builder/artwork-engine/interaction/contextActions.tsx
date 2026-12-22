@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import {
-  Copy, FlipHorizontal2, FlipVertical2, Trash2, Lock, Unlock, Type, Crop, ArrowUpToLine, ArrowUp, ArrowDown, ArrowDownToLine,
+  Copy, LassoSelect, FlipHorizontal2, FlipVertical2, Trash2, Lock, Unlock, Type, Crop, ArrowUpToLine, ArrowUp, ArrowDown, ArrowDownToLine,
   AlignHorizontalJustifyStart, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd,
   AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd,
   AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, LayoutGrid, Target, Layers, Group, Blend, MousePointerClick, Flower2, ALargeSmall, Waves, Sparkles, TypeOutline, SquareDot, Spline, SquareDashed, Eraser, Palette, ScanLine, Brush,
@@ -25,6 +25,7 @@ export type ContextHandlers = {
   arrange: (direction: ArrangeDirection) => void;
   editText?: () => void;
   crop?: () => void;
+  chooseArea?: () => void;
   align?: (to: AlignTo, scope: 'selection' | 'print-area') => void;
   distribute?: (axis: 'x' | 'y') => void;
   centreOnGarment?: () => void;
@@ -117,7 +118,8 @@ export function contextActionsFor(selection: ContextSelection, h: ContextHandler
   const locked = Boolean(selection.locked);
   const primary: ContextAction[] = [];
   if (selection.type === 'text' && h.editText) primary.push({ id: 'edit', label: 'Edit text', icon: <Type size={ICON} />, showLabel: true, disabled: locked, onSelect: h.editText });
-  if (selection.type === 'image' && h.crop) primary.push({ id: 'crop', label: 'Crop', icon: <Crop size={ICON} />, showLabel: true, disabled: locked, onSelect: h.crop });
+  if (selection.type === 'image' && h.crop) primary.push({ id: 'crop', label: 'Crop', icon: <Crop size={ICON} />, disabled: locked, onSelect: h.crop });
+  if (selection.type === 'image' && h.chooseArea) primary.push({ id: 'area', label: 'Select an area', icon: <LassoSelect size={ICON} />, disabled: locked, onSelect: h.chooseArea });
   if (selection.type === 'drawing' && h.restyle && !locked) primary.push({ id: 'restyle', label: 'Restyle', icon: <Brush size={ICON} />, showLabel: true, menu: [...h.restyle.options.map((option): ContextAction => ({ id: 'restyle-' + option.id, label: option.label, pressed: h.restyle!.active === option.id, onSelect: () => h.restyle!.apply(option.id) })), ...(h.restyle.clear ? [{ id: 'sep-restyle', label: '' }, { id: 'restyle-clear', label: 'Back to original', onSelect: h.restyle.clear }] : [])] });
   if (selection.type === 'drawing' && h.drawingEffects && !locked) primary.push({ id: 'drawing-effects', label: 'Effects', icon: <Sparkles size={ICON} />, showLabel: true, menu: h.drawingEffects.options.map((option): ContextAction => ({ id: 'fx-' + option.id, label: option.label, pressed: h.drawingEffects!.active.includes(option.id), onSelect: () => h.drawingEffects!.toggle(option.id) })) });
   if (selection.type === 'drawing' && h.makeVector && !locked) primary.push({ id: 'make-vector', label: 'Make vector', icon: <Spline size={ICON} />, onSelect: h.makeVector });

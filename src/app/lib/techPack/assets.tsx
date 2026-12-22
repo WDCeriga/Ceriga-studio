@@ -193,10 +193,11 @@ async function base64(url: string) {
 const fontCss = new Map<string, Promise<string>>();
 const fontKey = (host: HTMLElement) => [...new Set(host.innerHTML.match(/font-family[=:]\s*(?:"|&quot;|')?[^;"'>]+/g) ?? [])].sort().join('|');
 
-async function capture(node: ReactNode, size: number, ready: (host: HTMLElement) => boolean, pixelRatio = 2): Promise<Picture | undefined> {
+/** Mounts artwork off screen, waits until it has drawn, and returns it untrimmed. `settle` waits for effects still rendering. */
+export async function captureMounted(node: ReactNode, size: { width: number; height: number }, ready: (host: HTMLElement) => boolean, pixelRatio: number, settle?: (host: HTMLElement) => Promise<unknown>): Promise<HTMLCanvasElement | undefined> {
   const host = document.createElement('div');
   host.dataset.lsThumb = 'tech-pack-' + crypto.randomUUID();
-  Object.assign(host.style, { position: 'fixed', left: '0', top: '0', zIndex: '-2147483647', width: size + 'px', height: size + 'px', pointerEvents: 'none', background: 'transparent', opacity: '1' });
+  Object.assign(host.style, { position: 'fixed', left: '0', top: '0', zIndex: '-2147483647', width: size.width + 'px', height: size.height + 'px', pointerEvents: 'none', background: 'transparent', opacity: '1' });
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
@@ -204,21 +205,30 @@ async function capture(node: ReactNode, size: number, ready: (host: HTMLElement)
     for (let i = 0; i < 120 && !ready(host); i++) await wait(50);
     if (!ready(host)) return undefined;
     await document.fonts.ready;
+    await settle?.(host);
     let prior = '', stable = 0;
     for (let i = 0; i < 40 && stable < 2; i++) { await frames(); const markup = host.innerHTML; stable = markup === prior ? stable + 1 : 0; prior = markup; }
     await Promise.all([...host.querySelectorAll('img')].map(img => img.decode().catch(() => undefined)));
     await frames();
     const key = fontKey(host);
     if (!fontCss.has(key)) fontCss.set(key, getFontEmbedCSS(host).catch(() => ''));
-    const canvas = trimCanvas(await captureCanvas(host, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key), style: { position: 'relative', left: '0', top: '0', transform: 'none', zIndex: '0' } }));
+    return await captureCanvas(host, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key), style: { position: 'relative', left: '0', top: '0', transform: 'none', zIndex: '0' } });
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+}
+
+async function capture(node: ReactNode, size: number, ready: (host: HTMLElement) => boolean, pixelRatio = 2): Promise<Picture | undefined> {
+  try {
+    const raw = await captureMounted(node, { width: size, height: size }, ready, pixelRatio);
+    if (!raw) return undefined;
+    const canvas = trimCanvas(raw);
     if (canvas.width < 4 || canvas.height < 4) return undefined;
     return { src: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
   } catch (error) {
     console.warn('Tech pack picture skipped', error);
     return undefined;
-  } finally {
-    root.unmount();
-    host.remove();
   }
 }
 
