@@ -5,6 +5,6 @@ import { deriveWorkspaceState, type ArtworkWorkspaceState } from './workspaceSta
 export function useArtworkWorkspaceState(selectedId: string | null): ArtworkWorkspaceState {
   const studio = usePrintsStudio();
   const selectionCount = Math.max(studio.selectionIds.length, selectedId ? 1 : 0);
-  const directEditing = Boolean(studio.pathEditingId || studio.cropEditingId || studio.warpEditingId || studio.distortEditingId || studio.textSelection);
+  const directEditing = Boolean(studio.pathEditingId || studio.cropEditingId || studio.areaEditing || studio.warpEditingId || studio.distortEditingId || studio.textSelection);
   return deriveWorkspaceState({ tool: studio.tool, selectionCount, directEditing });
 }

@@ -7,7 +7,7 @@ import { CerigaLoader } from '../CerigaLoader';
  */
 export function BuilderLoadingFallback() {
   // Artwork Studio runs inside the Builder but never shows a garment: a plain cover, no Builder skeleton.
-  if (typeof window !== 'undefined' && /[?&]asset=/.test(window.location.search)) return <div className="cl-cover"><CerigaLoader variant="inline" tone="light" label="Opening Artwork Studio" delay={0.1} /></div>;
+  if (typeof window !== 'undefined' && (/[?&]asset=/.test(window.location.search) || /^\/artwork(\/|$)/.test(window.location.pathname))) return <div className="cl-cover"><CerigaLoader variant="inline" tone="light" label="Opening Artwork Studio" delay={0.1} /></div>;
   const bar = 'rounded bg-[#ececea] motion-safe:animate-pulse';
   return (
     <div

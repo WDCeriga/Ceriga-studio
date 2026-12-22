@@ -7,12 +7,13 @@ import { createRoot } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import { getFontEmbedCSS } from 'html-to-image'; import { captureCanvas } from '../captureCanvas';
 import { ProjectGarmentPreview } from '../../components/studio/ProjectGarmentPreview';
-import { ArtworkThumbnail } from '../../components/builder/printsStudio/ArtworkThumbnail';
+import { ArtworkPicture } from '../../components/builder/printsStudio/ArtworkThumbnail';
 import { LabelArtwork, loadLabelFont } from '../../components/builder/LabelArtwork';
 import { PackagingArtwork } from '../../components/builder/PackagingArtwork';
 import { renderSurfaceViewToSvg } from '../../components/builder/ArtworkSurfaceSvg';
 import { embedSurfaceFonts } from '../embedSurfaceFonts';
 import { trimCanvas } from '../garmentPicture';
+import { effectsDrawn } from '../imageFilterRendering';
 import { labelExportFaces, type GarmentLabel } from '../../data/garmentLabels';
 import type { PackagingDesign } from '../../data/packaging';
 import type { BuilderState } from '../../pages/Builder';
@@ -44,6 +45,7 @@ export async function captureElement(find: () => HTMLElement | null, pixelRatio 
   let node = find();
   for (let i = 0; i < 120 && !node; i++) { await wait(50); node = find(); }
   if (!node) return undefined;
+  if (!await effectsDrawn(node)) console.warn('Tech pack picture made before every effect had finished');
   let prior = '', stable = 0;
   for (let i = 0; i < 60 && stable < 4; i++) { await frames(); node = find() ?? node; const markup = node.innerHTML; stable = markup === prior ? stable + 1 : 0; prior = markup; }
   await Promise.all([...node.querySelectorAll('img')].map(img => img.decode().catch(() => undefined)));
@@ -178,7 +180,8 @@ export async function realViewPictures(photos: RealViewPhotos): Promise<TechPack
   return Object.keys(out).length ? out : undefined;
 }
 
-const frames = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+/** Two drawn frames. A tab in the background is given none, so exports carry on after a moment instead of stopping. */
+const frames = () => new Promise<void>(resolve => { const timer = setTimeout(resolve, 200); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); })); });
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function base64(url: string) {
@@ -193,10 +196,11 @@ async function base64(url: string) {
 const fontCss = new Map<string, Promise<string>>();
 const fontKey = (host: HTMLElement) => [...new Set(host.innerHTML.match(/font-family[=:]\s*(?:"|&quot;|')?[^;"'>]+/g) ?? [])].sort().join('|');
 
-async function capture(node: ReactNode, size: number, ready: (host: HTMLElement) => boolean, pixelRatio = 2): Promise<Picture | undefined> {
+/** Mounts artwork off screen, waits until it has drawn, and returns it untrimmed. `settle` waits for effects still rendering. */
+export async function captureMounted(node: ReactNode, size: { width: number; height: number }, ready: (host: HTMLElement) => boolean, pixelRatio: number, settle?: (host: HTMLElement) => Promise<unknown>): Promise<HTMLCanvasElement | undefined> {
   const host = document.createElement('div');
   host.dataset.lsThumb = 'tech-pack-' + crypto.randomUUID();
-  Object.assign(host.style, { position: 'fixed', left: '0', top: '0', zIndex: '-2147483647', width: size + 'px', height: size + 'px', pointerEvents: 'none', background: 'transparent', opacity: '1' });
+  Object.assign(host.style, { position: 'fixed', left: '0', top: '0', zIndex: '-2147483647', width: size.width + 'px', height: size.height + 'px', pointerEvents: 'none', background: 'transparent', opacity: '1' });
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
@@ -204,21 +208,31 @@ async function capture(node: ReactNode, size: number, ready: (host: HTMLElement)
     for (let i = 0; i < 120 && !ready(host); i++) await wait(50);
     if (!ready(host)) return undefined;
     await document.fonts.ready;
+    // Pictures choose their drawing size a moment after they appear.
+    if (settle) await settle(host); else if (await wait(150), !await effectsDrawn(host)) console.warn('Tech pack picture made before every effect had finished');
     let prior = '', stable = 0;
     for (let i = 0; i < 40 && stable < 2; i++) { await frames(); const markup = host.innerHTML; stable = markup === prior ? stable + 1 : 0; prior = markup; }
     await Promise.all([...host.querySelectorAll('img')].map(img => img.decode().catch(() => undefined)));
     await frames();
     const key = fontKey(host);
     if (!fontCss.has(key)) fontCss.set(key, getFontEmbedCSS(host).catch(() => ''));
-    const canvas = trimCanvas(await captureCanvas(host, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key), style: { position: 'relative', left: '0', top: '0', transform: 'none', zIndex: '0' } }));
+    return await captureCanvas(host, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key), style: { position: 'relative', left: '0', top: '0', transform: 'none', zIndex: '0' } });
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+}
+
+async function capture(node: ReactNode, size: number, ready: (host: HTMLElement) => boolean, pixelRatio = 2): Promise<Picture | undefined> {
+  try {
+    const raw = await captureMounted(node, { width: size, height: size }, ready, pixelRatio);
+    if (!raw) return undefined;
+    const canvas = trimCanvas(raw);
     if (canvas.width < 4 || canvas.height < 4) return undefined;
     return { src: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
   } catch (error) {
     console.warn('Tech pack picture skipped', error);
     return undefined;
-  } finally {
-    root.unmount();
-    host.remove();
   }
 }
 
@@ -278,12 +292,6 @@ async function packaging(design: PackagingDesign): Promise<Picture | undefined> 
   return { src: trimmed.toDataURL('image/png'), width: trimmed.width, height: trimmed.height };
 }
 
-/** One artwork on its own at print resolution (about 3600 px on the long side), with a transparent background. */
-export function artworkFile(element: DesignElement) {
-  return capture(<div style={{ width: '100%', height: '100%', position: 'relative' }}><ArtworkThumbnail element={element} /></div>, 1200,
-    host => Boolean(host.querySelector('svg, img, canvas')), 3);
-}
-
 /** Collect only the pictures the chosen length prints. `onStep` reports progress for the export window. */
 export async function techPackAssets(input: {
   state: BuilderState; artwork: DesignElement[]; details?: DetailSpec[]; packaging?: PackagingDesign; length: TechPackLength;
@@ -302,9 +310,11 @@ export async function techPackAssets(input: {
   ]);
   if (full) {
     input.onStep?.('Artwork');
-    const pictures = await Promise.all(input.artwork.map(element => capture(<div style={{ width: '100%', height: '100%', position: 'relative' }}><ArtworkThumbnail element={element} /></div>, 640,
-      host => Boolean(host.querySelector('svg, img, canvas')), 3)));
-    input.artwork.forEach((element, index) => { const picture = pictures[index]; if (picture) assets.artwork[element.id] = picture; });
+    // One at a time: photos with effects are drawn at full size and would fill an iPad's memory together.
+    for (const element of input.artwork) {
+      const picture = await capture(<ArtworkPicture element={element} size={640} ratio={3} />, 640, host => Boolean(host.querySelector('[data-group-child]')), 3);
+      if (picture) assets.artwork[element.id] = picture;
+    }
     if (input.details?.some(item => item.svg)) {
       input.onStep?.('Custom parts');
       await Promise.all(input.details.filter(item => item.svg).map(async item => { const drawing = await partDrawing(item.svg!); if (drawing) (assets.details[item.id] ??= {}).drawing = drawing; }));

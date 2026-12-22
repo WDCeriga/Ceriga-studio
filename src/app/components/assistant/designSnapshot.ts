@@ -1,4 +1,5 @@
 import { captureCanvas, isWebKit } from '../../lib/captureCanvas';
+import { effectsDrawn } from '../../lib/imageFilterRendering';
 
 const MAX_SIDE = 900;
 
@@ -92,6 +93,8 @@ async function captureDesign(options:{backgroundColor?:string; maxSide?: number;
     .sort((a, b) => Number(b.element.hasAttribute('data-garment-camera'))-Number(a.element.hasAttribute('data-garment-camera'))||b.box.width * b.box.height - a.box.width * a.box.height);
   const root = candidates[0]?.element;
   if (!root) throw new Error('The garment preview is not on screen, so the design could not be viewed.');
+  // Just after opening, pictures show plain until their effects are drawn. A photo or AI check of that would be wrong.
+  if (!await effectsDrawn(root)) throw new Error('Your artwork was still loading. Try again in a moment.');
   const ratio = Math.min(3, (options.maxSide ?? MAX_SIDE) / Math.max(root.clientWidth, root.clientHeight));
   const canvas = await captureCanvas(root, {
     // The clone has no editor parent to resolve the live 50%/translate/zoom camera.

@@ -13,7 +13,8 @@ import { useAuth } from "./contexts/AuthContext";
 function ArtworkStudio() {
   const { assetId } = useParams();
   const { state } = useLocation();
-  return <Navigate to={`/builder/ts-001?builder=redesign&section=artwork&asset=${encodeURIComponent(assetId ?? 'new')}`} state={state} replace />;
+  // The cover shows while the studio's code loads; without it the dark page behind flashed through.
+  return <><BuilderLoadingFallback /><Navigate to={`/builder/ts-001?builder=redesign&section=artwork&asset=${encodeURIComponent(assetId ?? 'new')}`} state={state} replace /></>;
 }
 
 function Moved({ to }: { to: string }) {

@@ -152,6 +152,9 @@ import { changePatternType, garmentPatternPlacement, initialPatternSettings, pat
 import { canGroupLayer, groupLayersIssue, groupDesignLayers, ungroupLayersIssue, ungroupDesignLayer, toggleLayerSelection } from '../../lib/designGroups';
 import { DesignGroupArtwork } from './printsStudio/DesignGroupArtwork';
 import { normalizeCrop, buildArtworkClipPath, type CropInsets } from '../../lib/artworkCrop';
+import { AreaSelectBar, AreaSelectOverlay } from './artwork-engine/image/AreaSelect';
+import { lookSettings, lookStack } from '../../lib/imageFilters';
+import { imageEditIssue, setImageVersion } from '../../lib/assistant/artworkOps';
 import { CropEditorControls, CropEditingOverlay as InteractiveCropOverlay } from './printsStudio/CropEditor';
 import { PrintsStudioToolbar } from './printsStudio/PrintsStudioToolbar';
 import { ASSET_LIBRARY_DRAG_MIME, useAssetWorkspaceContext } from './printsStudio/AssetWorkspace';
@@ -203,6 +206,15 @@ import { CustomAreaPathControls } from './printsStudio/CustomAreaPathControls';
 import { CustomAreaAppearanceControls } from './printsStudio/CustomAreaAppearanceControls';
 import { friendlyError } from '../../lib/friendlyError';
 import { publishPatternedTrims } from '../../lib/patternedTrims';
+import type { AreaEditing } from './printsStudio/PrintsStudioContext';
+
+/** The picture laid flat, with the area being changed already applied to its effect. */
+function areaPreview(element: DesignElement, editing: AreaEditing): DesignElement {
+  const looks = lookStack(element.imageFilter), area = editing.area.parts.length ? editing.area : undefined;
+  return { ...element, warp: undefined, perspective: undefined, ...(editing.look === undefined ? {} : { imageFilter: lookSettings(looks.map((look, i) => i === editing.look ? { ...look, area } : look)) }) };
+}
+
+
 
 export interface DesignElement extends ImageAdjustmentValues {
   behindTrims?: boolean;
@@ -3598,7 +3610,7 @@ export function PrintsDesignPreview({
   const showInlineToolbar = Boolean(
     editable &&
       selectedElement &&
-      !studio.cropEditingId &&
+      !studio.cropEditingId && !studio.areaEditing &&
       studio.warpEditingId !== selectedElement.id &&
       !studio.drawing && !studio.pathEditingId && studio.tool!=='shapePolygon',
   );
@@ -3628,6 +3640,12 @@ export function PrintsDesignPreview({
     window.addEventListener('keydown', cancel, true);
     return () => window.removeEventListener('keydown', cancel, true);
   }, [editable, cropEditingId]);
+  const { areaEditing, setAreaEditing } = studio;
+  useEffect(() => {
+    if (!editable || !areaEditing) return;
+    if (!selectedElement || selectedElement.id !== areaEditing.id || selectedElement.type !== 'image' || selectedElement.locked
+      || designElementSide(selectedElement) !== garmentSide || studio.drawing) setAreaEditing(null);
+  }, [editable, areaEditing?.id, selectedElement, garmentSide, studio.drawing, setAreaEditing]);
   const applyCrop = () => {
     if (editable && selectedElement && !selectedElement.locked && cropEditingId === selectedElement.id) {
       updateElement(selectedElement.id, { ...normalizeCrop(cropDraft), cropShape: cropShapeDraft });
@@ -3754,11 +3772,19 @@ export function PrintsDesignPreview({
       {/* Artwork engine context toolbar (plan §7) — replaces the old floating toolbars on this canvas. */}
         {editable && !narrowViewport && !showCanvasChromeToolbar && (
           <ArtworkContextBar elements={elements} selectedId={selectedId} selectionIds={studio.selectionIds}
-            hidden={Boolean(shapeBuilderIds || manip || draggingId || dragLivePos || liveTransform || editingTextId || cropEditingId || studio.pathEditingId || studio.tool !== 'select')}
+            hidden={Boolean(shapeBuilderIds || manip || draggingId || dragLivePos || liveTransform || editingTextId || cropEditingId || studio.areaEditing || studio.pathEditingId || studio.tool !== 'select')}
             printArea={studio.printArea} onChange={(next, id) => onChangeRef.current?.(next, id)}
             onDuplicate={duplicateElement} onRemove={removeElement} onUpdate={(id, patch) => updateElement(id, patch)}
             onEditText={id => studio.setTextEditRequest(id)} onCrop={id => setCropEditingId(id)} />
         )}
+        {editable && areaEditing && selectedElement?.id === areaEditing.id ? (
+        <div data-editor-chrome data-area-editor className="cx-area-bar-host pointer-events-none absolute inset-x-0 top-0 z-[210] flex justify-center p-2">
+          <AreaSelectBar element={selectedElement} editing={areaEditing} colour={studio.color} onEditing={setAreaEditing}
+            onUpdate={(patch, area) => updateElement(selectedElement.id, areaEditing.look === undefined ? patch : { imageFilter: lookSettings(lookStack(selectedElement.imageFilter).map((look, i) => i === areaEditing.look ? { ...look, area } : look)) })}
+            onCopy={copy => { const rows = elementsRef.current, at = rows.findIndex(item => item.id === selectedElement.id); onChangeRef.current?.([...rows.slice(0, at + 1), copy, ...rows.slice(at + 1)], copy.id); setSelectedId(copy.id); }}
+            onPicture={(source, version) => { const now = elementsRef.current.find(item => item.id === areaEditing.id); if (!now || now.content !== source || imageEditIssue(now)) return false; onChangeRef.current?.(setImageVersion(elementsRef.current, now.id, version).elements, now.id); return true; }} />
+        </div>
+      ) : null}
         {editable && cropEditingId && selectedElement?.id === cropEditingId ? (
         <div data-editor-chrome data-crop-editor className="absolute inset-x-0 top-0 z-[210] flex justify-center p-2">
           <CropEditorControls draft={cropDraft} onChange={setCropDraft} onApply={applyCrop} onCancel={() => setCropEditingId(null)} width={selectedElement.width} height={selectedElement.height} ratio={cropRatio} onRatio={setCropRatio} shape={cropShapeDraft} onShape={setCropShapeDraft} />
@@ -3801,7 +3827,7 @@ export function PrintsDesignPreview({
         onPointerDown={surfaceContext && editable ? (event) => {
           const zone = zoneRef.current;
           if (zone && event.button === 0 && event.isPrimary && event.target === event.currentTarget &&
-              studio.tool === 'select' && !cropEditingId && !studio.drawing) {
+              studio.tool === 'select' && !cropEditingId && !studio.areaEditing && !studio.drawing) {
             studio.setPathEditingId(null);
             startMarquee(event, zone);
           }
@@ -3901,7 +3927,7 @@ export function PrintsDesignPreview({
                 }
                 if(hit?.dataset.printId&&hit.dataset.printId!==studio.pathEditingId){studio.setPathEditingId(null);switchingPointSelection=true;}else return;
               }
-              if (!editable || cropEditingId || studio.drawing || studio.pathEditingId&&!switchingPointSelection || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='textTracking') || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
+              if (!editable || cropEditingId || studio.areaEditing || studio.drawing || studio.pathEditingId&&!switchingPointSelection || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='textTracking') || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
               if (!switchingPointSelection&&(e.target as Element).closest('[data-handles], [data-editor-chrome], [data-inline-toolbar], [data-inline-toolbar-popover], textarea')) return;
               const zone = zoneRef.current;
               if (!zone) return;
@@ -3949,7 +3975,7 @@ export function PrintsDesignPreview({
               }
             }}
             onDoubleClick={(e) => {
-              if (!editable || cropEditingId || studio.drawing || studio.pathEditingId || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='textTracking') || !zoneRef.current || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
+              if (!editable || cropEditingId || studio.areaEditing || studio.drawing || studio.pathEditingId || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='textTracking') || !zoneRef.current || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
               if ((e.target as Element).closest('[data-editor-chrome], [data-handles], textarea')) return;
               const root = artworkAtPoint(zoneRef.current, e.clientX, e.clientY);
               const element = elements.find(item => item.id === root?.dataset.printId);
@@ -4228,7 +4254,9 @@ export function PrintsDesignPreview({
               : element.type === 'customArea' && liveCustomAreaPoints?.id === element.id
                 ? { ...element, customAreaViewWidth: customAreaViewport(element).width, customAreaViewHeight: customAreaViewport(element).height, customAreaPoints: liveCustomAreaPoints.points }
                 : liveShapePath?.id === element.id ? { ...element, ...liveShapePath.frame, shapePath: liveShapePath.frame?.shapePath??liveShapePath.path } : liveShapePath&&element.children?{...element,children:(function preview(rows:DesignElement[]):DesignElement[]{return rows.map(child=>child.id===liveShapePath.id?{...child,shapePath:liveShapePath.path,shapeCornerRadius:0}:child.children?{...child,children:preview(child.children)}:child)})(element.children)}:element;
-            const visualElement = !assetMode && liveElement.type === 'customArea' && liveElement.customAreaPattern
+            const choosingArea = editable && studio.areaEditing?.id === element.id ? studio.areaEditing : null;
+            // The area is drawn on the flat picture; a warp or distort comes back when it is done.
+            const visualElement = choosingArea ? areaPreview(liveElement, choosingArea) : !assetMode && liveElement.type === 'customArea' && liveElement.customAreaPattern
               ? {...liveElement,patternReferenceSize:garmentPatternReference(zoneEl?.clientWidth??800,zoneEl?.clientHeight??700)} : liveElement;
             const isHeld = draggingId === element.id && editable && !locked;
             const liveX =
@@ -4306,9 +4334,9 @@ export function PrintsDesignPreview({
                   onPreview={points => setLiveCustomAreaPoints(points ? { id: element.id, points } : null)} />}
                 {editable&&selected&&element.type==='shape'&&!element.shapeFilled&&!(element.borderWidth??0)&&studio.pathEditingId!==element.id&&<div data-editor-chrome className="pointer-events-none absolute inset-0"><StudioGraphic element={{...visualElement,shapeFilled:false,borderWidth:uiInv,shapeStrokeColor:'#737373',shapeEffects:undefined}}/></div>}
                 {editable&&selected&&!locked&&(['rect','ellipse','circle'].includes(element.content)||(element.content==='rounded-rect'&&element.shapeParameters?.studioRevision===2))&&!element.shapePath&&studio.pathEditingId!==element.id&&studio.tool==='select'&&<LiveCornerHandle element={visualElement} scale={1/uiInv} onPreview={shapeParameters=>setLiveTransform(shapeParameters?{id:element.id,patch:{shapeParameters}}:null)} onChange={shapeParameters=>updateElement(element.id,{shapeParameters})}/>}
-                <DesignAssetSurface clipStyle={artworkClipStyle(visualElement,elements)} interacting={manip?.id===element.id||draggingId===element.id} editingPath={studio.pathEditingId===element.id||studio.logoRegionEditing?.rootId===element.id} element={visualElement} selected={selected && studio.logoRegionEditing?.rootId!==element.id && (studio.selectionIds.length<2||Boolean(marquee)) && studio.tool!=='shapePolygon' && studio.tool!=='shapePencil' && editable && !locked && !isEditingText && !cropEditingId && studio.pathEditingId !== element.id && !(element.type === 'customArea' && (studio.tool === 'customAreaEdit' || studio.tool === 'customAreaAddPoint')) && !patternPart && !wholePattern}
-                  cropping={editable && cropEditingId === element.id}
-                  cropOverlay={<InteractiveCropOverlay element={cropDraft} onChange={setCropDraft} width={visualElement.width} height={visualElement.height} ratio={cropRatio} shape={cropShapeDraft} />}
+                <DesignAssetSurface clipStyle={artworkClipStyle(visualElement,elements)} interacting={manip?.id===element.id||draggingId===element.id} editingPath={studio.pathEditingId===element.id||studio.logoRegionEditing?.rootId===element.id} element={visualElement} selected={selected && studio.logoRegionEditing?.rootId!==element.id && (studio.selectionIds.length<2||Boolean(marquee)) && studio.tool!=='shapePolygon' && studio.tool!=='shapePencil' && editable && !locked && !isEditingText && !cropEditingId && !studio.areaEditing && studio.pathEditingId !== element.id && !(element.type === 'customArea' && (studio.tool === 'customAreaEdit' || studio.tool === 'customAreaAddPoint')) && !patternPart && !wholePattern}
+                  cropping={editable && cropEditingId === element.id || Boolean(choosingArea)}
+                  cropOverlay={choosingArea ? <AreaSelectOverlay scale={1 / uiInv} element={visualElement} area={choosingArea.area} onChange={area => studio.setAreaEditing(value => value && { ...value, area })} /> : <InteractiveCropOverlay element={cropDraft} onChange={setCropDraft} width={visualElement.width} height={visualElement.height} ratio={cropRatio} shape={cropShapeDraft} />}
                   garmentMask={clipPart ?? (assetMode || focusArtwork ? undefined : element.patternKeepNeckPlain ? collarSafePatternMask : element.type === 'pattern' ? outsidePatternMask : drawingMask)} position={{ x: liveX, y: liveY }}
                   distort={distortEditingId === element.id && !studio.drawing}
                   warpEditing={warpEditingId === element.id && !studio.drawing}

@@ -16,7 +16,7 @@ console.log('Print study tools: light/dark ink separation, colour-key transparen
 
 const {readFile}=await import('node:fs/promises');const {createRequire}=await import('node:module');const require=createRequire(import.meta.url);
 const outlineOut='node_modules/.cache/print-checks/editable-lettering-study.mjs';
-await build({entryPoints:['src/app/lib/editableLettering.ts'],outfile:outlineOut,bundle:true,platform:'node',format:'esm',logLevel:'silent',plugins:[{name:'font-url',setup(b){b.onResolve({filter:/\.woff2?\?url$/},a=>({path:require.resolve(a.path.replace('\?url','')),namespace:'font-data'}));b.onLoad({filter:/.*/,namespace:'font-data'},async a=>({contents:`export default "data:font/woff;base64,${(await readFile(a.path)).toString('base64')}"`,loader:'js'}))}}]});
+await build({entryPoints:['src/app/lib/editableLettering.ts'],outfile:outlineOut,bundle:true,loader:{'.ttf':'dataurl'},platform:'node',format:'esm',logLevel:'silent',plugins:[{name:'font-url',setup(b){b.onResolve({filter:/\.woff2?\?url$/},a=>({path:require.resolve(a.path.replace('\?url','')),namespace:'font-data'}));b.onLoad({filter:/.*/,namespace:'font-data'},async a=>({contents:`export default "data:font/woff;base64,${(await readFile(a.path)).toString('base64')}"`,loader:'js'}))}}]});
 const {outlineLettering}=await import(pathToFileURL(process.cwd()+'/'+outlineOut));
 for(const fontFamily of ['Graduate','Black Ops One','Pinyon Script','Anton','UnifrakturCook','Bungee','Jersey 10']){
  const el={id:'letters',type:'text',content:'B83',fontFamily,fontSize:64,width:220,height:100,x:360,y:300,rotation:0,color:'#171717'};

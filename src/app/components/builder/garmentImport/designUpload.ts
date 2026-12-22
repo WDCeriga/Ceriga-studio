@@ -2,6 +2,7 @@ import type { DesignElement } from '../PrintStudioEditor';
 import type { ImportedGarment } from '../../../data/importedGarment';
 import { printPlacementOnDrawing } from '../../../lib/printExtraction';
 import type { FoundPrint } from './GarmentImportStudio';
+import { importedNeckBackingLayer, isInsidePart } from '../../../data/importedGarmentNeckBacking';
 
 /*
  * Turning an uploaded design into a tech pack: what the analysis read is filled in here,
@@ -71,6 +72,46 @@ export function designFit(fit: string | undefined): string | undefined {
   if (/slim|fitted|skinny|tight/.test(text)) return 'slim';
   if (/regular|classic|standard|straight/.test(text)) return 'regular';
   return undefined;
+}
+
+const CELLS = 256;
+/**
+ * A brand or care label seen through the opening of a hat, neck or hood: most of it lies on the inside of the garment,
+ * so it is not a print on the outside. It stays in the list, switched off.
+ */
+export async function designInsideLabel(garment: ImportedGarment, print: FoundPrint): Promise<boolean> {
+  const box = drawingBox(garment, print.view);
+  if (!box) return false;
+  const place = printPlacementOnDrawing(print, box);
+  const parts = garment.parts.filter(part => part.view === print.view && part.colorable && part.svg);
+  const paint = async (svgs: string[]) => {
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = CELLS;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    for (const svg of svgs) {
+      const image = new Image(); image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      await image.decode(); context.drawImage(image, 0, 0, CELLS, CELLS);
+    }
+    return context.getImageData(0, 0, CELLS, CELLS).data;
+  };
+  const inside = await paint(parts.filter(isInsidePart).map(part => part.svg));
+  const opening = await paint([importedNeckBackingLayer(garment, print.view)?.svgRaw].filter((svg): svg is string => Boolean(svg)));
+  const outside = await paint(parts.filter(part => !isInsidePart(part)).map(part => part.svg));
+  // Only a neck or hood opening counts on a top; on a hat the opening is lower down.
+  const lowest = /\b(hat|cap|beanie|balaclava|visor)\b/i.test(garment.manifest.garmentType) ? 1 : box.y + box.height * .2;
+  const picture = new Image(); picture.src = print.dataUrl; await picture.decode();
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 64;
+  const context = canvas.getContext('2d', { willReadFrequently: true })!; context.drawImage(picture, 0, 0, 64, 64);
+  const pixels = context.getImageData(0, 0, 64, 64).data;
+  let all = 0, within = 0;
+  for (let i = 0; i < 64 * 64; i++) {
+    if (pixels[i * 4 + 3] < 128) continue;
+    all++;
+    const x = Math.floor((place.x + (i % 64 + .5) / 64 * place.width) * CELLS), y = Math.floor((place.y + (Math.floor(i / 64) + .5) / 64 * place.height) * CELLS);
+    if (x < 0 || y < 0 || x >= CELLS || y >= CELLS) continue;
+    const at = (y * CELLS + x) * 4 + 3;
+    if (outside[at] < 128 && (inside[at] > 127 || opening[at] > 127 && y / CELLS < lowest)) within++;
+  }
+  return all > 0 && within / all >= .5;
 }
 
 /** White collar/yoke shapes are construction, not extracted logos. Only reject strong structural overlaps. */
