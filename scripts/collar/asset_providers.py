@@ -448,9 +448,11 @@ class GptImageRasterProvider:
     def generateWholeGarmentRaster(self, photo: Image.Image, manifest: dict, progress: Callable[[str], None]) -> Image.Image:
         from garment_manifest import EXCLUDED_REGION_TYPES
 
+        # The image service refuses more than 32,000 characters: a very busy garment gets shorter notes per part.
+        detail = 160 if len(manifest["regions"]) <= 40 else 90
         observations = {"garmentType": manifest["garmentType"], "material": manifest["material"], "subtype": manifest["subtype"],
                         "construction": manifest["construction"][:2400], "regions": [
-            {"name": region["name"][:80], "type": region["semanticType"], "evidence": region["evidence"][:160],
+            {"name": region["name"][:80], "type": region["semanticType"], "evidence": region["evidence"][:detail],
              "layer": region["layerKind"], "boundary": region["boundary"]["boundaryType"]}
             for region in manifest["regions"] if region["semanticType"] not in EXCLUDED_REGION_TYPES]}
         drafting = ""
