@@ -202,6 +202,15 @@ def rib_partitions(ink: np.ndarray, labels: np.ndarray, eligible: list[int]) -> 
         distance = ndimage.distance_transform_edt(~walls[crop])
         flooded = nearest_side(1 + 40 * np.exp(-distance / (longest * .004)), whole & ~walls[crop], own, plain)
         ribbed, smooth = flooded == 1, flooded == 2
+        # A plain piece is a few ribs wide throughout. A strip between broken ribs, or beside the last one, is still ribbed.
+        pieces, count = ndimage.label(smooth)
+        for piece in range(1, count + 1):
+            shape = pieces == piece
+            if shape.sum() < area * .06 or ndimage.distance_transform_edt(np.pad(shape, 1)).max() < spacing * 1.8:
+                ribbed |= shape
+                smooth &= ~shape
+        if not smooth.any():
+            continue
         # Where the two touch in open cloth the join is missing. It may have gaps, not be mostly gap.
         touching = ribbed & ndimage.binary_dilation(smooth, np.ones((3, 3)))
         facing = ribbed & ndimage.binary_dilation(smooth, np.ones((3, 3)), iterations=max(3, int(longest * .012)))

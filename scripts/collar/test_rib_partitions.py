@@ -37,6 +37,13 @@ class RibPartitions(unittest.TestCase):
     def test_ribs_ending_in_open_cloth_split_nothing(self):
         self.assertEqual(len(self.cells(sleeve(False))[1]), 1)
 
+    def test_a_rib_touching_its_seam_makes_no_stripe(self):
+        page = Image.fromarray(np.where(sleeve(False), 0, 255).astype(np.uint8))
+        draw = ImageDraw.Draw(page)
+        for x in range(462, 596, 10):
+            draw.line((x, 200 if x in (482, 502) else 215, x, 700), fill=0, width=2)
+        self.assertEqual(len(self.cells(np.asarray(page) < 128)[1]), 1)
+
     def test_plain_cloth_is_untouched(self):
         self.assertEqual(len(self.cells(sleeve(True, ribs=False))[1]), 1)
 
