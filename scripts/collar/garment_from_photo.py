@@ -431,7 +431,7 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
     buffer = io.BytesIO()
     drawing.save(buffer, format="PNG")
     drawing_bytes = buffer.getvalue()
-    progress("key", "Building the SVG")
+    progress("key", "Tracing the finished lines")
     result = trace_only(drawing_bytes, view=view)
     source_buffer = io.BytesIO()
     photo.thumbnail((1024, 1024))
@@ -496,7 +496,7 @@ def estimate_back(front_bytes: bytes, garment_type: str = "", notes: str = "") -
         raise GarmentError(f"The drawn back did not match the front outline closely enough ({overlap:.0%}). Retry, or add a back photo.")
     buffer = io.BytesIO()
     aligned.save(buffer, format="PNG")
-    progress("key", "Building the SVG")
+    progress("key", "Tracing the finished lines")
     result = trace_only(buffer.getvalue(), view="back")
     result["processingMode"] = "photo"
     result["process"].update(externalServicesUsed=True, inputStage="openai-estimated-back", frontMirrored=True)
