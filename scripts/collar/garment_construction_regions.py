@@ -214,6 +214,11 @@ def _candidate_cells(ink: np.ndarray, view: str, bridge_pixels: int) -> tuple[np
         count = len({item["sourceLabel"] for item in recovery.values()})
         warnings.append(f"Recovered local short-gap partitions in {count} enclosed cells; original ink and cell coverage unchanged. Review construction evidence before assigning pockets or panels.")
     recovery = {**recovery, **ribbed}
+    # Specks enclosed by a ragged line are too small to list, but they are still cloth: colour them with what is around them.
+    specks = np.isin(labels, [i for i in range(1, len(sizes)) if i not in border_ids and sizes[i] < minimum])
+    if specks.any() and eligible:
+        _, nearest = ndimage.distance_transform_edt(~np.isin(labels, eligible), return_indices=True)
+        labels[specks] = labels[tuple(nearest)][specks]
     candidates = []
     for number, label in enumerate(eligible, 1):
         geometry = _geometry(labels == label)
@@ -319,13 +324,14 @@ def _adopt_slivers(analysis: dict, candidates: list[dict], labels: np.ndarray) -
         mask = labels == candidate["_label"]
         area = int(mask.sum())
         thick = float(ndimage.distance_transform_edt(mask).max()) if area else 0
-        # Long and narrow only: an opening between arm and body, or a real insert, is wider.
-        if area < labels.size * .0002 or thick > longest * .012 or area < (thick * 2) ** 2 * 3:
+        # A speck caught in a frayed edge, or a long narrow strip. An opening between arm and body, or a real insert, is wider.
+        speck = area < labels.size * .0002 and thick < longest * .006
+        if not speck and (area < labels.size * .0002 or thick > longest * .012 or area < (thick * 2) ** 2 * 3):
             continue
         near = labels[ndimage.binary_dilation(mask, np.ones((3, 3)), iterations=max(4, round(longest * .009))) & ~mask]
         counts = {label: int((near == label).sum()) for label in owner}
         best = max(counts, key=counts.get, default=None)
-        if best is None or counts[best] < area ** .5:
+        if best is None or counts[best] < max(1, area ** .5):
             continue
         owner[best]["candidateIds"].append(candidate["id"])
         for item in analysis.get("excluded", []):

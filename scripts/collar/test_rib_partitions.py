@@ -62,6 +62,20 @@ class RibPartitions(unittest.TestCase):
                                       "excluded": [{"candidateIds": [thin], "reason": reason}]}, candidates, labels, "front")
             self.assertEqual(len(output[0]["candidateIds"]), regions)
 
+    def test_specks_in_a_frayed_edge_are_coloured(self):
+        page = Image.new("L", (1024, 1024), 255)
+        draw = ImageDraw.Draw(page)
+        draw.rectangle((300, 200, 600, 800), outline=0, width=4)
+        draw.rectangle((400, 400, 403, 403), outline=0)
+        draw.rectangle((400, 450, 407, 457), outline=0)
+        ink = np.asarray(page) < 128
+        labels, candidates, _ = _candidate_cells(ink, "front", 0)
+        body = max(candidates, key=lambda c: (labels == c["_label"]).sum())
+        self.assertEqual(labels[401, 401], body["_label"])
+        output, _, _ = _classify({"regions": [{"id": "body", "label": "Body", "semanticType": "body", "candidateIds": [body["id"]],
+                                               "confidence": .9, "evidence": "Main panel"}]}, candidates, labels, "front")
+        self.assertEqual(len(output[0]["candidateIds"]), len(candidates))
+
 
 if __name__ == "__main__":
     unittest.main()
