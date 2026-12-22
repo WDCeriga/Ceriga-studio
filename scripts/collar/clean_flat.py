@@ -404,6 +404,52 @@ def check_flat(drawing: Image.Image, cleaned: Image.Image) -> dict:
     return {"silhouette": overlap, "linesKept": kept, "linesAdded": added}
 
 
+def without_ribs(drawing: Image.Image) -> tuple[Image.Image, int]:
+    """The drawing without its knit ribs: thin separate strokes standing side by side, four or more of them.
+
+    Ribs are a fabric in the Builder. Left in a front they are copied onto its back as solid lines that cut
+    panels into strips. Seams, outlines and topstitching (which runs end to end) stay.
+    """
+    import cv2
+    ink = np.asarray(drawing.convert("L")) < 150
+    unit = max(ink.shape) / 1024
+    count, labels, stats, middles = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    strokes = []
+    for index in range(1, count):
+        left, top, width, height, area = stats[index]
+        # Shorter marks are stitch ends and specks; anything filling its box broadly is not a line.
+        if max(width, height) < 4 * unit or area > max(width, height) * 8 * unit:
+            continue
+        rows, columns = np.nonzero(labels[top:top+height, left:left+width] == index)
+        points = np.column_stack([columns, rows]).astype(float)
+        points -= points.mean(axis=0)
+        way = np.linalg.eigh(points.T @ points)[1][:, -1]
+        along, across = points @ way, points @ np.array([-way[1], way[0]])
+        length, thick = np.ptp(along) + 1, np.ptp(across) + 1
+        if thick <= max(5 * unit, length * .16):
+            strokes.append((index, middles[index], way, length))
+    if len(strokes) < 4:
+        return drawing, 0
+    centre = np.array([s[1] for s in strokes]); ways = np.array([s[2] for s in strokes]); half = np.array([s[3] for s in strokes]) / 2
+    beside = []
+    for i in range(len(strokes)):
+        step = centre - centre[i]
+        along = np.abs(step @ ways[i]); across = step @ np.array([-ways[i][1], ways[i][0]])
+        near = (np.abs(ways @ ways[i]) > .98) & (np.abs(across) > 2.5 * unit) & (np.abs(across) < 30 * unit) & (along < half + half[i])
+        near[i] = False
+        # Two rows of topstitching have one neighbour each; ribs have several, at different distances.
+        beside.append(len(set(np.round(across[near] / (3 * unit)).astype(int))) >= 2)
+    ribs = [strokes[i][0] for i in range(len(strokes)) if beside[i]]
+    if len(ribs) < 4:
+        return drawing, 0
+    page = np.asarray(drawing.convert("RGB")).copy()
+    page[ndimage.binary_dilation(np.isin(labels, ribs), iterations=max(1, round(unit)))] = 255
+    # The clearing must not nibble at lines that stay.
+    keep = ink & ~np.isin(labels, ribs)
+    page[keep] = np.asarray(drawing.convert("RGB"))[keep]
+    return Image.fromarray(page), len(ribs)
+
+
 def panel_count(ink: np.ndarray) -> int:
     """How many fabric areas part finding would see in this drawing, by its own rules."""
     from garment_local_partitions import recover_partitions

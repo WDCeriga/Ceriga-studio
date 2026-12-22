@@ -312,6 +312,36 @@
       }
     },
     {
+      "fabricPresetId": "rib-wide",
+      "sourceType": "procedural",
+      "sourceStatus": "review-required",
+      "status": "review-required",
+      "reason": "No usable exact scan or supplied owned swatch established in the recorded research. Dedicated authored construction study provided for visual review; not a photograph.",
+      "procedural": {
+        "generator": "scripts/collar/generate_fabric_materials.mjs",
+        "version": 1,
+        "recipe": "Broad raised sweater ribs, five to six knit wales wide, separated by narrow recessed purl channels.",
+        "seed": 857,
+        "recommendedTextureScale": 368
+      },
+      "source": {
+        "assetId": "ceriga-rib-wide-v1",
+        "provider": "Ceriga authored",
+        "page": "scripts/collar/generate_fabric_materials.mjs#rib-wide",
+        "evidenceUrl": "scripts/collar/generate_fabric_materials.mjs#rib-wide",
+        "constructionEvidence": "Broad raised sweater ribs, five to six knit wales wide, separated by narrow recessed purl channels.",
+        "license": "LicenseRef-Ceriga-Authored",
+        "licenseUrl": "scripts/collar/generate_fabric_materials.mjs",
+        "licensePage": "scripts/collar/generate_fabric_materials.mjs",
+        "download": "generated locally",
+        "originalFilename": "rib-wide-source.png",
+        "originalFile": "procedural/rib-wide-source.png",
+        "normalizedFile": "procedural/rib-wide.png",
+        "sourceSha256": "3c8687724f7c21a7c75b6693f3609d8ff4da0cdbfba3f24027e6e21939ab986f",
+        "normalizedSha256": "2df72a7640a79e83f8a962a98c3d3e084e14081dd310a77e46adca0da3aff149"
+      }
+    },
+    {
       "fabricPresetId": "waffle",
       "status": "review-required",
       "reason": "No usable exact scan or supplied owned swatch established in the recorded research. Dedicated authored construction study provided for visual review; not a photograph.",

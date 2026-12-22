@@ -50,6 +50,11 @@
     "outputSha256": "9895a384c06534c2e03dde1aae9f8e1728f453c0bec2497cb9898ae1f59dcdae"
   },
   {
+    "fabricPresetId": "rib-wide",
+    "sourceSha256": "3c8687724f7c21a7c75b6693f3609d8ff4da0cdbfba3f24027e6e21939ab986f",
+    "outputSha256": "2df72a7640a79e83f8a962a98c3d3e084e14081dd310a77e46adca0da3aff149"
+  },
+  {
     "fabricPresetId": "waffle",
     "sourceSha256": "4790a4fb1272cc479fc238e6d0a94de0f1239ef041cafc81709b24b8f7a80596",
     "outputSha256": "3ac9c04b8ef1db8bb42338913df24581dcbdba2aaa1fec9a11e9e27e3d7b5f66"

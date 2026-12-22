@@ -469,7 +469,7 @@ def has_front_peak(garment_type: str) -> bool:
 def estimate_back(front_bytes: bytes, garment_type: str = "", notes: str = "") -> dict:
     """The back of an imported garment, drawn from its own front flat. Always labelled as an estimate."""
     from asset_providers import AstraProvider
-    from clean_flat import align_to_front, prepare
+    from clean_flat import align_to_front, prepare, without_ribs
     from garment_trace_only import trace_only
 
     with Image.open(io.BytesIO(front_bytes)) as opened:
@@ -479,10 +479,14 @@ def estimate_back(front_bytes: bytes, garment_type: str = "", notes: str = "") -
     provider = AstraProvider(dict(os.environ))
     analysis = {"garmentType": garment_type[:40] or "unknown", "construction": "See the front drawing.", "subtype": "unknown", "fit": "unknown", "backNotes": notes.strip()[:600]}
     progress("redraw", "Drawing the back from the front (about 35 seconds)")
-    reference = front.copy()
+    # Ribs are the Builder's rib fabric, matched from the front panel; only seams are drawn on the back.
+    reference, ribs = without_ribs(front)
+    reference = reference.copy()
     reference.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
     for attempt in range(2):
         drawing, cleaning = prepare(provider.raster.generateBackRaster(reference, analysis, lambda label: progress("redraw", label)))
+        if ribs:
+            drawing, _ = without_ribs(drawing)
         progress("clean", "Matching the back to the front outline")
         aligned, overlap = align_to_front(drawing, front, from_top=has_front_peak(garment_type))
         if overlap >= .86:

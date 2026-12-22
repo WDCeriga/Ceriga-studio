@@ -1,7 +1,7 @@
 import {lighterInteriorColour} from './interiorColour';
 import { getGarmentSvgConfig, garmentLayerLabel, type GarmentSvgGarmentType, type ResolvedGarmentLayer } from './garmentSvgCatalog';
 
-export type FabricTextureType = 'jersey' | 'interlock' | 'terry' | 'loopback' | 'fleece' | 'brushed-fleece' | 'rib-1x1' | 'rib-2x2' | 'waffle' | 'pique' | 'twill' | 'denim' | 'taslan' | 'mesh';
+export type FabricTextureType = 'jersey' | 'interlock' | 'terry' | 'loopback' | 'fleece' | 'brushed-fleece' | 'rib-1x1' | 'rib-2x2' | 'rib-wide' | 'waffle' | 'pique' | 'twill' | 'denim' | 'taslan' | 'mesh';
 /** A brand's edits to how a fabric looks; applies wherever that fabric is used on the garment. */
 export type FabricFinish = 'standard' | 'brushed' | 'peached' | 'mercerised';
 export interface FabricLook {
@@ -52,6 +52,7 @@ export const FABRIC_LIBRARY: GarmentFabric[] = [
   { id: 'brushed-fleece', name: 'Brushed fleece', category: 'Sweatshirt', composition: '80% cotton / 20% polyester', gsm: 340, textureType: 'brushed-fleece', scale: 14, roughness: .8, drape: 'Soft', thickness: 'Heavy', stretch: 'Moderate crosswise', sheen: .02, structure: 'Soft knit face; brushed reverse', interiorTexture: 'brushed' },
   { id: 'rib-1x1', name: 'Rib 1×1', category: 'Rib', composition: '95% cotton / 5% elastane', gsm: 240, textureType: 'rib-1x1', scale: 18, roughness: .4, drape: 'Elastic', thickness: 'Medium', stretch: 'High crosswise', sheen: .08, structure: 'Alternating single knit and purl columns' },
   { id: 'rib-2x2', name: 'Rib 2×2', category: 'Rib', composition: '95% cotton / 5% elastane', gsm: 320, textureType: 'rib-2x2', scale: 26, roughness: .45, drape: 'Elastic, substantial', thickness: 'Heavy', stretch: 'High crosswise', sheen: .07, structure: 'Paired knit and purl columns' },
+  { id: 'rib-wide', name: 'Wide rib', category: 'Rib', composition: '100% cotton', gsm: 400, textureType: 'rib-wide', scale: 34, roughness: .6, drape: 'Substantial, sweater-like', thickness: 'Heavy', stretch: 'High crosswise', sheen: .04, structure: 'Broad raised ribs with narrow recessed channels' },
   { id: 'waffle', name: 'Waffle knit', category: 'Textured knit', composition: '100% cotton', gsm: 260, textureType: 'waffle', scale: 24, roughness: .7, drape: 'Soft, dimensional', thickness: 'Medium', stretch: 'Moderate crosswise', sheen: .03, structure: 'Recessed cellular knit' },
   { id: 'pique', name: 'Piqué', category: 'Textured knit', composition: '100% cotton', gsm: 220, textureType: 'pique', scale: 18, roughness: .55, drape: 'Stable', thickness: 'Medium', stretch: 'Low crosswise', sheen: .06, structure: 'Fine raised tuck-knit cells' },
   { id: 'cotton-twill', name: 'Cotton twill', category: 'Woven', composition: '100% cotton', gsm: 280, textureType: 'twill', scale: 14, roughness: .4, drape: 'Structured', thickness: 'Medium', stretch: 'Minimal', sheen: .12, structure: 'Fine diagonal woven ribs' },
@@ -405,7 +406,7 @@ export function setFabricLook(current: FabricAssignments | undefined, fabricId: 
 const REAL_SIZE: Record<string, { mm: number; what: string }> = {
   jersey: { mm: .5, what: 'stitches' }, interlock: { mm: .4, what: 'stitches' }, terry: { mm: .6, what: 'face stitches' },
   loopback: { mm: .6, what: 'face stitches' }, fleece: { mm: .6, what: 'face stitches' }, 'brushed-fleece': { mm: .6, what: 'face stitches' },
-  'rib-1x1': { mm: 1.5, what: 'ribs' }, 'rib-2x2': { mm: 3, what: 'ribs' }, waffle: { mm: 5.5, what: 'waffle cells' },
+  'rib-1x1': { mm: 1.5, what: 'ribs' }, 'rib-2x2': { mm: 3, what: 'ribs' }, 'rib-wide': { mm: 15, what: 'ribs' }, waffle: { mm: 5.5, what: 'waffle cells' },
   pique: { mm: 2, what: 'honeycomb cells' }, twill: { mm: 1, what: 'twill lines' }, denim: { mm: 1.2, what: 'twill lines' },
   taslan: { mm: .5, what: 'weave' }, mesh: { mm: 2, what: 'holes' },
 };
