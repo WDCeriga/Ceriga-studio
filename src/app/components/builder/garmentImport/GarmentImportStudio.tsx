@@ -234,6 +234,27 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   useEffect(() => { if (enabled && mode === 'design' && checking && foundColour) onColour?.(foundColour);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, mode, checking, foundColour]);
+  // What was read lives on the garment until it is opened, so a refresh or another device picks up where this one was.
+  const findingsRestored = useRef(false);
+  useEffect(() => {
+    if (!enabled || mode !== 'design' || !value || value.accepted || flow.busy || findingPrints > 0) return;
+    const saved = value.uploadFindings;
+    if (!findingsRestored.current) {
+      findingsRestored.current = true;
+      if (saved && !printViews.current.size) {
+        saved.views.forEach(side => printViews.current.add(side));
+        setPrints(saved.prints as FoundPrint[]); setFabricColour(saved.colour);
+        if (saved.notes) setNotes(saved.notes);
+        return;
+      }
+    }
+    if (!printViews.current.size) return;
+    const views = [...printViews.current];
+    const mark = (found: NonNullable<ImportedGarment['uploadFindings']>) => JSON.stringify([(found.prints as FoundPrint[]).map(print => [print.id, print.keep, print.dataUrl.length]), found.colour, found.views, found.notes ?? '']);
+    const next = { prints, colour: fabricColour, views, ...(notes.trim() ? { notes: notes.trim() } : {}) };
+    if (!saved || mark(saved) !== mark(next)) onChange({ ...value, uploadFindings: next });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, mode, value, flow.busy, findingPrints, prints, fabricColour, notes]);
   // "Front and back" in the words: once the front is read, its back is drawn from it without having to ask again.
   const backWanted = useRef(false);
   useEffect(() => {
@@ -275,7 +296,8 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
       let reviewed = value;
       for (const side of sides) if (constructionRegionsForView(reviewed, side)?.status === 'needs-review') reviewed = reviewConstructionRegions(reviewed, side);
       const processed=[...printViews.current];
-      onAccept({ ...reviewed, accepted: true, reviewed: true }, { prints: prints.filter(print => processed.includes(print.view)&&print.keep&&hasView(reviewed, print.view)), colour:bring.colours&&processed.includes('front')?fabricColour.front:undefined,printViews:processed, notes: notes.trim() || undefined });
+      const { uploadFindings: _read, ...opened } = reviewed;
+      onAccept({ ...opened, accepted: true, reviewed: true }, { prints: prints.filter(print => processed.includes(print.view)&&print.keep&&hasView(reviewed, print.view)), colour:bring.colours&&processed.includes('front')?fabricColour.front:undefined,printViews:processed, notes: notes.trim() || undefined });
       printViews.current.clear(); setNotes('');
     },
     fixing, setFixing, onChange,

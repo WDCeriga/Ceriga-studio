@@ -58,16 +58,18 @@ function ribStrokes(svg: string, regions: readonly Region[]): Map<string, Stroke
   // Ink leaves a hole in the area it sits on, so look at the whole outline rather than the holes.
   const inside = (path: Path2D, x: number, y: number) => context.isPointInPath(path, x, y, 'nonzero') ||
     [[6, 0], [-6, 0], [0, 6], [0, -6]].some(([dx, dy]) => context.isPointInPath(path, x + dx, y + dy, 'evenodd'));
-  const found = new Map<string, Stroke[]>();
+  const found = new Map<string, Stroke[]>(), specks = new Map<string, Stroke[]>();
   paths.forEach((match, index) => {
     if ((match[1].match(/[Mm]/g) ?? []).length > 1) return;
     const points = pathPoints(match[1]).map(place);
     if (points.length < 3) return;
     const shape = measure(points);
-    if (shape.length < 9 || shape.width > Math.max(9, shape.length * .16)) return;
+    const speck = shape.length < 9;
+    if (!speck && shape.width > Math.max(9, shape.length * .16)) return;
     const home = outlines.find(outline => inside(outline.path, shape.x, shape.y));
     if (!home) return;
-    found.set(home.id, [...(found.get(home.id) ?? []), { index, length: shape.length, end: shape.length / 2, x: shape.x, y: shape.y, angle: shape.angle, points }]);
+    const list = speck ? specks : found;
+    list.set(home.id, [...(list.get(home.id) ?? []), { index, length: shape.length, end: shape.length / 2, x: shape.x, y: shape.y, angle: shape.angle, points }]);
   });
   for (const [id, strokes] of found) {
     // A rib has another beside it, running the same way. Topstitching runs end to end, so its neighbours are ahead of it.
@@ -77,7 +79,8 @@ function ribStrokes(svg: string, regions: readonly Region[]): Map<string, Stroke
       const along = Math.abs(dx * ux + dy * uy), across = Math.abs(dy * ux - dx * uy);
       return across > 5 && across < 60 && along < stroke.end + other.end;
     }).length >= 2);
-    if (ribs.length >= RIBS_MIN) result.set(id, ribs);
+    // The dots a broken rib ends in go with it.
+    if (ribs.length >= RIBS_MIN) result.set(id, [...ribs, ...(specks.get(id) ?? [])]);
   }
   if (strokeCache.size > 12) strokeCache.clear();
   strokeCache.set(key, result);

@@ -218,6 +218,8 @@ export interface ImportedGarment {
   hiddenDetailGroups?: string[];
   /** Construction regions taken off in the Builder; their area goes to the panel beside them. */
   removedRegions?: string[];
+  /** Colours and prints read from the upload, kept until the garment is opened so a refresh does not lose them. */
+  uploadFindings?: { prints: unknown[]; colour: Partial<Record<ImportedGarmentView, string>>; views: ImportedGarmentView[]; notes?: string };
   /** Parts shown as rib knit fabric; the rib lines traced on them are left out of the drawing. */
   ribParts?: string[];
   revision?: number;
