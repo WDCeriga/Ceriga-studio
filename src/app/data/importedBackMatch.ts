@@ -44,7 +44,7 @@ export function backPartsByPlace(garment: ImportedGarment): Map<string, string> 
     }
     return { pairs, score };
   };
-  const same = match(false), turned = match(true);
+  const turned = match(true), same = garment.manifest.backView.inference.mirrored ? turned : match(false);
   (turned.score > same.score * 1.05 ? turned : same).pairs.forEach(([back, front]) => result.set(back, front));
   return result;
 }

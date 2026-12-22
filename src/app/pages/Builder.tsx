@@ -264,6 +264,8 @@ function importedFrontPartner(garment:NonNullable<BuilderState['importedGarment'
   const side=(part:{id:string;userFacingName?:string;name?:string})=>{const text=(part.id+' '+label(part)).toLowerCase();return /\bleft\b|-l\b|-left\b/.test(text)?'l':/\bright\b|-r\b|-right\b/.test(text)?'r':''};
   const fronts=garment.parts.filter(part=>part.view!=='back'&&part.colorable!==false);
   const sameSide=(list:typeof fronts)=>list.find(front=>side(front)===side(back))??list[0];
+  // A back drawn from the turned front: where a part sits says which front part it is, whatever left or right it was named.
+  const turned=garment.manifest.backView?.inference?.mirrored?backPartsByPlace(garment).get(back.id):undefined;if(turned)return turned;
   const exact=fronts.find(front=>front.id===back.estimatedFromPartId)??fronts.find(front=>front.id.replace(/^front[:-]/,'')===back.id.replace(/^back[:-]/,''));
   if(exact)return exact.id;
   const byPlace=backPartsByPlace(garment).get(back.id);if(byPlace)return byPlace;

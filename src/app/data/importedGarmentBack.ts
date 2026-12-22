@@ -347,7 +347,7 @@ function finishEstimate(value: ImportedGarment, parts: ImportedPart[], limitatio
 export function markEstimatedBack(value: ImportedGarment): ImportedGarment {
   const notice = 'ESTIMATED BACK — drawn from the front. Hidden rear details are unknown. Edit it or replace it with a back photo.';
   return normalizeImportedGarment({ ...value, sourceImage: '', sourceImages: {}, manifest: { ...value.manifest, backView: { ...value.manifest.backView!, sourceImage: undefined, sourceImageHash: undefined,
-    inference: { kind: 'estimated-back', method: 'ai-front-v1', basedOnView: 'front', notice,
+    inference: { kind: 'estimated-back', method: 'ai-front-v1', basedOnView: 'front', ...((value as { process?: { frontMirrored?: boolean } }).process?.frontMirrored ? { mirrored: true } : {}), notice,
       limitations: ['The outline is matched to the front; rear seams and details are estimated, not observed.', 'A real back upload replaces this estimate.'] } } } });
 }
 
