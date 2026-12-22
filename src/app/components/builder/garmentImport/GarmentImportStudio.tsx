@@ -71,6 +71,8 @@ type ImportFlow = {
   backNotes: string;
   setBackNotes: (words: string) => void;
   canDrawBack: boolean;
+  /** Splits the drawing already here into parts again, without redrawing it. */
+  findParts: () => void;
   cancel: () => void;
   restart: () => void;
   accept: () => void;
@@ -288,6 +290,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     drawBack: () => { setPreview(''); onView('back'); flow.drawBack(backNotes); },
     backNotes, setBackNotes,
     canDrawBack: flow.canDrawBack,
+    findParts: () => void flow.segmentConstruction(),
     cancel: flow.cancel,
     restart: () => {sourceFiles.current={};printTasks.current={};printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++;setPrintError(''); flow.cancel(); flow.setError(''); setPreview(''); setPrints([]); setFabricColour({}); onSelect(null); onView('front'); onReplace(); },
     accept: () => {
@@ -506,7 +509,7 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
         {hasView(value, side) ? <Check size={12} strokeWidth={3} aria-hidden="true"/> : <span className="gi-dot" aria-hidden="true"/>}{side === 'front' ? 'Front' : 'Back'}{side === 'back' && estimate ? ' · drawn' : ''}
       </button>)}
     </div>
-    {nothing ? <p className="gi-tip gi-nothing" role="alert">Ceriga AI couldn’t find the garment’s parts in this picture. Start again to redraw it, or upload a cleaner flat drawing.</p>
+    {nothing ? <p className="gi-tip gi-nothing" role="alert">{flow.canDrawBack ? 'Your garment is drawn, but splitting it into parts didn’t finish. Try that step again: the drawing is kept.' : 'Ceriga AI couldn’t find the garment’s parts in this picture. Start again to redraw it, or upload a cleaner flat drawing.'}</p>
     : hasView(value, flow.view) ? <>
       <FoundSummary value={value}/>
       {groups.length > 0 && <section className="gi-parts" aria-label="Parts found">
@@ -531,7 +534,8 @@ function CheckPanel({ value }: { value: ImportedGarment }) {
       </ul>
     </> : <p className="gi-tip">No {flow.view} yet. Add one on the canvas{flow.view === 'back' ? ', or skip it' : ''}.</p>}
     <footer className="gi-footer">
-      <button type="button" className={nothing ? 'gi-primary' : 'gi-secondary'} onClick={flow.restart}><RotateCcw size={14} aria-hidden="true"/>Start again</button>
+      <button type="button" className={nothing && !flow.canDrawBack ? 'gi-primary' : 'gi-secondary'} onClick={flow.restart}><RotateCcw size={14} aria-hidden="true"/>Start again</button>
+      {nothing && flow.canDrawBack && <button type="button" className="gi-primary" onClick={flow.findParts}>Find the parts again<ArrowRight size={16} aria-hidden="true"/></button>}
       {!nothing && <button type="button" className="gi-primary" disabled={!ready||flow.findingPrints} onClick={flow.accept}>{flow.findingPrints?'Finishing print extraction...':flow.mode === 'design' ? 'Open editable mockup' : 'Use this garment'}<ArrowRight size={16} aria-hidden="true"/></button>}
     </footer>
   </>;

@@ -26,7 +26,7 @@ import { TEXT_EFFECTS, createShapeEffect, type TextEffectId } from '../../../../
 
 const QUICK_DRAWING_EFFECTS = (['distressed', 'halftone', 'riso', 'screen-print', 'sticker', 'glow', 'long-shadow', 'foil', 'chrome', 'glitter', 'embroidery', 'gradient'] as TextEffectId[]).map(id => ({ id, label: TEXT_EFFECTS.find(effect => effect.id === id)?.label ?? id }));
 const QUICK_RESTYLES = ['inflate', 'stipple-tube', 'puffy-paint', 'balloon', 'chrome-tube', 'neon-tube', 'halo-line', 'hairline', 'spray', 'chalk', 'marker', 'pen'].map(id => ({ id, label: BRUSH_PRESETS.find(brush => brush.id === id)?.label ?? id }));
-import type { ImageFilterId } from '../../../../lib/imageFilters';
+import { imageFilterControls, type ImageFilterId } from '../../../../lib/imageFilters';
 
 const IMAGE_LOOKS: { id: ImageFilterId; label: string }[] = [{ id: 'none', label: 'Original' }, { id: 'bw', label: 'B&W' }, { id: 'vintage', label: 'Vintage' }, { id: 'film', label: 'Film' }, { id: 'washed', label: 'Washed' }, { id: 'duotone', label: 'Duotone' }, { id: 'halftone', label: 'Halftone dots' }, { id: 'screen-print', label: 'Screen print' }, { id: 'threshold', label: 'Stencil' }];
 
@@ -108,7 +108,11 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
     } : undefined,
     image: selected?.type === 'image' ? {
       looks: IMAGE_LOOKS, look: selected.imageFilter?.id ?? 'none',
-      setLook: id => onUpdate(selected.id, { imageFilter: id === 'none' ? undefined : { id: id as ImageFilterId, intensity: selected.imageFilter?.intensity ?? 100 } }),
+      setLook: id => {
+        onUpdate(selected.id, { imageFilter: id === 'none' ? undefined : { id: id as ImageFilterId, intensity: selected.imageFilter?.intensity ?? 100 } });
+        // Looks printed in inks open their colours, so the ink can be chosen straight away.
+        if (imageFilterControls(id as ImageFilterId).some(control => control.key === 'shadowColor')) revealImageTool('look');
+      },
       cutout: Boolean(selected.imageGrade?.cutout) || selected.imageFilter?.id === 'remove-background',
       toggleCutout: () => {
         const on = Boolean(selected.imageGrade?.cutout) || selected.imageFilter?.id === 'remove-background';

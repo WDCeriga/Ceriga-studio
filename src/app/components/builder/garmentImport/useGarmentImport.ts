@@ -115,7 +115,10 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
       const data = { ...constructionRegionsForView(result, view)!, status: 'needs-review' as const };
       result = { ...result, ...(result.manifest.view === view ? { constructionRegions: data } : {}),
         manifest: { ...result.manifest, [key]: { ...result.manifest[key], constructionRegions: data } } };
-      onChange({ ...mergeImportedGarmentView(before, result, view), accepted: false, reviewed: false }); onSelect(null); onSegmented?.(view);
+      let next: ImportedGarment = { ...mergeImportedGarmentView(before, result, view), accepted: false, reviewed: false };
+      if (prepareResult) next = await prepareResult(next, [view]);
+      if (controller.signal.aborted) return;
+      onChange(next); onSelect(null); onSegmented?.(view);
     } catch (failure) {
       if (!controller.signal.aborted) setError(`${friendlyError(failure, 'We couldn’t find the garment’s parts. Try a flat drawing or a photo on a plain background.')} Your garment is unchanged.`);
       controller.abort();
