@@ -80,6 +80,10 @@ const CELLS = 256;
  * so it is not a print on the outside. It stays in the list, switched off.
  */
 export async function designInsideLabel(garment: ImportedGarment, print: FoundPrint): Promise<boolean> {
+  // Whoever read the photo saw the labels themselves; the drawing below only helps when it shows the opening.
+  const source = garment.sourceManifest as { insideLabels?: number[][]; view?: string }, seen = source.view === print.view ? source.insideLabels ?? [] : [], cut = print.box;
+  const shared = seen.reduce((sum, [x0, y0, x1, y1]) => sum + Math.max(0, Math.min(cut.x + cut.width, x1) - Math.max(cut.x, x0)) * Math.max(0, Math.min(cut.y + cut.height, y1) - Math.max(cut.y, y0)), 0);
+  if (shared > cut.width * cut.height * .45) return true;
   const box = drawingBox(garment, print.view);
   if (!box) return false;
   const place = printPlacementOnDrawing(print, box);
