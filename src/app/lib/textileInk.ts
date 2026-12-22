@@ -25,8 +25,10 @@ export function textileInkSource(kind='plaid',colors=['#c9b997','#a94747','#f1ee
  };
  const motifs=geometry.motifs.map(m=>`<g id="m${m.id}">${m.primitives.map(primitive).join('')}</g>`).join('');
  const repeats=geometry.replicas.map(r=>{const m=geometry.motifs[r.motif];return `<use href="#m${m.id}" transform="translate(${m.x+r.dx} ${m.y+r.dy}) rotate(${m.rotation}) scale(${m.scaleX} ${m.scaleY})"/>`}).join('');
+ // Repeats taller or wider than a square are eased to whole tiles, so the picture itself repeats without a join.
+ const whole=(tile:number)=>512/(Math.max(1,Math.round(512/tile))*tile),fit=patternDefinition(kind)?.retired?'':` patternTransform="scale(${whole(geometry.tileWidth)} ${whole(geometry.tileHeight)})"`;
  const background=geometry.background===undefined?'':`<rect width="${geometry.tileWidth}" height="${geometry.tileHeight}" fill="${escape(geometry.colors[geometry.background])}"/>`;
- return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs>${motifs}<pattern id="ink" width="${geometry.tileWidth}" height="${geometry.tileHeight}" patternUnits="userSpaceOnUse">${background}${repeats}</pattern></defs><rect width="512" height="512" fill="url(#ink)"/></svg>`);
+ return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs>${motifs}<pattern id="ink" width="${geometry.tileWidth}" height="${geometry.tileHeight}" patternUnits="userSpaceOnUse"${fit}>${background}${repeats}</pattern></defs><rect width="512" height="512" fill="url(#ink)"/></svg>`);
 }
 export function textileInkEffect(kind='plaid',colors=['#c9b997','#a94747','#f1eee2','#344357'],count=4,angle=0,options:Record<string,number|string>={}):TextEffect{
  return {...createTextEffect('texture-fill'),id:'textile-ink',source:textileInkSource(kind,colors,count,options),settings:{scale:100,offsetX:0,offsetY:0,rotation:angle,opacity:100,cropX:0,cropY:0,cropWidth:100,cropHeight:100,patternId:kind,palette:JSON.stringify(colors),repeatCount:count,patternOptions:JSON.stringify(options)}};

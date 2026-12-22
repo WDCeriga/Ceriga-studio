@@ -17,8 +17,8 @@ export function verifyFabricSources() {
     check(!!surface === (record.sourceStatus !== 'unresolved'), `Substituted or missing material: ${fabric.id}`);
     check(surface?.sourceType === record.sourceType && surface?.sourceStatus === record.sourceStatus, `Material provenance lost: ${fabric.id}`);
     const reverse = fabricScanSurface(fabric, true);
-    check(!!reverse === !!record.reverse, `Missing or substituted reverse: ${fabric.id}`);
-    if (reverse) check(reverse.image !== surface?.image, `Reverse reused face: ${fabric.id}`);
+    check(!!reverse === !!(record.reverse || record.sameBothSides), `Missing or substituted reverse: ${fabric.id}`);
+    if (reverse) check((reverse.image === surface?.image) === !!record.sameBothSides, `Inside of the cloth is not what its record says: ${fabric.id}`);
   }
   const reject = (records: FabricSourceRecord[], label: string) => {
     let rejected = false;
@@ -27,10 +27,9 @@ export function verifyFabricSources() {
   };
   reject(FABRIC_SOURCES.slice(1), 'missing major preset');
   reject([...FABRIC_SOURCES.slice(1), FABRIC_SOURCES[1]], 'duplicate ID');
-  const verified = FABRIC_SOURCES.find(record => record.status === 'verified')!;
-  const target = FABRIC_SOURCES.find(record => record.sourceType === 'procedural')!;
+  const target = FABRIC_SOURCES.find(record => record.sourceType === 'procedural')!, other = FABRIC_SOURCES.find(record => record !== target && record.fabricPresetId === 'denim-twill')!;
   const replace = (record: FabricSourceRecord) => FABRIC_SOURCES.map(value => value.fabricPresetId === target.fabricPresetId ? record : value);
-  reject(replace({ ...target, sourceStatus: 'unresolved', status: 'unresolved', source: verified.source }), 'hidden unresolved substitute');
+  reject(replace({ ...target, sourceStatus: 'unresolved', status: 'unresolved', source: target.source }), 'hidden unresolved substitute');
   reject(replace({ ...target, status: 'verified' }), 'mismatched compatibility status');
   reject(replace({ ...target, procedural: undefined }), 'procedural map without construction recipe');
   reject(replace({ ...target, sourceType: 'scan-ccby', procedural: undefined, source: { ...target.source!, license: 'CC-BY-4.0' } }), 'CC-BY without attribution');
@@ -41,11 +40,11 @@ export function verifyFabricSources() {
   reject(replace({ ...ccby, source: { ...ccby.source!, license: 'CC-BY-SA-4.0' } }), 'unapproved share-alike source');
   const owned: FabricSourceRecord = { ...target, sourceType: 'ceriga-owned', procedural: undefined, source: { ...target.source!, license: 'Ceriga-owned', ownership: { owner: 'Ceriga', redistributionPermission: 'Approved for redistribution by owner' } } };
   validateFabricSources(replace(owned), ids);
-  reject(replace({ ...verified, fabricPresetId: target.fabricPresetId, source: { ...verified.source!, license: 'custom CC0 - no redistribution' } }), 'restricted license');
+  reject(replace({ ...target, source: { ...target.source!, license: 'custom CC0 - no redistribution' } }), 'restricted license');
   for (const field of ['assetId', 'originalFile', 'normalizedFile', 'sourceSha256', 'normalizedSha256'] as const) {
-    const source = { ...verified.source!, assetId: 'different-asset', originalFile: 'originals/different.jpg', normalizedFile: 'different.png', sourceSha256: 'a'.repeat(64), normalizedSha256: 'b'.repeat(64) };
-    source[field] = verified.source![field];
-    reject(replace({ ...verified, fabricPresetId: target.fabricPresetId, source }), `shared ${field}`);
+    const source = { ...other.source!, assetId: 'different-asset', originalFile: 'originals/different.jpg', normalizedFile: 'different.png', sourceSha256: 'a'.repeat(64), normalizedSha256: 'b'.repeat(64) };
+    source[field] = other.source![field];
+    reject(replace({ ...target, source }), `shared ${field}`);
   }
   const parts = [
     { id: 'body', label: 'Body', role: 'body' },
@@ -54,16 +53,15 @@ export function verifyFabricSources() {
     { id: 'sleeve', label: 'Sleeve', role: 'sleeve' },
     { id: 'inside', label: 'Inside', role: 'interior', interior: true },
   ];
-  const assignments = { assignments: { body: target.fabricPresetId, neck: verified.fabricPresetId, sleeve: 'unknown-saved-fabric', inside: 'interlock-jersey' }, unlinkedGroups: [] };
+  const assignments = { assignments: { body: target.fabricPresetId, neck: other.fabricPresetId, sleeve: 'unknown-saved-fabric', inside: 'interlock-jersey' }, unlinkedGroups: [] };
   const saved = JSON.stringify(assignments);
   const issues = fabricAssignmentIssues(parts, assignments);
-  check(issues.length === 2, 'Only unknown ID and missing interlock reverse must be reported');
+  check(issues.length === 1 && issues[0].partId === 'sleeve', 'Only the unknown ID must be reported: interlock looks the same inside and out');
   check(!issues.some(issue => issue.partId === 'panel' || issue.partId === 'body'), 'Reviewable procedural source incorrectly treated as unresolved');
   check(issues.some(issue => issue.partId === 'sleeve' && issue.reason.includes('Unknown')), 'Unknown saved ID silently ignored');
-  check(issues.some(issue => issue.partId === 'inside' && issue.reason.includes('reverse')), 'Missing reverse source silently ignored');
   check(!issues.some(issue => issue.partId === 'neck'), 'Verified face source incorrectly reported missing');
   check(!fabricAssignmentIssues(parts).length, 'Unassigned garments must retain their plain baseline without errors');
-  check(!fabricAssignmentIssues([{ id: 'body', label: 'Body', role: 'body' }], { assignments: { body: verified.fabricPresetId }, unlinkedGroups: [] }).length, 'Verified assignment incorrectly unresolved');
+  check(!fabricAssignmentIssues([{ id: 'body', label: 'Body', role: 'body' }], { assignments: { body: other.fabricPresetId }, unlinkedGroups: [] }).length, 'Verified assignment incorrectly unresolved');
   check(JSON.stringify(assignments) === saved, 'Availability reporting mutated saved assignments');
   check(JSON.stringify(FABRIC_SOURCES) === snapshot, 'Source validation mutated the registry');
   return {

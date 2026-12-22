@@ -6,7 +6,8 @@ import {productionOptions} from '../artworkProduction';
 import {placeOnGarment,garmentPlacements,type PlacementId} from '../../components/builder/artwork-engine/geometry/placement';
 import type { DesignElement } from '../../components/builder/PrintStudioEditor';
 import { DEFAULT_PRINT_METHOD, PRINT_METHODS } from '../../components/builder/PrintStudioEditor';
-import { SHAPE_ASSETS, PATTERN_ASSETS } from '../../components/builder/printsStudio/studioAssets';
+import { PATTERN_CATALOG, patternDefinition } from '../patternCatalog';
+import { SHAPE_ASSETS } from '../../components/builder/printsStudio/studioAssets';
 import { studioShapeDefaults } from '../studioShapePresets';
 import { initialPatternSettings, patternAppearance, garmentPatternPlacement, customPatternSettings } from '../patternEditing';
 import { createShapeEffect, createTextEffect, shapeEffectControls, textEffectControls, SHAPE_EFFECTS, TEXT_EFFECTS, RETIRED_EFFECTS, type TextEffectId } from '../textEffects';
@@ -40,7 +41,7 @@ export const ARTWORK_FONTS = ['Inter', 'Montserrat', 'Poppins', ...CLOTHING_FONT
 export const ARTWORK_FONT_VARIANTS=CLOTHING_FONTS.map(font=>({font:font.family,category:font.category,weights:[font.weight>=600?'bold':'normal'],note:'Use the supplied face; simulated bold cannot be outlined faithfully.'}));
 function validateNativeWeight(family:string|undefined,weight:string|undefined){const font=CLOTHING_FONTS.find(font=>font.family===family);if(font&&weight==='bold'&&font.weight<600)throw new ArtworkOpError(`${family} has a regular face only. Use weight normal to keep its actual editable glyphs.`);}
 export const ARTWORK_SHAPES = SHAPE_ASSETS.filter(shape => shape.id !== 'custom-polygon').map(shape => shape.id);
-export const ARTWORK_PATTERNS = PATTERN_ASSETS.filter(pattern => pattern.id !== 'custom').map(pattern => pattern.id);
+export const ARTWORK_PATTERNS = PATTERN_CATALOG.filter(pattern => pattern.id !== 'custom' && !pattern.retired).map(pattern => pattern.id);
 export const ARTWORK_TEXT_EFFECTS = TEXT_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
 export const ARTWORK_SHAPE_EFFECTS = SHAPE_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
 export const ARTWORK_FILTERS = IMAGE_FILTERS.map(filter => filter.id);
@@ -170,7 +171,14 @@ export function createPattern(elements: DesignElement[], scene: ArtworkScene, ar
   const sizing: Partial<DesignElement> = {};
   if (args.repeat_cm) { sizing.patternTileCm={width:args.repeat_cm,height:args.repeat_cm};sizing.artworkUnitsPerCm=scene.unitsPerCm;sizing.patternCount = 10; sizing.patternReferenceSize = round(args.repeat_cm * scene.unitsPerCm * 10); sizing.patternScale = 100; sizing.patternSpacing = 0; }
   else if (args.scale) sizing.patternCount = Math.round(args.scale);
-  if (args.stripe_cm) sizing.patternThickness = round(args.stripe_cm * scene.unitsPerCm);
+  const cloth = patternDefinition(args.pattern), has = (key: string) => cloth?.options?.some(option => option.key === key);
+  if (cloth?.pro && has('width') && args.stripe_cm) {
+    // Drawn cloths take the stripe as a share of its repeat, so one stripe per repeat keeps both sizes true.
+    const repeat = args.repeat_cm ?? args.stripe_cm * 2;
+    Object.assign(sizing, { patternTileCm: { width: repeat, height: repeat }, artworkUnitsPerCm: scene.unitsPerCm, patternCount: 10, patternReferenceSize: round(repeat * scene.unitsPerCm * 10), patternScale: 100, patternSpacing: 0,
+      patternOptions: { width: Math.max(5, Math.min(90, Math.round(args.stripe_cm / repeat * 100))), ...(has('repeats') ? { repeats: 1 } : {}) } });
+  } else if (args.stripe_cm) sizing.patternThickness = round(args.stripe_cm * scene.unitsPerCm);
+  else if (args.repeat_cm && has('repeats')) sizing.patternOptions = { repeats: 1 };
   const base = (part?: string): DesignElement => ({
     id: newId(), type: 'pattern', content: args.pattern, layerName: `${title}${part ? ` · ${part}` : cover === 'garment' ? ' · whole garment' : ''}`,
     rotation: 0, borderWidth: 0, locked: false, aspectLocked: false, ...settings,

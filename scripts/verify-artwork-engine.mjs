@@ -547,7 +547,7 @@ for (const item of proPatterns) {
   assert.equal(JSON.stringify(recoloured.motifs), JSON.stringify(tile.motifs), item.id + ' recolouring keeps the drawing');
 }
 assert.equal(api.fashionPatternPalette({ color: '#ff0000' }, 'cracked')[0], '#ff0000', 'saved one-colour patterns keep their ink');
-for (const id of ['graffiti', 'tribal', 'camo']) { const old = api.PATTERN_CATALOG.find(item => item.id === id); assert(old?.retired, id + ' left the gallery'); assert(api.generatedPatternGeometry({ ...api.initialPatternSettings(id), type: 'pattern', content: id, width: 200, height: 200, patternSeed: 3 }).motifs.length > 0, id + ' still renders in saved designs'); }
+for (const id of ['graffiti', 'tribal', 'camo', 'plaid', 'topographic', 'leopard', 'flames', 'giraffe', 'houndstooth', 'tie-dye-spiral', 'camo-tiger']) { const old = api.PATTERN_CATALOG.find(item => item.id === id); assert(old?.retired, id + ' left the gallery'); assert(api.generatedPatternGeometry({ ...api.initialPatternSettings(id), type: 'pattern', content: id, width: 200, height: 200, patternSeed: 3 }).motifs.length > 0, id + ' still renders in saved designs'); }
 assert.equal(api.generatedPatternGeometry({ ...api.initialPatternSettings('noise'), type: 'pattern', content: 'noise', width: 200, height: 200 }).background, undefined, 'ink textures let the garment show through');
 console.log('artwork engine: textile patterns ok');
 

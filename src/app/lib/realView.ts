@@ -1,6 +1,7 @@
 import {decorationOf,FINISH_NOTES} from './artworkFinishes';
 import {isFabricArtwork} from './artworkProduction';
 import type { BuilderAssistantHost } from '../components/assistant/builderAdapter';
+import { FABRIC_CONSTRUCTIONS } from '../data/fabricConstructions';
 import { FABRIC_LIBRARY, fabricLookSummary, withLook, type FabricLook } from '../data/garmentFabrics';
 import { screenColourName } from '../data/colourReferences';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
@@ -44,7 +45,7 @@ const fabricText = (id: string | undefined, looks?: Record<string, FabricLook>) 
   const f = withLook(FABRIC_LIBRARY.find((x) => x.id === id), looks?.[id ?? '']);
   if (!f) return '';
   const size = fabricLookSummary(f);
-  return `${f.name} (${f.composition}, ${f.gsm} GSM, ${f.drape.toLowerCase()} drape, ${f.thickness.toLowerCase()} weight, ${f.structure.toLowerCase()}; real look: ${REAL_LOOK[f.textureType] ?? 'true to the fabric type'}${size ? `; ${size}` : ''})`;
+  return `${f.name} (${f.composition}, ${f.gsm} GSM, ${f.drape.toLowerCase()} drape, ${f.thickness.toLowerCase()} weight, ${f.structure.toLowerCase()}; real look: ${REAL_LOOK[f.textureType] ?? FABRIC_CONSTRUCTIONS[f.textureType].look ?? 'true to the fabric type'}${size ? `; ${size}` : ''})`;
 };
 const cm = (v: number, perCm?: number) => (perCm ? `${(v / perCm).toFixed(1)} cm` : '');
 

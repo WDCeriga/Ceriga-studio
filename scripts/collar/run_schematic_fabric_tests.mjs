@@ -11,6 +11,9 @@ try {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   try {
+    const { FABRIC_LIBRARY } = await vite.ssrLoadModule('/src/app/data/garmentFabrics.ts');
+    const { preloadFabricScanSurfaces } = await vite.ssrLoadModule('/src/app/lib/fabricTextureScans.ts');
+    await preloadFabricScanSurfaces(FABRIC_LIBRARY.flatMap(fabric => [{ fabric }, { fabric, interior: true }]));
     const tests = await vite.ssrLoadModule('/scripts/collar/test_schematic_fabrics.tsx');
     console.log('PASS schematic fabrics', tests.verifySchematicFabrics());
   } finally { await vite.close(); }

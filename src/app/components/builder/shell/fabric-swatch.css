@@ -1,0 +1,4 @@
+.fabric-swatch{overflow:hidden;position:relative}
+.fabric-swatch>img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;pointer-events:none;user-select:none}
+.material-fabric-card .fabric-swatch{height:112px!important}
+@media(max-width:1199px){.material-fabric-card .fabric-swatch{height:96px!important}}

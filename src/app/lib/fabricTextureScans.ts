@@ -1,5 +1,6 @@
 import manifest from '../../assets/fabrics/sources.json';
-import { FABRIC_LIBRARY, resolvePartMaterial, type FabricAssignments, type FabricPart, type FabricTextureType, type GarmentFabric } from '../data/garmentFabrics';
+import { FABRIC_CONSTRUCTIONS } from '../data/fabricConstructions';
+import { FABRIC_LIBRARY, resolvePartMaterial, type FabricAssignments, type FabricPart, type GarmentFabric } from '../data/garmentFabrics';
 
 export type FabricSourceType = 'scan-cc0' | 'scan-ccby' | 'ceriga-owned' | 'procedural';
 export type FabricSourceStatus = 'verified' | 'review-required' | 'unresolved';
@@ -19,7 +20,9 @@ export interface FabricSourceRecord {
     attribution?: { creator: string; assetName: string; sourceUrl: string; license: string; text: string };
     ownership?: { owner: string; redistributionPermission: string };
   };
-  procedural?: { generator: string; version: number; recipe: string; seed: number };
+  procedural?: { generator: string; version: number; recipe: string; seed: number; recommendedTextureScale?: number };
+  /** Ribs, pile, meshes and plain weaves look alike inside and out, so the inside uses the face. */
+  sameBothSides?: boolean;
   reverse?: {
     normalizedFile: string; normalizedSha256: string; description: string;
     sourceType?: FabricSourceType;
@@ -41,24 +44,12 @@ interface MaterialRule {
   recommendedUses: string[];
 }
 
-// Each recipe owns its construction map; fibre composition does not select texture.
-const rules: Record<FabricTextureType, MaterialRule> = {
-  jersey: { family: 'single knit', textureScale: 660, textureOpacity: .18, contrast: .8, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'vertical knit wales', recommendedUses: ['body', 'sleeve'] },
-  interlock: { family: 'double knit', textureScale: 720, textureOpacity: .15, contrast: .7, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'vertical knit wales', recommendedUses: ['body', 'sleeve'] },
-  terry: { family: 'sweatshirt knit', textureScale: 540, textureOpacity: .22, contrast: .8, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'vertical face wales; separate loop reverse required', recommendedUses: ['body', 'sleeve', 'hood'] },
-  loopback: { family: 'loopback knit', textureScale: 495, textureOpacity: .2, contrast: .8, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'vertical face wales; separate loop reverse required', recommendedUses: ['body', 'sleeve'] },
-  fleece: { family: 'heavy sweatshirt knit', textureScale: 350, textureOpacity: .2, contrast: .75, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'face wales; separate lofted reverse required', recommendedUses: ['body', 'sleeve', 'hood'] },
-  'brushed-fleece': { family: 'brushed sweatshirt knit', textureScale: 380, textureOpacity: .18, contrast: .7, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'face wales; separate brushed reverse required', recommendedUses: ['body', 'sleeve', 'hood'] },
-  'rib-1x1': { family: 'single rib knit', textureScale: 360, textureOpacity: .32, contrast: .85, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'narrow vertical knit/purl channels', recommendedUses: ['neck', 'cuff', 'waistband'] },
-  'rib-2x2': { family: 'double rib knit', textureScale: 400, textureOpacity: .34, contrast: .85, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'paired vertical knit/purl channels', recommendedUses: ['neck', 'cuff', 'waistband'] },
-  'rib-wide': { family: 'chunky rib knit', textureScale: 368, textureOpacity: 1, contrast: 1, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'broad vertical ribs with recessed channels', recommendedUses: ['body', 'sleeve'] },
-  waffle: { family: 'cellular knit', textureScale: 320, textureOpacity: .28, contrast: .8, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'aligned square knit cells', recommendedUses: ['body', 'sleeve'] },
-  pique: { family: 'tuck knit', textureScale: 645, textureOpacity: .2, contrast: .75, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'fine raised tuck structure', recommendedUses: ['body', 'sleeve'] },
-  twill: { family: 'cotton twill weave', textureScale: 430, textureOpacity: .24, contrast: .8, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'diagonal weave; vertical warp', recommendedUses: ['body', 'pocket'] },
-  denim: { family: 'denim twill weave', textureScale: 1150, textureOpacity: .58, contrast: 1, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'preserve photographed diagonal twill', recommendedUses: ['body', 'pocket', 'waistband'] },
-  taslan: { family: 'air-textured nylon weave', textureScale: 390, textureOpacity: .16, contrast: .7, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'fine woven grain; no imposed crosshatch', recommendedUses: ['body', 'sleeve', 'hood'] },
-  mesh: { family: 'performance open knit', textureScale: 645, textureOpacity: .2, contrast: .7, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, direction: 'fine knit openings; no transparency cut-outs', recommendedUses: ['body', 'sleeve', 'panel'] },
-};
+/** Each recipe owns its construction map; the map's own repeat is recorded beside it when it is generated. */
+function materialRule(fabric: GarmentFabric): MaterialRule {
+  const construction = FABRIC_CONSTRUCTIONS[fabric.textureType], record = fabricSourceRecord(fabric);
+  return { family: construction.family, direction: construction.direction, textureScale: record.procedural?.recommendedTextureScale ?? 240, textureOpacity: construction.opacity,
+    contrast: 1, brightnessCorrection: 0, tilingDensity: 1, rotation: 0, recommendedUses: fabric.category === 'Rib' ? ['body', 'cuff', 'neck'] : ['body', 'sleeve'] };
+}
 
 export const FABRIC_SOURCES = manifest.presets as FabricSourceRecord[];
 export const FABRIC_SOURCE_RESEARCH = manifest.research;
@@ -96,6 +87,7 @@ export function validateFabricSources(records: readonly FabricSourceRecord[], id
     if (![source.sourceSha256, source.normalizedSha256].every(hash => /^[a-f0-9]{64}$/.test(hash))) throw new Error('Invalid texture checksum');
     // All major IDs are distinct constructions. Copies/renames/crops cannot disguise shared provenance.
     const keys = [`asset:${source.provider}:${source.assetId}`, `path:${source.originalFile}`, `path:${source.normalizedFile}`, `hash:${source.sourceSha256}`, `hash:${source.normalizedSha256}`];
+    if (record.reverse && record.sameBothSides) throw new Error(`Two answers for the inside of ${record.fabricPresetId}`);
     if (record.reverse) {
       if (!record.reverse.description.trim() || !record.reverse.normalizedFile.trim() || !/^[a-f0-9]{64}$/.test(record.reverse.normalizedSha256)) throw new Error('Incomplete reverse material provenance');
       const reverse = record.reverse;
@@ -129,7 +121,7 @@ export function fabricAssignmentIssues(parts: readonly FabricPart[], value?: Fab
     const record = fabric && fabricSourceRecord(fabric);
     const reason = !fabric ? 'Unknown saved fabric ID.'
       : record?.sourceStatus === 'unresolved' ? record.reason
-      : interior && !record?.reverse ? 'No dedicated reverse-side texture source.'
+      : interior && !record?.reverse && !record?.sameBothSides ? 'No dedicated reverse-side texture source.'
       : !hasFabricScanSurface(fabric, interior) ? 'Registered texture map unavailable.' : undefined;
     if (!reason) return [];
     return [{ partId: part.id, partLabel: part.label, fabricId: id, fabricName: fabric?.name ?? id, reason }];
@@ -137,7 +129,7 @@ export function fabricAssignmentIssues(parts: readonly FabricPart[], value?: Fab
 }
 
 export function fabricMaterial(fabric: GarmentFabric) {
-  return { ...rules[fabric.textureType], roughness: fabric.roughness, sheen: fabric.sheen,
+  return { ...materialRule(fabric), roughness: fabric.roughness, sheen: fabric.sheen,
     structure: fabric.structure, thickness: fabric.thickness, calibrated: fabricSourceRecord(fabric).status === 'verified' };
 }
 
@@ -149,7 +141,7 @@ let revision = 0;
 function fabricScanPath(fabric: GarmentFabric, interior: boolean): string | undefined {
   const record = fabricSourceRecord(fabric);
   if (record.sourceStatus === 'unresolved' || !record.source) return undefined;
-  const filename = interior ? record.reverse?.normalizedFile : record.source.normalizedFile;
+  const filename = interior && !record.sameBothSides ? record.reverse?.normalizedFile : record.source.normalizedFile;
   return filename ? `../../assets/fabrics/${filename}` : undefined;
 }
 
@@ -211,3 +203,7 @@ export function fabricScanSurface(fabric: GarmentFabric, interior = false) {
     sourceStatus: reverse?.sourceStatus ?? record.sourceStatus, repeat: material.textureScale / material.tilingDensity * lookScale(fabric),
     opacity: material.textureOpacity * material.contrast * lookDepth(fabric), brightnessCorrection: material.brightnessCorrection, rotation: material.rotation };
 }
+
+/** Close-up shading for pickers: small files, loaded only when a swatch is on screen, tinted by the colour behind them. */
+const swatchUrls = import.meta.glob<string>('../../assets/fabrics/swatches/*.png', { eager: true, query: '?url&no-inline', import: 'default' });
+export const fabricSwatchUrl = (fabricId: string): string | undefined => swatchUrls[`../../assets/fabrics/swatches/${fabricId}.png`];

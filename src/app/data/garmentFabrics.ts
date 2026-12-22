@@ -1,7 +1,9 @@
+import { FABRIC_CONSTRUCTIONS } from './fabricConstructions';
 import {lighterInteriorColour} from './interiorColour';
 import { getGarmentSvgConfig, garmentLayerLabel, type GarmentSvgGarmentType, type ResolvedGarmentLayer } from './garmentSvgCatalog';
 
-export type FabricTextureType = 'jersey' | 'interlock' | 'terry' | 'loopback' | 'fleece' | 'brushed-fleece' | 'rib-1x1' | 'rib-2x2' | 'rib-wide' | 'waffle' | 'pique' | 'twill' | 'denim' | 'taslan' | 'mesh';
+export type FabricTextureType = 'jersey' | 'interlock' | 'terry' | 'loopback' | 'fleece' | 'brushed-fleece' | 'rib-1x1' | 'rib-2x2' | 'rib-wide' | 'waffle' | 'pique' | 'twill' | 'denim' | 'taslan' | 'mesh'
+  | 'heavy-jersey' | 'slub-jersey' | 'marl-jersey' | 'reverse-terry' | 'polar-fleece' | 'sherpa-fleece' | 'velour' | 'rib-variegated' | 'rib-fisherman' | 'rib-ottoman' | 'chunky-knit' | 'purl-knit' | 'moss-stitch' | 'basket-knit' | 'cable-knit' | 'honeycomb-knit' | 'pointelle' | 'boucle' | 'quilted-jersey' | 'washed-denim' | 'canvas' | 'poplin' | 'oxford' | 'linen' | 'herringbone-wool' | 'wool-tweed' | 'wool-melton' | 'flannel' | 'corduroy-fine' | 'corduroy-wide' | 'seersucker' | 'crinkle-gauze' | 'satin' | 'football-mesh' | 'ripstop-nylon' | 'crinkle-nylon' | 'faux-suede' | 'faux-leather';
 /** A brand's edits to how a fabric looks; applies wherever that fabric is used on the garment. */
 export type FabricFinish = 'standard' | 'brushed' | 'peached' | 'mercerised';
 export interface FabricLook {
@@ -59,7 +61,49 @@ export const FABRIC_LIBRARY: GarmentFabric[] = [
   { id: 'denim-twill', name: 'Denim twill', category: 'Woven', composition: '100% cotton', gsm: 400, textureType: 'denim', scale: 18, roughness: .65, drape: 'Firm', thickness: 'Heavy', stretch: 'Minimal', sheen: .06, structure: 'Pronounced warp-faced diagonal twill', interiorTexture: 'reverse-twill' },
   { id: 'nylon-taslan', name: 'Nylon taslan', category: 'Technical', composition: '100% nylon', gsm: 140, textureType: 'taslan', scale: 20, roughness: .3, drape: 'Crisp, light', thickness: 'Light', stretch: 'Minimal', sheen: .3, structure: 'Air-textured plain weave' },
   { id: 'mesh', name: 'Mesh', category: 'Technical', composition: '100% polyester', gsm: 150, textureType: 'mesh', scale: 24, roughness: .45, drape: 'Fluid', thickness: 'Light', stretch: 'Moderate', sheen: .15, structure: 'Open-knit cells (visual shading only)' },
+  { id: 'heavy-jersey', name: 'Heavyweight jersey', category: 'Jersey', composition: '100% cotton', gsm: 280, textureType: 'heavy-jersey', scale: 16, roughness: .45, drape: 'Boxy, structured', thickness: 'Heavy', stretch: 'Low crosswise', sheen: .05, structure: 'Thick single-knit V stitches', interiorTexture: 'purl' },
+  { id: 'slub-jersey', name: 'Slub jersey', category: 'Jersey', composition: '100% cotton', gsm: 170, textureType: 'slub-jersey', scale: 16, roughness: .5, drape: 'Fluid', thickness: 'Light', stretch: 'Moderate crosswise', sheen: .06, structure: 'Single knit with thick and thin yarn', interiorTexture: 'purl' },
+  { id: 'marl-jersey', name: 'Marl jersey', category: 'Jersey', composition: '60% cotton / 40% polyester', gsm: 200, textureType: 'marl-jersey', scale: 16, roughness: .4, drape: 'Soft', thickness: 'Light', stretch: 'Moderate crosswise', sheen: .06, structure: 'Single knit from mixed light and dark fibres', interiorTexture: 'purl' },
+  { id: 'reverse-terry', name: 'Reverse loop terry', category: 'Sweatshirt', composition: '100% cotton', gsm: 360, textureType: 'reverse-terry', scale: 16, roughness: .75, drape: 'Relaxed', thickness: 'Heavy', stretch: 'Low to moderate', sheen: .03, structure: 'Loop side of terry worn outside' },
+  { id: 'polar-fleece', name: 'Polar fleece', category: 'Sweatshirt', composition: '100% polyester', gsm: 280, textureType: 'polar-fleece', scale: 16, roughness: .9, drape: 'Soft, warm', thickness: 'Heavy', stretch: 'Moderate crosswise', sheen: .02, structure: 'Pilled pile on both sides' },
+  { id: 'sherpa-fleece', name: 'Sherpa', category: 'Sweatshirt', composition: '100% polyester', gsm: 340, textureType: 'sherpa-fleece', scale: 16, roughness: .95, drape: 'Bulky, soft', thickness: 'Heavy', stretch: 'Moderate crosswise', sheen: .02, structure: 'Curled lambswool-style pile' },
+  { id: 'velour', name: 'Cotton velour', category: 'Sweatshirt', composition: '80% cotton / 20% polyester', gsm: 280, textureType: 'velour', scale: 16, roughness: .5, drape: 'Fluid, soft', thickness: 'Medium', stretch: 'Moderate crosswise', sheen: .28, structure: 'Short sheared pile on a knit base' },
+  { id: 'rib-variegated', name: 'Broken rib 5×2', category: 'Rib', composition: '95% cotton / 5% elastane', gsm: 300, textureType: 'rib-variegated', scale: 16, roughness: .45, drape: 'Elastic, substantial', thickness: 'Heavy', stretch: 'High crosswise', sheen: .07, structure: 'Five knit columns, then two recessed' },
+  { id: 'rib-fisherman', name: 'Fisherman rib', category: 'Rib', composition: '100% cotton', gsm: 420, textureType: 'rib-fisherman', scale: 16, roughness: .7, drape: 'Heavy, sweater-like', thickness: 'Heavy', stretch: 'High crosswise', sheen: .04, structure: 'Tucked rib with tall, rounded stitches' },
+  { id: 'rib-ottoman', name: 'Ottoman rib', category: 'Rib', composition: '100% cotton', gsm: 360, textureType: 'rib-ottoman', scale: 16, roughness: .5, drape: 'Structured', thickness: 'Heavy', stretch: 'Low crosswise', sheen: .08, structure: 'Raised horizontal ribs' },
+  { id: 'chunky-knit', name: 'Chunky knit', category: 'Textured knit', composition: '100% wool', gsm: 480, textureType: 'chunky-knit', scale: 16, roughness: .8, drape: 'Bulky, soft', thickness: 'Heavy', stretch: 'Moderate crosswise', sheen: .04, structure: 'Large V stitches in thick yarn' },
+  { id: 'purl-knit', name: 'Purl knit', category: 'Textured knit', composition: '100% wool', gsm: 440, textureType: 'purl-knit', scale: 16, roughness: .85, drape: 'Bulky, soft', thickness: 'Heavy', stretch: 'Moderate crosswise', sheen: .03, structure: 'Reverse side of a heavy knit, worn outside' },
+  { id: 'moss-stitch', name: 'Moss stitch', category: 'Textured knit', composition: '100% cotton', gsm: 380, textureType: 'moss-stitch', scale: 16, roughness: .8, drape: 'Substantial', thickness: 'Heavy', stretch: 'Moderate crosswise', sheen: .03, structure: 'Alternating knit and purl bumps' },
+  { id: 'basket-knit', name: 'Basket knit', category: 'Textured knit', composition: '100% cotton', gsm: 400, textureType: 'basket-knit', scale: 16, roughness: .8, drape: 'Substantial', thickness: 'Heavy', stretch: 'Moderate crosswise', sheen: .03, structure: 'Blocks of knit and purl' },
+  { id: 'cable-knit', name: 'Cable knit', category: 'Textured knit', composition: '100% wool', gsm: 520, textureType: 'cable-knit', scale: 16, roughness: .8, drape: 'Heavy, sculpted', thickness: 'Heavy', stretch: 'Moderate crosswise', sheen: .04, structure: 'Crossed rope cables on a purl ground' },
+  { id: 'honeycomb-knit', name: 'Honeycomb knit', category: 'Textured knit', composition: '100% cotton', gsm: 420, textureType: 'honeycomb-knit', scale: 16, roughness: .8, drape: 'Substantial', thickness: 'Heavy', stretch: 'Moderate crosswise', sheen: .03, structure: 'Raised ridges around deep cells' },
+  { id: 'pointelle', name: 'Pointelle', category: 'Textured knit', composition: '95% cotton / 5% elastane', gsm: 190, textureType: 'pointelle', scale: 16, roughness: .4, drape: 'Fluid', thickness: 'Light', stretch: 'Four-way', sheen: .08, structure: 'Fine jersey with eyelets set in zigzags' },
+  { id: 'boucle', name: 'Bouclé', category: 'Textured knit', composition: '70% wool / 30% polyester', gsm: 400, textureType: 'boucle', scale: 16, roughness: .95, drape: 'Bulky, soft', thickness: 'Heavy', stretch: 'Low crosswise', sheen: .02, structure: 'Looped, curled yarn' },
+  { id: 'quilted-jersey', name: 'Quilted jersey', category: 'Textured knit', composition: '100% cotton / polyester fill', gsm: 360, textureType: 'quilted-jersey', scale: 16, roughness: .5, drape: 'Padded', thickness: 'Heavy', stretch: 'Low crosswise', sheen: .07, structure: 'Two jersey layers stitched in diamonds' },
+  { id: 'washed-denim', name: 'Washed denim', category: 'Woven', composition: '100% cotton', gsm: 380, textureType: 'washed-denim', scale: 16, roughness: .75, drape: 'Broken-in', thickness: 'Heavy', stretch: 'Minimal', sheen: .05, structure: 'Slubby 3/1 twill, faded yarn', interiorTexture: 'reverse-twill' },
+  { id: 'canvas', name: 'Cotton canvas', category: 'Woven', composition: '100% cotton', gsm: 400, textureType: 'canvas', scale: 16, roughness: .7, drape: 'Firm', thickness: 'Heavy', stretch: 'Minimal', sheen: .04, structure: 'Heavy plain weave' },
+  { id: 'poplin', name: 'Cotton poplin', category: 'Woven', composition: '100% cotton', gsm: 120, textureType: 'poplin', scale: 16, roughness: .25, drape: 'Crisp', thickness: 'Light', stretch: 'Minimal', sheen: .1, structure: 'Dense plain weave with a fine cross rib' },
+  { id: 'oxford', name: 'Oxford cloth', category: 'Woven', composition: '100% cotton', gsm: 150, textureType: 'oxford', scale: 16, roughness: .45, drape: 'Soft, stable', thickness: 'Light', stretch: 'Minimal', sheen: .06, structure: 'Two fine yarns woven over one thick' },
+  { id: 'linen', name: 'Linen', category: 'Woven', composition: '100% linen', gsm: 190, textureType: 'linen', scale: 16, roughness: .7, drape: 'Relaxed, crisp', thickness: 'Light', stretch: 'Minimal', sheen: .06, structure: 'Plain weave with uneven yarn' },
+  { id: 'herringbone-wool', name: 'Herringbone wool', category: 'Woven', composition: '80% wool / 20% polyamide', gsm: 420, textureType: 'herringbone-wool', scale: 16, roughness: .8, drape: 'Structured, warm', thickness: 'Heavy', stretch: 'Minimal', sheen: .04, structure: 'Twill that reverses into a zigzag' },
+  { id: 'wool-tweed', name: 'Wool tweed', category: 'Woven', composition: '100% wool', gsm: 460, textureType: 'wool-tweed', scale: 16, roughness: .9, drape: 'Structured, warm', thickness: 'Heavy', stretch: 'Minimal', sheen: .03, structure: 'Thick 2/2 twill with coloured flecks' },
+  { id: 'wool-melton', name: 'Wool melton', category: 'Woven', composition: '80% wool / 20% polyamide', gsm: 560, textureType: 'wool-melton', scale: 16, roughness: .9, drape: 'Dense, structured', thickness: 'Heavy', stretch: 'Minimal', sheen: .02, structure: 'Felted surface hiding the weave' },
+  { id: 'flannel', name: 'Brushed flannel', category: 'Woven', composition: '100% cotton', gsm: 200, textureType: 'flannel', scale: 16, roughness: .75, drape: 'Soft', thickness: 'Medium', stretch: 'Minimal', sheen: .03, structure: 'Twill brushed on the face' },
+  { id: 'corduroy-fine', name: 'Fine corduroy', category: 'Woven', composition: '98% cotton / 2% elastane', gsm: 260, textureType: 'corduroy-fine', scale: 16, roughness: .7, drape: 'Soft, stable', thickness: 'Medium', stretch: 'Minimal', sheen: .1, structure: 'Narrow velvet ribs' },
+  { id: 'corduroy-wide', name: 'Wide corduroy', category: 'Woven', composition: '100% cotton', gsm: 380, textureType: 'corduroy-wide', scale: 16, roughness: .8, drape: 'Substantial', thickness: 'Heavy', stretch: 'Minimal', sheen: .12, structure: 'Broad velvet ribs' },
+  { id: 'seersucker', name: 'Seersucker', category: 'Woven', composition: '100% cotton', gsm: 130, textureType: 'seersucker', scale: 16, roughness: .6, drape: 'Crisp, airy', thickness: 'Light', stretch: 'Minimal', sheen: .06, structure: 'Flat and puckered stripes side by side' },
+  { id: 'crinkle-gauze', name: 'Crinkle gauze', category: 'Woven', composition: '100% cotton', gsm: 140, textureType: 'crinkle-gauze', scale: 16, roughness: .7, drape: 'Floaty', thickness: 'Light', stretch: 'Moderate', sheen: .04, structure: 'Loose plain weave, crinkled lengthwise' },
+  { id: 'satin', name: 'Satin', category: 'Woven', composition: '100% polyester', gsm: 130, textureType: 'satin', scale: 16, roughness: .1, drape: 'Fluid', thickness: 'Light', stretch: 'Minimal', sheen: .75, structure: 'Long warp floats, five-end weave' },
+  { id: 'football-mesh', name: 'Football mesh', category: 'Technical', composition: '100% polyester', gsm: 170, textureType: 'football-mesh', scale: 16, roughness: .45, drape: 'Fluid', thickness: 'Light', stretch: 'Moderate', sheen: .2, structure: 'Round open holes in a firm knit' },
+  { id: 'ripstop-nylon', name: 'Ripstop nylon', category: 'Technical', composition: '100% nylon', gsm: 95, textureType: 'ripstop-nylon', scale: 16, roughness: .25, drape: 'Crisp, light', thickness: 'Light', stretch: 'Minimal', sheen: .35, structure: 'Plain weave with a stronger yarn grid' },
+  { id: 'crinkle-nylon', name: 'Crinkle nylon', category: 'Technical', composition: '100% nylon', gsm: 90, textureType: 'crinkle-nylon', scale: 16, roughness: .3, drape: 'Papery, light', thickness: 'Light', stretch: 'Minimal', sheen: .45, structure: 'Fine weave with permanent creases' },
+  { id: 'faux-suede', name: 'Faux suede', category: 'Technical', composition: '90% polyester / 10% elastane', gsm: 260, textureType: 'faux-suede', scale: 16, roughness: .85, drape: 'Soft', thickness: 'Medium', stretch: 'Low crosswise', sheen: .06, structure: 'Micro-sanded nap' },
+  { id: 'faux-leather', name: 'Faux leather', category: 'Technical', composition: '55% polyester / 45% polyurethane', gsm: 320, textureType: 'faux-leather', scale: 16, roughness: .3, drape: 'Firm, smooth', thickness: 'Medium', stretch: 'Low crosswise', sheen: .5, structure: 'Pebbled grain on a coated face' },
 ];
+
+/** Picker order: each family together, everyday cloths first. */
+export const FABRIC_CATEGORIES = ['Jersey', 'Sweatshirt', 'Rib', 'Textured knit', 'Woven', 'Technical'];
+export const FABRIC_GALLERY: GarmentFabric[] = [...FABRIC_LIBRARY].sort((a, b) => FABRIC_CATEGORIES.indexOf(a.category) - FABRIC_CATEGORIES.indexOf(b.category));
 
 export type FabricSurface = 'face' | 'reverse' | 'lining';
 export type FabricCategory = 'body' | 'sleeves' | 'neck' | 'hood' | 'cuffs' | 'waistband' | 'hem' | 'pockets' | 'panels' | 'lining';
@@ -402,17 +446,9 @@ export function setFabricLook(current: FabricAssignments | undefined, fabricId: 
   return next;
 }
 
-/** Real-world size of each fabric's surface structure at standard scale, for briefs and captions. */
-const REAL_SIZE: Record<string, { mm: number; what: string }> = {
-  jersey: { mm: .5, what: 'stitches' }, interlock: { mm: .4, what: 'stitches' }, terry: { mm: .6, what: 'face stitches' },
-  loopback: { mm: .6, what: 'face stitches' }, fleece: { mm: .6, what: 'face stitches' }, 'brushed-fleece': { mm: .6, what: 'face stitches' },
-  'rib-1x1': { mm: 1.5, what: 'ribs' }, 'rib-2x2': { mm: 3, what: 'ribs' }, 'rib-wide': { mm: 15, what: 'ribs' }, waffle: { mm: 5.5, what: 'waffle cells' },
-  pique: { mm: 2, what: 'honeycomb cells' }, twill: { mm: 1, what: 'twill lines' }, denim: { mm: 1.2, what: 'twill lines' },
-  taslan: { mm: .5, what: 'weave' }, mesh: { mm: 2, what: 'holes' },
-};
 /** "waffle cells about 8.3 mm across (enlarged 150%)" — the edited real size, so photos and factories match the edit. */
 export function fabricLookSummary(fabric: GarmentFabric): string {
-  const look = fabric.look, size = REAL_SIZE[fabric.textureType], parts: string[] = [];
+  const look = fabric.look, size = FABRIC_CONSTRUCTIONS[fabric.textureType], parts: string[] = [];
   const scale = look?.scale ?? 1, depth = look?.depth ?? 1;
   if (size) parts.push(`${size.what} about ${(size.mm * scale).toFixed(size.mm * scale < 2 ? 1 : 1)} mm${scale !== 1 ? ` (${scale > 1 ? 'enlarged' : 'reduced'} to ${Math.round(scale * 100)}% of standard)` : ''}`);
   if (depth !== 1) parts.push(depth === 0 ? 'texture pressed flat' : `texture ${depth > 1 ? 'deeper and more pronounced' : 'flatter and subtler'} (${Math.round(depth * 100)}% depth)`);
