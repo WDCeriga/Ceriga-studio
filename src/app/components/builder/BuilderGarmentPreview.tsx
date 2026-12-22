@@ -712,7 +712,7 @@ export function BuilderGarmentPreview({
   const [, setFabricScanRevision] = useState(0);
   const surfaceKey = technicalView ? '' : parts.map(part => {
     const material = resolvePartMaterial(fabricAssignments, part, parts);
-    return material.fabric ? `${material.fabric.id}:${material.interior ? 1 : 0}` : '';
+    return material.fabric ? `${material.fabric.id}:${material.interior ? 1 : 0}:${material.fabric.look?.ribPitch ?? ''}` : '';
   }).filter(Boolean).sort().join('|');
   useEffect(() => {
     if (!surfaceKey) return;

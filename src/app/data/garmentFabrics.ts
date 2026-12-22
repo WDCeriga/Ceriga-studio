@@ -12,6 +12,8 @@ export interface FabricLook {
   /** Direction of the knit or weave, degrees. */
   angle?: number;
   finish?: FabricFinish;
+  /** Rib fabrics only: distance between ribs on the garment canvas, set per part (see ribWidth.ts). */
+  ribPitch?: number;
 }
 export const FABRIC_FINISHES: { id: FabricFinish; label: string; note: string }[] = [
   { id: 'standard', label: 'Standard', note: 'As knitted or woven' },
@@ -19,7 +21,7 @@ export const FABRIC_FINISHES: { id: FabricFinish; label: string; note: string }[
   { id: 'peached', label: 'Peached', note: 'Sanded, suede-like hand' },
   { id: 'mercerised', label: 'Mercerised', note: 'Smooth with a soft lustre' },
 ];
-const isDefaultLook = (look?: FabricLook) => !look || (look.scale ?? 1) === 1 && (look.depth ?? 1) === 1 && !look.angle && (look.finish ?? 'standard') === 'standard';
+const isDefaultLook = (look?: FabricLook) => !look || (look.scale ?? 1) === 1 && (look.depth ?? 1) === 1 && !look.angle && !look.ribPitch && (look.finish ?? 'standard') === 'standard';
 export const fabricLookEdited = (look?: FabricLook) => !isDefaultLook(look);
 
 export interface GarmentFabric {
@@ -79,6 +81,8 @@ export interface FabricAssignments {
   interior?: InteriorMaterialState;
   /** Fabric look edits by fabric id. */
   looks?: Record<string, FabricLook>;
+  /** Rib width by part id: distance between ribs on the garment canvas. */
+  ribWidths?: Record<string, number>;
 }
 export interface FabricPart {
   id: string; label: string; role: string; group?: string; interior?: boolean;
@@ -191,6 +195,7 @@ const copyState = (current?: FabricAssignments): FabricAssignments => ({
   ...(current?.categoryDefaults ? { categoryDefaults: { ...current.categoryDefaults } } : {}),
   ...(current?.interior ? { interior: { ...current.interior } } : {}),
   ...(current?.looks ? { looks: { ...current.looks } } : {}),
+  ...(current?.ribWidths ? { ribWidths: { ...current.ribWidths } } : {}),
 });
 const members = (parts: FabricPart[], group: string) => parts.filter(part => part.group === group).sort((a, b) => a.id.localeCompare(b.id));
 
@@ -402,6 +407,16 @@ export function setFabricLook(current: FabricAssignments | undefined, fabricId: 
   return next;
 }
 
+/** Set (or with undefined, reset) the rib width of some parts. */
+export function setRibWidth(current: FabricAssignments | undefined, partIds: readonly string[], pitch: number | undefined): FabricAssignments {
+  const next = copyState(current), ribWidths = { ...next.ribWidths };
+  // Both trouser cuffs are drawn as one set of ribs, kept under the left cuff.
+  const ids = partIds.includes('trouserCuffRight') && !partIds.includes('bodyHem') ? [...partIds, 'bodyHem'] : partIds;
+  for (const id of ids) if (pitch) ribWidths[id] = pitch; else delete ribWidths[id];
+  if (Object.keys(ribWidths).length) next.ribWidths = ribWidths; else delete next.ribWidths;
+  return next;
+}
+
 /** Real-world size of each fabric's surface structure at standard scale, for briefs and captions. */
 const REAL_SIZE: Record<string, { mm: number; what: string }> = {
   jersey: { mm: .5, what: 'stitches' }, interlock: { mm: .4, what: 'stitches' }, terry: { mm: .6, what: 'face stitches' },
@@ -425,7 +440,9 @@ export function fabricLookSummary(fabric: GarmentFabric): string {
 export function resolvePartMaterial(current: FabricAssignments | undefined, part: FabricPart, parts: readonly FabricPart[] = []): ResolvedPartMaterial {
   const surface = partSurface(part);
   const fabricId = resolvedFabricId(current, part, parts, new Set());
-  return { fabric: withLook(fabricById.get(fabricId ?? ''), current?.looks?.[fabricId ?? '']), fabricId, surface, interior: surface === 'reverse' };
+  const fabric = fabricById.get(fabricId ?? ''), look = current?.looks?.[fabricId ?? ''];
+  const ribPitch = fabric?.category === 'Rib' ? current?.ribWidths?.[part.id] ?? current?.ribWidths?.[part.parentId ?? ''] : undefined;
+  return { fabric: withLook(fabric, ribPitch ? { ...look, ribPitch } : look), fabricId, surface, interior: surface === 'reverse' };
 }
 
 export function resolvePartFabric(current: FabricAssignments | undefined, part: FabricPart, parts: readonly FabricPart[] = []): GarmentFabric | undefined {

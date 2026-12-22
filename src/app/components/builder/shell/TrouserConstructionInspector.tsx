@@ -1,10 +1,11 @@
+import type {ReactNode} from 'react';
 import {Check,ArrowUpRight} from 'lucide-react';
 import {SweatpantsControls} from './SweatpantsControls';
 import {SWEATPANTS_OPTIONS,SWEATPANTS_SHORT_LEGS,sweatpantsBlock} from '../../../data/sweatpants';
 import type {GarmentAssetSelection} from '../../../data/garmentSvgCatalog';
 import {ConstructionDimensions} from './ConstructionDimensions';
 import {constructionDepth} from '../../../lib/constructionDepth';
-export function TrouserConstructionInspector({section,selection,onChange,onMaterials,onMeasurements,notes,onNotes,unit,waistHeight,onWaistHeight,onFlyMaterials}:{section:'waist'|'leg'|'hem';selection:GarmentAssetSelection;onChange:(patch:GarmentAssetSelection)=>void;onMaterials:()=>void;onMeasurements:()=>void;notes:string;onNotes:(value:string)=>void;unit:'cm'|'in';waistHeight?:string;onWaistHeight:(cm:number)=>void;onFlyMaterials:()=>void}){
+export function TrouserConstructionInspector({ribWidth,section,selection,onChange,onMaterials,onMeasurements,notes,onNotes,unit,waistHeight,onWaistHeight,onFlyMaterials}:{ribWidth?:ReactNode;section:'waist'|'leg'|'hem';selection:GarmentAssetSelection;onChange:(patch:GarmentAssetSelection)=>void;onMaterials:()=>void;onMeasurements:()=>void;notes:string;onNotes:(value:string)=>void;unit:'cm'|'in';waistHeight?:string;onWaistHeight:(cm:number)=>void;onFlyMaterials:()=>void}){
  const key=section==='waist'?'pantsWaist':section==='leg'?'pantsLeg':'pantsHem';
  const title={waist:'Waistband',leg:'Leg construction',hem:'Hems & cuffs'}[section];
  const block=sweatpantsBlock(selection),value=block[section];
@@ -16,6 +17,7 @@ export function TrouserConstructionInspector({section,selection,onChange,onMater
  return <div className="materials-editor trouser-construction-editor"><header className="materials-heading"><span className="builder-eyebrow">CONSTRUCTION STUDIO</span><h2>{title}</h2><p>{{waist:'Shape the waist. Refine the construction.',leg:'Choose the leg profile. Keep the fit coordinated.',hem:'Choose the finish at the leg opening.'}[section]}</p></header>
   <section className="neck-selected-summary"><span><small>CURRENT {section==='waist'?'WAISTBAND':section==='leg'?'LEG PROFILE':'HEM'}</small><strong>{label}</strong></span><Check size={16}/></section>
   <SweatpantsControls section={section} selection={selection} onChange={onChange}/>
+  {ribWidth}
   {section==='waist'&&<ConstructionDimensions label="Band height" cm={constructionDepth(waistHeight,4,12)} defaultCm={4} maxCm={12} unit={unit} onChange={onWaistHeight} onMeasurements={onMeasurements}/>}
   {section==='hem'&&!['raw','open'].includes(block.hem)&&<ConstructionDimensions label={cuff?'Cuff height':block.hem==='adjustable'?'Channel height':'Hem depth'} cm={constructionDepth(selection.pantsHemDepth,hemDefault,hemMax)} defaultCm={hemDefault} maxCm={hemMax} unit={unit} onChange={cm=>onChange({pantsHemDepth:String(cm)})} onMeasurements={onMeasurements}/>}
   {section==='waist'&&<details className="material-section-disclosure"><summary>Front fly seam</summary>

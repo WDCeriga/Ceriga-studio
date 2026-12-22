@@ -41,6 +41,8 @@ export type BuilderAssistantHost = {
     fabricDefault?: string; fabricAssignments: Record<string, string>;
     /** Fabric look edits by fabric id (size, depth, direction, finish). */
     fabricLooks?: Record<string, import('../../data/garmentFabrics').FabricLook>;
+    /** Rib width by part id, in garment canvas units (see ribWidth.ts). */
+    ribWidths?: Record<string, number>;
     measurements: { id: string; label: string; values: Record<string, string> }[]; baseSize: string; unit: string;
     wash: WashEdit; stitching?: string; notes: Record<string, string>;
     quantities?:unknown;setQuantities?(args:Record<string,unknown>):unknown;
