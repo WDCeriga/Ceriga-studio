@@ -90,9 +90,13 @@ function suggestionsFor(host: BuilderAssistantHost): string[] {
       'Which fabric suits this best?',
     ];
     case 'artwork': {
-      const { selectedId, elements } = host.artwork.read(), selected = elements.find(item => item.id === selectedId);
+      const { selectedId, elements, kind } = host.artwork.read(), selected = elements.find(item => item.id === selectedId);
       if (selected?.type === 'text') return ['Make this text bigger and bolder', 'Give this a vintage distressed look', 'Curve this text into an arch', 'Suggest a better font for this'];
       if (selected?.type === 'image') return ['Remove the background', 'Turn this into a two-colour screen print', 'Add a halftone look', 'Make it smaller and centre it'];
+      // The Artwork Studio has no garment: suggest whole artworks, not placements.
+      if (kind === 'asset') return elements.length
+        ? ['Make this feel more vintage', 'Add my brand name underneath', 'Try a bolder colour palette', 'Check this artwork for printing']
+        : ['Make a vintage racing graphic with my brand name', 'Design college-style lettering with a number', 'Make a repeating pattern of small stars', 'Turn a photo I attach into a two-colour print'];
       return ['Create a vintage racing back graphic', 'Add my brand name on the left chest', 'Make a repeating pattern for the sleeves', 'Check this artwork for printing'];
     }
     case 'labels': return ['Design a minimalist woven neck label with my brand', 'Add a care label', 'Apply my Brand Kit to the labels', 'Check my labels before production'];

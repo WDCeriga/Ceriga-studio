@@ -78,3 +78,5 @@
 .as-targets-new button:hover{color:#1f1f1d;box-shadow:0 0 0 1px rgb(0 0 0 / .14)}
 .as-targets-new button[aria-pressed=true]{background:#1f1f1d;color:#fff;box-shadow:none}
 @media(prefers-reduced-motion:reduce){.as-target,.as-targets>button{transition:none}}
+
+.ceriga-builder-shell .asset-workspace-header .cai-toggle{min-height:32px;height:32px;border-radius:8px;font-size:12px}
