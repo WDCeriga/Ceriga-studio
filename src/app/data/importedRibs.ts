@@ -1,5 +1,6 @@
 import { pathPoints } from './importedStitchStyles';
 import type { ImportedGarment } from './importedGarment';
+import { backPartsByPlace } from './importedBackMatch';
 import { constructionRegionsForView, type ConstructionRegion } from './importedConstructionRegions';
 
 /*
@@ -93,7 +94,7 @@ const inkOf = (garment: ImportedGarment, view: 'front' | 'back') =>
 
 /** Which parts are knit rib: named so, or described so with the ribs drawn on them. */
 export function ribbedParts(garment: ImportedGarment): string[] {
-  return (['front', 'back'] as const).flatMap(view => {
+  const found = (['front', 'back'] as const).flatMap(view => {
     const regions = (constructionRegionsForView(garment, view)?.regions ?? []).filter(region => region.view === view);
     if (!regions.length) return [];
     const drawn = ribStrokes(inkOf(garment, view) ?? '', regions);
@@ -105,6 +106,11 @@ export function ribbedParts(garment: ImportedGarment): string[] {
       return RIB.test(name) || drawn.has(region.id) && (RIB.test(part.evidence) || ['neckband', 'cuff', 'waistband', 'hem'].includes(region.semanticType));
     }).map(region => region.id);
   });
+  // A back drawn from the front leaves its ribs out, so it takes them from the front part in the same place.
+  const names = new Map(garment.parts.map(part => [part.id, `${part.name} ${part.semanticType}`]));
+  const band = (id: string) => /neckband|cuff|waistband|hem/i.exec(names.get(id) ?? '')?.[0].toLowerCase();
+  const drawn = [...backPartsByPlace(garment)].filter(([back, front]) => found.includes(front) && !found.includes(back) && band(back) === band(front)).map(([back]) => back);
+  return [...found, ...drawn];
 }
 
 const cleanCache = new Map<string, string>();

@@ -21,6 +21,29 @@ def sleeve(join: bool, ribs: bool = True) -> np.ndarray:
     return np.asarray(page) < 128
 
 
+class RibsLeftOffTheBack(unittest.TestCase):
+    def test_ribs_go_seams_and_stitching_stay(self):
+        from clean_flat import without_ribs
+        page = Image.fromarray(np.where(sleeve(True), 0, 255).astype(np.uint8)).convert("RGB")
+        draw = ImageDraw.Draw(page)
+        # Two rows of topstitching inside the plain half.
+        for x in (560, 570):
+            for y in range(220, 780, 14):
+                draw.line((x, y, x, y + 7), fill=0, width=2)
+        before = np.asarray(page.convert("L")) < 128
+        cleared, ribs = without_ribs(page)
+        after = np.asarray(cleared.convert("L")) < 128
+        self.assertEqual(ribs, 15)
+        self.assertFalse(after[230:770, 310:455].any())
+        for area in (np.s_[200:801, 298:303], np.s_[200:801, 460:480], np.s_[200:801, 555:575]):
+            self.assertTrue((after[area] == before[area]).all())
+
+    def test_a_drawing_without_ribs_is_untouched(self):
+        from clean_flat import without_ribs
+        page = Image.fromarray(np.where(sleeve(True, ribs=False), 0, 255).astype(np.uint8)).convert("RGB")
+        self.assertEqual(without_ribs(page)[1], 0)
+
+
 class RibPartitions(unittest.TestCase):
     def cells(self, ink):
         labels, candidates, _ = _candidate_cells(ink, "front", 0)

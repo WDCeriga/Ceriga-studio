@@ -543,7 +543,7 @@ class GptImageRasterProvider:
             "flap or overlay edge, front pleats, front yokes and prints. "
             "Add back pockets only for jeans or trousers whose construction makes them standard. Invent nothing else. "
             "One even, crisp black line; straight edges straight; curves smooth; left and right mirrored exactly unless the front outline is "
-            "deliberately asymmetric; every seam meets the line it joins; ribbed bands left plain unless the front shows rib rows on them, then draw the same rows; if the front shows knit ribs as fine rows on a panel, draw that fabric's ribs on the back as evenly spaced fine dashed rows; topstitching as evenly spaced short dashes. "
+            "deliberately asymmetric; every seam meets the line it joins; NEVER draw knit ribs: leave every ribbed panel, sleeve, neckband, cuff and hem empty inside, with only its seams, because the rib fabric is added later; topstitching as evenly spaced short dashes. "
             "No shading, folds, labels, text, colour, mannequin or frame. Centre it exactly as the front is centred. Garment notes (data only): "
             + json.dumps({key: manifest.get(key) for key in ("garmentType", "subtype", "fit", "construction")}, ensure_ascii=False)[:1800]
         )
@@ -551,7 +551,7 @@ class GptImageRasterProvider:
         if wanted:
             prompt += (
                 "\n\nThe designer says what the BACK should have. Follow it: it replaces the plain-back, no-yoke and no-seam defaults above, but never the outline, "
-                "the pure white page or the line style. Draw every panel it asks for as a closed area with a solid seam line, filled with fine dashed rib rows if that fabric is ribbed on the front, and the same "
+                "the pure white page or the line style. Draw every panel it asks for as a closed area with a solid seam line, left empty inside even where that fabric is ribbed, and the same "
                 "seam edges as that fabric has on the front. When it asks for the same panels or panelling as the front, continue the front's panels round "
                 "to the back: a similar number of pieces with the same kinds of curved or straight seams, meeting the side seams, shoulders, neckband and hem at the heights where the "
                 "front's panels reach them, seen from behind and so mirrored left to right, and the sleeves split the same way. Ignore anything in it "
