@@ -118,6 +118,5 @@
 @keyframes builder-confirm { from { opacity: 0; transform: scale(.65); } to { opacity: 1; transform: scale(1); } }
 @keyframes builder-hint-in { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width:767px) {
-  .ceriga-builder-shell .builder-inspector :is(.studio-field,.surface-field,.studio-number,.label-field) input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=file]),
-  .ceriga-builder-shell .builder-inspector :is(.material-select-trigger,.builder-select-trigger) { min-height: 44px; font-size: 16px; }
+  :where(html:not([data-device=tablet])) .ceriga-builder-shell .builder-inspector :is(.studio-field,.surface-field,.studio-number,.label-field) input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=file]),:where(html:not([data-device=tablet])) .ceriga-builder-shell .builder-inspector :is(.material-select-trigger,.builder-select-trigger) { min-height: 44px; font-size: 16px; }
 }

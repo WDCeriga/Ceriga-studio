@@ -1,3 +1,4 @@
+import {detectBuilderDevice} from '../components/builder/shell/builderDevice';
 import { contrastPartColours } from '../lib/designSource';
 import {allowSpeculativeArtworkLoads} from '../lib/editorResourcePolicy';
 import {Navigate} from 'react-router';
@@ -719,6 +720,7 @@ function BuilderContent() {
   const [layoutTier, setLayoutTier] = useState<'phone' | 'tablet' | 'desktop'>(() => {
     if (typeof window === 'undefined') return 'desktop';
     const w = window.innerWidth;
+    if(detectBuilderDevice()==='tablet')return 'tablet';
     if (w < 768) return 'phone';
     if (w < 1280) return 'tablet';
     return 'desktop';
@@ -1366,7 +1368,8 @@ function BuilderContent() {
   useEffect(() => {
     const sync = () => {
       const w = window.innerWidth;
-      if (w < 768) setLayoutTier('phone');
+      if(detectBuilderDevice()==='tablet')setLayoutTier('tablet');
+      else if (w < 768) setLayoutTier('phone');
       else if (w < 1280) setLayoutTier('tablet');
       else setLayoutTier('desktop');
     };

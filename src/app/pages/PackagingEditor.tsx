@@ -1,3 +1,4 @@
+import {useTabletPanel,TabletPanelToggle} from '../components/builder/shell/TabletWorkspace';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { askToSaveChanges } from '../components/NativeUiLayers';
@@ -50,6 +51,7 @@ export function PackagingEditor() {
   const [limited, setLimited] = useState(false);
   const [tool, setTool] = useState<string>(PACKAGING_TOOLS[0]);
   const [selection, setSelection] = useState<string | null>(null);
+  const tabletPanel=useTabletPanel(tool+'|'+mode);
   const [controlsHost, setControlsHost] = useState<HTMLElement | null>(null);
   const loadedFor = useRef<string | null>(null);
 
@@ -172,7 +174,7 @@ export function PackagingEditor() {
   return (
     <PackagingPanelPreviewProvider enabled>
       <StudioWorkflowContext.Provider value={{ tool, setTool: setWorkflowTool, selection, setSelection, controlsHost, setControlsHost }}>
-        <div className="pk cx ceriga-builder-shell" data-section="Packaging" data-tool={tool}>
+        <div className="pk cx ceriga-builder-shell" data-tablet-portrait={tabletPanel.portrait} data-panel-expanded={tabletPanel.open} style={tabletPanel.viewportStyle} data-section="Packaging" data-tool={tool}>
           <header className="pk-top">
             <Link to={exit.to} state={RETURN_STATE} className="pk-back" onClick={leave}>
               <ArrowLeft size={14} aria-hidden="true" /> <span>{exit.label}</span>
@@ -223,7 +225,8 @@ export function PackagingEditor() {
                 </div>
               </main>
               <aside className="pk-inspector builder-inspector" aria-label={mode === 'review' ? 'Review and export' : 'Packaging settings'}>
-                <div className="builder-inspector-content">
+{tabletPanel.portrait&&<TabletPanelToggle open={tabletPanel.open} onToggle={tabletPanel.toggle} controls="packaging-tablet-controls" title={mode==='review'?'Review & export':'Packaging settings'}/>}
+                <div id="packaging-tablet-controls" className="builder-inspector-content" hidden={!tabletPanel.open}>
                   {mode === 'review' ? (
                     <div className="pk-review">
                       <h2>Review & export</h2>

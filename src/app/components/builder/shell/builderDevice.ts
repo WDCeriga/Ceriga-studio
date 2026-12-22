@@ -63,17 +63,7 @@ export function writeInterfaceSize(size: InterfaceSize) {
   dispatchEvent(new Event('ceriga-interface-size'));
 }
 
-let viewportMeta: string | null = null;
-/** iPad mini portrait is 744 px wide. Lay it out at 780 px so it gets the tablet layout, not the phone one. */
-function fitSmallTablet(device: BuilderDevice) {
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-  if (!meta) return;
-  viewportMeta ??= meta.content;
-  const portraitWidth = Math.min(screen.width || innerWidth, screen.height || innerHeight);
-  const wanted = device === 'tablet' && portraitWidth < 768 && (screen.width || innerWidth) < 768 ? 'width=780, viewport-fit=cover' : viewportMeta;
-  if (meta.content !== wanted) meta.content = wanted;
-}
-
+// Small tablets use their native viewport; tablet layout is selected by device, not page zoom.
 export function applyBuilderScale(device: BuilderDevice, size: InterfaceSize = readInterfaceSize()) {
   const root = document.documentElement, factor = INTERFACE_SIZES.find(option => option.id === size)?.factor ?? 1;
   root.style.setProperty('--builder-fluid-scale', String(Math.round((device === 'desktop' ? desktopScale(innerWidth, innerHeight) : 1) * factor * 1000) / 1000));
@@ -86,7 +76,7 @@ export function useBuilderDevice() {
     let frame = 0;
     const update = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => {
       const device = detectBuilderDevice();
-      fitSmallTablet(device); applyBuilderScale(device);
+      applyBuilderScale(device);
       setState(old => old.device === device && old.landscape === (innerWidth >= innerHeight) ? old : { device, landscape: innerWidth >= innerHeight });
     }); };
     update();

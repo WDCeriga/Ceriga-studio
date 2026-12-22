@@ -1,0 +1,135 @@
+/* Touch workspaces: settings occupy their own space, never the editable board.
+   These rules are device-scoped; mouse/laptop layouts keep their own geometry. */
+.ipad-panel-toggle,.ds-reference-toggle{display:none!important}
+html[data-device=tablet] :is(.pk,.ds,.tpx){-webkit-tap-highlight-color:transparent}
+html[data-device=tablet] :is(.builder-inspector,.pk-inspector,.surface-artwork-editor>aside) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select){font-size:16px!important;min-height:40px!important;max-width:100%;min-width:0}
+html[data-device=tablet] :is(.builder-inspector,.pk-inspector,.surface-artwork-editor>aside) :is(label,summary,h2,h3,.studio-control-label){min-width:0;word-break:normal;overflow-wrap:break-word;line-height:1.45}
+html[data-device=tablet] :is(.builder-inspector,.pk-inspector) :is(.mobile-page-tools,.material-interior-modes){display:flex;flex-wrap:wrap;gap:6px;overflow:visible;height:auto}
+html[data-device=tablet] :is(.builder-inspector,.pk-inspector) .mobile-page-tools>button{flex:1 1 110px;min-height:40px!important;height:auto!important;white-space:normal!important;line-height:1.3!important;padding:10px!important;font-size:13px!important}
+html[data-device=tablet] :is(.builder-inspector,.pk-inspector) :is(.label-field,.pkg-field,.surface-field){font-size:13px;line-height:1.45}
+html[data-device=tablet] :is(.builder-inspector,.pk-inspector) :is(.pkg-template-grid,.label-template-grid){display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+html[data-device=tablet] :is(.builder-inspector,.pk-inspector) :is(.pkg-template-grid,.label-template-grid)>button{min-width:0;white-space:normal;overflow-wrap:break-word}
+html[data-device=tablet] .ceriga-builder-shell .print-family-navigation>button>span{white-space:normal!important;line-height:1.25!important;text-align:inherit;overflow-wrap:normal}
+html[data-device=tablet] .ceriga-builder-shell[data-orientation=landscape] .builder-sidebar .print-family-navigation>button>span{font-size:12px!important;text-align:center;max-width:78px}
+/* Brush settings live with the brush library, rather than floating over the garment. */
+html[data-device=tablet] .print-design-canvas>.draw-quick-settings{display:none!important}
+html[data-device=tablet] .draw-paint-panel>.phone-artwork-controls{display:block!important;margin-bottom:18px}
+html[data-device=tablet] .phone-artwork-controls .draw-quick-settings{position:static!important;inset:auto!important;transform:none!important;width:100%!important;max-width:none;box-shadow:none;padding:12px;background:#f6f6f3;border:1px solid #e6e6e1;border-radius:12px}
+html[data-device=tablet] .phone-artwork-controls .draw-canvas-tools{position:static;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+html[data-device=tablet] .phone-artwork-controls .draw-canvas-tools>button{min-width:44px;min-height:40px}
+html[data-device=tablet] .draw-brush-grid{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+/* Shared label/packaging board: a top tool strip, a separate Add row, then the board.
+   This replaces the old guessed first-child offsets and covers standalone studios too. */
+html[data-device=tablet] :is(.label-preview-studio,.packaging-studio-canvas,.lbx-stage) [data-shared-surface-editor]{padding-top:120px;padding-bottom:72px;box-sizing:border-box}
+html[data-device=tablet] :is(.label-preview-studio,.packaging-studio-canvas,.lbx-stage) [data-shared-surface-editor]>[data-surface-pan-viewport]{margin:0!important;width:100%!important;height:100%!important}
+html[data-device=tablet] :is(.label-preview-studio,.packaging-studio-canvas,.lbx-stage) [data-shared-surface-editor]>.label-canvas-actions{top:72px!important;right:16px!important}
+html[data-device=tablet] :is(.label-preview-studio,.packaging-studio-canvas,.lbx-stage) [data-shared-surface-editor]>.artwork-canvas-tools{display:flex!important;inset:10px 12px auto!important;transform:none!important;width:auto!important;max-height:52px!important;flex-direction:row!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border-radius:12px}
+html[data-device=tablet] [data-shared-surface-editor]>.artwork-canvas-tools>button{min-width:44px!important;min-height:40px!important;flex-shrink:0}
+html[data-device=tablet] [data-shared-surface-editor]>.artwork-canvas-tools .artwork-rail-history{flex-direction:row!important}
+/* Standalone labels and packaging: larger header targets and a controllable drawer. */
+html[data-device=tablet] .pk .pk-top{min-height:58px;height:auto;gap:8px;padding:8px 12px;flex-wrap:wrap}
+html[data-device=tablet] .pk .pk-name{flex:1 1 150px}
+html[data-device=tablet] .pk .pk-name input{font-size:16px;height:44px}
+html[data-device=tablet] .pk :is(.pk-back,.pk-actions button,.pk-mode button){min-height:40px!important;height:auto!important;font-size:13px}
+html[data-device=tablet] .pk .pk-grid{grid-template-columns:minmax(0,1fr) clamp(280px,28vw,320px)}
+html[data-device=tablet] .pk .pk-inspector>.builder-inspector-content{padding:16px 18px 32px}
+html[data-device=tablet] .pk .pk-status{flex:none}
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-actions{width:100%;margin-left:0}
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-mode{flex:1;display:flex}
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-mode button{flex:1}
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-continue{display:none}
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(180px,1fr) minmax(0,30%)}
+html[data-device=tablet] .pk[data-tablet-portrait=true][data-panel-expanded=false] .pk-grid{grid-template-rows:minmax(180px,1fr) 56px}
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-inspector{border-left:0;border-top:1px solid #e5e5e1;border-radius:18px 18px 0 0;position:relative}
+html[data-device=tablet] .ipad-panel-toggle{display:flex!important;position:sticky;top:0;z-index:5;align-items:center;gap:10px;width:100%;height:56px;min-height:56px;padding:12px 18px 4px;border:0;border-bottom:1px solid #ededeb;border-radius:16px 16px 0 0;background:#fff;color:#252522;text-align:left}
+.ipad-panel-toggle strong{flex:1;font-size:14px;font-weight:600;min-width:0}
+.ipad-panel-toggle>span:not(.ipad-panel-grip){font-size:12px;color:#686863}
+.ipad-panel-grip{position:absolute;top:6px;left:calc(50% - 20px);width:40px;height:4px;border-radius:4px;background:#d5d5d0}
+/* Full-screen artwork dialog opened from a label or packaging project. */
+html[data-device=tablet] .surface-artwork-editor.builder-context{inset:0;grid-template-columns:88px minmax(0,1fr) 310px;grid-template-rows:56px minmax(0,1fr);height:100dvh!important}
+html[data-device=tablet] .surface-artwork-editor>header{font-size:14px;padding:6px 16px;gap:12px}
+html[data-device=tablet] .surface-artwork-editor>header button{min-width:44px;min-height:40px}
+html[data-device=tablet] .surface-artwork-editor-board{margin:12px}
+html[data-device=tablet] .surface-artwork-editor>aside{overflow:auto;overscroll-behavior:contain}
+html[data-device=tablet] .surface-artwork-editor>aside>#surface-tablet-controls{height:100%;min-height:0}
+html[data-device=tablet] .surface-artwork-editor[data-tablet-portrait=true]{grid-template-columns:minmax(0,1fr);grid-template-rows:56px minmax(160px,1fr) minmax(0,30%) 66px}
+html[data-device=tablet] .surface-artwork-editor[data-tablet-portrait=true]>main{grid-row:2}
+html[data-device=tablet] .surface-artwork-editor[data-tablet-portrait=true]>aside{grid-row:3;border:0;border-top:1px solid #e5e5e1}
+html[data-device=tablet] .surface-artwork-editor[data-tablet-portrait=true][data-panel-expanded=false]{grid-template-rows:56px minmax(160px,1fr) 56px 66px}
+html[data-device=tablet] .surface-artwork-editor[data-tablet-portrait=true]>nav{grid-row:4;display:block;overflow:auto;border:0;border-top:1px solid #e5e5e1}
+html[data-device=tablet] .surface-artwork-editor[data-tablet-portrait=true]>nav .print-family-navigation{display:flex;gap:6px;padding:4px 8px}
+html[data-device=tablet] .surface-artwork-editor[data-tablet-portrait=true]>nav .print-family-navigation>h2{display:none}
+html[data-device=tablet] .surface-artwork-editor[data-tablet-portrait=true]>nav .print-family-navigation>button{flex:0 0 100px;min-height:54px;white-space:normal}
+html[data-device=tablet] .surface-artwork-editor-preview{display:none}
+/* Design-to-tech-pack: readable document first, sections in a touch tab strip.
+   Original design is available on request instead of squeezing three columns. */
+html[data-device=tablet] .ds .ds-top{height:auto;min-height:70px;padding:10px 16px;flex-wrap:wrap;gap:8px;position:sticky;top:0;z-index:12}
+html[data-device=tablet] .ds .ds-top>input{flex:1 1 180px;min-width:0;font-size:16px;min-height:40px}
+html[data-device=tablet] .ds .ds-top button{min-height:40px;font-size:13px}
+html[data-device=tablet] .ds .ds-reference-toggle{display:inline-flex!important}
+html[data-device=tablet] .ds .ds-layout{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:'sections' 'document' 'reference'}
+html[data-device=tablet] .ds .ds-nav{grid-area:sections;position:sticky;top:var(--ds-header-height,74px);height:auto;z-index:10;display:flex;flex-direction:row;align-items:stretch;gap:8px;padding:10px 16px;overflow-x:auto;overflow-y:hidden;background:#f6f7f1;border-bottom:1px solid #e1e4d9}
+html[data-device=tablet] .ds .ds-nav>:not(button){display:none}
+html[data-device=tablet] .ds .ds-nav>button{width:auto;min-width:140px;min-height:50px;flex:0 0 auto;padding:10px 12px;font-size:13px;line-height:1.3;white-space:normal}
+html[data-device=tablet] .ds .ds-main{grid-area:document;padding:28px clamp(20px,5vw,56px);min-width:0}
+html[data-device=tablet] .ds .ds-reference{display:none;grid-area:reference;position:static;height:auto;max-height:none;padding:24px}
+html[data-device=tablet] .ds[data-reference-open=true] .ds-reference{display:block}
+html[data-device=tablet] .ds[data-reference-open=true] .ds-original{max-height:50dvh;object-fit:contain}
+html[data-device=tablet] .ds :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select){font-size:16px!important;min-height:40px}
+html[data-device=tablet] .ds :is(.ds-field,.ds-note,.ds-check){font-size:13px;line-height:1.5}
+html[data-device=tablet] .ds .ds-upload-grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+html[data-device=tablet] .ds .ds-top>.ds-wordmark{font-size:12px}
+@media (min-width:1100px){html[data-device=tablet] .ds .ds-layout{grid-template-columns:minmax(0,1fr) 320px;grid-template-areas:'sections sections' 'document reference'}html[data-device=tablet] .ds .ds-reference{display:block}}
+@media (max-width:900px){html[data-device=tablet] .ds .ds-top>.ds-wordmark,html[data-device=tablet] .ds .ds-top>small{display:none}html[data-device=tablet] .ds .ds-top>input{flex-basis:100%}html[data-device=tablet] .ds :is(.ds-colour-primary,.ds-form-grid){grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){html[data-device=tablet] .builder-shell-grid{transition:none!important}}
+
+#surface-tablet-controls{height:100%;min-height:0}
+
+.ds-reference-close{display:none!important}
+@media (max-width:1099px){
+ html[data-device=tablet] .ds[data-reference-open=true] .ds-reference{position:fixed;z-index:11;top:var(--ds-header-height,74px);right:0;bottom:0;width:min(440px,100%);height:auto;overflow:auto;overscroll-behavior:contain;background:#f8f8f4;border-left:1px solid #e1e4d9;box-shadow:-12px 0 40px #19191918}
+ html[data-device=tablet] .ds .ds-reference-close{display:inline-flex!important;min-height:40px}
+}
+html[data-device=tablet] .surface-artwork-editor-board{padding:64px 8px 64px 72px;box-sizing:border-box}
+html[data-device=tablet] .surface-artwork-editor-board>.artwork-canvas-tools{position:absolute!important;left:4px!important;top:64px!important;bottom:64px!important;transform:none!important;max-height:calc(100% - 128px)!important;width:56px!important;overflow-y:auto;overflow-x:hidden}
+html[data-device=tablet] .surface-artwork-editor-board>.artwork-canvas-tools>button{min-width:44px!important;min-height:40px!important}
+html[data-device=tablet] .label-canvas-actions button{min-height:40px}
+
+html[data-device=tablet] .ceriga-builder-shell[data-orientation=portrait] .tablet-drawer-bar>strong{visibility:visible!important;font-size:14px}
+.tablet-drawer-action{flex:none;font-size:12px;color:#686863;font-weight:400}
+html[data-device=tablet] .pk .canvas-dock{max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none}
+html[data-device=tablet] .pk .canvas-dock :is(button,input){min-height:40px!important}
+html[data-device=tablet] .pk .canvas-dock button{min-width:44px}
+
+html[data-device=tablet] .ds .ds-layout{grid-template-rows:auto minmax(0,1fr) auto;align-content:start}
+html[data-device=tablet] .ds .ds-check input{width:20px;height:20px;min-height:20px!important;flex:0 0 20px;align-self:center}
+html[data-device=tablet] .tpx :is(button,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),select){min-height:40px;font-size:14px}
+html[data-device=tablet] .tpx :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select){font-size:16px}
+
+/* Canvas-first compact tablet chrome. Precision handles keep their invisible 44px hit areas. */
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-top{flex-wrap:nowrap;min-height:52px;padding:6px 10px;gap:6px}
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-sep,html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-status{display:none}
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-name{flex:1 1 120px;min-width:100px}
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-name input{font-size:14px;height:40px}
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-actions{width:auto;flex:none;margin-left:auto;gap:6px}
+html[data-device=tablet] .pk[data-tablet-portrait=true] .pk-actions button{font-size:13px;padding:6px 10px}
+html[data-device=tablet] .pk .pk-top{min-height:52px}
+html[data-device=tablet] .pk .pk-inspector>.builder-inspector-content{padding:12px 16px 24px}
+html[data-device=tablet] .ds .ds-top{min-height:58px;padding:6px 12px}
+
+html[data-device=tablet] .ceriga-builder-shell[data-orientation=portrait] .builder-sidebar small.builder-section-short{font-size:12px!important;line-height:1.2}
+
+/* Clear icons instead of tiny captions in the compact drawing rail; accessible names remain on the buttons. */
+html[data-device=tablet] .artwork-canvas-tools>button>span,
+html[data-device=tablet] .artwork-canvas-tools>.shape-tool-paint>span{display:none!important}
+
+/* Colour names and hex values need a real text column, not a squeezed three-up row. */
+html[data-device=tablet] .labels-studio .label-colours>div{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+html[data-device=tablet] .labels-studio .label-colour-chip{width:100%;min-height:44px!important;padding:8px 10px!important;gap:8px}
+
+html[data-device=tablet] .labels-studio .label-colour-chip>span{font-size:13px}
+html[data-device=tablet] .labels-studio .label-colour-chip small{font-size:11px}
+
+/* Follow Safari's visible viewport so bottom settings remain above the keyboard. */
+html[data-device=tablet] .pk,
+html[data-device=tablet] .surface-artwork-editor.builder-context{top:var(--ipad-viewport-top,0px)!important;bottom:auto!important;height:var(--ipad-viewport-height,100dvh)!important}

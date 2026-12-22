@@ -79,7 +79,9 @@ try {
     };
     if (process.env.TABLET_BRUSH_ONLY === "1") {
       await p.getByRole("button", { name: "Eraser tool", exact: true }).tap();
-      await p.getByRole("button", { name: "Use Pen brush", exact: true }).tap();
+      const brush=p.getByRole('button',{name:'Use Pen brush',exact:true});
+      if(!await brush.isVisible())await p.locator('.tablet-drawer-bar').click();
+      await brush.tap();
       await p.waitForTimeout(500);
       const zone2 = await p.locator("[data-print-design-zone]").boundingBox();
       const start2 = { x: zone2.x + zone2.width * 0.42, y: zone2.y + zone2.height * 0.45 };
@@ -115,12 +117,14 @@ try {
       continue;
     }
     await p.getByRole("button", { name: "Shape tool", exact: true }).tap();
+    if(viewport.width<viewport.height)assert.equal(await p.locator('.ceriga-builder-shell[data-drawer]').first().getAttribute('data-drawer'),'peek','Choosing a drawing tool keeps the canvas-first layout');
     const box = await p.locator("[data-print-design-zone]").boundingBox();
     assert(box, "Canvas zone is visible");
     const a = { x: box.x + box.width * 0.42, y: box.y + box.height * 0.45 };
     await drag(a, { x: a.x + 65, y: a.y + 55 });
     const object = p.locator("[data-print-id][data-artwork-type=shape]").first();
     await object.waitFor();
+    if(viewport.width<viewport.height)assert.equal(await p.locator('.ceriga-builder-shell[data-drawer]').first().getAttribute('data-drawer'),'peek','Completing artwork does not open the inspector');
     const geometry = () => object.evaluate((n) => ["left", "top", "width", "height", "transform"].map((k) => n.style[k]));
     const before = await geometry();
     const ob = await object.boundingBox();
