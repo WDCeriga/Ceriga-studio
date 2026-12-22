@@ -481,7 +481,7 @@ export function MeasurementPreview({
           {overlay}
         </MeasurementArtwork>
       ) : (
-        <div className="aspect-square w-full max-w-[576px] rounded-2xl border border-white/10 bg-[#171717]" />
+        <div className="aspect-square w-full max-w-[576px]" />
       )}
     </div>
   );

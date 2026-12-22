@@ -239,6 +239,7 @@ import { saveUploadToLibrary } from '../components/builder/printsStudio/designLi
 const importParam = (params: URLSearchParams) => params.get('import') === 'photo' || params.get('import') === 'design';
 import { IMPORTED_PAGE_CATEGORIES, ImportedPartsInspector, importedConstructionPages } from '../components/builder/garmentImport/ImportedBuilderPanels';
 import { ImportedStitchingInspector } from '../components/builder/garmentImport/ImportedStitchingInspector';
+import { dropFromDevice, keepOnDevice, readFromDevice, type UnsavedCopy as DeviceCopy } from '../lib/unsavedCopy';
 import { backPartsByPlace } from '../data/importedBackMatch';
 import { canAcceptImportedConstruction, normalizeImportedGarment, recolorImportedParts } from '../data/importedGarment';
 import { constructionRegionsForView } from '../data/importedConstructionRegions';
@@ -600,18 +601,21 @@ const TRACKED_SECTION_STEP: Record<string, number> = { 'Fit & Measurements': 1, 
 
 
 /** A copy kept in this browser when the page is refreshed or closed before a save finished; put back when the design opens again. */
-type UnsavedCopy = { state: BuilderState; name?: string; at: number };
+type UnsavedCopy = DeviceCopy<BuilderState>;
 /** Saved projects are keyed by id; a garment not stored yet by the address it was opened at. */
 const unsavedKey = (id: string) => `ceriga.builder.unsaved:${id}`;
 function readUnsaved(id: string): UnsavedCopy | null {
-  try { const raw = localStorage.getItem(unsavedKey(id)); const copy = raw ? JSON.parse(raw) as UnsavedCopy : null; return copy && Date.now() - copy.at < 30 * 60_000 ? copy : null; } catch { return null; }
+  try { const raw = localStorage.getItem(unsavedKey(id)); const copy = raw ? JSON.parse(raw) as UnsavedCopy : null; if (copy && Date.now() - copy.at < 30 * 60_000) return copy; if (raw) localStorage.removeItem(unsavedKey(id)); return null; } catch { return null; }
 }
 function writeUnsaved(id: string, copy: UnsavedCopy) {
-  try { localStorage.setItem(unsavedKey(id), JSON.stringify(copy)); } catch { /* too large or storage unavailable */ }
+  // An uploaded garment is too big for localStorage (and writing it there would hold the page up).
+  if (copy.state.importedGarment) { void keepOnDevice(unsavedKey(id), copy); return; }
+  try { localStorage.setItem(unsavedKey(id), JSON.stringify(copy)); } catch { void keepOnDevice(unsavedKey(id), copy); }
 }
 function dropUnsaved(id: string | null | undefined) {
   if (!id) return;
   try { localStorage.removeItem(unsavedKey(id)); } catch { /* storage unavailable */ }
+  void dropFromDevice(unsavedKey(id));
 }
 
 export function Builder() { const [params]=useSearchParams(); if(params.get('import')==='design'&&!params.get('projectId')&&params.get('workflow')!=='editable')return <Navigate replace to={'/studio/design-tech-pack?name='+encodeURIComponent(params.get('name')||'Untitled design')}/>; return <PrintsStudioProvider><BuilderContent/></PrintsStudioProvider>; }
@@ -1127,7 +1131,8 @@ function BuilderContent() {
         setCurrentStep(row.current_step);
         setVisitedSteps(prev => Array.from(new Set([...prev, ...builderStepIdsThrough(row.current_step)])));
 
-        const copy = readUnsaved(row.id);
+        const copy = readUnsaved(row.id) ?? await readFromDevice<BuilderState>(unsavedKey(row.id));
+        if (cancelled) return;
         const restore = copy && copy.at > (Date.parse(row.updated_at ?? '') || 0) ? copy : null;
         if (copy && !restore) dropUnsaved(row.id);
         if (restore?.name) setProjectName(restore.name);
@@ -1567,6 +1572,8 @@ function BuilderContent() {
         return true;
       } catch (err) {
         setSaveError('failed');
+        // The design must survive a reload even though the account couldn't take it.
+        void keepOnDevice(unsavedKey(dbProjectIdRef.current ?? newCopyKey), { state: stateRef.current, name: projectNameRef.current, at: Date.now() });
         const message = friendlyError(err, 'That didn’t save. Check your connection and try again.');
         if (showToast) toast.error(message);
         return false;
@@ -2122,14 +2129,30 @@ function BuilderContent() {
   // A new unsaved garment that was refreshed: put the edits back (its autosave then stores it).
   useEffect(() => {
     if (urlProjectId) return;
+    const putBack = (copy: UnsavedCopy | null) => {
+      if (!copy?.state) return;
+      dropUnsaved(newCopyKey);
+      if (Date.now() - copy.at > 30 * 60_000) return; // The address is reused for the next new garment.
+      editedRef.current = true;
+      if (copy.name) setProjectName(copy.name);
+      _setStateRaw(normalizeBuilderState(copy.state));
+    };
     const copy = readUnsaved(newCopyKey);
-    if (!copy?.state) return;
-    dropUnsaved(newCopyKey);
-    editedRef.current = true;
-    if (copy.name) setProjectName(copy.name);
-    _setStateRaw(normalizeBuilderState(copy.state));
+    if (copy) { putBack(copy); return; }
+    let gone = false;
+    void readFromDevice<BuilderState>(unsavedKey(newCopyKey)).then(kept => { if (!gone && !editedRef.current && !dbProjectIdRef.current) putBack(kept); });
+    return () => { gone = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // A project whose garment was never drawn (closed during the upload) goes back to the upload step, not an empty canvas.
+  const undrawn = !projectHydrating && Boolean(dbProjectId) && projectHydratedRef.current === dbProjectId && !state.importedGarment && !importParam(searchParams) && !resolveProductSvgType(state.garmentType, state.svgPack);
+  useEffect(() => {
+    if (!undrawn) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('import', 'design'); next.set('workflow', 'editable');
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undrawn]);
   // Refreshing or closing the tab: keep the latest edits in this browser and start saving them straight away.
   useEffect(() => {
     const keep = () => {

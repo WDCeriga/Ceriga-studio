@@ -268,7 +268,8 @@ const dashRegionCache = new Map<string, (string | undefined)[]>();
  */
 function setupStitchSvg(garment: ImportedGarment, source: string | undefined, partId: string, fallbackColour: string,
   regions?: { id: string; path: string }[]): string | undefined {
-  if (!source || !/<path\b/.test(source)) return source;
+  if (!source) return source;
+  if (!/<path\b/.test(source)) return importedStitchSetup(garment, partId, fallbackColour).style === 'none' ? undefined : source;
   const dashes = stitchDashes(source);
   const own = importedStitchSetup(garment, partId, fallbackColour);
   let ids: (string | undefined)[] = [];
