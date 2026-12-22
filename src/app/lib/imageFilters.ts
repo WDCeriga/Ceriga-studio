@@ -34,6 +34,8 @@ export const IMAGE_FILTERS = [
   { id: 'threshold', label: 'Threshold' },
   { id: 'invert', label: 'Invert' },
   { id: 'halftone', label: 'Halftone' },
+  { id: 'see-through-halftone', label: 'See-through dots' },
+  { id: 'dither', label: 'Dither' },
   { id: 'comic', label: 'Comic' },
   { id: 'photocopy', label: 'Photocopy' },
   { id: 'newsprint', label: 'Newsprint' },
@@ -43,6 +45,7 @@ export const IMAGE_FILTERS = [
   { id: 'thermal', label: 'Thermal' },
   { id: 'emboss', label: 'Emboss' },
   { id: 'screen-print', label: 'Screen Print' },
+  { id: 'ink-layer', label: 'Ink layer' },
 ] as const;
 
 export type ImageFilterId = (typeof IMAGE_FILTERS)[number]['id'];
@@ -79,19 +82,36 @@ export type ImageFilterSettings = {
   fade?: number;
   saturation?: number;
   seed?: number;
+  /** Halftone dot shape, or the garment a see-through halftone prints on. */
+  shape?: string;
+  cloth?: string;
+  pattern?: string;
+  /** One print colour of a split picture: the picture's colours, and which one this layer keeps. */
+  plateColours?: string[];
+  plateIndex?: number;
+  /** Switched off without losing its settings. */
+  hidden?: boolean;
+  /** More looks applied on top of this one, in order. */
+  layers?: ImageLook[];
 };
+export type ImageLook = Omit<ImageFilterSettings, 'layers'>;
 export type ImageFilterControl =
   | { key: string; label: string; type: 'range'; min: number; max: number; step: number; default: number; suffix?: string }
-  | { key: string; label: string; type: 'color'; default: string };
+  | { key: string; label: string; type: 'color'; default: string }
+  | { key: string; label: string; type: 'choice'; default: string; options: { id: string; label: string }[] };
 
-type SettingKey = Exclude<keyof ImageFilterSettings, 'id'>;
+type SettingKey = Exclude<keyof ImageFilterSettings, 'id' | 'layers' | 'hidden'>;
 const range = (key: SettingKey, label: string, min: number, max: number, value: number, suffix?: string): ImageFilterControl =>
   ({ key, label, type: 'range', min, max, step: 1, default: value, ...(suffix ? { suffix } : {}) });
 const color = (key: SettingKey, label: string, value: string): ImageFilterControl => ({ key, label, type: 'color', default: value });
+const choice = (key: SettingKey, label: string, value: string, options: [string, string][]): ImageFilterControl =>
+  ({ key, label, type: 'choice', default: value, options: options.map(([id, name]) => ({ id, label: name })) });
+const DOT_SHAPES: [string, string][] = [['round', 'Round'], ['line', 'Lines'], ['diamond', 'Diamond'], ['square', 'Square']];
 const inks = (shadow = '#182344', highlight = '#ffe6b0'): ImageFilterControl[] => [
   color('shadowColor', 'Shadow Colour', shadow), color('highlightColor', 'Highlight Colour', highlight),
 ];
 const dots = (): ImageFilterControl[] => [
+  choice('shape', 'Dot shape', 'round', DOT_SHAPES),
   range('dotSize', 'Dot size', 1, 40, 12, 'px'), range('spacing', 'Spacing', 2, 60, 12, 'px'),
   range('angle', 'Angle', -180, 180, 45, '°'),
 ];
@@ -120,6 +140,9 @@ const CONTROLS: Partial<Record<ImageFilterId, ImageFilterControl[]>> = {
   threshold: [range('threshold', 'Threshold', 0, 255, 128)],
   halftone: [...dots(), ...inks('#141414', '#ffffff')],
   newsprint: [...dots(), range('grain', 'Paper grain', 0, 100, 20, '%'), ...inks('#24221e', '#f4eddb')],
+  'see-through-halftone': [choice('cloth', 'Garment', 'dark', [['dark', 'Dark'], ['light', 'Light']]), choice('shape', 'Dot shape', 'round', DOT_SHAPES),
+    range('spacing', 'Spacing', 2, 60, 8, 'px'), range('angle', 'Angle', -180, 180, 45, '°'), range('amount', 'Ink amount', 0, 100, 50, '%')],
+  dither: [choice('pattern', 'Pattern', 'grid', [['grid', 'Grid'], ['grain', 'Grain']]), range('pixelSize', 'Pixel size', 1, 20, 3, 'px'), range('contrast', 'Contrast', 0, 100, 20), ...inks('#141414', '#ffffff')],
   comic: [range('colors', 'Levels per channel', 2, 12, 5), range('contrast', 'Contrast', 0, 100, 25), range('detail', 'Ink detail', 0, 100, 55)],
   photocopy: [range('threshold', 'Threshold', 0, 255, 145), range('contrast', 'Contrast', 0, 100, 55), range('grain', 'Grain', 0, 100, 30, '%'), range('detail', 'Detail', 0, 100, 45)],
   pixelate: [range('pixelSize', 'Pixel size', 1, 100, 18, 'px')],
@@ -149,6 +172,16 @@ function noise(x: number, y: number, seed: number): number {
   n = Math.imul(n ^ (n >>> 13), 1274126177);
   return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
 }
+
+/** Signed distance (reference px, positive inside the ink) from a point in a dot cell to the dot's edge. */
+function dotEdge(shape: string, a: number, b: number, spacing: number, ink: number, scale = 1): number {
+  if (shape === 'line') return spacing * ink / 2 * scale - Math.abs(b);
+  if (shape === 'square') return spacing * Math.sqrt(ink) / 2 * scale - Math.max(Math.abs(a), Math.abs(b));
+  if (shape === 'diamond') return (spacing * Math.sqrt(ink / 2) * scale - Math.abs(a) - Math.abs(b)) * Math.SQRT1_2;
+  return spacing * Math.sqrt(ink / Math.PI) * scale - Math.hypot(a, b);
+}
+const BAYER = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+  3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21];
 
 /** Separable alpha-weighted box blur, O(width * height), independent of radius. */
 function blur(data: Uint8ClampedArray, width: number, height: number, radius: number): Float32Array {
@@ -302,11 +335,23 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
     return output;
   }
 
-  if (id === 'halftone' || id === 'newsprint') {
+  if (id === 'ink-layer') {
+    paintInkLayer(data, output, (settings.plateColours ?? []).map(value => parseColor(value, '#000000')), settings.plateIndex ?? 0, settings.inkColor ? parseColor(settings.inkColor, '#000000') : undefined, intensity);
+    if (settings.plateIndex === -1) pullIn(output, width, height, Math.round(number('edgeShift', 0, 0, 20) * scale / 2));
+    return output;
+  }
+
+  if (id === 'halftone' || id === 'newsprint' || id === 'see-through-halftone') {
+    const seeThrough = id === 'see-through-halftone', lightCloth = settings.cloth === 'light';
     const spacing = number('spacing', 12, 2, 60);
     const dotSize = number('dotSize', 12, 1, 40);
+    const shape = settings.shape ?? 'round';
+    const gain = 2 ** ((0.5 - amount) * 4);
     const angle = number('angle', 45, -180, 180) * Math.PI / 180;
     const cos = Math.cos(angle), sin = Math.sin(angle);
+    // How much ink a pixel needs: darkness on paper, brightness on dark cloth, or distance from white on light cloth.
+    const need = (i: number) => !seeThrough ? 1 - luma(data[i], data[i + 1], data[i + 2]) / 255
+      : lightCloth ? 1 - Math.min(data[i], data[i + 1], data[i + 2]) / 255 : Math.max(data[i], data[i + 1], data[i + 2]) / 255;
     const cells = new Map<number, { sum: number; weight: number }>();
     // Rotated coordinates lie within +/-849 at this reference size; integer keys are unique.
     const key = (u: number, v: number) => (Math.floor(u / spacing) + 1024) * 2048 + Math.floor(v / spacing) + 1024;
@@ -316,7 +361,7 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
       const u = ((x + 0.5) * cos + (y + 0.5) * sin) / scale;
       const v = (-(x + 0.5) * sin + (y + 0.5) * cos) / scale;
       const k = key(u, v), cell = cells.get(k) ?? { sum: 0, weight: 0 };
-      cell.sum += luma(data[i], data[i + 1], data[i + 2]) * data[i + 3]; cell.weight += data[i + 3];
+      cell.sum += need(i) * data[i + 3]; cell.weight += data[i + 3];
       cells.set(k, cell);
     }
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -325,12 +370,36 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
       const u = ((x + 0.5) * cos + (y + 0.5) * sin) / scale;
       const v = (-(x + 0.5) * sin + (y + 0.5) * cos) / scale;
       const cell = cells.get(key(u, v))!;
-      const darkness = 1 - cell.sum / cell.weight / 255;
-      const radius = spacing * Math.sqrt(darkness / Math.PI) * dotSize / spacing;
-      const distance = Math.hypot(u - (Math.floor(u / spacing) + 0.5) * spacing, v - (Math.floor(v / spacing) + 0.5) * spacing);
-      const coverage = darkness <= 0 ? 0 : clamp((radius - distance) * scale + 0.5, 0, 1);
+      const across = u - (Math.floor(u / spacing) + 0.5) * spacing, down = v - (Math.floor(v / spacing) + 0.5) * spacing;
+      if (seeThrough) {
+        const ink = clamp(cell.sum / cell.weight, 0, 1) ** gain;
+        // Past half cover the dots join up, so the cloth shows through round holes and full ink is solid.
+        const joined = shape === 'round' && ink > 0.5;
+        const edgeDistance = joined ? -dotEdge(shape, spacing / 2 - Math.abs(across), spacing / 2 - Math.abs(down), spacing, 1 - ink) : dotEdge(shape, across, down, spacing, ink);
+        const coverage = ink <= 0.004 ? 0 : ink >= 0.996 ? 1 : clamp(edgeDistance * scale + 0.5, 0, 1);
+        // The cloth supplies the dark (or white) part of the tone, so the ink itself prints at full colour.
+        const own = Math.max(0.06, need(i)), full = (value: number) => lightCloth ? 255 - (255 - value) / own : value / own;
+        write(i, full(data[i]), full(data[i + 1]), full(data[i + 2]));
+        output[i + 3] = data[i + 3] * (1 + (coverage - 1) * intensity);
+        continue;
+      }
+      const darkness = clamp(cell.sum / cell.weight, 0, 1);
+      const coverage = darkness <= 0 ? 0 : clamp(dotEdge(shape, across, down, spacing, darkness, dotSize / spacing) * scale + 0.5, 0, 1);
       const paperGrain = id === 'newsprint' ? (noise(Math.floor((x + 0.5) / scale), Math.floor((y + 0.5) / scale), seed) - 0.5) * grain / 500 : 0;
       palette(i, 1 - coverage - paperGrain);
+    }
+    return output;
+  }
+
+  if (id === 'dither') {
+    const size = Math.max(1, number('pixelSize', 3, 1, 20) * scale), grid = settings.pattern !== 'grain';
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (!data[i + 3]) continue;
+      const bx = Math.floor(x / size), by = Math.floor(y / size);
+      const light = lum((bx + 0.5) * size - 0.5, (by + 0.5) * size - 0.5, luma(data[i], data[i + 1], data[i + 2]));
+      const cut = grid ? (BAYER[(by & 7) * 8 + (bx & 7)] + 0.5) / 64 : 0.02 + noise(bx, by, seed) * 0.96;
+      palette(i, ((light - 127.5) * contrastFactor + 127.5) / 255 > cut ? 1 : 0);
     }
     return output;
   }
@@ -469,4 +538,102 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
     for(let i=3;i<output.length;i+=4)output[i]=data[i]+(output[i]-data[i])*intensity;
   }
   return output;
+}
+
+/**
+ * Keeps one print colour of a picture. Every pixel is read as a blend of its two closest print colours. The lower one
+ * prints solid underneath and the upper one fades over it, so the stacked layers rebuild the picture with no gaps.
+ */
+function paintInkLayer(data: Uint8ClampedArray, output: Uint8ClampedArray, colours: RGB[], index: number, ink: RGB | undefined, intensity: number) {
+  const own = index === -1 ? ink : colours[index];
+  if (!own) return;
+  const paint = ink ?? own, count = colours.length, memo = new Map<number, number>();
+  const cover = (r: number, g: number, b: number): number => {
+    if (index === -1) return 1;
+    let best = Infinity, low = 0, high = 0, mix = 0;
+    for (let k = 0; k < count; k++) {
+      const c = colours[k], d = (r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2;
+      if (d < best) { best = d; low = high = k; mix = 0; }
+    }
+    // Close to one colour: solid. Otherwise look for the blend that explains the pixel clearly better.
+    if (best > 144) {
+      const solid = best;
+      for (let j = 0; j < count; j++) for (let k = j + 1; k < count; k++) {
+        const p = colours[j], q = colours[k], x = q[0] - p[0], y = q[1] - p[1], z = q[2] - p[2], length = x * x + y * y + z * z;
+        if (!length) continue;
+        const t = clamp(((r - p[0]) * x + (g - p[1]) * y + (b - p[2]) * z) / length, 0, 1);
+        const d = (r - p[0] - x * t) ** 2 + (g - p[1] - y * t) ** 2 + (b - p[2] - z * t) ** 2;
+        if (d < best && d < solid * 0.6) { best = d; low = j; high = k; mix = t; }
+      }
+    }
+    return index === high && low !== high ? mix : index === low && mix < 1 ? 1 : index === high && low === high ? 1 : 0;
+  };
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    const r = data[i], g = data[i + 1], b = data[i + 2], key = r << 16 | g << 8 | b;
+    let amount = memo.get(key);
+    if (amount === undefined) { amount = cover(r, g, b); if (memo.size < 200000) memo.set(key, amount); }
+    for (let c = 0; c < 3; c++) output[i + c] = data[i + c] + (paint[c] - data[i + c]) * intensity;
+    output[i + 3] = data[i + 3] * (1 + (amount - 1) * intensity);
+  }
+}
+
+/** Shrinks the inked area by a few pixels on every side. */
+function pullIn(pixels: Uint8ClampedArray, width: number, height: number, radius: number) {
+  if (radius < 1) return;
+  const row = new Uint8ClampedArray(width * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    let low = 255;
+    for (let k = -radius; k <= radius && low; k++) low = Math.min(low, x + k < 0 || x + k >= width ? 0 : pixels[(y * width + x + k) * 4 + 3]);
+    row[y * width + x] = low;
+  }
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    let low = 255;
+    for (let k = -radius; k <= radius && low; k++) low = Math.min(low, y + k < 0 || y + k >= height ? 0 : row[(y + k) * width + x]);
+    pixels[(y * width + x) * 4 + 3] = low;
+  }
+}
+
+/* ── Stacked looks ───────────────────────────────────────── */
+/** Looks that cut the picture out rather than style it; they have their own controls. */
+export const CUT_LOOKS: ImageFilterId[] = ['remove-background', 'extract-light', 'extract-dark', 'remove-colour'];
+/** Set by a tool, never picked from the gallery. */
+export const SYSTEM_LOOKS: ImageFilterId[] = ['ink-layer'];
+export const MAX_LOOKS = 6;
+
+/** The looks on a picture in the order they are applied. The first keeps its place in saved projects. */
+export function lookStack(settings?: ImageFilterSettings): ImageLook[] {
+  if (!settings || settings.id === 'none') return [];
+  const { layers, ...first } = settings;
+  return [first, ...(Array.isArray(layers) ? layers.filter(look => look && look.id !== 'none') : [])];
+}
+export function lookSettings(looks: ImageLook[]): ImageFilterSettings | undefined {
+  const [first, ...layers] = looks.filter(look => look.id !== 'none');
+  return first ? { ...first, ...(layers.length ? { layers } : {}) } : undefined;
+}
+export const activeLooks = (settings?: ImageFilterSettings) => lookStack(settings).filter(look => !look.hidden && (look.intensity ?? 100) > 0);
+const isStyle = (look: ImageLook) => !CUT_LOOKS.includes(look.id) && !SYSTEM_LOOKS.includes(look.id);
+/** The look the quick controls work on: the last one that styles the picture. */
+export const topLook = (settings?: ImageFilterSettings) => lookStack(settings).filter(isStyle).at(-1);
+/** Swaps the last styling look, or adds the first one. None clears every styling look; cut-outs and ink layers stay. */
+export function setTopLook(settings: ImageFilterSettings | undefined, id: ImageFilterId): ImageFilterSettings | undefined {
+  const looks = lookStack(settings), top = looks.findLastIndex(isStyle);
+  if (id === 'none') return lookSettings(looks.filter(look => !isStyle(look)));
+  const next = { id, intensity: looks[top]?.intensity ?? 100 };
+  return lookSettings(top < 0 ? [...looks, next] : looks.map((look, i) => i === top ? next : look));
+}
+/** The cut-out look (ink extraction, background removal) runs before any styling. */
+export const cutLook = (settings?: ImageFilterSettings) => lookStack(settings).find(look => CUT_LOOKS.includes(look.id));
+export const setCutLook = (settings: ImageFilterSettings | undefined, look?: ImageLook) =>
+  lookSettings([...(look ? [look] : []), ...lookStack(settings).filter(item => !CUT_LOOKS.includes(item.id))]);
+export function addLook(settings: ImageFilterSettings | undefined, look: ImageLook): ImageFilterSettings | undefined {
+  const looks = lookStack(settings);
+  return looks.length >= MAX_LOOKS ? settings : lookSettings([...looks, look]);
+}
+
+/** Applies every visible look in order, each at its own strength. */
+export function applyImageLooks(data: Uint8ClampedArray, width: number, height: number, settings?: ImageFilterSettings): Uint8ClampedArray {
+  let pixels = data;
+  for (const look of activeLooks(settings)) pixels = applyImageFilter(pixels, width, height, look);
+  return pixels === data ? new Uint8ClampedArray(data) : pixels;
 }

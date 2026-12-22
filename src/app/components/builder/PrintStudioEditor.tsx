@@ -1,3 +1,4 @@
+import { gradeIsActive } from './artwork-engine/image/grade';
 import {useArtwork} from './printsStudio/ArtworkContext';
 import { ILLUSTRATOR_ACCEPT, pickedUpload } from '../../lib/illustrator';
 import {HemEdgeBrushLayer} from './printsStudio/HemEdgeBrushLayer';
@@ -190,7 +191,7 @@ import { ShapePathEditor } from './printsStudio/ShapePathEditor';
 import { PenPathDraft } from './printsStudio/PenPathDraft';
 import { ArtworkSelectionTools } from './printsStudio/ArtworkSelectionTools';
 import { splitArtworkRegion, cutOrAddPenPath, fitPenPath, reframeEditedPath, shapeWorldPath } from '../../lib/artworkPathOperations';
-import { shapeToEditablePath, type ShapePath } from '../../lib/shapeGeometry';
+import { shapeBasePath, type ShapePath } from '../../lib/shapeGeometry';
 import { FilteredImage } from './printsStudio/FilteredImage';
 import { CustomAreaGraphic } from './printsStudio/CustomAreaGraphic';
 import { TextArtwork } from './printsStudio/TextArtwork';
@@ -216,6 +217,8 @@ export interface DesignElement extends ImageAdjustmentValues {
   artworkFinish?:import('../../lib/artworkGeometry').ArtworkFinish;
   sketchOnly?:boolean;
   imagePixels?:{width:number;height:number};
+  /** Pictures this image has shown: the original first, then each AI change. Any can be chosen again. */
+  imageVersions?:{content:string;label:string;pixels?:{width:number;height:number}}[];
 
   textAppearance?:import('../../lib/textAppearance').TextAppearanceItem[];
   textHeightCm?:number;textCapHeightCm?:number;
@@ -296,6 +299,7 @@ export interface DesignElement extends ImageAdjustmentValues {
   wearDetail?:{roughness?:number;fray?:number;bend?:number;skew?:number;seed?:number};
   shapeCornerRadius?:number;
   shapeCornerStyle?:'round'|'scoop'|'chamfer';
+  shapeDistort?:import('../../lib/shapeDistort').ShapeDistort;
   /** Live repeat group (Artwork Phase 1): child 0 is the hidden master, the rest are generated copies. */
   artworkRepeat?:import('./artwork-engine/geometry/repeat').RepeatSettings;
   repeatKey?:string;
@@ -1053,6 +1057,8 @@ export function PrintsDesignStep({
     [elements, garmentSide],
   );
   const studio = usePrintsStudio();
+  // Library and Patterns stay open over the selected artwork, because both can use it.
+  const browsing = Boolean(renderTools) && studio.browsing && (studio.panel === 'library' || studio.panel === 'patterns');
   // Artwork engine: new text and shapes start readable on the garment (keeps a colour the user picked). See artwork-engine/geometry/colour.
   const newObjectInk = useNewObjectInk(studio.color);
   const setSelectedIdRef = useRef(setSelectedId);
@@ -1513,7 +1519,7 @@ export function PrintsDesignStep({
   return (
     <ArtworkDocumentContext.Provider value={{elements,onChange,onSelect:setSelectedId,side:garmentSide}}><div className="print-imported-editor space-y-3.5">
       <div data-pen-controls-host />
-      <div data-print-panel="library" hidden={Boolean(renderSelection&&selected)}>{renderTools ? renderTools({garmentPatterns:sideElements.filter(element=>element.type==='pattern'),garmentImages:sideElements.filter(element=>element.type==='image'),onSelectArtwork:setSelectedId,onPlaceAsset:placeStudioAsset,onUpload:handleUploadImage,previousUploads,onReuseUpload:reuseUpload,textInput,onTextInput:setTextInput,onAddText:handleAddText,onAddTextPreset:addTextPreset,onClearSelection:()=>setSelectedId(null),onImportFont:importFontFile,fontLibrary:importedFontFamilies,selectedElement:selected,onUpdateSelected:updateSelected,onStartCustomArea:startCustomArea,patternDocumentKey:`${assetWorkspace?.project?.id ?? 'garment'}:${garmentSide}`,patternLayers:[...(studio.selectionIds.length>1?[{id:'@selection',name:`Selected artwork (${studio.selectionIds.length})`}]:[]),...sideElements.filter(element=>canMergeLayer(element)&&element.type!=='pattern').map(element=>({id:element.id,name:element.layerName??element.type}))],onCapturePatternLayer:capturePatternLayer}) : <PrintsStudioToolbar
+      <div data-print-panel="library" hidden={Boolean(renderSelection&&selected&&!browsing)}>{renderTools ? renderTools({garmentPatterns:sideElements.filter(element=>element.type==='pattern'),garmentImages:sideElements.filter(element=>element.type==='image'),onSelectArtwork:setSelectedId,onPlaceAsset:placeStudioAsset,onUpload:handleUploadImage,previousUploads,onReuseUpload:reuseUpload,textInput,onTextInput:setTextInput,onAddText:handleAddText,onAddTextPreset:addTextPreset,onClearSelection:()=>setSelectedId(null),onImportFont:importFontFile,fontLibrary:importedFontFamilies,selectedElement:selected,onUpdateSelected:updateSelected,onStartCustomArea:startCustomArea,patternDocumentKey:`${assetWorkspace?.project?.id ?? 'garment'}:${garmentSide}`,patternLayers:[...(studio.selectionIds.length>1?[{id:'@selection',name:`Selected artwork (${studio.selectionIds.length})`}]:[]),...sideElements.filter(element=>canMergeLayer(element)&&element.type!=='pattern').map(element=>({id:element.id,name:element.layerName??element.type}))],onCapturePatternLayer:capturePatternLayer}) : <PrintsStudioToolbar
         compact={usePhoneStrips}
         layout="workspace"
         onPlaceAsset={placeStudioAsset}
@@ -1533,7 +1539,7 @@ export function PrintsDesignStep({
         onCapturePatternLayer={capturePatternLayer}
       />}</div>
 
-      {selected ? (
+      {selected && !browsing ? (
         <div data-print-selection-content>{renderSelection?.(selected, updateSelected, allFontOptions)}{!renderSelection&&<details className="studio-deep-controls" open={advancedSelectionOpen} onToggle={event=>{if(event.currentTarget.open!==advancedSelectionOpen)setAdvancedSelectionOpen(event.currentTarget.open)}}><summary><span>{selected.type==='text'?'Effects & reshape':selected.type==='image'?'Image adjustments':selected.type==='shape'||selected.type==='customArea'?'Effects & reshape':'Effects & advanced editing'}</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m6 9 6 6 6-6"/></svg></summary>{advancedSelectionOpen&&(renderSelection&&selected.type==='drawing'?<DrawingAdvancedEditor element={selected} update={updateSelected}/>:renderSelection&&(selected.type==='text'||selected.type==='shape'||selected.type==='customArea')?<ShapeAdvancedEditor element={selected} update={updateSelected} assetMode={assetMode} images={[...elements.filter(item=>item.type==='image').map(item=>({name:item.layerName??'Uploaded image',src:item.content})),...previousUploads.map(item=>({name:item.name,src:item.dataUrl})),...(assetWorkspace?.library??[]).map(item=>({name:item.name,src:item.preview}))]}/>:<PrintPanel title="Selected element">
           <div className="mb-4 flex items-center justify-between gap-2">
             <span className="text-[10px] text-[#737373]">
@@ -3948,7 +3954,7 @@ export function PrintsDesignPreview({
               const root = artworkAtPoint(zoneRef.current, e.clientX, e.clientY);
               const element = elements.find(item => item.id === root?.dataset.printId);
               if(element?.type==='shape'&&!element.locked&&element.booleanOperation){e.stopPropagation();e.preventDefault();setDraggingId(null);const snapshot=elementsRef.current;void withEditablePoints(element).then(next=>{if(!next||elementsRef.current!==snapshot)return;onChangeRef.current?.(snapshot.map(item=>item.id===next.id?next:item),next.id);studio.setTool('select');studio.setPathEditingId(next.id);});return;}
-              if(element?.type==='shape'&&!element.locked){e.stopPropagation();e.preventDefault();setDraggingId(null);if(!element.shapePath)updateElement(element.id,{shapePath:shapeToEditablePath(element)});setSelectedId(element.id);studio.setTool('select');studio.setPathEditingId(element.id);return;}
+              if(element?.type==='shape'&&!element.locked){e.stopPropagation();e.preventDefault();setDraggingId(null);if(!element.shapePath)updateElement(element.id,{shapePath:shapeBasePath(element)});setSelectedId(element.id);studio.setTool('select');studio.setPathEditingId(element.id);return;}
               if (element?.type !== 'text' || element.locked) return;
               e.stopPropagation(); e.preventDefault();
               setSelectedId(element.id);
@@ -4113,6 +4119,7 @@ export function PrintsDesignPreview({
               zone={zoneEl}
               garmentMask={drawingMask}
               displayScale={liveCanvasS}
+              detail={surfaceContext?Math.max(1,400/Math.max(surfaceContext.surface.width,surfaceContext.surface.height)):1}
               elements={elements}
               onChange={onChange}
               editable={editable}
@@ -4166,7 +4173,7 @@ export function PrintsDesignPreview({
 
             </svg>
           ) : null}
-          {editable && studio.drawing && !(surfaceContext && studio.tool === 'eraser') ? (
+          {editable && studio.drawing && !surfaceContext ? (
             <div data-drawing-status className="pointer-events-none absolute bottom-2 left-1/2 z-[20] -translate-x-1/2 rounded-full border border-[#e2e2e2] bg-[#fafafa] px-3 py-1 text-[10px] font-medium tracking-wide text-[#737373] backdrop-blur-md">
               {studio.tool === 'eraser' || studio.tool === 'distressEraser'
                 ? 'Eraser'
@@ -4288,7 +4295,7 @@ export function PrintsDesignPreview({
                   </div>
                 )}
                 {editable && selected && !locked && studio.pathEditingId === element.id && element.type==='shape' && !element.booleanOperation && <ShapePathEditor
-                  key={element.id} tracingElements={elements.filter(other=>other.id!==element.id&&(other.side??'front')===garmentSide)} element={{...visualElement,shapePath:shapeToEditablePath(visualElement)}} scale={1 / uiInv}
+                  key={element.id} tracingElements={elements.filter(other=>other.id!==element.id&&(other.side??'front')===garmentSide)} element={{...visualElement,shapePath:shapeBasePath(visualElement)}} scale={1 / uiInv}
                   onContinue={fromStart=>{setPenResumeStartId(fromStart?element.id:null);studio.setPathEditingId(null);studio.setPenTargetId(element.id);studio.setPenOperation('continue');studio.setTool('shapePolygon');}}
                   onChange={shapePath => updateElement(element.id, {...flattenBoolean(element),...reframeEditedPath(element,shapePath),shapeCornerRadius:0})}
                   onPreview={path => setLiveShapePath(path ? { id: element.id, path, frame:reframeEditedPath(element,path) } : null)}
@@ -4354,15 +4361,15 @@ export function PrintsDesignPreview({
                       source={element.content}
                       settings={element.type === 'image' ? element.imageFilter : undefined}
                       grade={element.type === 'image' ? element.imageGrade : undefined}
-                      tint={element.imageFilter?element.color:undefined}
+                      tint={element.imageFilter||gradeIsActive(element.imageGrade)?element.color:undefined}
                       alt={element.type === 'drawing' ? 'Drawing' : 'Artwork'}
                       className="h-full w-full object-fill"
                       style={{
                         ...artworkFlipStyle(element),
-                        opacity: element.color && !element.imageFilter ? 0 : undefined,
+                        opacity: element.color && !element.imageFilter && !gradeIsActive(element.imageGrade) ? 0 : undefined,
                       }}
                     />
-                    {element.color && !element.imageFilter && <div className="pointer-events-none absolute inset-0" style={{ background: paintCss(element.color), maskImage: `url("${element.content}")`, maskSize: '100% 100%', maskRepeat: 'no-repeat', ...artworkFlipStyle(element) }} />}
+                    {element.color && !element.imageFilter && !gradeIsActive(element.imageGrade) && <div className="pointer-events-none absolute inset-0" style={{ background: paintCss(element.color), maskImage: `url("${element.content}")`, maskSize: '100% 100%', maskRepeat: 'no-repeat', ...artworkFlipStyle(element) }} />}
                     </div>
                     )}
                   </>

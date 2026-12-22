@@ -198,6 +198,34 @@ export async function generateAssistantImage(config: AssistantModelConfig, body:
   return { image: 'data:image/png;base64,' + b64, transparent };
 }
 
+/** Changes one part of an existing picture and leaves the rest as it was. Returns a PNG data URL at the size sent. */
+export async function editAssistantImage(config: AssistantModelConfig, body: unknown, signal: AbortSignal) {
+  const raw = body as { image?: unknown; change?: unknown; size?: unknown; transparent?: unknown };
+  const match = typeof raw?.image === 'string' ? /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(raw.image) : null;
+  if (!match) throw new AssistantRequestError('Choose a picture to change.');
+  if (match[2].length > 8_000_000) throw new AssistantRequestError('This picture is too large to change.', 413);
+  if (typeof raw.change !== 'string' || raw.change.trim().length < 3) throw new AssistantRequestError('Say what to change in the picture.');
+  const size = ['1024x1024', '1536x1024', '1024x1536'].includes(raw.size as string) ? raw.size as string : '1024x1024';
+  const transparent = raw.transparent === true;
+  const prompt = `Edit this garment print artwork. Make only the change asked for. Keep everything else the same: composition, position, scale, outlines, line quality, colours, lettering and texture. Do not crop, move or add a border, mockup, garment or watermark.${transparent ? ' Keep the empty background transparent.' : ''}\n\nChange: ${raw.change.trim().slice(0, 1600)}`;
+  const bytes = Uint8Array.from(atob(match[2]), c => c.charCodeAt(0));
+  const send = (withBackground: boolean) => {
+    const form = new FormData();
+    form.append('model', config.imageModel);
+    form.append('image[]', new Blob([bytes], { type: match[1] }), `artwork.${match[1].split('/')[1]}`);
+    form.append('prompt', prompt); form.append('size', size); form.append('n', '1'); form.append('output_format', 'png');
+    if (withBackground) form.append('background', 'transparent');
+    return (config.fetchImpl ?? fetch)('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { Authorization: 'Bearer ' + config.apiKey }, body: form });
+  };
+  let response = await send(transparent), cleared = transparent;
+  if (response.status === 400 && transparent) { response = await send(false); cleared = false; }
+  const result = await response.json().catch(() => null) as { data?: { b64_json?: string }[]; error?: { message?: string } } | null;
+  if (!response.ok) throw new AssistantRequestError(friendly(response.status, result?.error?.message), response.status >= 500 ? 502 : response.status);
+  const b64 = result?.data?.[0]?.b64_json;
+  if (!b64) throw new AssistantRequestError('No picture came back. Please retry.', 502);
+  return { image: 'data:image/png;base64,' + b64, transparent: cleared };
+}
+
 /**
  * Real view: turns the Builder's own mockup into a photo of the real garment.
  * The mockup picture is the reference (shape, proportions, colours, print placement); the brief adds what a picture

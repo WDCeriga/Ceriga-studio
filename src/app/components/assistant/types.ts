@@ -10,6 +10,7 @@ export type ToolEnv = {
   attachments: Attachment[];
   brand: BrandKit | null;
   generateImage: (request: { prompt: string; kind: string; transparent?: boolean; colours?: string[] }) => Promise<string>;
+  editImage: (request: { source: string; change: string }) => Promise<{ image: string; width: number; height: number; transparent: boolean }>;
   signal: AbortSignal;
   /** Show what a long-running tool is doing. */
   progress: (label: string) => void;

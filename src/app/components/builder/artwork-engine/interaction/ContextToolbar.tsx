@@ -158,7 +158,7 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
     const centre = drag ? drag.y : place.mode === 'dock' ? down(place.y) : down(.5);
     style = { left: docked === 'left' ? f.left : f.right - size.width, top: clampTop(centre - size.height / 2) };
   } else if (place.mode === 'free') { style = { left: clampLeft(across(place.x)), top: clampTop(down(place.y)) }; }
-  else { const placed = contextBarPlacement(anchor, hostWidth, hostHeight, size.width); style = { left: placed.left, top: placed.top }; side = placed.side; }
+  else { const placed = contextBarPlacement(anchor, hostWidth, hostHeight, size.width); const half = size.width / 2; style = { left: Math.max(f.left + half, Math.min(Math.max(f.left + half, f.right - half), placed.left)), top: placed.top }; side = placed.side; }
 
   // Dragging by the grip: positions are in the canvas's own units (the Builder interface is scaled).
   const startDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -187,7 +187,7 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
   return <MenuSide.Provider value={docked === 'left' ? 'right' : docked === 'right' ? 'left' : undefined}>
     <div ref={bar} className="cx-context-bar" role="toolbar" aria-label={label} aria-orientation={docked ? 'vertical' : 'horizontal'} data-side={side} data-place={mode} data-dock={docked ?? undefined} data-dragging={drag ? '' : undefined} data-tablet-dock={tabletDock ? '' : undefined}
       style={style} onPointerDown={event => event.stopPropagation()}>
-      <button type="button" className="cx-context-bar__grip" aria-label="Move toolbar" title={place.mode === 'follow' ? 'Drag to move · drop at a side to dock' : 'Drag to move · double-click to follow the selection'}
+      <button type="button" className="cx-context-bar__grip" aria-label="Move toolbar" data-tip={place.mode === 'follow' ? 'Drag to move · drop at a side to dock' : 'Drag to move · double-click to follow the selection'}
         onPointerDown={startDrag} onDoubleClick={() => setPlace({ mode: 'follow' })}
         onKeyDown={event => { if (event.key === 'Escape' || event.key === 'Home') { event.preventDefault(); setPlace({ mode: 'follow' }); } if (event.key === 'ArrowLeft') { event.preventDefault(); setPlace({ mode: 'dock', side: 'left', y: .5 }); } if (event.key === 'ArrowRight') { event.preventDefault(); setPlace({ mode: 'dock', side: 'right', y: .5 }); } }}>
         <GripVertical size={14} aria-hidden="true" />
@@ -201,9 +201,9 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
 
 function ActionItem({ action }: { action: ContextAction }) {
   if (action.id.startsWith('sep')) return <span className="cx-context-bar__sep" aria-hidden="true" />;
-  if (action.render) return <span className="cx-context-bar__custom" title={action.label}>{action.render}</span>;
+  if (action.render) return <span className="cx-context-bar__custom" data-tip={action.label}>{action.render}</span>;
   if (action.menu) return <ActionMenu action={action} />;
-  return <button type="button" className="cx-context-bar__btn" aria-label={action.label} title={action.label} aria-pressed={action.pressed}
+  return <button type="button" className="cx-context-bar__btn" aria-label={action.label} data-tip={action.label} aria-pressed={action.pressed}
     data-tone={action.tone} data-labelled={action.showLabel || undefined} disabled={action.disabled} onClick={action.onSelect}>
     {action.icon}{action.showLabel && <span>{action.label}</span>}
   </button>;
@@ -213,7 +213,7 @@ function ActionMenu({ action }: { action: ContextAction }) {
   const side = useContext(MenuSide);
   return <Menu.Root modal={false}>
     <Menu.Trigger asChild>
-      <button type="button" className="cx-context-bar__btn" aria-label={action.label} title={action.label} data-labelled={action.showLabel || undefined}>
+      <button type="button" className="cx-context-bar__btn" aria-label={action.label} data-tip={action.label} data-labelled={action.showLabel || undefined}>
         {action.icon}{action.showLabel && <span>{action.label}</span>}
       </button>
     </Menu.Trigger>

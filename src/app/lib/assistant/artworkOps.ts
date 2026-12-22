@@ -10,7 +10,7 @@ import { SHAPE_ASSETS, PATTERN_ASSETS } from '../../components/builder/printsStu
 import { studioShapeDefaults } from '../studioShapePresets';
 import { initialPatternSettings, patternAppearance, garmentPatternPlacement, customPatternSettings } from '../patternEditing';
 import { createShapeEffect, createTextEffect, shapeEffectControls, textEffectControls, SHAPE_EFFECTS, TEXT_EFFECTS, RETIRED_EFFECTS, type TextEffectId } from '../textEffects';
-import { IMAGE_FILTERS, type ImageFilterId } from '../imageFilters';
+import { IMAGE_FILTERS, MAX_LOOKS, CUT_LOOKS, SYSTEM_LOOKS, addLook, lookStack, setCutLook, setTopLook, type ImageFilterId, type ImageLook } from '../imageFilters';
 import { updateTextCurve } from '../textCurveControls';
 import { CLOTHING_FONT_NAMES,CLOTHING_FONTS } from '../displayFonts';
 
@@ -43,7 +43,7 @@ export const ARTWORK_SHAPES = SHAPE_ASSETS.filter(shape => shape.id !== 'custom-
 export const ARTWORK_PATTERNS = PATTERN_ASSETS.filter(pattern => pattern.id !== 'custom').map(pattern => pattern.id);
 export const ARTWORK_TEXT_EFFECTS = TEXT_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
 export const ARTWORK_SHAPE_EFFECTS = SHAPE_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
-export const ARTWORK_FILTERS = IMAGE_FILTERS.map(filter => filter.id);
+export const ARTWORK_FILTERS = IMAGE_FILTERS.map(filter => filter.id).filter(id => !SYSTEM_LOOKS.includes(id));
 /** Cap height is about 70% of the font size for most display faces. */
 const CAP = 0.7;
 
@@ -75,7 +75,7 @@ export function artworkSummary(elements: DesignElement[], scene: ArtworkScene, f
     ...(element.type === 'text' ? { text: element.content.slice(0, 120), font: element.fontFamily, weight: element.fontWeight, cap_height_cm: round((element.fontSize ?? 30) * CAP / scene.unitsPerCm), colour: element.color, curve: element.textCurveAmount ? (element.textCurveDirection === 'down' ? -1 : 1) * element.textCurveAmount : undefined } : {}),
     ...(element.type === 'shape' ? { shape: element.content, fill: element.shapeFilled ? element.shapeFillColor : undefined, stroke: element.borderWidth ? element.shapeStrokeColor : undefined } : {}),
     ...(element.type === 'pattern' ? { pattern: element.content, target: element.patternTarget, coverage:element.patternCoverage, colours:element.patternColors??[element.color], repeat_cm:element.patternTileCm, sett:element.patternSett, repeat_rotation:element.patternRotation, print_method:element.printMethod } : {}),
-    ...(element.type === 'image' ? { raster: true, filter: element.imageFilter?.id, generated: element.layerName?.startsWith('AI ') || undefined } : {}),
+    ...(element.type === 'image' ? { raster: true, filter: lookStack(element.imageFilter)[0]?.id, filters: element.imageFilter?.layers?.length ? lookStack(element.imageFilter).map(look => `${look.id} ${look.intensity ?? 100}%${look.hidden ? ' (hidden)' : ''}`) : undefined, generated: element.layerName?.startsWith('AI ') || undefined } : {}),
     x: round(element.x), y: round(element.y), width: round(element.width), height: round(element.height),
     width_cm: round(element.width / scene.unitsPerCm), ...(element.rotation ? { rotation: round(element.rotation) } : {}),
     ...(full ? { opacity: element.opacity, effects: [...(element.textEffects ?? []), ...(element.shapeEffects ?? [])].filter(effect => effect.enabled).map(effect => effect.type), hidden: element.hidden || undefined, locked: element.locked || undefined } : {}),
@@ -302,13 +302,44 @@ export function applyEffect(elements: DesignElement[], args: { id: string; effec
   return { elements: replace(elements, { ...element, [key]: [...current.filter(item => item.type !== args.effect), effect] }), summary: `Applied ${args.effect} to ${describe(element)}` };
 }
 
-export function applyImageFilter(elements: DesignElement[], args: { id: string; filter: string; ink?: string; background?: string; intensity?: number }): ArtworkResult {
+export function applyImageFilter(elements: DesignElement[], args: { id: string; filter: string; ink?: string; background?: string; intensity?: number; add?: boolean; cloth?: string }): ArtworkResult {
   const element = find(elements, args.id);
   if(element.locked)throw new ArtworkOpError('Unlock this object first.');
   if (element.type !== 'image') throw new ArtworkOpError(`${describe(element)} is not an image. Use apply_effect for text and shapes.`);
   if (!ARTWORK_FILTERS.includes(args.filter as ImageFilterId)) throw new ArtworkOpError(`Filter "${args.filter}" is not available. Choose one of: ${ARTWORK_FILTERS.join(', ')}.`);
-  const imageFilter = args.filter === 'none' ? undefined : { id: args.filter as ImageFilterId, intensity: args.intensity ?? 100, ...(args.ink ? { inkColor: args.ink } : {}), ...(args.background ? { backgroundColor: args.background } : {}), ...(args.filter === 'remove-background' ? { backgroundAuto: true } : {}) };
-  return { elements: replace(elements, { ...element, imageFilter }), summary: args.filter === 'none' ? 'Cleared the image filter' : `Applied ${args.filter} to the image` };
+  const id = args.filter as ImageFilterId, current = element.imageFilter;
+  if (id === 'none') return { elements: replace(elements, { ...element, imageFilter: setTopLook(current, 'none') }), summary: 'Cleared the image effects' };
+  const settings = { ...(args.intensity !== undefined ? { intensity: args.intensity } : {}), ...(args.ink ? CUT_LOOKS.includes(id) ? { inkColor: args.ink } : { shadowColor: args.ink } : {}), ...(args.background ? CUT_LOOKS.includes(id) ? { backgroundColor: args.background } : { highlightColor: args.background } : {}), ...(args.cloth && id === 'see-through-halftone' ? { cloth: args.cloth } : {}), ...(id === 'remove-background' ? { backgroundAuto: true } : {}) };
+  let imageFilter = current;
+  if (CUT_LOOKS.includes(id)) imageFilter = setCutLook(current, { id, intensity: 100, ...settings });
+  else if (args.add && lookStack(current).length) {
+    if (lookStack(current).length >= MAX_LOOKS) throw new ArtworkOpError(`An image can have up to ${MAX_LOOKS} effects. Replace or clear one first.`);
+    imageFilter = addLook(current, { id, intensity: 100, ...settings });
+  } else {
+    const withStyle = lookStack(setTopLook(current, id)), at = withStyle.findLastIndex(look => look.id === id);
+    const [first, ...layers] = withStyle.map((look, i): ImageLook => i === at ? { ...look, ...settings } : look);
+    imageFilter = { ...first, ...(layers.length ? { layers } : {}) };
+  }
+  return { elements: replace(elements, { ...element, imageFilter }), summary: args.add ? `Added ${id} to the image effects` : `Applied ${id} to the image` };
+}
+
+const MAX_VERSIONS = 6;
+/** Why a picture cannot be changed by asking, in words the user can act on. */
+export function imageEditIssue(element: DesignElement): string | null {
+  if (element.locked) return 'Unlock this picture first.';
+  if (element.type === 'group' && element.content === 'ink-layers') return 'This picture is split into print colours. Choose Back to one picture first, or recolour an ink.';
+  if (element.type !== 'image') return `${describe(element)} is not a picture. Use its own editing tools.`;
+  if (element.imageTrace) return 'This picture has been turned into shapes. Edit the shapes instead.';
+  return null;
+}
+/** Swaps in a new picture and keeps the earlier ones. Effects, size, crop and position stay. */
+export function setImageVersion(elements: DesignElement[], id: string, version: { content: string; label: string; pixels?: { width: number; height: number } }, clearBackground = false): ArtworkResult {
+  const element = find(elements, id), versions = element.imageVersions?.length ? element.imageVersions : [{ content: element.content, label: 'Original', pixels: element.imagePixels }];
+  // Keep the original and the newest changes.
+  const kept = versions.length >= MAX_VERSIONS ? [versions[0], ...versions.slice(-(MAX_VERSIONS - 2))] : versions;
+  const cutout = clearBackground && !element.imageGrade?.cutout ? { imageGrade: { ...element.imageGrade, cutout: { id: 'remove-background' as ImageFilterId, intensity: 100, backgroundAuto: true } } } : {};
+  const next: DesignElement = { ...element, ...cutout, content: version.content, imagePixels: version.pixels, imageVersions: [...kept, { ...version, label: version.label.slice(0, 80) }] };
+  return { elements: replace(elements, next), selectedId: id, summary: `Changed ${describe(element)}: ${version.label.slice(0, 80)}` };
 }
 
 /** Places a raster image (attachment or generated) at its natural aspect ratio. */

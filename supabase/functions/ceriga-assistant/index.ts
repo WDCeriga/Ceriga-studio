@@ -2,12 +2,12 @@ import {reserveAiAction,AiCreditError} from '../_shared/aiCredits.ts';
 import {edgeAiUsage} from '../_shared/aiUsage.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {assistantModelConfig} from '../../../shared/assistant/models.ts';
-import {AssistantRequestError,generateAssistantImage,generateGarmentRender,sanitiseTurn,streamAssistantStep} from '../../../shared/assistant/server.ts';
+import {AssistantRequestError,editAssistantImage,generateAssistantImage,generateGarmentRender,sanitiseTurn,streamAssistantStep} from '../../../shared/assistant/server.ts';
 
 /**
  * Ceriga AI in production. Signed-in customers only; the browser never sees the OpenAI key.
  * Set with: supabase secrets set OPENAI_API_KEY=... (optional CERIGA_AI_MODEL, CERIGA_AI_REASONING, OPENAI_IMAGE_MODEL).
- * Body: { action: 'status' | 'step' | 'image' | 'render', ... }. 'render' = Real view (limited per account per day). 'step' streams NDJSON events.
+ * Body: { action: 'status' | 'step' | 'image' | 'edit' | 'render', ... }. 'edit' changes part of an existing picture. 'render' = Real view (limited per account per day). 'step' streams NDJSON events.
  * The function holds no project data: the browser sends only the conversation and a summary of the open design.
  */
 const config=assistantModelConfig(name=>Deno.env.get(name));
@@ -26,13 +26,14 @@ Deno.serve(async request=>{
     if(body.action==='status')return reply({ai:Boolean(config),model:config?.chatModel??null});
     if(!config)return reply({error:'Ceriga AI is not set up yet.'},503);
     const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-    const action=body.action==='render'?'real_view':body.action==='image'?'artwork_image':'assistant_step';
-    if(!['step','image','render'].includes(String(body.action)))return reply({error:'Unknown action.'},400);
+    const action=body.action==='render'?'real_view':body.action==='image'||body.action==='edit'?'artwork_image':'assistant_step';
+    if(!['step','image','edit','render'].includes(String(body.action)))return reply({error:'Unknown action.'},400);
     const turn=body.action==='step'?sanitiseTurn(body,config.vision):null;
     const credits=await reserveAiAction(db,identity.user.id,action,body.requestId,body.maxCredits,body.customerRequestId,action);
     const meter=edgeAiUsage(db,identity.user.id,action,credits.id,credits.budgeted);
     const meteredConfig={...config,fetchImpl:meter.fetch};
     if(body.action==='image')return reply(await credits.run(async()=>{try{return await generateAssistantImage(meteredConfig,body,AbortSignal.any([request.signal,AbortSignal.timeout(150000)]));}finally{await meter.flush();}},()=>meter.attempts));
+    if(body.action==='edit')return reply(await credits.run(async()=>{try{return await editAssistantImage(meteredConfig,body,AbortSignal.any([request.signal,AbortSignal.timeout(150000)]));}finally{await meter.flush();}},()=>meter.attempts));
     if(body.action==='render'){
       const result=await credits.run(async()=>{try{return await generateGarmentRender(meteredConfig,body,AbortSignal.any([request.signal,AbortSignal.timeout(170000)]));}finally{await meter.flush();}},()=>meter.attempts);
       await session.from('garment_renders').insert({view:body.view==='back'?'back':'front'});

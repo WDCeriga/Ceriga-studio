@@ -1,9 +1,9 @@
 import {PixelCache,pixelBytes} from './pixelCache';
-import { applyImageFilter, type ImageFilterSettings } from './imageFilters';
+import { activeLooks, applyImageLooks, type ImageFilterSettings } from './imageFilters';
 import { applyImageGrade, gradeIsActive, type ImageGrade } from '../components/builder/artwork-engine/image/grade';
 
 type Pixels = { data: Uint8ClampedArray; width: number; height: number };
-type FilteredPixels = Pixels & { original: Uint8ClampedArray };
+type FilteredPixels = Pixels & { original: Uint8ClampedArray; /** Each look's strength is already in the pixels. */ stacked?: boolean };
 // Keep decoded/filtered working sets bounded on iPads, regardless of source upload size.
 const sources = new PixelCache<Pixels>(24*1024*1024,4,p=>pixelBytes(p.data));
 const thumbnails = new PixelCache<FilteredPixels>(4*1024*1024,40,p=>pixelBytes(p.data,p.original));
@@ -33,7 +33,7 @@ function sourcePixels(source: string, size: number) {
 }
 
 function processPixels(pixels: Pixels, settings: ImageFilterSettings, grade?: ImageGrade): Promise<Uint8ClampedArray> {
-  if (typeof Worker === 'undefined') return Promise.resolve(grade ? applyImageGrade(pixels.data, pixels.width, pixels.height, grade) : applyImageFilter(pixels.data, pixels.width, pixels.height, settings));
+  if (typeof Worker === 'undefined') return Promise.resolve(grade ? applyImageGrade(pixels.data, pixels.width, pixels.height, grade) : applyImageLooks(pixels.data, pixels.width, pixels.height, settings));
   if (!worker) {
     worker = new Worker(new URL('./imageFilter.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = event => {
@@ -60,19 +60,22 @@ function processPixels(pixels: Pixels, settings: ImageFilterSettings, grade?: Im
   });
 }
 
+/** One look renders at full strength and is blended when painted, so its strength slider is instant. Stacks render as set. */
+export const cachedLooks = (settings: ImageFilterSettings): ImageFilterSettings => settings.layers?.length || settings.hidden ? settings : { ...settings, intensity: 100 };
+
 export function filteredImagePixels(source: string, settings: ImageFilterSettings, size = 4096, imageGrade?: ImageGrade) {
-  const full = { ...settings, intensity: 100 }, grade = gradeIsActive(imageGrade) ? imageGrade : undefined;
+  const full = cachedLooks(settings), looks = activeLooks(settings), stacked = Boolean(settings.layers?.length || settings.hidden), grade = gradeIsActive(imageGrade) ? imageGrade : undefined;
   const key = `${source}:${JSON.stringify([full,size,grade])}`;
   return (size <= 128 ? thumbnails : artwork).get(key, async () => {
     const raw = await sourcePixels(source, size);
     const original = grade ? { ...raw, data: await processPixels(raw, full, grade) } : raw;
-    const data = full.id === 'none' ? original.data : await processPixels(original, full);
-    return { ...original, original: original.data, data };
+    const data = !looks.length ? original.data : await processPixels(original, full);
+    return { ...original, original: original.data, data, stacked };
   });
 }
 
 export function paintFilteredImage(canvas: HTMLCanvasElement, pixels: FilteredPixels, intensity: number) {
-  const amount = Math.max(0, Math.min(100, Number.isFinite(intensity) ? intensity : 100)) / 100;
+  const amount = pixels.stacked ? 1 : Math.max(0, Math.min(100, Number.isFinite(intensity) ? intensity : 100)) / 100;
   const data = amount===1?pixels.data:amount===0?pixels.original:new Uint8ClampedArray(pixels.data.length);
   if(amount!==0&&amount!==1)for (let index = 0; index < data.length; index += 4) {
     for (let channel = 0; channel < 3; channel++) data[index + channel] = pixels.original[index + channel] + (pixels.data[index + channel] - pixels.original[index + channel]) * amount;

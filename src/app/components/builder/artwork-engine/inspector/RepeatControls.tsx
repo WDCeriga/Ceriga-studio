@@ -1,3 +1,4 @@
+import { PaintInput } from '../../PrintStudioColorPopover';
 import { useState } from 'react';
 import { ShapeObjectEditor } from '../../shell/ShapesStudio';
 import { ClothingFontPicker } from '../../shell/ClothingFontPicker';
@@ -46,9 +47,9 @@ export function RepeatControls({ element, update }: { element: DesignElement; up
       </div>
     </>}
     {master.type === 'shape' && <StudioNumber label="Interlock gap" unit="mm" min={0} max={20} step={.1} value={mm(s.gap)} onChange={value => apply({ settings: { gap: px(value) } })} />}
-    {isInkable(master) && <label className="cx-repeat-colour"><span>Colour</span>
-      <input type="color" aria-label="Repeat colour" value={/^#[0-9a-f]{6}$/i.test(inkOf(master)) ? inkOf(master) : '#171717'} onChange={event => apply({ master: inkPatch(master, event.target.value) })} />
-    </label>}
+    {isInkable(master) && <div className="cx-repeat-colour"><span>Colour</span>
+      <PaintInput className="cx-ink-swatch" ariaLabel="Repeat colour" value={/^#[0-9a-f]{6}$/i.test(inkOf(master)) ? inkOf(master) : '#171717'} onChange={event => apply({ master: inkPatch(master, event.target.value) })} />
+    </div>}
     <div className="cx-repeat-source">
       <button type="button" className="cx-repeat-source__toggle" aria-expanded={editing} onClick={() => setEditing(!editing)}>
         <span>Edit source</span><small>Every copy follows</small>

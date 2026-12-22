@@ -1,7 +1,7 @@
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
 import { flattenBoolean } from './booleanArtwork';
 import { outlineLettering } from './editableLettering';
-import { shapeToEditablePath } from './shapeGeometry';
+import { shapeBasePath } from './shapeGeometry';
 import { mapShapePath, reframeEditedPath } from './artworkPathOperations';
 import { simplifyArtwork } from './artworkPathCommands';
 
@@ -30,12 +30,12 @@ export async function withEditablePoints(element: DesignElement, fonts: { family
   if (element.locked) return null;
   if (element.type === 'text') {
     const outlined = { ...element, ...await outlineLettering(element, fonts) } as DesignElement;
-    return outlined.type === 'shape' ? tidyPoints({ ...outlined, shapePath: outlined.shapePath ?? shapeToEditablePath(outlined) }) : null;
+    return outlined.type === 'shape' ? tidyPoints({ ...outlined, shapePath: outlined.shapePath ?? shapeBasePath(outlined) }) : null;
   }
   if (element.type !== 'shape') return null;
-  if (element.booleanOperation) { const flat = flattenBoolean(element); return tidyPoints({ ...flat, shapePath: flat.shapePath ?? shapeToEditablePath(flat) }); }
+  if (element.booleanOperation) { const flat = flattenBoolean(element); return tidyPoints({ ...flat, shapePath: flat.shapePath ?? shapeBasePath(flat) }); }
   if (element.shapePath) return element.letteringSource ? tidyPoints(element) : element;
-  return { ...element, shapePath: shapeToEditablePath(element), shapeCornerRadius: 0, shapeParameters: undefined };
+  return { ...element, shapePath: shapeBasePath(element), shapeCornerRadius: 0, shapeParameters: undefined };
 }
 
 /**
@@ -43,7 +43,7 @@ export async function withEditablePoints(element: DesignElement, fonts: { family
  * and each change applies only the difference, so point edits made in between are kept.
  */
 export function slantPatch(element: DesignElement, angle: number): Partial<DesignElement> {
-  const path = element.shapePath ?? shapeToEditablePath(element), clamp = Math.max(-60, Math.min(60, angle));
+  const path = element.shapePath ?? shapeBasePath(element), clamp = Math.max(-60, Math.min(60, angle));
   const delta = Math.tan(clamp * Math.PI / 180) - Math.tan((element.shapeSlant ?? 0) * Math.PI / 180);
   if (Math.abs(delta) < 1e-6) return { shapeSlant: clamp };
   const w = element.width, h = element.height;

@@ -1,3 +1,4 @@
+import { PaintInput } from '../../PrintStudioColorPopover';
 import { Plus, Trash2 } from 'lucide-react';
 import type { DesignElement } from '../../PrintStudioEditor';
 import { StudioFold, StudioRange } from '../../shell/StudioControls';
@@ -5,7 +6,7 @@ import { COLOUR_FIELD_PRESETS, colourFieldCss, newFieldPoint, type ColourField, 
 import { setFieldPoint, useFieldPoint } from '../state/fieldPointSelection';
 import './colour-field.css';
 
-const Well = ({ label, value, onChange }: { label: string; value: string; onChange: (colour: string) => void }) => <label className="cx-field-well"><span>{label}</span><input type="color" aria-label={label} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#171717'} onChange={event => onChange(event.target.value)} /></label>;
+const Well = ({ label, value, onChange }: { label: string; value: string; onChange: (colour: string) => void }) => <div className="cx-field-well"><span>{label}</span><PaintInput className="cx-ink-swatch" ariaLabel={label} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#171717'} onChange={event => onChange(event.target.value)} /></div>;
 
 /** Soft multi-point colour: pick a look, then edit or drag every point. */
 export function ColourFieldControls({ element, update }: { element: DesignElement; update: (patch: Partial<DesignElement>) => void }) {

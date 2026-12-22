@@ -1,3 +1,4 @@
+import { PaintInput } from '../../PrintStudioColorPopover';
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DesignElement } from '../../PrintStudioEditor';
 import { StudioFold, StudioNumber, StudioRange } from '../../shell/StudioControls';
@@ -29,7 +30,7 @@ const OutcomePreview = memo(function OutcomePreview({ source, id, ink, surface, 
   </span></span>;
 });
 
-const Well = ({ label, value, onChange }: { label: string; value: string; onChange: (colour: string) => void }) => <label className="cx-outcome-well"><span>{label}</span><input type="color" aria-label={label} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#171717'} onChange={event => onChange(event.target.value)} /></label>;
+const Well = ({ label, value, onChange }: { label: string; value: string; onChange: (colour: string) => void }) => <div className="cx-outcome-well"><span>{label}</span><PaintInput className="cx-ink-swatch" ariaLabel={label} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#171717'} onChange={event => onChange(event.target.value)} /></div>;
 
 /** One-tap type outcomes, then every value they use. */
 export function TextOutcomeControls({ element, update }: { element: DesignElement; update: (patch: Partial<DesignElement>) => void }) {
@@ -46,7 +47,7 @@ export function TextOutcomeControls({ element, update }: { element: DesignElemen
     update(applyTextOutcome(clean, defaultOutcome(id, ink, surface), units));
   };
   const label = TEXT_OUTCOMES.find(item => item.id === outcome?.id)?.label;
-  return <StudioFold title="Outcomes" rowHeight={40} value={label ?? 'Off'}>
+  return <StudioFold title="Depth & echoes" rowHeight={40} value={label ?? 'Off'}>
     <div className="cx-outcomes" role="group" aria-label="Text outcomes">
       {TEXT_OUTCOMES.map(item => <button key={item.id} type="button" className="cx-outcome-tile" aria-pressed={outcome?.id === item.id} onClick={() => pick(item.id)}>
         <span className="cx-outcome-tile__stage" style={{ background: surface }}><OutcomePreview source={element} id={item.id} ink={ink} surface={surface} units={units} /></span>

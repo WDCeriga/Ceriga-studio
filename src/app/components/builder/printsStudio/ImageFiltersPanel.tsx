@@ -1,22 +1,23 @@
 import {PaintInput} from '../PrintStudioColorPopover';
 import { SliderValueInput } from '../SliderValueInput';
 import type { DesignElement } from '../PrintStudioEditor';
-import { IMAGE_FILTERS, imageFilterControls, type ImageFilterSettings } from '../../../lib/imageFilters';
+import { IMAGE_FILTERS, SYSTEM_LOOKS, imageFilterControls, lookSettings, lookStack, setTopLook, topLook, type ImageFilterSettings } from '../../../lib/imageFilters';
 import { FilteredImage } from './FilteredImage';
 
 export function ImageFiltersPanel({ element, onChange }: { element: DesignElement | null | undefined; onChange: (patch: Partial<DesignElement>) => void }) {
   const image = element?.type === 'image' ? element : null;
-  const settings = image?.imageFilter;
+  const looks = lookStack(image?.imageFilter), topId = topLook(image?.imageFilter)?.id;
+  const settings = looks.findLast(look => look.id === topId) ?? looks[0];
   const selected = settings?.id ?? 'none';
-  const update = (key: string, value: number | string) => onChange({ imageFilter: { ...settings, id: selected, intensity: settings?.intensity ?? 100, [key]: value } });
+  const update = (key: string, value: number | string) => onChange({ imageFilter: lookSettings(looks.map(look => look === settings ? { ...look, [key]: value } : look)) });
   return <section aria-label="Image filters" className="space-y-2 border-t border-[#e2e2e2] pt-3">
     <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#737373]">Image</div>
     <details open>
       <summary className="cursor-pointer text-[11px] font-semibold text-[#737373]">Filters</summary>
       {!image ? <p className="mt-2 text-[10px] text-[#737373]">Upload or select an image to preview filters.</p> : <fieldset disabled={!!image.locked} className="mt-2 space-y-3 disabled:opacity-50">
         <div className="grid max-h-80 grid-cols-3 gap-1.5 overflow-y-auto pr-1">
-          {IMAGE_FILTERS.map(filter => <button key={filter.id} type="button" aria-label={filter.id === 'none' ? 'Original / None' : filter.label} aria-pressed={selected === filter.id}
-            onClick={() => onChange({ imageFilter: filter.id === 'none' ? undefined : { id: filter.id as ImageFilterSettings['id'], intensity: settings?.intensity ?? 100 } })}
+          {IMAGE_FILTERS.filter(filter => !SYSTEM_LOOKS.includes(filter.id)).map(filter => <button key={filter.id} type="button" aria-label={filter.id === 'none' ? 'Original / None' : filter.label} aria-pressed={selected === filter.id}
+            onClick={() => onChange({ imageFilter: setTopLook(image.imageFilter, filter.id) })}
             className={`min-w-0 overflow-hidden rounded-md border text-left ${selected === filter.id ? 'border-[#262626] bg-[#262626]/15' : 'border-[#e2e2e2] bg-[#f2f2f2] hover:border-[#e2e2e2]'}`}>
             <FilteredImage source={image.content} settings={{ id: filter.id as ImageFilterSettings['id'], intensity: 100 }} alt={`${filter.label} preview`} thumbnail className="h-14 w-full object-contain" />
             <span className="block min-h-7 px-1 py-1 text-[9px] leading-tight text-[#737373]">{filter.id === 'none' ? 'Original / None' : filter.label}</span>
@@ -29,7 +30,7 @@ export function ImageFiltersPanel({ element, onChange }: { element: DesignElemen
           {imageFilterControls(selected).map(control => {
             const value = settings?.[control.key as keyof ImageFilterSettings] ?? control.default;
             return <label key={control.key} className="block text-[10px] text-[#737373]">{control.label}
-              {control.type === 'color' ? <PaintInput ariaLabel={`Filter ${control.label}`}  value={String(value)} onChange={event => update(control.key, event.target.value)} className="mt-1 block h-7 w-full rounded border border-[#e2e2e2] bg-transparent" /> : <>
+              {control.type === 'choice' ? <span className="mt-1 flex gap-1">{control.options.map(option => <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => update(control.key, option.id)} className={`flex-1 rounded border px-1 py-1 ${value === option.id ? 'border-[#262626]' : 'border-[#e2e2e2]'}`}>{option.label}</button>)}</span> : control.type === 'color' ? <PaintInput ariaLabel={`Filter ${control.label}`}  value={String(value)} onChange={event => update(control.key, event.target.value)} className="mt-1 block h-7 w-full rounded border border-[#e2e2e2] bg-transparent" /> : <>
                 <span className="float-right"><SliderValueInput label={`Filter ${control.label}`} value={Number(value)} min={control.min} max={control.max} step={control.step} unit={control.suffix} onChange={value=>update(control.key,value)}/></span>
                 <input aria-label={`Filter ${control.label}`} type="range" min={control.min} max={control.max} step={control.step} value={Number(value)} onChange={event => update(control.key, Number(event.target.value))} className="mt-1 block w-full accent-[#262626]" />
               </>}

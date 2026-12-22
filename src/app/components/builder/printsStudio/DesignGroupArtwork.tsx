@@ -1,3 +1,4 @@
+import { gradeIsActive } from '../artwork-engine/image/grade';
 import {artworkClipStyle} from '../../../lib/artworkClipping';
 import {memo,useContext,useRef,useEffect} from 'react';
 import {ArtworkResolutionContext} from './ArtworkResolutionContext';
@@ -41,8 +42,8 @@ export const DesignGroupArtwork=memo(function DesignGroupArtwork({ element }: { 
                 : child.type==='drawing'&&child.drawing?<DrawingArtwork element={child}/>:child.type === 'shape' || child.type === 'pattern' || child.type === 'distress'
                   ? <div className={`h-full w-full ${child.type === 'shape' ? '' : 'overflow-hidden'}`}><StudioGraphic element={child} /></div>
                   : <div className="relative h-full w-full" style={{ filter: composeArtworkFilter(child) }}>
-                    <FilteredImage source={child.content} settings={child.type === 'image' ? child.imageFilter : undefined} grade={child.type === 'image' ? child.imageGrade : undefined} alt="Grouped artwork" className="h-full w-full object-fill" style={{ ...artworkFlipStyle(child), opacity: child.color && !child.imageFilter ? 0 : undefined }} />
-                    {child.color && !child.imageFilter && <div className="pointer-events-none absolute inset-0" style={{ background: paintCss(child.color), maskImage: `url("${child.content}")`, maskSize: '100% 100%', maskRepeat: 'no-repeat', ...artworkFlipStyle(child) }} />}
+                    <FilteredImage source={child.content} settings={child.type === 'image' ? child.imageFilter : undefined} grade={child.type === 'image' ? child.imageGrade : undefined} tint={child.type === 'image' && (child.imageFilter || gradeIsActive(child.imageGrade)) ? child.color : undefined} alt="Grouped artwork" className="h-full w-full object-fill" style={{ ...artworkFlipStyle(child), opacity: child.color && !child.imageFilter && !gradeIsActive(child.imageGrade) ? 0 : undefined }} />
+                    {child.color && !child.imageFilter && !gradeIsActive(child.imageGrade) && <div className="pointer-events-none absolute inset-0" style={{ background: paintCss(child.color), maskImage: `url("${child.content}")`, maskSize: '100% 100%', maskRepeat: 'no-repeat', ...artworkFlipStyle(child) }} />}
                   </div>}
         </DesignAssetSurface>
       </div>)}

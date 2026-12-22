@@ -30,6 +30,8 @@ interface PrintsDrawLayerProps {
   editable: boolean;
   adjustFilter?: string;
   displayScale?:number;
+  /** Drawing units per surface unit. Labels and packaging are measured in mm, so strokes are recorded finer than 1:1. */
+  detail?:number;
   garmentSide?: 'front' | 'back';
   onFinishDrawing?: (id:string)=>void;
 }
@@ -136,6 +138,13 @@ function isPaintElement(el: DesignElement) {
   return el.type === 'drawing' || el.type === 'distress';
 }
 
+/** Re-measures a stroke in finer units; its brush size already belongs to those units. */
+function scaleRecordedStroke(stroke: RecordedStroke, by: number): RecordedStroke {
+  if (by === 1) return stroke;
+  const box = <T extends { x: number; y: number; width: number; height: number }>(value: T): T => ({ ...value, x: value.x * by, y: value.y * by, width: value.width * by, height: value.height * by });
+  return { ...stroke, points: stroke.points.map(point => ({ ...point, x: point.x * by, y: point.y * by })), paintFrame: stroke.paintFrame && box(stroke.paintFrame), clip: stroke.clip && box(stroke.clip), mirrorAxis: stroke.mirrorAxis === undefined ? undefined : stroke.mirrorAxis * by };
+}
+
 function isEraseTool(tool: PrintsStudioTool) {
   return tool === 'eraser' || tool === 'distressEraser';
 }
@@ -227,6 +236,7 @@ export function PrintsDrawLayer({
   adjustFilter,
   garmentSide = 'front',
   displayScale=1,
+  detail=1,
   onFinishDrawing,
 }: PrintsDrawLayerProps) {
   const studio = usePrintsStudio();
@@ -482,7 +492,7 @@ export function PrintsDrawLayer({
     }
 
     replayPointsRef.current=[...points];
-    renderBrushStroke(sctx, points, drawingRef.current ? { ...s, volumeDraft: true } : s, cssToCanvas, strokeSeedRef.current);
+    renderBrushStroke(sctx, points, drawingRef.current ? { ...s, volumeDraft: true } : s, cssToCanvas / detail, strokeSeedRef.current);
     sctx.restore();
 
     mirrorStroke(sctx);
@@ -550,7 +560,7 @@ export function PrintsDrawLayer({
         if (element.type !== 'drawing' || element.locked || element.hidden || (element.side ?? 'front') !== sideRef.current) return [element];
         if(element.drawing){
           const scaleX=canvas.width/Math.max(1,host.clientWidth),scaleY=canvas.height/Math.max(1,host.clientHeight),recording=element.drawing;
-          const eraser:RecordedStroke={points:replayPointsRef.current.map(p=>{const local=zoneToAsset({x:p.x/scaleX,y:p.y/scaleY},element);return {...p,x:local.x*recording.width,y:local.y*recording.height}}),settings:{...snapshotBrush(studioRef.current),color:'#000',brushSize:studioRef.current.brushSize*recording.width/element.width},seed:strokeSeedRef.current,opacity:studioRef.current.opacity/100};
+          const eraser:RecordedStroke={points:replayPointsRef.current.map(p=>{const local=zoneToAsset({x:p.x/scaleX,y:p.y/scaleY},element);return {...p,x:local.x*recording.width,y:local.y*recording.height}}),settings:{...snapshotBrush(studioRef.current),color:'#000',brushSize:studioRef.current.brushSize*recording.width/element.width/detail},seed:strokeSeedRef.current,opacity:studioRef.current.opacity/100};
           changed=true;return [{...element,drawing:{...recording,erasers:[...(recording.erasers??[]),eraser]}}];
         }
         const image = host.querySelector<HTMLImageElement>(`[data-print-id="${element.id}"] img`);
@@ -576,6 +586,8 @@ export function PrintsDrawLayer({
       (Object.keys({ ...previous.element, ...existing }) as (keyof DesignElement)[]).every(key =>
         ['content', 'x', 'y', 'width', 'height'].includes(key) || existing[key] === previous.element[key]);
     const canAppend = previous && existing && (existing.side ?? 'front') === sideRef.current &&
+      // A layer drawn at another level of detail keeps its own strokes.
+      (tool !== 'brush' || !existing.drawing || Math.abs(existing.drawing.width / existing.width - detail) < .01 * detail) &&
       (compatibleDistress || (tool === 'brush' && existing.drawing === previous.element.drawing && existing.content === previous.element.content && existing.x === previous.element.x && existing.y === previous.element.y && existing.width === previous.element.width && existing.height === previous.element.height && !existing.rotation && !existing.flipHorizontal && !existing.flipVertical && !existing.locked && !existing.hidden && !existing.drawing?.cuts?.length && !existing.drawing?.erasers?.length && !existing.eraseContours?.length &&
         previous.canvas.width === canvas.width && previous.canvas.height === canvas.height));
     const merged = document.createElement('canvas');
@@ -614,11 +626,11 @@ export function PrintsDrawLayer({
       clip:garmentMask?{url:garmentMask.vectorUrl??garmentMask.url,x:-originX,y:-originY,width:garmentMask.width,height:garmentMask.height}:undefined};
     // Each symmetry copy is a real recorded stroke, so restyles and effects reach all of them.
     const symmetryCopies:RecordedStroke[]=guideSymmetryRef.current?symmetryTransforms(guideSymmetryRef.current,cssW,cssH).map(matrix=>({...recorded,points:recorded.points.map(point=>{const next=mapGuidePoint(matrix,point.x+originX,point.y+originY);return {...point,x:next.x-originX,y:next.y-originY};})})):[];
-    const oldStrokes=canAppend&&previous?.element.drawing?previous.element.drawing.strokes.map(s=>offsetRecordedStroke(s,previous.element.x-previous.element.width/2-originX,previous.element.y-previous.element.height/2-originY)):[];
+    const oldStrokes=canAppend&&previous?.element.drawing?previous.element.drawing.strokes.map(s=>offsetRecordedStroke(s,(previous.element.x-previous.element.width/2-originX)*detail,(previous.element.y-previous.element.height/2-originY)*detail)):[];
     const next: DesignElement = {
       // A new stroke keeps the layer's effects, restyle, name and finish.
       ...(tool==='brush'&&canAppend&&existing?existing:{}),
-      ...(tool==='brush'&&recorded.points.length?{drawing:{width:box.w/scaleX,height:box.h/scaleY,strokes:[...oldStrokes,recorded,...symmetryCopies]}}:{}),
+      ...(tool==='brush'&&recorded.points.length?{drawing:{width:box.w/scaleX*detail,height:box.h/scaleY*detail,strokes:[...oldStrokes,...[recorded,...symmetryCopies].map(stroke=>scaleRecordedStroke(stroke,detail))]}}:{}),
       id: canAppend ? previous.element.id : crypto.randomUUID(),
       type: tool === 'distress' ? 'distress' : 'drawing',
       content: dataUrl,
@@ -642,7 +654,7 @@ export function PrintsDrawLayer({
     if (tool === 'distress') distressSessionsRef.current.set(sideRef.current, { element: next, canvas: merged });
     elementsRef.current = updated;
     fn(updated);
-  }, [zone,garmentMask]);
+  }, [zone,garmentMask,detail]);
 
   const restoreEraseLayers = (layers: Map<string, EraseLayer>) => {
     for (const layer of layers.values()) {
@@ -837,7 +849,7 @@ export function PrintsDrawLayer({
       context.translate(shape.x, shape.y);
       context.rotate(shape.rotation * Math.PI / 180);
       context.globalAlpha = 1;
-      context.lineWidth = studioRef.current.brushSize * canvas.width / Math.max(1, canvas.clientWidth);
+      context.lineWidth = studioRef.current.brushSize / detail * canvas.width / Math.max(1, canvas.clientWidth);
       context.lineCap = 'round';
       context.lineJoin = 'round';
       context.beginPath();

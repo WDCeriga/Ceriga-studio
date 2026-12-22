@@ -120,3 +120,5 @@
 
 /* Match the Construction inspector's roughly 56px section rhythm. */
 .ceriga-builder-shell[data-section="Artwork & Graphics"] .studio-inspector-v2:is([data-mode=edit],[data-mode=create]) :is(.studio-fold,.studio-deep-controls)>summary{min-height:56px;padding:16px 0;box-sizing:border-box}
+/* The icon-only rail has no room for its heading; keep the space, hide the cut-off words. */
+.builder-sidebar[data-asset-navigation=true][data-collapsed=true] .asset-navigation-heading>*{visibility:hidden}

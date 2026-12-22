@@ -1,11 +1,12 @@
 import type {DesignElement} from '../components/builder/PrintStudioEditor';
 import {parsePaint,serializePaint} from './studioPaint';
 import {textColours} from './textAppearance';
+import {lookStack} from './imageFilters';
 
 export type ArtworkColourSlot={id:string;name:string;source:string;owners?:string[];swatch:{hex:string;reference?:string}};
 export type ArtworkSlotOverrides=Record<string,{hex:string;reference?:string}>;
 export const artworkSlotKey=(artworkId:string,slotId:string)=>slotId.startsWith('ink-')?`${artworkId}:${slotId}`:slotId;
-const paintKeys=new Set(['color','colour','fill','stroke','shapeFillColor','shapeStrokeColor','borderColor','shadowColor','paintStainColor']);
+const paintKeys=new Set(['color','colour','fill','stroke','shapeFillColor','shapeStrokeColor','borderColor','shadowColor','paintStainColor','inkColor']);
 const colours=(value?:string)=>parsePaint(value)?.stops.map(stop=>stop.color)??(value&&/^#[\da-f]{3,8}$/i.test(value)?[value]:[]);
 export function artworkColours(element:DesignElement):string[]{
  if(element.hidden||element.tracingReference||element.sketchOnly||element.type==='distress')return [];
@@ -19,6 +20,7 @@ export function artworkColours(element:DesignElement):string[]{
  }else if(element.type!=='image')inks.push(...colours(element.color));
  if(element.patternColors)inks.push(...element.patternColors.flatMap(colours));
  if(element.type==='image'&&element.color&&!element.imageFilter)inks.push(...colours(element.color));
+ if(element.type==='image'){const ink=lookStack(element.imageFilter).find(look=>look.id==='ink-layer')?.inkColor;if(ink)inks.push(...colours(ink));}
  if(element.drawing)for(const stroke of element.drawing.strokes??[])inks.push(...colours(stroke.settings?.color));
  if(element.type==='drawing')try{const drawing=JSON.parse(element.content);for(const stroke of drawing.strokes??[])inks.push(...colours(stroke.settings?.color??stroke.color));}catch{/* Old raster drawings have no editable ink slots. */}
  return [...new Set(inks.map(ink=>ink.toLowerCase()))];

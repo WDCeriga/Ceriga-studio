@@ -84,6 +84,7 @@ const DEFAULT_STATE: PrintsStudioState = {
 };
 
 interface PrintsStudioContextValue extends PrintsStudioState {
+  openPanel:(panel:PrintsStudioPanel)=>void;browsing:boolean;setBrowsing:(value:boolean)=>void;deselectRequest:boolean;setDeselectRequest:(value:boolean)=>void;
   inkWearBrush:InkWearBrush|null;setInkWearBrush:(value:InkWearBrush|null)=>void;
   hemEdgeBinding:MutableRefObject<HemWearBinding|null>;
   setHemEdgeBrush:(value:HemEdgeBrushSettings|null)=>void;
@@ -213,6 +214,21 @@ function PrintsStudioDocumentProvider({ children, initialState, onStateChange }:
       return { ...prev, panel, panelRequest:(prev.panelRequest??0)+1, tool, drawingSession: prev.drawingSession + (panel !== prev.panel ? 1 : 0) };
     });
   }, []);
+  const [browsing, setBrowsing] = useState(false), [deselectRequest, setDeselectRequest] = useState(false);
+  /** A side tab was chosen. Library and Patterns can use the selected artwork, so it stays selected; the others start something new. */
+  const openPanel = useCallback((panel: PrintsStudioPanel) => {
+    setPanel(panel);
+    if (panel === 'brush') setTool('brush');
+    if (panel === 'library' || panel === 'patterns') { setBrowsing(true); return; }
+    setBrowsing(false); setSelectionIds([]); setDeselectRequest(true);
+  }, [setPanel, setTool]);
+  // Touching any artwork brings its own controls back.
+  useEffect(() => {
+    if (!browsing) return;
+    const back = (event: PointerEvent) => { if ((event.target as Element)?.closest?.('[data-print-id]')) setBrowsing(false); };
+    window.addEventListener('pointerdown', back, true);
+    return () => window.removeEventListener('pointerdown', back, true);
+  }, [browsing]);
   const setColor = useCallback((color: string) => {
     setState((prev) => ({ ...prev, color }));
   }, []);
@@ -291,6 +307,7 @@ function PrintsStudioDocumentProvider({ children, initialState, onStateChange }:
       hemEdgeBinding,setHemEdgeBrush,inkWearBrush,setInkWearBrush,
       setTool,
       setPanel,
+      openPanel,browsing,setBrowsing,deselectRequest,setDeselectRequest,
       setColor,
       setBrushSize,
       setEraserSize,
@@ -306,7 +323,7 @@ function PrintsStudioDocumentProvider({ children, initialState, onStateChange }:
       setDistressType,
       patchDistressScatter,
     }),
-    [inkWearBrush,outlineRequest,logoRegionEditing,penCurvature,referenceTask,adjustLettersId,selectionAdditive,printArea,textSelection, liveShape,unitsPerCm,booleanPreview,selectionIds, penTargetId, penOperation, state, textEditRequest, cropEditingId, distortEditingId, warpEditingId, pathEditingId, customAreaPointSelection, setCustomAreaPointSelection, setTool, setPanel, setColor, setBrushSize, setEraserSize, setOpacity, setPressure, setGrain, setStabilization, patchBrush, setBrushPreset, newDrawingLayer, newDistressLayer, patchPencil, setDistressType, patchDistressScatter],
+    [inkWearBrush,outlineRequest,logoRegionEditing,penCurvature,referenceTask,adjustLettersId,selectionAdditive,printArea,textSelection, liveShape,unitsPerCm,booleanPreview,selectionIds, penTargetId, penOperation, state, textEditRequest, cropEditingId, distortEditingId, warpEditingId, pathEditingId, customAreaPointSelection, setCustomAreaPointSelection, setTool, setPanel, openPanel, browsing, deselectRequest, setColor, setBrushSize, setEraserSize, setOpacity, setPressure, setGrain, setStabilization, patchBrush, setBrushPreset, newDrawingLayer, newDistressLayer, patchPencil, setDistressType, patchDistressScatter],
   );
 
   return <PrintsStudioContext.Provider value={value}>{children}</PrintsStudioContext.Provider>;
@@ -320,6 +337,7 @@ const IDLE: PrintsStudioContextValue = {
   imageUploader: { current: null },
   cropEditingId: null,
   setCropEditingId: () => {},
+  openPanel:()=>{},browsing:false,setBrowsing:()=>{},deselectRequest:false,setDeselectRequest:()=>{},
   patchBrush: () => {},
   setBrushPreset: () => {},
   newDrawingLayer: () => {},

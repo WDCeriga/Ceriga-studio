@@ -18,7 +18,7 @@ export function PaintInput({ value, onChange, className, onPointerDown, allowGra
   value: string; onChange: (event: { target: { value: string } }) => void; className?: string; onPointerDown?: PointerEventHandler<HTMLButtonElement>; allowGradients?: boolean;colourLibrary?:boolean;onReference?:(reference:string,hex?:string)=>void;ariaLabel?:string;
 }) {
   return <AdvancedColorPopover colourLibrary={colourLibrary} onReference={onReference} value={value} allowGradients={allowGradients} onChange={color => onChange({ target: { value: color } })}>
-    <button type="button" aria-label={ariaLabel} title="Colour" className={`studio-paint-trigger ${className??''}`} onPointerDown={onPointerDown} style={{ background: allowGradients ? paintCss(value) : solidPaint(value) }} />
+    <button type="button" aria-label={ariaLabel} className={`studio-paint-trigger ${className??''}`} onPointerDown={onPointerDown} style={{ background: allowGradients ? paintCss(value) : solidPaint(value) }} />
   </AdvancedColorPopover>;
 }
 

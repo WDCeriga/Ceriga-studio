@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import { mkdir } from 'node:fs/promises';
 await mkdir('node_modules/.cache/print-checks',{recursive:true});
-async function load(name){const path=`node_modules/.cache/print-checks/${name}.mjs`;await build({entryPoints:[`src/app/lib/${name}.ts`],outfile:path,bundle:true,platform:'node',format:'esm',logLevel:'silent'});return import(pathToFileURL(process.cwd()+'/'+path).href);}
+async function load(name){const path=`node_modules/.cache/print-checks/${name}.mjs`;await build({entryPoints:[`src/app/lib/${name}.ts`],outfile:path,bundle:true,platform:'node',format:'esm',loader:{'.woff':'empty','.woff2':'empty','.ttf':'empty','.css':'empty','.png':'dataurl'},logLevel:'silent'});return import(pathToFileURL(process.cwd()+'/'+path).href);}
 const brush=await load('drawingBrush');
 const points=[{x:10,y:20,p:.5,tilt:0},{x:60,y:45,p:1,tilt:.2},{x:120,y:25,p:.7,tilt:0}];
 for(const preset of brush.BRUSH_PRESETS){const settings={...brush.DEFAULT_BRUSH_SETTINGS,...preset.settings,brushPreset:preset.id,brushSize:preset.size};const a=brush.createBrushStamps(points,settings,1,73);assert(a.samples.length>0,preset.id);assert(a.samples.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)),preset.id);assert.deepEqual(a,brush.createBrushStamps(points,settings,1,73));}
