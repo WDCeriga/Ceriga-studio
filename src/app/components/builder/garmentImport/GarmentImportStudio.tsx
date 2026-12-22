@@ -1,4 +1,4 @@
-import {designStructuralPrint} from './designUpload';
+import {designInsideLabel,designStructuralPrint} from './designUpload';
 import { garmentPicture, designSourceViews,cropDesignSource,fillPartColours,sourcePartColours,type DesignSourceView} from '../../../lib/designSource';
 import {getProject} from '../../../lib/projectsDb';
 import {getLocalProject} from '../../../lib/localProjects';
@@ -24,7 +24,7 @@ type Stage = 'upload' | 'reading' | 'check';
 export type ImportMode = 'garment' | 'design';
 /** A print cut out of an uploaded image. Kept prints go onto the garment as editable artwork. */
 /** dpi is at the print's estimated size on the garment; rebuilt means it was redrawn from its flat colours at print size. */
-export type FoundPrint = ExtractedPrint & { view: View; keep: boolean; dpi?: number; widthCm?: number; rebuilt?: boolean };
+export type FoundPrint = ExtractedPrint & { view: View; keep: boolean; dpi?: number; widthCm?: number; rebuilt?: boolean; /** A label on the inside of the garment: off unless it is ticked. */ inside?: boolean };
 /** colour is the main fabric colour read from the upload's front. */
 /** A picture handed over from another page (Mockup to Real view) to become this upload's front image. */
 export const IMPORT_HANDOFF_KEY = 'ceriga.import.handoff';
@@ -204,7 +204,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     const unread = !result.manifest.garmentType || /^(unknown|other|garment)$/i.test(result.manifest.garmentType);
     return { ...result, parts, manifest: unread && noun ? { ...result.manifest, garmentType: noun.toLowerCase() } : result.manifest };
   };
-  const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect, prepareResult:mode==='design'?async (result,updatedViews)=>{let coloured=fromWords(result,updatedViews);for(const side of updatedViews){const file=sourceFiles.current[side];if(bringRef.current.colours&&file&&file.name!==SKETCH_FILE_NAME&&result.parts.some(p=>p.view===side)){try{coloured=await sourcePartColours(coloured,file,side)}catch{setPrintError('Source colours could not be transferred. Review the garment colours before continuing.')}}else if(bringRef.current.colours&&!file)coloured=fillPartColours(coloured,side)}for(const side of updatedViews){const file=sourceFiles.current[side];if(!file)continue;const candidates=await(printTasks.current[side]??Promise.resolve([]));const checked=await Promise.all(candidates.map(async print=>({print,structural:await designStructuralPrint(coloured,print).catch(()=>false)})));if(sourceFiles.current[side]===file)setPrints(previous=>[...previous.filter(p=>p.view!==side),...checked.filter(p=>!p.structural).map(p=>p.print)])}return coloured}:undefined,
+  const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect, prepareResult:mode==='design'?async (result,updatedViews)=>{let coloured=fromWords(result,updatedViews);for(const side of updatedViews){const file=sourceFiles.current[side];if(bringRef.current.colours&&file&&file.name!==SKETCH_FILE_NAME&&result.parts.some(p=>p.view===side)){try{coloured=await sourcePartColours(coloured,file,side)}catch{setPrintError('Source colours could not be transferred. Review the garment colours before continuing.')}}else if(bringRef.current.colours&&!file)coloured=fillPartColours(coloured,side)}for(const side of updatedViews){const file=sourceFiles.current[side];if(!file)continue;const candidates=await(printTasks.current[side]??Promise.resolve([]));const checked=await Promise.all(candidates.map(async print=>{const inside=await designInsideLabel(coloured,print).catch(()=>false);return{print:inside?{...print,inside,keep:false}:print,structural:!inside&&await designStructuralPrint(coloured,print).catch(()=>false)}}));if(sourceFiles.current[side]===file)setPrints(previous=>[...previous.filter(p=>p.view!==side),...checked.filter(p=>!p.structural).map(p=>p.print)])}return coloured}:undefined,
     onUploaded: result => { if (!hasView(result, view)) onView(hasView(result, 'front') ? 'front' : 'back'); } });
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   // Illustrator files are drawn into a picture here first (first artboard, white behind it, like a flat drawing).
@@ -593,6 +593,7 @@ function PrintsFound() {
       <small data-low={print.dpi !== undefined && print.dpi < 150 || undefined} title={print.dpi !== undefined && print.dpi < 150 ? 'Low resolution. Upload the original for a sharp print.' : `${print.width}×${print.height} px`}>{print.dpi !== undefined ? `${print.dpi} DPI` : `${print.width}×${print.height}`}</small>
     </li>)}</ul>}
     {here.some(print => print.dpi !== undefined && print.dpi < 150) && <p className="gi-tip" data-warn="">Some prints are low resolution. Upload the originals in Artwork.</p>}
+    {here.some(print => print.inside) && <p className="gi-tip">Labels inside the garment are left off. Tick one to put it on.</p>}
     {here.length > 0 && <p className="gi-tip">Kept prints go on the garment. You can move or swap them in Artwork.</p>}
   </section>;
 }
