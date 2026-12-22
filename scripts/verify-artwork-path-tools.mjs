@@ -30,7 +30,7 @@ const segment={closed:false,nodes:curved.nodes},splitCurve=api.splitShapeSegment
 for(let i=0;i<=100;i++){const t=i/100,expected=api.pathSegmentPoint(curved.nodes[0],curved.nodes[1],t),actual=t<=.33?api.pathSegmentPoint(splitCurve.nodes[0],splitCurve.nodes[1],t/.33):api.pathSegmentPoint(splitCurve.nodes[1],splitCurve.nodes[2],(t-.33)/.67);near(actual.x,expected.x,.00001);near(actual.y,expected.y,.00001);}
 assert.match(api.pathOperationIssue([a,{...b,type:'text'}],['a','b']),/Convert text/);assert.match(api.pathOperationIssue([a,rect('middle',100,100),b],['a','b']),/neighbouring/);
 assert.throws(()=>api.combineArtworkPaths([a,rect('far',500,500)],['a','far'],'intersect','none'),/no visible area/);
-const fades={id:'fade',type:'faded',enabled:true,intensity:100,seed:42,settings:{amount:65,variation:90,opacity:100}},mask=api.fadedInkMask(fades);assert(mask.startsWith('data:image/svg+xml'));assert.equal(mask,api.fadedInkMask(fades));assert.notEqual(mask,api.fadedInkMask({...fades,seed:43}));assert(!/NaN|Infinity|<image|<canvas/.test(decodeURIComponent(mask)));
+const fades={id:'fade',type:'faded',enabled:true,intensity:100,seed:42,settings:{amount:65,variation:90,opacity:100}},mask=api.fadedInkMask(fades);assert(mask.startsWith('data:image/png'));assert.equal(mask,api.fadedInkMask(fades));assert.notEqual(mask,api.fadedInkMask({...fades,seed:43}));assert(!/NaN|Infinity|<image|<canvas/.test(decodeURIComponent(mask)));
 console.log('Artwork path operations: joins, subtractions, intersections, exclusion, counters, repeated cuts, rotated/flipped paths, exact cubic editing and vector ink fade passed.');
 
 for(const [family,file]of [['Bungee','bungee-latin-400-normal.woff'],['Graduate','graduate-latin-400-normal.woff']]){

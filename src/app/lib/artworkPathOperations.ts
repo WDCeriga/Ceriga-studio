@@ -19,7 +19,8 @@ export function fitPenPath(path: ShapePath, padding = 0) {
   visit(path);
   const left = Math.min(...points.map(p => p.x)) - padding, top = Math.min(...points.map(p => p.y)) - padding;
   const width = Math.max(1, Math.max(...points.map(p => p.x)) - left + padding), height = Math.max(1, Math.max(...points.map(p => p.y)) - top + padding);
-  return { x: left + width / 2, y: top + height / 2, width, height, shapePath: mapShapePath(path, p => ({ x: (p.x - left) / width * 100, y: (p.y - top) / height * 100 })) };
+  // The new path already has any live edge drawn in, so the edge is cleared with it.
+  return { x: left + width / 2, y: top + height / 2, width, height, shapeDistort: undefined, shapePath: mapShapePath(path, p => ({ x: (p.x - left) / width * 100, y: (p.y - top) / height * 100 })) };
 }
 export function shapeWorldPath(element: DesignElement): ShapePath {
   const mapping = shapePointMapping(element), angle = element.rotation * Math.PI / 180;
@@ -87,7 +88,7 @@ export function cutOrAddPenPath(element:DesignElement,worldPath:ShapePath,operat
       const path=shapeToEditablePath(element);
       if(element.letteringParts){const world=shapeWorldPath(element),all=[{...world,subpaths:undefined},...(world.subpaths??[])];for(const part of element.letteringParts){const contours=all.filter(p=>p.letterKey===part.key);if(contours.length&&!stablePolygonDifference(cut,pathPolygons({...contours[0],subpaths:contours.slice(1)})).length){local.letterKey=part.key;break;}}}
 
-      return {...element,shapePath:{...path,subpaths:[...(path.subpaths??[]),local]},shapeOperationSources:element.shapeOperationSources??[element],shapeOperationFrame:element.shapeOperationFrame??{x:element.x,y:element.y,width:element.width,height:element.height,rotation:element.rotation}};
+      return {...element,shapeDistort:undefined,shapePath:{...path,subpaths:[...(path.subpaths??[]),local]},shapeOperationSources:element.shapeOperationSources??[element],shapeOperationFrame:element.shapeOperationFrame??{x:element.x,y:element.y,width:element.width,height:element.height,rotation:element.rotation}};
     }
   }
   const cutter:DesignElement={...element,...fitPenPath(worldPath),id:'pen-region',rotation:0,shapePath:fitPenPath(worldPath).shapePath,shapeEffects:[],flipHorizontal:false,flipVertical:false,letteringSource:undefined,shapeOperationSources:undefined};
@@ -109,7 +110,8 @@ export function restorePathSources(element:DesignElement):DesignElement {
 export function reframeEditedPath(element:DesignElement,path:ShapePath):Partial<DesignElement>{
   if(element.warp||element.perspective)return {shapePath:path};
   const local=mapShapePath(path,p=>({x:p.x/100*element.width,y:p.y/100*element.height}));
-  const fitted=fitPenPath(local,Math.max(1,(element.borderWidth??2)/2+1));
+  // Points are edited on the outline under a live edge, so the edge stays.
+  const {shapeDistort:_edge,...fitted}=fitPenPath(local,Math.max(1,(element.borderWidth??2)/2+1));
   const dx=(fitted.x-element.width/2)*(element.flipHorizontal?-1:1),dy=(fitted.y-element.height/2)*(element.flipVertical?-1:1),angle=element.rotation*Math.PI/180;
   return {...fitted,x:element.x+dx*Math.cos(angle)-dy*Math.sin(angle),y:element.y+dx*Math.sin(angle)+dy*Math.cos(angle)};
 }

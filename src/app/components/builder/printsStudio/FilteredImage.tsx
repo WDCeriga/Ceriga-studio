@@ -2,9 +2,9 @@ import {canvasPaint} from '../../../lib/studioPaint';
 import {useContext} from 'react';
 import {ArtworkResolutionContext,ArtworkThumbnailContext,ArtworkExportContext} from './ArtworkResolutionContext';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import type { ImageFilterSettings } from '../../../lib/imageFilters';
+import { activeLooks, type ImageFilterSettings } from '../../../lib/imageFilters';
 import { gradeIsActive, type ImageGrade } from '../artwork-engine/image/grade';
-import { filteredImagePixels, paintFilteredImage } from '../../../lib/imageFilterRendering';
+import { cachedLooks, filteredImagePixels, paintFilteredImage } from '../../../lib/imageFilterRendering';
 import { friendlyError } from '../../../lib/friendlyError';
 
 type Rendered = Awaited<ReturnType<typeof filteredImagePixels>>;
@@ -16,13 +16,13 @@ export function FilteredImage({ source, settings, grade, alt, className, style, 
   const inheritedThumbnail=useContext(ArtworkThumbnailContext);
   const thumbnail=explicitThumbnail||inheritedThumbnail;
   const running=useRef<Promise<unknown>|null>(null);
-  const graded = gradeIsActive(grade), active = Boolean(tint) || graded || (!!settings && settings.id !== 'none' && (settings.intensity ?? 100) > 0);
+  const graded = gradeIsActive(grade), active = Boolean(tint) || graded || activeLooks(settings).length > 0, stacked = Boolean(settings?.layers?.length);
   const displayScale=useContext(ArtworkResolutionContext),host=useRef<HTMLSpanElement>(null),[detail,setDetail]=useState(exporting?8192:256);
   useLayoutEffect(()=>{if(exporting){setDetail(8192);return;}if(thumbnail||!active)return;let timer=0;
     const update=()=>{clearTimeout(timer);timer=window.setTimeout(()=>{const edge=Math.max(host.current?.offsetWidth??0,host.current?.offsetHeight??0)*displayScale*(window.devicePixelRatio||1)*1.25;setDetail(Math.min(8192,Math.max(256,Math.ceil(edge/256)*256)))},80)};
     update();const observer=new ResizeObserver(update);if(host.current)observer.observe(host.current);return()=>{clearTimeout(timer);observer.disconnect()};
   },[displayScale,thumbnail,active,exporting]);
-  const effect = JSON.stringify({ id: 'none', ...settings, intensity: 100 }), gradeKey = graded ? JSON.stringify(grade) : '';
+  const effect = JSON.stringify(cachedLooks({ id: 'none', ...settings })), gradeKey = graded ? JSON.stringify(grade) : '';
   const key = `${source}:${effect}:${gradeKey}:${thumbnail}:${detail}`;
   const canvas = useRef<HTMLCanvasElement>(null);
   const [result, setResult] = useState<{ key: string; source: string; pixels?: Rendered; error?: string }>();
@@ -44,9 +44,9 @@ export function FilteredImage({ source, settings, grade, alt, className, style, 
         try{const pixels=await filteredImagePixels(source, JSON.parse(effect), thumbnail ? 96 : detail, gradeKey ? JSON.parse(gradeKey) : undefined);if(!cancelled)setResult({key,source,pixels});}
         catch(error){if(!cancelled)setResult({key,source,error:friendlyError(error,'This filter isn’t available for this image.')});}
       })();running.current=task;void task.finally(()=>{if(running.current===task)running.current=null;});
-    }, gradeKey ? 45 : 0);
+    }, gradeKey || stacked ? 45 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [active, source, effect, gradeKey, key, thumbnail, attempt,detail]);
+  }, [active, source, effect, gradeKey, stacked, key, thumbnail, attempt,detail]);
   useLayoutEffect(() => {
     if (active && displayed && canvas.current) {
       paintFilteredImage(canvas.current, result!.pixels!, settings?.intensity ?? 100);

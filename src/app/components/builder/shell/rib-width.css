@@ -1,0 +1,20 @@
+/* Rib width: each tile shows its own ribs; the slider matches the Fabric look sliders. */
+.rw { --rw-ink: var(--builder-ui-text, #1f1f1d); --rw-muted: var(--builder-ui-muted, #77766f); --rw-tile: #f3f2ef; }
+.rw .rw-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 8px; }
+.rw .rw-tiles button { display: flex; flex-direction: column; gap: 6px; padding: 5px 5px 7px; border: 0; border-radius: 8px; background: var(--rw-tile); color: var(--rw-muted); font: inherit; text-align: center; cursor: pointer; transition: background-color .14s ease-out, box-shadow .14s ease-out; }
+.rw .rw-tiles button:hover { background: #ebeae6; }
+.rw .rw-tiles button[aria-checked='true'] { background: #fff; color: var(--rw-ink); box-shadow: 0 0 0 1.5px var(--rw-ink); }
+.rw .rw-tiles button:focus { outline: none; }
+.rw .rw-tiles button:focus-visible { box-shadow: 0 0 0 3px rgba(31,31,29,.18); }
+.rw .rw-tiles span { font-size: 10.5px; line-height: 1.1; }
+.rw .rw-tiles i { display: block; height: 34px; border-radius: 4px; }
+.rw .rw-row { display: grid; grid-template-columns: minmax(0, 1fr) 62px; align-items: center; gap: 12px; min-height: 30px; }
+.rw .rw-row output { padding: 5px 0; border-radius: 6px; background: var(--rw-tile); font-size: 11px; font-weight: 500; line-height: 1; color: var(--rw-ink); text-align: center; font-variant-numeric: tabular-nums; }
+.rw input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: 0; background: transparent; cursor: pointer; }
+.rw input[type='range']::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--rw-ink) var(--rw-fill, 0%), #e3e2de var(--rw-fill, 0%)); }
+.rw input[type='range']::-moz-range-track { height: 3px; border-radius: 3px; background: #e3e2de; }
+.rw input[type='range']::-moz-range-progress { height: 3px; border-radius: 3px; background: var(--rw-ink); }
+.rw input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.14), 0 1px 2px rgba(0,0,0,.12), 0 2px 6px rgba(0,0,0,.08); }
+.rw input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.14), 0 1px 2px rgba(0,0,0,.12); }
+.rw input[type='range']:focus { outline: none; }
+.rw input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgba(0,0,0,.2), 0 0 0 4px rgba(31,31,29,.14); }

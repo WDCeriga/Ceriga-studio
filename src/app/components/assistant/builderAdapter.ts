@@ -41,6 +41,8 @@ export type BuilderAssistantHost = {
     fabricDefault?: string; fabricAssignments: Record<string, string>;
     /** Fabric look edits by fabric id (size, depth, direction, finish). */
     fabricLooks?: Record<string, import('../../data/garmentFabrics').FabricLook>;
+    /** Rib width by part id, in garment canvas units (see ribWidth.ts). */
+    ribWidths?: Record<string, number>;
     measurements: { id: string; label: string; values: Record<string, string> }[]; baseSize: string; unit: string;
     wash: WashEdit; stitching?: string; notes: Record<string, string>;
     quantities?:unknown;setQuantities?(args:Record<string,unknown>):unknown;
@@ -417,6 +419,19 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             const result = art.placeImage(elements, a.side && scene.sided ? { ...scene, side: a.side } : scene, { src: cut?.dataUrl ?? file.dataUrl, pixels: cut ? { width: cut.width, height: cut.height } : { width: file.width, height: file.height }, x: a.x, y: a.y, width: a.width, name: a.name ?? file.name, remove_background: a.remove_background, side: a.side });
             h.artwork.write(result.elements, result.selectedId);
             return ok(result.summary, result.data);
+          }
+          case 'edit_artwork_image': {
+            const target = h.artwork.read().elements.find(row => row.id === a.id);
+            if (!target) return fail(`No artwork object has id ${a.id}.`);
+            const issue = art.imageEditIssue(target);
+            if (issue) return fail(issue);
+            const edited = await env.editImage({ source: target.content, change: a.change });
+            // The user may have moved or restyled it meanwhile: change only its picture.
+            const { elements } = live().artwork.read(), current = elements.find(row => row.id === a.id);
+            if (!current || current.content !== target.content) return fail('The picture was changed or removed while this was being made, so nothing was replaced.');
+            const result = art.setImageVersion(elements, a.id, { content: edited.image, label: a.change, pixels: { width: edited.width, height: edited.height } }, !edited.transparent);
+            live().artwork.write(result.elements, result.selectedId);
+            return ok(result.summary, { id: a.id, note: 'Raster picture. The earlier version is kept under Versions in the image panel.' });
           }
           case 'generate_artwork': {
             const image = await env.generateImage({ prompt: a.prompt, kind: a.kind, transparent: a.transparent, colours: a.colours });

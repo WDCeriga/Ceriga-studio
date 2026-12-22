@@ -1,7 +1,7 @@
 import { cacheSvgResult } from './svgResultCache';
 import type { GarmentFabric } from '../data/garmentFabrics';
 import { renderFabricSvg, tintPotraceSvg } from './tshirtSvgUtils';
-import { fabricMaterial, fabricScanSurface, getFabricScanAssetRevision, hasFabricScanSurface, lookScale } from './fabricTextureScans';
+import { fabricAngle, fabricMaterial, fabricScanSurface, getFabricScanAssetRevision, hasFabricScanSurface, lookScale } from './fabricTextureScans';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -105,7 +105,7 @@ function renderTexturedFabricSvgUncached(
     const inverse = shapeMatrix(shape, root).inverse();
     if (![inverse.a, inverse.b, inverse.c, inverse.d, inverse.e, inverse.f].every(Number.isFinite)) continue;
     // Look direction turns the whole pattern (rotating inside the tile would show seams).
-    const transform = inverse.scale(fabricPatternScale(fabric, 2048, interior)).rotate(fabric.look?.angle ?? 0).toString();
+    const transform = inverse.scale(fabricPatternScale(fabric, 2048, interior)).rotate(fabricAngle(fabric)).toString();
     const baseColor = inheritedFill(shape, root);
     const key = `${transform}|${baseColor}`;
     let patternId = patterns.get(key);

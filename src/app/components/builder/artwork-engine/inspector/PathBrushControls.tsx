@@ -1,3 +1,4 @@
+import { PaintInput } from '../../PrintStudioColorPopover';
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import type { DesignElement } from '../../PrintStudioEditor';
@@ -20,7 +21,7 @@ export function PathBrushControls({ element, update }: { element: DesignElement;
     <div className="draw-brushes"><div className="draw-brush-grid" role="region" aria-label="Line brushes" tabIndex={0}>{brushes.map(brush => <button key={brush.id} type="button" aria-label={`Line brush ${brush.label}`} aria-pressed={current === brush.id} onClick={() => update(pathBrushPatch(element, brush.id as BrushPreset))}><StrokeSample preset={brush} /><span>{brush.label}</span>{current === brush.id && <Check size={12} />}</button>)}</div></div>
     {on && <>
       <StudioRange label="Brush size" min={1} max={120} unit="" value={Math.round(element.borderWidth ?? 10)} onChange={borderWidth => update({ borderWidth })} />
-      <div className="cx-volume-row"><span>Brush colour</span>{/^#[\da-f]{6}$/i.test(colour) && <input type="color" aria-label="Brush colour" value={colour} onChange={event => update({ shapeStrokeColor: event.target.value })} />}</div>
+      <div className="cx-volume-row"><span>Brush colour</span>{/^#[\da-f]{6}$/i.test(colour) && <PaintInput className="cx-ink-swatch" ariaLabel="Brush colour" value={colour} onChange={event => update({ shapeStrokeColor: event.target.value })} />}</div>
       {isVolumeBrush(String(current)) && <VolumeBrushControls preset={String(current)} values={settings as unknown as Partial<VolumeSettings>} onChange={patch => update(patchPathBrush(element, patch))} />}
       <button type="button" className="artwork-reset" onClick={() => update(clearPathBrush(element))}>Remove brush</button>
     </>}

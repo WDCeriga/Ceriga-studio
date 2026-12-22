@@ -1,3 +1,4 @@
+import { PaintInput } from '../../PrintStudioColorPopover';
 import { useContext, useMemo, useRef, useState } from 'react';
 import { ArtworkSurfaceContext } from '../../printsStudio/ArtworkSurfaceContext';
 import { useArtworkScene } from '../state/scene';
@@ -26,9 +27,10 @@ import { TEXT_EFFECTS, createShapeEffect, type TextEffectId } from '../../../../
 
 const QUICK_DRAWING_EFFECTS = (['distressed', 'halftone', 'riso', 'screen-print', 'sticker', 'glow', 'long-shadow', 'foil', 'chrome', 'glitter', 'embroidery', 'gradient'] as TextEffectId[]).map(id => ({ id, label: TEXT_EFFECTS.find(effect => effect.id === id)?.label ?? id }));
 const QUICK_RESTYLES = ['inflate', 'stipple-tube', 'puffy-paint', 'balloon', 'chrome-tube', 'neon-tube', 'halo-line', 'hairline', 'spray', 'chalk', 'marker', 'pen'].map(id => ({ id, label: BRUSH_PRESETS.find(brush => brush.id === id)?.label ?? id }));
-import { imageFilterControls, type ImageFilterId } from '../../../../lib/imageFilters';
+import { SIMILAR_LABELS, canPasteStyle, copyStyle, pasteStyle, similarChoices, similarTo, useCopiedStyle } from '../state/artworkStyle';
+import { cutLook, imageFilterControls, setCutLook, setTopLook, topLook, type ImageFilterId } from '../../../../lib/imageFilters';
 
-const IMAGE_LOOKS: { id: ImageFilterId; label: string }[] = [{ id: 'none', label: 'Original' }, { id: 'bw', label: 'B&W' }, { id: 'vintage', label: 'Vintage' }, { id: 'film', label: 'Film' }, { id: 'washed', label: 'Washed' }, { id: 'duotone', label: 'Duotone' }, { id: 'halftone', label: 'Halftone dots' }, { id: 'screen-print', label: 'Screen print' }, { id: 'threshold', label: 'Stencil' }];
+const IMAGE_LOOKS: { id: ImageFilterId; label: string }[] = [{ id: 'none', label: 'Original' }, { id: 'bw', label: 'B&W' }, { id: 'vintage', label: 'Vintage' }, { id: 'film', label: 'Film' }, { id: 'washed', label: 'Washed' }, { id: 'duotone', label: 'Duotone' }, { id: 'halftone', label: 'Halftone dots' }, { id: 'see-through-halftone', label: 'See-through dots' }, { id: 'dither', label: 'Dither' }, { id: 'screen-print', label: 'Screen print' }, { id: 'threshold', label: 'Stencil' }];
 
 /** Every colour in the selection as its own swatch. Changing one recolours it everywhere it is used. */
 function SelectionColours({ elements, ids, onChange }: { elements: DesignElement[]; ids: string[]; onChange: (next: DesignElement[]) => void }) {
@@ -38,11 +40,9 @@ function SelectionColours({ elements, ids, onChange }: { elements: DesignElement
   return <span className="cx-selection-colours" role="group" aria-label="Selection colours">{shown.map(group => <ColourWell key={group.colour + group.uses.map(use => use.key).join()} label={group.labels.join(', ') + (group.uses.length > 1 ? ` · ${group.uses.length} places` : '')} value={group.colour} onChange={colour => onChange(recolourSelection(elements, group.uses, colour))} />)}{colours.length > shown.length && <small>+{colours.length - shown.length}</small>}</span>;
 }
 
-/** A quiet round colour well (native picker) for the context toolbar. */
+/** A quiet round colour well for the context toolbar. */
 function ColourWell({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
-  return <label className="cx-colour-well" title={label} style={{ background: value }}>
-    <input type="color" aria-label={label} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#171717'} onChange={event => onChange(event.target.value)} />
-  </label>;
+  return <PaintInput className="cx-colour-well" ariaLabel={label} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#171717'} onChange={event => onChange(event.target.value)} />;
 }
 
 /**
@@ -81,7 +81,11 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
   const combine = useCombine(elements, multi && !hidden ? ids : [], (next, id) => { onChange(next, id); studio.setSelectionIds([]); studio.setSelectionAdditive(false); studio.setBooleanPreview([]); });
 
 
+  const styleSource = useCopiedStyle();
   const handlers: ContextHandlers = {
+    copyStyle: selected ? () => copyStyle(selected) : undefined,
+    pasteStyle: styleSource && elements.some(element => ids.includes(element.id) && canPasteStyle(element) && element.id !== styleSource.id) ? () => onChange(pasteStyle(elements, ids, styleSource), selectedId ?? undefined) : undefined,
+    selectSimilar: selected ? similarChoices(selected).map(by => ({ by, ids: similarTo(elements, selected, by) })).filter(item => item.ids.length > 1).map(item => ({ label: SIMILAR_LABELS[item.by], count: item.ids.length, run: () => studio.setSelectionIds(item.ids) })) : undefined,
     duplicate: () => {
       if (!multi && selectedId) { onDuplicate(selectedId); return; }
       const copies = elements.filter(element => ids.includes(element.id)).map((element, index) => ({ ...element, id: `${Date.now()}-${index}`, x: element.x + 12, y: element.y + 12, locked: false }));
@@ -107,16 +111,16 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
       clear: selected.drawingRestyle ? () => onUpdate(selected.id, clearRestyle(selected)) : undefined,
     } : undefined,
     image: selected?.type === 'image' ? {
-      looks: IMAGE_LOOKS, look: selected.imageFilter?.id ?? 'none',
+      looks: IMAGE_LOOKS, look: topLook(selected.imageFilter)?.id ?? 'none',
       setLook: id => {
-        onUpdate(selected.id, { imageFilter: id === 'none' ? undefined : { id: id as ImageFilterId, intensity: selected.imageFilter?.intensity ?? 100 } });
+        onUpdate(selected.id, { imageFilter: setTopLook(selected.imageFilter, id as ImageFilterId) });
         // Looks printed in inks open their colours, so the ink can be chosen straight away.
         if (imageFilterControls(id as ImageFilterId).some(control => control.key === 'shadowColor')) revealImageTool('look');
       },
-      cutout: Boolean(selected.imageGrade?.cutout) || selected.imageFilter?.id === 'remove-background',
+      cutout: Boolean(selected.imageGrade?.cutout) || cutLook(selected.imageFilter)?.id === 'remove-background',
       toggleCutout: () => {
-        const on = Boolean(selected.imageGrade?.cutout) || selected.imageFilter?.id === 'remove-background';
-        onUpdate(selected.id, { imageGrade: { ...selected.imageGrade, cutout: on ? undefined : { id: 'remove-background', intensity: 100 } }, ...(selected.imageFilter?.id === 'remove-background' ? { imageFilter: undefined } : {}) });
+        const looked = cutLook(selected.imageFilter)?.id === 'remove-background', on = Boolean(selected.imageGrade?.cutout) || looked;
+        onUpdate(selected.id, { imageGrade: { ...selected.imageGrade, cutout: on ? undefined : { id: 'remove-background', intensity: 100 } }, ...(looked ? { imageFilter: setCutLook(selected.imageFilter) } : {}) });
       },
       recolour: () => revealImageTool('recolour'), trace: () => revealImageTool('trace'),
     } : undefined,

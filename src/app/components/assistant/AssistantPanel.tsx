@@ -224,7 +224,7 @@ function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick,
   </div>;
 }
 
-const ARTWORK_TOOLS = /^(create_text|create_shape|update_object|apply_effect|transform_objects|edit_artwork_structure|generate_artwork|place_object|place_reference_image|trace_artwork|align_objects|arrange_layer|delete_objects|replace_all_artwork|edit_surface_artwork|place_surface_image|apply_image_filter|create_pattern|update_pattern|add_distress|select_object)$/;
+const ARTWORK_TOOLS = /^(create_text|create_shape|update_object|apply_effect|transform_objects|edit_artwork_structure|generate_artwork|edit_artwork_image|place_object|place_reference_image|trace_artwork|align_objects|arrange_layer|delete_objects|replace_all_artwork|edit_surface_artwork|place_surface_image|apply_image_filter|create_pattern|update_pattern|add_distress|select_object)$/;
 const areaOf = (tool = '') => /label/.test(tool) ? 'Labels' : /packaging/.test(tool) ? 'Packaging' : ARTWORK_TOOLS.test(tool) ? 'Artwork' : 'Garment';
 /** Plain wording for a finished step: no internal words, no raw codes. */
 const plain = (action: ActionItem) => (action.detail ?? action.label).replace(/\bnative\s+/gi, '').replace(/\beditable\s+/gi, '').replace(/\s*\(library:[^)]*\)/i, '');

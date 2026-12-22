@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {surfaceRuntime} from './surface-test-runtime.mjs';
-const {api}=await surfaceRuntime(`export * from './src/app/data/garmentRegressionFixtures';export * from './src/app/data/importedGarmentMeasurements';export * from './src/app/data/importedGarmentBack';export * from './src/app/data/customAssets';export {normalizeImportedGarment,importedControlGroups} from './src/app/data/importedGarment';export * from './src/app/data/customAssetTargets';`);
+const {api}=await surfaceRuntime(`export * from './src/app/data/importedRegionAssignments';export * from './src/app/data/garmentRegressionFixtures';export * from './src/app/data/importedGarmentMeasurements';export * from './src/app/data/importedGarmentBack';export * from './src/app/data/customAssets';export {normalizeImportedGarment,importedControlGroups} from './src/app/data/importedGarment';export * from './src/app/data/customAssetTargets';`);
 for(const family of ['tee','hoodie','trousers','shorts']){
  const garment=api.createGarmentRegressionFixture(family,true);
  const guides=api.importedMeasurementGuides(garment,'front').filter(item=>item.length>0);
@@ -39,3 +39,12 @@ console.log('PASS: detected necks, hoods, sleeves, pockets and hems override inc
 const panelSleeve=api.createGarmentRegressionFixture('tee');
 panelSleeve.parts=panelSleeve.parts.map(part=>part.semanticType==='sleeve'?{...part,semanticType:'panel',structuralRole:'sleeve',builderCategory:'fabric-colour'}:part);
 assert.ok(api.normalizeImportedGarment(panelSleeve).parts.filter(part=>part.structuralRole==='sleeve').every(part=>part.builderCategory==='sleeves'));
+
+const region=(id,view)=>({id,view,candidateIds:[id]});
+const withBack=drawing=>({cleanDrawing:'front',parts:[{id:'body',view:'front',colorable:true},{id:'back-body',view:'back',colorable:true}],
+ manifest:{view:'front',frontView:{cleanDrawing:'front',constructionRegions:{version:1,regions:[region('body','front')]}},backView:{cleanDrawing:drawing,constructionRegions:{version:1,regions:[region('back-body','back')]}}}});
+const chosen=[{body:'#222222','back-body':'#111111'},{assignments:{body:'mesh','back-body':'rib-wide'},unlinkedGroups:[],garmentDefault:'french-terry',ribWidths:{body:12,'back-body':18}}];
+const redrawn=api.reconcileImportedRegionAssignments(withBack('one'),withBack('two'),...chosen);
+assert.deepEqual(redrawn,{partColors:{body:'#222222'},fabricAssignments:{assignments:{body:'mesh'},unlinkedGroups:[],garmentDefault:'french-terry',ribWidths:{body:12}}});
+assert.deepEqual(api.reconcileImportedRegionAssignments(withBack('one'),withBack('one'),...chosen),{partColors:chosen[0],fabricAssignments:chosen[1]});
+console.log('PASS: a redrawn back drops the old back\'s fabrics; the front, rib widths and default fabric stay.');

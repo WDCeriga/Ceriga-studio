@@ -431,7 +431,7 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
     buffer = io.BytesIO()
     drawing.save(buffer, format="PNG")
     drawing_bytes = buffer.getvalue()
-    progress("key", "Building the SVG")
+    progress("key", "Tracing the finished lines")
     result = trace_only(drawing_bytes, view=view)
     source_buffer = io.BytesIO()
     photo.thumbnail((1024, 1024))
@@ -475,7 +475,8 @@ def estimate_back(front_bytes: bytes, garment_type: str = "", notes: str = "") -
     with Image.open(io.BytesIO(front_bytes)) as opened:
         if opened.width * opened.height > 24_000_000:
             raise GarmentError("The front drawing is too large.")
-        front = opened.convert("RGB")
+        # Seen from behind, left and right swap. The image model copies the layout it is shown, so the front is turned first.
+        front = ImageOps.mirror(opened.convert("RGB"))
     provider = AstraProvider(dict(os.environ))
     analysis = {"garmentType": garment_type[:40] or "unknown", "construction": "See the front drawing.", "subtype": "unknown", "fit": "unknown", "backNotes": notes.strip()[:600]}
     progress("redraw", "Drawing the back from the front (about 35 seconds)")
@@ -495,10 +496,10 @@ def estimate_back(front_bytes: bytes, garment_type: str = "", notes: str = "") -
         raise GarmentError(f"The drawn back did not match the front outline closely enough ({overlap:.0%}). Retry, or add a back photo.")
     buffer = io.BytesIO()
     aligned.save(buffer, format="PNG")
-    progress("key", "Building the SVG")
+    progress("key", "Tracing the finished lines")
     result = trace_only(buffer.getvalue(), view="back")
     result["processingMode"] = "photo"
-    result["process"].update(externalServicesUsed=True, inputStage="openai-estimated-back")
+    result["process"].update(externalServicesUsed=True, inputStage="openai-estimated-back", frontMirrored=True)
     result["sourceManifest"].update(lineCleaning=cleaning, outlineMatch=round(overlap, 4))
     result["reviewNotes"] = ["Estimated back drawn from the front flat. Hidden rear details are unknown; edit it or replace it with a back photo."]
     result["manifest"]["uncertainties"] = list(result["reviewNotes"])

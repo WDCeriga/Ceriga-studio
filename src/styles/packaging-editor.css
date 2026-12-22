@@ -111,3 +111,8 @@
 .lbx-review-txt { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; font: var(--cx-t-meta); color: var(--cx-muted); }
 .lbx-review-txt b { font: 500 13px/1.3 var(--cx-font); color: var(--cx-ink); }
 .lbx-warn { color: #9a5b00; font: var(--cx-t-meta); }
+/* The tabs share the panel's width instead of running past it, and Labels shows its Your labels / Add row once. */
+@media (min-width: 768px) {
+  :root:not([data-device=tablet]) .pk .mobile-page-tools > button { flex: 1 1 auto; min-width: 0; padding-inline: 6px; font-size: 12px; white-space: nowrap; }
+  .lbx .mobile-page-tools[aria-label='Label manager'] { display: none; }
+}

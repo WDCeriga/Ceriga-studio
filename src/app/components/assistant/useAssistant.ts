@@ -10,7 +10,7 @@ import { analyseReference } from './referenceAnalysis';
 import { searchKnowledge } from '../../../../shared/assistant/knowledge';
 import type { CustomPart } from './builderAdapter';
 import type { BrandKit } from '../../lib/brandKit';
-import { cropImage, generateImage, runStep, confirmAssistantBilling, type Attachment } from './transport';
+import { cropImage, editImage, generateImage, runStep, confirmAssistantBilling, type Attachment } from './transport';
 import type { AssistantAdapter, BatchHandle, ToolEnv, ToolOutcome } from './types';
 
 /**
@@ -174,7 +174,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     }
     if (!state.batchOpen && spec.risk !== 'read') { target.beginBatch(state.request); state.batchOpen = true; }
     setPhase(spec.label);
-    const env: ToolEnv = { attachments: attachments.current, brand: brandRef.current, signal, progress: label => setPhase(label), generateImage: request => generateImage(request, signal,state.billing) };
+    const env: ToolEnv = { attachments: attachments.current, brand: brandRef.current, signal, progress: label => setPhase(label), generateImage: request => generateImage(request, signal,state.billing), editImage: request => editImage(request, signal, state.billing) };
     const canvasCue=beginCanvasEdit(actionId,name,args);
     let outcome: ToolOutcome;
     try { outcome = await target.run(name, args, env); }

@@ -1,4 +1,5 @@
 import {roundNormalizedVectorPath} from './roundedVectorPath';
+import {distortPath,type ShapeDistort} from './shapeDistort';
 import {ARTWORK_MOTIFS,editableSvgPath} from './artworkMotifs';
 import {parametricShapeControls,parametricShapePath} from '../components/builder/artwork-engine/geometry/shapes/registry';
 export interface ShapePathNode {
@@ -21,6 +22,7 @@ export interface ShapePath {
 }
 
 export interface ShapeGeometryElement {
+  shapeDistort?:ShapeDistort;
   shapeCornerRadius?:number;
   shapeCornerStyle?:'round'|'scoop'|'chamfer';
   drawingVectorSource?:unknown;
@@ -359,7 +361,7 @@ export function shapeContourHasArea(part:ShapePath):boolean {
 }
 export function shapeIsClosed(element: ShapeGeometryElement): boolean {
   if (element.type && element.type !== 'shape') return false;
-  const path = shapeToEditablePath(element);
+  const path = shapeBasePath(element);
   const contours = (part: ShapePath): ShapePath[] => [...(part.nodes.length ? [part] : []), ...(part.subpaths ?? []).flatMap(contours)];
   const parts = contours(path);
   return parts.some(shapeContourHasArea) && (Boolean(element.drawingVectorSource) || parts.every(part=>part.closed));
@@ -379,5 +381,7 @@ function fittedShapeToEditablePath(element:ShapeGeometryElement):ShapePath{
  const fit=(p:ShapePath):ShapePath=>{const nodes:ShapePathNode[]=[];for(const n of p.nodes){const next={...point(n),...(n.in?{in:point(n.in)}:{}),...(n.out?{out:point(n.out)}:{})},prev=nodes.at(-1);if(prev&&Math.hypot(prev.x-next.x,prev.y-next.y)<1e-8){if(next.out)prev.out=next.out}else nodes.push(next)}return {closed:p.closed,nodes,...(p.subpaths?{subpaths:p.subpaths.map(fit)}:{})}};return fit(path);
 }
 
-/** A zero radius always returns the original editable path. */
-export function shapeToEditablePath(element:ShapeGeometryElement):ShapePath{const path=fittedShapeToEditablePath(element);return element.shapeCornerRadius?roundNormalizedVectorPath(path,element.shapeCornerRadius,Math.max(1,element.width??100),Math.max(1,element.height??100),element.shapeCornerStyle??'round'):path;}
+/** The outline before live edges (rough, wavy, twist). Point editing works on this one. */
+export function shapeBasePath(element:ShapeGeometryElement):ShapePath{const path=fittedShapeToEditablePath(element);return element.shapeCornerRadius?roundNormalizedVectorPath(path,element.shapeCornerRadius,Math.max(1,element.width??100),Math.max(1,element.height??100),element.shapeCornerStyle??'round'):path;}
+/** The outline as drawn. With no live edge it is the original editable path. */
+export function shapeToEditablePath(element:ShapeGeometryElement):ShapePath{const path=shapeBasePath(element);return element.shapeDistort?distortPath(path,element.shapeDistort,element.width??100,element.height??100):path;}

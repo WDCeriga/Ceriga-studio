@@ -133,3 +133,30 @@ html[data-device=tablet] .labels-studio .label-colour-chip small{font-size:11px}
 /* Follow Safari's visible viewport so bottom settings remain above the keyboard. */
 html[data-device=tablet] .pk,
 html[data-device=tablet] .surface-artwork-editor.builder-context{top:var(--ipad-viewport-top,0px)!important;bottom:auto!important;height:var(--ipad-viewport-height,100dvh)!important}
+/* Inspector drawing controls use their own compact layout, rather than the canvas rail. */
+html[data-device=tablet] .phone-artwork-controls .draw-canvas-tools{flex-direction:row!important;align-items:center;justify-content:flex-start;width:100%;height:auto;max-height:none;transform:none;inset:auto;overflow:visible;padding:0;border:0;background:transparent}
+html[data-device=tablet] .phone-artwork-controls .draw-canvas-tools>i{display:none}
+html[data-device=tablet] .phone-artwork-controls .draw-canvas-tools>button{flex:0 0 42px;width:42px;height:42px;padding:4px;gap:3px}
+html[data-device=tablet] .phone-artwork-controls .draw-canvas-tools>button>span,html[data-device=tablet] .phone-artwork-controls .draw-ink>span{font-size:10px}
+html[data-device=tablet] .phone-artwork-controls .draw-ink{flex:0 0 42px;padding:0;gap:3px}
+html[data-device=tablet] .phone-artwork-controls .draw-quick-settings{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;box-sizing:border-box}
+html[data-device=tablet] .phone-artwork-controls .draw-quick-settings .draw-tool-name{display:none}
+html[data-device=tablet] .phone-artwork-controls .draw-size-trigger{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:36px;margin:0;padding:6px 8px}
+html[data-device=tablet] .phone-artwork-controls .draw-opacity-control{display:grid;grid-template-columns:minmax(0,1fr) 72px;align-items:center;gap:6px 10px;width:100%;min-width:0;font-size:12px}
+html[data-device=tablet] .phone-artwork-controls .draw-opacity-control>span{grid-column:1;grid-row:1}
+html[data-device=tablet] .phone-artwork-controls .draw-opacity-control>.studio-slider-value{grid-column:2;grid-row:1;width:72px;min-width:0;height:36px;margin:0;box-sizing:border-box}
+html[data-device=tablet] .phone-artwork-controls .draw-opacity-control>.studio-slider-value>input{width:4ch!important;min-width:0!important;height:auto;padding:0!important;font-size:16px}
+html[data-device=tablet] .phone-artwork-controls .draw-opacity-control>input[type=range]{grid-column:1/-1;grid-row:2;width:100%;min-width:0;height:24px;margin:0;padding:0}
+
+html[data-device=tablet] .draw-paint-panel>.phone-artwork-controls{display:none!important}
+.tablet-brush-controls{position:absolute;right:16px;top:16px;z-index:36;display:flex;align-items:center;gap:8px;min-height:40px;padding:8px 12px;border:1px solid #e6e6e1;border-radius:10px;background:white;color:#262626;font-size:13px;box-shadow:0 2px 8px #00000008}
+.tablet-brush-controls[data-state=open]{background:#f3f3ef}
+.tablet-brush-popover{z-index:110;width:min(300px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box}
+.tablet-brush-popover>header{margin-bottom:12px}
+html[data-device=tablet] .tablet-brush-popover .draw-canvas-tools{flex-wrap:nowrap;gap:4px}
+html[data-device=tablet] .tablet-brush-popover .draw-quick-settings{margin-top:12px}
+html[data-device=tablet] .tablet-brush-popover{display:block!important}
+html[data-device=tablet] .tablet-brush-popover{padding:14px;border:1px solid #e6e6e1;border-radius:12px;background:#fff;color:#262626;box-shadow:0 6px 24px #00000014}
+.tablet-brush-popover>header{display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.tablet-brush-popover>header>button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:6px;background:#f6f6f3}
+html[data-device=tablet] .print-design-canvas[data-asset-workspace=true]>.tablet-brush-controls{top:auto;bottom:80px}

@@ -1,7 +1,7 @@
 import {useEffect,type ReactNode} from 'react';
 import type {DesignElement} from '../PrintStudioEditor';
 import type {ShapePath} from '../../../lib/shapeGeometry';
-import {shapeToEditablePath} from '../../../lib/shapeGeometry';
+import {shapeBasePath} from '../../../lib/shapeGeometry';
 import {reframeEditedPath} from '../../../lib/artworkPathOperations';
 import {ShapePathEditor} from './ShapePathEditor';
 import {usePrintsStudio} from './PrintsStudioContext';
@@ -14,7 +14,7 @@ export function GroupPathOverlay({root,scale,onChange,onPreview}:{root:DesignEle
  if(!find(root))return null;const child=ancestry.at(-1)!;if(child.type!=='shape'||child.locked||!child.shapePath)return null;
  const patch=(path:ShapePath)=>{const visit=(element:DesignElement):DesignElement=>element.id===id?{...element,...reframeEditedPath(element,path),shapeCornerRadius:0}:element.children?{...element,children:element.children.map(visit)}:element;onChange({children:visit(root).children})};
  let actualScale=scale;for(const parent of ancestry.slice(0,-1))actualScale*=Math.min(parent.width/(parent.groupSourceWidth??parent.width),parent.height/(parent.groupSourceHeight??parent.height));
- let overlay:ReactNode=<ShapePathEditor key={child.id} element={{...child,shapePath:shapeToEditablePath(child)}} scale={actualScale} onChange={patch} onPreview={path=>onPreview(child.id,path)} onDone={()=>studio.setLogoRegionEditing(null)}/>;
+ let overlay:ReactNode=<ShapePathEditor key={child.id} element={{...child,shapePath:shapeBasePath(child)}} scale={actualScale} onChange={patch} onPreview={path=>onPreview(child.id,path)} onDone={()=>studio.setLogoRegionEditing(null)}/>;
  for(let index=ancestry.length-1;index>=0;index--){const element=ancestry[index],group=Boolean(element.children),w=element.groupSourceWidth??element.width,h=element.groupSourceHeight??element.height;overlay=<div style={{position:'absolute',left:element.x,top:element.y,width:element.width,height:element.height,transform:`translate(-50%,-50%) rotate(${element.rotation}deg) scale(${element.flipHorizontal?-1:1},${element.flipVertical?-1:1})`,transformOrigin:'center'}}>{group?<div style={{position:'absolute',width:w,height:h,transform:`scale(${element.width/w},${element.height/h})`,transformOrigin:'0 0'}}>{overlay}</div>:overlay}</div>;}
  return <div data-editor-chrome data-group-path-overlay className="absolute inset-0 pointer-events-none" style={{zIndex:80}}>{overlay}</div>;
 }

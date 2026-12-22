@@ -199,3 +199,5 @@ html[data-builder-device] :is([role=menu],[role=listbox],[role=dialog],.cx-conte
 .ceriga-builder-shell.ceriga-builder-shell .builder-inspector :is(.materials-heading,.builder-inspector-heading)>.builder-eyebrow,
 .ceriga-builder-shell.ceriga-builder-shell .builder-inspector :is(.materials-heading,.builder-inspector-heading)>p{display:none!important}
 .ceriga-builder-shell.ceriga-builder-shell .builder-inspector :is(.materials-heading,.builder-inspector-heading){min-height:0;margin:0;padding:0 0 10px;border:0}
+/* With the inspector open the bar can be wider than the canvas: it wraps instead of losing its ends. */
+.ceriga-builder-shell.ceriga-builder-shell .canvas-dock { width: max-content; max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: center; }

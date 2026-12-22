@@ -93,6 +93,8 @@ export interface ImportedViewMetadata {
     method: 'conservative-outline-v1' | 'essential-construction-v2' | 'structured-front-v3' | 'ai-front-v1';
     structure?: import('./importedGarmentBackStructure').BackStructureReport;
     basedOnView: 'front';
+    /** Drawn from the front turned left to right, so its parts always sit mirrored to the front's. */
+    mirrored?: boolean;
     notice: string;
     limitations: string[];
   };

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff, Wand2 } from 'lucide-react';
 import type { DesignElement } from '../../PrintStudioEditor';
+import { PaintInput } from '../../PrintStudioColorPopover';
 import { StudioFold, StudioRange } from '../../shell/StudioControls';
 import { filteredImagePixels } from '../../../../lib/imageFilterRendering';
 import { GRADIENT_MAPS, HUE_BANDS, autoLevels, curveTable, gradeIsActive, imageHistogram, type CurveChannel, type CurvePoint, type HueBand, type ImageGrade } from '../image/grade';
@@ -84,7 +85,7 @@ export function ImageGradeControls({ element, update }: { element: DesignElement
     <Levels grade={grade} counts={counts} write={write} />
     <Curves grade={grade} counts={counts} write={write} />
     <div className="cx-grade-block"><span className="cx-grade-title">Colour mixer</span>
-      <div className="cx-grade-bands" role="group" aria-label="Colour to adjust">{HUE_BANDS.map(item => { const changed = Boolean(grade.hsl?.[item.id]?.h || grade.hsl?.[item.id]?.s || grade.hsl?.[item.id]?.l); return <button key={item.id} type="button" aria-label={item.label} title={item.label} aria-pressed={band === item.id} data-changed={changed || undefined} style={{ background: item.swatch }} onClick={() => setBand(item.id)} />; })}</div>
+      <div className="cx-grade-bands" role="group" aria-label="Colour to adjust">{HUE_BANDS.map(item => { const changed = Boolean(grade.hsl?.[item.id]?.h || grade.hsl?.[item.id]?.s || grade.hsl?.[item.id]?.l); return <button key={item.id} type="button" aria-label={item.label} aria-pressed={band === item.id} data-changed={changed || undefined} style={{ background: item.swatch }} onClick={() => setBand(item.id)} />; })}</div>
       <StudioRange label="Hue" min={-60} max={60} value={shift.h ?? 0} unit="°" onChange={value => setShift('h', value)} />
       <StudioRange label="Saturation" min={-100} max={100} value={shift.s ?? 0} unit="" onChange={value => setShift('s', value)} />
       <StudioRange label="Lightness" min={-100} max={100} value={shift.l ?? 0} unit="" onChange={value => setShift('l', value)} />
@@ -96,7 +97,7 @@ export function ImageGradeControls({ element, update }: { element: DesignElement
     </div>
     <div className="cx-grade-block"><span className="cx-grade-title">Gradient map</span>
       <div className="cx-grade-maps" role="group" aria-label="Gradient maps">{GRADIENT_MAPS.map(item => <button key={item.id} type="button" aria-pressed={mapId === item.id} onClick={() => write({ map: mapId === item.id ? undefined : { stops: item.stops.map(stop => ({ ...stop })), amount: grade.map?.amount ?? 100 } })}><span style={{ background: mapCss(item.stops) }} /><small>{item.label}</small></button>)}</div>
-      {grade.map && <><div className="cx-grade-stops">{grade.map.stops.map((stop, index) => <input key={index} type="color" aria-label={`Map colour ${index + 1}`} value={stop.color} onChange={event => write({ map: { ...latest.current.map!, stops: latest.current.map!.stops.map((item, i) => i === index ? { ...item, color: event.target.value } : item) } })} />)}</div>
+      {grade.map && <><div className="cx-grade-stops">{grade.map.stops.map((stop, index) => <PaintInput key={index} allowGradients={false} ariaLabel={`Map colour ${index + 1}`} className="cx-ink-swatch" value={stop.color} onChange={event => write({ map: { ...latest.current.map!, stops: latest.current.map!.stops.map((item, i) => i === index ? { ...item, color: event.target.value } : item) } })} />)}</div>
         <StudioRange label="Strength" min={0} max={100} value={grade.map.amount} unit="%" onChange={amount => write({ map: { ...latest.current.map!, amount } })} /></>}
     </div>
     <div className="cx-grade-block"><span className="cx-grade-title">Pixel stretch</span>

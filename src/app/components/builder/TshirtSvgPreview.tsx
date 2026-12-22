@@ -95,6 +95,7 @@ import {
 } from '../../lib/tshirtSvgUtils';
 import { cn } from '../ui/utils';
 import {useTechnicalDrawing,normalizeTechnicalSvg,TechnicalDrawingContext,RegularConstructionContext,TshirtPreviewInkContext} from '../../lib/technicalDrawing';
+import {drawnRibParts,withPresetRibs,withRibWidths} from '../../data/ribWidth';
 import {TechnicalLinework} from '../../features/panelling/TechnicalLinework';
 import type { PanelRegion,BoundaryLoop } from '../../features/panelling/panellingTypes';
 import { livePanellingMarkup } from '../../features/panelling/livePanellingGeometry';
@@ -1029,7 +1030,7 @@ function TshirtSvgPreviewView({
   onWashChange,
   garmentType,
   color,
-  selection,
+  selection: chosenSelection,
   neckTrimColor,
   sleeveTrimColor,
   cuffTrimColor,
@@ -1037,7 +1038,7 @@ function TshirtSvgPreviewView({
   stitchingColor,
   partColors,
   tshirtHemStyles,
-  neckFinish,
+  neckFinish: chosenNeckFinish,
   tshirtStitching,
   stitchEditor,
   hemEditor,
@@ -1078,6 +1079,10 @@ function TshirtSvgPreviewView({
 }: TshirtSvgPreviewProps) {
   const previewInstance=useId();
   const inheritedTechnical=useTechnicalDrawing();
+  // Traced ribbed neckbands have their ribs in the ink. With its own rib width the band starts smooth and is ribbed again.
+  const ribWidths = fabricAssignments?.ribWidths;
+  const tankRibbedAgain = chosenSelection?.base === TANK_PRESET && !customAssetState?.importedGarment && Boolean(ribWidths?.neck) && (chosenSelection.tankNeckFinish ?? 'rib') === 'rib';
+  const selection = useMemo(() => tankRibbedAgain ? { ...chosenSelection, tankNeckFinish: 'self' } : chosenSelection, [chosenSelection, tankRibbedAgain]);
   const regularSleeveCleanup=selection?.base!==TANK_PRESET&&regularConstruction&&garmentType==='tshirt'&&fit==='regular'&&(!customAssetState?.shoulderConstruction||customAssetState.shoulderConstruction==='set-in');
   const regularCleanup=regularSleeveCleanup&&detailView==='front';
   // Every T-shirt consumer uses the same SVG pipeline; explicit false is reserved for the comparison proof.
@@ -1148,8 +1153,11 @@ function TshirtSvgPreviewView({
   }, [onSelectedLayerChange]);
 
   const structuralHemKey=JSON.stringify(tshirtHemStyles,(key,value)=>['distressAmount','distressDepth','frayAmount','distressSeed'].includes(key)?undefined:value);
-  const tankTop=selection?.base===TANK_PRESET;
+  const tankTop=chosenSelection?.base===TANK_PRESET;
   const nativeTshirt = garmentType === 'tshirt' && !tankTop && !customAssetState?.importedGarment;
+  const crewneck = garmentType === 'hoodie' && !customAssetState?.importedGarment && selection?.hoodieStyle === 'crewneck';
+  const ribbedAgain = tankRibbedAgain || (nativeTshirt || crewneck) && Boolean(ribWidths?.neck) && (chosenNeckFinish ?? 'ribbed') === 'ribbed';
+  const neckFinish = ribbedAgain && !tankRibbedAgain ? 'clean' : chosenNeckFinish;
   const selectedSvgIds = useMemo(() => nativeTshirt
     ? Object.values(applyGarmentSelectionLinks('tshirt', selection, fit)) : [], [nativeTshirt, selection, fit]);
   const catalogueReady = garmentSvgAssetsReady(selectedSvgIds);
@@ -1239,9 +1247,16 @@ function TshirtSvgPreviewView({
     if (nativeTshirt) lastReadyDrawing.current = nativeLayers;
   }, [nativeTshirt, nativeLayers]);
   useEffect(() => { onRegistrationLayersChange?.(nativeLayers); }, [nativeLayers, onRegistrationLayersChange]);
-  const resolvedLayers=useMemo(()=>attachPartsLast&&structuralCustomAssetState
+  const drawnLayers=useMemo(()=>attachPartsLast&&structuralCustomAssetState
     ? withHemEdgeWear(attachRegisteredParts(nativeLayers,structuralCustomAssetState,garmentType,fit??'slim',detailView,tshirtHemStyles,uploadedThread),tshirtHemStyles):withHemEdgeWear(nativeLayers,tshirtHemStyles),
     [attachPartsLast,nativeLayers,structuralCustomAssetState,garmentType,fit,detailView,tshirtHemStyles,uploadedThread]);
+  const resolvedLayers=useMemo(()=>{
+    if(customAssetState?.importedGarment||!ribWidths)return drawnLayers;
+    const hems=nativeTshirt?drawnLayers.filter(layer=>/Hem/.test(layer.id)&&resolveHemSettings(tshirtHemStyles,layer.id).finish==='ribbed').map(layer=>layer.id):[];
+    return withRibWidths(withPresetRibs(drawnLayers,ribWidths,ribbedAgain,hems),ribWidths);
+  },[customAssetState?.importedGarment,drawnLayers,ribWidths,nativeTshirt,ribbedAgain,tshirtHemStyles]);
+  // Ribs drawn on the garment replace the rib fabric once they have their own width.
+  const ribsDrawn=useMemo(()=>ribWidths&&!customAssetState?.importedGarment?drawnRibParts(resolvedLayers):undefined,[ribWidths,customAssetState?.importedGarment,resolvedLayers]);
   useEffect(() => {
     if (tshirtSleeveAssetsReady(sleevePackFit, sleevePackVariant)) return;
     let active = true;
@@ -2108,7 +2123,7 @@ function TshirtSvgPreviewView({
               materialHighlight={hoodieMaterialSelection && sourceLayer.kind === 'solid' &&
                 (selectedLayerId === id || materialHighlightIds.includes(id) ||
                   hoveredLayerId === id || dragHighlightId === id)}
-              fabric={technicalView || sourceLayer.svgRaw.includes('data-drawn-hem-ribbing') ||
+              fabric={technicalView || sourceLayer.svgRaw.includes('data-drawn-hem-ribbing') || ribWidths?.[id] && ribsDrawn?.has(id) ||
                 garmentType === 'hoodie' && selection?.hoodieStyle === 'crewneck' && id === 'neck' ? undefined : material?.fabric}
               textureIntensity={partTextureIntensity(fabricTextureIntensity, id) *
                 (selection.hoodieFit === 'slim' && sourceLayer.assetId?.startsWith('studio-hoodie:') &&

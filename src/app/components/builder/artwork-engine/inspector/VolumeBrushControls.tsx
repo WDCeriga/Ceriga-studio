@@ -1,3 +1,4 @@
+import { PaintInput } from '../../PrintStudioColorPopover';
 import { StudioRange } from '../../shell/StudioControls';
 import { volumeUsesLight, volumeUsesPaper, type VolumeCap, type VolumeSettings } from '../../../../lib/brushVolume';
 import './volume-brush.css';
@@ -19,7 +20,7 @@ export function VolumeBrushControls({ preset, values, onChange }: { preset: stri
     {inked && <StudioRange label="Outline" min={0} max={100} value={v('volumeOutline', 12)} onChange={volumeOutline => onChange({ volumeOutline })} />}
     {lit && <StudioRange label="Creases" min={0} max={100} value={v('volumeCreases', 0)} onChange={volumeCreases => onChange({ volumeCreases })} />}
     {!inked && <StudioRange label={neon ? 'Glow' : 'Shadow'} min={0} max={100} value={v('volumeShadow', 0)} onChange={volumeShadow => onChange({ volumeShadow })} />}
-    {inked && <div className="cx-volume-row"><label className="cx-volume-check"><input type="checkbox" aria-label="Fill behind ink" checked={values.volumePaperOn !== false} onChange={event => onChange({ volumePaperOn: event.target.checked })} />Fill behind ink</label>{values.volumePaperOn !== false && <input type="color" aria-label="Fill colour" value={values.volumePaper ?? '#ffffff'} onChange={event => onChange({ volumePaper: event.target.value })} />}</div>}
+    {inked && <div className="cx-volume-row"><label className="cx-volume-check"><input type="checkbox" aria-label="Fill behind ink" checked={values.volumePaperOn !== false} onChange={event => onChange({ volumePaperOn: event.target.checked })} />Fill behind ink</label>{values.volumePaperOn !== false && <PaintInput className="cx-ink-swatch" ariaLabel="Fill colour" value={values.volumePaper ?? '#ffffff'} onChange={event => onChange({ volumePaper: event.target.value })} />}</div>}
     <label className="cx-volume-check"><input type="checkbox" aria-label="Fuse crossing strokes" checked={values.volumeMerge !== false} onChange={event => onChange({ volumeMerge: event.target.checked })} />Fuse crossing strokes</label>
   </div>;
 }

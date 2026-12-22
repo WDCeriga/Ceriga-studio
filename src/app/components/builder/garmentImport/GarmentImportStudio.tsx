@@ -8,6 +8,8 @@ import { ILLUSTRATOR_ACCEPT, illustratorToImage, isIllustratorFile } from '../..
 import { ArrowRight, Check, Download, ImagePlus, PenLine, RotateCcw, ScanLine, Sparkles, Upload, Wand2, X } from 'lucide-react';
 import { extractPrints, type ExtractedPrint } from '../../../lib/printExtraction';
 import { Dialog, DialogContent, DialogTitle } from '../../ui/dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover';
+import { toast } from 'sonner';
 import { canAcceptImportedConstruction, importedBuilderCategories, type ImportedGarment, type ImportedInputType } from '../../../data/importedGarment';
 import { constructionRegionsForView, reviewConstructionRegions } from '../../../data/importedConstructionRegions';
 import { importedColourPanels } from '../../../data/importedGarmentColourPanels';
@@ -401,6 +403,19 @@ function BackFromFront({ title, again }: { title: string; again?: boolean }) {
       <button type="button" className="gi-back-go" onClick={flow.drawBack}><Wand2 size={14} aria-hidden="true"/>{again ? 'Redraw the back' : 'Draw the back'}</button>
     </div>
   </section>;
+}
+
+/** In the Builder: a back Ceriga drew from the front can be drawn again, with words for what should change. */
+export function GarmentBackRedraw() {
+  const flow = useImportFlow();
+  const value = flow?.value, error = flow?.error;
+  const ready = Boolean(value?.accepted && flow!.canDrawBack && value.manifest.backView?.inference);
+  useEffect(() => { if (ready && error) toast.error(error); }, [ready, error]);
+  if (!flow || !ready || flow.view !== 'back' || flow.stage === 'reading') return null;
+  return <Popover>
+    <PopoverTrigger asChild><button type="button" className="cx-dock-toggle" aria-label="Redraw the back">Redraw</button></PopoverTrigger>
+    <PopoverContent side="top" sideOffset={14} className="gi-redraw"><BackFromFront title="Change this back" again/></PopoverContent>
+  </Popover>;
 }
 
 /** In the Builder, a garment used without its back still gets one: the Back view offers the same upload or draw-from-front. */

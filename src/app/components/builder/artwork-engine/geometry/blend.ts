@@ -274,7 +274,7 @@ export function addBlendKey(group: DesignElement, newId: string): DesignElement 
   const frame = fitSteps([mid], keys[0].closed);
   const key: DesignElement = {
     ...sources[at], blendColour: colourAt(colourStops(group), (at + .5) / (sources.length - 1)), ...frame, shapePath: { closed: keys[0].closed, nodes: frame.shapePath.nodes.filter((_, i) => i % 4 === 0) }, id: newId, content: 'custom-path', shapeGeometry: 'bounds',
-    rotation: 0, flipHorizontal: false, flipVertical: false, shapeParameters: undefined, shapeCornerRadius: 0, hidden: true, layerName: 'Key shape',
+    rotation: 0, flipHorizontal: false, flipVertical: false, shapeParameters: undefined, shapeCornerRadius: 0, shapeDistort: undefined, hidden: true, layerName: 'Key shape',
   };
   return refreshBlend({ ...group, children: [...sources.slice(0, at + 1), key, ...sources.slice(at + 1)] });
 }

@@ -138,7 +138,15 @@ const images = new Map<string, string>();
 const imageLoads = new Map<string, Promise<void>>();
 let revision = 0;
 
-function fabricScanPath(fabric: GarmentFabric, interior: boolean): string | undefined {
+const wideRib = FABRIC_LIBRARY.find(item => item.id === 'rib-wide')!;
+/** A part with its own rib width wears the bold rib texture, sized so its ribs sit that far apart. */
+const ribSized = (fabric: GarmentFabric): GarmentFabric => fabric.look?.ribPitch && fabric.category === 'Rib'
+  ? { ...wideRib, look: { ...fabric.look, scale: fabric.look.ribPitch / (materialRule(wideRib).textureScale / 16) * (fabric.look.scale ?? 1),
+    // Ottoman ribs run around the body, so they stay horizontal.
+    ...(fabric.textureType === 'rib-ottoman' ? { angle: (fabric.look.angle ?? 0) + 90 } : {}) } } : fabric;
+
+function fabricScanPath(source: GarmentFabric, interior: boolean): string | undefined {
+  const fabric = ribSized(source);
   const record = fabricSourceRecord(fabric);
   if (record.sourceStatus === 'unresolved' || !record.source) return undefined;
   const filename = interior && !record.sameBothSides ? record.reverse?.normalizedFile : record.source.normalizedFile;
@@ -189,7 +197,11 @@ const FINISH_DEPTH = { standard: 1, brushed: .55, peached: .7, mercerised: .85 }
 export const lookScale = (fabric: GarmentFabric) => Math.max(.25, Math.min(4, fabric.look?.scale ?? 1));
 export const lookDepth = (fabric: GarmentFabric) => Math.max(0, Math.min(2.5, fabric.look?.depth ?? 1)) * FINISH_DEPTH[fabric.look?.finish ?? 'standard'];
 
-export function fabricScanSurface(fabric: GarmentFabric, interior = false) {
+/** Direction the texture is laid, degrees. */
+export const fabricAngle = (fabric: GarmentFabric) => ribSized(fabric).look?.angle ?? 0;
+
+export function fabricScanSurface(chosen: GarmentFabric, interior = false) {
+  const fabric = ribSized(chosen);
   const record = fabricSourceRecord(fabric);
   if (record.sourceStatus === 'unresolved' || !record.source) return undefined;
   const path = fabricScanPath(fabric, interior);
