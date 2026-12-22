@@ -561,7 +561,7 @@ class GptImageRasterProvider:
 
     def generateRaster(self, photo: Image.Image, prompt: str, progress: Callable[[str], None]) -> Image.Image:
         self.require_configuration()
-        progress("GPT Image technical raster generation")
+        progress("Drawing the garment (about 45 seconds)")
         payload = self.transport.post(
             "/v1/images/edits",
             "GPT Image generation", data={"prompt": prompt, "n": "1", "size": "1024x1024", "quality": "high"},
