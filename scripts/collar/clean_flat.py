@@ -13,6 +13,7 @@ import math
 import numpy as np
 from PIL import Image
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 from clean_vector import CONSTRUCTION, OUTLINE, STITCH, corners, curves, join_chains, pixel_chains, resample, smooth_run, stitch_rows, unit
 
@@ -105,6 +106,7 @@ def close_gaps(chains: list[list[tuple[int, int]]], reach: int) -> list[np.ndarr
     if not coordinates:
         return lines
     cloud, owner = np.vstack(coordinates), np.asarray(owner)
+    tree = cKDTree(cloud)
     for index, line in enumerate(lines):
         if len(line) < reach * 1.5:
             continue
@@ -122,19 +124,22 @@ def close_gaps(chains: list[list[tuple[int, int]]], reach: int) -> list[np.ndarr
                 else:
                     trimmed = run[:-15]
             tip = trimmed[-1]
-            near = np.linalg.norm(cloud - tip, axis=1)
-            own = owner == index
+            # Only what lies within reach can be joined to.
+            local = np.sort(np.asarray(tree.query_ball_point(tip, max(reach, 2) + .01), dtype=int))
+            nearby = cloud[local]
+            near = np.linalg.norm(nearby - tip, axis=1)
+            own = owner[local] == index
             if (near[~own] < 1.6).any():
                 continue
             way = unit(tip - trimmed[max(0, len(trimmed)-12)])
-            step = cloud - tip
+            step = nearby - tip
             ahead = step @ way
             aside = np.abs(step @ np.array([-way[1], way[0]]))
             choice = np.flatnonzero(~own & (near <= reach) & (ahead > -2) & ((aside <= reach * .6) | (near <= reach * .6)))
             if choice.size:
                 # Straight on where possible, otherwise the closest point of the line it stopped beside.
                 score = near[choice] + aside[choice] * .8
-                run = np.vstack((trimmed, cloud[choice[score.argmin()]]))
+                run = np.vstack((trimmed, nearby[choice[score.argmin()]]))
                 lines[index] = run if not head else run[::-1]
     return lines
 
@@ -250,13 +255,15 @@ def clean_flat(drawing: Image.Image, reach_scale: float = 1.0) -> tuple[Image.Im
     minimum = max(10, longest * .014)
     paths, dropped = [], 0
     occupied = ndimage.distance_transform_edt(~rim)
-    for chain, line in zip(solid, joined):
+    pixels = cKDTree(np.vstack([np.asarray(c, dtype=float) for c in solid])) if solid else None
+    pixel_owner = np.repeat(np.arange(len(solid)), [len(c) for c in solid])
+    for number, (chain, line) in enumerate(zip(solid, joined)):
         points = line[:, ::-1] + .5
         length = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
         loop = len(chain) > 16 and chain[0] == chain[-1]
         if not loop and length < minimum:
             row, column = np.asarray(chain).mean(axis=0).astype(int)
-            others = sum(1 for c in solid if c is not chain and np.abs(np.asarray(c) - np.asarray(chain[0])).max(axis=1).min() < 3)
+            others = (pixel_owner[pixels.query_ball_point(chain[0], 2.5, p=np.inf)] != number).any()
             if not others and occupied[row, column] > 6:
                 dropped += 1
                 continue
