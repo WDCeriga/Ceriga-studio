@@ -12,6 +12,40 @@ function artworkOnSide(state: Record<string, unknown>, view: 'front' | 'back') {
   } catch { return false; }
 }
 
+/** Where the garment's drawing sits inside its box, in page pixels (hidden definitions left out). */
+function drawnArea(host: HTMLElement) {
+  const box = host.getBoundingClientRect();
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const shape of host.querySelectorAll('svg path, svg rect, svg polygon, svg image, svg use, img')) {
+    if (shape.closest('defs, mask, clipPath, pattern, symbol, marker, filter')) continue;
+    const r = shape.getBoundingClientRect();
+    if (!r.width && !r.height) continue;
+    left = Math.min(left, r.left); top = Math.min(top, r.top); right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom);
+  }
+  if (right < left) return null;
+  const clamp = (value: number, size: number) => Math.min(size, Math.max(0, value));
+  return { left: clamp(left - box.left, box.width), top: clamp(top - box.top, box.height), right: clamp(right - box.left, box.width), bottom: clamp(bottom - box.top, box.height) };
+}
+/**
+ * iPhones can draw a garment with artwork too large, so the sides are cut off. True when the picture stays inside
+ * the area the garment covers on the page (masks may make it smaller, never larger).
+ */
+function pictureFits(picture: HTMLCanvasElement, host: HTMLElement): boolean {
+  const area = drawnArea(host);
+  if (!area) return true;
+  const probe = document.createElement('canvas'); probe.width = probe.height = 380;
+  const ctx = probe.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(picture, 0, 0, 380, 380);
+  const data = ctx.getImageData(0, 0, 380, 380).data, k = 380 / host.clientWidth, slack = 6;
+  let outside = 0, edge = 0;
+  for (let y = 0; y < 380; y++) for (let x = 0; x < 380; x++) {
+    if (data[(y * 380 + x) * 4 + 3]! <= 40) continue;
+    if (x === 0 || y === 0 || x === 379 || y === 379) edge++;
+    if ((x < area.left * k - slack || x > area.right * k + slack || y < area.top * k - slack || y > area.bottom * k + slack)) outside++;
+  }
+  // A garment always has room around it: one that runs into the edge has been cut.
+  return outside < 40 && edge < 12;
+}
+
 const frames = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
 /**
@@ -51,9 +85,13 @@ export async function garmentCanvasHd(state: Record<string, unknown>, garmentTyp
     }
     await Promise.all([...host.querySelectorAll('img')].map(img => img.decode().catch(() => undefined)));
     const ratio = Math.min(4, (max * 1.15) / 760);
-    const drawn = await drawSvgLayers(host, ratio).catch(() => null) ?? await captureElement(host, ratio).catch(() => null);
-    if (!drawn) return null;
+    let drawn = await drawSvgLayers(host, ratio).catch(() => null) ?? await captureElement(host, ratio).catch(() => null);
+    // Drawn at its own size there is nothing to scale wrongly. Still wrong: no picture is better than half a garment.
+    if (drawn && !pictureFits(drawn, host)) drawn = await captureElement(host, 1).catch(() => null);
+    if (!drawn || !pictureFits(drawn, host)) return null;
     const canvas = trimCanvas(drawn);
+    // Nothing was drawn (a garment with no back): there is no picture to give.
+    if (canvas === drawn) return null;
     const k = Math.min(1, max / Math.max(canvas.width, canvas.height));
     const out = document.createElement('canvas');
     out.width = Math.max(1, Math.round(canvas.width * k)); out.height = Math.max(1, Math.round(canvas.height * k));

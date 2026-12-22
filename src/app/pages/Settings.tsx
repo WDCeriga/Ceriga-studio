@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { getSupabase } from '../lib/supabaseClient';
 import { useUserOrders, type OrderDelivery, type UserOrder } from '../data/userOrders';
 import { euro } from '../lib/appOverview';
+import { SETTINGS_EVENT } from '../lib/accountSettings';
 import { CURRENCY_OPTIONS, LANGUAGE_OPTIONS, MEASUREMENT_OPTIONS, SIZE_SYSTEM_OPTIONS, loadPrefs, savePrefs, type Prefs } from '../lib/settings';
 import '../../styles/orders.css';
 import '../../styles/settings.css';
@@ -51,6 +52,13 @@ export default function Settings() {
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const timer = useRef<number>();
   useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  // The account's settings can arrive after the page has opened. Never while someone is typing.
+  useEffect(() => {
+    const refresh = () => { if (!document.activeElement?.matches('input:not([type=file]), textarea')) setPrefs(loadPrefs(user)); };
+    window.addEventListener(SETTINGS_EVENT, refresh);
+    return () => window.removeEventListener(SETTINGS_EVENT, refresh);
+  }, [user]);
 
   const commit = (next: Prefs, key: string) => {
     setPrefs(next);

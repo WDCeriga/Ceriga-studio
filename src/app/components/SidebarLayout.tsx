@@ -15,6 +15,7 @@ import { useUserOrders } from '../data/userOrders';
 import { useStudioLight } from '../hooks/useStudioLight';
 import { ordersNeedingYou } from '../lib/appOverview';
 import { loadPrefs } from '../lib/settings';
+import { SETTINGS_EVENT, syncSettings } from '../lib/accountSettings';
 import { rememberPage, useScrollMemory } from '../lib/navigation';
 import '@fontsource/barlow-condensed/800.css';
 
@@ -220,7 +221,17 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   const closeAccount = useCallback(() => setDrawer(false), []);
   const [searching, setSearching] = useState(false);
   const [chatting, setChatting] = useState(false);
-  const avatar = useMemo(() => loadPrefs(user).avatar, [user, location.pathname]);
+  // Photo and settings belong to the account: fetched on opening the site and on coming back to it.
+  const [settingsRevision, setSettingsRevision] = useState(0);
+  useEffect(() => {
+    const changed = () => setSettingsRevision((n) => n + 1);
+    const back = () => { if (document.visibilityState === 'visible') void syncSettings(user?.id); };
+    window.addEventListener(SETTINGS_EVENT, changed);
+    document.addEventListener('visibilitychange', back);
+    void syncSettings(user?.id);
+    return () => { window.removeEventListener(SETTINGS_EVENT, changed); document.removeEventListener('visibilitychange', back); };
+  }, [user?.id]);
+  const avatar = useMemo(() => loadPrefs(user).avatar, [user, location.pathname, settingsRevision]);
   // Every "/create/new/…" link (sidebar, menus, Create, Home) opens the name-your-project pop-up over the current page.
   // Ctrl/Cmd-click and direct visits still get the full page.
   const [newProject, setNewProject] = useState<{ kind: NewProjectKind; base: string | null } | null>(null);
