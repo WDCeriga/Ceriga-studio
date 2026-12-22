@@ -23,8 +23,7 @@ import { initialPatternSettings } from '../../../lib/patternEditing';
 import { StudioRange, StudioFold } from './StudioControls';
 export function StudioCreationPanel({api}:{api:PrintStudioToolAPI}) {
  const studio=usePrintsStudio();const [patternCategory,setPatternCategory]=useState('All');
- const featured=['plaid','bandana','camo-woodland','tie-dye-spiral','paisley','warped-check','flames','gingham','zebra','topographic','digital-camo','acid-wash','leopard','tartan','houndstooth','memphis','stripes','argyle','camo-tiger','dots'];
- const matchingPatterns=[...PATTERN_CATALOG].sort((a,b)=>(featured.includes(a.id)?featured.indexOf(a.id):99)-(featured.includes(b.id)?featured.indexOf(b.id):99)).filter(p=>p.id!=='custom'&&!p.retired&&(patternCategory==='All'||patternCategory===p.category));
+ const matchingPatterns=PATTERN_CATALOG.filter(p=>p.id!=='custom'&&!p.retired&&(patternCategory==='All'||patternCategory===p.category));
  if(studio.panel==='library')return <ArtworkLibrary api={api} libraryMode/>;
  if(studio.panel==='brush')return <DrawPaintPanel onPick={()=>api.onClearSelection?.()}/>;
  if(studio.panel==='text')return <TypographyLibrary api={api}/>;
