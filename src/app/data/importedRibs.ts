@@ -92,6 +92,8 @@ const RIB = /\brib(?:s|bed|bing)?\b/i;
 const inkOf = (garment: ImportedGarment, view: 'front' | 'back') =>
   garment.parts.find(part => part.view === view && part.structuralRole === 'source-ink')?.constructionSvg;
 
+const BAND = /neck|collar|cuff|waist|hem|band/i;
+
 /** Which parts are knit rib: named so, or described so with the ribs drawn on them. */
 export function ribbedParts(garment: ImportedGarment): string[] {
   const found = (['front', 'back'] as const).flatMap(view => {
@@ -111,6 +113,20 @@ export function ribbedParts(garment: ImportedGarment): string[] {
   const band = (id: string) => /neckband|cuff|waistband|hem/i.exec(names.get(id) ?? '')?.[0].toLowerCase();
   const drawn = [...backPartsByPlace(garment)].filter(([back, front]) => found.includes(front) && !found.includes(back) && band(back) === band(front)).map(([back]) => back);
   return [...found, ...drawn];
+}
+
+/** Each ribbed part's fabric. Rib rows drawn down a panel mean a chunky sweater rib; neckbands, cuffs and hems are fine rib. */
+export function ribFabrics(garment: ImportedGarment, ribbed = ribbedParts(garment)): Record<string, string> {
+  const fine = /2\s*[x×]\s*2|chunky.{0,12}rib/i.test(`${garment.manifest.material} ${garment.manifest.construction}`) ? 'rib-2x2' : 'rib-1x1';
+  const front = (constructionRegionsForView(garment, 'front')?.regions ?? []).filter(region => region.view === 'front');
+  const back = (constructionRegionsForView(garment, 'back')?.regions ?? []).filter(region => region.view === 'back');
+  const wide = new Set([...ribStrokes(inkOf(garment, 'front') ?? '', front).keys(), ...ribStrokes(inkOf(garment, 'back') ?? '', back).keys()]);
+  const byPlace = backPartsByPlace(garment);
+  return Object.fromEntries(ribbed.map(id => {
+    const part = garment.parts.find(item => item.id === id);
+    if (part && BAND.test(`${part.semanticType} ${part.name}`)) return [id, fine];
+    return [id, wide.has(id) || wide.has(byPlace.get(id) ?? '') ? 'rib-wide' : 'rib-2x2'];
+  }));
 }
 
 const cleanCache = new Map<string, string>();

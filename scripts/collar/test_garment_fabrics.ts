@@ -4,7 +4,7 @@ import { createGarmentRegressionFixture, createCroppedTankFixture } from '../../
 
 export function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 export function verifyFabricModel() {
-  check(FABRIC_LIBRARY.length === 14 && new Set(FABRIC_LIBRARY.map(f => f.id)).size === 14, 'Expected 14 distinct fabrics');
+  check(FABRIC_LIBRARY.length === 15 && new Set(FABRIC_LIBRARY.map(f => f.id)).size === 15, 'Expected 15 distinct fabrics');
   for (const fabric of FABRIC_LIBRARY) {
     check(fabric.composition && fabric.gsm > 0 && fabric.scale > 0 && fabric.structure && fabric.drape && fabric.thickness && fabric.stretch, `Missing metadata: ${fabric.id}`);
     check(fabric.roughness >= 0 && fabric.roughness <= 1 && fabric.sheen >= 0 && fabric.sheen <= 1, 'Invalid rendering metadata');

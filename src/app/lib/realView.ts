@@ -31,6 +31,7 @@ const REAL_LOOK: Record<string, string> = {
   'brushed-fleece': 'soft peached, slightly fuzzy surface, matte',
   'rib-1x1': 'fine vertical ribs',
   'rib-2x2': 'clearly visible vertical ribs',
+  'rib-wide': 'chunky sweater rib: broad raised vertical ribs with deep shadowed grooves between them, so bold that every single rib can be counted in a full-garment photo; never fine or smooth',
   waffle: 'bold three-dimensional square waffle grid of recessed cells, clearly visible in a full-garment photo with light and shadow in every cell',
   pique: 'small honeycomb texture, matte',
   twill: 'fine diagonal twill lines',

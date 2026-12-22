@@ -65,6 +65,11 @@ function rib(u, v, seed, paired) {
   const relief = paired ? Math.tanh(2.4 * Math.sin(TAU * u * (columns / group))) : Math.cos(TAU * u * (columns / group));
   return .55 * relief + (front ? .34 * knit(u, v, columns, courses, seed) : .17 * purl(u, v, columns, courses)) + .045 * fuzz(u, v, seed);
 }
+function wideRib(u, v, seed) {
+  // Broad flat-topped ribs, about two thirds of each repeat, with a rounded recessed channel between them.
+  const x = wrap(u * 16), channel = ridge(Math.abs(x) - .5, .115);
+  return -.95 * channel + .12 * Math.cos(TAU * x) + .10 * knit(u, v, 96, 64, seed) + .04 * fuzz(u, v, seed);
+}
 function waffle(u, v, seed) {
   const x = wrap(u * 18 + .018 * Math.sin(TAU * v * 6));
   const y = wrap(v * 18 + .018 * Math.sin(TAU * u * 6));
@@ -110,6 +115,7 @@ const recipes = [
   { id: 'brushed-fleece', seed: 601, repeat: 380, recipe: 'Soft smooth face with attenuated knit channels and fine aligned brushed filaments; independent directional brushed reverse.', field: (u,v,s) => .24*knit(u,v,36,40,s)+.62*fuzz(u,v,s,true), reverse: (u,v,s) => .84*fuzz(u,v,s,true)+.10*yarnNoise(u,v,144,48,s), reverseDescription: 'Longer directional brushed nap, distinct from dense heavyweight fleece.' },
   { id: 'rib-1x1', seed: 701, repeat: 360, recipe: 'Alternating single front-knit and back-purl columns with narrow vertical channels.', field: (u,v,s) => rib(u,v,s,false) },
   { id: 'rib-2x2', seed: 809, repeat: 400, recipe: 'Two front-knit columns followed by two recessed purl columns; paired stitch topology and wider rib channels.', field: (u,v,s) => rib(u,v,s,true) },
+  { id: 'rib-wide', seed: 857, repeat: 368, recipe: 'Broad raised sweater ribs, five to six knit wales wide, separated by narrow recessed purl channels.', field: (u,v,s) => wideRib(u,v,s) },
   { id: 'waffle', seed: 907, repeat: 320, recipe: 'Rounded recessed square knit cells with soft walls and fine yarn structure, not a graphic grid.', field: waffle },
   { id: 'pique', seed: 1009, repeat: 645, recipe: 'Fine offset tuck-knit relief over a compact loop ground; restrained polo-scale cellular structure.', field: pique },
   { id: 'mesh', seed: 1103, repeat: 645, recipe: 'Tiny staggered elongated performance-knit openings, soft yarn rims; tonal relief only, no transparent garment cutouts.', field: mesh },
