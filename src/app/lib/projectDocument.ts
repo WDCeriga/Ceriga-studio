@@ -109,7 +109,59 @@ async function mapStrings(value: unknown, match: (text: string) => boolean, repl
   return copy(value);
 }
 
-/** State as it should be stored: current version, images moved to the image store. */
+/* ---------- Uploaded garment drawings ---------- */
+const TEXT_REF = 'ceriga-text:', POINTS_REF = 'ceriga-points:', MIN_SHARED = 512;
+type Swap = { text?: (text: string) => unknown; list?: (list: unknown[]) => unknown };
+function swapDeep(item: unknown, swap: Swap): unknown {
+  if (typeof item === 'string') return swap.text?.(item) ?? item;
+  if (Array.isArray(item)) return swap.list?.(item) ?? item.map(entry => swapDeep(entry, swap));
+  if (item && typeof item === 'object') return Object.fromEntries(Object.entries(item).map(([key, entry]) => [key, swapDeep(entry, swap)]));
+  return item;
+}
+/** Outline points: a list of numbers, or of short lists of numbers. */
+const isPoints = (list: unknown[]) => list.length > 24 && list.every(item => Number.isFinite(item) || (Array.isArray(item) && item.every(Number.isFinite)));
+async function throughStream(data: Blob, stream: GenericTransformStream) {
+  return new Response(data.stream().pipeThrough(stream as ReadableWritablePair<Uint8Array, Uint8Array>)).arrayBuffer();
+}
+/**
+ * An uploaded garment holds the same drawings in several places (its parts, its manifest, its regions), which made
+ * saves of 10 to 20 MB that the database gave up on. Each long drawing is stored once, compressed, in `sharedText` on
+ * the garment itself, and put back in every place on load. Nothing is dropped.
+ */
+async function packGarmentDrawings(state: State): Promise<State> {
+  const garment = state.importedGarment as State | undefined;
+  if (!garment || typeof garment !== 'object' || garment.sharedText) return state;
+  const place = new Map<string, number>();
+  const keep = (text: string) => { let index = place.get(text); if (index === undefined) place.set(text, index = place.size); return index; };
+  const packed = swapDeep(garment, {
+    text: text => text.length >= MIN_SHARED ? TEXT_REF + keep(text) : undefined,
+    list: list => isPoints(list) ? POINTS_REF + keep(JSON.stringify(list)) : undefined,
+  }) as State;
+  if (!place.size) return state;
+  const texts = [...place.keys()];
+  if (typeof CompressionStream === 'undefined') return { ...state, importedGarment: { ...packed, sharedText: texts } };
+  const bytes = new Uint8Array(await throughStream(new Blob([JSON.stringify(texts)]), new CompressionStream('gzip')));
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return { ...state, importedGarment: { ...packed, sharedText: btoa(binary) } };
+}
+/** The garment with its drawings back in place (saves from before this open unchanged). */
+export async function unpackGarmentDrawings(state: State): Promise<State> {
+  const garment = state.importedGarment as State | undefined;
+  if (!garment?.sharedText) return state;
+  const { sharedText, ...rest } = garment;
+  let texts = sharedText as string[];
+  if (typeof sharedText === 'string') {
+    const bytes = Uint8Array.from(atob(sharedText), letter => letter.charCodeAt(0));
+    texts = JSON.parse(new TextDecoder().decode(await throughStream(new Blob([bytes]), new DecompressionStream('gzip'))));
+  }
+  return { ...state, importedGarment: swapDeep(rest, {
+    text: text => text.startsWith(TEXT_REF) ? texts[Number(text.slice(TEXT_REF.length))]
+      : text.startsWith(POINTS_REF) ? JSON.parse(texts[Number(text.slice(POINTS_REF.length))]) : undefined,
+  }) };
+}
+
+/** State as it should be stored: current version, images moved to the image store, garment drawings kept once. */
 export async function packProjectState<T>(state: T, store: ImageStore = browserImageStore): Promise<T> {
   const saved = new Set<string>();
   const packed = await mapStrings(state, isImage, async text => {
@@ -120,7 +172,7 @@ export async function packProjectState<T>(state: T, store: ImageStore = browserI
     }
     return REF + id;
   }) as Record<string, unknown>;
-  return { ...packed, stateVersion: PROJECT_STATE_VERSION } as T;
+  return { ...await packGarmentDrawings(packed), stateVersion: PROJECT_STATE_VERSION } as T;
 }
 
 /** State as the app expects it: images restored, upgraded to the current version, no storage fields. */
@@ -136,7 +188,7 @@ export async function unpackProjectState<T>(state: T, store: ImageStore = browse
     idByDataUrl.set(dataUrl, id);
     return dataUrl;
   }) as State;
-  return migrateProjectState(restored) as T;
+  return migrateProjectState(await unpackGarmentDrawings(restored)) as T;
 }
 
 export function migrateProjectState(state: State): State {
