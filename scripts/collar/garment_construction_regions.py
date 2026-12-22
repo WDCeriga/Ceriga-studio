@@ -49,7 +49,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
-from garment_local_partitions import recover_partitions
+from garment_local_partitions import recover_partitions, rib_partitions
 
 CANVAS = 2048
 MAX_PIXELS = 24_000_000
@@ -206,9 +206,14 @@ def _candidate_cells(ink: np.ndarray, view: str, bridge_pixels: int) -> tuple[np
         warnings.append("Candidate limit reached; smallest cells left unassigned rather than inventing groups.")
     labels, recovery = recover_partitions(ink, labels, eligible)
     eligible = sorted(set(eligible) | recovery.keys())
+    labels, ribbed = rib_partitions(ink, labels, eligible)
+    eligible = sorted(set(eligible) | ribbed.keys())
+    if ribbed:
+        warnings.append("Separated ribbed cloth from plain cloth along a drawn join with gaps in it; original ink unchanged.")
     if recovery:
         count = len({item["sourceLabel"] for item in recovery.values()})
         warnings.append(f"Recovered local short-gap partitions in {count} enclosed cells; original ink and cell coverage unchanged. Review construction evidence before assigning pockets or panels.")
+    recovery = {**recovery, **ribbed}
     candidates = []
     for number, label in enumerate(eligible, 1):
         geometry = _geometry(labels == label)
@@ -296,10 +301,45 @@ def _default_analyst(technical: Image.Image, overlay: Image.Image, candidates: l
     return AstraProvider(lineart.load_secrets()).analyzeConstructionRegions(technical, overlay, candidates, view=view, garment_type=garment_type)
 
 
+OPENING = re.compile(r"\b(opening|hole|gap|background|outside|print|printed|artwork|lettering|logo|zip|hardware|see[- ]through)\b", re.I)
+
+
+def _adopt_slivers(analysis: dict, candidates: list[dict], labels: np.ndarray) -> list[str]:
+    """A thin strip of cloth left over beside a torn or raw edge belongs to the panel it runs along."""
+    groups = [g for g in analysis["regions"] if isinstance(g, dict) and isinstance(g.get("candidateIds"), list)]
+    taken = {i for g in groups for i in g["candidateIds"] if isinstance(i, str)}
+    reasons = {i: str(item.get("reason") or "") for item in analysis.get("excluded", []) if isinstance(item, dict)
+               for i in item.get("candidateIds") or [] if isinstance(i, str)}
+    owner = {c["_label"]: g for g in groups for c in candidates if c["id"] in g["candidateIds"]
+             and g.get("semanticType") not in HARDWARE and g.get("editableIndependently", True) is True}
+    longest, adopted = max(labels.shape), []
+    for candidate in candidates:
+        if candidate["id"] in taken or OPENING.search(reasons.get(candidate["id"], "")):
+            continue
+        mask = labels == candidate["_label"]
+        area = int(mask.sum())
+        thick = float(ndimage.distance_transform_edt(mask).max()) if area else 0
+        # Long and narrow only: an opening between arm and body, or a real insert, is wider.
+        if area < labels.size * .0002 or thick > longest * .012 or area < (thick * 2) ** 2 * 3:
+            continue
+        near = labels[ndimage.binary_dilation(mask, np.ones((3, 3)), iterations=max(4, round(longest * .009))) & ~mask]
+        counts = {label: int((near == label).sum()) for label in owner}
+        best = max(counts, key=counts.get, default=None)
+        if best is None or counts[best] < area ** .5:
+            continue
+        owner[best]["candidateIds"].append(candidate["id"])
+        for item in analysis.get("excluded", []):
+            if isinstance(item, dict) and candidate["id"] in (item.get("candidateIds") or []):
+                item["candidateIds"].remove(candidate["id"])
+        adopted.append(candidate["id"])
+    return adopted
+
+
 def _classify(analysis: object, candidates: list[dict], labels: np.ndarray, view: str) -> tuple[list[dict], list[dict], list[str]]:
     if not isinstance(analysis, dict) or not isinstance(analysis.get("regions"), list) or len(analysis["regions"]) > 64:
         raise ValueError("Semantic analysis must return at most 64 construction groups.")
     available = {item["id"]: item for item in candidates}
+    _adopt_slivers(analysis, candidates, labels)
     claimed: set[str] = set()
     excluded: set[str] = set()
     for item in analysis.get("excluded", []):

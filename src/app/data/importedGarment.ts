@@ -1,4 +1,5 @@
 import { splitInkStitches } from './inkStitches';
+import { withoutRibLines } from './importedRibs';
 import { dashRegions, isTracedStitch, stitchDashes, styledStitchSvg } from './importedStitchStyles';
 import type { StitchSettings } from './tshirtStitching';
 import type { ResolvedGarmentLayer } from './garmentSvgCatalog';
@@ -217,6 +218,8 @@ export interface ImportedGarment {
   hiddenDetailGroups?: string[];
   /** Construction regions taken off in the Builder; their area goes to the panel beside them. */
   removedRegions?: string[];
+  /** Parts shown as rib knit fabric; the rib lines traced on them are left out of the drawing. */
+  ribParts?: string[];
   revision?: number;
   reviewed?: boolean;
   stitches?: ImportedStitchSettings;
@@ -307,7 +310,8 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
     const movable = plan.movable.find(item => item.id === part.id);
     // A movable piece draws its own cut of the ink, so it carries its own cut of the stitching too.
     const inkSource = isConstructionInk(part) ? part : movable ? inkPart : undefined;
-    const inkSplit = inkSource && !hasInk(inkSource.stitchSvg) ? splitInkStitches(inkSource.constructionSvg) : null;
+    const inkDrawing = inkSource?.constructionSvg && withoutRibLines(inkSource.constructionSvg, regions, garment.ribParts);
+    const inkSplit = inkSource && !hasInk(inkSource.stitchSvg) ? splitInkStitches(inkDrawing) : null;
     const stitches = importedStitchSetup(garment, part.id, inkSplit ? INK_THREAD : '#b09c72');
     const stitchSource = inkSplit ? maskImportedZipInk(inkSplit.stitches, zips) : part.stitchSvg;
     // The traced drawing's stitching spans every part: each dash takes the setup of the part it sits on.
@@ -332,8 +336,8 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
         ...(['lining', 'inner'].includes(region.semanticType) || /\binner\b/.test((part.structuralRole ?? '').replace(/[_-]/g, ' ')) ? { interior: true } : {}),
       } } : {}),
       colourPanels: isConstructionInk(part) ? [] : panels.filter(panel => panel.partId === part.id).map(panel => ({ id: panel.id, svgRaw: panel.svg, tint: colors?.[panel.id] ?? importedPartColor(part, colors) })),
-      constructionSvg: isConstructionInk(part) && part.constructionSvg ? inkWeight(maskImportedZipInk(inkSplit?.solid ?? part.constructionSvg, zips))
-        : movable && inkPart?.constructionSvg && ink ? inkWeight(maskImportedZipInk(inkSplit?.solid ?? inkPart.constructionSvg, zips)) : part.constructionSvg,
+      constructionSvg: isConstructionInk(part) && part.constructionSvg ? inkWeight(maskImportedZipInk(inkSplit?.solid ?? inkDrawing ?? part.constructionSvg, zips))
+        : movable && inkPart?.constructionSvg && ink ? inkWeight(maskImportedZipInk(inkSplit?.solid ?? inkDrawing ?? inkPart.constructionSvg, zips)) : part.constructionSvg,
       ...(ink ? { constructionMask: ink } : {}),
       ...(inkSplit && ink ? { stitchMask: ink.replace(/imported-(ink|piece)-/g, 'imported-$1-thread-') } : !movable && part.stitchSvg && stitchCut ? { stitchMask: stitchCut.replace(/imported-ink-/g, `imported-stitch-${part.id.replace(/[^\w-]/g, '')}-`) } : {}),
       stitchSvg, stitchColor: stitches.color, stitchWeight: stitchSvg === stitchSource ? stitches.weight : 1,

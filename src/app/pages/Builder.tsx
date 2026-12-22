@@ -130,6 +130,7 @@ import { resolveGarmentColours, setPartColours, type GarmentColourDefaults } fro
 import { applyGarmentPanels, clipPanelEdgeToFabric, panelColourOverrides, type GarmentPanel, type GarmentPanelPoint, type GarmentPanelTool } from '../data/garmentPanelling';
 import type { MaterialDrop } from '../components/builder/materialDrop';
 import { reconcileImportedRegionAssignments } from '../data/importedRegionAssignments';
+import { ribbedParts } from '../data/importedRibs';
 import { schematicFabricParts } from '../data/schematicFabricParts';
 import { WashFinishPanel } from '../components/builder/WashFinish';
 import { defaultGarmentWash, washSpecification, WASH_TYPES, type GarmentWash, type WashTool } from '../data/garmentWash';
@@ -3651,14 +3652,17 @@ function BuilderContent() {
     const acceptImport=(importedGarment:NonNullable<BuilderState['importedGarment']>,{prints,colour,printViews,notes}:AcceptedImport={prints:[]})=>{
       const type=importedGarment.manifest.garmentType.replace(/[-_]/g,' ');
       // Name it after what was read ("Beanie") unless the customer already named the project themselves.
-      if(!designUpload||/^(untitled|i |i'|we |please|can you|could you|make |design |create )/i.test(projectName.trim()))setProjectName(type.charAt(0).toUpperCase()+type.slice(1));changeImport(importedGarment);
+      if(!designUpload||/^(untitled|i |i'|we |please|can you|could you|make |design |create )/i.test(projectName.trim()))setProjectName(type.charAt(0).toUpperCase()+type.slice(1));
+      // Knit ribbing becomes the library's rib fabric on those parts, in place of the drawn rib lines.
+      const ribParts=ribbedParts(importedGarment),ribFabric=/2\s*[x×]\s*2|chunky.{0,12}rib/i.test(`${importedGarment.manifest.material} ${importedGarment.manifest.construction}`)?'rib-2x2':'rib-1x1';
+      importedGarment={...importedGarment,ribParts};changeImport(importedGarment);
       // Found prints land on the garment as ordinary artwork, and in the upload library for reuse.
       const artwork=prints.map(print=>designPrintArtwork(importedGarment,print,designUpload?'To confirm':DEFAULT_PRINT_METHOD)).filter(element=>element!==null);
       prints.forEach((print,index)=>{try{saveUploadToLibrary(`${type} print ${index+1}`,print.dataUrl)}catch{/* too large for the library; it is still on the garment */}});
       // A design upload fills in what the analysis could read; anything it could not stays for the user.
       const fabricId=designUpload?designFabricId(importedGarment.manifest.material)??fabricForGarmentType(type):undefined,fit=designUpload?designFit(importedGarment.manifest.fit):undefined;
       setState(previous=>({...previous,...(designUpload?{designMode:true}:{}),...(notes?{extraDetails:{...previous.extraDetails,referenceUploadNotes:[previous.extraDetails.referenceUploadNotes,notes].filter(Boolean).join('\n\n')}}:{}),...(designUpload&&colour?{colors:[{hex:colour.toUpperCase(),pantone:''},...previous.colors.slice(1)],partColors:{...contrastPartColours(importedGarment,colour),...previous.partColors}}:{}),...(fit?{fit}:{}),
-        ...(fabricId?{fabricAssignments:{...(previous.fabricAssignments??{assignments:{},unlinkedGroups:[]}),garmentDefault:fabricId.body,...(fabricId.rib?{categoryDefaults:{...previous.fabricAssignments?.categoryDefaults,cuffs:fabricId.rib,hem:fabricId.rib,waistband:fabricId.rib}}:{})}}:{}),
+        ...(fabricId||ribParts.length?{fabricAssignments:{...(previous.fabricAssignments??{unlinkedGroups:[]}),assignments:{...Object.fromEntries(ribParts.map(id=>[id,ribFabric])),...previous.fabricAssignments?.assignments},...(fabricId?{garmentDefault:fabricId.body}:{}),...(fabricId?.rib&&!ribParts.length?{categoryDefaults:{...previous.fabricAssignments?.categoryDefaults,cuffs:fabricId.rib,hem:fabricId.rib,waistband:fabricId.rib}}:{})}}:{}),
         ...(designUpload||artwork.length?{studioArtwork:[...(previous.studioArtwork??previous.prints.map(el=>({...el,side:(el.view==='back'?'back':'front') as 'front'|'back'}))).filter(el=>!designUpload||!el.id.startsWith('design-print:')||!printViews?.includes(el.side??'front')),...artwork]}:{})}));
       if(artwork.length)toast.success(`${artwork.length} ${artwork.length===1?'print':'prints'} added to the garment`);
       setTshirtLayerSelectedId(null);setRedesignSection('Materials & Colour');setMaterialTool('Fabric & colour');

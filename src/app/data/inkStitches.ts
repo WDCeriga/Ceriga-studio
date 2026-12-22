@@ -65,7 +65,8 @@ const filled = new Map<string, string>();
 
 /**
  * A fabric area read from a traced drawing has a hole where every stitch dash sat, so the stitching
- * still shows once it is hidden or changed. This closes those holes; pockets, buttons and openings stay.
+ * still shows once it is hidden or changed. This closes those holes, and the long thin ones left by
+ * lines inside the area such as ribs; pockets, buttons and openings stay.
  */
 export function fillStitchHoles(path: string): string {
   if (/[^MLZmlz\d\s,.e-]/.test(path) || /[ml]/.test(path)) return path;
@@ -74,12 +75,15 @@ export function fillStitchHoles(path: string): string {
   const loops = path.match(/M[^M]*/g) ?? [];
   const kept = loops.filter(loop => {
     const n = (loop.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number);
-    let area = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    let area = 0, round = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let i = 0; i + 1 < n.length; i += 2) {
       const j = i + 3 < n.length ? i + 2 : 0;
       area += n[i] * n[j + 1] - n[j] * n[i + 1];
+      round += Math.hypot(n[j] - n[i], n[j + 1] - n[i + 1]);
       minX = Math.min(minX, n[i]); maxX = Math.max(maxX, n[i]); minY = Math.min(minY, n[i + 1]); maxY = Math.max(maxY, n[i + 1]);
     }
+    // Twice the area over the outline is about how thick the hole is: a drawn line, not an opening.
+    if (loop !== loops[0] && Math.abs(area) / Math.max(1, round) < 8) return false;
     return Math.max(maxX - minX, maxY - minY) > DASH_MAX + 6 || Math.abs(area / 2) > 220;
   });
   const result = kept.length && kept.length < loops.length ? kept.join('') : path;
