@@ -115,7 +115,7 @@ const recipes = [
   { id: 'brushed-fleece', seed: 601, repeat: 380, recipe: 'Soft smooth face with attenuated knit channels and fine aligned brushed filaments; independent directional brushed reverse.', field: (u,v,s) => .24*knit(u,v,36,40,s)+.62*fuzz(u,v,s,true), reverse: (u,v,s) => .84*fuzz(u,v,s,true)+.10*yarnNoise(u,v,144,48,s), reverseDescription: 'Longer directional brushed nap, distinct from dense heavyweight fleece.' },
   { id: 'rib-1x1', seed: 701, repeat: 360, recipe: 'Alternating single front-knit and back-purl columns with narrow vertical channels.', field: (u,v,s) => rib(u,v,s,false) },
   { id: 'rib-2x2', seed: 809, repeat: 400, recipe: 'Two front-knit columns followed by two recessed purl columns; paired stitch topology and wider rib channels.', field: (u,v,s) => rib(u,v,s,true) },
-  { id: 'rib-wide', seed: 857, repeat: 368, recipe: 'Broad raised sweater ribs, five to six knit wales wide, separated by narrow recessed purl channels.', field: (u,v,s) => wideRib(u,v,s) },
+  { id: 'rib-wide', seed: 857, repeat: 368, depth: 1.7, recipe: 'Broad raised sweater ribs, five to six knit wales wide, separated by narrow recessed purl channels.', field: (u,v,s) => wideRib(u,v,s) },
   { id: 'waffle', seed: 907, repeat: 320, recipe: 'Rounded recessed square knit cells with soft walls and fine yarn structure, not a graphic grid.', field: waffle },
   { id: 'pique', seed: 1009, repeat: 645, recipe: 'Fine offset tuck-knit relief over a compact loop ground; restrained polo-scale cellular structure.', field: pique },
   { id: 'mesh', seed: 1103, repeat: 645, recipe: 'Tiny staggered elongated performance-knit openings, soft yarn rims; tonal relief only, no transparent garment cutouts.', field: mesh },
@@ -138,7 +138,8 @@ function png(rgba) {
   for(let y=0;y<SIZE;y++) rgba.copy(rows,y*(SIZE*4+1)+1,y*SIZE*4,(y+1)*SIZE*4);
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(rows,{level:9})),chunk('IEND',Buffer.alloc(0))]);
 }
-function maps(field, seed) {
+/** depth above 1 is for structures bold enough to throw a real shadow, such as chunky rib. */
+function maps(field, seed, depth = 1) {
   const values = new Float64Array(SIZE*SIZE);
   let sum=0, squares=0;
   for(let y=0;y<SIZE;y++) for(let x=0;x<SIZE;x++) {
@@ -153,7 +154,7 @@ function maps(field, seed) {
     const z=(values[i]-mean)/deviation, grey=Math.round(Math.max(0,Math.min(255,128+z*24)));
     original[i*4]=original[i*4+1]=original[i*4+2]=grey; original[i*4+3]=255;
     normalized[i*4]=normalized[i*4+1]=normalized[i*4+2]=z<0?0:255;
-    normalized[i*4+3]=Math.round(Math.min(72,Math.abs(z)*21));
+    normalized[i*4+3]=Math.round(Math.min(72*depth,Math.abs(z)*21*depth));
   }
   // Periodicity is tested on the underlying construction rather than requiring identical adjacent pixels.
   let periodicError=0;
@@ -188,7 +189,7 @@ for(const recipe of recipes) {
   }
   // A higher-priority source added later is never overwritten by the procedural generator.
   if(record.source && record.sourceType && record.sourceType!=='procedural') continue;
-  const map=maps(recipe.field,recipe.seed), originalFile=`procedural/${recipe.id}-source.png`, normalizedFile=`procedural/${recipe.id}.png`;
+  const map=maps(recipe.field,recipe.seed,recipe.depth), originalFile=`procedural/${recipe.id}-source.png`, normalizedFile=`procedural/${recipe.id}.png`;
   await writeFile(new URL(originalFile,root),map.original); await writeFile(new URL(normalizedFile,root),map.normalized);
   const generator='scripts/collar/generate_fabric_materials.mjs';
   Object.assign(record,{
