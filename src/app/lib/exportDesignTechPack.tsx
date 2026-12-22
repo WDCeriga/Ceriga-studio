@@ -6,6 +6,7 @@ import { captureCanvas } from './captureCanvas';
 import {trimCanvas} from './garmentPicture';
 import {designArtwork,designTechPackChecks} from './designTechPack';
 import {resolveStudioArtwork} from './studioArtwork';
+import {ribWidthMm} from '../data/ribWidth';
 import {FABRIC_LIBRARY,fabricLookSummary,withLook} from '../data/garmentFabrics';
 import {importedMeasurementGuides} from '../data/importedGarmentMeasurements';
 import {svgToPngDataUrl,dataUrlToPngDataUrl} from './techPackRasterize';
@@ -57,6 +58,7 @@ export async function buildDesignTechPack(state:BuilderState,name:string){
  heading('Fabric & colour');const fabric=FABRIC_LIBRARY.find(f=>f.id===state.fabricAssignments?.garmentDefault);row('Selected fabric',fabric?.name??state.fabricType);row('Composition',state.materialSpecs?.composition||'Not confirmed - library composition is a suggestion');row('Fabric weight',state.gsm?state.gsm+' GSM':'Not specified');
  for(const [key,value] of Object.entries(state.materialSpecs??{}))if(value&&!['composition','swatchPhoto','ribPresetSnapshot'].includes(key))row(key,value);
  for(const [id,look] of Object.entries(state.fabricAssignments?.looks??{})){const edited=withLook(FABRIC_LIBRARY.find(f=>f.id===id),look);const text=edited?fabricLookSummary(edited):'';if(text)row(`${edited!.name} look`,text)}
+ for(const [key,pitch] of Object.entries(state.fabricAssignments?.ribWidths??{}))row('Rib width for '+(garment.parts.find(part=>part.id===key)?.name??key),'About '+ribWidthMm(pitch)+' mm per rib');
  for(const [key,id] of Object.entries(state.fabricAssignments?.assignments??{}))row('Fabric for '+key,FABRIC_LIBRARY.find(f=>f.id===id)?.name??id);
  for(const [key,id] of Object.entries(state.fabricAssignments?.categoryDefaults??{}))row('Fabric group '+key,FABRIC_LIBRARY.find(f=>f.id===id)?.name??id);
  for(const [i,c] of state.colors.entries())row('Colour '+(i+1),c.hex+(c.pantone?' / '+c.pantone:''));for(const [part,colour] of Object.entries(state.partColors??{}))row('Part colour / '+part,colour);

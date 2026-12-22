@@ -1,6 +1,7 @@
 import {decorationOf,FINISH_NOTES} from './artworkFinishes';
 import {isFabricArtwork} from './artworkProduction';
 import type { BuilderAssistantHost } from '../components/assistant/builderAdapter';
+import { ribWidthMm } from '../data/ribWidth';
 import { FABRIC_LIBRARY, fabricLookSummary, withLook, type FabricLook } from '../data/garmentFabrics';
 import { screenColourName } from '../data/colourReferences';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
@@ -181,6 +182,8 @@ export function buildRealViewBrief(host: Host, view: View, boxes: Record<string,
   const byLabel = new Map(g.parts.map((p) => [p.id, p.label]));
   const fabricParts = Object.entries(g.fabricAssignments).filter(([, id]) => id && id !== g.fabricDefault).map(([part, id]) => `${byLabel.get(part) ?? part} in ${fabricText(id, looks) || id}`);
   if (fabricParts.length) lines.push(`Other fabrics: ${fabricParts.join('; ')}.`);
+  const ribs = Object.entries(host.garment.ribWidths ?? {}).filter(([part]) => byLabel.has(part));
+  if (ribs.length) lines.push(`Rib width (REQUIRED: the photo must show this exact rib size, not a finer one): ${ribs.map(([part, pitch]) => `${byLabel.get(part)} ${pitch >= 22 ? 'very chunky, broad ribs with deep grooves' : pitch >= 15 ? 'wide, bold ribs with deep grooves' : pitch >= 9 ? 'medium, clearly visible ribs' : 'fine ribs'}, each about ${ribWidthMm(pitch)} mm across`).join('; ')}.`);
   const inside = fabricText(controls.interior, looks);
   if (inside) lines.push(`Inside of the garment (visible in the hood, neck opening, cuffs and anywhere the inside shows): ${inside}.`);
 
