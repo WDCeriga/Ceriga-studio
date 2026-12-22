@@ -1254,7 +1254,8 @@ function TshirtSvgPreviewView({
   }, [sleevePackFit, sleevePackVariant]);
   useEffect(() => {
     let active = true;
-    if (tankTop) return;
+    // An uploaded garment brings its own neck and never gets the oversized T-shirt drawing awaited below.
+    if (tankTop || customAssetState?.importedGarment) return;
     void (async () => {
       if (garmentType === 'hoodie' && selection?.hoodieStyle === 'crewneck') {
         const { label } = hoodieNeckline(selection.hoodieNeckline);
@@ -1294,7 +1295,7 @@ function TshirtSvgPreviewView({
       setCollarContourError(true);
     });
     return () => { active = false; };
-  }, [tankTop, sourceResolvedLayers, garmentType, detailView, neckFinish, fit, selection?.hoodieStyle, selection?.hoodieNeckline]);
+  }, [tankTop, Boolean(customAssetState?.importedGarment), sourceResolvedLayers, garmentType, detailView, neckFinish, fit, selection?.hoodieStyle, selection?.hoodieNeckline]);
   const layers = useMemo(
     () => constructionPanels?.length || panellingEditor?.enabled
       ? applyGarmentPanels(resolvedLayers, constructionPanels ?? [], detailView)
