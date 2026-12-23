@@ -1766,7 +1766,7 @@ function TshirtSvgPreviewView({
     return detailBounds&&draft?.id!==detail.id?anchorHoodTrim(reanchorOpening(current,detailBounds),detailBounds):current;
   }).map(detail => stitchingHidden && !isZipAsDrawn(detail) ? { ...detail, stitch: 'none' } : detail), [garmentType, garmentDetails, detailView, openingDraft, detailEditor?.draft,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,openingGeometry,stitchingHidden]);
   useEffect(()=>{
-    if(!detailBounds||!onDetailsChange||openingDraft||detailEditor?.draft)return;
+    if(!detailBounds||!onDetailsChange||detailEditor?.pullsOnly||openingDraft||detailEditor?.draft)return;
     let changed=false;
     const next=garmentDetails.map(detail=>{if((detail.view??'front')!==detailView)return detail;const anchored=anchorHoodTrim(reanchorOpening(detail,detailBounds),detailBounds);if(anchored!==detail)changed=true;return anchored;});
     if(changed)onDetailsChange(next);
@@ -2348,7 +2348,7 @@ function TshirtSvgPreviewView({
         {detailBounds && openingStage !== 'before' && liveDetails.some(detail => detail.opening) && <OpeningConstruction stage={openingStage} details={liveDetails} bounds={detailBounds} selectedId={selectedDetailId}
           onSelect={onDetailSelect} stitching={tshirtStitching} shaping={detailEditor?.part !== 'pull'}
           onDraftChange={draft => { setOpeningDraft(draft); detailEditor?.onDraftChange?.(draft); }}
-          onChange={onDetailsChange ? next => onDetailsChange(garmentDetails.map(detail => detail.id === next.id ? next : detail)) : undefined} />}
+          onChange={onDetailsChange && !detailEditor?.pullsOnly ? next => onDetailsChange(garmentDetails.map(detail => detail.id === next.id ? next : detail)) : undefined} />}
         {(garmentType === 'tshirt' || garmentType === 'hoodie' || garmentType === 'trousers' || customAssetState?.importedGarment) && garmentLabels.length > 0 && <GarmentLabelOverlay
           labels={insideNeckLabelLayer ? garmentLabels.filter(label => label.category === 'neck' || label.position.startsWith('neck-')) : garmentLabels} view={insideNeckLabelLayer ? 'front' : detailView} referenceWidthMm={labelReferenceWidthMm}
           manualPlacement={Boolean(customAssetState?.importedGarment)} manualBounds={detailBounds}

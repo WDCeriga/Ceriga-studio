@@ -363,7 +363,7 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
   if (moved?.seams) layers.push({ id: 'zip-seam', assetId: `${garment.provenance.garmentVersion}:${moved.key}-seam`, category: 'construction-detail', displayName: 'Zip seam',
     svgRaw: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048">${moved.seams}</svg>`, kind: 'detail', zIndex: topOrder + 1, tint: '#141414', washable: false });
   const backing = importedNeckBackingLayer(garment, view, colors);
-  if (backing) layers.unshift(backing);
+  if (backing) layers.unshift(moved ? { ...backing, svgRaw: backing.svgRaw.replace(/ d="([^"]+)"/g, (_all, d: string) => ` d="${moved.trim(d)}"`) } : backing);
   const detailOrder = Math.max(0, ...garment.parts.map(part => part.layerOrder)) + 1;
   return layers.concat((garment.detailLayers ?? []).filter(detail => detail.view === view && !plan.removed.has(detail.partId) && !garment.hiddenDetailGroups?.includes(`${detail.builderCategory}:${detail.userFacingName}`)).map((detail, index) => {
     const stitches = { ...importedStitchSetup(garment, detail.partId), ...garment.stitchOverrides?.[detail.id] };

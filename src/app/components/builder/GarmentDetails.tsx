@@ -57,6 +57,9 @@ export interface DetailEditorState {
   onDraftChange?: (draft: GarmentDetail | null) => void;
   openingStage?: 'before' | 'path' | 'construction' | 'final';
   onOpeningStageChange?: (stage: 'before' | 'path' | 'construction' | 'final') => void;
+  /** Away from the Details page only zip pulls can be dragged; a double-click on a detail opens its controls. */
+  pullsOnly?: boolean;
+  onOpenDetail?: (id: string) => void;
 }
 
 function DetailNumberInput({ value, onChange, label, step = .1, min, max }: { value: number; onChange: (value: number) => void; label: string; step?: number; min?: number; max?: number }) {
@@ -146,7 +149,7 @@ function ZipPullMeasurements({ detail, bounds, onChange, referenceWidthCm, unit 
 }
 
 /** A copy of a drawn zip is an ordinary zip: it no longer belongs to the drawing. */
-const freeZip = (detail: GarmentDetail): Partial<GarmentDetail> => detail.zipDrawing ? { importedClosureId: undefined, zipDrawing: undefined, zipAsDrawn: undefined, zipSliderPosition: 0,
+const freeZip = (detail: GarmentDetail): Partial<GarmentDetail> => detail.zipDrawing ? { importedClosureId: undefined, importedClosureParts: undefined, zipDrawing: undefined, zipAsDrawn: undefined, zipSliderPosition: 0,
   ...(detail.opening ? { opening: { ...detail.opening, rails: undefined } } : {}) } : {};
 function DetailArtwork({ detail, ratio, joinedNeckline, garmentWidth, integratedPlacket, fit }: {
   fit?: ZipEdgeFit;
@@ -442,8 +445,9 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
       {selected.type === 'zip' && !selected.customAsset && <TrimColorFamilyPicker label="Teeth colour" value={selected.zipTeethColor ?? selected.outline} onChange={zipTeethColor => update({ zipTeethColor })} onClear={() => update({ zipTeethColor: undefined })} />}
       </>}
       {selected.type === 'zip' && !selected.customAsset && <>
-        <TrimColorFamilyPicker label="Slider colour" value={selected.zipSliderColor ?? selected.hardware} onChange={zipSliderColor => update({ zipSliderColor })} onClear={() => update({ zipSliderColor: undefined })} />
-        <TrimColorFamilyPicker label="Pull colour" value={selected.zipPullColor ?? selected.hardware} onChange={zipPullColor => update({ zipPullColor })} onClear={() => update({ zipPullColor: undefined })} />
+        {/* A drawn slider and its pull are one piece, so one colour covers both. */}
+        {!(selected.zipTab?.metal && (selected.zipTab.from ?? 0) >= -20) && <TrimColorFamilyPicker label="Slider colour" value={selected.zipSliderColor ?? selected.hardware} onChange={zipSliderColor => update({ zipSliderColor })} onClear={() => update({ zipSliderColor: undefined })} />}
+        <TrimColorFamilyPicker label={selected.zipTab?.metal && (selected.zipTab.from ?? 0) >= -20 ? 'Slider and pull colour' : 'Pull colour'} value={selected.zipPullColor ?? selected.hardware} onChange={zipPullColor => update({ zipPullColor })} onClear={() => update({ zipPullColor: undefined })} />
       </>}
       </section>}</section>
       {selected.type==='patch'&&!selected.customAsset&&<details open className="detail-construction-fold"><summary>{isEnamel(patchSettings(selected.patch).material)||patchSettings(selected.patch).material==='buttonBadge'?'Pin':'Patch'} settings</summary><PatchControls key={selected.id} detail={selected} onChange={update} onCloseUp={()=>editor?.onCloseUpChange(true)}/></details>}
@@ -532,7 +536,23 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
   const moveFrame = useRef<number | null>(null);
   type MovePoint = Pick<PointerEvent<HTMLElement>, 'pointerId' | 'clientX' | 'clientY' | 'altKey'>;
   const pendingMove = useRef<MovePoint | null>(null);
-  const editable = Boolean(onChange);
+  const editable = Boolean(onChange), pullsOnly = Boolean(editor?.pullsOnly);
+  const openDetail = useRef<(event: MouseEvent) => void>(() => {});
+  openDetail.current = event => {
+    if (event.defaultPrevented || !rootRef.current || event.target instanceof Element && event.target.closest('input, textarea, select, a, [contenteditable=true], [data-measurement-source-ids] *')) return;
+    const canvas = rootRef.current.getBoundingClientRect(), x = (event.clientX - canvas.left) / canvas.width * 2048, y = (event.clientY - canvas.top) / canvas.height * 2048;
+    const hit = details.filter(detail => !detail.hidden).map(detail => { const p = detailPlacement(detail, bounds), turn = -detailRotation(detail) * Math.PI / 180, dx = x - p.left - p.width / 2, dy = y - p.top - p.height / 2;
+      return { id: detail.id, area: p.width * p.height, inside: Math.abs(dx * Math.cos(turn) - dy * Math.sin(turn)) <= Math.max(p.width / 2, 14) && Math.abs(dx * Math.sin(turn) + dy * Math.cos(turn)) <= Math.max(p.height / 2, 14) }; })
+      .filter(item => item.inside).sort((a, b) => a.area - b.area)[0];
+    if (hit) { event.preventDefault(); editor?.onOpenDetail?.(hit.id); }
+  };
+  useEffect(() => {
+    const surface = editable && editor?.onOpenDetail ? rootRef.current?.closest('[data-measurement-preview]') ?? rootRef.current?.parentElement : null;
+    if (!surface) return;
+    const open = (event: Event) => openDetail.current(event as MouseEvent);
+    surface.addEventListener('dblclick', open);
+    return () => surface.removeEventListener('dblclick', open);
+  }, [editable, Boolean(editor?.onOpenDetail)]);
   useEffect(() => {
     const selected = details.find(detail => detail.id === selectedId && !detail.hidden && (detail.view ?? 'front') === view);
     if (!selected || !onChange) return;
@@ -585,7 +605,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
     });
   };
   const start = (event: PointerEvent<HTMLElement | SVGElement>, detail: GarmentDetail, corner?: { x: number; y: number }, pullAction?: 'move' | 'resize', rotate = false) => {
-    if (!editable || event.button !== 0) return;
+    if (!editable || event.button !== 0 || pullsOnly && !pullAction) return;
     event.preventDefault(); event.stopPropagation(); (event.currentTarget as HTMLElement).focus?.(); setWordSelection(null); onSelect?.(detail.id);
     editor?.onPartChange(pullAction ? 'pull' : 'zip');
     const placement = detailPlacement(detail, bounds);
@@ -657,11 +677,11 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
         }}
         onPointerCancel={cancel}
         onLostPointerCapture={event => { if (gesture.current?.pointerId === event.pointerId) cancel(); }}>
-        <button type="button" aria-label={`${detail.name} on garment`} aria-pressed={editable ? selected : undefined} tabIndex={editable ? 0 : -1}
-        className={`garment-detail-hit absolute inset-0 h-full w-full touch-none bg-transparent p-0 ${editable && !(curveRoute && editor && !fitted) ? `pointer-events-auto ${fitted ? 'cursor-ns-resize' : 'cursor-move'}` : 'pointer-events-none'}`}
+        <button type="button" aria-label={`${detail.name} on garment`} aria-pressed={editable ? selected : undefined} tabIndex={editable && !pullsOnly ? 0 : -1}
+        className={`garment-detail-hit absolute inset-0 h-full w-full touch-none bg-transparent p-0 ${editable && !pullsOnly && !(curveRoute && editor && !fitted) ? `pointer-events-auto ${fitted ? 'cursor-ns-resize' : 'cursor-move'}` : 'pointer-events-none'}`}
         style={{ outline: selected && !fitted && !curveRoute && !pullSelected && wordSelection !== detail.id ? '1px solid #9a9a9a' : undefined, outlineOffset: 12 }}
         onPointerDown={event => start(event, detail, undefined, fitted ? 'move' : undefined)}
-        onClick={event => { event.stopPropagation(); if (editable) { setWordSelection(null); onSelect?.(detail.id); editor?.onPartChange('zip'); } }}
+        onClick={event => { event.stopPropagation(); if (editable && !pullsOnly) { setWordSelection(null); onSelect?.(detail.id); editor?.onPartChange('zip'); } }}
         onKeyDown={event => {
           if (!editable || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
           event.preventDefault(); event.stopPropagation();
@@ -681,12 +701,12 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
         {!isZipAsDrawn(current) && <DetailArtwork garmentWidth={placement.width} detail={patternedTrims.has(detail.id)?{...current,fill:'#FFFFFF'}:current} ratio={placement.width / placement.height}
           fit={fit} integratedPlacket={false} joinedNeckline={openingNecklineReach(current, bounds) > 0} />}
         </button>
-        {editable && detail.type === 'patch' && !detail.customAsset && <PatchEditOverlay detail={current} ratio={placement.width / placement.height} target={selected && wordSelection === detail.id ? patchTarget : null}
+        {editable && !pullsOnly && detail.type === 'patch' && !detail.customAsset && <PatchEditOverlay detail={current} ratio={placement.width / placement.height} target={selected && wordSelection === detail.id ? patchTarget : null}
           onTarget={target => { onSelect?.(detail.id); choosePatchPart(detail.id, target); }}
           onPreview={next => {setDraft(next);draftRef.current=next;editor?.onDraftChange?.(next)}}
           onCommit={next => onChange?.(details.map(item => item.id === next.id ? refitPatch(next, bounds) : item))} />}
         {editable && detail.type === 'zip' && !detail.customAsset && editor && <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${sourceWidth} ${sourceHeight}`}>
-          {localRoute && !fitted && <path d={localRoute} fill="none" stroke="transparent" strokeWidth={sourceWidth} className="touch-none cursor-move" style={{ pointerEvents: 'stroke' }}
+          {localRoute && !fitted && !pullsOnly && <path d={localRoute} fill="none" stroke="transparent" strokeWidth={sourceWidth} className="touch-none cursor-move" style={{ pointerEvents: 'stroke' }}
             onPointerDown={event => start(event, detail)} onClick={event => { event.stopPropagation(); onSelect?.(detail.id); editor.onPartChange('zip'); }} />}
           <g transform={`translate(${flipX ? sourceWidth : 0} ${flipY ? sourceHeight : 0}) scale(${flipX ? -1 : 1} ${flipY ? -1 : 1})`}>
             {current.zipTab && current.opening && (() => { const unit = sourceWidth / current.opening.width;

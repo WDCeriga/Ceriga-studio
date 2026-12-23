@@ -349,6 +349,8 @@ export function BuilderShell({
  useEffect(()=>{const open=()=>{if(section==='Artwork & Graphics')setPageMenu(false)};window.addEventListener('ceriga-artwork-layer-picked',open);return()=>window.removeEventListener('ceriga-artwork-layer-picked',open)},[section]);
  useEffect(()=>{if(section==='Artwork & Graphics'&&artworkStudio.tool!=='select')setPageMenu(false)},[artworkStudio.tool]);
  useEffect(()=>{if(tool==='Upload reference')setPageMenu(false)},[tool]);
+ // A detail opened from the garment shows its own page, even when that also changes the section.
+ useEffect(()=>{const open=()=>{setPageMenu(false);setInspectorCollapsed(false)};window.addEventListener('ceriga-detail-opened',open);return()=>window.removeEventListener('ceriga-detail-opened',open)},[]);
  const pagesOn=!importFlow&&!phone&&!assetEditing&&sectionPages.length>0&&tool!=='Upload reference';
  const shownSections=BUILDER_SECTIONS.filter(s=>!hiddenSections.includes(s)),sectionIndex=shownSections.indexOf(section),nextSection=shownSections[sectionIndex+1];
  const pageNav=!pagesOn?undefined:pageMenu?<SectionPageList hint={section==='Construction'&&importedConstruction?'The parts read from your garment, plus seams, stitching and washes':undefined} section={section} step={sectionIndex+1} total={shownSections.length} pages={sectionPages} current={pageKey} onOpen={openPage} next={nextSection} onNext={nextSection?()=>onSection(nextSection):undefined}/>:<SectionPageBack section={section} onBack={()=>setPageMenu(true)}/>;
