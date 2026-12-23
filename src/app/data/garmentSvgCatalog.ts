@@ -218,6 +218,8 @@ export interface ResolvedGarmentLayer {
   closedSvg?: string;
   /** Fabric seen only through an opening. */
   openingInside?: boolean;
+  /** Uploaded garments: this part's outline as it is drawn now, after its zips were moved or changed. */
+  shownPath?: string;
   necklinePaintMask?:string;
   /** `<mask>` markup applied to constructionSvg after painting. */
   constructionMask?:string;

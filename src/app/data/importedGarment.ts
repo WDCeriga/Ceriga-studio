@@ -337,7 +337,7 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
     const ink = isConstructionInk(part) ? importedInkCutMask(plan, regions, `imported-ink-${maskKey}`)
       : movable && inkPart?.constructionSvg ? importedInkKeepMask(plan, movable, `imported-piece-${maskKey}-${part.id.replace(/[^\w-]/g, '')}`) : undefined;
     return {
-      ...(closedPath ? { closedSvg: hosted.length ? hostedRegionSvg(closedPath, hosted) : constructionRegionSvg(closedPath) } : {}), ...(whole?.inside(part.id) ? { openingInside: true } : {}),
+      ...(closedPath ? { closedSvg: hosted.length ? hostedRegionSvg(closedPath, hosted) : constructionRegionSvg(closedPath) } : {}), ...(whole?.inside(part.id) ? { openingInside: true } : {}), ...(editableRegion && moved ? { shownPath: editableRegion.path } : {}),
       id: part.id, assetId: `${garment.provenance.garmentVersion}:${part.id}`, category: part.semanticType,
       displayName: part.name, svgRaw: isConstructionInk(part) ? maskImportedZipInk(part.svg, zips) : editableRegion ? hosted.length ? hostedRegionSvg(editableRegion.path, hosted) : constructionRegionSvg(editableRegion.path) : part.svg, kind: 'solid', zIndex: movable ? topOrder + (plan.attachedTo.has(part.id) ? 2 : 1) : part.layerOrder, ...(plan.attachedTo.has(part.id) ? { transformLayerId: plan.attachedTo.get(part.id) } : {}),
       tint: isConstructionInk(part) ? undefined : part.colorable ? insideColour(part) ?? importedPartColor(part, colors) : part.color,

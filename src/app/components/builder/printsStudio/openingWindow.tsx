@@ -59,6 +59,9 @@ export function useOpeningStore(zone:HTMLDivElement|null,enabled:boolean){
     const read=()=>{
       const svg=preview.querySelector<SVGSVGElement>('[data-opening-window]');
       if(!svg){store.set(NONE);return;}
+      // Art inside the garment sits right on the inside fabric, so the drawing's lines, the zip and its pull all stay over it.
+      const lining=[...preview.querySelectorAll<HTMLElement>('[data-opening-inside]')].map(layer=>Number(layer.style.zIndex)||0);
+      if(measuredFor!==svg)zone.style.setProperty('--inside-art-depth',String(lining.length?Math.max(...lining):239));
       const parts={through:svg.dataset.through??'',taken:svg.dataset.taken??'',widest:svg.dataset.widest??'',exists:true};
       // The garment stays put while its zip slides, so only the cut is read then: measuring would force a layout each step.
       if(store.value.exists&&isOpeningSliding(preview)&&measuredFor===svg){store.set({...parts,matrix:store.value.matrix});return;}

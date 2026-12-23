@@ -4279,6 +4279,8 @@ export function PrintsDesignPreview({
               element.type === 'customArea' ||
               element.type === 'group' ||
               element.type === 'distress';
+            const openingFace = assetMode || surfaceContext || focusArtwork || element.patternTarget?.startsWith('trim:') || clipPart && ['hoodLining','hoodInterior','innerBackNeck'].includes(clipPart.id) ? undefined : clipPart ? clipPart.inside ? 'inside' : 'outside' : element.garmentFace ?? 'outside';
+            const insideOpening = openingFace === 'inside';
             const hideDrawingOnCanvas = editable && (
               (element.id === DRAWING_LAYER_ID && (studio.tool === 'brush' || studio.tool === 'eraser')) ||
               (element.id === DISTRESS_LAYER_ID && (studio.tool === 'distress' || studio.tool === 'distressEraser')));
@@ -4308,7 +4310,7 @@ export function PrintsDesignPreview({
                   mixBlendMode:element.patternTarget?.startsWith('trim:')?'multiply':element.artworkBlendMode,
                   ...(element.artworkTextureClip&&textureMasks[element.id]&&selectedId!==element.id?{maskImage:`url(${textureMasks[element.id]})`,WebkitMaskImage:`url(${textureMasks[element.id]})`,maskSize:'100% 100%',WebkitMaskSize:'100% 100%',maskRepeat:'no-repeat',WebkitMaskRepeat:'no-repeat'}:{}),
                   visibility:studio.tool==='shapePolygon'&&studio.penOperation==='continue'&&studio.penTargetId===element.id?'hidden':undefined,
-                  zIndex:assetMode?(isBackgroundPattern(element)?0:isHeld?15:1):(element.behindTrims?100:isHeld?260:250),
+                  zIndex:assetMode?(isBackgroundPattern(element)?0:isHeld?15:1):insideOpening&&!isHeld?'var(--inside-art-depth, 239)':(element.behindTrims?100:isHeld?260:element.patternTarget?.startsWith('trim:')?252:250),
                   left: liveX,
                   top: liveY,
                   // Text: design `width` is the wrap width; with `autoHeight` the box grows with lines.
@@ -4346,7 +4348,7 @@ export function PrintsDesignPreview({
                   cropping={editable && cropEditingId === element.id || Boolean(choosingArea)}
                   cropOverlay={choosingArea ? <AreaSelectOverlay scale={1 / uiInv} element={visualElement} area={choosingArea.area} onChange={area => studio.setAreaEditing(value => value && { ...value, area })} /> : <InteractiveCropOverlay element={cropDraft} onChange={setCropDraft} width={visualElement.width} height={visualElement.height} ratio={cropRatio} shape={cropShapeDraft} />}
                   garmentMask={clipPart ?? (assetMode || focusArtwork ? undefined : element.patternKeepNeckPlain ? collarSafePatternMask : element.type === 'pattern' ? outsidePatternMask : drawingMask)} position={{ x: liveX, y: liveY }}
-                  openingFace={assetMode || surfaceContext || focusArtwork || element.patternTarget?.startsWith('trim:') || clipPart && ['hoodLining','hoodInterior','innerBackNeck'].includes(clipPart.id) ? undefined : clipPart ? clipPart.inside ? 'inside' : 'outside' : element.garmentFace ?? 'outside'}
+                  openingFace={openingFace}
                   distort={distortEditingId === element.id && !studio.drawing}
                   warpEditing={warpEditingId === element.id && !studio.drawing}
                   onWarpChange={(warp) => updateElement(element.id, { warp })}

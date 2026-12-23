@@ -1332,6 +1332,7 @@ function TshirtSvgPreviewView({
   const constructionRegions = imported?.manifest[detailView === 'back' ? 'backView' : 'frontView']?.constructionRegions
     ?? (imported?.manifest.view === detailView ? imported.constructionRegions : undefined);
   const semanticRegionIds = new Set(constructionRegions?.regions.map(region => region.id));
+  const replacedZipParts = new Set(layers.some(layer => layer.shownPath) ? constructionRegions?.regions.filter(region => region.view === detailView && !layers.some(layer => layer.id === region.id)).map(region => region.id) : []);
   // Pockets, cords and other sewn-on pieces of an imported garment move and resize like Builder parts.
   const importedMovableIds = useMemo(() => imported && constructionRegions && onLayerTransformChange
     ? (() => { const plan = importedRegionPlan(constructionRegions.regions, imported.removedRegions); return plan.movable.filter(region => !plan.attachedTo.has(region.id)).map(region => region.id); })() : [],
@@ -2279,7 +2280,10 @@ function TshirtSvgPreviewView({
         {editable && constructionRegions && <ConstructionRegionHitTargets
           regions={constructionRegions.regions.filter(region => region.view === detailView && !importedMovableIds.includes(region.id)
             // A part split by a seam is picked panel by panel; its own target would cover them.
-            && !(onMaterialDrop && semanticPanels?.some(panel => panel.seamIds.length > 0 && panel.parentId === region.id)))}
+            && !(onMaterialDrop && semanticPanels?.some(panel => panel.seamIds.length > 0 && panel.parentId === region.id))
+            // A zip that was restyled replaced its drawn tape and pull: they are not there to point at any more.
+            && !replacedZipParts.has(region.id))
+            .map(region => { const shown = layers.find(layer => layer.id === region.id)?.shownPath; return shown && shown !== region.path ? { ...region, path: shown } : region; })}
           selectedId={selectedLayerId} linkedIds={materialHighlightIds} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop} />}
 
         {editable&&onMaterialDrop&&semanticPanels?.filter(panel=>panel.seamIds.length>0).map(panel=><SeamPanelMaterialTarget key={panel.id} panel={panel} selected={selectedLayerId===panel.id} hovered={!selectedLayerId&&hoveredLayerId===panel.id} onHover={setHoveredLayerId} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop}/>)}

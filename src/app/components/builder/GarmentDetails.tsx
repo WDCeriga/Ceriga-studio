@@ -529,6 +529,8 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
   const moveFrame = useRef<number | null>(null);
   type MovePoint = Pick<PointerEvent<HTMLElement>, 'pointerId' | 'clientX' | 'clientY' | 'altKey'>;
   const pendingMove = useRef<MovePoint | null>(null);
+  // A zip that opens hangs over whatever is printed on the fabric. Pockets and patches can be printed on, so they stay under art.
+  const overArt = details.some(detail => !detail.hidden) && details.every(detail => detail.hidden || detail.type === 'zip' && Boolean(detail.opening));
   const editable = Boolean(onChange), pullsOnly = Boolean(editor?.pullsOnly);
   const openDetail = useRef<(event: MouseEvent) => void>(() => {});
   openDetail.current = event => {
@@ -615,7 +617,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const cancel = () => { clearQueuedMove(); gesture.current = null; draftRef.current = null; setDraft(null); setGuides([]); editor?.onDraftChange?.(null); };
-  return <div ref={rootRef} tabIndex={-1} className="pointer-events-none absolute inset-0" style={{ zIndex: 240 }} data-garment-details={view} onKeyDown={event => {
+  return <div ref={rootRef} tabIndex={-1} className="pointer-events-none absolute inset-0" style={{ zIndex: overArt ? 251 : 240 }} data-garment-details={view} onKeyDown={event => {
     if (!editable || event.defaultPrevented || (event.target as Element).closest('input,textarea,[contenteditable=true]')) return;
     if (event.key === 'Escape') { setWordSelection(null); return; }
     const command = event.ctrlKey || event.metaKey, key = event.key.toLowerCase(), selected = details.find(d => d.id === selectedId);
@@ -709,7 +711,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
               return <rect role="button" tabIndex={-1} data-pull-of={detail.id} aria-label={`Slide ${detail.name} by its strap`} x={hardware.center - current.zipTab.half * unit} y={zipTabY(current, sourceWidth, sourceHeight) + (current.zipTab.from ?? 0) * unit} width={current.zipTab.half * 2 * unit} height={(current.zipTab.length - (current.zipTab.from ?? 0)) * unit} fill="transparent"
                 className="pointer-events-auto touch-none cursor-ns-resize" onPointerDown={event => start(event, detail, undefined, 'move')} onClick={event => { event.stopPropagation(); onSelect?.(detail.id); editor.onPartChange('pull'); }}/>; })()}
             <g transform={`translate(${curvedPull?.x??hardware.center} ${curvedPull?.y??hardware.pullY}) rotate(${curvedPull?.angle??0}) rotate(${zipPullAngle(current)}) scale(${pullScale})`}>
-              <rect role="button" tabIndex={0} data-pull-of={detail.id} aria-label={`Select ${detail.name} pull`} aria-pressed={pullSelected} {...(fitted ? { x: -24, y: -24, width: 48, height: 84 } : current.zipPullArt ? pullArtBox(current.zipPullArt.ratio) : { x: -14, y: 0, width: 28, height: zipPullStyle(current).id === 'short' ? 22 : 50 })}
+              <rect role="button" tabIndex={0} data-pull-of={detail.id} aria-label={`Select ${detail.name} pull`} aria-pressed={pullSelected} {...(fitted && pullsOnly && !current.zipPullArt ? artworkGrip(current) : fitted ? { x: -24, y: -24, width: 48, height: 84 } : current.zipPullArt ? pullArtBox(current.zipPullArt.ratio) : { x: -14, y: 0, width: 28, height: zipPullStyle(current).id === 'short' ? 22 : 50 })}
                 fill="transparent" stroke={pullSelected && !fitted ? '#171717' : 'none'} strokeWidth=".6" className={`pointer-events-auto touch-none ${fitted ? 'cursor-ns-resize' : 'cursor-move'}`}
                 onPointerDown={event => start(event, detail, undefined, 'move')} onClick={event => { event.stopPropagation(); onSelect?.(detail.id); editor.onPartChange('pull'); }}
                 onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect?.(detail.id); editor.onPartChange('pull'); }
@@ -754,3 +756,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
     })}
   </div>;
 }
+
+/** While artwork is being placed, only the slider and the pull you can see take a press, so art beside or below them stays reachable. */
+const artworkGrip = (detail: GarmentDetail) => ({ x: -17, y: -16, width: 34,
+  height: detail.zipTab && (!detail.zipTab.metal || keepsDrawnPull(detail)) ? 30 : zipPullStyle(detail).id === 'short' ? 40 : 68 });

@@ -38,6 +38,8 @@ export function useGarmentPrintTexture(zone: HTMLDivElement | null, side: 'front
         if(mode==='artwork'&&!svg.querySelector('[data-fabric-base]'))continue;
         if(mode==='pattern'&&!svg.closest('[data-layer-id]')&&!svg.hasAttribute('data-technical-linework'))continue;
         const textureSvg=svg.cloneNode(true) as SVGSVGElement;
+        // The cut edge around a zip belongs to the garment, not to the fabric's surface: shaded onto a print it left the old opening behind.
+        if(svg.closest('[data-closed-fabric]'))textureSvg.querySelectorAll<SVGElement>('path,polygon,rect,circle,ellipse').forEach(shape=>{if(!shape.closest('defs')){shape.setAttribute('stroke','none');shape.style.stroke='none';}});
         if(mode==='artwork') textureSvg.querySelectorAll('path,polygon,rect,circle,ellipse,line,polyline,text,image,use').forEach(shape=>{
           if(!shape.closest('defs')&&!shape.hasAttribute('data-fabric-base'))shape.remove();
         });
