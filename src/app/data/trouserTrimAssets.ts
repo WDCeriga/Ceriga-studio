@@ -45,10 +45,3 @@ export const TROUSER_POCKETS=[
 ];
 export const TROUSER_POCKET_CHOICES=[['side-seam','Side seam pockets'],['slant','Slant pockets'],['welt','Welt pockets'],['zip','Zip pockets'],['patch-back','Patch back pocket'],['welt-back','Welt back pocket'],['cargo','Cargo pocket'],['hidden','Hidden pocket'],['coin','Coin / key pocket'],['none','No pocket']] as const;
 export const TROUSER_ZIP_PLACEMENTS=[['pocket','Pocket zip'],['ankle','Ankle zip'],['side-leg','Side-leg zip'],['cargo','Cargo-pocket zip'],['decorative','Decorative zip']] as const;
-export const TROUSER_PATCH_PRESETS=[
- {label:'Woven patch',material:'woven',x:.76,y:.25,width:.18},
- {label:'Rubber patch',material:'silicone',x:.75,y:.25,width:.18},
- {label:'Leather-style patch',material:'fauxLeather',x:.5,y:.06,width:.20},
- {label:'Back waistband patch',material:'fauxLeather',x:.5,y:.025,width:.20,back:true},
- {label:'Reflective patch',material:'reflective',x:.75,y:.40,width:.18},
-] as const;

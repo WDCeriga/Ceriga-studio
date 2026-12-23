@@ -12,9 +12,9 @@ type Frame = { x: number; y: number; tx: number; ty: number; nx: number; ny: num
 
 export const RIBBON_BRUSHES = new Set<string>([
   'marker', 'highlighter', 'dry-brush', 'oil-paint', 'watercolour', 'charcoal', 'graffiti-marker', 'drip-paint', 'graffiti-mop', 'satin-stitch', 'fill-stitch',
-  'brush-pen', 'gel-pen', 'chisel-marker', 'rope', 'chain-link', 'barbed-wire', 'zipper', 'ribbon', 'star-scatter', 'sparkle-scatter', 'flower-scatter',
+  'brush-pen', 'gel-pen', 'chisel-marker', 'rope', 'chain-link', 'barbed-wire', 'zipper', 'ribbon', 'star-scatter', 'sparkle-scatter', 'flower-scatter', 'studs', 'pearls', 'gem-line', 'suture', 'safety-pins', 'checker-tape', 'vine', 'flames', 'lightning', 'film-strip',
 ]);
-const PATTERN = new Set(['rope', 'chain-link', 'barbed-wire', 'zipper', 'ribbon', 'star-scatter', 'sparkle-scatter', 'flower-scatter']);
+const PATTERN = new Set(['rope', 'chain-link', 'barbed-wire', 'zipper', 'ribbon', 'star-scatter', 'sparkle-scatter', 'flower-scatter', 'studs', 'pearls', 'gem-line', 'suture', 'safety-pins', 'checker-tape', 'vine', 'flames', 'lightning', 'film-strip']);
 
 const fract = (v: number) => v - Math.floor(v);
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -249,6 +249,79 @@ export function renderRibbonBrush(context: CanvasRenderingContext2D, preset: str
         context.closePath();
       }
       context.fill();
+      break;
+    }
+    case 'studs': case 'pearls': case 'gem-line': {
+      // Each piece carries its own light and shade, as plain shapes, so it still exports as vector.
+      const step = fit(repeat * (preset === 'studs' ? .98 : .9) * gap), tone = (colour: string, opacity: number, draw: () => void) => { alpha(opacity); context.fillStyle = colour; draw(); context.fillStyle = ink; };
+      for (let d = step / 2; d <= limit; d += step) {
+        const f = at(d), r = Math.max(.6 * scale, f.r * .88), turn = Math.atan2(f.ty, f.tx), corner = (k: number, sides: number, reach: number) => ({ x: f.x + Math.cos(turn + (k + .5) * Math.PI * 2 / sides) * reach, y: f.y + Math.sin(turn + (k + .5) * Math.PI * 2 / sides) * reach });
+        if (preset === 'pearls') { alpha(1); disc(f.x, f.y, r); tone('#000000', .16, () => { context.beginPath(); context.arc(f.x, f.y, r, -.25, Math.PI * .75); context.arc(f.x - r * .22, f.y - r * .22, r * .98, Math.PI * .72, -.22, true); context.closePath(); context.fill(); }); tone('#ffffff', .22, () => disc(f.x - r * .18, f.y - r * .18, r * .6)); tone('#ffffff', .85, () => disc(f.x - r * .36, f.y - r * .38, r * .17)); continue; }
+        const sides = preset === 'studs' ? 4 : 8, reach = preset === 'studs' ? r * 1.25 : r * 1.06, inner = preset === 'studs' ? 0 : reach * .55;
+        alpha(1); context.beginPath(); for (let k = 0; k < sides; k++) { const q = corner(k, sides, reach); if (k) context.lineTo(q.x, q.y); else context.moveTo(q.x, q.y); } context.closePath(); context.fill();
+        for (let k = 0; k < sides; k++) {
+          const a = corner(k, sides, reach), b = corner(k + 1, sides, reach), c = corner(k + 1, sides, inner), e = corner(k, sides, inner), facing = Math.cos(turn + (k + 1) * Math.PI * 2 / sides + Math.PI * .75);
+          tone(facing > 0 ? '#ffffff' : '#000000', Math.abs(facing) * (preset === 'studs' ? .5 : .42) * (.75 + hash(k, Math.round(d)) * .25), () => { context.beginPath(); context.moveTo(a.x, a.y); context.lineTo(b.x, b.y); context.lineTo(c.x, c.y); context.lineTo(e.x, e.y); context.closePath(); context.fill(); });
+        }
+        if (preset === 'gem-line') tone('#ffffff', .8, () => polygon(f.x - r * .2, f.y - r * .22, r * .3, 0, 4, .25));
+      }
+      break;
+    }
+    case 'suture': {
+      const step = fit(repeat * .7 * gap), thin = Math.max(.6 * scale, size * .09); strand(f => (wave(f.d / (size * .5), seed) - .5) * .16, thin, 1);
+      alpha(1); context.lineWidth = thin * 1.15; context.beginPath(); let index = 0; const ends: { x: number; y: number }[] = [];
+      for (let d = step / 2; d <= limit; d += step, index++) { const f = at(d), lean = (hash(index, seed + 5) - .5) * size * .28, a = place(f, -.78 - hash(index, seed + 6) * .18, -lean), b = place(f, .78 + hash(index, seed + 7) * .18, lean); seg(a.x, a.y, b.x, b.y); ends.push(a, b); }
+      context.stroke(); for (const end of ends) disc(end.x, end.y, thin * .95);
+      break;
+    }
+    case 'safety-pins': {
+      const step = fit(repeat * 1.9 * gap), wire = Math.max(.6 * scale, size * .075); alpha(1); context.lineWidth = wire;
+      for (let d = step / 2; d <= limit; d += step) {
+        const f = at(d), half = Math.min(step * .42, repeat * .8), p = (along: number, across: number) => place(f, across, along), head = p(half, 0), coil = p(-half, 0);
+        const a = p(-half, .34), b = p(half * .92, .42), c = p(-half, -.3), e = p(half * .8, -.42);
+        context.beginPath(); seg(a.x, a.y, b.x, b.y); context.moveTo(c.x, c.y); context.quadraticCurveTo(f.x - f.nx * f.r * .7, f.y - f.ny * f.r * .7, e.x, e.y); context.stroke();
+        context.beginPath(); context.ellipse(coil.x, coil.y, size * .17, size * .17, 0, 0, Math.PI * 2); context.stroke();
+        context.beginPath(); context.ellipse(head.x, head.y, size * .17, size * .29, Math.atan2(f.ty, f.tx), 0, Math.PI * 2); context.fill();
+      }
+      break;
+    }
+    case 'checker-tape': {
+      const cell = fit(repeat * .5 * gap, true), rows = 2; strand(-.95, size * .07, 1); strand(.95, size * .07, 1); alpha(1); context.beginPath(); let column = 0;
+      for (let d = 0; d < limit; d += cell, column++) for (let row = 0; row < rows; row++) { if ((column + row) % 2) continue; const lo = -.95 + row * 1.9 / rows, hi = lo + 1.9 / rows, from = at(d), mid = at(ahead(d + cell / 2)), to = at(ahead(d + cell)); [[from, lo], [mid, lo], [to, lo], [to, hi], [mid, hi], [from, hi]].forEach(([f, o], k) => { const q = place(f as Frame, o as number); if (k) context.lineTo(q.x, q.y); else context.moveTo(q.x, q.y); }); context.closePath(); }
+      context.fill();
+      break;
+    }
+    case 'film-strip': {
+      const step = fit(repeat * .34 * gap); alpha(1); context.beginPath();
+      // One band with the sprocket holes wound the other way, so the garment shows through them.
+      for (const [lo, hi] of [[-1, -.92], [-.58, .58], [.92, 1]]) { band(lo, hi, 1, () => size / 2); }
+      context.beginPath();
+      for (let d = 0; d < limit; d += step) { const a = at(d), b = at(ahead(d + step * .42)); for (const [lo, hi] of [[-.93, -.57], [.57, .93]]) [[a, lo], [b, lo], [b, hi], [a, hi]].forEach(([f, o], k) => { const q = { x: (f as Frame).x + (f as Frame).nx * size / 2 * (o as number), y: (f as Frame).y + (f as Frame).ny * size / 2 * (o as number) }; if (k) context.lineTo(q.x, q.y); else context.moveTo(q.x, q.y); }), context.closePath(); }
+      context.fill();
+      break;
+    }
+    case 'vine': {
+      const step = fit(repeat * .62 * gap, true); strand(f => Math.sin(f.d / step * Math.PI) * .16, Math.max(.6 * scale, size * .06), 1); alpha(1); let index = 0;
+      for (let d = step / 2; d <= limit; d += step, index++) {
+        const f = at(d), side = index % 2 ? 1 : -1, grow = .85 + hash(index, seed + 3) * .3, root = place(f, side * .12), tip = place(f, side * .98 * grow, step * .5), mx = (root.x + tip.x) / 2, my = (root.y + tip.y) / 2, px = -(tip.y - root.y) * .42, py = (tip.x - root.x) * .42;
+        context.beginPath(); context.moveTo(root.x, root.y); context.quadraticCurveTo(mx + px, my + py, tip.x, tip.y); context.quadraticCurveTo(mx - px, my - py, root.x, root.y); context.fill();
+        if (hash(index, seed + 9) > .6) { const bud = place(f, -side * .5, step * .1); disc(bud.x, bud.y, size * .07); }
+      }
+      break;
+    }
+    case 'flames': {
+      const step = fit(repeat * .52 * gap); band(.55, .98, 1); alpha(1); let index = 0;
+      for (let d = 0; d <= limit; d += step, index++) {
+        const f = at(d), tall = -.1 - hash(index, seed + 3) * .9, lean = step * (.7 + hash(index, seed + 4) * .5), a = place(f, .7, -step * .62), b = place(f, .7, step * .62), tip = place(f, tall, lean), c1 = place(f, .05, -step * .5), c2 = place(f, tall * .45, step * .1), c3 = place(f, tall * .1, step * .28);
+        context.beginPath(); context.moveTo(a.x, a.y); context.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, tip.x, tip.y); context.quadraticCurveTo(c3.x, c3.y, b.x, b.y); context.closePath(); context.fill();
+      }
+      break;
+    }
+    case 'lightning': {
+      const step = fit(repeat * .55 * gap, true), points: { x: number; y: number; w: number }[] = []; let index = 0;
+      for (let d = 0; d <= limit; d += step, index++) { const f = at(d), o = (index % 2 ? 1 : -1) * (.45 + hash(index, seed + 3) * .45), q = place(f, o, (hash(index, seed + 4) - .5) * step * .5); points.push({ ...q, w: size * (.07 + hash(index, seed + 5) * .08) }); }
+      alpha(1); context.lineJoin = 'miter'; context.lineWidth = Math.max(.8 * scale, size * .13); context.beginPath(); points.forEach((q, k) => k ? context.lineTo(q.x, q.y) : context.moveTo(q.x, q.y)); context.stroke();
+      context.lineWidth = Math.max(.5 * scale, size * .05); context.beginPath(); points.forEach((q, k) => { if (hash(k, seed + 8) < .5 || !points[k + 1]) return; const n = points[k + 1], dx = q.x - (points[k - 1]?.x ?? n.x), dy = q.y - (points[k - 1]?.y ?? n.y), l = Math.hypot(dx, dy) || 1; seg(q.x, q.y, q.x + dx / l * size * .42, q.y + dy / l * size * .42); }); context.stroke(); context.lineJoin = 'round';
       break;
     }
     case 'star-scatter': case 'sparkle-scatter': case 'flower-scatter': {

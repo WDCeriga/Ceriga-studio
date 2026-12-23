@@ -1,4 +1,5 @@
 import {fadedInkField} from './fadedInk';
+import { MATERIALS, applyMaterial, isMaterial, materialControls, type MaterialId } from './printMaterials';
 import { NEW_PRO_EFFECTS, applyProEffect, isProEffect, proEffectControls } from './textEffectsPro';
 
 export type TextEffectId =
@@ -9,6 +10,7 @@ export type TextEffectId =
   | 'offset-print' | 'rgb-split' | 'glitch' | 'pixelated' | 'blur' | 'motion-blur'
   | 'gradient' | 'duotone' | 'texture-fill' | 'image-fill'
   | 'rough-edges' | 'shadow' | 'inner-glow'
+  | MaterialId
   | 'riso' | 'stipple' | 'engraving' | 'stamp' | 'dither' | 'inline' | 'contour' | 'sticker' | 'rhinestone' | 'glitter' | 'blob' | 'slice';
 
 export interface TextEffect {
@@ -45,15 +47,15 @@ export const TEXT_EFFECTS: Array<{ id: TextEffectId; label: string }> = [
   { id: 'blur', label: 'Blur' }, { id: 'motion-blur', label: 'Motion Blur' },
   { id: 'gradient', label: 'Gradient' }, { id: 'duotone', label: 'Duotone' },
   { id: 'texture-fill', label: 'Texture Fill' }, { id: 'image-fill', label: 'Image Fill' },
-  ...NEW_PRO_EFFECTS,
+  ...NEW_PRO_EFFECTS, ...MATERIALS.map(({ id, label }) => ({ id, label })),
 ];
 /** Replaced by better effects: hidden from the gallery, but saved designs keep rendering. */
-export const RETIRED_EFFECTS = new Set<TextEffectId>(['noise', 'metallic']);
+export const RETIRED_EFFECTS = new Set<TextEffectId>(['noise', 'metallic', 'embroidery', 'puff-print']);
 export const SHAPE_EFFECTS: Array<{ id: TextEffectId; label: string }> = [
   'distressed', 'faded', 'grunge', 'rough-edges', 'grain', 'noise', 'halftone', 'screen-print', 'spray-paint',
   'photocopy', 'cracked', 'blur', 'shadow', 'inner-shadow', 'glow', 'inner-glow', 'long-shadow',
   'extrude', 'bevel', 'chrome', 'metallic', 'foil', 'embroidery', 'ink-bleed', 'duotone', 'texture-fill', 'image-fill', 'offset-print', 'rgb-split', 'glitch', 'gradient',
-  ...NEW_PRO_EFFECTS.map(item => item.id),
+  ...NEW_PRO_EFFECTS.map(item => item.id), ...MATERIALS.map(item => item.id),
 ].map(id => ({ id: id as TextEffectId, label: TEXT_EFFECTS.find(item => item.id === id)?.label
   ?? ({ 'rough-edges': 'Rough Edges', shadow: 'Shadow', 'inner-glow': 'Inner Glow' } as Record<string, string>)[id] }));
 
@@ -102,7 +104,7 @@ export function createShapeEffect(type: TextEffectId): TextEffect {
 }
 
 function effectControls(type: TextEffectId): TextEffectControl[] {
-  const pro = proEffectControls(type);
+  const pro = proEffectControls(type) ?? materialControls(type);
   if (pro) return pro;
   switch (type) {
     case 'rough-edges': return [amount(80), range('size', 'Edge Depth', 2.5, 0, 24, .5), roughness(), range('frequency', 'Frequency', 20, 1, 100)];
@@ -311,6 +313,13 @@ function gradientColor(stops: ReturnType<typeof gradientStops>, t: number): RGB 
   return stops[stops.length - 1].color;
 }
 
+/** A print method can bring its own ink colour (coloured foil or flock). */
+function inkTinted(data: Uint8ClampedArray, tint: unknown) {
+  if (typeof tint !== 'string' || !/^#[\da-f]{6}$/i.test(tint)) return data;
+  const rgb = [1, 3, 5].map(at => parseInt(tint.slice(at, at + 2), 16)), next = data.slice();
+  for (let i = 0; i < next.length; i += 4) { next[i] = rgb[0]; next[i + 1] = rgb[1]; next[i + 2] = rgb[2]; }
+  return next;
+}
 function applyOne(data: Uint8ClampedArray, w: number, h: number, effect: TextEffect, assets: Record<string, TextEffectAsset>, scale: number): Uint8ClampedArray {
   const settings: Record<string, number | string> = {};
   for (const c of shapeEffectControls(effect.type)) {
@@ -328,6 +337,7 @@ function applyOne(data: Uint8ClampedArray, w: number, h: number, effect: TextEff
   if (bounds.empty) return out;
   const type = effect.type;
   if (type === 'blur') return blurPixels(data, w, h, n('amount') * scale);
+  if (isMaterial(type)) return applyMaterial(type, inkTinted(data, effect.settings?.tint), w, h, scale, seed, { n, p, col, text: key => String(settings[key]) });
   if (isProEffect(type)) return applyProEffect(type, data, w, h, scale, seed, { n, p, col, text: key => String(settings[key]) }, { alpha, bounds, geometry, blurField, noise, hash });
   const needsGeometry = ['distressed', 'rough-edges', 'inner-glow', 'vintage-print', 'screen-print', 'spray-paint', 'ink-bleed', 'embroidery', 'puff-print', 'chrome', 'metallic', 'foil', 'bevel', 'neon'].includes(type);
   const geo = needsGeometry ? geometry(alpha, w, h) : undefined;

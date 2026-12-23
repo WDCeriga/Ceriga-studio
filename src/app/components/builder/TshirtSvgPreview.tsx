@@ -1765,11 +1765,15 @@ function TshirtSvgPreviewView({
     const current=draft?.id === detail.id ? draft : detail;
     return detailBounds&&draft?.id!==detail.id?anchorHoodTrim(reanchorOpening(current,detailBounds),detailBounds):current;
   }).map(detail => stitchingHidden && !isZipAsDrawn(detail) ? { ...detail, stitch: 'none' } : detail), [garmentType, garmentDetails, detailView, openingDraft, detailEditor?.draft,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,openingGeometry,stitchingHidden]);
+  const anchorAsked=useRef<GarmentDetail[]|undefined>(undefined);
   useEffect(()=>{
     if(!detailBounds||!onDetailsChange||detailEditor?.pullsOnly||openingDraft||detailEditor?.draft)return;
     let changed=false;
     const next=garmentDetails.map(detail=>{if((detail.view??'front')!==detailView)return detail;const anchored=anchorHoodTrim(reanchorOpening(detail,detailBounds),detailBounds);if(anchored!==detail)changed=true;return anchored;});
-    if(changed)onDetailsChange(next);
+    // Asked once per change: the answer can arrive a few redraws later, and asking again would only delay it.
+    if(!changed||anchorAsked.current===garmentDetails)return;
+    anchorAsked.current=garmentDetails;
+    onDetailsChange(next);
   },[garmentDetails,detailView,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,openingDraft,detailEditor?.draft,onDetailsChange,openingGeometry]);
   const openingStage = detailEditor?.openingStage ?? 'final';
   const openingCutsVisible = openingStage === 'construction' || openingStage === 'final';

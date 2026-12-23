@@ -7,6 +7,7 @@ import { usePrintsStudio } from '../../printsStudio/PrintsStudioContext';
 import { areaIsEmpty } from '../../../../lib/imageArea';
 import { StudioFold, StudioNumber, StudioPaint, StudioRange } from '../../shell/StudioControls';
 import { CUT_LOOKS, DARK_CLOTH_INK, IMAGE_FILTERS, MAX_LOOKS, SYSTEM_LOOKS, imageFilterControls, lookSettings, lookStack, setTopLook, type ImageFilterId, type ImageLook } from '../../../../lib/imageFilters';
+import { MATERIALS, RANDOM_MATERIALS, materialControls } from '../../../../lib/printMaterials';
 import { revealImageTool, useImageTool } from '../state/imageTool';
 import './image-looks.css';
 
@@ -18,6 +19,9 @@ const INK_TINTS = [
 const LOOK_GROUPS: Record<string, string[]> = {
   Essentials: ['none', 'bw', 'grayscale', 'vintage', 'washed', 'film', 'soft', 'vibrant', 'muted'],
   Colour: ['sepia', 'cold', 'warm', 'faded', 'dark', 'dreamy', 'retro', 'y2k', 'disposable', 'polaroid', 'invert'],
+  Embroidery: MATERIALS.filter(item => item.group === 'Embroidery').map(item => item.id),
+  'Puff & raised': MATERIALS.filter(item => item.group === 'Puff').map(item => item.id),
+  Specialty: MATERIALS.filter(item => item.group === 'Specialty').map(item => item.id),
   Print: ['halftone', 'see-through-halftone', 'photocopy', 'threshold', 'stipple', 'engraving', 'contour-lines', 'dither', 'screen-print', 'newsprint', 'high-contrast-bw', 'duotone', 'tritone', 'posterize', 'comic'],
   Distort: ['paper-cut', 'slice-stretch', 'glitch', 'chromatic', 'pixelate', 'emboss', 'thermal'],
 };
@@ -104,9 +108,10 @@ export function ImageLookControls({ element, update }: { element: DesignElement;
         const set = (value: number | string) => change(index, { [control.key]: value });
         if (control.type === 'choice') return <div key={control.key} className="cx-look-choice"><span>{control.label}</span><div className="artwork-level-choices" role="group" aria-label={control.label}>{control.options.map(option => <button key={option.id} type="button" aria-pressed={(valueOf(control.key) ?? defaultOf(control)) === option.id} onClick={() => set(option.id)}>{option.label}</button>)}</div></div>;
         if (control.type === 'color') return <StudioPaint key={control.key} label={control.label} allowGradients={false} value={String(valueOf(control.key) ?? defaultOf(control))} onChange={set} />;
-        const Field = ['amount', 'grain', 'fade'].includes(control.key) ? StudioRange : StudioNumber;
+        const Field = ['amount', 'grain', 'fade'].includes(control.key) || materialControls(look.id) && control.min === 0 && control.max === 100 ? StudioRange : StudioNumber;
         return <Field key={control.key} label={control.label} value={Number(valueOf(control.key) ?? control.default)} min={control.min} max={control.max} step={control.step ?? 1} unit={control.suffix ?? ''} onChange={set} />;
       })}
+      {RANDOM_MATERIALS.some(id => id === look.id) && <button type="button" className="studio-outline-action" onClick={() => change(index, { seed: ((look.seed ?? 7) + 1) >>> 0 })}>Randomise</button>}
     </div>}
     {last >= 0 && !choosing && <button type="button" className="studio-outline-action cx-looks__add" aria-pressed={adding} disabled={!adding && looks.length >= MAX_LOOKS} onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : <><Plus size={14} />{looks.length >= MAX_LOOKS ? `Up to ${MAX_LOOKS} effects` : 'Add another effect'}</>}</button>}
     <div className="artwork-library-controls"><MaterialSelect aria-label="Image effect category" value={group} onChange={event => setGroup(event.target.value)}>{[...Object.keys(LOOK_GROUPS), 'All'].map(item => <option key={item}>{item}</option>)}</MaterialSelect><button type="button" aria-label="Search image effects" aria-expanded={search} onClick={() => { setSearch(!search); setQuery(''); }}><Search size={16} /></button></div>

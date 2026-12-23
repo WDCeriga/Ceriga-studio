@@ -11,8 +11,8 @@ import { applyTextOutcome } from './outcomes';
  * so switching recipes never compounds and "Original" restores it exactly.
  * Sizes are in em, so a recipe looks the same at any text size; colours are roles, so it reads on any garment.
  */
-export type RecipeFamily = 'Sport' | 'Street' | 'Retro' | 'Statement';
-export const RECIPE_FAMILIES: RecipeFamily[] = ['Sport', 'Street', 'Retro', 'Statement'];
+export type RecipeFamily = 'Sport' | 'Street' | 'Retro' | 'Statement' | 'Stitched' | 'Raised';
+export const RECIPE_FAMILIES: RecipeFamily[] = ['Sport', 'Street', 'Retro', 'Statement', 'Stitched', 'Raised'];
 
 type Colour = 'ink' | 'accent' | 'garment' | `#${string}` | { gradient: string[]; angle: number };
 type Layer =
@@ -31,7 +31,7 @@ export type TextRecipe = {
   /** Topmost first, as in the Appearance stack. */
   layers: Layer[];
   warp?: { type: WarpType; bend: number };
-  finish?: { type: TextEffectId; intensity: number; seed: number };
+  finish?: { type: TextEffectId; intensity: number; seed: number; settings?: Record<string, number | string> };
   stack?: boolean;
 };
 
@@ -81,6 +81,44 @@ export const TEXT_RECIPES: TextRecipe[] = [
     layers: [{ type: 'fill', colour: 'ink' }, { type: 'stroke', colour: 'accent', width: .05 }, { type: 'extrude', colour: 'accent', depth: .07, angle: 90 }] },
   { id: 'sunset', label: 'Sunset', family: 'Statement', font: 'Pacifico', weight: 'normal', tracking: 0, accent: '#d6336c', warp: { type: 'arc', bend: 14 },
     layers: [{ type: 'fill', colour: SUNSET }, { type: 'shadow', colour: '#17171c', x: .035, y: .04 }] },
+  { id: 'tour-crackle', label: 'Tour crackle', family: 'Retro', font: 'Special Elite', weight: 'normal', upper: true, tracking: 0.02, accent: '#b5533c', finish: { type: 'cracked-ink', intensity: 100, seed: 17 },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'washed-tee', label: 'Washed tee', family: 'Retro', font: 'Righteous', weight: 'normal', upper: false, tracking: 0.01, accent: '#b5533c', finish: { type: 'washed-ink', intensity: 100, seed: 23 },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'worn-foil', label: 'Worn foil', family: 'Statement', font: 'Bodoni Moda', weight: 'bold', upper: true, tracking: 0.08, accent: '#b89b5e', finish: { type: 'worn-foil', intensity: 100, seed: 12 },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'reflective', label: 'Reflective', family: 'Street', font: 'Orbitron', weight: 'bold', upper: true, tracking: 0.06, accent: '#9aa1ac', finish: { type: 'reflective-print', intensity: 100, seed: 4 },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+
+  { id: 'varsity-chenille', label: 'Varsity chenille', family: 'Stitched', font: 'Graduate', weight: 'normal', upper: true, tracking: 0.05, accent: '#c8102e', finish: { type: 'chenille-patch', intensity: 100, seed: 7, settings: { border: 5 } },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'stadium-stitch', label: 'Stadium stitch', family: 'Stitched', font: 'Zilla Slab', weight: 'bold', upper: true, tracking: 0.05, accent: '#f2b705',  warp: { type: 'arch', bend: 22 }, finish: { type: 'satin-embroidery', intensity: 100, seed: 12, settings: { length: 40 } },
+    layers: [{ type: 'fill', colour: 'ink' }, { type: 'stroke', colour: 'accent', width: 0.09, join: 'miter' }] },
+  { id: 'cap-logo', label: 'Cap logo', family: 'Stitched', font: 'Russo One', weight: 'normal', upper: true, tracking: 0.03, accent: '#1565c0', finish: { type: 'puff-embroidery', intensity: 100, seed: 21 },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'satin-script', label: 'Satin script', family: 'Stitched', font: 'Pacifico', weight: 'normal', upper: false, tracking: 0, accent: '#b89b5e', finish: { type: 'satin-embroidery', intensity: 100, seed: 33, settings: { sheen: 85, thread: 1.1 } },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'worn-varsity', label: 'Worn varsity', family: 'Stitched', font: 'Bevan', weight: 'normal', upper: true, tracking: 0.03, accent: '#8c8c8c', finish: { type: 'worn-stitch', intensity: 100, seed: 40 },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'raw-patch', label: 'Raw patch', family: 'Stitched', font: 'Staatliches', weight: 'normal', upper: true, tracking: 0.05, accent: '#f3efe4', finish: { type: 'raw-applique', intensity: 100, seed: 18, settings: { fray: 75 } },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'stitched-edge', label: 'Stitched edge', family: 'Stitched', font: 'League Spartan', weight: 'bold', upper: true, tracking: 0.04, accent: '#ffffff', finish: { type: 'outline-stitch', intensity: 100, seed: 9, settings: { inset: 2.5 } },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'chain-club', label: 'Chain club', family: 'Stitched', font: 'Righteous', weight: 'normal', upper: false, tracking: 0.01, accent: '#c8102e', finish: { type: 'chain-embroidery-fill', intensity: 100, seed: 26 },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+
+  { id: 'puff-logo', label: 'Puff logo', family: 'Raised', font: 'Fredoka', weight: 'bold', upper: false, tracking: 0, accent: '#7c5cff', finish: { type: 'soft-puff', intensity: 100, seed: 7, settings: { depth: 8 } },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'marshmallow', label: 'Marshmallow', family: 'Raised', font: 'Baloo 2', weight: 'bold', upper: false, tracking: -0.01, accent: '#ff7ad9',  warp: { type: 'inflate', bend: 24 }, finish: { type: 'marshmallow-puff', intensity: 100, seed: 14, settings: { depth: 11 } },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'cracked-puff', label: 'Cracked puff', family: 'Raised', font: 'League Gothic', weight: 'normal', upper: true, tracking: 0.03, accent: '#8c8c8c', finish: { type: 'cracked-puff', intensity: 100, seed: 31 },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'double-puff', label: 'Double puff', family: 'Raised', font: 'Kanit', weight: 'bold', upper: true, tracking: 0.04, accent: '#f2b705', finish: { type: 'soft-puff', intensity: 100, seed: 5 },
+    layers: [{ type: 'fill', colour: 'ink' }, { type: 'stroke', colour: 'accent', width: 0.1, join: 'round' }] },
+  { id: 'gel-gloss', label: 'Gel gloss', family: 'Raised', font: 'Audiowide', weight: 'normal', upper: false, tracking: 0.02, accent: '#6fd8ff', finish: { type: 'gel-print', intensity: 100, seed: 3, settings: { clear: 0 } },
+    layers: [{ type: 'fill', colour: 'ink' }] },
+  { id: 'flocked', label: 'Flocked', family: 'Raised', font: 'Ultra', weight: 'normal', upper: true, tracking: 0.03, accent: '#5a3357', finish: { type: 'flock-print', intensity: 100, seed: 8 },
+    layers: [{ type: 'fill', colour: 'ink' }] },
 ];
 
 /** Every field a recipe may change. Position, size, words, rotation and print method are never touched. */
@@ -129,7 +167,7 @@ function recipePatch(element: DesignElement, recipeId: string, surface: string |
     if (layer.type === 'shadow') return { ...common, type: 'shadow', xMm: mm(layer.x), yMm: mm(layer.y) };
     return { ...common, type: 'extrude', depthMm: mm(layer.depth), angle: layer.angle };
   });
-  const finish = recipe.finish ? { ...createTextEffect(recipe.finish.type), id: `recipe-${recipe.id}-finish`, intensity: recipe.finish.intensity, seed: recipe.finish.seed } : undefined;
+  const made = recipe.finish && createTextEffect(recipe.finish.type), finish = recipe.finish && made ? { ...made, settings: { ...made.settings, ...recipe.finish.settings }, id: `recipe-${recipe.id}-finish`, intensity: recipe.finish.intensity, seed: recipe.finish.seed } : undefined;
   return {
     ...base,
     fontId: undefined, fontPostscriptName: undefined, fontDisplayName: undefined,

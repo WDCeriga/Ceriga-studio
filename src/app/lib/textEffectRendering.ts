@@ -1,6 +1,8 @@
 import type { TextEffect } from './textEffects';
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
 import { shapeToEditablePath, type ShapePath } from './shapeGeometry';
+import { isMaterial } from './printMaterials';
+import { finishMaterial, imageMaterialPadding } from './finishMaterial';
 import { customAreaBounds, customAreaViewport } from './customAreaGeometry';
 
 export type TextPixels = { data: Uint8ClampedArray; width: number; height: number };
@@ -8,6 +10,13 @@ const expanding = new Set(['shadow', 'spray-paint', 'ink-bleed', 'puff-print', '
 export function textEffectPadding(effects: TextEffect[] = []) {
   const active = effects.filter(effect => effect.enabled && effect.intensity > 0);
   return active.length ? 64 * Math.max(1, active.filter(effect => expanding.has(effect.type)).length) : 0;
+}
+
+/** Threads and foam need more pixels than flat ink to stay clean at a small size. */
+export function materialPixelRatio(ratio: number, effects: TextEffect[], width: number, height: number) {
+  if (!effects.some(effect => effect.enabled && isMaterial(effect.type))) return ratio;
+  const most = Math.sqrt(3_000_000 / Math.max(1, width * height));
+  return Math.min(Math.max(ratio, 3), Math.max(1, most));
 }
 
 export function shapeArtworkPadding(element: DesignElement): number {
@@ -36,7 +45,7 @@ export function shapeArtworkPadding(element: DesignElement): number {
 }
 
 export function artworkEffectPadding(element: DesignElement): number {
-  const own = shapeArtworkPadding(element) + textEffectPadding([...(element.textEffects ?? []), ...(element.shapeEffects ?? [])]);
+  const material = finishMaterial(element), own = element.type === 'image' ? imageMaterialPadding(element) : shapeArtworkPadding(element) + textEffectPadding([...(element.textEffects ?? []), ...(element.shapeEffects ?? []), ...(material ? [material] : [])]);
   const ratio = element.type === 'group' ? Math.max(element.width / (element.groupSourceWidth || element.width), element.height / (element.groupSourceHeight || element.height)) : 1;
   return Math.ceil(Math.max(own, ...(element.children ?? []).map(child => artworkEffectPadding(child) * ratio), 0));
 }
@@ -65,13 +74,14 @@ export function loadTextEffectImage(source: string): Promise<TextPixels> {
   return promise;
 }
 
-type Job = { lane: string; source: TextPixels; effects: TextEffect[]; assets: Record<string, TextPixels>; scale: number; resolve: (data: Uint8ClampedArray) => void; reject: (error: Error) => void };
+type Job = { lane: string; preview: boolean; source: TextPixels; effects: TextEffect[]; assets: Record<string, TextPixels>; scale: number; resolve: (data: Uint8ClampedArray) => void; reject: (error: Error) => void };
 let worker: Worker | undefined;
 let running: Job | undefined;
 const queued = new Map<string, Job>();
 function pump() {
   if (running || !queued.size) return;
-  const job = queued.values().next().value!;
+  // Artwork on the garment goes ahead of the small previews waiting in the panel.
+  const job = [...queued.values()].find(item => !item.preview) ?? queued.values().next().value!;
   queued.delete(job.lane);
   running = job;
   const complete = (data?: Uint8ClampedArray, error?: Error) => {
@@ -92,11 +102,11 @@ function pump() {
   } catch (error) { complete(undefined, error instanceof Error ? error : new Error(String(error))); }
 }
 
-export function renderTextEffects(lane: string, source: TextPixels, effects: TextEffect[], images: Record<string, TextPixels>, scale: number) {
+export function renderTextEffects(lane: string, source: TextPixels, effects: TextEffect[], images: Record<string, TextPixels>, scale: number, preview = false) {
   return new Promise<Uint8ClampedArray>((resolve, reject) => {
     // Keep only the newest pending slider position for each text layer.
     queued.get(lane)?.reject(new DOMException('Superseded text effect render', 'AbortError'));
-    queued.set(lane, { lane, source, effects, assets: images, scale, resolve, reject });
+    queued.set(lane, { lane, preview, source, effects, assets: images, scale, resolve, reject });
     pump();
   });
 }

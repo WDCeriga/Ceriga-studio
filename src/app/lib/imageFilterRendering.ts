@@ -1,30 +1,34 @@
+import { isMaterial } from './printMaterials';
 import {PixelCache,pixelBytes} from './pixelCache';
-import { activeLooks, applyImageLooks, type ImageFilterSettings } from './imageFilters';
+import { IMAGE_MATERIAL_ROOM, firstInk } from './finishMaterial';
+import { MATERIAL_REFERENCE, activeLooks, applyImageLooks, lookSettings, lookStack, materialNeedsRoom, usesMaterial, type ImageFilterSettings } from './imageFilters';
 import { applyImageGrade, gradeIsActive, type ImageGrade } from '../components/builder/artwork-engine/image/grade';
 
 type Pixels = { data: Uint8ClampedArray; width: number; height: number };
-type FilteredPixels = Pixels & { original: Uint8ClampedArray; /** Each look's strength is already in the pixels. */ stacked?: boolean };
+type FilteredPixels = Pixels & { original: Uint8ClampedArray; /** Each look's strength is already in the pixels. */ stacked?: boolean; /** Room added around the picture, in pixels, for stitches and shadows that reach past it. */ room?: number };
 // Keep decoded/filtered working sets bounded on iPads, regardless of source upload size.
 const sources = new PixelCache<Pixels>(24*1024*1024,4,p=>pixelBytes(p.data));
-const thumbnails = new PixelCache<FilteredPixels>(4*1024*1024,40,p=>pixelBytes(p.data,p.original));
+const thumbnails = new PixelCache<FilteredPixels>(16*1024*1024,64,p=>pixelBytes(p.data,p.original));
 const artwork = new PixelCache<FilteredPixels>(32*1024*1024,4,p=>pixelBytes(p.data,p.original));
 let worker: Worker | undefined;
 let nextId = 0;
 const requests = new Map<number, { resolve: (pixels: Uint8ClampedArray) => void; reject: (error: Error) => void }>();
 
-export function sourcePixels(source: string, size: number) {
-  return sources.get(`${size}:${source}`, async () => {
+/** `enlarge` redraws a small file bigger first, so stitches on it are sharp. */
+export function sourcePixels(source: string, size: number, enlarge = false) {
+  return sources.get(`${size}:${enlarge}:${source}`, async () => {
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.src = source;
     await image.decode();
-    const ratio = Math.min(1,size/Math.max(image.naturalWidth,image.naturalHeight),Math.sqrt(16_000_000/image.naturalWidth/image.naturalHeight));
+    const ratio = Math.min(enlarge?12:1,size/Math.max(image.naturalWidth,image.naturalHeight),Math.sqrt(16_000_000/image.naturalWidth/image.naturalHeight));
     const width = Math.max(1, Math.round(image.naturalWidth * ratio));
     const height = Math.max(1, Math.round(image.naturalHeight * ratio));
     const canvas = document.createElement('canvas');
     canvas.width = width; canvas.height = height;
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) throw new Error('Image processing is unavailable in this browser.');
+    context.imageSmoothingQuality='high';
     context.drawImage(image, 0, 0, width, height);
     const data=context.getImageData(0,0,width,height).data;
     canvas.width=canvas.height=0;
@@ -32,8 +36,8 @@ export function sourcePixels(source: string, size: number) {
   });
 }
 
-function processPixels(pixels: Pixels, settings: ImageFilterSettings, grade?: ImageGrade, original?: Uint8ClampedArray): Promise<Uint8ClampedArray> {
-  if (typeof Worker === 'undefined') return Promise.resolve(grade ? applyImageGrade(pixels.data, pixels.width, pixels.height, grade) : applyImageLooks(pixels.data, pixels.width, pixels.height, settings, original));
+function processPixels(pixels: Pixels, settings: ImageFilterSettings, grade?: ImageGrade, original?: Uint8ClampedArray, materialScale?: number): Promise<Uint8ClampedArray> {
+  if (typeof Worker === 'undefined') return Promise.resolve(grade ? applyImageGrade(pixels.data, pixels.width, pixels.height, grade) : applyImageLooks(pixels.data, pixels.width, pixels.height, settings, original, materialScale));
   if (!worker) {
     worker = new Worker(new URL('./imageFilter.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = event => {
@@ -52,7 +56,7 @@ function processPixels(pixels: Pixels, settings: ImageFilterSettings, grade?: Im
     const data = pixels.data.slice();
     requests.set(id, { resolve, reject });
     try {
-      worker!.postMessage({ id, data, width: pixels.width, height: pixels.height, settings, grade, original }, [data.buffer]);
+      worker!.postMessage({ id, data, width: pixels.width, height: pixels.height, settings, grade, original, materialScale }, [data.buffer]);
     } catch (error) {
       requests.delete(id);
       reject(error);
@@ -61,16 +65,29 @@ function processPixels(pixels: Pixels, settings: ImageFilterSettings, grade?: Im
 }
 
 /** One look renders at full strength and is blended when painted, so its strength slider is instant. Stacks render as set. */
-export const cachedLooks = (settings: ImageFilterSettings): ImageFilterSettings => settings.layers?.length || settings.hidden ? settings : { ...settings, intensity: 100 };
+export const cachedLooks = (settings: ImageFilterSettings): ImageFilterSettings => settings.layers?.length || settings.hidden || usesMaterial(settings) ? settings : { ...settings, intensity: 100 };
+
+function padded(pixels: Pixels, room: number): Pixels {
+  const width = pixels.width + room * 2, height = pixels.height + room * 2, data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < pixels.height; y++) data.set(pixels.data.subarray(y * pixels.width * 4, (y + 1) * pixels.width * 4), ((y + room) * width + room) * 4);
+  return { data, width, height };
+}
+/** A colour over a picture is mixed in before its material, so stitches and shine stay visible. */
+export function tintedLooks(settings: ImageFilterSettings | undefined, tint?: string): { settings?: ImageFilterSettings; tint?: string } {
+  const colour = firstInk(tint);
+  if (!settings || !colour || !usesMaterial(settings)) return { settings, tint };
+  const looks = lookStack(settings), at = looks.findIndex(look => isMaterial(look.id));
+  return { settings: lookSettings(looks.map((look, index) => index === at ? { ...look, tint: colour } : look)) };
+}
 
 export function filteredImagePixels(source: string, settings: ImageFilterSettings, size = 4096, imageGrade?: ImageGrade) {
-  const full = cachedLooks(settings), looks = activeLooks(settings), stacked = Boolean(settings.layers?.length || settings.hidden), grade = gradeIsActive(imageGrade) ? imageGrade : undefined;
+  const full = cachedLooks(settings), looks = activeLooks(settings), material = usesMaterial(settings), stacked = Boolean(settings.layers?.length || settings.hidden || material), grade = gradeIsActive(imageGrade) ? imageGrade : undefined;
   const key = `${source}:${JSON.stringify([full,size,grade])}`;
-  return (size <= 128 ? thumbnails : artwork).get(key, async () => {
-    const raw = await sourcePixels(source, size);
+  return (size <= 256 ? thumbnails : artwork).get(key, async () => {
+    const file = await sourcePixels(source, size, material), room = materialNeedsRoom(settings) ? Math.round(Math.max(file.width, file.height) * IMAGE_MATERIAL_ROOM) : 0, raw = room ? padded(file, room) : file;
     const original = grade ? { ...raw, data: await processPixels(raw, full, grade) } : raw;
-    const data = !looks.length ? original.data : await processPixels(original, full, undefined, grade && looks.some(look => look.area) ? raw.data : undefined);
-    return { ...original, original: original.data, data, stacked };
+    const data = !looks.length ? original.data : await processPixels(original, full, undefined, grade && looks.some(look => look.area) ? raw.data : undefined, material ? Math.max(file.width, file.height) / MATERIAL_REFERENCE : undefined);
+    return { ...original, original: original.data, data, stacked, room };
   });
 }
 

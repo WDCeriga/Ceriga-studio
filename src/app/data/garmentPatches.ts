@@ -1,22 +1,55 @@
 import { contours } from 'd3-contour';
-import type { GarmentDetail } from './garmentDetails';
+import { PATCH_OUTLINES, patchOutline, type PatchOutline, type ShapeNode } from './patchShapes';
+import type { PatchMotif } from './patchMotifs';
+export { patchSvg } from './patchRender';
 
-export const PATCH_TYPES = { embroidered: 'Embroidered patch', woven: 'Woven patch', chenille: 'Chenille patch', pvc: 'PVC / Rubber patch', leather: 'Leather patch', fauxLeather: 'Faux leather patch', metal: 'Metal emblem', silicone: 'Silicone patch', printed: 'Printed fabric patch', twill: 'Twill patch' } as const;
-export const PATCH_SHAPES = { rectangle: 'Rectangle', rounded: 'Rounded rectangle', square: 'Square', circle: 'Circle', oval: 'Oval', shield: 'Shield', arch: 'Arch', banner: 'Banner', auto: 'Auto contour' } as const;
-export const PATCH_FINISHES = { stitched: 'Stitched', heatPress: 'Heat press', velcro: 'Velcro', sewOn: 'Sew-on', ironOn: 'Iron-on', prongs: 'Hidden prongs', rivets: 'Rivets', sewingHoles: 'Sewing holes' } as const;
-export const PATCH_EDGES = { merrow: 'Merrow edge', laser: 'Laser cut', folded: 'Folded edge', raw: 'Raw edge' } as const;
+/** Keys are saved in projects: add to them, never rename them. */
+export const PATCH_TYPES = {
+  embroidered: 'Embroidered patch', woven: 'Woven patch', chenille: 'Chenille patch', twill: 'Twill patch', bullion: 'Bullion wire patch',
+  printed: 'Printed fabric patch', felt: 'Felt patch', canvas: 'Canvas patch', denim: 'Denim patch', satin: 'Satin patch', velvet: 'Velvet flock patch',
+  leather: 'Leather patch', fauxLeather: 'Faux leather patch', suede: 'Suede patch',
+  pvc: 'PVC / Rubber patch', silicone: 'Silicone patch', clearTpu: 'Clear TPU patch', acrylic: 'Acrylic charm',
+  metal: 'Metal emblem', hardEnamel: 'Hard enamel pin', softEnamel: 'Soft enamel pin', buttonBadge: 'Button badge',
+  reflective: 'Reflective patch', sequin: 'Sequin patch', rhinestone: 'Rhinestone patch',
+} as const;
+type Material = keyof typeof PATCH_TYPES;
+export const PATCH_MATERIAL_GROUPS: { label: string; items: Material[] }[] = [
+  { label: 'Stitched', items: ['embroidered', 'woven', 'chenille', 'twill', 'bullion'] },
+  { label: 'Fabric', items: ['printed', 'felt', 'canvas', 'denim', 'satin', 'velvet'] },
+  { label: 'Leather', items: ['leather', 'fauxLeather', 'suede'] },
+  { label: 'Rubber & plastic', items: ['pvc', 'silicone', 'clearTpu', 'acrylic'] },
+  { label: 'Pins & metal', items: ['hardEnamel', 'softEnamel', 'buttonBadge', 'metal'] },
+  { label: 'Shine', items: ['sequin', 'rhinestone', 'reflective'] },
+];
+export const PATCH_SHAPES = { ...Object.fromEntries(Object.entries(PATCH_OUTLINES).map(([id, outline]) => [id, outline.label])) as Record<PatchOutline, string>, auto: 'Follow artwork', custom: 'Your own shape' };
+export const PATCH_FINISHES = { stitched: 'Stitched', heatPress: 'Heat press', velcro: 'Velcro', sewOn: 'Sew-on', ironOn: 'Iron-on', prongs: 'Hidden prongs', rivets: 'Rivets', sewingHoles: 'Sewing holes', safetyPins: 'Safety pins showing', butterfly: 'Butterfly clutch', rubberClutch: 'Rubber clutch', magnet: 'Magnet back', screwBack: 'Screw back', safetyBack: 'Safety pin back', adhesive: 'Sticky back' } as const;
+export const PATCH_EDGES = { merrow: 'Merrow edge', satin: 'Satin stitch edge', blanket: 'Blanket stitch', laser: 'Laser cut', folded: 'Folded edge', pinked: 'Pinked edge', raw: 'Frayed edge' } as const;
 export const PATCH_DEPTHS = { flat: 'Flat', low: 'Low raise', medium: 'Medium raise', high: 'High raise' } as const;
+export const PATCH_STITCHES = { running: 'Running stitch', double: 'Twin row', zigzag: 'Zigzag', whip: 'Whip stitch', cross: 'Cross stitch' } as const;
 export const PATCH_APPLICATIONS = { embroidered: 'Embroidered', woven: 'Woven', printed: 'Printed', embossed: 'Embossed', debossed: 'Debossed', moulded: 'Moulded', chenille: 'Loop pile', engraved: 'Engraved', enamel: 'Enamel colour', cast: 'Cast relief' } as const;
 export const PATCH_MATERIAL_APPLICATIONS = {
-  embroidered: ['embroidered', 'printed'], woven: ['woven', 'printed'], chenille: ['chenille', 'embroidered'],
+  embroidered: ['embroidered', 'printed'], woven: ['woven', 'printed'], chenille: ['chenille', 'embroidered'], bullion: ['embroidered'],
   metal: ['cast', 'engraved', 'enamel'], silicone: ['moulded', 'printed'], fauxLeather: ['embossed', 'debossed', 'printed'], pvc: ['moulded', 'printed'], leather: ['embossed', 'debossed', 'printed'], printed: ['printed'], twill: ['embroidered', 'printed'],
-} as const;
+  felt: ['embroidered', 'chenille', 'printed'], canvas: ['printed', 'embroidered'], denim: ['embroidered', 'printed'], satin: ['embroidered', 'printed'], velvet: ['embroidered', 'printed'], suede: ['debossed', 'embossed', 'printed'],
+  clearTpu: ['moulded', 'printed'], acrylic: ['printed'], hardEnamel: ['enamel'], softEnamel: ['enamel'], buttonBadge: ['printed'], reflective: ['printed'], sequin: ['embroidered', 'printed'], rhinestone: ['printed', 'embroidered'],
+} as const satisfies Record<Material, readonly (keyof typeof PATCH_APPLICATIONS)[]>;
+/** Colours a material is usually made in, used until the customer picks their own. `outline` is the plating on enamel. */
+export const PATCH_MATERIAL_COLOURS: Partial<Record<Material, { fill: string; outline?: string }>> = {
+  metal: { fill: '#B8BDC4' }, hardEnamel: { fill: '#1F3A5F', outline: '#C6A450' }, softEnamel: { fill: '#A8322D', outline: '#C6A450' },
+  leather: { fill: '#9A6A43' }, fauxLeather: { fill: '#3A2B24' }, suede: { fill: '#A98560' }, denim: { fill: '#4A6488' }, bullion: { fill: '#C9A548' }, reflective: { fill: '#C3C8CC' },
+};
+export const PATCH_PLATINGS = [['Silver', '#B8BDC4'], ['Gold', '#C6A450'], ['Rose gold', '#C98F7C'], ['Copper', '#B67954'], ['Brass', '#A98B45'], ['Gunmetal', '#555B63'], ['Black', '#26292D']] as const;
 export interface PatchSettings {
-  material: keyof typeof PATCH_TYPES;
-  shape: keyof typeof PATCH_SHAPES;
+  material: Material;
+  shape: PatchOutline | 'auto' | 'custom';
+  /** The customer's own outline, point by point, once a shape has been edited. */
+  nodes?: ShapeNode[];
+  /** Moving one point moves its opposite on the other side too. */
+  mirrorNodes?: boolean;
   designMode?: 'backed' | 'logo';
   preserveColours?: boolean;
   surfaceFinish?: 'polished' | 'brushed' | 'matte' | 'antique';
+  enamelFinish?: 'gloss' | 'glitter' | 'pearl';
   text?: string;
   textColour?: string;
   textFont?: string;
@@ -24,13 +57,38 @@ export interface PatchSettings {
   textY?: number;
   textRotation?: number;
   textTracking?: number;
+  /** Bends the wording: above 0 arches up, below 0 smiles. */
+  textCurve?: number;
+  /** Thickness of a line round the lettering, as a share of the patch. */
+  textOutline?: number;
+  textOutlineColour?: string;
   textMethod?: 'embroidered' | 'woven' | 'printed' | 'embossed' | 'debossed' | 'engraved' | 'moulded' | 'chenille' | 'cast' | 'enamel' | 'foil';
   textDepth?: number;
   textSize?: number;
   textPosition?: 'centre' | 'bottom';
+  /** A second line with its own place, size, bend and colour. */
+  text2?: string;
+  text2Colour?: string;
+  text2X?: number;
+  text2Y?: number;
+  text2Size?: number;
+  text2Rotation?: number;
+  text2Tracking?: number;
+  text2Curve?: number;
+  motif?: PatchMotif;
+  motifColour?: string;
+  motifColour2?: string;
+  motifColour3?: string;
+  motifX?: number;
+  motifY?: number;
+  motifScale?: number;
+  motifRotation?: number;
   artwork?: string;
   artworkName?: string;
   artworkRatio?: number;
+  artworkX?: number;
+  artworkY?: number;
+  artworkRotation?: number;
   contour?: number[][];
   borderThickness: number;
   artworkScale: number;
@@ -38,6 +96,17 @@ export interface PatchSettings {
   relief: 'raised' | 'recessed';
   leatherFinish: 'embossed' | 'debossed' | 'printed';
   stitchedEdge: boolean;
+  stitchStyle?: keyof typeof PATCH_STITCHES;
+  stitchInset?: number;
+  stitchLength?: number;
+  stitchWeight?: number;
+  /** Border kept round a cut-out design, as a share of the patch. */
+  cutBorder?: number;
+  textureScale?: number;
+  textureStrength?: number;
+  textureAngle?: number;
+  shine?: number;
+  wear?: number;
   finish?: keyof typeof PATCH_FINISHES;
   edgeStyle?: keyof typeof PATCH_EDGES;
   depth?: keyof typeof PATCH_DEPTHS;
@@ -47,46 +116,122 @@ export interface PatchSettings {
 }
 export const DEFAULT_PATCH: PatchSettings = { material: 'embroidered', shape: 'rounded', borderThickness: 3, artworkScale: 85, borderStyle: 'merrow', relief: 'raised', leatherFinish: 'embossed', stitchedEdge: true };
 
-export function patchAttachments(material: PatchSettings['material']) {
-  return material === 'metal' ? ['prongs', 'rivets', 'sewingHoles'] as const
-    : material === 'leather' || material === 'fauxLeather' ? ['sewOn', 'velcro'] as const
-    : ['sewOn', 'stitched', 'heatPress', 'velcro', 'ironOn'] as const;
+export const isPin = (material: Material) => ['metal', 'hardEnamel', 'softEnamel', 'buttonBadge', 'acrylic'].includes(material);
+export const isEnamel = (material: Material) => material === 'hardEnamel' || material === 'softEnamel';
+const isHide = (material: Material) => ['leather', 'fauxLeather', 'suede'].includes(material);
+
+export function patchAttachments(material: Material): readonly (keyof typeof PATCH_FINISHES)[] {
+  if (material === 'metal') return ['prongs', 'rivets', 'sewingHoles', 'butterfly', 'rubberClutch', 'magnet', 'screwBack', 'adhesive'];
+  if (material === 'buttonBadge') return ['safetyBack', 'magnet', 'butterfly'];
+  if (isPin(material)) return ['butterfly', 'rubberClutch', 'magnet', 'screwBack', 'safetyBack'];
+  if (isHide(material)) return ['sewOn', 'rivets', 'velcro', 'safetyPins', 'adhesive'];
+  return ['sewOn', 'stitched', 'heatPress', 'velcro', 'ironOn', 'safetyPins', 'adhesive'];
 }
 
-export function patchTextMethods(material: PatchSettings['material']): readonly NonNullable<PatchSettings['textMethod']>[] {
+/** The edges a material can really be given. Rubber, metal and plastic are moulded or cut, never sewn over. */
+export function patchEdges(material: Material): readonly (keyof typeof PATCH_EDGES)[] {
+  if (isPin(material) || ['pvc', 'silicone', 'clearTpu'].includes(material)) return ['laser'];
+  if (isHide(material)) return ['laser', 'folded', 'blanket', 'pinked', 'merrow'];
+  return ['merrow', 'satin', 'blanket', 'laser', 'folded', 'pinked', 'raw'];
+}
+
+export function patchTextMethods(material: Material): readonly NonNullable<PatchSettings['textMethod']>[] {
   if (material === 'metal') return ['engraved', 'cast', 'enamel', 'printed'];
-  if (material === 'leather' || material === 'fauxLeather') return ['debossed', 'embossed', 'engraved', 'foil', 'printed'];
+  if (isEnamel(material)) return ['cast', 'enamel'];
+  if (isHide(material)) return ['debossed', 'embossed', 'engraved', 'foil', 'printed'];
+  if (material === 'satin' || material === 'velvet') return ['embroidered', 'foil', 'printed'];
   return PATCH_MATERIAL_APPLICATIONS[material];
 }
 export const PATCH_TEXT_METHODS = { ...PATCH_APPLICATIONS, engraved: 'Laser engraved', foil: 'Foil stamped', cast: 'Raised metal', enamel: 'Enamel filled' } as const;
-export function patchTextGeometry(settings: PatchSettings, width = 200, height = 160) {
-  const shorter = Math.min(width, height), size = shorter * (settings.textSize ?? 20) / 100;
+export type PatchLine = 'text' | 'text2';
+/** Where a line of wording sits on the patch. The box covers bent wording too; `arc` is how far it turns, in radians. */
+export function patchTextGeometry(settings: PatchSettings, width = 200, height = 160, line: PatchLine = 'text') {
+  const second = line === 'text2', words = (second ? settings.text2 : settings.text) || '';
+  const shorter = Math.min(width, height), size = shorter * (second ? settings.text2Size ?? 14 : settings.textSize ?? 20) / 100;
   const family = settings.textFont === 'serif' ? 'Georgia' : settings.textFont === 'mono' ? 'monospace' : settings.textFont === 'sans' ? 'Arial' : settings.textFont || 'Inter';
+  const tracking = (second ? settings.text2Tracking : settings.textTracking) ?? 0, curve = Math.max(-100, Math.min(100, (second ? settings.text2Curve : settings.textCurve) ?? 0));
   const context = document.createElement('canvas').getContext('2d');
   if (context) context.font = `${size}px "${family}"`;
-  const natural = (context?.measureText(settings.text || '').width ?? (settings.text?.length || 1) * size * .6) + Math.max(0, (settings.text?.length || 1) - 1) * (settings.textTracking ?? 0);
-  return { x: (settings.textX ?? .5) * width, y: (settings.textY ?? (settings.textPosition === 'bottom' ? .8 : .5)) * height,
-    width: Math.max(1, Math.min(width * .9, natural)), height: size * 1.15, size, family, rotation: settings.textRotation ?? 0 };
+  const natural = (context?.measureText(words).width ?? (words.length || 1) * size * .6) + Math.max(0, (words.length || 1) - 1) * tracking;
+  const arc = Math.abs(curve) / 100 * Math.PI * 1.35, length = Math.max(1, Math.min(arc ? Math.max(width, height) * 2.2 : width * .9, natural)), radius = arc ? length / arc : 0;
+  const reach = radius + size * .55, inner = Math.max(0, radius - size * .55), half = Math.min(arc / 2, Math.PI);
+  return { x: ((second ? settings.text2X : settings.textX) ?? .5) * width, y: ((second ? settings.text2Y ?? .8 : settings.textY) ?? (settings.textPosition === 'bottom' ? .8 : .5)) * height,
+    width: arc ? 2 * reach * (half > Math.PI / 2 ? 1 : Math.sin(half)) + size * .3 : length, height: arc ? reach - inner * Math.cos(half) : size * 1.15, size, family, rotation: (second ? settings.text2Rotation : settings.textRotation) ?? 0,
+    arc: arc * Math.sign(curve), radius, length, tracking };
 }
+
+export type PatchItem = 'artwork' | 'motif' | PatchLine;
+/** The box round anything placed on the patch, in patch units. Drawing and the on-patch handles both read it. */
+export function patchItemBox(settings: PatchSettings, item: PatchItem, width: number, height: number) {
+  if (item === 'text' || item === 'text2') return patchTextGeometry(settings, width, height, item);
+  const shorter = Math.min(width, height), pad = shorter * Math.max(0, Math.min(35, settings.padding ?? 5)) / 100 + shorter * Math.max(0, Math.min(12, settings.borderThickness)) / 100;
+  const room = settings.designMode === 'logo' ? 3 + shorter * (settings.cutBorder ?? 0) / 100 : pad, w = Math.max(1, width - room * 2), h = Math.max(1, height - room * 2);
+  const motif = item === 'motif', ratio = motif ? 1 : settings.artworkRatio || w / h, fit = Math.min(w, h * ratio);
+  const scale = motif ? Math.max(5, Math.min(200, settings.motifScale ?? 70)) / 100 : settings.designMode === 'logo' && settings.artworkX === undefined && settings.artworkY === undefined && settings.artworkScale === 85 ? 1 : Math.max(5, Math.min(200, settings.artworkScale)) / 100;
+  return { x: ((motif ? settings.motifX : settings.artworkX) ?? .5) * width, y: ((motif ? settings.motifY : settings.artworkY) ?? .5) * height, width: fit * scale, height: fit / ratio * scale, rotation: (motif ? settings.motifRotation : settings.artworkRotation) ?? 0 };
+}
+export const patchItems = (settings: PatchSettings): PatchItem[] => [settings.artwork && 'artwork', settings.motif && 'motif', settings.text?.trim() && 'text', settings.text2?.trim() && 'text2'].filter(Boolean) as PatchItem[];
 
 export function patchSettings(patch?: PatchSettings) {
   const settings = { ...DEFAULT_PATCH, ...patch };
-  const attachments: readonly (keyof typeof PATCH_FINISHES)[] = patchAttachments(settings.material);
+  const attachments = patchAttachments(settings.material);
   const applications: readonly string[] = PATCH_MATERIAL_APPLICATIONS[settings.material];
   const legacyApplication = settings.material === 'leather' ? settings.leatherFinish : PATCH_MATERIAL_APPLICATIONS[settings.material][0];
   const textMethods = patchTextMethods(settings.material);
   return { ...settings,
     textMethod: settings.textMethod && textMethods.includes(settings.textMethod) ? settings.textMethod : textMethods[0], textDepth: settings.textDepth ?? .7,
     finish: settings.finish && attachments.includes(settings.finish) ? settings.finish : attachments[0],
-    designMode: settings.designMode ?? 'backed', preserveColours: settings.preserveColours ?? !['metal', 'leather', 'fauxLeather'].includes(settings.material),
-    surfaceFinish: settings.surfaceFinish ?? 'brushed', textSize: settings.textSize ?? 20,
+    designMode: settings.designMode ?? 'backed', preserveColours: settings.preserveColours ?? !['metal', 'leather', 'fauxLeather', 'suede'].includes(settings.material),
+    surfaceFinish: settings.surfaceFinish ?? (isEnamel(settings.material) ? 'polished' : 'brushed'), enamelFinish: settings.enamelFinish ?? 'gloss', textSize: settings.textSize ?? 20,
     textFont: settings.textFont ?? 'sans', textColour: settings.textColour ?? '#FFFFFF', textPosition: settings.textPosition ?? 'centre',
-    edgeStyle: settings.edgeStyle ?? (['leather', 'fauxLeather', 'metal', 'silicone', 'pvc'].includes(settings.material) || settings.borderStyle === 'plain' ? 'laser' : 'merrow'),
+    motifColour: settings.motifColour ?? '#FFFFFF', motifColour2: settings.motifColour2 ?? '#E0B13E', motifColour3: settings.motifColour3 ?? '#1F1F21',
+    edgeStyle: settings.edgeStyle && patchEdges(settings.material).includes(settings.edgeStyle) ? settings.edgeStyle : patchEdges(settings.material).includes('raw') && settings.borderStyle !== 'plain' ? 'merrow' : 'laser',
     depth: settings.depth ?? (settings.material === 'chenille' ? 'high' : 'low'),
-    application: settings.application && applications.includes(settings.application) ? settings.application : legacyApplication,
+    application: (settings.application && applications.includes(settings.application) ? settings.application : legacyApplication) as keyof typeof PATCH_APPLICATIONS,
     padding: settings.padding ?? 5,
     cornerRadius: settings.cornerRadius ?? 12,
+    stitchStyle: settings.stitchStyle ?? 'running', stitchInset: settings.stitchInset ?? 2, stitchLength: settings.stitchLength ?? 100, stitchWeight: settings.stitchWeight ?? 100,
+    cutBorder: settings.cutBorder ?? 0, textureScale: settings.textureScale ?? 100, textureStrength: settings.textureStrength ?? 100, textureAngle: settings.textureAngle ?? 0, shine: settings.shine ?? 50, wear: settings.wear ?? 0,
   };
+}
+
+/** How far the outline sits inside the patch box, leaving room for the border thread or fraying. */
+export function patchEdge(settings: ReturnType<typeof patchSettings>, width: number, height: number) {
+  const border = Math.min(width, height) * Math.max(0, Math.min(12, settings.borderThickness)) / 100, style = settings.edgeStyle;
+  const edge = border || style === 'raw' || style === 'pinked' || style === 'folded' ? style : 'laser', band = edge === 'merrow' ? Math.max(2.4, border * 1.55) : edge === 'satin' ? border * 1.15 : 0;
+  return { border, edge, band, inset: band ? band / 2 + .4 : edge === 'raw' ? 3.4 : .8 };
+}
+
+const forcedSquare = (shape: PatchSettings['shape']) => shape === 'circle' || shape === 'square';
+const DEFAULT_RATIO = 1.25;
+type Sized = { scale: number; scaleX?: number; scaleY?: number; patch?: PatchSettings };
+const patchSides = (detail: Sized) => { const w = detail.scaleX ?? detail.scale; return { w, h: forcedSquare(detail.patch?.shape ?? 'rounded') ? w : (detail.scaleY ?? detail.scale) / DEFAULT_RATIO }; };
+const sideScales = (w: number, h: number, shape: PatchSettings['shape']) => ({ scaleX: Math.max(.2, Math.min(20, w)), scaleY: Math.max(.2, Math.min(20, forcedSquare(shape) ? w : h * DEFAULT_RATIO)) });
+export const patchRatio = (detail: Sized) => { const { w, h } = patchSides(detail); return w / h; };
+
+/** Gives a patch new settings at a new width to height, keeping the area it covers. */
+export function reshapePatch(detail: Sized, patch: PatchSettings, ratio?: number) {
+  const { w, h } = patchSides(detail), next = forcedSquare(patch.shape) ? 1 : ratio ?? w / h, width = Math.sqrt(w * h * next);
+  return { patch, ...sideScales(width, width / next, patch.shape) };
+}
+
+/** A dragged point may leave the patch box. The box is refitted round the new outline and everything on the patch stays where it was. */
+export function refitPatch<T extends Sized & { x: number; y: number; rotation?: number; flipX?: boolean; flipY?: boolean }>(detail: T, bounds: { minX: number; minY: number; maxX: number; maxY: number }): T {
+  const settings = patchSettings(detail.patch), { w, h } = patchSides(detail), width = 200, height = width * h / w, { inset } = patchEdge(settings, width, height), innerW = width - inset * 2, innerH = height - inset * 2;
+  if (settings.shape !== 'custom' || !settings.nodes) return detail;
+  const points = patchOutline('custom', 0, 0, innerW, innerH, settings.cornerRadius, undefined, settings.nodes), xs = points.map(point => point[0]), ys = points.map(point => point[1]);
+  const left = Math.min(...xs), top = Math.min(...ys), right = Math.max(...xs), bottom = Math.max(...ys);
+  if (Math.abs(left) + Math.abs(top) + Math.abs(right - innerW) + Math.abs(bottom - innerH) < .4 || right - left < 8 || bottom - top < 8) return detail;
+  const boxW = right - left + inset * 2, boxH = bottom - top + inset * 2, unit = width / boxW, shrink = Math.min(width, height) * unit / Math.min(width, boxH * unit), fit = (x: number, y: number): [number, number] => [(x * innerW - left) / (right - left), (y * innerH - top) / (bottom - top)];
+  const nodes = settings.nodes.map((node): ShapeNode => { const [x, y] = fit(node.x, node.y); return { ...node, x, y, ...(node.in && { in: fit(...node.in) }), ...(node.out && { out: fit(...node.out) }), ...(node.r !== undefined && { r: Math.min(100, node.r * shrink) }) }; });
+  const px = (x: number) => (x * width - left) / boxW, py = (y: number) => (y * height - top) / boxH, cap = (value: number, most: number) => Math.min(most, value * shrink);
+  const patch: PatchSettings = { ...settings, nodes, borderThickness: cap(settings.borderThickness, 12), cornerRadius: cap(settings.cornerRadius, 50), padding: cap(settings.padding, 35), textSize: cap(settings.textSize, 100), text2Size: cap(settings.text2Size ?? 14, 100),
+    textX: px(settings.textX ?? .5), textY: py(settings.textY ?? (settings.textPosition === 'bottom' ? .8 : .5)), text2X: px(settings.text2X ?? .5), text2Y: py(settings.text2Y ?? .8), motifX: px(settings.motifX ?? .5), motifY: py(settings.motifY ?? .5), artworkX: px(settings.artworkX ?? .5), artworkY: py(settings.artworkY ?? .5) };
+  for (const [item, key, usual] of [['artwork', 'artworkScale', 85], ['motif', 'motifScale', 70]] as const) {
+    const before = patchItemBox(settings, item, width, height).width * unit, now = patchItemBox(patch, item, width, boxH * unit).width; patch[key] = Math.max(5, Math.min(200, (settings[key] ?? usual) * before / now));
+  }
+  const turn = (detail.rotation ?? 0) * Math.PI / 180, dx = ((left + boxW / 2 - inset) - innerW / 2) * (detail.flipX ? -1 : 1), dy = ((top + boxH / 2 - inset) - innerH / 2) * (detail.flipY ? -1 : 1), units = w * .2 * (bounds.maxX - bounds.minX) / width;
+  return { ...detail, patch, ...sideScales(w * boxW / width, w * boxH / width, 'custom'), x: detail.x + (dx * Math.cos(turn) - dy * Math.sin(turn)) * units / (bounds.maxX - bounds.minX), y: detail.y + (dx * Math.sin(turn) + dy * Math.cos(turn)) * units / (bounds.maxY - bounds.minY) };
 }
 
 export async function readPatchArtwork(file: File): Promise<Pick<PatchSettings, 'artwork' | 'artworkName' | 'artworkRatio' | 'contour'>> {
@@ -130,207 +275,4 @@ export async function readPatchArtwork(file: File): Promise<Pick<PatchSettings, 
     const full=document.createElement('canvas');full.width=Math.max(1,Math.round(cropped.width/scale));full.height=Math.max(1,Math.round(cropped.height/scale));full.getContext('2d')!.drawImage(image,left/scale,top/scale,cropped.width/scale,cropped.height/scale,0,0,full.width,full.height);
     return { artwork: full.toDataURL('image/png'), artworkName: file.name, artworkRatio: full.width / full.height, contour };
   } finally { URL.revokeObjectURL(url); }
-}
-
-export function patchSvg(detail: GarmentDetail, ratio = 1.25) {
-  const settings = patchSettings(detail.patch);
-  const width = 200, height = width / Math.max(.05, ratio);
-  const shorter = Math.min(width, height);
-  const border = shorter * Math.max(0, Math.min(12, settings.borderThickness)) / 100;
-  const edgeWidth = settings.edgeStyle === 'merrow' ? border * 1.7 : settings.edgeStyle === 'folded' ? border * 1.3 : border;
-  const inset = edgeWidth / 2;
-  const innerWidth = width - inset * 2, innerHeight = height - inset * 2;
-  const raised = ['leather', 'fauxLeather', 'metal', 'silicone', 'pvc', 'chenille'].includes(settings.material);
-  const depth = raised ? { flat: 0, low: .65, medium: 1.25, high: 2.1 }[settings.depth] : settings.material === 'woven' || settings.material === 'printed' ? .25 : .65;
-  const document = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg"/>', 'image/svg+xml');
-  const svg = document.documentElement;
-  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.setAttribute('data-patch-material', settings.material);
-  svg.setAttribute('data-patch-application', settings.application);
-  svg.setAttribute('data-patch-finish', settings.finish);
-  svg.setAttribute('overflow', 'visible');
-  const append = (tag: string, attributes: Record<string, string | number>, parent: Element = svg) => {
-    const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
-    parent.appendChild(element); return element;
-  };
-  const prefix = `patch-${detail.id.replace(/[^a-zA-Z0-9-]/g, '')}`;
-  const defs = append('defs', {});
-  const filter = (name: string) => append('filter', { id: `${prefix}-${name}`, x: '-15%', y: '-15%', width: '130%', height: '140%', 'color-interpolation-filters': 'sRGB' }, defs);
-  const shadow = filter('attachment');
-  const attachment = settings.finish === 'velcro' ? 1.8 : settings.finish === 'heatPress' || settings.finish === 'ironOn' ? .25 : .75;
-  append('feDropShadow', { dx: 0, dy: attachment + depth, stdDeviation: .55 + depth * .5, 'flood-color': '#000', 'flood-opacity': .42 }, shadow);
-  const sheen = append('linearGradient', { id: `${prefix}-sheen`, x1: 0, y1: 0, x2: .7, y2: 1 }, defs);
-  append('stop', { offset: 0, 'stop-color': '#fff', 'stop-opacity': .22 }, sheen);
-  append('stop', { offset: .42, 'stop-color': '#fff', 'stop-opacity': 0 }, sheen);
-  append('stop', { offset: 1, 'stop-color': '#000', 'stop-opacity': .22 }, sheen);
-  const grain = filter('grain');
-  append('feTurbulence', { type: 'fractalNoise', baseFrequency: .75, numOctaves: 3, seed: 17, result: 'noise' }, grain);
-  const lighting = append('feDiffuseLighting', { in: 'noise', surfaceScale: 1.8, diffuseConstant: .8, 'lighting-color': '#fff', result: 'light' }, grain);
-  append('feDistantLight', { azimuth: 225, elevation: 48 }, lighting);
-  append('feComposite', { in: 'light', in2: 'SourceGraphic', operator: 'in' }, grain);
-  const texturePattern = (name: string, kind: string) => {
-    const size = kind === 'chenille' ? 9 : kind === 'woven' ? 2 : 2.5;
-    const pattern = append('pattern', { id: `${prefix}-${name}`, width: size, height: size, patternUnits: 'userSpaceOnUse' }, defs);
-    if (kind === 'chenille') {
-      for (const [centerX, centerY, angle] of [[2, 2, 25], [6.6, 1.8, -35], [4.5, 5.5, 85], [.5, 7, 15], [8.4, 7.5, 55]]) {
-        const loop = append('g', { transform: `translate(${centerX} ${centerY}) rotate(${angle})` }, pattern);
-        append('path', { d: 'M-1 1C-3-2 2-3 1 1C0 3-1 1 0 0', fill: 'none', stroke: '#000', 'stroke-width': 1.5, opacity: .38, 'stroke-linecap': 'round' }, loop);
-        append('path', { d: 'M-1 .2C-2-1.8 1.8-2.2 1 .2', fill: 'none', stroke: '#fff', 'stroke-width': .7, opacity: .34, 'stroke-linecap': 'round' }, loop);
-      }
-    } else {
-      const path = kind === 'twill' ? 'M-4 4L4-4M0 8L8 0M4 12L12 4' : kind === 'woven' || kind === 'printed' ? `M0 .5H${size}M.5 0V${size}` : 'M-1 1L1-1M0 4L4 0M3 5L5 3';
-      append('path', { d: path, fill: 'none', stroke: '#000', 'stroke-width': kind === 'embroidered' ? .45 : .5, opacity: kind === 'printed' ? .08 : .15 }, pattern);
-      append('path', { d: path, transform: 'translate(.6 .6)', fill: 'none', stroke: '#fff', 'stroke-width': .45, opacity: kind === 'printed' ? .07 : .18 }, pattern);
-      if (kind === 'twill') append('path',{d:'M0 1H4M1 0V4',stroke:'#fff','stroke-width':.3,opacity:.2},pattern);
-      if (kind === 'embroidered') append('path', { d: 'M1 3L2 2', stroke: '#fff', 'stroke-width': .65, opacity: .22 }, pattern);
-    }
-    return `url(#${prefix}-${name})`;
-  };
-  const baseTexture = texturePattern('base-texture', settings.material);
-  const artTexture = texturePattern('art-texture', settings.application);
-  const metal = append('linearGradient', { id: `${prefix}-metal`, x1: 0, y1: 0, x2: .85, y2: 1 }, defs);
-  for (const [offset, colour, opacity] of [[0, '#fff', .7], [.2, detail.fill, 1], [.43, '#fff', .6], [.5, detail.fill, 1], [1, '#000', .5]] as const) {
-    append('stop', { offset, 'stop-color': colour, 'stop-opacity': settings.surfaceFinish === 'antique' ? opacity * .4 : opacity }, metal);
-  }
-  const metalBrush = append('pattern', { id: `${prefix}-brush`, width: 3, height: 1.3, patternUnits: 'userSpaceOnUse' }, defs);
-  append('path', { d: 'M0 .4H3', stroke: '#fff', 'stroke-width': .18, opacity: .2 }, metalBrush);
-  const addText = (parent: Element, colour: string, logo = false) => {
-    const geometry = patchTextGeometry(settings, width, height);
-    const physical = ['engraved', 'debossed', 'embossed', 'cast', 'moulded'].includes(settings.textMethod);
-    const recessed = settings.textMethod === 'engraved' || settings.textMethod === 'debossed';
-    const text = append('text', { x: geometry.x, y: geometry.y, transform: `rotate(${geometry.rotation} ${geometry.x} ${geometry.y})`,
-      'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': geometry.family, 'font-weight': 400,
-      'font-size': geometry.size, fill: logo ? '#fff' : physical ? detail.fill : colour, 'data-patch-wording': '',
-      textLength: geometry.width, lengthAdjust: 'spacingAndGlyphs' }, parent);
-    text.textContent = settings.text || '';
-    if (!logo) {
-      const textFilter = filter('wording');
-      if (physical) {
-        const strength = Math.max(.15, Math.min(2, settings.textDepth));
-        // Opposing light/dark edges read as a recess or raised lettering, without adding a printed stroke.
-        append('feDropShadow', { dx: recessed ? -.5 : .5, dy: recessed ? -strength : strength, stdDeviation: .15, 'flood-color': '#000', 'flood-opacity': .8 }, textFilter);
-        append('feDropShadow', { dx: recessed ? .4 : -.4, dy: recessed ? strength * .65 : -strength * .65, stdDeviation: .1, 'flood-color': '#fff', 'flood-opacity': .7 }, textFilter);
-        text.setAttribute('filter', `url(#${prefix}-wording)`);
-      } else if (settings.textMethod === 'embroidered' || settings.textMethod === 'woven' || settings.textMethod === 'chenille') {
-        append('feDropShadow', { dx: 0, dy: .35, stdDeviation: .2, 'flood-opacity': .35 }, textFilter);
-        text.setAttribute('filter', `url(#${prefix}-wording)`);
-      }
-      text.setAttribute('data-patch-wording-method', settings.textMethod);
-    }
-    return text;
-  };
-  // A die-cut emblem uses the source alpha, including holes and disconnected islands.
-  // No backing shape or contour approximation is added in this mode.
-  if (settings.designMode === 'logo' && (settings.artwork || settings.text?.trim())) {
-    const mask = append('mask', { id: `${prefix}-logo`, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width, height, style: 'mask-type:alpha' }, defs);
-    const attributes = { href: settings.artwork || '', x: 3, y: 3, width: width - 6, height: height - 6, preserveAspectRatio: 'xMidYMid meet' };
-    if (settings.artwork) append('image', attributes, mask);
-    else addText(mask, '#fff', true);
-    const emblem = append('g', { 'data-patch-design': 'logo', transform: `translate(${detail.flipX ? width : 0} ${detail.flipY ? height : 0}) scale(${detail.flipX ? -1 : 1} ${detail.flipY ? -1 : 1})`, filter: `url(#${prefix}-attachment)` });
-    const surface = append('g', { mask: `url(#${prefix}-logo)` }, emblem);
-    append('rect', { width, height, fill: detail.fill }, surface);
-    if (settings.artwork && (settings.preserveColours || settings.application === 'enamel')) append('image', attributes, surface);
-    if (settings.material === 'metal' && settings.surfaceFinish !== 'matte') {
-      append('rect', { width, height, fill: `url(#${prefix}-metal)`, opacity: settings.preserveColours || settings.application === 'enamel' ? .18 : settings.surfaceFinish === 'antique' ? .75 : .9 }, surface);
-      if (settings.surfaceFinish === 'brushed') append('rect', { width, height, fill: `url(#${prefix}-brush)` }, surface);
-    } else if (['leather', 'fauxLeather'].includes(settings.material)) append('rect', { width, height, fill: detail.fill, filter: `url(#${prefix}-grain)`, opacity: .2 }, surface);
-    else if (!['pvc', 'silicone'].includes(settings.material)) append('rect', { width, height, fill: baseTexture }, surface);
-    if (settings.artwork && !settings.preserveColours && settings.application !== 'enamel') {
-      const relief = filter('logo-relief');
-      append('feColorMatrix', { type: 'saturate', values: 0 }, relief);
-      const transfer = append('feComponentTransfer', {}, relief);
-      for (const channel of ['R', 'G', 'B']) append(`feFunc${channel}`, { type: 'linear', slope: .55, intercept: .45 }, transfer);
-      append('image', { ...attributes, filter: `url(#${prefix}-logo-relief)`, opacity: settings.application === 'engraved' || settings.application === 'debossed' ? .65 : .35, style: 'mix-blend-mode:multiply' }, surface);
-    }
-    append('rect', { width, height, fill: `url(#${prefix}-sheen)`, opacity: .3 }, surface);
-    if (settings.artwork && settings.text?.trim()) addText(surface, settings.textColour);
-    return new XMLSerializer().serializeToString(svg);
-  }
-  let shape: Element;
-  if (settings.shape === 'circle' || settings.shape === 'oval') {
-    const radius = Math.min(innerWidth, innerHeight) / 2;
-    shape = append('ellipse', { cx: width / 2, cy: height / 2, rx: settings.shape === 'circle' ? radius : innerWidth / 2, ry: settings.shape === 'circle' ? radius : innerHeight / 2 });
-  } else if (settings.shape === 'shield') {
-    shape = append('path', { d: `M${inset} ${inset + innerHeight * .12}Q${width / 2} ${inset - innerHeight * .12} ${width - inset} ${inset + innerHeight * .12}V${height * .55}Q${width - inset} ${height * .85} ${width / 2} ${height - inset}Q${inset} ${height * .85} ${inset} ${height * .55}Z` });
-  } else if (settings.shape === 'arch') {
-    shape = append('path', { d: `M${inset} ${height - inset}V${inset + innerHeight * .42}C${inset} ${inset - innerHeight * .14} ${width - inset} ${inset - innerHeight * .14} ${width - inset} ${inset + innerHeight * .42}V${height - inset}Z` });
-  } else if (settings.shape === 'banner') {
-    shape = append('path', { d: `M${inset} ${inset}H${width - inset}L${width - inset - innerWidth * .12} ${height / 2}L${width - inset} ${height - inset}H${inset}L${inset + innerWidth * .12} ${height / 2}Z` });
-  } else if (settings.shape === 'auto' && settings.contour?.length) {
-    shape = append('path', { d: settings.contour.map((point, index) => `${index ? 'L' : 'M'}${inset + point[0] * innerWidth} ${inset + point[1] * innerHeight}`).join(' ') + 'Z', 'stroke-linejoin': 'round' });
-  } else {
-    shape = append('rect', { x: inset, y: inset, width: innerWidth, height: innerHeight, rx: settings.shape === 'rectangle' || settings.shape === 'square' ? 0 : shorter * Math.max(0, Math.min(50, settings.cornerRadius)) / 100 });
-  }
-  shape.setAttribute('id', `${prefix}-shape`);
-  shape.parentNode?.removeChild(shape); defs.appendChild(shape);
-  const clip = append('clipPath', { id: `${prefix}-clip` }, defs);
-  append('use', { href: `#${prefix}-shape` }, clip);
-  const body = append('g', { transform: `translate(${detail.flipX ? width : 0} ${detail.flipY ? height : 0}) scale(${detail.flipX ? -1 : 1} ${detail.flipY ? -1 : 1})` });
-  append('use', { href: `#${prefix}-shape`, fill: detail.fill, stroke: detail.outline, 'stroke-width': edgeWidth, 'stroke-linejoin': 'round', filter: `url(#${prefix}-attachment)` }, body);
-  if (settings.material === 'metal') {
-    if (settings.surfaceFinish !== 'matte') append('use', { href: `#${prefix}-shape`, fill: `url(#${prefix}-metal)` }, body);
-    if (settings.surfaceFinish === 'brushed') append('use', { href: `#${prefix}-shape`, fill: `url(#${prefix}-brush)` }, body);
-  } else if (['leather', 'fauxLeather'].includes(settings.material)) append('use', { href: `#${prefix}-shape`, fill: detail.fill, filter: `url(#${prefix}-grain)`, opacity: .32 }, body);
-  else if (!['pvc', 'silicone'].includes(settings.material)) append('use', { href: `#${prefix}-shape`, fill: baseTexture }, body);
-  append('use', { href: `#${prefix}-shape`, fill: `url(#${prefix}-sheen)`, opacity: settings.material === 'pvc' || settings.material === 'leather' ? .7 : .3 }, body);
-  const artwork = append('g', { 'clip-path': `url(#${prefix}-clip)` }, body);
-  if (settings.artwork?.startsWith('data:image/png;base64,')) {
-    const scale = Math.max(.1, Math.min(1.2, settings.artworkScale / 100));
-    const padding = shorter * Math.max(0, Math.min(35, settings.padding)) / 100 + edgeWidth / 2;
-    const imageWidth = Math.max(1, innerWidth - padding * 2) * scale, imageHeight = Math.max(1, innerHeight - padding * 2) * scale;
-    const imageAttributes = { href: settings.artwork, x: (width - imageWidth) / 2, y: (height - imageHeight) / 2, width: imageWidth, height: imageHeight, preserveAspectRatio: 'xMidYMid meet' };
-    const image = append('image', { ...imageAttributes, 'data-patch-artwork': '' }, artwork);
-    const artFilter = filter('artwork');
-    const embossed = ['embossed', 'debossed', 'engraved', 'cast'].includes(settings.application);
-    const moulded = settings.application === 'moulded';
-    if (embossed) {
-      append('feColorMatrix', { in: 'SourceGraphic', type: 'matrix', values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -.2126 -.7152 -.0722 1 0', result: 'imprint' }, artFilter);
-      append('feFlood', { 'flood-color': detail.fill, result: 'leather' }, artFilter);
-      append('feComposite', { in: 'leather', in2: 'imprint', operator: 'in', result: 'surface' }, artFilter);
-    } else if (moulded) {
-      const transfer = append('feComponentTransfer', { in: 'SourceGraphic', result: 'surface' }, artFilter);
-      for (const channel of ['R', 'G', 'B']) append(`feFunc${channel}`, { type: 'discrete', tableValues: '0 .18 .36 .54 .72 .9 1' }, transfer);
-    }
-    const recessed = settings.application === 'debossed' || settings.application === 'engraved' || moulded && settings.relief === 'recessed';
-    const artDepth = settings.application === 'printed' || settings.application === 'woven' ? 0 : depth;
-    append('feDropShadow', { dx: .35 * artDepth, dy: (recessed ? -1 : 1) * artDepth, stdDeviation: .35 + artDepth * .15, 'flood-color': '#000', 'flood-opacity': artDepth ? .7 : 0 }, artFilter);
-    append('feDropShadow', { dx: -.25 * artDepth, dy: (recessed ? 1 : -1) * artDepth * .55, stdDeviation: .2, 'flood-color': '#fff', 'flood-opacity': artDepth ? .45 : 0 }, artFilter);
-    image.setAttribute('filter', `url(#${prefix}-artwork)`);
-    if (['embroidered', 'chenille', 'woven'].includes(settings.application)) {
-      const mask = append('mask', { id: `${prefix}-art-mask`, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width, height, style: 'mask-type:alpha' }, defs);
-      append('image', imageAttributes, mask);
-      append('rect', { width, height, fill: artTexture, mask: `url(#${prefix}-art-mask)`, 'data-patch-artwork-texture': settings.application }, artwork);
-    }
-  }
-  if (settings.text?.trim()) addText(artwork, settings.textColour);
-  const edge = append('g', { 'data-patch-edge': settings.edgeStyle }, body);
-  const rim = (attributes: Record<string, string | number>) => append('use', { href: `#${prefix}-shape`, fill: 'none', 'stroke-linejoin': 'round', ...attributes }, edge);
-  if (edgeWidth > 0) {
-    rim({ stroke: detail.outline, 'stroke-width': edgeWidth });
-    rim({ stroke: `url(#${prefix}-sheen)`, 'stroke-width': edgeWidth, opacity: .85 });
-    if (settings.edgeStyle === 'merrow') {
-      rim({ stroke: '#000', 'stroke-width': edgeWidth, 'stroke-dasharray': '.55 1.2', opacity: .4 });
-      rim({ stroke: '#fff', 'stroke-width': edgeWidth * .82, 'stroke-dasharray': '.35 1.4', 'stroke-dashoffset': .7, opacity: .3 });
-    } else if (settings.edgeStyle === 'raw') {
-      rim({ stroke: detail.fill, 'stroke-width': edgeWidth, 'stroke-dasharray': '.5 1.1', opacity: .85 });
-    } else if (settings.edgeStyle === 'folded') {
-      rim({ stroke: '#000', 'stroke-width': .65, opacity: .5 });
-    } else if (settings.material === 'pvc' || settings.material === 'leather') {
-      rim({ stroke: '#fff', 'stroke-width': .6, opacity: .35 });
-    }
-  }
-  if (settings.finish === 'rivets' || settings.finish === 'sewingHoles') {
-    for (const cx of [inset + 5, width - inset - 5]) append('circle', { cx, cy: height / 2, r: settings.finish === 'rivets' ? 2.5 : 1.6, fill: settings.finish === 'rivets' ? detail.fill : '#292929', stroke: '#fff', 'stroke-width': .5 }, body);
-  }
-  const sewn = settings.finish === 'stitched' || settings.finish === 'sewOn';
-  if (sewn && settings.stitchedEdge) {
-    const offset = edgeWidth / 2 + 2;
-    const transform = `translate(${offset} ${offset}) scale(${Math.max(.1, (width - offset * 2) / width)} ${Math.max(.1, (height - offset * 2) / height)})`;
-    rim({ transform, stroke: '#000', 'stroke-width': 1.5, 'stroke-dasharray': '.5 3.5', 'stroke-linecap': 'round', opacity: .6 });
-    rim({ transform, stroke: detail.stitch, 'stroke-width': .9, 'stroke-dasharray': '2.5 1.5', 'stroke-linecap': 'round' });
-    rim({ transform, stroke: '#fff', 'stroke-width': .25, 'stroke-dasharray': '2.3 1.7', opacity: .5 });
-  }
-  return new XMLSerializer().serializeToString(svg);
 }

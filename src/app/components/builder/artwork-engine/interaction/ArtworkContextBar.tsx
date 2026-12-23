@@ -25,7 +25,7 @@ import { clearRestyle, restyleDrawing } from '../../../../lib/drawingRestyle';
 import { BRUSH_PRESETS, type BrushPreset } from '../../../../lib/drawingBrush';
 import { TEXT_EFFECTS, createShapeEffect, type TextEffectId } from '../../../../lib/textEffects';
 
-const QUICK_DRAWING_EFFECTS = (['distressed', 'halftone', 'riso', 'screen-print', 'sticker', 'glow', 'long-shadow', 'foil', 'chrome', 'glitter', 'embroidery', 'gradient'] as TextEffectId[]).map(id => ({ id, label: TEXT_EFFECTS.find(effect => effect.id === id)?.label ?? id }));
+const QUICK_DRAWING_EFFECTS = (['satin-embroidery', 'worn-stitch', 'soft-puff', 'cracked-ink', 'distressed', 'halftone', 'riso', 'screen-print', 'sticker', 'glow', 'long-shadow', 'worn-foil', 'chrome', 'glitter', 'gradient'] as TextEffectId[]).map(id => ({ id, label: TEXT_EFFECTS.find(effect => effect.id === id)?.label ?? id }));
 const QUICK_RESTYLES = ['inflate', 'stipple-tube', 'puffy-paint', 'balloon', 'chrome-tube', 'neon-tube', 'halo-line', 'hairline', 'spray', 'chalk', 'marker', 'pen'].map(id => ({ id, label: BRUSH_PRESETS.find(brush => brush.id === id)?.label ?? id }));
 import { SIMILAR_LABELS, canPasteStyle, copyStyle, pasteStyle, similarChoices, similarTo, useCopiedStyle } from '../state/artworkStyle';
 import { cutLook, imageFilterControls, setCutLook, setTopLook, topLook, type ImageFilterId } from '../../../../lib/imageFilters';

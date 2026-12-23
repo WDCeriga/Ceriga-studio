@@ -7,6 +7,7 @@ import {ArtworkSurfaceContext} from './ArtworkSurfaceContext';
 import {mapShapePath} from '../../../lib/artworkPathOperations';
 import {shapePathData} from '../../../lib/shapeGeometry';
 import {ArtworkFinishPreview} from './ArtworkFinishPreview';
+import {finishMaterial} from '../../../lib/finishMaterial';
 import {artworkPixelRatio} from '../../../lib/artworkResolution';
 import {waitForDrawingReplay} from './DrawingArtwork';
 import {useContext,useMemo} from 'react';
@@ -269,7 +270,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   const quad=live??element.perspective;
   const distortReach=distort?1:projected&&quad?quad.reduce((most,point)=>Math.max(most,-point.x,-point.y,point.x-1,point.y-1),0):0;
   const distortBleed=distortReach>0?Math.min(1,distortReach)*Math.max(width,actualHeight):0;
-  const appearanceBleed=Math.max(textAppearanceBleed(element),element.textEffects?.length||element.shapeEffects?.length||element.vectorEffects||element.shadowBlur?artworkEffectPadding(element):0,warpBleed,distortBleed);
+  const appearanceBleed=Math.max(textAppearanceBleed(element),element.textEffects?.length||element.shapeEffects?.length||element.vectorEffects||element.shadowBlur||finishMaterial(element)||element.type==='image'&&element.imageFilter?artworkEffectPadding(element):0,warpBleed,distortBleed);
   // One transform at a time while editing: the warp mesh is edited flat, then the distort comes back on Done.
   const projectionTransform=projected&&!(warpEditing&&element.warp?.mode==='freeform')?map.css(width,actualHeight):undefined;
 
