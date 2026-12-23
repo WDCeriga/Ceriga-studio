@@ -1,3 +1,4 @@
+import {resolveArtworkClips} from '../../lib/artworkClipping';
 import { getArtworkScene } from './artwork-engine/state/scene';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, Download, ImagePlus, Info, X } from 'lucide-react';
@@ -118,7 +119,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
     try {
       const [{ techPackAssets }, { renderTechPack }] = await Promise.all([import('../../lib/techPack/assets'), import('../../lib/techPack/render')]);
       const { realViewPictures } = await import('../../lib/techPack/assets');
-      const assets = await techPackAssets({ state: source.state, artwork: spec.artwork.map(item => item.element), details: spec.details, packaging: source.packaging, length: settings.length, onStep: step => setPhase({ busy: true, step }) });
+      const assets = await techPackAssets({ state: source.state, artwork: spec.artwork.map(item => item.element), artworkContext: source.artwork, details: spec.details, packaging: source.packaging, length: settings.length, onStep: step => setPhase({ busy: true, step }) });
       if (designShots && (spec.details.length || spec.artwork.length)) {
         setPhase({ busy: true, step: 'Details & artwork close-ups' });
         assets.shots = await designShots([
@@ -156,8 +157,8 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
         const [{ techPackFolder }, { artworkFile }] = await Promise.all([import('../../lib/techPack/files'), import('../../lib/printFiles')]);
         const svgs = artworkSvgs && spec.artwork.length ? await artworkSvgs().catch(() => []) : [];
         download = await techPackFolder({ spec, assets, pdf: result, logo: printLogo, svgs, onStep: step => setPhase({ busy: true, step }),
-          films: async id => { const item = spec.artwork.find(row => row.id === id); return item && (await import('../../lib/printFiles')).standardFilms(item.element, item.name, item.element.width / item.widthCm, garmentColour); },
-          artworkFile: element => artworkFile(element, spec.artwork.map(item => item.element)) });
+          films: async id => { const item = spec.artwork.find(row => row.id === id); return item && (await import('../../lib/printFiles')).standardFilms(resolveArtworkClips(item.element, source.artwork), item.name, item.element.width / item.widthCm, garmentColour); },
+          artworkFile: element => artworkFile(element, source.artwork) });
       }
       const url = URL.createObjectURL(download.blob), anchor = document.createElement('a');
       anchor.href = url; anchor.download = download.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();

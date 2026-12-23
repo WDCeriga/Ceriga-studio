@@ -1,28 +1,36 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
-import {realpathSync} from 'node:fs';
+import {existsSync,realpathSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 const out=resolve('work/techpack-export');await mkdir(out,{recursive:true});
-const {chromium,webkit}=await import(pathToFileURL(process.env.CERIGA_PLAYWRIGHT_MODULE||resolve('node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs')).href);
+const {chromium,webkit}=process.env.CERIGA_PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.CERIGA_PLAYWRIGHT_MODULE).href):await import('playwright').catch(()=>import(pathToFileURL(resolve('node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs')).href));
 const server=await createServer({cacheDir:resolve('.tmp-export-cache'),plugins:[{name:'export-probe',configureServer(server){server.middlewares.use('/__export_probe',async (_req,res)=>{res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__export_probe','<!doctype html><html><head><link rel="stylesheet" href="/src/styles/index.css"></head><body></body></html>'))})}}],server:{host:'127.0.0.1',port:5206,strictPort:true,fs:{allow:[process.cwd(),realpathSync(resolve('node_modules'))]}}});await server.listen();
-const browser=process.env.CERIGA_EXPORT_BROWSER==='webkit'?await webkit.launch({headless:true}):await chromium.launch({headless:true,executablePath:process.env.CERIGA_CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
-try{const page=await browser.newPage({viewport:{width:1280,height:900}});page.on('console',m=>{if(['warning','error','log'].includes(m.type()))console.log(m.type(),m.text().slice(0,200))});await page.route('https://**/*',r=>r.abort());await page.goto('http://127.0.0.1:5206/__export_probe');console.log('READY');
+const executablePath=process.env.CERIGA_CHROME_PATH||(existsSync('C:/Program Files/Google/Chrome/Application/chrome.exe')?'C:/Program Files/Google/Chrome/Application/chrome.exe':undefined);
+const browser=process.env.CERIGA_EXPORT_BROWSER==='webkit'?await webkit.launch({headless:true}):await chromium.launch({headless:true,executablePath});
+try{const page=await browser.newPage({viewport:{width:1280,height:900}});page.on('console',m=>{if(['warning','error','log'].includes(m.type()))console.log(m.type(),m.text().slice(0,200))});await page.route('https://**/*',r=>r.abort());page.setDefaultTimeout(90000);await page.goto('http://127.0.0.1:5206/__export_probe',{waitUntil:'domcontentloaded',timeout:120000});await page.waitForFunction(()=>Boolean(document.querySelector('link[rel=stylesheet]')?.sheet),null,{timeout:120000});console.log('READY');
 await page.exposeFunction('saveExportArtifact',async(name,data)=>{assert.match(name,/^[a-z0-9_.-]+$/i);await writeFile(resolve(out,name),Buffer.from(data.split(',')[1],'base64'));});
 const results=await page.evaluate(async({stage})=>{
 const {artworkFile,techPackAssets}=await import('/src/app/lib/techPack/assets.tsx');
+const {pictureEdited}=await import('/src/app/lib/techPack/files.ts');
 const {buildTechPackSpec}=await import('/src/app/lib/techPack/spec.ts');const {renderTechPack}=await import('/src/app/lib/techPack/render.ts');const {techPackFolder}=await import('/src/app/lib/techPack/files.ts');
 const check=(condition,message)=>{if(!condition)throw Error(message)};const reports=[];
 const png=()=>{const c=document.createElement('canvas');c.width=240;c.height=160;const g=c.getContext('2d');g.fillStyle='#1455d0';g.beginPath();g.ellipse(145,80,70,44,0,0,Math.PI*2);g.fill();g.beginPath();g.moveTo(90,80);g.lineTo(15,28);g.lineTo(15,132);g.closePath();g.fill();return c.toDataURL()};
 const fish={id:'pink-fish',type:'image',content:png(),color:'#ff69b4',x:400,y:310,width:240,height:160,rotation:0,side:'front',layerName:'Pink fish',printMethod:'Screen Print'};
+for(const edit of [{opacity:35},{artworkFade:{type:'linear',angle:90,start:0,end:100,startOpacity:100,endOpacity:0}},{shapeEffects:[{type:'faded',enabled:true,intensity:60}]}])check(pictureEdited({...fish,color:undefined,...edit}),'Edited picture was treated as its original upload');
 const asData=blob=>new Promise(resolve=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.readAsDataURL(blob)});
 const stats=async(src)=>{const image=new Image();image.src=src;await image.decode();const c=document.createElement('canvas');const k=Math.min(1,600/Math.max(image.width,image.height));c.width=Math.round(image.width*k);c.height=Math.round(image.height*k);const g=c.getContext('2d');g.drawImage(image,0,0,c.width,c.height);const data=g.getImageData(0,0,c.width,c.height).data;let pink=0,blue=0,green=0,opaque=0,partial=0,grey=0;for(let i=0;i<data.length;i+=4){if(data[i+3]<8)continue;opaque++;if(data[i+3]<220)partial++;if(data[i]>190&&data[i+1]<180&&data[i+2]>110)pink++;if(data[i+2]>140&&data[i]<100)blue++;if(data[i+1]>100&&data[i+1]>data[i]*1.4&&data[i+1]>data[i+2]*1.3)green++;if(Math.abs(data[i]-data[i+1])<8&&Math.abs(data[i+1]-data[i+2])<8)grey++;}return{pink,blue,green,opaque,partial,grey,width:image.width,height:image.height}};
 const shape={id:'green-shape',type:'shape',content:'rect',x:120,y:80,width:200,height:120,rotation:0,color:'#00aa44',shapeFillColor:'#00aa44',shapeFilled:true,borderWidth:0,shapeGeometry:'bounds'};
+const {DEFAULT_BRUSH_SETTINGS}=await import('/src/app/lib/drawingBrush.ts');
 const fixtures=[
  ['pink-png',fish,s=>s.pink>s.opaque*.9],
  ['original-png',{...fish,color:undefined},s=>s.blue>s.opaque*.9],
  ['pink-svg',{...fish,content:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><ellipse cx="120" cy="80" rx="100" ry="60" fill="blue"/></svg>')},s=>s.pink>s.opaque*.9],
+ ['stacked-grayscale',{...fish,color:undefined,imageFilter:{id:'none',layers:[{id:'grayscale',intensity:100}]}},s=>s.grey>s.opaque*.9],
+ ['brush-drawing',{...fish,type:'drawing',drawing:{width:240,height:160,strokes:[{points:[{x:30,y:100,p:.8,tilt:0},{x:120,y:40,p:.8,tilt:0},{x:210,y:100,p:.8,tilt:0}],settings:{...DEFAULT_BRUSH_SETTINGS,brushPreset:'pen',brushSize:20,color:'#1455d0',grain:0,pressure:false,pencil:{pencilOnly:false,tiltShading:false,doubleTapTogglesEraser:false}},seed:19,opacity:1}]}},s=>s.pink>s.opaque*.9],
+ ['local-ink-wear',{...fish,inkWear:[{id:'worn-patch',mode:'fade',radius:.22,strength:80,softness:45,seed:7,points:[{x:.6,y:.5}]}]},s=>s.pink>s.opaque*.9&&s.partial>s.opaque*.1],
+ ['pattern',{...fish,type:'pattern',content:'plaid',color:undefined,patternColors:['#ff69b4','#00aa44','#ffffff','#171717'],patternSize:25},s=>s.pink>100&&s.opaque>1000],
  ['grayscale',{...fish,color:undefined,imageFilter:{id:'grayscale',intensity:100}},s=>s.grey>s.opaque*.9],
  ['tinted-filter',{...fish,imageFilter:{id:'grayscale',intensity:100}},s=>s.pink>s.opaque*.9],
  ['opacity',{...fish,opacity:35},s=>s.partial>s.opaque*.95],
@@ -34,9 +42,10 @@ const fixtures=[
  ['embroidery',{...fish,artworkFinish:{type:'Embroidery',style:'Satin',strength:75}},s=>s.pink>s.opaque*.25],
 ];
 for(const[name,element,accept]of fixtures.filter(()=>stage==='all'||stage==='artwork')){const before=JSON.stringify(element),picture=await artworkFile(element);check(picture,'Missing '+name);const found=await stats(picture.src);check(found.opaque>100,'Blank '+name);check(accept(found),name+' pixels differ: '+JSON.stringify(found));check(JSON.stringify(element)===before,'Export mutated '+name);await window.saveExportArtifact(name+'.png',picture.src);reports.push({name,...found});console.log('PASS artwork',name,JSON.stringify(found))}
-const clip={...shape,id:'clip',x:400,y:310,width:100,height:100,content:'ellipse'};const clipped=await artworkFile({...fish,clipToArtworkId:'clip'},[fish,clip]);const clippedStats=await stats(clipped.src);await window.saveExportArtifact('clipped-fish.png',clipped.src);console.log('CLIP',JSON.stringify(clippedStats));check(clippedStats.pink>100&&clippedStats.width/clippedStats.height>.75&&clippedStats.width/clippedStats.height<1.25,'Linked clipping mask was lost: '+JSON.stringify(clippedStats));await window.saveExportArtifact('clipped-fish.png',clipped.src);reports.push({name:'linked clipping mask',...clippedStats});
+const clip={...shape,hidden:true,id:'clip',x:400,y:310,width:100,height:100,content:'ellipse'};const clipped=await artworkFile({...fish,clipToArtworkId:'clip'},[fish,clip]);const clippedStats=await stats(clipped.src);await window.saveExportArtifact('clipped-fish.png',clipped.src);console.log('CLIP',JSON.stringify(clippedStats));check(clippedStats.pink>100&&clippedStats.width/clippedStats.height>.75&&clippedStats.width/clippedStats.height<1.25,'Linked clipping mask was lost: '+JSON.stringify(clippedStats));await window.saveExportArtifact('clipped-fish.png',clipped.src);reports.push({name:'linked clipping mask',...clippedStats});
 if(stage==='clip')return reports;
 const {productionArtworkFiles}=await import('/src/app/lib/downloadProductionArtwork.tsx');const vectors=await productionArtworkFiles([fish],'Pink fish',10);check(vectors.length===1,'Missing production SVG');const vectorUrl='data:image/svg+xml,'+encodeURIComponent(vectors[0].svg);check((await stats(vectorUrl)).pink>100,'Pink tint missing from production SVG');reports.push({name:'production SVG pink fish',passed:true});
+if(stage==='artwork'){const {artworkPreview}=await import('/scripts/support/techpackSurfaceFixture.tsx');const normal=await artworkPreview(fish);for(const type of ['Embroidery','Puff','Foil']){const picture=await artworkPreview({...fish,artworkFinish:{type,style:type==='Embroidery'?'Satin':undefined,strength:80}}),found=await stats(picture);check(found.opaque>100&&found.pink>100,type+' PDF preview was blank');check(picture!==normal,type+' texture was lost in its PDF preview');await window.saveExportArtifact('preview-'+type.toLowerCase()+'.png',picture);reports.push({name:type+' PDF preview',...found});console.log('PASS preview',type,JSON.stringify(found));}}
 const {artworkShot}=await import('/scripts/support/techpackSurfaceFixture.tsx');const shot=await artworkShot(fish);check(shot,'Missing artwork close-up');const shotStats=await stats(shot.src);await window.saveExportArtifact('close-up.png',shot.src);console.log('CLOSEUP',JSON.stringify(shotStats));check(shotStats.pink>200&&shotStats.blue===0,'Close-up lost its pink tint: '+JSON.stringify(shotStats));reports.push({name:'canvas close-up pink fish',...shotStats});
 const {createGarmentLabel}=await import('/src/app/data/garmentLabels.ts');const {createPackagingDesign}=await import('/src/app/data/packaging.ts');
 const label={...createGarmentLabel('neck'),font:'Arial',brand:'PINK FISH',foreground:'#171717',background:'#ffffff'};
@@ -56,5 +65,5 @@ if(type==='tshirt'&&length==='full'){const folder=await techPackFolder({spec,ass
 }
 }
 return reports;},{stage:process.env.CERIGA_EXPORT_STAGE||'all'});
-await writeFile(resolve(out,'results.json'),JSON.stringify(results,null,2));console.log('PASS export matrix',results.length);
+const receipt='results-'+(process.env.CERIGA_EXPORT_BROWSER||'chromium')+'-'+(process.env.CERIGA_EXPORT_STAGE||'all')+'.json';await writeFile(resolve(out,receipt),JSON.stringify(results,null,2));await writeFile(resolve(out,'results.json'),JSON.stringify(results,null,2));console.log('PASS export matrix',results.length);
 }finally{await browser.close();await server.close()}

@@ -278,7 +278,7 @@ export { artworkFile } from '../printFiles';
 
 /** Collect only the pictures the chosen length prints. `onStep` reports progress for the export window. */
 export async function techPackAssets(input: {
-  state: BuilderState; artwork: DesignElement[]; details?: DetailSpec[]; packaging?: PackagingDesign; length: TechPackLength;
+  state: BuilderState; artwork: DesignElement[]; artworkContext?: DesignElement[]; details?: DetailSpec[]; packaging?: PackagingDesign; length: TechPackLength;
   onStep?: (text: string) => void;
 }): Promise<TechPackAssets> {
   const { state, length } = input;
@@ -298,7 +298,7 @@ export async function techPackAssets(input: {
     input.onStep?.('Artwork');
     // One at a time: photos with effects are drawn at full size and would fill an iPad's memory together.
     for (const element of input.artwork) {
-      const picture = await capture(<ArtworkPicture element={element} size={640} ratio={3} elements={input.artwork} />, 640, host => Boolean(host.querySelector('[data-group-child]')), 3);
+      const picture = await capture(<ArtworkPicture element={element} size={640} ratio={3} elements={input.artworkContext ?? input.artwork} />, 640, host => Boolean(host.querySelector('[data-group-child]')), 3);
       if (!picture) throw new Error(`Could not export ${element.layerName ?? 'artwork'}. Reopen it and retry.`);
       assets.artwork[element.id] = picture;
     }

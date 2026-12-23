@@ -622,9 +622,9 @@ export const MAX_LOOKS = 10;
 
 /** The looks on a picture in the order they are applied. The first keeps its place in saved projects. */
 export function lookStack(settings?: ImageFilterSettings): ImageLook[] {
-  if (!settings || settings.id === 'none') return [];
+  if (!settings) return [];
   const { layers, ...first } = settings;
-  return [first, ...(Array.isArray(layers) ? layers.filter(look => look && look.id !== 'none') : [])];
+  return [...(first.id === 'none' ? [] : [first]), ...(Array.isArray(layers) ? layers.filter(look => look && look.id !== 'none') : [])];
 }
 export function lookSettings(looks: ImageLook[]): ImageFilterSettings | undefined {
   const [first, ...layers] = looks.filter(look => look.id !== 'none');

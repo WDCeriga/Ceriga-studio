@@ -22,7 +22,8 @@
     "typecheck:baseline": "node scripts/typecheck.mjs --update",
     "test": "node scripts/test.mjs",
     "check:translations": "node scripts/check-translations.mjs",
-    "test:ai-price:browser": "node scripts/verify-ai-price-review-browser.mjs"
+    "test:ai-price:browser": "node scripts/verify-ai-price-review-browser.mjs",
+    "test:exports:browser": "node scripts/verify-techpack-export-browser.mjs"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",
