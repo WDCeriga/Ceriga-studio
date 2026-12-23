@@ -172,7 +172,7 @@ export interface GarmentDetail {
   zipTeeth?: ZipTeeth;
   /** A strap or tab the slider hangs from. It is part of the pull, drawn from the end of the zip outwards. */
   zipTab?: { part: string; color: string; shape: string; ink: string; grain: string; length: number; half: number;
-    /** The drawn ring and tag, in the pull's metal. They take the place of the Builder's own pull. */ metal?: string; from?: number };
+    /** The drawn ring and tag, in the pull's metal. They take the place of the Builder's own pull. */ metal?: string; from?: number; /** How much of each side is tape beside the teeth. */ strip?: number };
   hidden?: boolean;
   arrangementId?: string;
   selected: boolean;
@@ -607,11 +607,14 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
       const all = [...(run.top ? [-run.top] : []), ...stationsFor(side), ...(run.bottom ? [last] : [])], stations = concealed ? all.filter(y => y <= tip || y >= bottomTip && bottomTip < height) : all;
       if (stations.length < 2) continue;
       const edge = (y: number) => center + side * halfGap(y, side);
-      const outside = (y: number) => edge(y) + side * width * ZIP_TAPE;
+      // A drawn zip keeps its thickness where its sides slant.
+      const slant = (y: number) => large ? Math.min(1.8, Math.hypot(1, (edge(Math.min(height, y + 2)) - edge(y - 2)) / 4)) : 1;
+      const outside = (y: number) => edge(y) + side * width * ZIP_TAPE * slant(y);
       const innerPath = stations.map(y => `${edge(y)} ${y === last ? tapeBottom(halfGap(y, side)) : y}`).join('L');
       const outerPath = [...stations].reverse().map(y => `${outside(y)} ${y === last ? tapeBottom(outside(y) - center) : y}`).join('L');
-      append('path', { 'data-opening-tape': side, d: `M${innerPath}L${outerPath}Z`, fill,
-        stroke: integratedPlacket || large ? 'none' : outline, 'stroke-width': 1 }, track);
+      const strip = large ? detail.zipTab?.strip : undefined;
+      append('path', { 'data-opening-tape': side, d: strip ? `M${stations.map(y => `${outside(y) - side * width * ZIP_TAPE * strip * slant(y)} ${y}`).join('L')}L${outerPath}Z` : `M${innerPath}L${outerPath}Z`, fill,
+        stroke: integratedPlacket || large && !strip ? 'none' : outline, 'stroke-width': 1 }, track);
       if (integratedPlacket) {
         append('path', { 'data-placket-seam': side, d: `M${outerPath}`, fill: 'none', stroke: outline, 'stroke-width': 1, 'stroke-linecap': 'round' }, track);
       }
@@ -627,10 +630,11 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
       if (large) {
         // Teeth as big as the drawn ones, square to the edge they are set on.
         const size = width * ZIP_TAPE, [gap, long, thick] = toothType === 'moulded' ? [.8, .9, .5] : toothType === 'coil' ? [.34, .75, .13] : [.52, .92, .3];
+        const bite = strip ? 1 - strip : long;
         for (let y = Math.min(...stations) + size * gap * (side > 0 ? .75 : .25); y < last - 1;) {
           const slope = (edge(Math.min(height, y + 2)) - edge(y - 2)) / 4, turn = Math.hypot(1, slope), back = y > tip && y < bottomTip ? size * .3 : 0;
           const x = edge(y) - side * back;
-          const across = [side * size * long / turn, -side * slope * size * long / turn], down = [slope * size * thick / turn, size * thick / turn];
+          const reach = size * bite + back, across = [side * reach / turn, -side * slope * reach / turn], down = [slope * size * thick / turn, size * thick / turn];
           segments.push(`M${(x - down[0] / 2).toFixed(2)} ${(y - down[1] / 2).toFixed(2)}l${across[0].toFixed(2)} ${across[1].toFixed(2)}l${down[0].toFixed(2)} ${down[1].toFixed(2)}l${(-across[0]).toFixed(2)} ${(-across[1]).toFixed(2)}Z`);
           y += size * gap / turn;
         }
