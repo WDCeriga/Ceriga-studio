@@ -214,6 +214,10 @@ function virtualCustomAsset(
 }
 
 export interface ResolvedGarmentLayer {
+  /** Uploaded garments: this fabric with the garment's zips shut (or, inside, fully open). It never changes while a zip slides. */
+  closedSvg?: string;
+  /** Fabric seen only through an opening. */
+  openingInside?: boolean;
   necklinePaintMask?:string;
   /** `<mask>` markup applied to constructionSvg after painting. */
   constructionMask?:string;

@@ -2,6 +2,7 @@ import {isWearCutoutMutation} from './GarmentWearAppearance';
 import {artworkPixelRatio} from '../../../lib/artworkResolution';
 import {createContext,useEffect,useState,useRef} from 'react';
 import type {GarmentDrawingMask} from './useGarmentDrawingMask';
+import {OPENING_PARTS,isOpeningSliding,openingAtRest} from './openingWindow';
 export const GarmentPrintTextureContext=createContext<GarmentDrawingMask|null>(null);
 export const GarmentPatternReliefContext=createContext<GarmentDrawingMask|null>(null);
 export function useGarmentPrintTexture(zone: HTMLDivElement | null, side: 'front' | 'back', artboard = false,qualityScale=1,mode:'artwork'|'pattern'='artwork',enabled=true) {
@@ -32,7 +33,7 @@ export function useGarmentPrintTexture(zone: HTMLDivElement | null, side: 'front
       root.setAttribute('height', String(canvas.height));
       root.setAttribute('viewBox', `0 0 ${canvas.width} ${canvas.height}`);
       for (const svg of preview.querySelectorAll<SVGSVGElement>('svg')) {
-        if(svg.closest('[data-artwork-camera-layer],[data-wear-backing]'))continue;
+        if(svg.closest('[data-artwork-camera-layer],[data-wear-backing],'+OPENING_PARTS))continue;
         if (svg.parentElement?.closest('svg') || getComputedStyle(svg).visibility === 'hidden') continue;
         if(mode==='artwork'&&!svg.querySelector('[data-fabric-base]'))continue;
         if(mode==='pattern'&&!svg.closest('[data-layer-id]')&&!svg.hasAttribute('data-technical-linework'))continue;
@@ -84,18 +85,20 @@ export function useGarmentPrintTexture(zone: HTMLDivElement | null, side: 'front
         const image = new Image();
         image.src = url;
         await image.decode();
+        await openingAtRest(preview);
+        if (generation !== current) return;
         const context = canvas.getContext('2d');
         if (!context) return;
         context.drawImage(image, 0, 0);
         if (generation === current) setMask({ canvas, url: canvas.toDataURL('image/png'), width: zone.clientWidth, height: zone.clientHeight, axis });
       } catch (error) {
         console.warn('Could not prepare fabric relief for artwork.',error);
-        if (generation === current) setMask(null);
       } finally { URL.revokeObjectURL(url); }
     };
     // Wait for the UI to paint and for a burst of changes to settle before the costly raster.
     let settle = 0;
     const schedule = () => {
+      if(isOpeningSliding(preview))return;
       generation++;
       cancelAnimationFrame(frame);
       window.clearTimeout(settle);
@@ -104,7 +107,7 @@ export function useGarmentPrintTexture(zone: HTMLDivElement | null, side: 'front
     const observer = new MutationObserver(records=>{
       // Artwork being added, removed or edited never changes the garment's shape, so it does not trigger a re-render.
       records=records.filter(record=>record.target===zone?record.type==='attributes':!(record.target instanceof Element)||!record.target.closest('[data-artwork-camera-layer],[data-print-id],[data-editor-chrome]'));
-      records=records.filter(record=>!isWearCutoutMutation(record));
+      records=records.filter(record=>!isWearCutoutMutation(record)&&(record.attributeName==='data-opening-sliding'||!(record.target instanceof Element&&record.target.closest(OPENING_PARTS))));
       if(!records.length)return;
       // Geometry stays in garment coordinates during zoom. Refresh its raster once
       // the camera settles instead of encoding a new full-size mask every frame.

@@ -181,6 +181,8 @@ import { StudioGraphic } from './printsStudio/StudioGraphic';
 import { DesignAssetSurface } from './printsStudio/DesignAssetSurface';
 import { artworkAtPoint } from '../../lib/artworkHitTesting';
 import { drawingMaskCss, useGarmentDrawingMask } from './printsStudio/useGarmentDrawingMask';
+import { garmentMaskStyle } from './printsStudio/steadyMask';
+import { OpeningContext, useArtworkFaces, useOpeningStore } from './printsStudio/openingWindow';
 import { targetContains, useGarmentPatternTargets } from './printsStudio/useGarmentPatternTargets';
 import type { Quad } from '../../lib/designGeometry';
 import { parsePaint, paintCss, paintDataUrl, solidPaint } from '../../lib/studioPaint';
@@ -426,6 +428,8 @@ export interface DesignElement extends ImageAdjustmentValues {
   shapeSlant?: number;
   /** Cut the art off at the garment edge instead of wrapping it round to the other side. */
   wrapOff?: boolean;
+  /** Which side of the garment it is on. Art inside only shows through an open zip. Chosen from where it is placed. */
+  garmentFace?: 'inside' | 'outside';
   /** Image only — rounds the rendered artwork corners (px). */
   cornerRadius?: number;
   /** Image only — crop insets as a percentage (0–100) of the raw artwork. */
@@ -2848,7 +2852,10 @@ export function PrintsDesignPreview({
   const bindZone=useCallback((node:HTMLDivElement|null)=>{zoneRef.current=node;setZoneEl(node);},[]);
   const [focusArtwork,setFocusArtwork]=useState<{x:number;y:number;width:number;height:number}|null>(null);
   const garmentCamera=undefined;
-  const drawingMask = useGarmentDrawingMask(zoneEl, garmentSide, assetMode||Boolean(focusArtwork),sceneScale);
+  const garmentArtworkContext=useArtwork(),garmentKey=assetMode||surfaceContext?undefined:garmentArtworkContext?.layoutKey;
+  const openingStore=useOpeningStore(zoneEl,!assetMode&&!surfaceContext&&!focusArtwork);
+  useArtworkFaces(openingStore,elements,garmentSide,garmentArtworkContext?.onArtworkFaces);
+  const drawingMask = useGarmentDrawingMask(zoneEl, garmentSide, assetMode||Boolean(focusArtwork),sceneScale,0,garmentKey);
   // Asset Studio guides drive Pen, Pencil and Shape. They take over from the simple Mirror while active.
   const studioGuides = useGuides(), guideProject = assetMode && !surfaceContext ? assetWorkspace?.project : undefined;
   const guideSymmetry = guideProject && studioGuides.symmetry.mode !== 'off' ? studioGuides.symmetry : undefined;
@@ -2892,9 +2899,8 @@ export function PrintsDesignPreview({
   const patternedTrimIds=assetMode?'':elements.filter(element=>!element.hidden&&element.patternTarget?.startsWith('trim:')).map(element=>element.patternTarget!.slice(5)).sort().join('|');
   useEffect(()=>{publishPatternedTrims(patternedTrimSource,patternedTrimIds?patternedTrimIds.split('|'):null);},[patternedTrimSource,patternedTrimIds]);
   useEffect(()=>()=>publishPatternedTrims(patternedTrimSource,null),[patternedTrimSource]);
-  const patternTargets = useGarmentPatternTargets(zoneEl, garmentSide,sceneScale,assetMode||Boolean(focusArtwork)||!needsPartMasks);
+  const patternTargets = useGarmentPatternTargets(zoneEl, garmentSide,sceneScale,assetMode||Boolean(focusArtwork)||!needsPartMasks,garmentKey,editable||elements.some(element=>element.patternTarget?.startsWith('trim:')),elements.some(element=>element.patternTarget?.startsWith('trim:')));
   const artworkPartSections=useMemo(()=>maskPartCrossSections(patternTargets),[patternTargets]);
-  const garmentArtworkContext=useArtwork();
   const [maskLayoutKey,setMaskLayoutKey]=useState<string>();
   useEffect(()=>{
     if(assetMode||focusArtwork||!patternTargets.length||!garmentArtworkContext?.layoutKey)return;
@@ -2907,7 +2913,7 @@ export function PrintsDesignPreview({
   useEffect(()=>{const body=patternTargets.find(target=>target.id==='body'||target.id==='base');const calibrated=elements.find(e=>e.tracingReference&&e.referenceUnitsPerCm)?.referenceUnitsPerCm;if(assetMode){studio.setUnitsPerCm(calibrated??10);studio.setPrintArea({x:0,y:0,width:zoneEl?.clientWidth??800,height:zoneEl?.clientHeight??700});}else if(body&&referenceWidthCm>0){studio.setUnitsPerCm(calibrated??body.bounds.width/referenceWidthCm);studio.setPrintArea({x:body.bounds.x-body.bounds.width/2,y:body.bounds.y-body.bounds.height/2,width:body.bounds.width,height:body.bounds.height});}},[patternTargets,referenceWidthCm,assetMode,elements.find(e=>e.tracingReference&&e.referenceUnitsPerCm)?.referenceUnitsPerCm,studio.setUnitsPerCm]);
   const patternPadding=garmentPatternViewport(zoneEl?.clientWidth??800,zoneEl?.clientHeight??700).padding;
   const needsPatternMask=!readOnlyPicture||elements.some(function hasPatternFill(element):boolean{return Boolean(element.type==='pattern'||element.patternKeepNeckPlain||element.children?.some(hasPatternFill));});
-  const patternDrawingMask=useGarmentDrawingMask(zoneEl,garmentSide,assetMode||Boolean(focusArtwork)||!needsPatternMask,sceneScale,patternPadding);
+  const patternDrawingMask=useGarmentDrawingMask(zoneEl,garmentSide,assetMode||Boolean(focusArtwork)||!needsPatternMask,sceneScale,patternPadding,garmentKey);
   const preservePatternCollar=elements.some(element=>element.patternKeepNeckPlain&&!element.patternTarget);
   const wholeGarmentPattern=elements.some(element=>element.type==='pattern'&&!element.patternTarget);
   // Whole-garment patterns are fabric on the outside: they never run onto the hood lining or the inside back neck.
@@ -2917,7 +2923,8 @@ export function PrintsDesignPreview({
     const cut=patternTargets.filter(t=>ids.includes(t.id));if(!cut.length)return patternDrawingMask;
     const canvas=document.createElement('canvas');canvas.width=patternDrawingMask.canvas.width;canvas.height=patternDrawingMask.canvas.height;
     const context=canvas.getContext('2d')!;context.drawImage(patternDrawingMask.canvas,0,0);context.globalCompositeOperation='destination-out';
-    for(const target of cut)context.drawImage(target.canvas,0,0,canvas.width,canvas.height);
+    const kx=canvas.width/patternDrawingMask.width,ky=canvas.height/patternDrawingMask.height;
+    for(const target of cut)context.drawImage(target.canvas,((target.offsetX??0)-(patternDrawingMask.offsetX??0))*kx,((target.offsetY??0)-(patternDrawingMask.offsetY??0))*ky,target.width*kx,target.height*ky);
     return {...patternDrawingMask,canvas,vectorUrl:undefined,url:canvas.toDataURL('image/png')};
   };
   const PATTERN_LINING=['hoodLining','hoodInterior','innerBackNeck'];
@@ -3367,7 +3374,7 @@ export function PrintsDesignPreview({
       onChangeRef.current?.([...rows.slice(0,at),...letters,...rows.slice(at+1)],letters[0].id);setSelectedId(letters[0].id);studio.setSelectionIds(letters.map(l=>l.id));
     }).catch(()=>undefined);
   },[studio.adjustLettersId]);
-  const previewGarmentMask=(element:DesignElement)=>{const mask=(element.garmentClipPart??element.patternTarget)?patternTargets.find(part=>part.id===(element.garmentClipPart??element.patternTarget)):assetMode||focusArtwork?undefined:element.patternKeepNeckPlain?collarSafePatternMask:element.type==='pattern'?outsidePatternMask:drawingMask;return mask?drawingMaskCss(mask,element.width,element.height,element.x,element.y,element.rotation):undefined;};
+  const previewGarmentMask=(element:DesignElement,sx=1,sy=1)=>{const mask=(element.garmentClipPart??element.patternTarget)?patternTargets.find(part=>part.id===(element.garmentClipPart??element.patternTarget)):assetMode||focusArtwork?undefined:element.patternKeepNeckPlain?collarSafePatternMask:element.type==='pattern'?outsidePatternMask:drawingMask;return mask?garmentMaskStyle(mask,element.width,element.height,element.x,element.y,element.rotation,0,sx,sy):undefined;};
 
   useEffect(() => {
     if (!manip || !editable) return;
@@ -3841,7 +3848,7 @@ export function PrintsDesignPreview({
         )}
       >
 
-        <GarmentWearHostContext.Provider value={zoneEl}><GarmentPrintTextureContext.Provider value={focusArtwork?null:printTexture}><GarmentPatternReliefContext.Provider value={focusArtwork?null:patternRelief}><div data-design-canvas data-print-fabric-ready={Boolean(printTexture)} className="relative h-full w-full" style={validCanvasSize ? {
+        <OpeningContext.Provider value={openingStore}><GarmentWearHostContext.Provider value={zoneEl}><GarmentPrintTextureContext.Provider value={focusArtwork?null:printTexture}><GarmentPatternReliefContext.Provider value={focusArtwork?null:patternRelief}><div data-design-canvas data-print-fabric-ready={Boolean(printTexture)} className="relative h-full w-full" style={validCanvasSize ? {
           position: 'absolute', width: validCanvasSize.width, height: validCanvasSize.height,
           ['--cx-ui-inv' as string]: uiInv, left: '50%', top: '50%', transform: `translate(calc(-50% + ${canvasPan?.x ?? 0}px), calc(-50% + ${canvasPan?.y ?? 0}px)) scale(${liveCanvasS})${focusArtwork?` translate(${validCanvasSize.width/2-focusArtwork.x}px,${validCanvasSize.height/2-focusArtwork.y}px)`:``}`, transformOrigin: 'center',
         } : undefined}>
@@ -3952,7 +3959,7 @@ export function PrintsDesignPreview({
               }
               e.stopPropagation();
               if (e.button === 0) zone.focus({ preventScroll: true });
-              if((e.shiftKey||studio.selectionAdditive)&&canGroupLayer(element)){
+              if((e.shiftKey||e.ctrlKey||e.metaKey||studio.selectionAdditive)&&canGroupLayer(element)){
                 e.preventDefault();const base=studio.selectionIds.length?studio.selectionIds:selectedId&&elements.some(el=>el.id===selectedId&&canGroupLayer(el))?[selectedId]:[];
                 const ids=toggleLayerSelection(base,element.id);studio.setSelectionIds(ids);setSelectedId(ids.includes(element.id)?element.id:ids[0]??null);return;
               }
@@ -4122,7 +4129,7 @@ export function PrintsDesignPreview({
                 const angle=artwork.rotation*Math.PI/180,preview={...initialPatternSettings(dragPattern.id,studio.color),...dragPattern.settings,id:'pattern-drop-preview',type:'pattern' as const,content:dragPattern.id,x:artwork.x,y:artwork.y,width:Math.max(1,Math.abs(Math.cos(angle))*artwork.width+Math.abs(Math.sin(angle))*artwork.height),height:Math.max(1,Math.abs(Math.sin(angle))*artwork.width+Math.abs(Math.cos(angle))*artwork.height),rotation:0,clipToArtworkId:artwork.id};
                 return <div style={{position:'absolute',left:preview.x-preview.width/2,top:preview.y-preview.height/2,width:preview.width,height:preview.height,...artworkClipStyle(preview,elements)}}><PatternGraphic element={preview}/></div>;
               })()}
-              {part && dragPattern ? <div className="absolute inset-0" style={{maskImage:`url("${part.url}")`,maskSize:'100% 100%',maskRepeat:'no-repeat'}}><div style={{position:'absolute',left:part.bounds.x,top:part.bounds.y,width:part.bounds.width,height:part.bounds.height,transform:'translate(-50%,-50%)',opacity:(dragPattern.settings?.opacity??100)/100}}><PatternGraphic fabricPreview element={{id:'drag-preview',type:'pattern',content:dragPattern.id,...part.bounds,rotation:0,patternCount:defaultPatternCount(dragPattern.id),...initialPatternSettings(dragPattern.id,studio.color),...dragPattern.settings,patternReferenceSize:garmentPatternReference(zoneEl?.clientWidth??800,zoneEl?.clientHeight??700)} as DesignElement}/></div></div> : null}
+              {part && dragPattern ? <div className="absolute inset-0" style={{maskImage:`url("${part.url}")`,maskSize:`${part.width}px ${part.height}px`,maskPosition:`${part.offsetX??0}px ${part.offsetY??0}px`,maskRepeat:'no-repeat'}}><div style={{position:'absolute',left:part.bounds.x,top:part.bounds.y,width:part.bounds.width,height:part.bounds.height,transform:'translate(-50%,-50%)',opacity:(dragPattern.settings?.opacity??100)/100}}><PatternGraphic fabricPreview element={{id:'drag-preview',type:'pattern',content:dragPattern.id,...part.bounds,rotation:0,patternCount:defaultPatternCount(dragPattern.id),...initialPatternSettings(dragPattern.id,studio.color),...dragPattern.settings,patternReferenceSize:garmentPatternReference(zoneEl?.clientWidth??800,zoneEl?.clientHeight??700)} as DesignElement}/></div></div> : null}
               {area ? <svg className="absolute overflow-visible" viewBox={`0 0 ${area.width} ${area.height}`} style={{ left: area.x, top: area.y, width: area.width, height: area.height, transform: `translate(-50%, -50%) rotate(${area.rotation}deg)`, maskImage: drawingMask ? drawingMaskCss(drawingMask, area.width, area.height, area.x, area.y, area.rotation) : undefined }}>
                 <defs><clipPath id="pattern-hover-area"><path d={customAreaTransformedPath(area)}/></clipPath></defs>{dragPattern&&<g clipPath="url(#pattern-hover-area)"><PatternGraphic fabricPreview element={{...area,type:'pattern',content:dragPattern.id,rotation:0,...initialPatternSettings(dragPattern.id,studio.color),...dragPattern.settings,patternReferenceSize:garmentPatternReference(zoneEl?.clientWidth??800,zoneEl?.clientHeight??700)} as DesignElement}/></g>}<path d={customAreaTransformedPath(area)} fill="none" stroke="#737373" strokeWidth="1"/>
               </svg> : null}
@@ -4339,6 +4346,7 @@ export function PrintsDesignPreview({
                   cropping={editable && cropEditingId === element.id || Boolean(choosingArea)}
                   cropOverlay={choosingArea ? <AreaSelectOverlay scale={1 / uiInv} element={visualElement} area={choosingArea.area} onChange={area => studio.setAreaEditing(value => value && { ...value, area })} /> : <InteractiveCropOverlay element={cropDraft} onChange={setCropDraft} width={visualElement.width} height={visualElement.height} ratio={cropRatio} shape={cropShapeDraft} />}
                   garmentMask={clipPart ?? (assetMode || focusArtwork ? undefined : element.patternKeepNeckPlain ? collarSafePatternMask : element.type === 'pattern' ? outsidePatternMask : drawingMask)} position={{ x: liveX, y: liveY }}
+                  openingFace={assetMode || surfaceContext || focusArtwork || element.patternTarget?.startsWith('trim:') || clipPart && ['hoodLining','hoodInterior','innerBackNeck'].includes(clipPart.id) ? undefined : clipPart ? clipPart.inside ? 'inside' : 'outside' : element.garmentFace ?? 'outside'}
                   distort={distortEditingId === element.id && !studio.drawing}
                   warpEditing={warpEditingId === element.id && !studio.drawing}
                   onWarpChange={(warp) => updateElement(element.id, { warp })}
@@ -4521,7 +4529,7 @@ export function PrintsDesignPreview({
             </div>
           </div>
         </div>
-        </div></GarmentPatternReliefContext.Provider></GarmentPrintTextureContext.Provider></GarmentWearHostContext.Provider>
+        </div></GarmentPatternReliefContext.Provider></GarmentPrintTextureContext.Provider></GarmentWearHostContext.Provider></OpeningContext.Provider>
       </div>
 
     </div></ArtworkContextMenu.Trigger>{editable&&contextImageId&&<ArtworkCanvasMenu elements={elements.filter(e=>(e.side??'front')===garmentSide)} ids={studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[]} onChange={(next,id)=>onChange?.([...elements.filter(e=>(e.side??'front')!==garmentSide),...next],id)} onSelect={setSelectedId} onSelection={studio.setSelectionIds} onOutline={id=>studio.requestOutline(id)}/>}</ArtworkContextMenu.Root>

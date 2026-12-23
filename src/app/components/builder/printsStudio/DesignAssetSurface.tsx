@@ -21,6 +21,8 @@ import { artworkEffectPadding } from '../../../lib/textEffectRendering';
 import { alphaBounds, boundsQuad, quadMap, validQuad, UNIT_QUAD, type Bounds, type Quad } from '../../../lib/designGeometry';
 import type { DesignElement } from '../PrintStudioEditor';
 import { drawingMaskCss, costlyLiveMasks, type GarmentDrawingMask } from './useGarmentDrawingMask';
+import { garmentMaskStyle, useSteady } from './steadyMask';
+import { OpeningClip, OpeningContext, useClipId, useOpeningLive, type GarmentFace } from './openingWindow';
 import { textAppearanceBleed } from '../../../lib/textAppearance';
 import { fadeStyle } from '../artwork-engine/geometry/fade';
 import { sourceSignature, WarpedArtwork } from './WarpedArtwork';
@@ -35,7 +37,9 @@ import { registerArtworkHitTest } from '../../../lib/artworkHitTesting';
 const shortKey=(text:string)=>{let hash=5381;for(let i=0;i<text.length;i++)hash=(hash*33^text.charCodeAt(i))|0;return `${hash>>>0}-${text.length}`;};
 const FULL_VECTOR_BOUNDS:Bounds={x:0,y:0,width:1,height:1};
 
-export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, selected, interacting = false, editingPath = false, distort = false, scale, onChange, children, overlay, garmentMask, position, warpEditing = false, onWarpChange, cropping = false, cropOverlay }: {
+export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, selected, interacting = false, editingPath = false, distort = false, scale, onChange, children, overlay, garmentMask, position, warpEditing = false, onWarpChange, cropping = false, cropOverlay, openingFace }: {
+  /** Which side of the garment the print is on, so an open zip shows or cuts it. */
+  openingFace?: GarmentFace;
   clipStyle?:CSSProperties;
   element: DesignElement; selected: boolean; distort?: boolean; scale: number; onChange: (patch: Partial<DesignElement>) => void; children: ReactNode; overlay: ReactNode;
   interacting?: boolean;
@@ -58,6 +62,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   const pattern=element.type==='pattern'||Boolean(element.customAreaPattern);
   const texture=artworkSurface?undefined:pattern?patternTexture:printTexture;
   const [printMask,setPrintMask]=useState<{url:string;width:number;height:number;padding:number;key:string}|null>(null);
+  const opening = useContext(OpeningContext), openingId = useClipId(), openingCut = useOpeningLive(openingFace) && !interacting;
   const surface = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const captureVersion = useRef(0);
@@ -122,10 +127,11 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
         const zone = root.closest<HTMLElement>('[data-print-design-zone]');
         if (zone) {
           const zr = zone.getBoundingClientRect();
-          const x = Math.floor((client.x - zr.left) / zr.width * garmentMask.canvas.width);
-          const y = Math.floor((client.y - zr.top) / zr.height * garmentMask.canvas.height);
+          const x = Math.floor(((client.x - zr.left) / zr.width * zone.clientWidth - (garmentMask.offsetX ?? 0)) / garmentMask.width * garmentMask.canvas.width);
+          const y = Math.floor(((client.y - zr.top) / zr.height * zone.clientHeight - (garmentMask.offsetY ?? 0)) / garmentMask.height * garmentMask.canvas.height);
           if (x < 0 || y < 0 || x >= garmentMask.canvas.width || y >= garmentMask.canvas.height ||
             !garmentMask.canvas.getContext('2d')?.getImageData(x, y, 1, 1).data[3]) return false;
+          if (openingFace && opening && !opening.shows(openingFace, (client.x - zr.left) / zr.width * zone.clientWidth, (client.y - zr.top) / zr.height * zone.clientHeight)) return false;
         }
       }
       if(element.type==='shape'&&element.shapeFilled&&!element.warp&&!element.perspective&&vectorContext&&hitPaths.length){
@@ -140,7 +146,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
       return local.x >= bounds.x && local.x <= bounds.x + bounds.width
         && local.y >= bounds.y && local.y <= bounds.y + bounds.height;
     });
-  }, [artworkSurface,element.rotation, element.perspective, element.type, element.patternTarget, garmentMask, live, bounds,unpainted,selected,element.shapePath,element.shapeFilled,renderSignature]);
+  }, [artworkSurface,element.rotation, element.perspective, element.type, element.patternTarget, garmentMask, live, bounds,unpainted,selected,element.shapePath,element.shapeFilled,renderSignature,opening,openingFace]);
 
   useEffect(() => {
     const node = content.current;
@@ -324,16 +330,25 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
     if(showDrawn&&drawn?.canvas){Object.assign(drawn.canvas.style,{display:'block',width:'100%',height:'100%'});host.replaceChildren(drawn.canvas);}else host.replaceChildren();
   },[showDrawn,drawn]);
 
+  // Artwork stays on screen: a new cut or fabric texture replaces the old one only once it has loaded.
+  const cut=useSteady(garmentMask&&!artworkSurface&&!(interacting&&costlyLiveMasks)?garmentMaskStyle(garmentMask,width,actualHeight,position?.x??element.x,position?.y??element.y,element.rotation,appearanceBleed):undefined,style=>style.maskImage as string);
+  const reliefShown=!interacting&&!editingPath&&texture&&printMask&&printMask.key===printMaskKey&&element.type!=='distress'&&element.type!=='drawing';
+  const reliefX=position?.x??element.x,reliefY=position?.y??element.y;
+  // The relief picture is large text to build, so it is only written again when the art or the fabric changes.
+  const reliefImage=useMemo(()=>reliefShown&&texture?{image:drawingMaskCss(texture,width,actualHeight,reliefX,reliefY,element.rotation,true)}:undefined,[reliefShown,texture,width,actualHeight,reliefX,reliefY,element.rotation]);
+  const relief=useSteady(reliefImage,value=>value.image);
+
   return <ArtworkInteractionContext.Provider value={interacting}><ArtworkResolutionContext.Provider value={scale*artDetail}>
     <div ref={surface} data-pattern-clip={element.patternTarget} data-drawing-clip={element.type === 'drawing' && garmentMask !== undefined ? '' : undefined} className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', ...(!artworkSurface && (element.type === 'drawing' || element.patternTarget || garmentMask) && garmentMask !== undefined ? {
       visibility: garmentMask ? undefined : 'hidden',
       // iPad: no mask rebuild on every drag frame; the print clips to the garment again when it is let go.
-      maskImage: garmentMask && !(interacting && costlyLiveMasks) ? drawingMaskCss(garmentMask, width, actualHeight, position?.x ?? element.x, position?.y ?? element.y, element.rotation, false, appearanceBleed) : undefined,
-      maskSize: '100% 100%', maskRepeat: 'no-repeat',
+      ...cut,
+      ...(openingCut && openingFace ? { clipPath: `url(#${openingId})` } : {}),
       // Room for effects and warps outside the artwork's box: the masked box itself grows by the bleed on every side
       // (padding keeps the artwork where it was), so the mask covers it without mask-clip: no-clip, which Safari ignores.
       ...(appearanceBleed ? { margin: -appearanceBleed, padding: appearanceBleed, boxSizing: 'border-box' as const, width: `calc(100% + ${appearanceBleed * 2}px)`, height: element.type === 'text' ? undefined : `calc(100% + ${appearanceBleed * 2}px)` } : {}),
     } : {}) }}>
+    {openingCut&&openingFace&&<OpeningClip id={openingId} face={openingFace} width={width} height={actualHeight} x={position?.x??element.x} y={position?.y??element.y} rotation={element.rotation} bleed={appearanceBleed}/>}
     <div className="relative w-full" style={{height:element.type==='text'?undefined:'100%'}}>
     {/* Under the live artwork, which goes clear, so the fabric texture above still falls on the print. */}
     {perspectiveWanted&&<div ref={perspectiveHost} data-perspective-artwork className="pointer-events-none absolute" style={drawn?{left:drawn.box.x,top:drawn.box.y,width:drawn.box.width,height:drawn.box.height}:undefined}/>}
@@ -342,7 +357,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
         <div style={surfaceMask} className="h-full w-full"><ArtworkSurfaceContext.Provider value={null}><div data-artwork-clipped={clipStyle?true:undefined} style={{...clipStyle,filter:vectorEffectFilter(element.vectorEffects)}} className="h-full w-full"><ArtworkFinishPreview element={element}><InkWearPreview element={wearDraft?{...element,inkWear:[...(element.inkWear??[]),wearDraft]}:element}>{element.warp ? <WarpedArtwork element={element} warp={element.warp} editing={warpEditing} onCommit={onWarpChange ?? (() => {})}>{children}</WarpedArtwork> : children}</InkWearPreview></ArtworkFinishPreview></div></ArtworkSurfaceContext.Provider></div>
       </div>
       <InkWearOverlay element={element} onDraft={setWearDraft} onCommit={inkWear=>onChange({inkWear})}/>
-      {!interacting&&!editingPath&&texture&&printMask&&printMask.key===printMaskKey&&element.type!=='distress'&&element.type!=='drawing'&&<div data-print-fabric-relief data-pattern-fabric-relief={pattern?'':undefined} data-editor-chrome className="pointer-events-none absolute inset-0" style={{opacity:finishFabricRelief(element),mixBlendMode:'multiply',backgroundImage:drawingMaskCss(texture,width,actualHeight,position?.x??element.x,position?.y??element.y,element.rotation,true),backgroundSize:'100% 100%',maskImage:`url("${printMask.url}")`,maskSize:`${printMask.width}px ${printMask.height}px`,maskPosition:`${-printMask.padding}px ${-printMask.padding}px`,maskRepeat:'no-repeat'}}/>}
+      {reliefShown&&relief&&<div data-print-fabric-relief data-pattern-fabric-relief={pattern?'':undefined} data-editor-chrome className="pointer-events-none absolute inset-0" style={{opacity:finishFabricRelief(element),mixBlendMode:'multiply',backgroundImage:relief.image,backgroundSize:'100% 100%',maskImage:`url("${printMask.url}")`,maskSize:`${printMask.width}px ${printMask.height}px`,maskPosition:`${-printMask.padding}px ${-printMask.padding}px`,maskRepeat:'no-repeat'}}/>}
     </div>
     {perspectiveWanted&&<canvas hidden width={1} height={1} data-warp-expected={perspectiveKey} data-warp-ready={drawn?.key}/>}
     </div>

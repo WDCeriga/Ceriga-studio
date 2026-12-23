@@ -22,7 +22,9 @@ export function GarmentArtworkCameraLayer({zone,enabled,insets,interactive=false
    setRegistration(previous=>previous&&Object.keys(next).every(key=>next[key as keyof Registration]===previous[key as keyof Registration])?previous:next);
   };
   const resize=new ResizeObserver(update);resize.observe(root);const preview=root.querySelector<HTMLElement>('[data-print-garment-preview]');if(preview)resize.observe(preview);
-  const observer=new MutationObserver(records=>{if(records.some(record=>record.type==='childList'&&(record.target as Element).closest('[data-print-garment-preview]')&&!((record.target as Element).closest('[data-artwork-camera-layer]'))))update();});
+  // Only a change around the camera can move it. What is redrawn inside it (a sliding zip, stitching) never does,
+  // and measuring for each of those forced a layout on every pointer move.
+  const observer=new MutationObserver(records=>{if(records.some(record=>record.type==='childList'&&(record.target as Element).closest('[data-print-garment-preview]')&&!((record.target as Element).closest('[data-garment-camera]'))))update();});
   observer.observe(root,{subtree:true,childList:true});update();
   return()=>{resize.disconnect();observer.disconnect();};
  },[root,enabled,insets.left,insets.right,insets.top,insets.bottom]);

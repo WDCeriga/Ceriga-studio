@@ -5,7 +5,7 @@ import type { StitchSettings } from './tshirtStitching';
 import type { ResolvedGarmentLayer } from './garmentSvgCatalog';
 import { importedZipClosures, isolatedZipSvg, maskImportedZipInk } from './importedClosures';
 import type { GarmentDetail } from './garmentDetails';
-import { withoutDrawnZips, workingZips } from './importedZips';
+import { withoutDrawnZips, workingZips, zipFabric } from './importedZips';
 import { constructionRegionSvg, constructionRegionsForView, isConstructionInk, normalizeConstructionRegions, type ConstructionRegions } from './importedConstructionRegions';
 export type { ConstructionCandidate, ConstructionRegion, ConstructionRegions, ConstructionSeam } from './importedConstructionRegions';
 import { deriveImportedMeasurementSchema } from './importedGarmentMeasurements';
@@ -293,7 +293,7 @@ function setupStitchSvg(garment: ImportedGarment, source: string | undefined, pa
 export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 'back', colors?: Partial<Record<string, string>>, details: GarmentDetail[] = []): ResolvedGarmentLayer[] {
   const zips = importedZipClosures(garment, view).filter(zip => zip.status === 'reviewed');
   const converted = new Set(details.filter(detail => (detail.view ?? 'front') === view && !detail.hidden && detail.type === 'zip').map(detail => detail.importedClosureId));
-  const moved = workingZips(garment, view, details);
+  const moved = workingZips(garment, view, details), whole = zipFabric(garment, view, details);
   const panels = importedColourPanels(garment);
   const allRegions = constructionRegionsForView(garment, view)?.regions ?? [];
   const regions = allRegions.filter(region => region.view === view);
@@ -331,11 +331,13 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
     const region = fabricRegions.get(part.id);
     const foundRegion = !isConstructionInk(part) && part.colorable && regions.find(region => region.id === part.id);
     const editableRegion = foundRegion && moved ? { ...foundRegion, path: moved.panel(part.id, foundRegion.path) } : foundRegion;
+    const closedPath = foundRegion && whole?.closed(part.id, foundRegion.path);
     const linkedFabricGroup = region?.fabricGroupId && [...fabricRegions.values()].some(other => other.id !== region.id && other.fabricGroupId === region.fabricGroupId);
     const hosted = editableRegion ? importedHostedPaths(plan, regions, part.id) : [];
     const ink = isConstructionInk(part) ? importedInkCutMask(plan, regions, `imported-ink-${maskKey}`)
       : movable && inkPart?.constructionSvg ? importedInkKeepMask(plan, movable, `imported-piece-${maskKey}-${part.id.replace(/[^\w-]/g, '')}`) : undefined;
     return {
+      ...(closedPath ? { closedSvg: hosted.length ? hostedRegionSvg(closedPath, hosted) : constructionRegionSvg(closedPath) } : {}), ...(whole?.inside(part.id) ? { openingInside: true } : {}),
       id: part.id, assetId: `${garment.provenance.garmentVersion}:${part.id}`, category: part.semanticType,
       displayName: part.name, svgRaw: isConstructionInk(part) ? maskImportedZipInk(part.svg, zips) : editableRegion ? hosted.length ? hostedRegionSvg(editableRegion.path, hosted) : constructionRegionSvg(editableRegion.path) : part.svg, kind: 'solid', zIndex: movable ? topOrder + (plan.attachedTo.has(part.id) ? 2 : 1) : part.layerOrder, ...(plan.attachedTo.has(part.id) ? { transformLayerId: plan.attachedTo.get(part.id) } : {}),
       tint: isConstructionInk(part) ? undefined : part.colorable ? insideColour(part) ?? importedPartColor(part, colors) : part.color,

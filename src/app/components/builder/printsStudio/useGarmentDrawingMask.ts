@@ -2,6 +2,7 @@ import {artworkPixelRatio} from '../../../lib/artworkResolution';
 import {maskOutlineUrl} from '../../../lib/maskOutline';
 import {isWearCutoutMutation} from './GarmentWearAppearance';
 import { useEffect, useState,useRef } from 'react';
+import { OPENING_PARTS, isOpeningSliding,openingAtRest } from './openingWindow';
 
 export interface GarmentDrawingMask {
   canvas: HTMLCanvasElement;
@@ -26,9 +27,11 @@ export function garmentMaskGeometryKey(preview: HTMLElement, zone: HTMLElement):
   for (const svg of maskSourceSvgs(preview)) {
     const matrix = svg.getScreenCTM();
     if (!matrix) continue;
+    const closed = closedFabric(svg);
+    if (closed) { keys.push([matrix.a,matrix.b,matrix.c,matrix.d,matrix.e-bounds.left,matrix.f-bounds.top].join(','), closed); continue; }
     keys.push([matrix.a,matrix.b,matrix.c,matrix.d,matrix.e-bounds.left,matrix.f-bounds.top].join(','));
     for (const node of [svg, ...svg.querySelectorAll<SVGElement>('*')]) {
-      if (node.closest('pattern,filter,image,foreignObject,title,desc,metadata')) continue;
+      if (node.closest('pattern,filter,image,foreignObject,title,desc,metadata,mask[id*="zip-lines"]')) continue;
       if (!['svg','g','path','rect','circle','ellipse','polygon','polyline','line','use','mask','clipPath'].includes(node.localName)) continue;
       keys.push(node.localName, ...geometry.map(name => plain(node.getAttribute(name) ?? '')));
       if (node.matches('mask,clipPath')) keys.push('#' + ordinal(node.id));
@@ -39,8 +42,18 @@ export function garmentMaskGeometryKey(preview: HTMLElement, zone: HTMLElement):
   }
   return keys.join('|');
 }
+/** An uploaded garment's fabric as it is with its zips shut. The live zip cuts prints itself, so one outline serves every position. */
+export function closedFabric(node: Element): string | undefined {
+  return (node.closest('[data-closed-fabric]') as (Element & { closedFabric?: string }) | null)?.closedFabric;
+}
+export function closedFabricNodes(svg: string): Node[] {
+  return [...new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement.childNodes].map(node => document.importNode(node, true));
+}
 function maskSourceSvgs(preview: HTMLElement) {
-  return [...preview.querySelectorAll<SVGSVGElement>('svg')].filter(svg =>
+  return [...preview.querySelectorAll<SVGSVGElement>('svg')].filter(svg => {
+    const layer = svg.closest('[data-closed-fabric]');
+    return (!layer || layer.querySelector('svg') === svg) && !svg.closest(OPENING_PARTS);
+  }).filter(svg =>
     !svg.closest('[data-artwork-camera-layer],[data-wear-backing],[data-garment-label-overlay],[data-editor-chrome],[data-print-id]') &&
     !svg.parentElement?.closest('svg') && getComputedStyle(svg).visibility !== 'hidden');
 }
@@ -48,11 +61,16 @@ function maskSourceSvgs(preview: HTMLElement) {
 // The last few garment masks, by exact geometry, so returning to Artwork (or remounting the canvas) reuses one
 // instead of rasterising, reading back and re-encoding the whole garment again. That took about a second on iPad.
 const builtMasks=new Map<string,GarmentDrawingMask>();
-export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front' | 'back', artboard = false,_qualityScale=1,overscan=0) {
-  const [mask, setMask] = useState<GarmentDrawingMask | null>(null);
+// The mask last used for this garment. A page change shows it at once and only then checks whether anything moved.
+const lastMasks=new Map<string,GarmentDrawingMask>();
+export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front' | 'back', artboard = false,_qualityScale=1,overscan=0,garment?:string) {
+  const known=garment&&!artboard?[garment,side,overscan].join('|'):'';
+  const [mask, showMask] = useState<GarmentDrawingMask | null>(()=>lastMasks.get(known)??null);
+  const knownRef=useRef(known);knownRef.current=known;
+  const setMask=(next:GarmentDrawingMask|null)=>{if(next&&knownRef.current){lastMasks.delete(knownRef.current);lastMasks.set(knownRef.current,next);if(lastMasks.size>6)lastMasks.delete(lastMasks.keys().next().value as string)}showMask(next);};
   const source=useRef<{zone:HTMLElement|null;side:string;artboard:boolean}|undefined>(undefined);
   useEffect(() => {
-    if(source.current?.zone!==zone||source.current?.side!==side||source.current?.artboard!==artboard)setMask(null);
+    if(source.current?.zone!==zone||source.current?.side!==side||source.current?.artboard!==artboard)showMask(lastMasks.get(known)??null);
     source.current={zone,side,artboard};
     if (zone && artboard) {
       const rebuild = () => {
@@ -99,7 +117,8 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
         if (!matrix || !svg.getBoundingClientRect().width) continue;
         const group = document.createElementNS(root.namespaceURI, 'g');
         group.setAttribute('transform', `matrix(${matrix.a * scaleX} ${matrix.b * scaleY} ${matrix.c * scaleX} ${matrix.d * scaleY} ${(matrix.e - bounds.left) * scaleX+overscan*resolution} ${(matrix.f - bounds.top) * scaleY+overscan*resolution})`);
-        for (const child of svg.childNodes) group.appendChild(child.cloneNode(true));
+        const closed = closedFabric(svg);
+        for (const child of closed ? closedFabricNodes(closed) : svg.childNodes) group.appendChild(closed ? child : child.cloneNode(true));
         root.appendChild(group);
       }
       const body = preview.querySelector<SVGSVGElement>('[data-layer-id="body"] svg') ?? preview.querySelector<SVGSVGElement>('svg');
@@ -120,20 +139,22 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
         const image = new Image();
         image.src = url;
         await image.decode();
+        await openingAtRest(preview);
+        if (generation !== current) return;
         const context = canvas.getContext('2d');
         if (!context) return;
         context.drawImage(image, 0, 0);
-        if (generation !== current) return;
         // Strokes keep this outline (not the full garment drawing, which is over a megabyte) for replay at any size.
         const vectorUrl = maskOutlineUrl(canvas);
         if (generation === current) {const built={ canvas,vectorUrl, url: canvas.toDataURL('image/png'), width: zone.clientWidth+overscan*2, height: zone.clientHeight+overscan*2, offsetX:-overscan,offsetY:-overscan,axis };if(cacheKey){builtMasks.set(cacheKey,built);if(builtMasks.size>4)builtMasks.delete(builtMasks.keys().next().value as string)}setMask(built);}
       } catch {
-        if (generation === current) { requestedGeometry='';setMask(null); }
+        if (generation === current) requestedGeometry='';
       } finally { URL.revokeObjectURL(url); }
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
+        if(isOpeningSliding(preview))return;
         const key=garmentMaskGeometryKey(preview,zone);
         if(key===requestedGeometry)return;
         requestedGeometry=key;

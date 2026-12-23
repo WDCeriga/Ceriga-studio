@@ -1,15 +1,16 @@
 import { createRoot } from 'react-dom/client';
 import { ProjectGarmentPreview } from '../components/studio/ProjectGarmentPreview';
+import { calmMoment } from './calmMoment';
 import { captureElement, drawSvgLayers, trimCanvas } from './garmentPicture';
 import { resolveStudioArtwork } from './studioArtwork';
 import { coversBothSides } from '../components/builder/PrintStudioEditor';
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 /** Artwork that shows on this side. Patterns on garment parts wait for the parts' shapes, so they arrive a second or so after the garment. */
-function artworkOnSide(state: Record<string, unknown>, view: 'front' | 'back') {
+function artworkOnSide(state: Record<string, unknown>, view: 'front' | 'back'): string[] {
   try {
-    return resolveStudioArtwork(state as Parameters<typeof resolveStudioArtwork>[0]).some(element => !element.hidden && !element.sketchOnly && ((element.side ?? 'front') === view || coversBothSides(element)));
-  } catch { return false; }
+    return resolveStudioArtwork(state as Parameters<typeof resolveStudioArtwork>[0]).filter(element => !element.hidden && !element.sketchOnly && ((element.side ?? 'front') === view || coversBothSides(element))).map(element => element.id);
+  } catch { return []; }
 }
 
 /** Where the garment's drawing sits inside its box, in page pixels (hidden definitions left out). */
@@ -64,6 +65,7 @@ export async function garmentPictureHd(state: Record<string, unknown>, garmentTy
  * interface size, card scaling) changes its size or sharpness. Longest side is at most `max` pixels.
  */
 export async function garmentCanvasHd(state: Record<string, unknown>, garmentType: string | null | undefined, max = 1600, view: 'front' | 'back' = 'front'): Promise<HTMLCanvasElement | null> {
+  await calmMoment();
   const host = document.createElement('div');
   Object.assign(host.style, { position: 'fixed', left: '0', top: '0', zIndex: '-2147483647', width: '760px', height: '760px', pointerEvents: 'none', background: 'transparent' });
   document.body.appendChild(host);
@@ -77,13 +79,17 @@ export async function garmentCanvasHd(state: Record<string, unknown>, garmentTyp
     let prior = '', stable = 0;
     for (let i = 0; i < 80 && stable < 3; i++) { await frames(); const markup = host.innerHTML; stable = markup === prior ? stable + 1 : 0; prior = markup; }
     // Artwork on this side: wait for it to appear and finish drawing, or the picture shows a bare garment.
-    if (artworkOnSide(state, view)) {
-      for (let i = 0; i < 40 && !host.querySelector('[data-print-id]'); i++) await pause(200);
+    const expected = artworkOnSide(state, view);
+    if (expected.length) {
+      // Prints on a garment part appear one by one as the parts' shapes are ready: wait for all of them.
+      const here = () => { const shown = new Set([...host.querySelectorAll<HTMLElement>('[data-print-id]')].map(node => node.dataset.printId)); return expected.every(id => shown.has(id)); };
+      for (let i = 0; i < 40 && !here(); i++) await pause(200);
       let size = -1;
       for (let i = 0; i < 40; i++) { await pause(250); const next = host.innerHTML.length; if (next === size) break; size = next; }
       await frames();
     }
     await Promise.all([...host.querySelectorAll('img')].map(img => img.decode().catch(() => undefined)));
+    await calmMoment();
     const ratio = Math.min(4, (max * 1.15) / 760);
     let drawn = await drawSvgLayers(host, ratio).catch(() => null) ?? await captureElement(host, ratio).catch(() => null);
     // Drawn at its own size there is nothing to scale wrongly. Still wrong: no picture is better than half a garment.

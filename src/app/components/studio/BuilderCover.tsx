@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { calmMoment } from '../../lib/calmMoment';
 import { ProjectThumb } from './ProjectThumb';
 import type { ProjectListItem } from '../../lib/projectsDb';
 
@@ -19,8 +20,10 @@ export default function BuilderCover({ job, editing }: { job: CoverJob | null; e
   useEffect(() => {
     setReady(false);
     if (!key || done === key) return;
-    const timer = window.setTimeout(() => setReady(true), QUIET_MS);
-    return () => window.clearTimeout(timer);
+    let live = true;
+    // Holding a zip, a brush or a print is editing too, before it changes anything saved.
+    const timer = window.setTimeout(() => { void calmMoment(QUIET_MS, 60000).then(() => { if (live) setReady(true); }); }, QUIET_MS);
+    return () => { live = false; window.clearTimeout(timer); };
   }, [key, editing, done]);
   if (!job || !ready || done === key) return null;
   return (

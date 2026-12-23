@@ -2,7 +2,7 @@ import { fillStitchHoles } from '../../data/inkStitches';
 import {namespaceGarmentSvg} from '../../lib/tshirtSvgUtils';
 import {withHemEdgeWear,hemWearColour} from '../../data/hemEdgeWear';
 import { memo } from 'react';
-import { isZipAsDrawn } from '../../data/importedZips';
+import { drawnZipOpening, isZipAsDrawn } from '../../data/importedZips';
 import { samePreviewProps, useStableHandlers } from './artwork-engine/state/stablePreviewProps';
 import {TANK_PRESET} from '../../data/tankTop';
 import { hoodiePartColour } from '../../data/interiorColour';
@@ -806,10 +806,13 @@ function PreviewLayer({
         zIndex,
       }}
       data-layer-id={layerId}
+      ref={layer.closedSvg ? node => { if (node) (node as HTMLDivElement & { closedFabric?: string }).closedFabric = layer.closedSvg; } : undefined}
+      data-closed-fabric={layer.closedSvg ? '' : undefined}
+      data-opening-inside={layer.openingInside ? '' : undefined}
       data-fabric-id={fabric?.id}
       data-asset={layer.displayName}
     >
-      {openingClip && <svg className="absolute h-0 w-0" aria-hidden><defs><clipPath id={openingClipId} clipPathUnits="objectBoundingBox"><path d={openingClip} transform="scale(0.00048828125)" clipRule="evenodd" /></clipPath></defs></svg>}
+      {openingClip && <svg data-opening-live-part="" className="absolute h-0 w-0" aria-hidden><defs><clipPath id={openingClipId} clipPathUnits="objectBoundingBox"><path d={openingClip} transform="scale(0.00048828125)" clipRule="evenodd" /></clipPath></defs></svg>}
       <div className="absolute inset-0" data-opening-cut={openingClip ? layerId : undefined} style={openingClip ? { clipPath: `url(#${openingClipId})` } : undefined}>
       <div className="absolute inset-0"
         style={clipSide ? sleeveSideClipStyle(clipSide) : undefined}
@@ -1872,6 +1875,13 @@ function TshirtSvgPreviewView({
     : (garmentType === 'hoodie' ? partColors?.hoodLining ?? partColors?.hoodInterior : partColors?.innerBackNeck) ?? bodyColor;
   const openingInsideColor = insideColor.toLowerCase() === bodyColor.toLowerCase() ? hoodiePartColour(bodyColor, 'hood-inside') : insideColor;
 
+  // What an open zip shows, for the artwork on this garment: prints inside appear through it, prints outside stop at the tape.
+  const openingView = useMemo(() => {
+    const zips = openings?.active ?? [];
+    if (!zips.length || !detailBounds) return customAssetState?.importedGarment ? drawnZipOpening(liveDetails) : undefined;
+    return { widest: '', through: openingPolygonPath(openings!.removed), taken: openingPolygonPath(zips.some(detail => detail.zipTeeth === 'concealed') ? openings!.removed : openings!.inkCut) };
+  }, [openings, liveDetails, customAssetState?.importedGarment]);
+
   const trouserPockets = useMemo(() => {
     if (garmentType !== 'trousers' || !onBuiltinDetailsChange || !detailBounds) return [];
     const bodyWidth = detailBounds.maxX - detailBounds.minX;
@@ -2027,14 +2037,20 @@ function TshirtSvgPreviewView({
   const previewCamera = partCamera ?? (partFocus ? {x:1024,y:1024,scale:1} : undefined) ?? collarCamera ?? hemCamera ?? detailCamera ?? stitchCamera;
 
   const settledGeometryRef = useRef('');
-  const panellingGeometry = useMemo(() => {
+  // While a zip slides, only its own live cut moves: tracing every seam again for each step took about half a second.
+  // The traced garment is whole meanwhile (the cut hides what is inside the opening) and gets its opening on release.
+  const zipHeld = zipDraft?.type === 'zip', heldDetailsRef = useRef(garmentDetails);
+  if (!zipHeld) heldDetailsRef.current = garmentDetails;
+  const tracedDetails = heldDetailsRef.current, tracedOpenings = zipHeld ? undefined : openings;
+  const wholeGeometry = useMemo(() => {
+    if (zipHeld && renderPanellingOverlay) return '';
     if (!renderPanellingOverlay&&!technical&&!['regular','boxy'].includes(fit??'')) return '';
-    const fullCut = renderPanellingOverlay && openings && detailBounds ? panellingFullZipCut(openings.active, detailBounds) : '';
-    const cuts = openings?.removed.length
+    const fullCut = renderPanellingOverlay && tracedOpenings && detailBounds ? panellingFullZipCut(tracedOpenings.active, detailBounds) : '';
+    const cuts = tracedOpenings?.removed.length
       ? Object.fromEntries(openingGeometry.panels.map(panel => [panel.id,
-        fullCut && ['base', 'bodyHem'].includes(panel.id) ? fullCut : openingPolygonPath(panel.id === 'neck' ? openings.collarCut : openings.removed)]))
+        fullCut && ['base', 'bodyHem'].includes(panel.id) ? fullCut : openingPolygonPath(panel.id === 'neck' ? tracedOpenings.collarCut : tracedOpenings.removed)]))
       : {};
-    return livePanellingMarkup(layerLayouts.filter(layout => !decorationsForView(garmentDetails, detailView).some(detail => detail.sourceLayerId === layout.id)).map(layout => {
+    return livePanellingMarkup(layerLayouts.filter(layout => !decorationsForView(tracedDetails, detailView).some(detail => detail.sourceLayerId === layout.id)).map(layout => {
       const {bbox} = layout;
       const transform = resolveLayerDisplayTransform(layout.id, layout.transform, bbox);
       const scale = resolveLayerScale(transform);
@@ -2044,7 +2060,8 @@ function TshirtSvgPreviewView({
         .translate((layout.alignOffset?.x ?? 0) - cx, (layout.alignOffset?.y ?? 0) - cy);
       return { id:layout.id, source:layout.sourceLayer, side:layout.side, matrix:matrix.toString() };
     }), cuts);
-  }, [Boolean(renderPanellingOverlay),technical,layerLayouts,resolveLayerDisplayTransform,canvasSize,garmentDetails,detailView,openings,openingGeometry,detailBounds?.frontNeckCenterX]);
+  }, [Boolean(renderPanellingOverlay),technical,layerLayouts,resolveLayerDisplayTransform,canvasSize,tracedDetails,detailView,tracedOpenings,zipHeld,openingGeometry,detailBounds?.frontNeckCenterX]);
+  const panellingGeometry = zipHeld && renderPanellingOverlay ? settledGeometryRef.current : wholeGeometry;
   const settledLayoutsRef = useRef<typeof layerLayouts | null>(null);
   if (!zipSliding) { settledGeometryRef.current = panellingGeometry; settledLayoutsRef.current = layerLayouts; }
   const settledGeometry = settledGeometryRef.current;
@@ -2087,7 +2104,8 @@ function TshirtSvgPreviewView({
           transformOrigin: 'center',
         } : undefined}
       >
-        {!!openings?.removed.length && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+        {openingView && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" data-opening-live-part="" data-opening-window="" data-widest={openingView.widest || undefined} data-through={openingView.through} data-taken={openingView.taken} data-opening-sliding={openingDraft || detailEditor?.draft?.opening ? '' : undefined} />}
+        {!!openings?.removed.length && <svg data-opening-live-part="" viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
           <path data-opening-interior="" d={openingPolygonPath(openings.removed)} fill={openingInsideColor} fillRule="evenodd" />
         </svg>}
         {layerLayouts.map(layout => {
@@ -2107,7 +2125,7 @@ function TshirtSvgPreviewView({
           if (sourceLayer.id === 'stitching' && (garmentType === 'tshirt'||garmentType==='trousers'&&selection.base==='studio-sweatpants:performance') ||
               sourceLayer.id === 'bodyStitching' && styledHoodieStitches) {
             return <React.Fragment key="stitching">
-              {stitchOpeningClip && <svg className="absolute h-0 w-0" aria-hidden><defs><clipPath id={`${openingClipPrefix}-stitch`} clipPathUnits="objectBoundingBox"><path d={stitchOpeningClip} transform="scale(0.00048828125)" clipRule="evenodd" /></clipPath></defs></svg>}
+              {stitchOpeningClip && <svg data-opening-live-part="" className="absolute h-0 w-0" aria-hidden><defs><clipPath id={`${openingClipPrefix}-stitch`} clipPathUnits="objectBoundingBox"><path d={stitchOpeningClip} transform="scale(0.00048828125)" clipRule="evenodd" /></clipPath></defs></svg>}
               <div className="pointer-events-none absolute inset-0" style={{ clipPath: stitchOpeningClip ? `url(#${openingClipPrefix}-stitch)` : undefined, zIndex: Math.min(sourceLayer.zIndex,90) }}>
                 <TshirtStitchingLayer previewInk={!technicalView && !customAssetState?.importedGarment} layers={trouserPocketLayers} fit={fit ?? 'slim'} settings={tshirtStitching ?? {}} hems={tshirtHemStyles} fabricColor={fabricColor} />
               </div>

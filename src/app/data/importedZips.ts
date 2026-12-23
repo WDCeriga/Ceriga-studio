@@ -3,7 +3,7 @@ import type { ImportedGarment, ImportedGarmentView } from './importedGarment';
 import type { ConstructionRegion } from './importedConstructionRegions';
 import { constructionRegionsForView } from './importedConstructionRegions';
 import { createGarmentDetail, ZIP_METALS, type GarmentDetail } from './garmentDetails';
-import { openingGapProfile, ZIP_TAPE, type ZipRails } from './garmentOpenings';
+import { openingGap, openingGapProfile, ZIP_TAPE, type ZipRails } from './garmentOpenings';
 import { fillStitchHoles } from './inkStitches';
 import { combine, evenOdd, grow, hull, pathOf, rings, type Ring } from './importedRegionEdits';
 
@@ -736,6 +736,8 @@ function panelRings(path: string) {
   return found;
 }
 
+const closedPanels = new WeakMap<ZipShape, Map<string, string>>();
+
 export interface WorkingZips {
   key: string;
   /** Drawn zip pieces that a working zip replaced. */
@@ -748,6 +750,30 @@ export interface WorkingZips {
   seams: string;
 }
 const BOUNDS = 'maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048"';
+
+/** An uploaded garment's fabric as it is with every zip shut (the panel behind: whole). It never depends on where a slider is,
+ *  so prints keep one outline and only the opening itself is cut live. */
+export function zipFabric(garment: ImportedGarment, view: ImportedGarmentView, details: GarmentDetail[]): { closed: (id: string, path: string) => string | undefined; inside: (id: string) => boolean } | null {
+  const active = drawnZips(garment, view).filter(zip => details.some(item => item.importedClosureId === zip.id && item.zipDrawing === zip.drawing && (item.view ?? 'front') === view)).map(zip => ({ shape: shapeOf(garment, zip) }));
+  if (!active.length) return null;
+  return {
+    inside: id => active.some(({ shape }) => shape.inner.has(id)),
+    closed: (id, path) => {
+      const covers = active.flatMap(({ shape }) => shape.covers.get(id) ?? []), inner = active.find(({ shape }) => shape.inner.has(id))?.shape;
+      if (!covers.length && !inner) return undefined;
+      const owner = active[0].shape, memo = closedPanels.get(owner) ?? new Map<string, string>(), key = [id, path.length, path.slice(0, 60), ...active.map(({ shape }) => shape.zip.id)].join('|');
+      closedPanels.set(owner, memo);
+      let found = memo.get(key);
+      if (found === undefined) {
+        const hem = active.find(({ shape }) => shape.hem && shape.covers.has(id))?.shape.hem, own = hem ? combine(panelRings(path), hem.beyond, ClipperLib.ClipType.ctDifference) : panelRings(path);
+        found = pathOf(covers.length ? combine(own, hem ? combine(grow(covers, 3), hem.beyond, ClipperLib.ClipType.ctDifference) : grow(covers, 3), ClipperLib.ClipType.ctUnion)
+          : inner!.inner.size === 1 ? combine(own, inner!.window, ClipperLib.ClipType.ctUnion) : own);
+        memo.set(key, found);
+      }
+      return found;
+    },
+  };
+}
 
 /** The changes to a drawing once its zips have been moved, restyled or removed. */
 export function workingZips(garment: ImportedGarment, view: ImportedGarmentView, details: GarmentDetail[]): WorkingZips | null {
@@ -794,6 +820,24 @@ function zipWindow(detail: GarmentDetail): Ring {
   if (!profile.amount) return [];
   const edge = (side: 1 | -1) => { const ys = profile.stationsFor(side).filter(y => y <= profile.tip); return [at(ys[0] - 160, side * profile.halfGap(ys[0], side)), ...ys.map(y => at(y, side * profile.halfGap(y, side)))]; };
   return toRing([...edge(-1), ...edge(1).reverse()]);
+}
+
+/** What an uploaded garment's zips show right now, and that gap with the zip's own tape around it. */
+export function drawnZipOpening(details: GarmentDetail[]): { through: string; taken: string; widest: string } | undefined {
+  const own = details.filter(detail => detail.zipDrawing && detail.importedClosureId && detail.opening), shown = own.filter(detail => !detail.hidden);
+  if (!own.length) return undefined;
+  const taken = (detail: GarmentDetail): Ring[] => {
+    const opening = detail.opening!, tape = opening.width * ZIP_TAPE + 1;
+    if (opening.curve?.length) return openingGap(detail, tape, 2).flat().map(ring => toRing(ring.map(([x, y]) => ({ x, y }))));
+    const { length, at } = frame(opening), profile = openingGapProfile(detail, opening.width, length), ys = Array.from({ length: 65 }, (_, i) => length * i / 64);
+    const edge = (side: 1 | -1) => ys.map(y => at(y, side * (profile.halfGap(y, side) + tape)));
+    return [toRing([...edge(-1), ...edge(1).reverse()])];
+  };
+  const through = (detail: GarmentDetail): Ring[] => { if (detail.opening!.curve?.length) return openingGap(detail).flat().map(ring => toRing(ring.map(([x, y]) => ({ x, y })))); const gap = zipWindow(detail); return gap.length ? [gap] : []; };
+  const gaps = shown.flatMap(through);
+  // As far as each zip was drawn open: where art behind it can be, however far it is closed now.
+  const widest = shown.flatMap(detail => { const drawn = Number((JSON.parse(detail.zipAsDrawn ?? '[]') as unknown[])[6]) || 0, now = detail.zipSliderPosition ?? 0; return drawn > now ? through({ ...detail, zipSliderPosition: drawn }) : through(detail); });
+  return { widest: widest.length ? pathOf(widest) : '', through: gaps.length ? pathOf(gaps) : '', taken: pathOf(combine(gaps, shown.flatMap(taken), ClipperLib.ClipType.ctUnion)) };
 }
 
 /** The drawing's lines without the zip that was drawn there. */
