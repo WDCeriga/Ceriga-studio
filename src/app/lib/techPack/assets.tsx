@@ -1,18 +1,22 @@
+import {readLabelSurface} from '../surfaceMigration';
+import {ArtworkExportContext} from '../../components/builder/printsStudio/ArtworkResolutionContext';
+import {waitForImageFilters} from '../imageFilterRendering';
 /**
  * Pictures for the tech pack: garment flats, artwork, labels and packaging, drawn by the same
- * components the Builder uses so the PDF matches the screen. Each one is best effort: a picture
- * that fails is left out and its page still prints the written specification.
+ * components the Builder uses so the PDF matches the screen. Required design pictures must finish
+ * rendering; failures stop the export instead of silently publishing incomplete production artwork.
  */
 import { createRoot } from 'react-dom/client';
 import type { ReactNode } from 'react';
-import { getFontEmbedCSS, toCanvas } from 'html-to-image';
+import { getFontEmbedCSS } from 'html-to-image'; import { captureCanvas } from '../captureCanvas';
 import { ProjectGarmentPreview } from '../../components/studio/ProjectGarmentPreview';
-import { ArtworkThumbnail } from '../../components/builder/printsStudio/ArtworkThumbnail';
+import { ArtworkPicture } from '../../components/builder/printsStudio/ArtworkThumbnail';
 import { LabelArtwork, loadLabelFont } from '../../components/builder/LabelArtwork';
 import { PackagingArtwork } from '../../components/builder/PackagingArtwork';
-import { renderSurfaceViewToSvg } from '../../components/builder/ArtworkSurfaceSvg';
+import { SurfacePreparedSvgContext, renderSurfaceViewToSvg } from '../../components/builder/ArtworkSurfaceSvg';
 import { embedSurfaceFonts } from '../embedSurfaceFonts';
 import { trimCanvas } from '../garmentPicture';
+import { effectsDrawn } from '../imageFilterRendering';
 import { labelExportFaces, type GarmentLabel } from '../../data/garmentLabels';
 import type { PackagingDesign } from '../../data/packaging';
 import type { BuilderState } from '../../pages/Builder';
@@ -44,20 +48,23 @@ export async function captureElement(find: () => HTMLElement | null, pixelRatio 
   let node = find();
   for (let i = 0; i < 120 && !node; i++) { await wait(50); node = find(); }
   if (!node) return undefined;
+  if (!await effectsDrawn(node)) console.warn('Tech pack picture made before every effect had finished');
   let prior = '', stable = 0;
   for (let i = 0; i < 60 && stable < 4; i++) { await frames(); node = find() ?? node; const markup = node.innerHTML; stable = markup === prior ? stable + 1 : 0; prior = markup; }
-  await Promise.all([...node.querySelectorAll('img')].map(img => img.decode().catch(() => undefined)));
+  await waitForImageFilters(node, 30000);
+  await Promise.all([...node.querySelectorAll('img')].map(img => img.decode()));
   try {
     const key = fontKey(node);
     if (!fontCss.has(key)) fontCss.set(key, getFontEmbedCSS(node).catch(() => ''));
-    const raw = await toCanvas(node, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key) });
+    const raw = await captureCanvas(node, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key), style: { position: 'relative', left: '0', top: '0', transform: 'none', zIndex: '0' } });
     try { extract?.(node, raw); } catch (error) { console.warn('Tech pack close-ups skipped', error); }
     const canvas = trimCanvas(raw);
+    if (canvas === raw) throw new Error('The rendered design picture was blank.');
     if (canvas.width < 4 || canvas.height < 4) return undefined;
     return { src: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
   } catch (error) {
-    console.warn('Tech pack picture skipped', error);
-    return undefined;
+    console.warn('Tech pack design picture failed', error);
+    throw new Error('The design preview could not be rendered. Reopen the artwork and retry the export.', { cause: error });
   }
 }
 
@@ -85,7 +92,7 @@ function drawnRect(node: Element): DOMRect | null {
  */
 export async function captureShots(find: () => HTMLElement | null, view: 'front' | 'back', targets: ShotTarget[]) {
   const shots: Record<string, Shot> = {};
-  await captureElement(find, 2, (node, canvas) => {
+  await captureElement(find, 3, (node, canvas) => {
     const box = node.getBoundingClientRect(), k = canvas.width / Math.max(1, box.width);
     const bodyNode = node.querySelector('[data-layer-id="base"]') ?? node.querySelector('[data-layer-id="body"]');
     const body = bodyNode ? drawnRect(bodyNode) : null;
@@ -99,58 +106,24 @@ export async function captureShots(find: () => HTMLElement | null, view: 'front'
       const centre = body ? body.left + body.width / 2 : box.left + box.width / 2;
       const offset = (left + right) / 2 - centre;
       const across = Math.abs(offset) < (body?.width ?? box.width) * .04 ? 'centre' : (offset > 0) === (view === 'front') ? 'left' : 'right';
+      const padding = 4 * k;
+      const x = Math.max(0, Math.floor((left - box.left) * k - padding));
+      const y = Math.max(0, Math.floor((top - box.top) * k - padding));
+      const cw = Math.min(canvas.width - x, Math.ceil(w * k + padding * 2));
+      const ch = Math.min(canvas.height - y, Math.ceil(h * k + padding * 2));
+      let closeUp: Picture | undefined;
+      if (cw > 0 && ch > 0) {
+        const crop = document.createElement('canvas'); crop.width = cw; crop.height = ch;
+        crop.getContext('2d')!.drawImage(canvas, x, y, cw, ch, 0, 0, cw, ch);
+        closeUp = { src: crop.toDataURL('image/png'), width: cw, height: ch };
+      }
       shots[target.id] = {
-        across, offsetPx: Math.abs(offset), topPx: top - (body?.top ?? box.top), widthPx: w, heightPx: h, bodyWidthPx: body?.width ?? 0, bodyHeightPx: body?.height ?? 0 };
+        closeUp, across, offsetPx: Math.abs(offset), topPx: top - (body?.top ?? box.top), widthPx: w, heightPx: h, bodyWidthPx: body?.width ?? 0, bodyHeightPx: body?.height ?? 0 };
+
     }
   });
-  // Then each part on its own: just the pocket, zip or patch, upright, on a transparent background, about 1600 px.
-  const stage = find();
-  for (const target of targets) {
-    const node = stage?.querySelector<HTMLElement>(target.selector);
-    if (!node || !shots[target.id]) continue;
-    const picture = await isolatedPart(node);
-    if (picture) shots[target.id].closeUp = picture;
-  }
+  // The same captured pixels provide every close-up: CSS recolouring, masks and finishes cannot be lost.
   return shots;
-}
-
-/**
- * The part on its own, drawn from its own SVGs and images (each placed where it sits inside the part), upright and on
- * a transparent background. Drawing the vectors directly keeps them sharp at any size.
- */
-async function isolatedPart(node: HTMLElement): Promise<Picture | undefined> {
-  try {
-    const box = node.getBoundingClientRect();
-    const pieces = [...node.querySelectorAll<SVGSVGElement | HTMLImageElement>('svg, img')].filter(piece => !(piece instanceof SVGSVGElement && piece.ownerSVGElement) && getComputedStyle(piece).display !== 'none' && getComputedStyle(piece).visibility !== 'hidden');
-    if (!pieces.length) return undefined;
-    const rects = pieces.map(piece => piece.getBoundingClientRect());
-    const left = Math.min(box.left, ...rects.map(r => r.left)), top = Math.min(box.top, ...rects.map(r => r.top));
-    const width = Math.max(box.right, ...rects.map(r => r.right)) - left, height = Math.max(box.bottom, ...rects.map(r => r.bottom)) - top;
-    if (width < 1 || height < 1) return undefined;
-    const k = Math.min(1800 / Math.max(width, height), 60);
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(width * k); canvas.height = Math.round(height * k);
-    const context = canvas.getContext('2d');
-    if (!context) return undefined;
-    for (const [index, piece] of pieces.entries()) {
-      const rect = rects[index];
-      if (rect.width < .5 || rect.height < .5) continue;
-      let url = '';
-      if (piece instanceof SVGSVGElement) {
-        const copy = piece.cloneNode(true) as SVGSVGElement;
-        copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        copy.setAttribute('width', String(rect.width * k)); copy.setAttribute('height', String(rect.height * k));
-        copy.removeAttribute('class'); copy.removeAttribute('style');
-        url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
-      } else url = piece.currentSrc || piece.src;
-      if (!url) continue;
-      const image = new Image(); image.crossOrigin = 'anonymous'; image.src = url;
-      try { await image.decode(); } catch { continue; }
-      context.drawImage(image, (rect.left - left) * k, (rect.top - top) * k, rect.width * k, rect.height * k);
-    }
-    const trimmed = trimCanvas(canvas);
-    return trimmed.width > 4 && trimmed.height > 4 ? { src: trimmed.toDataURL('image/png'), width: trimmed.width, height: trimmed.height } : undefined;
-  } catch (error) { console.warn('Tech pack part picture skipped', error); return undefined; }
 }
 
 export type RealViewPhotos = Partial<Record<'front' | 'back', { url: string; current: boolean }>>;
@@ -178,7 +151,8 @@ export async function realViewPictures(photos: RealViewPhotos): Promise<TechPack
   return Object.keys(out).length ? out : undefined;
 }
 
-const frames = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+/** Two drawn frames. A tab in the background is given none, so exports carry on after a moment instead of stopping. */
+const frames = () => new Promise<void>(resolve => { const timer = setTimeout(resolve, 200); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); })); });
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function base64(url: string) {
@@ -193,40 +167,62 @@ async function base64(url: string) {
 const fontCss = new Map<string, Promise<string>>();
 const fontKey = (host: HTMLElement) => [...new Set(host.innerHTML.match(/font-family[=:]\s*(?:"|&quot;|')?[^;"'>]+/g) ?? [])].sort().join('|');
 
-async function capture(node: ReactNode, size: number, ready: (host: HTMLElement) => boolean, pixelRatio = 2): Promise<Picture | undefined> {
+/** Mounts artwork off screen, waits until it has drawn, and returns it untrimmed. `settle` waits for effects still rendering. */
+export async function captureMounted(node: ReactNode, size: { width: number; height: number }, ready: (host: HTMLElement) => boolean, pixelRatio: number, settle?: (host: HTMLElement) => Promise<unknown>): Promise<HTMLCanvasElement | undefined> {
   const host = document.createElement('div');
   host.dataset.lsThumb = 'tech-pack-' + crypto.randomUUID();
-  Object.assign(host.style, { position: 'fixed', left: '0', top: '0', zIndex: '-2147483647', width: size + 'px', height: size + 'px', pointerEvents: 'none', background: 'transparent', opacity: '1' });
+  Object.assign(host.style, { position: 'fixed', left: '0', top: '0', zIndex: '-2147483647', width: size.width + 'px', height: size.height + 'px', pointerEvents: 'none', background: 'transparent', opacity: '1' });
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
-    root.render(node);
+    root.render(<ArtworkExportContext.Provider value={true}>{node}</ArtworkExportContext.Provider>);
     for (let i = 0; i < 120 && !ready(host); i++) await wait(50);
     if (!ready(host)) return undefined;
     await document.fonts.ready;
+    // Pictures choose their drawing size a moment after they appear.
+    if (settle) await settle(host); else if (await wait(150), !await effectsDrawn(host)) console.warn('Tech pack picture made before every effect had finished');
     let prior = '', stable = 0;
     for (let i = 0; i < 40 && stable < 2; i++) { await frames(); const markup = host.innerHTML; stable = markup === prior ? stable + 1 : 0; prior = markup; }
-    await Promise.all([...host.querySelectorAll('img')].map(img => img.decode().catch(() => undefined)));
+    await waitForImageFilters(host, 30000);
+    await Promise.all([...host.querySelectorAll('img')].map(img => img.decode()));
     await frames();
     const key = fontKey(host);
     if (!fontCss.has(key)) fontCss.set(key, getFontEmbedCSS(host).catch(() => ''));
-    const canvas = trimCanvas(await toCanvas(host, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key), style: { position: 'relative', left: '0', top: '0', transform: 'none', zIndex: '0' } }));
-    if (canvas.width < 4 || canvas.height < 4) return undefined;
-    return { src: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
-  } catch (error) {
-    console.warn('Tech pack picture skipped', error);
-    return undefined;
+    return await captureCanvas(host, { pixelRatio, cacheBust: false, fontEmbedCSS: await fontCss.get(key), style: { position: 'relative', left: '0', top: '0', transform: 'none', zIndex: '0' } });
   } finally {
     root.unmount();
     host.remove();
   }
 }
 
-const garmentReady = (host: HTMLElement) => Boolean(host.querySelector('svg path'));
+async function capture(node: ReactNode, size: number, ready: (host: HTMLElement) => boolean, pixelRatio = 2): Promise<Picture | undefined> {
+  try {
+    const raw = await captureMounted(node, { width: size, height: size }, ready, pixelRatio);
+    if (!raw) return undefined;
+    const canvas = trimCanvas(raw);
+    if (canvas === raw) throw new Error('The rendered design picture was blank.');
+    if (canvas.width < 4 || canvas.height < 4) return undefined;
+    return { src: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
+  } catch (error) {
+    throw new Error('The design preview could not be rendered. Reopen the artwork and retry.', { cause: error });
+  }
+}
 
-function garment(state: BuilderState, view: 'front' | 'back', plain: boolean) {
+const garmentReady = (host: HTMLElement) => host.querySelector('[data-tshirt-preview]')
+  ? Boolean(host.querySelector('[data-layer-id] svg path'))
+  : Boolean(host.querySelector('svg path'));
+
+async function labelGraphics(state: BuilderState) {
+  const surfaces = (state.garmentLabels ?? []).filter(label => label.artworkSurfaces).flatMap(label => labelExportFaces(label).map(face => readLabelSurface(face)));
+  if (!surfaces.length) return {};
+  const { prepareSurfaceNativeSvg } = await import('../surfaceNativeExport');
+  return prepareSurfaceNativeSvg(surfaces);
+}
+
+export async function garmentPictureForTechPack(state: BuilderState, view: 'front' | 'back', plain = false, prepared?: Record<string, string>) {
   const shown = plain ? { ...state, studioArtwork: [], prints: [], garmentLabels: [], artworkSlotOverrides: undefined } : state;
-  return capture(<ProjectGarmentPreview state={shown} garmentType={state.garmentType} view={view} fill={false} className="h-full w-full" />, 900, garmentReady, 3);
+  const graphics = prepared ?? await labelGraphics(shown);
+  return capture(<SurfacePreparedSvgContext.Provider value={graphics}><ProjectGarmentPreview state={shown} garmentType={state.garmentType} view={view} fill={false} className="h-full w-full" /></SurfacePreparedSvgContext.Provider>, 900, garmentReady, 3);
 }
 
 /** An uploaded part's own drawing (its SVG), trimmed. */
@@ -278,15 +274,11 @@ async function packaging(design: PackagingDesign): Promise<Picture | undefined> 
   return { src: trimmed.toDataURL('image/png'), width: trimmed.width, height: trimmed.height };
 }
 
-/** One artwork on its own at print resolution (about 3600 px on the long side), with a transparent background. */
-export function artworkFile(element: DesignElement) {
-  return capture(<div style={{ width: '100%', height: '100%', position: 'relative' }}><ArtworkThumbnail element={element} /></div>, 1200,
-    host => Boolean(host.querySelector('svg, img, canvas')), 3);
-}
+export { artworkFile } from '../printFiles';
 
 /** Collect only the pictures the chosen length prints. `onStep` reports progress for the export window. */
 export async function techPackAssets(input: {
-  state: BuilderState; artwork: DesignElement[]; details?: DetailSpec[]; packaging?: PackagingDesign; length: TechPackLength;
+  state: BuilderState; artwork: DesignElement[]; artworkContext?: DesignElement[]; details?: DetailSpec[]; packaging?: PackagingDesign; length: TechPackLength;
   onStep?: (text: string) => void;
 }): Promise<TechPackAssets> {
   const { state, length } = input;
@@ -295,16 +287,21 @@ export async function techPackAssets(input: {
   try { assets.fonts = { regular: await base64(inter400), semibold: await base64(inter600) }; } catch { /* Helvetica is used instead. */ }
   input.onStep?.('Garment views');
   const full = length !== 'short';
-  // Garment drawings are mounted side by side so the waits for each one overlap.
-  [assets.flats.front, assets.flats.back, assets.plain.front, assets.plain.back] = await Promise.all([
-    garment(state, 'front', false), garment(state, 'back', false),
-    full ? garment(state, 'front', true) : undefined, full ? garment(state, 'back', true) : undefined,
-  ]);
+  const prepared = await labelGraphics(state);
+  // Keep only one garment mounted at a time: four high-resolution composites can exhaust tablet memory.
+  for (const view of ['front', 'back'] as const) {
+    assets.flats[view] = await garmentPictureForTechPack(state, view, false, prepared);
+    if (full) assets.plain[view] = await garmentPictureForTechPack(state, view, true, prepared);
+  }
+  if (!assets.flats.front || !assets.flats.back) throw new Error('The garment views could not be exported. Reopen the garment and retry.');
   if (full) {
     input.onStep?.('Artwork');
-    const pictures = await Promise.all(input.artwork.map(element => capture(<div style={{ width: '100%', height: '100%', position: 'relative' }}><ArtworkThumbnail element={element} /></div>, 640,
-      host => Boolean(host.querySelector('svg, img, canvas')), 3)));
-    input.artwork.forEach((element, index) => { const picture = pictures[index]; if (picture) assets.artwork[element.id] = picture; });
+    // One at a time: photos with effects are drawn at full size and would fill an iPad's memory together.
+    for (const element of input.artwork) {
+      const picture = await capture(<ArtworkPicture element={element} size={640} ratio={3} elements={input.artworkContext ?? input.artwork} />, 640, host => Boolean(host.querySelector('[data-group-child]')), 3);
+      if (!picture) throw new Error(`Could not export ${element.layerName ?? 'artwork'}. Reopen it and retry.`);
+      assets.artwork[element.id] = picture;
+    }
     if (input.details?.some(item => item.svg)) {
       input.onStep?.('Custom parts');
       await Promise.all(input.details.filter(item => item.svg).map(async item => { const drawing = await partDrawing(item.svg!); if (drawing) (assets.details[item.id] ??= {}).drawing = drawing; }));
@@ -313,9 +310,10 @@ export async function techPackAssets(input: {
     for (const item of state.garmentLabels ?? []) {
       const faces = length === 'full' ? labelExportFaces(item) : [item];
       const pictures = (await Promise.all(faces.map(face => label(face)))).filter((picture): picture is Picture => Boolean(picture));
-      if (pictures.length) assets.labels[item.id] = pictures;
+      if (pictures.length !== faces.length) throw new Error('A label face could not be exported. Reopen the label and retry.');
+      assets.labels[item.id] = pictures;
     }
-    if (input.packaging && input.packaging.category !== 'none') { input.onStep?.('Packaging'); assets.packaging = await packaging(input.packaging); }
+    if (input.packaging && input.packaging.category !== 'none') { input.onStep?.('Packaging'); assets.packaging = await packaging(input.packaging); if (!assets.packaging) throw new Error('Packaging could not be exported. Reopen it and retry.'); }
   }
   return assets;
 }

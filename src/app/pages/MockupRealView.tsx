@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ArrowLeft, Download, RefreshCw, Upload, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Download, PenLine, RefreshCw, Upload, X } from 'lucide-react';
+import { IMPORT_HANDOFF_KEY } from '../components/builder/garmentImport/GarmentImportStudio';
 import { WoolMark } from '../components/assistant/WoolMark';
 import { renderRealGarment } from '../components/assistant/transport';
 import { ProjectThumb } from '../components/studio/ProjectThumb';
@@ -23,7 +24,19 @@ const STEPS = [
 ];
 
 /** What the photo service is told about a mockup the customer brought (it already knows how to shoot a garment). */
-export function mockupBrief(side: Side, notes: string) {
+/** Changes asked for after the first photo. Each one is a plain instruction to the photo service; everything else stays as drawn. */
+export type PhotoChanges = { fabric?: string; colour?: { name: string; hex: string }; construction?: string[] };
+export const changeLabel = (changes: PhotoChanges) => [changes.fabric, changes.colour?.name, ...(changes.construction ?? [])].filter(Boolean).join(' · ');
+function changeLines(changes: PhotoChanges) {
+  const lines = [
+    changes.fabric ? `- Fabric: make the whole garment in ${changes.fabric}, with that fabric's real texture, weight and drape.` : '',
+    changes.colour ? `- Colour: dye the main fabric ${changes.colour.name} (${changes.colour.hex}). Keep every print, embroidery, patch and label in its own colours.` : '',
+    changes.construction?.length ? `- Construction: ${changes.construction.join('; ')}.` : '',
+  ].filter(Boolean);
+  return lines.length ? ['Change only these things. Keep everything else exactly as in image 1: shape, proportions, prints, labels and trims.', ...lines] : [];
+}
+
+export function mockupBrief(side: Side, notes: string, changes: PhotoChanges = {}) {
   return [
     `The customer uploaded their own mockup of a garment (image 1). Photograph this exact garment as a real, finished product.`,
     `Copy its shape, proportions, fit, colours, fabric look, construction, trims and every print, embroidery, patch and label exactly as drawn.`,
@@ -31,6 +44,7 @@ export function mockupBrief(side: Side, notes: string) {
     `Ignore everything that is not the garment itself: notes, arrows, callout text, measurements, colour swatches, logos of design tools, rulers, grids and background.`,
     `If more than one view of the garment is shown, photograph only the ${side} view.`,
     notes.trim() ? `Customer's notes (follow them): ${notes.trim().slice(0, 800)}` : '',
+    ...changeLines(changes),
   ].filter(Boolean).join('\n');
 }
 
@@ -50,6 +64,10 @@ export function MockupRealView() {
   const [over, setOver] = useState(false);
   // The photo's own studio backdrop colour, so the panel continues it instead of framing a box.
   const [shotBg, setShotBg] = useState('');
+  const [changes, setChanges] = useState<PhotoChanges>({});
+  // Every photo made from this mockup, so the customer can compare and go back to one.
+  const [versions, setVersions] = useState<{ url: string; label: string; side: Side; changes: PhotoChanges }[]>([]);
+  const [made, setMade] = useState<PhotoChanges>({});
   const abort = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const preview = useMemo(() => source?.canvas.toDataURL('image/jpeg', 0.85) ?? '', [source]);
@@ -65,24 +83,29 @@ export function MockupRealView() {
     } catch (error) { setReadError(error instanceof Error && error.message ? error.message : 'We couldn’t open this file. Export the mockup as PNG or JPG and try again.'); }
     finally { setReading(false); }
   };
-  const clear = () => { abort.current?.abort(); setFile(null); setSource(null); setBox(null); setPhase({ kind: 'idle' }); setReadError(''); };
+  const clear = () => { abort.current?.abort(); setFile(null); setSource(null); setBox(null); setPhase({ kind: 'idle' }); setReadError(''); setVersions([]); setChanges({}); setMade({}); };
+  const show = (url: string, used: PhotoChanges) => {
+    setPhase({ kind: 'ready', url }); setMade(used);
+    const label = changeLabel(used) || 'Original';
+    setVersions(list => list.some(version => version.url === url) ? list : [...list, { url, label, side, changes: used }].slice(-8));
+  };
 
-  const make = async (fresh = false) => {
+  const make = async (fresh = false, used: PhotoChanges = changes) => {
     if (!source) return;
     abort.current?.abort();
     const controller = new AbortController(); abort.current = controller;
     setPhase({ kind: 'working', started: Date.now() });
     try {
       const reference = cropMockup(source.canvas, box);
-      const brief = mockupBrief(side, notes);
+      const brief = mockupBrief(side, notes, used);
       const key = await fingerprint(`${reference}\n${brief}`);
       // The same mockup, framing, side and notes give the same photo back without making (and paying for) it again.
       const kept = fresh ? null : await findRealView(key);
-      if (kept) { setPhase({ kind: 'ready', url: kept }); return; }
+      if (kept) { show(kept, used); return; }
       const { image } = await renderRealGarment({ reference, brief, view: side }, controller.signal);
       if (controller.signal.aborted) return;
       await keepRealView('mockups', side, key, image).catch(() => undefined);
-      setPhase({ kind: 'ready', url: image });
+      show(image, used);
     } catch (error) {
       if (controller.signal.aborted) return;
       setPhase({ kind: 'error', message: error instanceof Error && error.message ? error.message : 'The photo wasn’t made. Please try again.' });
@@ -95,6 +118,14 @@ export function MockupRealView() {
     const link = document.createElement('a');
     link.href = phase.url; link.download = `${source?.name || 'mockup'} real view ${side}.jpg`;
     document.body.appendChild(link); link.click(); link.remove();
+  };
+
+  // The photo goes to the garment importer as its front image; the changes become the description and tech pack notes.
+  const editable = () => {
+    if (phase.kind !== 'ready') return;
+    const name = `${source?.name || 'Mockup'} real view`;
+    sessionStorage.setItem(IMPORT_HANDOFF_KEY, JSON.stringify({ src: phase.url, name: `${name}.jpg`, notes: [changeLabel(made), notes.trim()].filter(Boolean).join('. ') }));
+    navigate(`/builder/sh-001?import=design&workflow=editable&builder=redesign&name=${encodeURIComponent(source?.name || 'Real view garment')}`);
   };
 
   const onDrop = (event: DragEvent) => { event.preventDefault(); setOver(false); const dropped = event.dataTransfer.files?.[0]; if (dropped) void open(dropped); };
@@ -151,7 +182,8 @@ export function MockupRealView() {
                   {phase.kind === 'ready' && <>
                     <span className="mrv-file">{side === 'front' ? 'Front' : 'Back'}</span>
                     <button type="button" className="mrv-chip" onClick={download}><Download size={13} aria-hidden="true" />Download</button>
-                    <button type="button" className="mrv-chip" onClick={() => void make(true)}><RefreshCw size={13} aria-hidden="true" />New photo</button>
+                    <button type="button" className="mrv-chip" onClick={() => void make(true, made)}><RefreshCw size={13} aria-hidden="true" />Try again</button>
+                    <button type="button" className="mrv-chip" onClick={editable}><PenLine size={13} aria-hidden="true" />Make it editable</button>
                   </>}
                 </header>
                 <div className="mrv-panel-body">
@@ -164,15 +196,22 @@ export function MockupRealView() {
               </section>
             </div>
 
+            {versions.length > 1 && <div className="mrv-versions" role="list" aria-label="Photos made">{versions.map(version =>
+              <button key={version.url} type="button" role="listitem" aria-pressed={phase.kind === 'ready' && phase.url === version.url}
+                onClick={() => { setSide(version.side); setPhase({ kind: 'ready', url: version.url }); setMade(version.changes); }}>
+                <img src={version.url} alt="" /><span>{version.label}</span>
+              </button>)}</div>}
+            {(phase.kind === 'ready' || versions.length > 0) && <ChangeBar changes={changes} onChange={setChanges} busy={phase.kind === 'working'} onApply={() => void make(false, changes)} />}
+
             <div className="mrv-bar">
               <div className="mrv-seg" role="radiogroup" aria-label="Side to photograph">
                 {(['front', 'back'] as Side[]).map(value => <button key={value} type="button" role="radio" aria-checked={side === value} onClick={() => setSide(value)}>{value === 'front' ? 'Front' : 'Back'}</button>)}
               </div>
               <input className="mrv-notes" type="text" maxLength={800} value={notes} onChange={event => setNotes(event.target.value)}
-                onKeyDown={event => { if (event.key === 'Enter' && source && phase.kind !== 'working') void make(); }}
+                onKeyDown={event => { if (event.key === 'Enter' && source && phase.kind !== 'working') void make(false, phase.kind === 'ready' ? made : {}); }}
                 placeholder="Notes (optional): fabric, wash, anything the mockup doesn’t show" aria-label="Notes" />
-              <button type="button" className="mrv-make" disabled={!source || phase.kind === 'working'} onClick={() => void make()}>
-                <WoolMark size={14} busy={phase.kind === 'working'} />{phase.kind === 'working' ? 'Making…' : phase.kind === 'ready' ? 'Make again' : 'Make Real view'}
+              <button type="button" className="mrv-make" disabled={!source || phase.kind === 'working'} onClick={() => void make(false, phase.kind === 'ready' ? made : {})}>
+                <WoolMark size={14} busy={phase.kind === 'working'} />{phase.kind === 'working' ? 'Making…' : phase.kind === 'ready' ? 'Update photo' : 'Make Real view'}
               </button>
             </div>
           </div>
@@ -245,4 +284,42 @@ function YourDesigns({ onOpen }: { onOpen: (project: ProjectListItem) => void })
       </button>
     </li>)}</ul>
   </>;
+}
+
+const FABRICS = ['Cotton jersey', 'Heavyweight cotton', 'French terry', 'Brushed fleece', 'Waffle knit', 'Corduroy', 'Denim', 'Nylon', 'Linen'];
+const COLOURS: [string, string][] = [['Black', '#111111'], ['White', '#F5F4F0'], ['Heather grey', '#9A9A97'], ['Navy', '#1F2A44'], ['Olive', '#5B5E3A'], ['Sand', '#CDBB9A'], ['Burgundy', '#5E1A24'], ['Forest green', '#22392C'], ['Cream', '#EDE6D3'], ['Washed blue', '#7E93A8']];
+const CONSTRUCTION = ['Raw hem', 'Ribbed cuffs and hem', 'Contrast stitching', 'Garment-dyed wash', 'Vintage fade', 'Oversized fit', 'Cropped length', 'Dropped shoulders'];
+
+/** Fabric, colour and construction changes for the next photo. Chosen changes stay until the customer clears them. */
+function ChangeBar({ changes, onChange, onApply, busy }: { changes: PhotoChanges; onChange: (changes: PhotoChanges) => void; onApply: () => void; busy: boolean }) {
+  const [open, setOpen] = useState<null | 'fabric' | 'colour' | 'construction'>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(null); };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(null); };
+    document.addEventListener('pointerdown', away); document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', key); };
+  }, [open]);
+  const construction = changes.construction ?? [];
+  const label = { fabric: changes.fabric ?? 'Fabric', colour: changes.colour?.name ?? 'Colour', construction: construction.length ? construction.length === 1 ? construction[0] : `${construction.length} changes` : 'Construction' };
+  const set = { fabric: Boolean(changes.fabric), colour: Boolean(changes.colour), construction: construction.length > 0 };
+  return <div className="mrv-change" ref={root}>
+    <span className="mrv-change-label">Change</span>
+    {(['fabric', 'colour', 'construction'] as const).map(kind => <div className="mrv-pick" key={kind}>
+      <button type="button" className="mrv-pick-btn" aria-expanded={open === kind} aria-haspopup="menu" data-set={set[kind] || undefined} onClick={() => setOpen(open === kind ? null : kind)}>
+        {kind === 'colour' && changes.colour && <i className="mrv-dot" style={{ background: changes.colour.hex }} aria-hidden="true" />}{label[kind]}<ChevronDown size={13} aria-hidden="true" />
+      </button>
+      {open === kind && <div className="mrv-menu" role="menu" data-kind={kind}>
+        {kind === 'fabric' && FABRICS.map(fabric => <button key={fabric} type="button" role="menuitemradio" aria-checked={changes.fabric === fabric}
+          onClick={() => { onChange({ ...changes, fabric: changes.fabric === fabric ? undefined : fabric }); setOpen(null); }}>{fabric}{changes.fabric === fabric && <Check size={13} aria-hidden="true" />}</button>)}
+        {kind === 'colour' && COLOURS.map(([name, hex]) => <button key={name} type="button" role="menuitemradio" aria-checked={changes.colour?.name === name}
+          onClick={() => { onChange({ ...changes, colour: changes.colour?.name === name ? undefined : { name, hex } }); setOpen(null); }}><i className="mrv-dot" style={{ background: hex }} aria-hidden="true" />{name}</button>)}
+        {kind === 'construction' && CONSTRUCTION.map(item => <button key={item} type="button" role="menuitemcheckbox" aria-checked={construction.includes(item)}
+          onClick={() => onChange({ ...changes, construction: construction.includes(item) ? construction.filter(value => value !== item) : [...construction, item] })}>{item}{construction.includes(item) && <Check size={13} aria-hidden="true" />}</button>)}
+      </div>}
+    </div>)}
+    {changeLabel(changes) && <button type="button" className="mrv-clear" onClick={() => onChange({})}>Clear</button>}
+    <button type="button" className="mrv-apply" disabled={busy || !changeLabel(changes)} onClick={onApply}>Apply changes</button>
+  </div>;
 }

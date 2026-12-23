@@ -71,8 +71,9 @@ def _decode(source_bytes: bytes) -> Image.Image:
 def detect_input(photo: Image.Image | bytes) -> dict[str, Any]:
     """Conservative local screening only; 'photo' never invokes an external API.
 
-    Ambiguous monochrome artwork stays local. A photo classification requires
-    continuous tone, foreground colour or broad dark surfaces; confidence is
+    Only artwork that looks like line art is traced as it is. Grey tones over a
+    wide area, foreground colour or broad dark surfaces mean a photo to redraw,
+    however dark the garment; confidence is
     heuristic, not calibrated. Blank monochrome inputs stay local and fail tracing.
     """
     if isinstance(photo, bytes):
@@ -95,7 +96,9 @@ def detect_input(photo: Image.Image | bytes) -> dict[str, Any]:
     enclosed_fraction = float(np.mean(ndimage.binary_fill_holes(dark) & ~dark))
     coloured_reference = chroma > .01 and chroma / max(1 - white, .001) > .2
     broad_dark_surface = .03 < dark_fraction < .97 and thick_fraction > .55
-    photographic = (mid > .30 and white < .60) or coloured_reference or broad_dark_surface
+    # Line art is mostly blank paper. A dark knit or mesh fills the page with near-black greys, which a trace turns into one blob.
+    textured_surface = continuous > .30 and white < .80
+    photographic = (mid > .30 and white < .60) or coloured_reference or broad_dark_surface or textured_surface
     if photographic:
         mode, confidence = "photo", .8
         reason = "Continuous tone, coloured foreground or broad filled surfaces suggest a photo/reference rather than construction line art."
@@ -108,7 +111,7 @@ def detect_input(photo: Image.Image | bytes) -> dict[str, Any]:
             "midtoneFraction": mid, "chromaFraction": chroma,
             "indicators": {"continuousToneFraction": continuous, "darkFraction": dark_fraction,
                            "thickInkFraction": thick_fraction, "enclosedWhiteFraction": enclosed_fraction,
-                           "colouredReference": coloured_reference, "broadDarkSurface": broad_dark_surface},
+                           "colouredReference": coloured_reference, "broadDarkSurface": broad_dark_surface, "texturedSurface": textured_surface},
             "limitations": "Raster screening is not semantic person/mannequin detection. Confirm ambiguous sources using the manual override."}
 
 

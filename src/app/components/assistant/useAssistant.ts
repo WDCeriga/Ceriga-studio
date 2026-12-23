@@ -1,3 +1,4 @@
+import {closeAiRequest,type AiCustomerRequest} from '../../lib/aiCustomerRequests';
 import {beginCanvasEdit,finishCanvasEdit} from './canvasEditFeedback';
 import {toolPayload} from './toolPayload';
 import {updateVisualReview,referenceReviewReply,type VisualReview} from '../../lib/assistant/visualReview';
@@ -9,8 +10,10 @@ import { analyseReference } from './referenceAnalysis';
 import { searchKnowledge } from '../../../../shared/assistant/knowledge';
 import type { CustomPart } from './builderAdapter';
 import type { BrandKit } from '../../lib/brandKit';
-import { cropImage, generateImage, runStep, type Attachment } from './transport';
+import { cropImage, editImage, generateImage, runStep, confirmAssistantBilling, type Attachment } from './transport';
 import type { AssistantAdapter, BatchHandle, ToolEnv, ToolOutcome } from './types';
+import { cutSheet, ideaMemory, rememberIdeas, sheetPrompt, type CreativeIdea } from './creativeIdeas';
+import { briefMessage, type BriefAnswer, type BriefQuestion, type CreativeBriefCard } from './CreativeBrief';
 
 /**
  * Ceriga AI conversation engine, shared by every Builder.
@@ -32,6 +35,8 @@ export type ChatMessage = {
   batch?: 'applied' | 'undone' | 'restored' | 'rolled-back';
   /** Real alternatives offered when something asked for doesn't exist; picking one sends it as the next message. */
   choices?: { question: string; options: ChoiceOption[]; upload?: CustomPart; picked?: string };
+  /** A short brief asked before making a new graphic. */
+  brief?: CreativeBriefCard;
   /** Pictures a tool produced, e.g. a part drawn from a photo. */
   previews?: { src: string; name: string }[];
 };
@@ -39,6 +44,13 @@ export type Approval = { messageId: string; title: string; detail: string; resol
 
 /** Matching a reference takes several build-look-correct rounds. */
 const MAX_STEPS = 28;
+/** Sent once with a picture of the piece when the AI thinks new artwork is finished. */
+const ART_REVIEW = `[Studio review, not from the user] This is your piece as it stands. Judge it as the toughest art director you know, against the idea you promised and the user's words.
+- Is the twist in the idea really visible, or only described? If the words promise something (it breaks, melts, turns into, collides), the picture must do it.
+- Is it still just a picture on a picture, or a photo in a plain rectangle? A print needs a designed outline and parts that really interlock.
+- Does it fill the print area, with one clear focus and a real jump in scale? Is one thing pushed much further than is safe?
+- Is anything clipped, floating, misspelled, muddy or there by accident?
+Now make the one to three changes that lift it most, with your tools: mask, cut, move, repeat, treat, add type, or generate one missing ingredient. Do not add clutter; if it needs less, remove. If it was right and simple by intent, change only what is truly weak. Then reply to the user in one or two lines about the finished piece, without mentioning this review.`;
 /** The server accepts 120 input items; fold older steps of a reply well before that. */
 const COMPACT_AT = 84, COMPACT_KEEP = 44;
 const HISTORY = 14;
@@ -87,14 +99,14 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     setMessages(key ? load(key) : []); attachments.current = []; batches.current.clear();
   }, [key]);
   useEffect(() => { if (key && !busy) save(key, messages); }, [key, messages, busy]);
-  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => () => abort.current?.abort(), [learningOwner]);
 
   const patch = useCallback((messageId: string, change: Partial<ChatMessage> | ((message: ChatMessage) => Partial<ChatMessage>)) =>
     setMessages(list => list.map(message => message.id === messageId ? { ...message, ...(typeof change === 'function' ? change(message) : change) } : message)), []);
 
   /** The conversation as model input: recent turns in full, older turns as a short recap. Images only from this tab. */
   const history = useCallback((list: ChatMessage[]) => {
-    const recent = list.filter(message => message.state !== 'streaming' && (message.text || message.attachments?.length)).slice(-HISTORY);
+    const recent = list.filter(message => message.state !== 'streaming' && (message.text || message.attachments?.length || message.choices || message.brief)).slice(-HISTORY);
     const older = list.slice(0, Math.max(0, list.length - HISTORY)).filter(message => message.role === 'user').map(message => message.text.slice(0, 160));
     const items: unknown[] = [];
     if (older.length) items.push({ role: 'user', content: `Earlier requests in this conversation (for context only; the design state is the truth): ${older.join(' | ')}` }, { role: 'assistant', content: [{ type: 'output_text', text: 'Noted.' }] });
@@ -103,7 +115,8 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
         const done = message.actions?.filter(action => action.status === 'done').map(action => action.detail ?? action.label) ?? [];
         const note = message.batch === 'undone' || message.batch === 'restored' ? ' [The user later undid these changes.]' : message.batch === 'rolled-back' ? ' [These changes were not kept.]' : '';
         const offered = message.choices ? `\n[Offered: ${message.choices.question} ${message.choices.options.map(option => option.label).join(' / ')}${message.choices.upload ? ` / upload a photo to draw a custom ${message.choices.upload}` : ''}]` : '';
-        const text = `${message.text}${done.length ? `\n[Applied: ${done.join('; ')}]` : ''}${offered}${note}`.trim();
+        const asked = message.brief ? `\n[Asked a creative brief: ${message.brief.question} Ideas shown: ${message.brief.ideas.map(item => `${item.name}: ${item.sketch}`).join(' / ')}${message.brief.questions.map(item => `. ${item.question}: ${item.options.map(option => option.palette?.length ? `${option.label} (${option.palette.join(' ')})` : option.label).join(' / ')}`).join('')}]` : '';
+        const text = `${message.text}${done.length ? `\n[Applied: ${done.join('; ')}]` : ''}${offered}${asked}${note}`.trim();
         if (text) items.push({ role: 'assistant', content: [{ type: 'output_text', text }] });
         return;
       }
@@ -119,12 +132,13 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
   const contextFor = useCallback((target: AssistantAdapter) => ({
     ...target.context('summary'),
     selected: target.selection(),
+    ...(target.scope.includes('artwork') ? { idea_memory: ideaMemory() } : {}),
     attachments_available: attachments.current.map((item, index) => `#${index + 1} ${item.name}`),
     brand_kit: brandRef.current ? { name: brandRef.current.name, items: brandRef.current.items.length } : 'none',
   }), []);
 
   /** Runs one tool through the adapter, after validating it against the registry and getting approval if needed. */
-  const runTool = useCallback(async (target: AssistantAdapter, messageId: string, name: string, rawArgs: string, signal: AbortSignal, state: { batchOpen: boolean; request: string }): Promise<ToolOutcome> => {
+  const runTool = useCallback(async (target: AssistantAdapter, messageId: string, name: string, rawArgs: string, signal: AbortSignal, state: { batchOpen: boolean; request: string;billing?:AiCustomerRequest }): Promise<ToolOutcome> => {
     const spec = TOOL_BY_NAME.get(name);
     if (!spec || !spec.builders.some(area => target.scope.includes(area))) return { ok: false, error: `The tool ${name} is not available ${target.title ? `in the ${target.title}` : 'here'}.` };
     let args: Record<string, unknown>;
@@ -156,6 +170,18 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
       patch(messageId, () => ({ choices: { question: String(args.question), options, upload } }));
       return { ok: true, summary: 'Showed the options', data: { shown: true, next: 'The question is already shown with the buttons. Do not repeat it; stop here and apply nothing until the user picks.' } };
     }
+    if (spec.name === 'ask_creative_brief') {
+      const ideas: CreativeIdea[] = (args.ideas as CreativeIdea[]).filter(item => item.name?.trim() && item.sketch?.trim()).slice(0, 6).map(({ name, idea, sketch }) => ({ name, idea, sketch }));
+      if (ideas.length < 2) return { ok: false, error: 'Offer at least two different ideas.' };
+      const questions = ((args.questions as BriefQuestion[] | undefined) ?? []).slice(0, 2).map(item => ({ question: item.question, options: item.options.filter(option => option.label?.trim()).slice(0, 5).map(option => ({ label: option.label.trim(), palette: option.palette?.filter(hex => /^#[0-9a-f]{6}$/i.test(hex)).slice(0, 5) })) }));
+      const card: CreativeBriefCard = { question: String(args.question), ideas, questions, tip: typeof args.picture_tip === 'string' ? args.picture_tip : undefined };
+      patch(messageId, () => ({ brief: { ...card, drawing: true } }));
+      setPhase('Sketching the ideas'); rememberIdeas('shown', ideas);
+      // Without sketches the ideas still read well in words, so a failed picture never blocks the card.
+      const images = await generateImage({ prompt: sheetPrompt(ideas), kind: 'idea-sketches', shape: ideas.length > 4 ? 'wide' : 'square' }, signal, state.billing).then(sheet => cutSheet(sheet, ideas.length)).catch(() => [] as string[]);
+      patch(messageId, () => ({ brief: { ...card, ideas: ideas.map((item, index) => ({ ...item, image: images[index] })) } }));
+      return { ok: true, summary: 'Asked about the look', data: { shown: true, next: 'The card is on screen. Stop here: make nothing and add no text until the user answers.' } };
+    }
     if (spec.name === 'check_production') { const issues = target.check(); return { ok: true, summary: issues.length ? `${issues.length} production note${issues.length === 1 ? '' : 's'}` : 'No production problems found', data: { issues, ready: !issues.some(issue => issue.level !== 'info') } }; }
 
     const actionId = id();
@@ -173,7 +199,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     }
     if (!state.batchOpen && spec.risk !== 'read') { target.beginBatch(state.request); state.batchOpen = true; }
     setPhase(spec.label);
-    const env: ToolEnv = { attachments: attachments.current, brand: brandRef.current, signal, progress: label => setPhase(label), generateImage: request => generateImage(request, signal) };
+    const env: ToolEnv = { attachments: attachments.current, brand: brandRef.current, signal, progress: label => setPhase(label), generateImage: request => generateImage(request, signal,state.billing), editImage: request => editImage(request, signal, state.billing) };
     const canvasCue=beginCanvasEdit(actionId,name,args);
     let outcome: ToolOutcome;
     try { outcome = await target.run(name, args, env); }
@@ -200,15 +226,16 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     const reply: ChatMessage = { id: id(), role: 'assistant', text: '', builder: target.builder, at: Date.now(), state: 'streaming', actions: [] };
     const base = retryOf ? messagesRef.current.filter(message => message.id !== retryOf) : messagesRef.current;
     const list = [...base, userMessage];
-    setMessages([...list, reply]);
+    // Build on the newest state: picking an option marks it on the same tick, and that mark must survive.
+    setMessages(current => [...(retryOf ? current.filter(message => message.id !== retryOf) : current), userMessage, reply]);
     setBusy(true);
     setPhase(files.length ? 'Reviewing your references' : 'Understanding your request');
     const controller = new AbortController(); abort.current = controller;
-    const state = { batchOpen: false, request: text.trim().slice(0, 80) || 'Ceriga AI change' };
+    const state = { billing:undefined as AiCustomerRequest|undefined,batchOpen: false, request: text.trim().slice(0, 80) || 'Ceriga AI change' };
     const trace:AiTrace={id:reply.id,version:1,at:new Date().toISOString(),request:requestTopics(text),area:target.builder,tools:[],status:'running'};
     if(/\b(no[,. ]|instead|wrong|meant)\b/i.test(text)){const previous=[...base].reverse().find(message=>message.role==='assistant');if(previous)markTrace(previous.id,'correction',learningOwner);}
     let input = history(list), changed = false;
-    const referenceRequest=files.some(file=>file.kind==='image')||attachments.current.some(file=>file.kind==='image')&&/\b(reference|recreat\w*|match\w*|same|photo|picture)\b/i.test(text);
+    const referenceRequest=files.some(file=>file.kind==='image'&&!file.loose)||attachments.current.some(file=>file.kind==='image'&&!file.loose)&&/\b(reference|recreat\w*|match\w*|same|photo|picture)\b/i.test(text);
     let visualReview:VisualReview|undefined;
     // Long replies (a full reference recreation can run 60+ tools) would pass the server's item limit and lose all
     // the work. Older finished steps are folded into one short "already done" note; recent steps stay in full.
@@ -232,6 +259,9 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
       headLength += 1;
     };
     try {
+      setPhase('Reviewing credit cost');state.billing=await confirmAssistantBilling('assistant',controller.signal);
+      // One generated picture, or three things made by hand, counts as a new piece.
+      let made = 0, reviewed = false;
       for (let step = 0; step < MAX_STEPS; step++) {
         compact();
         const calls: { call_id: string; name: string; arguments: string }[] = [];
@@ -241,16 +271,27 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
           else if (event.type === 'tool') calls.push(event);
           else if (event.type === 'done') output = event.output;
           else if (event.type === 'error') failure = event;
-        }, controller.signal);
+        }, controller.signal,state.billing);
         if (controller.signal.aborted) throw new DOMException('Stopped', 'AbortError');
         if (failure) throw new Error((failure as { message: string }).message);
-        if (!calls.length) break;
+        if (!calls.length) {
+          // New artwork gets one hard look before it is called finished; left alone, the AI stops at the first good picture.
+          if (reviewed || made < 3 || !target.scope.includes('artwork') || step > MAX_STEPS - 6) break;
+          reviewed = true; setPhase('Pushing it further');
+          const view = await runTool(target, reply.id, 'view_design', '{}', controller.signal, state), picture = view.ok ? (view.data as { image?: unknown } | undefined)?.image : undefined;
+          if (typeof picture !== 'string') break;
+          stepStarts.push(input.length);
+          input = [...input, ...output, { role: 'user', content: [{ type: 'input_text', text: ART_REVIEW }, { type: 'input_image', image_url: picture }] }];
+          patch(reply.id, () => ({ text: '' }));
+          continue;
+        }
         stepStarts.push(input.length);
         input = [...input, ...output];
         for (const call of calls) {
           const outcome = await runTool(target, reply.id, call.name, call.arguments, controller.signal, state);
           visualReview=updateVisualReview(visualReview,call.name,outcome.ok,outcome.ok?outcome.data:undefined,TOOL_BY_NAME.get(call.name)?.risk!=='read');
           if (outcome.ok && TOOL_BY_NAME.get(call.name)?.risk !== 'read') changed = true;
+          if (outcome.ok) made += call.name === 'generate_artwork' ? 3 : /^(create_text|create_shape|create_pattern|place_reference_image)$/.test(call.name) ? 1 : 0;
           let parsed:Record<string,unknown>={};try{parsed=JSON.parse(call.arguments)}catch{}
           trace.tools.push({name:call.name,arguments:traceArguments(parsed),ok:outcome.ok});
           const comparison=(outcome.ok?outcome.data:undefined) as {comparison?:{colour_score?:number}}|undefined;
@@ -288,6 +329,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
         ...(kept ? { batch: 'applied' as const } : state.batchOpen && changed ? { batch: 'rolled-back' as const } : {}),
         actions: message.actions?.map(action => action.status === 'running' || action.status === 'waiting' ? { ...action, status: 'failed' as const } : action) }));
     } finally {
+      await closeAiRequest(state.billing);
       trace.status=controller.signal.aborted?'stopped':state.batchOpen&&!batches.current.has(reply.id)?'no-commit':'completed';void saveAiTrace(trace,learningOwner);
       setApproval(null); setBusy(false); setPhase(''); abort.current = null;
     }
@@ -322,7 +364,17 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     patch(messageId, message => ({ choices: message.choices && { ...message.choices, picked: files.length ? `upload:${message.choices.upload}` : label } }));
     void send(request, files);
   }, [busy, patch, send]);
+  /** Answer the brief card: sent as the user's next message, with their pictures when they add some. */
+  const answerBrief = useCallback((messageId: string, answered: BriefAnswer, files: Attachment[] = []) => {
+    if (busy) return;
+    patch(messageId, message => ({ brief: message.brief && { ...message.brief, answered } }));
+    const ideas = messagesRef.current.find(message => message.id === messageId)?.brief?.ideas ?? [], picked = answered.picked.map(index => ideas[index]).filter(Boolean);
+    if (picked.length) rememberIdeas('liked', picked);
+    // The sketch they chose goes with the message, so the finished piece keeps its idea.
+    const sketches = picked.filter(item => item.image).map((item): Attachment => ({ id: id(), name: `Idea sketch · ${item.name}`, kind: 'image', dataUrl: item.image!, thumb: item.image!, width: 360, height: 360, loose: true }));
+    void send(briefMessage(ideas, answered), [...files.map(file => ({ ...file, loose: true })), ...sketches].slice(0, 8));
+  }, [busy, patch, send]);
   /** The full-size picture for an attachment sent in this tab (saved chats keep only thumbnails). */
   const fullImage = useCallback((id: string) => attachments.current.find(item => item.id === id)?.dataUrl, []);
-  return { messages, busy, phase, approval, send, stop, retry, undo, canUndo, clear, pick, fullImage };
+  return { messages, busy, phase, approval, send, stop, retry, undo, canUndo, clear, pick, answerBrief, fullImage };
 }

@@ -103,12 +103,12 @@ export async function streamAssistantStep(config: AssistantModelConfig, turn: Re
   const started = Date.now();
   let response: Response;
   try {
-    response = await fetch('https://api.openai.com/v1/responses', {
+    response = await (config.fetchImpl ?? fetch)('https://api.openai.com/v1/responses', {
       method: 'POST', signal,
       headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: config.chatModel,
-        store: false,
+        store: false, service_tier: 'default',
         stream: true,
         instructions: assistantInstructions(turn.builder, turn.scope)+lessonInstructions(turn.input.filter((item: any)=>item.role==='user').map((item:any)=>typeof item.content==='string'?item.content:JSON.stringify(item.content?.filter((part:any)=>part.type==='input_text'))).join(' ').slice(-8000),turn.scope),
         input: [...turn.input, { role: 'developer', content: `Live design state (user is on the ${turn.builder} page), refreshed just now:\n${turn.context}` }],
@@ -168,25 +168,35 @@ export async function streamAssistantStep(config: AssistantModelConfig, turn: Re
   }
 }
 
+/** The look people read as made by AI. */
+const NO_POSTER = 'Never a centred bust in front of a sun, circle, skyline or stadium; no splashes, rays, smoke, laurel, banner or torn-edge vignette. Clothing, shoes and objects are unbranded: no maker logos, club crests, league badges or sponsor names.';
+
 /** Image generation for Artwork Studio. Returns a PNG data URL. */
 export async function generateAssistantImage(config: AssistantModelConfig, body: unknown, signal: AbortSignal) {
-  const raw = body as { prompt?: unknown; kind?: unknown; transparent?: unknown; colours?: unknown };
+  const raw = body as { prompt?: unknown; kind?: unknown; transparent?: unknown; colours?: unknown; shape?: unknown };
   if (typeof raw?.prompt !== 'string' || raw.prompt.trim().length < 3) throw new AssistantRequestError('Describe the artwork to create.');
-  const kind = ['illustration', 'graphic', 'texture', 'pattern-tile', 'reference'].includes(raw.kind as string) ? raw.kind as string : 'illustration';
+  const kind = ['idea-sketches', 'photo-cutout', 'ink-drawing', 'lettering', 'illustration', 'graphic', 'texture', 'pattern-tile', 'reference'].includes(raw.kind as string) ? raw.kind as string : 'illustration';
   const colours = Array.isArray(raw.colours) ? raw.colours.filter(c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).slice(0, 6) : [];
-  const transparent = raw.transparent !== false && (kind === 'illustration' || kind === 'graphic');
+  // Pattern tiles are opaque unless asked: a transparent tile lets an all-over print sit on the garment colour.
+  const transparent = kind === 'pattern-tile' ? raw.transparent === true : raw.transparent !== false && kind !== 'texture' && kind !== 'reference' && kind !== 'idea-sketches';
+  const size = ({ tall: '1024x1536', wide: '1536x1024' } as Record<string, string>)[raw.shape as string] ?? '1024x1024';
   const guidance = {
-    illustration: 'A single original illustration for a garment print, centred, clean edges, no text, no watermark, no mockup, no garment.',
-    graphic: 'An original flat graphic element for a garment print, bold shapes, crisp edges, no text, no watermark, no mockup.',
+    'idea-sketches': `One contact sheet of separate finished-looking artwork ideas for garment prints, in an exact, equal grid that fills the frame edge to edge. No gaps, borders, captions or panel numbers. Each panel is a complete artwork on its own flat background, and looks as if a different brilliant artist made it: its own medium, colours and layout, nothing shared between panels. No garments, no mockups. ${NO_POSTER}`,
+    // One ingredient at a time: the layout, type and treatment are made afterwards with Artwork Studio's own tools.
+    'photo-cutout': `A real editorial photograph of one subject, cut out cleanly. Believable anatomy, skin, fabric and hair, an unposed moment, strong directional light with deep shadows and clear highlights, slight film grain. Not an illustration, not airbrushed, no glow, no halo, no backdrop shape, no text, no logos. ${NO_POSTER} Leave a small clear margin on every side.`,
+    'ink-drawing': `Drawn by hand with brush and dip pen on paper: uneven line weight, dry-brush drag, blots, confident economical marks, large solid blacks against empty space. One ink unless colours are given. It must look like a person drew it: no smooth digital shading, no symmetry, no text. ${NO_POSTER}`,
+    lettering: 'Custom drawn lettering of exactly the word given, spelled correctly, as one connected shape filling the frame. The letters are the image: interlocking, distorted or grown into each other with real character, still readable. No standard typeface, no tagline, no extra words, no mockup.',
+    illustration: `An original illustration for a garment print with a distinct hand and point of view: a specific technique, an unexpected crop or angle, deliberate colour. No text, no watermark, no mockup, no garment. ${NO_POSTER}`,
+    graphic: `An original flat graphic element for a garment print: bold, unusual silhouette, crisp edges, no text, no watermark, no mockup. ${NO_POSTER}`,
     texture: 'A seamless, even, flat texture filling the whole square, no objects, no text.',
     'pattern-tile': 'A seamless repeating pattern tile that tiles edge to edge, flat, no text.',
     reference: 'A design concept image, flat lay, plain background.',
   }[kind];
-  const prompt = `${guidance}${colours.length ? ` Limited palette: ${colours.join(', ')}.` : ''} ${transparent ? 'Transparent background.' : ''}\n\n${raw.prompt.trim().slice(0, 1600)}`;
-  const request = async (withBackground: boolean) => fetch('https://api.openai.com/v1/images/generations', {
+  const prompt = `${guidance}${colours.length ? ` Limited palette: ${colours.join(', ')}.` : ''} ${transparent ? 'Transparent background.' : ''}\n\n${raw.prompt.trim().slice(0, kind === 'idea-sketches' ? 3200 : 1600)}`;
+  const request = async (withBackground: boolean) => (config.fetchImpl ?? fetch)('https://api.openai.com/v1/images/generations', {
     method: 'POST', signal,
     headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: config.imageModel, prompt, size: '1024x1024', n: 1, ...(withBackground && transparent ? { background: 'transparent', output_format: 'png' } : {}) }),
+    body: JSON.stringify({ model: config.imageModel, prompt, size, n: 1, ...(kind === 'idea-sketches' ? { quality: 'low' } : {}), ...(withBackground && transparent ? { background: 'transparent', output_format: 'png' } : {}) }),
   });
   let response = await request(true);
   if (response.status === 400 && transparent) response = await request(false);
@@ -195,6 +205,34 @@ export async function generateAssistantImage(config: AssistantModelConfig, body:
   const b64 = result?.data?.[0]?.b64_json;
   if (!b64) throw new AssistantRequestError('No image came back. Please retry.', 502);
   return { image: 'data:image/png;base64,' + b64, transparent };
+}
+
+/** Changes one part of an existing picture and leaves the rest as it was. Returns a PNG data URL at the size sent. */
+export async function editAssistantImage(config: AssistantModelConfig, body: unknown, signal: AbortSignal) {
+  const raw = body as { image?: unknown; change?: unknown; size?: unknown; transparent?: unknown };
+  const match = typeof raw?.image === 'string' ? /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(raw.image) : null;
+  if (!match) throw new AssistantRequestError('Choose a picture to change.');
+  if (match[2].length > 8_000_000) throw new AssistantRequestError('This picture is too large to change.', 413);
+  if (typeof raw.change !== 'string' || raw.change.trim().length < 3) throw new AssistantRequestError('Say what to change in the picture.');
+  const size = ['1024x1024', '1536x1024', '1024x1536'].includes(raw.size as string) ? raw.size as string : '1024x1024';
+  const transparent = raw.transparent === true;
+  const prompt = `Edit this garment print artwork. Make only the change asked for. Keep everything else the same: composition, position, scale, outlines, line quality, colours, lettering and texture. Do not crop, move or add a border, mockup, garment or watermark.${transparent ? ' Keep the empty background transparent.' : ''}\n\nChange: ${raw.change.trim().slice(0, 1600)}`;
+  const bytes = Uint8Array.from(atob(match[2]), c => c.charCodeAt(0));
+  const send = (withBackground: boolean) => {
+    const form = new FormData();
+    form.append('model', config.imageModel);
+    form.append('image[]', new Blob([bytes], { type: match[1] }), `artwork.${match[1].split('/')[1]}`);
+    form.append('prompt', prompt); form.append('size', size); form.append('n', '1'); form.append('output_format', 'png');
+    if (withBackground) form.append('background', 'transparent');
+    return (config.fetchImpl ?? fetch)('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { Authorization: 'Bearer ' + config.apiKey }, body: form });
+  };
+  let response = await send(transparent), cleared = transparent;
+  if (response.status === 400 && transparent) { response = await send(false); cleared = false; }
+  const result = await response.json().catch(() => null) as { data?: { b64_json?: string }[]; error?: { message?: string } } | null;
+  if (!response.ok) throw new AssistantRequestError(friendly(response.status, result?.error?.message), response.status >= 500 ? 502 : response.status);
+  const b64 = result?.data?.[0]?.b64_json;
+  if (!b64) throw new AssistantRequestError('No picture came back. Please retry.', 502);
+  return { image: 'data:image/png;base64,' + b64, transparent: cleared };
 }
 
 /**
@@ -230,11 +268,11 @@ Never change the design. Never add anything the designer did not set.`;
 /** Lets the reasoning model look at the mockup and spec and write precise art direction; falls back to the raw spec. */
 async function artDirection(config: AssistantModelConfig, dataUrl: string, brief: string, view: string, signal: AbortSignal, prints: { image: string; label: string }[] = []): Promise<string> {
   try {
-    const response = await fetch('https://api.openai.com/v1/responses', {
+    const response = await (config.fetchImpl ?? fetch)('https://api.openai.com/v1/responses', {
       method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
       headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: config.chatModel, store: false, instructions: ART_DIRECTOR, max_output_tokens: 4000,
+        model: config.chatModel, store: false, service_tier: 'default', instructions: ART_DIRECTOR, max_output_tokens: 4000,
         ...(config.reasoning !== 'none' ? { reasoning: { effort: 'medium' } } : {}),
         input: [{ role: 'user', content: [
           { type: 'input_text', text: `This is the ${view} of the garment.\n\nSpec:\n${brief}` },
@@ -278,7 +316,7 @@ export async function generateGarmentRender(config: AssistantModelConfig, body: 
     form.append('quality', 'high');
     form.append('n', '1');
     if (extras) { form.append('input_fidelity', 'high'); form.append('output_format', 'jpeg'); form.append('output_compression', '90'); }
-    return fetch('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { Authorization: 'Bearer ' + config.apiKey }, body: form });
+    return (config.fetchImpl ?? fetch)('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { Authorization: 'Bearer ' + config.apiKey }, body: form });
   };
   let response = await send(true);
   // Some image models reject the optional fidelity/format settings: retry with the basics.

@@ -1,8 +1,9 @@
+import {createAiUsageMeter} from '../shared/aiUsage.ts'
 import { loadEnv, type Plugin } from 'vite'
 import { appendFile, mkdir } from 'node:fs/promises'
 import { assistantModelConfig, type AssistantModelConfig } from '../shared/assistant/models.ts'
 import approvedLessons from '../shared/assistant/approved-lessons.json' with { type: 'json' }
-import { AssistantRequestError, generateAssistantImage, generateGarmentRender, sanitiseTurn, streamAssistantStep } from '../shared/assistant/server.ts'
+import { AssistantRequestError, editAssistantImage, generateAssistantImage, generateGarmentRender, sanitiseTurn, streamAssistantStep } from '../shared/assistant/server.ts'
 
 /**
  * Ceriga AI while developing, without Supabase. Reads OPENAI_API_KEY (and optional CERIGA_AI_MODEL, CERIGA_AI_REASONING,
@@ -10,6 +11,7 @@ import { AssistantRequestError, generateAssistantImage, generateGarmentRender, s
  *   GET  /api/assistant/status -> { ai, model }
  *   POST /api/assistant/step   { builder, input, context } -> NDJSON events
  *   POST /api/assistant/image  { prompt, kind, transparent, colours } -> { image }
+ *   POST /api/assistant/edit   { image, change, size, transparent } -> { image, transparent }  (change part of a picture)
  *   POST /api/assistant/render { reference, brief, view } -> { image }  (Real view)
  */
 const MAX_BODY = 40 * 1024 * 1024
@@ -32,7 +34,7 @@ export function assistantDevPlugin(): Plugin {
     apply: 'serve',
     configResolved(resolved) {
       const env = loadEnv(resolved.mode, resolved.envDir ?? process.cwd(), '')
-      config = assistantModelConfig(name => env[name])
+      config = env.CERIGA_ALLOW_UNMETERED_AI === '1' ? assistantModelConfig(name => env[name]) : null
     },
     configureServer(server) {
       server.middlewares.use('/api/assistant', async (req, res) => {
@@ -41,21 +43,25 @@ export function assistantDevPlugin(): Plugin {
         try {
           if (req.method === 'GET' && action === 'status') return send(200, { ai: Boolean(config), model: config?.chatModel ?? null, lessons: (approvedLessons as unknown[]).length })
           if (req.method !== 'POST') return send(405, { error: 'Use POST.' })
-          if (!config) return send(503, { error: 'Ceriga AI is not set up. Add OPENAI_API_KEY to .env and restart the dev server.' })
+          if (!config) return send(503, { error: 'Ceriga AI is not set up. Use the signed-in production AI service. Direct local provider calls require the explicit CERIGA_ALLOW_UNMETERED_AI=1 developer override.' })
           const body = await readJson(req)
+          const meter=createAiUsageMeter({userId:'00000000-0000-0000-0000-000000000000',action:action==='render'?'real_view':action==='image'||action==='edit'?'artwork_image':'assistant_step'},async metric=>{await mkdir(LOG,{recursive:true});await appendFile(`${LOG}/usage.jsonl`,JSON.stringify(metric)+'\n')})
+          const meteredConfig={...config,fetchImpl:meter.fetch}
           const controller = new AbortController()
           res.on('close', () => { if (!res.writableEnded) controller.abort() })
-          if (action === 'image') return send(200, await generateAssistantImage(config, body, AbortSignal.any([controller.signal, AbortSignal.timeout(150000)])))
-          if (action === 'render') return send(200, await generateGarmentRender(config, body, AbortSignal.any([controller.signal, AbortSignal.timeout(170000)])))
+          if (action === 'image') return send(200, await generateAssistantImage(meteredConfig, body, AbortSignal.any([controller.signal, AbortSignal.timeout(150000)])))
+          if (action === 'edit') return send(200, await editAssistantImage(meteredConfig, body, AbortSignal.any([controller.signal, AbortSignal.timeout(150000)])))
+          if (action === 'render') return send(200, await generateGarmentRender(meteredConfig, body, AbortSignal.any([controller.signal, AbortSignal.timeout(170000)])))
           if (action !== 'step') return send(404, { error: 'Unknown action.' })
           const turn = sanitiseTurn(body, config.vision)
           res.statusCode = 200
           res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8')
           res.setHeader('Cache-Control', 'no-cache, no-transform')
           res.flushHeaders?.()
-          await streamAssistantStep(config, turn, event => { if (!res.writableEnded) res.write(JSON.stringify(event) + '\n') },
+          await streamAssistantStep(meteredConfig, turn, event => { if (!res.writableEnded) res.write(JSON.stringify(event) + '\n') },
             AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]),
-            async metric => { await mkdir(LOG, { recursive: true }); await appendFile(`${LOG}/usage.jsonl`, JSON.stringify(metric) + '\n') })
+            undefined)
+          await meter.flush()
           res.end()
         } catch (error) {
           if (res.headersSent) { res.end(JSON.stringify({ type: 'error', message: 'The request failed.' }) + '\n'); return }

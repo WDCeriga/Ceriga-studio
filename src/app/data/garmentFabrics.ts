@@ -1,8 +1,13 @@
+import { FABRIC_CONSTRUCTIONS } from './fabricConstructions';
 import {lighterInteriorColour} from './interiorColour';
 import { getGarmentSvgConfig, garmentLayerLabel, type GarmentSvgGarmentType, type ResolvedGarmentLayer } from './garmentSvgCatalog';
 
 export * from './fabricLibrary';
 import { FABRIC_FINISHES, isDefaultLook, FABRIC_LIBRARY, type FabricLook, type GarmentFabric } from './fabricLibrary';
+
+/** Picker order: each family together, everyday cloths first. */
+export const FABRIC_CATEGORIES = ['Jersey', 'Sweatshirt', 'Rib', 'Textured knit', 'Woven', 'Technical'];
+export const FABRIC_GALLERY: GarmentFabric[] = [...FABRIC_LIBRARY].sort((a, b) => FABRIC_CATEGORIES.indexOf(a.category) - FABRIC_CATEGORIES.indexOf(b.category));
 
 export type FabricSurface = 'face' | 'reverse' | 'lining';
 export type FabricCategory = 'body' | 'sleeves' | 'neck' | 'hood' | 'cuffs' | 'waistband' | 'hem' | 'pockets' | 'panels' | 'lining';
@@ -22,6 +27,8 @@ export interface FabricAssignments {
   interior?: InteriorMaterialState;
   /** Fabric look edits by fabric id. */
   looks?: Record<string, FabricLook>;
+  /** Rib width by part id: distance between ribs on the garment canvas. */
+  ribWidths?: Record<string, number>;
 }
 export interface FabricPart {
   id: string; label: string; role: string; group?: string; interior?: boolean;
@@ -134,6 +141,7 @@ const copyState = (current?: FabricAssignments): FabricAssignments => ({
   ...(current?.categoryDefaults ? { categoryDefaults: { ...current.categoryDefaults } } : {}),
   ...(current?.interior ? { interior: { ...current.interior } } : {}),
   ...(current?.looks ? { looks: { ...current.looks } } : {}),
+  ...(current?.ribWidths ? { ribWidths: { ...current.ribWidths } } : {}),
 });
 const members = (parts: FabricPart[], group: string) => parts.filter(part => part.group === group).sort((a, b) => a.id.localeCompare(b.id));
 
@@ -345,17 +353,19 @@ export function setFabricLook(current: FabricAssignments | undefined, fabricId: 
   return next;
 }
 
-/** Real-world size of each fabric's surface structure at standard scale, for briefs and captions. */
-const REAL_SIZE: Record<string, { mm: number; what: string }> = {
-  jersey: { mm: .5, what: 'stitches' }, interlock: { mm: .4, what: 'stitches' }, terry: { mm: .6, what: 'face stitches' },
-  loopback: { mm: .6, what: 'face stitches' }, fleece: { mm: .6, what: 'face stitches' }, 'brushed-fleece': { mm: .6, what: 'face stitches' },
-  'rib-1x1': { mm: 1.5, what: 'ribs' }, 'rib-2x2': { mm: 3, what: 'ribs' }, waffle: { mm: 5.5, what: 'waffle cells' },
-  pique: { mm: 2, what: 'honeycomb cells' }, twill: { mm: 1, what: 'twill lines' }, denim: { mm: 1.2, what: 'twill lines' },
-  taslan: { mm: .5, what: 'weave' }, mesh: { mm: 2, what: 'holes' },
-};
+/** Set (or with undefined, reset) the rib width of some parts. */
+export function setRibWidth(current: FabricAssignments | undefined, partIds: readonly string[], pitch: number | undefined): FabricAssignments {
+  const next = copyState(current), ribWidths = { ...next.ribWidths };
+  // Both trouser cuffs are drawn as one set of ribs, kept under the left cuff.
+  const ids = partIds.includes('trouserCuffRight') && !partIds.includes('bodyHem') ? [...partIds, 'bodyHem'] : partIds;
+  for (const id of ids) if (pitch) ribWidths[id] = pitch; else delete ribWidths[id];
+  if (Object.keys(ribWidths).length) next.ribWidths = ribWidths; else delete next.ribWidths;
+  return next;
+}
+
 /** "waffle cells about 8.3 mm across (enlarged 150%)" — the edited real size, so photos and factories match the edit. */
 export function fabricLookSummary(fabric: GarmentFabric): string {
-  const look = fabric.look, size = REAL_SIZE[fabric.textureType], parts: string[] = [];
+  const look = fabric.look, size = FABRIC_CONSTRUCTIONS[fabric.textureType], parts: string[] = [];
   const scale = look?.scale ?? 1, depth = look?.depth ?? 1;
   if (size) parts.push(`${size.what} about ${(size.mm * scale).toFixed(size.mm * scale < 2 ? 1 : 1)} mm${scale !== 1 ? ` (${scale > 1 ? 'enlarged' : 'reduced'} to ${Math.round(scale * 100)}% of standard)` : ''}`);
   if (depth !== 1) parts.push(depth === 0 ? 'texture pressed flat' : `texture ${depth > 1 ? 'deeper and more pronounced' : 'flatter and subtler'} (${Math.round(depth * 100)}% depth)`);
@@ -368,7 +378,9 @@ export function fabricLookSummary(fabric: GarmentFabric): string {
 export function resolvePartMaterial(current: FabricAssignments | undefined, part: FabricPart, parts: readonly FabricPart[] = []): ResolvedPartMaterial {
   const surface = partSurface(part);
   const fabricId = resolvedFabricId(current, part, parts, new Set());
-  return { fabric: withLook(fabricById.get(fabricId ?? ''), current?.looks?.[fabricId ?? '']), fabricId, surface, interior: surface === 'reverse' };
+  const fabric = fabricById.get(fabricId ?? ''), look = current?.looks?.[fabricId ?? ''];
+  const ribPitch = fabric?.category === 'Rib' ? current?.ribWidths?.[part.id] ?? current?.ribWidths?.[part.parentId ?? ''] : undefined;
+  return { fabric: withLook(fabric, ribPitch ? { ...look, ribPitch } : look), fabricId, surface, interior: surface === 'reverse' };
 }
 
 export function resolvePartFabric(current: FabricAssignments | undefined, part: FabricPart, parts: readonly FabricPart[] = []): GarmentFabric | undefined {

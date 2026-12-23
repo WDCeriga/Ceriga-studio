@@ -6,13 +6,15 @@ import {productionOptions} from '../artworkProduction';
 import {placeOnGarment,garmentPlacements,type PlacementId} from '../../components/builder/artwork-engine/geometry/placement';
 import type { DesignElement } from '../../components/builder/PrintStudioEditor';
 import { DEFAULT_PRINT_METHOD, PRINT_METHODS } from '../../components/builder/PrintStudioEditor';
-import { SHAPE_ASSETS, PATTERN_ASSETS } from '../../components/builder/printsStudio/studioAssets';
+import { PATTERN_CATALOG, patternDefinition } from '../patternCatalog';
+import { SHAPE_ASSETS } from '../../components/builder/printsStudio/studioAssets';
 import { studioShapeDefaults } from '../studioShapePresets';
-import { initialPatternSettings, patternAppearance, garmentPatternPlacement } from '../patternEditing';
+import { initialPatternSettings, patternAppearance, garmentPatternPlacement, customPatternSettings } from '../patternEditing';
 import { createShapeEffect, createTextEffect, shapeEffectControls, textEffectControls, SHAPE_EFFECTS, TEXT_EFFECTS, RETIRED_EFFECTS, type TextEffectId } from '../textEffects';
-import { IMAGE_FILTERS, type ImageFilterId } from '../imageFilters';
+import { ONE_INK_LOOKS, imageFilterControls, IMAGE_FILTERS, MAX_LOOKS, CUT_LOOKS, SYSTEM_LOOKS, addLook, lookStack, setCutLook, setTopLook, type ImageFilterId, type ImageLook } from '../imageFilters';
 import { updateTextCurve } from '../textCurveControls';
 import { CLOTHING_FONT_NAMES,CLOTHING_FONTS } from '../displayFonts';
+import { STUDIO_FONTS, studioFontIdentity } from '../studioFontCatalog';
 
 /**
  * Ceriga AI artwork operations: pure functions over the Artwork document, building the same objects
@@ -38,12 +40,22 @@ export class ArtworkOpError extends Error {}
 export const ARTWORK_PRINT_METHODS=PRODUCTION_METHODS.map(row=>row[0]);
 export const ARTWORK_FONTS = ['Inter', 'Montserrat', 'Poppins', ...CLOTHING_FONT_NAMES];
 export const ARTWORK_FONT_VARIANTS=CLOTHING_FONTS.map(font=>({font:font.family,category:font.category,weights:[font.weight>=600?'bold':'normal'],note:'Use the supplied face; simulated bold cannot be outlined faithfully.'}));
-function validateNativeWeight(family:string|undefined,weight:string|undefined){const font=CLOTHING_FONTS.find(font=>font.family===family);if(font&&weight==='bold'&&font.weight<600)throw new ArtworkOpError(`${family} has a regular face only. Use weight normal to keep its actual editable glyphs.`);}
+/** Display type by character, so the AI reaches past the usual condensed caps. Every family is in the font picker. */
+export const ARTWORK_FONT_LOOKS: Record<string, string[]> = {
+  'fat and soft': ['Bagel Fat One', 'Chango', 'Modak', 'Titan One', 'Rubik Bubbles', 'Lilita One'], 'heavy and wide': ['Dela Gothic One', 'Unbounded', 'Krona One', 'Rubik Mono One', 'Climate Crisis', 'Archivo Black'],
+  'tall and tight': ['Six Caps', 'League Gothic', 'Big Shoulders Display', 'Antonio', 'Anton'], 'blocky and strange': ['Gasoek One', 'Tilt Warp', 'Kablammo', 'Rubik Puddles', 'Bungee Shade'],
+  'worn or sprayed': ['Rubik Distressed', 'Rubik Spray Paint', 'Rubik Wet Paint', 'Lacquer', 'Special Elite'], 'written by hand': ['Rock Salt', 'Reenie Beanie', 'Covered By Your Grace', 'Sedgwick Ave Display', 'Permanent Marker'],
+  'script and swash': ['Shrikhand', 'Yellowtail', 'Lobster', 'Pinyon Script'], 'techno and pixel': ['Zen Dots', 'Orbitron', 'Syne', 'Silkscreen', 'Pixelify Sans', 'Rubik 80s Fade'],
+  'dark and gothic': ['Pirata One', 'UnifrakturCook', 'New Rocker', 'Grenze Gotisch', 'Metal Mania'], 'old print': ['Ultra', 'Abril Fatface', 'Alfa Slab One', 'Rye', 'Londrina Solid'],
+};
+/** Whether a real bold face exists in the picker's catalogue. */
+const studioBold = (family?: string) => STUDIO_FONTS.find(font => font.family === family)?.weights.includes(700);
+function validateNativeWeight(family:string|undefined,weight:string|undefined){const font=CLOTHING_FONTS.find(font=>font.family===family);if(font&&weight==='bold'&&font.weight<600)throw new ArtworkOpError(`${family} has a regular face only. Use weight normal to keep its actual editable glyphs.`);if(!font&&weight==='bold'&&studioBold(family)===false)throw new ArtworkOpError(`${family} has one weight. Use weight normal.`);}
 export const ARTWORK_SHAPES = SHAPE_ASSETS.filter(shape => shape.id !== 'custom-polygon').map(shape => shape.id);
-export const ARTWORK_PATTERNS = PATTERN_ASSETS.filter(pattern => pattern.id !== 'custom').map(pattern => pattern.id);
+export const ARTWORK_PATTERNS = PATTERN_CATALOG.filter(pattern => pattern.id !== 'custom' && !pattern.retired).map(pattern => pattern.id);
 export const ARTWORK_TEXT_EFFECTS = TEXT_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
 export const ARTWORK_SHAPE_EFFECTS = SHAPE_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
-export const ARTWORK_FILTERS = IMAGE_FILTERS.map(filter => filter.id);
+export const ARTWORK_FILTERS = IMAGE_FILTERS.map(filter => filter.id).filter(id => !SYSTEM_LOOKS.includes(id));
 /** Cap height is about 70% of the font size for most display faces. */
 const CAP = 0.7;
 
@@ -51,10 +63,12 @@ const newId = () => `ai-${crypto.randomUUID().slice(0, 8)}`;
 const round = (value: number) => Math.round(value * 10) / 10;
 const fontOf = (font?: string) => {
   if (!font) return undefined;
-  const match = ARTWORK_FONTS.find(name => name.toLowerCase() === font.trim().toLowerCase());
-  if (!match) throw new ArtworkOpError(`Font "${font}" is not available. Choose one of: ${ARTWORK_FONTS.join(', ')}.`);
+  const wanted = font.trim().toLowerCase(), match = ARTWORK_FONTS.find(name => name.toLowerCase() === wanted) ?? STUDIO_FONTS.find(item => item.family.toLowerCase() === wanted)?.family;
+  if (!match) throw new ArtworkOpError(`Font "${font}" is not available. Choose one of: ${[...new Set([...ARTWORK_FONTS, ...Object.values(ARTWORK_FONT_LOOKS).flat()])].join(', ')}.`);
   return match;
 };
+/** The picker's own font record, so saved projects and exports load the right file. */
+const fontRecord = (family?: string) => family && !ARTWORK_FONTS.includes(family) ? studioFontIdentity(family) ?? {} : {};
 const centre = (scene: ArtworkScene) => ({ x: scene.area.x + scene.area.width / 2, y: scene.area.y + scene.area.height / 2 });
 const onSide = (scene: ArtworkScene, side?: 'front' | 'back') => scene.sided ? side ?? scene.side : undefined;
 const visibleOnSide = (element: DesignElement, scene: ArtworkScene) => !scene.sided || (element.side ?? 'front') === scene.side;
@@ -75,7 +89,7 @@ export function artworkSummary(elements: DesignElement[], scene: ArtworkScene, f
     ...(element.type === 'text' ? { text: element.content.slice(0, 120), font: element.fontFamily, weight: element.fontWeight, cap_height_cm: round((element.fontSize ?? 30) * CAP / scene.unitsPerCm), colour: element.color, curve: element.textCurveAmount ? (element.textCurveDirection === 'down' ? -1 : 1) * element.textCurveAmount : undefined } : {}),
     ...(element.type === 'shape' ? { shape: element.content, fill: element.shapeFilled ? element.shapeFillColor : undefined, stroke: element.borderWidth ? element.shapeStrokeColor : undefined } : {}),
     ...(element.type === 'pattern' ? { pattern: element.content, target: element.patternTarget, coverage:element.patternCoverage, colours:element.patternColors??[element.color], repeat_cm:element.patternTileCm, sett:element.patternSett, repeat_rotation:element.patternRotation, print_method:element.printMethod } : {}),
-    ...(element.type === 'image' ? { raster: true, filter: element.imageFilter?.id, generated: element.layerName?.startsWith('AI ') || undefined } : {}),
+    ...(element.type === 'image' ? { raster: true, filter: lookStack(element.imageFilter)[0]?.id, filters: element.imageFilter?.layers?.length ? lookStack(element.imageFilter).map(look => `${look.id} ${look.intensity ?? 100}%${look.hidden ? ' (hidden)' : ''}`) : undefined, generated: element.layerName?.startsWith('AI ') || undefined } : {}),
     x: round(element.x), y: round(element.y), width: round(element.width), height: round(element.height),
     width_cm: round(element.width / scene.unitsPerCm), ...(element.rotation ? { rotation: round(element.rotation) } : {}),
     ...(full ? { opacity: element.opacity, effects: [...(element.textEffects ?? []), ...(element.shapeEffects ?? [])].filter(effect => effect.enabled).map(effect => effect.type), hidden: element.hidden || undefined, locked: element.locked || undefined } : {}),
@@ -114,7 +128,7 @@ export function createText(elements: DesignElement[], scene: ArtworkScene, args:
     id: newId(), type: 'text', content: text, layerName: args.name ?? text.slice(0, 32),
     x: args.x ?? at.x, y: args.y ?? at.y, width: Math.max(20, fontSize * text.length * 0.6), height: fontSize * 1.2,
     autoHeight: true, autoWidth: true, textFrameMode: 'point', rotation: args.rotation ?? 0,
-    fontSize: round(fontSize), fontFamily: fontOf(args.font) ?? 'Inter', color: colour, borderWidth: args.outline ? Math.max(0.6, fontSize / 40) : 0, borderColor: args.outline ? colour : '#FFFFFF',
+    fontSize: round(fontSize), fontFamily: fontOf(args.font) ?? 'Inter', ...fontRecord(fontOf(args.font)), color: colour, borderWidth: args.outline ? Math.max(0.6, fontSize / 40) : 0, borderColor: args.outline ? colour : '#FFFFFF',
     opacity: 100, locked: false, textAlign: args.align ?? 'center', fontStyle: 'normal', textTransform: 'none', letterSpacing: args.letter_spacing ?? 0, lineSpacing: 115,
     fontWeight: args.weight ?? 'normal', textFillMode: args.outline ? 'outline' : 'filled', textCurveAmount: 0, textCurveShape: 'arc', textCurveDirection: 'up', textCurveRadius: 260,
     textCurveSpacing: 0, textCurveSide: 'outside', printMethod: DEFAULT_PRINT_METHOD, side: onSide(scene, args.side),
@@ -144,6 +158,8 @@ export function createShape(elements: DesignElement[], scene: ArtworkScene, args
 type PatternArgs = {
   pattern: string; colours?: string[]; scale?: number; target?: string; parts?: string[]; cover?: 'garment' | 'parts' | 'area';
   both_sides?: boolean; keep_collar_plain?: boolean; stripe_cm?: number; repeat_cm?: number; opacity?: number; side?: 'front' | 'back';
+  /** A generated tile for pattern "custom", set by the adapter before this runs. */
+  source?: { src: string; width: number; height: number; name: string }; layout?: 'grid' | 'brick' | 'half-drop' | 'mirror' | 'random' | 'toss'; name?: string;
 };
 
 /**
@@ -151,22 +167,33 @@ type PatternArgs = {
  * filling chosen garment parts, or as a free block in the print area. Stripe width and repeat can be given in cm.
  */
 export function createPattern(elements: DesignElement[], scene: ArtworkScene, args: PatternArgs, targets: string[]): ArtworkResult {
-  if (!ARTWORK_PATTERNS.includes(args.pattern)) throw new ArtworkOpError(`Pattern "${args.pattern}" is not available. Choose one of: ${ARTWORK_PATTERNS.join(', ')}.`);
+  const custom = args.pattern === 'custom' && Boolean(args.source);
+  if (args.pattern === 'custom' && !custom) throw new ArtworkOpError('A custom pattern needs a motif to draw.');
+  if (!custom && !ARTWORK_PATTERNS.includes(args.pattern)) throw new ArtworkOpError(`Pattern "${args.pattern}" is not available. Choose one of: ${ARTWORK_PATTERNS.join(', ')}.`);
   const parts = [...(args.parts ?? []), ...(args.target ? [args.target] : [])].filter((part, i, all) => all.indexOf(part) === i);
   const unknown = parts.filter(part => !targets.includes(part));
   if (unknown.length) throw new ArtworkOpError(`${unknown.join(', ')} ${unknown.length > 1 ? 'are not garment parts' : 'is not a garment part'} a pattern can fill here. Parts: ${targets.join(', ') || 'none'}.`);
   const cover = parts.length ? 'parts' : args.cover ?? (scene.sided ? 'garment' : 'area');
   if (cover === 'parts' && !parts.length) throw new ArtworkOpError('Say which parts to fill.');
-  const settings = initialPatternSettings(args.pattern, args.colours?.[0] ?? scene.ink);
+  const settings = { ...initialPatternSettings(args.pattern, args.colours?.[0] ?? scene.ink),
+    ...(custom && args.source ? { ...customPatternSettings(args.source), patternRepeat: args.layout ?? 'half-drop' } : {}) };
+  const title = custom ? args.name?.trim() || 'Custom pattern' : `${args.pattern} pattern`;
   const multicolour = Boolean(settings.patternColors);
   const canvas = scene.canvas ?? { width: 800, height: 700 }, at = centre(scene);
   // Real-world sizing: one repeat (stripe + gap) and the stripe itself, in cm.
   const sizing: Partial<DesignElement> = {};
   if (args.repeat_cm) { sizing.patternTileCm={width:args.repeat_cm,height:args.repeat_cm};sizing.artworkUnitsPerCm=scene.unitsPerCm;sizing.patternCount = 10; sizing.patternReferenceSize = round(args.repeat_cm * scene.unitsPerCm * 10); sizing.patternScale = 100; sizing.patternSpacing = 0; }
   else if (args.scale) sizing.patternCount = Math.round(args.scale);
-  if (args.stripe_cm) sizing.patternThickness = round(args.stripe_cm * scene.unitsPerCm);
+  const cloth = patternDefinition(args.pattern), has = (key: string) => cloth?.options?.some(option => option.key === key);
+  if (cloth?.pro && has('width') && args.stripe_cm) {
+    // Drawn cloths take the stripe as a share of its repeat, so one stripe per repeat keeps both sizes true.
+    const repeat = args.repeat_cm ?? args.stripe_cm * 2;
+    Object.assign(sizing, { patternTileCm: { width: repeat, height: repeat }, artworkUnitsPerCm: scene.unitsPerCm, patternCount: 10, patternReferenceSize: round(repeat * scene.unitsPerCm * 10), patternScale: 100, patternSpacing: 0,
+      patternOptions: { width: Math.max(5, Math.min(90, Math.round(args.stripe_cm / repeat * 100))), ...(has('repeats') ? { repeats: 1 } : {}) } });
+  } else if (args.stripe_cm) sizing.patternThickness = round(args.stripe_cm * scene.unitsPerCm);
+  else if (args.repeat_cm && has('repeats')) sizing.patternOptions = { repeats: 1 };
   const base = (part?: string): DesignElement => ({
-    id: newId(), type: 'pattern', content: args.pattern, layerName: `${args.pattern} pattern${part ? ` · ${part}` : cover === 'garment' ? ' · whole garment' : ''}`,
+    id: newId(), type: 'pattern', content: args.pattern, layerName: `${title}${part ? ` · ${part}` : cover === 'garment' ? ' · whole garment' : ''}`,
     rotation: 0, borderWidth: 0, locked: false, aspectLocked: false, ...settings,
     ...(args.colours?.length ? { color: args.colours[0], patternColors: multicolour ? args.colours : undefined } : {}),
     ...sizing, opacity: args.opacity ?? 100,
@@ -178,7 +205,7 @@ export function createPattern(elements: DesignElement[], scene: ArtworkScene, ar
   });
   const added = cover === 'parts' ? parts.map(part => base(part)) : [base()];
   const where = cover === 'parts' ? ` on ${parts.join(', ')}` : cover === 'garment' ? ` across the whole garment${args.both_sides === false ? ' (this side)' : ''}` : '';
-  return { elements: [...elements, ...added], selectedId: added[0].id, summary: `Added ${args.pattern}${where}`, data: { ids: added.map(item => item.id) } };
+  return { elements: [...elements, ...added], selectedId: added[0].id, summary: `Added ${custom ? title.toLowerCase() : args.pattern}${where}`, data: { ids: added.map(item => item.id) } };
 }
 
 export function updateObject(elements: DesignElement[], scene: ArtworkScene, args: { id: string; text?: string; font?: string; font_size?: number; height_cm?: number; colour?: string; fill?: string; stroke?: string; stroke_width?: number; opacity?: number; weight?: 'normal' | 'bold'; letter_spacing?: number; curve?: number; outline?: boolean; shadow?: { enabled: boolean; colour?: string; blur?: number; x?: number; y?: number; opacity?: number }; name?: string; hidden?: boolean; locked?: boolean;print_method?:string }): ArtworkResult {
@@ -188,7 +215,7 @@ export function updateObject(elements: DesignElement[], scene: ArtworkScene, arg
   const textOnly = ['text', 'font', 'font_size', 'height_cm', 'weight', 'letter_spacing', 'curve', 'outline'].filter(key => (args as Record<string, unknown>)[key] !== undefined);
   if (element.type !== 'text' && textOnly.length) throw new ArtworkOpError(`${textOnly.join(', ')} only apply to text; ${args.id} is a ${element.type}.`);
   if (args.text !== undefined) { if (!args.text.trim()) throw new ArtworkOpError('Text cannot be empty.'); next={...next,content:args.text,textCharacterStyles:remapTextStyles(element.content,args.text,element.textCharacterStyles),textKerningPairs:remapTextKerning(element.content,args.text,element.textKerningPairs),textGlyphTransforms:undefined,...(element.textBadge?{textBadge:{...element.textBadge,top:args.text}}:{})}; }
-  if (args.font) next.fontFamily = fontOf(args.font);
+  if (args.font) { next.fontFamily = fontOf(args.font); Object.assign(next, { fontId: undefined, fontPostscriptName: undefined, fontDisplayName: undefined }, fontRecord(next.fontFamily)); }
   if(args.font!==undefined||args.weight!==undefined)validateNativeWeight(next.fontFamily,args.weight??next.fontWeight);
   if (args.height_cm) next.fontSize = round(args.height_cm * scene.unitsPerCm / CAP);
   else if (args.font_size) next.fontSize = args.font_size;
@@ -273,12 +300,15 @@ export function arrangeLayer(elements: DesignElement[], args: { id: string; to: 
   return { elements: [...rest.slice(0, position), { ...element, layerOrderExplicit: true }, ...rest.slice(position)], summary: `Moved ${describe(element)} ${args.to === 'front' || args.to === 'back' ? `to the ${args.to}` : args.to}` };
 }
 
-export function applyEffect(elements: DesignElement[], args: { id: string; effect: string; amount?: number; seed?:number; settings?:Record<string,number>; remove?: boolean }): ArtworkResult {
+export function applyEffect(elements: DesignElement[], args: { id: string; effect: string; amount?: number; seed?:number; settings?:Record<string,number|string>; picture_id?: string; remove?: boolean }): ArtworkResult {
   const element = find(elements, args.id);
   if(element.locked)throw new ArtworkOpError('Unlock this object first.');
   if (element.type !== 'text' && element.type !== 'shape' && element.type !== 'drawing' && !(args.effect==='faded'&&canUseInkWear(element))) throw new ArtworkOpError(`Effects apply to text and shapes. For images use apply_image_filter.`);
   const allowed = element.type === 'text' ? ARTWORK_TEXT_EFFECTS : ARTWORK_SHAPE_EFFECTS;
-  if (!allowed.includes(args.effect as TextEffectId)) throw new ArtworkOpError(`Effect "${args.effect}" is not available for ${element.type}. Choose one of: ${allowed.join(', ')}.`);
+  const picture = args.effect === 'image-fill' && args.picture_id ? find(elements, args.picture_id) : undefined;
+  if (picture && picture.type !== 'image') throw new ArtworkOpError('Choose a placed image to put inside.');
+  if (args.effect === 'image-fill' && !args.remove && !picture) throw new ArtworkOpError('image-fill needs picture_id: place or generate the picture first.');
+  if (args.effect !== 'image-fill' && !allowed.includes(args.effect as TextEffectId)) throw new ArtworkOpError(`Effect "${args.effect}" is not available for ${element.type}. Choose one of: ${allowed.join(', ')}.`);
   const key = element.type === 'text' ? 'textEffects' : 'shapeEffects';
   const current = element[key] ?? [];
   if (args.remove) return { elements: replace(elements, { ...element, [key]: current.filter(effect => effect.type !== args.effect) }), summary: `Removed ${args.effect} from ${describe(element)}` };
@@ -286,23 +316,65 @@ export function applyEffect(elements: DesignElement[], args: { id: string; effec
   const controls=element.type==='text'?textEffectControls(args.effect as TextEffectId):shapeEffectControls(args.effect as TextEffectId);
   for(const [key,value]of Object.entries(args.settings??{})){
     const control=controls.find(control=>control.key===key);
-    if(!control||control.type!=='range'||!Number.isFinite(value)||value<control.min||value>control.max)throw new ArtworkOpError(`Invalid ${args.effect} control ${key}. Read the native effect controls first.`);
+    if(!control||(control.type==='range'?typeof value!=='number'||!Number.isFinite(value)||value<control.min||value>control.max:control.type==='select'?!control.options.some(option=>option.value===value):!/^#[0-9a-f]{6}$/i.test(String(value))))throw new ArtworkOpError(`Invalid ${args.effect} control ${key}. Read the native effect controls first.`);
   }
   if(args.seed!==undefined&&(!Number.isInteger(args.seed)||args.seed<0||args.seed>4294967295))throw new ArtworkOpError('Use a non-negative 32-bit effect seed.');
   const amount = args.amount;
   // A native amount knob is the strength, not a second multiplier of the same value.
   const nativeAmount=amount!==undefined&&'amount' in base.settings;
-  const effect = {...base,enabled:true,...(args.seed===undefined?{}:{seed:args.seed}),...(amount===undefined?{}:{intensity:nativeAmount?100:amount}),settings:{...base.settings,...args.settings,...(nativeAmount?{amount:args.settings?.amount??amount}:{})}};
+  const effect = {...base,enabled:true,...(args.seed===undefined?{}:{seed:args.seed}),...(amount===undefined?{}:{intensity:nativeAmount?100:amount}),settings:{...base.settings,...args.settings,...(nativeAmount?{amount:args.settings?.amount??amount}:{})},...(picture?{source:picture.content}:{})};
+  if (picture) return { elements: replace(replace(elements, { ...element, [key]: [...current.filter(item => item.type !== 'image-fill'), effect], ...(element.type === 'shape' ? { shapeFilled: true } : {}) }), { ...picture, hidden: true }), selectedId: element.id, summary: `Put ${describe(picture)} inside ${describe(element)}` };
   return { elements: replace(elements, { ...element, [key]: [...current.filter(item => item.type !== args.effect), effect] }), summary: `Applied ${args.effect} to ${describe(element)}` };
 }
 
-export function applyImageFilter(elements: DesignElement[], args: { id: string; filter: string; ink?: string; background?: string; intensity?: number }): ArtworkResult {
+/** Checks fine settings against the look's own controls. */
+function lookValues(id: ImageFilterId, settings: Record<string, number | string> = {}) {
+  const controls = imageFilterControls(id);
+  for (const [key, value] of Object.entries(settings)) {
+    const control = controls.find(item => item.key === key);
+    const fits = control && (control.type === 'range' ? typeof value === 'number' && value >= control.min && value <= control.max : control.type === 'choice' ? control.options.some(option => option.id === value) : /^#[0-9a-f]{6}$/i.test(String(value)));
+    if (!fits) throw new ArtworkOpError(`${id} has no setting ${key} = ${value}. It takes: ${controls.map(item => `${item.key} (${item.type === 'range' ? `${item.min}–${item.max}` : item.type === 'choice' ? item.options.map(option => option.id).join(', ') : 'colour'})`).join('; ') || 'none'}.`);
+  }
+  return settings;
+}
+export function applyImageFilter(elements: DesignElement[], args: { id: string; filter: string; ink?: string; background?: string; intensity?: number; add?: boolean; cloth?: string; settings?: Record<string, number | string> }): ArtworkResult {
   const element = find(elements, args.id);
   if(element.locked)throw new ArtworkOpError('Unlock this object first.');
   if (element.type !== 'image') throw new ArtworkOpError(`${describe(element)} is not an image. Use apply_effect for text and shapes.`);
   if (!ARTWORK_FILTERS.includes(args.filter as ImageFilterId)) throw new ArtworkOpError(`Filter "${args.filter}" is not available. Choose one of: ${ARTWORK_FILTERS.join(', ')}.`);
-  const imageFilter = args.filter === 'none' ? undefined : { id: args.filter as ImageFilterId, intensity: args.intensity ?? 100, ...(args.ink ? { inkColor: args.ink } : {}), ...(args.background ? { backgroundColor: args.background } : {}), ...(args.filter === 'remove-background' ? { backgroundAuto: true } : {}) };
-  return { elements: replace(elements, { ...element, imageFilter }), summary: args.filter === 'none' ? 'Cleared the image filter' : `Applied ${args.filter} to the image` };
+  const id = args.filter as ImageFilterId, current = element.imageFilter;
+  if (id === 'none') return { elements: replace(elements, { ...element, imageFilter: setTopLook(current, 'none') }), summary: 'Cleared the image effects' };
+  const settings = { ...(args.intensity !== undefined ? { intensity: args.intensity } : {}), ...(args.ink ? CUT_LOOKS.includes(id) ? { inkColor: args.ink } : { shadowColor: args.ink } : {}), ...(args.background ? CUT_LOOKS.includes(id) ? { backgroundColor: args.background } : { highlightColor: args.background } : {}), ...(args.cloth && (ONE_INK_LOOKS.includes(id) || id === 'see-through-halftone' && args.cloth !== 'paper') ? { cloth: args.cloth } : {}), ...lookValues(id, args.settings), ...(id === 'remove-background' ? { backgroundAuto: true } : {}) };
+  let imageFilter = current;
+  if (CUT_LOOKS.includes(id)) imageFilter = setCutLook(current, { id, intensity: 100, ...settings });
+  else if (args.add && lookStack(current).length) {
+    if (lookStack(current).length >= MAX_LOOKS) throw new ArtworkOpError(`An image can have up to ${MAX_LOOKS} effects. Replace or clear one first.`);
+    imageFilter = addLook(current, { id, intensity: 100, ...settings });
+  } else {
+    const withStyle = lookStack(setTopLook(current, id)), at = withStyle.findLastIndex(look => look.id === id);
+    const [first, ...layers] = withStyle.map((look, i): ImageLook => i === at ? { ...look, ...settings } : look);
+    imageFilter = { ...first, ...(layers.length ? { layers } : {}) };
+  }
+  return { elements: replace(elements, { ...element, imageFilter }), summary: args.add ? `Added ${id} to the image effects` : `Applied ${id} to the image` };
+}
+
+const MAX_VERSIONS = 6;
+/** Why a picture cannot be changed by asking, in words the user can act on. */
+export function imageEditIssue(element: DesignElement): string | null {
+  if (element.locked) return 'Unlock this picture first.';
+  if (element.type === 'group' && element.content === 'ink-layers') return 'This picture is split into print colours. Choose Back to one picture first, or recolour an ink.';
+  if (element.type !== 'image') return `${describe(element)} is not a picture. Use its own editing tools.`;
+  if (element.imageTrace) return 'This picture has been turned into shapes. Edit the shapes instead.';
+  return null;
+}
+/** Swaps in a new picture and keeps the earlier ones. Effects, size, crop and position stay. */
+export function setImageVersion(elements: DesignElement[], id: string, version: { content: string; label: string; pixels?: { width: number; height: number } }, clearBackground = false): ArtworkResult {
+  const element = find(elements, id), versions = element.imageVersions?.length ? element.imageVersions : [{ content: element.content, label: 'Original', pixels: element.imagePixels }];
+  // Keep the original and the newest changes.
+  const kept = versions.length >= MAX_VERSIONS ? [versions[0], ...versions.slice(-(MAX_VERSIONS - 2))] : versions;
+  const cutout = clearBackground && !element.imageGrade?.cutout ? { imageGrade: { ...element.imageGrade, cutout: { id: 'remove-background' as ImageFilterId, intensity: 100, backgroundAuto: true } } } : {};
+  const next: DesignElement = { ...element, ...cutout, content: version.content, imagePixels: version.pixels, imageVersions: [...kept, { ...version, label: version.label.slice(0, 80) }] };
+  return { elements: replace(elements, next), selectedId: id, summary: `Changed ${describe(element)}: ${version.label.slice(0, 80)}` };
 }
 
 /** Places a raster image (attachment or generated) at its natural aspect ratio. */

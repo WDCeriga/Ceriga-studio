@@ -113,3 +113,5 @@
 @media(min-width:768px) and (max-width:1199px){.review-navigation nav button>svg:last-child{display:none}.review-navigation nav button{font-size:10px}}
 .ceriga-export-light{--export-text:var(--builder-ui-text);--export-muted:var(--builder-ui-muted);--export-panel:#fff;--export-soft:var(--builder-ui-soft);--export-selected:var(--builder-ui-soft);--export-border:var(--builder-ui-line);--export-hover:var(--builder-ui-soft);--export-backdrop:#17171740;--export-blur:blur(2px);--export-shadow:0 12px 40px #17171712;z-index:500!important;color:var(--builder-ui-text);font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
 .ceriga-export-light *{scrollbar-width:none}.ceriga-export-light *::-webkit-scrollbar{display:none}
+/* The phone tab strip repeats this list, so it stays off here on laptop and iPad. */
+@media(min-width:768px){.review-navigation nav.mobile-page-tools{display:none}}

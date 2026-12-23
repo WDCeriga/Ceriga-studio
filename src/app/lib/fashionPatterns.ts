@@ -2,6 +2,7 @@ import {textileCamouflage} from './textileCamouflage';
 import type { PatternMotif, PatternPrimitive, PatternReplica } from './generatedPatterns';
 import { patternDefaultColors, patternDefinition } from './patternCatalog';
 import type { PatternSettings } from './patternGeometry';
+import { melt } from './patternTools';
 import { isProPattern, proPatternTile } from './patternsPro';
 
 export interface FashionTile {
@@ -12,6 +13,8 @@ export interface FashionTile {
   background?: number;
   motifs: PatternMotif[];
   replicas: PatternReplica[];
+  /** Dyes paint with this many steps between their colours. */
+  blend?: number;
 }
 
 type Pt = [number, number];
@@ -76,7 +79,7 @@ export function fashionPatternTile(settings: PatternSettings, kind: string, ref:
 }
 
 /** Colours are paint indices, so a colour change never invalidates the cached geometry. */
-const withColors = (tile: FashionTile, colors: string[]): FashionTile => ({ ...tile, colors });
+const withColors = (tile: FashionTile, colors: string[]): FashionTile => ({ ...tile, colors: tile.blend ? melt(colors, tile.blend) : colors });
 
 interface Context { count: number; scale: number; spacingX: number; spacingY: number; seed: number; thickness?: number; ref: number; word?: PatternSettings['patternWord']; sett?: PatternSettings['patternSett'] }
 

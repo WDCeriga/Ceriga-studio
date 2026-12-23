@@ -4,7 +4,7 @@ import { resolvePartMaterial, type FabricAssignments, type FabricPart } from '..
 import { schematicFabricParts } from '../../data/schematicFabricParts';
 import { fabricPatternScale, fabricTextureMotif } from '../../lib/fabricRendering';
 import { partTextureIntensity, type FabricTextureIntensity } from '../../data/fabricTextureIntensity';
-import { fabricScanSurface, getFabricScanAssetRevision, preloadFabricScanSurfaces } from '../../lib/fabricTextureScans';
+import { fabricAngle, fabricScanSurface, getFabricScanAssetRevision, preloadFabricScanSurfaces } from '../../lib/fabricTextureScans';
 import { useMaterialDrop, type MaterialDropHandler } from './materialDrop';
 import { cn } from '../ui/utils';
 import { constructionColor } from '../../lib/tshirtSvgUtils';
@@ -58,7 +58,7 @@ function FabricShape({ as, partId, ...props }: SVGProps<SVGElement> & {
   const patternId = `schematic-fabric-${uid}`;
   return <>
     {fabric && <defs><pattern id={patternId} width={10} height={10} patternUnits="userSpaceOnUse"
-      patternTransform={`scale(${fabricPatternScale(fabric, VB_W, interior)}) rotate(${fabric.look?.angle ?? 0})`}
+      patternTransform={`scale(${fabricPatternScale(fabric, VB_W, interior)}) rotate(${fabricAngle(fabric)})`}
       data-fabric-texture={fabric.id} data-fabric-status={fabricScanSurface(fabric, interior)?.sourceStatus ?? 'unresolved'}
       data-fabric-surface={interior ? 'reverse' : 'face'} data-fabric-intensity={partTextureIntensity(textureIntensity, partId)}>
       <rect width={10} height={10} fill={fill} /><g dangerouslySetInnerHTML={{ __html: fabricTextureMotif(fabric, interior, partTextureIntensity(textureIntensity, partId), fill) }} />
@@ -712,7 +712,7 @@ export function BuilderGarmentPreview({
   const [, setFabricScanRevision] = useState(0);
   const surfaceKey = technicalView ? '' : parts.map(part => {
     const material = resolvePartMaterial(fabricAssignments, part, parts);
-    return material.fabric ? `${material.fabric.id}:${material.interior ? 1 : 0}` : '';
+    return material.fabric ? `${material.fabric.id}:${material.interior ? 1 : 0}:${material.fabric.look?.ribPitch ?? ''}` : '';
   }).filter(Boolean).sort().join('|');
   useEffect(() => {
     if (!surfaceKey) return;

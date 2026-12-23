@@ -1,3 +1,5 @@
+import type { GarmentDetail } from '../../../data/garmentDetails';
+import type { ReactNode } from 'react';
 import { RotateCcw, Unlink } from 'lucide-react';
 import { importedBuilderCategories, importedControlGroups, importedPartColor, type ImportedGarment } from '../../../data/importedGarment';
 import { importedColourPanels } from '../../../data/importedGarmentColourPanels';
@@ -43,11 +45,16 @@ function Heading({ eyebrow, title }: { eyebrow?: string; title: string }) {
 }
 
 /** An uploaded garment's parts for one Construction page: pick, colour, delete with Backspace, restore. */
-export function ImportedPartsInspector({ title, value, view, categories, colors, selectedId, onSelect, onColor, onChange, note }: {
+export function ImportedPartsInspector({ title, value, view, categories, colors, selectedId, onSelect, onColor, onChange, note, extra, zips = [], selectedZipId, onZip, onZipColor, onZipRestore }: {
   title: string; value: ImportedGarment; view: View; categories: Category[];
   colors?: Partial<Record<string, string>>; selectedId: string | null; onSelect: (id: string | null) => void;
-  onColor: (id: string, colour: string) => void; onChange: (value: ImportedGarment) => void; note?: string;
+  onColor: (id: string, colour: string) => void; onChange: (value: ImportedGarment) => void; note?: string; extra?: ReactNode;
+  /** Zips on the garment that slide and restyle; their row opens the zip's own controls. */
+  zips?: GarmentDetail[]; selectedZipId?: string | null; onZip?: (id: string | null) => void; onZipColor?: (id: string, colour: string) => void; onZipRestore?: (id: string) => void;
 }) {
+  const zipOf = (ids: string[]) => zips.find(zip => ids.includes(zip.importedClosureId?.replace(/#\d$/, '') ?? '') || zip.importedClosureParts?.some(part => ids.includes(part)));
+  // A zip drawn as several parts is one row.
+  const listed = new Set<string>();
   const panels = importedColourPanels(value);
   const parentId = (id: string) => panels.find(panel => panel.id === id)?.partId ?? id;
   const removed = new Set(value.removedRegions ?? []);
@@ -58,6 +65,7 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
     .filter(group => group.parts.length || group.details.length);
   const removedHere = [...removed].map(id => regions.find(region => region.id === id)).filter((region): region is ConstructionRegion =>
     Boolean(region && region.view === view && categories.includes(region.builderCategory as Category)));
+  const removedZips = zips.filter(zip => zip.hidden && (zip.view ?? 'front') === view && categories.includes('Details & trims' as Category));
   return <div className="ib-panel">
     <Heading eyebrow="Your garment" title={title}/>
     <ConstructionTypeFields page={title} value={value} onChange={onChange}/>
@@ -65,6 +73,14 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
       const colourPart = group.parts.find(part => part.colorable);
       const ids = [...group.parts, ...group.details].map(part => parentId(part.id));
       const on = Boolean(selectedId && ids.includes(selectedId));
+      const zip = zipOf(ids);
+      if (zip && listed.has(zip.id)) return null;
+      if (zip) listed.add(zip.id);
+      const zipName = zip && (zip.importedClosureParts ? zip.name : group.name);
+      if (zip) return zip.hidden ? null : <li key={group.id} data-selected={selectedZipId === zip.id || undefined}>
+        <button type="button" className="ib-name" aria-pressed={selectedZipId === zip.id} onClick={() => onZip?.(selectedZipId === zip.id ? null : zip.id)}>{zipName}</button>
+        <label className="ib-swatch" style={{ background: zip.fill }}><input type="color" aria-label={`${zipName} tape colour`} value={zip.fill} onChange={event => onZipColor?.(zip.id, event.target.value)}/></label>
+      </li>;
       const name = ids.length > 1 ? group.name.replace(/^(left|right)\s+/i, '').replace(/^./, letter => letter.toUpperCase()) : group.name;
       return <li key={group.id} data-selected={on || undefined}>
         <button type="button" className="ib-name" aria-pressed={on} onClick={() => onSelect(on ? null : ids[0])}>{name}</button>
@@ -76,9 +92,42 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
             onChange={event => onChange({ ...value, hiddenDetailGroups: event.target.checked ? value.hiddenDetailGroups?.filter(id => id !== group.id) : [...(value.hiddenDetailGroups ?? []), group.id] })}/>}
       </li>;
     })}</ul> : <p className="ib-empty">Nothing here on the {view}.</p>}
+    {extra}
     {note && <p className="ib-note">{note}</p>}
     {groups.length > 0 && <p className="ib-note">Select a part, then press Delete to remove it.</p>}
-    {removedHere.length > 0 && <section className="ib-removed" aria-label="Removed parts"><h3>Removed</h3>{removedHere.map(region =>
+    {removedHere.length + removedZips.length > 0 && <section className="ib-removed" aria-label="Removed parts"><h3>Removed</h3>{removedZips.map(zip => <div key={zip.id}><span>{zip.name}</span><button type="button" onClick={() => onZipRestore?.(zip.id)}><RotateCcw size={12}/>Restore</button></div>)}{removedHere.map(region =>
       <div key={region.id}><span>{region.label}</span><button type="button" onClick={() => onChange({ ...value, removedRegions: [...removed].filter(id => id !== region.id) })}><RotateCcw size={12}/>Restore</button></div>)}</section>}
   </div>;
+}
+
+/** A Garment details page for an uploaded garment. `id` stays the Builder's own tool value. */
+export type ImportedConstructionPage = { id: string; label: string; hint: string };
+const PART_PAGES: [string, string][] = [['Neck & Collar', 'Neck & collar'], ['Sleeves', 'Sleeves'], ['Hem & Cuffs', 'Hem & cuffs'], ['Details & trims', 'Details & trims']];
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** Lower-case a name's first word for a list, leaving acronyms ("AB badge") alone. */
+const lower = (text: string) => /^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+/**
+ * Only the pages that fit the garment that was read: a beanie has a cuff and maybe a pom-pom, not a neck or sleeves.
+ * Part pages are named after the parts found ("Cuff", "Pom-pom & patch"); seams, stitching and wash fit any garment.
+ */
+export function importedConstructionPages(garment: ImportedGarment): ImportedConstructionPage[] {
+  const pages: ImportedConstructionPage[] = [];
+  for (const [id, fallback] of PART_PAGES) {
+    const categories = IMPORTED_PAGE_CATEGORIES[id];
+    // Construction ink (the drawing's own outlines) is not a part anyone edits.
+    const parts = garment.parts.filter(part => part.builderCategory && categories.includes(part.builderCategory) && part.colorable !== false && !/source ink|construction.?ink/i.test(`${part.id} ${part.userFacingName ?? part.name ?? ''}`));
+    if (!parts.length) continue;
+    // "Left cuff" and "Right cuff" are one cuff page: sides and views are dropped from the names.
+    // However many pieces a zip was drawn as, it is a zip.
+    const names = [...new Set(parts.map(part => (part.semanticType === 'zip' ? 'zip' : part.userFacingName || part.name || '').replace(/\s*\((front|back)\)\s*$/i, '').replace(/^(image[- ])?(left|right)[- ]+/i, '').replace(/\b(front|back)[- ]+(left|right)[- ]+/i, '').trim().replace(/\b[A-Z][a-z]+\b/g, word => word.toLowerCase())).filter(Boolean).map(cap))];
+    const label = id === 'Details & trims' || !names.length ? fallback : names.length <= 2 ? [names[0], ...names.slice(1).map(lower)].join(' & ') : `${names[0]} & more`;
+    const listed = names.length ? [names[0], ...names.slice(1, 4).map(lower)].join(', ') + (names.length > 4 ? '…' : '') : '';
+    pages.push({ id, label, hint: listed && listed !== label ? listed : 'Type, colour and fabric' });
+  }
+  const panels = [...new Set(garment.parts.filter(part => part.view !== 'back' && part.builderCategory === 'fabric-colour' && part.colorable !== false && !/source ink|construction.?ink/i.test(`${part.id} ${part.userFacingName ?? ''}`))
+    .map(part => (part.userFacingName || part.name || '').replace(/^(image[- ])?(left|right)[- ]+/i, '').trim()).filter(Boolean).map(name => cap(name.replace(/\b[A-Z][a-z]+\b/g, word => word.toLowerCase()))))];
+  pages.push({ id: 'Seams & panelling', label: 'Seams & panelling', hint: panels.length ? [panels[0], ...panels.slice(1, 4).map(lower)].join(', ') + (panels.length > 4 ? '…' : '') : 'Draw seams and colour panels' },
+    { id: 'Stitching', label: 'Stitching', hint: 'Stitch types and thread colour' },
+    { id: 'Wash & Finish', label: 'Wash & finish', hint: 'Washes, dyes and wear' });
+  return pages;
 }

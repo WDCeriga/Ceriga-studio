@@ -1,3 +1,4 @@
+import { fillStitchHoles } from './inkStitches';
 import ClipperLib from 'clipper-lib';
 import type { ConstructionRegion } from './importedConstructionRegions';
 
@@ -117,8 +118,8 @@ export function importedRegionOwner(plan: ImportedRegionPlan, id: string): strin
 
 const escape = (path: string) => path.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-type Ring = { X: number; Y: number }[];
-function rings(path: string): Ring[] {
+export type Ring = { X: number; Y: number }[];
+export function rings(path: string): Ring[] {
   if (/[^\d\s.,eEMLZ+-]/.test(path)) return [];
   return path.split(/M/i).map(chunk => {
     const numbers = chunk.match(/[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:e[-+]?\d+)?/gi)?.map(Number) ?? [];
@@ -127,21 +128,21 @@ function rings(path: string): Ring[] {
     return ring;
   }).filter(ring => ring.length > 2);
 }
-const pathOf = (paths: Ring[]) => paths.filter(ring => ring.length > 2).map(ring => `M${ring.map(point => `${point.X},${point.Y}`).join('L')}Z`).join('');
-function grow(paths: Ring[], by: number): Ring[] {
+export const pathOf = (paths: Ring[]) => paths.filter(ring => ring.length > 2).map(ring => `M${ring.map(point => `${point.X},${point.Y}`).join('L')}Z`).join('');
+export function grow(paths: Ring[], by: number): Ring[] {
   const offset = new ClipperLib.ClipperOffset(2, .5), output: Ring[] = [];
   offset.AddPaths(paths, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
   offset.Execute(output, by);
   return output;
 }
-function combine(subject: Ring[], clip: Ring[], type: number, fill = ClipperLib.PolyFillType.pftNonZero): Ring[] {
+export function combine(subject: Ring[], clip: Ring[], type: number, fill = ClipperLib.PolyFillType.pftNonZero): Ring[] {
   const engine = new ClipperLib.Clipper(), output: Ring[] = [];
   engine.AddPaths(subject, ClipperLib.PolyType.ptSubject, true);
   engine.AddPaths(clip, ClipperLib.PolyType.ptClip, true);
   engine.Execute(type, output, fill, fill);
   return output;
 }
-function hull(points: { X: number; Y: number }[]): Ring {
+export function hull(points: { X: number; Y: number }[]): Ring {
   const sorted = [...points].sort((a, b) => a.X - b.X || a.Y - b.Y);
   const cross = (o: { X: number; Y: number }, a: { X: number; Y: number }, b: { X: number; Y: number }) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
   const lower: Ring = [], upper: Ring = [];
@@ -149,7 +150,7 @@ function hull(points: { X: number; Y: number }[]): Ring {
   for (const point of sorted.reverse()) { while (upper.length > 1 && cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0) upper.pop(); upper.push(point); }
   return [...lower.slice(0, -1), ...upper.slice(0, -1)];
 }
-const evenOdd = (paths: Ring[]) => combine(paths, [], ClipperLib.ClipType.ctUnion, ClipperLib.PolyFillType.pftEvenOdd);
+export const evenOdd = (paths: Ring[]) => combine(paths, [], ClipperLib.ClipType.ctUnion, ClipperLib.PolyFillType.pftEvenOdd);
 const owned = new Map<string, string>();
 /** A piece's own area in the drawing: its inside plus the seam it shares with its host panel. */
 export function importedOwnedPath(plan: ImportedRegionPlan, region: ConstructionRegion) {
@@ -195,7 +196,8 @@ export function importedHostedPaths(plan: ImportedRegionPlan, regions: Construct
 
 const hostedShapes = new Map<string, string>();
 /** One shape for a panel and everything it took over, so it paints as a single piece. */
-export function hostedRegionSvg(path: string, hosted: string[]) {
+export function hostedRegionSvg(source: string, hosted: string[]) {
+  const path = fillStitchHoles(source);
   const key = `${path.length}:${path.slice(0, 40)}|${hosted.map(item => `${item.length}:${item.slice(0, 40)}`).join('|')}`;
   let merged = hostedShapes.get(key);
   if (merged === undefined) {

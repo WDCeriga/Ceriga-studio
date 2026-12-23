@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { getSupabase } from '../lib/supabaseClient';
 import { useUserOrders, type OrderDelivery, type UserOrder } from '../data/userOrders';
 import { euro } from '../lib/appOverview';
+import { SETTINGS_EVENT } from '../lib/accountSettings';
 import { CURRENCY_OPTIONS, LANGUAGE_OPTIONS, MEASUREMENT_OPTIONS, SIZE_SYSTEM_OPTIONS, loadPrefs, savePrefs, type Prefs } from '../lib/settings';
 import '../../styles/orders.css';
 import '../../styles/settings.css';
@@ -51,6 +52,13 @@ export default function Settings() {
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const timer = useRef<number>();
   useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  // The account's settings can arrive after the page has opened. Never while someone is typing.
+  useEffect(() => {
+    const refresh = () => { if (!document.activeElement?.matches('input:not([type=file]), textarea')) setPrefs(loadPrefs(user)); };
+    window.addEventListener(SETTINGS_EVENT, refresh);
+    return () => window.removeEventListener(SETTINGS_EVENT, refresh);
+  }, [user]);
 
   const commit = (next: Prefs, key: string) => {
     setPrefs(next);
@@ -184,6 +192,13 @@ export default function Settings() {
 
         {!overview && tab === 'billing' && <>
           <BillingOverview />
+          <Section id="credits" title="AI credits & plan" note="Your plan, credit balance and what AI has used.">
+            <Link to="/settings/ai-usage" className="st-pay-empty st-credits-link">
+              <span className="st-pay-ic"><Receipt size={18} aria-hidden="true" /></span>
+              <span><b>Credits &amp; usage</b><small>See your balance, buy credits or change your plan.</small></span>
+              <ChevronRight size={16} aria-hidden="true" />
+            </Link>
+          </Section>
           <Section id="payment-methods" title="Payment methods" note="Cards and other ways you pay for orders.">
             <div className="st-pay-empty">
               <span className="st-pay-ic"><CreditCard size={18} aria-hidden="true" /></span>

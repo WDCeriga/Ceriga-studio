@@ -1,4 +1,5 @@
-import { createBrowserRouter, Navigate, useLocation, useParams, type RouteObject } from "react-router";
+import { useRef } from "react";
+import { createBrowserRouter, Navigate, Outlet, useLocation, useParams, type RouteObject } from "react-router";
 import { RouteError } from "./components/RouteError";
 import { PageLoadingFallback } from "./components/PageLoadingFallback";
 import { BuilderLoadingFallback } from "./components/builder/BuilderLoadingFallback";
@@ -12,7 +13,8 @@ import { useAuth } from "./contexts/AuthContext";
 function ArtworkStudio() {
   const { assetId } = useParams();
   const { state } = useLocation();
-  return <Navigate to={`/builder/ts-001?builder=redesign&section=artwork&asset=${encodeURIComponent(assetId ?? 'new')}`} state={state} replace />;
+  // The cover shows while the studio's code loads; without it the dark page behind flashed through.
+  return <><BuilderLoadingFallback /><Navigate to={`/builder/ts-001?builder=redesign&section=artwork&asset=${encodeURIComponent(assetId ?? 'new')}`} state={state} replace /></>;
 }
 
 function Moved({ to }: { to: string }) {
@@ -40,6 +42,27 @@ function StartPage() {
   return <Navigate to="/dashboard" replace />;
 }
 
+/** Pages that open without an account. Factories, workers and Ceriga staff have their own sign-in checks. */
+const OPEN_PAGES = /^\/$|^\/(s|login|signup|features|how-it-works|pricing|onboarding|reset-password|account-setup|team-invite|team-password|worker-invite|worker|manufacturer|superadmin)(\/|$)/;
+/** Editors can hold unsaved work, so a sign-in that runs out while one is open never closes it. */
+const EDITORS = /^\/(builder|artwork|packaging|labels|studio|create\/real-view)(\/|$)/;
+
+/** Signed-out visitors go to log in, then come back to the page they asked for. */
+function SignedInOnly() {
+  const { authReady, isAuthenticated, usingSupabase } = useAuth();
+  const { pathname, search, hash } = useLocation();
+  const wasSignedIn = useRef(false);
+  if (isAuthenticated) wasSignedIn.current = true;
+  if (!usingSupabase || isAuthenticated || (wasSignedIn.current && EDITORS.test(pathname))) return <Outlet />;
+  if (!authReady) return <PageLoadingFallback />;
+  return <Navigate to={`/login?redirectTo=${encodeURIComponent(pathname + search + hash)}`} replace />;
+}
+
+function behindSignIn(routes: RouteObject[]): RouteObject[] {
+  const open = (route: RouteObject) => OPEN_PAGES.test(route.path ?? '/') || route.path === '*';
+  return [...routes.filter(open), { element: <SignedInOnly />, children: routes.filter(route => !open(route)) }];
+}
+
 /** Production review, Production calendar and Shipping are now part of Orders. */
 function ReplacedByOrders() {
   const { pathname, search, hash, state } = useLocation();
@@ -47,7 +70,7 @@ function ReplacedByOrders() {
 }
 
 function LegacyCrmAccessRedirect(){const{audience,userId}=useParams();return <Navigate replace to={audience==='manufacturers'?'/superadmin/manufacturers':userId?(audience==='workers'?'/superadmin/workers/'+userId:'/superadmin/users/'+userId):'/superadmin/workers/roles'}/>;}
-export const router = createBrowserRouter(withRouteErrors(withLoader([
+export const router = createBrowserRouter(behindSignIn(withRouteErrors(withLoader([
  { path: "/artwork", Component: ArtworkStudio },
  { path: "/artwork/:assetId", Component: ArtworkStudio },
  {path:"/artwork-studies",lazy:async()=>{const{ArtworkStudies}=await import("./pages/ArtworkStudies");return{Component:ArtworkStudies}}},
@@ -314,6 +337,13 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
           </Layout>
         ),
       };
+    },
+  },
+  {
+    path: "/settings/ai-usage",
+    lazy: async () => {
+      const [{SidebarLayout:Layout},{AiUsage}]=await Promise.all([import('./components/SidebarLayout'),import('./pages/AiUsage')]);
+      return {element:<Layout><AiUsage /></Layout>};
     },
   },
   {
@@ -1062,7 +1092,7 @@ export const router = createBrowserRouter(withRouteErrors(withLoader([
     path: "*",
     Component: NotFound,
   }
-])));
+]))));
 
 // Apply the portal palette before lazy routes render and on client navigation.
 function applyPortalPalette(pathname: string) {

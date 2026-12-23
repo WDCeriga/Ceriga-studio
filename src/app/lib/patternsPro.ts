@@ -1,12 +1,15 @@
 import type { PatternChoice, PatternDefinition, PatternOption } from './patternCatalog';
 import type { PatternPrimitive } from './generatedPatterns';
+import { f, TAU, clamp, mod, seeded, latticeHash, periodic, fbm, isoPath, sampleField, shape, blobPath, voronoi, roundedPolygon, circlePath, spread } from './patternTools';
+import { TEXTILE_SPECS, textileTile } from './patternsTextile';
+export { spread };
 
 /**
  * Textile-grade repeats. Every pattern is seeded, seamless, vector and fully recolourable.
  * Organic looks come from periodic noise fields traced to filled shapes, so the left edge always meets the right.
  */
 const opt = (key: string, label: string, value: number, min = 0, max = 100, suffix = '%'): PatternOption => ({ key, label, min, max, value, suffix });
-type Spec = { id: string; label: string; category: string; colors: string[]; palette: string[]; options: PatternOption[]; choices?: PatternChoice[]; background?: number; span: number; count?: number; minColors?: number; maxColors?: number };
+export type Spec = { id: string; label: string; category: string; colors: string[]; palette: string[]; options: PatternOption[]; choices?: PatternChoice[]; background?: number; span: number; count?: number; minColors?: number; maxColors?: number; /** Gallery close-up, so fine cloth reads in a small tile. */ previewScale?: number; fixed?: boolean };
 export type PatternWord = { text: string; font: string; d: string; width: number; height: number };
 export type TartanSett = { stripes: { color: number; width: number }[]; mirror: boolean; twill?: boolean };
 export const DEFAULT_SETT: TartanSett = { mirror: true, twill: true, stripes: [{ color: 0, width: 24 }, { color: 1, width: 4 }, { color: 0, width: 6 }, { color: 2, width: 18 }, { color: 3, width: 2 }, { color: 2, width: 6 }, { color: 4, width: 10 }, { color: 5, width: 2 }] };
@@ -49,121 +52,13 @@ const SPECS: Spec[] = [
   { id: 'noise', label: 'Noise', category: TEXTURE, colors: ['Ink'], palette: ['#292929'], span: 4, count: 3, options: [opt('density', 'Density', 45), opt('size', 'Speck size', 30), opt('variation', 'Size variation', 60)] },
   { id: 'grain', label: 'Grain', category: TEXTURE, colors: ['Ink'], palette: ['#292929'], span: 4, count: 3, options: [opt('density', 'Density', 50), opt('length', 'Fibre length', 35), opt('direction', 'Direction', 80, -90, 90, '°'), opt('spread', 'Direction spread', 25)] },
 ];
-const byId = new Map(SPECS.map(spec => [spec.id, spec]));
+const byId = new Map([...TEXTILE_SPECS, ...SPECS].map(spec => [spec.id, spec]));
 export const isProPattern = (id: string) => byId.has(id);
-export const PRO_PATTERN_PALETTES = Object.fromEntries(SPECS.map(spec => [spec.id, spec.palette]));
+export const PRO_PATTERN_PALETTES = Object.fromEntries([...TEXTILE_SPECS, ...SPECS].map(spec => [spec.id, spec.palette]));
 /** Fixed layouts have nothing to reshuffle, so they do not offer Randomise. */
 const FIXED_LAYOUT = new Set(['paisley', 'bandana', 'seigaiha', 'racing-check', 'herringbone', 'word-repeat', 'tartan-builder']);
-export const PRO_PATTERN_DEFINITIONS: PatternDefinition[] = SPECS.map(spec => ({ id: spec.id, label: spec.label, category: spec.category, fashion: true, pro: true, colors: spec.colors, minColors: spec.minColors ?? spec.colors.length, maxColors: spec.maxColors ?? spec.colors.length, choices: spec.choices, randomise: !FIXED_LAYOUT.has(spec.id), noSpacing: true, amountLabel: 'Repeat frequency', defaultCount: spec.count ?? 4, options: spec.options }));
+export const PRO_PATTERN_DEFINITIONS: PatternDefinition[] = [...TEXTILE_SPECS, ...SPECS].map(spec => ({ id: spec.id, label: spec.label, category: spec.category, fashion: true, pro: true, colors: spec.colors, minColors: spec.minColors ?? spec.colors.length, maxColors: spec.maxColors ?? spec.colors.length, choices: spec.choices, previewScale: spec.previewScale, randomise: !spec.fixed && !FIXED_LAYOUT.has(spec.id), noSpacing: true, amountLabel: 'Repeat frequency', defaultCount: spec.count ?? 4, options: spec.options }));
 
-const f = (v: number) => Math.round(v * 10) / 10;
-const TAU = Math.PI * 2;
-const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
-const mod = (v: number, m: number) => ((v % m) + m) % m;
-function seeded(seed: number) {
-  let state = seed >>> 0;
-  return () => { state += 0x6D2B79F5; let word = Math.imul(state ^ state >>> 15, state | 1); word ^= word + Math.imul(word ^ word >>> 7, word | 61); return ((word ^ word >>> 14) >>> 0) / 4294967296; };
-}
-function latticeHash(x: number, y: number, seed: number) {
-  let n = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed | 0, 1442695041);
-  n = Math.imul(n ^ (n >>> 13), 1274126177);
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-}
-/** Value noise that repeats exactly every `cells` cells across a 0–1 tile. */
-function periodic(u: number, v: number, cells: number, seed: number) {
-  const x = mod(u, 1) * cells, y = mod(v, 1) * cells, ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), g = (a: number, b: number) => latticeHash(mod(a, cells), mod(b, cells), seed);
-  return (g(ix, iy) * (1 - sx) + g(ix + 1, iy) * sx) * (1 - sy) + (g(ix, iy + 1) * (1 - sx) + g(ix + 1, iy + 1) * sx) * sy;
-}
-function fbm(u: number, v: number, cells: number, octaves: number, seed: number) {
-  let sum = 0, amp = .5, total = 0, c = Math.max(1, Math.round(cells));
-  for (let i = 0; i < octaves; i++) { sum += periodic(u, v, c, seed + i * 17) * amp; total += amp; amp *= .5; c *= 2; }
-  return sum / total;
-}
-
-type Field = (u: number, v: number) => number;
-/** Trace the area where a field is above a level into one filled path. */
-function isoPath(field: Field | Float32Array, res: number, size: number, level: number) {
-  const values = field instanceof Float32Array ? field : sampleField(field, res), at = (x: number, y: number) => values[(y % res) * res + (x % res)], k = size / res, parts: string[] = [];
-  for (let y = 0; y < res; y++) {
-    let run = -1;
-    const flush = (end: number) => { if (run >= 0) { parts.push(`M${f(run * k)} ${f(y * k)}H${f(end * k)}V${f((y + 1) * k)}H${f(run * k)}Z`); run = -1; } };
-    for (let x = 0; x < res; x++) {
-      const a = at(x, y), b = at(x + 1, y), c = at(x + 1, y + 1), d = at(x, y + 1), ia = a > level, ib = b > level, ic = c > level, id = d > level;
-      if (ia && ib && ic && id) { if (run < 0) run = x; continue; }
-      flush(x);
-      if (!ia && !ib && !ic && !id) continue;
-      const cut = (p: number, q: number) => clamp((level - p) / ((q - p) || 1e-6)), pts: [number, number][] = [];
-      if (ia) pts.push([x, y]); if (ia !== ib) pts.push([x + cut(a, b), y]);
-      if (ib) pts.push([x + 1, y]); if (ib !== ic) pts.push([x + 1, y + cut(b, c)]);
-      if (ic) pts.push([x + 1, y + 1]); if (ic !== id) pts.push([x + 1 - cut(c, d), y + 1]);
-      if (id) pts.push([x, y + 1]); if (id !== ia) pts.push([x, y + 1 - cut(d, a)]);
-      if (pts.length > 2) parts.push('M' + pts.map(([px, py]) => `${f(px * k)} ${f(py * k)}`).join('L') + 'Z');
-    }
-    flush(res);
-  }
-  return parts.join('');
-}
-function sampleField(field: Field, res: number) {
-  const out = new Float32Array(res * res);
-  for (let y = 0; y < res; y++) for (let x = 0; x < res; x++) out[y * res + x] = field(x / res, y / res);
-  return out;
-}
-const shape = (d: string, fill: number, extra: Partial<Extract<PatternPrimitive, { tag: 'path' }>> = {}): PatternPrimitive => ({ tag: 'path', d, fill, ...extra });
-
-/** Evenly spread points on a tile that wraps. */
-export function spread(count: number, size: number, random: () => number) {
-  const out: [number, number][] = [];
-  for (let i = 0; i < count; i++) {
-    let best: [number, number] = [random() * size, random() * size], score = -1;
-    for (let c = 0; c < 6; c++) {
-      const p: [number, number] = [random() * size, random() * size]; let near = Infinity;
-      for (const q of out) { const dx = Math.min(Math.abs(p[0] - q[0]), size - Math.abs(p[0] - q[0])), dy = Math.min(Math.abs(p[1] - q[1]), size - Math.abs(p[1] - q[1])); near = Math.min(near, dx * dx + dy * dy); }
-      if (near > score) { score = near; best = p; }
-    }
-    out.push(best);
-  }
-  return out;
-}
-function blobPath(random: () => number, radius: number, rough: number, stretch = 1, points = 10) {
-  const row = Array.from({ length: points }, (_, i) => { const a = i / points * TAU, r = radius * (1 - rough * .5 + random() * rough); return [Math.cos(a) * r * stretch, Math.sin(a) * r] as [number, number]; });
-  return smoothLoop(row);
-}
-function smoothLoop(row: [number, number][]) {
-  const mid = (a: [number, number], b: [number, number]) => `${f((a[0] + b[0]) / 2)} ${f((a[1] + b[1]) / 2)}`;
-  return `M${mid(row[row.length - 1], row[0])}` + row.map((p, i) => `Q${f(p[0])} ${f(p[1])} ${mid(p, row[(i + 1) % row.length])}`).join('') + 'Z';
-}
-/** Toroidal Voronoi cells, inset so neighbours keep an even gap. */
-function voronoi(sites: [number, number][], size: number, gap: number) {
-  const cells: [number, number][][] = [];
-  for (const site of sites) {
-    let poly: [number, number][] = [[site[0] - size, site[1] - size], [site[0] + size, site[1] - size], [site[0] + size, site[1] + size], [site[0] - size, site[1] + size]];
-    for (const other of sites) for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
-      if (other === site && !ox && !oy) continue;
-      const qx = other[0] + ox * size, qy = other[1] + oy * size, dx = qx - site[0], dy = qy - site[1], len = Math.hypot(dx, dy);
-      if (!len || len > size * 1.5) continue;
-      const nx = dx / len, ny = dy / len, limit = len / 2 - gap / 2, side = (p: [number, number]) => (p[0] - site[0]) * nx + (p[1] - site[1]) * ny - limit, next: [number, number][] = [];
-      for (let i = 0; i < poly.length; i++) {
-        const a = poly[i], b = poly[(i + 1) % poly.length], sa = side(a), sb = side(b);
-        if (sa <= 0) next.push(a);
-        if ((sa < 0 && sb > 0) || (sa > 0 && sb < 0)) { const t = sa / (sa - sb); next.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
-      }
-      poly = next;
-      if (poly.length < 3) break;
-    }
-    if (poly.length >= 3) cells.push(poly);
-  }
-  return cells;
-}
-function roundedPolygon(poly: [number, number][], radius: number) {
-  const n = poly.length, parts: string[] = [];
-  for (let i = 0; i < n; i++) {
-    const p = poly[i], a = poly[(i - 1 + n) % n], b = poly[(i + 1) % n], la = Math.hypot(a[0] - p[0], a[1] - p[1]) || 1, lb = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1, ra = Math.min(radius, la * .48), rb = Math.min(radius, lb * .48);
-    const s = [p[0] + (a[0] - p[0]) / la * ra, p[1] + (a[1] - p[1]) / la * ra], e = [p[0] + (b[0] - p[0]) / lb * rb, p[1] + (b[1] - p[1]) / lb * rb];
-    parts.push(`${i ? 'L' : 'M'}${f(s[0])} ${f(s[1])}Q${f(p[0])} ${f(p[1])} ${f(e[0])} ${f(e[1])}`);
-  }
-  return parts.join('') + 'Z';
-}
-const circlePath = (x: number, y: number, r: number) => `M${f(x - r)} ${f(y)}a${f(r)} ${f(r)} 0 1 0 ${f(r * 2)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-r * 2)} 0Z`;
 const PAISLEY = 'M0 -1C.55 -.85 .85 -.2 .62 .35C.45 .78 -.05 .95 -.42 .72C-.82 .46 -.62 -.1 -.2 -.25C.05 -.35 .12 -.7 0 -1Z';
 
 export function proPatternTile(kind: string, o: Record<string, number | string>, colors: string[], c: { count: number; scale: number; seed: number; ref: number; word?: PatternWord; sett?: TartanSett }) {
@@ -177,7 +72,9 @@ export function proPatternTile(kind: string, o: Record<string, number | string>,
     }
   };
   const res = Math.min(150, Math.max(72, Math.round(size / 2.4)));
-  let tileWidth = size, tileHeight = size;
+  let tileWidth = size, tileHeight = size, blend: number | undefined;
+  const textile = textileTile(kind, { kind, size, out, put, random, seed, n, p, colors, style: String(o.style ?? '') });
+  if (textile) { tileWidth = textile.width ?? size; tileHeight = textile.height ?? size; blend = textile.blend; }
   switch (kind) {
     case 'word-repeat': {
       const word = c.word ?? DEFAULT_WORD, row = size, s = row * p('size') / word.height, wide = word.width * s, cell = wide + row * (.04 + p('gap') * 1.1), line = row * (.006 + p('line') * .05) / s, style = String(o.style), shift = p('stagger');
@@ -420,6 +317,6 @@ export function proPatternTile(kind: string, o: Record<string, number | string>,
     }
   }
   const motif = { id: 0, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, radius: 0, primitives: out };
-  return { tileWidth, tileHeight, colors, background: spec.background, motifs: [motif], replicas: [{ motif: 0, dx: 0, dy: 0 }] };
+  return { tileWidth, tileHeight, colors, blend, background: spec.background, motifs: [motif], replicas: [{ motif: 0, dx: 0, dy: 0 }] };
 }
 const fract = (v: number) => v - Math.floor(v);

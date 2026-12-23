@@ -8,7 +8,8 @@ import {ArtworkInteractionContext} from './ArtworkInteractionContext';
 import { toCanvas } from 'html-to-image';
 import { waitForImageFilters } from '../../../lib/imageFilterRendering';
 import { artworkEffectPadding } from '../../../lib/textEffectRendering';
-import { isIdentityWarp, interpolateWarpGrid, warpGrid, type WarpControlPoint, type WarpSettings } from '../../../lib/warpGeometry';
+import { isIdentityWarp, interpolateWarpGrid, warpAspect, warpGrid, warpRoom, type WarpControlPoint, type WarpSettings } from '../../../lib/warpGeometry';
+import { meshRaster } from '../../../lib/perspectiveRaster';
 import type { DesignElement } from '../PrintStudioEditor';
 
 function affineMap(source: WarpControlPoint[], target: WarpControlPoint[]) {
@@ -47,19 +48,11 @@ function drawTriangle(
   context.restore();
 }
 
-function drawMesh(
-  context: CanvasRenderingContext2D,
-  image: HTMLCanvasElement,
-  settings: WarpSettings,
-  width: number,
-  height: number,
-  padding = 0,
-) {
-  if(isIdentityWarp(settings)){context.clearRect(0,0,width,height);context.drawImage(image,0,0,width,height);return {x:0,y:0,width:1,height:1}}
+/** Where a point of the artwork's raster (0–1) lands on the warped canvas, in pixels. */
+function warpMap(settings: WarpSettings, width: number, height: number, padding: number, room: number, aspect: number) {
   const size = settings.mode === 'freeform' ? settings.gridSize : 3;
-  const points = warpGrid(settings);
-  const segments = (size - 1) * 8;
-  const mapPoint = (x: number, y: number) => {
+  const points = warpGrid(settings, aspect);
+  return (x: number, y: number) => {
     const innerWidth = Math.max(1, width - padding * 2);
     const innerHeight = Math.max(1, height - padding * 2);
     const localX = (x * width - padding) / innerWidth;
@@ -67,9 +60,27 @@ function drawMesh(
     const clampX = Math.max(0, Math.min(1, localX));
     const clampY = Math.max(0, Math.min(1, localY));
     const mapped = interpolateWarpGrid(points, size, clampX, clampY);
-    return { x: (mapped.x + localX - clampX) * innerWidth + padding, y: (mapped.y + localY - clampY) * innerHeight + padding };
+    return { x: (mapped.x + localX - clampX) * innerWidth + padding + room, y: (mapped.y + localY - clampY) * innerHeight + padding + room };
   };
-  context.clearRect(0, 0, width, height);
+}
+
+function drawMesh(
+  context: CanvasRenderingContext2D,
+  image: HTMLCanvasElement,
+  settings: WarpSettings,
+  width: number,
+  height: number,
+  padding = 0,
+  room = 0,
+  aspect = 1,
+) {
+  // width/height are the artwork's own raster; room is extra canvas on every side for points pulled outside the box.
+  if(isIdentityWarp(settings)){context.clearRect(0,0,width+room*2,height+room*2);context.drawImage(image,room,room,width,height);return {x:0,y:0,width:1,height:1}}
+  const size = settings.mode === 'freeform' ? settings.gridSize : 3;
+  const points = warpGrid(settings, aspect);
+  const segments = (size - 1) * 8;
+  const mapPoint = warpMap(settings, width, height, padding, room, aspect);
+  context.clearRect(0, 0, width + room * 2, height + room * 2);
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
   for (let row = 0; row < segments; row += 1) {
@@ -161,9 +172,13 @@ export function WarpedArtwork({
   const signature = useMemo(() => sourceSignature(element), [element]);
   const displayedWarp = liveWarp ?? warp;
   displayedWarpRef.current = displayedWarp;
-  const displayPoints = warpGrid(displayedWarp);
+  const aspect = warpAspect(dimensions.width, dimensions.height);
+  const displayPoints = warpGrid(displayedWarp, aspect);
   const padding = artworkEffectPadding(element);
-  const sampling=warpSamplingScale(warp);
+  const sampling=warpSamplingScale(warp,aspect);
+  const room = warpRoom(displayPoints, dimensions.width, dimensions.height);
+  // Settled room only: a drag must not recapture the artwork each time it grows.
+  const settledRoom = warpRoom(warpGrid(warp, aspect), dimensions.width, dimensions.height);
 
   useEffect(() => {
     const source = sourceRef.current;
@@ -177,7 +192,9 @@ export function WarpedArtwork({
         await waitForImageFilters(source);
         await waitForDrawingReplay(source);
         if (cancelled) return;
-        const raster = await toCanvas(source, { pixelRatio: artworkPixelRatio(width+padding*2,height+padding*2,displayScale*sampling,density), width: width + padding * 2, height: height + padding * 2, skipFonts: true, style: { width: `${width}px`, height: `${height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
+        // Small artwork in physical units (labels are drawn in mm) can sit far larger on screen than its own size says.
+        const shown = source.getBoundingClientRect(), screenScale = Math.max(shown.width / width, shown.height / height) || 1;
+        const raster = await toCanvas(source, { pixelRatio: artworkPixelRatio(width+(padding+settledRoom)*2,height+(padding+settledRoom)*2,Math.max(displayScale,screenScale)*sampling,density), width: width + padding * 2, height: height + padding * 2, skipFonts: true, style: { width: `${width}px`, height: `${height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
         if (!cancelled) { capturedSignature.current = signature; setSourceCanvas(raster); }
       } catch {
         if (!cancelled) setSourceCanvas(null);
@@ -185,7 +202,7 @@ export function WarpedArtwork({
     };
     void capture();
     return () => { cancelled = true; };
-  }, [signature, element.width, element.height, dimensions.width, dimensions.height,displayScale,density,interacting,sampling]);
+  }, [signature, element.width, element.height, dimensions.width, dimensions.height,displayScale,density,interacting,sampling,settledRoom]);
 
   useEffect(() => {
     const source = sourceRef.current;
@@ -203,20 +220,21 @@ export function WarpedArtwork({
   useEffect(() => {
     if (!sourceCanvas || !canvasRef.current || capturedSignature.current !== signature) return;
     const canvas = canvasRef.current;
-    if (canvas.width !== sourceCanvas.width || canvas.height !== sourceCanvas.height) {
-      canvas.width = sourceCanvas.width;
-      canvas.height = sourceCanvas.height;
+    const sourceScale = sourceCanvas.width / (dimensions.width + padding * 2);
+    const roomPx = Math.round(room * sourceScale);
+    if (canvas.width !== sourceCanvas.width + roomPx * 2 || canvas.height !== sourceCanvas.height + roomPx * 2) {
+      canvas.width = sourceCanvas.width + roomPx * 2;
+      canvas.height = sourceCanvas.height + roomPx * 2;
     }
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) return;
+    let cancelled = false, refine: ReturnType<typeof setTimeout> | undefined;
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = null;
       if (capturedSignature.current !== signature) return;
-      const pixelScale = canvas.width / (dimensions.width + padding * 2);
-      const pixelPadding = padding * pixelScale;
-      const gridBounds = drawMesh(context, sourceCanvas, displayedWarpRef.current, canvas.width, canvas.height, pixelPadding);
-      canvas.dataset.warpReady = signature + JSON.stringify(displayedWarpRef.current);
+      const pixelPadding = padding * sourceScale + roomPx;
+      const gridBounds = drawMesh(context, sourceCanvas, displayedWarpRef.current, sourceCanvas.width, sourceCanvas.height, padding * sourceScale, roomPx, aspect);
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
       let minX = canvas.width;
       let minY = canvas.height;
@@ -238,8 +256,22 @@ export function WarpedArtwork({
         height: (maxY - minY + 1) / (canvas.height - pixelPadding * 2),
       };
       canvas.parentElement?.dispatchEvent(new CustomEvent('warp-bounds', { bubbles: true, detail: bounds }));
+      const settled = displayedWarpRef.current, ready = signature + JSON.stringify(settled);
+      if (liveWarp || isIdentityWarp(settled)) { canvas.dataset.warpReady = ready; return; }
+      // The quick version above keeps dragging smooth; this one replaces it once the shape is let go.
+      refine = setTimeout(async () => {
+        try {
+          const image = sourceCanvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
+          const cells = ((settled.mode === 'freeform' ? settled.gridSize : 3) - 1) * 32;
+          const fine = await meshRaster(image, warpMap(settled, image.width, image.height, padding * sourceScale, roomPx, aspect), canvas.width, canvas.height, cells, () => cancelled);
+          if (cancelled || !fine) return;
+          context.putImageData(new ImageData(fine.data as Uint8ClampedArray<ArrayBuffer>, fine.width, fine.height), 0, 0);
+        } catch (error) { console.warn('Could not draw the warp at full quality.', error); }
+        if (!cancelled) canvas.dataset.warpReady = ready;
+      }, 60);
     });
-  }, [sourceCanvas, displayedWarp, signature, padding, dimensions.width, dimensions.height]);
+    return () => { cancelled = true; clearTimeout(refine); };
+  }, [sourceCanvas, JSON.stringify(displayedWarp), liveWarp === null, signature, padding, dimensions.width, dimensions.height, room]);
 
   useEffect(() => () => { if (frameRef.current !== null) cancelAnimationFrame(frameRef.current); }, []);
 
@@ -251,7 +283,7 @@ export function WarpedArtwork({
     point.x = event.clientX;
     point.y = event.clientY;
     const local = point.matrixTransform(matrix.inverse());
-    return { x: Math.max(0, Math.min(1, local.x / dimensions.width)), y: Math.max(0, Math.min(1, local.y / dimensions.height)) };
+    return { x: Math.max(-.5, Math.min(1.5, local.x / dimensions.width)), y: Math.max(-.5, Math.min(1.5, local.y / dimensions.height)) };
   };
 
   const startControlDrag = (event: PointerEvent<SVGElement>, index: number) => {
@@ -269,7 +301,7 @@ export function WarpedArtwork({
       point.y = pointer.clientY;
       const local = point.matrixTransform(matrix.inverse());
       const points = original.map((control, controlIndex) => controlIndex === index
-        ? { x: Math.max(0, Math.min(1, local.x / dimensions.width)), y: Math.max(0, Math.min(1, local.y / dimensions.height)) }
+        ? { x: Math.max(-.5, Math.min(1.5, local.x / dimensions.width)), y: Math.max(-.5, Math.min(1.5, local.y / dimensions.height)) }
         : control);
       const next = { ...displayedWarp, points };
       liveWarpRef.current = next;
@@ -320,11 +352,11 @@ export function WarpedArtwork({
 
   return <div className={`relative w-full overflow-visible ${element.type === 'text' ? 'h-auto' : 'h-full'}`} data-warp-layer>
     <div ref={sourceRef} aria-hidden className={element.type === 'text' ? 'pointer-events-none relative w-full opacity-0' : 'pointer-events-none absolute inset-0 opacity-0'}><ArtworkResolutionContext.Provider value={displayScale*sampling}>{children}</ArtworkResolutionContext.Provider></div>
-    <canvas ref={canvasRef} className="absolute" style={{ left: -padding, top: -padding, width: dimensions.width + padding * 2, height: dimensions.height + padding * 2 }} aria-label="Warped design" data-warp-canvas data-warp-expected={signature + JSON.stringify(warp)} />
+    <canvas ref={canvasRef} className="absolute" style={{ left: -padding - room, top: -padding - room, width: dimensions.width + (padding + room) * 2, height: dimensions.height + (padding + room) * 2 }} aria-label="Warped design" data-warp-canvas data-warp-expected={signature + JSON.stringify(warp)} />
     {editing && displayedWarp.mode === 'freeform' ? (
       <svg className="pointer-events-none absolute inset-0 z-50 h-full w-full overflow-visible" viewBox={`0 0 ${dimensions.width} ${dimensions.height}`} preserveAspectRatio="none" data-warp-mesh data-editor-chrome>
-        {gridLines.map(line=>{const boundary=line.key.endsWith('-0')||line.key.endsWith(`-${size-1}`),coords=line.points.map(point=>`${point.x*dimensions.width},${point.y*dimensions.height}`).join(' ');return <g key={line.key}><polyline points={coords} fill="none" stroke="white" strokeOpacity={boundary ? .55 : .3} strokeWidth={boundary?2.5:1.5} vectorEffect="non-scaling-stroke"/><polyline points={coords} fill="none" stroke="#CC2D24" strokeOpacity={boundary ? .9 : .55} strokeWidth={boundary?1:.7} vectorEffect="non-scaling-stroke"/></g>})}
-        {displayPoints.map((point,index)=>{const marker=3.5/Math.max(.1,displayScale),hit=10/Math.max(.1,displayScale),x=point.x*dimensions.width,y=point.y*dimensions.height,active=activePoint===index;return <g key={index} role="button" tabIndex={0} aria-label={`Warp point ${index+1}`} aria-pressed={active} data-warp-point={index} style={{outline: 'none'}} className="pointer-events-auto cursor-move" onFocus={()=>setActivePoint(index)} onPointerDown={event=>startControlDrag(event,index)} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();event.stopPropagation();const step=event.shiftKey?10:1,points=displayedWarp.points.map((p,i)=>i===index?{x:Math.max(0,Math.min(1,p.x+(event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0)/(dimensions.width*Math.max(.1,displayScale)))),y:Math.max(0,Math.min(1,p.y+(event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0)/(dimensions.height*Math.max(.1,displayScale))))}:p);onCommit({...displayedWarp,points})}}><rect x={x-hit} y={y-hit} width={hit*2} height={hit*2} fill="transparent"/><rect x={x-marker} y={y-marker} width={marker*2} height={marker*2} fill="white" stroke="#CC2D24" strokeWidth="1" vectorEffect="non-scaling-stroke"/></g>})}
+        {gridLines.map(line=>{const boundary=line.key.endsWith('-0')||line.key.endsWith(`-${size-1}`),coords=line.points.map(point=>`${point.x*dimensions.width},${point.y*dimensions.height}`).join(' ');return <g key={line.key}><polyline points={coords} fill="none" stroke="white" strokeOpacity={boundary ? .7 : .45} strokeWidth={boundary?3:2} vectorEffect="non-scaling-stroke"/><polyline points={coords} fill="none" stroke="#171717" strokeOpacity={boundary ? .85 : .45} strokeWidth={boundary?1.2:.8} strokeDasharray={boundary?undefined:"3 3"} vectorEffect="non-scaling-stroke"/></g>})}
+        {displayPoints.map((point,index)=>{const touch=typeof document!=='undefined'&&document.documentElement.dataset.device==='tablet',marker=(touch?7:5)/Math.max(.1,displayScale),hit=(touch?22:12)/Math.max(.1,displayScale),x=point.x*dimensions.width,y=point.y*dimensions.height,active=activePoint===index;return <g key={index} role="button" tabIndex={0} aria-label={`Warp point ${index+1}`} aria-pressed={active} data-warp-point={index} style={{outline: 'none'}} className="pointer-events-auto cursor-move" onFocus={()=>setActivePoint(index)} onPointerDown={event=>startControlDrag(event,index)} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();event.stopPropagation();const step=event.shiftKey?10:1,points=displayedWarp.points.map((p,i)=>i===index?{x:Math.max(-.5,Math.min(1.5,p.x+(event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0)/(dimensions.width*Math.max(.1,displayScale)))),y:Math.max(-.5,Math.min(1.5,p.y+(event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0)/(dimensions.height*Math.max(.1,displayScale))))}:p);onCommit({...displayedWarp,points})}}><circle cx={x} cy={y} r={hit} fill="transparent"/><circle cx={x} cy={y} r={marker} fill={active?"#171717":"white"} stroke="#171717" strokeWidth="1.5" vectorEffect="non-scaling-stroke" style={{filter:"drop-shadow(0 1px 2px rgb(0 0 0 / .25))"}}/></g>})}
 
       </svg>
     ) : null}

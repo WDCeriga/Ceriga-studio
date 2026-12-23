@@ -15,9 +15,7 @@
 .cx-guides-seg button[aria-pressed=true]{background:#fff;color:#1f1f1d;box-shadow:0 0 0 1px rgb(0 0 0 / .08)}
 .cx-guides-panel footer{display:grid;gap:7px}
 .cx-guides-colour{display:flex;align-items:center;justify-content:space-between;color:#737370;font-size:12px}
-.cx-guides-colour input{width:24px;height:24px;padding:0;overflow:hidden;border:1px solid #dadad7;border-radius:999px;background:none;cursor:pointer}
-.cx-guides-colour input::-webkit-color-swatch-wrapper{padding:0}
-.cx-guides-colour input::-webkit-color-swatch{border:0;border-radius:999px}
+.cx-guides-colour .studio-paint-trigger{width:24px;height:24px;padding:0;overflow:hidden;border:1px solid #dadad7;border-radius:999px;cursor:pointer}
 .cx-guides-panel footer button{height:30px;border:1px solid #dadad7;border-radius:7px;background:#fff;color:#3f3f3c;font-size:12px;cursor:pointer}
 .cx-guides-panel footer button:disabled{opacity:.45;cursor:default}
 .cx-guides-seg.cx-guides-seg-3{grid-template-columns:repeat(3,minmax(0,1fr))}

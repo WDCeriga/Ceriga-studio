@@ -233,6 +233,8 @@
 .packaging-studio .surface-design-controls{margin:12px 0;gap:12px}.packaging-studio .surface-design-controls .surface-detail{border-radius:0;border-width:0 0 1px;padding:0 0 10px;margin:0 0 4px}.packaging-studio .surface-detail>summary{min-height:38px;padding:9px 0;font-size:12px;line-height:1.5}.packaging-studio .surface-field{font-size:11px;gap:7px}.packaging-studio .surface-two{gap:12px}.packaging-studio .surface-field input,.packaging-studio .surface-field .material-select-trigger{min-height:36px;padding:8px 10px;border-radius:5px;font-size:12px;background:#fff}.packaging-studio .pkg-editor details>summary{line-height:1.5}.packaging-studio .pkg-section-actions{gap:8px;flex-wrap:wrap}@media(max-width:767px){.packaging-studio .surface-field input,.packaging-studio .surface-field .material-select-trigger{min-height:40px}.packaging-studio .surface-two{gap:10px}}
 
 .packaging-shared-controls{display:grid;gap:20px;padding-top:16px;min-height:0}
+/* The column keeps the panel's width; long button rows scroll inside it instead of stretching the panel. */
+.packaging-shared-controls{grid-template-columns:minmax(0,1fr)}
 .packaging-shared-controls .label-context-controls:empty{display:none}
 .packaging-shared-controls .label-context-controls>aside{min-height:0;overflow:visible}
 .packaging-panel-layers{border-top:1px solid var(--builder-ui-line);padding-top:16px}

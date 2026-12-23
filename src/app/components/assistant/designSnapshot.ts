@@ -1,4 +1,5 @@
-import { toCanvas } from 'html-to-image';
+import { captureCanvas, isWebKit } from '../../lib/captureCanvas';
+import { effectsDrawn } from '../../lib/imageFilterRendering';
 
 const MAX_SIDE = 900;
 
@@ -30,10 +31,16 @@ function garmentBounds(canvas: HTMLCanvasElement) {
  * picture, so the AI can copy wording, logos and colours exactly. Boxes are fractions of the garment picture.
  */
 export async function snapshotDesignWithArtwork(ids: string[], options:{backgroundColor?:string}={}): Promise<{ reference: string; crops: ArtworkCrop[] }> {
-  const { canvas, root } = await captureDesign({ ...options, maxSide: 1536 });
+  let { canvas, root } = await captureDesign({ ...options, maxSide: 1536 });
+  // Safari can leave artwork out of a picture without an error. Never photograph a garment that has lost its artwork.
+  if (isWebKit() && ids.length) {
+    let missing = await missingArtwork(canvas, root, ids, options.backgroundColor);
+    for (let tries = 0; missing && tries < 2; tries++) { ({ canvas, root } = await captureDesign({ ...options, maxSide: 1536 })); missing = await missingArtwork(canvas, root, ids, options.backgroundColor); }
+    if (missing) throw new Error('Your artwork was still loading. Try again in a moment.');
+  }
   const frame = root.getBoundingClientRect(), crops: ArtworkCrop[] = [], garment = garmentBounds(canvas);
   for (const id of ids) {
-    const nodes = [...root.querySelectorAll<Element>(`[data-native-artwork="${CSS.escape(id)}"], [data-print-id="${CSS.escape(id)}"]`)];
+    const nodes = artworkNodes(root, id);
     const rects = nodes.map(node => node.getBoundingClientRect()).filter(r => r.width > 2 && r.height > 2);
     if (!rects.length || !frame.width || !frame.height) continue;
     const left = Math.min(...rects.map(r => r.left)), top = Math.min(...rects.map(r => r.top));
@@ -57,7 +64,27 @@ export async function snapshotDesignWithArtwork(ids: string[], options:{backgrou
   return { reference: canvas.toDataURL('image/jpeg', 0.92), crops };
 }
 
-async function captureDesign(options:{backgroundColor?:string; maxSide?: number}): Promise<{ canvas: HTMLCanvasElement; root: HTMLElement }> {
+const artworkNodes = (root: Element, id: string) => [...root.querySelectorAll<Element>(`[data-native-artwork="${CSS.escape(id)}"], [data-print-id="${CSS.escape(id)}"]`)];
+
+/** True when an artwork drawn as a picture made no difference to the garment: compared with the same capture without artwork. */
+async function missingArtwork(canvas: HTMLCanvasElement, root: HTMLElement, ids: string[], backgroundColor?: string): Promise<boolean> {
+  const pictures = ids.flatMap(id => artworkNodes(root, id)).filter(node => node.querySelector('canvas, img, image'));
+  if (!pictures.length) return false;
+  const bare = (await captureDesign({ backgroundColor, maxSide: 1536, without: node => pictures.includes(node) })).canvas;
+  const full = canvas.getContext('2d')!, plain = bare.getContext('2d')!, frame = root.getBoundingClientRect();
+  return pictures.some(node => {
+    const box = node.getBoundingClientRect(), sx = bare.width / frame.width, sy = bare.height / frame.height;
+    const x = Math.max(0, Math.floor((box.left - frame.left) * sx)), y = Math.max(0, Math.floor((box.top - frame.top) * sy));
+    const w = Math.min(bare.width - x, Math.ceil(box.width * sx)), h = Math.min(bare.height - y, Math.ceil(box.height * sy));
+    if (w < 3 || h < 3) return false;
+    const a = full.getImageData(x, y, w, h).data, b = plain.getImageData(x, y, w, h).data;
+    let differ = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) differ++;
+    return differ < Math.max(3, w * h * .004);
+  });
+}
+
+async function captureDesign(options:{backgroundColor?:string; maxSide?: number; without?: (node: Element) => boolean}): Promise<{ canvas: HTMLCanvasElement; root: HTMLElement }> {
   await new Promise<void>(resolve => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); setTimeout(resolve, document.hidden ? 30 : 250); });
   await new Promise(resolve => setTimeout(resolve, 250));
   const candidates = [...document.querySelectorAll<HTMLElement>('[data-print-garment-preview] [data-garment-camera], [data-design-canvas], .new-drawing-frame')]
@@ -66,16 +93,18 @@ async function captureDesign(options:{backgroundColor?:string; maxSide?: number}
     .sort((a, b) => Number(b.element.hasAttribute('data-garment-camera'))-Number(a.element.hasAttribute('data-garment-camera'))||b.box.width * b.box.height - a.box.width * a.box.height);
   const root = candidates[0]?.element;
   if (!root) throw new Error('The garment preview is not on screen, so the design could not be viewed.');
+  // Just after opening, pictures show plain until their effects are drawn. A photo or AI check of that would be wrong.
+  if (!await effectsDrawn(root)) throw new Error('Your artwork was still loading. Try again in a moment.');
   const ratio = Math.min(3, (options.maxSide ?? MAX_SIDE) / Math.max(root.clientWidth, root.clientHeight));
-  const canvas = await toCanvas(root, {
+  const canvas = await captureCanvas(root, {
     // The clone has no editor parent to resolve the live 50%/translate/zoom camera.
-    // Retaining that placement double-transforms it and hides cuffs from the AI.
-    style:root.hasAttribute('data-garment-camera')?{position:'relative',left:'0',top:'0',transform:'none',margin:'0',width:`${root.clientWidth}px`,height:`${root.clientHeight}px`}:undefined,
+    // Retaining that placement double-transforms it and hides cuffs, or the edges of an artwork, from the AI.
+    style:root.matches('[data-garment-camera], [data-design-canvas]')?{position:'relative',left:'0',top:'0',transform:'none',margin:'0',width:`${root.clientWidth}px`,height:`${root.clientHeight}px`}:undefined,
     pixelRatio: ratio, backgroundColor: options.backgroundColor??'#FFFFFF', cacheBust: false,
     // A garment without live HTML lettering does not need the entire font library
     // embedded. SVG/path lettering is already part of the preview.
     skipFonts: !root.querySelector('[data-text-body]'), preferredFontFormat: 'woff2',
-    filter: node => !(node instanceof Element) || !node.matches('[data-handles], [data-inline-toolbar], [data-editor-chrome], [data-measurement-overlay], .cai, .cai *'),
+    filter: node => !(node instanceof Element) || !options.without?.(node) && !node.matches('[data-handles], [data-inline-toolbar], [data-editor-chrome], [data-measurement-overlay], .cai, .cai *'),
   });
   return { canvas, root };
 }

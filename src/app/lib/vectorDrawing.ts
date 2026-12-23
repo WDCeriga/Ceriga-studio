@@ -23,6 +23,7 @@ class VectorContext{
  quadraticCurveTo(...v:number[]){this.path+='Q'+v.map(num).join(',')}
  closePath(){this.path+='Z'}
  ellipse(x:number,y:number,rx:number,ry:number,a:number,_start:number,_end:number){const c=Math.cos(a),s=Math.sin(a),x0=x+rx*c,y0=y+rx*s,x1=x-rx*c,y1=y-rx*s;this.path+=(this.path?'L':'M')+[x0,y0].map(num).join(',')+`A${num(rx)},${num(ry)},${num(a*180/Math.PI)},1,1,${num(x1)},${num(y1)}A${num(rx)},${num(ry)},${num(a*180/Math.PI)},1,1,${num(x0)},${num(y0)}`}
+ arc(x:number,y:number,r:number,start:number,end:number,back=false){const turn=Math.PI*2,sweep=back?start-end:end-start;if(sweep>=turn)return this.ellipse(x,y,r,r,0,start,end);const span=((sweep%turn)+turn)%turn;this.path+=(this.path?'L':'M')+[x+r*Math.cos(start),y+r*Math.sin(start)].map(num).join(',')+`A${num(r)},${num(r)},0,${span>Math.PI?1:0},${back?0:1},${num(x+r*Math.cos(end))},${num(y+r*Math.sin(end))}`}
  paint(stroke=false){const value=stroke?this.strokeStyle:this.fillStyle;if(!this.path||this.globalAlpha<=0)return;const color=typeof value==='string'?value:value.color();this.output.push(`<path d="${this.path}" transform="matrix(${this.matrix.map(num).join(' ')})" opacity="${num(this.globalAlpha)}" ${stroke?`fill="none" stroke="${esc(color)}" stroke-width="${num(this.lineWidth)}" stroke-linecap="${this.lineCap}" stroke-linejoin="${this.lineJoin}"`:`fill="${esc(color)}"`}/>`)}
  fill(){this.paint()}
  stroke(){this.paint(true)}

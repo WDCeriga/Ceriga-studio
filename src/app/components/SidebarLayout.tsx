@@ -15,6 +15,7 @@ import { useUserOrders } from '../data/userOrders';
 import { useStudioLight } from '../hooks/useStudioLight';
 import { ordersNeedingYou } from '../lib/appOverview';
 import { loadPrefs } from '../lib/settings';
+import { SETTINGS_EVENT, syncSettings } from '../lib/accountSettings';
 import { rememberPage, useScrollMemory } from '../lib/navigation';
 import '@fontsource/barlow-condensed/800.css';
 
@@ -130,6 +131,7 @@ function AccountSheet({ open, onClose, trigger, name, email, avatar, waiting, on
       <p className="cx-acct-h">Account</p>
       <div className="cx-acct-group">
         <Link to="/settings" onClick={onClose}><SettingsIcon size={16} aria-hidden="true" /><span>Settings</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link to="/settings/ai-usage" onClick={onClose}><CreditCard size={16} aria-hidden="true" /><span>Credits &amp; usage</span><ChevronRight size={16} aria-hidden="true" /></Link>
         <Link to="/settings?tab=billing" onClick={onClose}><CreditCard size={16} aria-hidden="true" /><span>Billing</span><ChevronRight size={16} aria-hidden="true" /></Link>
         <button type="button" className="cx-acct-out" onClick={() => { onClose(); onLogout(); }}><LogOut size={16} aria-hidden="true" /><span>Log out</span></button>
       </div>
@@ -178,6 +180,7 @@ function ProfileMenu({ name, sub, email, avatar, waiting, current, onLogout }: {
           </>}
           <span className="cx-pm-sep" aria-hidden="true" />
           <Link to="/settings?tab=profile" role="menuitem"><User size={15} aria-hidden="true" />Profile</Link>
+          <Link to="/settings/ai-usage" role="menuitem"><CreditCard size={15} aria-hidden="true" />Credits &amp; usage</Link>
           <Link to="/settings?tab=billing" role="menuitem"><CreditCard size={15} aria-hidden="true" />Billing</Link>
           <Link to="/settings" role="menuitem" aria-current={current('/settings')}><SettingsIcon size={15} aria-hidden="true" />Settings</Link>
           <span className="cx-pm-sep" aria-hidden="true" />
@@ -218,7 +221,17 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   const closeAccount = useCallback(() => setDrawer(false), []);
   const [searching, setSearching] = useState(false);
   const [chatting, setChatting] = useState(false);
-  const avatar = useMemo(() => loadPrefs(user).avatar, [user, location.pathname]);
+  // Photo and settings belong to the account: fetched on opening the site and on coming back to it.
+  const [settingsRevision, setSettingsRevision] = useState(0);
+  useEffect(() => {
+    const changed = () => setSettingsRevision((n) => n + 1);
+    const back = () => { if (document.visibilityState === 'visible') void syncSettings(user?.id); };
+    window.addEventListener(SETTINGS_EVENT, changed);
+    document.addEventListener('visibilitychange', back);
+    void syncSettings(user?.id);
+    return () => { window.removeEventListener(SETTINGS_EVENT, changed); document.removeEventListener('visibilitychange', back); };
+  }, [user?.id]);
+  const avatar = useMemo(() => loadPrefs(user).avatar, [user, location.pathname, settingsRevision]);
   // Every "/create/new/…" link (sidebar, menus, Create, Home) opens the name-your-project pop-up over the current page.
   // Ctrl/Cmd-click and direct visits still get the full page.
   const [newProject, setNewProject] = useState<{ kind: NewProjectKind; base: string | null } | null>(null);

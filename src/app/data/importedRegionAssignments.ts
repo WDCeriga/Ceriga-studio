@@ -2,6 +2,13 @@ import type { ImportedGarment } from './importedGarment';
 import type { FabricAssignments } from './garmentFabrics';
 import { constructionRegionsForView } from './importedConstructionRegions';
 
+/** True when a side that was already there now has another drawing. */
+export function importedViewRedrawn(previous: ImportedGarment, next: ImportedGarment, view: 'front' | 'back') {
+  const drawing = (garment: ImportedGarment) => garment.manifest[view === 'front' ? 'frontView' : 'backView']?.cleanDrawing ?? (garment.manifest.view === view ? garment.cleanDrawing : '');
+  const old = drawing(previous);
+  return Boolean(old) && old !== drawing(next);
+}
+
 export function reconcileImportedRegionAssignments(
   previous: ImportedGarment | undefined,
   next: ImportedGarment,
@@ -13,13 +20,15 @@ export function reconcileImportedRegionAssignments(
   const before = regions(previous);
   const after = regions(next);
   if (!before.length) return { partColors, fabricAssignments };
-  const removed = new Set(before.filter(region => !after.some(item => item.id === region.id)).map(region => region.id));
-  const remap = (values: Record<string, string>) => {
+  // A side drawn again has new parts, even where a part keeps its old id: nothing carries over to them by id.
+  const redrawn = (['front', 'back'] as const).filter(view => previous && importedViewRedrawn(previous, next, view));
+  const removed = new Set(before.filter(region => redrawn.includes(region.view) || !after.some(item => item.id === region.id)).map(region => region.id));
+  const remap = <Value,>(values: Record<string, Value>) => {
     const result = Object.fromEntries(Object.entries(values).filter(([id]) => !removed.has(id)));
     for (const region of after) {
       if (result[region.id] !== undefined || !next.parts.some(part => part.id === region.id && part.colorable)) continue;
       const candidates = new Set(region.candidateIds ?? []);
-      const source = before.find(item => item.view === region.view && candidates.size > 0
+      const source = redrawn.includes(region.view) ? undefined : before.find(item => item.view === region.view && candidates.size > 0
         && [...candidates].every(id => item.candidateIds?.includes(id)));
       if (source && values[source.id] !== undefined) result[region.id] = values[source.id];
     }
@@ -29,7 +38,9 @@ export function reconcileImportedRegionAssignments(
   return {
     partColors: partColors ? remap(partColors) : partColors,
     fabricAssignments: fabricAssignments ? {
+      ...fabricAssignments,
       assignments: remap(fabricAssignments.assignments),
+      ...(fabricAssignments.ribWidths ? { ribWidths: remap(fabricAssignments.ribWidths) } : {}),
       unlinkedGroups: fabricAssignments.unlinkedGroups.filter(group => !removedGroups.has(group)),
     } : fabricAssignments,
   };

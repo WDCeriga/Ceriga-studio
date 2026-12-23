@@ -41,6 +41,8 @@ export type BuilderAssistantHost = {
     fabricDefault?: string; fabricAssignments: Record<string, string>;
     /** Fabric look edits by fabric id (size, depth, direction, finish). */
     fabricLooks?: Record<string, import('../../data/garmentFabrics').FabricLook>;
+    /** Rib width by part id, in garment canvas units (see ribWidth.ts). */
+    ribWidths?: Record<string, number>;
     measurements: { id: string; label: string; values: Record<string, string> }[]; baseSize: string; unit: string;
     wash: WashEdit; stitching?: string; notes: Record<string, string>;
     quantities?:unknown;setQuantities?(args:Record<string,unknown>):unknown;
@@ -90,10 +92,14 @@ function suggestionsFor(host: BuilderAssistantHost): string[] {
       'Which fabric suits this best?',
     ];
     case 'artwork': {
-      const { selectedId, elements } = host.artwork.read(), selected = elements.find(item => item.id === selectedId);
+      const { selectedId, elements, kind } = host.artwork.read(), selected = elements.find(item => item.id === selectedId);
       if (selected?.type === 'text') return ['Make this text bigger and bolder', 'Give this a vintage distressed look', 'Curve this text into an arch', 'Suggest a better font for this'];
       if (selected?.type === 'image') return ['Remove the background', 'Turn this into a two-colour screen print', 'Add a halftone look', 'Make it smaller and centre it'];
-      return ['Create a vintage racing back graphic', 'Add my brand name on the left chest', 'Make a repeating pattern for the sleeves', 'Check this artwork for printing'];
+      // The Artwork Studio has no garment: suggest whole artworks, not placements.
+      if (kind === 'asset') return elements.length
+        ? ['Make this feel more vintage', 'Add my brand name underneath', 'Try a bolder colour palette', 'Check this artwork for printing']
+        : ['Make a graphic for the back of a hoodie', 'Design a logo for my brand', 'Turn my photo into a print', 'Surprise me with something new'];
+      return ['Make a graphic for the back', 'Add my brand name on the left chest', 'Make a repeating pattern for the sleeves', 'Check this artwork for printing'];
     }
     case 'labels': return ['Design a minimalist woven neck label with my brand', 'Add a care label', 'Apply my Brand Kit to the labels', 'Check my labels before production'];
     case 'packaging': return ['Design premium packaging for my streetwear brand', 'Use black and silver with a message inside the lid', 'Suggest the right size for a folded hoodie', 'Check the packaging artwork'];
@@ -126,7 +132,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
         canvas: kind === 'asset' ? `Asset Studio canvas "${name ?? 'Untitled'}" (no garment)` : `${g.name} artwork, ${scene.side} side`, garment_colour: kind === 'garment' ? g.primary : undefined,
         print_area: { ...scene.area, note: 'artwork units; x/y are object centres' }, units_per_cm: Math.round(scene.unitsPerCm * 100) / 100, default_ink: scene.ink,
         objects: art.artworkSummary(elements, scene, full), objects_on_other_side: scene.sided ? elements.filter(item => (item.side ?? 'front') !== scene.side).length : undefined,
-        print_methods:art.ARTWORK_PRINT_METHODS,print_finishes:artworkFinishCapabilities,fonts: art.ARTWORK_FONTS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
+        print_methods:art.ARTWORK_PRINT_METHODS,print_finishes:artworkFinishCapabilities,fonts: art.ARTWORK_FONTS,font_looks:art.ARTWORK_FONT_LOOKS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
         shapes: full ? art.ARTWORK_SHAPES : lean ? undefined : art.ARTWORK_SHAPES.slice(0, 40), patterns: full ? art.ARTWORK_PATTERNS : lean ? undefined : art.ARTWORK_PATTERNS.slice(0, 30),
         pattern_targets: kind === 'garment' ? h.artwork.patternTargets : [],
       };
@@ -313,6 +319,14 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           }
           case 'create_text': case 'create_shape': case 'create_pattern': case 'update_pattern': case 'place_object':case 'update_object': case 'transform_objects': case 'align_objects':
           case 'arrange_layer': case 'paint_artwork_wear': case 'edit_artwork_properties': case 'edit_artwork_brush': case 'edit_artwork_finish': case 'apply_effect': case 'apply_image_filter': case 'delete_objects': case 'replace_all_artwork': {
+            // A print that isn't in the pattern list: draw one repeat tile, then it is an ordinary editable pattern.
+            if(name==='create_pattern'&&a.pattern==='custom'){
+              if(typeof a.motif!=='string'||a.motif.trim().length<3)return fail('Describe the motif for the custom pattern.');
+              env.progress('Drawing your pattern');
+              const tile=await env.generateImage({prompt:`One square repeat tile of an all-over garment print: ${a.motif.trim()}. Motifs spread evenly to every edge and wrap across the edges so the tile repeats without visible seams. Flat colour, no shading, no garment, no text.`,kind:'pattern-tile',transparent:typeof a.ground==='string',colours:a.colours});
+              const size=await imagePixels(tile);
+              a.source={src:tile,width:size.width,height:size.height,name:String(a.name||'Custom pattern')};
+            }
             if((name==='create_text'||name==='update_object')&&typeof a.font==='string'){
               const {ensureStudioFont}=await import('../../lib/studioFontCatalog');
               await ensureStudioFont(a.font);
@@ -383,7 +397,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
               await new Promise(resolve=>setTimeout(resolve,100));
             }
             const image = await snapshotDesign();
-            const reference=env.attachments.find(file=>file.kind==='image');
+            const reference=env.attachments.find(file=>file.kind==='image'&&!file.loose);
             let comparison:unknown;
             if(reference){try{const [source,result]=await Promise.all([analyseReference(reference.dataUrl),analyseReference(image)]);comparison=compareReferenceAnalyses(source,result)}catch{comparison={unavailable:true,note:'Use visual comparison; image diagnostics could not be calculated.'}}}
             return ok(`Looked at the ${kind === 'garment' ? `${a.side ?? scene.side} of the garment` : 'canvas'}`, { image, comparison });
@@ -406,8 +420,21 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             h.artwork.write(result.elements, result.selectedId);
             return ok(result.summary, result.data);
           }
+          case 'edit_artwork_image': {
+            const target = h.artwork.read().elements.find(row => row.id === a.id);
+            if (!target) return fail(`No artwork object has id ${a.id}.`);
+            const issue = art.imageEditIssue(target);
+            if (issue) return fail(issue);
+            const edited = await env.editImage({ source: target.content, change: a.change });
+            // The user may have moved or restyled it meanwhile: change only its picture.
+            const { elements } = live().artwork.read(), current = elements.find(row => row.id === a.id);
+            if (!current || current.content !== target.content) return fail('The picture was changed or removed while this was being made, so nothing was replaced.');
+            const result = art.setImageVersion(elements, a.id, { content: edited.image, label: a.change, pixels: { width: edited.width, height: edited.height } }, !edited.transparent);
+            live().artwork.write(result.elements, result.selectedId);
+            return ok(result.summary, { id: a.id, note: 'Raster picture. The earlier version is kept under Versions in the image panel.' });
+          }
           case 'generate_artwork': {
-            const image = await env.generateImage({ prompt: a.prompt, kind: a.kind, transparent: a.transparent, colours: a.colours });
+            const image = await env.generateImage({ prompt: a.prompt, kind: a.kind, transparent: a.transparent, colours: a.colours, shape: a.shape });
             const pixels = await imagePixels(image);
             const { elements, scene } = live().artwork.read();
             const result = art.placeImage(elements, a.side && scene.sided ? { ...scene, side: a.side } : scene, { src: image, pixels, x: a.x, y: a.y, width: a.width, name: `AI ${a.name ?? a.kind}`, side: a.side });

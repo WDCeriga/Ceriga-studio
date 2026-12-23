@@ -9,7 +9,7 @@ import {expandTrace} from './imageTracing';
 import {cropShapePoints,normalizeCrop} from './artworkCrop';
 import {isIdentityWarp} from './warpGeometry';
 import type {DesignElement} from '../components/builder/PrintStudioEditor';
-import {crossesOutline,wrapProductionMarkup,type WrapOutline} from './artworkWrap';
+import {crossesOutline,wrapLead,wrapProductionMarkup,type WrapOutline} from './artworkWrap';
 import {blendBands} from '../components/builder/artwork-engine/geometry/blend';
 import {fadeSvgDefinition} from '../components/builder/artwork-engine/geometry/fade';
 import {colourFieldSvg} from '../components/builder/artwork-engine/geometry/colourField';
@@ -50,8 +50,8 @@ export async function productionArtworkSvg(elements:DesignElement[],width:number
   const css=[vectorEffectFilter(element.vectorEffects)?`filter:${vectorEffectFilter(element.vectorEffects)}`:'',element.artworkBlendMode?`mix-blend-mode:${element.artworkBlendMode}`:''].filter(Boolean).join(';');
   return `<g id="${id}" data-fill-reference="${esc(element.shapeFillReference)}" data-stroke-reference="${esc(element.shapeStrokeReference)}" data-layer-name="${esc(element.layerName??element.type)}" transform="${transform}" opacity="${(element.opacity??100)/100}"${element.artworkFade?` mask="url(#${id}-fade)"`:''}${css?` style="${esc(css)}"`:''}>${content}</g>`;
  };
- const wrapped=options.side&&options.wrap?await prepareProductionArtwork(elements.filter(e=>(e.side??'front')!==options.side&&!e.wrapOff&&!e.patternTarget&&e.type!=='distress'&&e.type!=='customArea'&&crossesOutline(e,options.wrap!)),options.fonts):[];
- const wrappedMarkup=(await Promise.all(wrapped.map(async(element,index)=>{const source=`wrap-source-${index}`;definitions.push(`<g id="${source}">${await render(element)}</g>`);const piece=wrapProductionMarkup(source,element,options.wrap!,`wrap-clip-${index}`);definitions.push(...piece.defs);return piece.markup}))).join('');
+ const wrapped=options.side&&options.wrap?await prepareProductionArtwork(elements.filter(e=>(e.side??'front')!==options.side&&!e.patternTarget&&e.type!=='distress'&&e.type!=='customArea'&&(lead=>!lead.wrapOff&&crossesOutline(lead,options.wrap!))(wrapLead(e,elements))).map(e=>e.clipToArtworkId||e.clipToArtworkIds?.length?{...e,artworkClipPaths:artworkClipPaths(e,elements),clipToArtworkId:undefined,clipToArtworkIds:undefined}:e),options.fonts):[];
+ const wrappedMarkup=(await Promise.all(wrapped.map(async(element,index)=>{const source=`wrap-source-${index}`;definitions.push(`<g id="${source}">${await render(element)}</g>`);const piece=wrapProductionMarkup(source,wrapLead(elements.find(e=>e.id===element.id)??element,elements),options.wrap!,`wrap-clip-${index}`);definitions.push(...piece.defs);return piece.markup}))).join('');
  const rendered=await Promise.all(prepared.map(render)),body=wrappedMarkup+rendered.map((markup,index)=>{const item=prepared[index] as {artworkTextureClip?:boolean};if(!item.artworkTextureClip||!index)return markup;const below=rendered.slice(0,index).filter((_,i)=>!(prepared[i] as {artworkTextureClip?:boolean}).artworkTextureClip).join('');if(!below)return markup;const maskId=`texture-clip-${index}`;definitions.push(`<mask id="${maskId}" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}">${below}</mask>`);// The mask sits on a wrapper in page coordinates. The blend moves to that wrapper too, so the masked texture still blends with the art below.
   const blend=(item as {artworkBlendMode?:string}).artworkBlendMode;
   return `<g mask="url(#${maskId})"${blend?` style="mix-blend-mode:${blend}"`:''}>${blend?markup.replace(`mix-blend-mode:${blend}`,''):markup}</g>`}).join(''),size=options.unitsPerCm?`width="${width/options.unitsPerCm}cm" height="${height/options.unitsPerCm}cm"`:`width="${width}" height="${height}"`;

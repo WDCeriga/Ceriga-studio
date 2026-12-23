@@ -74,15 +74,16 @@ export function TabletCanvasGestures({ history }: { history?: DrawHistory }) {
       setHover({ x: event.clientX, y: event.clientY, size: Math.max(4, size) });
     };
     const pointerLeave = (event: PointerEvent) => { if (event.pointerType === 'pen') setHover(null); };
+    const touchCancel = () => { tap = null; };
     canvas.addEventListener('touchstart', touchStart, { passive: true });
     canvas.addEventListener('touchmove', touchMove, { passive: true });
     canvas.addEventListener('touchend', touchEnd, { passive: true });
-    canvas.addEventListener('touchcancel', () => { tap = null; }, { passive: true });
+    canvas.addEventListener('touchcancel', touchCancel, { passive: true });
     canvas.addEventListener('pointerdown', pointerDown, true);
     canvas.addEventListener('pointermove', pointerMove, { passive: true });
     canvas.addEventListener('pointerleave', pointerLeave);
     return () => {
-      canvas.removeEventListener('touchstart', touchStart); canvas.removeEventListener('touchmove', touchMove); canvas.removeEventListener('touchend', touchEnd);
+      canvas.removeEventListener('touchstart', touchStart); canvas.removeEventListener('touchmove', touchMove); canvas.removeEventListener('touchend', touchEnd); canvas.removeEventListener('touchcancel', touchCancel);
       canvas.removeEventListener('pointerdown', pointerDown, true); canvas.removeEventListener('pointermove', pointerMove); canvas.removeEventListener('pointerleave', pointerLeave);
     };
   }, []);

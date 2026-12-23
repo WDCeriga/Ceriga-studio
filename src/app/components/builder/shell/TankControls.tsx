@@ -65,7 +65,7 @@ export function TankControls({selection,onChange,section='fit',fit='regular',cus
   </>}
  </div>;
 }
-export function TankConstructionInspector(props:{customUpload?:ReactNode;selection:GarmentAssetSelection;fit?:string;unit?:'cm'|'in';onChange:(patch:GarmentAssetSelection)=>void;section:'openings'|'body'|'hem';onMaterials:()=>void;onMeasurements:()=>void;notes:string;onNotes:(value:string)=>void;closeUp?:boolean;onCloseUp?:()=>void;hemColour?:{value:string;onChange:(colour:string)=>void;onMatchBody:()=>void}}){
+export function TankConstructionInspector(props:{ribWidth?:ReactNode;customUpload?:ReactNode;selection:GarmentAssetSelection;fit?:string;unit?:'cm'|'in';onChange:(patch:GarmentAssetSelection)=>void;section:'openings'|'body'|'hem';onMaterials:()=>void;onMeasurements:()=>void;notes:string;onNotes:(value:string)=>void;closeUp?:boolean;onCloseUp?:()=>void;hemColour?:{value:string;onChange:(colour:string)=>void;onMatchBody:()=>void}}){
  const {section,selection,fit}=props;
  const title={openings:'Neck & armhole',body:'Tank construction',hem:'Hem'}[section];
  const key={openings:'tankNeck',body:'tankType',hem:'tankHem'}[section] as 'tankNeck'|'tankType'|'tankHem';
@@ -79,6 +79,7 @@ export function TankConstructionInspector(props:{customUpload?:ReactNode;selecti
    {props.onCloseUp&&<button type="button" aria-pressed={props.closeUp} onClick={props.onCloseUp}><Focus size={14}/>{props.closeUp?'Full garment':'Close-up'}</button>}
   </section>
   <TankControls {...props}/>
+  {props.ribWidth}
   {section==='hem'&&value!=='raw'&&props.hemColour&&<section className="material-section-disclosure">
    <label className="preset-construction-colour">Hem colour <span>{props.hemColour.value.toUpperCase()}<input type="color" aria-label="Hem colour" value={props.hemColour.value} onChange={event=>props.hemColour?.onChange(event.currentTarget.value)}/></span></label>
    <button type="button" className="material-wide-button" onClick={props.hemColour.onMatchBody}>Match body colour</button>

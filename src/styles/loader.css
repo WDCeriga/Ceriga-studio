@@ -114,7 +114,7 @@ html:not(.app-light):not(.studio-light) .cl[data-tone='auto']:not(.cx .cl), .cl[
 /* Page-to-page inside the app: keep the sidebar visible, cover only the content. */
 .cl-route { left: 240px; }
 .cx-shell[data-rail] .cl-route { left: 60px; }
-@media (max-width: 767px) { .cl-route, .cx-shell[data-rail] .cl-route { left: 0; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 767.98px) { .cl-route, .cx-shell[data-rail] .cl-route { left: 0; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); } }
 
 /* Mid-size, on a known solid background (e.g. the Builder's start-up canvas). */
 .cl-inline.cl-mid { gap: 12px; background: var(--cl-bg); }

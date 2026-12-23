@@ -182,7 +182,7 @@ html.studio-light, html.studio-light body, html.studio-light #root { background:
 
 /* ---------- Phone: top bar, bottom bar, the full sidebar as a drawer ---------- */
 .cx-tabbar { display: none; }
-@media (max-width: 767px) {
+@media (max-width: 767.98px) {
   .cx-side { width: min(280px, 84vw); transform: translateX(-100%); transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); box-shadow: none; padding: 16px 12px 12px; }
   .cx-side[data-open='true'] { transform: none; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.12); }
   .cx-side .cx-nav-item { height: 40px; }
@@ -239,7 +239,7 @@ html.studio-light, html.studio-light body, html.studio-light #root { background:
 .cx-create-txt span { font: var(--cx-t-meta); color: var(--cx-muted); }
 .cx-create-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding: 10px 6px 2px; border-top: 1px solid var(--cx-line); font: var(--cx-t-meta); color: var(--cx-muted); }
 .cx-create-foot:hover { color: var(--cx-ink); }
-@media (max-width: 767px) {
+@media (max-width: 767.98px) {
   .cx-create-scrim { background: rgba(0,0,0,.28); }
   .cx-create { left: 0; right: 0; top: auto; bottom: 0; width: auto; border-radius: 18px 18px 0 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)); max-height: 88dvh; overflow-y: auto; transform-origin: bottom center; animation: cx-sheet-in .24s var(--cx-ease); }
   .cx-create-grip { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--cx-line-2); margin: 0 auto 12px; }
@@ -568,7 +568,7 @@ a.cx-item:hover { background: #fafaf9; }
 .cx-phone-only { display: none; }
 .cx-phone-note { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--cx-tint); font: var(--cx-t-meta); line-height: 1.5; color: var(--cx-muted); }
 .cx-phone-note a { color: var(--cx-ink); text-decoration: underline; text-underline-offset: 2px; }
-@media (max-width: 767px) {
+@media (max-width: 767.98px) {
   .cx-desk-only { display: none !important; }
   .cx-phone-only { display: block; }
   div.cx-phone-only { display: flex; }
@@ -670,7 +670,7 @@ button.cx-me[aria-expanded='true'] .cx-me-chev { transform: rotate(180deg); }
 .cx-top-me .cx-avatar { width: 30px; height: 30px; font-size: 11.5px; overflow: hidden; }
 .cx-top-me .cx-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .cx-top-dot { position: absolute; top: 6px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--cx-red); box-shadow: 0 0 0 2px #fff; }
-@media (max-width: 767px) { .cx-side { display: none; } }
+@media (max-width: 767.98px) { .cx-side { display: none; } }
 @media (prefers-reduced-motion: reduce) { .cx-sheet, .cx-sheet-scrim { animation: none; transition: none; } }
 
 /* Search boxes: replace Chrome's blue clear button with a quiet grey one (no native browser UI). */
@@ -690,3 +690,36 @@ input[type='search']::-webkit-search-decoration { -webkit-appearance: none; }
 
 /* Toast secondary line: readable on the white toast whatever the system theme. */
 [data-sonner-toast] [data-description] { color: #5f5e59 !important; opacity: 1 !important; }
+
+/* New project: start from a description, a design or a tech pack. */
+.cx-start { position: relative; margin-bottom: 14px; padding: 10px 10px 8px 12px; border-radius: 12px; background: var(--cx-tint); box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .15s ease-out, background-color .15s ease-out; }
+.cx-start[data-over] { background: #fff; box-shadow: inset 0 0 0 1.5px var(--cx-ink); }
+.cx-start:focus-within { background: #fff; box-shadow: inset 0 0 0 1px var(--cx-line), 0 1px 2px rgba(0,0,0,.04); }
+.cx-start textarea { display: block; width: 100%; min-height: 40px; max-height: 120px; resize: none; padding: 0; border: 0; outline: 0; background: transparent; font: var(--cx-t-body); font-size: 13px; line-height: 1.45; color: var(--cx-ink); field-sizing: content; }
+.cx-start textarea::placeholder { color: var(--cx-faint); }
+.cx-start-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.cx-start-file { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 7px; border-radius: 7px; background: #fff; box-shadow: 0 0 0 1px var(--cx-line); font: var(--cx-t-meta); color: var(--cx-ink-2); cursor: pointer; }
+.cx-start-file:hover { color: var(--cx-ink); }
+.cx-start-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.cx-start-file svg { flex-shrink: 0; }
+.cx-start-hint { flex: 1; min-width: 0; font: var(--cx-t-meta); color: var(--cx-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-start-go { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: var(--cx-ink); color: #fff; cursor: pointer; transition: transform .125s ease-out, opacity .15s ease-out; }
+.cx-start-go:active:not(:disabled) { transform: scale(.94); }
+.cx-start-go:disabled { opacity: .25; cursor: default; }
+.cx-start-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--cx-line); font: var(--cx-t-meta); color: var(--cx-muted); }
+.cx-start-ask span { flex-basis: 100%; }
+.cx-start-ask button { height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: #fff; box-shadow: 0 0 0 1px var(--cx-line); font: var(--cx-t-meta); color: var(--cx-ink); cursor: pointer; }
+.cx-start-ask button:hover { box-shadow: 0 0 0 1px var(--cx-ink); }
+@media (max-width: 767.98px) { .cx-start { padding: 8px 10px; } .cx-start-row { margin-top: 0; } }
+
+.cx-start-ask .cx-start-primary { display: inline-flex; align-items: center; gap: 6px; background: var(--cx-ink); color: #fff; box-shadow: none; }
+.cx-start-ask .cx-start-primary:hover { box-shadow: none; opacity: .9; }
+.cx-start-ask .cx-start-other { background: transparent; box-shadow: none; color: var(--cx-muted); }
+.cx-start-ask .cx-start-other:hover { box-shadow: none; color: var(--cx-ink); }
+.cx-start-ask span { line-height: 1.45; }
+/* The same box on the Create page: roomier, and white on the page's own ground. */
+.cx-start[data-variant='page'] { max-width: 720px; margin: 20px 0 4px; padding: 14px 14px 10px 16px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.07), 0 1px 2px -1px rgba(0,0,0,.06), 0 2px 4px rgba(0,0,0,.04); }
+.cx-start[data-variant='page']:focus-within { box-shadow: 0 0 0 1px rgba(0,0,0,.14), 0 1px 2px -1px rgba(0,0,0,.08), 0 4px 10px rgba(0,0,0,.05); }
+.cx-start[data-variant='page'][data-over] { box-shadow: inset 0 0 0 1.5px var(--cx-ink); }
+.cx-start[data-variant='page'] textarea { min-height: 46px; font-size: 14px; }
+.cx-start[data-variant='page'] .cx-start-go { width: 32px; height: 32px; border-radius: 9px; }

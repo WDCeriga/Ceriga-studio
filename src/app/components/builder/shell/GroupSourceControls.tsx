@@ -2,7 +2,7 @@ import {refreshBoolean} from '../../../lib/booleanArtwork';
 import {useState} from 'react';
 import type {DesignElement} from '../PrintStudioEditor';
 import {usePrintsStudio} from '../printsStudio/PrintsStudioContext';
-import {shapeToEditablePath} from '../../../lib/shapeGeometry';
+import {shapeBasePath} from '../../../lib/shapeGeometry';
 import {StudioFold,StudioNumber,StudioPaint} from './StudioControls';
 import {MaterialSelect} from './MaterialSelect';
 import {ClothingFontPicker} from './ClothingFontPicker';
@@ -18,7 +18,7 @@ export function GroupSourceControls({element,update}:{element:DesignElement;upda
  <label className="studio-field">Name<input aria-label="Group source name" value={child.layerName??''} onChange={event=>change({layerName:event.target.value})}/></label>
  <fieldset disabled={child.locked}><div className="studio-two-columns">{(['x','y','width','height'] as const).map(key=><StudioNumber key={key} label={`Source ${key}`} unit="cm" min={key==='width'||key==='height'?.01:-200} max={200} value={child[key]/units} onChange={value=>change({[key]:value*units})}/>)}</div><StudioNumber label="Source rotation" unit="°" min={-360} max={360} value={child.rotation} onChange={rotation=>change({rotation})}/>
  {child.type==='text'&&<><label className="studio-field">Text<textarea aria-label="Group source text" style={{resize:'none'}} value={child.content} onChange={event=>change({content:event.target.value})}/></label><ClothingFontPicker value={child.fontFamily??'Inter'} onChange={fontFamily=>change({fontFamily,...fontIdentity(fontFamily)})}/></>}
- {child.type==='shape'&&<><StudioPaint label="Source fill" value={child.shapeFillColor??child.color??'#171717'} onChange={shapeFillColor=>change({shapeFillColor,shapeFilled:true})}/><button className="studio-outline-action" disabled={!!child.booleanOperation} title={child.booleanOperation?'Edit the source shapes to update this live boolean':undefined} onClick={()=>{if(child.booleanOperation)return;if(!child.shapePath)change({shapePath:shapeToEditablePath(child),shapeCornerRadius:0});studio.setTool('select');studio.setPathEditingId(null);studio.setLogoRegionEditing({rootId:element.id,regionId:child.id})}}>Edit source points on canvas</button></>}
+ {child.type==='shape'&&<><StudioPaint label="Source fill" value={child.shapeFillColor??child.color??'#171717'} onChange={shapeFillColor=>change({shapeFillColor,shapeFilled:true})}/><button className="studio-outline-action" disabled={!!child.booleanOperation} title={child.booleanOperation?'Edit the source shapes to update this live boolean':undefined} onClick={()=>{if(child.booleanOperation)return;if(!child.shapePath)change({shapePath:shapeBasePath(child),shapeCornerRadius:0});studio.setTool('select');studio.setPathEditingId(null);studio.setLogoRegionEditing({rootId:element.id,regionId:child.id})}}>Edit source points on canvas</button></>}
  {child.children&&<button className="studio-outline-action" onClick={()=>{setPath([...path,child.id]);setSelected('');studio.setLogoRegionEditing(null)}}>Edit its shapes</button>}
  </fieldset><label className="studio-switch">Show source<input type="checkbox" checked={!child.hidden} onChange={event=>change({hidden:!event.target.checked})}/></label><label className="studio-switch">Lock source<input type="checkbox" checked={child.locked??false} onChange={event=>change({locked:event.target.checked})}/></label>
  </>;

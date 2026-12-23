@@ -9,7 +9,7 @@ import type { ShapePath } from '../../../../lib/shapeGeometry';
  */
 export type GarmentEdgeId = 'neckline' | 'hem' | 'pocket' | 'pocket-left' | 'pocket-right' | 'waistband' | 'sleeve-left' | 'sleeve-right' | 'leg-left' | 'leg-right';
 export type GarmentEdge = { id: GarmentEdgeId; label: string; sit: 'below' | 'above' | 'along'; path: ShapePath; length: number; /** Average width of the part, for text running along it. */ thickness?: number };
-export type EdgeTarget = { id: string; alpha: ArrayLike<number>; canvas: { width: number; height: number }; width: number; height: number };
+export type EdgeTarget = { id: string; alpha: ArrayLike<number>; canvas: { width: number; height: number }; width: number; height: number; offsetX?: number; offsetY?: number };
 export type TextEdgeLink = { id: GarmentEdgeId; side: 'front' | 'back'; gap: number; x: number; y: number; fontSize?: number };
 
 type Point = { x: number; y: number };
@@ -41,7 +41,7 @@ export function partContour(t: EdgeTarget, which: 'top' | 'bottom', inset = .04,
   for (let i = 0; i <= SAMPLES; i++) {
     const x = Math.round(from + (to - from) * i / SAMPLES); let found = -1;
     if (which === 'top') { for (let y = 0; y < h; y++) if (filled(t, x, y)) { found = y; break; } } else { for (let y = h - 1; y >= 0; y--) if (filled(t, x, y)) { found = y; break; } }
-    if (found >= 0) raw.push({ x: x / w * t.width, y: found / h * t.height });
+    if (found >= 0) raw.push({ x: (t.offsetX ?? 0) + x / w * t.width, y: (t.offsetY ?? 0) + found / h * t.height });
   }
   return raw.length >= 3 ? smooth(raw, passes) : [];
 }
@@ -65,7 +65,7 @@ export function gentleCurveBelow(points: Point[], maxSag = .16): Point[] {
 /** Centre line along a part's long axis, always reading left to right. */
 export function partCentreLine(t: EdgeTarget): Point[] {
   const w = t.canvas.width, h = t.canvas.height, step = Math.max(1, Math.round(Math.max(w, h) / 320)), pts: Point[] = [];
-  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) if (filled(t, x, y)) pts.push({ x: x / w * t.width, y: y / h * t.height });
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) if (filled(t, x, y)) pts.push({ x: (t.offsetX ?? 0) + x / w * t.width, y: (t.offsetY ?? 0) + y / h * t.height });
   if (pts.length < 12) return [];
   const mx = pts.reduce((s, p) => s + p.x, 0) / pts.length, my = pts.reduce((s, p) => s + p.y, 0) / pts.length;
   let xx = 0, yy = 0, xy = 0; for (const p of pts) { xx += (p.x - mx) ** 2; yy += (p.y - my) ** 2; xy += (p.x - mx) * (p.y - my); }

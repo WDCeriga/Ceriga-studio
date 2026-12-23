@@ -82,7 +82,7 @@ export function ShapePathEditor({ element, tracingElements=[], scale, onChange, 
   }
   function previewSession(){
     const root=svg.current?.closest<HTMLElement>('[data-print-id]'),content=root?.querySelector<HTMLElement>('[data-asset-content]'),inks=Array.from(content?.querySelectorAll<SVGPathElement>('[data-editable-ink]')??[]);
-    const direct=inks.length>0&&!element.letteringPaints?.length&&!element.shapeBrush&&!element.drawingVectorSource&&!element.warp&&!element.perspective&&!element.shapeEffects?.some(effect=>effect.enabled);
+    const direct=inks.length>0&&!element.letteringPaints?.length&&!element.shapeBrush&&!element.drawingVectorSource&&!element.warp&&!element.perspective&&!element.shapeDistort&&!element.shapeEffects?.some(effect=>effect.enabled);
     const originals=inks.map(ink=>ink.getAttribute('d')??''),clip=content?.style.clipPath,paintWidth=element.shapeGeometry==='bounds'?element.width:100,paintHeight=element.shapeGeometry==='bounds'?element.height:100;
     if(direct&&content)content.style.clipPath='none';
     return {update(next:ShapePath){if(direct){const d=shapePathData(mapShapePath(next,p=>({x:p.x*paintWidth/100,y:p.y*paintHeight/100})));inks.forEach(ink=>ink.setAttribute('d',d));setTransientPath(next);}else onPreview(next);},clear(){if(direct){inks.forEach((ink,i)=>ink.setAttribute('d',originals[i]));if(content)content.style.clipPath=clip??'';setTransientPath(null);}else onPreview(null);}};

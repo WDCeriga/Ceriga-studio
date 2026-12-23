@@ -12,29 +12,31 @@ try {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   try {
-    const tests = await vite.ssrLoadModule('/scripts/collar/test_garment_fabrics.ts');
-    console.log('PASS fabric model', tests.verifyFabricModel());
-    const inheritance = await vite.ssrLoadModule('/scripts/collar/test_fabric_inheritance.ts');
-    console.log('PASS material inheritance and interiors', inheritance.verifyFabricInheritance());
-    const intensity = await vite.ssrLoadModule('/scripts/collar/test_fabric_texture_intensity.ts');
-    console.log('PASS fabric texture intensity persistence model', intensity.verifyFabricTextureIntensity());
-    const construction = await vite.ssrLoadModule('/scripts/collar/test_construction_material_editing.tsx');
-    console.log('PASS sparse colour inheritance and drag payloads', construction.verifyMaterialColourModel());
-    const hemStyles = await vite.ssrLoadModule('/scripts/collar/test_hem_styles.ts');
-    console.log('PASS hem editing and hem colour precedence', hemStyles.verifyHemEditingState());
-    const sources = await vite.ssrLoadModule('/scripts/collar/test_fabric_sources.ts');
-    console.log('PASS dedicated source policy', sources.verifyFabricSources());
-    const controls = await vite.ssrLoadModule('/scripts/collar/test_fabric_controls.tsx');
-    console.log('PASS fabric controls and visible source warnings', controls.runFabricControlTests());
+    const { FABRIC_LIBRARY } = await vite.ssrLoadModule('/src/app/data/garmentFabrics.ts');
+    const { preloadFabricScanSurfaces } = await vite.ssrLoadModule('/src/app/lib/fabricTextureScans.ts');
+    await preloadFabricScanSurfaces(FABRIC_LIBRARY.flatMap(fabric => [{ fabric }, { fabric, interior: true }]));
+    // Each suite reports on its own, so one failure never hides the others.
+    const suite = async (label, file, run) => {
+      try { console.log('PASS', label, (await vite.ssrLoadModule(`/scripts/collar/${file}`))[run]()); }
+      catch (error) { process.exitCode = 1; console.log('FAIL', label, String(error.message).split('\n')[0]); }
+    };
+    await suite('fabric model', 'test_garment_fabrics.ts', 'verifyFabricModel');
+    await suite('material inheritance and interiors', 'test_fabric_inheritance.ts', 'verifyFabricInheritance');
+    await suite('fabric texture intensity persistence model', 'test_fabric_texture_intensity.ts', 'verifyFabricTextureIntensity');
+    await suite('sparse colour inheritance and drag payloads', 'test_construction_material_editing.tsx', 'verifyMaterialColourModel');
+    await suite('hem editing and hem colour precedence', 'test_hem_styles.ts', 'verifyHemEditingState');
+    await suite('dedicated source policy', 'test_fabric_sources.ts', 'verifyFabricSources');
+    await suite('fabric controls and visible source warnings', 'test_fabric_controls.tsx', 'runFabricControlTests');
     const assetRoot = new URL('../../src/assets/fabrics/', import.meta.url);
     const json = async name => JSON.parse((await readFile(new URL(name, assetRoot), 'utf8')).replace(/^\uFEFF/, ''));
     const manifest = await json('sources.json'), checksums = await json('checksums.json');
     const expectedFiles = ['sources.json', 'checksums.json'];
     const available = manifest.presets.filter(record => record.sourceStatus !== 'unresolved');
-    if (available.length !== 14) throw new Error('Initial hybrid library must render all 14 presets');
+    if (available.length !== 53) throw new Error('Library must render all 53 fabrics');
     if (checksums.length !== available.length) throw new Error('Stale checksum entries');
     for (const { fabricPresetId, source, reverse } of available) {
       const checksum = checksums.find(record => record.fabricPresetId === fabricPresetId);
+      expectedFiles.push(`swatches/${fabricPresetId}.png`);
       const files = [[source.originalFile, source.sourceSha256], [source.normalizedFile, source.normalizedSha256]];
       if (reverse) files.push([reverse.normalizedFile, reverse.normalizedSha256]);
       for (const [file, expected] of files) {

@@ -1,0 +1,27 @@
+/* Choosing part of a picture. */
+.cx-area{position:absolute;inset:0;z-index:30}
+.cx-area>canvas,.cx-area>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.cx-area>svg{overflow:visible}
+.cx-area svg path,.cx-area svg rect{fill:none;vector-effect:non-scaling-stroke}
+.cx-area .is-under{stroke:#fff;stroke-width:2.5}
+.cx-area .is-line{stroke:#1f1f1d;stroke-width:1.25;stroke-dasharray:5 4}
+.cx-area svg path.is-brush{stroke:rgb(31 31 29/.42);stroke-linecap:round;stroke-linejoin:round;vector-effect:none}
+/* Room round the picture, so a loop can start outside it. */
+.cx-area__touch{position:absolute;inset:-25%;pointer-events:auto;touch-action:none;cursor:crosshair}
+/* Clear of the tool rail on the left. */
+.cx-area-bar-host.cx-area-bar-host{padding-left:60px}
+.cx-area-bar{display:grid;gap:4px;padding:6px 8px;pointer-events:auto}
+.cx-area-bar__row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;margin:0;padding:0;border:0}
+.cx-area-bar__row+div.cx-area-bar__row{padding-top:5px;border-top:1px solid #ededea}
+.cx-area-bar button{gap:5px;white-space:nowrap}
+.cx-area-bar button:disabled{opacity:.4}
+.cx-area-bar button:focus-visible,.cx-area-bar__ask input:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px #1f1f1d}
+.cx-area-bar__hint{padding:0 7px;color:#737370;line-height:28px}
+.cx-area-bar__gap{flex:1}
+.cx-area-bar__slide{display:flex;height:28px;padding:0 7px;align-items:center;gap:7px;color:#3f3f3c}
+.cx-area-bar .cx-area-bar__slide span{color:inherit;font-size:12px;font-weight:400}
+.cx-area-bar__slide input{width:76px}
+.cx-area-bar__slide small{min-width:18px;text-align:right;color:#737370;font-size:11px;font-variant-numeric:tabular-nums}
+.cx-area-bar__ask{display:flex;flex:1 1 320px;gap:6px}
+.cx-area-bar__ask input{flex:1;min-width:0;height:28px;padding:0 9px;border:0;border-radius:6px;background:#f4f4f2;color:#1f1f1d;font-size:12px}
+@media(pointer:coarse){.cx-area-bar button{height:36px;min-width:36px}.cx-area-bar__ask input{height:36px;font-size:16px}}

@@ -59,7 +59,7 @@ class CustomAssetsTests(unittest.TestCase):
 
     def test_whole_garment_uses_shared_openai(self):
         import base64
-        settings = {"OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"}
+        settings = {"CERIGA_ALLOW_UNMETERED_AI": "1", "OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"}
         provider = AstraProvider(settings)
         manifest = self.garment_manifest_fixture()
         photo = Image.new("RGB", (160, 100), "white")
@@ -91,7 +91,7 @@ class CustomAssetsTests(unittest.TestCase):
         self.assertIn("asymmetry", prompt)
 
     def test_source_analysis_checks_construction_without_extra_requests(self):
-        provider = AstraProvider({"OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
+        provider = AstraProvider({"CERIGA_ALLOW_UNMETERED_AI": "1", "OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
         manifest = self.garment_manifest_fixture()
         payload = {"status": "completed", "output": [{"type": "message", "content": [
             {"type": "output_text", "text": json.dumps(manifest)}]}]}
@@ -127,7 +127,7 @@ class CustomAssetsTests(unittest.TestCase):
 
     def test_garment_mapping_cannot_promote_source_evidence(self):
         import copy
-        provider = AstraProvider({"OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
+        provider = AstraProvider({"CERIGA_ALLOW_UNMETERED_AI": "1", "OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
         source = self.garment_manifest_fixture()
         source["regions"][1]["boundary"]["confidence"] = .4
         source["regions"][1]["visibleEdges"] = [{"id": "opening", "points": [[.2, .3], [.3, .4]],
@@ -152,7 +152,7 @@ class CustomAssetsTests(unittest.TestCase):
             provider.analyzeGarment(Image.new("RGB", (100, 100), "white"), source_manifest=source)
 
     def test_garment_raster_prompt_excludes_tracing_payload(self):
-        provider = AstraProvider({"OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
+        provider = AstraProvider({"CERIGA_ALLOW_UNMETERED_AI": "1", "OPENAI_API_KEY": "test", "OPENAI_MODEL": "astra", "OPENAI_IMAGE_MODEL": "image"})
         manifest = self.garment_manifest_fixture()
         region = {**manifest["regions"][0], "name": "n" * 1200, "evidence": "e" * 1200, "visibleEdges": ["large coordinate payload" * 1000]}
         manifest.update(construction="c" * 2400, regions=[region] * 64)
@@ -907,7 +907,7 @@ class CustomAssetsTests(unittest.TestCase):
                     provider.analyzeReference(self.drawing(), "pocket")
 
     def astra(self, **overrides):
-        return AstraProvider({"OPENAI_API_KEY": "fixture-secret", "OPENAI_MODEL": "gpt-6-astra", "OPENAI_IMAGE_MODEL": "image-test", **overrides})
+        return AstraProvider({"CERIGA_ALLOW_UNMETERED_AI": "1", "OPENAI_API_KEY": "fixture-secret", "OPENAI_MODEL": "gpt-6-astra", "OPENAI_IMAGE_MODEL": "image-test", **overrides})
 
     def response(self, text):
         return {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}]}

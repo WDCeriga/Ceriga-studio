@@ -8,9 +8,9 @@ import type {GarmentFabric} from './garmentFabrics';
  */
 export function fabricPairReason(a:GarmentFabric,b:GarmentFabric):string|undefined{
  if(a.id===b.id)return 'Choose two different fabrics';
- const woven=(f:GarmentFabric)=>['twill','denim','taslan'].includes(f.textureType);
+ const woven=(f:GarmentFabric)=>f.category==='Woven'||['taslan','ripstop-nylon','crinkle-nylon'].includes(f.textureType);
  if(woven(a)!==woven(b))return 'Knit and woven constructions: not supported in one recipe';
- if(a.textureType==='taslan'||b.textureType==='taslan'||a.textureType==='mesh'||b.textureType==='mesh')return 'Technical fabric: supplier-specific compatibility required';
+ if(a.category==='Technical'||b.category==='Technical')return 'Technical fabric: supplier-specific compatibility required';
  const stretch=(f:GarmentFabric)=>/high|four-way/i.test(f.stretch)?2:/minimal|low crosswise/i.test(f.stretch)?0:1;
  if(Math.abs(stretch(a)-stretch(b))>0)return 'Different stretch behaviour: not supported in this recipe';
  if(Math.max(a.gsm,b.gsm)/Math.min(a.gsm,b.gsm)>1.6)return 'Weight difference exceeds the supported recipe range';

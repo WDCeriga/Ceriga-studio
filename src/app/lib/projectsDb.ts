@@ -1,7 +1,7 @@
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
 import type { ProjectFlowType } from './projectFlow';
 import { deleteLocalProject, getLocalProject, saveLocalProject } from './localProjects';
-import { migrateProjectState, packProjectState, unpackProjectState, type ImageStore } from './projectDocument';
+import { migrateProjectState, packProjectState, unpackGarmentDrawings, unpackProjectState, type ImageStore } from './projectDocument';
 
 /* Cloud saves use the same format as local ones: a version number, and large images moved out of the row into
    the private `project-images` bucket (<user>/<hash>), swapped back on load. Rows saved before this keep their
@@ -130,8 +130,8 @@ function swapRefs(value: unknown, link: (id: string) => string | undefined): unk
  * picture is only ever shown for the exact save it was made from. Lists sign every cover in one request and show
  * it at once, without downloading the design.
  */
-/** "-hd": pictures made before sharp, trimmed covers are ignored and drawn again. */
-const coverStamp = (updatedAt: string) => `${updatedAt.replace(/\D/g, '')}-hd2`;
+/** The stamp changes when pictures are made differently, so older ones are ignored and drawn again ("-hd4": artwork and patterns included). */
+const coverStamp = (updatedAt: string) => `${updatedAt.replace(/\D/g, '')}-hd4`;
 const coverFolder = (owner: string, id: string) => `${owner}/covers/${id}`;
 const coverPath = (owner: string, id: string, updatedAt: string) => `${coverFolder(owner, id)}/${coverStamp(updatedAt)}.webp`;
 /** Signed cover links by path; an empty url means "no picture yet", asked again after a minute. */
@@ -206,12 +206,13 @@ async function listItems(rows: ListRow[]): Promise<ProjectListItem[]> {
       for (const item of data ?? []) if (item.path && item.signedUrl) signed.set(item.path, { url: item.signedUrl, until: now + LINK_HOURS * 3600_000 });
     }
   }));
-  return rows.map(({ user_id: owner, ...row }) => {
-    const state = migrateProjectState((swapRefs(row.state ?? {}, id => signed.get(`${owner}/${id}`)?.url) ?? {}) as Record<string, unknown>);
+  return Promise.all(rows.map(async ({ user_id: owner, ...row }) => {
+    const linked = (swapRefs(row.state ?? {}, id => signed.get(`${owner}/${id}`)?.url) ?? {}) as Record<string, unknown>;
+    const state = migrateProjectState(await unpackGarmentDrawings(linked));
     listedStates.set(row.id, { at: row.updated_at, state });
     const cover = coverOf({ ...row, user_id: owner });
     return cover ? { ...row, state, cover } : { ...row, state };
-  });
+  }));
 }
 
 /** Designs for these projects (newest saves only), ready for thumbnails; also kept for the session. */
@@ -294,8 +295,14 @@ export async function duplicateProjects(ids: string[], nameOf: (name: string) =>
   const cloud = ids.filter(id => !id.startsWith('local-'));
   const copies: ProjectListItem[] = [];
   for (const id of ids.filter(id => id.startsWith('local-'))) {
-    const row = await duplicateProject(id).catch(() => null);
-    if (row) copies.push(row);
+    const source = await getLocalProject<Record<string, unknown>>(id);
+    if (!source) continue;
+    const garment = source.state.garmentType;
+    copies.push(await upsertProject({
+      productId: source.product_id, name: nameOf(source.name || 'Untitled project'), flowType: (source.flow_type ?? 'techpack') as UpsertProjectInput['flowType'],
+      garmentType: source.flow_type === 'packaging' ? 'packaging' : source.product_id === 'labels' ? 'labels' : typeof garment === 'string' ? garment : 'tshirt',
+      progress: 0, currentStep: source.current_step, state: source.state,
+    }));
   }
   if (!cloud.length) return copies;
   requireConfigured();
@@ -312,6 +319,7 @@ export async function duplicateProjects(ids: string[], nameOf: (name: string) =>
     if (insertError) throw insertError;
     copies.push(...await listItems((data ?? []) as ListRow[]));
   }
+  if (!copies.length) throw new Error('Those projects are no longer in your account.');
   return copies;
 }
 
@@ -357,12 +365,13 @@ export async function upsertProject(input: UpsertProjectInput): Promise<ProjectR
   const { data, error } = await supabase
     .from('projects')
     .upsert(payload, { onConflict: 'id' })
-    .select('*')
+    // Not the design itself: we have it, and sending megabytes back made large saves time out.
+    .select(META_COLUMNS)
     .single();
   if (error) throw error;
   changed();
   // The caller already has the full state; skip downloading the images it just uploaded.
-  return { ...(data as ProjectRow), state: input.state };
+  return { ...(data as Omit<ProjectRow, 'state'>), state: input.state };
 }
 
 export async function deleteProject(id: string): Promise<void> {
@@ -373,22 +382,6 @@ export async function deleteProject(id: string): Promise<void> {
   if (error) throw error;
   void removeCovers([id]).catch(() => {});
   changed();
-}
-
-/** Clone a project as a new row (new id, “Copy of …” name). */
-export async function duplicateProject(id: string): Promise<ProjectRow> {
-  const source = await getProject(id);
-  if (!source) throw new Error('Project not found');
-  const baseName = source.name.replace(/^Copy of\s+/i, '').trim() || 'Project';
-  return upsertProject({
-    productId: source.product_id,
-    name: `Copy of ${baseName}`,
-    garmentType: source.garment_type,
-    flowType: source.flow_type,
-    progress: source.progress,
-    currentStep: source.current_step,
-    state: structuredClone(source.state ?? {}),
-  });
 }
 
 export function formatRelativeTime(iso: string): string {

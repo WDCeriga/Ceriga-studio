@@ -1,14 +1,9 @@
-import {Children,Fragment,isValidElement,useEffect,useState,type ReactNode} from 'react';
+import {Children,Fragment,isValidElement,type ReactNode} from 'react';
 import * as Select from '@radix-ui/react-select';
 import {Check,ChevronDown} from 'lucide-react';
 import {FABRIC_LIBRARY} from '../../../data/garmentFabrics';
-import {preloadFabricScanSurfaces,fabricScanSurface} from '../../../lib/fabricTextureScans';
-export function MaterialTexture({fabricId}:{fabricId:string}){
- const fabric=FABRIC_LIBRARY.find(f=>f.id===fabricId),[revision,setRevision]=useState(0);
- useEffect(()=>{let live=true;if(fabric)preloadFabricScanSurfaces([{fabric}]).then(()=>{if(live)setRevision(n=>n+1)}).catch(()=>{});return()=>{live=false}},[fabricId]);
- const source=fabric?fabricScanSurface(fabric):undefined;
- return <span className="material-select-texture" data-revision={revision} style={{backgroundImage:source?`url(${source.image})`:undefined}}/>;
-}
+import {FabricSwatch} from './FabricSwatch';
+export function MaterialTexture({fabricId}:{fabricId:string}){return <FabricSwatch fabricId={fabricId} className="material-select-texture"/>;}
 export function MaterialSelect({value,onChange,children,...props}:{value:string|number;onChange:(e:{target:{value:string}})=>void;children:ReactNode;'aria-label'?:string;disabled?:boolean;className?:string}){
  type Option={value:string;label:ReactNode;disabled?:boolean;reason?:string;group?:string};
  const collect=(nodes:ReactNode,group?:string):Option[]=>Children.toArray(nodes).filter(isValidElement).flatMap((element:any)=>element.type===Fragment?collect(element.props.children,group):element.type==='optgroup'?collect(element.props.children,element.props.label):[{value:String(element.props.value??element.props.children),label:element.props.children,disabled:element.props.disabled,reason:element.props.title,group}]);

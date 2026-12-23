@@ -1,5 +1,7 @@
 import {Group,Lock} from 'lucide-react';
 import type {DesignElement} from '../PrintStudioEditor';
+import {PaintInput} from '../PrintStudioColorPopover';
+import {PrintFilesButton} from '../artwork-engine/inspector/PrintFilesDialog';
 import {groupDesignLayers,groupLayersIssue} from '../../../lib/designGroups';
 import {StudioRange} from './StudioControls';
 import {inkOf,inkPatch,isInkable,patchSelection,sharedValue} from '../artwork-engine/state/sharedProperties';
@@ -15,14 +17,13 @@ export function ArtworkSelectionPanel({elements,ids,onChange,onSelect,onSelectio
  return <section className="cx-multi-panel" aria-label={`${chosen.length} objects selected`}>
   {inkable.length>0&&<div className="cx-multi-panel__row">
    <span>Colour</span>
-   <label className="cx-multi-panel__ink" title={ink?ink.toUpperCase():'Mixed colours'} style={{background:ink??'conic-gradient(#f2994a,#eb5757,#9b51e0,#2f80ed,#27ae60,#f2c94c,#f2994a)'}}>
-    <input type="color" aria-label="Colour for all selected" value={ink&&/^#[0-9a-f]{6}$/i.test(ink)?ink:'#171717'} onChange={event=>keep(patchSelection(elements,inkable.map(e=>e.id),e=>inkPatch(e,event.target.value)))}/>
-   </label>
+   <div className="cx-multi-panel__ink" data-mixed={!ink||undefined}><PaintInput ariaLabel="Colour for all selected" value={ink??'#171717'} onChange={event=>keep(patchSelection(elements,inkable.map(e=>e.id),e=>inkPatch(e,event.target.value)))}/></div>
    <small>{ink?ink.toUpperCase():'Mixed'}</small>
   </div>}
   <StudioRange label={opacity===null?'Opacity · mixed':'Opacity'} value={opacity??100} onChange={value=>keep(patchSelection(elements,ids,{opacity:value}))}/>
   <button className="studio-outline-action cx-multi-panel__group" disabled={Boolean(issue)} title={issue??'Keep elements editable and transform them together'} onClick={()=>{const id=crypto.randomUUID();finish(groupDesignLayers(elements,ids,id),[id])}}><Group size={16}/>Group<span>Ctrl / ⌘ G</span></button>{issue&&<small>{issue}</small>}
   <button className="studio-outline-action" onClick={()=>keep(elements.map(e=>ids.includes(e.id)?{...e,locked:!locked}:e))}><Lock size={15}/>{locked?'Unlock all':'Lock all'}</button>
+  <PrintFilesButton elements={chosen} title="Artwork"/>
   <button className="studio-outline-action cx-multi-panel__clear" onClick={()=>{onSelection([]);onSelect(null)}}>Clear selection</button>
  </section>;
 }

@@ -9,7 +9,7 @@ import {intakeFindings,findingAnswerKey} from './techPackSuggestions.ts';
  * OPENAI_API_KEY is required; OPENAI_MODEL overrides the model.
  */
 export const TECH_PACK_OPENAI_MODEL='gpt-6.2-astra';
-export type OpenAIConfig={apiKey:string;model?:string;onUsage?:(metric:{model:string;elapsedMs:number;usage:unknown;at:string})=>void|Promise<void>};
+export type OpenAIConfig={apiKey:string;model?:string;fetchImpl?:typeof fetch;onUsage?:(metric:{model:string;elapsedMs:number;usage:unknown;at:string})=>void|Promise<void>};
 
 function base64(bytes:Uint8Array){
   let out='';
@@ -26,7 +26,7 @@ async function respond(config:OpenAIConfig,body:Record<string,unknown>,signal:Ab
   try{
     response=await fetchImpl('https://api.openai.com/v1/responses',{method:'POST',signal,
       headers:{Authorization:'Bearer '+config.apiKey,'Content-Type':'application/json'},
-      body:JSON.stringify({model:config.model||TECH_PACK_OPENAI_MODEL,store:false,...body})});
+      body:JSON.stringify({model:config.model||TECH_PACK_OPENAI_MODEL,store:false,service_tier:'default',...body})});
   }catch(error){
     if((error as Error)?.name==='TimeoutError'||(error as Error)?.name==='AbortError')throw new Error('The check took too long. Please retry.');
     throw new Error('OpenAI could not be reached. Check the connection and retry.');
@@ -46,7 +46,7 @@ async function respond(config:OpenAIConfig,body:Record<string,unknown>,signal:Ab
   try{return JSON.parse(text);}catch{throw new Error('The review came back incomplete. Please retry.');}
 }
 
-export function openAiTechPackProvider(config:OpenAIConfig,fetchImpl:typeof fetch=fetch):TechPackAnalysisProvider{
+export function openAiTechPackProvider(config:OpenAIConfig,fetchImpl:typeof fetch=config.fetchImpl??fetch):TechPackAnalysisProvider{
   return {
     async analyse({pdf,filename,purpose,designSpec,attachments,signal}){
       const images=(attachments??[]).filter(a=>a.mime.startsWith('image/')).slice(0,12);

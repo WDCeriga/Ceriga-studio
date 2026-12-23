@@ -31,7 +31,7 @@ export function renderFabricSvg(raw: string, fill: string): string {
   const parsed = new DOMParser().parseFromString(tinted, 'image/svg+xml');
   const fabric = parsed.querySelector('g[transform]');
   for (const element of parsed.querySelectorAll('[stroke]')) {
-    if (element.closest('defs')) continue;
+    if (element.closest('defs') || element.hasAttribute('data-fill-seal')) continue;
     const stroke = element.getAttribute('stroke')!;
     if (/^#[\da-f]{3}(?:[\da-f]{3})?$/i.test(stroke)) element.setAttribute('stroke', constructionColor(fill, stroke));
   }
@@ -179,6 +179,9 @@ export function tintPotraceSvg(
   );
   if (result === svg) {
     result = svg
+      // An uploaded garment part is one black shape with a thin black edge that tucks its colour under the drawn line.
+      // That edge is the part's own colour: left black it draws a second, blocky outline over the drawing.
+      .replace(/(<path\b[^>]*?fill="#000000"[^>]*?)stroke="#000000"(\s+stroke-width="4")/i, `$1data-fill-seal="true" stroke="${fill}"$2`)
       .replace(/fill="#000000"/i, `fill="${fill}"`)
       .replace(
         /(<g transform="[^"]+")[^>]*>/,

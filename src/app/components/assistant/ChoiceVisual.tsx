@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { FABRIC_LIBRARY } from '../../data/garmentFabrics';
-import { fabricScanSurface, preloadFabricScanSurfaces } from '../../lib/fabricTextureScans';
+import { fabricSwatchUrl } from '../../lib/fabricTextureScans';
+import { swatchTint } from '../../data/fabricSwatchTint';
 import { loadFontWeight } from '../../lib/fontCatalog';
 import type { ChoiceOption } from './useAssistant';
 
@@ -11,14 +12,7 @@ const fabricOf = (option: ChoiceOption) => option.fabric ? FABRIC_LIBRARY.find(f
 /** The tile picture: the Fabric page's own fabric scan, a colour, or the words set in the font. */
 export function ChoiceVisual({ option }: { option: ChoiceOption }) {
   const fabric = fabricOf(option);
-  const [, setReady] = useState(0);
   const [fontReady, setFontReady] = useState(false);
-  useEffect(() => {
-    if (!fabric) return;
-    let live = true;
-    preloadFabricScanSurfaces([{ fabric }]).then(() => { if (live) setReady(n => n + 1); }).catch(() => {});
-    return () => { live = false; };
-  }, [fabric]);
   useEffect(() => {
     if (!option.font) return;
     let live = true;
@@ -27,8 +21,8 @@ export function ChoiceVisual({ option }: { option: ChoiceOption }) {
   }, [option.font]);
 
   if (fabric) {
-    const surface = fabricScanSurface(fabric);
-    return <span className="cai-visual cai-visual-fabric" style={{ backgroundImage: surface ? `url(${surface.image})` : undefined, backgroundColor: option.swatch }} aria-hidden="true" />;
+    const swatch = fabricSwatchUrl(fabric.id);
+    return <span className="cai-visual cai-visual-fabric" style={{ backgroundImage: swatch ? `url(${swatch})` : undefined, backgroundColor: swatchTint(option.swatch) }} aria-hidden="true" />;
   }
   if (option.font) {
     const style = { fontFamily: `"${option.font}", Inter, sans-serif`, background: option.swatch, color: option.swatch && isDark(option.swatch) ? '#f4f4f2' : undefined } as CSSProperties;

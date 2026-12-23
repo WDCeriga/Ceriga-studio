@@ -1,3 +1,4 @@
+import {confirmAiRequest,closeAiRequest} from './aiCustomerRequests';
 import {getSupabase,isSupabaseConfigured} from './supabaseClient';
 import {testReviewPdf} from './testTechPackReview';
 import {MAX_TECH_PACK_BYTES,answerKey,answersAwaitingReview,parseTechPackAnalysis,readyToSubmit,reviewAnswerLocally,type TechPackAnalysis,type TechPackDraft} from '../../../shared/techPackIntake';
@@ -74,7 +75,8 @@ export async function validateTechPackPdf(file:File){
   if(!new TextDecoder().decode(await file.slice(0,1024).arrayBuffer()).includes('%PDF-'))throw new Error('This file is not a readable PDF.');
 }
 async function invoke(input:Record<string,unknown>){
-  const {data,error}=await getSupabase().functions.invoke('tech-pack-intake',{body:input});
+  const billing=await confirmAiRequest(input.action==='review'?'techpack_review':input.action==='submit'?'techpack_submit':'techpack_analysis');try{
+  const {data,error}=await getSupabase().functions.invoke('tech-pack-intake',{body:{...input,requestId:crypto.randomUUID(),customerRequestId:billing.id}});
   if(error){
     const context=(error as {context?:Response}).context;
     const body=await context?.json().catch(()=>null);
@@ -82,6 +84,7 @@ async function invoke(input:Record<string,unknown>){
   }
   if(data.error)throw new Error(data.error);
   return data;
+  }finally{await closeAiRequest(billing);}
 }
 export async function uploadTechPack(draft:TechPackDraft,file:Blob){
   const db=getSupabase();

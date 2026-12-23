@@ -89,7 +89,7 @@ const materialReviews: { name: string; assignments: Record<string, string>; unli
 
 export async function verifyFabricSurfaces() {
   const model = verifyFabricModel(), sources = verifyFabricSources();
-  check(FABRIC_LIBRARY.length === 14 && sources.verified.length === 1 && sources.verified[0] === 'denim-twill' && sources.procedural.length === 13 && sources.reviewRequired.length === 13 && sources.unresolved.length === 0, 'Expected all 14 surfaces: one verified denim source and 13 review-required procedural constructions');
+  check(FABRIC_LIBRARY.length === 15 && sources.verified.length === 1 && sources.verified[0] === 'denim-twill' && sources.procedural.length === 14 && sources.reviewRequired.length === 14 && sources.unresolved.length === 0, 'Expected all 15 surfaces: one verified denim source and 14 review-required procedural constructions');
   const baseline = renderFabricSvg(ring, '#76988d');
   check(renderTexturedFabricSvg(ring, '#76988d', undefined, 'old') === baseline, 'Unassigned preview changed');
   const unavailable = renderTexturedFabricSvg(ring, '#76988d', { ...FABRIC_LIBRARY[0], id: 'unregistered-test-material' }, 'missing');

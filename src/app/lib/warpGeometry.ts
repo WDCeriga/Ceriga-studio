@@ -27,11 +27,20 @@ export function createWarpSettings(): WarpSettings {
   };
 }
 
-const clampUnit = (value: number) => Math.max(0, Math.min(1, value));
+// Presets may bend past the artwork's box; the canvas and garment mask leave room for up to half its size.
+const clampUnit = (value: number) => Math.max(-.5, Math.min(1.5, value));
 
-export function warpGrid(settings: WarpSettings): WarpControlPoint[] {
+/** Width ÷ height of the artwork, for presets that bend up and down. */
+export const warpAspect = (width: number, height: number) => width > 0 && height > 0 ? width / height : 1;
+
+/**
+ * aspect is the artwork's width ÷ height. Up-and-down bends are measured against the height, so on wide, short
+ * artwork (a line of text) they grow with the width; otherwise an Arc on a long word barely curves.
+ */
+export function warpGrid(settings: WarpSettings, aspect = 1): WarpControlPoint[] {
   if (settings.mode === 'freeform') return settings.points;
   const points: WarpControlPoint[] = [];
+  const wide = Math.min(10, Math.max(1, aspect * .5)), reachY = .5 * Math.max(1, wide);
   const bend = settings.bend / 100;
   const horizontal = settings.horizontalDistortion / 100;
   const vertical = settings.verticalDistortion / 100;
@@ -57,34 +66,50 @@ export function warpGrid(settings: WarpSettings): WarpControlPoint[] {
       }
       points.push({
         x: clampUnit(x + bendX + horizontal * 0.1 * (x - 0.5) * (2 * y - 1)),
-        y: clampUnit(y + bendY + vertical * 0.1 * (y - 0.5) * (2 * x - 1)),
+        y: Math.max(-reachY, Math.min(1 + reachY, y + bendY * wide + vertical * 0.1 * (y - 0.5) * (2 * x - 1))),
       });
     }
   }
   return points;
 }
 
-export function interpolateWarpGrid(points: WarpControlPoint[], size: number, x: number, y: number): WarpControlPoint {
-  const gx = clampUnit(x) * (size - 1);
-  const gy = clampUnit(y) * (size - 1);
-  const column = Math.min(size - 2, Math.floor(gx));
-  const row = Math.min(size - 2, Math.floor(gy));
-  const tx = gx - column;
-  const ty = gy - row;
-  const topLeft = points[row * size + column] ?? { x, y };
-  const topRight = points[row * size + column + 1] ?? { x, y };
-  const bottomLeft = points[(row + 1) * size + column] ?? { x, y };
-  const bottomRight = points[(row + 1) * size + column + 1] ?? { x, y };
-  const mix = (first: number, second: number, amount: number) => first + (second - first) * amount;
-  return {
-    x: mix(mix(topLeft.x, topRight.x, tx), mix(bottomLeft.x, bottomRight.x, tx), ty),
-    y: mix(mix(topLeft.y, topRight.y, tx), mix(bottomLeft.y, bottomRight.y, tx), ty),
-  };
+/** How much each of `size` evenly spaced points counts at `t`: one smooth curve through all of them, never a fold at a point. */
+function curveWeights(size: number, t: number) {
+  return Array.from({ length: size }, (_, i) => {
+    let weight = 1;
+    for (let j = 0; j < size; j++) if (j !== i) weight *= (t * (size - 1) - j) / (i - j);
+    return weight;
+  });
 }
 
-export function resizeWarpGrid(settings: WarpSettings, gridSize: 2 | 3 | 4): WarpControlPoint[] {
+/** Where a spot of the artwork (0–1) lands. The mesh points are joined by smooth curves, so an Arc is an arc, not a tent. */
+export function interpolateWarpGrid(points: WarpControlPoint[], size: number, x: number, y: number): WarpControlPoint {
+  const across = curveWeights(size, clampUnit(x)), down = curveWeights(size, clampUnit(y)), at = { x: 0, y: 0 };
+  for (let row = 0; row < size; row += 1) for (let column = 0; column < size; column += 1) {
+    const point = points[row * size + column] ?? { x: column / (size - 1), y: row / (size - 1) }, weight = across[column]! * down[row]!;
+    at.x += point.x * weight; at.y += point.y * weight;
+  }
+  return at;
+}
+
+/**
+ * Room a warp needs around the artwork, in the artwork's own units, in steps so the canvas isn't resized on every move.
+ * It follows how far the bend really goes: a fixed share of the width made canvases for a line of text enormous.
+ */
+export function warpRoom(points: WarpControlPoint[], width: number, height: number): number {
+  const size = Math.round(Math.sqrt(points.length)), steps = 12;
+  let most = 0;
+  for (let row = 0; row <= steps; row += 1) for (let column = 0; column <= steps; column += 1) {
+    const at = interpolateWarpGrid(points, size, column / steps, row / steps);
+    most = Math.max(most, -at.x * width, -at.y * height, (at.x - 1) * width, (at.y - 1) * height);
+  }
+  const step = Math.max(width, height) / 16;
+  return most > 1e-6 * step ? Math.min(8, Math.ceil(most / step)) * step : 0;
+}
+
+export function resizeWarpGrid(settings: WarpSettings, gridSize: 2 | 3 | 4, aspect = 1): WarpControlPoint[] {
   if (gridSize === settings.gridSize && settings.points.length === gridSize * gridSize) return settings.points;
-  const previous = settings.mode === 'freeform' ? settings.points : warpGrid({ ...settings, mode: 'preset' });
+  const previous = settings.mode === 'freeform' ? settings.points : warpGrid({ ...settings, mode: 'preset' }, aspect);
   return Array.from({ length: gridSize * gridSize }, (_, index) =>
     interpolateWarpGrid(previous, settings.gridSize, (index % gridSize) / (gridSize - 1), Math.floor(index / gridSize) / (gridSize - 1)),
   );
@@ -99,8 +124,17 @@ export function isIdentityWarp(settings: WarpSettings): boolean {
   );
 }
 
-/** Extra source detail needed when a warp stretches one cell over several original cells. */
-export function warpSamplingScale(settings:WarpSettings):number {
- const points=warpGrid(settings),size=Math.round(Math.sqrt(points.length));if(size<2)return 1;
- let scale=1;for(let row=0;row<size;row++)for(let col=0;col<size;col++){const p=points[row*size+col];for(const q of [col+1<size?points[row*size+col+1]:undefined,row+1<size?points[(row+1)*size+col]:undefined])if(p&&q){const stretch=Math.hypot(q.x-p.x,q.y-p.y)*(size-1);if(Number.isFinite(stretch))scale=Math.max(scale,stretch)}}return scale;
+/** Extra source detail needed when a warp stretches one part over several times its own size. */
+export function warpSamplingScale(settings: WarpSettings, aspect = 1): number {
+  const points = warpGrid(settings, aspect), size = Math.round(Math.sqrt(points.length)), steps = 12;
+  if (size < 2) return 1;
+  let scale = 1;
+  for (let row = 0; row <= steps; row += 1) for (let column = 0; column <= steps; column += 1) {
+    const at = interpolateWarpGrid(points, size, column / steps, row / steps);
+    for (const next of [column < steps ? [column + 1, row] : undefined, row < steps ? [column, row + 1] : undefined]) if (next) {
+      const to = interpolateWarpGrid(points, size, next[0]! / steps, next[1]! / steps), stretch = Math.hypot(to.x - at.x, to.y - at.y) * steps;
+      if (stretch > scale + 1e-6 && Number.isFinite(stretch)) scale = stretch;
+    }
+  }
+  return scale;
 }

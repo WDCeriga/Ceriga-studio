@@ -103,7 +103,7 @@
 .ceriga-builder-shell.ceriga-builder-shell .builder-history-group > button:disabled { color: #c4c4c2; cursor: default; }
 .ceriga-builder-shell.ceriga-builder-shell .builder-project-actions { display: flex; align-items: center; gap: 8px; }
 .ceriga-builder-shell.ceriga-builder-shell .builder-project-actions > button[aria-label='Version history'] { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--cx-r-control); background: transparent; color: var(--cx-ink-2); }
-@media (max-width: 767px) { .ceriga-builder-shell.ceriga-builder-shell .builder-breadcrumb :is(.builder-save, .builder-doc-divider, .builder-history-group) { display: none; } }
+@media (max-width: 767px) { :where(html:not([data-device=tablet])) .ceriga-builder-shell.ceriga-builder-shell .builder-breadcrumb :is(.builder-save, .builder-doc-divider, .builder-history-group) { display: none; } }
 .ceriga-builder-shell.ceriga-builder-shell .builder-crumb-sep { margin: 0 -4px; }
 
 
@@ -183,8 +183,8 @@ html[data-artwork-focus] .ceriga-builder-shell :is(.builder-sidebar, .builder-in
 /* Audit fixes: keep the panel toggle on screen and drop empty dividers in the bottom bar. */
 .ceriga-builder-shell.ceriga-builder-shell[data-inspector-collapsed=true] .builder-inspector-collapse{left:-14px;right:auto}
 .ceriga-builder-shell.ceriga-builder-shell .canvas-dock>.cx-toolbar-sep:last-child,.ceriga-builder-shell.ceriga-builder-shell .canvas-dock>.cx-toolbar-sep+.cx-toolbar-sep{display:none}
-@media(max-width:767px){.ceriga-builder-shell.ceriga-builder-shell .canvas-dock>.cx-toolbar-sep:has(+:is([hidden],.cx-toolbar-sep)),.ceriga-builder-shell.ceriga-builder-shell .canvas-dock>.cx-toolbar-sep{display:none}}
-@media(max-width:767px){.ceriga-builder-shell .builder-draft{display:none}}
+@media(max-width:767px){:where(html:not([data-device=tablet])) .ceriga-builder-shell.ceriga-builder-shell .canvas-dock>.cx-toolbar-sep:has(+:is([hidden],.cx-toolbar-sep)),:where(html:not([data-device=tablet])) .ceriga-builder-shell.ceriga-builder-shell .canvas-dock>.cx-toolbar-sep{display:none}}
+@media(max-width:767px){:where(html:not([data-device=tablet])) .ceriga-builder-shell .builder-draft{display:none}}
 
 /* No visible scrollbars anywhere in the Builder. Panels still scroll with wheel, trackpad, touch and keyboard. */
 .ceriga-builder-shell,.ceriga-builder-shell *{scrollbar-width:none}
@@ -199,3 +199,5 @@ html[data-builder-device] :is([role=menu],[role=listbox],[role=dialog],.cx-conte
 .ceriga-builder-shell.ceriga-builder-shell .builder-inspector :is(.materials-heading,.builder-inspector-heading)>.builder-eyebrow,
 .ceriga-builder-shell.ceriga-builder-shell .builder-inspector :is(.materials-heading,.builder-inspector-heading)>p{display:none!important}
 .ceriga-builder-shell.ceriga-builder-shell .builder-inspector :is(.materials-heading,.builder-inspector-heading){min-height:0;margin:0;padding:0 0 10px;border:0}
+/* With the inspector open the bar can be wider than the canvas: it wraps instead of losing its ends. */
+.ceriga-builder-shell.ceriga-builder-shell .canvas-dock { width: max-content; max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: center; }

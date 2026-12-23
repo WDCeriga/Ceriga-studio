@@ -39,7 +39,7 @@ export function techPackDevPlugin(): Plugin {
     apply: 'serve',
     configResolved(config) {
       const env = loadEnv(config.mode, config.envDir ?? process.cwd(), '')
-      openai = env.OPENAI_API_KEY ? { apiKey: env.OPENAI_API_KEY, model: env.OPENAI_MODEL || undefined,
+      openai = env.CERIGA_ALLOW_UNMETERED_AI === '1' && env.OPENAI_API_KEY ? { apiKey: env.OPENAI_API_KEY, model: env.OPENAI_MODEL || undefined,
         onUsage:async metric=>{await mkdir('node_modules/.cache/tech-pack-ai',{recursive:true});await appendFile('node_modules/.cache/tech-pack-ai/usage.jsonl',JSON.stringify(metric)+'\n')},
       } : null
     },
@@ -51,7 +51,7 @@ export function techPackDevPlugin(): Plugin {
           if (req.method === 'GET' && action === 'status') return send(200, { ai: Boolean(openai) })
           if (req.method !== 'POST') return send(405, { error: 'Use POST.' })
           const provider = getTechPackProvider(openai)
-          if (!provider) return send(503, { error: 'Add OPENAI_API_KEY to .env and restart the dev server.' })
+          if (!provider) return send(503, { error: 'Use the signed-in production AI service. Direct local provider calls require the explicit CERIGA_ALLOW_UNMETERED_AI=1 developer override.' })
           const input = await readJson(req)
           if (action === 'analyse') {
             if (typeof input.pdfBase64 !== 'string' || !input.pdfBase64) return send(400, { error: 'Missing PDF.' })

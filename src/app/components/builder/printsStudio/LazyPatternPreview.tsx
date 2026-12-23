@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { patternDefinition } from '../../../lib/patternCatalog';
 
 /** One preview draws at a time, with a painted frame between each, so the page stays responsive. */
 const waiting: (() => void)[] = [];
@@ -12,6 +13,14 @@ function next() {
   else window.setTimeout(start, 16);
 }
 function finished() { drawing = false; next(); }
+
+/** Gallery tiles are tiny, so fine cloths show a closer view. What gets placed keeps its true size. */
+type PreviewElement = { type?: string; content?: string; patternReferenceSize?: number };
+function closeUp(children: ReactNode) {
+  if (!isValidElement<{ element?: PreviewElement }>(children)) return children;
+  const element = children.props.element, zoom = element?.type === 'pattern' ? patternDefinition(element.content ?? '')?.previewScale : undefined;
+  return zoom && element?.patternReferenceSize ? cloneElement(children as ReactElement<{ element: PreviewElement }>, { element: { ...element, patternReferenceSize: element.patternReferenceSize * zoom } }) : children;
+}
 
 export function LazyPatternPreview({ children }: { children: ReactNode }) {
   const host = useRef<HTMLDivElement>(null), holding = useRef(false);
@@ -37,5 +46,5 @@ export function LazyPatternPreview({ children }: { children: ReactNode }) {
     const frame = requestAnimationFrame(() => { holding.current = false; finished(); });
     return () => { cancelAnimationFrame(frame); if (holding.current) { holding.current = false; finished(); } };
   }, [visible]);
-  return <div ref={host} className="h-full w-full">{visible && children}</div>;
+  return <div ref={host} className="h-full w-full">{visible && closeUp(children)}</div>;
 }

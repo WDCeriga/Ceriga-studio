@@ -1,7 +1,9 @@
+import {confirmAiRequest,closeAiRequest,type AiCustomerRequest} from '../../../lib/aiCustomerRequests';
 import { useEffect, useRef, useState } from 'react';
 import { canAcceptImportedConstruction, importedBuilderCategories, importedRegionTypes, mergeImportedGarmentView, normalizeImportedGarment, type ImportedGarment, type ImportedInputType } from '../../../data/importedGarment';
 import { constructionRegionsForView, isConstructionInk } from '../../../data/importedConstructionRegions';
 import { markEstimatedBack } from '../../../data/importedGarmentBack';
+import { drawingForBack } from './frontOnlyParts';
 import { readGarmentImage } from '../ImportedGarmentTraceReview';
 import { friendlyError } from '../../../lib/friendlyError';
 import { toolsFetch } from '../../../lib/toolsApi';
@@ -69,6 +71,8 @@ export type GarmentUpload = {
   frontDrawing?: string;
   frontType?: ImportedInputType;
   backType?: ImportedInputType;
+  /** The customer's own description. Sent with the image so the reader can use it; saved to the tech pack either way. */
+  notes?: string;
 };
 
 export function useGarmentImport({ value, view, onChange, onReplace, onSelect, onUploaded, onSegmented, prepareResult }: {
@@ -96,9 +100,11 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
     request.current?.abort();
     const controller = new AbortController(); request.current = controller;
     setBusy(true); setError(''); setProgress('Finding the parts');
+    let billing:AiCustomerRequest|undefined;
     try {
+      billing=await confirmAiRequest('photo_regions',controller.signal,[view]);
       let result = await readStream(await toolsFetch('/api/garment-construction-regions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ garment: before, requestedView: view }), signal: controller.signal }), setProgress, 'Part finder unavailable');
+        body: JSON.stringify({ garment: before, requestedView: view }), signal: controller.signal,customerRequest:billing }), setProgress, 'Part finder unavailable');
       if (!result || !constructionRegionsForView(result, view)?.regions.length) throw new Error('No parts came back.');
       if (controller.signal.aborted) return;
       if (currentValue.current !== before) throw new Error('The garment changed while it was reading. Try again.');
@@ -109,37 +115,48 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
       const data = { ...constructionRegionsForView(result, view)!, status: 'needs-review' as const };
       result = { ...result, ...(result.manifest.view === view ? { constructionRegions: data } : {}),
         manifest: { ...result.manifest, [key]: { ...result.manifest[key], constructionRegions: data } } };
-      onChange({ ...mergeImportedGarmentView(before, result, view), accepted: false, reviewed: false }); onSelect(null); onSegmented?.(view);
+      let next: ImportedGarment = { ...mergeImportedGarmentView(before, result, view), accepted: false, reviewed: false };
+      if (prepareResult) next = await prepareResult(next, [view]);
+      if (controller.signal.aborted) return;
+      onChange(next); onSelect(null); onSegmented?.(view);
     } catch (failure) {
       if (!controller.signal.aborted) setError(`${friendlyError(failure, 'We couldn’t find the garment’s parts. Try a flat drawing or a photo on a plain background.')} Your garment is unchanged.`);
       controller.abort();
-    } finally { if (request.current === controller) { setBusy(false); setProgress(''); } }
+    } finally { await closeAiRequest(billing);if (request.current === controller) { setBusy(false); setProgress(''); } }
   };
 
-  const upload = async ({ file, back, appendView, frontDrawing, frontType = 'auto', backType = 'auto' }: GarmentUpload) => {
+  const upload = async ({ file, back, appendView, frontDrawing, frontType = 'auto', backType = 'auto', notes }: GarmentUpload) => {
+    const customerNotes = notes?.trim().slice(0, 600) || undefined;
     if ([file, back].some(item => item && (item.size > 12 * 1024 * 1024 || !/^image\/(png|jpeg|webp)$/.test(item.type)))) { setError('Use a PNG, JPEG or WebP under 12 MB.'); return; }
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     setBusy(true); setError(''); setProgress(frontDrawing ? 'Drawing the back' : 'Reading the image');
+    let billing:AiCustomerRequest|undefined;
     const steps: Partial<Record<'front' | 'back', string>> = {};
+    let result: ImportedGarment | undefined;
     const report = (side: 'front' | 'back', label: string) => {
       steps[side] = label;
       setProgress(steps.front && steps.back ? `Front: ${steps.front} · Back: ${steps.back}` : label);
     };
     try {
-      const imageBase64 = frontDrawing ?? await readGarmentImage(file!);
+      const imageBase64 = frontDrawing ? await drawingForBack(currentValue.current, frontDrawing) : await readGarmentImage(file!);
       const backImageBase64 = back ? await readGarmentImage(back) : undefined;
       if (controller.signal.aborted) return;
+      billing=await confirmAiRequest('photo_mockup',controller.signal,backImageBase64?['front','back']:[appendView??'front']);
       const processImage = async (imageBase64: string, inputType: ImportedInputType | 'estimated-back', requestedView: 'front' | 'back') => {
         const progress = (label: string) => report(requestedView, label);
-        const traced = await readStream(await toolsFetch('/api/garment-reconstruction', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageBase64, inputType, requestedView }), signal: controller.signal }), progress, 'Garment reader unavailable');
-        if (!traced) throw new Error('The garment could not be read. Try another image.');
+        // The other side of a garment already read is the same garment: say what it is, so a hat's back is not drawn as a hoodie.
+        const known = (requestedView === 'back' && result ? result : appendView ? currentValue.current : undefined)?.manifest.garmentType;
+        const knownType = known && !/^(unknown|other)$/i.test(known) ? known : undefined;
+        const read = await readStream(await toolsFetch('/api/garment-reconstruction', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageBase64, inputType, requestedView, ...(customerNotes ? { customerNotes } : {}), ...(knownType ? { garmentType: knownType } : {}) }), signal: controller.signal,customerRequest:billing }), progress, 'Garment reader unavailable');
+        if (!read) throw new Error('The garment could not be read. Try another image.');
+        const traced = knownType ? { ...read, manifest: { ...read.manifest, garmentType: knownType } } : read;
         try {
           progress('Finding the parts');
           const routed = await readStream(await toolsFetch('/api/garment-construction-regions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ garment: traced, requestedView }), signal: controller.signal }), progress, 'Part finder unavailable');
+            body: JSON.stringify({ garment: traced, requestedView }), signal: controller.signal,customerRequest:billing }), progress, 'Part finder unavailable');
           if (!routed) throw new Error('No parts came back.');
           const originalInk = traced.parts.filter(part => part.view === requestedView && isConstructionInk(part));
           if (originalInk.some(part => !routed.parts.some(candidate => candidate.view === requestedView && isConstructionInk(candidate) && candidate.svg === part.svg))) throw new Error('The part finder changed the drawing.');
@@ -151,13 +168,13 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
           return { ...traced, accepted: false, reviewed: false, reviewNotes: [...traced.reviewNotes, 'Automatic part routing needs review. The original trace is preserved.'] };
         }
       };
-      // Both photos are drawn at the same time; a back problem never loses the finished front.
-      const backJob = backImageBase64 ? processImage(backImageBase64, backType, 'back').then(value => ({ value }), error => ({ error })) : undefined;
-      let result = await processImage(imageBase64, frontDrawing ? 'estimated-back' : frontType, appendView ?? 'front');
+      // Process each view within the same approved price without holding two full provider budgets at once.
+      const backJob = backImageBase64 ? () => processImage(backImageBase64, backType, 'back').then(value => ({ value }), error => ({ error })) : undefined;
+      result = await processImage(imageBase64, frontDrawing ? 'estimated-back' : frontType, appendView ?? 'front');
       if (frontDrawing) result = markEstimatedBack(result);
       if (backJob && !controller.signal.aborted) {
         try {
-          const settled = await backJob;
+          const settled = await backJob();
           if ('error' in settled) throw settled.error;
           result = mergeImportedGarmentView(result, sameGarment(settled.value, result), 'back');
         } catch (failure) {
@@ -173,13 +190,13 @@ export function useGarmentImport({ value, view, onChange, onReplace, onSelect, o
         onChange(next); onSelect(null); onUploaded?.(result);
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setError(friendlyError(failure, 'The upload didn’t finish. Check your connection and try again.'));
+      if (!controller.signal.aborted) setError(friendlyError(failure, 'Ceriga AI couldn’t read this picture. Try again, or use a clearer picture of the whole garment, front on.'));
       controller.abort();
-    } finally { if (request.current === controller) { setBusy(false); setProgress(''); } }
+    } finally { await closeAiRequest(billing);if (request.current === controller) { setBusy(false); setProgress(''); } }
   };
 
   const frontDrawing = (value?.manifest.frontView?.cleanDrawing ?? (value?.manifest.view === 'front' ? value.cleanDrawing : ''))?.split(',')[1];
-  const drawBack = () => { if (frontDrawing) void upload({ file: null, appendView: 'back', frontDrawing }); };
+  const drawBack = (notes?: string) => { if (frontDrawing) void upload({ file: null, appendView: 'back', frontDrawing, notes }); };
 
   return { busy, progress, error, setError, upload, segmentConstruction, drawBack, canDrawBack: Boolean(frontDrawing), cancel };
 }

@@ -3,12 +3,15 @@
   import App from "./app/App.tsx";
   import "./styles/index.css";
   import "./styles/responsive-layout.css";
+  import "./styles/ipad-workspaces.css";
   import "./styles/focus-final.css";
-  import { hydrateFontLibrary } from "./app/components/builder/printsStudio/designLibrary";
+
   import { installAppScale } from "./app/lib/appScale";
+  import { installSvgScreenMatrixFix } from "./app/lib/svgScreenMatrix";
+  import { installIosKeyboardBridge } from "./app/lib/iosKeyboardBridge";
 
   // Restore imported typefaces for every editor, including labels and packaging.
-  void hydrateFontLibrary();
+  void import("./app/components/builder/printsStudio/designLibrary").then(({hydrateFontLibrary})=>hydrateFontLibrary()).catch(()=>{console.warn("Saved fonts could not be restored; reopen the font library to retry.")});
 
   const markPointerFocus = () => {
     document.documentElement.dataset.focusOrigin = "pointer";
@@ -32,7 +35,7 @@
   const offerReload = () => {
     void import("sonner").then(({ toast }) => toast("Ceriga has just been updated.", {
       id: "ceriga-updated", duration: Infinity, description: "Reload to keep going with the latest version.",
-      action: { label: "Reload", onClick: () => window.location.reload() },
+      action: { label: "Reload", onClick: () => {const url=new URL(window.location.href);url.searchParams.set('_ceriga_refresh',Date.now().toString(36));window.location.replace(url.href);} },
     }));
   };
   window.addEventListener("vite:preloadError", offerReload);
@@ -53,6 +56,9 @@
     window.setInterval(check, 5 * 60_000);
   }
   // Size the whole app like the Builders (95% on a laptop, scaled for smaller and bigger screens).
+  // iPad Safari: drawing tools land under the Pencil (see svgScreenMatrix.ts). localStorage ceriga.svgfix=1 tests it elsewhere.
+  installSvgScreenMatrixFix((() => { try { return localStorage.getItem("ceriga.svgfix") === "1"; } catch { return false; } })());
+  installIosKeyboardBridge();
   const removeAppScale = installAppScale();
   if (import.meta.hot) import.meta.hot.dispose(removeAppScale);
   createRoot(document.getElementById("root")!).render(<App />);

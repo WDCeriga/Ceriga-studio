@@ -155,6 +155,16 @@
 .ss-history > .ss-help { margin-top: 6px; }
 .ss-advanced, .ss-ops { margin-bottom: 16px; }
 .ss-ops .st-panel { margin-bottom: 16px; padding: 20px; border: 1px solid var(--sa-line); border-radius: var(--sa-radius); background: var(--sa-card); color: var(--sa-ink); }
+/* AI provider budget panel, shown under Plans & AI credits. */
+.ss-ops .se-card { padding: 20px; border: 1px solid var(--sa-line); border-radius: var(--sa-radius); background: var(--sa-card); color: var(--sa-ink); }
+.ss-ops .se-card-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.ss-ops .se-help { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--sa-muted); }
+.ss-ops .se-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin: 16px 0; }
+.ss-ops .se-grid dt { font-size: 12px; color: var(--sa-muted); }
+.ss-ops .se-grid dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; }
+.ss-ops .se-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.ss-ops .se-field { display: grid; gap: 6px; font-size: 12px; font-weight: 600; }
+.ss-ops .se-problem { margin: 10px 0; font-size: 13px; color: var(--sa-accent); }
 .ss-ops .st-workflow-disclosure > summary { cursor: pointer; font-size: 15px; font-weight: 600; }
 .ss-ops .st-workflow-health { padding-top: 14px; font-size: 13px; }
 .ss-ops .st-workflow-health dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--sa-line); font-size: 12px; }

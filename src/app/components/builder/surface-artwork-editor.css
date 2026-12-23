@@ -53,10 +53,10 @@
 
 /* The physical artboard receives programmatic focus for selection and Delete.
    Browser focus rings would be magnified by its millimetre-to-screen transform. */
-[data-print-design-zone]:focus,
-[data-print-design-zone]:focus-visible,
-[data-surface-pan-viewport]:focus,
-[data-surface-pan-viewport]:focus-visible {
+html body [data-print-design-zone][data-print-design-zone]:focus,
+html body [data-print-design-zone][data-print-design-zone]:focus-visible,
+html body [data-surface-pan-viewport][data-surface-pan-viewport]:focus,
+html body [data-surface-pan-viewport][data-surface-pan-viewport]:focus-visible {
   outline: none !important;
   outline-offset: 0 !important;
   box-shadow: none !important;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { DesignElement } from '../../PrintStudioEditor';
+import { PaintInput } from '../../PrintStudioColorPopover';
 import { StudioFold, StudioRange } from '../../shell/StudioControls';
 import { filteredImagePixels } from '../../../../lib/imageFilterRendering';
 import { extractPalette, type ImageGrade } from '../image/grade';
@@ -20,7 +21,7 @@ export function ImageRecolourControls({ element, update }: { element: DesignElem
   const write = (colours: { from: string; to: string }[]) => update({ imageGrade: { ...element.imageGrade, recolour: { colours, range: saved?.range ?? 70 } } });
   return <div ref={fold}><StudioFold title="Recolour" rowHeight={40} reveal={tool === 'recolour'} value={changed ? `${changed} changed` : 'Off'}>
     <div className="cx-recolour" role="group" aria-label="Image colours">
-      {rows.map((row, index) => <div key={row.from + index} className="cx-recolour__row"><span style={{ background: row.from }} aria-hidden="true" /><ArrowRight size={13} aria-hidden="true" /><input type="color" aria-label={`New colour ${index + 1}`} value={row.to} onChange={event => write(rows.map((item, i) => i === index ? { ...item, to: event.target.value } : item))} /><code>{row.to.toUpperCase()}</code></div>)}
+      {rows.map((row, index) => <div key={row.from + index} className="cx-recolour__row"><span style={{ background: row.from }} aria-hidden="true" /><ArrowRight size={13} aria-hidden="true" /><PaintInput allowGradients={false} ariaLabel={`New colour ${index + 1}`} className="cx-ink-swatch" value={row.to} onChange={event => write(rows.map((item, i) => i === index ? { ...item, to: event.target.value } : item))} /><code>{row.to.toUpperCase()}</code></div>)}
     </div>
     <StudioRange label="Colours found" min={2} max={8} value={count} unit="" onChange={value => { setCount(value); if (saved) update({ imageGrade: { ...element.imageGrade, recolour: undefined } }); }} />
     <StudioRange label="Colour range" min={15} max={160} value={saved?.range ?? 70} unit="" onChange={range => update({ imageGrade: { ...element.imageGrade, recolour: { colours: rows, range } } })} />

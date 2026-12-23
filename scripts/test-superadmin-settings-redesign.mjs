@@ -12,19 +12,20 @@ const as = id => asAccount(db, id, email(id));
 const call = async (sql, args = []) => (await db.query(sql, args)).rows[0]?.v;
 const refused = async (sql, args, pattern) => { await assert.rejects(db.query(sql, args), pattern); };
 try {
-  // The AI credit tables live outside the repo's migrations; mirror their live columns.
+  // The schema already has the AI credit tables; these definitions only cover a database without them.
   await db.exec(`alter table auth.users add column if not exists last_sign_in_at timestamptz;
     create table if not exists public.ai_credit_policies(action text primary key,credits integer,daily_limit integer not null default 10,max_cost_usd numeric,chargeable boolean not null default true);
     create table if not exists public.ai_credit_reservations(id uuid primary key default gen_random_uuid(),account_id uuid not null,request_key uuid not null default gen_random_uuid(),action text not null,status text not null,credits integer not null default 0,
       budget_reserved_usd numeric not null default 0,budget_spent_usd numeric,enforced boolean not null default true,expires_at timestamptz not null default now()+interval '1 hour',finished_at timestamptz,created_at timestamptz not null default now(),
       customer_request_id uuid,billing_only boolean not null default false,execution_stage text,provider_attempted boolean not null default false);
-    insert into public.ai_credit_policies(action,credits,chargeable) values('tech_pack',5,true) on conflict do nothing;`);
+    insert into public.ai_credit_policies(action,credits,daily_limit,chargeable) values('tech_pack',5,10,true) on conflict do nothing;`);
   const migration = await readFile('supabase/migrations/202612220001_superadmin_settings_redesign.sql', 'utf8');
   await db.exec(migration); await db.exec(migration); // repeatable
   for (const id of [admin, second, brand, outsider]) await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())', [id, email(id)]);
   await db.query(`insert into public.profiles(id,email,full_name,role,message_credits) values($1,$2,'Sam Eboda','brand',0),($3,$4,'Maya Chen','brand',0),($5,$6,'Northline','brand',100),($7,$8,'Other','brand',0)
     on conflict(id) do update set full_name=excluded.full_name,message_credits=excluded.message_credits`, [admin, email(admin), second, email(second), brand, email(brand), outsider, email(outsider)]);
-  await db.query(`insert into public.ai_credit_reservations(account_id,action,status,budget_spent_usd,provider_attempted,finished_at) values($1,'tech_pack','settled',0.04,true,now())`, [brand]);
+  await db.query('insert into public.ai_credit_accounts(id,owner_id) values($1,$1) on conflict do nothing', [brand]);
+  await db.query(`insert into public.ai_credit_reservations(account_id,request_key,action,status,credits,enforced,budget_spent_usd,provider_attempted,finished_at) values($1,gen_random_uuid(),'tech_pack','settled',5,true,0.04,true,now())`, [brand]);
 
   /* Profile */
   await as(admin);
@@ -62,14 +63,14 @@ try {
 
   /* Plans, top-ups, coupons and credit costs */
   let plans = await call(`select public.admin_plans_overview() v`);
-  assert.equal(plans.paymentsLive, false); assert.equal(plans.costs[0].uses, 1);
+  assert.equal(plans.paymentsLive, false); assert.equal(plans.costs.find(c => c.action === 'tech_pack').uses, 1);
   plans = await call(`select public.admin_plan_save($1) v`, [{ name: 'Pro', priceCents: 4900, credits: 2000, seats: 3, storageGb: 20 }]);
   assert.equal(plans.plans[0].name, 'Pro'); assert.equal(plans.plans[0].techPacks, null);
   await refused(`select public.admin_plan_save($1)`, [{ name: 'Pro', priceCents: 100, credits: 1, seats: 1, storageGb: 1 }], /already exists/);
   plans = await call(`select public.admin_coupon_save($1) v`, [{ code: 'launch20', kind: 'percent', amount: 20, months: 3 }]);
   assert.equal(plans.coupons[0].code, 'LAUNCH20');
   plans = await call(`select public.admin_topup_save(500,900,'GBP') v`); assert.equal(plans.topups[0].credits, 500);
-  plans = await call(`select public.admin_credit_cost_save('tech_pack',7) v`); assert.equal(plans.costs[0].credits, 7);
+  plans = await call(`select public.admin_credit_cost_save('tech_pack',7) v`); assert.equal(plans.costs.find(c => c.action === 'tech_pack').credits, 7);
   await refused(`select public.admin_credit_cost_save('made_up',1)`, [], /./);
   plans = await call(`select public.admin_plan_item_delete('topup',$1) v`, [plans.topups[0].id]); assert.equal(plans.topups.length, 0);
 

@@ -1,3 +1,4 @@
+@import './recovery-screen.css';
 @import './fonts.css';
 @import './builder-palette.css';
 @import './tailwind.css';
@@ -10,6 +11,7 @@
 @import './unit-inputs.css';
 @import './studio-light.css';
 @import './app-shell.css';
+@import './tablet.css';
 @import './ceriga-signature.css';
 
 /* Stitching > Show stitching off: no thread anywhere on the garment preview. */

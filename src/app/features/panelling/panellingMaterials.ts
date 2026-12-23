@@ -42,7 +42,7 @@ export function withPanellingFabricParts(parts:FabricPart[],panels:PanelRegion[]
  for(const panel of panels.filter(panel=>panel.seamIds.length>0)){
   if(result.some(part=>part.id===panel.id))continue;
   const parent=parts.find(part=>part.id===panel.parentId);
-  result.push({id:panel.id,label:`${panel.label} · ${panel.view==='back'?'Back':'Front'}`,role:'panel',parentId:panel.parentId,materialCategory:parent?fabricCategoryForPart(parent):undefined,interior:parent?.interior});
+  result.push({id:panel.id,label:`${parent&&panel.label.startsWith(panel.parentId+' ')?parent.label+panel.label.slice(panel.parentId.length):panel.label} · ${panel.view==='back'?'Back':'Front'}`,role:'panel',parentId:panel.parentId,materialCategory:parent?fabricCategoryForPart(parent):undefined,interior:parent?.interior});
  }
  return result;
 }

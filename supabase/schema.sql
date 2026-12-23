@@ -16049,6 +16049,840 @@ grant execute on function public.admin_statistics_v2(integer) to authenticated;
 notify pgrst,'reload schema';
 commit;
 
+-- Billing preparation, phase 1: server-owned cost telemetry, separate from consent-based AI learning.
+create table if not exists public.ai_usage_events (
+ request_id uuid primary key,
+ invocation_id uuid not null,
+ user_id uuid not null references auth.users(id) on delete cascade,
+ action text not null check(length(action) between 1 and 80),
+ provider text not null check(provider='openai'),
+ provider_request_id text,
+ model text not null check(length(model) between 1 and 200),
+ status text not null check(status in ('succeeded','failed','incomplete','cancelled','unknown')),
+ input_tokens bigint check(input_tokens>=0), cached_input_tokens bigint check(cached_input_tokens>=0), output_tokens bigint check(output_tokens>=0),
+ image_count integer check(image_count>=0),
+ cost_usd numeric(18,9) check(cost_usd>=0),
+ pricing_rates jsonb check(pricing_rates is null or jsonb_typeof(pricing_rates)='object'),
+ cost_basis text not null check(cost_basis in ('unpriced','token_estimate')),
+ http_status integer check(http_status between 100 and 599),
+ duration_ms bigint not null check(duration_ms>=0),
+ started_at timestamptz not null,
+ created_at timestamptz not null default now(),
+ check(cached_input_tokens is null or input_tokens is null or cached_input_tokens<=input_tokens),
+ check((cost_basis='unpriced' and cost_usd is null) or (cost_basis='token_estimate' and cost_usd is not null))
+);
+create index if not exists ai_usage_events_user_started on public.ai_usage_events(user_id,started_at desc);
+create index if not exists ai_usage_events_started_action on public.ai_usage_events(started_at desc,action);
+alter table public.ai_usage_events enable row level security;
+revoke all on public.ai_usage_events from public,anon,authenticated;
+grant select,insert,update,delete on public.ai_usage_events to service_role;
+-- The helper enumerates public tables, so includes ai_usage_events; access is superadmin-only.
+select public.apply_superadmin_access();
+revoke all on function public.apply_superadmin_access() from public,anon,authenticated;
+
+create or replace function public.admin_ai_usage_summary(p_days integer default 14)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare result jsonb;
+begin
+ if not public.is_superadmin() then raise exception 'Super admin access required' using errcode='42501';end if;
+ if p_days is null or p_days<1 or p_days>366 then raise exception 'Choose between 1 and 366 days' using errcode='22023';end if;
+ select jsonb_build_object('days',p_days,'calls',count(*),'users',count(distinct user_id),
+ 'knownCostUsd',coalesce(sum(cost_usd),0),'unpricedCalls',count(*)filter(where cost_usd is null),
+ 'failedCalls',count(*)filter(where status in('failed','cancelled','incomplete','unknown')),
+ 'inputTokens',coalesce(sum(input_tokens),0),'outputTokens',coalesce(sum(output_tokens),0),
+ 'images',coalesce(sum(image_count),0),'generatedAt',now(),
+ 'actions',coalesce((select jsonb_agg(to_jsonb(a)) from (
+ select action,model,count(*)calls,coalesce(sum(cost_usd),0) as known_cost_usd,
+ count(*)filter(where cost_usd is null) as unpriced_calls,count(*)filter(where status<>'succeeded') as unsuccessful_calls
+ from public.ai_usage_events where started_at>=now()-make_interval(days=>p_days)group by action,model order by action,model
+ )a),'[]'::jsonb)) into result from public.ai_usage_events where started_at>=now()-make_interval(days=>p_days);
+ return result;
+end$$;
+revoke all on function public.admin_ai_usage_summary(integer) from public,anon;
+grant execute on function public.admin_ai_usage_summary(integer) to authenticated;
+
+-- Credit preparation: no paid pricing, free allowance or checkout is activated by this migration.
+create table if not exists public.ai_billing_settings(
+ id boolean primary key default true check(id),charging_enabled boolean not null default false,
+ monthly_usd_limit numeric(18,9) check(monthly_usd_limit>=0)
+);
+insert into public.ai_billing_settings(id)values(true)on conflict do nothing;
+create table if not exists public.ai_credit_accounts(
+ id uuid primary key default gen_random_uuid(),owner_id uuid not null unique references auth.users(id)on delete cascade,
+ charging_enabled boolean not null default false,daily_action_limit integer check(daily_action_limit between 0 and 10000),
+ monthly_credit_limit integer check(monthly_credit_limit between 0 and 100000000),
+ monthly_usd_limit numeric(18,9) check(monthly_usd_limit>=0),created_at timestamptz not null default now()
+);
+create table if not exists public.ai_credit_policies(
+ action text primary key check(length(action)between 1 and 80),credits integer check(credits between 0 and 1000000),
+ daily_limit integer not null check(daily_limit between 0 and 10000),max_cost_usd numeric(18,9)check(max_cost_usd>=0),
+ chargeable boolean not null default true
+);
+insert into public.ai_credit_policies(action,daily_limit,chargeable)values
+ ('assistant_step',200,false),('artwork_image',40,true),('real_view',20,true),
+ ('techpack_analysis',20,true),('techpack_review',60,true),('techpack_submit',60,true)
+on conflict do nothing;
+create table if not exists public.ai_credit_grants(
+ id uuid primary key default gen_random_uuid(),account_id uuid not null references public.ai_credit_accounts(id)on delete cascade,
+ source text not null check(length(source)between 1 and 200),credits integer not null check(credits between 1 and 100000000),
+ expires_at timestamptz not null,created_at timestamptz not null default now(),unique(account_id,source)
+);
+create table if not exists public.ai_credit_reservations(
+ id uuid primary key default gen_random_uuid(),account_id uuid not null references public.ai_credit_accounts(id)on delete cascade,
+ request_key uuid not null,action text not null references public.ai_credit_policies(action),
+ status text not null default 'held' check(status in('held','settled','released','refunded')),
+ credits integer not null check(credits>=0),budget_reserved_usd numeric(18,9)not null default 0 check(budget_reserved_usd>=0),
+ budget_spent_usd numeric(18,9)check(budget_spent_usd>=0),enforced boolean not null,
+ expires_at timestamptz not null default now()+interval '15 minutes',finished_at timestamptz,
+ created_at timestamptz not null default now(),unique(account_id,request_key)
+);
+create table if not exists public.ai_credit_allocations(
+ reservation_id uuid not null references public.ai_credit_reservations(id)on delete cascade,
+ grant_id uuid not null references public.ai_credit_grants(id)on delete cascade,
+ credits integer not null check(credits>0),primary key(reservation_id,grant_id)
+);
+create table if not exists public.ai_credit_events(
+ id uuid primary key default gen_random_uuid(),account_id uuid not null references public.ai_credit_accounts(id)on delete cascade,
+ reservation_id uuid references public.ai_credit_reservations(id)on delete cascade,
+ grant_id uuid references public.ai_credit_grants(id)on delete cascade,
+ kind text not null check(kind in('grant','reserve','settle','release','refund')),credits integer not null,
+ created_at timestamptz not null default now(),unique(reservation_id,kind),unique(grant_id,kind)
+);
+create index if not exists ai_credit_grants_account_expiry on public.ai_credit_grants(account_id,expires_at);
+create index if not exists ai_credit_reservations_account_created on public.ai_credit_reservations(account_id,created_at);
+create index if not exists ai_credit_reservations_held on public.ai_credit_reservations(expires_at)where status='held';
+create index if not exists ai_credit_events_account_created on public.ai_credit_events(account_id,created_at desc);
+-- Normal accounts use authenticated RPCs; only trusted server functions and superadmins may write ledger tables.
+do $$declare t text;begin foreach t in array array['ai_billing_settings','ai_credit_accounts','ai_credit_policies','ai_credit_grants','ai_credit_reservations','ai_credit_allocations','ai_credit_events']loop
+ execute format('alter table public.%I enable row level security',t);
+ execute format('revoke all on public.%I from public,anon,authenticated',t);
+ execute format('grant select,insert,update,delete on public.%I to service_role',t);
+end loop;end$$;
+select public.apply_superadmin_access();
+revoke all on function public.apply_superadmin_access()from public,anon,authenticated;
+
+-- All mutations lock the singleton before the account: one lock order for global budgets and concurrent reservations.
+create or replace function public.ai_expire_credit_holds()returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+ perform 1 from public.ai_billing_settings where id for update;
+ with expired as(
+ update public.ai_credit_reservations r set status='released',finished_at=now(),
+ budget_spent_usd=r.budget_reserved_usd
+ where r.status='held'and r.expires_at<=now()returning *
+ )insert into public.ai_credit_events(account_id,reservation_id,kind,credits)select account_id,id,'release',credits from expired on conflict do nothing;
+end$$;
+create or replace function public.ai_credit_available(p_account uuid)returns bigint language sql stable security definer set search_path=pg_catalog,public as $$
+ select coalesce(sum(g.credits-coalesce((select sum(a.credits)from public.ai_credit_allocations a join public.ai_credit_reservations r on r.id=a.reservation_id where a.grant_id=g.id and r.status in('held','settled')),0)),0)
+ from public.ai_credit_grants g where g.account_id=p_account and g.expires_at>now()
+$$;
+create or replace function public.ai_credit_balance()returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare a public.ai_credit_accounts;s public.ai_billing_settings; result jsonb;
+begin
+ if auth.uid()is null then raise exception 'Sign in to view AI credits'using errcode='42501';end if;
+ perform public.ai_expire_credit_holds();
+ insert into public.ai_credit_accounts(owner_id)values(auth.uid())on conflict do nothing;
+ select * into a from public.ai_credit_accounts where owner_id=auth.uid();select * into s from public.ai_billing_settings where id;
+ select jsonb_build_object('mode',case when a.charging_enabled and s.charging_enabled then 'enforced'else 'preview'end,
+ 'available',public.ai_credit_available(a.id),'reserved',coalesce((select sum(credits)from public.ai_credit_reservations where account_id=a.id and status='held'),0),
+ 'usedThisMonth',coalesce((select sum(credits)from public.ai_credit_reservations where account_id=a.id and status='settled'and finished_at>=date_trunc('month',now()at time zone 'UTC')at time zone 'UTC'),0),
+ 'dailyActionLimit',a.daily_action_limit,'monthlyCreditLimit',a.monthly_credit_limit,
+ 'todayActions',(select count(*)from public.ai_credit_reservations where account_id=a.id and created_at>=date_trunc('day',now()at time zone 'UTC')at time zone 'UTC'),
+ 'history',coalesce((select jsonb_agg(to_jsonb(e))from(select kind,credits,created_at from public.ai_credit_events where account_id=a.id order by created_at desc,id desc limit 30)e),'[]'::jsonb),
+ 'actions',coalesce((select jsonb_agg(jsonb_build_object('action',action,'credits',case when s.charging_enabled and a.charging_enabled and chargeable then credits else null end,'dailyLimit',daily_limit))from public.ai_credit_policies),'[]'::jsonb))into result;
+ return result;
+end$$;
+create or replace function public.set_ai_spending_limits(p_daily integer,p_monthly integer)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+ if auth.uid()is null then raise exception 'Sign in to change spending limits'using errcode='42501';end if;
+ if p_daily<0 or p_daily>10000 or p_monthly<0 or p_monthly>100000000 then raise exception 'Invalid spending limits'using errcode='22023';end if;
+ perform 1 from public.ai_billing_settings where id for update;
+ insert into public.ai_credit_accounts(owner_id)values(auth.uid())on conflict do nothing;
+ update public.ai_credit_accounts set daily_action_limit=p_daily,monthly_credit_limit=p_monthly where owner_id=auth.uid();
+ return public.ai_credit_balance();
+end$$;
+-- Service-only: all identity comes from the authenticated Edge Function, never a browser user ID.
+create or replace function public.reserve_ai_credits(p_user uuid,p_request uuid,p_action text)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare a public.ai_credit_accounts;s public.ai_billing_settings;p public.ai_credit_policies;r public.ai_credit_reservations;g record;remaining integer;take integer;cost integer;ceiling numeric;month_start timestamptz:=date_trunc('month',now()at time zone 'UTC')at time zone 'UTC';day_start timestamptz:=date_trunc('day',now()at time zone 'UTC')at time zone 'UTC';
+begin
+ select * into s from public.ai_billing_settings where id for update;
+ perform public.ai_expire_credit_holds();
+ if p_request is null or p_user is null then raise exception 'Invalid action identity'using errcode='22023';end if;
+ if not exists(select 1 from auth.users where id=p_user and email_confirmed_at is not null)then raise exception 'Verify your email before using AI'using errcode='42501';end if;
+ select * into p from public.ai_credit_policies where action=p_action;if not found then raise exception 'Unsupported AI action'using errcode='22023';end if;
+ insert into public.ai_credit_accounts(owner_id)values(p_user)on conflict do nothing;
+ select * into a from public.ai_credit_accounts where owner_id=p_user for update;
+ select * into r from public.ai_credit_reservations where account_id=a.id and request_key=p_request;
+ if found then
+  if r.action<>p_action then raise exception 'Request key belongs to a different action'using errcode='22023';end if;
+  return jsonb_build_object('id',r.id,'duplicate',true,'status',r.status,'credits',r.credits,'enforced',r.enforced,'budgeted',s.monthly_usd_limit is not null or a.monthly_usd_limit is not null);
+ end if;
+ if(select count(*)from public.ai_credit_reservations where account_id=a.id and action=p_action and created_at>=day_start)>=p.daily_limit then raise exception 'Daily limit reached for this AI action'using errcode='P0001';end if;
+ if a.daily_action_limit is not null and(select count(*)from public.ai_credit_reservations where account_id=a.id and created_at>=day_start)>=a.daily_action_limit then raise exception 'Your daily AI limit has been reached'using errcode='P0001';end if;
+ cost:=case when s.charging_enabled and a.charging_enabled and p.chargeable then p.credits else 0 end;
+ if cost is null then raise exception 'Credit pricing is not configured for this action'using errcode='P0001';end if;
+ -- A chat tool step is not a complete customer action: never turn on per-step charging accidentally.
+ if s.charging_enabled and a.charging_enabled and not p.chargeable then raise exception 'This AI action is not ready for paid credits'using errcode='P0001';end if;
+ if a.monthly_credit_limit is not null and cost+(select coalesce(sum(credits),0)from public.ai_credit_reservations where account_id=a.id and (status='held'or(status='settled'and finished_at>=month_start)))>a.monthly_credit_limit then raise exception 'Your monthly credit limit has been reached'using errcode='P0001';end if;
+ if public.ai_credit_available(a.id)<cost then raise exception 'Not enough AI credits'using errcode='P0001';end if;
+ ceiling:=coalesce(p.max_cost_usd,0);
+ if (s.monthly_usd_limit is not null or a.monthly_usd_limit is not null)and(p.max_cost_usd is null or p.max_cost_usd<=0)then raise exception 'AI cost ceiling is not configured; spending protection paused this action'using errcode='P0001';end if;
+ if s.monthly_usd_limit is not null and ceiling+(select coalesce(sum(case when status='held'then budget_reserved_usd else coalesce(budget_spent_usd,budget_reserved_usd)end),0)from public.ai_credit_reservations where(status='held'or coalesce(finished_at,created_at)>=month_start))>s.monthly_usd_limit then raise exception 'The monthly AI spending ceiling has been reached'using errcode='P0001';end if;
+ if a.monthly_usd_limit is not null and ceiling+(select coalesce(sum(case when status='held'then budget_reserved_usd else coalesce(budget_spent_usd,budget_reserved_usd)end),0)from public.ai_credit_reservations where account_id=a.id and(status='held'or coalesce(finished_at,created_at)>=month_start))>a.monthly_usd_limit then raise exception 'Your monthly AI spending ceiling has been reached'using errcode='P0001';end if;
+ insert into public.ai_credit_reservations(account_id,request_key,action,credits,budget_reserved_usd,enforced)values(a.id,p_request,p_action,cost,ceiling,s.charging_enabled and a.charging_enabled)returning * into r;
+ remaining:=cost;
+ for g in select x.*,x.credits-coalesce((select sum(z.credits)from public.ai_credit_allocations z join public.ai_credit_reservations q on q.id=z.reservation_id where z.grant_id=x.id and q.status in('held','settled')),0)as available from public.ai_credit_grants x where x.account_id=a.id and x.expires_at>now()order by x.expires_at,x.id loop
+  exit when remaining=0;take:=least(remaining,g.available);if take>0 then insert into public.ai_credit_allocations values(r.id,g.id,take);remaining:=remaining-take;end if;
+ end loop;
+ if remaining<>0 then raise exception 'Credit reservation could not be completed'using errcode='P0001';end if;
+ insert into public.ai_credit_events(account_id,reservation_id,kind,credits)values(a.id,r.id,'reserve',-cost);
+ return jsonb_build_object('id',r.id,'duplicate',false,'status','held','credits',cost,'enforced',r.enforced,'budgeted',s.monthly_usd_limit is not null or a.monthly_usd_limit is not null);
+end$$;
+-- Settlement is idempotent and uses the provider log, not costs submitted by the browser.
+create or replace function public.finish_ai_credits(p_reservation uuid,p_success boolean,p_attempted boolean)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare r public.ai_credit_reservations;spent numeric;missing bigint;total bigint;
+begin
+ perform 1 from public.ai_billing_settings where id for update;
+ select * into r from public.ai_credit_reservations where id=p_reservation for update;if not found then raise exception 'AI reservation not found'using errcode='P0002';end if;
+ if r.status<>'held'then return jsonb_build_object('status',r.status,'duplicate',true);end if;
+ select count(*),count(*)filter(where cost_usd is null),coalesce(sum(cost_usd),0)into total,missing,spent from public.ai_usage_events where invocation_id=r.id and user_id=(select owner_id from public.ai_credit_accounts where id=r.account_id);
+ spent:=spent*1.25; -- safety headroom on estimates; this is budget accounting, not an invoice amount
+ if not p_attempted and total=0 then spent:=0;elsif missing>0 or total=0 then spent:=greatest(spent,r.budget_reserved_usd);end if;
+ update public.ai_credit_reservations set status=case when p_success and expires_at>now()then 'settled'else 'released'end,finished_at=now(),budget_spent_usd=spent where id=r.id returning * into r;
+ insert into public.ai_credit_events(account_id,reservation_id,kind,credits)values(r.account_id,r.id,case when r.status='settled'then 'settle'else 'release'end,case when r.status='settled'then 0 else r.credits end)on conflict do nothing;
+ return jsonb_build_object('status',r.status,'duplicate',false);
+end$$;
+create or replace function public.admin_grant_ai_credits(p_user uuid,p_credits integer,p_source text,p_expires timestamptz)returns uuid language plpgsql security definer set search_path=pg_catalog,public as $$
+declare a uuid;g public.ai_credit_grants;
+begin
+ if not public.is_superadmin()then raise exception 'Super admin access required'using errcode='42501';end if;
+ if p_credits is null or p_credits<1 or p_credits>100000000 or p_expires is null or p_expires<=now()or p_source is null or length(p_source)not between 1 and 200 then raise exception 'Invalid credit grant'using errcode='22023';end if;
+ perform 1 from public.ai_billing_settings where id for update;
+ insert into public.ai_credit_accounts(owner_id)values(p_user)on conflict do nothing;
+ select id into a from public.ai_credit_accounts where owner_id=p_user for update;
+ select * into g from public.ai_credit_grants where account_id=a and source=p_source;
+ if found then if g.credits<>p_credits or g.expires_at<>p_expires then raise exception 'Credit grant reference already used with different values'using errcode='22023';end if;return g.id;end if;
+ insert into public.ai_credit_grants(account_id,source,credits,expires_at)values(a,p_source,p_credits,p_expires)returning * into g;
+ insert into public.ai_credit_events(account_id,grant_id,kind,credits)values(a,g.id,'grant',p_credits);
+ return g.id;
+end$$;
+create or replace function public.admin_refund_ai_credits(p_reservation uuid)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare r public.ai_credit_reservations;
+begin
+ if not public.is_superadmin()then raise exception 'Super admin access required'using errcode='42501';end if;
+ perform 1 from public.ai_billing_settings where id for update;
+ select * into r from public.ai_credit_reservations where id=p_reservation for update;if not found then raise exception 'AI reservation not found'using errcode='P0002';end if;
+ if r.status in('released','refunded')then return jsonb_build_object('status',r.status,'duplicate',true);end if;
+ if r.status<>'settled'then raise exception 'Only completed actions can be refunded'using errcode='22023';end if;
+ update public.ai_credit_reservations set status='refunded'where id=r.id;
+ insert into public.ai_credit_events(account_id,reservation_id,kind,credits)values(r.account_id,r.id,'refund',r.credits)on conflict do nothing;
+ return jsonb_build_object('status','refunded','duplicate',false);
+end$$;
+revoke all on function public.ai_expire_credit_holds(),public.ai_credit_available(uuid),public.reserve_ai_credits(uuid,uuid,text),public.finish_ai_credits(uuid,boolean,boolean)from public,anon,authenticated;
+grant execute on function public.ai_expire_credit_holds(),public.ai_credit_available(uuid),public.reserve_ai_credits(uuid,uuid,text),public.finish_ai_credits(uuid,boolean,boolean)to service_role;
+revoke all on function public.ai_credit_balance(),public.set_ai_spending_limits(integer,integer),public.admin_grant_ai_credits(uuid,integer,text,timestamptz),public.admin_refund_ai_credits(uuid)from public,anon;
+grant execute on function public.ai_credit_balance(),public.set_ai_spending_limits(integer,integer),public.admin_grant_ai_credits(uuid,integer,text,timestamptz),public.admin_refund_ai_credits(uuid)to authenticated;
+notify pgrst,'reload schema';
+
+-- Provisional provider safety budget: user delegated the initial amount; customer prices remain unset.
+-- Standard-tier default models, current bounded output sizes, and conservative retry/image headroom.
+update public.ai_credit_policies set max_cost_usd=case action when 'assistant_step'then 20 when 'artwork_image'then 2 else 25 end
+ where max_cost_usd is null;
+update public.ai_billing_settings set monthly_usd_limit=50 where id and monthly_usd_limit is null;
+create table if not exists public.ai_budget_changes(id uuid primary key default gen_random_uuid(),actor_id uuid references auth.users(id)on delete set null,previous_limit numeric(18,9),new_limit numeric(18,9)not null,created_at timestamptz not null default now());
+alter table public.ai_budget_changes enable row level security;
+revoke all on public.ai_budget_changes from public,anon,authenticated;
+grant select,insert,update,delete on public.ai_budget_changes to service_role;
+select public.apply_superadmin_access();
+revoke all on function public.apply_superadmin_access()from public,anon,authenticated;
+create or replace function public.admin_ai_provider_budget()returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare s public.ai_billing_settings; m timestamptz:=date_trunc('month',now()at time zone 'UTC')at time zone 'UTC';result jsonb;
+begin
+ if not public.is_superadmin()then raise exception 'Super admin access required'using errcode='42501';end if;
+ select * into s from public.ai_billing_settings where id;
+ select jsonb_build_object('limitUsd',s.monthly_usd_limit,'chargingEnabled',s.charging_enabled,
+ 'spentUsd',coalesce(sum(budget_spent_usd)filter(where status<>'held'and coalesce(finished_at,created_at)>=m),0),
+ 'heldUsd',coalesce(sum(budget_reserved_usd)filter(where status='held'),0),
+ 'resetsAt',m+interval '1 month',
+ 'unpricedCalls',(select count(*)from public.ai_usage_events where started_at>=m and cost_usd is null))into result from public.ai_credit_reservations;
+ return result;
+end$$;
+create or replace function public.admin_set_ai_provider_budget(p_limit numeric,p_expected numeric)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare current_limit numeric;
+begin
+ if not public.is_superadmin()then raise exception 'Super admin access required'using errcode='42501';end if;
+ if p_limit is null or p_limit<0 or p_limit>100000 or p_limit<>trunc(p_limit)then raise exception 'Choose a whole-dollar budget from 0 to 100000'using errcode='22023';end if;
+ select monthly_usd_limit into current_limit from public.ai_billing_settings where id for update;
+ if current_limit is distinct from p_expected then raise exception 'The budget changed elsewhere. Refresh before saving.'using errcode='P0001';end if;
+ update public.ai_billing_settings set monthly_usd_limit=p_limit where id;
+ insert into public.ai_budget_changes(actor_id,previous_limit,new_limit)values(auth.uid(),current_limit,p_limit);
+ return public.admin_ai_provider_budget();
+end$$;
+revoke all on function public.admin_ai_provider_budget(),public.admin_set_ai_provider_budget(numeric,numeric)from public,anon;
+grant execute on function public.admin_ai_provider_budget(),public.admin_set_ai_provider_budget(numeric,numeric)to authenticated;
+notify pgrst,'reload schema';
+
+-- Provisional upload policies. Prices stay unset and existing charging settings are preserved.
+-- Each processing stage is capped independently; isolation previews release customer credits.
+insert into public.ai_credit_policies(action,daily_limit,max_cost_usd,chargeable) values
+ ('custom_part',20,25,true),('photo_to_mockup',30,25,true)
+on conflict(action) do nothing;
+
+-- Customer requests group provider attempts; this migration does not enable charging or invent prices.
+create table if not exists public.ai_customer_requests(
+ id uuid primary key default gen_random_uuid(),account_id uuid not null references public.ai_credit_accounts(id)on delete cascade,
+ request_key uuid not null,kind text not null check(kind in('assistant','artwork_image','real_view','custom_part','photo_mockup','photo_regions','techpack_analysis','techpack_review','techpack_submit')),
+ state text not null default 'quoted'check(state in('quoted','accepted','active','succeeded','failed','cancelled','expired')),
+ credits integer not null check(credits>=0),enforced boolean not null,policy_credits integer,
+ views text[] not null default array['front']::text[],completed_stages text[] not null default '{}'::text[],
+ reservation_id uuid references public.ai_credit_reservations(id)on delete set null,
+ expires_at timestamptz not null default now()+interval '5 minutes',created_at timestamptz not null default now(),finished_at timestamptz,
+ unique(account_id,request_key)
+);
+alter table public.ai_customer_requests add column if not exists views text[] not null default array['front']::text[];
+alter table public.ai_customer_requests add column if not exists completed_stages text[] not null default '{}'::text[];
+alter table public.ai_credit_reservations add column if not exists customer_request_id uuid references public.ai_customer_requests(id)on delete set null;
+alter table public.ai_credit_reservations add column if not exists billing_only boolean not null default false;
+alter table public.ai_credit_reservations add column if not exists execution_stage text;
+alter table public.ai_credit_reservations add column if not exists provider_attempted boolean not null default false;
+create index if not exists ai_customer_requests_owner_created on public.ai_customer_requests(account_id,created_at desc);
+create index if not exists ai_credit_reservations_customer_request on public.ai_credit_reservations(customer_request_id);
+create unique index if not exists ai_credit_customer_hold_once on public.ai_credit_reservations(customer_request_id)where billing_only;
+alter table public.ai_customer_requests enable row level security;
+revoke all on public.ai_customer_requests from public,anon,authenticated;
+grant select,insert,update,delete on public.ai_customer_requests to service_role;
+select public.apply_superadmin_access();
+revoke all on function public.apply_superadmin_access()from public,anon,authenticated;
+insert into public.ai_credit_policies(action,daily_limit,max_cost_usd,chargeable)
+select 'request:'||kind,cap,0,true from(values('assistant',40),('artwork_image',40),('real_view',20),('custom_part',20),('photo_mockup',20),('photo_regions',30),('techpack_analysis',20),('techpack_review',60),('techpack_submit',60))v(kind,cap)
+on conflict(action)do nothing;
+create or replace function public.ai_request_stage_allowed(k text,a text,s text)returns boolean language sql immutable as $$select case
+ when k='assistant'then(a='assistant_step'and s='assistant_step')or(a='artwork_image'and s='artwork_image')or(a='custom_part'and s='custom_part')
+ when k in('photo_mockup','photo_regions')then a='photo_to_mockup'and s in('photo_trace:front','photo_trace:back','photo_regions:front','photo_regions:back')and(k<>'photo_regions'or s like 'photo_regions:%')
+ when k='custom_part'then a='custom_part'and s='custom_part'
+ else a=k and s=k end$$;
+create or replace function public.reserve_ai_credits_v2(p_user uuid,p_request uuid,p_action text,p_customer_request uuid,p_billing_only boolean,p_stage text)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare q public.ai_customer_requests;parent_cost integer; a public.ai_credit_accounts;s public.ai_billing_settings;p public.ai_credit_policies;r public.ai_credit_reservations;g record;remaining integer;take integer;cost integer;ceiling numeric;month_start timestamptz:=date_trunc('month',now()at time zone 'UTC')at time zone 'UTC';day_start timestamptz:=date_trunc('day',now()at time zone 'UTC')at time zone 'UTC';
+begin
+ select * into s from public.ai_billing_settings where id for update;
+ perform public.ai_expire_credit_holds();
+ if p_request is null or p_user is null then raise exception 'Invalid action identity'using errcode='22023';end if;
+ if not exists(select 1 from auth.users where id=p_user and email_confirmed_at is not null)then raise exception 'Verify your email before using AI'using errcode='42501';end if;
+ select * into p from public.ai_credit_policies where action=p_action;if not found then raise exception 'Unsupported AI action'using errcode='22023';end if;
+ if p_customer_request is not null then
+  select x.* into q from public.ai_customer_requests x join public.ai_credit_accounts owner_ac on owner_ac.id=x.account_id where x.id=p_customer_request and owner_ac.owner_id=p_user for update of x;
+  if not found or q.state not in('accepted','active')or q.expires_at<=now()then raise exception 'This request is not approved or has expired. Review its price again'using errcode='P0001';end if;
+  if p_billing_only then
+   if p_action<>'request:'||q.kind or p_request<>q.id then raise exception 'Invalid customer credit reservation'using errcode='22023';end if;
+  else
+   if not public.ai_request_stage_allowed(q.kind,p_action,p_stage)or(q.kind in('photo_mockup','photo_regions')and not(split_part(p_stage,':',2)=any(q.views)))then raise exception 'This AI step does not belong to the approved request'using errcode='42501';end if;
+   if q.state='accepted'then
+    perform public.reserve_ai_credits_v2(p_user,q.id,'request:'||q.kind,q.id,true,'request');
+    update public.ai_customer_requests set state='active',reservation_id=(select id from public.ai_credit_reservations where customer_request_id=q.id and billing_only),expires_at=now()+interval '60 minutes'where id=q.id returning * into q;
+   end if;
+  end if;
+ elsif p_billing_only or p_action like 'request:%'then raise exception 'An approved customer request is required'using errcode='42501';
+ end if;
+
+ insert into public.ai_credit_accounts(owner_id)values(p_user)on conflict do nothing;
+ select * into a from public.ai_credit_accounts where owner_id=p_user for update;
+ select * into r from public.ai_credit_reservations where account_id=a.id and request_key=p_request;
+ if found then
+  if r.action<>p_action then raise exception 'Request key belongs to a different action'using errcode='22023';end if;
+  return jsonb_build_object('id',r.id,'duplicate',true,'status',r.status,'credits',r.credits,'enforced',r.enforced,'budgeted',s.monthly_usd_limit is not null or a.monthly_usd_limit is not null);
+ end if;
+
+ if not p_billing_only and p_customer_request is not null then
+  if q.kind in('artwork_image','real_view','techpack_analysis','techpack_review','techpack_submit')and exists(select 1 from public.ai_credit_reservations where customer_request_id=q.id and not billing_only)then raise exception 'This request has already started its generation'using errcode='P0001';end if;
+  if(q.kind='custom_part'or(q.kind='assistant'and p_action='assistant_step'))and exists(select 1 from public.ai_credit_reservations where customer_request_id=q.id and not billing_only and status='held')then raise exception 'This request still has work in progress'using errcode='P0001';end if;
+ end if;
+ if not p_billing_only and p_customer_request is not null and(select count(*)from public.ai_credit_reservations where customer_request_id=q.id and not billing_only)>=40 then raise exception 'This request reached its processing limit. Start a new request to continue'using errcode='P0001';end if;
+ if not p_billing_only and p_customer_request is not null and q.kind in('photo_mockup','photo_regions')and exists(select 1 from public.ai_credit_reservations where customer_request_id=q.id and execution_stage=p_stage)then raise exception 'This upload stage has already been processed'using errcode='P0001';end if;
+ if not p_billing_only and p_customer_request is not null and q.kind='custom_part'and(select count(*)from public.ai_credit_reservations where customer_request_id=q.id and not billing_only)>=8 then raise exception 'This custom part reached its processing limit'using errcode='P0001';end if;
+ if(select count(*)from public.ai_credit_reservations where account_id=a.id and action=p_action and created_at>=day_start)>=p.daily_limit then raise exception 'Daily limit reached for this AI action'using errcode='P0001';end if;
+ if (p_customer_request is null or p_billing_only)and a.daily_action_limit is not null and(select count(*)from public.ai_credit_reservations where account_id=a.id and(customer_request_id is null or billing_only)and created_at>=day_start)>=a.daily_action_limit then raise exception 'Your daily AI limit has been reached'using errcode='P0001';end if;
+ cost:=case when p_billing_only then q.credits when p_customer_request is not null then 0 when s.charging_enabled and a.charging_enabled and p.chargeable then p.credits else 0 end;
+ if cost is null then raise exception 'Credit pricing is not configured for this action'using errcode='P0001';end if;
+ -- A chat tool step is not a complete customer action: never turn on per-step charging accidentally.
+ if p_customer_request is null and s.charging_enabled and a.charging_enabled and not p.chargeable then raise exception 'This AI action is not ready for paid credits'using errcode='P0001';end if;
+ if a.monthly_credit_limit is not null and cost+(select coalesce(sum(credits),0)from public.ai_credit_reservations where account_id=a.id and (status='held'or(status='settled'and finished_at>=month_start)))>a.monthly_credit_limit then raise exception 'Your monthly credit limit has been reached'using errcode='P0001';end if;
+ if public.ai_credit_available(a.id)<cost then raise exception 'Not enough AI credits'using errcode='P0001';end if;
+ ceiling:=case when p_billing_only then 0 else coalesce(p.max_cost_usd,0)end;
+ if not p_billing_only and (s.monthly_usd_limit is not null or a.monthly_usd_limit is not null)and(p.max_cost_usd is null or p.max_cost_usd<=0)then raise exception 'AI cost ceiling is not configured; spending protection paused this action'using errcode='P0001';end if;
+ if s.monthly_usd_limit is not null and ceiling+(select coalesce(sum(case when status='held'then budget_reserved_usd else coalesce(budget_spent_usd,budget_reserved_usd)end),0)from public.ai_credit_reservations where(status='held'or coalesce(finished_at,created_at)>=month_start))>s.monthly_usd_limit then raise exception 'The monthly AI spending ceiling has been reached'using errcode='P0001';end if;
+ if a.monthly_usd_limit is not null and ceiling+(select coalesce(sum(case when status='held'then budget_reserved_usd else coalesce(budget_spent_usd,budget_reserved_usd)end),0)from public.ai_credit_reservations where account_id=a.id and(status='held'or coalesce(finished_at,created_at)>=month_start))>a.monthly_usd_limit then raise exception 'Your monthly AI spending ceiling has been reached'using errcode='P0001';end if;
+ insert into public.ai_credit_reservations(account_id,request_key,action,credits,budget_reserved_usd,enforced,customer_request_id,billing_only,execution_stage,expires_at)values(a.id,p_request,p_action,cost,ceiling,case when p_billing_only then q.enforced when p_customer_request is not null then false else s.charging_enabled and a.charging_enabled end,p_customer_request,p_billing_only,p_stage,case when p_billing_only then q.expires_at else now()+interval '15 minutes'end)returning * into r;
+ remaining:=cost;
+ for g in select x.*,x.credits-coalesce((select sum(z.credits)from public.ai_credit_allocations z join public.ai_credit_reservations alloc_r on alloc_r.id=z.reservation_id where z.grant_id=x.id and alloc_r.status in('held','settled')),0)as available from public.ai_credit_grants x where x.account_id=a.id and x.expires_at>now()order by x.expires_at,x.id loop
+  exit when remaining=0;take:=least(remaining,g.available);if take>0 then insert into public.ai_credit_allocations values(r.id,g.id,take);remaining:=remaining-take;end if;
+ end loop;
+ if remaining<>0 then raise exception 'Credit reservation could not be completed'using errcode='P0001';end if;
+ insert into public.ai_credit_events(account_id,reservation_id,kind,credits)values(a.id,r.id,'reserve',-cost);
+ return jsonb_build_object('id',r.id,'duplicate',false,'status','held','credits',cost,'enforced',r.enforced,'budgeted',s.monthly_usd_limit is not null or a.monthly_usd_limit is not null);
+end$$;
+create or replace function public.finish_ai_credits(p_reservation uuid,p_success boolean,p_attempted boolean)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare r public.ai_credit_reservations;spent numeric;missing bigint;total bigint;
+begin
+ perform 1 from public.ai_billing_settings where id for update;
+ select * into r from public.ai_credit_reservations where id=p_reservation for update;if not found then raise exception 'AI reservation not found'using errcode='P0002';end if;
+ if r.status<>'held'then return jsonb_build_object('status',r.status,'duplicate',true);end if;
+ select count(*),count(*)filter(where cost_usd is null),coalesce(sum(cost_usd),0)into total,missing,spent from public.ai_usage_events where invocation_id=r.id and user_id=(select owner_id from public.ai_credit_accounts where id=r.account_id);
+ spent:=spent*1.25; -- safety headroom on estimates; this is budget accounting, not an invoice amount
+ if not p_attempted and total=0 then spent:=0;elsif missing>0 or total=0 then spent:=greatest(spent,r.budget_reserved_usd);end if;
+ update public.ai_credit_reservations set status=case when p_success and expires_at>now()then 'settled'else 'released'end,finished_at=now(),budget_spent_usd=spent,provider_attempted=(p_attempted or total>0) where id=r.id returning * into r;
+ insert into public.ai_credit_events(account_id,reservation_id,kind,credits)values(r.account_id,r.id,case when r.status='settled'then 'settle'else 'release'end,case when r.status='settled'then 0 else r.credits end)on conflict do nothing;
+ return jsonb_build_object('status',r.status,'duplicate',false);
+end$$;
+create or replace function public.ai_credit_balance()returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare a public.ai_credit_accounts;s public.ai_billing_settings; result jsonb;
+begin
+ if auth.uid()is null then raise exception 'Sign in to view AI credits'using errcode='42501';end if;
+ perform public.ai_expire_credit_holds();
+ insert into public.ai_credit_accounts(owner_id)values(auth.uid())on conflict do nothing;
+ select * into a from public.ai_credit_accounts where owner_id=auth.uid();select * into s from public.ai_billing_settings where id;
+ select jsonb_build_object('mode',case when a.charging_enabled and s.charging_enabled then 'enforced'else 'preview'end,
+ 'available',public.ai_credit_available(a.id),'reserved',coalesce((select sum(credits)from public.ai_credit_reservations where account_id=a.id and status='held'),0),
+ 'usedThisMonth',coalesce((select sum(credits)from public.ai_credit_reservations where account_id=a.id and status='settled'and finished_at>=date_trunc('month',now()at time zone 'UTC')at time zone 'UTC'),0),
+ 'dailyActionLimit',a.daily_action_limit,'monthlyCreditLimit',a.monthly_credit_limit,
+ 'todayActions',(select count(*)from public.ai_credit_reservations where account_id=a.id and(customer_request_id is null or billing_only)and created_at>=date_trunc('day',now()at time zone 'UTC')at time zone 'UTC'),
+ 'history',coalesce((select jsonb_agg(to_jsonb(e))from(select kind,credits,created_at from public.ai_credit_events where account_id=a.id and(reservation_id is null or exists(select 1 from public.ai_credit_reservations r where r.id=reservation_id and(r.customer_request_id is null or r.billing_only)))order by created_at desc,id desc limit 30)e),'[]'::jsonb),
+ 'actions',coalesce((select jsonb_agg(jsonb_build_object('action',action,'credits',case when s.charging_enabled and a.charging_enabled and chargeable then credits else null end,'dailyLimit',daily_limit))from public.ai_credit_policies),'[]'::jsonb))into result;
+ return result;
+end$$;
+-- Safe quote/status views never expose provider costs, prompts or other accounts.
+create or replace function public.ai_customer_quote_json(p_id uuid)returns jsonb language sql stable security definer set search_path=pg_catalog,public as $$
+ select jsonb_build_object('id',q.id,'kind',q.kind,'status',case when q.state in('quoted','accepted','active')and q.expires_at<=now()then 'expired'else q.state end,'credits',q.credits,'enforced',q.enforced,'expiresAt',q.expires_at,'available',public.ai_credit_available(q.account_id),'views',q.views)from public.ai_customer_requests q where q.id=p_id
+$$;
+create or replace function public.quote_ai_customer_request(p_kind text,p_key uuid,p_views text[] default array['front']::text[])returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare a public.ai_credit_accounts;s public.ai_billing_settings;p public.ai_credit_policies;q public.ai_customer_requests;cost integer;
+begin
+ if auth.uid()is null or not exists(select 1 from auth.users where id=auth.uid()and email_confirmed_at is not null)then raise exception 'Sign in and verify your email to review AI prices'using errcode='42501';end if;
+ if p_views is null or array_ndims(p_views)<>1 or(p_kind='photo_regions'and cardinality(p_views)<>1)or cardinality(p_views)not between 1 and 2 or exists(select 1 from unnest(p_views)v where v not in('front','back'))or cardinality(p_views)<>(select count(distinct v)from unnest(p_views)v)then raise exception 'Choose valid garment views'using errcode='22023';end if;
+ if p_key is null then raise exception 'A request identity is required'using errcode='22023';end if;
+ select * into s from public.ai_billing_settings where id for update;perform public.ai_expire_credit_holds();
+ select * into p from public.ai_credit_policies where action='request:'||p_kind;if not found then raise exception 'Unsupported customer request'using errcode='22023';end if;
+ insert into public.ai_credit_accounts(owner_id)values(auth.uid())on conflict do nothing;select * into a from public.ai_credit_accounts where owner_id=auth.uid()for update;
+ select * into q from public.ai_customer_requests where account_id=a.id and request_key=p_key;
+ if found then if q.kind<>p_kind or q.views<>p_views then raise exception 'This request identity belongs to a different action'using errcode='22023';end if;return public.ai_customer_quote_json(q.id);end if;
+ if(select count(*)from public.ai_customer_requests where account_id=a.id and state in('quoted','accepted','active')and expires_at>now())>=30 then raise exception 'Too many open price reviews. Close an earlier review first'using errcode='P0001';end if;
+ if(select count(*)from public.ai_customer_requests where account_id=a.id and created_at>=now()-interval '1 hour')>=200 then raise exception 'Too many price reviews. Please try again later'using errcode='P0001';end if;
+ cost:=case when s.charging_enabled and a.charging_enabled then p.credits*case when p_kind='photo_mockup'then cardinality(p_views)else 1 end else 0 end;
+ if cost is null then raise exception 'Credit pricing is not configured for this action'using errcode='P0001';end if;
+ insert into public.ai_customer_requests(account_id,request_key,kind,credits,enforced,policy_credits,views)values(a.id,p_key,p_kind,cost,s.charging_enabled and a.charging_enabled,p.credits,p_views)returning * into q;
+ return public.ai_customer_quote_json(q.id);
+end$$;
+create or replace function public.accept_ai_customer_request(p_id uuid,p_expected integer)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare q public.ai_customer_requests;a public.ai_credit_accounts;s public.ai_billing_settings;p public.ai_credit_policies;
+begin
+ select * into s from public.ai_billing_settings where id for update;
+ select x.* into q from public.ai_customer_requests x join public.ai_credit_accounts owner_ac on owner_ac.id=x.account_id where x.id=p_id and owner_ac.owner_id=auth.uid()for update of x;
+ if not found then raise exception 'Price review not found'using errcode='42501';end if;
+ if q.credits is distinct from p_expected then raise exception 'The approved price does not match this quote'using errcode='P0001';end if;
+ if q.state in('accepted','active')and q.expires_at>now()then return public.ai_customer_quote_json(q.id);end if;
+ if q.state<>'quoted'or q.expires_at<=now()then raise exception 'This price review expired. Review the price again'using errcode='P0001';end if;
+ select * into a from public.ai_credit_accounts where id=q.account_id;select * into p from public.ai_credit_policies where action='request:'||q.kind;
+ if q.enforced is distinct from(s.charging_enabled and a.charging_enabled)or q.policy_credits is distinct from p.credits then raise exception 'The price changed. Review the updated price before continuing'using errcode='P0001';end if;
+ if public.ai_credit_available(a.id)<q.credits then raise exception 'Not enough AI credits'using errcode='P0001';end if;
+ update public.ai_customer_requests set state='accepted',expires_at=now()+interval '60 minutes'where id=q.id;
+ return public.ai_customer_quote_json(q.id);
+end$$;
+create or replace function public.complete_ai_customer_request(p_user uuid,p_id uuid,p_success boolean,p_stage text)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare q public.ai_customer_requests;r record;attempted boolean;terminal boolean;
+begin
+ perform 1 from public.ai_billing_settings where id for update;
+ select x.* into q from public.ai_customer_requests x join public.ai_credit_accounts owner_ac on owner_ac.id=x.account_id where x.id=p_id and owner_ac.owner_id=p_user for update of x;
+ if not found then raise exception 'Customer request not found'using errcode='42501';end if;
+ if q.state in('succeeded','failed','cancelled','expired')then return public.ai_customer_quote_json(q.id);end if;
+ if p_success and q.state='quoted'then raise exception 'Review the credit price first'using errcode='P0001';end if;
+ if p_success and not(p_stage=any(q.completed_stages))then update public.ai_customer_requests set completed_stages=array_append(completed_stages,p_stage)where id=q.id returning * into q;end if;
+ terminal:=case q.kind when 'assistant'then p_stage='assistant_final'when 'photo_mockup'then not exists(select 1 from unnest(q.views)v where not(('photo_regions:'||v)=any(q.completed_stages)))when 'photo_regions'then p_stage='photo_regions:'||q.views[1]when 'custom_part'then p_stage='custom_part'else p_stage=q.kind end;
+ if p_success and not terminal then return public.ai_customer_quote_json(q.id);end if;
+ if not p_success and q.kind='assistant'and p_stage in('artwork_image','custom_part','custom_preview')then return public.ai_customer_quote_json(q.id);end if;
+ if p_success and exists(select 1 from public.ai_credit_reservations where customer_request_id=q.id and not billing_only and status='held')then raise exception 'This request still has work in progress'using errcode='P0001';end if;
+ if not p_success then
+  for r in select id from public.ai_credit_reservations where customer_request_id=q.id and not billing_only and status='held'loop perform public.finish_ai_credits(r.id,false,true);end loop;
+ end if;
+ select exists(select 1 from public.ai_credit_reservations where customer_request_id=q.id and not billing_only and provider_attempted)into attempted;
+ if q.reservation_id is not null then perform public.finish_ai_credits(q.reservation_id,p_success and attempted,attempted);end if;
+ update public.ai_customer_requests set state=case when expires_at<=now()then 'expired'when p_success then 'succeeded'when p_stage='cancel'then 'cancelled'else 'failed'end,finished_at=now()where id=q.id;
+ return public.ai_customer_quote_json(q.id);
+end$$;
+create or replace function public.cancel_ai_customer_request(p_id uuid)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+ if auth.uid()is null then raise exception 'Sign in to cancel this request'using errcode='42501';end if;
+ return public.complete_ai_customer_request(auth.uid(),p_id,false,'cancel');
+end$$;
+create or replace function public.ai_customer_request_history()returns jsonb language sql stable security definer set search_path=pg_catalog,public as $$
+ select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb)from(select q.id,q.kind,q.state,q.created_at,q.finished_at,
+ case when r.status='settled'then r.credits else 0 end as credits_charged,coalesce(r.status,'free')as credit_status
+ from public.ai_customer_requests q join public.ai_credit_accounts a on a.id=q.account_id left join public.ai_credit_reservations r on r.id=q.reservation_id
+ where a.owner_id=auth.uid()and q.state<>'quoted'order by q.created_at desc limit 30)x
+$$;
+create or replace function public.reserve_ai_credits(p_user uuid,p_request uuid,p_action text)returns jsonb language sql security definer set search_path=pg_catalog,public as $$select public.reserve_ai_credits_v2(p_user,p_request,p_action,null,false,null)$$;
+create or replace function public.ai_expire_credit_holds()returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+ perform 1 from public.ai_billing_settings where id for update;
+ with expired as(update public.ai_credit_reservations r set status='released',finished_at=now(),budget_spent_usd=r.budget_reserved_usd where r.status='held'and r.expires_at<=now()returning *)
+ insert into public.ai_credit_events(account_id,reservation_id,kind,credits)select account_id,id,'release',credits from expired on conflict do nothing;
+ update public.ai_customer_requests set state='expired',finished_at=now()where state in('quoted','accepted','active')and expires_at<=now();
+end$$;
+revoke all on function public.ai_customer_quote_json(uuid),public.reserve_ai_credits_v2(uuid,uuid,text,uuid,boolean,text),public.complete_ai_customer_request(uuid,uuid,boolean,text),public.ai_request_stage_allowed(text,text,text)from public,anon,authenticated;
+grant execute on function public.ai_customer_quote_json(uuid),public.reserve_ai_credits_v2(uuid,uuid,text,uuid,boolean,text),public.complete_ai_customer_request(uuid,uuid,boolean,text),public.ai_request_stage_allowed(text,text,text)to service_role;
+revoke all on function public.quote_ai_customer_request(text,uuid,text[]),public.accept_ai_customer_request(uuid,integer),public.cancel_ai_customer_request(uuid),public.ai_customer_request_history()from public,anon;
+grant execute on function public.quote_ai_customer_request(text,uuid,text[]),public.accept_ai_customer_request(uuid,integer),public.cancel_ai_customer_request(uuid),public.ai_customer_request_history()to authenticated;
+notify pgrst,'reload schema';
+
+-- Correct conservative provider accounting without enabling customer charging or increasing caps.
+alter table public.ai_usage_events drop constraint if exists ai_usage_events_provider_check;
+alter table public.ai_usage_events add constraint ai_usage_events_provider_check check(provider in('openai','openrouter'));
+alter table public.ai_usage_events drop constraint if exists ai_usage_events_cost_basis_check;
+alter table public.ai_usage_events add constraint ai_usage_events_cost_basis_check check(cost_basis in('unpriced','token_estimate','rejected_request','provider_reported'));
+-- The original anonymous consistency check must admit explicitly classified zero-cost rejections.
+do $$declare c record;begin
+ for c in select conname from pg_constraint where conrelid='public.ai_usage_events'::regclass and contype='c'and pg_get_constraintdef(oid)like '%cost_basis%cost_usd%'loop execute format('alter table public.ai_usage_events drop constraint %I',c.conname);end loop;
+end$$;
+alter table public.ai_usage_events add constraint ai_usage_events_cost_consistency check(
+ (cost_basis='unpriced'and cost_usd is null)or(cost_basis in('token_estimate','provider_reported')and cost_usd is not null)or(cost_basis='rejected_request'and cost_usd=0));
+-- Historical invalid HTTP 400 requests have no inference usage. Keep the attempt and its HTTP status.
+-- Do not reclassify timeouts, rate limits, 5xx failures or incomplete successful responses.
+update public.ai_usage_events set cost_usd=0,cost_basis='rejected_request'
+ where provider='openai'and status='failed'and http_status=400 and cost_basis='unpriced'
+ and input_tokens is null and output_tokens is null and image_count is null;
+create table if not exists public.ai_budget_reconciliations(
+ id uuid primary key default gen_random_uuid(),reservation_id uuid not null references public.ai_credit_reservations(id)on delete cascade,
+ previous_usd numeric(18,9)not null,new_usd numeric(18,9)not null,reason text not null,created_at timestamptz not null default now());
+alter table public.ai_budget_reconciliations enable row level security;
+revoke all on public.ai_budget_reconciliations from public,anon,authenticated;
+grant select,insert,update,delete on public.ai_budget_reconciliations to service_role;
+select public.apply_superadmin_access();
+revoke all on function public.apply_superadmin_access()from public,anon,authenticated;
+create or replace function public.ai_reconcile_provider_budget()returns integer language plpgsql security definer set search_path=pg_catalog,public as $$
+declare x record;amount numeric;n integer:=0;
+begin
+ perform 1 from public.ai_billing_settings where id for update;
+ for x in select r.id,r.budget_spent_usd,r.budget_reserved_usd,r.billing_only,
+ count(u.request_id)as total,count(*)filter(where u.request_id is not null and u.cost_usd is null)as missing,coalesce(sum(u.cost_usd),0)as priced
+ from public.ai_credit_reservations r join public.ai_credit_accounts a on a.id=r.account_id
+ left join public.ai_usage_events u on u.invocation_id=r.id and u.user_id=a.owner_id
+ where r.status<>'held' group by r.id loop
+  -- Missing telemetry retains the full bound. Late complete telemetry can safely replace it.
+  amount:=case when x.billing_only then 0 when x.total=0 then x.budget_spent_usd when x.missing>0 then greatest(x.priced*1.25,x.budget_reserved_usd)else x.priced*1.25 end;
+  if amount is distinct from x.budget_spent_usd then
+   insert into public.ai_budget_reconciliations(reservation_id,previous_usd,new_usd,reason)values(x.id,coalesce(x.budget_spent_usd,0),amount,'Usage evidence reconciliation; 25% estimate headroom retained');
+   update public.ai_credit_reservations set budget_spent_usd=amount,provider_attempted=provider_attempted or x.total>0 where id=x.id;n:=n+1;
+  end if;
+ end loop;
+ return n;
+end$$;
+revoke all on function public.ai_reconcile_provider_budget()from public,anon,authenticated;
+grant execute on function public.ai_reconcile_provider_budget()to service_role;
+create or replace function public.finish_ai_credits(p_reservation uuid,p_success boolean,p_attempted boolean)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare r public.ai_credit_reservations;spent numeric;missing bigint;total bigint;
+begin
+ perform 1 from public.ai_billing_settings where id for update;
+ select * into r from public.ai_credit_reservations where id=p_reservation for update;if not found then raise exception 'AI reservation not found'using errcode='P0002';end if;
+ if r.status<>'held'then perform public.ai_reconcile_provider_budget(); return jsonb_build_object('status',r.status,'duplicate',true);end if;
+ select count(*),count(*)filter(where cost_usd is null),coalesce(sum(cost_usd),0)into total,missing,spent from public.ai_usage_events where invocation_id=r.id and user_id=(select owner_id from public.ai_credit_accounts where id=r.account_id);
+ spent:=spent*1.25; -- safety headroom on estimates; this is budget accounting, not an invoice amount
+ if not p_attempted and total=0 then spent:=0;elsif missing>0 or total=0 then spent:=greatest(spent,r.budget_reserved_usd);end if;
+ update public.ai_credit_reservations set status=case when p_success and expires_at>now()then 'settled'else 'released'end,finished_at=now(),budget_spent_usd=spent,provider_attempted=(p_attempted or total>0) where id=r.id returning * into r;
+ insert into public.ai_credit_events(account_id,reservation_id,kind,credits)values(r.account_id,r.id,case when r.status='settled'then 'settle'else 'release'end,case when r.status='settled'then 0 else r.credits end)on conflict do nothing;
+ return jsonb_build_object('status',r.status,'duplicate',false);
+end$$;
+
+alter table public.ai_customer_requests drop constraint if exists ai_customer_requests_kind_check;
+alter table public.ai_customer_requests add constraint ai_customer_requests_kind_check check(kind in('support_chat','assistant','artwork_image','real_view','custom_part','photo_mockup','photo_regions','techpack_analysis','techpack_review','techpack_submit'));
+insert into public.ai_credit_policies(action,credits,max_cost_usd,daily_limit,chargeable)values('support_chat',null,0.25,30,true),('request:support_chat',null,0,30,true)on conflict(action)do nothing;
+create or replace function public.reserve_ai_credits_v2(p_user uuid,p_request uuid,p_action text,p_customer_request uuid,p_billing_only boolean,p_stage text)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare q public.ai_customer_requests;parent_cost integer; a public.ai_credit_accounts;s public.ai_billing_settings;p public.ai_credit_policies;r public.ai_credit_reservations;g record;remaining integer;take integer;cost integer;ceiling numeric;month_start timestamptz:=date_trunc('month',now()at time zone 'UTC')at time zone 'UTC';day_start timestamptz:=date_trunc('day',now()at time zone 'UTC')at time zone 'UTC';
+begin
+ select * into s from public.ai_billing_settings where id for update;
+ perform public.ai_expire_credit_holds();perform public.ai_reconcile_provider_budget();
+ if p_request is null or p_user is null then raise exception 'Invalid action identity'using errcode='22023';end if;
+ if not exists(select 1 from auth.users where id=p_user and email_confirmed_at is not null)then raise exception 'Verify your email before using AI'using errcode='42501';end if;
+ select * into p from public.ai_credit_policies where action=p_action;if not found then raise exception 'Unsupported AI action'using errcode='22023';end if;
+ if p_customer_request is not null then
+  select x.* into q from public.ai_customer_requests x join public.ai_credit_accounts owner_ac on owner_ac.id=x.account_id where x.id=p_customer_request and owner_ac.owner_id=p_user for update of x;
+  if not found or q.state not in('accepted','active')or q.expires_at<=now()then raise exception 'This request is not approved or has expired. Review its price again'using errcode='P0001';end if;
+  if p_billing_only then
+   if p_action<>'request:'||q.kind or p_request<>q.id then raise exception 'Invalid customer credit reservation'using errcode='22023';end if;
+  else
+   if not public.ai_request_stage_allowed(q.kind,p_action,p_stage)or(q.kind in('photo_mockup','photo_regions')and not(split_part(p_stage,':',2)=any(q.views)))then raise exception 'This AI step does not belong to the approved request'using errcode='42501';end if;
+   if q.state='accepted'then
+    perform public.reserve_ai_credits_v2(p_user,q.id,'request:'||q.kind,q.id,true,'request');
+    update public.ai_customer_requests set state='active',reservation_id=(select id from public.ai_credit_reservations where customer_request_id=q.id and billing_only),expires_at=now()+interval '60 minutes'where id=q.id returning * into q;
+   end if;
+  end if;
+ elsif p_billing_only or p_action like 'request:%'then raise exception 'An approved customer request is required'using errcode='42501';
+ end if;
+
+ insert into public.ai_credit_accounts(owner_id)values(p_user)on conflict do nothing;
+ select * into a from public.ai_credit_accounts where owner_id=p_user for update;
+ select * into r from public.ai_credit_reservations where account_id=a.id and request_key=p_request;
+ if found then
+  if r.action<>p_action then raise exception 'Request key belongs to a different action'using errcode='22023';end if;
+  return jsonb_build_object('id',r.id,'duplicate',true,'status',r.status,'credits',r.credits,'enforced',r.enforced,'budgeted',s.monthly_usd_limit is not null or a.monthly_usd_limit is not null);
+ end if;
+
+ if not p_billing_only and p_customer_request is not null then
+  if q.kind in('support_chat','artwork_image','real_view','techpack_analysis','techpack_review','techpack_submit')and exists(select 1 from public.ai_credit_reservations where customer_request_id=q.id and not billing_only)then raise exception 'This request has already started its generation'using errcode='P0001';end if;
+  if(q.kind='custom_part'or(q.kind='assistant'and p_action='assistant_step'))and exists(select 1 from public.ai_credit_reservations where customer_request_id=q.id and not billing_only and status='held')then raise exception 'This request still has work in progress'using errcode='P0001';end if;
+ end if;
+ if not p_billing_only and p_customer_request is not null and(select count(*)from public.ai_credit_reservations where customer_request_id=q.id and not billing_only)>=40 then raise exception 'This request reached its processing limit. Start a new request to continue'using errcode='P0001';end if;
+ if not p_billing_only and p_customer_request is not null and q.kind in('photo_mockup','photo_regions')and exists(select 1 from public.ai_credit_reservations where customer_request_id=q.id and execution_stage=p_stage)then raise exception 'This upload stage has already been processed'using errcode='P0001';end if;
+ if not p_billing_only and p_customer_request is not null and q.kind='custom_part'and(select count(*)from public.ai_credit_reservations where customer_request_id=q.id and not billing_only)>=8 then raise exception 'This custom part reached its processing limit'using errcode='P0001';end if;
+ if(select count(*)from public.ai_credit_reservations where account_id=a.id and action=p_action and created_at>=day_start)>=p.daily_limit then raise exception 'Daily limit reached for this AI action'using errcode='P0001';end if;
+ if (p_customer_request is null or p_billing_only)and a.daily_action_limit is not null and(select count(*)from public.ai_credit_reservations where account_id=a.id and(customer_request_id is null or billing_only)and created_at>=day_start)>=a.daily_action_limit then raise exception 'Your daily AI limit has been reached'using errcode='P0001';end if;
+ cost:=case when p_billing_only then q.credits when p_customer_request is not null then 0 when s.charging_enabled and a.charging_enabled and p.chargeable then p.credits else 0 end;
+ if cost is null then raise exception 'Credit pricing is not configured for this action'using errcode='P0001';end if;
+ -- A chat tool step is not a complete customer action: never turn on per-step charging accidentally.
+ if p_customer_request is null and s.charging_enabled and a.charging_enabled and not p.chargeable then raise exception 'This AI action is not ready for paid credits'using errcode='P0001';end if;
+ if a.monthly_credit_limit is not null and cost+(select coalesce(sum(credits),0)from public.ai_credit_reservations where account_id=a.id and (status='held'or(status='settled'and finished_at>=month_start)))>a.monthly_credit_limit then raise exception 'Your monthly credit limit has been reached'using errcode='P0001';end if;
+ if public.ai_credit_available(a.id)<cost then raise exception 'Not enough AI credits'using errcode='P0001';end if;
+ ceiling:=case when p_billing_only then 0 else coalesce(p.max_cost_usd,0)end;
+ if not p_billing_only and (s.monthly_usd_limit is not null or a.monthly_usd_limit is not null)and(p.max_cost_usd is null or p.max_cost_usd<=0)then raise exception 'AI cost ceiling is not configured; spending protection paused this action'using errcode='P0001';end if;
+ if s.monthly_usd_limit is not null and ceiling+(select coalesce(sum(case when status='held'then budget_reserved_usd else coalesce(budget_spent_usd,budget_reserved_usd)end),0)from public.ai_credit_reservations where(status='held'or coalesce(finished_at,created_at)>=month_start))>s.monthly_usd_limit then raise exception 'The monthly AI spending ceiling has been reached'using errcode='P0001';end if;
+ if a.monthly_usd_limit is not null and ceiling+(select coalesce(sum(case when status='held'then budget_reserved_usd else coalesce(budget_spent_usd,budget_reserved_usd)end),0)from public.ai_credit_reservations where account_id=a.id and(status='held'or coalesce(finished_at,created_at)>=month_start))>a.monthly_usd_limit then raise exception 'Your monthly AI spending ceiling has been reached'using errcode='P0001';end if;
+ insert into public.ai_credit_reservations(account_id,request_key,action,credits,budget_reserved_usd,enforced,customer_request_id,billing_only,execution_stage,expires_at)values(a.id,p_request,p_action,cost,ceiling,case when p_billing_only then q.enforced when p_customer_request is not null then false else s.charging_enabled and a.charging_enabled end,p_customer_request,p_billing_only,p_stage,case when p_billing_only then q.expires_at else now()+interval '15 minutes'end)returning * into r;
+ remaining:=cost;
+ for g in select x.*,x.credits-coalesce((select sum(z.credits)from public.ai_credit_allocations z join public.ai_credit_reservations alloc_r on alloc_r.id=z.reservation_id where z.grant_id=x.id and alloc_r.status in('held','settled')),0)as available from public.ai_credit_grants x where x.account_id=a.id and x.expires_at>now()order by x.expires_at,x.id loop
+  exit when remaining=0;take:=least(remaining,g.available);if take>0 then insert into public.ai_credit_allocations values(r.id,g.id,take);remaining:=remaining-take;end if;
+ end loop;
+ if remaining<>0 then raise exception 'Credit reservation could not be completed'using errcode='P0001';end if;
+ insert into public.ai_credit_events(account_id,reservation_id,kind,credits)values(a.id,r.id,'reserve',-cost);
+ return jsonb_build_object('id',r.id,'duplicate',false,'status','held','credits',cost,'enforced',r.enforced,'budgeted',s.monthly_usd_limit is not null or a.monthly_usd_limit is not null);
+end$$;
+create or replace function public.admin_ai_provider_budget()returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare s public.ai_billing_settings; m timestamptz:=date_trunc('month',now()at time zone 'UTC')at time zone 'UTC';result jsonb;
+begin
+ if not public.is_superadmin()then raise exception 'Super admin access required'using errcode='42501';end if;
+ perform public.ai_expire_credit_holds();perform public.ai_reconcile_provider_budget();
+ select * into s from public.ai_billing_settings where id;
+ select jsonb_build_object('limitUsd',s.monthly_usd_limit,'chargingEnabled',s.charging_enabled,
+ 'spentUsd',coalesce(sum(budget_spent_usd)filter(where status<>'held'and coalesce(finished_at,created_at)>=m),0),
+ 'heldUsd',coalesce(sum(budget_reserved_usd)filter(where status='held'),0),
+ 'estimatedProviderUsd',(select coalesce(sum(cost_usd),0)from public.ai_usage_events where started_at>=m),
+ 'uncertainUsd',coalesce(sum(budget_spent_usd)filter(where status<>'held'and coalesce(finished_at,created_at)>=m and exists(select 1 from public.ai_usage_events u where u.invocation_id=ai_credit_reservations.id and u.cost_usd is null)),0),
+ 'rejectedAttempts',(select count(*)from public.ai_usage_events where started_at>=m and cost_basis='rejected_request'),
+ 'reconciliationCount',(select count(*)from public.ai_budget_reconciliations where created_at>=m),
+ 'resetsAt',m+interval '1 month',
+ 'unpricedCalls',(select count(*)from public.ai_usage_events where started_at>=m and cost_usd is null))into result from public.ai_credit_reservations;
+ return result;
+end$$;
+
+select public.ai_reconcile_provider_budget();
+notify pgrst,'reload schema';
+
+-- Customer credit prices per approved request (Ceriga pricing review, 17 December 2026; checked against
+-- measured usage on 18 December 2026). One credit covers up to $0.025 of provider cost.
+-- Charging stays OFF: quotes remain 0 credits until both the global and the account switch are enabled.
+-- Internal provider steps (real_view, artwork_image, ...) stay unpriced: they never charge on their own.
+update public.ai_credit_policies p set credits=v.credits from(values
+ ('request:real_view',15),          -- one side; measured about $0.10 a side, review ceiling $0.375
+ ('request:artwork_image',6),       -- one 1024 x 1024 image, about $0.13
+ ('request:custom_part',14),        -- analysis, one image edit, tracing; about $0.25-$0.35
+ ('request:assistant',8),           -- Ceriga AI request on GPT-6.2 Astra (about $0.19)
+ ('request:photo_mockup',60),       -- per garment view (front, back): several reads, drawings, regions
+ ('request:photo_regions',10),      -- find garment parts on one view
+ ('request:support_chat',0),        -- free support models
+ ('request:techpack_analysis',0),   -- tech packs lead to production orders: free, still capped daily
+ ('request:techpack_review',0),
+ ('request:techpack_submit',0)
+)as v(action,credits) where p.action=v.action;
+-- Every customer request must now have a price; a missing one would stop that action once charging starts.
+do $$begin if exists(select 1 from public.ai_credit_policies where action like 'request:%' and credits is null)then raise exception 'A customer request has no credit price';end if;end$$;
+notify pgrst,'reload schema';
+
+-- Customer billing screen: one owner-bound read of balance, prices, limits, request history and credits added.
+-- Never exposes provider costs, prompts, internal steps, grant source references or other accounts.
+create or replace function public.ai_billing_overview()returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare a public.ai_credit_accounts;s public.ai_billing_settings;result jsonb;
+ day_start timestamptz:=date_trunc('day',now()at time zone 'UTC')at time zone 'UTC';
+ month_start timestamptz:=date_trunc('month',now()at time zone 'UTC')at time zone 'UTC';
+begin
+ if auth.uid()is null then raise exception 'Sign in to view AI credits'using errcode='42501';end if;
+ perform public.ai_expire_credit_holds();
+ insert into public.ai_credit_accounts(owner_id)values(auth.uid())on conflict do nothing;
+ select * into a from public.ai_credit_accounts where owner_id=auth.uid();select * into s from public.ai_billing_settings where id;
+ select jsonb_build_object(
+  'mode',case when a.charging_enabled and s.charging_enabled then 'enforced'else 'preview'end,
+  'available',public.ai_credit_available(a.id),
+  'reserved',coalesce((select sum(credits)from public.ai_credit_reservations where account_id=a.id and status='held'),0),
+  'usedThisMonth',coalesce((select sum(credits)from public.ai_credit_reservations where account_id=a.id and status='settled'and finished_at>=month_start),0),
+  'refundedThisMonth',coalesce((select sum(e.credits)from public.ai_credit_events e where e.account_id=a.id and e.kind='refund'and e.created_at>=month_start),0),
+  'nextExpiry',(select jsonb_build_object('at',g.expires_at,'credits',g.left_over)from(select x.expires_at,x.credits-coalesce((select sum(z.credits)from public.ai_credit_allocations z join public.ai_credit_reservations r on r.id=z.reservation_id where z.grant_id=x.id and r.status in('held','settled')),0)as left_over from public.ai_credit_grants x where x.account_id=a.id and x.expires_at>now())g where g.left_over>0 order by g.expires_at limit 1),
+  'monthResetsAt',month_start+interval '1 month','dayResetsAt',day_start+interval '1 day',
+  'limits',jsonb_build_object('dailyActions',a.daily_action_limit,'monthlyCredits',a.monthly_credit_limit,
+   'todayActions',(select count(*)from public.ai_credit_reservations where account_id=a.id and(customer_request_id is null or billing_only)and created_at>=day_start),
+   'monthCredits',coalesce((select sum(credits)from public.ai_credit_reservations where account_id=a.id and(status='held'or(status='settled'and finished_at>=month_start))),0)),
+  'prices',coalesce((select jsonb_agg(jsonb_build_object('kind',substr(action,9),'credits',credits,'dailyLimit',daily_limit,'usedToday',(select count(*)from public.ai_customer_requests q join public.ai_credit_reservations r on r.id=q.reservation_id where q.account_id=a.id and q.kind=substr(p.action,9)and r.created_at>=day_start))order by credits desc nulls last)from public.ai_credit_policies p where action like 'request:%'),'[]'::jsonb),
+  'requests',coalesce((select jsonb_agg(x order by x->>'createdAt' desc)from(select jsonb_build_object('id',q.id,'kind',q.kind,'views',q.views,'createdAt',q.created_at,'finishedAt',q.finished_at,
+    'status',case when r.status='refunded'then 'refunded'when q.state in('quoted','accepted','active')and q.expires_at<=now()then 'expired'else q.state end,
+    'credits',case when r.status='settled'then r.credits when r.status='refunded'then r.credits else 0 end,
+    'charged',r.status='settled','enforced',q.enforced)x
+   from public.ai_customer_requests q left join public.ai_credit_reservations r on r.id=q.reservation_id
+   where q.account_id=a.id and q.state<>'quoted'and not(q.state='cancelled'and q.reservation_id is null)order by q.created_at desc limit 60)t),'[]'::jsonb),
+  'grants',coalesce((select jsonb_agg(jsonb_build_object('kind',case when g.source like 'subscription:%'then 'plan'when g.source like 'topup:%'then 'topup'when g.source like 'welcome:%'then 'welcome'else 'added'end,
+    'credits',g.credits,'createdAt',g.created_at,'expiresAt',g.expires_at)order by g.created_at desc)from public.ai_credit_grants g where g.account_id=a.id),'[]'::jsonb)
+ )into result;
+ return result;
+end$$;
+revoke all on function public.ai_billing_overview()from public,anon;
+grant execute on function public.ai_billing_overview()to authenticated;
+notify pgrst,'reload schema';
+
+-- Stripe billing (test mode first): plans and credit top-ups add AI credits. Prices, credits and validity live here,
+-- server-side; the browser only names a product code. Stripe events are verified in the stripe-webhook function and
+-- applied through service-only functions. Credit grants are idempotent by Stripe reference, so a replayed or
+-- duplicated event never adds credits twice. Charging AI actions stays a separate switch (ai_billing_settings).
+create table if not exists public.billing_products(
+ code text primary key check(code ~ '^[a-z0-9_]{2,40}$'),
+ kind text not null check(kind in('plan','topup')),
+ name text not null check(length(name)between 1 and 80),
+ amount_cents integer not null check(amount_cents between 50 and 10000000),
+ currency text not null default 'eur'check(currency in('eur','gbp','usd')),
+ credits integer not null check(credits between 1 and 1000000),
+ carry_months integer not null default 0 check(carry_months between 0 and 12),
+ valid_months integer not null default 12 check(valid_months between 1 and 24),
+ sort integer not null default 0,active boolean not null default true
+);
+insert into public.billing_products(code,kind,name,amount_cents,credits,carry_months,valid_months,sort)values
+ ('creator','plan','Creator',2200,350,0,1,1),
+ ('studio','plan','Studio',5900,1000,1,1,2),
+ ('brand','plan','Brand',14900,2500,1,1,3),
+ ('topup_100','topup','100 credits',700,100,0,12,11),
+ ('topup_500','topup','500 credits',2900,500,0,12,12),
+ ('topup_1500','topup','1,500 credits',7500,1500,0,12,13)
+on conflict(code)do nothing;
+
+create table if not exists public.billing_customers(
+ owner_id uuid primary key references auth.users(id)on delete cascade,
+ stripe_customer_id text not null unique check(stripe_customer_id ~ '^cus_[A-Za-z0-9]+$'),
+ livemode boolean not null default false,created_at timestamptz not null default now()
+);
+create table if not exists public.billing_subscriptions(
+ stripe_subscription_id text primary key check(stripe_subscription_id ~ '^sub_[A-Za-z0-9]+$'),
+ owner_id uuid not null references auth.users(id)on delete cascade,
+ product_code text not null references public.billing_products(code),
+ status text not null,current_period_end timestamptz,cancel_at_period_end boolean not null default false,
+ livemode boolean not null default false,updated_at timestamptz not null default now(),event_created timestamptz
+);
+create index if not exists billing_subscriptions_owner on public.billing_subscriptions(owner_id);
+create table if not exists public.stripe_events(
+ id text primary key check(id ~ '^evt_[A-Za-z0-9]+$'),type text not null,livemode boolean not null,
+ received_at timestamptz not null default now(),processed_at timestamptz,outcome text
+);
+do $$declare t text;begin foreach t in array array['billing_products','billing_customers','billing_subscriptions','stripe_events']loop
+ execute format('alter table public.%I enable row level security',t);execute format('revoke all on public.%I from public,anon,authenticated',t);execute format('grant all on public.%I to service_role',t);
+end loop;end$$;
+
+-- Service only: record a verified event once. Returns false for a duplicate that was already processed.
+create or replace function public.billing_begin_event(p_id text,p_type text,p_livemode boolean)returns boolean language plpgsql security definer set search_path=pg_catalog,public as $$
+declare e public.stripe_events;
+begin
+ insert into public.stripe_events(id,type,livemode)values(p_id,p_type,p_livemode)on conflict(id)do nothing;
+ select * into e from public.stripe_events where id=p_id for update;
+ return e.processed_at is null;
+end$$;
+create or replace function public.billing_finish_event(p_id text,p_outcome text)returns void language sql security definer set search_path=pg_catalog,public as $$
+ update public.stripe_events set processed_at=now(),outcome=left(p_outcome,200)where id=p_id
+$$;
+create or replace function public.billing_set_customer(p_user uuid,p_customer text,p_livemode boolean)returns text language plpgsql security definer set search_path=pg_catalog,public as $$
+declare c text;
+begin
+ insert into public.billing_customers(owner_id,stripe_customer_id,livemode)values(p_user,p_customer,p_livemode)on conflict(owner_id)do nothing;
+ select stripe_customer_id into c from public.billing_customers where owner_id=p_user;return c;
+end$$;
+-- Adds a product's credits once per Stripe reference. Plan credits last until the paid period ends (plus any carry-over);
+-- top-ups last valid_months from purchase.
+create or replace function public.billing_grant_credits(p_user uuid,p_product text,p_source text,p_period_end timestamptz)returns uuid language plpgsql security definer set search_path=pg_catalog,public as $$
+declare p public.billing_products;a uuid;g public.ai_credit_grants;expires timestamptz;
+begin
+ select * into p from public.billing_products where code=p_product;if not found then raise exception 'Unknown billing product'using errcode='22023';end if;
+ if p_source is null or p_source !~ '^(topup|subscription):[A-Za-z0-9_:]{3,190}$'then raise exception 'Invalid billing reference'using errcode='22023';end if;
+ if not exists(select 1 from auth.users where id=p_user)then raise exception 'Unknown customer'using errcode='22023';end if;
+ expires:=case when p.kind='plan'then coalesce(p_period_end,now()+interval '1 month')+make_interval(months=>p.carry_months)else now()+make_interval(months=>p.valid_months)end;
+ perform 1 from public.ai_billing_settings where id for update;
+ insert into public.ai_credit_accounts(owner_id)values(p_user)on conflict do nothing;
+ select id into a from public.ai_credit_accounts where owner_id=p_user for update;
+ select * into g from public.ai_credit_grants where account_id=a and source=p_source;
+ if found then return g.id;end if;
+ insert into public.ai_credit_grants(account_id,source,credits,expires_at)values(a,p_source,p.credits,expires)returning * into g;
+ insert into public.ai_credit_events(account_id,grant_id,kind,credits)values(a,g.id,'grant',p.credits);
+ return g.id;
+end$$;
+-- Ignores out-of-order events: an older event never overwrites a newer subscription state.
+create or replace function public.billing_upsert_subscription(p_user uuid,p_subscription text,p_product text,p_status text,p_period_end timestamptz,p_cancel boolean,p_livemode boolean,p_event_created timestamptz)returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+ if not exists(select 1 from public.billing_products where code=p_product and kind='plan')then raise exception 'Unknown plan'using errcode='22023';end if;
+ insert into public.billing_subscriptions(stripe_subscription_id,owner_id,product_code,status,current_period_end,cancel_at_period_end,livemode,event_created)
+ values(p_subscription,p_user,p_product,p_status,p_period_end,coalesce(p_cancel,false),p_livemode,p_event_created)
+ on conflict(stripe_subscription_id)do update set product_code=excluded.product_code,status=excluded.status,current_period_end=coalesce(excluded.current_period_end,billing_subscriptions.current_period_end),
+  cancel_at_period_end=excluded.cancel_at_period_end,updated_at=now(),event_created=excluded.event_created
+ where billing_subscriptions.owner_id=excluded.owner_id and(billing_subscriptions.event_created is null or excluded.event_created is null or excluded.event_created>=billing_subscriptions.event_created);
+end$$;
+revoke all on function public.billing_begin_event(text,text,boolean),public.billing_finish_event(text,text),public.billing_set_customer(uuid,text,boolean),public.billing_grant_credits(uuid,text,text,timestamptz),public.billing_upsert_subscription(uuid,text,text,text,timestamptz,boolean,boolean,timestamptz)from public,anon,authenticated;
+grant execute on function public.billing_begin_event(text,text,boolean),public.billing_finish_event(text,text),public.billing_set_customer(uuid,text,boolean),public.billing_grant_credits(uuid,text,text,timestamptz),public.billing_upsert_subscription(uuid,text,text,text,timestamptz,boolean,boolean,timestamptz)to service_role;
+
+-- Customer read: the catalogue, and the signed-in customer's own plan. No Stripe ids are returned.
+create or replace function public.billing_plan_overview()returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+begin
+ if auth.uid()is null then raise exception 'Sign in to view billing'using errcode='42501';end if;
+ return jsonb_build_object(
+  'products',coalesce((select jsonb_agg(jsonb_build_object('code',code,'kind',kind,'name',name,'amountCents',amount_cents,'currency',currency,'credits',credits,'carryMonths',carry_months,'validMonths',valid_months)order by sort)from public.billing_products where active),'[]'::jsonb),
+  'subscription',(select jsonb_build_object('product',s.product_code,'status',s.status,'periodEnd',s.current_period_end,'cancelAtPeriodEnd',s.cancel_at_period_end)from public.billing_subscriptions s where s.owner_id=auth.uid()and s.status in('active','trialing','past_due','incomplete')order by s.updated_at desc limit 1),
+  'hasCustomer',exists(select 1 from public.billing_customers where owner_id=auth.uid()));
+end$$;
+revoke all on function public.billing_plan_overview()from public,anon;
+grant execute on function public.billing_plan_overview()to authenticated;
+notify pgrst,'reload schema';
+
+-- ── migrations/20261223090000_project_groups.sql ──
+-- Project groups: folders on the Projects page. A project sits in one group at most (project_id is the key).
+-- Separate from drops (collections): a drop is a release with prices and can share projects with other drops.
+-- Deleting a group keeps its projects; deleting a project takes it out of its group.
+-- Membership has its own table so moving a project never changes when it was last edited.
+
+create table if not exists public.project_groups (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name text not null check (char_length(btrim(name)) between 1 and 80),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists project_groups_owner_idx on public.project_groups(owner_id, updated_at desc);
+
+create table if not exists public.project_group_items (
+  project_id uuid primary key references public.projects(id) on delete cascade,
+  group_id uuid not null references public.project_groups(id) on delete cascade,
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  added_at timestamptz not null default now()
+);
+create index if not exists project_group_items_group_idx on public.project_group_items(group_id);
+create index if not exists project_group_items_owner_idx on public.project_group_items(owner_id);
+
+alter table public.project_groups enable row level security;
+alter table public.project_group_items enable row level security;
+revoke all on public.project_groups, public.project_group_items from public, anon;
+grant select, insert, update, delete on public.project_groups, public.project_group_items to authenticated;
+
+drop policy if exists "project_groups owner" on public.project_groups;
+create policy "project_groups owner" on public.project_groups for all to authenticated
+  using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+
+-- Both the group and the project must belong to the person making the change.
+drop policy if exists "project_group_items owner" on public.project_group_items;
+create policy "project_group_items owner" on public.project_group_items for all to authenticated
+  using (owner_id = (select auth.uid()))
+  with check (
+    owner_id = (select auth.uid())
+    and exists (select 1 from public.project_groups g where g.id = group_id and g.owner_id = (select auth.uid()))
+    and exists (select 1 from public.projects p where p.id = project_id and p.user_id = (select auth.uid()))
+  );
+
+select public.apply_superadmin_access();
+revoke all on function public.apply_superadmin_access() from public, anon, authenticated;
+notify pgrst, 'reload schema';
+
 -- supabase/migrations/202612200001_factory_ratings.sql
 begin;
 -- Fields already read and written by the administrator's factory editor.

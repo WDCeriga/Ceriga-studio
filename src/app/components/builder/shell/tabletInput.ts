@@ -58,8 +58,9 @@ function onTouch(event: TouchEvent) {
 }
 
 function onSelectStart(event: Event) {
-  if (editable(event.target)) return;
+  // Selecting starts on the words themselves, a text node, so look at the element around them.
   const target = event.target instanceof Element ? event.target : (event.target as Node | null)?.parentElement;
+  if (editable(target ?? null)) return;
   if (target?.closest('.ceriga-builder-shell, [data-radix-popper-content-wrapper], [role="dialog"]')) event.preventDefault();
 }
 

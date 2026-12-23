@@ -7,7 +7,8 @@ import { Pipette, Plus, Trash2, ArrowLeftRight } from 'lucide-react';
 import { parsePaint, paintCss, serializePaint, solidPaint, type GradientPaint } from '../../lib/studioPaint';
 import { sampleCanvasColor } from '../../lib/canvasEyedropper';
 import { toast } from 'sonner';
-import { BrandColourRow } from '../brand/ColourPicker';
+import { BrandColourRow, RecentColourRow } from '../brand/ColourPicker';
+import { noteColour } from '../../lib/recentColours';
 import { friendlyError } from '../../lib/friendlyError';
 
 function clamp255(n: number) {
@@ -18,7 +19,7 @@ export function PaintInput({ value, onChange, className, onPointerDown, allowGra
   value: string; onChange: (event: { target: { value: string } }) => void; className?: string; onPointerDown?: PointerEventHandler<HTMLButtonElement>; allowGradients?: boolean;colourLibrary?:boolean;onReference?:(reference:string,hex?:string)=>void;ariaLabel?:string;
 }) {
   return <AdvancedColorPopover colourLibrary={colourLibrary} onReference={onReference} value={value} allowGradients={allowGradients} onChange={color => onChange({ target: { value: color } })}>
-    <button type="button" aria-label={ariaLabel} title="Colour" className={`studio-paint-trigger ${className??''}`} onPointerDown={onPointerDown} style={{ background: allowGradients ? paintCss(value) : solidPaint(value) }} />
+    <button type="button" aria-label={ariaLabel} className={`studio-paint-trigger ${className??''}`} onPointerDown={onPointerDown} style={{ background: allowGradients ? paintCss(value) : solidPaint(value) }} />
   </AdvancedColorPopover>;
 }
 
@@ -118,6 +119,7 @@ export function AdvancedColorPopover({
   const picker = useRef<AbortController | null>(null);
   useEffect(() => () => picker.current?.abort(), []);
   const commitColor = (color: string) => {
+    noteColour(color, 'close');
     onChange(paint ? serializePaint({ ...paint, stops: paint.stops.map((stop, index) => index === activeIndex ? { ...stop, color } : stop) }) : color);
   };
   const commitHex=()=>{const raw=hexDraft.trim().replace(/^#/,'');if(/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(raw)){const next='#'+(raw.length===3?[...raw].map(c=>c+c).join(''):raw).toUpperCase();commitColor(next);setHexDraft(next)}else setHexDraft(hex)};
@@ -130,6 +132,7 @@ export function AdvancedColorPopover({
     try {
       const color = await result;
       commitColor(color);
+      noteColour(color);
       window.dispatchEvent(new CustomEvent('studio-color-sampled', { detail: color }));
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) toast.error(friendlyError(error, 'The colour couldn’t be picked here. Try clicking on the artwork itself.'));
@@ -223,6 +226,7 @@ export function AdvancedColorPopover({
           <div className="studio-gradient-values">{paint.kind!=='radial'&&<label><span>Angle</span><div><input aria-label="Gradient angle" type="number" min={0} max={360} value={paint.angle} onChange={event=>patchPaint({angle:Math.max(0,Math.min(360,Number(event.target.value)||0))})}/><small>°</small></div></label>}{paint.kind!=='linear'&&(['x','y'] as const).map(axis=><label key={axis}><span>Centre {axis.toUpperCase()}</span><div><input aria-label={`Gradient centre ${axis}`} type="number" min={0} max={100} value={Math.round(paint[axis]*100)} onChange={event=>patchPaint({[axis]:Math.max(0,Math.min(100,Number(event.target.value)||0))/100})}/><small>%</small></div></label>)}</div>
 
         </div>}
+        <RecentColourRow value={hex} onPick={commitColor} />
         <BrandColourRow compact value={hex} onPick={commitColor} />
         <div className="studio-artwork-swatches" role="group" aria-label="Artwork colours">{STUDIO_MAIN_COLORS.map(color=><button key={color} type="button" aria-label={`Choose ${color}`} aria-pressed={hex.toLowerCase()===color.toLowerCase()} style={{background:color}} onClick={()=>commitColor(color)}/>)}</div>
         <div className="relative touch-none">

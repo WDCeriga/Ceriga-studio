@@ -12,6 +12,7 @@ import base64
 import io
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -322,6 +323,8 @@ def main() -> None:
     parser.add_argument("--input-type", choices=("auto", "photo", "trace-only", "estimated-back"), default="auto")
     parser.add_argument("--detect-input", action="store_true", help="Return local input detection JSON without processing")
     parser.add_argument("--view", choices=("front", "back"), default="front")
+    parser.add_argument("--garment-type", default="", help="What the garment is, read from its front; used to draw its back")
+    parser.add_argument("--notes", default="", help="The customer's words for a back drawn from its front")
     parser.add_argument("--local-only", action="store_true", help="Use the legacy experimental local photo importer")
     args = parser.parse_args()
     source_bytes = Path(args.photo).read_bytes()
@@ -332,14 +335,14 @@ def main() -> None:
         with Image.open(io.BytesIO(source_bytes)) as photo:
             result = build(photo)
     else:
-        result = process_upload(source_bytes, input_type=args.input_type, view=args.view)
+        result = process_upload(source_bytes, input_type=args.input_type, view=args.view, garment_type=args.garment_type, notes=args.notes)
     print(json.dumps(result), flush=True)
 
 
-def process_upload(source_bytes: bytes, *, input_type: str = "auto", view: str = "front") -> dict:
+def process_upload(source_bytes: bytes, *, input_type: str = "auto", view: str = "front", garment_type: str = "", notes: str = "") -> dict:
     """Route before creating a provider; trace-only artwork is never reconstructed."""
     if input_type == "estimated-back":
-        return estimate_back(source_bytes)
+        return estimate_back(source_bytes, garment_type, notes)
     if input_type not in {"auto", "photo", "trace-only"}:
         raise GarmentError("inputType must be auto, photo or trace-only.")
     if view not in {"front", "back"}:
@@ -406,7 +409,7 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
         describing = pool.submit(provider.describeGarment, photo, view=view)
         drawing_job = pool.submit(provider.raster.generateWholeGarmentRaster, photo, brief, lambda label: None)
         analysis = describing.result()
-        if analysis.get("view") in {"front", "back"} and analysis["view"] != view and float(analysis.get("confidence", 0)) >= .7:
+        if not analysis.get("turned") and analysis.get("view") in {"front", "back"} and analysis["view"] != view and float(analysis.get("confidence", 0)) >= .7:
             raise GarmentError(f"The selected {view} upload appears to show the {analysis['view']}. Select the matching view or upload the correct reference.")
         analysis = {**analysis, "view": view}
         drawing = drawing_job.result()
@@ -416,7 +419,7 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
             cleaning_job = pool.submit(prepare, drawing)
             quality = provider.reviewWholeGarmentRaster(photo, drawing, analysis)
             # A correction costs another drawing: only a real fault is worth it. Smaller notes go to the user's review.
-            if quality["passed"] or not quality.get("blocked", True):
+            if quality["passed"] or not (quality.get("blocked", True) or quality.get("redraw")):
                 break
             if attempt == 0:
                 progress("correction", "Correcting the drawing (about 45 seconds)")
@@ -428,7 +431,7 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
     buffer = io.BytesIO()
     drawing.save(buffer, format="PNG")
     drawing_bytes = buffer.getvalue()
-    progress("key", "Building the SVG")
+    progress("key", "Tracing the finished lines")
     result = trace_only(drawing_bytes, view=view)
     source_buffer = io.BytesIO()
     photo.thumbnail((1024, 1024))
@@ -458,35 +461,45 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
     return result
 
 
-def estimate_back(front_bytes: bytes) -> dict:
+def has_front_peak(garment_type: str) -> bool:
+    """A cap or peaked hat: its peak is at the front, so it is not seen from behind."""
+    return bool(re.search(r"\b(cap|peaked|visor)\b", garment_type.lower()))
+
+
+def estimate_back(front_bytes: bytes, garment_type: str = "", notes: str = "") -> dict:
     """The back of an imported garment, drawn from its own front flat. Always labelled as an estimate."""
     from asset_providers import AstraProvider
-    from clean_flat import align_to_front, prepare
+    from clean_flat import align_to_front, prepare, without_ribs
     from garment_trace_only import trace_only
 
     with Image.open(io.BytesIO(front_bytes)) as opened:
         if opened.width * opened.height > 24_000_000:
             raise GarmentError("The front drawing is too large.")
-        front = opened.convert("RGB")
+        # Seen from behind, left and right swap. The image model copies the layout it is shown, so the front is turned first.
+        front = ImageOps.mirror(opened.convert("RGB"))
     provider = AstraProvider(dict(os.environ))
-    analysis = {"garmentType": "unknown", "construction": "See the front drawing.", "subtype": "unknown", "fit": "unknown"}
+    analysis = {"garmentType": garment_type[:40] or "unknown", "construction": "See the front drawing.", "subtype": "unknown", "fit": "unknown", "backNotes": notes.strip()[:600]}
     progress("redraw", "Drawing the back from the front (about 35 seconds)")
-    reference = front.copy()
+    # Ribs are the Builder's rib fabric, matched from the front panel; only seams are drawn on the back.
+    reference, ribs = without_ribs(front)
+    reference = reference.copy()
     reference.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
     for attempt in range(2):
         drawing, cleaning = prepare(provider.raster.generateBackRaster(reference, analysis, lambda label: progress("redraw", label)))
+        if ribs:
+            drawing, _ = without_ribs(drawing)
         progress("clean", "Matching the back to the front outline")
-        aligned, overlap = align_to_front(drawing, front)
+        aligned, overlap = align_to_front(drawing, front, from_top=has_front_peak(garment_type))
         if overlap >= .86:
             break
     else:
         raise GarmentError(f"The drawn back did not match the front outline closely enough ({overlap:.0%}). Retry, or add a back photo.")
     buffer = io.BytesIO()
     aligned.save(buffer, format="PNG")
-    progress("key", "Building the SVG")
+    progress("key", "Tracing the finished lines")
     result = trace_only(buffer.getvalue(), view="back")
     result["processingMode"] = "photo"
-    result["process"].update(externalServicesUsed=True, inputStage="openai-estimated-back")
+    result["process"].update(externalServicesUsed=True, inputStage="openai-estimated-back", frontMirrored=True)
     result["sourceManifest"].update(lineCleaning=cleaning, outlineMatch=round(overlap, 4))
     result["reviewNotes"] = ["Estimated back drawn from the front flat. Hidden rear details are unknown; edit it or replace it with a back photo."]
     result["manifest"]["uncertainties"] = list(result["reviewNotes"])

@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 OUTLINE, CONSTRUCTION, STITCH = 4.8, 3.6, 2.4
 # The Builder's own stitch (TECH_STITCH_DASH / TECH_STITCH_GAP): uploads never copy a photo's dash length.
@@ -175,21 +176,25 @@ def closed_path(mask, scale=1.0, offset=(0, 0), tolerance=.8, sigma=4.0):
 
 def thin(mask):
     """Zhang–Suen thinning, retaining topology and endpoints of the observed ink."""
-    a = np.pad(mask.astype(bool), 1)
+    padded = np.pad(mask.astype(bool), 1)
+    a, width = padded.ravel(), padded.shape[1]
+    around = (-width, -width+1, 1, width+1, width, width-1, -1, -width-1)
+    # Only ink can be removed, so only ink pixels are looked at: a line drawing is nearly all paper.
+    ink = np.flatnonzero(a)
     for _ in range(128):
         changed = False
         for phase in (0, 1):
-            c = a[1:-1, 1:-1]
-            p = [a[:-2,1:-1],a[:-2,2:],a[1:-1,2:],a[2:,2:],a[2:,1:-1],a[2:,:-2],a[1:-1,:-2],a[:-2,:-2]]
+            p = [a[ink+step] for step in around]
             count = np.sum(p, axis=0)
             transitions = sum((~p[i] & p[(i+1)%8]).astype(np.uint8) for i in range(8))
             triplets = (p[0]&p[2]&p[4],p[2]&p[4]&p[6]) if phase == 0 else (p[0]&p[2]&p[6],p[0]&p[4]&p[6])
-            remove = c & (count>=2) & (count<=6) & (transitions==1) & ~triplets[0] & ~triplets[1]
+            remove = (count>=2) & (count<=6) & (transitions==1) & ~triplets[0] & ~triplets[1]
             if remove.any():
-                c[remove] = False
+                a[ink[remove]] = False
+                ink = ink[~remove]
                 changed = True
         if not changed:
-            return a[1:-1,1:-1]
+            return a.reshape(padded.shape)[1:-1,1:-1]
     raise ValueError("Construction ink is too thick to recover clean stroke paths")
 
 
@@ -290,15 +295,18 @@ def stitch_rows(chains, limit):
     centres = np.array([info[i][0] for i in short])
     axes = np.array([info[i][1] for i in short])
     lengths = np.array([info[i][2] for i in short])
-    def nearest(i, sense):
+    tree = cKDTree(centres)
+    around = tree.query_ball_point(centres, (lengths+lengths.max())/2 + typical*2.2 + 4)
+    def nearest(i, sense, close):
         centre, axis, length = info[i]
-        steps = centres-centre
+        steps = centres[close]-centre
         distances = np.linalg.norm(steps, axis=1)
         ways = steps/np.maximum(distances, 1e-9)[:, None]
-        fits = ((distances >= 1) & (distances <= (length+lengths)/2 + typical*2.2 + 3) & (sense*(ways@axis) > .95)
-                & (np.abs((ways*axes).sum(axis=1)) > .9) & (keys != i))
-        return int(keys[np.where(fits, distances, np.inf).argmin()]) if fits.any() else None
-    links = {i: {j for j in (nearest(i, 1), nearest(i, -1)) if j is not None} for i in short}
+        fits = ((distances >= 1) & (distances <= (length+lengths[close])/2 + typical*2.2 + 3) & (sense*(ways@axis) > .95)
+                & (np.abs((ways*axes[close]).sum(axis=1)) > .9) & (keys[close] != i))
+        return int(keys[close][np.where(fits, distances, np.inf).argmin()]) if fits.any() else None
+    around = {i: np.sort(np.asarray(close, dtype=int)) for i, close in zip(short, around)}
+    links = {i: {j for j in (nearest(i, 1, around[i]), nearest(i, -1, around[i])) if j is not None} for i in short}
     mutual = {i: {j for j in links[i] if i in links[j]} for i in short}
     rows, used = [], set()
     for start in sorted(short, key=lambda i: len(mutual[i])):
@@ -320,20 +328,38 @@ def stitch_rows(chains, limit):
         points = np.array([info[i][0] for i in ordered[-4:]])
         return points[-1], (unit(points[-1]-points[0]) if len(points) > 1 else info[ordered[-1]][1]), len(points) > 1
     rows.sort(key=len, reverse=True)
+    # A chunky rib knit has thousands of dashes. A row's ends are worked out once, only rows ending close by are
+    # compared, and a row that found nothing is compared again only with rows joined since then.
+    ends = lambda row: {head: heading(row, head) for head in (False, True)}
+    known_ends = {id(row): ends(row) for row in rows}
+    joined, nothing = [], {}
+    alive = list(rows)  # rows are told apart by id, so none may be freed while this runs
     index = 0
     while index < len(rows):
         row = rows[index]
         if len(row) < 2:
             index += 1
             continue
+        since = nothing.get(id(row))
+        if since is not None and since == len(joined):
+            index += 1
+            continue
+        if since is None:
+            places = range(len(rows))
+        else:
+            fresh = {id(r) for r in joined[since:]}
+            places = [k for k, r in enumerate(rows) if id(r) in fresh]
         best = None
+        tips = np.array([[known_ends[id(rows[k])][True][0], known_ends[id(rows[k])][False][0]] for k in places]).reshape(-1, 2, 2)
         for head in (False, True):
-            at, way, _ = heading(row, head)
-            for k, other in enumerate(rows):
+            at, way, _ = known_ends[id(row)][head]
+            within = np.linalg.norm(tips-at, axis=2).min(axis=1) <= typical*4+9 if len(tips) else ()
+            for k in (places[n] for n in np.flatnonzero(within)):
                 if k == index:
                     continue
+                other = rows[k]
                 for other_head in ((True, False) if len(other) > 1 else (True,)):
-                    end, back, known = heading(other, other_head)
+                    end, back, known = known_ends[id(other)][other_head]
                     step = end-at
                     distance = float(np.linalg.norm(step))
                     if distance < 1 or distance > typical*4+8:
@@ -343,6 +369,7 @@ def stitch_rows(chains, limit):
                     if along > .95 and aligned > .9 and (best is None or distance < best[0]):
                         best = distance, head, k, other_head
         if not best:
+            nothing[id(row)] = len(joined)
             index += 1
             continue
         _, head, k, other_head = best
@@ -350,6 +377,8 @@ def stitch_rows(chains, limit):
         merged = (row[::-1] if head else row) + other
         rows = [r for q, r in enumerate(rows) if q not in (index, k)]
         rows.append(merged)
+        known_ends[id(merged)] = ends(merged)
+        joined.append(merged)
         rows.sort(key=len, reverse=True)
         index = 0
     rows = [row for row in rows if len(row) >= 4]

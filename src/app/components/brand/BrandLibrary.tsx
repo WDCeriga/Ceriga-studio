@@ -1,3 +1,4 @@
+import { recentColours } from '../../lib/recentColours';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Check, Download, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
@@ -280,7 +281,7 @@ export function SavedColoursSection({ onAddToKit, kitHexes }: { onAddToKit: (hex
   const [version, bump] = useRefresh();
   const inks = useMemo(() => readList<{ hex: string; reference?: string }>(KEYS.inks()).filter(i => HEX.test(i?.hex ?? '')), [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const pattern = useMemo(() => readList<string>(KEYS.patternColours).filter(h => HEX.test(h)), [version]);
-  const recent = useMemo(() => readList<string>(KEYS.recentColours).filter(h => typeof h === 'string' && HEX.test(h)), [version]);
+  const recent = useMemo(() => [...new Set(recentColours().map(colour => colour.hex))].slice(0, 24), [version]);
   const inKit = new Set(kitHexes.map(h => h.toUpperCase()));
   if (!inks.length && !pattern.length && !recent.length) return null;
 

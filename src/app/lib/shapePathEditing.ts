@@ -1,7 +1,7 @@
 import type { ShapePath, ShapePathNode } from './shapeGeometry';
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
 import { quadMap } from './designGeometry';
-import { interpolateWarpGrid, warpGrid } from './warpGeometry';
+import { interpolateWarpGrid, warpAspect, warpGrid } from './warpGeometry';
 
 type Point = { x: number; y: number };
 const mix = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
@@ -62,7 +62,7 @@ export function smoothShapePoints(path: ShapePath, indices: number[], smooth: bo
 }
 export function shapePointMapping(element: DesignElement) {
   const settings = element.warp;
-  const grid = settings ? warpGrid(settings) : null;
+  const grid = settings ? warpGrid(settings, warpAspect(element.width, element.height)) : null;
   const gridSize = settings?.mode === 'freeform' ? settings.gridSize : 3;
   const warp = (p: Point) => grid ? interpolateWarpGrid(grid, gridSize, p.x, p.y) : p;
   const flip = (p: Point) => ({ x: element.flipHorizontal ? 1 - p.x : p.x, y: element.flipVertical ? 1 - p.y : p.y });

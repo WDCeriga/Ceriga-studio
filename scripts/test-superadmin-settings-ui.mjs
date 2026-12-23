@@ -68,6 +68,7 @@ const client = `
     admin_coupon_save: a => { const c = a.p_coupon; if (!/^[A-Z0-9_-]{3,24}$/.test(c.code)) refuse('Codes use 3 to 24 letters or numbers'); db.coupons.unshift({ id: 'c' + db.coupons.length, code: c.code, kind: c.kind, amount: c.amount, months: c.months, plan: null, planId: c.planId ?? null, endsOn: c.endsOn ?? null, used: 0 }); return overview(); },
     admin_plan_item_delete: a => { const list = { plan: 'plans', topup: 'topups', coupon: 'coupons' }[a.p_kind]; db[list] = db[list].filter(x => x.id !== a.p_id); return overview(); },
     admin_credit_cost_save: a => { if (!(a.p_credits >= 0 && a.p_credits <= 1000)) refuse('Use 0 to 1000 credits'); db.costs.find(x => x.action === a.p_action).credits = a.p_credits; return overview(); },
+    admin_ai_provider_budget: () => ({ limitUsd: 200, chargingEnabled: false, spentUsd: 12, heldUsd: 0, resetsAt: '2027-01-01T00:00:00Z', unpricedCalls: 0, estimatedProviderUsd: 9.6, uncertainUsd: 0, rejectedAttempts: 0, reconciliationCount: 0 }),
     admin_assignment_mode: a => { if (a?.p_mode) db.mode = a.p_mode; return db.mode; },
     admin_matching_settings: () => ({ settings: {}, revision: 1 }), admin_workflow_health: () => null,
     save_factory_weights: a => { db.weights = a.p_weights; return true; },
@@ -206,6 +207,7 @@ try {
   await page.getByRole('switch', { name: 'Unused monthly credits roll over' }).click(); await saved(page);
   assert.equal(await page.evaluate(() => db.settings.plan_rules.rollover), true);
   await page.getByRole('button', { name: 'Delete 500 credits' }).click(); await saved(page); assert.equal(await page.evaluate(() => db.topups.length), 0);
+  await page.getByRole('heading', { name: 'AI provider budget' }).waitFor(); assert.equal(await page.getByLabel('Monthly budget (USD)').inputValue(), '200', 'the AI provider budget stays reachable under Plans');
   await shot(page, '05-plans');
 
   /* 06 Matching & assignment. */

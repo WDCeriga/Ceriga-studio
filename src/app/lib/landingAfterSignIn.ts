@@ -34,7 +34,8 @@ export async function landingAfterSignIn({ email, redirectTo, manufacturerLogin 
   const role = await fetchMyProfileRole();
   if (role === 'manufacturer') return '/manufacturer';
   if (manufacturerLogin) return null;
-  if (redirectTo) return redirectTo;
+  // Only a page of this site, never another address.
+  if (redirectTo && /^\/(?![\/\\])/.test(redirectTo)) return redirectTo;
   try{return (await accountSetup()).onboarding_completed_at?'/dashboard':'/onboarding';}
   catch(error){console.warn('Account setup could not be checked',error);return '/dashboard';}
 }

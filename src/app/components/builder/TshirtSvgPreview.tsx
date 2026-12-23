@@ -1,6 +1,8 @@
+import { fillStitchHoles } from '../../data/inkStitches';
 import {namespaceGarmentSvg} from '../../lib/tshirtSvgUtils';
 import {withHemEdgeWear,hemWearColour} from '../../data/hemEdgeWear';
 import { memo } from 'react';
+import { drawnZipOpening, isZipAsDrawn } from '../../data/importedZips';
 import { samePreviewProps, useStableHandlers } from './artwork-engine/state/stablePreviewProps';
 import {TANK_PRESET} from '../../data/tankTop';
 import { hoodiePartColour } from '../../data/interiorColour';
@@ -52,7 +54,7 @@ import { GARMENT_PREVIEW_CANVAS_CLASS, GARMENT_PREVIEW_CONTAINER_CLASS } from '.
 import { measuredLayerBounds, garmentPreviewBounds, garmentPreviewLayerBounds } from './garmentPreviewBounds';
 import { anchorHoodTrim, detailPlacement, detailRotation, zipHardwareGeometry, detailAsset, type GarmentDetail, type DetailBounds } from '../../data/garmentDetails';
 import { GarmentDetailsOverlay, type DetailEditorState } from './GarmentDetails';
-import { reanchorOpening, compileOpeningGeometry, constructOpenings, openingLayerClip, openingPolygonPath, panellingFullZipCut, zipTapeMouth, type OpeningSource } from '../../data/garmentOpenings';
+import { reanchorOpening, compileOpeningGeometry, constructOpenings, openingLayerClip, openingPolygonPath, panellingFullZipCut, zipTapeMouth, hoodZipMouth as hoodMouthOf, type OpeningSource } from '../../data/garmentOpenings';
 import { joinHoodFaceToZip } from '../../data/regularHoodie';
 import { OpeningConstruction } from './OpeningConstruction';
 import { GarmentLabelOverlay } from './GarmentLabelOverlay';
@@ -94,6 +96,7 @@ import {
 } from '../../lib/tshirtSvgUtils';
 import { cn } from '../ui/utils';
 import {useTechnicalDrawing,normalizeTechnicalSvg,TechnicalDrawingContext,RegularConstructionContext,TshirtPreviewInkContext} from '../../lib/technicalDrawing';
+import {drawnRibParts,withPresetRibs,withRibWidths} from '../../data/ribWidth';
 import {TechnicalLinework} from '../../features/panelling/TechnicalLinework';
 import type { PanelRegion,BoundaryLoop } from '../../features/panelling/panellingTypes';
 import { livePanellingMarkup } from '../../features/panelling/livePanellingGeometry';
@@ -121,6 +124,7 @@ type ScaleAnchor =
   | 'bottom-left'
   | 'bottom-right';
 
+const FABRIC_ID_TOKEN = "cgfabricidtoken";
 const SCALE_MIN = 0.2;
 const SCALE_MAX = 3;
 
@@ -498,14 +502,17 @@ function InlineSvg({
   // Preserve every original asset path and collar join; normalize paint only.
   const source=raw;
   const fabricScanRevision = getFabricScanAssetRevision();
+  // Fabric layers render with a fixed placeholder id and get this instance's id swapped in afterwards, so the
+  // cached fabric and linework results are reused when the garment remounts (every Builder page switch).
   const markup = useMemo(
     () => inlineTshirtKeepMasks(linework ? renderConstructionSvg(raw, fabricColor ?? fill, fill, id, regions)
-      : renderTexturedFabricSvg(source, fill, fabric, id, interior, edgeSealWidth, textureIntensity)),
+      : renderTexturedFabricSvg(source, fill, fabric, FABRIC_ID_TOKEN, interior, edgeSealWidth, textureIntensity)),
     [raw,source, fill, fabricColor, linework, regions, id, edgeSealWidth, fabric, interior, textureIntensity, fabricScanRevision],
   );
   const paintedMarkup = useMemo(() => {
     let painted = technical && !raw.includes('data-hem-fray')
       ? normalizeTechnicalSvg(markup, 1, linework ? 'outline' : 'construction', linework) : markup;
+    if(!linework)painted=painted.replaceAll(FABRIC_ID_TOKEN,id);
     // Torn knit is dyed fabric, even when its source hem was a construction layer.
     // Reapply its parent fabric colour after linework normalization, never black ink.
     if(painted.includes('data-hem-loose-knit')||painted.includes('data-hem-edge-fibres')){
@@ -799,10 +806,13 @@ function PreviewLayer({
         zIndex,
       }}
       data-layer-id={layerId}
+      ref={layer.closedSvg ? node => { if (node) (node as HTMLDivElement & { closedFabric?: string }).closedFabric = layer.closedSvg; } : undefined}
+      data-closed-fabric={layer.closedSvg ? '' : undefined}
+      data-opening-inside={layer.openingInside ? '' : undefined}
       data-fabric-id={fabric?.id}
       data-asset={layer.displayName}
     >
-      {openingClip && <svg className="absolute h-0 w-0" aria-hidden><defs><clipPath id={openingClipId} clipPathUnits="objectBoundingBox"><path d={openingClip} transform="scale(0.00048828125)" clipRule="evenodd" /></clipPath></defs></svg>}
+      {openingClip && <svg data-opening-live-part="" className="absolute h-0 w-0" aria-hidden><defs><clipPath id={openingClipId} clipPathUnits="objectBoundingBox"><path d={openingClip} transform="scale(0.00048828125)" clipRule="evenodd" /></clipPath></defs></svg>}
       <div className="absolute inset-0" data-opening-cut={openingClip ? layerId : undefined} style={openingClip ? { clipPath: `url(#${openingClipId})` } : undefined}>
       <div className="absolute inset-0"
         style={clipSide ? sleeveSideClipStyle(clipSide) : undefined}
@@ -824,7 +834,7 @@ function PreviewLayer({
           const material=panelPart?resolvePartMaterial(fabricAssignments,panelPart,materialParts):undefined;
           const panelFabric=technicalView?undefined:material?.fabric??fabric;
           return <div key={panel.id} data-semantic-panel-fill={panel.id} data-fabric-id={panelFabric?.id} className="pointer-events-none absolute inset-0" style={{maskImage:`url("data:image/svg+xml,${encodeURIComponent(layer.svgRaw)}")`,WebkitMaskImage:`url("data:image/svg+xml,${encodeURIComponent(layer.svgRaw)}")`,maskSize:'100% 100%',WebkitMaskSize:'100% 100%',maskRepeat:'no-repeat',WebkitMaskRepeat:'no-repeat'}}>
-            <InlineSvg raw={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><path d="${panel.path}" transform="${placementTransform}" fill="#000000" fill-rule="evenodd"/></svg>`}
+            <InlineSvg raw={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><path d="${fillStitchHoles(panel.path)}" transform="${placementTransform}" fill="#000000" fill-rule="evenodd"/></svg>`}
               fill={partColors?.[panel.id]??panel.fillOverride??fill} fabric={panelFabric} interior={material?.interior??interior} textureIntensity={partTextureIntensity(fabricTextureIntensity,panel.id)} fabricColor={bodyColor} />
           </div>;
         })}
@@ -1024,7 +1034,7 @@ function TshirtSvgPreviewView({
   onWashChange,
   garmentType,
   color,
-  selection,
+  selection: chosenSelection,
   neckTrimColor,
   sleeveTrimColor,
   cuffTrimColor,
@@ -1032,7 +1042,7 @@ function TshirtSvgPreviewView({
   stitchingColor,
   partColors,
   tshirtHemStyles,
-  neckFinish,
+  neckFinish: chosenNeckFinish,
   tshirtStitching,
   stitchEditor,
   hemEditor,
@@ -1073,6 +1083,10 @@ function TshirtSvgPreviewView({
 }: TshirtSvgPreviewProps) {
   const previewInstance=useId();
   const inheritedTechnical=useTechnicalDrawing();
+  // Traced ribbed neckbands have their ribs in the ink. With its own rib width the band starts smooth and is ribbed again.
+  const ribWidths = fabricAssignments?.ribWidths;
+  const tankRibbedAgain = chosenSelection?.base === TANK_PRESET && !customAssetState?.importedGarment && Boolean(ribWidths?.neck) && (chosenSelection.tankNeckFinish ?? 'rib') === 'rib';
+  const selection = useMemo(() => tankRibbedAgain ? { ...chosenSelection, tankNeckFinish: 'self' } : chosenSelection, [chosenSelection, tankRibbedAgain]);
   const regularSleeveCleanup=selection?.base!==TANK_PRESET&&regularConstruction&&garmentType==='tshirt'&&fit==='regular'&&(!customAssetState?.shoulderConstruction||customAssetState.shoulderConstruction==='set-in');
   const regularCleanup=regularSleeveCleanup&&detailView==='front';
   // Every T-shirt consumer uses the same SVG pipeline; explicit false is reserved for the comparison proof.
@@ -1143,8 +1157,11 @@ function TshirtSvgPreviewView({
   }, [onSelectedLayerChange]);
 
   const structuralHemKey=JSON.stringify(tshirtHemStyles,(key,value)=>['distressAmount','distressDepth','frayAmount','distressSeed'].includes(key)?undefined:value);
-  const tankTop=selection?.base===TANK_PRESET;
+  const tankTop=chosenSelection?.base===TANK_PRESET;
   const nativeTshirt = garmentType === 'tshirt' && !tankTop && !customAssetState?.importedGarment;
+  const crewneck = garmentType === 'hoodie' && !customAssetState?.importedGarment && selection?.hoodieStyle === 'crewneck';
+  const ribbedAgain = tankRibbedAgain || (nativeTshirt || crewneck) && Boolean(ribWidths?.neck) && (chosenNeckFinish ?? 'ribbed') === 'ribbed';
+  const neckFinish = ribbedAgain && !tankRibbedAgain ? 'clean' : chosenNeckFinish;
   const selectedSvgIds = useMemo(() => nativeTshirt
     ? Object.values(applyGarmentSelectionLinks('tshirt', selection, fit)) : [], [nativeTshirt, selection, fit]);
   const catalogueReady = garmentSvgAssetsReady(selectedSvgIds);
@@ -1162,7 +1179,13 @@ function TshirtSvgPreviewView({
   const usesDraftDimensions=tankTop||selection?.base==='studio-sweatpants:performance';
   const tankMeasurements=usesDraftDimensions?customAssetState?.measurements:undefined;
   const tankGrading=usesDraftDimensions?customAssetState?.measurementGrading:undefined;
-  const structuralCustomAssetState=useMemo(()=>customAssetState?{torsoCrop:customAssetState.torsoCrop,shoulderConstruction:customAssetState.shoulderConstruction,importedGarment:customAssetState.importedGarment,garmentDetails:customAssetState.garmentDetails,customAssets:customAssetState.customAssets,customAssetInstances:customAssetState.customAssetInstances,customSleevesLinked:customAssetState.customSleevesLinked,customAssetAspectLocked:customAssetState.customAssetAspectLocked,removedUploadPanels:customAssetState.removedUploadPanels,measurements:tankMeasurements,measurementGrading:tankGrading}:undefined,[tankMeasurements,tankGrading,customAssetState?.torsoCrop,customAssetState?.shoulderConstruction,customAssetState?.importedGarment,customAssetState?.garmentDetails,customAssetState?.customAssets,customAssetState?.customAssetInstances,customAssetState?.customSleevesLinked,customAssetState?.customAssetAspectLocked,customAssetState?.removedUploadPanels]);
+  // While a zip on an AI-made garment is being dragged, the fabric around it follows.
+  const zipDraft=openingDraft??detailEditor?.draft;
+  const slidingZip=zipDraft?.zipDrawing?zipDraft:null;
+  // Measurements and seam surfaces wait until the zip is let go.
+  const zipSliding=Boolean(slidingZip);
+  const drawnDetails=useMemo(()=>slidingZip?customAssetState?.garmentDetails?.map(detail=>detail.id===slidingZip.id?slidingZip:detail):customAssetState?.garmentDetails,[customAssetState?.garmentDetails,slidingZip]);
+  const structuralCustomAssetState=useMemo(()=>customAssetState?{torsoCrop:customAssetState.torsoCrop,shoulderConstruction:customAssetState.shoulderConstruction,importedGarment:customAssetState.importedGarment,garmentDetails:drawnDetails,customAssets:customAssetState.customAssets,customAssetInstances:customAssetState.customAssetInstances,customSleevesLinked:customAssetState.customSleevesLinked,customAssetAspectLocked:customAssetState.customAssetAspectLocked,removedUploadPanels:customAssetState.removedUploadPanels,measurements:tankMeasurements,measurementGrading:tankGrading}:undefined,[tankMeasurements,tankGrading,customAssetState?.torsoCrop,customAssetState?.shoulderConstruction,customAssetState?.importedGarment,drawnDetails,customAssetState?.customAssets,customAssetState?.customAssetInstances,customAssetState?.customSleevesLinked,customAssetState?.customAssetAspectLocked,customAssetState?.removedUploadPanels]);
   // Native tees are cleaned first and registered uploads are attached to the finished drawing (see resolvedLayers).
   const uploadedThread=tshirtStitching?.global?.color||stitchingColor||'#B0B0B0';
   const attachPartsLast=nativeTshirt&&hasRegisteredParts;
@@ -1233,10 +1256,17 @@ function TshirtSvgPreviewView({
   useLayoutEffect(() => {
     if (nativeTshirt) lastReadyDrawing.current = nativeLayers;
   }, [nativeTshirt, nativeLayers]);
-  useEffect(() => { onRegistrationLayersChange?.(nativeLayers); }, [nativeLayers, onRegistrationLayersChange]);
-  const resolvedLayers=useMemo(()=>attachPartsLast&&structuralCustomAssetState
+  useEffect(() => { if (!zipSliding) onRegistrationLayersChange?.(nativeLayers); }, [nativeLayers, onRegistrationLayersChange, zipSliding]);
+  const drawnLayers=useMemo(()=>attachPartsLast&&structuralCustomAssetState
     ? withHemEdgeWear(attachRegisteredParts(nativeLayers,structuralCustomAssetState,garmentType,fit??'slim',detailView,tshirtHemStyles,uploadedThread),tshirtHemStyles):withHemEdgeWear(nativeLayers,tshirtHemStyles),
     [attachPartsLast,nativeLayers,structuralCustomAssetState,garmentType,fit,detailView,tshirtHemStyles,uploadedThread]);
+  const resolvedLayers=useMemo(()=>{
+    if(customAssetState?.importedGarment||!ribWidths)return drawnLayers;
+    const hems=nativeTshirt?drawnLayers.filter(layer=>/Hem/.test(layer.id)&&resolveHemSettings(tshirtHemStyles,layer.id).finish==='ribbed').map(layer=>layer.id):[];
+    return withRibWidths(withPresetRibs(drawnLayers,ribWidths,ribbedAgain,hems),ribWidths);
+  },[customAssetState?.importedGarment,drawnLayers,ribWidths,nativeTshirt,ribbedAgain,tshirtHemStyles]);
+  // Ribs drawn on the garment replace the rib fabric once they have their own width.
+  const ribsDrawn=useMemo(()=>ribWidths&&!customAssetState?.importedGarment?drawnRibParts(resolvedLayers):undefined,[ribWidths,customAssetState?.importedGarment,resolvedLayers]);
   useEffect(() => {
     if (tshirtSleeveAssetsReady(sleevePackFit, sleevePackVariant)) return;
     let active = true;
@@ -1249,7 +1279,8 @@ function TshirtSvgPreviewView({
   }, [sleevePackFit, sleevePackVariant]);
   useEffect(() => {
     let active = true;
-    if (tankTop) return;
+    // An uploaded garment brings its own neck and never gets the oversized T-shirt drawing awaited below.
+    if (tankTop || customAssetState?.importedGarment) return;
     void (async () => {
       if (garmentType === 'hoodie' && selection?.hoodieStyle === 'crewneck') {
         const { label } = hoodieNeckline(selection.hoodieNeckline);
@@ -1289,7 +1320,7 @@ function TshirtSvgPreviewView({
       setCollarContourError(true);
     });
     return () => { active = false; };
-  }, [tankTop, sourceResolvedLayers, garmentType, detailView, neckFinish, fit, selection?.hoodieStyle, selection?.hoodieNeckline]);
+  }, [tankTop, Boolean(customAssetState?.importedGarment), sourceResolvedLayers, garmentType, detailView, neckFinish, fit, selection?.hoodieStyle, selection?.hoodieNeckline]);
   const layers = useMemo(
     () => constructionPanels?.length || panellingEditor?.enabled
       ? applyGarmentPanels(resolvedLayers, constructionPanels ?? [], detailView)
@@ -1301,6 +1332,7 @@ function TshirtSvgPreviewView({
   const constructionRegions = imported?.manifest[detailView === 'back' ? 'backView' : 'frontView']?.constructionRegions
     ?? (imported?.manifest.view === detailView ? imported.constructionRegions : undefined);
   const semanticRegionIds = new Set(constructionRegions?.regions.map(region => region.id));
+  const replacedZipParts = new Set(layers.some(layer => layer.shownPath) ? constructionRegions?.regions.filter(region => region.view === detailView && !layers.some(layer => layer.id === region.id)).map(region => region.id) : []);
   // Pockets, cords and other sewn-on pieces of an imported garment move and resize like Builder parts.
   const importedMovableIds = useMemo(() => imported && constructionRegions && onLayerTransformChange
     ? (() => { const plan = importedRegionPlan(constructionRegions.regions, imported.removedRegions); return plan.movable.filter(region => !plan.attachedTo.has(region.id)).map(region => region.id); })() : [],
@@ -1650,7 +1682,7 @@ function TshirtSvgPreviewView({
     for (const layout of layerLayouts) {
       const { sourceLayer, bbox } = layout;
       if (!bbox || sourceLayer.kind !== 'solid') continue;
-      const role = layout.id === 'base' || layout.id === 'sleeves' || garmentType==='trousers'&&sourceLayer.fabricRegion?.role==='body' ? 'body' : layout.id === 'neck' || layout.id === 'hood' && detailView === 'front' ? 'neck' : layout.id === 'bodyHem' ? 'hem' : undefined;
+      const role = layout.id === 'base' || layout.id === 'sleeves' || garmentType==='trousers'&&sourceLayer.fabricRegion?.role==='body' ? 'body' : layout.id === 'neck' || layout.id === 'hood' && detailView === 'front' ? 'neck' : layout.id === 'bodyHem' ? 'hem' : detailView === 'front' && ['hoodLining', 'hoodInterior', 'innerBackNeck'].includes(layout.id) ? 'aperture' : undefined;
       if (!role) continue;
       const transform = resolveLayerDisplayTransform(layout.id, layout.transform, bbox);
       const scale = resolveLayerScale(transform);
@@ -1736,12 +1768,16 @@ function TshirtSvgPreviewView({
     const draft = openingDraft ?? detailEditor?.draft;
     const current=draft?.id === detail.id ? draft : detail;
     return detailBounds&&draft?.id!==detail.id?anchorHoodTrim(reanchorOpening(current,detailBounds),detailBounds):current;
-  }).map(detail => stitchingHidden ? { ...detail, stitch: 'none' } : detail), [garmentType, garmentDetails, detailView, openingDraft, detailEditor?.draft,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,openingGeometry,stitchingHidden]);
+  }).map(detail => stitchingHidden && !isZipAsDrawn(detail) ? { ...detail, stitch: 'none' } : detail), [garmentType, garmentDetails, detailView, openingDraft, detailEditor?.draft,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,openingGeometry,stitchingHidden]);
+  const anchorAsked=useRef<GarmentDetail[]|undefined>(undefined);
   useEffect(()=>{
-    if(!detailBounds||!onDetailsChange||openingDraft||detailEditor?.draft)return;
+    if(!detailBounds||!onDetailsChange||detailEditor?.pullsOnly||openingDraft||detailEditor?.draft)return;
     let changed=false;
     const next=garmentDetails.map(detail=>{if((detail.view??'front')!==detailView)return detail;const anchored=anchorHoodTrim(reanchorOpening(detail,detailBounds),detailBounds);if(anchored!==detail)changed=true;return anchored;});
-    if(changed)onDetailsChange(next);
+    // Asked once per change: the answer can arrive a few redraws later, and asking again would only delay it.
+    if(!changed||anchorAsked.current===garmentDetails)return;
+    anchorAsked.current=garmentDetails;
+    onDetailsChange(next);
   },[garmentDetails,detailView,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,openingDraft,detailEditor?.draft,onDetailsChange,openingGeometry]);
   const openingStage = detailEditor?.openingStage ?? 'final';
   const openingCutsVisible = openingStage === 'construction' || openingStage === 'final';
@@ -1753,7 +1789,7 @@ function TshirtSvgPreviewView({
     Math.abs(opening.start.x - (detailBounds!.minX + detailBounds!.maxX) / 2) <= 12 &&
     Math.abs(opening.start.x - opening.end.x) <= 12 && !opening.curve?.length &&
     Math.abs(opening.start.y - (detailBounds!.necklineY ?? opening.start.y)) < opening.width) : undefined;
-  const hoodZipMouth = centerFrontZip && detailBounds?.hoodZipY !== undefined ? zipTapeMouth(centerFrontZip) : undefined;
+  const hoodZipMouth = hoodieFront ? openings?.active.map(detail => hoodMouthOf(detail, detailBounds!)).find(Boolean) : undefined;
   const poloZip = detailBounds?.polo && openings?.active.find(({ opening }) => opening &&
     ['neckline', 'full-front'].includes(opening.attachment) && !opening.curve?.length &&
     Math.abs(opening.start.x - (detailBounds.frontNeckCenterX ?? (detailBounds.minX + detailBounds.maxX) / 2)) <= 16 &&
@@ -1817,7 +1853,7 @@ function TshirtSvgPreviewView({
     (detail.type !== 'drawstring' || !hoodieFront || detailBounds?.hoodOpeningY !== undefined)).map(detail => {
       if (hoodCord && detail.id === hoodCord.id && cordLock) return { ...detail, integratedCordLock: {
         style: cordLock.variant?.replace('toggle-', '') ?? 'round', fill: cordLock.fill,
-        outline: cordLock.outline, hardware: cordLock.hardware, paired: Boolean(centerFrontZip),
+        outline: cordLock.outline, hardware: cordLock.hardware, paired: Boolean(hoodZipMouth),
       } };
       if (!fullFrontZip || !detailBounds || !['hoodie-kangaroo', 'hoodie-hidden-zip', 'hoodie-split'].includes(detail.variant ?? '')) return detail;
       const split: GarmentDetail = { ...detail, variant: 'hoodie-split', x: .5, rotation: 0 };
@@ -1833,6 +1869,19 @@ function TshirtSvgPreviewView({
   const openingInteriorColor = backNeckLayer
     ? resolveLayerFill(backNeckLayer, fabricColor, bodyColor)
     : bodyColor;
+
+  // An open zip shows the inside of the garment: its lining or inside neck, whatever colour that has.
+  const insideLayer = backNeckLayer ?? layers.find(layer => layer.id === 'hoodLining' || layer.id === 'hoodInterior');
+  const insideColor = insideLayer ? partColors?.[insideLayer.id] ?? resolveLayerFill(insideLayer, fabricColor, bodyColor)
+    : (garmentType === 'hoodie' ? partColors?.hoodLining ?? partColors?.hoodInterior : partColors?.innerBackNeck) ?? bodyColor;
+  const openingInsideColor = insideColor.toLowerCase() === bodyColor.toLowerCase() ? hoodiePartColour(bodyColor, 'hood-inside') : insideColor;
+
+  // What an open zip shows, for the artwork on this garment: prints inside appear through it, prints outside stop at the tape.
+  const openingView = useMemo(() => {
+    const zips = openings?.active ?? [];
+    if (!zips.length || !detailBounds) return customAssetState?.importedGarment ? drawnZipOpening(liveDetails) : undefined;
+    return { widest: '', through: openingPolygonPath(openings!.removed), taken: openingPolygonPath(zips.some(detail => detail.zipTeeth === 'concealed') ? openings!.removed : openings!.inkCut) };
+  }, [openings, liveDetails, customAssetState?.importedGarment]);
 
   const trouserPockets = useMemo(() => {
     if (garmentType !== 'trousers' || !onBuiltinDetailsChange || !detailBounds) return [];
@@ -1988,14 +2037,21 @@ function TshirtSvgPreviewView({
       : undefined;
   const previewCamera = partCamera ?? (partFocus ? {x:1024,y:1024,scale:1} : undefined) ?? collarCamera ?? hemCamera ?? detailCamera ?? stitchCamera;
 
-  const panellingGeometry = useMemo(() => {
+  const settledGeometryRef = useRef('');
+  // While a zip slides, only its own live cut moves: tracing every seam again for each step took about half a second.
+  // The traced garment is whole meanwhile (the cut hides what is inside the opening) and gets its opening on release.
+  const zipHeld = zipDraft?.type === 'zip', heldDetailsRef = useRef(garmentDetails);
+  if (!zipHeld) heldDetailsRef.current = garmentDetails;
+  const tracedDetails = heldDetailsRef.current, tracedOpenings = zipHeld ? undefined : openings;
+  const wholeGeometry = useMemo(() => {
+    if (zipHeld && renderPanellingOverlay) return '';
     if (!renderPanellingOverlay&&!technical&&!['regular','boxy'].includes(fit??'')) return '';
-    const fullCut = renderPanellingOverlay && openings && detailBounds ? panellingFullZipCut(openings.active, detailBounds) : '';
-    const cuts = openings?.removed.length
+    const fullCut = renderPanellingOverlay && tracedOpenings && detailBounds ? panellingFullZipCut(tracedOpenings.active, detailBounds) : '';
+    const cuts = tracedOpenings?.removed.length
       ? Object.fromEntries(openingGeometry.panels.map(panel => [panel.id,
-        fullCut && ['base', 'bodyHem'].includes(panel.id) ? fullCut : openingPolygonPath(panel.id === 'neck' ? openings.collarCut : openings.removed)]))
+        fullCut && ['base', 'bodyHem'].includes(panel.id) ? fullCut : openingPolygonPath(panel.id === 'neck' ? tracedOpenings.collarCut : tracedOpenings.removed)]))
       : {};
-    return livePanellingMarkup(layerLayouts.filter(layout => !decorationsForView(garmentDetails, detailView).some(detail => detail.sourceLayerId === layout.id)).map(layout => {
+    return livePanellingMarkup(layerLayouts.filter(layout => !decorationsForView(tracedDetails, detailView).some(detail => detail.sourceLayerId === layout.id)).map(layout => {
       const {bbox} = layout;
       const transform = resolveLayerDisplayTransform(layout.id, layout.transform, bbox);
       const scale = resolveLayerScale(transform);
@@ -2005,7 +2061,11 @@ function TshirtSvgPreviewView({
         .translate((layout.alignOffset?.x ?? 0) - cx, (layout.alignOffset?.y ?? 0) - cy);
       return { id:layout.id, source:layout.sourceLayer, side:layout.side, matrix:matrix.toString() };
     }), cuts);
-  }, [Boolean(renderPanellingOverlay),technical,layerLayouts,resolveLayerDisplayTransform,canvasSize,garmentDetails,detailView,openings,openingGeometry,detailBounds?.frontNeckCenterX]);
+  }, [Boolean(renderPanellingOverlay),technical,layerLayouts,resolveLayerDisplayTransform,canvasSize,tracedDetails,detailView,tracedOpenings,zipHeld,openingGeometry,detailBounds?.frontNeckCenterX]);
+  const panellingGeometry = zipHeld && renderPanellingOverlay ? settledGeometryRef.current : wholeGeometry;
+  const settledLayoutsRef = useRef<typeof layerLayouts | null>(null);
+  if (!zipSliding) { settledGeometryRef.current = panellingGeometry; settledLayoutsRef.current = layerLayouts; }
+  const settledGeometry = settledGeometryRef.current;
 
   const toolHint = useMemo(() => {
     if (!editable || !selectedLayerId || hemEditor || collarGeometry) return null;
@@ -2045,8 +2105,9 @@ function TshirtSvgPreviewView({
           transformOrigin: 'center',
         } : undefined}
       >
-        {!!openings?.removed.length && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-          <path data-opening-interior="" d={openingPolygonPath(openings.removed)} fill={openingInteriorColor} fillRule="evenodd" />
+        {openingView && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" data-opening-live-part="" data-opening-window="" data-widest={openingView.widest || undefined} data-through={openingView.through} data-taken={openingView.taken} data-opening-sliding={openingDraft || detailEditor?.draft?.opening ? '' : undefined} />}
+        {!!openings?.removed.length && <svg data-opening-live-part="" viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+          <path data-opening-interior="" d={openingPolygonPath(openings.removed)} fill={openingInsideColor} fillRule="evenodd" />
         </svg>}
         {layerLayouts.map(layout => {
           const { id, side, transform, alignOffset, bbox } = layout;
@@ -2065,7 +2126,7 @@ function TshirtSvgPreviewView({
           if (sourceLayer.id === 'stitching' && (garmentType === 'tshirt'||garmentType==='trousers'&&selection.base==='studio-sweatpants:performance') ||
               sourceLayer.id === 'bodyStitching' && styledHoodieStitches) {
             return <React.Fragment key="stitching">
-              {stitchOpeningClip && <svg className="absolute h-0 w-0" aria-hidden><defs><clipPath id={`${openingClipPrefix}-stitch`} clipPathUnits="objectBoundingBox"><path d={stitchOpeningClip} transform="scale(0.00048828125)" clipRule="evenodd" /></clipPath></defs></svg>}
+              {stitchOpeningClip && <svg data-opening-live-part="" className="absolute h-0 w-0" aria-hidden><defs><clipPath id={`${openingClipPrefix}-stitch`} clipPathUnits="objectBoundingBox"><path d={stitchOpeningClip} transform="scale(0.00048828125)" clipRule="evenodd" /></clipPath></defs></svg>}
               <div className="pointer-events-none absolute inset-0" style={{ clipPath: stitchOpeningClip ? `url(#${openingClipPrefix}-stitch)` : undefined, zIndex: Math.min(sourceLayer.zIndex,90) }}>
                 <TshirtStitchingLayer previewInk={!technicalView && !customAssetState?.importedGarment} layers={trouserPocketLayers} fit={fit ?? 'slim'} settings={tshirtStitching ?? {}} hems={tshirtHemStyles} fabricColor={fabricColor} />
               </div>
@@ -2102,7 +2163,7 @@ function TshirtSvgPreviewView({
               materialHighlight={hoodieMaterialSelection && sourceLayer.kind === 'solid' &&
                 (selectedLayerId === id || materialHighlightIds.includes(id) ||
                   hoveredLayerId === id || dragHighlightId === id)}
-              fabric={technicalView || sourceLayer.svgRaw.includes('data-drawn-hem-ribbing') ||
+              fabric={technicalView || sourceLayer.svgRaw.includes('data-drawn-hem-ribbing') || ribWidths?.[id] && ribsDrawn?.has(id) ||
                 garmentType === 'hoodie' && selection?.hoodieStyle === 'crewneck' && id === 'neck' ? undefined : material?.fabric}
               textureIntensity={partTextureIntensity(fabricTextureIntensity, id) *
                 (selection.hoodieFit === 'slim' && sourceLayer.assetId?.startsWith('studio-hoodie:') &&
@@ -2159,7 +2220,7 @@ function TshirtSvgPreviewView({
         })()}
 
         {garmentType==='tshirt'&&!tankTop&&(technical||['slim','regular','boxy','oversized'].includes(fit??''))&&
-          <TechnicalLinework previewInk={!technicalView && !customAssetState?.importedGarment} completeOutline={!customAssetState?.importedGarment} visibleClip={stitchOpeningClip} onSurfacesChange={receiveVisibleSurfaces} repairOnly geometryMarkup={panellingGeometry} colour={constructionColor(bodyColor)} stitchOnlyHems={['sleeveHemLeft','sleeveHemRight','bodyHem','underlayerHemLeft','underlayerHemRight'].join(',')}/>}
+          <TechnicalLinework previewInk={!technicalView && !customAssetState?.importedGarment} completeOutline={!customAssetState?.importedGarment} visibleClip={stitchOpeningClip} onSurfacesChange={receiveVisibleSurfaces} repairOnly geometryMarkup={settledGeometry} colour={constructionColor(bodyColor)} stitchOnlyHems={['sleeveHemLeft','sleeveHemRight','bodyHem','underlayerHemLeft','underlayerHemRight'].join(',')}/>}
         {poloJoin && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{zIndex:115}} aria-hidden="true">
           <path data-polo-zip-join="" d={poloJoin} fill="none" stroke={constructionColor(bodyColor)} strokeWidth="3.5" strokeLinecap="round"/>
         </svg>}
@@ -2217,7 +2278,12 @@ function TshirtSvgPreviewView({
           : null}
 
         {editable && constructionRegions && <ConstructionRegionHitTargets
-          regions={constructionRegions.regions.filter(region => region.view === detailView && !importedMovableIds.includes(region.id))}
+          regions={constructionRegions.regions.filter(region => region.view === detailView && !importedMovableIds.includes(region.id)
+            // A part split by a seam is picked panel by panel; its own target would cover them.
+            && !(onMaterialDrop && semanticPanels?.some(panel => panel.seamIds.length > 0 && panel.parentId === region.id))
+            // A zip that was restyled replaced its drawn tape and pull: they are not there to point at any more.
+            && !replacedZipParts.has(region.id))
+            .map(region => { const shown = layers.find(layer => layer.id === region.id)?.shownPath; return shown && shown !== region.path ? { ...region, path: shown } : region; })}
           selectedId={selectedLayerId} linkedIds={materialHighlightIds} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop} />}
 
         {editable&&onMaterialDrop&&semanticPanels?.filter(panel=>panel.seamIds.length>0).map(panel=><SeamPanelMaterialTarget key={panel.id} panel={panel} selected={selectedLayerId===panel.id} hovered={!selectedLayerId&&hoveredLayerId===panel.id} onHover={setHoveredLayerId} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop}/>)}
@@ -2306,9 +2372,9 @@ function TshirtSvgPreviewView({
             }), ...details.filter(candidate => !garmentDetails.some(detail => detail.id === candidate.id)).map(detail => ({...detail,view:detailView}))]) : undefined} /> : null;
         })()}
         {detailBounds && openingStage !== 'before' && liveDetails.some(detail => detail.opening) && <OpeningConstruction stage={openingStage} details={liveDetails} bounds={detailBounds} selectedId={selectedDetailId}
-          onSelect={onDetailSelect} stitching={tshirtStitching}
+          onSelect={onDetailSelect} stitching={tshirtStitching} shaping={detailEditor?.part !== 'pull'}
           onDraftChange={draft => { setOpeningDraft(draft); detailEditor?.onDraftChange?.(draft); }}
-          onChange={onDetailsChange ? next => onDetailsChange(garmentDetails.map(detail => detail.id === next.id ? next : detail)) : undefined} />}
+          onChange={onDetailsChange && !detailEditor?.pullsOnly ? next => onDetailsChange(garmentDetails.map(detail => detail.id === next.id ? next : detail)) : undefined} />}
         {(garmentType === 'tshirt' || garmentType === 'hoodie' || garmentType === 'trousers' || customAssetState?.importedGarment) && garmentLabels.length > 0 && <GarmentLabelOverlay
           labels={insideNeckLabelLayer ? garmentLabels.filter(label => label.category === 'neck' || label.position.startsWith('neck-')) : garmentLabels} view={insideNeckLabelLayer ? 'front' : detailView} referenceWidthMm={labelReferenceWidthMm}
           manualPlacement={Boolean(customAssetState?.importedGarment)} manualBounds={detailBounds}
@@ -2323,7 +2389,7 @@ function TshirtSvgPreviewView({
               .rotate(transform.rotation).scale(scale.scaleX, scale.scaleY).translate((layout.alignOffset?.x ?? 0) - bbox.centerX, (layout.alignOffset?.y ?? 0) - bbox.centerY);
             return { id: layout.id, svgRaw: layout.sourceLayer.svgRaw, bbox, matrix: matrix.toString() };
           })]} />}
-        {renderMeasurements?.(layerLayouts.filter(layout => layout.bbox && layout.sourceLayer.kind === 'solid' && !overriddenTrimIds.has(layout.id)).map(layout => {
+        {renderMeasurements?.((zipSliding && settledLayoutsRef.current || layerLayouts).filter(layout => layout.bbox && layout.sourceLayer.kind === 'solid' && !overriddenTrimIds.has(layout.id)).map(layout => {
           const bbox = layout.bbox!;
           const transform = resolveLayerDisplayTransform(layout.id, layout.transform, bbox);
           const scale = resolveLayerScale(transform);

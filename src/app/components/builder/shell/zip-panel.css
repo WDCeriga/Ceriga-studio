@@ -1,0 +1,73 @@
+/* Zip placement, path and opening. Same tiles and slider as the rib width control. */
+.ceriga-builder-shell .zip-panel { --zip-ink: var(--builder-ui-text, #1f1f1d); --zip-muted: var(--builder-ui-muted, #77766f); --zip-tile: #f3f2ef; display: grid; gap: 20px; padding: 0; border: 0; color: var(--zip-ink); font-size: 12px; }
+.zip-panel-group { display: grid; gap: 9px; min-width: 0; }
+.ceriga-builder-shell .zip-panel h4 { margin: 0; font-size: 12px; font-weight: 500; line-height: 1.3; color: var(--zip-ink); }
+.ceriga-builder-shell .zip-panel p { margin: 0; font-size: 11px; line-height: 1.5; color: var(--zip-muted); }
+.ceriga-builder-shell .zip-panel .zip-panel-notice { padding: 9px 11px; border-radius: 8px; background: var(--zip-tile); color: var(--zip-ink); }
+.zip-panel-row { display: flex; align-items: center; justify-content: space-between; }
+.zip-panel-row output { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--zip-muted); }
+
+.zip-tiles { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.zip-tiles[data-columns='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ceriga-builder-shell .zip-panel .zip-tiles button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 0; padding: 9px 2px 8px; border: 0; border-radius: 8px; background: var(--zip-tile); color: var(--zip-muted); font: inherit; font-size: 10.5px; line-height: 1.1; cursor: pointer; transition: background-color .14s ease-out, box-shadow .14s ease-out; }
+.ceriga-builder-shell .zip-panel .zip-tiles button:hover { background: #ebeae6; }
+.ceriga-builder-shell .zip-panel .zip-tiles button[aria-checked='true'] { background: #fff; color: var(--zip-ink); box-shadow: 0 0 0 1.5px var(--zip-ink); }
+.ceriga-builder-shell .zip-panel .zip-tiles button:disabled { opacity: .45; cursor: default; }
+.zip-tiles span { white-space: nowrap; }
+.zip-tiles svg { width: 40px; height: 40px; fill: none; stroke: #b9b8b2; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
+.zip-tiles[data-columns='5'] svg { width: 34px; height: 28px; }
+.zip-tiles .zip-tile-line { stroke: var(--zip-ink); stroke-width: 2; }
+.zip-tiles circle { fill: #fff; stroke: var(--zip-ink); stroke-width: 1.4; }
+
+.zip-segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 2px; border-radius: 8px; background: var(--zip-tile); }
+.ceriga-builder-shell .zip-panel .zip-segments button { min-width: 0; min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: transparent; color: var(--zip-muted); font: inherit; font-size: 11px; cursor: pointer; transition: background-color .14s ease-out, color .14s ease-out; }
+.ceriga-builder-shell .zip-panel .zip-segments button:hover { color: var(--zip-ink); }
+.ceriga-builder-shell .zip-panel .zip-segments button[aria-pressed='true'] { background: #fff; color: var(--zip-ink); box-shadow: 0 1px 2px rgb(0 0 0 / .1); }
+
+.zip-panel input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: -4px 0 0; background: transparent; cursor: pointer; }
+.zip-panel input[type='range']::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--zip-ink) var(--zip-fill, 0%), #e3e2de var(--zip-fill, 0%)); }
+.zip-panel input[type='range']::-moz-range-track { height: 3px; border-radius: 3px; background: #e3e2de; }
+.zip-panel input[type='range']::-moz-range-progress { height: 3px; border-radius: 3px; background: var(--zip-ink); }
+.zip-panel input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .14), 0 1px 2px rgb(0 0 0 / .12), 0 2px 6px rgb(0 0 0 / .08); }
+.zip-panel input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .14), 0 1px 2px rgb(0 0 0 / .12); }
+.zip-panel input[type='range']:focus { outline: none; }
+.zip-panel input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgb(0 0 0 / .2), 0 0 0 4px rgb(31 31 29 / .14); }
+
+.ceriga-builder-shell .zip-panel-more { padding: 0 !important; border-top: 1px solid var(--builder-ui-line, #e8e8e4); }
+.ceriga-builder-shell .zip-panel-more > summary { min-height: 40px !important; margin: 0 !important; color: var(--zip-muted); cursor: pointer; }
+.zip-panel-more[open] { display: grid; gap: 14px; }
+.zip-panel-more > * + * { margin-top: 12px; }
+.ceriga-builder-shell .zip-panel .zip-panel-switch { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--zip-ink); font: inherit; font-size: 12px; cursor: pointer; }
+.zip-panel-switch i { width: 28px; height: 16px; border-radius: 999px; background: #d8d7d2; transition: background-color .14s ease-out; }
+.zip-panel-switch i::after { content: ''; display: block; width: 12px; height: 12px; margin: 2px; border-radius: 50%; background: #fff; transition: transform .14s ease-out; }
+.zip-panel-switch[aria-checked='true'] i { background: var(--zip-ink); }
+.zip-panel-switch[aria-checked='true'] i::after { transform: translateX(12px); }
+.zip-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.zip-numbers label { display: grid; gap: 4px; min-width: 0; font-size: 11px; color: var(--zip-muted); }
+.ceriga-builder-shell .zip-panel .zip-numbers input { width: 100%; min-width: 0; height: 32px; min-height: 32px; padding: 0 9px; border: 0; border-radius: 7px; background: var(--zip-tile); color: var(--zip-ink); font: inherit; font-size: 12px; appearance: textfield; -moz-appearance: textfield; }
+.zip-numbers input::-webkit-inner-spin-button, .zip-numbers input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.zip-panel-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ceriga-builder-shell .zip-panel .zip-panel-button { min-height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--zip-tile); color: var(--zip-ink); font: inherit; font-size: 11.5px; cursor: pointer; transition: background-color .14s ease-out; }
+.ceriga-builder-shell .zip-panel .zip-panel-button:hover { background: #ebeae6; }
+.ceriga-builder-shell .zip-panel :is(button, input:not([type='range']), summary):focus { outline: none; }
+.ceriga-builder-shell .zip-panel :is(button, input:not([type='range']), summary):focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(31 31 29 / .18); }
+
+/* Path points on the garment. */
+.zip-path path { fill: none; vector-effect: non-scaling-stroke; }
+.zip-path:not(:has(.zip-path-point:active)) :is(.zip-path-halo, .zip-path-line) { display: none; }
+.zip-path-halo { stroke: #fff; stroke-width: 3px; stroke-opacity: .7; }
+.zip-path-line { stroke: #171717; stroke-width: 1px; }
+.zip-path :is(.zip-path-point, .zip-path-add, .zip-path-remove) { pointer-events: auto; touch-action: none; cursor: grab; outline: none; }
+.zip-path :is(.zip-path-point, .zip-path-add):active { cursor: grabbing; }
+.zip-path circle { vector-effect: non-scaling-stroke; }
+.zip-path-dot { fill: #fff; stroke: #171717; stroke-width: 1.5px; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / .25)); transition: fill .12s ease-out; }
+.zip-path-point:hover .zip-path-dot { stroke-width: 2.5px; }
+.zip-path-point[data-active] .zip-path-dot { fill: #171717; stroke: #fff; }
+.zip-path-point:focus-visible .zip-path-dot { stroke: #fff; stroke-width: 3px; }
+.zip-path-small { fill: #fff; fill-opacity: .85; stroke: #171717; stroke-opacity: .55; stroke-width: 1px; transition: fill .12s ease-out; }
+.zip-path-add:is(:hover, :focus-visible) .zip-path-small { fill: #171717; fill-opacity: 1; stroke: #fff; stroke-opacity: 1; }
+.zip-path .zip-path-remove { cursor: pointer; }
+.zip-path-remove-dot { fill: #171717; }
+.zip-path-remove path { stroke: #fff; stroke-width: 1.4px; stroke-linecap: round; }
+.zip-path-remove:is(:hover, :focus-visible) .zip-path-remove-dot { fill: #404040; }
+@media (prefers-reduced-motion: reduce) { .zip-panel *, .zip-path * { transition: none !important; } }

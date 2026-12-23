@@ -1,3 +1,4 @@
+import { decorationOf } from './artworkFinishes';
 import {designArtwork,designTechPackChecks} from './designTechPack';
 import type { BuilderState } from '../pages/Builder';
 import type { UserOrder } from '../data/userOrders';
@@ -52,7 +53,7 @@ async function extractImages(state: unknown) {
 const layerSummary = (layers: BuilderState['prints'] | undefined, fallbackMethod?: string) =>
   (layers ?? []).map((layer, index) => {
     const { content, ...rest } = layer as typeof layer & Record<string, unknown>;
-    const method = (rest.printMethod as string | undefined) ?? fallbackMethod;
+    const look = decorationOf(layer).method, method = look !== 'DTG' ? look : (rest.printMethod as string | undefined) ?? fallbackMethod;
     return { ...rest, id: (rest.id as string) || String(index + 1), method, ...(layer.type === 'text' ? { text: content } : {}) };
   });
 

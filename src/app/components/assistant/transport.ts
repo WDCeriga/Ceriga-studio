@@ -1,3 +1,4 @@
+import {confirmAiRequest,closeAiRequest,type AiCustomerRequest,type AiRequestKind} from '../../lib/aiCustomerRequests';
 import { getSupabase, isSupabaseConfigured, supabaseFunctionUrl, supabasePublicKey } from '../../lib/supabaseClient';
 import { ILLUSTRATOR_ACCEPT } from '../../lib/illustrator';
 import type { AssistantEvent } from '../../../../shared/assistant/server';
@@ -12,6 +13,8 @@ let route: Promise<Route> | null = null;
 
 export function assistantRoute(): Promise<Route> {
   const pending = route ??= (async (): Promise<Route> => {
+    // Normal local use shares production credits/caps. A local key is an explicit developer opt-in.
+    if (import.meta.env.DEV && isSupabaseConfigured && import.meta.env.VITE_USE_LOCAL_AI !== '1') return { kind: 'remote' };
     if (import.meta.env.DEV) {
       // The dev server restarts often (file edits, config changes); try twice before giving up on it.
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -28,7 +31,8 @@ export function assistantRoute(): Promise<Route> {
   return pending;
 }
 
-async function post(action: 'step' | 'image' | 'render', body: Record<string, unknown>, signal: AbortSignal) {
+export async function confirmAssistantBilling(kind:AiRequestKind,signal:AbortSignal){const target=await assistantRoute();if(target.kind==='none')throw Error(target.reason);return target.kind==='remote'?confirmAiRequest(kind,signal):undefined;}
+async function post(action: 'step' | 'image' | 'edit' | 'render', body: Record<string, unknown>, signal: AbortSignal, billing?:AiCustomerRequest) {
   const target = await assistantRoute();
   if (target.kind === 'none') throw new Error(target.reason);
   if (target.kind === 'local') return fetch('/api/assistant/' + action, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -36,7 +40,7 @@ async function post(action: 'step' | 'image' | 'render', body: Record<string, un
   if (!data.session) throw new Error('Sign in to use Ceriga AI.');
   return fetch(supabaseFunctionUrl('ceriga-assistant'), { method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}`, apikey: supabasePublicKey },
-    body: JSON.stringify({ action, ...body }) });
+    body: JSON.stringify({ action, ...body, requestId: crypto.randomUUID(), customerRequestId: billing?.id }) });
 }
 
 async function failure(response: Response) {
@@ -45,8 +49,8 @@ async function failure(response: Response) {
 }
 
 /** One model step. Streams events to onEvent; resolves when the step ends. */
-export async function runStep(body: { builder: AssistantBuilder; scope?: AssistantBuilder[]; input: unknown[]; context: unknown }, onEvent: (event: AssistantEvent) => void, signal: AbortSignal) {
-  const response = await post('step', body, signal);
+export async function runStep(body: { builder: AssistantBuilder; scope?: AssistantBuilder[]; input: unknown[]; context: unknown }, onEvent: (event: AssistantEvent) => void, signal: AbortSignal, billing?:AiCustomerRequest) {
+  const response = await post('step', body, signal,billing);
   if (!response.ok || !response.body) throw await failure(response);
   const reader = response.body.getReader(), decoder = new TextDecoder();
   let buffer = '';
@@ -63,21 +67,51 @@ export async function runStep(body: { builder: AssistantBuilder; scope?: Assista
   }
 }
 
-export async function generateImage(body: { prompt: string; kind: string; transparent?: boolean; colours?: string[] }, signal: AbortSignal): Promise<string> {
-  const response = await post('image', body, signal);
+export async function generateImage(body: { prompt: string; kind: string; transparent?: boolean; colours?: string[]; shape?: string }, signal: AbortSignal,billing?:AiCustomerRequest): Promise<string> {
+  const own=billing?undefined:await confirmAssistantBilling('artwork_image',signal);try{
+  const response = await post('image', body, signal,billing??own);
   if (!response.ok) throw await failure(response);
   const result = await response.json() as { image?: string };
   if (!result.image) throw new Error('No image came back. Please retry.');
   return result.image;
+  }finally{await closeAiRequest(own);}
+}
+
+/**
+ * Changes part of a picture. The picture is centred on one of the model's three canvas shapes and cut back out
+ * afterwards, so the result lands exactly where the original was.
+ */
+export async function editImage(body: { source: string; change: string }, signal: AbortSignal, billing?: AiCustomerRequest) {
+  const picture = await loadImage(body.source, true), w = picture.naturalWidth || 1024, h = picture.naturalHeight || 1024, ratio = w / h;
+  const [cw, ch] = ratio > 1.2 ? [1536, 1024] : ratio < 1 / 1.2 ? [1024, 1536] : [1024, 1024], fit = Math.min(cw / w, ch / h);
+  const box = { width: Math.max(1, Math.round(w * fit)), height: Math.max(1, Math.round(h * fit)) }, x = Math.round((cw - box.width) / 2), y = Math.round((ch - box.height) / 2);
+  const canvas = document.createElement('canvas'), context = canvas.getContext('2d', { willReadFrequently: true })!;
+  canvas.width = box.width; canvas.height = box.height; context.drawImage(picture, 0, 0, box.width, box.height);
+  const pixels = context.getImageData(0, 0, box.width, box.height).data;
+  let transparent = false; for (let i = 3; i < pixels.length && !transparent; i += 4) transparent = pixels[i] < 250;
+  canvas.width = cw; canvas.height = ch;
+  if (!transparent) { context.fillStyle = `rgb(${pixels[0]},${pixels[1]},${pixels[2]})`; context.fillRect(0, 0, cw, ch); }
+  context.drawImage(picture, x, y, box.width, box.height);
+  const own = billing ? undefined : await confirmAssistantBilling('artwork_image', signal);
+  try {
+    const response = await post('edit', { image: canvas.toDataURL('image/png'), change: body.change, size: `${cw}x${ch}`, transparent }, signal, billing ?? own);
+    if (!response.ok) throw await failure(response);
+    const result = await response.json() as { image?: string; transparent?: boolean };
+    if (!result.image) throw new Error('No picture came back. Please retry.');
+    const edited = await loadImage(result.image), scale = edited.naturalWidth / cw;
+    canvas.width = Math.round(box.width * scale); canvas.height = Math.round(box.height * scale);
+    context.drawImage(edited, x * scale, y * scale, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+    return { image: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, transparent: !transparent || result.transparent === true };
+  } finally { await closeAiRequest(own); }
 }
 
 /* ── Attachments ─────────────────────────────────────────── */
-export type Attachment = { id: string; name: string; kind: 'image' | 'pdf-page'; dataUrl: string; thumb: string; width: number; height: number };
+export type Attachment = { /** Material or a rough for a new idea, not a design to match. */ loose?: boolean; id: string; name: string; kind: 'image' | 'pdf-page'; dataUrl: string; thumb: string; width: number; height: number };
 export const ATTACH_ACCEPT = `image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf,${ILLUSTRATOR_ACCEPT}`;
 const MAX_SIDE = 1536;
 
-function loadImage(src: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => reject(new Error('This image could not be read.')); image.src = src; });
+function loadImage(src: string, shared = false) {
+  return new Promise<HTMLImageElement>((resolve, reject) => { const image = new Image(); if (shared) image.crossOrigin = 'anonymous'; image.onload = () => resolve(image); image.onerror = () => reject(new Error('This image could not be read.')); image.src = src; });
 }
 function draw(image: HTMLImageElement, max: number, type: 'image/png' | 'image/jpeg', quality = 0.86) {
   const scale = Math.min(1, max / Math.max(image.naturalWidth || 1, image.naturalHeight || 1));
@@ -134,9 +168,11 @@ export async function imagePixels(src: string) {
 
 /** Real view: a photo of the real garment made from the mockup picture and the garment brief. */
 export async function renderRealGarment(body: { reference: string; brief: string; view: 'front' | 'back'; prints?: { image: string; label: string }[] }, signal: AbortSignal): Promise<{ image: string; used?: number; limit?: number }> {
-  const response = await post('render', body, signal);
+  const billing=await confirmAssistantBilling('real_view',signal);try{
+  const response = await post('render', body, signal,billing);
   if (!response.ok) throw await failure(response);
   const result = await response.json() as { image?: string; used?: number; limit?: number };
   if (!result.image) throw new Error('No picture came back. Please retry.');
   return { image: result.image, used: result.used, limit: result.limit };
+  }finally{await closeAiRequest(billing);}
 }

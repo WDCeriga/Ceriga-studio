@@ -4,7 +4,9 @@
  * internals) are replaced by the fallback, and the original goes to the console for developers.
  * See docs/ux-writing/GUIDE.md, "Errors".
  */
-const TECHNICAL = /\b(TypeError|ReferenceError|SyntaxError|RangeError|undefined|null|NaN|JSON|stack|Unexpected token|ECONN\w*|CORS|Cannot read|is not a function|is not defined|status code|HTTP|Internal Server|ERR_\w+|Worker|canvas context|WebGL|abort(ed)?|timeout of \d+)\b|[{}<>=]|\w+\(\)|\b[A-Z_]{5,}\b|\b\d{3}\b/i;
+const TECHNICAL = /\b(TypeError|ReferenceError|SyntaxError|RangeError|undefined|null|NaN|JSON|stack|Unexpected token|ECONN\w*|CORS|Cannot read|is not a function|is not defined|status code|HTTP|Internal Server|ERR_\w+|Worker|canvas context|WebGL|abort(ed)?|timeout of \d+|violates|constraint|duplicate key|relation|row-level|schema cache|JWT|Postgres\w*|OpenAI|Potrace|raster\w*|fidelity|IoU|exited \d+)\b|[{}<>=]|\w+\(\)|\b\d{3}\b/i;
+/** Code constants such as PGRST_ERROR. Case matters here: ignoring it hid every message with an ordinary word in it. */
+const CONSTANT = /\b[A-Z]+_[A-Z_]+\b/;
 const STALE = /dynamically imported module|Importing a module script failed|Unable to preload CSS|Loading chunk [\w-]+ failed/i;
 const OFFLINE = /failed to fetch|networkerror|load failed|network request failed|offline/i;
 
@@ -15,6 +17,9 @@ export function friendlyError(error: unknown, fallback: string): string {
   // A new version was deployed while this tab was open: its old files are gone. Not a connection problem.
   if (STALE.test(message)) return 'Ceriga has just been updated. Reload the page and try again.';
   if (OFFLINE.test(message)) return 'Ceriga couldn’t connect. Check your internet connection and try again.';
-  if (message.length > 180 || TECHNICAL.test(message)) return fallback;
+  if (/auth session missing|jwt expired|refresh token/i.test(message)) return 'You’ve been signed out. Sign in again to carry on.';
+  // The account's daily allowance for one AI tool is used up: say so, not that the picture was unreadable.
+  if (/daily limit reached/i.test(message)) return 'You’ve used today’s allowance for this Ceriga AI tool. It resets tomorrow.';
+  if (message.length > 180 || TECHNICAL.test(message) || CONSTANT.test(message)) return fallback;
   return message;
 }

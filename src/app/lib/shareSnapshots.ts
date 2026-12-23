@@ -24,10 +24,21 @@ async function sharpPicture(project: ProjectListItem, view: 'front' | 'back'): P
   } catch { return null; }
 }
 
+/** The picture saved with this version of the project, as drawn when it was last saved. */
+async function savedPicture(project: ProjectListItem): Promise<string | null> {
+  if (!project.cover) return null;
+  try {
+    const answer = await fetch(project.cover);
+    if (!answer.ok) return null;
+    const blob = await answer.blob();
+    return await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); });
+  } catch { return null; }
+}
+
 async function piece(listed: ProjectListItem, extra: Partial<SharePiece> = {}): Promise<SharePiece> {
   const project = await fullProject(listed);
   const facts = pieceFacts(project);
-  const image = (await sharpPicture(project, 'front')) ?? (await garmentImageForWeb(project.id)) ?? undefined;
+  const image = (await sharpPicture(project, 'front')) ?? (await savedPicture(listed)) ?? (await garmentImageForWeb(project.id)) ?? undefined;
   const back = (await sharpPicture(project, 'back')) ?? undefined;
   return {
     name: project.name || 'Untitled design',

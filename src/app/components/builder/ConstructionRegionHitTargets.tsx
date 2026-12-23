@@ -16,15 +16,15 @@ function ConstructionTarget({ region, selectedId, linked = false, onSelect, onMa
   const { dragHovered, handlers } = useMaterialDrop(region.id, onMaterialDrop);
   const active = region.id === selectedId || linked;
   return <path d={region.path} fillRule="evenodd" data-construction-region-hit={region.id}
-    fill={active || hovered || dragHovered ? '#38bdf84d' : 'transparent'}
-    stroke={active || hovered || dragHovered ? '#38bdf8' : 'none'} strokeWidth={2}
+    fill={active || hovered || dragHovered ? '#7c8b9b38' : 'transparent'}
+    stroke={active || hovered || dragHovered ? '#525252' : 'none'} strokeWidth={2}
     pointerEvents="fill" role="button" tabIndex={0} aria-label={`Select ${region.label}`} aria-pressed={active}
     className="cursor-pointer" onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}
     {...handlers} onPointerDown={event => event.stopPropagation()}
     onClick={event => { event.stopPropagation(); onSelect?.(region.id); }}
     onKeyDown={event => {
       if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); onSelect?.(region.id); }
-    }}><title>{region.label}</title></path>;
+    }}/>;
 }
 
 export function ConstructionRegionHitTargets({ regions, selectedId, linkedIds = [], onSelect, onMaterialDrop }: {

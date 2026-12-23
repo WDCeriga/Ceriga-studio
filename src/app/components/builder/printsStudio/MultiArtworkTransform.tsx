@@ -3,7 +3,7 @@ import {flushSync} from 'react-dom';
 import type {DesignElement} from '../PrintStudioEditor';
 import {SelectionTransformControls} from '../SelectionTransformControls';
 import {artworkTransformPreview} from '../../../lib/artworkTransformPreview';
-export function MultiArtworkTransform({elements,ids,scale,onChange,previewMask}:{previewMask?:(next:DesignElement)=>string|undefined;elements:DesignElement[];ids:string[];scale:number;onChange:(elements:DesignElement[])=>void}){
+export function MultiArtworkTransform({elements,ids,scale,onChange,previewMask}:{previewMask?:Parameters<typeof artworkTransformPreview>[3];elements:DesignElement[];ids:string[];scale:number;onChange:(elements:DesignElement[])=>void}){
  const cleanup=useRef<(()=>void)|null>(null);useEffect(()=>()=>cleanup.current?.(),[]);
  const selected=elements.filter(e=>ids.includes(e.id)&&!e.locked&&!e.hidden&&!e.patternTarget);
  if(selected.length<2)return null;

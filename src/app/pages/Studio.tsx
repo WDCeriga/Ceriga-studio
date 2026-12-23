@@ -11,6 +11,7 @@ import coffeeMockup from '../assets/home/hoodie-coffee-mockup.webp';
 import sandPhoto from '../assets/home/hoodie-sand-natural.webp';
 import sandMockup from '../assets/home/hoodie-sand-mockup.webp';
 import '../../styles/create.css';
+import { StartBox } from '../components/CreateMenu';
 
 
 /** A spec sheet being checked: what the tech pack path does. */
@@ -135,6 +136,7 @@ export function Studio() {
         <header className="cr-head">
           <h1 className="cx-title">Create</h1>
           <p className="cx-sub">Start a garment, bring what you already have, or make the pieces that carry your brand.</p>
+          <StartBox variant="page" />
           <p className="cx-phone-only cx-phone-note">Garment, artwork and packaging design open on iPad or computer. On your phone you can upload a tech pack or turn a design into one.</p>
         </header>
 

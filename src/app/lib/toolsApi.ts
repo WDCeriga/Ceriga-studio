@@ -1,3 +1,4 @@
+import type {AiCustomerRequest} from './aiCustomerRequests';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
 
 /**
@@ -7,18 +8,21 @@ import { getSupabase, isSupabaseConfigured } from './supabaseClient';
  */
 const base = ((import.meta.env.VITE_TOOLS_URL as string | undefined) ?? '').trim().replace(/\/+$/, '');
 
-export async function toolsFetch(path: string, init: RequestInit = {}): Promise<Response> {
+export async function toolsFetch(path: string, init: RequestInit & {customerRequest?:AiCustomerRequest} = {}): Promise<Response> {
   if (!base) {
     // The live site has no Python: without the tools server these tools cannot run.
     if (import.meta.env.PROD) throw new Error('Photo tools are not switched on for this site yet.');
-    return fetch(path, init);
+
   }
+  const {customerRequest,...requestInit}=init;
   const headers = new Headers(init.headers);
+  if(customerRequest)headers.set('X-Ceriga-Customer-Request-Id',customerRequest.id);
+  if (!headers.has("X-Ceriga-Request-Id")) headers.set("X-Ceriga-Request-Id", crypto.randomUUID());
   if (isSupabaseConfigured) {
     const { data } = await getSupabase().auth.getSession();
     if (data.session) headers.set('Authorization', `Bearer ${data.session.access_token}`);
   }
-  try { return await fetch(base + path, { ...init, headers }); }
+  try { return await fetch(base + path, { ...requestInit, headers }); }
   catch (error) {
     // Online but no answer: the tools server is down or refused this site (a refusal reaches the page as a failed
     // fetch). Say that, not "check your internet".

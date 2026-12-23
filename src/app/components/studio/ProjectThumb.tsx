@@ -5,6 +5,8 @@ import { packagingTemplate, type PackagingState } from '../../data/packaging';
 import { garmentLabel } from '../../lib/appOverview';
 import { STATE_PENDING, saveProjectCover, type ProjectListItem } from '../../lib/projectsDb';
 import { requestProjectDesigns } from '../../hooks/useProjects';
+import { isZipAsDrawn } from '../../data/importedZips';
+import type { GarmentDetail } from '../../data/garmentDetails';
 import './project-thumb.css';
 
 const ProjectLabelsPreview = lazy(() => import('./ProjectLabelsPreview').then((m) => ({ default: m.ProjectLabelsPreview })));
@@ -30,7 +32,7 @@ export const ProjectThumb = memo(function ProjectThumb({ project, onPicture }: {
   const cover = project.cover && !coverFailed ? project.cover : null;
   // Project lists load names first; a thumbnail on screen fetches its own design.
   useEffect(() => { if (!cover && pending && project.id) requestProjectDesigns([project.id]); }, [cover, pending, project.id]);
-  if (cover) return <span className="pt-snap"><img src={cover} alt="" draggable={false} decoding="async" onError={() => setCoverFailed(true)} /></span>;
+  if (cover) return <span className={project.product_id === 'design-techpack' ? 'pt-snap pt-paper' : 'pt-snap'}><img src={cover} alt="" draggable={false} decoding="async" onError={() => setCoverFailed(true)} /></span>;
   return <ThumbBoundary type={project.garment_type ?? 'tshirt'}><ProjectThumbInner project={project} onPicture={onPicture} /></ThumbBoundary>;
 }, (a, b) => a.project === b.project || (a.project.id !== undefined && a.project.id === b.project.id && a.project.updated_at === b.project.updated_at && a.project.state === b.project.state && a.project.cover === b.project.cover));
 
@@ -40,7 +42,7 @@ function ProjectThumbInner({ project, onPicture }: { project: Item; onPicture?: 
     const kept = project.id && project.updated_at ? savedPicture(`${project.id}:${project.updated_at}:front`) : null;
     return kept ? <span className="pt-snap"><img src={kept} alt="" draggable={false} decoding="async" /></span> : <span className="pt-pending" aria-hidden="true" />;
   }
-  if (project.product_id === 'design-techpack') { const image=(project.state as {designSpec?:{images?:{src:string;view:string}[]}})?.designSpec?.images?.find(i=>i.view==='front'); return image?<span className="pt-snap"><img src={image.src} alt="Original design" draggable={false}/></span>:<span className="pt-pending"/>; }
+  if (project.product_id === 'design-techpack') { const image=(project.state as {designSpec?:{images?:{src:string;view:string}[]}})?.designSpec?.images?.find(i=>i.view==='front'); return image?<span className="pt-snap pt-paper"><img src={image.src} alt="Original design" draggable={false}/></span>:<span className="pt-pending"/>; }
   if (project.product_id === 'labels') return <Suspense fallback={null}><ProjectLabelsPreview state={project.state} /></Suspense>;
   if (project.flow_type === 'packaging') return <Suspense fallback={null}><ProjectPackagingPreview state={project.state} /></Suspense>;
   return <GarmentThumb project={project} onPicture={onPicture} />;
@@ -57,21 +59,43 @@ function ProjectThumbInner({ project, onPicture }: { project: Item; onPicture?: 
  * page for seconds. Lists show the trace's own saved line drawing as a plain picture instead (the browser
  * decodes images off the main thread); the Builder still draws the full garment.
  */
-type Traced = { lineArtSvg?: string; cleanDrawing?: string; sourceImage?: string; sourceImages?: { front?: string }; manifest?: { frontView?: { lineArtSvg?: string; cleanDrawing?: string } } };
-function TracedThumb({ project }: { project: Item }) {
+type Traced = { lineArtSvg?: string; cleanDrawing?: string; sourceImage?: string; sourceImages?: { front?: string }; manifest?: { frontView?: { lineArtSvg?: string; cleanDrawing?: string } }; parts?: { id: string; view?: string; svg?: string; color?: string; colorable?: boolean }[] };
+/** The line drawing over its parts' colours, so a black jacket shows black, not white. Same 2048 frame for both. */
+async function colouredTrace(svg: string, parts: NonNullable<Traced['parts']>, colours: Record<string, string | undefined>, main?: string): Promise<Blob | null> {
+  const size = 700, canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d'); if (!context) return null;
+  const draw = (markup: string) => new Promise<HTMLImageElement>((resolve, reject) => { const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' })); const image = new Image(); image.onload = () => { URL.revokeObjectURL(url); resolve(image); }; image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('part')); }; image.src = url; });
+  const layer = document.createElement('canvas'); layer.width = layer.height = size; const paint = layer.getContext('2d')!;
+  for (const part of parts) {
+    const colour = colours[part.id] ?? main ?? part.color; // The Builder's rule: the garment's colour unless the part has its own.
+    if (part.view === 'back' || !part.colorable || !part.svg || !colour) continue;
+    try { const image = await draw(part.svg); paint.globalCompositeOperation = 'source-over'; paint.clearRect(0, 0, size, size); paint.drawImage(image, 0, 0, size, size); paint.globalCompositeOperation = 'source-in'; paint.fillStyle = colour; paint.fillRect(0, 0, size, size); context.drawImage(layer, 0, 0); } catch { /* one missing part leaves a gap, the outline still shows it */ }
+  }
+  context.drawImage(await draw(svg), 0, 0, size, size);
+  return await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.9));
+}
+function TracedThumb({ project, stopgap = false }: { project: Item; /** Shown only until the finished design has been drawn, so never kept. */ stopgap?: boolean }) {
   const traced = (project.state as { importedGarment?: Traced } | null)?.importedGarment;
   const svg = traced?.manifest?.frontView?.lineArtSvg || traced?.lineArtSvg;
   const still = traced?.manifest?.frontView?.cleanDrawing || traced?.cleanDrawing || traced?.sourceImages?.front || traced?.sourceImage;
   const [src, setSrc] = useState<string | null>(null);
+  const colours = (project.state as { partColors?: Record<string, string | undefined> } | null)?.partColors;
+  const main = (project.state as { colors?: { hex?: string }[] } | null)?.colors?.[0]?.hex;
+  const finished = useRef(false);
   useEffect(() => {
+    finished.current = false;
     if (!svg?.startsWith('<svg')) { setSrc(still ?? null); return; }
-    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    let url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })), live = true;
+    const parts = traced?.parts?.filter(part => part.colorable && part.view !== 'back' && part.svg) ?? [];
+    if (parts.length) void colouredTrace(svg, parts, colours ?? {}, main).then(blob => { if (!live || !blob) return; URL.revokeObjectURL(url); url = URL.createObjectURL(blob); finished.current = true; setSrc(url); }).catch(() => undefined);
+    else finished.current = true;
     setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [svg, still]);
+    return () => { live = false; URL.revokeObjectURL(url); };
+  }, [svg, still, traced?.parts, colours, main]);
   // Saved with the project as its picture, so lists stop downloading the (often megabytes of) trace.
   const keep = (img: HTMLImageElement) => {
-    if (!project.id || !project.updated_at || !src?.startsWith('blob:') || !img.naturalWidth) return;
+    // The bare outline shows first: only the coloured picture is kept.
+    if (stopgap || !finished.current || !project.id || !project.updated_at || !src?.startsWith('blob:') || !img.naturalWidth) return;
     const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(img.naturalWidth * k)); canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
@@ -89,7 +113,7 @@ function TracedThumb({ project }: { project: Item }) {
  *   later visits and page changes show it at once.
  */
 const pictures = new Map<string, string>();
-const SNAP = 'ceriga.thumb.hd2:';
+const SNAP = 'ceriga.thumb.hd4:';
 const idle = (run: () => void) => { if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 400 }); else setTimeout(run, 30); };
 function savedPicture(key: string | null): string | null {
   if (!key) return null;
@@ -102,7 +126,7 @@ function keepPicture(key: string, id: string, picture: string) {
   try {
     for (let i = localStorage.length - 1; i >= 0; i -= 1) {
       const k = localStorage.key(i);
-      if (k?.startsWith(`${SNAP}${id}:`) && k !== SNAP + key) localStorage.removeItem(k);
+      if ((k?.startsWith(`${SNAP}${id}:`) && k !== SNAP + key) || /^ceriga\.thumb\.hd[23]:/.test(k ?? '')) localStorage.removeItem(k!);
     }
     localStorage.setItem(SNAP + key, picture);
   } catch { /* storage full: the session copy still works */ }
@@ -172,20 +196,52 @@ function CachedGarment({ project, view = 'front', onPicture }: { project: Item; 
   return <span ref={host} className="pt-snap">{draw && <ProjectGarmentPreview garmentType={project.garment_type} state={project.state} view={view} />}</span>;
 }
 
+/** An uploaded garment someone has designed on: its outline alone would leave out the artwork, fabrics, labels and moved zips. */
+function workedOn(state: unknown): boolean {
+  const design = (state ?? {}) as { studioArtwork?: { hidden?: boolean; sketchOnly?: boolean }[]; garmentLabels?: unknown[]; garmentWash?: unknown; fabricAssignments?: { parts?: object }; garmentDetails?: GarmentDetail[]; garmentPanels?: unknown[] };
+  return Boolean(design.studioArtwork?.some(element => !element.hidden && !element.sketchOnly) || design.garmentLabels?.length || design.garmentWash || design.garmentPanels?.length
+    || Object.keys(design.fabricAssignments?.parts ?? {}).length || design.garmentDetails?.some(detail => !isZipAsDrawn(detail)));
+}
+/** The finished design, drawn once per save away from the page. Until it is ready the card shows the quick outline picture. */
+function WorkedTrace({ project, onPicture }: { project: Item; onPicture?: () => void }) {
+  const key = project.id && project.updated_at ? `${project.id}:${project.updated_at}:front` : null;
+  const [picture, setPicture] = useState(() => savedPicture(key)), host = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const kept = savedPicture(key);
+    setPicture(kept);
+    if (kept || !key) return;
+    let gone = false;
+    const cancel = waitTurn(() => {
+      if (gone) { endTurn(); return; }
+      void Promise.all([import('../../lib/garmentHd'), import('../../lib/garmentPicture')]).then(async ([{ garmentCanvasHd }, { framePicture }]) => {
+        const drawn = await garmentCanvasHd(project.state as Record<string, unknown>, project.garment_type, 1400), box = host.current?.getBoundingClientRect();
+        if (gone || !drawn || !box?.width || !box.height) return;
+        const canvas = framePicture(drawn, box.width / box.height), webp = canvas.toDataURL('image/webp', 0.86), shown = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
+        keepPicture(key, project.id!, shown); setPicture(shown);
+        canvas.toBlob(blob => { if (blob) void saveProjectCover(project.id!, project.updated_at!, blob).catch(() => {}).finally(() => onPicture?.()); else onPicture?.(); }, 'image/webp', 0.86);
+      }).catch(() => {}).finally(endTurn);
+    });
+    return () => { gone = true; cancel(); };
+  }, [key]);
+  return <span ref={host} className="pt-snap">{picture ? <img src={picture} alt="" draggable={false} decoding="async" /> : <TracedThumb project={project} stopgap />}</span>;
+}
+
 /** One face only: no second (back or upload) look on hover, which redrew a whole garment each time. */
 function GarmentThumb({ project, onPicture }: { project: Item; onPicture?: () => void }) {
   const imported = (project.state as { importedGarment?: { constructionVersion?: number } } | null)?.importedGarment;
-  return imported?.constructionVersion === 2 ? <TracedThumb project={project} /> : <CachedGarment project={project} onPicture={onPicture} />;
+  return imported?.constructionVersion === 2 ? workedOn(project.state) ? <WorkedTrace project={project} onPicture={onPicture} /> : <TracedThumb project={project} /> : <CachedGarment project={project} onPicture={onPicture} />;
 }
 
 /** "T-shirt", or for packaging the packaging style ("Kraft paper mailer"). */
-export function projectTypeLabel(project: Item) {
-  if (project.product_id === 'design-techpack') { const image=(project.state as {designSpec?:{images?:{src:string;view:string}[]}})?.designSpec?.images?.find(i=>i.view==='front'); return image?<span className="pt-snap"><img src={image.src} alt="Original design" draggable={false}/></span>:<span className="pt-pending"/>; }
+export function projectTypeLabel(project: Item): string {
+  // A tech pack made from an uploaded design: words only, its picture is already the card.
+  if (project.product_id === 'design-techpack') return /^(unknown|other)?$/i.test(String(project.garment_type ?? '').trim()) ? 'Uploaded design' : (label => label.charAt(0).toUpperCase() + label.slice(1))(garmentLabel(project.garment_type));
   if (project.product_id === 'labels') {
     const n = ((project.state as { garmentLabels?: unknown[] } | null)?.garmentLabels ?? []).length;
     return n === 1 ? '1 label' : `${n} labels`;
   }
-  if (project.flow_type !== 'packaging') return garmentLabel(project.garment_type);
+  // An uploaded garment the reader couldn't name shows as a plain garment, never "unknown".
+  if (project.flow_type !== 'packaging') return /^(unknown|other)?$/i.test(String(project.garment_type ?? '').trim()) ? 'Garment' : (label => label.charAt(0).toUpperCase() + label.slice(1))(garmentLabel(project.garment_type));
   const saved = (project.state as { packagingDesign?: PackagingState } | null)?.packagingDesign;
   const design = saved?.designs?.[saved.active];
   return design ? packagingTemplate(design.templateId).name : 'Packaging';

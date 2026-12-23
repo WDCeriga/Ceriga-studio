@@ -5,7 +5,7 @@ import type { BuilderAssistantHost } from '../../assistant/builderAdapter';
 import { snapshotDesignWithArtwork } from '../../assistant/designSnapshot';
 import { renderRealGarment } from '../../assistant/transport';
 import { WoolMark } from '../../assistant/WoolMark';
-import { buildRealViewBrief, claimRealView, findRealView, keepRealView, lastRealView, mayShowRealView, projectHasRealView, realViewKey, realViewPrints } from '../../../lib/realView';
+import { buildRealViewBrief, claimRealView, findRealView, forgetRealView, keepRealView, lastRealView, mayShowRealView, projectHasRealView, realViewKey, realViewPrints } from '../../../lib/realView';
 import './real-view.css';
 
 /** What happens while a photo is made, roughly timed to the real steps (read design, AI plans the shoot, image model, finish). */
@@ -162,6 +162,7 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
           onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
           onDoubleClick={() => { onPan?.({ x: 0, y: 0 }); if (own) { ownZoomRef.current = 1; setOwnZoom(1); } }}>
           <img className="rv-photo" src={phase.url} alt={`Real view of the ${view} of the garment`} draggable={false}
+            onError={() => { if (shown.current) forgetRealView(shown.current); shown.current = null; shownView.current = null; setPhase({ kind: 'error', message: 'This photo could not be opened.' }); }}
             style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }} />
         </div>
       )}

@@ -1,9 +1,11 @@
 import { splitInkStitches } from './inkStitches';
-import { dashRegions, isTracedStitch, stitchDashes, styledStitchSvg } from './importedStitchStyles';
+import { withoutRibLines } from './importedRibs';
+import { dashMarks, dashRegions, isTracedStitch, stitchDashes, stitchRuns, styledStitchSvg, type Dash } from './importedStitchStyles';
 import type { StitchSettings } from './tshirtStitching';
 import type { ResolvedGarmentLayer } from './garmentSvgCatalog';
 import { importedZipClosures, isolatedZipSvg, maskImportedZipInk } from './importedClosures';
 import type { GarmentDetail } from './garmentDetails';
+import { withoutDrawnZips, workingZips, zipFabric } from './importedZips';
 import { constructionRegionSvg, constructionRegionsForView, isConstructionInk, normalizeConstructionRegions, type ConstructionRegions } from './importedConstructionRegions';
 export type { ConstructionCandidate, ConstructionRegion, ConstructionRegions, ConstructionSeam } from './importedConstructionRegions';
 import { deriveImportedMeasurementSchema } from './importedGarmentMeasurements';
@@ -92,6 +94,8 @@ export interface ImportedViewMetadata {
     method: 'conservative-outline-v1' | 'essential-construction-v2' | 'structured-front-v3' | 'ai-front-v1';
     structure?: import('./importedGarmentBackStructure').BackStructureReport;
     basedOnView: 'front';
+    /** Drawn from the front turned left to right, so its parts always sit mirrored to the front's. */
+    mirrored?: boolean;
     notice: string;
     limitations: string[];
   };
@@ -217,6 +221,10 @@ export interface ImportedGarment {
   hiddenDetailGroups?: string[];
   /** Construction regions taken off in the Builder; their area goes to the panel beside them. */
   removedRegions?: string[];
+  /** Colours and prints read from the upload, kept until the garment is opened so a refresh does not lose them. */
+  uploadFindings?: { prints: unknown[]; colour: Partial<Record<ImportedGarmentView, string>>; views: ImportedGarmentView[]; notes?: string };
+  /** Parts shown as rib knit fabric; the rib lines traced on them are left out of the drawing. */
+  ribParts?: string[];
   revision?: number;
   reviewed?: boolean;
   stitches?: ImportedStitchSettings;
@@ -257,33 +265,77 @@ export function importedStitchSetup(garment: ImportedGarment, id?: string, fallb
 
 const dashRegionCache = new Map<string, (string | undefined)[]>();
 
-/**
- * A layer's stitching in its setup. The drawing's own stitch is shown as traced; any other setup
- * redraws each dash. With `regions`, every dash follows the part it sits on.
- */
-function setupStitchSvg(garment: ImportedGarment, source: string | undefined, partId: string, fallbackColour: string,
-  regions?: { id: string; path: string }[]): string | undefined {
-  if (!source || !/<path\b/.test(source)) return source;
-  const dashes = stitchDashes(source);
-  const own = importedStitchSetup(garment, partId, fallbackColour);
-  let ids: (string | undefined)[] = [];
-  if (regions?.length && garment.stitchOverrides && Object.keys(garment.stitchOverrides).length) {
-    const key = `${source.length}:${source.slice(-48)}:${regions.map(region => region.id).join(',')}`;
-    ids = dashRegionCache.get(key) ?? dashRegions(dashes, regions);
+/** The setup of every dash: the part it sits on, or the whole layer's. A dash just off its part follows its neighbour on the seam. */
+function dashSetups(garment: ImportedGarment, dashes: Dash[], sourceKey: string, partId: string, fallbackColour: string, regions?: { id: string; path: string }[]) {
+  if (!regions?.length || !garment.stitchOverrides || !Object.keys(garment.stitchOverrides).length) return null;
+  const key = `${sourceKey}:${dashes.length}:${regions.map(region => region.id).join(',')}`;
+  let ids = dashRegionCache.get(key);
+  if (!ids) {
+    ids = dashRegions(dashes, regions);
+    for (const run of stitchRuns(dashes).runs) for (const order of [run.dashes, [...run.dashes].reverse()]) {
+      let last: string | undefined;
+      for (const index of order) { if (ids[index]) last = ids[index]; else ids[index] = last; }
+    }
     if (dashRegionCache.size > 12) dashRegionCache.clear();
     dashRegionCache.set(key, ids);
   }
-  const setups = ids.length ? ids.map(id => importedStitchSetup(garment, id ?? partId, fallbackColour)) : null;
+  const setups = new Map<string | undefined, ImportedStitchSettings>();
+  return ids.map(id => { if (!setups.has(id)) setups.set(id, importedStitchSetup(garment, id ?? partId, fallbackColour)); return setups.get(id)!; });
+}
+
+/**
+ * A layer's stitching in its setup. The drawing's own stitch is shown as traced; any other setup is
+ * sewn along the drawing's seams. With `regions`, the stitch follows the part it sits on.
+ */
+function setupStitchSvg(garment: ImportedGarment, source: string | undefined, partId: string, fallbackColour: string,
+  regions?: { id: string; path: string }[], dashes?: Dash[]): string | undefined {
+  if (!source) return source;
+  const own = importedStitchSetup(garment, partId, fallbackColour);
+  if (!/<path\b/.test(source)) return own.style === 'none' ? undefined : source;
+  const marks = dashes ?? stitchDashes(source), sourceKey = `${source.length}:${source.slice(-48)}`;
+  const setups = dashSetups(garment, marks, sourceKey, partId, fallbackColour, regions);
   const all = setups ?? [own];
   if (all.every(setup => setup.style === 'none')) return undefined;
   if (all.every(setup => isTracedStitch(setup) && setup.color === own.color)) return source;
-  const key = JSON.stringify([own, garment.stitchOverrides ?? {}, Boolean(setups)]);
-  return styledStitchSvg(source, dashes, (_dash, index) => setups?.[index] ?? own, own.color, key);
+  // Stitching drawn as whole lines has no single stitches to sew again.
+  if (!marks.length) return source;
+  const key = JSON.stringify([own, garment.stitchOverrides ?? {}, Boolean(setups), marks.length]);
+  return styledStitchSvg(source, marks, (_dash, index) => setups?.[index] ?? own, own.color, key);
+}
+
+const svgBody = (svg: string) => svg.replace(/^[\s\S]*?<svg\b[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+const plainDashes = new WeakMap<Dash[], string>();
+const hemDashSets = new Map<string, { hem: Dash[]; inside: Dash[] }>();
+
+/** Drawn stitching together with the hem a zip opens through, so one stitch runs along the hem right up to the zip. */
+function hemStitchSvg(garment: ImportedGarment, source: string, moved: NonNullable<ReturnType<typeof workingZips>>, partId: string, fallbackColour: string, regions?: { id: string; path: string }[]) {
+  const hem = moved.hemStitches!, key = `${source.length}:${source.slice(-48)}:${hem.key}`;
+  let sets = hemDashSets.get(key);
+  if (!sets) {
+    const drawn = stitchDashes(source);
+    sets = { hem: [...drawn.filter(dash => hem.keeps(dash) && !hem.inside(dash)), ...hem.dashes], inside: drawn.filter(hem.inside) };
+    if (hemDashSets.size > 8) hemDashSets.clear();
+    hemDashSets.set(key, sets);
+  }
+  if (!plainDashes.has(hem.dashes)) plainDashes.set(hem.dashes, hem.dashes.map(dash => dashMarks(dash, { style: 'standard' })).join(''));
+  const marked = (dashes: Dash[], name: string) => dashes.length ? setupStitchSvg(garment, source.replace(/<\/svg>\s*$/, `<!--${name}${hem.key}--></svg>`), partId, fallbackColour, regions, dashes) : undefined;
+  let outer = marked(sets.hem, 'hem'), inner = marked(sets.inside, 'inside');
+  const mask = `zip-hem-thread-${moved.key}`;
+  // Left as drawn: the traced dashes, with plain ones carrying the hem on to the zip.
+  if (outer?.includes('<!--hem') && (!inner || inner.includes('<!--inside'))) return { traced: true, svg: join(withoutDrawnZips(source, moved, true), `<g fill="#000000" stroke="none"><path d="${plainDashes.get(hem.dashes)}"/></g>`) };
+  function join(under: string, over: string) { return under.replace(/<\/svg>\s*$/, `<defs>${hem.mask(mask)}</defs><g mask="url(#${mask})">${over}</g></svg>`); }
+  if (!outer && !inner) return undefined;
+  // Only one of the two was changed: the other keeps its drawn dashes.
+  const drawn = (dashes: Dash[]) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g fill="#000000" stroke="none"><path d="${dashes.map(dash => dashMarks(dash, { style: 'standard' })).join('')}"/></g></svg>`;
+  if (outer?.includes('<!--hem')) outer = drawn(sets.hem);
+  if (inner?.includes('<!--inside')) inner = drawn(sets.inside);
+  return { traced: false, svg: join(inner ? withoutDrawnZips(inner, moved, true) : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"></svg>', outer ? svgBody(outer) : '') };
 }
 
 export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 'back', colors?: Partial<Record<string, string>>, details: GarmentDetail[] = []): ResolvedGarmentLayer[] {
   const zips = importedZipClosures(garment, view).filter(zip => zip.status === 'reviewed');
   const converted = new Set(details.filter(detail => (detail.view ?? 'front') === view && !detail.hidden && detail.type === 'zip').map(detail => detail.importedClosureId));
+  const moved = workingZips(garment, view, details), whole = zipFabric(garment, view, details);
   const panels = importedColourPanels(garment);
   const allRegions = constructionRegionsForView(garment, view)?.regions ?? [];
   const regions = allRegions.filter(region => region.view === view);
@@ -302,24 +354,33 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
   // The inside of a hood or a lining follows the body in its lighter shade until it is given its own colour.
   const insideColour = (part: ImportedPart) => bodyPart && part.id !== bodyPart.id && !colors?.[part.id] && !part.sourceColor && part.color === bodyPart.color && isInsidePart(part)
     ? lighterInteriorColour(importedPartColor(bodyPart, colors)) : undefined;
-  const layers: ResolvedGarmentLayer[] = garment.parts.filter(part => part.view === view && !plan.removed.has(part.id)).map(part => {
+  const layers: ResolvedGarmentLayer[] = garment.parts.filter(part => part.view === view && !plan.removed.has(part.id) && !moved?.replaced.has(part.id)).map(part => {
     // A traced drawing has its stitching in the ink: lift it out so the thread controls reach it.
     const movable = plan.movable.find(item => item.id === part.id);
     // A movable piece draws its own cut of the ink, so it carries its own cut of the stitching too.
     const inkSource = isConstructionInk(part) ? part : movable ? inkPart : undefined;
-    const inkSplit = inkSource && !hasInk(inkSource.stitchSvg) ? splitInkStitches(inkSource.constructionSvg) : null;
+    const inkDrawing = inkSource?.constructionSvg && withoutRibLines(inkSource.constructionSvg, regions, garment.ribParts);
+    const inkSplit = inkSource && !hasInk(inkSource.stitchSvg) ? splitInkStitches(inkDrawing) : null;
     const stitches = importedStitchSetup(garment, part.id, inkSplit ? INK_THREAD : '#b09c72');
     const stitchSource = inkSplit ? maskImportedZipInk(inkSplit.stitches, zips) : part.stitchSvg;
     // The traced drawing's stitching spans every part: each dash takes the setup of the part it sits on.
-    const stitchSvg = setupStitchSvg(garment, stitchSource, part.id, inkSplit ? INK_THREAD : '#b09c72',
-      isConstructionInk(part) ? regions.filter(region => region.view === view).map(region => ({ id: region.id, path: region.path })) : undefined);
+    const stitchRegions = isConstructionInk(part) ? regions.map(region => ({ id: region.id, path: region.path })) : undefined;
+    const hemmed = isConstructionInk(part) && inkSplit && stitchSource && moved?.hemStitches ? hemStitchSvg(garment, stitchSource, moved, part.id, INK_THREAD, stitchRegions) : null;
+    const styledStitches = hemmed === null ? setupStitchSvg(garment, stitchSource, part.id, inkSplit ? INK_THREAD : '#b09c72', stitchRegions) : hemmed?.svg;
+    const stitchSvg = hemmed === null && inkSplit && styledStitches ? withoutDrawnZips(styledStitches, moved, true) : styledStitches;
+    // A redrawn upload already has full-weight lines; the extra boldness is only for thin traced drawings.
+    const viewMode = garment.manifest[part.view === 'front' ? 'frontView' : 'backView']?.processingMode ?? garment.processingMode;
+    const inkWeight = (svg: string) => viewMode === 'photo' ? svg.replace(/^(\s*(?:<\?xml[^>]*>\s*)?<svg)(?![^>]*data-tech-ink-boldness)/, '$1 data-tech-ink-boldness="0"') : svg;
     const region = fabricRegions.get(part.id);
-    const editableRegion = !isConstructionInk(part) && part.colorable && regions.find(region => region.id === part.id);
+    const foundRegion = !isConstructionInk(part) && part.colorable && regions.find(region => region.id === part.id);
+    const editableRegion = foundRegion && moved ? { ...foundRegion, path: moved.panel(part.id, foundRegion.path) } : foundRegion;
+    const closedPath = foundRegion && whole?.closed(part.id, foundRegion.path);
     const linkedFabricGroup = region?.fabricGroupId && [...fabricRegions.values()].some(other => other.id !== region.id && other.fabricGroupId === region.fabricGroupId);
     const hosted = editableRegion ? importedHostedPaths(plan, regions, part.id) : [];
     const ink = isConstructionInk(part) ? importedInkCutMask(plan, regions, `imported-ink-${maskKey}`)
       : movable && inkPart?.constructionSvg ? importedInkKeepMask(plan, movable, `imported-piece-${maskKey}-${part.id.replace(/[^\w-]/g, '')}`) : undefined;
     return {
+      ...(closedPath ? { closedSvg: hosted.length ? hostedRegionSvg(closedPath, hosted) : constructionRegionSvg(closedPath) } : {}), ...(whole?.inside(part.id) ? { openingInside: true } : {}), ...(editableRegion && moved ? { shownPath: editableRegion.path } : {}),
       id: part.id, assetId: `${garment.provenance.garmentVersion}:${part.id}`, category: part.semanticType,
       displayName: part.name, svgRaw: isConstructionInk(part) ? maskImportedZipInk(part.svg, zips) : editableRegion ? hosted.length ? hostedRegionSvg(editableRegion.path, hosted) : constructionRegionSvg(editableRegion.path) : part.svg, kind: 'solid', zIndex: movable ? topOrder + (plan.attachedTo.has(part.id) ? 2 : 1) : part.layerOrder, ...(plan.attachedTo.has(part.id) ? { transformLayerId: plan.attachedTo.get(part.id) } : {}),
       tint: isConstructionInk(part) ? undefined : part.colorable ? insideColour(part) ?? importedPartColor(part, colors) : part.color,
@@ -329,11 +390,11 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
         ...(['lining', 'inner'].includes(region.semanticType) || /\binner\b/.test((part.structuralRole ?? '').replace(/[_-]/g, ' ')) ? { interior: true } : {}),
       } } : {}),
       colourPanels: isConstructionInk(part) ? [] : panels.filter(panel => panel.partId === part.id).map(panel => ({ id: panel.id, svgRaw: panel.svg, tint: colors?.[panel.id] ?? importedPartColor(part, colors) })),
-      constructionSvg: isConstructionInk(part) && part.constructionSvg ? maskImportedZipInk(inkSplit?.solid ?? part.constructionSvg, zips)
-        : movable && inkPart?.constructionSvg && ink ? maskImportedZipInk(inkSplit?.solid ?? inkPart.constructionSvg, zips) : part.constructionSvg,
+      constructionSvg: isConstructionInk(part) && part.constructionSvg ? inkWeight(withoutDrawnZips(maskImportedZipInk(inkSplit?.solid ?? inkDrawing ?? part.constructionSvg, zips), moved))
+        : movable && inkPart?.constructionSvg && ink ? inkWeight(maskImportedZipInk(inkSplit?.solid ?? inkDrawing ?? inkPart.constructionSvg, zips)) : part.constructionSvg,
       ...(ink ? { constructionMask: ink } : {}),
       ...(inkSplit && ink ? { stitchMask: ink.replace(/imported-(ink|piece)-/g, 'imported-$1-thread-') } : !movable && part.stitchSvg && stitchCut ? { stitchMask: stitchCut.replace(/imported-ink-/g, `imported-stitch-${part.id.replace(/[^\w-]/g, '')}-`) } : {}),
-      stitchSvg, stitchColor: stitches.color, stitchWeight: stitchSvg === stitchSource ? stitches.weight : 1,
+      stitchSvg, stitchColor: stitches.color, stitchWeight: hemmed?.traced || styledStitches === stitchSource ? stitches.weight : 1,
       washable: part.structuralRole !== 'source-ink' && ((garment.manifest[part.view === 'front' ? 'frontView' : 'backView']?.processingMode ?? garment.processingMode) !== 'trace-only' || Boolean(constructionRegionsForView(garment, part.view)?.regions.some(region => region.id === part.id && region.editableIndependently && !region.decorative))) && !isImportedHardware(part) && !['label', 'decoration', 'drawstring'].includes(part.semanticType),
     };
   });
@@ -343,8 +404,11 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
     svgRaw: isolatedZipSvg(zipInk, zip), kind: 'detail', zIndex: Math.max(0, ...garment.parts.map(part => part.layerOrder)) + 1,
     tint: colors?.[zip.id] ?? '#141414', washable: false,
   });
+  // Where a drawn slider or strap sat, the cloth underneath keeps its seam.
+  if (moved?.seams) layers.push({ id: 'zip-seam', assetId: `${garment.provenance.garmentVersion}:${moved.key}-seam`, category: 'construction-detail', displayName: 'Zip seam',
+    svgRaw: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048">${moved.seams}</svg>`, kind: 'detail', zIndex: topOrder + 1, tint: '#141414', washable: false });
   const backing = importedNeckBackingLayer(garment, view, colors);
-  if (backing) layers.unshift(backing);
+  if (backing) layers.unshift(moved ? { ...backing, svgRaw: backing.svgRaw.replace(/ d="([^"]+)"/g, (_all, d: string) => ` d="${moved.trim(d)}"`) } : backing);
   const detailOrder = Math.max(0, ...garment.parts.map(part => part.layerOrder)) + 1;
   return layers.concat((garment.detailLayers ?? []).filter(detail => detail.view === view && !plan.removed.has(detail.partId) && !garment.hiddenDetailGroups?.includes(`${detail.builderCategory}:${detail.userFacingName}`)).map((detail, index) => {
     const stitches = { ...importedStitchSetup(garment, detail.partId), ...garment.stitchOverrides?.[detail.id] };

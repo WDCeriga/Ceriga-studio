@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ArrowUpRight } from 'lucide-react';
 import { useCerigaTranslation } from '../../i18n/i18n';
+import { AiBudgetPanel } from '../../components/superadmin/AiBudgetPanel';
 import { WorkflowHealth } from '../../components/superadmin/WorkflowHealth';
 import { CurrencyReviewQueue } from '../../components/superadmin/CurrencyReviewQueue';
 import { NotificationsSection, ProfileSection, SecuritySection, timezones } from './settings/YouSections';
@@ -50,7 +51,7 @@ export function SuperAdminSettings() {
             : section === 'security' ? <SecuritySection />
             : section === 'notifications' ? <NotificationsSection />
             : section === 'company' ? <><CompanySection /><CurrencyHistory /></>
-            : section === 'plans' ? <PlansSection />
+            : section === 'plans' ? <><PlansSection /><div className="ss-ops"><AiBudgetPanel /></div></>
             : section === 'matching' ? <><MatchingSection go={go} /><div className="ss-ops"><WorkflowHealth /></div></>
             : section === 'rating' ? <RatingSection />
             : section === 'messages' ? <MessagesSection />

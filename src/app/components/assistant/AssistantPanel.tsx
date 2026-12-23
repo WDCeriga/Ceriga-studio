@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowUp, Check, ChevronDown, ImageUp, Loader2, Maximize2, Minimize2, Paperclip, RotateCcw, Square, SquarePen, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, Copy, ImageUp, Loader2, Maximize2, Minimize2, Paperclip, RotateCcw, Square, SquarePen, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { WoolMark } from './WoolMark';
 import { ReplyText } from './ReplyText';
 import { ChoiceVisual, hasVisual } from './ChoiceVisual';
 import { useBrandKit } from '../../lib/brandKit';
 import { assistantRoute, ATTACH_ACCEPT, readAttachment, type Attachment } from './transport';
+import { CreativeBrief, type BriefAnswer } from './CreativeBrief';
 import { useAssistant, type ActionItem, type ChatMessage, type ChoiceOption } from './useAssistant';
 import { TOOL_BY_NAME } from '../../../../shared/assistant/tools';
 import type { AssistantAdapter } from './types';
@@ -28,7 +29,7 @@ type Handle = 'move' | 'w' | 'e' | 's' | 'sw' | 'se';
  * Ceriga AI panel: floats over the right of the canvas, opens and closes without touching the design.
  * One panel for every Builder; the adapter supplies the Builder's context, tools and suggestions.
  */
-export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantAdapter | null; open: boolean; onClose: () => void }) {
+export function AssistantPanel({ adapter, open, onClose, start }: { adapter: AssistantAdapter | null; open: boolean; onClose: () => void; start?: string }) {
   const { kit } = useBrandKit();
   const ai = useAssistant(adapter, kit);
   const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
@@ -53,6 +54,16 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
 
   useEffect(() => { void assistantRoute().then(route => setAvailable(route.kind === 'none' ? route.reason : '')); }, []);
   useEffect(() => { if (open) requestAnimationFrame(() => input.current?.focus()); }, [open]);
+  // A garment started from a description: send it once, as soon as Ceriga AI can answer (or leave it ready to send).
+  const startSent = useRef(false);
+  useEffect(() => {
+    if (!open || !start || startSent.current || available === null || !adapter || ai.busy) return;
+    startSent.current = true;
+    if (available) { setDraft(start); return; }
+    pinned.current = true;
+    void ai.send(start);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, start, available, adapter, ai.busy]);
   useEffect(() => { const el = list.current; if (el && pinned.current) el.scrollTop = el.scrollHeight; }, [ai.messages, ai.phase, ai.approval]);
   useEffect(() => {
     const el = input.current; if (!el) return;
@@ -92,6 +103,11 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
   const endGesture = () => { gesture.current = null; panel.current?.removeAttribute('data-moving'); };
   const gestureProps = (handle: Handle) => ({ onPointerDown: startGesture(handle), onPointerMove: moveGesture, onPointerUp: endGesture, onPointerCancel: endGesture });
 
+  const briefFor = useRef<{ messageId: string; answer: BriefAnswer } | null>(null);
+  const answerBrief = (messageId: string, answer: BriefAnswer) => {
+    if (answer.how !== 'upload') { pinned.current = true; ai.answerBrief(messageId, answer); return; }
+    briefFor.current = { messageId, answer }; picker.current?.click();
+  };
   const attach = async (picked: File[]) => {
     if (!picked.length) return;
     setReading(true); setNotice('');
@@ -100,6 +116,8 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
       for (const file of picked.slice(0, 8)) {
         try { read.push(...await readAttachment(file)); } catch (error) { setNotice((error as Error).message); }
       }
+      const brief = briefFor.current; briefFor.current = null;
+      if (brief && read.length) { pinned.current = true; ai.answerBrief(brief.messageId, brief.answer, read.slice(0, 8)); return; }
       const ask = drawFor.current; drawFor.current = null;
       if (ask && read.length) { pinned.current = true; ai.pick(ask.messageId, `Draw a custom ${ask.part} from this photo.`, read.slice(0, 1)); return; }
       setFiles(current => [...current, ...read].slice(0, 8));
@@ -117,10 +135,12 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); }
   };
   const onPaste = (event: ClipboardEvent) => {
+    // Word, Excel and web pages copy a picture along with the text: the text wins.
+    if (event.clipboardData.getData('text/plain').trim()) return;
     const images = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'));
-    if (images.length) { event.preventDefault(); void attach(images); }
+    if (images.length) { event.preventDefault(); briefFor.current = null; void attach(images); }
   };
-  const onDrop = (event: DragEvent) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void attach([...event.dataTransfer.files]); };
+  const onDrop = (event: DragEvent) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); briefFor.current = null; void attach([...event.dataTransfer.files]); };
 
   const activity = <LiveDesignActivity busy={ai.busy} phase={ai.phase} actions={ai.messages.at(-1)?.actions ?? []} waiting={Boolean(ai.approval)} />;
   if (!adapter) return null;
@@ -152,7 +172,7 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
         </div>}
         {ai.messages.map((message, index) => <Message onOpen={setViewer} fullImage={ai.fullImage} key={message.id} message={message} last={index === ai.messages.length - 1} phase={ai.phase}
           canUndo={ai.canUndo(message.id)} onUndo={() => ai.undo(message.id)} onRetry={() => ai.retry(message.id)} busy={ai.busy}
-          onPick={option => { pinned.current = true; ai.pick(message.id, option); }} onUpload={part => { drawFor.current = { part, messageId: message.id }; picker.current?.click(); }} />)}
+          onPick={option => { pinned.current = true; ai.pick(message.id, option); }} onBrief={answer => answerBrief(message.id, answer)} onUpload={part => { drawFor.current = { part, messageId: message.id }; picker.current?.click(); }} />)}
         {ai.approval && <div className="cai-approval" role="alertdialog" aria-label={ai.approval.title}>
           <strong>{ai.approval.title}?</strong>
           <p>{ai.approval.detail}</p>
@@ -172,7 +192,7 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
           <textarea ref={input} rows={1} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={onKey} onPaste={onPaste}
             placeholder={empty ? 'e.g. ' + (adapter.suggestions()[0] ?? 'Make it oversized') : 'Ask for a change…'} aria-label="Message Ceriga AI" disabled={Boolean(available)} />
           <div className="cai-field-row">
-            <button type="button" className="cai-icon" onClick={() => { drawFor.current = null; picker.current?.click(); }} disabled={ai.busy || Boolean(available)} aria-label="Attach images or a PDF" data-tip="Attach images or a PDF" data-tip-side="top" data-tip-align="start"><Paperclip size={16} /></button>
+            <button type="button" className="cai-icon" onClick={() => { drawFor.current = null; briefFor.current = null; picker.current?.click(); }} disabled={ai.busy || Boolean(available)} aria-label="Attach images or a PDF" data-tip="Attach images or a PDF" data-tip-side="top" data-tip-align="start"><Paperclip size={16} /></button>
             <input ref={picker} type="file" accept={ATTACH_ACCEPT} multiple hidden onChange={event => { void attach([...(event.target.files ?? [])]); event.target.value = ''; }} />
             {ai.busy
               ? <button type="button" className="cai-send is-stop" onClick={ai.stop} aria-label="Stop" data-tip="Stop and undo this reply" data-tip-side="top" data-tip-align="end"><Square size={12} fill="currentColor" /></button>
@@ -184,26 +204,36 @@ export function AssistantPanel({ adapter, open, onClose }: { adapter: AssistantA
   );
 }
 
-function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick, onUpload, onOpen, fullImage }: { onOpen: (image: { src: string; alt: string }) => void; fullImage: (id: string) => string | undefined; message: ChatMessage; last: boolean; phase: string; canUndo: boolean; onUndo: () => void; onRetry: () => void; busy: boolean; onPick: (option: ChoiceOption) => void; onUpload: (part: CustomPart) => void }) {
+/** Copies a whole message. Where the browser refuses, it says so: the text can still be selected. */
+function CopyText({ text }: { text: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useEffect(() => { if (state === 'idle') return; const timer = setTimeout(() => setState('idle'), 1800); return () => clearTimeout(timer); }, [state]);
+  const copy = async () => { try { await navigator.clipboard.writeText(text.replace(/\*\*/g, '')); setState('copied'); } catch { setState('failed'); } };
+  return <button type="button" className="cai-copy" onClick={() => void copy()} aria-live="polite">{state === 'copied' ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}{state === 'copied' ? 'Copied' : state === 'failed' ? 'Select the text to copy it' : 'Copy'}</button>;
+}
+
+function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick, onUpload, onOpen, fullImage, onBrief }: { onBrief: (answer: BriefAnswer) => void; onOpen: (image: { src: string; alt: string }) => void; fullImage: (id: string) => string | undefined; message: ChatMessage; last: boolean; phase: string; canUndo: boolean; onUndo: () => void; onRetry: () => void; busy: boolean; onPick: (option: ChoiceOption) => void; onUpload: (part: CustomPart) => void }) {
   if (message.role === 'user') return <div className="cai-user">
     {!!message.attachments?.length && <div className="cai-user-files">{message.attachments.map((file, index) => file.thumb ? <button key={file.id} type="button" className="cai-open" aria-label={`Enlarge ${file.name}`} onClick={() => onOpen({ src: fullImage(file.id) ?? file.thumb, alt: file.name })}><img src={file.thumb} alt={file.name} /></button> : <span key={file.id}>Image {index + 1}</span>)}</div>}
-    {message.text && <p>{message.text}</p>}
+    {message.text && <><p data-allow-select>{message.text}</p><CopyText text={message.text} /></>}
   </div>;
   const streaming = message.state === 'streaming';
   return <div className="cai-reply">
     {!!message.actions?.length && <ActionSummary actions={message.actions} working={streaming} />}
-    {message.text && <ReplyText text={message.text} />}
+    {message.text && <div data-allow-select><ReplyText text={message.text} /></div>}
     {!!message.previews?.length && <div className="cai-previews">{message.previews.map((item, index) => <figure key={index}><button type="button" className="cai-open" aria-label={`Enlarge ${item.name}`} onClick={() => onOpen({ src: item.src, alt: item.name })}><img src={item.src} alt={item.name} /></button><figcaption>{item.name}</figcaption></figure>)}</div>}
     {message.choices && message.state !== 'streaming' && <Choices choices={message.choices} busy={busy} onPick={onPick} onUpload={onUpload} />}
+    {message.brief && <CreativeBrief brief={message.brief} busy={busy} onAnswer={onBrief} />}
     {streaming && last && phase && !message.actions?.some(action => action.status === 'running' || action.status === 'waiting') && <p className="cai-phase"><WoolMark size={15} busy />{phase}…</p>}
-    {message.state === 'error' && <p className="cai-error">{message.error}{message.batch === 'rolled-back' ? ' Your design is as it was before.' : message.batch === 'applied' ? ' The changes made so far are kept.' : ''} <button type="button" onClick={onRetry} disabled={busy}>Retry</button></p>}
+    {message.text && !streaming && <CopyText text={message.text} />}
+    {message.state === 'error' && <p className="cai-error"><span data-allow-select>{message.error}</span>{message.batch === 'rolled-back' ? ' Your design is as it was before.' : message.batch === 'applied' ? ' The changes made so far are kept.' : ''} <button type="button" onClick={onRetry} disabled={busy}>Retry</button></p>}
     {message.state === 'stopped' && <p className="cai-muted">Stopped.{message.batch === 'rolled-back' ? ' Changes from this reply were undone.' : ''}</p>}
     {(message.state === 'done' || message.state === 'error') && message.batch === 'applied' && canUndo && <button type="button" className="cai-undo" onClick={onUndo} disabled={busy}><RotateCcw size={12} />Undo these changes</button>}
     {(message.batch === 'undone' || message.batch === 'restored') && <p className="cai-muted">{message.batch === 'undone' ? 'Undone.' : 'Design restored to before this change.'}</p>}
   </div>;
 }
 
-const ARTWORK_TOOLS = /^(create_text|create_shape|update_object|apply_effect|transform_objects|edit_artwork_structure|generate_artwork|place_object|place_reference_image|trace_artwork|align_objects|arrange_layer|delete_objects|replace_all_artwork|edit_surface_artwork|place_surface_image|apply_image_filter|create_pattern|update_pattern|add_distress|select_object)$/;
+const ARTWORK_TOOLS = /^(create_text|create_shape|update_object|apply_effect|transform_objects|edit_artwork_structure|generate_artwork|edit_artwork_image|place_object|place_reference_image|trace_artwork|align_objects|arrange_layer|delete_objects|replace_all_artwork|edit_surface_artwork|place_surface_image|apply_image_filter|create_pattern|update_pattern|add_distress|select_object)$/;
 const areaOf = (tool = '') => /label/.test(tool) ? 'Labels' : /packaging/.test(tool) ? 'Packaging' : ARTWORK_TOOLS.test(tool) ? 'Artwork' : 'Garment';
 /** Plain wording for a finished step: no internal words, no raw codes. */
 const plain = (action: ActionItem) => (action.detail ?? action.label).replace(/\bnative\s+/gi, '').replace(/\beditable\s+/gi, '').replace(/\s*\(library:[^)]*\)/i, '');

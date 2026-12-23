@@ -314,7 +314,7 @@ class ConstructionRegionTests(unittest.TestCase):
         self.assertTrue(any("Bridged" in w for w in warnings))
 
     def test_default_provider_mock_two_images_no_redraw(self):
-        settings = {"OPENAI_API_KEY": "test-key", "OPENAI_MODEL": "astra"}
+        settings = {"CERIGA_ALLOW_UNMETERED_AI": "1", "OPENAI_API_KEY": "test-key", "OPENAI_MODEL": "astra"}
         payload = {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": '{"regions":[],"warnings":["Review required"]}'}]}]}
         with (patch("lineart.load_secrets", return_value=settings),
               patch("asset_providers.OpenAITransport.post", return_value=payload) as post,

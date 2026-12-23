@@ -21,6 +21,7 @@ const LOCAL_LIBRARIES: LocalLibrary[] = [
   { name: 'text-styles', key: uid => `ceriga-text-styles:${uid}`, perAccount: true, event: 'ceriga-text-styles-change' },
   { name: 'brand-inks', key: uid => `ceriga-brand-inks:${uid}`, perAccount: true },
   { name: 'pattern-colours', key: () => 'ceriga.patternSavedColors' },
+  { name: 'recent-colours-shared', key: () => 'ceriga.recentColours.v1' },
   { name: 'recent-colours', key: () => 'ceriga.sketch.recentColours' },
   { name: 'artwork-uploads', key: () => 'ceriga_print_upload_library' },
   { name: 'font-recents', key: () => 'ceriga-font-recents' },

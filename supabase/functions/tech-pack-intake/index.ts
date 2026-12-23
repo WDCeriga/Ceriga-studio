@@ -1,3 +1,5 @@
+import {reserveAiAction,completeCustomerRequest,AiCreditError} from '../_shared/aiCredits.ts';
+import {edgeAiUsage} from '../_shared/aiUsage.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {getTechPackProvider} from '../../../shared/techPackProvider.ts';
 import {parseTechPackAnalysis,readyToSubmit,type TechPackAnalysis,type TechPackDraft} from '../../../shared/techPackIntake.ts';
@@ -38,37 +40,46 @@ async function createIntakeOrder(session:ReturnType<typeof createClient>,db:Retu
 Deno.serve(async request=>{
   if(request.method==='OPTIONS')return new Response(null,{headers:cors});
   if(request.method!=='POST')return reply({error:'Use POST.'},405);
+  let credits:Awaited<ReturnType<typeof reserveAiAction>>|null=null;let meter:ReturnType<typeof edgeAiUsage>|null=null;let successful=false;let finishFree:(()=>Promise<void>)|undefined;
+  const respond=(value:unknown,status=200)=>{successful=status<400;return reply(value,status);};
   try{
     const url=Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SUPABASE_ANON_KEY')!;
     const authorization=request.headers.get('Authorization')??'';
     const session=createClient(url,anon,{global:{headers:{Authorization:authorization}}});
     const {data:identity,error:authError}=await session.auth.getUser();
-    if(authError||!identity.user)return reply({error:'Please sign in to continue.'},401);
+    if(authError||!identity.user)return respond({error:'Please sign in to continue.'},401);
     const input=await request.json();
-    if(!/^[a-f0-9-]{36}$/i.test(input.id??''))return reply({error:'Invalid request.'},400);
+    if(!/^[a-f0-9-]{36}$/i.test(input.id??''))return respond({error:'Invalid request.'},400);
     const db=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const action=input.action==='review'?'techpack_review':input.action==='submit'?'techpack_submit':'techpack_analysis';
+    finishFree=()=>completeCustomerRequest(db,identity.user.id,input.customerRequestId,successful,action);
+    const meteredFetch:typeof fetch=async(...args)=>{
+      if(!credits){credits=await reserveAiAction(db,identity.user.id,action,input.requestId,input.maxCredits,input.customerRequestId,action);meter=edgeAiUsage(db,identity.user.id,action,credits.id,credits.budgeted);}
+      return meter!.fetch(...args);
+    };
+    const meteredOpenai={...openai,fetchImpl:meteredFetch};
     const {data:row,error}=await db.from('tech_pack_requests').select('*').eq('id',input.id).eq('user_id',identity.user.id).single();
-    if(error||!row)return reply({error:'Tech pack not found.'},404);
+    if(error||!row)return respond({error:'Tech pack not found.'},404);
     if(input.action==='review'){
-      if(row.status!=='review'||!row.analysis)return reply({error:'Analyse your PDF first.'},400);
-      const answers=await reviewAnswersOnServer(getTechPackProvider(openai),parseTechPackAnalysis(row.analysis),input.answers,row.answers_checked??{});
+      if(row.status!=='review'||!row.analysis)return respond({error:'Analyse your PDF first.'},400);
+      const answers=await reviewAnswersOnServer(getTechPackProvider(meteredOpenai),parseTechPackAnalysis(row.analysis),input.answers,row.answers_checked??{});
       const {error:saveError}=await db.from('tech_pack_requests').update({answers,answers_checked:answers}).eq('id',row.id).eq('status','review');
-      if(saveError)return reply({error:'Your answers could not be saved. Please retry.'},409);
-      return reply({answers});
+      if(saveError)return respond({error:'Your answers could not be saved. Please retry.'},409);
+      return respond({answers});
     }
     if(input.action==='submit'){
       if(row.status==='submitted'){
         // A retry after a failed order step finishes the order without resubmitting.
         const orderId=row.order_id??await createIntakeOrder(session,db,row,parseTechPackAnalysis(row.analysis));
-        return reply({submittedAt:row.submitted_at,id:row.id,orderId});
+        return respond({submittedAt:row.submitted_at,id:row.id,orderId});
       }
-      if(!row.analysis||row.analysis.mode==='test')return reply({error:'Analyse and review your PDF first.'},400);
+      if(!row.analysis||row.analysis.mode==='test')return respond({error:'Analyse and review your PDF first.'},400);
       const analysis=parseTechPackAnalysis(row.analysis);
       // Revalidate choices against server-owned suggestions. Only changed typed answers use AI.
-      const answers=await reviewAnswersOnServer(getTechPackProvider(openai),analysis,input.answers??{},row.answers_checked??{});
-      if(!readyToSubmit({analysis,answers,purpose:input.purpose==='sample'?'sample':'quote'}))return reply({error:'Check your answers before submitting.'},400);
+      const answers=await reviewAnswersOnServer(getTechPackProvider(meteredOpenai),analysis,input.answers??{},row.answers_checked??{});
+      if(!readyToSubmit({analysis,answers,purpose:input.purpose==='sample'?'sample':'quote'}))return respond({error:'Check your answers before submitting.'},400);
       if(input.consent!==true||typeof input.contactName!=='string'||!input.contactName.trim()||
-        typeof input.email!=='string'||!/^\S+@\S+\.\S+$/.test(input.email))return reply({error:'Add your contact details and confirm the review.'},400);
+        typeof input.email!=='string'||!/^\S+@\S+\.\S+$/.test(input.email))return respond({error:'Add your contact details and confirm the review.'},400);
       // Prints were uploaded by the customer into this request's own folder; keep only well-formed entries there.
       const folder=`${row.user_id}/${row.id}/prints/`;
       const prints=(Array.isArray(input.prints)?input.prints:[]).slice(0,40).filter((p:Record<string,unknown>)=>p&&typeof p.path==='string'&&p.path.startsWith(folder)&&!p.path.includes('..')&&/\.(png|jpg|webp)$/.test(p.path))
@@ -79,22 +90,22 @@ Deno.serve(async request=>{
         notes:typeof input.notes==='string'?input.notes.slice(0,12000):'',purpose:input.purpose==='sample'?'sample':'quote',
         status:'submitted',submitted_at:submittedAt,prints,
       }).eq('id',row.id).eq('status','review').select('id,submitted_at').maybeSingle();
-      if(saveError||!updated)return reply({error:'This request changed. Refresh before submitting.'},409);
+      if(saveError||!updated)return respond({error:'This request changed. Refresh before submitting.'},409);
       const orderId=await createIntakeOrder(session,db,{...row,answers,purpose:input.purpose==='sample'?'sample':'quote',contact_name:input.contactName,email:input.email,notes:input.notes,prints},analysis);
-      return reply({id:updated.id,submittedAt:updated.submitted_at,orderId});
+      return respond({id:updated.id,submittedAt:updated.submitted_at,orderId});
     }
-    if(input.action!=='analyse')return reply({error:'Unknown action.'},400);
-    if(row.analysis&&(input.designSpec!==true||row.analysis.styles?.every((style:{designFields?:unknown})=>style.designFields)))return reply({analysis:row.analysis});
-    if(row.status==='submitted')return reply({error:'This request is already submitted.'},409);
-    const provider=getTechPackProvider(openai);
-    if(!provider)return reply({error:'PDF analysis is not configured yet. Your uploaded draft is saved.'},503);
+    if(input.action!=='analyse')return respond({error:'Unknown action.'},400);
+    if(row.analysis&&(input.designSpec!==true||row.analysis.styles?.every((style:{designFields?:unknown})=>style.designFields)))return respond({analysis:row.analysis});
+    if(row.status==='submitted')return respond({error:'This request is already submitted.'},409);
+    const provider=getTechPackProvider(meteredOpenai);
+    if(!provider)return respond({error:'PDF analysis is not configured yet. Your uploaded draft is saved.'},503);
     const stale=row.status==='analysing'&&Date.now()-Date.parse(row.analysis_started_at??row.created_at)>5*60*1000;
-    if(row.status==='analysing'&&!stale)return reply({error:'This PDF is already being analysed. Try again shortly.'},409);
+    if(row.status==='analysing'&&!stale)return respond({error:'This PDF is already being analysed. Try again shortly.'},409);
     const startedAt=new Date().toISOString();
     let claim=db.from('tech_pack_requests').update({status:'analysing',analysis_started_at:startedAt}).eq('id',row.id).eq('status',row.status);
     if(row.analysis_started_at)claim=claim.eq('analysis_started_at',row.analysis_started_at);
     const {data:locked}=await claim.select('id').maybeSingle();
-    if(!locked)return reply({error:'Analysis is already running.'},409);
+    if(!locked)return respond({error:'Analysis is already running.'},409);
     try{
       const {data:file,error:fileError}=await db.storage.from('tech-packs').download(row.storage_path);
       if(fileError||!file)throw new Error('The uploaded PDF could not be opened.');
@@ -102,12 +113,17 @@ Deno.serve(async request=>{
       analysis.mode='ai';
       const {error:saveError}=await db.from('tech_pack_requests').update({analysis,status:'review'}).eq('id',row.id).eq('status','analysing').eq('analysis_started_at',startedAt);
       if(saveError)throw new Error('The analysis could not be saved. Please retry.');
-      return reply({analysis});
+      return respond({analysis});
     }catch(error){
       await db.from('tech_pack_requests').update({status:'draft'}).eq('id',row.id).eq('status','analysing').eq('analysis_started_at',startedAt);
       throw error;
     }
   }catch(error){
-    return reply({error:error instanceof Error?error.message:'The request could not be completed.'},400);
+    return respond({error:error instanceof Error?error.message:'The request could not be completed.'},error instanceof AiCreditError?error.status:400);
+  }finally{
+    if(credits){
+      await meter?.flush();
+      try{await credits.finish(successful,(meter?.attempts??0)>0);}catch{return reply({error:'The credit update could not be confirmed. Any unfinished hold will expire automatically.'},503);}
+    }else if(finishFree){try{await finishFree();}catch{return reply({error:'The request credit update could not be confirmed.'},503);}}
   }
 });

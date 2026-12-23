@@ -4,7 +4,7 @@ import { createGarmentRegressionFixture, createCroppedTankFixture } from '../../
 
 export function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 export function verifyFabricModel() {
-  check(FABRIC_LIBRARY.length === 14 && new Set(FABRIC_LIBRARY.map(f => f.id)).size === 14, 'Expected 14 distinct fabrics');
+  check(FABRIC_LIBRARY.length === 53 && new Set(FABRIC_LIBRARY.map(f => f.id)).size === 53, 'Expected 53 distinct fabrics');
   for (const fabric of FABRIC_LIBRARY) {
     check(fabric.composition && fabric.gsm > 0 && fabric.scale > 0 && fabric.structure && fabric.drape && fabric.thickness && fabric.stretch, `Missing metadata: ${fabric.id}`);
     check(fabric.roughness >= 0 && fabric.roughness <= 1 && fabric.sheen >= 0 && fabric.sheen <= 1, 'Invalid rendering metadata');
@@ -12,7 +12,7 @@ export function verifyFabricModel() {
   }
   const layers = resolveGarmentLayers({ garmentType: 'tshirt', selection: getDefaultGarmentSelection('tshirt', 'regular'), fit: 'regular' });
   const before = JSON.stringify(layers), parts = fabricPartsFromLayers(layers, 'tshirt');
-  check(parts.some(part => part.id === 'base') && parts.some(part => part.id === 'neck'), 'Missing tee solids');
+  check(parts.some(part => part.id === 'base') && parts.some(part => part.id === 'neck'), `Missing tee solids: ${parts.map(part => part.id)}`);
   check(!parts.some(part => ['outline', 'stitching'].includes(part.id)), 'Ink exposed as a fabric target');
   check(fabricTargets(parts).some(target => target.id === 'group:sleeves') && fabricTargets(parts).some(target => target.id === 'sleeveLeft'), 'Missing group or side targets');
   const original: FabricAssignments = { assignments: { unrelated: 'denim-twill' }, unlinkedGroups: [] };

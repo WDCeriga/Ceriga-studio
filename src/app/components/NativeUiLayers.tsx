@@ -1,7 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { noteColour } from '../lib/recentColours';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import '../../styles/native-ui.css';
+import { detectBuilderDevice } from './builder/shell/builderDevice';
 
 /**
  * The app's own versions of the bits browsers draw themselves, mounted once at the root so every page gets them:
@@ -320,7 +322,8 @@ function ColourLayer() {
 
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
-      if (!fine()) return;
+      // Laptops and iPads get the app's picker; phones keep the system wheel, which suits a small screen.
+      if (!fine() && detectBuilderDevice() !== 'tablet') return;
       // A click on its label reaches the input as a click too, so the input is always the target here.
       const el = event.target instanceof HTMLInputElement && event.target.type === 'color' ? event.target : null;
       if (!el || el.disabled || optedOut(el)) return;
@@ -328,8 +331,13 @@ function ColourLayer() {
       setValue(el.value || '#171717');
       setInput(current => (current === el ? null : el));
     };
+    // The system wheel on phones reports its colour once, when it closes.
+    const onChange = (event: Event) => {
+      if (event.isTrusted && event.target instanceof HTMLInputElement && event.target.type === 'color') noteColour(event.target.value);
+    };
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
+    document.addEventListener('change', onChange, true);
+    return () => { document.removeEventListener('click', onClick, true); document.removeEventListener('change', onChange, true); };
   }, []);
 
   useEffect(() => {
@@ -343,8 +351,10 @@ function ColourLayer() {
     };
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('mousedown', onDown, true);
-    window.addEventListener('resize', close);
-    return () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onDown, true); window.removeEventListener('resize', close); };
+    // The iPad keyboard opening for the HEX field resizes the window; that is not a reason to close.
+    const onResize = () => { if (!box.current?.contains(document.activeElement)) close(); };
+    window.addEventListener('resize', onResize);
+    return () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onDown, true); window.removeEventListener('resize', onResize); };
   }, [input]);
 
   useLayoutEffect(() => {

@@ -71,6 +71,9 @@
 .st-pay-empty > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .st-pay-empty b, .st-receipts b { font: 500 13px/1.4 var(--cx-font); color: var(--cx-ink); }
 .st-pay-empty small, .st-receipts small { font: var(--cx-t-meta); color: var(--cx-muted); line-height: 1.5; }
+.st-credits-link { color: var(--cx-ink-2); text-decoration: none; transition: background-color .12s ease; }
+.st-credits-link:hover { background: #f6f6f4; }
+.st-credits-link:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--cx-line), 0 0 0 3px rgba(20, 20, 20, .12); }
 .st-pay-ic { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: #f0f0ed; color: var(--cx-ink-2); }
 .st-receipts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .st-receipts li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--cx-line); }

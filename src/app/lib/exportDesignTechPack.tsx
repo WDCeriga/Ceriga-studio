@@ -1,31 +1,18 @@
+import {artworkFile,garmentPictureForTechPack} from './techPack/assets';
 import {jsPDF} from 'jspdf';
-import {createRoot} from 'react-dom/client';
-import {ProjectGarmentPreview} from '../components/studio/ProjectGarmentPreview';
 import type {BuilderState} from '../pages/Builder';
-import {toCanvas} from 'html-to-image';
-import {trimCanvas} from './garmentPicture';
 import {designArtwork,designTechPackChecks} from './designTechPack';
 import {resolveStudioArtwork} from './studioArtwork';
+import {ribWidthMm} from '../data/ribWidth';
 import {FABRIC_LIBRARY,fabricLookSummary,withLook} from '../data/garmentFabrics';
 import {importedMeasurementGuides} from '../data/importedGarmentMeasurements';
 import {svgToPngDataUrl,dataUrlToPngDataUrl} from './techPackRasterize';
 import type {ImportedGarmentView} from '../data/importedGarment';
 
-const frames=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
 async function picture(state:BuilderState,view:ImportedGarmentView){
- const id='design-export-'+crypto.randomUUID(),host=document.createElement('div');host.dataset.lsThumb=id;
- Object.assign(host.style,{position:'fixed',left:'0',top:'0',zIndex:'-2147483647',width:'700px',height:'700px',pointerEvents:'none',background:'transparent'});document.body.appendChild(host);
- const root=createRoot(host);
- try{
-  root.render(<ProjectGarmentPreview state={state} garmentType={state.garmentType} view={view} fill={false} className="h-full w-full"/>);
-  for(let i=0;i<100&&!host.querySelector('svg path');i++)await new Promise(r=>setTimeout(r,50));
-  if(!host.querySelector('svg path'))throw new Error('The uploaded garment preview is not ready. Reopen the garment and try again.');
-  await document.fonts.ready;let prior='',stable=0;for(let i=0;i<60&&stable<3;i++){await frames();const markup=host.innerHTML;stable=markup===prior?stable+1:0;prior=markup;}await Promise.all([...host.querySelectorAll('img')].map(img=>img.decode()));await frames();
-  const canvas=await toCanvas(host,{pixelRatio:2,cacheBust:false,skipFonts:false,style:{position:'relative',left:'0',top:'0',transform:'none',zIndex:'0'}});
-  const pixels=canvas.getContext('2d')!.getImageData(0,0,canvas.width,canvas.height).data;
-  if(!pixels.some((v,i)=>i%4===3&&v>8))throw new Error('The garment preview was blank. Reopen the design before exporting.');
-  return trimCanvas(canvas).toDataURL('image/png');
- }finally{root.unmount();host.remove()}
+ const result=await garmentPictureForTechPack(state,view);
+ if(!result)throw new Error('The uploaded garment preview is not ready. Reopen it and try again.');
+ return result.src;
 }
 function guideSvg(state:BuilderState,view:ImportedGarmentView){
  const garment=state.importedGarment!;
@@ -57,13 +44,14 @@ export async function buildDesignTechPack(state:BuilderState,name:string){
  heading('Fabric & colour');const fabric=FABRIC_LIBRARY.find(f=>f.id===state.fabricAssignments?.garmentDefault);row('Selected fabric',fabric?.name??state.fabricType);row('Composition',state.materialSpecs?.composition||'Not confirmed - library composition is a suggestion');row('Fabric weight',state.gsm?state.gsm+' GSM':'Not specified');
  for(const [key,value] of Object.entries(state.materialSpecs??{}))if(value&&!['composition','swatchPhoto','ribPresetSnapshot'].includes(key))row(key,value);
  for(const [id,look] of Object.entries(state.fabricAssignments?.looks??{})){const edited=withLook(FABRIC_LIBRARY.find(f=>f.id===id),look);const text=edited?fabricLookSummary(edited):'';if(text)row(`${edited!.name} look`,text)}
+ for(const [key,pitch] of Object.entries(state.fabricAssignments?.ribWidths??{}))row('Rib width for '+(garment.parts.find(part=>part.id===key)?.name??key),'About '+ribWidthMm(pitch)+' mm per rib');
  for(const [key,id] of Object.entries(state.fabricAssignments?.assignments??{}))row('Fabric for '+key,FABRIC_LIBRARY.find(f=>f.id===id)?.name??id);
  for(const [key,id] of Object.entries(state.fabricAssignments?.categoryDefaults??{}))row('Fabric group '+key,FABRIC_LIBRARY.find(f=>f.id===id)?.name??id);
  for(const [i,c] of state.colors.entries())row('Colour '+(i+1),c.hex+(c.pantone?' / '+c.pantone:''));for(const [part,colour] of Object.entries(state.partColors??{}))row('Part colour / '+part,colour);
  heading('Construction & finishing');row('Detected construction (reference)',garment.manifest.construction);row('Selected uploaded construction',Object.entries(garment.constructionTypes??{}).map(([k,v])=>k+': '+v).join('; '));
  for(const d of state.garmentDetails??[])row(d.name||d.type,[d.type,d.fill?'Colour '+d.fill:'',d.stitch?'Thread '+d.stitch:''].filter(Boolean).join(' / '));
- heading('Artwork & decoration');const artwork=designArtwork({...state,studioArtwork:resolveStudioArtwork(state)});if(!artwork.length)row('Decoration',state.extraDetails['designDecoration']||'No separate artwork supplied. Confirm whether garment is plain.');
- for(const [i,el] of artwork.entries()){row('Artwork '+(i+1),el.layerName||el.type);row('Side',el.side??'front');row('Production method',el.printMethod||'To confirm');row('Material, size & placement',state.extraDetails['designPrint:'+el.id]||'Not specified. Preview coordinates are not production dimensions.');row('Ink / thread colour',el.color||'Refer to original artwork; confirm colour references');row('Finish',el.artworkFinish?.type||'Standard / confirm');if(el.type==='text')row('Text',el.content);else if(el.type==='image'&&el.content.startsWith('data:image/'))await image(el.content,'Artwork reference',65)}
+ heading('Artwork & decoration');const allArtwork=resolveStudioArtwork(state),artwork=designArtwork({...state,studioArtwork:allArtwork});if(!artwork.length)row('Decoration',state.extraDetails['designDecoration']||'No separate artwork supplied. Confirm whether garment is plain.');
+ for(const [i,el] of artwork.entries()){row('Artwork '+(i+1),el.layerName||el.type);row('Side',el.side??'front');row('Production method',el.printMethod||'To confirm');row('Material, size & placement',state.extraDetails['designPrint:'+el.id]||'Not specified. Preview coordinates are not production dimensions.');row('Ink / thread colour',el.color||'Refer to original artwork; confirm colour references');row('Finish',el.artworkFinish?.type||'Standard / confirm');if(el.type==='text')row('Text',el.content);{const current=await artworkFile(el,allArtwork);if(!current)throw new Error('Artwork could not be rendered. Reopen it and try again.');await image(current.src,'Current artwork',65)}}
  heading('Production instructions');for(const [key,value] of Object.entries(state.extraDetails??{}))if(value&&!key.startsWith('designConfirmed:')&&!key.startsWith('designPrint:'))row(({designFabric:'Fabric requirements',designTrims:'Trim and lining materials',designColours:'Colour matching',designConstruction:'Construction instructions',designFinish:'Wash and finishing',designDecoration:'Decoration plan'} as Record<string,string>)[key]??key,value);
  for(const entry of Object.values(state.pageReferences??{})){row(entry.title,entry.specification||entry.notes);for(const group of entry.groups??[])row(group.title,group.points.join(' / '));for(const file of entry.files){row('Reference file',file.name);if(file.src?.startsWith('data:image/'))await image(file.src,file.name,90)}}
  heading('Labels, packaging & quantities');row('Label plan',state.labelType||'Not requested');row('Packaging plan',state.packagingType||'Not requested');for(const l of state.garmentLabels??[])row('Label',[l.brand,l.category,l.method,l.position,l.widthMm+' x '+l.heightMm+' mm'].filter(Boolean).join(' / '));

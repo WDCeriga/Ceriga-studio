@@ -11,6 +11,8 @@ export const DEFAULT_IMAGE_MODEL = 'gpt-image-2.6-sunburst';
 
 export type AssistantModelConfig = {
   apiKey: string;
+  /** Optional server-side metering transport; never sent to the browser. */
+  fetchImpl?: typeof fetch;
   chatModel: string;
   imageModel: string;
   reasoning: 'none' | 'low' | 'medium' | 'high';

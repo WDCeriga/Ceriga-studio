@@ -1,3 +1,4 @@
+import { PaintInput } from '../../PrintStudioColorPopover';
 import { useState } from 'react';
 import { CornerDownRight, Plus, Trash2 } from 'lucide-react';
 import type { DesignElement } from '../../PrintStudioEditor';
@@ -5,7 +6,7 @@ import { StudioFold, StudioNumber, StudioRange } from '../../shell/StudioControl
 import { MaterialSelect } from '../../shell/MaterialSelect';
 import { useArtworkDocument } from '../../printsStudio/ArtworkDocumentContext';
 import { usePrintsStudio } from '../../printsStudio/PrintsStudioContext';
-import { shapeToEditablePath } from '../../../../lib/shapeGeometry';
+import { shapeBasePath } from '../../../../lib/shapeGeometry';
 import { BLEND_MAX_STEPS, addBlendKey, clearBlendSpine, expandBlend, releaseBlend, removeBlendKey, setBlendSpine, updateBlend, updateBlendSource, type BlendEasing, type BlendSettings } from '../geometry/blend';
 import './blend-controls.css';
 
@@ -17,7 +18,7 @@ const EASINGS: { id: BlendEasing; label: string; d: string }[] = [
 ];
 
 function Well({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
-  return <label className="cx-blend-well"><span>{label}</span><input type="color" aria-label={`${label} colour`} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#171717'} onChange={event => onChange(event.target.value)} /></label>;
+  return <div className="cx-blend-well"><span>{label}</span><PaintInput className="cx-ink-swatch" ariaLabel={`${label} colour`} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#171717'} onChange={event => onChange(event.target.value)} /></div>;
 }
 
 /** Every blend value: quick look and steps first, then line, flow, spine and live source paths. */
@@ -35,7 +36,7 @@ export function BlendControls({ element, update }: { element: DesignElement; upd
   const paths = (artwork?.elements ?? []).filter(item => item.id !== element.id && item.type === 'shape' && !item.hidden && (item.side ?? 'front') === (element.side ?? 'front'));
   const editPoints = () => {
     if (!source) return;
-    if (!source.shapePath) update(updateBlendSource(element, source.id, { shapePath: shapeToEditablePath(source), shapeCornerRadius: 0 }));
+    if (!source.shapePath) update(updateBlendSource(element, source.id, { shapePath: shapeBasePath(source), shapeCornerRadius: 0 }));
     studio.setTool('select'); studio.setPathEditingId(null); studio.setLogoRegionEditing({ rootId: element.id, regionId: source.id });
   };
   return <StudioFold title="Blend" value={s.mode === 'steps' ? `${s.steps} steps` : `${mm(s.spacing)} mm`} open>

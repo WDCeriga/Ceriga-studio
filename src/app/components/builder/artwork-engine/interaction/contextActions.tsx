@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import {
-  Copy, FlipHorizontal2, FlipVertical2, Trash2, Lock, Unlock, Type, Crop, ArrowUpToLine, ArrowUp, ArrowDown, ArrowDownToLine,
+  Copy, LassoSelect, FlipHorizontal2, FlipVertical2, Trash2, Lock, Unlock, Type, Crop, ArrowUpToLine, ArrowUp, ArrowDown, ArrowDownToLine,
   AlignHorizontalJustifyStart, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd,
   AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd,
   AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, LayoutGrid, Target, Layers, Group, Blend, MousePointerClick, Flower2, ALargeSmall, Waves, Sparkles, TypeOutline, SquareDot, Spline, SquareDashed, Eraser, Palette, ScanLine, Brush,
@@ -25,6 +25,7 @@ export type ContextHandlers = {
   arrange: (direction: ArrangeDirection) => void;
   editText?: () => void;
   crop?: () => void;
+  chooseArea?: () => void;
   align?: (to: AlignTo, scope: 'selection' | 'print-area') => void;
   distribute?: (axis: 'x' | 'y') => void;
   centreOnGarment?: () => void;
@@ -39,6 +40,9 @@ export type ContextHandlers = {
   /** Single text: stretch individual letters on the canvas. */
   stretchLetters?: { on: boolean; toggle: () => void };
   /** Single object: add a linked reflection below it. */
+  copyStyle?: () => void;
+  pasteStyle?: () => void;
+  selectSimilar?: { label: string; count: number; run: () => void }[];
   reflect?: () => void;
   textRecipes?: { active?: string; apply: (id: string) => void; clear?: () => void };
   /** Multi-select of paths: make a live blend. */
@@ -103,25 +107,25 @@ export function contextActionsFor(selection: ContextSelection, h: ContextHandler
         { id: 'dist-x', label: 'Space evenly across', icon: <AlignHorizontalDistributeCenter size={ICON} />, disabled: selection.count < 3, onSelect: () => h.distribute?.('x') },
         { id: 'dist-y', label: 'Space evenly down', icon: <AlignVerticalDistributeCenter size={ICON} />, disabled: selection.count < 3, onSelect: () => h.distribute?.('y') },
         { id: 'sep-1', label: '' },
-        alignMenu(h, 'print-area', 'Align to print area'),
-        { id: 'garment', label: 'Centre on garment', icon: <LayoutGrid size={ICON} />, onSelect: () => h.centreOnGarment?.() },
+        { id: 'garment', label: 'Centre', icon: <LayoutGrid size={ICON} />, onSelect: () => h.centreOnGarment?.() },
         { id: 'sep-2', label: '' },
         { id: 'duplicate', label: 'Duplicate', icon: <Copy size={ICON} />, onSelect: h.duplicate },
         { id: 'delete', label: 'Delete', icon: <Trash2 size={ICON} />, tone: 'danger', onSelect: h.remove },
       ],
-      overflow: [],
+      overflow: h.pasteStyle ? [{ id: 'paste-style', label: 'Paste style', icon: <Sparkles size={ICON} />, onSelect: h.pasteStyle }] : [],
     };
   }
   const locked = Boolean(selection.locked);
   const primary: ContextAction[] = [];
   if (selection.type === 'text' && h.editText) primary.push({ id: 'edit', label: 'Edit text', icon: <Type size={ICON} />, showLabel: true, disabled: locked, onSelect: h.editText });
-  if (selection.type === 'image' && h.crop) primary.push({ id: 'crop', label: 'Crop', icon: <Crop size={ICON} />, showLabel: true, disabled: locked, onSelect: h.crop });
+  if (selection.type === 'image' && h.crop) primary.push({ id: 'crop', label: 'Crop', icon: <Crop size={ICON} />, disabled: locked, onSelect: h.crop });
+  if (selection.type === 'image' && h.chooseArea) primary.push({ id: 'area', label: 'Select an area', icon: <LassoSelect size={ICON} />, disabled: locked, onSelect: h.chooseArea });
   if (selection.type === 'drawing' && h.restyle && !locked) primary.push({ id: 'restyle', label: 'Restyle', icon: <Brush size={ICON} />, showLabel: true, menu: [...h.restyle.options.map((option): ContextAction => ({ id: 'restyle-' + option.id, label: option.label, pressed: h.restyle!.active === option.id, onSelect: () => h.restyle!.apply(option.id) })), ...(h.restyle.clear ? [{ id: 'sep-restyle', label: '' }, { id: 'restyle-clear', label: 'Back to original', onSelect: h.restyle.clear }] : [])] });
   if (selection.type === 'drawing' && h.drawingEffects && !locked) primary.push({ id: 'drawing-effects', label: 'Effects', icon: <Sparkles size={ICON} />, showLabel: true, menu: h.drawingEffects.options.map((option): ContextAction => ({ id: 'fx-' + option.id, label: option.label, pressed: h.drawingEffects!.active.includes(option.id), onSelect: () => h.drawingEffects!.toggle(option.id) })) });
   if (selection.type === 'drawing' && h.makeVector && !locked) primary.push({ id: 'make-vector', label: 'Make vector', icon: <Spline size={ICON} />, onSelect: h.makeVector });
   if (selection.type === 'image' && h.image && !locked) primary.push(
     { id: 'look', label: 'Look', icon: <Sparkles size={ICON} />, showLabel: true, menu: h.image.looks.map((look): ContextAction => ({ id: 'look-' + look.id, label: look.label, pressed: h.image!.look === look.id, onSelect: () => h.image!.setLook(look.id) })) },
-    { id: 'cutout', label: 'Remove background', icon: <Eraser size={ICON} />, pressed: h.image.cutout, onSelect: h.image.toggleCutout },
+    { id: 'cutout', label: 'Remove background', icon: <Eraser size={ICON} />, showLabel: true, pressed: h.image.cutout, onSelect: h.image.toggleCutout },
     { id: 'recolour', label: 'Recolour', icon: <Palette size={ICON} />, onSelect: h.image.recolour },
     { id: 'trace', label: 'Trace to vector', icon: <ScanLine size={ICON} />, onSelect: h.image.trace },
   );
@@ -135,7 +139,7 @@ export function contextActionsFor(selection: ContextSelection, h: ContextHandler
   return {
     actions: [
       ...primary,
-      { id: 'center', label: 'Centre on garment', icon: <Target size={ICON} />, disabled: locked, onSelect: () => h.centreOnGarment?.() },
+      { id: 'center', label: 'Centre', icon: <Target size={ICON} />, disabled: locked, onSelect: () => h.centreOnGarment?.() },
       { id: 'duplicate', label: 'Duplicate', icon: <Copy size={ICON} />, onSelect: h.duplicate },
       ...(h.repeat ? [{ id: 'repeat', label: 'Repeat', icon: <Flower2 size={ICON} />, disabled: locked, menu: REPEAT_MODES.map(({ mode, label }): ContextAction => ({ id: 'repeat-' + mode, label, icon: <RepeatGlyph mode={mode} />, onSelect: () => h.repeat!(mode) })) } as ContextAction] : []),
       { id: 'flip', label: 'Flip horizontally', icon: <FlipHorizontal2 size={ICON} />, disabled: locked, onSelect: () => h.flip('x') },
@@ -146,10 +150,9 @@ export function contextActionsFor(selection: ContextSelection, h: ContextHandler
     overflow: [
       { id: 'flip-y', label: 'Flip vertically', icon: <FlipVertical2 size={ICON} />, disabled: locked, onSelect: () => h.flip('y') },
       ...(h.reflect ? [{ id: 'reflect', label: 'Add reflection', icon: <FlipVertical2 size={ICON} />, disabled: locked, onSelect: h.reflect } as ContextAction] : []),
-      { id: 'sep-o', label: '' },
-      ...(alignMenu(h, 'print-area', 'Align to print area').menu ?? []).map((item): ContextAction => ({
-        ...item, id: 'pa-' + item.id, disabled: locked, label: item.label.replace('Align', 'Print area ·'),
-      })),
+      ...(h.copyStyle ? [{ id: 'copy-style', label: 'Copy style', icon: <Copy size={ICON} />, onSelect: h.copyStyle } as ContextAction] : []),
+      ...(h.pasteStyle ? [{ id: 'paste-style', label: 'Paste style', icon: <Sparkles size={ICON} />, disabled: locked, onSelect: h.pasteStyle } as ContextAction] : []),
+      ...(h.selectSimilar ?? []).map((item, index): ContextAction => ({ id: 'similar-' + index, label: `Select ${item.label.toLowerCase()} (${item.count})`, icon: <SquareDashed size={ICON} />, onSelect: item.run })),
     ],
   };
 }

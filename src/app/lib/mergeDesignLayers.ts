@@ -1,5 +1,5 @@
 import {groupDesignLayers} from './designGroups';
-import { toCanvas } from 'html-to-image';
+import { captureCanvas } from './captureCanvas';
 import { waitForImageFilters } from './imageFilterRendering';
 import { artworkEffectPadding } from './textEffectRendering';
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
@@ -74,7 +74,7 @@ export async function flattenDesignLayers(zone: HTMLElement, elements: DesignEle
   if (width * height * pixelRatio ** 2 > 32_000_000 || Math.max(width, height) * pixelRatio > 8192) {
     throw new Error('These layers are too large to flatten safely. Merge a smaller selection.');
   }
-  const canvas = await toCanvas(zone, {
+  const canvas = await captureCanvas(zone, {
     width, height, pixelRatio, backgroundColor: 'transparent',
     style: { position: 'relative', left: '0', top: '0', right: 'auto', bottom: 'auto', margin: '0', width: `${zone.clientWidth}px`, height: `${zone.clientHeight}px`, transformOrigin: '0 0', transform: `translate(${-left}px, ${-top}px)` },
     filter: node => {

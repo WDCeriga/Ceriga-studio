@@ -5,7 +5,7 @@ import {useResponsiveBuilder} from './shell/responsiveBuilder';
 import {SizeComparisonContext,SizeComparisonOverlay,sizeDrawingTransform} from './shell/SizeComparisonOverlay';
 import {comparisonRatios} from '../../lib/measurementGrading';
 import {NewMeasurementOverlay} from './shell/NewMeasurementOverlay';
-import { useEffect, useMemo, useRef, useState, useContext,type MouseEvent,type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useContext,type MouseEvent,type KeyboardEvent,type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Crosshair } from 'lucide-react';
 import { arrangeGarmentDetails, detailPlacement, detailRotation, setDetailTransform, type DetailBounds, type GarmentDetail } from '../../data/garmentDetails';
@@ -275,7 +275,7 @@ export function CustomAssetMeasurementLayer({ fixedGuides, hoodieStyle, panels=[
     {showGuides&&(presentation==='redesign'?<NewMeasurementOverlay drawingTransform={comparisonTransform} guides={guides} highlightedId={highlightedId} onSelect={onGuideSelect}/>:<MeasurementGuideOverlay guides={guides} view={view} highlightedId={highlightedId || (selected ? selected.id : null)} />)}
     <svg ref={svgRef} data-measurement-source-ids={sources.map(s=>s.id).join(',')} data-measurement-shape-ids={shapes.map(s=>s.id).join(',')} data-measurement-guide-count={guides.length} viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{ zIndex: 260,visibility:showGuides?'visible':'hidden' }} aria-hidden={!showGuides} aria-label="Custom asset measurement guides">
       {showGuides&&assets.filter(asset=>!asset.interior||selected?.interior).map(asset=>{
-        const common={'data-asset-measurement':asset.id,fill:selectedId===asset.id?'#FF3B3015':'transparent',stroke:selectedId===asset.id?'#FF3B30':'none',strokeWidth:3,style:{pointerEvents:'all' as const,cursor:'pointer'},role:'button',tabIndex:0,'aria-label':`Measure ${asset.name}`,'aria-pressed':selectedId===asset.id,onClick:(event:MouseEvent<SVGElement>)=>{event.stopPropagation();onSelect?.(selectedId===asset.id?null:asset.id)},onKeyDown:(event:KeyboardEvent<SVGElement>)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect?.(asset.id)}}};
+        const common={'data-asset-measurement':asset.id,fill:selectedId===asset.id?'#FF3B3015':'transparent',stroke:selectedId===asset.id?'#FF3B30':'none',strokeWidth:3,style:{pointerEvents:'all' as const,cursor:'pointer',touchAction:'none' as const},onPointerDown:passToPull,role:'button',tabIndex:0,'aria-label':`Measure ${asset.name}`,'aria-pressed':selectedId===asset.id,onClick:(event:MouseEvent<SVGElement>)=>{event.stopPropagation();onSelect?.(selectedId===asset.id?null:asset.id)},onKeyDown:(event:KeyboardEvent<SVGElement>)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect?.(asset.id)}}};
         return asset.outlinePath?<path key={asset.id} {...common} d={asset.outlinePath} fillRule="evenodd"/>:<polygon key={asset.id} {...common} points={asset.corners.map(point=>`${point.x},${point.y}`).join(' ')}/>;
       })}
       {showGuides && selected && bounds && <path d={`M${(bounds.minX + bounds.maxX) / 2},${selected.center.y}H${selected.center.x}V${bounds.minY}`}
@@ -284,6 +284,14 @@ export function CustomAssetMeasurementLayer({ fixedGuides, hoodieStyle, panels=[
     {showGuides && selected && <div className="pointer-events-none absolute inset-0" style={{ zIndex: 261, opacity: highlightedId ? .3 : 1 }}><MeasurementGuideOverlay guides={dimensionGuides} highlightedId={null} /></div>}
   </>;
   return overlayTarget ? createPortal(overlay, overlayTarget) : overlay;
+}
+
+/** A zip pull under a measuring area is still a zip pull: pressing it slides the zip. Anywhere else measures the part. */
+function passToPull(event: PointerEvent<SVGElement>) {
+  const pull = document.elementsFromPoint(event.clientX, event.clientY).find(node => node.hasAttribute('data-pull-of'));
+  if (!pull || event.button !== 0) return;
+  event.preventDefault(); event.stopPropagation();
+  pull.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: event.pointerId, pointerType: event.pointerType, isPrimary: event.isPrimary, button: 0, buttons: 1, clientX: event.clientX, clientY: event.clientY }));
 }
 
 function AssetDimensionInput({ asset, field, label, unit, onEdit }: { asset: AssetMeasurement; field: AssetDimension; label: string; unit: MeasurementUnit; onEdit: (asset: AssetMeasurement, field: AssetDimension, value: number) => string | undefined }) {

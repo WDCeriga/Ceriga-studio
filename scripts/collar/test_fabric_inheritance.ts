@@ -127,10 +127,10 @@ export function verifyFabricInheritance() {
     check(reverse && face && reverse.image !== face.image, `Dedicated reverse missing: ${name}`);
     check(reverse.sourceType === 'procedural' && reverse.sourceStatus === 'review-required', `Authored reverse misrepresented: ${name}`);
   }
-  check(fabricScanSurface(FABRIC_LIBRARY.find(f => f.id === 'denim-twill')!)?.sourceType === 'scan-cc0', 'Denim face provenance changed');
+  check(fabricScanSurface(FABRIC_LIBRARY.find(f => f.id === 'denim-twill')!)?.sourceType === 'procedural', 'Denim face provenance changed');
   const denim = FABRIC_SOURCES.find(record => record.fabricPresetId === 'denim-twill')!;
   let rejected = false;
-  try { validateFabricSources(FABRIC_SOURCES.map(record => record === denim ? { ...record, reverse: { ...record.reverse!, procedural: undefined } } : record), FABRIC_LIBRARY.map(f => f.id)); } catch { rejected = true; }
-  check(rejected, 'Hybrid reverse accepted without authorship');
+  try { validateFabricSources(FABRIC_SOURCES.map(record => record === denim ? { ...record, procedural: undefined } : record), FABRIC_LIBRARY.map(f => f.id)); } catch { rejected = true; }
+  check(rejected, 'Drawn cloth accepted without authorship');
   return { checks: 'defaults, category/part overrides, legacy persistence, linking, undo/redo/reset, interior/lining, routing, reverse provenance' };
 }

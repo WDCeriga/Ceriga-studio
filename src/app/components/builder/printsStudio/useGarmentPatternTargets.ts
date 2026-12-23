@@ -2,13 +2,16 @@ import {isWearCutoutMutation} from './GarmentWearAppearance';
 import {garmentPatternViewport,inheritedSvgFill} from '../../../lib/garmentPatternMask';
 import {artworkPixelRatio} from '../../../lib/artworkResolution';
 import { useEffect, useState,useRef } from 'react';
-import {garmentMaskGeometryKey,type GarmentDrawingMask} from './useGarmentDrawingMask';
+import {closedFabric,closedFabricNodes,garmentMaskGeometryKey,type GarmentDrawingMask} from './useGarmentDrawingMask';
+import {isOpeningSliding,openingAtRest} from './openingWindow';
 
 export interface GarmentPatternTarget extends GarmentDrawingMask {
   id: string;
   label: string;
   bounds: { x: number; y: number; width: number; height: number };
   alpha: Uint8ClampedArray;
+  /** Fabric seen only through an opening. */
+  inside?: boolean;
 }
 
 const names: Record<string, string> = {
@@ -27,11 +30,18 @@ export function targetContains(target: GarmentPatternTarget, x: number, y: numbe
 /** Mask building is split across tasks so clicks and painting are never held up. */
 const breathe = () => new Promise<void>(resolve => window.setTimeout(resolve, 0));
 
-export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'front' | 'back',_qualityScale=1,disabled=false) {
-  const [targets, setTargets] = useState<GarmentPatternTarget[]>([]);
+// The last few built target sets, by exact garment geometry: returning to Artwork reuses them instead of
+// rasterising and reading back every garment part again.
+const builtTargets=new Map<string,GarmentPatternTarget[]>();
+const lastTargets=new Map<string,GarmentPatternTarget[]>();
+export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'front' | 'back',_qualityScale=1,disabled=false,garment?:string,zipTrims=true,/** Something is printed on the zip itself, so its shape has to follow the slider. */zipTargeted=false) {
+  const known=garment?garment+'|'+side:'';
+  const [targets, showTargets] = useState<GarmentPatternTarget[]>(()=>!disabled&&lastTargets.get(known)||[]);
+  const knownRef=useRef(known);knownRef.current=known;
+  const setTargets=(next:GarmentPatternTarget[])=>{if(next.length&&knownRef.current){lastTargets.delete(knownRef.current);lastTargets.set(knownRef.current,next);if(lastTargets.size>2)lastTargets.delete(lastTargets.keys().next().value as string)}showTargets(next);};
   const source=useRef<{zone:HTMLElement|null;side:string}|undefined>(undefined);
   useEffect(() => {
-    if(source.current?.zone!==zone||source.current?.side!==side)setTargets([]);
+    if(source.current?.zone!==zone||source.current?.side!==side)showTargets(!disabled&&lastTargets.get(known)||[]);
     source.current={zone,side};
     const preview = zone?.closest('[data-design-canvas]')?.querySelector<HTMLElement>('[data-print-garment-preview]');
     if (disabled || !zone || !preview) {setTargets([]);return;}
@@ -39,6 +49,7 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
     let frame = 0;
     let cameraTimer=0;
     let requestedGeometry='';
+    let targetCacheKey='';
     const rebuild = async (version: number) => {
       await breathe();
       if (version !== generation) return;
@@ -51,12 +62,15 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
       const sx = resolution*zone.clientWidth / rect.width;
       const sy = resolution*zone.clientHeight / rect.height;
       const layers = Array.from(preview.querySelectorAll<HTMLElement>('[data-layer-id], [data-pattern-trim-id]'))
-        .filter(layer => !['outline','stitching','construction','stitch'].includes(layer.dataset.layerId??''))
+        .filter(layer => !['outline','stitching','construction','stitch','zip-seam'].includes(layer.dataset.layerId??''))
+        .filter(layer => zipTrims || layer.dataset.patternTrimKind !== 'zip')
         .filter(layer => getComputedStyle(layer).visibility !== 'hidden' && getComputedStyle(layer).display !== 'none')
         .sort((a, b) => (a.dataset.patternTrimId?1000:Number(getComputedStyle(a).zIndex)||0) - (b.dataset.patternTrimId?1000:Number(getComputedStyle(b).zIndex)||0));
+      // Every part is measured in the same instant as the canvas: the garment can be resized while the parts are drawn one by one.
+      const placed = new Map(layers.map(layer => [layer, layer.querySelector<SVGSVGElement>('svg')?.getScreenCTM()]));
       const rasterise = async (layer: HTMLElement) => {
         const svg = layer.querySelector<SVGSVGElement>('svg');
-        const matrix = svg?.getScreenCTM();
+        const matrix = placed.get(layer);
         if (!svg || !matrix) return null;
         const root = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -64,7 +78,8 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
         root.setAttribute('height', String(pixelHeight));
         const group = document.createElementNS(root.namespaceURI, 'g');
         group.setAttribute('transform', `matrix(${matrix.a * sx} ${matrix.b * sy} ${matrix.c * sx} ${matrix.d * sy} ${(matrix.e - rect.left) * sx+padding*resolution} ${(matrix.f - rect.top) * sy+padding*resolution})`);
-        for (const child of svg.childNodes) group.appendChild(child.cloneNode(true));
+        const closed = closedFabric(layer);
+        for (const child of closed ? closedFabricNodes(closed) : svg.childNodes) group.appendChild(closed ? child : child.cloneNode(true));
         let coverageRoot:SVGSVGElement|undefined;
         if(layer.dataset.patternTrimKind==='zip'&&group.querySelector('[data-opening-tape]')){
           // Only the textile tapes can be printed. Cut hardware out of the mask,
@@ -104,7 +119,7 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
         let clip = 'none';
         for (let parent = svg.parentElement; parent && parent !== layer; parent = parent.parentElement) {
           const value = getComputedStyle(parent).clipPath;
-          if (value && value !== 'none') { clip = value; break; }
+          if (value?.startsWith('inset(')) { clip = value; break; }
         }
         if (clip && clip !== 'none') {
           const box = svg.viewBox.baseVal;
@@ -137,51 +152,65 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
             const coverageUrl=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(coverageRoot)],{type:'image/svg+xml'}));
             try{const full=new Image();full.src=coverageUrl;await full.decode();coverage=document.createElement('canvas');coverage.width=pixelWidth;coverage.height=pixelHeight;coverage.getContext('2d')?.drawImage(full,0,0)}finally{URL.revokeObjectURL(coverageUrl)}
           }
-          return { id: layer.dataset.patternTrimId?'trim:'+layer.dataset.patternTrimId:layer.dataset.layerId!, label: layer.dataset.patternTrimName ?? names[layer.dataset.layerId!] ?? layer.dataset.asset ?? layer.dataset.layerId!, canvas, coverage };
+          return { id: layer.dataset.patternTrimId?'trim:'+layer.dataset.patternTrimId:layer.dataset.layerId!, label: layer.dataset.patternTrimName ?? names[layer.dataset.layerId!] ?? layer.dataset.asset ?? layer.dataset.layerId!, canvas, coverage, inside: layer.dataset.openingInside !== undefined, zip: layer.dataset.patternTrimKind === 'zip' };
         } finally { URL.revokeObjectURL(url); }
       };
-      const rasters: Awaited<ReturnType<typeof rasterise>>[] = [];
-      for (const layer of layers) {
-        if (version !== generation) return;
-        rasters.push(await rasterise(layer));
-        await breathe();
-      }
-      if (version !== generation) return;
       const occlusion = document.createElement('canvas'); occlusion.width = pixelWidth; occlusion.height = pixelHeight;
       const cover = occlusion.getContext('2d')!;
       const next: GarmentPatternTarget[] = [];
-      for (const layer of rasters.reverse()) {
+      // One full-size work surface for the whole set, topmost part first: a garment can have dozens of parts, and
+      // keeping a full picture of each one used to fill the memory of tablets.
+      const work = document.createElement('canvas'); work.width = pixelWidth; work.height = pixelHeight;
+      const context = work.getContext('2d', { willReadFrequently: true })!;
+      for (const source of [...layers].reverse()) {
+        if (version !== generation) return;
+        await openingAtRest(preview);
+        if (version !== generation) return;
+        const layer = await rasterise(source);
         if (!layer) continue;
         await breathe();
         if (version !== generation) return;
-        const canvas = document.createElement('canvas'); canvas.width = pixelWidth; canvas.height = pixelHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
+        context.globalCompositeOperation = 'source-over'; context.clearRect(0, 0, pixelWidth, pixelHeight);
         context.drawImage(layer.canvas, 0, 0);
-        context.globalCompositeOperation = 'destination-out'; context.drawImage(occlusion, 0, 0);
-        cover.drawImage(layer.coverage??layer.canvas, 0, 0);
-        const alpha = context.getImageData(0, 0, pixelWidth, pixelHeight).data;
+        // Fabric behind a zip is whole here too: the opening shows exactly as much of it as the zip lets through.
+        if (!layer.inside) { context.globalCompositeOperation = 'destination-out'; context.drawImage(occlusion, 0, 0); }
+        // The zip cuts what is under it live, wherever it sits, so its position is never baked into the parts.
+        if (!layer.zip && !layer.inside) cover.drawImage(layer.coverage??layer.canvas, 0, 0);
+        layer.canvas.width = 0; if (layer.coverage) layer.coverage.width = 0;
+        const full = context.getImageData(0, 0, pixelWidth, pixelHeight).data;
         let minX = pixelWidth, minY = pixelHeight, maxX = -1, maxY = -1;
         for (let y = 0; y < pixelHeight; y++) for (let x = 0; x < pixelWidth; x++) {
-          if (alpha[(y * pixelWidth + x) * 4 + 3] > 32) {
+          if (full[(y * pixelWidth + x) * 4 + 3] > 32) {
             if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y;
           }
         }
         if (maxX < minX) continue;
-        next.push({ ...layer, canvas, alpha, url: canvas.toDataURL('image/png'), width, height, offsetX:-padding,offsetY:-padding,axis:zone.clientWidth/2,
+        // Only the part itself is kept, placed by its offset.
+        const left = Math.max(0, minX - 2), top = Math.max(0, minY - 2), cutWidth = Math.min(pixelWidth, maxX + 3) - left, cutHeight = Math.min(pixelHeight, maxY + 3) - top;
+        const canvas = document.createElement('canvas'); canvas.width = cutWidth; canvas.height = cutHeight;
+        const part = canvas.getContext('2d', { willReadFrequently: true })!; part.drawImage(work, -left, -top);
+        const alpha = part.getImageData(0, 0, cutWidth, cutHeight).data;
+        next.push({ id: layer.id, label: layer.label, inside: layer.inside, canvas, alpha, url: canvas.toDataURL('image/png'), width: cutWidth / pixelWidth * width, height: cutHeight / pixelHeight * height,
+          offsetX: left / pixelWidth * width - padding, offsetY: top / pixelHeight * height - padding, axis: zone.clientWidth / 2,
           bounds: { x: (minX + maxX + 1) / 2 / pixelWidth * width-padding, y: (minY + maxY + 1) / 2 / pixelHeight * height-padding,
             width: (maxX - minX + 1) / pixelWidth * width, height: (maxY - minY + 1) / pixelHeight * height } });
       }
-      if (version === generation) setTargets(next);
+      if (version === generation) {if(targetCacheKey){builtTargets.set(targetCacheKey,next);if(builtTargets.size>2)builtTargets.delete(builtTargets.keys().next().value as string)}setTargets(next);}
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
+        if(isOpeningSliding(preview))return;
         const parts=[...preview.querySelectorAll<HTMLElement>('[data-layer-id],[data-pattern-trim-id]')].map(layer=>{const style=getComputedStyle(layer);return [layer.dataset.layerId,layer.dataset.patternTrimId,layer.dataset.patternTrimKind,layer.dataset.patternTrimName,style.zIndex,style.clipPath,style.display,style.visibility].join(':')}).join('|');
-        const key=garmentMaskGeometryKey(preview,zone)+'|'+parts;
+        const zips=zipTargeted?[...preview.querySelectorAll<HTMLElement>('[data-pattern-trim-kind="zip"]')].map(zip=>zip.getAttribute('style')+'|'+[...zip.querySelectorAll('[data-opening-tape],[data-zip-slider]')].map(node=>(node.getAttribute('d')??'')+(node.getAttribute('transform')??'')).join()).join():'';
+        const key=garmentMaskGeometryKey(preview,zone)+'|'+parts+'|'+zips;
         if(key===requestedGeometry)return;
         requestedGeometry=key;
         const version=++generation;
-        void rebuild(version).catch(error => { if(import.meta.env.DEV)console.warn('[garment-pattern-mask]',error instanceof Error?error.message:String(error));if (version === generation) {requestedGeometry='';setTargets([]);} });
+        const cacheKey=[side,window.devicePixelRatio||1,key].join('|'),reused=builtTargets.get(cacheKey);
+        if(reused){builtTargets.delete(cacheKey);builtTargets.set(cacheKey,reused);setTargets(reused);return}
+        targetCacheKey=cacheKey;
+        void rebuild(version).catch(error => { if(import.meta.env.DEV)console.warn('[garment-pattern-mask]',error instanceof Error?error.message:String(error));if (version === generation) requestedGeometry=''; });
       });
     };
     const observer = new MutationObserver(records=>{
@@ -200,6 +229,6 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
     const resize = new ResizeObserver(schedule); resize.observe(zone); resize.observe(preview);
     schedule();
     return () => { window.clearTimeout(cameraTimer); generation++; cancelAnimationFrame(frame); observer.disconnect(); resize.disconnect(); };
-  }, [zone, side,disabled]);
+  }, [zone, side,disabled,zipTrims,zipTargeted]);
   return targets;
 }

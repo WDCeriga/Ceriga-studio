@@ -1,6 +1,7 @@
 import type { OrderDelivery } from '../data/userOrders';
+import { SETTINGS_KEY, settingsEdited } from './accountSettings';
 
-/** Customer preferences, kept on this device. Read by Delivery (default address) and receipts (billing details). */
+/** Customer preferences, kept on the account with a copy on this device (accountSettings). Read by Delivery (default address) and receipts (billing details). */
 export type Prefs = {
   name: string;
   email: string;
@@ -27,7 +28,6 @@ export const LANGUAGE_OPTIONS = ['English (UK)', 'English (US)'] as const;
 export const SIZE_SYSTEM_OPTIONS = ['UK', 'EU', 'US', 'International (XS–XXL)'] as const;
 export const EMPTY_DELIVERY: OrderDelivery = { firstName: '', lastName: '', email: '', phone: '', address1: '', address2: '', city: '', postcode: '', country: 'UK', instructions: '' };
 
-const KEY = 'ceriga.settings';
 
 export function defaultPrefs(user?: { name?: string; email?: string } | null): Prefs {
   return {
@@ -43,7 +43,7 @@ export function defaultPrefs(user?: { name?: string; email?: string } | null): P
 export function loadPrefs(user?: { name?: string; email?: string } | null): Prefs {
   const base = defaultPrefs(user);
   try {
-    const stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>;
+    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Prefs>;
     return { ...base, ...stored, delivery: { ...EMPTY_DELIVERY, ...(stored.delivery ?? {}) } };
   } catch {
     return base;
@@ -51,7 +51,8 @@ export function loadPrefs(user?: { name?: string; email?: string } | null): Pref
 }
 
 export function savePrefs(prefs: Prefs) {
-  localStorage.setItem(KEY, JSON.stringify(prefs));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(prefs));
+  settingsEdited();
 }
 
 /** True when the saved default address has what an order needs. */

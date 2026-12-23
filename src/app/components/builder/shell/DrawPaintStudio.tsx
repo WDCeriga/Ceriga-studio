@@ -1,3 +1,5 @@
+import * as BrushPopover from '@radix-ui/react-popover';
+import { SlidersHorizontal, X } from 'lucide-react';
 import {ArtworkHistoryControls} from './ArtworkHistoryControls';
 import { SliderValueInput } from '../SliderValueInput';
 import { BrushSizePicker, TaperControl } from './DrawPaintAdjustments';
@@ -17,18 +19,21 @@ import './draw-paint-studio.css';
 
 export const BRUSH_MEDIA: Record<string, string[]> = {
   '3D & puff': ['inflate','balloon','puffy-paint','clay','icing','yarn','chrome-tube','gold-tube','neon-tube','glass-gel'],
+  Embroidery: ['satin-thread','puff-thread','frayed-thread','chain-thread','chenille-loops','raw-strip'],
+  'Print materials': ['puff-ink','marshmallow','cracked-foam','suede-ink','flock-ink','foil-leaf','crackle-ink'],
   'Shaded & contour': ['stipple-tube','halftone-tube','hatch-tube','halo-line','hairline','double-line'],
   'Ink & pencil': ['pencil','pen','fine-liner','technical-pen','ink-pen','brush-pen','gel-pen','calligraphy','marker','chisel-marker','highlighter'],
   Paint: ['paint','dry-brush','wet-brush','gouache','watercolour','oil-paint','sponge','airbrush'],
   Texture: ['crayon','chalk','charcoal','pastel','spray','graffiti-marker','graffiti-mop','splatter','drip-paint','halftone-brush','noise-brush','grain-brush','rough-edge-brush','pixel-brush','distress-brush'],
   'Paint stains': ['splatter','drip-paint','graffiti-mop','sponge'],
-  'Art & pattern': ['rope','chain-link','barbed-wire','zipper','ribbon','star-scatter','sparkle-scatter','flower-scatter'],
-  Thread: ['stitching','embroidery','running-stitch','chain-stitch','cross-stitch','zigzag-stitch','satin-stitch','fill-stitch','chain-embroidery','chenille'],
+  'Art & pattern': ['rope','chain-link','barbed-wire','zipper','ribbon','star-scatter','sparkle-scatter','flower-scatter','studs','pearls','gem-line','suture','safety-pins','checker-tape','vine','flames','lightning','film-strip'],
+  'Stitch lines': ['stitching','embroidery','running-stitch','chain-stitch','cross-stitch','zigzag-stitch','satin-stitch','fill-stitch','chain-embroidery','chenille'],
 };
-const SAMPLE_INK:Record<string,string>={inflate:'#c9c9c4',balloon:'#d9412f','puffy-paint':'#d774c8',clay:'#c8693f',icing:'#ef8fb3',yarn:'#3f8f7d','neon-tube':'#ff2cba','glass-gel':'#2f8fd9','hairline':'#262626'};
+const RIBBON_PATTERNS=new Set(['studs','pearls','gem-line','suture','safety-pins','checker-tape','vine','flames','lightning','film-strip']);
+const SAMPLE_INK:Record<string,string>={inflate:'#c9c9c4',balloon:'#d9412f','puffy-paint':'#d774c8',clay:'#c8693f',icing:'#ef8fb3',yarn:'#3f8f7d','satin-thread':'#c8202f','puff-thread':'#2a58a8','frayed-thread':'#b9832a','chain-thread':'#3f6f52','chenille-loops':'#d9a92c','raw-strip':'#5d7fa8','puff-ink':'#e0527a',marshmallow:'#d9d4ca','cracked-foam':'#c8402f','suede-ink':'#9a6b45','flock-ink':'#5a3a86','foil-leaf':'#cf9f3a','crackle-ink':'#c8202f','neon-tube':'#ff2cba','glass-gel':'#2f8fd9','hairline':'#262626'};
 export function StrokeSample({preset}:{preset:typeof BRUSH_PRESETS[number]}) {
  const ref=useRef<HTMLCanvasElement>(null);
- useEffect(()=>{const canvas=ref.current,ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;ctx.clearRect(0,0,canvas.width,canvas.height);const points=Array.from({length:50},(_,i)=>({x:12+i*3.05,y:22+Math.sin(i/49*Math.PI*2)*7,p:.45+Math.sin(i/49*Math.PI)*.55,tilt:0}));renderBrushStroke(ctx,points,{...DEFAULT_BRUSH_SETTINGS,...preset.settings,brushPreset:preset.id,brushSize:isVolumeBrush(preset.id)?16:7,color:SAMPLE_INK[preset.id]??'#262626',pressure:true,pencil:{pencilOnly:false,tiltShading:true,doubleTapTogglesEraser:true},grain:preset.grain},1,73)},[preset]);
+ useEffect(()=>{const canvas=ref.current,ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;ctx.clearRect(0,0,canvas.width,canvas.height);const points=Array.from({length:50},(_,i)=>({x:12+i*3.05,y:22+Math.sin(i/49*Math.PI*2)*7,p:.45+Math.sin(i/49*Math.PI)*.55,tilt:0}));renderBrushStroke(ctx,points,{...DEFAULT_BRUSH_SETTINGS,...preset.settings,brushPreset:preset.id,brushSize:isVolumeBrush(preset.id)?preset.id==='chain-thread'?11:16:RIBBON_PATTERNS.has(preset.id)?13:7,color:SAMPLE_INK[preset.id]??'#262626',pressure:true,pencil:{pencilOnly:false,tiltShading:true,doubleTapTogglesEraser:true},grain:preset.grain},1,73)},[preset]);
  return <canvas ref={ref} width={174} height={45} aria-hidden="true"/>;
 }
 export function DrawPaintPanel({onPick}:{onPick:()=>void}) {
@@ -51,3 +56,6 @@ export function DrawPaintCanvasTools({onSelectTool,history,color,onColorChange}:
  return <div className="draw-canvas-tools" role="toolbar" aria-label="Drawing tools">{[{id:'select',label:'Select',key:'V',Icon:MousePointer2},{id:'brush',label:'Draw',key:'B',Icon:Brush},{id:'eraser',label:'Erase',key:'E',Icon:Eraser}].map(({id,label,key,Icon})=><button key={id} aria-label={`${label} tool`} title={`${label} (${key})`} aria-pressed={studio.tool===id} onClick={()=>{onSelectTool(id as 'select'|'brush'|'eraser');studio.setTool(id as 'select'|'brush'|'eraser')}}><Icon size={18} strokeWidth={1.6}/><span>{label}</span></button>)}<i/><div className="draw-ink" title="Ink colour"><PaintInput value={color??studio.color} onChange={e=>{studio.setColor(e.target.value);onColorChange?.(e.target.value)}} className="draw-ink-swatch"/><span>Colour</span></div><i/><button aria-label="Mirror strokes" title="Mirror strokes" aria-pressed={studio.symmetry} onClick={()=>studio.patchBrush({symmetry:!studio.symmetry})}><FlipHorizontal2 size={18} strokeWidth={1.6}/><span>Mirror</span></button><ArtworkHistoryControls history={history}/></div>;
 }
 export function DrawPaintQuickSettings(){const studio=usePrintsStudio(),eraser=studio.tool==='eraser';return <div className="draw-quick-settings" role="group" aria-label="Drawing settings"><span className="draw-tool-name">{eraser?'Eraser':BRUSH_PRESETS.find(p=>p.id===studio.brushPreset)?.label}</span><BrushSizePicker/><div className="draw-opacity-control"><span>Opacity</span><input aria-label="Canvas brush opacity" type="range" min={1} max={100} value={studio.opacity} onChange={e=>studio.setOpacity(+e.target.value)}/><SliderValueInput label="Canvas brush opacity" value={studio.opacity} min={1} max={100} unit="%" onChange={studio.setOpacity}/></div></div>}
+
+/** Compact canvas controls shared by tablet garment and standalone artwork. */
+export function TabletBrushControls(){return <BrushPopover.Root><BrushPopover.Trigger className="tablet-brush-controls"><SlidersHorizontal size={16}/>Brush controls</BrushPopover.Trigger><BrushPopover.Portal><BrushPopover.Content className="artwork-canvas-settings phone-artwork-controls tablet-brush-popover" side="bottom" align="end" sideOffset={8} collisionPadding={12} onOpenAutoFocus={event=>event.preventDefault()}><header><strong>Brush controls</strong><BrushPopover.Close aria-label="Close brush controls"><X size={16}/></BrushPopover.Close></header><DrawPaintCanvasTools onSelectTool={()=>{}}/><DrawPaintQuickSettings/></BrushPopover.Content></BrushPopover.Portal></BrushPopover.Root>}

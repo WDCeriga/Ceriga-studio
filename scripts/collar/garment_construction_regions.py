@@ -49,7 +49,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
-from garment_local_partitions import recover_partitions
+from garment_local_partitions import recover_partitions, rib_partitions
 
 CANVAS = 2048
 MAX_PIXELS = 24_000_000
@@ -66,6 +66,18 @@ COLOURABLE_TRIM = HARDWARE | {"drawstring"}
 
 class ConstructionRegionError(ValueError):
     """No valid, aligned, source-authoritative traced input is available."""
+
+
+def plain_label(label: str) -> str:
+    """'Wrist cuff (image left)' becomes 'Left wrist cuff': the side first, no brackets."""
+    text = " ".join(label.split())
+    side = re.search(r"\s*[(\[,-]?\s*\bimage[- ](left|right)\b\s*[)\]]?\s*", text, re.I)
+    if not side:
+        return text
+    rest = (text[:side.start()] + " " + text[side.end():]).strip()
+    if not rest:
+        return side.group(1).capitalize()
+    return f"{side.group(1).capitalize()} {rest[0].lower() + rest[1:]}"
 
 
 def _image(url: str) -> Image.Image:
@@ -194,9 +206,19 @@ def _candidate_cells(ink: np.ndarray, view: str, bridge_pixels: int) -> tuple[np
         warnings.append("Candidate limit reached; smallest cells left unassigned rather than inventing groups.")
     labels, recovery = recover_partitions(ink, labels, eligible)
     eligible = sorted(set(eligible) | recovery.keys())
+    labels, ribbed = rib_partitions(ink, labels, eligible)
+    eligible = sorted(set(eligible) | ribbed.keys())
+    if ribbed:
+        warnings.append("Separated ribbed cloth from plain cloth along a drawn join with gaps in it; original ink unchanged.")
     if recovery:
         count = len({item["sourceLabel"] for item in recovery.values()})
         warnings.append(f"Recovered local short-gap partitions in {count} enclosed cells; original ink and cell coverage unchanged. Review construction evidence before assigning pockets or panels.")
+    recovery = {**recovery, **ribbed}
+    # Specks enclosed by a ragged line are too small to list, but they are still cloth: colour them with what is around them.
+    specks = np.isin(labels, [i for i in range(1, len(sizes)) if i not in border_ids and sizes[i] < minimum])
+    if specks.any() and eligible:
+        _, nearest = ndimage.distance_transform_edt(~np.isin(labels, eligible), return_indices=True)
+        labels[specks] = labels[tuple(nearest)][specks]
     candidates = []
     for number, label in enumerate(eligible, 1):
         geometry = _geometry(labels == label)
@@ -278,16 +300,85 @@ def _component_defaults(regions: list[dict], view: str) -> None:
                 region[field] = _identifier(view, f'{region[field]}-{region["builderCategory"]}', field)
 
 
-def _default_analyst(technical: Image.Image, overlay: Image.Image, candidates: list[dict], *, view: str) -> dict:
+def _default_analyst(technical: Image.Image, overlay: Image.Image, candidates: list[dict], *, view: str, garment_type: str = "") -> dict:
     import lineart
     from asset_providers import AstraProvider
-    return AstraProvider(lineart.load_secrets()).analyzeConstructionRegions(technical, overlay, candidates, view=view)
+    return AstraProvider(lineart.load_secrets()).analyzeConstructionRegions(technical, overlay, candidates, view=view, garment_type=garment_type)
+
+
+OPENING = re.compile(r"\b(opening|hole|gap|background|outside|print|printed|artwork|lettering|logo|zip|hardware|see[- ]through)\b", re.I)
+
+
+def _adopt_slivers(analysis: dict, candidates: list[dict], labels: np.ndarray) -> list[str]:
+    """A thin strip of cloth left over beside a torn or raw edge belongs to the panel it runs along."""
+    groups = [g for g in analysis["regions"] if isinstance(g, dict) and isinstance(g.get("candidateIds"), list)]
+    taken = {i for g in groups for i in g["candidateIds"] if isinstance(i, str)}
+    reasons = {i: str(item.get("reason") or "") for item in analysis.get("excluded", []) if isinstance(item, dict)
+               for i in item.get("candidateIds") or [] if isinstance(i, str)}
+    owner = {c["_label"]: g for g in groups for c in candidates if c["id"] in g["candidateIds"]
+             and g.get("semanticType") not in HARDWARE and g.get("editableIndependently", True) is True}
+    longest, adopted = max(labels.shape), []
+    for candidate in candidates:
+        if candidate["id"] in taken or OPENING.search(reasons.get(candidate["id"], "")):
+            continue
+        mask = labels == candidate["_label"]
+        area = int(mask.sum())
+        thick = float(ndimage.distance_transform_edt(mask).max()) if area else 0
+        # A speck caught in a frayed edge, or a long narrow strip. An opening between arm and body, or a real insert, is wider.
+        speck = area < labels.size * .0002 and thick < longest * .006
+        if not speck and (area < labels.size * .0002 or thick > longest * .012 or area < (thick * 2) ** 2 * 3):
+            continue
+        near = labels[ndimage.binary_dilation(mask, np.ones((3, 3)), iterations=max(4, round(longest * .009))) & ~mask]
+        counts = {label: int((near == label).sum()) for label in owner}
+        best = max(counts, key=counts.get, default=None)
+        if best is None or counts[best] < max(1, area ** .5):
+            continue
+        owner[best]["candidateIds"].append(candidate["id"])
+        for item in analysis.get("excluded", []):
+            if isinstance(item, dict) and candidate["id"] in (item.get("candidateIds") or []):
+                item["candidateIds"].remove(candidate["id"])
+        adopted.append(candidate["id"])
+    return adopted
+
+
+CLOTH = re.compile(r"\b(cloth|fabric|panel|sleeve|cuff|body|hem|waistband|plain|ribbed|yoke|hood)\b", re.I)
+
+
+def _keep_skipped_cloth(analysis: dict, candidates: list[dict], labels: np.ndarray) -> list[str]:
+    """A large piece the analyst calls cloth but left out (two parts it could not separate) becomes its own panel, never a white gap."""
+    groups = [g for g in analysis["regions"] if isinstance(g, dict) and isinstance(g.get("candidateIds"), list)]
+    taken = {i for g in groups for i in g["candidateIds"] if isinstance(i, str)}
+    names, kept = {str(g.get("id")) for g in groups}, []
+    for item in analysis.get("excluded", []):
+        if not isinstance(item, dict) or not isinstance(item.get("candidateIds"), list):
+            continue
+        reason = str(item.get("reason") or "").strip()
+        if not CLOTH.search(reason) or OPENING.search(reason):
+            continue
+        for candidate in candidates:
+            if candidate["id"] not in item["candidateIds"] or candidate["id"] in taken or len(analysis["regions"]) >= 64:
+                continue
+            if int((labels == candidate["_label"]).sum()) < labels.size * .002:
+                continue
+            sleeve = bool(re.search(r"\bsleeve\b", reason, re.I))
+            name = "outer-sleeve-panel" if sleeve else "extra-panel"
+            while name in names:
+                name += "-2"
+            names.add(name)
+            item["candidateIds"].remove(candidate["id"])
+            analysis["regions"].append({"id": name, "label": "Outer sleeve panel" if sleeve else "Extra panel", "semanticType": "panel",
+                                        "builderCategory": "sleeves" if sleeve else "fabric-colour", "candidateIds": [candidate["id"]],
+                                        "confidence": .85, "evidence": reason[:2000]})
+            kept.append(candidate["id"])
+    return kept
 
 
 def _classify(analysis: object, candidates: list[dict], labels: np.ndarray, view: str) -> tuple[list[dict], list[dict], list[str]]:
     if not isinstance(analysis, dict) or not isinstance(analysis.get("regions"), list) or len(analysis["regions"]) > 64:
         raise ValueError("Semantic analysis must return at most 64 construction groups.")
     available = {item["id"]: item for item in candidates}
+    _adopt_slivers(analysis, candidates, labels)
+    _keep_skipped_cloth(analysis, candidates, labels)
     claimed: set[str] = set()
     excluded: set[str] = set()
     for item in analysis.get("excluded", []):
@@ -338,7 +429,7 @@ def _classify(analysis: object, candidates: list[dict], labels: np.ndarray, view
         category = group.get("builderCategory", _category(kind))
         if category not in CATEGORIES:
             raise ValueError("Unknown builder category.")
-        region = {"id": identifier, "label": label.strip(), "semanticType": kind, "builderCategory": category,
+        region = {"id": identifier, "label": plain_label(label), "semanticType": kind, "builderCategory": category,
                   "view": view, **geometry, "confidence": min(confidence, *(available[i]["confidence"] for i in chosen)),
                   "parentRegionId": group.get("parentRegionId"), "mirroredPairId": group.get("mirroredPairId"),
                   "colourGroupId": _identifier(view, "colour-" + str(group.get("colourGroupId") or identifier), "colour"),
@@ -577,12 +668,19 @@ def segment_construction(garment: dict, *, analyst: Callable[..., dict] | None =
     if candidates or analyst is not None:
         try:
             public = [{key: value for key, value in item.items() if key not in {"_label", "path", "outline", "regionId"}} for item in candidates]
-            analysis = (analyst or _default_analyst)(technical.convert("RGB"), overlay, public, view=view)
-            regions, hardware, notes = _classify(analysis, candidates, labels, view)
-            warnings.extend(notes)
+            kind = re.sub(r"[^a-zA-Z -]+", " ", str((garment.get("manifest") or {}).get("garmentType") or ""))[:40].strip()
+            known = {} if analyst or kind.lower() in {"", "unknown", "other"} else {"garment_type": kind}
+            analysis = (analyst or _default_analyst)(technical.convert("RGB"), overlay, public, view=view, **known)
         except Exception as exc:
             # Never expose transport payloads/secrets or invent a fallback panel.
             warnings.append(f"Construction semantic analysis failed ({type(exc).__name__}); no fabric regions installed. Retry analysis or review retained cells.")
+        else:
+            try:
+                regions, hardware, notes = _classify(analysis, candidates, labels, view)
+                warnings.extend(notes)
+            except Exception as exc:
+                # These are this file's own checks on the reply, so their wording says which rule the reply broke.
+                warnings.append(f"Construction semantic analysis failed ({type(exc).__name__}: {str(exc)[:160]}); no fabric regions installed. Retry analysis or review retained cells.")
             for candidate in candidates:
                 candidate["regionId"] = None
                 candidate["classification"] = "unassigned"

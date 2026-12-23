@@ -231,5 +231,5 @@ function InlineTitle({ value, onChange }: { value: string; onChange: (v: string)
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const commit = () => { const v = text.trim(); if (v && v !== value) onChange(v); else setText(value); };
-  return <input className="dr-title" value={text} aria-label="Drop name" onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setText(value); (e.target as HTMLInputElement).blur(); } }} />;
+  return <input className="dr-title" value={text} aria-label="Collection name" onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setText(value); (e.target as HTMLInputElement).blur(); } }} />;
 }

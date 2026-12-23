@@ -1,3 +1,4 @@
+import {useTabletPanel,TabletPanelToggle} from '../components/builder/shell/TabletWorkspace';
 import {LabelFoldFinish} from '../components/builder/LabelFoldFinish';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -122,6 +123,7 @@ export function LabelsEditor() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tool, setTool] = useState<string>(LABEL_TOOLS[0]);
   const [selection, setSelection] = useState<string | null>(null);
+  const tabletPanel=useTabletPanel(tool+'|'+mode);
   const [controlsHost, setControlsHost] = useState<HTMLElement | null>(null);
   const [exportError, setExportError] = useState('');
   const loadedFor = useRef<string | null>(null);
@@ -241,7 +243,7 @@ export function LabelsEditor() {
 
   return (
     <StudioWorkflowContext.Provider value={{ tool, setTool: setWorkflowTool, selection, setSelection, controlsHost, setControlsHost }}>
-      <div className="pk lbx cx ceriga-builder-shell" data-section="Labels & Branding" data-tool={tool}>
+      <div className="pk lbx cx ceriga-builder-shell" data-tablet-portrait={tabletPanel.portrait} data-panel-expanded={tabletPanel.open} style={tabletPanel.viewportStyle} data-section="Labels & Branding" data-tool={tool}>
         <header className="pk-top">
           <Link to={exit.to} state={RETURN_STATE} className="pk-back" onClick={leave}>
             <ArrowLeft size={14} aria-hidden="true" /> <span>{exit.label}</span>
@@ -283,7 +285,8 @@ export function LabelsEditor() {
               </div>
             </main>
             <aside className="pk-inspector builder-inspector" aria-label={mode === 'review' ? 'Review and export' : 'Label settings'}>
-              <div className="builder-inspector-content">
+{tabletPanel.portrait&&<TabletPanelToggle open={tabletPanel.open} onToggle={tabletPanel.toggle} controls="labels-tablet-controls" title={mode==='review'?'Review & export':'Label settings'}/>}
+              <div id="labels-tablet-controls" className="builder-inspector-content" hidden={!tabletPanel.open}>
                 {mode === 'review' ? (
                   <div className="pk-review lbx-review">
                     <h2>Review & export</h2>
