@@ -7,19 +7,20 @@ import { CurrencyReviewQueue } from '../../components/superadmin/CurrencyReviewQ
 import { NotificationsSection, ProfileSection, SecuritySection, timezones } from './settings/YouSections';
 import { CompanySection, IntegrationsSection, MatchingSection, PlansSection, RatingSection } from './settings/CerigaSections';
 import { AuditSection, PrivacySection, eventLabel } from './settings/RecordsSections';
+import { MessagesSection } from './settings/MessagesSection';
 import { SaveProvider, ss } from './settings/parts';
 import './superadmin-settings.css';
 
 /** Superadmin Settings (Figma "redesigned pages" → Settings · SA 01–10).
  *  One pattern everywhere: settings menu on the left, grouped cards, changes save automatically with an "All changes saved" confirmation. */
-export const sections = ['profile', 'security', 'notifications', 'company', 'plans', 'matching', 'rating', 'integrations', 'audit', 'privacy'] as const;
+export const sections = ['profile', 'security', 'notifications', 'company', 'plans', 'matching', 'rating', 'messages', 'integrations', 'audit', 'privacy'] as const;
 export type Section = (typeof sections)[number];
 const groups: { id: string; items: Section[] }[] = [
   { id: 'you', items: ['profile', 'security', 'notifications'] },
-  { id: 'ceriga', items: ['company', 'plans', 'matching', 'rating', 'integrations'] },
+  { id: 'ceriga', items: ['company', 'plans', 'matching', 'rating', 'messages', 'integrations'] },
   { id: 'records', items: ['audit', 'privacy'] },
 ];
-const isNew: Partial<Record<Section, boolean>> = { plans: true, matching: true };
+const isNew: Partial<Record<Section, boolean>> = { plans: true, matching: true, messages: true };
 /** Links saved before the redesign keep working. */
 const renamed: Record<string, Section> = { workspace: 'company', operations: 'matching' };
 
@@ -52,6 +53,7 @@ export function SuperAdminSettings() {
             : section === 'plans' ? <PlansSection />
             : section === 'matching' ? <><MatchingSection go={go} /><div className="ss-ops"><WorkflowHealth /></div></>
             : section === 'rating' ? <RatingSection />
+            : section === 'messages' ? <MessagesSection />
             : section === 'integrations' ? <IntegrationsSection />
             : section === 'audit' ? <AuditSection />
             : <PrivacySection />}

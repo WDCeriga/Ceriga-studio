@@ -136,8 +136,8 @@ try {
   const page = await open();
   await heading(page, 'Profile'); assert.equal(await page.getByLabel(/^Role/).inputValue(), 'Operations lead · Superadmin');
   for (const group of ['You', 'Ceriga', 'Records']) await page.locator('.ss-nav-heading', { hasText: group }).waitFor();
-  assert.equal(await page.locator('.ss-nav-link').count(), 10);
-  assert.equal(await page.locator('.ss-new').count(), 2, 'Plans and Matching are marked New');
+  assert.equal(await page.locator('.ss-nav-link').count(), 11);
+  assert.equal(await page.locator('.ss-new').count(), 3, 'Plans, Matching and Messages are marked New');
   await page.getByLabel(/^Full name/).fill('Aoife B.'); await blur(page); await saved(page);
   assert.deepEqual((await calls(page, 'admin_my_profile_update')).at(-1), { p_patch: { name: 'Aoife B.' } });
   await page.getByLabel(/^Phone/).fill('not a phone'); await blur(page);

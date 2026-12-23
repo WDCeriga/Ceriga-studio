@@ -1,2 +1,3 @@
-import {ManufacturerMessagesView} from '../../components/manufacturer/ManufacturerMessagesView';
-export function ManufacturerMessages(){return <ManufacturerMessagesView/>;}
+import { MessagesHub } from '../../components/messages/MessagesHub';
+/** Factory Messages (Figma "redesigned pages" → Messages · MF 01–03). */
+export function ManufacturerMessages() { return <MessagesHub role="manufacturer" />; }

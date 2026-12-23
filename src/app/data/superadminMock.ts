@@ -209,11 +209,13 @@ export type CustomerTechPackRef = {
 
 export type ChatAttachment = {
   storagePath?: string;
-  kind: 'image' | 'file';
+  kind: 'image' | 'file' | 'audio';
   name: string;
   url: string;
   size?: number;
   mimeType?: string;
+  /** Voice notes: length in seconds. */
+  duration?: number;
 };
 
 export type ChatMessage = {
