@@ -166,6 +166,8 @@ export interface GarmentDetail {
   placementArea?: 'canvas';
   sourceLayerId?: string;
   importedClosureId?: string;
+  /** The traced parts a drawn zip was made of, when there is more than one. */
+  importedClosureParts?: string[];
   /** Which drawing this zip was measured from, and how it looked there. */
   zipDrawing?: string;
   zipAsDrawn?: string;
@@ -705,7 +707,8 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
   };
   const sliderScale = Number.isFinite(detail.zipSliderScale) ? Math.max(.5, Math.min(1.25, detail.zipSliderScale!)) : 1;
   const slider = append('g', { 'data-zip-slider': '', transform: `translate(${center} ${sliderY}) scale(${hardwareScale * sliderScale})` });
-  append('path', { d: 'M-8 0H8V16L4 22H-4L-8 16Z', fill: 'var(--detail-slider, none)', stroke: outline, 'stroke-width': 1.6 }, slider);
+  // A drawn slider needs no second one behind it.
+  if (!detail.zipTab?.metal || (detail.zipTab.from ?? 0) < -20) append('path', { d: 'M-8 0H8V16L4 22H-4L-8 16Z', fill: 'var(--detail-slider, none)', stroke: outline, 'stroke-width': 1.6 }, slider);
   const pull = append('g', { 'data-zip-pull': '', transform: `translate(${center} ${pullY}) scale(${hardwareScale})` });
   const angle = zipPullAngle(detail);
   const tab = append('g', { 'data-zip-pull-tab': '', transform: `rotate(${angle})` }, pull);

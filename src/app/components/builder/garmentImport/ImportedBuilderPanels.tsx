@@ -52,7 +52,9 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
   /** Zips on the garment that slide and restyle; their row opens the zip's own controls. */
   zips?: GarmentDetail[]; selectedZipId?: string | null; onZip?: (id: string | null) => void; onZipColor?: (id: string, colour: string) => void; onZipRestore?: (id: string) => void;
 }) {
-  const zipOf = (ids: string[]) => zips.find(zip => ids.includes(zip.importedClosureId?.replace(/#\d$/, '') ?? ''));
+  const zipOf = (ids: string[]) => zips.find(zip => ids.includes(zip.importedClosureId?.replace(/#\d$/, '') ?? '') || zip.importedClosureParts?.some(part => ids.includes(part)));
+  // A zip drawn as several parts is one row.
+  const listed = new Set<string>();
   const panels = importedColourPanels(value);
   const parentId = (id: string) => panels.find(panel => panel.id === id)?.partId ?? id;
   const removed = new Set(value.removedRegions ?? []);
@@ -72,9 +74,12 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
       const ids = [...group.parts, ...group.details].map(part => parentId(part.id));
       const on = Boolean(selectedId && ids.includes(selectedId));
       const zip = zipOf(ids);
+      if (zip && listed.has(zip.id)) return null;
+      if (zip) listed.add(zip.id);
+      const zipName = zip && (zip.importedClosureParts ? zip.name : group.name);
       if (zip) return zip.hidden ? null : <li key={group.id} data-selected={selectedZipId === zip.id || undefined}>
-        <button type="button" className="ib-name" aria-pressed={selectedZipId === zip.id} onClick={() => onZip?.(selectedZipId === zip.id ? null : zip.id)}>{group.name}</button>
-        <label className="ib-swatch" style={{ background: zip.fill }}><input type="color" aria-label={`${group.name} tape colour`} value={zip.fill} onChange={event => onZipColor?.(zip.id, event.target.value)}/></label>
+        <button type="button" className="ib-name" aria-pressed={selectedZipId === zip.id} onClick={() => onZip?.(selectedZipId === zip.id ? null : zip.id)}>{zipName}</button>
+        <label className="ib-swatch" style={{ background: zip.fill }}><input type="color" aria-label={`${zipName} tape colour`} value={zip.fill} onChange={event => onZipColor?.(zip.id, event.target.value)}/></label>
       </li>;
       const name = ids.length > 1 ? group.name.replace(/^(left|right)\s+/i, '').replace(/^./, letter => letter.toUpperCase()) : group.name;
       return <li key={group.id} data-selected={on || undefined}>
@@ -113,7 +118,8 @@ export function importedConstructionPages(garment: ImportedGarment): ImportedCon
     const parts = garment.parts.filter(part => part.builderCategory && categories.includes(part.builderCategory) && part.colorable !== false && !/source ink|construction.?ink/i.test(`${part.id} ${part.userFacingName ?? part.name ?? ''}`));
     if (!parts.length) continue;
     // "Left cuff" and "Right cuff" are one cuff page: sides and views are dropped from the names.
-    const names = [...new Set(parts.map(part => (part.userFacingName || part.name || '').replace(/\s*\((front|back)\)\s*$/i, '').replace(/^(image[- ])?(left|right)[- ]+/i, '').replace(/\b(front|back)[- ]+(left|right)[- ]+/i, '').trim().replace(/\b[A-Z][a-z]+\b/g, word => word.toLowerCase())).filter(Boolean).map(cap))];
+    // However many pieces a zip was drawn as, it is a zip.
+    const names = [...new Set(parts.map(part => (part.semanticType === 'zip' ? 'zip' : part.userFacingName || part.name || '').replace(/\s*\((front|back)\)\s*$/i, '').replace(/^(image[- ])?(left|right)[- ]+/i, '').replace(/\b(front|back)[- ]+(left|right)[- ]+/i, '').trim().replace(/\b[A-Z][a-z]+\b/g, word => word.toLowerCase())).filter(Boolean).map(cap))];
     const label = id === 'Details & trims' || !names.length ? fallback : names.length <= 2 ? [names[0], ...names.slice(1).map(lower)].join(' & ') : `${names[0]} & more`;
     const listed = names.length ? [names[0], ...names.slice(1, 4).map(lower)].join(', ') + (names.length > 4 ? '…' : '') : '';
     pages.push({ id, label, hint: listed && listed !== label ? listed : 'Type, colour and fabric' });
