@@ -76,11 +76,11 @@ export function useOpeningStore(zone:HTMLDivElement|null,enabled:boolean){
 }
 
 const nothing=()=>()=>{};
-export function useOpeningLive(face?:GarmentFace){const store=useContext(OpeningContext);return useSyncExternalStore(store&&face?store.subscribe:nothing,()=>Boolean(face&&store?.value.exists));}
+export function useOpeningLive(face?:GarmentFace){const store=useContext(OpeningContext);const live=()=>Boolean(face&&store?.value.exists);return useSyncExternalStore(store&&face?store.subscribe:nothing,live,live);}
 
 /** The live cut for one print, in that print's own coordinates. */
 export function OpeningClip({id,face,width,height,x,y,rotation,bleed}:{id:string;face:GarmentFace;width:number;height:number;x:number;y:number;rotation:number;bleed:number}){
-  const store=useContext(OpeningContext)!,opening=useSyncExternalStore(store.subscribe,()=>store.value),m=opening.matrix;
+  const store=useContext(OpeningContext)!,now=()=>store.value,opening=useSyncExternalStore(store.subscribe,now,now),m=opening.matrix;
   const outer='M-6000,-6000H8000V8000H-6000Z';
   return <svg aria-hidden="true" width="0" height="0" className="absolute left-0 top-0" data-opening-clip={face}><defs><clipPath id={id} clipPathUnits="userSpaceOnUse">
     <path transform={`translate(${width/2+bleed} ${height/2+bleed}) rotate(${-rotation}) translate(${-x} ${-y}) matrix(${m.join(' ')})`} clipRule="evenodd" d={face==='inside'?opening.through||'M0,0':outer+opening.taken}/>
@@ -91,7 +91,7 @@ export const useClipId=()=>'opening-clip-'+useId().replace(/:/g,'');
 /** Decides once which side of the garment a print is on, and again whenever the print itself is moved. */
 export function useArtworkFaces(store:OpeningStore,elements:DesignElement[],side:'front'|'back',onFaces?:(faces:Record<string,GarmentFace>)=>void){
   const seen=useRef(new Map<string,string>()),handler=useRef(onFaces);handler.current=onFaces;
-  const opening=useSyncExternalStore(store.subscribe,()=>store.value.exists?store.value.through?2:1:0);
+  const state=()=>store.value.exists?store.value.through?2:1:0,opening=useSyncExternalStore(store.subscribe,state,state);
   // Art saved before this was recorded was placed with the zip open, so it is judged against the open zip.
   const opened=useRef(false);
   useEffect(()=>{
