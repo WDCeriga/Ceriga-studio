@@ -23,7 +23,7 @@ const toneControls = (coverage = 64, fade = 36) => [range('coverage', 'Coverage'
 
 const CONTROLS: Partial<Record<TextEffectId, TextEffectControl[]>> = {
   halftone: [select('shape', 'Dot shape', 'dot', [['dot', 'Dot'], ['line', 'Line'], ['cross', 'Cross'], ['diamond', 'Diamond']]), range('spacing', 'Spacing', 6, 2, 24, .5), range('angle', 'Screen angle', 45, 0, 180), ...toneControls()],
-  chrome: [range('depth', 'Bevel depth', 6, 1, 20, .5), range('reflection', 'Reflection', 75), range('contrast', 'Contrast', 75), range('highlight', 'Highlight', 80), range('metallic', 'Metallic', 100), range('direction', 'Direction', 90, 0, 360)],
+  chrome: [select('style', 'Style', 'classic', [['classic', 'Classic'], ['liquid', 'Liquid']]), range('depth', 'Bevel depth', 6, 1, 20, .5), range('reflection', 'Reflection', 75), range('contrast', 'Contrast', 75), range('highlight', 'Highlight', 80), range('metallic', 'Metallic', 100), range('direction', 'Direction', 90, 0, 360)],
   foil: [select('tone', 'Foil', 'gold', [['gold', 'Gold'], ['silver', 'Silver'], ['rose', 'Rose'], ['copper', 'Copper'], ['holo', 'Holographic']]), range('depth', 'Bevel depth', 3, .5, 16, .5), range('reflection', 'Reflection', 60), range('texture', 'Texture', 25), range('highlight', 'Highlight', 70), range('roughness', 'Creases', 30), range('direction', 'Direction', 70, 0, 360)],
   embroidery: [range('stitchSize', 'Stitch length', 8, 2, 24), range('thickness', 'Thread width', 1.3, .4, 4, .1), range('density', 'Density', 85), range('direction', 'Thread direction', 35, 0, 360), range('border', 'Satin border', 3, 0, 12, .5), range('detail', 'Sheen', 70)],
   photocopy: [range('contrast', 'Toner', 65), range('roughness', 'Roughness', 45), range('noise', 'Speckle', 40), range('threshold', 'Wear', 62, 0, 95), range('streaks', 'Streaks', 30)],
@@ -39,12 +39,15 @@ const CONTROLS: Partial<Record<TextEffectId, TextEffectControl[]>> = {
   contour: [color('color', 'Line colour', '#d9412f'), range('count', 'Lines', 3, 1, 8), range('distance', 'Distance', 5, 1.5, 14, .5), range('width', 'Line width', 1.2, .3, 6, .1), range('fade', 'Fade out', 50)],
   sticker: [color('color', 'Border colour', '#ffffff'), range('size', 'Border', 7, 1, 24, .5), range('shadow', 'Shadow', 35), range('softness', 'Shadow softness', 4, 0, 16, .5), range('offsetY', 'Shadow drop', 3, 0, 16, .5)],
   rhinestone: [range('size', 'Stone size', 2, 1, 10, .25), range('spacing', 'Spacing', 4.5, 2.5, 20, .5), range('sparkle', 'Sparkle', 70), range('facets', 'Facets', 8, 4, 12), range('tint', 'Crystal tint', 35)],
+  blob: [range('amount', 'Melt', 45), range('swell', 'Swell', 45), range('wobble', 'Wobble', 0)],
+  slice: [range('size', 'Slice size', 14, 2, 60), range('shift', 'Shift', 14, 0, 50), range('gap', 'Gap', 0, 0, 12, .5), range('angle', 'Angle', 0, -90, 90)],
   glitter: [range('size', 'Flake size', 1.2, .5, 6, .1), range('sparkle', 'Sparkle', 70), range('contrast', 'Depth', 60), range('flare', 'Flares', 25), range('direction', 'Light', 45, 0, 360)],
 };
 
 export const NEW_PRO_EFFECTS: { id: TextEffectId; label: string }[] = [
   { id: 'riso', label: 'Riso' }, { id: 'stipple', label: 'Stipple' }, { id: 'engraving', label: 'Engraving' }, { id: 'stamp', label: 'Rubber Stamp' }, { id: 'dither', label: 'Dither' },
   { id: 'inline', label: 'Inline' }, { id: 'contour', label: 'Contour Lines' }, { id: 'sticker', label: 'Sticker' }, { id: 'rhinestone', label: 'Rhinestone' }, { id: 'glitter', label: 'Glitter' },
+  { id: 'blob', label: 'Melted' }, { id: 'slice', label: 'Sliced' },
 ];
 export const proEffectControls = (type: TextEffectId) => CONTROLS[type];
 export const isProEffect = (type: TextEffectId) => Boolean(CONTROLS[type]);
@@ -63,6 +66,8 @@ function ramp(stops: [number, RGB][], t: number): RGB {
   return stops[stops.length - 1][1];
 }
 const CHROME: [number, RGB][] = [[0, hex('#f8fbff')], [.3, hex('#b9cde4')], [.47, hex('#5d7696')], [.5, hex('#10141c')], [.53, hex('#f4ecdf')], [.72, hex('#9a8878')], [.88, hex('#4b4440')], [1, hex('#f2f2f2')]];
+/** Hard black and white bands with a cold tint: the way polished liquid metal mirrors a studio. */
+const LIQUID: [number, RGB][] = [[0, hex('#0b0e14')], [.12, hex('#5f6f86')], [.26, hex('#eef4fb')], [.4, hex('#ffffff')], [.47, hex('#8fa0b8')], [.52, hex('#0a0c11')], [.6, hex('#1b2230')], [.68, hex('#c9d4e2')], [.8, hex('#ffffff')], [.92, hex('#7c879a')], [1, hex('#10141c')]];
 const metal = (values: string[]): [number, RGB][] => values.map((value, i) => [i / (values.length - 1), hex(value)]);
 const FOILS: Record<string, [number, RGB][]> = {
   gold: metal(['#5e3c10', '#b5822c', '#f4d477', '#fff7d6', '#d6a548']), silver: metal(['#4a4f58', '#9aa1ac', '#dfe3e8', '#ffffff', '#aeb4bd']),
@@ -93,10 +98,53 @@ function reliefField(kit: ProKit, geo: Geo, w: number, h: number, depth: number,
   return kit.blurField(kit.blurField(field, w, h, Math.max(1, Math.round(scale * .75))), w, h, Math.max(1, Math.round(scale * .5)));
 }
 
+/** Rounds the ink up like a filled balloon, in px. */
+function inflate(kit: ProKit, geo: Geo, w: number, h: number, reach: number) {
+  const field = new Float32Array(w * h);
+  for (let i = 0; i < field.length; i++) { const t = 1 - Math.min(1, geo.inside[i] / reach); field[i] = geo.inside[i] ? Math.sqrt(1 - t * t) * reach * .62 : 0; }
+  const soft = Math.max(1, reach * .13);
+  return kit.blurField(kit.blurField(field, w, h, soft), w, h, soft);
+}
+/** Letters swell and run together like thick liquid: blur the ink, then cut a clean new edge through the blur. */
+function melt(data: Uint8ClampedArray, out: Uint8ClampedArray, w: number, h: number, scale: number, seed: number, p: ProValues['p'], kit: ProKit) {
+  const reach = (1.5 + p('amount') * 13) * scale, spread = (field: Float32Array) => kit.blurField(kit.blurField(field, w, h, reach), w, h, reach * .6), field = spread(kit.alpha);
+  // New ink takes the soft average of the ink round it, so gradients carry on and edges stay clean.
+  const near = [0, 1, 2].map(c => spread(Float32Array.from(kit.alpha, (a, j) => data[j * 4 + c] * a)));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const j = y * w + x, i = j * 4, wave = p('wobble') ? (kit.noise(x / scale, y / scale, 24, seed) - .5) * p('wobble') * .5 : 0, level = .5 - p('swell') * .4 + wave;
+    // Dividing by the slope keeps the new edge one pixel wide at any size.
+    const slope = Math.max(1e-4, Math.hypot(at(field, w, h, x + 1, y) - at(field, w, h, x - 1, y), at(field, w, h, x, y + 1) - at(field, w, h, x, y - 1)) / 2), cover = clamp((field[j] - level) / slope + .5);
+    if (cover && kit.alpha[j] < 1 && field[j] > 1e-4) for (let c = 0; c < 3; c++) out[i + c] = near[c][j] / field[j];
+    out[i + 3] = field[j] <= level - slope ? 0 : cover * 255;
+  }
+  return out;
+}
+/** Cuts the ink into bands and slides them apart. */
+function slices(data: Uint8ClampedArray, out: Uint8ClampedArray, w: number, h: number, scale: number, seed: number, n: ProValues['n'], hash: ProKit['hash']) {
+  const angle = rad(n('angle')), cos = Math.cos(angle), sin = Math.sin(angle), size = n('size') * scale, gap = n('gap') * scale / 2;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const across = -(x - w / 2) * sin + (y - h / 2) * cos, band = Math.floor(across / size), place = across - band * size, shift = (hash(band, 11, seed) * 2 - 1) * n('shift') * scale;
+    const sx = x - shift * cos, sy = y - shift * sin, x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0, sum = [0, 0, 0, 0], i = (y * w + x) * 4;
+    for (let k = 0; k < 4; k++) {
+      const px = x0 + (k & 1), py = y0 + (k >> 1);
+      if (px < 0 || py < 0 || px >= w || py >= h) continue;
+      const q = (py * w + px) * 4, weight = (k & 1 ? fx : 1 - fx) * (k >> 1 ? fy : 1 - fy) * data[q + 3];
+      for (let c = 0; c < 3; c++) sum[c] += data[q + c] * weight;
+      sum[3] += weight;
+    }
+    if (sum[3]) for (let c = 0; c < 3; c++) out[i + c] = sum[c] / sum[3];
+    out[i + 3] = sum[3] * (gap ? clamp(Math.min(place, size - place) - gap + .5) : 1);
+  }
+  return out;
+}
+
 export function applyProEffect(type: TextEffectId, data: Uint8ClampedArray, w: number, h: number, scale: number, seed: number, { n, p, col, text }: ProValues, kit: ProKit): Uint8ClampedArray {
   const { alpha, bounds, noise, hash } = kit, out = data.slice();
+  if (type === 'blob') return melt(data, out, w, h, scale, seed, p, kit);
+  if (type === 'slice') return slices(data, out, w, h, scale, seed, n, hash);
   const usesGeometry = ['chrome', 'foil', 'embroidery', 'ink-bleed', 'screen-print', 'stamp', 'inline', 'contour', 'sticker', 'engraving', 'photocopy'].includes(type);
   const geo = usesGeometry ? kit.geometry(alpha, w, h) : undefined;
+  const liquid = type === 'chrome' && text('style') === 'liquid' && geo ? inflate(kit, geo, w, h, n('depth') * 2.6 * scale) : undefined;
   const relief = (type === 'chrome' || type === 'foil') && geo ? reliefField(kit, geo, w, h, n('depth'), scale) : undefined;
   const toneAngle = rad(['halftone', 'stipple', 'engraving', 'dither'].includes(type) ? n('fadeDirection') : type === 'duotone' || type === 'chrome' || type === 'foil' || type === 'glitter' ? n('direction') : 90);
   const toneX = Math.cos(toneAngle), toneY = Math.sin(toneAngle), toneNorm = Math.max(.001, Math.abs(toneX) + Math.abs(toneY));
@@ -126,6 +174,13 @@ export function applyProEffect(type: TextEffectId, data: Uint8ClampedArray, w: n
         break;
       }
       case 'chrome': {
+        if (a && liquid) {
+          const dx = at(liquid, w, h, x - 1, y) - at(liquid, w, h, x + 1, y), dy = at(liquid, w, h, x, y - 1) - at(liquid, w, h, x, y + 1), norm = Math.hypot(dx, dy, .9), nx = dx / norm, ny = dy / norm, nz = .9 / norm;
+          const facing = nx * toneX + ny * toneY, mirror = .5 + facing * nz * (.6 + p('reflection') * .55) + Math.sin(nx * 4.2 + position(x, y) * 5) * .07 + (position(x, y) - .5) * .22, base = ramp(LIQUID, mirror), k = .45 + p('contrast') * .75;
+          mixTo(out, i, [clamp((base[0] - 128) * k + 134, 0, 255), clamp((base[1] - 128) * k + 134, 0, 255), clamp((base[2] - 128) * k + 134, 0, 255)], p('metallic'));
+          shade(out, i, Math.max(0, -nx * .5 - ny * .62 + nz * .6) ** 22 * p('highlight') * 1.4);
+          break;
+        }
         if (!a || !relief) break;
         const nx = (at(relief, w, h, x - 1, y) - at(relief, w, h, x + 1, y)) * n('depth') * scale * .5, ny = (at(relief, w, h, x, y - 1) - at(relief, w, h, x, y + 1)) * n('depth') * scale * .5, norm = Math.hypot(nx, ny, 1);
         const reflected = .5 + (position(x, y) - .5) * .92 + (nx * toneX + ny * toneY) / norm * p('reflection') * .6, base = ramp(CHROME, reflected), grey = (base[0] + base[1] + base[2]) / 3, k = .35 + p('contrast') * .65;

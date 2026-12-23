@@ -1,4 +1,5 @@
 import {removeImageBackground} from './removeImageBackground';
+import {PRO_LOOKS,applyProLook,type ProLookId} from './imageLooksPro';
 import {areaCover,blendArea,type ImageArea} from './imageArea';
 /** Pure RGBA filters. Distances use a 600px longest-edge reference; angles use degrees.
  * Intensity is 0–100 (default 100). Alpha and fully transparent RGB are never changed.
@@ -40,6 +41,11 @@ export const IMAGE_FILTERS = [
   { id: 'comic', label: 'Comic' },
   { id: 'photocopy', label: 'Photocopy' },
   { id: 'newsprint', label: 'Newsprint' },
+  { id: 'engraving', label: 'Line engraving' },
+  { id: 'stipple', label: 'Stipple' },
+  { id: 'contour-lines', label: 'Contour lines' },
+  { id: 'slice-stretch', label: 'Slice & stretch' },
+  { id: 'paper-cut', label: 'Paper cut-out' },
   { id: 'pixelate', label: 'Pixelate' },
   { id: 'glitch', label: 'Glitch' },
   { id: 'chromatic', label: 'Chromatic' },
@@ -85,10 +91,14 @@ export type ImageFilterSettings = {
   fade?: number;
   saturation?: number;
   seed?: number;
-  /** Halftone dot shape, or the garment a see-through halftone prints on. */
+  /** Halftone dot shape. `cloth` is what a one-ink look prints on: its own paper, or straight onto light or dark cloth. */
   shape?: string;
   cloth?: string;
   pattern?: string;
+  /** Middle of the engraving rings, in percent of the picture. */
+  centerX?: number;
+  centerY?: number;
+  lineWidth?: number;
   /** One print colour of a split picture: the picture's colours, and which one this layer keeps. */
   plateColours?: string[];
   plateIndex?: number;
@@ -114,6 +124,12 @@ const choice = (key: SettingKey, label: string, value: string, options: [string,
 const DOT_SHAPES: [string, string][] = [['round', 'Round'], ['line', 'Lines'], ['diamond', 'Diamond'], ['square', 'Square']];
 const inks = (shadow = '#182344', highlight = '#ffe6b0'): ImageFilterControl[] => [
   color('shadowColor', 'Shadow Colour', shadow), color('highlightColor', 'Highlight Colour', highlight),
+];
+/** Looks made with a single ink. On cloth the paper drops out, so only the ink prints. */
+export const ONE_INK_LOOKS: ImageFilterId[] = ['halftone', 'newsprint', 'dither', 'threshold', 'photocopy', 'engraving', 'stipple', 'contour-lines'];
+export const DARK_CLOTH_INK = '#f3efe4';
+const oneInk = (ink = '#141414', paper = '#ffffff', on = 'paper'): ImageFilterControl[] => [
+  choice('cloth', 'Print on', on, [['paper', 'Paper'], ['light', 'Light cloth'], ['dark', 'Dark cloth']]), color('shadowColor', 'Ink', ink), color('highlightColor', 'Paper', paper),
 ];
 const dots = (): ImageFilterControl[] => [
   choice('shape', 'Dot shape', 'round', DOT_SHAPES),
@@ -142,14 +158,20 @@ const CONTROLS: Partial<Record<ImageFilterId, ImageFilterControl[]>> = {
   y2k: [range('saturation', 'Saturation', 0, 200, 140, '%')],
   posterize: [range('colors', 'Levels per channel', 2, 16, 5)],
   duotone: inks(), tritone: [...inks(), color('midtoneColor', 'Midtone Colour', '#ce597d')],
-  threshold: [range('threshold', 'Threshold', 0, 255, 128)],
-  halftone: [...dots(), ...inks('#141414', '#ffffff')],
-  newsprint: [...dots(), range('grain', 'Paper grain', 0, 100, 20, '%'), ...inks('#24221e', '#f4eddb')],
+  threshold: [range('threshold', 'Threshold', 0, 255, 128), ...oneInk('#000000')],
+  halftone: [...dots(), ...oneInk()],
+  newsprint: [...dots(), range('grain', 'Paper grain', 0, 100, 20, '%'), ...oneInk('#24221e', '#f4eddb')],
   'see-through-halftone': [choice('cloth', 'Garment', 'dark', [['dark', 'Dark'], ['light', 'Light']]), choice('shape', 'Dot shape', 'round', DOT_SHAPES),
     range('spacing', 'Spacing', 2, 60, 8, 'px'), range('angle', 'Angle', -180, 180, 45, '°'), range('amount', 'Ink amount', 0, 100, 50, '%')],
-  dither: [choice('pattern', 'Pattern', 'grid', [['grid', 'Grid'], ['grain', 'Grain']]), range('pixelSize', 'Pixel size', 1, 20, 3, 'px'), range('contrast', 'Contrast', 0, 100, 20), ...inks('#141414', '#ffffff')],
+  dither: [choice('pattern', 'Pattern', 'grid', [['grid', 'Grid'], ['grain', 'Grain']]), range('pixelSize', 'Pixel size', 1, 20, 3, 'px'), range('contrast', 'Contrast', 0, 100, 20), ...oneInk()],
   comic: [range('colors', 'Levels per channel', 2, 12, 5), range('contrast', 'Contrast', 0, 100, 25), range('detail', 'Ink detail', 0, 100, 55)],
-  photocopy: [range('threshold', 'Threshold', 0, 255, 145), range('contrast', 'Contrast', 0, 100, 55), range('grain', 'Grain', 0, 100, 30, '%'), range('detail', 'Detail', 0, 100, 45)],
+  photocopy: [range('threshold', 'Threshold', 0, 255, 145), range('contrast', 'Contrast', 0, 100, 55), range('grain', 'Grain', 0, 100, 30, '%'), range('detail', 'Detail', 0, 100, 45), ...oneInk('#000000')],
+  engraving: [choice('pattern', 'Lines', 'rings', [['rings', 'Rings'], ['straight', 'Straight'], ['waves', 'Waves']]), range('spacing', 'Line spacing', 3, 30, 6, 'px'), range('amount', 'Line weight', 0, 100, 50, '%'), range('detail', 'Follow the form', 0, 100, 30, '%'),
+    range('contrast', 'Contrast', 0, 100, 30), range('angle', 'Angle', -180, 180, 0, '°'), range('centerX', 'Rings centre across', -50, 150, 50, '%'), range('centerY', 'Rings centre down', -50, 150, 40, '%'), ...oneInk('#141414', '#ffffff', 'light')],
+  stipple: [range('spacing', 'Dot spacing', 2, 16, 3, 'px'), range('dotSize', 'Dot size', 1, 12, 3, 'px'), range('amount', 'Ink amount', 0, 100, 50, '%'), range('contrast', 'Contrast', 0, 100, 35), ...oneInk('#141414', '#ffffff', 'light')],
+  'contour-lines': [range('colors', 'Number of lines', 3, 24, 9), range('lineWidth', 'Line width', 1, 8, 2, 'px'), range('softness', 'Smoothness', 1, 20, 5), range('threshold', 'Solid shadows', 0, 100, 0, '%'), range('contrast', 'Contrast', 0, 100, 25), ...oneInk('#141414', '#ffffff', 'light')],
+  'slice-stretch': [choice('pattern', 'Style', 'slices', [['slices', 'Slices'], ['stretch', 'Stretch'], ['liquid', 'Liquid']]), range('amount', 'Amount', 0, 100, 45, '%'), range('spacing', 'Band size', 4, 120, 26, 'px'), range('angle', 'Angle', -180, 180, 0, '°'), range('seed', 'Variation', 1, 99, 7)],
+  'paper-cut': [range('edgeShift', 'Paper edge', 0, 40, 9, 'px'), range('detail', 'Rough edge', 0, 100, 25, '%'), range('amount', 'Shadow', 0, 100, 45, '%'), range('separation', 'Shadow distance', 0, 30, 7, 'px'), color('highlightColor', 'Paper', '#ffffff')],
   pixelate: [range('pixelSize', 'Pixel size', 1, 100, 18, 'px')],
   glitch: [range('amount', 'Amount', 0, 100, 45, '%'), range('separation', 'RGB separation', 0, 50, 8, 'px'), range('direction', 'Direction', -180, 180, 0, '°')],
   chromatic: [range('separation', 'RGB separation', 0, 50, 6, 'px'), range('direction', 'Direction', -180, 180, 0, '°')],
@@ -255,6 +277,10 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
   const intensity = (Number.isFinite(settings.intensity) ? clamp(settings.intensity!, 0, 100) : 100) / 100;
   if (!data.length || id === 'none' || intensity === 0 || !IMAGE_FILTERS.some(filter => filter.id === id)) return output;
   const controls = CONTROLS[id] ?? [];
+  if (ONE_INK_LOOKS.includes(id)) {
+    const chosen = settings.cloth ?? controls.find(control => control.key === 'cloth')?.default;
+    if (chosen === 'light' || chosen === 'dark') return printOnCloth(data, width, height, settings, chosen === 'dark', intensity);
+  }
   const number = (key: SettingKey, fallback: number, min: number, max: number): number => {
     const control = controls.find(c => c.key === key && c.type === 'range');
     const value = settings[key];
@@ -323,6 +349,17 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
     const bl = lum(x - s, y + s, center), bc = lum(x, y + s, center), br = lum(x + s, y + s, center);
     return Math.hypot(-tl - 2 * ml - bl + tr + 2 * mr + br, -tl - 2 * tc - tr + bl + 2 * bc + br) / 4;
   };
+
+  if (PRO_LOOKS.includes(id)) {
+    const look = applyProLook(id as ProLookId, data, width, height, {
+      n: key => { const control = controls.find(item => item.key === key); return control?.type === 'range' ? number(key as SettingKey, control.default, control.min, control.max) : 0; },
+      text: key => { const control = controls.find(item => item.key === key), value = settings[key as SettingKey]; return control?.type !== 'choice' ? '' : control.options.some(option => option.id === value) ? String(value) : control.default; },
+      rgb: key => ink(key as 'shadowColor' | 'highlightColor', '#ffffff'), seed,
+    });
+    if (intensity === 1) return look;
+    for (let i = 0; i < output.length; i++) output[i] = data[i] + (look[i] - data[i]) * intensity;
+    return output;
+  }
 
   if (id === 'pixelate') {
     const size = Math.max(1, number('pixelSize', 18, 1, 100) * scale);
@@ -490,7 +527,7 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
         b = data[i] * 0.272 + data[i + 1] * 0.534 + data[i + 2] * 0.131;
         break;
       case 'invert': r = 255 - r; g = 255 - g; b = 255 - b; break;
-      case 'threshold': r = g = b = light >= threshold ? 255 : 0; break;
+      case 'threshold': palette(i, light >= threshold ? 1 : 0); continue;
       case 'posterize': r = quantize(r, levels); g = quantize(g, levels); b = quantize(b, levels); break;
       case 'duotone': palette(i, light / 255); continue;
       case 'tritone':
@@ -510,8 +547,8 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
         break;
       }
       case 'photocopy':
-        r = g = b = (light - 127.5) * contrastFactor + 127.5 - edge(x, y, light) * detail + random * grain * 1.5 >= threshold ? 255 : 0;
-        break;
+        palette(i, (light - 127.5) * contrastFactor + 127.5 - edge(x, y, light) * detail + random * grain * 1.5 >= threshold ? 1 : 0);
+        continue;
       case 'screen-print': {
         const neighbor = (lum(x - edgeStep, y, light) + lum(x + edgeStep, y, light) + lum(x, y - edgeStep, light) + lum(x, y + edgeStep, light)) / 4;
         const tone = (light - 127.5) * contrastFactor + 127.5 + (light - neighbor) * detail * 4;
@@ -557,6 +594,20 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
     for(let i=3;i<output.length;i+=4)output[i]=data[i]+(output[i]-data[i])*intensity;
   }
   return output;
+}
+
+/** Prints a one-ink look straight onto cloth: the ink stays, the paper is left out. Dark cloth prints the light parts instead. */
+function printOnCloth(data: Uint8ClampedArray, width: number, height: number, settings: ImageFilterSettings, dark: boolean, intensity: number) {
+  const source = new Uint8ClampedArray(data), control = CONTROLS[settings.id]?.find(item => item.key === 'shadowColor');
+  if (dark) for (let i = 0; i < source.length; i += 4) for (let c = 0; c < 3; c++) source[i + c] = 255 - source[i + c];
+  const plate = applyImageFilter(source, width, height, { ...settings, intensity: 100, cloth: 'paper', shadowColor: '#000000', highlightColor: '#ffffff' });
+  const ink = parseColor(settings.shadowColor, dark ? DARK_CLOTH_INK : control?.type === 'color' ? control.default : '#141414');
+  for (let i = 0; i < plate.length; i += 4) {
+    const alpha = data[i + 3] * (1 - plate[i] / 255);
+    for (let c = 0; c < 3; c++) plate[i + c] = data[i + 3] ? data[i + c] + (ink[c] - data[i + c]) * intensity : data[i + c];
+    plate[i + 3] = data[i + 3] + (alpha - data[i + 3]) * intensity;
+  }
+  return plate;
 }
 
 /**

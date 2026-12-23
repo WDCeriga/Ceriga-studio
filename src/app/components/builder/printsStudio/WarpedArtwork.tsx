@@ -8,7 +8,8 @@ import {ArtworkInteractionContext} from './ArtworkInteractionContext';
 import { toCanvas } from 'html-to-image';
 import { waitForImageFilters } from '../../../lib/imageFilterRendering';
 import { artworkEffectPadding } from '../../../lib/textEffectRendering';
-import { isIdentityWarp, interpolateWarpGrid, warpAspect, warpGrid, type WarpControlPoint, type WarpSettings } from '../../../lib/warpGeometry';
+import { isIdentityWarp, interpolateWarpGrid, warpAspect, warpGrid, warpRoom, type WarpControlPoint, type WarpSettings } from '../../../lib/warpGeometry';
+import { meshRaster } from '../../../lib/perspectiveRaster';
 import type { DesignElement } from '../PrintStudioEditor';
 
 function affineMap(source: WarpControlPoint[], target: WarpControlPoint[]) {
@@ -47,6 +48,22 @@ function drawTriangle(
   context.restore();
 }
 
+/** Where a point of the artwork's raster (0–1) lands on the warped canvas, in pixels. */
+function warpMap(settings: WarpSettings, width: number, height: number, padding: number, room: number, aspect: number) {
+  const size = settings.mode === 'freeform' ? settings.gridSize : 3;
+  const points = warpGrid(settings, aspect);
+  return (x: number, y: number) => {
+    const innerWidth = Math.max(1, width - padding * 2);
+    const innerHeight = Math.max(1, height - padding * 2);
+    const localX = (x * width - padding) / innerWidth;
+    const localY = (y * height - padding) / innerHeight;
+    const clampX = Math.max(0, Math.min(1, localX));
+    const clampY = Math.max(0, Math.min(1, localY));
+    const mapped = interpolateWarpGrid(points, size, clampX, clampY);
+    return { x: (mapped.x + localX - clampX) * innerWidth + padding + room, y: (mapped.y + localY - clampY) * innerHeight + padding + room };
+  };
+}
+
 function drawMesh(
   context: CanvasRenderingContext2D,
   image: HTMLCanvasElement,
@@ -62,16 +79,7 @@ function drawMesh(
   const size = settings.mode === 'freeform' ? settings.gridSize : 3;
   const points = warpGrid(settings, aspect);
   const segments = (size - 1) * 8;
-  const mapPoint = (x: number, y: number) => {
-    const innerWidth = Math.max(1, width - padding * 2);
-    const innerHeight = Math.max(1, height - padding * 2);
-    const localX = (x * width - padding) / innerWidth;
-    const localY = (y * height - padding) / innerHeight;
-    const clampX = Math.max(0, Math.min(1, localX));
-    const clampY = Math.max(0, Math.min(1, localY));
-    const mapped = interpolateWarpGrid(points, size, clampX, clampY);
-    return { x: (mapped.x + localX - clampX) * innerWidth + padding + room, y: (mapped.y + localY - clampY) * innerHeight + padding + room };
-  };
+  const mapPoint = warpMap(settings, width, height, padding, room, aspect);
   context.clearRect(0, 0, width + room * 2, height + room * 2);
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
@@ -168,11 +176,9 @@ export function WarpedArtwork({
   const displayPoints = warpGrid(displayedWarp, aspect);
   const padding = artworkEffectPadding(element);
   const sampling=warpSamplingScale(warp,aspect);
-  // Room around the artwork for mesh points pulled outside its box (up to half its size), in steps so the canvas
-  // isn't resized on every move.
-  const reach = displayPoints.reduce((most, point) => Math.max(most, -point.x, -point.y, point.x - 1, point.y - 1), 0);
-  const roomFraction = reach > 0 ? Math.min(.5, Math.ceil(reach * 4) / 4) : 0;
-  const room = roomFraction * Math.max(dimensions.width, dimensions.height);
+  const room = warpRoom(displayPoints, dimensions.width, dimensions.height);
+  // Settled room only: a drag must not recapture the artwork each time it grows.
+  const settledRoom = warpRoom(warpGrid(warp, aspect), dimensions.width, dimensions.height);
 
   useEffect(() => {
     const source = sourceRef.current;
@@ -188,7 +194,7 @@ export function WarpedArtwork({
         if (cancelled) return;
         // Small artwork in physical units (labels are drawn in mm) can sit far larger on screen than its own size says.
         const shown = source.getBoundingClientRect(), screenScale = Math.max(shown.width / width, shown.height / height) || 1;
-        const raster = await toCanvas(source, { pixelRatio: artworkPixelRatio(width+padding*2,height+padding*2,Math.max(displayScale,screenScale)*sampling,density), width: width + padding * 2, height: height + padding * 2, skipFonts: true, style: { width: `${width}px`, height: `${height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
+        const raster = await toCanvas(source, { pixelRatio: artworkPixelRatio(width+(padding+settledRoom)*2,height+(padding+settledRoom)*2,Math.max(displayScale,screenScale)*sampling,density), width: width + padding * 2, height: height + padding * 2, skipFonts: true, style: { width: `${width}px`, height: `${height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
         if (!cancelled) { capturedSignature.current = signature; setSourceCanvas(raster); }
       } catch {
         if (!cancelled) setSourceCanvas(null);
@@ -196,7 +202,7 @@ export function WarpedArtwork({
     };
     void capture();
     return () => { cancelled = true; };
-  }, [signature, element.width, element.height, dimensions.width, dimensions.height,displayScale,density,interacting,sampling]);
+  }, [signature, element.width, element.height, dimensions.width, dimensions.height,displayScale,density,interacting,sampling,settledRoom]);
 
   useEffect(() => {
     const source = sourceRef.current;
@@ -222,13 +228,13 @@ export function WarpedArtwork({
     }
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) return;
+    let cancelled = false, refine: ReturnType<typeof setTimeout> | undefined;
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = null;
       if (capturedSignature.current !== signature) return;
       const pixelPadding = padding * sourceScale + roomPx;
       const gridBounds = drawMesh(context, sourceCanvas, displayedWarpRef.current, sourceCanvas.width, sourceCanvas.height, padding * sourceScale, roomPx, aspect);
-      canvas.dataset.warpReady = signature + JSON.stringify(displayedWarpRef.current);
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
       let minX = canvas.width;
       let minY = canvas.height;
@@ -250,8 +256,22 @@ export function WarpedArtwork({
         height: (maxY - minY + 1) / (canvas.height - pixelPadding * 2),
       };
       canvas.parentElement?.dispatchEvent(new CustomEvent('warp-bounds', { bubbles: true, detail: bounds }));
+      const settled = displayedWarpRef.current, ready = signature + JSON.stringify(settled);
+      if (liveWarp || isIdentityWarp(settled)) { canvas.dataset.warpReady = ready; return; }
+      // The quick version above keeps dragging smooth; this one replaces it once the shape is let go.
+      refine = setTimeout(async () => {
+        try {
+          const image = sourceCanvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
+          const cells = ((settled.mode === 'freeform' ? settled.gridSize : 3) - 1) * 32;
+          const fine = await meshRaster(image, warpMap(settled, image.width, image.height, padding * sourceScale, roomPx, aspect), canvas.width, canvas.height, cells, () => cancelled);
+          if (cancelled || !fine) return;
+          context.putImageData(new ImageData(fine.data as Uint8ClampedArray<ArrayBuffer>, fine.width, fine.height), 0, 0);
+        } catch (error) { console.warn('Could not draw the warp at full quality.', error); }
+        if (!cancelled) canvas.dataset.warpReady = ready;
+      }, 60);
     });
-  }, [sourceCanvas, displayedWarp, signature, padding, dimensions.width, dimensions.height, room]);
+    return () => { cancelled = true; clearTimeout(refine); };
+  }, [sourceCanvas, JSON.stringify(displayedWarp), liveWarp === null, signature, padding, dimensions.width, dimensions.height, room]);
 
   useEffect(() => () => { if (frameRef.current !== null) cancelAnimationFrame(frameRef.current); }, []);
 

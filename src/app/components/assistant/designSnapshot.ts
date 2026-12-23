@@ -98,8 +98,8 @@ async function captureDesign(options:{backgroundColor?:string; maxSide?: number;
   const ratio = Math.min(3, (options.maxSide ?? MAX_SIDE) / Math.max(root.clientWidth, root.clientHeight));
   const canvas = await captureCanvas(root, {
     // The clone has no editor parent to resolve the live 50%/translate/zoom camera.
-    // Retaining that placement double-transforms it and hides cuffs from the AI.
-    style:root.hasAttribute('data-garment-camera')?{position:'relative',left:'0',top:'0',transform:'none',margin:'0',width:`${root.clientWidth}px`,height:`${root.clientHeight}px`}:undefined,
+    // Retaining that placement double-transforms it and hides cuffs, or the edges of an artwork, from the AI.
+    style:root.matches('[data-garment-camera], [data-design-canvas]')?{position:'relative',left:'0',top:'0',transform:'none',margin:'0',width:`${root.clientWidth}px`,height:`${root.clientHeight}px`}:undefined,
     pixelRatio: ratio, backgroundColor: options.backgroundColor??'#FFFFFF', cacheBust: false,
     // A garment without live HTML lettering does not need the entire font library
     // embedded. SVG/path lettering is already part of the preview.

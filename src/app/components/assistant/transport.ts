@@ -67,7 +67,7 @@ export async function runStep(body: { builder: AssistantBuilder; scope?: Assista
   }
 }
 
-export async function generateImage(body: { prompt: string; kind: string; transparent?: boolean; colours?: string[] }, signal: AbortSignal,billing?:AiCustomerRequest): Promise<string> {
+export async function generateImage(body: { prompt: string; kind: string; transparent?: boolean; colours?: string[]; shape?: string }, signal: AbortSignal,billing?:AiCustomerRequest): Promise<string> {
   const own=billing?undefined:await confirmAssistantBilling('artwork_image',signal);try{
   const response = await post('image', body, signal,billing??own);
   if (!response.ok) throw await failure(response);
@@ -106,7 +106,7 @@ export async function editImage(body: { source: string; change: string }, signal
 }
 
 /* ── Attachments ─────────────────────────────────────────── */
-export type Attachment = { id: string; name: string; kind: 'image' | 'pdf-page'; dataUrl: string; thumb: string; width: number; height: number };
+export type Attachment = { /** Material or a rough for a new idea, not a design to match. */ loose?: boolean; id: string; name: string; kind: 'image' | 'pdf-page'; dataUrl: string; thumb: string; width: number; height: number };
 export const ATTACH_ACCEPT = `image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf,${ILLUSTRATOR_ACCEPT}`;
 const MAX_SIDE = 1536;
 

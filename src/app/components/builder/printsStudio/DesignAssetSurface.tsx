@@ -23,11 +23,15 @@ import { drawingMaskCss, costlyLiveMasks, type GarmentDrawingMask } from './useG
 import { textAppearanceBleed } from '../../../lib/textAppearance';
 import { fadeStyle } from '../artwork-engine/geometry/fade';
 import { sourceSignature, WarpedArtwork } from './WarpedArtwork';
-import { warpAspect, warpGrid } from '../../../lib/warpGeometry';
+import { warpAspect, warpGrid, warpRoom } from '../../../lib/warpGeometry';
 import type { WarpSettings } from '../../../lib/warpGeometry';
+import { projectedBox, projectRaster, quadStretch, type Box } from '../../../lib/perspectiveRaster';
+import './perspective-artwork.css';
 import { buildArtworkClipPath } from '../../../lib/artworkCrop';
 import { registerArtworkHitTest } from '../../../lib/artworkHitTesting';
 
+/** Short stand-in for a long drawing key, so it can sit on the page for exports to wait on. */
+const shortKey=(text:string)=>{let hash=5381;for(let i=0;i<text.length;i++)hash=(hash*33^text.charCodeAt(i))|0;return `${hash>>>0}-${text.length}`;};
 const FULL_VECTOR_BOUNDS:Bounds={x:0,y:0,width:1,height:1};
 
 export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, selected, interacting = false, editingPath = false, distort = false, scale, onChange, children, overlay, garmentMask, position, warpEditing = false, onWarpChange, cropping = false, cropOverlay }: {
@@ -178,7 +182,8 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
             }
           }
         }
-        const padding = artworkEffectPadding(element);
+        // Bent artwork reaches past its box; without that room the selection cut off the top of an arc.
+        const padding = artworkEffectPadding(element) + reach;
         const captureWidth = width + padding * 2;
         const captureHeight = actualHeight + padding * 2;
         const canvas = await toCanvas(node, { skipFonts:!htmlLettering,preferredFontFormat:'woff2', pixelRatio: artworkPixelRatio(captureWidth,captureHeight,scale,window.devicePixelRatio||1), width: captureWidth, height: captureHeight, style: { width: `${width}px`, height: `${actualHeight}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
@@ -257,8 +262,8 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   // Outlines and shadows may sit outside the text frame; the garment mask must reach them.
   // Glows, shadows and stickers reach past the object, so the garment mask must cover them too.
   // A freeform warp can pull the artwork up to half its size outside its box; the garment mask must reach that far too.
-  const warpReach=element.warp?warpGrid(element.warp,warpAspect(width,actualHeight)).reduce((most,point)=>Math.max(most,-point.x,-point.y,point.x-1,point.y-1),0):0;
-  const warpBleed=warpEditing||warpReach>0?(warpEditing?.5:Math.min(.5,Math.ceil(warpReach*4)/4))*Math.max(width,actualHeight)+artworkEffectPadding(element):0;
+  const reach=element.warp?warpRoom(warpGrid(element.warp,warpAspect(width,actualHeight)),width,actualHeight):0;
+  const warpBleed=warpEditing||reach>0?(warpEditing?.5*Math.max(width,actualHeight):reach)+artworkEffectPadding(element):0;
   const projected=(live??element.perspective)?.some((point,index)=>Math.abs(point.x-UNIT_QUAD[index].x)>1e-8||Math.abs(point.y-UNIT_QUAD[index].y)>1e-8);
   // Distort moves the corners, possibly outside the box: reach as far as the furthest corner (or any distance while distorting).
   const quad=live??element.perspective;
@@ -267,7 +272,58 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   const appearanceBleed=Math.max(textAppearanceBleed(element),element.textEffects?.length||element.shapeEffects?.length||element.vectorEffects||element.shadowBlur?artworkEffectPadding(element):0,warpBleed,distortBleed);
   // One transform at a time while editing: the warp mesh is edited flat, then the distort comes back on Done.
   const projectionTransform=projected&&!(warpEditing&&element.warp?.mode==='freeform')?map.css(width,actualHeight):undefined;
-  return <ArtworkInteractionContext.Provider value={interacting}><ArtworkResolutionContext.Provider value={scale}>
+
+  // A browser distorts a small copy of the artwork, which goes blurry where it is enlarged. So the finished perspective is
+  // drawn here pixel by pixel from artwork captured large enough for its biggest end. The live transform shows until it is ready.
+  // Whole steps, so dragging a corner a little doesn't redraw everything inside.
+  const stretch=projected&&quad?Math.min(6,Math.ceil(quadStretch(quad,width,actualHeight)*2-.01)/2):1;
+  // Text effects cost time per pixel, so extra detail for the big end stops at about six million pixels.
+  const artDetail=stretch>1?Math.min(stretch,Math.max(1,Math.sqrt(6_000_000/Math.max(1,(width+80+reach*2)*(actualHeight+80+reach*2)))/(scale*(typeof window==='undefined'?1:window.devicePixelRatio||1)*1.25))):1;
+  const fade=fadeStyle(element);
+  const perspectiveWanted=Boolean(projected&&element.perspective&&!live&&!wearDraft&&!editingPath&&!warpEditing&&!cropping&&!generatedLayer);
+  const perspectiveArt=perspectiveWanted?shortKey(JSON.stringify([printMaskKey,element.content.length,element.perspective,element.artworkFade,element.vectorEffects,warpRevision])):'';
+  const perspectiveKey=perspectiveWanted?`${perspectiveArt}@${scale.toFixed(3)}`:'';
+  const [drawn,setDrawn]=useState<{key:string;art:string;box:Box;canvas:HTMLCanvasElement|null}|null>(null);
+  const perspectiveHost=useRef<HTMLDivElement>(null);
+  const showDrawn=Boolean(perspectiveWanted&&drawn?.canvas&&drawn.art===perspectiveArt);
+  useEffect(()=>{
+    const node=content.current,shape=element.perspective;
+    if(!perspectiveWanted||interacting||!node||!shape||drawn?.key===perspectiveKey)return;
+    let cancelled=false;
+    const timer=setTimeout(async()=>{
+      try{
+        const lettering=Boolean(node.querySelector('[data-text-body]'));
+        if(lettering)await document.fonts.ready;
+        await waitForImageFilters(node,90000);
+        await waitForDrawingReplay(node);
+        if(cancelled)return;
+        const padding=artworkEffectPadding(element)+textAppearanceBleed(element)+reach,flatWidth=width+padding*2,flatHeight=actualHeight+padding*2,box=projectedBox(shape,width,actualHeight,padding);
+        const density=window.devicePixelRatio||1,out=artworkPixelRatio(box.width,box.height,scale,density),flat=Math.min(out*stretch,8192/Math.max(flatWidth,flatHeight),Math.sqrt(16_000_000/flatWidth/flatHeight));
+        const masks=[eraseMask,fade?.maskImage as string|undefined].filter(Boolean).join(',');
+        const canvas=await toCanvas(node,{skipFonts:!lettering,preferredFontFormat:'woff2',pixelRatio:flat,width:flatWidth,height:flatHeight,
+          style:{width:`${width}px`,height:`${actualHeight}px`,transform:`translate(${padding}px, ${padding}px)`,opacity:'1',...(masks?{maskImage:masks,maskSize:'100% 100%',maskRepeat:'no-repeat',maskComposite:'intersect'}:{})},
+          filter:child=>!(child instanceof Element)||!child.matches('[data-editor-chrome]')});
+        const image=canvas.getContext('2d',{willReadFrequently:true})?.getImageData(0,0,canvas.width,canvas.height);
+        if(cancelled||!image)return;
+        const result=await projectRaster(image,shape,{width,height:actualHeight,padding},box,out,()=>cancelled);
+        if(cancelled||!result)return;
+        const picture=document.createElement('canvas');picture.width=result.width;picture.height=result.height;
+        picture.getContext('2d')!.putImageData(new ImageData(result.data as Uint8ClampedArray<ArrayBuffer>,result.width,result.height),0,0);
+        setDrawn({key:perspectiveKey,art:perspectiveArt,box,canvas:picture});
+      }catch(error){
+        // The live transform stays in place, so the artwork is never missing.
+        console.warn('Could not draw the perspective at full quality.',error);
+        if(!cancelled)setDrawn({key:perspectiveKey,art:perspectiveArt,box:{x:0,y:0,width,height:actualHeight},canvas:null});
+      }
+    },60);
+    return()=>{cancelled=true;clearTimeout(timer);};
+  },[perspectiveKey,interacting]);
+  useLayoutEffect(()=>{
+    const host=perspectiveHost.current;if(!host)return;
+    if(showDrawn&&drawn?.canvas){Object.assign(drawn.canvas.style,{display:'block',width:'100%',height:'100%'});host.replaceChildren(drawn.canvas);}else host.replaceChildren();
+  },[showDrawn,drawn]);
+
+  return <ArtworkInteractionContext.Provider value={interacting}><ArtworkResolutionContext.Provider value={scale*artDetail}>
     <div ref={surface} data-pattern-clip={element.patternTarget} data-drawing-clip={element.type === 'drawing' && garmentMask !== undefined ? '' : undefined} className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', ...(!artworkSurface && (element.type === 'drawing' || element.patternTarget || garmentMask) && garmentMask !== undefined ? {
       visibility: garmentMask ? undefined : 'hidden',
       // iPad: no mask rebuild on every drag frame; the print clips to the garment again when it is let go.
@@ -277,12 +333,17 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
       // (padding keeps the artwork where it was), so the mask covers it without mask-clip: no-clip, which Safari ignores.
       ...(appearanceBleed ? { margin: -appearanceBleed, padding: appearanceBleed, boxSizing: 'border-box' as const, width: `calc(100% + ${appearanceBleed * 2}px)`, height: element.type === 'text' ? undefined : `calc(100% + ${appearanceBleed * 2}px)` } : {}),
     } : {}) }}>
-    <div data-asset-projection className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', transformOrigin: '0 0', transform: projectionTransform, ...fadeStyle(element) }}>
-      <div ref={content} data-asset-content className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', clipPath: buildArtworkClipPath(element, { ignoreCrop: cropping }),maskImage:eraseMask,maskSize:'100% 100%',maskRepeat:'no-repeat' }}>
+    <div className="relative w-full" style={{height:element.type==='text'?undefined:'100%'}}>
+    {/* Under the live artwork, which goes clear, so the fabric texture above still falls on the print. */}
+    {perspectiveWanted&&<div ref={perspectiveHost} data-perspective-artwork className="pointer-events-none absolute" style={drawn?{left:drawn.box.x,top:drawn.box.y,width:drawn.box.width,height:drawn.box.height}:undefined}/>}
+    <div data-asset-projection className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', transformOrigin: '0 0', transform: projectionTransform, ...fade }}>
+      <div ref={content} data-asset-content className="relative w-full" style={{ height: element.type === 'text' ? undefined : '100%', opacity:showDrawn?0:undefined,clipPath: buildArtworkClipPath(element, { ignoreCrop: cropping }),maskImage:eraseMask,maskSize:'100% 100%',maskRepeat:'no-repeat' }}>
         <div style={surfaceMask} className="h-full w-full"><ArtworkSurfaceContext.Provider value={null}><div data-artwork-clipped={clipStyle?true:undefined} style={{...clipStyle,filter:vectorEffectFilter(element.vectorEffects)}} className="h-full w-full"><ArtworkFinishPreview element={element}><InkWearPreview element={wearDraft?{...element,inkWear:[...(element.inkWear??[]),wearDraft]}:element}>{element.warp ? <WarpedArtwork element={element} warp={element.warp} editing={warpEditing} onCommit={onWarpChange ?? (() => {})}>{children}</WarpedArtwork> : children}</InkWearPreview></ArtworkFinishPreview></div></ArtworkSurfaceContext.Provider></div>
       </div>
       <InkWearOverlay element={element} onDraft={setWearDraft} onCommit={inkWear=>onChange({inkWear})}/>
       {!interacting&&!editingPath&&texture&&printMask&&printMask.key===printMaskKey&&element.type!=='distress'&&element.type!=='drawing'&&<div data-print-fabric-relief data-pattern-fabric-relief={pattern?'':undefined} data-editor-chrome className="pointer-events-none absolute inset-0" style={{opacity:finishFabricRelief(element),mixBlendMode:'multiply',backgroundImage:drawingMaskCss(texture,width,actualHeight,position?.x??element.x,position?.y??element.y,element.rotation,true),backgroundSize:'100% 100%',maskImage:`url("${printMask.url}")`,maskSize:`${printMask.width}px ${printMask.height}px`,maskPosition:`${-printMask.padding}px ${-printMask.padding}px`,maskRepeat:'no-repeat'}}/>}
+    </div>
+    {perspectiveWanted&&<canvas hidden width={1} height={1} data-warp-expected={perspectiveKey} data-warp-ready={drawn?.key}/>}
     </div>
     </div>
     {cropping ? <div data-editor-chrome className="pointer-events-auto absolute inset-0" style={{ height: actualHeight, transformOrigin: '0 0', transform: projectionTransform }}>{cropOverlay}</div> : null}

@@ -6,7 +6,7 @@ import { MaterialSelect } from '../../shell/MaterialSelect';
 import { usePrintsStudio } from '../../printsStudio/PrintsStudioContext';
 import { areaIsEmpty } from '../../../../lib/imageArea';
 import { StudioFold, StudioNumber, StudioPaint, StudioRange } from '../../shell/StudioControls';
-import { CUT_LOOKS, IMAGE_FILTERS, MAX_LOOKS, SYSTEM_LOOKS, imageFilterControls, lookSettings, lookStack, setTopLook, type ImageFilterId, type ImageLook } from '../../../../lib/imageFilters';
+import { CUT_LOOKS, DARK_CLOTH_INK, IMAGE_FILTERS, MAX_LOOKS, SYSTEM_LOOKS, imageFilterControls, lookSettings, lookStack, setTopLook, type ImageFilterId, type ImageLook } from '../../../../lib/imageFilters';
 import { revealImageTool, useImageTool } from '../state/imageTool';
 import './image-looks.css';
 
@@ -18,7 +18,8 @@ const INK_TINTS = [
 const LOOK_GROUPS: Record<string, string[]> = {
   Essentials: ['none', 'bw', 'grayscale', 'vintage', 'washed', 'film', 'soft', 'vibrant', 'muted'],
   Colour: ['sepia', 'cold', 'warm', 'faded', 'dark', 'dreamy', 'retro', 'y2k', 'disposable', 'polaroid', 'invert'],
-  Print: ['halftone', 'see-through-halftone', 'dither', 'high-contrast-bw', 'posterize', 'duotone', 'tritone', 'threshold', 'comic', 'photocopy', 'newsprint', 'pixelate', 'glitch', 'chromatic', 'thermal', 'emboss', 'screen-print'],
+  Print: ['halftone', 'see-through-halftone', 'photocopy', 'threshold', 'stipple', 'engraving', 'contour-lines', 'dither', 'screen-print', 'newsprint', 'high-contrast-bw', 'duotone', 'tritone', 'posterize', 'comic'],
+  Distort: ['paper-cut', 'slice-stretch', 'glitch', 'chromatic', 'pixelate', 'emboss', 'thermal'],
 };
 const groupOf = (id: string) => Object.keys(LOOK_GROUPS).find(group => LOOK_GROUPS[group].includes(id)) ?? 'Essentials';
 const nameOf = (id: string) => IMAGE_FILTERS.find(filter => filter.id === id)?.label ?? id;
@@ -69,7 +70,12 @@ export function ImageLookControls({ element, update }: { element: DesignElement;
     handle.addEventListener('pointermove', follow); handle.addEventListener('pointerup', end); handle.addEventListener('pointercancel', end);
   };
   const filters = IMAGE_FILTERS.filter(filter => !(adding && filter.id === 'none') && !CUT_LOOKS.includes(filter.id) && !SYSTEM_LOOKS.includes(filter.id) && (query || group === 'All' || (LOOK_GROUPS[group] ?? []).includes(filter.id)) && filter.label.toLowerCase().includes(query.toLowerCase()));
-  const controls = look && isStyle(look) ? imageFilterControls(look.id) : [], valueOf = (key: string) => look?.[key as keyof ImageLook];
+  const all = look && isStyle(look) ? imageFilterControls(look.id) : [], valueOf = (key: string) => look?.[key as keyof ImageLook];
+  const printsOn = String(valueOf('cloth') ?? all.find(control => control.key === 'cloth')?.default ?? 'paper'), line = String(valueOf('pattern') ?? 'rings');
+  // Only settings that do something now: no paper colour on cloth, no ring centre without rings.
+  const controls = all.filter(control => !(control.key === 'highlightColor' && look?.id !== 'paper-cut' && all.some(item => item.key === 'cloth') && printsOn !== 'paper')
+    && !(look?.id === 'engraving' && (control.key.startsWith('center') ? line !== 'rings' : control.key === 'angle' && line === 'rings')));
+  const defaultOf = (control: (typeof all)[number]) => control.key === 'shadowColor' && printsOn === 'dark' ? DARK_CLOTH_INK : control.default;
 
   return <div ref={wrap}><StudioFold title="Image effects" reveal={tool === 'look'} hint={!looks.length ? 'Original' : looks.length === 1 ? nameOf(looks[0].id) : `${looks.length} effects`}>
     {looks.length > 0 && <div ref={list} className="cx-looks" role="list" aria-label="Effects on this image, first to last">
@@ -96,8 +102,8 @@ export function ImageLookControls({ element, update }: { element: DesignElement;
       {controls.some(control => control.key === 'shadowColor') && <div className="artwork-ink-tints" role="group" aria-label="Ink colours">{INK_TINTS.map(tint => <button key={tint.label} type="button" aria-pressed={look.shadowColor === tint.ink && look.highlightColor === tint.paper} onClick={() => change(index, { shadowColor: tint.ink, highlightColor: tint.paper })}><i style={{ background: `linear-gradient(135deg,${tint.ink} 50%,${tint.paper} 50%)` }} /><span>{tint.label}</span></button>)}</div>}
       {controls.map(control => {
         const set = (value: number | string) => change(index, { [control.key]: value });
-        if (control.type === 'choice') return <div key={control.key} className="cx-look-choice"><span>{control.label}</span><div className="artwork-level-choices" role="group" aria-label={control.label}>{control.options.map(option => <button key={option.id} type="button" aria-pressed={(valueOf(control.key) ?? control.default) === option.id} onClick={() => set(option.id)}>{option.label}</button>)}</div></div>;
-        if (control.type === 'color') return <StudioPaint key={control.key} label={control.label} allowGradients={false} value={String(valueOf(control.key) ?? control.default)} onChange={set} />;
+        if (control.type === 'choice') return <div key={control.key} className="cx-look-choice"><span>{control.label}</span><div className="artwork-level-choices" role="group" aria-label={control.label}>{control.options.map(option => <button key={option.id} type="button" aria-pressed={(valueOf(control.key) ?? defaultOf(control)) === option.id} onClick={() => set(option.id)}>{option.label}</button>)}</div></div>;
+        if (control.type === 'color') return <StudioPaint key={control.key} label={control.label} allowGradients={false} value={String(valueOf(control.key) ?? defaultOf(control))} onChange={set} />;
         const Field = ['amount', 'grain', 'fade'].includes(control.key) ? StudioRange : StudioNumber;
         return <Field key={control.key} label={control.label} value={Number(valueOf(control.key) ?? control.default)} min={control.min} max={control.max} step={control.step ?? 1} unit={control.suffix ?? ''} onChange={set} />;
       })}

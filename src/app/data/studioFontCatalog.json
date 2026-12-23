@@ -2890,5 +2890,328 @@
     "styles": [
       "normal"
     ]
+  },
+  {
+    "id": "bagel-fat-one",
+    "family": "Bagel Fat One",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "big-shoulders-display",
+    "family": "Big Shoulders Display",
+    "category": "display",
+    "weights": [
+      100,
+      200,
+      300,
+      400,
+      500,
+      600,
+      700,
+      800,
+      900
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "chango",
+    "family": "Chango",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "climate-crisis",
+    "family": "Climate Crisis",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "covered-by-your-grace",
+    "family": "Covered By Your Grace",
+    "category": "handwriting",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "dela-gothic-one",
+    "family": "Dela Gothic One",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "gasoek-one",
+    "family": "Gasoek One",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "kablammo",
+    "family": "Kablammo",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "lacquer",
+    "family": "Lacquer",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "londrina-solid",
+    "family": "Londrina Solid",
+    "category": "display",
+    "weights": [
+      100,
+      300,
+      400,
+      900
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "modak",
+    "family": "Modak",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "pixelify-sans",
+    "family": "Pixelify Sans",
+    "category": "display",
+    "weights": [
+      400,
+      500,
+      600,
+      700
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "reenie-beanie",
+    "family": "Reenie Beanie",
+    "category": "handwriting",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "rubik-80s-fade",
+    "family": "Rubik 80s Fade",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "rubik-bubbles",
+    "family": "Rubik Bubbles",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "rubik-distressed",
+    "family": "Rubik Distressed",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "rubik-puddles",
+    "family": "Rubik Puddles",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "rubik-spray-paint",
+    "family": "Rubik Spray Paint",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "sedgwick-ave-display",
+    "family": "Sedgwick Ave Display",
+    "category": "handwriting",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "shrikhand",
+    "family": "Shrikhand",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "silkscreen",
+    "family": "Silkscreen",
+    "category": "display",
+    "weights": [
+      400,
+      700
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "six-caps",
+    "family": "Six Caps",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "syne",
+    "family": "Syne",
+    "category": "display",
+    "weights": [
+      400,
+      500,
+      600,
+      700,
+      800
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "tilt-warp",
+    "family": "Tilt Warp",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "titan-one",
+    "family": "Titan One",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "unbounded",
+    "family": "Unbounded",
+    "category": "display",
+    "weights": [
+      200,
+      300,
+      400,
+      500,
+      600,
+      700,
+      800,
+      900
+    ],
+    "styles": [
+      "normal"
+    ]
+  },
+  {
+    "id": "zen-dots",
+    "family": "Zen Dots",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "styles": [
+      "normal"
+    ]
   }
 ]

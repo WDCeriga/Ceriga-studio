@@ -54,6 +54,7 @@ This lists what the assistant can do in each Builder, which real operation each 
 | Layer order | `arrange_layer` | `arrangeLayer` | |
 | Effects | `apply_effect` | `createTextEffect` / `createShapeEffect` | Effects stay live and editable. |
 | Image filters | `apply_image_filter` | `IMAGE_FILTERS` | |
+| Ask about the look | `ask_creative_brief` | `CreativeBrief`, `creativeIdeas` | Ideas the AI invents for this request, sketched, with quick questions. No fixed styles. See `docs/artwork-creative-level.md`. |
 | Select | `select_object` | `studioSelect` / workspace `select` | |
 | Front or back | `show_side` | `setShowFront` | Garment only. |
 | Place my image | `place_reference_image` | `placeImage` | Uses images attached in this chat; `crop` cuts a graphic out of a reference photo. |

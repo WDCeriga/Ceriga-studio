@@ -233,3 +233,45 @@ html.cai-focus .ceriga-builder-shell .builder-shell-grid{grid-template-columns:m
 @keyframes cai-viewer-in{from{opacity:0}to{opacity:1}}
 @keyframes cai-viewer-img{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.cai-viewer,.cai-viewer img{animation:none}}
+
+/* A short brief before a new graphic: what it should feel like, then Create. */
+.cai-brief{align-self:stretch;display:flex;flex-direction:column;gap:12px;margin-top:2px}
+.cai-brief>p{margin:0;font-size:13px;font-weight:500;color:var(--cai-ink)}
+.cai-brief>p small{display:block;margin-top:1px;font-size:11.5px;font-weight:400;color:var(--cai-muted)}
+.cai-brief-ideas{display:grid;grid-template-columns:1fr;gap:5px}
+.cai-brief-ideas[data-pictures]{grid-template-columns:1fr 1fr;gap:12px 8px}
+.cai-brief-ideas button{position:relative;display:flex;flex-direction:column;gap:1px;padding:8px 11px;border:0;border-radius:10px;background:var(--cai-tile);text-align:left}
+.cai-brief-ideas button[aria-pressed="true"]{background:#fff;box-shadow:0 0 0 1.5px var(--cai-ink)}
+.cai-brief-ideas[data-pictures] button{padding:0;background:none;border-radius:8px;box-shadow:none}
+.cai-brief-ideas img,.cai-brief-blank{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--cai-tile);box-shadow:0 0 0 1px rgba(0,0,0,.07);transition:box-shadow .15s ease-out,transform .15s ease-out}
+.cai-brief-ideas img{animation:cai-viewer-in .3s ease-out}
+.cai-brief-blank[data-drawing]{animation:cai-brief-wait 1.6s ease-in-out infinite}
+@keyframes cai-brief-wait{50%{opacity:.5}}
+.cai-brief-ideas button:hover img{box-shadow:0 0 0 1px rgba(0,0,0,.14),0 2px 8px -2px rgba(0,0,0,.18)}
+.cai-brief-ideas button:active img{transform:scale(.985)}
+.cai-brief-ideas button[aria-pressed="true"] :is(img,.cai-brief-blank){box-shadow:0 0 0 2px var(--cai-ink)}
+.cai-brief-ideas button:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--cai-ink)}
+.cai-brief-ideas span{font-size:12px;font-weight:500;line-height:1.25;color:var(--cai-ink)}
+.cai-brief-ideas[data-pictures] span{margin-top:6px}
+.cai-brief-ideas small{font-size:11px;line-height:1.35;color:var(--cai-muted)}
+.cai-brief .cai-brief-tip{margin:0;font-size:12px;font-weight:400;color:var(--cai-muted)}
+.cai-brief-question{display:flex;flex-direction:column;gap:6px}
+.cai-brief-question>span{font-size:12px;font-weight:500;color:var(--cai-ink-2)}
+.cai-brief-question>div{display:flex;flex-wrap:wrap;gap:6px}
+.cai-brief-question button,.cai-brief-question input{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:0;border-radius:8px;background:var(--cai-tile);font-size:12px;color:var(--cai-ink);transition:background .15s ease-out,box-shadow .15s ease-out}
+.cai-brief-question button:not(:disabled):hover{background:#ecebe8}
+.cai-brief-question button[aria-pressed="true"],.cai-brief-question input[data-filled]{background:#fff;box-shadow:0 0 0 1.5px var(--cai-ink);opacity:1!important}
+.cai-brief-question input{flex:1 1 96px;min-width:96px;outline:0!important}
+.cai-brief-question input::placeholder{color:var(--cai-muted)}
+.cai-brief-question input:focus{background:#fff;box-shadow:0 0 0 1.5px var(--cai-ink)}
+.cai-brief-question button i{display:inline-flex;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.1)}
+.cai-brief-question button b{width:9px;height:14px}
+.cai-brief-actions{display:flex;flex-wrap:wrap;gap:6px}
+.cai-brief-actions button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:0;border-radius:8px;background:none;font-size:12.5px;font-weight:500;color:var(--cai-ink-2);transition:background .15s ease-out,transform .12s ease-out}
+.cai-brief-actions button:not(:disabled):hover{background:var(--cai-tile)}
+.cai-brief-actions button:not(:disabled):active{transform:scale(.98)}
+.cai-brief-actions .is-main{padding:0 16px;background:var(--cai-ink);color:#fff!important}
+.cai-brief-actions .is-main:not(:disabled):hover{background:#333}
+.cai-brief-actions .is-main:disabled{background:#d4d4d2;opacity:1!important}
+.cai-brief :is(.cai-brief-question,.cai-brief-actions) button:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--cai-ink)}
+@media (prefers-reduced-motion:reduce){.cai-brief *{transition:none!important;animation:none!important}}

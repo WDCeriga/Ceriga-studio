@@ -168,26 +168,35 @@ export async function streamAssistantStep(config: AssistantModelConfig, turn: Re
   }
 }
 
+/** The look people read as made by AI. */
+const NO_POSTER = 'Never a centred bust in front of a sun, circle, skyline or stadium; no splashes, rays, smoke, laurel, banner or torn-edge vignette. Clothing, shoes and objects are unbranded: no maker logos, club crests, league badges or sponsor names.';
+
 /** Image generation for Artwork Studio. Returns a PNG data URL. */
 export async function generateAssistantImage(config: AssistantModelConfig, body: unknown, signal: AbortSignal) {
-  const raw = body as { prompt?: unknown; kind?: unknown; transparent?: unknown; colours?: unknown };
+  const raw = body as { prompt?: unknown; kind?: unknown; transparent?: unknown; colours?: unknown; shape?: unknown };
   if (typeof raw?.prompt !== 'string' || raw.prompt.trim().length < 3) throw new AssistantRequestError('Describe the artwork to create.');
-  const kind = ['illustration', 'graphic', 'texture', 'pattern-tile', 'reference'].includes(raw.kind as string) ? raw.kind as string : 'illustration';
+  const kind = ['idea-sketches', 'photo-cutout', 'ink-drawing', 'lettering', 'illustration', 'graphic', 'texture', 'pattern-tile', 'reference'].includes(raw.kind as string) ? raw.kind as string : 'illustration';
   const colours = Array.isArray(raw.colours) ? raw.colours.filter(c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).slice(0, 6) : [];
   // Pattern tiles are opaque unless asked: a transparent tile lets an all-over print sit on the garment colour.
-  const transparent = kind === 'pattern-tile' ? raw.transparent === true : raw.transparent !== false && (kind === 'illustration' || kind === 'graphic');
+  const transparent = kind === 'pattern-tile' ? raw.transparent === true : raw.transparent !== false && kind !== 'texture' && kind !== 'reference' && kind !== 'idea-sketches';
+  const size = ({ tall: '1024x1536', wide: '1536x1024' } as Record<string, string>)[raw.shape as string] ?? '1024x1024';
   const guidance = {
-    illustration: 'A single original illustration for a garment print, centred, clean edges, no text, no watermark, no mockup, no garment.',
-    graphic: 'An original flat graphic element for a garment print, bold shapes, crisp edges, no text, no watermark, no mockup.',
+    'idea-sketches': `One contact sheet of separate finished-looking artwork ideas for garment prints, in an exact, equal grid that fills the frame edge to edge. No gaps, borders, captions or panel numbers. Each panel is a complete artwork on its own flat background, and looks as if a different brilliant artist made it: its own medium, colours and layout, nothing shared between panels. No garments, no mockups. ${NO_POSTER}`,
+    // One ingredient at a time: the layout, type and treatment are made afterwards with Artwork Studio's own tools.
+    'photo-cutout': `A real editorial photograph of one subject, cut out cleanly. Believable anatomy, skin, fabric and hair, an unposed moment, strong directional light with deep shadows and clear highlights, slight film grain. Not an illustration, not airbrushed, no glow, no halo, no backdrop shape, no text, no logos. ${NO_POSTER} Leave a small clear margin on every side.`,
+    'ink-drawing': `Drawn by hand with brush and dip pen on paper: uneven line weight, dry-brush drag, blots, confident economical marks, large solid blacks against empty space. One ink unless colours are given. It must look like a person drew it: no smooth digital shading, no symmetry, no text. ${NO_POSTER}`,
+    lettering: 'Custom drawn lettering of exactly the word given, spelled correctly, as one connected shape filling the frame. The letters are the image: interlocking, distorted or grown into each other with real character, still readable. No standard typeface, no tagline, no extra words, no mockup.',
+    illustration: `An original illustration for a garment print with a distinct hand and point of view: a specific technique, an unexpected crop or angle, deliberate colour. No text, no watermark, no mockup, no garment. ${NO_POSTER}`,
+    graphic: `An original flat graphic element for a garment print: bold, unusual silhouette, crisp edges, no text, no watermark, no mockup. ${NO_POSTER}`,
     texture: 'A seamless, even, flat texture filling the whole square, no objects, no text.',
     'pattern-tile': 'A seamless repeating pattern tile that tiles edge to edge, flat, no text.',
     reference: 'A design concept image, flat lay, plain background.',
   }[kind];
-  const prompt = `${guidance}${colours.length ? ` Limited palette: ${colours.join(', ')}.` : ''} ${transparent ? 'Transparent background.' : ''}\n\n${raw.prompt.trim().slice(0, 1600)}`;
+  const prompt = `${guidance}${colours.length ? ` Limited palette: ${colours.join(', ')}.` : ''} ${transparent ? 'Transparent background.' : ''}\n\n${raw.prompt.trim().slice(0, kind === 'idea-sketches' ? 3200 : 1600)}`;
   const request = async (withBackground: boolean) => (config.fetchImpl ?? fetch)('https://api.openai.com/v1/images/generations', {
     method: 'POST', signal,
     headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: config.imageModel, prompt, size: '1024x1024', n: 1, ...(withBackground && transparent ? { background: 'transparent', output_format: 'png' } : {}) }),
+    body: JSON.stringify({ model: config.imageModel, prompt, size, n: 1, ...(kind === 'idea-sketches' ? { quality: 'low' } : {}), ...(withBackground && transparent ? { background: 'transparent', output_format: 'png' } : {}) }),
   });
   let response = await request(true);
   if (response.status === 400 && transparent) response = await request(false);

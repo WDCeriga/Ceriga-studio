@@ -9,7 +9,7 @@ export type TextEffectId =
   | 'offset-print' | 'rgb-split' | 'glitch' | 'pixelated' | 'blur' | 'motion-blur'
   | 'gradient' | 'duotone' | 'texture-fill' | 'image-fill'
   | 'rough-edges' | 'shadow' | 'inner-glow'
-  | 'riso' | 'stipple' | 'engraving' | 'stamp' | 'dither' | 'inline' | 'contour' | 'sticker' | 'rhinestone' | 'glitter';
+  | 'riso' | 'stipple' | 'engraving' | 'stamp' | 'dither' | 'inline' | 'contour' | 'sticker' | 'rhinestone' | 'glitter' | 'blob' | 'slice';
 
 export interface TextEffect {
   id: string;

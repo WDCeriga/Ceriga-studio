@@ -98,8 +98,8 @@ function suggestionsFor(host: BuilderAssistantHost): string[] {
       // The Artwork Studio has no garment: suggest whole artworks, not placements.
       if (kind === 'asset') return elements.length
         ? ['Make this feel more vintage', 'Add my brand name underneath', 'Try a bolder colour palette', 'Check this artwork for printing']
-        : ['Make a vintage racing graphic with my brand name', 'Design college-style lettering with a number', 'Make a repeating pattern of small stars', 'Turn a photo I attach into a two-colour print'];
-      return ['Create a vintage racing back graphic', 'Add my brand name on the left chest', 'Make a repeating pattern for the sleeves', 'Check this artwork for printing'];
+        : ['Make a graphic for the back of a hoodie', 'Design a logo for my brand', 'Turn my photo into a print', 'Surprise me with something new'];
+      return ['Make a graphic for the back', 'Add my brand name on the left chest', 'Make a repeating pattern for the sleeves', 'Check this artwork for printing'];
     }
     case 'labels': return ['Design a minimalist woven neck label with my brand', 'Add a care label', 'Apply my Brand Kit to the labels', 'Check my labels before production'];
     case 'packaging': return ['Design premium packaging for my streetwear brand', 'Use black and silver with a message inside the lid', 'Suggest the right size for a folded hoodie', 'Check the packaging artwork'];
@@ -132,7 +132,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
         canvas: kind === 'asset' ? `Asset Studio canvas "${name ?? 'Untitled'}" (no garment)` : `${g.name} artwork, ${scene.side} side`, garment_colour: kind === 'garment' ? g.primary : undefined,
         print_area: { ...scene.area, note: 'artwork units; x/y are object centres' }, units_per_cm: Math.round(scene.unitsPerCm * 100) / 100, default_ink: scene.ink,
         objects: art.artworkSummary(elements, scene, full), objects_on_other_side: scene.sided ? elements.filter(item => (item.side ?? 'front') !== scene.side).length : undefined,
-        print_methods:art.ARTWORK_PRINT_METHODS,print_finishes:artworkFinishCapabilities,fonts: art.ARTWORK_FONTS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
+        print_methods:art.ARTWORK_PRINT_METHODS,print_finishes:artworkFinishCapabilities,fonts: art.ARTWORK_FONTS,font_looks:art.ARTWORK_FONT_LOOKS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
         shapes: full ? art.ARTWORK_SHAPES : lean ? undefined : art.ARTWORK_SHAPES.slice(0, 40), patterns: full ? art.ARTWORK_PATTERNS : lean ? undefined : art.ARTWORK_PATTERNS.slice(0, 30),
         pattern_targets: kind === 'garment' ? h.artwork.patternTargets : [],
       };
@@ -397,7 +397,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
               await new Promise(resolve=>setTimeout(resolve,100));
             }
             const image = await snapshotDesign();
-            const reference=env.attachments.find(file=>file.kind==='image');
+            const reference=env.attachments.find(file=>file.kind==='image'&&!file.loose);
             let comparison:unknown;
             if(reference){try{const [source,result]=await Promise.all([analyseReference(reference.dataUrl),analyseReference(image)]);comparison=compareReferenceAnalyses(source,result)}catch{comparison={unavailable:true,note:'Use visual comparison; image diagnostics could not be calculated.'}}}
             return ok(`Looked at the ${kind === 'garment' ? `${a.side ?? scene.side} of the garment` : 'canvas'}`, { image, comparison });
@@ -434,7 +434,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             return ok(result.summary, { id: a.id, note: 'Raster picture. The earlier version is kept under Versions in the image panel.' });
           }
           case 'generate_artwork': {
-            const image = await env.generateImage({ prompt: a.prompt, kind: a.kind, transparent: a.transparent, colours: a.colours });
+            const image = await env.generateImage({ prompt: a.prompt, kind: a.kind, transparent: a.transparent, colours: a.colours, shape: a.shape });
             const pixels = await imagePixels(image);
             const { elements, scene } = live().artwork.read();
             const result = art.placeImage(elements, a.side && scene.sided ? { ...scene, side: a.side } : scene, { src: image, pixels, x: a.x, y: a.y, width: a.width, name: `AI ${a.name ?? a.kind}`, side: a.side });

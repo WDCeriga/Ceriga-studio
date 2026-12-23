@@ -23,10 +23,10 @@ export interface TextEffectsPanelProps {
   defaultOpen?: boolean;
 }
 
-const EFFECT_GROUPS:Record<string,string[]>={Popular:['vintage-print','distressed','halftone','riso','chrome','foil','sticker','embroidery'],Print:['screen-print','halftone','riso','stipple','engraving','dither','stamp','photocopy','offset-print','ink-bleed'],Wear:['distressed','grunge','cracked','faded','vintage-print','grain','spray-paint','rough-edges'],Outline:['inline','contour','sticker','shadow','long-shadow','extrude','glow','neon'],Finish:['embroidery','puff-print','chrome','foil','glitter','rhinestone','gloss','bevel','inner-shadow','inner-glow'],Colour:['gradient','duotone','texture-fill','image-fill','rgb-split'],Distort:['glitch','pixelated','blur','motion-blur']};
+const EFFECT_GROUPS:Record<string,string[]>={Popular:['vintage-print','distressed','halftone','chrome','blob','slice','riso','sticker','embroidery'],Print:['screen-print','halftone','riso','stipple','engraving','dither','stamp','photocopy','offset-print','ink-bleed'],Wear:['distressed','grunge','cracked','faded','vintage-print','grain','spray-paint','rough-edges'],Outline:['inline','contour','sticker','shadow','long-shadow','extrude','glow','neon'],Finish:['embroidery','puff-print','chrome','foil','glitter','rhinestone','gloss','bevel','inner-shadow','inner-glow'],Colour:['gradient','duotone','texture-fill','image-fill','rgb-split'],Distort:['blob','slice','glitch','pixelated','blur','motion-blur']};
 const CONTINUOUS_EFFECT_KEYS=new Set(['amount','strength','opacity','softness','roughness','blur','intensity']);
 const numericControl=(control:{type:string;key:string})=>control.type==='range'&&!CONTINUOUS_EFFECT_KEYS.has(control.key);
-const RANDOM_EFFECTS = new Set<TextEffectId>(['distressed', 'cracked', 'faded', 'glitch', 'grain', 'vintage-print', 'spray-paint', 'screen-print', 'photocopy', 'ink-bleed', 'foil', 'riso', 'stipple', 'engraving', 'stamp', 'rhinestone', 'glitter']);
+const RANDOM_EFFECTS = new Set<TextEffectId>(['distressed', 'cracked', 'faded', 'glitch', 'grain', 'vintage-print', 'spray-paint', 'screen-print', 'photocopy', 'ink-bleed', 'foil', 'riso', 'stipple', 'engraving', 'stamp', 'rhinestone', 'glitter', 'blob', 'slice']);
 const DRAG_TYPE = 'application/x-ceriga-text-effect';
 const buttonClass = 'rounded border border-[#e2e2e2] bg-[#fafafa] p-1.5 text-[#737373] hover:border-[#e2e2e2] hover:text-[#262626] disabled:cursor-not-allowed disabled:opacity-30';
 const rangeClass = 'mt-1 block w-full accent-[#262626]';

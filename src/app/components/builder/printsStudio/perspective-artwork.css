@@ -1,0 +1,4 @@
+/* While the eraser is cutting, show the live artwork; the sharp perspective is redrawn when it is let go. */
+[data-asset-projection] > div > [data-asset-content][style*="will-change: transform"],
+[data-asset-projection] > [data-asset-content][style*="will-change: transform"] { opacity: 1 !important; }
+[data-perspective-artwork]:has(~ [data-asset-projection] [data-asset-content][style*="will-change: transform"]) { display: none; }

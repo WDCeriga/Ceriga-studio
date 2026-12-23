@@ -6,6 +6,7 @@ import { ReplyText } from './ReplyText';
 import { ChoiceVisual, hasVisual } from './ChoiceVisual';
 import { useBrandKit } from '../../lib/brandKit';
 import { assistantRoute, ATTACH_ACCEPT, readAttachment, type Attachment } from './transport';
+import { CreativeBrief, type BriefAnswer } from './CreativeBrief';
 import { useAssistant, type ActionItem, type ChatMessage, type ChoiceOption } from './useAssistant';
 import { TOOL_BY_NAME } from '../../../../shared/assistant/tools';
 import type { AssistantAdapter } from './types';
@@ -102,6 +103,11 @@ export function AssistantPanel({ adapter, open, onClose, start }: { adapter: Ass
   const endGesture = () => { gesture.current = null; panel.current?.removeAttribute('data-moving'); };
   const gestureProps = (handle: Handle) => ({ onPointerDown: startGesture(handle), onPointerMove: moveGesture, onPointerUp: endGesture, onPointerCancel: endGesture });
 
+  const briefFor = useRef<{ messageId: string; answer: BriefAnswer } | null>(null);
+  const answerBrief = (messageId: string, answer: BriefAnswer) => {
+    if (answer.how !== 'upload') { pinned.current = true; ai.answerBrief(messageId, answer); return; }
+    briefFor.current = { messageId, answer }; picker.current?.click();
+  };
   const attach = async (picked: File[]) => {
     if (!picked.length) return;
     setReading(true); setNotice('');
@@ -110,6 +116,8 @@ export function AssistantPanel({ adapter, open, onClose, start }: { adapter: Ass
       for (const file of picked.slice(0, 8)) {
         try { read.push(...await readAttachment(file)); } catch (error) { setNotice((error as Error).message); }
       }
+      const brief = briefFor.current; briefFor.current = null;
+      if (brief && read.length) { pinned.current = true; ai.answerBrief(brief.messageId, brief.answer, read.slice(0, 8)); return; }
       const ask = drawFor.current; drawFor.current = null;
       if (ask && read.length) { pinned.current = true; ai.pick(ask.messageId, `Draw a custom ${ask.part} from this photo.`, read.slice(0, 1)); return; }
       setFiles(current => [...current, ...read].slice(0, 8));
@@ -130,9 +138,9 @@ export function AssistantPanel({ adapter, open, onClose, start }: { adapter: Ass
     // Word, Excel and web pages copy a picture along with the text: the text wins.
     if (event.clipboardData.getData('text/plain').trim()) return;
     const images = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'));
-    if (images.length) { event.preventDefault(); void attach(images); }
+    if (images.length) { event.preventDefault(); briefFor.current = null; void attach(images); }
   };
-  const onDrop = (event: DragEvent) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void attach([...event.dataTransfer.files]); };
+  const onDrop = (event: DragEvent) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); briefFor.current = null; void attach([...event.dataTransfer.files]); };
 
   const activity = <LiveDesignActivity busy={ai.busy} phase={ai.phase} actions={ai.messages.at(-1)?.actions ?? []} waiting={Boolean(ai.approval)} />;
   if (!adapter) return null;
@@ -164,7 +172,7 @@ export function AssistantPanel({ adapter, open, onClose, start }: { adapter: Ass
         </div>}
         {ai.messages.map((message, index) => <Message onOpen={setViewer} fullImage={ai.fullImage} key={message.id} message={message} last={index === ai.messages.length - 1} phase={ai.phase}
           canUndo={ai.canUndo(message.id)} onUndo={() => ai.undo(message.id)} onRetry={() => ai.retry(message.id)} busy={ai.busy}
-          onPick={option => { pinned.current = true; ai.pick(message.id, option); }} onUpload={part => { drawFor.current = { part, messageId: message.id }; picker.current?.click(); }} />)}
+          onPick={option => { pinned.current = true; ai.pick(message.id, option); }} onBrief={answer => answerBrief(message.id, answer)} onUpload={part => { drawFor.current = { part, messageId: message.id }; picker.current?.click(); }} />)}
         {ai.approval && <div className="cai-approval" role="alertdialog" aria-label={ai.approval.title}>
           <strong>{ai.approval.title}?</strong>
           <p>{ai.approval.detail}</p>
@@ -184,7 +192,7 @@ export function AssistantPanel({ adapter, open, onClose, start }: { adapter: Ass
           <textarea ref={input} rows={1} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={onKey} onPaste={onPaste}
             placeholder={empty ? 'e.g. ' + (adapter.suggestions()[0] ?? 'Make it oversized') : 'Ask for a change…'} aria-label="Message Ceriga AI" disabled={Boolean(available)} />
           <div className="cai-field-row">
-            <button type="button" className="cai-icon" onClick={() => { drawFor.current = null; picker.current?.click(); }} disabled={ai.busy || Boolean(available)} aria-label="Attach images or a PDF" data-tip="Attach images or a PDF" data-tip-side="top" data-tip-align="start"><Paperclip size={16} /></button>
+            <button type="button" className="cai-icon" onClick={() => { drawFor.current = null; briefFor.current = null; picker.current?.click(); }} disabled={ai.busy || Boolean(available)} aria-label="Attach images or a PDF" data-tip="Attach images or a PDF" data-tip-side="top" data-tip-align="start"><Paperclip size={16} /></button>
             <input ref={picker} type="file" accept={ATTACH_ACCEPT} multiple hidden onChange={event => { void attach([...(event.target.files ?? [])]); event.target.value = ''; }} />
             {ai.busy
               ? <button type="button" className="cai-send is-stop" onClick={ai.stop} aria-label="Stop" data-tip="Stop and undo this reply" data-tip-side="top" data-tip-align="end"><Square size={12} fill="currentColor" /></button>
@@ -204,7 +212,7 @@ function CopyText({ text }: { text: string }) {
   return <button type="button" className="cai-copy" onClick={() => void copy()} aria-live="polite">{state === 'copied' ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}{state === 'copied' ? 'Copied' : state === 'failed' ? 'Select the text to copy it' : 'Copy'}</button>;
 }
 
-function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick, onUpload, onOpen, fullImage }: { onOpen: (image: { src: string; alt: string }) => void; fullImage: (id: string) => string | undefined; message: ChatMessage; last: boolean; phase: string; canUndo: boolean; onUndo: () => void; onRetry: () => void; busy: boolean; onPick: (option: ChoiceOption) => void; onUpload: (part: CustomPart) => void }) {
+function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick, onUpload, onOpen, fullImage, onBrief }: { onBrief: (answer: BriefAnswer) => void; onOpen: (image: { src: string; alt: string }) => void; fullImage: (id: string) => string | undefined; message: ChatMessage; last: boolean; phase: string; canUndo: boolean; onUndo: () => void; onRetry: () => void; busy: boolean; onPick: (option: ChoiceOption) => void; onUpload: (part: CustomPart) => void }) {
   if (message.role === 'user') return <div className="cai-user">
     {!!message.attachments?.length && <div className="cai-user-files">{message.attachments.map((file, index) => file.thumb ? <button key={file.id} type="button" className="cai-open" aria-label={`Enlarge ${file.name}`} onClick={() => onOpen({ src: fullImage(file.id) ?? file.thumb, alt: file.name })}><img src={file.thumb} alt={file.name} /></button> : <span key={file.id}>Image {index + 1}</span>)}</div>}
     {message.text && <><p data-allow-select>{message.text}</p><CopyText text={message.text} /></>}
@@ -215,6 +223,7 @@ function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick,
     {message.text && <div data-allow-select><ReplyText text={message.text} /></div>}
     {!!message.previews?.length && <div className="cai-previews">{message.previews.map((item, index) => <figure key={index}><button type="button" className="cai-open" aria-label={`Enlarge ${item.name}`} onClick={() => onOpen({ src: item.src, alt: item.name })}><img src={item.src} alt={item.name} /></button><figcaption>{item.name}</figcaption></figure>)}</div>}
     {message.choices && message.state !== 'streaming' && <Choices choices={message.choices} busy={busy} onPick={onPick} onUpload={onUpload} />}
+    {message.brief && <CreativeBrief brief={message.brief} busy={busy} onAnswer={onBrief} />}
     {streaming && last && phase && !message.actions?.some(action => action.status === 'running' || action.status === 'waiting') && <p className="cai-phase"><WoolMark size={15} busy />{phase}…</p>}
     {message.text && !streaming && <CopyText text={message.text} />}
     {message.state === 'error' && <p className="cai-error"><span data-allow-select>{message.error}</span>{message.batch === 'rolled-back' ? ' Your design is as it was before.' : message.batch === 'applied' ? ' The changes made so far are kept.' : ''} <button type="button" onClick={onRetry} disabled={busy}>Retry</button></p>}

@@ -7,3 +7,11 @@ Nested groups also propagate the current zoom and group enlargement to image/eff
 Photos, custom texture images, imported bitmap repeats, old flattened artwork and scanned fabric surfaces remain images. Image filters, image fills, mesh warp and advanced text/shape material effects retain their source and use the existing display-scale/DPR-aware rendering budget (8K edge / 16MP). These effects are not falsely advertised as editable vector paths. SVG blur also uses the browser's filter renderer rather than mathematical outlines. Raster previews do not replace an asset project's editable elements.
 
 Validation: verify-vector-quality covers all 41 media, finite deterministic SVG without embedded brush PNGs, editable merge children, negative-brush masks and SVG gradient resources. verify-artwork-resolution covers adaptive pixel sampling and warp stretch. Brush comparison fixture was used for side-by-side canvas/SVG visual parity.
+
+## Perspective and Warp
+
+A browser stretches a small copy of an element under a perspective, which blurs the enlarged end. `perspectiveRaster.ts` draws it instead: the flat artwork is captured large enough for its biggest end, then every output pixel is read from it. The live transform shows while a corner is dragged and until the sharp version is ready. Print files and pictures wait for it.
+
+Warps are drawn the same way through a fine mesh once a drag ends. Clipped canvas triangles left hairline cracks through solid ink, which printed. Mesh points are joined by one smooth curve, so Arc is a curve and not two straight lines; designs saved earlier with a warp look rounder than before.
+
+`verify-perspective-warp` covers this.
