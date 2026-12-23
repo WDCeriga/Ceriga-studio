@@ -2,9 +2,10 @@ import {useState} from 'react';
 import {MaterialSelect} from './shell/MaterialSelect';
 import {GARMENT_DETAIL_OPTIONS,detailAsset,createGarmentDetail,type GarmentDetail,type GarmentDetailType,type GarmentDetailVariant,type DetailBounds} from '../../data/garmentDetails';
 import type {GarmentAssetSelection} from '../../data/garmentSvgCatalog';
-import {TROUSER_POCKET_CHOICES,TROUSER_UTILITIES,TROUSER_PATCH_PRESETS,TROUSER_TABS,TROUSER_ZIP_PLACEMENTS} from '../../data/trouserTrimAssets';
+import {TROUSER_POCKET_CHOICES,TROUSER_UTILITIES,TROUSER_TABS,TROUSER_ZIP_PLACEMENTS} from '../../data/trouserTrimAssets';
 import {TROUSER_POCKET_DIMENSIONS,sweatpantsDrawstring,trouserBuiltInPocketThumbnail,trouserPocketDimension} from '../../data/sweatpants';
-import {DEFAULT_PATCH,type PatchSettings} from '../../data/garmentPatches';
+import {PATCH_PRESETS,presetDetail} from '../../data/patchPresets';
+import {PatchLibrary} from './PatchLibrary';
 import {EYELET_STYLES,TIP_STYLES} from '../../data/hoodieTrimAssets';
 export interface TrouserDetailConstruction {selection:GarmentAssetSelection;onChange:(patch:GarmentAssetSelection)=>void;onView:(view:'front'|'back')=>void;onAddToView:(detail:GarmentDetail)=>void}
 const addOnPockets=['cargo','hidden','coin'];
@@ -73,9 +74,8 @@ export function TrouserDetailsLibrary({construction,details,onChange,onSelect,ad
   {section==='Utility details'&&<div className="trouser-detail-cards">{TROUSER_UTILITIES.map(option=>card(option.label,option.svg,
    ()=>add('utility',option.id,undefined,{name:option.label}),false,
    Boolean(bounds?.shorts&&['trouser-ankle-tab','trouser-shock-cord','trouser-knee-tab'].includes(option.id))))}</div>}
-  {section==='Patches / tabs'&&<div className="trouser-detail-cards">{TROUSER_PATCH_PRESETS.map(p=>card(p.label,detailAsset({type:'patch'}).svg,()=>{
-   if('back' in p&&p.back&&view!=='back'){construction.onAddToView({...createGarmentDetail('patch',details,'#D4D4D4'),view:'back',name:p.label,x:p.x,y:p.y,scale:p.width/.2,patch:{...DEFAULT_PATCH,material:p.material as PatchSettings['material']}});return}
-   add('patch',undefined,undefined,{name:p.label,x:p.x,y:p.y,scale:p.width/.2,fill:p.label==='Reflective patch'?'#C6CCD0':undefined,patch:{...DEFAULT_PATCH,material:(p.material==='reflective'?'printed':p.material) as PatchSettings['material']}});
-  }))}{TROUSER_TABS.map(tab=>card(tab.label,tab.svg,()=>add('utility',tab.id,undefined,{name:tab.label})))}</div>}
+  {section==='Patches / tabs'&&<><PatchLibrary onAdd={overrides=>add('patch',undefined,undefined,{x:.76,y:.25,...overrides})}/>
+   <button type="button" className="material-wide-button" onClick={()=>{const patch={...presetDetail(PATCH_PRESETS.find(p=>p.id==='jacron')!),name:'Back waistband patch',x:.62,y:.035};if(view!=='back')construction.onAddToView({...createGarmentDetail('patch',details,patch.fill),...patch,view:'back'});else add('patch',undefined,undefined,patch)}}>Add a leather patch to the back waistband</button>
+   <div className="trouser-detail-cards">{TROUSER_TABS.map(tab=>card(tab.label,tab.svg,()=>add('utility',tab.id,undefined,{name:tab.label})))}</div></>}
  </div>;
 }

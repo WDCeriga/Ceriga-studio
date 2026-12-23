@@ -28,7 +28,8 @@ import { resolveHoodieFinish } from '../../data/hoodieFinishes';
 import { HOODIE_NECKLINES, HOODIE_POSITIONS, HOODIE_PROFILES, HOODIE_TYPES } from '../../data/hoodieNecklines';
 import { HOODIE_SLEEVES } from '../../data/regularHoodie';
 import { GARMENT_DETAIL_ASSETS, GARMENT_DETAIL_OPTIONS, detailAsset } from '../../data/garmentDetails';
-import { PATCH_TYPES, PATCH_SHAPES, PATCH_FINISHES, PATCH_EDGES, PATCH_DEPTHS } from '../../data/garmentPatches';
+import { PATCH_TYPES, PATCH_SHAPES, PATCH_FINISHES, PATCH_EDGES, PATCH_DEPTHS, PATCH_STITCHES, PATCH_APPLICATIONS, PATCH_PLATINGS, isEnamel, patchSettings } from '../../data/garmentPatches';
+import { PATCH_MOTIFS } from '../../data/patchMotifs';
 import { SWEATPANTS_OPTIONS, SWEATPANTS_SHORT_LEGS, sweatpantsBlock, sweatpantsDrawstring } from '../../data/sweatpants';
 
 export type TechPackLength = 'short' | 'standard' | 'full';
@@ -365,11 +366,15 @@ function detailSpecs(source: TechPackSource): DetailSpec[] {
       ...(hexName(detail.fill) ? [{ label: 'Colour', value: hexName(detail.fill)!, swatch: hexOf(detail.fill) }] : []),
     ];
     if (detail.patch) {
-      const patch = detail.patch;
-      rows.push({ label: 'Patch', value: [PATCH_TYPES[patch.material], PATCH_SHAPES[patch.shape]].filter(Boolean).join(' · ') });
-      const make = [patch.edgeStyle && PATCH_EDGES[patch.edgeStyle], patch.depth && PATCH_DEPTHS[patch.depth], patch.finish && PATCH_FINISHES[patch.finish]].filter(Boolean).join(' · ');
+      const patch = patchSettings(detail.patch), cut = patch.designMode === 'logo', plated = isEnamel(patch.material) ? detail.outline : patch.material === 'metal' ? detail.fill : undefined, stitched = !cut && patch.stitchedEdge && (patch.finish === 'sewOn' || patch.finish === 'stitched');
+      rows.push({ label: 'Patch', value: [PATCH_TYPES[patch.material], cut ? `Cut round the design${patch.cutBorder ? ', with a border' : ''}` : patch.shape === 'custom' ? 'Custom outline, as drawn' : PATCH_SHAPES[patch.shape]].filter(Boolean).join(' · ') });
+      const make = [!cut && PATCH_EDGES[patch.edgeStyle], PATCH_DEPTHS[patch.depth], PATCH_FINISHES[patch.finish], stitched && PATCH_STITCHES[patch.stitchStyle]].filter(Boolean).join(' · ');
       if (make) rows.push({ label: 'Edge & attach', value: make });
+      if (plated) rows.push({ label: 'Plating', value: `${PATCH_PLATINGS.find(([, hex]) => hex === plated.toUpperCase())?.[0] ?? hexName(plated) ?? plated}, ${patch.surfaceFinish}${isEnamel(patch.material) && patch.enamelFinish !== 'gloss' ? ` · ${patch.enamelFinish} enamel` : ''}`, swatch: hexOf(plated) });
+      if (!plated && (cut ? patch.cutBorder > 0 : patch.borderThickness > 0) && hexName(detail.outline)) rows.push({ label: 'Border colour', value: hexName(detail.outline)!, swatch: hexOf(detail.outline) });
+      if (patch.motif) { const emblem = PATCH_MOTIFS[patch.motif]; rows.push({ label: 'Emblem', value: `${emblem.label} · ${PATCH_APPLICATIONS[patch.application]} · ${[...new Set(emblem.parts.map(part => part.ink))].map(ink => [patch.motifColour, patch.motifColour2, patch.motifColour3][ink - 1]).join(', ')}`, swatch: hexOf(patch.motifColour) }); }
       if (patch.text) rows.push({ label: 'Text', value: `“${patch.text}”${patch.textMethod ? ' · ' + words(patch.textMethod) : ''}${patch.textFont ? ' · ' + patch.textFont : ''}`, swatch: hexOf(patch.textColour) });
+      if (patch.text2) rows.push({ label: 'Second line', value: `“${patch.text2}”`, swatch: hexOf(patch.text2Colour ?? patch.textColour) });
       if (patch.artwork) rows.push({ label: 'Logo', value: `${patch.artworkName || 'Customer logo'} · supplied as a PNG file` });
     }
     if (detail.type === 'zip') {
@@ -384,7 +389,7 @@ function detailSpecs(source: TechPackSource): DetailSpec[] {
       // What the zip supplier needs; the drawing cannot say these, so they are asked for, not guessed.
       rows.push({ label: 'Zip spec', value: `${detail.opening?.attachment === 'full-front' ? 'Open-ended (separating)' : 'Closed-end'} · #5 coil or metal to confirm · tape colour ${hexName(detail.fill) ?? 'to match body'} · length from the Size row, 1 per garment` });
     }
-    if (hexName(detail.stitch) && GARMENT_DETAIL_ASSETS[detail.type] && 'stitch' in GARMENT_DETAIL_ASSETS[detail.type] && (GARMENT_DETAIL_ASSETS[detail.type] as { stitch?: boolean }).stitch) rows.push({ label: 'Stitch colour', value: hexName(detail.stitch)!, swatch: hexOf(detail.stitch) });
+    if (!(detail.patch && !custom && (patchSettings(detail.patch).designMode === 'logo' || !['sewOn', 'stitched'].includes(patchSettings(detail.patch).finish) || !detail.patch.stitchedEdge)) && hexName(detail.stitch) && GARMENT_DETAIL_ASSETS[detail.type] && 'stitch' in GARMENT_DETAIL_ASSETS[detail.type] && (GARMENT_DETAIL_ASSETS[detail.type] as { stitch?: boolean }).stitch) rows.push({ label: 'Stitch colour', value: hexName(detail.stitch)!, swatch: hexOf(detail.stitch) });
     try {
       const asset = detailAsset(detail);
       const w = asset.width * (detail.scaleX ?? detail.scale ?? 1) * bodyWidth, h = asset.ratio ? w / asset.ratio * ((detail.scaleY ?? detail.scale ?? 1) / (detail.scaleX ?? detail.scale ?? 1)) : 0;

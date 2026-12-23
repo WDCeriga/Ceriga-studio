@@ -13,7 +13,7 @@ const entry={title:'Stitching',notes:'',specification:'Keep legacy notes',files:
 await mkdir('work/construction-proof',{recursive:true});
 for(const material of Object.keys(api.PATCH_TYPES)){
  const detail={id:material,type:'patch',fill:material==='leather'?'#9c7552':'#b2a88e',outline:'#45403a',stitch:'#eee8d9',patch:{material}};
- const svg=api.patchSvg(detail);assert(svg.includes('data-patch-material="'+material+'"'));assert(!svg.includes('NaN'));await writeFile('work/construction-proof/patch-'+material+'.svg',svg);
+ const svg=api.patchSvg(detail);assert(svg.includes('data-patch-material="'+material+'"'));assert(!svg.replace(/data:[^"]+/g,'').includes('NaN'));await writeFile('work/construction-proof/patch-'+material+'.svg',svg);
  const settings=api.patchSettings({material});assert(settings.application);
 }
 console.log('PASS zip follows neckline, preserves dimensions, free placements remain unchanged, reanchoring is stable and immutable.');

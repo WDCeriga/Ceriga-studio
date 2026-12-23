@@ -1,0 +1,57 @@
+/* Patches and pins: library, panel and the handles on the patch. */
+.patch-picture{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-width:0;pointer-events:none}
+.patch-picture>span{display:block;max-width:100%;max-height:100%}
+.patch-picture svg{display:block;width:100%;height:100%}
+.patch-tabs{display:flex;gap:2px;padding:3px;border-radius:8px;background:var(--builder-ui-soft,#f3f3f3)}
+.ceriga-builder-shell .patch-tabs>button{flex:1 1 auto;min-width:0;min-height:30px;padding:5px 7px;border:0;border-radius:6px;background:transparent;color:#707073;font-size:11.5px;line-height:1.2;white-space:nowrap}
+.ceriga-builder-shell .patch-tabs>button[aria-pressed=true]{background:#fff;color:#262626;box-shadow:0 1px 3px #00000014}
+.patch-library{display:grid;gap:12px}
+.ceriga-builder-shell .patch-library-tabs>button{padding-inline:4px}
+.patch-library-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px}
+.ceriga-builder-shell .patch-library-grid>button{display:grid;grid-template-rows:84px auto;gap:6px;min-width:0;padding:10px 8px 8px;border:1px solid transparent;border-radius:10px;background:transparent;color:#525255;font-size:11px;line-height:1.3;text-align:center;transition:background .15s,transform .15s}
+.ceriga-builder-shell .patch-library-grid>button:hover{background:#f4f4f3}
+.ceriga-builder-shell .patch-library-grid>button:active{transform:scale(.98)}
+.patch-plain>i{width:64px;height:51px;border:1.5px dashed #a8a8ab;border-radius:9px}
+.patch-hint{margin:0;color:#77777a;font-size:11px;line-height:1.55}
+.patch-studio{display:grid;gap:16px;color:#404042;font-size:12px}
+.patch-studio>*{min-width:0}
+.patch-studio-tabs{position:sticky;top:0;z-index:2}
+.patch-block{display:grid;gap:10px;min-width:0}
+.patch-block h5{margin:0;color:#262626;font-size:12px;font-weight:500}
+.patch-choice{display:grid;gap:6px;min-width:0}.patch-choice>span,.patch-field>span{color:#6b6b6e;font-size:11px}
+.patch-field{display:grid;gap:6px;min-width:0}
+.patch-shapes,.patch-motifs{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:4px}
+.patch-materials{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:4px}
+.ceriga-builder-shell :is(.patch-shapes,.patch-motifs,.patch-materials)>button{display:grid;justify-items:center;align-content:center;gap:5px;min-width:0;padding:7px 4px;border:1px solid transparent;border-radius:8px;background:transparent;color:#59595c;font-size:10px;line-height:1.25;text-align:center;overflow-wrap:anywhere}
+.ceriga-builder-shell :is(.patch-shapes,.patch-motifs,.patch-materials)>button:hover{background:#f5f5f4}
+.ceriga-builder-shell :is(.patch-shapes,.patch-motifs,.patch-materials)>button[aria-pressed=true]{border-color:#48484a;background:#fff;color:#262626}
+.patch-shapes svg{width:30px;height:30px}.patch-motifs svg{width:34px;height:34px}.patch-materials .patch-picture{width:74px;height:58px}
+.ceriga-builder-shell .patch-wide-button{display:flex;flex:1;align-items:center;justify-content:center;gap:7px;width:100%;min-height:36px;padding:8px 12px;border:1px solid var(--builder-ui-line,#dedede);border-radius:8px;background:#fff;color:#323234;font-size:12px}
+.ceriga-builder-shell .patch-wide-button[aria-pressed=true]{border-color:#262626;background:#262626;color:#fff}
+.patch-colours{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ceriga-builder-shell .patch-colour{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 9px 4px 5px;border:1px solid var(--builder-ui-line,#dedede);border-radius:7px;background:#fff;color:#4c4c4f;font-size:11px}
+.patch-colour i{width:19px;height:19px;border-radius:5px;box-shadow:inset 0 0 0 1px #0002}
+.ceriga-builder-shell .patch-link{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:4px 8px;border:0;border-radius:6px;background:transparent;color:#4c4c4f;font-size:11.5px}
+.ceriga-builder-shell .patch-link:hover:not(:disabled){background:#f1f1f0;color:#1f1f21}.patch-link:disabled{opacity:.4}
+.details-trims-editor .patch-studio .patch-input{width:100%;min-height:36px;padding:8px 10px;border:1px solid var(--builder-ui-line,#dedede);border-radius:8px;background:#fff;color:#262626;font-size:12.5px;outline:none}
+.details-trims-editor .patch-studio .patch-input:focus{border-color:#48484a}
+.ceriga-builder-shell .patch-switch-row{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:4px 0;border:0;background:transparent!important;color:#4c4c4f;font-size:12px;text-align:left}
+.patch-switch-row>span{flex:1}
+.patch-switch-row>i{position:relative;width:30px;height:18px;border-radius:9px;background:#d5d5d6;transition:background .15s}
+.patch-switch-row>i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003;transition:transform .15s}
+.patch-switch-row[aria-checked=true]>i{background:#323234}.patch-switch-row[aria-checked=true]>i::after{transform:translateX(12px)}
+.patch-platings{display:flex;flex-wrap:wrap;gap:4px}
+.ceriga-builder-shell .patch-platings>button{display:flex;align-items:center;gap:6px;min-height:30px;padding:4px 9px 4px 5px;border:1px solid transparent;border-radius:15px;background:transparent;color:#59595c;font-size:11px}
+.ceriga-builder-shell .patch-platings>button[aria-pressed=true]{border-color:#48484a;color:#262626}
+.patch-platings i{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
+.patch-attach{display:grid;gap:2px}
+.ceriga-builder-shell .patch-attach>button{min-height:36px;padding:8px 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:#4c4c4f;font-size:12px;text-align:left}
+.ceriga-builder-shell .patch-attach>button:hover{background:#f5f5f4}.ceriga-builder-shell .patch-attach>button[aria-pressed=true]{border-color:#48484a;color:#262626}
+.ceriga-builder-shell :is(.patch-studio,.patch-library) button:focus-visible{outline:1.5px solid #262626;outline-offset:1px}
+.detail-row-patch{display:inline-flex;width:34px;height:34px;margin-right:8px;vertical-align:middle}
+.patch-edit-overlay{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;outline:none;filter:drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #fff)}
+.patch-edit-overlay :is(.patch-word-hit,.patch-word-handle,.patch-grab,.patch-add,.patch-hold){pointer-events:all;touch-action:none}
+.patch-edit-overlay .patch-word-hit{cursor:move}.patch-edit-overlay .patch-grab{cursor:grab}.patch-edit-overlay .patch-grab:active{cursor:grabbing}.patch-edit-overlay .patch-add{cursor:copy}.patch-edit-overlay .patch-turn{cursor:grab}
+.ceriga-builder-shell .patch-edit-overlay,.ceriga-builder-shell .patch-edit-overlay:focus-visible,.ceriga-builder-shell .patch-edit-overlay *{outline:none!important}
+@media(pointer:coarse){.ceriga-builder-shell :is(.patch-tabs>button,.patch-link,.patch-colour,.patch-platings>button,.patch-switch-row){min-height:40px}}
+@media(prefers-reduced-motion:reduce){.patch-library-grid>button,.patch-switch-row>i,.patch-switch-row>i::after{transition:none!important}}
