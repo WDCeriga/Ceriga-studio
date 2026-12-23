@@ -10,6 +10,7 @@ import { useShapeBuilder } from './artwork-engine/state/shapeBuilder';
 import { ColourFieldHandles } from './artwork-engine/interaction/ColourFieldHandles';
 import { StudioGuidesOverlay } from './artwork-engine/interaction/StudioGuides';
 import { ArtworkWrapLayer } from './printsStudio/ArtworkWrapLayer';
+import { setWrapOff } from '../../lib/artworkWrap';
 import { TextureClipSources } from './printsStudio/TextureClipSources';
 import { useGuides } from './artwork-engine/state/studioGuides';
 import { guideCurves, guideSegments, hasLineGuides, symmetryCopies, type GuideSegment } from './artwork-engine/geometry/studioGuides';
@@ -2760,10 +2761,17 @@ export function PrintsDesignPreview({
     const measure = () => setFrameSize(previous => previous.width === frame.clientWidth && previous.height === frame.clientHeight
       ? previous : { width: frame.clientWidth, height: frame.clientHeight });
     measure();
-    const observer = new ResizeObserver(measure);
+    let shown = { width: frame.clientWidth, height: frame.clientHeight };
+    const observer = new ResizeObserver(() => {
+      // Scale the board in the same frame its space changes; the render that follows settles on the same value.
+      const next = { width: frame.clientWidth, height: frame.clientHeight }, board = frame.querySelector<HTMLElement>('[data-design-canvas]');
+      const from = Math.min(shown.width, shown.height), to = Math.min(next.width, next.height);
+      if (board && !assetMode && from > 0 && to > 0 && from !== to) board.style.transform = board.style.transform.replace(/scale\(([\d.]+)\)/, (_, scale) => `scale(${Number(scale) * to / from})`);
+      shown = next; measure();
+    });
     observer.observe(frame);
     return () => observer.disconnect();
-  }, []);
+  }, [assetMode]);
   const validCanvasSize = canvasSize && Number.isFinite(canvasSize.width) && Number.isFinite(canvasSize.height) && canvasSize.width > 0 && canvasSize.height > 0 ? canvasSize : null;
   useLayoutEffect(() => {
     if (editable && !validCanvasSize && frameSize.width > 0 && frameSize.height > 0) onCanvasSizeChange?.(frameSize);
@@ -4221,7 +4229,7 @@ export function PrintsDesignPreview({
             </div>
           ) : null}
           {elements.some(item=>item.artworkTextureClip)&&<TextureClipSources elements={elements} side={garmentSide} onMask={setTextureMask}/>}
-          {!assetMode&&!surfaceContext&&!focusArtwork&&drawingMask&&<ArtworkWrapLayer elements={elements} side={garmentSide} mask={drawingMask} onSelect={editable?onWrappedArtworkSelect:undefined} onMove={editable&&onChange?(id,dx,dy)=>onChange(elements.map(item=>item.id===id?{...item,x:item.x+dx,y:item.y+dy}:item)):undefined}/>}
+          {!assetMode&&!surfaceContext&&!focusArtwork&&drawingMask&&<ArtworkWrapLayer elements={elements} side={garmentSide} mask={drawingMask} onSelect={editable?onWrappedArtworkSelect:undefined} onMove={editable&&onChange?(id,dx,dy)=>onChange(elements.map(item=>item.id===id?{...item,x:item.x+dx,y:item.y+dy}:item)):undefined} onCutOff={editable&&onChange?(id,all)=>onChange(setWrapOff(elements,all?elements.filter(item=>(item.side??'front')!==garmentSide).map(item=>item.id):[id],true)):undefined}/>}
           {visibleElements.map((savedElement) => {
             const element=liveTransform?.id===savedElement.id?{...savedElement,...liveTransform.patch}:savedElement;
             const selected = (marquee ? studio.selectionIds.includes(element.id) : selectedId === element.id) && !element.logoTrace?.selectedRegion;
