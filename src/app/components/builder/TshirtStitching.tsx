@@ -12,6 +12,7 @@ import {
   stitchRegionPath, updateStitchSettings, STITCH_THREAD_OPTIONS, TSHIRT_STITCH_OPTIONS, TSHIRT_STITCH_REGIONS,
   type StitchGeometry, type StitchRegion, type StitchSettings, type StitchStyle, type TshirtStitching,
 } from '../../data/tshirtStitching';
+import { PartOutline } from './PartOutline';
 import { TrimColorFamilyPicker } from './TrimColorFamilyPicker';
 import hemGeometry from '../../../assets/studio-tshirt/hem-styles.json';
 import { stitchVariant } from '../../data/tshirtStitching';
@@ -73,14 +74,17 @@ export function TshirtStitchingLayer({ layers, fit, settings, hems, fabricColor,
 export function StitchRegionOverlay({ geometry, hems, editor }: {
   geometry: StitchGeometry; hems?: TshirtHemStyles; editor: StitchEditor;
 }) {
+  const [pointed, setPointed] = useState<StitchRegion | null>(null);
   return <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 z-[250] h-full w-full" aria-label="Stitching regions">
     {availableStitchRegions(geometry, hems).map(region => <g key={region}>
+      {(pointed === region || editor.region === region) && <PartOutline open d={stitchRegionPath(geometry, region)} selected={editor.region === region} />}
       <path d={stitchRegionPath(geometry, region)} fill="none" stroke="transparent" strokeWidth="18"
         vectorEffect="non-scaling-stroke" pointerEvents="stroke" className="cursor-pointer"
         role="button" tabIndex={0} aria-label={`Select ${TSHIRT_STITCH_REGIONS[region]}`} aria-pressed={editor.region === region}
-        onDragOver={event=>{if(event.dataTransfer.types.includes("application/x-ceriga-stitch")){event.preventDefault();event.currentTarget.style.stroke="rgba(38,38,38,.3)"}}}
-        onDragLeave={event=>{event.currentTarget.style.stroke="transparent"}}
-        onDrop={event=>{event.preventDefault();event.stopPropagation();event.currentTarget.style.stroke="transparent";try{const value=JSON.parse(event.dataTransfer.getData("application/x-ceriga-stitch"));if(TSHIRT_STITCH_OPTIONS.some(option=>option.value===value.style)){editor.onApply?.(region,value);editor.onSelect(region)}}catch{}}}
+        onDragOver={event=>{if(event.dataTransfer.types.includes("application/x-ceriga-stitch")){event.preventDefault();setPointed(region)}}}
+        onDragLeave={()=>setPointed(null)}
+        onPointerEnter={event=>{if(event.pointerType!=='touch')setPointed(region)}} onPointerLeave={()=>setPointed(null)}
+        onDrop={event=>{event.preventDefault();event.stopPropagation();setPointed(null);try{const value=JSON.parse(event.dataTransfer.getData("application/x-ceriga-stitch"));if(TSHIRT_STITCH_OPTIONS.some(option=>option.value===value.style)){editor.onApply?.(region,value);editor.onSelect(region)}}catch{}}}
         onPointerDown={event => event.stopPropagation()}
         onClick={event => { event.stopPropagation(); editor.onSelect(region); }}
         onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); editor.onSelect(region); } }}>

@@ -67,7 +67,7 @@ function FabricShape({ as, partId, ...props }: SVGProps<SVGElement> & {
       ...((fabric || onSelectPart) ? { 'data-fabric-part': partId, 'data-fabric-base': fill } : {}),
     })}
     {onSelectPart && part && createElement(as, { ...props, ...handlers,
-      fill: selected || hovered || dragHovered ? '#38bdf84d' : 'transparent', stroke: 'none', pointerEvents: 'fill',
+      fill: 'transparent', stroke: 'none', pointerEvents: 'fill',
       role: 'button', tabIndex: 0, 'aria-label': 'Select ' + part.label, 'aria-pressed': selectedPartId === partId,
       'data-construction-region-hit': partId,
       onPointerEnter: () => setHovered(true), onPointerLeave: () => setHovered(false),
@@ -75,6 +75,9 @@ function FabricShape({ as, partId, ...props }: SVGProps<SVGElement> & {
       onClick: (event: React.MouseEvent) => { event.stopPropagation(); onSelectPart(partId); },
       onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelectPart(partId); } },
     })}
+    {onSelectPart && part && (selected || hovered || dragHovered) && <g className="part-outline" data-part-outline={selected ? 'selected' : 'hover'} aria-hidden="true">
+      {(selected ? ['edge', 'line'] : ['tint', 'edge', 'line']).map(kind => createElement(as, { ...props, key: kind, className: `part-outline__${kind}` }))}
+    </g>}
   </>;
 }
 

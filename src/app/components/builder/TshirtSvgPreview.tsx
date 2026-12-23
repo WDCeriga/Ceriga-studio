@@ -46,6 +46,7 @@ import { getFabricScanAssetRevision, preloadFabricScanSurfaces } from '../../lib
 import { partTextureIntensity, type FabricTextureIntensity } from '../../data/fabricTextureIntensity';
 import { washSvg, type GarmentWash, type WashBounds, type WashTool } from '../../data/garmentWash';
 import { WashEditor } from './WashFinish';
+import { LayerOutline, PartOutline } from './PartOutline';
 import { ConstructionRegionHitTargets } from './ConstructionRegionHitTargets';
 import { useMaterialDrop, type MaterialDropHandler } from './materialDrop';
 import { availableStitchRegions, stitchFocus, type TshirtStitching } from '../../data/tshirtStitching';
@@ -717,7 +718,6 @@ function PreviewLayer({
   detailView,
   canvasSize,
   openingCut,
-  materialHighlight,
   fabric,
   fabricAssignments,
   fabricTextureIntensity,
@@ -731,7 +731,6 @@ function PreviewLayer({
   panellingEditor,
   semanticPanels,
 }: {
-  materialHighlight?: boolean;
   constructionPanels?: GarmentPanel[];
   panellingEditor?: GarmentPanellingEditor;
   semanticPanels?: PanelRegion[];
@@ -782,9 +781,6 @@ function PreviewLayer({
   // Selection raises handles and hit targets only. Raising the fabric itself
   // covers its construction outline and stitches with the selected colour.
   const zIndex = layer.zIndex;
-  const highlightMarkup = useMemo(() => materialHighlight
-    ? renderTexturedFabricSvg(layer.svgRaw, '#7c8b9b38', undefined, 'material-highlight')
-    : '', [layer.svgRaw, materialHighlight]);
   const openingClipId = `${washId.replace(/:/g, '')}-opening`;
   const openingClip = useMemo(() => openingCut?.length ? openingLayerClip(openingCut, new DOMMatrix(placementTransform)) : '', [openingCut, placementTransform]);
   const layerPanellingEditor = panellingEditor && {
@@ -845,9 +841,6 @@ function PreviewLayer({
           return <div key={panel.id} data-colour-panel={panel.id} data-fabric-id={panelFabric?.id} className="pointer-events-none absolute inset-0"><InlineSvg raw={panel.svgRaw} fill={partColors?.[panel.id] ?? (panel.tint || fill)} fabricColor={bodyColor} fabric={panelFabric} interior={material?.interior ?? interior} textureIntensity={partTextureIntensity(fabricTextureIntensity, panel.id)} /></div>;
         })}
         {finish && <div className="pointer-events-none absolute inset-0 [&>svg]:h-full [&>svg]:w-full" aria-hidden dangerouslySetInnerHTML={{ __html: finish }} />}
-        {highlightMarkup && <div aria-hidden="true" data-material-piece-highlight={layerId}
-          className="pointer-events-none absolute inset-0 [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
-          dangerouslySetInnerHTML={{ __html: highlightMarkup }} />}
         {layer.constructionSvg && <div className="absolute inset-0"><InlineSvg paintMask={layer.constructionMask} raw={layer.constructionSvg} fill="#141414" fabricColor={fill} linework regions={regions} /></div>}
         {layer.stitchSvg && <div className="absolute inset-0 [&_path]:[stroke:var(--imported-thread)] [&_path]:[stroke-width:var(--imported-thread-weight)] [&_path]:[stroke-linejoin:round]" style={{ '--imported-thread': layer.stitchColor ?? '#b09c72', '--imported-thread-weight': Math.max(0, (layer.stitchWeight ?? 1) - 1) * 20 } as CSSProperties}><InlineSvg paintMask={layer.stitchMask} raw={layer.stitchSvg} fill={layer.stitchColor ?? '#b09c72'} fabricColor={fill} linework /></div>}
       </div>
@@ -872,9 +865,7 @@ function PreviewLayer({
   );
 }
 
-function LayerHitTarget({ surfaceHighlight, onDragHighlight, layerId, displayName, raw, side, zIndexBase, bbox, transform, alignOffset, selected, hovered, onHover, onPointerDown, onMaterialDrop }: {
-  surfaceHighlight?: boolean;
-  onDragHighlight?: (id: string, active: boolean) => void;
+function LayerHitTarget({ layerId, displayName, raw, side, zIndexBase, bbox, transform, alignOffset, selected, hovered, onHover, onPointerDown, onMaterialDrop }: {
   layerId: string;
   displayName: string;
   raw: string;
@@ -890,18 +881,13 @@ function LayerHitTarget({ surfaceHighlight, onDragHighlight, layerId, displayNam
   onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
   const { dragHovered, handlers } = useMaterialDrop(layerId, onMaterialDrop);
-  useEffect(() => {
-    if (!dragHovered || !onDragHighlight) return;
-    onDragHighlight(layerId, true);
-    return () => onDragHighlight(layerId, false);
-  }, [dragHovered, layerId, onDragHighlight]);
   const uid = useId().replace(/:/g, '');
-  const markup = useMemo(() => renderTexturedFabricSvg(raw, '#7c8b9b38', undefined, 'selection-' + uid), [raw, uid]);
-  return <div className="pointer-events-none absolute inset-0" style={{ ...layerTransformStyle(transform, bbox, alignOffset), zIndex: 100 + zIndexBase * 2 }}>
+  const markup = useMemo(() => renderTexturedFabricSvg(raw, 'transparent', undefined, 'selection-' + uid), [raw, uid]);
+  return <><div className="pointer-events-none absolute inset-0" style={{ ...layerTransformStyle(transform, bbox, alignOffset), zIndex: 100 + zIndexBase * 2 }}>
     <div data-tshirt-hit-target={layerId} data-construction-region-hit={layerId} role="button" tabIndex={0}
       aria-label={`Select ${displayName}`} aria-pressed={selected}
       className="pointer-events-none absolute inset-0 cursor-pointer [&>svg]:h-full [&>svg]:w-full [&_path]:[pointer-events:fill] [&_polygon]:[pointer-events:fill] [&_rect]:[pointer-events:fill]"
-      style={{ ...(side ? sleeveSideClipStyle(side) : undefined), ...(surfaceHighlight ? { opacity: 0 } : {}) }}
+      style={{ ...(side ? sleeveSideClipStyle(side) : undefined), }}
       {...handlers}
       data-material-highlight-active={selected || hovered || dragHovered ? true : undefined}
       data-selection-highlight={selected ? 'selected' : hovered || dragHovered ? 'hover' : undefined}
@@ -909,12 +895,15 @@ function LayerHitTarget({ surfaceHighlight, onDragHighlight, layerId, displayNam
       onPointerLeave={() => onHover(null)} onPointerCancel={() => onHover(null)} onPointerDown={onPointerDown}
       onKeyDown={event => { if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPointerDown(event as unknown as ReactPointerEvent<HTMLDivElement>); } }}
       dangerouslySetInnerHTML={{ __html: markup }} />
-  </div>;
+  </div>
+    {(selected || hovered || dragHovered) && <div className="pointer-events-none absolute inset-0" style={{ ...layerTransformStyle(transform, bbox, alignOffset), zIndex: 230 }}>
+      <LayerOutline raw={raw} selected={selected} style={side ? sleeveSideClipStyle(side) : undefined} /></div>}
+  </>;
 }
 
 function SeamPanelMaterialTarget({panel,selected,hovered,onHover,onSelect,onMaterialDrop}:{panel:PanelRegion;selected:boolean;hovered:boolean;onHover:(id:string|null)=>void;onSelect?:(id:string)=>void;onMaterialDrop?:MaterialDropHandler}){
  const {dragHovered,handlers}=useMaterialDrop(panel.id,onMaterialDrop);
- return <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{zIndex:175}}><path d={panel.path} className="seam-panel-material-target" fill="#7c8b9b38" stroke="#525252" strokeWidth="3" fillRule="evenodd" style={{pointerEvents:'fill',cursor:'pointer'}} data-tshirt-hit-target={panel.id} data-construction-region-hit={panel.id} data-material-highlight-active={selected||hovered||dragHovered?true:undefined} data-selection-highlight={selected?'selected':hovered||dragHovered?'hover':undefined} role="button" tabIndex={0} aria-label={'Select '+panel.label} aria-pressed={selected} {...handlers} onPointerMove={event=>{if(event.pointerType!=='touch')onHover(panel.id)}} onPointerLeave={()=>onHover(null)} onPointerCancel={()=>onHover(null)} onPointerDown={event=>{event.stopPropagation();onSelect?.(panel.id)}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect?.(panel.id)}}}/></svg>;
+ return <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{zIndex:175}}><path d={panel.path} className="seam-panel-material-target" fill="transparent" stroke="none" fillRule="evenodd" style={{pointerEvents:'fill',cursor:'pointer'}} data-tshirt-hit-target={panel.id} data-construction-region-hit={panel.id} data-material-highlight-active={selected||hovered||dragHovered?true:undefined} data-selection-highlight={selected?'selected':hovered||dragHovered?'hover':undefined} role="button" tabIndex={0} aria-label={'Select '+panel.label} aria-pressed={selected} {...handlers} onPointerMove={event=>{if(event.pointerType!=='touch')onHover(panel.id)}} onPointerLeave={()=>onHover(null)} onPointerCancel={()=>onHover(null)} onPointerDown={event=>{event.stopPropagation();onSelect?.(panel.id)}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect?.(panel.id)}}}/>{(selected||hovered||dragHovered)&&<PartOutline d={panel.path} selected={selected}/>}</svg>;
 }
 
 function expandPreviewLayers(
@@ -1131,10 +1120,6 @@ function TshirtSvgPreviewView({
   const editable = (!renderPanellingOverlay || Boolean(onMaterialDrop)) && Boolean(onSelectedLayerChange) && !washEditable && !labelEditor && !stitchEditor;
   const garmentAssetRevision = getGarmentAssetRevision();
   const [hoveredLayerId, setHoveredLayerId] = useState<string | null>(null);
-  const [dragHighlightId, setDragHighlightId] = useState<string | null>(null);
-  const highlightDragTarget = useCallback((id: string, active: boolean) => {
-    setDragHighlightId(current => active ? id : current === id ? null : current);
-  }, []);
   const hoodieMaterialSelection = (selection?.base === TANK_PRESET || garmentType === 'hoodie' || garmentType === 'trousers' && selection?.base === 'studio-sweatpants:performance') && Boolean(onMaterialDrop);
 
   const [visibleSurfaces,setVisibleSurfaces]=useState<BoundaryLoop[]>([]);
@@ -2160,9 +2145,6 @@ function TshirtSvgPreviewView({
             <PreviewLayer
               key={`${sourceLayer.category}-${id}`}
               layerId={id}
-              materialHighlight={hoodieMaterialSelection && sourceLayer.kind === 'solid' &&
-                (selectedLayerId === id || materialHighlightIds.includes(id) ||
-                  hoveredLayerId === id || dragHighlightId === id)}
               fabric={technicalView || sourceLayer.svgRaw.includes('data-drawn-hem-ribbing') || ribWidths?.[id] && ribsDrawn?.has(id) ||
                 garmentType === 'hoodie' && selection?.hoodieStyle === 'crewneck' && id === 'neck' ? undefined : material?.fabric}
               textureIntensity={partTextureIntensity(fabricTextureIntensity, id) *
@@ -2245,8 +2227,6 @@ function TshirtSvgPreviewView({
               bbox && (!semanticRegionIds.has(id) || importedMovableIds.includes(id)) && !semanticInkIds.has(id) && !overriddenTrimIds.has(id) && !customEditableIds.includes(id) ? (
                 <React.Fragment key={`hit-${id}`}>
                 <LayerHitTarget
-                  surfaceHighlight={hoodieMaterialSelection}
-                  onDragHighlight={hoodieMaterialSelection ? highlightDragTarget : undefined}
                   layerId={id}
                   displayName={
                     side
@@ -2261,7 +2241,7 @@ function TshirtSvgPreviewView({
                   transform={technical&&id==='base'&&bodyHitSvg?{x:0,y:0,scale:1,rotation:0}:transform}
                   alignOffset={technical&&id==='base'&&bodyHitSvg?undefined:alignOffset}
                   selected={selectedLayerId === id||materialHighlightIds.includes(id)}
-                  hovered={(hoodieMaterialSelection || !selectedLayerId) && hoveredLayerId === id}
+                  hovered={hoveredLayerId === id}
                   onHover={setHoveredLayerId}
                   onPointerDown={(e) => handleLayerPointerDown(id, e)}
                 />
@@ -2270,7 +2250,7 @@ function TshirtSvgPreviewView({
                   raw={panel.svgRaw} side={side} zIndexBase={sourceLayer.zIndex + 0.5}
                   bbox={bbox} transform={transform} alignOffset={alignOffset}
                   selected={selectedLayerId === panel.id} onMaterialDrop={onMaterialDrop}
-                  hovered={!selectedLayerId && hoveredLayerId === panel.id} onHover={setHoveredLayerId}
+                  hovered={hoveredLayerId === panel.id} onHover={setHoveredLayerId}
                   onPointerDown={event => handleLayerPointerDown(panel.id, event)} />)}
                 </React.Fragment>
               ) : null,
@@ -2286,7 +2266,7 @@ function TshirtSvgPreviewView({
             .map(region => { const shown = layers.find(layer => layer.id === region.id)?.shownPath; return shown && shown !== region.path ? { ...region, path: shown } : region; })}
           selectedId={selectedLayerId} linkedIds={materialHighlightIds} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop} />}
 
-        {editable&&onMaterialDrop&&semanticPanels?.filter(panel=>panel.seamIds.length>0).map(panel=><SeamPanelMaterialTarget key={panel.id} panel={panel} selected={selectedLayerId===panel.id} hovered={!selectedLayerId&&hoveredLayerId===panel.id} onHover={setHoveredLayerId} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop}/>)}
+        {editable&&onMaterialDrop&&semanticPanels?.filter(panel=>panel.seamIds.length>0).map(panel=><SeamPanelMaterialTarget key={panel.id} panel={panel} selected={selectedLayerId===panel.id} hovered={hoveredLayerId===panel.id} onHover={setHoveredLayerId} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop}/>)}
 
         {stitchEditor && stitchGeometry && focusedStitchRegion && <StitchRegionOverlay geometry={stitchGeometry}
           hems={tshirtHemStyles} editor={{ ...stitchEditor, region: focusedStitchRegion }} />}

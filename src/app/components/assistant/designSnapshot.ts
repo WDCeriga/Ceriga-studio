@@ -26,6 +26,19 @@ function garmentBounds(canvas: HTMLCanvasElement) {
   return r < 0 ? { x: 0, y: 0, w: width, h: height } : { x: l, y: t, w: r - l, h: b - t };
 }
 
+/** The picture without its empty surroundings: the garment fills it, so every detail reaches the AI larger. */
+function aroundGarment(canvas: HTMLCanvasElement, garment: { x: number; y: number; w: number; h: number }) {
+  const margin = Math.max(garment.w, garment.h) * .06;
+  const x = Math.max(0, Math.floor(garment.x - margin)), y = Math.max(0, Math.floor(garment.y - margin));
+  const w = Math.min(canvas.width, Math.ceil(garment.x + garment.w + margin)) - x, h = Math.min(canvas.height, Math.ceil(garment.y + garment.h + margin)) - y;
+  if (garment.w < 40 || garment.h < 40) return canvas;
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const ctx = out.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+  return out;
+}
+
 /**
  * Real view: a sharper picture of the garment plus a crisp close-up of each artwork piece, cut from that same
  * picture, so the AI can copy wording, logos and colours exactly. Boxes are fractions of the garment picture.
@@ -61,7 +74,7 @@ export async function snapshotDesignWithArtwork(ids: string[], options:{backgrou
     crops.push({ id, image: out.toDataURL('image/jpeg', 0.92), box: onGarment });
     if (crops.length >= 4) break;
   }
-  return { reference: canvas.toDataURL('image/jpeg', 0.92), crops };
+  return { reference: aroundGarment(canvas, garment).toDataURL('image/jpeg', 0.92), crops };
 }
 
 const artworkNodes = (root: Element, id: string) => [...root.querySelectorAll<Element>(`[data-native-artwork="${CSS.escape(id)}"], [data-print-id="${CSS.escape(id)}"]`)];
@@ -104,7 +117,7 @@ async function captureDesign(options:{backgroundColor?:string; maxSide?: number;
     // A garment without live HTML lettering does not need the entire font library
     // embedded. SVG/path lettering is already part of the preview.
     skipFonts: !root.querySelector('[data-text-body]'), preferredFontFormat: 'woff2',
-    filter: node => !(node instanceof Element) || !options.without?.(node) && !node.matches('[data-handles], [data-inline-toolbar], [data-editor-chrome], [data-measurement-overlay], .cai, .cai *'),
+    filter: node => !(node instanceof Element) || !options.without?.(node) && !node.matches('[data-handles], [data-inline-toolbar], [data-editor-chrome]:not([data-wrapped-artwork]), [data-part-outline], [data-measurement-overlay], .cai, .cai *'),
   });
   return { canvas, root };
 }

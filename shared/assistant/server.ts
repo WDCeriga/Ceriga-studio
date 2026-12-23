@@ -245,9 +245,13 @@ const RENDER_STYLE = [
   'Ghost-mannequin (invisible mannequin) style, shown straight on from the same side and angle as the reference, centred, the whole garment in frame with even margins.',
   'Pure white background (#FFFFFF) with no floor, backdrop or frame, so the garment stands free; soft diffused studio lighting, a faint natural contact shadow at most, sharp focus, true-to-life colour.',
   'Real fabric: visible knit or weave texture, natural drape, soft folds and creases where cloth bends, realistic seam puckering and stitching, ribbing where the garment has rib.',
+  'Everything must look photographed, nothing drawn. The reference is a technical drawing: its black contour lines, flat fills and drawn hardware only show where things are. Where the drawing has an outline, a real garment has only an edge, a seam or a shadow.',
+  'Zips, buttons, snaps, eyelets, rivets, buckles, cord ends and metal patches are real physical hardware at real scale: solid three-dimensional metal or plastic with thickness, bevelled edges, soft studio reflections and highlights, tiny casting and wear marks, and a small contact shadow on the cloth. A zip has fine, evenly repeated separate teeth that interlock where it is closed and part cleanly where it is open, on a woven tape with visible weave that is sewn in and slightly rippled by the stitching; its slider is a cast body gripping both rows of teeth, and the pull hangs freely from a small bail loop. Never copy the simplified teeth, outlines or shading of the drawn zip.',
+  'Stitches are real thread: individual twisted stitches sunk into the cloth with slight pull and tiny irregularities. Edges have thickness: hems roll slightly, layers cast soft shadows on the layers below, and openings have real depth inside.',
   'The reference image is the exact design. Keep the same garment type, fit, silhouette, shoulder and sleeve seam type (never turn set-in sleeves into raglan or the reverse), proportions, body length, sleeve length, neckline, hems, panels, seams, trims and pockets,',
   'the same colour on every single part (check cuffs, hem band, neck rib, hood lining and trims separately), and every print, embroidery or graphic in exactly the same position, size, colours and wording.',
   'The reference shows fabric texture, rib and print finish only schematically and not to scale: render real materials at their true real-world scale and look as the art direction describes, not copied from the drawing.',
+  'Artwork that runs off an edge continues round the garment: keep the part-shapes at the edges exactly where the reference shows them.',
   'Prints sit on the fabric and follow its folds; render each decoration method as it really looks. Preserve worn-out ink as actual transparent pinholes and cracks revealing the fabric. Do not repaint missing ink with an opaque pale colour. Preserve every specified frayed/torn hem and waistband edge, its missing fabric and loose threads; never heal it into a clean sewn edge.',
   'Colour changes inside one part are part of the design: wherever the reference shows a fade, gradient, ombré, dip-dye, sun-bleached or washed zone, reproduce it as a real dye fade in the fabric with the same placement, direction, lightest and darkest colours, strength and softness of transition. Light where the reference is light, dark where it is dark. Never flatten a faded part into one solid colour, and never treat a drawn fade as studio lighting or shadow.',
   'Do not add or invent logos, text, labels, tags, hangers, people, props or extra details that are not in the reference or the brief.',
@@ -257,12 +261,13 @@ const RENDER_STYLE = [
 const ART_DIRECTOR = `You are a senior apparel technical designer and product photographer preparing the shoot of a real garment sample.
 You get the designer's mockup (a flat 2D drawing) and the written spec. The mockup is right about silhouette, proportions, which part is which colour, where colour fades or changes within a part, and where artwork sits.
 The mockup is NOT right about how materials look: its fabric texture, rib, stitching and print finish are schematic and not to scale. Use your own knowledge of real textiles, trims and decoration methods for those.
-Write the art direction for an image model, as plain sentences, max 340 words, no headings:
+Write the art direction for an image model, as plain sentences, max 420 words, no headings:
 0. The silhouette exactly as the spec and drawing give it: fit, body width and length, shoulder and sleeve seam type (set-in, raglan, saddle or drop shoulder: never swap one for another), sleeve shape, hood and hem.
 1. Every visible part and its exact colour, one by one (body, each sleeve, cuffs, hem band, neck rib or hood, hood lining, pockets, drawcords, trims). Say which parts share a colour so none are missed. If a part changes colour across its area (fade, gradient, ombré, dip-dye, sun-faded or washed zone), map it precisely: where it is lightest and where darkest (e.g. lightest at the centre chest, darkening towards the side seams, shoulders and hem), the colour at each end, and how wide and soft the transition is. Describe it as a real garment-dye, spray or bleach fade in the fabric, never as lighting.
 2. How each fabric really looks and photographs at true scale on a garment this size: surface, knit or weave structure and its real size (e.g. cells, ribs or wales in mm and roughly how many across the chest), weight, drape, how it folds and how light falls on it.
 3. Each artwork piece, using the close-ups: its exact wording (spell it letter by letter), font style, colours, where it sits and its size, and how its decoration method really looks (embroidery = raised satin or fill stitches with thread sheen; screen print = flat opaque ink on the surface; DTG = ink soaked into the fibres; puff = raised rounded ink; etc).
-4. Wash, distressing and construction details as they appear on a real finished sample.
+4. Zips and hardware, each one: the real kind it is (metal, coil or moulded teeth, crystals), tooth size in mm, tape weave and colour, slider and pull shape, metal finish and how it catches the light, how the cloth sits around it, and what shows through where it is open. Describe a real manufactured trim, never the drawing.
+5. Wash, distressing, stitching (thread, stitch length, pull on the cloth) and construction details as they appear on a real finished sample.
 Never change the design. Never add anything the designer did not set.`;
 
 /** Lets the reasoning model look at the mockup and spec and write precise art direction; falls back to the raw spec. */
@@ -288,12 +293,27 @@ async function artDirection(config: AssistantModelConfig, dataUrl: string, brief
   } catch { return ''; }
 }
 
+/** The photo takes the garment's own shape, so a wide hat is not a small thing in a tall picture. Same number of pixels, same cost. */
+function pictureSize(bytes: Uint8Array): string {
+  let width = 0, height = 0;
+  if (bytes[0] === 0x89) { const at = new DataView(bytes.buffer, bytes.byteOffset); width = at.getUint32(16); height = at.getUint32(20); }
+  else if (bytes[0] === 0xff) for (let i = 2; i + 9 < bytes.length;) {
+    if (bytes[i] !== 0xff) break;
+    const marker = bytes[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) { height = bytes[i + 5] * 256 + bytes[i + 6]; width = bytes[i + 7] * 256 + bytes[i + 8]; break; }
+    i += 2 + bytes[i + 2] * 256 + bytes[i + 3];
+  }
+  if (!width || !height) return '1024x1536';
+  const ratio = Math.min(1.5, Math.max(2 / 3, width / height)), side = (value: number) => Math.round(value / 16) * 16;
+  return `${side(Math.sqrt(1024 * 1536 * ratio))}x${side(Math.sqrt(1024 * 1536 / ratio))}`;
+}
+
 export async function generateGarmentRender(config: AssistantModelConfig, body: unknown, signal: AbortSignal) {
   const raw = body as { reference?: unknown; brief?: unknown; view?: unknown; prints?: unknown };
   const match = typeof raw?.reference === 'string' ? /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(raw.reference) : null;
   if (!match) throw new AssistantRequestError('A picture of the garment is needed.');
   if (match[2].length > 8_000_000) throw new AssistantRequestError('The garment picture is too large.');
-  const brief = typeof raw.brief === 'string' ? raw.brief.trim().slice(0, 6000) : '';
+  const brief = typeof raw.brief === 'string' ? raw.brief.trim().slice(0, 9000) : '';
   const view = raw.view === 'back' ? 'back' : 'front';
   const bytes = Uint8Array.from(atob(match[2]), c => c.charCodeAt(0));
   // Close-ups of each print (cut from the mockup), so wording, logos and colours are copied exactly.
@@ -306,20 +326,21 @@ export async function generateGarmentRender(config: AssistantModelConfig, body: 
   const direction = brief ? await artDirection(config, raw.reference as string, brief, view, signal, prints) : '';
   const closeUps = prints.length ? `\n\nReference images: image 1 is the whole garment. ${prints.map((p, i) => `Image ${i + 2} is an exact close-up of one artwork piece (${p.label}).`).join(' ')} Reproduce every artwork piece exactly as in its close-up: same wording letter for letter, same font, shapes, colours and proportions, at the position and size shown in image 1, then render it with its decoration method. Do not place the close-up images themselves anywhere else.` : '';
   const prompt = `${RENDER_STYLE} This is the ${view} of the garment.${closeUps}${direction ? `\n\nArt direction (follow closely):\n${direction}` : ''}\n\nDesigner's spec:\n${brief || 'Use the reference only.'}`.slice(0, 31000);
+  const shaped = pictureSize(bytes);
   const send = (extras: boolean) => {
     const form = new FormData();
     form.append('model', config.imageModel);
     form.append('image[]', new Blob([bytes], { type: match[1] }), `garment.${match[1].split('/')[1]}`);
     prints.forEach((p, i) => form.append('image[]', new Blob([Uint8Array.from(atob(p.b64), c => c.charCodeAt(0))], { type: p.type }), `artwork-${i + 2}.${p.type.split('/')[1]}`));
     form.append('prompt', prompt);
-    form.append('size', '1024x1536');
+    form.append('size', extras ? shaped : '1024x1536');
     form.append('quality', 'high');
     form.append('n', '1');
-    if (extras) { form.append('input_fidelity', 'high'); form.append('output_format', 'jpeg'); form.append('output_compression', '90'); }
+    if (extras) { form.append('output_format', 'jpeg'); form.append('output_compression', '90'); }
     return (config.fetchImpl ?? fetch)('https://api.openai.com/v1/images/edits', { method: 'POST', signal, headers: { Authorization: 'Bearer ' + config.apiKey }, body: form });
   };
   let response = await send(true);
-  // Some image models reject the optional fidelity/format settings: retry with the basics.
+  // Some image models only take fixed sizes or no format settings: retry with the basics.
   if (response.status === 400) response = await send(false);
   const result = await response.json().catch(() => null) as { data?: { b64_json?: string }[]; error?: { message?: string } } | null;
   if (!response.ok) throw new AssistantRequestError(friendly(response.status, result?.error?.message), response.status >= 500 ? 502 : response.status);
