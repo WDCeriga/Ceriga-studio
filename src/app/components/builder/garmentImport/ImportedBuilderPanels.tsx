@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { RotateCcw, Unlink } from 'lucide-react';
 import { importedBuilderCategories, importedControlGroups, importedPartColor, type ImportedGarment } from '../../../data/importedGarment';
 import { importedColourPanels } from '../../../data/importedGarmentColourPanels';
@@ -43,10 +44,10 @@ function Heading({ eyebrow, title }: { eyebrow?: string; title: string }) {
 }
 
 /** An uploaded garment's parts for one Construction page: pick, colour, delete with Backspace, restore. */
-export function ImportedPartsInspector({ title, value, view, categories, colors, selectedId, onSelect, onColor, onChange, note }: {
+export function ImportedPartsInspector({ title, value, view, categories, colors, selectedId, onSelect, onColor, onChange, note, extra }: {
   title: string; value: ImportedGarment; view: View; categories: Category[];
   colors?: Partial<Record<string, string>>; selectedId: string | null; onSelect: (id: string | null) => void;
-  onColor: (id: string, colour: string) => void; onChange: (value: ImportedGarment) => void; note?: string;
+  onColor: (id: string, colour: string) => void; onChange: (value: ImportedGarment) => void; note?: string; extra?: ReactNode;
 }) {
   const panels = importedColourPanels(value);
   const parentId = (id: string) => panels.find(panel => panel.id === id)?.partId ?? id;
@@ -76,6 +77,7 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
             onChange={event => onChange({ ...value, hiddenDetailGroups: event.target.checked ? value.hiddenDetailGroups?.filter(id => id !== group.id) : [...(value.hiddenDetailGroups ?? []), group.id] })}/>}
       </li>;
     })}</ul> : <p className="ib-empty">Nothing here on the {view}.</p>}
+    {extra}
     {note && <p className="ib-note">{note}</p>}
     {groups.length > 0 && <p className="ib-note">Select a part, then press Delete to remove it.</p>}
     {removedHere.length > 0 && <section className="ib-removed" aria-label="Removed parts"><h3>Removed</h3>{removedHere.map(region =>
