@@ -677,7 +677,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
         onLostPointerCapture={event => { if (gesture.current?.pointerId === event.pointerId) cancel(); }}>
         <button type="button" aria-label={`${detail.name} on garment`} aria-pressed={editable ? selected : undefined} tabIndex={editable && !pullsOnly ? 0 : -1}
         className={`garment-detail-hit absolute inset-0 h-full w-full touch-none bg-transparent p-0 ${editable && !pullsOnly && !(curveRoute && editor && !fitted) ? `pointer-events-auto ${fitted ? 'cursor-ns-resize' : 'cursor-move'}` : 'pointer-events-none'}`}
-        style={{ outline: selected && !fitted && !curveRoute && !pullSelected && wordSelection !== detail.id ? '1px solid #9a9a9a' : undefined, outlineOffset: 12 }}
+        style={{ outline: selected && !fitted && !curveRoute && !pullSelected && wordSelection !== detail.id ? '1.5px solid #2f6fed' : undefined, outlineOffset: 12 }}
         onPointerDown={event => start(event, detail, undefined, fitted ? 'move' : undefined)}
         onClick={event => { event.stopPropagation(); if (editable && !pullsOnly) { setWordSelection(null); onSelect?.(detail.id); editor?.onPartChange('zip'); } }}
         onKeyDown={event => {

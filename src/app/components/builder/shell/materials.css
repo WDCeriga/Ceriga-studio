@@ -8,7 +8,7 @@
 .materials-advanced [class*="text-white"]{color:var(--builder-ui-secondary)!important}.materials-advanced [class*="bg-"]{background-color:var(--builder-ui-surface)!important}.materials-advanced [role=combobox],.materials-advanced button{color:var(--builder-ui-secondary)!important;border-color:var(--builder-ui-line)!important}.materials-advanced [class*="border-white"]{border-color:var(--builder-ui-line)!important}.materials-advanced input{color:var(--builder-ui-text)!important}
 
 .material-drag-ghost{position:fixed;z-index:10000;pointer-events:none;background:var(--builder-ui-text);color:#fff;box-shadow:0 6px 20px #17171744;border-radius:6px;padding:9px 13px;font:500 11px Inter,Arial,sans-serif;white-space:nowrap}
-[data-tshirt-hit-target]{opacity:0;transition:opacity 140ms ease}[data-tshirt-hit-target][data-material-highlight-active=true],[data-tshirt-hit-target][data-material-drag-hover=true]{opacity:1;filter:drop-shadow(0 0 2px #52525255)}
+
 .material-fabric-card,.material-colour-grid>button,.material-palette-drag>button{cursor:grab;touch-action:pan-y;user-select:none}
 
 .material-part-map{border:1px solid var(--builder-ui-line);border-radius:7px;background:linear-gradient(145deg,var(--builder-ui-surface),var(--builder-ui-soft));padding:10px;margin:0 0 16px}

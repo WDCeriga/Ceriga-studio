@@ -37,6 +37,8 @@ export type BuilderAssistantHost = {
   garment: {
     name: string; type: string; fit?: string; fits: { id: string; name: string }[]; options: GarmentOption[];
     parts: { id: string; label: string; role: string; group?: string }[];
+    /** What an uploaded garment really is: the Builder keeps it under a stand-in type such as T-shirt. */
+    uploaded?: { type: string; description?: string; fit?: string; material?: string; stitches?: { style?: string; color?: string; visible?: boolean } };
     partColours: Record<string, string>; primary: string; colourName?: string;
     fabricDefault?: string; fabricAssignments: Record<string, string>;
     /** Fabric look edits by fabric id (size, depth, direction, finish). */

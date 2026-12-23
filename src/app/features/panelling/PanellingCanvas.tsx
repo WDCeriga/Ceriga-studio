@@ -2,6 +2,7 @@ import {SeamFinish} from './SeamFinish';
 import {seamSurfaceClip, surfaceForSeam} from './seamSurfaceClip';
 import * as ContextMenu from '@radix-ui/react-context-menu';
 import {useTechnicalDrawing,TECH_OUTLINE_WIDTH,TECH_TRACE_INK_BOLDNESS} from '../../lib/technicalDrawing';
+import { PartOutline } from '../../components/builder/PartOutline';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useId, useRef, useState, type ForwardedRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { closestBoundaryPoint, distance, flattenSeam, mirrorSeam, pointInSurface, sampleSvgBoundaries, sampleGarmentSurfaces, seamPath } from './panellingGeometry';
 import { constructionInk, measureGarmentOutline } from './panellingPresentation';
@@ -115,6 +116,7 @@ function PanellingCanvasInner({ className, surfaceAware = false, overlayOnly = f
   const [selected, setSelected] = useState<SelectedAnchor | null>(null);
   const [snapFeedback, setSnapFeedback] = useState<PanellingPoint | null>(null);
   const [canvasWidth, setCanvasWidth] = useState(760);
+  const [pointedPanel, setPointedPanel] = useState<string | null>(null);
   const [boundaryError, setBoundaryError] = useState(false);
   const [dragPreviewSeams, setDragPreviewSeams] = useState<PanellingSeam[] | null>(null);
   const dragPreviewRef = useRef<PanellingSeam[] | null>(null);
@@ -466,8 +468,9 @@ function PanellingCanvasInner({ className, surfaceAware = false, overlayOnly = f
       }}
       onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={cancelPress} onPointerLeave={()=>{if(!drawingRef.current&&!dragRef.current){setCursor(null);setSnapFeedback(null)}}}>
       <defs><clipPath id={clipId}><path d={boundariesPath(boundaries)} fillRule="nonzero" clipRule="nonzero" /></clipPath>{visibleSeams.map((seam,index)=><clipPath key={seam.id} id={clipId+'-surface-'+index}><path d={seamSurfaceClip(seam,boundaries)} fillRule="nonzero" clipRule="nonzero"/></clipPath>)}</defs>
+      {!active.length && panels.filter(panel => panel.id === selectedPanelId || tool === 'select' && panel.id === pointedPanel).map(panel => <PartOutline key={`outline-${panel.id}`} d={panel.path} selected={panel.id === selectedPanelId} />)}
       <g clipPath={`url(#${clipId})`}>
-        {panels.map(panel => <path key={panel.id} data-panel-id={panel.id} data-surface-id={panel.parentId} d={panel.path} fill={overlayOnly ? 'transparent' : panel.fillOverride ?? 'transparent'} fillRule="evenodd" fillOpacity={1} stroke="none" onClick={event => { event.stopPropagation(); onPanelSelect(panel.id); }} />)}
+        {panels.map(panel => <path key={panel.id} data-panel-id={panel.id} data-surface-id={panel.parentId} d={panel.path} fill={overlayOnly ? 'transparent' : panel.fillOverride ?? 'transparent'} fillRule="evenodd" fillOpacity={1} stroke="none" onPointerEnter={event => { if (event.pointerType !== 'touch') setPointedPanel(panel.id); }} onPointerLeave={() => setPointedPanel(null)} onClick={event => { event.stopPropagation(); onPanelSelect(panel.id); }} />)}
         {visibleSeams.map((seam,index) => <g key={seam.id} clipPath={`url(#${clipId}-surface-${index})`}>
           <path d={seamPath(seam.anchors)} fill="none" stroke="transparent" strokeWidth={hitRadius * 2} pointerEvents={tool === 'select' ? 'stroke' : 'none'} data-seam-id={seam.id} />
           <SeamFinish seam={seam} colour={seamColour}/>

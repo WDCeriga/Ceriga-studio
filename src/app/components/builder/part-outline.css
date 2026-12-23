@@ -1,0 +1,16 @@
+.part-outline{pointer-events:none;animation:part-outline-in 120ms ease-out}
+.part-outline path,.part-outline polygon,.part-outline rect{pointer-events:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.part-outline__tint,.part-outline__tint :is(path,polygon,rect){fill:#2f6fed;fill-opacity:.16;stroke:none}
+.part-outline__edge,.part-outline__edge :is(path,polygon,rect){fill:none!important;stroke:#fff!important;stroke-opacity:.92;stroke-width:4.5px!important}
+.part-outline__line,.part-outline__line :is(path,polygon,rect){fill:none!important;stroke:#2f6fed!important;stroke-width:2px!important}
+.part-outline[data-part-outline=selected]>.part-outline__edge,.part-outline[data-part-outline=selected]>.part-outline__edge :is(path,polygon,rect){stroke-width:5.5px!important}
+.part-outline[data-part-outline=selected]>.part-outline__line,.part-outline[data-part-outline=selected]>.part-outline__line :is(path,polygon,rect){stroke-width:2.5px!important}
+.part-outline--layer,.part-outline--layer>div{position:absolute;inset:0}
+.part-outline--layer svg{position:absolute;inset:0;width:100%;height:100%}
+.garment-detail-hit[aria-pressed=false]:hover{outline:1.5px solid #2f6fed;box-shadow:0 0 0 3px rgb(255 255 255 / .85);outline-offset:0;border-radius:3px}
+.garment-detail-hit:focus-visible{outline:2px solid #2f6fed}
+/* A picked seam shows itself, then steps aside so its stitches can be seen while they change. */
+.part-outline--line[data-part-outline=selected]{animation:part-outline-pass 1.8s ease-out forwards}
+@keyframes part-outline-pass{0%,55%{opacity:1}100%{opacity:0}}
+@keyframes part-outline-in{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.part-outline:not(.part-outline--line){animation:none}}
