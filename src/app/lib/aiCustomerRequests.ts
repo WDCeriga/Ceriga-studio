@@ -49,9 +49,9 @@ export async function confirmAiRequest(kind:AiRequestKind,signal?:AbortSignal,vi
  const value=quote(await rpc('quote_ai_customer_request',{p_kind:kind,p_key:crypto.randomUUID(),p_views:views}));
  if(signal?.aborted){await cancelQuote(value.id);throw stopped();}
  return new Promise((resolve,reject)=>{const entry:AiPricePrompt={key:crypto.randomUUID(),owner,quote:value,busy:false,error:'',signal,cancelled:false,resolve,reject,abort:()=>{}};entry.abort=()=>cancelAiPrice(entry);signal?.addEventListener('abort',entry.abort,{once:true});
-  // Free support chat: no price to review, so accept it straight away (the server still checks the quote, the account and its limits).
-  // If that fails, the prompt appears with the reason instead of the chat waiting silently.
-  if(value.kind==='support_chat'&&value.credits===0){void approveAiPrice(entry).then(()=>{if(entry.error&&!entry.cancelled){queue=[...queue,entry];emit();}});return;}
+  // Free (credit charging is off, or support chat): no price to review, so accept it straight away (the server still checks the quote, the account and its limits).
+  // If that fails, the prompt appears with the reason instead of the request waiting silently.
+  if(value.credits===0){void approveAiPrice(entry).then(()=>{if(entry.error&&!entry.cancelled){queue=[...queue,entry];emit();}});return;}
   queue=[...queue,entry];emit();});
 }
 export async function closeAiRequest(request:AiCustomerRequest|undefined){if(request)await request.close().catch(reportAiCreditIssue);}
