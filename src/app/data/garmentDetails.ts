@@ -171,7 +171,8 @@ export interface GarmentDetail {
   zipAsDrawn?: string;
   zipTeeth?: ZipTeeth;
   /** A strap or tab the slider hangs from. It is part of the pull, drawn from the end of the zip outwards. */
-  zipTab?: { part: string; color: string; shape: string; ink: string; grain: string; length: number; half: number };
+  zipTab?: { part: string; color: string; shape: string; ink: string; grain: string; length: number; half: number;
+    /** The drawn ring and tag, in the pull's metal. They take the place of the Builder's own pull. */ metal?: string; from?: number };
   hidden?: boolean;
   arrangementId?: string;
   selected: boolean;
@@ -558,6 +559,7 @@ export function zipPullAngle(detail: GarmentDetail) {
 /** A strap starts at the top of the slider and overlaps it slightly, so the two never part. */
 export function zipTabY(detail: GarmentDetail, width: number, height: number) {
   const { sliderY, hardwareScale } = zipHardwareGeometry(detail, width, height);
+  if (detail.zipTab?.metal) return openingOpenAmount(detail) ? openingGapProfile(detail, width, height).tip : 0;
   return sliderY + 19 * hardwareScale;
 }
 
@@ -578,6 +580,7 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
     const { amount, tip, bottomTip, halfGap, stationsFor } = openingGapProfile(detail, width, height);
     const rails = detail.opening.rails, toothType = detail.zipTeeth, concealed = toothType === 'concealed';
     const style = showShirtZipStyle ? detail.variant : undefined;
+    const large = Boolean(detail.zipTab?.metal) && !concealed;
     const stitchInset = style === 'zip-02' ? .26 : style === 'zip-03' ? .35 : ZIP_TAPE - 3 / width;
     const toothWidth = style === 'zip-02' ? 3 : style === 'zip-03' ? 6 : style === 'zip-04' ? 7 : style === 'zip-01' ? 5 : 3;
     // The Ring card ends in a point. Keep that shape on the fitted tape.
@@ -591,7 +594,7 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
     }
     const track = append('g', { 'data-zip-track': '', 'data-opening-amount': amount, 'stroke-linejoin': 'round' });
     const joinedY = amount > 0 ? tip : 0;
-    append('rect', { 'data-zip-joined': '', x: center - width * .025, y: joinedY,
+    if (!large) append('rect', { 'data-zip-joined': '', x: center - width * .025, y: joinedY,
       width: width * .05, height: Math.max(0, bottomTip - joinedY), fill: concealed ? outline : hardware }, track);
     const teeth = append('g', { 'data-zip-teeth': '', stroke: 'var(--detail-teeth, black)', 'stroke-width': 1.4 });
     for (const side of [-1, 1]) {
@@ -603,11 +606,11 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
       const innerPath = stations.map(y => `${edge(y)} ${y === height ? tapeBottom(halfGap(y, side)) : y}`).join('L');
       const outerPath = [...stations].reverse().map(y => `${outside(y)} ${y === height ? tapeBottom(outside(y) - center) : y}`).join('L');
       append('path', { 'data-opening-tape': side, d: `M${innerPath}L${outerPath}Z`, fill,
-        stroke: integratedPlacket ? 'none' : outline, 'stroke-width': 1 }, track);
+        stroke: integratedPlacket || large ? 'none' : outline, 'stroke-width': 1 }, track);
       if (integratedPlacket) {
         append('path', { 'data-placket-seam': side, d: `M${outerPath}`, fill: 'none', stroke: outline, 'stroke-width': 1, 'stroke-linecap': 'round' }, track);
       }
-      append('path', { d: `M${stations.map(y => `${edge(y) + side * width * stitchInset} ${y}`).join('L')}`, stroke: stitch,
+      if (!large) append('path', { d: `M${stations.map(y => `${edge(y) + side * width * stitchInset} ${y}`).join('L')}`, stroke: stitch,
         'stroke-width': style === 'zip-03' ? 1.6 : 1, 'stroke-dasharray': style === 'zip-02' ? '2 3' : '4 4', fill: 'none' }, track);
       if (style === 'zip-04') {
         const weltEdge = (y: number) => edge(y) + side * width * .16;
@@ -616,6 +619,19 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
           fill: 'none', stroke: outline, 'stroke-width': 1.5 }, track);
       }
       const segments: string[] = [];
+      if (large) {
+        // Teeth as big as the drawn ones, square to the edge they are set on.
+        const size = width * ZIP_TAPE, [gap, long, thick] = toothType === 'moulded' ? [.8, .9, .5] : toothType === 'coil' ? [.34, .75, .13] : [.52, .92, .3];
+        for (let y = Math.min(...stations) + size * gap * (side > 0 ? .75 : .25); y < height - 1;) {
+          const slope = (edge(Math.min(height, y + 2)) - edge(y - 2)) / 4, turn = Math.hypot(1, slope), back = y > tip && y < bottomTip ? size * .3 : 0;
+          const x = edge(y) - side * back;
+          const across = [side * size * long / turn, -side * slope * size * long / turn], down = [slope * size * thick / turn, size * thick / turn];
+          segments.push(`M${(x - down[0] / 2).toFixed(2)} ${(y - down[1] / 2).toFixed(2)}l${across[0].toFixed(2)} ${across[1].toFixed(2)}l${down[0].toFixed(2)} ${down[1].toFixed(2)}l${(-across[0]).toFixed(2)} ${(-across[1]).toFixed(2)}Z`);
+          y += size * gap / turn;
+        }
+        append('path', { d: segments.join(''), fill: 'var(--detail-teeth, none)', stroke: outline, 'stroke-width': .8, 'stroke-linejoin': 'round' }, teeth);
+        continue;
+      }
       const from = Math.min(...stations), to = concealed ? tip : height;
       const [pitch, bite, heavy] = toothType === 'metal' ? [5, 5.5, 2.9] : toothType === 'moulded' ? [8.5, 7, 5] : toothType ? [3.4, 3.6, 1.5] : [8, toothWidth, 1.4];
       if (rails || toothType) for (let y = from + pitch / 2 + (side > 0 ? pitch / 2 : 0); y < to - 1; y += pitch) segments.push(`M${edge(y) - side * (y > tip && y < bottomTip ? 1.2 : 0)} ${y}h${side * bite}`);
@@ -674,6 +690,7 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
     if (!detail.zipTab || !detail.opening) return;
     const strap = append('g', { 'data-zip-tab': '', transform: `translate(${center} ${zipTabY(detail, width, height)}) scale(${width / detail.opening.width})` });
     append('path', { d: detail.zipTab.shape, fill: detail.zipTab.color, 'fill-rule': 'evenodd' }, strap);
+    if (detail.zipTab.metal) append('path', { d: detail.zipTab.metal, fill: 'var(--detail-pull, none)', 'fill-rule': 'evenodd' }, strap);
     append('path', { d: detail.zipTab.grain, fill: outline, 'fill-opacity': .1 }, strap);
     append('path', { d: detail.zipTab.ink, fill: outline, 'fill-rule': 'evenodd' }, strap);
   };
@@ -683,7 +700,7 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
   const pull = append('g', { 'data-zip-pull': '', transform: `translate(${center} ${pullY}) scale(${hardwareScale})` });
   const angle = zipPullAngle(detail);
   const tab = append('g', { 'data-zip-pull-tab': '', transform: `rotate(${angle})` }, pull);
-  append('path', { d: zipPullStyle(detail).path, transform: `scale(${zipPullScale(detail)})`, fill: 'var(--detail-pull, none)',
+  if (!detail.zipTab?.metal) append('path', { d: zipPullStyle(detail).path, transform: `scale(${zipPullScale(detail)})`, fill: 'var(--detail-pull, none)',
     'fill-rule': 'evenodd', stroke: outline, 'stroke-width': 1.6, 'stroke-linejoin': 'round' }, tab);
   drawTab();
   if (detail.opening && detail.variant === 'zip-06') {
