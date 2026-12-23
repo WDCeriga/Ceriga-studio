@@ -100,11 +100,12 @@ export async function waitForImageFilters(root: Element, timeout = 15000) {
   while (true) {
     if (!root.isConnected) throw new Error('The artwork is no longer visible. Retry when the editor is open.');
     if (root.querySelector('[data-image-filter-error]')) throw new Error('An image filter could not be rendered. Retry it or choose Original before saving.');
+    if (root.querySelector('[data-svg-font-error="true"]')) throw new Error('The selected typeface could not be exported. Retry or choose another font.');
     if (root.querySelector('[data-text-effects-error]')) throw new Error('Text effects could not be rendered. Retry or remove the effect before saving.');
     // A filtered child must finish its warp before its parent group can be captured.
     const pendingWarp = [...root.querySelectorAll<HTMLCanvasElement>('[data-warp-expected]')]
       .some(canvas => canvas.dataset.warpReady !== canvas.dataset.warpExpected);
-    if (!root.querySelector('[data-image-filter-pending="true"], [data-text-effects-pending="true"]') && !pendingWarp) return;
+    if (!root.querySelector('[data-image-filter-pending="true"], [data-text-effects-pending="true"], [data-svg-font-pending="true"], [data-drawing-ready="false"]') && !pendingWarp) return;
     if (performance.now() > deadline) throw new Error('Image filters, text effects or warped artwork are still rendering. Wait, then retry.');
     await new Promise(resolve => setTimeout(resolve, 20));
   }

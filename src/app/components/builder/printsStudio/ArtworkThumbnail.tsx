@@ -1,3 +1,5 @@
+import {artworkEffectPadding} from '../../../lib/textEffectRendering';
+import {resolveArtworkClips} from '../../../lib/artworkClipping';
 import {LazyPatternPreview} from './LazyPatternPreview';
 import {ArtworkSurfaceContext} from './ArtworkSurfaceContext';
 import {useMemo} from 'react';
@@ -7,9 +9,11 @@ import {ArtworkExportContext,ArtworkResolutionContext,ArtworkThumbnailContext} f
 import {GarmentPrintTextureContext,GarmentPatternReliefContext} from './GarmentPrintTexture';
 
 /** The element alone, centred in a frame that holds it when turned. */
-function framed(element:DesignElement){
+function framed(element:DesignElement,elements:DesignElement[]=[element],exporting=false){
+ element=resolveArtworkClips(element,elements);
+ const bleed=exporting?artworkEffectPadding(element):0;
  const clean=(item:DesignElement):DesignElement=>({...item,logoTrace:undefined,children:item.children?.map(clean)});
- const w=Math.max(1,element.width||1),h=Math.max(1,element.height||1),angle=(element.rotation||0)*Math.PI/180,width=Math.max(1,Math.abs(Math.cos(angle))*w+Math.abs(Math.sin(angle))*h),height=Math.max(1,Math.abs(Math.sin(angle))*w+Math.abs(Math.cos(angle))*h);
+ const w=Math.max(1,element.width||1),h=Math.max(1,element.height||1),angle=(element.rotation||0)*Math.PI/180,width=Math.max(1,Math.abs(Math.cos(angle))*w+Math.abs(Math.sin(angle))*h)+bleed*2,height=Math.max(1,Math.abs(Math.sin(angle))*w+Math.abs(Math.cos(angle))*h)+bleed*2;
  return{id:'thumbnail-'+element.id,type:'group' as const,content:'thumbnail',x:0,y:0,width,height,rotation:0,groupSourceWidth:width,groupSourceHeight:height,children:[{...clean(element),x:width/2,y:height/2,width:w,height:h,hidden:false}]};
 }
 
@@ -17,8 +21,8 @@ function framed(element:DesignElement){
  * The element drawn `size` pixels on its longest side for an exported picture, sharp at `ratio` times that.
  * Plain HTML on purpose: exports copy whatever is inside an SVG without its styles, which crops photos and empties effects.
  */
-export function ArtworkPicture({element,size,ratio}:{element:DesignElement;size:number;ratio:number}){
- const group=useMemo(()=>{const frame=framed(element),scale=size/Math.max(frame.width,frame.height);return{...frame,width:frame.width*scale,height:frame.height*scale}},[element,size]);
+export function ArtworkPicture({element,size,ratio,elements=[element]}:{element:DesignElement;size:number;ratio:number;elements?:DesignElement[]}){
+ const group=useMemo(()=>{const frame=framed(element,elements,true),scale=size/Math.max(frame.width,frame.height);return{...frame,width:frame.width*scale,height:frame.height*scale}},[element,size,elements]);
  return <div style={{width:group.width,height:group.height,position:'relative'}}>
   <ArtworkExportContext.Provider value={true}><ArtworkSurfaceContext.Provider value={null}><GarmentPrintTextureContext.Provider value={null}><GarmentPatternReliefContext.Provider value={null}><ArtworkResolutionContext.Provider value={ratio}>
    <DesignGroupArtwork element={group}/>

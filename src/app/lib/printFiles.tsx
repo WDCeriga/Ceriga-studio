@@ -1,3 +1,4 @@
+import {resolveArtworkClips} from './artworkClipping';
 /** Turns artwork into print films: draws it at print resolution, splits it into inks and packs the files. */
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
 import { DesignGroupArtwork } from '../components/builder/printsStudio/DesignGroupArtwork';
@@ -40,7 +41,8 @@ async function draw(elements: DesignElement[], perUnit: number, box = layout(ele
   return canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, canvas.width, canvas.height);
 }
 /** One artwork on its own, about 3600 px on the long side, on a clear ground: the ink, without the fabric or stitch preview. */
-export async function artworkFile(element: DesignElement) {
+export async function artworkFile(element: DesignElement, elements: DesignElement[] = [element]) {
+  element = resolveArtworkClips(element, elements);
   const shown = [{ ...element, hidden: false }], box = layout(shown), all = await draw(shown, 3600 / Math.max(box.width, box.height), box), ink = inkBox(all.data, all.width, all.height);
   if (!ink) return undefined;
   const canvas = document.createElement('canvas'); canvas.width = ink.width; canvas.height = ink.height;

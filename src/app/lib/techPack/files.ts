@@ -1,3 +1,6 @@
+import {imageAdjustmentFilter} from '../imageAdjustments';
+import {resolveArtworkClips} from '../artworkClipping';
+import {resolveSurfaceColours} from '../surfaceColourLinks';
 /**
  * The tech pack download as one folder (zipped): the PDF, plus every logo, artwork, patch, label and part as its own
  * file, so the factory can take them straight into production without cutting them out of the PDF.
@@ -14,7 +17,7 @@ import { makeZip, bytesOf, fileSafe, type ZipEntry } from './zip';
 const SCREEN_PRINTED = new Set(['Screen Print', 'Water-based Print', 'Discharge Print', 'Puff Print', 'High Density Print', 'Silicone Print']);
 /** A picture that no longer prints the way it was uploaded. */
 export const pictureEdited = (e: DesignElement) => Boolean(activeLooks(e.imageFilter).length || gradeIsActive(e.imageGrade) || e.color || e.cropTop || e.cropRight || e.cropBottom || e.cropLeft || e.cropShape
-  || e.warp || e.perspective || e.flipHorizontal || e.flipVertical || e.inkWear?.length || e.eraseContours?.length || e.textEffects?.length || e.borderWidth || e.shadowBlur);
+  || imageAdjustmentFilter(e) || e.opacity !== undefined && e.opacity !== 100 || e.rotation || e.artworkFade || e.clipToArtworkId || e.clipToArtworkIds?.length || e.artworkClipPaths?.length || e.shapeEffects?.some(effect => effect.enabled) || e.vectorEffects || e.warp || e.perspective || e.flipHorizontal || e.flipVertical || e.inkWear?.length || e.eraseContours?.length || e.textEffects?.length || e.borderWidth || e.shadowBlur);
 const pad = (n: number) => String(n).padStart(2, '0');
 const extension = (url: string) => { const mime = url.match(/^data:image\/([\w+.-]+)/)?.[1] ?? 'png'; return mime === 'jpeg' ? 'jpg' : mime === 'svg+xml' ? 'svg' : mime; };
 
@@ -43,7 +46,8 @@ export async function techPackFolder(input: {
       if (!edited && entries.length > before) continue;
     }
     const full = (await input.artworkFile?.(item.element).catch(error => { console.warn('Artwork file made from its preview', error); return undefined; })) ?? assets.artwork[item.id];
-    await add(`Artwork/${name}.png`, full?.src);
+    if (!full) throw new Error(`Could not export ${item.name}. Reopen the artwork and retry.`);
+    await add(`Artwork/${name}.png`, full.src);
   }
   for (const item of spec.artwork) {
     if (!input.films || !SCREEN_PRINTED.has(decorationOf(item.element).method)) continue;
@@ -63,7 +67,7 @@ export async function techPackFolder(input: {
   for (const label of spec.labels) {
     const pictures = assets.labels[label.label.id] ?? [];
     for (const [i, picture] of pictures.entries()) await add(`Labels/${fileSafe(label.title)}${pictures.length > 1 ? (i ? ' back' : ' front') : ''}.png`, picture.src);
-    if (label.label.logo?.data) await add(`Labels/${fileSafe(label.title)} logo.${extension(label.label.logo.data)}`, label.label.logo.data);
+    if (!label.label.artworkSurfaces && label.label.logo?.data) await add(`Labels/${fileSafe(label.title)} logo.${extension(label.label.logo.data)}`, label.label.logo.data);
   }
   if (input.logo) await add(`Brand/Logo.${extension(input.logo)}`, input.logo);
   for (const view of ['front', 'back'] as const) {
@@ -74,12 +78,16 @@ export async function techPackFolder(input: {
   await add('Packaging/Packaging.png', assets.packaging?.src);
   const pack = spec.packaging?.design;
   if (pack) {
-    const images = [...pack.elements.filter(element => element.kind === 'artwork' || element.kind === 'logo').map(element => ({ name: element.name, url: element.content, element: undefined })),
-      ...Object.values(pack.artworkSurfaces ?? {}).flatMap(surface => (surface?.document.elements ?? []).filter(element => element.type === 'image' && !element.hidden).map(element => ({ name: element.layerName ?? 'Image', url: element.content, element: pictureEdited(element) ? element : undefined })))];
-    for (const [i, image] of images.entries()) {
-      const made = image.element && await input.artworkFile?.(image.element).catch(() => undefined);
-      if (made) await add(`Packaging/${pad(i + 1)} ${fileSafe(image.name, 'Image')}.png`, made.src);
-      else if (/^(data:image\/|https?:|blob:)/.test(image.url ?? '')) await add(`Packaging/${pad(i + 1)} ${fileSafe(image.name, 'Image')}.${image.url.startsWith('data:') ? extension(image.url) : 'png'}`, image.url);
+    const legacy = pack.elements.filter(element => !pack.artworkSurfaces?.[element.panel] && (element.kind === 'artwork' || element.kind === 'logo'));
+    for (const [i, image] of legacy.entries()) if (/^(data:image\/|https?:|blob:)/.test(image.content ?? '')) await add(`Packaging/${pad(i + 1)} ${fileSafe(image.name, 'Image')}.${image.content.startsWith('data:') ? extension(image.content) : 'png'}`, image.content);
+    const { artworkFile } = await import('./assets');
+    for (const [panel, surface] of Object.entries(pack.artworkSurfaces ?? {})) {
+      const elements = (surface?.document.elements ?? []).map(element => resolveSurfaceColours(surface!.surface, element));
+      for (const [i, element] of elements.filter(element => element.type === 'image' && !element.hidden).entries()) {
+        const picture = await artworkFile(resolveArtworkClips(element, elements), elements);
+        if (!picture) throw new Error('Packaging artwork could not be exported. Reopen it and retry.');
+        await add(`Packaging/${fileSafe(panel)} ${pad(i + 1)} ${fileSafe(element.layerName ?? 'Image')}.png`, picture.src);
+      }
     }
   }
   for (const entry of spec.references) for (const file of entry.files) if (file.src) await add(`References/${fileSafe(entry.title)} - ${fileSafe(file.name.replace(/\.[^.]+$/, ''))}.${extension(file.src)}`, file.src);

@@ -8,7 +8,7 @@ import { canvasPaint } from './studioPaint';
 
 /** Print files must match the canvas: image looks, grades, ink colour and adjustments are baked into a copy. */
 export async function bakeImageForPrint(element: DesignElement): Promise<DesignElement> {
-  const filter = element.imageFilter && element.imageFilter.id !== 'none' ? element.imageFilter : undefined, grade = gradeIsActive(element.imageGrade) ? element.imageGrade : undefined, adjust = imageAdjustmentFilter(element);
+  const filter = element.imageFilter && (element.imageFilter.id !== 'none' || element.imageFilter.layers?.length) ? element.imageFilter : undefined, grade = gradeIsActive(element.imageGrade) ? element.imageGrade : undefined, adjust = imageAdjustmentFilter(element);
   if (!filter && !grade && !element.color && !adjust) return element;
   try {
     const pixels = await filteredImagePixels(element.content, filter ?? { id: 'none' }, 8192, grade), canvas = document.createElement('canvas');

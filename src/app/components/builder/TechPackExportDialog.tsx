@@ -157,7 +157,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
         const svgs = artworkSvgs && spec.artwork.length ? await artworkSvgs().catch(() => []) : [];
         download = await techPackFolder({ spec, assets, pdf: result, logo: printLogo, svgs, onStep: step => setPhase({ busy: true, step }),
           films: async id => { const item = spec.artwork.find(row => row.id === id); return item && (await import('../../lib/printFiles')).standardFilms(item.element, item.name, item.element.width / item.widthCm, garmentColour); },
-          artworkFile });
+          artworkFile: element => artworkFile(element, spec.artwork.map(item => item.element)) });
       }
       const url = URL.createObjectURL(download.blob), anchor = document.createElement('a');
       anchor.href = url; anchor.download = download.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();
