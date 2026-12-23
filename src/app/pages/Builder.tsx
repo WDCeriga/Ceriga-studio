@@ -187,6 +187,9 @@ import {patchSettings,patchTextMethods,readPatchArtwork} from '../data/garmentPa
 import {pointInSurface,closestBoundaryPoint} from '../features/panelling/panellingGeometry';
 import {applyFabricBlend} from '../lib/fabricBlend';
 import { createOpening, setOpeningEndpoint } from '../data/garmentOpenings';
+import { withDrawnZips } from '../data/importedZips';
+import { importedBodyPart } from '../data/importedGarmentNeckBacking';
+import { lighterInteriorColour } from '../data/interiorColour';
 import { decorationsForView, replaceViewDecorations } from '../data/garmentView';
 import { GarmentDetailsPanel } from '../components/builder/GarmentDetails';
 import { ProjectGarmentPreview } from '../components/studio/ProjectGarmentPreview';
@@ -1072,6 +1075,17 @@ function BuilderContent() {
   const changePackaging = (packagingDesign: PackagingState) => setState(prev => ({ ...prev, packagingDesign }));
   // Repair repeated identities from the former full-snapshot/view-only merge.
   useEffect(()=>{const details=state.garmentDetails??[];if(new Set(details.map(d=>d.id)).size!==details.length)_setStateRaw(prev=>({...prev,garmentDetails:normaliseGarmentDetails(prev.garmentDetails??[])}))},[state.garmentDetails]);
+  // A zip on an AI-made garment works like a Builder zip: it slides, and its teeth, metal and tape can change.
+  useEffect(()=>{
+    const garment=state.importedGarment;if(!garment?.accepted)return;
+    _setStateRaw(prev=>{
+      const imported=prev.importedGarment,details=prev.garmentDetails??[];if(!imported?.accepted)return prev;
+      // A part without its own colour shows the garment's main colour.
+      const colour=(id?:string)=>id?prev.partColors?.[id]??prev.colors[0]?.hex??imported.parts.find(item=>item.id===id)?.color:undefined;
+      const next=withDrawnZips(imported,details,{tape:()=>'#FFFFFF',part:colour,inside:view=>lighterInteriorColour(colour(importedBodyPart(imported,view)?.id)??prev.colors[0]?.hex??'#D8D8D8')});
+      return next===details?prev:{...prev,garmentDetails:next};
+    });
+  },[state.importedGarment,state.garmentDetails,state.partColors,state.colors]);
   const visibleGarmentDetails = decorationsForView(state.garmentDetails ?? [], garmentView);
   const [garmentDetailBounds, setGarmentDetailBounds] = useState<DetailBounds>();
   const [builtinDetails, setBuiltinDetails] = useState<GarmentDetail[]>([]);
@@ -3738,7 +3752,10 @@ function BuilderContent() {
     const importedPanel=!imported?undefined
 
       :redesignSection==='Construction'&&constructionTool==='Stitching'?<ImportedStitchingInspector value={imported} view={garmentView} selectedId={tshirtLayerSelectedId} onSelect={id=>setTshirtLayerSelectedId(id as GarmentLayerId|null)} onChange={changeImport}/>
-      :importedCategories?<ImportedPartsInspector title={constructionTool==='Seams & panelling'?'Panels found':importedConstruction?.find(page=>page.id===constructionTool)?.label??constructionTool} value={imported} view={garmentView} categories={importedCategories} colors={renderPartColors} selectedId={tshirtLayerSelectedId} onSelect={id=>setTshirtLayerSelectedId(id as GarmentLayerId|null)} onColor={importedColour} onChange={changeImport} extra={importedRibWidth()}/>
+      :importedCategories?<ImportedPartsInspector title={constructionTool==='Seams & panelling'?'Panels found':importedConstruction?.find(page=>page.id===constructionTool)?.label??constructionTool} value={imported} view={garmentView} categories={importedCategories} colors={renderPartColors} selectedId={tshirtLayerSelectedId} onSelect={id=>setTshirtLayerSelectedId(id as GarmentLayerId|null)} onColor={importedColour} onChange={changeImport} extra={importedRibWidth()}
+        zips={(state.garmentDetails??[]).filter(detail=>detail.zipDrawing)} selectedZipId={selectedGarmentDetailId} onZip={selectGarmentDetail}
+        onZipColor={(id,fill)=>setState(prev=>({...prev,garmentDetails:prev.garmentDetails?.map(detail=>detail.id===id?{...detail,fill}:detail)}))}
+        onZipRestore={id=>setState(prev=>({...prev,garmentDetails:prev.garmentDetails?.map(detail=>detail.id===id?{...detail,hidden:false}:detail)}))}/>
       :undefined;
     const shellInspector=importedPanel?['Details & trims','Seams & panelling'].includes(constructionTool)&&redesignSection==='Construction'?<>{importedPanel}{inspector}</>:importedPanel:inspector;
     /* Ceriga AI host: the Builder's own operations, read fresh on every tool call. */

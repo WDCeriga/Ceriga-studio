@@ -1,0 +1,555 @@
+import ClipperLib from 'clipper-lib';
+import type { ImportedGarment, ImportedGarmentView } from './importedGarment';
+import type { ConstructionRegion } from './importedConstructionRegions';
+import { constructionRegionsForView } from './importedConstructionRegions';
+import { createGarmentDetail, ZIP_METALS, type GarmentDetail } from './garmentDetails';
+import { openingGapProfile, ZIP_TAPE, type ZipRails } from './garmentOpenings';
+import { fillStitchHoles } from './inkStitches';
+import { combine, evenOdd, grow, hull, pathOf, rings, type Ring } from './importedRegionEdits';
+
+/** A zip the AI drew, measured from its own lines so it can become a working Builder zip. */
+export interface DrawnZip {
+  id: string;
+  label: string;
+  view: ImportedGarmentView;
+  /** Changes when the garment is drawn again. */
+  drawing: string;
+  /** The zip runs from where it opens (start) to its closed end. */
+  start: Point;
+  end: Point;
+  curve?: Point[];
+  /** Drawn width of one tape, in the 2048 drawing. */
+  tape: number;
+  /** How far open the zip was drawn, 0 to 1. */
+  open: number;
+  rails: ZipRails;
+  /** The drawn slider and pull, along the zip. */
+  slider: { from: number; to: number; half: number } | null;
+}
+type Point = { x: number; y: number };
+type Run = { from: number; to: number };
+
+const LINE = 5;
+const RAIL_STEPS = 32;
+const NOT_A_ZIP = /\b(tab|guard|garage|flap|placket|panel|welt|bag|facing|loop)\b/i;
+
+interface Source { id: string; label: string; path: string }
+/** Every traced piece that is a zip, from the hardware list, the closures list or a region the customer marked. */
+function sources(garment: ImportedGarment, view: ImportedGarmentView): Source[] {
+  const data = constructionRegionsForView(garment, view);
+  if (!data) return [];
+  const extracted = new Map((((data as unknown as { inkExtractions?: Source[] }).inkExtractions) ?? []).map(item => [item.id, item.path]));
+  const found = new Map<string, Source>();
+  for (const value of [...data.hardware, ...data.closures, ...data.regions] as (Partial<ConstructionRegion> & { view?: string })[]) {
+    if (!value?.id || found.has(value.id) || value.view && value.view !== view) continue;
+    const label = value.label ?? 'Zip', path = value.path ?? extracted.get(value.id);
+    if (!path) continue;
+    const named = ['decoration', 'fly'].includes(value.semanticType ?? '') && /\bzip(per)?s?\b/i.test(label) && !NOT_A_ZIP.test(label);
+    if (value.semanticType === 'zip' || named) found.set(value.id, { id: value.id, label, path });
+  }
+  return [...found.values()];
+}
+
+/** Where a set of outlines is filled along one line, joining cells split only by a drawn line. */
+function rows(shape: Ring[], step: number) {
+  const hits = new Map<number, number[]>();
+  for (const ring of shape) for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    if (a.Y === b.Y) continue;
+    const low = Math.min(a.Y, b.Y), high = Math.max(a.Y, b.Y);
+    for (let row = Math.ceil((low - .5) / step); row * step + .5 < high; row++) {
+      const y = row * step + .5;
+      if (y < low) continue;
+      const list = hits.get(row) ?? [];
+      list.push(a.X + (y - a.Y) / (b.Y - a.Y) * (b.X - a.X));
+      hits.set(row, list);
+    }
+  }
+  return [...hits.entries()].sort((a, b) => a[0] - b[0]).map(([row, xs]) => {
+    xs.sort((a, b) => a - b);
+    const runs: Run[] = [];
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const last = runs.at(-1);
+      if (last && xs[i] - last.to <= LINE * 2) last.to = Math.max(last.to, xs[i + 1]);
+      else runs.push({ from: xs[i], to: xs[i + 1] });
+    }
+    return { y: row * step + .5, runs: runs.filter(run => run.to - run.from > 1.5) };
+  }).filter(row => row.runs.length);
+}
+const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
+const turn = (shape: Ring[], angle: number, about: Point): Ring[] => {
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  return shape.map(ring => ring.map(p => ({ X: about.x + (p.X - about.x) * cos - (p.Y - about.y) * sin, Y: about.y + (p.X - about.x) * sin + (p.Y - about.y) * cos })));
+};
+/** Read a value off an evenly spaced list. */
+export function railAt(values: number[], at: number) {
+  const place = Math.max(0, Math.min(1, at)) * (values.length - 1), low = Math.floor(place), high = Math.min(values.length - 1, low + 1);
+  return values[low] + (values[high] - values[low]) * (place - low);
+}
+
+/** The zip runs on to the top of its drawn slider, so sliding it back brings the pull home to where it was drawn. */
+function withSliderTravel(zip: DrawnZip): DrawnZip {
+  const length = Math.hypot(zip.end.x - zip.start.x, zip.end.y - zip.start.y), reach = zip.slider?.to ?? 0;
+  if (zip.open < 1 || reach < length + 10) return zip;
+  const longer = (values: number[], from: number) => values.map((_, i) => {
+    const down = i / (values.length - 1) * (reach - from), past = down - (reach - length);
+    // Behind the slider the two sides are only just apart.
+    return past > 0 ? Math.max(4, railAt(values, past / (length - from))) : 4 * Math.max(0, down / (reach - length));
+  });
+  const share = reach / length;
+  return { ...zip, end: { x: zip.start.x + (zip.end.x - zip.start.x) * share, y: zip.start.y + (zip.end.y - zip.start.y) * share },
+    rails: { ...zip.rails, minus: longer(zip.rails.minus, zip.rails.minusStart), plus: longer(zip.rails.plus, zip.rails.plusStart) } };
+}
+
+function measure(source: Source, view: ImportedGarmentView, drawing: string, shape: Ring[], inside: (x: number, y: number) => boolean): DrawnZip | null {
+  const all = shape.flat();
+  if (all.length < 4) return null;
+  const xs = all.map(p => p.X), ys = all.map(p => p.Y);
+  const box = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  const about = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+  // A long thin zip is read along its own length; an open front zip is always read top to bottom.
+  let xx = 0, yy = 0, xy = 0;
+  for (const p of all) { const dx = p.X - about.x, dy = p.Y - about.y; xx += dx * dx; yy += dy * dy; xy += dx * dy; }
+  const spread = Math.hypot((xx - yy) / 2, xy), slim = Math.sqrt(((xx + yy) / 2 + spread) / Math.max(1, (xx + yy) / 2 - spread)) > 4;
+  const lean = slim ? Math.PI / 2 - Math.atan2(2 * xy, xx - yy) / 2 : 0;
+  const tilt = lean > Math.PI / 2 ? lean - Math.PI : lean;
+  const place = (x: number, y: number): Point => { const p = turn([[{ X: x, Y: y }]], -tilt, about)[0][0]; return { x: p.X, y: p.Y }; };
+  const lines = rows(turn(shape, tilt, about), 4);
+  if (lines.length < 12) return null;
+  const top = lines[0].y, bottom = lines.at(-1)!.y, length = bottom - top;
+  if (length < 60) return null;
+  const single = median(lines.map(line => line.runs[0].to - line.runs[0].from));
+  const gapOf = (line: typeof lines[number]) => line.runs.length > 1 ? line.runs.at(-1)!.from - line.runs[0].to : 0;
+  const openLines = lines.map(line => gapOf(line) > Math.max(14, single * .8));
+  const isOpen = openLines.filter(Boolean).length > lines.length * .12;
+  if (single > 90) return null;
+  if (isOpen) {
+    let first = openLines.indexOf(true), last = openLines.lastIndexOf(true);
+    const widest = (from: number, to: number) => Math.max(...lines.slice(from, to + 1).map(gapOf));
+    const third = Math.max(1, Math.floor((last - first) / 5));
+    // It opens at whichever end is wider.
+    const down = widest(last - third, last) > widest(first, first + third);
+    // The two tapes meet where they are closest; lines past that belong to the slider.
+    const across = (line: typeof lines[number]) => line.runs.at(-1)!.to - line.runs[0].from;
+    const least = Math.min(...lines.slice(first, last + 1).filter((_, i) => openLines[first + i]).map(across));
+    if (down) { while (last > first && !(openLines[last] && across(lines[last]) <= least + 14)) last--; first = last; last = openLines.lastIndexOf(true); }
+    else { while (first < last && !(openLines[first] && across(lines[first]) <= least + 14)) first++; last = first; first = openLines.indexOf(true); }
+    const open = lines.slice(first, last + 1).filter(line => line.runs.length > 1);
+    if (Math.min(widest(first, first + third), widest(last - third, last)) > .6 * Math.max(...open.map(gapOf))) return null;
+    // Distance is measured from the open end, whichever way the zip points.
+    const far = down ? bottom : top, along = (y: number) => down ? far - y : y - far;
+    const tipY = down ? lines[first].y : lines[last].y;
+    const closed = down ? tipY - top : bottom - tipY;
+    // Lines beyond the opening are the drawn slider unless they carry on like a zip.
+    const track = closed > length * .2;
+    const mouth = down ? open.at(-1)! : open[0], tip = down ? open[0] : open.at(-1)!;
+    const middle = (line: typeof lines[number]) => (line.runs[0].to + line.runs.at(-1)!.from) / 2;
+    const beyond = down ? lines[0] : lines.at(-1)!;
+    const startAt = { x: middle(mouth), y: 0 }, tipAt = { x: middle(tip), y: along(tipY) };
+    const endAt = track ? { x: (beyond.runs[0].from + beyond.runs.at(-1)!.to) / 2, y: along(beyond.y) } : tipAt;
+    const total = Math.hypot(endAt.x - startAt.x, endAt.y - startAt.y) || 1;
+    const unit = { x: (endAt.x - startAt.x) / total, y: (endAt.y - startAt.y) / total };
+    const local = (x: number, y: number) => { const dx = x - startAt.x, dy = along(y) - startAt.y; return { y: dx * unit.x + dy * unit.y, off: dx * unit.y - dy * unit.x }; };
+    const tapes = open.flatMap(line => [line.runs[0], line.runs.at(-1)!]).map(run => run.to - run.from);
+    const tape = Math.max(8, Math.min(48, median(tapes) + LINE));
+    const sides = ([0, 1] as const).map(side => {
+      const points = open.map(line => local(side ? line.runs.at(-1)!.from - LINE / 2 : line.runs[0].to + LINE / 2, line.y)).sort((a, b) => a.y - b.y);
+      // The tape carries on to the hem where the drawing ends it with a small stop.
+      const base = points[0], back = points[Math.min(points.length - 1, 6)], slope = (base.off - back.off) / Math.min(-1, base.y - back.y);
+      for (let extra = 8; extra <= 72; extra += 8) {
+        const off = base.off - slope * extra, y = base.y - extra;
+        const px = startAt.x + off * unit.y + y * unit.x, py = startAt.y - off * unit.x + y * unit.y, real = place(px, down ? far - py : far + py);
+        if (!inside(real.x, real.y)) break;
+        points.unshift({ y, off });
+      }
+      return points;
+    });
+    const tipLocal = local(tipAt.x, tipY).y;
+    const rail = (points: { y: number; off: number }[]) => {
+      const from = points[0].y, full = total - from, sampled: number[] = [];
+      for (let i = 0; i <= RAIL_STEPS; i++) {
+        const y = tipLocal - i / RAIL_STEPS * full;
+        if (y < from) { const last = sampled.at(-1)!, before = sampled.at(-2) ?? last; sampled.push(last + (last - before) * .6); continue; }
+        const next = points.findIndex(p => p.y >= y), b = points[next < 0 ? points.length - 1 : next], a = points[Math.max(0, (next < 0 ? points.length : next) - 1)];
+        const t = b.y > a.y ? Math.max(0, Math.min(1, (y - a.y) / (b.y - a.y))) : 0;
+        sampled.push(Math.abs(a.off + (b.off - a.off) * t));
+      }
+      // Smooth the traced steps, and close to nothing at the slider.
+      const smooth = sampled.map((value, i) => (sampled[Math.max(0, i - 1)] + 2 * value + sampled[Math.min(sampled.length - 1, i + 1)]) / 4);
+      smooth[0] = 0;
+      return { from, values: smooth };
+    };
+    const [left, right] = sides.map(rail);
+    const at = (p: Point) => place(p.x, down ? far - p.y : far + p.y);
+    const widths = (down ? lines.slice(0, first) : lines.slice(last + 1)).map(line => line.runs.at(-1)!.to - line.runs[0].from);
+    // The pull often hangs over the opening: rows with something between the two tapes.
+    const hanging = open.filter(line => line.runs.length > 2).map(line => along(line.y)).filter(y => tipAt.y - y < length * .35);
+    const flip = down ? { minus: right, plus: left } : { minus: left, plus: right };
+    return withSliderTravel({ id: source.id, label: source.label, view, drawing, start: at(startAt), end: at(endAt), tape, open: track ? tipLocal / total : 1,
+      rails: { minus: flip.minus.values, plus: flip.plus.values, minusStart: flip.minus.from, plusStart: flip.plus.from, topstitch: true },
+      slider: { from: Math.min(tipLocal, ...hanging) - 12, to: track ? tipLocal + 20 : along(down ? top : bottom) + 3, half: Math.max(tape, ...(track ? [] : widths.map(w => w / 2))) + LINE } });
+  }
+  const width = median(lines.map(line => line.runs.at(-1)!.to - line.runs[0].from));
+  if (width > length * .2) return null;
+  const centres = lines.map(line => ({ y: line.y, x: (line.runs[0].from + line.runs.at(-1)!.to) / 2, wide: line.runs.at(-1)!.to - line.runs[0].from }));
+  const steady = centres.filter(line => line.wide < width * 1.35), body = steady.length > 6 ? steady : centres;
+  const near = (y: number) => median(body.filter(line => Math.abs(line.y - y) < Math.max(24, length * .04)).map(line => line.x)) || median(body.map(line => line.x));
+  const from = { x: near(body[0].y), y: top }, to = { x: near(body.at(-1)!.y), y: bottom };
+  const bend = Math.max(...body.map(line => Math.abs(line.x - (from.x + (to.x - from.x) * (line.y - top) / length))));
+  const curve = bend > 10 ? Array.from({ length: 13 }, (_, i) => { const y = top + length * i / 12; return place(i === 0 ? from.x : i === 12 ? to.x : near(y), y); }) : undefined;
+  const wideAt = (list: typeof centres) => Math.max(...list.map(line => line.wide));
+  const part = Math.max(3, Math.floor(centres.length * .16));
+  const reach = Math.min(110, length * .062), values = Array.from({ length: RAIL_STEPS + 1 }, (_, i) => reach * Math.pow(i / RAIL_STEPS, 1.25));
+  return { id: source.id, label: source.label, view, drawing, start: place(from.x, from.y), end: place(to.x, to.y), curve,
+    tape: Math.max(7, Math.min(40, (width + LINE) / 2)), open: 0, rails: { minus: values, plus: values, minusStart: 0, plusStart: 0, inside: true },
+    slider: { from: -6, to: Math.min(length * .2, 130), half: Math.max(width, wideAt(centres.slice(0, part))) / 2 + LINE } };
+}
+
+const known = new WeakMap<object, Map<string, DrawnZip[]>>();
+/** The zips drawn on one side of an uploaded or described garment. */
+export function drawnZips(garment: ImportedGarment | undefined, view: ImportedGarmentView): DrawnZip[] {
+  const data = garment && constructionRegionsForView(garment, view);
+  if (!garment || !data) return [];
+  const cached = known.get(data)?.get(view);
+  if (cached) return cached;
+  const result: DrawnZip[] = [];
+  try {
+    for (const source of sources(garment, view)) {
+      const shape = rings(source.path);
+      if (!shape.length) continue;
+      const drawing = `${source.path.length}:${source.path.slice(1, 24)}`;
+      const areas = data.regions.filter(region => region.view === view && region.id !== source.id && !['hem', 'waistband', 'cuff', 'neckband'].includes(region.semanticType)).map(region => rings(region.path));
+      const inside = (x: number, y: number) => areas.some(area => insideRings(area, x, y));
+      const one = measure(source, view, drawing, shape, inside);
+      if (one) { result.push(one); continue; }
+      // One traced piece can hold a zip on each side, such as two pocket zips.
+      const middle = shape.map(ring => ring.reduce((sum, p) => sum + p.X, 0) / ring.length), split = (Math.min(...middle) + Math.max(...middle)) / 2;
+      const halves = [shape.filter((_, i) => middle[i] <= split), shape.filter((_, i) => middle[i] > split)];
+      if (!halves[0].length || !halves[1].length) continue;
+      halves.forEach((half, i) => {
+        const zip = measure({ ...source, id: `${source.id}#${i + 1}`, label: `${source.label} (${i ? 'right' : 'left'})` }, view, drawing, half, inside);
+        if (zip && !zip.open) result.push(zip);
+      });
+    }
+  } catch { /* A drawing that cannot be measured keeps its zip as drawn. */ }
+  const views = known.get(data) ?? new Map<string, DrawnZip[]>();
+  views.set(view, result);
+  known.set(data, views);
+  return result;
+}
+function insideRings(shape: Ring[], x: number, y: number) {
+  let odd = false;
+  for (const ring of shape) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a.Y > y) !== (b.Y > y) && x < (b.X - a.X) * (y - a.Y) / (b.Y - a.Y) + a.X) odd = !odd;
+  }
+  return odd;
+}
+
+/** Everything about a zip that changes how it looks. While it matches, the AI's own drawing stays on screen. */
+const look = (detail: GarmentDetail) => JSON.stringify([detail.variant, detail.fill, detail.outline, detail.stitch === 'none' ? '' : detail.stitch, detail.hardware, detail.zipTeeth, detail.zipSliderPosition, detail.zipBottomOpening, detail.zipPullSide, detail.zipPullStyle,
+  detail.zipPullColor, detail.zipPullScale, detail.zipSliderColor, detail.zipSliderScale, detail.zipTeethColor, detail.opening?.start, detail.opening?.end, detail.opening?.width, detail.opening?.curve, detail.opening?.facingColor]);
+export const isZipAsDrawn = (detail: GarmentDetail) => Boolean(detail.importedClosureId && detail.zipAsDrawn && !detail.hidden && detail.zipAsDrawn === look({ ...detail, stitch: detail.stitch === 'none' ? '#707070' : detail.stitch }));
+
+/** Puts a zip back exactly as the AI drew it. */
+export function zipAsDrawnAgain(detail: GarmentDetail): Partial<GarmentDetail> {
+  if (!detail.zipAsDrawn || !detail.opening) return {};
+  const [variant, fill, outline, stitch, hardware, zipTeeth, zipSliderPosition, zipBottomOpening, zipPullSide, zipPullStyle, zipPullColor, zipPullScale, zipSliderColor, zipSliderScale, zipTeethColor, start, end, width, curve, facingColor] = (JSON.parse(detail.zipAsDrawn) as unknown[]).map(value => value ?? undefined) as any[];
+  return { variant, fill, outline, stitch, hardware, zipTeeth, zipSliderPosition, zipBottomOpening, zipPullSide, zipPullStyle, zipPullColor, zipPullScale, zipSliderColor, zipSliderScale, zipTeethColor, opening: { ...detail.opening, start, end, width, curve, facingColor } };
+}
+
+/** The metal the photo or description names, so the first change keeps the right finish. */
+function metalFor(garment: ImportedGarment) {
+  const words = JSON.stringify([garment.sourceManifest ?? '', garment.reviewNotes ?? '']).toLowerCase();
+  for (const sentence of words.split(/[.;"]/)) {
+    if (sentence.length > 2000 || !/\b(?:zip|zipper|slider|puller)\b/.test(sentence)) continue;
+    const metal = ZIP_METALS.find(item => item.words.test(sentence));
+    if (metal) return metal;
+  }
+  return ZIP_METALS.find(item => item.id === 'silver')!;
+}
+
+function zipDetail(garment: ImportedGarment, zip: DrawnZip, details: GarmentDetail[], colour: string, inside: string): GarmentDetail {
+  const width = zip.tape / ZIP_TAPE, metal = metalFor(garment);
+  const defaults = { start: zip.start, end: zip.end, width, attachment: 'free' as const, facingColor: inside, ...(zip.curve ? { curve: zip.curve } : {}) };
+  const detail: GarmentDetail = { ...createGarmentDetail('zip', details, colour, 'zip-01'), name: zip.label.replace(/\b(zipper)\b/i, 'zip').slice(0, 60), selected: false, view: zip.view, importedClosureId: zip.id, zipDrawing: zip.drawing,
+    zipTeeth: 'metal', zipSliderPosition: zip.open, hardware: metal.color, zipTeethColor: metal.color, zipSliderColor: metal.color, zipPullColor: metal.color, freeResize: true,
+    // As big as the slider and pull the AI drew.
+    ...(zip.slider ? { zipHardwareScale: Math.min((zip.slider.to - zip.slider.from) / 66, zip.slider.half / 9) * 48 / width } : {}),
+    rotation: (Math.atan2(zip.end.y - zip.start.y, zip.end.x - zip.start.x) * 180 / Math.PI - 90 + 360) % 360,
+    opening: { ...defaults, version: 1, closure: 'zip', rails: !zip.open ? zip.rails : shapeOf(garment, zip).inner.size ? { ...zip.rails, edges: shapeOf(garment, zip).edges } : { ...zip.rails, inside: true }, defaults: structuredClone(defaults) } };
+  const tab = shapeOf(garment, zip).tab;
+  if (tab) detail.zipTab = { part: tab.part, color: garment.parts.find(part => part.id === tab.part)?.color ?? colour, shape: tab.shape, ink: tab.ink, grain: tab.grain, length: tab.length, half: tab.half };
+  return { ...detail, zipAsDrawn: look(detail) };
+}
+
+/** Gives every zip on an AI-made garment its working copy. Returns the same list when nothing is missing. */
+export function withDrawnZips(garment: ImportedGarment | undefined, details: GarmentDetail[], colours: { tape: (id: string) => string | undefined; part?: (id: string) => string | undefined; inside: (view: ImportedGarmentView) => string }): GarmentDetail[] {
+  const zips = garment ? (['front', 'back'] as const).flatMap(view => drawnZips(garment, view)) : [];
+  const own = (detail: GarmentDetail) => Boolean(detail.importedClosureId && detail.zipDrawing);
+  if (!zips.length && !details.some(own)) return details;
+  const kept = details.filter(detail => !own(detail) || zips.some(zip => zip.id === detail.importedClosureId && zip.drawing === detail.zipDrawing));
+  const missing = zips.filter(zip => !kept.some(detail => own(detail) && detail.importedClosureId === zip.id));
+  // Recolouring the drawn zip keeps its working copy in step.
+  const tapeOf = (id: string) => colours.tape(id.replace(/#\d$/, ''));
+  const tabColour = (detail: GarmentDetail) => { const color = detail.zipTab && colours.part?.(detail.zipTab.part); return color && color !== detail.zipTab!.color ? { ...detail, zipTab: { ...detail.zipTab!, color } } : detail; };
+  // The inside keeps following the garment's colour until it is given its own.
+  const insideColour = (detail: GarmentDetail) => {
+    const zip = own(detail) && zips.find(zip => zip.id === detail.importedClosureId), opening = detail.opening;
+    if (!zip || !opening?.defaults || !detail.zipAsDrawn || opening.facingColor !== opening.defaults.facingColor) return detail;
+    const facingColor = colours.inside(zip.view);
+    if (facingColor === opening.facingColor) return detail;
+    const drawn = JSON.parse(detail.zipAsDrawn) as unknown[];
+    drawn[drawn.length - 1] = facingColor;
+    return { ...detail, opening: { ...opening, facingColor, defaults: { ...opening.defaults, facingColor } }, zipAsDrawn: JSON.stringify(drawn) };
+  };
+  const next = kept.map(tabColour).map(insideColour).map(detail => {
+    const fill = own(detail) && isZipAsDrawn(detail) ? tapeOf(detail.importedClosureId!) : undefined;
+    if (!fill || fill === detail.fill) return detail;
+    const recoloured = { ...detail, fill };
+    return { ...recoloured, zipAsDrawn: look(recoloured) };
+  });
+  if (!missing.length && kept.length === details.length && next.every((detail, i) => detail === kept[i])) return details;
+  for (const zip of missing) next.push(tabColour(zipDetail(garment!, zip, next, tapeOf(zip.id) ?? '#D8D8D8', colours.inside(zip.view))));
+  return next;
+}
+
+interface ZipTab { part: string; shape: string; ink: string; grain: string; length: number; half: number; area: Ring[] }
+const FINE = 8;
+/** The traced lines near a box, as polygons eight times finer than the drawing. */
+function inkNear(garment: ImportedGarment, view: ImportedGarmentView, box: [number, number, number, number]): Ring[] {
+  const svg = garment.parts.find(part => part.view === view && part.structuralRole === 'source-ink')?.constructionSvg ?? '';
+  const scale = /translate\(0,\s*([\d.]+)\)\s*scale\(([\d.]+),\s*-[\d.]+\)/.exec(svg), found: Ring[] = [];
+  if (!scale) return found;
+  const place = (x: number, y: number) => ({ X: Math.round(x * +scale[2] * FINE), Y: Math.round((+scale[1] - y * +scale[2]) * FINE) });
+  for (const [, d] of svg.matchAll(/<path\b[^>]*\bd="([^"]*)"/g)) {
+    let x = 0, y = 0, sx = 0, sy = 0, ring: Ring = [];
+    const close = () => {
+      if (ring.length > 2) {
+        const xs = ring.map(p => p.X / FINE), ys = ring.map(p => p.Y / FINE);
+        const reach = (values: number[], pick: 'min' | 'max') => values.reduce((a, b) => Math[pick](a, b));
+        if (reach(xs, 'max') > box[0] && reach(xs, 'min') < box[2] && reach(ys, 'max') > box[1] && reach(ys, 'min') < box[3]) found.push(ring);
+      }
+      ring = [];
+    };
+    for (const [, command, rest] of d.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
+      const n = rest.match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
+      if (command === 'z' || command === 'Z') { close(); x = sx; y = sy; continue; }
+      if (command === 'M' || command === 'm') {
+        close();
+        x = command === 'M' ? n[0] : x + n[0]; y = command === 'M' ? n[1] : y + n[1]; sx = x; sy = y; ring.push(place(x, y));
+        for (let i = 2; i + 1 < n.length; i += 2) { x += n[i]; y += n[i + 1]; ring.push(place(x, y)); }
+      } else if (command === 'l') for (let i = 0; i + 1 < n.length; i += 2) { x += n[i]; y += n[i + 1]; ring.push(place(x, y)); }
+      else if (command === 'c') for (let i = 0; i + 5 < n.length; i += 6) {
+        for (let k = 1; k <= 5; k++) {
+          const t = k / 5, u = 1 - t, a = 3 * u * u * t, b = 3 * u * t * t, c = t * t * t;
+          ring.push(place(x + a * n[i] + b * n[i + 2] + c * n[i + 4], y + a * n[i + 1] + b * n[i + 3] + c * n[i + 5]));
+        }
+        x += n[i + 4]; y += n[i + 5];
+      } else return [];
+    }
+    close();
+  }
+  return found;
+}
+
+/** A strap, loop or tab joined to the slider: it is the zip's pull, so it goes where the slider goes. */
+function tabOf(garment: ImportedGarment, zip: DrawnZip, areas: { id: string; label: string; type: string; size: number; shape: Ring[] }[]): ZipTab | undefined {
+  if (!zip.slider || zip.curve) return undefined;
+  const { length, at } = frame(zip), ux = (zip.end.x - zip.start.x) / length, uy = (zip.end.y - zip.start.y) / length;
+  // Local places are measured from the end of the zip, outwards.
+  const local = (p: { X: number; Y: number }, by = 1) => { const x = p.X / by - zip.end.x, y = p.Y / by - zip.end.y; return { y: x * ux + y * uy, off: x * uy - y * ux }; };
+  const reach = Math.max(70, zip.slider.half * 2.2);
+  for (const area of areas) {
+    if (area.size > 70000 || !/\b(?:tab|pull|puller|strap|loop|webbing|cord|ring|tag|charm|toggle|decoration|trim)\b/i.test(`${area.label} ${area.type}`)) continue;
+    const points = area.shape.flat().map(p => local(p)), near = Math.min(...points.map(p => p.y)), far = Math.max(...points.map(p => p.y));
+    const left = Math.min(...points.map(p => p.off)), right = Math.max(...points.map(p => p.off));
+    if (near < -12 || near > reach || far > 520 || left > 0 || right < 0 || right - left > 220) continue;
+    // Everything between the strap and the slider comes too, such as the ring that links them.
+    const corner = (y: number, off: number) => { const p = at(length + y, off); return { X: Math.round(p.x * FINE), Y: Math.round(p.y * FINE) }; };
+    const box: Ring = [corner(1, left - 26), corner(far + 3, left - 5), corner(far + 3, right + 5), corner(1, right + 26)];
+    const xs = box.map(p => p.X / FINE), ys = box.map(p => p.Y / FINE);
+    const ink = combine(inkNear(garment, zip.view, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]), [box], ClipperLib.ClipType.ctIntersection);
+    const fine = area.shape.map(ring => ring.map(p => ({ X: p.X * FINE, Y: p.Y * FINE })));
+    const outline = grow(grow(combine(ink, fine, ClipperLib.ClipType.ctUnion), 5 * FINE), -5 * FINE).filter(ring => ClipperLib.Clipper.Area(ring) > 0);
+    // The link below the strap is a solid piece of hardware, closed off where the drawn slider began.
+    const link = ink.flat().filter(p => local(p, FINE).y < near + 6), piece = near > 8 && link.length > 2 ? hull(link) : [];
+    const shape = combine(outline.length ? outline : fine, piece.length > 2 ? [piece] : [], ClipperLib.ClipType.ctUnion);
+    const edge = piece.length > 2 ? combine(grow([piece], 2 * FINE), grow([piece], -2 * FINE), ClipperLib.ClipType.ctDifference) : [];
+    const trace = (paths: Ring[]) => ClipperLib.Clipper.CleanPolygons(paths, 1.5).filter((ring: Ring) => ring.length > 2)
+      .map((ring: Ring) => `M${ring.map(p => { const q = local(p, FINE); return `${q.off.toFixed(1)} ${q.y.toFixed(1)}`; }).join('L')}Z`).join('');
+    const lines: Ring[] = [];
+    for (let off = left + 5; off < right; off += 6) lines.push([corner(near, off), corner(far, off), corner(far, off + 1.4), corner(near, off + 1.4)]);
+    const coarse = (paths: Ring[]) => paths.map(ring => ring.map(p => ({ X: Math.round(p.X / FINE), Y: Math.round(p.Y / FINE) })));
+    return { part: area.id, shape: trace(shape), ink: trace(combine(ink, edge, ClipperLib.ClipType.ctUnion)), grain: trace(combine(lines, fine, ClipperLib.ClipType.ctIntersection)), length: far, half: Math.max(-left, right), area: grow(coarse(shape), 4) };
+  }
+  return undefined;
+}
+
+interface ZipShape { tab?: ZipTab; zip: DrawnZip; inner: Set<string>; covers: Map<string, Ring[]>; under: string; stitches: string; seam: string; above: string; window: Ring[]; edges?: ZipRails['edges'] }
+const shapes = new WeakMap<object, Map<string, ZipShape>>();
+const toRing = (points: Point[]): Ring => points.map(p => ({ X: Math.round(p.x), Y: Math.round(p.y) }));
+function frame(zip: Pick<DrawnZip, 'start' | 'end'>) {
+  const length = Math.hypot(zip.end.x - zip.start.x, zip.end.y - zip.start.y) || 1, dx = (zip.end.x - zip.start.x) / length, dy = (zip.end.y - zip.start.y) / length;
+  return { length, at: (y: number, off: number): Point => ({ x: zip.start.x + dx * y + dy * off, y: zip.start.y + dy * y - dx * off }) };
+}
+
+/** What lies under and beside a drawn zip: the drawn lines to lift out, and the fabric that closes over it. */
+function shapeOf(garment: ImportedGarment, zip: DrawnZip): ZipShape {
+  const data = constructionRegionsForView(garment, zip.view)!;
+  const cached = shapes.get(data)?.get(zip.id);
+  if (cached) return cached;
+  const { length, at } = frame(zip), regions = data.regions.filter(region => region.view === zip.view && region.id !== zip.id && !region.decorative && region.path);
+  const everything = regions.map(region => ({ id: region.id, label: region.label, type: String(region.semanticType), shape: evenOdd(rings(region.path)) })).map(area => ({ ...area, size: Math.abs(area.shape.reduce((sum, ring) => sum + ClipperLib.Clipper.Area(ring), 0)) }));
+  const tab = tabOf(garment, zip, everything), areas = everything.filter(area => area.id !== tab?.part);
+  const covers = new Map<string, Ring[]>(), inner = new Set<string>();
+  const start = (side: 1 | -1) => side < 0 ? zip.rails.minusStart : zip.rails.plusStart, values = (side: 1 | -1) => side < 0 ? zip.rails.minus : zip.rails.plus;
+  const tip = zip.open * length;
+  const drawn = (side: 1 | -1, y: number) => zip.open && y < tip ? railAt(values(side), (tip - y) / (length - start(side))) : 0;
+  const outer = (side: 1 | -1, y: number) => side * (drawn(side, y) + zip.tape);
+  const stations = (side: 1 | -1, from = start(side), to = length) => Array.from({ length: 65 }, (_, i) => from + (to - from) * i / 64);
+  const band = (from: number, to: number, side: 1 | -1, near: (y: number) => number, far: (y: number) => number) => {
+    const ys = stations(side, from, to);
+    return toRing([...ys.map(y => at(y, side * near(y))), ...[...ys].reverse().map(y => at(y, side * far(y)))]);
+  };
+  const curved = Boolean(zip.curve);
+  // The drawn zip itself: tapes, teeth, slider and pull.
+  const drawnZip = curved ? grow(evenOdd(rings(sources(garment, zip.view).find(item => zip.id.startsWith(item.id))!.path)), LINE + 2)
+    : ([-1, 1] as const).map(side => band(start(side) - 2, length + (zip.open === 1 ? 0 : 2), side, y => Math.max(0, drawn(side, y) - LINE - 2), y => drawn(side, y) + zip.tape + LINE));
+  if (!curved && zip.open) drawnZip.push(...grow(evenOdd(rings(sources(garment, zip.view).find(item => zip.id.startsWith(item.id))!.path)), LINE + 2));
+  if (!curved && zip.slider) drawnZip.push(toRing([at(zip.slider.from, -zip.slider.half), at(zip.slider.to, -zip.slider.half), at(zip.slider.to, zip.slider.half), at(zip.slider.from, zip.slider.half)]));
+  // Joined one at a time: overlapping shapes drawn in opposite directions would cancel each other out.
+  const join = (pieces: Ring[][]) => pieces.reduce<Ring[]>((sum, piece) => combine(sum, piece, ClipperLib.ClipType.ctUnion), []);
+  const under = curved ? drawnZip : join(drawnZip.map(ring => [ring]));
+  let stitches = '', edges: ZipRails['edges'], open: Ring[] = [];
+  if (zip.open && !curved) {
+    // The topstitch that followed the drawn opening moves with the zip.
+    stitches = pathOf(([-1, 1] as const).map(side => band(start(side) - 44, length, side, y => Math.max(0, drawn(side, y) - LINE), y => drawn(side, y) + zip.tape + 42)));
+    const between: Ring = toRing([...stations(-1).map(y => at(y, outer(-1, y) - LINE)), ...stations(1).reverse().map(y => at(y, outer(1, y) + LINE))]);
+    const size = (paths: Ring[]) => Math.abs(paths.reduce((sum, ring) => sum + ClipperLib.Clipper.Area(ring), 0));
+    for (const area of areas) if (size(combine(area.shape, [between], ClipperLib.ClipType.ctIntersection)) > .6 * size(area.shape)) inner.add(area.id);
+    const insides = areas.filter(area => inner.has(area.id)).flatMap(area => area.shape);
+    const hem = Math.max(start(-1), start(1)) + 46;
+    if (insides.length) {
+      const sample = (side: 1 | -1) => {
+        const far = values(side).at(-1)!, found = Array.from({ length: 13 }, (_, i) => {
+          const off = side * far * i / 12, strip = toRing([at(-200, off - 3), at(length * .6, off - 3), at(length * .6, off + 3), at(-200, off + 3)]);
+          const local = combine(insides, [strip], ClipperLib.ClipType.ctIntersection).flat().map(p => ((p.X - zip.start.x) * (zip.end.x - zip.start.x) + (p.Y - zip.start.y) * (zip.end.y - zip.start.y)) / length);
+          return local.length ? Math.max(-160, Math.min(...local)) : undefined;
+        });
+        return found.map((value, i) => value ?? found.slice(0, i).reverse().find(item => item !== undefined) ?? start(side));
+      };
+      edges = { minus: sample(-1), plus: sample(1) };
+    }
+    const window: Ring[] = [toRing([...stations(-1, hem).map(y => at(y, outer(-1, y) - LINE)), at(zip.slider!.to, -zip.slider!.half), at(zip.slider!.to, zip.slider!.half), ...stations(1, hem).reverse().map(y => at(y, outer(1, y) + LINE))])];
+    const all = join([...(insides.length ? [...window.map(ring => [ring]), grow(insides, 3)] : [[between]]), under]);
+    if (insides.length) open = all;
+    for (const side of [-1, 1] as const) {
+      // Fabric beside the tape follows it: each panel closes over its own stretch.
+      const ys = stations(side, start(side), length), beside = ys.map(y => { const p = at(y, outer(side, y) + side * 16); return areas.find(area => !inner.has(area.id) && insideRings(area.shape, p.x, p.y))?.id; });
+      // A short stretch at the end, such as a hem band beside the opening, belongs to the panel next to it.
+      for (let i = 0, j = 0; i < ys.length; i = j) { for (j = i + 1; j < ys.length && beside[j] === beside[i]; j++); if (j - i < 7) beside.fill(undefined, i, j); }
+      const nearest = (i: number) => { for (let d = 0; d < ys.length; d++) { const found = beside[i - d] ?? beside[i + d]; if (found) return found; } return undefined; };
+      for (let i = 0; i < ys.length; i++) {
+        const id = nearest(i); let j = i;
+        while (j + 1 < ys.length && nearest(j + 1) === id) j++;
+        if (id) {
+          const from = i ? (ys[i - 1] + ys[i]) / 2 : -120 + start(side), to = j < ys.length - 1 ? (ys[j] + ys[j + 1]) / 2 : length + 140;
+          const strip = toRing([at(from, 0), ...ys.slice(i, j + 1).map(y => at(y, 0)), at(to, 0), at(to, side * (zip.slider!.half + LINE)), ...ys.slice(i, j + 1).reverse().map(y => at(y, outer(side, y) + side * 60)), at(from, outer(side, start(side)) + side * 60)]);
+          covers.set(id, [...(covers.get(id) ?? []), ...combine(all, [strip], ClipperLib.ClipType.ctIntersection)]);
+        }
+        i = j;
+      }
+    }
+  } else if (!curved) {
+    // Drawn closed: the panels meet behind the tape.
+    for (const side of [-1, 1] as const) for (const [id, from, to] of runsBeside(side)) covers.set(id, [...(covers.get(id) ?? []), toRing([at(from, 0), at(to, 0), at(to, side * (zip.tape + LINE)), at(from, side * (zip.tape + LINE))])]);
+  }
+  function runsBeside(side: 1 | -1): [string, number, number][] {
+    const ys = stations(side, 0, length), found = ys.map(y => { const p = at(y, side * (zip.tape + 14)); return areas.find(area => insideRings(area.shape, p.x, p.y))?.id; }), out: [string, number, number][] = [];
+    found.forEach((id, i) => { if (!id) return; const last = out.at(-1); if (last && last[0] === id) last[2] = ys[i]; else out.push([id, last ? last[2] : 0, ys[i]]); });
+    return out;
+  }
+  if (tab) for (const side of [-1, 1] as const) {
+    // The cloth carries on underneath the strap.
+    const found = [.5, .25, .75, .9].map(share => { const p = at(length + tab.length * share, side * (tab.half + 24)); return areas.find(area => insideRings(area.shape, p.x, p.y))?.id; }).find(Boolean);
+    const half = toRing([at(length - 4, 0), at(length + tab.length + 20, 0), at(length + tab.length + 20, side * (tab.half + 40)), at(length - 4, side * (tab.half + 40))]);
+    if (found) covers.set(found, combine(covers.get(found) ?? [], combine(tab.area, [half], ClipperLib.ClipType.ctIntersection), ClipperLib.ClipType.ctUnion));
+  }
+  if (curved) {
+    const p = zip.curve![6], beside = areas.map(area => ({ id: area.id, far: Math.min(...area.shape.flat().map(q => Math.hypot(q.X - p.x, q.Y - p.y))) })).sort((a, b) => a.far - b.far)[0];
+    if (beside) covers.set(beside.id, under);
+  }
+  const line = curved ? zip.curve! : [at(0, 0), at(length, 0)];
+  const top = tab ? [at(length, 0), at(length + tab.length, 0)] : zip.open && zip.slider && zip.slider.to > length + 6 ? [at(length, 0), at(zip.slider.to, 0)] : [];
+  const trace = (points: Point[]) => points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('');
+  const result: ZipShape = { zip, tab, above: trace(top), window: open, edges, inner, covers, under: pathOf(tab ? combine(under, tab.area, ClipperLib.ClipType.ctUnion) : under), stitches: stitches + (tab ? pathOf(tab.area) : ''), seam: trace(top.length ? [line[0], top[1]] : line) };
+  const stored = shapes.get(data) ?? new Map<string, ZipShape>();
+  stored.set(zip.id, result);
+  shapes.set(data, stored);
+  return result;
+}
+
+const panels = new Map<string, Ring[]>();
+function panelRings(path: string) {
+  const known = panels.get(path);
+  if (known) return known;
+  if (panels.size > 24) panels.clear();
+  const found = evenOdd(rings(fillStitchHoles(path)));
+  panels.set(path, found);
+  return found;
+}
+
+export interface WorkingZips {
+  key: string;
+  /** Drawn zip pieces that a working zip replaced. */
+  replaced: Set<string>;
+  /** A panel's shape now: outer panels gain the fabric the zip closes, the panel behind loses it. */
+  panel: (id: string, path: string) => string;
+  mask: (id: string, stitches: boolean) => string;
+  seams: string;
+}
+const BOUNDS = 'maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048"';
+
+/** The changes to a drawing once its zips have been moved, restyled or removed. */
+export function workingZips(garment: ImportedGarment, view: ImportedGarmentView, details: GarmentDetail[]): WorkingZips | null {
+  const zips = drawnZips(garment, view);
+  if (!zips.length) return null;
+  const active = zips.flatMap(zip => {
+    const detail = details.find(item => item.importedClosureId === zip.id && item.zipDrawing === zip.drawing && (item.view ?? 'front') === view);
+    return detail && !isZipAsDrawn(detail) ? [{ detail, shape: shapeOf(garment, zip) }] : [];
+  });
+  if (!active.length) return null;
+  const fabrics = new Map<string, Ring[]>();
+  for (const { detail, shape } of active) {
+    const { zip } = shape;
+    const clear = detail.hidden || !zip.open || zip.curve ? [] : [zipWindow(detail)];
+    for (const [id, cover] of shape.covers) fabrics.set(id, [...(fabrics.get(id) ?? []), ...(clear.length ? combine(cover, clear, ClipperLib.ClipType.ctDifference) : cover)]);
+  }
+  const key = active.map(({ shape }) => shape.zip.id).join('-').replace(/[^\w-]/g, '');
+  return { key: `${view}-${key}`, replaced: new Set(active.filter(({ shape }) => zips.filter(zip => zip.id.replace(/#\d$/, '') === shape.zip.id.replace(/#\d$/, '')).every(zip => active.some(item => item.shape.zip === zip))).flatMap(({ shape }) => [shape.zip.id.replace(/#\d$/, ''), ...(shape.tab ? [shape.tab.part] : [])])),
+    panel: (id, path) => {
+      const gained = fabrics.get(id), inner = active.find(({ shape }) => shape.inner.has(id))?.shape;
+      if (!gained?.length && !inner) return path;
+      const own = panelRings(path);
+      return pathOf(gained?.length ? combine(own, grow(gained, 3), ClipperLib.ClipType.ctUnion) : combine(inner!.inner.size === 1 ? combine(own, inner!.window, ClipperLib.ClipType.ctUnion) : own, [...fabrics.values()].flat(), ClipperLib.ClipType.ctDifference)) || 'M0 0Z';
+    },
+    mask: (id, stitches) => `<mask id="${id}" ${BOUNDS} style="mask-type:luminance"><rect width="2048" height="2048" fill="#fff"/>${active.map(({ shape }) => `<path d="${shape.under}" fill="#000"/>${stitches && shape.stitches ? `<path d="${shape.stitches}" fill="#000"/>` : ''}`).join('')}</mask>`,
+    // Where a drawn slider sat above the zip, the closed fabric keeps its seam.
+    seams: active.map(({ detail, shape }) => ({ d: detail.hidden ? shape.seam : shape.above })).filter(({ d }) => d).map(({ d }) => `<path d="${d}" fill="none" stroke="#000000" stroke-width="4" stroke-linecap="round"/>`).join('') };
+}
+
+/** The opening between the two rows of teeth, past the hem so the fabric edge is clean. */
+function zipWindow(detail: GarmentDetail): Ring {
+  const opening = detail.opening!, { length, at } = frame(opening), profile = openingGapProfile(detail, opening.width, length);
+  if (!profile.amount) return [];
+  const edge = (side: 1 | -1) => { const ys = profile.stationsFor(side).filter(y => y <= profile.tip); return [at(ys[0] - 160, side * profile.halfGap(ys[0], side)), ...ys.map(y => at(y, side * profile.halfGap(y, side)))]; };
+  return toRing([...edge(-1), ...edge(1).reverse()]);
+}
+
+/** The drawing's lines without the zip that was drawn there. */
+export function withoutDrawnZips(svg: string, zips: WorkingZips | null, stitches = false): string {
+  if (!zips || !svg.includes('</svg>')) return svg;
+  const id = `zip-lines-${stitches ? 'thread-' : ''}${zips.key}`;
+  return svg.replace(/^([\s\S]*?<svg\b[^>]*>)([\s\S]*)<\/svg>\s*$/, (_all, head: string, body: string) => `${head}<defs>${zips.mask(id, stitches)}</defs><g mask="url(#${id})">${body}</g></svg>`);
+}
