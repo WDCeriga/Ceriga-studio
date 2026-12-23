@@ -35,7 +35,7 @@ export function ZipLookControls({ detail, draft, onChange, onDraft }: { detail: 
     <p>You can also drag the zip on the garment.</p>
     <h4>Zip type</h4>
     <div className="zip-look-types" role="group" aria-label="Zip type">{ZIP_TEETH.map(type => <button key={type.id} type="button" aria-pressed={detail.zipTeeth === type.id} onClick={() => chooseType(type.id)}><TeethPicture type={type.id} tape={detail.fill} metal={detail.hardware}/><span>{type.label}</span></button>)}</div>
-    <div className="zip-look-row"><h4>Metal</h4><output>{metal?.label ?? 'Custom'}</output></div>
+    <div className="zip-look-row"><h4>Metal</h4><output>{metal?.label ?? (detail.hardware.toUpperCase() === '#FFFFFF' ? 'White' : 'Custom')}</output></div>
     <div className="zip-look-metals" role="group" aria-label="Metal finish">{ZIP_METALS.map(item => <button key={item.id} type="button" aria-label={item.label} aria-pressed={metal?.id === item.id} onClick={() => onChange({ hardware: item.color, zipSliderColor: item.color, zipPullColor: item.color, ...(soft ? {} : { zipTeethColor: item.color }) })}><i style={{ background: item.color }}/></button>)}</div>
     {detail.zipAsDrawn && !isZipAsDrawn(detail) && <button type="button" className="zip-look-reset" onClick={() => onChange(zipAsDrawnAgain(detail))}><RotateCcw size={13}/>Back to the original drawing</button>}
   </section>;

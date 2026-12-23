@@ -1082,7 +1082,7 @@ function BuilderContent() {
       const imported=prev.importedGarment,details=prev.garmentDetails??[];if(!imported?.accepted)return prev;
       // A part without its own colour shows the garment's main colour.
       const colour=(id?:string)=>id?prev.partColors?.[id]??prev.colors[0]?.hex??imported.parts.find(item=>item.id===id)?.color:undefined;
-      const next=withDrawnZips(imported,details,{tape:()=>'#FFFFFF',part:colour,inside:view=>lighterInteriorColour(colour(importedBodyPart(imported,view)?.id)??prev.colors[0]?.hex??'#D8D8D8')});
+      const next=withDrawnZips(imported,details,{tape:()=>'#FFFFFF',body:view=>colour(importedBodyPart(imported,view)?.id),part:colour,inside:view=>lighterInteriorColour(colour(importedBodyPart(imported,view)?.id)??prev.colors[0]?.hex??'#D8D8D8')});
       return next===details?prev:{...prev,garmentDetails:next};
     });
   },[state.importedGarment,state.garmentDetails,state.partColors,state.colors]);
