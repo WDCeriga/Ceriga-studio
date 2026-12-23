@@ -1,4 +1,4 @@
-import {zipRoute,mapZipCurve,type ZipAnchor} from '../lib/zipCurve';
+import {zipRoute,mapZipCurve,refitZipCurve,zipClearance,zipShape,enterZip,fitZipCurve,zipPathPoints,MAX_ZIP_POINTS,type ZipAnchor,type ZipInward,type ZipShape} from '../lib/zipCurve';
 import polygonClipping, { type MultiPolygon, type Ring } from 'polygon-clipping';
 import svgpath from 'svgpath';
 import { detailPlacement, detailRotation, type DetailBounds, type GarmentDetail } from './garmentDetails';
@@ -34,7 +34,8 @@ export interface GarmentOpening extends OpeningDefaults {
 export interface OpeningSource {
   id: string;
   raw: string;
-  role: 'body' | 'neck' | 'hem';
+  /** An aperture is a hole you look into (the face of a hood). It is never fabric. */
+  role: 'body' | 'neck' | 'hem' | 'aperture';
   matrix?: DOMMatrix;
 }
 export interface OpeningGeometry {
@@ -42,6 +43,7 @@ export interface OpeningGeometry {
   version: 1;
   panels: { id: string; role: OpeningSource['role']; polygons: MultiPolygon }[];
   fabric: MultiPolygon;
+  aperture?: MultiPolygon;
   unavailableReason?: string;
 }
 export interface OpeningConstructionGeometry {
@@ -153,10 +155,13 @@ export function compileOpeningGeometry(sources: OpeningSource[]): OpeningGeometr
   if (cached) return cached.geometry;
   let geometry: OpeningGeometry;
   try {
-    const panels = sources.map(source => ({ id: source.id, role: source.role,
+    const compiled = sources.map(source => ({ id: source.id, role: source.role,
       polygons: transformOpeningPolygons(openingSourcePolygons(source.raw), source.matrix ?? new DOMMatrix()) })).filter(panel => panel.polygons.length);
+    const panels = compiled.filter(panel => panel.role !== 'aperture');
+    const aperture = compiled.filter(panel => panel.role === 'aperture').flatMap(panel => panel.polygons);
     if (sources.some(source => source.role === 'body') && !panels.some(panel => panel.role === 'body')) throw new Error('Body contour is unavailable.');
-    geometry = { version: 1, panels, fabric: panels.length ? polygonClipping.union(panels[0].polygons, ...panels.slice(1).map(panel => panel.polygons)) : [] };
+    geometry = { version: 1, panels, fabric: panels.length ? polygonClipping.union(panels[0].polygons, ...panels.slice(1).map(panel => panel.polygons)) : [],
+      ...(aperture.length ? { aperture } : {}) };
   } catch {
     geometry = { version: 1, panels: [], fabric: [], unavailableReason: 'The source contour or mask is unsupported; fabric cutting is disabled for this template.' };
   }
@@ -282,6 +287,20 @@ export function zipTapeMouth(detail: GarmentDetail, tape = ZIP_TAPE) {
   return { left, right };
 }
 
+/** Where the hood's two front edges meet a zip that starts at the middle of the hood seam.
+ * The zip may bend or lean away below it; the hood still opens into both tapes. */
+export function hoodZipMouth(detail: GarmentDetail, bounds: DetailBounds) {
+  const opening = detail.opening, seam = bounds.hoodZipY;
+  if (!opening || opening.rails || seam === undefined || !['neckline', 'full-front', 'free'].includes(opening.attachment)) return undefined;
+  if (Math.abs(opening.start.x - (bounds.minX + bounds.maxX) / 2) > 30 || Math.abs(opening.start.y - seam) >= opening.width) return undefined;
+  const route = zipRoute(opening), from = route.at(0), to = route.at(1);
+  const down = to.y - from.y, lean = (to.x - from.x) / down;
+  if (down < .35) return undefined;
+  const edge = openingGapProfile(detail, opening.width, route.length).halfGap(0) + opening.width * ZIP_TAPE;
+  const [left, right] = [route.at(0, -edge), route.at(0, edge)].map(point => ({ x: point.x + (seam - point.y) * lean, y: seam })).sort((a, b) => a.x - b.x);
+  return { left, right };
+}
+
 /** Sample the front collar band beside the tape, ignoring the rear band above it. */
 function tshirtFrontThroat(bounds: DetailBounds, width: number, detail?: GarmentDetail) {
   if (!bounds.tshirtFront) return undefined;
@@ -312,7 +331,8 @@ function tshirtFrontThroat(bounds: DetailBounds, width: number, detail?: Garment
 export function openingNecklineReach(detail: GarmentDetail, bounds: DetailBounds): number {
   const opening = detail.opening;
   const geometry = bounds.openingGeometry;
-  if (!opening || !geometry) return 0;
+  // Curved zips are joined along their own first stretch by zipEdgeFit.
+  if (!opening || !geometry || opening.curve?.length) return 0;
   if (bounds.tshirtFront && isCenterFrontOpening(opening, bounds) && (opening.frontNeckJoin || bounds.polo)) return 0;
   // Hood lining is drawn over the shell. The top of that shell is the crown,
   // whereas a centre-front zip starts at the measured lower face opening.
@@ -345,11 +365,220 @@ export function openingNecklineReach(detail: GarmentDetail, bounds: DetailBounds
   return Math.max(0, -top) + 2;
 }
 
+export interface ZipEdgeFit {
+  /** How far the tape runs on past each end, so its whole width meets the edge. */
+  top: number; bottom: number;
+  /** Where the slider can sit without leaving the fabric. */
+  enter: number;
+  region: MultiPolygon;
+  /** The tape as sewn: everything drawn for the zip stays inside this shape. */
+  footprint: MultiPolygon;
+}
+const fitCache = new WeakMap<OpeningGeometry, Map<string, ZipEdgeFit | undefined>>();
+const contains = (polygons: MultiPolygon, point: OpeningPoint) => {
+  const hits = intersections(polygons, point.y, 'y').filter(x => x < point.x);
+  return hits.length % 2 === 1;
+};
+
+const regionCache = new WeakMap<OpeningGeometry, { hood?: MultiPolygon; body?: MultiPolygon; top?: MultiPolygon }>();
+/** A hood lies over the body, so a zip belongs to one or the other and stops at the seam between them. */
+function zipRegion(route: ReturnType<typeof zipRoute>, geometry: OpeningGeometry): MultiPolygon {
+  const hood = geometry.panels.find(panel => panel.id === 'hood')?.polygons;
+  let cache = regionCache.get(geometry);
+  if (!cache) regionCache.set(geometry, cache = {});
+  if (!hood?.length) {
+    if (!geometry.aperture?.length) return geometry.fabric;
+    // The neck hole shows the inside back, except where the front collar lies over it.
+    const collar = geometry.panels.filter(panel => panel.role === 'neck').map(panel => panel.polygons);
+    return cache.top ??= polygonClipping.difference(geometry.fabric, collar.length ? polygonClipping.difference(geometry.aperture, ...collar) : geometry.aperture);
+  }
+  const middle = route.at(route.length / 2);
+  if (contains(hood, middle)) return cache.hood ??= geometry.aperture?.length ? polygonClipping.difference(hood, geometry.aperture) : hood;
+  const shell = geometry.panels.filter(panel => panel.id !== 'hood').map(panel => panel.polygons);
+  return cache.body ??= shell.length ? polygonClipping.difference(polygonClipping.union(shell[0], ...shell.slice(1)), hood) : geometry.fabric;
+}
+
+/** Joins a zip to the shoulder, neck, hood seam or hem it starts from, at any angle and along any path.
+ * Straight centre-front zips keep their own collar and hood joins. */
+export function zipEdgeFit(detail: GarmentDetail, bounds: DetailBounds): ZipEdgeFit | undefined {
+  const opening = detail.opening, geometry = bounds.openingGeometry;
+  // A zip drawn with the garment already ends on its drawn edges.
+  if (!opening || opening.rails || !geometry?.fabric.length || detail.customAsset) return undefined;
+  if (isCenterFrontOpening(opening, bounds) && (bounds.tshirtFront || bounds.polo || bounds.hoodZipY !== undefined)) return undefined;
+  const key = JSON.stringify([opening.start, opening.end, opening.curve, opening.width, opening.attachment, openingOpenAmount(detail), detail.zipBottomOpening, detail.variant === 'zip-06']);
+  let cache = fitCache.get(geometry);
+  if (!cache) fitCache.set(geometry, cache = new Map());
+  if (cache.has(key)) return cache.get(key);
+  let fit: ZipEdgeFit | undefined;
+  if (openingNecklineReach(detail, bounds) === 0) try {
+    const route = zipRoute(opening), { length } = route, { width } = opening;
+    const profile = openingGapProfile(detail, width, length);
+    const region = zipRegion(route, geometry);
+    const samples = Array.from({ length: 25 }, (_, i) => i / 12 - 1);
+    const run = (bottom: boolean) => {
+      const origin = route.at(bottom ? length : 0), beyond = route.at(bottom ? length + 1 : -1);
+      const outward = { x: beyond.x - origin.x, y: beyond.y - origin.y };
+      const radius = profile.halfGap(bottom ? length : 0) + width * ZIP_TAPE;
+      // Local x runs across the tape, local y runs back along the zip from this end.
+      const local = transformOpeningPolygons(region, new DOMMatrix([-outward.y, -outward.x, outward.x, -outward.y, 0, 0]).translate(-origin.x, -origin.y));
+      const exits = samples.map(sample => {
+        const hits = intersections(local, sample * radius, 'x');
+        const intervals: number[][] = [];
+        for (let i = 0; i + 1 < hits.length; i += 2) {
+          const previous = intervals.at(-1);
+          if (previous && hits[i] - previous[1] <= 3) previous[1] = hits[i + 1];
+          else intervals.push([hits[i], hits[i + 1]]);
+        }
+        const inside = intervals.find(([, to]) => to > width * .6);
+        return inside && inside[0] < width * 3 ? -inside[0] : undefined;
+      });
+      const known = exits.filter(value => value !== undefined);
+      const center = exits[12];
+      const attached = center !== undefined && (center <= width * .5 || known.some(value => value < 0));
+      const hardware = exits.slice(9, 16).filter(value => value !== undefined);
+      // An edge almost in line with the zip would pull the tape along it, so the reach follows the centre.
+      return { extra: attached ? Math.max(0, Math.min(Math.max(...known), Math.max(0, center!) + radius * 1.9)) + 2 : 0,
+        enter: hardware.length ? Math.max(0, -Math.min(...hardware)) : 0 };
+    };
+    const top = run(false), bottom = run(true);
+    const footprint = polygonClipping.intersection(region, openingGap(detail, width * ZIP_TAPE, top.extra, bottom.extra));
+    // Keep the pieces the zip actually passes through, not a neighbouring panel its extension grazes.
+    const pieces = footprint.filter(piece => openingArea(polygonClipping.intersection([piece], openingGap(detail, width * ZIP_TAPE, 0, 0))) > 1);
+    if (pieces.length) fit = { top: top.extra, bottom: bottom.extra, enter: Math.min(top.enter, length / 2), region, footprint: pieces };
+  } catch { fit = undefined; }
+  if (cache.size > 60) cache.delete(cache.keys().next().value!);
+  cache.set(key, fit);
+  return fit;
+}
+
+function nearestEdge(region: MultiPolygon, point: OpeningPoint) {
+  let nearest = point, gap = Infinity, normal = { x: 0, y: 0 };
+  for (const polygon of region) for (const ring of polygon) for (let i = 1; i < ring.length; i++) {
+    const [ax, ay] = ring[i - 1], dx = ring[i][0] - ax, dy = ring[i][1] - ay, size = dx * dx + dy * dy;
+    const t = size ? Math.max(0, Math.min(1, ((point.x - ax) * dx + (point.y - ay) * dy) / size)) : 0;
+    const candidate = { x: ax + dx * t, y: ay + dy * t }, reach = distance(candidate, point);
+    if (size && reach < gap) { gap = reach; nearest = candidate; const long = Math.sqrt(size); normal = { x: -dy / long, y: dx / long }; }
+  }
+  return { nearest, gap, normal };
+}
+/** The way into the fabric from a point on its edge; nothing for a point inside. */
+function inwardAt(region: MultiPolygon, point: OpeningPoint): OpeningPoint | undefined {
+  const { nearest, gap, normal } = nearestEdge(region, point);
+  if (gap > 4) return undefined;
+  const side = [1, -1].find(sign => contains(region, { x: nearest.x + normal.x * 6 * sign, y: nearest.y + normal.y * 6 * sign }));
+  return side && { x: normal.x * side, y: normal.y * side };
+}
+export const ZIP_EDGE_SNAP = 26;
+/** Room a zip needs on the inside of a turn: its tape, with enough over for the zip to open. */
+const zipHalfWidth = (opening: GarmentOpening) => opening.width * .9;
+/** The centre front of a neck without a hood, which a zip leaves straight down before it bends. */
+function neckMiddle(detail: GarmentDetail, bounds: DetailBounds): OpeningPoint | undefined {
+  const x = centerFrontX(bounds), hole = bounds.openingGeometry?.aperture;
+  const y = bounds.tshirtFront ? tshirtFrontThroat(bounds, detail.opening!.width)
+    : bounds.hoodZipY === undefined && hole?.length ? intersections(hole, x, 'x').at(-1) : undefined;
+  return y === undefined ? undefined : { x, y };
+}
+const squareStart = (detail: GarmentDetail, bounds: DetailBounds, start: OpeningPoint): ZipInward | undefined => {
+  const middle = neckMiddle(detail, bounds);
+  return middle && Math.abs(start.x - middle.x) < 14 && Math.abs(start.y - middle.y) < 60 ? { x: 0, y: 1, lean: .06 } : undefined;
+};
+/** Give a zip one of the ready-made paths, joined cleanly where it starts. */
+export function shapeOpening(detail: GarmentDetail, bounds: DetailBounds, shape: ZipShape): GarmentDetail {
+  if (!detail.opening) return detail;
+  return squareOpening({ ...detail, opening: { ...detail.opening, curve: zipShape(detail.opening, shape) } }, bounds);
+}
+function squareOpening(detail: GarmentDetail, bounds: DetailBounds): GarmentDetail {
+  const opening = detail.opening, first = opening?.curve?.[0];
+  if (!opening?.curve || !first?.outgoing) return detail;
+  const outgoing = enterZip(first, first.outgoing, squareStart(detail, bounds, first));
+  return outgoing === first.outgoing ? detail : sync({ ...detail, opening: { ...opening, curve: [{ ...first, outgoing }, ...opening.curve.slice(1)] } }, bounds);
+}
+/** Round a path through its points, and cross the seams at its ends cleanly. */
+function sewnPath(detail: GarmentDetail, bounds: DetailBounds, points: ZipAnchor[], around?: number) {
+  const region = bounds.openingGeometry?.fabric.length ? zipRegion(zipRoute(detail.opening!), bounds.openingGeometry) : undefined;
+  return fitZipCurve(points, zipHalfWidth(detail.opening!), around, region && [squareStart(detail, bounds, points[0]) ?? inwardAt(region, points[0]), inwardAt(region, points.at(-1)!)]);
+}
+/** Move one point of a zip path. Presets and straight zips turn into a custom path. */
+export function moveZipPoint(detail: GarmentDetail, bounds: DetailBounds, index: number, point: OpeningPoint, snap = ZIP_EDGE_SNAP): GarmentDetail {
+  const opening = detail.opening;
+  if (!opening || opening.rails || !finite(point)) return detail;
+  const points = zipPathPoints(opening), last = points.length - 1, end = index === last, from = points[index];
+  if (!from) return detail;
+  const geometry = bounds.openingGeometry, region = geometry?.fabric.length ? zipRegion(zipRoute(opening), geometry) : undefined;
+  const catches = index === 0 || end ? snap : 0, middle = (bounds.minX + bounds.maxX) / 2;
+  // Points stay on the garment. Ends also catch the nearest edge, so they stay sewn to it.
+  const place = (at: OpeningPoint): OpeningPoint => {
+    if (!region) return at;
+    const edge = nearestEdge(region, at), placed = edge.gap <= catches || !contains(region, at) ? edge.nearest : at;
+    const neck = index === 0 && snap ? neckMiddle(detail, bounds) : undefined;
+    if (neck && Math.abs(placed.x - neck.x) < snap * 1.6 && Math.abs(placed.y - neck.y) < 60) return neck;
+    // The start catches the centre of the hood seam, where the hood opens into the zip.
+    return index === 0 && snap && bounds.hoodZipY !== undefined && Math.abs(placed.y - bounds.hoodZipY) < 12 && Math.abs(placed.x - middle) < snap * 1.6
+      ? { x: middle, y: bounds.hoodZipY } : { x: placed.x, y: placed.y };
+  };
+  // Moving an end keeps a preset's own shape.
+  if ((index === 0 || end) && !(opening.curve && opening.curve.length > 2)) {
+    const moved = { ...opening, [end ? 'end' : 'start']: place(point) };
+    return sync({ ...detail, opening: { ...moved, curve: refitZipCurve(opening, moved) } }, bounds);
+  }
+  const along = [0];
+  for (let i = 1; i <= last; i++) along.push(along[i - 1] + distance(points[i - 1], points[i]));
+  const shift = (anchor: ZipAnchor, x: number, y: number): ZipAnchor => ({ x: anchor.x + x, y: anchor.y + y,
+    incoming: anchor.incoming && { x: anchor.incoming.x + x, y: anchor.incoming.y + y }, outgoing: anchor.outgoing && { x: anchor.outgoing.x + x, y: anchor.outgoing.y + y } });
+  // A zip cannot fold flat. When a move would crease it, the points beside it follow along like cord.
+  const follow = (at: OpeningPoint, share: number) => {
+    const target = place(at), x = target.x - from.x, y = target.y - from.y;
+    const moved = points.map((anchor, i) => {
+      if (i === index) return shift(anchor, x, y);
+      if (i === 0 || i === last || !share) return anchor;
+      const weight = share * (i < index ? along[i] / along[index] : (along[last] - along[i]) / (along[last] - along[index]));
+      return shift(anchor, x * weight, y * weight);
+    });
+    return sewnPath(detail, bounds, moved, share ? undefined : index);
+  };
+  const half = zipHalfWidth(opening), limit = Math.min(half, zipClearance({ start: points[0], end: points[last], curve: points }, half) - .5);
+  for (const share of [0, .2, .4, .6, .8, 1]) {
+    const tried = follow(point, share);
+    if (tried.clear >= limit) return withZipPath(detail, bounds, tried.curve);
+  }
+  if (index === 0 || end) {
+    // The whole path swings round with an end it cannot bend far enough to reach.
+    const moved = { start: end ? points[0] : place(point), end: end ? place(point) : points[last] };
+    const swung = refitZipCurve({ start: points[0], end: points[last], curve: points }, moved);
+    const tried = swung && sewnPath(detail, bounds, swung);
+    if (tried && tried.clear >= limit) return withZipPath(detail, bounds, tried.curve);
+  }
+  // Past that it stops at the tightest turn the tape can make.
+  let near = 0, far = 1, best: ZipAnchor[] | undefined;
+  for (let i = 0; i < 6; i++) {
+    const t = (near + far) / 2, tried = follow({ x: from.x + (point.x - from.x) * t, y: from.y + (point.y - from.y) * t }, 1);
+    if (tried.clear >= limit) { near = t; best = tried.curve; } else far = t;
+  }
+  return best ? withZipPath(detail, bounds, best) : detail;
+}
+/** Add a point halfway along the stretch after `index`. */
+export function addZipPoint(detail: GarmentDetail, bounds: DetailBounds, index: number): GarmentDetail {
+  const points = detail.opening ? zipPathPoints(detail.opening) : [];
+  if (points.length < 2 || points.length >= MAX_ZIP_POINTS || !points[index + 1]) return detail;
+  const stretch = zipRoute({ start: points[index], end: points[index + 1], curve: [points[index], points[index + 1]] });
+  const middle = stretch.at(stretch.length / 2);
+  return withZipPath(detail, bounds, sewnPath(detail, bounds, [...points.slice(0, index + 1), middle, ...points.slice(index + 1)], index + 1).curve);
+}
+export function removeZipPoint(detail: GarmentDetail, bounds: DetailBounds, index: number): GarmentDetail {
+  const points = detail.opening ? zipPathPoints(detail.opening) : [];
+  if (points.length <= 3 || index <= 0 || index >= points.length - 1) return detail;
+  return withZipPath(detail, bounds, sewnPath(detail, bounds, points.filter((_, i) => i !== index)).curve);
+}
+function withZipPath(detail: GarmentDetail, bounds: DetailBounds, curve: ZipAnchor[]): GarmentDetail {
+  const place = ({ x, y }: OpeningPoint) => ({ x, y });
+  return sync({ ...detail, opening: { ...detail.opening!, curve, start: place(curve[0]), end: place(curve.at(-1)!) } }, bounds);
+}
+
 export function openingGap(detail: GarmentDetail, padding = 0, reach = 2, tail = 2): MultiPolygon {
  const opening=detail.opening!,route=zipRoute(opening),height=route.length;
  if(height<.001)return [];
  const profile=openingGapProfile(detail,opening.width,height);
- const stations=[-Math.max(2,reach),...Array.from({length:97},(_,i)=>height*i/96),...profile.stations,height+tail].sort((a,b)=>a-b);
+ const stations=[-reach,...Array.from({length:97},(_,i)=>height*i/96),...profile.stations,height+tail].sort((a,b)=>a-b);
  const point=(y:number,side:number):[number,number]=>{const p=route.at(y,side*(profile.halfGap(y)+padding));return[p.x,p.y]};
  const ring=[...stations.map(y=>point(y,-1)),...stations.slice().reverse().map(y=>point(y,1))];
  return [[ [...ring,ring[0]] ]];
@@ -384,8 +613,13 @@ export function createOpening(detail: GarmentDetail, bounds: DetailBounds, place
   if (detail.type !== 'zip' || detail.customAsset) return detail;
   const geometry = bounds.openingGeometry;
   const fabric = geometry?.fabric ?? [];
-  const body = geometry?.panels.find(panel => panel.role === 'body')?.polygons ?? fabric;
-  const center = ['neckline', 'full-front'].includes(placement) ? centerFrontX(bounds) : (bounds.minX + bounds.maxX) / 2;
+  // Each leg is its own panel, so trousers are measured across both.
+  const body = (bounds.trousers ? undefined : geometry?.panels.find(panel => panel.role === 'body')?.polygons) ?? fabric;
+  // Measure the body itself: the garment's box can include artwork that sits outside it.
+  const across = body.flatMap(polygon => polygon[0].map(point => point[0]));
+  const left = across.length ? Math.max(bounds.minX, across.reduce((a, b) => Math.min(a, b))) : bounds.minX;
+  const right = across.length ? Math.min(bounds.maxX, across.reduce((a, b) => Math.max(a, b))) : bounds.maxX;
+  const center = ['neckline', 'full-front'].includes(placement) ? centerFrontX(bounds) : (left + right) / 2;
   const vertical = intersections(fabric, center, 'x');
   const bottom = vertical.at(-1) ?? bounds.maxY;
   // Ignore rear-band islands and merge sampling-scale joins between neck/body/hem.
@@ -404,16 +638,21 @@ export function createOpening(detail: GarmentDetail, bounds: DetailBounds, place
   const height = bottom - top;
   let start = { x: center, y: top }, end = { x: center, y: top + height * .32 };
   if (placement === 'full-front') end.y = bottom;
+  if (bounds.trousers && placement === 'neckline') {
+    // A fly: from the waist seam down the front rise. The seam itself is a hairline between the legs.
+    start.y = intersections(fabric, center + 16, 'x')[0] ?? top;
+    end.y = start.y + (bounds.maxY - start.y) * .16;
+  }
   if (placement === 'hem') { start.y = bottom; end.y = bottom - height * .27; }
   if (placement === 'shoulder') {
-    const x = bounds.minX + (bounds.maxX - bounds.minX) * .22;
+    const x = left + (right - left) * .22;
     start = { x, y: intersections(body, x, 'x')[0] ?? bounds.minY };
     end = { x: x + (center - x) * .3, y: start.y + height * .19 };
   }
   if (placement === 'side-seam') {
-    const y = top + height * .65;
+    const y = bounds.trousers ? bounds.minY + (bounds.maxY - bounds.minY) * .2 : top + height * .65;
     start = { x: intersections(body, y, 'y').at(-1) ?? bounds.maxX, y };
-    end = { x: start.x - (bounds.maxX - bounds.minX) * .22, y: y - height * .08 };
+    end = { x: start.x - (right - left) * .22, y: y - (bounds.trousers ? 0 : height * .08) };
   }
   if (placement === 'free') {
     const radians = detailRotation(detail) * Math.PI / 180;
@@ -425,6 +664,12 @@ export function createOpening(detail: GarmentDetail, bounds: DetailBounds, place
   const frontNeckJoin = frontThroat !== undefined && isCenterFrontOpening(defaults, bounds) ? true : undefined;
   return sync({ ...detail, lockProportions: false, opening: { ...defaults, version: 1, closure: 'zip', defaults: structuredClone(defaults),
     frontNeckJoin, garmentAnchor:{x:center,y:frontNeckJoin ? frontThroat! : openingAnchorY(bounds)??top} } }, bounds);
+}
+/** Move a zip to another start, keeping the path the customer drew. */
+export function placeOpening(detail: GarmentDetail, bounds: DetailBounds, placement: OpeningPlacement): GarmentDetail {
+  const placed = createOpening(detail, bounds, placement);
+  if (!placed.opening || !detail.opening?.curve?.length) return placed;
+  return squareOpening({ ...placed, opening: { ...placed.opening, curve: refitZipCurve(detail.opening, placed.opening) } }, bounds);
 }
 /** Move attached hardware with a new fit without resetting its chosen length or width. */
 export function reanchorOpening(detail:GarmentDetail,bounds:DetailBounds):GarmentDetail{
@@ -443,7 +688,13 @@ export function reanchorOpening(detail:GarmentDetail,bounds:DetailBounds):Garmen
    }
  }
  const frontThroat = isCenterFrontOpening(opening, bounds) || followsCenter ? tshirtFrontThroat(bounds, opening.width, detail) : undefined;
- const anchor={x:frontThroat === undefined ? (bounds.minX+bounds.maxX)/2 : centerFrontX(bounds),y:frontThroat??openingAnchorY(bounds)??bounds.minY};
+ // A curved or turned zip is still sewn at the throat, not at the bottom of the neckband.
+ const shapedThroat = frontThroat === undefined ? tshirtFrontThroat(bounds, opening.width) : undefined;
+ const base = openingAnchorY(bounds) ?? bounds.minY;
+ const atThroat = shapedThroat !== undefined && previous && (Math.abs(previous.y - shapedThroat) < Math.abs(previous.y - base) ||
+   Math.abs(opening.start.x - centerFrontX(bounds)) <= 12 && Math.abs(opening.start.y - previous.y) < 12);
+ const throat = frontThroat ?? (atThroat ? shapedThroat : undefined);
+ const anchor={x:throat === undefined ? (bounds.minX+bounds.maxX)/2 : centerFrontX(bounds),y:throat??base};
  // A saved opening can already carry the join flag while its start still
  // sits above the current collar (for example after changing necklines).
  if (frontThroat !== undefined && (!opening.frontNeckJoin || (bounds.tshirtFront && bounds.polo && opening.start.y < frontThroat - .5))) {
@@ -533,7 +784,9 @@ export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds
   let poloJoinInk: MultiPolygon = [];
   for (const detail of active) {
     const opening = detail.opening!;
-    const reach = openingNecklineReach(detail, bounds);
+    const fit = zipEdgeFit(detail, bounds);
+    const reach = fit ? fit.top : openingNecklineReach(detail, bounds), tail = Math.max(2, fit?.bottom ?? 0);
+    const material = fit?.region ?? fabric;
     const shirtJoin = bounds.tshirtFront && opening.frontNeckJoin && isCenterFrontOpening(opening, bounds);
     // A separating hood zip uses the full tape opening. The shirt uses that
     // construction for its attached front zips at every length.
@@ -543,15 +796,15 @@ export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds
       Math.abs(opening.start.y - bounds.hoodZipY) < opening.width;
     const integratedPlacket = isIntegratedFrontZip(detail, bounds);
     const cutPadding = integratedPlacket || hoodFullZip ? opening.width * ZIP_TAPE : 0;
-    let cut = polygonClipping.intersection(fabric, openingGap(detail, cutPadding, reach));
-    if (reach > 0) {
+    let cut = polygonClipping.intersection(material, openingGap(detail, cutPadding, Math.max(2, reach), tail));
+    if (reach > 0 && !fit) {
       const neck = geometry!.panels.filter(panel => panel.role === 'neck').flatMap(panel => panel.polygons);
       const insertion = polygonClipping.intersection(neck, openingGap(detail, opening.width * .45, reach));
       if (insertion.length) cut = polygonClipping.union(cut, insertion);
     }
     removed = removed.length ? polygonClipping.union(removed, cut) : cut;
     // Ink extends beyond filled contours; clear the entire tape footprint, not only removed fabric.
-    let ink = openingGap(detail, opening.width * ZIP_TAPE + 1, reach);
+    const ink = fit ? fit.footprint : openingGap(detail, opening.width * ZIP_TAPE + 1, Math.max(2, reach));
     if (shirtJoin && !bounds.polo) {
       // Let the cut reach above the stops so a traced band cannot bridge the
       // mouth. Only the collar uses this extension; the body ends at the tape.
@@ -559,7 +812,7 @@ export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds
       frontBandCut = polygonClipping.union(frontBandCut, openingGap(detail, cutPadding, collarReach));
     }
     inkCut = inkCut.length ? polygonClipping.union(inkCut, ink) : ink;
-    const band = polygonClipping.intersection(fabric, openingGap(detail, integratedPlacket ? cutPadding : opening.width / 2 + 9, reach));
+    const band = polygonClipping.intersection(material, openingGap(detail, integratedPlacket ? cutPadding : opening.width / 2 + 9, Math.max(2, reach), tail));
     facing = facing.length ? polygonClipping.union(facing, band) : band;
   }
   // Retire the stock polo placket at its original throat, independently of
