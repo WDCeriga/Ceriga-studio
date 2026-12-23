@@ -1,12 +1,15 @@
-import {zipRoute,zipPolyline} from '../../lib/zipCurve';
+import {zipRoute} from '../../lib/zipCurve';
 import { useId, useMemo, useRef, type PointerEvent } from 'react';
 import polygonClipping from 'polygon-clipping';
-import { constructOpenings, openingGap, openingGapProfile, openingNecklineReach, openingPolygonPath, setOpeningEndpoint, validateOpening, type OpeningPoint } from '../../data/garmentOpenings';
+import { constructOpenings, openingGap, openingGapProfile, openingNecklineReach, openingPolygonPath, moveZipPoint, setOpeningEndpoint, validateOpening, type OpeningPoint } from '../../data/garmentOpenings';
 import { detailAsset, type DetailBounds, type GarmentDetail } from '../../data/garmentDetails';
+import { ZipPathHandles } from './ZipPathHandles';
 import { resolveStitchSettings, stitchPatternPath, type TshirtStitching } from '../../data/tshirtStitching';
 import { constructionColor } from '../../lib/tshirtSvgUtils';
 
-export function OpeningConstruction({ details, bounds, selectedId, onSelect, onChange, onDraftChange, stitching, stage = 'final' }: {
+export function OpeningConstruction({ details, bounds, selectedId, onSelect, onChange, onDraftChange, stitching, stage = 'final', shaping = true }: {
+  /** Show the draggable path points of the selected curved zip. */
+  shaping?: boolean;
   details: GarmentDetail[]; bounds: DetailBounds; selectedId?: string | null;
   stage?: 'path' | 'construction' | 'final';
   onSelect?: (id: string) => void; onChange?: (detail: GarmentDetail) => void;
@@ -15,22 +18,20 @@ export function OpeningConstruction({ details, bounds, selectedId, onSelect, onC
   const prefix = useId().replace(/:/g, '');
   const root = useRef<SVGSVGElement>(null);
   const combined = useMemo(() => stage === 'path' ? undefined : constructOpenings(details, bounds), [details, bounds.openingGeometry, stage]);
-  const gesture = useRef<{ id: number; origin: GarmentDetail; endpoint: 'start' | 'end' | 'curve'; anchorIndex?:number;handle?:'incoming'|'outgoing'; pointer: OpeningPoint; inverse: DOMMatrix; draft?: GarmentDetail } | null>(null);
+  const gesture = useRef<{ id: number; origin: GarmentDetail; endpoint: 'start' | 'end'; pointer: OpeningPoint; inverse: DOMMatrix; draft?: GarmentDetail } | null>(null);
   const move = (event: PointerEvent<SVGSVGElement>) => {
     const current = gesture.current;
     if (!current || current.id !== event.pointerId) return;
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(current.inverse);
-    if(current.endpoint==='curve'){
-      const opening=current.origin.opening!,curve=opening.curve?.map((a,i)=>{if(i!==current.anchorIndex||!current.handle)return a;const h=a[current.handle];if(!h)return a;return {...a,[current.handle]:{x:h.x+point.x-current.pointer.x,y:h.y+point.y-current.pointer.y}}});
-      current.draft={...current.origin,opening:{...opening,curve}};
-    }else{const origin = current.origin.opening![current.endpoint];
-    current.draft = setOpeningEndpoint(current.origin, bounds, current.endpoint, {
+    const origin = current.origin.opening![current.endpoint];
+    current.draft = moveZipPoint(current.origin, bounds, current.endpoint === 'start' ? 0 : 3, {
       x: origin.x + point.x - current.pointer.x, y: origin.y + point.y - current.pointer.y,
-    });}
+    }, event.altKey ? 0 : undefined);
     onDraftChange?.(current.draft);
   };
   const cancel = () => { gesture.current = null; onDraftChange?.(null); };
-  return <svg ref={root} viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" style={{ zIndex: 235 }} data-opening-construction="" data-opening-stage={stage}
+  const shaped = shaping && onChange && stage !== 'path' ? details.find(detail => detail.id === selectedId && !detail.hidden && detail.opening?.curve?.length) : undefined;
+  return <><svg ref={root} viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" style={{ zIndex: 235 }} data-opening-construction="" data-opening-stage={stage}
     onPointerMove={move} onPointerCancel={cancel} onLostPointerCapture={cancel}
     onPointerUp={event => {
       if (gesture.current?.id !== event.pointerId) return;
@@ -104,8 +105,7 @@ export function OpeningConstruction({ details, bounds, selectedId, onSelect, onC
             {stops.map(({ side, top, edge }) => <path key={side} data-neckline-zip-stop="" d={`M${point(edge, top + 2 * unit)}L${point(edge + side * 3 * unit, top + 2 * unit)}`} stroke={detail.hardware} strokeWidth={3 * unit} />)}
           </g>}
         </g>}
-        {onChange&&selectedId===detail.id&&opening.curve?.map((anchor,anchorIndex)=>(['incoming','outgoing'] as const).map(handle=>{const h=anchor[handle];if(!h)return null;return <g key={anchorIndex+handle} className="zip-path-handle"><line x1={anchor.x} y1={anchor.y} x2={h.x} y2={h.y} stroke="#737373" strokeWidth="1" vectorEffect="non-scaling-stroke"/><circle cx={h.x} cy={h.y} r="7" fill="white" stroke="#404040" strokeWidth="1" vectorEffect="non-scaling-stroke"/><circle cx={h.x} cy={h.y} r="25" fill="transparent" role="button" tabIndex={0} aria-label={'Adjust zip curve '+(anchorIndex+1)+' '+handle} className="pointer-events-auto cursor-move touch-none" onPointerDown={event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();const inverse=root.current?.getScreenCTM()?.inverse();if(!inverse)return;gesture.current={id:event.pointerId,origin:detail,endpoint:'curve',anchorIndex,handle,pointer:new DOMPoint(event.clientX,event.clientY).matrixTransform(inverse),inverse};event.currentTarget.setPointerCapture(event.pointerId)}} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();const step=event.shiftKey?10:1;onChange({...detail,opening:{...opening,curve:opening.curve!.map((a,i)=>i!==anchorIndex?a:{...a,[handle]:{x:h.x+(event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0),y:h.y+(event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0)}})}})}}/></g>}))}
-        {onChange && selectedId === detail.id && (['start', 'end'] as const).map(endpoint => {
+        {onChange && selectedId === detail.id && !opening.curve?.length && (['start', 'end'] as const).map(endpoint => {
           const point: OpeningPoint = opening[endpoint];
           return <g key={endpoint}>
             <circle cx={point.x} cy={point.y} r="8" fill="white" stroke={validation.status === 'Invalid' ? '#dc2626' : '#404040'} strokeWidth="2" />
@@ -129,5 +129,6 @@ export function OpeningConstruction({ details, bounds, selectedId, onSelect, onC
         })}
       </g>;
     })}
-  </svg>;
+  </svg>
+  {shaped && <ZipPathHandles key={shaped.id} detail={shaped} bounds={bounds} onChange={onChange!} onDraftChange={onDraftChange} />}</>;
 }

@@ -1,7 +1,7 @@
 import {TankDetailsLibrary} from './TankDetailsLibrary';
 import { ILLUSTRATOR_ACCEPT } from '../../lib/illustrator';
 import {TrouserDetailsLibrary,type TrouserDetailConstruction} from './TrouserDetailsLibrary';
-import {zipRoute} from '../../lib/zipCurve';
+import {mirrorZipCurve,zipRoute} from '../../lib/zipCurve';
 import * as DetailMenu from '@radix-ui/react-dropdown-menu';
 import {MoreHorizontal} from 'lucide-react';
 import {useResponsiveBuilder,useBuilderWidth} from './shell/responsiveBuilder';
@@ -9,10 +9,10 @@ import { EYELET_STYLES, TIP_STYLES, type HoodieTrimSettings } from '../../data/h
 import { AgletShapeEditor } from './shell/AgletShapeEditor';
 import {MaterialSelect} from './shell/MaterialSelect';
 import {useTechnicalDrawing,normalizeTechnicalSvg,useTshirtPreviewInk} from '../../lib/technicalDrawing';
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Copy, CopyPlus, Plus, Upload, Trash2, FlipHorizontal2, FlipVertical2, RotateCcw, RotateCw, ArrowDownToLine, Maximize, ZoomIn, AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, AlignStartVertical, AlignEndVertical } from 'lucide-react';
 import type { GarmentView } from '../../data/garmentView';
-import { createOpening, openingNecklineReach, garmentPanelSpanAtY } from '../../data/garmentOpenings';
+import { createOpening, openingNecklineReach, garmentPanelSpanAtY, zipEdgeFit, type ZipEdgeFit } from '../../data/garmentOpenings';
 import { OpeningControls } from './OpeningControls';
 import { GARMENT_DETAIL_ASSETS, GARMENT_DETAIL_OPTIONS, ZIP_PULL_STYLES, zipPullStyle, zipPullScale, zipPullThumbnail, zipHardwareGeometry, adjustZipPull, anchorHoodTrim, createGarmentDetail, detailAsset, detailAxisScale, detailPlacement, detailLocksProportions, detailScale, detailSvg, resizeGarmentDetail, detailRotation, alignGarmentZip, setDetailTransform, detailGesture, alignGarmentDetail,
   placeTrouserUtility, type GarmentDetail, type GarmentDetailType, type GarmentDetailVariant, type DetailBounds, type DetailGuide, type DetailAlignment } from '../../data/garmentDetails';
@@ -70,6 +70,9 @@ export function DetailPositionControls({ detail, bounds, onChange, referenceWidt
   const cmPerUnit = referenceWidthCm / bodyWidth;
   const display = (designUnits: number) => Number(Number(formatMeasurementDisplay(String(designUnits * cmPerUnit), unit)).toFixed(unit==='in'?2:1));
   const values = { x: display(placement.x * bodyWidth), y: display(placement.y * bodyHeight), width: display(placement.width), height: display(placement.height), rotation: detailRotation(detail) };
+  // A bent zip flips by mirroring its path, so the opening in the fabric follows it.
+  const flip = (axis: 'x' | 'y'): GarmentDetail => detail.opening?.curve?.length ? { ...detail, opening: { ...detail.opening, curve: mirrorZipCurve(detail.opening, axis === 'y') } }
+    : axis === 'x' ? { ...detail, flipX: !detail.flipX } : { ...detail, flipY: !detail.flipY };
   const labels = { x: 'Centre from left', y: 'Centre from top', width: 'Width', height: detail.type === 'patch' ? 'Height' : 'Length', rotation: 'Rotation' };
   return <details open className="border-y border-white/15 py-3">
     <summary className="cursor-pointer text-xs font-semibold text-white">Position &amp; size</summary>
@@ -101,8 +104,8 @@ export function DetailPositionControls({ detail, bounds, onChange, referenceWidt
       {[
         { label: 'Rotate detail left 90 degrees', icon: RotateCcw, action: () => onChange(setDetailTransform(detail, bounds, { rotation: detailRotation(detail) - 90 })) },
         { label: 'Rotate detail right 90 degrees', icon: RotateCw, action: () => onChange(setDetailTransform(detail, bounds, { rotation: detailRotation(detail) + 90 })) },
-        { label: 'Flip detail horizontally', icon: FlipHorizontal2, pressed: detail.flipX ?? false, action: () => onChange({ ...detail, flipX: !detail.flipX }) },
-        { label: 'Flip detail vertically', icon: FlipVertical2, pressed: detail.flipY ?? false, action: () => onChange({ ...detail, flipY: !detail.flipY }) },
+        { label: 'Flip detail horizontally', icon: FlipHorizontal2, pressed: detail.flipX ?? false, action: () => onChange(flip('x')) },
+        { label: 'Flip detail vertically', icon: FlipVertical2, pressed: detail.flipY ?? false, action: () => onChange(flip('y')) },
       ].map(({ label, icon: Icon, action, pressed }) => <button key={label} type="button" title={label} aria-label={label} aria-pressed={pressed} onClick={action}
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded border border-white/15 text-white ${pressed ? 'bg-white/20' : 'bg-white/5'}`}><Icon size={16} /><span>{label.includes('left')?'Rotate left':label.includes('right')?'Rotate right':label.includes('horizontally')?'Flip X':'Flip Y'}</span></button>)}
     </div>
@@ -137,7 +140,8 @@ function ZipPullMeasurements({ detail, bounds, onChange, referenceWidthCm, unit 
   </details>;
 }
 
-function DetailArtwork({ detail, ratio, joinedNeckline, garmentWidth, integratedPlacket }: {
+function DetailArtwork({ detail, ratio, joinedNeckline, garmentWidth, integratedPlacket, fit }: {
+  fit?: ZipEdgeFit;
   detail: GarmentDetail; ratio: number; joinedNeckline: boolean; garmentWidth: number; integratedPlacket: boolean;
 }) {
   const technical=useTechnicalDrawing();
@@ -147,10 +151,11 @@ function DetailArtwork({ detail, ratio, joinedNeckline, garmentWidth, integrated
   const sourceWidth=Number(new DOMParser().parseFromString(detailAsset(detail).svg,'image/svg+xml').documentElement.getAttribute('viewBox')?.split(/\s+/)[2])||48;
   const normalize=(raw:string)=>technical && !(previewInk && detail.type === 'zip')
     ? normalizeTechnicalSvg(raw,garmentWidth/sourceWidth,'outline',false,previewInk) : raw;
-  const body = useMemo(() => detailSvg(detail, ratio, 'body', joinedNeckline, integratedPlacket, true), [ratio, joinedNeckline, integratedPlacket, detail.type, detail.variant, detail.scaleX, detail.scaleY,
+  const clipId = useId();
+  const body = useMemo(() => detailSvg(detail, ratio, 'body', joinedNeckline, integratedPlacket, true, fit && { ...fit, clipId }), [fit, ratio, joinedNeckline, integratedPlacket, detail.type, detail.variant, detail.scaleX, detail.scaleY,
     detail.fill, detail.outline, detail.stitch, detail.hardware, detail.zipSliderColor, detail.zipSliderScale, detail.zipTeethColor, detail.zipSliderPosition, detail.zipBottomOpening, detail.zipPullStyle, detail.zipPullScale, detail.zipHardwareScale, detail.flipX, detail.flipY, detail.catalogueAsset, detail.customAsset, detail.patch, detail.hoodieTrim, detail.integratedCordLock, detail.splitPocketGap, detail.opening, detail.id, fontRevision]);
   return <><span data-placket-preview={detail.variant === 'zip-07' ? detail.placketPreviewOpen ? 'open' : 'closed' : undefined} className="pointer-events-none absolute inset-0 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: normalize(body) }} />
-    {detail.type === 'zip' && !detail.customAsset && <span className="pointer-events-none absolute inset-0 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: normalize(detailSvg(detail, ratio, 'pull')) }} />}</>;
+    {detail.type === 'zip' && !detail.customAsset && <span className="pointer-events-none absolute inset-0 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: normalize(detailSvg(detail, ratio, 'pull', false, false, false, fit)) }} />}</>;
 }
 
 function PatchControls({ detail, onChange }: { detail: GarmentDetail; onChange: (patch: Partial<GarmentDetail>) => void }) {
@@ -515,7 +520,7 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
       {(hoodie||trousers) && (selectedHoodTrim || selected.variant?.startsWith('hoodie-') || ['aglet', 'eyelet', 'toggle', 'hoodDetail'].includes(selected.type)) && <HoodieTrimControls detail={selected} onChange={update} bounds={bounds} />}
       {trousers&&selected.type==='drawstring'&&<label className="studio-field">Drawstring position<MaterialSelect aria-label="Drawstring position" value={selected.drawstringPosition??'external'} onChange={event=>update({drawstringPosition:event.target.value as 'internal'|'external'})}><option value="external">External</option><option value="internal">Internal</option></MaterialSelect></label>}
 
-      {selected.type==='zip'&&!selected.customAsset&&<details className="detail-construction-fold"><summary>Opening construction</summary><OpeningControls key={selected.id} detail={selected} bounds={bounds} onChange={update} editor={editor}/></details>}
+      {selected.type==='zip'&&!selected.customAsset&&<details open className="detail-construction-fold"><summary>Placement &amp; path</summary><OpeningControls key={selected.id} detail={selected} bounds={bounds} onChange={update} editor={editor}/></details>}
       {selected.type === 'zip' && !selected.customAsset && <div className="patch-editor space-y-3">
 
         {editor?.part !== 'pull' && !trousers && <>
@@ -687,8 +692,15 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
       const sourceHeight = sourceWidth * placement.height / placement.width;
       const curveRoute=current.opening?.curve?.length?zipRoute(current.opening):undefined;
       const hardwareHeight=curveRoute?curveRoute.length/current.opening!.width*sourceWidth:sourceHeight;
-      const hardware = zipHardwareGeometry(current, sourceWidth, hardwareHeight);
+      const fit = detail.type === 'zip' ? zipEdgeFit(current, bounds) : undefined;
+      const hardware = zipHardwareGeometry(current, sourceWidth, hardwareHeight, fit ? fit.enter * sourceWidth / current.opening!.width : 0);
       const curvedPull=curveRoute?(()=>{const o=current.opening!,scale=placement.width/sourceWidth,dy=o.end.y-o.start.y,dx=o.end.x-o.start.x,len=Math.hypot(dx,dy)||1,at=hardware.pullY*scale,p=curveRoute.at(at),q=curveRoute.at(at+1),rx=p.x-o.start.x,ry=p.y-o.start.y;return{x:sourceWidth/2+(rx*dy/len-ry*dx/len)/scale,y:(rx*dx/len+ry*dy/len)/scale,angle:(Math.atan2(q.y-p.y,q.x-p.x)-Math.atan2(dy,dx))*180/Math.PI}})():undefined;
+      const flipX = current.flipX && !curveRoute, flipY = current.flipY && !curveRoute;
+      const localRoute = curveRoute && (() => {
+        const { start, end, width } = current.opening!, unit = sourceWidth / width, dx = end.x - start.x, dy = end.y - start.y, chord = Math.hypot(dx, dy) || 1;
+        return curveRoute.points.map((point, i) => { const rx = point.x - start.x, ry = point.y - start.y;
+          return `${i ? 'L' : 'M'}${sourceWidth / 2 + (rx * dy - ry * dx) / chord * unit},${(rx * dx + ry * dy) / chord * unit}`; }).join('');
+      })();
       const pullScale = hardware.hardwareScale * zipPullScale(current);
       const sideways = detailRotation(current) % 180 !== 0;
       return <div key={detail.id} data-detail-id={detail.id} data-pattern-trim-kind={detail.type} data-pattern-trim-id={detail.id} data-pattern-trim-name={detail.name} data-detail-variant={detail.variant} data-detail-scale={detailScale(current.scale)}
@@ -711,8 +723,8 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
         onPointerCancel={cancel}
         onLostPointerCapture={event => { if (gesture.current?.pointerId === event.pointerId) cancel(); }}>
         <button type="button" aria-label={`${detail.name} on garment`} aria-pressed={editable ? selected : undefined} tabIndex={editable ? 0 : -1}
-        className={`garment-detail-hit absolute inset-0 h-full w-full touch-none bg-transparent p-0 ${editable ? 'pointer-events-auto cursor-move' : 'pointer-events-none'}`}
-        style={{ outline: selected && !pullSelected && wordSelection !== detail.id ? '1px solid #9a9a9a' : undefined, outlineOffset: 12 }}
+        className={`garment-detail-hit absolute inset-0 h-full w-full touch-none bg-transparent p-0 ${editable && !(curveRoute && editor) ? 'pointer-events-auto cursor-move' : 'pointer-events-none'}`}
+        style={{ outline: selected && !curveRoute && !pullSelected && wordSelection !== detail.id ? '1px solid #9a9a9a' : undefined, outlineOffset: 12 }}
         onPointerDown={event => start(event, detail)}
         onClick={event => { event.stopPropagation(); if (editable) { setWordSelection(null); onSelect?.(detail.id); editor?.onPartChange('zip'); } }}
         onKeyDown={event => {
@@ -727,14 +739,16 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
         }}>
         {editable && detail.type === 'zip' && <span aria-hidden="true" className="absolute inset-y-0 left-1/2 -translate-x-1/2" style={{ width: 'max(100%, 24px)' }} />}
         <DetailArtwork garmentWidth={placement.width} detail={patternedTrims.has(detail.id)?{...current,fill:'#FFFFFF'}:current} ratio={placement.width / placement.height}
-          integratedPlacket={false} joinedNeckline={openingNecklineReach(current, bounds) > 0} />
+          fit={fit} integratedPlacket={false} joinedNeckline={openingNecklineReach(current, bounds) > 0} />
         </button>
         {editable && detail.type === 'patch' && !detail.customAsset && <PatchWordingOverlay detail={current} ratio={placement.width / placement.height} selected={selected && wordSelection === detail.id}
           onSelect={() => {onSelect?.(detail.id);setWordSelection(detail.id)}}
           onPreview={next => {setDraft(next);draftRef.current=next;editor?.onDraftChange?.(next)}}
           onCommit={next => onChange?.(details.map(item => item.id === next.id ? next : item))} />}
         {editable && detail.type === 'zip' && !detail.customAsset && editor && <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${sourceWidth} ${sourceHeight}`}>
-          <g transform={`translate(${current.flipX ? sourceWidth : 0} ${current.flipY ? sourceHeight : 0}) scale(${current.flipX ? -1 : 1} ${current.flipY ? -1 : 1})`}>
+          {localRoute && <path d={localRoute} fill="none" stroke="transparent" strokeWidth={sourceWidth} className="touch-none cursor-move" style={{ pointerEvents: 'stroke' }}
+            onPointerDown={event => start(event, detail)} onClick={event => { event.stopPropagation(); onSelect?.(detail.id); editor.onPartChange('zip'); }} />}
+          <g transform={`translate(${flipX ? sourceWidth : 0} ${flipY ? sourceHeight : 0}) scale(${flipX ? -1 : 1} ${flipY ? -1 : 1})`}>
             <g transform={`translate(${curvedPull?.x??hardware.center} ${curvedPull?.y??hardware.pullY}) rotate(${curvedPull?.angle??0}) rotate(${current.zipPullSide === 'left' ? 18 : current.zipPullSide === 'right' ? -18 : 0}) scale(${pullScale})`}>
               <rect role="button" tabIndex={0} aria-label={`Select ${detail.name} pull`} aria-pressed={pullSelected} x="-14" y="0" width="28" height={zipPullStyle(current).id === 'short' ? 22 : 50}
                 fill="transparent" stroke={pullSelected ? '#171717' : 'none'} strokeWidth=".6" className="pointer-events-auto touch-none cursor-move"
@@ -751,12 +765,12 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
             </g>
           </g>
         </svg>}
-        {selected && !pullSelected && wordSelection !== detail.id && <button type="button" aria-label={`Rotate ${detail.name}`} title={`Rotate ${detail.name}`} className="cx-live-rotate pointer-events-auto absolute touch-none"
+        {selected && !curveRoute && !pullSelected && wordSelection !== detail.id && <button type="button" aria-label={`Rotate ${detail.name}`} title={`Rotate ${detail.name}`} className="cx-live-rotate pointer-events-auto absolute touch-none"
                   style={{ left: '50%', top: -40, transform: 'translateX(-50%)' }} onPointerDown={event => start(event, detail, undefined, undefined, true)}
           onKeyDown={event => { if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return; event.preventDefault(); event.stopPropagation();
             const next = setDetailTransform(detail, bounds, { rotation: detailRotation(detail) + (['ArrowLeft', 'ArrowDown'].includes(event.key) ? -1 : 1) * (event.shiftKey ? 15 : 1) });
             onChange?.(details.map(item => item.id === detail.id ? next : item)); }}><span className="cx-live-rotate-dot" aria-hidden="true" /></button>}
-        {selected && !pullSelected && wordSelection !== detail.id && [
+        {selected && !curveRoute && !pullSelected && wordSelection !== detail.id && [
           { name: 'top left', x: -1, y: -1 }, { name: 'top right', x: 1, y: -1 },
           { name: 'bottom left', x: -1, y: 1 }, { name: 'bottom right', x: 1, y: 1 },
           { name: 'top center', x: 0, y: -1 }, { name: 'bottom center', x: 0, y: 1 },

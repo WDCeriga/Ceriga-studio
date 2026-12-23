@@ -1,6 +1,6 @@
 import {TROUSER_UTILITIES,TROUSER_POCKETS,TROUSER_TABS} from './trouserTrimAssets';
 import {TANK_TRIMS} from './tankTrims';
-import {zipRoute} from '../lib/zipCurve';
+import {refitZipCurve,zipRoute} from '../lib/zipCurve';
 import {warpZipSvg} from '../lib/warpZipSvg';
 import pocketSvg from '../../assets/garment-details/patch-pocket.svg?raw';
 import zipSvg from '../../assets/garment-details/short-front-zip.svg?raw';
@@ -481,10 +481,11 @@ export function alignGarmentZip(detail: GarmentDetail, bounds: DetailBounds, mod
     const aligned = createOpening(detail, bounds, 'full-front');
     const opening = aligned.opening!;
     const ratio = mode === 'chest' ? .2 : mode === 'quarter' ? .42 : mode === 'half' ? .6 : 1;
-    return setOpeningEndpoint({ ...aligned, opening: { ...opening, width: detail.opening.width, facingColor: detail.opening.facingColor, defaults: detail.opening.defaults, attachment: mode === 'full' ? 'full-front' : 'neckline' } }, bounds, 'end', {
+    const placed = setOpeningEndpoint({ ...aligned, opening: { ...opening, width: detail.opening.width, facingColor: detail.opening.facingColor, defaults: detail.opening.defaults, attachment: mode === 'full' ? 'full-front' : 'neckline' } }, bounds, 'end', {
       x: opening.start.x + (opening.end.x - opening.start.x) * ratio,
       y: opening.start.y + (opening.end.y - opening.start.y) * ratio,
     });
+    return detail.opening.curve?.length ? { ...placed, opening: { ...placed.opening!, curve: refitZipCurve(detail.opening, placed.opening!) } } : placed;
   }
   if (mode === 'hem') {
     const radians = detailRotation(detail) * Math.PI / 180;
@@ -514,17 +515,20 @@ export function alignGarmentZip(detail: GarmentDetail, bounds: DetailBounds, mod
 
 const detailTemplates = new Map<string, Element>();
 
-export function zipHardwareGeometry(detail: GarmentDetail, width: number, height: number) {
+/** A zip joined to the edge it starts from, in drawing units. See zipEdgeFit. */
+export interface ZipArtworkFit { top: number; bottom: number; enter: number; footprint: number[][][][]; clipId?: string }
+
+export function zipHardwareGeometry(detail: GarmentDetail, width: number, height: number, enter = 0) {
   const hardwareScale = Math.min(Number.isFinite(detail.zipHardwareScale) ? Math.max(.01, detail.zipHardwareScale!) : detail.opening ? width / 40 : 1, height / 240);
   const progress = openingOpenAmount(detail);
   const travel = detail.opening ? height : height - 90 * hardwareScale;
   const sliderY = detail.opening
-    ? progress === 0 ? 0 : Math.max(0, openingGapProfile(detail, width, height).tip - 22 * hardwareScale)
+    ? progress === 0 ? enter : Math.max(enter, openingGapProfile(detail, width, height).tip - 22 * hardwareScale)
     : 10 * hardwareScale + progress * travel;
   return { center: width / 2, hardwareScale, sliderY, travel, pullY: sliderY + 14 * hardwareScale };
 }
 
-function renderZipParts(svg: Element, detail: GarmentDetail, width: number, height: number, integratedPlacket = false, showShirtZipStyle = false) {
+function renderZipParts(svg: Element, detail: GarmentDetail, width: number, height: number, integratedPlacket = false, showShirtZipStyle = false, run = { top: 0, bottom: 0, enter: 0 }) {
   svg.replaceChildren();
   const append = (tag: string, attributes: Record<string, string | number>, parent = svg) => {
     const element = svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -536,24 +540,26 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
   const outline = 'var(--detail-outline, black)';
   const hardware = 'var(--detail-hardware, none)';
   const stitch = 'var(--detail-stitch, black)';
-  const { center, hardwareScale, sliderY, pullY } = zipHardwareGeometry(detail, width, height);
+  const { center, hardwareScale, sliderY, pullY } = zipHardwareGeometry(detail, width, height, run.enter);
   if (detail.opening) {
-    const { amount, tip, bottomTip, halfGap, stations } = openingGapProfile(detail, width, height);
+    const { amount, tip, bottomTip, halfGap, stations: inner } = openingGapProfile(detail, width, height);
+    const last = height + run.bottom;
+    const stations = [...(run.top ? [-run.top] : []), ...inner, ...(run.bottom ? [last] : [])];
     const style = showShirtZipStyle ? detail.variant : undefined;
     const stitchInset = style === 'zip-02' ? .26 : style === 'zip-03' ? .35 : ZIP_TAPE - 3 / width;
     const toothWidth = style === 'zip-02' ? 3 : style === 'zip-03' ? 6 : style === 'zip-04' ? 7 : style === 'zip-01' ? 5 : 3;
     // The Ring card ends in a point. Keep that shape on the fitted tape.
-    const tapeBottom = (offset: number) => style === 'zip-03' ? height - Math.abs(offset) * .45 : height;
+    const tapeBottom = (offset: number) => style === 'zip-03' && !run.bottom ? height - Math.abs(offset) * .45 : last;
     const track = append('g', { 'data-zip-track': '', 'data-opening-amount': amount, 'stroke-linejoin': 'round' });
-    const joinedY = amount > 0 ? tip : 0;
+    const joinedY = amount > 0 ? tip : -run.top;
     append('rect', { 'data-zip-joined': '', x: center - width * .025, y: joinedY,
-      width: width * .05, height: Math.max(0, bottomTip - joinedY), fill: hardware }, track);
+      width: width * .05, height: Math.max(0, bottomTip + (bottomTip === height ? run.bottom : 0) - joinedY), fill: hardware }, track);
     const teeth = append('g', { 'data-zip-teeth': '', stroke: 'var(--detail-teeth, black)', 'stroke-width': 1.4 });
     for (const side of [-1, 1]) {
       const edge = (y: number) => center + side * halfGap(y);
       const outside = (y: number) => edge(y) + side * width * ZIP_TAPE;
-      const innerPath = stations.map(y => `${edge(y)} ${y === height ? tapeBottom(halfGap(y)) : y}`).join('L');
-      const outerPath = [...stations].reverse().map(y => `${outside(y)} ${y === height ? tapeBottom(outside(y) - center) : y}`).join('L');
+      const innerPath = stations.map(y => `${edge(y)} ${y === last ? tapeBottom(halfGap(y)) : y}`).join('L');
+      const outerPath = [...stations].reverse().map(y => `${outside(y)} ${y === last ? tapeBottom(outside(y) - center) : y}`).join('L');
       append('path', { 'data-opening-tape': side, d: `M${innerPath}L${outerPath}Z`, fill,
         stroke: integratedPlacket ? 'none' : outline, 'stroke-width': 1 }, track);
       if (integratedPlacket) {
@@ -568,12 +574,12 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
           fill: 'none', stroke: outline, 'stroke-width': 1.5 }, track);
       }
       const segments: string[] = [];
-      for (let y = 8; y < height - 5; y += 8) {
+      for (let y = 8 - Math.floor(run.top / 8) * 8; y < (run.bottom ? last : height - 5); y += 8) {
         const x = edge(y);
         segments.push(`M${x} ${y}h${side * toothWidth}`);
       }
       append('path', { d: segments.join(''), fill: 'none' }, teeth);
-      append('rect', { 'data-zip-stops': '', 'data-zip-top-stop': '', x: edge(0) + (side < 0 ? -3 : 0), y: 0, width: 3, height: 3, fill: hardware, stroke: outline, 'stroke-width': .7 });
+      if (!run.top) append('rect', { 'data-zip-stops': '', 'data-zip-top-stop': '', x: edge(0) + (side < 0 ? -3 : 0), y: 0, width: 3, height: 3, fill: hardware, stroke: outline, 'stroke-width': .7 });
     }
     if (integratedPlacket && detail.opening.attachment === 'neckline') {
       const stopY = Math.max(0, height - 6);
@@ -650,7 +656,33 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
   }
 }
 
-export function detailSvg(detail: GarmentDetail, displayRatio?: number, part?: 'body' | 'pull', joinedNeckline = false, integratedPlacket = false, showShirtZipStyle = false) {
+/** Trim the tape, teeth and slider to the fabric and draw the seam where they meet it. */
+function sewZipToEdge(svg: Element, detail: GarmentDetail, fit: ZipArtworkFit, width: number, height: number) {
+  const { start, end, width: drawn, curve } = detail.opening!;
+  const chord = Math.hypot(end.x - start.x, end.y - start.y) || 1, scale = drawn / width;
+  const dx = (end.x - start.x) / chord, dy = (end.y - start.y) / chord;
+  const d = fit.footprint.map(polygon => polygon.map(ring => `M${ring.map(([x, y]) => {
+    const rx = x - start.x, ry = y - start.y;
+    const across = width / 2 + (rx * dy - ry * dx) / scale, along = (rx * dx + ry * dy) / scale;
+    return `${+(detail.flipX && !curve?.length ? width - across : across).toFixed(2)},${+(detail.flipY && !curve?.length ? height - along : along).toFixed(2)}`;
+  }).join('L')}Z`).join('')).join('');
+  const create = (tag: string, attributes: Record<string, string>) => {
+    const element = svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value));
+    return element;
+  };
+  const id = `zip-edge-${(fit.clipId ?? detail.id).replace(/[^\w-]/g, '')}`;
+  const defs = create('defs', {}), clip = create('clipPath', { id }), sewn = create('g', { 'clip-path': `url(#${id})`, 'data-zip-sewn': '' });
+  clip.appendChild(create('path', { d, 'clip-rule': 'evenodd' }));
+  defs.appendChild(clip);
+  Array.from(svg.children).filter(child => !child.hasAttribute('data-zip-pull')).forEach(child => sewn.appendChild(child));
+  svg.insertBefore(sewn, svg.firstChild);
+  svg.insertBefore(defs, sewn);
+  const outline = create('path', { d, fill: 'none', stroke: 'var(--detail-outline, black)', 'stroke-width': '1', 'data-zip-edge': '' });
+  svg.insertBefore(outline, sewn.nextSibling);
+}
+
+export function detailSvg(detail: GarmentDetail, displayRatio?: number, part?: 'body' | 'pull', joinedNeckline = false, integratedPlacket = false, showShirtZipStyle = false, fit?: ZipArtworkFit) {
   if (detail.type === 'patch' && !detail.customAsset) return patchSvg(detail, displayRatio ?? detailAsset(detail).ratio * detailAxisScale(detail, 'x') / detailAxisScale(detail, 'y'));
   const asset = detailAsset(detail);
   const raw = detail.catalogueAsset || detail.customAsset ? tintPotraceSvg(asset.svg, /^#[\da-f]{6}$/i.test(detail.fill) ? detail.fill : '#141414') : asset.svg;
@@ -691,13 +723,17 @@ export function detailSvg(detail: GarmentDetail, displayRatio?: number, part?: '
     svg.setAttribute('viewBox', `0 0 ${sourceWidth} ${height}`);
     svg.setAttribute('overflow', 'visible');
     const curveHeight=detail.opening?.curve?.length?zipRoute(detail.opening).length/detail.opening.width*sourceWidth:height;
-    renderZipParts(svg, detail, sourceWidth, curveHeight, integratedPlacket, showShirtZipStyle);
+    const unit = detail.opening ? sourceWidth / detail.opening.width : 1;
+    renderZipParts(svg, detail, sourceWidth, curveHeight, integratedPlacket, showShirtZipStyle,
+      fit && { top: fit.top * unit, bottom: fit.bottom * unit, enter: fit.enter * unit });
     if(detail.opening?.curve?.length)warpZipSvg(svg,detail.opening,sourceWidth,curveHeight,height);
     if (joinedNeckline && detail.opening) svg.querySelectorAll('[data-zip-top-stop]').forEach(stop => stop.remove());
     if (part === 'body') svg.querySelector('[data-zip-pull]')?.remove();
     if (part === 'pull') Array.from(svg.children).filter(child => !child.hasAttribute('data-zip-pull') || (detail.variant === 'zip-07' && detail.opening && !detail.placketPreviewOpen)).forEach(child => child.remove());
+    if (fit && detail.opening && part !== 'pull') sewZipToEdge(svg, detail, fit, sourceWidth, height);
   }
-  if (detail.flipX || detail.flipY) {
+  // A bent zip is flipped by mirroring its path, so the fabric cut turns with it.
+  if ((detail.flipX || detail.flipY) && !detail.opening?.curve?.length) {
     const [, , width, height] = svg.getAttribute('viewBox')!.split(/\s+/).map(Number);
     const mirrored = svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
     mirrored.setAttribute('data-detail-mirror', '');

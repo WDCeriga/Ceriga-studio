@@ -53,7 +53,7 @@ import { GARMENT_PREVIEW_CANVAS_CLASS, GARMENT_PREVIEW_CONTAINER_CLASS } from '.
 import { measuredLayerBounds, garmentPreviewBounds, garmentPreviewLayerBounds } from './garmentPreviewBounds';
 import { anchorHoodTrim, detailPlacement, detailRotation, zipHardwareGeometry, detailAsset, type GarmentDetail, type DetailBounds } from '../../data/garmentDetails';
 import { GarmentDetailsOverlay, type DetailEditorState } from './GarmentDetails';
-import { reanchorOpening, compileOpeningGeometry, constructOpenings, openingLayerClip, openingPolygonPath, panellingFullZipCut, zipTapeMouth, type OpeningSource } from '../../data/garmentOpenings';
+import { reanchorOpening, compileOpeningGeometry, constructOpenings, openingLayerClip, openingPolygonPath, panellingFullZipCut, zipTapeMouth, hoodZipMouth as hoodMouthOf, type OpeningSource } from '../../data/garmentOpenings';
 import { joinHoodFaceToZip } from '../../data/regularHoodie';
 import { OpeningConstruction } from './OpeningConstruction';
 import { GarmentLabelOverlay } from './GarmentLabelOverlay';
@@ -1671,7 +1671,7 @@ function TshirtSvgPreviewView({
     for (const layout of layerLayouts) {
       const { sourceLayer, bbox } = layout;
       if (!bbox || sourceLayer.kind !== 'solid') continue;
-      const role = layout.id === 'base' || layout.id === 'sleeves' || garmentType==='trousers'&&sourceLayer.fabricRegion?.role==='body' ? 'body' : layout.id === 'neck' || layout.id === 'hood' && detailView === 'front' ? 'neck' : layout.id === 'bodyHem' ? 'hem' : undefined;
+      const role = layout.id === 'base' || layout.id === 'sleeves' || garmentType==='trousers'&&sourceLayer.fabricRegion?.role==='body' ? 'body' : layout.id === 'neck' || layout.id === 'hood' && detailView === 'front' ? 'neck' : layout.id === 'bodyHem' ? 'hem' : detailView === 'front' && ['hoodLining', 'hoodInterior', 'innerBackNeck'].includes(layout.id) ? 'aperture' : undefined;
       if (!role) continue;
       const transform = resolveLayerDisplayTransform(layout.id, layout.transform, bbox);
       const scale = resolveLayerScale(transform);
@@ -1774,7 +1774,7 @@ function TshirtSvgPreviewView({
     Math.abs(opening.start.x - (detailBounds!.minX + detailBounds!.maxX) / 2) <= 12 &&
     Math.abs(opening.start.x - opening.end.x) <= 12 && !opening.curve?.length &&
     Math.abs(opening.start.y - (detailBounds!.necklineY ?? opening.start.y)) < opening.width) : undefined;
-  const hoodZipMouth = centerFrontZip && detailBounds?.hoodZipY !== undefined ? zipTapeMouth(centerFrontZip) : undefined;
+  const hoodZipMouth = hoodieFront ? openings?.active.map(detail => hoodMouthOf(detail, detailBounds!)).find(Boolean) : undefined;
   const poloZip = detailBounds?.polo && openings?.active.find(({ opening }) => opening &&
     ['neckline', 'full-front'].includes(opening.attachment) && !opening.curve?.length &&
     Math.abs(opening.start.x - (detailBounds.frontNeckCenterX ?? (detailBounds.minX + detailBounds.maxX) / 2)) <= 16 &&
@@ -1838,7 +1838,7 @@ function TshirtSvgPreviewView({
     (detail.type !== 'drawstring' || !hoodieFront || detailBounds?.hoodOpeningY !== undefined)).map(detail => {
       if (hoodCord && detail.id === hoodCord.id && cordLock) return { ...detail, integratedCordLock: {
         style: cordLock.variant?.replace('toggle-', '') ?? 'round', fill: cordLock.fill,
-        outline: cordLock.outline, hardware: cordLock.hardware, paired: Boolean(centerFrontZip),
+        outline: cordLock.outline, hardware: cordLock.hardware, paired: Boolean(hoodZipMouth),
       } };
       if (!fullFrontZip || !detailBounds || !['hoodie-kangaroo', 'hoodie-hidden-zip', 'hoodie-split'].includes(detail.variant ?? '')) return detail;
       const split: GarmentDetail = { ...detail, variant: 'hoodie-split', x: .5, rotation: 0 };
@@ -1854,6 +1854,12 @@ function TshirtSvgPreviewView({
   const openingInteriorColor = backNeckLayer
     ? resolveLayerFill(backNeckLayer, fabricColor, bodyColor)
     : bodyColor;
+
+  // An open zip shows the inside of the garment: its lining or inside neck, whatever colour that has.
+  const insideLayer = backNeckLayer ?? layers.find(layer => layer.id === 'hoodLining' || layer.id === 'hoodInterior');
+  const insideColor = insideLayer ? partColors?.[insideLayer.id] ?? resolveLayerFill(insideLayer, fabricColor, bodyColor)
+    : (garmentType === 'hoodie' ? partColors?.hoodLining ?? partColors?.hoodInterior : partColors?.innerBackNeck) ?? bodyColor;
+  const openingInsideColor = insideColor.toLowerCase() === bodyColor.toLowerCase() ? hoodiePartColour(bodyColor, 'hood-inside') : insideColor;
 
   const trouserPockets = useMemo(() => {
     if (garmentType !== 'trousers' || !onBuiltinDetailsChange || !detailBounds) return [];
@@ -2067,7 +2073,7 @@ function TshirtSvgPreviewView({
         } : undefined}
       >
         {!!openings?.removed.length && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-          <path data-opening-interior="" d={openingPolygonPath(openings.removed)} fill={openingInteriorColor} fillRule="evenodd" />
+          <path data-opening-interior="" d={openingPolygonPath(openings.removed)} fill={openingInsideColor} fillRule="evenodd" />
         </svg>}
         {layerLayouts.map(layout => {
           const { id, side, transform, alignOffset, bbox } = layout;
@@ -2329,7 +2335,7 @@ function TshirtSvgPreviewView({
             }), ...details.filter(candidate => !garmentDetails.some(detail => detail.id === candidate.id)).map(detail => ({...detail,view:detailView}))]) : undefined} /> : null;
         })()}
         {detailBounds && openingStage !== 'before' && liveDetails.some(detail => detail.opening) && <OpeningConstruction stage={openingStage} details={liveDetails} bounds={detailBounds} selectedId={selectedDetailId}
-          onSelect={onDetailSelect} stitching={tshirtStitching}
+          onSelect={onDetailSelect} stitching={tshirtStitching} shaping={detailEditor?.part !== 'pull'}
           onDraftChange={draft => { setOpeningDraft(draft); detailEditor?.onDraftChange?.(draft); }}
           onChange={onDetailsChange ? next => onDetailsChange(garmentDetails.map(detail => detail.id === next.id ? next : detail)) : undefined} />}
         {(garmentType === 'tshirt' || garmentType === 'hoodie' || garmentType === 'trousers' || customAssetState?.importedGarment) && garmentLabels.length > 0 && <GarmentLabelOverlay
