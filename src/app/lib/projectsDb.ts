@@ -295,8 +295,14 @@ export async function duplicateProjects(ids: string[], nameOf: (name: string) =>
   const cloud = ids.filter(id => !id.startsWith('local-'));
   const copies: ProjectListItem[] = [];
   for (const id of ids.filter(id => id.startsWith('local-'))) {
-    const row = await duplicateProject(id).catch(() => null);
-    if (row) copies.push(row);
+    const source = await getLocalProject<Record<string, unknown>>(id);
+    if (!source) continue;
+    const garment = source.state.garmentType;
+    copies.push(await upsertProject({
+      productId: source.product_id, name: nameOf(source.name || 'Untitled project'), flowType: (source.flow_type ?? 'techpack') as UpsertProjectInput['flowType'],
+      garmentType: source.flow_type === 'packaging' ? 'packaging' : source.product_id === 'labels' ? 'labels' : typeof garment === 'string' ? garment : 'tshirt',
+      progress: 0, currentStep: source.current_step, state: source.state,
+    }));
   }
   if (!cloud.length) return copies;
   requireConfigured();
@@ -313,6 +319,7 @@ export async function duplicateProjects(ids: string[], nameOf: (name: string) =>
     if (insertError) throw insertError;
     copies.push(...await listItems((data ?? []) as ListRow[]));
   }
+  if (!copies.length) throw new Error('Those projects are no longer in your account.');
   return copies;
 }
 
@@ -375,22 +382,6 @@ export async function deleteProject(id: string): Promise<void> {
   if (error) throw error;
   void removeCovers([id]).catch(() => {});
   changed();
-}
-
-/** Clone a project as a new row (new id, “Copy of …” name). */
-export async function duplicateProject(id: string): Promise<ProjectRow> {
-  const source = await getProject(id);
-  if (!source) throw new Error('Project not found');
-  const baseName = source.name.replace(/^Copy of\s+/i, '').trim() || 'Project';
-  return upsertProject({
-    productId: source.product_id,
-    name: `Copy of ${baseName}`,
-    garmentType: source.garment_type,
-    flowType: source.flow_type,
-    progress: source.progress,
-    currentStep: source.current_step,
-    state: structuredClone(source.state ?? {}),
-  });
 }
 
 export function formatRelativeTime(iso: string): string {

@@ -17,7 +17,7 @@ export function DropsStrip({ projects }: { projects: ProjectListItem[] }) {
     <section className="dr-strip" aria-labelledby="dr-strip-h">
       <div className="dr-strip-head">
         <h2 id="dr-strip-h">Collections</h2>
-        <span>Group pieces you release together and export a line sheet.</span>
+        <span>Pieces you release together, with prices and a line sheet.</span>
       </div>
       <div className="dr-strip-row">
         {drops.map((drop) => <DropCard key={drop.id} drop={drop} projects={projects} />)}
@@ -36,7 +36,7 @@ function DropCard({ drop, projects }: { drop: Drop; projects: ProjectListItem[] 
   const pieces = drop.pieces.map((p) => projects.find((x) => x.id === p.projectId)).filter((p): p is ProjectListItem => !!p);
   const meta = [drop.season, `${drop.pieces.length} ${drop.pieces.length === 1 ? 'piece' : 'pieces'}`, drop.launch && `Launch ${drop.launch}`].filter(Boolean).join(' · ');
   return (
-    <Link to={`/projects/drops/${drop.id}`} className="dr-card" aria-label={`Open drop ${drop.name}`}>
+    <Link to={`/projects/drops/${drop.id}`} className="dr-card" aria-label={`Open collection ${drop.name}`}>
       <span className="dr-stack" data-n={Math.min(pieces.length, 3)}>
         {pieces.length === 0 && <span className="dr-stack-empty">No pieces yet</span>}
         {pieces.slice(0, 3).map((p, i) => (
@@ -65,24 +65,25 @@ export function NewDropDrawer({ open, onOpenChange, projects, preselect = [] }: 
   };
   return (
     <Drawer open={open} onOpenChange={(o) => { onOpenChange(o); if (o) setPicked(preselect); }} title="New collection" sub="Pieces you release together. You can add more later."
-      footer={<button type="button" className="bx-btn bx-btn-dark" disabled={!name.trim()} onClick={done}>Create drop{picked.length ? ` with ${picked.length}` : ''}</button>}>
+      footer={<button type="button" className="bx-btn bx-btn-dark" disabled={!name.trim()} onClick={done}>Create collection{picked.length ? ` with ${picked.length}` : ''}</button>}>
       <label className="dr-field"><span>Name</span><input className="bx-input" autoFocus placeholder="SS27" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) done(); }} /></label>
       <PiecePicker projects={garments} picked={picked} onToggle={toggle} />
     </Drawer>
   );
 }
 
-export function PiecePicker({ projects, picked, onToggle, exclude = [] }: { projects: ProjectListItem[]; picked: string[]; onToggle: (id: string) => void; exclude?: string[] }) {
+export function PiecePicker({ projects, picked, onToggle, exclude = [], label = 'Pieces', noteOf }: { projects: ProjectListItem[]; picked: string[]; onToggle: (id: string) => void; exclude?: string[]; label?: string; noteOf?: (project: ProjectListItem) => string | undefined }) {
   const list = projects.filter((p) => !exclude.includes(p.id));
-  if (!list.length) return <p className="dr-muted">{exclude.length ? 'Every garment is already in this drop.' : 'No garments yet. Design one in the Builder first.'}</p>;
+  if (!list.length) return <p className="dr-muted">{exclude.length ? 'Every garment is already in this collection.' : 'No garments yet. Design one in the Builder first.'}</p>;
   return (
-    <div className="dr-pick" role="group" aria-label="Pieces">
+    <div className="dr-pick" role="group" aria-label={label}>
       {list.map((p, i) => {
         const on = picked.includes(p.id);
         return (
           <button key={p.id} type="button" className="dr-pick-item" aria-pressed={on} onClick={() => onToggle(p.id)}>
             <span className="dr-pick-thumb" style={{ background: STACK_BG[i % 3] }}><span className="pj-render"><span className="pj-hq"><ProjectThumb project={p} /></span></span></span>
             <span className="dr-pick-name">{p.name}</span>
+            {noteOf?.(p) && <span className="dr-pick-note">In {noteOf(p)}</span>}
             <span className="dr-check" aria-hidden="true" />
           </button>
         );

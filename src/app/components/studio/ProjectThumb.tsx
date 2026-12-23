@@ -30,7 +30,7 @@ export const ProjectThumb = memo(function ProjectThumb({ project, onPicture }: {
   const cover = project.cover && !coverFailed ? project.cover : null;
   // Project lists load names first; a thumbnail on screen fetches its own design.
   useEffect(() => { if (!cover && pending && project.id) requestProjectDesigns([project.id]); }, [cover, pending, project.id]);
-  if (cover) return <span className="pt-snap"><img src={cover} alt="" draggable={false} decoding="async" onError={() => setCoverFailed(true)} /></span>;
+  if (cover) return <span className={project.product_id === 'design-techpack' ? 'pt-snap pt-paper' : 'pt-snap'}><img src={cover} alt="" draggable={false} decoding="async" onError={() => setCoverFailed(true)} /></span>;
   return <ThumbBoundary type={project.garment_type ?? 'tshirt'}><ProjectThumbInner project={project} onPicture={onPicture} /></ThumbBoundary>;
 }, (a, b) => a.project === b.project || (a.project.id !== undefined && a.project.id === b.project.id && a.project.updated_at === b.project.updated_at && a.project.state === b.project.state && a.project.cover === b.project.cover));
 
@@ -40,7 +40,7 @@ function ProjectThumbInner({ project, onPicture }: { project: Item; onPicture?: 
     const kept = project.id && project.updated_at ? savedPicture(`${project.id}:${project.updated_at}:front`) : null;
     return kept ? <span className="pt-snap"><img src={kept} alt="" draggable={false} decoding="async" /></span> : <span className="pt-pending" aria-hidden="true" />;
   }
-  if (project.product_id === 'design-techpack') { const image=(project.state as {designSpec?:{images?:{src:string;view:string}[]}})?.designSpec?.images?.find(i=>i.view==='front'); return image?<span className="pt-snap"><img src={image.src} alt="Original design" draggable={false}/></span>:<span className="pt-pending"/>; }
+  if (project.product_id === 'design-techpack') { const image=(project.state as {designSpec?:{images?:{src:string;view:string}[]}})?.designSpec?.images?.find(i=>i.view==='front'); return image?<span className="pt-snap pt-paper"><img src={image.src} alt="Original design" draggable={false}/></span>:<span className="pt-pending"/>; }
   if (project.product_id === 'labels') return <Suspense fallback={null}><ProjectLabelsPreview state={project.state} /></Suspense>;
   if (project.flow_type === 'packaging') return <Suspense fallback={null}><ProjectPackagingPreview state={project.state} /></Suspense>;
   return <GarmentThumb project={project} onPicture={onPicture} />;
@@ -201,8 +201,9 @@ function GarmentThumb({ project, onPicture }: { project: Item; onPicture?: () =>
 }
 
 /** "T-shirt", or for packaging the packaging style ("Kraft paper mailer"). */
-export function projectTypeLabel(project: Item) {
-  if (project.product_id === 'design-techpack') { const image=(project.state as {designSpec?:{images?:{src:string;view:string}[]}})?.designSpec?.images?.find(i=>i.view==='front'); return image?<span className="pt-snap"><img src={image.src} alt="Original design" draggable={false}/></span>:<span className="pt-pending"/>; }
+export function projectTypeLabel(project: Item): string {
+  // A tech pack made from an uploaded design: words only, its picture is already the card.
+  if (project.product_id === 'design-techpack') return /^(unknown|other)?$/i.test(String(project.garment_type ?? '').trim()) ? 'Uploaded design' : (label => label.charAt(0).toUpperCase() + label.slice(1))(garmentLabel(project.garment_type));
   if (project.product_id === 'labels') {
     const n = ((project.state as { garmentLabels?: unknown[] } | null)?.garmentLabels ?? []).length;
     return n === 1 ? '1 label' : `${n} labels`;

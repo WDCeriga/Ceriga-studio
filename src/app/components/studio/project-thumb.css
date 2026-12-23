@@ -5,3 +5,7 @@
 /* Traced garment line drawing in list cards (see TracedThumb). */
 .pt-snap { position: relative; display: block; width: 100%; height: 100%; }
 .pt-snap img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* An uploaded design sits on white paper: blend it so the drawing stands on the card's own colour, not in a white box.
+   Set on the outer wrapper, because the scaled layer inside it would keep the blend to itself. */
+:is(.pj-render, .hm-render):has(.pt-paper) { mix-blend-mode: multiply; }

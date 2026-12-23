@@ -1,0 +1,31 @@
+/* Project groups: folders on Projects. The same card as a project, holding small pictures of what is inside. */
+.pg-stage { background: var(--cx-tint); }
+.pg-tiles { position: absolute; inset: 12px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; }
+/* One, two or three pictures fill the card too, so a small group never looks half empty. */
+.pg-tiles[data-n='1'] { grid-template: 1fr / 1fr; }
+.pg-tiles[data-n='2'] { grid-template: 1fr / 1fr 1fr; }
+.pg-tiles[data-n='3'] .pg-tile:first-child { grid-row: span 2; }
+.pg-tile { position: relative; display: block; border-radius: 9px; overflow: hidden; }
+.pg-tile .pj-render { inset: 9% 9% 7%; }
+.pg-more { display: grid; place-items: center; background: rgba(0, 0, 0, .04); font: 500 13px/1 var(--cx-font); color: var(--cx-muted); font-variant-numeric: tabular-nums; }
+.pg-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font: var(--cx-t-meta); color: var(--cx-muted); }
+.pg-card .pj-line svg { flex: none; }
+.pg-row-thumb { display: grid; place-items: center; background: var(--cx-tint); color: var(--cx-muted); }
+
+/* A dragged project is over the group. */
+.pg-card[data-over] .pg-stage { box-shadow: 0 0 0 2px var(--cx-ink); }
+.pg-row[data-over] { background: var(--cx-tint); box-shadow: inset 0 0 0 1.5px var(--cx-ink); border-radius: 10px; }
+
+/* Inside a group */
+.pg-crumb { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; height: 28px; margin: 0 0 -8px -8px; padding: 0 10px 0 6px; border-radius: 8px; font: var(--cx-t-nav); color: var(--cx-muted); text-decoration: none; transition: background-color .12s ease, color .12s ease; }
+.pg-crumb:hover { background: var(--cx-tint); color: var(--cx-ink); }
+.pg-crumb[data-over] { background: var(--cx-tint); color: var(--cx-ink); box-shadow: inset 0 0 0 1.5px var(--cx-ink); }
+.pg-crumb:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--cx-ink); }
+.pg-head-menu .pj-menu-wrap { position: relative; top: auto; right: auto; bottom: auto; }
+.pg-head .pj-rename { width: min(100%, 420px); font: var(--cx-t-page); font-size: 24px; letter-spacing: -.025em; }
+.pg-title { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; cursor: text; overflow-wrap: anywhere; border-radius: 6px; }
+.pg-title:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--cx-ink); }
+.pg-new { display: inline-flex; align-items: center; gap: 5px; }
+.pg-moving { flex: 1; align-self: center; }
+.pj-card[draggable='true'] .pj-stage, .pj-row[draggable='true'] { -webkit-user-drag: element; }
+@media (max-width: 640px) { .pg-new span { display: none; } }
