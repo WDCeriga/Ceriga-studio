@@ -5,6 +5,7 @@ import { constructionRegionsForView } from './importedConstructionRegions';
 import { createGarmentDetail, ZIP_METALS, type GarmentDetail } from './garmentDetails';
 import { openingGap, openingGapProfile, ZIP_TAPE, type ZipRails } from './garmentOpenings';
 import { fillStitchHoles } from './inkStitches';
+import type { Dash } from './importedStitchStyles';
 import { combine, evenOdd, grow, hull, pathOf, rings, type Ring } from './importedRegionEdits';
 
 /** A zip the AI drew, measured from its own lines so it can become a working Builder zip. */
@@ -747,6 +748,8 @@ export interface WorkingZips {
   /** Cloth cut back to a hem that was made whole again. */
   trim: (path: string) => string;
   mask: (id: string, stitches: boolean) => string;
+  /** Where a zip opens through a stitched hem: the hem's stitching carried on to the zip, and which drawn dashes it takes over. */
+  hemStitches: { key: string; dashes: Dash[]; keeps: (dash: Dash) => boolean; inside: (dash: Dash) => boolean; mask: (id: string) => string } | null;
   seams: string;
 }
 const BOUNDS = 'maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048"';
@@ -801,7 +804,8 @@ export function workingZips(garment: ImportedGarment, view: ImportedGarmentView,
     },
     mask: (id, stitches) => `<mask id="${id}" ${BOUNDS} style="mask-type:luminance"><rect width="2048" height="2048" fill="#fff"/>${active.map(({ detail, shape }) => `<path d="${shape.under}" fill="#000"/>${stitches && shape.stitches ? `<path d="${shape.stitches}" fill="#000"/>` : ''}${shape.hem ? `<path d="${pathOf(detail.hidden ? shape.hem.inner : combine(shape.hem.inner, [zipWindow(detail)], ClipperLib.ClipType.ctDifference))}" fill="#000"/>` : ''}`).join('')}</mask>`,
     // Where a drawn slider sat above the zip, the closed fabric keeps its seam.
-    seams: active.map(({ detail, shape }) => ({ d: detail.hidden ? shape.seam : shape.above })).filter(({ d }) => d).map(({ d }) => `<path d="${d}" fill="none" stroke="#000000" stroke-width="4" stroke-linecap="round"/>`).join('') + active.filter(({ shape }) => shape.hems).map(({ shape }) => `<path d="${shape.hems}" fill="#000000"/>`).join('') + active.map(({ detail, shape }) => hemLine(detail, shape)).join('') };
+    seams: active.map(({ detail, shape }) => ({ d: detail.hidden ? shape.seam : shape.above })).filter(({ d }) => d).map(({ d }) => `<path d="${d}" fill="none" stroke="#000000" stroke-width="4" stroke-linecap="round"/>`).join('') + active.filter(({ shape }) => shape.hems).map(({ shape }) => `<path d="${shape.hems}" fill="#000000"/>`).join('') + active.map(({ detail, shape }) => hemLine(detail, shape)).join(''),
+    hemStitches: hemStitches(key, active) };
 }
 
 /** The bottom edge of the closed cloth, up to each side of the opening. */
@@ -810,8 +814,29 @@ function hemLine(detail: GarmentDetail, { hem, zip }: ZipShape): string {
   const { length, at } = frame(zip), profile = openingGapProfile(detail, detail.opening!.width, length), open = !detail.hidden && profile.amount > 0;
   return ([-1, 1] as const).map(side => {
     const near = open ? profile.halfGap(profile.stationsFor(side)[0], side) : 0, line = (up: number) => Array.from({ length: 13 }, (_, i) => { const off = side * (near + (hem.reach + 2 - near) * i / 12), p = at(hem.at(off) + up, off); return `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join('');
-    return `<path d="${line(-3)}" fill="none" stroke="#000000" stroke-width="6" stroke-linecap="round"/>${hem.stitch ? `<path d="${line(hem.stitch)}" fill="none" stroke="#000000" stroke-width="3.5" stroke-dasharray="13 9"/>` : ''}`;
+    return `<path d="${line(-3)}" fill="none" stroke="#000000" stroke-width="6" stroke-linecap="round"/>`;
   }).join('');
+}
+
+const hemDashCache = new WeakMap<ZipShape, Dash[]>();
+/** The stitching of a hem the zip opens through, sewn right up to the zip. The dashes stay put as it slides; only the opening's mask moves. */
+function hemStitches(key: string, active: { detail: GarmentDetail; shape: ZipShape }[]): WorkingZips['hemStitches'] {
+  const sewn = active.filter(({ shape }) => shape.hem?.stitch);
+  if (!sewn.length) return null;
+  const dashes = sewn.flatMap(({ shape }) => {
+    const known = hemDashCache.get(shape);
+    if (known) return known;
+    const { at } = frame(shape.zip), hem = shape.hem!, count = Math.max(2, Math.round(hem.reach * 2 / 22)), step = hem.reach * 2 / count;
+    const made = Array.from({ length: count }, (_, i): Dash => {
+      const off = -hem.reach + step * (i + .5), a = at(hem.at(off - 6.5) + hem.stitch, off - 6.5), b = at(hem.at(off + 6.5) + hem.stitch, off + 6.5);
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, angle: Math.atan2(b.y - a.y, b.x - a.x), length: 13, thickness: 3.5 };
+    });
+    hemDashCache.set(shape, made);
+    return made;
+  });
+  const inner = sewn.flatMap(({ shape }) => shape.hem!.inner), under = active.flatMap(({ shape }) => panelRings(shape.under));
+  return { key: key + sewn.map(({ shape }) => `${shape.zip.id}${shape.hem!.reach.toFixed(1)}`).join(), dashes, inside: dash => insideRings(inner, dash.x, dash.y), keeps: dash => !insideRings(under, dash.x, dash.y),
+    mask: id => `<mask id="${id}" ${BOUNDS} style="mask-type:luminance"><rect width="2048" height="2048" fill="#fff"/>${sewn.filter(({ detail }) => !detail.hidden).map(({ detail }) => `<path d="${pathOf([zipWindow(detail)].filter(ring => ring.length))}" fill="#000" style="stroke:none"/>`).join('')}</mask>` };
 }
 
 /** The opening between the two rows of teeth, past the hem so the fabric edge is clean. */

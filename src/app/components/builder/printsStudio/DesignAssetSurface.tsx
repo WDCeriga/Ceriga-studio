@@ -60,7 +60,8 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   const printTexture=useContext(GarmentPrintTextureContext);
   const patternTexture=useContext(GarmentPatternReliefContext);
   const pattern=element.type==='pattern'||Boolean(element.customAreaPattern);
-  const texture=artworkSurface?undefined:pattern?patternTexture:printTexture;
+  // Inside the garment a pattern lies under the drawing's own lines, so it carries the fabric only, not a second copy of them.
+  const texture=artworkSurface?undefined:pattern&&openingFace!=='inside'?patternTexture:printTexture;
   const [printMask,setPrintMask]=useState<{url:string;width:number;height:number;padding:number;key:string}|null>(null);
   const opening = useContext(OpeningContext), openingId = useClipId(), openingCut = useOpeningLive(openingFace) && !interacting;
   const surface = useRef<HTMLDivElement>(null);

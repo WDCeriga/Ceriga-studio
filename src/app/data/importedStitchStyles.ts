@@ -1,9 +1,9 @@
 import type { StitchSettings, StitchStyle } from './tshirtStitching';
 
 /*
- * An uploaded garment's stitching is a drawing of dashes. Each dash keeps its place and angle;
- * the stitch type, weight, density and row spacing chosen in the Builder redraw it, so every
- * Builder stitch setup reads on any uploaded garment.
+ * An uploaded garment's stitching is a drawing of dashes. Dashes that follow one another are joined
+ * into the seam they were sewn along; the stitch type, weight, density and row spacing chosen in the
+ * Builder are then sewn along that seam without a break, so every setup reads on any uploaded garment.
  */
 
 export type Dash = { x: number; y: number; angle: number; length: number; thickness: number };
@@ -100,7 +100,7 @@ export function dashMarks(dash: Dash, settings: StitchSettings): string {
   const style: StitchStyle = settings.style ?? 'standard';
   if (style === 'none') return '';
   const weight = { fine: .75, regular: 1, heavy: 1.45 }[settings.thread ?? 'regular'];
-  const w = dash.thickness * weight, half = dash.length / 2 * Math.sqrt(10 / Math.max(4, settings.density ?? 10));
+  const w = dash.thickness * weight, half = dash.length / 2;
   const gap = (settings.spacingMm ?? 6) * PX_PER_MM;
   const ux = Math.cos(dash.angle), uy = Math.sin(dash.angle), nx = -uy, ny = ux;
   // A point `a` along the seam and `b` across it, from the dash centre.
@@ -117,16 +117,96 @@ export function dashMarks(dash: Dash, settings: StitchSettings): string {
     case 'flatlock': return zig(-gap / 2, gap / 2) + row(-gap / 2, w * .6, dash.length / 2 + 1) + row(gap / 2, w * .6, dash.length / 2 + 1);
     case 'chain': {
       // A linked loop: an open oval drawn as short bars.
-      const rx = half, ry = Math.max(w * 1.3, gap / 5), steps = 10;
+      const rx = half, ry = Math.max(w * 1.5, half * .52), steps = 12;
       let d = '';
       for (let i = 0; i < steps; i++) {
         const t1 = i / steps * Math.PI * 2, t2 = (i + 1) / steps * Math.PI * 2;
-        d += bar(...at(Math.cos(t1) * rx, Math.sin(t1) * ry), ...at(Math.cos(t2) * rx, Math.sin(t2) * ry), w * .7);
+        d += bar(...at(Math.cos(t1) * rx, Math.sin(t1) * ry), ...at(Math.cos(t2) * rx, Math.sin(t2) * ry), w * .85);
       }
       return d;
     }
     default: return row(0);
   }
+}
+
+type Run = { dashes: number[]; closed: boolean };
+const runCache = new WeakMap<Dash[], { runs: Run[]; period: number }>();
+const middle = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+const ends = (dash: Dash): [number, number][] => [-1, 1].map(side => [dash.x + Math.cos(dash.angle) * dash.length / 2 * side, dash.y + Math.sin(dash.angle) * dash.length / 2 * side]);
+
+/** Dashes that carry on from one another, end to end, as the seams they were sewn along. */
+export function stitchRuns(dashes: Dash[]) {
+  const known = runCache.get(dashes);
+  if (known) return known;
+  const reach = Math.max(20, Math.min(34, 2.4 * (middle(dashes.map(dash => dash.length)) ?? 0)));
+  const tips = dashes.flatMap((dash, index) => ends(dash).map(([x, y], side) => ({ index, side, x, y, ux: Math.cos(dash.angle) * (side ? 1 : -1), uy: Math.sin(dash.angle) * (side ? 1 : -1), dot: dash.length < 6 })));
+  const cells = new Map<string, number[]>(), cell = (x: number, y: number) => `${Math.floor(x / reach)},${Math.floor(y / reach)}`;
+  tips.forEach((tip, i) => { const key = cell(tip.x, tip.y); cells.set(key, [...(cells.get(key) ?? []), i]); });
+  const pairs: { a: number; b: number; cost: number }[] = [];
+  tips.forEach((tip, a) => {
+    for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const b of cells.get(cell(tip.x + gx * reach, tip.y + gy * reach)) ?? []) {
+      const other = tips[b];
+      if (b <= a || other.index === tip.index) continue;
+      const dx = other.x - tip.x, dy = other.y - tip.y, distance = Math.hypot(dx, dy);
+      if (distance > reach) continue;
+      // Each dash points at the next one; a second row beside it does not.
+      const from = dashes[tip.index], to = dashes[other.index], cx = to.x - from.x, cy = to.y - from.y, centre = Math.hypot(cx, cy) || 1;
+      const ahead = tip.dot ? 1 : (tip.ux * cx + tip.uy * cy) / centre, back = other.dot ? 1 : -(other.ux * cx + other.uy * cy) / centre;
+      if (ahead < .78 || back < .78) continue;
+      pairs.push({ a, b, cost: distance * (1 + (2 - ahead - back) * 4) + (tip.dot || other.dot ? 4 : 0) });
+    }
+  });
+  const joined = new Map<number, number>();
+  for (const { a, b } of pairs.sort((p, q) => p.cost - q.cost)) if (!joined.has(a) && !joined.has(b)) { joined.set(a, b); joined.set(b, a); }
+  const seen = new Set<number>(), runs: Run[] = [];
+  const walk = (start: number, side: number) => {
+    const run: number[] = [];
+    let index = start, enter = side;
+    for (;;) {
+      run.push(index); seen.add(index);
+      const next = joined.get(index * 2 + 1 - enter);
+      if (next === undefined) return runs.push({ dashes: run, closed: false });
+      if (seen.has(next >> 1)) return runs.push({ dashes: run, closed: next >> 1 === start && run.length > 2 });
+      index = next >> 1; enter = next & 1;
+    }
+  };
+  dashes.forEach((_, index) => { for (const side of [0, 1]) if (!seen.has(index) && !joined.has(index * 2 + side)) walk(index, side); });
+  dashes.forEach((_, index) => { if (!seen.has(index)) walk(index, 0); });
+  // Every seam is sewn the same way round (left to right, top to bottom), so one-sided stitches face the same way along a hem.
+  for (const run of runs) {
+    const first = dashes[run.dashes[0]], last = dashes[run.dashes[run.dashes.length - 1]], dx = last.x - first.x, dy = last.y - first.y;
+    const turn = run.closed ? run.dashes.reduce((sum, index, i) => { const next = dashes[run.dashes[(i + 1) % run.dashes.length]]; return sum + dashes[index].x * next.y - next.x * dashes[index].y; }, 0) : Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+    if (turn < 0) run.dashes.reverse();
+  }
+  const steps = runs.flatMap(run => run.dashes.slice(1).map((index, i) => Math.hypot(dashes[index].x - dashes[run.dashes[i]].x, dashes[index].y - dashes[run.dashes[i]].y)));
+  const result = { runs, period: Math.max(14, Math.min(28, middle(steps) ?? 22)) };
+  runCache.set(dashes, result);
+  return result;
+}
+
+/** The chosen stitch sewn along one stretch of a seam. */
+function sewn(points: [number, number][], thickness: number, period: number, settings: StitchSettings) {
+  const at = [0];
+  for (let i = 1; i < points.length; i++) at.push(at[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+  const total = at[at.length - 1], style = settings.style ?? 'standard';
+  if (!total) return '';
+  const place = (distance: number): [number, number] => {
+    const s = Math.max(0, Math.min(total, distance));
+    let i = 1;
+    while (i < at.length - 1 && at[i] < s) i++;
+    const share = (s - at[i - 1]) / (at[i] - at[i - 1] || 1);
+    return [points[i - 1][0] + (points[i][0] - points[i - 1][0]) * share, points[i - 1][1] + (points[i][1] - points[i - 1][1]) * share];
+  };
+  const count = Math.max(1, Math.round(total / Math.max(7, period * 10 / Math.max(4, settings.density ?? 10)))), pitch = total / count;
+  // Looped and zigzag stitches run into each other; straight rows leave the gap between two stitches.
+  const length = style === 'chain' ? pitch * 1.06 : ['zigzag', 'overlock', 'flatlock'].includes(style) ? pitch : pitch * .64;
+  let d = '';
+  for (let i = 0; i < count; i++) {
+    const [ax, ay] = place(i * pitch), [bx, by] = place((i + 1) * pitch);
+    const [x, y] = place((i + .5) * pitch);
+    d += dashMarks({ x, y, angle: Math.atan2(by - ay, bx - ax), length, thickness }, settings);
+  }
+  return d;
 }
 
 const svgCache = new Map<string, string>();
@@ -140,10 +220,29 @@ export function styledStitchSvg(source: string, dashes: Dash[], settingsFor: (da
   const known = svgCache.get(cacheKey);
   if (known !== undefined) return known;
   const byColour = new Map<string, string>();
-  dashes.forEach((dash, index) => {
-    const settings = settingsFor(dash, index), colour = (settings.color ?? base).toLowerCase();
-    byColour.set(colour, (byColour.get(colour) ?? '') + dashMarks(dash, settings));
-  });
+  const add = (settings: StitchSettings, d: string) => { const colour = (settings.color ?? base).toLowerCase(); byColour.set(colour, (byColour.get(colour) ?? '') + d); };
+  const { runs, period } = stitchRuns(dashes);
+  for (const run of runs) {
+    const items = run.dashes.map(index => ({ dash: dashes[index], settings: settingsFor(dashes[index], index) }));
+    // A mark on its own is a tack or a speck of ink, not a seam to sew along.
+    if (items.length === 1) { const [{ dash, settings }] = items; if (settings.style !== 'none') add(settings, dashMarks(dash, { ...settings, style: 'standard' })); continue; }
+    const thickness = Math.max(3.8, middle(items.map(item => item.dash.thickness)));
+    const lines = items.map(({ dash }, i) => {
+      const [a, z] = ends(dash), near = i ? items[i - 1].dash : null, next = items[i + 1]?.dash;
+      const turned = near ? Math.hypot(z[0] - near.x, z[1] - near.y) < Math.hypot(a[0] - near.x, a[1] - near.y) : Math.hypot(a[0] - next!.x, a[1] - next!.y) < Math.hypot(z[0] - next!.x, z[1] - next!.y);
+      return turned ? [z, a] : [a, z];
+    });
+    // Parts with their own setup change the stitch where the seam passes from one to the other.
+    for (let from = 0; from < items.length;) {
+      let to = from;
+      while (to + 1 < items.length && (items[to + 1].settings === items[from].settings || JSON.stringify(items[to + 1].settings) === JSON.stringify(items[from].settings))) to++;
+      const points = lines.slice(from, to + 1).flat();
+      if (to + 1 < items.length) points.push(lines[to + 1][0]);
+      else if (run.closed) points.push(lines[0][0]);
+      if (items[from].settings.style !== 'none') add(items[from].settings, sewn(points, thickness, period, items[from].settings));
+      from = to + 1;
+    }
+  }
   const groups = [...byColour].filter(([, d]) => d).map(([colour, d]) => colour === base.toLowerCase()
     ? `<g fill="#000000" stroke="none"><path d="${d}"/></g>` : `<g data-fixed-ink="" fill="${colour}" stroke="none"><path d="${d}"/></g>`);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048">${groups.join('')}</svg>`;
