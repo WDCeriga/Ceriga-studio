@@ -1,5 +1,7 @@
 import {removeImageBackground} from './removeImageBackground';
 import {areaCover,blendArea,type ImageArea} from './imageArea';
+import { MATERIALS, isMaterial, materialControls, materialReaches, type MaterialId } from './printMaterials';
+import { applyTextEffects } from './textEffects';
 /** Pure RGBA filters. Distances use a 600px longest-edge reference; angles use degrees.
  * Intensity is 0–100 (default 100). Alpha and fully transparent RGB are never changed.
  * Outputs are independent copies, suitable for caching at intensity 100 and blending later.
@@ -46,6 +48,7 @@ export const IMAGE_FILTERS = [
   { id: 'thermal', label: 'Thermal' },
   { id: 'emboss', label: 'Emboss' },
   { id: 'screen-print', label: 'Screen Print' },
+  ...MATERIALS.map(({ id, label }): { id: MaterialId; label: string } => ({ id, label })),
   { id: 'ink-layer', label: 'Ink layer' },
   { id: 'area-fill', label: 'Colour fill' },
   { id: 'area-clear', label: 'Erased area' },
@@ -92,6 +95,10 @@ export type ImageFilterSettings = {
   /** One print colour of a split picture: the picture's colours, and which one this layer keeps. */
   plateColours?: string[];
   plateIndex?: number;
+  /** Stitch, puff and specialty materials share their settings with text and shape effects. */
+  slant?: number; length?: number; thread?: number; raise?: number; sheen?: number; wear?: number; loose?: number; light?: number; border?: number; size?: number; fluff?: number; color?: string; fill?: string; tone?: string;
+  inset?: number; rows?: number; gap?: number; edge?: string | number; weave?: number; fray?: number; depth?: number; round?: number; gloss?: number; texture?: number; shadow?: number; wrinkle?: number; cracks?: number; clear?: number;
+  pile?: number; flash?: number; creases?: number; shine?: number; under?: string; stretch?: number; flakes?: number; lift?: number; patch?: number; tint?: string;
   /** Works only on this part of the picture. */
   area?: ImageArea;
   /** Switched off without losing its settings. */
@@ -159,6 +166,8 @@ const CONTROLS: Partial<Record<ImageFilterId, ImageFilterControl[]>> = {
 
 /** Fresh descriptors on every call; changing UI state cannot mutate engine defaults. */
 export function imageFilterControls(id: ImageFilterId): ImageFilterControl[] {
+  const material = materialControls(id);
+  if (material) return material.map(control => control.type === 'select' ? { key: control.key, label: control.label, type: 'choice', default: control.default, options: control.options.map(option => ({ id: option.value, label: option.label })) } : { ...control });
   return (CONTROLS[id] ?? []).map(control => ({ ...control }));
 }
 
@@ -245,7 +254,7 @@ const THERMAL: RGB[] = [[8, 0, 38], [32, 24, 170], [0, 182, 219], [48, 224, 82],
  * Colors accept #RGB / #RRGGBB. Unknown runtime IDs safely return an independent copy.
  * Seed defaults to 1337; textures are stable in reference coordinates at every resolution.
  */
-export function applyImageFilter(data: Uint8ClampedArray, width: number, height: number, settings: ImageFilterSettings): Uint8ClampedArray {
+export function applyImageFilter(data: Uint8ClampedArray, width: number, height: number, settings: ImageFilterSettings, materialScale?: number): Uint8ClampedArray {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 0 || height < 0 ||
       !Number.isSafeInteger(width * height * 4) || data.length !== width * height * 4) {
     throw new RangeError('Image dimensions must be nonnegative integers matching the RGBA buffer.');
@@ -254,6 +263,10 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
   const id = settings.id;
   const intensity = (Number.isFinite(settings.intensity) ? clamp(settings.intensity!, 0, 100) : 100) / 100;
   if (!data.length || id === 'none' || intensity === 0 || !IMAGE_FILTERS.some(filter => filter.id === id)) return output;
+  if (isMaterial(id)) {
+    const { id: _id, area: _area, layers: _layers, hidden: _hidden, intensity: _intensity, seed: chosen, plateColours: _colours, ...values } = settings;
+    return applyTextEffects(data, width, height, [{ id, type: id, enabled: true, intensity: intensity * 100, seed: chosen ?? 7, settings: values as Record<string, number | string> }], {}, materialScale ?? Math.max(width, height) / MATERIAL_REFERENCE);
+  }
   const controls = CONTROLS[id] ?? [];
   const number = (key: SettingKey, fallback: number, min: number, max: number): number => {
     const control = controls.find(c => c.key === key && c.type === 'range');
@@ -620,6 +633,12 @@ export const CUT_LOOKS: ImageFilterId[] = ['remove-background', 'extract-light',
 export const SYSTEM_LOOKS: ImageFilterId[] = ['ink-layer', 'area-fill', 'area-clear'];
 export const MAX_LOOKS = 10;
 
+/** A picture is treated as this many units across, so stitches keep one size however large the file is. */
+export const MATERIAL_REFERENCE = 260;
+export const usesMaterial = (settings?: ImageFilterSettings) => activeLooks(settings).some(look => isMaterial(look.id));
+/** Raised and stitched looks reach past the picture's edge. A look limited to a part keeps the picture's own frame. */
+export const materialNeedsRoom = (settings?: ImageFilterSettings) => activeLooks(settings).some(look => materialReaches(look.id)) && !activeLooks(settings).some(look => look.area);
+
 /** The looks on a picture in the order they are applied. The first keeps its place in saved projects. */
 export function lookStack(settings?: ImageFilterSettings): ImageLook[] {
   if (!settings) return [];
@@ -651,10 +670,10 @@ export function addLook(settings: ImageFilterSettings | undefined, look: ImageLo
 }
 
 /** Applies every visible look in order, each at its own strength and in its own area. Areas read their colours from `original`. */
-export function applyImageLooks(data: Uint8ClampedArray, width: number, height: number, settings?: ImageFilterSettings, original = data): Uint8ClampedArray {
+export function applyImageLooks(data: Uint8ClampedArray, width: number, height: number, settings?: ImageFilterSettings, original = data, materialScale?: number): Uint8ClampedArray {
   let pixels = data;
   for (const look of activeLooks(settings)) {
-    const next = applyImageFilter(pixels, width, height, look);
+    const next = applyImageFilter(pixels, width, height, look, materialScale);
     pixels = look.area ? blendArea(pixels, next, areaCover(look.area, original, width, height)) : next;
   }
   return pixels === data ? new Uint8ClampedArray(data) : pixels;

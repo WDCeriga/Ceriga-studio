@@ -1,5 +1,8 @@
 import { canvasPaint } from './studioPaint';
 import { applyBrushDynamics, brushDynamicsActive } from './brushDynamics';
+import { renderMaterial, type MaterialId } from './printMaterials';
+import { boxBlur, insideDistance, localRadius } from './distanceField';
+export { insideDistance } from './distanceField';
 
 /**
  * 3D and contour brushes. Strokes become one height surface, lit by a movable light, so crossing strokes fuse
@@ -32,13 +35,48 @@ export const VOLUME_BRUSHES = [
   { id: 'halo-line', label: 'Halo Line', size: 26, settings: { volumeDepth: 90, volumeOutline: 12 } },
   { id: 'hairline', label: 'Hairline', size: 24, settings: { volumeOutline: 24, volumePaperOn: false } },
   { id: 'double-line', label: 'Double Line', size: 26, settings: { volumeOutline: 24, volumeDepth: 55, volumePaperOn: false } },
+  { id: 'satin-thread', label: 'Satin Thread', size: 20, settings: { volumeDepth: 60, volumeGloss: 60 } },
+  { id: 'puff-thread', label: '3D Thread', size: 26, settings: { volumeDepth: 120, volumeGloss: 70 } },
+  { id: 'frayed-thread', label: 'Frayed Thread', size: 22, settings: { volumeDepth: 50, volumeGloss: 35, volumeCreases: 45 } },
+  { id: 'chain-thread', label: 'Chain Thread', size: 14, settings: { volumeDepth: 60, volumeGloss: 35 } },
+  { id: 'chenille-loops', label: 'Chenille Loops', size: 28, settings: { volumeDepth: 90, volumeGloss: 0 } },
+  { id: 'raw-strip', label: 'Raw Fabric Strip', size: 28, settings: { volumeDepth: 60, volumeGloss: 0, volumeCreases: 60 } },
+  { id: 'puff-ink', label: 'Puff Ink', size: 24, settings: { volumeDepth: 90, volumeGloss: 22, volumeShadow: 45 } },
+  { id: 'marshmallow', label: 'Marshmallow', size: 32, settings: { volumeDepth: 120, volumeGloss: 30, volumeShadow: 45, volumeCreases: 45 } },
+  { id: 'cracked-foam', label: 'Cracked Puff', size: 28, settings: { volumeDepth: 90, volumeGloss: 12, volumeShadow: 45, volumeCreases: 55 } },
+  { id: 'suede-ink', label: 'Suede Ink', size: 26, settings: { volumeDepth: 80, volumeGloss: 0, volumeShadow: 40 } },
+  { id: 'flock-ink', label: 'Flock', size: 26, settings: { volumeDepth: 60, volumeGloss: 0 } },
+  { id: 'foil-leaf', label: 'Foil Leaf', size: 24, settings: { volumeGloss: 70, volumeCreases: 35 } },
+  { id: 'crackle-ink', label: 'Crackle Ink', size: 24, settings: { volumeCreases: 50 } },
 ] as const satisfies readonly { id: string; label: string; size: number; settings: Partial<VolumeSettings> }[];
 export type VolumeBrushId = typeof VOLUME_BRUSHES[number]['id'];
 const IDS = new Set<string>(VOLUME_BRUSHES.map(item => item.id));
 export const isVolumeBrush = (id: string): id is VolumeBrushId => IDS.has(id);
+/** Brushes made of a real print or stitch material. Depth, gloss, texture size and wear drive its own settings. */
+const BRUSH_MATERIAL: Partial<Record<VolumeBrushId, MaterialId>> = {
+  'satin-thread': 'satin-embroidery', 'puff-thread': 'puff-embroidery', 'frayed-thread': 'worn-stitch', 'chain-thread': 'chain-embroidery-fill', 'chenille-loops': 'chenille-patch', 'raw-strip': 'raw-applique',
+  'puff-ink': 'soft-puff', marshmallow: 'marshmallow-puff', 'cracked-foam': 'cracked-puff', 'suede-ink': 'suede-puff', 'flock-ink': 'flock-print', 'foil-leaf': 'worn-foil', 'crackle-ink': 'cracked-ink',
+};
+export const brushMaterial = (id: string) => BRUSH_MATERIAL[id as VolumeBrushId];
+function materialValues(id: MaterialId, o: VolumeSettings): Record<string, number | string> {
+  const depth = num(o.volumeDepth, 100), size = num(o.volumeDetail, 100) / 100, gloss = num(o.volumeGloss, 35), wear = num(o.volumeCreases, 0), light = num(o.volumeLight, 225), shared = { light, raise: depth * .75 };
+  switch (id) {
+    case 'satin-embroidery': case 'puff-embroidery': return { ...shared, thread: 1.2 * size, sheen: gloss, wear, loose: wear * .6, length: 60, slant: 8 };
+    case 'worn-stitch': return { ...shared, thread: 1.4 * size, sheen: gloss, wear, loose: 20 + wear * .8, length: 60, slant: 12 };
+    case 'chain-embroidery-fill': return { ...shared, size: 4.4 * size, length: 6 * size, sheen: gloss, wear, loose: wear * .6 };
+    case 'chenille-patch': return { ...shared, size: 3 * size, border: 0, fluff: 45 };
+    case 'raw-applique': return { ...shared, fray: wear, inset: 4 * size, length: 5 * size, tone: 'auto', color: '#f3efe4' };
+    case 'flock-print': return { light, pile: depth * .75, texture: 60 * size, edge: 45 };
+    case 'worn-foil': return { tone: 'ink', wear, shine: gloss, size: 10 * size, creases: 50, under: 'fabric' };
+    case 'cracked-ink': return { cracks: wear, size: 11 * size, flakes: wear * .5 };
+    default: return { light, depth: depth * .07, gloss, shadow: num(o.volumeShadow, 45), texture: 45, wrinkle: wear, cracks: wear, size: 12 * size };
+  }
+}
+/** Wear slider of a material brush: null when it has none. */
+export const materialWearLabel = (id: string) => ({ 'satin-thread': 'Missing threads', 'puff-thread': 'Missing threads', 'frayed-thread': 'Missing threads', 'chain-thread': 'Missing threads', 'raw-strip': 'Frayed edge', marshmallow: 'Wrinkles', 'cracked-foam': 'Cracks', 'foil-leaf': 'Wear', 'crackle-ink': 'Cracks' } as Record<string, string>)[id] ?? null;
 const INKED = new Set(['stipple-tube', 'halftone-tube', 'hatch-tube', 'halo-line', 'hairline', 'double-line']);
 export const volumeUsesPaper = (id: string) => INKED.has(id);
-export const volumeUsesLight = (id: string) => !['halo-line', 'hairline', 'double-line', 'neon-tube'].includes(id);
+export const volumeUsesLight = (id: string) => !['foil-leaf', 'crackle-ink', 'halo-line', 'hairline', 'double-line', 'neon-tube'].includes(id);
 
 type Rgb = [number, number, number];
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -67,54 +105,15 @@ function noise(x: number, y: number, seed: number) {
 }
 const fbm = (x: number, y: number, seed: number) => noise(x, y, seed) * .55 + noise(x * 2.1, y * 2.1, seed + 1) * .3 + noise(x * 4.3, y * 4.3, seed + 2) * .15;
 
-/** Exact Euclidean distance to the nearest pixel outside the form. */
-export function insideDistance(mask: Float32Array, w: number, h: number) {
-  const BIG = 1e12, field = new Float64Array(w * h), size = Math.max(w, h), f = new Float64Array(size), d = new Float64Array(size), v = new Int32Array(size), z = new Float64Array(size + 1);
-  for (let i = 0; i < field.length; i++) field[i] = mask[i] > .5 ? BIG : 0;
-  const pass = (n: number) => {
-    let k = 0; v[0] = 0; z[0] = -BIG; z[1] = BIG;
-    for (let q = 1; q < n; q++) {
-      let s = 0;
-      while (true) { const p = v[k]; s = (f[q] + q * q - f[p] - p * p) / (2 * q - 2 * p); if (s <= z[k] && k > 0) k--; else break; }
-      if (s <= z[k]) { v[k] = q; z[k + 1] = BIG; continue; }
-      k++; v[k] = q; z[k] = s; z[k + 1] = BIG;
-    }
-    k = 0;
-    for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; const p = v[k]; d[q] = (q - p) * (q - p) + f[p]; }
-  };
-  for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) f[y] = field[y * w + x]; pass(h); for (let y = 0; y < h; y++) field[y * w + x] = d[y]; }
-  for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) f[x] = field[y * w + x]; pass(w); for (let x = 0; x < w; x++) field[y * w + x] = d[x]; }
-  const out = new Float32Array(w * h);
-  for (let i = 0; i < out.length; i++) out[i] = Math.sqrt(field[i]);
-  return out;
-}
-function boxBlur(source: Float32Array, w: number, h: number, r: number) {
-  if (r < 1) return source.slice();
-  const across = new Float32Array(source.length), out = new Float32Array(source.length), span = 2 * r + 1;
-  for (let y = 0; y < h; y++) { let sum = 0; for (let x = -r; x <= r; x++) sum += source[y * w + clamp(x, 0, w - 1)]; for (let x = 0; x < w; x++) { across[y * w + x] = sum / span; sum += source[y * w + Math.min(w - 1, x + r + 1)] - source[y * w + Math.max(0, x - r)]; } }
-  for (let x = 0; x < w; x++) { let sum = 0; for (let y = -r; y <= r; y++) sum += across[clamp(y, 0, h - 1) * w + x]; for (let y = 0; y < h; y++) { out[y * w + x] = sum / span; sum += across[Math.min(h - 1, y + r + 1) * w + x] - across[Math.max(0, y - r) * w + x]; } }
-  return out;
-}
-/** Local tube radius: the largest inside distance nearby, so thin tapers stay as round as thick sections. */
-function localRadius(distance: Float32Array, w: number, h: number, r: number) {
-  const line = new Float32Array(Math.max(w, h)), queue = new Int32Array(Math.max(w, h)), a = new Float32Array(distance.length), out = new Float32Array(distance.length);
-  const sweep = (n: number, read: (i: number) => number, write: (i: number, v: number) => void) => {
-    for (let i = 0; i < n; i++) line[i] = read(i);
-    let head = 0, tail = 0, next = 0;
-    for (let i = 0; i < n; i++) {
-      while (next < n && next <= i + r) { while (tail > head && line[queue[tail - 1]] <= line[next]) tail--; queue[tail++] = next++; }
-      while (queue[head] < i - r) head++;
-      write(i, line[queue[head]]);
-    }
-  };
-  for (let y = 0; y < h; y++) sweep(w, x => distance[y * w + x], (x, v) => { a[y * w + x] = v; });
-  for (let x = 0; x < w; x++) sweep(h, y => a[y * w + x], (y, v) => { out[y * w + x] = v; });
-  return boxBlur(out, w, h, Math.max(1, Math.round(r * .3)));
-}
-
 export type VolumeOptions = VolumeSettings & { color?: string };
 /** Shade a coverage mask into RGBA. `base` is one colour or an RGBA buffer the size of the mask. */
 export function shadeVolume(style: VolumeBrushId, mask: Float32Array, w: number, h: number, radius: number, o: VolumeSettings, base: Rgb | Uint8ClampedArray, seed: number, scale: number) {
+  const material = BRUSH_MATERIAL[style];
+  if (material) {
+    const source = new Uint8ClampedArray(w * h * 4), plain = base instanceof Uint8ClampedArray ? null : base as Rgb;
+    for (let j = 0; j < mask.length; j++) { const i = j * 4; for (let c = 0; c < 3; c++) source[i + c] = plain ? plain[c] : (base as Uint8ClampedArray)[i + c]; source[i + 3] = mask[j] * 255; }
+    return renderMaterial(material, source, w, h, scale, seed, materialValues(material, o));
+  }
   const out = new Uint8ClampedArray(w * h * 4), distance = insideDistance(mask, w, h), reach = Math.max(1, Math.ceil(radius)), local = localRadius(distance, w, h, reach);
   const azimuth = num(o.volumeLight, 225) * Math.PI / 180, elevation = clamp(num(o.volumeElevation, 48), 5, 88) * Math.PI / 180, lx = Math.cos(azimuth) * Math.cos(elevation), ly = Math.sin(azimuth) * Math.cos(elevation), lz = Math.sin(elevation);
   const hl = Math.hypot(lx, ly, lz + 1), hx = lx / hl, hy = ly / hl, hz = (lz + 1) / hl, gloss = clamp(num(o.volumeGloss, 35) / 100), detail = Math.max(.2, num(o.volumeDetail, 100) / 100), depth = clamp(num(o.volumeDepth, 100), 5, 220) / 100, outline = clamp(num(o.volumeOutline, 0) / 100), creases = clamp(num(o.volumeCreases, 0) / 100), shadow = clamp(num(o.volumeShadow, 0) / 100);
@@ -240,7 +239,7 @@ export function renderVolumeStrokes(context: CanvasRenderingContext2D, strokes: 
   }
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, maxR = 0;
   for (const c of discs) { left = Math.min(left, c.x - c.r); top = Math.min(top, c.y - c.r); right = Math.max(right, c.x + c.r); bottom = Math.max(bottom, c.y + c.r); maxR = Math.max(maxR, c.r); }
-  const pad = Math.ceil(maxR * (style === 'neon-tube' ? 2.6 : options.volumeShadow > 0 ? 1.4 : .1) + 4), canvasW = context.canvas.width, canvasH = context.canvas.height;
+  const pad = Math.ceil(maxR * (BRUSH_MATERIAL[style] ? 1.1 : style === 'neon-tube' ? 2.6 : options.volumeShadow > 0 ? 1.4 : .1) + 4 + (BRUSH_MATERIAL[style] ? 16 * scale : 0)), canvasW = context.canvas.width, canvasH = context.canvas.height;
   left = Math.max(0, Math.floor(left - pad)); top = Math.max(0, Math.floor(top - pad)); right = Math.min(canvasW, Math.ceil(right + pad)); bottom = Math.min(canvasH, Math.ceil(bottom + pad));
   if (right <= left || bottom <= top) return;
   const area = (right - left) * (bottom - top), k = draft ? Math.min(1, Math.sqrt(150000 / area)) : Math.min(1, Math.sqrt(9000000 / area)), w = Math.max(2, Math.ceil((right - left) * k)), h = Math.max(2, Math.ceil((bottom - top) * k)), mask = new Float32Array(w * h);

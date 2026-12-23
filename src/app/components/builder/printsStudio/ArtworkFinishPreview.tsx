@@ -1,5 +1,7 @@
 import {artworkEffectPadding} from '../../../lib/textEffectRendering';
 import {useId,type ReactNode} from 'react';
+import {finishMaterial,wearsMaterial} from '../../../lib/finishMaterial';
+import {FinishMaterialContext} from './FinishMaterialContext';
 import type {DesignElement} from '../PrintStudioEditor';
 import type {ArtworkFinish} from '../../../lib/artworkGeometry';
 import {effectiveArtworkFinish} from '../../../lib/artworkFinishes';
@@ -57,6 +59,9 @@ export function ArtworkFinishFilter({element,id,bleed=0}:{element:DesignElement;
 export function ArtworkFinishPreview({element,children}:{element:DesignElement;children:ReactNode}){
  const id='finish-'+useId().replace(/[^a-z0-9]/gi,''),finish=effectiveArtworkFinish(element);
  if(!finish)return <>{children}</>;
+ // Stitches, puff and foil are drawn as a real material by the artwork itself; one it already wears is kept as it is.
+ const material=finishMaterial(element)??null;
+ if(material||wearsMaterial(element))return <FinishMaterialContext.Provider value={material}><div className="h-full w-full" data-finish-preview={finish.type}>{children}</div></FinishMaterialContext.Provider>;
  // A warp may bend past the box (up to half its size), so the finish covers that room too.
  const warpBleed=element.warp?Math.max(element.width,element.height)*.5+artworkEffectPadding(element):0;
  return <><svg width="0" height="0" aria-hidden="true" style={{position:'absolute'}}><defs><ArtworkFinishFilter element={element} id={id} bleed={warpBleed}/></defs></svg><div className="h-full w-full" data-finish-preview={finish.type} style={{filter:`url(#${id})`}}>{children}</div></>;

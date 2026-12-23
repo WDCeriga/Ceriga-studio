@@ -16,6 +16,7 @@ import { parsePaint, paintCss, paintDataUrl, solidPaint } from '../../../lib/stu
 import { textCurveRadius } from '../../../lib/textCurveControls';
 import { artworkFlipStyle } from '../../../lib/artworkFlip';
 import { TextEffectsArtwork } from './TextEffectsArtwork';
+import { FinishApplied, useFinishedElement } from './FinishMaterialContext';
 
 const registeredFaces=new Map<string,Promise<FontFace>>();
 function registerTextFace(family:string,weight?:string,style='normal'){
@@ -156,7 +157,7 @@ type TextArtworkProps = {
   onDoubleClick?: MouseEventHandler<HTMLDivElement>;
 };
 
-export function TextArtwork(props:TextArtworkProps){return props.element.svgPrecision&&!precisionGeometryChanged(props.element)?<SurfacePrecisionGraphic element={props.element}/>:<StandardTextArtwork {...props}/>;}
+export function TextArtwork(props:TextArtworkProps){const finished=useFinishedElement(props.element);if(finished)return <FinishApplied><TextArtwork {...props} element={finished}/></FinishApplied>;return props.element.svgPrecision&&!precisionGeometryChanged(props.element)?<SurfacePrecisionGraphic element={props.element}/>:<StandardTextArtwork {...props}/>;}
 function StandardTextArtwork(props: TextArtworkProps) {
   const { element, fontSize, defaultColor, onDoubleClick } = props;
   if(element.textAppearance)return <TextAppearanceArtwork element={element} onDoubleClick={onDoubleClick} onFrameChange={props.onFrameChange}/>;

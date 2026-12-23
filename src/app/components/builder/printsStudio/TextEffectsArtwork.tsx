@@ -5,7 +5,9 @@ import {ArtworkInteractionContext} from './ArtworkInteractionContext';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEventHandler, type ReactNode } from 'react';
 import { toCanvas } from 'html-to-image';
 import { applyTextEffects, type TextEffect } from '../../../lib/textEffects';
-import { cancelTextEffects, loadTextEffectImage, renderTextEffects, textEffectPadding, type TextPixels } from '../../../lib/textEffectRendering';
+import { cancelTextEffects, loadTextEffectImage, materialPixelRatio, renderTextEffects, textEffectPadding, type TextPixels } from '../../../lib/textEffectRendering';
+import { fontEmbedding } from '../../../lib/fontEmbedding';
+import { isMaterial } from '../../../lib/printMaterials';
 import { friendlyError } from '../../../lib/friendlyError';
 
 type Capture = TextPixels & { key: string; cssWidth: number; cssHeight: number; padding: number; scale: number };
@@ -26,7 +28,8 @@ function RasterTextEffectsArtwork({ effects, sourceKey, width, height, children,
   const [painted, setPainted] = useState<{ key: string; capture: Capture }>();
   const [failure, setFailure] = useState<{ key: string; message: string; capture?: boolean }>();
   const padding = textEffectPadding(effects) + sourcePadding;
-  const captureKey = JSON.stringify([sourceKey, size, padding, fontRevision, retry,displayScale,density]);
+  const sharp = effects.some(effect => effect.enabled && isMaterial(effect.type));
+  const captureKey = JSON.stringify([sourceKey, size, padding, sharp, fontRevision, retry,displayScale,density]);
   const renderKey = JSON.stringify([captureKey, effects]);
   const activeError = failure?.key === (failure?.capture ? captureKey : renderKey) ? failure?.message : undefined;
 
@@ -69,8 +72,11 @@ function RasterTextEffectsArtwork({ effects, sourceKey, width, height, children,
         if (cancelled) return;
         const cssWidth = size.width + padding * 2;
         const cssHeight = size.height + padding * 2;
-        const scale = artworkPixelRatio(cssWidth,cssHeight,displayScale,density);
+        const scale = materialPixelRatio(artworkPixelRatio(cssWidth,cssHeight,displayScale,density),effects,cssWidth,cssHeight);
+        const fontEmbedCSS = await fontEmbedding(node);
+        if (cancelled) return;
         const canvas = await toCanvas(node, {
+          fontEmbedCSS,
           width: cssWidth, height: cssHeight, pixelRatio: scale,
           style: { width: `${size.width}px`, height: `${size.height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1', visibility: 'visible' },
           filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]'),
@@ -95,7 +101,7 @@ function RasterTextEffectsArtwork({ effects, sourceKey, width, height, children,
         const images: Record<string, TextPixels> = {};
         await Promise.all([...new Set(effects.filter(effect => effect.enabled && effect.intensity > 0).map(effect => effect.source).filter((value): value is string => !!value))].map(async value => { images[value] = await loadTextEffectImage(value); }));
         if (cancelled) return;
-        const data = await renderTextEffects(lane, source, effects, images, source.scale);
+        const data = await renderTextEffects(lane, source, effects, images, source.scale, !!sourceRef.current?.closest('button'));
         if (cancelled || !canvasRef.current) return;
         const canvas = canvasRef.current;
         canvas.width = source.width; canvas.height = source.height;
@@ -133,9 +139,13 @@ export function TextEffectPreview({ effect, text = 'CERIGA', shape = false }: { 
       const canvas = ref.current;
       if (!canvas) return;
       const scratch = document.createElement('canvas');
-      scratch.width = 240; scratch.height = 120;
+      // Threads and foam need real size to read, so those previews draw larger and one at a time.
+      const material = isMaterial(effect.type), width = material ? 400 : 240, height = width / 2;
+      if (material) { await new Promise(resolve => setTimeout(resolve, 0)); if (cancelled) return; }
+      scratch.width = width; scratch.height = height;
       const context = scratch.getContext('2d', { willReadFrequently: true })!;
-      context.font = 'bold 32px Arial'; context.fillStyle = '#ecb6b0'; context.textAlign = 'center'; context.textBaseline = 'middle';
+      context.scale(width / 240, height / 120);
+      context.font = material && !shape ? '900 46px Arial Black, Arial' : 'bold 32px Arial'; context.fillStyle = '#46536b'; context.textAlign = 'center'; context.textBaseline = 'middle';
       if (shape) {
         context.beginPath();
         for (let point = 0; point < 10; point++) {
@@ -145,8 +155,8 @@ export function TextEffectPreview({ effect, text = 'CERIGA', shape = false }: { 
           if (point === 0) context.moveTo(x, y); else context.lineTo(x, y);
         }
         context.closePath(); context.fill();
-      } else context.fillText(text.slice(0, 12) || 'CERIGA', 120, 60, 174);
-      const pixels = context.getImageData(0, 0, 240, 120).data;
+      } else context.fillText(text.slice(0, 12) || 'CERIGA', 120, 60, material ? 210 : 174);
+      const pixels = context.getImageData(0, 0, width, height).data;
       let preview = effect;
       const images: Record<string, TextPixels> = {};
       if (effect.type === 'image-fill' || effect.type === 'texture-fill') {
@@ -162,9 +172,9 @@ export function TextEffectPreview({ effect, text = 'CERIGA', shape = false }: { 
         }
       }
       if (cancelled) return;
-      const output = applyTextEffects(pixels, 240, 120, [preview], images, .6);
-      canvas.width = 240; canvas.height = 120;
-      canvas.getContext('2d')!.putImageData(new ImageData(output as Uint8ClampedArray<ArrayBuffer>, 240, 120), 0, 0);
+      const output = applyTextEffects(pixels, width, height, [preview], images, material ? 1.5 : .6);
+      canvas.width = width; canvas.height = height;
+      canvas.getContext('2d')!.putImageData(new ImageData(output as Uint8ClampedArray<ArrayBuffer>, width, height), 0, 0);
       setFailed(false);
     };
     void paint().catch(() => { if (!cancelled) setFailed(true); });

@@ -1,3 +1,4 @@
+import {finishMaterial} from '../../lib/finishMaterial';
 import { gradeIsActive } from './artwork-engine/image/grade';
 import {useArtwork} from './printsStudio/ArtworkContext';
 import { ILLUSTRATOR_ACCEPT, pickedUpload } from '../../lib/illustrator';
@@ -4389,15 +4390,15 @@ export function PrintsDesignPreview({
                       source={element.content}
                       settings={element.type === 'image' ? element.imageFilter : undefined}
                       grade={element.type === 'image' ? element.imageGrade : undefined}
-                      tint={element.imageFilter||gradeIsActive(element.imageGrade)?element.color:undefined}
+                      tint={element.imageFilter||gradeIsActive(element.imageGrade)||finishMaterial(element)?element.color:undefined}
                       alt={element.type === 'drawing' ? 'Drawing' : 'Artwork'}
                       className="h-full w-full object-fill"
                       style={{
                         ...artworkFlipStyle(element),
-                        opacity: element.color && !element.imageFilter && !gradeIsActive(element.imageGrade) ? 0 : undefined,
+                        opacity: element.color && !element.imageFilter && !gradeIsActive(element.imageGrade) && !finishMaterial(element) ? 0 : undefined,
                       }}
                     />
-                    {element.color && !element.imageFilter && !gradeIsActive(element.imageGrade) && <div className="pointer-events-none absolute inset-0" style={{ background: paintCss(element.color), maskImage: `url("${element.content}")`, maskSize: '100% 100%', maskRepeat: 'no-repeat', ...artworkFlipStyle(element) }} />}
+                    {element.color && !element.imageFilter && !gradeIsActive(element.imageGrade) && !finishMaterial(element) && <div className="pointer-events-none absolute inset-0" style={{ background: paintCss(element.color), maskImage: `url("${element.content}")`, maskSize: '100% 100%', maskRepeat: 'no-repeat', ...artworkFlipStyle(element) }} />}
                     </div>
                     )}
                   </>

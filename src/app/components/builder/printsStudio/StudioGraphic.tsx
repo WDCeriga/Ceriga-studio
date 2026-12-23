@@ -1,3 +1,4 @@
+import {FinishApplied,useFinishedElement} from './FinishMaterialContext';
 import { colourFieldSvg } from '../artwork-engine/geometry/colourField';
 import { profileOutline } from '../artwork-engine/geometry/widthProfile';
 import {SurfacePrecisionGraphic} from './SurfacePrecisionGraphic';
@@ -31,7 +32,9 @@ function weightOf(el: DesignElement) {
 }
 
 export const StudioGraphic=memo(function StudioGraphic({ element }: { element: DesignElement }) {
+  const finished=useFinishedElement(element);
   if(element.svgPrecision&&!precisionGeometryChanged(element))return <SurfacePrecisionGraphic element={element}/>;
+  if(finished&&element.type==='shape'&&!element.svgPrecision)return <FinishApplied><StudioGraphic element={finished}/></FinishApplied>;
   if(element.type==='shape'&&element.artworkAppearance)return <ShapeAppearanceArtwork element={element}/>;
   if(element.type==='shape'&&canFillShape(element)&&element.shapeEffects?.some(e=>e.id==='textile-ink'&&e.enabled!==false)){
     const filled={...element,borderWidth:0,shapeFilled:true};

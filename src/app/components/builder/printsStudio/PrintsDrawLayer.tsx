@@ -1,9 +1,10 @@
+import { useNewObjectInk } from '../artwork-engine/state/useNewObjectInk';
 import {outsideDrawing,isDrawingFinishTap} from '../../../lib/drawingCompletion';
 import {liveDrawingPixelRatio} from '../../../lib/artworkResolution';
 import {snapshotBrush,offsetRecordedStroke,type RecordedStroke} from '../../../lib/drawingReplay';
 import {garmentWearMarks,cropWearMarks} from '../../../lib/wearEditing';
 import {garmentWearPalette} from './GarmentWearAppearance';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { cn } from '../../ui/utils';
 import type { DesignElement } from '../PrintStudioEditor';
 import { DEFAULT_PRINT_METHOD } from '../PrintStudioEditor';
@@ -239,7 +240,9 @@ export function PrintsDrawLayer({
   detail=1,
   onFinishDrawing,
 }: PrintsDrawLayerProps) {
-  const studio = usePrintsStudio();
+  const settings = usePrintsStudio();
+  // Strokes use the ink the colour button shows, so the default ink stays readable on dark garments.
+  const ink = useNewObjectInk(settings.color), studio = useMemo(() => ({ ...settings, color: ink }), [settings, ink]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const strokeRef = useRef<Pt[]>([]);
   const replayPointsRef=useRef<Pt[]>([]);

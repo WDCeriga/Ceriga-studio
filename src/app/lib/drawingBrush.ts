@@ -23,7 +23,7 @@ export type BrushPreset = 'pencil' | 'pen' | 'marker' | 'paint' | 'crayon' | 'sp
   | 'running-stitch' | 'chain-stitch' | 'cross-stitch' | 'zigzag-stitch' | 'satin-stitch' | 'fill-stitch'
   | 'chain-embroidery' | 'chenille'
   | 'brush-pen' | 'gel-pen' | 'chisel-marker' | 'rope' | 'chain-link' | 'barbed-wire' | 'zipper' | 'ribbon'
-  | 'star-scatter' | 'sparkle-scatter' | 'flower-scatter' | VolumeBrushId;
+  | 'star-scatter' | 'sparkle-scatter' | 'flower-scatter' | 'studs' | 'pearls' | 'gem-line' | 'suture' | 'safety-pins' | 'checker-tape' | 'vine' | 'flames' | 'lightning' | 'film-strip' | VolumeBrushId;
 
 export interface BrushSettings extends BrushTextureSettings, Partial<VolumeSettings>, BrushDynamics {
   /** Uploaded image used as the brush tip. */
@@ -141,7 +141,7 @@ export function brushPresetControls(id: BrushPreset): BrushPresetControl[] {
   if (THREAD_PRESETS.includes(id)) return PRESET_CONTROLS.thread.map(control => ({ ...control }));
   let controls: BrushPresetControl[];
   switch (id) {
-    case 'rope': case 'chain-link': case 'barbed-wire': case 'zipper': case 'ribbon': case 'star-scatter': case 'sparkle-scatter': case 'flower-scatter':
+    case 'rope': case 'chain-link': case 'barbed-wire': case 'zipper': case 'ribbon': case 'star-scatter': case 'sparkle-scatter': case 'flower-scatter': case 'studs': case 'pearls': case 'gem-line': case 'suture': case 'safety-pins': case 'checker-tape': case 'vine': case 'flames': case 'lightning': case 'film-strip':
       controls = PRESET_CONTROLS.pattern; break;
     case 'splatter': controls = PRESET_CONTROLS.splatter; break;
     case 'drip-paint': case 'graffiti-mop': controls = PRESET_CONTROLS.drip; break;
@@ -211,6 +211,16 @@ export const BRUSH_PRESETS: { id: BrushPreset; label: string; size: number; grai
   { id: 'star-scatter', label: 'Stars', size: 24, grain: 0, settings: {} },
   { id: 'sparkle-scatter', label: 'Sparkles', size: 26, grain: 0, settings: {} },
   { id: 'flower-scatter', label: 'Flowers', size: 24, grain: 0, settings: {} },
+  { id: 'studs', label: 'Studs', size: 20, grain: 0, settings: {} },
+  { id: 'pearls', label: 'Pearls', size: 20, grain: 0, settings: {} },
+  { id: 'gem-line', label: 'Gem Line', size: 20, grain: 0, settings: {} },
+  { id: 'suture', label: 'Suture Stitch', size: 20, grain: 0, settings: {} },
+  { id: 'safety-pins', label: 'Safety Pins', size: 26, grain: 0, settings: {} },
+  { id: 'checker-tape', label: 'Checker Tape', size: 20, grain: 0, settings: {} },
+  { id: 'vine', label: 'Vine', size: 26, grain: 0, settings: {} },
+  { id: 'flames', label: 'Flames', size: 26, grain: 0, settings: {} },
+  { id: 'lightning', label: 'Lightning', size: 26, grain: 0, settings: {} },
+  { id: 'film-strip', label: 'Film Strip', size: 20, grain: 0, settings: {} },
   ...VOLUME_BRUSHES.map(brush => ({ id: brush.id as BrushPreset, label: brush.label, size: brush.size, grain: 0, settings: brush.settings as Partial<BrushSettings> })),
 ];
 

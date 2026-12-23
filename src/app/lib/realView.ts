@@ -1,3 +1,4 @@
+import {isMaterial,materialNote} from './printMaterials';
 import {decorationOf,FINISH_NOTES} from './artworkFinishes';
 import {isFabricArtwork} from './artworkProduction';
 import type { BuilderAssistantHost } from '../components/assistant/builderAdapter';
@@ -99,7 +100,7 @@ export function realViewPrints(host: Host, view: View, boxes: Record<string, Box
     const what = e.type === 'text' ? `text "${e.content.slice(0, 80)}"${e.fontFamily ? ` in ${e.fontFamily}` : ''}${e.color ? `, ${named(e.color)}` : ''}`
       : e.type === 'distress' ? 'distressed wear marks (real abrasion, thinning and fraying of the fabric, not a print)'
       : e.type === 'pattern' ? 'repeating pattern' : e.type === 'image' ? 'graphic / logo' : e.type === 'group' ? 'artwork group' : e.type;
-    const finish=made.finish,looks=[...(e.textEffects??[]),...(e.shapeEffects??[])].filter(effect=>effect.enabled&&['chrome','metallic','rhinestone','neon','glow','extrude','bevel','halftone','gradient'].includes(effect.type)).map(effect=>effect.type.replace(/-/g,' ')),wear=[...(e.textEffects??[]),...(e.shapeEffects??[])].filter(effect=>effect.enabled&&['faded','distressed','cracked','vintage-print','rough-edges'].includes(effect.type));
+    const finish=made.finish,looks=[...(e.textEffects??[]),...(e.shapeEffects??[])].filter(effect=>effect.enabled&&['chrome','metallic','rhinestone','neon','glow','extrude','bevel','halftone','gradient'].includes(effect.type)||isMaterial(effect.type)).map(effect=>(materialNote(effect.type)??effect.type.replace(/-/g,' '))),wear=[...(e.textEffects??[]),...(e.shapeEffects??[])].filter(effect=>effect.enabled&&['faded','distressed','cracked','vintage-print','rough-edges'].includes(effect.type));
     const localWear=e.inkWear?.length?`Locally painted ink wear: ${e.inkWear.map(stroke=>stroke.mode+' brush, strength '+stroke.strength+'%, radius '+Math.round(stroke.radius*100)+'% of artwork width').join('; ')}. Keep transparent worn patches and cracks exactly where shown in the artwork close-up.`:'';
     const wearNote=wear.length?'Printed ink wear (preserve actual gaps with garment fabric showing through, not opaque pale ink): '+wear.map(effect=>effect.type+' '+JSON.stringify(effect.settings)+'; strength '+effect.intensity+'%').join('; '):'';
     if (isFabricArtwork(e)) return { id: e.id, label: fabricPatternText(host, e) + `; ${METHOD_LOOK['fabric print']}`, closeUp: Boolean(boxes[e.id]) };
