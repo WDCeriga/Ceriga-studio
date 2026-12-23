@@ -507,6 +507,8 @@ class GptImageRasterProvider:
             "show it as 12 to 18 closely and evenly spaced fine dashed rows running up the panel, following its curves. A folded-over top has its own rows that "
             "curve with the fold. Ribs are always dashed, never solid, and "
             "never run across a band or peak. Draw no other texture: corduroy cords, cables, twill, fleece and prints are left plain white. "
+            "DESIGN BOARDS: the image may be a presentation page. Draw only the garment itself. Leave out page titles, designer names, dates, "
+            "signatures, colour palettes, swatches and arrows around it, and lettering or graphics printed on the fabric. "
             f"Redraw the COMPLETE visible garment as a clean orthographic {manifest.get('view', 'front')} VIEW fashion technical flat on pure white. Preserve the observed viewing side; a back source must remain a back, never a front. "
             "Straighten camera perspective, pose and photographic distortion while preserving the actual pattern proportions and construction. "
             "Balance corresponding left/right pieces only when their construction is symmetric; preserve intentional asymmetry and distinctive details. "

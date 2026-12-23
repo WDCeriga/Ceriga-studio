@@ -235,6 +235,14 @@ class TraceOnlyTests(unittest.TestCase):
         blank = trace.detect_input(Image.new("RGB", (40, 40), "white"))
         self.assertLess(blank["confidence"], .8)
 
+    def test_dark_textured_garment_on_white_is_a_photo(self):
+        # A dark mesh beanie on a white presentation page: nearly grey, its darkest threads thin and broken up.
+        image = Image.new("RGB", (400, 400), "white")
+        for y in range(80, 340):
+            for x in range(60, 340):
+                image.putpixel((x, y), (34, 34, 32) if (x // 2 + y // 2) % 2 else (72, 71, 66))
+        self.assertEqual(trace.detect_input(image)["mode"], "photo")
+
     def test_caller_detection_is_copied_and_never_routes_to_ai(self):
         detection = {"mode": "photo", "confidence": .99, "reason": "caller", "extra": {"supplied": True}}
         with patch("socket.create_connection", side_effect=AssertionError("Network forbidden")):

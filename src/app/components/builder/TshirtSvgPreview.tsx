@@ -2,6 +2,7 @@ import { fillStitchHoles } from '../../data/inkStitches';
 import {namespaceGarmentSvg} from '../../lib/tshirtSvgUtils';
 import {withHemEdgeWear,hemWearColour} from '../../data/hemEdgeWear';
 import { memo } from 'react';
+import { isZipAsDrawn } from '../../data/importedZips';
 import { samePreviewProps, useStableHandlers } from './artwork-engine/state/stablePreviewProps';
 import {TANK_PRESET} from '../../data/tankTop';
 import { hoodiePartColour } from '../../data/interiorColour';
@@ -1175,7 +1176,13 @@ function TshirtSvgPreviewView({
   const usesDraftDimensions=tankTop||selection?.base==='studio-sweatpants:performance';
   const tankMeasurements=usesDraftDimensions?customAssetState?.measurements:undefined;
   const tankGrading=usesDraftDimensions?customAssetState?.measurementGrading:undefined;
-  const structuralCustomAssetState=useMemo(()=>customAssetState?{torsoCrop:customAssetState.torsoCrop,shoulderConstruction:customAssetState.shoulderConstruction,importedGarment:customAssetState.importedGarment,garmentDetails:customAssetState.garmentDetails,customAssets:customAssetState.customAssets,customAssetInstances:customAssetState.customAssetInstances,customSleevesLinked:customAssetState.customSleevesLinked,customAssetAspectLocked:customAssetState.customAssetAspectLocked,removedUploadPanels:customAssetState.removedUploadPanels,measurements:tankMeasurements,measurementGrading:tankGrading}:undefined,[tankMeasurements,tankGrading,customAssetState?.torsoCrop,customAssetState?.shoulderConstruction,customAssetState?.importedGarment,customAssetState?.garmentDetails,customAssetState?.customAssets,customAssetState?.customAssetInstances,customAssetState?.customSleevesLinked,customAssetState?.customAssetAspectLocked,customAssetState?.removedUploadPanels]);
+  // While a zip on an AI-made garment is being dragged, the fabric around it follows.
+  const zipDraft=openingDraft??detailEditor?.draft;
+  const slidingZip=zipDraft?.zipDrawing?zipDraft:null;
+  // Measurements and seam surfaces wait until the zip is let go.
+  const zipSliding=Boolean(slidingZip);
+  const drawnDetails=useMemo(()=>slidingZip?customAssetState?.garmentDetails?.map(detail=>detail.id===slidingZip.id?slidingZip:detail):customAssetState?.garmentDetails,[customAssetState?.garmentDetails,slidingZip]);
+  const structuralCustomAssetState=useMemo(()=>customAssetState?{torsoCrop:customAssetState.torsoCrop,shoulderConstruction:customAssetState.shoulderConstruction,importedGarment:customAssetState.importedGarment,garmentDetails:drawnDetails,customAssets:customAssetState.customAssets,customAssetInstances:customAssetState.customAssetInstances,customSleevesLinked:customAssetState.customSleevesLinked,customAssetAspectLocked:customAssetState.customAssetAspectLocked,removedUploadPanels:customAssetState.removedUploadPanels,measurements:tankMeasurements,measurementGrading:tankGrading}:undefined,[tankMeasurements,tankGrading,customAssetState?.torsoCrop,customAssetState?.shoulderConstruction,customAssetState?.importedGarment,drawnDetails,customAssetState?.customAssets,customAssetState?.customAssetInstances,customAssetState?.customSleevesLinked,customAssetState?.customAssetAspectLocked,customAssetState?.removedUploadPanels]);
   // Native tees are cleaned first and registered uploads are attached to the finished drawing (see resolvedLayers).
   const uploadedThread=tshirtStitching?.global?.color||stitchingColor||'#B0B0B0';
   const attachPartsLast=nativeTshirt&&hasRegisteredParts;
@@ -1246,7 +1253,7 @@ function TshirtSvgPreviewView({
   useLayoutEffect(() => {
     if (nativeTshirt) lastReadyDrawing.current = nativeLayers;
   }, [nativeTshirt, nativeLayers]);
-  useEffect(() => { onRegistrationLayersChange?.(nativeLayers); }, [nativeLayers, onRegistrationLayersChange]);
+  useEffect(() => { if (!zipSliding) onRegistrationLayersChange?.(nativeLayers); }, [nativeLayers, onRegistrationLayersChange, zipSliding]);
   const drawnLayers=useMemo(()=>attachPartsLast&&structuralCustomAssetState
     ? withHemEdgeWear(attachRegisteredParts(nativeLayers,structuralCustomAssetState,garmentType,fit??'slim',detailView,tshirtHemStyles,uploadedThread),tshirtHemStyles):withHemEdgeWear(nativeLayers,tshirtHemStyles),
     [attachPartsLast,nativeLayers,structuralCustomAssetState,garmentType,fit,detailView,tshirtHemStyles,uploadedThread]);
@@ -1757,7 +1764,7 @@ function TshirtSvgPreviewView({
     const draft = openingDraft ?? detailEditor?.draft;
     const current=draft?.id === detail.id ? draft : detail;
     return detailBounds&&draft?.id!==detail.id?anchorHoodTrim(reanchorOpening(current,detailBounds),detailBounds):current;
-  }).map(detail => stitchingHidden ? { ...detail, stitch: 'none' } : detail), [garmentType, garmentDetails, detailView, openingDraft, detailEditor?.draft,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,openingGeometry,stitchingHidden]);
+  }).map(detail => stitchingHidden && !isZipAsDrawn(detail) ? { ...detail, stitch: 'none' } : detail), [garmentType, garmentDetails, detailView, openingDraft, detailEditor?.draft,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,openingGeometry,stitchingHidden]);
   useEffect(()=>{
     if(!detailBounds||!onDetailsChange||openingDraft||detailEditor?.draft)return;
     let changed=false;
@@ -2015,6 +2022,7 @@ function TshirtSvgPreviewView({
       : undefined;
   const previewCamera = partCamera ?? (partFocus ? {x:1024,y:1024,scale:1} : undefined) ?? collarCamera ?? hemCamera ?? detailCamera ?? stitchCamera;
 
+  const settledGeometryRef = useRef('');
   const panellingGeometry = useMemo(() => {
     if (!renderPanellingOverlay&&!technical&&!['regular','boxy'].includes(fit??'')) return '';
     const fullCut = renderPanellingOverlay && openings && detailBounds ? panellingFullZipCut(openings.active, detailBounds) : '';
@@ -2033,6 +2041,9 @@ function TshirtSvgPreviewView({
       return { id:layout.id, source:layout.sourceLayer, side:layout.side, matrix:matrix.toString() };
     }), cuts);
   }, [Boolean(renderPanellingOverlay),technical,layerLayouts,resolveLayerDisplayTransform,canvasSize,garmentDetails,detailView,openings,openingGeometry,detailBounds?.frontNeckCenterX]);
+  const settledLayoutsRef = useRef<typeof layerLayouts | null>(null);
+  if (!zipSliding) { settledGeometryRef.current = panellingGeometry; settledLayoutsRef.current = layerLayouts; }
+  const settledGeometry = settledGeometryRef.current;
 
   const toolHint = useMemo(() => {
     if (!editable || !selectedLayerId || hemEditor || collarGeometry) return null;
@@ -2186,7 +2197,7 @@ function TshirtSvgPreviewView({
         })()}
 
         {garmentType==='tshirt'&&!tankTop&&(technical||['slim','regular','boxy','oversized'].includes(fit??''))&&
-          <TechnicalLinework previewInk={!technicalView && !customAssetState?.importedGarment} completeOutline={!customAssetState?.importedGarment} visibleClip={stitchOpeningClip} onSurfacesChange={receiveVisibleSurfaces} repairOnly geometryMarkup={panellingGeometry} colour={constructionColor(bodyColor)} stitchOnlyHems={['sleeveHemLeft','sleeveHemRight','bodyHem','underlayerHemLeft','underlayerHemRight'].join(',')}/>}
+          <TechnicalLinework previewInk={!technicalView && !customAssetState?.importedGarment} completeOutline={!customAssetState?.importedGarment} visibleClip={stitchOpeningClip} onSurfacesChange={receiveVisibleSurfaces} repairOnly geometryMarkup={settledGeometry} colour={constructionColor(bodyColor)} stitchOnlyHems={['sleeveHemLeft','sleeveHemRight','bodyHem','underlayerHemLeft','underlayerHemRight'].join(',')}/>}
         {poloJoin && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{zIndex:115}} aria-hidden="true">
           <path data-polo-zip-join="" d={poloJoin} fill="none" stroke={constructionColor(bodyColor)} strokeWidth="3.5" strokeLinecap="round"/>
         </svg>}
@@ -2352,7 +2363,7 @@ function TshirtSvgPreviewView({
               .rotate(transform.rotation).scale(scale.scaleX, scale.scaleY).translate((layout.alignOffset?.x ?? 0) - bbox.centerX, (layout.alignOffset?.y ?? 0) - bbox.centerY);
             return { id: layout.id, svgRaw: layout.sourceLayer.svgRaw, bbox, matrix: matrix.toString() };
           })]} />}
-        {renderMeasurements?.(layerLayouts.filter(layout => layout.bbox && layout.sourceLayer.kind === 'solid' && !overriddenTrimIds.has(layout.id)).map(layout => {
+        {renderMeasurements?.((zipSliding && settledLayoutsRef.current || layerLayouts).filter(layout => layout.bbox && layout.sourceLayer.kind === 'solid' && !overriddenTrimIds.has(layout.id)).map(layout => {
           const bbox = layout.bbox!;
           const transform = resolveLayerDisplayTransform(layout.id, layout.transform, bbox);
           const scale = resolveLayerScale(transform);

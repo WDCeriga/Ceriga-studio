@@ -9,8 +9,21 @@ export interface OpeningDefaults {
   curve?: ZipAnchor[];
   start: OpeningPoint; end: OpeningPoint; width: number; attachment: OpeningPlacement; facingColor: string;
 }
+/** A drawn zip opens along its own edges: how far each side sits from the centre, from the slider back to the open end. */
+export interface ZipRails {
+  minus: number[]; plus: number[];
+  /** Where each side's tape begins along the zip when fully open. */
+  minusStart: number; plusStart: number;
+  /** Show the inside of the garment through the opening. */
+  inside?: true;
+  /** Where the garment's edge is, from the centre line out to each drawn side, so the tapes always end on it. */
+  edges?: { minus: number[]; plus: number[] };
+  /** The drawn topstitch beside the opening travels with it. */
+  topstitch?: true;
+}
 export interface GarmentOpening extends OpeningDefaults {
   sizingVersion?:1;
+  rails?: ZipRails;
   sourceSeamId?:string;
   version: 1;
   closure: 'zip';
@@ -171,7 +184,8 @@ export function openingGapProfile(detail: GarmentDetail, width: number, height: 
   const amount = openingOpenAmount(detail);
   const bottomAmount = detail.variant === 'zip-06' && Number.isFinite(detail.zipBottomOpening)
     ? Math.max(0, Math.min(Math.max(0, .9 - amount), detail.zipBottomOpening!)) : 0;
-  const tip = Math.max(height * .04, height * amount);
+  const rails = detail.opening?.rails;
+  const tip = rails ? height * amount : Math.max(height * .04, height * amount);
   const bottomTip = height * (1 - bottomAmount);
   // Opening travel controls depth; tape width caps separation even on full-length zips.
   const spread = Math.min(width * .65, height * .045) * amount;
@@ -180,7 +194,32 @@ export function openingGapProfile(detail: GarmentDetail, width: number, height: 
     (bottomAmount ? bottomSpread * Math.pow(Math.max(0, 1 - Math.max(0, height - y) / (height * bottomAmount)), 1.25) : 0);
   const stations = [...Array.from({ length: 17 }, (_, index) => tip * index / 16),
     ...Array.from({ length: bottomAmount ? 16 : 0 }, (_, index) => bottomTip + (height - bottomTip) * index / 16), height];
-  return { amount, tip, bottomTip, halfGap, stations };
+  if (rails) {
+    const unit = width / (detail.opening!.width || width);
+    const startFor = (side: number) => {
+      const drawn = side < 0 ? rails.minusStart : rails.plusStart, values = side < 0 ? rails.minus : rails.plus, edges = side < 0 ? rails.edges?.minus : rails.edges?.plus;
+      if (!edges) return drawn * amount * unit;
+      let from = edges[0] * unit;
+      for (let i = 0; i < 3 && amount; i++) from = reach(edges, reach(values, (tip - from) / (height - drawn * unit)) / unit / (values[values.length - 1] || 1));
+      return from;
+    };
+    const reach = (values: number[], at: number) => {
+      const place = Math.max(0, Math.min(1, at)) * (values.length - 1), low = Math.floor(place), high = Math.min(values.length - 1, low + 1);
+      return (values[low] + (values[high] - values[low]) * (place - low)) * unit;
+    };
+    // The opening keeps its drawn shape and travels with the slider.
+    const railGap = (y: number, side = 1) => {
+      const values = side < 0 ? rails.minus : rails.plus, full = height - (side < 0 ? rails.minusStart : rails.plusStart) * unit;
+      return Math.max(width * .025, amount && y < tip ? reach(values, (tip - y) / full) : 0, bottomAmount && y > bottomTip ? reach(values, (y - bottomTip) / full) : 0);
+    };
+    const stationsFor = (side: number) => {
+      const from = startFor(side);
+      return [...Array.from({ length: 41 }, (_, index) => from + (tip - from) * index / 40),
+        ...Array.from({ length: bottomAmount ? 17 : 0 }, (_, index) => bottomTip + (height - bottomTip) * index / 16), height];
+    };
+    return { amount, tip, bottomTip, halfGap: railGap, stations: stationsFor(1), stationsFor };
+  }
+  return { amount, tip, bottomTip, halfGap: (y: number, _side = 1) => halfGap(y), stations, stationsFor: (_side: number) => stations };
 }
 
 function strip(opening: OpeningDefaults, width = opening.width, extend = true): MultiPolygon {
@@ -252,7 +291,7 @@ export function zipTapeMouth(detail: GarmentDetail, tape = ZIP_TAPE) {
  * The zip may bend or lean away below it; the hood still opens into both tapes. */
 export function hoodZipMouth(detail: GarmentDetail, bounds: DetailBounds) {
   const opening = detail.opening, seam = bounds.hoodZipY;
-  if (!opening || seam === undefined || !['neckline', 'full-front', 'free'].includes(opening.attachment)) return undefined;
+  if (!opening || opening.rails || seam === undefined || !['neckline', 'full-front', 'free'].includes(opening.attachment)) return undefined;
   if (Math.abs(opening.start.x - (bounds.minX + bounds.maxX) / 2) > 30 || Math.abs(opening.start.y - seam) >= opening.width) return undefined;
   const route = zipRoute(opening), from = route.at(0), to = route.at(1);
   const down = to.y - from.y, lean = (to.x - from.x) / down;
@@ -363,7 +402,8 @@ function zipRegion(route: ReturnType<typeof zipRoute>, geometry: OpeningGeometry
  * Straight centre-front zips keep their own collar and hood joins. */
 export function zipEdgeFit(detail: GarmentDetail, bounds: DetailBounds): ZipEdgeFit | undefined {
   const opening = detail.opening, geometry = bounds.openingGeometry;
-  if (!opening || !geometry?.fabric.length || detail.customAsset) return undefined;
+  // A zip drawn with the garment already ends on its drawn edges.
+  if (!opening || opening.rails || !geometry?.fabric.length || detail.customAsset) return undefined;
   if (isCenterFrontOpening(opening, bounds) && (bounds.tshirtFront || bounds.polo || bounds.hoodZipY !== undefined)) return undefined;
   const key = JSON.stringify([opening.start, opening.end, opening.curve, opening.width, opening.attachment, openingOpenAmount(detail), detail.zipBottomOpening, detail.variant === 'zip-06']);
   let cache = fitCache.get(geometry);
@@ -461,7 +501,7 @@ function sewnPath(detail: GarmentDetail, bounds: DetailBounds, points: ZipAnchor
 /** Move one point of a zip path. Presets and straight zips turn into a custom path. */
 export function moveZipPoint(detail: GarmentDetail, bounds: DetailBounds, index: number, point: OpeningPoint, snap = ZIP_EDGE_SNAP): GarmentDetail {
   const opening = detail.opening;
-  if (!opening || !finite(point)) return detail;
+  if (!opening || opening.rails || !finite(point)) return detail;
   const points = zipPathPoints(opening), last = points.length - 1, end = index === last, from = points[index];
   if (!from) return detail;
   const geometry = bounds.openingGeometry, region = geometry?.fabric.length ? zipRegion(zipRoute(opening), geometry) : undefined;

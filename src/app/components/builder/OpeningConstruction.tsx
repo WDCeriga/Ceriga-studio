@@ -30,7 +30,7 @@ export function OpeningConstruction({ details, bounds, selectedId, onSelect, onC
     onDraftChange?.(current.draft);
   };
   const cancel = () => { gesture.current = null; onDraftChange?.(null); };
-  const shaped = shaping && onChange && stage !== 'path' ? details.find(detail => detail.id === selectedId && !detail.hidden && detail.opening?.curve?.length) : undefined;
+  const shaped = shaping && onChange && stage !== 'path' ? details.find(detail => detail.id === selectedId && !detail.hidden && detail.opening?.curve?.length && !detail.opening.rails) : undefined;
   return <><svg ref={root} viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" style={{ zIndex: 235 }} data-opening-construction="" data-opening-stage={stage}
     onPointerMove={move} onPointerCancel={cancel} onLostPointerCapture={cancel}
     onPointerUp={event => {
@@ -105,7 +105,7 @@ export function OpeningConstruction({ details, bounds, selectedId, onSelect, onC
             {stops.map(({ side, top, edge }) => <path key={side} data-neckline-zip-stop="" d={`M${point(edge, top + 2 * unit)}L${point(edge + side * 3 * unit, top + 2 * unit)}`} stroke={detail.hardware} strokeWidth={3 * unit} />)}
           </g>}
         </g>}
-        {onChange && selectedId === detail.id && !opening.curve?.length && (['start', 'end'] as const).map(endpoint => {
+        {onChange && selectedId === detail.id && !opening.rails && !opening.curve?.length && (['start', 'end'] as const).map(endpoint => {
           const point: OpeningPoint = opening[endpoint];
           return <g key={endpoint}>
             <circle cx={point.x} cy={point.y} r="8" fill="white" stroke={validation.status === 'Invalid' ? '#dc2626' : '#404040'} strokeWidth="2" />
