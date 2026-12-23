@@ -1,5 +1,5 @@
 import {ARTWORK_NATIVE_PROPERTIES} from '../../src/app/lib/artworkNativeControls.ts';
-import {FINISH_GROUPS} from '../../src/app/lib/artworkFinishes.ts';
+import {FINISH_GROUPS} from '../../src/app/lib/artworkFinishGroups.ts';
 import {PRODUCTION_METHODS} from '../../src/app/lib/artworkProduction.ts';
 /**
  * Ceriga AI tool registry: the only operations the model may ask for.

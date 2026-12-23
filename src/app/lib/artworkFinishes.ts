@@ -2,11 +2,7 @@ import type {DesignElement} from '../components/builder/PrintStudioEditor';
 import type {ArtworkFinish} from './artworkGeometry';
 import {lookStack} from './imageFilters';
 import {isMaterial} from './printMaterials';
-export const FINISH_GROUPS:{label:string;types:ArtworkFinish['type'][]}[]=[
- {label:'Printed ink',types:['DTG','DTF','Screen ink','Water-based','Discharge','Sublimation','Vinyl']},
- {label:'Raised & specialty ink',types:['Puff','High density','Silicone','Foil','Reflective','Glitter','Flock']},
- {label:'Thread & applied decoration',types:['Embroidery','Appliqué','Rubber patch','Woven patch']},
-];
+export {FINISH_GROUPS} from './artworkFinishGroups';
 export const EMBROIDERY_STYLES=['Satin','Tatami fill','Running stitch','Chain stitch','Cross stitch','Chenille','3D puff','Distressed stitch'] as const;
 export const FINISH_STYLES:Partial<Record<ArtworkFinish['type'],string[]>>={
  'Screen ink':['Plastisol','Soft-hand','Halftone'],Puff:['Soft puff','Marshmallow puff','Suede puff','Cracked puff'],DTF:['Matte','Satin'],Vinyl:['Matte','Gloss'],Silicone:['Matte','Gloss'],Foil:['Polished','Brushed','Holographic','Worn'],Reflective:['Glass bead','Prismatic'],'Rubber patch':['Matte','Gloss'],
