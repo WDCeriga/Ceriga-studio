@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { noteColour } from '../lib/recentColours';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import '../../styles/native-ui.css';
@@ -330,8 +331,13 @@ function ColourLayer() {
       setValue(el.value || '#171717');
       setInput(current => (current === el ? null : el));
     };
+    // The system wheel on phones reports its colour once, when it closes.
+    const onChange = (event: Event) => {
+      if (event.isTrusted && event.target instanceof HTMLInputElement && event.target.type === 'color') noteColour(event.target.value);
+    };
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
+    document.addEventListener('change', onChange, true);
+    return () => { document.removeEventListener('click', onClick, true); document.removeEventListener('change', onChange, true); };
   }, []);
 
   useEffect(() => {

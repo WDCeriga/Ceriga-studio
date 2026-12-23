@@ -142,6 +142,7 @@ import type { PanellingCanvasHandle,PanellingCanvasSelection } from '../features
 import type { BoundaryLoop, PanellingSeam, PanelRegion } from '../features/panelling/panellingTypes';
 import '../features/panelling/builder-panelling.css';
 import { activeCustomAssets, removedUploadedPanels, uploadedPanelKey, installCustomAsset, setCustomCollarEdits, type CustomAssetCategory, type CustomAssetState } from '../data/customAssets';
+import { useRecentColourPlace } from '../lib/recentColours';
 import { TrimColorFamilyPicker } from '../components/builder/TrimColorFamilyPicker';
 import { GarmentPartColorPickers } from '../components/builder/GarmentPartColorPickers';
 import { StudioColorField } from '../components/builder/StudioColorField';
@@ -938,6 +939,7 @@ function BuilderContent() {
   const assistantHost=useRef<BuilderAssistantHost|null>(null);
   const [assistantDraftKey]=useState(()=>`draft-${crypto.randomUUID().slice(0,8)}`);
   const assistantBuilder:BuilderAssistantHost['builder']=studioAssetWorkspace.project||redesignSection==='Artwork & Graphics'?'artwork':redesignSection==='Labels & Branding'?'labels':redesignSection==='Packaging'?'packaging':'garment';
+  useRecentColourPlace(studioAssetWorkspace.project?'Artwork & Graphics':redesignSection,dbProjectId??assistantDraftKey);
   const assistantProjectKey=studioAssetWorkspace.project?`asset-${studioAssetWorkspace.project.id}`:dbProjectId?`project-${dbProjectId}`:assistantDraftKey;
   // In a project the AI can change every area from any page, without switching pages; the Asset Studio canvas is artwork only.
   const assistantScope:BuilderAssistantHost['builder'][]=studioAssetWorkspace.project?['artwork']:['garment','artwork','labels','packaging'];

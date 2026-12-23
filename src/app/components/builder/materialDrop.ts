@@ -1,3 +1,4 @@
+import { noteColour } from '../../lib/recentColours';
 import { useState, type DragEvent } from 'react';
 
 export const MATERIAL_DRAG_TYPE = 'application/x-ceriga-material';
@@ -45,6 +46,7 @@ export function beginMaterialDrag(event:import('react').PointerEvent<HTMLElement
  };
  const end=(e:PointerEvent)=>{const target=find(e.clientX,e.clientY),partId=target?.dataset.tshirtHitTarget??target?.dataset.constructionRegionHit??target?.dataset.materialMapHit;cleanup();if(!active)return;
   const suppress=(click:MouseEvent)=>{click.preventDefault();click.stopPropagation();document.removeEventListener('click',suppress,true)};document.addEventListener('click',suppress,true);setTimeout(()=>document.removeEventListener('click',suppress,true),350);
+  if(partId&&material.kind==='colour'&&material.colour)noteColour(material.colour);
   if(partId)window.dispatchEvent(new CustomEvent('ceriga-material-pointer-drop',{detail:{partId,material}}));
  };
  const cancel=()=>cleanup();document.addEventListener('pointermove',move,{passive:false});document.addEventListener('pointerup',end);document.addEventListener('pointercancel',cancel);

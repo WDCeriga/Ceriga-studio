@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { fabricColors } from '../../data/builderSteps';
 import { extractPalette, hexToRgb, hsvToRgb, isHex, normaliseHex, rgbToHex, rgbToHsv, readableOn, type RGB } from '../../lib/colourMath';
 import { colourItem, itemsOf, useBrandKit } from '../../lib/brandKit';
+import { keepPendingColour, noteColour, useRecentColours } from '../../lib/recentColours';
 import '../../../styles/brand-ui.css';
 
 type Tab = 'picker' | 'library' | 'image';
@@ -40,6 +41,23 @@ export function BrandColourRow({ value, onPick, allowAdd = true, compact, onSwat
           </button>
         )}
         {!colours.length && <span className="bx-brandrow-empty">{current ? 'Save this colour with +' : 'No brand colours yet'}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Colours used lately, those from this section first. Closing the picker it sits in keeps the colour settled on. */
+export function RecentColourRow({ value, onPick, onSwatchPointerDown }: { value?: string; onPick: (hex: string) => void; onSwatchPointerDown?: (event: PointerEvent<HTMLElement>, hex: string) => void }) {
+  const colours = useRecentColours();
+  useEffect(() => keepPendingColour, []);
+  if (!colours.length) return null;
+  const current = value?.toUpperCase();
+  return (
+    <div className="bx-brandrow bx-recent" data-compact>
+      <span className="bx-brandrow-label">Recent</span>
+      <div className="bx-recent-swatches" role="group" aria-label="Recent colours">
+        {colours.map((hex) => <button key={hex} type="button" className="bx-sw" style={{ background: hex }} aria-label={`Use recent colour ${hex}`} aria-pressed={current === hex} data-draggable={onSwatchPointerDown ? '' : undefined}
+          onClick={() => onPick(hex)} onPointerDown={onSwatchPointerDown ? (e) => onSwatchPointerDown(e, hex) : undefined}>{current === hex && <Check size={11} color={readableOn(hex)} />}</button>)}
       </div>
     </div>
   );
@@ -190,6 +208,7 @@ export function ColourPicker({ value, onChange, onImport, imageSources, showBran
   value: string; onChange: (hex: string) => void; onImport?: (hexes: string[]) => void; imageSources?: { name: string; src: string }[]; showBrand?: boolean; tabs?: Tab[];
 }) {
   const [tab, setTab] = useState<Tab>(tabs[0]);
+  const pick = (hex: string) => { onChange(hex); noteColour(hex, 'close'); };
   return (
     <div className="bx-picker">
       {tabs.length > 1 && (
@@ -197,10 +216,11 @@ export function ColourPicker({ value, onChange, onImport, imageSources, showBran
           {tabs.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'picker' ? 'Picker' : t === 'library' ? 'Libraries' : 'From image'}</button>)}
         </div>
       )}
-      {tab === 'picker' && <><Spectrum value={value} onChange={onChange} /><HexRgb value={value} onChange={onChange} /></>}
-      {tab === 'library' && <Library value={value} onChange={onChange} />}
-      {tab === 'image' && <FromImage value={value} onChange={onChange} onImport={onImport} sources={imageSources} />}
-      {showBrand && tab !== 'image' && <BrandColourRow value={value} onPick={onChange} allowAdd={false} compact />}
+      {tab === 'picker' && <><Spectrum value={value} onChange={pick} /><HexRgb value={value} onChange={pick} /></>}
+      {tab === 'library' && <Library value={value} onChange={pick} />}
+      {tab === 'image' && <FromImage value={value} onChange={pick} onImport={onImport} sources={imageSources} />}
+      <RecentColourRow value={value} onPick={pick} />
+      {showBrand && tab !== 'image' && <BrandColourRow value={value} onPick={pick} allowAdd={false} compact />}
     </div>
   );
 }

@@ -2,7 +2,8 @@ import { Palette } from 'lucide-react';
 import { useEffect, useId, useState, type DragEvent } from 'react';
 import { cn } from '../ui/utils';
 import { Input } from '../ui/input';
-import { AdvancedColorPopover } from './AdvancedColorPopover';
+import { noteColour } from '../../lib/recentColours';
+import { AdvancedColorPopover } from './PrintStudioColorPopover';
 import { normalizeHex6 } from '../../lib/colorUtils';
 
 function dragColour(event: DragEvent<HTMLButtonElement>, colour: string) {
@@ -93,8 +94,9 @@ export function StudioColorField({
     setHexDraft(hex);
   }, [hex]);
 
+  const pick = (next: string) => { onChange(next); noteColour(next, 'settle'); };
   const commitHexInput = () => {
-    onChange(normalizeHex6(hexDraft));
+    pick(normalizeHex6(hexDraft));
   };
 
   return (
@@ -139,12 +141,12 @@ export function StudioColorField({
 
       <div>
         <div className="mb-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] text-white/40 sm:mb-1">{mainLabel}</div>
-        <PresetGrid colors={mainColors} selected={hex} onSelect={onChange} instructionId={instructionId} />
+        <PresetGrid colors={mainColors} selected={hex} onSelect={pick} instructionId={instructionId} />
       </div>
 
       <div>
         <div className="mb-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] text-white/40 sm:mb-1">{popularLabel}</div>
-        <PresetGrid colors={popularColors} selected={hex} onSelect={onChange} instructionId={instructionId} />
+        <PresetGrid colors={popularColors} selected={hex} onSelect={pick} instructionId={instructionId} />
       </div>
 
       <p id={instructionId} className="text-[9px] leading-relaxed text-white/40">Click a swatch to apply, or drag and drop it onto a garment part.</p>
