@@ -27,7 +27,7 @@ import { resolveHemSettings } from '../../data/tshirtHemStyles';
 import { resolveHoodieFinish } from '../../data/hoodieFinishes';
 import { HOODIE_NECKLINES, HOODIE_POSITIONS, HOODIE_PROFILES, HOODIE_TYPES } from '../../data/hoodieNecklines';
 import { HOODIE_SLEEVES } from '../../data/regularHoodie';
-import { GARMENT_DETAIL_ASSETS, GARMENT_DETAIL_OPTIONS, detailAsset } from '../../data/garmentDetails';
+import { GARMENT_DETAIL_ASSETS, GARMENT_DETAIL_OPTIONS, ZIP_PULL_MATERIALS, ZIP_TEETH, detailAsset } from '../../data/garmentDetails';
 import { PATCH_TYPES, PATCH_SHAPES, PATCH_FINISHES, PATCH_EDGES, PATCH_DEPTHS, PATCH_STITCHES, PATCH_APPLICATIONS, PATCH_PLATINGS, isEnamel, patchSettings } from '../../data/garmentPatches';
 import { PATCH_MOTIFS } from '../../data/patchMotifs';
 import { SWEATPANTS_OPTIONS, SWEATPANTS_SHORT_LEGS, sweatpantsBlock, sweatpantsDrawstring } from '../../data/sweatpants';
@@ -378,7 +378,9 @@ function detailSpecs(source: TechPackSource): DetailSpec[] {
       if (patch.artwork) rows.push({ label: 'Logo', value: `${patch.artworkName || 'Customer logo'} · supplied as a PNG file` });
     }
     if (detail.type === 'zip') {
-      const parts = [hexName(detail.zipTeethColor) && `teeth ${hexName(detail.zipTeethColor)}`, hexName(detail.zipSliderColor) && `slider ${hexName(detail.zipSliderColor)}`, hexName(detail.zipPullColor) && `pull ${hexName(detail.zipPullColor)}`, detail.zipPullStyle && words(String(detail.zipPullStyle)) + ' pull'].filter(Boolean);
+      const parts = [hexName(detail.zipTeethColor) && `teeth ${hexName(detail.zipTeethColor)}`, hexName(detail.zipSliderColor) && `slider ${hexName(detail.zipSliderColor)}`, hexName(detail.zipPullColor) && `pull ${hexName(detail.zipPullColor)}`, detail.zipPullArt ? `own pull “${detail.zipPullArt.name}”` : detail.zipPullStyle && words(String(detail.zipPullStyle)) + ' pull'].filter(Boolean);
+      const made = [detail.zipTeeth && `${ZIP_TEETH.find(type => type.id === detail.zipTeeth)?.label} zip`, detail.zipPullArt?.finish === 'picture' ? 'pull made as pictured' : detail.zipPullMaterial && `${ZIP_PULL_MATERIALS.find(material => material.id === detail.zipPullMaterial)?.label} pull`].filter(Boolean);
+      if (made.length) rows.push({ label: 'Zip type', value: made.join(' · ') });
       if (parts.length) rows.push({ label: 'Zip', value: parts.join(' · ') });
     }
     if (detail.opening) {

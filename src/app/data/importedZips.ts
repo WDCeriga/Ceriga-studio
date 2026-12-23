@@ -401,13 +401,13 @@ function insideRings(shape: Ring[], x: number, y: number) {
 /** Everything about a zip that changes how it looks. While it matches, the AI's own drawing stays on screen. */
 const look = (detail: GarmentDetail) => JSON.stringify([detail.variant, detail.fill, detail.outline, detail.stitch === 'none' ? '' : detail.stitch, detail.hardware, detail.zipTeeth, detail.zipSliderPosition, detail.zipBottomOpening, detail.zipPullSide, detail.zipPullStyle,
   detail.zipPullColor, detail.zipPullScale, detail.zipSliderColor, detail.zipSliderScale, detail.zipTeethColor, detail.opening?.start, detail.opening?.end, detail.opening?.width, detail.opening?.curve, detail.opening?.facingColor]);
-export const isZipAsDrawn = (detail: GarmentDetail) => Boolean(detail.importedClosureId && detail.zipAsDrawn && !detail.hidden && detail.zipAsDrawn === look({ ...detail, stitch: detail.stitch === 'none' ? '#707070' : detail.stitch }));
+export const isZipAsDrawn = (detail: GarmentDetail) => Boolean(detail.importedClosureId && detail.zipAsDrawn && !detail.hidden && !detail.zipPullMaterial && !detail.zipPullArt && detail.zipAsDrawn === look({ ...detail, stitch: detail.stitch === 'none' ? '#707070' : detail.stitch }));
 
 /** Puts a zip back exactly as the AI drew it. */
 export function zipAsDrawnAgain(detail: GarmentDetail): Partial<GarmentDetail> {
   if (!detail.zipAsDrawn || !detail.opening) return {};
   const [variant, fill, outline, stitch, hardware, zipTeeth, zipSliderPosition, zipBottomOpening, zipPullSide, zipPullStyle, zipPullColor, zipPullScale, zipSliderColor, zipSliderScale, zipTeethColor, start, end, width, curve, facingColor] = (JSON.parse(detail.zipAsDrawn) as unknown[]).map(value => value ?? undefined) as any[];
-  return { variant, fill, outline, stitch, hardware, zipTeeth, zipSliderPosition, zipBottomOpening, zipPullSide, zipPullStyle, zipPullColor, zipPullScale, zipSliderColor, zipSliderScale, zipTeethColor, opening: { ...detail.opening, start, end, width, curve, facingColor } };
+  return { variant, fill, outline, stitch, hardware, zipTeeth, zipSliderPosition, zipBottomOpening, zipPullSide, zipPullStyle, zipPullColor, zipPullScale, zipSliderColor, zipSliderScale, zipTeethColor, zipPullMaterial: undefined, zipPullArt: undefined, opening: { ...detail.opening, start, end, width, curve, facingColor } };
 }
 
 /** The metal the photo or description names, so the first change keeps the right finish. */

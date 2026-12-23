@@ -182,7 +182,7 @@ import { HemCuffsPanel } from '../components/builder/HemCuffsPanel';
 import {updateStitchSettings, type StitchSettings, type StitchRegion, type TshirtStitching } from '../data/tshirtStitching';
 import { NECK_FINISH_OPTIONS, type NeckFinish } from '../data/tshirtNeckFinish';
 import { TshirtStitchingPanel } from '../components/builder/TshirtStitching';
-import { GARMENT_DETAIL_OPTIONS, ZIP_PULL_STYLES, copyDetailToOpposite, createGarmentDetail, setDetailTransform, detailPlacement, type GarmentDetail, type DetailBounds } from '../data/garmentDetails';
+import { GARMENT_DETAIL_OPTIONS, ZIP_PULL_MATERIALS, ZIP_PULL_STYLES, ZIP_TEETH, copyDetailToOpposite, createGarmentDetail, setDetailTransform, detailPlacement, type GarmentDetail, type DetailBounds } from '../data/garmentDetails';
 import {PATCH_OUTLINES,type PatchOutline} from '../data/patchShapes';
 import {PATCH_MATERIAL_COLOURS,reshapePatch,patchSettings,patchTextMethods,readPatchArtwork} from '../data/garmentPatches';
 import {pointInSurface,closestBoundaryPoint} from '../features/panelling/panellingGeometry';
@@ -843,7 +843,12 @@ function BuilderContent() {
   const [undoAvailable, setUndoAvailable] = useState(false);
   const [redoAvailable, setRedoAvailable] = useState(false);
 
+  // Only told when it changes: this runs after every edit and must never push the edit itself back.
+  const historyShown = useRef('');
   const syncHistoryAvailability = useCallback(() => {
+    const shown = `${undoStackRef.current.length > 0}/${redoStackRef.current.length > 0}`;
+    if (shown === historyShown.current) return;
+    historyShown.current = shown;
     setUndoAvailable(undoStackRef.current.length > 0);
     setRedoAvailable(redoStackRef.current.length > 0);
   }, []);
@@ -3819,10 +3824,10 @@ function BuilderContent() {
           setState(prev=>({...prev,orderQuantities:updated.kind==='sample'?{...prev.orderQuantities,sample:updated}:{...prev.orderQuantities,bulkRuns:args.new_bulk?[...prev.orderQuantities.bulkRuns,updated]:prev.orderQuantities.bulkRuns.map(row=>row.id===updated.id?updated:row)}}));setOrderRunId(updated.id);
           return {run:updated,allocation_matches:updated.targetTotal===undefined||updated.targetTotal===sumBreakdown(updated.bySize),submitted:false};
         },
-        details:(state.garmentDetails??[]).map(detail=>({id:detail.id,name:detail.name,type:detail.type,variant:detail.variant,view:detail.view??'front',x:detail.x,y:detail.y,scale:detail.scale,rotation:detail.rotation,colour:detail.fill,stitch:detail.stitch,hardware:detail.hardware,hidden:detail.hidden,cord:detail.hoodieTrim,patch:detail.patch?{material:detail.patch.material,shape:detail.patch.shape,text:detail.patch.text,textFont:detail.patch.textFont,textColour:detail.patch.textColour,textMethod:detail.patch.textMethod,finish:detail.patch.finish,edgeStyle:detail.patch.edgeStyle,hasArtwork:Boolean(detail.patch.artwork),text2:detail.patch.text2,emblem:detail.patch.motif,cutToDesign:detail.patch.designMode==='logo',plating:['hardEnamel','softEnamel'].includes(detail.patch.material)?detail.outline:undefined,surface:['hardEnamel','softEnamel','metal'].includes(detail.patch.material)?detail.patch.surfaceFinish:undefined}:undefined,zip:detail.type==='zip'?{zipPullStyle:detail.zipPullStyle,zipPullColor:detail.zipPullColor,zipPullScale:detail.zipPullScale,zipSliderPosition:detail.zipSliderPosition,zipTeethColor:detail.zipTeethColor}:undefined})),
+        details:(state.garmentDetails??[]).map(detail=>({id:detail.id,name:detail.name,type:detail.type,variant:detail.variant,view:detail.view??'front',x:detail.x,y:detail.y,scale:detail.scale,rotation:detail.rotation,colour:detail.fill,stitch:detail.stitch,hardware:detail.hardware,hidden:detail.hidden,cord:detail.hoodieTrim,patch:detail.patch?{material:detail.patch.material,shape:detail.patch.shape,text:detail.patch.text,textFont:detail.patch.textFont,textColour:detail.patch.textColour,textMethod:detail.patch.textMethod,finish:detail.patch.finish,edgeStyle:detail.patch.edgeStyle,hasArtwork:Boolean(detail.patch.artwork),text2:detail.patch.text2,emblem:detail.patch.motif,cutToDesign:detail.patch.designMode==='logo',plating:['hardEnamel','softEnamel'].includes(detail.patch.material)?detail.outline:undefined,surface:['hardEnamel','softEnamel','metal'].includes(detail.patch.material)?detail.patch.surfaceFinish:undefined}:undefined,zip:detail.type==='zip'?{type:detail.zipTeeth,pullMaterial:detail.zipPullArt?.finish==='picture'?undefined:detail.zipPullMaterial,ownPull:detail.zipPullArt?.name,zipPullStyle:detail.zipPullStyle,zipPullColor:detail.zipPullColor,zipPullScale:detail.zipPullScale,zipSliderPosition:detail.zipSliderPosition,zipTeethColor:detail.zipTeethColor}:undefined})),
         detailCatalogue:availableDetails,
         detailGeometry:garmentDetailBounds?{body_bounds:{minX:garmentDetailBounds.minX,minY:garmentDetailBounds.minY,maxX:garmentDetailBounds.maxX,maxY:garmentDetailBounds.maxY},coordinate_system:'native 2048 × 2048 drawing; use get_panelling for actual garment outlines'}:undefined,
-        controls:{proportions:{width_percent:state.visualWidthPercent??0,body_crop_percent:state.torsoCrop??0,width_range:[-20,25],note:"Visual pattern proportions, not confirmed production measurements"},zip_pull_styles:ZIP_PULL_STYLES.map(row=>({id:row.id,label:row.label})),hems:assistantHemRegions.map(region=>({id:region.id,label:region.name,edge_wear:state.tshirtHemStyles?.editing?.regions?.[region.id]?.edgeWear??[],uploaded:'source' in region&&region.source==='uploaded',settings:baselineHoodie?resolveHoodieFinish(garmentSelection,state.tshirtHemStyles,region.id):baselineSweatpants?{construction:region.id==='waistband'?garmentSelection.pantsWaist:garmentSelection.pantsHem,depthCm:region.id==='waistband'?undefined:Number(garmentSelection.pantsHemDepth)||undefined}:baselineTank?{construction:garmentSelection.tankHem,depthCm:Number(garmentSelection.tankHemDepth)||undefined}:resolveHemSettings(state.tshirtHemStyles,region.id),...(baselineHoodie?{constructions:hoodieFinishChoices(region.id).map(choice=>choice.id)}:{})})),stitching:state.tshirtStitching??{},texture:state.fabricTextureIntensity,interior:state.fabricAssignments?.interior,grading:state.measurementGrading,neck_finish:state.neckFinish},
+        controls:{proportions:{width_percent:state.visualWidthPercent??0,body_crop_percent:state.torsoCrop??0,width_range:[-20,25],note:"Visual pattern proportions, not confirmed production measurements"},zip_pull_styles:ZIP_PULL_STYLES.map(row=>({id:row.id,label:row.label})),zip_types:ZIP_TEETH.map(row=>({id:row.id,label:row.label})),zip_pull_materials:ZIP_PULL_MATERIALS.map(row=>({id:row.id,label:row.label})),hems:assistantHemRegions.map(region=>({id:region.id,label:region.name,edge_wear:state.tshirtHemStyles?.editing?.regions?.[region.id]?.edgeWear??[],uploaded:'source' in region&&region.source==='uploaded',settings:baselineHoodie?resolveHoodieFinish(garmentSelection,state.tshirtHemStyles,region.id):baselineSweatpants?{construction:region.id==='waistband'?garmentSelection.pantsWaist:garmentSelection.pantsHem,depthCm:region.id==='waistband'?undefined:Number(garmentSelection.pantsHemDepth)||undefined}:baselineTank?{construction:garmentSelection.tankHem,depthCm:Number(garmentSelection.tankHemDepth)||undefined}:resolveHemSettings(state.tshirtHemStyles,region.id),...(baselineHoodie?{constructions:hoodieFinishChoices(region.id).map(choice=>choice.id)}:{})})),stitching:state.tshirtStitching??{},texture:state.fabricTextureIntensity,interior:state.fabricAssignments?.interior,grading:state.measurementGrading,neck_finish:state.neckFinish},
         editControl:(name,args)=>{
           if(name!=='get_fabric_fade'&&!Object.keys(args).length)throw new Error('Provide at least one setting to change.');
           if(name==='get_fabric_fade'||name==='edit_fabric_fade'){
@@ -3926,6 +3931,9 @@ function BuilderContent() {
             if(detail.type!=='zip')throw new Error('Zipper hardware controls apply to a zipper.');
             const zip=args.zip as Partial<GarmentDetail>;
             if(zip.zipPullStyle&&!ZIP_PULL_STYLES.some(row=>row.id===zip.zipPullStyle))throw new Error('Choose an existing zipper pull style.');
+            if(zip.zipTeeth&&!ZIP_TEETH.some(row=>row.id===zip.zipTeeth))throw new Error('Choose an existing zip type.');
+            if(zip.zipPullMaterial&&!ZIP_PULL_MATERIALS.some(row=>row.id===zip.zipPullMaterial))throw new Error('Choose an existing pull material.');
+            if(zip.zipPullStyle)detail={...detail,zipPullArt:undefined};
             detail={...detail,...zip};
             if(detail.zipBottomOpening!==undefined)detail.zipBottomOpening=Math.min(detail.zipBottomOpening,Math.max(0,.9-(detail.zipSliderPosition??.34)));
           }

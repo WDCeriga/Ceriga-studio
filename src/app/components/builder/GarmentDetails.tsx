@@ -15,8 +15,10 @@ import type { GarmentView } from '../../data/garmentView';
 import { createOpening, openingNecklineReach, garmentPanelSpanAtY, zipEdgeFit, type ZipEdgeFit } from '../../data/garmentOpenings';
 import { OpeningControls } from './OpeningControls';
 import { ZipLookControls } from './ZipLookControls';
+import { ZipPullControls } from './ZipPullControls';
+import { pullArtBox } from '../../data/zipLook';
 import { isZipAsDrawn } from '../../data/importedZips';
-import { GARMENT_DETAIL_ASSETS, GARMENT_DETAIL_OPTIONS, ZIP_PULL_STYLES, zipPullAngle, zipTabY, zipPullStyle, zipPullScale, zipPullThumbnail, zipHardwareGeometry, adjustZipPull, anchorHoodTrim, createGarmentDetail, detailAsset, detailAxisScale, detailPlacement, detailLocksProportions, detailScale, detailSvg, resizeGarmentDetail, detailRotation, alignGarmentZip, setDetailTransform, detailGesture, alignGarmentDetail,
+import { GARMENT_DETAIL_ASSETS, GARMENT_DETAIL_OPTIONS, keepsDrawnPull, zipPullAngle, zipTabY, zipPullStyle, zipPullScale, zipHardwareGeometry, adjustZipPull, anchorHoodTrim, createGarmentDetail, detailAsset, detailAxisScale, detailPlacement, detailLocksProportions, detailScale, detailSvg, resizeGarmentDetail, detailRotation, alignGarmentZip, setDetailTransform, detailGesture, alignGarmentDetail,
   placeTrouserUtility, type GarmentDetail, type GarmentDetailType, type GarmentDetailVariant, type DetailBounds, type DetailGuide, type DetailAlignment } from '../../data/garmentDetails';
 import { ClothingFontPicker } from './shell/ClothingFontPicker';
 import { ensureStudioFont } from '../../lib/studioFontCatalog';
@@ -164,7 +166,7 @@ function DetailArtwork({ detail, ratio, joinedNeckline, garmentWidth, integrated
     ? normalizeTechnicalSvg(raw,garmentWidth/sourceWidth,'outline',false,previewInk) : raw;
   const clipId = useId();
   const body = useMemo(() => detailSvg(detail, ratio, 'body', joinedNeckline, integratedPlacket, true, fit && { ...fit, clipId }), [fit, ratio, joinedNeckline, integratedPlacket, detail.type, detail.variant, detail.scale, detail.scaleX, detail.scaleY,
-    detail.fill, detail.outline, detail.stitch, detail.hardware, detail.zipSliderColor, detail.zipSliderScale, detail.zipTeethColor, detail.zipTeeth, detail.zipTab, detail.zipPullColor, detail.zipPullSide, detail.zipSliderPosition, detail.zipBottomOpening, detail.zipPullStyle, detail.zipPullScale, detail.zipHardwareScale, detail.flipX, detail.flipY, detail.catalogueAsset, detail.customAsset, detail.patch, detail.hoodieTrim, detail.integratedCordLock, detail.splitPocketGap, detail.opening, detail.id, fontRevision]);
+    detail.fill, detail.outline, detail.stitch, detail.hardware, detail.zipSliderColor, detail.zipSliderScale, detail.zipTeethColor, detail.zipTeeth, detail.zipTab, detail.zipPullColor, detail.zipPullSide, detail.zipSliderPosition, detail.zipBottomOpening, detail.zipPullStyle, detail.zipPullMaterial, detail.zipPullArt, detail.zipPullScale, detail.zipHardwareScale, detail.flipX, detail.flipY, detail.catalogueAsset, detail.customAsset, detail.patch, detail.hoodieTrim, detail.integratedCordLock, detail.splitPocketGap, detail.opening, detail.id, fontRevision]);
   return <><span data-placket-preview={detail.variant === 'zip-07' ? detail.placketPreviewOpen ? 'open' : 'closed' : undefined} className="pointer-events-none absolute inset-0 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: normalize(body) }} />
     {detail.type === 'zip' && !detail.customAsset && <span className="pointer-events-none absolute inset-0 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: normalize(detailSvg(detail, ratio, 'pull', false, false, false, fit)) }} />}</>;
 }
@@ -413,6 +415,7 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
         {(['front', 'back'] as const).map(side => <button key={side} type="button" aria-pressed={view === side} onClick={() => onMoveToView(selected, side)} className={`flex-1 rounded border border-white/15 py-2 text-xs capitalize text-white ${view === side ? 'bg-white/20' : ''}`}>{side}</button>)}
       </div>}
       {selected.type==='zip'&&!selected.customAsset&&selected.opening&&<ZipLookControls detail={selected} draft={editor?.draft} onChange={update} onDraft={editor?.onDraftChange}/>}
+      {selected.type==='zip'&&!selected.customAsset&&<ZipPullControls detail={selected} details={details} onChange={update}/>}
       {editor && <div className="flex flex-wrap items-center justify-between gap-2">
         {selected.type === 'zip' && !selected.customAsset && <div role="group" aria-label="Edit zip part" className="flex border-b border-white/15">
           {(['zip', 'pull'] as const).map(part => <button key={part} type="button" aria-pressed={editor.part === part} onClick={() => editor.onPartChange(part)}
@@ -446,8 +449,8 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
       </>}
       {selected.type === 'zip' && !selected.customAsset && <>
         {/* A drawn slider and its pull are one piece, so one colour covers both. */}
-        {!(selected.zipTab?.metal && (selected.zipTab.from ?? 0) >= -20) && <TrimColorFamilyPicker label="Slider colour" value={selected.zipSliderColor ?? selected.hardware} onChange={zipSliderColor => update({ zipSliderColor })} onClear={() => update({ zipSliderColor: undefined })} />}
-        <TrimColorFamilyPicker label={selected.zipTab?.metal && (selected.zipTab.from ?? 0) >= -20 ? 'Slider and pull colour' : 'Pull colour'} value={selected.zipPullColor ?? selected.hardware} onChange={zipPullColor => update({ zipPullColor })} onClear={() => update({ zipPullColor: undefined })} />
+        {!(keepsDrawnPull(selected) && (selected.zipTab!.from ?? 0) >= -20) && <TrimColorFamilyPicker label="Slider colour" value={selected.zipSliderColor ?? selected.hardware} onChange={zipSliderColor => update({ zipSliderColor })} onClear={() => update({ zipSliderColor: undefined })} />}
+        <TrimColorFamilyPicker label={keepsDrawnPull(selected) && (selected.zipTab!.from ?? 0) >= -20 ? 'Slider and pull colour' : 'Pull colour'} value={selected.zipPullColor ?? selected.hardware} onChange={zipPullColor => update({ zipPullColor })} onClear={() => update({ zipPullColor: undefined })} />
       </>}
       </section>}</section>
       {selected.type==='patch'&&!selected.customAsset&&<details open className="detail-construction-fold"><summary>{isEnamel(patchSettings(selected.patch).material)||patchSettings(selected.patch).material==='buttonBadge'?'Pin':'Patch'} settings</summary><PatchControls key={selected.id} detail={selected} onChange={update} onCloseUp={()=>editor?.onCloseUpChange(true)}/></details>}
@@ -468,16 +471,6 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
         <button type="button" disabled={!bounds || Math.abs(Math.cos(detailRotation(selected) * Math.PI / 180)) < .001} onClick={() => { if (bounds) update(alignGarmentZip(selected, bounds, 'hem')); }}
           className="flex w-full items-center justify-center gap-2 rounded border border-white/15 p-2 text-xs text-white disabled:opacity-40"><ArrowDownToLine size={14} />Extend to hem</button>
         </>}
-        <div className="flex items-center justify-between gap-2"><h4 className="text-xs font-semibold text-white">Zip pull style</h4>
-          <button type="button" title="Restore default pull" aria-label="Restore default pull" className="p-2 text-white/60 hover:text-white"
-            onClick={() => update({ zipPullStyle: undefined, zipPullColor: undefined, zipPullScale: undefined })}><RotateCcw size={14} /></button></div>
-        <div role="group" aria-label="Zip pull style" className="grid grid-cols-2 gap-2">
-          {ZIP_PULL_STYLES.map(style => <button key={style.id} type="button" aria-label={style.label} title={style.label} aria-pressed={zipPullStyle(selected).id === style.id}
-            onClick={() => update({ zipPullStyle: style.id })}
-            className={`flex min-w-0 flex-col items-center gap-1 rounded-md border p-2 text-[11px] leading-tight text-white ${zipPullStyle(selected).id === style.id ? 'border-[#CC2D24] bg-white/10' : 'border-white/15 bg-white/5 hover:border-white/40'}`}>
-            <img alt="" src={`data:image/svg+xml,${encodeURIComponent(zipPullThumbnail(style.id))}`} className="h-20 w-full bg-white object-contain p-1" />
-            <span className="flex min-h-7 items-center justify-center text-center">{style.label}</span></button>)}
-        </div>
         {!selected.opening && <label className="flex items-center gap-3 text-xs text-white/60">Pull position
           <input className="min-w-0 flex-1 accent-[#CC2D24]" type="range" min="0" max="100" step="1" aria-label="Zip pull position"
             value={Math.round((selected.zipSliderPosition ?? (selected.variant === 'zip-05' ? .34 : 0)) * 100)}
@@ -540,6 +533,9 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
   const openDetail = useRef<(event: MouseEvent) => void>(() => {});
   openDetail.current = event => {
     if (event.defaultPrevented || !rootRef.current || event.target instanceof Element && event.target.closest('input, textarea, select, a, [contenteditable=true], [data-measurement-source-ids] *')) return;
+    // A pull can hang outside its zip, so the pull itself always counts.
+    const pulled = event.target instanceof Element ? event.target.closest('[data-pull-of]')?.getAttribute('data-pull-of') : null;
+    if (pulled) { event.preventDefault(); editor?.onOpenDetail?.(pulled); return; }
     const canvas = rootRef.current.getBoundingClientRect(), x = (event.clientX - canvas.left) / canvas.width * 2048, y = (event.clientY - canvas.top) / canvas.height * 2048;
     const hit = details.filter(detail => !detail.hidden).map(detail => { const p = detailPlacement(detail, bounds), turn = -detailRotation(detail) * Math.PI / 180, dx = x - p.left - p.width / 2, dy = y - p.top - p.height / 2;
       return { id: detail.id, area: p.width * p.height, inside: Math.abs(dx * Math.cos(turn) - dy * Math.sin(turn)) <= Math.max(p.width / 2, 14) && Math.abs(dx * Math.sin(turn) + dy * Math.cos(turn)) <= Math.max(p.height / 2, 14) }; })
@@ -709,11 +705,11 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
           {localRoute && !fitted && !pullsOnly && <path d={localRoute} fill="none" stroke="transparent" strokeWidth={sourceWidth} className="touch-none cursor-move" style={{ pointerEvents: 'stroke' }}
             onPointerDown={event => start(event, detail)} onClick={event => { event.stopPropagation(); onSelect?.(detail.id); editor.onPartChange('zip'); }} />}
           <g transform={`translate(${flipX ? sourceWidth : 0} ${flipY ? sourceHeight : 0}) scale(${flipX ? -1 : 1} ${flipY ? -1 : 1})`}>
-            {current.zipTab && current.opening && (() => { const unit = sourceWidth / current.opening.width;
-              return <rect role="button" tabIndex={-1} aria-label={`Slide ${detail.name} by its strap`} x={hardware.center - current.zipTab.half * unit} y={zipTabY(current, sourceWidth, sourceHeight) + (current.zipTab.from ?? 0) * unit} width={current.zipTab.half * 2 * unit} height={(current.zipTab.length - (current.zipTab.from ?? 0)) * unit} fill="transparent"
+            {current.zipTab && current.opening && !current.zipPullArt && (!current.zipTab.metal || keepsDrawnPull(current)) && (() => { const unit = sourceWidth / current.opening.width;
+              return <rect role="button" tabIndex={-1} data-pull-of={detail.id} aria-label={`Slide ${detail.name} by its strap`} x={hardware.center - current.zipTab.half * unit} y={zipTabY(current, sourceWidth, sourceHeight) + (current.zipTab.from ?? 0) * unit} width={current.zipTab.half * 2 * unit} height={(current.zipTab.length - (current.zipTab.from ?? 0)) * unit} fill="transparent"
                 className="pointer-events-auto touch-none cursor-ns-resize" onPointerDown={event => start(event, detail, undefined, 'move')} onClick={event => { event.stopPropagation(); onSelect?.(detail.id); editor.onPartChange('pull'); }}/>; })()}
             <g transform={`translate(${curvedPull?.x??hardware.center} ${curvedPull?.y??hardware.pullY}) rotate(${curvedPull?.angle??0}) rotate(${zipPullAngle(current)}) scale(${pullScale})`}>
-              <rect role="button" tabIndex={0} aria-label={`Select ${detail.name} pull`} aria-pressed={pullSelected} {...(fitted ? { x: -24, y: -24, width: 48, height: 84 } : { x: -14, y: 0, width: 28, height: zipPullStyle(current).id === 'short' ? 22 : 50 })}
+              <rect role="button" tabIndex={0} data-pull-of={detail.id} aria-label={`Select ${detail.name} pull`} aria-pressed={pullSelected} {...(fitted ? { x: -24, y: -24, width: 48, height: 84 } : current.zipPullArt ? pullArtBox(current.zipPullArt.ratio) : { x: -14, y: 0, width: 28, height: zipPullStyle(current).id === 'short' ? 22 : 50 })}
                 fill="transparent" stroke={pullSelected && !fitted ? '#171717' : 'none'} strokeWidth=".6" className={`pointer-events-auto touch-none ${fitted ? 'cursor-ns-resize' : 'cursor-move'}`}
                 onPointerDown={event => start(event, detail, undefined, 'move')} onClick={event => { event.stopPropagation(); onSelect?.(detail.id); editor.onPartChange('pull'); }}
                 onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect?.(detail.id); editor.onPartChange('pull'); }
