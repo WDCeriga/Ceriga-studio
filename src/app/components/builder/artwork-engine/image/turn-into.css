@@ -21,3 +21,12 @@
 .cx-tool-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
 .cx-tool-pair>button{margin:0!important}
 .cx-area .cx-split__touch{inset:0;cursor:pointer}
+.cx-split-word{position:absolute;border:1.5px dashed #1f1f1d;border-radius:3px;pointer-events:none}
+.cx-split-words{padding-top:5px;border-top:1px solid #ededea}
+.cx-split-words__line{display:inline-flex;align-items:center;gap:2px;height:28px;padding:0 6px 0 2px;border-radius:6px;background:#f4f4f2;color:#737370}
+.cx-split-words__line[data-on]{color:#1f1f1d}
+.cx-area-bar .cx-split-words__line button{height:24px;min-width:24px;padding:0;justify-content:center;border-radius:5px;background:none;color:inherit}
+.cx-area-bar .cx-split-words__line[data-on] button{background:#1f1f1d;color:#fff}
+.cx-split-words__line input{min-width:0;max-width:210px;height:24px;padding:0 4px;border:0;border-radius:4px;background:none;color:inherit;font-size:13px}
+.cx-split-words__line input:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px #1f1f1d}
+@media(pointer:coarse){.cx-split-words__line{height:38px}.cx-area-bar .cx-split-words__line button{height:34px;min-width:34px}.cx-split-words__line input{height:34px;font-size:16px}}

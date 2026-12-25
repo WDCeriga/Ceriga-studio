@@ -66,7 +66,7 @@ export function initialPatternSettings(id: string, color?: string): PatternPatch
     patternSeed: newPatternSeed(),
     patternCount: definition?.defaultCount ?? (['pinstripes','grid','halftone'].includes(id) ? 18 : ['dots','checks','houndstooth'].includes(id) ? 12 : definition?.category === 'Classic' ? 10 : 8),
     patternOptions: undefined, patternOffsetX: 0, patternOffsetY: 0, patternAlignment: 'independent',
-    opacity: 100, patternScale: id.startsWith('camo-') ? 55 : id==='topographic' ? 75 : 100, patternSpacing: 0, patternSpacingX: 0, patternSpacingY: 0,
+    opacity: 100, patternScale: id.startsWith('camo-') && !definition?.pro ? 55 : id==='topographic' ? 75 : 100, patternSpacing: 0, patternSpacingX: 0, patternSpacingY: 0,
     patternRotation: 0, patternThickness: undefined, patternRandomise: false, flipHorizontal: false, flipVertical: false,
     patternRoughness: 50, patternVariation: 50,patternTileCm:undefined,patternSeamCheck:undefined, patternSource: undefined, patternSourceName: undefined,
     patternSourceWidth: undefined, patternSourceHeight: undefined, patternRepeat: 'grid',
