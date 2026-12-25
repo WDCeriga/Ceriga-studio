@@ -1,12 +1,14 @@
 import clipping, { type Pair } from 'polygon-clipping';
 import type { ShapeControl, ShapePath, ShapePathNode } from '../../../../../lib/shapeGeometry';
+import { editableSvgPath } from '../../../../../lib/artworkMotifs';
+import { DRAWN_SHAPES } from './drawn';
 
 /**
  * Parametric fashion shapes (plan §8.1, Phase 1). Each shape is a pure generator: parameters → vector path,
  * in percentages of the object's box (the same format as every Ceriga shape), so it stays editable,
  * scales cleanly and can later be converted to points. Controls appear automatically in the inspector.
  */
-export type ShapeFamily = 'Badges' | 'Ribbons' | 'Streetwear' | 'Decorative';
+export type ShapeFamily = 'Badges' | 'Ribbons' | 'Streetwear' | 'Decorative' | 'Drawn';
 export type ParametricShape = {
   id: string; label: string; family: ShapeFamily;
   /** Default size in canvas units and whether it starts filled. */
@@ -197,7 +199,35 @@ const SHAPES: ParametricShape[] = [
     } },
 ];
 
-export const PARAMETRIC_SHAPES: Record<string, ParametricShape> = Object.fromEntries(SHAPES.map(shape => [shape.id, shape]));
+const copy = (path: ShapePath): ShapePath => ({ ...path, nodes: path.nodes.map(node => ({ ...node })), ...(path.subpaths ? { subpaths: path.subpaths.map(copy) } : {}) });
+/** The drawn library (scripts/shapes): fixed drawings, still real points. Read once, the first time each is used. */
+const DRAWN: ParametricShape[] = DRAWN_SHAPES.map(([id, label, family, size, d]) => {
+  let path: ShapePath | undefined;
+  return { id, label, family: 'Drawn', size, filled: family !== 'Basics', controls: [], path: () => copy(path ??= editableSvgPath(d)) };
+});
+
+export const PARAMETRIC_SHAPES: Record<string, ParametricShape> = Object.fromEntries([...SHAPES, ...DRAWN].map(shape => [shape.id, shape]));
+const drawn = (family: string) => DRAWN_SHAPES.filter(shape => shape[2] === family).map(shape => shape[0]);
+/** What the shape library offers, in order. */
+export const SHAPE_LIBRARY: Record<string, string[]> = {
+  Basics: ['rect', 'rounded-rect', 'circle', 'ellipse', 'triangle', 'star', 'polygon', 'diamond', 'ring', ...drawn('Basics'), 'semicircle', 'cross', 'chevron', 'trapezoid', 'parallelogram', 'blob'],
+  Symbols: ['deco-spark', ...drawn('Symbols'), 'burst'],
+  Streetwear: [...drawn('Streetwear'), 'street-caution-tape', 'street-barcode'],
+  Studio: drawn('Studio'),
+  Badges: ['badge-shield', 'badge-crest', 'badge-seal', 'badge-arch', 'badge-ticket', 'badge-notched', ...drawn('Badges')],
+  Banners: ['ribbon-swallowtail', ...drawn('Banners')],
+  'Lines & arrows': ['line', 'arrow', 'arc', 'wave', 'zigzag', 'spiral', ...drawn('Lines & arrows')],
+};
+export const LIBRARY_SHAPE_IDS = [...new Set(Object.values(SHAPE_LIBRARY).flat())];
+/** Older drawings no longer offered. Saved designs keep theirs; a new request gets the better one. */
+export const REPLACED_SHAPES: Record<string, string> = {
+  shield: 'badge-shield', 'shield-frame': 'badge-shield-line', 'swallowtail-ribbon': 'ribbon-swallowtail', 'arch-ribbon': 'banner-arch', hangtag: 'tag-string', 'ticket-tag': 'badge-ticket', 'neck-label': 'woven-label',
+  pennant: 'banner-pennant', 'racing-plate': 'badge-notched', 'speed-stripe': 'speed-lines', 'utility-patch': 'badge-frame', 'measurement-tag': 'badge-frame', 'location-pin': 'map-pin', 'tribal-sigil': 'tribal',
+  heart: 'heart-classic', 'lightning-bolt': 'bolt', lightning: 'bolt', crescent: 'moon', cloud: 'cloud-soft', 'speech-bubble': 'speech', badge: 'badge-seal', seal: 'badge-seal', squiggly: 'wave', 'custom-polygon': 'polygon',
+  'ribbon-arched': 'banner-arch', 'ribbon-folded': 'banner-ribbon', 'street-utility-tab': 'tag-string', 'street-warning': 'warning-sign', 'deco-flames': 'flame-strip', 'deco-drips': 'drip', 'deco-barbed-wire': 'barbed',
+};
+/** Shapes that arrive solid rather than as an outline. */
+export const landsFilled = (id: string) => Boolean(PARAMETRIC_SHAPES[id]?.filled) || id === 'arrow' || id === 'burst';
 export const PARAMETRIC_FAMILIES: ShapeFamily[] = ['Badges', 'Ribbons', 'Streetwear', 'Decorative'];
 export const shapesInFamily = (family: ShapeFamily) => SHAPES.filter(shape => shape.family === family).map(shape => shape.id);
 

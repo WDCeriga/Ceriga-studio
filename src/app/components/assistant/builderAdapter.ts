@@ -138,7 +138,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
         objects: art.artworkSummary(elements, scene, full), objects_on_other_side: scene.sided ? elements.filter(item => (item.side ?? 'front') !== scene.side).length : undefined,
         canvas_background:kind==='asset'?{current:(({picture,...settings})=>settings)(backdropLayer(elements)?.canvasBackdrop??{} as Partial<BackdropSettings>),looks:BACKDROP_LOOKS.map(item=>`${item.id} (${item.settings.art}${item.settings.surface==='smooth'?'':', '+item.settings.surface})`),tool:'edit_canvas_background'}:undefined,
         canvas_textures:kind==='asset'?{styles:CANVAS_TEXTURES,placements:['behind','above'],layers:elements.filter(row=>row.canvasTexture).map(row=>({id:row.id,...row.canvasTexture})),tool:'edit_canvas_texture'}:undefined,print_methods:art.ARTWORK_PRINT_METHODS,print_finishes:artworkFinishCapabilities,fonts: art.ARTWORK_FONTS,font_looks:art.ARTWORK_FONT_LOOKS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
-        shapes: full ? art.ARTWORK_SHAPES : lean ? undefined : art.ARTWORK_SHAPES.slice(0, 40), patterns: full ? art.ARTWORK_PATTERNS : lean ? undefined : art.ARTWORK_PATTERNS.slice(0, 30),
+        shapes: lean && !full ? undefined : art.ARTWORK_SHAPES, patterns: full ? art.ARTWORK_PATTERNS : lean ? undefined : art.ARTWORK_PATTERNS.slice(0, 30),
         pattern_targets: kind === 'garment' ? h.artwork.patternTargets : [],
       };
     }

@@ -1,4 +1,4 @@
-import { PARAMETRIC_SHAPES } from '../artwork-engine/geometry/shapes/registry';
+import { LIBRARY_SHAPE_IDS, PARAMETRIC_SHAPES } from '../artwork-engine/geometry/shapes/registry';
 export const ARTWORK_UPLOAD_DRAG_MIME='application/x-ceriga-upload';
 import { PATTERN_CATALOG } from '../../../lib/patternCatalog';
 import { shapeIsClosed, type ShapeGeometryElement } from '../../../lib/shapeGeometry';
@@ -39,11 +39,11 @@ export const SHAPE_ASSETS: StudioAsset[] = [
   { id: 'arrow', label: 'Arrow', kind: 'shape' },
   { id: 'polygon', label: 'Polygon', kind: 'shape' },
   { id: 'diamond', label: 'Diamond', kind: 'shape' },
-  { id: 'rounded-rect', label: 'Rounded Rectangle', kind: 'shape' },
+  { id: 'rounded-rect', label: 'Rounded rectangle', kind: 'shape' },
   { id: 'arc', label: 'Arc', kind: 'shape' },
   { id: 'ring', label: 'Ring', kind: 'shape' },
-  { id: 'semicircle', label: 'Semi-Circle', kind: 'shape' },
-  { id: 'cross', label: 'Cross / Plus', kind: 'shape' },
+  { id: 'semicircle', label: 'Half circle', kind: 'shape' },
+  { id: 'cross', label: 'Plus', kind: 'shape' },
   { id: 'chevron', label: 'Chevron', kind: 'shape' },
   { id: 'trapezoid', label: 'Trapezoid', kind: 'shape' },
   { id: 'parallelogram', label: 'Parallelogram', kind: 'shape' },
@@ -52,7 +52,7 @@ export const SHAPE_ASSETS: StudioAsset[] = [
   { id: 'crescent', label: 'Crescent', kind: 'shape' },
   { id: 'spiral', label: 'Spiral', kind: 'shape' },
   { id: 'wave', label: 'Wave', kind: 'shape' },
-  { id: 'burst', label: 'Burst / Sunburst', kind: 'shape' },
+  { id: 'burst', label: 'Starburst', kind: 'shape' },
   { id: 'badge', label: 'Badge / Seal', kind: 'shape' },
   { id: 'speech-bubble', label: 'Speech Bubble', kind: 'shape' },
   { id: 'cloud', label: 'Cloud', kind: 'shape' },
@@ -61,6 +61,9 @@ export const SHAPE_ASSETS: StudioAsset[] = [
   // Parametric fashion shapes from the Artwork engine registry (Phase 1).
   ...Object.values(PARAMETRIC_SHAPES).map(shape => ({ id: shape.id, label: shape.label, kind: 'shape' as const })),
 ];
+
+/** The shapes on offer. SHAPE_ASSETS also names older ones that saved designs still use. */
+export const LIBRARY_SHAPES: StudioAsset[] = LIBRARY_SHAPE_IDS.map(id => SHAPE_ASSETS.find(asset => asset.id === id)!);
 
 export function canFillShape(element: ShapeGeometryElement) {
   return element.type === 'shape' && shapeIsClosed(element);

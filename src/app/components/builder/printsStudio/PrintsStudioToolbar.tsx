@@ -16,7 +16,7 @@ import {
 } from './PrintsStudioContext';
 import {
   DISTRESS_ASSETS,
-  SHAPE_ASSETS,
+  LIBRARY_SHAPES,
   STUDIO_DRAG_MIME,
   encodeStudioDrag,
   beginPatternDrag,
@@ -297,7 +297,7 @@ export function PrintsStudioToolbar({
         </p>
       ) : null}
       <div className="grid grid-cols-3 gap-1.5">
-        {SHAPE_ASSETS.map((asset) => (
+        {LIBRARY_SHAPES.map((asset) => (
           <AssetCard key={asset.id} asset={asset} color={studio.color} onPlace={onPlaceAsset} />
         ))}
       </div>

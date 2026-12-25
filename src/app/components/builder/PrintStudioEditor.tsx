@@ -20,7 +20,7 @@ import { LetterStretchOverlay } from './artwork-engine/interaction/LetterStretch
 import { useLiveOverlaps } from './artwork-engine/interaction/useLiveOverlaps';
 import { garmentEdges, refreshEdgeText } from './artwork-engine/geometry/garmentEdges';
 import { setGarmentEdges } from './artwork-engine/state/garmentEdges';
-import { PARAMETRIC_SHAPES } from './artwork-engine/geometry/shapes/registry';
+import { landsFilled } from './artwork-engine/geometry/shapes/registry';
 import {artworkTransformPreview} from '../../lib/artworkTransformPreview';
 import {shapePathData} from '../../lib/shapeGeometry';
 import {MultiArtworkTransform} from './printsStudio/MultiArtworkTransform';
@@ -1391,7 +1391,7 @@ export function PrintsDesignStep({
       // Outline weight follows the shape's size so a new shape reads clearly on the garment (2px vanished on a large star).
       ...(kind === 'shape' ? {...studioShapeDefaults(id),borderWidth:Math.max(2,Math.round(Math.min(size.width,size.height)*.04)),shapeStrokeColor:newObjectInk,shapeFilled:false} : {}),
       // Phase 1: solid fashion shapes (badges, barcode, flames…) land filled in the readable ink.
-      ...(kind==='shape'&&PARAMETRIC_SHAPES[id]?.filled?{shapeFilled:true,shapeFillColor:newObjectInk,borderWidth:0}:{}),
+      ...(kind==='shape'&&landsFilled(id)?{shapeFilled:true,shapeFillColor:newObjectInk,borderWidth:0}:{}),
       ...(kind==='shape'&&id==='paint-stain'?{shapeGeometry:'bounds' as const,shapeFilled:true,shapeFillColor:studio.color,shapePath:paintStainPath(),paintStain:{style:'splash',seed:37,spread:65},width:110,height:110}:{}),
       opacity: 100,
       locked: false,

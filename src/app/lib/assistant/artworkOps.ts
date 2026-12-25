@@ -7,7 +7,7 @@ import {placeOnGarment,garmentPlacements,type PlacementId} from '../../component
 import type { DesignElement } from '../../components/builder/PrintStudioEditor';
 import { DEFAULT_PRINT_METHOD, PRINT_METHODS } from '../../components/builder/PrintStudioEditor';
 import { PATTERN_CATALOG, patternDefinition } from '../patternCatalog';
-import { SHAPE_ASSETS } from '../../components/builder/printsStudio/studioAssets';
+import { LIBRARY_SHAPE_IDS, REPLACED_SHAPES } from '../../components/builder/artwork-engine/geometry/shapes/registry';
 import { studioShapeDefaults } from '../studioShapePresets';
 import { initialPatternSettings, patternAppearance, garmentPatternPlacement, customPatternSettings } from '../patternEditing';
 import { createShapeEffect, createTextEffect, shapeEffectControls, textEffectControls, SHAPE_EFFECTS, TEXT_EFFECTS, RETIRED_EFFECTS, type TextEffectId } from '../textEffects';
@@ -51,7 +51,7 @@ export const ARTWORK_FONT_LOOKS: Record<string, string[]> = {
 /** Whether a real bold face exists in the picker's catalogue. */
 const studioBold = (family?: string) => STUDIO_FONTS.find(font => font.family === family)?.weights.includes(700);
 function validateNativeWeight(family:string|undefined,weight:string|undefined){const font=CLOTHING_FONTS.find(font=>font.family===family);if(font&&weight==='bold'&&font.weight<600)throw new ArtworkOpError(`${family} has a regular face only. Use weight normal to keep its actual editable glyphs.`);if(!font&&weight==='bold'&&studioBold(family)===false)throw new ArtworkOpError(`${family} has one weight. Use weight normal.`);}
-export const ARTWORK_SHAPES = SHAPE_ASSETS.filter(shape => shape.id !== 'custom-polygon').map(shape => shape.id);
+export const ARTWORK_SHAPES = LIBRARY_SHAPE_IDS;
 export const ARTWORK_PATTERNS = PATTERN_CATALOG.filter(pattern => pattern.id !== 'custom' && !pattern.retired).map(pattern => pattern.id);
 export const ARTWORK_TEXT_EFFECTS = TEXT_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
 export const ARTWORK_SHAPE_EFFECTS = SHAPE_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
@@ -139,7 +139,7 @@ export function createText(elements: DesignElement[], scene: ArtworkScene, args:
 }
 
 export function createShape(elements: DesignElement[], scene: ArtworkScene, args: { shape: string; x?: number; y?: number; width?: number; height?: number; fill?: string; stroke?: string; stroke_width?: number; filled?: boolean; rotation?: number; opacity?: number; name?: string; side?: 'front' | 'back' }): ArtworkResult {
-  const id = ARTWORK_SHAPES.find(shape => shape === args.shape) ?? ARTWORK_SHAPES.find(shape => shape === ({ rectangle: 'rect', square: 'rect', oval: 'ellipse', circle: 'ellipse' } as Record<string, string>)[args.shape]);
+  const id = ARTWORK_SHAPES.find(shape => shape === args.shape) ?? REPLACED_SHAPES[args.shape] ?? ARTWORK_SHAPES.find(shape => shape === ({ rectangle: 'rect', square: 'rect', oval: 'ellipse', circle: 'ellipse' } as Record<string, string>)[args.shape]);
   if (!id) throw new ArtworkOpError(`Shape "${args.shape}" is not available. Choose one of: ${ARTWORK_SHAPES.join(', ')}.`);
   const defaults = studioShapeDefaults(id), at = centre(scene);
   const filled = args.filled ?? (args.fill ? true : defaults.shapeFilled);
