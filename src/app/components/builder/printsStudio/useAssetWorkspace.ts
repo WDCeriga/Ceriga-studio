@@ -2,6 +2,7 @@ import {artworkBounds} from '../../../lib/artworkGeometry';
 import {placeNativeStudioAsset,type AssetPlacement} from '../../../lib/studioArtwork';
 import {setFontWorkspace} from '../../../lib/workspaceFonts';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { useAuth } from '../../../contexts/AuthContext';
 import { listAssetProjects, listLocalAssetProjects, saveAssetProject, type AssetProject } from '../../../lib/assetLibrary';
 import { deleteStoredAsset, readStoredAssets, withAssetLock, writeStoredAsset } from '../../../lib/assetLibraryStorage';
@@ -11,6 +12,8 @@ import { friendlyError } from '../../../lib/friendlyError';
 
 
 type Point = { x: number; y: number };
+/** What happens once artwork is saved. It only goes on a garment when the customer asked for that. */
+export type AfterSave = { then: 'stay' } | { then: 'close' } | { then: 'garment'; placement?: AssetPlacement };
 type Snapshot = { project: AssetProject; selectedId: string | null };
 const signature = (project: AssetProject) => JSON.stringify([project.name, project.width, project.height, project.background, project.elements]);
 const clone = <T,>(value: T): T => structuredClone(value);
@@ -48,7 +51,7 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
   const [future, setFuture] = useState<Snapshot[]>([]);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const pendingPlacement = useRef<AssetPlacement | undefined>(undefined);
+  const pendingNext = useRef<AfterSave>({ then: 'stay' });
   const [error, setError] = useState<string | null>(null);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [library, setLibrary] = useState<AssetProject[]>([]);
@@ -133,12 +136,14 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
     if (dirty) setConfirmBack(true);
     else { updateSnapshot(null); void clearDraft().catch(error => setError(message(error))); }
   }, [dirty, clearDraft, updateSnapshot]);
-  const save = useCallback(async (asNew = false, suppliedName?: string, placement?: AssetPlacement) => {
+  const save = useCallback(async ({ asNew = false, name: suppliedName, next }: { asNew?: boolean; name?: string; next?: AfterSave } = {}) => {
     const current = snapshotRef.current;
     if (!current || busyRef.current) return;
-    // A name prompt finishes the same trip to the garment, so it keeps these choices.
-    if (suppliedName === undefined) pendingPlacement.current = placement;
-    const name = (suppliedName ?? current.project.name).trim();
+    // A name prompt finishes the same request, so it keeps what was asked for.
+    if (suppliedName === undefined) pendingNext.current = next ?? { then: 'stay' };
+    const typed = (suppliedName ?? current.project.name).trim();
+    // A copy kept under the same name would look identical in the library.
+    const name = asNew && !suppliedName && typed && library.some(item => item.id === current.project.id && item.name === typed) ? `${typed} copy`.slice(0, 120) : typed;
     if (!name || name === 'Untitled Asset') { setNameInput(''); setNameRequest({ asNew }); return; }
     busyRef.current = true; setBusy(true); setError(null); setNameRequest(null); setConfirmBack(false);
     const savingScope = scope;
@@ -149,12 +154,22 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
       if (scopeRef.current !== savingScope) throw new Error('The signed-in account changed. The saved asset remains in its original account.');
       setLibrary(items => [saved, ...items.filter(item => item.id !== saved.id)]);
       await clearDraft();
-      setRecovery(null); updateSnapshot(null); setPast([]); setFuture([]);
-      onPlaceOnGarment(saved, undefined, pendingPlacement.current);
-      pendingPlacement.current = undefined;
+      setRecovery(null);
+      const after = pendingNext.current;
+      if (after.then === 'stay') {
+        // Undo still works after saving; a copy's history belongs to the copy, never to the original.
+        const own = (item: Snapshot): Snapshot => ({ ...item, project: { ...item.project, id: saved.id, createdAt: saved.createdAt, updatedAt: saved.updatedAt, group: saved.group } });
+        setPast(items => items.map(own)); setFuture(items => items.map(own));
+        setBaseline(signature(saved)); updateSnapshot({ project: saved, selectedId: snapshotRef.current?.selectedId ?? null });
+        toast.success(asNew ? `Copy saved to your Asset Library as “${saved.name}”` : 'Saved to your Asset Library');
+        return;
+      }
+      updateSnapshot(null); setPast([]); setFuture([]);
+      if (after.then === 'garment') onPlaceOnGarment(saved, undefined, after.placement);
+      else toast.success('Saved to your Asset Library');
     } catch (error) { setError(message(error)); }
     finally { busyRef.current = false; setBusy(false); }
-  }, [scope, userId, clearDraft, onPlaceOnGarment, updateSnapshot]);
+  }, [scope, userId, library, clearDraft, onPlaceOnGarment, updateSnapshot]);
   const insert = useCallback((asset: AssetProject, point?: Point) => {
     if (busyRef.current) return;
     const current = snapshotRef.current;

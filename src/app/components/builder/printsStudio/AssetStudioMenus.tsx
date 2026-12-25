@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import * as Popover from '@radix-ui/react-popover';
 import { Check, ChevronDown, Frame, PaintBucket, Plus, Shirt } from 'lucide-react';
 import { AdvancedColorPopover } from '../PrintStudioColorPopover';
@@ -53,7 +54,9 @@ export function AddToGarmentMenu({ workspace }: { workspace: Workspace }) {
   const { project, busy, garmentSide } = workspace;
   const params = new URLSearchParams(window.location.search), standalone = params.has('asset'), currentId = params.get('projectId');
   const [target, setTarget] = useState<GarmentTarget | null>(null), [choosing, setChoosing] = useState(false);
-  const [open, setOpen] = useState(false), [keepBackground, setKeepBackground] = useState(true), [trim, setTrim] = useState(true), [side, setSide] = useState<'front' | 'back'>(garmentSide), [width, setWidth] = useState(140), [preview, setPreview] = useState<string | null>(null);
+  // "Use on garment" in the Asset Library opens the artwork with this panel ready.
+  const asked = Boolean((useLocation().state as { addToGarment?: boolean } | null)?.addToGarment);
+  const [open, setOpen] = useState(asked), [keepBackground, setKeepBackground] = useState(true), [trim, setTrim] = useState(true), [side, setSide] = useState<'front' | 'back'>(garmentSide), [width, setWidth] = useState(140), [preview, setPreview] = useState<string | null>(null);
   useEffect(() => {
     if (!open || !project) return;
     let cancelled = false; setSide(garmentSide); setPreview(null);
@@ -65,8 +68,8 @@ export function AddToGarmentMenu({ workspace }: { workspace: Workspace }) {
   if (!project) return null;
   const empty = !project.elements.some(element => !element.hidden && !element.tracingReference), background = keepBackground ? project.background : undefined, frame = assetPlacementFrame(project, trim);
   const needsGarment = standalone && !target;
-  const add = () => { if (needsGarment) { setChoosing(true); return; } setOpen(false); void workspace.save(false, undefined, { background, trim, side, width, ...(target ? { target } : {}) }); };
-  return <Menu open={open} onOpenChange={setOpen} label="Add to garment" width={300} align="end" trigger={<button type="button" className="asset-save-primary as-add" disabled={busy}><Shirt size={14} /><span>{busy ? 'Saving…' : 'Add to garment'}</span></button>}>
+  const add = () => { if (needsGarment) { setChoosing(true); return; } setOpen(false); void workspace.save({ next: { then: 'garment', placement: { background, trim, side, width, ...(target ? { target } : {}) } } }); };
+  return <Menu open={open} onOpenChange={setOpen} label="Add to garment" width={300} align="end" trigger={<button type="button" className="as-add" disabled={busy}><Shirt size={14} /><span>Add to garment</span></button>}>
     <div className="as-preview"><div style={{ aspectRatio: `${frame.width} / ${frame.height}`, background }}>{preview && <img alt="" src={preview} style={{ width: `${project.width / frame.width * 100}%`, height: `${project.height / frame.height * 100}%`, left: `${-frame.x / frame.width * 100}%`, top: `${-frame.y / frame.height * 100}%` }} />}</div></div>
     <label className="as-field-label">Garment</label>
     {choosing || needsGarment

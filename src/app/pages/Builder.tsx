@@ -982,6 +982,10 @@ function BuilderContent() {
   const artworkExit=useEditorExit({to:'/library',label:'Asset Library'});
   useEffect(()=>{if(assetParam&&assetOpened.current&&!studioAssetWorkspace.project&&!placedOnGarment.current)navigate(artworkExit.to,{replace:true,state:RETURN_STATE});},[assetParam,studioAssetWorkspace.project,artworkExit.to,navigate]);
 
+  // Once new artwork (or a copy) is saved, the address is that artwork's, so a refresh opens it again.
+  const openAssetId=studioAssetWorkspace.project?.id;
+  useEffect(()=>{if(!assetParam||!assetOpened.current||!openAssetId||assetParam===openAssetId||!studioAssetWorkspace.library.some(asset=>asset.id===openAssetId))return;setSearchParams(prev=>{const next=new URLSearchParams(prev);next.set('asset',openAssetId);next.delete('name');return next;},{replace:true,state:window.history.state?.usr});},[assetParam,openAssetId,studioAssetWorkspace.library,setSearchParams]);
+
   const [stitchRegion, setStitchRegion] = useState<StitchRegion>('neckline');
   const [stitchCloseUp, setStitchCloseUp] = useState(false);
   const [panellingTool, setPanellingTool] = useState<GarmentPanelTool>('pen');
@@ -2266,7 +2270,8 @@ function BuilderContent() {
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        handleSave(false);
+        if(studioAssetWorkspace.project){if(studioAssetWorkspace.dirty||!studioAssetWorkspace.library.some(asset=>asset.id===studioAssetWorkspace.project?.id))void studioAssetWorkspace.save();}
+        else handleSave(false);
         return;
       }
       if ((e.metaKey || e.ctrlKey) && ['z','y'].includes(e.key.toLowerCase())) {
@@ -2282,7 +2287,7 @@ function BuilderContent() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleSave, undo, redo,panellingActive,panellingDraftPointCount,studioAssetWorkspace.project,studioAssetWorkspace.undo,studioAssetWorkspace.redo]);
+  }, [handleSave, undo, redo,panellingActive,panellingDraftPointCount,studioAssetWorkspace.project,studioAssetWorkspace.dirty,studioAssetWorkspace.library,studioAssetWorkspace.save,studioAssetWorkspace.undo,studioAssetWorkspace.redo]);
 
   // Builder usage for superadmin Statistics (active time, sections, saves, orders). Best effort; signed-in Supabase users only.
   const trackedStep = TRACKED_SECTION_STEP[redesignSection] ?? 1;
