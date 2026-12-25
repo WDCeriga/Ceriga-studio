@@ -40,8 +40,8 @@ export const STREET_SPECS: Spec[] = [
   spec('street-barbed', 'Barbed wire rows', STREET, 24, { Ground: '#E9E4D8', Wire: '#1E1F22' }, [opt('rows', 'Rows', 3, 1, 8, ''), opt('barbs', 'Barbs', 4, 2, 8, ''), opt('size', 'Barb size', 55, 20, 100), opt('weight', 'Wire weight', 45, 15, 100)], { fixed: true, choices: [{ key: 'style', label: 'Layout', value: 'rows', options: [{ value: 'rows', label: 'Rows' }, { value: 'cross', label: 'Crossed' }] }] }),
   spec('street-chain', 'Chain rows', STREET, 18, { Ground: '#1B1C20', Chain: '#C9CBCB' }, [opt('rows', 'Rows', 4, 1, 10, ''), opt('links', 'Links', 4, 2, 10, ''), opt('weight', 'Link weight', 50, 20, 100)], { fixed: true }),
   spec('street-skull', 'Skulls & crosses', STREET, 24, { Ground: '#1B1B1E', Skull: '#EAE3D3', Cross: '#8D8A83' }, tossOptions(64, 4, 12, 20), { choices: LAYOUT }),
-  spec('street-cross', 'Gothic cross', STREET, 20, { Ground: '#EDE7DA', Cross: '#1C1C1F' }, tossOptions(72, 4, 0, 0), { choices: [{ ...LAYOUT[0], value: 'drop' }] }),
-  spec('street-tribal', 'Tribal repeat', STREET, 28, { Ground: '#D9D3C6', Tribal: '#1B1B1D' }, tossOptions(84, 2, 0, 0), { choices: [{ ...LAYOUT[0], value: 'drop' }] }),
+  spec('street-cross', 'Gothic cross', STREET, 20, { Ground: '#EDE7DA', Cross: '#1C1C1F' }, tossOptions(72, 4, 0, 0), { fixed: true, choices: [{ ...LAYOUT[0], value: 'drop', options: LAYOUT[0].options.slice(1) }] }),
+  spec('street-tribal', 'Tribal repeat', STREET, 28, { Ground: '#D9D3C6', Tribal: '#1B1B1D' }, tossOptions(84, 2, 0, 0), { fixed: true, choices: [{ ...LAYOUT[0], value: 'drop', options: LAYOUT[0].options.slice(1) }] }),
   spec('street-bolt', 'Lightning toss', STREET, 24, { Ground: '#23314F', Bolt: '#F2E9D3', 'Second bolt': '#E2A32B' }, tossOptions(62, 4, 25, 35), { choices: LAYOUT }),
   spec('street-cherry', 'Cherry toss', STREET, 22, { Ground: '#F3ECDD', Cherry: '#A8212B', Heart: '#2F4A3A' }, tossOptions(62, 4, 25, 15), { choices: LAYOUT }),
   spec('street-butterfly', 'Butterfly toss', STREET, 26, { Ground: '#E4E1E6', Butterfly: '#26242B', 'Second butterfly': '#7E6C9C' }, tossOptions(66, 4, 60, 45), { choices: LAYOUT }),
@@ -52,21 +52,21 @@ export const STREET_SPECS: Spec[] = [
   spec('floral-rose', 'Rose', FLORAL, 28, { Ground: '#19191C', Rose: '#A92A30', 'Inner petals': '#CF4A45', Leaf: '#4A6350' }, [opt('flowers', 'Roses', 7, 3, 16, ''), opt('size', 'Rose size', 62, 35, 90), opt('leaves', 'Leaves', 80)]),
   spec('floral-daisy', 'Daisy toss', FLORAL, 20, { Ground: '#6F8093', Petal: '#F4EFE2', Centre: '#E0A530' }, [opt('flowers', 'Flowers', 16, 5, 36, ''), opt('size', 'Flower size', 58, 30, 90), opt('petals', 'Petals', 11, 6, 16, '')]),
 
-  spec('floral-damask', 'Damask', 'Ornament', 22, { Ground: '#26312C', Ornament: '#4A5D51', Highlight: '#93A28C' }, [opt('size', 'Motif size', 62, 35, 90)], { fixed: true }),
+  spec('floral-damask', 'Damask', 'Ornament', 22, { Ground: '#26312C', Ornament: '#4A5D51', Highlight: '#93A28C' }, [opt('size', 'Motif size', 62, 35, 90), opt('wide', 'Motif width', 50), opt('frame', 'Vine weight', 50)], { fixed: true }),
 
   spec('coat-leopard', 'Leopard', ANIMAL, 26, { Ground: '#CDA26B', Rosette: '#1F1712', Centre: '#9C6532' }, [opt('spots', 'Rosettes', 52, 20, 110, ''), opt('size', 'Size', 55), opt('fill', 'Small spots', 55)]),
   spec('coat-zebra', 'Zebra', ANIMAL, 58, { Ground: '#F3EDE0', Stripe: '#1A1819' }, [opt('stripes', 'Stripes', 15, 7, 24, ''), opt('flow', 'Flow', 55), opt('weight', 'Stripe weight', 52, 25, 80)]),
   spec('coat-tiger', 'Tiger', ANIMAL, 58, { Ground: '#C5792F', Stripe: '#19120F', Light: '#E7C48C' }, [opt('stripes', 'Stripes', 13, 7, 22, ''), opt('flow', 'Flow', 45), opt('weight', 'Stripe weight', 45, 20, 80)]),
 
   spec('camo-pixel', 'Pixel camo', CAMO, 58, { Ground: '#A79E7E', 'Pixel 1': '#66704F', 'Pixel 2': '#7A644A', 'Pixel 3': '#2C3128' }, [opt('pixels', 'Pixels across', 128, 64, 160, ''), opt('size', 'Shape size', 50), opt('breakup', 'Loose pixels', 45)]),
-  spec('camo-city', 'City camo', CAMO, 58, { Ground: '#A9ACAD', 'Shape 1': '#6B6F73', 'Shape 2': '#DADBD8', 'Shape 3': '#26282B' }, [opt('size', 'Shape size', 50), opt('ragged', 'Ragged edges', 40)]),
-  spec('camo-snow', 'Snow camo', CAMO, 58, { Ground: '#EDEDE8', 'Shape 1': '#C9CCCB', 'Shape 2': '#9FA5A6', 'Shape 3': '#5E6568' }, [opt('size', 'Shape size', 50), opt('ragged', 'Ragged edges', 60)]),
+  spec('camo-city', 'City camo', CAMO, 58, { Ground: '#A9ACAD', 'Shape 1': '#6B6F73', 'Shape 2': '#DADBD8', 'Shape 3': '#26282B' }, [opt('size', 'Shape size', 50), opt('ragged', 'Ragged edges', 40), opt('dark', 'Dark shapes', 50)]),
+  spec('camo-snow', 'Snow camo', CAMO, 58, { Ground: '#EDEDE8', 'Shape 1': '#C9CCCB', 'Shape 2': '#9FA5A6', 'Shape 3': '#5E6568' }, [opt('size', 'Shape size', 50), opt('ragged', 'Ragged edges', 60), opt('dark', 'Dark shapes', 40)]),
 
   spec('camo-splinter', 'Splinter camo', CAMO, 58, { Ground: '#8C9088', 'Shard 1': '#5E645D', 'Shard 2': '#B9BBB2', 'Shard 3': '#2A2D2C' }, [opt('shards', 'Shards', 90, 24, 160, ''), opt('lean', 'Lean', 45), opt('rain', 'Rain marks', 50)]),
 
   spec('check-vichy', 'Gingham', CHECKS, 9, { Ground: '#F6F3EA', Check: '#3E5C7E' }, [opt('checks', 'Checks', 4, 1, 12, ''), opt('balance', 'Check width', 50, 25, 75), opt('half', 'Half tone', 45, 20, 70)], { fixed: true }),
-  spec('dye-acid', 'Acid wash', DYE, 52, { Dark: '#25282D', 'Mid 1': '#4C525A', 'Mid 2': '#868D94', Light: '#CFD3D3' }, [opt('size', 'Crease size', 50), opt('bleach', 'Bleach', 45)]),
-  spec('dye-mist', 'Cloud dye', DYE, 58, { Deep: '#2F4763', 'Mid 1': '#5F7F99', 'Mid 2': '#A9BFC4', Light: '#EAE4D6' }, [opt('size', 'Cloud size', 50), opt('contrast', 'Contrast', 55)]),
+  spec('dye-acid', 'Acid wash', DYE, 52, { Dark: '#25282D', 'Mid 1': '#4C525A', 'Mid 2': '#868D94', Light: '#CFD3D3' }, [opt('size', 'Crease size', 50), opt('bleach', 'Bleach', 45), opt('crease', 'Creases', 50)]),
+  spec('dye-mist', 'Cloud dye', DYE, 58, { Deep: '#2F4763', 'Mid 1': '#5F7F99', 'Mid 2': '#A9BFC4', Light: '#EAE4D6' }, [opt('size', 'Cloud size', 50), opt('contrast', 'Contrast', 55), opt('wisps', 'Wisps', 50)]),
   spec('texture-fleck', 'Neps', DYE, 58, { 'Fleck 1': '#ECE5D6', 'Fleck 2': '#B4553F', 'Fleck 3': '#3E5C7E' }, [opt('flecks', 'Flecks', 900, 100, 1800, ''), opt('size', 'Fleck size', 45), opt('long', 'Length', 45)], { background: undefined }),
   spec('texture-splat', 'Ink splatter', DYE, 46, { Ink: '#1D1D20' }, [opt('amount', 'Amount', 45), opt('size', 'Splat size', 50), opt('burst', 'Burst', 55)], { background: undefined, minColors: 1, maxColors: 1 }),
 ];
@@ -255,7 +255,7 @@ export function streetTile(kind: string, t: Tile): { width?: number; height?: nu
         const s = seed + k * 131, field = sampleField((u, v) => { const wu = u + (periodic(u, v, 6, s + 1) - .5) * .11, wv = v + (periodic(u, v, 6, s + 2) - .5) * .07; return stretched(wu, wv, cells, Math.round(cells * 1.5), s) * .5 + stretched(wu, wv, cells * 2, cells * 3, s + 3) * .34 + stretched(wu, wv, cells * 6, cells * 7, s + 4) * (.05 + rough * .2); }, res);
         out.push(shape(isoPath(field, res, size, share(field, cover)), k));
       };
-      const snow = kind === 'camo-snow'; layer(1, snow ? .36 : .42); layer(2, snow ? .22 : .26); layer(3, snow ? .08 : .17); return {};
+      const snow = kind === 'camo-snow'; layer(1, snow ? .36 : .42); layer(2, snow ? .22 : .26); layer(3, .01 + p('dark') * (snow ? .18 : .32)); return {};
     }
     case 'check-vichy': {
       const k = whole('checks'), step = size / k, w = step * p('balance'), at = (i: number) => (i + .5) * step - w / 2, half = p('half'), rows: string[] = [], columns: string[] = [], solid: string[] = [];
@@ -265,11 +265,11 @@ export function streetTile(kind: string, t: Tile): { width?: number; height?: nu
     case 'dye-acid': {
       // Tight creases bleach white, the cloth between them mottles, and every tone melts into the next.
       const cells = Math.round(9 - p('size') * 5), lift = (p('bleach') - .5) * .5, crease = (u: number, v: number, c: number, s: number) => { const wu = u + (fbm(u, v, 5, 3, s + 3) - .5) * .13, wv = v + (fbm(u, v, 5, 3, s + 9) - .5) * .13; return 1 - Math.abs(fbm(wu, wv, c, 3, s) * 2 - 1) * 2.4; };
-      return dyed(t, (u, v) => clamp(.34 + lift + clamp(crease(u, v, cells, seed)) ** 5 * .26 + clamp(crease(u, v, cells * 2 + 1, seed + 50)) ** 5 * .2 + (fbm(u, v, 7, 5, seed + 70) - .5) * 1.7 + (periodic(u, v, 60, seed + 90) - .5) * .16), 10, 170);
+      return dyed(t, (u, v) => clamp(.34 + lift + clamp(crease(u, v, cells, seed)) ** 5 * .52 * p('crease') + clamp(crease(u, v, cells * 2 + 1, seed + 50)) ** 5 * .4 * p('crease') + (fbm(u, v, 7, 5, seed + 70) - .5) * 1.7 + (periodic(u, v, 60, seed + 90) - .5) * .16), 10, 170);
     }
     case 'dye-mist': {
       const cells = Math.max(2, Math.round(6 - p('size') * 3)), c = 1.2 + p('contrast') * 2.4;
-      return dyed(t, (u, v) => { const wu = u + (fbm(u, v, 3, 3, seed + 3) - .5) * .4, wv = v + (fbm(u, v, 3, 3, seed + 9) - .5) * .4, wisps = 1 - Math.abs(fbm(wu, wv, cells * 2, 4, seed + 30) * 2 - 1) * 2; return clamp(.42 + (fbm(wu, wv, cells, 3, seed) - .5) * c + clamp(wisps) ** 2 * .14 - .02); }, 30, 150);
+      return dyed(t, (u, v) => { const wu = u + (fbm(u, v, 3, 3, seed + 3) - .5) * .4, wv = v + (fbm(u, v, 3, 3, seed + 9) - .5) * .4, wisps = 1 - Math.abs(fbm(wu, wv, cells * 2, 4, seed + 30) * 2 - 1) * 2; return clamp(.42 + (fbm(wu, wv, cells, 3, seed) - .5) * c + clamp(wisps) ** 2 * .28 * p('wisps') - .02); }, 30, 150);
     }
     case 'floral-damask': {
       // Half of the ornament is drawn and mirrored: a palmette inside two leaf scrolls, set in a half drop.
@@ -278,9 +278,9 @@ export function streetTile(kind: string, t: Tile): { width?: number; height?: nu
         ['M0 -1.02C.16 -.86 .2 -.7 .1 -.52C.2 -.72 .36 -.76 .44 -.62C.38 -.42 .24 -.3 .06 -.26C.22 -.24 .36 -.14 .34 .02C.22 .06 .08 0 0 -.12Z', 2],
         ['M.1 .5C.22 .5 .42 .42 .5 .28C.44 .3 .3 .36 .1 .5ZM.62 .12C.72 .12 .76 0 .7 -.14C.68 -.04 .66 .04 .62 .12ZM0 .92C.05 .8 .06 .68 0 .58ZM.16 .2C.22 .3 .16 .4 .06 .42C.1 .34 .12 .28 .16 .2Z', 2],
         ['M0 -.9C.07 -.78 .07 -.66 0 -.54ZM.14 -.56C.22 -.64 .3 -.66 .36 -.6C.3 -.52 .22 -.46 .12 -.42ZM.1 -.18C.18 -.18 .24 -.12 .25 -.04C.18 -.04 .12 -.08 .06 -.14Z', 0]];
-      const frame = (x: number) => { const steps = 60, edge = (side: number) => Array.from({ length: steps + 1 }, (_, i) => { const v = i / steps, w = size * .013 * (1.25 - Math.cos(v * TAU * 2) * .75); return `${f(x + Math.cos(v * TAU) * wide * .5 + side * w)} ${f(v * size)}`; }); return 'M' + edge(-1).join('L') + 'L' + edge(1).reverse().join('L') + 'Z'; };
+      const frame = (x: number) => { const steps = 60, edge = (side: number) => Array.from({ length: steps + 1 }, (_, i) => { const v = i / steps, w = size * .026 * p('frame') * (1.25 - Math.cos(v * TAU * 2) * .75); return `${f(x + Math.cos(v * TAU) * wide * .5 + side * w)} ${f(v * size)}`; }); return 'M' + edge(-1).join('L') + 'L' + edge(1).reverse().join('L') + 'Z'; };
       for (const base of [0, wide, size]) out.push(shape(frame(base), 1));
-      for (const [d, ink] of half) for (const [x, y] of [[0, 0], [size, 0], [0, size], [size, size], [wide, wide]]) for (const flip of [1, -1]) out.push(shape(d, ink, { transform: `translate(${f(x)} ${f(y)}) scale(${r3(k * .52 * flip)} ${r3(k * .82)})` }));
+      for (const [d, ink] of half) for (const [x, y] of [[0, 0], [size, 0], [0, size], [size, size], [wide, wide]]) for (const flip of [1, -1]) out.push(shape(d, ink, { transform: `translate(${f(x)} ${f(y)}) scale(${r3(k * (.4 + p('wide') * .24) * flip)} ${r3(k * .82)})` }));
       return {};
     }
     case 'camo-splinter': {
