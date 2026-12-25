@@ -1,5 +1,5 @@
 import { captureCanvas, isWebKit } from '../../lib/captureCanvas';
-import { effectsDrawn } from '../../lib/imageFilterRendering';
+import { waitForImageFilters } from '../../lib/imageFilterRendering';
 
 const MAX_SIDE = 900;
 
@@ -107,7 +107,19 @@ async function captureDesign(options:{backgroundColor?:string; maxSide?: number;
   const root = candidates[0]?.element;
   if (!root) throw new Error('The garment preview is not on screen, so the design could not be viewed.');
   // Just after opening, pictures show plain until their effects are drawn. A photo or AI check of that would be wrong.
-  if (!await effectsDrawn(root)) throw new Error('Your artwork was still loading. Try again in a moment.');
+  await Promise.race([document.fonts.ready, new Promise((_, reject) => setTimeout(() => reject(new Error('Fonts are still loading. Inspect the design again once they finish.')), 10000))]);
+  await waitForImageFilters(root);
+  // Font outlining can resize/re-anchor live text after React has painted. A view of
+  // the old frame is not evidence that the final lettering fits.
+  const deadline = performance.now() + 10000;
+  let previous = '', stable = 0;
+  while (stable < 3) {
+    await waitForImageFilters(root, Math.max(100, deadline - performance.now()));
+    const signature = JSON.stringify([...root.querySelectorAll<HTMLElement>('[data-print-id], [data-text-body], [data-vector-text]')].map(node => { const r=node.getBoundingClientRect();return [node.dataset.printId,r.x,r.y,r.width,r.height]; }));
+    stable = signature === previous ? stable + 1 : 0; previous = signature;
+    if (performance.now() > deadline) throw new Error('The lettering layout is still changing. Wait, then inspect the design again.');
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
   const ratio = Math.min(3, (options.maxSide ?? MAX_SIDE) / Math.max(root.clientWidth, root.clientHeight));
   const canvas = await captureCanvas(root, {
     width:root.clientWidth,height:root.clientHeight,
@@ -121,4 +133,20 @@ async function captureDesign(options:{backgroundColor?:string; maxSide?: number;
     filter: node => !(node instanceof Element) || !options.without?.(node) && !node.matches('[data-handles], [data-inline-toolbar], [data-editor-chrome]:not([data-wrapped-artwork]), [data-part-outline], [data-measurement-overlay], .cai, .cai *'),
   });
   return { canvas, root };
+}
+
+/** Measured from the same settled live artboard used for the picture. Cropped imagery
+ * is separate from text warnings: an intentional photo bleed is not a broken word. */
+export function canvasLayoutCheck(elements: {id:string;type:string;content:string;hidden?:boolean}[]) {
+  const root=[...document.querySelectorAll<HTMLElement>('[data-asset-artboard]')].find(node=>node.getBoundingClientRect().width>80);
+  if(!root)return undefined;
+  const board=root.getBoundingClientRect();
+  const rows=elements.filter(element=>!element.hidden).flatMap(element=>{
+    const node=[...root.querySelectorAll<HTMLElement>(':scope > [data-print-id]')].find(node=>node.dataset.printId===element.id);
+    if(!node)return [];
+    const box=node.getBoundingClientRect(),bounds={left:(box.left-board.left)/board.width,top:(box.top-board.top)/board.height,right:(box.right-board.left)/board.width,bottom:(box.bottom-board.top)/board.height};
+    const edges=Object.entries(bounds).filter(([edge,value])=>edge==='left'||edge==='top'?value<-.002:value>1.002).map(([edge])=>edge);
+    return edges.length?[{id:element.id,type:element.type,text:element.type==='text'?element.content:undefined,edges,bounds}]:[];
+  });
+  return {potentially_clipped_text:rows.filter(row=>row.type==='text'),other_edge_crops:rows.filter(row=>row.type!=='text'),note:'Measured rendered frames, fractions of the artboard. Inspect the image too. Fix accidental text clipping; preserve deliberate cropping requested by the user.'};
 }

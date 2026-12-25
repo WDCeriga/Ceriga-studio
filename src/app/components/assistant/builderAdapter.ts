@@ -14,7 +14,7 @@ import { FABRIC_LIBRARY } from '../../data/garmentFabrics';
 import * as art from '../../lib/assistant/artworkOps';
 import * as doc from '../../lib/assistant/labelPackagingOps';
 import { cropImage, imagePixels } from './transport';
-import { snapshotDesign } from './designSnapshot';
+import { snapshotDesign, canvasLayoutCheck } from './designSnapshot';
 import {livePartCrossSections} from '../../lib/assistant/partCrossSections';
 import type { AssistantAdapter, BatchHandle, ProductionIssue, ToolOutcome } from './types';
 
@@ -410,7 +410,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             const reference=env.attachments.find(file=>file.kind==='image'&&!file.loose);
             let comparison:unknown;
             if(reference){try{const [source,result]=await Promise.all([analyseReference(reference.dataUrl),analyseReference(image)]);comparison=compareReferenceAnalyses(source,result)}catch{comparison={unavailable:true,note:'Use visual comparison; image diagnostics could not be calculated.'}}}
-            return ok(`Looked at the ${kind === 'garment' ? `${a.side ?? scene.side} of the garment` : 'canvas'}`, { image, comparison });
+            return ok(`Looked at the ${kind === 'garment' ? `${a.side ?? scene.side} of the garment` : 'canvas'}`, { image, comparison, layout_check:kind==='asset'?canvasLayoutCheck(h.artwork.read().elements):undefined });
           }
           case 'select_object': {
             const id = a.id ? String(a.id) : null;

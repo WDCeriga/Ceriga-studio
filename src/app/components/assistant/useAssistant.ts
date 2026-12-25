@@ -45,12 +45,13 @@ export type Approval = { messageId: string; title: string; detail: string; resol
 
 /** Matching a reference takes several build-look-correct rounds. */
 const MAX_STEPS = 28;
-/** Sent once with a picture of the piece when the AI thinks new artwork is finished. */
+/** A settled render is required after the last edit, including corrections made during review. */
 const ART_REVIEW = `[Studio review, not from the user] Inspect the rendered piece against the user's brief and chosen direction.
 - Does the promised concept actually appear, with deliberate hierarchy and relationships rather than a generic template?
 - Match the requested scale: a detailed full graphic should compose across the available canvas; a small logo or intentionally quiet design should retain its negative space.
 - Check exact wording, letter spacing, legibility, image crops, masks, layer order, cut-out edges and texture scale. Distinguish an intentional crop from accidental clipping.
 - Correct only real weaknesses, using editable tools. Do not add effects, slogans, objects or paid imagery just to make a review produce changes. If a necessary missing ingredient needs generation, respect the approved request and its limits.
+Any correction invalidates this picture: call view_design again after the correction, wait for the rendered result, and inspect it before finishing. Read layout_check for potentially clipped text; keep edge crops only when the brief deliberately calls for them. Do not rely on an earlier screenshot or coordinates alone.
 If the design already fulfils the brief, leave it alone. Do not invent a quality score or call it an exact match just because tools succeeded. Reply briefly with what changed and useful edit options.`;
 /** The server accepts 120 input items; fold older steps of a reply well before that. */
 const COMPACT_AT = 84, COMPACT_KEEP = 44;
@@ -258,8 +259,9 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     };
     try {
       setPhase('Reviewing credit cost');state.billing=await confirmAssistantBilling('assistant',controller.signal);
-      // One generated picture, or three things made by hand, counts as a new piece.
-      let made = 0, reviewed = false, waitingForAnswer = false;
+      // Every artwork edit invalidates the final view, including small placement corrections.
+      let artworkRevision = 0, viewedRevision = -1, reviewRounds = 0, waitingForAnswer = false, reviewWarning = '';
+      const needsArtworkReview = () => changed && target.scope.includes('artwork') && !waitingForAnswer;
       for (let step = 0; step < MAX_STEPS; step++) {
         compact();
         const calls: { call_id: string; name: string; arguments: string }[] = [];
@@ -273,13 +275,20 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
         if (controller.signal.aborted) throw new DOMException('Stopped', 'AbortError');
         if (failure) throw new Error((failure as { message: string }).message);
         if (!calls.length) {
-          // New artwork gets one hard look before it is called finished; left alone, the AI stops at the first good picture.
-          if (!canReviewAssistantBilling(state.billing) || reviewed || made < 3 || !target.scope.includes('artwork') || step > MAX_STEPS - 6) break;
-          reviewed = true; setPhase('Pushing it further');
-          const view = await runTool(target, reply.id, 'view_design', '{}', controller.signal, state), picture = view.ok ? (view.data as { image?: unknown } | undefined)?.image : undefined;
-          if (typeof picture !== 'string') break;
+          if (!needsArtworkReview()) break;
+          if (reviewRounds > 0 && viewedRevision === artworkRevision) break;
+          if (!canReviewAssistantBilling(state.billing) || reviewRounds >= 3 || step >= MAX_STEPS - 2) {
+            if (viewedRevision !== artworkRevision) reviewWarning = 'The changes are applied, but the result after the latest edits has not been visually verified. Check clipping and placement before treating it as finished.';
+            break;
+          }
+          setPhase(reviewRounds ? 'Checking the corrected layout' : 'Reviewing the finished artwork');
+          const view = await runTool(target, reply.id, 'view_design', '{}', controller.signal, state), viewData = view.ok ? view.data : undefined, picture = (viewData as { image?: unknown } | undefined)?.image;
+          if (typeof picture !== 'string') { reviewWarning = 'The changes are applied, but the final rendered artwork could not be inspected. Clipping and placement remain unverified.'; break; }
+          reviewRounds++; viewedRevision = artworkRevision;
+          visualReview = updateVisualReview(visualReview, 'view_design', true, viewData, false);
+          const diagnostics = (viewData as {layout_check?:unknown}|undefined)?.layout_check;
           stepStarts.push(input.length);
-          input = [...input, ...output, { role: 'user', content: [{ type: 'input_text', text: ART_REVIEW }, { type: 'input_image', image_url: picture }] }];
+          input = [...input, ...output, { role: 'user', content: [{ type: 'input_text', text: ART_REVIEW + (diagnostics ? '\nRendered layout check: ' + JSON.stringify(diagnostics) : '') }, { type: 'input_image', image_url: picture }] }];
           patch(reply.id, () => ({ text: '' }));
           continue;
         }
@@ -291,8 +300,8 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
           const outcome = await runTool(target, reply.id, call.name, call.arguments, controller.signal, state);
           if (outcome.ok && isBriefTool(call.name)) waitingForAnswer = true;
           visualReview=updateVisualReview(visualReview,call.name,outcome.ok,outcome.ok?outcome.data:undefined,TOOL_BY_NAME.get(call.name)?.risk!=='read');
-          if (outcome.ok && TOOL_BY_NAME.get(call.name)?.risk !== 'read') changed = true;
-          if (outcome.ok) made += call.name === 'generate_artwork' ? 3 : /^(create_text|create_shape|create_pattern|place_reference_image)$/.test(call.name) ? 1 : 0;
+          if (outcome.ok && TOOL_BY_NAME.get(call.name)?.risk !== 'read') { changed = true; artworkRevision++; }
+          if (outcome.ok && call.name === 'view_design' && typeof (outcome.data as {image?:unknown}|undefined)?.image === 'string') viewedRevision = artworkRevision;
           let parsed:Record<string,unknown>={};try{parsed=JSON.parse(call.arguments)}catch{}
           trace.tools.push({name:call.name,arguments:traceArguments(parsed),ok:outcome.ok});
           const comparison=(outcome.ok?outcome.data:undefined) as {comparison?:{colour_score?:number}}|undefined;
@@ -315,10 +324,11 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
         setPhase('Updating the design');
         if (step === MAX_STEPS - 1) patch(reply.id, message => ({ text: message.text + 'I stopped here to keep this change manageable. Say "continue" to carry on.' }));
       }
+      if (needsArtworkReview() && viewedRevision !== artworkRevision && !reviewWarning) reviewWarning = 'The changes are applied, but the last edits have not had a final visual check. Clipping and placement remain unverified.';
       await finishAssistantBilling(state.billing, controller.signal);
       const handle = state.batchOpen ? target.commitBatch() : null;
       if (handle && changed) batches.current.set(reply.id, handle);
-      patch(reply.id, message => ({ state: 'done', text: changed&&referenceRequest?referenceReviewReply(message.text.trim()||'Changes applied.',visualReview):message.text.trim() || (changed ? 'Done.' : ''), ...(handle && changed ? { batch: 'applied' as const } : {}) }));
+      patch(reply.id, message => ({ state: 'done', text: reviewWarning || (changed&&referenceRequest?referenceReviewReply(message.text.trim()||'Changes applied.',visualReview):message.text.trim() || (changed ? 'Done.' : '')), ...(handle && changed ? { batch: 'applied' as const } : {}) }));
     } catch (error) {
       const stopped = (error as Error)?.name === 'AbortError';
       // A failure partway through keeps what was already applied (one Undo still reverses it all);
