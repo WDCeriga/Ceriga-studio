@@ -11,7 +11,7 @@ export type CreativeBriefCard = { question: string; ideas: CreativeIdea[]; quest
 export function briefMessage(ideas: CreativeIdea[], { picked, answers, how }: BriefAnswer) {
   const names = picked.map(index => ideas[index]).filter(Boolean).map(item => `${item.name} (${item.idea.replace(/\.$/, '')})`).join(' mixed with ');
   return [how === 'more' ? 'None of these yet. Show me completely different ideas.' : how === 'surprise' ? 'Surprise me: follow your own best idea.' : how === 'upload' ? `Use the pictures I attached.${names ? ` Idea: ${names}.` : ''}` : names ? `Idea: ${names}.` : 'You choose the idea.',
-    ...Object.entries(answers).filter(([, value]) => value.trim()).map(([question, value]) => `${question.replace(/[?:]$/, '')}: ${value.trim()}.`)].join('\n');
+    ...Object.entries(answers).filter(([, value]) => value.trim()).map(([question, value]) => `${question.replace(/[?:]$/, '')}: “${value.trim()}”`)].join('\n');
 }
 
 /** Before a new graphic with an open look: the AI's own ideas for it, room for the user's, then Create. */

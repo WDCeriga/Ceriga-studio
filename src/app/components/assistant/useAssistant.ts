@@ -47,12 +47,15 @@ export type Approval = { messageId: string; title: string; detail: string; resol
 const MAX_STEPS = 28;
 /** A settled render is required after the last edit, including corrections made during review. */
 const ART_REVIEW = `[Studio review, not from the user] Inspect the rendered piece against the user's brief and chosen direction.
-- Does the promised concept actually appear, with deliberate hierarchy and relationships rather than a generic template?
-- Match the requested scale: a detailed full graphic should compose across the available canvas; a small logo or intentionally quiet design should retain its negative space.
+First, as a critical art director seeing it for the first time: name to yourself the weakest thing in it.
+- Does the idea show without being explained, or is it a shape beside a name, a word on an empty canvas, or anything a template could give? Unless the user asked for something simple, that is not finished: rebuild the weak part properly (the idea, the scale, the lettering, how parts interlock, the background).
+- Is there one dominant element at confident scale, and do the parts depend on each other?
+- Is the colour committed? A background or gradient must be obvious at a glance, with real depth and organic grain, never a pale wash, a mesh or an even dot screen.
+- Did every treatment land on the surface the user meant: canvas, logo or the whole piece?
 - Check exact wording, letter spacing, legibility, image crops, masks, layer order, cut-out edges and texture scale. Distinguish an intentional crop from accidental clipping.
-- Correct only real weaknesses, using editable tools. Do not add effects, slogans, objects or paid imagery just to make a review produce changes. If a necessary missing ingredient needs generation, respect the approved request and its limits.
+- Improve it with editable tools. Do not pile on effects, invented slogans or small captions, and do not buy another picture unless a needed ingredient is missing.
 Any correction invalidates this picture: call view_design again after the correction, wait for the rendered result, and inspect it before finishing. Read layout_check for potentially clipped text; keep edge crops only when the brief deliberately calls for them. Do not rely on an earlier screenshot or coordinates alone.
-If the design already fulfils the brief, leave it alone. Do not invent a quality score or call it an exact match just because tools succeeded. Reply briefly with what changed and useful edit options.`;
+When it truly meets this standard, stop: do not change it only to have changed something. Do not invent a quality score or call it an exact match just because tools succeeded. Reply briefly with what changed and useful edit options.`;
 /** The server accepts 120 input items; fold older steps of a reply well before that. */
 const COMPACT_AT = 84, COMPACT_KEEP = 44;
 const HISTORY = 14;

@@ -1,4 +1,6 @@
 import {CanvasTextureControls} from './CanvasTextureControls';
+import { CanvasBackdropControls } from './CanvasBackdropControls';
+import { artOnly, backdropLayer, defaultBackdrop, putBackdrop } from '../../../lib/canvasBackdrop';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import * as Popover from '@radix-ui/react-popover';
@@ -43,11 +45,12 @@ export function CanvasMenu({ workspace }: { workspace: Workspace }) {
 export function BackgroundMenu({ workspace }: { workspace: Workspace }) {
   const { project, busy, changeProject } = workspace;
   if (!project) return null;
-  const colour = project.background;
-  return <Menu label="Background" width={300} trigger={<button type="button" className="as-chip" disabled={busy}><PaintBucket size={14} /><span>Background</span>{colour ? <i className="as-dot" style={{ background: colour }} /> : <em>None</em>}<ChevronDown size={12} /></button>}>
+  const colour = project.background, design = backdropLayer(project.elements), mode = design ? 'design' : colour ? 'colour' : 'none';
+  const setMode = (next: 'none' | 'colour' | 'design') => { if (next === mode) return; const plain = putBackdrop(project.elements, project, null); changeProject(next === 'design' ? { elements: putBackdrop(project.elements, project, defaultBackdrop()) } : { elements: plain, background: next === 'none' ? undefined : colour ?? '#ffffff' }); };
+  return <Menu label="Background" width={320} trigger={<button type="button" className="as-chip" disabled={busy}><PaintBucket size={14} /><span>Background</span>{design ? <i className="as-dot" style={{ backgroundImage: `linear-gradient(135deg,${[...design.canvasBackdrop!.colours, design.canvasBackdrop!.colours[0]].join(',')})` }} /> : colour ? <i className="as-dot" style={{ background: colour }} /> : <em>None</em>}<ChevronDown size={12} /></button>}>
     <h3>Background</h3>
-    <Seg label="Canvas background" value={colour ? 'colour' : 'none'} items={[{ id: 'none', label: 'None' }, { id: 'colour', label: 'Colour' }]} onChange={mode => changeProject({ background: mode === 'none' ? undefined : colour ?? '#ffffff' })} />
-    {colour ? <><ColourButton label="Choose canvas background colour" value={colour} onChange={background => { if (!busy) changeProject({ background }); }} /><div className="as-swatches" role="group" aria-label="Canvas background swatches">{SWATCHES.map(swatch => <button key={swatch} type="button" aria-label={`Canvas colour ${swatch}`} aria-pressed={colour.toLowerCase() === swatch} style={{ background: swatch }} onClick={() => changeProject({ background: swatch })} />)}</div><p>You can keep or leave it when adding to the garment.</p></> : <p>Only your art goes on the garment.</p>}
+    <Seg label="Canvas background" value={mode} items={[{ id: 'none', label: 'None' }, { id: 'colour', label: 'Colour' }, { id: 'design', label: 'Design' }]} onChange={setMode} />
+    {mode === 'design' ? <CanvasBackdropControls workspace={workspace} /> : colour ? <><ColourButton label="Choose canvas background colour" value={colour} onChange={background => { if (!busy) changeProject({ background }); }} /><div className="as-swatches" role="group" aria-label="Canvas background swatches">{SWATCHES.map(swatch => <button key={swatch} type="button" aria-label={`Canvas colour ${swatch}`} aria-pressed={colour.toLowerCase() === swatch} style={{ background: swatch }} onClick={() => changeProject({ background: swatch })} />)}</div><p>You can keep or leave it when adding to the garment.</p></> : <p>Only your art goes on the garment.</p>}
     <CanvasTextureControls workspace={workspace}/>
   </Menu>;
 }
@@ -62,22 +65,22 @@ export function AddToGarmentMenu({ workspace }: { workspace: Workspace }) {
   useEffect(() => {
     if (!open || !project) return;
     let cancelled = false; setSide(garmentSide); setPreview(null);
-    void exportAssetArtboard(project.width, project.height, project.elements).then(url => { if (!cancelled) setPreview(url); }).catch(() => { /* Adding reports any real capture problem. */ });
+    void exportAssetArtboard(project.width, project.height, keepBackground ? project.elements : artOnly(project.elements)).then(url => { if (!cancelled) setPreview(url); }).catch(() => { /* Adding reports any real capture problem. */ });
     return () => { cancelled = true; };
     // Capture once each time the panel opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, keepBackground]);
   if (!project) return null;
-  const empty = !project.elements.some(element => !element.hidden && !element.tracingReference), background = keepBackground ? project.background : undefined, frame = assetPlacementFrame(project, trim);
+  const empty = !artOnly(project.elements).some(element => !element.hidden && !element.tracingReference), hasBackground = Boolean(project.background || backdropLayer(project.elements)), background = keepBackground ? project.background : undefined, frame = assetPlacementFrame(keepBackground ? project : { ...project, elements: artOnly(project.elements) }, trim);
   const needsGarment = standalone && !target;
-  const add = () => { if (needsGarment) { setChoosing(true); return; } setOpen(false); void workspace.save({ next: { then: 'garment', placement: { background, trim, side, width, ...(target ? { target } : {}) } } }); };
+  const add = () => { if (needsGarment) { setChoosing(true); return; } setOpen(false); void workspace.save({ next: { then: 'garment', placement: { background, artOnly: !keepBackground, trim, side, width, ...(target ? { target } : {}) } } }); };
   return <Menu open={open} onOpenChange={setOpen} label="Add to garment" width={300} align="end" trigger={<button type="button" className="as-add" disabled={busy}><Shirt size={14} /><span>Add to garment</span></button>}>
     <div className="as-preview"><div style={{ aspectRatio: `${frame.width} / ${frame.height}`, background }}>{preview && <img alt="" src={preview} style={{ width: `${project.width / frame.width * 100}%`, height: `${project.height / frame.height * 100}%`, left: `${-frame.x / frame.width * 100}%`, top: `${-frame.y / frame.height * 100}%` }} />}</div></div>
     <label className="as-field-label">Garment</label>
     {choosing || needsGarment
       ? <GarmentPicker here={!standalone} currentId={currentId} value={target} onPick={next => { setTarget(next); setChoosing(false); }} />
       : <button type="button" className="as-target" onClick={() => setChoosing(true)}><Shirt size={14} /><span>{target ? target.name : 'This garment'}</span><em>Change</em></button>}
-    {project.background && <><label className="as-field-label">Background</label><Seg label="Garment background" value={keepBackground ? 'keep' : 'art'} items={[{ id: 'art', label: 'Art only' }, { id: 'keep', label: 'Keep background' }]} onChange={id => setKeepBackground(id === 'keep')} /></>}
+    {hasBackground && <><label className="as-field-label">Background</label><Seg label="Garment background" value={keepBackground ? 'keep' : 'art'} items={[{ id: 'art', label: 'Art only' }, { id: 'keep', label: 'Keep background' }]} onChange={id => setKeepBackground(id === 'keep')} /></>}
     <label className="as-field-label">Fit</label>
     <Seg label="Garment fit" value={trim ? 'trim' : 'canvas'} items={[{ id: 'trim', label: 'Trim to art' }, { id: 'canvas', label: 'Full canvas' }]} onChange={id => setTrim(id === 'trim')} />
     <label className="as-field-label">Side</label>

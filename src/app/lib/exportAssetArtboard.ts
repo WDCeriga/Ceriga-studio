@@ -25,14 +25,15 @@ export async function exportAssetArtboard(width: number, height: number, element
     new Promise((_, reject) => setTimeout(() => reject(new Error('An image or font did not finish loading. Retry saving.')), 10000)),
   ]);
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-  const nodes = [...zone.querySelectorAll(':scope > [data-print-id]')];
+  // Only the layers asked for: "Art only" leaves the background out of the picture.
+  const wanted = new Set(elements.map(element => element.id)), nodes = [...zone.querySelectorAll<HTMLElement>(':scope > [data-print-id]')].filter(node => wanted.has(node.dataset.printId ?? ''));
   const canvas = await captureCanvas(zone, {
     width, height, pixelRatio, backgroundColor: background ?? 'transparent',
     style: { position: 'relative', left: '0', top: '0', right: 'auto', bottom: 'auto', margin: '0', width: `${width}px`, height: `${height}px`, overflow: 'hidden', transform: 'none', border: 'none', boxShadow: 'none', background: background ?? 'transparent' },
     filter: node => {
       if (!(node instanceof Element)) return true;
       if (node.matches('[data-tracing-reference], [data-editor-chrome], [data-handles], [data-visible-bounds], [data-inline-toolbar], [data-crop-editor]')) return false;
-      return node.parentElement !== zone || nodes.includes(node);
+      return node.parentElement !== zone || nodes.includes(node as HTMLElement);
     },
   });
   if (Math.abs(canvas.width - width * pixelRatio) > 1 || Math.abs(canvas.height - height * pixelRatio) > 1) throw new Error('The rendered asset size is incorrect.');

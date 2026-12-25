@@ -7,6 +7,7 @@ import {garmentPatternViewport} from '../../lib/garmentPatternMask';
 import { RepeatCentreHandle } from './artwork-engine/interaction/RepeatCentreHandle';
 import { ShapeBuilderOverlay } from './artwork-engine/interaction/ShapeBuilderOverlay';
 import { useShapeBuilder } from './artwork-engine/state/shapeBuilder';
+import { StandaloneCanvasContext } from './printsStudio/ArtworkFinishPreview';
 import { ColourFieldHandles } from './artwork-engine/interaction/ColourFieldHandles';
 import { StudioGuidesOverlay } from './artwork-engine/interaction/StudioGuides';
 import { ArtworkWrapLayer } from './printsStudio/ArtworkWrapLayer';
@@ -226,6 +227,8 @@ function areaPreview(element: DesignElement, editing: AreaEditing): DesignElemen
 export interface DesignElement extends ImageAdjustmentValues {
   /** Canvas appearance is a real editable/exportable layer, not a CSS-only background. */
   canvasTexture?:import('../../lib/canvasTexture').CanvasTextureSettings;
+  /** The canvas background: settings redraw this layer, so it stays editable. */
+  canvasBackdrop?:import('../../lib/canvasBackdrop').BackdropSettings;
   behindTrims?: boolean;
   svgPrecision?:import('../../lib/artworkSurface').SvgPrecision;
   frameId?:string;
@@ -3784,7 +3787,7 @@ export function PrintsDesignPreview({
   );
 
   return (
-    <ArtworkContextMenu.Root><ArtworkContextMenu.Trigger asChild><div onContextMenu={event=>{if(!editable||!zoneRef.current){event.preventDefault();return;}const hit=artworkAtPoint(zoneRef.current,event.clientX,event.clientY),target=elementsRef.current.find(element=>element.id===hit?.dataset.printId);setContextImageId(target?.id??'canvas');if(target&&!studio.selectionIds.includes(target.id)){studio.setSelectionIds([target.id]);setSelectedId(target.id);}}}
+    <StandaloneCanvasContext.Provider value={assetMode&&!surfaceContext}><ArtworkContextMenu.Root><ArtworkContextMenu.Trigger asChild><div onContextMenu={event=>{if(!editable||!zoneRef.current){event.preventDefault();return;}const hit=artworkAtPoint(zoneRef.current,event.clientX,event.clientY),target=elementsRef.current.find(element=>element.id===hit?.dataset.printId);setContextImageId(target?.id??'canvas');if(target&&!studio.selectionIds.includes(target.id)){studio.setSelectionIds([target.id]);setSelectedId(target.id);}}}
       data-ai-canvas-host data-artwork-part-sections={JSON.stringify(artworkPartSections)} data-garment-mask-count={patternTargets.length} data-garment-layout-ready={!garmentArtworkContext?.layoutKey||maskLayoutKey===garmentArtworkContext.layoutKey}
       className={cn(
         'relative mx-auto flex h-full max-h-full w-full max-w-full flex-col items-center justify-center',
@@ -4554,7 +4557,7 @@ export function PrintsDesignPreview({
         </div></GarmentPatternReliefContext.Provider></GarmentPrintTextureContext.Provider></GarmentWearHostContext.Provider></OpeningContext.Provider>
       </div>
 
-    </div></ArtworkContextMenu.Trigger>{editable&&contextImageId&&<ArtworkCanvasMenu elements={elements.filter(e=>(e.side??'front')===garmentSide)} ids={studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[]} onChange={(next,id)=>onChange?.([...elements.filter(e=>(e.side??'front')!==garmentSide),...next],id)} onSelect={setSelectedId} onSelection={studio.setSelectionIds} onOutline={id=>studio.requestOutline(id)}/>}</ArtworkContextMenu.Root>
+    </div></ArtworkContextMenu.Trigger>{editable&&contextImageId&&<ArtworkCanvasMenu elements={elements.filter(e=>(e.side??'front')===garmentSide)} ids={studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[]} onChange={(next,id)=>onChange?.([...elements.filter(e=>(e.side??'front')!==garmentSide),...next],id)} onSelect={setSelectedId} onSelection={studio.setSelectionIds} onOutline={id=>studio.requestOutline(id)}/>}</ArtworkContextMenu.Root></StandaloneCanvasContext.Provider>
   );
 }
 

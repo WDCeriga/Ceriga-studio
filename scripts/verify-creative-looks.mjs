@@ -76,7 +76,7 @@ assert(insideChanged>100);
 const spec = K.TOOL_BY_NAME.get('ask_creative_brief'), idea = (name, about = 'about it') => ({ name, idea: about, sketch: `${name} drawn` });
 assert.deepEqual(spec.builders, ['artwork']); assert.equal(spec.parameters.properties.ideas.items.properties.name.enum, undefined, 'no fixed menu of styles');
 const ideas = [idea('Boot room'), idea('Night bus', 'his face in rain on glass.')];
-assert.equal(briefMessage(ideas, { picked: [1], answers: { 'Words on it?': 'Ronaldo 9', Colours: '' }, how: 'made' }), 'Idea: Night bus (his face in rain on glass).\nWords on it: Ronaldo 9.');
+assert.equal(briefMessage(ideas, { picked: [1], answers: { 'Words on it?': 'Ronaldo 9', Colours: '' }, how: 'made' }), 'Idea: Night bus (his face in rain on glass).\nWords on it: “Ronaldo 9”');
 assert.match(briefMessage(ideas, { picked: [], answers: {}, how: 'more' }), /different ideas/); assert.match(briefMessage(ideas, { picked: [], answers: {}, how: 'surprise' }), /^Surprise me/);
 assert.match(I.sheetPrompt(ideas), /^2 columns by 2 rows, 2 panels.*Leave any panel left over/); assert.match(I.sheetPrompt([...ideas, ...ideas, ...ideas]), /^3 columns by 2 rows/);
 const saved = new Map(); Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } });

@@ -1,4 +1,4 @@
-import {artworkNeedsBrief} from './artworkBriefPolicy.ts';
+import {artworkNeedsBrief,startsArtwork} from './artworkBriefPolicy.ts';
 import {lessonInstructions} from './lessons.ts';
 import { assistantInstructions } from './instructions.ts';
 import type { AssistantModelConfig } from './models.ts';
@@ -30,9 +30,10 @@ export class AssistantRequestError extends Error { constructor(message: string, 
 type Part = { type: string; text?: string; image_url?: string };
 /** Accepts only conversation items the assistant protocol uses, with sizes capped. Throws AssistantRequestError otherwise. */
 /** Matching a picture (a reference, or the AI checking its own work) needs closer looking than a quick edit. */
-function effortFor(turn: { input: unknown[] }, base: 'low' | 'medium' | 'high') {
+function effortFor(turn: { scope: string[]; input: unknown[] }, base: 'low' | 'medium' | 'high') {
   if (base !== 'low') return base;
   const hasImage = JSON.stringify(turn.input).includes('"input_image"');
+  if (startsArtwork(turn)) return 'medium';
   return hasImage ? 'medium' : base;
 }
 

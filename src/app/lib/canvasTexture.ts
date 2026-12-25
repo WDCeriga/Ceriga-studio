@@ -1,24 +1,14 @@
 import type {DesignElement} from '../components/builder/PrintStudioEditor';
-export const CANVAS_TEXTURES=[{id:'grain',label:'Fine grain'},{id:'paper',label:'Paper'},{id:'folds',label:'Folded paper'}] as const;
-export type CanvasTextureSettings={style:typeof CANVAS_TEXTURES[number]['id'];placement:'behind'|'above';amount:number;scale:number;seed:number};
-export const defaultCanvasTexture=(placement:CanvasTextureSettings['placement']):CanvasTextureSettings=>({style:'grain',placement,amount:35,scale:1,seed:7});
-const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
-function random(x:number,y:number,seed:number){let n=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(seed,1442695041);n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967295;}
-/** Neutral, seeded texture: multiply layers keep the underlying hue and show on light paper. No source artwork is changed. */
+import {SURFACE_STYLES,surfaceShade,writePicture,type SurfaceStyle} from './surfaceTexture';
+import {backdropLayer,canvasOrder,putBackdrop} from './canvasBackdrop';
+export const CANVAS_TEXTURES=SURFACE_STYLES;
+export type CanvasTextureSettings={style:SurfaceStyle;placement:'behind'|'above';amount:number;scale:number;seed:number};
+export const defaultCanvasTexture=(placement:CanvasTextureSettings['placement']):CanvasTextureSettings=>({style:'grain',placement,amount:60,scale:1,seed:7});
+/** Light and shade with real transparency: it darkens pale art and shows worn paper on dark art, whatever is underneath. */
 export function canvasTexturePixels(width:number,height:number,settings:CanvasTextureSettings){
- if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>2_000_000)throw Error('Choose a supported texture size.');
- const data=new Uint8ClampedArray(width*height*4),size=clamp(settings.scale,.5,8),seed=settings.seed|0;
- for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-  const fine=(random(Math.floor(x/size),Math.floor(y/size),seed)-.5)*1.6;
-  const fx=x/(32*size),fy=y/(32*size),ix=Math.floor(fx),iy=Math.floor(fy),tx=fx-ix,ty=fy-iy;
-  const cloud=(random(ix,iy,seed+3)*(1-tx)*(1-ty)+random(ix+1,iy,seed+3)*tx*(1-ty)+random(ix,iy+1,seed+3)*(1-tx)*ty+random(ix+1,iy+1,seed+3)*tx*ty-.5);
-  let value=238+fine*24+(settings.style==='grain'?0:cloud*35);
-  if(settings.style==='folds'){
-   const vertical=x/width-(.35+random(1,2,seed)*.3),horizontal=y/height-(.35+random(3,4,seed)*.3);
-   value+=Math.exp(-Math.abs(vertical)*180)*(vertical<0?-90:90)+Math.exp(-Math.abs(horizontal)*180)*(horizontal<0?-70:70);
-  }
-  const at=(y*width+x)*4,v=clamp(Math.round(value),0,255);data[at]=data[at+1]=data[at+2]=v;data[at+3]=255;
- }
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>4_000_000)throw Error('Choose a supported texture size.');
+ const shade=surfaceShade(width,height,settings.style,settings.scale,settings.seed|0),data=new Uint8ClampedArray(width*height*4);
+ for(let i=0,at=0;i<shade.length;i++,at+=4){const value=shade[i];if(value>0){data[at]=239;data[at+1]=233;data[at+2]=220;data[at+3]=Math.min(255,value*255);}else{data[at]=18;data[at+1]=14;data[at+2]=12;data[at+3]=Math.min(255,-value*235);}}
  return data;
 }
 export function canvasTextureLayer(elements:DesignElement[],placement:CanvasTextureSettings['placement']){return elements.find(element=>element.canvasTexture?.placement===placement);}
@@ -28,8 +18,16 @@ export function putCanvasTexture(elements:DesignElement[],frame:{width:number;he
  if(!CANVAS_TEXTURES.some(row=>row.id===settings.style)||![settings.amount,settings.scale,settings.seed].every(Number.isFinite)||settings.amount<0||settings.amount>100||settings.scale<.5||settings.scale>8||!Number.isInteger(settings.seed)||settings.seed<0||settings.seed>999999||!Number.isFinite(frame.width)||!Number.isFinite(frame.height)||frame.width<1||frame.height<1)throw Error('Choose valid texture controls.');
  const unchanged=previous?.canvasTexture&&previous.canvasTexture.style===settings.style&&previous.canvasTexture.scale===settings.scale&&previous.canvasTexture.seed===settings.seed&&previous.width===frame.width&&previous.height===frame.height;
  let content=unchanged?previous.content:'';
- if(!content){const ratio=Math.min(1,768/Math.max(frame.width,frame.height)),w=Math.max(1,Math.round(frame.width*ratio)),h=Math.max(1,Math.round(frame.height*ratio)),canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const context=canvas.getContext('2d')!;context.putImageData(new ImageData(canvasTexturePixels(w,h,settings),w,h),0,0);content=canvas.toDataURL('image/png');}
- const next:DesignElement={...previous,id:previous?.id??crypto.randomUUID(),type:'image',content,x:(frame.x??0)+frame.width/2,y:(frame.y??0)+frame.height/2,width:frame.width,height:frame.height,rotation:0,opacity:settings.amount,artworkBlendMode:'multiply',locked:true,layerOrderExplicit:true,canvasTexture:{...settings,placement},layerName:`Canvas ${placement==='above'?'overlay':'texture'} · ${CANVAS_TEXTURES.find(row=>row.id===settings.style)!.label}`};
- return placement==='behind'?[next,...others]:[...others,next];
+ if(!content){const ratio=1200/Math.max(frame.width,frame.height),w=Math.max(1,Math.round(frame.width*ratio)),h=Math.max(1,Math.round(frame.height*ratio)),canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const context=canvas.getContext('2d')!;context.putImageData(new ImageData(canvasTexturePixels(w,h,settings),w,h),0,0);content=writePicture(canvas,false);}
+ // Textures saved before transparency was used keep their own blend until they are redrawn.
+ const {artworkBlendMode:blend,...kept}=previous??{};
+ const next:DesignElement={...kept,id:previous?.id??crypto.randomUUID(),type:'image',content,x:(frame.x??0)+frame.width/2,y:(frame.y??0)+frame.height/2,width:frame.width,height:frame.height,rotation:0,opacity:settings.amount,...(unchanged&&blend?{artworkBlendMode:blend}:{}),locked:true,layerOrderExplicit:true,canvasTexture:{...settings,placement},layerName:`Canvas ${placement==='above'?'overlay':'texture'} · ${CANVAS_TEXTURES.find(row=>row.id===settings.style)!.label}`};
+ return canvasOrder(placement==='behind'?[next,...others]:[...others,next]);
 }
-export function resizeCanvasTextures(elements:DesignElement[],width:number,height:number){return elements.map(element=>element.canvasTexture?{...element,x:width/2,y:height/2,width,height}:element);}
+/** A resized canvas redraws its background to the new shape instead of stretching it. */
+export function resizeCanvasTextures(elements:DesignElement[],width:number,height:number){
+ let next=elements.map(element=>element.canvasTexture?{...element,x:width/2,y:height/2,width,height}:element);
+ const background=backdropLayer(next);
+ if(background?.canvasBackdrop)try{next=putBackdrop(next,{width,height},background.canvasBackdrop);}catch{next=next.map(element=>element===background?{...element,x:width/2,y:height/2,width,height}:element);}
+ return next;
+}
