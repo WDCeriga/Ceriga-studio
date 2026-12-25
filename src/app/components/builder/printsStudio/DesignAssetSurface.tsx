@@ -260,7 +260,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
       window.removeEventListener('keydown', key, true);
       setLive(null); cancelDrag.current = null;
     };
-    const commit = () => { cleanup(); onChange({ perspective: next }); };
+    const commit = () => { cleanup(); onChange({ perspective: next, turn3d: undefined }); };
     const cancel = () => cleanup();
     const key = (keyboard: KeyboardEvent) => { if (keyboard.key === 'Escape') { keyboard.preventDefault(); keyboard.stopImmediatePropagation(); cancel(); } };
     cancelDrag.current = cancel;
@@ -327,7 +327,8 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
         console.warn('Could not draw the perspective at full quality.',error);
         if(!cancelled)setDrawn({key:perspectiveKey,art:perspectiveArt,box:{x:0,y:0,width,height:actualHeight},canvas:null});
       }
-    },60);
+    // Once drawn, changes wait for a pause: dragging a slider or a colour would redraw everything on each step.
+    },drawn?320:60);
     return()=>{cancelled=true;clearTimeout(timer);};
   },[perspectiveKey,interacting]);
   useLayoutEffect(()=>{

@@ -22,7 +22,7 @@ function layout(elements: DesignElement[]) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const element of elements) {
     const pad = artworkEffectPadding(element) + Math.max(element.width, element.height) * .04, turn = (element.rotation || 0) * Math.PI / 180, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn));
-    const reach = (element.warp || element.perspective ? .5 : 0) * Math.max(element.width, element.height) + pad, w = (element.width * cos + element.height * sin) / 2 + reach, h = (element.width * sin + element.height * cos) / 2 + reach;
+    const quad = element.perspective?.flatMap(point => [Math.abs(point.x - .5), Math.abs(point.y - .5)]) ?? [], reach = Math.max(element.warp || element.perspective ? .5 : 0, ...quad.map(far => far - .5)) * Math.max(element.width, element.height) + pad, w = (element.width * cos + element.height * sin) / 2 + reach, h = (element.width * sin + element.height * cos) / 2 + reach;
     left = Math.min(left, element.x - w); right = Math.max(right, element.x + w); top = Math.min(top, element.y - h); bottom = Math.max(bottom, element.y + h);
   }
   return { left, top, width: right - left, height: bottom - top };

@@ -15,6 +15,7 @@ import type { cleanLines, contentBox, cutLinePath, findSheet, Pixels, TurnJob } 
 import type { ShapePath } from '../../../../lib/shapeGeometry';
 import { setImageVersion } from '../../../../lib/assistant/artworkOps';
 import { extractPalette } from './grade';
+import type { cutPieces, CutPiece, SplitMap, SplitMode } from '../../../../lib/splitObjects';
 
 export type TurnKind = 'vector' | 'lines' | 'silhouette' | 'stencil' | 'sticker' | 'stitches' | 'gems' | 'pattern' | 'brush' | 'colours' | 'trim';
 export type TurnResult = { elements?: DesignElement[]; selectedId?: string; message?: string; brush?: CustomBrush };
@@ -30,9 +31,9 @@ function turn<T>(pixels: Pixels, job: TurnJob): Promise<T> {
 const toUrl = ({ data, width, height }: Pixels) => { const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0); return canvas; };
 
 /** The picture as it is cut out and cropped now, without finishes on top. */
-async function visiblePixels(element: DesignElement, size: number): Promise<Pixels> {
+async function visiblePixels(element: DesignElement, size: number, grade = element.imageGrade): Promise<Pixels> {
   const cut = lookSettings(lookStack(element.imageFilter).filter(look => CUT_LOOKS.includes(look.id) || look.id === 'retouch')) ?? { id: 'none' as const };
-  const pixels = await filteredImagePixels(element.content, cut, size, element.imageGrade), { width, height } = pixels, crop = normalizeCrop(element), data = new Uint8ClampedArray(pixels.data);
+  const pixels = await filteredImagePixels(element.content, cut, size, grade), { width, height } = pixels, crop = normalizeCrop(element), data = new Uint8ClampedArray(pixels.data);
   const l = Math.floor(crop.cropLeft / 100 * width), r = Math.ceil((1 - crop.cropRight / 100) * width), t = Math.floor(crop.cropTop / 100 * height), b = Math.ceil((1 - crop.cropBottom / 100) * height);
   if (l || t || r < width || b < height) for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (x < l || x >= r || y < t || y >= b) data[(y * width + x) * 4 + 3] = 0;
   return { data, width, height };
@@ -119,6 +120,26 @@ export async function turnInto(kind: TurnKind, element: DesignElement, current: 
 export const findPage = async (element: DesignElement) => turn<ReturnType<typeof findSheet>>(await sourcePixels(element.content, 500), { kind: 'sheet' });
 export async function straighten(element: DesignElement, corners: { x: number; y: number }[], elements: () => DesignElement[]): Promise<TurnResult> {
   const flat = await turn<Pixels>(await sourcePixels(element.content, 3200), { kind: 'flatten', corners }), next = setImageVersion(elements(), element.id, { content: toUrl(flat).toDataURL('image/png'), label: 'Straightened', pixels: { width: flat.width, height: flat.height } });
+  // Areas kept on the angled photo no longer point at the same things.
   const size = Math.sqrt(element.width * element.height * flat.width / flat.height);
-  return { elements: next.elements.map(item => item.id === element.id ? { ...item, width: size, height: size * flat.height / flat.width, cropLeft: 0, cropTop: 0, cropRight: 0, cropBottom: 0 } : item), selectedId: element.id };
+  return { elements: next.elements.map(item => item.id === element.id ? { ...item, width: size, height: size * flat.height / flat.width, cropLeft: 0, cropTop: 0, cropRight: 0, cropBottom: 0, savedAreas: undefined } : item), selectedId: element.id };
+}
+
+/** Colour changes stay editable on every new layer, so the pieces are cut from the picture before them. */
+const onlyCut = (element: DesignElement) => element.imageGrade?.cutout ? { cutout: element.imageGrade.cutout } : undefined;
+export const splitIssue = (element: DesignElement) => element.warp || element.perspective ? 'Reset the reshape on this picture first.' : element.eraseContours?.length ? 'This picture has rubbed-out parts. Split it before using the eraser.' : null;
+export const findObjects = async (element: DesignElement, detail: number, mode?: SplitMode) => turn<SplitMap>(await visiblePixels(element, 560, onlyCut(element)), { kind: 'pieces', detail, mode });
+/** Every object becomes its own picture layer in the same place, with what was behind it filled in. */
+export async function splitObjects(element: DesignElement, map: SplitMap, objects: number[][], current: () => DesignElement[], redraw?: (source: string, outline: { x: number; y: number }[][]) => Promise<string | null>): Promise<TurnResult> {
+  const pixels = await visiblePixels(element, 2600, onlyCut(element)), made = await turn<ReturnType<typeof cutPieces>>(pixels, { kind: 'split', map, objects }); if (!made.pieces.length) return { message: 'Those parts are empty. Pick others.' };
+  const angle = element.rotation * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle), looks = lookStack(element.imageFilter).filter(look => !CUT_LOOKS.includes(look.id) && look.id !== 'retouch' && look.id !== 'area-clear' && !look.area), { cutout: _, ...grade } = element.imageGrade ?? {};
+  const layer = (piece: Pick<CutPiece, 'x' | 'y' | 'width' | 'height'>, content: string, layerName: string): DesignElement => {
+    const x = ((piece.x + piece.width / 2) / pixels.width - .5) * element.width * (element.flipHorizontal ? -1 : 1), y = ((piece.y + piece.height / 2) / pixels.height - .5) * element.height * (element.flipVertical ? -1 : 1);
+    return { ...element, id: crypto.randomUUID(), layerName, content, x: element.x + x * cos - y * sin, y: element.y + x * sin + y * cos, width: piece.width / pixels.width * element.width, height: piece.height / pixels.height * element.height, imagePixels: { width: piece.width, height: piece.height },
+      imageFilter: lookSettings(looks), imageGrade: Object.keys(grade).length ? grade : undefined, imageVersions: undefined, savedAreas: undefined, cropLeft: 0, cropTop: 0, cropRight: 0, cropBottom: 0, cornerRadius: undefined, artworkFade: undefined, locked: false, hidden: false };
+  };
+  const whole = { x: 0, y: 0, width: pixels.width, height: pixels.height }; let behind = made.behind && toUrl({ ...whole, data: made.behind }).toDataURL('image/png'), kept = false;
+  if (behind && redraw) { const better = await redraw(behind, made.outline).catch(error => { if ((error as Error)?.name === 'AbortError') throw error; kept = true; return null; }); if (better) behind = better; }
+  const layers = [...(behind ? [layer(whole, behind, 'Background')] : []), ...made.pieces.map((piece, i) => layer(piece, toUrl(piece).toDataURL('image/png'), `Object ${i + 1}`))], rows = current(), at = rows.findIndex(item => item.id === element.id); if (at < 0 || rows[at].content !== element.content) return { message: 'The picture changed while it was being split, so nothing was replaced.' };
+  return { elements: [...rows.slice(0, at), { ...rows[at], hidden: true }, ...layers, ...rows.slice(at + 1)], selectedId: layers.at(-1)!.id, message: `${made.pieces.length} object${made.pieces.length > 1 ? 's' : ''} on ${made.pieces.length > 1 ? 'their' : 'its'} own layer${made.pieces.length > 1 ? 's' : ''}. ${kept ? 'The background could not be redrawn, so it was filled softly. ' : ''}${KEPT}` };
 }

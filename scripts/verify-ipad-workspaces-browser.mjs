@@ -4,7 +4,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createServer } from "vite";
-const { chromium,webkit } = await import(pathToFileURL(process.env.CERIGA_PLAYWRIGHT_MODULE||resolve("node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs")).href);
+const { chromium,webkit } = await import('./support/browser.mjs');
 const port = Number(process.env.IPAD_TEST_PORT ?? 5203);
 const server = await createServer({ cacheDir: resolve(".tmp-ipad-cache-" + port), server: { host: "127.0.0.1", port, strictPort: true, fs: { allow: [process.cwd(), realpathSync(resolve("node_modules"))] }, watch: { ignored: ["**/performance-dist/**"] } } });
 await server.listen();

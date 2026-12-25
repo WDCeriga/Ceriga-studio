@@ -51,6 +51,7 @@ import {flattenBoolean} from '../../lib/booleanArtwork';
 import {TextPlacementDraft} from './printsStudio/TextPlacementDraft';
 import { FillBucket } from './artwork-engine/image/FillBucket';
 import { StraightenBar, StraightenOverlay } from './artwork-engine/image/Straighten';
+import { SplitBar, SplitOverlay } from './artwork-engine/image/SplitObjects';
 import {TrackingDrag} from './printsStudio/TrackingDrag';
 import {LiveCornerHandle} from './printsStudio/LiveCornerHandle';
 import {joinOpenArtwork} from '../../lib/artworkPathCommands';
@@ -359,6 +360,10 @@ export interface DesignElement extends ImageAdjustmentValues {
   shapeStrokeColor?: string;
   shapeEffects?: TextEffect[];
   perspective?: Quad;
+  /** The angles behind `perspective` when it came from the 3D turn. */
+  turn3d?: import('../../lib/turn3d').Turn3d;
+  /** Areas of this picture kept to use again. */
+  savedAreas?: import('../../lib/imageArea').SavedArea[];
   fontSize?: number;
   fontFamily?: string;
   color?: string;
@@ -1699,7 +1704,7 @@ export function PrintsDesignStep({
                 <Button type="button" variant="outline" title="Reset perspective" aria-label="Reset perspective"
                   disabled={selected.locked === true || !selected.perspective}
                   className="h-8 border-[#e2e2e2] px-2.5 text-[10px] !text-[#262626] hover:bg-[#f2f2f2]"
-                  onClick={() => { studio.setDistortEditingId(null); updateSelected({ perspective: undefined }); }}>
+                  onClick={() => { studio.setDistortEditingId(null); updateSelected({ perspective: undefined, turn3d: undefined }); }}>
                   <RotateCcw className="mr-1 h-3 w-3" />
                   Reset
                 </Button>
@@ -3811,9 +3816,10 @@ export function PrintsDesignPreview({
         {editable && studio.tool === 'bucket' && <div ref={setBucketHost} data-editor-chrome className="cx-area-bar-host pointer-events-none absolute inset-x-0 top-0 z-[210] flex justify-center p-2" />}
         {editable && areaEditing && selectedElement?.id === areaEditing.id ? (
         <div data-editor-chrome data-area-editor className="cx-area-bar-host pointer-events-none absolute inset-x-0 top-0 z-[210] flex justify-center p-2">
-          {areaEditing.corners ? <StraightenBar onClose={() => setAreaEditing(null)} onApply={async () => { const { straighten } = await import('./artwork-engine/image/turnIntoActions'), target = elementsRef.current.find(item => item.id === areaEditing.id), source = target?.content; if (!target) return; const result = await straighten(target, areaEditing.corners!, () => elementsRef.current); if (elementsRef.current.find(item => item.id === target.id)?.content === source && result.elements) onChangeRef.current?.(result.elements, target.id); setAreaEditing(null); }} /> : areaEditing.retouch ? <RetouchBar key={areaEditing.id} element={selectedElement} saved={retouchStrokes(selectedElement.imageFilter)} strokes={areaEditing.retouch} onStrokes={retouch => setAreaEditing(value => value && { ...value, retouch })} onClose={() => setAreaEditing(null)}
+          {areaEditing.split ? <SplitBar key={areaEditing.id} element={selectedElement} split={areaEditing.split} onSplit={next => setAreaEditing(value => value?.split ? { ...value, split: typeof next === 'function' ? next(value.split) : next } : value)} onClose={() => setAreaEditing(null)} elements={() => elementsRef.current} onChange={(next, id) => { onChangeRef.current?.(next, id); if (id) setSelectedId(id); }} /> : areaEditing.corners ? <StraightenBar onClose={() => setAreaEditing(null)} onApply={async () => { const { straighten } = await import('./artwork-engine/image/turnIntoActions'), target = elementsRef.current.find(item => item.id === areaEditing.id), source = target?.content; if (!target) return; const result = await straighten(target, areaEditing.corners!, () => elementsRef.current); if (elementsRef.current.find(item => item.id === target.id)?.content === source && result.elements) onChangeRef.current?.(result.elements, target.id); setAreaEditing(null); }} /> : areaEditing.retouch ? <RetouchBar key={areaEditing.id} element={selectedElement} saved={retouchStrokes(selectedElement.imageFilter)} strokes={areaEditing.retouch} onStrokes={retouch => setAreaEditing(value => value && { ...value, retouch })} onClose={() => setAreaEditing(null)}
             onSave={strokes => { const now = elementsRef.current.find(item => item.id === areaEditing.id); if (now) updateElement(now.id, { imageFilter: setRetouch(now.imageFilter, strokes) }); }} /> : <AreaSelectBar element={selectedElement} editing={areaEditing} colour={studio.color} onEditing={setAreaEditing}
             onUpdate={(patch, area) => updateElement(selectedElement.id, areaEditing.look === undefined ? patch : { imageFilter: lookSettings(lookStack(selectedElement.imageFilter).map((look, i) => i === areaEditing.look ? { ...look, area } : look)) })}
+            onSaved={savedAreas => updateElement(selectedElement.id, { savedAreas })}
             onCopy={copy => { const rows = elementsRef.current, at = rows.findIndex(item => item.id === selectedElement.id); onChangeRef.current?.([...rows.slice(0, at + 1), copy, ...rows.slice(at + 1)], copy.id); setSelectedId(copy.id); }}
             onPicture={(source, version) => { const now = elementsRef.current.find(item => item.id === areaEditing.id); if (!now || now.content !== source || imageEditIssue(now)) return false; onChangeRef.current?.(setImageVersion(elementsRef.current, now.id, version).elements, now.id); return true; }} />}
         </div>
@@ -4373,7 +4379,7 @@ export function PrintsDesignPreview({
                 {editable&&selected&&!locked&&(['rect','ellipse','circle'].includes(element.content)||(element.content==='rounded-rect'&&element.shapeParameters?.studioRevision===2))&&!element.shapePath&&studio.pathEditingId!==element.id&&studio.tool==='select'&&<LiveCornerHandle element={visualElement} scale={1/uiInv} onPreview={shapeParameters=>setLiveTransform(shapeParameters?{id:element.id,patch:{shapeParameters}}:null)} onChange={shapeParameters=>updateElement(element.id,{shapeParameters})}/>}
                 <DesignAssetSurface clipStyle={artworkClipStyle(visualElement,elements)} interacting={manip?.id===element.id||draggingId===element.id} editingPath={studio.pathEditingId===element.id||studio.logoRegionEditing?.rootId===element.id} element={visualElement} selected={selected && studio.logoRegionEditing?.rootId!==element.id && (studio.selectionIds.length<2||Boolean(marquee)) && studio.tool!=='shapePolygon' && studio.tool!=='shapePencil' && editable && !locked && !isEditingText && !cropEditingId && !studio.areaEditing && studio.pathEditingId !== element.id && !(element.type === 'customArea' && (studio.tool === 'customAreaEdit' || studio.tool === 'customAreaAddPoint')) && !patternPart && !wholePattern}
                   cropping={editable && cropEditingId === element.id || Boolean(choosingArea)}
-                  cropOverlay={choosingArea?.corners ? <StraightenOverlay scale={1 / uiInv} element={visualElement} corners={choosingArea.corners} onChange={corners => studio.setAreaEditing(value => value && { ...value, corners })} /> : choosingArea?.retouch ? <RetouchOverlay scale={1 / uiInv} element={visualElement} strokes={choosingArea.retouch} onStrokes={retouch => studio.setAreaEditing(value => value && { ...value, retouch })} /> : choosingArea ? <AreaSelectOverlay scale={1 / uiInv} element={visualElement} area={choosingArea.area} onChange={area => studio.setAreaEditing(value => value && { ...value, area })} /> : <InteractiveCropOverlay element={cropDraft} onChange={setCropDraft} width={visualElement.width} height={visualElement.height} ratio={cropRatio} shape={cropShapeDraft} />}
+                  cropOverlay={choosingArea?.split ? <SplitOverlay element={visualElement} split={choosingArea.split} onChange={split => studio.setAreaEditing(value => value && { ...value, split })} /> : choosingArea?.corners ? <StraightenOverlay scale={1 / uiInv} element={visualElement} corners={choosingArea.corners} onChange={corners => studio.setAreaEditing(value => value && { ...value, corners })} /> : choosingArea?.retouch ? <RetouchOverlay scale={1 / uiInv} element={visualElement} strokes={choosingArea.retouch} onStrokes={retouch => studio.setAreaEditing(value => value && { ...value, retouch })} /> : choosingArea ? <AreaSelectOverlay scale={1 / uiInv} element={visualElement} area={choosingArea.area} onChange={area => studio.setAreaEditing(value => value && { ...value, area })} /> : <InteractiveCropOverlay element={cropDraft} onChange={setCropDraft} width={visualElement.width} height={visualElement.height} ratio={cropRatio} shape={cropShapeDraft} />}
                   garmentMask={clipPart ?? (assetMode || focusArtwork ? undefined : element.patternKeepNeckPlain ? collarSafePatternMask : element.type === 'pattern' ? outsidePatternMask : drawingMask)} position={{ x: liveX, y: liveY }}
                   openingFace={openingFace}
                   distort={distortEditingId === element.id && !studio.drawing}

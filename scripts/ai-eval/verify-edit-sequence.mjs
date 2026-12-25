@@ -3,9 +3,9 @@
 // so the second edit must read the document the first one just wrote. All assistant calls are intercepted.
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
-import {chromium} from '../../node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs';
+import {chromium} from '../support/browser.mjs';
 
-const origin=process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5173';
+const origin=process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5182';
 const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{})});
 await mkdir('node_modules/.cache/ai-eval',{recursive:true});
 const QUAD=[{x:.08,y:0},{x:.92,y:.06},{x:1,y:1},{x:0,y:.94}];

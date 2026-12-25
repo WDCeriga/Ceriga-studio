@@ -1,5 +1,5 @@
 import {readFile,writeFile,mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';
-import {chromium} from '../../node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs';
+import {chromium} from '../support/browser.mjs';
 const source='node_modules/.cache/ai-eval/colourblock-reference-20261211/trace.json';
 // Saved model actions plus explicit reviewer corrections; no new model inference.
 const rows=[
@@ -21,7 +21,7 @@ const calls=[];while(index<rows.length&&calls.length<4){const row=rows[index],ar
 if(!calls.length&&!finished){finished=true;calls.push({type:'function_call',call_id:'final',name:'get_design_state',arguments:'{"detail":"full"}'});}
 const events=calls.length?[...calls.map(c=>({...c,type:'tool'})),{type:'done',output:calls}]:[{type:'text',delta:'Offline fading replay complete.'},{type:'done',output:[]}];await route.fulfill({contentType:'application/x-ndjson',body:events.map(e=>JSON.stringify(e)).join('\n')+'\n'});
 });
-await p.goto('http://127.0.0.1:5173/builder/ts-001?builder=redesign',{timeout:240000});await p.getByRole('button',{name:'Ceriga AI',exact:true}).click({timeout:240000});await p.getByRole('textbox',{name:'Message Ceriga AI'}).fill('Offline saved reference replay. No API calls.');await p.getByRole('button',{name:'Send',exact:true}).click();const started=Date.now();while(!results.some(r=>r.id==='final')){await p.waitForTimeout(1000);const allow=p.getByRole('button',{name:'Allow',exact:true});if(await allow.isVisible().catch(()=>false))await allow.click();if(Date.now()-lastProgress>180000&&!results.some(r=>r.id==='final')){await p.screenshot({path:out+'/stalled.png'});await writeFile(out+'/stalled.txt',(await p.locator('body').innerText()).slice(-4000));throw new Error('Offline replay stalled; saved diagnostic screenshot');}}await p.waitForTimeout(800);
+await p.goto((process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5182')+'/builder/ts-001?builder=redesign',{timeout:240000});await p.getByRole('button',{name:'Ceriga AI',exact:true}).click({timeout:240000});await p.getByRole('textbox',{name:'Message Ceriga AI'}).fill('Offline saved reference replay. No API calls.');await p.getByRole('button',{name:'Send',exact:true}).click();const started=Date.now();while(!results.some(r=>r.id==='final')){await p.waitForTimeout(1000);const allow=p.getByRole('button',{name:'Allow',exact:true});if(await allow.isVisible().catch(()=>false))await allow.click();if(Date.now()-lastProgress>180000&&!results.some(r=>r.id==='final')){await p.screenshot({path:out+'/stalled.png'});await writeFile(out+'/stalled.txt',(await p.locator('body').innerText()).slice(-4000));throw new Error('Offline replay stalled; saved diagnostic screenshot');}}await p.waitForTimeout(800);
 await writeFile(out+'/results.json',JSON.stringify(results,null,2));for(const row of results)assert(row.result.ok,row.id+': '+row.result.error);
 
 await p.addStyleTag({content:'.cai,[data-inline-toolbar],[data-editor-chrome],[data-handles]{visibility:hidden!important}'});

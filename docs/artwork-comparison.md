@@ -29,23 +29,23 @@ Checked 22 December 2026, gaps worked through again on 25 December 2026, for peo
 | 21 | Overlap between inks, and ink names on films | Stops gaps when screens shift | Built. Pantone's own library is licensed, so people type the ink name |
 | 22 | Erase part of a picture with the eraser | Photoshop and Procreate basics. Ours only erased drawings | Built: erases the picture you selected |
 | 23 | Dehaze | Photoshop has it next to clarity | Built |
-| 24 | Mesh gradients | Illustrator has them; less used on garments | Later |
-| 25 | Save an area selection to use again | Photoshop has it | Later |
-| 26 | Real 3D turn of flat artwork | Illustrator Turntable | Later, needs AI |
-| 27 | Separate a flat picture into movable objects | Canva Magic Layers | Later, needs AI |
+| 24 | Mesh gradients | Illustrator has them; less used on garments | Built: a grid of 9, 16 or 25 colours for shapes, text, drawings and pictures. It prints as a smooth picture, not as vector |
+| 25 | Save an area selection to use again | Photoshop has it | Built: named areas stay with the picture and can be added to or taken away from a new one |
+| 26 | Real 3D turn of flat artwork | Illustrator Turntable | Built for flat artwork: turn it onto a wall, floor or box side. It does not invent sides nobody drew, as Turntable does |
+| 27 | Separate a flat picture into movable objects | Canva Magic Layers | Built without AI: finds separate things or areas of colour, then fills in behind them. AI can redraw behind if asked. Words become pictures, not type |
 
 ## Area by area
 
 | Area | What we have | Weaker or missing | Matters? |
 |---|---|---|---|
-| Selection and transform | Marquee, snapping, align, space evenly, select alike, warp, perspective, real cm sizes | Now matched inside pictures. No way to save a selection for reuse | Low |
+| Selection and transform | Marquee, snapping, align, space evenly, select alike, warp, perspective, real cm sizes | Now matched inside pictures, with saved areas and a 3D turn | Low |
 | Pen and points | Curves, corner points, segment bending, joins, offsets, simplify, live combine, shape builder, width along a line | No shared lines between shapes (Figma vector networks) | Low |
-| Shapes | Live rectangles, polygons and stars, live corners and edges, blends, repeats, reflections | No 3D turn (Illustrator Turntable) | Low |
+| Shapes | Live rectangles, polygons and stars, live corners and edges, blends, repeats, reflections | Now matched for flat turns and mesh gradients. Unseen sides are not drawn (Illustrator Turntable) | Low |
 | Type | Text on a path, warps, single-letter edits, font uploads, variable fonts, outlines | Spelling check knows common typos only | Medium |
 | Brushes | Paint, ink, stitch, halftone and object brushes, pressure, symmetry, custom brushes, restyle after drawing | Now matched. No wet paint mixing (Procreate) | Medium |
 | Images and masks | Crop shapes, background removal, clip to shape, wear brush, levels, curves, colour mixer | Now matched, with retouch and reshape brushes | Medium |
 | Colour | Recolour, gradient maps, colourways, colour library | Now matched: sets by word, or taken from a picture | Medium |
-| Layers | Groups, lock, hide, blend modes, fades | Flat pictures were one layer; now they split by ink | High |
+| Layers | Groups, lock, hide, blend modes, fades | Flat pictures were one layer; now they split by ink or by object | High |
 | Effects | Text and shape effects already stacked; picture effects did not | Now matched, with an area for each effect | High |
 | Patterns | Editable plaids, camo and textiles, true repeat size, all-over prints | Some designs look basic; being reworked separately | High |
 | Print preparation | Sharpness check, print method per object, ink wear, embroidery and puff looks, true-size vector files | Now matched, with overlap between inks and typed ink names | Medium |

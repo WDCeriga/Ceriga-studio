@@ -1,9 +1,9 @@
 // Local, deterministic browser integration test. All assistant calls are intercepted: no API spend.
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
-import {chromium} from '../../node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs';
+import {chromium} from '../support/browser.mjs';
 
-const origin=process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5173';
+const origin=process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5182';
 const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{})});
 await mkdir('node_modules/.cache/ai-eval',{recursive:true});
 try{

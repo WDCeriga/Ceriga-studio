@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {chromium} from '../node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs';
+import {chromium} from './support/browser.mjs';
 
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH??'C:/Program Files/Google/Chrome/Application/chrome.exe'});
 try{
@@ -7,7 +7,7 @@ try{
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  page.on('crash',()=>errors.push('Browser page crashed'));
- await page.goto((process.env.STUDIO_URL??'http://127.0.0.1:5173')+'/builder/tk-001?builder=redesign');
+ await page.goto((process.env.STUDIO_URL??'http://127.0.0.1:5182')+'/builder/tk-001?builder=redesign');
  for(let cycle=0;cycle<3;cycle++){
   for(const fit of ['Slim','Regular','Boxy','Oversized']){
    const button=page.getByRole('group',{name:'Fit preset',exact:true}).getByRole('button',{name:fit,exact:true});

@@ -1,7 +1,7 @@
-const origin=process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5173';
+const origin=process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5182';
 import assert from 'node:assert/strict';
 import {readFile,mkdir} from 'node:fs/promises';
-const {chromium}=await import(process.env.CERIGA_PLAYWRIGHT_MODULE??'../../node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs');
+const {chromium}=await import('../support/browser.mjs');
 const b=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
 try{
  const p=await b.newPage({viewport:{width:1500,height:1000}});

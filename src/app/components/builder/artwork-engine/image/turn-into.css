@@ -20,3 +20,4 @@
 .cx-corners button:focus-visible::before{background:#1f1f1d}
 .cx-tool-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
 .cx-tool-pair>button{margin:0!important}
+.cx-area .cx-split__touch{inset:0;cursor:pointer}

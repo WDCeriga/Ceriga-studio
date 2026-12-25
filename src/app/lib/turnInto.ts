@@ -1,3 +1,4 @@
+import { cutPieces, findPieces, type SplitMap, type SplitMode } from './splitObjects';
 import { contours } from 'd3-contour';
 import simplify from 'simplify-js';
 import { fitVectorContour } from './cleanSketchCurves';
@@ -181,7 +182,7 @@ export function flattenSheet(pixels: Pixels, corners: Corner[], most = 2600): Pi
   return { data: out, width, height };
 }
 
-export type TurnJob = { kind: 'lines' } | { kind: 'silhouette' } | { kind: 'cutline'; gap: number } | { kind: 'stencil'; bridge: number } | { kind: 'trim' } | { kind: 'sheet' } | { kind: 'flatten'; corners: Corner[] };
+export type TurnJob = { kind: 'lines' } | { kind: 'silhouette' } | { kind: 'cutline'; gap: number } | { kind: 'stencil'; bridge: number } | { kind: 'trim' } | { kind: 'sheet' } | { kind: 'flatten'; corners: Corner[] } | { kind: 'pieces'; detail: number; mode?: SplitMode } | { kind: 'split'; map: SplitMap; objects: number[][] };
 export function runTurn(pixels: Pixels, job: TurnJob) {
   switch (job.kind) {
     case 'lines': return cleanLines(pixels);
@@ -190,6 +191,8 @@ export function runTurn(pixels: Pixels, job: TurnJob) {
     case 'stencil': { const { mask, bridges } = stencilMask(pixels, job.bridge); return { path: maskPath(mask, pixels.width, pixels.height), bridges }; }
     case 'trim': return contentBox(pixels);
     case 'sheet': return findSheet(pixels);
+    case 'pieces': return findPieces(pixels, job.detail, job.mode);
+    case 'split': return cutPieces(pixels, job.map, job.objects);
     case 'flatten': return flattenSheet(pixels, job.corners);
   }
 }

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Brush, Gem, Grid3x3, Palette, PenTool, Scan, ScanLine, Scissors, Waves, Sticker, UserRound, Crop } from 'lucide-react';
+import { Brush, Gem, Grid3x3, Palette, PenTool, Scan, ScanLine, Scissors, Waves, Sticker, UserRound, Crop, Layers2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { DesignElement } from '../../PrintStudioEditor';
 import { StudioFold } from '../../shell/StudioControls';
@@ -10,12 +10,12 @@ import { activeLooks } from '../../../../lib/imageFilters';
 import type { TurnKind } from './turnIntoActions';
 import './turn-into.css';
 
-export type TurnTile = TurnKind | 'straighten';
+export type TurnTile = TurnKind | 'straighten' | 'objects';
 export const TURN_TILES: { id: TurnTile; label: string; hint: string; icon: typeof Gem }[] = [
   { id: 'vector', label: 'Vector', hint: 'Sharp at any size, with editable shapes', icon: PenTool }, { id: 'lines', label: 'Clean lines', hint: 'Tidies a pencil or pen drawing', icon: ScanLine }, { id: 'silhouette', label: 'Silhouette', hint: 'One solid shape', icon: UserRound },
   { id: 'stencil', label: 'Stencil', hint: 'Cut-out shape with bridges', icon: Scissors }, { id: 'sticker', label: 'Sticker border', hint: 'White edge round the picture', icon: Sticker }, { id: 'pattern', label: 'Pattern', hint: 'Repeats it as a pattern', icon: Grid3x3 },
   { id: 'brush', label: 'Brush', hint: 'Paint with this picture', icon: Brush }, { id: 'stitches', label: 'Stitches', hint: 'Looks embroidered', icon: Waves }, { id: 'gems', label: 'Gems', hint: 'Looks like rhinestones', icon: Gem },
-  { id: 'colours', label: 'Get colours', hint: 'Adds its colours to your recents', icon: Palette }, { id: 'trim', label: 'Trim edges', hint: 'Removes empty space', icon: Crop }, { id: 'straighten', label: 'Straighten', hint: 'Flattens a photo of a page', icon: Scan },
+  { id: 'colours', label: 'Get colours', hint: 'Adds its colours to your recents', icon: Palette }, { id: 'trim', label: 'Trim edges', hint: 'Removes empty space', icon: Crop }, { id: 'straighten', label: 'Straighten', hint: 'Flattens a photo of a page', icon: Scan }, { id: 'objects', label: 'Split objects', hint: 'Each object on its own layer', icon: Layers2 },
 ];
 
 type Studio = ReturnType<typeof usePrintsStudio>;
@@ -29,6 +29,7 @@ export async function runTurnInto(id: TurnTile, element: DesignElement, studio: 
   try {
     const tools = await import('./turnIntoActions');
     if (id === 'straighten') { const corners = await tools.findPage(element); studio.setTool('select'); studio.setAreaEditing({ id: element.id, area: { parts: [] }, corners }); return; }
+    if (id === 'objects') { const issue = tools.splitIssue(element); if (issue) { toast(issue); return; } studio.setTool('select'); studio.setAreaEditing({ id: element.id, area: { parts: [] }, split: { detail: 50, objects: [] } }); return; }
     const result = await tools.turnInto(id, element, doc.elements, ink);
     if (!doc.elements().some(item => item.id === element.id)) return;
     if (result.elements) doc.onChange(result.elements, result.selectedId);

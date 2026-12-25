@@ -1,3 +1,4 @@
+import type { SplitMap, SplitMode } from '../../../lib/splitObjects';
 import type { ImageArea } from '../../../lib/imageArea';
 import type { RetouchStroke } from '../../../lib/imageRetouch';
 import type {InkWearBrush} from '../../../lib/inkWearBrush';
@@ -85,7 +86,9 @@ const DEFAULT_STATE: PrintsStudioState = {
   customAreaPointSelection: null,
 };
 
-export type AreaEditing = { id: string; look?: number; area: ImageArea; /** Set while the retouch brushes are open: the strokes so far. */ retouch?: RetouchStroke[]; /** Set while a photo is being straightened: the page corners, 0–1. */ corners?: { x: number; y: number }[] };
+/** `objects` lists the piece numbers that make up each object to lift out. */
+export type SplitEditing = { detail: number; mode?: SplitMode; map?: SplitMap; objects: number[][] };
+export type AreaEditing = { id: string; look?: number; area: ImageArea; /** Set while the retouch brushes are open: the strokes so far. */ retouch?: RetouchStroke[]; /** Set while a photo is being straightened: the page corners, 0–1. */ corners?: { x: number; y: number }[]; /** Set while a picture is being split into objects. */ split?: SplitEditing };
 
 interface PrintsStudioContextValue extends PrintsStudioState {
   openPanel:(panel:PrintsStudioPanel)=>void;browsing:boolean;setBrowsing:(value:boolean)=>void;deselectRequest:boolean;setDeselectRequest:(value:boolean)=>void;

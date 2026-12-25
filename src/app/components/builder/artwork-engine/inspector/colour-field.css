@@ -32,3 +32,14 @@
 .cx-field-map>button::after{content:"";position:absolute;inset:-10px}
 .cx-field-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 .cx-field-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.cx-field-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;margin:2px 0 10px;padding:3px;border-radius:9px;background:#f2f2f0}
+.cx-field-seg>button,.ceriga-builder-shell .builder-inspector .cx-field-seg>button{height:28px;min-height:0;padding:0;border:0;border-radius:7px;background:none;color:#525252;font-size:12.5px;font-weight:400;box-shadow:none}
+.cx-field-seg>button[aria-pressed=true],.ceriga-builder-shell .builder-inspector .cx-field-seg>button[aria-pressed=true]{background:#fff;color:#171717;box-shadow:0 0 0 1px rgb(0 0 0/.05),0 1px 2px rgb(0 0 0/.08)}
+.cx-field-seg>button:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px #1f1f1d}
+.cx-mesh-grid{display:grid;justify-content:start;gap:7px;margin:4px 0 8px}
+.cx-mesh-grid>button,.ceriga-builder-shell .builder-inspector .cx-mesh-grid>button{width:26px;height:26px;min-height:0;padding:0;border:2px solid #fff;border-radius:7px;box-shadow:0 0 0 1px #cfcfcb}
+.cx-mesh-grid>button[aria-pressed=true],.ceriga-builder-shell .builder-inspector .cx-mesh-grid>button[aria-pressed=true]{box-shadow:0 0 0 2px #1f1f1d}
+.cx-field-map>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.cx-mesh-line{fill:none;stroke:#fff;stroke-width:1.25;stroke-opacity:.7;vector-effect:non-scaling-stroke}
+.cx-mesh-line.is-under{stroke:#1f1f1d;stroke-width:2.5;stroke-opacity:.18}
+@media(pointer:coarse){.cx-field-seg>button,.ceriga-builder-shell .builder-inspector .cx-field-seg>button{height:36px}.cx-mesh-grid>button,.ceriga-builder-shell .builder-inspector .cx-mesh-grid>button{width:36px;height:36px}}

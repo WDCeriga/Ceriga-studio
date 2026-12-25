@@ -3,6 +3,7 @@ import type { DesignElement } from '../PrintStudioEditor';
 import { usePrintsStudio } from '../printsStudio/PrintsStudioContext';
 import { StudioFold, StudioRange } from './StudioControls';
 import { createWarpSettings, interpolateWarpGrid, resizeWarpGrid, warpAspect, warpGrid, type WarpPreset, type WarpSettings } from '../../../lib/warpGeometry';
+import { Turn3dControls } from './Turn3dControls';
 import './reshape-controls.css';
 
 const PRESETS: { id: WarpPreset; label: string }[] = [
@@ -35,7 +36,7 @@ function MeshPreview({ settings, exaggerate = 1 }: { settings: WarpSettings | nu
 export function ReshapeControls({ element: el, update }: { element: DesignElement; update: (patch: Partial<DesignElement>) => void }) {
   const studio = usePrintsStudio();
   const warp = el.warp ?? null;
-  const [tab, setTab] = useState<'warp' | 'distort'>(() => el.perspective && !el.warp ? 'distort' : 'warp');
+  const [tab, setTab] = useState<'warp' | 'distort' | 'turn'>(() => el.perspective && !el.warp ? el.turn3d ? 'turn' : 'distort' : 'warp');
   const warpEditing = studio.warpEditingId === el.id, distortEditing = studio.distortEditingId === el.id;
   const quiet = () => { studio.setTool('select'); studio.setPathEditingId(null); studio.setCropEditingId(null); };
   const setWarp = (next: WarpSettings | undefined) => update({ warp: next });
@@ -52,13 +53,14 @@ export function ReshapeControls({ element: el, update }: { element: DesignElemen
     setWarp({ ...(warp ?? createWarpSettings()), mode: 'preset', preset, bend: warp?.mode === 'preset' && warp.bend ? warp.bend : 50, gridSize: 3 });
   };
   const toggleDistort = () => { quiet(); studio.setWarpEditingId(null); studio.setDistortEditingId(distortEditing ? null : el.id); };
-  const summary = [warp ? 'Warped' : '', el.perspective ? 'Distorted' : ''].filter(Boolean).join(' · ') || 'Off';
+  const summary = [warp ? 'Warped' : '', el.perspective ? el.turn3d ? 'Turned' : 'Distorted' : ''].filter(Boolean).join(' · ') || 'Off';
 
   return <StudioFold title="Reshape" value={summary} rowHeight={40}>
     <fieldset className="reshape" disabled={el.locked}>
       <div className="reshape-seg" role="tablist" aria-label="Reshape">
         <button type="button" role="tab" aria-selected={tab === 'warp'} onClick={() => { setTab('warp'); studio.setDistortEditingId(null); }}>Warp</button>
         <button type="button" role="tab" aria-selected={tab === 'distort'} onClick={() => { setTab('distort'); studio.setWarpEditingId(null); if (!distortEditing) toggleDistort(); }}>Distort</button>
+        <button type="button" role="tab" aria-selected={tab === 'turn'} onClick={() => { setTab('turn'); studio.setWarpEditingId(null); studio.setDistortEditingId(null); }}>3D turn</button>
       </div>
 
       {tab === 'warp' ? <>
@@ -87,12 +89,12 @@ export function ReshapeControls({ element: el, update }: { element: DesignElemen
           </div>
         </>}
         {warp && <button type="button" className="reshape-reset" onClick={() => { studio.setWarpEditingId(null); setWarp(undefined); }}>Reset warp</button>}
-      </> : <>
+      </> : tab === 'turn' ? <Turn3dControls element={el} update={update} /> : <>
         <button type="button" className="reshape-canvas-toggle" aria-pressed={distortEditing} onClick={toggleDistort}>
           <svg viewBox="0 0 80 64" aria-hidden="true"><polygon points="14,14 70,8 64,56 8,50" className="reshape-mesh__fill" /><polygon points="14,14 70,8 64,56 8,50" className="reshape-mesh__edge" />{[[14, 14], [70, 8], [64, 56], [8, 50]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="3.5" className="reshape-mesh__point" />)}</svg>
           <span><strong>{distortEditing ? 'Done' : 'Move corners on canvas'}</strong><small>{distortEditing ? 'Drag the four corners on the artwork' : 'Tilt or skew the artwork in perspective'}</small></span>
         </button>
-        {el.perspective && <button type="button" className="reshape-reset" onClick={() => { studio.setDistortEditingId(null); update({ perspective: undefined }); }}>Reset distort</button>}
+        {el.perspective && <button type="button" className="reshape-reset" onClick={() => { studio.setDistortEditingId(null); update({ perspective: undefined, turn3d: undefined }); }}>Reset distort</button>}
       </>}
     </fieldset>
   </StudioFold>;

@@ -3,6 +3,8 @@ import { boxBlur } from './distanceField';
 import { FOIL, cellWall, clamp, fbm, fract, hash, hex, noise, ramp, smooth, type RGB } from './materialMath';
 import type { Form } from './printMaterials';
 import { parseField } from './colourFieldSetting';
+import { activeMesh } from '../components/builder/artwork-engine/geometry/colourField';
+import { meshSampler } from '../components/builder/artwork-engine/geometry/colourMesh';
 import type { SpecialMaterialId } from './specialMaterialList';
 
 /** What printMaterials.ts shares with every material: the artwork's pixels, its light and its surface tools. */
@@ -490,10 +492,11 @@ export function drawSpecialMaterial(type: SpecialMaterialId, c: MaterialContext)
     }
     case 'colour-field': {
       const field = parseField(text('field')), box = inkBox(data, w, h), keep = p('keep'), rough = p('grain'), bw = Math.max(1, box.x1 - box.x0), bh = Math.max(1, box.y1 - box.y0), reach = Math.max(bw, bh);
-      const spots = field.points.map(point => ({ x: box.x0 + point.x / 100 * bw, y: box.y0 + point.y / 100 * bh, r: Math.max(.5, point.size / 100 * reach), solid: 1 - clamp(point.softness / 100), alpha: clamp(point.opacity / 100), rgb: hex(point.colour) })), base = hex(field.base);
+      const spots = field.points.map(point => ({ x: box.x0 + point.x / 100 * bw, y: box.y0 + point.y / 100 * bh, r: Math.max(.5, point.size / 100 * reach), solid: 1 - clamp(point.softness / 100), alpha: clamp(point.opacity / 100), rgb: hex(point.colour) })), base = hex(field.base), mesh = activeMesh(field), sample = mesh && meshSampler(mesh, bw, bh);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const j = y * w + x, i = j * 4, a = alphaAt(j); if (!a) continue; let r = base[0], g = base[1], b = base[2];
-        for (const spot of spots) { const d = Math.hypot(x - spot.x, y - spot.y) / spot.r; if (d >= 1) continue; const t = d <= spot.solid ? 0 : (d - spot.solid) / Math.max(1e-4, 1 - spot.solid), k = (1 - t * t * (3 - 2 * t)) * spot.alpha; r += (spot.rgb[0] - r) * k; g += (spot.rgb[1] - g) * k; b += (spot.rgb[2] - b) * k; }
+        if (sample) [r, g, b] = sample((x + .5 - box.x0) / bw, (y + .5 - box.y0) / bh);
+        else for (const spot of spots) { const d = Math.hypot(x - spot.x, y - spot.y) / spot.r; if (d >= 1) continue; const t = d <= spot.solid ? 0 : (d - spot.solid) / Math.max(1e-4, 1 - spot.solid), k = (1 - t * t * (3 - 2 * t)) * spot.alpha; r += (spot.rgb[0] - r) * k; g += (spot.rgb[1] - g) * k; b += (spot.rgb[2] - b) * k; }
         const shade = keep ? 1 + ((data[i] * .3 + data[i + 1] * .59 + data[i + 2] * .11) / 150 - 1) * keep : 1, speck = 1 + (hash(x, y, seed) - .5) * rough * .5;
         paint(i, r, g, b, shade * speck, 0, a);
       }

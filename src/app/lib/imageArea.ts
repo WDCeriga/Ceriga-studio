@@ -10,8 +10,13 @@ export type AreaPart =
   /** Everything close to the tapped colour: touching the tap, or anywhere in the picture. */
   | { kind: 'colour'; x: number; y: number; colour: [number, number, number]; tolerance: number; everywhere?: true; cut?: true }
   /** Full strength at one end, nothing at the other. It limits the parts above it, or the whole picture. */
-  | { kind: 'fade'; from: AreaPoint; to: AreaPoint; round?: true };
+  | { kind: 'fade'; from: AreaPoint; to: AreaPoint; round?: true }
+  /** A whole area kept earlier, with its own soft edge and fade. */
+  | { kind: 'area'; area: ImageArea; cut?: true };
 export type ImageArea = { parts: AreaPart[]; /** 0–100 */ feather?: number; invert?: true };
+/** An area kept on the picture under a name, ready to use again. */
+export type SavedArea = { id: string; name: string; area: ImageArea };
+export const MAX_SAVED_AREAS = 20;
 export const MAX_AREA_PARTS = 40;
 export const areaIsEmpty = (area?: ImageArea) => !area?.parts.length;
 
@@ -142,7 +147,7 @@ export function areaCover(area: ImageArea, data: Uint8ClampedArray, width: numbe
   const solid = area.parts.filter(part => part.kind !== 'fade'), fades = area.parts.filter(part => part.kind === 'fade');
   if (!solid.length && fades.length || solid[0] && 'cut' in solid[0] && solid[0].cut) cover.fill(255);
   for (const part of solid) {
-    const own = part.kind === 'shape' ? fillShape(part.points, width, height) : part.kind === 'brush' ? fillBrush(part.points, part.size, width, height) : fillColour(part as Extract<AreaPart, { kind: 'colour' }>, data, width, height);
+    const own = part.kind === 'shape' ? fillShape(part.points, width, height) : part.kind === 'brush' ? fillBrush(part.points, part.size, width, height) : part.kind === 'area' ? areaCover(part.area, data, width, height) : fillColour(part as Extract<AreaPart, { kind: 'colour' }>, data, width, height);
     const cut = 'cut' in part && part.cut;
     for (let i = 0; i < cover.length; i++) { const value = own[i]; if (value) cover[i] = cut ? Math.min(cover[i], 255 - value) : Math.max(cover[i], value); }
   }

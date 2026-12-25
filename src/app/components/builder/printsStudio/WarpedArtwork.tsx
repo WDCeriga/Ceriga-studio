@@ -127,7 +127,7 @@ export function sourceSignature(element: DesignElement) {
     element.textCurveSide, element.verticalText, element.textList, element.textListLineStyles, element.textListIndent,
     json(element.drawing), json(element.shapeBrush), json(element.shapeWidthProfile), json(element.textKerningPairs), JSON.stringify(ARTWORK_NATIVE_PROPERTIES.map(control=>(element as unknown as Record<string,unknown>)[control.key])),
     json(element.inkWear),json(element.wear), json(element.wearDetail), json(element.artworkFinish), element.printMethod, element.artworkUnitsPerCm,
-    element.shapeFilled, element.shapeFillColor, element.shapeStrokeColor, json(element.shapeParameters), json(element.shapePath), json(element.shapeEffects),
+    element.shapeFilled, element.shapeFillColor, element.shapeStrokeColor, json(element.shapeParameters), json(element.shapePath), json(element.shapeEffects), json(element.colourField),
     element.borderWidth, element.borderColor, element.shadowBlur, element.shadowColor,
     element.shadowOffsetX, element.shadowOffsetY, element.shadowOpacity, element.shadowEdge,
     element.textShadowEnabled, json(element.textEffects), element.patternReferenceSize,element.patternCount, element.patternScale, element.patternSpacing,

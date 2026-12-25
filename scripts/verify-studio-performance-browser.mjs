@@ -1,5 +1,5 @@
 import assert from'node:assert/strict';import fs from'node:fs/promises';import{pathToFileURL}from'node:url';import{resolve}from'node:path';import{createServer}from'vite';
-const{chromium,webkit}=await import(pathToFileURL(process.env.CERIGA_PLAYWRIGHT_MODULE||resolve('node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs')).href);
+const{chromium,webkit}=await import('./support/browser.mjs');
 const server=await createServer({server:{host:'127.0.0.1',port:5198,strictPort:true}});await server.listen();
 const base=process.env.CERIGA_PERFORMANCE_URL||'http://127.0.0.1:5198';const results=[];
 try{for(const engine of[chromium,webkit]){const browser=await engine.launch({headless:true,...(engine===chromium&&process.platform==='win32'?{executablePath:process.env.CHROME_EXECUTABLE||'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{})});try{

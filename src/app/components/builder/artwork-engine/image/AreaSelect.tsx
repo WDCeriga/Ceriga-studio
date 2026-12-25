@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Blend, Brush, CopyPlus, Droplet, Eraser, FlipHorizontal, LassoSelect, Minus, Pipette, Plus, Sparkles, SquareDashed, Undo2, Wand2 } from 'lucide-react';
+import { Blend, Bookmark, Brush, CopyPlus, Droplet, Eraser, FlipHorizontal, LassoSelect, Minus, Pencil, Pipette, Plus, Sparkles, SquareDashed, Trash2, Undo2, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { DesignElement } from '../../PrintStudioEditor';
 import type { AreaEditing } from '../../printsStudio/PrintsStudioContext';
 import { artworkFlipStyle } from '../../../../lib/artworkFlip';
 import { sourcePixels } from '../../../../lib/imageFilterRendering';
 import { friendlyError } from '../../../../lib/friendlyError';
-import { areaCover, areaIsEmpty, MAX_AREA_PARTS, thinPoints, type AreaPart, type AreaPoint, type ImageArea } from '../../../../lib/imageArea';
+import { areaCover, areaIsEmpty, MAX_AREA_PARTS, MAX_SAVED_AREAS, type SavedArea, thinPoints, type AreaPart, type AreaPoint, type ImageArea } from '../../../../lib/imageArea';
 import { getAreaTool, setAreaTool, useAreaTool, type AreaTool } from '../state/areaTool';
 import { revealImageTool } from '../state/imageTool';
 import { areaLook, changeArea, copyArea, effectsFull } from './areaEdit';
@@ -103,12 +103,27 @@ export function Slide({ label, value, min, max, onChange }: { label: string; val
   return <label className="cx-area-bar__slide"><span>{label}</span><input type="range" min={min} max={max} value={value} style={{ '--range-fill': `${(value - min) / (max - min) * 100}%` } as React.CSSProperties} onChange={event => onChange(+event.target.value)} /><small>{value}</small></label>;
 }
 
+/** Areas kept on this picture. Tap one to use it: on its own, added to what is chosen, or taken away from it. */
+function SavedAreas({ area, saved, disabled, onSaved, onUse }: { area: ImageArea; saved: SavedArea[]; disabled: boolean; onSaved: (saved: SavedArea[] | undefined) => void; onUse: (area: ImageArea) => void }) {
+  const [picked, setPicked] = useState<string | null>(null), [naming, setNaming] = useState(false), [name, setName] = useState(''), current = saved.find(item => item.id === picked);
+  const save = () => { let n = saved.length + 1; while (saved.some(item => item.name === `Area ${n}`)) n++; const next = { id: crypto.randomUUID(), name: `Area ${n}`, area: structuredClone(area) }; onSaved([...saved, next]); setPicked(next.id); setName(next.name); setNaming(true); };
+  const rename = () => { setNaming(false); const next = name.trim().slice(0, 32); if (current && next && next !== current.name) onSaved(saved.map(item => item.id === current.id ? { ...item, name: next } : item)); };
+  return <fieldset disabled={disabled} className="cx-area-bar__row cx-area-saved" aria-label="Saved areas">
+    <button type="button" className="is-save" disabled={areaIsEmpty(area) || saved.length >= MAX_SAVED_AREAS} onClick={save}><Plus size={15} /><span>Save this area</span></button>
+    {saved.length ? <div className="cx-area-saved__list" role="group" aria-label="Use a saved area">{saved.map(item => naming && item.id === picked ? <input key={item.id} autoFocus aria-label="Name of this area" maxLength={32} value={name} onFocus={event => event.target.select()} onChange={event => setName(event.target.value)} onBlur={rename} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); rename(); } else if (event.key === 'Escape') { event.preventDefault(); setNaming(false); } }} />
+      : <button key={item.id} type="button" aria-pressed={item.id === picked} onClick={() => { setPicked(item.id); onUse(item.area); }}>{item.name}</button>)}</div> : <span className="cx-area-bar__hint">{areaIsEmpty(area) ? 'Choose a part first, then keep it here.' : 'Keep it to use again on this picture.'}</span>}
+    {current && !naming && <div className="cx-crop-bar__group"><button type="button" aria-label={`Rename ${current.name}`} onClick={() => { setName(current.name); setNaming(true); }}><Pencil size={14} /></button><button type="button" aria-label={`Delete ${current.name}`} onClick={() => { const rest = saved.filter(item => item.id !== current.id); onSaved(rest.length ? rest : undefined); setPicked(null); }}><Trash2 size={14} /></button></div>}
+  </fieldset>;
+}
+
 /** Tools for choosing the area, then what to do with it. */
-export function AreaSelectBar({ element, editing, colour, onEditing, onUpdate, onCopy, onPicture }: {
+export function AreaSelectBar({ element, editing, colour, onEditing, onUpdate, onCopy, onPicture, onSaved }: {
   element: DesignElement; editing: AreaEditing; colour: string; onEditing: (value: AreaEditing | null) => void; onUpdate: (patch: Partial<DesignElement>, area?: ImageArea) => void; onCopy: (copy: DesignElement) => void;
+  onSaved: (saved: SavedArea[] | undefined) => void;
   onPicture: (source: string, version: { content: string; label: string; pixels: { width: number; height: number } }) => boolean;
 }) {
   const settings = useAreaTool(), { area } = editing, empty = areaIsEmpty(area), last = area.parts.at(-1), forLook = editing.look !== undefined;
+  const saved = element.savedAreas ?? [], [shelf, setShelf] = useState(empty && saved.length > 0);
   const [asking, setAsking] = useState(false), [change, setChange] = useState(''), [busy, setBusy] = useState(false), job = useRef<AbortController>(undefined);
   const set = (next: ImageArea) => onEditing({ ...editing, area: next }), undo = () => set({ ...area, parts: area.parts.slice(0, -1) });
   const done = () => { if (forLook) onUpdate({}, empty ? undefined : area); onEditing(null); };
@@ -144,7 +159,11 @@ export function AreaSelectBar({ element, editing, colour, onEditing, onUpdate, o
       <span className="cx-crop-bar__rule" />
       {settings.tool !== 'fade' && <div className="cx-crop-bar__group" role="group" aria-label="Add or take away"><button type="button" aria-label="Add to the area" aria-pressed={!settings.cut} onClick={() => setAreaTool({ cut: false })}><Plus size={15} /></button><button type="button" aria-label="Take away from the area" aria-pressed={settings.cut} onClick={() => setAreaTool({ cut: true })}><Minus size={15} /></button></div>}
       <div className="cx-crop-bar__group"><button type="button" aria-label="Undo last piece" disabled={empty} onClick={undo}><Undo2 size={15} /></button><button type="button" aria-pressed={Boolean(area.invert)} aria-label="Swap inside and outside" disabled={empty} onClick={() => set({ ...area, invert: area.invert ? undefined : true })}><FlipHorizontal size={15} /></button><button type="button" disabled={empty} onClick={() => set({ parts: [] })}>Clear</button></div>
+      <button type="button" aria-pressed={shelf} onClick={() => setShelf(!shelf)}><Bookmark size={15} /><span>Saved</span></button>
     </fieldset>
+    {shelf && <SavedAreas area={area} saved={saved} disabled={busy} onSaved={onSaved} onUse={next => {
+      if (empty) set(structuredClone(next)); else if (area.parts.length >= MAX_AREA_PARTS) toast('This area has a lot of pieces. Clear some first.'); else set({ ...area, parts: [...area.parts, { kind: 'area', area: structuredClone(next), ...(settings.cut ? { cut: true as const } : {}) }] });
+    }} />}
     <fieldset disabled={busy} className="cx-area-bar__row">
       {settings.tool === 'colour' && <><Slide label="Range" min={1} max={60} value={last?.kind === 'colour' ? last.tolerance : settings.tolerance} onChange={setTolerance} /><button type="button" aria-pressed={settings.everywhere} onClick={() => setEverywhere(!settings.everywhere)}>Whole picture</button></>}
       {settings.tool === 'brush' && <Slide label="Size" min={1} max={30} value={settings.size} onChange={size => setAreaTool({ size })} />}

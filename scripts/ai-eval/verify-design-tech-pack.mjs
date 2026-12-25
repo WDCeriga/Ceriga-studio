@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
-const {chromium}=await import(process.env.CERIGA_PLAYWRIGHT_MODULE??'../../node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs');
+const {chromium}=await import('../support/browser.mjs');
 const out='node_modules/.cache/ai-eval/design-tech-pack';await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:process.env.CERIGA_CHROME_PATH??'C:/Program Files/Google/Chrome/Application/chrome.exe'});
 try{const page=await browser.newPage({viewport:{width:1200,height:950},acceptDownloads:true});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/api/**',r=>r.fulfill({status:403,body:'Offline design flow test'}));await page.goto((process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5182')+'/artwork-studies',{waitUntil:'domcontentloaded'});

@@ -2,6 +2,8 @@
  * Colour fields (references 16 and 17): soft multi-point colour, like Illustrator's freeform gradient.
  * Every point is editable and it stays vector, so the same markup draws on the canvas and in print files.
  */
+import { evenMesh, meshHref, validMesh, type ColourMesh, type MeshSize } from './colourMesh';
+
 export type ColourFieldPoint = {
   id: string;
   /** Position, % of the object. */
@@ -13,7 +15,12 @@ export type ColourFieldPoint = {
   softness: number;
   opacity: number;
 };
-export type ColourField = { base: string; points: ColourFieldPoint[] };
+export type ColourField = {
+  base: string; points: ColourFieldPoint[];
+  /** A grid of colours. It is drawn instead of the points while `as` says so; both are kept, so switching back loses nothing. */
+  mesh?: ColourMesh; as?: 'mesh';
+};
+export const activeMesh = (field?: ColourField) => field?.as === 'mesh' && validMesh(field.mesh) ? field.mesh : undefined;
 
 const point = (id: string, x: number, y: number, colour: string, size = 60, softness = 100, opacity = 100): ColourFieldPoint => ({ id, x, y, colour, size, softness, opacity });
 
@@ -33,6 +40,7 @@ const falloff = (t: number) => 1 - t * t * (3 - 2 * t);
 
 /** SVG for a field filling a width × height box: `defs` for gradients and `layers` for the paint. */
 export function colourFieldSvg(id: string, field: ColourField, width: number, height: number) {
+  const mesh = activeMesh(field); if (mesh) return { defs: '', layers: `<image href="${meshHref(mesh, width, height)}" width="${width}" height="${height}" preserveAspectRatio="none"/>` };
   const reach = Math.max(width, height), defs: string[] = [], layers = [`<rect width="${width}" height="${height}" fill="${esc(field.base)}"/>`];
   field.points.forEach((item, index) => {
     const gradient = `${id}-p${index}`, solid = 1 - clamp(item.softness, 0, 100) / 100, alpha = clamp(item.opacity, 0, 100) / 100, stops: string[] = [];
@@ -48,6 +56,7 @@ export function colourFieldSvg(id: string, field: ColourField, width: number, he
 
 /** CSS preview of a field, for tiles. */
 export function colourFieldCss(field: ColourField) {
+  const mesh = activeMesh(field); if (mesh) return `center/100% 100% no-repeat url(${meshHref(mesh)})`;
   const toRgba = (hex: string, alpha: number) => /^#[0-9a-f]{6}$/i.test(hex) ? `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${alpha})` : hex;
   const layers = [...field.points].reverse().map(item => `radial-gradient(circle at ${item.x}% ${item.y}%, ${toRgba(item.colour, item.opacity / 100)} 0%, ${toRgba(item.colour, 0)} ${Math.min(100, item.size * 1.2)}%)`);
   return [...layers, `linear-gradient(${field.base}, ${field.base})`].join(',');
@@ -57,3 +66,16 @@ export const newFieldPoint = (field: ColourField, id: string): ColourFieldPoint 
   const count = field.points.length, angle = count * 2.4;
   return point(id, clamp(50 + Math.cos(angle) * 26, 5, 95), clamp(50 + Math.sin(angle) * 26, 5, 95), field.points[count - 1]?.colour ?? '#2f7f9c', 45);
 };
+
+/** The colour the points make at one spot, all in %. */
+function fieldColourAt(field: ColourField, x: number, y: number, width: number, height: number) {
+  const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), reach = Math.max(width, height); let colour = rgb(field.base);
+  for (const item of field.points) {
+    const d = Math.hypot((x - item.x) / 100 * width, (y - item.y) / 100 * height) / Math.max(.01, item.size / 100 * reach); if (d >= 1) continue;
+    const solid = 1 - clamp(item.softness, 0, 100) / 100, k = falloff(d <= solid ? 0 : (d - solid) / Math.max(.0001, 1 - solid)) * clamp(item.opacity, 0, 100) / 100, own = rgb(item.colour); colour = colour.map((v, i) => v + (own[i] - v) * k);
+  }
+  return `#${colour.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+}
+/** Turns loose points into a mesh with the same colours in the same places. A mesh made before comes back as it was. */
+export const asMesh = (field: ColourField, width = 1, height = 1, size: MeshSize = 3): ColourField => ({ ...field, as: 'mesh', mesh: validMesh(field.mesh) ? field.mesh : evenMesh(size, Array.from({ length: size * size }, (_, i) => fieldColourAt(field, (i % size) / (size - 1) * 100, Math.floor(i / size) / (size - 1) * 100, width, height))) });
+export const asPoints = ({ as: _, ...field }: ColourField): ColourField => field;
