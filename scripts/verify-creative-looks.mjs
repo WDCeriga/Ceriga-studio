@@ -49,6 +49,27 @@ assert.equal(A.applyEffect(result.elements, { id: word.id, effect: 'chrome', set
 assert.throws(() => A.applyEffect(result.elements, { id: word.id, effect: 'chrome', settings: { style: 'gold' } }));
 for (const [look, families] of Object.entries(A.ARTWORK_FONT_LOOKS)) for (const font of families) assert.doesNotThrow(() => A.createText([], scene, { text: 'A', font }), `${look}: ${font}`);
 
+
+// The AI edits the same per-layer stack and area data as the manual inspector.
+const picture={id:'photo',type:'image',content:'original-source',x:0,y:0,width:160,height:200,rotation:0,imageFilter:{id:'grayscale',intensity:70,layers:[{id:'engraving',spacing:6,intensity:90}]}};
+const snapshot=JSON.stringify(picture);
+let edited=A.applyImageFilter([picture],{id:'photo',filter:'grayscale',index:0,intensity:25,area:{points:[{x:0,y:0},{x:.5,y:0},{x:.5,y:1},{x:0,y:1}],feather:0}}).elements[0];
+assert.equal(F.lookStack(edited.imageFilter)[0].intensity,25);assert.equal(F.lookStack(edited.imageFilter)[1].spacing,6);assert.equal(edited.content,'original-source');assert.equal(JSON.stringify(picture),snapshot);
+const controlled=artworkControls([edited],'photo');assert.equal(controlled.image_looks.stack.length,2);assert(controlled.image_looks.stack[1].controls.some(control=>control.key==='spacing'));
+let version=A.applyImageFilter([edited],{id:'photo',filter:'grayscale',index:0,duplicate:true}).elements[0];
+assert.equal(F.lookStack(version.imageFilter).length,3);assert.notEqual(F.lookStack(version.imageFilter)[0].area,F.lookStack(version.imageFilter)[1].area);
+version=A.applyImageFilter([version],{id:'photo',filter:'grayscale',index:1,hidden:true}).elements[0];assert.equal(F.lookStack(version.imageFilter)[1].hidden,true);
+version=A.applyImageFilter([version],{id:'photo',filter:'grayscale',index:1,move_to:2}).elements[0];assert.equal(F.lookStack(version.imageFilter)[2].hidden,true);
+version=A.applyImageFilter([version],{id:'photo',filter:'grayscale',index:2,remove:true}).elements[0];assert.equal(F.lookStack(version.imageFilter).length,2);
+version=A.applyImageFilter([version],{id:'photo',filter:'grayscale',index:0,clear_area:true}).elements[0];assert.equal(F.lookStack(version.imageFilter)[0].area,undefined);
+assert.throws(()=>A.applyImageFilter([picture],{id:'photo',filter:'grayscale',index:8}));
+assert.throws(()=>A.applyImageFilter([picture],{id:'photo',filter:'grayscale',area:{points:[{x:2,y:0},{x:1,y:0},{x:0,y:1}]}}));
+assert.throws(()=>A.applyImageFilter([{...picture,locked:true}],{id:'photo',filter:'grayscale',index:0}));
+// Actual area rendering must leave pixels outside the region unchanged.
+const half={id:'duotone',shadowColor:'#ff0000',highlightColor:'#ff0000',area:{parts:[{kind:'shape',points:[{x:0,y:0},{x:.5,y:0},{x:.5,y:1},{x:0,y:1}]}]}};
+const local=F.applyImageLooks(ball,w,h,half);let insideChanged=0;
+for(let y=0;y<h;y++)for(let x=0;x<w;x++){const at=(y*w+x)*4;if(x>w*.6)assert.deepEqual(local.slice(at,at+4),source.slice(at,at+4),'outside image area is preserved');if(x<w*.4&&local[at]!==source[at])insideChanged++;}
+assert(insideChanged>100);
 // The brief: ideas are written by the AI for each request, never picked from a list, and what was shown is remembered.
 const spec = K.TOOL_BY_NAME.get('ask_creative_brief'), idea = (name, about = 'about it') => ({ name, idea: about, sketch: `${name} drawn` });
 assert.deepEqual(spec.builders, ['artwork']); assert.equal(spec.parameters.properties.ideas.items.properties.name.enum, undefined, 'no fixed menu of styles');

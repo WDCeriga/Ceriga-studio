@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Eye, EyeOff, GripVertical, Plus, Search, X } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, GripVertical, Plus, Search, X } from 'lucide-react';
 import type { DesignElement } from '../../PrintStudioEditor';
 import { FilteredImage } from '../../printsStudio/FilteredImage';
 import { MaterialSelect } from '../../shell/MaterialSelect';
@@ -89,6 +89,7 @@ export function ImageLookControls({ element, update }: { element: DesignElement;
           <button type="button" className="cx-looks__grip" aria-label={`Move ${nameOf(item.id)}. Use the arrow keys or drag`} disabled={looks.length < 2} onPointerDown={event => startDrag(event, i)}
             onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); event.stopPropagation(); move(i, i + (event.key === 'ArrowUp' ? -1 : 1)); } }}><GripVertical size={14} /></button>
           <button type="button" className="cx-looks__name" onClick={() => { setPicked(i); setAdding(false); }}>{nameOf(item.id)}<small>{item.hidden ? 'Hidden' : `${item.area ? 'Part · ' : ''}${strength}%`}</small></button>
+          <button type="button" aria-label={`Duplicate ${nameOf(item.id)}`} disabled={looks.length>=MAX_LOOKS} onClick={()=>{save([...looks.slice(0,i+1),structuredClone(item),...looks.slice(i+1)]);setPicked(i+1);setAdding(false);}}><Copy size={13}/></button>
           <button type="button" aria-label={`${item.hidden ? 'Show' : 'Hide'} ${nameOf(item.id)}`} aria-pressed={!item.hidden} onClick={() => change(i, { hidden: item.hidden ? undefined : true })}>{item.hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
           <button type="button" aria-label={`Remove ${nameOf(item.id)}`} onClick={() => remove(i)}><X size={14} /></button>
         </div>;

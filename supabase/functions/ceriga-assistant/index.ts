@@ -1,4 +1,4 @@
-import {reserveAiAction,AiCreditError} from '../_shared/aiCredits.ts';
+import {reserveAiAction,completeCustomerRequest,AiCreditError} from '../_shared/aiCredits.ts';
 import {edgeAiUsage} from '../_shared/aiUsage.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {assistantModelConfig} from '../../../shared/assistant/models.ts';
@@ -7,7 +7,7 @@ import {AssistantRequestError,editAssistantImage,generateAssistantImage,generate
 /**
  * Ceriga AI in production. Signed-in customers only; the browser never sees the OpenAI key.
  * Set with: supabase secrets set OPENAI_API_KEY=... (optional CERIGA_AI_MODEL, CERIGA_AI_REASONING, OPENAI_IMAGE_MODEL).
- * Body: { action: 'status' | 'step' | 'image' | 'edit' | 'render', ... }. 'edit' changes part of an existing picture. 'render' = Real view (limited per account per day). 'step' streams NDJSON events.
+ * Body: { action: 'status' | 'step' | 'image' | 'edit' | 'render' | 'finish', ... }. 'edit' changes part of an existing picture. 'render' = Real view (limited per account per day). 'step' streams NDJSON events.
  * The function holds no project data: the browser sends only the conversation and a summary of the open design.
  */
 const config=assistantModelConfig(name=>Deno.env.get(name));
@@ -23,9 +23,19 @@ Deno.serve(async request=>{
     if(authError||!identity.user)return reply({error:'Sign in to use Ceriga AI.'},401);
     const body=await request.json().catch(()=>null) as Record<string,unknown>|null;
     if(!body)return reply({error:'Invalid request.'},400);
-    if(body.action==='status')return reply({ai:Boolean(config),model:config?.chatModel??null});
-    if(!config)return reply({error:'Ceriga AI is not set up yet.'},503);
+    if(body.action==='status')return reply({ai:Boolean(config),model:config?.chatModel??null,deferredCompletion:true});
     const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    if(body.action==='finish'){
+      if(typeof body.customerRequestId!=='string'||!/^[a-f0-9-]{36}$/i.test(body.customerRequestId))return reply({error:'Invalid customer request.'},400);
+      const {data:owned,error}=await db.from('ai_customer_requests').select('kind').eq('id',body.customerRequestId).maybeSingle();
+      if(error)throw new AiCreditError('The request credit update could not be confirmed.',503);
+      if(owned?.kind!=='assistant')return reply({error:'Invalid assistant request.'},400);
+      // The existing RPC verifies account ownership, outstanding work, expiry and settlement.
+      const status=await completeCustomerRequest(db,identity.user.id,body.customerRequestId,true,'assistant_final');
+      if(status!=='succeeded')throw new AiCreditError('This request stopped before it finished. Your design changes are kept.',409);
+      return reply({status});
+    }
+    if(!config)return reply({error:'Ceriga AI is not set up yet.'},503);
     const action=body.action==='render'?'real_view':body.action==='image'||body.action==='edit'?'artwork_image':'assistant_step';
     if(!['step','image','edit','render'].includes(String(body.action)))return reply({error:'Unknown action.'},400);
     const turn=body.action==='step'?sanitiseTurn(body,config.vision):null;
@@ -52,7 +62,7 @@ Deno.serve(async request=>{
             AbortSignal.any([request.signal,disconnected.signal,AbortSignal.timeout(180000)]));
         }finally{
           await meter.flush();
-          try{await credits.finish(completed&&!failed&&!cancelled,meter.attempts>0,finalReply?'assistant_final':'assistant_step');}catch(error){if(!cancelled)controller.enqueue(encoder.encode(JSON.stringify({type:'error',message:error instanceof Error?error.message:'Credit update unavailable.'})+'\n'));}
+          try{await credits.finish(completed&&!failed&&!cancelled,meter.attempts>0,finalReply&&body.deferCompletion!==true?'assistant_final':'assistant_step');}catch(error){if(!cancelled)controller.enqueue(encoder.encode(JSON.stringify({type:'error',message:error instanceof Error?error.message:'Credit update unavailable.'})+'\n'));}
           if(!cancelled)controller.close();
         }
       }

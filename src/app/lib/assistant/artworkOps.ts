@@ -11,7 +11,7 @@ import { SHAPE_ASSETS } from '../../components/builder/printsStudio/studioAssets
 import { studioShapeDefaults } from '../studioShapePresets';
 import { initialPatternSettings, patternAppearance, garmentPatternPlacement, customPatternSettings } from '../patternEditing';
 import { createShapeEffect, createTextEffect, shapeEffectControls, textEffectControls, SHAPE_EFFECTS, TEXT_EFFECTS, RETIRED_EFFECTS, type TextEffectId } from '../textEffects';
-import { ONE_INK_LOOKS, imageFilterControls, IMAGE_FILTERS, MAX_LOOKS, CUT_LOOKS, SYSTEM_LOOKS, addLook, lookStack, setCutLook, setTopLook, type ImageFilterId, type ImageLook } from '../imageFilters';
+import { ONE_INK_LOOKS, imageFilterControls, IMAGE_FILTERS, MAX_LOOKS, CUT_LOOKS, SYSTEM_LOOKS, addLook, lookStack, lookSettings, setCutLook, setTopLook, type ImageFilterId, type ImageLook } from '../imageFilters';
 import { updateTextCurve } from '../textCurveControls';
 import { CLOTHING_FONT_NAMES,CLOTHING_FONTS } from '../displayFonts';
 import { STUDIO_FONTS, studioFontIdentity } from '../studioFontCatalog';
@@ -337,14 +337,34 @@ function lookValues(id: ImageFilterId, settings: Record<string, number | string>
   }
   return settings;
 }
-export function applyImageFilter(elements: DesignElement[], args: { id: string; filter: string; ink?: string; background?: string; intensity?: number; add?: boolean; cloth?: string; settings?: Record<string, number | string> }): ArtworkResult {
+export function applyImageFilter(elements: DesignElement[], args: { id: string; filter: string; ink?: string; background?: string; intensity?: number; add?: boolean; cloth?: string; settings?: Record<string, number | string>; index?:number; remove?:boolean; hidden?:boolean; move_to?:number; duplicate?:boolean; area?:{points:{x:number;y:number}[];feather?:number;invert?:boolean}; clear_area?:boolean }): ArtworkResult {
   const element = find(elements, args.id);
   if(element.locked)throw new ArtworkOpError('Unlock this object first.');
   if (element.type !== 'image') throw new ArtworkOpError(`${describe(element)} is not an image. Use apply_effect for text and shapes.`);
   if (!ARTWORK_FILTERS.includes(args.filter as ImageFilterId)) throw new ArtworkOpError(`Filter "${args.filter}" is not available. Choose one of: ${ARTWORK_FILTERS.join(', ')}.`);
   const id = args.filter as ImageFilterId, current = element.imageFilter;
+  if(args.add&&args.index!==undefined)throw new ArtworkOpError('Add a new effect or edit an existing index, not both.');
+  if((args.remove||args.hidden!==undefined||args.move_to!==undefined||args.duplicate)&&args.index===undefined)throw new ArtworkOpError('Choose an effect index first.');
+  const stack=lookStack(current);
+  if(args.index!==undefined&&(!Number.isInteger(args.index)||args.index<0||args.index>=stack.length))throw new ArtworkOpError('Read the image effects and choose an existing index.');
+  if(args.area&&args.clear_area)throw new ArtworkOpError('Set an area or clear it, not both.');
+  const area=args.area;
+  if(area&&(area.points.length<3||area.points.length>120||area.points.some(point=>![point.x,point.y].every(value=>Number.isFinite(value)&&value>=0&&value<=1))||area.feather!==undefined&&(!Number.isFinite(area.feather)||area.feather<0||area.feather>100)))throw new ArtworkOpError('Image area needs 3–120 points within 0–1, with feather 0–100.');
+  const areaPatch=area?{area:{parts:[{kind:'shape' as const,points:area.points.map(point=>({...point}))}],...(area.feather!==undefined?{feather:area.feather}:{}),...(area.invert?{invert:true as const}:{})}}:args.clear_area?{area:undefined}:{};
+  if(args.index!==undefined){
+    const index=args.index;
+    if(args.remove){stack.splice(index,1);return{elements:replace(elements,{...element,imageFilter:lookSettings(stack)}),summary:'Removed the image effect'};}
+    if(args.duplicate){if(stack.length>=MAX_LOOKS)throw new ArtworkOpError(`An image can have up to ${MAX_LOOKS} effects.`);stack.splice(index+1,0,structuredClone(stack[index]));return{elements:replace(elements,{...element,imageFilter:lookSettings(stack)}),summary:'Duplicated the editable image effect'};}
+    if(args.move_to!==undefined){if(!Number.isInteger(args.move_to)||args.move_to<0||args.move_to>=stack.length)throw new ArtworkOpError('Choose a valid destination index.');stack.splice(args.move_to,0,...stack.splice(index,1));return{elements:replace(elements,{...element,imageFilter:lookSettings(stack)}),summary:'Reordered the image effect'};}
+    if(id==='none')throw new ArtworkOpError('Use remove to remove one effect; none clears styling effects.');
+    const previous=stack[index];
+    const settings={...lookValues(id,args.settings),...(args.intensity!==undefined?{intensity:args.intensity}:{}),...(args.ink?CUT_LOOKS.includes(id)?{inkColor:args.ink}:{shadowColor:args.ink}:{}),...(args.background?CUT_LOOKS.includes(id)?{backgroundColor:args.background}:{highlightColor:args.background}:{}),...(args.cloth?{cloth:args.cloth}:{}),...(args.hidden!==undefined?{hidden:args.hidden}:{}),...areaPatch};
+    stack[index]={...(previous.id===id?previous:{id,intensity:previous.intensity,hidden:previous.hidden,area:previous.area}),...settings};
+    return{elements:replace(elements,{...element,imageFilter:lookSettings(stack)}),summary:`Updated ${id} at effect ${index}`};
+  }
+
   if (id === 'none') return { elements: replace(elements, { ...element, imageFilter: setTopLook(current, 'none') }), summary: 'Cleared the image effects' };
-  const settings = { ...(args.intensity !== undefined ? { intensity: args.intensity } : {}), ...(args.ink ? CUT_LOOKS.includes(id) ? { inkColor: args.ink } : { shadowColor: args.ink } : {}), ...(args.background ? CUT_LOOKS.includes(id) ? { backgroundColor: args.background } : { highlightColor: args.background } : {}), ...(args.cloth && (ONE_INK_LOOKS.includes(id) || id === 'see-through-halftone' && args.cloth !== 'paper') ? { cloth: args.cloth } : {}), ...lookValues(id, args.settings), ...(id === 'remove-background' ? { backgroundAuto: true } : {}) };
+  const settings = { ...(args.intensity !== undefined ? { intensity: args.intensity } : {}), ...(args.ink ? CUT_LOOKS.includes(id) ? { inkColor: args.ink } : { shadowColor: args.ink } : {}), ...(args.background ? CUT_LOOKS.includes(id) ? { backgroundColor: args.background } : { highlightColor: args.background } : {}), ...(args.cloth && (ONE_INK_LOOKS.includes(id) || id === 'see-through-halftone' && args.cloth !== 'paper') ? { cloth: args.cloth } : {}), ...lookValues(id, args.settings), ...(id === 'remove-background' ? { backgroundAuto: true } : {}), ...areaPatch };
   let imageFilter = current;
   if (CUT_LOOKS.includes(id)) imageFilter = setCutLook(current, { id, intensity: 100, ...settings });
   else if (args.add && lookStack(current).length) {

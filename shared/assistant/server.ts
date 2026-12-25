@@ -1,3 +1,4 @@
+import {artworkNeedsBrief} from './artworkBriefPolicy.ts';
 import {lessonInstructions} from './lessons.ts';
 import { assistantInstructions } from './instructions.ts';
 import type { AssistantModelConfig } from './models.ts';
@@ -113,7 +114,7 @@ export async function streamAssistantStep(config: AssistantModelConfig, turn: Re
         instructions: assistantInstructions(turn.builder, turn.scope)+lessonInstructions(turn.input.filter((item: any)=>item.role==='user').map((item:any)=>typeof item.content==='string'?item.content:JSON.stringify(item.content?.filter((part:any)=>part.type==='input_text'))).join(' ').slice(-8000),turn.scope),
         input: [...turn.input, { role: 'developer', content: `Live design state (user is on the ${turn.builder} page), refreshed just now:\n${turn.context}` }],
         tools: openAiTools(turn.scope),
-        tool_choice: 'auto',
+        tool_choice: artworkNeedsBrief(turn) ? {type:'function',name:'ask_creative_brief'} : 'auto',
         parallel_tool_calls: true,
         max_output_tokens: config.maxOutputTokens,
         ...(config.reasoning !== 'none' ? { reasoning: { effort: effortFor(turn, config.reasoning) }, include: ['reasoning.encrypted_content'] } : {}),
@@ -169,7 +170,7 @@ export async function streamAssistantStep(config: AssistantModelConfig, turn: Re
 }
 
 /** The look people read as made by AI. */
-const NO_POSTER = 'Never a centred bust in front of a sun, circle, skyline or stadium; no splashes, rays, smoke, laurel, banner or torn-edge vignette. Clothing, shoes and objects are unbranded: no maker logos, club crests, league badges or sponsor names.';
+const NO_POSTER = 'Follow the supplied visual direction. Do not automatically add a halo, skyline, stadium, splashes, laurels, banners, captions or torn edges to make a generic poster. These devices are allowed when explicitly part of the chosen concept. Do not invent maker logos, club crests, league badges or sponsor names.';
 
 /** Image generation for Artwork Studio. Returns a PNG data URL. */
 export async function generateAssistantImage(config: AssistantModelConfig, body: unknown, signal: AbortSignal) {

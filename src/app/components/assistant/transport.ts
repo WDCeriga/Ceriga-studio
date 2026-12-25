@@ -31,8 +31,15 @@ export function assistantRoute(): Promise<Route> {
   return pending;
 }
 
-export async function confirmAssistantBilling(kind:AiRequestKind,signal:AbortSignal){const target=await assistantRoute();if(target.kind==='none')throw Error(target.reason);return target.kind==='remote'?confirmAiRequest(kind,signal):undefined;}
-async function post(action: 'step' | 'image' | 'edit' | 'render', body: Record<string, unknown>, signal: AbortSignal, billing?:AiCustomerRequest) {
+const deferredBilling=new WeakSet<AiCustomerRequest>();
+export const canReviewAssistantBilling=(billing:AiCustomerRequest|undefined)=>!billing||deferredBilling.has(billing);
+export async function confirmAssistantBilling(kind:AiRequestKind,signal:AbortSignal){
+  const target=await assistantRoute();if(target.kind==='none')throw Error(target.reason);if(target.kind!=='remote')return undefined;
+  // Negotiate before the price confirmation: frontend and function deployments may arrive separately.
+  const supportsReview=kind==='assistant'?await post('status',{},signal).then(response=>response.ok?response.json():null).then(value=>value?.deferredCompletion===true).catch(error=>{if(signal.aborted)throw error;return false;}):false;
+  const billing=await confirmAiRequest(kind,signal);if(supportsReview)deferredBilling.add(billing);return billing;
+}
+async function post(action: 'step' | 'image' | 'edit' | 'render' | 'finish' | 'status', body: Record<string, unknown>, signal: AbortSignal, billing?:AiCustomerRequest) {
   const target = await assistantRoute();
   if (target.kind === 'none') throw new Error(target.reason);
   if (target.kind === 'local') return fetch('/api/assistant/' + action, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -50,7 +57,7 @@ async function failure(response: Response) {
 
 /** One model step. Streams events to onEvent; resolves when the step ends. */
 export async function runStep(body: { builder: AssistantBuilder; scope?: AssistantBuilder[]; input: unknown[]; context: unknown }, onEvent: (event: AssistantEvent) => void, signal: AbortSignal, billing?:AiCustomerRequest) {
-  const response = await post('step', body, signal,billing);
+  const response = await post('step', { ...body, deferCompletion: canReviewAssistantBilling(billing) }, signal,billing);
   if (!response.ok || !response.body) throw await failure(response);
   const reader = response.body.getReader(), decoder = new TextDecoder();
   let buffer = '';
@@ -75,6 +82,13 @@ export async function generateImage(body: { prompt: string; kind: string; transp
   if (!result.image) throw new Error('No image came back. Please retry.');
   return result.image;
   }finally{await closeAiRequest(own);}
+}
+
+/** Complete the one approved request only after the browser's final artwork review. No provider work. */
+export async function finishAssistantBilling(billing: AiCustomerRequest | undefined, signal: AbortSignal) {
+  if (!billing || !deferredBilling.has(billing)) return;
+  const response = await post('finish', {}, signal, billing);
+  if (!response.ok) throw await failure(response);
 }
 
 /**

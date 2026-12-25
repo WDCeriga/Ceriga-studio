@@ -1,3 +1,4 @@
+import {isBriefTool} from '../../../../shared/assistant/artworkBriefPolicy';
 import {closeAiRequest,type AiCustomerRequest} from '../../lib/aiCustomerRequests';
 import {beginCanvasEdit,finishCanvasEdit} from './canvasEditFeedback';
 import {toolPayload} from './toolPayload';
@@ -10,9 +11,9 @@ import { analyseReference } from './referenceAnalysis';
 import { searchKnowledge } from '../../../../shared/assistant/knowledge';
 import type { CustomPart } from './builderAdapter';
 import type { BrandKit } from '../../lib/brandKit';
-import { cropImage, editImage, generateImage, runStep, confirmAssistantBilling, type Attachment } from './transport';
+import { cropImage, editImage, generateImage, runStep, canReviewAssistantBilling, finishAssistantBilling, confirmAssistantBilling, type Attachment } from './transport';
 import type { AssistantAdapter, BatchHandle, ToolEnv, ToolOutcome } from './types';
-import { cutSheet, ideaMemory, rememberIdeas, sheetPrompt, type CreativeIdea } from './creativeIdeas';
+import { ideaMemory, rememberIdeas, type CreativeIdea } from './creativeIdeas';
 import { briefMessage, type BriefAnswer, type BriefQuestion, type CreativeBriefCard } from './CreativeBrief';
 
 /**
@@ -45,12 +46,12 @@ export type Approval = { messageId: string; title: string; detail: string; resol
 /** Matching a reference takes several build-look-correct rounds. */
 const MAX_STEPS = 28;
 /** Sent once with a picture of the piece when the AI thinks new artwork is finished. */
-const ART_REVIEW = `[Studio review, not from the user] This is your piece as it stands. Judge it as the toughest art director you know, against the idea you promised and the user's words.
-- Is the twist in the idea really visible, or only described? If the words promise something (it breaks, melts, turns into, collides), the picture must do it.
-- Is it still just a picture on a picture, or a photo in a plain rectangle? A print needs a designed outline and parts that really interlock.
-- Does it fill the print area, with one clear focus and a real jump in scale? Is one thing pushed much further than is safe?
-- Is anything clipped, floating, misspelled, muddy or there by accident?
-Now make the one to three changes that lift it most, with your tools: mask, cut, move, repeat, treat, add type, or generate one missing ingredient. Do not add clutter; if it needs less, remove. If it was right and simple by intent, change only what is truly weak. Then reply to the user in one or two lines about the finished piece, without mentioning this review.`;
+const ART_REVIEW = `[Studio review, not from the user] Inspect the rendered piece against the user's brief and chosen direction.
+- Does the promised concept actually appear, with deliberate hierarchy and relationships rather than a generic template?
+- Match the requested scale: a detailed full graphic should compose across the available canvas; a small logo or intentionally quiet design should retain its negative space.
+- Check exact wording, letter spacing, legibility, image crops, masks, layer order, cut-out edges and texture scale. Distinguish an intentional crop from accidental clipping.
+- Correct only real weaknesses, using editable tools. Do not add effects, slogans, objects or paid imagery just to make a review produce changes. If a necessary missing ingredient needs generation, respect the approved request and its limits.
+If the design already fulfils the brief, leave it alone. Do not invent a quality score or call it an exact match just because tools succeeded. Reply briefly with what changed and useful edit options.`;
 /** The server accepts 120 input items; fold older steps of a reply well before that. */
 const COMPACT_AT = 84, COMPACT_KEEP = 44;
 const HISTORY = 14;
@@ -171,15 +172,12 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
       return { ok: true, summary: 'Showed the options', data: { shown: true, next: 'The question is already shown with the buttons. Do not repeat it; stop here and apply nothing until the user picks.' } };
     }
     if (spec.name === 'ask_creative_brief') {
-      const ideas: CreativeIdea[] = (args.ideas as CreativeIdea[]).filter(item => item.name?.trim() && item.sketch?.trim()).slice(0, 6).map(({ name, idea, sketch }) => ({ name, idea, sketch }));
+      const ideas: CreativeIdea[] = (args.ideas as CreativeIdea[]).filter(item => item.name?.trim() && item.sketch?.trim()).slice(0, 3).map(({ name, idea, sketch }) => ({ name, idea, sketch }));
       if (ideas.length < 2) return { ok: false, error: 'Offer at least two different ideas.' };
       const questions = ((args.questions as BriefQuestion[] | undefined) ?? []).slice(0, 2).map(item => ({ question: item.question, options: item.options.filter(option => option.label?.trim()).slice(0, 5).map(option => ({ label: option.label.trim(), palette: option.palette?.filter(hex => /^#[0-9a-f]{6}$/i.test(hex)).slice(0, 5) })) }));
       const card: CreativeBriefCard = { question: String(args.question), ideas, questions, tip: typeof args.picture_tip === 'string' ? args.picture_tip : undefined };
-      patch(messageId, () => ({ brief: { ...card, drawing: true } }));
-      setPhase('Sketching the ideas'); rememberIdeas('shown', ideas);
-      // Without sketches the ideas still read well in words, so a failed picture never blocks the card.
-      const images = await generateImage({ prompt: sheetPrompt(ideas), kind: 'idea-sketches', shape: ideas.length > 4 ? 'wide' : 'square' }, signal, state.billing).then(sheet => cutSheet(sheet, ideas.length)).catch(() => [] as string[]);
-      patch(messageId, () => ({ brief: { ...card, ideas: ideas.map((item, index) => ({ ...item, image: images[index] })) } }));
+      rememberIdeas('shown', ideas);
+      patch(messageId, () => ({ brief: card }));
       return { ok: true, summary: 'Asked about the look', data: { shown: true, next: 'The card is on screen. Stop here: make nothing and add no text until the user answers.' } };
     }
     if (spec.name === 'check_production') { const issues = target.check(); return { ok: true, summary: issues.length ? `${issues.length} production note${issues.length === 1 ? '' : 's'}` : 'No production problems found', data: { issues, ready: !issues.some(issue => issue.level !== 'info') } }; }
@@ -261,7 +259,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     try {
       setPhase('Reviewing credit cost');state.billing=await confirmAssistantBilling('assistant',controller.signal);
       // One generated picture, or three things made by hand, counts as a new piece.
-      let made = 0, reviewed = false;
+      let made = 0, reviewed = false, waitingForAnswer = false;
       for (let step = 0; step < MAX_STEPS; step++) {
         compact();
         const calls: { call_id: string; name: string; arguments: string }[] = [];
@@ -276,7 +274,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
         if (failure) throw new Error((failure as { message: string }).message);
         if (!calls.length) {
           // New artwork gets one hard look before it is called finished; left alone, the AI stops at the first good picture.
-          if (reviewed || made < 3 || !target.scope.includes('artwork') || step > MAX_STEPS - 6) break;
+          if (!canReviewAssistantBilling(state.billing) || reviewed || made < 3 || !target.scope.includes('artwork') || step > MAX_STEPS - 6) break;
           reviewed = true; setPhase('Pushing it further');
           const view = await runTool(target, reply.id, 'view_design', '{}', controller.signal, state), picture = view.ok ? (view.data as { image?: unknown } | undefined)?.image : undefined;
           if (typeof picture !== 'string') break;
@@ -287,8 +285,11 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
         }
         stepStarts.push(input.length);
         input = [...input, ...output];
+        const briefCall = calls.find(call => isBriefTool(call.name));
         for (const call of calls) {
+          if (briefCall && call !== briefCall) { input.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify({ok:false,error:'A question is being shown. This operation was not executed; wait for the user.'})}); continue; }
           const outcome = await runTool(target, reply.id, call.name, call.arguments, controller.signal, state);
+          if (outcome.ok && isBriefTool(call.name)) waitingForAnswer = true;
           visualReview=updateVisualReview(visualReview,call.name,outcome.ok,outcome.ok?outcome.data:undefined,TOOL_BY_NAME.get(call.name)?.risk!=='read');
           if (outcome.ok && TOOL_BY_NAME.get(call.name)?.risk !== 'read') changed = true;
           if (outcome.ok) made += call.name === 'generate_artwork' ? 3 : /^(create_text|create_shape|create_pattern|place_reference_image)$/.test(call.name) ? 1 : 0;
@@ -308,11 +309,13 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
             input.push({ type: 'function_call_output', call_id: call.call_id, output: [{ type: 'input_text', text: toolPayload(rest) }, { type: 'input_image', image_url: picture }] });
           } else input.push({ type: 'function_call_output', call_id: call.call_id, output: toolPayload(outcome) });
         }
+        if (waitingForAnswer) { patch(reply.id, {text: ''}); break; }
         // Separate the narration of each step.
         patch(reply.id, message => ({ text: message.text && !message.text.endsWith('\n') ? message.text + '\n\n' : message.text }));
         setPhase('Updating the design');
         if (step === MAX_STEPS - 1) patch(reply.id, message => ({ text: message.text + 'I stopped here to keep this change manageable. Say "continue" to carry on.' }));
       }
+      await finishAssistantBilling(state.billing, controller.signal);
       const handle = state.batchOpen ? target.commitBatch() : null;
       if (handle && changed) batches.current.set(reply.id, handle);
       patch(reply.id, message => ({ state: 'done', text: changed&&referenceRequest?referenceReviewReply(message.text.trim()||'Changes applied.',visualReview):message.text.trim() || (changed ? 'Done.' : ''), ...(handle && changed ? { batch: 'applied' as const } : {}) }));

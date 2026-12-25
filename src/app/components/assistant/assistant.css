@@ -275,3 +275,10 @@ html.cai-focus .ceriga-builder-shell .builder-shell-grid{grid-template-columns:m
 .cai-brief-actions .is-main:disabled{background:#d4d4d2;opacity:1!important}
 .cai-brief :is(.cai-brief-question,.cai-brief-actions) button:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--cai-ink)}
 @media (prefers-reduced-motion:reduce){.cai-brief *{transition:none!important;animation:none!important}}
+
+.cai-brief-direction {display:grid;gap:6px;margin-top:12px;font-size:12px;}
+.cai-brief-direction>span{display:flex;justify-content:space-between;gap:8px;}
+.cai-brief-direction small{color:#777;font-size:11px;}
+.cai-brief-direction textarea{width:100%;min-width:0;resize:vertical;min-height:72px;max-height:180px;padding:10px;border:1px solid #dededb;border-radius:10px;font:inherit;line-height:1.45;background:#fff;color:#252525;}
+.cai-brief-direction textarea:focus-visible{outline:2px solid #333;outline-offset:2px;}
+.cai-brief button:disabled{opacity:.55;cursor:default;}
