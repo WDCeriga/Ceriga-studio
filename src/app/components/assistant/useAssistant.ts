@@ -260,14 +260,15 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     try {
       setPhase('Reviewing credit cost');state.billing=await confirmAssistantBilling('assistant',controller.signal);
       // Every artwork edit invalidates the final view, including small placement corrections.
-      let artworkRevision = 0, viewedRevision = -1, reviewRounds = 0, waitingForAnswer = false, reviewWarning = '';
+      let artworkRevision = 0, viewedRevision = -1, reviewRounds = 0, waitingForAnswer = false, reviewWarning = '', finalArtworkText = '';
+      const artworkScope = target.scope.includes('artwork');
       const needsArtworkReview = () => changed && target.scope.includes('artwork') && !waitingForAnswer;
       for (let step = 0; step < MAX_STEPS; step++) {
         compact();
         const calls: { call_id: string; name: string; arguments: string }[] = [];
-        let output: unknown[] = [], failure: { message: string } | null = null;
+        let output: unknown[] = [], failure: { message: string } | null = null, stepText = '';
         await runStep({ builder: target.builder, scope: target.scope, input, context: contextFor(target) }, event => {
-          if (event.type === 'text') { setPhase(''); patch(reply.id, message => ({ text: message.text + event.delta })); }
+          if (event.type === 'text') { if (artworkScope) stepText += event.delta; else { setPhase(''); patch(reply.id, message => ({ text: message.text + event.delta })); } }
           else if (event.type === 'tool') calls.push(event);
           else if (event.type === 'done') output = event.output;
           else if (event.type === 'error') failure = event;
@@ -275,6 +276,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
         if (controller.signal.aborted) throw new DOMException('Stopped', 'AbortError');
         if (failure) throw new Error((failure as { message: string }).message);
         if (!calls.length) {
+          finalArtworkText = stepText;
           if (!needsArtworkReview()) break;
           if (reviewRounds > 0 && viewedRevision === artworkRevision) break;
           if (!canReviewAssistantBilling(state.billing) || reviewRounds >= 3 || step >= MAX_STEPS - 2) {
@@ -284,6 +286,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
           setPhase(reviewRounds ? 'Checking the corrected layout' : 'Reviewing the finished artwork');
           const view = await runTool(target, reply.id, 'view_design', '{}', controller.signal, state), viewData = view.ok ? view.data : undefined, picture = (viewData as { image?: unknown } | undefined)?.image;
           if (typeof picture !== 'string') { reviewWarning = 'The changes are applied, but the final rendered artwork could not be inspected. Clipping and placement remain unverified.'; break; }
+          trace.tools.push({name:'view_design',arguments:{review_round:reviewRounds+1},ok:view.ok});
           reviewRounds++; viewedRevision = artworkRevision;
           visualReview = updateVisualReview(visualReview, 'view_design', true, viewData, false);
           const diagnostics = (viewData as {layout_check?:unknown}|undefined)?.layout_check;
@@ -328,7 +331,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
       await finishAssistantBilling(state.billing, controller.signal);
       const handle = state.batchOpen ? target.commitBatch() : null;
       if (handle && changed) batches.current.set(reply.id, handle);
-      patch(reply.id, message => ({ state: 'done', text: reviewWarning || (changed&&referenceRequest?referenceReviewReply(message.text.trim()||'Changes applied.',visualReview):message.text.trim() || (changed ? 'Done.' : '')), ...(handle && changed ? { batch: 'applied' as const } : {}) }));
+      patch(reply.id, message => ({ state: 'done', text: reviewWarning || (changed&&referenceRequest?referenceReviewReply((artworkScope?finalArtworkText:message.text).trim()||'Changes applied.',visualReview):(artworkScope?finalArtworkText:message.text).trim() || (changed ? 'Done.' : '')), ...(handle && changed ? { batch: 'applied' as const } : {}) }));
     } catch (error) {
       const stopped = (error as Error)?.name === 'AbortError';
       // A failure partway through keeps what was already applied (one Undo still reverses it all);
