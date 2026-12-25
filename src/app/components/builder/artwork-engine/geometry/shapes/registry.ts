@@ -242,7 +242,7 @@ const drawn = (family: string) => DRAWN_SHAPES.filter(shape => shape[2] === fami
 export const SHAPE_LIBRARY: Record<string, string[]> = {
   Basics: ['rect', 'rounded-rect', 'circle', 'ellipse', 'triangle', 'star', 'polygon', 'diamond', 'ring', ...drawn('Basics'), 'semicircle', 'cross', 'chevron', 'trapezoid', 'parallelogram', 'blob'],
   Symbols: ['deco-spark', ...drawn('Symbols'), 'burst', 'deco-sun-rays'],
-  Streetwear: ['deco-hot-rod', ...drawn('Streetwear'), 'street-caution-tape', 'street-barcode'],
+  Streetwear: ['deco-hot-rod', ...drawn('Streetwear').filter(id => id !== 'flame-strip'), 'street-caution-tape', 'street-barcode'],
   Studio: drawn('Studio'),
   Badges: ['badge-shield', 'badge-crest', 'badge-seal', 'badge-arch', 'badge-ticket', 'badge-notched', ...drawn('Badges')],
   Banners: ['ribbon-swallowtail', ...drawn('Banners')],
@@ -254,7 +254,7 @@ export const REPLACED_SHAPES: Record<string, string> = {
   shield: 'badge-shield', 'shield-frame': 'badge-shield-line', 'swallowtail-ribbon': 'ribbon-swallowtail', 'arch-ribbon': 'banner-arch', hangtag: 'tag-string', 'ticket-tag': 'badge-ticket', 'neck-label': 'woven-label',
   pennant: 'banner-pennant', 'racing-plate': 'badge-notched', 'speed-stripe': 'speed-lines', 'utility-patch': 'badge-frame', 'measurement-tag': 'badge-frame', 'location-pin': 'map-pin', 'tribal-sigil': 'tribal',
   heart: 'heart-classic', 'lightning-bolt': 'bolt', lightning: 'bolt', crescent: 'moon', cloud: 'cloud-soft', 'speech-bubble': 'speech', badge: 'badge-seal', seal: 'badge-seal', squiggly: 'wave', 'custom-polygon': 'polygon',
-  'ribbon-arched': 'banner-arch', 'ribbon-folded': 'banner-ribbon', 'street-utility-tab': 'tag-string', 'street-warning': 'warning-sign', 'deco-flames': 'flame-strip', 'deco-drips': 'drip', 'deco-barbed-wire': 'barbed',
+  'ribbon-arched': 'banner-arch', 'ribbon-folded': 'banner-ribbon', 'street-utility-tab': 'tag-string', 'street-warning': 'warning-sign', 'deco-flames': 'deco-hot-rod', 'flame-strip': 'deco-hot-rod', 'deco-drips': 'drip', 'deco-barbed-wire': 'barbed',
 };
 /** Shapes that arrive solid rather than as an outline. */
 export const landsFilled = (id: string) => Boolean(PARAMETRIC_SHAPES[id]?.filled) || id === 'arrow' || id === 'burst';
