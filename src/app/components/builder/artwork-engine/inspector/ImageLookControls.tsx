@@ -21,6 +21,10 @@ const LOOK_GROUPS: Record<string, string[]> = {
   Colour: ['sepia', 'cold', 'warm', 'faded', 'dark', 'dreamy', 'retro', 'y2k', 'disposable', 'polaroid', 'invert'],
   Embroidery: MATERIALS.filter(item => item.group === 'Embroidery').map(item => item.id),
   'Puff & raised': MATERIALS.filter(item => item.group === 'Puff').map(item => item.id),
+  'Gems & studs': MATERIALS.filter(item => item.group === 'Gems').map(item => item.id),
+  'Metal & gloss': MATERIALS.filter(item => item.group === 'Metal').map(item => item.id),
+  'Fabric & leather': MATERIALS.filter(item => item.group === 'Fabric').map(item => item.id),
+  Treatments: MATERIALS.filter(item => item.group === 'Treatment').map(item => item.id),
   Specialty: MATERIALS.filter(item => item.group === 'Specialty').map(item => item.id),
   Print: ['halftone', 'see-through-halftone', 'photocopy', 'threshold', 'stipple', 'engraving', 'contour-lines', 'dither', 'screen-print', 'newsprint', 'high-contrast-bw', 'duotone', 'tritone', 'posterize', 'comic'],
   Distort: ['paper-cut', 'slice-stretch', 'glitch', 'chromatic', 'pixelate', 'emboss', 'thermal'],
@@ -88,8 +92,8 @@ export function ImageLookControls({ element, update }: { element: DesignElement;
         return <div key={i} role="listitem" data-look-row data-dragging={drag?.from === i || undefined} data-drop={mark} data-hidden={item.hidden || undefined} aria-current={!adding && i === index || undefined} className="cx-looks__row">
           <button type="button" className="cx-looks__grip" aria-label={`Move ${nameOf(item.id)}. Use the arrow keys or drag`} disabled={looks.length < 2} onPointerDown={event => startDrag(event, i)}
             onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); event.stopPropagation(); move(i, i + (event.key === 'ArrowUp' ? -1 : 1)); } }}><GripVertical size={14} /></button>
-          <button type="button" className="cx-looks__name" onClick={() => { setPicked(i); setAdding(false); }}>{nameOf(item.id)}<small>{item.hidden ? 'Hidden' : `${item.area ? 'Part · ' : ''}${strength}%`}</small></button>
-          <button type="button" aria-label={`Duplicate ${nameOf(item.id)}`} disabled={looks.length>=MAX_LOOKS} onClick={()=>{save([...looks.slice(0,i+1),structuredClone(item),...looks.slice(i+1)]);setPicked(i+1);setAdding(false);}}><Copy size={13}/></button>
+          <button type="button" className="cx-looks__name" onClick={() => { if (item.id === 'retouch') { studio.setTool('select'); studio.setAreaEditing({ id: element.id, area: { parts: [] }, retouch: item.strokes ?? [] }); return; } setPicked(i); setAdding(false); }}>{nameOf(item.id)}<small>{item.hidden ? 'Hidden' : `${item.area ? 'Part · ' : ''}${strength}%`}</small></button>
+          <button type="button" aria-label={`Duplicate ${nameOf(item.id)}`} disabled={looks.length>=MAX_LOOKS||item.id==='retouch'} onClick={()=>{save([...looks.slice(0,i+1),structuredClone(item),...looks.slice(i+1)]);setPicked(i+1);setAdding(false);}}><Copy size={13}/></button>
           <button type="button" aria-label={`${item.hidden ? 'Show' : 'Hide'} ${nameOf(item.id)}`} aria-pressed={!item.hidden} onClick={() => change(i, { hidden: item.hidden ? undefined : true })}>{item.hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
           <button type="button" aria-label={`Remove ${nameOf(item.id)}`} onClick={() => remove(i)}><X size={14} /></button>
         </div>;

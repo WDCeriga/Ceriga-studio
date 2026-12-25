@@ -61,6 +61,8 @@ const METHOD_LOOK: Record<string, string> = {
   embroidery: 'embroidery: raised satin and fill stitches in thread with visible stitch direction and a thread sheen, slight puckering around it',
   'puff print': 'puff print: raised, rounded, foam-like ink with soft edges, matte',
   'heat transfer': 'heat transfer: thin smooth vinyl-like layer with a slight gloss and crisp cut edges',
+  embellishment: 'embellishment: separate physical pieces fixed on top of the fabric, each with its own highlight and small shadow',
+  'fabric treatment': 'fabric treatment: the garment fabric itself is changed, there is no ink or film on top',
   'fabric print': 'all-over fabric print: dyed into the cloth edge to edge, following seams and folds',
 };
 const placement = (b: Box) => {
@@ -259,7 +261,7 @@ export async function realViewKey(host: Host, view: View, brief: string): Promis
 }
 
 /** Bump when the brief or prompt improves, so older photos show as out of date. */
-const REAL_VIEW_VERSION = 'v11';
+const REAL_VIEW_VERSION = 'v12';
 const memory = new Map<string, string>();
 const lastKey = (project: string, view: View) => `ceriga.realView:${project}:${view}`;
 // A new design's draft id points at its saved project id once saved (a photo still being made lands there).

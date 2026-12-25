@@ -1,11 +1,13 @@
 import type { TextEffectControl } from './textEffects';
 import { boxBlur, insideDistance, localRadius } from './distanceField';
+import { FOIL, cellWall, clamp, fbm, fract, hash, hex, noise, ramp, smooth, type RGB } from './materialMath';
+import { SPECIAL_CONTROLS, SPECIAL_MATERIALS, SPECIAL_NOTES, SPECIAL_RANDOM, SPECIAL_REACH, isSpecialMaterial } from './specialMaterialList';
+import { drawSpecialMaterial } from './specialMaterials';
 
 /**
  * Real print and stitch materials. Artwork becomes a surface with height, thread direction and a light, so the same
  * code draws text, shapes, brush strokes and uploaded logos. Everything is seeded and every value is a control.
  */
-type RGB = [number, number, number];
 export const MATERIALS = [
   { id: 'satin-embroidery', label: 'Satin Embroidery', group: 'Embroidery' },
   { id: 'fill-embroidery', label: 'Fill Embroidery', group: 'Embroidery' },
@@ -28,14 +30,15 @@ export const MATERIALS = [
   { id: 'worn-foil', label: 'Worn Foil', group: 'Specialty' },
   { id: 'cracked-ink', label: 'Cracked Ink', group: 'Specialty' },
   { id: 'washed-ink', label: 'Washed-in Ink', group: 'Specialty' },
+  ...SPECIAL_MATERIALS,
 ] as const;
 export type MaterialId = typeof MATERIALS[number]['id'];
 const IDS = new Set<string>(MATERIALS.map(item => item.id));
 export const isMaterial = (id: string): id is MaterialId => IDS.has(id);
 /** Materials whose look depends on chance, so Randomise is offered. */
-export const RANDOM_MATERIALS: MaterialId[] = ['satin-embroidery', 'fill-embroidery', 'puff-embroidery', 'worn-stitch', 'chenille-patch', 'chain-embroidery-fill', 'cross-embroidery', 'applique', 'raw-applique', 'marshmallow-puff', 'cracked-puff', 'worn-foil', 'cracked-ink', 'washed-ink'];
+export const RANDOM_MATERIALS: MaterialId[] = ['satin-embroidery', 'fill-embroidery', 'puff-embroidery', 'worn-stitch', 'chenille-patch', 'chain-embroidery-fill', 'cross-embroidery', 'applique', 'raw-applique', 'marshmallow-puff', 'cracked-puff', 'worn-foil', 'cracked-ink', 'washed-ink', ...SPECIAL_RANDOM];
 /** These reach outside the artwork: shadows, loose threads, felt and frayed edges. */
-export const materialReaches = (id: string) => isMaterial(id) && !['cracked-ink', 'washed-ink', 'worn-foil', 'reflective-print'].includes(id);
+export const materialReaches = (id: string) => isMaterial(id) && (isSpecialMaterial(id) ? SPECIAL_REACH.has(id) : !['cracked-ink', 'washed-ink', 'worn-foil', 'reflective-print'].includes(id));
 
 /** What each material is in real life, for the realistic photo. */
 const NOTES: Record<MaterialId, string> = {
@@ -43,6 +46,7 @@ const NOTES: Record<MaterialId, string> = {
   'chenille-patch': 'looped chenille patch on a felt backing', 'chain-embroidery-fill': 'chain-stitch embroidery', 'cross-embroidery': 'cross-stitch embroidery', 'outline-stitch': 'a running stitch line along the edge', applique: 'sewn-on fabric appliqué with a stitched edge', 'raw-applique': 'raw-edge fabric appliqué with frayed threads and a straight stitch',
   'soft-puff': 'soft raised puff print', 'marshmallow-puff': 'thick, lumpy marshmallow puff print with wrinkled edges', 'cracked-puff': 'raised puff print split by deep cracks', 'suede-puff': 'matte suede-finish puff print', 'high-density': 'sharp-edged high-density raised print', 'gel-print': 'glossy raised clear gel print',
   'flock-print': 'velvety flock print', 'reflective-print': 'reflective film print', 'worn-foil': 'metallic foil print worn away in patches', 'cracked-ink': 'old plastisol ink with fine cracks showing the garment', 'washed-ink': 'soft washed-out ink with the knit showing through',
+  ...SPECIAL_NOTES,
 };
 export const materialNote = (id: string) => isMaterial(id) ? NOTES[id] : undefined;
 
@@ -79,40 +83,9 @@ const CONTROLS: Record<MaterialId, TextEffectControl[]> = {
   'worn-foil': [select('tone', 'Foil', 'gold', [['gold', 'Gold'], ['silver', 'Silver'], ['rose', 'Rose'], ['holo', 'Holographic'], ['ink', 'Own colour']]), range('wear', 'Wear', 45), range('size', 'Flake size', 10, 2, 40), range('creases', 'Creases', 50), range('shine', 'Shine', 70), select('under', 'Under the foil', 'ink', [['ink', 'Ink'], ['fabric', 'Garment']]), range('direction', 'Light sweep', 60, 0, 360)],
   'cracked-ink': [range('cracks', 'Cracks', 45), range('size', 'Crack size', 10, 3, 40), range('stretch', 'Stretch', 45), range('angle', 'Stretch direction', 0, 0, 180), range('flakes', 'Missing flakes', 22), range('lift', 'Lifted edges', 45)],
   'washed-ink': [range('fade', 'Fade', 35), range('weave', 'Knit showing', 60), range('size', 'Knit size', 2.2, 1, 8, .1), range('edge', 'Soft edge', 25), range('patch', 'Uneven wash', 40)],
+  ...SPECIAL_CONTROLS,
 };
 export const materialControls = (id: string): TextEffectControl[] | undefined => isMaterial(id) ? CONTROLS[id] : undefined;
-
-const clamp = (v: number, lo = 0, hi = 1) => v < lo ? lo : v > hi ? hi : v;
-const fract = (v: number) => v - Math.floor(v);
-const smooth = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
-const hex = (value: string): RGB => /^#[\da-f]{6}$/i.test(value) ? [parseInt(value.slice(1, 3), 16), parseInt(value.slice(3, 5), 16), parseInt(value.slice(5, 7), 16)] : [0, 0, 0];
-function hash(x: number, y: number, seed: number) {
-  let n = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed | 0, 1442695041);
-  n = Math.imul(n ^ (n >>> 13), 1274126177);
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-}
-function noise(x: number, y: number, seed: number) {
-  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  return (hash(ix, iy, seed) * (1 - u) + hash(ix + 1, iy, seed) * u) * (1 - v) + (hash(ix, iy + 1, seed) * (1 - u) + hash(ix + 1, iy + 1, seed) * u) * v;
-}
-const fbm = (x: number, y: number, seed: number) => noise(x, y, seed) * .55 + noise(x * 2.1, y * 2.1, seed + 1) * .3 + noise(x * 4.3, y * 4.3, seed + 2) * .15;
-/** Distance to the nearest cell wall: connected cracks rather than separate scratches. */
-function cellWall(x: number, y: number, seed: number) {
-  const ix = Math.floor(x), iy = Math.floor(y); let first = 9, second = 9;
-  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-    const d = Math.hypot(x - ix - ox - hash(ix + ox, iy + oy, seed), y - iy - oy - hash(ix + ox, iy + oy, seed + 19));
-    if (d < first) { second = first; first = d; } else if (d < second) second = d;
-  }
-  return second - first;
-}
-function ramp(stops: RGB[], t: number): RGB {
-  const at = clamp(t) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(at)), f = smooth(at - i), a = stops[i], b = stops[i + 1];
-  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-}
-const FOIL: Record<string, RGB[]> = {
-  gold: ['#5e3c10', '#b5822c', '#f4d477', '#fff7d6', '#d6a548'].map(hex), silver: ['#4a4f58', '#9aa1ac', '#dfe3e8', '#ffffff', '#aeb4bd'].map(hex),
-  rose: ['#6b3238', '#c07f7c', '#f3c8bd', '#fff0ea', '#d39a92'].map(hex), holo: ['#7fd8ef', '#c9a4ee', '#f7b9d3', '#f6e2a0', '#a4ecc6', '#7fd8ef'].map(hex),
-};
 
 /** Lay a colour behind what is already drawn. */
 function behind(out: Uint8ClampedArray, i: number, r: number, g: number, b: number, alpha: number) {
@@ -167,7 +140,7 @@ function artworkFit(data: Uint8ClampedArray, w: number, h: number, scale: number
   return count ? clamp((2 * sum / count / scale / 7) ** .75, .28, 1.5) : 1;
 }
 
-type Form = { d: Float32Array; r: Float32Array; labels?: Uint8Array; palette?: RGB[] };
+export type Form = { d: Float32Array; r: Float32Array; labels?: Uint8Array; palette?: RGB[] };
 /** Distance to the edge of each piece, and how wide that piece is there. Both in pixels. */
 function measure(data: Uint8ClampedArray, w: number, h: number, scale: number, reach: number, split = true): Form {
   const mask = new Float32Array(w * h), regions = split ? colourRegions(data, w, h) : undefined, labels = regions?.labels;
@@ -274,6 +247,7 @@ function drawMaterial(type: MaterialId, data: Uint8ClampedArray, w: number, h: n
   const slopes = (z: Float32Array, x: number, y: number): [number, number] => { const j = y * w + x; return [(z[x < w - 1 ? j + 1 : j] - z[x > 0 ? j - 1 : j]) * .5, (z[y < h - 1 ? j + w : j] - z[y > 0 ? j - w : j]) * .5]; };
   const inkOf = (form: Form, j: number): [ArrayLike<number>, number] => form.palette && form.labels![j] ? [form.palette[form.labels![j] - 1], 0] : [data, j * 4];
 
+  if (isSpecialMaterial(type)) { drawSpecialMaterial(type, { out, data, w, h, scale, seed, size, lx, ly, lz, hx, hy, hz, n, p, col, text, castShadow, strands, paint, surface, slopes, inkOf, measure, acrossField }); return out; }
   switch (type) {
     case 'satin-embroidery': case 'puff-embroidery': case 'worn-stitch': case 'fill-embroidery': {
       const form = measure(data, w, h, scale, 26), fill = type === 'fill-embroidery', bold = type === 'puff-embroidery', across = acrossField(form, w, h, scale), width = n('thread') * scale, longest = n('length') * scale, wear = p('wear'), sheen = p('sheen'), raise = p('raise') * (bold ? 1.15 : .75), border = fill ? n('border') * scale : 0;

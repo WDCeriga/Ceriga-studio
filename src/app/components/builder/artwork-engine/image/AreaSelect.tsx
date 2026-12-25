@@ -11,6 +11,7 @@ import { getAreaTool, setAreaTool, useAreaTool, type AreaTool } from '../state/a
 import { revealImageTool } from '../state/imageTool';
 import { areaLook, changeArea, copyArea, effectsFull } from './areaEdit';
 import '../../printsStudio/crop-editor.css';
+import { picturePoint } from './picturePoint';
 import './area-select.css';
 
 const chrome = { 'data-editor-chrome': true, 'data-area-editor': true };
@@ -44,12 +45,7 @@ export function AreaSelectOverlay({ element, area, scale, onChange }: { element:
     return () => window.clearInterval(timer);
   }, [cover, pixels, scale, element.width]);
 
-  const pointAt = (event: { clientX: number; clientY: number }): AreaPoint => {
-    const node = box.current!, rect = node.getBoundingClientRect(), angle = element.rotation * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle), size = getComputedStyle(node), w = parseFloat(size.width) || node.offsetWidth, h = parseFloat(size.height) || node.offsetHeight;
-    const scale = rect.width / (Math.abs(cos) * w + Math.abs(sin) * h) || 1, dx = (event.clientX - rect.left - rect.width / 2) / scale, dy = (event.clientY - rect.top - rect.height / 2) / scale;
-    const x = (dx * cos + dy * sin) / w, y = (-dx * sin + dy * cos) / h;
-    return { x: (element.flipHorizontal ? -x : x) + .5, y: (element.flipVertical ? -y : y) + .5 };
-  };
+  const pointAt = (event: { clientX: number; clientY: number }): AreaPoint => picturePoint(box.current!, element, event);
   const commit = (tool: AreaTool, points: AreaPoint[]) => {
     const cut = tool.cut ? { cut: true as const } : {}, first = points[0], last = points[points.length - 1];
     const moved = pixels ? Math.max(...points.map(p => Math.hypot((p.x - first.x) * pixels.width, (p.y - first.y) * pixels.height))) : 0;
@@ -103,7 +99,7 @@ export function AreaSelectOverlay({ element, area, scale, onChange }: { element:
 const TOOLS = [['lasso', 'Draw', LassoSelect], ['box', 'Box', SquareDashed], ['colour', 'Colour', Pipette], ['brush', 'Paint', Brush], ['fade', 'Fade', Blend]] as const;
 const HINTS: Record<AreaTool['tool'], string> = { lasso: 'Draw round the part you want.', box: 'Drag a box over the part you want.', colour: 'Tap a colour to pick it up.', brush: 'Paint over the part you want.', fade: 'Drag from where it is strongest to where it ends.' };
 
-function Slide({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void }) {
+export function Slide({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void }) {
   return <label className="cx-area-bar__slide"><span>{label}</span><input type="range" min={min} max={max} value={value} style={{ '--range-fill': `${(value - min) / (max - min) * 100}%` } as React.CSSProperties} onChange={event => onChange(+event.target.value)} /><small>{value}</small></label>;
 }
 

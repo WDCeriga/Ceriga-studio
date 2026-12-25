@@ -1,5 +1,5 @@
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
-import { SYSTEM_LOOKS, lookSettings, lookStack, type ImageLook } from './imageFilters';
+import { lookSettings, lookStack, type ImageLook } from './imageFilters';
 
 type RGB = [number, number, number];
 const far = (a: RGB, b: RGB) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
@@ -57,7 +57,7 @@ export function printColours(data: Uint8ClampedArray, count?: number): { colours
 const NAMES: [string, string][] = [['Black', '#111111'], ['Charcoal', '#3c3c3c'], ['Grey', '#8a8a8a'], ['Silver', '#c4c4c4'], ['White', '#ffffff'], ['Cream', '#f3ead2'], ['Sand', '#d3bc92'], ['Brown', '#6b4527'], ['Tan', '#a9794a'], ['Maroon', '#6e1f28'], ['Red', '#d32f2f'], ['Orange', '#ee7d22'], ['Yellow', '#f3cf36'], ['Olive', '#6f6e2e'], ['Green', '#2f9a4c'], ['Forest', '#1f4a34'], ['Teal', '#1e8a8a'], ['Sky', '#7fc4ec'], ['Blue', '#2d62d3'], ['Navy', '#182a52'], ['Purple', '#6b3fb0'], ['Pink', '#ef8fb5'], ['Magenta', '#d0358f']];
 export const inkName = (value: string) => NAMES.reduce((best, row) => far(rgb(row[1]), rgb(value)) < far(rgb(best[1]), rgb(value)) ? row : best)[0];
 
-const isInk = (look: ImageLook) => SYSTEM_LOOKS.includes(look.id);
+const isInk = (look: ImageLook) => look.id === 'ink-layer';
 export const inkLayerOf = (element: DesignElement) => element.type === 'image' ? lookStack(element.imageFilter).find(isInk) : undefined;
 export const isInkGroup = (element: DesignElement) => element.type === 'group' && Boolean(element.children?.length) && element.children!.every(child => inkLayerOf(child));
 /** The white ink printed first on dark garments: everything in the picture, pulled in slightly so it never shows at the edges. */

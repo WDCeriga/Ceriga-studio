@@ -1,4 +1,5 @@
 import type { ImageArea } from '../../../lib/imageArea';
+import type { RetouchStroke } from '../../../lib/imageRetouch';
 import type {InkWearBrush} from '../../../lib/inkWearBrush';
 import type {HemWearBinding} from '../shell/HemDistressControls';
 import type {HemEdgeBrushSettings} from '../../../data/hemEdgeWear';
@@ -84,7 +85,7 @@ const DEFAULT_STATE: PrintsStudioState = {
   customAreaPointSelection: null,
 };
 
-export type AreaEditing = { id: string; look?: number; area: ImageArea };
+export type AreaEditing = { id: string; look?: number; area: ImageArea; /** Set while the retouch brushes are open: the strokes so far. */ retouch?: RetouchStroke[] };
 
 interface PrintsStudioContextValue extends PrintsStudioState {
   openPanel:(panel:PrintsStudioPanel)=>void;browsing:boolean;setBrowsing:(value:boolean)=>void;deselectRequest:boolean;setDeselectRequest:(value:boolean)=>void;

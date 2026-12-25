@@ -1,5 +1,6 @@
 import {removeImageBackground} from './removeImageBackground';
 import {PRO_LOOKS,applyProLook,type ProLookId} from './imageLooksPro';
+import {applyRetouch,type RetouchStroke} from './imageRetouch';
 import {areaCover,blendArea,type ImageArea} from './imageArea';
 import { MATERIALS, isMaterial, materialControls, materialReaches, type MaterialId } from './printMaterials';
 import { applyTextEffects } from './textEffects';
@@ -56,6 +57,7 @@ export const IMAGE_FILTERS = [
   { id: 'emboss', label: 'Emboss' },
   { id: 'screen-print', label: 'Screen Print' },
   ...MATERIALS.map(({ id, label }): { id: MaterialId; label: string } => ({ id, label })),
+  { id: 'retouch', label: 'Retouching' },
   { id: 'ink-layer', label: 'Ink layer' },
   { id: 'area-fill', label: 'Colour fill' },
   { id: 'area-clear', label: 'Erased area' },
@@ -110,6 +112,8 @@ export type ImageFilterSettings = {
   slant?: number; length?: number; thread?: number; raise?: number; sheen?: number; wear?: number; loose?: number; light?: number; border?: number; size?: number; fluff?: number; color?: string; fill?: string; tone?: string;
   inset?: number; rows?: number; gap?: number; edge?: string | number; weave?: number; fray?: number; depth?: number; round?: number; gloss?: number; texture?: number; shadow?: number; wrinkle?: number; cracks?: number; clear?: number;
   pile?: number; flash?: number; creases?: number; shine?: number; under?: string; stretch?: number; flakes?: number; lift?: number; patch?: number; tint?: string;
+  /** Brush strokes of the retouch tool. */
+  strokes?: RetouchStroke[];
   /** Works only on this part of the picture. */
   area?: ImageArea;
   /** Switched off without losing its settings. */
@@ -123,7 +127,7 @@ export type ImageFilterControl =
   | { key: string; label: string; type: 'color'; default: string }
   | { key: string; label: string; type: 'choice'; default: string; options: { id: string; label: string }[] };
 
-type SettingKey = Exclude<keyof ImageFilterSettings, 'id' | 'layers' | 'hidden' | 'area'>;
+type SettingKey = Exclude<keyof ImageFilterSettings, 'id' | 'layers' | 'hidden' | 'area' | 'strokes'>;
 const range = (key: SettingKey, label: string, min: number, max: number, value: number, suffix?: string): ImageFilterControl =>
   ({ key, label, type: 'range', min, max, step: 1, default: value, ...(suffix ? { suffix } : {}) });
 const color = (key: SettingKey, label: string, value: string): ImageFilterControl => ({ key, label, type: 'color', default: value });
@@ -291,6 +295,7 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
     const value=(n:unknown,f:number,min:number,max:number)=>typeof n==='number'&&Number.isFinite(n)?clamp(n,min,max):f;
     return applyTextEffects(data,width,height,[{id:'image-grain',type:'grain',enabled:true,intensity:intensity*100,seed:value(settings.seed,7,0,999999),settings:{amount:value(settings.amount,45,0,100),size:value(settings.size,1.5,.5,12),density:value(settings.detail,70,0,100),opacity:100}}],{},materialScale??Math.max(width,height)/600);
   }
+  if (id === 'retouch') return applyRetouch(data, width, height, settings.strokes);
   if (isMaterial(id)) {
     const { id: _id, area: _area, layers: _layers, hidden: _hidden, intensity: _intensity, seed: chosen, plateColours: _colours, ...values } = settings;
     return applyTextEffects(data, width, height, [{ id, type: id, enabled: true, intensity: intensity * 100, seed: chosen ?? 7, settings: values as Record<string, number | string> }], {}, materialScale ?? Math.max(width, height) / MATERIAL_REFERENCE);
@@ -687,7 +692,7 @@ function pullIn(pixels: Uint8ClampedArray, width: number, height: number, radius
 /** Looks that cut the picture out rather than style it; they have their own controls. */
 export const CUT_LOOKS: ImageFilterId[] = ['remove-background', 'extract-light', 'extract-dark', 'remove-colour'];
 /** Set by a tool, never picked from the gallery. */
-export const SYSTEM_LOOKS: ImageFilterId[] = ['ink-layer', 'area-fill', 'area-clear'];
+export const SYSTEM_LOOKS: ImageFilterId[] = ['retouch', 'ink-layer', 'area-fill', 'area-clear'];
 export const MAX_LOOKS = 10;
 
 /** A picture is treated as this many units across, so stitches keep one size however large the file is. */
@@ -721,6 +726,14 @@ export function setTopLook(settings: ImageFilterSettings | undefined, id: ImageF
 export const cutLook = (settings?: ImageFilterSettings) => lookStack(settings).find(look => CUT_LOOKS.includes(look.id));
 export const setCutLook = (settings: ImageFilterSettings | undefined, look?: ImageLook) =>
   lookSettings([...(look ? [look] : []), ...lookStack(settings).filter(item => !CUT_LOOKS.includes(item.id))]);
+/** Retouching sits right after any cut-out, so every effect is drawn on the repaired picture. */
+export function setRetouch(settings: ImageFilterSettings | undefined, strokes: RetouchStroke[]): ImageFilterSettings | undefined {
+  const looks = lookStack(settings).filter(look => look.id !== 'retouch'), at = looks.findLastIndex(look => CUT_LOOKS.includes(look.id)) + 1;
+  return lookSettings(strokes.length ? [...looks.slice(0, at), { id: 'retouch', strokes }, ...looks.slice(at)] : looks);
+}
+export const retouchStrokes = (settings?: ImageFilterSettings) => lookStack(settings).find(look => look.id === 'retouch')?.strokes ?? [];
+/** The picture as the retouch brush sees it: cut out, but without the effects that come later. */
+export const beforeRetouch = (settings?: ImageFilterSettings) => lookSettings(lookStack(settings).filter(look => CUT_LOOKS.includes(look.id)));
 export function addLook(settings: ImageFilterSettings | undefined, look: ImageLook): ImageFilterSettings | undefined {
   const looks = lookStack(settings);
   return looks.length >= MAX_LOOKS ? settings : lookSettings([...looks, look]);

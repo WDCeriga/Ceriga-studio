@@ -80,11 +80,18 @@ export function tintedLooks(settings: ImageFilterSettings | undefined, tint?: st
   return { settings: lookSettings(looks.map((look, index) => index === at ? { ...look, tint: colour } : look)) };
 }
 
-export function filteredImagePixels(source: string, settings: ImageFilterSettings, size = 4096, imageGrade?: ImageGrade) {
+export function filteredImagePixels(source: string, settings: ImageFilterSettings, size = 4096, imageGrade?: ImageGrade, enlarge = usesMaterial(settings)): Promise<FilteredPixels> {
   const full = cachedLooks(settings), looks = activeLooks(settings), material = usesMaterial(settings), stacked = Boolean(settings.layers?.length || settings.hidden || material), grade = gradeIsActive(imageGrade) ? imageGrade : undefined;
-  const key = `${source}:${JSON.stringify([full,size,grade])}`;
+  const key = `${source}:${JSON.stringify([full,size,grade,enlarge&&!material])}`;
   return (size <= 256 ? thumbnails : artwork).get(key, async () => {
-    const file = await sourcePixels(source, size, material), room = materialNeedsRoom(settings) ? Math.round(Math.max(file.width, file.height) * IMAGE_MATERIAL_ROOM) : 0, raw = room ? padded(file, room) : file;
+    // Retouching is kept as its own step, so changing an effect on top never paints every stroke again.
+    const all = lookStack(settings), at = all.findIndex(look => look.id === 'retouch' && !look.hidden), later = at < 0 ? undefined : lookSettings(all.slice(at + 1));
+    if (later && activeLooks(later).length) {
+      const painted = await filteredImagePixels(source, lookSettings(all.slice(0, at + 1))!, size, grade, enlarge), space = materialNeedsRoom(later) ? Math.round(Math.max(painted.width, painted.height) * IMAGE_MATERIAL_ROOM) : 0;
+      const base = space ? padded(painted, space) : painted, first = space ? padded({ data: painted.original, width: painted.width, height: painted.height }, space).data : painted.original;
+      return { data: await processPixels(base, later, undefined, first, material ? Math.max(painted.width, painted.height) / MATERIAL_REFERENCE : undefined), width: base.width, height: base.height, original: first, stacked, room: space };
+    }
+    const file = await sourcePixels(source, size, enlarge), room = materialNeedsRoom(settings) ? Math.round(Math.max(file.width, file.height) * IMAGE_MATERIAL_ROOM) : 0, raw = room ? padded(file, room) : file;
     const original = grade ? { ...raw, data: await processPixels(raw, full, grade) } : raw;
     const data = !looks.length ? original.data : await processPixels(original, full, undefined, grade && looks.some(look => look.area) ? raw.data : undefined, material ? Math.max(file.width, file.height) / MATERIAL_REFERENCE : undefined);
     return { ...original, original: original.data, data, stacked, room };

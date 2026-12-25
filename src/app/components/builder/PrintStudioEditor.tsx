@@ -155,7 +155,8 @@ import { canGroupLayer, groupLayersIssue, groupDesignLayers, ungroupLayersIssue,
 import { DesignGroupArtwork } from './printsStudio/DesignGroupArtwork';
 import { normalizeCrop, buildArtworkClipPath, type CropInsets } from '../../lib/artworkCrop';
 import { AreaSelectBar, AreaSelectOverlay } from './artwork-engine/image/AreaSelect';
-import { lookSettings, lookStack } from '../../lib/imageFilters';
+import { RetouchBar, RetouchOverlay } from './artwork-engine/image/Retouch';
+import { lookSettings, lookStack, retouchStrokes, setRetouch } from '../../lib/imageFilters';
 import { imageEditIssue, setImageVersion } from '../../lib/assistant/artworkOps';
 import { CropEditorControls, CropEditingOverlay as InteractiveCropOverlay } from './printsStudio/CropEditor';
 import { PrintsStudioToolbar } from './printsStudio/PrintsStudioToolbar';
@@ -3797,10 +3798,11 @@ export function PrintsDesignPreview({
         )}
         {editable && areaEditing && selectedElement?.id === areaEditing.id ? (
         <div data-editor-chrome data-area-editor className="cx-area-bar-host pointer-events-none absolute inset-x-0 top-0 z-[210] flex justify-center p-2">
-          <AreaSelectBar element={selectedElement} editing={areaEditing} colour={studio.color} onEditing={setAreaEditing}
+          {areaEditing.retouch ? <RetouchBar key={areaEditing.id} element={selectedElement} saved={retouchStrokes(selectedElement.imageFilter)} strokes={areaEditing.retouch} onStrokes={retouch => setAreaEditing(value => value && { ...value, retouch })} onClose={() => setAreaEditing(null)}
+            onSave={strokes => { const now = elementsRef.current.find(item => item.id === areaEditing.id); if (now) updateElement(now.id, { imageFilter: setRetouch(now.imageFilter, strokes) }); }} /> : <AreaSelectBar element={selectedElement} editing={areaEditing} colour={studio.color} onEditing={setAreaEditing}
             onUpdate={(patch, area) => updateElement(selectedElement.id, areaEditing.look === undefined ? patch : { imageFilter: lookSettings(lookStack(selectedElement.imageFilter).map((look, i) => i === areaEditing.look ? { ...look, area } : look)) })}
             onCopy={copy => { const rows = elementsRef.current, at = rows.findIndex(item => item.id === selectedElement.id); onChangeRef.current?.([...rows.slice(0, at + 1), copy, ...rows.slice(at + 1)], copy.id); setSelectedId(copy.id); }}
-            onPicture={(source, version) => { const now = elementsRef.current.find(item => item.id === areaEditing.id); if (!now || now.content !== source || imageEditIssue(now)) return false; onChangeRef.current?.(setImageVersion(elementsRef.current, now.id, version).elements, now.id); return true; }} />
+            onPicture={(source, version) => { const now = elementsRef.current.find(item => item.id === areaEditing.id); if (!now || now.content !== source || imageEditIssue(now)) return false; onChangeRef.current?.(setImageVersion(elementsRef.current, now.id, version).elements, now.id); return true; }} />}
         </div>
       ) : null}
         {editable && cropEditingId && selectedElement?.id === cropEditingId ? (
@@ -4356,7 +4358,7 @@ export function PrintsDesignPreview({
                 {editable&&selected&&!locked&&(['rect','ellipse','circle'].includes(element.content)||(element.content==='rounded-rect'&&element.shapeParameters?.studioRevision===2))&&!element.shapePath&&studio.pathEditingId!==element.id&&studio.tool==='select'&&<LiveCornerHandle element={visualElement} scale={1/uiInv} onPreview={shapeParameters=>setLiveTransform(shapeParameters?{id:element.id,patch:{shapeParameters}}:null)} onChange={shapeParameters=>updateElement(element.id,{shapeParameters})}/>}
                 <DesignAssetSurface clipStyle={artworkClipStyle(visualElement,elements)} interacting={manip?.id===element.id||draggingId===element.id} editingPath={studio.pathEditingId===element.id||studio.logoRegionEditing?.rootId===element.id} element={visualElement} selected={selected && studio.logoRegionEditing?.rootId!==element.id && (studio.selectionIds.length<2||Boolean(marquee)) && studio.tool!=='shapePolygon' && studio.tool!=='shapePencil' && editable && !locked && !isEditingText && !cropEditingId && !studio.areaEditing && studio.pathEditingId !== element.id && !(element.type === 'customArea' && (studio.tool === 'customAreaEdit' || studio.tool === 'customAreaAddPoint')) && !patternPart && !wholePattern}
                   cropping={editable && cropEditingId === element.id || Boolean(choosingArea)}
-                  cropOverlay={choosingArea ? <AreaSelectOverlay scale={1 / uiInv} element={visualElement} area={choosingArea.area} onChange={area => studio.setAreaEditing(value => value && { ...value, area })} /> : <InteractiveCropOverlay element={cropDraft} onChange={setCropDraft} width={visualElement.width} height={visualElement.height} ratio={cropRatio} shape={cropShapeDraft} />}
+                  cropOverlay={choosingArea?.retouch ? <RetouchOverlay scale={1 / uiInv} element={visualElement} strokes={choosingArea.retouch} onStrokes={retouch => studio.setAreaEditing(value => value && { ...value, retouch })} /> : choosingArea ? <AreaSelectOverlay scale={1 / uiInv} element={visualElement} area={choosingArea.area} onChange={area => studio.setAreaEditing(value => value && { ...value, area })} /> : <InteractiveCropOverlay element={cropDraft} onChange={setCropDraft} width={visualElement.width} height={visualElement.height} ratio={cropRatio} shape={cropShapeDraft} />}
                   garmentMask={clipPart ?? (assetMode || focusArtwork ? undefined : element.patternKeepNeckPlain ? collarSafePatternMask : element.type === 'pattern' ? outsidePatternMask : drawingMask)} position={{ x: liveX, y: liveY }}
                   openingFace={openingFace}
                   distort={distortEditingId === element.id && !studio.drawing}

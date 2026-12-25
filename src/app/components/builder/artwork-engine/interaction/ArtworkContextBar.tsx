@@ -28,7 +28,7 @@ import { TEXT_EFFECTS, createShapeEffect, type TextEffectId } from '../../../../
 const QUICK_DRAWING_EFFECTS = (['satin-embroidery', 'worn-stitch', 'soft-puff', 'cracked-ink', 'distressed', 'halftone', 'riso', 'screen-print', 'sticker', 'glow', 'long-shadow', 'worn-foil', 'chrome', 'glitter', 'gradient'] as TextEffectId[]).map(id => ({ id, label: TEXT_EFFECTS.find(effect => effect.id === id)?.label ?? id }));
 const QUICK_RESTYLES = ['inflate', 'stipple-tube', 'puffy-paint', 'balloon', 'chrome-tube', 'neon-tube', 'halo-line', 'hairline', 'spray', 'chalk', 'marker', 'pen'].map(id => ({ id, label: BRUSH_PRESETS.find(brush => brush.id === id)?.label ?? id }));
 import { SIMILAR_LABELS, canPasteStyle, copyStyle, pasteStyle, similarChoices, similarTo, useCopiedStyle } from '../state/artworkStyle';
-import { cutLook, imageFilterControls, setCutLook, setTopLook, topLook, type ImageFilterId } from '../../../../lib/imageFilters';
+import { cutLook, imageFilterControls, retouchStrokes, setCutLook, setTopLook, topLook, type ImageFilterId } from '../../../../lib/imageFilters';
 
 const IMAGE_LOOKS: { id: ImageFilterId; label: string }[] = [{ id: 'none', label: 'Original' }, { id: 'bw', label: 'B&W' }, { id: 'vintage', label: 'Vintage' }, { id: 'film', label: 'Film' }, { id: 'washed', label: 'Washed' }, { id: 'duotone', label: 'Duotone' }, { id: 'halftone', label: 'Halftone dots' }, { id: 'see-through-halftone', label: 'See-through dots' }, { id: 'dither', label: 'Dither' }, { id: 'screen-print', label: 'Screen print' }, { id: 'threshold', label: 'Stencil' }];
 
@@ -101,6 +101,7 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
     editText: selected?.type === 'text' ? () => onEditText(selected.id) : undefined,
     crop: selected?.type === 'image' ? () => onCrop(selected.id) : undefined,
     chooseArea: selected?.type === 'image' ? () => studio.setAreaEditing({ id: selected.id, area: { parts: [] } }) : undefined,
+    retouch: selected?.type === 'image' ? () => studio.setAreaEditing({ id: selected.id, area: { parts: [] }, retouch: retouchStrokes(selected.imageFilter) }) : undefined,
     makeVector: selected?.type === 'drawing' && selected.drawing?.strokes.length ? () => revealImageTool('vector') : undefined,
     drawingEffects: selected?.type === 'drawing' && selected.drawing?.strokes.length ? {
       options: QUICK_DRAWING_EFFECTS, active: (selected.shapeEffects ?? []).map(effect => effect.type),
