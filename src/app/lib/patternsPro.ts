@@ -1,5 +1,6 @@
 import type { PatternChoice, PatternDefinition, PatternOption } from './patternCatalog';
 import type { PatternPrimitive } from './generatedPatterns';
+import { STREET_SPECS, streetTile } from './patternsStreet';
 import { f, TAU, clamp, mod, seeded, latticeHash, periodic, fbm, isoPath, sampleField, shape, blobPath, voronoi, roundedPolygon, circlePath, spread } from './patternTools';
 import { TEXTILE_SPECS, textileTile } from './patternsTextile';
 export { spread };
@@ -52,12 +53,12 @@ const SPECS: Spec[] = [
   { id: 'noise', label: 'Noise', category: TEXTURE, colors: ['Ink'], palette: ['#292929'], span: 4, count: 3, options: [opt('density', 'Density', 45), opt('size', 'Speck size', 30), opt('variation', 'Size variation', 60)] },
   { id: 'grain', label: 'Grain', category: TEXTURE, colors: ['Ink'], palette: ['#292929'], span: 4, count: 3, options: [opt('density', 'Density', 50), opt('length', 'Fibre length', 35), opt('direction', 'Direction', 80, -90, 90, '°'), opt('spread', 'Direction spread', 25)] },
 ];
-const byId = new Map([...TEXTILE_SPECS, ...SPECS].map(spec => [spec.id, spec]));
+const byId = new Map([...TEXTILE_SPECS, ...STREET_SPECS, ...SPECS].map(spec => [spec.id, spec]));
 export const isProPattern = (id: string) => byId.has(id);
-export const PRO_PATTERN_PALETTES = Object.fromEntries([...TEXTILE_SPECS, ...SPECS].map(spec => [spec.id, spec.palette]));
+export const PRO_PATTERN_PALETTES = Object.fromEntries([...TEXTILE_SPECS, ...STREET_SPECS, ...SPECS].map(spec => [spec.id, spec.palette]));
 /** Fixed layouts have nothing to reshuffle, so they do not offer Randomise. */
 const FIXED_LAYOUT = new Set(['paisley', 'bandana', 'seigaiha', 'racing-check', 'herringbone', 'word-repeat', 'tartan-builder']);
-export const PRO_PATTERN_DEFINITIONS: PatternDefinition[] = [...TEXTILE_SPECS, ...SPECS].map(spec => ({ id: spec.id, label: spec.label, category: spec.category, fashion: true, pro: true, colors: spec.colors, minColors: spec.minColors ?? spec.colors.length, maxColors: spec.maxColors ?? spec.colors.length, choices: spec.choices, previewScale: spec.previewScale, randomise: !spec.fixed && !FIXED_LAYOUT.has(spec.id), noSpacing: true, amountLabel: 'Repeat frequency', defaultCount: spec.count ?? 4, options: spec.options }));
+export const PRO_PATTERN_DEFINITIONS: PatternDefinition[] = [...TEXTILE_SPECS, ...STREET_SPECS, ...SPECS].map(spec => ({ id: spec.id, label: spec.label, category: spec.category, fashion: true, pro: true, colors: spec.colors, minColors: spec.minColors ?? spec.colors.length, maxColors: spec.maxColors ?? spec.colors.length, choices: spec.choices, previewScale: spec.previewScale, randomise: !spec.fixed && !FIXED_LAYOUT.has(spec.id), noSpacing: true, amountLabel: 'Repeat frequency', defaultCount: spec.count ?? 4, options: spec.options }));
 
 const PAISLEY = 'M0 -1C.55 -.85 .85 -.2 .62 .35C.45 .78 -.05 .95 -.42 .72C-.82 .46 -.62 -.1 -.2 -.25C.05 -.35 .12 -.7 0 -1Z';
 
@@ -73,7 +74,7 @@ export function proPatternTile(kind: string, o: Record<string, number | string>,
   };
   const res = Math.min(150, Math.max(72, Math.round(size / 2.4)));
   let tileWidth = size, tileHeight = size, blend: number | undefined;
-  const textile = textileTile(kind, { kind, size, out, put, random, seed, n, p, colors, style: String(o.style ?? '') });
+  const drawing = { kind, size, out, put, random, seed, n, p, colors, style: String(o.style ?? '') }, textile = textileTile(kind, drawing) ?? streetTile(kind, drawing);
   if (textile) { tileWidth = textile.width ?? size; tileHeight = textile.height ?? size; blend = textile.blend; }
   switch (kind) {
     case 'word-repeat': {

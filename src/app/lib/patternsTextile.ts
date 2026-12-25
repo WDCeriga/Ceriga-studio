@@ -134,7 +134,7 @@ function stitches(t: Tile, columns: number, rows: number, ink: (x: number, y: nu
   for (const [colour, list] of byInk) t.out.push(shape(list.join(''), colour));
   return { height: rows * h };
 }
-function dyed(t: Tile, field: (u: number, v: number) => number, steps: number, res = 110) {
+export function dyed(t: Tile, field: (u: number, v: number) => number, steps: number, res = 110) {
   const values = sampleField(field, res);
   for (let k = 1; k <= steps; k++) t.out.push(shape(isoPath(values, res, t.size, (k - .5) / steps), k));
   return { blend: steps };
@@ -265,7 +265,7 @@ function draw(kind: string, t: Tile): Drawn | undefined {
       const rows = Math.round(n('rows') / 2) * 2, columns = Math.round(rows * .72 / 2) * 2, w = size / columns, h = size / rows, lists: string[][] = [[], [], [], []], reach = .16 + p('marks') * .2;
       for (let row = 0; row < rows; row++) for (let c = 0; c < columns; c++) {
         const x = (c + (row % 2 ? .5 : 0)) * w, y = (row + .5) * h, u = x / size, v = y / size, a = Math.abs(fract(u * 2) - .5) * 2, b = Math.abs(fract(v * 2) - .5) * 2, a2 = 1 - a, b2 = 1 - b, wob = (fbm(u, v, 7, 2, seed) - .5) * .5, d = Math.min(a * .9 + b * .8, a2 * .9 + b2 * .8) + wob, ink = d < reach * .85 ? 1 : d < reach * 1.75 ? 2 : d < reach * 2.1 ? 3 : (latticeHash(row, c, seed) > .86 ? 3 : 1);
-        for (const ox of c ? [0] : [0, size]) for (const oy of row ? [0] : [0, size]) lists[ink].push(`M${f(x + ox)} ${f(y + oy - h * .93)}Q${f(x + ox + w * .46)} ${f(y + oy - h * .35)} ${f(x + ox + w * .42)} ${f(y + oy + h * .1)}Q${f(x + ox + w * .2)} ${f(y + oy + h * .8)} ${f(x + ox)} ${f(y + oy + h * .86)}Q${f(x + ox - w * .2)} ${f(y + oy + h * .8)} ${f(x + ox - w * .42)} ${f(y + oy + h * .1)}Q${f(x + ox - w * .46)} ${f(y + oy - h * .35)} ${f(x + ox)} ${f(y + oy - h * .93)}Z`);
+        for (const ox of c ? [0] : [0, size]) for (const oy of row ? row === rows - 1 ? [0, -size] : [0] : [0, size]) lists[ink].push(`M${f(x + ox)} ${f(y + oy - h * .93)}Q${f(x + ox + w * .46)} ${f(y + oy - h * .35)} ${f(x + ox + w * .42)} ${f(y + oy + h * .1)}Q${f(x + ox + w * .2)} ${f(y + oy + h * .8)} ${f(x + ox)} ${f(y + oy + h * .86)}Q${f(x + ox - w * .2)} ${f(y + oy + h * .8)} ${f(x + ox - w * .42)} ${f(y + oy + h * .1)}Q${f(x + ox - w * .46)} ${f(y + oy - h * .35)} ${f(x + ox)} ${f(y + oy - h * .93)}Z`);
       }
       lists.forEach((list, ink) => { if (list.length) out.push(shape(list.join(''), ink)); }); return {};
     }
