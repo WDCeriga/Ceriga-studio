@@ -85,7 +85,7 @@ const DEFAULT_STATE: PrintsStudioState = {
   customAreaPointSelection: null,
 };
 
-export type AreaEditing = { id: string; look?: number; area: ImageArea; /** Set while the retouch brushes are open: the strokes so far. */ retouch?: RetouchStroke[] };
+export type AreaEditing = { id: string; look?: number; area: ImageArea; /** Set while the retouch brushes are open: the strokes so far. */ retouch?: RetouchStroke[]; /** Set while a photo is being straightened: the page corners, 0–1. */ corners?: { x: number; y: number }[] };
 
 interface PrintsStudioContextValue extends PrintsStudioState {
   openPanel:(panel:PrintsStudioPanel)=>void;browsing:boolean;setBrowsing:(value:boolean)=>void;deselectRequest:boolean;setDeselectRequest:(value:boolean)=>void;

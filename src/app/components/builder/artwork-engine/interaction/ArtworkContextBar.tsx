@@ -28,6 +28,8 @@ import { TEXT_EFFECTS, createShapeEffect, type TextEffectId } from '../../../../
 const QUICK_DRAWING_EFFECTS = (['satin-embroidery', 'worn-stitch', 'soft-puff', 'cracked-ink', 'distressed', 'halftone', 'riso', 'screen-print', 'sticker', 'glow', 'long-shadow', 'worn-foil', 'chrome', 'glitter', 'gradient'] as TextEffectId[]).map(id => ({ id, label: TEXT_EFFECTS.find(effect => effect.id === id)?.label ?? id }));
 const QUICK_RESTYLES = ['inflate', 'stipple-tube', 'puffy-paint', 'balloon', 'chrome-tube', 'neon-tube', 'halo-line', 'hairline', 'spray', 'chalk', 'marker', 'pen'].map(id => ({ id, label: BRUSH_PRESETS.find(brush => brush.id === id)?.label ?? id }));
 import { SIMILAR_LABELS, canPasteStyle, copyStyle, pasteStyle, similarChoices, similarTo, useCopiedStyle } from '../state/artworkStyle';
+import { TURN_TILES, runTurnInto } from '../image/TurnInto';
+import { useNewObjectInk } from '../state/useNewObjectInk';
 import { cutLook, imageFilterControls, retouchStrokes, setCutLook, setTopLook, topLook, type ImageFilterId } from '../../../../lib/imageFilters';
 
 const IMAGE_LOOKS: { id: ImageFilterId; label: string }[] = [{ id: 'none', label: 'Original' }, { id: 'bw', label: 'B&W' }, { id: 'vintage', label: 'Vintage' }, { id: 'film', label: 'Film' }, { id: 'washed', label: 'Washed' }, { id: 'duotone', label: 'Duotone' }, { id: 'halftone', label: 'Halftone dots' }, { id: 'see-through-halftone', label: 'See-through dots' }, { id: 'dither', label: 'Dither' }, { id: 'screen-print', label: 'Screen print' }, { id: 'threshold', label: 'Stencil' }];
@@ -63,7 +65,8 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
   onCrop: (id: string) => void;
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const studio = usePrintsStudio();
+  const studio = usePrintsStudio(), latest = useRef({ elements, onChange }), ink = useNewObjectInk(studio.color);
+  latest.current = { elements, onChange };
   const scene = useArtworkScene();
   const onSurface = useContext(ArtworkSurfaceContext);
   const multi = selectionIds.length > 1;
@@ -125,6 +128,7 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
         onUpdate(selected.id, { imageGrade: { ...selected.imageGrade, cutout: on ? undefined : { id: 'remove-background', intensity: 100 } }, ...(looked ? { imageFilter: setCutLook(selected.imageFilter) } : {}) });
       },
       recolour: () => revealImageTool('recolour'), trace: () => revealImageTool('trace'),
+      turnInto: TURN_TILES.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon size={16} />, run: () => void runTurnInto(id, selected, studio, { elements: () => latest.current.elements, onChange: (next, select) => latest.current.onChange(next, select) }, ink) })),
     } : undefined,
     align: (to, scope) => onChange(alignArtwork(elements, ids, to, scope === 'print-area' ? area : undefined), selectedId ?? undefined),
     distribute: axis => onChange(distributeArtwork(elements, ids, axis), selectedId ?? undefined),

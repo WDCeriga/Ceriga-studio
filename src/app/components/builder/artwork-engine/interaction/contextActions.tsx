@@ -3,7 +3,7 @@ import {
   Copy, Bandage, LassoSelect, FlipHorizontal2, FlipVertical2, Trash2, Lock, Unlock, Type, Crop, ArrowUpToLine, ArrowUp, ArrowDown, ArrowDownToLine,
   AlignHorizontalJustifyStart, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd,
   AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd,
-  AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, LayoutGrid, Target, Layers, Group, Blend, MousePointerClick, Flower2, ALargeSmall, Waves, Sparkles, TypeOutline, SquareDot, Spline, SquareDashed, Eraser, Palette, ScanLine, Brush,
+  AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, LayoutGrid, Target, Layers, Group, Blend, MousePointerClick, Flower2, ALargeSmall, Waves, Sparkles, TypeOutline, SquareDot, Spline, SquareDashed, Eraser, Palette, ScanLine, Brush, Shapes,
 } from 'lucide-react';
 import type { ContextAction } from './ContextToolbar';
 import type { BooleanOperation } from '../../../../lib/booleanArtwork';
@@ -56,7 +56,7 @@ export type ContextHandlers = {
   /** Single drawing: add or remove popular effects. */
   drawingEffects?: { options: { id: string; label: string }[]; active: string[]; toggle: (id: string) => void };
   /** Single image: quick look, background removal, recolour and trace. */
-  image?: { looks: { id: string; label: string }[]; look: string; setLook: (id: string) => void; cutout: boolean; toggleCutout: () => void; recolour: () => void; trace: () => void };
+  image?: { looks: { id: string; label: string }[]; look: string; setLook: (id: string) => void; cutout: boolean; toggleCutout: () => void; recolour: () => void; trace: () => void; turnInto?: { id: string; label: string; icon: ReactNode; run: () => void }[] };
 };
 
 export type ContextSelection =
@@ -129,7 +129,7 @@ export function contextActionsFor(selection: ContextSelection, h: ContextHandler
     { id: 'look', label: 'Look', icon: <Sparkles size={ICON} />, showLabel: true, menu: h.image.looks.map((look): ContextAction => ({ id: 'look-' + look.id, label: look.label, pressed: h.image!.look === look.id, onSelect: () => h.image!.setLook(look.id) })) },
     { id: 'cutout', label: 'Remove background', icon: <Eraser size={ICON} />, showLabel: true, pressed: h.image.cutout, onSelect: h.image.toggleCutout },
     { id: 'recolour', label: 'Recolour', icon: <Palette size={ICON} />, onSelect: h.image.recolour },
-    { id: 'trace', label: 'Trace to vector', icon: <ScanLine size={ICON} />, onSelect: h.image.trace },
+    h.image.turnInto ? { id: 'turn-into', label: 'Turn into', icon: <Shapes size={ICON} />, showLabel: true, menu: h.image.turnInto.map((item): ContextAction => ({ id: 'turn-' + item.id, label: item.label, icon: item.icon, onSelect: item.run })) } : { id: 'trace', label: 'Trace to vector', icon: <ScanLine size={ICON} />, onSelect: h.image.trace },
   );
   if (selection.colourControl && !locked) primary.push({ id: 'colour', label: 'Colour', render: selection.colourControl });
   if (selection.type === 'text' && h.textRecipes && !locked) primary.push({ id: 'style', label: 'Style', icon: <Sparkles size={ICON} />, showLabel: true, menu: [

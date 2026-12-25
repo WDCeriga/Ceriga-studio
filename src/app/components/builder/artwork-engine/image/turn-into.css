@@ -1,0 +1,22 @@
+/* Picture converters and the straighten corners. */
+.cx-turn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.cx-turn>button,.ceriga-builder-shell .builder-inspector .cx-turn>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;height:58px;padding:6px 2px;border:1px solid transparent;border-radius:9px;background:#f6f6f4;color:#1f1f1d;font-size:11px;line-height:1.15;transition:background-color .15s ease-out,opacity .15s ease-out}
+@media(hover:hover){.cx-turn>button:not(:disabled):hover,.ceriga-builder-shell .builder-inspector .cx-turn>button:not(:disabled):hover{background:#ededea}}
+.cx-turn>button[aria-pressed=true],.ceriga-builder-shell .builder-inspector .cx-turn>button[aria-pressed=true]{border-color:#1f1f1d;background:#fff}
+.cx-turn>button:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px #1f1f1d}
+.cx-turn>button:disabled{opacity:.45}
+.cx-turn>button[data-busy]{opacity:1;background:#ededea}
+.cx-turn>button[data-busy] svg{animation:cx-turn-busy .8s ease-in-out infinite alternate}
+.cx-turn span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes cx-turn-busy{to{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.cx-turn>button[data-busy] svg{animation:none}}
+.cx-corners{position:absolute;inset:0;z-index:30;touch-action:none}
+.cx-corners svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.cx-corners path.veil{fill:rgb(255 255 255/.6);stroke:none}
+.cx-corners path.line{fill:none;stroke:#1f1f1d;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.cx-corners button{position:absolute;padding:0;border:0;border-radius:50%;background:none;cursor:grab;touch-action:none;transform:translate(-50%,-50%)}
+.cx-corners button::before{content:"";position:absolute;inset:30%;border-radius:50%;background:#fff;box-shadow:0 0 0 calc(var(--cx-px)*1.5) #1f1f1d,0 calc(var(--cx-px)*2) calc(var(--cx-px)*6) rgb(0 0 0/.25)}
+.cx-corners button:focus-visible{outline:none}
+.cx-corners button:focus-visible::before{background:#1f1f1d}
+.cx-tool-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.cx-tool-pair>button{margin:0!important}

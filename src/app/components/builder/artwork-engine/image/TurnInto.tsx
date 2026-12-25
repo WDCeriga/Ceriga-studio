@@ -1,0 +1,52 @@
+import { useRef, useState } from 'react';
+import { Brush, Gem, Grid3x3, Palette, PenTool, Scan, ScanLine, Scissors, Waves, Sticker, UserRound, Crop } from 'lucide-react';
+import { toast } from 'sonner';
+import type { DesignElement } from '../../PrintStudioEditor';
+import { StudioFold } from '../../shell/StudioControls';
+import { useArtworkDocument } from '../../printsStudio/ArtworkDocumentContext';
+import { usePrintsStudio } from '../../printsStudio/PrintsStudioContext';
+import { friendlyError } from '../../../../lib/friendlyError';
+import { activeLooks } from '../../../../lib/imageFilters';
+import { revealImageTool } from '../state/imageTool';
+import type { TurnKind } from './turnIntoActions';
+import './turn-into.css';
+
+export type TurnTile = TurnKind | 'vector' | 'straighten';
+export const TURN_TILES: { id: TurnTile; label: string; icon: typeof Gem }[] = [
+  { id: 'vector', label: 'Vector', icon: PenTool }, { id: 'lines', label: 'Clean lines', icon: ScanLine }, { id: 'silhouette', label: 'Silhouette', icon: UserRound },
+  { id: 'stencil', label: 'Stencil', icon: Scissors }, { id: 'sticker', label: 'Sticker border', icon: Sticker }, { id: 'pattern', label: 'Pattern', icon: Grid3x3 },
+  { id: 'brush', label: 'Brush', icon: Brush }, { id: 'stitches', label: 'Stitches', icon: Waves }, { id: 'gems', label: 'Gems', icon: Gem },
+  { id: 'colours', label: 'Get colours', icon: Palette }, { id: 'trim', label: 'Trim edges', icon: Crop }, { id: 'straighten', label: 'Straighten', icon: Scan },
+];
+
+type Studio = ReturnType<typeof usePrintsStudio>;
+type Doc = { elements: () => DesignElement[]; onChange: (elements: DesignElement[], id?: string) => void; onSelect?: (id: string | null) => void };
+let running = false;
+/** Shared by the picture panel and the floating bar, so both always do the same thing. */
+export async function runTurnInto(id: TurnTile, element: DesignElement, studio: Studio, doc: Doc, ink: string) {
+  if (running || element.locked) return; running = true;
+  // A short job finishes before a message would be read, so only a slow one says it is working.
+  let note: string | number | undefined; const slow = window.setTimeout(() => { note = toast.loading('Converting your picture…'); }, 700);
+  try {
+    if (id === 'vector') { revealImageTool('trace'); return; }
+    const tools = await import('./turnIntoActions');
+    if (id === 'straighten') { const corners = await tools.findPage(element); studio.setTool('select'); studio.setAreaEditing({ id: element.id, area: { parts: [] }, corners }); return; }
+    const result = await tools.turnInto(id, element, doc.elements, ink);
+    if (!doc.elements().some(item => item.id === element.id)) return;
+    if (result.elements) doc.onChange(result.elements, result.selectedId);
+    if (result.brush) { doc.onSelect?.(null); studio.setSelectionIds([]); studio.setPanel('brush'); studio.setTool('brush'); studio.setBrushPreset(result.brush.base); studio.patchBrush(result.brush.settings); studio.setBrushSize(result.brush.size); studio.setGrain(result.brush.grain); }
+    if (result.message) toast(result.message);
+  } catch (error) { toast.error(friendlyError(error, 'This picture could not be converted. Try again.')); }
+  finally { running = false; window.clearTimeout(slow); if (note !== undefined) toast.dismiss(note); }
+}
+
+/** One tap turns a picture into something else you can print, cut, stitch or draw with. */
+export function TurnIntoControls({ element, ink }: { element: DesignElement; ink: string }) {
+  const studio = usePrintsStudio(), artwork = useArtworkDocument(), latest = useRef(artwork), [busy, setBusy] = useState<TurnTile | null>(null); latest.current = artwork;
+  if (!artwork) return null;
+  const on = new Set(activeLooks(element.imageFilter).map(look => look.id)), pressed = (id: TurnTile) => id === 'stitches' ? on.has('satin-embroidery') : id === 'gems' ? on.has('crystal-gems') : undefined;
+  const run = async (id: TurnTile) => { setBusy(id); await runTurnInto(id, element, studio, { elements: () => latest.current!.elements, onChange: (next, select) => latest.current!.onChange(next, select), onSelect: next => latest.current!.onSelect(next) }, ink); setBusy(null); };
+  return <StudioFold title="Turn into" hint="Vector, stencil, sticker, pattern & more" open><div className="cx-turn" role="group" aria-label="Turn this picture into">
+    {TURN_TILES.map(({ id, label, icon: Icon }) => <button key={id} type="button" disabled={Boolean(busy)} data-busy={busy === id || undefined} aria-pressed={pressed(id)} onClick={() => void run(id)}><Icon size={17} strokeWidth={1.6} /><span>{label}</span></button>)}
+  </div></StudioFold>;
+}
