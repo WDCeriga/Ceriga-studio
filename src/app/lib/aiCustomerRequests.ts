@@ -1,3 +1,4 @@
+import {explainAiLimit} from './aiLimits';
 import {getSupabase} from './supabaseClient';
 import {toast} from 'sonner';
 export const AI_REQUEST_LABELS={support_chat:'Ask support',assistant:'Ceriga AI request',artwork_image:'Create an image',real_view:'Generate Real view',custom_part:'Create a custom part',photo_mockup:'Make it editable',photo_regions:'Find garment parts',techpack_analysis:'Analyse your design or tech pack',techpack_review:'Review tech-pack details',techpack_submit:'Check tech-pack submission'} as const;
@@ -13,18 +14,7 @@ export const subscribeAiPrices=(listener:()=>void)=>{listeners.add(listener);ret
 export const aiPriceSnapshot=()=>revision;
 export const currentAiPricePrompt=()=>queue[0]??null;
 const stopped=()=>new DOMException('Request cancelled before AI work started.','AbortError');
-/** Plain explanations for the server's AI limits, shown wherever a request is stopped. Unknown messages pass through. */
-const LIMIT_EXPLANATIONS:[RegExp,string][]=[
- [/not enough ai credits/i,'You don’t have enough credits for this. Add credits to continue; designing, saving and exporting keep working.'],
- [/daily limit reached for this ai action/i,'You’ve reached today’s limit for this AI action. It resets at midnight UTC; other AI actions still work.'],
- [/your daily ai limit has been reached/i,'You’ve reached the daily AI limit you set. Change it in Credits & usage, or wait until midnight UTC.'],
- [/your monthly credit limit has been reached/i,'You’ve reached the monthly credit limit you set. Change it in Credits & usage, or wait for next month.'],
- [/(monthly ai spending ceiling|spending protection paused|cost ceiling is not configured)/i,'AI is paused for a moment to protect against unexpected costs. Nothing was charged. Please try again later.'],
- [/verify your email/i,'Verify your email address to use AI. Check your inbox for the link.'],
- [/too many (open )?price reviews/i,'Too many AI requests are waiting. Finish or close one, then try again.'],
-];
-export function explainAiLimit(message:string){for(const[pattern,text]of LIMIT_EXPLANATIONS)if(pattern.test(message))return text;return message;}
-export function isAiLimitMessage(message:string){return LIMIT_EXPLANATIONS.some(([pattern])=>pattern.test(message));}
+export {explainAiLimit,isAiLimitMessage} from './aiLimits';
 async function rpc(name:string,args:Record<string,unknown>){const{data,error}=await getSupabase().rpc(name,args);if(error)throw Error(explainAiLimit(error.message));return data;}
 function quote(value:unknown):AiQuote{const q=value as AiQuote;if(!q||!AI_REQUEST_LABELS[q.kind]||typeof q.id!=='string'||!Number.isSafeInteger(q.credits)||q.credits<0||!Number.isSafeInteger(q.available)||q.available<0||typeof q.enforced!=='boolean'||!Number.isFinite(Date.parse(q.expiresAt)))throw Error('The credit price could not be verified. Please retry.');return q;}
 function remove(entry:AiPricePrompt){queue=queue.filter(item=>item.key!==entry.key);emit();}
