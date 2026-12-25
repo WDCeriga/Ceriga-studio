@@ -21,6 +21,7 @@ export const IMAGE_FILTERS = [
   { id: 'washed', label: 'Washed' },
   { id: 'faded', label: 'Faded' },
   { id: 'film', label: 'Film' },
+  { id: 'grain', label: 'Grain' },
   { id: 'disposable', label: 'Disposable' },
   { id: 'polaroid', label: 'Polaroid' },
   { id: 'cold', label: 'Cold' },
@@ -154,6 +155,7 @@ const CONTROLS: Partial<Record<ImageFilterId, ImageFilterControl[]>> = {
   bw: [range('contrast', 'Contrast', 0, 100, 20)],
   'high-contrast-bw': [range('contrast', 'Contrast', 0, 100, 70)],
   vintage: texture(18, 22), washed: texture(0, 38), faded: texture(0, 48),
+  grain:[range('amount','Grain strength',0,100,45,'%'),range('size','Grain size',.5,12,1.5,'px'),range('detail','Density',0,100,70,'%'),range('seed','Variation',0,999999,7)],
   film: [...texture(25, 10), range('contrast', 'Contrast', 0, 100, 22)],
   disposable: texture(42, 16), polaroid: texture(12, 18), retro: texture(12, 12),
   muted: [range('saturation', 'Saturation', 0, 200, 45, '%')],
@@ -285,6 +287,10 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
   const id = settings.id;
   const intensity = (Number.isFinite(settings.intensity) ? clamp(settings.intensity!, 0, 100) : 100) / 100;
   if (!data.length || id === 'none' || intensity === 0 || !IMAGE_FILTERS.some(filter => filter.id === id)) return output;
+  if(id==='grain'){
+    const value=(n:unknown,f:number,min:number,max:number)=>typeof n==='number'&&Number.isFinite(n)?clamp(n,min,max):f;
+    return applyTextEffects(data,width,height,[{id:'image-grain',type:'grain',enabled:true,intensity:intensity*100,seed:value(settings.seed,7,0,999999),settings:{amount:value(settings.amount,45,0,100),size:value(settings.size,1.5,.5,12),density:value(settings.detail,70,0,100),opacity:100}}],{},materialScale??Math.max(width,height)/600);
+  }
   if (isMaterial(id)) {
     const { id: _id, area: _area, layers: _layers, hidden: _hidden, intensity: _intensity, seed: chosen, plateColours: _colours, ...values } = settings;
     return applyTextEffects(data, width, height, [{ id, type: id, enabled: true, intensity: intensity * 100, seed: chosen ?? 7, settings: values as Record<string, number | string> }], {}, materialScale ?? Math.max(width, height) / MATERIAL_REFERENCE);

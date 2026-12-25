@@ -1,3 +1,4 @@
+import {putCanvasTexture,defaultCanvasTexture,CANVAS_TEXTURES} from '../../lib/canvasTexture';
 import {editArtworkProperties,editArtworkBrush,paintArtworkWear} from '../../lib/assistant/artworkNativeOps';
 import {editArtworkFinish,artworkFinishCapabilities} from '../../lib/assistant/artworkFinishOps';
 import type {WashEdit} from '../../data/washEdit';
@@ -134,7 +135,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
         canvas: kind === 'asset' ? `Asset Studio canvas "${name ?? 'Untitled'}" (no garment)` : `${g.name} artwork, ${scene.side} side`, garment_colour: kind === 'garment' ? g.primary : undefined,
         print_area: { ...scene.area, note: 'artwork units; x/y are object centres' }, units_per_cm: Math.round(scene.unitsPerCm * 100) / 100, default_ink: scene.ink,
         objects: art.artworkSummary(elements, scene, full), objects_on_other_side: scene.sided ? elements.filter(item => (item.side ?? 'front') !== scene.side).length : undefined,
-        print_methods:art.ARTWORK_PRINT_METHODS,print_finishes:artworkFinishCapabilities,fonts: art.ARTWORK_FONTS,font_looks:art.ARTWORK_FONT_LOOKS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
+        canvas_textures:kind==='asset'?{styles:CANVAS_TEXTURES,placements:['behind','above'],layers:elements.filter(row=>row.canvasTexture).map(row=>({id:row.id,...row.canvasTexture})),tool:'edit_canvas_texture'}:undefined,print_methods:art.ARTWORK_PRINT_METHODS,print_finishes:artworkFinishCapabilities,fonts: art.ARTWORK_FONTS,font_looks:art.ARTWORK_FONT_LOOKS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
         shapes: full ? art.ARTWORK_SHAPES : lean ? undefined : art.ARTWORK_SHAPES.slice(0, 40), patterns: full ? art.ARTWORK_PATTERNS : lean ? undefined : art.ARTWORK_PATTERNS.slice(0, 30),
         pattern_targets: kind === 'garment' ? h.artwork.patternTargets : [],
       };
@@ -385,6 +386,13 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             const result = art.addDistress(elements, sceneNow, a as never);
             h.artwork.write(result.elements, result.selectedId);
             return ok(result.summary, result.data);
+          }
+          case 'edit_canvas_texture': {
+            const {elements,scene,kind}=h.artwork.read();
+            if(kind!=='asset')return{ok:false,error:'Canvas textures apply to an artwork canvas. For placed graphics use apply_image_filter grain on an image or apply_effect grain on text, shapes and drawings.'};
+            const placement=a.placement==='above'?'above':'behind',previous=elements.find(row=>row.canvasTexture?.placement===placement),settings={...(previous?.canvasTexture??defaultCanvasTexture(placement)),...a,placement};
+            const next=putCanvasTexture(elements,scene.area,a.style==='none'?null:settings as never,placement);h.artwork.write(next,previous?.id);
+            return ok(a.style==='none'?'Removed the canvas texture':'Updated the editable canvas texture',{layers:next.filter(row=>row.canvasTexture).map(row=>({id:row.id,name:row.layerName,...row.canvasTexture}))});
           }
           case 'view_design': {
             const { scene, kind } = h.artwork.read();

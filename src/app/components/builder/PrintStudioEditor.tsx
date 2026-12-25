@@ -221,6 +221,8 @@ function areaPreview(element: DesignElement, editing: AreaEditing): DesignElemen
 
 
 export interface DesignElement extends ImageAdjustmentValues {
+  /** Canvas appearance is a real editable/exportable layer, not a CSS-only background. */
+  canvasTexture?:import('../../lib/canvasTexture').CanvasTextureSettings;
   behindTrims?: boolean;
   svgPrecision?:import('../../lib/artworkSurface').SvgPrecision;
   frameId?:string;

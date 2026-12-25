@@ -17,7 +17,7 @@ const INK_TINTS = [
   { label: 'Tobacco', ink: '#6b4527', paper: '#f0e4cc' }, { label: 'Plum', ink: '#5a3357', paper: '#f1e6e4' }, { label: 'Black', ink: '#171717', paper: '#ffffff' },
 ];
 const LOOK_GROUPS: Record<string, string[]> = {
-  Essentials: ['none', 'bw', 'grayscale', 'vintage', 'washed', 'film', 'soft', 'vibrant', 'muted'],
+  Essentials: ['none', 'bw', 'grayscale', 'vintage', 'washed', 'film', 'grain', 'soft', 'vibrant', 'muted'],
   Colour: ['sepia', 'cold', 'warm', 'faded', 'dark', 'dreamy', 'retro', 'y2k', 'disposable', 'polaroid', 'invert'],
   Embroidery: MATERIALS.filter(item => item.group === 'Embroidery').map(item => item.id),
   'Puff & raised': MATERIALS.filter(item => item.group === 'Puff').map(item => item.id),

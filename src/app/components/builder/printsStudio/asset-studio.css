@@ -81,3 +81,14 @@
 @media(prefers-reduced-motion:reduce){.as-target,.as-targets>button{transition:none}}
 
 .ceriga-builder-shell .asset-workspace-header .cai-toggle{min-height:32px;height:32px;border-radius:8px;font-size:12px}
+
+.as-panel{max-height:calc(100dvh - 110px);overflow-y:auto;}
+.as-canvas-texture{border-top:1px solid #e6e6e2;margin-top:12px;padding-top:12px;}
+.as-canvas-texture .as-seg{grid-template-columns:repeat(2,minmax(0,1fr));}
+.as-texture-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0;}
+.as-texture-styles button{padding:9px 6px;border:1px solid #e4e4df;border-radius:7px;background:#fafaf8;font-size:12px;}
+.as-texture-styles button[aria-pressed=true]{border-color:#252525;background:#eeeee9;}
+.as-canvas-texture>label{display:grid;grid-template-columns:65px minmax(0,1fr) 32px;align-items:center;gap:8px;font-size:11px;margin:10px 0;}
+.as-canvas-texture input{min-width:0;width:100%;accent-color:#252525;}
+.as-canvas-texture label span{text-align:right;font-variant-numeric:tabular-nums;}
+.as-texture-variation{font-size:11px;margin:4px 8px 4px 0;padding:7px;border:1px solid #dfdfda;border-radius:6px;}

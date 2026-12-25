@@ -1,3 +1,4 @@
+import {resizeCanvasTextures} from '../../../lib/canvasTexture';
 import {artworkBounds} from '../../../lib/artworkGeometry';
 import {placeNativeStudioAsset,type AssetPlacement} from '../../../lib/studioArtwork';
 import {setFontWorkspace} from '../../../lib/workspaceFonts';
@@ -109,7 +110,8 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
   const changeProject = useCallback((patch: Partial<Pick<AssetProject, 'name' | 'width' | 'height' | 'background' | 'elements'>>, selectedId?: string | null,options?:{transient?:boolean}) => {
     const current = snapshotRef.current;
     if (!current || busyRef.current) return;
-    const next = { project: { ...current.project, ...patch }, selectedId: selectedId === undefined ? current.selectedId : selectedId };
+    const resized=patch.width!==undefined||patch.height!==undefined?{elements:resizeCanvasTextures(patch.elements??current.project.elements,patch.width??current.project.width,patch.height??current.project.height)}:{};
+    const next = { project: { ...current.project, ...patch,...resized }, selectedId: selectedId === undefined ? current.selectedId : selectedId };
     if (!options?.transient&&signature(next.project) !== signature(current.project)) { setPast(items => [...items.slice(-99), current]); setFuture([]); }
     updateSnapshot(next);
   }, [updateSnapshot]);

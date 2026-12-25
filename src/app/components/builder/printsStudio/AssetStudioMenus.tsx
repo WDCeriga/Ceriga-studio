@@ -1,3 +1,4 @@
+import {CanvasTextureControls} from './CanvasTextureControls';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import * as Popover from '@radix-ui/react-popover';
@@ -43,10 +44,11 @@ export function BackgroundMenu({ workspace }: { workspace: Workspace }) {
   const { project, busy, changeProject } = workspace;
   if (!project) return null;
   const colour = project.background;
-  return <Menu label="Background" width={260} trigger={<button type="button" className="as-chip" disabled={busy}><PaintBucket size={14} /><span>Background</span>{colour ? <i className="as-dot" style={{ background: colour }} /> : <em>None</em>}<ChevronDown size={12} /></button>}>
+  return <Menu label="Background" width={300} trigger={<button type="button" className="as-chip" disabled={busy}><PaintBucket size={14} /><span>Background</span>{colour ? <i className="as-dot" style={{ background: colour }} /> : <em>None</em>}<ChevronDown size={12} /></button>}>
     <h3>Background</h3>
     <Seg label="Canvas background" value={colour ? 'colour' : 'none'} items={[{ id: 'none', label: 'None' }, { id: 'colour', label: 'Colour' }]} onChange={mode => changeProject({ background: mode === 'none' ? undefined : colour ?? '#ffffff' })} />
     {colour ? <><ColourButton label="Choose canvas background colour" value={colour} onChange={background => { if (!busy) changeProject({ background }); }} /><div className="as-swatches" role="group" aria-label="Canvas background swatches">{SWATCHES.map(swatch => <button key={swatch} type="button" aria-label={`Canvas colour ${swatch}`} aria-pressed={colour.toLowerCase() === swatch} style={{ background: swatch }} onClick={() => changeProject({ background: swatch })} />)}</div><p>You can keep or leave it when adding to the garment.</p></> : <p>Only your art goes on the garment.</p>}
+    <CanvasTextureControls workspace={workspace}/>
   </Menu>;
 }
 

@@ -22,6 +22,8 @@ for (const id of F.ONE_INK_LOOKS) {
   for (const plate of [light, dark]) { assert(ink(plate) > area * .03 && ink(plate) < area * .99, `${id} leaves cloth showing (${Math.round(ink(plate))}/${Math.round(area)})`); for (let i = 0; i < plate.length; i += 4) if (plate[i + 3]) assert.deepEqual([...plate.slice(i, i + 3)], [200, 16, 16], `${id} prints one ink`); }
   assert.notDeepEqual(light, dark);
 }
+// Neutral photo grain uses the same engine as text/shape grain, without changing the source or adding a colour cast.
+const photoGrain=run({id:'grain',amount:70,size:1.5,detail:75,seed:9});assert.notDeepEqual(photoGrain,source);assert.deepEqual(photoGrain,run({id:'grain',amount:70,size:1.5,detail:75,seed:9}));assert.deepEqual(run({id:'grain',intensity:0}),source);assert.deepEqual(ball,source);
 // Saved designs made before "Print on" existed still print on paper.
 const old = run({ id: 'threshold' }); for (let i = 0; i < old.length; i += 4) if (old[i + 3]) assert(old[i] === 0 || old[i] === 255); assert.equal(ink(old), area);
 assert.equal(ink(run({ id: 'halftone' })), area);

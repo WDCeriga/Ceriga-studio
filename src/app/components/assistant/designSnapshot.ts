@@ -100,19 +100,20 @@ async function missingArtwork(canvas: HTMLCanvasElement, root: HTMLElement, ids:
 async function captureDesign(options:{backgroundColor?:string; maxSide?: number; without?: (node: Element) => boolean}): Promise<{ canvas: HTMLCanvasElement; root: HTMLElement }> {
   await new Promise<void>(resolve => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); setTimeout(resolve, document.hidden ? 30 : 250); });
   await new Promise(resolve => setTimeout(resolve, 250));
-  const candidates = [...document.querySelectorAll<HTMLElement>('[data-print-garment-preview] [data-garment-camera], [data-design-canvas], .new-drawing-frame')]
+  const candidates = [...document.querySelectorAll<HTMLElement>('[data-asset-artboard], [data-print-garment-preview] [data-garment-camera], [data-design-canvas], .new-drawing-frame')]
     .map(element => ({ element, box: element.getBoundingClientRect() }))
     .filter(({ box }) => box.width > 80 && box.height > 80 && box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth)
-    .sort((a, b) => Number(b.element.hasAttribute('data-garment-camera'))-Number(a.element.hasAttribute('data-garment-camera'))||b.box.width * b.box.height - a.box.width * a.box.height);
+    .sort((a,b)=>{const rank=(element:HTMLElement)=>element.hasAttribute('data-asset-artboard')?3:element.hasAttribute('data-garment-camera')?2:element.hasAttribute('data-design-canvas')?1:0;return rank(b.element)-rank(a.element)||b.box.width*b.box.height-a.box.width*a.box.height;});
   const root = candidates[0]?.element;
   if (!root) throw new Error('The garment preview is not on screen, so the design could not be viewed.');
   // Just after opening, pictures show plain until their effects are drawn. A photo or AI check of that would be wrong.
   if (!await effectsDrawn(root)) throw new Error('Your artwork was still loading. Try again in a moment.');
   const ratio = Math.min(3, (options.maxSide ?? MAX_SIDE) / Math.max(root.clientWidth, root.clientHeight));
   const canvas = await captureCanvas(root, {
+    width:root.clientWidth,height:root.clientHeight,
     // The clone has no editor parent to resolve the live 50%/translate/zoom camera.
     // Retaining that placement double-transforms it and hides cuffs, or the edges of an artwork, from the AI.
-    style:root.matches('[data-garment-camera], [data-design-canvas]')?{position:'relative',left:'0',top:'0',transform:'none',margin:'0',width:`${root.clientWidth}px`,height:`${root.clientHeight}px`}:undefined,
+    style:{position:'relative',left:'0',top:'0',right:'auto',bottom:'auto',transform:'none',margin:'0',width:`${root.clientWidth}px`,height:`${root.clientHeight}px`,boxShadow:'none',...(root.hasAttribute('data-asset-artboard')?{overflow:'hidden'}:{})},
     pixelRatio: ratio, backgroundColor: options.backgroundColor??'#FFFFFF', cacheBust: false,
     // A garment without live HTML lettering does not need the entire font library
     // embedded. SVG/path lettering is already part of the preview.

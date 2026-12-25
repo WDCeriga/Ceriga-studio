@@ -17,7 +17,7 @@
     "test:account-sync:browser": "node scripts/verify-account-sync-browser.mjs",
     "test:import-performance:browser": "node scripts/verify-import-mask-browser.mjs",
     "test:tech-pack": "node scripts/verify-design-spec-ai.mjs && node scripts/verify-design-spec.mjs && node scripts/verify-tech-pack-intake.mjs && node scripts/verify-tech-pack-openai.mjs",
-    "test:artwork-director": "node scripts/sync-artwork-studio-skill.mjs --check && node scripts/verify-artwork-direction.mjs && node scripts/verify-creative-looks.mjs && node scripts/test-ai-credits-edge.mjs && node scripts/verify-assistant-completion-transport.mjs",
+    "test:artwork-director": "node scripts/sync-artwork-studio-skill.mjs --check && node scripts/verify-artwork-direction.mjs && node scripts/verify-creative-looks.mjs && node scripts/test-ai-credits-edge.mjs && node scripts/verify-assistant-completion-transport.mjs && node scripts/verify-canvas-texture.mjs",
     "test:artwork-director:browser": "node scripts/verify-artwork-director-browser.mjs",
     "test:zip-panel": "node scripts/verify-zip-panel.mjs",
     "typecheck": "node scripts/typecheck.mjs",
@@ -25,7 +25,8 @@
     "test": "node scripts/test.mjs",
     "check:translations": "node scripts/check-translations.mjs",
     "test:ai-price:browser": "node scripts/verify-ai-price-review-browser.mjs",
-    "test:exports:browser": "node scripts/verify-techpack-export-browser.mjs"
+    "test:exports:browser": "node scripts/verify-techpack-export-browser.mjs",
+    "test:artwork-snapshot:browser": "node scripts/verify-design-snapshot-browser.mjs"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",
