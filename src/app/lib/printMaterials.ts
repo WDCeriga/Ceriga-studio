@@ -85,6 +85,24 @@ const CONTROLS: Record<MaterialId, TextEffectControl[]> = {
   'washed-ink': [range('fade', 'Fade', 35), range('weave', 'Knit showing', 60), range('size', 'Knit size', 2.2, 1, 8, .1), range('edge', 'Soft edge', 25), range('patch', 'Uneven wash', 40)],
   ...SPECIAL_CONTROLS,
 };
+/** Some settings only count once another one is chosen, such as a picked colour. Gives that other setting and a value that switches it on. */
+export function controlNeeds(id: string, key: string): { key: string; value: string | number; off?: string } | undefined {
+  const controls = materialControls(id), control = controls?.find(item => item.key === key); if (!controls || !control) return;
+  if (id === 'worn-foil' && key === 'under') return { key: 'wear', value: 80 };
+  if (id === 'sequins' && key === 'color') return { key: 'flip', value: 40 };
+  if (id === 'outline-stitch' && key === 'gap') return { key: 'rows', value: 3 };
+  if (id === 'holo-film' && key === 'size') return { key: 'pattern', value: 'shards', off: 'smooth' };
+  if (control.type !== 'color') return;
+  if (controls.some(item => item.key === 'stitch')) return { key: 'stitch', value: 'yes' };
+  const pick = controls.find(item => item.type === 'select' && item.options.some(option => option.value === 'pick'));
+  return pick && { key: pick.key, value: 'pick' };
+}
+export function controlInUse(id: string, key: string, settings: Record<string, unknown>): boolean {
+  const needs = controlNeeds(id, key); if (!needs) return true;
+  const now = settings[needs.key] ?? materialControls(id)?.find(item => item.key === needs.key)?.default;
+  if (needs.off) return now !== needs.off;
+  return typeof needs.value === 'number' ? Number(now) > (needs.key === 'rows' ? 1 : 0) : now === needs.value;
+}
 export const materialControls = (id: string): TextEffectControl[] | undefined => isMaterial(id) ? CONTROLS[id] : undefined;
 
 /** Lay a colour behind what is already drawn. */

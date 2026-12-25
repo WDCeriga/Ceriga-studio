@@ -7,7 +7,7 @@ import { usePrintsStudio } from '../../printsStudio/PrintsStudioContext';
 import { areaIsEmpty } from '../../../../lib/imageArea';
 import { StudioFold, StudioNumber, StudioPaint, StudioRange } from '../../shell/StudioControls';
 import { CUT_LOOKS, DARK_CLOTH_INK, IMAGE_FILTERS, MAX_LOOKS, SYSTEM_LOOKS, imageFilterControls, lookSettings, lookStack, setTopLook, type ImageFilterId, type ImageLook } from '../../../../lib/imageFilters';
-import { MATERIALS, RANDOM_MATERIALS, materialControls } from '../../../../lib/printMaterials';
+import { MATERIALS, RANDOM_MATERIALS, controlInUse, materialControls } from '../../../../lib/printMaterials';
 import { ColourFieldPad } from './ColourFieldPad';
 import { revealImageTool, useImageTool } from '../state/imageTool';
 import './image-looks.css';
@@ -112,7 +112,7 @@ export function ImageLookControls({ element, update }: { element: DesignElement;
       {look.id === 'area-fill' && <><StudioPaint label="Fill colour" allowGradients={false} value={look.inkColor ?? '#171717'} onChange={inkColor => change(index, { inkColor })} /><StudioRange label="Keep shading" value={look.detail ?? 0} onChange={detail => change(index, { detail })} /></>}
       {controls.some(control => control.key === 'shadowColor') && <div className="artwork-ink-tints" role="group" aria-label="Ink colours">{INK_TINTS.map(tint => <button key={tint.label} type="button" aria-pressed={look.shadowColor === tint.ink && look.highlightColor === tint.paper} onClick={() => change(index, { shadowColor: tint.ink, highlightColor: tint.paper })}><i style={{ background: `linear-gradient(135deg,${tint.ink} 50%,${tint.paper} 50%)` }} /><span>{tint.label}</span></button>)}</div>}
       {look.id === 'colour-field' && <ColourFieldPad value={look.field} onChange={field => change(index, { field })} />}
-      {controls.map(control => {
+      {controls.filter(control => controlInUse(look.id, control.key, look as unknown as Record<string, unknown>)).map(control => {
         const set = (value: number | string) => change(index, { [control.key]: value });
         if (control.type === 'choice') return <div key={control.key} className="cx-look-choice"><span>{control.label}</span><div className="artwork-level-choices" role="group" aria-label={control.label}>{control.options.map(option => <button key={option.id} type="button" aria-pressed={(valueOf(control.key) ?? defaultOf(control)) === option.id} onClick={() => set(option.id)}>{option.label}</button>)}</div></div>;
         if (control.type === 'color') return <StudioPaint key={control.key} label={control.label} allowGradients={false} value={String(valueOf(control.key) ?? defaultOf(control))} onChange={set} />;

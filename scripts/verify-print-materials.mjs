@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { createCanvas, DOMMatrix, ImageData } from '@napi-rs/canvas';
 import { surfaceRuntime } from './surface-test-runtime.mjs';
 globalThis.document ??= { createElement: () => createCanvas(1, 1) }; globalThis.ImageData ??= ImageData; globalThis.DOMMatrix ??= DOMMatrix;
-const { api } = await surfaceRuntime(`export * from './src/app/lib/textEffects';export {MATERIALS} from './src/app/lib/printMaterials';export {finishMaterial} from './src/app/lib/finishMaterial';
+const { api } = await surfaceRuntime(`export * from './src/app/lib/textEffects';export {MATERIALS,controlNeeds,controlInUse} from './src/app/lib/printMaterials';export {finishMaterial} from './src/app/lib/finishMaterial';
 export {FINISH_STYLES,EMBROIDERY_STYLES,finishDefaults,decorationOf} from './src/app/lib/artworkFinishes';export {IMAGE_FILTERS,imageFilterControls,applyImageLooks} from './src/app/lib/imageFilters';
 export {renderBrushStroke,BRUSH_PRESETS,DEFAULT_BRUSH_SETTINGS} from './src/app/lib/drawingBrush';export {TEXT_RECIPES,applyTextRecipe} from './src/app/components/builder/artwork-engine/typography/recipes';`);
 const W = 220, H = 120, canvas = createCanvas(W, H), g = canvas.getContext('2d');
 g.lineWidth = 12; g.lineJoin = 'round'; g.strokeStyle = '#f3efe6'; g.fillStyle = '#a02838'; g.font = 'bold 72px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText('RB', 110, 60); g.fillText('RB', 110, 60);
 const source = new Uint8ClampedArray(g.getImageData(0, 0, W, H).data), before = source.slice();
 const run = (effect, data = source) => api.applyTextEffects(data, W, H, [effect], {}, 1.4), same = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+const block = createCanvas(160, 160), b = block.getContext('2d'); b.fillStyle = '#a02838'; b.fillRect(12, 12, 136, 136); const patch = new Uint8ClampedArray(b.getImageData(0, 0, 160, 160).data);
 let controls = 0;
 for (const { id, label } of api.MATERIALS) {
   // Everything that depends on wear is checked with some wear switched on.
@@ -18,9 +19,11 @@ for (const { id, label } of api.MATERIALS) {
   assert.ok(same(run({ ...base, intensity: 0 }), source), label + ' at zero is untouched');
   for (const control of api.textEffectControls(id)) {
     const values = control.type === 'range' ? [control.min, (control.min + control.max) / 3, control.max] : control.type === 'select' ? control.options.map(option => option.value) : ['#112233', '#ddee44'];
-    const needs = id === 'outline-stitch' ? { tone: 'pick', rows: 3 } : ['applique', 'raw-applique'].includes(id) ? { tone: 'pick' } : id === 'worn-foil' && control.key === 'under' ? { wear: 80 } : {};
+    const other = api.controlNeeds(id, control.key), needs = other ? { [other.key]: other.value } : {}; if (other) assert.ok(api.controlInUse(id, control.key, needs), `${label}: ${control.label} is shown once it counts`);
     const looks = values.map(value => run({ ...base, settings: { ...base.settings, ...needs, [control.key]: value } }));
-    assert.ok(looks.some(look => !same(look, looks[0])), `${label}: ${control.label} changes it`); controls++;
+    // Edge stitching is left off letters too thin to sew, so those settings are checked on a solid patch.
+    const onPatch = () => { const made = values.map(value => api.applyTextEffects(patch, 160, 160, [{ ...base, settings: { ...base.settings, ...needs, [control.key]: value } }], {}, 1.4)); return made.some(look => !same(look, made[0])); };
+    assert.ok(looks.some(look => !same(look, looks[0])) || onPatch(), `${label}: ${control.label} changes it`); controls++;
   }
 }
 assert.ok(same(source, before), 'the original artwork is never changed');
@@ -32,10 +35,11 @@ for (const [type, styles] of Object.entries({ ...api.FINISH_STYLES, Embroidery: 
   assert.ok(made, `${type} ${style ?? ''} has a material`); assert.ok(!same(run(made), source)); finishes++;
   assert.equal(api.finishMaterial({ ...element, textEffects: [api.createTextEffect('soft-puff')] }), undefined, 'a material is never doubled');
 }
-for (const { id } of api.MATERIALS) {
+for (const { id, group } of api.MATERIALS) {
   assert.ok(api.IMAGE_FILTERS.some(item => item.id === id)); assert.equal(api.imageFilterControls(id).length, api.textEffectControls(id).length);
   assert.ok(!same(api.applyImageLooks(source, W, H, { id }), source), id + ' works on a logo');
-  assert.notEqual(api.decorationOf({ id: 'x', type: 'text', textEffects: [api.createTextEffect(id)] }).method, 'DTG', id + ' tells the factory how it is made');
+  // Colour looks and mesh are ordinary full-colour prints, so they need no special method.
+  if (group !== 'Colour' && id !== 'mesh-print') assert.notEqual(api.decorationOf({ id: 'x', type: 'text', textEffects: [api.createTextEffect(id)] }).method, 'DTG', id + ' tells the factory how it is made');
 }
 let brushes = 0;
 for (const preset of api.BRUSH_PRESETS.filter(item => item.id !== 'distress-brush')) {

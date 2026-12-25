@@ -18,7 +18,7 @@ function pictureSize(element: DesignElement) {
 const mm = (value: number) => value < 1 ? value.toFixed(2).replace(/0$/, '') : value.toFixed(1).replace(/\.0$/, '');
 
 export async function artworkIssues(elements: DesignElement[], unitsPerCm: number, area?: { width: number; height: number }): Promise<ReadyIssue[]> {
-  const issues: ReadyIssue[] = [], shown = elements.filter(element => !element.hidden && !element.tracingReference && !element.sketchOnly), unit = Math.max(.001, unitsPerCm);
+  const issues: ReadyIssue[] = [], shown = elements.filter(element => !element.hidden && !element.canvasTexture && !element.tracingReference && !element.sketchOnly), unit = Math.max(.001, unitsPerCm);
   await Promise.all(shown.map(async element => {
     const name = element.layerName || (element.type === 'text' ? element.content.slice(0, 24) : element.type === 'image' ? 'Picture' : element.type === 'shape' ? 'Shape' : 'Layer'), method = element.printMethod ?? 'DTG';
     const add = (key: string, message: string, fix: string, patch?: Partial<DesignElement>) => issues.push({ key: `${element.id}:${key}`, id: element.id, name, message, fix, patch: element.locked ? undefined : patch });

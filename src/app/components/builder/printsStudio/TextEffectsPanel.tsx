@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ArrowDown, ArrowUp, Copy, Eye, EyeOff, GripVertical, Trash2 } from 'lucide-react';
 import type { DesignElement } from '../PrintStudioEditor';
 import { RETIRED_EFFECTS, TEXT_EFFECTS, SHAPE_EFFECTS, createTextEffect, createShapeEffect, textEffectControls, shapeEffectControls, type TextEffect, type TextEffectId } from '../../../lib/textEffects';
-import { MATERIALS, RANDOM_MATERIALS } from '../../../lib/printMaterials';
+import { MATERIALS, RANDOM_MATERIALS, controlInUse } from '../../../lib/printMaterials';
 import { TextEffectPreview } from './TextEffectsArtwork';
 import { shapeIsClosed } from '../../../lib/shapeGeometry';
 
@@ -55,7 +55,7 @@ export function TextEffectsPanel({ element, onChange, images = [], target = 'tex
   const effects = element[field] ?? [];
   const active = effects.find(effect => selection?.elementId === element.id && effect.id === selection.effectId) ?? effects[0];
   const controls = active ? (target === 'text' ? textEffectControls : shapeEffectControls)(active.type) : [];
-  const visibleControls=controls.filter(control=>!(active?.type==='gradient'&&active.settings.type==='radial'&&control.key==='angle'));
+  const visibleControls=controls.filter(control=>!(active?.type==='gradient'&&active.settings.type==='radial'&&control.key==='angle')&&(!active||controlInUse(active.type,control.key,active.settings)));
   const orderedControls=[...visibleControls.filter(numericControl),...visibleControls.filter(control=>!numericControl(control))];
   const locked = !!element.locked;
   const [panelOpen,setPanelOpen]=useState(defaultOpen),[browse,setBrowse]=useState(effects.length===0);
