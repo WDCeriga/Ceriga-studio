@@ -241,8 +241,8 @@ const drawn = (family: string) => DRAWN_SHAPES.filter(shape => shape[2] === fami
 /** What the shape library offers, in order. */
 export const SHAPE_LIBRARY: Record<string, string[]> = {
   Basics: ['rect', 'rounded-rect', 'circle', 'ellipse', 'triangle', 'star', 'polygon', 'diamond', 'ring', ...drawn('Basics'), 'semicircle', 'cross', 'chevron', 'trapezoid', 'parallelogram', 'blob'],
-  Symbols: ['deco-spark', ...drawn('Symbols'), 'burst'],
-  Streetwear: [...drawn('Streetwear'), 'street-caution-tape', 'street-barcode'],
+  Symbols: ['deco-spark', ...drawn('Symbols'), 'burst', 'deco-sun-rays'],
+  Streetwear: ['deco-hot-rod', ...drawn('Streetwear'), 'street-caution-tape', 'street-barcode'],
   Studio: drawn('Studio'),
   Badges: ['badge-shield', 'badge-crest', 'badge-seal', 'badge-arch', 'badge-ticket', 'badge-notched', ...drawn('Badges')],
   Banners: ['ribbon-swallowtail', ...drawn('Banners')],

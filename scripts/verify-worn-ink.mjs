@@ -18,5 +18,6 @@ for (const [type, key, before, now] of [['distressed', 'style', 'speckled', 'chi
 const worn = amount => { const out = draw('distressed', { amount }); let left = 0, soft = 0; for (let i = 3; i < out.length; i += 4) { left += out[i] / 255; if (out[i] > 40 && out[i] < 215) soft++; } return { left, soft }; };
 const [light, middle, heavy] = [20, 55, 95].map(worn); assert.ok(light.left > middle.left && middle.left > heavy.left && heavy.left > 0); assert.ok(middle.soft < 7200 * .3);
 const grid = warp.warpGrid({ ...warp.createWarpSettings(), preset: 'climb', bend: 40 }, 6); assert.ok(grid[2].y < grid[0].y && grid[8].y < grid[6].y);
+for (const id of ['deco-hot-rod', 'deco-sun-rays']) assert.ok(shapes.LIBRARY_SHAPE_IDS.includes(id), `${id} is in the library`);
 for (const id of ['deco-hot-rod', 'deco-sun-rays']) for (const seed of [1, 9, 40, 99]) { const path = shapes.parametricShapePath({ content: id, shapeParameters: { seed } }); for (const part of [path, ...(path.subpaths ?? [])]) for (const n of part.nodes) assert.ok(n.x >= -1 && n.x <= 101 && n.y >= -1 && n.y <= 101, id); }
 console.log('Worn ink, yarn chenille, Rise and the new shapes passed.');
