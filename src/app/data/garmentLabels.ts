@@ -63,7 +63,7 @@ export type TagFaceDesign = Pick<GarmentLabel, 'brand' | 'logo' | 'logoWidth' | 
 const TAG_FACE_FIELDS = ['brand', 'logo', 'logoWidth', 'logoX', 'logoY', 'size', 'composition', 'careText', 'careConfirmed', 'care', 'origin', 'business', 'additional', 'background', 'foreground', 'border', 'borderEnabled', 'font', 'fontData', 'fontWeight', 'fontSizeMm', 'letterSpacingMm', 'textAlign', 'sizePosition', 'sizeVertical', 'sizeFontSizeMm', 'sizeScale', 'regions', 'blocks', 'hierarchy', 'preset', 'editingMode', 'sectionLayout', 'designSections', 'edgeToEdge', 'layoutMode', 'extendIntoFolds', 'borderVersion', 'borderInsetMm', 'borderWidthMm', 'borderStyle', 'colourReferences', 'stitchingPlacement', 'stitchingColour', 'stitchingInsetMm'] as const;
 export interface LabelDesignSection {colourLink?:LabelColourLink;backgroundLink?:LabelColourLink;autoTextColour?:boolean;sectionId?:string;paddingMm?:number;appearance?:import('../lib/surfaceDesign').SurfaceAppearance;textOptions?:import('../lib/surfaceDesign').SurfaceTextOptions;align?:'left'|'center'|'right';id:string;x:number;y:number;width:number;height:number;background:string;color:string;text:string;font:string;fontData?:string;fontSizeMm:number;fontWeight:number}
 export interface GarmentLabel {
-  edgeToEdge?:boolean;layoutMode?:'stacked'|'free';extendIntoFolds?:boolean;borderVersion?:2;borderInsetMm?:number;borderWidthMm?:number;borderStyle?:'solid'|'stitched';stitchingPlacement?:'none'|'top'|'bottom'|'top-bottom'|'sides';stitchingColour?:string;stitchingInsetMm?:number;
+  edgeToEdge?:boolean;layoutMode?:'stacked'|'free';extendIntoFolds?:boolean;/** Content is spaced between the folds. Labels saved before this keep their old spacing. */clearOfFolds?:boolean;borderVersion?:2;borderInsetMm?:number;borderWidthMm?:number;borderStyle?:'solid'|'stitched';stitchingPlacement?:'none'|'top'|'bottom'|'top-bottom'|'sides';stitchingColour?:string;stitchingInsetMm?:number;
   colourReferences?:Partial<Record<'label'|'text'|'border',string>>;
   customOutline?:import('../lib/shapeGeometry').ShapePath;
 
@@ -200,6 +200,7 @@ export function createGarmentLabel(category: LabelCategory, manualPlacement = fa
     shape: category === 'care' ? 'vertical' : 'rectangle', widthMm: category === 'care' ? 40 : category === 'tag' ? 20 : 50,
     heightMm: category === 'care' ? 100 : category === 'hand' ? 85 : category === 'tag' ? 15 : 25, foldMm: 5, marginMm: 2,
     background: '#ffffff', foreground: '#171717', border: '#555555', borderEnabled: false,
+    ...(category === 'care' ? { clearOfFolds: true } : {}),
     edgeToEdge:true,layoutMode:'stacked',extendIntoFolds:true,borderVersion:2,borderInsetMm:1.5,borderWidthMm:.2,borderStyle:'stitched',
     brand: 'YOUR BRAND', logoWidth: 70, logoX: 50, logoY: 50, font: 'Montserrat', fontSizeMm: category === 'neck' ? 4.5 : 3, fontWeight: 600, letterSpacingMm: 0, textAlign: 'center',
     position: labelPositions(category)[0], exteriorView: 'front', offsetXmm: 0, offsetYmm: 0, rotation: 0,

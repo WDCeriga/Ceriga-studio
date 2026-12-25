@@ -7,7 +7,7 @@ import { editableSvgPath } from './artworkMotifs';
 import { addAreas, areaCovers, contrast, createArea, hex6, isFabric, readableOn, surfaceAreas, SURFACE_PALETTES, type AreaKind, type AreaParams, type SurfacePalette } from './surfaceAreas';
 import { editPackPanels, packGround } from './surfaceColours';
 import { labelWord, measureWords, savedWeight, shownWeight, refitWords } from './surfaceWords';
-import { labelFoldZones, labelOutlinePath } from './labelSurfaceRules';
+import { labelFoldInsets, labelFoldZones, labelOutlinePath } from './labelSurfaceRules';
 import { readLabelSurface, saveLabelSurface, reconcileLabelSurface, reconcilePackagingSurfaces } from './surfaceMigration';
 
 /**
@@ -15,7 +15,7 @@ import { readLabelSurface, saveLabelSurface, reconcileLabelSurface, reconcilePac
  * colour areas, so every part can be moved, retyped, recoloured or deleted afterwards.
  */
 type TextStyle = { font?: string; weight?: number; size?: number; track?: number; align?: 'left' | 'center' | 'right'; colour?: string; rotate?: number; italic?: boolean; field?: LabelBlockKey; opacity?: number; name?: string };
-interface Board { width: number; height: number; left: number; top: number; right: number; bottom: number; cx: number; cy: number; innerWidth: number; innerHeight: number; brand: string; size: string; line: string;
+interface Board { width: number; height: number; left: number; top: number; right: number; bottom: number; cx: number; cy: number; innerWidth: number; innerHeight: number; brand: string; size: string; line: string; /** Lowest point of a fold across the top. */ foldTop?: number;
   colours: SurfacePalette; area: (kind: AreaKind, x: number, y: number, w: number, h: number, tone?: number, params?: AreaParams) => string;
   text: (words: string, x: number, y: number, w: number, h: number, style?: TextStyle) => void;
   rule: (x: number, y: number, w: number, h: number, colour?: string) => void; box: (x: number, y: number, w: number, h: number, line: number, colour?: string) => void; mark: (kind: 'star' | 'ring' | 'spark' | 'globe', x: number, y: number, size: number, colour?: string) => void }
@@ -26,7 +26,7 @@ const MARKS = {
   ring: 'M50 0A50 50 0 1 1 50 100A50 50 0 1 1 50 0ZM50 10A40 40 0 1 0 50 90A40 40 0 1 0 50 10Z',
   globe: 'M50 0A50 50 0 1 1 50 100A50 50 0 1 1 50 0ZM50 6A44 44 0 1 0 50 94A44 44 0 1 0 50 6ZM47 6H53V94H47ZM6 47H94V53H6ZM50 4C76 24 76 76 50 96L50 90C68 70 68 30 50 10ZM50 4C24 24 24 76 50 96L50 90C32 70 32 30 50 10Z',
 } as const;
-function board(width: number, height: number, safe: PrintRect, words: { brand: string; size: string; line: string }, colours: SurfacePalette, source?: GarmentLabel) {
+function board(width: number, height: number, safe: PrintRect, words: { brand: string; size: string; line: string; foldTop?: number }, colours: SurfacePalette, source?: GarmentLabel) {
   const elements: DesignElement[] = [], areas: DesignElement[] = [];
   const shape = (content: string, x: number, y: number, w: number, h: number, more: Partial<DesignElement>): DesignElement => ({ id: crypto.randomUUID(), type: 'shape', content, x: x + w / 2, y: y + h / 2, width: w, height: h, rotation: 0, side: 'front', shapeGeometry: 'bounds', borderWidth: 0, ...more });
   const under = (x: number, y: number) => [...areas].reverse().find(area => areaCovers(area, x, y))?.shapeFillColor ?? colours.ground;
@@ -91,10 +91,11 @@ const HANG: SurfaceDesign[] = [
   { id: 'hang-dots', label: 'Dot card', palette: 'mint', draw: b => { b.area('dots', 0, b.height * .55, b.width, b.height * .45, 1, { count: 8, size: 50 }); b.text(b.brand, b.left, b.height * .24, b.innerWidth, b.height * .16, { font: 'Bungee', weight: 400, field: 'brand' }); b.text(b.line, b.left, b.height * .42, b.innerWidth, b.height * .045, { weight: 600, track: .06, field: 'composition' }); } },
 ];
 /** Care labels keep their symbols and wording; a design places the brand and dresses the top and bottom. */
-const careName = (b: Board, top = .09, height = .08) => b.text(b.brand, b.left, b.height * top, b.innerWidth, b.height * height, { weight: 700, field: 'brand' });
+const careTop = (b: Board, top: number) => Math.max(b.height * top, b.foldTop ?? 0);
+const careName = (b: Board, top = .09, height = .08) => b.text(b.brand, b.left, careTop(b, top), b.innerWidth, b.height * height, { weight: 700, field: 'brand' });
 const CARE: (SurfaceDesign & { top: number })[] = [
   { id: 'care-plain', label: 'Plain', palette: 'chalk', top: 0, draw: b => { careName(b); } },
-  { id: 'care-header', label: 'Header', palette: 'ink', top: .2, draw: b => { b.area('solid', 0, 0, b.width, b.height * .2); careName(b, .07); } },
+  { id: 'care-header', label: 'Header', palette: 'ink', top: .2, draw: b => { b.area('solid', 0, 0, b.width, careTop(b, .07) + b.height * .13); careName(b, .07); } },
   { id: 'care-tipped', label: 'Tipped', palette: 'navy', top: .2, draw: b => { careName(b); b.area('solid', 0, 0, b.width, b.height * .03); b.area('solid', 0, b.height * .97, b.width, b.height * .03); } },
   { id: 'care-stripe', label: 'Slanted', palette: 'signal', top: .2, draw: b => { careName(b, .1); b.area('stripes', 0, 0, b.width, b.height * .06, 0, { count: 16, weight: 50, angle: -45 }); b.area('stripes', 0, b.height * .94, b.width, b.height * .06, 0, { count: 16, weight: 50, angle: -45 }); } },
 ];
@@ -119,7 +120,7 @@ const labelColoursFor = (label: GarmentLabel, design: SurfaceDesign, keepColours
 function drawLabel(label: GarmentLabel, design: SurfaceDesign, colours: SurfacePalette, width: number, height: number) {
   const side = labelFoldZones(label).find(zone => zone.height >= height - .01)?.width ?? 0, curved = label.shape === 'circle' || label.shape === 'oval';
   const mx = curved ? width * .16 : Math.max(side + Math.max(.6, width * .02), label.marginMm), my = curved ? height * .2 : label.category === 'hand' ? Math.max(3, label.marginMm) : Math.max(label.marginMm, height * .08);
-  const drawn = board(width, height, { x: mx, y: my, width: width - mx * 2, height: height - my * 2 }, { brand: label.brand.trim() || 'YOUR BRAND', size: label.size.trim() || (label.category === 'tag' ? '' : 'M'), line: label.composition.trim() }, colours, label);
+  const drawn = board(width, height, { x: mx, y: my, width: width - mx * 2, height: height - my * 2 }, { brand: label.brand.trim() || 'YOUR BRAND', size: label.size.trim() || (label.category === 'tag' ? '' : 'M'), line: label.composition.trim(), foldTop: labelFoldInsets(label).top }, colours, label);
   design.draw(drawn.b);
   return drawn;
 }
@@ -132,7 +133,7 @@ export function labelDesignPicture(label: GarmentLabel, id: string): { value: Su
 export function applyLabelDesign(label: GarmentLabel, id: string, keepColours = true): GarmentLabel {
   const design = labelDesigns(label).find(item => item.id === id); if (!design) return label;
   const colours = labelColoursFor(label, design, keepColours), painted: GarmentLabel = { ...label, ...(label.construction === 'physical' ? { background: colours.ground } : {}), foreground: colours.ink, blocks: label.blocks?.map(block => ({ ...block, color: colours.ink })) };
-  const base = reconcileLabelSurface(painted), value = readLabelSurface(base), drawn = drawLabel(base, design, colours, value.surface.width, value.surface.height), areas = new Set(surfaceAreas(value).map(area => area.id));
+  const base = reconcileLabelSurface(label.category === 'care' ? { ...painted, clearOfFolds: true } : painted), value = readLabelSurface(base), drawn = drawLabel(base, design, colours, value.surface.width, value.surface.height), areas = new Set(surfaceAreas(value).map(area => area.id));
   if (label.category === 'care') {
     const isName = (element: DesignElement) => element.type === 'text' && (element.surfaceField?.key === 'brand' || element.svgPrecision?.owner === 'brand' || Boolean(element.svgPrecision?.parents.some(parent => parent.attrs['data-label-region'] === 'brand')));
     if (!value.document.elements.some(element => isName(element) && !element.hidden)) drawn.elements = drawn.elements.filter(element => !isName(element));

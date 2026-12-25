@@ -1,6 +1,6 @@
 import {LabelMaterial} from './ItemMaterial';
 import {readLabelSurface} from '../../lib/surfaceMigration';
-import {resolveLabelColours,labelBorderPath} from '../../lib/labelSurfaceRules';
+import {resolveLabelColours,labelBorderPath,labelFoldInsets} from '../../lib/labelSurfaceRules';
 import {surfaceShapePath} from '../../lib/surfaceDesign';
 import {labelBlockFrame,resolvedLabelSections} from '../../lib/labelSectionFrames';
 import {ArtworkSurfaceSvg} from './ArtworkSurfaceSvg';
@@ -31,15 +31,18 @@ export function labelLayout(label: GarmentLabel) {
   const base=label.blocks ? blockLabelLayout(label) : legacyLabelLayout(label);
   if(!label.edgeToEdge||label.layoutMode==='free'||!label.blocks||!base.zones.length)return base;
   const total=base.zones.reduce((sum,zone)=>sum+(label.blocks!.find(block=>block.key===zone.key)?.share??1),0);let y=0;
-  return {...base,zones:base.zones.map(zone=>{const block=label.blocks!.find(block=>block.key===zone.key)!,height=label.heightMm*(block.share??1)/total,padding=Math.max(0,block.paddingMm??label.marginMm),width=label.widthMm,availableWidth=Math.max(.01,width-2*padding),availableHeight=Math.max(.01,height-2*padding),scale=Math.min(block.fillSection?20:1,availableWidth/zone.contentWidth,availableHeight/zone.contentHeight),x=padding+(zone.alignment==='left'?zone.contentWidth*scale/2:zone.alignment==='right'?availableWidth-zone.contentWidth*scale/2:availableWidth/2),result={...zone,x:0,y,width,height,scale,transform:`translate(${x} ${y+height/2}) scale(${scale} ${scale})`};y+=height;return result;})};
+  // Section colours still reach the edges; only the words keep off the folds.
+  const folds=label.clearOfFolds?labelFoldInsets(label):{top:0,bottom:0},clear=Math.max(1,label.heightMm-folds.top-folds.bottom);
+  return {...base,zones:base.zones.map((zone,index)=>{const block=label.blocks!.find(block=>block.key===zone.key)!,above=index?0:folds.top,below=index===base.zones.length-1?folds.bottom:0,height=clear*(block.share??1)/total,padding=Math.max(0,block.paddingMm??label.marginMm),width=label.widthMm,availableWidth=Math.max(.01,width-2*padding),availableHeight=Math.max(.01,height-2*padding),scale=Math.min(block.fillSection?20:1,availableWidth/zone.contentWidth,availableHeight/zone.contentHeight),x=padding+(zone.alignment==='left'?zone.contentWidth*scale/2:zone.alignment==='right'?availableWidth-zone.contentWidth*scale/2:availableWidth/2),result={...zone,x:0,y,width,height:above+height+below,scale,transform:`translate(${x} ${y+above+height/2}) scale(${scale} ${scale})`};y+=above+height+below;return result;})};
 }
 
 function blockLabelLayout(label: GarmentLabel) {
   const curved = label.shape === 'circle' || label.shape === 'oval';
   const insetX = Math.max(label.marginMm, label.construction === 'physical' && label.fold === 'end' ? Math.min(label.foldMm, label.widthMm / 5) + .5 : 0) + (curved ? label.widthMm * .15 : 0);
-  const insetY = label.marginMm + (curved ? label.heightMm * .15 : label.category === 'hand' ? 5 : 0);
+  const edgeY = label.marginMm + (curved ? label.heightMm * .15 : label.category === 'hand' ? 5 : 0), folds = label.clearOfFolds ? labelFoldInsets(label) : { top: 0, bottom: 0 };
+  const insetY = Math.max(edgeY, folds.top), insetBottom = Math.max(edgeY, folds.bottom);
   const usableWidth = Math.max(1, label.widthMm - insetX * 2);
-  const usableHeight = Math.max(1, label.heightMm - insetY * 2);
+  const usableHeight = Math.max(1, label.heightMm - insetY - insetBottom);
   const sections = labelTextSections(label);
   const active = label.blocks!.filter(block => block.enabled);
   const symbols = active.some(block => block.key === 'careText')
@@ -128,7 +131,7 @@ function blockLabelLayout(label: GarmentLabel) {
   });
   const textLines = zones.flatMap(zone => zone.textLines);
   return { insetX, insetY, usableWidth, usableHeight, logoWidth, logoHeight, zones, lines: textLines.map(line => line.text), textLines, symbols, symbolSize,
-    overflow, requiredHeight: Math.ceil(minimumTotal + insetY * 2), oversizedWord };
+    overflow, requiredHeight: Math.ceil(minimumTotal + insetY + insetBottom), oversizedWord };
 }
 
 function legacyLabelLayout(label: GarmentLabel) {
@@ -234,7 +237,8 @@ export const showsCareSample = (label: GarmentLabel) => label.category === 'care
 /** Example care instructions for visualising the label. They are never saved into the design or print files. */
 export function CareInstructionSample({ label, width = label.widthMm, height = label.heightMm }: { label: GarmentLabel; width?: number; height?: number }) {
   if (!showsCareSample(label)) return null;
-  const inset = Math.max(label.marginMm, 2), top = height * .25, bottom = height * .75, row = (bottom - top) / CARE_SAMPLE.length, symbol = Math.min(row * .68, (width - inset * 2) * .24), textX = inset + symbol + Math.max(1, width * .04), room = width - inset - textX, font = Math.min(row * .25, room / (17 * .72));
+  const folds = label.clearOfFolds ? labelFoldInsets(label) : { top: 0, bottom: 0 }, clear = Math.max(1, height - folds.top - folds.bottom);
+  const inset = Math.max(label.marginMm, 2), top = folds.top + clear * .25, bottom = folds.top + clear * .75, row = (bottom - top) / CARE_SAMPLE.length, symbol = Math.min(row * .68, (width - inset * 2) * .24), textX = inset + symbol + Math.max(1, width * .04), room = width - inset - textX, font = Math.min(row * .25, room / (17 * .72));
   return <g data-care-sample="" color={label.foreground} pointerEvents="none">{CARE_SAMPLE.map((item, index) => { const middle = top + row * (index + .5), lineHeight = font * 1.14; return <g key={item.category}><g transform={`translate(${inset} ${middle - symbol / 2}) scale(${symbol / 26})`}><CareSymbol category={item.category} value={item.value} /></g><text x={textX} y={middle - (item.lines.length - 1) * lineHeight / 2 + font * .36} fill="currentColor" fontFamily="Arial, Helvetica, sans-serif" fontWeight="700" fontSize={font}>{item.lines.map((line, lineIndex) => <tspan key={line} x={textX} dy={lineIndex ? lineHeight : 0}>{line}</tspan>)}</text></g>; })}</g>;
 }
 

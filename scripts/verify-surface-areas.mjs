@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { surfaceRuntime } from './surface-test-runtime.mjs';
-const { api } = await surfaceRuntime("export * from './src/app/lib/surfaceAreas';export * from './src/app/lib/surfaceColours';export * from './src/app/lib/surfaceDesigns';export * from './src/app/lib/surfaceMigration';export {createGarmentLabel,normalizeLabel,CARE_OPTIONS} from './src/app/data/garmentLabels';export * from './src/app/data/packaging';");
+const { api } = await surfaceRuntime("export * from './src/app/lib/surfaceAreas';export * from './src/app/lib/surfaceColours';export * from './src/app/lib/surfaceDesigns';export * from './src/app/lib/surfaceMigration';export {labelFoldZones} from './src/app/lib/labelSurfaceRules';export {createGarmentLabel,normalizeLabel,CARE_OPTIONS} from './src/app/data/garmentLabels';export * from './src/app/data/packaging';");
 const near = (a, b, m) => assert(Math.abs(a - b) < .05, `${m}: ${a} vs ${b}`), byId = (value, id) => value.document.elements.find(e => e.id === id);
 const clean = value => assert(!/NaN|Infinity/.test(JSON.stringify(value).replace(/data:[^"]*/g, '')), 'no broken numbers');
 
@@ -60,6 +60,17 @@ for (const start of ['pack-emblem', 'pack-centre']) {
   named = api.writePackBrand(api.writePackBrand(named, ''), 'TIDE'); assert.equal(api.packBrand(named), 'TIDE'); assert(texts(named).includes('TIDE'), `${start}: name typed after clearing`);
   named = api.applyPackDesign(named, 'pack-band', api.packBrand(named)); assert(texts(named).includes('TIDE'));
 }
+// Everything on a care label stays off its folds, in every design, fold, size and amount of wording, and after an older label takes a design.
+const filled = { care: { washing: '40', bleaching: 'no', drying: 'line', ironing: 'low', cleaning: 'no' }, composition: '80% Cotton, 20% Polyester', origin: 'Made in Portugal' };
+const offFolds = (label, name) => { const zones = api.labelFoldZones(label), marks = api.readLabelSurface(label).document.elements.filter(e => !e.hidden && (e.type === 'text' || e.svgPrecision?.owner === 'careText')); assert(marks.length, name);
+  for (const e of marks) for (const zone of zones) if (zone.width >= label.widthMm - .01) assert(e.y - e.height / 2 >= zone.y + zone.height - .01 || e.y + e.height / 2 <= zone.y + .01, `${name}: "${e.content}" sits on the fold`); };
+for (const design of ['care-plain', 'care-header', 'care-tipped', 'care-stripe']) for (const fold of ['centre', 'loop', 'manhattan']) for (const [heightMm, foldMm] of [[100, 5], [100, 15], [60, 8]]) {
+  const name = `${design} ${fold} ${heightMm}/${foldMm}`, blank = api.normalizeLabel({ ...api.createGarmentLabel('care'), fold, heightMm, foldMm });
+  offFolds(api.applyLabelDesign(blank, design), name); offFolds(api.reconcileLabelSurface(api.normalizeLabel({ ...api.applyLabelDesign(blank, design), ...filled })), `${name} filled later`);
+  const { clearOfFolds, ...older } = api.normalizeLabel({ ...blank, ...filled }); offFolds(api.applyLabelDesign(api.saveLabelSurface(older, api.readLabelSurface(older)), design), `${name} older label`);
+}
+{ const { clearOfFolds, ...older } = api.normalizeLabel({ ...api.createGarmentLabel('care'), ...filled }), line = label => api.readLabelSurface(label).document.elements.find(e => /Cotton/.test(e.content)).y; assert(line(older) > 93, 'an untouched older label keeps its spacing'); assert(line({ ...older, clearOfFolds }) < 93, 'a new label is spaced above the fold'); }
+
 // A care label keeps one brand name, clear of the header edge, however long the name is, and still takes new care symbols.
 for (const design of ['care-plain', 'care-header', 'care-tipped', 'care-stripe']) {
   let care = api.applyLabelDesign(api.createGarmentLabel('care'), design); const names = label => api.readLabelSurface(label).document.elements.filter(e => e.type === 'text' && /YOUR|BRAND|NORTH|DOCK|SUPPLY/.test(e.content));
