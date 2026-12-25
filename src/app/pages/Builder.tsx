@@ -188,7 +188,7 @@ import {PATCH_OUTLINES,type PatchOutline} from '../data/patchShapes';
 import {PATCH_MATERIAL_COLOURS,reshapePatch,patchSettings,patchTextMethods,readPatchArtwork} from '../data/garmentPatches';
 import {pointInSurface,closestBoundaryPoint} from '../features/panelling/panellingGeometry';
 import {applyFabricBlend} from '../lib/fabricBlend';
-import { createOpening, setOpeningEndpoint } from '../data/garmentOpenings';
+import { createOpening, setOpeningEndpoint, validateOpening } from '../data/garmentOpenings';
 import { withDrawnZips } from '../data/importedZips';
 import { importedBodyPart } from '../data/importedGarmentNeckBacking';
 import { lighterInteriorColour } from '../data/interiorColour';
@@ -1119,6 +1119,18 @@ function BuilderContent() {
   },[state.importedGarment,state.garmentDetails,state.partColors,state.colors]);
   const visibleGarmentDetails = decorationsForView(state.garmentDetails ?? [], garmentView);
   const [garmentDetailBounds, setGarmentDetailBounds] = useState<DetailBounds>();
+  const zipToSew=useRef<{id:string;view:'front'|'back';placement:'free'|'neckline';otherSide?:DetailBounds}|null>(null);
+  useEffect(()=>{
+    const wanted=zipToSew.current;
+    if(!wanted||wanted.view!==garmentView||!garmentDetailBounds?.openingGeometry||garmentDetailBounds===wanted.otherSide||!(state.garmentDetails??[]).some(detail=>detail.id===wanted.id))return;
+    zipToSew.current=null;
+    // Part of the same step: undoing the new zip takes the opening with it.
+    _setStateRaw(prev=>({...prev,garmentDetails:(prev.garmentDetails??[]).map(detail=>{
+      if(detail.id!==wanted.id||detail.opening)return detail;
+      const sewn=createOpening(detail,garmentDetailBounds,wanted.placement);
+      return validateOpening(sewn,garmentDetailBounds).status==='Invalid'?detail:sewn;
+    })}));
+  },[garmentDetailBounds,garmentView,state.garmentDetails]);
   const [builtinDetails, setBuiltinDetails] = useState<GarmentDetail[]>([]);
   const updateBuiltinDetails = useCallback((details: GarmentDetail[]) => setBuiltinDetails(previous => JSON.stringify(previous) === JSON.stringify(details) ? previous : details), []);
   const [detailPart, setDetailPart] = useState<'zip' | 'pull'>('zip');
@@ -4009,6 +4021,9 @@ function BuilderContent() {
             const result=detailPlacement(detail,b);
             if(Math.hypot(result.left+result.width/2-center.x,result.top+result.height/2-center.y)>2||hasEnd&&Math.abs(result.height-Math.hypot(end.x-start.x,end.y-start.y))>2)throw new Error('That trim size does not fit the requested route. Shorten it or move it farther onto the fabric.');
           }
+          // A new zip is sewn into the garment, exactly like one added by hand, so it opens and stays on top of patterns.
+          // The garment is only measured in Construction, so that happens as soon as it has been.
+          if(action==='add'&&detail.type==='zip')zipToSew.current={id:detail.id,view:detail.view??'front',placement:typeof args.native_x==='number'||garmentSvgType==='trousers'?'free':'neckline',otherSide:detail.view===garmentView?undefined:garmentDetailBounds};
           setShowFront(detail.view==='front');
           setState(prev=>({...prev,garmentDetails:normaliseGarmentDetails([...rows.filter(row=>row.id!==detail.id).map(row=>({...row,selected:false})),detail])}));
           return {id:detail.id,type:detail.type,view:detail.view,x:detail.x,y:detail.y,editable:true};

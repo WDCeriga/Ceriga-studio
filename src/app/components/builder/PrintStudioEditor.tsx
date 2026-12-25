@@ -216,7 +216,7 @@ import { CustomAreaPathEditor } from './printsStudio/CustomAreaPathEditor';
 import { CustomAreaPathControls } from './printsStudio/CustomAreaPathControls';
 import { CustomAreaAppearanceControls } from './printsStudio/CustomAreaAppearanceControls';
 import { friendlyError } from '../../lib/friendlyError';
-import { publishPatternedTrims } from '../../lib/patternedTrims';
+import { PATTERN_THROUGH, publishPatternedTrims } from '../../lib/patternedTrims';
 import type { AreaEditing } from './printsStudio/PrintsStudioContext';
 
 /** The picture laid flat, with the area being changed already applied to its effect. */
@@ -2928,9 +2928,13 @@ export function PrintsDesignPreview({
   // Trims with a pattern on them are drawn white underneath it, so the pattern keeps its true colours.
   const patternedTrimSource=useId();
   const patternedTrimIds=assetMode?'':elements.filter(element=>!element.hidden&&element.patternTarget?.startsWith('trim:')).map(element=>element.patternTarget!.slice(5)).sort().join('|');
-  useEffect(()=>{publishPatternedTrims(patternedTrimSource,patternedTrimIds?patternedTrimIds.split('|'):null);},[patternedTrimSource,patternedTrimIds]);
   useEffect(()=>()=>publishPatternedTrims(patternedTrimSource,null),[patternedTrimSource]);
   const patternTargets = useGarmentPatternTargets(zoneEl, garmentSide,sceneScale,assetMode||Boolean(focusArtwork)||!needsPartMasks,garmentKey,editable||elements.some(element=>element.patternTarget?.startsWith('trim:')),elements.some(element=>element.patternTarget?.startsWith('trim:')));
+  // A pattern is the fabric itself, so trims sit on it. One laid over a print stays over that print.
+  const fabricPatterns=useMemo(()=>{const ids=new Set<string>();if(!assetMode)for(const element of elements){if(element.hidden||designElementSide(element)!==garmentSide||element.behindTrims)continue;if(element.type!=='pattern'||!(element.patternCoverage==='garment'||element.patternTarget)||element.patternTarget?.startsWith('trim:'))break;ids.add(element.id);}return ids;},[elements,garmentSide,assetMode]);
+  const wholeFabricPattern=elements.some(element=>fabricPatterns.has(element.id)&&!element.patternTarget);
+  const trimIdsOnPattern=wholeFabricPattern?patternTargets.filter(target=>target.id.startsWith('trim:')).map(target=>PATTERN_THROUGH+target.id.slice(5)).sort().join('|'):'';
+  useEffect(()=>{publishPatternedTrims(patternedTrimSource,[patternedTrimIds,trimIdsOnPattern].filter(Boolean).join('|').split('|').filter(Boolean));},[patternedTrimSource,patternedTrimIds,trimIdsOnPattern]);
   const artworkPartSections=useMemo(()=>maskPartCrossSections(patternTargets),[patternTargets]);
   const [maskLayoutKey,setMaskLayoutKey]=useState<string>();
   useEffect(()=>{
@@ -4351,7 +4355,7 @@ export function PrintsDesignPreview({
                   mixBlendMode:element.patternTarget?.startsWith('trim:')?'multiply':element.artworkBlendMode,
                   ...(element.artworkTextureClip&&textureMasks[element.id]&&selectedId!==element.id?{maskImage:`url(${textureMasks[element.id]})`,WebkitMaskImage:`url(${textureMasks[element.id]})`,maskSize:'100% 100%',WebkitMaskSize:'100% 100%',maskRepeat:'no-repeat',WebkitMaskRepeat:'no-repeat'}:{}),
                   visibility:studio.tool==='shapePolygon'&&studio.penOperation==='continue'&&studio.penTargetId===element.id?'hidden':undefined,
-                  zIndex:assetMode?(isBackgroundPattern(element)?0:isHeld?15:1):insideOpening&&!isHeld?'var(--inside-art-depth, 239)':(element.behindTrims?100:isHeld?260:element.patternTarget?.startsWith('trim:')?252:250),
+                  zIndex:assetMode?(isBackgroundPattern(element)?0:isHeld?15:1):insideOpening&&!isHeld?'var(--inside-art-depth, 239)':(element.behindTrims?100:isHeld?260:fabricPatterns.has(element.id)?239:element.patternTarget?.startsWith('trim:')?252:250),
                   left: liveX,
                   top: liveY,
                   // Text: design `width` is the wrap width; with `autoHeight` the box grows with lines.

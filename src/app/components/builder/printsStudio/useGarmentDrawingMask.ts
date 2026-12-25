@@ -49,10 +49,12 @@ export function closedFabric(node: Element): string | undefined {
 export function closedFabricNodes(svg: string): Node[] {
   return [...new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement.childNodes].map(node => document.importNode(node, true));
 }
+/** The part's own drawing. A zip cutting the part puts its clip, an empty svg, in front of it. */
+export const partDrawing = (layer: Element) => layer.querySelector<SVGSVGElement>('svg:not([data-opening-live-part])');
 function maskSourceSvgs(preview: HTMLElement) {
   return [...preview.querySelectorAll<SVGSVGElement>('svg')].filter(svg => {
     const layer = svg.closest('[data-closed-fabric]');
-    return (!layer || layer.querySelector('svg') === svg) && !svg.closest(OPENING_PARTS);
+    return (!layer || partDrawing(layer) === svg) && !svg.closest(OPENING_PARTS);
   }).filter(svg =>
     !svg.closest('[data-artwork-camera-layer],[data-wear-backing],[data-garment-label-overlay],[data-editor-chrome],[data-print-id]') &&
     !svg.parentElement?.closest('svg') && getComputedStyle(svg).visibility !== 'hidden');

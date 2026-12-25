@@ -284,7 +284,7 @@ export async function verifyOpeningPreview() {
     root.render(createElement(TshirtSvgPreview, { ...base, garmentDetails: [detail], selectedDetailId: detail.id, onDetailSelect: () => {}, onDetailsChange: (details) => { edited = details.find(candidate => candidate.id === detail.id); }, detailEditor: editor }));
     for (let i = 0; i < 50 && !host.querySelector('[data-opening-facing]'); i++) await delay();
     check(host.querySelector('[data-opening-facing]'), 'Preview did not reconstruct facing edges');
-    check(Number(getComputedStyle(host.querySelector('[data-garment-details]')!).zIndex) > Number(getComputedStyle(host.querySelector('[data-opening-construction]')!).zIndex), 'Facing hides the zip teeth, slider and pull');
+    check(Number(getComputedStyle(host.querySelector('[data-garment-details] [data-detail-id]')!).zIndex) > Number(getComputedStyle(host.querySelector('[data-opening-construction]')!).zIndex), 'Facing hides the zip teeth, slider and pull');
     check(host.querySelectorAll('[data-opening-cut]').length >= 3, 'Fabric and construction were not cut together');
     check(!host.querySelector('[data-layer-id^="sleeve"] [data-opening-cut]'), 'Preview globally clipped sleeves');
     check(host.querySelectorAll('[aria-label*="opening start"], [aria-label*="opening end"]').length === 2, 'Missing independent endpoint handles');

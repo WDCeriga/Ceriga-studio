@@ -9,6 +9,9 @@ const sources = new Map<string, ReadonlySet<string>>();
 const listeners = new Set<() => void>();
 let current: ReadonlySet<string> = new Set();
 
+/** Marks a trim lying on a whole-garment pattern, which has to run across it. */
+export const PATTERN_THROUGH = 'through:';
+
 export function publishPatternedTrims(source: string, ids: Iterable<string> | null) {
   const next = new Set(ids ?? []);
   const before = sources.get(source);

@@ -2,7 +2,7 @@ import {isWearCutoutMutation} from './GarmentWearAppearance';
 import {garmentPatternViewport,inheritedSvgFill} from '../../../lib/garmentPatternMask';
 import {artworkPixelRatio} from '../../../lib/artworkResolution';
 import { useEffect, useState,useRef } from 'react';
-import {closedFabric,closedFabricNodes,garmentMaskGeometryKey,type GarmentDrawingMask} from './useGarmentDrawingMask';
+import {closedFabric,closedFabricNodes,partDrawing,garmentMaskGeometryKey,type GarmentDrawingMask} from './useGarmentDrawingMask';
 import {isOpeningSliding,openingAtRest} from './openingWindow';
 
 export interface GarmentPatternTarget extends GarmentDrawingMask {
@@ -67,9 +67,9 @@ export function useGarmentPatternTargets(zone: HTMLDivElement | null, side: 'fro
         .filter(layer => getComputedStyle(layer).visibility !== 'hidden' && getComputedStyle(layer).display !== 'none')
         .sort((a, b) => (a.dataset.patternTrimId?1000:Number(getComputedStyle(a).zIndex)||0) - (b.dataset.patternTrimId?1000:Number(getComputedStyle(b).zIndex)||0));
       // Every part is measured in the same instant as the canvas: the garment can be resized while the parts are drawn one by one.
-      const placed = new Map(layers.map(layer => [layer, layer.querySelector<SVGSVGElement>('svg')?.getScreenCTM()]));
+      const placed = new Map(layers.map(layer => [layer, partDrawing(layer)?.getScreenCTM()]));
       const rasterise = async (layer: HTMLElement) => {
-        const svg = layer.querySelector<SVGSVGElement>('svg');
+        const svg = partDrawing(layer);
         const matrix = placed.get(layer);
         if (!svg || !matrix) return null;
         const root = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
