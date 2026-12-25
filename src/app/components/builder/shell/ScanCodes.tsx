@@ -9,22 +9,27 @@ import './scan-codes.css';
 
 const PLACEHOLDER = { qr: 'yourbrand.com/shop', barcode: '4006381333931' } as const;
 
+/** Asks what the code should say, so a sample code can never be printed by mistake. */
+export function ScanCodeForm({ kind, onAdd }: { kind: ScanCode['kind']; onAdd: (code: ScanCode) => void }) {
+  const [value, setValue] = useState(''), [tried, setTried] = useState(false), problem = codeProblem({ kind, value });
+  return <form onSubmit={event => { event.preventDefault(); event.stopPropagation(); if (problem) setTried(true); else onAdd({ kind, value }); }}>
+    <input autoFocus aria-label={kind === 'qr' ? 'Link or words for the QR code' : 'Product number'} placeholder={PLACEHOLDER[kind]} inputMode={kind === 'qr' ? 'text' : 'numeric'} maxLength={300} value={value} onChange={event => setValue(event.target.value)} /><button type="submit" className="studio-solid-action">Add</button>
+    <p role={tried && problem ? 'alert' : undefined}>{tried && problem ? problem : kind === 'qr' ? 'A link, website or a few words.' : 'The 12 or 13 numbers from your barcode supplier.'}</p>
+  </form>;
+}
+
 /** Makes a QR code or product barcode that really scans. */
 export function ScanCodeAdd() {
-  const document_ = useArtworkDocument(), studio = usePrintsStudio(), [kind, setKind] = useState<ScanCode['kind'] | null>(null), [value, setValue] = useState(''), [tried, setTried] = useState(false);
+  const document_ = useArtworkDocument(), studio = usePrintsStudio(), [kind, setKind] = useState<ScanCode['kind'] | null>(null);
   if (!document_) return null;
-  const problem = kind && codeProblem({ kind, value }), pick = (next: ScanCode['kind']) => { setKind(kind === next ? null : next); setValue(''); setTried(false); };
-  const add = () => {
-    if (!kind) return; if (problem) { setTried(true); return; }
-    const zone = document.querySelector<HTMLElement>('[data-print-design-zone]'), element = newCode({ kind, value }, { width: zone?.clientWidth || 800, height: zone?.clientHeight || 700 }, studio.unitsPerCm, document_.side);
-    document_.onChange([...document_.elements, element], element.id); document_.onSelect(element.id); setKind(null); setValue('');
+  const pick = (next: ScanCode['kind']) => setKind(kind === next ? null : next);
+  const add = (code: ScanCode) => {
+    const zone = document.querySelector<HTMLElement>('[data-print-design-zone]'), element = newCode(code, { width: zone?.clientWidth || 800, height: zone?.clientHeight || 700 }, studio.unitsPerCm, document_.side);
+    document_.onChange([...document_.elements, element], element.id); document_.onSelect(element.id); setKind(null);
   };
   return <section className="scan-codes" aria-label="Codes">
     <div className="cx-tool-pair"><button type="button" className="studio-outline-action" aria-pressed={kind === 'qr'} onClick={() => pick('qr')}><QrCode size={16} /><span>QR code</span></button><button type="button" className="studio-outline-action" aria-pressed={kind === 'barcode'} onClick={() => pick('barcode')}><Barcode size={16} /><span>Barcode</span></button></div>
-    {kind && <form onSubmit={event => { event.preventDefault(); add(); }}>
-      <input autoFocus aria-label={kind === 'qr' ? 'Link or words for the QR code' : 'Product number'} placeholder={PLACEHOLDER[kind]} inputMode={kind === 'qr' ? 'text' : 'numeric'} maxLength={300} value={value} onChange={event => setValue(event.target.value)} /><button type="submit" className="studio-solid-action">Add</button>
-      <p role={tried && problem ? 'alert' : undefined}>{tried && problem ? problem : kind === 'qr' ? 'A link, website or a few words.' : 'The 12 or 13 numbers from your barcode supplier.'}</p>
-    </form>}
+    {kind && <ScanCodeForm key={kind} kind={kind} onAdd={add} />}
   </section>;
 }
 
