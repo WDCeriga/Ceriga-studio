@@ -95,7 +95,7 @@ export class Retoucher {
     for (let i = 0; i < points.length; i += 2) {
       const x = points[i] / 1e4 * this.width, y = points[i + 1] / 1e4 * this.height, held = s.last && s.last.x === x && s.last.y === y;
       if (s.before) { dirty = joined(dirty, this.cover(s, s.last ?? { x, y }, { x, y })); s.last = { x, y }; continue; }
-      const step = Math.max(.75, s.radius * (s.kind === 'smudge' ? .12 : .14));
+      const step = Math.max(.75, s.radius * (s.kind === 'smudge' ? .045 : .14));
       if (!s.dab) { s.dab = { x, y }; const box = this.touch(s, x, y, 0, 0); if (box) dirty = joined(dirty, box); }
       else if (held) { const box = this.touch(s, x, y, 0, 0); if (box) dirty = joined(dirty, box); }
       else for (;;) {
@@ -199,15 +199,15 @@ export class Retoucher {
     if (all) for (let k = 0; k < 3; k++) out[to + k] = (a[i + k] * x + b[j + k] * y) / all;
     out[to + 3] = all;
   }
-  /** A wet finger: carries colour along and leaves a little behind at every step. */
+  /** A wet finger: carries colour along and leaves a little behind at every step. Steps are short, or a line smeared fast shows up as ripples. */
   private smudge(s: Stroke, cx: number, cy: number, k: number): Rect {
-    const { out, width, height } = this, r = Math.max(1, Math.round(s.radius)), size = r * 2 + 1, first = !s.carried, kept = s.carried ??= new Float32Array(size * size * 4), hold = .55 + k * .42, x0 = Math.round(cx) - r, y0 = Math.round(cy) - r;
+    const { out, width, height } = this, r = Math.max(1, Math.round(s.radius)), size = r * 2 + 1, first = !s.carried, kept = s.carried ??= new Float32Array(size * size * 4), hold = .8 + k * .19, x0 = Math.round(cx) - r, y0 = Math.round(cy) - r;
     for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
       const d = ((i - r) ** 2 + (j - r) ** 2) / (r * r); if (d >= 1) continue;
       const x = clamp(x0 + i, 0, width - 1), y = clamp(y0 + j, 0, height - 1), at = (y * width + x) * 4, o = (j * size + i) * 4, a = out[at + 3] / 255;
       if (first) { kept[o] = out[at] * a; kept[o + 1] = out[at + 1] * a; kept[o + 2] = out[at + 2] * a; kept[o + 3] = out[at + 3]; continue; }
       if (x !== x0 + i || y !== y0 + j) continue;
-      const f = smooth((1 - Math.sqrt(d)) * 1.6) * k, alpha = out[at + 3] * (1 - f) + kept[o + 3] * f;
+      const f = smooth((1 - Math.sqrt(d)) * 1.6) * k * .6, alpha = out[at + 3] * (1 - f) + kept[o + 3] * f;
       for (let c = 0; c < 3; c++) { const here = out[at + c] * a, next = here * (1 - f) + kept[o + c] * f; kept[o + c] = kept[o + c] * hold + here * (1 - hold); if (alpha > 0) out[at + c] = next / alpha * 255; }
       kept[o + 3] = kept[o + 3] * hold + a * 255 * (1 - hold); out[at + 3] = alpha;
     }
