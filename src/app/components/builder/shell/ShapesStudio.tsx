@@ -27,6 +27,7 @@ import {CustomAreaPathControls} from '../printsStudio/CustomAreaPathControls';
 import {MaterialSelect} from './MaterialSelect';
 import {StudioFold,StudioNumber,StudioPaint,StudioRange} from './StudioControls';
 import type {DrawHistory} from './DrawPaintStudio';
+import {ScanCodeAdd} from './ScanCodes';
 import './shapes-studio.css';
 
 // Live corners (Phase 1): tap a style to apply it, tap again for sharp corners.
@@ -41,7 +42,7 @@ export function ShapesLibrary({api}:{api:PrintStudioToolAPI}){const studio=usePr
  <div className="shape-library-controls"><div className="cx-shape-families" role="tablist" aria-label="Shape families">{[...Object.keys(GROUPS),'All'].map(name=><button key={name} type="button" role="tab" aria-selected={category===name} onClick={event=>{setCategory(name);setQuery('');event.currentTarget.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'})}}>{name}</button>)}</div><button aria-label="Search shapes" aria-expanded={search} onClick={()=>{setSearch(!search);setQuery('')}}><Search size={16}/></button></div>
  {search&&<label className="shape-search"><Search size={14}/><input autoFocus aria-label="Find a shape" placeholder="Find a shape" value={query} onChange={event=>setQuery(event.target.value)}/></label>}
  <div className="shape-choice-grid" role="region" aria-label="Shape choices" tabIndex={0}>{shapes.map(asset=><button className="shape-choice-card" key={asset.id} aria-label={`Add ${asset.label}`} draggable onDragStart={event=>{event.dataTransfer.setData(STUDIO_DRAG_MIME,encodeStudioDrag('shape',asset.id));event.dataTransfer.effectAllowed='copy'}} onClick={()=>api.onPlaceAsset('shape',asset.id)}><ShapeLibraryPreview id={asset.id}/><span>{asset.label}</span></button>)}</div>{!shapes.length&&<p className="shape-empty">No shapes match your search.</p>}
- <button className="studio-outline-action" aria-label="Create a pen path" aria-pressed={false} onClick={()=>api.onPlaceAsset('shape','custom-polygon')}><PenTool size={18}/><span>Pen tool</span></button>
+ <button className="studio-outline-action" aria-label="Create a pen path" aria-pressed={false} onClick={()=>api.onPlaceAsset('shape','custom-polygon')}><PenTool size={18}/><span>Pen tool</span></button><ScanCodeAdd/>
  </div>}
 
 /** One place for corners: a style, its size, and each corner on its own where the shape has them. */

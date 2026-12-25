@@ -1,0 +1,11 @@
+/* QR code and barcode maker. */
+.scan-codes{display:grid;gap:8px;margin:10px 0}
+.scan-codes form{display:grid;grid-template-columns:1fr auto;gap:6px}
+.scan-codes label{display:grid;gap:5px;font-size:12px;color:#6b6b67}
+.scan-codes input{box-sizing:border-box;width:100%;min-width:0;height:38px;padding:0 10px;border:0;border-radius:8px;outline:none;background:#f3f3f0;color:#1f1f1d;font:400 13px Inter,sans-serif}
+.scan-codes input:focus{box-shadow:inset 0 0 0 1.5px #1f1f1d}
+.scan-codes form .studio-solid-action{width:auto;min-height:38px;padding:0 16px}
+.scan-codes form p{grid-column:1/-1}
+.scan-codes p{margin:0;color:#6b6b67;font-size:12px;line-height:1.4}
+.scan-codes p[role=alert]{color:#a3281d}
+.scan-codes [aria-pressed=true]{background:#ededea}

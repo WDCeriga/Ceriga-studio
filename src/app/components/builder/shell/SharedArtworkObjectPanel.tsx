@@ -20,12 +20,14 @@ import {StudioFold,StudioNumber,StudioPaint,StudioRange} from './StudioControls'
 import {TextAppearanceControls} from './TextAppearanceControls';
 import {shapeAppearance} from '../../../lib/shapeAppearance';
 import {MaterialSelect} from './MaterialSelect';
+import {ScanCodeControls} from './ScanCodes';
 import {inkOf,inkPatch} from '../artwork-engine';
 export function SharedArtworkObjectPanel({element,update,children,images=[]}:{images?:{name:string;src:string}[];element:DesignElement;update:(patch:Partial<DesignElement>)=>void;children:ReactNode}){
  const workspace=useAssetWorkspaceContext(),canonical=useCanonicalArtworkElements([element],!workspace?.project)[0],studio=usePrintsStudio(),units=studio.unitsPerCm,type=element.logoTrace?'Trace':element.type==='customArea'?'Path':element.type==='drawing'?'Sketch':element.type.charAt(0).toUpperCase()+element.type.slice(1),nativeShape=element.type==='shape'&&!element.shapeBrush,quickShape=nativeShape&&!element.artworkAppearance&&!element.locked;
  return <div className="studio-object-panel" data-shared-object-inspector data-panel-layout="quick-adjust-advanced">
  <ArtworkObjectIdentity element={element} update={update}/>
  {element.sketchOnly&&<button className="studio-outline-action" onClick={()=>update({sketchOnly:false})}>Use as artwork</button>}
+ <ScanCodeControls element={element} update={update}/>
  {/* QUICK — outline or filled, and the colour (plan §6.2). Shapes with a custom appearance stack keep Appearance below. */}
  {quickShape&&<div className="cx-quick"><div className="cx-quick-size"><div className="typography-segments" role="group" aria-label="Shape style"><button type="button" aria-pressed={!element.shapeFilled} onClick={()=>update({shapeFilled:false,shapeStrokeColor:inkOf(element),borderWidth:element.borderWidth||2})}>Outline</button><button type="button" aria-pressed={Boolean(element.shapeFilled)} onClick={()=>update({shapeFilled:true,shapeFillColor:inkOf(element)})}>Filled</button></div><PaintInput ariaLabel="Shape colour" className="cx-quick-ink" allowGradients={false} value={inkOf(element)} onChange={event=>update(inkPatch(element,event.target.value))}/></div>{!element.shapeFilled&&<StudioNumber label="Thickness" unit="mm" min={.1} max={100} step={.1} value={(element.borderWidth??2)*10/units} onChange={value=>update({borderWidth:value*units/10})}/>}</div>}
  {/* Same order for every object: shape, colour, effects, arrange, print */}

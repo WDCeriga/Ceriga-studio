@@ -348,6 +348,8 @@ export interface DesignElement extends ImageAdjustmentValues {
   shapeGeometry?: 'bounds';
   shapeFilled?: boolean;
   shapeParameters?: Record<string, number | string>;
+  /** A QR code or barcode: what it says. The shape is redrawn when this changes. */
+  scanCode?: import('../../lib/scanCodes').ScanCode;
   shapePath?: ShapePath;
   shapeFillColor?: string;
   shapeStrokeColor?: string;
