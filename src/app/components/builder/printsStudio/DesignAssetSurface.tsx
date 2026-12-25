@@ -160,7 +160,8 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
     // Only moved: the last capture still matches, so the artwork is not redrawn after every move.
     if (captured.current === look) return;
     const current = () => !cancelled && version === captureVersion.current;
-    const timer = setTimeout(async () => {
+    let timer: ReturnType<typeof setTimeout>, tries = 0;
+    const measure = async () => {
       try {
         const htmlLettering=Boolean(node.querySelector('[data-text-body]'));
         if(htmlLettering)await document.fonts.ready;
@@ -208,10 +209,14 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
         }
       } catch (error) {
         console.warn('Could not prepare artwork pixel hit area.',error);
-        if (current()) setBounds({ x: 0, y: 0, width: 1, height: 1 });
+        if (!current()) return;
+        setBounds({ x: 0, y: 0, width: 1, height: 1 });
+        // Heavy effects can still be drawing: measure again once they are done.
+        if (++tries < 8) timer = setTimeout(() => void measure(), 1000);
       }
     // Refresh the print mask once a slider settles, so dragging stays fluid.
-    }, 240);
+    };
+    timer = setTimeout(() => void measure(), 240);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [renderSignature, element.content, element.customAreaImage, element.customAreaPoints, element.shapeGeometry, element.warp, width, actualHeight, warpRevision, cropping, interacting,editingPath,scale]);
 

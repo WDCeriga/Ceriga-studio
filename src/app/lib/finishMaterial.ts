@@ -21,7 +21,7 @@ function finishSettings(finish: ArtworkFinish, units: number): [MaterialId, Sett
       if (id === 'outline-stitch') return [id, { fill: 'empty', tone: 'ink', inset: 1, thread: 1.3 * size, length: 5 * size }];
       if (id === 'chain-embroidery-fill') return [id, { size: 3.2 * size, length: 5 * size, sheen: thread.sheen * .7 }];
       if (id === 'cross-embroidery') return [id, { size: 4 * size, thread: 1.3 * size, sheen: thread.sheen * .7 }];
-      if (id === 'chenille-patch') return [id, { size: 3 * size, border: 0 }];
+      if (id === 'chenille-patch') return [id, { size: 3 * size, border: 0, pile: 'yarn' }];
       // Satin already runs across each letter; the angle leans it. 35° is the untouched default.
       return [id, { ...thread, slant: Math.max(-60, Math.min(60, angle - 25)) }];
     }

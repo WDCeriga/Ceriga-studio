@@ -612,6 +612,14 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
         for(let y=0;y<height;y++)for(let x=0;x<width;x++){let v=max?0:255;for(let k=-r;k<=r;k++){const py=y+k;const a=py>=0&&py<height?row[py*width+x]:0;v=max?Math.max(v,a):Math.min(v,a)}out[y*width+x]=v}
         return out;
       };
+      // Dust and stray marks: islands of ink far smaller than the artwork.
+      const least=width*height*cleanup/100*.0006,seen=new Uint8Array(alpha.length),island:number[]=[];
+      for(let start=0;start<alpha.length;start++){
+        if(seen[start]||alpha[start]<64)continue;
+        island.length=0;island.push(start);seen[start]=1;
+        for(let at=0;at<island.length;at++){const i=island[at],x=i%width;for(const next of [x?i-1:-1,x<width-1?i+1:-1,i-width,i+width])if(next>=0&&next<alpha.length&&!seen[next]&&alpha[next]>=64){seen[next]=1;island.push(next)}}
+        if(island.length<least)for(const i of island)alpha[i]=0;
+      }
       // Close pinholes, then remove isolated one-pixel fibres. The source stays intact.
       alpha=pass(pass(alpha,radius,true),radius,false);
       alpha=pass(pass(alpha,1,false),1,true);

@@ -148,6 +148,36 @@ const SHAPES: ParametricShape[] = [
       return compound([closed([n(50, 0), n(100, 100), n(0, 100)]), closed([n(50, inset * 1.15), n(100 - inset, 100 - f), n(inset, 100 - f)])], 'evenodd');
     } },
   // ---------------- Decorative ----------------
+  { id: 'deco-hot-rod', label: 'Hot rod flames', family: 'Decorative', size: [260, 120], filled: true,
+    controls: [c('tongues', 'Licks', 3, 7, 5), c('reach', 'Length', 30, 90, 68), c('swing', 'Curl', 0, 100, 60), c('seed', 'Shuffle', 1, 99, 5)],
+    path: p => {
+      // Each lick swells, then sweeps to a point along an S; the gaps start as round drops. That is what makes flames read as painted.
+      const count = Math.round(p('tongues')), reach = p('reach'), swing = p('swing') / 100, rand = rng(p('seed')), gap = 92 / count, drop = gap * .2, nodes: ShapePathNode[] = [n(0, 52, [0, 80], [0, 24]), n(20, 4, [7, 4])];
+      let from: [number, number] = [20, 4];
+      for (let i = 0; i < count; i++) {
+        const last = i === count - 1, at = 4 + gap * (i + 1), valley = Math.max(14, 100 - reach - 6 + (rand() - .5) * 16), to: [number, number] = last ? [20, 96] : [valley + 6, at - drop];
+        const tipX = i % 2 ? 100 - reach * (.28 + rand() * .2) : 100 - rand() * 12, middle = (from[1] + to[1]) / 2, curl = swing * gap * (.55 + rand() * .3), tipY = Math.max(0, middle - curl), run = tipX - Math.max(from[0], to[0]);
+        nodes[nodes.length - 1].out = { x: from[0] + run * .42, y: from[1] + (i ? -drop * .55 : 0) + curl * .25 };
+        nodes.push(n(tipX, tipY, [tipX - run * .4, tipY + curl * .95 - gap * .06], [tipX - run * .36, tipY + curl * 1.25 + gap * .12]));
+        nodes.push(n(to[0], to[1], [to[0] + run * .4, to[1] + (last ? 0 : drop * .7) + curl * .3]));
+        if (!last) {
+          nodes[nodes.length - 1].out = { x: valley + 2, y: at - drop };
+          nodes.push(n(valley - 2, at, [valley - 2, at - drop * .6], [valley - 2, at + drop * .6]), n(valley + 6, at + drop, [valley + 2, at + drop]));
+          from = [valley + 6, at + drop];
+        }
+      }
+      nodes[nodes.length - 1].out = { x: 7, y: 96 };
+      return closed(nodes);
+    } },
+  { id: 'deco-sun-rays', label: 'Sun rays', family: 'Decorative', size: [180, 180], filled: true,
+    controls: [c('rays', 'Rays', 8, 48, 24), c('width', 'Ray width', 15, 85, 50), c('centre', 'Open centre', 0, 80, 22), c('uneven', 'Long and short', 0, 60, 0)],
+    path: p => {
+      const count = Math.round(p('rays')), part = p('width') / 100, inner = p('centre') / 2, uneven = p('uneven') / 100, step = Math.PI * 2 / count;
+      return compound(Array.from({ length: count }, (_, i) => {
+        const a = i * step - Math.PI / 2, half = step * part / 2, far = i % 2 ? 50 * (1 - uneven) : 50, at = (angle: number, r: number) => n(50 + Math.cos(angle) * r, 50 + Math.sin(angle) * r);
+        return closed(inner > .5 ? [at(a - half, inner), at(a - half, far), at(a, far * 1), at(a + half, far), at(a + half, inner)] : [n(50, 50), at(a - half, far), at(a, far), at(a + half, far)]);
+      }));
+    } },
   { id: 'deco-flames', label: 'Flames', family: 'Decorative', size: [150, 150], filled: true,
     controls: [c('tongues', 'Flames', 3, 9, 5), c('wild', 'Wildness', 0, 100, 45), c('seed', 'Shuffle', 1, 99, 3)],
     path: p => {

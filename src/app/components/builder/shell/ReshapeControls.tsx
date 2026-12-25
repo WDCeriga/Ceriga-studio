@@ -9,7 +9,7 @@ import './reshape-controls.css';
 const PRESETS: { id: WarpPreset; label: string }[] = [
   { id: 'arc', label: 'Arc' }, { id: 'arch', label: 'Arch' }, { id: 'arc-upper', label: 'Arc upper' }, { id: 'arc-lower', label: 'Arc lower' },
   { id: 'bulge', label: 'Bulge' }, { id: 'squeeze', label: 'Squeeze' }, { id: 'wave', label: 'Wave' }, { id: 'flag', label: 'Flag' },
-  { id: 'fish', label: 'Fish' }, { id: 'rise', label: 'Rise' },
+  { id: 'fish', label: 'Fish' }, { id: 'climb', label: 'Rise' },
 ];
 
 /** A small picture of the warp: the artwork's box, bent, with its mesh lines. */

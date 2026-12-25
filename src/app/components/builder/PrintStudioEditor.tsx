@@ -620,7 +620,7 @@ const WARP_PRESETS: { id: WarpPreset; label: string }[] = [
   { id: 'arc-upper', label: 'Arc Upper' }, { id: 'arch', label: 'Arch' },
   { id: 'bulge', label: 'Bulge' }, { id: 'squeeze', label: 'Squeeze' },
   { id: 'wave', label: 'Wave' }, { id: 'flag', label: 'Flag' },
-  { id: 'fish', label: 'Fish' }, { id: 'rise', label: 'Rise' },
+  { id: 'fish', label: 'Fish' }, { id: 'climb', label: 'Rise' },
 ];
 
 /** Longer labels for consistent terminology in the UI (abbrev + plain English). */

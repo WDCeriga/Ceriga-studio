@@ -64,7 +64,7 @@ function materialValues(id: MaterialId, o: VolumeSettings): Record<string, numbe
     case 'satin-embroidery': case 'puff-embroidery': return { ...shared, thread: 1.2 * size, sheen: gloss, wear, loose: wear * .6, length: 60, slant: 8 };
     case 'worn-stitch': return { ...shared, thread: 1.4 * size, sheen: gloss, wear, loose: 20 + wear * .8, length: 60, slant: 12 };
     case 'chain-embroidery-fill': return { ...shared, size: 4.4 * size, length: 6 * size, sheen: gloss, wear, loose: wear * .6 };
-    case 'chenille-patch': return { ...shared, size: 3 * size, border: 0, fluff: 45 };
+    case 'chenille-patch': return { ...shared, size: 3 * size, border: 0, fluff: 45, pile: 'yarn' };
     case 'raw-applique': return { ...shared, fray: wear, inset: 4 * size, length: 5 * size, tone: 'auto', color: '#f3efe4' };
     case 'flock-print': return { light, pile: depth * .75, texture: 60 * size, edge: 45 };
     case 'worn-foil': return { tone: 'ink', wear, shine: gloss, size: 10 * size, creases: 50, under: 'fabric' };

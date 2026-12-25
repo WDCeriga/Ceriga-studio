@@ -4,6 +4,7 @@ import { IMAGE_MATERIAL_ROOM, firstInk } from './finishMaterial';
 import { MATERIAL_REFERENCE, activeLooks, applyImageLooks, lookSettings, lookStack, materialNeedsRoom, usesMaterial, type ImageFilterSettings } from './imageFilters';
 import { applyImageGrade, gradeIsActive, type ImageGrade } from '../components/builder/artwork-engine/image/grade';
 
+const CUT_SIZE = 1400;
 type Pixels = { data: Uint8ClampedArray; width: number; height: number };
 type FilteredPixels = Pixels & { original: Uint8ClampedArray; /** Each look's strength is already in the pixels. */ stacked?: boolean; /** Room added around the picture, in pixels, for stitches and shadows that reach past it. */ room?: number };
 // Keep decoded/filtered working sets bounded on iPads, regardless of source upload size.
@@ -14,14 +15,14 @@ let worker: Worker | undefined;
 let nextId = 0;
 const requests = new Map<number, { resolve: (pixels: Uint8ClampedArray) => void; reject: (error: Error) => void }>();
 
-/** `enlarge` redraws a small file bigger first, so stitches on it are sharp. */
-export function sourcePixels(source: string, size: number, enlarge = false) {
+/** `enlarge` redraws a small file bigger first, so stitches on it are sharp. A number is the longest side to grow to. */
+export function sourcePixels(source: string, size: number, enlarge: boolean | number = false) {
   return sources.get(`${size}:${enlarge}:${source}`, async () => {
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.src = source;
     await image.decode();
-    const ratio = Math.min(enlarge?12:1,size/Math.max(image.naturalWidth,image.naturalHeight),Math.sqrt(16_000_000/image.naturalWidth/image.naturalHeight));
+    const ratio = Math.min(typeof enlarge==='number'?Math.max(1,enlarge/Math.max(image.naturalWidth,image.naturalHeight)):enlarge?12:1,size/Math.max(image.naturalWidth,image.naturalHeight),Math.sqrt(16_000_000/image.naturalWidth/image.naturalHeight));
     const width = Math.max(1, Math.round(image.naturalWidth * ratio));
     const height = Math.max(1, Math.round(image.naturalHeight * ratio));
     const canvas = document.createElement('canvas');
@@ -91,7 +92,8 @@ export function filteredImagePixels(source: string, settings: ImageFilterSetting
       const base = space ? padded(painted, space) : painted, first = space ? padded({ data: painted.original, width: painted.width, height: painted.height }, space).data : painted.original;
       return { data: await processPixels(base, later, undefined, first, material ? Math.max(painted.width, painted.height) / MATERIAL_REFERENCE : undefined), width: base.width, height: base.height, original: first, stacked, room: space };
     }
-    const file = await sourcePixels(source, size, enlarge), room = materialNeedsRoom(settings) ? Math.round(Math.max(file.width, file.height) * IMAGE_MATERIAL_ROOM) : 0, raw = room ? padded(file, room) : file;
+    // Ink cut from a small picture is cut at a larger size, so its edge is a smooth line rather than steps.
+    const file = await sourcePixels(source, size, enlarge || (looks.some(look => look.id === 'extract-light' || look.id === 'extract-dark') ? CUT_SIZE : false)), room = materialNeedsRoom(settings) ? Math.round(Math.max(file.width, file.height) * IMAGE_MATERIAL_ROOM) : 0, raw = room ? padded(file, room) : file;
     const original = grade ? { ...raw, data: await processPixels(raw, full, grade) } : raw;
     const data = !looks.length ? original.data : await processPixels(original, full, undefined, grade && looks.some(look => look.area) ? raw.data : undefined, material ? Math.max(file.width, file.height) / MATERIAL_REFERENCE : undefined);
     return { ...original, original: original.data, data, stacked, room };

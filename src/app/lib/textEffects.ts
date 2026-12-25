@@ -26,7 +26,7 @@ export interface TextEffect {
 export type TextEffectControl =
   | { key: string; label: string; type: 'range'; min: number; max: number; step: number; default: number }
   | { key: string; label: string; type: 'color'; default: string }
-  | { key: string; label: string; type: 'select'; options: Array<{ value: string; label: string }>; default: string };
+  | { key: string; label: string; type: 'select'; options: Array<{ value: string; label: string }>; default: string; /** What artwork saved before this choice existed keeps using. */ legacy?: string };
 export interface TextEffectAsset { data: Uint8ClampedArray; width: number; height: number }
 export const TEXT_EFFECT_PADDING = 64;
 export const TEXT_EFFECTS: Array<{ id: TextEffectId; label: string }> = [
@@ -110,7 +110,7 @@ function effectControls(type: TextEffectId): TextEffectControl[] {
     case 'rough-edges': return [amount(80), range('size', 'Edge Depth', 2.5, 0, 24, .5), roughness(), range('frequency', 'Frequency', 20, 1, 100)];
     case 'shadow': return [color('color', 'Shadow Colour', '#202030'), range('offsetX', 'Offset X', 10, -32, 32), range('offsetY', 'Offset Y', 10, -32, 32), range('softness', 'Softness', 8, 0, 24), opacity()];
     case 'inner-glow': return [color('color', 'Glow Colour', '#ffdb91'), range('size', 'Size', 12, 0, 32), amount(80), range('softness', 'Softness', 60)];
-    case 'distressed': return [amount(), range('size', 'Size', 1.4, .2, 24, .1), roughness(), density(), range('edgeWear','Edge wear',30)];
+    case 'distressed': return [{ key: 'style', label: 'Wear', type: 'select', options: [{ value: 'chipped', label: 'Chipped ink' }, { value: 'speckled', label: 'Speckled' }], default: 'chipped', legacy: 'speckled' }, amount(), range('size', 'Size', 1.4, .2, 24, .1), roughness(), density(), range('edgeWear','Edge wear',30)];
     case 'grunge': return [amount(65), range('scale', 'Scale', 14, 2, 48), roughness(), density()];
     case 'cracked': return [amount(85), range('size', 'Crack Size', 20, 4, 60), range('thickness', 'Thickness', 1.2, 0.2, 5, 0.1)];
     case 'faded': return [amount(), range('variation', 'Variation', 65), opacity()];
@@ -325,7 +325,7 @@ function applyOne(data: Uint8ClampedArray, w: number, h: number, effect: TextEff
   for (const c of shapeEffectControls(effect.type)) {
     const value = effect.settings?.[c.key];
     settings[c.key] = c.type === 'range' ? clamp(finite(value, c.default), c.min, c.max)
-      : c.type === 'select' ? c.options.some(o => o.value === value) ? value! : c.default
+      : c.type === 'select' ? c.options.some(o => o.value === value) ? value! : value === undefined && c.legacy || c.default
       : typeof value === 'string' ? value : c.default;
   }
   const n = (key: string) => settings[key] as number;
@@ -396,6 +396,17 @@ function applyOne(data: Uint8ClampedArray, w: number, h: number, effect: TextEff
       }
       case 'distressed': {
         if (!a) break;
+        if (settings.style === 'chipped') {
+          // Ink that has flaked off: gone in some places and solid in the rest, gathered in patches, with rubbed streaks between them.
+          const s = Math.max(.25, n('size')), grit = .1 + p('roughness') * .22, turn = .5 + hash(1, 2, seed) * .6, ax = xx * Math.cos(turn) + yy * Math.sin(turn), ay = yy * Math.cos(turn) - xx * Math.sin(turn);
+          const patch = noise(xx, yy, s * 13, seed + 3) * .65 + noise(xx, yy, s * 5.5, seed + 4) * .35;
+          const chip = noise(xx, yy, s * 1.9, seed + 5) * .6 + noise(xx, yy, s * .85, seed + 6) * .4, fleck = noise(xx, yy, s * .38, seed + 7);
+          const streak = noise(ax / 16, ay, s * .8, seed + 8), rim = clamp((inside - .5) / (s * 1.6 + .5));
+          const level = patch * .5 + chip * (.5 - grit) + fleck * grit, gone = p('amount') * (.4 + p('density') * .6);
+          const limit = .24 + gone * .36 + (1 - rim) * p('edgeWear') * .1 + (streak > .7 ? (streak - .7) * gone * .7 : 0);
+          out[i + 3] *= 1 - clamp((limit - level) * Math.max(12, s * scale * 9) + .5);
+          break;
+        }
         const cell=Math.max(.12,n('size')*.35),fine=hash(Math.floor(xx/cell),Math.floor(yy/cell),seed+1);
         const wear=noise(xx,yy,Math.max(.2,n('size')),seed)*(1-p('roughness')*.65)+fine*p('roughness')*.65;
         const removal=clamp((p('density')*.95-wear)*6)*p('amount');

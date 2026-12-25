@@ -10,6 +10,7 @@ import { PATTERN_CATALOG, patternDefinition } from '../patternCatalog';
 import { LIBRARY_SHAPE_IDS, REPLACED_SHAPES } from '../../components/builder/artwork-engine/geometry/shapes/registry';
 import { studioShapeDefaults } from '../studioShapePresets';
 import { initialPatternSettings, patternAppearance, garmentPatternPlacement, customPatternSettings } from '../patternEditing';
+import { PARAMETRIC_SHAPES } from '../../components/builder/artwork-engine/geometry/shapes/registry';
 import { createShapeEffect, createTextEffect, shapeEffectControls, textEffectControls, SHAPE_EFFECTS, TEXT_EFFECTS, RETIRED_EFFECTS, type TextEffectId } from '../textEffects';
 import { ONE_INK_LOOKS, imageFilterControls, IMAGE_FILTERS, MAX_LOOKS, CUT_LOOKS, SYSTEM_LOOKS, addLook, lookStack, lookSettings, setCutLook, setTopLook, type ImageFilterId, type ImageLook } from '../imageFilters';
 import { updateTextCurve } from '../textCurveControls';
@@ -138,13 +139,14 @@ export function createText(elements: DesignElement[], scene: ArtworkScene, args:
   return { elements: [...elements, next], selectedId: next.id, summary: `Added ${describe(next)}`, data: { id: next.id } };
 }
 
+const shapeName = (id: string) => PARAMETRIC_SHAPES[id]?.label ?? (id === 'rect' ? 'Rectangle' : id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, ' '));
 export function createShape(elements: DesignElement[], scene: ArtworkScene, args: { shape: string; x?: number; y?: number; width?: number; height?: number; fill?: string; stroke?: string; stroke_width?: number; filled?: boolean; rotation?: number; opacity?: number; name?: string; side?: 'front' | 'back' }): ArtworkResult {
   const id = ARTWORK_SHAPES.find(shape => shape === args.shape) ?? REPLACED_SHAPES[args.shape] ?? ARTWORK_SHAPES.find(shape => shape === ({ rectangle: 'rect', square: 'rect', oval: 'ellipse', circle: 'ellipse' } as Record<string, string>)[args.shape]);
   if (!id) throw new ArtworkOpError(`Shape "${args.shape}" is not available. Choose one of: ${ARTWORK_SHAPES.join(', ')}.`);
   const defaults = studioShapeDefaults(id), at = centre(scene);
   const filled = args.filled ?? (args.fill ? true : defaults.shapeFilled);
   const next: DesignElement = {
-    id: newId(), type: 'shape', content: id, layerName: args.name ?? id,
+    id: newId(), type: 'shape', content: id, layerName: args.name ?? shapeName(id),
     x: args.x ?? at.x, y: args.y ?? at.y, rotation: args.rotation ?? 0, color: args.fill ?? scene.ink, opacity: args.opacity ?? 100, locked: false,
     printMethod: DEFAULT_PRINT_METHOD, aspectLocked: false, side: onSide(scene, args.side),
     ...defaults,
@@ -273,7 +275,7 @@ export function transformObjects(elements: DesignElement[], args: { ids: string[
     if (args.height && !args.width) width = args.height / ratio;
     const scaleText = element.type === 'text' ? width / Math.max(1, element.width) : 1;
     return { ...element, x: args.x ?? element.x + (args.dx ?? 0), y: args.y ?? element.y + (args.dy ?? 0), width, height,
-      ...(element.type === 'text' && (width!==element.width||height!==element.height) ? {autoWidth:false,autoHeight:false,fontSize:round((element.fontSize??30)*scaleText),textScaleY:(element.textScaleY??100)*(height/Math.max(1,element.height))/scaleText} : {}),
+      ...(element.type === 'text' && (width!==element.width||height!==element.height) ? {...(Math.abs(height/Math.max(1,element.height)/scaleText-1)<.001&&element.textFrameMode==='point'?{}:{autoWidth:false,autoHeight:false}),fontSize:round((element.fontSize??30)*scaleText),textScaleY:(element.textScaleY??100)*(height/Math.max(1,element.height))/scaleText} : {}),
       rotation: args.rotation ?? element.rotation + (args.rotate_by ?? 0) };
   });
   return { elements: next, summary: `Moved or resized ${ids.size} object${ids.size === 1 ? '' : 's'}` };

@@ -186,7 +186,7 @@ export function WarpedArtwork({
   useEffect(() => {
     const source = sourceRef.current;
     if (!source || interacting) return;
-    let cancelled = false;
+    let cancelled = false, tries = 0, again: ReturnType<typeof setTimeout> | undefined;
     const capture = async () => {
       const width = Math.max(1, source.offsetWidth || element.width);
       const height = Math.max(1, source.offsetHeight || element.height);
@@ -200,11 +200,14 @@ export function WarpedArtwork({
         const raster = await toCanvas(source, { pixelRatio: artworkPixelRatio(width+(padding+settledRoom)*2,height+(padding+settledRoom)*2,Math.max(displayScale,screenScale)*sampling,density), width: width + padding * 2, height: height + padding * 2, skipFonts: true, style: { width: `${width}px`, height: `${height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
         if (!cancelled) { capturedSignature.current = signature; setSourceCanvas(raster); }
       } catch {
-        if (!cancelled) setSourceCanvas(null);
+        if (cancelled) return;
+        setSourceCanvas(null);
+        // On a busy screen the effects inside can outlast one wait; without another try the bend never showed.
+        if (++tries < 20) again = setTimeout(() => void capture(), 500);
       }
     };
     void capture();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(again); };
   }, [signature, element.width, element.height, dimensions.width, dimensions.height,displayScale,density,interacting,sampling,settledRoom]);
 
   useEffect(() => {
@@ -354,7 +357,8 @@ export function WarpedArtwork({
   })) : [];
 
   return <div className={`relative w-full overflow-visible ${element.type === 'text' ? 'h-auto' : 'h-full'}`} data-warp-layer>
-    <div ref={sourceRef} aria-hidden className={element.type === 'text' ? 'pointer-events-none relative w-full opacity-0' : 'pointer-events-none absolute inset-0 opacity-0'}><ArtworkResolutionContext.Provider value={displayScale*sampling}>{children}</ArtworkResolutionContext.Provider></div>
+    {/* The plain artwork shows until its warp is drawn, so it is never missing. */}
+    <div ref={sourceRef} aria-hidden className={element.type === 'text' ? `pointer-events-none relative w-full ${sourceCanvas ? 'opacity-0' : ''}` : `pointer-events-none absolute inset-0 ${sourceCanvas ? 'opacity-0' : ''}`}><ArtworkResolutionContext.Provider value={displayScale*sampling}>{children}</ArtworkResolutionContext.Provider></div>
     <canvas ref={canvasRef} className="absolute" style={{ left: -padding - room, top: -padding - room, width: dimensions.width + (padding + room) * 2, height: dimensions.height + (padding + room) * 2 }} aria-label="Warped design" data-warp-canvas data-warp-expected={signature + JSON.stringify(warp)} />
     {editing && displayedWarp.mode === 'freeform' ? (
       <svg className="pointer-events-none absolute inset-0 z-50 h-full w-full overflow-visible" viewBox={`0 0 ${dimensions.width} ${dimensions.height}`} preserveAspectRatio="none" data-warp-mesh data-editor-chrome>

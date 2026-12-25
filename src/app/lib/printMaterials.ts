@@ -66,7 +66,7 @@ const CONTROLS: Record<MaterialId, TextEffectControl[]> = {
   'fill-embroidery': [range('angle', 'Thread direction', 20, 0, 180), range('length', 'Stitch length', 9, 3, 30), range('border', 'Satin border', 3.5, 0, 12, .5), ...thread(1.1, 25, 50)],
   'puff-embroidery': [range('slant', 'Thread slant', 6, -60, 60), range('length', 'Longest stitch', 40, 3, 60), ...thread(1.3, 100, 70)],
   'worn-stitch': [range('slant', 'Thread slant', 12, -60, 60), range('length', 'Longest stitch', 18, 3, 60), ...thread(1.4, 40, 40, 45, 55)],
-  'chenille-patch': [range('size', 'Loop size', 3, 1.5, 8, .25), range('raise', 'Raised', 70), range('fluff', 'Fluff', 45), range('border', 'Felt border', 5, 0, 20, .5), color('color', 'Felt colour', '#f3efe4'), light()],
+  'chenille-patch': [{ ...select('pile', 'Pile', 'yarn', [['yarn', 'Yarn rows'], ['loops', 'Round loops']]), legacy: 'loops' } as TextEffectControl, range('size', 'Loop size', 3, 1.5, 8, .25), range('raise', 'Raised', 70), range('fluff', 'Fluff', 45), range('border', 'Felt border', 5, 0, 20, .5), color('color', 'Felt colour', '#f3efe4'), light()],
   'chain-embroidery-fill': [range('size', 'Chain width', 3.2, 1.5, 9, .1), range('length', 'Chain length', 5, 2, 14, .25), range('raise', 'Raised', 40), range('sheen', 'Sheen', 35), range('wear', 'Missing threads', 0), range('loose', 'Loose threads', 0), light()],
   'cross-embroidery': [range('size', 'Stitch size', 4, 2, 12, .25), range('thread', 'Thread width', 1.3, .5, 4, .1), range('sheen', 'Sheen', 35), range('wear', 'Missing threads', 0), light()],
   'outline-stitch': [select('fill', 'Inside', 'keep', [['keep', 'Keep'], ['empty', 'Empty']]), select('tone', 'Thread', 'auto', [['auto', 'Contrast'], ['ink', 'Own colour'], ['pick', 'Pick colour']]), color('color', 'Thread colour', '#ffffff'), range('inset', 'From edge', 3, .5, 16, .25), range('rows', 'Rows', 1, 1, 4), range('gap', 'Row gap', 3, 1.5, 10, .25), range('length', 'Stitch length', 5, 2, 20, .25), range('thread', 'Thread width', 1.2, .5, 4, .1), range('wear', 'Missing threads', 0), light()],
@@ -365,8 +365,21 @@ function drawMaterial(type: MaterialId, data: Uint8ClampedArray, w: number, h: n
       const form = measure(data, w, h, scale, 26), loop = n('size') * scale, raise = p('raise'), fluff = p('fluff'), border = n('border') * scale, felt = col('color');
       const tuft = (x: number, y: number) => { const u = x / loop, v = y / loop, ix = Math.floor(u), iy = Math.floor(v); let best = 9, id = 0, bx = 0, by = 0; for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) { const px = ix + ox + .15 + hash(ix + ox, iy + oy, seed) * .7, py = iy + oy + .15 + hash(ix + ox, iy + oy, seed + 7) * .7, d = Math.hypot(u - px, v - py); if (d < best) { best = d; id = hash(ix + ox, iy + oy, seed + 17); bx = u - px; by = v - py; } } return [best, id, bx, by]; };
       const dome = surface(form, j => { const t = clamp(form.d[j] / Math.max(1, Math.min(form.r[j], 11 * scale))); return Math.sqrt(1 - (1 - t) ** 2) * 6 * scale * raise; }, Math.max(1, Math.round(scale)));
+      const rows = text('pile') === 'yarn', flow = rows ? boxBlur(form.d, w, h, Math.max(1, Math.round(scale * .8))) : undefined;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const j = y * w + x, i = j * 4, a = data[i + 3] / 255; if (!a) continue;
+        if (rows) {
+          // Rows of thick yarn that follow the outline, each a chain of soft loops, as a chenille machine lays them.
+          const [ink, at] = inkOf(form, j), [sx, sy] = slopes(flow!, x, y), [gx, gy] = slopes(dome, x, y), sl = Math.hypot(sx, sy) || 1, ox = sx / sl, oy = sy / sl, tx = -oy, ty = ox;
+          const wobble = (noise(x / (loop * 2.2), y / (loop * 2.2), seed + 5) - .5) * .5, depth = flow![j] / loop + wobble, row = Math.floor(depth), f = depth - row - .5;
+          const along = (x * tx + y * ty) / (loop * .82) + hash(row, 3, seed) * 7 + Math.abs(f) * .9, link = Math.floor(along), g = along - link - .5;
+          const round = Math.sqrt(Math.max(0, 1 - Math.min(1, (f * f * 3.4 + g * g * 2.1)))), tone = .93 + hash(link, row, seed + 9) * .14;
+          const fuzz = (hash(Math.floor(x / scale * 2), Math.floor(y / scale * 2), seed + 2) - .5) * fluff * .26 + (noise(x / (scale * .8), y / (scale * .8), seed + 3) - .5) * fluff * .3;
+          const strand = Math.sin((along * 2 + f * 3) * Math.PI * 2) * .1, nx = -gx * .8 + ox * f * 1.7 + tx * g * 1.1, ny = -gy * .8 + oy * f * 1.7 + ty * g * 1.1, nn = Math.hypot(nx, ny, 1), diffuse = Math.max(0, (nx * lx + ny * ly + lz) / nn);
+          const nap = noise(x / (scale * .9), y / (scale * .9), seed + 11) * fluff * scale * 1.1;
+          paint(i, ink[at], ink[at + 1], ink[at + 2], ((.42 + diffuse * .62) * (.62 + .42 * round) + strand * round) * tone + fuzz, 0, a * clamp(form.d[j] - nap + .8));
+          continue;
+        }
         const [dist, id, bx, by] = tuft(x, y), [gx, gy] = slopes(dome, x, y), [ink, at] = inkOf(form, j), turn = Math.atan2(by, bx), yarn = Math.sin(dist * 13 + turn + id * 9), nx = -gx + bx * 1.5 + Math.cos(turn) * yarn * .22, ny = -gy + by * 1.5 + Math.sin(turn) * yarn * .22, nn = Math.hypot(nx, ny, 1), diffuse = Math.max(0, (nx * lx + ny * ly + lz) / nn), hair = (hash(Math.floor(x / scale * 1.6), Math.floor(y / scale * 1.6), seed + 2) - .5) * fluff * .3, deep = 1 - smooth((dist - .38) * 2.1) * .5;
         paint(i, ink[at], ink[at + 1], ink[at + 2], (.36 + diffuse * .78) * deep * (.92 + id * .16) + hair, 0, a * clamp(form.d[j] - (1 - smooth(1 - dist)) * loop * .3 + .6));
       }
@@ -376,7 +389,7 @@ function drawMaterial(type: MaterialId, data: Uint8ClampedArray, w: number, h: n
         const far = insideDistance(outside, w, h); grown = new Float32Array(size);
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
           const j = y * w + x, cover = clamp(border + .5 - far[j]); if (cover <= 0) continue;
-          grown[j] = cover; const nap = .93 + (hash(Math.floor(x / scale * 1.4), Math.floor(y / scale * 1.4), seed + 4) - .5) * .13 + (noise(x / (3 * scale), y / (3 * scale), seed + 6) - .5) * .1, near = 1 - .42 * Math.exp(-far[j] / (1.7 * scale)), rim = border - far[j] < scale ? .9 : 1; behind(out, j * 4, felt[0] * nap * near * rim, felt[1] * nap * near * rim, felt[2] * nap * near * rim, cover);
+          grown[j] = cover; const nap = .93 + (noise((x + y * .6) / (2.4 * scale), (y - x * .6) / (.42 * scale), seed + 4) - .5) * .13 + (noise((x - y * .8) / (.42 * scale), (y + x * .8) / (2.4 * scale), seed + 5) - .5) * .13 + (noise(x / (3 * scale), y / (3 * scale), seed + 6) - .5) * .1, near = 1 - .42 * Math.exp(-far[j] / (1.7 * scale)), rim = border - far[j] < scale ? .9 : 1; behind(out, j * 4, felt[0] * nap * near * rim, felt[1] * nap * near * rim, felt[2] * nap * near * rim, cover);
         }
       }
       castShadow(3.4 * scale, .7, grown);
