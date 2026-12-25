@@ -5,6 +5,7 @@ import {snapshotBrush,offsetRecordedStroke,type RecordedStroke} from '../../../l
 import {garmentWearMarks,cropWearMarks} from '../../../lib/wearEditing';
 import {garmentWearPalette} from './GarmentWearAppearance';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { toast } from 'sonner';
 import { cn } from '../../ui/utils';
 import type { DesignElement } from '../PrintStudioEditor';
 import { DEFAULT_PRINT_METHOD } from '../PrintStudioEditor';
@@ -35,6 +36,7 @@ interface PrintsDrawLayerProps {
   detail?:number;
   garmentSide?: 'front' | 'back';
   onFinishDrawing?: (id:string)=>void;
+  selectedId?: string | null;
 }
 
 interface Pt {
@@ -155,10 +157,10 @@ function eraseRadius(canvas: HTMLCanvasElement, tool: PrintsStudioTool, size: nu
   return size / 2 * canvas.width / Math.max(1, width);
 }
 
-function isErasable(el: DesignElement, tool: PrintsStudioTool) {
+function isErasable(el: DesignElement, tool: PrintsStudioTool, pictureId?: string | null) {
   if (el.locked || el.hidden) return false;
   if (tool === 'distressEraser') return el.type === 'distress';
-  return isPaintElement(el) || (el.type === 'shape' && el.shapeGeometry === 'bounds');
+  return isPaintElement(el) || (el.type === 'shape' && el.shapeGeometry === 'bounds') || (el.type === 'image' && el.id === pictureId);
 }
 
 function canvasFromImage(img: HTMLImageElement) {
@@ -228,6 +230,12 @@ function canvasHasInk(canvas: HTMLCanvasElement) {
   return false;
 }
 
+/** Lets the live artwork show through while it is being erased (see perspective-artwork.css). */
+function markErasing(content: HTMLElement, on: boolean) {
+  content.toggleAttribute('data-erasing', on);
+  content.closest('[data-print-id]')?.querySelectorAll('[data-perspective-artwork]').forEach(node => node.toggleAttribute('data-erasing', on));
+}
+
 export function PrintsDrawLayer({
   zone,
   garmentMask,
@@ -239,6 +247,7 @@ export function PrintsDrawLayer({
   displayScale=1,
   detail=1,
   onFinishDrawing,
+  selectedId,
 }: PrintsDrawLayerProps) {
   const settings = usePrintsStudio();
   // Strokes use the ink the colour button shows, so the default ink stays readable on dark garments.
@@ -264,6 +273,8 @@ export function PrintsDrawLayer({
   // Assisted drawing works in artboard units, so it lines up with the guides at any zoom.
   const assisted=(point:Pt,canvas:HTMLCanvasElement):Pt=>{const assist=strokeAssistRef.current;if(!assist||!assetProject)return point;const sx=assetProject.width/canvas.width,sy=assetProject.height/canvas.height,next=assist(point.x*sx,point.y*sy);return {...point,x:next.x/sx,y:next.y/sy};};
   const finishTapRef=useRef<{id:string;x:number;y:number;time:number}|null>(null);
+  // Picking the eraser clears the selection, so the picture that was selected is remembered here. Only that picture is cut.
+  const eraseTargetRef = useRef<string | null>(null); if (studio.tool === 'select') eraseTargetRef.current = selectedId ?? null;
   const eraseMasksRef = useRef<SVGSVGElement>(null);
   const lastErasePtRef = useRef<Pt | null>(null);
   const eraseFlushRef = useRef<number | null>(null);
@@ -665,7 +676,7 @@ export function PrintsDrawLayer({
         layer.content.style.maskImage = layer.previousMask;
       }
       if (layer.relief) layer.relief.style.visibility = layer.previousReliefVisibility;
-      layer.content.style.willChange = '';
+      layer.content.style.willChange = ''; markErasing(layer.content, false);
       layer.mask.remove();
     }
   };
@@ -686,7 +697,7 @@ export function PrintsDrawLayer({
     const centers = points.map(point => ({ x: point.x * scaleX, y: point.y * scaleY }));
 
     for (const element of elementsRef.current) {
-      if (!isErasable(element, tool) || (element.side ?? 'front') !== sideRef.current) continue;
+      if (!isErasable(element, tool, eraseTargetRef.current) || (element.side ?? 'front') !== sideRef.current) continue;
 
       const angle = element.rotation * Math.PI / 180;
       const cos = Math.cos(angle);
@@ -735,7 +746,7 @@ export function PrintsDrawLayer({
         layers.set(element.id, layer);
         content.style.maskImage = `url("#${mask.id}")`;
         // Keep the artwork as a cached layer while erasing, so each move redraws only the mask, not every wear mark.
-        content.style.willChange = 'transform';
+        content.style.willChange = 'transform'; markErasing(content, true);
         if (relief) relief.style.visibility = 'hidden';
       }
 
@@ -749,7 +760,7 @@ export function PrintsDrawLayer({
 
   const commitEraser = async (layers: Map<string, EraseLayer>) => {
     const results = await Promise.all([...layers.values()].map(async ({ element, content, contours }) => {
-      if (element.drawing || element.wear || (element.type === 'shape' && element.shapeGeometry === 'bounds')) {
+      if (element.drawing || element.wear || element.type === 'image' || (element.type === 'shape' && element.shapeGeometry === 'bounds')) {
         return { element, next: { ...element, eraseContours: [...(element.eraseContours ?? []), ...contours] } };
       }
 
@@ -1078,7 +1089,7 @@ export function PrintsDrawLayer({
     }
     strokeRef.current = [];
     shapeStrokeRef.current = [];
-    lastErasePtRef.current = null;
+    const last = lastErasePtRef.current; lastErasePtRef.current = null;
     smoothTipRef.current = null;
     stabilizerRef.current = null;
     lastDistressStampRef.current = null;
@@ -1098,6 +1109,8 @@ export function PrintsDrawLayer({
       if (!layers) return;
       if (eraseFlushRef.current !== null) cancelAnimationFrame(eraseFlushRef.current);
       flushEraser();
+      if (tool === 'eraser' && !layers.size && last && canvas && elementsRef.current.some(el => el.type === 'image' && !el.locked && !el.hidden && (el.side ?? 'front') === sideRef.current
+        && Math.abs(last.x / canvas.width * (zone?.clientWidth ?? 0) - el.x) < el.width / 2 && Math.abs(last.y / canvas.height * (zone?.clientHeight ?? 0) - el.y) < el.height / 2)) toast('To erase a picture, select it first, then pick the eraser.', { id: 'erase-picture' });
       void commitEraser(layers);
       return;
     }

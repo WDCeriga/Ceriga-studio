@@ -375,7 +375,7 @@ const hueShifted = api.applyImageGrade(new Uint8ClampedArray([230, 30, 30, 255, 
 assert(Math.abs(hueShifted[0] - hueShifted[1]) < 3 && hueShifted[6] > hueShifted[4] + 150, 'the mixer changes only the chosen colour');
 const mappedGrade = api.applyImageGrade(gradeSource, gradeWidth, gradeHeight, { map: { amount: 100, stops: [{ position: 0, color: '#000000' }, { position: 100, color: '#ff0000' }] } });
 assert(mappedGrade[1] === 0 && mappedGrade[2] === 0 && mappedGrade[0] > 0, 'gradient map replaces colour by tone');
-for (const gradeCase of [{ clarity: 60 }, { denoise: 60 }, { vibrance: 50 }, { black: 30, mid: 90, white: 220 }]) { const graded = api.applyImageGrade(gradeSource, gradeWidth, gradeHeight, gradeCase); for (let i = 3; i < graded.length; i += 4) assert.equal(graded[i], gradeSource[i], 'alpha is preserved'); }
+for (const gradeCase of [{ clarity: 60 }, { dehaze: 70 }, { dehaze: -50 }, { denoise: 60 }, { vibrance: 50 }, { black: 30, mid: 90, white: 220 }]) { const graded = api.applyImageGrade(gradeSource, gradeWidth, gradeHeight, gradeCase); for (let i = 3; i < graded.length; i += 4) assert.equal(graded[i], gradeSource[i], 'alpha is preserved'); }
 const gradeLevels = api.autoLevels(api.imageHistogram(new Uint8ClampedArray(Array.from({ length: 100 }, (_, i) => [60 + i, 60 + i, 60 + i, 255]).flat())));
 assert(gradeLevels.black >= 60 && gradeLevels.white <= 159 && gradeLevels.white > 150, 'auto tone finds the real range');
 console.log('artwork engine: image grade ok');

@@ -61,7 +61,8 @@ const BAR_HEIGHT = 36, EDGE = 8, HANDLE_CLEARANCE = 18, DOCK_CLEARANCE = 72;
 export function contextBarPlacement(anchor: AnchorRect, hostWidth: number, hostHeight: number, barWidth: number) {
   const half = barWidth / 2, centre = anchor.x + anchor.width / 2, across = Math.max(EDGE + half, Math.min(hostWidth - EDGE - half, centre));
   const aboveTop = anchor.y - GAP, belowTop = anchor.y + anchor.height + HANDLE_CLEARANCE;
-  if (aboveTop >= EDGE) return { left: across, top: aboveTop, side: 'top' as const };
+  // Placed above, `top` is the bar's lower edge.
+  if (aboveTop >= EDGE + BAR_HEIGHT) return { left: across, top: aboveTop, side: 'top' as const };
   if (!hostHeight || belowTop + BAR_HEIGHT <= hostHeight - DOCK_CLEARANCE) return { left: across, top: belowTop, side: 'bottom' as const };
   const beside = Math.max(EDGE, Math.min(hostHeight - DOCK_CLEARANCE - BAR_HEIGHT, anchor.y + anchor.height / 2 - BAR_HEIGHT / 2));
   if (anchor.x + anchor.width + HANDLE_CLEARANCE + barWidth <= hostWidth - EDGE) return { left: anchor.x + anchor.width + HANDLE_CLEARANCE + half, top: beside, side: 'bottom' as const };
@@ -124,18 +125,22 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
   const [place, setPlace] = useState<BarPlace>(readPlace);
   const [drag, setDrag] = useState<{ x: number; y: number; dock: 'left' | 'right' | null } | null>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
+  /** Its width with every word showing, for this set of actions. */
+  const [full, setFull] = useState(0), kind = actions.map(action => action.id).join(); useLayoutEffect(() => setFull(0), [kind]);
   const shown = Boolean(anchor) && !hidden;
   useEffect(() => { try { if (place.mode === 'follow') localStorage.removeItem(PLACE_KEY); else localStorage.setItem(PLACE_KEY, JSON.stringify(place)); } catch { /* not kept */ } }, [place]);
   // Measure when the bar's size changes, not on every render (each read forces a page layout).
   useLayoutEffect(() => {
     const node = bar.current; if (!node) return;
-    const measure = () => { setSize({ width: node.offsetWidth, height: node.offsetHeight }); const host = node.offsetParent as HTMLElement | null; if (host) setFrame(frameFor(host)); };
+    const measure = () => { if (!node.hasAttribute('data-compact') && !node.hasAttribute('data-dock')) setFull(node.offsetWidth); setSize({ width: node.offsetWidth, height: node.offsetHeight }); const host = node.offsetParent as HTMLElement | null; if (host) setFrame(frameFor(host)); };
     measure();
     const observer = new ResizeObserver(measure); observer.observe(node);
     const host = node.offsetParent as HTMLElement | null; if (host) observer.observe(host);
     addEventListener('resize', measure);
     return () => { observer.disconnect(); removeEventListener('resize', measure); };
   }, [shown, place.mode === 'dock']);
+  // Panning and zooming move the canvas under the window. Read it again once the selection has stopped moving.
+  useEffect(() => { if (!shown) return; const timer = window.setTimeout(() => { const host = bar.current?.offsetParent as HTMLElement | null; if (!host) return; const next = frameFor(host); setFrame(now => now && Math.abs(now.top - next.top) + Math.abs(now.left - next.left) + Math.abs(now.right - next.right) + Math.abs(now.bottom - next.bottom) < 1 ? now : next); }, 140); return () => window.clearTimeout(timer); }, [shown, anchor?.x, anchor?.y, anchor?.width, anchor?.height]);
   // The bar follows the selection and can be dragged anywhere on the canvas, on every device (no fixed dock).
   const tabletDock = false;
   useLayoutEffect(() => {
@@ -158,7 +163,9 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
     const centre = drag ? drag.y : place.mode === 'dock' ? down(place.y) : down(.5);
     style = { left: docked === 'left' ? f.left : f.right - size.width, top: clampTop(centre - size.height / 2) };
   } else if (place.mode === 'free') { style = { left: clampLeft(across(place.x)), top: clampTop(down(place.y)) }; }
-  else { const placed = contextBarPlacement(anchor, hostWidth, hostHeight, size.width); const half = size.width / 2; style = { left: Math.max(f.left + half, Math.min(Math.max(f.left + half, f.right - half), placed.left)), top: placed.top }; side = placed.side; }
+  else {
+    // Part of the canvas can sit above the visible area when zoomed or on a tall board, so "room above" starts where the canvas can be seen.
+    const cut = frame ? Math.max(0, frame.top - DOCK_INSET) : 0, found = contextBarPlacement({ ...anchor, y: anchor.y - cut }, hostWidth, hostHeight ? hostHeight - cut : 0, size.width), placed = { ...found, top: found.top + cut }; const half = size.width / 2; style = { left: Math.max(f.left + half, Math.min(Math.max(f.left + half, f.right - half), placed.left)), top: placed.top }; side = placed.side; }
 
   // Dragging by the grip: positions are in the canvas's own units (the Builder interface is scaled).
   const startDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -185,7 +192,7 @@ export function ContextToolbar({ anchor, hostWidth, hostHeight = 0, actions, ove
   };
 
   return <MenuSide.Provider value={docked === 'left' ? 'right' : docked === 'right' ? 'left' : undefined}>
-    <div ref={bar} className="cx-context-bar" role="toolbar" aria-label={label} aria-orientation={docked ? 'vertical' : 'horizontal'} data-side={side} data-place={mode} data-dock={docked ?? undefined} data-dragging={drag ? '' : undefined} data-tablet-dock={tabletDock ? '' : undefined}
+    <div ref={bar} className="cx-context-bar" data-compact={!docked && full > f.right - f.left || undefined} role="toolbar" aria-label={label} aria-orientation={docked ? 'vertical' : 'horizontal'} data-side={side} data-place={mode} data-dock={docked ?? undefined} data-dragging={drag ? '' : undefined} data-tablet-dock={tabletDock ? '' : undefined}
       style={style} onPointerDown={event => event.stopPropagation()}>
       <button type="button" className="cx-context-bar__grip" aria-label="Move toolbar" data-tip={place.mode === 'follow' ? 'Drag to move · drop at a side to dock' : 'Drag to move · double-click to follow the selection'}
         onPointerDown={startDrag} onDoubleClick={() => setPlace({ mode: 'follow' })}

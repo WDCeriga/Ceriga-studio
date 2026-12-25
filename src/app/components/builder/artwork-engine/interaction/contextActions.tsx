@@ -51,6 +51,8 @@ export type ContextHandlers = {
   textInShape?: { warp: () => void; bend: () => void; inside: () => void; knockout: () => void };
   /** Single drawing: swap the brush on every stroke. */
   restyle?: { active?: string; options: { id: string; label: string }[]; apply: (id: string) => void; clear?: () => void };
+  /** Text, shape, picture or drawing: the surface menu. */
+  finish?: ReactNode;
   /** Single drawing: open conversion to an editable vector. */
   makeVector?: () => void;
   /** Single drawing: add or remove popular effects. */
@@ -137,6 +139,7 @@ export function contextActionsFor(selection: ContextSelection, h: ContextHandler
     ...(h.textRecipes.clear ? [{ id: 'sep-clear', label: '' }, { id: 'clear', label: 'Back to original', onSelect: h.textRecipes.clear }] : []),
   ] });
   if (selection.type === 'text' && h.stretchLetters && !locked) primary.push({ id: 'letters', label: 'Letters', icon: <ALargeSmall size={ICON} />, showLabel: true, pressed: h.stretchLetters.on, onSelect: h.stretchLetters.toggle });
+  if (h.finish && !locked) primary.push({ id: 'finish', label: 'Finish', render: h.finish });
   if (primary.length) primary.push({ id: 'sep-p', label: '' });
   return {
     actions: [

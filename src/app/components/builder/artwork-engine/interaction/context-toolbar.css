@@ -85,3 +85,7 @@ html[data-device=tablet] .cx-context-bar__grip::after { content: ""; position: a
 @media (hover: hover) { .cx-context-bar [data-tip]:hover::after, .artwork-canvas-tools [data-tip]:hover::after { opacity: 1; visibility: visible; transition: opacity .12s ease .45s, visibility 0s linear .45s; } }
 .cx-context-bar [data-tip]:focus-visible::after, .artwork-canvas-tools [data-tip]:focus-visible::after { opacity: 1; visibility: visible; }
 .studio-paint-trigger.studio-paint-trigger.cx-colour-well { flex: none; width: 18px; min-width: 0; height: 18px; min-height: 0; border: 0; border-radius: 50%; }
+/* On a narrow canvas the words go, so every tool still fits. */
+.cx-context-bar[data-compact] .cx-context-bar__btn[data-labelled] { padding: 0 6px; }
+.cx-context-bar[data-compact] .cx-context-bar__btn > span { display: none; }
+.cx-context-bar[data-compact] .cx-context-bar__sep { margin: 0 1px; }

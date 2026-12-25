@@ -93,6 +93,7 @@ export function ImageGradeControls({ element, update }: { element: DesignElement
     <div className="cx-grade-block"><span className="cx-grade-title">Detail</span>
       <StudioRange label="Vibrance" min={-100} max={100} value={grade.vibrance ?? 0} unit="" onChange={vibrance => write({ vibrance })} />
       <StudioRange label="Clarity" min={-100} max={100} value={grade.clarity ?? 0} unit="" onChange={clarity => write({ clarity })} />
+      <StudioRange label="Dehaze" min={-100} max={100} value={grade.dehaze ?? 0} unit="" onChange={dehaze => write({ dehaze })} />
       <StudioRange label="Noise reduction" min={0} max={100} value={grade.denoise ?? 0} unit="%" onChange={denoise => write({ denoise })} />
     </div>
     <div className="cx-grade-block"><span className="cx-grade-title">Gradient map</span>

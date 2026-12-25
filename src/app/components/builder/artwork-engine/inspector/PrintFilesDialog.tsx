@@ -32,6 +32,7 @@ function PrintFilesDialog({ elements, title, onClose }: { elements: DesignElemen
   const [source, setSource] = useState<PrintSource>(), [width, setWidth] = useState(CHEST_PRINT_CM), [count, setCount] = useState<number>(), [left, setLeft] = useState<string[]>([]);
   const [film, setFilm] = useState(lastFilm), [base, setBase] = useState(false), [show, setShow] = useState(-1), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null), lib = useRef<typeof import('../../../../lib/printFiles')>(undefined);
+  const [inkNames, setInkNames] = useState<Record<string, string>>({});
   const scene = getArtworkScene().surfaceColour, ground = !surface && !project && /^#[0-9a-f]{6}$/i.test(scene ?? '') ? scene : undefined;
   // The design is read once: this window opens on it as it is now.
   useEffect(() => {
@@ -61,7 +62,7 @@ function PrintFilesDialog({ elements, title, onClose }: { elements: DesignElemen
     if (!source || !lib.current) return;
     setBusy(true); setError('');
     try {
-      const file = await lib.current.printFilesZip({ title, elements, widthCm: width, preview: source, colours, film, base, ground });
+      const file = await lib.current.printFilesZip({ title, elements, widthCm: width, preview: source, colours, film, base, ground, inkNames });
       const url = URL.createObjectURL(file.blob), link = document.createElement('a'); link.href = url; link.download = file.fileName; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (reason) { setError(friendlyError(reason, 'The print files could not be made. Try again.')); }
     setBusy(false);
@@ -76,14 +77,17 @@ function PrintFilesDialog({ elements, title, onClose }: { elements: DesignElemen
           {source && films && <>
             <div className="cx-print-files__plates" role="group" aria-label="Show">
               <button type="button" aria-pressed={shown < 0} onClick={() => setShow(-1)}><i className="is-all" /><span>All inks</span></button>
-              {films.map((plate, i) => <button key={i} type="button" aria-pressed={shown === i} onClick={() => setShow(i)}><i style={{ background: plate.colour }} /><span>{plate.name}</span><small>{plate.colour.toUpperCase()}</small></button>)}
+              {films.map((plate, i) => <button key={i} type="button" aria-pressed={shown === i} onClick={() => setShow(i)}><i style={{ background: plate.colour }} /><span>{inkNames[plate.colour]?.trim() || plate.name}</span><small>{plate.colour.toUpperCase()}</small></button>)}
             </div>
+            {shown >= 0 && !films[shown].base && <label className="cx-print-files__name"><span>Ink name</span><input aria-label="Ink name" maxLength={40} placeholder="Your printer’s ink number" value={inkNames[films[shown].colour] ?? ''} onChange={event => setInkNames(value => ({ ...value, [films[shown].colour]: event.target.value }))} /></label>}
             {!source.plates && <section><div className="cx-inks__count"><span>{colours.length} colour{colours.length === 1 ? '' : 's'} found</span>
               <button type="button" aria-label="Fewer colours" disabled={colours.length < 2} onClick={() => { setCount(colours.length - 1); setShow(-1); }}><Minus size={14} /></button>
               <button type="button" aria-label="More colours" disabled={(count ?? colours.length) >= 8} onClick={() => { setCount(Math.min(8, Math.max(count ?? 0, colours.length) + 1)); setShow(-1); }}><Plus size={14} /></button></div>
               <div className="cx-inks__found" role="group" aria-label="Colours to print">{colours.map(item => <button key={item.colour} type="button" aria-pressed={item.keep} onClick={() => { setShow(-1); setLeft(value => item.keep ? [...value, item.colour] : value.filter(colour => colour !== item.colour)); }}><i style={{ background: item.colour }} /><span>{item.name.replace(' ink', '')}</span></button>)}</div>
               <p className="artwork-library-hint">Tap a colour to leave it out, such as one the garment already shows.</p></section>}
             <label className="studio-switch"><span>White base for dark garments</span><input type="checkbox" checked={base} onChange={event => { setBase(event.target.checked); setShow(-1); }} /></label>
+            {films.filter(plate => !plate.base).length > 1 && <section><h3>Overlap</h3><div className="artwork-level-choices" role="group" aria-label="Overlap">{([[0, 'None'], [.15, 'Fine'], [.3, 'Wide']] as const).map(([trap, label]) => <button key={label} type="button" aria-pressed={(film.trap ?? 0) === trap} onClick={() => change({ trap })}>{label}</button>)}</div>
+              <p className="artwork-library-hint">Lighter inks slip under darker ones, so no gap shows if the press shifts.</p></section>}
             <section><h3>Fades and shading</h3><div className="artwork-level-choices" role="group" aria-label="Fades and shading">{MODES.map(([id, label]) => <button key={id} type="button" aria-pressed={film.mode === id} onClick={() => change({ mode: id })}>{label}</button>)}</div>
               <p className="artwork-library-hint">{MODES.find(([id]) => id === film.mode)![2]}</p>
               {film.mode === 'dots' && <><StudioRange label="Dots per inch" min={20} max={65} unit="" value={film.lines} onChange={lines => change({ lines })} /><StudioRange label="Angle" min={0} max={90} step={.5} unit="°" value={film.angle} onChange={angle => change({ angle })} /></>}</section>

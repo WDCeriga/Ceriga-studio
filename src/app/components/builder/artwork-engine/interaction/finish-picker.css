@@ -1,0 +1,19 @@
+/* Finish menu on the floating bar. */
+.cx-finish{z-index:1200;display:flex;flex-direction:column;width:372px;max-width:calc(100vw - 24px);max-height:min(420px,calc(var(--radix-popover-content-available-height) - 8px));overflow:hidden;border-radius:14px;outline:none;background:#fff;color:#1f1f1d;font:400 12px/1.35 Inter,sans-serif;box-shadow:0 0 0 1px rgb(0 0 0/.06),0 2px 4px -1px rgb(0 0 0/.06),0 12px 32px rgb(0 0 0/.12);transform-origin:var(--radix-popover-content-transform-origin);animation:cx-finish-in .16s cubic-bezier(.2,.8,.2,1)}
+@keyframes cx-finish-in{from{opacity:0;transform:scale(.98)}}
+@media(prefers-reduced-motion:reduce){.cx-finish{animation:none}}
+.cx-finish button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.cx-finish button:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px #1f1f1d}
+.cx-finish__groups{display:flex;flex-shrink:0;gap:1px;padding:8px 8px 2px}
+.cx-finish .cx-finish__groups button{flex:1 1 auto;height:30px;padding:0 7px;border-radius:8px;color:#6b6b67}
+.cx-finish .cx-finish__groups button[aria-selected=true]{background:#f1f1ee;color:#1f1f1d;font-weight:500}
+.cx-finish__grid{display:grid;grid-template-columns:repeat(4,1fr);align-content:start;gap:4px;min-height:0;padding:6px 8px 10px;overflow:auto;overscroll-behavior:contain}
+.cx-finish .cx-finish__grid button{display:grid;justify-items:center;gap:2px;padding:6px 3px 7px;border-radius:9px;text-align:center}
+@media(hover:hover){.cx-finish .cx-finish__grid button:hover{background:#f6f6f4}}
+.cx-finish .cx-finish__grid button[aria-pressed=true]{background:#ededea;box-shadow:inset 0 0 0 1.5px #1f1f1d}
+.cx-finish__grid i{display:block;width:56px;height:56px}
+.cx-finish__grid span{font-size:11px;line-height:1.25}
+.cx-finish__foot{display:flex;flex-shrink:0;justify-content:space-between;padding:6px 8px;box-shadow:0 -1px 0 rgb(0 0 0/.06)}
+.cx-finish .cx-finish__foot button{display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px}
+@media(hover:hover){.cx-finish .cx-finish__foot button:hover{background:#f6f6f4}}
+@media(pointer:coarse){.cx-finish .cx-finish__groups button,.cx-finish .cx-finish__foot button{height:40px}}

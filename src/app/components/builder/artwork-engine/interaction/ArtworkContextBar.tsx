@@ -25,10 +25,14 @@ import { clearRestyle, restyleDrawing } from '../../../../lib/drawingRestyle';
 import { BRUSH_PRESETS, type BrushPreset } from '../../../../lib/drawingBrush';
 import { TEXT_EFFECTS, createShapeEffect, type TextEffectId } from '../../../../lib/textEffects';
 
-const QUICK_DRAWING_EFFECTS = (['satin-embroidery', 'worn-stitch', 'soft-puff', 'cracked-ink', 'distressed', 'halftone', 'riso', 'screen-print', 'sticker', 'glow', 'long-shadow', 'worn-foil', 'chrome', 'glitter', 'gradient'] as TextEffectId[]).map(id => ({ id, label: TEXT_EFFECTS.find(effect => effect.id === id)?.label ?? id }));
+const QUICK_DRAWING_EFFECTS = (['distressed', 'halftone', 'riso', 'screen-print', 'sticker', 'glow', 'long-shadow', 'gradient'] as TextEffectId[]).map(id => ({ id, label: TEXT_EFFECTS.find(effect => effect.id === id)?.label ?? id }));
 const QUICK_RESTYLES = ['inflate', 'stipple-tube', 'puffy-paint', 'balloon', 'chrome-tube', 'neon-tube', 'halo-line', 'hairline', 'spray', 'chalk', 'marker', 'pen'].map(id => ({ id, label: BRUSH_PRESETS.find(brush => brush.id === id)?.label ?? id }));
 import { SIMILAR_LABELS, canPasteStyle, copyStyle, pasteStyle, similarChoices, similarTo, useCopiedStyle } from '../state/artworkStyle';
+import { toast } from 'sonner';
+import { finishPicture } from '../image/turnIntoActions';
 import { TURN_TILES, runTurnInto } from '../image/TurnInto';
+import { FinishPicker } from './FinishPicker';
+import { materialOf, setMaterial, takesMaterial } from '../../../../lib/artworkMaterial';
 import { useNewObjectInk } from '../state/useNewObjectInk';
 import { cutLook, imageFilterControls, retouchStrokes, setCutLook, setTopLook, topLook, type ImageFilterId } from '../../../../lib/imageFilters';
 
@@ -105,6 +109,10 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
     crop: selected?.type === 'image' ? () => onCrop(selected.id) : undefined,
     chooseArea: selected?.type === 'image' ? () => studio.setAreaEditing({ id: selected.id, area: { parts: [] } }) : undefined,
     retouch: selected?.type === 'image' ? () => studio.setAreaEditing({ id: selected.id, area: { parts: [] }, retouch: retouchStrokes(selected.imageFilter) }) : undefined,
+    finish: selected && takesMaterial(selected) ? <FinishPicker active={materialOf(selected)} onPick={id => { if (selected.type === 'image') { void finishPicture(selected, id).then(next => { if (next) onUpdate(selected.id, next); else toast('This picture has all the effects it can hold. Remove one first.'); }); return; } const patch = setMaterial(selected, id); if (patch) onUpdate(selected.id, patch); }} onAdjust={() => {
+      if (selected.type === 'image') { revealImageTool('look'); return; }
+      const panel = document.querySelector<HTMLDetailsElement>('.studio-effects-panel'); if (panel) { panel.open = true; requestAnimationFrame(() => panel.scrollIntoView({ block: 'start', behavior: 'smooth' })); }
+    }} /> : undefined,
     makeVector: selected?.type === 'drawing' && selected.drawing?.strokes.length ? () => revealImageTool('vector') : undefined,
     drawingEffects: selected?.type === 'drawing' && selected.drawing?.strokes.length ? {
       options: QUICK_DRAWING_EFFECTS, active: (selected.shapeEffects ?? []).map(effect => effect.type),

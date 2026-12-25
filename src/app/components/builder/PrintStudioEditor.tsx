@@ -4167,6 +4167,7 @@ export function PrintsDesignPreview({
             .map(element => <ImageAdjustmentDefs key={element.id} element={element} />)}
           {editable ? (
             <PrintsDrawLayer
+              selectedId={selectedElement?.id??null}
               onFinishDrawing={id=>{studio.setTool('select');setSelectedId(id);}}
               zone={zoneEl}
               garmentMask={drawingMask}

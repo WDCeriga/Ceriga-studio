@@ -4,10 +4,12 @@ import { loadCustomBrushes, storeCustomBrushes, type CustomBrush } from '../../.
 import { normalizeCrop } from '../../../../lib/artworkCrop';
 import { fitPenPath, mapShapePath } from '../../../../lib/artworkPathOperations';
 import { filteredImagePixels, sourcePixels } from '../../../../lib/imageFilterRendering';
-import { addLook, CUT_LOOKS, lookSettings, lookStack, MAX_LOOKS, type ImageFilterId } from '../../../../lib/imageFilters';
+import { CUT_LOOKS, lookSettings, lookStack } from '../../../../lib/imageFilters';
+import type { MaterialId } from '../../../../lib/printMaterials';
 import { customPatternSettings, initialPatternSettings } from '../../../../lib/patternEditing';
 import { noteColour } from '../../../../lib/recentColours';
-import { isSolid } from '../../../../lib/turnInto';
+import { materialOf, setMaterial } from '../../../../lib/artworkMaterial';
+import { isFlat, isSolid } from '../../../../lib/turnInto';
 import type { cleanLines, contentBox, cutLinePath, findSheet, Pixels, TurnJob } from '../../../../lib/turnInto';
 import type { ShapePath } from '../../../../lib/shapeGeometry';
 import { setImageVersion } from '../../../../lib/assistant/artworkOps';
@@ -46,13 +48,19 @@ const beside = (elements: DesignElement[], id: string, next: DesignElement, belo
 const instead = (elements: DesignElement[], id: string, next: DesignElement) => beside(elements, id, next).map(item => item.id === id ? { ...item, hidden: true } : item);
 const KEPT = 'The original is hidden in Layers.';
 
+/** Puts a finish on a picture. A flat logo that still has its background loses it first, so the finish is on the logo and not on the box round it. */
+export async function finishPicture(element: DesignElement, id: MaterialId | null): Promise<Partial<DesignElement> | null> {
+  const patch = setMaterial(element, id); if (!patch || !id || materialOf(element) || element.imageGrade?.cutout) return patch;
+  const pixels = await visiblePixels(element, 240).catch(() => null);
+  return pixels && isSolid(pixels) && isFlat(pixels) ? { ...patch, imageGrade: { ...element.imageGrade, cutout: { id: 'remove-background', intensity: 100 } } } : patch;
+}
+
 /** `current` is read again after the wait, so edits made meanwhile are kept. */
 export async function turnInto(kind: TurnKind, element: DesignElement, current: () => DesignElement[], ink: string): Promise<TurnResult> {
-  const finish = async (id: ImageFilterId, message: string): Promise<TurnResult> => {
-    // Stitches and gems swap: stones on top of thread only make a muddle.
-    const rival = id === 'crystal-gems' ? 'satin-embroidery' : 'crystal-gems', looks = lookStack(element.imageFilter).filter(look => look.id !== rival), at = looks.findIndex(look => look.id === id);
-    if (at < 0 && looks.length >= MAX_LOOKS) return { message: 'This picture has all the effects it can hold. Remove one first.' };
-    return { elements: current().map(item => item.id === element.id ? { ...item, imageFilter: at < 0 ? addLook(lookSettings(lookStack(item.imageFilter).filter(look => look.id !== rival)), { id, intensity: 100 }) : lookSettings(lookStack(item.imageFilter).filter(look => look.id !== id)) } : item), selectedId: element.id, message: at < 0 ? message : undefined };
+  // Stitches and gems swap: stones on top of thread only make a muddle.
+  const finish = async (id: 'satin-embroidery' | 'crystal-gems', message: string): Promise<TurnResult> => {
+    const on = materialOf(element) === id, patch = await finishPicture(element, on ? null : id), rows = current(), item = rows.find(row => row.id === element.id);
+    return patch ? { elements: rows.map(row => row === item ? { ...row, ...patch } : row), selectedId: element.id, message: on ? undefined : message } : { message: 'This picture has all the effects it can hold. Remove one first.' };
   };
   if (kind === 'stitches') return finish('satin-embroidery', 'Adjust the thread in Effects.');
   if (kind === 'gems') return finish('crystal-gems', 'Change the stones in Effects.');
