@@ -144,6 +144,19 @@ function sharpen(map: SplitMap, pixels: Pixels): Uint16Array {
   return out;
 }
 
+/** Takes lettering out of the picture and closes the holes. `left` is how much of each piece is still there. */
+export function liftWords(pixels: Pixels, lines: { mask: { x: number; y: number; width: number; height: number; on: Uint8Array }; trimmed: boolean; height: number }[], from: { width: number; height: number }, map: SplitMap) {
+  const { width, height } = pixels, kx = width / from.width, ky = height / from.height, all = new Uint8Array(width * height), kept = new Array<number>(map.count + 1).fill(0), size = new Array<number>(map.count + 1).fill(0);
+  for (const { mask, trimmed, height: tall } of lines) {
+    const hole = new Uint8Array(width * height), rim = Math.ceil(1.5 * kx) + 1 + (trimmed ? Math.round(tall * kx * .16) : 0);
+    for (let y = Math.floor(mask.y * ky); y < Math.min(height, (mask.y + mask.height) * ky); y++) for (let x = Math.floor(mask.x * kx); x < Math.min(width, (mask.x + mask.width) * kx); x++) { const u = Math.floor((x + .5) / kx) - mask.x, v = Math.floor((y + .5) / ky) - mask.y; if (u >= 0 && v >= 0 && u < mask.width && v < mask.height && mask.on[v * mask.width + u]) hole[y * width + x] = 1; }
+    growMask(hole, width, height, rim); for (let i = 0; i < all.length; i++) if (hole[i]) all[i] = 1;
+  }
+  const data = fillBehind(pixels.data, all, width, height); for (let i = 0; i < all.length; i++) if (all[i] && data[i * 4 + 3] < 60) data[i * 4 + 3] = 0;
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) { const piece = map.label[y * map.width + x], at = Math.min(height - 1, Math.floor((y + .5) / map.height * height)) * width + Math.min(width - 1, Math.floor((x + .5) / map.width * width)); size[piece]++; if (!all[at]) kept[piece]++; }
+  return { data, width, height, left: kept.map((n, i) => n / Math.max(1, size[i])) };
+}
+
 /** `objects` lists the piece numbers that make each object. Returns every object cut to its own box, and what is left behind them. */
 export function cutPieces(pixels: Pixels, map: SplitMap, objects: number[][]): { pieces: CutPiece[]; behind: Uint8ClampedArray | null; outline: { x: number; y: number }[][] } {
   const { width, height, data } = pixels, total = width * height, owner = new Uint16Array(map.count + 1); objects.forEach((list, at) => list.forEach(piece => { owner[piece] = at + 1; }));

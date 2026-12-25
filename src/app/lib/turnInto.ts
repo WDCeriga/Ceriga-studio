@@ -1,4 +1,5 @@
-import { cutPieces, findPieces, type SplitMap, type SplitMode } from './splitObjects';
+import { closestFont, findLines, readLine, type FontSheet, type WordLine } from './readWords';
+import { cutPieces, findPieces, liftWords, type SplitMap, type SplitMode } from './splitObjects';
 import { contours } from 'd3-contour';
 import simplify from 'simplify-js';
 import { fitVectorContour } from './cleanSketchCurves';
@@ -182,7 +183,7 @@ export function flattenSheet(pixels: Pixels, corners: Corner[], most = 2600): Pi
   return { data: out, width, height };
 }
 
-export type TurnJob = { kind: 'lines' } | { kind: 'silhouette' } | { kind: 'cutline'; gap: number } | { kind: 'stencil'; bridge: number } | { kind: 'trim' } | { kind: 'sheet' } | { kind: 'flatten'; corners: Corner[] } | { kind: 'pieces'; detail: number; mode?: SplitMode } | { kind: 'split'; map: SplitMap; objects: number[][] };
+export type TurnJob = { kind: 'lines' } | { kind: 'silhouette' } | { kind: 'cutline'; gap: number } | { kind: 'stencil'; bridge: number } | { kind: 'trim' } | { kind: 'sheet' } | { kind: 'flatten'; corners: Corner[] } | { kind: 'pieces'; detail: number; mode?: SplitMode } | { kind: 'split'; map: SplitMap; objects: number[][] } | { kind: 'words' } | { kind: 'read'; lines: WordLine[]; sheets: FontSheet[] } | { kind: 'match'; items: { line: WordLine; text: string }[]; sheets: FontSheet[] } | { kind: 'lift'; lines: WordLine[]; from: { width: number; height: number }; map: SplitMap };
 export function runTurn(pixels: Pixels, job: TurnJob) {
   switch (job.kind) {
     case 'lines': return cleanLines(pixels);
@@ -192,6 +193,10 @@ export function runTurn(pixels: Pixels, job: TurnJob) {
     case 'trim': return contentBox(pixels);
     case 'sheet': return findSheet(pixels);
     case 'pieces': return findPieces(pixels, job.detail, job.mode);
+    case 'words': return findLines(pixels);
+    case 'read': return job.lines.map(line => readLine(line, job.sheets));
+    case 'match': return job.items.map(item => closestFont(item.line, item.text, job.sheets));
+    case 'lift': return liftWords(pixels, job.lines, job.from, job.map);
     case 'split': return cutPieces(pixels, job.map, job.objects);
     case 'flatten': return flattenSheet(pixels, job.corners);
   }

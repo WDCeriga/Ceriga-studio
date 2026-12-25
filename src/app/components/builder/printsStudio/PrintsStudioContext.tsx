@@ -87,7 +87,7 @@ const DEFAULT_STATE: PrintsStudioState = {
 };
 
 /** `objects` lists the piece numbers that make up each object to lift out. */
-export type SplitEditing = { detail: number; mode?: SplitMode; map?: SplitMap; objects: number[][] };
+export type SplitEditing = { detail: number; mode?: SplitMode; map?: SplitMap; objects: number[][]; /** Lettering found in the picture. */ words?: import('../artwork-engine/image/wordActions').PictureWords };
 export type AreaEditing = { id: string; look?: number; area: ImageArea; /** Set while the retouch brushes are open: the strokes so far. */ retouch?: RetouchStroke[]; /** Set while a photo is being straightened: the page corners, 0–1. */ corners?: { x: number; y: number }[]; /** Set while a picture is being split into objects. */ split?: SplitEditing };
 
 interface PrintsStudioContextValue extends PrintsStudioState {

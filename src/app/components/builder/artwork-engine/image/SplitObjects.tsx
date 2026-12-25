@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Combine, Sparkles } from 'lucide-react';
+import { Combine, Sparkles, Type } from 'lucide-react';
 import { toast } from 'sonner';
 import type { DesignElement } from '../../PrintStudioEditor';
 import type { SplitEditing } from '../../printsStudio/PrintsStudioContext';
@@ -8,6 +8,7 @@ import { friendlyError } from '../../../../lib/friendlyError';
 import { MAX_OBJECTS } from '../../../../lib/splitObjects';
 import { picturePoint } from './picturePoint';
 import { Slide } from './AreaSelect';
+import type { PictureWord } from './wordActions';
 import './area-select.css';
 import './turn-into.css';
 
@@ -43,13 +44,14 @@ export function SplitOverlay({ element, split, onChange }: { element: DesignElem
       onPointerMove={event => { const live = gesture.current; if (!live || live.id !== event.pointerId) return; event.stopPropagation(); const events = event.nativeEvent.getCoalescedEvents?.() ?? [], before = live.pieces.size; (events.length ? events : [event]).forEach(item => { const piece = under(item); if (piece) live.pieces.add(piece); }); if (live.pieces.size !== before) setTouched([...live.pieces]); }}
       onPointerUp={event => { const live = gesture.current; if (!live || live.id !== event.pointerId) return; event.stopPropagation(); stop(); finish([...live.pieces]); }}
       onPointerCancel={stop} />
+    {split.words?.lines.map((word, i) => word.on && <i key={i} aria-hidden="true" className="cx-split-word" style={{ left: `${word.line.x / split.words!.width * 100}%`, top: `${word.line.y / split.words!.height * 100}%`, width: `${(word.line.width + word.line.height * .3) / split.words!.width * 100}%`, height: `${word.line.height * 1.3 / split.words!.height * 100}%`, transform: `translate(-50%,-50%) rotate(${word.line.angle}deg)` }} />)}
   </div>;
 }
 
 type SetSplit = (next: SplitEditing | ((value: SplitEditing) => SplitEditing)) => void;
 export function SplitBar({ element, split, onSplit, onClose, elements, onChange }: { element: DesignElement; split: SplitEditing; onSplit: SetSplit; onClose: () => void; elements: () => DesignElement[]; onChange: (elements: DesignElement[], id?: string) => void }) {
-  const [busy, setBusy] = useState(false), [redraw, setRedraw] = useState(false), [detail, setDetail] = useState(split.detail), job = useRef<AbortController>(undefined), latest = useRef({ busy, onClose, onSplit, element }); latest.current = { busy, onClose, onSplit, element };
-  const { map, objects, mode } = split, showing = map?.mode, wanted = `${split.detail}/${mode ?? ''}`, looking = !map;
+  const [busy, setBusy] = useState(false), [redraw, setRedraw] = useState(false), [detail, setDetail] = useState(split.detail), job = useRef<AbortController>(undefined), latest = useRef({ busy, onClose, onSplit, element, words: split.words }); latest.current = { words: split.words, busy, onClose, onSplit, element };
+  const { map, objects, mode, words } = split, texts = words?.lines.filter(word => word.on && word.text.trim()).length ?? 0, reading = useRef(0), showing = map?.mode, wanted = `${split.detail}/${mode ?? ''}`, looking = !map;
   useEffect(() => {
     let live = true;
     void import('./turnIntoActions').then(tools => tools.findObjects(latest.current.element, split.detail, mode)).then(found => { if (live) latest.current.onSplit(value => ({ ...value, map: found, objects: found.mode === 'objects' ? Array.from({ length: Math.min(MAX_OBJECTS, found.count) }, (_, i) => [i + 1]) : [] })); })
@@ -58,12 +60,16 @@ export function SplitBar({ element, split, onSplit, onClose, elements, onChange 
   }, [wanted]);
   useEffect(() => { if (detail === split.detail) return; const wait = window.setTimeout(() => latest.current.onSplit(value => ({ ...value, detail, map: undefined, objects: [] })), 220); return () => window.clearTimeout(wait); }, [detail, split.detail]);
   useEffect(() => { const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !latest.current.busy) { event.preventDefault(); event.stopPropagation(); latest.current.onClose(); } }; window.addEventListener('keydown', key, true); return () => { window.removeEventListener('keydown', key, true); job.current?.abort(); }; }, []);
+  // The words are read once, quietly: the picture can be split without them.
+  useEffect(() => { let live = true; if (latest.current.words) return; void import('./wordActions').then(tools => tools.readPictureWords(latest.current.element)).then(found => { if (live) latest.current.onSplit(value => ({ ...value, words: found })); }).catch(() => { if (live) latest.current.onSplit(value => ({ ...value, words: { lines: [], width: 1, height: 1 } })); }); return () => { live = false; }; }, []);
+  const setWord = (at: number, patch: Partial<PictureWord>) => onSplit(value => value.words ? { ...value, words: { ...value.words, lines: value.words.lines.map((word, i) => i === at ? { ...word, ...patch } : word) } } : value);
+  const rematch = async (at: number) => { const word = latest.current.words?.lines[at]; if (!word) return; const turn = ++reading.current, next = await import('./wordActions').then(tools => tools.matchWord(word)).catch(() => word); if (turn === reading.current && latest.current.words?.lines[at]?.text === word.text) setWord(at, { family: next.family, bold: next.bold }); };
   const choose = (next: 'objects' | 'areas') => { if (next !== showing) onSplit({ ...split, mode: next, map: undefined, objects: [] }); };
   const apply = async () => {
-    if (!map || !objects.length || busy) return; const control = job.current = new AbortController(); setBusy(true);
+    if (!map || !objects.length && !texts || busy) return; const control = job.current = new AbortController(); setBusy(true);
     try {
       const [{ splitObjects }, { changeArea }] = await Promise.all([import('./turnIntoActions'), import('./areaEdit')]);
-      const result = await splitObjects(element, map, objects, elements, redraw ? async (source, outline) => (await changeArea(source, { parts: outline.map(points => ({ kind: 'shape' as const, points })) }, 'Remove the blurred patch and continue the background behind it naturally, with nothing new added', control.signal)).content : undefined);
+      const result = await splitObjects(element, map, objects, elements, redraw ? async (source, outline) => (await changeArea(source, { parts: outline.map(points => ({ kind: 'shape' as const, points })) }, 'Remove the blurred patch and continue the background behind it naturally, with nothing new added', control.signal)).content : undefined, split.words);
       if (control.signal.aborted) return;
       if (result.elements) { onClose(); onChange(result.elements, result.selectedId); } if (result.message) toast(result.message);
     } catch (error) { if (!control.signal.aborted && (error as Error)?.name !== 'AbortError') toast.error(friendlyError(error, 'This picture could not be split. Try again.')); }
@@ -77,6 +83,10 @@ export function SplitBar({ element, split, onSplit, onClose, elements, onChange 
       <button type="button" disabled={count < 2} onClick={() => onSplit({ ...split, objects: [objects.flat()] })}><Combine size={15} /><span>Join all</span></button>
       <button type="button" aria-pressed={redraw} onClick={() => setRedraw(!redraw)}><Sparkles size={15} /><span>Redraw behind with AI</span></button>
     </fieldset>
-    <div className="cx-area-bar__row"><span className="cx-area-bar__hint" role="status">{hint}</span><span className="cx-area-bar__gap" /><button type="button" onClick={onClose}>Cancel</button><button type="button" className="is-apply" disabled={busy || !count} onClick={() => void apply()}>{busy ? 'Splitting…' : count > 1 ? `Split ${count} objects` : 'Split'}</button></div>
+    {(!words || words.lines.length > 0) && <fieldset disabled={busy} className="cx-area-bar__row cx-split-words"><span className="cx-area-bar__hint">{words ? 'Words' : 'Reading words…'}</span>
+      {words?.lines.map((word, i) => <span key={i} className="cx-split-words__line" data-on={word.on || undefined}><button type="button" aria-pressed={word.on} aria-label={word.on ? `Keep “${word.text}” as a picture` : `Make “${word.text}” editable text`} onClick={() => setWord(i, { on: !word.on })}><Type size={14} /></button>
+        <input aria-label="Words in the picture" value={word.text} size={Math.max(4, Math.min(24, word.text.length + 1))} maxLength={80} onChange={event => setWord(i, { text: event.target.value, on: Boolean(event.target.value.trim()) })} onBlur={() => void rematch(i)} style={{ fontFamily: `"${word.family}"`, fontWeight: word.bold ? 700 : 400 }} /></span>)}
+      {words && <span className="cx-area-bar__hint">{texts ? 'These become text you can edit.' : 'Tap T to make them editable.'}</span>}</fieldset>}
+    <div className="cx-area-bar__row"><span className="cx-area-bar__hint" role="status">{hint}</span><span className="cx-area-bar__gap" /><button type="button" onClick={onClose}>Cancel</button><button type="button" className="is-apply" disabled={busy || !map || !count && !texts} onClick={() => void apply()}>{busy ? 'Splitting…' : count > 1 && !texts ? `Split ${count} objects` : 'Split'}</button></div>
   </div>;
 }

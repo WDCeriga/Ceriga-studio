@@ -45,7 +45,7 @@ Checked 22 December 2026, gaps worked through again on 25 December 2026, for peo
 | Brushes | Paint, ink, stitch, halftone and object brushes, pressure, symmetry, custom brushes, restyle after drawing | Now matched. No wet paint mixing (Procreate) | Medium |
 | Images and masks | Crop shapes, background removal, clip to shape, wear brush, levels, curves, colour mixer | Now matched, with retouch and reshape brushes | Medium |
 | Colour | Recolour, gradient maps, colourways, colour library | Now matched: sets by word, or taken from a picture | Medium |
-| Layers | Groups, lock, hide, blend modes, fades | Flat pictures were one layer; now they split by ink or by object | High |
+| Layers | Groups, lock, hide, blend modes, fades | Flat pictures were one layer; now they split by ink or by object, and words become editable text | High |
 | Effects | Text and shape effects already stacked; picture effects did not | Now matched, with an area for each effect | High |
 | Patterns | Editable plaids, camo and textiles, true repeat size, all-over prints | Now matched: streetwear, floral, animal, camo and wash prints redrawn, weak ones retired | High |
 | Print preparation | Sharpness check, print method per object, ink wear, embroidery and puff looks, true-size vector files | Now matched, with overlap between inks and typed ink names | Medium |
