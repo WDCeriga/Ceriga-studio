@@ -20,7 +20,7 @@ export type ArtworkWorkspaceInputs = {
 };
 
 /** Creation tools: anything other than plain selection starts something new. */
-const CREATE_TOOLS = new Set(['brush', 'eraser', 'distress', 'distressEraser', 'customArea', 'shapePolygon', 'shapePencil', 'shapeLive', 'textPlace']);
+const CREATE_TOOLS = new Set(['brush', 'eraser', 'distress', 'distressEraser', 'customArea', 'shapePolygon', 'shapePencil', 'shapeLive', 'textPlace', 'bucket']);
 /** Tools that are really direct edits of an existing object. */
 const DIRECT_TOOLS = new Set(['customAreaEdit', 'customAreaAddPoint', 'textTracking']);
 

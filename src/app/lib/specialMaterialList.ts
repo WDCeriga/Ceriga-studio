@@ -28,15 +28,22 @@ export const SPECIAL_MATERIALS = [
   { id: 'bleach', label: 'Bleach', group: 'Treatment' },
   { id: 'laser-etch', label: 'Laser Etch', group: 'Treatment' },
   { id: 'glow-ink', label: 'Glow Ink', group: 'Treatment' },
+  { id: 'colour-field', label: 'Colour Field', group: 'Colour' },
+  { id: 'tie-dye', label: 'Tie-dye', group: 'Colour' },
+  { id: 'marble-ink', label: 'Marbled Ink', group: 'Colour' },
+  { id: 'camo', label: 'Camo', group: 'Colour' },
+  { id: 'watercolour', label: 'Watercolour', group: 'Colour' },
+  { id: 'thick-paint', label: 'Thick Paint', group: 'Colour' },
 ] as const;
 export type SpecialMaterialId = typeof SPECIAL_MATERIALS[number]['id'];
 const IDS = new Set<string>(SPECIAL_MATERIALS.map(item => item.id));
 export const isSpecialMaterial = (id: string): id is SpecialMaterialId => IDS.has(id);
-export const SPECIAL_RANDOM: SpecialMaterialId[] = ['crystal-gems', 'pearl-beads', 'metal-studs', 'sequins', 'seed-beads', 'mirror-tiles', 'glitter-flake', 'liquid-chrome', 'holo-film', 'crinkle-foil', 'leather-patch', 'croc-leather', 'denim-patch', 'faux-fur', 'tufted-rug', 'knitted-in', 'burnout', 'bleach'];
+export const SPECIAL_RANDOM: SpecialMaterialId[] = ['tie-dye', 'marble-ink', 'camo', 'watercolour', 'thick-paint', 'crystal-gems', 'pearl-beads', 'metal-studs', 'sequins', 'seed-beads', 'mirror-tiles', 'glitter-flake', 'liquid-chrome', 'holo-film', 'crinkle-foil', 'leather-patch', 'croc-leather', 'denim-patch', 'faux-fur', 'tufted-rug', 'knitted-in', 'burnout', 'bleach'];
 /** These draw outside the artwork: stones on a thin line, shadows, fur, stains and glow. */
 export const SPECIAL_REACH = new Set<string>(['crystal-gems', 'pearl-beads', 'metal-studs', 'sequins', 'seed-beads', 'mirror-tiles', 'liquid-chrome', 'enamel-pin', 'resin-dome', 'leather-patch', 'croc-leather', 'denim-patch', 'faux-fur', 'tufted-rug', 'knitted-in', 'tapestry-weave', 'fabric-emboss', 'bleach', 'glow-ink']);
 
 export const SPECIAL_NOTES: Record<SpecialMaterialId, string> = {
+  'colour-field': 'soft colours melting into each other', 'tie-dye': 'tie-dye colours inside the artwork', 'marble-ink': 'swirled marbled inks', camo: 'a camouflage pattern inside the artwork', watercolour: 'a watercolour wash with darker edges and soft blooms', 'thick-paint': 'thick oil paint with visible brush ridges',
   'crystal-gems': 'heat-set cut-glass rhinestones placed stone by stone, each faceted and catching the light', 'pearl-beads': 'half-round pearls with a soft lustre, set one by one', 'metal-studs': 'metal studs pressed through the fabric', sequins: 'overlapping sewn-on sequins', 'seed-beads': 'rows of tiny sewn glass beads',
   'mirror-tiles': 'small square mirror tiles like a disco ball', 'glitter-flake': 'chunky glitter with flakes of different sizes', 'liquid-chrome': 'smooth raised liquid chrome', 'holo-film': 'holographic film with shifting rainbow colour', 'crinkle-foil': 'crumpled metallic foil', 'enamel-pin': 'glossy enamel colours held between raised metal lines', 'resin-dome': 'a thick clear resin dome over the print', 'colour-shift': 'colour-shifting ink that changes with the angle',
   'leather-patch': 'a grained leather patch with a stitched edge', 'croc-leather': 'crocodile-embossed leather', 'denim-patch': 'a washed denim patch with a stitched, slightly frayed edge', 'faux-fur': 'long soft faux fur', 'tufted-rug': 'thick tufted yarn pile with carved edges between colours', 'knitted-in': 'the artwork knitted into the garment, stitch by stitch', 'tapestry-weave': 'a woven jacquard tapestry panel', 'mesh-print': 'the artwork cut as open mesh with the garment showing through',
@@ -50,6 +57,12 @@ const light = () => range('light', 'Light from', 225, 0, 360);
 const layout = (value: string) => select('layout', 'Placing', value, [['rows', 'Follow shape'], ['grid', 'Even fill'], ['outline', 'Outline'], ['scatter', 'Scatter']]);
 const metal = (key: string, label: string, value: string, own = true) => select(key, label, value, [['silver', 'Silver'], ['gold', 'Gold'], ['rose', 'Rose'], ['brass', 'Brass'], ['copper', 'Copper'], ['gunmetal', 'Gunmetal'], ['black', 'Black'], ...(own ? [['ink', 'Own colour']] as [string, string][] : [])]);
 export const SPECIAL_CONTROLS: Record<SpecialMaterialId, TextEffectControl[]> = {
+  'colour-field': [range('keep', 'Keep shading', 0), range('grain', 'Grain', 0)],
+  'tie-dye': [select('pattern', 'Fold', 'spiral', [['spiral', 'Spiral'], ['burst', 'Burst'], ['crumple', 'Crumple'], ['stripe', 'Stripes']]), color('color1', 'Colour 1', '#e8386d'), color('color2', 'Colour 2', '#f6b52e'), color('color3', 'Colour 3', '#22a6c9'), color('color4', 'Colour 4', '#6a3fa0'), range('size', 'Size', 40, 5, 100), range('white', 'White folds', 45), range('bleed', 'Bleed', 50)],
+  'marble-ink': [color('color1', 'Colour 1', '#16202b'), color('color2', 'Colour 2', '#e9e4da'), color('color3', 'Vein', '#c39a4a'), range('size', 'Size', 45, 5, 100), range('swirl', 'Swirl', 65), range('veins', 'Veins', 45)],
+  camo: [color('color1', 'Base', '#8a8a63'), color('color2', 'Colour 2', '#4d5a3a'), color('color3', 'Colour 3', '#6b4d33'), color('color4', 'Colour 4', '#1f221c'), range('size', 'Size', 30, 5, 100), select('pattern', 'Shape', 'blob', [['blob', 'Classic'], ['pixel', 'Pixel'], ['tiger', 'Tiger']])],
+  watercolour: [range('edge', 'Dark edges', 60), range('bloom', 'Blooms', 55), range('fade', 'See-through', 25), range('wobble', 'Uneven edge', 30), range('size', 'Size', 40, 5, 100)],
+  'thick-paint': [range('size', 'Bristle size', 2.4, .8, 10, .1), range('raise', 'Thickness', 65), range('direction', 'Direction', 20, 0, 180), range('swirl', 'Curved strokes', 45), range('vary', 'Colour variation', 40), range('gloss', 'Shine', 40), light()],
   'crystal-gems': [select('cut', 'Cut', 'round', [['round', 'Round'], ['square', 'Princess'], ['emerald', 'Emerald'], ['hex', 'Hexagon'], ['pear', 'Pear'], ['marquise', 'Marquise'], ['heart', 'Heart'], ['mixed', 'Mixed']]), layout('rows'), select('stone', 'Stone', 'ink', [['ink', 'Own colour'], ['clear', 'Clear'], ['aurora', 'Aurora'], ['jet', 'Jet'], ['pick', 'Pick colour']]), color('color', 'Stone colour', '#e0115f'), select('setting', 'Setting', 'none', [['none', 'None'], ['silver', 'Silver'], ['gold', 'Gold'], ['black', 'Black']]), range('size', 'Stone size', 4.5, 2, 24, .25), range('gap', 'Gap', 4, 0, 100), range('sparkle', 'Sparkle', 55), range('shadow', 'Shadow', 55), light()],
   'pearl-beads': [layout('rows'), select('stone', 'Pearl', 'white', [['white', 'White'], ['cream', 'Cream'], ['pink', 'Blush'], ['black', 'Black'], ['ink', 'Own colour']]), range('size', 'Pearl size', 5, 2, 24, .25), range('vary', 'Mixed sizes', 0), range('gap', 'Gap', 5, 0, 100), range('gloss', 'Lustre', 70), range('shadow', 'Shadow', 60), light()],
   'metal-studs': [select('cut', 'Stud', 'dome', [['dome', 'Dome'], ['pyramid', 'Pyramid'], ['spike', 'Spike'], ['star', 'Star'], ['ring', 'Eyelet']]), layout('rows'), metal('tone', 'Metal', 'silver'), range('size', 'Stud size', 6, 2, 30, .25), range('gap', 'Gap', 10, 0, 100), range('shine', 'Shine', 75), range('shadow', 'Shadow', 65), light()],

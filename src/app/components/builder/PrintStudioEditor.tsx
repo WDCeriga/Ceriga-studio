@@ -47,6 +47,7 @@ import {remapTextStyles,remapTextKerning} from '../../lib/richArtworkText';
 import {outlineLettering} from '../../lib/editableLettering';
 import {flattenBoolean} from '../../lib/booleanArtwork';
 import {TextPlacementDraft} from './printsStudio/TextPlacementDraft';
+import { FillBucket } from './artwork-engine/image/FillBucket';
 import {TrackingDrag} from './printsStudio/TrackingDrag';
 import {LiveCornerHandle} from './printsStudio/LiveCornerHandle';
 import {joinOpenArtwork} from '../../lib/artworkPathCommands';
@@ -2753,6 +2754,7 @@ export function PrintsDesignPreview({
   const elements=useMemo(()=>orderDesignLayers(sourceElements),[sourceElements]);
   const studio = usePrintsStudio();
   const newObjectInk = useNewObjectInk(studio.color); // Artwork engine: readable default ink
+  const [bucketHost, setBucketHost] = useState<HTMLElement | null>(null);
   const [contextImageId,setContextImageId]=useState<string|null>(null);
   const assetWorkspace = useAssetWorkspaceContext();
   const frameRef = useRef<HTMLDivElement>(null);
@@ -3796,6 +3798,7 @@ export function PrintsDesignPreview({
             onDuplicate={duplicateElement} onRemove={removeElement} onUpdate={(id, patch) => updateElement(id, patch)}
             onEditText={id => studio.setTextEditRequest(id)} onCrop={id => setCropEditingId(id)} />
         )}
+        {editable && studio.tool === 'bucket' && <div ref={setBucketHost} data-editor-chrome className="cx-area-bar-host pointer-events-none absolute inset-x-0 top-0 z-[210] flex justify-center p-2" />}
         {editable && areaEditing && selectedElement?.id === areaEditing.id ? (
         <div data-editor-chrome data-area-editor className="cx-area-bar-host pointer-events-none absolute inset-x-0 top-0 z-[210] flex justify-center p-2">
           {areaEditing.retouch ? <RetouchBar key={areaEditing.id} element={selectedElement} saved={retouchStrokes(selectedElement.imageFilter)} strokes={areaEditing.retouch} onStrokes={retouch => setAreaEditing(value => value && { ...value, retouch })} onClose={() => setAreaEditing(null)}
@@ -3947,7 +3950,7 @@ export function PrintsDesignPreview({
                 }
                 if(hit?.dataset.printId&&hit.dataset.printId!==studio.pathEditingId){studio.setPathEditingId(null);switchingPointSelection=true;}else return;
               }
-              if (!editable || cropEditingId || studio.areaEditing || studio.drawing || studio.pathEditingId&&!switchingPointSelection || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='textTracking') || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
+              if (!editable || cropEditingId || studio.areaEditing || studio.drawing || studio.pathEditingId&&!switchingPointSelection || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='bucket'||studio.tool==='textTracking') || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
               if (!switchingPointSelection&&(e.target as Element).closest('[data-handles], [data-editor-chrome], [data-inline-toolbar], [data-inline-toolbar-popover], textarea')) return;
               const zone = zoneRef.current;
               if (!zone) return;
@@ -3995,7 +3998,7 @@ export function PrintsDesignPreview({
               }
             }}
             onDoubleClick={(e) => {
-              if (!editable || cropEditingId || studio.areaEditing || studio.drawing || studio.pathEditingId || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='textTracking') || !zoneRef.current || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
+              if (!editable || cropEditingId || studio.areaEditing || studio.drawing || studio.pathEditingId || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='bucket'||studio.tool==='textTracking') || !zoneRef.current || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
               if ((e.target as Element).closest('[data-editor-chrome], [data-handles], textarea')) return;
               const root = artworkAtPoint(zoneRef.current, e.clientX, e.clientY);
               const element = elements.find(item => item.id === root?.dataset.printId);
@@ -4175,6 +4178,7 @@ export function PrintsDesignPreview({
               )}
             />
           ) : null}
+          {editable&&studio.tool==='bucket'&&zoneEl&&<FillBucket zone={zoneEl} host={bucketHost} elements={elements} side={garmentSide} colour={newObjectInk} onColour={studio.setColor} toPoint={(x,y)=>clientToZonePoint(zoneEl,x,y)} onChange={next=>onChange?.(next)} onDone={()=>studio.setTool('select')}/>}
           {editable&&studio.tool==='textPlace'&&<TextPlacementDraft width={zoneEl?.clientWidth??800} height={zoneEl?.clientHeight??700} color={newObjectInk} fontSize={surfaceContext?.surface.units==='mm'?Math.min(isPackagingSurface?12:3,surfaceContext.surface.height*.2):30} side={garmentSide} onComplete={text=>{onChange?.([...elements,text],text.id);setSelectedId(text.id);studio.setTool('select');beginTextEditing(text);}}/>}
           {editable&&selectedElement?.type==='group'&&!selectedElement.logoTrace&&studio.logoRegionEditing?.rootId===selectedElement.id&&<GroupPathOverlay root={selectedElement} scale={1/uiInv} onChange={patch=>updateElement(selectedElement.id,patch)} onPreview={(id,path)=>setLiveShapePath(path?{id,path}:null)}/>}
           {editable&&selectedElement?.logoTrace&&(studio.tool==='select'||studio.logoRegionEditing?.rootId===selectedElement.id)&&<LogoTraceRegionOverlay scale={sceneScale} root={selectedElement} elements={elements} onChange={(next,id)=>{onChange?.(next,id);if(id)setSelectedId(id)}}/>}

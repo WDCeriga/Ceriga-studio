@@ -2,6 +2,7 @@ import { contours } from 'd3-contour';
 import { boxBlur } from './distanceField';
 import { FOIL, cellWall, clamp, fbm, fract, hash, hex, noise, ramp, smooth, type RGB } from './materialMath';
 import type { Form } from './printMaterials';
+import { parseField } from './colourFieldSetting';
 import type { SpecialMaterialId } from './specialMaterialList';
 
 /** What printMaterials.ts shares with every material: the artwork's pixels, its light and its surface tools. */
@@ -487,6 +488,70 @@ export function drawSpecialMaterial(type: SpecialMaterialId, c: MaterialContext)
       }
       return;
     }
+    case 'colour-field': {
+      const field = parseField(text('field')), box = inkBox(data, w, h), keep = p('keep'), rough = p('grain'), bw = Math.max(1, box.x1 - box.x0), bh = Math.max(1, box.y1 - box.y0), reach = Math.max(bw, bh);
+      const spots = field.points.map(point => ({ x: box.x0 + point.x / 100 * bw, y: box.y0 + point.y / 100 * bh, r: Math.max(.5, point.size / 100 * reach), solid: 1 - clamp(point.softness / 100), alpha: clamp(point.opacity / 100), rgb: hex(point.colour) })), base = hex(field.base);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const j = y * w + x, i = j * 4, a = alphaAt(j); if (!a) continue; let r = base[0], g = base[1], b = base[2];
+        for (const spot of spots) { const d = Math.hypot(x - spot.x, y - spot.y) / spot.r; if (d >= 1) continue; const t = d <= spot.solid ? 0 : (d - spot.solid) / Math.max(1e-4, 1 - spot.solid), k = (1 - t * t * (3 - 2 * t)) * spot.alpha; r += (spot.rgb[0] - r) * k; g += (spot.rgb[1] - g) * k; b += (spot.rgb[2] - b) * k; }
+        const shade = keep ? 1 + ((data[i] * .3 + data[i + 1] * .59 + data[i + 2] * .11) / 150 - 1) * keep : 1, speck = 1 + (hash(x, y, seed) - .5) * rough * .5;
+        paint(i, r, g, b, shade * speck, 0, a);
+      }
+      return;
+    }
+    case 'tie-dye': {
+      const box = inkBox(data, w, h), cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, reach = Math.max(20 * scale, box.x1 - box.x0, box.y1 - box.y0) / 2, stops = [col('color1'), col('color2'), col('color3'), col('color4'), col('color1')], pattern = text('pattern'), size = .25 + p('size') * 1.5, white = p('white'), bleed = p('bleed');
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const j = y * w + x, a = alphaAt(j); if (!a) continue;
+        const u = (x - cx) / reach, v = (y - cy) / reach, soft = (fbm(u * 5, v * 5, seed) - .5) * (.12 + bleed * .5), fine = (noise(u * 26, v * 26, seed + 4) - .5) * .09 * bleed, r = Math.hypot(u, v), angle = Math.atan2(v, u) / (Math.PI * 2) + .5;
+        const t = pattern === 'burst' ? r / size * 1.6 + soft : pattern === 'stripe' ? (u * .35 + v) / size * 1.3 + soft * 1.4 + 4 : pattern === 'crumple' ? fbm(u / size * 2.2 + 8, v / size * 2.2, seed + 9) * 3.4 + soft : angle * 2 + r / size * 1.5 + soft, wheel = fract((t + fine) * .5), folds = pattern === 'spiral' ? fract(angle * 11 + r * 2.4 + soft * 2) : pattern === 'burst' ? fract(angle * 15 + soft * 2.4) : fract(t * 3.1 + soft * 2);
+        const rgb = ramp(stops, wheel), pale = clamp((smooth((Math.abs(folds - .5) - .5 + .5 * white) * 5) * .75 + (fbm(u * 9, v * 9, seed + 2) - .52) * 1.1 * white) * (.5 + white * .5));
+        paint(j * 4, rgb[0] + (250 - rgb[0]) * pale, rgb[1] + (247 - rgb[1]) * pale, rgb[2] + (240 - rgb[2]) * pale, .94 + noise(x / (1.6 * scale), y / (1.6 * scale), seed + 6) * .1, 0, a);
+      }
+      return;
+    }
+    case 'marble-ink': {
+      const size = (14 + p('size') * 90) * scale, swirl = p('swirl') * 2.6, one = col('color1'), two = col('color2'), vein = col('color3'), veins = p('veins');
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const j = y * w + x, a = alphaAt(j); if (!a) continue; const u = x / size, v = y / size, qx = fbm(u, v, seed), qy = fbm(u + 5.2, v + 1.3, seed + 1), rx = fbm(u + swirl * qx + 1.7, v + swirl * qy + 9.2, seed + 2), f = fbm(u + swirl * rx, v + swirl * qx, seed + 3);
+        const t = smooth((f - .3) * 2.6), rgb = mix(one, two, smooth((Math.sin((t * 2.2 + rx) * 6.2) * .5 + .5) * 1.2 - .1)), line = clamp(1 - Math.abs(fract(f * 5 + rx) - .5) * (30 - veins * 18)) * veins * 1.6, k = clamp(line);
+        paint(j * 4, rgb[0] + (vein[0] - rgb[0]) * k, rgb[1] + (vein[1] - rgb[1]) * k, rgb[2] + (vein[2] - rgb[2]) * k, 1, k * .08, a);
+      }
+      return;
+    }
+    case 'camo': {
+      const size = (8 + p('size') * 60) * scale, colours = [col('color1'), col('color2'), col('color3'), col('color4')], pattern = text('pattern'), cell = Math.max(1, size * .16);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const j = y * w + x, a = alphaAt(j); if (!a) continue; const px = pattern === 'pixel' ? Math.floor(x / cell) * cell : x, py = pattern === 'pixel' ? Math.floor(y / cell) * cell : y, u = px / size * (pattern === 'tiger' ? .42 : 1), v = py / size * (pattern === 'tiger' ? 2.1 : 1);
+        let pick = 0; for (let k = 1; k < 4; k++) if (noise(u + k * 13.7, v + k * 7.1, seed + k) * .7 + noise(u * 2.3 + k * 3, v * 2.3, seed + k + 10) * .3 > (k === 3 ? .63 : .54)) pick = k;
+        const rgb = colours[pick]; paint(j * 4, rgb[0], rgb[1], rgb[2], 1, 0, a);
+      }
+      return;
+    }
+    case 'watercolour': {
+      const form = measure(data, w, h, scale, 16, false), size = (10 + p('size') * 60) * scale, edge = p('edge'), bloom = p('bloom'), thin = p('fade'), wobble = p('wobble');
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const j = y * w + x, i = j * 4, a = alphaAt(j); if (!a) continue;
+        const d = form.d[j] / scale - (fbm(x / (7 * scale), y / (7 * scale), seed + 2) - .28) * wobble * 5; const soft = form.r[j] > 3 * scale ? clamp(d * scale + .5) : 1; if (!soft) continue;
+        const wash = fbm(x / size, y / size, seed), ring = Math.abs(fbm(x / size * 1.4 + 6, y / size * 1.4, seed + 5) - .5), spread = clamp(1 - ring * 16) * bloom, rim = clamp(1 - Math.abs(d - 1) / 1.7) * edge, wet = clamp(.28 + (wash - .35) * 1.6 * bloom + rim * .8 + spread * .4 + .3), paper = (noise(x / (1.3 * scale), y / (1.3 * scale), seed + 8) - .5) * .16;
+        const deep = clamp(wet + paper), pale = 1 - deep, rgb = [data[i], data[i + 1], data[i + 2]].map(v => v * (.72 + pale * .3) + (252 - v * (.72 + pale * .3)) * pale * .62) as RGB;
+        paint(i, rgb[0], rgb[1], rgb[2], 1, 0, a * soft * clamp(1 - thin * (.3 + pale * .9)));
+      }
+      return;
+    }
+    case 'thick-paint': {
+      const thick = n('size') * scale, raise = p('raise'), turn = n('direction') * Math.PI / 180, curve = p('swirl'), vary = p('vary'), gloss = p('gloss'), height = new Float32Array(size), tone = new Float32Array(size);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const j = y * w + x; if (!data[j * 4 + 3]) continue; const angle = turn + (noise(x / (46 * scale), y / (46 * scale), seed) - .5) * curve * 4.4, ca = Math.cos(angle), sa = Math.sin(angle), along = x * ca + y * sa, over = -x * sa + y * ca;
+        height[j] = noise(over / thick, along / (thick * 13), seed + 1) * .65 + noise(over / thick * 2.1, along / (thick * 9), seed + 2) * .35; tone[j] = noise(over / (thick * 2.6), along / (thick * 20), seed + 3);
+      }
+      const form = measure(data, w, h, scale, 6, false);
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const j = y * w + x, i = j * 4, a = alphaAt(j); if (!a) continue; const edge = clamp(form.d[j] / (2.4 * scale)), at = (k: number) => height[k] * clamp(form.d[k] / (2.4 * scale)), gx = (at(j + 1) - at(j - 1)) * thick / scale, gy = (at(j + w) - at(j - w)) * thick / scale, lit = -(gx * lx + gy * ly) * raise * 1.5, t = (tone[j] - .5) * vary;
+        paint(i, clamp(data[i] + t * 90, 0, 255), clamp(data[i + 1] + t * 78, 0, 255), clamp(data[i + 2] + t * 70, 0, 255), .97 + clamp(lit, -.42, .4), clamp((lit - .16) * 1.6) * gloss * edge, a);
+      }
+      return;
+    }
     case 'glow-ink': {
       const glows: Record<string, RGB> = { green: [170, 255, 150], blue: [120, 220, 255], pink: [255, 150, 215] }, tone = text('tone'), dark = text('show') === 'dark', bright = p('strength'), form = measure(data, w, h, scale, 14, false), reach = n('glow') * scale;
       for (let j = 0; j < size; j++) { const a = alphaAt(j); if (!a) continue; const i = j * 4, own: RGB = [data[i], data[i + 1], data[i + 2]], base = glows[tone] ?? own; if (!dark) { const pale = mix(base, [236, 240, 222], .72); paint(i, pale[0], pale[1], pale[2], .97, 0, a * .96); continue; } const core = clamp(form.d[j] / Math.max(1, Math.min(form.r[j], 6 * scale))), rgb = mix(base, WHITE, core * bright * .55); paint(i, rgb[0], rgb[1], rgb[2], .8 + bright * .25, 0, a); }
@@ -500,4 +565,10 @@ function averageInk(data: Uint8ClampedArray): RGB {
   if (averaged?.data === data) return averaged.ink;
   let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < data.length; i += 4 * 17) if (data[i + 3] > 128) { r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; }
   averaged = { data, ink: n ? [r / n, g / n, b / n] : [255, 255, 255] }; return averaged.ink;
+}
+/** Where the artwork itself sits, so colours follow it and not the room round it. */
+function inkBox(data: Uint8ClampedArray, w: number, h: number) {
+  let x0 = w, y0 = h, x1 = 0, y1 = 0; const step = Math.max(1, Math.floor(Math.max(w, h) / 600));
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) if (data[(y * w + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: w, y1: h };
 }

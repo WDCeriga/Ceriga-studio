@@ -112,6 +112,8 @@ export type ImageFilterSettings = {
   slant?: number; length?: number; thread?: number; raise?: number; sheen?: number; wear?: number; loose?: number; light?: number; border?: number; size?: number; fluff?: number; color?: string; fill?: string; tone?: string;
   inset?: number; rows?: number; gap?: number; edge?: string | number; weave?: number; fray?: number; depth?: number; round?: number; gloss?: number; texture?: number; shadow?: number; wrinkle?: number; cracks?: number; clear?: number;
   pile?: number; flash?: number; creases?: number; shine?: number; under?: string; stretch?: number; flakes?: number; lift?: number; patch?: number; tint?: string;
+  /** A freeform gradient, as saved by the colour field effect. */
+  field?: string;
   /** Brush strokes of the retouch tool. */
   strokes?: RetouchStroke[];
   /** Works only on this part of the picture. */

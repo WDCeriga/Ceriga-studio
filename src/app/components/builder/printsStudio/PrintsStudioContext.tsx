@@ -20,7 +20,7 @@ import { BRUSH_PRESETS, DEFAULT_BRUSH_SETTINGS, type BrushSettings, type BrushPr
 import { DEFAULT_DISTRESS_SCATTER, type DistressScatterSettings } from '../../../lib/distressScatter';
 import type { LayerRenderer } from '../../../lib/mergeDesignLayers';
 
-export type PrintsStudioTool = 'select' | 'brush' | 'eraser' | 'distress' | 'distressEraser' | 'customArea' | 'customAreaEdit' | 'customAreaAddPoint' | 'shapePolygon' | 'shapePencil'|'shapeLive'|'textPlace'|'textTracking';
+export type PrintsStudioTool = 'select' | 'brush' | 'eraser' | 'distress' | 'distressEraser' | 'customArea' | 'customAreaEdit' | 'customAreaAddPoint' | 'shapePolygon' | 'shapePencil'|'shapeLive'|'textPlace'|'textTracking'|'bucket';
 export type DistressBrushType = 'holes' | 'abrasion' | 'rips';
 
 export interface CustomAreaPointSelection {
