@@ -19,7 +19,7 @@ try {
       localStorage.setItem("ceriga.device", "tablet");
       localStorage.setItem("ceriga_language", "en");
     });
-    await c.route("https://**/*", (r) => r.abort());
+    await c.route("https://**/*", (r) => r.request().url().includes(".supabase.co/") ? r.fallback() : r.abort());
     const errors = [];
     const p = await c.newPage();
     p.on("pageerror", (error) => errors.push(error.message));

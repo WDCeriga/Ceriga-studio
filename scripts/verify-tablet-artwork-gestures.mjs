@@ -28,7 +28,7 @@ try {
     Element.prototype.setPointerCapture=function(){};
     Element.prototype.releasePointerCapture=function(){};
   });
-  await c.route("https://**/*", (r) => r.abort());
+  await c.route("https://**/*", (r) => r.request().url().includes(".supabase.co/") ? r.fallback() : r.abort());
     const p = await c.newPage();
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("dialog", (d) => d.accept());

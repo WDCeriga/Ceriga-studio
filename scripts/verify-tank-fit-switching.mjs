@@ -8,12 +8,13 @@ try{
  page.on('pageerror',error=>errors.push(error.message));
  page.on('crash',()=>errors.push('Browser page crashed'));
  await page.goto((process.env.STUDIO_URL??'http://127.0.0.1:5182')+'/builder/tk-001?builder=redesign');
+ await page.getByRole('button',{name:/^Core measurements/}).click({timeout:60000}); // the fits live inside this section
  for(let cycle=0;cycle<3;cycle++){
   for(const fit of ['Slim','Regular','Boxy','Oversized']){
-   const button=page.getByRole('group',{name:'Fit preset',exact:true}).getByRole('button',{name:fit,exact:true});
+   const button=page.getByRole('radiogroup',{name:'Fit preset',exact:true}).getByRole('radio',{name:fit,exact:true});
    await button.click({timeout:10000});
    await page.waitForTimeout(200);
-   assert.equal(await button.getAttribute('aria-pressed'),'true');
+   assert.equal(await button.getAttribute('aria-checked'),'true');
    // A queued browser task must still complete after Oversized renders.
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   }

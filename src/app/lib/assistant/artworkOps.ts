@@ -157,16 +157,29 @@ export function createShape(elements: DesignElement[], scene: ArtworkScene, args
 
 type PatternArgs = {
   pattern: string; colours?: string[]; scale?: number; target?: string; parts?: string[]; cover?: 'garment' | 'parts' | 'area';
-  both_sides?: boolean; keep_collar_plain?: boolean; stripe_cm?: number; repeat_cm?: number; opacity?: number; side?: 'front' | 'back';
+  both_sides?: boolean; keep_collar_plain?: boolean; ground?: string; stripe_cm?: number; repeat_cm?: number; opacity?: number; side?: 'front' | 'back';
   /** A generated tile for pattern "custom", set by the adapter before this runs. */
   source?: { src: string; width: number; height: number; name: string }; layout?: 'grid' | 'brick' | 'half-drop' | 'mirror' | 'random' | 'toss'; name?: string;
 };
+
+/** Everyday and older names, so a request made with one still finds the drawing that replaced it. */
+const PATTERN_NAMES: Record<string, string> = {
+  stripes: 'stripe-even', stripe: 'stripe-even', 'stripes-h': 'stripe-even', diagonal: 'stripe-even', breton: 'stripe-breton', pinstripe: 'stripe-pin', pinstripes: 'stripe-pin',
+  plaid: 'check-flannel', flannel: 'check-flannel', tartan: 'tartan-builder', checks: 'check-board', check: 'check-board', checkerboard: 'check-board', gingham: 'check-gingham', windowpane: 'check-window', houndstooth: 'check-houndstooth',
+  herringbone: 'weave-herringbone', argyle: 'knit-argyle', 'warped-check': 'graphic-wavy-check', dots: 'dot-polka', 'polka-dots': 'dot-polka', 'polka-dot': 'dot-polka', paisley: 'print-paisley', bandana: 'print-bandana', chevron: 'knit-zigzag',
+  halftone: 'graphic-halftone', topographic: 'graphic-contour', marble: 'dye-marble', 'tie-dye': 'dye-spiral', 'tie-dye-spiral': 'dye-spiral', leopard: 'fur-leopard', cheetah: 'fur-cheetah', zebra: 'fur-zebra', tiger: 'fur-tiger', snake: 'skin-python', cow: 'hide-cow',
+  camo: 'camo-field', camouflage: 'camo-field', 'camo-tiger': 'camo-jungle', 'camo-desert': 'camo-dune', 'camo-abstract': 'camo-shard',
+};
+/** `stripes` always meant upright lines; the drawing that replaced it runs across until it is turned. */
+const PATTERN_TURN: Record<string, number> = { stripes: 90, stripe: 90, diagonal: 45 };
 
 /**
  * A repeating pattern, the way the Builder applies one: across the whole garment ("Apply across whole garment"),
  * filling chosen garment parts, or as a free block in the print area. Stripe width and repeat can be given in cm.
  */
 export function createPattern(elements: DesignElement[], scene: ArtworkScene, args: PatternArgs, targets: string[]): ArtworkResult {
+  const asked = args.pattern.trim().toLowerCase().replace(/[\s_]+/g, '-'), turn = ARTWORK_PATTERNS.includes(args.pattern) ? undefined : PATTERN_TURN[asked];
+  if (args.pattern !== 'custom' && !ARTWORK_PATTERNS.includes(args.pattern)) args = { ...args, pattern: ARTWORK_PATTERNS.includes(asked) ? asked : PATTERN_NAMES[asked] ?? args.pattern };
   const custom = args.pattern === 'custom' && Boolean(args.source);
   if (args.pattern === 'custom' && !custom) throw new ArtworkOpError('A custom pattern needs a motif to draw.');
   if (!custom && !ARTWORK_PATTERNS.includes(args.pattern)) throw new ArtworkOpError(`Pattern "${args.pattern}" is not available. Choose one of: ${ARTWORK_PATTERNS.join(', ')}.`);
@@ -192,10 +205,14 @@ export function createPattern(elements: DesignElement[], scene: ArtworkScene, ar
       patternOptions: { width: Math.max(5, Math.min(90, Math.round(args.stripe_cm / repeat * 100))), ...(has('repeats') ? { repeats: 1 } : {}) } });
   } else if (args.stripe_cm) sizing.patternThickness = round(args.stripe_cm * scene.unitsPerCm);
   else if (args.repeat_cm && has('repeats')) sizing.patternOptions = { repeats: 1 };
+  if (turn && has('turn')) sizing.patternOptions = { ...sizing.patternOptions, turn };
+  // These drawings list their ground first, while a request names the stripe or check first and the ground on its own.
+  const inks = args.colours?.length && cloth?.pro && cloth.colors?.[0] === 'Ground' && (args.ground || args.colours.length < cloth.colors.length) && args.colours[0].toLowerCase() !== args.ground?.toLowerCase()
+    ? [args.ground ?? settings.patternColors?.[0] ?? '#FFFFFF', ...args.colours.filter(colour => colour.toLowerCase() !== args.ground?.toLowerCase())] : args.colours;
   const base = (part?: string): DesignElement => ({
     id: newId(), type: 'pattern', content: args.pattern, layerName: `${title}${part ? ` · ${part}` : cover === 'garment' ? ' · whole garment' : ''}`,
     rotation: 0, borderWidth: 0, locked: false, aspectLocked: false, ...settings,
-    ...(args.colours?.length ? { color: args.colours[0], patternColors: multicolour ? args.colours : undefined } : {}),
+    ...(args.colours?.length ? { color: args.colours[0], patternColors: multicolour ? inks : undefined } : {}),
     ...sizing, opacity: args.opacity ?? 100,
     ...(cover === 'area'
       ? { x: at.x, y: at.y, width: scene.area.width, height: scene.area.height, printMethod: DEFAULT_PRINT_METHOD, side: onSide(scene, args.side) }
