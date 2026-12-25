@@ -325,7 +325,7 @@ export function labelWarnings(label: GarmentLabel) {
   if (labelTextSections(label).some(section => /\[[^\]]+\]/.test(section.text))) warnings.push('Replace template placeholders before production');
   if (label.blocks) {
     for (const block of label.blocks.filter(block => block.enabled)) {
-      if (block.key !== 'careText' && !(block.key === 'brand' && label.logo) && !label[block.key].trim()) warnings.push(`${LABEL_BLOCKS[block.key]} incomplete`);
+      if (block.key !== 'careText' && !(block.key === 'brand' && label.logo) && !label[block.key].trim()) warnings.push(`${label.category === 'care' && block.key === 'composition' ? 'Composition' : LABEL_BLOCKS[block.key]} incomplete`);
     }
     if (label.category === 'care' && Object.values(label.care).some(value=>!value)) warnings.push('Complete the care instructions before production');
     if (label.category === 'care' && !label.careConfirmed) warnings.push('Care information awaits manufacturer confirmation');

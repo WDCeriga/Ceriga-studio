@@ -27,6 +27,7 @@ import {MultiArtworkTransform} from './printsStudio/MultiArtworkTransform';
 import { SelectionTransformControls } from './SelectionTransformControls';
 import { useNewObjectInk, ArtworkContextBar, formatTransformReadout, SpacingHints, equalSpacingSnap, spacingSignature, getSnapSettings, type SpacingHint } from './artwork-engine';
 import {ArtworkCanvasMenu} from './shell/ArtworkCanvasMenu';
+import {exactPlacement} from '../../lib/exactPlacement';
 import {ArtworkSurfaceContext} from './printsStudio/ArtworkSurfaceContext';
 import {GarmentArtworkCameraLayer} from './printsStudio/GarmentArtworkCameraLayer';
 import {nativeArtworkSource} from '../../lib/nativeArtworkSource';
@@ -480,6 +481,8 @@ export interface DesignElement extends ImageAdjustmentValues {
   patternSpacingX?: number;
   /** Label and packaging artwork: the panel's frame or border, not a placed element. */
   surfaceRole?: 'frame' | 'border';
+  /** The product detail these words come from, and what it said when they were last matched. */
+  surfaceField?: import('../../lib/surfaceWords').SurfaceField;
   /** Label and packaging artwork: which surface colour drives this element's fill and stroke. */
   surfaceColourLinks?: { fill?: string; stroke?: string };
   patternRotation?: number;
@@ -561,6 +564,8 @@ export type PrintsCanvasSize = { width: number; height: number };
 
 interface PrintsDesignPreviewProps {
   artboardBackground?: ReactNode;
+  /** Drawn over the artwork, for viewing and for handles. Never part of the artwork. */
+  artboardOverlay?: ReactNode;
   canvasToolbar?: boolean;
   assetMode?: boolean;
   canvasSize?: PrintsCanvasSize;
@@ -2738,6 +2743,7 @@ export function PrintsDesignStep({
 
 export function PrintsDesignPreview({
   artboardBackground,
+  artboardOverlay,
   canvasToolbar = true,
   assetMode = false,
   canvasSize,
@@ -4149,6 +4155,8 @@ export function PrintsDesignPreview({
               top: assetMode ? 0 : `${PREVIEW_ZONE.top}%`,
               bottom: assetMode ? 0 : `${PREVIEW_ZONE.bottom}%`,
               pointerEvents: editable ? undefined : 'none',
+              // A clip on the box itself would land on a whole pixel and shave the edge of a millimetre board.
+              ...(surfaceContext ? { overflow: 'visible', clipPath: 'inset(0)' } : {}),
             }}
           >
           {patternHover && (() => {
@@ -4357,7 +4365,7 @@ export function PrintsDesignPreview({
                         : undefined,
                   opacity: studio.pathEditingId&&studio.pathEditingId!==element.id?op*.3:op,
                   pointerEvents: 'none',
-                  transform: `translate(-50%, -50%) rotate(${visualElement.rotation}deg)`,
+                  transform: surfaceContext ? exactPlacement(liveX, liveY, visualElement.rotation) : `translate(-50%, -50%) rotate(${visualElement.rotation}deg)`,
                 }}
               >
                 {editable && selected && element.type === 'image' && manip?.kind === 'rotate' && manip.id === element.id && element.rotation === 0 && (
@@ -4560,6 +4568,7 @@ export function PrintsDesignPreview({
             );
           })}
           </div></GarmentArtworkCameraLayer>
+          {artboardOverlay && <div data-editor-chrome data-surface-overlay className="pointer-events-none absolute inset-0 z-[110]">{artboardOverlay}</div>}
           {surfaceContext && marqueeOverlay}
             </div>
           </div>

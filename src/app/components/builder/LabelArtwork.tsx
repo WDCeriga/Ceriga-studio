@@ -1,4 +1,4 @@
-import {LabelFoldFinish} from './LabelFoldFinish';
+import {LabelMaterial} from './ItemMaterial';
 import {readLabelSurface} from '../../lib/surfaceMigration';
 import {resolveLabelColours,labelBorderPath} from '../../lib/labelSurfaceRules';
 import {surfaceShapePath} from '../../lib/surfaceDesign';
@@ -289,7 +289,7 @@ export function LegacyLabelArtwork({ label:sourceLabel, guide = false, layout: s
       {edgeShape}
       {label.method === 'woven' && <rect width={width} height={height} fill={`url(#${weave})`} clipPath={`url(#${clip})`} stroke="none" />}
       <g clipPath={`url(#${clip})`}>
-      {label.fold === 'end' && <g opacity=".22" fill="#777777" stroke="none"><rect width={Math.min(label.foldMm, width / 5)} height={height} /><rect x={width - Math.min(label.foldMm, width / 5)} width={Math.min(label.foldMm, width / 5)} height={height} /></g>}
+      {label.fold === 'end' && <g data-label-fold-shade="" opacity="0" fill="#777777" stroke="none"><rect width={Math.min(label.foldMm, width / 5)} height={height} /><rect x={width - Math.min(label.foldMm, width / 5)} width={Math.min(label.foldMm, width / 5)} height={height} /></g>}
       {label.fold === 'mitre' && <path d={`M0 0 4 4M${width} 0 ${width - 4} 4`} />}
       {label.fold === 'manhattan' && <path d={`M0 ${Math.min(label.foldMm, height / 4)}H${width}`} strokeWidth=".4" opacity=".4" />}
       {['centre', 'loop'].includes(label.fold) && <path d={`M1 ${height - .8}Q${width / 2} ${height + .1} ${width - 1} ${height - .8}`} opacity=".5" />}
@@ -320,7 +320,8 @@ export function LegacyLabelArtwork({ label:sourceLabel, guide = false, layout: s
 import {LabelStyledText} from './LabelStyledText';
 
 const LabelSurfaceDrawing=memo(ArtworkSurfaceSvg);
-export function LabelArtwork({careSample=false,...props}:Parameters<typeof LegacyLabelArtwork>[0]&{careSample?:boolean}){return <><SavedLabelArtwork {...props}/><LabelFoldFinish label={props.label}/>{careSample&&<CareInstructionSample label={props.label}/>}</>;}
+/** `finish` adds the weave, folds and light of the real label. Print files leave it out. */
+export function LabelArtwork({careSample=false,finish=true,...props}:Parameters<typeof LegacyLabelArtwork>[0]&{careSample?:boolean;finish?:boolean}){return <><SavedLabelArtwork {...props}/>{finish&&<LabelMaterial label={props.label}/>}{careSample&&<CareInstructionSample label={props.label}/>}</>;}
 function SavedLabelArtwork(props:Parameters<typeof LegacyLabelArtwork>[0]){const label=props.label,face=['tag','hand'].includes(label.category)?label.artworkFace??label.exteriorView??'front':'label',saved=label.artworkSurfaces?.[face];
  const native=saved?readLabelSurface(label):undefined;
  return native?<LabelSurfaceDrawing surface={native.surface} document={native.document}/>:<LegacyLabelArtwork {...props}/>;

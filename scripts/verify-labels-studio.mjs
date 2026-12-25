@@ -42,7 +42,7 @@ check(!labelContentKeys(neck).includes('careText'),'Sewn brand labels do not exp
 check(labelContentKeys({...neck,construction:'printed'}).includes('careText'),'Direct garment prints can explicitly include care artwork');
 check(!editableLabelBlocks(createGarmentLabel('tag')).some(b=>b.key==='careText'||b.key==='size'),'Sleeve tags expose branding content rather than irrelevant size/care fields');
 check(createGarmentLabel('tag').brand==='YOUR BRAND'&&labelBlocks(createGarmentLabel('tag')).find(b=>b.key==='brand')?.enabled,'New sleeve tags start with visible brand artwork');
-check(labelFoldChoices(neck).length===5,'Physical labels offer five illustrated core folds');
+check(labelFoldChoices(neck).length===6,'Physical labels offer six illustrated core folds');
 check(!labelFoldChoices({...neck,construction:'printed'}).length&&!labelFoldChoices(hang).length,'Direct prints and hangtags do not expose textile folds');
 check(labelFoldChoices({...neck,shape:'circle'})[0]==='die','Round labels use a die-cut edge');
 const reordered=reorderLabelBlocks(neck,'size','brand');
@@ -88,12 +88,12 @@ check(customSections.sectionLayout==='columns'&&customSections.blocks![0].backgr
 check(folded.widthMm===20&&folded.heightMm===15,'New hem tags use landscape 20 by 15 mm proportions');
 
 globalThis.document={createElement:()=>({getContext:()=>({font:'',measureText:(text:string)=>({width:text.length*1.2})})})} as any;
-const sectionedLabel=normalizeLabel({...createGarmentLabel('neck'),sectionLayout:'columns'});
+const plainNeck=createGarmentLabel('neck'),sectionedLabel=normalizeLabel({...plainNeck,edgeToEdge:false,sectionLayout:'columns',blocks:labelBlocks(plainNeck).map(b=>['brand','size'].includes(b.key)?{...b,enabled:true}:b)});
 const sectionZones=labelLayout(sectionedLabel).zones;
 check(sectionZones.some(zone=>zone.x>sectionZones[0].x),'Column layout changes actual artwork section positions');
 const filled=normalizeLabel({...createGarmentLabel('tag'),blocks:createGarmentLabel('tag').blocks!.map(block=>({...block,fillSection:true}))});
 check(labelLayout(filled).zones[0].scale>labelLayout({...filled,blocks:filled.blocks!.map(block=>({...block,fillSection:false}))}).zones[0].scale,'Fill section scales actual artwork content');
-const moved=normalizeLabel({...filled,blocks:filled.blocks!.map(block=>({...block,box:{x:20,y:30,width:50,height:40}}))});
+const moved=normalizeLabel({...filled,edgeToEdge:false,blocks:filled.blocks!.map(block=>({...block,box:{x:20,y:30,width:50,height:40}}))});
 const movedLayout=labelLayout(moved),movedZone=movedLayout.zones[0];
 check(Math.abs(movedZone.width-movedLayout.usableWidth*.5)<.001&&Math.abs(movedZone.x-(movedLayout.insetX+movedLayout.usableWidth*.2))<.001,'Direct artwork move and resize change rendered bounds');
 const band={id:'band',x:0,y:0,width:20,height:3,background:'#ff8000',color:'#ffffff',text:'HEADER',font:'Georgia',fontSizeMm:2,fontWeight:700};
@@ -103,6 +103,6 @@ const reverseBand=switchTagFace(bandLabel,'back');
 check(!reverseBand.designSections?.length&&switchTagFace(reverseBand,'front').designSections?.[0].id==='band','Free sections stay independent on folded tag faces');
 check(normalizeLabel({...bandLabel,designSections:[{...band,width:999,x:999}]}).designSections?.[0].x===0,'Section bounds remain inside resized label');
 console.log(checks+' label studio checks passed');
-`,resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'cjs',write:false});
+`,resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',loader:{'.css':'empty','.png':'dataurl','.woff':'empty','.woff2':'empty','.ttf':'empty','.svg':'dataurl','.webp':'dataurl','.jpg':'dataurl'},define:{'import.meta.env':'{}','import.meta.glob':'noFiles'},banner:{js:'var noFiles=()=>({});'},write:false});
 const bundle=new URL('../node_modules/.cache/verify-labels-studio.cjs',import.meta.url);await writeFile(bundle,result.outputFiles[0].text);
 const run=spawnSync(process.execPath,[fileURLToPath(bundle)],{stdio:'inherit'});if(run.error)throw run.error;process.exitCode=run.status??1;

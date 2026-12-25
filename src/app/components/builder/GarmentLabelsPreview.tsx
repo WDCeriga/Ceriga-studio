@@ -1,4 +1,4 @@
-import {LabelFoldFinish} from './LabelFoldFinish';
+import { HangCord, LabelMaterial, LabelShadow, MaterialLayer } from './ItemMaterial';
 import { LabelCanvasGuides, LabelGuidesToggle } from './shell/LabelCanvasGuides';
 import {shapePathData} from '../../lib/shapeGeometry';
 import {EmbeddedSurfaceArtworkEditor} from './SurfaceArtworkEditor';
@@ -150,14 +150,12 @@ export function GarmentLabelsPreview({ labels, selectedId, onSelect, onChange, g
   const point = closeup && framing && !hoodieNeckCloseUp ? framing : { x: 1024, y: 1024 };
   const contextVisible = mode !== 'only' && (!closeup || showGarment);
   const isolatedLabel = selectedSurface?.surface;
-  // The label's real shape is always drawn on the artwork canvas, and everything outside it is greyed out,
-  // so a circle, oval or die-cut label reads as that shape instead of the square artboard.
-  // The label's real shape is always drawn on the artwork canvas, and everything outside it is greyed out,
+  // The label's real shape is always drawn on the artwork canvas, and everything outside it is faded,
   // so a circle, oval or die-cut label reads as that shape instead of the square artboard.
   const labelOutline = isolatedLabel?.outline
     ? <svg data-label-preview-outline="" aria-hidden="true" viewBox={`0 0 ${isolatedLabel.width} ${isolatedLabel.height}`} className="h-full w-full overflow-visible">
-        <path data-label-outside="" d={`M${-isolatedLabel.width} ${-isolatedLabel.height}H${isolatedLabel.width * 2}V${isolatedLabel.height * 2}H${-isolatedLabel.width}Z${shapePathData({ ...isolatedLabel.outline, closed: true })}`} fill="#f1f1ee" fillOpacity=".92" fillRule="evenodd"/>
-        <path d={shapePathData({...isolatedLabel.outline, closed:true})} fill="none" stroke="#a3a3a3" strokeWidth=".25" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+        <path data-label-outside="" d={`M${-isolatedLabel.width * 6} ${-isolatedLabel.height * 6}H${isolatedLabel.width * 7}V${isolatedLabel.height * 7}H${-isolatedLabel.width * 6}Z${shapePathData({ ...isolatedLabel.outline, closed: true })}`} fill="#fff" fillOpacity=".88" fillRule="evenodd"/>
+        <path d={shapePathData({...isolatedLabel.outline, closed:true})} fill="none" stroke="#00000038" strokeWidth=".07" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
       </svg>
     : undefined;
   const controlClass = 'rounded px-2 py-1.5 text-[11px] text-white/70 hover:bg-white/10 aria-pressed:bg-white/15 aria-pressed:text-white';
@@ -196,7 +194,7 @@ export function GarmentLabelsPreview({ labels, selectedId, onSelect, onChange, g
         <StudioArtworkPreview onArtworkSelect={onArtworkSelect} elements={trousers&&interior?[]:artwork} view={view} interactive garment={<TshirtSvgPreview {...garmentProps} detailView={view} garmentLabels={labels} onLayerTransformChange={undefined} onSelectedLayerChange={undefined} selectedLayerId={null}
           onDetailsChange={undefined} onDetailSelect={undefined} selectedDetailId={null} labelEditor={{ interior, hoodieNeckCloseUp, selectedId: selected?.id ?? null, onSelect, onChange, onFocus: setFocus }} />}/>
       </div>}
-      {selected && (handSelected || mode==='only') && (studio?<EmbeddedSurfaceArtworkEditor key={selected.id+':'+(selected.artworkFace??'front')} title="Label artwork" artboardBackground={<>{labelOutline}<svg data-editor-chrome aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${selected!.widthMm} ${selected!.heightMm}`}><LabelFoldFinish label={selected!}/></svg>{showsCareSample(selected)&&<svg data-editor-chrome aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${selectedSurface!.surface.width} ${selectedSurface!.surface.height}`}><CareInstructionSample label={selected} width={selectedSurface!.surface.width} height={selectedSurface!.surface.height}/></svg>}<LabelCanvasGuides label={selected} width={selectedSurface!.surface.width} height={selectedSurface!.surface.height}/></>} zoomHost={zoomHost} value={selectedSurface!} selectedId={workflow.selection} controlsHost={workflow.controlsHost} onSelection={workflow.setSelection} onCommit={value=>onChange(labels.map(label=>label.id===selected.id?saveLabelSurface(label,value):label))}/>:<svg data-isolated-label="" viewBox={`0 0 ${selected.widthMm} ${selected.heightMm}`} className="absolute h-[85%] w-[85%]"><LabelArtwork label={selected}/></svg>)}
+      {selected && (handSelected || mode==='only') && (studio?<EmbeddedSurfaceArtworkEditor key={selected.id+':'+(selected.artworkFace??'front')} title="Label artwork" artboardFinish={<MaterialLayer width={selected!.widthMm} height={selected!.heightMm}><LabelMaterial label={selected!}/></MaterialLayer>} artboardBackground={<>{labelOutline}<MaterialLayer width={selected!.widthMm} height={selected!.heightMm}><LabelShadow label={selected!}/><HangCord label={selected!}/></MaterialLayer>{showsCareSample(selected)&&<svg data-editor-chrome aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${selectedSurface!.surface.width} ${selectedSurface!.surface.height}`}><CareInstructionSample label={selected} width={selectedSurface!.surface.width} height={selectedSurface!.surface.height}/></svg>}<LabelCanvasGuides label={selected} width={selectedSurface!.surface.width} height={selectedSurface!.surface.height}/></>} zoomHost={zoomHost} value={selectedSurface!} selectedId={workflow.selection} controlsHost={workflow.controlsHost} onSelection={workflow.setSelection} onCommit={value=>onChange(labels.map(label=>label.id===selected.id?saveLabelSurface(label,value):label))}/>:<svg data-isolated-label="" viewBox={`0 0 ${selected.widthMm} ${selected.heightMm}`} className="absolute h-[85%] w-[85%]"><LabelArtwork label={selected}/></svg>)}
       {!selected && <p role="status" className="label-canvas-hint pointer-events-none absolute z-10 text-center">{labels.length ? 'Select a label in the panel.' : 'No labels yet. Add one from the panel.'}</p>}
       {unplaced && <p role="status" className="pointer-events-none absolute bottom-4 z-10 max-w-sm rounded border border-black/20 bg-white/95 px-4 py-3 text-center text-sm text-[#171717]">Click the garment to position your label. No attachment location is assumed.</p>}
     </div>

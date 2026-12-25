@@ -245,7 +245,7 @@
    Applied by role, not per page, so every section on every preset reads the same (Fit is the reference):
    17 title · 14 section titles · 13 everything you read or tap · 12 secondary meta · 10 eyebrow.
    Placed last; page-specific rules above only win where they are more specific (e.g. a big blend %). */
-.ceriga-builder-shell .builder-inspector :is(p, label, span, button, input, select, textarea, li, output, strong, b, a, td, th, legend, div) { font-size: 13px !important; }
+.ceriga-builder-shell .builder-inspector :is(p, label, span, button, input, select, textarea, li, output, strong, b, a, td, th, legend, div):not(:where([data-artwork-surface] *)) { font-size: 13px !important; }
 .ceriga-builder-shell .builder-inspector :is(small, small *, .builder-muted, figcaption, [class*="caption"], [class*="hint"], [class*="help"], [class*="sub"], [class*="meta"], [class*="unit"]) { font-size: 12px !important; }
 .ceriga-builder-shell .builder-inspector :is(summary, summary > span, h3, h4, .builder-measure-heading h3) { font-size: 14px !important; font-weight: 400 !important; }
 .ceriga-builder-shell .builder-inspector summary small { font-size: 13px !important; }

@@ -1,5 +1,6 @@
 import {canAttachLabelToCollar, type GarmentLabel} from '../../../data/garmentLabels';
 import {AdvancedColorPopover} from '../PrintStudioColorPopover';
+import {Switch} from './SurfaceStudio';
 
 const stitchChoices = [
   { id: 'none', label: 'None', path: '' },
@@ -16,11 +17,7 @@ export function LabelEdgeControls({label,onChange}:{label:GarmentLabel;onChange:
   const sewn = label.category !== 'hand' && label.method !== 'card';
   return <section className="label-edge-controls">
     <h3>{sewn ? 'Outline & stitching' : 'Outline'}</h3>
-    <label className="label-edge-toggle">
-      <span>Outline<small>A solid line around the cut edge</small></span>
-      <input type="checkbox" checked={label.borderEnabled}
-        onChange={event=>onChange({borderEnabled:event.target.checked,borderStyle:'solid',borderVersion:2})}/>
-    </label>
+    <Switch label="Outline" checked={Boolean(label.borderEnabled)} onChange={on=>onChange({borderEnabled:on,borderStyle:'solid',borderVersion:2})}/>
     {label.borderEnabled && <AdvancedColorPopover value={label.border} onChange={border=>onChange({border})}>
       <button type="button" className="label-edge-colour"><i style={{background:label.border}}/>Outline colour<span>{label.border.toUpperCase()}</span></button>
     </AdvancedColorPopover>}
@@ -38,10 +35,6 @@ export function LabelEdgeControls({label,onChange}:{label:GarmentLabel;onChange:
     {stitching !== 'none' && <AdvancedColorPopover value={thread} onChange={stitchingColour=>onChange({stitchingColour})}>
       <button type="button" className="label-edge-colour"><i style={{background:thread}}/>Thread colour<span>{thread.toUpperCase()}</span></button>
     </AdvancedColorPopover>}</>}
-    {canAttachLabelToCollar(label) && <label className="label-edge-toggle label-collar-attachment">
-      <span>Sew into collar seam<small>Attach the top of the label to the inside back collar.</small></span>
-      <input type="checkbox" checked={Boolean(label.attachToCollarSeam)}
-        onChange={event=>onChange({attachToCollarSeam:event.target.checked,...(event.target.checked && stitching === 'none' ? {stitchingPlacement:'top'} : {})})}/>
-    </label>}
+    {canAttachLabelToCollar(label) && <Switch label="Sew into collar seam" checked={Boolean(label.attachToCollarSeam)} onChange={on=>onChange({attachToCollarSeam:on,...(on && stitching === 'none' ? {stitchingPlacement:'top'} : {})})}/>}
   </section>;
 }

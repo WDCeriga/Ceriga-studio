@@ -103,7 +103,6 @@
 .lbx-item-art > svg { display: block; max-width: 340px; height: auto; filter: drop-shadow(0 3px 8px rgba(0,0,0,.1)); }
 .lbx-item-name { font: 500 13px/1.3 var(--cx-font); color: var(--cx-ink); }
 .lbx-item-meta { font: var(--cx-t-meta); color: var(--cx-muted); }
-.lbx-hint { font: var(--cx-t-desc); color: var(--cx-muted); }
 .lbx-review ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--cx-line); }
 .lbx-review li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--cx-line); }
 .lbx-review-art { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 8px; background: var(--cx-tile-cloud); }

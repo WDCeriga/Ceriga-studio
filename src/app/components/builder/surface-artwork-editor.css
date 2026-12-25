@@ -60,6 +60,7 @@ html body [data-surface-pan-viewport][data-surface-pan-viewport]:focus-visible {
   outline: none !important;
   outline-offset: 0 !important;
   box-shadow: none !important;
+  border-radius: 0 !important;
 }
 .ceriga-builder-shell [data-shared-surface-editor]>.artwork-canvas-tools>.shape-tool-paint{width:32px;height:32px;padding:0;flex-shrink:0}
 .ceriga-builder-shell [data-shared-surface-editor]>.artwork-canvas-tools>.shape-tool-paint{display:grid;place-items:center}.ceriga-builder-shell [data-shared-surface-editor]>.artwork-canvas-tools>.shape-tool-paint>:not(span){width:24px!important;height:24px!important;min-width:0!important;min-height:0!important;border-radius:6px}
