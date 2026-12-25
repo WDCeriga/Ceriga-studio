@@ -1,4 +1,5 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import * as Popover from '@radix-ui/react-popover';
+import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { CROP_RATIOS, CROP_SHAPES, adjustCrop, adjustCropToRatio, cropShapeIcon, cropShapePoints, cropToRatio, normalizeCrop, type CropHandle, type CropInsets, type CropShapeId } from '../../../lib/artworkCrop';
 import './crop-editor.css';
 import { quadMap, type Quad } from '../../../lib/designGeometry';
@@ -124,6 +125,14 @@ export function CropEditingOverlay({ element, onChange, width = 200, height = 20
   );
 }
 
+/** The crop shapes stay behind one button: most crops are plain rectangles. */
+function CropShapeMenu({ shape, children }: { shape?: CropShapeId; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <Popover.Root modal={false} open={open} onOpenChange={setOpen}>
+    <Popover.Trigger asChild><button {...chrome} type="button" className="is-menu" aria-label="Crop to a shape"><svg viewBox="0 0 16 16" aria-hidden="true">{shape ? <path d={cropShapeIcon(shape)} /> : <rect x="1" y="2" width="14" height="12" />}</svg>Shape</button></Popover.Trigger>
+    <Popover.Portal><Popover.Content {...chrome} className="cx-crop-shapes" side="bottom" sideOffset={10} collisionPadding={12} role="group" aria-label="Crop shape" onClick={() => setOpen(false)}>{children}</Popover.Content></Popover.Portal>
+  </Popover.Root>;
+}
 export function CropEditorControls({ draft, onChange, onApply, onCancel, width = 200, height = 200, ratio = null, onRatio, shape, onShape }: {
   draft: CropInsets;
   onChange: (draft: CropInsets) => void;
@@ -136,19 +145,18 @@ export function CropEditorControls({ draft, onChange, onApply, onCancel, width =
   shape?: CropShapeId;
   onShape?: (shape: CropShapeId | undefined) => void;
 }) {
-  const crop = normalizeCrop(draft);
+  const crop = normalizeCrop(draft), changed = Boolean(shape || ratio || crop.cropLeft || crop.cropRight || crop.cropTop || crop.cropBottom);
   return (
     <div {...chrome} role="group" aria-label="Crop controls" className="cx-crop-bar" onPointerDown={event => event.stopPropagation()} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); onCancel(); } }}>
       <div className="cx-crop-bar__group" role="group" aria-label="Crop ratio">{CROP_RATIOS.map(item => <button {...chrome} key={item.id} type="button" aria-pressed={ratio === item.ratio} onClick={() => { onRatio?.(item.ratio); if (item.ratio) onChange(cropToRatio(crop, width, height, item.ratio)); }}>{item.label}</button>)}</div>
       <span className="cx-crop-bar__rule" />
-      <div className="cx-crop-bar__group" role="group" aria-label="Crop shape">
+      <CropShapeMenu shape={shape}>
         <button {...chrome} type="button" className="is-shape" aria-label="Rectangle" title="Rectangle" aria-pressed={!shape} onClick={() => onShape?.(undefined)}><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="14" height="12" /></svg></button>
         {CROP_SHAPES.map(item => <button {...chrome} key={item.id} type="button" className="is-shape" aria-label={item.label} title={item.label} aria-pressed={shape === item.id} onClick={() => onShape?.(item.id)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d={cropShapeIcon(item.id)} /></svg></button>)}
-      </div>
+      </CropShapeMenu>
       <span className="cx-crop-bar__rule" />
-      <span className="cx-crop-bar__size">{Math.round(100 - crop.cropLeft - crop.cropRight)} × {Math.round(100 - crop.cropTop - crop.cropBottom)}%</span>
       <div className="cx-crop-bar__group">
-        <button {...chrome} type="button" aria-label="Reset crop" onClick={() => { onChange(normalizeCrop({})); onRatio?.(null); onShape?.(undefined); }}>Reset</button>
+        {changed && <button {...chrome} type="button" aria-label="Reset crop" onClick={() => { onChange(normalizeCrop({})); onRatio?.(null); onShape?.(undefined); }}>Reset</button>}
         <button {...chrome} type="button" aria-label="Cancel crop" onClick={onCancel}>Cancel</button>
         <button {...chrome} type="button" className="is-apply" aria-label="Apply crop" onClick={onApply}>Apply crop</button>
       </div>

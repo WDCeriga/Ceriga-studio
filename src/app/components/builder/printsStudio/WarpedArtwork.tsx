@@ -109,6 +109,9 @@ function drawMesh(
 }
 
 const signatureCache=new WeakMap<DesignElement,string>();
+/** Moving artwork makes a new element but keeps its parts, so their text (pictures inside a group are megabytes) is built once. */
+const partText=new WeakMap<object,string>();
+const json=(part:unknown)=>{if(!part||typeof part!=='object')return JSON.stringify(part);let text=partText.get(part);if(text===undefined){text=JSON.stringify(part);partText.set(part,text);}return text;};
 export function sourceSignature(element: DesignElement) {
   const cached=signatureCache.get(element);if(cached!==undefined)return cached;
   const content = element.content ?? '';
@@ -116,30 +119,30 @@ export function sourceSignature(element: DesignElement) {
     ? content
     : `${content.length}:${content.slice(0, 48)}:${content.slice(-24)}`;
   const signature=[element.id, element.type, contentKey, element.groupSourceWidth, element.groupSourceHeight,
-    element.children ? JSON.stringify(element.children) : '', element.color, element.fontSize, element.fontFamily,
+    element.children ? json(element.children) : '', element.color, element.fontSize, element.fontFamily,
     element.textAlign, element.fontStyle, element.fontWeight, element.textTransform, element.letterSpacing,
     element.lineSpacing, element.textFillMode, element.textUnderline, element.textStrikethrough,
     element.textLinePosition, element.textLineColor, element.textLineThickness, element.textLineOffset,
     element.textCurveAmount, element.textCurveShape, element.textCurveDirection, element.textCurveRadius, element.textCurveSpacing,
     element.textCurveSide, element.verticalText, element.textList, element.textListLineStyles, element.textListIndent,
-    JSON.stringify(element.drawing), JSON.stringify(element.shapeBrush), JSON.stringify(element.shapeWidthProfile), JSON.stringify(element.textKerningPairs), JSON.stringify(ARTWORK_NATIVE_PROPERTIES.map(control=>(element as unknown as Record<string,unknown>)[control.key])),
-    JSON.stringify(element.inkWear),JSON.stringify(element.wear), JSON.stringify(element.wearDetail), JSON.stringify(element.artworkFinish), element.printMethod, element.artworkUnitsPerCm,
-    element.shapeFilled, element.shapeFillColor, element.shapeStrokeColor, JSON.stringify(element.shapeParameters), JSON.stringify(element.shapePath), JSON.stringify(element.shapeEffects),
+    json(element.drawing), json(element.shapeBrush), json(element.shapeWidthProfile), json(element.textKerningPairs), JSON.stringify(ARTWORK_NATIVE_PROPERTIES.map(control=>(element as unknown as Record<string,unknown>)[control.key])),
+    json(element.inkWear),json(element.wear), json(element.wearDetail), json(element.artworkFinish), element.printMethod, element.artworkUnitsPerCm,
+    element.shapeFilled, element.shapeFillColor, element.shapeStrokeColor, json(element.shapeParameters), json(element.shapePath), json(element.shapeEffects),
     element.borderWidth, element.borderColor, element.shadowBlur, element.shadowColor,
     element.shadowOffsetX, element.shadowOffsetY, element.shadowOpacity, element.shadowEdge,
-    element.textShadowEnabled, JSON.stringify(element.textEffects), element.patternReferenceSize,element.patternCount, element.patternScale, element.patternSpacing,
+    element.textShadowEnabled, json(element.textEffects), element.patternReferenceSize,element.patternCount, element.patternScale, element.patternSpacing,
     element.patternRotation, element.patternThickness, element.patternRandomise, element.patternSeed,
-    element.patternSpacingX, element.patternSpacingY, JSON.stringify(element.patternColors), element.patternRoughness, element.patternVariation,
+    element.patternSpacingX, element.patternSpacingY, json(element.patternColors), element.patternRoughness, element.patternVariation,
     element.patternSource, element.patternSourceWidth, element.patternSourceHeight, element.patternRepeat,
     element.patternRandomPosition, element.patternRandomRotation, element.patternMinScale, element.patternMaxScale,
-    JSON.stringify(element.patternOptions), JSON.stringify([element.patternWord?.text, element.patternWord?.font, element.patternSett, element.patternFit, element.patternGround, element.patternMotifScale, element.patternMotifRotation, element.patternExtraSources?.length]), element.patternOffsetX, element.patternOffsetY, element.patternAlignment, element.patternAlignment === 'continuous' ? element.x : 0, element.patternAlignment === 'continuous' ? element.y : 0,
+    json(element.patternOptions), JSON.stringify([element.patternWord?.text, element.patternWord?.font, element.patternSett, element.patternFit, element.patternGround, element.patternMotifScale, element.patternMotifRotation, element.patternExtraSources?.length]), element.patternOffsetX, element.patternOffsetY, element.patternAlignment, element.patternAlignment === 'continuous' ? element.x : 0, element.patternAlignment === 'continuous' ? element.y : 0,
     element.cornerRadius, element.cropShape, element.cropTop, element.cropRight,
     element.cropBottom, element.cropLeft, element.flipHorizontal, element.flipVertical, element.filterBlur, element.filterBrightness,
     element.filterContrast, element.filterSaturate, element.filterExposure, element.filterTemperature,
     element.filterTint, element.filterHighlights, element.filterHue, element.filterNoise, element.filterGrain,
-    element.filterSharpen, JSON.stringify(element.imageFilter), JSON.stringify(element.imageGrade), JSON.stringify(element.vectorEffects), element.customAreaName, element.customAreaPattern,
-    JSON.stringify(element.customAreaPoints), element.customAreaViewWidth, element.customAreaViewHeight,
-    JSON.stringify(element.customAreaOutline), JSON.stringify(element.customAreaFillTransform), element.customAreaTexture,
+    element.filterSharpen, json(element.imageFilter), json(element.imageGrade), json(element.vectorEffects), element.customAreaName, element.customAreaPattern,
+    json(element.customAreaPoints), element.customAreaViewWidth, element.customAreaViewHeight,
+    json(element.customAreaOutline), json(element.customAreaFillTransform), element.customAreaTexture,
     element.customAreaImage ? `${element.customAreaImage.length}:${element.customAreaImage.slice(0, 48)}:${element.customAreaImage.slice(-24)}` : ''].join('|');
   signatureCache.set(element,signature);return signature;
 }

@@ -128,6 +128,14 @@ export function checkBackdrop(value: BackdropSettings): BackdropSettings {
 
 /** The artwork without its canvas: no background and no canvas textures. */
 export const artOnly = (elements: DesignElement[]) => elements.filter(element => !element.canvasBackdrop && !element.canvasTexture);
+/** The canvas background and its texture: set from the Background panel, never handled like a picture. */
+export const isCanvasLayer = (element?: DesignElement | null) => Boolean(element?.canvasBackdrop || element?.canvasTexture);
+const PICTURE_ONLY = ['imageFilter', 'imageGrade', 'imageTrace', 'cropLeft', 'cropTop', 'cropRight', 'cropBottom', 'cropShape', 'warp', 'perspective'] as const;
+/** Keeps the background locked in place and drops picture edits made to it by accident, such as Remove background. */
+export function tidyCanvasLayers(elements: DesignElement[]): DesignElement[] {
+  const off = (element: DesignElement) => isCanvasLayer(element) && (!element.locked || PICTURE_ONLY.some(key => element[key] !== undefined));
+  return elements.some(off) ? elements.map(element => off(element) ? { ...element, ...Object.fromEntries(PICTURE_ONLY.map(key => [key, undefined])), locked: true } : element) : elements;
+}
 export const backdropLayer = (elements: DesignElement[]) => elements.find(element => element.canvasBackdrop);
 /** Background first, then textures that sit behind the artwork, then the artwork. */
 export const canvasOrder = (elements: DesignElement[]) => { const rank = (element: DesignElement) => element.canvasBackdrop ? 0 : element.canvasTexture?.placement === 'behind' ? 1 : 2; return elements.some(rank0 => rank(rank0) < 2) ? [...elements].sort((a, b) => rank(a) - rank(b)) : elements; };

@@ -9,13 +9,14 @@ import type { MaterialId } from '../../../../lib/printMaterials';
 import { customPatternSettings, initialPatternSettings } from '../../../../lib/patternEditing';
 import { noteColour } from '../../../../lib/recentColours';
 import { materialOf, setMaterial } from '../../../../lib/artworkMaterial';
+import { TRACE_DEFAULTS, expandTrace, runTraceWorker, tracePalette } from '../../../../lib/imageTracing';
 import { isFlat, isSolid } from '../../../../lib/turnInto';
 import type { cleanLines, contentBox, cutLinePath, findSheet, Pixels, TurnJob } from '../../../../lib/turnInto';
 import type { ShapePath } from '../../../../lib/shapeGeometry';
 import { setImageVersion } from '../../../../lib/assistant/artworkOps';
 import { extractPalette } from './grade';
 
-export type TurnKind = 'lines' | 'silhouette' | 'stencil' | 'sticker' | 'stitches' | 'gems' | 'pattern' | 'brush' | 'colours' | 'trim';
+export type TurnKind = 'vector' | 'lines' | 'silhouette' | 'stencil' | 'sticker' | 'stitches' | 'gems' | 'pattern' | 'brush' | 'colours' | 'trim';
 export type TurnResult = { elements?: DesignElement[]; selectedId?: string; message?: string; brush?: CustomBrush };
 
 /** The heavy part runs off the page, so the editor never freezes. */
@@ -65,6 +66,16 @@ export async function turnInto(kind: TurnKind, element: DesignElement, current: 
   if (kind === 'stitches') return finish('satin-embroidery', 'Adjust the thread in Effects.');
   if (kind === 'gems') return finish('crystal-gems', 'Change the stones in Effects.');
   if ((kind === 'silhouette' || kind === 'stencil' || kind === 'sticker') && (element.warp || element.perspective)) return { message: 'Reset the reshape on this picture first.' };
+  if (kind === 'vector') {
+    let pixels = await visiblePixels(element, 1000);
+    // A flat logo on a plain box becomes the logo only, not the box.
+    if (isSolid(pixels) && isFlat(pixels)) pixels = await visiblePixels({ ...element, imageGrade: { ...element.imageGrade, cutout: { id: 'remove-background', intensity: 100 } } }, 1000);
+    const { width, height } = pixels, settings = { ...TRACE_DEFAULTS, colours: 16, autoColours: true, detail: 80, ignoreWhite: false };
+    const { svg } = await runTraceWorker(new ImageData(new Uint8ClampedArray(pixels.data), width, height), settings);
+    const made = expandTrace({ ...element, cropLeft: undefined, cropTop: undefined, cropRight: undefined, cropBottom: undefined, cropShape: undefined, imageGrade: undefined, imageVersions: undefined, imageTrace: { sourceImage: element.content, settings, svg, palette: tracePalette(svg), width, height } });
+    const count = made.children?.length ?? 0, vector = { ...made, id: crypto.randomUUID(), layerName: `${(element.layerName ?? 'Picture').slice(0, 32)} vector` };
+    return { elements: instead(current(), element.id, vector), selectedId: vector.id, message: `Now ${count} vector shape${count === 1 ? '' : 's'} that stay sharp at any size. ${KEPT}` };
+  }
   if (kind === 'lines') {
     const made = await turn<ReturnType<typeof cleanLines>>(await sourcePixels(element.content, 2200), { kind: 'lines' });
     return { ...setImageVersion(current(), element.id, { content: toUrl(made).toDataURL('image/png'), label: 'Clean lines', pixels: { width: made.width, height: made.height } }), message: 'Lines cleaned. The original is under Versions.' };

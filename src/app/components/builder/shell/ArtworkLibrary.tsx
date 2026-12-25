@@ -1,3 +1,4 @@
+import {isCanvasLayer} from '../../../lib/canvasBackdrop';
 import {ArtworkReuseLibrary} from './ArtworkReuseLibrary';
 import {FilteredImage} from '../printsStudio/FilteredImage';
 import {useState} from 'react';
@@ -12,7 +13,7 @@ export function ArtworkLibrary({api,libraryMode=false}:{api:PrintStudioToolAPI;l
  const [collection,setCollection]=useState('Uploads'),[query,setQuery]=useState(''),[search,setSearch]=useState(false);
  const uploads=api.previousUploads.filter(item=>item.name.toLowerCase().includes(query.trim().toLowerCase()));
  const count=collection==='Uploads'?api.previousUploads.length:workspace?.library.length??0;
- const currentImages=(api.garmentImages??[]).filter(image=>!image.hidden&&(!query||image.layerName?.toLowerCase().includes(query.toLowerCase())));
+ const currentImages=(api.garmentImages??[]).filter(image=>!image.hidden&&!isCanvasLayer(image)&&(!query||image.layerName?.toLowerCase().includes(query.toLowerCase())));
  if(libraryMode)return <ArtworkReuseLibrary api={api}/>;
  return <div className="artwork-library">
   <button className="artwork-upload-action" onClick={api.onUpload}><Upload size={15}/><span>Upload artwork</span><small>PNG · JPG · WebP · SVG</small></button>

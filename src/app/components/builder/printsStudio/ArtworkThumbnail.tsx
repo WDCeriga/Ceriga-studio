@@ -2,7 +2,7 @@ import {artworkEffectPadding} from '../../../lib/textEffectRendering';
 import {resolveArtworkClips} from '../../../lib/artworkClipping';
 import {LazyPatternPreview} from './LazyPatternPreview';
 import {ArtworkSurfaceContext} from './ArtworkSurfaceContext';
-import {useMemo} from 'react';
+import {memo,useMemo,useRef} from 'react';
 import type {DesignElement} from '../PrintStudioEditor';
 import {DesignGroupArtwork} from './DesignGroupArtwork';
 import {ArtworkExportContext,ArtworkResolutionContext,ArtworkThumbnailContext} from './ArtworkResolutionContext';
@@ -30,8 +30,16 @@ export function ArtworkPicture({element,size,ratio,elements=[element]}:{element:
  </div>;
 }
 
+/** The last element that looked the same. Moving artwork changes only where it is, so its previews are not drawn again. */
+function useSameLook(element:DesignElement){
+ const last=useRef(element),keys=new Set([...Object.keys(last.current),...Object.keys(element)]) as Set<keyof DesignElement>;
+ const same=element===last.current||[...keys].every(key=>key==='x'||key==='y'||last.current[key]===element[key]||key==='vectorEffects'&&JSON.stringify(last.current[key])===JSON.stringify(element[key]));
+ if(!same)last.current=element;
+ return last.current;
+}
 /** A contained, non-interactive rendering of the actual asset, including nested groups. */
-export function ArtworkThumbnail({element}:{element:DesignElement}){
+export const ArtworkThumbnail=memo(function ArtworkThumbnail({element:given}:{element:DesignElement}){return <ArtworkThumbnailDrawing element={useSameLook(given)}/>;});
+const ArtworkThumbnailDrawing=memo(function ArtworkThumbnailDrawing({element}:{element:DesignElement}){
  const preview=useMemo(()=>framed(element),[element]);
  return <div className="studio-artwork-thumbnail" data-artwork-thumbnail={element.type} role="img" aria-label={(element.layerName??(element.type==='text'?element.content:element.type))+' preview'}>
   <LazyPatternPreview><ArtworkThumbnailContext.Provider value={true}><svg viewBox={`0 0 ${preview.width} ${preview.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true"><foreignObject width={preview.width} height={preview.height}>
@@ -42,4 +50,4 @@ export function ArtworkThumbnail({element}:{element:DesignElement}){
    </div>
   </foreignObject></svg></ArtworkThumbnailContext.Provider></LazyPatternPreview>
  </div>;
-}
+});

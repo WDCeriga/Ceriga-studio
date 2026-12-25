@@ -41,7 +41,7 @@
 
 /* Snap menu (bottom bar) */
 .cx-snap-trigger { display: inline-flex; align-items: center; gap: 6px; }
-.cx-snap-trigger[aria-pressed='false'] { color: #a3a3a3 !important; }
+.canvas-dock .cx-snap-trigger[aria-pressed='false'] { color: #a3a3a3 !important; }
 .cx-context-menu__label { padding: 6px 10px 4px; color: #8a8a8a; font: 400 12px/1.2 Inter, system-ui, sans-serif; }
 .cx-context-menu__check { display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; }
 .cx-context-menu__item span small { display: block; margin-top: 2px; color: #8a8a8a; font-size: 12px; }
@@ -89,3 +89,19 @@ html[data-device=tablet] .cx-context-bar__grip::after { content: ""; position: a
 .cx-context-bar[data-compact] .cx-context-bar__btn[data-labelled] { padding: 0 6px; }
 .cx-context-bar[data-compact] .cx-context-bar__btn > span { display: none; }
 .cx-context-bar[data-compact] .cx-context-bar__sep { margin: 0 1px; }
+
+/* Rows inside menus: a short line of help, a tick when on, an arrow when there is more. */
+.cx-context-menu__item > span { flex: 1; }
+.cx-context-menu__item span small { line-height: 1.3; }
+.cx-context-menu__item kbd { margin-left: 16px; color: #a3a3a3; font: 400 12px/1 Inter, system-ui, sans-serif; }
+.cx-context-menu__item svg.cx-context-menu__more { width: 14px; height: 14px; margin-left: 12px; }
+.cx-context-menu__item[data-state=open] { background: #f2f2f0; }
+/* View options: the canvas helpers as plain rows, ticked when on. */
+.cx-view-menu { display: grid; min-width: 200px; }
+.cx-view-menu > button { display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #262626 !important; font: 400 13px/1 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; }
+.cx-view-menu > button > span { flex: 1; }
+.cx-view-menu > button svg { color: #737373; flex: none; }
+.cx-view-menu > button:hover, .cx-view-menu > button[data-state=open] { background: #f2f2f0; }
+.cx-view-menu > button:focus-visible { outline: none; background: #f2f2f0; }
+.cx-view-menu > button[aria-pressed='true']::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #171717; }
+html[data-device=tablet] :is(.cx-view-menu > button, .cx-context-menu__item) { min-height: 40px; }

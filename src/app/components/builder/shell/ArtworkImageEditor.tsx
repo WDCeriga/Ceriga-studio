@@ -9,7 +9,6 @@ import {ReferenceTracingControls} from './ReferenceTracingControls';
 import {ImageTraceControls} from './ImageTraceControls';
 import {InkExtractionControls} from './InkExtractionControls';
 import {IMAGE_ADJUSTMENTS,DEFAULT_IMAGE_ADJUSTMENTS} from '../../../lib/imageAdjustments';
-import {useEffect} from 'react';
 import {retouchStrokes} from '../../../lib/imageFilters';
 import {Bandage,LassoSelect,ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Crop,Lock,Unlock,Palette,Droplet,Search,AlignCenter,AlignVerticalJustifyCenter,Check} from 'lucide-react';
 import type {DesignElement} from '../PrintStudioEditor';
@@ -27,7 +26,6 @@ import {ImageGradeControls} from '../artwork-engine/inspector/ImageGradeControls
 import {FadeBlendControls} from '../artwork-engine/inspector/FadeBlendControls';
 import {ImageRecolourControls} from '../artwork-engine/inspector/ImageRecolourControls';
 import {ImagePrintQuality} from '../artwork-engine/inspector/ImagePrintQuality';
-import {revealImageTool,useImageTool} from '../artwork-engine/state/imageTool';
 import {TurnIntoControls} from '../artwork-engine/image/TurnInto';
 import {useNewObjectInk} from '../artwork-engine/state/useNewObjectInk';
 import './artwork-library.css';
@@ -38,8 +36,7 @@ function ArtworkLevelChoices({label,value,choices,max=100,unit='%',onChange}:{la
 }
 
 export function ArtworkImageEditor({element:el,update,toolsOnly=false}:{element:DesignElement;update:(patch:Partial<DesignElement>)=>void;toolsOnly?:boolean}) {
- const studio=usePrintsStudio(),workspace=useAssetWorkspaceContext(),surface=useContext(ArtworkSurfaceContext),imageTool=useImageTool(),ink=useNewObjectInk(studio.color);
- useEffect(()=>{if(imageTool==='trace')revealImageTool(null)},[imageTool]);
+ const studio=usePrintsStudio(),workspace=useAssetWorkspaceContext(),surface=useContext(ArtworkSurfaceContext),ink=useNewObjectInk(studio.color);
  const dimensionUnit=surface?.surface.units??'cm',dimensionScale=surface?1:studio.unitsPerCm;
  const resize=(axis:'width'|'height',value:number)=>update({[axis]:value,...((el.aspectLocked??true)?{[axis==='width'?'height':'width']:el[axis==='width'?'height':'width']*value/el[axis]}:{})});
  const align=(axis:'x'|'y',anchor:0|.5|1)=>{
@@ -64,7 +61,7 @@ export function ArtworkImageEditor({element:el,update,toolsOnly=false}:{element:
    <SplitColourControls element={el} update={update}/>
    <ImageLookControls element={el} update={update}/>
    <FadeBlendControls element={el} update={update}/>
-   <StudioFold title="Trace & extract" hint="Vector trace, logo outline, ink extraction" reveal={imageTool==='trace'}><ReferenceTracingControls element={el} update={update}/><OutlineLogoControls element={el} update={update}/><ImageTraceControls element={el} update={update}/><InkExtractionControls element={el} update={update}/></StudioFold>
+   <StudioFold title="Trace & extract" hint="Vector trace, logo outline, ink extraction"><ReferenceTracingControls element={el} update={update}/><OutlineLogoControls element={el} update={update}/><ImageTraceControls element={el} update={update}/><InkExtractionControls element={el} update={update}/></StudioFold>
    {!toolsOnly&&<StudioFold title="Arrange"><GarmentPlacementChips element={el} update={update}/><div className="artwork-position-grid"><StudioNumber label="Position X" unit={dimensionUnit} value={el.x/dimensionScale} min={-2000} step={.01} onChange={x=>update({x:x*dimensionScale})}/><StudioNumber label="Position Y" unit={dimensionUnit} value={el.y/dimensionScale} min={-2000} step={.01} onChange={y=>update({y:y*dimensionScale})}/></div><ArtworkOrientationControls element={el} update={update}/></StudioFold>}
 
   <ArtworkPrintMethod element={el} update={update}/>

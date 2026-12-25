@@ -1,6 +1,6 @@
 import type {DesignElement} from '../components/builder/PrintStudioEditor';
 import {editableSvgPath} from './artworkMotifs';import {mapShapePath} from './artworkPathOperations';
-export type TraceSettings={colours:number;detail:number;smooth:number;specks:number;ignoreWhite:boolean;straight:boolean};
+export type TraceSettings={colours:number;detail:number;smooth:number;specks:number;ignoreWhite:boolean;straight:boolean;autoColours?:boolean};
 export type TraceState={sourceImage:string;settings:TraceSettings;svg:string;palette:{colour:string;hidden?:boolean;replacement?:string}[];width:number;height:number;showOriginal?:boolean};
 export const TRACE_DEFAULTS:TraceSettings={colours:2,detail:65,smooth:65,specks:8,ignoreWhite:true,straight:true};
 export async function tracePixels(source:string,max=1000){const image=new Image();image.crossOrigin='anonymous';image.src=source;await image.decode();const ratio=Math.min(1,max/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(image.naturalHeight*ratio));const ctx=canvas.getContext('2d',{willReadFrequently:true})!;ctx.drawImage(image,0,0,canvas.width,canvas.height);return ctx.getImageData(0,0,canvas.width,canvas.height);}

@@ -282,3 +282,6 @@ html.cai-focus .ceriga-builder-shell .builder-shell-grid{grid-template-columns:m
 .cai-brief-direction textarea{width:100%;min-width:0;resize:vertical;min-height:72px;max-height:180px;padding:10px;border:1px solid #dededb;border-radius:10px;font:inherit;line-height:1.45;background:#fff;color:#252525;}
 .cai-brief-direction textarea:focus-visible{outline:2px solid #333;outline-offset:2px;}
 .cai-brief button:disabled{opacity:.55;cursor:default;}
+
+/* Docked over the Artwork Studio's side panel: nothing shows through behind the chat. */
+@media(min-width:1100px){html.cai-docked .ceriga-builder-shell[data-asset-editing=true] .builder-inspector-rail>*{visibility:hidden}}

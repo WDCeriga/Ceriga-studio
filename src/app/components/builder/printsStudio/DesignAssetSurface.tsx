@@ -66,7 +66,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   const opening = useContext(OpeningContext), openingId = useClipId(), openingCut = useOpeningLive(openingFace) && !interacting;
   const surface = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const captureVersion = useRef(0);
+  const captureVersion = useRef(0), captured = useRef('');
   const [warpRevision, setWarpRevision] = useState(0);
   const [height, setHeight] = useState(element.height);
   const [measuredBounds, setBounds] = useState<Bounds>({ x: 0, y: 0, width: 1, height: 1 });
@@ -76,8 +76,9 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   const cancelDrag = useRef<(() => void) | null>(null);
   const width = Math.max(1, element.width);
   const actualHeight = Math.max(1, height);
-  const renderSignature = sourceSignature(element)+'|'+JSON.stringify(element.eraseContours??[]);
-  const printMaskKey=JSON.stringify([renderSignature,width,actualHeight,element.warp,cropping,element.cropShape]);
+  // Both hold the artwork's own pictures as text, so they are built only when the artwork itself changes.
+  const renderSignature = useMemo(()=>sourceSignature(element)+'|'+JSON.stringify(element.eraseContours??[]),[element]);
+  const printMaskKey=useMemo(()=>JSON.stringify([renderSignature,width,actualHeight,element.warp,cropping,element.cropShape]),[renderSignature,width,actualHeight,element.warp,cropping,element.cropShape]);
   const map = quadMap(live ?? element.perspective);
   const corners = boundsQuad(bounds).map(map.project);
   const selectionLeft = Math.min(...corners.map(point => point.x)) * width;
@@ -155,7 +156,9 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
     // A blend has hundreds of lines: rasterising them to a hit mask stalls the page, so its frame is the hit area.
     if (element.artworkBlend || generatedLayer) { setPrintMask(null); setBounds({ x: 0, y: 0, width: 1, height: 1 }); return; }
     let cancelled = false;
-    const version = captureVersion.current;
+    const version = captureVersion.current, look = `${version}@${scale}`;
+    // Only moved: the last capture still matches, so the artwork is not redrawn after every move.
+    if (captured.current === look) return;
     const current = () => !cancelled && version === captureVersion.current;
     const timer = setTimeout(async () => {
       try {
@@ -201,6 +204,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
         if (current()) {
           setPrintMask(image?{url:canvas.toDataURL('image/png'),width:captureWidth,height:captureHeight,padding,key:printMaskKey}:null);
           setBounds(measured ? { x: (measured.x * captureWidth - padding) / width, y: (measured.y * captureHeight - padding) / actualHeight, width: measured.width * captureWidth / width, height: measured.height * captureHeight / actualHeight } : { x: 0, y: 0, width: 1, height: 1 });
+          captured.current = look;
         }
       } catch (error) {
         console.warn('Could not prepare artwork pixel hit area.',error);

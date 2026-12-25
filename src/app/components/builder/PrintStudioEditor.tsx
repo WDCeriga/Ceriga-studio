@@ -1,3 +1,4 @@
+import { isCanvasLayer } from '../../lib/canvasBackdrop';
 import {finishMaterial} from '../../lib/finishMaterial';
 import { gradeIsActive } from './artwork-engine/image/grade';
 import {useArtwork} from './printsStudio/ArtworkContext';
@@ -3463,6 +3464,8 @@ export function PrintsDesignPreview({
     const dragRoots=new Map(Array.from(zoneRef.current?.querySelectorAll<HTMLElement>('[data-print-id]')??[]).map(root=>[root.dataset.printId,root]));
     const copySources=dragCopyRef.current?elementsRef.current.filter(item=>(item.id===draggingId||studio.selectionIds.includes(draggingId)&&studio.selectionIds.includes(item.id))&&canGroupLayer(item)):[];
     const copies=copySources.map(source=>({...duplicateStudioArtwork(source),x:source.x,y:source.y}));
+    // Moved as one finished layer: changing left/top would repaint the artwork, with its effects, on every frame.
+    const moved=new Map<HTMLElement,[number,number]>(),settle=(keep=false)=>{moved.forEach(([x,y],node)=>{if(keep){node.style.left=`${x}px`;node.style.top=`${y}px`;}node.style.translate='';node.style.willChange='';});moved.clear();};
     const copyNodes:HTMLElement[]=[];copySources.forEach((source,index)=>{const root=dragRoots.get(source.id);if(!root)return;const clone=root.cloneNode(true) as HTMLElement;clone.dataset.printId=copies[index].id;clone.dataset.editorChrome='';clone.setAttribute('aria-hidden','true');clone.style.pointerEvents='none';clone.style.zIndex=String((Number(root.style.zIndex)||1)+1);root.parentElement?.appendChild(clone);copyNodes.push(clone);dragRoots.set(source.id,clone);});
 
 
@@ -3556,7 +3559,7 @@ export function PrintsDesignPreview({
         const nextPos = { x: snapped.x - offsetX, y: snapped.y - offsetY };
         dragLivePosRef.current = nextPos;
         const origin=elementsRef.current.find(item=>item.id===draggingId);
-        if(origin){const dx=nextPos.x-origin.x,dy=nextPos.y-origin.y;for(const item of elementsRef.current){if(item.id!==draggingId&&!(studio.selectionIds.includes(draggingId)&&studio.selectionIds.includes(item.id)))continue;const node=dragRoots.get(item.id);if(node){node.style.left=`${item.x+dx}px`;node.style.top=`${item.y+dy}px`;}}}
+        if(origin){const dx=nextPos.x-origin.x,dy=nextPos.y-origin.y;for(const item of elementsRef.current){if(item.id!==draggingId&&!(studio.selectionIds.includes(draggingId)&&studio.selectionIds.includes(item.id)))continue;const node=dragRoots.get(item.id);if(node){node.style.willChange='transform';node.style.translate=`${dx}px ${dy}px`;moved.set(node,[item.x+dx,item.y+dy]);}}}
       }
     };
 
@@ -3602,6 +3605,7 @@ export function PrintsDesignPreview({
         else if(origin&&studio.selectionIds.includes(draggingId)&&studio.selectionIds.length>1)onChangeRef.current?.(elementsRef.current.map(el=>studio.selectionIds.includes(el.id)&&canGroupLayer(el)?{...el,x:el.x+liveEnd.x-origin.x,y:el.y+liveEnd.y-origin.y}:el));
         else updateElement(draggingId, { x: liveEnd.x, y: liveEnd.y });
       }
+      settle(commit);
       if(!commit){for(const item of elementsRef.current){const root=dragRoots.get(item.id);if(root){root.style.left=`${item.x}px`;root.style.top=`${item.y}px`;}}}
       copyNodes.forEach(node=>node.remove());dragCopyRef.current=false;
       dragLivePosRef.current = null;
@@ -3623,7 +3627,7 @@ export function PrintsDesignPreview({
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('pointerup', handleUp);
       window.removeEventListener('pointercancel', handleCancel);window.removeEventListener('keydown',handleKey,true);
-      copyNodes.forEach(node=>node.remove());dragCopyRef.current=false;
+      copyNodes.forEach(node=>node.remove());dragCopyRef.current=false;settle();
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
         rafId = null;
@@ -3799,7 +3803,7 @@ export function PrintsDesignPreview({
       {/* Artwork engine context toolbar (plan §7) — replaces the old floating toolbars on this canvas. */}
         {editable && !narrowViewport && !showCanvasChromeToolbar && (
           <ArtworkContextBar elements={elements} selectedId={selectedId} selectionIds={studio.selectionIds}
-            hidden={Boolean(shapeBuilderIds || manip || draggingId || dragLivePos || liveTransform || editingTextId || cropEditingId || studio.areaEditing || studio.pathEditingId || studio.tool !== 'select')}
+            hidden={Boolean(isCanvasLayer(selectedElement) || shapeBuilderIds || manip || draggingId || dragLivePos || liveTransform || editingTextId || cropEditingId || studio.areaEditing || studio.pathEditingId || studio.tool !== 'select')}
             printArea={studio.printArea} onChange={(next, id) => onChangeRef.current?.(next, id)}
             onDuplicate={duplicateElement} onRemove={removeElement} onUpdate={(id, patch) => updateElement(id, patch)}
             onEditText={id => studio.setTextEditRequest(id)} onCrop={id => setCropEditingId(id)} />
@@ -4319,7 +4323,7 @@ export function PrintsDesignPreview({
                 data-pattern-reference-size={visualElement.patternReferenceSize}
                 data-pattern-part-label={patternPart?.label}
                 data-pattern-part-bounds={patternPart?JSON.stringify(patternPart.bounds):undefined}
-                data-artwork-hit-disabled={element.overlapOf || element.reflectionOf || element.id === DRAWING_LAYER_ID || (surfaceContext && element.locked && element.svgPrecision && !element.svgPrecision.owner) ? '' : undefined}
+                data-artwork-hit-disabled={isCanvasLayer(element) || element.overlapOf || element.reflectionOf || element.id === DRAWING_LAYER_ID || (surfaceContext && element.locked && element.svgPrecision && !element.svgPrecision.owner) ? '' : undefined}
                 className={cn(
                   'absolute canvas-element-drag',
                   draggingId === element.id && 'z-[15]',
@@ -4541,7 +4545,7 @@ export function PrintsDesignPreview({
                   </div>
                 )}
                 </DesignAssetSurface>
-                {locked && editable && canvasLockedBadges ? (
+                {locked && editable && canvasLockedBadges && !isCanvasLayer(element) ? (
                   <div className="pointer-events-none absolute -right-0.5 -top-0.5 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-[#262626]/50 bg-[#fafafa] text-[#262626]">
                     <Lock className="h-2.5 w-2.5" />
                   </div>

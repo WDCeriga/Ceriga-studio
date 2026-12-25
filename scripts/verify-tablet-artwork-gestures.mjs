@@ -149,7 +149,8 @@ try {
     await p.waitForTimeout(250);
     assert.deepEqual(await geometry(), saved, "Pinching must preserve artwork geometry");
     assert.notEqual(await inverse(), zoomBefore, "Pinch changes zoom");
-    await p.getByRole("button", { name: "Pencil tool", exact: true }).tap();
+    await p.getByRole("button", { name: "More tools", exact: true }).tap();
+    await p.getByRole("menuitem", { name: /^Pencil/ }).tap();
     const zone = await p.locator("[data-print-design-zone]").boundingBox();
     const start = { x: Math.max(100, zone.x + zone.width * 0.45), y: Math.max(150, Math.min(viewport.height - 180, zone.y + zone.height * 0.4)) };
     const shapes = p.locator("[data-print-id][data-artwork-type=shape]");

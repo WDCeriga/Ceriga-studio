@@ -7,16 +7,15 @@ import { useArtworkDocument } from '../../printsStudio/ArtworkDocumentContext';
 import { usePrintsStudio } from '../../printsStudio/PrintsStudioContext';
 import { friendlyError } from '../../../../lib/friendlyError';
 import { activeLooks } from '../../../../lib/imageFilters';
-import { revealImageTool } from '../state/imageTool';
 import type { TurnKind } from './turnIntoActions';
 import './turn-into.css';
 
-export type TurnTile = TurnKind | 'vector' | 'straighten';
-export const TURN_TILES: { id: TurnTile; label: string; icon: typeof Gem }[] = [
-  { id: 'vector', label: 'Vector', icon: PenTool }, { id: 'lines', label: 'Clean lines', icon: ScanLine }, { id: 'silhouette', label: 'Silhouette', icon: UserRound },
-  { id: 'stencil', label: 'Stencil', icon: Scissors }, { id: 'sticker', label: 'Sticker border', icon: Sticker }, { id: 'pattern', label: 'Pattern', icon: Grid3x3 },
-  { id: 'brush', label: 'Brush', icon: Brush }, { id: 'stitches', label: 'Stitches', icon: Waves }, { id: 'gems', label: 'Gems', icon: Gem },
-  { id: 'colours', label: 'Get colours', icon: Palette }, { id: 'trim', label: 'Trim edges', icon: Crop }, { id: 'straighten', label: 'Straighten', icon: Scan },
+export type TurnTile = TurnKind | 'straighten';
+export const TURN_TILES: { id: TurnTile; label: string; hint: string; icon: typeof Gem }[] = [
+  { id: 'vector', label: 'Vector', hint: 'Sharp at any size, with editable shapes', icon: PenTool }, { id: 'lines', label: 'Clean lines', hint: 'Tidies a pencil or pen drawing', icon: ScanLine }, { id: 'silhouette', label: 'Silhouette', hint: 'One solid shape', icon: UserRound },
+  { id: 'stencil', label: 'Stencil', hint: 'Cut-out shape with bridges', icon: Scissors }, { id: 'sticker', label: 'Sticker border', hint: 'White edge round the picture', icon: Sticker }, { id: 'pattern', label: 'Pattern', hint: 'Repeats it as a pattern', icon: Grid3x3 },
+  { id: 'brush', label: 'Brush', hint: 'Paint with this picture', icon: Brush }, { id: 'stitches', label: 'Stitches', hint: 'Looks embroidered', icon: Waves }, { id: 'gems', label: 'Gems', hint: 'Looks like rhinestones', icon: Gem },
+  { id: 'colours', label: 'Get colours', hint: 'Adds its colours to your recents', icon: Palette }, { id: 'trim', label: 'Trim edges', hint: 'Removes empty space', icon: Crop }, { id: 'straighten', label: 'Straighten', hint: 'Flattens a photo of a page', icon: Scan },
 ];
 
 type Studio = ReturnType<typeof usePrintsStudio>;
@@ -28,7 +27,6 @@ export async function runTurnInto(id: TurnTile, element: DesignElement, studio: 
   // A short job finishes before a message would be read, so only a slow one says it is working.
   let note: string | number | undefined; const slow = window.setTimeout(() => { note = toast.loading('Converting your picture…'); }, 700);
   try {
-    if (id === 'vector') { revealImageTool('trace'); return; }
     const tools = await import('./turnIntoActions');
     if (id === 'straighten') { const corners = await tools.findPage(element); studio.setTool('select'); studio.setAreaEditing({ id: element.id, area: { parts: [] }, corners }); return; }
     const result = await tools.turnInto(id, element, doc.elements, ink);
@@ -46,7 +44,7 @@ export function TurnIntoControls({ element, ink }: { element: DesignElement; ink
   if (!artwork) return null;
   const on = new Set(activeLooks(element.imageFilter).map(look => look.id)), pressed = (id: TurnTile) => id === 'stitches' ? on.has('satin-embroidery') : id === 'gems' ? on.has('crystal-gems') : undefined;
   const run = async (id: TurnTile) => { setBusy(id); await runTurnInto(id, element, studio, { elements: () => latest.current!.elements, onChange: (next, select) => latest.current!.onChange(next, select), onSelect: next => latest.current!.onSelect(next) }, ink); setBusy(null); };
-  return <StudioFold title="Turn into" hint="Vector, stencil, sticker, pattern & more" open><div className="cx-turn" role="group" aria-label="Turn this picture into">
+  return <StudioFold title="Turn into" hint="Vector, stencil, sticker, pattern & more"><div className="cx-turn" role="group" aria-label="Turn this picture into">
     {TURN_TILES.map(({ id, label, icon: Icon }) => <button key={id} type="button" disabled={Boolean(busy)} data-busy={busy === id || undefined} aria-pressed={pressed(id)} onClick={() => void run(id)}><Icon size={17} strokeWidth={1.6} /><span>{label}</span></button>)}
   </div></StudioFold>;
 }

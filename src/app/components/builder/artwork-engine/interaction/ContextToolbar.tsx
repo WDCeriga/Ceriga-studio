@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { GripVertical, MoreHorizontal } from 'lucide-react';
+import { Check, ChevronRight, GripVertical, MoreHorizontal } from 'lucide-react';
 import './context-toolbar.css';
 
 export type ContextAction = {
   id: string;
   label: string;
+  /** One line under the label in a menu, for actions whose name is not enough. */
+  hint?: string;
   icon?: ReactNode;
   /** Show the word next to the icon (the first, most frequent actions). */
   showLabel?: boolean;
@@ -216,6 +218,17 @@ function ActionItem({ action }: { action: ContextAction }) {
   </button>;
 }
 
+function MenuRow({ item }: { item: ContextAction }) {
+  if (item.id.startsWith('sep')) return <Menu.Separator className="cx-context-menu__sep" />;
+  if (item.menu) return <Menu.Sub>
+    <Menu.SubTrigger className="cx-context-menu__item" disabled={item.disabled}>{item.icon}<span>{item.label}</span><ChevronRight className="cx-context-menu__more" /></Menu.SubTrigger>
+    <Menu.Portal><Menu.SubContent className="cx-context-menu" sideOffset={6} alignOffset={-4} collisionPadding={12}>{item.menu.map(row => <MenuRow key={row.id} item={row} />)}</Menu.SubContent></Menu.Portal>
+  </Menu.Sub>;
+  return <Menu.Item className="cx-context-menu__item" data-tone={item.tone} data-on={item.pressed || undefined} disabled={item.disabled} onSelect={() => item.onSelect?.()}>
+    {item.icon}<span>{item.label}{item.hint && <small>{item.hint}</small>}</span>{item.pressed && <Check className="cx-context-menu__more" />}
+  </Menu.Item>;
+}
+
 function ActionMenu({ action }: { action: ContextAction }) {
   const side = useContext(MenuSide);
   return <Menu.Root modal={false}>
@@ -226,11 +239,7 @@ function ActionMenu({ action }: { action: ContextAction }) {
     </Menu.Trigger>
     <Menu.Portal>
       <Menu.Content className="cx-context-menu" side={side} sideOffset={8} align={side ? 'start' : 'center'} collisionPadding={12}>
-        {action.menu!.map(item => item.id.startsWith('sep')
-          ? <Menu.Separator key={item.id} className="cx-context-menu__sep" />
-          : <Menu.Item key={item.id} className="cx-context-menu__item" data-tone={item.tone} disabled={item.disabled} onSelect={() => item.onSelect?.()}>
-              {item.icon}<span>{item.label}</span>
-            </Menu.Item>)}
+        {action.menu!.map(item => <MenuRow key={item.id} item={item} />)}
       </Menu.Content>
     </Menu.Portal>
   </Menu.Root>;

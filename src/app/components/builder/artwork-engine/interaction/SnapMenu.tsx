@@ -14,8 +14,8 @@ export function SnapMenu() {
   const active = ITEMS.filter(item => settings[item.key]).length;
   return <Menu.Root modal={false}>
     <Menu.Trigger asChild>
-      <button type="button" className="cx-dock-toggle cx-snap-trigger" aria-label="Snapping" title="Snapping" aria-pressed={active > 0}>
-        <Magnet size={15} /><span>Snap</span>
+      <button type="button" className="cx-dock-toggle cx-snap-trigger" aria-label="Snapping" aria-pressed={active > 0}>
+        <Magnet size={15} /><span>Snapping</span>
       </button>
     </Menu.Trigger>
     <Menu.Portal>

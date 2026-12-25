@@ -1,8 +1,9 @@
+import { tidyCanvasLayers } from '../../../lib/canvasBackdrop';
 import {resizeCanvasTextures} from '../../../lib/canvasTexture';
 import {artworkBounds} from '../../../lib/artworkGeometry';
 import {placeNativeStudioAsset,type AssetPlacement} from '../../../lib/studioArtwork';
 import {setFontWorkspace} from '../../../lib/workspaceFonts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../contexts/AuthContext';
 import { listAssetProjects, listLocalAssetProjects, saveAssetProject, type AssetProject } from '../../../lib/assetLibrary';
@@ -16,7 +17,15 @@ type Point = { x: number; y: number };
 /** What happens once artwork is saved. It only goes on a garment when the customer asked for that. */
 export type AfterSave = { then: 'stay' } | { then: 'close' } | { then: 'garment'; placement?: AssetPlacement };
 type Snapshot = { project: AssetProject; selectedId: string | null };
-const signature = (project: AssetProject) => JSON.stringify([project.name, project.width, project.height, project.background, project.elements]);
+/** Same artwork? Compared part by part: pictures are megabytes of text, so they are never rebuilt just to compare them. */
+const sameValue = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameValue(item, b[i]));
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  return [...new Set([...Object.keys(left), ...Object.keys(right)])].every(key => sameValue(left[key], right[key]));
+};
+const sameArtwork = (a: AssetProject | null, b: AssetProject | null) => a === b || Boolean(a && b && a.name === b.name && a.width === b.width && a.height === b.height && a.background === b.background && sameValue(a.elements, b.elements));
 const clone = <T,>(value: T): T => structuredClone(value);
 const message = (error: unknown) => friendlyError(error, 'This artwork couldn’t be saved. Try again in a moment.');
 
@@ -47,7 +56,7 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
   scopeRef.current = scope;
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const snapshotRef = useRef(snapshot);
-  const [baseline, setBaseline] = useState('');
+  const [baseline, setBaseline] = useState<AssetProject | null>(null);
   const [past, setPast] = useState<Snapshot[]>([]);
   const [future, setFuture] = useState<Snapshot[]>([]);
   const [busy, setBusy] = useState(false);
@@ -61,7 +70,7 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
   const [nameRequest, setNameRequest] = useState<{ asNew: boolean } | null>(null);
   const [nameInput, setNameInput] = useState('');
   const project = snapshot?.project ?? null;
-  const dirty = project !== null && signature(project) !== baseline;
+  const dirty = useMemo(() => project !== null && !sameArtwork(project, baseline), [project, baseline]);
   const updateSnapshot = useCallback((next: Snapshot | null) => { snapshotRef.current = next; setSnapshot(next); }, []);
 
   useEffect(() => {
@@ -99,20 +108,21 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
     if (busyRef.current || snapshotRef.current || !authReady) return;
     const now = new Date().toISOString();
     const next = clone(asset ?? { id: crypto.randomUUID(), name: 'Untitled Asset', width: 600, height: 600, elements: [], preview: '', createdAt: now, updatedAt: now });
+    next.elements = tidyCanvasLayers(next.elements);
     documentScope.current = scope;
-    setBaseline(signature(next)); setPast([]); setFuture([]); setError(null);
+    setBaseline(next); setPast([]); setFuture([]); setError(null);
     updateSnapshot({ project: next, selectedId: null });
   }, [authReady, scope, updateSnapshot]);
   const resume = () => {
     if (!recovery || busyRef.current || snapshotRef.current) return;
-    enter(recovery); setBaseline(''); setRecovery(null);
+    enter(recovery); setBaseline(null); setRecovery(null);
   };
   const changeProject = useCallback((patch: Partial<Pick<AssetProject, 'name' | 'width' | 'height' | 'background' | 'elements'>>, selectedId?: string | null,options?:{transient?:boolean}) => {
     const current = snapshotRef.current;
     if (!current || busyRef.current) return;
     const resized=patch.width!==undefined||patch.height!==undefined?{elements:resizeCanvasTextures(patch.elements??current.project.elements,patch.width??current.project.width,patch.height??current.project.height)}:{};
-    const next = { project: { ...current.project, ...patch,...resized }, selectedId: selectedId === undefined ? current.selectedId : selectedId };
-    if (!options?.transient&&signature(next.project) !== signature(current.project)) { setPast(items => [...items.slice(-99), current]); setFuture([]); }
+    const next = { project: { ...current.project, ...patch,...resized,...(patch.elements||resized.elements?{elements:tidyCanvasLayers(resized.elements??patch.elements!)}:{}) }, selectedId: selectedId === undefined ? current.selectedId : selectedId };
+    if (!options?.transient&&!sameArtwork(next.project, current.project)) { setPast(items => [...items.slice(-99), current]); setFuture([]); }
     updateSnapshot(next);
   }, [updateSnapshot]);
   const change = useCallback((elements: DesignElement[], selectedId?: string | null,options?:{transient?:boolean}) => changeProject({ elements: options?.transient||!snapshotRef.current ? elements : sizeNewArtwork(snapshotRef.current.project, elements) }, selectedId,options), [changeProject]);
@@ -162,7 +172,7 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
         // Undo still works after saving; a copy's history belongs to the copy, never to the original.
         const own = (item: Snapshot): Snapshot => ({ ...item, project: { ...item.project, id: saved.id, createdAt: saved.createdAt, updatedAt: saved.updatedAt, group: saved.group } });
         setPast(items => items.map(own)); setFuture(items => items.map(own));
-        setBaseline(signature(saved)); updateSnapshot({ project: saved, selectedId: snapshotRef.current?.selectedId ?? null });
+        setBaseline(saved); updateSnapshot({ project: saved, selectedId: snapshotRef.current?.selectedId ?? null });
         toast.success(asNew ? `Copy saved to your Asset Library as “${saved.name}”` : 'Saved to your Asset Library');
         return;
       }

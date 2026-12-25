@@ -120,3 +120,8 @@
 .as-small{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 9px;border:1px solid #dadad7;border-radius:7px;background:#fff;color:#3f3f3c;font-size:11px;cursor:pointer}
 .as-small[aria-pressed=true]{border-color:#1f1f1d}
 @media (pointer:coarse){.as-chips button,.as-small{height:36px}.as-slide{min-height:32px}.as-looks{grid-template-columns:repeat(6,minmax(0,1fr))}}
+
+/* The background's own controls in the side panel. */
+.as-panel.as-panel-inline{z-index:auto;max-height:none;overflow:visible;padding:2px 0 12px;border-radius:0;box-shadow:none;animation:none}
+/* Fit leaves room for the bottom bar, so the bar never covers the artwork. */
+html:not([data-device=tablet]) .ceriga-builder-shell[data-asset-editing=true] .print-design-canvas[data-asset-workspace=true]>.print-garment-stage{padding:20px 28px 84px!important}

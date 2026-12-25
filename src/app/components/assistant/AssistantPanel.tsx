@@ -75,6 +75,8 @@ export function AssistantPanel({ adapter, open, onClose, start }: { adapter: Ass
     const keep = () => setRect(current => current && clampRect(current));
     window.addEventListener('resize', keep); return () => window.removeEventListener('resize', keep);
   }, []);
+  // Docked, it takes the place of the right-hand panel, so the two never show through each other.
+  useEffect(() => { const root = document.documentElement; root.classList.toggle('cai-docked', open && !rect); return () => root.classList.remove('cai-docked'); }, [open, rect]);
   // Focus mode hides the Builder's side panels: just the canvas, its controls and Ceriga AI.
   useEffect(() => {
     const root = document.documentElement, on = focus && open;

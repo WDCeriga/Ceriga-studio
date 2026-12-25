@@ -62,7 +62,7 @@ try {
       if(name==='artwork'&&viewport.width<viewport.height){
       assert.equal(await p.locator('.mobile-builder-dock').count(),0,'Tablet must not mount phone navigation');
       const canvas=await p.locator('.builder-workspace').boundingBox();assert(canvas.height>viewport.height*.65,'Tablet canvas uses the screen instead of reserving phone sheet space');
-      assert(await p.getByRole('button',{name:'Pencil tool',exact:true}).isVisible(),'Drawing tools remain available on small tablets');
+      assert(await p.getByRole('button',{name:'Brush tool',exact:true}).isVisible(),'Drawing tools remain available on small tablets');
     }
     assert.deepEqual(metrics.text,[],name+' has no clipped control text at '+viewport.width);
     assert.equal(metrics.overflow, false, `${name} has no page overflow at ${viewport.width}`);

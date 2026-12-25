@@ -135,12 +135,12 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
         const looked = cutLook(selected.imageFilter)?.id === 'remove-background', on = Boolean(selected.imageGrade?.cutout) || looked;
         onUpdate(selected.id, { imageGrade: { ...selected.imageGrade, cutout: on ? undefined : { id: 'remove-background', intensity: 100 } }, ...(looked ? { imageFilter: setCutLook(selected.imageFilter) } : {}) });
       },
-      recolour: () => revealImageTool('recolour'), trace: () => revealImageTool('trace'),
-      turnInto: TURN_TILES.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon size={16} />, run: () => void runTurnInto(id, selected, studio, { elements: () => latest.current.elements, onChange: (next, select) => latest.current.onChange(next, select) }, ink) })),
+      recolour: () => revealImageTool('recolour'),
+      turnInto: TURN_TILES.map(({ id, label, hint, icon: Icon }) => ({ id, label, hint, icon: <Icon size={16} />, run: () => void runTurnInto(id, selected, studio, { elements: () => latest.current.elements, onChange: (next, select) => latest.current.onChange(next, select) }, ink) })),
     } : undefined,
     align: (to, scope) => onChange(alignArtwork(elements, ids, to, scope === 'print-area' ? area : undefined), selectedId ?? undefined),
     distribute: axis => onChange(distributeArtwork(elements, ids, axis), selectedId ?? undefined),
-    group: multi && !groupLayersIssue(elements, ids) ? () => { const id = crypto.randomUUID(); onChange(groupDesignLayers(elements, ids, id), id); } : undefined,
+    group: multi && !groupLayersIssue(elements, ids) ? () => { const id = crypto.randomUUID(); onChange(groupDesignLayers(elements, ids, id), id); studio.setSelectionIds([]); studio.setSelectionAdditive(false); } : undefined,
     combine: multi && !combine.issue ? { previews: combine.previews, run: op => void combine.run(op), builder: () => { studio.setBooleanPreview([]); startShapeBuilder(ids); }, overlap: !overlapIssue(elements, ids) ? () => { const id = crypto.randomUUID(); void fitRun(() => createOverlap(elements, ids, id, fonts), id); } : undefined } : undefined,
     repeat: selected && !selected.artworkRepeat && selected.type !== 'group' ? mode => { const id = crypto.randomUUID(); onChange(createRepeat(elements, selected.id, mode, id), id); } : undefined,
     textInShape: pair ? {

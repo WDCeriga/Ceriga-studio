@@ -1,5 +1,6 @@
 import {ArtworkInteractionContext} from '../printsStudio/ArtworkInteractionContext';
 import {Check} from 'lucide-react';
+import {useDeferredValue} from 'react';
 import type {DesignElement} from '../PrintStudioEditor';
 import {ArtworkThumbnail} from '../printsStudio/ArtworkThumbnail';
 import {VECTOR_LOOKS,type VectorEffects} from '../../../lib/vectorEffects';
@@ -13,7 +14,8 @@ const isNeutralInk=(ink:string)=>{
 };
 const isBlackOrWhite=(ink:string)=>/^#(?:0+|f+)$/i.test(ink.slice(0,ink.length<=5?4:7));
 export function VectorEffectsPanel({element,update}:{element:DesignElement;update:(patch:Partial<DesignElement>)=>void}){
- const settings=element.vectorEffects,preset=settings?.preset??'none';
+ // The canvas is drawn first; the previews catch up after it.
+ const shown=useDeferredValue(element),settings=element.vectorEffects,preset=settings?.preset??'none';
  const inks=artworkColours(element);
  const flatInk=['text','shape'].includes(element.type)&&!element.shapeEffects?.length&&!element.textEffects?.length;
  const neutral=flatInk&&inks.length>0&&inks.every(isNeutralInk);
@@ -27,7 +29,7 @@ export function VectorEffectsPanel({element,update}:{element:DesignElement;updat
   <fieldset disabled={element.locked} className="vector-effect-controls">
    <div className="artwork-look-grid vector-look-grid" role="group" aria-label="Artwork effect presets">
     {looks.map(look=><button key={look.id} type="button" aria-label={`Apply ${look.label} artwork effect`} aria-pressed={preset===look.id} onClick={()=>look.id==='none'?update({vectorEffects:undefined}):change({preset:look.id,strength:settings?.strength||100})}>
-     <div className="vector-look-preview"><ArtworkInteractionContext.Provider value={true}><ArtworkThumbnail element={{...element,vectorEffects:{preset:look.id,strength:100}}}/></ArtworkInteractionContext.Provider></div>
+     <div className="vector-look-preview"><ArtworkInteractionContext.Provider value={true}><ArtworkThumbnail element={{...shown,vectorEffects:{preset:look.id,strength:100}}}/></ArtworkInteractionContext.Provider></div>
      <span>{look.label}{preset===look.id&&<Check size={11}/>}</span>
     </button>)}
    </div>
