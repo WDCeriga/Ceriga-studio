@@ -49,7 +49,8 @@ import { OrderQuantitiesStudio, OrderRequestInspector } from '../components/buil
 import {InspectorHeading} from '../components/builder/shell/InspectorHeading';
 import {StudioArtworkPreview} from '../components/builder/StudioArtworkPreview';
 import { resolveStudioArtwork, resolveBaseStudioArtwork, describeStudioArtwork } from '../lib/studioArtwork';
-import {boxOf,panelsInsideSeam} from '../features/panelling/panellingTools';
+import {INSET_SHAPES,boxOf,insetAnchors,panelsInsideSeam,type InsetShape} from '../features/panelling/panellingTools';
+import {linkedMirrorSeams} from '../features/panelling/panellingMirroring';
 import {panelTwins} from '../features/panelling/panelLayouts';
 import {withPanellingFabricParts,seamsWithoutPanel,inPanellingScope,scopedPanelId,adoptPanellingAssignments,retainRefreshedPanelAssignments,matchOtherSide} from '../features/panelling/panellingMaterials';
 import {PanellingStudioInspector} from '../components/builder/shell/PanellingStudioInspector';
@@ -4132,6 +4133,33 @@ function BuilderContent() {
           const boundaries=(current.panellingBoundaries??[]).filter(row=>inPanellingScope(row,panellingFit,garmentView,current.panellingSourceFit??panellingFit));
           const seams=(current.panellingSeams??[]).filter(row=>inPanellingScope(row,panellingFit,garmentView,current.panellingSourceFit??panellingFit));
           if(args.action==='read')return {view:garmentView,fit:panellingFit,coordinate_system:'native 2048 × 2048 drawing',surfaces:boundaries.filter(row=>row.role==='outer').map(row=>({id:row.surfaceId,outline:row.points.filter((_,i)=>i%Math.max(1,Math.ceil(row.points.length/32))===0).map(p=>({x:Math.round(p.x*10)/10,y:Math.round(p.y*10)/10}))})),seams:seams.map(({id,label,parentSurfaceId,anchors,mirrorLinked,finish,seamColour,threadColour,finishWidth,stitchLength})=>({id,label,parentSurfaceId,anchors,mirrorLinked,finish:finish??'plain',seamColour,threadColour,finishWidth,stitchLength})),panels:panellingPanels.map(row=>({id:row.id,parent:row.parentId,colour:panellingColourFor(row),...(row.opening?{opening:true}:{}),outline:row.points.filter((_,i)=>i%Math.max(1,Math.ceil(row.points.length/24))===0).map(p=>({x:Math.round(p.x*10)/10,y:Math.round(p.y*10)/10}))}))};
+          if(args.action==='opening'){
+            const show=()=>{setRedesignSection('Construction');setConstructionTool('Seams & panelling');setNeckCloseUp(false);setHemCloseUp(false);};
+            if(args.change==='open'||args.change==='close'){
+              const panel=panellingPanels.find(row=>row.id===args.panel_id);
+              if(!panel||!panel.seamIds.length)throw new Error('Choose a panel id made by a seam, from get_panelling.');
+              setPanelOpenings([panel.id],args.change==='open');show();return {panels:[panel.id],open:args.change==='open'};
+            }
+            if(args.change==='undo'){setState(prev=>({...prev,panellingSeams:(prev.panellingSeams??[]).filter(row=>row.id!==args.seam_id)}));return;}
+            if(args.change==='finish'){
+              const seam=seams.find(row=>row.id===args.seam_id);if(!seam)return {panels:[]};
+              const ids=[...new Set(linkedMirrorSeams([seam],1024,false).flatMap(row=>panelsInsideSeam(row,panellingPanels)).map(row=>row.id))];
+              if(ids.length&&args.open)setPanelOpenings(ids,true);
+              return {panels:ids};
+            }
+            if(!boundaries.some(row=>row.surfaceId===args.surface))throw new Error('Read get_panelling and choose an existing surface.');
+            const own=args.points as {x:number;y:number}[]|undefined,corners=own&&own.length>2&&Math.hypot(own[0].x-own.at(-1)!.x,own[0].y-own.at(-1)!.y)<1?own.slice(0,-1):own;
+            const box={x:Number(args.x),y:Number(args.y),width:Number(args.width),height:Number(args.height)},shape=INSET_SHAPES.find(row=>row.id===args.shape)?.id as InsetShape|undefined;
+            if(corners&&(corners.length<3||corners.length>16||corners.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))))throw new Error('An outline needs 3–16 valid native drawing points.');
+            if(!corners&&(!shape||!Object.values(box).every(Number.isFinite)||box.width<12||box.height<12))throw new Error('Give a shape with x, y, width and height, or 3–16 points.');
+            const first=corners?.[0]&&{id:crypto.randomUUID(),...corners[0],handleMode:'corner' as const};
+            const anchors:PanellingSeam['anchors']=corners&&first?[first,...corners.slice(1).map(p=>({id:crypto.randomUUID(),x:p.x,y:p.y,handleMode:'corner' as const})),{...first,id:crypto.randomUUID()}]:insetAnchors(shape!,box);
+            const span=boxOf(anchors);if(args.mirror&&span.x<1024&&span.x+span.width>1024)throw new Error('Only mirror a shape that sits fully on one side of the centre line x 1024.');
+            const id=crypto.randomUUID(),open=args.open!==false;
+            const seam:PanellingSeam={id,label:String(args.name??(open?'Opening':'Shaped panel')),parentSurfaceId:String(args.surface),view:garmentView,fit:panellingFit,construction:'standard',anchors,...(args.mirror?{mirrorGroupId:id,mirrorLinked:true}:{})};
+            setState(prev=>({...prev,panellingSourceFit:prev.panellingSourceFit??panellingFit,panellingSeams:[...(prev.panellingSeams??[]),seam]}));
+            show();return {seam_id:id,open};
+          }
           let points=args.points as {x:number;y:number;incoming?:{x:number;y:number};outgoing?:{x:number;y:number}}[];
           if(!Array.isArray(points)||points.length<2||points.length>16||points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>2048||p.y<0||p.y>2048))throw new Error('A seam needs 2–16 valid native drawing points.');
           if(!boundaries.some(row=>row.surfaceId===args.surface))throw new Error('Read get_panelling and choose an existing surface.');

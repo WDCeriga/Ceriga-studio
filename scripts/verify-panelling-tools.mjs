@@ -25,6 +25,10 @@ for (const shape of T.INSET_SHAPES) {
   assert(Math.abs(totalArea(topology([inset])) - whole) < 5);
   for (const next of [T.roundPoint(inset, first, 20), T.movePoint(inset, first, { x: 1000, y: 850 }), T.removePoint(inset, first), T.smoothSeam(inset), T.turnSeam(inset, 30), T.scaleSeam(inset, 1.2, .8)]) assert(T.isClosedSeam(next), `${shape.id} stays closed when edited`);
 }
+// Ceriga AI offers exactly the shapes the editor has.
+const ai = await build({ stdin: { contents: `export {TOOL_BY_NAME} from './shared/assistant/tools'`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'silent' });
+const { TOOL_BY_NAME } = await import('data:text/javascript;base64,' + Buffer.from(ai.outputFiles[0].text).toString('base64'));
+assert.deepEqual(TOOL_BY_NAME.get('edit_opening').parameters.properties.shape.enum, T.INSET_SHAPES.map(row => row.id));
 // A circle over two pieces takes in both sides of the join, and nothing outside it.
 const over = { ...seam(), anchors: T.insetAnchors('circle', { x: 1290, y: 640, width: 200, height: 200 }) }, within = T.panelsInsideSeam(over, topology([over]));
 assert.deepEqual(within.map(panel => panel.parentId).sort(), ['base', 'sleeveRight']);

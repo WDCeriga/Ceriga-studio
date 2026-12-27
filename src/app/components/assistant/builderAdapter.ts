@@ -284,6 +284,21 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             }
             return ok('Updated the editable native panel seam',{...seam,next:'Read get_panelling for the resulting panel ids, then colour them with set_part_colour.'});
           }
+          case 'edit_opening': {
+            if(!g.panelling)return fail('Panelling is not available for this garment.');
+            try{
+              const made=g.panelling({...a,action:'opening',change:a.action}) as {seam_id?:string;panels?:string[];open:boolean};
+              if(!made.seam_id)return ok(made.open?'Opened the panel':'Closed the opening',{...made,editable:true});
+              // The fabric is re-split after a render. The new area is opened once it exists.
+              for(let attempt=0;attempt<32;attempt++){
+                await new Promise(resolve=>setTimeout(resolve,250));
+                const cut=live().garment.panelling?.({action:'opening',change:'finish',seam_id:made.seam_id,open:made.open}) as {panels:string[]}|undefined;
+                if(cut?.panels.length)return ok(made.open?'Cut a real opening in the garment':'Added a shaped panel',{id:made.seam_id,panels:cut.panels,open:made.open,editable:true,next:made.open?'Check it with view_design. The inside colour follows the garment.':'Colour each panel with set_part_colour using its id.'});
+              }
+              live().garment.panelling?.({action:'opening',change:'undo',seam_id:made.seam_id});
+              return fail('That outline does not enclose any fabric, so nothing was cut. Read get_panelling and keep the shape inside the surface outline.');
+            }catch(error){return fail(error instanceof Error?error.message:'Could not cut the opening.');}
+          }
           case 'set_garment_colour': g.setGarmentColour(a.colour, a.name); return ok(`Garment colour set to ${a.name ? `${a.name} (${a.colour})` : a.colour}`);
           case 'set_part_colour': {
             const part = g.parts.find(item => item.id === a.part || item.label.toLowerCase() === String(a.part).toLowerCase());
