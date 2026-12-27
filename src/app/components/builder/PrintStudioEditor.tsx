@@ -187,7 +187,7 @@ import {
 } from './printsStudio/studioAssets';
 import { StudioGraphic } from './printsStudio/StudioGraphic';
 import { DesignAssetSurface } from './printsStudio/DesignAssetSurface';
-import { artworkAtPoint } from '../../lib/artworkHitTesting';
+import { artworkAtPoint, groupShapeAtPoint } from '../../lib/artworkHitTesting';
 import { drawingMaskCss, useGarmentDrawingMask } from './printsStudio/useGarmentDrawingMask';
 import { garmentMaskStyle } from './printsStudio/steadyMask';
 import { OpeningContext, useArtworkFaces, useOpeningStore } from './printsStudio/openingWindow';
@@ -4030,6 +4030,8 @@ export function PrintsDesignPreview({
               const element = elements.find(item => item.id === root?.dataset.printId);
               if(element?.type==='shape'&&!element.locked&&element.booleanOperation){e.stopPropagation();e.preventDefault();setDraggingId(null);const snapshot=elementsRef.current;void withEditablePoints(element).then(next=>{if(!next||elementsRef.current!==snapshot)return;onChangeRef.current?.(snapshot.map(item=>item.id===next.id?next:item),next.id);studio.setTool('select');studio.setPathEditingId(next.id);});return;}
               if(element?.type==='shape'&&!element.locked){e.stopPropagation();e.preventDefault();setDraggingId(null);if(!element.shapePath)updateElement(element.id,{shapePath:shapeBasePath(element)});setSelectedId(element.id);studio.setTool('select');studio.setPathEditingId(element.id);return;}
+              // Inside a group: open the one shape that was double-clicked, with its points and its own settings.
+              if(root&&element?.type==='group'&&!element.locked&&!element.logoTrace&&!element.artworkRepeat&&!element.artworkBlend&&element.children?.length){const id=groupShapeAtPoint(root,e.clientX,e.clientY);if(id){e.stopPropagation();e.preventDefault();setDraggingId(null);setSelectedId(element.id);studio.setTool('select');studio.setLogoRegionEditing({rootId:element.id,regionId:id});}return;}
               if (element?.type !== 'text' || element.locked) return;
               e.stopPropagation(); e.preventDefault();
               setSelectedId(element.id);

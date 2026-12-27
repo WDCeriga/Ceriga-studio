@@ -45,7 +45,7 @@ export function sanitiseTurn(body: unknown, vision: boolean) {
   const text = (value: unknown, max = MAX_TEXT) => { if (typeof value !== 'string') throw new AssistantRequestError('Invalid message.'); return value.slice(0, max); };
   const input = raw.input.map((item: Record<string, unknown>) => {
     if (!item || typeof item !== 'object') throw new AssistantRequestError('Invalid message.');
-    if (item.type === 'function_call') return { type: 'function_call', call_id: text(item.call_id, 100), name: text(item.name, 80), arguments: text(item.arguments, 20_000) };
+    if (item.type === 'function_call') return { type: 'function_call', call_id: text(item.call_id, 100), name: text(item.name, 80), arguments: text(item.arguments, 60_000) };
     if (item.type === 'function_call_output') {
       const call_id = text(item.call_id, 100);
       if (typeof item.output === 'string') return { type: 'function_call_output', call_id, output: text(item.output, 30_000) };
@@ -117,7 +117,7 @@ export async function streamAssistantStep(config: AssistantModelConfig, turn: Re
         tools: openAiTools(turn.scope),
         tool_choice: artworkNeedsBrief(turn) ? {type:'function',name:'ask_creative_brief'} : 'auto',
         parallel_tool_calls: true,
-        max_output_tokens: config.maxOutputTokens,
+        max_output_tokens: turn.scope.includes('artwork') ? Math.max(config.maxOutputTokens, config.drawingOutputTokens ?? 0) : config.maxOutputTokens,
         ...(config.reasoning !== 'none' ? { reasoning: { effort: effortFor(turn, config.reasoning) }, include: ['reasoning.encrypted_content'] } : {}),
       }),
     });
