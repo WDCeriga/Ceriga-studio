@@ -15,6 +15,12 @@ export function LengthSilhouette({ shortenPercent, fit = 'regular' }: { shortenP
   const bodyTop = VY + VH * 0.22; // roughly the underarm line: shortening comes off the torso below it
   const fullHem = VY + VH - 30;
   const hem = fullHem - (fullHem - bodyTop) * (shortenPercent / 100);
+  if (shortenPercent < 0) return (
+    <svg className="cx-fit cx-length" viewBox={FIT_SILHOUETTE_VIEWBOX} aria-hidden="true" preserveAspectRatio="xMidYMid meet" style={{ overflow: 'visible' }}>
+      <path className="cx-fit-body" d={shape} transform={`translate(0 ${VY * shortenPercent / 100}) scale(1 ${1 - shortenPercent / 100})`} />
+      <line className="cx-length-hem" x1={VX + 40} x2={VX + VW - 40} y1={fullHem} y2={fullHem} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
   return (
     <svg className="cx-fit cx-length" viewBox={FIT_SILHOUETTE_VIEWBOX} aria-hidden="true" preserveAspectRatio="xMidYMid meet">
       <defs>

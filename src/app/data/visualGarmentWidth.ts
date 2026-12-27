@@ -28,5 +28,7 @@ export function withVisualGarmentWidth(layers:ResolvedGarmentLayer[],percent=0):
   for(const path of Array.from(doc.getElementsByTagName('*')).filter(path=>{if(path.localName!=='path'||!path.hasAttribute('d'))return false;for(let parent=path.parentNode;parent&&parent.nodeType===1;parent=parent.parentNode){if(['mask','clipPath'].includes((parent as Element).localName))return true;}return false;})){path.setAttribute('d',svgpath(path.getAttribute('d')??'').transform(transform+' '+(path.getAttribute('transform')??'')).toString());path.removeAttribute('transform');}
   return Array.from(doc.documentElement.childNodes).filter(node=>node.nodeType===1).map(el=>new XMLSerializer().serializeToString(el)).join('');
  };
- return layers.map(layer=>({...layer,svgRaw:wrap(layer.svgRaw),necklinePaintMask:paintMask(layer.necklinePaintMask),constructionMask:paintMask(layer.constructionMask),stitchMask:paintMask(layer.stitchMask),panellingClipSvgRaw:layer.panellingClipSvgRaw?wrap(layer.panellingClipSvgRaw):undefined}));
+ // Points of measure sit on the seams, so they move with them.
+ const moved=(p?:{x:number;y:number})=>p?{x:1024+(p.x-1024)*scale,y:p.y}:p;
+ return layers.map(layer=>({...layer,...(layer.measurementShoulder?{measurementShoulder:moved(layer.measurementShoulder)}:{}),...(layer.measurementUnderarm?{measurementUnderarm:moved(layer.measurementUnderarm)}:{}),svgRaw:wrap(layer.svgRaw),necklinePaintMask:paintMask(layer.necklinePaintMask),constructionMask:paintMask(layer.constructionMask),stitchMask:paintMask(layer.stitchMask),panellingClipSvgRaw:layer.panellingClipSvgRaw?wrap(layer.panellingClipSvgRaw):undefined}));
 }

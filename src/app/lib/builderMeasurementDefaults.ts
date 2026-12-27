@@ -54,5 +54,16 @@ export const fitMeasurements: Record<string, Record<string, Record<string, strin
     neckOpening: { xs: '19', s: '19', m: '19.5', l: '20', xl: '20.5', xxl: '21' },
     neckDrop: { xs: '2', s: '2', m: '2', l: '2', xl: '2', xxl: '2' },
     shoulderWidth: { xs: '42', s: '44', m: '46', l: '48', xl: '50', xxl: '52' }
+  },
+  boxy: {
+    halfLength: { xs: '66', s: '68', m: '70', l: '72', xl: '74', xxl: '76' },
+    chestWidth: { xs: '56', s: '58', m: '60', l: '63', xl: '66', xxl: '69' },
+    bottomWidth: { xs: '56', s: '58', m: '60', l: '63', xl: '66', xxl: '69' },
+    sleeveLength: { xs: '20', s: '21', m: '22', l: '23', xl: '24', xxl: '25' },
+    armhole: { xs: '26', s: '27.5', m: '29', l: '30.5', xl: '32', xxl: '33.5' },
+    sleeveOpening: { xs: '20', s: '20.5', m: '21', l: '21.5', xl: '22', xxl: '22.5' },
+    neckOpening: { xs: '19', s: '19', m: '19.5', l: '20', xl: '20.5', xxl: '21' },
+    neckDrop: { xs: '2', s: '2', m: '2', l: '2', xl: '2', xxl: '2' },
+    shoulderWidth: { xs: '48', s: '50', m: '52', l: '54', xl: '56', xxl: '58' }
   }
 };

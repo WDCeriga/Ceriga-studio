@@ -1,6 +1,8 @@
 import {TANK_PRESET,TANK_OPTIONS,TANK_DEFAULTS,TANK_ARMHOLE_FINISHES,tankLayers} from './tankTop';
 import {SWEATPANTS_PRESET,sweatpantsLayers} from './sweatpants';
 import { REGULAR_HOODIE_PRESET, regularHoodieLayers } from './regularHoodie';
+import { measuredCrop, type MeasuredShapeState } from './measuredShape';
+import { hoodieMeasurementPresets } from './hoodieMeasurements';
 import {withRegularConstruction} from './regularConstruction';
 import {withTshirtSurfaceQuality} from './tshirtSurfaceQuality';
 import {withOversizedReference} from './oversizedReference';
@@ -1360,7 +1362,7 @@ export function resolveGarmentLayers(input: ResolveGarmentLayersInput): Resolved
     const view = input.view ?? 'front';
     return withCustomAssets(
       regularHoodieLayers(
-        view, input.partColors, input.stitchingColor, input.selection, input.customAssetState?.torsoCrop, input.tshirtHemStyles, input.neckFinish,
+        view, input.partColors, input.stitchingColor, input.selection, measuredCrop(input.customAssetState as MeasuredShapeState, hoodieMeasurementPresets(input.selection)), input.tshirtHemStyles, input.neckFinish,
       ),
       input.customAssetState ?? {}, 'hoodie', input.selection.hoodieFit??input.fit??'regular', view,
     ).sort((first, second) => first.zIndex - second.zIndex);

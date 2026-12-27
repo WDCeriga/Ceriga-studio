@@ -15,6 +15,9 @@ import { flattenPathContours } from '../../features/panelling/panellingGeometry'
 import svgpath from 'svgpath';
 import {withDistressedHem} from '../../data/distressedHem';
 import {withTorsoCrop} from '../../data/torsoCrop';
+import {measuredCrop,measuredShape,measuredWidthPercent,withMeasuredShape,ORIGINAL_SHAPE} from '../../data/measuredShape';
+import {hoodieMeasurementPresets} from '../../data/hoodieMeasurements';
+import {tshirtMeasurementPresets} from '../../data/tshirtMeasurements';
 import {withVisualGarmentWidth} from '../../data/visualGarmentWidth';
 import {withRoundedShoulderCaps} from '../../data/tshirtShoulderGeometry';
 import {refreshCroppedTshirtHem,refreshRawTshirtCuffs,registerTshirtBottomHem,withTshirtCasing} from '../../data/tshirtLiveHems';
@@ -1170,7 +1173,13 @@ function TshirtSvgPreviewView({
   // Measurements and seam surfaces wait until the zip is let go.
   const zipSliding=Boolean(slidingZip);
   const drawnDetails=useMemo(()=>slidingZip?customAssetState?.garmentDetails?.map(detail=>detail.id===slidingZip.id?slidingZip:detail):customAssetState?.garmentDetails,[customAssetState?.garmentDetails,slidingZip]);
-  const structuralCustomAssetState=useMemo(()=>customAssetState?{torsoCrop:customAssetState.torsoCrop,shoulderConstruction:customAssetState.shoulderConstruction,importedGarment:customAssetState.importedGarment,garmentDetails:drawnDetails,customAssets:customAssetState.customAssets,customAssetInstances:customAssetState.customAssetInstances,customSleevesLinked:customAssetState.customSleevesLinked,customAssetAspectLocked:customAssetState.customAssetAspectLocked,removedUploadPanels:customAssetState.removedUploadPanels,measurements:tankMeasurements,measurementGrading:tankGrading}:undefined,[tankMeasurements,tankGrading,customAssetState?.torsoCrop,customAssetState?.shoulderConstruction,customAssetState?.importedGarment,drawnDetails,customAssetState?.customAssets,customAssetState?.customAssetInstances,customAssetState?.customSleevesLinked,customAssetState?.customAssetAspectLocked,customAssetState?.removedUploadPanels]);
+  // T-shirts and hoodies follow their numbers; tanks and joggers already draft from them.
+  const followsNumbers=!customAssetState?.importedGarment&&(garmentType==='hoodie'||nativeTshirt);
+  const numberPresets=useMemo(()=>garmentType==='hoodie'?hoodieMeasurementPresets(selection??{}):tshirtMeasurementPresets(selection,fit||'regular'),[garmentType,fit,selection,catalogueReady]);
+  const wantedShape=followsNumbers?measuredShape(customAssetState,numberPresets):ORIGINAL_SHAPE;
+  const garmentShape=useMemo(()=>wantedShape,[wantedShape.width,wantedShape.length,wantedShape.hem,wantedShape.sleeve]);
+  const drawnCrop=followsNumbers&&garmentType==='hoodie'?measuredCrop(customAssetState,numberPresets):customAssetState?.torsoCrop;
+  const structuralCustomAssetState=useMemo(()=>customAssetState?{torsoCrop:drawnCrop,shoulderConstruction:customAssetState.shoulderConstruction,importedGarment:customAssetState.importedGarment,garmentDetails:drawnDetails,customAssets:customAssetState.customAssets,customAssetInstances:customAssetState.customAssetInstances,customSleevesLinked:customAssetState.customSleevesLinked,customAssetAspectLocked:customAssetState.customAssetAspectLocked,removedUploadPanels:customAssetState.removedUploadPanels,measurements:tankMeasurements,measurementGrading:tankGrading}:undefined,[tankMeasurements,tankGrading,drawnCrop,customAssetState?.shoulderConstruction,customAssetState?.importedGarment,drawnDetails,customAssetState?.customAssets,customAssetState?.customAssetInstances,customAssetState?.customSleevesLinked,customAssetState?.customAssetAspectLocked,customAssetState?.removedUploadPanels]);
   // Native tees are cleaned first and registered uploads are attached to the finished drawing (see resolvedLayers).
   const uploadedThread=tshirtStitching?.global?.color||stitchingColor||'#B0B0B0';
   const attachPartsLast=nativeTshirt&&hasRegisteredParts;
@@ -1202,7 +1211,7 @@ function TshirtSvgPreviewView({
   const sleevePackVariant = nativeTshirt
     ? tshirtSleeveVariant(getGarmentAsset(selection?.['Sleeve length'] ?? '')?.displayName ?? '')
     : undefined;
-  const nativeLayers=useMemo(()=>{
+  const unshapedLayers=useMemo(()=>{
     if(tankTop)return preparedLayers;
     const selectedNeck=getGarmentAsset(selection?.Neck??'');
     const awaitsTrace=garmentType==='tshirt'&&!customAssetState?.importedGarment&&tshirtNeckPackKind(selectedNeck?.displayName??sourceResolvedLayers.find(l=>l.id==='neck')?.displayName??'')&&!sourceResolvedLayers.some(l=>l.svgRaw.includes('data-raster-neck="true"'));
@@ -1236,11 +1245,16 @@ function TshirtSvgPreviewView({
     const cleanUpperNeck=detailView==='front'&&((fit==='slim'&&neckKind==='thincrew')||
       ((fit==='regular'||fit==='oversized')&&(neckKind==='scoop'||neckKind==='polo')));
     const owned=garmentType==='tshirt'&&!rawOpening&&!customAssetState?.importedGarment&&(technical||['slim','regular','boxy','oversized'].includes(fit??''))?withGarmentOutlineOwnership(ready,cleanUpperNeck):ready;
-    return !customAssetState?.importedGarment&&(garmentType==='hoodie'||nativeTshirt)?withVisualGarmentWidth(owned,customAssetState?.visualWidthPercent):owned;
-  },[tankTop,catalogueReady,technical,garmentType,nativeTshirt,sleevePackFit,sleevePackVariant,customAssetState?.importedGarment,preparedLayers,sourceResolvedLayers,fit,neckFinish,detailView,selection,tshirtHemStyles,customAssetState?.torsoCrop,customAssetState?.visualWidthPercent,bodyColor]);
+    return owned;
+  },[tankTop,catalogueReady,technical,garmentType,nativeTshirt,sleevePackFit,sleevePackVariant,customAssetState?.importedGarment,preparedLayers,sourceResolvedLayers,fit,neckFinish,detailView,selection,tshirtHemStyles,customAssetState?.torsoCrop,bodyColor]);
+  // The last step, on its own, so a new number only reshapes the finished drawing.
+  const widthPercent=measuredWidthPercent(customAssetState,garmentShape);
+  const nativeLayers=useMemo(()=>followsNumbers
+    ?withVisualGarmentWidth(withMeasuredShape(unshapedLayers,garmentType==='hoodie'?{...garmentShape,length:1}:garmentShape),widthPercent):unshapedLayers,
+    [followsNumbers,garmentType,garmentShape,widthPercent,unshapedLayers]);
   useLayoutEffect(() => {
-    if (nativeTshirt) lastReadyDrawing.current = nativeLayers;
-  }, [nativeTshirt, nativeLayers]);
+    if (nativeTshirt) lastReadyDrawing.current = unshapedLayers;
+  }, [nativeTshirt, unshapedLayers]);
   useEffect(() => { if (!zipSliding) onRegistrationLayersChange?.(nativeLayers); }, [nativeLayers, onRegistrationLayersChange, zipSliding]);
   const drawnLayers=useMemo(()=>attachPartsLast&&structuralCustomAssetState
     ? withHemEdgeWear(attachRegisteredParts(nativeLayers,structuralCustomAssetState,garmentType,fit??'slim',detailView,tshirtHemStyles,uploadedThread),tshirtHemStyles):withHemEdgeWear(nativeLayers,tshirtHemStyles),

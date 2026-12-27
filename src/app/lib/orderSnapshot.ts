@@ -57,11 +57,13 @@ const layerSummary = (layers: BuilderState['prints'] | undefined, fallbackMethod
     return { ...rest, id: (rest.id as string) || String(index + 1), method, ...(layer.type === 'text' ? { text: content } : {}) };
   });
 
-export async function buildOrderSnapshot(state: BuilderState, projectId?: string | null, defaultPrintMethod = 'DTG'): Promise<OrderSnapshot> {
+export async function buildOrderSnapshot(state: BuilderState, projectId?: string | null, defaultPrintMethod = 'DTG', presets?: Record<string, Record<string, string>>): Promise<OrderSnapshot> {
   const fit = state.fit || 'regular';
-  const defaults = state.designMode?{}:fitMeasurements[fit] ?? fitMeasurements.regular ?? {};
+  const defaults = state.designMode?{}:presets??fitMeasurements[fit] ?? fitMeasurements.regular ?? {};
   const keys = [...new Set([...Object.keys(defaults), ...Object.keys(state.measurements ?? {})])];
-  const measurements = Object.fromEntries(keys.map(key => [key, Object.fromEntries(SIZES.map(size => [size, state.measurements?.[key]?.[size] || defaults[key]?.[size] || '']))]));
+  // A factory reads the name the customer gave, not our id.
+  const ownNames = new Map((state.customMeasurements ?? []).map(item => [item.id, item.name.trim() || 'Own measurement']));
+  const measurements = Object.fromEntries(keys.map(key => [ownNames.get(key) ?? key, Object.fromEntries(SIZES.map(size => [size, state.measurements?.[key]?.[size] || defaults[key]?.[size] || '']))]));
   const decoration = state.designMode?designArtwork(state).map(({content,...layer})=>({...layer,method:layer.printMethod??'To confirm',...(layer.type==='text'?{text:content}:{})})):layerSummary(state.prints, defaultPrintMethod);
   const studioCount = state.studioArtwork?.length ?? 0;
   const { packed, files } = await extractImages(state);

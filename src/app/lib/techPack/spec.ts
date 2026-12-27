@@ -14,7 +14,8 @@ import {
   CARE_OPTIONS, LABEL_CATEGORIES, LABEL_FOLDS, LABEL_METHODS, labelPositionName, labelWarnings, unfoldedLabelSize,
   type CareCategory, type GarmentLabel,
 } from '../../data/garmentLabels';
-import { measurementLabelsForPresets } from '../../components/builder/shell/NewMeasurementOverlay';
+import { measurementLabelsForPresets } from '../measurementLabels';
+import { MEASUREMENT_HOW_TO } from '../measurementHowTo';
 import { getMeasurementTolerance } from '../measurementTolerances';
 import { GARMENT_SIZES, baseSize } from '../measurementGrading';
 import { formatMeasurementDisplay } from '../measurements';
@@ -132,41 +133,11 @@ const cap = (value: string) => value ? value[0].toUpperCase() + value.slice(1) :
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '';
 const hexOf = (value?: string) => value && /^#[\da-f]{6}$/i.test(value) ? value.toUpperCase() : undefined;
 
-/** Plain words a factory measures with. Keyed by point-of-measure id. */
-const HOW_TO: Record<string, string> = {
-  chestWidth: 'Straight across, 2.5 cm below the armhole, side seam to side seam.',
-  halfLength: 'From the high point of shoulder straight down to the hem edge.',
-  bodyLength: 'From the high point of shoulder straight down to the hem edge.',
-  shoulderWidth: 'Shoulder point to shoulder point, straight across the back.',
-  sleeveLength: 'From the shoulder point along the top of the sleeve to the sleeve edge.',
-  bottomWidth: 'Straight across the hem edge, side to side.',
-  hemWidth: 'Straight across the hem edge, side to side.',
-  sleeveOpening: 'Straight across the sleeve opening, edge to edge.',
-  cuffWidth: 'Straight across the cuff, edge to edge, relaxed.',
-  neckOpening: 'Seam to seam across the neck opening, at the high point of shoulder.',
-  neckDrop: 'From the line between both high shoulder points down to the front neck seam.',
-  backNeckDrop: 'From the line between both high shoulder points down to the back neck seam.',
-  armhole: 'Straight from the shoulder point to the underarm point.',
-  hoodHeight: 'From the neck seam at the high shoulder point to the top of the hood.',
-  hoodOpening: 'Along the hood opening edge, from neck seam to neck seam.',
-  zipLength: 'Visible zip length, top stop to bottom stop.',
-  waist: 'Straight across the top of the waistband, relaxed.',
-  hip: 'Straight across, 18 cm below the top of the waistband.',
-  frontRise: 'From the crotch seam to the top of the front waistband.',
-  backRise: 'From the crotch seam to the top of the back waistband.',
-  thigh: 'Straight across the leg, 2.5 cm below the crotch.',
-  knee: 'Straight across the leg, halfway down the inseam.',
-  legOpening: 'Straight across the leg opening, edge to edge.',
-  inseam: 'From the crotch seam down the inside leg to the hem.',
-  outseam: 'From the top of the waistband down the side seam to the hem.',
-  cuffOpening: 'Straight across the cuff opening, relaxed.',
-  waistbandHeight: 'Top edge to bottom edge of the waistband.',
-};
 const humanise = (id: string) => cap(id.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase());
 
 function measurementRows(source: TechPackSource, unit: 'cm' | 'in'): MeasurementRow[] {
   const { state, measurementPresets: presets } = source;
-  const labelled = measurementLabelsForPresets(presets).filter(row => presets[row.id] || state.measurements?.[row.id]);
+  const labelled = measurementLabelsForPresets(presets, state.customMeasurements).filter(row => presets[row.id] || state.measurements?.[row.id]);
   const known = new Set(labelled.map(row => row.id as string));
   const extra = Object.keys(presets).filter(id => !known.has(id));
   const rows = [...labelled.map(row => ({ id: row.id as string, name: String(row.label).split('. ').slice(1).join('. ') || humanise(row.id) })), ...extra.map(id => ({ id, name: humanise(id) }))];
@@ -180,7 +151,7 @@ function measurementRows(source: TechPackSource, unit: 'cm' | 'in'): Measurement
     }
     const tolerance = getMeasurementTolerance(state.measurementTolerances, row.id, baseSize(state.measurementGrading));
     return {
-      code: String.fromCharCode(65 + index), id: row.id, name: row.name, howTo: HOW_TO[row.id] ?? 'Measure flat, relaxed, as shown on the diagram.',
+      code: String.fromCharCode(65 + index), id: row.id, name: row.name, howTo: MEASUREMENT_HOW_TO[row.id] ?? (state.customMeasurements?.find(item => item.id === row.id)?.howTo || undefined) ?? 'Measure flat, relaxed, as shown on the diagram.',
       tolerance: tolerance.valueCm === '' ? '' : '± ' + formatMeasurementDisplay(tolerance.valueCm, unit), values, edited,
     };
   });

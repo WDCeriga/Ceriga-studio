@@ -196,11 +196,18 @@ export function CustomAssetMeasurementLayer({ fixedGuides, hoodieStyle, panels=[
     return () => window.clearTimeout(timer);
   }, [sources, showGuides, hasCurrentShapes, shapeError]);
   const shapes = hasCurrentShapes ? sampledShapes.shapes : [];
-  const comparison=useContext(SizeComparisonContext);const compare=comparison.grading?.compare;
+  const comparison=useContext(SizeComparisonContext);
+  const presetKey=useMemo(()=>JSON.stringify(comparison.presets),[comparison.presets]);
+  // While a new shape is being measured the last lines stay up, as long as the fit, neck and sleeve are the same.
+  const partKey = (list: MeasurementSource[]) => view + presetKey + list.map(source => source.id).join();
+  const lastShapes = useRef<{ key: string; shapes: MeasurementShape[] }>({ key: '', shapes: [] });
+  if (hasCurrentShapes) lastShapes.current = { key: partKey(sources), shapes: sampledShapes.shapes };
+  const guideShapes = hasCurrentShapes || lastShapes.current.key !== partKey(sources) ? shapes : lastShapes.current.shapes;
+  const compare=comparison.grading?.compare;
   const firstRatio=comparisonRatios({measurements:comparison.measurements,measurementGrading:comparison.grading},comparison.presets,compare?.first??'m');
   const secondRatio=comparisonRatios({measurements:comparison.measurements,measurementGrading:comparison.grading},comparison.presets,compare?.second??'xl');
   const comparisonTransform=comparison.enabled&&shapes.length?sizeDrawingTransform(shapes,firstRatio):undefined;
-  const guides = useMemo(() => fixedGuides ? fixedGuides : hoodieStyle ? buildHoodieGeometryGuides(shapes, hoodieStyle) : presentation==='redesign'?buildBuilderGeometryGuides(shapes):buildGeometryGuides(shapes), [fixedGuides,shapes,presentation,hoodieStyle,view]);
+  const guides = useMemo(() => fixedGuides ? fixedGuides : hoodieStyle ? buildHoodieGeometryGuides(guideShapes, hoodieStyle) : presentation==='redesign'?buildBuilderGeometryGuides(guideShapes):buildGeometryGuides(guideShapes), [fixedGuides,guideShapes,presentation,hoodieStyle,view]);
   useEffect(()=>{if(!shapes.length)return;const b=measurementExtent(shapes.flatMap(shape=>shape.contours.flat()));if(!comparison.enabled){onDrawingBounds?.(b);return}const w=Math.max(firstRatio.width,secondRatio.width),h=Math.max(firstRatio.height,secondRatio.height),cx=(b.left+b.right)/2;onDrawingBounds?.({left:cx-(b.right-b.left)*w/2,right:cx+(b.right-b.left)*w/2,top:b.top,bottom:b.top+(b.bottom-b.top)*h});},[shapes,onDrawingBounds,comparison.enabled,firstRatio.width,firstRatio.height,secondRatio.width,secondRatio.height]);
   useEffect(() => {
     let active = true;

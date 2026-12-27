@@ -182,7 +182,7 @@ function hoodieCut(construction: string | undefined, crewneck: boolean, sleeveSh
   const sleeveSide = `C ${sideSecond} ${sideFirst} ${sideTop}`;
   const [sideEndX, sideEndY] = sideEnd.split(' ').map(Number);
   const hemBottom = hemY + (turned ? 38 : block.hemDepth);
-  const shortenBy = (hemBottom - 650) * Math.max(0, Math.min(30, torsoCrop)) / 100;
+  const shortenBy = (hemBottom - 650) * Math.max(-30, Math.min(35, torsoCrop)) / 100;
   const cropBody = (path: string) => !shortenBy ? path : path.replace(/(-?[\d.]+) (-?[\d.]+)/g, (_, x, y) =>
     `${x} ${Number(y) - shortenBy * Math.max(0, Math.min(1, (Number(y) - underarmY) / (hemY - underarmY)))}`);
   const mixPoint = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
