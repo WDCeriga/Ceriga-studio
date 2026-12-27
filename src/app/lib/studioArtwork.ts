@@ -38,9 +38,20 @@ export function resolveStudioArtwork(state:{studioArtwork?:DesignElement[];print
  const result=painted.every((element,i)=>element===base[i])?base:painted;
  paintedCache.set(base,{overrides:state.artworkSlotOverrides,result});return result;
 }
-export function duplicateStudioArtwork(source: DesignElement, createId: () => string = () => crypto.randomUUID()): DesignElement {
-  const copy = (element: DesignElement): DesignElement => ({...structuredClone(element), id:createId(), ...(element.children ? {children:element.children.map(copy)} : {})});
-  return {...copy(source),x:source.x+20,y:source.y+20,locked:false,layerName:`${source.layerName??source.type} copy`};
+/** Several objects at once: cuts and masks between them stay between the copies. */
+export function duplicateTogether(sources: DesignElement[]): DesignElement[] {
+  const ids = new Map(sources.map(source => [source.id, crypto.randomUUID() as string]));
+  return sources.map(source => duplicateStudioArtwork(source, undefined, ids));
+}
+export function duplicateStudioArtwork(source: DesignElement, createId: () => string = () => crypto.randomUUID(), given?: Map<string, string>): DesignElement {
+  const made = new Map<string, string>(given);
+  const copy = (element: DesignElement): DesignElement => { const id = given?.get(element.id) ?? createId(); made.set(element.id, id); return {...structuredClone(element), id, ...(element.children ? {children:element.children.map(copy)} : {})}; };
+  // Layers inside a copied group clip and cut each other, not the originals they were copied from.
+  const relink = (element: DesignElement): DesignElement => {
+    const now = (id: string) => made.get(id) ?? id;
+    return {...element, ...(element.clipToArtworkId ? {clipToArtworkId:now(element.clipToArtworkId)} : {}), ...(element.clipToArtworkIds ? {clipToArtworkIds:element.clipToArtworkIds.map(now)} : {}), ...(element.cutOut ? {cutOut:{...element.cutOut, ids:element.cutOut.ids.map(now)}} : {}), ...(element.overlapOf ? {overlapOf:{...element.overlapOf, a:now(element.overlapOf.a), b:now(element.overlapOf.b)}} : {}), ...(element.children ? {children:element.children.map(relink)} : {})};
+  };
+  return {...relink(copy(source)),x:source.x+20,y:source.y+20,locked:false,layerName:`${source.layerName??source.type} copy`};
 }
 export function describeStudioArtwork(element: DesignElement) {
   return element.layerName || (element.type === 'text' ? element.content : ({image:'Uploaded artwork',drawing:'Drawing',shape:'Shape',pattern:'Pattern',distress:'Fabric wear',customArea:'Custom area',group:'Artwork group'}[element.type]));

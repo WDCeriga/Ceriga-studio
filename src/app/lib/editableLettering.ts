@@ -15,7 +15,8 @@ import {bezierBounds} from './bezierBounds';
 function glyphsFor(font:any,text:string):any[]{
  if(Array.from(text).some(character=>character.trim()&&font.charToGlyphIndex(character)===0))throw new Error('The font file does not contain every character. Import a complete font before converting.');
  try{return font.stringToGlyphs(text)}catch(error){
-  if(!/^[\u0000-\u024f]*$/.test(text))throw new Error('This font needs unsupported shaping. Keep it as live text or choose a compatible font.');
+  // Latin letters, curly quotes, dashes, currency and other signs sit side by side; nothing joins or reorders.
+  if(!/^[\u0000-\u024f\u1e00-\u1eff\u2010-\u2027\u2030-\u205e\u20a0-\u20cf\u2100-\u214f\u2190-\u21ff\u2212\u2215\u2260\u2264\u2265\u25a0-\u25ff]*$/.test(text))throw new Error('This font needs unsupported shaping. Keep it as live text or choose a compatible font.');
   const glyphs=Array.from(text).map(char=>font.charToGlyph(char));
   const ligatures=[...(font.substitution?.getLigatures('rlig','latn')??[]),...(font.substitution?.getLigatures('liga','latn')??[])].sort((a:any,b:any)=>b.sub.length-a.sub.length);
   for(let index=0;index<glyphs.length;index++){const match=ligatures.find((ligature:any)=>ligature.sub.every((glyph:number,offset:number)=>glyphs[index+offset]?.index===glyph));if(match)glyphs.splice(index,match.sub.length,font.glyphs.get(match.by));}

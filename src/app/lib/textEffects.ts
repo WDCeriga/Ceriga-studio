@@ -11,7 +11,7 @@ export type TextEffectId =
   | 'gradient' | 'duotone' | 'texture-fill' | 'image-fill'
   | 'rough-edges' | 'shadow' | 'inner-glow'
   | MaterialId
-  | 'riso' | 'stipple' | 'engraving' | 'stamp' | 'dither' | 'inline' | 'contour' | 'sticker' | 'rhinestone' | 'glitter' | 'blob' | 'slice';
+  | 'riso' | 'stipple' | 'engraving' | 'stamp' | 'dither' | 'inline' | 'contour' | 'sticker' | 'rhinestone' | 'glitter' | 'blob' | 'slice' | 'misprint';
 
 export interface TextEffect {
   id: string;

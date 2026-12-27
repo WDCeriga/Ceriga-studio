@@ -7,7 +7,9 @@ import {
 } from 'lucide-react';
 import type { ContextAction } from './ContextToolbar';
 import type { BooleanOperation } from '../../../../lib/booleanArtwork';
-import { COMBINE_OPS, type CombinePreview } from '../geometry/combine';
+import { COMBINE_OPS, type CombineOperation, type CombinePreview } from '../geometry/combine';
+import { OverlapGlyph } from '../inspector/OverlapGlyph';
+import { OVERLAP_MODES, type OverlapMode } from '../geometry/overlapModes';
 import { CombineThumb } from '../inspector/CombineChoices';
 import { REPEAT_MODES, type RepeatMode } from '../geometry/repeat';
 import { RECIPE_FAMILIES, TEXT_RECIPES } from '../typography/recipes';
@@ -33,7 +35,9 @@ export type ContextHandlers = {
   /** Multi-select: group into one editable group (absent when grouping isn't possible). */
   group?: () => void;
   /** Multi-select: combine into one shape (absent when the selection can't combine). Text is allowed. */
-  combine?: { previews: CombinePreview[]; run: (op: BooleanOperation) => void; builder?: () => void; overlap?: () => void };
+  combine?: { previews: CombinePreview[]; run: (op: CombineOperation) => void; builder?: () => void };
+  /** What happens where the chosen objects cross; everything stays live. */
+  overlap?: { modes: OverlapMode[]; active: OverlapMode | null; run: (mode: OverlapMode) => void };
   /** Single object: make a live repeat (around a centre, mirror, 4-way, 180° turn). */
   repeat?: (mode: RepeatMode) => void;
   /** Multi-select of one text + one shape: words take the shape (plan F.2). */
@@ -104,7 +108,8 @@ export function contextActionsFor(selection: ContextSelection, h: ContextHandler
           { id: 'knockout', label: 'Cut out of shape', icon: <SquareDashed size={ICON} />, onSelect: h.textInShape.knockout },
         ] } as ContextAction] : []),
         ...(h.blend ? [{ id: 'blend', label: 'Blend', icon: <Waves size={ICON} />, showLabel: true, onSelect: h.blend } as ContextAction] : []),
-        ...(h.combine ? [{ id: 'combine', label: 'Combine', icon: <Blend size={ICON} />, showLabel: true, menu: COMBINE_OPS.map(({ op, label }): ContextAction => { const preview = h.combine!.previews.find(item => item.op === op); return { id: op, label, icon: <CombineThumb preview={preview} size={26} />, disabled: Boolean(preview && 'empty' in preview), onSelect: () => h.combine!.run(op) }; }).concat(h.combine.builder ? [{ id: 'sep-builder', label: '' }, { id: 'builder', label: 'Shape builder', icon: <MousePointerClick size={ICON} />, onSelect: h.combine.builder }] : []).concat(h.combine.overlap ? [{ id: 'overlap', label: 'Overlap colour', icon: <Blend size={ICON} />, onSelect: h.combine.overlap }] : []) } as ContextAction] : []),
+        ...(h.overlap ? [{ id: 'overlap', label: 'Overlap', icon: <OverlapGlyph mode="colour" size={ICON} />, showLabel: true, menu: OVERLAP_MODES.filter(mode => h.overlap!.modes.includes(mode.id)).map((mode): ContextAction => ({ id: `overlap-${mode.id}`, label: mode.label, icon: <OverlapGlyph mode={mode.id} size={22} />, pressed: h.overlap!.active === mode.id, onSelect: () => h.overlap!.run(mode.id) })) } as ContextAction] : []),
+        ...(h.combine ? [{ id: 'combine', label: 'Combine', icon: <Blend size={ICON} />, showLabel: true, menu: COMBINE_OPS.map(({ op, label }): ContextAction => { const preview = h.combine!.previews.find(item => item.op === op); return { id: op, label, icon: <CombineThumb preview={preview} size={26} />, disabled: Boolean(preview && 'empty' in preview), onSelect: () => h.combine!.run(op) }; }).concat(h.combine.builder ? [{ id: 'sep-builder', label: '' }, { id: 'builder', label: 'Shape builder', icon: <MousePointerClick size={ICON} />, onSelect: h.combine.builder }] : []) } as ContextAction] : []),
         ...(h.group ? [{ id: 'group', label: 'Group', icon: <Group size={ICON} />, showLabel: true, onSelect: h.group }] : []),
         alignMenu(h, 'selection', 'Align'),
         { id: 'sep-2', label: '' },

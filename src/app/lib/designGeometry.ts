@@ -53,10 +53,17 @@ export function alphaBounds(image: ImageData): Bounds | null {
   let top = image.height;
   let right = -1;
   let bottom = -1;
-  for (let row = 0; row < image.height; row++) for (let column = 0; column < image.width; column++) {
-    if (image.data[(row * image.width + column) * 4 + 3] < 8) continue;
-    left = Math.min(left, column); top = Math.min(top, row);
-    right = Math.max(right, column); bottom = Math.max(bottom, row);
+  const { data, width, height } = image;
+  // Each row is read inwards from both sides, and only as far as it could still widen the box.
+  for (let row = 0; row < height; row++) {
+    const start = row * width * 4 + 3;
+    let first = 0;
+    while (first < width && data[start + first * 4] < 8) first++;
+    if (first === width) continue;
+    if (first < left) left = first;
+    if (row < top) top = row;
+    bottom = row;
+    for (let last = width - 1; last > right; last--) if (data[start + last * 4] >= 8) { right = last; break; }
   }
   return right < left ? null : { x: left / image.width, y: top / image.height, width: (right - left + 1) / image.width, height: (bottom - top + 1) / image.height };
 }

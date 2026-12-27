@@ -13,7 +13,7 @@ export function orderDesignLayers(elements:DesignElement[]):DesignElement[]{
  return [...layers.filter(e=>e.tracingReference),...layers.filter(e=>!e.tracingReference&&isBackgroundPattern(e)),...layers.filter(e=>!e.tracingReference&&!isBackgroundPattern(e))];
 }
 export function isBackgroundPattern(element:DesignElement):boolean{
- if(element.layerOrderExplicit||element.clipToArtworkId||element.clipToArtworkIds?.length||element.artworkClipPaths?.length)return false;
+ if(element.layerOrderExplicit||element.clipToArtworkId||element.clipToArtworkIds?.length||element.artworkClipPaths?.length||element.cutOut?.ids.length)return false;
  return element.type==='pattern'||(element.type==='customArea'&&!!element.customAreaPattern)||(element.type==='group'&&!!element.children?.length&&element.children.every(isBackgroundPattern));
 }
 

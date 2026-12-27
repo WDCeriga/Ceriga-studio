@@ -1,3 +1,4 @@
+import {newCrease,type Crease} from '../../lib/surfaceTexture';
 import {BACKDROP_LOOKS,backdropLayer,defaultBackdrop,putBackdrop,readyBackdrop,type BackdropSettings} from '../../lib/canvasBackdrop';
 import {putCanvasTexture,defaultCanvasTexture,CANVAS_TEXTURES} from '../../lib/canvasTexture';
 import {editArtworkProperties,editArtworkBrush,paintArtworkWear} from '../../lib/assistant/artworkNativeOps';
@@ -428,7 +429,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             const source=a.picture_id?elements.find(item=>item.id===a.picture_id):undefined;
             if(a.picture_id&&source?.type!=='image')return{ok:false,error:'picture_id must be a placed image. Place or generate it first.'};
             const given=Object.fromEntries((['art','colours','tint','angle','scale','x','y','softness','warp','grain','surface','edge','seed'] as const).filter(key=>a[key]!==undefined).map(key=>[key,a[key]]));
-            const settings={...(look?look.settings:old?.canvasBackdrop??defaultBackdrop()),...(old?.canvasBackdrop?.picture?{picture:old.canvasBackdrop.picture}:{}),...(source?{art:'picture',picture:source.content,scale:100,softness:0}:{}),...given,...(a.grain_size!==undefined?{grainSize:a.grain_size}:{}),...(a.surface_amount!==undefined?{surfaceAmount:a.surface_amount}:{}),...(a.edge_amount!==undefined?{edgeAmount:a.edge_amount}:{})} as BackdropSettings;
+            const settings={...(look?look.settings:old?.canvasBackdrop??defaultBackdrop()),...(old?.canvasBackdrop?.picture?{picture:old.canvasBackdrop.picture}:{}),...(source?{art:'picture',picture:source.content,scale:100,softness:0}:{}),...given,...(a.grain_size!==undefined?{grainSize:a.grain_size}:{}),...(a.grain_patchy!==undefined?{grainPatchy:a.grain_patchy}:{}),...(a.grain_colour!==undefined?{grainColour:a.grain_colour}:{}),...(a.surface_size!==undefined?{surfaceScale:a.surface_size}:{}),...(a.creases?{creases:(a.creases as Partial<Crease>[]).map(newCrease)}:{}),...(a.surface_amount!==undefined?{surfaceAmount:a.surface_amount}:{}),...(a.edge_amount!==undefined?{edgeAmount:a.edge_amount}:{})} as BackdropSettings;
             await readyBackdrop(settings);
             h.artwork.write(putBackdrop(elements,scene.area,settings).map(item=>item.id===source?.id?{...item,hidden:true}:item));
             const {picture:_picture,...shown}=settings;
@@ -437,7 +438,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           case 'edit_canvas_texture': {
             const {elements,scene,kind}=h.artwork.read();
             if(kind!=='asset')return{ok:false,error:'Canvas textures apply to an artwork canvas. For placed graphics use apply_image_filter grain on an image or apply_effect grain on text, shapes and drawings.'};
-            const placement=a.placement==='above'?'above':'behind',previous=elements.find(row=>row.canvasTexture?.placement===placement),settings={...(previous?.canvasTexture??defaultCanvasTexture(placement)),...a,placement};
+            const placement=a.placement==='above'?'above':'behind',previous=elements.find(row=>row.canvasTexture?.placement===placement),settings={...(previous?.canvasTexture??defaultCanvasTexture(placement)),...a,...(a.creases?{creases:(a.creases as Partial<Crease>[]).map(newCrease)}:{}),placement};
             const next=putCanvasTexture(elements,scene.area,a.style==='none'?null:settings as never,placement);h.artwork.write(next,previous?.id);
             return ok(a.style==='none'?'Removed the canvas texture':'Updated the editable canvas texture',{layers:next.filter(row=>row.canvasTexture).map(row=>({id:row.id,name:row.layerName,...row.canvasTexture}))});
           }

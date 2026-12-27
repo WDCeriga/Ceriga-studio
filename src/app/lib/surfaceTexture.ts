@@ -1,9 +1,27 @@
 /** Seeded, repeatable surfaces shared by canvas backgrounds and texture layers: grain, paper, folds, creases and wear. */
 export const SURFACE_STYLES = [
   { id: 'grain', label: 'Fine grain' }, { id: 'paper', label: 'Paper' }, { id: 'folds', label: 'Folded paper' },
-  { id: 'crumpled', label: 'Crumpled' }, { id: 'worn', label: 'Worn print' }, { id: 'dust', label: 'Dust' }, { id: 'photocopy', label: 'Photocopy' },
+  { id: 'creases', label: 'Creases' }, { id: 'crumpled', label: 'Crumpled' }, { id: 'worn', label: 'Worn print' }, { id: 'dust', label: 'Dust' }, { id: 'photocopy', label: 'Photocopy' },
 ] as const;
 export type SurfaceStyle = typeof SURFACE_STYLES[number]['id'];
+/** One fold line, from end to end in percent of the canvas. Ends may sit past the edge. */
+export type Crease = { x1: number; y1: number; x2: number; y2: number; /** Light and shadow. */ depth: number; /** How far the bend spreads. */ width: number; /** Ink cracked off along the line. */ wear: number; /** Straight to wandering. */ wobble: number };
+export type SurfaceOptions = { /** 0 even, 100 gathered in clouds. */ patchy?: number; creases?: Crease[] };
+export const CREASE_LIMIT = 12;
+export const newCrease = (patch: Partial<Crease> = {}): Crease => ({ x1: -2, y1: 50, x2: 102, y2: 50, depth: 60, width: 40, wear: 50, wobble: 15, ...patch });
+/** Where a poster folded twice down and once across bends, a little off the exact thirds. */
+export function posterCreases(seed: number): Crease[] {
+  const { pick } = noiseField(seed), across = 50 + (pick(1) - .5) * 7, first = 33 + (pick(2) - .5) * 6, second = 67 + (pick(3) - .5) * 6;
+  return [newCrease({ x1: across, x2: across, y1: -2, y2: 102, wobble: 50 }), newCrease({ y1: first, y2: first, wobble: 50 }), newCrease({ y1: second, y2: second, wobble: 50 })].map(crease => ({ ...crease, x1: Math.round(crease.x1 * 10) / 10, x2: Math.round(crease.x2 * 10) / 10, y1: Math.round(crease.y1 * 10) / 10, y2: Math.round(crease.y2 * 10) / 10 }));
+}
+/** The creases a surface shows: the ones placed by hand, or where its style puts them. */
+export const creasesOf = (style: string, creases: Crease[] | undefined, seed: number): Crease[] => creases ?? (style === 'folds' ? posterCreases(seed) : style === 'creases' ? [newCrease({ y1: 54, y2: 53 })] : []);
+export function checkCreases(creases: unknown): Crease[] | undefined {
+  if (creases === undefined) return undefined;
+  const within = (value: unknown, low: number, high: number) => typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high;
+  if (!Array.isArray(creases) || creases.length > CREASE_LIMIT) throw new Error(`A surface takes up to ${CREASE_LIMIT} creases.`);
+  return creases.map(row => { const crease = newCrease(row); if (![crease.x1, crease.y1, crease.x2, crease.y2].every(value => within(value, -50, 150)) || ![crease.depth, crease.width, crease.wear, crease.wobble].every(value => within(value, 0, 100)) || Math.hypot(crease.x2 - crease.x1, crease.y2 - crease.y1) < 2) throw new Error('Each crease needs two separate ends from -50 to 150, and depth, width, wear and wobble from 0 to 100.'); return { x1: crease.x1, y1: crease.y1, x2: crease.x2, y2: crease.y2, depth: crease.depth, width: crease.width, wear: crease.wear, wobble: crease.wobble }; });
+}
 
 export const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 export const smooth = (low: number, high: number, value: number) => { const t = clamp((value - low) / (high - low || 1e-6), 0, 1); return t * t * (3 - 2 * t); };
@@ -52,10 +70,40 @@ export function facets(noise: ReturnType<typeof noiseField>, x: number, y: numbe
  * Light and dark of a surface for every pixel: below 0 darkens, above 0 lightens (paper showing through).
  * Distances follow the artboard, not the pixels, so a preview and the full drawing match.
  */
-export function surfaceShade(width: number, height: number, style: SurfaceStyle, scale: number, seed: number, amount = .6): Float32Array {
+export function surfaceShade(width: number, height: number, style: SurfaceStyle, scale: number, seed: number, amount = .6, options: SurfaceOptions = {}): Float32Array {
+  const placed = options.creases ?? (style === 'creases' ? creasesOf(style, undefined, seed) : []);
+  const shade = surfaceBase(width, height, style, scale, seed, amount, options);
+  if (placed.length) addCreases(shade, width, height, placed, seed);
+  return shade;
+}
+function addCreases(shade: Float32Array, width: number, height: number, creases: Crease[], seed: number) {
+  const noise = noiseField(seed), unit = 1000 / Math.max(width, height);
+  creases.map(row => newCrease(row)).forEach((crease, id) => {
+    const ax = crease.x1 / 100 * width * unit, ay = crease.y1 / 100 * height * unit, dx = crease.x2 / 100 * width * unit - ax, dy = crease.y2 / 100 * height * unit - ay, length = Math.hypot(dx, dy) || 1, ux = dx / length, uy = dy / length;
+    const depth = crease.depth / 60, spread = 6 + crease.width * .5, reach = spread * 4.6, bare = .92 - crease.wear / 100 * .72, side = noise.pick(id + 20) > .5 ? 1 : -1, count = Math.ceil(length) + 1;
+    const wander = new Float32Array(count), ragged = new Float32Array(count), torn = new Float32Array(count), hold = new Float32Array(count);
+    for (let i = 0; i < count; i++) { wander[i] = (noise.cloud(i / 55 + id * 3.1, id * 9.3, 3) - .5) * crease.wobble * .1; ragged[i] = (noise.value(i / 3, id + .5) - .5) * (1 + crease.wobble * .032); torn[i] = crease.wear ? smooth(bare, bare + .26, noise.cloud(i / 24, id * 5 + 2, 3) + .12) * Math.min(1, .35 + crease.wear / 70) : 0; hold[i] = smooth(-1, Math.min(45, length * .2), Math.min(i, length - i)) * (.72 + noise.cloud(i / 90, id * 4 + 40, 2) * .56); }
+    for (let y = 0; y < height; y++) {
+      const py = y * unit - ay;
+      // Only the part of this row the fold can reach is looked at.
+      let from = 0, to = width - 1;
+      if (Math.abs(uy) > .02) { const middle = (ax + py * ux / uy) / unit, half = reach / Math.abs(uy) / unit; from = Math.max(0, Math.floor(middle - half)); to = Math.min(width - 1, Math.ceil(middle + half)); }
+      else if (Math.abs(py * ux) > reach + width * unit * .02) continue;
+      for (let x = from; x <= to; x++) {
+        const px = x * unit - ax, along = px * ux + py * uy, i = along | 0; if (along < 0 || i >= count) continue;
+        const d = py * ux - px * uy + wander[i], line = Math.abs(d); if (line > reach) continue;
+        // Small cracks run beside the fold, thinning out away from it.
+        const near = 4 + spread * .45, crack = crease.wear && line < near * 2.2 ? smooth(.8 - crease.wear * .0022, .93, noise.value(along / 7 + id * 30, d / 1.5 + 200) * .55 + noise.value(along / 1.9, d / 2.4 + id * 17 + 90) * .45 + Math.exp(-line / near) * .16) * Math.exp(-line / near) * .9 : 0;
+        shade[y * width + x] += (crack + Math.exp(-line / spread) * side * (d < 0 ? -.2 : .13) * depth - Math.exp(-line / 3) * .12 * Math.min(1.4, depth) + smooth(2.4, .3, Math.abs(d + ragged[i])) * torn[i] * .9) * hold[i];
+      }
+    }
+  });
+}
+function surfaceBase(width: number, height: number, style: SurfaceStyle, scale: number, seed: number, amount: number, options: SurfaceOptions): Float32Array {
   const shade = new Float32Array(width * height), noise = noiseField(seed), unit = 1000 / Math.max(width, height), size = clamp(scale, .5, 8), slow = (distance: number, make: (px: number, py: number) => number) => coarse(width, height, distance / unit, (column, row) => make(column * unit, row * unit));
+  if (style === 'creases') return shade;
   if (style === 'grain' || style === 'photocopy') {
-    const density = slow(14, (px, py) => .55 + noise.cloud(px / 190, py / 190, 3) * .9), drag = slow(4, (px, py) => noise.cloud(px / 30, py / 240, 2) - .2), dirt = slow(8, (px, py) => noise.value(px / 60, py / 60 + 20));
+    const cloudy = (options.patchy ?? 50) / 50, density = slow(14, (px, py) => Math.max(0, 1 + (noise.cloud(px / 190, py / 190, 3) * .9 - .45) * (cloudy <= 1 ? cloudy : 1 + (cloudy - 1) * 3.2))), drag = slow(4, (px, py) => noise.cloud(px / 30, py / 240, 2) - .2), dirt = slow(8, (px, py) => noise.value(px / 60, py / 60 + 20));
     for (let y = 0, at = 0; y < height; y++) for (let x = 0; x < width; x++, at++) {
       const px = x * unit, py = y * unit;
       // Clumps of two sizes, stronger in some places than others: film and ink never grain evenly.
@@ -81,7 +129,7 @@ export function surfaceShade(width: number, height: number, style: SurfaceStyle,
       return Math.exp(-far / 26) * side * (d < 0 ? -.2 : .13) - Math.exp(-far / 3) * .12 + smooth(2.4, .3, Math.abs(d + ragged[at])) * torn[at] * .85;
     };
   };
-  const folds = style === 'folds' ? { across: across.map((line, i) => ({ line: line * width, draw: creaseLine(height, i + 1) })), down: down.map((line, i) => ({ line: line * height, draw: creaseLine(width, i + 5) })) } : null;
+  const folds = style === 'folds' && !options.creases ? { across: across.map((line, i) => ({ line: line * width, draw: creaseLine(height, i + 1) })), down: down.map((line, i) => ({ line: line * height, draw: creaseLine(width, i + 5) })) } : null;
   const group = slow(10, (px, py) => noise.cloud(px / 120, py / 120, 3)), broad = slow(5, (px, py) => noise.cloud(px / (150 * size) + 4, py / (150 * size), 5)), rubbed = slow(6, (px, py) => smooth(.5, .66, noise.cloud(px / 60, py / 60 + 8, 2)));
   const mottled = slow(4, (px, py) => noise.cloud(px / (85 * size), py / (85 * size), 4) - .5), gap = .72 - clamp(amount, 0, 1) * .2;
   // Creases on creased paper: big folds, smaller ones inside them, and a few that only show as a line.

@@ -34,7 +34,7 @@
 .pen-point-options>div{display:flex;flex-direction:column;gap:0}.pen-point-options button,.pen-point-options label{justify-content:flex-start;border:0;border-bottom:1px solid #f0f0f0;border-radius:0;background:transparent;padding:9px 0;text-align:left}.pen-point-options button:hover:enabled{background:#f8f8f8}
 
 /* Phase 1 Combine: real result thumbnails with short names. */
-.cx-combine-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0 10px}
+.cx-combine-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 10px}
 .ceriga-builder-shell .cx-combine-choices>button,.cx-combine-choices>button{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;padding:8px 2px 6px;border:1px solid #e6e6e3;border-radius:8px;background:#fff;color:#3f3f3c;font-size:11px;line-height:1.2;transition:border-color .15s ease-out,background-color .15s ease-out}
 .cx-combine-choices>button:hover:enabled{border-color:#bdbdb8;background:#f6f6f4}
 .cx-combine-choices>button:active:enabled{transform:scale(.97)}

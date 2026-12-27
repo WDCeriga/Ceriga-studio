@@ -1,3 +1,4 @@
+import {captureStyles,shownInCapture} from '../../../lib/captureStyles';
 import {InkWearPreview,InkWearOverlay} from './InkWearBrush';
 import type{InkWearStroke}from '../../../lib/inkWearBrush';
 import {finishFabricRelief} from '../../../lib/artworkFinishes';
@@ -35,9 +36,14 @@ import { registerArtworkHitTest } from '../../../lib/artworkHitTesting';
 
 /** Short stand-in for a long drawing key, so it can sit on the page for exports to wait on. */
 const shortKey=(text:string)=>{let hash=5381;for(let i=0;i<text.length;i++)hash=(hash*33^text.charCodeAt(i))|0;return `${hash>>>0}-${text.length}`;};
+/** Longest side of the reading that finds a layer's edges. */
+const BOUNDS_PIXELS=720;
+function shrink(canvas:HTMLCanvasElement){const scale=BOUNDS_PIXELS/Math.max(canvas.width,canvas.height),small=document.createElement('canvas');small.width=Math.max(1,Math.round(canvas.width*scale));small.height=Math.max(1,Math.round(canvas.height*scale));small.getContext('2d')?.drawImage(canvas,0,0,small.width,small.height);return small;}
+/** The picture as text, compressed away from the page so large prints don't freeze it. */
+const pictureUrl=(canvas:HTMLCanvasElement)=>new Promise<string>((resolve,reject)=>canvas.toBlob(blob=>{if(!blob){reject(new Error('The artwork picture could not be made.'));return;}const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);},'image/png'));
 const FULL_VECTOR_BOUNDS:Bounds={x:0,y:0,width:1,height:1};
 
-export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, selected, interacting = false, editingPath = false, distort = false, scale, onChange, children, overlay, garmentMask, position, warpEditing = false, onWarpChange, cropping = false, cropOverlay, openingFace }: {
+export function DesignAssetSurface({ generatedLayer=false,nested=false,clipStyle,element, selected, interacting = false, editingPath = false, distort = false, scale, onChange, children, overlay, garmentMask, position, warpEditing = false, onWarpChange, cropping = false, cropOverlay, openingFace }: {
   /** Which side of the garment the print is on, so an open zip shows or cuts it. */
   openingFace?: GarmentFace;
   clipStyle?:CSSProperties;
@@ -46,6 +52,8 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   editingPath?: boolean;
   /** One of many generated layers (outcome copies, blend bands): its parent already holds the print mask. */
   generatedLayer?: boolean;
+  /** Inside a group or a thumbnail: never picked, framed or textured on its own, so its edges are not measured. */
+  nested?: boolean;
   garmentMask?: GarmentDrawingMask | null;
   position?: { x: number; y: number };
   warpEditing?: boolean;
@@ -62,6 +70,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
   const pattern=element.type==='pattern'||Boolean(element.customAreaPattern);
   // Inside the garment a pattern lies under the drawing's own lines, so it carries the fabric only, not a second copy of them.
   const texture=artworkSurface?undefined:pattern&&openingFace!=='inside'?patternTexture:printTexture;
+  const textured=Boolean(texture)&&element.type!=='distress'&&element.type!=='drawing';
   const [printMask,setPrintMask]=useState<{url:string;width:number;height:number;padding:number;key:string}|null>(null);
   const opening = useContext(OpeningContext), openingId = useClipId(), openingCut = useOpeningLive(openingFace) && !interacting;
   const surface = useRef<HTMLDivElement>(null);
@@ -152,11 +161,11 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
 
   useEffect(() => {
     const node = content.current;
-    if (!node || interacting || editingPath) return;
+    if (!node || nested || interacting || editingPath) return;
     // A blend has hundreds of lines: rasterising them to a hit mask stalls the page, so its frame is the hit area.
     if (element.artworkBlend || generatedLayer) { setPrintMask(null); setBounds({ x: 0, y: 0, width: 1, height: 1 }); return; }
     let cancelled = false;
-    const version = captureVersion.current, look = `${version}@${scale}`;
+    const version = captureVersion.current, look = `${version}@${scale}@${textured}`;
     // Only moved: the last capture still matches, so the artwork is not redrawn after every move.
     if (captured.current === look) return;
     const current = () => !cancelled && version === captureVersion.current;
@@ -198,12 +207,14 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
         const padding = artworkEffectPadding(element) + reach;
         const captureWidth = width + padding * 2;
         const captureHeight = actualHeight + padding * 2;
-        const canvas = await toCanvas(node, { skipFonts:!htmlLettering,preferredFontFormat:'woff2', pixelRatio: artworkPixelRatio(captureWidth,captureHeight,scale,window.devicePixelRatio||1), width: captureWidth, height: captureHeight, style: { width: `${width}px`, height: `${actualHeight}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
-        const context = canvas.getContext('2d');
-        const image = context?.getImageData(0, 0, canvas.width, canvas.height);
-        const measured = image && alphaBounds(image);
+        // Only the fabric texture needs the full picture; finding the edges needs a small one.
+        const pixelRatio = artworkPixelRatio(captureWidth,captureHeight,scale,window.devicePixelRatio||1), enough = BOUNDS_PIXELS / Math.max(captureWidth, captureHeight);
+        const canvas = await toCanvas(node, { includeStyleProperties:captureStyles(), skipFonts:!htmlLettering,preferredFontFormat:'woff2', pixelRatio: textured ? pixelRatio : Math.min(pixelRatio, enough), width: captureWidth, height: captureHeight, style: { width: `${width}px`, height: `${actualHeight}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: shownInCapture });
+        const small = canvas.width > BOUNDS_PIXELS || canvas.height > BOUNDS_PIXELS ? shrink(canvas) : canvas;
+        const image = small.getContext('2d')?.getImageData(0, 0, small.width, small.height);
+        const measured = image && alphaBounds(image), url = textured && image ? await pictureUrl(canvas) : null;
         if (current()) {
-          setPrintMask(image?{url:canvas.toDataURL('image/png'),width:captureWidth,height:captureHeight,padding,key:printMaskKey}:null);
+          setPrintMask(url?{url,width:captureWidth,height:captureHeight,padding,key:printMaskKey}:null);
           setBounds(measured ? { x: (measured.x * captureWidth - padding) / width, y: (measured.y * captureHeight - padding) / actualHeight, width: measured.width * captureWidth / width, height: measured.height * captureHeight / actualHeight } : { x: 0, y: 0, width: 1, height: 1 });
           captured.current = look;
         }
@@ -218,7 +229,7 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
     };
     timer = setTimeout(() => void measure(), 240);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [renderSignature, element.content, element.customAreaImage, element.customAreaPoints, element.shapeGeometry, element.warp, width, actualHeight, warpRevision, cropping, interacting,editingPath,scale]);
+  }, [renderSignature, element.content, element.customAreaImage, element.customAreaPoints, element.shapeGeometry, element.warp, width, actualHeight, warpRevision, cropping, interacting,editingPath,scale,textured,nested]);
 
   useEffect(() => {
     const node = content.current;
@@ -317,9 +328,9 @@ export function DesignAssetSurface({ generatedLayer=false,clipStyle,element, sel
         const padding=artworkEffectPadding(element)+textAppearanceBleed(element)+reach,flatWidth=width+padding*2,flatHeight=actualHeight+padding*2,box=projectedBox(shape,width,actualHeight,padding);
         const density=window.devicePixelRatio||1,out=artworkPixelRatio(box.width,box.height,scale,density),flat=Math.min(out*stretch,8192/Math.max(flatWidth,flatHeight),Math.sqrt(16_000_000/flatWidth/flatHeight));
         const masks=[eraseMask,fade?.maskImage as string|undefined].filter(Boolean).join(',');
-        const canvas=await toCanvas(node,{skipFonts:!lettering,preferredFontFormat:'woff2',pixelRatio:flat,width:flatWidth,height:flatHeight,
+        const canvas=await toCanvas(node,{includeStyleProperties:captureStyles(),skipFonts:!lettering,preferredFontFormat:'woff2',pixelRatio:flat,width:flatWidth,height:flatHeight,
           style:{width:`${width}px`,height:`${actualHeight}px`,transform:`translate(${padding}px, ${padding}px)`,opacity:'1',...(masks?{maskImage:masks,maskSize:'100% 100%',maskRepeat:'no-repeat',maskComposite:'intersect'}:{})},
-          filter:child=>!(child instanceof Element)||!child.matches('[data-editor-chrome]')});
+          filter:shownInCapture});
         const image=canvas.getContext('2d',{willReadFrequently:true})?.getImageData(0,0,canvas.width,canvas.height);
         if(cancelled||!image)return;
         const result=await projectRaster(image,shape,{width,height:actualHeight,padding},box,out,()=>cancelled);

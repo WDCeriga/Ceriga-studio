@@ -85,13 +85,6 @@
 .as-panel{max-height:calc(100dvh - 110px);overflow-y:auto;}
 .as-canvas-texture{border-top:1px solid #e6e6e2;margin-top:12px;padding-top:12px;}
 .as-canvas-texture .as-seg{grid-template-columns:repeat(2,minmax(0,1fr));}
-.as-texture-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0;}
-.as-texture-styles button{padding:9px 6px;border:1px solid #e4e4df;border-radius:7px;background:#fafaf8;font-size:12px;}
-.as-texture-styles button[aria-pressed=true]{border-color:#252525;background:#eeeee9;}
-.as-canvas-texture>label{display:grid;grid-template-columns:65px minmax(0,1fr) 32px;align-items:center;gap:8px;font-size:11px;margin:10px 0;}
-.as-canvas-texture input{min-width:0;width:100%;accent-color:#252525;}
-.as-canvas-texture label span{text-align:right;font-variant-numeric:tabular-nums;}
-.as-texture-variation{font-size:11px;margin:4px 8px 4px 0;padding:7px;border:1px solid #dfdfda;border-radius:6px;}
 .as-backdrop{display:grid;gap:8px}
 .as-backdrop h4{margin:6px 0 -2px;font-size:11px;font-weight:500;color:#737370}
 .as-looks{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
@@ -107,7 +100,7 @@
 .as-inks button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:7px;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .14);cursor:pointer}
 .as-inks .as-ink-edit{background:#fff;color:#737370;box-shadow:inset 0 0 0 1px #dadad7}
 .as-slides{display:grid;gap:5px;margin-top:2px}
-.as-slide{display:grid;grid-template-columns:62px minmax(0,1fr) 40px;align-items:center;gap:8px;min-height:20px;color:#5c5c58;font-size:11px}
+.as-slide{display:grid;grid-template-columns:72px minmax(0,1fr) 40px;align-items:center;gap:8px;min-height:20px;color:#5c5c58;font-size:11px}
 .as-slide output{text-align:right;font-variant-numeric:tabular-nums;color:#8a8a86}
 .as-slide input[type=range]{appearance:none;-webkit-appearance:none;width:100%;min-width:0;height:16px;margin:0;background:transparent;cursor:pointer}
 .as-slide input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:999px;background:#e4e4e0}
@@ -125,3 +118,21 @@
 .as-panel.as-panel-inline{z-index:auto;max-height:none;overflow:visible;padding:2px 0 12px;border-radius:0;box-shadow:none;animation:none}
 /* Fit leaves room for the bottom bar, so the bar never covers the artwork. */
 html:not([data-device=tablet]) .ceriga-builder-shell[data-asset-editing=true] .print-design-canvas[data-asset-workspace=true]>.print-garment-stage{padding:20px 28px 84px!important}
+
+/* Creases: placed on the artwork itself. */
+.as-crease-box{display:grid;gap:8px}
+.as-chips .as-chip-add{background:#fff;color:#737370;box-shadow:inset 0 0 0 1px #dadad7}
+.as-hint{margin:0;color:#8a8a86;font-size:11px;line-height:1.4}
+.as-mark{display:inline-flex;align-items:center;gap:6px;height:27px;padding:0 9px 0 5px;border:0;border-radius:7px;background:#f4f4f2;color:#3f3f3c;font-size:11px;cursor:pointer}
+.as-mark i{width:17px;height:17px;border-radius:5px;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .14)}
+.as-mark:focus-visible{outline:1.5px solid #1f1f1d;outline-offset:2px}
+.as-creases{position:fixed;left:0;top:0;z-index:60;overflow:hidden;pointer-events:none}
+.as-creases svg{display:block}
+.as-crease-halo{stroke:rgb(255 255 255 / .85);stroke-width:3}
+.as-crease-line{stroke:#1f1f1d;stroke-width:1;stroke-dasharray:4 4;opacity:.55}
+.as-creases [data-active] .as-crease-line{stroke-dasharray:none;opacity:1}
+.as-creases g:not([data-active]) .as-crease-halo{opacity:.45}
+.as-crease-hit{stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:move;outline:none;touch-action:none}
+.as-creases circle{fill:#fff;stroke:#1f1f1d;stroke-width:1.5;pointer-events:all;cursor:grab;outline:none;touch-action:none}
+.as-creases circle:focus-visible{fill:#1f1f1d}
+@media (pointer:coarse){.as-crease-hit{stroke-width:30}.as-creases circle{r:10px}.as-mark{height:36px}}

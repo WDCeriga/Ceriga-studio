@@ -1,4 +1,5 @@
 import { captureCanvas } from './captureCanvas';
+import { readyTextOutlines } from './textOutlines';
 import { waitForImageFilters } from './imageFilterRendering';
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
 import { sourceSignature } from '../components/builder/printsStudio/WarpedArtwork';
@@ -6,6 +7,7 @@ import { sourceSignature } from '../components/builder/printsStudio/WarpedArtwor
 export async function exportAssetArtboard(width: number, height: number, elements: DesignElement[], background?: string, pixelRatio = 1): Promise<string> {
   const zone = document.querySelector<HTMLElement>('[data-asset-artboard]');
   if (!zone || !zone.getBoundingClientRect().width) throw new Error('The asset artboard must be visible before saving.');
+  await readyTextOutlines(elements);
   await waitForImageFilters(zone);
   const deadline = performance.now() + 10000;
   const visible = elements.filter(element => !element.hidden && !element.customAreaOpen && !element.tracingReference);

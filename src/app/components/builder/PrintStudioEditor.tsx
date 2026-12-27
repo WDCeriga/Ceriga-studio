@@ -35,6 +35,8 @@ import {ARTWORK_UPLOAD_DRAG_MIME} from './printsStudio/studioAssets';
 import {GroupPathOverlay} from './printsStudio/GroupPathOverlay';
 import {isEditableLogoGroup,logoPartAtPoint,splitEditableLogoLayers} from '../../lib/editableLogoLayers';
 import {artworkClipStyle,artworkClipPaths} from '../../lib/artworkClipping';
+import {useTextOutlines} from '../../lib/textOutlines';
+import {dragLinks} from './artwork-engine/interaction/dragLinks';
 import {artworkImagePlacement} from '../../lib/artworkImagePlacement';
 import * as ArtworkContextMenu from '@radix-ui/react-context-menu';
 import {LogoTraceRegionOverlay} from './printsStudio/LogoTraceRegionOverlay';
@@ -58,7 +60,7 @@ import {LiveCornerHandle} from './printsStudio/LiveCornerHandle';
 import {joinOpenArtwork} from '../../lib/artworkPathCommands';
 import {LiveShapeDraft} from './printsStudio/LiveShapeDraft';
 import {resizeArtwork} from '../../lib/artworkResize';
-import {duplicateStudioArtwork} from '../../lib/studioArtwork';
+import {duplicateTogether} from '../../lib/studioArtwork';
 import {frameGesture} from '../../lib/frameGesture';
 import {reversePenPath,joinMirroredPenPath} from '../../lib/penGeometry';
 import {ShapePencilDraft} from './printsStudio/ShapePencilDraft';
@@ -265,13 +267,14 @@ export interface DesignElement extends ImageAdjustmentValues {
   logoTrace?:import('../../lib/logoOutlineTypes').LogoTraceState;
   vectorEffects?:import('../../lib/vectorEffects').VectorEffects;
   layerOrderExplicit?:boolean;
+  cutOut?:import('../../lib/artworkClipping').ArtworkCutOut;artworkCutPaths?:import('../../lib/shapeGeometry').ShapePath[];
   clipToArtworkId?:string;clipToArtworkIds?:string[];clipToRegionKey?:string;artworkClipPaths?:import('../../lib/shapeGeometry').ShapePath[];
   logoTraceRegion?:{key:string;colourKey:string;detached:boolean;visibilityOverride?:boolean};
   imageTrace?:import('../../lib/imageTracing').TraceState;
   tracingReference?:boolean;referenceHidden?:boolean;referenceUnitsPerCm?:number;
   letteringPaints?:{key:string;fill:string}[];
   letteringParts?: {key:string;label:string;/** Scale origin, % of the outlined box. */pivot?:{x:number;y:number}}[];
-  booleanOperation?: 'join'|'subtract'|'intersect'|'exclude'|'divide';
+  booleanOperation?: import('../../lib/booleanArtwork').BooleanOperation;
   booleanSourceKey?:string;
   booleanStyleKey?:string;
   shapeFillReference?:string;
@@ -3328,7 +3331,7 @@ export function PrintsDesignPreview({
       }
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){
         e.preventDefault();const sources=elementsRef.current.filter(el=>(studio.selectionIds.length>1?studio.selectionIds.includes(el.id):el.id===selectedId)&&canGroupLayer(el));if(!sources.length)return;
-        const previous=repeatCopyRef.current,copies=sources.map(source=>{const copy=duplicateStudioArtwork(source);if(sources.length===1&&previous?.copyId===source.id){copy.x=source.x+(source.x-previous.source.x);copy.y=source.y+(source.y-previous.source.y);copy.width=source.width*source.width/previous.source.width;copy.height=source.height*source.height/previous.source.height;copy.rotation=source.rotation*2-previous.source.rotation;}return copy;});
+        const previous=repeatCopyRef.current,made=duplicateTogether(sources),copies=sources.map((source,index)=>{const copy=made[index];if(sources.length===1&&previous?.copyId===source.id){copy.x=source.x+(source.x-previous.source.x);copy.y=source.y+(source.y-previous.source.y);copy.width=source.width*source.width/previous.source.width;copy.height=source.height*source.height/previous.source.height;copy.rotation=source.rotation*2-previous.source.rotation;}return copy;});
         repeatCopyRef.current=sources.length===1?{source:structuredClone(sources[0]),copyId:copies[0].id}:null;onChangeRef.current?.([...elementsRef.current,...copies],copies[0].id);setSelectedId(copies[0].id);studio.setSelectionIds(copies.length>1?copies.map(el=>el.id):[]);studio.setSelectionAdditive(false);return;
       }
       if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='o'){e.preventDefault();const snapshot=elementsRef.current,ids=studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[],sources=snapshot.filter(el=>ids.includes(el.id)&&el.type==='text'&&!el.locked);if(sources.length)void Promise.all(sources.map(async source=>({id:source.id,patch:await outlineLettering(source,loadFontLibrary())}))).then(results=>{if(elementsRef.current!==snapshot)return;const patches=new Map(results.map(result=>[result.id,result.patch]));onChangeRef.current?.(snapshot.map(element=>patches.has(element.id)?{...element,...patches.get(element.id)}:element));}).catch(error=>toast.error(friendlyError(error, 'This text couldn’t be turned into shapes. Try a different font.')));return;}
@@ -3399,6 +3402,7 @@ export function PrintsDesignPreview({
 
   edgeElementsRef.current=elements;
   useEffect(()=>{if(assetMode||!patternTargets.length){setGarmentEdges(garmentSide,[]);return;}const edges=garmentEdges(patternTargets);setGarmentEdges(garmentSide,edges);const rows=edgeElementsRef.current;let changed=false;const next=rows.map(row=>{if(row.type!=='text'||!row.textEdge)return row;const patch=refreshEdgeText(row,edges,garmentSide);if(!patch)return row;changed=true;return{...row,...patch};});if(changed)onChangeRef.current?.(next,selectedId??undefined);},[patternTargets,garmentSide,assetMode]);
+  useTextOutlines();
   useLiveOverlaps(elements,next=>onChangeRef.current?.(next,selectedId??undefined,{transient:true}));
   const closeLetterStretch=useCallback(()=>studio.setAdjustLettersId(null),[studio.setAdjustLettersId]);
   // Leaving Letters mode after dragging a letter away: each letter becomes its own live text box, so every one can be clicked.
@@ -3478,10 +3482,11 @@ export function PrintsDesignPreview({
     let snapGeometry: {halfW:number;halfH:number;offsetX:number;offsetY:number;boxes:SnapBox[]}|null=null;
     const dragRoots=new Map(Array.from(zoneRef.current?.querySelectorAll<HTMLElement>('[data-print-id]')??[]).map(root=>[root.dataset.printId,root]));
     const copySources=dragCopyRef.current?elementsRef.current.filter(item=>(item.id===draggingId||studio.selectionIds.includes(draggingId)&&studio.selectionIds.includes(item.id))&&canGroupLayer(item)):[];
-    const copies=copySources.map(source=>({...duplicateStudioArtwork(source),x:source.x,y:source.y}));
+    const copies=duplicateTogether(copySources).map((copy,index)=>({...copy,x:copySources[index].x,y:copySources[index].y}));
     // Moved as one finished layer: changing left/top would repaint the artwork, with its effects, on every frame.
     const moved=new Map<HTMLElement,[number,number]>(),settle=(keep=false)=>{moved.forEach(([x,y],node)=>{if(keep){node.style.left=`${x}px`;node.style.top=`${y}px`;}node.style.translate='';node.style.willChange='';});moved.clear();};
     const copyNodes:HTMLElement[]=[];copySources.forEach((source,index)=>{const root=dragRoots.get(source.id);if(!root)return;const clone=root.cloneNode(true) as HTMLElement;clone.dataset.printId=copies[index].id;clone.dataset.editorChrome='';clone.setAttribute('aria-hidden','true');clone.style.pointerEvents='none';clone.style.zIndex=String((Number(root.style.zIndex)||1)+1);root.parentElement?.appendChild(clone);copyNodes.push(clone);dragRoots.set(source.id,clone);});
+    let links:ReturnType<typeof dragLinks>|undefined;
 
 
     const arraysSame = (a: number[], b: number[]) => {
@@ -3574,7 +3579,8 @@ export function PrintsDesignPreview({
         const nextPos = { x: snapped.x - offsetX, y: snapped.y - offsetY };
         dragLivePosRef.current = nextPos;
         const origin=elementsRef.current.find(item=>item.id===draggingId);
-        if(origin){const dx=nextPos.x-origin.x,dy=nextPos.y-origin.y;for(const item of elementsRef.current){if(item.id!==draggingId&&!(studio.selectionIds.includes(draggingId)&&studio.selectionIds.includes(item.id)))continue;const node=dragRoots.get(item.id);if(node){node.style.willChange='transform';node.style.translate=`${dx}px ${dy}px`;moved.set(node,[item.x+dx,item.y+dy]);}}}
+        if(origin){const dx=nextPos.x-origin.x,dy=nextPos.y-origin.y;for(const item of elementsRef.current){if(item.id!==draggingId&&!(studio.selectionIds.includes(draggingId)&&studio.selectionIds.includes(item.id)))continue;const node=dragRoots.get(item.id);if(node){node.style.willChange='transform';node.style.translate=`${dx}px ${dy}px`;moved.set(node,[item.x+dx,item.y+dy]);}}
+          if(!copies.length){links??=dragLinks(elementsRef.current,new Set(elementsRef.current.filter(item=>item.id===draggingId||studio.selectionIds.includes(draggingId)&&studio.selectionIds.includes(item.id)).map(item=>item.id)),dragRoots);links.move(dx,dy);}}
       }
     };
 
@@ -3620,7 +3626,7 @@ export function PrintsDesignPreview({
         else if(origin&&studio.selectionIds.includes(draggingId)&&studio.selectionIds.length>1)onChangeRef.current?.(elementsRef.current.map(el=>studio.selectionIds.includes(el.id)&&canGroupLayer(el)?{...el,x:el.x+liveEnd.x-origin.x,y:el.y+liveEnd.y-origin.y}:el));
         else updateElement(draggingId, { x: liveEnd.x, y: liveEnd.y });
       }
-      settle(commit);
+      settle(commit);links?.end(commit&&dragDidMoveRef.current);links=undefined;
       if(!commit){for(const item of elementsRef.current){const root=dragRoots.get(item.id);if(root){root.style.left=`${item.x}px`;root.style.top=`${item.y}px`;}}}
       copyNodes.forEach(node=>node.remove());dragCopyRef.current=false;
       dragLivePosRef.current = null;
@@ -3642,7 +3648,7 @@ export function PrintsDesignPreview({
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('pointerup', handleUp);
       window.removeEventListener('pointercancel', handleCancel);window.removeEventListener('keydown',handleKey,true);
-      copyNodes.forEach(node=>node.remove());dragCopyRef.current=false;settle();
+      copyNodes.forEach(node=>node.remove());dragCopyRef.current=false;settle();links?.end(false);
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
         rafId = null;

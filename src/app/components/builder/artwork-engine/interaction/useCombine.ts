@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DesignElement } from '../../PrintStudioEditor';
-import { createBoolean, type BooleanOperation } from '../../../../lib/booleanArtwork';
+import { createBoolean } from '../../../../lib/booleanArtwork';
 import { loadFontLibrary } from '../../printsStudio/designLibrary';
-import { combineIssue, combinePreviews, outlineTextForCombine, type CombinePreview } from '../geometry/combine';
+import { combineIssue, combinePreviews, gatherForCombine, isSplit, outlineTextForCombine, splitCombine, type CombineOperation, type CombinePreview } from '../geometry/combine';
 import { friendlyError } from '../../../../lib/friendlyError';
 
 /**
@@ -29,18 +29,19 @@ export function useCombine(elements: DesignElement[], ids: string[], commit: (ne
   const ready = prepared && prepared.key === key && prepared.source === elements ? prepared.elements : null;
   const previews: CombinePreview[] = useMemo(() => ready && !issue ? combinePreviews(ready, ids) : [], [ready, key, issue]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const run = async (op: BooleanOperation) => {
+  const run = async (op: CombineOperation) => {
     setError('');
     try {
-      const base = ready ?? await outlineTextForCombine(elements, ids, imports);
+      const base = gatherForCombine(ready ?? await outlineTextForCombine(elements, ids, imports), ids);
+      if (isSplit(op)) { const made = splitCombine(base, ids, op, () => crypto.randomUUID()); commit(made.elements, made.created[made.created.length - 1]!); return; }
       const id = crypto.randomUUID();
       commit(createBoolean(base, ids, op, id), id);
     } catch (e) { setError(friendlyError(e, 'These shapes couldn’t be combined. Make sure they overlap and are closed shapes.')); }
   };
   /** The prepared (outlined) elements, for an on-canvas hover preview. */
-  const previewElements = (op: BooleanOperation) => {
+  const previewElements = (op: CombineOperation) => {
     if (!ready) return [];
-    try { return createBoolean(ready, ids, op, 'boolean-preview').filter(element => element.id === 'boolean-preview'); } catch { return []; }
+    try { const base = gatherForCombine(ready, ids); if (isSplit(op)) { let count = 0; const made = splitCombine(base, ids, op, () => `boolean-preview-${count++}`); return made.elements.filter(element => made.created.includes(element.id)); } return createBoolean(base, ids, op, 'boolean-preview').filter(element => element.id === 'boolean-preview'); } catch { return []; }
   };
   return { issue, previews, ready: Boolean(ready), run, previewElements, error };
 }

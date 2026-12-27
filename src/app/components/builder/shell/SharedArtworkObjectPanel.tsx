@@ -1,3 +1,4 @@
+import {ObjectOverlapFold} from '../artwork-engine/inspector/OverlapControls';
 import {PaintInput} from '../PrintStudioColorPopover';
 import {StrokeStyleControls} from '../artwork-engine/inspector/StrokeStyleControls';
 import {FadeBlendControls} from '../artwork-engine/inspector/FadeBlendControls';
@@ -39,6 +40,7 @@ export function SharedArtworkObjectPanel({element,update,children,images=[]}:{im
  {nativeShape&&!element.artworkAppearance&&<ColourFieldControls element={element} update={update}/>}
  <PathBrushControls element={element} update={update}/>
  {(element.type==='shape'||element.type==='customArea')&&<ShapeEffectsPanel defaultOpen={Boolean(element.shapeEffects?.length)} element={element} onChange={update} images={images}/>}
+ <ObjectOverlapFold element={element}/>
  <FadeBlendControls element={element} update={update}/>
  <VectorEffectsPanel element={element} update={update}/>
  <ArtworkTransformFields element={element} update={update}/>

@@ -1,3 +1,4 @@
+import { captureStyles } from '../../../lib/captureStyles';
 import {ARTWORK_NATIVE_PROPERTIES} from '../../../lib/artworkNativeControls';
 import {warpSamplingScale} from '../../../lib/warpGeometry';
 import {waitForDrawingReplay} from './DrawingArtwork';
@@ -197,7 +198,7 @@ export function WarpedArtwork({
         if (cancelled) return;
         // Small artwork in physical units (labels are drawn in mm) can sit far larger on screen than its own size says.
         const shown = source.getBoundingClientRect(), screenScale = Math.max(shown.width / width, shown.height / height) || 1;
-        const raster = await toCanvas(source, { pixelRatio: artworkPixelRatio(width+(padding+settledRoom)*2,height+(padding+settledRoom)*2,Math.max(displayScale,screenScale)*sampling,density), width: width + padding * 2, height: height + padding * 2, skipFonts: true, style: { width: `${width}px`, height: `${height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
+        const raster = await toCanvas(source, { includeStyleProperties: captureStyles(), pixelRatio: artworkPixelRatio(width+(padding+settledRoom)*2,height+(padding+settledRoom)*2,Math.max(displayScale,screenScale)*sampling,density), width: width + padding * 2, height: height + padding * 2, skipFonts: true, style: { width: `${width}px`, height: `${height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
         if (!cancelled) { capturedSignature.current = signature; setSourceCanvas(raster); }
       } catch {
         if (cancelled) return;

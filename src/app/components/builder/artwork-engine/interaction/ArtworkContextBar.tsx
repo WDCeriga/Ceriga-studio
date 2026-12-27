@@ -13,7 +13,7 @@ import { useCombine } from './useCombine';
 import { startShapeBuilder } from '../state/shapeBuilder';
 import { createRepeat } from '../geometry/repeat';
 import { blendIssue, createBlend } from '../geometry/blend';
-import { createOverlap, overlapIssue } from '../geometry/overlap';
+import { applyOverlap, overlapModeOf, overlapParts } from '../geometry/overlapModes';
 import { createReflection } from '../geometry/fade';
 import { placeTextInside, textAndShape, warpTextToShape, bendTextInShape } from '../geometry/textFit';
 import { outlineTextForCombine } from '../geometry/combine';
@@ -85,6 +85,7 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
     try { const next = await work(); onChange(next, selectId ?? knockoutId.current ?? undefined); studio.setSelectionIds([]); studio.setSelectionAdditive(false); }
     catch (error) { console.warn('Text + shape', error); }
   };
+  const crossing = multi && !hidden ? overlapParts(elements, ids) : null;
   const combine = useCombine(elements, multi && !hidden ? ids : [], (next, id) => { onChange(next, id); studio.setSelectionIds([]); studio.setSelectionAdditive(false); studio.setBooleanPreview([]); });
 
 
@@ -141,7 +142,8 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
     align: (to, scope) => onChange(alignArtwork(elements, ids, to, scope === 'print-area' ? area : undefined), selectedId ?? undefined),
     distribute: axis => onChange(distributeArtwork(elements, ids, axis), selectedId ?? undefined),
     group: multi && !groupLayersIssue(elements, ids) ? () => { const id = crypto.randomUUID(); onChange(groupDesignLayers(elements, ids, id), id); studio.setSelectionIds([]); studio.setSelectionAdditive(false); } : undefined,
-    combine: multi && !combine.issue ? { previews: combine.previews, run: op => void combine.run(op), builder: () => { studio.setBooleanPreview([]); startShapeBuilder(ids); }, overlap: !overlapIssue(elements, ids) ? () => { const id = crypto.randomUUID(); void fitRun(() => createOverlap(elements, ids, id, fonts), id); } : undefined } : undefined,
+    combine: multi && !combine.issue ? { previews: combine.previews, run: op => void combine.run(op), builder: () => { studio.setBooleanPreview([]); startShapeBuilder(ids); } } : undefined,
+    overlap: crossing ? { modes: crossing.modes, active: overlapModeOf(elements, crossing.front, crossing.behind), run: mode => { const made = { id: crossing.front.id }; void fitRun(async () => { const result = await applyOverlap(elements, ids, mode, { fonts }); made.id = result.selectedId; knockoutId.current = result.selectedId; return result.elements; }, undefined); } } : undefined,
     repeat: selected && !selected.artworkRepeat && selected.type !== 'group' ? mode => { const id = crypto.randomUUID(); onChange(createRepeat(elements, selected.id, mode, id), id); } : undefined,
     textInShape: pair ? {
       inside: () => void fitRun(() => placeTextInside(elements, pair.textId, pair.shapeId, fonts), pair.textId),

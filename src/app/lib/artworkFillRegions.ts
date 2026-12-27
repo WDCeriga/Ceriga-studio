@@ -11,7 +11,7 @@ export function canDetectArtworkRegions(element: DesignElement) {
     !element.locked && !element.hidden && !element.warp && !element.perspective &&
     !element.eraseContours?.length && !element.shapeBrush && !element.svgPrecision &&
     !element.clipToArtworkId && !element.clipToArtworkIds?.length &&
-    !element.artworkClipPaths?.length &&
+    !element.artworkClipPaths?.length && !element.cutOut?.ids.length &&
     (!element.shapeStrokeStyle || element.shapeStrokeStyle === 'solid');
 }
 

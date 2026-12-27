@@ -1,5 +1,5 @@
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
-import { clamp, coarse, facets, noiseField, smooth, SURFACE_STYLES, surfaceShade, writePicture, type SurfaceStyle } from './surfaceTexture';
+import { checkCreases, clamp, coarse, facets, noiseField, smooth, SURFACE_STYLES, surfaceShade, writePicture, type Crease, type SurfaceStyle } from './surfaceTexture';
 
 /** Everything the background can be. `uses` lists the controls that change it, so nothing on show does nothing. */
 export const BACKDROP_ARTS = [
@@ -16,10 +16,14 @@ export type BackdropArt = typeof BACKDROP_ARTS[number]['id'];
 export type BackdropSettings = {
   art: BackdropArt; colours: string[]; angle: number; scale: number; x: number; y: number; softness: number; warp: number; seed: number;
   grain: number; grainSize: number; surface: 'smooth' | Exclude<SurfaceStyle, 'grain'>; surfaceAmount: number; edge: typeof BACKDROP_EDGES[number]['id']; edgeAmount: number;
+  /** Fine tuning, kept out of older designs. Left out means the look they were saved with. */
+  grainPatchy?: number; grainColour?: number; surfaceScale?: number; creases?: Crease[];
   /** Picture only: the picture itself, and whether it keeps its colours or takes the background's. */
   picture?: string; tint?: boolean;
 };
 export const BACKDROP_RANGES = { angle: [-180, 180], scale: [10, 300], x: [-50, 150], y: [-50, 150], softness: [0, 100], warp: [0, 100], seed: [0, 999999], grain: [0, 100], grainSize: [.5, 6], surfaceAmount: [0, 100], edgeAmount: [0, 100] } as const;
+/** Lowest, highest and what an older design means by leaving it out. */
+export const BACKDROP_EXTRAS = { grainPatchy: [0, 100, 50], grainColour: [0, 100, 0], surfaceScale: [.5, 8, 1] } as const;
 
 const base: BackdropSettings = { art: 'gradient', colours: ['#f2542d', '#7d1d5a', '#1b1238'], angle: 90, scale: 100, x: 50, y: 50, softness: 60, warp: 20, seed: 7, grain: 35, grainSize: 1.2, surface: 'smooth', surfaceAmount: 60, edge: 'none', edgeAmount: 45 };
 export const defaultBackdrop = (): BackdropSettings => ({ ...base, colours: [...base.colours] });
@@ -69,9 +73,9 @@ export function backdropPixels(width: number, height: number, settings: Backdrop
   /** Repeating bands with clean edges at any size. */
   const bands = (value: number, step: number) => { const i = Math.floor(value), t = value - i, half = Math.max(step, soft * .5), at = ((i % count) + count) % count; if (count < 2) return set(colours[0]); mix(colours[at], colours[(at + 1) % count], smooth(1 - half * 2, 1, t)); };
   const spots = colours.map((_, i) => { const around = i / count * Math.PI * 2 + noise.pick(1) * 6.3, far = .22 + noise.pick(i * 3 + 5) * .34; return { x: midX + Math.cos(around) * far * width / longest * 1.25, y: midY + Math.sin(around) * far * height / longest * 1.25, r: (.26 + noise.pick(i * 3 + 7) * .2) * size }; });
-  const shade = settings.surface !== 'smooth' && settings.surfaceAmount > 0 ? surfaceShade(width, height, settings.surface, 1, seed + 5, settings.surfaceAmount / 100) : null, press = settings.surfaceAmount / 100, edgePower = settings.edgeAmount / 100;
+  const shade = settings.surface !== 'smooth' && settings.surfaceAmount > 0 ? surfaceShade(width, height, settings.surface, settings.surfaceScale ?? 1, seed + 5, settings.surfaceAmount / 100, { creases: settings.creases }) : null, press = settings.surfaceAmount / 100, edgePower = settings.edgeAmount / 100;
   const slow = (step: number, make: (u: number, v: number) => number) => coarse(width, height, step * longest, (column, row) => make(column / longest, row / longest));
-  const pushX = slow(.012, (u, v) => (noise.cloud(u * 2.1 + 3, v * 2.1, 3) - .5) * warp * .55), pushY = slow(.012, (u, v) => (noise.cloud(u * 2.1 + 50, v * 2.1 + 17, 3) - .5) * warp * .55), density = slow(.016, (u, v) => .6 + noise.cloud(u * 4.76 + 8, v * 4.76, 2) * .8);
+  const pushX = slow(.012, (u, v) => (noise.cloud(u * 2.1 + 3, v * 2.1, 3) - .5) * warp * .55), pushY = slow(.012, (u, v) => (noise.cloud(u * 2.1 + 50, v * 2.1 + 17, 3) - .5) * warp * .55), cloudy = (settings.grainPatchy ?? 50) / 50, density = slow(.016, (u, v) => Math.max(0, 1 + (noise.cloud(u * 4.76 + 8, v * 4.76, 2) * .8 - .4) * (cloudy <= 1 ? cloudy : 1 + (cloudy - 1) * 3.2))), chroma = (settings.grainColour ?? 0) / 100 * grain * .22;
   const rim = settings.edge === 'shade' ? slow(.012, (u, v) => (noise.cloud(u * 7.7, v * 7.7, 3) - .5) * .35) : null;
   const paper = toLab('#efe9dc'), worn = settings.surface === 'worn';
   const warpNeeded = warp > 0 && art !== 'solid' && art !== 'picture';
@@ -100,6 +104,7 @@ export function backdropPixels(width: number, height: number, settings: Backdrop
     else if (art === 'shards') { const cell = .34 * size, piece = facets(noise, (u * .92 + v * .55) / cell + 60, (v * .62 - u * .2) / cell + 60), pick = (value: number) => Math.min(count - 1, Math.floor(value * count)); mix(colours[pick(piece.other)], colours[pick(piece.mine)], .5 + .5 * smooth(0, dot / cell, piece.edge)); lab[0] *= 1 + piece.tilt * .12; }
     else set(colours[0]);
     if (grain) lab[0] += speckle * .3;
+    if (chroma) { lab[1] += (noise.value(px / grainSize * .8 + 31, py / grainSize * .8) - .5) * chroma * uneven; lab[2] += (noise.value(px / grainSize * .8, py / grainSize * .8 + 77) - .5) * chroma * uneven; }
     const nearest = settings.edge === 'none' ? 1 : Math.min(column, row, width - 1 - column, height - 1 - row) / longest;
     if (settings.edge === 'shade') { const dx = (column / width - .5) * 2, dy = (row / height - .5) * 2; lab[0] *= 1 - smooth(.35, 1.45, Math.sqrt(dx * dx + dy * dy) + rim!(column, row)) * edgePower * .85; }
     else if (settings.edge === 'faded' || settings.edge === 'border') {
@@ -122,6 +127,8 @@ export function checkBackdrop(value: BackdropSettings): BackdropSettings {
   if (!Array.isArray(value.colours) || !value.colours.length || value.colours.length > 5 || value.colours.some(colour => !/^#[\da-f]{6}$/i.test(colour))) throw new Error('A background takes 1 to 5 colours, each like #1A2B3C.');
   if (value.colours.length < 2 && !(value.art === 'solid' || value.art === 'picture' && !value.tint)) throw new Error('This background needs at least two colours.');
   for (const [key, [low, high]] of Object.entries(BACKDROP_RANGES)) { const number = value[key as keyof typeof BACKDROP_RANGES]; if (!Number.isFinite(number) || number < low || number > high) throw new Error(`Background ${key} must be from ${low} to ${high}.`); }
+  for (const [key, [low, high]] of Object.entries(BACKDROP_EXTRAS)) { const number = value[key as keyof typeof BACKDROP_EXTRAS]; if (number !== undefined && (!Number.isFinite(number) || number < low || number > high)) throw new Error(`Background ${key} must be from ${low} to ${high}.`); }
+  checkCreases(value.creases);
   if (value.art === 'picture' && !value.picture) throw new Error('Choose a picture for the background first.');
   return value;
 }

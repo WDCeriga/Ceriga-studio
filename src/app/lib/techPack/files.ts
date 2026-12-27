@@ -17,7 +17,7 @@ import { makeZip, bytesOf, fileSafe, type ZipEntry } from './zip';
 const SCREEN_PRINTED = new Set(['Screen Print', 'Water-based Print', 'Discharge Print', 'Puff Print', 'High Density Print', 'Silicone Print']);
 /** A picture that no longer prints the way it was uploaded. */
 export const pictureEdited = (e: DesignElement) => Boolean(activeLooks(e.imageFilter).length || gradeIsActive(e.imageGrade) || e.color || e.cropTop || e.cropRight || e.cropBottom || e.cropLeft || e.cropShape
-  || imageAdjustmentFilter(e) || e.opacity !== undefined && e.opacity !== 100 || e.rotation || e.artworkFade || e.clipToArtworkId || e.clipToArtworkIds?.length || e.artworkClipPaths?.length || e.shapeEffects?.some(effect => effect.enabled) || e.vectorEffects || e.warp || e.perspective || e.flipHorizontal || e.flipVertical || e.inkWear?.length || e.eraseContours?.length || e.textEffects?.length || e.borderWidth || e.shadowBlur);
+  || imageAdjustmentFilter(e) || e.opacity !== undefined && e.opacity !== 100 || e.rotation || e.artworkFade || e.clipToArtworkId || e.clipToArtworkIds?.length || e.artworkClipPaths?.length || e.cutOut?.ids.length || e.artworkCutPaths?.length || e.shapeEffects?.some(effect => effect.enabled) || e.vectorEffects || e.warp || e.perspective || e.flipHorizontal || e.flipVertical || e.inkWear?.length || e.eraseContours?.length || e.textEffects?.length || e.borderWidth || e.shadowBlur);
 const pad = (n: number) => String(n).padStart(2, '0');
 const extension = (url: string) => { const mime = url.match(/^data:image\/([\w+.-]+)/)?.[1] ?? 'png'; return mime === 'jpeg' ? 'jpg' : mime === 'svg+xml' ? 'svg' : mime; };
 

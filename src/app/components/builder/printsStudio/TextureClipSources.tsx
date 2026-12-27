@@ -1,3 +1,4 @@
+import { captureStyles } from '../../../lib/captureStyles';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toCanvas } from 'html-to-image';
 import type { DesignElement } from '../PrintStudioEditor';
@@ -17,7 +18,7 @@ function ClipSource({ element, below, width, height, onMask }: { element: Design
     let cancelled = false;
     void (async () => {
       await waitForDrawingReplay(host.current!).catch(() => undefined);
-      const art = await toCanvas(host.current!, { pixelRatio: RATIO, width, height, skipFonts: false, preferredFontFormat: 'woff2', style: { opacity: '1' } });
+      const art = await toCanvas(host.current!, { pixelRatio: RATIO, includeStyleProperties: captureStyles(), width, height, skipFonts: false, preferredFontFormat: 'woff2', style: { opacity: '1' } });
       if (cancelled) return;
       const local = document.createElement('canvas'); local.width = Math.max(1, Math.round(element.width * RATIO)); local.height = Math.max(1, Math.round(element.height * RATIO));
       const ctx = local.getContext('2d')!; ctx.scale(RATIO, RATIO); ctx.translate(element.width / 2, element.height / 2); ctx.rotate(-element.rotation * Math.PI / 180); ctx.translate(-element.x, -element.y); ctx.drawImage(art, 0, 0, width, height);

@@ -1,3 +1,4 @@
+import {ObjectOverlapFold} from '../artwork-engine/inspector/OverlapControls';
 import {PaintInput} from '../PrintStudioColorPopover';
 import {inkOf,inkPatch} from '../artwork-engine';
 import {TextRecipeGallery} from '../artwork-engine/inspector/TextRecipeGallery';
@@ -82,6 +83,7 @@ export function TextInspector({element:el,update:write,fonts}:{element:DesignEle
  <ReshapeControls element={el} update={update}/>
  <StudioFold title="Appearance" value={strokeCount?`${strokeCount} stroke${strokeCount===1?'':'s'}`:'Fill'} rowHeight={40}><TextAppearanceControls element={{...el,textUnitsPerCm:units}} update={update}/><StudioFold title="More detail"><ArtworkColourSlots element={el} update={update}/><ArtworkClipControls element={el} update={update}/></StudioFold></StudioFold><TextEffectsPanel element={el} onChange={update} defaultOpen={Boolean(el.textEffects?.length)}/>
  <TextOutcomeControls element={el} update={update}/>
+ <ObjectOverlapFold element={el}/>
  <FadeBlendControls element={el} update={update}/>
  {/* Arrange is a top-level section on every object type (plan §6.3) */}<ArtworkTransformFields element={el} update={update}/>
  {/* ADVANCED — professional type controls in one place */}

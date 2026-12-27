@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dices, ImagePlus, Minus, Plus } from 'lucide-react';
 import { AdvancedColorPopover } from '../PrintStudioColorPopover';
-import { BACKDROP_ARTS, BACKDROP_EDGES, BACKDROP_LOOKS, BACKDROP_RANGES, BACKDROP_SURFACES, backdropLayer, defaultBackdrop, drawBackdrop, putBackdrop, readyBackdrop, type BackdropArt, type BackdropSettings } from '../../../lib/canvasBackdrop';
-import { writePicture } from '../../../lib/surfaceTexture';
+import { BACKDROP_ARTS, BACKDROP_EDGES, BACKDROP_EXTRAS, BACKDROP_LOOKS, BACKDROP_RANGES, BACKDROP_SURFACES, backdropLayer, defaultBackdrop, drawBackdrop, putBackdrop, readyBackdrop, type BackdropArt, type BackdropSettings } from '../../../lib/canvasBackdrop';
+import { creasesOf, writePicture } from '../../../lib/surfaceTexture';
+import { CreaseControls, Slide } from './CreaseControls';
 import { readArtworkUploads } from '../../../lib/readArtworkUploads';
 import type { useAssetWorkspace } from './useAssetWorkspace';
 
@@ -51,6 +52,7 @@ export function CanvasBackdropControls({ workspace }: { workspace: Workspace }) 
   const set = (patch: Partial<BackdropSettings>, draft = false) => void write({ ...settings, ...patch }, draft);
   const setArt = (art: BackdropArt) => { if (art === 'picture' && !settings.picture) { upload.current?.click(); return; } set({ art, ...(art === 'solid' || art === 'picture' || settings.colours.length > 1 ? {} : { colours: [...settings.colours, '#141414'] }) }); };
   const slider = (key: Range, label: string, step = 1, unit = '') => { const [min, max] = BACKDROP_RANGES[key]; return <label key={key} className="as-slide"><span>{label}</span><input type="range" aria-label={`Background ${label.toLowerCase()}`} min={min} max={max} step={step} value={settings[key]} onChange={event => set({ [key]: Number(event.target.value) }, true)} onPointerUp={event => set({ [key]: Number(event.currentTarget.value) })} onKeyUp={event => { if (dragStart.current) set({ [key]: Number(event.currentTarget.value) }); }} onBlur={event => { if (dragStart.current) set({ [key]: Number(event.currentTarget.value) }); }} /><output>{settings[key]}{unit}</output></label>; };
+  const extra = (key: keyof typeof BACKDROP_EXTRAS, label: string, name: string, step = 1, unit = '') => { const [min, max, normal] = BACKDROP_EXTRAS[key]; return <Slide label={label} name={`Background ${name}`} min={min} max={max} step={step} unit={unit} value={settings[key] ?? normal} onChange={(value, draft) => set({ [key]: value }, draft)} />; };
   const chips = <T extends string>(label: string, items: readonly { id: T; label: string }[], value: T, pick: (id: T) => void) => <div className="as-chips" role="group" aria-label={label}>{items.map(item => <button key={item.id} type="button" aria-pressed={value === item.id} onClick={() => pick(item.id)}>{item.label}</button>)}</div>;
   const few = settings.art === 'solid' || settings.art === 'picture' && !settings.tint ? 1 : 2, showColours = settings.art !== 'picture' || settings.tint;
   return <section className="as-backdrop" aria-label="Background design">
@@ -66,8 +68,11 @@ export function CanvasBackdropControls({ workspace }: { workspace: Workspace }) 
       {uses.includes('scale') && slider('scale', 'Size', 1, '%')}{uses.includes('angle') && slider('angle', 'Angle', 1, '°')}{uses.includes('position') && <>{slider('x', 'Across', 1, '%')}{slider('y', 'Down', 1, '%')}</>}{uses.includes('softness') && slider('softness', settings.art === 'picture' ? 'Blur' : 'Softness', 1, '%')}{uses.includes('warp') && slider('warp', 'Bend', 1, '%')}
     </div>}
     <h4>Surface</h4>
-    {chips('Background surface', BACKDROP_SURFACES, settings.surface, surface => set({ surface }))}
-    <div className="as-slides">{settings.surface !== 'smooth' && slider('surfaceAmount', 'Strength', 1, '%')}{slider('grain', 'Grain', 1, '%')}{settings.grain > 0 && slider('grainSize', 'Grain size', .1)}</div>
+    {chips('Background surface', BACKDROP_SURFACES, settings.surface, surface => set({ surface, ...(surface === 'smooth' ? { creases: undefined } : {}) }))}
+    <div className="as-slides">{settings.surface !== 'smooth' && slider('surfaceAmount', 'Strength', 1, '%')}{settings.surface !== 'smooth' && settings.surface !== 'creases' && extra('surfaceScale', 'Size', 'surface size', .1)}</div>
+    {settings.surface !== 'smooth' && <CreaseControls name="Background" creases={creasesOf(settings.surface, settings.creases, settings.seed + 5)} onChange={(creases, draft) => set({ creases }, draft)} />}
+    <h4>Grain</h4>
+    <div className="as-slides">{slider('grain', 'Amount', 1, '%')}{settings.grain > 0 && <>{slider('grainSize', 'Size', .1)}{extra('grainPatchy', 'Clumping', 'grain clumping', 1, '%')}{extra('grainColour', 'Colour specks', 'grain colour specks', 1, '%')}</>}</div>
     <h4>Edges</h4>
     {chips('Background edges', BACKDROP_EDGES, settings.edge, edge => set({ edge }))}
     {settings.edge !== 'none' && <div className="as-slides">{slider('edgeAmount', 'Depth', 1, '%')}</div>}

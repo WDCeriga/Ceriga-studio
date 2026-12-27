@@ -62,6 +62,8 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const pendingNext = useRef<AfterSave>({ then: 'stay' });
+  /** Set the moment a save is confirmed and the page moves to the garment: React has not redrawn yet, but nothing is unsaved. */
+  const safeToLeave = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [library, setLibrary] = useState<AssetProject[]>([]);
@@ -93,13 +95,21 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
       void withAssetLock(scope, () => deleteStoredAsset(scope, 'current')).catch(error => setError(message(error)));
       return;
     }
-    const captured = clone(project);
-    void withAssetLock(scope, () => writeStoredAsset({ scope, id: 'current', asset: captured, pending: true }))
-      .catch(error => { if (scopeRef.current === scope) setError(`Draft recovery unavailable: ${message(error)}`); });
+    // Artwork can hold megabytes of pictures: the safety copy is written once the edit settles, not on every step of a drag.
+    // Edits never change a project in place, so it needs no copy of its own first.
+    let written = false;
+    const write = () => {
+      if (written) return; written = true;
+      void withAssetLock(scope, () => writeStoredAsset({ scope, id: 'current', asset: project, pending: true }))
+        .catch(error => { if (scopeRef.current === scope) setError(`Draft recovery unavailable: ${message(error)}`); });
+    };
+    const timer = setTimeout(write, 700);
+    window.addEventListener('pagehide', write);
+    return () => { clearTimeout(timer); window.removeEventListener('pagehide', write); };
   }, [project, dirty, busy, scope]);
   useEffect(() => {
     if (!dirty && !busy) return;
-    const protect = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    const protect = (event: BeforeUnloadEvent) => { if (safeToLeave.current) return; event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', protect);
     return () => window.removeEventListener('beforeunload', protect);
   }, [dirty, busy]);
@@ -110,7 +120,7 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
     const next = clone(asset ?? { id: crypto.randomUUID(), name: 'Untitled Asset', width: 600, height: 600, elements: [], preview: '', createdAt: now, updatedAt: now });
     next.elements = tidyCanvasLayers(next.elements);
     documentScope.current = scope;
-    setBaseline(next); setPast([]); setFuture([]); setError(null);
+    safeToLeave.current = false; setBaseline(next); setPast([]); setFuture([]); setError(null);
     updateSnapshot({ project: next, selectedId: null });
   }, [authReady, scope, updateSnapshot]);
   const resume = () => {
@@ -177,6 +187,7 @@ export function useAssetWorkspace({ onPlaceOnGarment, garmentSide = 'front' }: {
         return;
       }
       updateSnapshot(null); setPast([]); setFuture([]);
+      safeToLeave.current = true;
       if (after.then === 'garment') onPlaceOnGarment(saved, undefined, after.placement);
       else toast.success('Saved to your Asset Library');
     } catch (error) { setError(message(error)); }

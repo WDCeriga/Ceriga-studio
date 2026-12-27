@@ -348,7 +348,7 @@ console.log('artwork engine: colour field and width profile ok');
 const fxWidth = 120, fxHeight = 60, fxInk = new Uint8ClampedArray(fxWidth * fxHeight * 4);
 for (let y = 15; y < 45; y++) for (let x = 20; x < 100; x++) fxInk.set([217, 65, 47, 255], (y * fxWidth + x) * 4);
 const fxCoverage = data => { let total = 0; for (let i = 3; i < data.length; i += 4) total += data[i] > 16 ? 1 : 0; return total; };
-for (const id of ['halftone', 'chrome', 'foil', 'embroidery', 'photocopy', 'ink-bleed', 'screen-print', 'duotone', 'riso', 'stipple', 'engraving', 'stamp', 'dither', 'inline', 'contour', 'sticker', 'rhinestone', 'glitter']) {
+for (const id of ['misprint', 'halftone', 'chrome', 'foil', 'embroidery', 'photocopy', 'ink-bleed', 'screen-print', 'duotone', 'riso', 'stipple', 'engraving', 'stamp', 'dither', 'inline', 'contour', 'sticker', 'rhinestone', 'glitter']) {
   const fxEffect = { ...api.createShapeEffect(id), seed: 5 }, first = api.applyTextEffects(fxInk, fxWidth, fxHeight, [fxEffect]), second = api.applyTextEffects(fxInk, fxWidth, fxHeight, [fxEffect]);
   assert(api.shapeEffectControls(id).length >= 4, id + ' has at least four controls');
   assert.deepEqual([...first], [...second], id + ' is repeatable from its seed');
