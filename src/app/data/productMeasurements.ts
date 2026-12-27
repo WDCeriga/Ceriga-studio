@@ -91,7 +91,8 @@ const down = (x: number, top: number, bottom: number, atX?: number): Line => ({ 
 const GAP = .03;
 
 function hatLines(parts: Piece[], brimmed: boolean): Lines {
-  const brims = parts.filter(part => /\b(brim|peak|visor|bill)\b/.test(words(part)));
+  // A beanie's "folded brim" is its cuff; only a stiff peak sticking out is a brim there.
+  const brims = parts.filter(part => /\b(brim|peak|visor|bill)\b/.test(words(part)) && (brimmed || !['cuff', 'hem'].includes(part.semanticType) && !/\b(cuff|band|fold|folded|ribbed|turn ?up)\b/.test(words(part))));
   const crown = parts.filter(part => !brims.includes(part)), box = boxOf(crown), brim = boxOf(brims), all = boxOf(parts);
   if (!box || !all) return {};
   const lines: Lines = {};
@@ -105,7 +106,7 @@ function hatLines(parts: Piece[], brimmed: boolean): Lines {
   if (!brimmed) {
     // The turned-up cuff or rib band: a wide piece along the bottom edge.
     const cuff = crown.map(part => ({ part, box: boxOf([part]) })).filter((item): item is { part: Piece; box: Box } => Boolean(item.box))
-      .filter(item => /\b(hem|cuff|band|headband|turn ?up|fold|folded)\b/.test(words(item.part)) && wide(item.box) >= wide(box) * .55 && tall(item.box) <= tall(box) * .7 && item.box.bottom >= box.bottom - tall(box) * .12)
+      .filter(item => /\b(hem|cuff|band|headband|turn ?up|fold|folded|brim)\b/.test(words(item.part)) && wide(item.box) >= wide(box) * .55 && tall(item.box) <= tall(box) * .7 && item.box.bottom >= box.bottom - tall(box) * .12)
       .sort((a, b) => wide(b.box) - wide(a.box))[0];
     if (cuff) {
       // Through the middle of the band: a curved band's outline is taller than the band itself.
