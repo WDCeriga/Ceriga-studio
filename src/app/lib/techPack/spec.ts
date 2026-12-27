@@ -18,6 +18,7 @@ import { measurementLabelsForPresets } from '../measurementLabels';
 import { MEASUREMENT_HOW_TO } from '../measurementHowTo';
 import { getMeasurementTolerance } from '../measurementTolerances';
 import { GARMENT_SIZES, baseSize } from '../measurementGrading';
+import { productProfile, productWidthCm } from '../../data/productMeasurements';
 import { formatMeasurementDisplay } from '../measurements';
 import { describeStudioArtwork } from '../studioArtwork';
 import { artworkColours } from '../artworkColourSlots';
@@ -84,6 +85,7 @@ export type TechPackSettings = {
   status: 'Draft' | 'For sampling' | 'For production';
 };
 
+export const ONE_SIZE = 'One size';
 export type Check = { level: 'missing' | 'advice'; text: string; section: 'Fit & Measurements' | 'Materials & Colour' | 'Construction' | 'Artwork & Graphics' | 'Labels & Branding' | 'Packaging' | 'Quantities' };
 
 export type MeasurementRow = { code: string; id: string; name: string; howTo: string; tolerance: string; values: Record<string, string>; edited: boolean };
@@ -309,6 +311,8 @@ export function bodyScale(source: TechPackSource) {
   const { state } = source;
   const base = baseSize(state.measurementGrading);
   const cm = (ids: string[]) => { for (const id of ids) { const value = parseFloat(state.measurements?.[id]?.[base] ?? source.measurementPresets[id]?.[base] ?? ''); if (value > 0) return value; } return 0; };
+  const product = productProfile(state.importedGarment);
+  if (product) return { bodyWidth: productWidthCm(state, base) ?? 0, bodyLength: cm([product.lengthId]) };
   return { bodyWidth: cm(source.trousers ? ['hip', 'waist'] : ['chestWidth', 'bottomWidth', 'hemWidth']), bodyLength: cm(source.trousers ? ['outseam', 'frontRise'] : ['bodyLength', 'halfLength']) };
 }
 
@@ -319,6 +323,9 @@ function detailSpecs(source: TechPackSource): DetailSpec[] {
   // Parts are placed as fractions of the body; the base size's chest width and body length turn that into cm.
   const base = baseSize(state.measurementGrading);
   const { bodyWidth, bodyLength } = bodyScale(source);
+  // An uploaded product's only zip is already in the measurement table; a second length would contradict it.
+  const product = productProfile(state.importedGarment), zips = (state.garmentDetails ?? []).filter(detail => detail.type === 'zip' && !detail.hidden && detail.view !== 'back');
+  const measuredZip = product?.sizes.zipLength && zips.length === 1 ? zips[0].id : undefined, sized = product?.oneSize ? '' : `, size ${base.toUpperCase()}`;
   const where = (x: number, y: number, view: 'front' | 'back') => {
     const offset = (x - .5) * bodyWidth, across = Math.abs(offset) < 1 ? 'centred' : `${Math.abs(offset).toFixed(1)} cm to the wearer’s ${(offset > 0) === (view === 'front') ? 'left' : 'right'} of centre`;
     return bodyWidth && bodyLength ? `Centre ${(y * bodyLength).toFixed(1)} cm below the top of the body · ${across}` : (x < .42 ? (view === 'front' ? 'Wearer’s right' : 'Wearer’s left') : x > .58 ? (view === 'front' ? 'Wearer’s left' : 'Wearer’s right') : 'Centre') + (y < .35 ? ', upper body' : y > .65 ? ', lower body' : ', mid body');
@@ -360,13 +367,13 @@ function detailSpecs(source: TechPackSource): DetailSpec[] {
     }
     if (detail.type === 'zip') {
       // What the zip supplier needs; the drawing cannot say these, so they are asked for, not guessed.
-      rows.push({ label: 'Zip spec', value: `${detail.opening?.attachment === 'full-front' ? 'Open-ended (separating)' : 'Closed-end'} · #5 coil or metal to confirm · tape colour ${hexName(detail.fill) ?? 'to match body'} · length from the Size row, 1 per garment` });
+      rows.push({ label: 'Zip spec', value: `${detail.opening?.attachment === 'full-front' ? 'Open-ended (separating)' : 'Closed-end'} · #5 coil or metal to confirm · tape colour ${hexName(detail.fill) ?? 'to match body'} · length from ${detail.id === measuredZip ? '“Zipper length” in the measurements' : 'the Size row'}, 1 per garment` });
     }
     if (!(detail.patch && !custom && (patchSettings(detail.patch).designMode === 'logo' || !['sewOn', 'stitched'].includes(patchSettings(detail.patch).finish) || !detail.patch.stitchedEdge)) && hexName(detail.stitch) && GARMENT_DETAIL_ASSETS[detail.type] && 'stitch' in GARMENT_DETAIL_ASSETS[detail.type] && (GARMENT_DETAIL_ASSETS[detail.type] as { stitch?: boolean }).stitch) rows.push({ label: 'Stitch colour', value: hexName(detail.stitch)!, swatch: hexOf(detail.stitch) });
     try {
       const asset = detailAsset(detail);
       const w = asset.width * (detail.scaleX ?? detail.scale ?? 1) * bodyWidth, h = asset.ratio ? w / asset.ratio * ((detail.scaleY ?? detail.scale ?? 1) / (detail.scaleX ?? detail.scale ?? 1)) : 0;
-      if (w > .3 && h > .3 && detail.placementArea !== 'canvas') rows.splice(1, 0, { label: 'Size', value: `about ${w.toFixed(1)} × ${h.toFixed(1)} cm (W × H), size ${base.toUpperCase()}` });
+      if (w > .3 && h > .3 && detail.placementArea !== 'canvas' && detail.id !== measuredZip) rows.splice(1, 0, { label: 'Size', value: `about ${w.toFixed(1)} × ${h.toFixed(1)} cm (W × H)${sized}` });
     } catch { /* Unknown part: the drawing shows its size. */ }
     if (detail.placementArea !== 'canvas') rows.splice(rows.findIndex(row => row.label === 'Side') + 1, 0, { label: 'Placement', value: where(detail.x, detail.y, detail.view === 'back' ? 'back' : 'front') });
     if (detail.rotation) rows.push({ label: 'Angle', value: `${Math.round(detail.rotation)}°` });
@@ -486,7 +493,7 @@ export function buildTechPackSpec(source: TechPackSource, settings: Pick<TechPac
       .filter(row => !detailNames.has(row.label.toLowerCase()) && !/^#[\da-f]{6}\s*·\s*-?\d/i.test(row.value))
       .filter(row => row.value && !/^none$/i.test(row.value) && !row.value.includes(':') && row.label !== 'Base' && !hemNames.has(row.label) && !(hems.length && /^hem construction$/i.test(row.label)) && !/^stitching$/i.test(row.label) && !row.label.startsWith('Wash')),
     ...hems,
-    { label: 'Other seams', value: source.trousers ? 'Inside seams joined with a 4-thread overlock (crotch seam reinforced). Visible topstitching is only as listed under Stitching.' : 'Inside seams joined with a 4-thread overlock, shoulder seams taped. Visible topstitching is only as listed under Stitching. Confirm on the sample.' },
+    { label: 'Other seams', value: source.trousers || (productProfile(state.importedGarment)?.kind ?? 'top') === 'trousers' ? 'Inside seams joined with a 4-thread overlock (crotch seam reinforced). Visible topstitching is only as listed under Stitching.' : state.importedGarment && !/^(top|dress)$/.test(productProfile(state.importedGarment)?.kind ?? '') ? 'Inside seams neatly finished to suit the fabric. Visible topstitching is only as listed under Stitching. Confirm on the sample.' : 'Inside seams joined with a 4-thread overlock, shoulder seams taped. Visible topstitching is only as listed under Stitching. Confirm on the sample.' },
   ];
   const washRows: Row[] = state.garmentWash && state.garmentWash.type !== 'none' ? [
     { label: 'Wash', value: washSpecification(state.garmentWash) },
@@ -508,15 +515,21 @@ export function buildTechPackSpec(source: TechPackSource, settings: Pick<TechPac
     title: entry.title, text: [entry.specification, entry.notes].filter(Boolean).join('\n'),
     files: entry.files.map(file => ({ name: file.name, src: file.src?.startsWith('data:image/') ? file.src : undefined })),
   })).filter(entry => entry.text || entry.files.length);
+  const product = productProfile(state.importedGarment), oneSize = Boolean(product?.oneSize);
+  if (oneSize) {
+    // One column: every size carries the same number, and every unit ordered is that size.
+    for (const item of measurements) item.values[ONE_SIZE.toLowerCase()] = item.values[baseSize(state.measurementGrading)];
+    for (const line of quantities) Object.assign(line.bySize, { [ONE_SIZE.toLowerCase()]: line.total });
+  }
   const composition = state.materialSpecs?.composition || main?.composition;
   const gsm = Number(state.gsm) > 0 ? state.gsm : main?.gsm ? String(main.gsm) : '';
-  const base = baseSize(state.measurementGrading).toUpperCase();
+  const base = oneSize ? ONE_SIZE : baseSize(state.measurementGrading).toUpperCase();
   const overview: Row[] = [
     { label: 'Garment', value: source.garmentLabel },
-    { label: 'Fit', value: cap(source.fitLabel) },
+    ...(product && !product.hasFit ? [] : [{ label: 'Fit', value: cap(source.fitLabel) }]),
     { label: 'Main fabric', value: [main?.name ?? text(state.fabricType).replaceAll('-', ' '), composition, gsm ? gsm + ' GSM' : ''].filter(Boolean).join(' · ') || 'To confirm' },
     { label: 'Colourway', value: colours.slice(0, 3).map(colour => colour.reference ? `${colour.hex} (${colour.reference})` : colour.hex).join(', ') + (colours.length > 3 ? ` +${colours.length - 3}` : ''), swatch: colours[0]?.hex },
-    { label: 'Sizes', value: `${GARMENT_SIZES.map(size => size.toUpperCase()).join(', ')} · base ${base}` },
+    { label: 'Sizes', value: oneSize ? ONE_SIZE : `${GARMENT_SIZES.map(size => size.toUpperCase()).join(', ')} · base ${base}` },
     { label: 'Decoration', value: artwork.length ? `${artwork.length} placement${artwork.length > 1 ? 's' : ''} · ${[...new Set(artwork.map(item => item.method))].join(', ')}` : 'Plain, no decoration' },
     ...(details.length ? [{ label: 'Details & trims', value: details.map(item => item.name).slice(0, 4).join(', ') + (details.length > 4 ? ` +${details.length - 4}` : '') }] : []),
     ...(stitchingHidden ? [{ label: 'Stitching', value: 'No visible stitching' }] : []),
@@ -525,8 +538,8 @@ export function buildTechPackSpec(source: TechPackSource, settings: Pick<TechPac
     { label: 'Packaging', value: packaging && packaging.design.category !== 'none' ? packaging.rows.find(row => row.label === 'Variation')?.value ?? 'Custom' : 'Standard polybag' },
   ];
   const spec: TechPackSpec = {
-    title: source.projectName || 'Untitled style', garment: source.garmentLabel, fit: cap(source.fitLabel), baseSize: base,
-    sizes: GARMENT_SIZES.map(size => size.toUpperCase()), unitLabel: settings.unit === 'in' ? 'inches' : 'cm',
+    title: source.projectName || 'Untitled style', garment: source.garmentLabel, fit: product && !product.hasFit ? '' : cap(source.fitLabel), baseSize: base,
+    sizes: oneSize ? [ONE_SIZE] : GARMENT_SIZES.map(size => size.toUpperCase()), unitLabel: settings.unit === 'in' ? 'inches' : 'cm',
     overview, colours, bom: [], measurements, measurementNote: state.extraDetails?.measurements?.trim() || undefined,
     construction, stitching, stitchingHidden, wash: washRows, trims, artwork, details, labels, packaging, quantities, notes, scale: bodyScale(source), references, checks: [],
   };

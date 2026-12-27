@@ -41,7 +41,7 @@ export function OrderOverview({ order, full, factoryId, specs, recorded, history
       })}</div>}
     </Card>
 
-    <QuantitiesCard runs={runs} chosen={full.selectedPriceOptionId} text={runs.length > 1 && !order.released ? o('quantitiesText') : undefined} missing={full.quoteRequest?.quantity} />
+    <QuantitiesCard oneSize={specs.sizing === 'One size'} runs={runs} chosen={full.selectedPriceOptionId} text={runs.length > 1 && !order.released ? o('quantitiesText') : undefined} missing={full.quoteRequest?.quantity} />
     {units.error && failed(t('settingsHub.unitError'),units.refresh)}
     <SpecificationCard specs={specs} units={units.data?.data} text={history.data ? t('manufacturerOrderDetails.version', { version: history.data.version }) : undefined}
       notice={recorded && !history.data ? history.error ? failed(t('manufacturerOrderDetails.historyUnavailable'), history.refresh) : <p role="status" className="ob-muted">{t('common.loading')}</p> : undefined} />

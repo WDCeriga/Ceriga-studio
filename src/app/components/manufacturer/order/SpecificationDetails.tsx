@@ -41,7 +41,7 @@ export function SpecificationDetails({ specs, section, units }: { units?:Specifi
       .sort((left, right) => (ORDER.indexOf(left.toLowerCase()) - ORDER.indexOf(right.toLowerCase())) || left.localeCompare(right, undefined, { numeric: true }));
     const names = object(specs.measurementLabels), unit = String(specs.measurementUnit || 'cm');
     content = [
-      sizes.length > 0 && <div className="op-scroll" key="table"><table className="op-sizes"><caption>{t('orderSpecification.recordedUnit', { unit })}</caption><thead><tr><th scope="col">{label('Measurement')}</th>{sizes.map(size => <th key={size} scope="col">{size.toUpperCase()}</th>)}</tr></thead>
+      sizes.length > 0 && <div className="op-scroll" key="table"><table className="op-sizes"><caption>{t('orderSpecification.recordedUnit', { unit })}</caption><thead><tr><th scope="col">{label('Measurement')}</th>{sizes.map(size => <th key={size} scope="col">{specs.sizing === 'One size' && sizes.length === 1 ? o('one_size') : size.toUpperCase()}</th>)}</tr></thead>
         <tbody>{rows.map(([key, values]) => <tr key={key}><th scope="row">{label(String(names[key] ?? plain(key)))}</th>{sizes.map(size => <td key={size}>{String(values[size] ?? '') || '—'}{unitHint(values[size],unit,units?.length,activeLocale())}</td>)}</tr>)}</tbody></table></div>,
       typeof specs.measurementStatus === 'string' && <p className="ob-muted" key="status">{label(specs.measurementStatus)}</p>,
     ];

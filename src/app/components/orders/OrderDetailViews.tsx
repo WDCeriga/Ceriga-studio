@@ -221,7 +221,7 @@ function OptionCard({ orderId, option }: { orderId: string; option: OrderPriceOp
 }
 
 /** Quantities per size for the sample and each production run, collapsed until asked for. */
-function Quantities({ plan, open = false, title = 'Quantities and sizes' }: { plan?: OrderQuantityPlan; open?: boolean; title?: string }) {
+function Quantities({ plan, oneSize, open = false, title = 'Quantities and sizes' }: { plan?: OrderQuantityPlan; oneSize?: boolean; open?: boolean; title?: string }) {
   if (!plan) return null;
   const rows = [{ name: 'Sample', line: plan.sample }, ...plan.bulkRuns.map((line, i) => ({ name: `Bulk ${i + 1}`, line }))].filter((r) => sumBreakdown(r.line.bySize) > 0);
   if (!rows.length) return null;
@@ -231,10 +231,10 @@ function Quantities({ plan, open = false, title = 'Quantities and sizes' }: { pl
       <summary><span>{title}</span><small>{rows.length} {rows.length === 1 ? 'run' : 'runs'} · {total} units</small></summary>
       <div className="od-table-wrap">
         <table className="od-table">
-          <thead><tr><th scope="col">Run</th>{ORDER_SIZE_KEYS.map((size) => <th key={size} scope="col">{size.toUpperCase()}</th>)}<th scope="col">Total</th></tr></thead>
+          <thead><tr><th scope="col">Run</th>{!oneSize && ORDER_SIZE_KEYS.map((size) => <th key={size} scope="col">{size.toUpperCase()}</th>)}<th scope="col">{oneSize ? 'One size' : 'Total'}</th></tr></thead>
           <tbody>
             {rows.map(({ name, line }) => (
-              <tr key={line.id}><th scope="row">{name}</th>{ORDER_SIZE_KEYS.map((size) => <td key={size}>{line.bySize[size] ?? 0}</td>)}<td>{sumBreakdown(line.bySize)}</td></tr>
+              <tr key={line.id}><th scope="row">{name}</th>{!oneSize && ORDER_SIZE_KEYS.map((size) => <td key={size}>{line.bySize[size] ?? 0}</td>)}<td>{sumBreakdown(line.bySize)}</td></tr>
             ))}
           </tbody>
         </table>
@@ -283,7 +283,7 @@ function Production({ order }: { order: UserOrder }) {
         <p>Our team and the factory are pricing your sample and each production run. You can still change the spec until the quote is sent.</p>
       </Next>
       <Timeline order={order} />
-      <Quantities plan={order.orderQuantities} open title="Quantities you submitted" />
+      <Quantities oneSize={order.specifications?.sizing === 'One size'} plan={order.orderQuantities} open title="Quantities you submitted" />
     </>;
   }
   if (order.status === 'priced') {
@@ -295,7 +295,7 @@ function Production({ order }: { order: UserOrder }) {
         <Validity pricedAt={order.pricedAt} />
       </Next>
       <Timeline order={order} />
-      <Quantities plan={order.orderQuantities} />
+      <Quantities oneSize={order.specifications?.sizing === 'One size'} plan={order.orderQuantities} />
     </>;
   }
   return <ProductionLive order={order} />;
@@ -326,7 +326,7 @@ function ProductionLive({ order }: { order: UserOrder }) {
     <Timeline order={order} />
     <SampleReview orderId={order.id} />
     <FactoryPhotos orderId={order.id} inProduction={order.status === 'processing' || order.status === 'paid'} />
-    <Quantities plan={order.orderQuantities} />
+    <Quantities oneSize={order.specifications?.sizing === 'One size'} plan={order.orderQuantities} />
     {(done || shipping) && <ReorderDrawer order={order} project={project} open={reordering} onOpenChange={setReordering} />}
   </>;
 }
@@ -339,7 +339,7 @@ function TechPack({ order }: { order: UserOrder }) {
         <p>{order.exportFormat === 'pdf_bundle' ? 'PDF tech pack and asset bundle' : 'PDF tech pack'}, delivered after payment. You can still edit the project before you pay.</p>
         <Validity pricedAt={order.pricedAt} />
       </Next>
-      <Quantities plan={order.orderQuantities} title="Quantities on file" />
+      <Quantities oneSize={order.specifications?.sizing === 'One size'} plan={order.orderQuantities} title="Quantities on file" />
     </>;
   }
   const revision = canUseFreeRevision(order);

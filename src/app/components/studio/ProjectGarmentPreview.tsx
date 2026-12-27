@@ -31,6 +31,7 @@ import { TshirtSvgPreview } from '../builder/TshirtSvgPreview';
 import { GarmentFlatIcon } from './GarmentFlatIcon';
 import { cn } from '../ui/utils';
 import { normalizeImportedGarment, type ImportedGarment } from '../../data/importedGarment';
+import { productWidthCm } from '../../data/productMeasurements';
 import { fabricPartsFromLayers } from '../../data/garmentFabrics';
 import { resolveGarmentColours, type GarmentColourDefaults } from '../../data/garmentMaterialColours';
 
@@ -189,7 +190,7 @@ export function ProjectGarmentPreview({
       >
         <StudioArtworkPreview elements={resolveStudioArtwork(preview).filter(element=>!element.sketchOnly)} view={view} garment={<TshirtSvgPreview
           garmentLabels={preview.garmentLabels}
-          labelReferenceWidthMm={Number(preview.measurements?.chestWidth?.m) * 10 || undefined}
+          labelReferenceWidthMm={(imported ? productWidthCm(preview as never) ?? 0 : Number(preview.measurements?.chestWidth?.m)) * 10 || undefined}
           garmentWash={preview.garmentWash}
           fabricAssignments={preview.fabricAssignments}
           fabricTextureIntensity={preview.fabricTextureIntensity}

@@ -45,13 +45,16 @@ export function splitTable(text:string):string[][]{
 
 /** First pattern that fits a measurement the garment has wins, so the more exact names come first. */
 const MATCHES:[RegExp,string[]][]=[
+ [/(cuff|fold|turn ?up).*(height|depth|width)|^cuff$/,['cuffHeight']],[/(brim|peak|visor).*(length|depth)/,['brimLength']],[/(brim|peak|visor)/,['brimWidth','brimLength']],[/head|circumference/,['headCircumference']],
+ [/crown.*(height|depth)/,['crownHeight','hatHeight']],[/crown|across/,['crownWidth']],[/(strap|handle).*(drop|length)|^(strap|handle)$/,['handleDrop']],[/depth|gusset/,['bagDepth']],[/foot/,['footLength']],[/palm|hand width/,['palmWidth']],[/collar.*height/,['collarHeight']],
  [/hood.*(height|length)/,['hoodHeight']],[/back.*neck.*(drop|depth)/,['backNeckDrop']],[/neck.*(drop|depth)|front drop/,['neckDrop']],[/neck.*(width|opening|open)|^neck$|collar width/,['neckOpening']],
  [/(sleeve|cuff).*(opening|hem|width)|^cuff$|wrist/,['sleeveOpening','cuffOpening']],[/sleeve|arm length/,['sleeveLength']],[/arm ?hole|arm ?scye|arm opening/,['armhole']],[/shoulder|strap/,['shoulderWidth']],
  [/waist ?band/,['waistbandHeight']],[/front rise|^rise$/,['frontRise']],[/back rise/,['backRise']],[/in ?seam|inside leg/,['inseam']],[/out ?seam|side seam|outside leg/,['outseam']],
  [/thigh/,['thigh']],[/knee/,['knee']],[/leg (opening|hem|width)|^hem$/,['legOpening','bottomWidth','hemWidth']],[/hem|sweep|bottom/,['bottomWidth','hemWidth','legOpening']],[/chest|bust|pit to pit|\bp2p\b/,['chestWidth']],
- [/hip|seat/,['hip']],[/waist/,['waist']],[/zip/,['zipLength']],[/length|\bhps\b/,['halfLength','bodyLength','outseam']],
+ [/hip|seat/,['hip']],[/waist/,['waist']],[/zip/,['zipLength']],[/length|\bhps\b/,['halfLength','bodyLength','dressLength','skirtLength','totalLength','outseam','itemLength','gloveLength','hatHeight','bagHeight','sockHeight']],
+ [/opening/,['openingWidth','sockOpening']],[/height/,['hatHeight','bagHeight','crownHeight','sockHeight','itemLength']],[/width/,['openingWidth','bagWidth','itemWidth','crownWidth']],
 ];
-const WIDTHS=/^(chestWidth|bottomWidth|hemWidth|waist|hip|thigh|knee|legOpening|sleeveOpening|cuffOpening)$/;
+const WIDTHS=/^(chestWidth|bottomWidth|hemWidth|waist|hip|thigh|knee|legOpening|sleeveOpening|cuffOpening|openingWidth|sockOpening)$/;
 export function matchMeasurement(name:string,available:string[],named:Record<string,string>={}):string|undefined{
  const words=plain(name);const exact=available.find(id=>plain(named[id]??'')===words||id.toLowerCase()===words.replace(/ /g,''));if(exact)return exact;
  for(const[pattern,ids]of MATCHES)if(pattern.test(words)){const found=ids.find(id=>available.includes(id));if(found)return found}

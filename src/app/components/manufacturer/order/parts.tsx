@@ -20,12 +20,12 @@ export function Facts({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 /** Every requested run by size, marking the one the client chose. */
-export function QuantitiesCard({ runs, chosen, text, missing }: { runs: ReturnType<typeof requestedRuns>; chosen?: string; text?: string; missing?: string }) {
+export function QuantitiesCard({ runs, chosen, text, missing, oneSize }: { runs: ReturnType<typeof requestedRuns>; chosen?: string; text?: string; missing?: string; /** A hat or bag has no size letter. */ oneSize?: boolean }) {
   const o = useOrderText(), b = useBoardText();
   const { t } = useCerigaTranslation();
   const sizes = ORDER_SIZE_KEYS.filter(size => runs.some(run => run.bySize[size]));
   return <Card title={t('manufacturerOrderDetails.quantities')} text={text}>
-    {runs.length ? <div className="op-scroll"><table className="op-sizes"><thead><tr><th scope="col">{o('run')}</th>{sizes.map(size => <th key={size} scope="col">{size.toUpperCase()}</th>)}<th scope="col">{o('total')}</th></tr></thead>
+    {runs.length ? <div className="op-scroll"><table className="op-sizes"><thead><tr><th scope="col">{o('run')}</th>{sizes.map(size => <th key={size} scope="col">{oneSize && sizes.length === 1 ? o('one_size') : size.toUpperCase()}</th>)}<th scope="col">{o('total')}</th></tr></thead>
       <tbody>{runs.map(run => <tr key={run.id} data-chosen={run.id === chosen || undefined}><th scope="row">{b(run.kind === 'sample' ? 'stage_sample' : 'stage_bulk')}{run.id === chosen && <i className="op-state op-done">{o('chosen')}</i>}</th>{sizes.map(size => <td key={size}>{run.bySize[size] || '—'}</td>)}<td><b>{run.total.toLocaleString()}</b></td></tr>)}</tbody></table></div>
       : <p className="ob-muted">{missing || t('manufacturerOrderDetails.notRecorded')}</p>}
   </Card>;

@@ -334,7 +334,7 @@ export function OrderQuantitiesStep({ plan, onChange }: Props) {
   );
 }
 
-export function OrderQuantitiesSummary({ plan }: { plan: OrderQuantityPlan }) {
+export function OrderQuantitiesSummary({ plan, oneSize }: { plan: OrderQuantityPlan; oneSize?: boolean }) {
   const sampleTotal = sumBreakdown(plan.sample.bySize);
 
   return (
@@ -349,7 +349,7 @@ export function OrderQuantitiesSummary({ plan }: { plan: OrderQuantityPlan }) {
       <div className="rounded-lg border border-[#171717] bg-white/[0.03] p-3">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-white/45">Sample</p>
         <div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 text-xs sm:grid-cols-6">
-          {ORDER_SIZE_KEYS.map((k) => (
+          {!oneSize && ORDER_SIZE_KEYS.map((k) => (
             <div key={k}>
               <span className="text-white/45">{k.toUpperCase()}</span>{' '}
               <span className="font-medium text-white">{plan.sample.bySize[k] ?? 0}</span>
@@ -373,7 +373,7 @@ export function OrderQuantitiesSummary({ plan }: { plan: OrderQuantityPlan }) {
               ) : null}
             </p>
             <div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 text-xs sm:grid-cols-6">
-              {ORDER_SIZE_KEYS.map((k) => (
+              {!oneSize && ORDER_SIZE_KEYS.map((k) => (
                 <div key={k}>
                   <span className="text-white/45">{k.toUpperCase()}</span>{' '}
                   <span className="font-medium text-white">{run.bySize[k] ?? 0}</span>

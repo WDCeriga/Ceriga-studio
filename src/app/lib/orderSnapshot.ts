@@ -2,6 +2,10 @@ import { decorationOf } from './artworkFinishes';
 import {designArtwork,designTechPackChecks} from './designTechPack';
 import type { BuilderState } from '../pages/Builder';
 import type { UserOrder } from '../data/userOrders';
+import { productMeasurementPresets, productProfile } from '../data/productMeasurements';
+import { importedConstructionTypes } from '../data/importedConstructionTypes';
+import { measurementLabelsForPresets, labelName } from './measurementLabels';
+import { baseSize } from './measurementGrading';
 import { fitMeasurements } from './builderMeasurementDefaults';
 
 /**
@@ -57,13 +61,26 @@ const layerSummary = (layers: BuilderState['prints'] | undefined, fallbackMethod
     return { ...rest, id: (rest.id as string) || String(index + 1), method, ...(layer.type === 'text' ? { text: content } : {}) };
   });
 
+/** A factory must be able to tell a number the customer chose from one we started them with. */
+function startingSizesNote(state: BuilderState, keys: string[]): string {
+  const presets = productMeasurementPresets(state.importedGarment!, state.fit || 'regular');
+  const labels = new Map(measurementLabelsForPresets(presets, state.customMeasurements).map(row => [row.id, labelName(row.label)]));
+  const chosen = keys.filter(key => Object.values(state.measurements?.[key] ?? {}).some(value => value?.trim())).map(key => labels.get(key) ?? key);
+  return chosen.length ? `Set by the customer: ${chosen.join(', ')}. The others are starting sizes in proportion to the drawing, to confirm on a sample.` : 'Starting sizes in proportion to the drawing, to confirm on a sample.';
+}
+
 export async function buildOrderSnapshot(state: BuilderState, projectId?: string | null, defaultPrintMethod = 'DTG', presets?: Record<string, Record<string, string>>): Promise<OrderSnapshot> {
   const fit = state.fit || 'regular';
-  const defaults = state.designMode?{}:presets??fitMeasurements[fit] ?? fitMeasurements.regular ?? {};
-  const keys = [...new Set([...Object.keys(defaults), ...Object.keys(state.measurements ?? {})])];
+  const defaults = state.designMode?productProfile(state.importedGarment)?productMeasurementPresets(state.importedGarment!,fit):{}:presets??fitMeasurements[fit] ?? fitMeasurements.regular ?? {};
+  const product = productProfile(state.importedGarment), productIds = product && new Set([...Object.keys(product.sizes), ...(state.customMeasurements ?? []).map(item => item.id)]);
+  // Numbers saved under a T-shirt's names before the product had its own must not reach a factory.
+  const keys = [...new Set([...Object.keys(defaults), ...Object.keys(state.measurements ?? {})])].filter(key => !productIds || productIds.has(key));
+  const base = baseSize(state.measurementGrading), oneSize = Boolean(product?.oneSize);
   // A factory reads the name the customer gave, not our id.
   const ownNames = new Map((state.customMeasurements ?? []).map(item => [item.id, item.name.trim() || 'Own measurement']));
-  const measurements = Object.fromEntries(keys.map(key => [ownNames.get(key) ?? key, Object.fromEntries(SIZES.map(size => [size, state.measurements?.[key]?.[size] || defaults[key]?.[size] || '']))]));
+  const measurements = Object.fromEntries(keys.map(key => [ownNames.get(key) ?? key, oneSize ? { m: state.measurements?.[key]?.[base] || defaults[key]?.[base] || '' } : Object.fromEntries(SIZES.map(size => [size, state.measurements?.[key]?.[size] || defaults[key]?.[size] || '']))]));
+  // The neck, sleeves and hem read from the upload; a hat or a bag has none.
+  const read = product && (product.kind === 'top' || product.kind === 'dress') ? importedConstructionTypes(state.importedGarment!) : undefined;
   const decoration = state.designMode?designArtwork(state).map(({content,...layer})=>({...layer,method:layer.printMethod??'To confirm',...(layer.type==='text'?{text:content}:{})})):layerSummary(state.prints, defaultPrintMethod);
   const studioCount = state.studioArtwork?.length ?? 0;
   const { packed, files } = await extractImages(state);
@@ -72,9 +89,11 @@ export async function buildOrderSnapshot(state: BuilderState, projectId?: string
     schemaVersion: 3,
     source: 'builder',
     projectId: projectId ?? undefined,
-    fit,
+    fit: product && !product.hasFit ? undefined : fit,
+    ...(product ? { garmentType: state.importedGarment!.manifest.garmentType.replace(/[-_]/g, ' '), measurementLabels: Object.fromEntries(measurementLabelsForPresets(Object.fromEntries(keys.filter(key => product.sizes[key]).map(key => [key, {}]))).map(row => [row.id, labelName(row.label)])) } : {}),
+    ...(oneSize ? { sizing: 'One size' } : {}),
     fabricType: state.designMode?state.fabricAssignments?.garmentDefault??state.fabricType:state.fabricType,
-    ...(state.designMode?{materialSpecs:state.materialSpecs,fabricAssignments:state.fabricAssignments,designTechPackReview:designTechPackChecks(state),importedMeasurements:state.importedGarment?.sizeMeasurements,measurementStatus:'Only explicitly supplied numeric values; diagram guides are not measurements'}:{}),
+    ...(state.designMode?{materialSpecs:state.materialSpecs,fabricAssignments:state.fabricAssignments,designTechPackReview:designTechPackChecks(state),importedMeasurements:state.importedGarment?.sizeMeasurements,measurementStatus:startingSizesNote(state,keys)}:{}),
     gsm: Number(state.gsm) || undefined,
     color: state.colors[0]?.hex,
     colorName: state.colors[0]?.pantone,
@@ -82,13 +101,13 @@ export async function buildOrderSnapshot(state: BuilderState, projectId?: string
     measurements,
     measurementUnit: 'cm',
     displayMeasurementUnit: state.measurementUnit,
-    neckType: state.designMode?state.importedGarment?.constructionTypes?.neck:state.neckType,
-    sleeveType: state.designMode?state.importedGarment?.constructionTypes?.sleeve:state.sleeveType,
-    sleeveLength: state.designMode?state.importedGarment?.constructionTypes?.sleeveLength:state.sleeveLength,
-    hemType: state.designMode?state.importedGarment?.constructionTypes?.hem:state.hemType,
-    cuffType: state.designMode?state.importedGarment?.constructionTypes?.cuff:state.cuffType,
-    pocketType: state.designMode?undefined:state.pocketType,
-    zipType: state.designMode?undefined:state.zipType,
+    neckType: state.designMode?state.importedGarment?.constructionTypes?.neck:product?read?.neck:state.neckType,
+    sleeveType: state.designMode?state.importedGarment?.constructionTypes?.sleeve:product?read?.sleeve:state.sleeveType,
+    sleeveLength: state.designMode?state.importedGarment?.constructionTypes?.sleeveLength:product?read?.sleeveLength:state.sleeveLength,
+    hemType: state.designMode?state.importedGarment?.constructionTypes?.hem:product?read?.hem:state.hemType,
+    cuffType: state.designMode?state.importedGarment?.constructionTypes?.cuff:product?read?.cuff:state.cuffType,
+    pocketType: state.designMode||product?undefined:state.pocketType,
+    zipType: state.designMode||product?undefined:state.zipType,
     fadingType: state.designMode?undefined:state.fadingType,
     stitchingType: state.designMode?undefined:state.stitchingType,
     stitchingColor: state.stitchingColor,
@@ -105,7 +124,7 @@ export async function buildOrderSnapshot(state: BuilderState, projectId?: string
     packaging: layerSummary(state.packaging),
     decoration: decoration as NonNullable<UserOrder['specifications']>['decoration'],
     artworkPieces: decoration.length + (state.designMode?0:studioCount),
-    constructionDetails: state.designMode?[state.importedGarment?.manifest.construction,state.extraDetails['designConstruction'],state.extraDetails['designFinish']].filter((value):value is string=>Boolean(value)):[
+    constructionDetails: state.designMode?[state.importedGarment?.manifest.construction,state.extraDetails['designConstruction'],state.extraDetails['designFinish']].filter((value):value is string=>Boolean(value)):product?[state.importedGarment!.manifest.construction].filter((value):value is string=>Boolean(value)):[
       state.hemType && `${state.hemType} hem`,
       state.cuffType && `${state.cuffType} cuffs`,
       state.pocketType && state.pocketType !== 'none' ? `${state.pocketType} pocket` : undefined,

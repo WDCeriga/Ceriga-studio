@@ -29,7 +29,7 @@ export function OrderGarment({ order, files }: { order: SuperAdminOrder; files: 
               : <><ImageOff size={22} aria-hidden /><p>{t(file ? 'adminOrderDetail.imageFailed' : side === 'front' ? 'garmentViews.missingFront' : 'garmentViews.missingBack')}</p></>}</div></figure>;
       })}</div>}
     </Card>
-    <QuantitiesCard runs={runs} chosen={order.selectedOptionId} missing={t('adminOrderDetail.quantityMissing')} />
+    <QuantitiesCard oneSize={specs.sizing === 'One size'} runs={runs} chosen={order.selectedOptionId} missing={t('adminOrderDetail.quantityMissing')} />
     <SpecificationCard specs={specs} text={version != null ? t('manufacturerOrderDetails.version', { version: String(version) }) : undefined} />
   </>;
 }

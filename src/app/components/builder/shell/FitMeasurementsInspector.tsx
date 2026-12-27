@@ -32,6 +32,13 @@ export type MeasurementPanelActions = {
   onCustomRemove?: (id: string) => void;
   onOpenSizes?: () => void;
   onOpenImport?: () => void;
+  /** Hats, bags and trousers have no slim or oversized cut to choose. */
+  noFit?: boolean;
+  /** An uploaded jacket has no T-shirt silhouettes to choose from, so its fits are named. */
+  fitWords?: boolean;
+  oneSize?: boolean;
+  /** Where the first numbers came from. */
+  note?: string;
 };
 export function FitMeasurementsInspector({
   onFitPreview,
@@ -79,8 +86,11 @@ export function FitMeasurementsInspector({
   const {size,setSize,panel:sheet,setPanel:setSheet,inspectorSnap,setInspectorSnap}=useResponsiveBuilder();const width=useBuilderWidth();const phone=width<768;const tablet=width>=768&&width<1200;
   const coreRef=useRef<HTMLDivElement>(null);
   const revealedMeasurement=useRef(highlightedMeasurementId);
+  // Typing in a row's number must not open it: the list would move under the pointer.
+  const typing=useRef(false);
   useEffect(() => {
     if(!highlightedMeasurementId)return;
+    if(typing.current){typing.current=false;revealedMeasurement.current=highlightedMeasurementId;return}
     // A highlight this garment doesn't have (Joggers have no chest width) opens the first row instead.
     setExpanded(measurementLabels.some(m=>m.id===highlightedMeasurementId)?highlightedMeasurementId:measurementLabels[0]?.id??null);
     // Only reveal on an actual selection change, so the panel still opens at the top (fit choices).
@@ -104,14 +114,14 @@ export function FitMeasurementsInspector({
   const previousRevision=useRef(currentRevision);
   useEffect(()=>{if(previousRevision.current===currentRevision)return;previousRevision.current=currentRevision;setFlash(true);const timer=setTimeout(()=>setFlash(false),220);return()=>clearTimeout(timer)},[currentRevision]);
   const unit = measurementUnitLabel(measurementUnit);
-  const field=(id:MeasurementGuideId,s:string,value:string)=><MeasurementValueField key={id+'-'+s+'-'+measurementUnit} id={id} size={s} value={value} unit={measurementUnit} onFocus={()=>onHighlight(id)} onCommit={v=>onMeasurementChange(id,s,v)}/>;
+  const field=(id:MeasurementGuideId,s:string,value:string)=><MeasurementValueField key={id+'-'+s+'-'+measurementUnit} id={id} size={s} value={value} unit={measurementUnit} onFocus={()=>{if(highlightedMeasurementId!==id)typing.current=true;onHighlight(id)}} onCommit={v=>onMeasurementChange(id,s,v)}/>;
   // Phase 1: fit choices use the shared VisualOptionGrid. T-shirt fits (no preset thumbnail) show true-scale
   // silhouettes; other garments keep their own preset thumbnails. Same handler as before.
   const fitPreview=(f:typeof fitChoices[number])=>!f.thumbnail&&f.id in FIT_SILHOUETTES
     ?<FitSilhouette fit={f.id as FitSilhouetteId}/>
     // PresetArt normalises each preset's generated art to the shared line-art language.
     :<PresetArt src={f.thumbnail ?? (f.id==='slim'?slimThumbnail:f.id==='oversized'?oversizedThumbnail:f.id==='boxy'?boxyThumbnail:regularThumbnail)}/>;
-  const fitOptions=<div className={hoodie ? "builder-fit-grid builder-fit-grid--hoodie cx" : "builder-fit-grid cx"}><VisualOptionGrid label="Fit preset" columns={4} value={fit}
+  const fitOptions=actions.fitWords?<div className="fit-words" role="group" aria-label="Fit">{fitChoices.map(f=><button type="button" key={f.id} aria-pressed={f.id===fit} onClick={()=>{onFitPreview?.(null);onFitChange(f.id);setSheet(null)}}>{f.name}</button>)}</div>:<div className={hoodie ? "builder-fit-grid builder-fit-grid--hoodie cx" : "builder-fit-grid cx"}><VisualOptionGrid label="Fit preset" columns={4} value={fit}
     options={fitChoices.map(f=>({id:f.id,label:f.name,preview:fitPreview(f)}))} onChange={id=>{onFitPreview?.(null);onFitChange(id);setSheet(null)}}/></div>;
   const fitGrid=<>{fitOptions}{shoulderControls}</>;
   const advanceMeasurement=(direction:number)=>{const index=Math.max(0,measurementLabels.findIndex(m=>m.id===highlightedMeasurementId));const id=measurementLabels[(index+direction+measurementLabels.length)%measurementLabels.length].id;onHighlight(id as MeasurementGuideId);setExpanded(id)};
@@ -119,6 +129,7 @@ export function FitMeasurementsInspector({
   if(advanced&&sizingActions){const editor=<AdvancedSizingEditor custom={actions.custom} measurements={measurements} presets={presets} grading={grading} tolerances={measurementTolerances} actions={sizingActions} unit={measurementUnit} onUnit={onMeasurementUnitChange} onMeasurementChange={onMeasurementChange} onToleranceChange={onToleranceChange} onHighlight={onHighlight} highlightedId={highlightedMeasurementId}/>;return phone?(!sheet&&<BuilderSheet title="All sizes" persistent compactHeader snap={inspectorSnap} onSnap={setInspectorSnap} onClose={()=>setInspectorSnap('peek')}><div className="advanced-phone-heading"><button onClick={()=>setInspectorSnap(inspectorSnap==='peek'?'half':'peek')} aria-label={inspectorSnap==='peek'?'Expand advanced sizing':'Collapse advanced sizing'}>All sizes <span>Size {size.toUpperCase()}</span><ChevronUp size={16} style={{transform:inspectorSnap==='peek'?undefined:'rotate(180deg)'}}/></button>{onGuidesVisibleChange&&<MeasurementGuidesToggle phone checked={guidesVisible} onChange={onGuidesVisibleChange}/>}</div>{inspectorSnap!=='peek'&&<MobileSectionTools/>}{inspectorSnap!=='peek'&&<div {...swipe} className="touch-measurement-navigation">{editor}</div>}</BuilderSheet>):<div {...swipe} className="touch-measurement-navigation">{editor}</div>;}
   const selected=measurementLabels.find(m=>m.id===highlightedMeasurementId)??measurementLabels[0];
   const anchor=baseSize(grading);
+  useEffect(()=>{if(actions.oneSize&&size!==anchor)setSize(anchor)},[actions.oneSize,size,anchor]);
   const row=(m:typeof measurementLabels[number])=>{
     const id=m.id as MeasurementGuideId,own=actions.custom?.find(item=>item.id===m.id),preset=presets[m.id]?.[size]??'',value=measurements[m.id]?.[size]??preset,open=expanded===m.id;
     const edited=!own&&preset.trim()!==''&&Number(value)!==Number(preset),tolerance=getMeasurementTolerance(measurementTolerances,m.id,size),name=labelName(m.label);
@@ -129,18 +140,18 @@ export function FitMeasurementsInspector({
         {own?<><label className="measure-own-field"><span>Name</span><input value={own.name} maxLength={48} onChange={event=>actions.onCustomChange?.(m.id,{name:event.target.value})}/></label>
           <label className="measure-own-field"><span>How to measure</span><input value={own.howTo??''} maxLength={160} placeholder="From where to where" onChange={event=>actions.onCustomChange?.(m.id,{howTo:event.target.value})}/></label>
           <p>Drag the ends of the line on the {own.view} of the garment.</p></>
-        :<p>{MEASUREMENT_HOW_TO[m.id]??'Measure flat and relaxed, along the line on the garment.'}{actions.shaping&&!actions.shaping.includes(m.id)?' This one is for the factory; the drawing stays the same.':''}</p>}
+        :<p>{MEASUREMENT_HOW_TO[m.id]??'Measure flat and relaxed, along the line on the drawing.'}{actions.shaping&&!actions.shaping.includes(m.id)?' This one is for the factory; the drawing stays the same.':''}</p>}
         <div className="measure-row-tolerance"><span>Allowed difference</span><MeasurementValueField tolerance id={id} size={size} value={tolerance.valueCm} unit={measurementUnit} ariaLabel={'Allowed difference for '+name+' '+size.toUpperCase()+' in '+unit} onFocus={()=>onHighlight(id)} onCommit={next=>onToleranceChange?.(m.id,tolerance.key,next)}/></div>
         {edited&&<button type="button" className="measure-row-reset" onClick={()=>onMeasurementChange(m.id,size,preset)}>Back to {formatMeasurementDisplay(preset,measurementUnit)} {unit}</button>}
         {own&&<button type="button" className="measure-row-reset" onClick={()=>actions.onCustomRemove?.(m.id)}><Trash2 size={13}/>Remove</button>}
       </div>}
     </section>};
   const desktopContent=<div className="builder-fit-measurements cx">
-    {tablet?<><h3 className="tablet-fit-label">Fit</h3><button className="tablet-fit-select" aria-haspopup="dialog" onClick={()=>setSheet('fit')}>{fitChoices.find(f=>f.id===fit)?.name??fit}<ChevronDown size={16}/></button></>:<details className="sweatpants-choice fit-choice cx" open><summary><span>Fit<small>{fitChoices.find(f=>f.id===fit)?.name??fit}</small></span><ChevronDown size={16}/></summary>{fitOptions}</details>}
-    <div className="measure-bar"><div className="measure-sizes" role="group" aria-label="Size">{sizes.map(s=><button type="button" key={s} aria-label={'Size '+s.toUpperCase()+(s===anchor?', base size':'')} aria-pressed={size===s} data-base={s===anchor} onClick={()=>setSize(s)}>{s.toUpperCase()}</button>)}</div><NewSegmentedControl label="Units" values={['cm','in']} value={measurementUnit} onChange={v=>onMeasurementUnitChange(v as MeasurementUnit)}/></div>
-    <p className="measure-hint">{size===anchor?`${anchor.toUpperCase()} is the base size. Change it and the other sizes follow.`:`Only ${size.toUpperCase()} changes. The garment shows ${anchor.toUpperCase()}.`}</p>
+    {actions.noFit?null:tablet?<><h3 className="tablet-fit-label">Fit</h3><button className="tablet-fit-select" aria-haspopup="dialog" onClick={()=>setSheet('fit')}>{fitChoices.find(f=>f.id===fit)?.name??fit}<ChevronDown size={16}/></button></>:<details className="sweatpants-choice fit-choice cx" open><summary><span>Fit<small>{fitChoices.find(f=>f.id===fit)?.name??fit}</small></span><ChevronDown size={16}/></summary>{fitOptions}</details>}
+    <div className="measure-bar">{actions.oneSize?<span className="measure-one-size">One size</span>:<div className="measure-sizes" role="group" aria-label="Size">{sizes.map(s=><button type="button" key={s} aria-label={'Size '+s.toUpperCase()+(s===anchor?', base size':'')} aria-pressed={size===s} data-base={s===anchor} onClick={()=>setSize(s)}>{s.toUpperCase()}</button>)}</div>}<NewSegmentedControl label="Units" values={['cm','in']} value={measurementUnit} onChange={v=>onMeasurementUnitChange(v as MeasurementUnit)}/></div>
+    <p className="measure-hint">{actions.note&&actions.note+' '}{actions.oneSize?'Change any of them.':size===anchor?`${anchor.toUpperCase()} is the base size. Change it and the other sizes follow.`:`Only ${size.toUpperCase()} changes. The garment shows ${anchor.toUpperCase()}.`}</p>
     <div className="measure-list" ref={coreRef}>{measurementLabels.map(row)}</div>
-    <div className="measure-actions">{actions.onAddCustom&&<button type="button" onClick={actions.onAddCustom}><PlusIcon size={15}/>Add a measurement</button>}{actions.onOpenSizes&&<button type="button" onClick={actions.onOpenSizes}>All sizes</button>}{actions.onOpenImport&&<button type="button" onClick={actions.onOpenImport}>Import a chart</button>}</div>
+    <div className="measure-actions">{actions.onAddCustom&&<button type="button" onClick={actions.onAddCustom}><PlusIcon size={15}/>Add a measurement</button>}{actions.onOpenSizes&&!actions.oneSize&&<button type="button" onClick={actions.onOpenSizes}>All sizes</button>}{actions.onOpenImport&&<button type="button" onClick={actions.onOpenImport}>Import a chart</button>}</div>
     {!phone&&!tablet&&shoulderControls}
   </div>;
   if(!phone)return <>{desktopContent}{tablet&&sheet==='fit'&&<BuilderSheet title="Choose fit" initialSnap="half" onClose={()=>setSheet(null)}>{fitGrid}<p className="fit-change-helper">Changing fit updates preset measurements. Custom overrides are preserved where applicable.</p></BuilderSheet>}</>;
@@ -149,7 +160,7 @@ export function FitMeasurementsInspector({
   const advance=(direction:number)=>{const index=measurementLabels.findIndex(m=>m.id===selected.id);const id=measurementLabels[(index+direction+measurementLabels.length)%measurementLabels.length].id;onHighlight(id as MeasurementGuideId);setExpanded(id)};
   const step=(direction:number)=>{onHighlight(selected.id as MeasurementGuideId);onMeasurementChange(selected.id,size,String(Math.max(0,Math.round((Number(value)+direction*.5)*100)/100)))};
   const quickEditor=<div className="phone-dock-editor" key={selected.id}><button aria-label="Decrease measurement" onClick={()=>step(-1)}><Minus size={19}/></button>{field(selected.id as MeasurementGuideId,size,value)}<button aria-label="Increase measurement" onClick={()=>step(1)}><Plus size={19}/></button>{inspectorSnap==='peek'?<button className="phone-more" onClick={()=>{setExpanded(selected.id);setInspectorSnap('half')}}>More</button>:<button className="phone-more" onClick={()=>setInspectorSnap(inspectorSnap==='full'?'half':'full')}>{inspectorSnap==='full'?'Less':'Full'}</button>}</div>;
-  return <><button className="phone-fit-trigger" onClick={()=>setSheet('fit')}>{fitChoices.find(f=>f.id===fit)?.name??fit}<ChevronDown size={14}/></button>
+  return <>{!actions.noFit&&<button className="phone-fit-trigger" onClick={()=>setSheet('fit')}>{fitChoices.find(f=>f.id===fit)?.name??fit}<ChevronDown size={14}/></button>}
   {!sheet&&<BuilderSheet title="Measurement inspector" persistent compactHeader snap={inspectorSnap} onSnap={snap=>{if(snap!=='peek')setExpanded(selected.id);setInspectorSnap(snap)}} onClose={()=>setInspectorSnap('peek')}><div className="touch-measurement-navigation" {...swipe}><div className="phone-dock-heading"><button onClick={()=>setSheet('picker')} aria-label="Choose measurement"><span className="builder-measure-letter">{selected.label.split('.')[0]}</span>{selected.label.split('. ')[1]}<ChevronDown size={14}/></button>{onGuidesVisibleChange&&<MeasurementGuidesToggle phone checked={guidesVisible} onChange={onGuidesVisibleChange}/>}<button aria-label={inspectorSnap==='peek'?'Expand measurement details':'Collapse measurement details'} onClick={()=>{setExpanded(selected.id);setInspectorSnap(inspectorSnap==='peek'?'half':'peek')}}><ChevronUp size={18} style={{transform:inspectorSnap==='peek'?undefined:'rotate(180deg)'}}/></button></div>{inspectorSnap!=='peek'&&<MobileSectionTools/>}{quickEditor}
    {inspectorSnap!=='peek'&&<div className="phone-expanded-details"><div className="phone-detail-content">{desktopContent}</div><div className="phone-detail-actions"><button className="builder-link" onClick={()=>setSheet('how')}>How to measure</button>{inspectorSnap==='half'&&<button className="builder-link" onClick={()=>setInspectorSnap('full')}>Notes & more</button>}</div><nav className="phone-measurement-previous-next" aria-label="Measurement navigation"><button onClick={()=>advance(-1)}><ChevronLeft size={16}/> Previous</button><button onClick={()=>advance(1)}>Next <ChevronRight size={16}/></button></nav>{inspectorSnap==='full'&&<label className="phone-measurement-notes">Measurement notes<textarea aria-label="Measurement notes" value={notes??''} onChange={e=>onNotesChange?.(e.target.value)}/></label>}</div>}
   </div></BuilderSheet>}

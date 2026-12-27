@@ -51,9 +51,12 @@ function clearLabels(layouts:{id:string;label:Point;start:Point;end:Point;wide:n
 }
 
 type Frame={left:number;top:number;width:number;height:number};
+/** The width that says how big the drawing is: chest, hip, or on a hat, bag or scarf its widest level line. */
+const acrossGuide=(guides:MeasurementGuideDef[])=>guides.find(g=>g.id==='chestWidth')??guides.find(g=>(g.id as string)==='hip')
+ ??guides.filter(g=>Math.abs(g.x2-g.x1)>Math.abs(g.y2-g.y1)*4).sort((a,b)=>Math.abs(b.x2-b.x1)-Math.abs(a.x2-a.x1))[0];
 /** Chest across, shoulder to hem down: the box own measurements are placed in. */
 function garmentFrame(guides:MeasurementGuideDef[]):Frame|undefined{
- const across=guides.find(g=>g.id==='chestWidth')??guides.find(g=>(g.id as string)==='hip'),down=guides.find(g=>['halfLength','bodyLength','outseam'].includes(g.id));
+ const across=acrossGuide(guides),down=guides.find(g=>['halfLength','bodyLength','outseam'].includes(g.id))??guides.filter(g=>g.id!==across?.id).sort((a,b)=>Math.abs(b.y2-b.y1)-Math.abs(a.y2-a.y1))[0];
  if(!across||!down)return;const left=Math.min(across.x1,across.x2),top=Math.min(down.y1,down.y2);
  return{left,top,width:Math.abs(across.x2-across.x1)||1,height:Math.abs(down.y2-down.y1)||1};
 }
@@ -64,7 +67,7 @@ export function NewMeasurementOverlay({guides:garmentGuides=[],highlightedId,onS
  const {size}=useResponsiveBuilder(),values=useContext(MeasurementValueContext),revision=useContext(MeasurementMotionContext),prefix=useId().replace(/:/g,'');
  const svg=useRef<SVGGElement>(null),[editing,setEditing]=useState<string|null>(null),[draft,setDraft]=useState(''),[drag,setDrag]=useState<Drag|null>(null);
  const labels=measurementLabelsForPresets(values.measurements,values.custom),frame=garmentFrame(garmentGuides),atBase=!values.baseSize||values.baseSize===size;
- const across=garmentGuides.find(g=>g.id==='chestWidth'||(g.id as string)==='hip'),cmPerUnit=across?Number(values.measurements[across.id]?.[values.baseSize??size])/Math.abs(across.x2-across.x1):NaN;
+ const across=acrossGuide(garmentGuides),cmPerUnit=across?Number(values.measurements[across.id]?.[values.baseSize??size])/Math.abs(across.x2-across.x1):NaN;
  const place=(line:MeasurementLine)=>frame&&{x1:frame.left+line.x1*frame.width,y1:frame.top+line.y1*frame.height,x2:frame.left+line.x2*frame.width,y2:frame.top+line.y2*frame.height};
  const own=(values.custom??[]).filter(item=>item.view===(values.view??'front')).flatMap(item=>{const at=place(item.line);if(!at)return[];
   if(drag?.id===item.id)Object.assign(at,drag.end===1?{x1:drag.point.x,y1:drag.point.y}:{x2:drag.point.x,y2:drag.point.y});
