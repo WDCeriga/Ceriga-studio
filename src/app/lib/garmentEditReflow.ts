@@ -58,15 +58,19 @@ export function reflowPanelSeams(seams:PanellingSeam[],side:'front'|'back',oldFi
  });
 }
 export function reflowPanelBoundaries(rows:BoundaryLoop[],side:'front'|'back',oldFit:string,newFit:string,before:Record<string,PartFrame>,after:Record<string,PartFrame>,rings:Record<string,Point[][]>={},roles:Record<string,('outer'|'hole')[]>={}){
- const used=new Set<string>();return rows.map(row=>{
+ const used=new Set<string>(),size=(r:Point[])=>r.length?Math.hypot(Math.max(...r.map(p=>p.x))-Math.min(...r.map(p=>p.x)),Math.max(...r.map(p=>p.y))-Math.min(...r.map(p=>p.y))):0;
+ // Biggest outline first, and only onto one of about its own size: a drawing's stray specks must not take the outline of the piece.
+ const sizes=new Map(rows.map(row=>[row,size(row.points)])),done=new Map([...rows].sort((a,b)=>sizes.get(b)!-sizes.get(a)!).map(row=>[row,moved(row)]));
+ return rows.map(row=>done.get(row)!);
+ function moved(row:BoundaryLoop):BoundaryLoop{
  if((row.view??'front')!==side||(row.fit??oldFit)!==oldFit)return row;
  const id=row.surfaceId??'base',a=before[id],b=after[id];
  const mapped=a&&b?row.points.map(p=>mapPartPoint(p,a,b)):row.points;
- const center=(r:Point[])=>({x:r.reduce((n,p)=>n+p.x,0)/Math.max(1,r.length),y:r.reduce((n,p)=>n+p.y,0)/Math.max(1,r.length)}),from=center(mapped);
- const candidate=(rings[id]??[]).map((points,i)=>({points,i,role:roles[id]?.[i]??(i===0?'outer':'hole')})).filter(r=>r.role===row.role&&!used.has(id+':'+r.i)).sort((a,b)=>{const x=center(a.points),y=center(b.points);return Math.hypot(x.x-from.x,x.y-from.y)-Math.hypot(y.x-from.x,y.y-from.y)})[0];
+ const center=(r:Point[])=>({x:r.reduce((n,p)=>n+p.x,0)/Math.max(1,r.length),y:r.reduce((n,p)=>n+p.y,0)/Math.max(1,r.length)}),from=center(mapped),large=size(mapped);
+ const candidate=(rings[id]??[]).map((points,i)=>({points,i,role:roles[id]?.[i]??(i===0?'outer':'hole')})).filter(r=>r.role===row.role&&!used.has(id+':'+r.i)&&size(r.points)<large*2.5+4&&large<size(r.points)*2.5+4).sort((a,b)=>{const x=center(a.points),y=center(b.points);return Math.hypot(x.x-from.x,x.y-from.y)-Math.hypot(y.x-from.x,y.y-from.y)})[0];
  if(candidate)used.add(id+':'+candidate.i);
  return {...row,fit:newFit,points:candidate?.points??mapped};
- });}
+ }}
 export function reflowDetails(details:GarmentDetail[],side:'front'|'back',before:Record<string,PartFrame>,after:Record<string,PartFrame>){
  const a=before.base,b=after.base;if(!a||!b)return details;
  const move=(p:Point)=>{const id=chooseAnchorPart(p,before),from=before[id],to=after[id];return from&&to?mapPartPoint(p,from,to):p;};

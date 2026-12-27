@@ -34,6 +34,11 @@ const newRings=[loops[1].points.map(p=>({x:p.x+10,y:p.y})),loops[0].points.map(p
 const split=a.reflowPanelBoundaries(loops,'front','regular','boxy',{base:{x:0,y:0,width:100,height:100}},{base:{x:10,y:0,width:100,height:100}},{base:newRings},{base:['outer','outer']});
 assert.equal(split[0].points[0].x,10);assert.equal(split[1].points[0].x,70);
 console.log('PASS separate fabric components keep separate boundaries through a fit change.');
+// A traced outline carries tiny stray loops. They must not take the outline of the piece, or its panels cancel out.
+const box=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}],speck={role:'outer',surfaceId:'base',view:'front',fit:'regular',points:box(50,50,1,1)},whole={...speck,points:box(0,0,100,100)};
+const wide=a.reflowPanelBoundaries([speck,whole],'front','regular','regular',{base:{x:0,y:0,width:100,height:100}},{base:{x:-10,y:0,width:120,height:100}},{base:[box(-10,0,120,100)]},{base:['outer']});
+assert.equal(wide[1].points[1].x,110,'the piece takes its new outline');assert(wide[0].points[1].x-wide[0].points[0].x<2,'the speck stays a speck');
+console.log('PASS a stray speck never takes the outline of the piece.');
 const wrapped={...text,id:'sleeve-print',fontSize:40,garmentAnchorPart:'sleeveLeft',garmentAllowEdgeWrap:true,x:180,y:300,width:220,height:50};
 const moved=a.reflowArtwork([wrapped],'front',before,after,()=>false)[0];
 assert.equal(moved.id,wrapped.id);assert.equal(moved.garmentAnchorPart,'sleeveLeft');assert(moved.width>after.sleeveLeft.width,'intentional wrap is not shrunk to fit a rectangular sleeve frame');assert(Math.abs(moved.fontSize-40*.65)<.001,'actual glyph size follows the fitted artwork');
