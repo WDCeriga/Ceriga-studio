@@ -25,6 +25,11 @@ assert(by(inner, 'back').artworkCutPaths?.length && by(inner, 'back').cutOut.gap
 const whole = api.groupDesignLayers(cut, ids), group = (whole.elements ?? whole).find(row => row.type === 'group'), copy = api.duplicateStudioArtwork(group), names = copy.children.map(row => row.id);
 assert(copy.children.some(row => row.cutOut?.ids.length && row.cutOut.ids.every(id => names.includes(id))), 'a copied group cuts itself, not the original');
 const [backCopy, topCopy] = api.duplicateTogether(cut); assert.deepEqual(backCopy.cutOut.ids, [topCopy.id], 'copies made together cut each other');
+const word = { ...rect('word', 210, '#0a2a4a', 60), height: 60 }, sun = { ...rect('sun', 200, '#ee5522', 200), height: 200 };
+const crossing = (await api.applyOverlap([sun, word], ['sun', 'word'], 'colour', { colour: '#fff0cc' })).elements;
+assert(api.artworkCutPaths(by(crossing, 'word'), crossing)[0].inset > 0, 'the small top object gives up its ink under the new colour'); assert.equal(api.artworkCutPaths(by(crossing, 'sun'), crossing).length, 0);
+assert((await api.productionArtworkSvg(crossing, 400, 400)).includes('stroke="white"'), 'the print file has no rim either');
+assert.equal(api.artworkCutPaths(by(crossing, 'word'), crossing.map(row => row.overlapOf ? { ...row, hidden: true } : row)).length, 0, 'hiding the crossing brings the ink back');
 console.log('overlap: grouping and copying keep the cut');
 
 const join = op => api.createBoolean(pair(), ids, op, 'made')[0];
@@ -40,7 +45,7 @@ assert.equal(api.checkCreases([api.newCrease({ y1: 20 })])[0].y1, 20); assert.th
 document.querySelectorAll = () => []; const make = document.createElement; document.createElement = tag => tag === 'canvas' ? createCanvas(1, 1) : make(tag); globalThis.ImageData = ImageData;
 const scene = { side: 'front', area: { x: 0, y: 0, width: 400, height: 400 }, unitsPerCm: 10, ink: '#222222', sided: false }, env = { attachments: [], brand: null, signal: new AbortController().signal, progress() {}, generateImage() { throw Error('No paid calls allowed'); } };
 let elements = pair(), selected = null;
-const host = { builder: 'artwork', garment: { name: 'Test', primary: '#ffffff' }, artwork: { read: () => ({ elements, selectedId: selected, scene, kind: 'asset', project: { width: 400, height: 400 } }), write: (rows, id) => { elements = rows; selected = id; }, select: id => { selected = id; }, showSide() {}, patternTargets: [] } };
+const host = { builder: 'artwork', garment: { name: 'Test', primary: '#ffffff' }, artwork: { read: () => ({ elements, selectedId: selected, scene, kind: 'asset', project: { width: 400, height: 400 } }), write: (rows, id) => { elements = rows; selected = id; }, select: id => { selected = id; }, showSide() {}, resizeCanvas: (size, rows) => { Object.assign(scene.area, size); elements = rows; }, patternTargets: [] } };
 const adapter = api.createBuilderAdapter({ current: host }, 'artwork', 'offline-overlap');
 const ask = async (name, args) => { assert.deepEqual(api.validateArgs(api.TOOL_BY_NAME.get(name).parameters, args), [], name + ' accepts these settings'); const result = await adapter.run(name, args, env); assert.equal(result.ok, true, name + ' ' + JSON.stringify(result)); return result; };
 await ask('edit_artwork_structure', { operation: 'overlap', ids, overlap: 'gap', gap: 8 }); assert.equal(by(elements, 'back').cutOut.gap ?? by(elements, 'top').cutOut?.gap, 8);
@@ -50,4 +55,6 @@ elements = pair(); await ask('edit_canvas_background', { surface: 'creases', cre
 const paper = elements.find(row => row.canvasBackdrop).canvasBackdrop; assert.equal(paper.creases[0].y1, 30); assert.equal(paper.creases[0].wear, 80); assert.equal(typeof paper.creases[0].wobble, 'number'); assert.equal(paper.grainPatchy, 60); assert.equal(paper.surfaceScale, 2);
 await ask('edit_canvas_texture', { style: 'creases', placement: 'above', creases: [{ x1: 50, y1: -2, x2: 52, y2: 102 }] }); assert.equal(elements.find(row => row.canvasTexture).canvasTexture.creases[0].x2, 52);
 await ask('edit_canvas_texture', { style: 'grain', placement: 'above', patchy: 70, balance: -40, chroma: 25, light: '#ffffff', dark: '#101010' }); assert.equal(elements.find(row => row.canvasTexture).canvasTexture.patchy, 70);
+elements = [...pair(), ...elements.filter(row => row.canvasBackdrop)]; const wasAt = by(elements, 'back').y;
+await ask('resize_canvas', { width: 600, height: 800 }); assert.equal(scene.area.height, 800); assert.equal(by(elements, 'back').y, wasAt + 200); assert.deepEqual((({ x, y, width, height }) => [x, y, width, height])(elements.find(row => row.canvasBackdrop)), [300, 400, 600, 800], 'the background refits');
 console.log('PASS overlaps, combine, placed creases and grain, and the AI tools that set them. No paid calls.');

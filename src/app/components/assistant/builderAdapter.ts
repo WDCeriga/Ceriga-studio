@@ -1,6 +1,6 @@
 import {newCrease,type Crease} from '../../lib/surfaceTexture';
 import {BACKDROP_LOOKS,backdropLayer,defaultBackdrop,putBackdrop,readyBackdrop,type BackdropSettings} from '../../lib/canvasBackdrop';
-import {putCanvasTexture,defaultCanvasTexture,CANVAS_TEXTURES} from '../../lib/canvasTexture';
+import {resizeCanvasTextures,putCanvasTexture,defaultCanvasTexture,CANVAS_TEXTURES} from '../../lib/canvasTexture';
 import {editArtworkProperties,editArtworkBrush,paintArtworkWear} from '../../lib/assistant/artworkNativeOps';
 import {editArtworkFinish,artworkFinishCapabilities} from '../../lib/assistant/artworkFinishOps';
 import type {WashEdit} from '../../data/washEdit';
@@ -78,6 +78,8 @@ export type BuilderAssistantHost = {
     write(elements: DesignElement[], selectedId?: string | null): void;
     select(id: string | null): void;
     showSide(side: 'front' | 'back'): void;
+    /** Artwork Studio only: a new canvas size, with the artwork already moved to suit. */
+    resizeCanvas?(size: { width: number; height: number }, elements: DesignElement[]): void;
     patternTargets: string[];
   };
   /** Open a Builder page (a redesign section), e.g. "Materials & Colour" or "Labels & Branding". */
@@ -418,6 +420,14 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             const result = name === 'draw_artwork' ? drawArtwork(elements, scene, a as never) : editDrawnShapes(elements, scene, a as never);
             h.artwork.write(result.elements, result.selectedId);
             return ok(result.summary, result.data);
+          }
+          case 'resize_canvas': {
+            const {elements,scene,kind}=h.artwork.read();
+            if(kind!=='asset'||!h.artwork.resizeCanvas)return{ok:false,error:'The canvas size belongs to Artwork Studio. On a garment, resize the artwork instead.'};
+            const size={width:Math.round(Number(a.width)),height:Math.round(Number(a.height))},dx=(size.width-scene.area.width)/2,dy=(size.height-scene.area.height)/2;
+            const moved=dx||dy?elements.map(item=>item.canvasTexture||item.canvasBackdrop?item:{...item,x:item.x+dx,y:item.y+dy}):elements;
+            h.artwork.resizeCanvas(size,resizeCanvasTextures(moved,size.width,size.height));
+            return ok(`Set the canvas to ${size.width} × ${size.height}`,{...size,centre:{x:size.width/2,y:size.height/2},note:'Existing artwork kept its size and stayed centred. Place and size new artwork inside this canvas.'});
           }
           case 'edit_canvas_background': {
             const {elements,scene,kind}=h.artwork.read();

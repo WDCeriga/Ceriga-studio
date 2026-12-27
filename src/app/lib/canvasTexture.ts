@@ -37,6 +37,7 @@ export function putCanvasTexture(elements:DesignElement[],frame:{width:number;he
 }
 /** A resized canvas redraws its background to the new shape instead of stretching it. */
 export function resizeCanvasTextures(elements:DesignElement[],width:number,height:number){
+ if(elements.every(element=>!(element.canvasTexture||element.canvasBackdrop)||element.width===width&&element.height===height&&element.x===width/2&&element.y===height/2))return elements;
  let next=elements.map(element=>element.canvasTexture?{...element,x:width/2,y:height/2,width,height}:element);
  const background=backdropLayer(next);
  if(background?.canvasBackdrop)try{next=putBackdrop(next,{width,height},background.canvasBackdrop);}catch{next=next.map(element=>element===background?{...element,x:width/2,y:height/2,width,height}:element);}

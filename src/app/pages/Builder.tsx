@@ -845,7 +845,7 @@ function BuilderContent() {
   });
 
   const stateRef = useRef(state);
-  const aiBatchRef=useRef<{snapshot:BuilderState;working:BuilderState;token:{recorded:boolean};asset?:{elements:StudioDesignElement[];workingElements:StudioDesignElement[];selectedId:string|null;workingSelectedId:string|null}}|null>(null);
+  const aiBatchRef=useRef<{snapshot:BuilderState;working:BuilderState;token:{recorded:boolean};asset?:{elements:StudioDesignElement[];workingElements:StudioDesignElement[];selectedId:string|null;workingSelectedId:string|null;size:{width:number;height:number};workingSize:{width:number;height:number}}}|null>(null);
   useLayoutEffect(() => {
     stateRef.current = aiBatchRef.current&&!aiBatchRef.current.asset?aiBatchRef.current.working:state;
   }, [state]);
@@ -3947,7 +3947,7 @@ function BuilderContent() {
       const project=studioAssetWorkspace.project;
       const ground=project?project.background??'#ffffff':primaryColor;
       const hex=/^#[0-9a-f]{6}$/i.test(ground)?ground:'#ffffff';const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));const ink=0.299*r+0.587*g+0.114*b<140?'#F4F1EA':'#171717';
-      return project?{side:'front',area:{x:0,y:0,width:project.width,height:project.height},unitsPerCm:artworkTools.unitsPerCm||10,ink,sided:false}
+      return project?{side:'front',area:{x:0,y:0,width:project.width,height:project.height,...aiBatchRef.current?.asset?.workingSize},unitsPerCm:artworkTools.unitsPerCm||10,ink,sided:false}
         :{parts:stateRef.current.artworkLayoutFrames?.[showFront?'front':'back']?.frames,side:showFront?'front':'back',area:artworkTools.printArea,unitsPerCm:artworkTools.unitsPerCm||10,ink,sided:true,canvas:{width:document.querySelector<HTMLElement>('[data-print-design-zone]')?.clientWidth||800,height:document.querySelector<HTMLElement>('[data-print-design-zone]')?.clientHeight||700}};
     };
     assistantHost.current={
@@ -4231,6 +4231,7 @@ function BuilderContent() {
         read:()=>{const project=studioAssetWorkspace.project;return project?{elements:aiBatchRef.current?.asset?.workingElements??project.elements,selectedId:aiBatchRef.current?.asset?aiBatchRef.current.asset.workingSelectedId:studioAssetWorkspace.selectedId,scene:assistantArtworkScene(),kind:'asset',name:project.name}:{elements:resolveBaseStudioArtwork(stateRef.current),selectedId:stateRef.current.printsLayerSelectedId??null,scene:assistantArtworkScene(),kind:'garment'}},
         write:(elements,selectedId)=>{if(studioAssetWorkspace.project){const asset=aiBatchRef.current?.asset;if(asset){asset.workingElements=elements;if(selectedId!==undefined)asset.workingSelectedId=selectedId}studioAssetWorkspace.changeProject({elements},selectedId,{transient:Boolean(aiBatchRef.current)})}else {studioChange(elements,selectedId??undefined);if(selectedId) {artworkTools.setSelectionIds([selectedId]);const element=elements.find(item=>item.id===selectedId);if(element){artworkTools.setPanel(element.type==='pattern'?'patterns':element.type==='text'?'text':element.type==='shape'?'shapes':'upload');artworkTools.setTool('select')}}}},
         select:id=>{if(studioAssetWorkspace.project){if(aiBatchRef.current?.asset)aiBatchRef.current.asset.workingSelectedId=id;studioAssetWorkspace.select(id)}else studioSelect(id)},
+        resizeCanvas:(size,elements)=>{if(!studioAssetWorkspace.project)return;const asset=aiBatchRef.current?.asset;if(asset){asset.workingSize=size;asset.workingElements=elements}studioAssetWorkspace.changeProject({...size,elements},undefined,{transient:Boolean(aiBatchRef.current)})},
         showSide:side=>{setShowFront(side==='front');studioSelect(null)},
         patternTargets:fabricParts.map(part=>part.id),
       },
@@ -4240,18 +4241,18 @@ function BuilderContent() {
       batch:{
         begin:label=>{
           const project=studioAssetWorkspace.project;
-          aiBatchRef.current={snapshot:cloneBuilderState(stateRef.current),working:stateRef.current,token:{recorded:false},...(project?{asset:{elements:project.elements,workingElements:project.elements,selectedId:studioAssetWorkspace.selectedId,workingSelectedId:studioAssetWorkspace.selectedId}}:{})};
+          aiBatchRef.current={snapshot:cloneBuilderState(stateRef.current),working:stateRef.current,token:{recorded:false},...(project?{asset:{elements:project.elements,workingElements:project.elements,selectedId:studioAssetWorkspace.selectedId,workingSelectedId:studioAssetWorkspace.selectedId,size:{width:project.width,height:project.height},workingSize:{width:project.width,height:project.height}}}:{})};
           if(!project){aiHistoryRef.current=aiBatchRef.current.token;captureVersion({manual:true,label:`Before Ceriga AI: ${label}`.slice(0,80)})}
         },
         commit:()=>{
           const batch=aiBatchRef.current;aiBatchRef.current=null;aiHistoryRef.current=null;if(!batch)return null;
           const workspace=studioAssetWorkspace;
           if(batch.asset){
-            const project=workspace.project;if(!project||batch.asset.workingElements===batch.asset.elements)return null;
+            const project=workspace.project;const size=batch.asset.workingSize,oldSize=batch.asset.size,resized=size.width!==oldSize.width||size.height!==oldSize.height;if(!project||batch.asset.workingElements===batch.asset.elements&&!resized)return null;
             // Edits were live but untracked; record them now as one undo step.
             const final=batch.asset.workingElements,selected=batch.asset.workingSelectedId,before=batch.asset.elements;
-            workspace.changeProject({elements:before},batch.asset.selectedId,{transient:true});workspace.changeProject({elements:final},selected);
-            return {isLatest:()=>assistantHost.current?.artwork.read().elements===final,undo:()=>workspace.undo(),restore:()=>workspace.changeProject({elements:before},null)} satisfies BatchHandle;
+            workspace.changeProject({elements:before,...(resized?oldSize:{})},batch.asset.selectedId,{transient:true});workspace.changeProject({elements:final,...(resized?size:{})},selected);
+            return {isLatest:()=>assistantHost.current?.artwork.read().elements===final,undo:()=>workspace.undo(),restore:()=>workspace.changeProject({elements:before,...(resized?oldSize:{})},null)} satisfies BatchHandle;
           }
           if(!batch.token.recorded)return null;
           const after=batch.working,before=batch.snapshot;stateRef.current=after;_setStateRaw(after);
@@ -4259,7 +4260,7 @@ function BuilderContent() {
         },
         rollback:()=>{
           const batch=aiBatchRef.current;aiBatchRef.current=null;aiHistoryRef.current=null;if(!batch)return;
-          if(batch.asset){studioAssetWorkspace.changeProject({elements:batch.asset.elements},batch.asset.selectedId,{transient:true});return}
+          if(batch.asset){studioAssetWorkspace.changeProject({elements:batch.asset.elements,...batch.asset.size},batch.asset.selectedId,{transient:true});return}
           stateRef.current=batch.snapshot;_setStateRaw(batch.snapshot);
           if(batch.token.recorded){undoStackRef.current.pop();syncHistoryAvailability()}
         },
