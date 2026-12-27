@@ -262,8 +262,42 @@ const half = (value: number) => Math.max(.5, Math.round(value * 2) / 2);
 /** How long a piece is drawn is a convention for these (a folded scarf, a foreshortened peak), so typical sizes are kept. */
 const NOT_FROM_DRAWING = new Set(['headCircumference', 'bagDepth', 'neckDrop']);
 
-function buildProfile(garment: ImportedGarment): ProductProfile {
-  const kind = productKind(garment), front = linesFor(garment, 'front', kind), back = linesFor(garment, 'back', kind), rows = rowsFor(garment, kind, front, back), anchor = rows[0];
+/**
+ * A drawing with strong knit or panel lines splits one part into many pieces, and its saved outline then follows
+ * only one of them: a beanie's "crown" can be a single rib. The part's own paths still hold the whole shape.
+ */
+function wholeParts(garment: ImportedGarment, kind: ProductKind): ImportedGarment {
+  const clothes = !['beanie', 'cap', 'hat', 'flat', 'bag', 'item'].includes(kind), legs = kind === 'trousers' || kind === 'jumpsuit';
+  let changed = false;
+  const parts = garment.parts.map(part => {
+    if (part.structuralRole === 'source-ink' || LOOSE.has(part.semanticType) || !Array.isArray(part.outline) || part.outline.length < 3 || part.bounds?.length !== 4) return part;
+    // A pair of cuffs or sleeves saved together is two shapes, not one split shape.
+    if (clothes && ['sleeve', 'cuff', 'pocket'].includes(part.semanticType)) return part;
+    const drawn = boxOf([part as Piece]), [left, top, right, bottom] = part.bounds;
+    if (!drawn || !(right > left && bottom > top) || wide(drawn) * tall(drawn) >= (right - left) * (bottom - top) * .85) return part;
+    let outline: Point[] | undefined;
+    if (legs && part.semanticType === 'body') {
+      // Joining across would fill the space between the legs; the drawing's own silhouette keeps it.
+      const ink = garment.parts.find(item => item.view === part.view && item.structuralRole === 'source-ink')?.outline;
+      if (Array.isArray(ink) && ink.length >= 3) outline = ink as Point[];
+    } else {
+      const pieces = [...(part.svg ?? '').matchAll(/\sd="([^"]+)"/g)].flatMap(match => match[1].split(/(?=M)/)).filter(path => !/[a-zC-KN-Y]/.test(path))
+        .map(path => ({ outline: [...path.matchAll(/(-?[\d.]+)[ ,]+(-?[\d.]+)/g)].map(([, x, y]): Point => [Number(x) / 2048, Number(y) / 2048]) }) as Piece).filter(piece => piece.outline.length >= 3);
+      const rows = Array.from({ length: 65 }, (_, index) => {
+        const y = top + (bottom - top) * index / 64, xs = crossings(pieces, Math.min(bottom - .001, Math.max(top + .001, y)));
+        return xs.length > 1 ? { y, left: xs[0], right: xs.at(-1)! } : undefined;
+      }).filter(row => row !== undefined);
+      if (rows.length > 8) outline = [...rows.map((row): Point => [row.right, row.y]), ...rows.reverse().map((row): Point => [row.left, row.y])];
+    }
+    if (!outline) return part;
+    changed = true;
+    return { ...part, outline };
+  });
+  return changed ? { ...garment, parts } : garment;
+}
+
+function buildProfile(source: ImportedGarment): ProductProfile {
+  const kind = productKind(source), garment = wholeParts(source, kind), front = linesFor(garment, 'front', kind), back = linesFor(garment, 'back', kind), rows = rowsFor(garment, kind, front, back), anchor = rows[0];
   const scale = (lines: Lines) => lines[anchor.id] ? anchor.cm / lineLength(lines[anchor.id]) : undefined, scales = { front: scale(front), back: scale(back) };
   const type = garment.manifest.garmentType.toLowerCase(), scarf = kind === 'flat' && !/bandana|blanket|throw|towel|flag|snood|warmer/.test(type);
   // Flat drawings stretch clothes: anything read as bigger than usual on a top is met halfway.

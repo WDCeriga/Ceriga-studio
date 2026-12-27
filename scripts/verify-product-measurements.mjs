@@ -43,6 +43,10 @@ const short = examine('short beanie', beanie(.4, .12), { kind: 'beanie', needs: 
 const long = examine('long beanie', beanie(.7, .12), { kind: 'beanie', needs: ['openingWidth', 'hatHeight', 'cuffHeight'], bans: TEE_ONLY });
 ok(Number(long.presets.hatHeight.m) > Number(short.presets.hatHeight.m) + 10, 'a longer beanie reads longer');
 examine('beanie without a cuff', beanie(.5, 0), { kind: 'beanie', needs: ['openingWidth', 'hatHeight'], bans: [...TEE_ONLY, 'cuffHeight'] });
+// Knit lines split a real hat: the saved outline is one rib, the path holds all of them.
+const ribs = Array.from({ length: 8 }, (_, i) => `M${614 + i * 102},205 L${614 + i * 102 + 98},205 L${614 + i * 102 + 98},1000 L${614 + i * 102},1000 Z`).join(' ');
+const split = examine('ribbed beanie', product('beanie', [part('Crown', 'body', box(.45, .1, .5, .488), 'front', { bounds: [.3, .1, .7, .488], svg: `<svg viewBox="0 0 2048 2048"><path d="${ribs}"/></svg>` }), part('Cuff', 'cuff', box(.29, .49, .71, .6))]), { kind: 'beanie', needs: ['openingWidth', 'hatHeight', 'cuffHeight'], bans: TEE_ONLY });
+ok(split.profile.guides.front.find(guide => guide.id === 'openingWidth').x2 - split.profile.guides.front.find(guide => guide.id === 'openingWidth').x1 > 380, 'the opening runs across the whole hat, not one rib');
 examine('trucker cap', product('trucker cap', [part('Crown', 'body', box(.3, .2, .7, .5)), part('Brim', 'panel', box(.28, .5, .72, .6))]), { kind: 'cap', needs: ['crownWidth', 'crownHeight', 'brimLength', 'headCircumference'], bans: TEE_ONLY });
 examine('bucket hat', product('bucket hat', [part('Crown', 'body', box(.35, .2, .65, .4)), part('Brim', 'panel', box(.2, .4, .8, .55))]), { kind: 'hat', needs: ['crownWidth', 'brimLength'], bans: TEE_ONLY });
 examine('tote bag', product('tote bag', [part('Body', 'body', box(.25, .4, .75, .95)), part('Handle', 'panel', box(.4, .05, .6, .4))]), { kind: 'bag', needs: ['bagWidth', 'bagHeight', 'handleDrop'], bans: [...TEE_ONLY, 'bagDepth'] });
