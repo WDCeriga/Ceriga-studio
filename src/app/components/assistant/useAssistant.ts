@@ -53,7 +53,10 @@ First, as a critical art director seeing it for the first time: name to yourself
 - Is the colour committed? A background or gradient must be obvious at a glance, with real depth and organic grain, never a pale wash, a mesh or an even dot screen.
 - Did every treatment land on the surface the user meant: canvas, logo or the whole piece?
 - Check exact wording, letter spacing, legibility, image crops, masks, layer order, cut-out edges and texture scale. Distinguish an intentional crop from accidental clipping.
-- Improve it with editable tools. Do not pile on effects, invented slogans or small captions, and do not buy another picture unless a needed ingredient is missing.
+- If you drew the subject: is it drawn well? Check proportion, gaze, overlaps, gaps between parts, mechanical symmetry, flat areas with no shading and lines that wobble or stop short. Redraw or refine the weak parts; do not swap them for a generated picture.
+- Is it all flat pen shapes? Use the rest of the studio where it helps the idea: type, ready-made shapes, brushes, patterns, repeats, blends, warps, masks, effects, print finishes, texture.
+- Can the user click its parts and change them? A generated picture they did not ask for fails this: redraw it as editable parts.
+- Improve it with editable tools. Do not pile on effects, invented slogans or small captions.
 Any correction invalidates this picture: call view_design again after the correction, wait for the rendered result, and inspect it before finishing. Read layout_check for potentially clipped text; keep edge crops only when the brief deliberately calls for them. Do not rely on an earlier screenshot or coordinates alone.
 When it truly meets this standard, stop: do not change it only to have changed something. Do not invent a quality score or call it an exact match just because tools succeeded. Reply briefly with what changed and useful edit options.`;
 /** The server accepts 120 input items; fold older steps of a reply well before that. */

@@ -6,6 +6,8 @@ import type {WashEdit} from '../../data/washEdit';
 import {switchTagFace} from '../../data/garmentLabels';
 import {editNativeSurface,editNativeSurfaceStructure} from '../../lib/assistant/surfaceOps';
 import {artworkControls,editAdvancedArtwork,traceArtwork} from '../../lib/assistant/advancedArtworkOps';
+import { drawArtwork, editDrawnShapes } from '../../lib/assistant/drawArtwork';
+import { artworkSiblings, editNested, effectOnPart, NESTED_STRUCTURE, NESTED_TOOLS } from '../../lib/assistant/nestedArtwork';
 import {readLabelSurface,saveLabelSurface,readPackagingSurfaces,savePackagingSurface} from '../../lib/surfaceMigration';
 import {analyseReference,compareReferenceAnalyses} from './referenceAnalysis';
 import type { DesignElement } from '../builder/PrintStudioEditor';
@@ -82,6 +84,7 @@ export type BuilderAssistantHost = {
   batch: { begin(label: string): void; commit(): BatchHandle | null; rollback(): void };
 };
 
+const DRAWN_KINDS = ['ink-drawing', 'lettering', 'illustration', 'graphic'];
 const TITLES = { garment: 'Garment Builder', artwork: 'Artwork Studio', labels: 'Labels', packaging: 'Packaging' } as const;
 const ok = (summary: string, data?: unknown): ToolOutcome => ({ ok: true, summary, data });
 const fail = (error: string): ToolOutcome => ({ ok: false, error });
@@ -98,7 +101,7 @@ function suggestionsFor(host: BuilderAssistantHost): string[] {
     case 'artwork': {
       const { selectedId, elements, kind } = host.artwork.read(), selected = elements.find(item => item.id === selectedId);
       if (selected?.type === 'text') return ['Make this text bigger and bolder', 'Give this a vintage distressed look', 'Curve this text into an arch', 'Suggest a better font for this'];
-      if (selected?.type === 'image') return ['Remove the background', 'Turn this into a two-colour screen print', 'Add a halftone look', 'Make it smaller and centre it'];
+      if (selected?.type === 'image') return ['Rebuild this as shapes I can edit', 'Remove the background', 'Turn this into a two-colour screen print', 'Add a halftone look'];
       // The Artwork Studio has no garment: suggest whole artworks, not placements.
       if (kind === 'asset') return elements.length
         ? ['Make this feel more vintage', 'Add my brand name underneath', 'Try a bolder colour palette', 'Check this artwork for printing']
@@ -316,10 +319,10 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           }
 
           /* Artwork */
-          case 'get_artwork_controls':return ok('Read native artwork controls',artworkControls(h.artwork.read().elements,a.id,a.effect,a.stroke_id));
+          case 'get_artwork_controls':return ok('Read native artwork controls',artworkControls(artworkSiblings(h.artwork.read().elements,a.id),a.id,a.effect,a.stroke_id));
           case 'edit_artwork_structure':case 'trace_artwork':{
             const {elements,scene}=h.artwork.read();
-            const result=name==='trace_artwork'?await traceArtwork(elements,a as never,env.signal):await editAdvancedArtwork(elements,scene,a as never);
+            const result=name==='trace_artwork'?await traceArtwork(elements,a as never,env.signal):NESTED_STRUCTURE.has(a.operation)?await editNested(elements,a.id,list=>editAdvancedArtwork(list,scene,a as never)):await editAdvancedArtwork(elements,scene,a as never);
             h.artwork.write(result.elements,result.selectedId);return ok(result.summary,result.data);
           }
           case 'create_text': case 'create_shape': case 'create_pattern': case 'update_pattern': case 'place_object':case 'update_object': case 'transform_objects': case 'align_objects':
@@ -336,10 +339,10 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
               const {ensureStudioFont}=await import('../../lib/studioFontCatalog');
               await ensureStudioFont(a.font);
             }
-            const { elements, scene } = h.artwork.read();
+            const { elements: canvasElements, scene } = h.artwork.read();
             if (a.side && scene.sided && a.side !== scene.side) h.artwork.showSide(a.side);
             const sceneNow = a.side && scene.sided ? { ...scene, side: a.side as 'front' | 'back' } : scene;
-            const result = name === 'create_text' ? art.createText(elements, sceneNow, a as never)
+            const edit = (elements: DesignElement[]) => name === 'create_text' ? art.createText(elements, sceneNow, a as never)
               : name === 'create_shape' ? art.createShape(elements, sceneNow, a as never)
               : name === 'create_pattern' ? art.createPattern(elements, sceneNow, a as never, h.artwork.patternTargets)
               : name === 'place_object' ? art.placeArtwork(elements,sceneNow,a as never)
@@ -356,6 +359,8 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
               : name === 'apply_image_filter' ? art.applyImageFilter(elements, a as never)
               : name === 'delete_objects' ? art.deleteObjects(elements, a as never)
               : art.clearSide(elements, sceneNow, a.side ?? scene.side);
+            const result = (name === 'apply_effect' && a.effect !== 'faded' ? effectOnPart(canvasElements, a.id, (list, id) => art.applyEffect(list, { ...a, id } as never)) : null)
+              ?? (NESTED_TOOLS.has(name) ? await editNested(canvasElements, a.id, edit) : edit(canvasElements));
             if((name==='place_object'&&a.part)||(name==='transform_objects'&&(a.width!==undefined||a.height!==undefined))){
               const {fitTextInk}=await import('../../lib/assistant/fitTextInk');
               const ids=new Set(name==='place_object'?[a.id]:a.ids as string[]);
@@ -386,6 +391,13 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             if (!scene.sided) return fail('Wear and holes go on a garment, not on an artwork canvas.');
             const sceneNow = a.side && a.side !== scene.side ? (h.artwork.showSide(a.side), { ...scene, side: a.side as 'front' | 'back' }) : scene;
             const result = art.addDistress(elements, sceneNow, a as never);
+            h.artwork.write(result.elements, result.selectedId);
+            return ok(result.summary, result.data);
+          }
+          case 'draw_artwork': case 'edit_drawn_shapes': {
+            const { elements, scene } = h.artwork.read();
+            if (a.side && scene.sided && a.side !== scene.side) h.artwork.showSide(a.side);
+            const result = name === 'draw_artwork' ? drawArtwork(elements, scene, a as never) : editDrawnShapes(elements, scene, a as never);
             h.artwork.write(result.elements, result.selectedId);
             return ok(result.summary, result.data);
           }
@@ -462,12 +474,14 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             return ok(result.summary, { id: a.id, note: 'Raster picture. The earlier version is kept under Versions in the image panel.' });
           }
           case 'generate_artwork': {
+            // Drawings, marks and lettering are made with the editor's own tools, so people can change every part.
+            if (a.reason && a.reason !== 'user-asked-for-picture' && DRAWN_KINDS.includes(a.kind)) return fail('Draw this with draw_artwork so the user can edit every shape. A picture is only for a photo, a texture, or when the user asked for a picture.');
             const image = await env.generateImage({ prompt: a.prompt, kind: a.kind, transparent: a.transparent, colours: a.colours, shape: a.shape });
             const pixels = await imagePixels(image);
             const { elements, scene } = live().artwork.read();
             const result = art.placeImage(elements, a.side && scene.sided ? { ...scene, side: a.side } : scene, { src: image, pixels, x: a.x, y: a.y, width: a.width, name: `AI ${a.name ?? a.kind}`, side: a.side });
             live().artwork.write(result.elements, result.selectedId);
-            return ok(`Generated and placed "${a.name ?? a.kind}" (raster image)`, { ...result.data, note: 'Raster artwork: needs tracing or separation for screen print or embroidery.' });
+            return ok(`Generated and placed "${a.name ?? a.kind}" (raster image)`, { ...result.data, note: 'This is a picture, so its parts cannot be edited one by one. Offer to rebuild it as editable shapes with draw_artwork.' });
           }
 
           /* Labels */

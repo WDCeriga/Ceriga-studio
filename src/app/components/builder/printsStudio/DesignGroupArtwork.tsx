@@ -29,7 +29,7 @@ export const DesignGroupArtwork=memo(function DesignGroupArtwork({ element }: { 
   return <div ref={host} className="relative h-full w-full" style={{ filter: [imageAdjustmentFilter(element), element.artworkBlend?.blur ? `blur(${element.artworkBlend.blur * element.width / Math.max(.0001, width)}px)` : ''].filter(Boolean).join(' ') || undefined, ...artworkFlipStyle(element) }}>
     {/* Children use group coordinates, so the garment texture is applied once by the group itself. */}
     <GarmentPrintTextureContext.Provider value={null}><GarmentPatternReliefContext.Provider value={null}><div data-group-source style={{ position: 'absolute', width, height, transformOrigin: '0 0', transform: `scale(${element.width / width}, ${element.height / height})` }}>
-      {(element.artworkBlend ? blendBands(element) : element.children ?? []).filter(child => !child.hidden).map(child => <div key={child.id} data-group-child={child.id}
+      {(element.artworkBlend ? blendBands(element) : element.children ?? []).filter(child => !child.hidden).map(child => <div key={child.id} data-group-child={child.id} data-clipped-by={(child.clipToArtworkIds ?? (child.clipToArtworkId ? [child.clipToArtworkId] : [])).join(' ') || undefined}
         style={{ position: 'absolute', left: child.x, top: child.y, width: child.width,
           height: child.type === 'text' && child.autoHeight !== false ? undefined : child.height,
           opacity: (child.opacity ?? 100) / 100, transform: `translate(-50%, -50%) rotate(${child.rotation}deg)` }}>
