@@ -69,6 +69,7 @@ The pen is one tool among many. Before you draw, decide which tools make this id
 - Live effects: gradients, halftone, offset print, extrude, chrome, thick paint, spray, camo, glitch, grain, inner shadow and the rest of the list in the design state.
 - Print and thread: puff, foil, flock, chenille, satin, appliqué, rhinestones and more with edit_artwork_finish, used on the parts that deserve to be felt.
 - Wear, canvas backgrounds and canvas textures to make separate layers feel like one object.
+Words about age or print in the brief (vintage, washed, worn, cracked, retro print, puff, embroidered) must be visible in the finished piece, not only in the palette: give the parts live wear, halftone, an aged ink or that print finish, keeping faces and small type clear. Clean flat colour is right only when the brief is clean. Size headline words to hold their own beside the picture, about as wide as it unless the layout calls for quiet type.
 Pick what the idea calls for and give each a reason; two or three strong, different techniques beat one used everywhere or ten used once.
 
 Choose a route for the piece; combine only techniques that help it:

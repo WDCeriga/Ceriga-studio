@@ -264,7 +264,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
       headLength += 1;
     };
     try {
-      setPhase('Reviewing credit cost');state.billing=await confirmAssistantBilling('assistant',controller.signal);
+      setPhase('Reviewing credit cost');state.billing=await confirmAssistantBilling('assistant',controller.signal);setPhase(files.length ? 'Reviewing your references' : target.scope.includes('artwork') ? 'Working on your artwork' : 'Understanding your request');
       // Every artwork edit invalidates the final view, including small placement corrections.
       let artworkRevision = 0, viewedRevision = -1, reviewRounds = 0, waitingForAnswer = false, reviewWarning = '', finalArtworkText = '';
       const artworkScope = target.scope.includes('artwork');
