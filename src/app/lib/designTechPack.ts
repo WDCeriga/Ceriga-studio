@@ -35,7 +35,7 @@ export function invalidateDesignConfirmation(before:BuilderState,after:BuilderSt
  const keys:Record<DesignSection,(keyof BuilderState)[]>={
   'Fit & Measurements':['measurements','customMeasurements','measurementGrading','fit','torsoCrop','importedGarment'],
   'Materials & Colour':['fabricAssignments','fabricType','gsm','materialSpecs','colors','partColors'],
-  'Construction':['importedGarment','garmentDetails','tshirtHemStyles','tshirtStitching','panellingSeams'],
+  'Construction':['importedGarment','garmentDetails','tshirtHemStyles','tshirtStitching','panellingSeams','panellingOpenings','panellingNames'],
   'Artwork & Graphics':['studioArtwork','prints','artworkSlotOverrides'],
  };
  let notes=after.extraDetails;

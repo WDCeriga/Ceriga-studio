@@ -230,6 +230,8 @@ export function buildRealViewBrief(host: Host, view: View, boxes: Record<string,
 
   const details = (Array.isArray(g.details) ? g.details as Detail[] : []).filter((d) => !d.hidden && (d.view ?? 'front') === view);
   lines.push(details.length ? `Details on this side (pockets, zips, drawcords, patches, trims). The reference fixes where each one sits, its size, shape and colour; its material must look real, not drawn:\n${details.map((d) => `- ${detailText(d)}`).join('\n')}` : 'No added details (pockets, zips, patches, trims) on this side beyond the garment construction.');
+  const cut = (host.garment.panelOpenings ?? []).filter((o) => o.view === view);
+  if (cut.length) lines.push(`REQUIRED cut-out openings: real holes cut through the cloth with neatly finished edges, showing the inside of the garment (its inner back) through them, never a sewn-on patch or a darker panel: ${cut.map((o) => `${o.label}, ${across(o.x)}, about ${Math.round(o.y * 100)}% of the way down, ${Math.round(o.width * 100)}% of the garment's width across, shaped exactly as drawn`).join('; ')}.`);
   const tags = visibleLabels(host, view);
   if (tags.length) lines.push(`Labels that show on this side: ${tags.join('; ')}.`);
 

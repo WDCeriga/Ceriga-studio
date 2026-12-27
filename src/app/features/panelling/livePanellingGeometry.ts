@@ -26,7 +26,7 @@ export function livePanellingMarkup(layers: LiveLayer[], cuts: Record<string, st
   const serialize = serializeGeometry;
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048">'+[...layers].sort((a,b)=>a.source.zIndex-b.source.zIndex).map(({id,source,side,matrix})=>{
     if (id==='stitching') return '';
-    const ink=id==='outline'||source.kind==='detail';
+    const ink=id==='outline'||source.kind==='detail'||Boolean(source.trim);
     const raw=ink?source.svgRaw:(source.panellingClipSvgRaw??source.svgRaw);
     return '<g data-panelling-parent="'+id+'" data-technical-ink="'+ink+'"'+(!ink?' data-fabric-only="true"':'')+(side?' data-panelling-side="'+side+'"':'')+' transform="'+matrix+'">'+serialize(raw)+'</g>';
   }).join('') + Object.entries(cuts).map(([id, d]) =>

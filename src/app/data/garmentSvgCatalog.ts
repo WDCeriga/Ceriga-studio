@@ -230,6 +230,8 @@ export interface ResolvedGarmentLayer {
   stitchMask?:string;
   measurementShoulder?:{x:number;y:number};
   measurementUnderarm?:{x:number;y:number};
+  /** A zip, cord, button or other trim on an upload. It is never cut into panels. */
+  trim?: true;
   fabricRegion?: {
     role: string; group?: string; interior?: boolean; defaultFromId?: string; fallbackFromId?: string; parentId?: string;
     materialCategory?: import('./garmentFabrics').FabricCategory;

@@ -23,6 +23,8 @@ export interface PanellingSeam {
   stitchLength?: number;
   mirrorGroupId?: string;
   mirrorLinked?: boolean;
+  /** Set while a ready-made layout is unchanged, so choosing another one can replace it. */
+  layout?: string;
 }
 
 export interface BoundaryLoop {
@@ -44,6 +46,8 @@ export interface PanelRegion {
   area: number;
   seamIds: string[];
   fillOverride?: string;
+  /** The fabric here is cut away, showing the inside of the garment. */
+  opening?: boolean;
   view?: 'front' | 'back';
   fit?: string;
 }

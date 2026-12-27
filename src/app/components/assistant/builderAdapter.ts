@@ -49,6 +49,8 @@ export type BuilderAssistantHost = {
     fabricLooks?: Record<string, import('../../data/garmentFabrics').FabricLook>;
     /** Rib width by part id, in garment canvas units (see ribWidth.ts). */
     ribWidths?: Record<string, number>;
+    /** Panels cut out of the garment, placed as fractions of its width and height. */
+    panelOpenings?: { label: string; view: 'front' | 'back'; x: number; y: number; width: number; height: number }[];
     measurements: { id: string; label: string; values: Record<string, string> }[]; baseSize: string; unit: string;
     wash: WashEdit; stitching?: string; notes: Record<string, string>;
     quantities?:unknown;setQuantities?(args:Record<string,unknown>):unknown;

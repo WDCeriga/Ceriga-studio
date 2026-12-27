@@ -2,7 +2,7 @@ import {artworkPixelRatio} from '../../../lib/artworkResolution';
 import {maskOutlineUrl} from '../../../lib/maskOutline';
 import {isWearCutoutMutation} from './GarmentWearAppearance';
 import { useEffect, useState,useRef } from 'react';
-import { OPENING_PARTS, isOpeningSliding,openingAtRest } from './openingWindow';
+import { OPENING_PARTS, PANEL_DRAWING, isOpeningSliding,openingAtRest } from './openingWindow';
 
 export interface GarmentDrawingMask {
   canvas: HTMLCanvasElement;
@@ -54,7 +54,7 @@ export const partDrawing = (layer: Element) => layer.querySelector<SVGSVGElement
 function maskSourceSvgs(preview: HTMLElement) {
   return [...preview.querySelectorAll<SVGSVGElement>('svg')].filter(svg => {
     const layer = svg.closest('[data-closed-fabric]');
-    return (!layer || partDrawing(layer) === svg) && !svg.closest(OPENING_PARTS);
+    return (!layer || partDrawing(layer) === svg) && !svg.closest(OPENING_PARTS+','+PANEL_DRAWING);
   }).filter(svg =>
     !svg.closest('[data-artwork-camera-layer],[data-wear-backing],[data-garment-label-overlay],[data-editor-chrome],[data-print-id]') &&
     !svg.parentElement?.closest('svg') && getComputedStyle(svg).visibility !== 'hidden');
@@ -165,7 +165,7 @@ export function useGarmentDrawingMask(zone: HTMLDivElement | null, side: 'front'
     };
     const observer = new MutationObserver(records=>{
       // Artwork being added, removed or edited never changes the garment's shape, so it does not trigger a re-render.
-      records=records.filter(record=>record.target===zone?record.type==='attributes':!(record.target instanceof Element)||!record.target.closest('[data-artwork-camera-layer],[data-print-id],[data-editor-chrome]'));
+      records=records.filter(record=>record.target===zone?record.type==='attributes':!(record.target instanceof Element)||!record.target.closest('[data-artwork-camera-layer],[data-print-id],[data-editor-chrome],'+PANEL_DRAWING));
       records=records.filter(record=>!isWearCutoutMutation(record));
       if(!records.length)return;
       // Geometry stays in garment coordinates during zoom. Refresh its raster once

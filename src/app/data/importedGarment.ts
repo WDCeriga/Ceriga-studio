@@ -384,6 +384,7 @@ export function importedGarmentLayers(garment: ImportedGarment, view: 'front' | 
       id: part.id, assetId: `${garment.provenance.garmentVersion}:${part.id}`, category: part.semanticType,
       displayName: part.name, svgRaw: isConstructionInk(part) ? maskImportedZipInk(part.svg, zips) : editableRegion ? hosted.length ? hostedRegionSvg(editableRegion.path, hosted) : constructionRegionSvg(editableRegion.path) : part.svg, kind: 'solid', zIndex: movable ? topOrder + (plan.attachedTo.has(part.id) ? 2 : 1) : part.layerOrder, ...(plan.attachedTo.has(part.id) ? { transformLayerId: plan.attachedTo.get(part.id) } : {}),
       tint: isConstructionInk(part) ? undefined : part.colorable ? insideColour(part) ?? importedPartColor(part, colors) : part.color,
+      ...(fabricRegions.size && !region && !isConstructionInk(part) && (part.layerKind === 'detail' || isImportedHardware(part)) ? { trim: true as const } : {}),
       ...(region ? { fabricRegion: { role: region.semanticType,
         ...(part.estimatedFromPartId ? { defaultFromId: part.estimatedFromPartId } : {}),
         ...(linkedFabricGroup ? { group: region.fabricGroupId } : {}),

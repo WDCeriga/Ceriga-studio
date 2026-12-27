@@ -54,7 +54,7 @@ export function reflowPanelSeams(seams:PanellingSeam[],side:'front'|'back',oldFi
  return seams.map(seam=>{
   if((seam.view??'front')!==side||(seam.fit??oldFit)!==oldFit)return seam;
   const id=seam.parentSurfaceId??'base',a=before[id],b=after[id];if(!a||!b)return {...seam,fit:newFit};
-  return {...seam,fit:newFit,anchors:seam.anchors.map((p,i)=>{let q=mapPartPoint(p,a,b);if(i===0||i===seam.anchors.length-1)q=nearest(q,rings[id]??[]);return {...p,...q,incoming:p.incoming?mapPartPoint(p.incoming,a,b):undefined,outgoing:p.outgoing?mapPartPoint(p.outgoing,a,b):undefined};})};
+  return {...seam,fit:newFit,anchors:seam.anchors.map((p,i)=>{let q=mapPartPoint(p,a,b);if((i===0||i===seam.anchors.length-1)&&!(seam.anchors.length>2&&Math.hypot(seam.anchors[0].x-seam.anchors.at(-1)!.x,seam.anchors[0].y-seam.anchors.at(-1)!.y)<.01))q=nearest(q,rings[id]??[]);return {...p,...q,incoming:p.incoming?mapPartPoint(p.incoming,a,b):undefined,outgoing:p.outgoing?mapPartPoint(p.outgoing,a,b):undefined};})};
  });
 }
 export function reflowPanelBoundaries(rows:BoundaryLoop[],side:'front'|'back',oldFit:string,newFit:string,before:Record<string,PartFrame>,after:Record<string,PartFrame>,rings:Record<string,Point[][]>={},roles:Record<string,('outer'|'hole')[]>={}){
