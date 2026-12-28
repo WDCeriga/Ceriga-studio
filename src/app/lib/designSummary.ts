@@ -4,6 +4,8 @@
  * mostly drawing data (positions, shadows, frames); only what describes the garment itself is taken from it here.
  * Values are plain English option names, translated where they are shown. No React, no requests.
  */
+import { decorationOf } from './artworkFinishes';
+import type { DesignElement } from '../components/builder/PrintsDesignStep';
 import { packagingSummary, type PackagingDesign } from '../data/packaging';
 import * as options from '../data/builderSteps';
 import { FABRIC_LIBRARY } from '../data/garmentFabrics';
@@ -164,7 +166,8 @@ export function designSummary(specs: Data): DesignSummary {
   // The saved list repeats the choices above, so it only stands in when those are missing or the garment is an uploaded design.
   if (written && (state.designMode || !construction.length)) construction.push({ label: 'construction', value: written });
 
-  const decorated = layers(specs.decoration ?? specs.printing, images), artwork = decorated.length ? decorated : layers(list(state.studioArtwork).length ? state.studioArtwork : state.prints, images);
+  // What the canvas shows wins: studio artwork replaces the older prints, even in orders that listed both.
+  const studio = Array.isArray(state.studioArtwork) && !state.designMode, decorated = studio ? [] : layers(specs.decoration ?? specs.printing, images), artwork = decorated.length ? decorated : layers(studio ? list(state.studioArtwork).map(item => ({ ...item, method: decorationOf(item as unknown as DesignElement).method })) : state.studioArtwork ?? state.prints, images);
   const extra = (Array.isArray(specs.requiredCapabilities) ? specs.requiredCapabilities.map(text) : []).filter(Boolean);
   const methods = unique([...artwork.map(item => item.details[0] ?? ''), ...(artwork.length ? [] : extra)]);
   const sewn = list(state.garmentLabels).map(sewnLabel), printed = layers(specs.labels, images);

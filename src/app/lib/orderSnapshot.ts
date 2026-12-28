@@ -82,8 +82,10 @@ export async function buildOrderSnapshot(state: BuilderState, projectId?: string
   const measurements = Object.fromEntries(keys.map(key => [ownNames.get(key) ?? key, oneSize ? { m: state.measurements?.[key]?.[base] || defaults[key]?.[base] || '' } : Object.fromEntries(SIZES.map(size => [size, state.measurements?.[key]?.[size] || defaults[key]?.[size] || '']))]));
   // The neck, sleeves and hem read from the upload; a hat or a bag has none.
   const read = product && (product.kind === 'top' || product.kind === 'dress') ? importedConstructionTypes(state.importedGarment!) : undefined;
-  const decoration = state.designMode?designArtwork(state).map(({content,...layer})=>({...layer,method:layer.printMethod??'To confirm',...(layer.type==='text'?{text:content}:{})})):layerSummary(state.prints, defaultPrintMethod);
+  const decoration = state.designMode?designArtwork(state).map(({content,...layer})=>({...layer,method:layer.printMethod??'To confirm',...(layer.type==='text'?{text:content}:{})})):layerSummary(state.studioArtwork ? [] : state.prints, defaultPrintMethod); // The studio's artwork replaces the older prints, as on the canvas.
   const studioCount = state.studioArtwork?.length ?? 0;
+  // Embroidered or puffed artwork needs a factory that does it, not one that prints.
+  const studioMethods = layerSummary((state.studioArtwork ?? []).filter(element => !element.hidden) as BuilderState['prints'], defaultPrintMethod).map(layer => layer.method).filter((method): method is string => Boolean(method));
   const { packed, files } = await extractImages(state);
 
   // The fabric page shows this name, weight and blend, so the factory gets the same even if nobody touched it.
@@ -138,7 +140,7 @@ export async function buildOrderSnapshot(state: BuilderState, projectId?: string
       state.stitchingType && `${state.stitchingType} stitching`,
       state.fadingType && state.fadingType !== 'none' ? `${state.fadingType} wash` : undefined,
     ].filter((item): item is string => Boolean(item)),
-    requiredCapabilities: [...new Set([...decoration.map(layer => layer.method).filter((m): m is string => Boolean(m)&&(!state.designMode||m!=='To confirm')), ...(!state.designMode&&studioCount ? [defaultPrintMethod] : [])])],
+    requiredCapabilities: [...new Set([...decoration.map(layer => layer.method).filter((m): m is string => Boolean(m)&&(!state.designMode||m!=='To confirm')), ...(state.designMode ? [] : studioMethods)])],
     imageFiles: Object.fromEntries([...files].map(([id, file]) => [id, file.name])),
     builderState: packed,
   };
