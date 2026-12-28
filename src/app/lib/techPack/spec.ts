@@ -194,7 +194,7 @@ function bomRows(source: TechPackSource, spec: Pick<TechPackSpec, 'stitching' | 
     const ribBand = build && /rib/.test(build), folded = build && !ribBand && build !== 'raw' && build !== 'distressed' && build !== 'binding';
     const fabric = folded && mainFabric ? mainFabric : part.fabric;
     const ribMissing = ribBand && !/rib/i.test(part.fabric?.name ?? '');
-    const name = ribMissing ? `Rib knit (1×1 or 2×2, to match ${mainFabric?.name ?? 'body'}) · weight to confirm` : fabric ? `${fabric.name} · ${state.materialSpecs?.composition && part.role === 'body' ? state.materialSpecs.composition : fabric.composition} · ${part.role === 'body' && Number(state.gsm) > 0 ? state.gsm : fabric.gsm} GSM` : 'Fabric to confirm';
+    const name = ribMissing ? `Rib knit (1×1 or 2×2, to match ${mainFabric?.name ?? 'body'}) · weight to confirm` : fabric ? `${fabric.name} · ${state.materialSpecs?.composition && (part.role === 'body' || part.fabric?.id.startsWith('yarn-') && state.fabricAssignments?.garmentDefault?.startsWith('yarn-')) ? state.materialSpecs.composition : fabric.composition} · ${part.role === 'body' && Number(state.gsm) > 0 ? state.gsm : fabric.gsm} GSM` : 'Fabric to confirm';
     const colour = hexOf(part.colour);
     const key = `${name}|${colour}`;
     const existing = groups.get(key);

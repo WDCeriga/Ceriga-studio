@@ -107,10 +107,10 @@ export function validateFabricSources(records: readonly FabricSourceRecord[], id
     }
   }
 }
-validateFabricSources(FABRIC_SOURCES, FABRIC_LIBRARY.map(fabric => fabric.id));
+validateFabricSources(FABRIC_SOURCES, FABRIC_LIBRARY.filter(fabric => !fabric.textureOf).map(fabric => fabric.id));
 
 export function fabricSourceRecord(fabric: GarmentFabric): FabricSourceRecord {
-  return FABRIC_SOURCES.find(record => record.fabricPresetId === fabric.id)
+  return FABRIC_SOURCES.find(record => record.fabricPresetId === (fabric.textureOf ?? fabric.id))
     ?? { fabricPresetId: fabric.id, sourceType: 'procedural', sourceStatus: 'unresolved', status: 'unresolved', reason: 'No dedicated source registered.' };
 }
 
@@ -218,4 +218,4 @@ export function fabricScanSurface(chosen: GarmentFabric, interior = false) {
 
 /** Close-up shading for pickers: small files, loaded only when a swatch is on screen, tinted by the colour behind them. */
 const swatchUrls = import.meta.glob<string>('../../assets/fabrics/swatches/*.png', { eager: true, query: '?url&no-inline', import: 'default' });
-export const fabricSwatchUrl = (fabricId: string): string | undefined => swatchUrls[`../../assets/fabrics/swatches/${fabricId}.png`];
+export const fabricSwatchUrl = (fabricId: string): string | undefined => swatchUrls[`../../assets/fabrics/swatches/${FABRIC_LIBRARY.find(fabric => fabric.id === fabricId)?.textureOf ?? fabricId}.png`];

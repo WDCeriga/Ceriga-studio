@@ -1,3 +1,4 @@
+import { inYarn, isYarnKnit } from './productFabrics';
 import { pathPoints } from './importedStitchStyles';
 import type { ImportedGarment } from './importedGarment';
 import { backPartsByPlace } from './importedBackMatch';
@@ -122,10 +123,12 @@ export function ribFabrics(garment: ImportedGarment, ribbed = ribbedParts(garmen
   const back = (constructionRegionsForView(garment, 'back')?.regions ?? []).filter(region => region.view === 'back');
   const wide = new Set([...ribStrokes(inkOf(garment, 'front') ?? '', front).keys(), ...ribStrokes(inkOf(garment, 'back') ?? '', back).keys()]);
   const byPlace = backPartsByPlace(garment);
+  // A hat or a sweater is knitted from yarn; only cut-and-sewn garments take cotton rib by the metre.
+  const knit = isYarnKnit(garment.manifest.garmentType) ? inYarn : (id: string) => id;
   return Object.fromEntries(ribbed.map(id => {
     const part = garment.parts.find(item => item.id === id);
-    if (part && BAND.test(`${part.semanticType} ${part.name}`)) return [id, fine];
-    return [id, wide.has(id) || wide.has(byPlace.get(id) ?? '') ? 'rib-wide' : 'rib-2x2'];
+    if (part && BAND.test(`${part.semanticType} ${part.name}`)) return [id, knit(fine)];
+    return [id, knit(wide.has(id) || wide.has(byPlace.get(id) ?? '') ? 'rib-wide' : 'rib-2x2')];
   }));
 }
 
