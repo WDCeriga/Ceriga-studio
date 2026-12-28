@@ -1,8 +1,8 @@
 import { toast } from 'sonner';
 import { useState, type FormEvent } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router';
-import type { OrderQuantityPlan } from '../data/orderQuantities';
+import { Navigate, useLocation, useNavigate } from 'react-router';
+import { emptySizeBreakdown, type OrderQuantityPlan } from '../data/orderQuantities';
 import { createOrderFromSubmit, type OrderDelivery, type UserOrder } from '../data/userOrders';
 import { useStudioLight } from '../hooks/useStudioLight';
 import { loadPrefs, hasDeliveryAddress } from '../lib/settings';
@@ -37,6 +37,11 @@ export default function Delivery() {
   const [prefilled] = useState(() => hasDeliveryAddress(loadPrefs().delivery));
   const [form, setForm] = useState<OrderDelivery>(() => (prefilled ? { ...EMPTY, ...loadPrefs().delivery } : EMPTY));
   const [tried, setTried] = useState(false);
+  const [sending, setSending] = useState(false);
+  // Packaging has no sizes step of its own, so how many is asked here.
+  const asksUnits = st?.from === 'packaging' && !st.orderQuantities;
+  const [units, setUnits] = useState('');
+  const unitCount = /^\d+$/.test(units.trim()) ? Number(units) : 0, unitsBad = asksUnits && unitCount < 1;
 
   const invalid = (key: keyof OrderDelivery) => {
     if (!tried) return false;
@@ -44,7 +49,7 @@ export default function Delivery() {
     if (REQUIRED.includes(key) && !value) return true;
     return key === 'email' && Boolean(value) && !EMAIL.test(value);
   };
-  const hasErrors = tried && REQUIRED.some(invalid);
+  const hasErrors = tried && (REQUIRED.some(invalid) || unitsBad);
 
   const back = () => {
     if (st?.from === 'manufacturer') { navigate(-1); return; }
@@ -56,13 +61,21 @@ export default function Delivery() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (sending) return;
     setTried(true);
-    const bad = REQUIRED.some((key) => !String(form[key] ?? '').trim()) || !EMAIL.test(form.email.trim());
+    const bad = unitsBad || REQUIRED.some((key) => !String(form[key] ?? '').trim()) || !EMAIL.test(form.email.trim());
     if (bad) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
     const clean = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])) as OrderDelivery;
+    // After a reload the browser may have let go of the artwork; an order must never arrive without it.
+    const held = new Set((st?.files ?? []).filter(file => file instanceof File).map(file => file.name));
+    if (Object.values((st?.specifications?.imageFiles ?? {}) as Record<string, string>).some(name => !held.has(name))) {
+      toast.error('Your artwork is no longer loaded. Go back to your design and continue from there.');
+      return;
+    }
+    setSending(true);
     let order;
     try {
     order = await createOrderFromSubmit({
@@ -70,7 +83,7 @@ export default function Delivery() {
       productName: st?.productName,
       garmentType: st?.garmentType,
       kind: techPack ? 'tech-pack' : 'production',
-      orderQuantities: st?.orderQuantities,
+      orderQuantities: asksUnits ? { mode: 'custom_clothing', sample: { id: 'sample', kind: 'sample', bySize: emptySizeBreakdown() }, bulkRuns: [{ id: 'bulk-1', kind: 'bulk', targetTotal: unitCount, bySize: { ...emptySizeBreakdown(), m: unitCount } }] } : st?.orderQuantities,
       delivery: clean,
       notes: st?.notes,
       specifications: st?.specifications,
@@ -82,7 +95,7 @@ export default function Delivery() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not send your order. Try again.');
       return;
-    }
+    } finally { setSending(false); }
     navigate(`/orders/${order.id}`, { replace: true });
   };
 
@@ -94,6 +107,9 @@ export default function Delivery() {
     </label>
   );
 
+  // Opened on its own there is nothing to order.
+  if (!st) return <Navigate to="/projects" replace />;
+
   return (
     <div className="cx fm fm-page">
       <form className="fm-wrap" onSubmit={submit} noValidate>
@@ -102,6 +118,15 @@ export default function Delivery() {
           <h1 className="cx-title">Delivery</h1>
           <p className="cx-sub">Where we send your order, and how we reach you about it.{st?.productName && st.from !== 'manufacturer' ? ` For ${st.productName}.` : ''}</p>
         </header>
+
+        {asksUnits && <fieldset className="fm-set">
+          <legend>Quantity</legend>
+          <label className="fm-field">
+            <span className="fm-label">How many</span>
+            <input className="fm-input" inputMode="numeric" placeholder="500" value={units} aria-invalid={tried && unitsBad} onChange={(e) => setUnits(e.target.value)} />
+            {tried && unitsBad && <span className="fm-error">Enter how many you need.</span>}
+          </label>
+        </fieldset>}
 
         <fieldset className="fm-set">
           <legend>Contact</legend>
@@ -138,7 +163,7 @@ export default function Delivery() {
 
         {hasErrors && <p className="fm-error" role="alert">Fill in the highlighted fields to continue.</p>}
         <div className="fm-actions">
-          <button type="submit" className="cx-btn cx-btn-dark">{techPack ? 'Continue to payment' : 'Request a quote'}</button>
+          <button type="submit" className="cx-btn cx-btn-dark" disabled={sending}>{sending ? 'Sending…' : techPack ? 'Continue to payment' : 'Request a quote'}</button>
           <span className="fm-hint">{techPack ? 'You pay for the tech pack on the next page.' : 'Free, and nothing is charged. You choose a price and pay only after we send your quote.'}</span>
         </div>
       </form>

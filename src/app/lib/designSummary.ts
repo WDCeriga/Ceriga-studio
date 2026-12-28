@@ -4,6 +4,7 @@
  * mostly drawing data (positions, shadows, frames); only what describes the garment itself is taken from it here.
  * Values are plain English option names, translated where they are shown. No React, no requests.
  */
+import { packagingSummary, type PackagingDesign } from '../data/packaging';
 import * as options from '../data/builderSteps';
 import { FABRIC_LIBRARY } from '../data/garmentFabrics';
 import { LABEL_CATEGORIES, LABEL_FOLDS, LABEL_METHODS, LABEL_POSITIONS } from '../data/garmentLabels';
@@ -120,6 +121,13 @@ function words(value: unknown): string {
   return named(value);
 }
 
+/** The packaging made in the packaging studio, in the same words its own review uses. */
+function packagingRows(value: unknown): SpecRow[] {
+  const saved = object(value), design = object(saved.designs)[text(saved.active)];
+  if (!design || !Array.isArray(object(design).elements)) return [];
+  return packagingSummary(design as PackagingDesign).filter(([, said]) => said && !/^(none|not set)$/i.test(said)).map(([label, said]) => ({ label, value: said, own: true }));
+}
+
 export function designSummary(specs: Data): DesignSummary {
   const state = object(specs.builderState), images = object(specs.imageFiles), recorded = object(specs.materialSpecs ?? state.materialSpecs);
   const from = (key: string) => text(specs[key]) || text(state[key]);
@@ -167,7 +175,7 @@ export function designSummary(specs: Data): DesignSummary {
     materials: [...choice('fit', from('fit')), ...row('fabric', fabric.join(', ')), ...row('weight', weight && (/gsm/i.test(weight) ? weight : weight + ' gsm')), ...row('composition', text(recorded.composition)), ...row('blend', text(recorded.blendRecipe))],
     colours, parts, construction, artwork, labels,
     packaging: Array.isArray(specs.packaging) ? layers(specs.packaging, images) : [],
-    packagingRows: [...choice('packaging', specs.packagingType ?? (typeof specs.packaging === 'string' ? specs.packaging : '')), ...trim('packagingColour', specs.packagingColor)],
+    packagingRows: [...choice('packaging', specs.packagingType ?? (typeof specs.packaging === 'string' ? specs.packaging : '')), ...trim('packagingColour', specs.packagingColor), ...packagingRows(state.packagingDesign)],
     other: Object.entries(specs).filter(([key]) => !INTERNAL.has(key) && !SHOWN.has(key)).flatMap(([key, value]) => { const said = words(value); return said && said.length <= 400 ? row(plain(key), said, true) : []; }),
     fabric, methods,
   };

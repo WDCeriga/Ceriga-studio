@@ -1,6 +1,7 @@
 import {useTabletPanel,TabletPanelToggle} from '../components/builder/shell/TabletWorkspace';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { toast } from 'sonner';
 import { askToSaveChanges } from '../components/NativeUiLayers';
 import { ArrowLeft, Check, Loader2 } from 'lucide-react';
 import { PackagingPanelPreviewProvider } from '../components/builder/PackagingPanelPreviewContext';
@@ -49,6 +50,7 @@ export function PackagingEditor() {
   const [mode, setMode] = useState<Mode>('design');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [limited, setLimited] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [tool, setTool] = useState<string>(PACKAGING_TOOLS[0]);
   const [selection, setSelection] = useState<string | null>(null);
   const tabletPanel=useTabletPanel(tool+'|'+mode);
@@ -164,7 +166,19 @@ export function PackagingEditor() {
 
   const toDelivery = async () => {
     const id = status === 'saved' && projectId ? projectId : await save();
-    navigate('/delivery', { state: { from: 'packaging', projectId: id ?? undefined, productName: name || 'Packaging', garmentType: 'Packaging' } });
+    if (!id) { toast.error('Save your packaging before ordering.'); return; }
+    setPreparing(true);
+    try {
+      // The factory gets the design as made, its original pictures and a drawing of every side.
+      const [{ extractImages }, { packagingOrderPdf }] = await Promise.all([import('../lib/orderSnapshot'), import('../components/builder/PackagingReview')]);
+      const { packed, files } = await extractImages({ packagingDesign: { ...value, designs: { [value.active]: design }, presets: [] } });
+      const drawing = await packagingOrderPdf(design);
+      const specifications = { schemaVersion: 3, source: 'builder', projectId: id, sizing: 'One size', imageFiles: Object.fromEntries([...files].map(([key, file]) => [key, file.name])), builderState: packed };
+      navigate('/delivery', { state: { from: 'packaging', projectId: id, productName: name || 'Packaging', garmentType: 'Packaging', specifications, files: [...files.values(), drawing] } });
+    } catch (error) {
+      console.warn('[Packaging] order could not be prepared', error);
+      toast.error('Could not prepare your packaging for the order. Try again.');
+    } finally { setPreparing(false); }
   };
 
   const setWorkflowTool = (next: string) => { setTool(next); if (next !== 'Design') setSelection(null); setMode('design'); };
@@ -194,7 +208,7 @@ export function PackagingEditor() {
                 <button type="button" role="tab" aria-selected={mode === 'review'} onClick={() => setMode('review')}>Review & export</button>
               </div>
               <button type="button" className="cx-btn cx-btn-line cx-btn-sm" disabled={status === 'saving' || status === 'loading' || Boolean(loadError)} onClick={() => void save()}>Save</button>
-              <button type="button" className="cx-btn cx-btn-dark cx-btn-sm pk-continue" disabled={status === 'saving' || status === 'loading' || Boolean(loadError)} onClick={() => void toDelivery()}>Continue to delivery</button>
+              <button type="button" className="cx-btn cx-btn-dark cx-btn-sm pk-continue" disabled={preparing || status === 'saving' || status === 'loading' || Boolean(loadError)} onClick={() => void toDelivery()}>{preparing ? 'Preparing…' : 'Continue to delivery'}</button>
             </div>
           </header>
 

@@ -31,7 +31,7 @@ async function hashId(text: string) {
 }
 
 /** Copy the state with every large image replaced by a reference; collect each image once as a file. */
-async function extractImages(state: unknown) {
+export async function extractImages(state: unknown) {
   const files = new Map<string, File>();
   const walk = async (value: unknown, path: string): Promise<unknown> => {
     if (typeof value === 'string') {

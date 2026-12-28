@@ -44,15 +44,20 @@ export async function createPackagingPdf(design: PackagingDesign) {
   const views = design.category === 'none' ? ['closed'] as const : design.category === 'box' ? ['closed', 'open'] as const : ['front', 'back'] as const;
   for (const view of views) {
     pdf.addPage(); pdf.setFontSize(13); pdf.text(`${packagingTemplate(design.templateId).name} / ${view}`, 15, 20);
-    pdf.addImage(await raster(await renderSurfaceViewToSvg(<PackagingArtwork design={design} view={view} />)), 'PNG', 15, 35, 180, 169);
+    pdf.addImage(await raster(await renderSurfaceViewToSvg(<PackagingArtwork design={design} view={view} />)), 'PNG', 15, 35, 180, 169, undefined, 'FAST');
     pdf.setFontSize(9); pdf.text('Concept preview. Not a production dieline.', 15, 225);
   }
-  for (const panel of [...new Set(design.category === 'none' ? [] : design.elements.map(element => element.panel))]) {
+  const drawn = (Object.keys(design.artworkSurfaces ?? {}) as PackagingPanel[]).filter(panel => design.artworkSurfaces?.[panel]?.document?.elements?.some(element => !element.hidden));
+  for (const panel of [...new Set(design.category === 'none' ? [] : [...design.elements.map(element => element.panel), ...drawn])]) {
     pdf.addPage(); pdf.setFontSize(13); pdf.text(PANEL_NAMES[panel], 15, 20);
-    pdf.addImage(await raster(await renderSurfaceViewToSvg(<PackagingArtwork design={{ ...design, selectedPanel: panel }} view="panel" />)), 'PNG', 15, 35, 180, 169);
+    pdf.addImage(await raster(await renderSurfaceViewToSvg(<PackagingArtwork design={{ ...design, selectedPanel: panel }} view="panel" />)), 'PNG', 15, 35, 180, 169, undefined, 'FAST');
     pdf.setFontSize(9); pdf.text('Artwork positioning reference. Separate panel SVG contains artwork only.', 15, 225);
   }
   return pdf;
+}
+/** The packaging drawings as a file that travels with an order. */
+export async function packagingOrderPdf(design: PackagingDesign) {
+  return new File([(await createPackagingPdf(design)).output('blob')], 'packaging-design.pdf', { type: 'application/pdf' });
 }
 export function PackagingReview({ design }: { design?: PackagingDesign }) {
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);

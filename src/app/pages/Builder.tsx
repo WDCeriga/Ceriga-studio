@@ -2416,11 +2416,20 @@ function BuilderContent() {
       toast.error('Could not prepare your design for the order. Try again.');
       return;
     }
+    // Packaging made for this garment goes with it as drawings of every side.
+    let packagingFiles: File[] = [];
+    if (state.packagingDesign && packagingDesign.category !== 'none') try {
+      packagingFiles = [await (await import('../components/builder/PackagingReview')).packagingOrderPdf(packagingDesign)];
+    } catch (error) {
+      console.warn('[Builder] packaging drawing failed', error);
+      toast.error('Could not prepare your packaging for the order. Try again.');
+      return;
+    }
     void import('../lib/builderTracking').then(t => t.trackBuilderEvent('order_started'));
     // Ordering keeps the design: save it first, then leave without the unsaved-changes prompt.
     if (dirtyRef.current && !(await handleSaveRef.current(false))) { toast.error('Save your design before ordering.'); return; }
     leavingRef.current = true;
-    navigate('/delivery', { state: { productId, projectId: dbProjectId ?? undefined, productName, garmentType: state.garmentType, orderQuantities: state.orderQuantities, specifications: snapshot.specifications, files: snapshot.files } });
+    navigate('/delivery', { state: { productId, projectId: dbProjectId ?? undefined, productName, garmentType: state.garmentType, orderQuantities: state.orderQuantities, specifications: snapshot.specifications, files: [...snapshot.files, ...packagingFiles] } });
   };
 
   useEffect(() => {
