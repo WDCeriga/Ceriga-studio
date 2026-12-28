@@ -57,6 +57,6 @@ check('Bulk distribution keeps exact totals', () => {
 });
 check('Incomplete bulk size split blocks delivery', () => {
   const plan=model.defaultOrderQuantityPlan();plan.bulkRuns=[{...model.newBulkRun(),targetTotal:100,bySize:model.distributeQuantity(50)}];
-  const html=renderInspector(plan);assert.ok(/class="order-continue" disabled=""/.test(html));assert.ok(html.includes('Match each bulk size split'));
+  const html=renderInspector(plan);assert.ok(/class="order-continue" disabled=""/.test(html));assert.ok(html.includes('The sizes must add up to the quantity'));
 });
 console.log(`${checks} order studio checks passed.`);

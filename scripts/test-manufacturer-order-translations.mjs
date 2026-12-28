@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as React from 'react';
+import * as JsxRuntime from 'react/jsx-runtime';
 import * as Icons from 'lucide-react';
 import { transformWithEsbuild } from 'vite';
 
@@ -16,6 +17,7 @@ const helpers={exports:{}};
 new Function('module','exports',(await transformWithEsbuild(await fs.readFile('src/app/lib/manufacturerOrderView.ts','utf8'),'helper.ts',{format:'cjs'})).code)(helpers,helpers.exports);
 const view={exports:{}};
 const imports={
+  'react/jsx-runtime':JsxRuntime,
   react:{...React,useMemo:callback=>callback()},
   'react-router':{Link:({to,children,...props})=>React.createElement('a',{...props,href:to},children)},
   'lucide-react':Icons,

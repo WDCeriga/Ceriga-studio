@@ -71,6 +71,10 @@ ok(Math.abs(productWidthCm({ importedGarment: hat, measurements: { openingWidth:
 const names = Object.keys(productMeasurementPresets(hat));
 for (const [text, id] of [['Cuff height', 'cuffHeight'], ['Hat opening', 'openingWidth'], ['Total height', 'hatHeight'], ['Length', 'hatHeight']]) ok(matchMeasurement(text, names) === id, `"${text}" lands on ${id}, not ${matchMeasurement(text, names)}`);
 
+// The fabric page shows a name, weight and blend from the start: the factory must get the same ones.
+const clothOrder = async extra => (await buildOrderSnapshot({ productId: 'sh-001', fit: 'regular', colors: [], labels: [], packaging: [], prints: [], extraDetails: {}, neckType: 'crew', sleeveType: 'set-in', sleeveLength: 'short', measurementUnit: 'cm', importedGarment: hat, measurements: {}, fabricAssignments: { garmentDefault: 'yarn-rib-2x2', unlinkedGroups: [], assignments: {} }, ...extra }, null)).specifications;
+const untouched = await clothOrder({}); ok(untouched.fabricType === 'yarn-rib-2x2' && untouched.gsm === 360 && untouched.materialSpecs.composition === '100% acrylic', 'an untouched fabric still reaches the factory');
+const chosen = await clothOrder({ fabricType: 'My own wool', gsm: '500' }); ok(chosen.fabricType === 'My own wool' && chosen.gsm === 500 && !chosen.materialSpecs, 'a chosen fabric is sent as chosen');
 const order = (await buildOrderSnapshot({ productId: 'sh-001', fit: 'regular', colors: [], labels: [], packaging: [], prints: [], extraDetails: {}, neckType: 'crew', sleeveType: 'set-in', sleeveLength: 'short', measurementUnit: 'cm', importedGarment: hat, measurements: { hatHeight: { m: '30' }, halfLength: { m: '50' } } }, undefined, undefined, productMeasurementPresets(hat))).specifications;
 ok(order.measurements.hatHeight.m === '30' && Object.keys(order.measurements.hatHeight).join() === 'm', 'the order carries one size with the edited height');
 ok(!order.measurements.halfLength && !order.neckType && !order.sleeveType && !order.sleeveLength && !order.fit, 'nothing from a T-shirt reaches the factory');

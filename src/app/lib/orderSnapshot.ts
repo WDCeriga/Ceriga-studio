@@ -6,6 +6,7 @@ import { productMeasurementPresets, productProfile } from '../data/productMeasur
 import { importedConstructionTypes } from '../data/importedConstructionTypes';
 import { measurementLabelsForPresets, labelName } from './measurementLabels';
 import { baseSize } from './measurementGrading';
+import { FABRIC_LIBRARY } from '../data/fabricLibrary';
 import { fitMeasurements } from './builderMeasurementDefaults';
 
 /**
@@ -85,6 +86,10 @@ export async function buildOrderSnapshot(state: BuilderState, projectId?: string
   const studioCount = state.studioArtwork?.length ?? 0;
   const { packed, files } = await extractImages(state);
 
+  // The fabric page shows this name, weight and blend, so the factory gets the same even if nobody touched it.
+  const fabric = FABRIC_LIBRARY.find(item => item.id === state.fabricAssignments?.garmentDefault);
+  const composition = state.materialSpecs?.composition || (!state.fabricType || state.fabricType === fabric?.id || state.fabricType === fabric?.name ? fabric?.composition : undefined);
+
   const specifications: NonNullable<UserOrder['specifications']> = {
     schemaVersion: 3,
     source: 'builder',
@@ -92,9 +97,10 @@ export async function buildOrderSnapshot(state: BuilderState, projectId?: string
     fit: product && !product.hasFit ? undefined : fit,
     ...(product ? { garmentType: state.importedGarment!.manifest.garmentType.replace(/[-_]/g, ' '), measurementLabels: Object.fromEntries(measurementLabelsForPresets(Object.fromEntries(keys.filter(key => product.sizes[key]).map(key => [key, {}]))).map(row => [row.id, labelName(row.label)])) } : {}),
     ...(oneSize ? { sizing: 'One size' } : {}),
-    fabricType: state.designMode?state.fabricAssignments?.garmentDefault??state.fabricType:state.fabricType,
-    ...(state.designMode?{materialSpecs:state.materialSpecs,fabricAssignments:state.fabricAssignments,designTechPackReview:designTechPackChecks(state),importedMeasurements:state.importedGarment?.sizeMeasurements,measurementStatus:startingSizesNote(state,keys)}:{}),
-    gsm: Number(state.gsm) || undefined,
+    fabricType: state.designMode?state.fabricAssignments?.garmentDefault??state.fabricType:state.fabricType||fabric?.id,
+    ...(composition && !state.designMode ? { materialSpecs: { composition } } : {}),
+    ...(state.designMode?{materialSpecs:{...state.materialSpecs,...(composition?{composition}:{})},fabricAssignments:state.fabricAssignments,designTechPackReview:designTechPackChecks(state),importedMeasurements:state.importedGarment?.sizeMeasurements,measurementStatus:startingSizesNote(state,keys)}:{}),
+    gsm: Number(state.gsm) || fabric?.gsm,
     color: state.colors[0]?.hex,
     colorName: state.colors[0]?.pantone,
     colours: state.colors,

@@ -183,24 +183,30 @@ const hemKey = (label: string) => {
   return /cuff|sleeve ?hem/.test(l) ? `cuff:${side}` : /bottom ?hem|body ?hem|^hem|waistband|hem band/.test(l) ? 'hem' : '';
 };
 
+/** A hat or a panelled garment has no piece called the body: whatever is cut from the garment's own fabric is the main fabric. */
+const mainParts = ({ parts, state }: Pick<TechPackSource, 'parts' | 'state'>) => {
+  const body = parts.some(part => part.role === 'body'), own = state.fabricAssignments?.garmentDefault;
+  return (part: TechPackSource['parts'][number]) => body ? part.role === 'body' : !part.interior && part.fabric?.id === own && !/cuff|hem|waistband|neck|collar|pocket|zip/.test(part.role);
+};
+
 function bomRows(source: TechPackSource, spec: Pick<TechPackSpec, 'stitching' | 'stitchingHidden' | 'labels' | 'packaging' | 'trims'>, hemBuild: Map<string, string> = new Map()): BomRow[] {
   const { state } = source;
   const rows: BomRow[] = [];
   const groups = new Map<string, BomRow>();
-  const mainFabric = source.parts.find(part => part.role === 'body')?.fabric;
+  const isMain = mainParts(source), mainFabric = source.parts.find(isMain)?.fabric;
   for (const part of source.parts) {
     // A cuff or hem sewn as a fold is cut from the body fabric; one sewn as a rib band needs rib. The construction decides.
     const build = hemBuild.get(hemKey(part.label));
     const ribBand = build && /rib/.test(build), folded = build && !ribBand && build !== 'raw' && build !== 'distressed' && build !== 'binding';
     const fabric = folded && mainFabric ? mainFabric : part.fabric;
     const ribMissing = ribBand && !/rib/i.test(part.fabric?.name ?? '');
-    const name = ribMissing ? `Rib knit (1×1 or 2×2, to match ${mainFabric?.name ?? 'body'}) · weight to confirm` : fabric ? `${fabric.name} · ${state.materialSpecs?.composition && (part.role === 'body' || part.fabric?.id.startsWith('yarn-') && state.fabricAssignments?.garmentDefault?.startsWith('yarn-')) ? state.materialSpecs.composition : fabric.composition} · ${part.role === 'body' && Number(state.gsm) > 0 ? state.gsm : fabric.gsm} GSM` : 'Fabric to confirm';
+    const name = ribMissing ? `Rib knit (1×1 or 2×2, to match ${mainFabric?.name ?? 'body'}) · weight to confirm` : fabric ? `${fabric.name} · ${state.materialSpecs?.composition && (isMain(part) || part.fabric?.id.startsWith('yarn-') && state.fabricAssignments?.garmentDefault?.startsWith('yarn-')) ? state.materialSpecs.composition : fabric.composition} · ${isMain(part) && Number(state.gsm) > 0 ? state.gsm : fabric.gsm} GSM` : 'Fabric to confirm';
     const colour = hexOf(part.colour);
     const key = `${name}|${colour}`;
     const existing = groups.get(key);
     if (existing) { existing.placement += ', ' + part.label; continue; }
     const row: BomRow = {
-      component: part.interior ? 'Inside fabric' : part.role === 'body' || folded ? 'Main fabric' : part.role === 'neck' ? 'Neck trim' : ribBand ? 'Rib' : part.role === 'cuff' ? 'Cuffs / rib' : part.role === 'waistband' ? 'Waistband' : cap(part.role),
+      component: part.interior ? 'Inside fabric' : isMain(part) || folded ? 'Main fabric' : part.role === 'neck' ? 'Neck trim' : ribBand ? 'Rib' : part.role === 'cuff' ? 'Cuffs / rib' : part.role === 'waistband' ? 'Waistband' : cap(part.role),
       material: name, colour, reference: state.materialSpecs?.['colour:' + part.id] || undefined, placement: part.label,
     };
     groups.set(key, row); rows.push(row);
@@ -503,7 +509,7 @@ export function buildTechPackSpec(source: TechPackSource, settings: Pick<TechPac
   const measurements = measurementRows(source, settings.unit);
   const artwork = artworkSpecs(source);
   const details = detailSpecs(source);
-  const main = source.parts.find(part => part.role === 'body')?.fabric;
+  const main = source.parts.find(mainParts(source))?.fabric;
   const quantities = [state.orderQuantities?.sample, ...(state.orderQuantities?.bulkRuns ?? [])].filter(Boolean).map((line, index) => {
     const bySize = Object.fromEntries(ORDER_SIZE_KEYS.map(size => [size, Math.max(0, Math.floor(Number(line!.bySize[size]) || 0))])) as Record<OrderSizeKey, number>;
     return { label: index === 0 ? 'Sample' : `Bulk ${index}`, bySize, total: Object.values(bySize).reduce((sum, value) => sum + value, 0) };
