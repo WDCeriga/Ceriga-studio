@@ -7,6 +7,7 @@ import { createOrderFromSubmit, type UserOrder } from '../../data/userOrders';
 import { ORDER_SIZE_KEYS, FABRIC_COLOR_FAMILIES } from '../../data/builderSteps';
 import { distributeQuantity, emptySizeBreakdown, sumBreakdown, type SizeBreakdown } from '../../data/orderQuantities';
 import type { ProjectListItem } from '../../lib/projectsDb';
+import { recolouredSpecs } from '../../lib/reorderColour';
 import '../../../styles/sample-review.css';
 
 type Colour = { key: string; name: string; hex: string };
@@ -37,13 +38,14 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
     .map((c) => ({ key: `cw-${c.id}`, name: c.name ?? 'Colourway', hex: c.design?.colors?.[0]?.hex ?? '' })).filter((c) => /^#[0-9a-f]{6}$/i.test(c.hex) && c.hex.toLowerCase() !== same.hex.toLowerCase());
   const others = FABRIC_COLOR_FAMILIES.map((f) => ({ key: `fc-${f.baseColor.hex}`, name: f.baseColor.name, hex: f.baseColor.hex })).filter((c) => c.hex.toLowerCase() !== same.hex.toLowerCase());
   const [colour, setColour] = useState<Colour>(same);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(''), [sending, setSending] = useState(false);
 
   const step = (k: (typeof ORDER_SIZE_KEYS)[number], by: number) => setSizes((s) => ({ ...s, [k]: Math.max(0, (s[k] ?? 0) + by) }));
   const setTo = (k: (typeof ORDER_SIZE_KEYS)[number], v: string) => { const n = Math.max(0, Math.floor(Number(v) || 0)); setSizes((s) => ({ ...s, [k]: n })); };
 
   const submit = async () => {
-    if (total <= 0) return;
+    if (total <= 0 || sending) return;
+    setSending(true);
     const changedColour = colour.key !== 'same';
     let created;
     try {
@@ -54,18 +56,20 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
       productName: order.productName,
       garmentType: order.garmentType,
       delivery: order.delivery,
-      notes: [`Reorder of ${order.id.toUpperCase()}.`, changedColour && `Colour changed from ${same.name} to ${colour.name} (${colour.hex}).`, notes.trim()].filter(Boolean).join(' '),
+      // The original prints and references go with it: the factory makes the new run from them.
+      referenceUploads: (order.quoteRequest?.storagePaths ?? []).map((path, index) => ({ path, name: order.quoteRequest?.fileNames?.[index] ?? path.split('/').pop() ?? 'file' })),
+      notes: [`Reorder of ${order.id.toUpperCase()}.`, changedColour && `Colour changed from ${sp.colorName || sp.color || 'the last run'} to ${colour.name} (${colour.hex}).`, notes.trim()].filter(Boolean).join(' '),
       orderQuantities: {
         mode: order.orderQuantities?.mode ?? 'custom_clothing',
         sample: { id: 'sample', kind: 'sample', bySize: emptySizeBreakdown() },
         bulkRuns: [{ id: 'bulk-1', kind: 'bulk', targetTotal: total, bySize: sizes }],
       },
-      specifications: { ...sp, ...(changedColour ? { color: colour.hex, colorName: colour.name, colours: [{ hex: colour.hex, pantone: '' }, ...(Array.isArray(sp.colours) ? sp.colours.slice(1) : [])] } : {}) },
+      specifications: changedColour ? recolouredSpecs(sp, colour) : { ...sp },
     });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not send the reorder. Try again.');
       return;
-    }
+    } finally { setSending(false); }
     onOpenChange(false);
     toast.success('Reorder sent for pricing');
     navigate(`/orders/${created.id}`);
@@ -79,7 +83,7 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} title="Reorder" sub={`${order.productName} · same spec as ${order.id.toUpperCase()}`} width={460}
-      footer={<button type="button" className="bx-btn bx-btn-dark" disabled={total <= 0} onClick={submit}>Request quote for {total} units</button>}>
+      footer={<button type="button" className="bx-btn bx-btn-dark" disabled={total <= 0 || sending} onClick={submit}>{sending ? 'Sending…' : `Request quote for ${total} units`}</button>}>
       <div className="ro-sec">
         <div className="ro-sec-h"><b>{oneSize ? 'Quantity' : 'Sizes'}</b><button type="button" className="sr-linkbtn" onClick={() => setSizes(made)}>Same as last run</button></div>
         <div className="ro-sizes">
