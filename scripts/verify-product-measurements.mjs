@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 const out = 'node_modules/.cache/product-measurements.mjs';
-await build({ stdin: { contents: "export * from './src/app/data/productMeasurements';export * from './src/app/data/garmentRegressionFixtures';export * from './src/app/lib/measurementLabels';export {MEASUREMENT_HOW_TO} from './src/app/lib/measurementHowTo';export {getMeasurementTolerance} from './src/app/lib/measurementTolerances';export {matchMeasurement} from './src/app/lib/measurementImport';export {unpackGarmentDrawings} from './src/app/lib/projectDocument';export {buildOrderSnapshot} from './src/app/lib/orderSnapshot';", resolveDir: '.', loader: 'ts' },
+await build({ stdin: { contents: "export * from './src/app/data/productMeasurements';export * from './src/app/data/garmentRegressionFixtures';export { readSizeChart, splitTable, applySizeChart } from './src/app/lib/measurementImport';export * from './src/app/lib/measurementLabels';export {MEASUREMENT_HOW_TO} from './src/app/lib/measurementHowTo';export {getMeasurementTolerance} from './src/app/lib/measurementTolerances';export {matchMeasurement} from './src/app/lib/measurementImport';export {unpackGarmentDrawings} from './src/app/lib/projectDocument';export {buildOrderSnapshot} from './src/app/lib/orderSnapshot';", resolveDir: '.', loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', outfile: out, loader: { '.png': 'text', '.svg': 'text', '.jpg': 'text', '.webp': 'text', '.css': 'empty' }, logLevel: 'error', define: { 'import.meta.env': '{}', 'import.meta.glob': '__glob' }, banner: { js: "import {createRequire} from 'node:module';const require=createRequire(import.meta.url);const __glob=()=>({});" } });
 const lib = await import('../' + out);
-const { productProfile, productMeasurementPresets, productWidthCm, createGarmentRegressionFixture, measurementLabelsForPresets, labelName, MEASUREMENT_HOW_TO, getMeasurementTolerance, matchMeasurement, buildOrderSnapshot, unpackGarmentDrawings } = lib;
+const { readSizeChart, splitTable, productProfile, productMeasurementPresets, productWidthCm, createGarmentRegressionFixture, measurementLabelsForPresets, labelName, MEASUREMENT_HOW_TO, getMeasurementTolerance, matchMeasurement, buildOrderSnapshot, unpackGarmentDrawings } = lib;
 let checks = 0; const ok = (value, message) => { checks++; assert.ok(value, message); };
 const show = process.argv.includes('--show');
 const box = (x1, y1, x2, y2) => [[x1, y1], [x2, y1], [x2, y2], [x1, y2]];
@@ -71,6 +71,14 @@ ok(Math.abs(productWidthCm({ importedGarment: hat, measurements: { openingWidth:
 const names = Object.keys(productMeasurementPresets(hat));
 for (const [text, id] of [['Cuff height', 'cuffHeight'], ['Hat opening', 'openingWidth'], ['Total height', 'hatHeight'], ['Length', 'hatHeight']]) ok(matchMeasurement(text, names) === id, `"${text}" lands on ${id}, not ${matchMeasurement(text, names)}`);
 
+// A hat's chart has one column of numbers, with or without a size name, unit or tolerance beside it.
+const hatPresets = productMeasurementPresets(hat), hatIds = Object.keys(hatPresets);
+for (const text of ['Measurement\tOne size\nTotal height\t29.5\nCuff height\t7', 'No\tPoint of measure\tcm\tTol +/-\n1\tTotal height\t29.5\t1\n2\tCuff height\t7\t0.5', 'Total height, 29.5cm\nCuff height, 7cm']) {
+  const chart = readSizeChart(splitTable(text), hatIds, {}, hatPresets), height = chart.rows.find(row => /height/i.test(row.name) && !/cuff/i.test(row.name)), cuff = chart.rows.find(row => /cuff/i.test(row.name));
+  ok(chart.rows.length === 2 && chart.unit === 'cm' && height?.values.m === 29.5 && height.match === 'hatHeight' && cuff?.match === 'cuffHeight', 'one-size chart reads: ' + JSON.stringify(chart));
+}
+ok(readSizeChart(splitTable('Measurement\tXXXL\nChest\t70'), ['chestWidth']).rows.length === 0, 'a size Ceriga does not make is not taken as another size');
+ok(readSizeChart(splitTable('Measurement\tSample\nChest\t55'), ['chestWidth'], {}, {}, 'l').rows[0]?.values.l === 55, 'a single sample column fills the base size');
 // The fabric page shows a name, weight and blend from the start: the factory must get the same ones.
 const clothOrder = async extra => (await buildOrderSnapshot({ productId: 'sh-001', fit: 'regular', colors: [], labels: [], packaging: [], prints: [], extraDetails: {}, neckType: 'crew', sleeveType: 'set-in', sleeveLength: 'short', measurementUnit: 'cm', importedGarment: hat, measurements: {}, fabricAssignments: { garmentDefault: 'yarn-rib-2x2', unlinkedGroups: [], assignments: {} }, ...extra }, null)).specifications;
 const untouched = await clothOrder({}); ok(untouched.fabricType === 'yarn-rib-2x2' && untouched.gsm === 360 && untouched.materialSpecs.composition === '100% acrylic', 'an untouched fabric still reaches the factory');

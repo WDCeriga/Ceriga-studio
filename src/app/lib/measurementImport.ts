@@ -60,8 +60,20 @@ export function matchMeasurement(name:string,available:string[],named:Record<str
  for(const[pattern,ids]of MATCHES)if(pattern.test(words)){const found=ids.find(id=>available.includes(id));if(found)return found}
 }
 
+/** A hat or bag chart, or a sample spec, has one column of numbers and no size letters: that column becomes one size. */
+function singleColumn(table:string[][],size:GarmentSize):string[][]|undefined{
+ if(table.some(row=>row.some(cell=>chartSize(cell)||OTHER_SIZE.test(plain(cell))&&!/^(one ?size|os)$/.test(plain(cell)))))return;
+ const width=Math.max(0,...table.map(row=>row.length)),count=(test:(cell:string)=>boolean)=>Array.from({length:width},(_,index)=>table.filter(row=>test(row[index]??'')).length);
+ const words=count(cell=>/[a-z]{2}/i.test(cell)&&chartNumber(cell)===undefined),name=words.indexOf(Math.max(...words));
+ const numbers=count(cell=>chartNumber(cell)!==undefined),value=numbers.findIndex((found,index)=>index>name&&found>0&&!table.some(row=>/tol|±|\+\/-/i.test(row[index]??'')));
+ if(name<0||value<0)return;
+ const start=table.findIndex(row=>chartNumber(row[value]??'')!==undefined),head=Array.from({length:width},(_,index)=>index===value?size:index===name?'Measurement':/tol|±|\+\/-/i.test(table[start-1]?.[index]??'')?'Tolerance':'');
+ return[...table.slice(0,start),head,...table.slice(start)];
+}
+
 /** Reads a chart laid out either way round: sizes across the top, or one size per line. */
-export function readSizeChart(table:string[][],available:string[],named:Record<string,string>={},presets:Record<string,Record<string,string>>={}):SizeChart{
+export function readSizeChart(table:string[][],available:string[],named:Record<string,string>={},presets:Record<string,Record<string,string>>={},single:GarmentSize='m'):SizeChart{
+ table=singleColumn(table,single)??table;
  const sizeCount=(cells:string[])=>new Set(cells.map(chartSize).filter(Boolean)).size;
  const width=Math.max(0,...table.map(row=>row.length)),column=(index:number)=>table.map(row=>row[index]??'');
  let grid=table;

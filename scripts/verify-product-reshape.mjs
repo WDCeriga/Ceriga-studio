@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 const out = 'node_modules/.cache/product-reshape.mjs';
-await build({ stdin: { contents: "export * from './src/app/data/productMeasurements';export * from './src/app/data/importedReshape';export * from './src/app/data/garmentRegressionFixtures';export * from './src/app/lib/measurementLabels';export {MEASUREMENT_HOW_TO} from './src/app/lib/measurementHowTo';export {getMeasurementTolerance} from './src/app/lib/measurementTolerances';export {matchMeasurement} from './src/app/lib/measurementImport';export {unpackGarmentDrawings} from './src/app/lib/projectDocument';export {buildOrderSnapshot} from './src/app/lib/orderSnapshot';", resolveDir: '.', loader: 'ts' },
+await build({ stdin: { contents: "export * from './src/app/data/productMeasurements';export * from './src/app/data/importedReshape';export { comparisonRatios } from './src/app/lib/measurementGrading';export * from './src/app/data/garmentRegressionFixtures';export * from './src/app/lib/measurementLabels';export {MEASUREMENT_HOW_TO} from './src/app/lib/measurementHowTo';export {getMeasurementTolerance} from './src/app/lib/measurementTolerances';export {matchMeasurement} from './src/app/lib/measurementImport';export {unpackGarmentDrawings} from './src/app/lib/projectDocument';export {buildOrderSnapshot} from './src/app/lib/orderSnapshot';", resolveDir: '.', loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', outfile: out, loader: { '.png': 'text', '.svg': 'text', '.jpg': 'text', '.webp': 'text', '.css': 'empty' }, logLevel: 'error', define: { 'import.meta.env': '{}', 'import.meta.glob': '__glob' }, banner: { js: "import {createRequire} from 'node:module';const require=createRequire(import.meta.url);const __glob=()=>({});" } });
-const { productProfile, productMeasurementPresets, createGarmentRegressionFixture, shapedState, shapedGuides, shapedScale, productShaping } = await import('../' + out);
+const { productProfile, productMeasurementPresets, createGarmentRegressionFixture, shapedState, shapedGuides, shapedScale, productShaping, comparisonRatios } = await import('../' + out);
 let checks = 0; const failed = []; const ok = (value, message) => { checks++; if (!value) failed.push(message); };
 const show = process.argv.includes('--show');
 const box = (x1, y1, x2, y2) => [[x1, y1], [x2, y1], [x2, y2], [x1, y2]];
@@ -51,5 +51,8 @@ for (const [name, garment] of Object.entries(products)) {
 // The path and the outline are two records of one shape: they must move together.
 const hat = products['long beanie'], tall = shapedState({ importedGarment: hat, measurementsShapeGarment: true, measurements: { hatHeight: { m: String(Number(productMeasurementPresets(hat).hatHeight.m) * 1.1) } } }).importedGarment;
 for (const item of tall.parts) { const ys = [...item.svg.matchAll(/[ML]([-\d.]+),([-\d.]+)/g)].map(m => (20480 - Number(m[2])) / 20480), low = Math.max(...ys); ok(Math.abs(low - Math.max(...item.outline.map(p => p[1]))) < .002, `${item.id} path and outline agree`); }
+// Comparing sizes starts from the drawing on screen, so an edited size is never stretched twice.
+const trousers = productMeasurementPresets(products.trousers), wider = { measurements: { ...trousers, hip: { ...trousers.hip, m: '80', xl: '96' } } };
+ok(comparisonRatios(wider, trousers, 'm').width === 1, 'the base size is the drawing itself'); ok(Math.abs(comparisonRatios(wider, trousers, 'xl').width - 1.2) < .001 && comparisonRatios(wider, trousers, 'xl').height > 1, 'trousers compare by hip and length');
 assert.deepEqual(failed, []);
 console.log(`Product reshaping verified: ${checks} checks.`);
