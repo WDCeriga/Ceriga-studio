@@ -18,3 +18,7 @@ verify_jwt = false
 [functions.stripe-webhook]
 # Called by Stripe, not a signed-in user: every request is authenticated by its Stripe-Signature (STRIPE_WEBHOOK_SECRET).
 verify_jwt = false
+
+[functions.factory-alerts]
+# Called by pg_cron; authenticated by the Vault secret checked in factory_alert_emails_claim.
+verify_jwt = false

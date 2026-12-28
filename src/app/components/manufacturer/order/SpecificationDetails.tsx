@@ -1,7 +1,7 @@
 import { unitHint, type SpecificationUnits } from '../../../lib/specificationUnits';
 import { useMemo, type ReactNode } from 'react';
 import { activeLocale, translateInterface, translateInterfaceLabel as label, useCerigaTranslation, type TranslationKey } from '../../../i18n/i18n';
-import { colourText, designSummary, plain, type SpecColour, type SpecItem, type SpecRow } from '../../../lib/designSummary';
+import { colourText, designSummary, measurementTolerance, plain, type SpecColour, type SpecItem, type SpecRow } from '../../../lib/designSummary';
 
 export type SpecSection = 'materials' | 'measurements' | 'artwork';
 type Data = Record<string, unknown>;
@@ -40,9 +40,16 @@ export function SpecificationDetails({ specs, section, units }: { units?:Specifi
     const sizes = [...new Set(rows.flatMap(([, values]) => Object.keys(values).filter(size => SIZE.test(size) && rows.some(([, other]) => other[size] !== '' && other[size] != null))))]
       .sort((left, right) => (ORDER.indexOf(left.toLowerCase()) - ORDER.indexOf(right.toLowerCase())) || left.localeCompare(right, undefined, { numeric: true }));
     const names = object(specs.measurementLabels), unit = String(specs.measurementUnit || 'cm');
+    // One figure when every size allows the same, otherwise the sizes that differ are named.
+    const allowed = (key: string) => {
+      const each = sizes.map(size => [size.toUpperCase(), measurementTolerance(specs, key, size)] as const).filter(([, value]) => value);
+      const same = new Set(each.map(([, value]) => value));
+      return !each.length ? '—' : same.size === 1 && each.length === sizes.length ? '± ' + each[0][1] : each.map(([size, value]) => `${size} ± ${value}`).join(', ');
+    };
+    const tolerances = unit === 'cm' && rows.some(([key]) => allowed(key) !== '—');
     content = [
-      sizes.length > 0 && <div className="op-scroll" key="table"><table className="op-sizes"><caption>{t('orderSpecification.recordedUnit', { unit })}</caption><thead><tr><th scope="col">{label('Measurement')}</th>{sizes.map(size => <th key={size} scope="col">{specs.sizing === 'One size' && sizes.length === 1 ? o('one_size') : size.toUpperCase()}</th>)}</tr></thead>
-        <tbody>{rows.map(([key, values]) => <tr key={key}><th scope="row">{label(String(names[key] ?? plain(key)))}</th>{sizes.map(size => <td key={size}>{String(values[size] ?? '') || '—'}{unitHint(values[size],unit,units?.length,activeLocale())}</td>)}</tr>)}</tbody></table></div>,
+      sizes.length > 0 && <div className="op-scroll" key="table"><table className="op-sizes"><caption>{t('orderSpecification.recordedUnit', { unit })}</caption><thead><tr><th scope="col">{label('Measurement')}</th>{sizes.map(size => <th key={size} scope="col">{specs.sizing === 'One size' && sizes.length === 1 ? o('one_size') : size.toUpperCase()}</th>)}{tolerances && <th scope="col">{o('tolerance')}</th>}</tr></thead>
+        <tbody>{rows.map(([key, values]) => <tr key={key}><th scope="row">{label(String(names[key] ?? plain(key)))}</th>{sizes.map(size => <td key={size}>{String(values[size] ?? '') || '—'}{unitHint(values[size],unit,units?.length,activeLocale())}</td>)}{tolerances && <td>{allowed(key)}</td>}</tr>)}</tbody></table></div>,
       typeof specs.measurementStatus === 'string' && <p className="ob-muted" key="status">{label(specs.measurementStatus)}</p>,
     ];
   } else if (section === 'artwork') {

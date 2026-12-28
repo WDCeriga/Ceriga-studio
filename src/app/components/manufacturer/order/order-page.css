@@ -227,3 +227,30 @@
   .op-spec-table tbody :is(th, td) { border-top: 0; padding: 0; }
   .op-spec-table tbody th { grid-column: 1 / -1; }
 }
+
+/* Sample feedback and shared photos */
+.op-feedback h3 { margin: 0 0 8px; color: var(--ob-muted); font-size: 12.5px; font-weight: 500; }
+.op-feedback ul, .op-photos ul { list-style: none; margin: 0; padding: 0; }
+.op-feedback li { display: flex; align-items: flex-start; gap: 14px; padding: 12px 0; border-top: 1px solid var(--ob-line); }
+.op-feedback li > a { position: relative; flex: none; width: 104px; border-radius: 8px; overflow: hidden; background: var(--ob-soft); }
+.op-feedback li img { display: block; width: 100%; height: auto; }
+.op-feedback li i { position: absolute; display: grid; place-items: center; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #171717; color: #fff; box-shadow: 0 0 0 2px #fff; font: 600 10.5px/1 inherit; font-style: normal; font-size: 10.5px; }
+.op-feedback li > div { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.op-feedback li p { margin: 0; color: var(--ob-ink); font-size: 14px; overflow-wrap: anywhere; }
+.op-feedback li small { color: var(--ob-muted); font-size: 12.5px; }
+.op-feedback li[data-fixed] p { color: var(--ob-muted); }
+.op .op-feedback li input { width: 100%; max-width: 420px; }
+.op-photos-add { display: flex; gap: 10px; align-items: center; }
+.op .op-photos-add input { flex: 1; min-width: 0; max-width: 420px; }
+.op-photos ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 12px; }
+.op-photos li { position: relative; min-width: 0; display: grid; gap: 5px; align-content: start; }
+.op-photos li img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: var(--ob-soft); }
+.op-photos li small { color: var(--ob-muted); font-size: 12px; overflow-wrap: anywhere; }
+.op-photos li button { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / .94); color: #171717; cursor: pointer; }
+.op-photos li button svg { width: 14px; height: 14px; }
+@media (max-width: 600px) {
+  .op-feedback li { flex-wrap: wrap; }
+  .op-feedback li > a { width: 84px; }
+  .op-feedback li > div { flex: 1 1 calc(100% - 98px); }
+  .op-feedback li > .ob-button { margin-left: 98px; }
+}

@@ -5,6 +5,7 @@
  * Values are plain English option names, translated where they are shown. No React, no requests.
  */
 import { decorationOf } from './artworkFinishes';
+import { getMeasurementTolerance, type MeasurementToleranceValues } from './measurementTolerances';
 import type { DesignElement } from '../components/builder/PrintsDesignStep';
 import { packagingSummary, type PackagingDesign } from '../data/packaging';
 import * as options from '../data/builderSteps';
@@ -91,12 +92,13 @@ function hemRows(styles: Data): SpecRow[] {
 function layer(item: Data, images: Data): SpecItem | null {
   if (item.hidden === true || item.visible === false) return null;
   const isText = item.type === 'text', words = text(item.text) || (isText ? text(item.content) : ''), pixels = object(item.imagePixels), name = text(images[text(item.content).replace('ceriga-image:', '')]);
+  const print = object(item.printSize), sized = Number(print.widthCm) > 0 && Number(print.heightCm) > 0;
   const inks = list(item.colourSlots).map(slot => colour(object(slot.swatch).hex ?? slot.source)).filter((ink): ink is SpecColour => Boolean(ink));
   const own = isText ? colour(item.color) : null;
   return {
-    kind: isText ? 'text' : 'image', title: words || (/^[^-]+-[0-9a-f]{12,}\.\w+$/i.test(name) ? '' : name) || text(item.name),
+    kind: isText ? 'text' : 'image', title: words || (/^[^-]+-(?:[0-9a-f]{12,}|\d{1,5})\.\w+$/i.test(name) ? '' : name) || text(item.name),
     side: text(item.side) || text(item.view) || text(item.placement),
-    details: unique([text(item.method) || text(item.printMethod), isText ? text(item.fontFamily) : '', Number(pixels.width) > 0 && Number(pixels.height) > 0 ? `${pixels.width} × ${pixels.height} px` : '']),
+    details: unique([text(item.method) || text(item.printMethod), sized ? `${print.widthCm} × ${print.heightCm} cm` : '', text(print.placement), isText ? text(item.fontFamily) : '', /^artwork-\d+\.\w+$/.test(name) ? name : '', !sized && Number(pixels.width) > 0 && Number(pixels.height) > 0 ? `${pixels.width} × ${pixels.height} px` : '']),
     colours: inks.length ? inks : own ? [own] : [],
   };
 }
@@ -128,6 +130,15 @@ function packagingRows(value: unknown): SpecRow[] {
   const saved = object(value), design = object(saved.designs)[text(saved.active)];
   if (!design || !Array.isArray(object(design).elements)) return [];
   return packagingSummary(design as PackagingDesign).filter(([, said]) => said && !/^(none|not set)$/i.test(said)).map(([label, said]) => ({ label, value: said, own: true }));
+}
+
+/** How far off a finished measurement may be, in cm: what the customer set, or the allowance the Builder showed them. */
+export function measurementTolerance(specs: Data, key: string, size: string): string {
+  const state = object(specs.builderState);
+  if (!Object.keys(state).length) return '';
+  // The order lists a customer's own measurement by its name; the design keeps it under an id.
+  const own = list(state.customMeasurements).find(item => (text(item.name) || 'Own measurement') === key);
+  return getMeasurementTolerance(object(state.measurementTolerances) as MeasurementToleranceValues, own ? text(own.id) : key, size.toLowerCase()).valueCm;
 }
 
 export function designSummary(specs: Data): DesignSummary {

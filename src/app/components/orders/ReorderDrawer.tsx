@@ -7,6 +7,7 @@ import { createOrderFromSubmit, type UserOrder } from '../../data/userOrders';
 import { ORDER_SIZE_KEYS, FABRIC_COLOR_FAMILIES } from '../../data/builderSteps';
 import { distributeQuantity, emptySizeBreakdown, sumBreakdown, type SizeBreakdown } from '../../data/orderQuantities';
 import type { ProjectListItem } from '../../lib/projectsDb';
+import { isOrderPicture } from '../../lib/orderPaperwork';
 import { recolouredSpecs } from '../../lib/reorderColour';
 import '../../../styles/sample-review.css';
 
@@ -57,7 +58,9 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
       garmentType: order.garmentType,
       delivery: order.delivery,
       // The original prints and references go with it: the factory makes the new run from them.
-      referenceUploads: (order.quoteRequest?.storagePaths ?? []).map((path, index) => ({ path, name: order.quoteRequest?.fileNames?.[index] ?? path.split('/').pop() ?? 'file' })),
+      referenceUploads: (order.quoteRequest?.storagePaths ?? []).map((path, index) => ({ path, name: order.quoteRequest?.fileNames?.[index] ?? path.split('/').pop() ?? 'file' }))
+        // Pictures of the old colour would contradict a new one.
+        .filter(file => !changedColour || !isOrderPicture(file.name)),
       notes: [`Reorder of ${order.id.toUpperCase()}.`, changedColour && `Colour changed from ${sp.colorName || sp.color || 'the last run'} to ${colour.name} (${colour.hex}).`, notes.trim()].filter(Boolean).join(' '),
       orderQuantities: {
         mode: order.orderQuantities?.mode ?? 'custom_clothing',

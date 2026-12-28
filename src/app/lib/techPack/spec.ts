@@ -253,11 +253,13 @@ function artworkPlacement(element: DesignElement, state: BuilderState): string {
   if (!body || !(body.width > 0)) return side === 'back' ? 'Back, as shown' : 'Front, as shown';
   const cx = (element.x - body.x) / body.width, top = element.y - element.height / 2 - body.y;
   const offset = (element.x - (body.x + body.width / 2)) / units, down = top / units;
-  const area = side === 'back' ? (top / body.height < .25 ? 'Upper back' : 'Centre back')
+  // A hat, bag or pair of trousers has no chest or shoulder line to measure from.
+  const kind = productProfile(state.importedGarment)?.kind ?? (/trouser|pant|short|jogger/i.test(state.garmentType) ? 'trousers' : 'top'), worn = kind === 'top' || kind === 'dress';
+  const area = !worn ? side === 'back' ? 'Back' : 'Front' : side === 'back' ? (top / body.height < .25 ? 'Upper back' : 'Centre back')
     : Math.abs(cx - .5) > .12 && element.width / body.width < .4 ? (cx > .5 ? 'Left chest' : 'Right chest')
       : top / body.height < .3 ? 'Centre chest' : 'Centre front';
   const across = Math.abs(offset) < .3 ? 'centred' : `centre ${Math.abs(offset).toFixed(1)} cm ${offset > 0 === (side === 'front') ? 'to wearer’s left' : 'to wearer’s right'}`;
-  return `${area} · top edge ${Math.max(0, down).toFixed(1)} cm below shoulder line · ${across}`;
+  return `${area} · top edge ${Math.max(0, down).toFixed(1)} cm below ${worn ? 'shoulder line' : 'the top edge'} · ${across}`;
 }
 
 /** The finish chosen as a look (embroidery, puff) when no production finish was set. Plain DTG adds nothing. */

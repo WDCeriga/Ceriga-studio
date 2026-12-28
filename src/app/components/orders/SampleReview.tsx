@@ -3,9 +3,10 @@ import { Camera, Check, ImagePlus, Loader2, Send, Trash2, X } from 'lucide-react
 import { toast } from 'sonner';
 import { MenuSelect } from '../MenuSelect';
 import {
-  MEASURE_POINTS, REVIEW_AREAS, areaLabel, measureText, shrinkPhoto, useSampleReview,
+  MEASURE_POINTS, REVIEW_AREAS, areaLabel, measureText, useSampleReview,
   type ReviewArea, type SampleIssue, type SampleReview as Review,
 } from '../../lib/sampleReview';
+import { shrinkPhoto } from '../../lib/privatePhotos';
 import '../../../styles/sample-review.css';
 
 const uid = () => crypto.randomUUID();
@@ -14,8 +15,8 @@ const uid = () => crypto.randomUUID();
  * Sample review on the order page: add photos of the sample, click the photo to pin a problem,
  * tie it to a part of the tech pack, then send the list to the factory or approve the sample.
  */
-export function SampleReview({ orderId }: { orderId: string }) {
-  const { review, ready, change } = useSampleReview(orderId);
+export function SampleReview({ orderId, sample }: { orderId: string; /** Whether this order is a sample; feedback already given stays visible on any order. */ sample: boolean }) {
+  const { review, ready, change, send: sendReview, upload, discard } = useSampleReview(orderId);
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -35,17 +36,17 @@ export function SampleReview({ orderId }: { orderId: string }) {
 
   useEffect(() => { if (!photoId && photos[0]) setPhotoId(photos[0].id); }, [photoId, photos]);
 
-  const save = (fn: (r: Review) => Review) => change(fn).catch(() => toast.error('The review couldn’t be saved. Check available browser storage.'));
+  const save = (fn: (r: Review) => Review) => change(fn).catch((error) => { toast.error(error instanceof Error ? error.message : 'Your feedback couldn’t be saved. Try again.'); });
 
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return;
     setBusy(true);
     try {
-      const added = await Promise.all([...files].filter((f) => f.type.startsWith('image/')).slice(0, 12).map(async (f) => ({ id: uid(), src: await shrinkPhoto(f), name: f.name, addedAt: new Date().toISOString() })));
+      const added = await Promise.all([...files].filter((f) => f.type.startsWith('image/')).slice(0, 12).map(async (f) => upload(await shrinkPhoto(f), f.name)));
       if (!added.length) { toast.error('Choose photos (JPG, PNG or HEIC exported as JPG).'); return; }
       await save((r) => ({ ...r, photos: [...r.photos, ...added] }));
       setPhotoId(added[0]!.id);
-    } catch { toast.error('Those photos couldn’t be read. Try JPG or PNG.'); } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ''; }
+    } catch (error) { toast.error(error instanceof Error && /upload/.test(error.message) ? error.message : 'Those photos couldn’t be read. Try JPG or PNG.'); } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ''; }
   };
 
   const pin = (e: ReactMouseEvent<HTMLDivElement>) => {
@@ -60,24 +61,27 @@ export function SampleReview({ orderId }: { orderId: string }) {
   const drop = (id: string) => { void save((r) => ({ ...r, issues: r.issues.filter((i) => i.id !== id) })); if (editing === id) setEditing(null); };
   const removePhoto = (id: string) => {
     void save((r) => ({ ...r, photos: r.photos.filter((p) => p.id !== id), issues: r.issues.filter((i) => i.photoId !== id || i.round != null) }));
+    const gone = photos.find((p) => p.id === id);
+    if (gone) discard(gone);
     if (photoId === id) setPhotoId(null);
   };
 
+  const [sending, setSending] = useState(false);
+  const deliver = async (approve: boolean, done: string) => {
+    if (sending) return;
+    setSending(true);
+    try { await sendReview(approve); setEditing(null); toast.success(done); }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'That couldn’t be sent. Try again.'); }
+    finally { setSending(false); }
+  };
   const send = () => {
     const empty = drafts.filter((i) => !i.text.trim() && !measureText(i));
     if (empty.length) { setEditing(empty[0]!.id); toast.error('Describe every pin before sending, or delete the empty ones.'); return; }
-    const n = (lastRound?.n ?? 0) + 1;
-    void save((r) => ({ ...r, issues: r.issues.map((i) => (i.round == null ? { ...i, round: n } : i)), rounds: [...r.rounds, { n, sentAt: new Date().toISOString() }] }));
-    setEditing(null);
-    toast.success(`${drafts.length} ${drafts.length === 1 ? 'change' : 'changes'} sent to the factory`);
+    void deliver(false, `${drafts.length} ${drafts.length === 1 ? 'change' : 'changes'} sent to the factory`);
   };
-  const approve = () => {
-    const n = (lastRound?.n ?? 0) + 1;
-    void save((r) => ({ ...r, rounds: [...r.rounds, { n, sentAt: new Date().toISOString(), approved: true }] }));
-    toast.success('Sample approved. The factory can start production.');
-  };
+  const approve = () => void deliver(true, 'Sample approved. We’ve told the factory.');
 
-  if (!ready) return null;
+  if (!ready || (!sample && !review?.photos.length)) return null;
 
   const status = approved ? 'Approved' : lastRound ? `Round ${lastRound.n} sent · ${fixedCount} of ${sent.length} fixed` : photos.length ? 'Draft' : null;
 
@@ -113,7 +117,7 @@ export function SampleReview({ orderId }: { orderId: string }) {
                     <button type="button" className="sr-thumb" aria-pressed={p.id === current?.id} onClick={() => setPhotoId(p.id)} aria-label={`Show photo ${photos.indexOf(p) + 1}`}>
                       <img src={p.src} alt="" />{n > 0 && <em>{n}</em>}
                     </button>
-                    {!approved && <button type="button" className="sr-thumb-x" aria-label="Remove photo" onClick={() => removePhoto(p.id)}><X size={11} /></button>}
+                    {!approved && !sent.some((i) => i.photoId === p.id) && <button type="button" className="sr-thumb-x" aria-label="Remove photo" onClick={() => removePhoto(p.id)}><X size={11} /></button>}
                   </span>
                 );
               })}
@@ -131,8 +135,8 @@ export function SampleReview({ orderId }: { orderId: string }) {
             {!approved && (
               <div className="sr-actions">
                 {drafts.length > 0
-                  ? <button type="button" className="cx-btn cx-btn-dark" onClick={send}><Send size={13} /> Send {drafts.length} {drafts.length === 1 ? 'change' : 'changes'} to factory</button>
-                  : <button type="button" className="cx-btn cx-btn-dark" onClick={approve} disabled={sent.some((i) => !i.fixed)}><Check size={13} /> Approve sample</button>}
+                  ? <button type="button" className="cx-btn cx-btn-dark" onClick={send} disabled={sending}><Send size={13} /> Send {drafts.length} {drafts.length === 1 ? 'change' : 'changes'} to factory</button>
+                  : <button type="button" className="cx-btn cx-btn-dark" onClick={approve} disabled={sending || sent.some((i) => !i.fixed)}><Check size={13} /> Approve sample</button>}
                 {drafts.length === 0 && sent.some((i) => !i.fixed) && <span className="sr-muted">You can approve once the factory has fixed every change.</span>}
               </div>
             )}

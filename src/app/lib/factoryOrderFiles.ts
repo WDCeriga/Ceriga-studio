@@ -1,5 +1,5 @@
 import {getSupabase} from './supabaseClient';
-export type OrderFile = {id:string;purpose:'quotation'|'production';extension?:string;role?:string;position?:number;type?:string};
+export type OrderFile = {id:string;purpose:'quotation'|'production';extension?:string;role?:string;position?:number;type?:string;view?:'front'|'back'|null};
 export async function fetchFactoryOrderFile(orderId:string,factoryId:string,documentId:string){
  const result=await getSupabase().functions.invoke('factory-order-document',{body:{orderId,documentId,factoryId}});
  if(result.error||!(result.data instanceof Blob))throw Error('Could not retrieve the approved file.');

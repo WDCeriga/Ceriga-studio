@@ -72,7 +72,8 @@ begin
    allowed:=array['length','weight'];
    if coalesce(p_data->>'length','cm') not in ('cm','in') or coalesce(p_data->>'weight','gsm') not in ('gsm','oz') then raise exception 'Unsupported unit';end if;
  elsif p_section='alerts' then
-   allowed:=array['order','pricing','message','shipping','capacity','team','system','quiet','start','end','zone'];
+   allowed:=array['order','pricing','message','shipping','capacity','team','system','quiet','start','end','zone',
+     'email_order','email_pricing','email_message','email_shipping','email_capacity','email_team','email_system'];
    if p_data is not null and (exists(select 1 from jsonb_each_text(p_data-array['start','end','zone']) where value not in('on','off'))
      or coalesce(p_data->>'start','') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
      or coalesce(p_data->>'end','') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'

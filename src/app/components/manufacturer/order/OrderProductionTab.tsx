@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { CalendarClock, Check, ImagePlus } from 'lucide-react';
+import { CalendarClock, Check } from 'lucide-react';
 import { activeLocale, translateInterfaceLabel } from '../../../i18n/i18n';
 import { sendProductionUpdate } from '../../../lib/ordersBoardDb';
 import { daysUntil, QUIET_DAYS, type BoardOrder } from '../../../lib/ordersBoard';
@@ -9,17 +9,19 @@ import { addDays, orderTabHref } from '../../../lib/orderPage';
 import { shortDate, useBoardText } from '../../orders/board/parts';
 import { ProductionChecklist } from '../ProductionChecklist';
 import { ProductionWorkspace } from '../ProductionWorkspace';
+import { OrderPhotos } from './OrderPhotos';
 import { Card, useOrderText } from './parts';
 
 type Progress = { done: number; total: number } | null;
-export function OrderProductionTab({ order, permissions, releasedAt }: { order: BoardOrder; permissions: string[]; releasedAt?: string }) {
+export function OrderProductionTab({ order, permissions, releasedAt, factoryId }: { factoryId: string; order: BoardOrder; permissions: string[]; releasedAt?: string }) {
   const o = useOrderText();
   const [progress, setProgress] = useState<Progress>(null);
   const making = order.group === 'sample' || order.group === 'bulk';
   if (!order.released) return <Card title={o('productionClosed')} text={o('productionClosedText')} />;
   const canUpdate = permissions.includes('production');
   return <>
-    {making && canUpdate && <CheckIn key={order.id + ':' + order.progressVersion} order={order} progress={progress} releasedAt={releasedAt} photos={permissions.includes('messages')} />}
+    {making && canUpdate && <CheckIn key={order.id + ':' + order.progressVersion} order={order} progress={progress} releasedAt={releasedAt} />}
+    <OrderPhotos orderId={order.id} factoryId={factoryId} canAdd={canUpdate} />
     {(making || order.where === 'quality_control') && canUpdate ? <ProductionWorkspace onlyOrder={order.id} sheet onProgress={setProgress} />
       : <ProductionChecklist orderId={order.id} readOnly plan={{ planned: {} }} />}
     <Card title={o('nextQc')} text={o(order.group === 'qc' ? 'qcOpenText' : making ? 'qcLaterText' : 'qcDoneText')}
@@ -28,7 +30,7 @@ export function OrderProductionTab({ order, permissions, releasedAt }: { order: 
 }
 
 /** The weekly question for one order. Saves through the same production update as the check-in on the Orders page. */
-function CheckIn({ order, progress, releasedAt, photos }: { order: BoardOrder; progress: Progress; releasedAt?: string; photos: boolean }) {
+function CheckIn({ order, progress, releasedAt }: { order: BoardOrder; progress: Progress; releasedAt?: string }) {
   const o = useOrderText(), b = useBoardText();
   const [delayed, setDelayed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -63,8 +65,7 @@ function CheckIn({ order, progress, releasedAt, photos }: { order: BoardOrder; p
     {error && <p className="ob-text-late" role="alert">{translateInterfaceLabel(error)}</p>}
     <div className="op-progress"><span><strong>{o('overall')}</strong><small>{progress ? o('overallText', { done: progress.done, total: progress.total }) : ' '}</small></span>
       <progress max={100} value={percent} aria-label={o('overall')} /><b>{progress ? percent + '%' : '—'}</b></div>
-    <footer>{photos && <Link className="ob-button" to={orderTabHref(order.id, 'messages') + '&compose=1'}><ImagePlus aria-hidden />{o('addPhotos')}</Link>}
-      <small>{order.progressAt ? o('lastCheckIn', { date: shortDate(order.progressAt), state: b(order.delayed ? 'delayed' : 'onTrack') }) : o('noCheckIn')}</small></footer>
+    <footer><small>{order.progressAt ? o('lastCheckIn', { date: shortDate(order.progressAt), state: b(order.delayed ? 'delayed' : 'onTrack') }) : o('noCheckIn')}</small></footer>
   </section>;
 }
 

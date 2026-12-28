@@ -25,6 +25,9 @@ const MIN_IMAGE_BYTES = 8 * 1024;
 const SIZES = ['xs', 's', 'm', 'l', 'xl', 'xxl'];
 const EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/gif': 'gif' };
 
+/** Which part of the design a picture belongs to, in the words order files use. */
+const ROLES: Record<string, string> = { studioArtwork: 'artwork', prints: 'artwork', garmentLabels: 'label', labels: 'label', packaging: 'packaging', packagingDesign: 'packaging' };
+
 async function hashId(text: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(digest).slice(0, 12)].map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -32,14 +35,15 @@ async function hashId(text: string) {
 
 /** Copy the state with every large image replaced by a reference; collect each image once as a file. */
 export async function extractImages(state: unknown) {
-  const files = new Map<string, File>();
+  const files = new Map<string, File>(), uses: { id: string; role: string; path: string }[] = [];
   const walk = async (value: unknown, path: string): Promise<unknown> => {
     if (typeof value === 'string') {
       if (value.length < MIN_IMAGE_BYTES || !value.startsWith('data:image/')) return value;
       const id = await hashId(value);
+      const root = path.split('.')[0] || 'image', role = ROLES[root] ?? root;
+      if (ROLES[root]) uses.push({ id, role, path });
       if (!files.has(id)) {
         const blob = await (await fetch(value)).blob();
-        const role = path.split('.')[0] || 'image';
         files.set(id, new File([blob], `${role}-${id}.${EXTENSIONS[blob.type] ?? 'png'}`, { type: blob.type }));
       }
       return REF + id;
@@ -52,6 +56,16 @@ export async function extractImages(state: unknown) {
     return value;
   };
   const packed = await walk(state, '');
+  // "artwork-2.png" tells a factory what a file is, and is the name the order page looks for.
+  // A picture used in several places is named after the garment first, then its labels, then its packaging.
+  const counts = new Map<string, number>(), named = new Set<string>(), order = ['artwork', 'label', 'packaging'];
+  for (const { id, role } of uses.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || a.path.localeCompare(b.path, undefined, { numeric: true }))) {
+    if (named.has(id)) continue;
+    named.add(id);
+    const file = files.get(id)!, number = (counts.get(role) ?? 0) + 1;
+    counts.set(role, number);
+    files.set(id, new File([file], `${role}-${number}.${EXTENSIONS[file.type] ?? 'png'}`, { type: file.type }));
+  }
   return { packed, files };
 }
 

@@ -33,9 +33,12 @@ export function AccountSettings(){
 }
 
 const categories=['order','pricing','message','shipping','capacity','team','system'];
+/** Emailed unless switched off, as the database does it. */
+const emailed=['order','pricing','message','shipping'];
 export function AlertSettings(){
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const defaults={...Object.fromEntries(categories.map(k=>[k,'on'])),quiet:'off',start:'19:00',end:'07:00',zone};
+  const {user}=useAuth();
+  const defaults={...Object.fromEntries(categories.flatMap(k=>[[k,'on'],['email_'+k,emailed.includes(k)?'on':'off']])),quiet:'off',start:'19:00',end:'07:00',zone};
   return <PreferencesForm section="alerts" defaults={defaults}>{(values,set)=>{
     const toggle=(key:string,name:string)=><input type="checkbox" aria-label={name} checked={values[key]==='on'} onChange={e=>set(key,e.target.checked?'on':'off')}/>;
     return <>
@@ -43,11 +46,12 @@ export function AlertSettings(){
         <div className="mh-scroll"><table><thead><tr><th>{label('Event')}</th><th>{label('Email')}</th><th>{h('whatsapp')}</th><th>{h('badge')}</th></tr></thead>
           <tbody>{categories.map(key=>{
             const name=label(key[0].toUpperCase()+key.slice(1));
-            return <tr key={key}><td>{name}</td><td>—</td><td>—</td><td>{toggle(key,name)}</td></tr>;
+            return <tr key={key}><td>{name}</td><td>{toggle('email_'+key,name+' · '+label('Email'))}</td><td>—</td><td>{toggle(key,name)}</td></tr>;
           })}</tbody></table></div>
       </section>
       <section className="mh-card"><h2>{h('reach')}</h2>
-        <div className="mh-row">{label('Email')} · {h('whatsapp')}<small>{h('offline')}</small></div>
+        <div className="mh-row">{label('Email')}<small>{user?.email}</small></div>
+        <div className="mh-row">{h('whatsapp')}<small>{h('offline')}</small></div>
         <div className="mh-row"><span>{h('quiet')}<small>{values.zone}</small></span><input role="switch" type="checkbox" checked={values.quiet==='on'} aria-label={h('quiet')} onChange={event=>set('quiet',event.target.checked?'on':'off')}/></div>
         {values.quiet==='on'&&<div className="mh-grid">{['start','end'].map(k=><label key={k}>{k==='start'?h('from'):h('to')}<input type="time" required value={values[k]} onChange={e=>set(k,e.target.value)}/></label>)}</div>}
       </section>

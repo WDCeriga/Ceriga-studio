@@ -2405,12 +2405,24 @@ function BuilderContent() {
   useEffect(() => { void import('../lib/builderTracking').then(t => t.trackBuilderStep(trackedStep)); }, [trackedStep]);
   useEffect(() => { void import('../lib/builderTracking').then(t => t.trackBuilderProject(dbProjectId)); }, [dbProjectId]);
 
+  const [preparingOrder, setPreparingOrder] = useState(false), preparingOrderRef = useRef(false);
+  const techPackSourceRef = useRef<(() => import('../lib/techPack/spec').TechPackSource) | null>(null);
   /** Freeze the design for the order (spec summary, full state, original artwork files) and go to Delivery. */
   const goToDelivery = async (productName: string) => {
+    if (preparingOrderRef.current) return;
+    preparingOrderRef.current = true; setPreparingOrder(true);
+    try { await prepareOrder(productName); } finally { preparingOrderRef.current = false; setPreparingOrder(false); }
+  };
+  const prepareOrder = async (productName: string) => {
+    let paperwork: File[] = [];
     let snapshot: Awaited<ReturnType<typeof import('../lib/orderSnapshot').buildOrderSnapshot>> | undefined;
     try {
       const { buildOrderSnapshot } = await import('../lib/orderSnapshot');
-      snapshot = await buildOrderSnapshot(state, dbProjectId, undefined, measurementPresetsFor(state));
+      const { orderPaperwork, orderPrintSizes, withPrintSizes } = await import('../lib/orderPaperwork');
+      const source = techPackSourceRef.current?.(), sizes = source ? await orderPrintSizes(source).catch(() => new Map()) : new Map();
+      snapshot = await buildOrderSnapshot(withPrintSizes(state, sizes), dbProjectId, undefined, measurementPresetsFor(state));
+      // The factory sees the garment front and back, and gets the tech pack.
+      if (source) paperwork = await orderPaperwork(source);
     } catch (error) {
       console.warn('[Builder] order snapshot failed', error);
       toast.error('Could not prepare your design for the order. Try again.');
@@ -2429,7 +2441,7 @@ function BuilderContent() {
     // Ordering keeps the design: save it first, then leave without the unsaved-changes prompt.
     if (dirtyRef.current && !(await handleSaveRef.current(false))) { toast.error('Save your design before ordering.'); return; }
     leavingRef.current = true;
-    navigate('/delivery', { state: { productId, projectId: dbProjectId ?? undefined, productName, garmentType: state.garmentType, orderQuantities: state.orderQuantities, specifications: snapshot.specifications, files: [...snapshot.files, ...packagingFiles] } });
+    navigate('/delivery', { state: { productId, projectId: dbProjectId ?? undefined, productName, garmentType: state.garmentType, orderQuantities: state.orderQuantities, specifications: snapshot.specifications, files: [...paperwork, ...snapshot.files, ...packagingFiles] } });
   };
 
   useEffect(() => {
@@ -3572,14 +3584,17 @@ function BuilderContent() {
     backgroundPosition: previewBackground === 'transparent' ? '0 0, 10px 10px' : '0 0',
   };
 
-  const builderDialogs=<>
-    {coverJob ? <Suspense fallback={null}><LazyBuilderCover job={coverJob} editing={state} /></Suspense> : null}
-      {showDownloadModal && (state.designMode?<DesignTechPackExportDialog state={state} name={projectName} onClose={()=>setShowDownloadModal(false)}/>:<TechPackExportDialog
-          source={{state,projectName,garmentLabel:productName??(baselineTank?'Tank top':baselineSweatpants?'Trousers':({tshirt:'T-shirt',hoodie:'Hoodie',trousers:'Trousers',sweatshirt:'Sweatshirt'} as Record<string,string>)[state.garmentType]??state.garmentType),
+  const techPackSource=():import('../lib/techPack/spec').TechPackSource=>({state,projectName,garmentLabel:productName??(baselineTank?'Tank top':baselineSweatpants?'Trousers':({tshirt:'T-shirt',hoodie:'Hoodie',trousers:'Trousers',sweatshirt:'Sweatshirt'} as Record<string,string>)[state.garmentType]??state.garmentType),
             fitLabel:String(madeProduct?.hasFit?state.fit||'regular':baselineHoodie?garmentSelection.hoodieFit??'boxy':activeFit||state.fit||'regular'),
             parts:fabricParts.map(part=>({id:part.id,label:part.label,role:part.role,interior:part.interior,fabric:resolvePartFabric(state.fabricAssignments,part,fabricParts),colour:renderPartColors[part.id]})),
             constructionRows:reviewConstructionRows,measurementPresets:measurementPresetsFor(state),artwork:artworkForReview,
-            packaging:state.packagingDesign||state.packagingType||state.packaging.length?packagingDesign:undefined,trousers:baselineSweatpants,hems:hemRegions,selection:garmentSelection}}
+            packaging:state.packagingDesign||state.packagingType||state.packaging.length?packagingDesign:undefined,trousers:baselineSweatpants,hems:hemRegions,selection:garmentSelection});
+  techPackSourceRef.current=techPackSource;
+  const builderDialogs=<>
+    {preparingOrder?<div className="order-preparing" role="status"><span aria-hidden="true"/><strong>Preparing your order</strong><p>Drawing the front, back and tech pack for the factory.</p></div>:null}
+    {coverJob ? <Suspense fallback={null}><LazyBuilderCover job={coverJob} editing={state} /></Suspense> : null}
+      {showDownloadModal && (state.designMode?<DesignTechPackExportDialog state={state} name={projectName} onClose={()=>setShowDownloadModal(false)}/>:<TechPackExportDialog
+          source={techPackSource()}
           stored={state.techPackSettings}
           onSave={techPackSettings=>setState(prev=>({...prev,techPackSettings}))}
           onClose={()=>setShowDownloadModal(false)}
