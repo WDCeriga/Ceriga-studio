@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 mkdirSync('node_modules/.cache', { recursive: true });
 const outfile = resolve('node_modules/.cache/verify-product-fabrics.mjs');
 await build({ stdin: { contents: "export * from './src/app/data/productFabrics';export { FABRIC_LIBRARY } from './src/app/data/fabricLibrary';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'error' });
-const { accessoryFabric, fabricForGarmentType, fitFabricsToProduct, namedYarn, recommendedFabrics, FABRIC_LIBRARY } = await import(pathToFileURL(outfile).href);
+const { accessoryFabric, fabricForGarmentType, fitFabricsToProduct, namedYarn, recommendedFabrics, startingFabric, FABRIC_LIBRARY } = await import(pathToFileURL(outfile).href);
 const library = new Map(FABRIC_LIBRARY.map(fabric => [fabric.id, fabric]));
 
 const body = (type, material) => accessoryFabric(type, material)?.body;
@@ -24,7 +24,18 @@ assert.equal(fabricForGarmentType('puffer jacket').body, 'nylon-taslan'); assert
 // The reported fault: a hat's cuff or body specified as cotton with elastane.
 for (const type of ['beanie', 'scarf', 'gloves', 'sweater']) for (const id of Object.values(accessoryFabric(type))) assert(!/elastane/.test(library.get(id).composition), `${type} on ${id}`);
 for (const id of ['beanie', 'cap', 'tote bag'].flatMap(recommendedFabrics)) assert(library.has(id), id);
-assert.equal(recommendedFabrics('hoodie'), undefined);
+assert.equal(recommendedFabrics('t-shirt'), undefined);
+for (const type of ['hoodie', 'jacket', 'jeans', 'trousers']) for (const id of recommendedFabrics(type)) assert(library.has(id), id);
+// Clothes too: what the picture was described as, or else what such a garment is made of.
+for (const [type, material, want] of [
+  ['jacket', 'Wool-like melton body and sleeves with striped rib-knit trim', 'wool-melton'], ['jacket', 'smooth shell fabric, fiber unspecified', 'nylon-taslan'], ['jacket', 'unknown', 'cotton-twill'],
+  ['hoodie', 'black sweatshirt knit with matching knit bands', 'loopback-jersey'], ['hoodie', 'heavyweight fleece', 'heavyweight-fleece'], ['hoodie', undefined, 'french-terry'], ['leather jacket', 'unknown', 'faux-leather'],
+  ['varsity jacket', undefined, 'wool-melton'], ['trousers', 'fine-wale corduroy', 'corduroy-fine'], ['jeans', undefined, 'denim-twill'], ['shorts', 'ripstop', 'ripstop-nylon'], ['short sleeve top', undefined, undefined], ['sweatshorts', undefined, 'french-terry'],
+  ['shirt', 'linen', 'linen'], ['dress shirt', undefined, 'poplin'], ['skirt', 'satin', 'satin'], ['swimsuit', undefined, 'stretch-jersey'], ['leggings', undefined, 'stretch-jersey'], ['polo shirt', undefined, 'pique'], ['football jersey', undefined, 'football-mesh'],
+  ['t-shirt', 'knit jersey', 'single-jersey'], ['t-shirt', undefined, 'single-jersey'], ['tank top', 'unknown', undefined], ['blanket', undefined, 'polar-fleece'], ['beanie', undefined, 'yarn-rib-2x2'], ['jacket', 'cotton twill with satin lining', 'cotton-twill'],
+]) assert.equal(startingFabric(type, material)?.body, want, `${type}: ${material}`);
+const jacket = garment => fitFabricsToProduct({ importedGarment: { manifest: { garmentType: 'jacket', material: 'smooth shell fabric' } }, ...garment });
+assert.equal(jacket({}).garmentDefault, 'nylon-taslan'); assert.equal(jacket({ fabricAssignments: { garmentDefault: 'cotton-twill', unlinkedGroups: [], assignments: {} } }).garmentDefault, 'cotton-twill', 'an earlier choice stays'); assert.equal(jacket({ gsm: '200' }).garmentDefault, undefined, 'a picked fabric stays');
 for (const fabric of FABRIC_LIBRARY) if (fabric.textureOf) assert(library.has(fabric.textureOf) && !library.get(fabric.textureOf).textureOf, fabric.id);
 assert.equal(library.size, FABRIC_LIBRARY.length);
 

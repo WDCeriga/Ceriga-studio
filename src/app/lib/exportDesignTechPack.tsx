@@ -6,6 +6,7 @@ import {resolveStudioArtwork} from './studioArtwork';
 import {ribWidthMm} from '../data/ribWidth';
 import {FABRIC_LIBRARY,fabricLookSummary,withLook} from '../data/garmentFabrics';
 import {productMeasurementPresets,productProfile} from '../data/productMeasurements';
+import {shapedGuides,shapedState} from '../data/importedReshape';
 import {labelName,measurementLabelsForPresets} from './measurementLabels';
 import {GARMENT_SIZES,baseSize} from './measurementGrading';
 import {svgToPngDataUrl,dataUrlToPngDataUrl} from './techPackRasterize';
@@ -26,10 +27,10 @@ function sizeRows(state:BuilderState){
  });
 }
 function guideSvg(state:BuilderState,view:ImportedGarmentView){
- const garment=state.importedGarment!;
+ const garment=shapedState(state).importedGarment!;
  const letters=new Map(sizeRows(state).map(item=>[item.id,item.letter]));
  // The same lines, letters and offsets as in the Builder, so a line and its number always belong together.
- const guides=(productProfile(garment)?.guides[view]??[]).filter(g=>letters.has(g.id)).map(g=>({...g,x1:g.atX??g.x1,x2:g.atX??g.x2,y1:g.atY??g.y1,y2:g.atY??g.y2}));
+ const guides=(shapedGuides(state,view)??[]).filter(g=>letters.has(g.id)).map(g=>({...g,x1:g.atX??g.x1,x2:g.atX??g.x2,y1:g.atY??g.y1,y2:g.atY??g.y2}));
  const strip=(raw:string)=>raw.replace(/^[\s\S]*?<svg[^>]*>/i,'').replace(/<\/svg>\s*$/i,'');
  const parts=garment.parts.filter(p=>p.view===view&&p.structural).map(p=>strip(p.svg)).join('');
  const k=2.048,lines=guides.map(g=>'<line x1="'+g.x1*k+'" y1="'+g.y1*k+'" x2="'+g.x2*k+'" y2="'+g.y2*k+'" stroke="#bd3329" stroke-width="5"/><circle cx="'+(g.x1+g.x2)/2*k+'" cy="'+(g.y1+g.y2)/2*k+'" r="30" fill="#fff" stroke="#bd3329" stroke-width="4"/><text x="'+(g.x1+g.x2)/2*k+'" y="'+((g.y1+g.y2)/2*k+13)+'" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-weight="700" fill="#bd3329" font-size="36">'+letters.get(g.id)+'</text>').join('');

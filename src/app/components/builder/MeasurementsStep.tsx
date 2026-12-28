@@ -12,7 +12,7 @@ import {type SizingActions} from './shell/AdvancedSizingEditor';
 import { FitMeasurementsInspector, type MeasurementPanelActions } from './shell/FitMeasurementsInspector';
 import { useMemo, useState, type ReactNode, type ComponentProps } from 'react';
 import type { MeasurementGuideDef } from './measurementGuides';
-import { productProfile } from '../../data/productMeasurements';
+import { shapedGuides } from '../../data/importedReshape';
 import { useStableHandlers } from './artwork-engine/state/stablePreviewProps';
 import type { TshirtHemStyles } from '../../data/tshirtHemStyles';
 import type { TshirtStitching } from '../../data/tshirtStitching';
@@ -304,8 +304,8 @@ export function MeasurementsStep({
 }
 
 /** An uploaded product's own measurement lines, whatever it is: a hat, a bag, trousers or a jacket. */
-function importedGuidesForBuilder(garment:NonNullable<NonNullable<ComponentProps<typeof TshirtSvgPreview>['customAssetState']>['importedGarment']>,view:'front'|'back'):MeasurementGuideDef[]{
-  return (productProfile(garment)?.guides[view]??[]).map(({id,x1,y1,x2,y2,atX,atY})=>({id:id as MeasurementGuideDef['id'],label:'',x1,y1,x2,y2,
+function importedGuidesForBuilder(state:NonNullable<ComponentProps<typeof TshirtSvgPreview>['customAssetState']>,view:'front'|'back'):MeasurementGuideDef[]{
+  return (shapedGuides(state,view)??[]).map(({id,x1,y1,x2,y2,atX,atY})=>({id:id as MeasurementGuideDef['id'],label:'',x1,y1,x2,y2,
     labelX:(x1+x2)/2,labelY:(y1+y2)/2-20,labelAlign:'center' as const,...(atX===undefined?{}:{dimensionX:atX}),...(atY===undefined?{}:{dimensionY:atY})}));
 }
 
@@ -364,7 +364,8 @@ export function MeasurementPreview({
 }) {
   // An uploaded garment's lines sit on its own landmarks, drawn and lettered like any Builder garment.
   const uploadedGarment=sharedGarmentProps?.customAssetState?.importedGarment;
-  const importedBuilderGuides=useMemo(()=>uploadedGarment?importedGuidesForBuilder(uploadedGarment,detailView==='back'?'back':'front'):undefined,[uploadedGarment,detailView]);
+  const productState=uploadedGarment?sharedGarmentProps?.customAssetState:undefined;
+  const importedBuilderGuides=useMemo(()=>productState?importedGuidesForBuilder(productState,detailView==='back'?'back':'front'):undefined,[uploadedGarment,productState?.measurements,productState?.measurementGrading,productState?.measurementsShapeGarment,fit,detailView]);
   const svgPack: GarmentSvgGarmentType | null =
     garmentType === 'tshirt' ||
     garmentType === 'tshirtTest' ||

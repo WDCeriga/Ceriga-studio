@@ -2,6 +2,7 @@ import { fillStitchHoles } from '../../data/inkStitches';
 import {namespaceGarmentSvg} from '../../lib/tshirtSvgUtils';
 import {withHemEdgeWear,hemWearColour} from '../../data/hemEdgeWear';
 import { memo } from 'react';
+import { shapedState } from '../../data/importedReshape';
 import { drawnZipOpening, isZipAsDrawn } from '../../data/importedZips';
 import { samePreviewProps, useStableHandlers } from './artwork-engine/state/stablePreviewProps';
 import {TANK_PRESET} from '../../data/tankTop';
@@ -1077,7 +1078,7 @@ function TshirtSvgPreviewView({
   fit,
   customCollar,
   customCollars,
-  customAssetState,
+  customAssetState: givenAssetState,
   creationEditing = false,
   technicalView = false,
   regularConstruction = true,
@@ -1087,6 +1088,8 @@ function TshirtSvgPreviewView({
   onCustomAssetCanvasSizeChange,
   onRegistrationLayersChange,
 }: TshirtSvgPreviewProps) {
+  // An uploaded product is drawn to its measurements; the saved drawing stays as it was made.
+  const customAssetState=useMemo(()=>shapedState(givenAssetState),[givenAssetState]);
   const previewInstance=useId();
   const inheritedTechnical=useTechnicalDrawing();
   // Traced ribbed neckbands have their ribs in the ink. With its own rib width the band starts smooth and is ribbed again.

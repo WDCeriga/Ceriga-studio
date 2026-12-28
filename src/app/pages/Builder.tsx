@@ -144,7 +144,7 @@ import { resolveGarmentColours, setPartColours, type GarmentColourDefaults } fro
 import { applyGarmentPanels, clipPanelEdgeToFabric, panelColourOverrides, type GarmentPanel, type GarmentPanelPoint, type GarmentPanelTool } from '../data/garmentPanelling';
 import type { MaterialDrop } from '../components/builder/materialDrop';
 import { importedViewRedrawn, reconcileImportedRegionAssignments } from '../data/importedRegionAssignments';
-import { accessoryFabric, fabricForGarmentType, fabricPicked, fitFabricsToProduct, namedYarn } from '../data/productFabrics';
+import { accessoryFabric, fabricPicked, fitFabricsToProduct, namedYarn, startingFabric } from '../data/productFabrics';
 import { ribbedParts, ribFabrics } from '../data/importedRibs';
 import { schematicFabricParts } from '../data/schematicFabricParts';
 import { WashFinishPanel } from '../components/builder/WashFinish';
@@ -204,6 +204,7 @@ import {applyFabricBlend} from '../lib/fabricBlend';
 import { createOpening, setOpeningEndpoint, validateOpening } from '../data/garmentOpenings';
 import { withDrawnZips } from '../data/importedZips';
 import { importedBodyPart } from '../data/importedGarmentNeckBacking';
+import { productShaping, shapedState } from '../data/importedReshape';
 import { lighterInteriorColour } from '../data/interiorColour';
 import { decorationsForView, replaceViewDecorations } from '../data/garmentView';
 import { GarmentDetailsPanel } from '../components/builder/GarmentDetails';
@@ -253,7 +254,7 @@ type DetailKey =
   | 'hem'
   | 'pockets';
 import { GarmentBackCanvas, GarmentBackRedraw, GarmentImportCanvas, GarmentImportPanel, GarmentImportProvider, type AcceptedImport } from '../components/builder/garmentImport/GarmentImportStudio';
-import { designPrintArtwork, designFabricId, designFit } from '../components/builder/garmentImport/designUpload';
+import { designPrintArtwork, designFit } from '../components/builder/garmentImport/designUpload';
 import { saveUploadToLibrary } from '../components/builder/printsStudio/designLibrary';
 /** `?import=photo` brings in a garment to keep building; `?import=design` turns a finished design into a tech pack. */
 const importParam = (params: URLSearchParams) => params.get('import') === 'photo' || params.get('import') === 'design';
@@ -2694,7 +2695,7 @@ function BuilderContent() {
               notes={state.extraDetails.measurements??''}
               onNotesChange={notes=>setState(prev=>({...prev,extraDetails:{...prev.extraDetails,measurements:notes}}))}
               appearance='shell'
-              panel={{shaping:baselineHoodie||nativeTee?SHAPING_MEASUREMENTS:madeProduct?[]:undefined,noFit:madeProduct&&!madeProduct.hasFit,fitWords:madeProduct?.hasFit,oneSize:madeProduct?.oneSize,note:madeProduct?`Starting sizes for ${/[^s]s$/i.test(productWord)?'':/^[aeiou]/i.test(productWord)?'an ':'a '}${productWord}, in proportion to your drawing.`:undefined,custom:state.customMeasurements,onAddCustom:addOwnMeasurement,
+              panel={{shaping:baselineHoodie||nativeTee?SHAPING_MEASUREMENTS:madeProduct?productShaping(state.importedGarment):undefined,noFit:madeProduct&&!madeProduct.hasFit,fitWords:madeProduct?.hasFit,oneSize:madeProduct?.oneSize,note:madeProduct?`Starting sizes for ${/[^s]s$/i.test(productWord)?'':/^[aeiou]/i.test(productWord)?'an ':'a '}${productWord}, in proportion to your drawing.`:undefined,custom:state.customMeasurements,onAddCustom:addOwnMeasurement,
                 onCustomChange:(id,patch)=>setState(prev=>updateCustomMeasurement(prev,id,patch)),onCustomRemove:id=>{setHighlightedMeasurementId(null);setState(prev=>removeCustomMeasurement(prev,id))},
                 onOpenSizes:()=>setMeasurementTool('Advanced sizing'),onOpenImport:()=>setMeasurementTool('Import measurements')}}
               tool={measurementTool}
@@ -3731,7 +3732,7 @@ function BuilderContent() {
               notes={state.extraDetails.measurements??''}
               onNotesChange={notes=>setState(prev=>({...prev,extraDetails:{...prev.extraDetails,measurements:notes}}))}
               appearance='shell'
-              panel={{shaping:baselineHoodie||nativeTee?SHAPING_MEASUREMENTS:madeProduct?[]:undefined,noFit:madeProduct&&!madeProduct.hasFit,fitWords:madeProduct?.hasFit,oneSize:madeProduct?.oneSize,note:madeProduct?`Starting sizes for ${/[^s]s$/i.test(productWord)?'':/^[aeiou]/i.test(productWord)?'an ':'a '}${productWord}, in proportion to your drawing.`:undefined,custom:state.customMeasurements,onAddCustom:addOwnMeasurement,
+              panel={{shaping:baselineHoodie||nativeTee?SHAPING_MEASUREMENTS:madeProduct?productShaping(state.importedGarment):undefined,noFit:madeProduct&&!madeProduct.hasFit,fitWords:madeProduct?.hasFit,oneSize:madeProduct?.oneSize,note:madeProduct?`Starting sizes for ${/[^s]s$/i.test(productWord)?'':/^[aeiou]/i.test(productWord)?'an ':'a '}${productWord}, in proportion to your drawing.`:undefined,custom:state.customMeasurements,onAddCustom:addOwnMeasurement,
                 onCustomChange:(id,patch)=>setState(prev=>updateCustomMeasurement(prev,id,patch)),onCustomRemove:id=>{setHighlightedMeasurementId(null);setState(prev=>removeCustomMeasurement(prev,id))},
                 onOpenSizes:()=>setMeasurementTool('Advanced sizing'),onOpenImport:()=>setMeasurementTool('Import measurements')}}
               tool={measurementTool}
@@ -3890,9 +3891,9 @@ function BuilderContent() {
       const artwork=prints.map(print=>designPrintArtwork(importedGarment,print,designUpload?'To confirm':DEFAULT_PRINT_METHOD)).filter(element=>element!==null);
       prints.forEach((print,index)=>{try{saveUploadToLibrary(`${type} print ${index+1}`,print.dataUrl)}catch{/* too large for the library; it is still on the garment */}});
       // A design upload fills in what the analysis could read; anything it could not stays for the user.
-      const accessory=accessoryFabric(type,importedGarment.manifest.material),fabricId=accessory??(designUpload?designFabricId(importedGarment.manifest.material)??fabricForGarmentType(type):undefined),yarn=namedYarn(type,importedGarment.manifest.material),fit=designUpload?designFit(importedGarment.manifest.fit):undefined;
+      const fabricId=startingFabric(type,importedGarment.manifest.material),accessory=accessoryFabric(type,importedGarment.manifest.material),yarn=namedYarn(type,importedGarment.manifest.material),fit=designUpload?designFit(importedGarment.manifest.fit):undefined;
       setState(previous=>({...previous,...(designUpload?{designMode:true}:{}),...(notes?{extraDetails:{...previous.extraDetails,referenceUploadNotes:[previous.extraDetails.referenceUploadNotes,notes].filter(Boolean).join('\n\n')}}:{}),...(designUpload&&colour?{colors:[{hex:colour.toUpperCase(),pantone:''},...previous.colors.slice(1)],partColors:{...contrastPartColours(importedGarment,colour),...previous.partColors}}:{}),...(fit?{fit}:{}),
-        ...(yarn&&!fabricPicked(previous)?{materialSpecs:{...previous.materialSpecs,composition:yarn}}:{}),...(fabricId||ribParts.length?{fabricAssignments:{...(previous.fabricAssignments??{unlinkedGroups:[]}),assignments:{...ribs,...previous.fabricAssignments?.assignments},...(Object.keys(ribWidths).length?{ribWidths:{...ribWidths,...previous.fabricAssignments?.ribWidths}}:{}),...(fabricId&&!fabricPicked(previous)?{garmentDefault:fabricId.body}:{}),...(accessory?{fittedToProduct:true}:{}),...(fabricId?.rib&&(accessory||!ribParts.length)?{categoryDefaults:{...previous.fabricAssignments?.categoryDefaults,cuffs:fabricId.rib,hem:fabricId.rib,waistband:fabricId.rib}}:{})}}:{}),
+        ...(yarn&&!fabricPicked(previous)?{materialSpecs:{...previous.materialSpecs,composition:yarn}}:{}),...(fabricId||ribParts.length?{fabricAssignments:{...(previous.fabricAssignments??{unlinkedGroups:[]}),assignments:{...ribs,...previous.fabricAssignments?.assignments},...(Object.keys(ribWidths).length?{ribWidths:{...ribWidths,...previous.fabricAssignments?.ribWidths}}:{}),...(fabricId&&!fabricPicked(previous)?{garmentDefault:fabricId.body}:{}),...(fabricId?{fittedToProduct:true}:{}),...(fabricId?.rib&&(accessory||!ribParts.length)?{categoryDefaults:{...previous.fabricAssignments?.categoryDefaults,cuffs:fabricId.rib,hem:fabricId.rib,waistband:fabricId.rib}}:{})}}:{}),
         ...(designUpload||artwork.length?{studioArtwork:[...(previous.studioArtwork??previous.prints.map(el=>({...el,side:(el.view==='back'?'back':'front') as 'front'|'back'}))).filter(el=>!designUpload||!el.id.startsWith('design-print:')||!printViews?.includes(el.side??'front')),...artwork]}:{})}));
       if(artwork.length)toast.success(`${artwork.length} ${artwork.length===1?'print':'prints'} added to the garment`);
       setTshirtLayerSelectedId(null);setRedesignSection('Materials & Colour');setMaterialTool('Fabric & colour');
@@ -3981,7 +3982,7 @@ function BuilderContent() {
         editControl:(name,args)=>{
           if(name!=='get_fabric_fade'&&!Object.keys(args).length)throw new Error('Provide at least one setting to change.');
           if(name==='get_fabric_fade'||name==='edit_fabric_fade'){
-            const layers=registrationLayers.filter(layer=>layer.kind==='solid'&&!['outline','innerBackNeck'].includes(layer.id));const parts=layers.flatMap(layer=>{const bounds=garmentPreviewLayerBounds(layer,stateRef.current.importedGarment);return bounds?[{id:layer.id,label:layer.displayName,bounds}]:[]});const bounds=garmentPreviewBounds(parts.map(part=>({...part.bounds,centerX:0,centerY:0})));if(!bounds)throw new Error('Garment geometry is not ready.');
+            const layers=registrationLayers.filter(layer=>layer.kind==='solid'&&!['outline','innerBackNeck'].includes(layer.id));const parts=layers.flatMap(layer=>{const bounds=garmentPreviewLayerBounds(layer,shapedState(stateRef.current).importedGarment);return bounds?[{id:layer.id,label:layer.displayName,bounds}]:[]});const bounds=garmentPreviewBounds(parts.map(part=>({...part.bounds,centerX:0,centerY:0})));if(!bounds)throw new Error('Garment geometry is not ready.');
             if(name==='get_fabric_fade'){const current=stateRef.current.garmentWash??defaultGarmentWash();const detail=args.stroke_id?current.views[garmentView].strokes.find(stroke=>stroke.id===args.stroke_id):undefined;if(args.stroke_id&&!detail)throw new Error('Choose a saved stroke on the current side.');return{view:garmentView,wash:{type:current.type,placement:current.views[garmentView].placement??current.placement,intensity:current.intensity,blend:current.blend,tone:current.tone,softness:current.softness,contrast:current.contrast,noiseScale:current.noiseScale,seed:current.seed,preview:current.preview},bounds,parts,strokes:current.views[garmentView].strokes.map(stroke=>({id:stroke.id,parts:stroke.parts,size:stroke.size,strength:stroke.strength,softness:stroke.softness,erase:stroke.erase,mirror:stroke.mirror,point_count:stroke.points.length})),stroke_detail:detail?{...detail,coordinates:'points are normalized to full garment bounds; edit_fabric_fade inputs are part-local'}:undefined,coordinates:'New/edit points: 0–1 within the chosen part, not the whole canvas',note:'Fabric brush strokes are separate from print ink wear. Copy only saved strokes; a photo or preset is not an exact brush source.'};}
             if(args.view&&args.view!==garmentView)throw new Error('Show the requested garment side and read its fabric fade geometry first.');const result=editFabricFade(stateRef.current.garmentWash,bounds,parts,args as unknown as FabricFadeEdit);setState(prev=>({...prev,garmentWash:result.wash}));setShowWash(true);setConstructionTool('Wash & Finish');setRedesignSection('Construction');return result.data;
           }
