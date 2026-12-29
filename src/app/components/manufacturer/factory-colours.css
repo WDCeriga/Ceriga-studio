@@ -12,3 +12,5 @@ html:has(.fx-shell) {
   --sc-materials: #8a9590; --sc-cutting: #3f7fd6; --sc-sewing: #2f9160; --sc-printing: #8a66d6; --sc-embroidery: #8a66d6; --sc-washes: #8a66d6; --sc-finishing: #1f9aa3; --sc-qc: #dd9a1c; --sc-pack: #d65f86;
   --sp-1: #2c6e49; --sp-2: #a9cdb7; --sp-3: #8fa3bd; --sp-4: #dcc48e; --sp-5: #c9cecc;
 }
+/* White to every edge, also below short pages and beside the scroll bar. */
+html:has(.fx-shell), html:has(.fx-shell) :is(body, #root) { background: #fff !important; }

@@ -27,3 +27,5 @@
   html:has([data-job-card]) :is(.cx-shell, .cx-main, .fx-content, .op, .op-work, .jc) { display: block !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; max-width: none !important; }
   .jc-sheet { gap: 14px; padding: 0; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .jc-sheet figure { display: grid; } .jc-sheet > header { grid-template-columns: 87px minmax(0, 1fr) auto; } .jc-steps { font-size: 11px; } .jc-steps > div > div, .jc-table tr, .jc-sizes li { break-inside: avoid; } .jc-steps > div { grid-template-columns: 1fr 1fr; }
 }
+/* No photo yet: the drawn garment sits large in the middle of the tile. */
+.fx-shell .jc-sheet .jc-picture .ob-garment:not(.ob-garment-photo) svg { inset: 18%; width: 64% !important; height: 64% !important; }
