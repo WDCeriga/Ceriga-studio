@@ -1,0 +1,117 @@
+/* One set of controls for the whole factory side. Loaded after each page's own styles, which decide layout only.
+   Buttons and fields: 33px high, 9px corners. Tabs: a grey track with a white tab. Filters: outlined, black when on. Cards: 16px corners. */
+.fx-shell { --fx-r: 9px; --fx-card-r: 16px; --fx-focus: color-mix(in srgb, var(--fx-accent) 60%, #fff); }
+
+/* Keyboard focus: one quiet green ring that never touches its neighbour */
+.fx-shell.fx-shell.fx-shell :is(a, button, summary, input, select, textarea, [tabindex]):focus-visible { outline: 1.5px solid var(--fx-focus) !important; outline-offset: 1px !important; }
+.fx-shell.fx-shell.fx-shell :is([tabindex='-1'], label input:not([type='checkbox'], [type='radio'])):focus-visible { outline: 0 !important; }
+.fx-shell.fx-shell.fx-shell label:is(.ob-search, .mh-search, .notifications-search):focus-within { outline: 1.5px solid var(--fx-focus) !important; outline-offset: 1px !important; }
+
+/* Page titles: the buttons sit level with the title */
+.fx-shell .fx-content :is(.sa-page-head, .notifications-heading) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 16px; }
+.fx-shell .fx-content .sa-page-head > :first-child { flex: 1 1 300px; min-width: 0; } .fx-shell .fx-content :is(.sa-page-actions, .mt-actions, .notifications-heading-actions) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+
+/* Buttons */
+.fx-shell.fx-shell .fx-content :is(.sa-btn, .mh-btn, .ob-button, .nf-button, .lb-do, .fh-next-do, .fh-new, .fp-primary, .fp-secondary) { border-radius: var(--fx-r); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.fx-shell.fx-shell .fx-content :is(.sa-btn-outline, .sc-stepper > button) { border: 0 !important; background: #fff; box-shadow: inset 0 0 0 1px var(--fx-edge) !important; } .fx-shell.fx-shell .fx-content :is(.sa-btn-outline, .sc-stepper > button):hover:not(:disabled) { background: var(--fx-soft); }
+.fx-shell .sc-stepper > button { border-radius: var(--fx-r); } .fx-shell .sc-stepper svg { width: 15px; height: 15px; } .fx-shell .sc-stepper > span { font-size: 12.5px; }
+
+/* Tabs */
+.fx-shell.fx-shell .fx-content :is(.sc-views, .sa-tabs, .team-tabs, .ob-tabs, .fh-tabs, .ob-segments, .pb-scale) { display: inline-flex; width: fit-content; max-width: 100%; gap: 2px; padding: 3px; border: 0; border-radius: 11px; background: var(--fx-fill); box-shadow: none; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
+.fx-shell.fx-shell.fx-shell .fx-content :is(.sc-views, .sa-tabs, .team-tabs, .ob-tabs, .fh-tabs, .ob-segments, .pb-scale) > :is(button, a) { flex: none; margin: 0; padding-inline: 12px; border: 0 !important; border-radius: 8px; background: none; box-shadow: none; color: var(--fx-ink-2) !important; font-size: 12px; font-weight: 500; }
+.fx-shell.fx-shell.fx-shell .fx-content :is(.sc-views, .sa-tabs, .team-tabs, .ob-tabs, .fh-tabs, .ob-segments, .pb-scale) > :is(button, a):hover { color: var(--fx-ink) !important; }
+.fx-shell.fx-shell.fx-shell .fx-content :is(.sc-views, .sa-tabs, .team-tabs, .ob-tabs, .fh-tabs, .ob-segments, .pb-scale) > :is([aria-selected='true'], [aria-current], [aria-pressed='true'], .is-active, .sa-tab-active) { background: #fff; box-shadow: 0 0 0 1px var(--fx-edge); color: var(--fx-ink) !important; }
+.fx-shell .fx-content :is(.sc-views, .sa-tabs, .team-tabs, .ob-tabs, .fh-tabs, .ob-segments, .pb-scale) > ::after { content: none; }
+
+/* Filters */
+.fx-shell.fx-shell .fx-content :is(.or-pills, .fl-pills, .fl-chips, .mx-pills, .notifications-tabs, .mh-filters) { gap: 6px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; } .fx-shell .fx-content .fl-pills { overflow-y: hidden; }
+.fx-shell.fx-shell.fx-shell .fx-content :is(.or-pills, .fl-pills, .fl-chips, .mx-pills, .notifications-tabs, .mh-filters) > button { padding: 0 11px; border: 0; border-radius: var(--fx-r); background: #fff; box-shadow: inset 0 0 0 1px var(--fx-edge); color: var(--fx-ink); font-size: 12px; font-weight: 500; }
+.fx-shell.fx-shell.fx-shell .fx-content :is(.or-pills, .fl-pills, .fl-chips, .mx-pills, .notifications-tabs, .mh-filters) > button:hover { background: var(--fx-soft); }
+.fx-shell.fx-shell.fx-shell .fx-content :is(.or-pills, .fl-pills, .fl-chips, .mx-pills, .notifications-tabs, .mh-filters) > button:is([aria-pressed='true'], [aria-current], [aria-selected='true'], .is-active) { background: var(--fx-ink); box-shadow: none; color: #fff !important; }
+.fx-shell.fx-shell.fx-shell .fx-content .fl-chips > button[data-tone='late'][aria-pressed='false'] { color: var(--fx-bad); }
+
+/* Fields: words in the middle, same corners as the buttons beside them */
+.fx-shell.fx-shell .fx-content select { display: inline-flex; align-items: center; padding-block: 0 !important; border-radius: var(--fx-r) !important; font-size: 12px !important; font-weight: 500; } .fx-shell .fx-content label > select { width: 100%; }
+.fx-shell.fx-shell .fx-content :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), textarea) { border-radius: var(--fx-r); }
+.fx-shell.fx-shell .fx-content label:is(.ob-search, .notifications-search, .mh-search) { border-radius: var(--fx-r); }
+
+/* Cards share one corner; what sits in them is rounder on the outside than the inside */
+.fx-shell.fx-shell .fx-content :is(.fx-card, .st2-card, .st2-kpi, .fh-metric, .op-card, .op-hero, .op-steps, .lb, .sf-card, .cb, .pb, .ms-card, .sc-card, .mx-item, .mx-add) { border-radius: var(--fx-card-r); }
+
+@media (min-width: 768px) {
+  .fx-shell.fx-shell .fx-content :is(.sa-btn, .mh-btn, .ob-button, .nf-button, .fh-next-do, .fh-new, .fp-primary, .fp-secondary, .sc-stepper > button) { height: 33px !important; min-height: 33px !important; padding-block: 0; }
+  .fx-shell.fx-shell .fx-content .sc-stepper > button:not(.sa-btn) { width: 33px; min-width: 33px; padding: 0; }
+  .fx-shell.fx-shell.fx-shell .fx-content :is(.sc-views, .sa-tabs, .team-tabs, .ob-tabs, .fh-tabs, .ob-segments, .pb-scale) > :is(button, a) { height: 27px; min-height: 27px; }
+  .fx-shell.fx-shell.fx-shell .fx-content :is(.or-pills, .fl-pills, .fl-chips, .mx-pills, .notifications-tabs, .mh-filters) > button { height: 31px; min-height: 31px; }
+  .fx-shell.fx-shell .fx-content select { height: 33px; min-height: 33px; }
+  .fx-shell.fx-shell .fx-content label:is(.ob-search, .notifications-search, .mh-search), .fx-shell.fx-shell .fx-content .notifications-search input { height: 33px; min-height: 33px; box-sizing: border-box; }
+}
+
+/* Notifications: the picture stays in its frame and the buttons stay on one line */
+.fx-shell .notifications-group:is([data-group='needsAction'], [data-group='openTasks']) .nf-art { overflow: hidden; }
+.fx-shell.fx-shell .notifications-group:is([data-group='needsAction'], [data-group='openTasks']) .nf-art .ob-garment :is(img, svg) { width: 100%; height: 100%; max-height: 96px; object-fit: contain; }
+.fx-shell.fx-shell .notifications-group:is([data-group='needsAction'], [data-group='openTasks']) .notification-actions { display: flex; flex-wrap: nowrap; gap: 6px; width: 100%; }
+.fx-shell.fx-shell .notifications-group:is([data-group='needsAction'], [data-group='openTasks']) .notification-actions > .nf-primary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fx-shell.fx-shell .notifications-figma .notification-actions > .nf-button { padding-inline: 10px; }
+.fx-shell.fx-shell .notifications-figma .nf-more > summary { width: 33px; height: 33px; min-height: 33px; border: 0; border-radius: var(--fx-r); background: var(--fx-fill); line-height: 1; }
+
+/* The Feedback tab: just its mark on a computer, so it never sits on a chart. The word shows on hover. */
+@media (min-width: 768px) { html:has(.fx-shell) .cfb-tab:is(.edge-left, .edge-right):not(:hover, :focus-visible, .is-open, .is-dragging) { width: 20px; padding: 9px 0; } html:has(.fx-shell) .cfb-tab:is(.edge-left, .edge-right):not(:hover, :focus-visible, .is-open, .is-dragging) :is(.cfb-label, .cfb-grip) { display: none; } }
+
+/* What was left over from the old pages */
+.fx-shell.fx-shell.fx-shell .fx-content :is(.sa-tabs, .team-tabs, .ob-tabs, .fh-tabs) > *::after { content: none; } .fx-shell.fx-shell.fx-shell .fx-content :is(.sa-tabs, .team-tabs, .ob-tabs) > * > svg { color: inherit !important; }
+.fx-shell.fx-shell .fx-content .fh-actions a { border-radius: var(--fx-r); } .fx-shell.fx-shell .fx-content .fh li > a[href] { border-radius: var(--fx-r); }
+.fx-shell .notifications-group .nf-art .ob-garment :is(img, svg) { max-width: 100%; max-height: 100%; object-fit: contain; }
+@media (min-width: 768px) {
+  .fx-shell.fx-shell.fx-shell .fx-content .fl-pills { gap: 5px; mask: none; -webkit-mask: none; } .fx-shell.fx-shell.fx-shell .fx-content .fl-pills > button { gap: 5px; padding-inline: 9px; }
+  .fx-shell.fx-shell .notifications-group:is([data-group='needsAction'], [data-group='openTasks']) ul { grid-template-columns: repeat(auto-fill, minmax(262px, 1fr)); }
+  .fx-shell.fx-shell .notifications-figma .notification-actions > .nf-primary { min-width: 0; }
+}
+@media (min-width: 1000px) { .fx-shell.fx-shell .mt-page > .sa-page-head { justify-content: flex-end; height: 33px; margin-top: -52px; } }
+
+/* Small rows that open: our own arrow instead of the browser's triangle */
+.fx-shell.fx-shell .fx-content :is(.fp-advanced, .fp-history, .team-audit, .manufacturer-quality-page details, .msh details:not([class])) > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; color: var(--fx-ink-2) !important; font-size: 12px; font-weight: 500; cursor: pointer; } .fx-shell .fx-content details > summary::-webkit-details-marker { display: none; }
+.fx-shell.fx-shell .fx-content :is(.fp-advanced, .fp-history, .team-audit, .manufacturer-quality-page details, .msh details:not([class])) > summary::after { content: ''; flex: none; width: 6px; height: 6px; margin: -3px 4px 0 0; border: solid var(--fx-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .15s; } .fx-shell.fx-shell .fx-content details[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }
+
+/* Order page: state, buttons and picture line up */
+.fx-shell.fx-shell .op-title .ob-pill { align-self: center; } .fx-shell.fx-shell .op-title-actions { align-items: center; }
+.fx-shell.fx-shell .op-state.op-now { background: var(--fx-tint); color: var(--fx-accent-d); }
+@media (min-width: 768px) and (max-width: 1099px) { .fx-shell.fx-shell .op-split .op-hero { align-items: center; padding: 9px; } .fx-shell.fx-shell .op-hero > * { margin-block: 0; } }
+
+/* Quality check: one even gap between its cards, and square-cornered leftovers match the rest */
+.fx-shell.fx-shell .manufacturer-quality-page :is(.space-y-5, .space-y-6) > * { margin-block: 0 12px !important; } .fx-shell.fx-shell .manufacturer-quality-page fieldset { gap: 0; }
+.fx-shell.fx-shell .manufacturer-quality-page :is(input:not([type='checkbox'], [type='radio']), textarea, .szc-sizes > button, label.rounded-lg, label.rounded-md, button.rounded-lg) { border-radius: var(--fx-r) !important; } .fx-shell.fx-shell .manufacturer-quality-page span.rounded-full:empty { display: none; }
+
+/* Orders as a list: one line per cell */
+.fx-shell.fx-shell .ob-table-card { border-color: var(--fx-edge); border-radius: var(--fx-card-r); } .fx-shell.fx-shell .ob-table .ob-group-row th { background: var(--fx-soft); border-top-color: var(--fx-track); }
+@media (min-width: 768px) {
+  .fx-shell.fx-shell .ob-table thead th { padding-inline: 7px; } .fx-shell.fx-shell .ob-table td { padding: 9px 7px; font-size: 12px; } .fx-shell.fx-shell .ob-table .ob-cell-order { min-width: 170px; max-width: 230px; } .fx-shell.fx-shell .ob-table .ob-cell-order :is(b, strong, a) { overflow: hidden; text-overflow: ellipsis; }
+  .fx-shell.fx-shell .ob-table .ob-cell-client { max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fx-shell.fx-shell .ob-table .ob-group-row th { padding-block: 6px; }
+}
+@media (min-width: 768px) and (max-width: 1239px) { .fx-shell.fx-shell .ob-table .ob-cell-client { display: none; } }
+
+/* Notifications: less air under the title; small pictures fill their frame and no more */
+.fx-shell.fx-shell .notifications-figma .notifications-heading { padding: 0; }
+.fx-shell.fx-shell .notifications-group[data-group='earlier'] .nf-art .ob-garment { grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; } .fx-shell.fx-shell .notifications-group[data-group='earlier'] .nf-art .ob-garment :is(img, svg) { width: 100%; height: 100%; padding: 3px; box-sizing: border-box; }
+.fx-shell.fx-shell .nf-more > summary svg { width: 15px; height: 15px; }
+
+.fx-shell.fx-shell .op-split .op-hero > .op-picture { margin-inline: 0; }
+.fx-shell.fx-shell .qc-order-workspace { position: relative; } .fx-shell.fx-shell .qc-order-workspace > .flex.absolute, .fx-shell.fx-shell .qc-order-workspace > .flex.items-start:first-child { top: 9px; right: 11px; margin: 0 !important; z-index: 1; }
+.fx-shell.fx-shell .fx-content .fv-job .sc-actions > .sa-btn { box-shadow: none !important; }
+@media (min-width: 768px) { .fx-shell.fx-shell .ob-table :is(th, td):first-child { padding-left: 14px; } .fx-shell.fx-shell .ob-table :is(th, td):last-child { padding-right: 12px; } }
+
+/* iPad: four tiles stay two by two, and the list drops what its groups already say */
+@media (min-width: 600px) and (max-width: 899px) { .fx-shell.fx-shell .fh .fh-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 768px) and (max-width: 1039px) { .fx-shell.fx-shell .ob-table :is(.ob-cell-quantity, .ob-cell-owner) { display: none; } }
+
+/* Phones */
+@media (max-width: 767px) {
+  .fx-shell.fx-shell .fx-content :is(.sa-page-head, .notifications-heading) { flex-direction: row; } .fx-shell.fx-shell .fx-content .sa-page-head > :first-child { flex: 1 1 100%; }
+  .fx-shell.fx-shell.fx-shell .fx-content .fl-pills { margin-inline: -12px; padding-inline: 12px; } .fx-shell.fx-shell .fx-content .fl-chips { margin: 0; }
+  .fx-shell.fx-shell.fx-shell .fx-content :is(.sa-tabs, .team-tabs, .ob-tabs, .sc-views) { display: flex; flex-wrap: nowrap; margin-inline: 0; padding-inline: 3px; } .fx-shell.fx-shell.fx-shell .fx-content :is(.sc-views, .pb-scale) > button { min-height: 38px; }
+  .fx-shell.fx-shell .notifications-figma .nf-row-right { margin-inline: 0; padding-inline: 0; }
+}
+.fx-shell.fx-shell .fh-head { padding-inline: 0; }
+/* Statistics: six tiles in even rows, and one ring instead of two */
+@media (min-width: 768px) and (max-width: 1059px) { .fx-shell.fx-shell .mf-stats .st2-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.fx-shell.fx-shell .mf-ring .is-edge { stroke: none; } .fx-shell.fx-shell .mf-ring .is-rest { stroke: var(--fx-track); }

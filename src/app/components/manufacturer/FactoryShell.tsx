@@ -15,6 +15,7 @@ import { floorText as f } from './floor/floorText';
 import './factory-colours.css';
 import './factory-shell.css';
 import './factory-skin.css';
+import './factory-controls.css';
 import './floor/visuals.css';
 import './floor/people.css';
 

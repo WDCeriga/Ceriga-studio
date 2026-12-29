@@ -1,6 +1,6 @@
 import { activeLocale, translateInterface as t, translateInterfaceLabel as label, useCerigaTranslation } from '../../i18n/i18n';
 import { useEffect, useRef, useState } from 'react';
-import { Bell } from 'lucide-react';
+import { Bell, MoreHorizontal } from 'lucide-react';
 import { GarmentArt } from '../../components/orders/board/parts';
 import { garmentType } from '../../lib/ordersBoard';
 import { useNavigate } from 'react-router';
@@ -153,7 +153,7 @@ export function ManufacturerNotificationsInbox({
                       if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) e.currentTarget.open = false;
                     }}><summary aria-label={text('moreNamed', {
                         title: label(item.title)
-                      })}>…</summary><div><button type="button" aria-label={text('deleteNamed', {
+                      })}><MoreHorizontal aria-hidden /></summary><div><button type="button" aria-label={text('deleteNamed', {
                           title: label(item.title)
                         })} disabled={!!busy} onClick={e => {
                           const disclosure=e.currentTarget.closest('details');returnFocus.current=disclosure?.querySelector('summary')??null;disclosure?.removeAttribute('open');
