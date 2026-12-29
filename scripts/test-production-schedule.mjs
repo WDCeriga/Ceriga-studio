@@ -55,9 +55,10 @@ try{
  facts=await call('factory_schedule_move',second,day(3),line,'Fabric is late',day(10),day(40),3,0);
  assert.equal(order(second).startOn,day(3));assert.equal(order(second).lineId,line);assert.equal(order(second).revision,1);assert.equal(facts.log[0].kind,'move');assert.equal(facts.log[0].reason,'Fabric is late');assert.equal(facts.log[0].days,3);assert.equal(facts.log[0].missesDue,true,'Past the due date is flagged for Ceriga');
  await assert.rejects(call('factory_schedule_move',second,day(4),line,'Again',null,null,1,0),/Someone else moved/);
+ await db.exec('reset role');assert.equal(await notices(),before,'Moving work is never told to the brand');await as(factory);
  facts=await call('factory_schedule_finish',second,day(22),'Extra checks',day(20));assert.equal(order(second).finishOn,day(22));assert.equal(facts.log[0].kind,'finish');assert.equal(facts.log[0].missesDue,false);
  for(const id of[foreign,shipped,draft])await assert.rejects(call('factory_schedule_move',id,day(3),null,'Not mine',null,null,1,0),/not on your schedule/);
- await db.exec('reset role');assert.equal(await notices(),before,'The brand is never notified');assert.deepEqual((await db.query('select production_released_at,price_options from public.orders where id=$1',[second])).rows[0],release);
+ await db.exec('reset role');assert.equal(await notices(),before+1,'A finish date the factory sets is told to the brand once');assert.deepEqual((await db.query('select production_released_at,price_options from public.orders where id=$1',[second])).rows[0],release);
 
  // Events, overtime limit, deliveries and progress.
  await as(factory);facts=await call('factory_schedule_event_save',null,{kind:'delivery',on:day(2),title:'Fleece rolls',orderId:running});const delivery=facts.events[0];

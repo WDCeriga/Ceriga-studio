@@ -22,6 +22,7 @@ import { GarmentFlatIcon } from '../studio/GarmentFlatIcon';
 import { OrderArt, orderStatus } from '../studio/OrderArt';
 import { useProjects } from '../../hooks/useProjects';
 import { builderPath } from '../../lib/projectFlow';
+import { OrderDates } from './OrderDates';
 import { SampleReview } from './SampleReview';
 import { ReorderDrawer } from './ReorderDrawer';
 import '../../../styles/orders.css';
@@ -323,6 +324,7 @@ function ProductionLive({ order }: { order: UserOrder }) {
       )}
     </Next>
     <Timeline order={order} />
+    {!done && <OrderDates orderId={order.id} />}
     <SampleReview orderId={order.id} sample={paid?.kind === 'sample'} />
     <FactoryPhotos orderId={order.id} inProduction={order.status === 'processing' || order.status === 'paid'} />
     <Quantities oneSize={order.specifications?.sizing === 'One size'} plan={order.orderQuantities} />

@@ -61,8 +61,8 @@ export function FinishDate({ facts, plan, orderKey, save, onClose }: { facts: Fa
   };
   return <Modal title={s('logDate')} help={s('logDateHelp', { name: orderName(order) })} busy={busy} error={error} submit={s('saveDate')} disabled={reason.trim().length < 3} onClose={onClose} onSubmit={() => void submit()}>
     <Labeled label={s('finishDate')} hint={order.due ? s('dueOn', { date: dayLong(order.due) }) + ' · ' + lateLabel(daysBetween(order.due, date)) : undefined}><input className="sa-input" type="date" required min={facts.today} value={date} onChange={event => setDate(event.target.value)} /></Labeled>
-    <Labeled label={s('reasonSaved')}><input className="sa-input" required minLength={3} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></Labeled>
-    <p className="sc-info"><Info size={14} aria-hidden /><span><b>{s('dueStays')}</b> {s('dueStaysHelp')}</span></p>
+    <Labeled label={s('reasonShared')}><input className="sa-input" required minLength={3} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></Labeled>
+    <p className="sc-info"><Info size={14} aria-hidden /><span>{s('finishShared')}</span></p>
   </Modal>;
 }
 
