@@ -1,3 +1,4 @@
+import { OrderShelf } from '../manufacturer/floor/OrderShelf';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeft, MoreHorizontal, Pin, Plus, Search, Star } from 'lucide-react';
 import { activeLocale, translateInterfaceLabel, useCerigaTranslation } from '../../i18n/i18n';
@@ -157,7 +158,7 @@ export function MessagesHub({ role }: { role: Role }) {
     {thread && data ? <Conversation key={thread.id} role={role} me={me} thread={thread} list={data} sideOpen={sideOpen} sideTab={sideTab}
       onSide={(open, tab) => { setSideOpen(open); if (tab) setSideTab(tab); }} onBack={() => setChatOpen(false)} onLeave={() => { setActive(''); setChatOpen(false); }} onChanged={refresh} />
       : <section className="mh-chat mh-blank"><div><h2>{data && !rows.length ? h('noChats') : h('chooseChat')}</h2><p>{h('blankHelp_' + role)}</p>
-        {data && !noAccess && <button type="button" className="mh-btn mh-btn-primary" onClick={() => setCreating(true)}>{h('newChat')}</button>}</div></section>}
+        {data && !noAccess && <button type="button" className="mh-btn mh-btn-primary" onClick={() => setCreating(true)}>{h('newChat')}</button>}{role === 'manufacturer' && <OrderShelf />}</div></section>}
     <NewChatDialog role={role} open={creating} onClose={() => setCreating(false)} onCreated={async id => { setCreating(false); await refresh(); setActive(id); setChatOpen(true); }} />
   </div>;
 }

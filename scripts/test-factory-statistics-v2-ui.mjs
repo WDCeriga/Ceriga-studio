@@ -9,6 +9,7 @@ const base = { 'react/jsx-runtime': JsxRuntime, react: { ...React, useState: i =
   'react-router': { Link: ({ to, children, ...p }) => React.createElement('a', { href: to, ...p }, children) }, 'lucide-react': Icons, '../../lib/accountCurrency': currency,
   '../../lib/currency': { formatMoney: (n, c) => c + ' ' + (n / 100).toFixed(2) }, '../../i18n/i18n': localeMocks['../../i18n/i18n'],
   '../../lib/factoryTeam': { teamRoleNames: { owner: 'Owner', staff: 'Staff' } }, '../../lib/factoryOrderHistory': { orderLink: id => '/manufacturer/orders/' + id, orderReference: id => 'ORD-' + id.slice(0, 8).toUpperCase() },
+  './floor/floorText': { floorText: key => key }, './floor/StatsArt': { Patchwork: ({ events, label }) => React.createElement('p', null, label(events.length)), GarmentMix: ({ items }) => React.createElement('p', null, items.map(item => item.name + ' ' + item.share).join(', ')), Inspected: ({ items }) => React.createElement('p', null, items.map(item => item.tip).join(', ')) },
   './ManufacturerFinanceStatistics': { ManufacturerFinanceStatistics: p => React.createElement('section', null, 'COST EDITOR ' + p.costsOnly) } };
 const resolver = extra => n => { if (n.endsWith('.css')) return {}; const found = extra[n] ?? base[n]; if (!found) throw new Error('Unmocked import ' + n); return found; };
 const shared = await load('src/app/lib/statisticsV2.ts', resolver({}));

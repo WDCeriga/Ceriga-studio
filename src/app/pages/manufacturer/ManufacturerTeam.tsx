@@ -1,3 +1,6 @@
+import { floorText } from '../../components/manufacturer/floor/floorText';
+import { ListChecks } from 'lucide-react';
+import { TeamWork } from '../../components/manufacturer/floor/TeamWork';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { AddTeamMemberDialog } from '../../components/AddTeamMemberDialog';
@@ -10,7 +13,7 @@ type CustomRole={id:string;name:string;permissions:string[];revision:number};
 export function ManufacturerTeam(){
   useCerigaTranslation();
 const{access,refresh:refreshAccess}=useFactoryAccess();const loadedScope=useRef(access?.factoryId);const[storedData,setData]=useState<{roles?:CustomRole[];members:Member[];invitations:Invite[];audit:any[];orders:{id:string;name:string}[];assignments:{user_id:string;order_id:string}[]}|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[email,setEmail]=useState(''),[role,setRole]=useState('staff'),[search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[roleFilter,setRoleFilter]=useState('all'),[name,setName]=useState(''),[delivery,setDelivery]=useState(''),[inviteOpen,setInviteOpen]=useState(false),[confirm,setConfirm]=useState<{title:string;description:string;run:()=>Promise<unknown>}|null>(null);
- const[params]=useSearchParams();const[view,setView]=useState<'team'|'roles'|'orders'>(params.get('view')==='orders'?'orders':'team'),[resumeInvite,setResumeInvite]=useState(false);
+ const[params]=useSearchParams();const[view,setView]=useState<'work'|'team'|'roles'|'orders'>(params.get('view')==='orders'?'orders':params.get('view')==='team'?'team':'work'),[resumeInvite,setResumeInvite]=useState(false);
  const[roleEditor,setRoleEditor]=useState<{id?:string;revision?:number;name:string;permissions:string[]}|null>(null);
  const data=loadedScope.current===access?.factoryId?storedData:null;
  const roleNames={...teamRoleNames,...Object.fromEntries((data?.roles||[]).map(r=>[r.id,r.name]))};
@@ -33,9 +36,10 @@ const{access,refresh:refreshAccess}=useFactoryAccess();const loadedScope=useRef(
  const matchesMemberStatus = (member: Member) => filter === 'all' || filter === (member.removed_at ? 'Disabled' : 'Active');
  const matches=(text:string)=>text.toLowerCase().includes(search.trim().toLowerCase());const allowed=(r:string)=>r==='owner'?access?.role==='owner':permissionsFor(r).every(p=>access?.permissions.includes(p));
  return <div className="mh-stack">
+ <div className="team-tabs mh-team-tabs" role="tablist" aria-label={cerigaTranslate("interface.text_dcf700e68e6b719a")}><button role="tab" aria-selected={view==='work'} onClick={()=>setView('work')}><ListChecks size={14}/>{floorText('whoDoesWhat')}</button><button role="tab" aria-selected={view==='team'} onClick={()=>setView('team')}><Users size={14}/>{cerigaTranslate("interface.text_5985039f106df054")}{" "}<span>{staffMembers.length}</span></button><button role="tab" aria-selected={view==='roles'} onClick={()=>setView('roles')}><ShieldCheck size={14}/>{cerigaTranslate("interface.text_9d598ceb4670b077")}{" "}<span>{Object.keys(teamRoleNames).length+(data?.roles?.length||0)}</span></button><button role="tab" aria-selected={view==='orders'} onClick={()=>setView('orders')}><Eye size={14}/>{cerigaTranslate("ordersBoard.teamTab")}</button><button className="team-icon" aria-label={cerigaTranslate("interface.text_6f3ed5ac144e0fa1")} disabled={busy} onClick={()=>void load()}><RefreshCw size={15}/></button></div>
+ {view==='work'&&<TeamWork/>}
  {data&&access?.factoryId&&view==='team'&&<TeamOrdersViews key={JSON.stringify([access.factoryId,data.members.map(m=>[m.id,m.revision])])} factoryId={access.factoryId}
    overview={{names:roleNames,permissionsFor,invitations:data.invitations,invite:<button className="mh-btn mh-primary" disabled={busy||!access.permissions.includes('team')} onClick={()=>setInviteOpen(true)}><Plus size={14}/>{cerigaTranslate("interface.text_279ff6cfe4906f62")}</button>}}/>}
- <div className="team-tabs mh-team-tabs" role="tablist" aria-label={cerigaTranslate("interface.text_dcf700e68e6b719a")}><button role="tab" aria-selected={view==='team'} onClick={()=>setView('team')}><Users size={14}/>{cerigaTranslate("interface.text_5985039f106df054")}{" "}<span>{staffMembers.length}</span></button><button role="tab" aria-selected={view==='roles'} onClick={()=>setView('roles')}><ShieldCheck size={14}/>{cerigaTranslate("interface.text_9d598ceb4670b077")}{" "}<span>{Object.keys(teamRoleNames).length+(data?.roles?.length||0)}</span></button><button role="tab" aria-selected={view==='orders'} onClick={()=>setView('orders')}><Eye size={14}/>{cerigaTranslate("ordersBoard.teamTab")}</button><button className="team-icon" aria-label={cerigaTranslate("interface.text_6f3ed5ac144e0fa1")} disabled={busy} onClick={()=>void load()}><RefreshCw size={15}/></button></div>
  <div className="factory-home factory-team space-y-6">
  {error&&<p role="alert" className="rounded-xl border border-red-400/30 p-4 text-red-200">{cerigaTranslateLabel(error)} <button onClick={()=>void load()} className="underline">{cerigaTranslate("interface.text_942087cc2d41e013")}</button></p>}
  {delivery && <p role="status" className="rounded-lg border border-neutral-200 bg-white p-3 text-sm text-neutral-800">{delivery}</p>}

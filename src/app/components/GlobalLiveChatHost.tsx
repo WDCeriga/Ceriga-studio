@@ -20,9 +20,7 @@ export function GlobalLiveChatHost({ router }: { router: AppDataRouter }) {
   }, [router]);
 
   if (HIDE_ON.has(pathname)) return null;
-  // The customer app has its own chat in the sidebar; the factory and admin portals keep their footer chat.
-  const portal = ['/manufacturer', '/superadmin'].some(
-    root => pathname === root || pathname.startsWith(`${root}/`),
-  );
+  // The customer app has its own chat, and a working factory writes to Ceriga in Messages; the admin portal and factories still joining keep the footer chat.
+  const portal = /^\/(superadmin|manufacturer\/(signup|onboarding))(\/|$)/.test(pathname);
   return portal ? <PortalLiveChat light /> : null;
 }

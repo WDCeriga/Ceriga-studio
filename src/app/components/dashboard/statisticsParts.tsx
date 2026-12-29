@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { activeLocale as cerigaLocale, translateInterface as t } from '../../i18n/i18n';
 import { formatMoney } from '../../lib/currency';
@@ -6,7 +6,7 @@ import { share, type Convert, type Cur } from '../../lib/statisticsV2';
 
 /** Building blocks shared by the superadmin and manufacturer Statistics pages (styles: superadmin-statistics.css). */
 export const CURRENCIES: Cur[] = ['GBP', 'EUR', 'USD'];
-export const COLORS = ['#2f6fe4', '#f07c2c', '#12a87e', '#e2a60c', '#e26aa7'];
+export const COLORS = ['var(--sp-1, #2f6fe4)', 'var(--sp-2, #f07c2c)', 'var(--sp-3, #12a87e)', 'var(--sp-4, #e2a60c)', 'var(--sp-5, #e26aa7)'];
 export const INK = '#2b2b2e';
 
 export const num = (n: number) => n.toLocaleString(cerigaLocale());
@@ -62,13 +62,21 @@ export function Legend({ items }: { items: [string, string, ReactNode?][] }) {
 export function Tag({ tone, children }: { tone: 'good' | 'warn' | 'bad'; children: ReactNode }) {
   return <span className={'st2-tag st2-tag-' + tone}>{tone !== 'good' && <AlertTriangle size={11} aria-hidden="true" />}{children}</span>;
 }
+/** A score out of 100 as a stitched patch: the seam is sewn as far as the score reaches. */
+export function ScoreRing({ value, note }: { value: number; note: string }) {
+  const id = useId(), color = value >= 80 ? '#1f7a4d' : value >= 50 ? '#d9a514' : '#e8833a', ring = { cx: 60, cy: 60, r: 50, pathLength: 100 };
+  return <div className="mf-ring" style={{ '--ring': color } as CSSProperties}><svg viewBox="0 0 120 120" aria-hidden="true">
+    <defs><mask id={id}><circle {...ring} className="is-mask" strokeWidth="14" strokeDasharray={Math.max(0, Math.min(100, value)) + ' 100'} strokeLinecap="butt" /></mask></defs>
+    <circle cx="60" cy="60" r="43" className="is-cloth" /><circle cx="60" cy="60" r="57" className="is-edge" /><circle {...ring} className="is-rest" /><circle {...ring} className="is-sewn" mask={`url(#${id})`} /></svg>
+    <div><strong>{value}</strong><small>{note}</small></div></div>;
+}
 /** Vertical (optionally stacked) bars; the highlighted bar uses the accent colour. */
 export function Columns({ bars, colors = [INK], format = num, totals: showTotals = true, label }: { bars: { label: string; values: number[]; highlight?: boolean }[]; colors?: string[]; format?: (n: number) => string; totals?: boolean; label: string }) {
   const max = Math.max(1, ...bars.map(b => b.values.reduce((n, v) => n + v, 0)));
   return <div className="st2-columns" role="img" aria-label={label}>
     {bars.map((b, i) => {
       const total = b.values.reduce((n, v) => n + v, 0);
-      return <div key={i} className={'st2-col' + (b.highlight ? ' st2-col-hi' : '')}>
+      return <div key={i} className={'st2-col' + (b.highlight ? ' st2-col-hi' : '')} data-none={!total || undefined} data-tip={b.label + ' · ' + format(total)}>
         <div className="st2-col-bar">
           {showTotals && total > 0 && <b>{format(total)}</b>}
           <div style={{ height: share(total, max) + '%' }}>{[...b.values].reverse().map((v, j) => v > 0 && <i key={j} style={{ flexGrow: v, background: b.highlight && b.values.length === 1 ? COLORS[0] : colors[(b.values.length - 1 - j) % colors.length] }} />)}</div>
@@ -89,7 +97,7 @@ export function LineChart({ values, labels, target, label }: { values: (number |
     {[lo, (lo + hi) / 2, hi].map(v => <g key={v}><line x1="30" x2={w - 10} y1={y(v)} y2={y(v)} className="st2-gridline" /><text x="0" y={y(v) + 4}>{Math.round(v) + '%'}</text></g>)}
     {target != null && <line x1="30" x2={w - 10} y1={y(target)} y2={y(target)} className="st2-target" />}
     <path d={path} className="st2-path" />
-    {values.map((v, i) => v != null && <circle key={i} cx={x(i)} cy={y(v)} r={i === last ? 4 : 2.5} />)}
+    {values.map((v, i) => v != null && <g key={i} className="st2-point"><line className="st2-guide" x1={x(i)} x2={x(i)} y1="10" y2={h - 20} /><circle cx={x(i)} cy={y(v)} r={i === last ? 4 : 2.5} /><rect className="st2-hit" data-tip={labels[i] + ' · ' + Math.round(v) + '%'} x={x(i) - (w - 40) / Math.max(1, values.length - 1) / 2} y="0" width={(w - 40) / Math.max(1, values.length - 1)} height={h - 16} /></g>)}
     {labels.map((l, i) => <text key={l + i} x={x(i)} y={h - 2} textAnchor="middle">{l}</text>)}
   </svg>;
 }

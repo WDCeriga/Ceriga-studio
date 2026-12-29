@@ -6,6 +6,7 @@ import { Drawer } from '../brand/Overlay';
 import { createOrderFromSubmit, type UserOrder } from '../../data/userOrders';
 import { ORDER_SIZE_KEYS, FABRIC_COLOR_FAMILIES } from '../../data/builderSteps';
 import { distributeQuantity, emptySizeBreakdown, sumBreakdown, type SizeBreakdown } from '../../data/orderQuantities';
+import { formatMoney } from '../../lib/currency';
 import type { ProjectListItem } from '../../lib/projectsDb';
 import { isOrderPicture } from '../../lib/orderPaperwork';
 import { recolouredSpecs } from '../../lib/reorderColour';
@@ -32,6 +33,9 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
   }, [order, oneSize]);
   const [sizes, setSizes] = useState<SizeBreakdown>(made);
   const total = sumBreakdown(sizes);
+  // What it cost last time, from the option that was made: a guide while the factory confirms.
+  const lastRun = (order.priceOptions ?? []).find(option => option.id === order.selectedPriceOptionId && option.kind === 'bulk');
+  const lastEach = lastRun && lastRun.totalUnits > 0 && lastRun.currency ? formatMoney(Math.round(lastRun.priceCents / lastRun.totalUnits), lastRun.currency) : null;
 
   const sp = order.specifications ?? {};
   const same: Colour = { key: 'same', name: sp.colorName ?? 'Same colour', hex: sp.color ?? '#d9d7d1' };
@@ -74,7 +78,7 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
       return;
     } finally { setSending(false); }
     onOpenChange(false);
-    toast.success('Reorder sent for pricing');
+    toast.success('Reorder sent. The same factory confirms the price.');
     navigate(`/orders/${created.id}`);
   };
 
@@ -86,7 +90,11 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} title="Reorder" sub={`${order.productName} · same spec as ${order.id.toUpperCase()}`} width={460}
-      footer={<button type="button" className="bx-btn bx-btn-dark" disabled={total <= 0 || sending} onClick={submit}>{sending ? 'Sending…' : `Request quote for ${total} units`}</button>}>
+      footer={<button type="button" className="bx-btn bx-btn-dark" disabled={total <= 0 || sending} onClick={submit}>{sending ? 'Sending…' : `Reorder ${total} units`}</button>}>
+      <div className="ro-last">
+        <p>{lastEach ? <><b>{lastEach} each last time</b> for {lastRun!.totalUnits} units, delivery included.{lastRun!.leadTimeDays ? ` Made in about ${lastRun!.leadTimeDays} days.` : ''}</> : <b>Same design as last time</b>}</p>
+        <p className="sr-muted">It goes back to the factory that made it. You see the price first and only pay once you approve it.</p>
+      </div>
       <div className="ro-sec">
         <div className="ro-sec-h"><b>{oneSize ? 'Quantity' : 'Sizes'}</b><button type="button" className="sr-linkbtn" onClick={() => setSizes(made)}>Same as last run</button></div>
         <div className="ro-sizes">

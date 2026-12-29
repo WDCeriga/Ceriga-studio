@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { AlertTriangle, Check, ChevronDown, ChevronRight, Star } from 'lucide-react';
 import { activeLocale, translateInterface, useCerigaTranslation, type TranslationKey } from '../../../i18n/i18n';
+import { useCover } from '../../manufacturer/floor/FloorProvider';
 import { orderCode, orderHref, TINTS, type BoardOrder, type BoardRole, type GarmentType, type Health, type Owner, type Stage } from '../../../lib/ordersBoard';
 
 /** Text of the Orders pages. Keys live in the `ordersBoard` section of every language file. */
@@ -39,8 +40,11 @@ const SHAPES: Record<GarmentType, ReactNode> = {
   joggers: <><path d="M9 4h14l1 24h-6l-2-15-2 15H8Z" /><path className="ob-garment-line" d="M9 8h14" /></>,
   shorts: <><path d="M8 7h16l2 17h-8l-2-9-2 9H6Z" /><path className="ob-garment-line" d="M8 11h16" /></>,
 };
-export function GarmentArt({ order, large = false }: { order: Pick<BoardOrder, 'garmentType' | 'tint'>; large?: boolean }) {
-  return <span className={'ob-garment' + (large ? ' ob-garment-large' : '')} aria-hidden>
+/** The order's own front picture on factory pages, once it has loaded; a drawing in the garment's colour until then and everywhere else. */
+export function GarmentArt({ order, large = false }: { order: Pick<BoardOrder, 'garmentType' | 'tint'> & { id?: string }; large?: boolean }) {
+  const tile = useRef<HTMLSpanElement>(null), picture = useCover(order.id, tile);
+  if (picture) return <span ref={tile} className={'ob-garment ob-garment-photo' + (large ? ' ob-garment-large' : '')} aria-hidden><img src={picture} alt="" draggable={false} /></span>;
+  return <span ref={tile} className={'ob-garment' + (large ? ' ob-garment-large' : '')} aria-hidden>
     <svg viewBox="0 0 32 32" fill={TINTS.find(([name]) => name === order.tint)?.[2] ?? '#a3a6ad'}>{SHAPES[order.garmentType]}</svg>
   </span>;
 }

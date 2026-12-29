@@ -1,0 +1,67 @@
+/* One look for every factory page: same titles, black buttons, grey tiles and lists. Pages keep their own layout files; this only settles what they disagree on. */
+.fx-shell { --sa-accent: var(--fx-ink); --sa-accent-hover: #000; --mh-red: var(--fx-ink); }
+
+/* Titles */
+.fx-shell .fx-content :is(.sa-page-head, .notifications-heading, .msh-heading, .fh-heading) h1 { margin: 0; font-size: 22px !important; font-weight: 600 !important; letter-spacing: -.015em !important; line-height: 1.3 !important; }
+.fx-shell .fx-content :is(.sa-page-head .sa-page-sub, .msh-heading p) { margin-top: 3px; color: var(--fx-muted); font-size: 13.5px; }
+.fx-shell .fx-content :is(.sa-crumbs, .sa-crumb, .sc-crumb, .st2-crumb, .fh-eyebrow, .msh-heading small) { display: none; }
+.fx-shell .msh .msh-heading > div { margin: 0; }
+.fx-shell .fx-content :is(h2, th) { text-transform: none !important; letter-spacing: 0 !important; }
+.fx-shell .fx-content th { font-size: 12px; font-weight: 500; }
+
+/* Buttons: black does the main thing; red only warns */
+.fx-shell .fx-content :is(.mh-btn-primary, .sa-btn-primary, .ob-red, .mh-primary):not(:disabled) { border-color: var(--fx-ink) !important; background: var(--fx-ink) !important; color: #fff !important; }
+.fx-shell .fx-content :is(.mh-btn-primary, .sa-btn-primary, .ob-red, .mh-primary):hover:not(:disabled) { background: #000 !important; }
+.fx-shell .fx-content :is(.mh-btn, .sa-btn, .ob-button) { border-radius: 9px; }
+.fx-shell .fx-content :is([aria-selected='true'], [aria-current='page'], [aria-pressed='true']) { border-bottom-color: var(--fx-ink); }
+.fx-shell .fx-content :is(.notifications-tabs, .team-tabs, .mh-tabs) button { border-bottom-color: transparent; } .fx-shell .fx-content :is(.notifications-tabs, .team-tabs, .mh-tabs) button:is([aria-selected='true'], [aria-current], [aria-pressed='true'], .is-active) { border-bottom-color: var(--fx-ink) !important; color: var(--fx-ink) !important; }
+.fx-shell .fx-content a.ob-link, .fx-shell .fx-content .ob-link { color: var(--fx-ink); text-decoration: underline; text-decoration-color: var(--fx-line); text-underline-offset: 3px; }
+
+/* Plain cards: no blue boxes */
+.fx-shell .op .op-checkin, .fx-shell .ob-banner { border-color: transparent; background: var(--fx-soft); color: var(--fx-ink); }
+.fx-shell .op .op-checkin :is(p, small, h2, h3, label, span:not(.ob-tag)) { color: inherit; } .fx-shell .op .op-checkin [role='progressbar'] { background: var(--fx-fill); }
+
+/* Settings: menu as a quiet list; Materials and Team stand on their own in the sidebar */
+.fx-shell .msh .ms-sidebar nav a { border: 0; border-radius: 8px; font-size: 13px; } .fx-shell .msh .ms-sidebar nav a:hover { background: var(--fx-soft); } .fx-shell .msh .ms-sidebar nav a[aria-current='page'] { background: var(--fx-fill); color: var(--fx-ink); font-weight: 500; }
+.fx-shell .msh .ms-sidebar nav h2 { color: var(--fx-muted); font-size: 12px; font-weight: 400; }
+.fx-shell .manufacturer-settings-shell.msh[data-solo] { display: block; } .fx-shell .msh[data-solo] .ms-sidebar { display: none; } .fx-shell .msh[data-solo] .msh-heading { margin-bottom: 18px; }
+
+/* Lists: styled like the rest, opened list included where the browser allows it */
+.fx-shell .fx-content select, .sc-dialog select, .settings-dialog select, .fx-select {
+  appearance: none; -webkit-appearance: none; min-height: 36px; padding: 6px 32px 6px 12px !important; border: 0 !important; border-radius: 9px !important;
+  background: var(--fx-fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%236b6b68' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 11px center !important;
+  color: var(--fx-ink); font-size: 13px; cursor: pointer; box-shadow: none !important;
+}
+.fx-shell .fx-content select:hover:not(:disabled) { background-color: var(--fx-fill) !important; } .fx-shell .fx-content select:focus-visible { outline: 2px solid var(--fx-ink); outline-offset: 1px; } .fx-shell .fx-content select:disabled { opacity: .55; cursor: default; }
+@supports (appearance: base-select) {
+  .fx-shell .fx-content select, .sc-dialog select, .settings-dialog select { appearance: base-select; }
+  .fx-shell .fx-content select::picker-icon, .sc-dialog select::picker-icon, .settings-dialog select::picker-icon { display: none; }
+  .fx-shell .fx-content select::picker(select), .sc-dialog select::picker(select), .settings-dialog select::picker(select) { appearance: base-select; min-width: anchor-size(width); max-height: 320px; margin-top: 4px; padding: 5px; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px var(--fx-fill), 0 12px 32px -8px rgba(0, 0, 0, .18); font: 400 13px/1.4 Inter, sans-serif; scrollbar-width: thin; }
+  :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog) option { min-height: 34px; box-sizing: border-box; align-items: center; padding: 6px 10px; border-radius: 8px; color: var(--fx-ink); cursor: pointer; }
+  :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog) option:is(:hover, :focus-visible) { outline: 0; background: var(--fx-fill); } :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog) option:checked { background: var(--fx-fill); font-weight: 500; }
+  :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog) option::checkmark { display: none; }
+}
+/* Messages fill the page */
+.fx-shell .mh { border-radius: 14px; } .fx-shell .mh-avatar { border-radius: 50%; }
+@media (max-width: 767px) { .fx-shell .fx-content select { min-height: 44px; font-size: 16px; } .fx-shell .fx-content .sa-page-head { margin-bottom: 14px; } }
+.fx-shell .op-checkin [class*='bar'], .fx-shell .op-checkin [class*='track'] { background-color: var(--fx-fill); }
+
+/* Red is kept for what is late or failed */
+.fx-shell .cx-badge, .fx-shell .cx-tab-badge, .fx-shell .fl-pills b[data-alert], .fx-shell .mh-unread-count, .fx-shell .sc-count, .fx-shell .mt-tab-alert { background: var(--fx-ink) !important; color: #fff !important; }
+.fx-shell .fl-page .fl-chips button[data-tone='late'][aria-pressed='false'] { background: #fff; box-shadow: inset 0 0 0 1px var(--fx-line); } .fx-shell .mh-thread .mh-avatar-md { background: var(--fx-fill) !important; color: var(--fx-ink-2) !important; }
+.fx-shell .sc-risks article { border-color: var(--fx-fill); background: var(--fx-soft); } .fx-shell .st2-link { color: var(--fx-ink-2); }
+.fx-shell .ob :is(.ob-to-factory, .ob-to-ceriga, .ob-to-brand, .ob-to-you) { background: var(--fx-fill); color: var(--fx-ink-2); }
+.fx-shell .mt-switch-card, .fx-shell .mt-tracking { background: var(--fx-soft); border-color: transparent; }
+
+/* The sidebar marks the open page with its tone alone. */
+.fx-shell .cx-nav-item::before, .fx-shell .cx-nav-item::after { display: none !important; } .fx-shell .cx-nav-item[aria-current] { font-weight: 500; }
+
+/* The workspace: white page, a floating menu, outlined white cards, green for progress, black for the main action, red only for late. */
+.fx-shell.dashboard-redesign-shell, .dashboard-redesign-shell.fx-shell:has(.fh) { background: var(--fx-page) !important; }
+.fx-card { box-sizing: border-box; min-width: 0; border-radius: 22px; background: var(--fx-card); box-shadow: inset 0 0 0 1px var(--fx-edge); }
+.fx-shell .cx-side { inset: 16px auto 16px 16px; width: 228px; padding: 18px 12px 12px; border: 0; border-radius: 24px; background: var(--fx-side); box-shadow: 0 0 0 1px var(--fx-side-line); color: var(--fx-side-on); scrollbar-width: none; } .fx-shell .cx-side-top { padding-inline: 4px 0; }
+.fx-shell .cx-nav { gap: 2px; } .fx-shell .cx-nav-item { height: 40px; padding-inline: 13px; border-radius: 13px; color: var(--fx-side-ink); font-weight: 500; font-size: 13.5px; } .fx-shell .cx-nav-item svg { width: 17px; height: 17px; color: inherit; } .fx-shell .cx-nav-item:hover { background: color-mix(in srgb, var(--fx-side-ink) 11%, transparent); } .fx-shell .cx-nav-item[aria-current='page'] { background: var(--fx-side-on); color: var(--fx-side-on-ink); } .fx-shell .cx-nav-item .cx-badge { background: var(--fx-accent) !important; }
+.fx-shell .cx-new, .fx-shell .cx-new:hover { height: 44px; border-radius: 14px; background: var(--fx-accent); color: var(--fx-on-accent); } .fx-shell .cx-new:hover { background: var(--fx-accent-d); } .fx-shell .cx-tab-new { background: var(--fx-accent) !important; } .fx-shell .cx-me { border-top-color: var(--fx-side-line); } .fx-shell .cx-side :is(.cx-nav-label, .cx-me small, .cx-me, .cx-rail-toggle, h2) { color: var(--fx-side-ink); } .fx-shell .cx-side :is(.cx-wordmark, .cx-me b, .cx-me strong) { color: var(--fx-side-on); } .fx-shell .cx-topbar, .fx-shell .cx-tabbar { background: #fff; }
+.fx-shell.dashboard-redesign-shell main > .fx-content { max-width: 1520px; padding: 24px 24px 44px; }
+@media (min-width: 768px) { .fx-shell .cx-main { margin-left: 244px; } .fx-shell[data-rail] .cx-side { width: 68px; padding: 18px 10px 12px; } .fx-shell[data-rail] .cx-main { margin-left: 84px; } .fx-shell[data-rail] .cx-new { width: 46px; height: 44px; } .fx-shell[data-rail] .cx-nav-item { width: 46px; height: 40px; } }
+@media (max-width: 767px) { .fx-shell.dashboard-redesign-shell main > .fx-content { padding: 16px 12px 96px; } }

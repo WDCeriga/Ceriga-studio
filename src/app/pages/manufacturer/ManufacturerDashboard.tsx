@@ -8,6 +8,7 @@ import { sumConvertedMinor, useCurrency } from '../../lib/accountCurrency';
 import { listChats, type HubList } from '../../lib/chatHub';
 import { validFactoryReport, type FactoryReport } from '../../lib/factoryStatisticsV2';
 import { describeOrder } from '../../lib/ordersBoard';
+import { keepAnswer, lastAnswer } from '../../lib/lastAnswer';
 import { useOrdersBoard } from '../../lib/ordersBoardDb';
 import { planFactory, type FactoryFacts } from '../../lib/schedule';
 import type { Convert } from '../../lib/statisticsV2';
@@ -24,15 +25,15 @@ async function call<T>(name: string, args: Record<string, unknown> | undefined, 
 const loadSchedule = () => call('factory_schedule', undefined, isFacts), loadReport = () => call<FactoryReport>('factory_statistics_v2', { p_days: 180 }, validFactoryReport);
 
 /** One part of the page. The answer belongs to one account, factory and permission set; the last good answer stays while it refreshes. */
-function useSource<T>(scope: string, on: boolean, load: () => Promise<T>) {
-  const [state, setState] = useState<{ scope: string; data: T | null; error: boolean }>({ scope: '', data: null, error: false }), current = useRef(scope), request = useRef(0);
+function useSource<T>(name: string, scope: string, on: boolean, load: () => Promise<T>) {
+  const [state, setState] = useState<{ scope: string; data: T | null; error: boolean }>(() => ({ scope, data: lastAnswer<T>(name + scope) ?? null, error: false })), current = useRef(scope), request = useRef(0);
   current.current = scope;
   const refresh = useCallback(async () => {
     if (!on) return;
     const asked = ++request.current;
-    try { const data = await load(); if (asked === request.current && current.current === scope) setState({ scope, data, error: false }); }
+    try { const data = await load(); if (asked === request.current && current.current === scope) { keepAnswer(name + scope, data); setState({ scope, data, error: false }); } }
     catch { if (asked === request.current && current.current === scope) setState(old => ({ scope, data: old.scope === scope ? old.data : null, error: true })); }
-  }, [scope, on, load]);
+  }, [name, scope, on, load]);
   useEffect(() => { void refresh(); return () => { request.current++; }; }, [refresh]);
   const mine = state.scope === scope;
   return { on, data: mine ? state.data : null, error: mine && state.error, retry: refresh };
@@ -43,7 +44,7 @@ export function ManufacturerDashboard() {
   const { user, authReady } = useAuth(), { access, ready } = useFactoryAccess(), currency = useCurrency();
   const factory = access?.factoryId ?? null, permissions = useMemo(() => access?.permissions ?? [], [access]), usable = authReady && ready && isSupabaseConfigured && !!factory && !!user, can = (permission: string) => usable && permissions.includes(permission);
   const scope = JSON.stringify([user?.id, factory, permissions]), messages = usable && factoryPageAllowed('/manufacturer/messages', permissions), materials = can('inventory') && factoryPageAllowed('/manufacturer/settings/materials', permissions);
-  const board = useOrdersBoard('factory', can('view_orders') ? factory + ':' + user!.id : null), schedule = useSource(scope, can('calendar'), loadSchedule), report = useSource(scope, can('analytics'), loadReport), chats = useSource<HubList>(scope, messages, listChats), stock = useStock(factory ?? undefined, can('inventory'));
+  const board = useOrdersBoard('factory', can('view_orders') ? factory + ':' + user!.id : null), schedule = useSource('home-schedule', scope, can('calendar'), loadSchedule), report = useSource('home-report', scope, can('analytics'), loadReport), chats = useSource<HubList>('home-chats', scope, messages, listChats), stock = useStock(factory ?? undefined, can('inventory'));
   const [now, setNow] = useState(Date.now);
   const refreshAll = useRef(() => {}); refreshAll.current = () => { setNow(Date.now()); void board.refresh(); void schedule.retry(); void report.retry(); void chats.retry(); void stock.load(); };
   useEffect(() => {

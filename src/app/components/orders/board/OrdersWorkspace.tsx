@@ -12,6 +12,8 @@ import {
 } from '../../../lib/ordersBoard';
 import { assignHref } from '../../../lib/ordersLinks';
 import { boardText, Empty, FilterSelect, joined, Segments, StatCard, unitsText, useBoardText } from './parts';
+import { LineBoard } from '../../manufacturer/floor/LineBoard';
+import { floorText } from '../../manufacturer/floor/floorText';
 import { NeedsAction } from './NeedsAction';
 import { AllOrders } from './AllOrders';
 import { MyOrders } from './MyOrders';
@@ -45,13 +47,15 @@ export function OrdersWorkspace({ role, board, permissions = [], crumb, actions,
   const orders = useMemo(() => (data?.orders ?? []).map(order => describeOrder(order, role, permissions)).sort(byUrgency), [data, role, permissionKey]);
 
   const locked = Boolean(data && !data.view.canSwitch);
-  const home: BoardView = data?.view.defaultView ?? 'needs';
+  const home: BoardView = data?.view.defaultView ?? (role === 'factory' ? 'everything' : 'needs');
   const asked = params.get('view') as BoardView | null;
   const filterAsked = params.get('saved') || FILTER_KEYS.some(key => params.get(key));
   const view: BoardView = locked ? home : asked && VIEWS.includes(asked) ? asked : filterAsked ? 'everything' : home;
   const saved = (SAVED_VIEWS.includes(params.get('saved') as SavedView) ? params.get('saved') : '') as SavedView | '';
   const filters = Object.fromEntries(FILTER_KEYS.map(key => [key, (params.get(key) ?? '').slice(0, 120)])) as Filters;
   const tab = view === 'my' || view === 'needs' ? view : 'all';
+  // The factory sees pictures first; the table is one tap away.
+  const list = params.get('show') === 'list';
   const quick = Boolean(quickList) && view === 'quotes' && params.get('show') === 'quick';
 
   // Older links use the status names of the previous Orders page.
@@ -149,10 +153,12 @@ export function OrdersWorkspace({ role, board, permissions = [], crumb, actions,
     {error && notices}
     <div className="ob-lock"><Lock aria-hidden /><strong>{b('view_' + view)}</strong><em>{b('orderCount', { count: orders.length })}</em><span>{data.view.setBy ? b('lockedBy', { name: data.view.setBy }) : b('lockedText')}</span>
       <button type="button" className="ob-button" disabled={busy} onClick={() => void run(async () => { toast.success(b(await requestOrdersView() ? 'accessAsked' : 'accessAlready')); })}>{b('askAccess')}</button></div>
-    {shown.length ? <AllOrders workspace={workspace} orders={shown} view={view} locked /> : <Empty title={b(filtered ? 'emptyFiltered' : 'emptyLocked')} text={filtered ? undefined : b('emptyLockedText')}>{filtered && clearButton}</Empty>}
+    {shown.length ? role === 'factory' ? <LineBoard orders={shown} visit={visit} /> : <AllOrders workspace={workspace} orders={shown} view={view} locked /> : <Empty title={b(filtered ? 'emptyFiltered' : 'emptyLocked')} text={filtered ? undefined : b('emptyLockedText')}>{filtered && clearButton}</Empty>}
   </div>;
 
-  if (quick) return <div className="ob" data-role={role} aria-busy={loading}>{head(modeSwitch('table', 'quick'))}{notices}{quickList!(orders, workspace)}{dialogs}</div>;
+  const layoutSwitch = <Segments label={b('layout')} value={quick ? 'quick' : list ? 'list' : 'cards'} onChange={value => change({ show: value === 'cards' ? '' : value })}
+    options={[{ value: 'cards', label: <><Rows3 aria-hidden />{floorText('line')}</> }, { value: 'list', label: <><List aria-hidden />{b('show_list')}</> }, ...(view === 'quotes' && quickList ? [{ value: 'quick', label: <><Send aria-hidden />{b('show_quick')}</> }] : [])]} />;
+  if (quick) return <div className="ob" data-role={role} aria-busy={loading}>{head(role === 'factory' ? layoutSwitch : modeSwitch('table', 'quick'))}{notices}{quickList!(orders, workspace)}{dialogs}</div>;
 
   const needs = orders.filter(order => order.task);
   const numbers = (key: SavedView) => orders.filter(order => matchesSaved(order, key)).length;
@@ -199,6 +205,27 @@ export function OrdersWorkspace({ role, board, permissions = [], crumb, actions,
   const name = (list: { value: string; label: string }[], value: string) => list.find(item => item.value === value)?.label;
   const filterNames = joined(filters.q, saved && b('saved_' + saved), filters.stage && b('stage_' + filters.stage), filters.health && b('health_' + filters.health), filters.owner && b('owner_' + filters.owner),
     filters.factory && name(factories, filters.factory), filters.brand && name(choices(order => [order.brandId ?? order.client ?? '', order.brand ?? order.client ?? '']), filters.brand), filters.type && b('type_' + filters.type));
+
+  if (role === 'factory') {
+    const pills = (['everything', 'needs', 'quotes', 'production', 'quality', 'shipping', 'my'] as const).filter(item => item !== 'quotes' || permissions.includes('quote') || view === 'quotes');
+    const active = shown.filter(order => view !== 'everything' || filtered || isActive(order));
+    const grouped = { ...workspace, visit, menu };
+    return <div className="ob fl-page" data-role={role} aria-busy={loading}>
+      <header className="fl-head"><h1>{b('title')}</h1>{searchBox}{layoutSwitch}{actions}</header>
+      <div className="fl-pills-row"><nav className="fl-pills" aria-label={b('tabs')}>{pills.map(item => <button key={item} type="button" aria-current={item === view ? 'page' : undefined} onClick={() => go({ view: item, ...(list && { show: 'list' }) })}>
+          {floorText('view_' + item)}{count(item) > 0 && <b data-alert={item === 'needs' || undefined}>{count(item)}</b>}</button>)}</nav>
+        <span className="fl-chips">{(['late', 'dueWeek'] as const).filter(key => saved === key || numbers(key) > 0).map(key => <button key={key} type="button" data-tone={key === 'late' ? 'late' : undefined} aria-pressed={saved === key} onClick={() => change({ saved: saved === key ? '' : key, view: view === 'needs' ? 'needs' : view })}>{b('saved_' + key)}<b>{numbers(key)}</b></button>)}
+          {view !== home && <button type="button" className="fl-default" disabled={busy} onClick={() => void run(async () => { await saveOrdersView(role, view); board.setDefaultView(view); toast.success(b('defaultSaved', { view: b('view_' + view) })); })}>{floorText('startHere')}</button>}</span></div>
+      {notices}
+      {view === 'production' && productionBanner?.(orders.filter(order => needsCheckIn(order)))}
+      {list && orders.length > 0 && filterRow}
+      {!orders.length ? emptyState
+        : !active.length ? <Empty done={view === 'needs' && !filtered} title={filtered ? b('emptyFiltered') : view === 'needs' ? floorText('allDone') : b('emptyView')} text={!filtered && view === 'needs' ? floorText('allDoneText') : undefined}>{filtered ? clearButton : view !== 'everything' && <button type="button" className="ob-button ob-dark" onClick={() => go({ view: 'everything' })}>{b('viewAll')}</button>}</Empty>
+        : list ? <AllOrders key={view + saved} workspace={grouped} orders={shown} view={view} />
+        : <LineBoard key={view} orders={active} visit={visit} menu={menu} />}
+      {dialogs}
+    </div>;
+  }
 
   const tabButton = (key: 'my' | 'needs' | 'all', to: BoardView, Icon: typeof Star, label: string, total: number) => <button type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => go({ view: to })}>
     <Icon aria-hidden />{label}<b data-alert={key === 'needs' && tab === 'needs' && total ? '' : undefined}>{total}</b></button>;

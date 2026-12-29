@@ -1,4 +1,5 @@
 import {quoteDraftReady} from '../../lib/quoteDraftReady';
+import {fetchLastQuote,lastTierFor,sameParcel,type LastQuote} from '../../lib/lastQuote';
 import {QuoteValidityPicker} from './QuoteValidityPicker';
 import {quoteValidityDate} from '../../lib/quoteValidity';
 import {getSupabase} from '../../lib/supabaseClient';
@@ -107,9 +108,31 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
       if(JSON.stringify(data.base_revision)!==JSON.stringify(expected))setStale(true);
       onDraftRestored?.(quoteDraftReady(payload,customerQuoteOptions(order),today));
       setDraftFeedback(cerigaTranslate('interface.text_be997844b2a8950f'));
-    })).catch(cause=>{if(active){setError(cause.message);onDraftRestored?.(false);}});
+    })).catch(cause=>{if(active){setError(cause.message);onDraftRestored?.(false);}}).finally(()=>{if(active)setDraftChecked(true);});
     return()=>{active=false;};
   },[order.id]);
+  // A repeat order starts from this factory's own last quotation, unless there is already a draft or a price.
+  const [last,setLast]=useState<LastQuote|null>(null),[draftChecked,setDraftChecked]=useState(false);
+  useEffect(()=>{
+    let active=true;setLast(null);
+    if(canQuote&&!comparison&&!order.manufacturerQuote?.length)void fetchLastQuote(order.id).then(found=>{if(active&&found?.tiers.length)setLast(found);}).catch(()=>undefined);
+    return()=>{active=false;};
+  },[order.id]);
+  useEffect(()=>{
+    if(!last||!draftChecked||dirtyDraft.current)return;
+    const first=last.tiers.find(tier=>tier.unitPriceCents&&isCurrency(tier.currency));
+    if(!first)return;
+    setDraftCurrency(first.currency as Currency);
+    setRows(current=>current.map((row,index)=>{
+      const tier=lastTierFor(last,row.kind,row.quantity);if(!tier||tier.currency!==first.currency)return row;
+      if(tier.leadTimeDays)touchedDays.current.add(index);
+      return{...row,unitPrice:row.unitPrice||(tier.unitPriceCents!/100).toFixed(2),days:tier.leadTimeDays?String(tier.leadTimeDays):row.days};
+    }));
+    setShipping(current=>Object.fromEntries(rows.map(row=>{
+      const tier=lastTierFor(last,row.kind,row.quantity);
+      return [row.id,tier?{...(tier.method?{method:tier.method}:{}),...(tier.shippingCents!=null&&isCurrency(tier.shippingCurrency)&&sameParcel(tier.units,row.quantity)?{priceCents:(tier.shippingCents/100).toFixed(2),currency:tier.shippingCurrency}:{}),...current[row.id]}:current[row.id]??{}];
+    })));
+  },[last,draftChecked]);
   const saveDraft=async()=>{
     if(draftLock.current||savingLock.current)return false;draftLock.current=true;setSaving(true);setError('');setDraftFeedback('');
     try{
@@ -199,7 +222,7 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
     const locked=uncertainCurrency||saving||!currencyReady||currencySaving||Boolean(currencyError);
     return <OrderQuoteSheet order={order} rows={rows} currency={currency} shippingCurrency={preferredCurrency} canQuote={canQuote} locked={locked} saving={saving} stale={stale} sent={sent}
       error={error} warnings={[uncertainCurrency&&cerigaTranslate('interface.text_524d55c2700d0b86'),currencyError&&cerigaTranslateLabel(currencyError),leadTimeError&&cerigaTranslateLabel(leadTimeError)].filter(Boolean) as string[]}
-      unsaved={unsavedDraft.current} savedAt={savedAt} methods={shippingMethods} shippingFor={shippingFor} today={today} validUntil={validUntil} includes={includes} notes={comments} capacity={capacity}
+      unsaved={unsavedDraft.current} savedAt={savedAt} methods={shippingMethods} shippingFor={shippingFor} today={today} validUntil={validUntil} includes={includes} notes={comments} capacity={capacity} last={last}
       onRow={update} onShipping={updateShipping} onValidUntil={value=>{touch();setValidUntil(value);}} onNotes={value=>{touch();setComments(value);}}
       onInclude={key=>{touch();setIncludes(previous=>previous.includes(key)?previous.filter(item=>item!==key):[...previous,key]);}}
       onSave={()=>void saveDraft()} onSubmit={submit} onLatest={keep=>void adoptLatest(keep)}

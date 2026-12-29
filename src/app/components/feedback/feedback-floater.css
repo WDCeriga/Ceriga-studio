@@ -125,6 +125,16 @@
     0 8px 20px -6px rgba(0, 0, 0, 0.2);
 }
 
+/* Phones: only a slim handle in the page margin, so it never covers a button. Tap it to open. */
+@media (max-width: 767px) {
+  .cfb-tab:is(.edge-left, .edge-right) { width: 14px; height: 52px; padding: 0; justify-content: center; }
+  .cfb-tab:is(.edge-top, .edge-bottom) { width: 52px; height: 14px; padding: 0; justify-content: center; }
+  .cfb-tab:is(.edge-left, .edge-right, .edge-top, .edge-bottom) :is(.cfb-mark, .cfb-label) { display: none; }
+  .cfb-tab.edge-left .cfb-grip, .cfb-tab.edge-right .cfb-grip { grid-template-columns: 3px; padding: 0; }
+  /* Fingers get a little more room than the eye sees. */
+  .cfb-tab::after { content: ''; position: absolute; inset: -6px; }
+}
+
 /* ── Panel ──────────────────────────────── */
 .cfb-panel {
   width: 340px;

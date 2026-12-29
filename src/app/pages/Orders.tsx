@@ -237,8 +237,8 @@ export function Orders() {
 
   const tiles: { key: Status | 'spend'; label: string; value: string; icon: React.ReactNode; tone: string }[] = [
     { key: 'live', label: 'In production', value: String(stats.live), icon: <Package size={17} />, tone: 'green' },
-    { key: 'you', label: 'Needs you', value: String(stats.you), icon: <Clock size={17} />, tone: stats.you ? 'red' : 'grey' },
-    { key: 'done', label: 'Completed', value: String(stats.done), icon: <Check size={17} />, tone: 'grey' },
+    { key: 'you', label: 'Needs you', value: String(stats.you), icon: <Clock size={17} />, tone: stats.you ? 'red' : 'amber' },
+    { key: 'done', label: 'Completed', value: String(stats.done), icon: <Check size={17} />, tone: 'violet' },
     { key: 'spend', label: 'Total spend', value: euro(Math.round(stats.spent * 100) / 100), icon: <Wallet size={17} />, tone: 'blue' },
   ];
 

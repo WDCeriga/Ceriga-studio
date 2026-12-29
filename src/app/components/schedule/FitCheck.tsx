@@ -1,8 +1,11 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type CSSProperties, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { addDays, count, daysBetween, dayShort, garmentLabel, garmentKey, planFactory, rangeLabel, s, stageLabel, virtualOrder, type Area, type FactoryFacts, type PlannedOrder } from '../../lib/schedule';
+import { STAGE_COLORS } from '../../lib/schedule';
 import { Btn, Labeled } from './scheduleParts';
+import { KindArt } from './PlanArt';
+import './floor-views.css';
 
 export const DECORATIONS: Area[] = ['printing', 'embroidery', 'washes'];
 /** The planner reads the method from words, the same way it reads them from an order. */
@@ -30,13 +33,14 @@ export function FitCheck({ facts, canQuote, onPencil }: { facts: FactoryFacts; c
     await navigator.clipboard.writeText(lines.join('\n')).then(() => toast.success(s('quoteCopied')), () => toast.error(s('copyFailed')));
     navigate('/manufacturer/quotations');
   };
-  return <section className="st2-card" id="fit-check"><header><div><h2>{s('fitTitle')}</h2><p>{s('fitHelp')}</p></div></header>
+  return <section id="fit-check"><h2 className="fv-title">{s('fitTitle')}</h2><p className="fv-help">{s('fitHelp')}</p>
+    {garments.length > 0 && <div className="fv-pick">{garments.slice(0, 8).map(name => <button type="button" key={name} aria-pressed={garmentKey(name) === garmentKey(input.garment)} onClick={() => { setInput({ ...input, garment: name }); setAsked(null); }}><KindArt garment={name} /><span>{garmentLabel(name)}</span></button>)}</div>}
     <form onSubmit={(event: FormEvent) => { event.preventDefault(); setAsked(input); }}><FitFields value={input} garments={garments} today={facts.today} onChange={value => { setInput(value); setAsked(null); }} />
       <Btn type="submit" kind={asked ? 'outline' : 'primary'}>{s('checkFit')}</Btn></form>
-    {order && <div className={'sc-result is-' + (fits ? 'good' : 'bad')} role="status">
+    {order && <div className="fv-answer sc-result" data-fits={fits} role="status">
       <strong>{!order.finish ? s('fitNever') : fits ? s('fitYes', { date: dayShort(order.finish) }) : s('fitNo', { date: dayShort(order.finish) })}</strong>
       {sewing && order.finish && <p>{s(line ? 'fitSewingLine' : 'fitSewing', { date: dayShort(sewing.start), line: line?.name })}{spare !== null && ' · ' + (spare >= 0 ? s('daysSpare', { count: spare }) : s('daysLate', { count: -spare }))}</p>}
-      {order.finish && <dl>{order.stages.map(stage => <div key={stage.key}><dt>{stageLabel(stage.key)}</dt><dd>{rangeLabel(stage.start, stage.end)}</dd></div>)}</dl>}
+      {order.finish && <div className="fv-strip">{order.stages.map(stage => <div key={stage.key} style={{ '--days': daysBetween(stage.start, stage.end) + 1, '--stage': STAGE_COLORS[stage.key] } as CSSProperties}><i /><b>{stageLabel(stage.key)}</b><small>{rangeLabel(stage.start, stage.end)}</small></div>)}</div>}
       {order.estimate && <small>{s('fitEstimate')}</small>}
       {order.finish && <footer>{canQuote && <Btn kind="primary" onClick={() => void useInQuote()}>{s('useInQuote')}</Btn>}<Btn disabled={busy} onClick={async () => { setBusy(true); if (await onPencil(asked!, order)) setAsked(null); setBusy(false); }}>{s('pencilIn')}</Btn></footer>}
     </div>}

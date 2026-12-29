@@ -13,7 +13,7 @@ export type ReportEvidence = Evidence & { file_role: 'photo' | 'support'; mime_t
 export type ProductionReport = Omit<Inspection, 'result' | 'requirement_id'> & {
  workflow_version: 2; result: 'draft' | 'submitted' | 'passed' | 'failed'; requirement_id: string | null; report_version: number; qc_status: QcReportStatus;
  production_summary: string; produced_lines: ProducedLine[]; order_snapshot: string; has_issues: boolean | null; issue_description: string;
- manufacturer_confirmed: boolean; confirmed_at?: string; photo_ids: string[]; supporting_ids: string[]; measurement_notes: string; manufacturer_id: string; draft_superseded?: boolean; quality_skipped?: boolean;
+ manufacturer_confirmed: boolean; confirmed_at?: string; photo_ids: string[]; supporting_ids: string[]; measurement_notes: string; measurements?: import('../lib/sizeCheck').MeasuredSizes; manufacturer_id: string; draft_superseded?: boolean; quality_skipped?: boolean;
 };
 export type ReportContext = { ordered_lines: Omit<ProducedLine, 'produced'>[]; snapshot: string; status: QcReportStatus; manufacturer_name: string; can_submit: boolean; stage_available: boolean; unavailable_reason?: string };
 export type Release = { id: string; inspection_id: string; quantity: number; reason: string; approved_at: string; revoked_at?: string; dispatched_at?: string; tracking?: string };

@@ -21326,3 +21326,275 @@ end $cron$;
 
 notify pgrst,'reload schema';
 commit;
+
+-- Fast reorders: a repeat goes straight back to the factory that made it, with last time's quotation filled in.
+-- The factory still confirms its price and Ceriga still approves what the customer pays. Works in manual and automatic
+-- assignment; when that factory can't take it, the order is assigned the usual way. Additive and repeatable.
+begin;
+
+create or replace function public.assign_reorder(p_order uuid,p_source uuid) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare
+  previous uuid; due date := current_date+3;
+  routing text := current_setting('app.routing_write',true); workflow text := current_setting('app.workflow_write',true); action text := current_setting('app.routing_action',true);
+begin
+  select assigned_manufacturer_id into previous from public.orders
+    where id=p_source and kind='production' and production_released_at is not null and status in('paid','processing','shipping','completed','ready');
+  if previous is null or not exists(select 1 from public.orders where id=p_order and kind='production' and status='submitted' and assigned_manufacturer_id is null for update) then return false; end if;
+  perform public.check_factory_assignment(p_order,previous,due);
+  perform set_config('app.auto_assignment_write',p_order::text,true);
+  perform set_config('app.routing_write',p_order::text,true);
+  perform set_config('app.workflow_write',p_order::text,true);
+  perform set_config('app.routing_action','assigned',true);
+  update public.orders set assigned_manufacturer_id=previous,assigned_at=now(),due_quote_by=due,factory_status='new',factory_reject_reason=null,status_label='Assigned to manufacturer'
+    where id=p_order and assigned_manufacturer_id is null and status='submitted';
+  update public.order_routing_events set details=details||'{"assignmentMode":"reorder"}'::jsonb
+    where order_id=p_order and manufacturer_id=previous and event_type='assigned' and created_at=now();
+  perform set_config('app.auto_assignment_write','',true);
+  perform set_config('app.routing_write',coalesce(routing,''),true);
+  perform set_config('app.workflow_write',coalesce(workflow,''),true);
+  perform set_config('app.routing_action',coalesce(action,''),true);
+  return true;
+exception when others then
+  -- The factory is paused, full or gone: the order stays intact and is assigned the usual way.
+  raise warning 'Reorder % not sent back to its factory (SQLSTATE %)',p_order,sqlstate;
+  return false;
+end $$;
+
+create or replace function public.auto_assign_new_order() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare mode text;
+begin
+  if new.kind<>'production' or new.status<>'submitted' or new.assigned_manufacturer_id is not null then return new; end if;
+  -- customer_create_linked_order decides for a reorder, once it is linked to the last run.
+  if coalesce(current_setting('app.reorder_pending',true),'')='on' then return new; end if;
+  select value #>> '{}' into mode from public.platform_settings where key='manufacturer_assignment_mode' for share;
+  if mode='automatic' then perform public.try_auto_assign_order(new.id); end if;
+  return new;
+end $$;
+
+do $link$
+declare d text; f regprocedure:='public.customer_create_linked_order(jsonb,uuid,boolean)'::regprocedure;
+begin
+  d:=pg_get_functiondef(f);
+  if position('assign_reorder' in d)=0 then
+    d:=replace(d,'created := public.create_customer_order(p_input);','perform set_config(''app.reorder_pending'',''on'',true);
+  created := public.create_customer_order(p_input);
+  perform set_config(''app.reorder_pending'','''',true);');
+    d:=regexp_replace(d,'return created;','if not public.assign_reorder((created->>''id'')::uuid,p_source) and (select value#>>''{}'' from public.platform_settings where key=''manufacturer_assignment_mode'')=''automatic'' then
+    perform public.try_auto_assign_order((created->>''id'')::uuid);
+  end if;
+  return created;');
+    if position('assign_reorder' in d)=0 or position('app.reorder_pending' in d)=0 then raise exception 'Could not update reorders'; end if;
+    execute d;
+  end if;
+end $link$;
+
+/* What this factory quoted for the run being repeated, so it only has to confirm. Never what the customer paid. */
+create or replace function public.factory_last_quote(p_order uuid) returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id(); source public.orders;
+begin
+  if f is null or not public.factory_has_permission(f,'quote') or not public.factory_order_visible(p_order)
+    or not exists(select 1 from public.orders where id=p_order and assigned_manufacturer_id=f) then raise exception 'Quotation access denied' using errcode='42501'; end if;
+  select s.* into source from public.order_product_history h join public.orders s on s.id=h.source_order_id where h.order_id=p_order and s.assigned_manufacturer_id=f;
+  if source.id is null or jsonb_typeof(source.manufacturer_quote) is distinct from 'array' then return null; end if;
+  return jsonb_build_object('orderId',source.id,'at',source.quoted_at,'made',source.selected_price_option_id,'tiers',(
+    select coalesce(jsonb_agg(jsonb_build_object('id',t->>'id','kind',t->>'kind','units',t->'totalUnits','unitPriceCents',t->'unitPriceCents','currency',t->>'currency','leadTimeDays',t->'leadTimeDays',
+      'method',t#>>'{shipping,method}','shippingCents',t#>'{shipping,priceCents}','shippingCurrency',t#>>'{shipping,currency}')),'[]') from jsonb_array_elements(source.manufacturer_quote) t));
+end $$;
+
+revoke all on function public.assign_reorder(uuid,uuid),public.auto_assign_new_order(),public.factory_last_quote(uuid) from public,anon,authenticated;
+grant execute on function public.factory_last_quote(uuid) to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- Measured sizes on the factory's quality report: what one finished garment per size really measures, in the order's unit.
+-- {"chestWidth":{"m":"55.2"}}. The page compares them with the agreed sizes and tolerances. Additive and repeatable.
+begin;
+
+alter table public.qc_inspections add column if not exists measurements jsonb not null default '{}'::jsonb;
+
+create or replace function public.qc_save_measurements(p_order uuid,p_report uuid,p_values jsonb) returns void
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id(); report public.qc_inspections; latest uuid;
+begin
+  if f is null or not public.factory_has_permission(f,'qc') then raise exception 'QC access denied for this order' using errcode='42501'; end if;
+  perform 1 from public.orders where id=p_order and assigned_manufacturer_id=f and status='processing' and production_released_at is not null for update;
+  if not found then raise exception 'QC access denied for this order' using errcode='42501'; end if;
+  select * into report from public.qc_inspections where id=p_report and order_id=p_order and workflow_version=2 for update;
+  select id into latest from public.qc_inspections where order_id=p_order and workflow_version=2 order by report_version desc limit 1;
+  if report.id is null or report.manufacturer_id is distinct from f or report.id is distinct from latest or report.qc_status<>'not_submitted' then raise exception 'This draft is no longer editable. Reload the current order'; end if;
+  if jsonb_typeof(p_values) is distinct from 'object' or pg_column_size(p_values)>60000
+    or exists(select 1 from jsonb_each(p_values) m where jsonb_typeof(m.value)<>'object' or length(m.key)>200) then raise exception 'Enter measurements as numbers'; end if;
+  if exists(select 1 from jsonb_each(p_values) m,jsonb_each_text(m.value) s where length(s.key)>20 or s.value !~ '^[0-9]{1,4}([.][0-9]{1,2})?$') then raise exception 'Enter measurements as numbers'; end if;
+  perform set_config('app.qc_write',p_order::text,true);
+  update public.qc_inspections set measurements=p_values where id=p_report;
+  perform set_config('app.qc_write','',true);
+end $$;
+
+-- A corrected report starts from the sizes measured last time, like its photos and notes.
+create or replace function public.qc_carry_measurements() returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+  if new.workflow_version=2 and new.measurements='{}'::jsonb then
+    select coalesce(i.measurements,'{}') into new.measurements from public.qc_inspections i
+      where i.order_id=new.order_id and i.workflow_version=2 and i.manufacturer_id=new.manufacturer_id order by i.report_version desc limit 1;
+    new.measurements:=coalesce(new.measurements,'{}');
+  end if;
+  return new;
+end $$;
+drop trigger if exists qc_carry_measurements on public.qc_inspections;
+create trigger qc_carry_measurements before insert on public.qc_inspections for each row execute function public.qc_carry_measurements();
+
+revoke all on function public.qc_save_measurements(uuid,uuid,jsonb),public.qc_carry_measurements() from public,anon,authenticated;
+grant execute on function public.qc_save_measurements(uuid,uuid,jsonb) to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- What Ceriga owes and has paid the factory for each order. A record only: nothing here moves money.
+-- Uses manufacturer_payout_records, an append-only list where the latest row for a transfer counts, so a planned
+-- payment becomes paid (or is taken back) by adding a row. The factory's dashboard and statistics already read it.
+begin;
+alter table public.manufacturer_payout_records add column if not exists note text;
+
+-- The agreed price of the option the customer chose, in the factory's own currency. Never the customer's price.
+create or replace function public.factory_payment_summary(p_order uuid) returns jsonb
+language sql stable security definer set search_path=pg_catalog,public as $$
+  select jsonb_build_object('orderId',o.id,'factoryId',o.assigned_manufacturer_id,'factory',m.factory_name,'currency',coalesce(q.t->>'currency','EUR'),
+    'productionCents',case when q.t->>'manufacturerQuoteCents' ~ '^[0-9]+$' then (q.t->>'manufacturerQuoteCents')::bigint end,
+    'shippingCents',case when q.t#>>'{shipping,priceCents}' ~ '^[0-9]+$' and coalesce(q.t#>>'{shipping,currency}',q.t->>'currency') is not distinct from q.t->>'currency' then (q.t#>>'{shipping,priceCents}')::bigint end,
+    'payments',coalesce((select jsonb_agg(jsonb_build_object('id',p.transfer_reference,'cents',p.amount_cents,'currency',p.currency,'status',p.status,'expectedOn',p.expected_on,'paidOn',(p.received_at at time zone 'UTC')::date,'note',p.note)
+        order by coalesce(p.received_at,p.expected_on::timestamptz) desc nulls first,p.recorded_at desc)
+      from (select distinct on(provider,transfer_reference) * from public.manufacturer_payout_records where order_id=o.id and manufacturer_id=o.assigned_manufacturer_id
+        order by provider,transfer_reference,occurred_at desc,recorded_at desc,id) p where p.status<>'cancelled'),'[]'))
+  from public.orders o join public.manufacturer_profiles m on m.user_id=o.assigned_manufacturer_id
+  left join lateral(select t from jsonb_array_elements(case when jsonb_typeof(o.manufacturer_quote)='array' then o.manufacturer_quote else '[]' end) t where t->>'id'=o.selected_price_option_id limit 1) q on true
+  where o.id=p_order
+$$;
+
+create or replace function public.admin_factory_payments(p_order uuid) returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+begin perform public.admin_require_superadmin(); return public.factory_payment_summary(p_order); end $$;
+
+create or replace function public.factory_order_payments(p_order uuid) returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id();
+begin
+  if f is null or not public.factory_has_permission(f,'view_financial') or not public.factory_order_visible(p_order)
+    or not exists(select 1 from public.orders where id=p_order and assigned_manufacturer_id=f) then raise exception 'Financial access denied' using errcode='42501'; end if;
+  return public.factory_payment_summary(p_order);
+end $$;
+
+-- p_id null adds a payment; otherwise the same payment is changed. p_status: pending (planned), received (paid) or cancelled (removed).
+create or replace function public.admin_save_factory_payment(p_order uuid,p_id text,p_status text,p_cents bigint,p_currency text,p_on date,p_note text default null) returns jsonb
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare o public.orders; old public.manufacturer_payout_records; ref text;
+begin
+  perform public.admin_require_superadmin();
+  select * into o from public.orders where id=p_order for update;
+  if o.id is null or o.assigned_manufacturer_id is null then raise exception 'This order has no factory yet'; end if;
+  if p_status is null or p_status not in('pending','received','cancelled') then raise exception 'Choose paid or planned'; end if;
+  if p_id is not null then
+    select * into old from public.manufacturer_payout_records where provider='Ceriga' and transfer_reference=p_id and order_id=p_order and manufacturer_id=o.assigned_manufacturer_id
+      order by occurred_at desc,recorded_at desc limit 1;
+    if old.id is null or old.status='cancelled' then raise exception 'Payment not found'; end if;
+  end if;
+  p_cents:=coalesce(p_cents,old.amount_cents); p_currency:=coalesce(p_currency,old.currency);
+  if p_cents is null or p_cents<=0 then raise exception 'Enter an amount above zero'; end if;
+  if p_cents>100000000000 then raise exception 'Amount is too large'; end if;
+  if p_currency is null or p_currency not in('EUR','USD','GBP') then raise exception 'Choose EUR, USD or GBP'; end if;
+  if p_status='received' and (p_on is null or p_on>current_date) then raise exception 'The date cannot be in the future'; end if;
+  ref:=coalesce(p_id,'P-'||replace(gen_random_uuid()::text,'-',''));
+  insert into public.manufacturer_payout_records(order_id,manufacturer_id,provider,provider_event_id,transfer_reference,amount_cents,currency,status,expected_on,received_at,occurred_at,note)
+    values(p_order,o.assigned_manufacturer_id,'Ceriga',gen_random_uuid()::text,ref,p_cents,p_currency,p_status,case when p_status='pending' then p_on else old.expected_on end,
+      case when p_status='received' then p_on::timestamp at time zone 'UTC' end,clock_timestamp(),left(coalesce(nullif(btrim(p_note),''),old.note),300));
+  if p_status='received' and old.status is distinct from 'received' then
+    insert into public.portal_notifications(audience,user_id,category,title,body,href,order_id)
+      values('manufacturer',o.assigned_manufacturer_id,'order','Payment sent','Ceriga recorded a payment for '||coalesce(o.product_name,'your order')||'.','/manufacturer/orders/'||p_order,p_order);
+  end if;
+  return public.factory_payment_summary(p_order);
+end $$;
+
+revoke all on function public.factory_payment_summary(uuid),public.admin_factory_payments(uuid),public.factory_order_payments(uuid),public.admin_save_factory_payment(uuid,text,text,bigint,text,date,text) from public,anon,authenticated;
+grant execute on function public.admin_factory_payments(uuid),public.factory_order_payments(uuid),public.admin_save_factory_payment(uuid,text,text,bigint,text,date,text) to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- Pictures and people for the factory's order pages: the front mockup of every order the reader may open, and who works on it.
+begin;
+
+create or replace function public.factory_floor() returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id(); covers jsonb; people jsonb; team jsonb;
+begin
+  if f is null or not public.factory_has_permission(f,'view_orders') then raise exception 'Order access denied' using errcode='42501'; end if;
+  select coalesce(jsonb_object_agg(order_id,id),'{}') into covers from (
+    select distinct on(d.order_id) d.order_id,d.id
+    from (select id from public.orders where assigned_manufacturer_id=f order by created_at desc limit 300) o
+    cross join lateral jsonb_array_elements(public.factory_order_documents_list(o.id)) a
+    join public.factory_order_documents d on d.id=(a->>'id')::uuid
+    where d.storage_path ~* '/[^/]*(submitted-mockup(-front)?|garment-front|front-mockup)[.]png$'
+    order by d.order_id,(d.storage_path ~* '/[^/]*submitted-mockup[.]png$') desc,d.id) c;
+  select coalesce(jsonb_object_agg(order_id,ids),'{}') into people from (
+    select a.order_id,jsonb_agg(a.user_id order by a.user_id) ids from public.manufacturer_team_order_assignments a
+    join public.manufacturer_team_members m on m.manufacturer_id=f and m.user_id=a.user_id and m.removed_at is null
+    where a.manufacturer_id=f and public.factory_order_visible(a.order_id) group by a.order_id) p;
+  select coalesce(jsonb_agg(jsonb_build_object('id',m.user_id,'name',coalesce(nullif(btrim(m.member_name),''),nullif(btrim(p.full_name),''),split_part(p.email,'@',1)),'role',m.role,'me',m.user_id=auth.uid()) order by (m.user_id=auth.uid()) desc,m.joined_at),'[]') into team
+  from public.manufacturer_team_members m join public.profiles p on p.id=m.user_id where m.manufacturer_id=f and m.removed_at is null;
+  return jsonb_build_object('covers',covers,'people',people,'team',team,'canAssign',coalesce(public.factory_has_permission(f,'team'),false));
+end $$;
+
+-- The same check as opening the file, for front mockups only and without a line in the team's activity for every small picture.
+create or replace function public.factory_authorize_order_cover(p_order uuid,p_document uuid) returns uuid
+language plpgsql stable security definer set search_path=pg_catalog,public as $$
+begin
+  if not exists(select 1 from jsonb_array_elements(public.factory_order_documents_list(p_order)) a join public.factory_order_documents d on d.id=(a->>'id')::uuid
+    where d.id=p_document and d.storage_path ~* '/[^/]*(submitted-mockup(-front)?|garment-front|front-mockup)[.]png$') then raise exception 'File access denied' using errcode='42501'; end if;
+  return public.current_factory_id();
+end $$;
+
+revoke all on function public.factory_floor(),public.factory_authorize_order_cover(uuid,uuid) from public,anon;
+grant execute on function public.factory_floor(),public.factory_authorize_order_cover(uuid,uuid) to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- Ceriga AI for factories: job card instructions and photo checks. One paid answer per order, language and version, shared by the whole team.
+begin;
+create table if not exists public.factory_ai_notes(
+  id uuid primary key default gen_random_uuid(),
+  manufacturer_id uuid not null references public.manufacturer_profiles(user_id) on delete cascade,
+  order_id uuid not null references public.orders(id) on delete cascade,
+  kind text not null check(kind in ('card','photos')),
+  key text not null check(length(key) between 1 and 200),
+  result jsonb,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists factory_ai_notes_lookup_idx on public.factory_ai_notes(manufacturer_id,order_id,kind,key,created_at desc);
+create index if not exists factory_ai_notes_day_idx on public.factory_ai_notes(manufacturer_id,created_at desc);
+alter table public.factory_ai_notes enable row level security;
+revoke all on public.factory_ai_notes from public,anon,authenticated;
+grant select,insert,update,delete on public.factory_ai_notes to service_role;
+
+-- Answers with the saved result, or books one new answer. p_start=false only looks.
+create or replace function public.factory_ai_begin(p_order uuid,p_kind text,p_key text,p_start boolean default true) returns jsonb
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare f uuid:=public.current_factory_id(); saved public.factory_ai_notes; booked uuid;
+begin
+  if auth.uid() is null or f is null or not public.factory_order_visible(p_order) or not public.factory_has_permission(f,'view_orders')
+    or (p_kind='photos' and not(public.factory_has_permission(f,'production') or public.factory_has_permission(f,'qc'))) then raise exception 'Order access denied' using errcode='42501'; end if;
+  if p_kind is null or p_kind not in ('card','photos') or coalesce(length(p_key),0) not between 1 and 200 then raise exception 'Unknown request'; end if;
+  select * into saved from public.factory_ai_notes where manufacturer_id=f and order_id=p_order and kind=p_kind and key=p_key and result is not null order by created_at desc limit 1;
+  if found then return jsonb_build_object('result',saved.result,'at',saved.created_at); end if;
+  if not p_start then return jsonb_build_object('result',null); end if;
+  perform pg_advisory_xact_lock(hashtextextended('factory-ai:'||f::text,0));
+  if exists(select 1 from public.factory_ai_notes where manufacturer_id=f and order_id=p_order and kind=p_kind and key=p_key and result is null and created_at>now()-interval '2 minutes')
+    then raise exception 'Ceriga AI is already working on this. Try again in a minute.'; end if;
+  if (select count(*) from public.factory_ai_notes where manufacturer_id=f and created_at>now()-interval '24 hours')>=60 then raise exception 'Your factory has used Ceriga AI 60 times today. Try again tomorrow.'; end if;
+  insert into public.factory_ai_notes(manufacturer_id,order_id,kind,key,created_by) values(f,p_order,p_kind,p_key,auth.uid()) returning id into booked;
+  return jsonb_build_object('id',booked);
+end $$;
+revoke all on function public.factory_ai_begin(uuid,text,text,boolean) from public,anon;
+grant execute on function public.factory_ai_begin(uuid,text,text,boolean) to authenticated;
+notify pgrst,'reload schema';
+commit;

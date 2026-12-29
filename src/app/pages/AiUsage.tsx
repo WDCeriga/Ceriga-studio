@@ -23,10 +23,12 @@ function Meter({label,used,limit,resets}:{label:string;used:number;limit:number|
   <small>{limit===null?'No limit set':limit===0?'AI is paused. Clear or raise the limit to turn it back on.':`Resets ${resets}`}</small></div>;
 }
 
+const PARTS=[['plan','Plan & credits'],['costs','What AI costs'],['activity','Activity'],['limits','Limits']] as const,ROWS=8;
+
 export function AiUsage(){
  const {user,authReady}=useAuth();
  const [loaded,setLoaded]=useState<{owner:string;value:AiBillingOverview}|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false);
- const [daily,setDaily]=useState(''),[monthly,setMonthly]=useState(''),[tick,setTick]=useState(0),[tab,setTab]=useState<'requests'|'credits'>('requests');
+ const [daily,setDaily]=useState(''),[monthly,setMonthly]=useState(''),[tick,setTick]=useState(0),[tab,setTab]=useState<'requests'|'credits'>('requests'),[page,setPage]=useState(0);
  const lock=useRef(false),owner=useRef(user?.id);owner.current=user?.id;
  const billing=loaded&&user&&loaded.owner===user.id?loaded.value:null;
  useEffect(()=>{let active=true;setError('');if(!authReady||!user){setLoaded(null);return;}
@@ -40,7 +42,7 @@ export function AiUsage(){
  }
  const preview=billing?.mode==='preview';
  const [plan,setPlan]=useState<{owner:string;value:BillingPlan}|null>(null),[paying,setPaying]=useState(''),[payError,setPayError]=useState('');
- const [params,setParams]=useSearchParams();const checkout=params.get('checkout');
+ const [params,setParams]=useSearchParams(),asked=params.get('part');const part=PARTS.find(([key])=>key===asked)?.[0]??'plan';const checkout=params.get('checkout');
  // A plan or top-up added in the last 15 minutes: the payment has come through.
  const arrived=Boolean(billing?.grants.some(g=>(g.kind==='topup'||g.kind==='plan')&&Date.now()-Date.parse(g.createdAt)<15*60e3));
  useEffect(()=>{let active=true;if(!authReady||!user){setPlan(null);return;}
@@ -53,6 +55,7 @@ export function AiUsage(){
  async function pay(action:'checkout'|'portal',product?:string){if(paying)return;setPaying(product??action);setPayError('');
   try{await openBilling(action,product);}catch(e){setPayError(e instanceof Error?e.message:'Payments are unavailable right now.');setPaying('');}}
  const current=plans?.subscription,currentProduct=plans?.products.find(p=>p.code===current?.product);
+ const rows=(tab==='requests'?billing?.requests.length:billing?.grants.length)??0;
  return <div className="cx-page"><main className="ai-usage"><Link className="ai-usage-back" to="/settings?tab=billing"><ArrowLeft size={14} aria-hidden="true"/>Settings</Link>
   <header><div><h1 className="cx-title">Credits &amp; usage</h1><p className="cx-sub">Your AI credits, what each AI action costs and everything you’ve used.</p></div>
    <button type="button" className="ai-usage-refresh" disabled={!user||busy} onClick={()=>setTick(v=>v+1)}><RefreshCw size={15}/>Refresh</button></header>
@@ -68,7 +71,9 @@ export function AiUsage(){
 
    {checkout&&<section className="ai-usage-notice" role="status"><div><strong>{checkout==='success'?'Payment received':'Payment cancelled'}</strong><p>{checkout!=='success'?'Nothing was charged.':arrived?'Your credits have been added.':'Your credits are being added and will show here in a moment.'}</p></div><button type="button" className="ai-usage-dismiss" onClick={()=>{params.delete('checkout');setParams(params,{replace:true});}}>Dismiss</button></section>}
 
-   {plans&&<section className="ai-usage-panel"><div className="ai-usage-section-head"><h2>Plan &amp; credits</h2>{plans.hasCustomer&&<button type="button" className="ai-usage-link" disabled={!!paying} onClick={()=>void pay('portal')}>{paying==='portal'?'Opening…':'Manage billing'}</button>}</div>
+   <div className="ai-usage-tabs ai-usage-parts" role="tablist" aria-label="Credits and usage">{PARTS.map(([key,label])=><button key={key} type="button" role="tab" aria-selected={part===key} onClick={()=>{const next=new URLSearchParams(params);if(key==='plan')next.delete('part');else next.set('part',key);setParams(next,{replace:true,preventScrollReset:true});}}>{label}</button>)}</div>
+
+   {part==='plan'&&(plans?<section className="ai-usage-panel"><div className="ai-usage-section-head"><h2>Plan &amp; credits</h2>{plans.hasCustomer&&<button type="button" className="ai-usage-link" disabled={!!paying} onClick={()=>void pay('portal')}>{paying==='portal'?'Opening…':'Manage billing'}</button>}</div>
     <p>{current&&currentProduct?<>You’re on <strong>{currentProduct.name}</strong>: {n(currentProduct.credits)} credits a month.{current.status==='past_due'?' Your last payment didn’t go through; update your card in Manage billing.':current.periodEnd?current.cancelAtPeriodEnd?` Ends on ${date(current.periodEnd)}.`:` Renews on ${date(current.periodEnd)}.`:''}</>:'You’re on the free plan. Choose a plan for monthly credits, or buy credits when you need them.'}</p>
     {payError&&<div role="alert" className="ai-usage-error">{payError}</div>}
     <div className="ai-usage-plans">{plans.products.filter(p=>p.kind==='plan').map(p=>{const mine=current?.product===p.code;return <div key={p.code} data-current={mine}>
@@ -79,31 +84,32 @@ export function AiUsage(){
     <div className="ai-usage-topups">{plans.products.filter(p=>p.kind==='topup').map(p=><button type="button" key={p.code} disabled={!!paying} onClick={()=>void pay('checkout',p.code)}>
      <strong>{n(p.credits)} credits</strong><span>{paying===p.code?'Opening…':formatPrice(p.amountCents,p.currency)}</span></button>)}</div>
     <p className="ai-usage-fine">Prices include VAT. Bought credits last {plans.products.find(p=>p.kind==='topup')?.validMonths??12} months. Payment is handled securely by Stripe.</p>
-   </section>}
+   </section>:<p className="ai-usage-empty">Plans can’t be shown right now. Your credits still work.</p>)}
 
-   <section className="ai-usage-panel"><div className="ai-usage-section-head"><h2>What AI costs</h2><span>Only charged when it works</span></div>
+   {part==='costs'&&<section className="ai-usage-panel"><div className="ai-usage-section-head"><h2>What AI costs</h2><span>Only charged when it works</span></div>
     <p>Failed or stopped requests are free. Designing, saving and exporting never use credits.</p>
     <div className="ai-usage-prices">{billing.prices.map(price=><div key={price.kind}><span>{NAMES[price.kind]??price.kind}</span>
      <strong>{price.credits===0?'Free':price.credits===null?'—':`${price.credits} credits${UNIT[price.kind]??''}`}</strong>
      <small data-full={price.usedToday>=price.dailyLimit}>{price.usedToday} of {price.dailyLimit} today</small></div>)}</div>
-   </section>
+   </section>}
 
-   <section className="ai-usage-panel"><div className="ai-usage-tabs" role="tablist" aria-label="Activity">
-     <button type="button" role="tab" aria-selected={tab==='requests'} onClick={()=>setTab('requests')}>AI requests</button>
-     <button type="button" role="tab" aria-selected={tab==='credits'} onClick={()=>setTab('credits')}>Credits added</button></div>
-    {tab==='requests'?(billing.requests.length?<ol className="ai-usage-list">{billing.requests.map(item=><li key={item.id}>
+   {part==='activity'&&<section className="ai-usage-panel"><div className="ai-usage-tabs" role="tablist" aria-label="Activity">
+     <button type="button" role="tab" aria-selected={tab==='requests'} onClick={()=>{setTab('requests');setPage(0);}}>AI requests</button>
+     <button type="button" role="tab" aria-selected={tab==='credits'} onClick={()=>{setTab('credits');setPage(0);}}>Credits added</button></div>
+    {tab==='requests'?(billing.requests.length?<ol className="ai-usage-list">{billing.requests.slice(page*ROWS,(page+1)*ROWS).map(item=><li key={item.id}>
       <div><strong>{NAMES[item.kind]??item.kind}{item.views.length>1?' · front and back':item.kind==='real_view'||item.kind==='photo_mockup'?` · ${item.views[0]}`:''}</strong><time dateTime={item.createdAt}>{dateTime(item.createdAt)}</time></div>
       <span className="ai-usage-status" data-status={item.status}>{!item.enforced&&item.status==='succeeded'?'Completed · free':STATUS[item.status]??item.status}</span>
       <span className="ai-usage-amount" data-status={item.status}>{item.status==='refunded'?`+${n(item.credits)}`:item.charged&&item.credits>0?`−${n(item.credits)}`:'0'}</span></li>)}</ol>
      :<p className="ai-usage-empty">No AI requests yet. Each one shows here with what it cost.</p>)
-    :(billing.grants.length?<ol className="ai-usage-list">{billing.grants.map((grant,i)=><li key={grant.createdAt+':'+i}>
+    :(billing.grants.length?<ol className="ai-usage-list">{billing.grants.slice(page*ROWS,(page+1)*ROWS).map((grant,i)=><li key={grant.createdAt+':'+i}>
       <div><strong>{GRANTS[grant.kind]}</strong><time dateTime={grant.createdAt}>{date(grant.createdAt)}</time></div>
       <span className="ai-usage-status">{Date.parse(grant.expiresAt)>Date.now()?`Expires ${date(grant.expiresAt)}`:'Expired'}</span>
       <span className="ai-usage-amount" data-status="added">+{n(grant.credits)}</span></li>)}</ol>
      :<p className="ai-usage-empty">{preview?'No credits needed while AI is free.':'No credits added yet.'}</p>)}
-   </section>
+    {rows>ROWS&&<nav className="ai-usage-pages" aria-label="Pages"><span>{page*ROWS+1}–{Math.min(rows,(page+1)*ROWS)} of {rows}</span><button type="button" disabled={page===0} onClick={()=>setPage(page-1)}>Previous</button><button type="button" disabled={(page+1)*ROWS>=rows} onClick={()=>setPage(page+1)}>Next</button></nav>}
+   </section>}
 
-   <section className="ai-usage-panel"><div className="ai-usage-section-head"><h2>Your limits</h2><span>Optional</span></div>
+   {part==='limits'&&<><section className="ai-usage-panel"><div className="ai-usage-section-head"><h2>Your limits</h2><span>Optional</span></div>
     <p>Cap how much AI you use. Set the daily limit to 0 to pause AI.</p>
     <div className="ai-usage-meters">
      <Meter label="AI actions today" used={billing.limits.todayActions} limit={billing.limits.dailyActions} resets={`at ${time(billing.dayResetsAt)}`}/>
@@ -115,11 +121,11 @@ export function AiUsage(){
    <section className="ai-usage-panel"><h2>If AI stops</h2>
     <dl className="ai-usage-help">
      <div><dt>Out of credits</dt><dd>AI pauses until you add credits. Everything else keeps working.</dd></div>
-     <div><dt>Daily limit for an action</dt><dd>Each AI action has a daily limit, shown above. It resets at {time(billing.dayResetsAt)}.</dd></div>
-     <div><dt>Your own limits</dt><dd>Set by you on this page. Change them at any time.</dd></div>
+     <div><dt>Daily limit for an action</dt><dd>Each AI action has a daily limit, listed under What AI costs. It resets at {time(billing.dayResetsAt)}.</dd></div>
+     <div><dt>Your own limits</dt><dd>Set by you above. Change them at any time.</dd></div>
      <div><dt>AI paused for a moment</dt><dd>Rarely, we pause AI to protect against unexpected costs. Nothing is charged; try again later.</dd></div>
     </dl>
-   </section>
+   </section></>}
   </>}
  </main></div>;
 }

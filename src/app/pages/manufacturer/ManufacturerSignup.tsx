@@ -1,3 +1,4 @@
+import { FactoryWelcome } from '../../components/manufacturer/floor/FactoryWelcome';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { LanguageSelect } from '../../i18n/LanguageProvider';
 import { useEffect, useState } from 'react';
@@ -87,7 +88,7 @@ export function ManufacturerSignup() {
     }
   };
 
-  return (
+  const page = (
     <div className="flex min-h-screen items-center justify-center overflow-x-hidden bg-[#09090B] px-5 py-8">
       <div className="w-full max-w-[420px]">
         <Link to="/" className="mb-5 inline-flex items-center text-[11px] uppercase tracking-wider text-white/60 transition-colors hover:text-white">
@@ -139,6 +140,7 @@ export function ManufacturerSignup() {
       </div>
     </div>
   );
+  return manufacturerSignup ? <FactoryWelcome>{page}</FactoryWelcome> : page;
 }
 
 function Field({ id, label, value, onChange, placeholder, type = 'text' }: { id: string; label: string; value: string; onChange: (value: string) => void; placeholder: string; type?: string }) {

@@ -1,15 +1,23 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { garmentType } from '../../lib/ordersBoard';
+import { GarmentArt } from '../orders/board/parts';
 import { addDays, count, dayLong, isoWeekday, monthEnd, monthLabel, monthStart, orderName, overlaps, rangeLabel, s, stageLabel, STAGE_COLORS, toDay, weekday, weekStart, workingWeek, type FactoryFacts, type Plan, type ScheduleEvent } from '../../lib/schedule';
 import { Btn, Labeled, Modal } from './scheduleParts';
 import type { Save } from './MoveOrder';
 
-type Chip = { key: string; text: string; color?: string; tone?: string; order?: string };
+type Chip = { key: string; text: string; color?: string; tone?: string; order?: string; start?: boolean };
+/** One ribbon per order in a week: its stages cut to the days of that week, soonest due first. */
+export function weekRibbons(plan: Plan, week: string[]) {
+  const [from, to] = [week[0]!, week[6]!];
+  return plan.orders.filter(order => order.stages.some(stage => overlaps(stage.start, stage.end, from, to))).map(order => ({ order, parts: order.stages.flatMap((stage, index) => !overlaps(stage.start, stage.end, from, to) ? [] : [{ key: stage.key, start: stage.start, end: stage.end,
+    from: Math.max(0, week.indexOf(stage.start)), to: stage.end > to ? 6 : week.indexOf(stage.end), opens: index === 0 && stage.start >= from, closes: index === order.stages.length - 1 && stage.end <= to }]) }));
+}
 export function dayChips(facts: FactoryFacts, plan: Plan, day: string): Chip[] {
   const chips: Chip[] = facts.closures.filter(item => item.start <= day && item.end >= day).map(item => ({ key: item.id, text: item.reason || s('closed'), tone: 'closed' }));
   for (const item of facts.events) if (item.kind !== 'pencil' && item.on <= day && (item.until ?? item.on) >= day) chips.push({ key: item.id, text: s('chip_' + item.kind, { name: item.title }) + (item.halfDay ? ' · ' + s('halfDay') : ''), tone: item.kind, order: item.orderId ?? undefined });
   for (const order of plan.orders) {
     if (order.finish === day) chips.push({ key: order.key + 'ship', text: s(order.late && order.late > 0 ? 'chipShipsLate' : 'chipShips', { name: orderName(order), count: order.late ?? 0 }), color: STAGE_COLORS.pack, tone: order.late && order.late > 0 ? 'late' : order.tentative ? 'quote' : undefined, order: order.key });
-    if (!order.tentative) for (const stage of order.stages) if (stage.start === day && ['cutting', 'sewing', 'finishing', 'qc'].includes(stage.key)) chips.push({ key: order.key + stage.key, text: s('chipStarts', { stage: stageLabel(stage.key), name: orderName(order) }), color: STAGE_COLORS[stage.key], order: order.key });
+    if (!order.tentative) for (const stage of order.stages) if (stage.start === day && ['cutting', 'sewing', 'finishing', 'qc'].includes(stage.key)) chips.push({ key: order.key + stage.key, text: s('chipStarts', { stage: stageLabel(stage.key), name: orderName(order) }), color: STAGE_COLORS[stage.key], order: order.key, start: true });
     if (order.due === day) chips.push({ key: order.key + 'due', text: s('chipDue', { name: orderName(order) }), tone: 'due', order: order.key });
   }
   return chips;
@@ -43,8 +51,11 @@ export function FactoryMonth({ facts, plan, month, save, onAdd, onOpen }: { fact
   const remove = async (key: string, run: () => Promise<string>) => { setBusy(key); await run(); setBusy(''); };
   const chip = (item: Chip) => { const style = { '--sc-chip': item.color } as React.CSSProperties, name = 'sc-chip' + (item.tone ? ' is-' + item.tone : ''); const order = plan.orders.find(entry => entry.key === item.order || entry.id === item.order); return order?.id ? <button type="button" key={item.key} className={name} style={style} title={item.text} onClick={() => { setOpen(''); onOpen(order.key); }}>{item.text}</button> : <span key={item.key} className={name} style={style} title={item.text}>{item.text}</span>; };
   return <div className="sc-month-grid"><section className="st2-card"><div className="sc-calendar" role="table" aria-label={monthLabel(month, true)}><div role="row">{days.slice(0, 7).map(day => <b role="columnheader" key={day}>{weekday(day)}</b>)}</div>
-    {Array.from({ length: days.length / 7 }, (_, index) => <div role="row" key={index}>{days.slice(index * 7, index * 7 + 7).map(day => { const chips = dayChips(facts, plan, day); return <div role="cell" key={day} className={(day < from || day > to ? 'is-outside ' : '') + (working(day) ? '' : 'is-off ') + (day === facts.today ? 'is-today' : '')}>
-      <button type="button" className="sc-day" aria-label={dayLong(day) + ', ' + s('entriesCount', { count: chips.length })} onClick={() => setOpen(day)}>{Number(day.slice(8))}</button>{chips.slice(0, 3).map(chip)}{chips.length > 3 && <button type="button" className="sc-more" onClick={() => setOpen(day)}>{s('more', { count: chips.length - 3 })}</button>}</div>; })}</div>)}</div></section>
+    {Array.from({ length: days.length / 7 }, (_, index) => { const week = days.slice(index * 7, index * 7 + 7), ribbons = weekRibbons(plan, week); return <div className="sc-week" key={index} style={{ '--lanes': ribbons.length } as CSSProperties}><div role="row">{week.map(day => { const chips = dayChips(facts, plan, day).filter(item => !item.start); return <div role="cell" key={day} className={(day < from || day > to ? 'is-outside ' : '') + (working(day) ? '' : 'is-off ') + (day === facts.today ? 'is-today' : '')}>
+      <button type="button" className="sc-day" aria-label={dayLong(day) + ', ' + s('entriesCount', { count: chips.length })} onClick={() => setOpen(day)}>{Number(day.slice(8))}</button>{chips.slice(0, 3).map(chip)}{chips.length > 3 && <button type="button" className="sc-more" onClick={() => setOpen(day)}>{s('more', { count: chips.length - 3 })}</button>}</div>; })}</div>
+      <div className="sc-ribbons">{ribbons.map(({ order, parts }) => { const name = orderName(order), open = () => { if (order.id) onOpen(order.key); }; return <div key={order.key} className="sc-ribbon" data-late={(order.late ?? 0) > 0 || undefined} data-quote={order.tentative || undefined} onClick={open}>
+        {parts.map((part, at) => <i key={part.key + at} data-tip={name + '\n' + stageLabel(part.key) + ' · ' + rangeLabel(part.start, part.end)} data-first={part.opens || undefined} data-last={part.closes || undefined} style={{ gridColumn: part.from + 1 + ' / ' + (part.to + 2), '--stage': STAGE_COLORS[part.key] } as CSSProperties} />)}
+        <span style={{ gridColumn: parts[0]!.from + 1 + ' / ' + (parts.at(-1)!.to + 2) }}><GarmentArt order={{ id: order.id ?? undefined, garmentType: garmentType({ garment: order.fact.garment, title: name }), tint: null }} /><b>{name}</b></span></div>; })}</div></div>; })}</div></section>
     <div className="sc-stack"><section className="st2-card"><header><div><h2>{s('closuresTitle')}</h2></div></header>
       {!closures.length && !events.length ? <p className="st-empty">{s('noClosures')}</p> : <ul className="sc-list">
         {closures.map(item => <li key={item.id}><b>{rangeLabel(item.start, item.end)}</b><span>{item.reason || s('closed')}</span>{item.end >= facts.today && <button type="button" className="st2-link" disabled={!!busy} aria-label={s('removeNamed', { name: item.reason || s('closed') })} onClick={() => void remove(item.id, () => save('save_calendar_availability', { p_ranges: [], p_reason: '', p_id: item.id, p_revision: item.revision, p_remove: true }, s('entryRemoved')))}>{s('remove')}</button>}</li>)}

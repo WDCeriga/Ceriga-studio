@@ -4,7 +4,7 @@
  * (labels, packaging, company, materials) sits below. Empty sections stay as compact "add" slots, so the
  * board fills in as the brand grows. Tokens: cx-* from app-shell.css; overlays use bx-* (brand-ui.css).
  */
-.bk { --bk-tile: #f4f3f0; --bk-line: rgba(0,0,0,.07); --bk-r: 16px; }
+.bk { --bk-tile: #f2f2f3; --bk-line: rgba(0,0,0,.07); --bk-r: 16px; }
 .bk-wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
 
 /* ---------- Header ---------- */
@@ -28,7 +28,7 @@
 .bk-tabwrap { display: contents; }
 .bk-tab { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; flex: none; border: 0; border-radius: 8px; background: none; font: 500 12.5px/1 var(--cx-font); color: var(--cx-muted); cursor: pointer; scroll-snap-align: start; }
 .bk-tab:hover { color: var(--cx-ink); background: var(--cx-tint); }
-.bk-tab[aria-current] { background: var(--cx-active, #ecebe7); color: var(--cx-ink); }
+.bk-tab[aria-current] { background: var(--cx-active, #eaeaeb); color: var(--cx-ink); }
 .bk-tab small { font-size: 11px; color: var(--cx-faint, #9b9a94); }
 .bk-tabsep { width: 1px; height: 16px; margin: 0 6px; flex: none; background: rgba(0,0,0,.1); }
 
@@ -69,7 +69,7 @@
 .bk-slot-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
 .bk-slot-sw { display: flex; gap: 3px; padding: 0 8px; }
 .bk-slot-sw i { width: 8px; height: 22px; border-radius: 3px; background: #d6d3cc; }
-.bk-slot-sw i:nth-child(2) { background: #e2dfd9; } .bk-slot-sw i:nth-child(3) { background: #ebe9e4; }
+.bk-slot-sw i:nth-child(2) { background: #dededf; } .bk-slot-sw i:nth-child(3) { background: #e8e8e9; }
 .bk-slot-aa { padding: 0 9px; font: 500 18px/1 Georgia, 'Times New Roman', serif; color: #a9a7a0; }
 
 /* Logos */
@@ -223,7 +223,7 @@
 @keyframes bk-pal { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
 .bk-start-side { display: grid; grid-template-rows: 1fr 1fr; gap: 10px; }
 .bk-start-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px; border: 0; border-radius: 16px; background: var(--bk-tile); text-align: left; color: var(--cx-ink); cursor: pointer; transition: background .15s, transform .12s; }
-.bk-start-card:hover { background: #eeece8; }
+.bk-start-card:hover { background: #ebebec; }
 .bk-start-card:active { transform: scale(.99); }
 .bk-start-card > svg { margin-left: auto; color: var(--cx-muted); flex: none; }
 .bk-sc-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -232,7 +232,7 @@
 .bk-sc-art { display: grid; place-items: center; width: 64px; height: 64px; flex: none; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0,0,0,.05); }
 .bk-sc-sw { display: flex; gap: 3px; justify-content: center; align-items: center; }
 .bk-sc-sw i { width: 10px; height: 34px; border-radius: 4px; background: #cfccc5; }
-.bk-sc-sw i:nth-child(2) { background: #dedbd5; } .bk-sc-sw i:nth-child(3) { background: #e9e7e2; }
+.bk-sc-sw i:nth-child(2) { background: #dadadb; } .bk-sc-sw i:nth-child(3) { background: #e6e6e7; }
 .bk-sc-aa { font: 500 28px/1 Georgia, 'Times New Roman', serif; color: #8f8d86; }
 .bk-also { display: flex; flex-direction: column; gap: 10px; }
 .bk-also-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
@@ -245,7 +245,7 @@
 /* ---------- Overlay content (renders in portals, so plain values) ---------- */
 .bk-addmenu { display: flex; flex-direction: column; gap: 2px; margin: -6px; }
 .bk-menu-item { display: flex; align-items: center; gap: 11px; padding: 10px; border: 0; border-radius: 9px; background: none; text-align: left; color: #1f1f1d; font: 13px Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer; }
-.bk-menu-item:hover { background: #f4f3f0; }
+.bk-menu-item:hover { background: #f2f2f3; }
 .bk-menu-item > span { display: flex; flex-direction: column; gap: 1px; flex: 1; }
 .bk-menu-item b { font-weight: 600; font-size: 13px; }
 .bk-menu-item small { font-size: 11.5px; color: #8b8a84; }
@@ -276,14 +276,14 @@
 .bk-version-pick { height: 30px; padding: 0 6px; border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); background: #fff; font: 12px Inter, sans-serif; color: #1f1f1d; }
 .bk-actions { display: flex; flex-direction: column; gap: 2px; }
 .bk-act { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: 9px; font: 13px Inter, sans-serif; color: #1f1f1d; text-decoration: none; cursor: pointer; }
-.bk-act:hover { background: #f4f3f0; }
-.bk-usage { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: #f4f3f0; font-size: 12px; line-height: 1.45; color: #6f6e69; }
+.bk-act:hover { background: #f2f2f3; }
+.bk-usage { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: #f2f2f3; font-size: 12px; line-height: 1.45; color: #6f6e69; }
 
 /* Colour editor */
 .bk-ce { display: flex; flex-direction: column; }
 .bk-ce-row { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
 .bk-ce-sw { width: 36px; height: 36px; flex: none; border-radius: 9px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
-.bk-ref { display: grid; gap: 8px; margin-top: 14px; padding: 12px; border-radius: 12px; background: #f4f3f0; }
+.bk-ref { display: grid; gap: 8px; margin-top: 14px; padding: 12px; border-radius: 12px; background: #f2f2f3; }
 .bk-ref-h { margin: 0; font: 600 11px Inter, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: #8b8a84; }
 .bk-ref-note { display: flex; gap: 5px; align-items: flex-start; margin: 0; font-size: 11.5px; line-height: 1.45; color: #6f6e69; }
 .bk-ref-note[data-ok] { color: #2f6b4a; }
@@ -302,14 +302,14 @@
 /* Use in a project */
 .bk-projects { display: flex; flex-direction: column; gap: 2px; margin: 10px 0 0; padding: 0; list-style: none; max-height: 420px; overflow: auto; }
 .bk-projects button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border: 0; border-radius: 10px; background: none; text-align: left; font: 13px Inter, sans-serif; color: #1f1f1d; cursor: pointer; }
-.bk-projects button:hover:not(:disabled) { background: #f4f3f0; }
+.bk-projects button:hover:not(:disabled) { background: #f2f2f3; }
 .bk-projects button:disabled { cursor: default; opacity: .6; }
 .bk-projects-name { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .bk-projects-name small { font-size: 11.5px; color: #8b8a84; text-transform: capitalize; }
-.bk-projects-lock, .bk-projects-tag { display: inline-flex; gap: 4px; align-items: center; padding: 2px 7px; border-radius: 6px; background: #f4f3f0; font-size: 11px; color: #6f6e69; }
+.bk-projects-lock, .bk-projects-tag { display: inline-flex; gap: 4px; align-items: center; padding: 2px 7px; border-radius: 6px; background: #f2f2f3; font-size: 11px; color: #6f6e69; }
 .bk-apply { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .bk-apply label { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; cursor: pointer; font: 13px Inter, sans-serif; }
-.bk-apply label:hover { background: #f4f3f0; }
+.bk-apply label:hover { background: #f2f2f3; }
 .bk-apply label[data-off] { opacity: .5; cursor: default; }
 .bk-apply input { accent-color: #1f1f1d; }
 .bk-apply label > span:not(.bk-apply-kind) { display: flex; flex-direction: column; flex: 1; min-width: 0; }
@@ -403,6 +403,6 @@
 .lb-filter button { height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font: 500 12.5px var(--cx-font); color: var(--cx-muted); cursor: pointer; white-space: nowrap; }
 .lb-filter button:hover { color: var(--cx-ink); }
 .lb-filter button[aria-pressed='true'] { background: #fff; color: var(--cx-ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-.bk-ref-add { display: flex; align-items: center; gap: 6px; margin-top: 12px; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: #f4f3f0; font: 500 12.5px Inter, sans-serif; color: #1f1f1d; cursor: pointer; transition: background-color .15s ease-out; }
-.bk-ref-add:hover { background: #ebeae6; }
+.bk-ref-add { display: flex; align-items: center; gap: 6px; margin-top: 12px; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: #f2f2f3; font: 500 12.5px Inter, sans-serif; color: #1f1f1d; cursor: pointer; transition: background-color .15s ease-out; }
+.bk-ref-add:hover { background: #e9e9ea; }
 .bk-ref-add span { margin-left: auto; font-weight: 400; font-size: 11.5px; color: #8b8a84; }

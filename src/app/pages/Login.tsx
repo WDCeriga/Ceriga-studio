@@ -8,6 +8,7 @@ import { GoogleAuthButton, googleSignInAvailable } from '../components/GoogleAut
 import { getSupabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { landingAfterSignIn } from '../lib/landingAfterSignIn';
 import { PasswordInput } from '../components/PasswordInput';
+import { FactoryWelcome } from '../components/manufacturer/floor/FactoryWelcome';
 
 export function Login() {
   const [email, setEmail] = useState('');
@@ -50,8 +51,8 @@ export function Login() {
     else toast.success(`If ${email.trim()} has an account, a reset link is on its way.`);
   };
 
-  return (
-    <AuthFrame corner={<Link to="/signup" className="cx-btn cx-btn-line cx-btn-sm">Sign up</Link>}>
+  const form = (
+    <>
       <div className="au-head">
         <h1>Log in</h1>
         <p>{manufacturerLogin ? 'Sign in to your factory portal.' : 'Welcome back to Ceriga.'}</p>
@@ -77,7 +78,7 @@ export function Login() {
       {googleSignInAvailable && <div className="au-or">or</div>}
       <GoogleAuthButton flow="login" />
 
-      <p className="au-alt">New to Ceriga? <Link to="/signup">Create an account</Link></p>
+      <p className="au-alt">New to Ceriga? <Link to={manufacturerLogin ? '/manufacturer/signup' : '/signup'}>Create an account</Link></p>
 
       {busy && <CerigaLoader variant="overlay" label="Signing you in" delay={0.1} />}
 
@@ -90,6 +91,8 @@ export function Login() {
           Enter as owner
         </button>
       </div>}
-    </AuthFrame>
+    </>
   );
+  if (manufacturerLogin) return <FactoryWelcome><div className="cx">{form}</div></FactoryWelcome>;
+  return <AuthFrame corner={<Link to="/signup" className="cx-btn cx-btn-line cx-btn-sm">Sign up</Link>}>{form}</AuthFrame>;
 }

@@ -5,7 +5,7 @@ import { orderReference } from './factoryOrderHistory';
 /** Schedule helpers for both portals. The planning rules live in supabase/functions/_shared/schedulePlanner.ts. */
 export * from '../../../supabase/functions/_shared/schedulePlanner';
 export const s = (key: string, values?: Record<string, unknown>) => t('schedule.' + key as TranslationKey, values);
-export const STAGE_COLORS: Record<StageKey, string> = { materials: '#a9abb1', cutting: '#3f74d9', sewing: '#e8833a', printing: '#8d62c9', embroidery: '#8d62c9', washes: '#8d62c9', finishing: '#2f9d78', qc: '#d9a514', pack: '#d9659d' };
+export const STAGE_COLORS: Record<StageKey, string> = { materials: 'var(--sc-materials, #a9abb1)', cutting: 'var(--sc-cutting, #3f74d9)', sewing: 'var(--sc-sewing, #e8833a)', printing: 'var(--sc-printing, #8d62c9)', embroidery: 'var(--sc-embroidery, #8d62c9)', washes: 'var(--sc-washes, #8d62c9)', finishing: 'var(--sc-finishing, #2f9d78)', qc: 'var(--sc-qc, #d9a514)', pack: 'var(--sc-pack, #d9659d)' };
 export const stageLabel = (stage: StageKey) => s('stage_' + stage);
 const format = (date: string, options: Intl.DateTimeFormatOptions) => new Date(date.slice(0, 10) + 'T12:00:00Z').toLocaleDateString(activeLocale(), { timeZone: 'UTC', ...options });
 export const dayShort = (date: string | null | undefined) => date ? format(date, { day: 'numeric', month: 'short' }) : s('unknown');

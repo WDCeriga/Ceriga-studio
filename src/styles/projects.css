@@ -76,7 +76,7 @@
   position: relative; display: grid; grid-template-columns: 52px minmax(0, 2fr) 110px minmax(0, 1.4fr) 110px 34px; align-items: center; gap: 14px;
   padding: 8px 4px; border-bottom: 1px solid var(--cx-line); transition: background-color .12s ease;
 }
-.pj-row:hover { background: #fafaf9; }
+.pj-row:hover { background: #f4f4f3; }
 .pj-row-thumb { position: relative; width: 52px; height: 52px; border-radius: 10px; overflow: hidden; }
 .pj-row-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .pj-row-col { font: var(--cx-t-meta); color: var(--cx-muted); }
@@ -84,7 +84,7 @@
 .pj-row .pj-menu-wrap { position: relative; right: auto; bottom: auto; }
 
 /* States */
-.pj-skel { aspect-ratio: 4 / 4.2; border-radius: 14px; background: linear-gradient(90deg, #f1f0ed 0%, #f7f6f4 50%, #f1f0ed 100%) 0 0 / 200% 100%; animation: pj-shimmer 1.2s linear infinite; }
+.pj-skel { aspect-ratio: 4 / 4.2; border-radius: 14px; background: linear-gradient(90deg, #e9e9ea 0%, #f0f0f1 50%, #e9e9ea 100%) 0 0 / 200% 100%; animation: pj-shimmer 1.2s linear infinite; }
 @keyframes pj-shimmer { to { background-position: -200% 0; } }
 .pj-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 64px 20px; border-radius: 14px; background: var(--cx-tint); text-align: center; }
 .pj-empty strong { font: var(--cx-t-section); font-weight: 600; }
@@ -99,7 +99,7 @@
 .lb-card { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .lb-stage {
   aspect-ratio: 1; margin-bottom: 7px; border-radius: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden; transition: filter .15s ease;
-  background: #f4f3f0 repeating-conic-gradient(#efeeea 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+  background: #ececed repeating-conic-gradient(#e7e7e8 0 25%, transparent 0 50%) 0 0 / 16px 16px;
 }
 .lb-card:hover .lb-stage { box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .025); }
 .lb-stage img { max-width: 78%; max-height: 78%; object-fit: contain; display: block; }
@@ -166,7 +166,7 @@
 .pj-card[data-selecting] .pj-stage, .pj-row[data-selecting] .pj-row-thumb { cursor: default; }
 .pj-card[data-selecting] .pj-stage:hover { box-shadow: none; }
 .pj-row[data-selecting] { padding-left: 32px; }
-.pj-row[data-checked] { background: #f6f6f4; }
+.pj-row[data-checked] { background: #f0f0ee; }
 .pj-row { transition: background-color .12s ease, padding-left .15s ease-out; }
 
 /* Sticks to the bottom of the page area (not the window), so it stays centred beside the sidebar. */

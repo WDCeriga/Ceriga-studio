@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react';
-import { Check, Plus, Send } from 'lucide-react';
+import { Check, Plus, Repeat, Send } from 'lucide-react';
+import type { LastQuote } from '../../../lib/lastQuote';
 import type { UserOrder } from '../../../data/userOrders';
 import { activeLocale, translateInterface, translateInterfaceLabel, useCerigaTranslation } from '../../../i18n/i18n';
 import { amountToCents, currencySymbol, formatMoney, type Currency } from '../../../lib/currency';
@@ -13,6 +14,8 @@ export type QuoteSheetProps = {
   order: UserOrder; rows: Row[]; currency: Currency; shippingCurrency: Currency; canQuote: boolean; locked: boolean; saving: boolean; stale: boolean; sent: boolean;
   error: string; warnings: string[]; unsaved: boolean; savedAt: string | null; methods: string[]; shippingFor: (id: string) => { priceCents: string; method: string };
   today?: string; validUntil: string; includes: string[]; notes: string; capacity?: (wanted: number) => { left: number; booked: number; fits: boolean } | null;
+  /** Set for a repeat order: the prices below started from this earlier quotation. */
+  last?: LastQuote | null;
   onRow: (index: number, field: 'unitPrice' | 'days', value: string) => void; onShipping: (id: string, field: 'priceCents' | 'method', value: string) => void;
   onValidUntil: (value: string) => void; onNotes: (value: string) => void; onInclude: (key: string) => void;
   onSave: () => void; onSubmit: (event: FormEvent) => void; onLatest: (keep: boolean) => void;
@@ -44,6 +47,7 @@ export function OrderQuoteSheet(q: QuoteSheetProps) {
     {q.stale && <div role="alert" className="ob-note"><p>{t('workflow.draftConflict')}</p><span className="ob-actions"><button type="button" className="ob-button" disabled={q.saving} onClick={() => q.onLatest(true)}>{t('workflow.keepDraft')}</button><button type="button" className="ob-button" disabled={q.saving} onClick={() => q.onLatest(false)}>{t('workflow.loadLatest')}</button></span></div>}
     {q.canQuote && q.order.factoryStatus === 'quoted' && !q.unsaved && <p role="status" className="ob-good">{o('quoteSentNote')}</p>}
     {readOnly && <p className="ob-good">{o('quoteFinal')}</p>}
+    {q.canQuote && q.last && !quoted && <p className="op-repeat"><Repeat aria-hidden /><span><strong>{o('repeatTitle')}</strong>{o('repeatText', { units: q.last.tiers.filter(tier => tier.kind === 'bulk' || q.last!.tiers.length === 1).map(tier => number(tier.units)).join(' / '), date: shortDate(q.last.at ?? undefined) })}</span></p>}
     {!q.rows.length && <p role="alert" className="ob-note">{translateInterface('interface.text_8da1af6b3efeae82')}</p>}
 
     {sample >= 0 && <Card title={o('sampleTitle')} text={o('sampleText', { count: q.rows[sample].quantity })}>

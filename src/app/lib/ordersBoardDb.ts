@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { keepAnswer, lastAnswer } from './lastAnswer';
 import { getSupabase } from './supabaseClient';
 import type { BoardData, BoardRole, BoardView } from './ordersBoard';
 
@@ -35,7 +36,9 @@ export const sendProductionUpdate = (update: ProductionUpdate) => rpc<string>('u
 
 /** Loads the board and keeps it fresh. `scope` is the account or factory, so one workspace never shows another's orders. */
 export function useOrdersBoard(role: BoardRole, scope: string | null) {
-  const [state, setState] = useState<{ scope: string; data: BoardData } | null>(null);
+  const key = scope && role + ':' + scope;
+  const [state, setState] = useState<{ scope: string; data: BoardData } | null>(() => { const data = lastAnswer<BoardData>(key); return scope && data ? { scope, data } : null; });
+  useEffect(() => { if (key && state?.scope === scope) keepAnswer(key!, state!.data); }, [key, scope, state]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const request = useRef(0);

@@ -17,6 +17,6 @@
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   height: 32px; padding: 0 10px; border-radius: 8px; cursor: pointer; outline: none; user-select: none; color: var(--cx-ink-2, #404040);
 }
-.ms-item[data-highlighted] { background: var(--cx-tint, #f4f4f2); color: var(--cx-ink, #171717); }
+.ms-item[data-highlighted] { background: var(--cx-tint, #eeeeec); color: var(--cx-ink, #171717); }
 .ms-item[data-state='checked'] { color: var(--cx-ink, #171717); font-weight: 500; }
 .ms-check { display: grid; place-items: center; color: var(--cx-ink, #171717); }

@@ -72,14 +72,14 @@ try {
   const button = (page, name) => page.getByRole('button', { name, exact: true });
 
   const earlier = async () => {
-    const page = await open('manufacturer?view=timeline'); await page.locator('.sc-gantt').waitFor();
+    const page = await open('manufacturer?view=timeline'); await page.locator('.pb').waitFor();
     // The week labels stand exactly above the rows, and every step has its name on the bar or in the list.
-    const lined = await page.evaluate(() => [...document.querySelectorAll('.sc-gantt .sc-track')].map(t => { const r = t.getBoundingClientRect(); return Math.round(r.x) + ':' + Math.round(r.width); })); assert.equal(new Set(lined).size, 1, 'Week labels line up with the bars: ' + lined);
-    assert.ok(await page.locator('.sc-gantt .sc-bar-stage>span').count() > 3, 'Bars carry the name of the step');
+    const lined = await page.evaluate(() => [...document.querySelectorAll('.pb .pb-row .pb-track, .pb .pb-weeks')].map(t => { const r = t.getBoundingClientRect(); return Math.round(r.x) + ':' + Math.round(r.width); })); assert.equal(new Set(lined).size, 1, 'Week labels line up with the bars: ' + lined);
+    assert.ok(await page.locator('.pb-block b').count() > 3, 'Blocks carry the name of the step');
     // Moving earlier: an order still waiting for materials can be brought forward with the buttons, the date and by dragging.
     await page.evaluate(day => { const o = db.facts.orders.find(x => x.state === 'active' && x.id); const add = n => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
       Object.assign(o, { name: 'Pull Me', stage: 'preparation', stageOn: add(-1), releasedOn: add(-1), history: [], progress: [], expectedOn: null, finishOn: null, startOn: null, dueOn: add(12), stages: [{ id: 'preparation', duration: 9, unit: 'working_days' }] }); db.facts.events = db.facts.events.filter(e => e.orderId !== o.id); dispatchEvent(new Event('focus')); }, TODAY);
-    await page.getByRole('button', { name: 'Pull Me', exact: true }).click(); await button(page, 'Move').click(); await wait(page, 'Moving: Pull Me');
+    await page.locator('.pb-name', { hasText: 'Pull Me' }).click(); await button(page, 'Move').click(); await wait(page, 'Moving: Pull Me');
     const date = page.locator('.sc-dialog input[type=date]'), first = await date.inputValue(), finish = () => page.locator('.sc-steps li').run('return all.at(-1).innerText;');
     const before = await finish(); await wait(page, 'Choose another date or line to save'); assert.equal(await button(page, 'Save move').isDisabled(), true);
     await button(page, '1 day earlier').click(); await until(async () => await date.inputValue() < first, 'the date moves earlier'); await button(page, '1 day earlier').click(); await button(page, '1 day earlier').click();
@@ -93,21 +93,23 @@ try {
     await page.close();
   };
   const timeline = async () => {
-    const page = await open('manufacturer?view=timeline'); await page.locator('.sc-gantt').waitFor();
+    const page = await open('manufacturer?view=timeline'); await page.locator('.pb').waitFor();
     assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'The page never scrolls sideways'); await untranslated(page); await shot(page, 'mf01');
-    const body = await text(page); assert.match(body, /Orders on the schedule\n+4/); assert.match(body, /At risk of running late\n+1/); assert.match(body, /13 days late/); assert.match(body, /Waiting for Fleece 320 gsm/);
-    assert.equal(await page.locator('.sc-row.is-quote').count(), 1, 'Quotes are dashed'); assert.equal(await page.locator('.sc-closed').count(), 5, 'Closures show on every row');
+    const body = await text(page); assert.match(body, /All\s*5/); assert.match(body, /1 needs help/); assert.match(body, /13 days late/);
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('.pb-row')].filter(r => r.querySelector('[data-state=quote]')).length), 1, 'Quotes are dashed'); assert.equal(await page.locator('.pb-back small').count(), 1, 'A closure runs down every row');
     // Dragging opens a preview and saves nothing by itself.
-    const at = await page.evaluate(() => { const row = [...document.querySelectorAll('.sc-row')].find(r => r.textContent.includes('Club Tee')), bar = row.querySelectorAll('.is-movable')[1].getBoundingClientRect(); return { x: bar.x + bar.width / 2, y: bar.y + 9, day: row.querySelector('.sc-track').getBoundingClientRect().width / 56 }; });
+    const at = await page.evaluate(() => { const row = [...document.querySelectorAll('.pb-group .pb-row')].find(r => r.textContent.includes('Club Tee')), bar = row.querySelectorAll('[data-move]')[1].getBoundingClientRect(); return { x: bar.x + bar.width / 2, y: bar.y + 9, day: row.querySelector('.pb-track').getBoundingClientRect().width / 56 }; });
     const mouse = (type, x, buttons) => page.send('Input.dispatchMouseEvent', { type, x, y: at.y, button: 'left', buttons, clickCount: 1 });
     await page.evaluate(() => scrollTo(0, 0)); await mouse('mousePressed', at.x, 1); await mouse('mouseMoved', at.x + at.day * 3, 1); await mouse('mouseMoved', at.x + at.day * 7, 1); await mouse('mouseReleased', at.x + at.day * 7, 0);
     await wait(page, 'Moving: Club Tee'); await untranslated(page); await shot(page, 'mf05'); assert.deepEqual(await calls(page, 'factory_schedule_move'), [], 'A drag alone saves nothing');
     assert.equal(await button(page, 'Save move').isDisabled(), true, 'A move needs a reason'); assert.match(await page.locator('.sc-changes').innerText(), /Club Tee finishes/);
     await page.getByLabel('Reason (saved to the log)').fill('Fabric later'); await page.evaluate(() => { db.fail = 'factory_schedule_move'; }); await button(page, 'Save move').click();
     await page.locator('.sc-alert', { hasText: 'Connection lost' }).waitFor(); await page.evaluate(() => { db.fail = ''; }); await button(page, 'Save move').click(); await page.getByText('Moving: Club Tee').waitFor({ state: 'detached' });
-    const move = await last(page, 'factory_schedule_move'); assert.equal(move.p_order, ORDER(2)); assert.equal(move.p_reason, 'Fabric later'); assert.equal(move.p_revision, 0); assert.ok(move.p_days > 0 && move.p_start > TODAY && move.p_after >= move.p_before); await wait(page, '“Fabric later”');
-    await button(page, 'Rush Hoodies').click(); await page.locator('.sc-dialog').waitFor(); await untranslated(page); await shot(page, 'mf-details'); await button(page, 'Cancel').count().then(n => n ? button(page, 'Cancel').click() : page.locator('.sc-dialog').getByRole('button', { name: 'Close' }).first().click());
-    await button(page, 'Log new date').click(); await page.getByLabel('Reason (saved to the log)').fill('Late fabric'); await button(page, 'Save date').click(); await until(async () => (await calls(page, 'factory_schedule_finish')).length, 'finish date saved');
+    const move = await last(page, 'factory_schedule_move'); assert.equal(move.p_order, ORDER(2)); assert.equal(move.p_reason, 'Fabric later'); assert.equal(move.p_revision, 0); assert.ok(move.p_days > 0 && move.p_start > TODAY && move.p_after >= move.p_before); await page.locator('.or-log summary').click(); await wait(page, '“Fabric later”');
+    await page.locator('.pb-name', { hasText: 'Rush Hoodies' }).click(); await page.locator('.sc-dialog').waitFor(); await untranslated(page); await shot(page, 'mf-details'); await button(page, 'Cancel').count().then(n => n ? button(page, 'Cancel').click() : page.locator('.sc-dialog').getByRole('button', { name: 'Close' }).first().click());
+    // A block opens a card with the reason for the delay and what can be done about it.
+    await page.locator('.pb-row[data-late] .pb-block').first().click(); await page.locator('.pb-card').waitFor(); await new Promise(r => setTimeout(r, 400)); assert.match(await page.locator('.pb-card').innerText(), /Rush Hoodies[\s\S]*\d+ days late[\s\S]*Waiting for Fleece 320 gsm[\s\S]*Open order/); await untranslated(page);
+    await button(page, 'Log new date').click(); await shot(page, 'mf-log'); await page.getByLabel('Reason (the customer sees this)').fill('Late fabric'); await button(page, 'Save date').click(); await until(async () => (await calls(page, 'factory_schedule_finish')).length, 'finish date saved');
     assert.equal((await last(page, 'factory_schedule_finish')).p_order, ORDER(3));
     await button(page, 'Sync to calendar').click(); await page.getByLabel('Private calendar address').waitFor(); assert.match(await page.getByLabel('Private calendar address').inputValue(), /schedule-calendar\?key=a{64}$/);
     await button(page, 'Replace link').click(); await button(page, 'Yes, replace it').click(); await until(async () => /b{64}$/.test(await page.getByLabel('Private calendar address').inputValue()), 'a new address'); await page.close();
@@ -148,8 +150,8 @@ try {
     const empty = await open('manufacturer', () => { window.__setup = db => { Object.assign(db.facts, { orders: [], events: [], closures: [], log: [], lines: [], minutes: [], monthly: 0, garments: [] }); db.facts.rules.method = 'monthly'; }; });
     for (const view of ['Timeline', 'Capacity', 'Month', 'Today']) { await empty.locator('.sc-views').getByRole('button', { name: view }).click(); await untranslated(empty); await shot(empty, 'empty-' + view.toLowerCase()); } assert.match(await text(empty), /capacity is not set/); await empty.close();
     const refused = await open('manufacturer', () => { window.__permissions = ['view_orders']; }); await wait(refused, /You need calendar access/); assert.deepEqual(await calls(refused, 'factory_schedule'), [], 'Nothing is asked without access'); await refused.close();
-    const broken = await open('manufacturer', () => { window.__setup = db => { db.fail = 'factory_schedule'; }; }); await wait(broken, 'The schedule could not be loaded.'); assert.equal(await broken.locator('.sc-gantt').count(), 0, 'No made-up schedule'); await broken.evaluate(() => { db.fail = ''; }); await button(broken, 'Try again').click(); await broken.locator('.sc-gantt').waitFor(); await broken.close();
-    for (const path of ['manufacturer?view=timeline', 'manufacturer?view=month', 'manufacturer?view=capacity', 'lines', 'superadmin?view=network', 'superadmin?view=timeline']) { const phone = await open(path, undefined, { width: 390, height: 844 }); await phone.locator('.st2-card').first().waitFor(); const over = await phone.evaluate('document.documentElement.scrollWidth - innerWidth'); await shot(phone, 'phone-' + path.replace(/\W+/g, '-')); assert.ok(over <= 0, path + ' is ' + over + 'px too wide on a phone'); await phone.close(); }
+    const broken = await open('manufacturer', () => { window.__setup = db => { db.fail = 'factory_schedule'; }; }); await wait(broken, 'The schedule could not be loaded.'); assert.equal(await broken.locator('.pb').count(), 0, 'No made-up schedule'); await broken.evaluate(() => { db.fail = ''; }); await button(broken, 'Try again').click(); await broken.locator('.pb').waitFor(); await broken.close();
+    for (const path of ['manufacturer?view=timeline', 'manufacturer?view=month', 'manufacturer?view=capacity', 'lines', 'superadmin?view=network', 'superadmin?view=timeline']) { const phone = await open(path, undefined, { width: 390, height: 844 }); await phone.locator(".st2-card, .pb, .cb").first().waitFor(); const over = await phone.evaluate('document.documentElement.scrollWidth - innerWidth'); await shot(phone, 'phone-' + path.replace(/\W+/g, '-')); assert.ok(over <= 0, path + ' is ' + over + 'px too wide on a phone'); await phone.close(); }
   };
   const superadmin = async () => {
     const page = await open('superadmin'); await page.locator('.sc-heat').waitFor(); await untranslated(page); await shot(page, 'sa01'); const body = await text(page);

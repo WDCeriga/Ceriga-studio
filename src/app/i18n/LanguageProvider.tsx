@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { getSupabase } from '../lib/supabaseClient';
@@ -94,13 +95,10 @@ export function LanguageSelect({ preference = false, compact = false }: { prefer
     <label htmlFor={id} className={preference ? 'block text-sm font-medium' : 'sr-only'}>
       {t(preference ? 'common.preference' : 'common.language')}
     </label>
-    <select id={id} value={language} disabled={busy} aria-describedby={error ? id + '-error' : undefined}
-      className={`max-w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-xs text-neutral-900 ${compact ? 'w-14' : ''}`}
-      onChange={event => { const next = availableLanguage(event.target.value); if (next) void select(next); }}>
-      {Object.entries(languages).map(([code, entry]) =>
-        <option key={code} value={code} lang={code}>{entry.label}</option>
-      )}
-    </select>
+    <Select value={language} disabled={busy} onValueChange={value => { const next = availableLanguage(value); if (next) void select(next); }}>
+      <SelectTrigger id={id} aria-describedby={error ? id + '-error' : undefined} className={`ob-select h-9 max-w-full gap-2 rounded-lg border-0 bg-[#f2f2f1] px-3 text-xs text-neutral-900 shadow-none ${compact ? 'w-24' : ''}`}><SelectValue /></SelectTrigger>
+      <SelectContent>{Object.entries(languages).map(([code, entry]) => <SelectItem key={code} value={code} lang={code}>{entry.label}</SelectItem>)}</SelectContent>
+    </Select>
     {error && <p id={id + '-error'} role="alert" className="mt-1 max-w-56 text-xs text-red-600">{t('common.languageError')}</p>}
   </div>;
 }

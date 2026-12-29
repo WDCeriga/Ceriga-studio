@@ -13,7 +13,7 @@
   transform: translateY(-2px) rotate(45deg); transition: transform .15s ease-out;
 }
 .hp-item[open] summary::after { transform: translateY(1px) rotate(-135deg); }
-.hp-item summary:hover { background: #fafaf9; }
+.hp-item summary:hover { background: #f4f4f3; }
 .hp-item summary:focus-visible { outline: 2px solid var(--cx-ink); outline-offset: -2px; border-radius: 8px; }
 .hp-answer { display: flex; flex-direction: column; gap: 8px; padding: 0 4px 16px; max-width: 64ch; }
 .hp-answer p { margin: 0; font: var(--cx-t-desc); color: var(--cx-muted); line-height: 1.6; }

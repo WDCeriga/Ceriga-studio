@@ -28,18 +28,17 @@ export function OrderOverview({ order, full, factoryId, specs, recorded, history
   const failed = (text: string, retry: () => void) => <div className="ob-error" role="alert"><p>{text}</p><button type="button" className="ob-button" onClick={retry}>{b('retry')}</button></div>;
 
   return <div className="op-columns op-overview"><div>
-    {order.owner === 'factory' && order.action !== 'view' && <section className="op-card op-checkin op-next"><header><div><h2>{o('nextStep')}</h2><p>{joined(b('where_' + (order.where === 'newRequest' && order.drafting ? 'drafting' : order.where)), order.days !== null && dueText(order))}</p></div>
-      <Link className="ob-button ob-dark" to={order.href}>{b('action_' + order.action)}</Link></header></section>}
 
-    <Card title={t('manufacturerOrderDetails.garmentOverview')}>
-      {files.error ? failed(t('manufacturerOrderDetails.assetsUnavailable'), files.refresh) : <div className="op-views">{(['front', 'back'] as const).map(side => {
+    {/* The garment already stands beside this page, so empty front and back boxes are left out. */}
+    {(files.error || view('front') || view('back')) && <Card title={t('manufacturerOrderDetails.garmentOverview')}>
+      {files.error ? failed(t('manufacturerOrderDetails.assetsUnavailable'), files.refresh) : <div className="op-views">{(['front', 'back'] as const).filter(side => view(side)).map(side => {
         const asset = view(side);
         return <figure key={side}><figcaption>{t(`garmentViews.${side}`)}</figcaption>
           {files.loading ? <div className="mod-image"><p role="status">{t('common.loading')}</p></div>
             : asset ? <ApprovedImage key={factoryId + ':' + full.id + ':' + asset.id} orderId={full.id} factoryId={factoryId} asset={asset} />
               : <div className="mod-image"><ImageOff size={22} aria-hidden /><p>{t(side === 'front' ? 'garmentViews.missingFront' : 'garmentViews.missingBack')}</p></div>}</figure>;
       })}</div>}
-    </Card>
+    </Card>}
 
     <QuantitiesCard oneSize={specs.sizing === 'One size'} runs={runs} chosen={full.selectedPriceOptionId} text={runs.length > 1 && !order.released ? o('quantitiesText') : undefined} missing={full.quoteRequest?.quantity} />
     {units.error && failed(t('settingsHub.unitError'),units.refresh)}

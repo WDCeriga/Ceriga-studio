@@ -31,13 +31,13 @@ export function MaterialsSettings() {
   useEffect(() => { if (starting.current && count > 0 && stock && !stock.tracking) { starting.current = false; void turn(true); } }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = (next: typeof dialog) => { starting.current = !stock?.tracking; setDialog(next); };
   const tracking = !!stock?.tracking, empty = !!stock && !stock.materials.length;
+  const bar = stock && <div className={'mt-bar' + (tracking ? ' is-on' : '')}><label className="st2-toggle"><input type="checkbox" role="switch" aria-label={m('trackStock')} checked={tracking} onChange={event => void turn(event.target.checked)} disabled={state === 'saving'} /><span aria-hidden /></label>
+        <div>{m(tracking ? 'trackOn' : 'trackStock')}<small>{tracking ? [stock.since && m('onSince', { date: day(stock.since) }), stock.stocktakeAt && m('lastStocktake', { date: day(stock.stocktakeAt) })].filter(Boolean).join(' · ') || m('trackOnHelp') : m('trackOffHelp')}</small></div></div>;
   return <div className="sa-portal admin-statistics st2 mf-stats sc-page sc-settings mt-page">
-    <header className="sa-page-head"><div><h1>{m('title')}</h1><p className="sa-page-sub">{m(tracking ? 'subOn' : 'subOff')}</p></div>{stock && <span className="sc-saved" role="status">{m(state === 'saving' ? 'saving' : state === 'error' ? 'notSaved' : 'allSaved')}</span>}</header>
+    <header className="sa-page-head"><div><h1>{m('title')}</h1><p className="sa-page-sub">{m(tracking ? 'subOn' : 'subOff')}</p></div>{stock && <span className="sc-saved" role="status">{state === 'saved' ? '' : m(state === 'saving' ? 'saving' : 'notSaved')}</span>}{stock && tracking && !empty && <div className="mt-actions"><Btn onClick={() => setDialog('stocktake')}><ScanLine size={14} aria-hidden />{m('stocktake')}</Btn><Btn kind="primary" onClick={() => setDialog('add')}><Plus size={14} aria-hidden />{m('addMaterial')}</Btn></div>}</header>
     {error && <Failure message={error} retry={() => void api.load()} />}
     {!stock || !plan ? !error && <Loading /> : <div className="mt-stack">
-      <div className={'mt-bar' + (tracking ? ' is-on' : '')}><label className="st2-toggle"><input type="checkbox" role="switch" aria-label={m('trackStock')} checked={tracking} onChange={event => void turn(event.target.checked)} disabled={state === 'saving'} /><span aria-hidden /></label>
-        <div>{m(tracking ? 'trackOn' : 'trackStock')}<small>{tracking ? [stock.since && m('onSince', { date: day(stock.since) }), stock.stocktakeAt && m('lastStocktake', { date: day(stock.stocktakeAt) })].filter(Boolean).join(' · ') || m('trackOnHelp') : m('trackOffHelp')}</small></div>
-        {tracking && !empty && <div className="mt-actions"><Btn onClick={() => setDialog('stocktake')}><ScanLine size={14} aria-hidden />{m('stocktake')}</Btn><Btn kind="primary" onClick={() => setDialog('add')}><Plus size={14} aria-hidden />{m('addMaterial')}</Btn></div>}</div>
+      {!(tracking && !empty) && bar}
       {switchError && <p role="alert" className="sc-alert">{switchError}</p>}
       {stock.askedAt && (!stock.stocktakeAt || stock.stocktakeAt < stock.askedAt) && tracking && <p className="mt-note"><span><b>{m('askedTitle')}</b>{m('askedHelp', { date: day(stock.askedAt) })}</span><Btn onClick={() => setDialog('stocktake')}>{m('stocktake')}</Btn></p>}
       {!tracking || empty ? <SetupState wanted={wantedFabrics(stock).length} onImport={() => open('import')} onAdd={() => open('add')} onOrders={() => open('orders')} />
@@ -45,6 +45,7 @@ export function MaterialsSettings() {
           {!material && <nav className="sc-views" aria-label={m('sections')}>{TABS.map(id => <button type="button" key={id} aria-pressed={tab === id} onClick={() => go({ tab: id === 'stock' ? null : id })}>{m('tab_' + id)}</button>)}</nav>}
           {material ? <MaterialDetail api={api} stock={stock} plan={plan} id={material} onBack={() => go({ material: null })} />
             : tab === 'deliveries' ? <Deliveries api={api} stock={stock} /> : tab === 'usage' ? <Usage stock={stock} /> : <StockList api={api} stock={stock} plan={plan} onOpen={id => go({ material: id })} />}
+          {!material && bar}
         </>}
     </div>}
     {stock && dialog === 'add' && <MaterialDialog api={api} stock={stock} onClose={() => setDialog(null)} />}

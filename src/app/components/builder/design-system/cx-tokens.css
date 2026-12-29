@@ -10,8 +10,8 @@
   --cx-ink-2: #404040;          /* secondary text */
   --cx-ink-3: #6b6b6b;          /* tertiary text, 5.3:1 on white */
   --cx-ink-4: #a3a3a3;          /* icons at rest, disabled text (non-essential only) */
-  --cx-line: #e7e7e5;           /* hairlines between regions */
-  --cx-line-strong: #d6d6d3;
+  --cx-line: #d9d9d6;           /* hairlines between regions */
+  --cx-line-strong: #c4c4c0;
 
   /* Surfaces */
   /* Artboard backdrop for the Asset Workspace and the design-review gallery ONLY.
@@ -19,8 +19,8 @@
   --cx-stage: #f6f6f5;
   --cx-panel: #ffffff;          /* rail + inspector */
   --cx-raised: #ffffff;         /* floating toolbars, popovers */
-  --cx-fill: #f4f4f3;           /* inactive card / control fill */
-  --cx-fill-hover: #ececea;
+  --cx-fill: #efefed;           /* inactive card / control fill */
+  --cx-fill-hover: #e6e6e3;
   --cx-fill-press: #e4e4e1;
 
   /* Roles (canvas + states). Red is reserved for the primary CTA and errors. */

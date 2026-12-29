@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { Check, FileText, MessageSquare, MoreHorizontal, Star } from 'lucide-react';
+import { ClipboardList, ArrowRight, Check, Clock, FileText, MessageSquare, MoreHorizontal, Star } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useFactoryAccess } from '../../../contexts/FactoryAccessContext';
 import type { UserOrder } from '../../../data/userOrders';
@@ -10,6 +10,7 @@ import { clientLink, useFactoryHistory, type OrderHistory } from '../../../lib/f
 import { fetchComparisonRequests, loadFactoryQuoteWorkspace, type FactoryQuoteWorkspace } from '../../../lib/manufacturerQuote';
 import { describeOrder, orderCode, type BoardData, type BoardOrder } from '../../../lib/ordersBoard';
 import { markOrder, useOrdersBoard } from '../../../lib/ordersBoardDb';
+import { keepAnswer, lastAnswer } from '../../../lib/lastAnswer';
 import { getOrder } from '../../../lib/ordersDb';
 import { clientRecord, factFromOrder, openingTab, orderSizes, orderSteps, orderTabHref, orderTabs, orderUnits, requestedUnits, spareCapacity, specSummary, type OrderTab } from '../../../lib/orderPage';
 import { getSupabase } from '../../../lib/supabaseClient';
@@ -23,26 +24,34 @@ import type { Asset } from '../ManufacturerOrderDetailsView';
 import { ManufacturerQuoteForm } from '../ManufacturerQuoteForm';
 import { optionName, OrderSpecificationDetails } from '../OrderSpecificationDetails';
 import { FactorySampleReview } from '../FactorySampleReview';
+import { aiText, JobCard } from './JobCard';
 import { OrderOverview } from './OrderOverview';
+import { FactoryPaymentsCard } from './FactoryPaymentsCard';
 import { Activity, OrderProductionTab, type Event } from './OrderProductionTab';
 import { useStock } from '../../materials/useStock';
 import { CuttingCheckIn, OrderMaterialsTab, shortCount } from '../../materials/OrderMaterials';
 import { m as stockText } from '../../../lib/materials';
+import { AssignPeople } from '../floor/AssignPeople';
+import { floorText } from '../floor/floorText';
 import { Card, Facts, useOrderText } from './parts';
 import '../../dashboard/manufacturer-dashboard.css';
 import '../../quality/manufacturer-quality.css';
 import '../manufacturer-delivery.css';
 import '../manufacturer-order-details.css';
 import '../../orders/board/orders-board.css';
+import { floorColumn } from '../../../lib/factoryFloor';
+import { stageColour } from '../floor/OrderBoard';
 import './order-page.css';
+import './order-stage.css';
 
 const REFRESH = 15_000;
 type Loaded = { key: string; order: UserOrder | null; comparison: boolean };
 /** The full order. A request shared with several factories comes from the comparison list instead of the orders table. */
 function useFactoryOrder(id: string, factoryId: string | undefined, canQuote: boolean) {
-  const [state, setState] = useState<Loaded | null>(null);
-  const [failure, setFailure] = useState<{ key: string; text: string } | null>(null);
   const key = id + ':' + factoryId + ':' + canQuote;
+  const [state, setState] = useState<Loaded | null>(() => lastAnswer<Loaded>('order' + key) ?? null);
+  const [failure, setFailure] = useState<{ key: string; text: string } | null>(null);
+  useEffect(() => { if (state?.order) keepAnswer('order' + state.key, state); }, [state]);
   const reload = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     if (!factoryId) return;
@@ -136,6 +145,8 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
   const [home] = useState(() => openingTab(order, permissions));
   // Older notifications point at the conversation with ?section=requests.
   const asked = (params.get('section') === 'requests' ? 'messages' : params.get('tab')) as OrderTab | null, tab = asked && tabs.includes(asked) ? asked : home;
+  // Quality and shipping show up when the order gets there; before that their pages have nothing to do.
+  const reached = order.group === 'qc' || order.group === 'shipping' || order.group === 'delivered', shownTabs = tabs.filter(item => item === tab || item !== 'qc' && item !== 'shipping' || reached && (item === 'qc' || order.group !== 'qc'));
   const [quoteOpened, setQuoteOpened] = useState(tab === 'quote');
   useEffect(() => { if (tab === 'quote') setQuoteOpened(true); }, [tab]);
   const compose = params.get('compose') === '1';
@@ -160,46 +171,55 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
     ...(full.quotedAt ? [{ id: 'quoted', text: o('eventQuoted'), at: full.quotedAt }] : []),
     ...(full.completedAt ? [{ id: 'delivered', text: b('where_delivered'), at: full.completedAt }] : []),
   ];
+  // Work that can be made has a card for the floor; a request that is still being priced does not.
+  const canCard = !comparison && (order.released || order.group === 'sample') && full.kind === 'production', carding = canCard && params.get('card') === '1';
+  const mine = order.owner === 'factory' && order.action !== 'view', onIt = tab !== 'overview' && new URLSearchParams(order.href.split('?')[1]).get('tab') === tab;
   const star = () => onStar(!order.starred).catch(cause => { toast.error(cause instanceof Error ? cause.message : b('actionFailed')); });
   const copy = () => navigator.clipboard.writeText(order.id).then(() => toast.success(b('copied'))).catch(() => toast.error(b('actionFailed')));
   const fileNames = [...new Set((files.data ?? []).map(file => t(('orderSpecification.file_' + (['mockup', 'techpack', 'artwork', 'label', 'packaging'].includes(file.role ?? '') ? file.role : 'reference')) as 'orderSpecification.file_mockup')))];
 
-  return <div className="ob op">
+  return <div className="ob op op-split" style={stageColour(floorColumn(order) ?? 'waiting')}>
     <header className="op-head">
       <nav className="op-crumb" aria-label={o('crumb')}><Link to="/manufacturer/orders">{t('nav.orders')}</Link><span aria-hidden>›</span><Link to={'/manufacturer/orders?view=' + (['quote', 'approval', 'declined'].includes(order.group) ? 'quotes' : 'everything')}>{b('stage_' + order.group)}</Link><span aria-hidden>›</span><span>{orderCode(order.id, 'factory')}</span></nav>
-      <div className="op-title"><GarmentArt order={order} /><h1>{order.title || b('untitled')}</h1><HealthPill health={order.health} />
-        {order.owner !== 'none' && <span className={'ob-tag ob-to-' + order.owner}>{o('next_' + order.owner)}</span>}
+      <div className="op-hero" data-big={tab === 'overview' || undefined}><div className="op-picture"><GarmentArt order={order} large /></div><div className="op-hero-text">
+      <div className="op-title"><h1>{order.title || b('untitled')}</h1><HealthPill health={order.health} />
         <span className="op-title-actions">{tabs.includes('messages') && <Link className="ob-button" to={toMessages}><MessageSquare aria-hidden />{o('messageCeriga')}</Link>}
+          {canCard && !carding && <Link className="ob-button" to={orderTabHref(order.id, tab) + '&card=1'}><ClipboardList aria-hidden />{aiText('jobCard')}</Link>}
           <DropdownMenu><DropdownMenuTrigger className="ob-button op-more" aria-label={b('moreFor', { title: order.title })}><MoreHorizontal aria-hidden /></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="ob-menu">
               <DropdownMenuItem onSelect={() => void star()}><Star aria-hidden />{b(order.starred ? 'unstarShort' : 'starShort')}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => void copy()}>{b('copyId')}</DropdownMenuItem>
               {order.client && permissions.includes('customers') && <DropdownMenuItem onSelect={() => void navigate(clientLink(order.client!))}>{o('clientOrders')}</DropdownMenuItem>}
             </DropdownMenuContent></DropdownMenu></span></div>
-      <p>{joined(order.ref && o('yourRef', { ref: order.ref }), order.client && b('clientNamed', { client: order.client }), order.returning && o('returning'), b('where_' + (order.where === 'newRequest' && order.drafting ? 'drafting' : order.where)), quantity, order.days !== null && order.health !== 'done' && dueText(order))}</p>
-    </header>
-
-    {(error || listError) && <div className="ob-error" role="alert"><p>{translateInterfaceLabel(error || listError)}</p><button type="button" className="ob-button" onClick={onRetry}>{b('retry')}</button></div>}
+      <p className="op-meta">{joined(order.ref && o('yourRef', { ref: order.ref }), order.client && b('clientNamed', { client: order.client }), order.returning && o('returning'), b('where_' + (order.where === 'newRequest' && order.drafting ? 'drafting' : order.where)), quantity)}</p>
+      <div className="op-hero-line">{order.health !== 'done' && order.days !== null && <span className="fl-due" data-tone={order.health === 'late' ? 'late' : order.days <= 2 ? 'soon' : undefined}><Clock aria-hidden />{dueText(order)}</span>}<AssignPeople orderId={order.id} title={order.title || b('untitled')} names /></div>
+      {order.health !== 'done' && order.group !== 'declined' && !(mine && onIt) && <div className="op-next" data-mine={mine || undefined}><span><small>{floorText('nextStep')}</small><strong>{mine ? b('action_' + order.action) : floorText('waitingCeriga')}</strong></span>
+        {mine && <Link className="ob-button ob-dark" to={order.href}>{b('action_' + order.action)}<ArrowRight aria-hidden /></Link>}</div>}
+      </div></div>
     {order.group !== 'declined' && <ol className="op-steps" aria-label={o('progress')}>{orderSteps(order, full).map(step => <li key={step.key} data-state={step.state} aria-current={step.state === 'now' ? 'step' : undefined}>
       <i aria-hidden>{step.state === 'done' && <Check />}</i><strong>{b('stage_' + step.key)}</strong><small>{step.note ? o(step.note, { date: shortDate(step.date) }) : step.state === 'done' ? t('orders.completed') : step.state === 'now' ? o('inProgress') : ' '}</small></li>)}</ol>}
+    </header>
+    <div className="op-work">{carding ? <JobCard order={order} full={full} specs={specs} factoryId={factoryId} back={orderTabHref(order.id, tab)} facts={([[o('fabric'), summary.fabric.map(item => label(item)).join(', ')], [o('colours'), summary.colours.join(', ')], [o('decoration'), summary.decoration.map(item => label(item)).join(', ')], [o('packaging'), summary.packaging.join(', ')]] as [string, string][]).filter(([, value]) => value)} /> : <>
 
-    <nav className="ob-tabs-row op-tabs" aria-label={o('tabs')}><div className="ob-tabs">{tabs.map(item => <Link key={item} to={orderTabHref(order.id, item)} replace={Boolean(asked)} preventScrollReset aria-current={item === tab ? 'page' : undefined}>{o('tab_' + item)}{Boolean(count[item]) && <b className={item === 'materials' ? 'mt-tab-alert' : undefined}>{count[item]}</b>}</Link>)}</div></nav>
+    {(error || listError) && <div className="ob-error" role="alert"><p>{translateInterfaceLabel(error || listError)}</p><button type="button" className="ob-button" onClick={onRetry}>{b('retry')}</button></div>}
+
+    <nav className="ob-tabs-row op-tabs" aria-label={o('tabs')}><div className="ob-tabs">{shownTabs.map(item => <Link key={item} to={orderTabHref(order.id, item)} replace={Boolean(asked)} preventScrollReset aria-current={item === tab ? 'page' : undefined}>{o('tab_' + item)}{Boolean(count[item]) && <b className={item === 'materials' ? 'mt-tab-alert' : undefined}>{count[item]}</b>}</Link>)}</div></nav>
 
     {tabs.includes('quote') && (tab === 'quote' || quoteOpened) && <div hidden={tab !== 'quote'}><QuoteTab order={order} full={full} comparison={comparison} board={board} summary={summary} ask={ask || quantity} files={fileNames} threads={threads} canMessage={tabs.includes('messages')} /></div>}
-    {(tab === 'overview' || tab === 'production') && !comparison && order.released && <FactorySampleReview orderId={order.id} canAnswer={permissions.includes('production')} />}
+    {tab === 'production' && !comparison && order.released && order.group === 'sample' && <FactorySampleReview orderId={order.id} canAnswer={permissions.includes('production')} />}
     {tab === 'overview' && <OrderOverview order={order} full={full} factoryId={factoryId} specs={specs} recorded={!comparison && full.kind === 'production'} history={history} files={files}>
       <Card title={o('details')}><Facts rows={[[o('garment'), label(full.garmentType)], [o('fabric'), summary.fabric.map(item => label(item)).join(', ')], [o('decoration'), summary.decoration.map(item => label(item)).join(', ')], ...details, [t('manufacturerOrderDetails.dueDate'), order.due && shortDate(order.due)], [o('wantedBy'), full.quoteRequest?.timeline]]} /></Card>
+      {!comparison && permissions.includes('view_financial') && <FactoryPaymentsCard key={order.id} orderId={order.id} />}
       <Activity events={events} error={floorError} /></OrderOverview>}
+    {tab === 'overview' && !comparison && order.released && <FactorySampleReview orderId={order.id} canAnswer={permissions.includes('production')} />}
     {tab === 'materials' && (materials.stock && materials.plan ? <OrderMaterialsTab api={materials} stock={materials.stock} plan={materials.plan} orderId={order.id} permissions={permissions} /> : materials.error ? <Card title={o('tab_materials')} text={translateInterfaceLabel(materials.error)} /> : <p className="ob-muted" role="status">{stockText('loading')}</p>)}
     {tab === 'production' && tracking && params.get('cut') === '1' && materials.plan ? <CuttingCheckIn api={materials} stock={materials.stock!} plan={materials.plan} orderId={order.id} factoryId={factoryId} onDone={() => setParams({ tab: 'materials' }, { replace: true })} /> : tab === 'production' && <div className="op-columns"><div>{floor?.needs_review && <p className="ob-note">{translateInterfaceLabel(floor.needs_review)}</p>}{tracking && permissions.includes('production') && materials.stock?.orders.some(item => item.id === order.id && item.cuttable && !item.cut) && <Card title={stockText('cuttingDone')} text={stockText('cuttingDoneText')} side={<Link className="ob-button ob-dark" to={orderTabHref(order.id, 'production') + '&cut=1'}>{stockText('logCutting')}</Link>} />}<OrderProductionTab factoryId={factoryId} order={order} permissions={permissions} releasedAt={full.productionReleasedAt} /></div>
-      <aside><Card title={o('details')}><Facts rows={details} /></Card><ShippingCard order={order} /><Activity events={events} error={floorError} /></aside></div>}
-    {tab === 'qc' && <div className="op-columns"><div className="op-legacy manufacturer-quality-page">{!order.released || order.group === 'sample' || order.group === 'bulk' ? <Card title={o('qcClosed')} text={o('qcLaterText')} /> : <OrderQualityControl orderId={order.id} view="quality" />}</div>
-      <aside><Card title={o('details')}><Facts rows={details} /></Card><Activity events={events} error={floorError} /></aside></div>}
-    {tab === 'shipping' && <div className="op-columns"><div className="op-legacy manufacturer-quality-page manufacturer-delivery-page">{order.group !== 'shipping' && order.group !== 'delivered' ? <Card title={o('shippingClosed')} text={o('shippingLaterText')} /> : <OrderQualityControl orderId={order.id} view="delivery" fulfilment />}</div>
-      <aside><Card title={o('details')}><Facts rows={details} /></Card><Activity events={events} error={floorError} /></aside></div>}
+      <aside><ShippingCard order={order} /></aside></div>}
+    {tab === 'qc' && <div className="op-columns"><div className="op-legacy manufacturer-quality-page">{!order.released || order.group === 'sample' || order.group === 'bulk' ? <Card title={o('qcClosed')} text={o('qcLaterText')} /> : <OrderQualityControl orderId={order.id} view="quality" />}</div></div>}
+    {tab === 'shipping' && <div className="op-columns"><div className="op-legacy manufacturer-quality-page manufacturer-delivery-page">{order.group !== 'shipping' && order.group !== 'delivered' ? <Card title={o('shippingClosed')} text={o('shippingLaterText')} /> : <OrderQualityControl orderId={order.id} view="delivery" fulfilment />}</div></div>}
     {tab === 'messages' && <div className="op-card op-legacy"><OrderCommunication orderId={order.id} scope="manufacturer" production={Boolean(full.productionReleasedAt)} quotationSubmitted={Boolean(full.quotedAt || full.manufacturerQuote?.length)} composeRequest={compose ? 1 : 0} /></div>}
     {tab === 'files' && <div className="op-legacy op-files manufacturer-order-details"><FactoryOrderDocuments orderId={order.id} factoryId={factoryId} /><section className="mod-card"><h2>{translateInterfaceLabel('Notes')}</h2><OrderSpecificationDetails specs={specs} section="files" /></section></div>}
-  </div>;
+  </>}</div></div>;
 }
 
 function ShippingCard({ order }: { order: BoardOrder }) {

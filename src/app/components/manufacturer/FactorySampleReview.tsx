@@ -15,7 +15,7 @@ export function FactorySampleReview({ orderId, canAnswer }: { orderId: string; c
   const issues = review.issues, approved = review.rounds.some(round => round.approved), done = issues.filter(issue => issue.fixed).length;
   const answer = (issue: SampleIssue, fixed: boolean, note: string) => reply(issue.id, fixed, note)
     .catch(error => { toast.error(translateInterfaceLabel(error instanceof Error ? error.message : 'Try again')); });
-  return <Card title={o('sampleFeedback')} text={o(approved ? 'sampleFeedbackApproved' : 'sampleFeedbackText')} className="op-feedback"
+  return <Card title={o('sampleFeedback')} text={approved ? o('sampleFeedbackApproved') : canAnswer ? o('sampleFeedbackText') : undefined} className="op-feedback"
     side={issues.length > 0 ? <span className={'op-state ' + (approved || done === issues.length ? 'op-done' : 'op-notStarted')}>{o('sampleFixed', { done, total: issues.length })}</span> : undefined}>
     {REVIEW_AREAS.map(area => {
       const points = issues.filter(issue => issue.area === area.id);

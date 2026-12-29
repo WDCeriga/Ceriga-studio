@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useBlocker, useLocation } from 'react-router';
-import { ChevronDown } from 'lucide-react';
+import { Banknote, Bell, Building2, ChevronDown, ClipboardCheck, Factory, Layers, UserRound, Users } from 'lucide-react';
 import { useFactoryAccess, factoryPageAllowed } from '../../contexts/FactoryAccessContext';
 import { useCerigaTranslation } from '../../i18n/i18n';
 import './manufacturer-settings-redesign.css';
@@ -27,6 +27,7 @@ export const manufacturerSettingsNavigation = [
   {group:'you',items:[['notifications','/manufacturer/settings/notifications'],['preferences','/manufacturer/settings/preferences']]},
 ] as const;
 
+const ICONS = { identity: Building2, setup: ClipboardCheck, lines: Factory, materials: Layers, team: Users, payouts: Banknote, notifications: Bell, preferences: UserRound };
 export function isManufacturerSettingsPath(path: string) {
   return /^\/manufacturer\/(settings(?:\/[^/]+)?|team)\/?$/.test(path);
 }
@@ -51,7 +52,7 @@ export function ManufacturerSettingsShell({ children }: { children: ReactNode })
   }));
   const title=t('settingsHub.'+active);
   const close=()=>{if(blocker.state==='blocked')blocker.reset();};
-  return <SettingsDirtyContext.Provider value={registerDirty}><div className="manufacturer-settings-shell msh">
+  return <SettingsDirtyContext.Provider value={registerDirty}><div className="manufacturer-settings-shell msh" data-solo={active==='materials'||active==='team'||undefined}>
     <header className="msh-heading"><small>{t('nav.settings')}</small><div><h1>{title}</h1>
       {changed&&<span>{t('manufacturerSettings.unsaved')}</span>}
     </div><p>{t('settingsHub.'+active+'Help')}</p></header>
@@ -60,7 +61,7 @@ export function ManufacturerSettingsShell({ children }: { children: ReactNode })
       <nav id="ms-navigation" className={open?'is-open':''} aria-label={t('nav.settings')}>
         {navigation.filter(g=>g.items.length).map(g=><section key={g.group}>
           <h2>{t('settingsHub.'+g.group)}</h2>
-          {g.items.map(([name,url])=><Link key={url} to={url} aria-current={active===name?'page':undefined} onClick={()=>setOpen(false)}>{t('settingsHub.'+name)}</Link>)}
+          {g.items.filter(([name])=>name!=='materials'&&name!=='team').map(([name,url])=>{const Icon=ICONS[name];return <Link key={url} to={url} aria-current={active===name?'page':undefined} onClick={()=>setOpen(false)}><Icon aria-hidden/>{t('settingsHub.'+name)}</Link>;})}
         </section>)}
       </nav>
     </aside>

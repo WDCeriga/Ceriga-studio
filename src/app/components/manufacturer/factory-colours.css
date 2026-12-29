@@ -1,0 +1,14 @@
+/* Every colour of the factory side. Change them here and all its pages follow. */
+:root {
+  --fx-page: #fff; --fx-card: #fff; --fx-edge: #dcdfde; --fx-soft: #f4f5f5; --fx-fill: #edeeee; --fx-line: #d3d6d5;
+  --fx-ink: #1b1d1f; --fx-ink-2: #474e4b; --fx-muted: #656d69;
+  --fx-side: #fff; --fx-side-ink: #525a56; --fx-side-on: #14171a; --fx-side-on-ink: #fff; --fx-side-line: #e6eae8;
+  --fx-accent: #2c6e49; --fx-accent-1: #4c956c; --fx-accent-2: #2c6e49; --fx-accent-d: #245c3d; --fx-on-accent: #fff; --fx-tint: #e3efe7; --fx-tint-2: #bcd8c6;
+  --fx-warn: #e0a63a; --fx-warn-soft: #fbeed0; --fx-bad: #b3261e;
+}
+/* The plan and the charts are shared with the admin pages, which keep their own colours. */
+html:has(.fx-shell) {
+  /* Stages on the plan, and series in charts */
+  --sc-materials: #8a9590; --sc-cutting: #3f7fd6; --sc-sewing: #2f9160; --sc-printing: #8a66d6; --sc-embroidery: #8a66d6; --sc-washes: #8a66d6; --sc-finishing: #1f9aa3; --sc-qc: #dd9a1c; --sc-pack: #d65f86;
+  --sp-1: #2c6e49; --sp-2: #a9cdb7; --sp-3: #8fa3bd; --sp-4: #dcc48e; --sp-5: #c9cecc;
+}

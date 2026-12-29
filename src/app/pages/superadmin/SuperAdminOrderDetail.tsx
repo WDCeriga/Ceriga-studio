@@ -9,6 +9,8 @@ import { InternalOrderTask } from '../../components/superadmin/InternalOrderTask
 import { OrderFilesTab, OrderGarment, ProductionUpdates } from '../../components/superadmin/order/AdminOrderContent';
 import { useOrderFiles } from '../../components/superadmin/order/orderFiles';
 import { OrderPaymentsCard } from '../../components/superadmin/order/OrderPaymentsCard';
+import { FactoryPaymentsCard } from '../../components/manufacturer/order/FactoryPaymentsCard';
+import { FactorySampleReview } from '../../components/manufacturer/FactorySampleReview';
 import { SkipStage } from '../../components/superadmin/order/SkipStage';
 import { Card, Facts, orderText, useOrderText } from '../../components/manufacturer/order/parts';
 import { Empty, GarmentArt, HealthPill, boardText, dueText, joined, shortDate, useBoardText } from '../../components/orders/board/parts';
@@ -676,6 +678,7 @@ function CustomClothingOrderDetail({
       {tab === 'overview' && <div className="op-columns op-overview"><div>
         <InternalOrderTask order={order} stage={stage} shippingReady={shippingReady} onOpen={header.onOpen} />
         <OrderGarment order={order} files={files} />
+        {isSupabaseConfigured && order.kind !== 'techpack' && <FactorySampleReview orderId={order.id} canAnswer={false} />}
         {order.routingVersion === 2 && <div className="od-legacy od-plain"><OrderRoutingHistory orderId={order.id} /></div>}
       </div><aside>
         <SummaryCard order={order} stage={stage} />
@@ -683,6 +686,7 @@ function CustomClothingOrderDetail({
         <ManufacturerCard order={order} />
         <DeliveryCard order={order} />
         {isSupabaseConfigured && order.kind !== 'techpack' && <OrderPaymentsCard key={[order.id, order.status, order.paymentVerifiedAt, order.selectedOptionId].join()} orderId={order.id} />}
+        {isSupabaseConfigured && order.kind !== 'techpack' && order.manufacturerId && <FactoryPaymentsCard key={'factory' + [order.id, order.manufacturerId, order.selectedOptionId].join()} orderId={order.id} admin />}
         <OrderRecordCard order={order} marginPercent={marginPercent} />
       </aside></div>}
 

@@ -11,12 +11,14 @@ import {
   REPLY_TARGET_MIN, resampleRate, SCORE_TARGET, unitsOf, waitingToStart, weeklyUpdates, yearStart,
   type FactoryFilters, type FactoryOrder, type FactoryPayout, type FactoryReport,
 } from '../../lib/factoryStatisticsV2';
-import { BarList, Card, COLORS, Columns, CURRENCIES, daysLabel, dec, Delta, Empty, INK, Kpi, Legend, LineChart, Meter, minutesLabel, moneyFormat, monthName, num, pct, Rows, shortDate, Stack, sumMoney, Table, Tag } from '../dashboard/statisticsParts';
+import { BarList, Card, ScoreRing, COLORS, Columns, CURRENCIES, daysLabel, dec, Delta, Empty, INK, Kpi, Legend, LineChart, Meter, minutesLabel, moneyFormat, monthName, num, pct, Rows, shortDate, Stack, sumMoney, Table, Tag } from '../dashboard/statisticsParts';
 import { ManufacturerFinanceStatistics } from './ManufacturerFinanceStatistics';
 import '../superadmin/superadmin-refined.css';
 import '../dashboard/superadmin-statistics.css';
 import './manufacturer-statistics-redesign.css';
 import './manufacturer-statistics-v2.css';
+import { floorText } from './floor/floorText';
+import { GarmentMix, Inspected, Patchwork } from './floor/StatsArt';
 
 /** Manufacturer Statistics (Figma "Statistics-v2 · MF"). The superadmin page is separate: SuperAdminStatisticsV2. */
 export type FactoryTab = 'overview' | 'operations' | 'quality' | 'finance';
@@ -95,11 +97,11 @@ function Overview(c: Ctx) {
     </div>
     <div className={'st2-grid ' + (financial ? 'st2-grid-wide' : 'mf-grid-2')}>
       {financial && <Card title={tx('earningsByMonth')} help={tx('earningsByMonthHelp')}>
-        {best > 0 ? <><Columns label={tx('earningsByMonth')} format={m.short} bars={months.map((key, i) => ({ label: monthName(key), values: [monthly[i]], highlight: i === 11 }))} />
+        {best > 0 ? <><Columns label={tx('earningsByMonth')} colors={['var(--sp-2, #a9c1f0)']} format={m.short} bars={months.map((key, i) => ({ label: monthName(key), values: [monthly[i]], highlight: i === 11 }))} />
           {monthly[11] > 0 && <p className="st2-foot">{monthly[11] >= best && monthly.filter(Boolean).length > 1 && tx('bestMonth') + ' '}{tx('bulkShare', { value: Math.round(bulkShare) })}</p>}</> : <Empty text={tx('noEarnings')} />}
       </Card>}
       <Card title={tx('factoryScore')} help={tx('factoryScoreHelp')}>
-        {score.score == null ? <Empty text={tx('noScore')} /> : <p className="mf-score"><strong>{score.score}</strong> {tx('outOf')}</p>}
+        {score.score == null ? <Empty text={tx('noScore')} /> : <ScoreRing value={score.score} note={tx('outOf')} />}
         <ul className="st2-barlist">{meters.map(([key, value, label, good]) => <li key={key}>
           <div><span>{tx('score_' + key)}</span><b>{label} {value != null && <Tag tone={good ? 'good' : 'warn'}>{tx(good ? 'onTarget' : 'belowTarget')}</Tag>}</b></div>
           <Meter value={value ?? 0} tone={value != null && !good ? 'warn' : undefined} /></li>)}</ul>
@@ -108,6 +110,7 @@ function Overview(c: Ctx) {
       </Card>
       {!financial && thisWeek}
     </div>
+    <div className="st2-grid mf-grid-1"><Card title={floorText('workDays')} help={floorText('workDaysHelp')}><Patchwork to={to} label={count => floorText('workCount', { count })} events={[...orders.flatMap(o => [o.startedAt, o.dispatchedAt, ...o.updates.filter(u => u.ok).map(u => u.at)]), ...c.reports.map(x => x.submitted)].filter((at): at is string => Boolean(at))} /></Card></div>
     <div className={'st2-grid ' + (financial ? 'st2-grid-wide' : 'mf-grid-1')}><Insights {...c} />{financial && thisWeek}</div>
   </>;
 }
@@ -176,9 +179,9 @@ function Operations(c: Ctx) {
     </div>
     <div className="st2-grid st2-grid-wide">
       <Card title={tx('capacityNext')} help={capacity ? tx('capacityHelp', { value: num(capacity) }) : undefined}>
-        {capacity ? <><Legend items={[[tx('booked'), INK], [tx('stillFree'), '#dcdcde']]} />
+        {capacity ? <><Legend items={[[tx('booked'), COLORS[0]], [tx('stillFree'), '#dcdcde']]} />
           <ul className="st2-stackrows">{months.map(x => <li key={x.key}><span>{monthName(x.key)}</span><div className="st2-stackrow">
-            <Stack parts={[{ value: Math.min(x.units, capacity), color: x.units > capacity ? '#b03a3a' : INK }, { value: Math.max(0, capacity - x.units), color: '#dcdcde' }]} /><b>{pct(share(x.units, capacity))}</b></div></li>)}</ul>
+            <Stack parts={[{ value: Math.min(x.units, capacity), color: x.units > capacity ? '#b03a3a' : COLORS[0] }, { value: Math.max(0, capacity - x.units), color: '#dcdcde' }]} /><b>{pct(share(x.units, capacity))}</b></div></li>)}</ul>
           <p className={next.units > capacity ? 'mf-tip' : 'mf-good'}>{next.units > capacity ? tx('insightOverbooked', { month: monthName(next.key), count: next.units - capacity }) : tx('roomFor', { value: num(capacity - next.units), month: monthName(next.key) })}</p></> : <Empty text={tx('noCapacity')} />}
       </Card>
       <Card title={tx('shipping')} help={tx('thisPeriod')}>
@@ -231,6 +234,7 @@ function Quality(c: Ctx) {
           <>{pct(g.pass)} {g.pass < SCORE_TARGET ? <Tag tone="warn">{tx('belowTarget')}</Tag> : g.pass === top && <Tag tone="good">{tx('best')}</Tag>}</>, num(g.back)])} />
       </Card>
       <Card title={tx('latestResults')} help={tx('latestResultsHelp')}>
+        {latest.length > 0 && <Inspected items={[...reports].reverse().slice(0, 24).map(x => ({ key: x.order + x.version, garment: names.get(x.order)?.garment ?? 'other', state: x.status, tip: (names.get(x.order)?.name || garmentName(names.get(x.order)?.garment)) + '\n' + shortDate(x.reviewed ?? x.submitted) }))} />}
         {latest.length ? <Rows rows={latest.map((x): Row => [<span className="mf-result"><span>{names.get(x.order)?.name || garmentName(names.get(x.order)?.garment)}</span><small><OrderRef id={x.order} c={c} /> · {shortDate(x.reviewed ?? x.submitted)}</small></span>,
           x.status === 'approved' ? <Tag tone="good">{tx('passed')}</Tag> : x.status === 'changes_required' ? <Tag tone="bad">{tx('changesNeeded')}</Tag> : <Tag tone="warn">{tx('inReview')}</Tag>])} /> : <Empty text={tx('noReports')} />}
       </Card>
@@ -287,15 +291,14 @@ function Finance(c: Ctx & { onSaved: () => void }) {
       </Card>
       <Card title={tx('clients')} help={tx('clientsHelp')}>
         <Rows rows={[[tx('reorderRate'), pct(habits.rate)], [tx('daysBetween'), habits.gap == null ? tx('none') : num(Math.round(habits.gap))], [tx('activeClients'), num(habits.active)]]} />
-        {clientMoney > 0 && <><h3 className="st2-sub">{tx('earningsFrom')}</h3><Stack label={tx('earningsFrom')} parts={[{ value: returning, color: INK }, { value: clientMoney - returning, color: COLORS[0] }]} />
-          <Legend items={[[tx('returning'), INK, pct(share(returning, clientMoney))], [tx('new'), COLORS[0], pct(share(clientMoney - returning, clientMoney))]]} /></>}
+        {clientMoney > 0 && <><h3 className="st2-sub">{tx('earningsFrom')}</h3><Stack label={tx('earningsFrom')} parts={[{ value: returning, color: '#2f9d78' }, { value: clientMoney - returning, color: COLORS[0] }]} />
+          <Legend items={[[tx('returning'), '#2f9d78', pct(share(returning, clientMoney))], [tx('new'), COLORS[0], pct(share(clientMoney - returning, clientMoney))]]} /></>}
       </Card>
     </div>
     <div className="st2-grid st2-grid-wide">
       <Card title={tx('whatYouMake')} help={tx('whatYouMakeHelp')}>
         {ytd.length ? <><h3 className="st2-sub">{tx('garments')}</h3>
-          <Stack label={tx('garments')} parts={mix.slice(0, 5).map(([, rows], i) => ({ value: rows.length, color: COLORS[i] }))} />
-          <Legend items={mix.slice(0, 5).map(([g, rows], i) => [garmentName(g), COLORS[i], pct(share(rows.length, ytd.length))])} />
+          <GarmentMix items={mix.slice(0, 5).map(([g, rows]) => ({ key: g, name: garmentName(g), share: share(rows.length, ytd.length) }))} />
           <div className="st2-split"><div><h3 className="st2-sub">{tx('topFabrics')}</h3>{shareRows(fabrics)}</div><div><h3 className="st2-sub">{tx('decoration')}</h3>{shareRows(decorations)}</div></div>
           <h3 className="st2-sub">{tx('orderSize')}</h3><Rows rows={sizes} /></> : <Empty text={tx('noEarnings')} />}
       </Card>

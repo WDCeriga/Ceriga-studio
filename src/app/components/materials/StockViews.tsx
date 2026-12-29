@@ -11,6 +11,7 @@ import {
 import { Btn, Labeled, Modal } from '../schedule/scheduleParts';
 import { Card, Chip, Failure, kindLabel, Kpis, minus, NumberInput, sendNumber, Swatch, useSaving, type Tone } from './parts';
 import { MaterialDialog, ReceiveForm, SupplierDialog, SupplyDialog } from './Dialogs';
+import { StockArt } from './StockArt';
 import type { StockApi } from './useStock';
 
 type Props = { api: StockApi; stock: Stock; plan: StockPlan };
@@ -24,22 +25,17 @@ export function StockList({ api, stock, plan, onOpen }: Props & { onOpen: (id: s
   const [kind, setKind] = useState<MaterialKind | 'all'>('all'), [adding, setAdding] = useState(false);
   const holdings = [...plan.holdings.values()], shown = holdings.filter(item => kind === 'all' || item.material.kind === kind), coming = openSupplies(stock).sort((a, b) => a.on.localeCompare(b.on));
   const fabrics = stock.materials.filter(item => item.kind === 'fabric').length, value = stockValue(stock), low = holdings.filter(item => item.status === 'low');
+  const total = (id: MaterialKind | 'all') => id === 'all' ? holdings.length : holdings.filter(item => item.material.kind === id).length;
+  const facts = [m('kpi_materialsNote', { fabrics, others: stock.materials.length - fabrics }), low.length > 0 && m('kpi_low') + ': ' + number(low.length, 0), coming[0] ? m('nextOn', { date: day(coming[0].on) }) : m('nothingComing'), stock.costs && value[0] && shortMoney(value[0].total, value[0].currency) + ' ' + m('atCost')].filter(Boolean).join(' · ');
+  const rank = (item: Holding) => item.status === 'short' ? 0 : item.status === 'low' ? 1 : 2;
   return <div className="mt-stack">
-    <Kpis items={[
-      { label: m('kpi_materials'), value: number(stock.materials.length, 0), note: m('kpi_materialsNote', { fabrics, others: stock.materials.length - fabrics }) },
-      { label: m('kpi_short'), value: number(plan.short.length, 0), note: plan.short.length ? plan.short.slice(0, 3).map(order => order.id ? orderRef(order.id) : m('hiddenOrder')).join(', ') : m('kpi_shortNone'), bad: plan.short.length > 0 },
-      { label: m('kpi_low'), value: number(low.length, 0), note: m('kpi_lowNote') },
-      { label: m('kpi_coming'), value: m('deliveries', { count: coming.length, value: number(coming.length, 0) }), note: coming[0] ? m('nextOn', { date: day(coming[0].on) }) : m('nothingComing') },
-      ...(stock.costs ? [{ label: m('kpi_value'), value: value[0] ? shortMoney(value[0].total, value[0].currency) : '—', note: value.length > 1 ? m('moreCurrencies') : value[0] ? m('atCost') : m('noCosts') }] : []),
-    ]} />
-    <Card title={m('stockTitle')} action={<div className="sc-views" role="group" aria-label={m('filter')}>{(['all', 'fabric', 'trim', 'packaging', 'other'] as const).map(id => <button type="button" key={id} aria-pressed={kind === id} onClick={() => setKind(id)}>{m(id === 'all' ? 'all' : 'kinds_' + id)}</button>)}</div>}>
-      {!shown.length ? <div className="st-empty">{m(stock.materials.length ? 'noneOfKind' : 'noMaterials')} <button type="button" className="st2-link" onClick={() => setAdding(true)}>{m('addMaterial')}</button></div>
-        : <div className="st-table-wrap"><table className="st2-table"><thead><tr><th scope="col">{m('col_material')}</th><th scope="col" className="is-number">{m('col_inStock')}</th><th scope="col" className="is-number">{m('col_reserved')}</th><th scope="col" className="is-number">{m('col_free')}</th><th scope="col">{m('col_lots')}</th>{stock.costs && <th scope="col">{m('col_cost')}</th>}<th scope="col"><span className="sr-only">{m('col_status')}</span></th></tr></thead>
-          <tbody>{shown.map(item => <tr key={item.material.id}><th scope="row"><span className="mt-name"><Swatch hex={item.material.hex} /><span><button type="button" onClick={() => onOpen(item.material.id)}>{materialName(item.material)}</button><small>{[kindLabel(item.material), item.material.supplier, item.material.certificate].filter(Boolean).join(' · ')}</small></span></span></th>
-            <td className="is-number">{amount(item.material.quantity, item.material.unit)}</td><td className="is-number">{item.reserved ? amount(item.reserved, item.material.unit) : '—'}</td><td className={'is-number' + (item.free < 0 ? ' mt-negative' : '')}>{amount(item.free, item.material.unit)}</td>
-            <td>{item.material.lots.length ? item.material.lots.map(lot => lot.lot).slice(0, 2).join(', ') + (item.material.lots.length > 2 ? ' +' + (item.material.lots.length - 2) : '') : '—'}</td>{stock.costs && <td>{cost(stock, item.material)}</td>}<td><HoldingChip holding={item} /></td></tr>)}</tbody></table></div>}
-      <p className="st2-foot">{m('freeExplained')}</p>
-    </Card>
+    <div className="mx-bar"><div className="mx-pills" role="group" aria-label={m('filter')}>{(['all', 'fabric', 'trim', 'packaging', 'other'] as const).filter(id => id === 'all' || total(id) > 0).map(id => <button type="button" key={id} aria-pressed={kind === id} onClick={() => setKind(id)}>{m(id === 'all' ? 'all' : 'kinds_' + id)}<b>{total(id)}</b></button>)}</div><p className="mx-facts">{facts}</p></div>
+    <ul className="mx-grid">{[...shown].sort((a, b) => rank(a) - rank(b)).map(item => { const { material } = item, short = item.free < 0;
+      return <li key={material.id} className="mx-item"><StockArt holding={item} /><h3><button type="button" onClick={() => onOpen(material.id)}>{materialName(material)}</button></h3><small>{[kindLabel(material), material.supplier, stock.costs && cost(stock, material) !== '—' && cost(stock, material)].filter(Boolean).join(' · ')}</small>
+        <p className="mx-free" data-short={short || undefined}><strong>{amount(item.status === 'short' ? item.short : Math.abs(item.free), material.unit)}</strong>{short ? m('kpi_short').toLowerCase() : m('col_free').toLowerCase()}{(item.status === 'low' || item.status === 'onOrder') && <HoldingChip holding={item} />}</p>
+        <div className="mx-use" data-short={short || undefined} data-none={material.quantity <= 0 || undefined} style={{ '--held': Math.min(100, material.quantity > 0 ? item.reserved / material.quantity * 100 : 0) + '%' } as React.CSSProperties}><i /></div>
+        <p className="mx-key"><span style={{ '--dot': 'var(--fx-tint-2, #2f9d78)' } as React.CSSProperties}>{m('col_inStock')} {amount(material.quantity, material.unit)}</span>{item.reserved > 0 && <span style={{ '--dot': short ? 'var(--fx-warn, #e8a35f)' : 'var(--fx-accent, #3f74d9)' } as React.CSSProperties}>{m('col_reserved')} {amount(item.reserved, material.unit)}</span>}</p></li>; })}
+      <li><button type="button" className="mx-add" style={{ width: '100%' }} onClick={() => setAdding(true)}><Plus size={20} aria-hidden />{m(shown.length ? 'addMaterial' : stock.materials.length ? 'noneOfKind' : 'noMaterials')}</button></li></ul>
     {adding && <MaterialDialog api={api} stock={stock} onClose={() => setAdding(false)} />}
   </div>;
 }
@@ -59,12 +55,12 @@ export function MaterialDetail({ api, stock, plan, id, onBack }: Props & { id: s
   return <div className="mt-stack">
     <div className="mt-detail-head"><div><button type="button" className="st2-link" onClick={onBack}><ArrowLeft size={14} aria-hidden />{m('backToStock')}</button><h2><Swatch hex={material.hex} />{materialName(material)}</h2><p>{[kindLabel(material), material.supplier, material.certificate].filter(Boolean).join(' · ')}</p></div>
       <div className="mt-actions"><Btn onClick={() => setDialog('edit')}>{m('editMaterial')}</Btn><Btn onClick={() => setDialog('remove')}>{m('remove')}</Btn></div></div>
-    <Kpis items={[
+    <div className="mx-hero"><StockArt holding={holding} /><dl className="mx-numbers">{[
       { label: m('col_inStock'), value: amount(material.quantity, material.unit), note: m('lotsCount', { count: material.lots.length }) },
       { label: m('col_reserved'), value: amount(holding.reserved, material.unit), note: m('ordersCount', { count: holding.needs.length, value: holding.needs.length }) },
       { label: m('col_free'), value: amount(holding.free, material.unit), note: material.reorderAt ? m(holding.free < material.reorderAt ? 'belowReorder' : 'aboveReorder', { amount: amount(material.reorderAt, material.unit) }) : m('noReorder'), bad: holding.free < material.reorderAt },
       { label: m('runsOut'), value: ends ? '~' + day(ends) : '—', note: m(ends ? 'atCurrentPace' : 'needsLogs') },
-    ]} />
+    ].map(item => <div key={item.label}><dt>{item.label}</dt><dd className={item.bad ? 'mt-negative' : undefined}>{item.value}<small>{item.note}</small></dd></div>)}</dl></div>
     <div className="mt-wide"><Card title={m('lotsTitle')} hint={m('lotsHelp')} action={<Btn kind="primary" onClick={() => setDialog('receive')}><Plus size={14} aria-hidden />{m('receiveRolls')}</Btn>}>
         {!material.lots.length ? <p className="st-empty">{m('noLots')}</p> : <div className="st-table-wrap"><table className="st2-table"><thead><tr><th scope="col">{m('col_lot')}</th><th scope="col" className="is-number">{m('f_rolls')}</th><th scope="col" className="is-number">{m('unitName_' + material.unit)}</th><th scope="col">{m('col_received')}</th><th scope="col">{m('col_use')}</th></tr></thead>
           <tbody>{material.lots.map(lot => { const need = lotUse.get(lot.id); return <tr key={lot.id}><th scope="row">{lot.lot || '—'}</th><td className="is-number">{lot.rolls ?? '—'}</td><td className="is-number">{number(lot.quantity)}</td><td>{day(lot.on)}</td><td>{need ? orderLink(need.order.id, null) : <Chip tone="good">{m('free')}</Chip>}</td></tr>; })}</tbody></table></div>}</Card>

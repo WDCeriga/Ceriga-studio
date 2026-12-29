@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { orderLink } from '../../lib/factoryOrderHistory';
 import { addDays, count, dayLong, dayShort, isoWeekday, lateLabel, orderName, orderRef, overlaps, s, stageLabel, toDay, weekday, weekLoad, weekStart, workingWeek, type FactoryFacts, type Plan, type PlannedOrder, type PlannedStage, type StageKey } from '../../lib/schedule';
-import { Meter } from '../dashboard/statisticsParts';
+import { STAGE_COLORS } from '../../lib/schedule';
 import { Btn, Stepper } from './scheduleParts';
+import { PlanArt } from './PlanArt';
+import './floor-views.css';
 import type { MoveDraft, Save } from './MoveOrder';
 
 const STAGE: StageKey[] = ['materials', 'cutting', 'sewing', 'printing', 'embroidery', 'washes', 'finishing', 'qc', 'pack'];
@@ -30,23 +32,26 @@ export function FactoryToday({ facts, plan, day, floor, save, canOpen, onDay, on
   const deliveries = facts.events.filter(item => item.kind === 'delivery' && item.on >= facts.today && item.on <= addDays(facts.today, 21));
   return <div ref={root} className={'sc-today-view' + (floor ? ' sa-portal st2 is-floor' : '')}>
     <div className="sc-day-head"><Stepper text={day === facts.today ? s('todayDate', { date: dayLong(day) }) : dayLong(day)} back={s('previousDay')} next={s('nextDay')} onBack={() => onDay(addDays(day, -1))} onNext={() => onDay(addDays(day, 1))} onToday={day === facts.today ? undefined : () => onDay(facts.today)} />{floor && <Btn onClick={onLeaveFloor}>{s('leaveFloor')}</Btn>}</div>
+    <div className="fv-days">{Array.from({ length: 7 }, (_, index) => addDays(weekStart(day), index)).map(date => <button type="button" key={date} aria-pressed={date === day} aria-label={dayLong(date)} data-off={!week.includes(isoWeekday(toDay(date))) || facts.closures.some(item => date >= item.start && date <= item.end) || undefined} onClick={() => onDay(date)}>{weekday(date)}<b>{Number(date.slice(8))}</b>{date === facts.today && <u />}</button>)}</div>
     {closed && <p className="sc-info">{s('closedToday')}</p>}
-    <div className="sc-floor">
+    <div className="sc-floor fv-stations">
       {sewing.map(item => { const list = onLine(item.id), load = weekLoad(plan, item.id, weekStart(day)), suggestion = !list.length && !closed ? next(item.id) : undefined;
-        return <section className="st2-card" key={item.id}><header><div><h2>{item.line?.name ?? s('sewingAll')}</h2><p>{[item.line?.lead && s('leadName', { name: item.line.lead }), item.line && s('shiftsCount', { count: item.line.shifts })].filter(Boolean).join(' · ')}</p></div>{load !== null && <span className="sc-load">{s('bookedWeek', { value: load })}</span>}</header>
+        return <section className="fv-station" key={item.id} style={{ '--stage': STAGE_COLORS.sewing } as CSSProperties}><header><h2>{item.line?.name ?? s('sewingAll')}</h2><small>{load !== null ? s('bookedWeek', { value: load }) : ''}</small></header>
           {list.map(job => <JobRow key={job.order.key + job.stage.key} job={job} day={day} facts={facts} save={save} canOpen={canOpen} />)}
           {!list.length && <div className="sc-free"><b>{s(closed ? 'closed' : 'nothingScheduled')}</b>{suggestion && <><p>{s('pullForwardHelp', { name: orderName(suggestion), date: dayShort(suggestion.movable!.start) })}</p><Btn onClick={() => onMove({ key: suggestion.key, startOn: day < facts.today ? facts.today : day })}>{s('pullForward')}</Btn></>}</div>}</section>; })}
-      {stages.map(key => <section className="st2-card" key={key}><header><div><h2>{stageLabel(key)}</h2></div></header>{others.filter(job => job.stage.key === key).map(job => <JobRow key={job.order.key} job={job} day={day} facts={facts} save={save} canOpen={canOpen} />)}</section>)}
+      {stages.map(key => <section className="fv-station" key={key} style={{ '--stage': STAGE_COLORS[key] } as CSSProperties}><header><h2>{stageLabel(key)}</h2></header>{others.filter(job => job.stage.key === key).map(job => <JobRow key={job.order.key} job={job} day={day} facts={facts} save={save} canOpen={canOpen} />)}</section>)}
     </div>
-    <div className="st2-grid st2-grid-wide sc-below"><section className="st2-card"><header><div><h2>{s('dueThisWeek')}</h2></div></header>{!soon.length ? <p className="st-empty">{s('nothingDue')}</p> : <div className="st-table-wrap"><table className="st2-table"><thead><tr>{['when', 'what', 'who', 'status'].map(key => <th key={key} scope="col">{s('col_' + key)}</th>)}</tr></thead><tbody>{soon.map((item, index) => <tr key={index}><th scope="row">{weekday(item.on)} {dayShort(item.on)}</th><td>{item.what}</td><td>{item.who}</td><td><span className={'st2-tag st2-tag-' + (item.order.risk === 'late' || item.order.risk === 'blocked' ? 'bad' : item.order.risk === 'tight' ? 'warn' : 'good')}>{item.order.risk === 'blocked' ? s('blocked') : item.order.risk ? lateLabel(item.order.late) : s('onTrack')}</span></td></tr>)}</tbody></table></div>}</section>
-      <section className="st2-card"><header><div><h2>{s('deliveriesIn')}</h2></div></header>{!deliveries.length ? <p className="st-empty">{s('noDeliveries')}</p> : <ul className="sc-list">{deliveries.map(item => <li key={item.id}><b>{dayShort(item.on)}</b><span>{item.title}<small>{[plan.orders.find(order => order.id === item.orderId)?.fact.name, item.note].filter(Boolean).join(' · ')}</small></span></li>)}</ul>}</section></div>
+    <h2 className="fv-title fv-section">{s('dueThisWeek')}</h2>
+    {!soon.length ? <p className="fv-help">{s('nothingDue')}</p> : <ul className="fv-soon">{soon.map((item, index) => <li key={index}><PlanArt order={item.order} /><span><b>{item.what}</b><small>{weekday(item.on)} {dayShort(item.on)}{item.order.risk && <> · <em>{item.order.risk === 'blocked' ? s('blocked') : lateLabel(item.order.late)}</em></>}</small></span></li>)}</ul>}
+    {deliveries.length > 0 && <><h2 className="fv-title fv-section">{s('deliveriesIn')}</h2><ul className="fv-soon">{deliveries.map(item => <li key={item.id}><time dateTime={item.on}>{weekday(item.on)}<b>{Number(item.on.slice(8))}</b></time><span><b>{item.title}</b><small>{[plan.orders.find(order => order.id === item.orderId)?.fact.name, item.note].filter(Boolean).join(' · ')}</small></span></li>)}</ul></>}
   </div>;
 }
 function JobRow({ job: { order, stage, target, done }, day, facts, save, canOpen }: { job: Job; day: string; facts: FactoryFacts; save: Save; canOpen: boolean }) {
   const [editing, setEditing] = useState(false), [value, setValue] = useState(''), [busy, setBusy] = useState(false), counts = stage.key !== 'materials', canUpdate = counts && !!order.id && order.fact.state === 'active' && day <= facts.today && day >= addDays(facts.today, -31);
   const submit = async (event: FormEvent) => { event.preventDefault(); setBusy(true); const failed = await save('factory_schedule_progress_save', { p_order: order.id, p_stage: stage.key, p_day: day, p_done: Number(value) }, s('progressSaved')); setBusy(false); if (!failed) setEditing(false); };
-  return <article className="sc-job"><div><b>{orderName(order)}</b>{order.risk === 'late' && <span className="st2-tag st2-tag-bad">{s('late')}</span>}</div><small>{[stageLabel(stage.key), orderRef(order), stage.partnerId && facts.partners.find(item => item.id === stage.partnerId)?.name].filter(Boolean).join(' · ')}</small>
-    {counts && target > 0 && !stage.partnerId && <><Meter value={done / target * 100} /><small>{s('piecesToday', { done: count(done), total: count(target) })}</small></>}
+  const counted = counts && target > 0 && !stage.partnerId;
+  return <article className="fv-job sc-job"><div className="fv-job-top"><PlanArt order={order} />{order.risk === 'late' && <em>{s('late')}</em>}</div><div className="fv-job-in"><b>{orderName(order)}</b><small>{[orderRef(order), stage.partnerId && facts.partners.find(item => item.id === stage.partnerId)?.name].filter(Boolean).join(' · ')}</small>
+    {counted && <><p className="fv-count" aria-hidden><strong>{count(done)}</strong>/ {count(target)} · {s('today').toLowerCase()}</p><div className="fv-seam" style={{ '--done': Math.min(100, done / target * 100) + '%' } as CSSProperties}><i /></div><small className="sr-only">{s('piecesToday', { done: count(done), total: count(target) })}</small></>}
     {editing ? <form className="sc-update" onSubmit={submit}><label><span className="sr-only">{s('piecesDone')}</span><input className="sa-input" autoFocus required inputMode="numeric" pattern="[0-9]{1,7}" placeholder={s('piecesDone')} value={value} onChange={event => setValue(event.target.value.replace(/\D/g, '').slice(0, 7))} /></label><button className="sa-btn sa-btn-primary" disabled={busy || !value}>{s('save')}</button><Btn onClick={() => setEditing(false)}>{s('cancel')}</Btn></form>
-      : order.id && <div className="sc-actions">{canUpdate && <Btn onClick={() => { setValue(done ? String(done) : ''); setEditing(true); }}>{s('update')}</Btn>}{canOpen && <Link className="sa-btn sa-btn-outline" to={orderLink(order.id)}>{s('photo')}</Link>}</div>}</article>;
+      : order.id && <div className="sc-actions">{canUpdate && <Btn onClick={() => { setValue(done ? String(done) : ''); setEditing(true); }}>{s('update')}</Btn>}{canOpen && <Link className="sa-btn sa-btn-outline" to={orderLink(order.id)}>{s('photo')}</Link>}</div>}</div></article>;
 }

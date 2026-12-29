@@ -17,6 +17,7 @@ import { ProofScreen, TeamScreen, WorkScreen } from './setup/ProofScreens';
 import { factsOf, ImportScreen, RequestForm, RequestList, StartScreen } from './setup/StartScreens';
 import { Card, SetupContext, useText, type SetupContextValue, type SetupMatches, type SetupState } from './setup/parts';
 import './setup/factory-setup.css';
+import './setup/setup-look.css';
 
 const SCREENS: Record<ScreenId, () => React.JSX.Element> = {
   start: StartScreen, import: ImportScreen, factory: FactoryScreen, make: MakeScreen, garments: GarmentsScreen, decoration: DecorationScreen, capacity: CapacityScreen, shipping: ShippingScreen,

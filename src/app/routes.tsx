@@ -7,6 +7,7 @@ import { NotFound } from "./pages/NotFound";
 import { SidebarLayout } from "./components/SidebarLayout";
 import { replacedPageHref } from "./lib/ordersLinks";
 import { useAuth } from "./contexts/AuthContext";
+import { factoryPages, type FactoryPage } from "./factoryPages";
 
 /** Old paths keep working: they forward to the new address with the query string intact. */
 /** Artwork Studio's own address. The studio runs in the Builder's Asset Workspace, without the garment. */
@@ -867,23 +868,17 @@ export const router = createBrowserRouter(behindSignIn(withRouteErrors(withLoade
     },
   },
   {
-    path: "/manufacturer/onboarding",
+    // One workspace around every factory page, so the menu stays put and only the page changes.
     lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerOnboarding }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerOnboarding"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerOnboarding />
-          </ManufacturerLayout>
-        ),
-      };
+      const { ManufacturerLayout } = await import("./components/manufacturer/ManufacturerLayout");
+      return { element: <ManufacturerLayout><Outlet /></ManufacturerLayout> };
     },
+    children: ([
+      ['/manufacturer/onboarding', 'onboarding'], ['/manufacturer/clients/:code', 'client'], ['/manufacturer/quotations', 'quotations'], ['/manufacturer/orders/:id', 'order'], ['/manufacturer/orders', 'orders'],
+      ['/manufacturer/fulfilment', 'fulfilment'], ['/manufacturer/schedule', 'schedule'], ['/manufacturer/settings/lines', 'lines'], ['/manufacturer/settings/materials', 'materials'], ['/manufacturer/statistics', 'statistics'],
+      ['/manufacturer/team', 'team'], ['/manufacturer/messages', 'messages'], ['/manufacturer/notifications', 'notifications'], ['/manufacturer/settings/:section?', 'settings'], ['/manufacturer', 'home'],
+    ] satisfies [string, FactoryPage][]).map(([path, page]) => ({ path, lazy: async () => ({ Component: await factoryPages[page]() }) })),
   },
-  {path: '/manufacturer/clients/:code', lazy: async () => { const [{ManufacturerLayout}, {FactoryCustomerHistory}] = await Promise.all([import('./components/manufacturer/ManufacturerLayout'), import('./components/manufacturer/FactoryHistoryOrders')]); return {element:<ManufacturerLayout><FactoryCustomerHistory/></ManufacturerLayout>}; }},
-  {path: '/manufacturer/quotations',lazy:async()=>{const[{ManufacturerLayout},{ManufacturerQuotations}]=await Promise.all([import('./components/manufacturer/ManufacturerLayout'),import('./pages/manufacturer/ManufacturerQuotations')]);return{element:<ManufacturerLayout><ManufacturerQuotations/></ManufacturerLayout>};}},
   ...['quotations', 'fulfilment', 'production', 'quality', 'shipping'].map(section => ({
     path: '/manufacturer/' + section + '/:id',
     lazy: async () => { const { OrderPageRedirect } = await import('./pages/manufacturer/OrderPageRedirect'); return { element: <OrderPageRedirect/> }; },
@@ -892,70 +887,7 @@ export const router = createBrowserRouter(behindSignIn(withRouteErrors(withLoade
     path: '/manufacturer/' + section,
     lazy: async () => { const { StageListRedirect } = await import('./pages/manufacturer/OrderPageRedirect'); return { element: <StageListRedirect/> }; },
   })),
-  {
-    path: "/manufacturer/orders/:id",
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerOrderDetail }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerOrderDetail"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerOrderDetail />
-          </ManufacturerLayout>
-        ),
-      };
-    },
-  },
-  {
-    path: "/manufacturer/orders",
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerOrders }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerOrders"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerOrders />
-          </ManufacturerLayout>
-        ),
-      };
-    },
-  },
-  {
-    path: '/manufacturer/fulfilment',
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerFulfilment }] = await Promise.all([
-        import('./components/manufacturer/ManufacturerLayout'),
-        import('./pages/manufacturer/ManufacturerFulfilment'),
-      ]);
-      return { element: <ManufacturerLayout><ManufacturerFulfilment/></ManufacturerLayout> };
-    },
-  },
   { path: '/manufacturer/capacity', element: <Navigate to="/manufacturer/schedule?view=capacity" replace /> },
-  {
-    path: '/manufacturer/schedule',
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerSchedule }] = await Promise.all([import('./components/manufacturer/ManufacturerLayout'), import('./pages/manufacturer/ManufacturerSchedule')]);
-      return { element: <ManufacturerLayout><ManufacturerSchedule /></ManufacturerLayout> };
-    },
-  },
-  {
-    path: '/manufacturer/settings/lines',
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { CapacityLinesSettings }] = await Promise.all([import('./components/manufacturer/ManufacturerLayout'), import('./pages/manufacturer/CapacityLinesSettings')]);
-      return { element: <ManufacturerLayout><CapacityLinesSettings /></ManufacturerLayout> };
-    },
-  },
-  {
-    path: '/manufacturer/settings/materials',
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { MaterialsSettings }] = await Promise.all([import('./components/manufacturer/ManufacturerLayout'), import('./pages/manufacturer/MaterialsSettings')]);
-      return { element: <ManufacturerLayout><MaterialsSettings /></ManufacturerLayout> };
-    },
-  },
   { path: '/manufacturer/materials', element: <Navigate to="/manufacturer/settings/materials" replace /> },
   // Keep old Operations bookmarks and notification links usable.
   ...['portfolio', 'verification', 'settings/products', 'settings/logistics',
@@ -963,102 +895,6 @@ export const router = createBrowserRouter(behindSignIn(withRouteErrors(withLoade
     path: '/manufacturer/' + section,
     element: <Navigate to="/manufacturer/settings" replace />,
   })),
-  {
-    path: "/manufacturer/statistics",
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerStatistics }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerStatistics"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerStatistics />
-          </ManufacturerLayout>
-        ),
-      };
-    },
-  },
-  {
-    path: "/manufacturer/team",
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerTeam }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerTeam"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerTeam />
-          </ManufacturerLayout>
-        ),
-      };
-    },
-  },
-  {
-    path: "/manufacturer/messages",
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerMessages }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerMessages"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerMessages />
-          </ManufacturerLayout>
-        ),
-      };
-    },
-  },
-  {
-    path: "/manufacturer/notifications",
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerNotifications }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerNotifications"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerNotifications />
-          </ManufacturerLayout>
-        ),
-      };
-    },
-  },
-  {
-    path: "/manufacturer/settings/:section?",
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerSettings }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerSettings"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerSettings />
-          </ManufacturerLayout>
-        ),
-      };
-    },
-  },
-  {
-    path: "/manufacturer",
-    lazy: async () => {
-      const [{ ManufacturerLayout }, { ManufacturerDashboard }] = await Promise.all([
-        import("./components/manufacturer/ManufacturerLayout"),
-        import("./pages/manufacturer/ManufacturerDashboard"),
-      ]);
-      return {
-        element: (
-          <ManufacturerLayout>
-            <ManufacturerDashboard />
-          </ManufacturerLayout>
-        ),
-      };
-    },
-  },
   {
     path: "/lab",
     lazy: async () => {

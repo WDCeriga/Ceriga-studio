@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { planStock, type Stock } from '../../lib/materials';
+import { keepAnswer, lastAnswer } from '../../lib/lastAnswer';
 import { getSupabase } from '../../lib/supabaseClient';
 
 const CHANGED = 'ceriga-stock-updated';
 export type StockApi = ReturnType<typeof useStock>;
 /** The factory's stock and everything worked out from it. Every save returns the new facts, so nothing on screen is guessed. */
 export function useStock(factoryId: string | undefined, enabled = true) {
-  const [loaded, setLoaded] = useState<{ key: string; stock: Stock } | null>(null), [error, setError] = useState(''), [state, setState] = useState<'saved' | 'saving' | 'error'>('saved');
+  const [loaded, setLoaded] = useState<{ key: string; stock: Stock } | null>(() => { const stock = factoryId && enabled ? lastAnswer<Stock>('stock' + factoryId) : undefined; return stock ? { key: factoryId!, stock } : null; }), [error, setError] = useState(''), [state, setState] = useState<'saved' | 'saving' | 'error'>('saved');
   const alive = useRef(true), queue = useRef<Promise<unknown>>(Promise.resolve()), key = factoryId ?? '', current = useRef(key);
   current.current = key;
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const accept = useCallback((data: unknown, of: string) => {
     const value = data as Stock | null;
-    if (value && Array.isArray(value.materials) && Array.isArray(value.orders) && of === current.current) setLoaded({ key: of, stock: value });
+    if (value && Array.isArray(value.materials) && Array.isArray(value.orders) && of === current.current) { keepAnswer('stock' + of, value); setLoaded({ key: of, stock: value }); }
   }, []);
   const load = useCallback(async () => {
     if (!key || !enabled) return;

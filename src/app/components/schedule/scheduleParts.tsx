@@ -1,3 +1,5 @@
+import { garmentType } from '../../lib/ordersBoard';
+import { GarmentArt } from '../orders/board/parts';
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { activeLocale, translateInterfaceLabel } from '../../i18n/i18n';
@@ -65,7 +67,7 @@ export function Gantt({ groups, from, weeks, today, onOpen, onMove, only, empty 
       {group.rows.map(row => { const { order } = row, moving = drag?.key === order.key ? drag.days : 0, late = order.late !== null && order.late > 0, name = orderName(order);
         const visible = order.stages.filter(stage => overlaps(stage.start, stage.end, from, to)), firstMovable = order.movable ? order.stages.findIndex(stage => stage.key === order.movable!.stage) : Infinity;
         return <div className={'sc-row' + (order.tentative ? ' is-quote' : '')} key={order.key}>
-          <div className="sc-name">{order.id && onOpen ? <button type="button" onClick={() => onOpen(row)}>{name}</button> : <span>{name}</span>}
+          <div className="sc-name">{row.facts && <GarmentArt order={{ id: order.id ?? undefined, garmentType: garmentType({ garment: order.fact.garment, title: name }), tint: null }} />}{order.id && onOpen ? <button type="button" onClick={() => onOpen(row)}>{name}</button> : <span>{name}</span>}
             <small>{[orderRef(order), order.fact.units ? s('units', { count: order.fact.units, value: count(order.fact.units) }) : s('noUnits'), row.line].filter(Boolean).join(' · ')}</small>
             {order.risk && <small className={'sc-risk is-' + order.risk}>{order.risk === 'blocked' ? s('blocked') : lateLabel(order.late)}</small>}{order.tentative && <small>{s(order.id ? 'quoted' : 'pencilled')}</small>}</div>
           <div className="sc-track">

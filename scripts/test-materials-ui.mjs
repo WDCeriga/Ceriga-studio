@@ -110,9 +110,9 @@ try {
 
   // MF02 and MF03: the stock list, a material's page, estimates and history.
   const list = async () => {
-    const page = await open('materials'); await page.locator('.st2-table').first().waitFor(); await untranslated(page); await shot(page, 'mf02');
-    const body = await text(page); assert.match(body, /Brushed fleece/); assert.match(body, /YKK zip 60 cm/); assert.match(body, /Short 30\.4 m/, 'Fleece is short for Club Hoodies after the 60 m on the way');
-    assert.match(body, /Short for orders\n+1/);
+    const page = await open('materials'); await page.locator('.mx-grid').first().waitFor(); await untranslated(page); await shot(page, 'mf02');
+    const body = await text(page); assert.match(body, /Brushed fleece/); assert.match(body, /YKK zip 60 cm/); assert.match(body, /30\.4 m\s*short/, 'Fleece is short for Club Hoodies after the 60 m on the way');
+    assert.equal(await page.locator('.mx-item .mx-free[data-short]').count(), 1);
     await page.getByRole('button', { name: /Brushed fleece/ }).first().click(); await wait(page, 'Rolls & dye lots'); await wait(page, 'Opening stock'); await untranslated(page); await shot(page, 'mf03');
     const detail = await text(page); assert.match(detail, /24-118/); assert.match(detail, /Rush Hoodies/); assert.match(detail, /Club Hoodies/); assert.match(detail, /Ana K\./);
     assert.deepEqual(await last(page, 'factory_material_history'), { p_material: 'm-fleece' }); await page.close();
@@ -177,9 +177,9 @@ try {
 
   // Errors and phones: no made-up stock on a failure, nothing asked without access, nothing wider than the screen.
   const limits = async () => {
-    const broken = await open('materials', () => { window.__setup = db => { db.fail = '^factory_stock(?!_)'; }; }); await wait(broken, 'Connection lost'); assert.equal(await broken.locator('.st2-table').count(), 0, 'No made-up stock');
-    await broken.evaluate(() => { db.fail = ''; }); await button(broken, 'Try again').click(); await broken.locator('.st2-table').first().waitFor(); await broken.close();
-    const failing = await open('materials', () => { window.__setup = db => { db.fail = 'factory_stock_tracking'; }; }); await failing.locator('.st2-table').first().waitFor();
+    const broken = await open('materials', () => { window.__setup = db => { db.fail = '^factory_stock(?!_)'; }; }); await wait(broken, 'Connection lost'); assert.equal(await broken.locator('.mx-grid').count(), 0, 'No made-up stock');
+    await broken.evaluate(() => { db.fail = ''; }); await button(broken, 'Try again').click(); await broken.locator('.mx-grid').first().waitFor(); await broken.close();
+    const failing = await open('materials', () => { window.__setup = db => { db.fail = 'factory_stock_tracking'; }; }); await failing.locator('.mx-grid').first().waitFor();
     await failing.locator('.mt-bar .st2-toggle').click(); await wait(failing, 'Connection lost'); assert.equal(await failing.evaluate('document.querySelector("[role=switch]").checked'), true, 'A failed switch stays as it was'); await failing.close();
     for (const path of ['materials', 'materials?tab=deliveries', 'materials?tab=usage', 'order?order=' + ORDER(2), 'order?cut=1&order=' + ORDER(1), 'admin']) {
       const phone = await open(path, undefined, { width: 390, height: 844 }); await phone.locator('.st2-card, .ob-card, .mt-table').first().waitFor().catch(() => {});

@@ -1,5 +1,5 @@
 /* Sample review: photos with numbered pins beside a checklist. */
-.sr { --sr-g: #1e5b3e; --sr-g-soft: #dce9e1; }
+.sr { --sr-g: #1e5b3e; --sr-g-soft: var(--hue-green); }
 .sr-status { padding: 2px 8px; border-radius: 999px; background: var(--cx-tint); color: var(--cx-muted) !important; }
 .sr-status[data-ok] { background: var(--sr-g-soft); color: var(--sr-g) !important; }
 .sr-muted { margin: 0; font: var(--cx-t-meta); color: var(--cx-muted); line-height: 1.5; }
@@ -113,3 +113,7 @@
 .bx-drawer .sr-muted { margin: 0; font: 400 12px/1.45 Inter, sans-serif; color: #6f6e69; }
 .bx-drawer .sr-linkbtn { font: 400 12px/1.2 Inter, sans-serif; color: #6f6e69; }
 .bx-drawer .sr-linkbtn:hover { color: #1f1f1d; }
+
+.ro-last { display: flex; flex-direction: column; gap: 4px; margin-bottom: 18px; padding: 12px 14px; border-radius: 10px; background: var(--cx-tile, #efefee); font-size: 13px; line-height: 1.45; }
+.ro-last p { margin: 0; }
+.ro-last b { font-weight: 600; }

@@ -12,10 +12,12 @@ permissions=['settings','inventory','calendar','verification','portfolio','team'
 pathname='/manufacturer/settings/setup';
 const settingsNav=markup();
 assert.doesNotMatch(settingsNav,/Operations|msh-subnav|msh-setup-link/);
-for(const page of ['settings/identity','settings/setup','team','settings/payouts','settings/notifications','settings/preferences']) {
+for(const page of ['settings/identity','settings/setup','settings/payouts','settings/notifications','settings/preferences']) {
   assert.ok(settingsNav.includes('href="/manufacturer/'+page+'"'),page);
 }
 assert.equal(settingsNav.match(/aria-current="page"/g)?.length,1);
+// Team and Materials have their own rows in the main menu.
+assert.doesNotMatch(settingsNav,/manufacturer\/team|settings\/materials/);
 for(const page of ['settings/products','settings/logistics','settings/production-timeline','capacity','settings/shipping','materials','settings/profile','portfolio','verification']) {
   assert.ok(!settingsNav.includes('href="/manufacturer/'+page+'"'),page);
   assert.equal(factoryPageAllowed('/manufacturer/'+page,permissions),false,page);

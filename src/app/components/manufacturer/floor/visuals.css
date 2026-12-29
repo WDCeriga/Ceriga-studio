@@ -1,0 +1,61 @@
+/* The factory's visual language: stitched seams for progress, folded piles for amounts, one steady colour per stage. */
+.fx-shell { --st-request: #dfe2e1; --st-waiting: #dfe2e1; --st-preparation: #bcd8c6; --st-cutting: #bcd8c6; --st-cutting_sewing: #4c956c; --st-finishing: #8fbda2; --st-qc: #efd9a7; --st-shipping: #1b1d1f; --seam: linear-gradient(#000 0 0); }
+@keyframes fx-sew { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes fx-pile { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes fx-in { from { opacity: 0; } to { opacity: 1; } }
+.fx-page { animation: fx-in .16s ease-out; }
+
+/* Everything pressable answers the press */
+.fx-shell :is(button, a.ob-button, a.fl-do, a.cx-new, a.cx-tab-new, a.cx-nav-item, .fh-actions a, .fh-stages a, .fh-metric):not(:disabled) { transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, transform .12s ease-out, opacity .15s ease; -webkit-tap-highlight-color: transparent; }
+.fx-shell :is(button, a.ob-button, a.fl-do, a.cx-new, a.cx-tab-new, .fh-actions a, .fh-stages a):not(:disabled):active { transform: scale(.97); }
+.fx-shell .sc-bar-stage:active, .fx-shell .cx-nav-item:active { transform: none; }
+
+/* Meters are seams being sewn */
+.fx-shell .st2-meter { position: relative; height: 5px; overflow: visible; border-radius: 0; background: none; } .fx-shell .st2-meter::before { content: ''; position: absolute; inset: 0; border-radius: 3px; background: var(--fx-line); mask: var(--seam); -webkit-mask: var(--seam); }
+.fx-shell .st2-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; mask: var(--seam); -webkit-mask: var(--seam); animation: fx-sew .7s cubic-bezier(.2, .7, .2, 1); transition: width .4s cubic-bezier(.2, .7, .2, 1); }
+.fx-shell .st2-meter:not(.st2-meter-warn, .st2-meter-bad) > i[style*='43, 43, 46'] { background: var(--fx-accent) !important; }
+.fx-shell .st2-stack > i { transition: filter .15s ease; } .fx-shell .st2-stack { border-radius: 7px; animation: fx-sew .7s cubic-bezier(.2, .7, .2, 1); }
+
+/* Columns are piles of folded garments */
+.fx-shell .st2-columns { height: 230px; gap: 8px; } .fx-shell .st2-col { border-radius: 10px; transition: background-color .15s ease; } .fx-shell .st2-col:hover { background: var(--fx-soft); }
+.fx-shell .st2-col-bar > div { position: relative; width: min(100%, 56px); margin: 0 auto; gap: 2px; animation: fx-pile .6s cubic-bezier(.2, .7, .2, 1); }
+.fx-shell .st2-col-bar > div > i { border-radius: 11px; background-image: none; transition: filter .15s ease; }
+.fx-shell .st2-col:hover .st2-col-bar > div > i { filter: brightness(.94) saturate(1.15); }
+.fx-shell .st2-col[data-none] .st2-col-bar::after { content: ''; width: min(60%, 34px); height: 3px; margin: 0 auto; background: var(--fx-line); mask: var(--seam); -webkit-mask: var(--seam); }
+.fx-shell .st2-line .st2-path { stroke-width: 2.5; stroke-linecap: round;  } .fx-shell .st2-line .st2-target { stroke: #b4b4b0; } .st2-hit { fill: transparent; } .st2-point circle { transition: r .15s ease; } .st2-point:hover circle { r: 6; } .st2-guide { stroke: var(--fx-line); opacity: 0; transition: opacity .12s; } .st2-point:hover .st2-guide { opacity: 1; }
+
+/* The score is a stitched patch */
+.mf-ring { position: relative; display: grid; place-items: center; width: 168px; margin: 4px auto 18px; } .mf-ring svg { width: 100%; transform: rotate(-90deg); } .mf-ring circle { fill: none; stroke-width: 7; }
+.mf-ring .is-cloth { fill: var(--fx-soft); stroke: none; } .mf-ring .is-edge { stroke: var(--fx-line); stroke-width: 1; } .mf-ring .is-rest { stroke: var(--fx-line); }
+.mf-ring .is-sewn { stroke: var(--ring); transition: stroke-dashoffset .3s; } .mf-ring > div { position: absolute; display: grid; justify-items: center; } .mf-ring strong { font-size: 40px; font-weight: 600; letter-spacing: -.04em; line-height: 1; } .mf-ring small { margin-top: 4px; color: var(--fx-muted); font-size: 12px; }
+@keyframes mf-sew { from { stroke-dashoffset: 100; } } .mf-ring .is-mask { stroke: #fff; animation: mf-sew .9s cubic-bezier(.2, .7, .2, 1); }
+
+/* Stage colours, only where they say where work is */
+.fl-column > header::before { content: ''; align-self: center; width: 9px; height: 9px; border-radius: 50%; background: var(--stage); }
+.fl-board-tabs button::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--stage); }
+.fx-shell .op-steps li:is([data-state='done'], [data-state='now'])::before { height: 3px; border-radius: 2px; mask: var(--seam); -webkit-mask: var(--seam); }
+
+/* Two weeks at a glance: garments hang on the day they are due */
+.fl-days { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.fl-days > li { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 156px; padding: 10px 4px; border-radius: 12px; background: var(--fx-soft); } .fl-days > li[data-off] { background: var(--fx-soft); } .fl-days > li[data-today] { background: var(--fx-fill); }
+.fl-days time { display: grid; justify-items: center; gap: 1px; color: var(--fx-muted); font-size: 11px; } .fl-days time b { color: var(--fx-ink); font-size: 17px; font-weight: 600; letter-spacing: -.02em; line-height: 22px; } .fl-days li[data-off] time b { color: var(--fx-muted); }
+.fl-days a { display: block; width: min(100%, 56px); border-radius: 10px; transition: transform .16s ease-out; } .fl-days a:hover { transform: translateY(-3px); } .fx-shell .fl-days .ob-garment { display: grid; place-items: center; width: 100%; height: auto; aspect-ratio: 1; background: #fff; box-shadow: 0 0 0 1px var(--fx-fill), 0 3px 0 -1px var(--stage); border-radius: 10px; } .fl-days small { color: var(--fx-muted); font-size: 11px; }
+
+/* Calendar: each order is a ribbon running through its days, in the colour of the stage it is at */
+.fx-shell .sc-calendar { overflow: hidden; } .fx-shell .sc-calendar [role='row'] { grid-template-columns: repeat(7, minmax(0, 1fr)); } .fx-shell .sc-calendar .sc-week { position: relative; border-top: 1px solid var(--fx-fill); }
+.fx-shell .sc-calendar .sc-week [role='row'] { min-height: 100%; } .fx-shell .sc-calendar [role='cell'] { min-height: 48px; padding: 8px 6px calc(8px + var(--lanes, 0) * 32px); border: 0; border-left: 1px solid var(--fx-fill); margin: 0; transition: background-color .15s ease; } .fx-shell .sc-calendar [role='cell']:first-child { border-left: 0; } .fx-shell .sc-calendar [role='cell']:hover { background: var(--fx-soft); }
+.fx-shell .sc-calendar .is-off { background: var(--fx-soft); } .fx-shell .sc-calendar .is-today { background: var(--fx-fill); }
+.fx-shell .sc-ribbons { position: absolute; left: 0; right: 0; bottom: 6px; display: grid; gap: 4px; pointer-events: none; }
+.fx-shell .sc-ribbon { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); height: 28px; padding: 0; border: 0; background: none; font: inherit; text-align: left; } .sc-ribbon i { position: relative; grid-row: 1; pointer-events: auto; height: 28px; margin: 0 0 0 1px; background: color-mix(in srgb, var(--stage) 42%, #fff); transition: background-color .15s ease; cursor: pointer; animation: fx-sew .5s cubic-bezier(.2, .7, .2, 1); }
+.sc-ribbon i::after { display: none; content: ''; position: absolute; left: 3px; right: 3px; bottom: 3px; height: 2px; background: var(--stage); mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 8px); -webkit-mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 8px); } .sc-ribbon:hover i { background: color-mix(in srgb, var(--stage) 60%, #fff); }
+.sc-ribbon i[data-first] { margin-left: 5px; border-radius: 9px 0 0 9px; } .sc-ribbon i[data-last] { margin-right: 5px; border-radius: 0 9px 9px 0; } .sc-ribbon i[data-first][data-last] { border-radius: 9px; } .sc-ribbon[data-quote] i { background: #fff; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 45%, #fff); }
+.sc-ribbon > span { position: relative; z-index: 1; grid-row: 1; display: flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding-left: 9px; overflow: hidden; font-size: 11.5px; font-weight: 500; white-space: nowrap; pointer-events: none; } .sc-ribbon > span b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; } .fx-shell .sc-ribbon .ob-garment { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #fff; } .fx-shell .sc-ribbon .ob-garment svg { width: 16px; height: 16px; }
+.fx-shell .sc-ribbon[data-late] > span::after { content: ''; flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--fx-bad); }
+.fx-shell .sc-chip { border-left: 0; border-radius: 7px; padding: 4px 7px; } .fx-shell .is-today > .sc-day { background: var(--fx-ink); }
+
+/* Timeline and heat map */
+.fx-shell .sc-bar-stage { height: 22px; margin-top: -11px; border-radius: 6px; transition: filter .15s ease, box-shadow .15s ease; } .fx-shell .sc-bar-stage:hover { filter: brightness(1.06) saturate(1.1); z-index: 2; } .fx-shell .sc-bar-stage > span { line-height: 22px; }
+.fx-shell .sc-name { position: relative; padding-left: 46px; } .fx-shell .sc-name > .ob-garment { position: absolute; left: 0; top: 2px; display: grid; place-items: center; width: 36px; height: 36px; }
+@media (prefers-reduced-motion: reduce) { .fx-shell *, .fx-shell *::after { animation: none !important; transition: none !important; } }
+@media (max-width: 1179px) { .fl-days { grid-template-columns: repeat(14, 76px); overflow-x: auto; scrollbar-width: none; } }
+@media (max-width: 767px) { .fl-days { margin: 0 -16px; padding: 0 16px; } .fl-days > li { min-height: 140px; } .fx-shell .st2-columns { height: 180px; gap: 3px; } .sc-ribbon > span b { font-size: 10.5px; } .fx-shell .sc-chip { font-size: 9.5px; padding: 3px 4px; } .fx-shell .sc-name { padding-left: 0; } .fx-shell .sc-name > .ob-garment { display: none; } }

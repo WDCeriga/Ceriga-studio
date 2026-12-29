@@ -6,7 +6,7 @@
 /* ---------- Sidebar: a labelled rail ---------- */
 @media (min-width: 768px) {
   html[data-device=tablet] .cx-shell[data-rail] .cx-side { width: 88px; padding: 14px 6px 12px; }
-  html[data-device=tablet] .cx-shell[data-rail] .cx-main { margin-left: 88px; }
+  html[data-device=tablet] .cx-shell[data-rail] .cx-main { margin-left: 100px; }
   html[data-device=tablet] .cx-shell[data-rail] .cx-new { width: 56px; height: 44px; border-radius: 12px; }
   html[data-device=tablet] .cx-shell[data-rail] .cx-search-trigger { width: 56px; height: 40px; margin-top: -6px; border-radius: 12px; }
   html[data-device=tablet] .cx-shell[data-rail] .cx-nav { gap: 4px; }

@@ -11,7 +11,7 @@
   /* Running stitches: thread, then a gap. Same rhythm as the loader's seam. */
   --cx-stitch-red: repeating-linear-gradient(90deg, var(--cx-thread) 0 6px, transparent 6px 10px);
   --cx-stitch-ink: repeating-linear-gradient(90deg, var(--cx-ink) 0 5px, transparent 5px 8px);
-  --cx-seam: repeating-linear-gradient(90deg, #dcdbd7 0 4px, transparent 4px 7px);
+  --cx-seam: repeating-linear-gradient(90deg, #cbcac6 0 4px, transparent 4px 7px);
 }
 
 /* ---------- Focus: a stitched outline instead of a plain ring ---------- */
@@ -31,7 +31,7 @@
 .cx .cx-row { border-top: 0; background-image: var(--cx-seam); background-position: top left; background-size: 100% 1px; background-repeat: no-repeat; }
 .cx .cx-row:first-child { background-image: none; }
 .cx .ot-row:not(.ot-headrow) { border-bottom: 0; background-image: var(--cx-seam); background-position: bottom left; background-size: 100% 1px; background-repeat: no-repeat; }
-.cx .ot-row[data-you] { background-image: var(--cx-seam), linear-gradient(90deg, #fdf4f3, transparent 40%); background-size: 100% 1px, 100% 100%; }
+.cx .ot-row[data-you] { background-image: var(--cx-seam), linear-gradient(90deg, #f7f7f8, transparent 40%); background-size: 100% 1px, 100% 100%; }
 
 /* ---------- Woven labels: order type chips get a stitched edge ---------- */
 .cx .ot-type { outline: 1px dashed rgba(31, 31, 29, .22); outline-offset: -3px; }
@@ -49,11 +49,11 @@
 }
 .cx :is(.pj-empty, .op-empty, .ib-empty)::after {
   /* Only breaks the dashed line under the scissors: a thin strip in the card's own colour, no box. */
-  content: ''; position: absolute; top: 0; left: 22px; width: 24px; height: 2px; background: var(--cx-empty-bg, #f6f6f4); z-index: 0;
+  content: ''; position: absolute; top: 0; left: 22px; width: 24px; height: 2px; background: var(--cx-empty-bg, #f0f0ee); z-index: 0;
 }
 .cx .pj-empty { --cx-empty-bg: var(--cx-tint); }
-.cx .op-empty { --cx-empty-bg: #f3f2ef; }
-.cx .ib-empty { --cx-empty-bg: #f6f6f4; }
+.cx .op-empty { --cx-empty-bg: #ebebec; }
+.cx .ib-empty { --cx-empty-bg: #f0f0ee; }
 .cx :is(.pj-empty, .op-empty, .ib-empty)::before { z-index: 1; }
 
 
