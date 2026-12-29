@@ -239,7 +239,9 @@ export function planFactory(facts: FactoryFacts, options: PlanOptions = {}): Pla
     const last = stages[stages.length - 1];
     if (!failed && last && order.finishOn && toDay(order.finishOn) > toDay(last.end)) last.end = order.finishOn;
     const finish = failed || !last ? null : last.end, late = finish && order.dueOn ? daysBetween(order.dueOn, finish) : null;
-    const risk = order.state !== 'active' ? null : late !== null && late > 0 ? 'late' : order.problem || order.rework || failed ? 'blocked' : late !== null && -late < facts.rules.bufferDays ? 'tight' : null;
+    // Days to spare suit the length of the job: a two-week sample cannot keep as many free as a two-month run.
+    const spare = order.dueOn ? Math.min(facts.rules.bufferDays, Math.max(1, Math.floor((toDay(order.dueOn) - toDay(order.releasedOn ?? order.createdOn)) * .15))) : 0;
+    const risk = order.state !== 'active' ? null : late !== null && late > 0 ? 'late' : order.problem || order.rework || failed ? 'blocked' : late !== null && -late < spare ? 'tight' : null;
     return { key: order.key, id: order.id, fact: order, tentative, stages, lineId, start: stages[0]?.start ?? null, finish, due: order.dueOn, late, risk, estimate: !linesMode || !sewing.length || units === null, movable: failed || !movable?.start ? null : movable };
   };
 

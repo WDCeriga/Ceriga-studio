@@ -69,6 +69,8 @@ const late=factory({orders:[order('big',{units:2500,releasedOn:'2026-12-14',dueO
 plan=p.planFactory(late);const hot=plan.orders.find(o=>o.key==='hot');assert.equal(hot.risk,'late');
 const fixes=p.fixesFor(late,plan,'hot');assert.ok(fixes.length,'There is at least one way to win time');for(const fix of fixes){assert.ok(fix.finish<hot.finish);assert.equal(fix.saves,p.daysBetween(fix.finish,hot.finish));}
 const move=fixes.find(f=>f.kind==='move');assert.ok(move);assert.ok(p.planFactory(late,{changes:{[move.order]:{startOn:move.startOn}}}).orders.find(o=>o.key==='big').late<=0,'The moved order is still on time');
+// A two-week sample is fine with 2 days to spare; a long order keeps the factory's own 3.
+for(const [ago,risk] of [[3,null],[60,'tight']]){const plan=dueOn=>p.planFactory(factory({orders:[order('c',{dueOn,releasedOn:p.fromDay(p.toDay(factory({}).today)-ago)})]})).orders[0];const {finish}=plan('2027-12-01');assert.equal(plan(p.fromDay(p.toDay(finish)+2)).risk,risk,finish);}
 assert.equal(p.planFactory(factory({orders:[order('b',{problem:'Zips missing',dueOn:'2027-06-01'})]})).orders[0].risk,'blocked');
 assert.equal(p.planFactory(factory({orders:[order('b')]})).orders[0].late,null,'Without a due date nothing is called late');
 assert.equal(p.planFactory(factory({orders:[order('b',{finishOn:'2027-04-01'})]})).orders[0].finish,'2027-04-01');
