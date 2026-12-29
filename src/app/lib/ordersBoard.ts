@@ -25,6 +25,8 @@ export type BoardFact = {
   paid?: boolean; paymentVerified?: boolean; valueCents?: number | null; currency?: string | null; quotesAsked?: number; quotesIn?: number;
   // Factory only
   ref?: string | null; client?: string | null; returning?: boolean; productRef?: string | null; progressVersion?: number; expected?: string | null;
+  /** When the factory's own schedule finishes the work. Only on factory pages, for people who may see the schedule. */
+  finish?: string | null;
   reason?: string | null; quotedAt?: string | null; drafting?: boolean; priceCents?: number | null; comparison?: boolean;
 };
 
@@ -40,7 +42,7 @@ export type BoardData = {
 
 export type BoardOrder = BoardFact & {
   group: Stage; owner: Owner; where: string; action: string; task: TaskKind | null; href: string;
-  days: number | null; health: Health; dueGroup: DueGroup; quietDays: number; garmentType: GarmentType; tint: string | null;
+  days: number | null; /** Days the work runs past the promised day. */ slip: number; health: Health; dueGroup: DueGroup; quietDays: number; garmentType: GarmentType; tint: string | null;
 };
 
 const DAY = 86_400_000;
@@ -149,17 +151,21 @@ export function describeOrder(order: BoardFact, role: BoardRole, permissions: st
   const inProduction = order.released && ['paid', 'processing'].includes(order.status);
   const quietDays = daysSince(inProduction ? order.progressAt ?? order.updatedAt : order.updatedAt, now);
   const quiet = inProduction && quietDays >= QUIET_DAYS;
-  const step = (role === 'admin' ? adminStep : factoryStep)(order, overdue, quiet);
+  // `due` stays the promised day. Once the factory has given a new one, nobody is asked for it again until that passes too.
+  const promised = inProduction && (daysUntil(order.expected ?? null, now) ?? -1) >= 0;
+  const step = (role === 'admin' ? adminStep : factoryStep)(order, overdue && !promised, quiet);
   const allowed = role === 'admin' || !step.permission || permissions.includes(step.permission);
+  // The date the factory gave itself, or else where its schedule ends, against the promised day.
+  const ends = inProduction ? order.expected ?? order.finish : null, slip = ends && due ? Math.max(0, (daysUntil(ends, now) ?? 0) - days!) : 0;
   const finished = step.group === 'delivered' || step.group === 'declined';
   const health: Health = finished ? 'done' : overdue ? 'late'
-    : (days !== null && days <= RISK_DAYS && step.owner !== 'courier') || order.delayed || order.qcStatus === 'changes_required' || quiet ? 'risk' : 'ok';
+    : (days !== null && days <= RISK_DAYS && step.owner !== 'courier') || slip > 0 || order.delayed || order.qcStatus === 'changes_required' || quiet ? 'risk' : 'ok';
   const base = role === 'admin' ? '/superadmin/orders/' : '/manufacturer/orders/';
   return {
     ...order, due, group: step.group, owner: step.owner, where: step.where,
     action: allowed ? step.action : 'view', task: allowed && !finished ? step.task ?? null : null,
     href: allowed && step.href ? step.href : base + order.id,
-    days, health, quietDays, garmentType: garmentType(order), tint: colourTint(order),
+    days, slip, health, quietDays, garmentType: garmentType(order), tint: colourTint(order),
     dueGroup: days === null ? 'undated' : days < 0 ? 'overdue' : days === 0 ? 'today' : days <= 7 ? 'week' : 'later',
   };
 }

@@ -16,7 +16,7 @@ export function FactoryOrdersBoard() {
   const { access } = useFactoryAccess();
   const factoryId = access?.factoryId ?? null;
   const permissions = access?.permissions ?? [];
-  const board = useOrdersBoard('factory', factoryId && user ? factoryId + ':' + user.id : null);
+  const board = useOrdersBoard('factory', factoryId && user ? factoryId + ':' + user.id : null, permissions.includes('calendar'));
   return <OrdersWorkspace key={factoryId} role="factory" board={board} permissions={permissions} crumb={b('crumbFactory')}
     person={user ? { name: user.name || user.email, detail: translateInterfaceLabel(teamRoleNames[access?.role ?? ''] ?? b('teamMember')) } : undefined}
     productionBanner={permissions.includes('production') ? orders => <WeeklyCheckIn orders={orders} onSaved={() => void board.refresh()} /> : undefined}

@@ -62,4 +62,26 @@ try {
   await act('advance'); await root(); const event = await one("select id from production_timeline_events where order_id=$1 and kind='manual' order by created_at desc limit 1", [order]);
   const before = (await dates()).changes.length; await act('undo', { event }); assert.ok((await dates()).changes.length >= before - 1 && before - 1 >= 4); assert.deepEqual(await told(), []); assert.equal((await dates()).stage, 'cutting_sewing');
   console.log('PASS a finished stage is one plain message, and an undo leaves none.');
+
+  // The promise the factory quoted is the due date for everybody, not the estimate from default stage lengths.
+  await root();
+  const second = await (async () => { await asAccount(db, customer); return (await one('select create_customer_order($1)', [{ kind: 'production', product_name: 'Sample hoodie', garment_type: 'hoodie', order_quantities: { sample: { id: 'sample', kind: 'sample', targetTotal: 1, bySize: { m: 1 } }, bulkRuns: [] } }])).id; })();
+  await db.exec('reset role; alter table orders disable trigger user');
+  await db.query(`update orders set status='processing',factory_status='in_production',assigned_manufacturer_id=$2,production_released_at=now(),offer_issued_at=now(),selected_price_option_id='s',price_options='[{"id":"s","leadTimeDays":14}]' where id=$1`, [second, factory]);
+  await db.exec('alter table orders enable trigger user');
+  await db.query('insert into factory_customer_references(manufacturer_id,customer_id) values($1,$2) on conflict do nothing', [factory, customer]);
+  await db.query('insert into order_product_history(order_id) values($1) on conflict do nothing', [second]);
+  await root(); await db.query('select production_ensure_plan($1)', [second]); await db.query('select production_refresh($1,$2)', [second, factory]);
+  const promise = await one("select (production_released_at at time zone 'UTC')::date::text from orders where id=$1", [second]).then(from => day(from, 14));
+  const seen = async () => { await asAccount(db, customer); return one('select customer_order_dates($1)', [second]); };
+  const first = await seen(); assert.deepEqual([first.readyOn, first.firstOn, first.changes.length], [promise, promise, 0]);
+  await asAccount(db, factory);
+  assert.equal((await one('select factory_orders_board()')).orders.find(row => row.id === second).due, promise);
+  assert.equal((await one('select factory_schedule()')).orders.find(row => row.id === second).dueOn, promise);
+  await root(); const row = (await db.query('select t.revision,coalesce((select max(version) from order_production_updates where order_id=t.order_id),0) version from order_production_timelines t where order_id=$1', [second])).rows[0];
+  await asAccount(db, factory);
+  await one('select production_action($1,$2,$3::jsonb,$4,$5,$6)', [second, 'delay', JSON.stringify({ days: 7, reason: 'Late fabric' }), row.revision, row.version, randomUUID()]);
+  const slipped = await seen(); assert.equal(slipped.firstOn, promise); assert.ok(slipped.readyOn > promise);
+  await asAccount(db, factory); assert.equal((await one('select factory_orders_board()')).orders.find(item => item.id === second).due, promise);
+  console.log('PASS the promised day is the due date everywhere, and a delay moves only what the customer is told.');
 } finally { await db.close(); }

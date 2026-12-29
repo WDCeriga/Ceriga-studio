@@ -55,7 +55,10 @@ export function ManufacturerDashboard() {
     EVENTS.forEach(name => window.addEventListener(name, update)); const timer = setInterval(update, 60000);
     return () => { clearInterval(timer); EVENTS.forEach(name => window.removeEventListener(name, update)); };
   }, [usable, scope]);
-  const plan = useMemo(() => schedule.data && { facts: schedule.data, plan: planFactory(schedule.data) }, [schedule.data]), orders = useMemo(() => board.data?.orders.map(order => describeOrder(order, 'factory', permissions, now)) ?? null, [board.data, permissions, now]);
+  const plan = useMemo(() => schedule.data && { facts: schedule.data, plan: planFactory(schedule.data) }, [schedule.data]), orders = useMemo(() => {
+    const ends = new Map(plan?.plan.orders.map(order => [order.id, order.finish]));
+    return board.data?.orders.map(order => describeOrder({ ...order, finish: ends.get(order.id) }, 'factory', permissions, now)) ?? null;
+  }, [board.data, plan, permissions, now]);
   const convert: Convert = (cents, from) => sumConvertedMinor([{ cents, currency: from }], currency.currency), source = <T,>(on: boolean, data: T | null, error: boolean, retry: () => unknown): Source<T> => ({ on, data, error, retry: () => void retry() });
   if (authReady && ready && !usable) return <p role="alert" className="fh-none">{fh('noFactory')}</p>;
   const first = (user?.name ?? '').trim().split(/\s+/)[0];

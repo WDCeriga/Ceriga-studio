@@ -41,8 +41,7 @@ export type Status = { tone: Tone; key: string; values?: Record<string, unknown>
 export function orderStatus(order: BoardOrder, short: Set<string>): Status {
   if (order.days !== null && order.days < 0) return { tone: 'bad', key: 'daysLate', values: { count: -order.days } };
   if (order.where === 'qcFix') return { tone: 'bad', key: 'qcChanges' };
-  const slip = order.expected && order.due ? daysBetween(order.due, order.expected) : 0;
-  if (slip > 0) return { tone: 'warn', key: 'slips', values: { count: slip } };
+  if (order.slip > 0) return { tone: 'warn', key: 'slips', values: { count: order.slip } };
   if (short.has(order.id)) return { tone: 'warn', key: 'materialShort' };
   if (order.delayed) return { tone: 'warn', key: 'delayed' };
   if (order.owner === 'ceriga') return { tone: 'calm', key: 'withCeriga' };

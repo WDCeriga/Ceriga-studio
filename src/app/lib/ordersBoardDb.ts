@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepAnswer, lastAnswer } from './lastAnswer';
 import { getSupabase } from './supabaseClient';
+import type { FactoryFacts } from '../../../supabase/functions/_shared/schedulePlanner';
 import type { BoardData, BoardRole, BoardView } from './ordersBoard';
 
 async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -13,6 +14,12 @@ export async function fetchOrdersBoard(role: BoardRole): Promise<BoardData> {
   const data = await rpc<BoardData | null>(role === 'admin' ? 'admin_orders_board' : 'factory_orders_board');
   if (!data || !Array.isArray(data.orders)) throw new Error('The database did not return the orders.');
   return data;
+}
+/** When each order in production finishes on the factory's own schedule, so every page agrees with it on what is at risk. */
+async function fetchFinishes(): Promise<Map<string, string>> {
+  const [facts, { planFactory }] = await Promise.all([rpc<FactoryFacts>('factory_schedule'), import('../../../supabase/functions/_shared/schedulePlanner')]);
+  if (!Array.isArray(facts?.orders)) throw new Error('The schedule could not be read.');
+  return new Map(planFactory(facts).orders.flatMap(order => order.id && order.finish && !order.tentative ? [[order.id, order.finish] as const] : []));
 }
 /** Records a visit, or sets the star when `starred` is given. Returns the saved star. */
 export const markOrder = (id: string, role: BoardRole, starred?: boolean) =>
@@ -35,13 +42,14 @@ export const sendProductionUpdate = (update: ProductionUpdate) => rpc<string>('u
 });
 
 /** Loads the board and keeps it fresh. `scope` is the account or factory, so one workspace never shows another's orders. */
-export function useOrdersBoard(role: BoardRole, scope: string | null) {
+export function useOrdersBoard(role: BoardRole, scope: string | null, schedule = false) {
   const key = scope && role + ':' + scope;
   const [state, setState] = useState<{ scope: string; data: BoardData } | null>(() => { const data = lastAnswer<BoardData>(key); return scope && data ? { scope, data } : null; });
   useEffect(() => { if (key && state?.scope === scope) keepAnswer(key!, state!.data); }, [key, scope, state]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const request = useRef(0);
+  const [finishes, setFinishes] = useState<{ scope: string; days: Map<string, string> } | null>(null);
+  const request = useRef(0), closed = useRef<string | null>(null);
   const refresh = useCallback(async () => {
     if (!scope) return;
     const current = ++request.current;
@@ -49,12 +57,15 @@ export function useOrdersBoard(role: BoardRole, scope: string | null) {
     try {
       const data = await fetchOrdersBoard(role);
       if (current === request.current) { setState({ scope, data }); setError(''); }
+      // The list never waits for the schedule. Only asked for with `schedule`, for people who may open it.
+      if (schedule && closed.current !== scope && data.orders.some(order => order.released && !order.completedAt))
+        void fetchFinishes().then(days => { if (current === request.current) setFinishes({ scope, days }); }, cause => { if (/denied|permission/i.test(String((cause as Error)?.message))) closed.current = scope; });
     } catch (cause) {
       if (current === request.current) setError(cause instanceof Error ? cause.message : 'The orders could not be loaded.');
     } finally {
       if (current === request.current) setLoading(false);
     }
-  }, [role, scope]);
+  }, [role, scope, schedule]);
   useEffect(() => {
     setError('');
     void refresh();
@@ -68,5 +79,10 @@ export function useOrdersBoard(role: BoardRole, scope: string | null) {
     ...previous, data: { ...previous.data, orders: previous.data.orders.map(order => order.id === id ? { ...order, starred } : order) },
   });
   const setDefaultView = (view: BoardView) => setState(previous => previous && { ...previous, data: { ...previous.data, view: { ...previous.data.view, defaultView: view } } });
-  return { data: state && state.scope === scope ? state.data : null, error, loading, refresh, setStarred, setDefaultView };
+  const data = useMemo(() => {
+    if (!state || state.scope !== scope) return null;
+    if (finishes?.scope !== scope) return state.data;
+    return { ...state.data, orders: state.data.orders.map(order => finishes.days.has(order.id) ? { ...order, finish: finishes.days.get(order.id) } : order) };
+  }, [state, finishes, scope]);
+  return { data, error, loading, refresh, setStarred, setDefaultView };
 }

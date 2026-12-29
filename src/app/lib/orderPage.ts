@@ -26,7 +26,7 @@ export type OrderStep = { key: 'quote' | 'approval' | 'sample' | 'bulk' | 'qc' |
 const REACHED: Record<Stage, number> = { quote: 0, approval: 1, sample: 2, bulk: 2, qc: 3, shipping: 4, delivered: 6, declined: 0 };
 /** One order makes either samples or a bulk run, so the making step is named after the run the client chose. */
 export function orderSteps(order: BoardOrder, full?: Pick<UserOrder, 'productionReleasedAt' | 'dueQuoteBy'>): OrderStep[] {
-  const at = REACHED[order.group], making = order.expected ?? order.due;
+  const at = REACHED[order.group];
   const step = (key: OrderStep['key'], index: number, done: [string, string | null | undefined], open: [string, string | null | undefined]): OrderStep => {
     const state = at > index ? 'done' : at === index && order.group !== 'declined' ? 'now' : 'next';
     const [note, date] = state === 'done' ? done : open;
@@ -35,7 +35,7 @@ export function orderSteps(order: BoardOrder, full?: Pick<UserOrder, 'production
   return [
     step('quote', 0, ['sentOn', order.quotedAt], order.quotedAt && order.owner !== 'factory' ? ['sentOn', order.quotedAt] : ['dueOn', full?.dueQuoteBy ?? (at === 0 ? order.due : null)]),
     step('approval', 1, ['releasedOn', full?.productionReleasedAt], ['', null]),
-    step(order.run === 'sample' ? 'sample' : 'bulk', 2, ['', null], ['dueOn', order.released ? making : null]),
+    step(order.run === 'sample' ? 'sample' : 'bulk', 2, ['', null], ['dueOn', order.released ? order.due : null]),
     step('qc', 3, ['', null], ['', null]),
     step('shipping', 4, ['', null], ['shipBy', order.released && at < 4 ? order.due : null]),
     step('delivered', 5, ['deliveredOn', order.completedAt], ['', null]),

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { ClipboardList, ArrowRight, Check, Clock, FileText, MessageSquare, MoreHorizontal, Star } from 'lucide-react';
+import { CalendarRange, ClipboardList, ArrowRight, Check, Clock, FileText, MessageSquare, MoreHorizontal, Star } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useFactoryAccess } from '../../../contexts/FactoryAccessContext';
 import type { UserOrder } from '../../../data/userOrders';
-import { translateInterfaceLabel, useCerigaTranslation } from '../../../i18n/i18n';
+import { translateInterface, translateInterfaceLabel, useCerigaTranslation } from '../../../i18n/i18n';
 import { clientLink, useFactoryHistory, type OrderHistory } from '../../../lib/factoryOrderHistory';
 import { fetchComparisonRequests, loadFactoryQuoteWorkspace, type FactoryQuoteWorkspace } from '../../../lib/manufacturerQuote';
 import { describeOrder, orderCode, type BoardData, type BoardOrder } from '../../../lib/ordersBoard';
@@ -107,7 +107,7 @@ export function FactoryOrderPage({ id }: { id: string }) {
   const { user } = useAuth();
   const { access, ready, error: accessError } = useFactoryAccess();
   const factoryId = access?.factoryId, permissions = access?.permissions ?? [];
-  const board = useOrdersBoard('factory', factoryId && user ? factoryId + ':' + user.id : null);
+  const board = useOrdersBoard('factory', factoryId && user ? factoryId + ':' + user.id : null, permissions.includes('calendar'));
   const { loaded, error, reload } = useFactoryOrder(id, factoryId, permissions.includes('quote'));
   const full = loaded?.order ?? null;
   const listed = board.data?.orders.find(order => order.id === id);
@@ -192,7 +192,7 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
               {order.client && permissions.includes('customers') && <DropdownMenuItem onSelect={() => void navigate(clientLink(order.client!))}>{o('clientOrders')}</DropdownMenuItem>}
             </DropdownMenuContent></DropdownMenu></span></div>
       <p className="op-meta">{joined(order.ref && o('yourRef', { ref: order.ref }), order.client && b('clientNamed', { client: order.client }), order.returning && o('returning'), b('where_' + (order.where === 'newRequest' && order.drafting ? 'drafting' : order.where)), quantity)}</p>
-      <div className="op-hero-line">{order.health !== 'done' && order.days !== null && <span className="fl-due" data-tone={order.health === 'late' ? 'late' : order.days <= 2 ? 'soon' : undefined}><Clock aria-hidden />{dueText(order)}</span>}<AssignPeople orderId={order.id} title={order.title || b('untitled')} names /></div>
+      <div className="op-hero-line">{order.health !== 'done' && order.days !== null && <span className="fl-due" data-tone={order.health === 'late' ? 'late' : order.days <= 2 ? 'soon' : undefined}><Clock aria-hidden />{dueText(order)}</span>}{order.slip > 0 && <Link className="fl-due op-slip" data-tone="soon" to="/manufacturer/schedule"><CalendarRange aria-hidden />{joined(translateInterface('schedule.finishes') + ' ' + shortDate(order.expected ?? order.finish), translateInterface('schedule.daysLate', { count: order.slip }))}</Link>}<AssignPeople orderId={order.id} title={order.title || b('untitled')} names /></div>
       {order.health !== 'done' && order.group !== 'declined' && !(mine && onIt) && <div className="op-next" data-mine={mine || undefined}><span><small>{floorText('nextStep')}</small><strong>{mine ? b('action_' + order.action) : floorText('waitingCeriga')}</strong></span>
         {mine && <Link className="ob-button ob-dark" to={order.href}>{b('action_' + order.action)}<ArrowRight aria-hidden /></Link>}</div>}
       </div></div>
