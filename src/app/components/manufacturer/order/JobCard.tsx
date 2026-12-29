@@ -6,11 +6,12 @@ import { CARD_LANGUAGES, isCardLanguage, type CardLanguage, type JobCard as Step
 import type { UserOrder } from '../../../data/userOrders';
 import { activeLocale, translateInterface, translateInterfaceLabel, type TranslationKey } from '../../../i18n/i18n';
 import { savedJobCard, writeJobCard } from '../../../lib/factoryAi';
-import { requestedRuns } from '../../../lib/orderPage';
+import { orderTabHref, requestedRuns } from '../../../lib/orderPage';
 import { orderCode, type BoardOrder } from '../../../lib/ordersBoard';
 import { qrPath, qrSquares } from '../../../lib/qr';
 import { sizePlan } from '../../../lib/sizeCheck';
 import { dueText, GarmentArt, joined, useBoardText } from '../../orders/board/parts';
+import { ApprovedImage, type Asset } from '../ManufacturerOrderDetailsView';
 import './job-card.css';
 
 export const aiText = (key: string, values?: Record<string, unknown>) => translateInterface(('factoryAi.' + key) as TranslationKey, values);
@@ -25,7 +26,7 @@ export function cardLanguage(): CardLanguage {
 const nameOf = (language: string) => { try { const name = new Intl.DisplayNames([language], { type: 'language' }).of(language) ?? language; return name.charAt(0).toLocaleUpperCase(language) + name.slice(1); } catch { return language; } };
 
 /** One page for the floor: what to make, how many of each size, the measurements, and the steps in the team's language. */
-export function JobCard({ order, full, specs, facts, factoryId, back }: { order: BoardOrder; full: UserOrder; specs: Record<string, unknown>; facts: [string, string][]; factoryId: string; back: string }) {
+export function JobCard({ artwork, order, full, specs, facts, factoryId, back }: { artwork: Asset[]; order: BoardOrder; full: UserOrder; specs: Record<string, unknown>; facts: [string, string][]; factoryId: string; back: string }) {
   const b = useBoardText();
   const [language, setLanguage] = useState(cardLanguage), [steps, setSteps] = useState<Steps | null>(null), [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -62,6 +63,7 @@ export function JobCard({ order, full, specs, facts, factoryId, back }: { order:
       {making.length > 0 && <section><h3>{aiText('pieces')}</h3><ul className="jc-sizes">{sizes.map(([size, count]) => <li key={size}><span>{size.toUpperCase()}</span><b>{count.toLocaleString()}</b></li>)}
         {(sizes.length !== 1 ? making : []).map(run => <li key={run.id} data-total><span>{aiText('total')}</span><b>{run.total.toLocaleString()}</b></li>)}</ul></section>}
       {facts.length > 0 && <dl className="jc-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>}
+      {artwork.length > 0 && <section><h3>{translateInterface('orderSpecification.file_artwork')}</h3><ul className="jc-art">{artwork.map((item, at) => <li key={item.id}><Link to={orderTabHref(order.id, 'files')} aria-label={translateInterface('orderSpecification.file_artwork') + ' ' + (at + 1)}><ApprovedImage orderId={order.id} factoryId={factoryId} asset={item} />{artwork.length > 1 && <b>{at + 1}</b>}</Link></li>)}</ul></section>}
       {plan && <section><h3>{aiText('measurements', { unit: plan.unit })}</h3><div className="jc-table"><table><thead><tr><th scope="col"><span className="sr-only">{aiText('measure')}</span></th>{plan.sizes.map(size => <th key={size} scope="col">{size.toUpperCase()}</th>)}</tr></thead>
         <tbody>{plan.points.map(point => <tr key={point.key}><th scope="row">{translateInterfaceLabel(point.name)}</th>{plan.sizes.map(size => <td key={size}>{point.targets[size] ?? '–'}{point.allowed[size] && <small> ±{point.allowed[size]}</small>}</td>)}</tr>)}</tbody></table></div></section>}
       {steps ? <section className="jc-steps" lang={language} dir={language === 'ar' || language === 'ur' ? 'rtl' : 'ltr'}>

@@ -28,7 +28,10 @@ Deno.serve(async request=>{
     if(authError||!identity.user)throw new Refused('Sign in required.',401);
     const detail=await actor.rpc('factory_order_history_detail',{p_order:orderId});
     if(detail.error||!detail.data)throw new Refused('This order cannot be read yet.',403);
-    const facts=orderFacts({product:detail.data.order?.title,run:detail.data.order?.run_type,units:detail.data.order?.units,specification:detail.data.specification});
+    // The card shows these pictures above the steps, so the steps can point to them.
+    const files=action==='card'?await actor.rpc('factory_order_detail_assets',{p_order:orderId}):{data:null};
+    const artwork=((files.data??[]) as {role?:string;type?:string}[]).filter(file=>file.role==='artwork'&&/^image\/(png|jpeg|webp)$/.test(file.type??'')).length;
+    const facts=orderFacts({...(artwork?{artworkPicturesOnThisCard:Math.min(artwork,6)}:{}),product:detail.data.order?.title,run:detail.data.order?.run_type,units:detail.data.order?.units,specification:detail.data.specification});
     const db=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
 
     type Picture={bucket:string;path:string};
