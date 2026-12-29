@@ -1,0 +1,44 @@
+/* Check, find text and colour sets, above the bottom bar. */
+.cx-tools{z-index:1200;width:320px;max-width:calc(100vw - 24px);max-height:min(460px,calc(var(--radix-popover-content-available-height) - 8px));display:flex;flex-direction:column;overflow:hidden;border-radius:14px;background:#fff;color:#1f1f1d;font:400 13px/1.4 Inter,sans-serif;box-shadow:0 0 0 1px rgb(0 0 0/.06),0 2px 4px -1px rgb(0 0 0/.06),0 12px 32px rgb(0 0 0/.12);transform-origin:var(--radix-popover-content-transform-origin);animation:cx-tools-in .16s cubic-bezier(.2,.8,.2,1)}
+@keyframes cx-tools-in{from{opacity:0;transform:translateY(4px) scale(.98)}}
+@media(prefers-reduced-motion:reduce){.cx-tools{animation:none}}
+.cx-tools:focus{outline:none}
+.cx-tools button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.cx-tools button:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px #1f1f1d}
+.cx-tools button:disabled{opacity:.4;cursor:default}
+.cx-tools__tabs{display:flex;flex-shrink:0;gap:2px;padding:8px 8px 0}
+.cx-tools .cx-tools__tabs button{flex:1;height:32px;border-radius:8px;color:#6b6b67}
+.cx-tools .cx-tools__tabs button[aria-selected=true]{background:#f1f1ee;color:#1f1f1d;font-weight:500}
+.cx-tools__note{margin:0;padding:12px 14px;color:#6b6b67;font-size:12px}
+.cx-tools__clear{display:grid;justify-items:center;gap:3px;padding:26px 24px 30px;text-align:center}
+.cx-tools__clear strong{font-weight:500}
+.cx-tools__clear span{color:#6b6b67;font-size:12px}
+.cx-tools ul{flex:1;min-height:0;margin:0;padding:6px 8px 8px;overflow:auto;list-style:none}
+.cx-tools li{display:flex;align-items:center;gap:6px;border-radius:9px}
+.cx-tools li+li{margin-top:2px}
+@media(hover:hover){.cx-tools li:hover{background:#f6f6f4}}
+.cx-tools .cx-tools__issue{display:grid;flex:1;min-width:0;gap:1px;padding:8px;text-align:left}
+.cx-tools__issue small{overflow:hidden;color:#6b6b67;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.cx-tools__issue strong{font-weight:500}
+.cx-tools__issue span{color:#6b6b67;font-size:12px}
+.cx-tools .cx-tools__fix{flex-shrink:0;height:28px;margin-right:6px;padding:0 11px;border-radius:7px;background:#ededea;font-size:12px}
+.cx-tools__find,.cx-tools__palettes{display:flex;flex:1;flex-direction:column;min-height:0;gap:6px;padding:8px}
+.cx-tools label{display:flex;flex-shrink:0;align-items:center;gap:7px;height:36px;padding:0 10px;border-radius:9px;background:#f6f6f4;color:#6b6b67}
+.cx-tools label:focus-within{box-shadow:inset 0 0 0 1.5px #1f1f1d}
+.cx-tools label input[aria-label]{flex:1;min-width:0;height:100%;padding:0;border:0;outline:none;background:none;color:#1f1f1d;font:inherit}
+.cx-tools__options{display:flex;gap:6px}
+.cx-tools .cx-tools__options button{height:28px;padding:0 10px;border-radius:7px;background:#f6f6f4;color:#6b6b67;font-size:12px}
+.cx-tools .cx-tools__options button[aria-pressed=true]{background:#1f1f1d;color:#fff}
+.cx-tools__find ul{padding:0}
+.cx-tools__hits li>button:first-child{flex:1;min-width:0;overflow:hidden;padding:7px 8px;text-align:left;text-overflow:ellipsis;white-space:nowrap}
+.cx-tools__hits mark{border-radius:3px;background:#e4e4df;color:inherit}
+.cx-tools__hits small{padding-right:10px;color:#6b6b67}
+.cx-tools .cx-tools__main{flex-shrink:0;height:36px;border-radius:9px;background:#1f1f1d;color:#fff;font-weight:500}
+.cx-tools__palettes .cx-tools__note{padding:4px 4px 2px}
+.cx-tools__sets{display:grid;flex:1;min-height:0;grid-template-columns:1fr 1fr;align-content:start;gap:6px;overflow:auto}
+.cx-tools .cx-tools__sets button{display:grid;gap:5px;padding:5px 5px 7px;border-radius:9px;background:#f6f6f4;text-align:left}
+@media(hover:hover){.cx-tools .cx-tools__sets button:hover{background:#ededea}}
+.cx-tools__sets span{display:flex;height:34px;overflow:hidden;border-radius:6px;box-shadow:inset 0 0 0 1px rgb(0 0 0/.06)}
+.cx-tools__sets i{flex:1}
+.cx-tools__sets small{padding:0 3px;font-size:12px}
+@media(pointer:coarse){.cx-tools .cx-tools__fix,.cx-tools .cx-tools__options button{height:36px}.cx-tools .cx-tools__tabs button,.cx-tools label,.cx-tools .cx-tools__main{height:42px}}

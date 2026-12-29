@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Eye, EyeOff, GripVertical, Plus, Search, X } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, GripVertical, Plus, Search, X } from 'lucide-react';
 import type { DesignElement } from '../../PrintStudioEditor';
 import { FilteredImage } from '../../printsStudio/FilteredImage';
 import { MaterialSelect } from '../../shell/MaterialSelect';
@@ -7,7 +7,8 @@ import { usePrintsStudio } from '../../printsStudio/PrintsStudioContext';
 import { areaIsEmpty } from '../../../../lib/imageArea';
 import { StudioFold, StudioNumber, StudioPaint, StudioRange } from '../../shell/StudioControls';
 import { CUT_LOOKS, DARK_CLOTH_INK, IMAGE_FILTERS, MAX_LOOKS, SYSTEM_LOOKS, imageFilterControls, lookSettings, lookStack, setTopLook, type ImageFilterId, type ImageLook } from '../../../../lib/imageFilters';
-import { MATERIALS, RANDOM_MATERIALS, materialControls } from '../../../../lib/printMaterials';
+import { MATERIALS, RANDOM_MATERIALS, controlInUse, materialControls } from '../../../../lib/printMaterials';
+import { ColourFieldPad } from './ColourFieldPad';
 import { revealImageTool, useImageTool } from '../state/imageTool';
 import './image-looks.css';
 
@@ -17,10 +18,15 @@ const INK_TINTS = [
   { label: 'Tobacco', ink: '#6b4527', paper: '#f0e4cc' }, { label: 'Plum', ink: '#5a3357', paper: '#f1e6e4' }, { label: 'Black', ink: '#171717', paper: '#ffffff' },
 ];
 const LOOK_GROUPS: Record<string, string[]> = {
-  Essentials: ['none', 'bw', 'grayscale', 'vintage', 'washed', 'film', 'soft', 'vibrant', 'muted'],
+  Essentials: ['none', 'bw', 'grayscale', 'vintage', 'washed', 'film', 'grain', 'soft', 'vibrant', 'muted'],
   Colour: ['sepia', 'cold', 'warm', 'faded', 'dark', 'dreamy', 'retro', 'y2k', 'disposable', 'polaroid', 'invert'],
   Embroidery: MATERIALS.filter(item => item.group === 'Embroidery').map(item => item.id),
   'Puff & raised': MATERIALS.filter(item => item.group === 'Puff').map(item => item.id),
+  'Gems & studs': MATERIALS.filter(item => item.group === 'Gems').map(item => item.id),
+  'Metal & gloss': MATERIALS.filter(item => item.group === 'Metal').map(item => item.id),
+  'Fabric & leather': MATERIALS.filter(item => item.group === 'Fabric').map(item => item.id),
+  Treatments: MATERIALS.filter(item => item.group === 'Treatment').map(item => item.id),
+  'Colour & paint': MATERIALS.filter(item => item.group === 'Colour').map(item => item.id),
   Specialty: MATERIALS.filter(item => item.group === 'Specialty').map(item => item.id),
   Print: ['halftone', 'see-through-halftone', 'photocopy', 'threshold', 'stipple', 'engraving', 'contour-lines', 'dither', 'screen-print', 'newsprint', 'high-contrast-bw', 'duotone', 'tritone', 'posterize', 'comic'],
   Distort: ['paper-cut', 'slice-stretch', 'glitch', 'chromatic', 'pixelate', 'emboss', 'thermal'],
@@ -88,7 +94,8 @@ export function ImageLookControls({ element, update }: { element: DesignElement;
         return <div key={i} role="listitem" data-look-row data-dragging={drag?.from === i || undefined} data-drop={mark} data-hidden={item.hidden || undefined} aria-current={!adding && i === index || undefined} className="cx-looks__row">
           <button type="button" className="cx-looks__grip" aria-label={`Move ${nameOf(item.id)}. Use the arrow keys or drag`} disabled={looks.length < 2} onPointerDown={event => startDrag(event, i)}
             onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); event.stopPropagation(); move(i, i + (event.key === 'ArrowUp' ? -1 : 1)); } }}><GripVertical size={14} /></button>
-          <button type="button" className="cx-looks__name" onClick={() => { setPicked(i); setAdding(false); }}>{nameOf(item.id)}<small>{item.hidden ? 'Hidden' : `${item.area ? 'Part · ' : ''}${strength}%`}</small></button>
+          <button type="button" className="cx-looks__name" onClick={() => { if (item.id === 'retouch') { studio.setTool('select'); studio.setAreaEditing({ id: element.id, area: { parts: [] }, retouch: item.strokes ?? [] }); return; } setPicked(i); setAdding(false); }}>{nameOf(item.id)}<small>{item.hidden ? 'Hidden' : `${item.area ? 'Part · ' : ''}${strength}%`}</small></button>
+          <button type="button" aria-label={`Duplicate ${nameOf(item.id)}`} disabled={looks.length>=MAX_LOOKS||item.id==='retouch'} onClick={()=>{save([...looks.slice(0,i+1),structuredClone(item),...looks.slice(i+1)]);setPicked(i+1);setAdding(false);}}><Copy size={13}/></button>
           <button type="button" aria-label={`${item.hidden ? 'Show' : 'Hide'} ${nameOf(item.id)}`} aria-pressed={!item.hidden} onClick={() => change(i, { hidden: item.hidden ? undefined : true })}>{item.hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
           <button type="button" aria-label={`Remove ${nameOf(item.id)}`} onClick={() => remove(i)}><X size={14} /></button>
         </div>;
@@ -104,7 +111,8 @@ export function ImageLookControls({ element, update }: { element: DesignElement;
       </div></div>
       {look.id === 'area-fill' && <><StudioPaint label="Fill colour" allowGradients={false} value={look.inkColor ?? '#171717'} onChange={inkColor => change(index, { inkColor })} /><StudioRange label="Keep shading" value={look.detail ?? 0} onChange={detail => change(index, { detail })} /></>}
       {controls.some(control => control.key === 'shadowColor') && <div className="artwork-ink-tints" role="group" aria-label="Ink colours">{INK_TINTS.map(tint => <button key={tint.label} type="button" aria-pressed={look.shadowColor === tint.ink && look.highlightColor === tint.paper} onClick={() => change(index, { shadowColor: tint.ink, highlightColor: tint.paper })}><i style={{ background: `linear-gradient(135deg,${tint.ink} 50%,${tint.paper} 50%)` }} /><span>{tint.label}</span></button>)}</div>}
-      {controls.map(control => {
+      {look.id === 'colour-field' && <ColourFieldPad value={look.field} onChange={field => change(index, { field })} />}
+      {controls.filter(control => controlInUse(look.id, control.key, look as unknown as Record<string, unknown>)).map(control => {
         const set = (value: number | string) => change(index, { [control.key]: value });
         if (control.type === 'choice') return <div key={control.key} className="cx-look-choice"><span>{control.label}</span><div className="artwork-level-choices" role="group" aria-label={control.label}>{control.options.map(option => <button key={option.id} type="button" aria-pressed={(valueOf(control.key) ?? defaultOf(control)) === option.id} onClick={() => set(option.id)}>{option.label}</button>)}</div></div>;
         if (control.type === 'color') return <StudioPaint key={control.key} label={control.label} allowGradients={false} value={String(valueOf(control.key) ?? defaultOf(control))} onChange={set} />;

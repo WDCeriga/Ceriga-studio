@@ -1,14 +1,14 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowRight, Check, Minus, Plus, Trash2 } from 'lucide-react';
 import { ORDER_SIZE_KEYS, type OrderSizeKey } from '../../data/builderSteps';
-import { quantityLineWithTotal,quantityLineWithSize,quantityLineWithDistribution,applySizeChange, distributeQuantity, isSampleQuantityValid, maxBulkRuns, newBulkRun, setOrderMode, sumBreakdown, type OrderQuantityPlan, type OrderQuantityLine } from '../../data/orderQuantities';
+import { emptySizeBreakdown,quantityLineWithTotal,quantityLineWithSize,quantityLineWithDistribution,applySizeChange, distributeQuantity, isSampleQuantityValid, maxBulkRuns, newBulkRun, setOrderMode, sumBreakdown, type OrderQuantityPlan, type OrderQuantityLine } from '../../data/orderQuantities';
 import { BuilderSelect } from './shell/BuilderSelect';
 import './order-quantities-studio.css';
 
-type Props = { plan: OrderQuantityPlan; onChange: (plan: OrderQuantityPlan) => void; selectedRunId?: string; onRunChange?: (id: string) => void };
+type Props = { /** Hats, bags and scarves are ordered by quantity alone. */ oneSize?: boolean; plan: OrderQuantityPlan; onChange: (plan: OrderQuantityPlan) => void; selectedRunId?: string; onRunChange?: (id: string) => void };
 function activeRun(plan: OrderQuantityPlan, id?: string) { return plan.bulkRuns.find(run => run.id === id) ?? plan.sample; }
 
-export function OrderQuantitiesStudio({ plan, garment, name, colour = '#262626', selectedRunId, garmentScale=1, garmentFrame }: Props & { garment: ReactNode; name: string; colour?: string; garmentScale?: number; garmentFrame?:CSSProperties }) {
+export function OrderQuantitiesStudio({ oneSize, plan, garment, name, colour = '#262626', selectedRunId, garmentScale=1, garmentFrame }: Props & { garment: ReactNode; name: string; colour?: string; garmentScale?: number; garmentFrame?:CSSProperties }) {
   const line = activeRun(plan, selectedRunId);
   const total = sumBreakdown(line.bySize);
   const maximum = Math.max(1, ...Object.values(line.bySize));
@@ -22,7 +22,7 @@ export function OrderQuantitiesStudio({ plan, garment, name, colour = '#262626',
       <section className="order-canvas-breakdown" aria-label="Size breakdown">
         <span className="order-run-caption">{line.kind === 'sample' ? 'Samples' : `Bulk quote ${plan.bulkRuns.findIndex(run => run.id === line.id)+1}`}</span>
         <div className="order-total"><strong>{total.toLocaleString()} <small>{total === 1 ? 'unit' : 'units'}</small></strong></div>
-        <div className="order-curve">
+        {oneSize?<p className="order-one-size">One size</p>:<div className="order-curve">
           <svg viewBox="0 0 460 190" role="group" aria-label="Quantity by size">
             <line x1="30" x2="430" y1="146" y2="146" stroke="#e8e8e8" />
             <path d={curve} fill="none" stroke="#737373" strokeWidth="2" strokeLinecap="round" />
@@ -43,13 +43,13 @@ export function OrderQuantitiesStudio({ plan, garment, name, colour = '#262626',
               </g>;
             })}
           </svg>
-        </div>
+        </div>}
       </section>
     </div>
   </div>;
 }
 
-export function OrderRequestInspector({ plan, onChange, onContinue, selectedRunId, onRunChange }: Props & { onContinue: () => void }) {
+export function OrderRequestInspector({ oneSize, plan, onChange, onContinue, selectedRunId, onRunChange }: Props & { onContinue: () => void }) {
   const [localRun,setLocalRun] = useState('sample');
   const [distribution,setDistribution] = useState('custom');
   const line = activeRun(plan,selectedRunId ?? localRun);
@@ -61,7 +61,9 @@ export function OrderRequestInspector({ plan, onChange, onContinue, selectedRunI
   const selectRun = (id:string) => { setLocalRun(id);onRunChange?.(id);setDistribution('custom'); };
   const update = (next:OrderQuantityLine) => onChange(sample ? {...plan,sample:next} : {...plan,bulkRuns:plan.bulkRuns.map(run=>run.id===line.id?next:run)});
   const setQuantity = (quantity:number) => {
-    update(quantityLineWithTotal(line,quantity));
+    // Everything is counted under one key when the product has a single size.
+    const amounts = quantityLineWithTotal(line,quantity);
+    update(oneSize ? {...amounts,bySize:{...emptySizeBreakdown(),m:sumBreakdown(amounts.bySize)}} : amounts);
     setDistribution('balanced');
   };
   const setSize = (size:OrderSizeKey,value:number) => {
@@ -80,11 +82,11 @@ export function OrderRequestInspector({ plan, onChange, onContinue, selectedRunI
         {plan.bulkRuns.length < maxBulkRuns(plan.mode)&&<button className="order-icon-button" aria-label="Add another quantity" title="Add another quantity" onClick={()=>{const run=newBulkRun();onChange({...plan,bulkRuns:[...plan.bulkRuns,run]});selectRun(run.id);}}><Plus size={17}/></button>}
         {!sample&&plan.mode==='custom_clothing'&&<button className="order-icon-button" aria-label="Remove this quantity" onClick={()=>{onChange({...plan,bulkRuns:plan.bulkRuns.filter(run=>run.id!==line.id)});selectRun('sample');}}><Trash2 size={16}/></button>}
       </div>
-      <section className="order-editor-section"><label htmlFor="order-quantity">{sample?'Sample quantity':'Production quantity'}</label><div className="order-quantity-stepper"><button aria-label="Decrease total quantity" disabled={amount<=(sample?1:0)} onClick={()=>setQuantity(amount-1)}><Minus size={16}/></button><input id="order-quantity" aria-label={sample?'Sample quantity':'Production quote quantity'} type="number" inputMode="numeric" min={sample?1:0} step="1" value={amount} onChange={event=>setQuantity(Number(event.target.value))}/><span>{amount===1?'unit':'units'}</span><button aria-label="Increase total quantity" onClick={()=>setQuantity(amount+1)}><Plus size={16}/></button></div><p>{sample?'Order from one sample, in any size.':'Each quantity you add gets its own price in your quote.'}</p></section>
-      <section className="order-editor-section"><label>Sizes</label><div className="order-size-grid">{ORDER_SIZE_KEYS.map(size=><label key={size}><span>{size.toUpperCase()}</span><input aria-label={`${size.toUpperCase()} quantity`} type="number" inputMode="numeric" min="0" step="1" value={line.bySize[size]} onChange={event=>setSize(size,Number(event.target.value))}/></label>)}</div><div className="order-allocation-status">{sample?`${total} ${total===1?'sample':'samples'}`:total===amount?<><Check size={12}/>All units allocated</>:total<amount?`${amount-total} left to allocate`:`${total-amount} above quantity`}</div></section>
-      <section className="order-editor-section"><span className="order-section-label">Size split</span><div className="order-split" role="group" aria-label="Size split">{([['balanced','Balanced'],['even','Even'],['custom','Custom']] as const).map(([value,label])=><button key={value} type="button" aria-pressed={distribution===value} onClick={()=>distribute(value)}>{label}</button>)}</div></section>
+      <section className="order-editor-section"><label htmlFor="order-quantity">{sample?'Sample quantity':'Production quantity'}</label><div className="order-quantity-stepper"><button aria-label="Decrease total quantity" disabled={amount<=(sample?1:0)} onClick={()=>setQuantity(amount-1)}><Minus size={16}/></button><input id="order-quantity" aria-label={sample?'Sample quantity':'Production quote quantity'} type="number" inputMode="numeric" min={sample?1:0} step="1" value={amount} onChange={event=>setQuantity(Number(event.target.value))}/><span>{amount===1?'unit':'units'}</span><button aria-label="Increase total quantity" onClick={()=>setQuantity(amount+1)}><Plus size={16}/></button></div><p>{sample?oneSize?'Order from one sample.':'Order from one sample, in any size.':'Each quantity you add gets its own price in your quote.'}</p></section>
+      {oneSize?<section className="order-editor-section"><label>Sizes</label><p className="order-one-size">One size</p></section>:<><section className="order-editor-section"><label>Sizes</label><div className="order-size-grid">{ORDER_SIZE_KEYS.map(size=><label key={size}><span>{size.toUpperCase()}</span><input aria-label={`${size.toUpperCase()} quantity`} type="number" inputMode="numeric" min="0" step="1" value={line.bySize[size]} onChange={event=>setSize(size,Number(event.target.value))}/></label>)}</div><div className="order-allocation-status">{sample?`${total} ${total===1?'sample':'samples'}`:total===amount?<><Check size={12}/>All units allocated</>:total<amount?`${amount-total} left to allocate`:`${total-amount} above quantity`}</div></section>
+      <section className="order-editor-section"><span className="order-section-label">Size split</span><div className="order-split" role="group" aria-label="Size split">{([['balanced','Balanced'],['even','Even'],['custom','Custom']] as const).map(([value,label])=><button key={value} type="button" aria-pressed={distribution===value} onClick={()=>distribute(value)}>{label}</button>)}</div></section></>}
       <details className="order-settings"><summary>Order type<span>{plan.mode==='custom_clothing'?'Custom clothing':'Tech pack'}</span></summary><BuilderSelect label="Order type" value={plan.mode} onChange={value=>onChange(setOrderMode(plan,value as OrderQuantityPlan['mode']))} options={[{value:'custom_clothing',label:'Custom clothing'},{value:'techpack',label:'Tech pack'}]}/></details>
-      {!valid&&<p className="order-validation" role="status">Choose at least one sample in any size to continue.</p>}
+      {!valid&&<p className="order-validation" role="status">{oneSize?'Choose at least one sample to continue.':'Choose at least one sample in any size to continue.'}</p>}
       {!quotesValid&&<p className="order-validation" role="status">The sizes must add up to the quantity before you can request a quote.</p>}
     </div>
     <footer className="order-request-footer"><button className="order-continue" disabled={!valid||!quotesValid} onClick={onContinue}>Continue to delivery<ArrowRight size={17}/></button><p>Pricing follows manufacturer review.</p></footer>

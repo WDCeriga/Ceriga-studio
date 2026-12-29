@@ -67,59 +67,6 @@
   font-size: 12px;
   font-weight: 500;
 }
-.labels-studio .label-edge-controls .label-edge-toggle {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  width: 100%;
-  margin: 0;
-  min-height: 42px;
-  padding: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  cursor: pointer;
-}
-.label-edge-toggle > span { flex: 1; min-width: 0; }
-.label-edge-toggle small {
-  display: block;
-  margin-top: 3px;
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.5;
-  color: var(--builder-ui-muted, #737373);
-}
-.labels-studio .label-edge-controls .label-edge-toggle > input[type=checkbox] {
-  appearance: none;
-  position: relative;
-  flex: 0 0 30px;
-  width: 30px;
-  height: 18px;
-  min-height: 0;
-  max-width: 30px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 12px;
-  background: #dedede;
-  cursor: pointer;
-  transition: background-color .15s;
-}
-.label-edge-toggle > input[type=checkbox]::after {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 3px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px #1717171a;
-  transition: transform .15s;
-}
-.labels-studio .label-edge-controls .label-edge-toggle > input[type=checkbox]:checked { background: #262626; }
-.label-edge-toggle > input[type=checkbox]:checked::after { transform: translateX(12px); }
 .label-edge-caption {
   margin: 22px 0 10px;
   font-size: 12px;

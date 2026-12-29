@@ -3,9 +3,9 @@
 // so the second edit must read the document the first one just wrote. All assistant calls are intercepted.
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
-import {chromium} from '../../node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs';
+import {chromium} from '../support/browser.mjs';
 
-const origin=process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5173';
+const origin=process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5182';
 const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{})});
 await mkdir('node_modules/.cache/ai-eval',{recursive:true});
 const QUAD=[{x:.08,y:0},{x:.92,y:.06},{x:1,y:1},{x:0,y:.94}];
@@ -33,8 +33,8 @@ try{
   }
   const group=steps[step++];
   if(step===2){
-   await page.locator('.cai-canvas-activity').waitFor({state:'visible',timeout:10000});
-   assert(await page.locator('.cai-canvas-activity-done').innerText(),'applied edit is visible beside the canvas');
+   await page.locator('.cai-feedback-label').waitFor({state:'visible',timeout:10000});
+   assert(await page.locator('.cai-feedback-label').innerText(),'applied edit is visible beside the canvas');
    await page.screenshot({path:'node_modules/.cache/ai-eval/live-activity.png'});
   }
   const calls=group?group.map(([id,name,args])=>({type:'function_call',call_id:id,name,arguments:JSON.stringify(args())})):[];
@@ -47,7 +47,7 @@ try{
   await page.getByRole('textbox',{name:'Message Ceriga AI'}).fill('Local test: add text, then warp, perspective and recolour it in one step.');
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await page.getByText('Edit sequence fixture completed.',{exact:true}).waitFor({timeout:240000});
-  await page.locator('.cai-canvas-activity').waitFor({state:'detached',timeout:10000});
+  await page.locator('.cai-feedback-label').waitFor({state:'detached',timeout:10000});
   assert(await page.locator('[data-ai-canvas-host]').isVisible(),'view_design returns to the complete artwork preview after reading construction panels');
   await writeFile('node_modules/.cache/ai-eval/edit-sequence.json',JSON.stringify(Object.fromEntries(results),null,2));
   for(const id of ['text','warp','perspective','recolour','controls'])assert.equal(results.get(id)?.ok,true,`${id}: ${results.get(id)?.error}`);

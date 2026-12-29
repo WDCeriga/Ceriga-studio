@@ -4,7 +4,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createServer } from "vite";
-const { chromium, webkit } = await import(pathToFileURL(process.env.CERIGA_PLAYWRIGHT_MODULE || resolve("node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs")).href);
+const { chromium, webkit } = await import('./support/browser.mjs');
 const engine = process.env.TABLET_ENGINE ?? "chromium";
 const port = Number(process.env.TABLET_PORT ?? 5200);
 const server = await createServer({ server: { host: "127.0.0.1", port, strictPort: true, fs: { allow: [process.cwd(), realpathSync(resolve("node_modules"))] }, watch: { ignored: ["**/performance-dist/**"] } } });
@@ -28,7 +28,7 @@ try {
     Element.prototype.setPointerCapture=function(){};
     Element.prototype.releasePointerCapture=function(){};
   });
-  await c.route("https://**/*", (r) => r.abort());
+  await c.route("https://**/*", (r) => r.request().url().includes(".supabase.co/") ? r.fallback() : r.abort());
     const p = await c.newPage();
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("dialog", (d) => d.accept());
@@ -149,7 +149,8 @@ try {
     await p.waitForTimeout(250);
     assert.deepEqual(await geometry(), saved, "Pinching must preserve artwork geometry");
     assert.notEqual(await inverse(), zoomBefore, "Pinch changes zoom");
-    await p.getByRole("button", { name: "Pencil tool", exact: true }).tap();
+    await p.getByRole("button", { name: "More tools", exact: true }).tap();
+    await p.getByRole("menuitem", { name: /^Pencil/ }).tap();
     const zone = await p.locator("[data-print-design-zone]").boundingBox();
     const start = { x: Math.max(100, zone.x + zone.width * 0.45), y: Math.max(150, Math.min(viewport.height - 180, zone.y + zone.height * 0.4)) };
     const shapes = p.locator("[data-print-id][data-artwork-type=shape]");

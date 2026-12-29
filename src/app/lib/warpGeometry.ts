@@ -1,4 +1,4 @@
-export type WarpPreset = 'arc' | 'arc-lower' | 'arc-upper' | 'arch' | 'bulge' | 'squeeze' | 'wave' | 'flag' | 'fish' | 'rise';
+export type WarpPreset = 'arc' | 'arc-lower' | 'arc-upper' | 'arch' | 'bulge' | 'squeeze' | 'wave' | 'flag' | 'fish' | 'rise' | 'climb';
 
 export interface WarpControlPoint {
   x: number;
@@ -62,6 +62,8 @@ export function warpGrid(settings: WarpSettings, aspect = 1): WarpControlPoint[]
         case 'wave': bendY = bend * 0.12 * Math.sin(2 * Math.PI * x + Math.PI * y); break;
         case 'flag': bendY = bend * 0.2 * x * (0.35 + 0.65 * y); break;
         case 'fish': bendY = bend * 0.16 * arch * Math.cos(Math.PI * y); break;
+        // Artwork saved with the first Rise keeps it; new artwork gets climb, which lifts the whole word from left to right.
+        case 'climb': bendY = -bend * 0.5 * (x - 0.5); break;
         case 'rise': bendY = -bend * 0.2 * (1 - x) * Math.sin(Math.PI * y); break;
       }
       points.push({

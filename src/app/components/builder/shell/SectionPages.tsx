@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { ArrowRight, BookOpen, Blend, ChevronLeft, ChevronRight, CirclePlus, Crosshair, FileUp, FoldVertical, Package, Palette, PenLine, Ruler, Shirt, SwatchBook, TableProperties, Tag } from 'lucide-react';
+import { ArrowRight, BookOpen, Blend, ChevronLeft, ChevronRight, Crosshair, FileUp, FoldVertical, Package, Palette, PenLine, Ruler, Shirt, SwatchBook, TableProperties, Tag } from 'lucide-react';
 import './section-pages.css';
 
 /** One page inside a Builder section, shown as a row in the right panel. */
-import { SECTION_HINT, SECTION_LABEL, type BuilderSection } from './BuilderShell';
+import { SECTION_HINT, SECTION_LABEL, type BuilderSection } from './BuilderShell';
 /** Resources guides that explain each section. Only guides that exist in data/resources.ts. */
 const SECTION_GUIDE: Partial<Record<BuilderSection, string>> = { 'Fit & Measurements': 'garment-builder', 'Materials & Colour': 'colour-tips', Construction: 'garment-builder', 'Artwork & Graphics': 'artwork', 'Labels & Branding': 'labels', Packaging: 'packaging', 'Order & quantities': 'quotes' };
 const label = (s: string) => SECTION_LABEL[s as BuilderSection] ?? s;
@@ -58,10 +58,9 @@ export function constructionPages(ids: readonly string[], labelFor: (id: string,
 }
 
 export const MEASUREMENT_PAGES: Record<string, { label: string; hint: string; icon: ReactNode }> = {
-  'Core measurements': { label: 'Core measurements', hint: 'Fit and the key measurements', icon: <Ruler size={20} strokeWidth={1.7} /> },
-  'Advanced sizing': { label: 'Advanced sizing', hint: 'Every size, side by side', icon: <TableProperties size={20} strokeWidth={1.7} /> },
-  'Add custom measurement': { label: 'Custom measurement', hint: 'Add your own point of measure', icon: <CirclePlus size={20} strokeWidth={1.7} /> },
-  'Import measurements': { label: 'Import measurements', hint: 'From a spec sheet or file', icon: <FileUp size={20} strokeWidth={1.7} /> },
+  'Core measurements': { label: 'Fit & measurements', hint: 'Shape the garment by its numbers', icon: <Ruler size={20} strokeWidth={1.7} /> },
+  'Advanced sizing': { label: 'All sizes', hint: 'Every size, side by side', icon: <TableProperties size={20} strokeWidth={1.7} /> },
+  'Import measurements': { label: 'Import a size chart', hint: 'Paste it or drop a spreadsheet', icon: <FileUp size={20} strokeWidth={1.7} /> },
 };
 export const MATERIAL_PAGES: Record<string, { hint: string; icon: ReactNode }> = {
   'Fabric & colour': { hint: 'Main fabric and colour', icon: <Palette size={20} strokeWidth={1.7} /> },

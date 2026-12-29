@@ -13,7 +13,7 @@ export function FactoryOrderDocuments({ orderId, factoryId, compact = false, rol
   const active=useRef(true),currentScope=useRef(scope);currentScope.current=scope;
   useEffect(()=>{active.current=true;setBusy('');setDownloadError('');return()=>{active.current=false;};},[scope]);
   const [preview,setPreview]=useState<{document:Document;index:number;scope:string}|null>(null);
-  const fileName=(document:Document,index:number)=>cerigaTranslate('orderSpecification.file_'+(['mockup','techpack','artwork','label','packaging'].includes(document.role??'')?document.role:'reference'))+' '+(document.position??index+1)+(document.extension?' · '+document.extension.toUpperCase():'');
+  const fileName=(document:Document,index:number)=>cerigaTranslate('orderSpecification.file_'+(['mockup','techpack','artwork','label','packaging'].includes(document.role??'')?document.role:'reference'))+' '+(document.view?cerigaTranslate(document.view==='front'?'garmentViews.front':'garmentViews.back'):document.role==='techpack'?'':document.position??index+1)+(document.extension?' · '+document.extension.toUpperCase():'');
 
   const { data, error, loading, refresh } = useFactoryHistory<Document[]>('factory_order_detail_assets', { p_order: orderId }, factoryId);
   const [busy, setBusy] = useState('');
@@ -27,7 +27,7 @@ export function FactoryOrderDocuments({ orderId, factoryId, compact = false, rol
       const url = URL.createObjectURL(blob);
       const link = window.document.createElement('a');
       const extension: Record<string,string> = { 'application/pdf':'pdf', 'image/png':'png', 'image/jpeg':'jpg', 'image/webp':'webp', 'application/zip':'zip' };
-      link.href = url; link.download = 'ceriga-supporting-file-' + (index + 1) + '.' + (extension[type] ?? (['pdf','png','jpg','jpeg','webp','gif','svg','ai','eps','zip'].includes(document.extension??'')?document.extension:'bin'));
+      link.href = url; link.download = 'ceriga-' + (document.role ?? 'reference') + (document.view ? '-' + document.view : '-' + (document.position ?? index + 1)) + '.' + (extension[type] ?? (['pdf','png','jpg','jpeg','webp','gif','svg','ai','eps','zip'].includes(document.extension??'')?document.extension:'bin'));
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) { if(active.current&&currentScope.current===scope)setDownloadError(cause instanceof Error ? cause.message : 'Could not download file'); }

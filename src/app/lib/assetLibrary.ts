@@ -12,6 +12,8 @@ export type AssetProject = {
   preview: string;
   createdAt: string;
   updatedAt: string;
+  /** The Asset Library group it sits in, by name. A group exists while something is in it. */
+  group?: string;
 };
 
 type AssetRow = {
@@ -96,12 +98,33 @@ async function snapshot(asset: AssetProject): Promise<AssetProject> {
   return validate(JSON.parse(json, (_key, value) => typeof value === 'string' ? replacements.get(value) ?? value : value));
 }
 
+/**
+ * Canvas and library details travel in the existing JSON layer payload as hidden elements, so they reach every device
+ * without extra columns. `editedAt` keeps "Edited…" about the artwork: renaming or grouping also touches the row.
+ */
+const CANVAS_ID = '__asset_canvas_background__', DETAILS_ID = '__asset_library_details__';
+type Details = { group?: string; editedAt?: string };
+const isDetail = (element: DesignElement) => element.id === CANVAS_ID || element.id === DETAILS_ID;
+function readDetails(elements: DesignElement[]): Details {
+  try { return JSON.parse(elements.find(element => element.id === DETAILS_ID)?.content ?? '{}') as Details; } catch { return {}; }
+}
+function cloudElements(asset: AssetProject, keepEdited = false): DesignElement[] {
+  const hidden = (id: string, content: string, color?: string) => ({ id, type: 'shape', content, color, x: 0, y: 0, width: asset.width, height: asset.height, rotation: 0, opacity: 100, hidden: true } as DesignElement);
+  return [
+    ...(asset.background ? [hidden(CANVAS_ID, 'rectangle', asset.background)] : []),
+    ...(asset.group || keepEdited ? [hidden(DETAILS_ID, JSON.stringify({ group: asset.group, editedAt: asset.updatedAt } satisfies Details))] : []),
+    ...asset.elements,
+  ];
+}
+
 function fromRow(row: AssetRow, userId: string): AssetProject {
   if (row.user_id !== userId) throw new Error('Unexpected asset account in cloud response.');
+  const details = readDetails(row.elements);
   return validate({
     id: row.id, name: row.name, width: row.width, height: row.height,
-    background: row.elements.find(element => element.id === '__asset_canvas_background__')?.color,
-    elements: row.elements.filter(element => element.id !== '__asset_canvas_background__'), preview: row.preview, createdAt: row.created_at, updatedAt: row.updated_at,
+    background: row.elements.find(element => element.id === CANVAS_ID)?.color,
+    elements: row.elements.filter(element => !isDetail(element)), preview: row.preview, createdAt: row.created_at, updatedAt: details.editedAt ?? row.updated_at,
+    ...(details.group ? { group: details.group } : {}),
   });
 }
 
@@ -168,8 +191,7 @@ export async function saveAssetProject(asset: AssetProject, userId: string | nul
       if (auth.user?.id !== userId) throw new Error('Sign in to this asset account before syncing.');
       const row: AssetRow = {
         id: saved.id, user_id: userId, name: saved.name, width: saved.width, height: saved.height,
-        // Keep canvas metadata in the existing JSON layer payload for cloud compatibility.
-        elements: saved.background ? [{id:'__asset_canvas_background__',type:'shape',content:'rectangle',color:saved.background,x:0,y:0,width:saved.width,height:saved.height,rotation:0,opacity:100,hidden:true} as DesignElement,...saved.elements] : saved.elements, preview: saved.preview, created_at: saved.createdAt, updated_at: saved.updatedAt,
+        elements: cloudElements(saved), preview: saved.preview, created_at: saved.createdAt, updated_at: saved.updatedAt,
       };
       const { data, error } = await supabase.from('asset_projects').upsert(row, { onConflict: 'user_id,id' }).select(COLUMNS).single();
       if (error) throw error;
@@ -183,6 +205,46 @@ export async function saveAssetProject(asset: AssetProject, userId: string | nul
       throw new AssetSyncError(saved, error);
     }
   });
+}
+
+/**
+ * Rename saved artwork or move it between groups (`group: null` takes it out), leaving the artwork itself alone.
+ * Each change starts from the account's own copy, so an edit made on another device is never overwritten.
+ */
+export async function updateAssetDetails(ids: string[], change: { name?: string; group?: string | null }, userId: string | null): Promise<AssetProject[]> {
+  const scope = scopeFor(userId);
+  const patch = (asset: AssetProject): AssetProject => {
+    const { group, ...rest } = asset, next = change.group === undefined ? group : change.group?.trim();
+    return { ...rest, name: change.name?.trim() || asset.name, ...(next ? { group: next } : {}) };
+  };
+  const done: AssetProject[] = [], unsent: AssetProject[] = [];
+  await withAssetLock(scope, async () => {
+    await assertOwner(userId);
+    const stored = new Map((await readStoredAssets(scope)).map(record => [record.id, record]));
+    const one = async (id: string) => {
+      const record = stored.get(id);
+      if (userId === null) {
+        if (!record) return;
+        const asset = patch(record.asset);
+        await writeStoredAsset({ ...record, asset });
+        done.push(asset);
+        return;
+      }
+      // Edits still waiting to reach the account go up with the change.
+      if (record?.pending) { unsent.push(patch(record.asset)); return; }
+      const table = getSupabase().from('asset_projects');
+      const { data, error } = await table.select(COLUMNS).eq('user_id', userId).eq('id', id).single();
+      if (error) throw error;
+      const asset = patch(fromRow(data as AssetRow, userId));
+      const saved = await getSupabase().from('asset_projects').update({ name: asset.name, elements: cloudElements(asset, true) }).eq('user_id', userId).eq('id', id).select('id').single();
+      if (saved.error) throw saved.error;
+      await writeStoredAsset({ scope, id, asset, pending: false });
+      done.push(asset);
+    };
+    for (let at = 0; at < ids.length; at += 4) await Promise.all(ids.slice(at, at + 4).map(one));
+  });
+  for (const asset of unsent) done.push(await saveAssetProject(asset, userId));
+  return done;
 }
 
 /** Delete saved artwork: from the account first (one request), then from this browser's copy. */

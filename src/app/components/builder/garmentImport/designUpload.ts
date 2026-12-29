@@ -40,30 +40,6 @@ export function designPrintArtwork(garment: ImportedGarment, print: FoundPrint, 
   } as DesignElement;
 }
 
-// First match wins, so the more specific words come first.
-const FABRIC_WORDS: [RegExp, string][] = [
-  [/brushed|napped|sherpa|polar/, 'brushed-fleece'],
-  [/fleece/, 'heavyweight-fleece'],
-  [/french terry|terry/, 'french-terry'],
-  [/loopback|sweat/, 'loopback-jersey'],
-  [/interlock/, 'interlock-jersey'],
-  [/waffle|thermal/, 'waffle'],
-  [/piqu/, 'pique'],
-  [/denim|jean/, 'denim-twill'],
-  [/twill|canvas|chino|woven/, 'cotton-twill'],
-  [/nylon|taslan|shell|windbreaker/, 'nylon-taslan'],
-  [/mesh/, 'mesh'],
-  [/jersey|tee|knit/, 'single-jersey'],
-];
-
-/** The body fabric the analysis described, and rib for the trims when it saw rib. */
-export function designFabricId(material: string | undefined): { body: string; rib?: string } | undefined {
-  const text = (material ?? '').toLowerCase();
-  const body = FABRIC_WORDS.find(([words]) => words.test(text))?.[1];
-  if (!body) return undefined;
-  return { body, ...(/\brib/.test(text) ? { rib: /2\s*x\s*2/.test(text) ? 'rib-2x2' : 'rib-1x1' } : {}) };
-}
-
 /** The Builder fit closest to how the analysis described it. */
 export function designFit(fit: string | undefined): string | undefined {
   const text = (fit ?? '').toLowerCase();

@@ -36,7 +36,7 @@ function TrimColorFamilyPicker({label,value,onChange,onClear}:{label:string;valu
 import { formatMeasurementDisplay, parseMeasurementInput, type MeasurementUnit } from '../../lib/measurements';
 import { isEnamel, patchRatio, patchSettings, refitPatch } from '../../data/garmentPatches';
 import { friendlyError } from '../../lib/friendlyError';
-import { usePatternedTrims } from '../../lib/patternedTrims';
+import { PATTERN_THROUGH, usePatternedTrims } from '../../lib/patternedTrims';
 
 interface DetailEditorProps {
   details: GarmentDetail[];
@@ -529,8 +529,6 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
   const moveFrame = useRef<number | null>(null);
   type MovePoint = Pick<PointerEvent<HTMLElement>, 'pointerId' | 'clientX' | 'clientY' | 'altKey'>;
   const pendingMove = useRef<MovePoint | null>(null);
-  // A zip that opens hangs over whatever is printed on the fabric. Pockets and patches can be printed on, so they stay under art.
-  const overArt = details.some(detail => !detail.hidden) && details.every(detail => detail.hidden || detail.type === 'zip' && Boolean(detail.opening));
   const editable = Boolean(onChange), pullsOnly = Boolean(editor?.pullsOnly);
   const openDetail = useRef<(event: MouseEvent) => void>(() => {});
   openDetail.current = event => {
@@ -617,7 +615,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const cancel = () => { clearQueuedMove(); gesture.current = null; draftRef.current = null; setDraft(null); setGuides([]); editor?.onDraftChange?.(null); };
-  return <div ref={rootRef} tabIndex={-1} className="pointer-events-none absolute inset-0" style={{ zIndex: overArt ? 251 : 240 }} data-garment-details={view} onKeyDown={event => {
+  return <div ref={rootRef} tabIndex={-1} className="pointer-events-none absolute inset-0" data-garment-details={view} onKeyDown={event => {
     if (!editable || event.defaultPrevented || (event.target as Element).closest('input,textarea,[contenteditable=true]')) return;
     if (event.key === 'Escape') { setWordSelection(null); return; }
     const command = event.ctrlKey || event.metaKey, key = event.key.toLowerCase(), selected = details.find(d => d.id === selectedId);
@@ -631,7 +629,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
       onChange?.([...details.map(d => ({...d,selected:false})),copy]); onSelect?.(copy.id); setWordSelection(null);
     }
   }}>
-    {guides.length > 0 && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{ zIndex: 5 }} aria-hidden="true" data-detail-guides="">
+    {guides.length > 0 && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{ zIndex: 253 }} aria-hidden="true" data-detail-guides="">
       {guides.map(guide => <line key={`${guide.axis}:${guide.value}`} x1={guide.axis === 'x' ? guide.value : bounds.minX} x2={guide.axis === 'x' ? guide.value : bounds.maxX}
         y1={guide.axis === 'y' ? guide.value : bounds.minY} y2={guide.axis === 'y' ? guide.value : bounds.maxY} stroke="#A76556" strokeWidth="1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />)}
     </svg>}
@@ -656,11 +654,12 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
       const pullScale = hardware.hardwareScale * zipPullScale(current);
       const sideways = detailRotation(current) % 180 !== 0;
       const fitted = Boolean(current.opening?.rails);
+      const patternThrough = detail.type === 'pocket' && !detail.customAsset && !detail.catalogueAsset && !patternedTrims.has(detail.id) && patternedTrims.has(PATTERN_THROUGH + detail.id);
       return <div key={detail.id} data-detail-id={detail.id} data-pattern-trim-kind={detail.type} data-pattern-trim-id={detail.id} data-pattern-trim-name={detail.name} data-detail-variant={detail.variant} data-detail-scale={detailScale(current.scale)}
         data-detail-scale-x={detailAxisScale(current, 'x')} data-detail-scale-y={detailAxisScale(current, 'y')}
         className="pointer-events-none absolute"
         style={{ left: `${placement.left / 2048 * 100}%`, top: `${placement.top / 2048 * 100}%`, width: `${placement.width / 2048 * 100}%`, height: `${placement.height / 2048 * 100}%`,
-          transform: `rotate(${detailRotation(current)}deg)`, zIndex: selected ? 1 : undefined }}
+          transform: `rotate(${detailRotation(current)}deg)`, zIndex: trimDepth(detail, selected), mixBlendMode: patternThrough ? 'multiply' : undefined }}
         onPointerMove={event => { event.stopPropagation(); queueMove(event); }}
         onPointerUp={event => {
           if (gesture.current?.pointerId !== event.pointerId) return;
@@ -696,7 +695,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
           onChange?.(details.map(item => item.id === detail.id ? next : item));
         }}>
         {editable && detail.type === 'zip' && <span aria-hidden="true" className="absolute inset-y-0 left-1/2 -translate-x-1/2" style={{ width: 'max(100%, 24px)' }} />}
-        {!isZipAsDrawn(current) && <DetailArtwork garmentWidth={placement.width} detail={patternedTrims.has(detail.id)?{...current,fill:'#FFFFFF'}:current} ratio={placement.width / placement.height}
+        {!isZipAsDrawn(current) && <DetailArtwork garmentWidth={placement.width} detail={patternThrough||patternedTrims.has(detail.id)?{...current,fill:'#FFFFFF'}:current} ratio={placement.width / placement.height}
           fit={fit} integratedPlacket={false} joinedNeckline={openingNecklineReach(current, bounds) > 0} />}
         </button>
         {editable && !pullsOnly && detail.type === 'patch' && !detail.customAsset && <PatchEditOverlay detail={current} ratio={placement.width / placement.height} target={selected && wordSelection === detail.id ? patchTarget : null}
@@ -756,6 +755,12 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
     })}
   </div>;
 }
+
+/**
+ * Patterns are fabric and sit at 239, prints at 250, a pattern on one trim at 252. Zips, buttons and cords are on top of
+ * anything printed. Pockets, patches and tabs can be printed on, so they stay between the pattern and the prints.
+ */
+const trimDepth = (detail: GarmentDetail, selected: boolean) => ['pocket', 'patch', 'utility'].includes(detail.type) ? selected ? 241 : 240 : 251;
 
 /** While artwork is being placed, only the slider and the pull you can see take a press, so art beside or below them stays reachable. */
 const artworkGrip = (detail: GarmentDetail) => ({ x: -17, y: -16, width: 34,

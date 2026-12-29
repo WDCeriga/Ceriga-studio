@@ -130,7 +130,7 @@ function PanellingLabApp() {
       <PanellingToolbar tool={tool} mirror={mirror} active={pathActive} selectedPanel={selectedPanelId} panelColor={selectedPanel?.fillOverride ?? '#5c84b2'} selectedAnchor={selection} tests={tests}
         onToolChange={setTool} onMirrorChange={setMirror} onFinish={() => canvas.current?.finish()} onCancel={() => canvas.current?.cancel()}
         onUndo={() => canvas.current?.undo()} onDemo={runDemo} onPanelColor={color => selectedPanelId && setPanelColours(current => ({ ...current, [selectedPanelId]: color }))}
-        onAnchorMode={mode => canvas.current?.setSelectedAnchorMode(mode)} onConvertToCurve={() => canvas.current?.convertSelectedToCurve()}
+        onAnchorMode={mode => canvas.current?.run({ do: 'kind', kind: mode })} onConvertToCurve={() => canvas.current?.run({ do: 'curve' })}
         onRunTests={() => setTests(runChecks())} onScenario={runReviewCase} />
       <section className="lab-stage" aria-label="T-shirt body panelling work area">
         <div className="stage-heading"><div><span className="section-label">PARENT SURFACE / FRONT</span><div className="parent-surface-heading"><select aria-label="Parent surface" value={parentSurfaceId} onChange={event => { setParentSurfaceId(event.target.value); setSelectedPanelId(null); setSelection(null); }}>

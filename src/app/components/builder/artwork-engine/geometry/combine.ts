@@ -1,6 +1,9 @@
+import clipping, { type MultiPolygon } from 'polygon-clipping';
 import type { DesignElement } from '../../PrintStudioEditor';
 import { createBoolean, type BooleanOperation } from '../../../../lib/booleanArtwork';
-import { pathOperationIssue } from '../../../../lib/artworkPathOperations';
+import { fitPenPath, pathOperationIssue, pathPolygons, shapeWorldPath } from '../../../../lib/artworkPathOperations';
+import { selectionChangesStacking } from '../../../../lib/designGroups';
+import { builderPieces, rebuildFromPieces } from './shapeBuilder';
 import { canOutlineLettering, outlineLettering } from '../../../../lib/editableLettering';
 import { shapePathData, type ShapePath } from '../../../../lib/shapeGeometry';
 
@@ -8,13 +11,45 @@ import { shapePathData, type ShapePath } from '../../../../lib/shapeGeometry';
  * Combine (plan Phase 1, F.2). Friendly names over Pathfinder jargon; text joins in directly —
  * it is outlined behind the scenes and keeps its `letteringSource`, so nothing asks the user to convert first.
  */
-export const COMBINE_OPS: { op: BooleanOperation; label: string; hint: string }[] = [
+/** These keep several shapes with their own colours; the rest make one live shape. */
+export type SplitOperation = 'trim' | 'crop' | 'pieces';
+export type CombineOperation = BooleanOperation | SplitOperation;
+export const isSplit = (op: CombineOperation): op is SplitOperation => op === 'trim' || op === 'crop' || op === 'pieces';
+export const COMBINE_OPS: { op: CombineOperation; label: string; hint: string }[] = [
   { op: 'join', label: 'Merge', hint: 'One shape from all of them' },
   { op: 'subtract', label: 'Cut out', hint: 'Top shapes cut the bottom one' },
-  { op: 'intersect', label: 'Overlap', hint: 'Keep only where they overlap' },
+  { op: 'subtract-back', label: 'Cut by back', hint: 'Bottom shapes cut the top one' },
+  { op: 'intersect', label: 'Intersect', hint: 'Keep only where they overlap' },
   { op: 'exclude', label: 'Exclude', hint: 'Remove where they overlap' },
-  { op: 'divide', label: 'Divide', hint: 'Split into every piece' },
+  { op: 'trim', label: 'Trim', hint: 'Remove hidden parts, keep every colour' },
+  { op: 'crop', label: 'Crop', hint: 'Keep only what is inside the top shape' },
+  { op: 'pieces', label: 'Split', hint: 'Separate shapes from every piece' },
 ];
+
+/** Layers in between never block a combine: the chosen ones are brought together at the top-most one first. */
+export function gatherForCombine(elements: DesignElement[], ids: string[]): DesignElement[] {
+  if (!selectionChangesStacking(elements, ids)) return elements;
+  const chosen = elements.filter(element => ids.includes(element.id)), last = elements.indexOf(chosen[chosen.length - 1]!);
+  return elements.flatMap((element, index) => index === last ? chosen : ids.includes(element.id) ? [] : [element]);
+}
+
+/** Trim, crop and split: several ordinary shapes, each in its own colour, that can go back to the originals. */
+export function splitCombine(elements: DesignElement[], ids: string[], op: SplitOperation, newId: () => string): { elements: DesignElement[]; created: string[] } {
+  if (op === 'pieces') return rebuildFromPieces(elements, ids, builderPieces(elements, ids), newId);
+  const sources = elements.filter(element => ids.includes(element.id)), shapes = sources.map(element => pathPolygons(shapeWorldPath(element)));
+  const builtFrom = { id: newId(), sources: sources.map(element => element.builtFrom ? { ...element, builtFrom: undefined } : element) };
+  const kept = sources.flatMap((source, index): DesignElement[] => {
+    if (op === 'crop' && index === sources.length - 1) return [];
+    const above = shapes.slice(index + 1).filter(shape => shape.length);
+    const left: MultiPolygon = op === 'crop' ? clipping.intersection(shapes[index]!, shapes[shapes.length - 1]!) : above.length ? clipping.difference(shapes[index]!, ...above) : shapes[index]!;
+    const rings: ShapePath[] = left.flatMap(polygon => polygon.map(ring => ({ closed: true, nodes: ring.slice(0, -1).map(([x, y]) => ({ x, y })) })));
+    if (!rings.length) return [];
+    return [{ ...source, ...fitPenPath({ ...rings[0]!, subpaths: rings.slice(1) }), id: newId(), type: 'shape', content: 'custom-path', shapeGeometry: 'bounds', shapeFillRule: 'evenodd', rotation: 0, flipHorizontal: false, flipVertical: false, children: undefined, booleanOperation: undefined, booleanSourceKey: undefined, booleanStyleKey: undefined, drawingVectorSource: undefined, letteringSource: undefined, letteringParts: undefined, letteringPaints: undefined, shapeOperationSources: undefined, shapeOperationFrame: undefined, shapeParameters: undefined, shapeCornerRadius: 0, builtFrom } as DesignElement];
+  });
+  if (!kept.length) throw new Error('Nothing is left. Move the shapes so they overlap.');
+  const first = elements.findIndex(element => ids.includes(element.id));
+  return { elements: [...elements.slice(0, first), ...kept, ...elements.slice(first).filter(element => !ids.includes(element.id))], created: kept.map(element => element.id) };
+}
 
 type FontImports = { family: string; dataUrl: string }[];
 const isText = (element: DesignElement) => element.type === 'text';
@@ -39,15 +74,25 @@ export async function outlineTextForCombine(elements: DesignElement[], ids: stri
 export function combineIssue(elements: DesignElement[], ids: string[], imports: FontImports = []): string | null {
   const stand = elements.map(element => ids.includes(element.id) && isCombinableText(element, imports)
     ? { ...element, type: 'shape' as const, content: 'rect', shapeFilled: true } : element);
-  return pathOperationIssue(stand, ids);
+  return pathOperationIssue(gatherForCombine(stand, ids), ids);
 }
 
-export type CombinePreview = { op: BooleanOperation; d: string; viewBox: string } | { op: BooleanOperation; empty: true };
+export type CombinePreview = { op: CombineOperation; d: string; viewBox: string; parts?: { d: string; fill: string }[] } | { op: CombineOperation; empty: true };
+const flatInk = (element: DesignElement) => { const ink = element.shapeFillColor ?? element.color ?? '#1f1f1d'; return /^#[\da-f]{6}$/i.test(ink) ? ink : '#1f1f1d'; };
 
 /** Real result thumbnails for each operation (computed on prepared — outlined — elements). */
 export function combinePreviews(prepared: DesignElement[], ids: string[]): CombinePreview[] {
+  prepared = gatherForCombine(prepared, ids);
   return COMBINE_OPS.map(({ op }) => {
     try {
+      if (isSplit(op)) {
+        let count = 0;
+        const made = splitCombine(prepared, ids, op, () => `combine-preview-${count++}`), pieces = made.elements.filter(element => made.created.includes(element.id));
+        if (!pieces.length) return { op, empty: true };
+        const left = Math.min(...pieces.map(item => item.x - item.width / 2)), top = Math.min(...pieces.map(item => item.y - item.height / 2)), w = Math.max(...pieces.map(item => item.x + item.width / 2)) - left, h = Math.max(...pieces.map(item => item.y + item.height / 2)) - top, pad = Math.max(w, h) * .06;
+        const parts = pieces.map(item => ({ d: shapePathData(shapeWorldPath(item)), fill: flatInk(item) }));
+        return { op, d: parts.map(part => part.d).join(''), parts, viewBox: `${left - pad} ${top - pad} ${w + pad * 2} ${h + pad * 2}` };
+      }
       const result = createBoolean(prepared, ids, op, 'combine-preview').find(element => element.id === 'combine-preview');
       const path = result?.shapePath as ShapePath | undefined;
       if (!result || !path?.nodes.length) return { op, empty: true };

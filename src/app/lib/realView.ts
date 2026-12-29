@@ -61,6 +61,8 @@ const METHOD_LOOK: Record<string, string> = {
   embroidery: 'embroidery: raised satin and fill stitches in thread with visible stitch direction and a thread sheen, slight puckering around it',
   'puff print': 'puff print: raised, rounded, foam-like ink with soft edges, matte',
   'heat transfer': 'heat transfer: thin smooth vinyl-like layer with a slight gloss and crisp cut edges',
+  embellishment: 'embellishment: separate physical pieces fixed on top of the fabric, each with its own highlight and small shadow',
+  'fabric treatment': 'fabric treatment: the garment fabric itself is changed, there is no ink or film on top',
   'fabric print': 'all-over fabric print: dyed into the cloth edge to edge, following seams and folds',
 };
 const placement = (b: Box) => {
@@ -228,6 +230,8 @@ export function buildRealViewBrief(host: Host, view: View, boxes: Record<string,
 
   const details = (Array.isArray(g.details) ? g.details as Detail[] : []).filter((d) => !d.hidden && (d.view ?? 'front') === view);
   lines.push(details.length ? `Details on this side (pockets, zips, drawcords, patches, trims). The reference fixes where each one sits, its size, shape and colour; its material must look real, not drawn:\n${details.map((d) => `- ${detailText(d)}`).join('\n')}` : 'No added details (pockets, zips, patches, trims) on this side beyond the garment construction.');
+  const cut = (host.garment.panelOpenings ?? []).filter((o) => o.view === view);
+  if (cut.length) lines.push(`REQUIRED cut-out openings: real holes cut through the cloth with neatly finished edges, showing the inside of the garment (its inner back) through them, never a sewn-on patch or a darker panel: ${cut.map((o) => `${o.label}, ${across(o.x)}, about ${Math.round(o.y * 100)}% of the way down, ${Math.round(o.width * 100)}% of the garment's width across, shaped exactly as drawn`).join('; ')}.`);
   const tags = visibleLabels(host, view);
   if (tags.length) lines.push(`Labels that show on this side: ${tags.join('; ')}.`);
 
@@ -259,7 +263,7 @@ export async function realViewKey(host: Host, view: View, brief: string): Promis
 }
 
 /** Bump when the brief or prompt improves, so older photos show as out of date. */
-const REAL_VIEW_VERSION = 'v11';
+const REAL_VIEW_VERSION = 'v12';
 const memory = new Map<string, string>();
 const lastKey = (project: string, view: View) => `ceriga.realView:${project}:${view}`;
 // A new design's draft id points at its saved project id once saved (a photo still being made lands there).

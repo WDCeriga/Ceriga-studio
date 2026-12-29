@@ -10,3 +10,45 @@
 .ceriga-builder-shell .builder-fit-grid--hoodie .new-fit-art img {
   height: 62px;
 }
+
+/* Measurements: size and unit stay in reach, one line per number. */
+.ceriga-builder-shell .measure-bar{position:sticky;top:48px;z-index:6;display:flex;align-items:center;gap:10px;margin:18px 0 0;padding:8px 0;background:#fff}
+.measure-sizes{display:flex;flex:1;gap:2px;padding:2px;border-radius:9px;background:#f1f1ef}
+.fit-words{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 12px}
+.fit-words button{height:32px;padding:0 12px;border-radius:8px;background:#f1f1ef;font-size:12px;color:var(--builder-ui-secondary);cursor:pointer;transition:background-color 120ms ease-out}
+.fit-words button:hover{background:#e7e7e4}
+.fit-words button[aria-pressed=true]{background:#171717;color:#fff}
+.fit-words button:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px #171717}
+@media(max-width:1199px){.fit-words button{height:40px}}
+.measure-one-size{flex:1;display:flex;align-items:center;height:34px;padding:0 12px;border-radius:9px;background:#f1f1ef;font-size:12px;color:#171717}
+.measure-sizes button{position:relative;flex:1;min-width:0;height:30px;border-radius:7px;font-size:12px;color:var(--builder-ui-secondary);cursor:pointer;transition:background-color 120ms ease-out}
+.measure-sizes button:hover{background:#e7e7e4}
+.measure-sizes button[aria-pressed=true]{background:#171717;color:#fff}
+.measure-sizes button[data-base=true]::after{content:'';position:absolute;left:50%;bottom:3px;width:8px;height:1.5px;margin-left:-4px;border-radius:1px;background:currentColor}
+.measure-bar .builder-segment{flex-shrink:0;width:auto;min-width:78px}
+.ceriga-builder-shell .measure-hint{margin:2px 0 8px;font-size:12px;line-height:1.5;color:var(--builder-ui-muted)}
+.measure-list{border-top:1px solid #ececea}
+.measure-row{border-bottom:1px solid #ececea}
+.measure-row-main{display:flex;align-items:center;gap:10px;min-height:44px}
+.measure-row-name{display:flex;align-items:center;flex:1;min-width:0;min-height:44px;gap:10px;font-size:13px;text-align:left;cursor:pointer}
+.measure-row-letter{width:14px;flex-shrink:0;font-size:11px;color:var(--builder-ui-muted)}
+.measure-row-name i{width:5px;height:5px;flex-shrink:0;border-radius:50%;background:#171717}
+.measure-row[data-open=true]{background:linear-gradient(#f7f7f6,#f7f7f6) no-repeat}
+.measure-row[data-open=true]{margin:0 -10px;padding:0 10px;border-radius:10px;border-bottom-color:transparent}
+.measure-row[data-flash=true] .new-measure-value{background:#efefed}
+.measure-row-detail{display:grid;gap:10px;padding:0 0 14px 24px;font-size:12px;color:var(--builder-ui-secondary)}
+.ceriga-builder-shell .measure-row-detail p{margin:0;font-size:12px;line-height:1.55}
+.measure-row-tolerance{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.measure-row-reset{display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:28px;font-size:12px;color:#171717;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.measure-own-field{display:grid;gap:5px}
+.measure-own-field input{height:34px;border:1px solid #e2e2df;border-radius:8px;background:#fff;padding:0 10px;font-size:13px;outline:none}
+.measure-own-field input:focus{border-color:#171717}
+.measure-actions{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 6px}
+.measure-actions button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;background:#f1f1ef;font-size:12px;cursor:pointer;transition:background-color 120ms ease-out}
+.measure-actions button:hover{background:#e7e7e4}
+.measure-sizes button:focus-visible,.measure-row-name:focus-visible,.measure-row-reset:focus-visible,.measure-actions button:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px #171717;border-radius:7px}
+@media(max-width:1199px){.measure-sizes button{height:38px}}
+.ceriga-builder-shell[data-device=tablet] .measure-bar{top:56px}
+.ceriga-builder-shell .measure-bar{margin-inline:-10px;padding-inline:10px}
+.ceriga-builder-shell[data-device=tablet] .measure-row-main{min-height:54px}
+.ceriga-builder-shell[data-device=tablet] .measure-row .new-measure-value{height:42px;min-height:42px}

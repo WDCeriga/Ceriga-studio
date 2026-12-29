@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import{build}from'esbuild';import{resolve}from'node:path';import{pathToFileURL}from'node:url';
-const{chromium}=await import(pathToFileURL(process.env.CERIGA_PLAYWRIGHT_MODULE||resolve('node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs')).href);
+const{chromium}=await import('./support/browser.mjs');
 const outfile='node_modules/.cache/pen-workflow-browser.js';
 await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
 import{useState}from'react';import{createRoot}from'react-dom/client';import{PrintsStudioProvider,usePrintsStudio}from'./src/app/components/builder/printsStudio/PrintsStudioContext';import{PenPathDraft}from'./src/app/components/builder/printsStudio/PenPathDraft';

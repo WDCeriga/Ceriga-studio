@@ -1,3 +1,4 @@
+import { captureStyles } from '../../../lib/captureStyles';
 import {ARTWORK_NATIVE_PROPERTIES} from '../../../lib/artworkNativeControls';
 import {warpSamplingScale} from '../../../lib/warpGeometry';
 import {waitForDrawingReplay} from './DrawingArtwork';
@@ -109,6 +110,9 @@ function drawMesh(
 }
 
 const signatureCache=new WeakMap<DesignElement,string>();
+/** Moving artwork makes a new element but keeps its parts, so their text (pictures inside a group are megabytes) is built once. */
+const partText=new WeakMap<object,string>();
+const json=(part:unknown)=>{if(!part||typeof part!=='object')return JSON.stringify(part);let text=partText.get(part);if(text===undefined){text=JSON.stringify(part);partText.set(part,text);}return text;};
 export function sourceSignature(element: DesignElement) {
   const cached=signatureCache.get(element);if(cached!==undefined)return cached;
   const content = element.content ?? '';
@@ -116,30 +120,30 @@ export function sourceSignature(element: DesignElement) {
     ? content
     : `${content.length}:${content.slice(0, 48)}:${content.slice(-24)}`;
   const signature=[element.id, element.type, contentKey, element.groupSourceWidth, element.groupSourceHeight,
-    element.children ? JSON.stringify(element.children) : '', element.color, element.fontSize, element.fontFamily,
+    element.children ? json(element.children) : '', element.color, element.fontSize, element.fontFamily,
     element.textAlign, element.fontStyle, element.fontWeight, element.textTransform, element.letterSpacing,
     element.lineSpacing, element.textFillMode, element.textUnderline, element.textStrikethrough,
     element.textLinePosition, element.textLineColor, element.textLineThickness, element.textLineOffset,
     element.textCurveAmount, element.textCurveShape, element.textCurveDirection, element.textCurveRadius, element.textCurveSpacing,
     element.textCurveSide, element.verticalText, element.textList, element.textListLineStyles, element.textListIndent,
-    JSON.stringify(element.drawing), JSON.stringify(element.shapeBrush), JSON.stringify(element.shapeWidthProfile), JSON.stringify(element.textKerningPairs), JSON.stringify(ARTWORK_NATIVE_PROPERTIES.map(control=>(element as unknown as Record<string,unknown>)[control.key])),
-    JSON.stringify(element.inkWear),JSON.stringify(element.wear), JSON.stringify(element.wearDetail), JSON.stringify(element.artworkFinish), element.printMethod, element.artworkUnitsPerCm,
-    element.shapeFilled, element.shapeFillColor, element.shapeStrokeColor, JSON.stringify(element.shapeParameters), JSON.stringify(element.shapePath), JSON.stringify(element.shapeEffects),
+    json(element.drawing), json(element.shapeBrush), json(element.shapeWidthProfile), json(element.textKerningPairs), JSON.stringify(ARTWORK_NATIVE_PROPERTIES.map(control=>(element as unknown as Record<string,unknown>)[control.key])),
+    json(element.inkWear),json(element.wear), json(element.wearDetail), json(element.artworkFinish), element.printMethod, element.artworkUnitsPerCm,
+    element.shapeFilled, element.shapeFillColor, element.shapeStrokeColor, json(element.shapeParameters), json(element.shapePath), json(element.shapeEffects), json(element.colourField),
     element.borderWidth, element.borderColor, element.shadowBlur, element.shadowColor,
     element.shadowOffsetX, element.shadowOffsetY, element.shadowOpacity, element.shadowEdge,
-    element.textShadowEnabled, JSON.stringify(element.textEffects), element.patternReferenceSize,element.patternCount, element.patternScale, element.patternSpacing,
+    element.textShadowEnabled, json(element.textEffects), element.patternReferenceSize,element.patternCount, element.patternScale, element.patternSpacing,
     element.patternRotation, element.patternThickness, element.patternRandomise, element.patternSeed,
-    element.patternSpacingX, element.patternSpacingY, JSON.stringify(element.patternColors), element.patternRoughness, element.patternVariation,
+    element.patternSpacingX, element.patternSpacingY, json(element.patternColors), element.patternRoughness, element.patternVariation,
     element.patternSource, element.patternSourceWidth, element.patternSourceHeight, element.patternRepeat,
     element.patternRandomPosition, element.patternRandomRotation, element.patternMinScale, element.patternMaxScale,
-    JSON.stringify(element.patternOptions), JSON.stringify([element.patternWord?.text, element.patternWord?.font, element.patternSett, element.patternFit, element.patternGround, element.patternMotifScale, element.patternMotifRotation, element.patternExtraSources?.length]), element.patternOffsetX, element.patternOffsetY, element.patternAlignment, element.patternAlignment === 'continuous' ? element.x : 0, element.patternAlignment === 'continuous' ? element.y : 0,
+    json(element.patternOptions), JSON.stringify([element.patternWord?.text, element.patternWord?.font, element.patternSett, element.patternFit, element.patternGround, element.patternMotifScale, element.patternMotifRotation, element.patternExtraSources?.length]), element.patternOffsetX, element.patternOffsetY, element.patternAlignment, element.patternAlignment === 'continuous' ? element.x : 0, element.patternAlignment === 'continuous' ? element.y : 0,
     element.cornerRadius, element.cropShape, element.cropTop, element.cropRight,
     element.cropBottom, element.cropLeft, element.flipHorizontal, element.flipVertical, element.filterBlur, element.filterBrightness,
     element.filterContrast, element.filterSaturate, element.filterExposure, element.filterTemperature,
     element.filterTint, element.filterHighlights, element.filterHue, element.filterNoise, element.filterGrain,
-    element.filterSharpen, JSON.stringify(element.imageFilter), JSON.stringify(element.imageGrade), JSON.stringify(element.vectorEffects), element.customAreaName, element.customAreaPattern,
-    JSON.stringify(element.customAreaPoints), element.customAreaViewWidth, element.customAreaViewHeight,
-    JSON.stringify(element.customAreaOutline), JSON.stringify(element.customAreaFillTransform), element.customAreaTexture,
+    element.filterSharpen, json(element.imageFilter), json(element.imageGrade), json(element.vectorEffects), element.customAreaName, element.customAreaPattern,
+    json(element.customAreaPoints), element.customAreaViewWidth, element.customAreaViewHeight,
+    json(element.customAreaOutline), json(element.customAreaFillTransform), element.customAreaTexture,
     element.customAreaImage ? `${element.customAreaImage.length}:${element.customAreaImage.slice(0, 48)}:${element.customAreaImage.slice(-24)}` : ''].join('|');
   signatureCache.set(element,signature);return signature;
 }
@@ -183,7 +187,7 @@ export function WarpedArtwork({
   useEffect(() => {
     const source = sourceRef.current;
     if (!source || interacting) return;
-    let cancelled = false;
+    let cancelled = false, tries = 0, again: ReturnType<typeof setTimeout> | undefined;
     const capture = async () => {
       const width = Math.max(1, source.offsetWidth || element.width);
       const height = Math.max(1, source.offsetHeight || element.height);
@@ -194,14 +198,17 @@ export function WarpedArtwork({
         if (cancelled) return;
         // Small artwork in physical units (labels are drawn in mm) can sit far larger on screen than its own size says.
         const shown = source.getBoundingClientRect(), screenScale = Math.max(shown.width / width, shown.height / height) || 1;
-        const raster = await toCanvas(source, { pixelRatio: artworkPixelRatio(width+(padding+settledRoom)*2,height+(padding+settledRoom)*2,Math.max(displayScale,screenScale)*sampling,density), width: width + padding * 2, height: height + padding * 2, skipFonts: true, style: { width: `${width}px`, height: `${height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
+        const raster = await toCanvas(source, { includeStyleProperties: captureStyles(), pixelRatio: artworkPixelRatio(width+(padding+settledRoom)*2,height+(padding+settledRoom)*2,Math.max(displayScale,screenScale)*sampling,density), width: width + padding * 2, height: height + padding * 2, skipFonts: true, style: { width: `${width}px`, height: `${height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1' }, filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]') });
         if (!cancelled) { capturedSignature.current = signature; setSourceCanvas(raster); }
       } catch {
-        if (!cancelled) setSourceCanvas(null);
+        if (cancelled) return;
+        setSourceCanvas(null);
+        // On a busy screen the effects inside can outlast one wait; without another try the bend never showed.
+        if (++tries < 20) again = setTimeout(() => void capture(), 500);
       }
     };
     void capture();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(again); };
   }, [signature, element.width, element.height, dimensions.width, dimensions.height,displayScale,density,interacting,sampling,settledRoom]);
 
   useEffect(() => {
@@ -351,7 +358,8 @@ export function WarpedArtwork({
   })) : [];
 
   return <div className={`relative w-full overflow-visible ${element.type === 'text' ? 'h-auto' : 'h-full'}`} data-warp-layer>
-    <div ref={sourceRef} aria-hidden className={element.type === 'text' ? 'pointer-events-none relative w-full opacity-0' : 'pointer-events-none absolute inset-0 opacity-0'}><ArtworkResolutionContext.Provider value={displayScale*sampling}>{children}</ArtworkResolutionContext.Provider></div>
+    {/* The plain artwork shows until its warp is drawn, so it is never missing. */}
+    <div ref={sourceRef} aria-hidden className={element.type === 'text' ? `pointer-events-none relative w-full ${sourceCanvas ? 'opacity-0' : ''}` : `pointer-events-none absolute inset-0 ${sourceCanvas ? 'opacity-0' : ''}`}><ArtworkResolutionContext.Provider value={displayScale*sampling}>{children}</ArtworkResolutionContext.Provider></div>
     <canvas ref={canvasRef} className="absolute" style={{ left: -padding - room, top: -padding - room, width: dimensions.width + (padding + room) * 2, height: dimensions.height + (padding + room) * 2 }} aria-label="Warped design" data-warp-canvas data-warp-expected={signature + JSON.stringify(warp)} />
     {editing && displayedWarp.mode === 'freeform' ? (
       <svg className="pointer-events-none absolute inset-0 z-50 h-full w-full overflow-visible" viewBox={`0 0 ${dimensions.width} ${dimensions.height}`} preserveAspectRatio="none" data-warp-mesh data-editor-chrome>

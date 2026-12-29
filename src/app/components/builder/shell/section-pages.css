@@ -22,7 +22,7 @@
 .section-pages-next>button:active{transform:scale(.99)}
 
 /* Back to the list, pinned to the top of the open page. */
-.section-pages-back{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;margin:-4px -4px 10px;padding:4px 4px 10px;background:#fff;border-bottom:1px solid #efeeea}
+.section-pages-back{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;margin:-4px -4px 10px;padding:4px 4px 10px;background:#fff;box-shadow:0 -20px 0 #fff;border-bottom:1px solid #efeeea}
 .section-pages-back>button{display:inline-flex;align-items:center;gap:4px;height:34px;padding:0 10px 0 6px;border:0;border-radius:9px;background:#f4f3f0;color:#1f1f1d;font:inherit;font-size:13px;cursor:pointer}
 .section-pages-back>button:hover{background:#ecebe6}
 .section-pages-back>button:focus-visible{outline:2px solid #1f1f1d;outline-offset:1px}

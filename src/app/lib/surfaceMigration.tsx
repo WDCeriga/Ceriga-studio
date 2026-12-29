@@ -1,3 +1,5 @@
+import {settleAreas} from './surfaceAreas';
+import {followLabelWords} from './surfaceWords';
 import {arrangeLabelSections} from './labelColourSections';
 import {directPrintArtwork} from './directPrintArtwork';
 import {normaliseSurfaceTextUnits} from './surfaceTextUnits';
@@ -12,8 +14,11 @@ export function withoutNative<T extends object>(source:T){const {schemaVersion,a
 function rectangle(w:number,h:number,r=0){return editableSvgPath(r?`M${r} 0H${w-r}A${r} ${r} 0 0 1 ${w} ${r}V${h-r}A${r} ${r} 0 0 1 ${w-r} ${h}H${r}A${r} ${r} 0 0 1 0 ${h-r}V${r}A${r} ${r} 0 0 1 ${r} 0Z`:`M0 0H${w}V${h}H0Z`)}
 export function readLabelSurface(label:GarmentLabel,options:{readOnly?:boolean}={}):SurfaceArtwork{
  const value=readLabelSurfaceSource(label,options);
- return label.construction==='printed'?directPrintArtwork(value):arrangeLabelSections(value);
+ const worded=settleAreas(followLabelWords(plainFolds(value),label));
+ return label.construction==='printed'?directPrintArtwork(worded):arrangeLabelSections(worded);
 }
+/** Older labels were saved with flat grey bars over their folded ends. The real fold is drawn by the material now. */
+function plainFolds(value:SurfaceArtwork):SurfaceArtwork{const bar=(e:SurfaceArtwork['document']['elements'][number])=>!e.hidden&&Boolean(e.svgPrecision?.parents.some(p=>p.attrs.fill==='#777777'&&p.attrs.opacity==='.22'));return value.document.elements.some(bar)?{...value,document:{...value.document,elements:value.document.elements.map(e=>bar(e)?{...e,hidden:true}:e)}}:value;}
 function readLabelSurfaceSource(label:GarmentLabel,options:{readOnly?:boolean}={}):SurfaceArtwork{
  const key=labelSurfaceKey(label),saved=label.artworkSurfaces?.[key];if(saved&&saved.document.sourceFingerprint===surfaceFingerprint(withoutNative(label)))return{surface:withoutLabelSafeInset(saved.surface),document:normaliseSurfaceTextUnits(options.readOnly?{...saved.document,readOnly:true}:saved.document)};
  const source=structuredClone(withoutNative(label)) as GarmentLabel,edge=labelEdgeGeometry(source),outline=edge.kind==='path'?editableSvgPath(edge.d):edge.kind==='ellipse'?editableSvgPath(`M${edge.cx-edge.rx} ${edge.cy}A${edge.rx} ${edge.ry} 0 1 0 ${edge.cx+edge.rx} ${edge.cy}A${edge.rx} ${edge.ry} 0 1 0 ${edge.cx-edge.rx} ${edge.cy}Z`):rectangle(edge.width,edge.height,edge.rx);
@@ -27,7 +32,7 @@ export function readPackagingSurfaces(design:PackagingDesign,options:{readOnly?:
  const source=structuredClone(withoutNative(design)) as PackagingDesign,result:Partial<Record<PackagingPanel,SurfaceArtwork>>={};
  for(const panel of packagingTemplate(source.templateId).panels){const saved=design.artworkSurfaces?.[panel];if(saved&&saved.document.sourceFingerprint===surfaceFingerprint(source)){result[panel]={surface:saved.surface,document:normaliseSurfaceTextUnits(options.readOnly?{...saved.document,readOnly:true}:saved.document)};continue;}const size=panelSize(source,panel),safe=printRegion(source,panel),surface:Surface={id:`packaging-${source.templateId}-${panel}`,kind:'packagingPanel',units:'mm',width:size.width,height:size.height,outline:rectangle(size.width,size.height),clip:true,background:panel.startsWith('interior')?source.interior:source.exterior,safeInset:Math.max(0,Math.min(safe.x,safe.y)),bleed:0},svg=renderToStaticMarkup(<svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${size.width} ${size.height}`}><LegacyPackagingSurface design={source} panel={panel}/></svg>),document=importSurfaceSvg(svg,surface,surfaceFingerprint(source));
  document.frames=source.elements.filter(e=>e.panel===panel&&e.kind==='section').map(e=>({id:e.id,name:e.name,x:e.x-e.width/2,y:e.y-e.height/2,width:e.width,height:e.height,padding:0,fill:e.color,clip:false,layout:'free',sourceKey:e.id,artworks:document.elements.filter(item=>item.svgPrecision?.owner===e.id||source.elements.find(old=>old.id===item.svgPrecision?.owner)?.sectionId===e.id).map(item=>item.id)}));
- for(const frame of document.frames)for(const e of document.elements)if(frame.artworks.includes(e.id))e.frameId=frame.id;document.readOnly=options.readOnly;result[panel]=saved?rebaseSurfaceArtwork({...saved,document:normaliseSurfaceTextUnits(saved.document)},{surface,document}):{surface,document};
+ for(const frame of document.frames)for(const e of document.elements)if(frame.artworks.includes(e.id))e.frameId=frame.id;document.readOnly=options.readOnly;result[panel]=saved?settleAreas(rebaseSurfaceArtwork({...saved,document:normaliseSurfaceTextUnits(saved.document)},{surface,document})):{surface,document};
  }return result;
 }
 /** Migration is read-only. Persist v2 only through an explicit editing/save command. */

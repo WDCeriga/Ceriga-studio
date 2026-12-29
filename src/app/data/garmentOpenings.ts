@@ -116,8 +116,9 @@ export function openingSourcePolygons(raw: string): MultiPolygon {
     });
     finish();
     // Garment fabric is rendered with even-odd winding; preserve apertures and compound paths.
-    let filled: MultiPolygon = [];
-    for (const contour of rings) if (openingArea([[contour]]) > .02) filled = filled.length ? polygonClipping.xor(filled, [contour]) : [[contour]];
+    // All contours go in together: one at a time took ten seconds on a detailed uploaded drawing.
+    const contours = rings.filter(contour => openingArea([[contour]]) > .02).map(contour => [contour]);
+    let filled: MultiPolygon = contours.length > 1 ? polygonClipping.xor(contours[0], ...contours.slice(1)) : contours;
     for (const ancestor of ancestors) {
       if (ancestor.hasAttribute('clip-path')) throw new Error('This source uses an unsupported fabric clip.');
       const reference = ancestor.getAttribute('mask')?.match(/^url\(#(.+)\)$/)?.[1];

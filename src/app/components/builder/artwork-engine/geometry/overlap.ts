@@ -4,6 +4,9 @@ import { fitPenPath, pathPolygons, shapeWorldPath } from '../../../../lib/artwor
 import { outlineLettering } from '../../../../lib/editableLettering';
 import type { ShapePath } from '../../../../lib/shapeGeometry';
 import { inkOf } from '../state/sharedProperties';
+import { vectorPaths } from '../../../../lib/artworkClipping';
+import { readyTextOutlines } from '../../../../lib/textOutlines';
+import { createShapeEffect, shapeEffectControls } from '../../../../lib/textEffects';
 
 /**
  * Overlap colour (reference 19): where two objects cross, a third colour appears. The overlap is its own
@@ -11,7 +14,9 @@ import { inkOf } from '../state/sharedProperties';
  */
 export type OverlapLink = { a: string; b: string; key?: string; frame?: { x: number; y: number; width: number; height: number } };
 type FontImports = { family: string; dataUrl: string }[];
-const canOverlap = (element?: DesignElement) => Boolean(element && (element.type === 'text' || (element.type === 'shape' && !element.shapeBrush)) && !element.hidden);
+const canOverlap = (element?: DesignElement) => Boolean(element && (element.type === 'text' || (element.type === 'shape' && !element.shapeBrush) || element.type === 'group') && !element.hidden);
+
+export class NoCrossing extends Error {}
 
 export function overlapIssue(elements: DesignElement[], ids: string[]): string | null {
   if (ids.length !== 2) return 'Select two objects.';
@@ -33,6 +38,7 @@ export function overlapColour(a: string, b: string) {
 const sourceKey = (a: DesignElement, b: DesignElement) => JSON.stringify([a, b]);
 
 async function geometry(element: DesignElement, fonts: FontImports) {
+  if (element.type === 'group') { await readyTextOutlines([{ ...element, id: 'overlap-probe', cutOut: { ids: [element.id] } }, element], fonts); const parts = vectorPaths(element).map(pathPolygons).filter(part => part.length); return parts.length ? clipping.union(parts[0], ...parts.slice(1)) : []; }
   if (element.type !== 'text') return pathPolygons(shapeWorldPath(element));
   return pathPolygons(shapeWorldPath({ ...element, ...await outlineLettering(element, fonts), shapeFilled: true, borderWidth: 0 } as DesignElement));
 }
@@ -45,15 +51,22 @@ export async function overlapShape(a: DesignElement, b: DesignElement, fonts: Fo
   return fitPenPath({ ...rings[0], subpaths: rings.slice(1) });
 }
 
+/** Printed looks carry on across the new colour, without a second set of colour fringes. */
+const WEAR = new Set(['misprint', 'distressed', 'grain', 'rough-edges', 'faded', 'cracked', 'vintage-print', 'screen-print']);
+function sharedWear(a: DesignElement, b: DesignElement): NonNullable<DesignElement['shapeEffects']> {
+  const worn = [a, b].map(item => (item.type === 'text' ? item.textEffects : item.shapeEffects)?.filter(effect => effect.enabled && WEAR.has(effect.type)) ?? []).find(list => list.length) ?? [];
+  return worn.map(effect => { const offered = new Set(shapeEffectControls(effect.type).map(control => control.key)); return { ...effect, id: crypto.randomUUID(), settings: { ...createShapeEffect(effect.type).settings, ...Object.fromEntries(Object.entries(effect.settings).filter(([key]) => offered.has(key))), ...(effect.type === 'misprint' ? { amount: 0, amount2: 0, echo: 0 } : {}) } }; });
+}
+
 export async function createOverlap(elements: DesignElement[], ids: string[], id: string, fonts: FontImports = []): Promise<DesignElement[]> {
   const issue = overlapIssue(elements, ids); if (issue) throw new Error(issue);
   const [a, b] = ids.map(item => elements.find(element => element.id === item)!);
   const fitted = await overlapShape(a, b, fonts);
-  if (!fitted) throw new Error('Move the two objects so they overlap.');
-  const colour = overlapColour(inkOf(a), inkOf(b));
+  if (!fitted) throw new NoCrossing('Move the two objects so they overlap.');
+  const colour = overlapColour(inkOf(a), inkOf(b)), wear = sharedWear(a, b);
   const overlap = {
     ...fitted, id, type: 'shape', content: 'custom-path', shapeGeometry: 'bounds', shapeFillRule: 'evenodd', rotation: 0, color: colour, shapeFilled: true, shapeFillColor: colour,
-    borderWidth: 0, opacity: 100, side: a.side, printMethod: a.printMethod, layerName: 'Overlap colour',
+    borderWidth: 0, opacity: 100, side: a.side, printMethod: a.printMethod, layerName: 'Overlap colour', ...(wear.length ? { shapeEffects: wear } : {}),
     overlapOf: { a: a.id, b: b.id, key: sourceKey(a, b), frame: { x: fitted.x, y: fitted.y, width: fitted.width, height: fitted.height } },
   } as DesignElement;
   const top = Math.max(elements.indexOf(a), elements.indexOf(b));

@@ -1,9 +1,10 @@
 import {useTabletPanel,TabletPanelToggle} from '../components/builder/shell/TabletWorkspace';
-import {LabelFoldFinish} from '../components/builder/LabelFoldFinish';
+import { HangCord, LabelMaterial, LabelShadow, MaterialLayer } from '../components/builder/ItemMaterial';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { askToSaveChanges } from '../components/NativeUiLayers';
 import { ArrowLeft, Check, Download, Loader2 } from 'lucide-react';
+import { LabelStarts } from '../components/builder/shell/LabelStarts';
 import { LabelsInspector } from '../components/builder/shell/LabelsInspector';
 import { LABEL_TOOLS, StudioWorkflowContext, useStudioWorkflow } from '../components/builder/shell/StudioWorkflow';
 import { EmbeddedSurfaceArtworkEditor } from '../components/builder/SurfaceArtworkEditor';
@@ -42,11 +43,11 @@ function LabelsCanvas({ labels, selectedId, onSelect, onChange }: { labels: Garm
 
   if (selected && surface && workflow.tool === 'Design') {
     const box = surface.surface;
-    // The label's real shape is drawn on the artboard and everything outside it is greyed, as in the Builder.
+    // The label's real shape is drawn on the artboard and everything outside it fades, as in the Builder.
     const outline = box.outline ? (
       <svg data-label-preview-outline="" aria-hidden="true" viewBox={`0 0 ${box.width} ${box.height}`} className="h-full w-full overflow-visible">
-        <path d={`M${-box.width} ${-box.height}H${box.width * 2}V${box.height * 2}H${-box.width}Z${shapePathData({ ...box.outline, closed: true })}`} fill="#f1f1ee" fillOpacity=".92" fillRule="evenodd" />
-        <path d={shapePathData({ ...box.outline, closed: true })} fill="none" stroke="#a3a3a3" strokeWidth=".25" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <path d={`M${-box.width * 6} ${-box.height * 6}H${box.width * 7}V${box.height * 7}H${-box.width * 6}Z${shapePathData({ ...box.outline, closed: true })}`} fill="#fff" fillOpacity=".88" fillRule="evenodd" />
+        <path d={shapePathData({ ...box.outline, closed: true })} fill="none" stroke="#00000038" strokeWidth=".07" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
     ) : undefined;
     return (
@@ -54,7 +55,8 @@ function LabelsCanvas({ labels, selectedId, onSelect, onChange }: { labels: Garm
         <EmbeddedSurfaceArtworkEditor
           key={`${selected.id}:${selected.artworkFace ?? 'front'}`}
           title="Label artwork"
-          artboardBackground={<>{outline}<svg data-editor-chrome aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${selected!.widthMm} ${selected!.heightMm}`}><LabelFoldFinish label={selected!}/></svg>{showsCareSample(selected) && <svg data-editor-chrome aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${box.width} ${box.height}`}><CareInstructionSample label={selected} width={box.width} height={box.height} /></svg>}<LabelCanvasGuides label={selected} width={box.width} height={box.height} /></>}
+          artboardFinish={<MaterialLayer width={selected!.widthMm} height={selected!.heightMm}><LabelMaterial label={selected!}/></MaterialLayer>}
+          artboardBackground={<>{outline}<MaterialLayer width={selected!.widthMm} height={selected!.heightMm}><LabelShadow label={selected!}/><HangCord label={selected!}/></MaterialLayer>{showsCareSample(selected) && <svg data-editor-chrome aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${box.width} ${box.height}`}><CareInstructionSample label={selected} width={box.width} height={box.height} /></svg>}<LabelCanvasGuides label={selected} width={box.width} height={box.height} /></>}
           zoomHost={zoomHost}
           value={surface}
           selectedId={workflow.selection}
@@ -99,7 +101,7 @@ function LabelsCanvas({ labels, selectedId, onSelect, onChange }: { labels: Garm
           ))}
         </div>
       ) : (
-        <p className="lbx-hint">No labels yet. Add one from the panel.</p>
+        <LabelStarts onPick={(label) => { onChange([label]); onSelect(label.id); workflow.setSelection(null); workflow.setTool('Design'); }} />
       )}
     </div>
   );

@@ -6,7 +6,7 @@ import { applyImageFilter } from './imageFilters';
 import { crc32 } from './techPack/zip';
 
 export type FilmMode = 'solid' | 'dots' | 'soft';
-export type FilmSettings = { mode: FilmMode; /** Dots per inch across the screen, such as 45. */ lines: number; angle: number };
+export type FilmSettings = { mode: FilmMode; /** Dots per inch across the screen, such as 45. */ lines: number; angle: number; /** How far lighter inks slip under darker ones, in millimetres, so a small shift on press leaves no gap. */ trap?: number };
 /** How much of each pixel an ink covers, 0–255. */
 export type Plate = { name: string; colour: string; base?: boolean; cover: Uint8Array };
 export type Sheet = { width: number; height: number; /** Printed width in millimetres. */ widthMm: number };
@@ -50,6 +50,27 @@ export function whiteBase(plates: Plate[], sheet: Sheet, chokeMm = .3): Plate {
   };
   pull(cover, row, height, width, 1, width); pull(row, cover, width, height, width, 1);
   return { name: 'White base', colour: '#ffffff', base: true, cover };
+}
+
+const lightness = (hex: string) => { const value = parseInt(hex.slice(1), 16); return .2126 * (value >> 16) + .7152 * (value >> 8 & 255) + .0722 * (value & 255); };
+/** Each ink grows a little, but only where a darker ink covers it, so the design looks the same and no gap can open. */
+export function trapPlates(plates: Plate[], sheet: Sheet, mm: number): Plate[] {
+  const reach = Math.min(12, Math.round(mm / sheet.widthMm * sheet.width)); if (reach < 1 || plates.filter(plate => !plate.base).length < 2) return plates;
+  const { width, height } = sheet, order = plates.filter(plate => !plate.base).sort((a, b) => lightness(a.colour) - lightness(b.colour)), over = new Uint8Array(width * height), done = new Map<Plate, Plate>();
+  for (const plate of order) {
+    if (done.size) {
+      // Only edge pixels under darker ink can change, so only they are followed. One pixel further each round.
+      const now = plate.cover.slice(), near = (i: number) => { const x = i % width; let most = now[i]; if (x && now[i - 1] > most) most = now[i - 1]; if (x < width - 1 && now[i + 1] > most) most = now[i + 1]; if (i >= width && now[i - width] > most) most = now[i - width]; if (i < now.length - width && now[i + width] > most) most = now[i + width]; return most; };
+      let edge: number[] = []; for (let i = 0; i < now.length; i++) if (over[i] > now[i] && near(i) > now[i]) edge.push(i);
+      for (let step = 0; step < reach && edge.length; step++) {
+        const values = edge.map(i => Math.min(near(i), over[i])), wave: number[] = []; edge.forEach((i, k) => { if (values[k] > now[i]) { now[i] = values[k]; wave.push(i); } });
+        const following = new Set<number>(); for (const i of wave) { const x = i % width; for (const j of [x ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) if (j >= 0 && j < now.length && over[j] > now[j]) following.add(j); } edge = [...following];
+      }
+      done.set(plate, { ...plate, cover: now });
+    } else done.set(plate, plate);
+    for (let i = 0; i < over.length; i++) if (plate.cover[i] > over[i]) over[i] = plate.cover[i];
+  }
+  return plates.map(plate => done.get(plate) ?? plate);
 }
 
 /** Thresholds for one round dot, ranked so a 30% tone prints as 30% ink. */
@@ -210,23 +231,23 @@ function smallProof(films: Film[], sheet: Sheet, ground?: string, longest = 1400
 }
 
 export type FilmJob = {
-  title: string; sheet: Sheet; film: FilmSettings; ground?: string; base: boolean;
+  title: string; sheet: Sheet; film: FilmSettings; ground?: string; base: boolean; /** Ink names the designer typed, such as an ink book number, by colour. */ inkNames?: Record<string, string>;
   /** Either the finished picture and the inks to find in it, or ready plates. */
   picture?: { data: Uint8ClampedArray; colours: { colour: string; name: string; keep: boolean }[] }; plates?: Plate[];
 };
 /** The plates of a job, white base first. */
-export function platesOf(job: Pick<FilmJob, 'sheet' | 'picture' | 'plates' | 'base'>): Plate[] {
+export function platesOf(job: Pick<FilmJob, 'sheet' | 'picture' | 'plates' | 'base' | 'inkNames'>): Plate[] {
   const { sheet, picture } = job, all = picture?.colours.map(item => item.colour) ?? [];
-  const plates: Plate[] = job.plates ?? picture!.colours.flatMap((item, index) => item.keep ? [{ name: item.name, colour: item.colour, cover: colourCover(picture!.data, sheet.width, sheet.height, all, index) }] : []);
+  const plates: Plate[] = (job.plates ?? picture!.colours.flatMap((item, index) => item.keep ? [{ name: item.name, colour: item.colour, cover: colourCover(picture!.data, sheet.width, sheet.height, all, index) }] : [])).map(plate => { const name = job.inkNames?.[plate.colour]?.trim(); return name ? { ...plate, name } : plate; });
   if (!job.base) return plates.filter(plate => !plate.base);
   return plates.some(plate => plate.base) ? plates : plates.length ? [whiteBase(plates, sheet), ...plates] : plates;
 }
 export async function makeFilms(job: FilmJob): Promise<{ path: string; data: Uint8Array }[]> {
   const { sheet, film } = job;
-  const films = platesOf(job).map(plate => ({ name: plate.name, colour: plate.colour, film: exposeFilm(plate.cover, sheet, film) }));
+  const films = trapPlates(platesOf(job), sheet, film.trap ?? 0).map(plate => ({ name: plate.name, colour: plate.colour, film: exposeFilm(plate.cover, sheet, film) }));
   if (!films.length) throw new Error('Keep at least one colour.');
   const screen = film.mode === 'dots' ? `${film.lines} lines per inch, ${film.angle} degrees` : film.mode === 'soft' ? 'Grey tones: add dots in your print software' : undefined;
   const files = [{ path: 'Films.pdf', data: await filmsPdf(films, sheet, { title: job.title, mode: film.mode, screen, proof: smallProof(films, sheet, job.ground) }) }];
-  for (const [i, item] of films.entries()) files.push({ path: `Films as pictures/${i + 1} ${item.name}.png`, data: await filmPng(item.film, sheet, film.mode) });
+  for (const [i, item] of films.entries()) files.push({ path: `Films as pictures/${i + 1} ${item.name.replace(/[\\/:*?"<>|]+/g, '-')}.png`, data: await filmPng(item.film, sheet, film.mode) });
   return files;
 }

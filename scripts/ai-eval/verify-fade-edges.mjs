@@ -1,6 +1,6 @@
-import assert from 'node:assert/strict';import {chromium} from '../../node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs';
+import assert from 'node:assert/strict';import {chromium} from '../support/browser.mjs';
 const b=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
-try{const p=await b.newPage();await p.route('**/api/**',r=>r.fulfill({status:403,body:'Offline edge contract'}));await p.goto('http://127.0.0.1:5173',{timeout:120000});const result=await p.evaluate(async()=>{
+try{const p=await b.newPage();await p.route('**/api/**',r=>r.fulfill({status:403,body:'Offline edge contract'}));await p.goto((process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5182'),{timeout:120000});const result=await p.evaluate(async()=>{
  const {hemEdgeCuts,withHemEdgeWear,hemWearColour}=await import('/src/app/data/hemEdgeWear.ts');const {placeArtwork}=await import('/src/app/lib/assistant/artworkOps.ts');
  if(hemWearColour('edgeWearKnit-sleeveHemLeft',{sleeveLeft:'#009966'},'#D07581')!=='#009966')throw Error('Cuff remnants must use the sleeve colour');
  const frame={ux:1,uy:0,nx:0,ny:1,left:0,right:400,top:100,bottom:132};

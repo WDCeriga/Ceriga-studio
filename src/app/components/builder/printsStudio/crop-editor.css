@@ -10,3 +10,10 @@
 .cx-crop-bar .is-shape svg{display:block;width:14px;height:14px;fill:currentColor;flex-shrink:0}
 .cx-crop-bar .is-apply{padding:0 12px;background:#1f1f1d;color:#fff}
 .cx-crop-bar .is-apply:hover{background:#3a3a37}
+
+.cx-crop-bar .is-menu{gap:6px;padding:0 9px}
+:is(.cx-crop-bar .is-menu,.cx-crop-shapes) svg{display:block;width:14px;height:14px;fill:currentColor;flex-shrink:0}
+.cx-crop-shapes{z-index:400;display:grid;grid-template-columns:repeat(5,34px);gap:4px;padding:8px;border-radius:10px;background:#fff;color:#3f3f3c;box-shadow:0 0 0 1px rgb(0 0 0 / .06),0 8px 24px rgb(0 0 0 / .1)}
+.cx-crop-shapes button{display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:7px;background:transparent;color:inherit;cursor:pointer}
+.cx-crop-shapes button:is(:hover,:focus-visible){outline:none;background:#f2f2ef}
+.cx-crop-shapes button[aria-pressed=true]{background:#1f1f1d;color:#fff}

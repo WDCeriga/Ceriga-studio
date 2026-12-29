@@ -23,7 +23,7 @@ export type ImageGrade = {
   black?: number; mid?: number; white?: number;
   curves?: Partial<Record<CurveChannel, CurvePoint[]>>;
   hsl?: Partial<Record<HueBand, BandShift>>;
-  vibrance?: number; clarity?: number; denoise?: number;
+  vibrance?: number; clarity?: number; dehaze?: number; denoise?: number;
   map?: GradientMap;
   /** Pixel stretch: one row or column of the image is pulled out to the edge as streaks. */
   stretch?: PixelStretch;
@@ -45,7 +45,7 @@ const isFlatCurve = (points?: CurvePoint[]) => !points || points.length < 2 || p
 export function gradeIsActive(grade?: ImageGrade): grade is ImageGrade {
   if (!grade || grade.enabled === false) return false;
   const shifted = Object.values(grade.hsl ?? {}).some(band => band && (band.h || band.s || band.l));
-  return Boolean(grade.cutout || grade.recolour?.colours.some(c => c.from !== c.to) || (grade.black ?? 0) > 0 || (grade.white ?? 255) < 255 || grade.mid !== undefined || Object.values(grade.curves ?? {}).some(c => !isFlatCurve(c)) || shifted || grade.vibrance || grade.clarity || grade.denoise || (grade.map && grade.map.amount > 0) || Boolean(grade.stretch));
+  return Boolean(grade.cutout || grade.recolour?.colours.some(c => c.from !== c.to) || (grade.black ?? 0) > 0 || (grade.white ?? 255) < 255 || grade.mid !== undefined || Object.values(grade.curves ?? {}).some(c => !isFlatCurve(c)) || shifted || grade.vibrance || grade.clarity || grade.dehaze || grade.denoise || (grade.map && grade.map.amount > 0) || Boolean(grade.stretch));
 }
 
 /** Monotone cubic through the points, so a curve never overshoots or folds back. */
@@ -127,6 +127,19 @@ function fromHsl(h: number, s: number, l: number, out: Uint8ClampedArray, i: num
   out[i] = (r + m) * 255; out[i + 1] = (g + m) * 255; out[i + 2] = (b + m) * 255;
 }
 
+/** Haze lifts the darkest channel everywhere it lies, so that channel (softened) says how much to take away. Below zero adds haze. */
+function dehaze(out: Uint8ClampedArray, w: number, h: number, amount: number, reach: number) {
+  const dark = new Float32Array(w * h), counts = new Uint32Array(256); let seen = 0;
+  for (let j = 0; j < dark.length; j++) { const i = j * 4; if (out[i + 3] < 8) continue; dark[j] = Math.min(out[i], out[i + 1], out[i + 2]); counts[Math.round(lumaOf(out, i))]++; seen++; }
+  let air = 255; for (let left = seen * .005; air > 128 && (left -= counts[air]) > 0;) air--;
+  if (amount < 0) { for (let i = 0; i < out.length; i += 4) for (let c = 0; c < 3; c++) out[i + c] += (air - out[i + c]) * -amount * .6; return; }
+  const haze = boxBlur(boxBlur(dark, w, h, Math.max(2, Math.round(24 * reach))), w, h, Math.max(1, Math.round(12 * reach)));
+  for (let j = 0; j < dark.length; j++) {
+    const i = j * 4, clear = Math.max(.25, 1 - amount * .85 * Math.min(1, haze[j] / air));
+    for (let c = 0; c < 3; c++) out[i + c] = clamp((out[i + c] - air) / clear + air);
+  }
+}
+
 /** Moves each colour by its own shift, so highlights and shadows inside it survive. */
 function recolourPixels(out: Uint8ClampedArray, colours: { from: string; to: string }[], range: number) {
   const swaps = colours.map(c => { const from = hexRgb(c.from), to = hexRgb(c.to); return { from, shift: [to[0] - from[0], to[1] - from[1], to[2] - from[2]] }; }), reach = Math.max(1, range);
@@ -184,6 +197,7 @@ export function applyImageGrade(data: Uint8ClampedArray, w: number, h: number, g
     if (dl) light = clamp(light + dl / 100 * .5 * Math.min(1, sat * 3), 0, 1);
     fromHsl(hue, sat, light, out, i);
   }
+  if (grade.dehaze) dehaze(out, w, h, clamp(grade.dehaze, -100, 100) / 100, reach);
   if (grade.clarity) {
     const amount = clamp(grade.clarity, -100, 100) / 100, luma = lumaField(out, w, h), soft = boxBlur(boxBlur(luma, w, h, Math.max(2, Math.round(10 * reach))), w, h, Math.max(1, Math.round(6 * reach)));
     for (let j = 0; j < w * h; j++) {

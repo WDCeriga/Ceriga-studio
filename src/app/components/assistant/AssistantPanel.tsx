@@ -75,6 +75,8 @@ export function AssistantPanel({ adapter, open, onClose, start }: { adapter: Ass
     const keep = () => setRect(current => current && clampRect(current));
     window.addEventListener('resize', keep); return () => window.removeEventListener('resize', keep);
   }, []);
+  // Docked, it takes the place of the right-hand panel, so the two never show through each other.
+  useEffect(() => { const root = document.documentElement; root.classList.toggle('cai-docked', open && !rect); return () => root.classList.remove('cai-docked'); }, [open, rect]);
   // Focus mode hides the Builder's side panels: just the canvas, its controls and Ceriga AI.
   useEffect(() => {
     const root = document.documentElement, on = focus && open;
@@ -233,7 +235,7 @@ function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick,
   </div>;
 }
 
-const ARTWORK_TOOLS = /^(create_text|create_shape|update_object|apply_effect|transform_objects|edit_artwork_structure|generate_artwork|edit_artwork_image|place_object|place_reference_image|trace_artwork|align_objects|arrange_layer|delete_objects|replace_all_artwork|edit_surface_artwork|place_surface_image|apply_image_filter|create_pattern|update_pattern|add_distress|select_object)$/;
+const ARTWORK_TOOLS = /^(draw_artwork|edit_drawn_shapes|create_text|create_shape|update_object|apply_effect|transform_objects|edit_artwork_structure|generate_artwork|edit_artwork_image|place_object|place_reference_image|trace_artwork|align_objects|arrange_layer|delete_objects|replace_all_artwork|edit_surface_artwork|place_surface_image|apply_image_filter|create_pattern|update_pattern|add_distress|select_object)$/;
 const areaOf = (tool = '') => /label/.test(tool) ? 'Labels' : /packaging/.test(tool) ? 'Packaging' : ARTWORK_TOOLS.test(tool) ? 'Artwork' : 'Garment';
 /** Plain wording for a finished step: no internal words, no raw codes. */
 const plain = (action: ActionItem) => (action.detail ?? action.label).replace(/\bnative\s+/gi, '').replace(/\beditable\s+/gi, '').replace(/\s*\(library:[^)]*\)/i, '');

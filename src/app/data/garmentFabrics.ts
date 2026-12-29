@@ -3,6 +3,7 @@ import {lighterInteriorColour} from './interiorColour';
 import { getGarmentSvgConfig, garmentLayerLabel, type GarmentSvgGarmentType, type ResolvedGarmentLayer } from './garmentSvgCatalog';
 
 export * from './fabricLibrary';
+import { accessoryFabric, isYarnKnit } from './productFabrics';
 import { FABRIC_FINISHES, isDefaultLook, FABRIC_LIBRARY, type FabricLook, type GarmentFabric } from './fabricLibrary';
 
 /** Picker order: each family together, everyday cloths first. */
@@ -23,6 +24,8 @@ export interface FabricAssignments {
   assignments: Record<string, string>;
   unlinkedGroups: string[];
   garmentDefault?: string;
+  /** An uploaded or AI-made product's starting fabrics have been matched to what it is. */
+  fittedToProduct?: boolean;
   categoryDefaults?: Partial<Record<FabricCategory, string>>;
   interior?: InteriorMaterialState;
   /** Fabric look edits by fabric id. */
@@ -251,11 +254,12 @@ export function initializeFabricDefaults(garmentType: string, current?: FabricAs
   const woven = ['jacket', 'trousers', 'shorts', 'skirt'].includes(garmentType);
   const categories: Partial<Record<FabricCategory, string>> = {
     ...(!woven ? { ...(garmentType !== 'tshirt' ? { neck: 'rib-1x1' } : {}), cuffs: 'rib-1x1', waistband: 'rib-1x1' } : {}),
+    ...(isYarnKnit(garmentType) ? { neck: 'yarn-rib-1x1', cuffs: 'yarn-rib-1x1', waistband: 'yarn-rib-1x1' } : {}),
     ...(sweatshirt ? { hem: 'rib-1x1' } : {}),
     ...(garmentType === 'hoodie' ? { lining: 'single-jersey' } : {}),
     ...next.categoryDefaults,
   };
-  return { ...next, garmentDefault: next.garmentDefault ?? (sweatshirt ? 'french-terry' : woven ? 'cotton-twill' : 'single-jersey'),
+  return { ...next, garmentDefault: next.garmentDefault ?? (sweatshirt ? 'french-terry' : accessoryFabric(garmentType, undefined)?.body ?? (woven ? 'cotton-twill' : 'single-jersey')),
     categoryDefaults: categories,
     interior: { matchExteriorFabric: true, matchExteriorColour: true, ...next.interior } };
 }

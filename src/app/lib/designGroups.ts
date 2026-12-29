@@ -1,3 +1,4 @@
+import { artworkClipPaths, artworkCutPaths } from './artworkClipping';
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
 
 export function canGroupLayer(element: DesignElement) {
@@ -24,9 +25,21 @@ export function groupLayersIssue(elements: DesignElement[], ids: string[]) {
   return null;
 }
 
+function keepSplitClips(elements: DesignElement[], chosen: Set<string>): DesignElement[] {
+  return elements.map(element => {
+    const inside = chosen.has(element.id), clips = element.clipToArtworkIds ?? (element.clipToArtworkId ? [element.clipToArtworkId] : []), split = (list: string[]) => list.some(id => chosen.has(id) !== inside);
+    const cut = Boolean(element.cutOut?.ids.length && split(element.cutOut.ids)), clip = split(clips);
+    if (!cut && !clip) return element;
+    const holes = cut ? artworkCutPaths(element, elements) : [], paths = clip ? artworkClipPaths(element, elements) : [];
+    return { ...element, ...(holes.length ? { artworkCutPaths: holes, cutOut: { ids: [], gap: element.cutOut?.gap } } : {}), ...(paths.length ? { artworkClipPaths: paths, clipToArtworkId: undefined, clipToArtworkIds: undefined, clipToRegionKey: undefined } : {}) };
+  });
+}
+
 export function groupDesignLayers(elements: DesignElement[], ids: string[], id: string): DesignElement[] {
   const issue = groupLayersIssue(elements, ids);
   if (issue) throw new Error(issue);
+  // A clip or cut that would be split from its partner by the group keeps the shape it has now.
+  elements = keepSplitClips(elements, new Set(ids));
   const selected = elements.filter(element => ids.includes(element.id));
   const boxes = selected.map(element => {
     const angle = element.rotation * Math.PI / 180;

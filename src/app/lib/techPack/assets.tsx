@@ -279,6 +279,8 @@ export { artworkFile } from '../printFiles';
 /** Collect only the pictures the chosen length prints. `onStep` reports progress for the export window. */
 export async function techPackAssets(input: {
   state: BuilderState; artwork: DesignElement[]; artworkContext?: DesignElement[]; details?: DetailSpec[]; packaging?: PackagingDesign; length: TechPackLength;
+  /** The garment without its artwork; an order leaves it out to be ready sooner. */
+  undecorated?: boolean;
   onStep?: (text: string) => void;
 }): Promise<TechPackAssets> {
   const { state, length } = input;
@@ -291,7 +293,7 @@ export async function techPackAssets(input: {
   // Keep only one garment mounted at a time: four high-resolution composites can exhaust tablet memory.
   for (const view of ['front', 'back'] as const) {
     assets.flats[view] = await garmentPictureForTechPack(state, view, false, prepared);
-    if (full) assets.plain[view] = await garmentPictureForTechPack(state, view, true, prepared);
+    if (full && input.undecorated !== false) assets.plain[view] = await garmentPictureForTechPack(state, view, true, prepared);
   }
   if (!assets.flats.front || !assets.flats.back) throw new Error('The garment views could not be exported. Reopen the garment and retry.');
   if (full) {

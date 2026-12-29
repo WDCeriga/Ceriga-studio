@@ -1,3 +1,4 @@
+import { Map as MapIcon } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import type { AssetProject } from '../../../../lib/assetLibrary';
 import { exportAssetArtboard } from '../../../../lib/exportAssetArtboard';
@@ -11,7 +12,7 @@ const useOverviewOpen = () => useSyncExternalStore(listener => { listeners.add(l
 
 export function OverviewToggle() {
   const active = useOverviewOpen();
-  return <button type="button" className="cx-dock-toggle" aria-pressed={active} title="Canvas overview" onClick={() => setOverviewOpen(!active)}>Overview</button>;
+  return <button type="button" className="cx-dock-toggle" aria-pressed={active} onClick={() => setOverviewOpen(!active)}><MapIcon size={15} /><span>Overview map</span></button>;
 }
 
 const rects = () => {

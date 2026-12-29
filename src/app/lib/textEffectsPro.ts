@@ -30,6 +30,9 @@ const CONTROLS: Partial<Record<TextEffectId, TextEffectControl[]>> = {
   'ink-bleed': [range('amount', 'Spread', 45), range('irregularity', 'Irregularity', 65), range('softness', 'Feather', 3, 0, 12), range('pooling', 'Ink pooling', 40)],
   'screen-print': [range('inkAmount', 'Ink', 96), range('imperfection', 'Pinholes', 60), range('roughness', 'Dry patches', 50), range('edgeWear', 'Edge wear', 30), range('mesh', 'Mesh size', 2, 1, 6, .5)],
   duotone: [color('color1', 'Shadow colour', '#35225b'), color('color2', 'Highlight colour', '#ffca76'), range('balance', 'Balance', 50), range('ramp', 'Ramp', 80), range('direction', 'Direction', 90, 0, 360)],
+  misprint: [range('softness', 'Soft edges', 1.6, 0, 8, .1), range('edge', 'Grainy edge', 50), range('distance', 'Fringe distance', 4, 0, 24, .5), range('direction', 'Fringe direction', 0, 0, 360), range('fringeSoftness', 'Fringe blur', 2, 0, 10, .5),
+    color('color', 'Fringe colour', '#ff8a5e'), range('amount', 'Fringe', 70), color('color2', 'Opposite colour', '#2fb3c9'), range('amount2', 'Opposite fringe', 60), range('echo', 'Dry echo', 40),
+    range('speckle', 'Speckles', 26), range('size', 'Speckle size', 1.4, .4, 8, .1), range('scratches', 'Scratches', 30), range('grain', 'Ink grain', 30)],
   riso: [color('color', 'Second ink', '#2f6fed'), range('offsetX', 'Offset X', 3, -24, 24, .5), range('offsetY', 'Offset Y', 2, -24, 24, .5), range('grain', 'Grain', 24), range('size', 'Grain size', 1, .5, 5, .5), range('coverage', 'Ink coverage', 90)],
   stipple: [range('size', 'Dot size', 1.2, .4, 6, .1), range('spacing', 'Spacing', 2.5, 1.5, 14, .5), ...toneControls(70, 30)],
   engraving: [range('spacing', 'Line spacing', 4, 1.5, 16, .5), range('angle', 'Line angle', 25, 0, 180), range('wobble', 'Hand wobble', 20), range('follow', 'Follow form', 30), ...toneControls(66, 32)],
@@ -45,7 +48,7 @@ const CONTROLS: Partial<Record<TextEffectId, TextEffectControl[]>> = {
 };
 
 export const NEW_PRO_EFFECTS: { id: TextEffectId; label: string }[] = [
-  { id: 'riso', label: 'Riso' }, { id: 'stipple', label: 'Stipple' }, { id: 'engraving', label: 'Engraving' }, { id: 'stamp', label: 'Rubber Stamp' }, { id: 'dither', label: 'Dither' },
+  { id: 'misprint', label: 'Misprint' }, { id: 'riso', label: 'Riso' }, { id: 'stipple', label: 'Stipple' }, { id: 'engraving', label: 'Engraving' }, { id: 'stamp', label: 'Rubber Stamp' }, { id: 'dither', label: 'Dither' },
   { id: 'inline', label: 'Inline' }, { id: 'contour', label: 'Contour Lines' }, { id: 'sticker', label: 'Sticker' }, { id: 'rhinestone', label: 'Rhinestone' }, { id: 'glitter', label: 'Glitter' },
   { id: 'blob', label: 'Melted' }, { id: 'slice', label: 'Sliced' },
 ];
@@ -119,6 +122,50 @@ function melt(data: Uint8ClampedArray, out: Uint8ClampedArray, w: number, h: num
   }
   return out;
 }
+/**
+ * Old offset printing: ink that spread into the paper, colour plates that did not line up, and dry specks.
+ * One plate shows past the far edge, the other along the near one, so the two sides differ as they do in print.
+ */
+function misprint(data: Uint8ClampedArray, out: Uint8ClampedArray, w: number, h: number, scale: number, seed: number, { n, p, col }: ProValues, kit: ProKit) {
+  const { alpha, noise } = kit, soften = (field: Float32Array, radius: number) => radius < .3 ? field : radius < 1.5 ? kit.blurField(field, w, h, radius) : kit.blurField(kit.blurField(field, w, h, radius * .5), w, h, radius * .5);
+  const soft = n('softness') * scale, cover = soften(alpha, soft), plate = n('distance') ? soften(alpha, soft + n('fringeSoftness') * scale) : cover;
+  // Flat ink keeps its one colour; mixed artwork carries the average of the ink around each new pixel.
+  let first = -1, flat = true;
+  for (let j = 0; j < alpha.length && flat; j++) if (alpha[j] > .5) { if (first < 0) first = j; else flat = Math.abs(data[j * 4] - data[first * 4]) + Math.abs(data[j * 4 + 1] - data[first * 4 + 1]) + Math.abs(data[j * 4 + 2] - data[first * 4 + 2]) < 6; }
+  if (first < 0) return out;
+  const near = flat ? null : [0, 1, 2].map(c => soften(Float32Array.from(alpha, (a, j) => data[j * 4 + c] * a), soft));
+  const angle = rad(n('direction')), dx = Math.cos(angle) * n('distance') * scale, dy = Math.sin(angle) * n('distance') * scale, far = col('color'), close = col('color2'), moved = n('distance') > 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const j = y * w + x, i = j * 4, a = cover[j], ahead = moved ? at(plate, w, h, x - dx, y - dy) : 0, behindIt = moved ? at(plate, w, h, x + dx, y + dy) : 0;
+    if (a < .004 && ahead < .004 && behindIt < .004) { out[i + 3] = 0; continue; }
+    const xx = x / scale, yy = y / scale, fine = noise(xx, yy, .8, seed) - .5, tooth = noise(xx, yy, 1.9, seed + 5) - .5;
+    if (a > alpha[j] || near) { if (near && a > .002) for (let c = 0; c < 3; c++) out[i + c] = near[c][j] / a; else if (!near) for (let c = 0; c < 3; c++) out[i + c] = data[first * 4 + c]; }
+    // Where the other plate falls short, its colour is missing from the ink and the edge shifts hue.
+    if (moved && a > .004) { mixTo(out, i, close, (1 - clamp(ahead / Math.max(a, .2))) * p('amount2') * .85); mixTo(out, i, far, (1 - clamp(behindIt / Math.max(a, .2))) * p('amount') * .35); }
+    if (p('grain')) shade(out, i, (fine * .7 + tooth * .5) * p('grain') * .55);
+    let ink = clamp(a + (fine * 1.5 + tooth) * p('edge') * 3.4 * a * (1 - a));
+    let gone = 0;
+    if (p('speckle')) {
+      const size = n('size'), patch = noise(xx, yy, 46, seed + 9) * .6 + noise(xx, yy, 13, seed + 10) * .4, speck = noise(xx, yy, size, seed + 11) * .62 + noise(xx, yy, size * .45, seed + 12) * .38, level = .93 - p('speckle') * (.12 + patch * .42);
+      gone = smooth((speck - level) / .07);
+      ink *= 1 - gone * .94;
+    }
+    if (p('scratches')) {
+      // Short hair-thin rubs in two directions, only where the print was handled.
+      const rub = noise(xx, yy, 38, seed + 20) * .6 + noise(xx, yy, 11, seed + 21) * .4, bend = (noise(xx, yy, 24, seed + 24) - .5) * 9;
+      const hair = Math.max(1 - Math.abs(noise(xx * .16 + bend * .1, yy + bend, 2.6, seed + 22) - .5) * 9, 1 - Math.abs(noise(xx + yy * .35 + bend, yy * .13, 2.6, seed + 23) - .5) * 9);
+      const mark = smooth((hair - .72) / .25) * smooth((rub - (.74 - p('scratches') * .34)) / .1) * clamp(.35 + fine * 2.4 + tooth);
+      ink *= 1 - mark; gone = Math.max(gone, mark);
+    }
+    out[i + 3] = ink * 255;
+    const loose = clamp(.82 + (tooth * 1.6 + fine) * p('edge') * 1.6) * (1 - gone);
+    // The second pass of the same ink ran dry: it lands as broken flecks over the fringe.
+    if (moved && p('echo')) { const fleck = clamp((noise(xx, yy, .75, seed + 30) * .62 + noise(xx, yy, 1.9, seed + 31) * .38 - (.72 - p('echo') * .34 * (.6 + noise(xx, yy, 30, seed + 32) * .8))) * 5), own: RGB = near && plate[j] > .01 ? [out[i], out[i + 1], out[i + 2]] : [data[first * 4], data[first * 4 + 1], data[first * 4 + 2]]; behind(out, i, own, clamp(ahead * 1.3 - .15) * fleck * .8); }
+    behind(out, i, far, ahead * p('amount') * loose);
+    behind(out, i, close, behindIt * p('amount2') * loose);
+  }
+  return out;
+}
 /** Cuts the ink into bands and slides them apart. */
 function slices(data: Uint8ClampedArray, out: Uint8ClampedArray, w: number, h: number, scale: number, seed: number, n: ProValues['n'], hash: ProKit['hash']) {
   const angle = rad(n('angle')), cos = Math.cos(angle), sin = Math.sin(angle), size = n('size') * scale, gap = n('gap') * scale / 2;
@@ -141,6 +188,7 @@ function slices(data: Uint8ClampedArray, out: Uint8ClampedArray, w: number, h: n
 export function applyProEffect(type: TextEffectId, data: Uint8ClampedArray, w: number, h: number, scale: number, seed: number, { n, p, col, text }: ProValues, kit: ProKit): Uint8ClampedArray {
   const { alpha, bounds, noise, hash } = kit, out = data.slice();
   if (type === 'blob') return melt(data, out, w, h, scale, seed, p, kit);
+  if (type === 'misprint') return misprint(data, out, w, h, scale, seed, { n, p, col, text }, kit);
   if (type === 'slice') return slices(data, out, w, h, scale, seed, n, hash);
   const usesGeometry = ['chrome', 'foil', 'embroidery', 'ink-bleed', 'screen-print', 'stamp', 'inline', 'contour', 'sticker', 'engraving', 'photocopy'].includes(type);
   const geo = usesGeometry ? kit.geometry(alpha, w, h) : undefined;

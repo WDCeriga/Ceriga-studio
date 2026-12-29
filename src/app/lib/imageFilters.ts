@@ -1,5 +1,6 @@
 import {removeImageBackground} from './removeImageBackground';
 import {PRO_LOOKS,applyProLook,type ProLookId} from './imageLooksPro';
+import {applyRetouch,type RetouchStroke} from './imageRetouch';
 import {areaCover,blendArea,type ImageArea} from './imageArea';
 import { MATERIALS, isMaterial, materialControls, materialReaches, type MaterialId } from './printMaterials';
 import { applyTextEffects } from './textEffects';
@@ -21,6 +22,7 @@ export const IMAGE_FILTERS = [
   { id: 'washed', label: 'Washed' },
   { id: 'faded', label: 'Faded' },
   { id: 'film', label: 'Film' },
+  { id: 'grain', label: 'Grain' },
   { id: 'disposable', label: 'Disposable' },
   { id: 'polaroid', label: 'Polaroid' },
   { id: 'cold', label: 'Cold' },
@@ -55,6 +57,7 @@ export const IMAGE_FILTERS = [
   { id: 'emboss', label: 'Emboss' },
   { id: 'screen-print', label: 'Screen Print' },
   ...MATERIALS.map(({ id, label }): { id: MaterialId; label: string } => ({ id, label })),
+  { id: 'retouch', label: 'Retouching' },
   { id: 'ink-layer', label: 'Ink layer' },
   { id: 'area-fill', label: 'Colour fill' },
   { id: 'area-clear', label: 'Erased area' },
@@ -109,6 +112,10 @@ export type ImageFilterSettings = {
   slant?: number; length?: number; thread?: number; raise?: number; sheen?: number; wear?: number; loose?: number; light?: number; border?: number; size?: number; fluff?: number; color?: string; fill?: string; tone?: string;
   inset?: number; rows?: number; gap?: number; edge?: string | number; weave?: number; fray?: number; depth?: number; round?: number; gloss?: number; texture?: number; shadow?: number; wrinkle?: number; cracks?: number; clear?: number;
   pile?: number; flash?: number; creases?: number; shine?: number; under?: string; stretch?: number; flakes?: number; lift?: number; patch?: number; tint?: string;
+  /** A freeform gradient, as saved by the colour field effect. */
+  field?: string;
+  /** Brush strokes of the retouch tool. */
+  strokes?: RetouchStroke[];
   /** Works only on this part of the picture. */
   area?: ImageArea;
   /** Switched off without losing its settings. */
@@ -122,7 +129,7 @@ export type ImageFilterControl =
   | { key: string; label: string; type: 'color'; default: string }
   | { key: string; label: string; type: 'choice'; default: string; options: { id: string; label: string }[] };
 
-type SettingKey = Exclude<keyof ImageFilterSettings, 'id' | 'layers' | 'hidden' | 'area'>;
+type SettingKey = Exclude<keyof ImageFilterSettings, 'id' | 'layers' | 'hidden' | 'area' | 'strokes'>;
 const range = (key: SettingKey, label: string, min: number, max: number, value: number, suffix?: string): ImageFilterControl =>
   ({ key, label, type: 'range', min, max, step: 1, default: value, ...(suffix ? { suffix } : {}) });
 const color = (key: SettingKey, label: string, value: string): ImageFilterControl => ({ key, label, type: 'color', default: value });
@@ -154,6 +161,7 @@ const CONTROLS: Partial<Record<ImageFilterId, ImageFilterControl[]>> = {
   bw: [range('contrast', 'Contrast', 0, 100, 20)],
   'high-contrast-bw': [range('contrast', 'Contrast', 0, 100, 70)],
   vintage: texture(18, 22), washed: texture(0, 38), faded: texture(0, 48),
+  grain:[range('amount','Grain strength',0,100,45,'%'),range('size','Grain size',.5,12,1.5,'px'),range('detail','Density',0,100,70,'%'),range('seed','Variation',0,999999,7)],
   film: [...texture(25, 10), range('contrast', 'Contrast', 0, 100, 22)],
   disposable: texture(42, 16), polaroid: texture(12, 18), retro: texture(12, 12),
   muted: [range('saturation', 'Saturation', 0, 200, 45, '%')],
@@ -285,6 +293,11 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
   const id = settings.id;
   const intensity = (Number.isFinite(settings.intensity) ? clamp(settings.intensity!, 0, 100) : 100) / 100;
   if (!data.length || id === 'none' || intensity === 0 || !IMAGE_FILTERS.some(filter => filter.id === id)) return output;
+  if(id==='grain'){
+    const value=(n:unknown,f:number,min:number,max:number)=>typeof n==='number'&&Number.isFinite(n)?clamp(n,min,max):f;
+    return applyTextEffects(data,width,height,[{id:'image-grain',type:'grain',enabled:true,intensity:intensity*100,seed:value(settings.seed,7,0,999999),settings:{amount:value(settings.amount,45,0,100),size:value(settings.size,1.5,.5,12),density:value(settings.detail,70,0,100),opacity:100}}],{},materialScale??Math.max(width,height)/600);
+  }
+  if (id === 'retouch') return applyRetouch(data, width, height, settings.strokes);
   if (isMaterial(id)) {
     const { id: _id, area: _area, layers: _layers, hidden: _hidden, intensity: _intensity, seed: chosen, plateColours: _colours, ...values } = settings;
     return applyTextEffects(data, width, height, [{ id, type: id, enabled: true, intensity: intensity * 100, seed: chosen ?? 7, settings: values as Record<string, number | string> }], {}, materialScale ?? Math.max(width, height) / MATERIAL_REFERENCE);
@@ -599,6 +612,14 @@ export function applyImageFilter(data: Uint8ClampedArray, width: number, height:
         for(let y=0;y<height;y++)for(let x=0;x<width;x++){let v=max?0:255;for(let k=-r;k<=r;k++){const py=y+k;const a=py>=0&&py<height?row[py*width+x]:0;v=max?Math.max(v,a):Math.min(v,a)}out[y*width+x]=v}
         return out;
       };
+      // Dust and stray marks: islands of ink far smaller than the artwork.
+      const least=width*height*cleanup/100*.0006,seen=new Uint8Array(alpha.length),island:number[]=[];
+      for(let start=0;start<alpha.length;start++){
+        if(seen[start]||alpha[start]<64)continue;
+        island.length=0;island.push(start);seen[start]=1;
+        for(let at=0;at<island.length;at++){const i=island[at],x=i%width;for(const next of [x?i-1:-1,x<width-1?i+1:-1,i-width,i+width])if(next>=0&&next<alpha.length&&!seen[next]&&alpha[next]>=64){seen[next]=1;island.push(next)}}
+        if(island.length<least)for(const i of island)alpha[i]=0;
+      }
       // Close pinholes, then remove isolated one-pixel fibres. The source stays intact.
       alpha=pass(pass(alpha,radius,true),radius,false);
       alpha=pass(pass(alpha,1,false),1,true);
@@ -681,7 +702,7 @@ function pullIn(pixels: Uint8ClampedArray, width: number, height: number, radius
 /** Looks that cut the picture out rather than style it; they have their own controls. */
 export const CUT_LOOKS: ImageFilterId[] = ['remove-background', 'extract-light', 'extract-dark', 'remove-colour'];
 /** Set by a tool, never picked from the gallery. */
-export const SYSTEM_LOOKS: ImageFilterId[] = ['ink-layer', 'area-fill', 'area-clear'];
+export const SYSTEM_LOOKS: ImageFilterId[] = ['retouch', 'ink-layer', 'area-fill', 'area-clear'];
 export const MAX_LOOKS = 10;
 
 /** A picture is treated as this many units across, so stitches keep one size however large the file is. */
@@ -715,6 +736,14 @@ export function setTopLook(settings: ImageFilterSettings | undefined, id: ImageF
 export const cutLook = (settings?: ImageFilterSettings) => lookStack(settings).find(look => CUT_LOOKS.includes(look.id));
 export const setCutLook = (settings: ImageFilterSettings | undefined, look?: ImageLook) =>
   lookSettings([...(look ? [look] : []), ...lookStack(settings).filter(item => !CUT_LOOKS.includes(item.id))]);
+/** Retouching sits right after any cut-out, so every effect is drawn on the repaired picture. */
+export function setRetouch(settings: ImageFilterSettings | undefined, strokes: RetouchStroke[]): ImageFilterSettings | undefined {
+  const looks = lookStack(settings).filter(look => look.id !== 'retouch'), at = looks.findLastIndex(look => CUT_LOOKS.includes(look.id)) + 1;
+  return lookSettings(strokes.length ? [...looks.slice(0, at), { id: 'retouch', strokes }, ...looks.slice(at)] : looks);
+}
+export const retouchStrokes = (settings?: ImageFilterSettings) => lookStack(settings).find(look => look.id === 'retouch')?.strokes ?? [];
+/** The picture as the retouch brush sees it: cut out, but without the effects that come later. */
+export const beforeRetouch = (settings?: ImageFilterSettings) => lookSettings(lookStack(settings).filter(look => CUT_LOOKS.includes(look.id)));
 export function addLook(settings: ImageFilterSettings | undefined, look: ImageLook): ImageFilterSettings | undefined {
   const looks = lookStack(settings);
   return looks.length >= MAX_LOOKS ? settings : lookSettings([...looks, look]);

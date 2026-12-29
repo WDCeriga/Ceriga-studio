@@ -1,3 +1,4 @@
+import { isCanvasLayer } from '../../lib/canvasBackdrop';
 import {finishMaterial} from '../../lib/finishMaterial';
 import { gradeIsActive } from './artwork-engine/image/grade';
 import {useArtwork} from './printsStudio/ArtworkContext';
@@ -7,6 +8,7 @@ import {garmentPatternViewport} from '../../lib/garmentPatternMask';
 import { RepeatCentreHandle } from './artwork-engine/interaction/RepeatCentreHandle';
 import { ShapeBuilderOverlay } from './artwork-engine/interaction/ShapeBuilderOverlay';
 import { useShapeBuilder } from './artwork-engine/state/shapeBuilder';
+import { StandaloneCanvasContext } from './printsStudio/ArtworkFinishPreview';
 import { ColourFieldHandles } from './artwork-engine/interaction/ColourFieldHandles';
 import { StudioGuidesOverlay } from './artwork-engine/interaction/StudioGuides';
 import { ArtworkWrapLayer } from './printsStudio/ArtworkWrapLayer';
@@ -18,13 +20,14 @@ import { LetterStretchOverlay } from './artwork-engine/interaction/LetterStretch
 import { useLiveOverlaps } from './artwork-engine/interaction/useLiveOverlaps';
 import { garmentEdges, refreshEdgeText } from './artwork-engine/geometry/garmentEdges';
 import { setGarmentEdges } from './artwork-engine/state/garmentEdges';
-import { PARAMETRIC_SHAPES } from './artwork-engine/geometry/shapes/registry';
+import { landsFilled } from './artwork-engine/geometry/shapes/registry';
 import {artworkTransformPreview} from '../../lib/artworkTransformPreview';
 import {shapePathData} from '../../lib/shapeGeometry';
 import {MultiArtworkTransform} from './printsStudio/MultiArtworkTransform';
 import { SelectionTransformControls } from './SelectionTransformControls';
 import { useNewObjectInk, ArtworkContextBar, formatTransformReadout, SpacingHints, equalSpacingSnap, spacingSignature, getSnapSettings, type SpacingHint } from './artwork-engine';
 import {ArtworkCanvasMenu} from './shell/ArtworkCanvasMenu';
+import {exactPlacement} from '../../lib/exactPlacement';
 import {ArtworkSurfaceContext} from './printsStudio/ArtworkSurfaceContext';
 import {GarmentArtworkCameraLayer} from './printsStudio/GarmentArtworkCameraLayer';
 import {nativeArtworkSource} from '../../lib/nativeArtworkSource';
@@ -32,6 +35,8 @@ import {ARTWORK_UPLOAD_DRAG_MIME} from './printsStudio/studioAssets';
 import {GroupPathOverlay} from './printsStudio/GroupPathOverlay';
 import {isEditableLogoGroup,logoPartAtPoint,splitEditableLogoLayers} from '../../lib/editableLogoLayers';
 import {artworkClipStyle,artworkClipPaths} from '../../lib/artworkClipping';
+import {useTextOutlines} from '../../lib/textOutlines';
+import {dragLinks} from './artwork-engine/interaction/dragLinks';
 import {artworkImagePlacement} from '../../lib/artworkImagePlacement';
 import * as ArtworkContextMenu from '@radix-ui/react-context-menu';
 import {LogoTraceRegionOverlay} from './printsStudio/LogoTraceRegionOverlay';
@@ -47,12 +52,15 @@ import {remapTextStyles,remapTextKerning} from '../../lib/richArtworkText';
 import {outlineLettering} from '../../lib/editableLettering';
 import {flattenBoolean} from '../../lib/booleanArtwork';
 import {TextPlacementDraft} from './printsStudio/TextPlacementDraft';
+import { FillBucket } from './artwork-engine/image/FillBucket';
+import { StraightenBar, StraightenOverlay } from './artwork-engine/image/Straighten';
+import { SplitBar, SplitOverlay } from './artwork-engine/image/SplitObjects';
 import {TrackingDrag} from './printsStudio/TrackingDrag';
 import {LiveCornerHandle} from './printsStudio/LiveCornerHandle';
 import {joinOpenArtwork} from '../../lib/artworkPathCommands';
 import {LiveShapeDraft} from './printsStudio/LiveShapeDraft';
 import {resizeArtwork} from '../../lib/artworkResize';
-import {duplicateStudioArtwork} from '../../lib/studioArtwork';
+import {duplicateTogether} from '../../lib/studioArtwork';
 import {frameGesture} from '../../lib/frameGesture';
 import {reversePenPath,joinMirroredPenPath} from '../../lib/penGeometry';
 import {ShapePencilDraft} from './printsStudio/ShapePencilDraft';
@@ -155,7 +163,8 @@ import { canGroupLayer, groupLayersIssue, groupDesignLayers, ungroupLayersIssue,
 import { DesignGroupArtwork } from './printsStudio/DesignGroupArtwork';
 import { normalizeCrop, buildArtworkClipPath, type CropInsets } from '../../lib/artworkCrop';
 import { AreaSelectBar, AreaSelectOverlay } from './artwork-engine/image/AreaSelect';
-import { lookSettings, lookStack } from '../../lib/imageFilters';
+import { RetouchBar, RetouchOverlay } from './artwork-engine/image/Retouch';
+import { lookSettings, lookStack, retouchStrokes, setRetouch } from '../../lib/imageFilters';
 import { imageEditIssue, setImageVersion } from '../../lib/assistant/artworkOps';
 import { CropEditorControls, CropEditingOverlay as InteractiveCropOverlay } from './printsStudio/CropEditor';
 import { PrintsStudioToolbar } from './printsStudio/PrintsStudioToolbar';
@@ -180,7 +189,7 @@ import {
 } from './printsStudio/studioAssets';
 import { StudioGraphic } from './printsStudio/StudioGraphic';
 import { DesignAssetSurface } from './printsStudio/DesignAssetSurface';
-import { artworkAtPoint } from '../../lib/artworkHitTesting';
+import { artworkAtPoint, groupShapeAtPoint } from '../../lib/artworkHitTesting';
 import { drawingMaskCss, useGarmentDrawingMask } from './printsStudio/useGarmentDrawingMask';
 import { garmentMaskStyle } from './printsStudio/steadyMask';
 import { OpeningContext, useArtworkFaces, useOpeningStore } from './printsStudio/openingWindow';
@@ -209,7 +218,7 @@ import { CustomAreaPathEditor } from './printsStudio/CustomAreaPathEditor';
 import { CustomAreaPathControls } from './printsStudio/CustomAreaPathControls';
 import { CustomAreaAppearanceControls } from './printsStudio/CustomAreaAppearanceControls';
 import { friendlyError } from '../../lib/friendlyError';
-import { publishPatternedTrims } from '../../lib/patternedTrims';
+import { PATTERN_THROUGH, publishPatternedTrims } from '../../lib/patternedTrims';
 import type { AreaEditing } from './printsStudio/PrintsStudioContext';
 
 /** The picture laid flat, with the area being changed already applied to its effect. */
@@ -221,6 +230,10 @@ function areaPreview(element: DesignElement, editing: AreaEditing): DesignElemen
 
 
 export interface DesignElement extends ImageAdjustmentValues {
+  /** Canvas appearance is a real editable/exportable layer, not a CSS-only background. */
+  canvasTexture?:import('../../lib/canvasTexture').CanvasTextureSettings;
+  /** The canvas background: settings redraw this layer, so it stays editable. */
+  canvasBackdrop?:import('../../lib/canvasBackdrop').BackdropSettings;
   behindTrims?: boolean;
   svgPrecision?:import('../../lib/artworkSurface').SvgPrecision;
   frameId?:string;
@@ -254,13 +267,14 @@ export interface DesignElement extends ImageAdjustmentValues {
   logoTrace?:import('../../lib/logoOutlineTypes').LogoTraceState;
   vectorEffects?:import('../../lib/vectorEffects').VectorEffects;
   layerOrderExplicit?:boolean;
+  cutOut?:import('../../lib/artworkClipping').ArtworkCutOut;artworkCutPaths?:import('../../lib/shapeGeometry').ShapePath[];
   clipToArtworkId?:string;clipToArtworkIds?:string[];clipToRegionKey?:string;artworkClipPaths?:import('../../lib/shapeGeometry').ShapePath[];
   logoTraceRegion?:{key:string;colourKey:string;detached:boolean;visibilityOverride?:boolean};
   imageTrace?:import('../../lib/imageTracing').TraceState;
   tracingReference?:boolean;referenceHidden?:boolean;referenceUnitsPerCm?:number;
   letteringPaints?:{key:string;fill:string}[];
   letteringParts?: {key:string;label:string;/** Scale origin, % of the outlined box. */pivot?:{x:number;y:number}}[];
-  booleanOperation?: 'join'|'subtract'|'intersect'|'exclude'|'divide';
+  booleanOperation?: import('../../lib/booleanArtwork').BooleanOperation;
   booleanSourceKey?:string;
   booleanStyleKey?:string;
   shapeFillReference?:string;
@@ -343,11 +357,17 @@ export interface DesignElement extends ImageAdjustmentValues {
   shapeGeometry?: 'bounds';
   shapeFilled?: boolean;
   shapeParameters?: Record<string, number | string>;
+  /** A QR code or barcode: what it says. The shape is redrawn when this changes. */
+  scanCode?: import('../../lib/scanCodes').ScanCode;
   shapePath?: ShapePath;
   shapeFillColor?: string;
   shapeStrokeColor?: string;
   shapeEffects?: TextEffect[];
   perspective?: Quad;
+  /** The angles behind `perspective` when it came from the 3D turn. */
+  turn3d?: import('../../lib/turn3d').Turn3d;
+  /** Areas of this picture kept to use again. */
+  savedAreas?: import('../../lib/imageArea').SavedArea[];
   fontSize?: number;
   fontFamily?: string;
   color?: string;
@@ -464,6 +484,8 @@ export interface DesignElement extends ImageAdjustmentValues {
   patternSpacingX?: number;
   /** Label and packaging artwork: the panel's frame or border, not a placed element. */
   surfaceRole?: 'frame' | 'border';
+  /** The product detail these words come from, and what it said when they were last matched. */
+  surfaceField?: import('../../lib/surfaceWords').SurfaceField;
   /** Label and packaging artwork: which surface colour drives this element's fill and stroke. */
   surfaceColourLinks?: { fill?: string; stroke?: string };
   patternRotation?: number;
@@ -545,6 +567,8 @@ export type PrintsCanvasSize = { width: number; height: number };
 
 interface PrintsDesignPreviewProps {
   artboardBackground?: ReactNode;
+  /** Drawn over the artwork, for viewing and for handles. Never part of the artwork. */
+  artboardOverlay?: ReactNode;
   canvasToolbar?: boolean;
   assetMode?: boolean;
   canvasSize?: PrintsCanvasSize;
@@ -604,7 +628,7 @@ const WARP_PRESETS: { id: WarpPreset; label: string }[] = [
   { id: 'arc-upper', label: 'Arc Upper' }, { id: 'arch', label: 'Arch' },
   { id: 'bulge', label: 'Bulge' }, { id: 'squeeze', label: 'Squeeze' },
   { id: 'wave', label: 'Wave' }, { id: 'flag', label: 'Flag' },
-  { id: 'fish', label: 'Fish' }, { id: 'rise', label: 'Rise' },
+  { id: 'fish', label: 'Fish' }, { id: 'climb', label: 'Rise' },
 ];
 
 /** Longer labels for consistent terminology in the UI (abbrev + plain English). */
@@ -1375,7 +1399,7 @@ export function PrintsDesignStep({
       // Outline weight follows the shape's size so a new shape reads clearly on the garment (2px vanished on a large star).
       ...(kind === 'shape' ? {...studioShapeDefaults(id),borderWidth:Math.max(2,Math.round(Math.min(size.width,size.height)*.04)),shapeStrokeColor:newObjectInk,shapeFilled:false} : {}),
       // Phase 1: solid fashion shapes (badges, barcode, flames…) land filled in the readable ink.
-      ...(kind==='shape'&&PARAMETRIC_SHAPES[id]?.filled?{shapeFilled:true,shapeFillColor:newObjectInk,borderWidth:0}:{}),
+      ...(kind==='shape'&&landsFilled(id)?{shapeFilled:true,shapeFillColor:newObjectInk,borderWidth:0}:{}),
       ...(kind==='shape'&&id==='paint-stain'?{shapeGeometry:'bounds' as const,shapeFilled:true,shapeFillColor:studio.color,shapePath:paintStainPath(),paintStain:{style:'splash',seed:37,spread:65},width:110,height:110}:{}),
       opacity: 100,
       locked: false,
@@ -1688,7 +1712,7 @@ export function PrintsDesignStep({
                 <Button type="button" variant="outline" title="Reset perspective" aria-label="Reset perspective"
                   disabled={selected.locked === true || !selected.perspective}
                   className="h-8 border-[#e2e2e2] px-2.5 text-[10px] !text-[#262626] hover:bg-[#f2f2f2]"
-                  onClick={() => { studio.setDistortEditingId(null); updateSelected({ perspective: undefined }); }}>
+                  onClick={() => { studio.setDistortEditingId(null); updateSelected({ perspective: undefined, turn3d: undefined }); }}>
                   <RotateCcw className="mr-1 h-3 w-3" />
                   Reset
                 </Button>
@@ -2722,6 +2746,7 @@ export function PrintsDesignStep({
 
 export function PrintsDesignPreview({
   artboardBackground,
+  artboardOverlay,
   canvasToolbar = true,
   assetMode = false,
   canvasSize,
@@ -2750,6 +2775,7 @@ export function PrintsDesignPreview({
   const elements=useMemo(()=>orderDesignLayers(sourceElements),[sourceElements]);
   const studio = usePrintsStudio();
   const newObjectInk = useNewObjectInk(studio.color); // Artwork engine: readable default ink
+  const [bucketHost, setBucketHost] = useState<HTMLElement | null>(null);
   const [contextImageId,setContextImageId]=useState<string|null>(null);
   const assetWorkspace = useAssetWorkspaceContext();
   const frameRef = useRef<HTMLDivElement>(null);
@@ -2905,9 +2931,13 @@ export function PrintsDesignPreview({
   // Trims with a pattern on them are drawn white underneath it, so the pattern keeps its true colours.
   const patternedTrimSource=useId();
   const patternedTrimIds=assetMode?'':elements.filter(element=>!element.hidden&&element.patternTarget?.startsWith('trim:')).map(element=>element.patternTarget!.slice(5)).sort().join('|');
-  useEffect(()=>{publishPatternedTrims(patternedTrimSource,patternedTrimIds?patternedTrimIds.split('|'):null);},[patternedTrimSource,patternedTrimIds]);
   useEffect(()=>()=>publishPatternedTrims(patternedTrimSource,null),[patternedTrimSource]);
   const patternTargets = useGarmentPatternTargets(zoneEl, garmentSide,sceneScale,assetMode||Boolean(focusArtwork)||!needsPartMasks,garmentKey,editable||elements.some(element=>element.patternTarget?.startsWith('trim:')),elements.some(element=>element.patternTarget?.startsWith('trim:')));
+  // A pattern is the fabric itself, so trims sit on it. One laid over a print stays over that print.
+  const fabricPatterns=useMemo(()=>{const ids=new Set<string>();if(!assetMode)for(const element of elements){if(element.hidden||designElementSide(element)!==garmentSide||element.behindTrims)continue;if(element.type!=='pattern'||!(element.patternCoverage==='garment'||element.patternTarget)||element.patternTarget?.startsWith('trim:'))break;ids.add(element.id);}return ids;},[elements,garmentSide,assetMode]);
+  const wholeFabricPattern=elements.some(element=>fabricPatterns.has(element.id)&&!element.patternTarget);
+  const trimIdsOnPattern=wholeFabricPattern?patternTargets.filter(target=>target.id.startsWith('trim:')).map(target=>PATTERN_THROUGH+target.id.slice(5)).sort().join('|'):'';
+  useEffect(()=>{publishPatternedTrims(patternedTrimSource,[patternedTrimIds,trimIdsOnPattern].filter(Boolean).join('|').split('|').filter(Boolean));},[patternedTrimSource,patternedTrimIds,trimIdsOnPattern]);
   const artworkPartSections=useMemo(()=>maskPartCrossSections(patternTargets),[patternTargets]);
   const [maskLayoutKey,setMaskLayoutKey]=useState<string>();
   useEffect(()=>{
@@ -3301,7 +3331,7 @@ export function PrintsDesignPreview({
       }
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){
         e.preventDefault();const sources=elementsRef.current.filter(el=>(studio.selectionIds.length>1?studio.selectionIds.includes(el.id):el.id===selectedId)&&canGroupLayer(el));if(!sources.length)return;
-        const previous=repeatCopyRef.current,copies=sources.map(source=>{const copy=duplicateStudioArtwork(source);if(sources.length===1&&previous?.copyId===source.id){copy.x=source.x+(source.x-previous.source.x);copy.y=source.y+(source.y-previous.source.y);copy.width=source.width*source.width/previous.source.width;copy.height=source.height*source.height/previous.source.height;copy.rotation=source.rotation*2-previous.source.rotation;}return copy;});
+        const previous=repeatCopyRef.current,made=duplicateTogether(sources),copies=sources.map((source,index)=>{const copy=made[index];if(sources.length===1&&previous?.copyId===source.id){copy.x=source.x+(source.x-previous.source.x);copy.y=source.y+(source.y-previous.source.y);copy.width=source.width*source.width/previous.source.width;copy.height=source.height*source.height/previous.source.height;copy.rotation=source.rotation*2-previous.source.rotation;}return copy;});
         repeatCopyRef.current=sources.length===1?{source:structuredClone(sources[0]),copyId:copies[0].id}:null;onChangeRef.current?.([...elementsRef.current,...copies],copies[0].id);setSelectedId(copies[0].id);studio.setSelectionIds(copies.length>1?copies.map(el=>el.id):[]);studio.setSelectionAdditive(false);return;
       }
       if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='o'){e.preventDefault();const snapshot=elementsRef.current,ids=studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[],sources=snapshot.filter(el=>ids.includes(el.id)&&el.type==='text'&&!el.locked);if(sources.length)void Promise.all(sources.map(async source=>({id:source.id,patch:await outlineLettering(source,loadFontLibrary())}))).then(results=>{if(elementsRef.current!==snapshot)return;const patches=new Map(results.map(result=>[result.id,result.patch]));onChangeRef.current?.(snapshot.map(element=>patches.has(element.id)?{...element,...patches.get(element.id)}:element));}).catch(error=>toast.error(friendlyError(error, 'This text couldn’t be turned into shapes. Try a different font.')));return;}
@@ -3372,6 +3402,7 @@ export function PrintsDesignPreview({
 
   edgeElementsRef.current=elements;
   useEffect(()=>{if(assetMode||!patternTargets.length){setGarmentEdges(garmentSide,[]);return;}const edges=garmentEdges(patternTargets);setGarmentEdges(garmentSide,edges);const rows=edgeElementsRef.current;let changed=false;const next=rows.map(row=>{if(row.type!=='text'||!row.textEdge)return row;const patch=refreshEdgeText(row,edges,garmentSide);if(!patch)return row;changed=true;return{...row,...patch};});if(changed)onChangeRef.current?.(next,selectedId??undefined);},[patternTargets,garmentSide,assetMode]);
+  useTextOutlines();
   useLiveOverlaps(elements,next=>onChangeRef.current?.(next,selectedId??undefined,{transient:true}));
   const closeLetterStretch=useCallback(()=>studio.setAdjustLettersId(null),[studio.setAdjustLettersId]);
   // Leaving Letters mode after dragging a letter away: each letter becomes its own live text box, so every one can be clicked.
@@ -3451,8 +3482,11 @@ export function PrintsDesignPreview({
     let snapGeometry: {halfW:number;halfH:number;offsetX:number;offsetY:number;boxes:SnapBox[]}|null=null;
     const dragRoots=new Map(Array.from(zoneRef.current?.querySelectorAll<HTMLElement>('[data-print-id]')??[]).map(root=>[root.dataset.printId,root]));
     const copySources=dragCopyRef.current?elementsRef.current.filter(item=>(item.id===draggingId||studio.selectionIds.includes(draggingId)&&studio.selectionIds.includes(item.id))&&canGroupLayer(item)):[];
-    const copies=copySources.map(source=>({...duplicateStudioArtwork(source),x:source.x,y:source.y}));
+    const copies=duplicateTogether(copySources).map((copy,index)=>({...copy,x:copySources[index].x,y:copySources[index].y}));
+    // Moved as one finished layer: changing left/top would repaint the artwork, with its effects, on every frame.
+    const moved=new Map<HTMLElement,[number,number]>(),settle=(keep=false)=>{moved.forEach(([x,y],node)=>{if(keep){node.style.left=`${x}px`;node.style.top=`${y}px`;}node.style.translate='';node.style.willChange='';});moved.clear();};
     const copyNodes:HTMLElement[]=[];copySources.forEach((source,index)=>{const root=dragRoots.get(source.id);if(!root)return;const clone=root.cloneNode(true) as HTMLElement;clone.dataset.printId=copies[index].id;clone.dataset.editorChrome='';clone.setAttribute('aria-hidden','true');clone.style.pointerEvents='none';clone.style.zIndex=String((Number(root.style.zIndex)||1)+1);root.parentElement?.appendChild(clone);copyNodes.push(clone);dragRoots.set(source.id,clone);});
+    let links:ReturnType<typeof dragLinks>|undefined;
 
 
     const arraysSame = (a: number[], b: number[]) => {
@@ -3545,7 +3579,8 @@ export function PrintsDesignPreview({
         const nextPos = { x: snapped.x - offsetX, y: snapped.y - offsetY };
         dragLivePosRef.current = nextPos;
         const origin=elementsRef.current.find(item=>item.id===draggingId);
-        if(origin){const dx=nextPos.x-origin.x,dy=nextPos.y-origin.y;for(const item of elementsRef.current){if(item.id!==draggingId&&!(studio.selectionIds.includes(draggingId)&&studio.selectionIds.includes(item.id)))continue;const node=dragRoots.get(item.id);if(node){node.style.left=`${item.x+dx}px`;node.style.top=`${item.y+dy}px`;}}}
+        if(origin){const dx=nextPos.x-origin.x,dy=nextPos.y-origin.y;for(const item of elementsRef.current){if(item.id!==draggingId&&!(studio.selectionIds.includes(draggingId)&&studio.selectionIds.includes(item.id)))continue;const node=dragRoots.get(item.id);if(node){node.style.willChange='transform';node.style.translate=`${dx}px ${dy}px`;moved.set(node,[item.x+dx,item.y+dy]);}}
+          if(!copies.length){links??=dragLinks(elementsRef.current,new Set(elementsRef.current.filter(item=>item.id===draggingId||studio.selectionIds.includes(draggingId)&&studio.selectionIds.includes(item.id)).map(item=>item.id)),dragRoots);links.move(dx,dy);}}
       }
     };
 
@@ -3591,6 +3626,7 @@ export function PrintsDesignPreview({
         else if(origin&&studio.selectionIds.includes(draggingId)&&studio.selectionIds.length>1)onChangeRef.current?.(elementsRef.current.map(el=>studio.selectionIds.includes(el.id)&&canGroupLayer(el)?{...el,x:el.x+liveEnd.x-origin.x,y:el.y+liveEnd.y-origin.y}:el));
         else updateElement(draggingId, { x: liveEnd.x, y: liveEnd.y });
       }
+      settle(commit);links?.end(commit&&dragDidMoveRef.current);links=undefined;
       if(!commit){for(const item of elementsRef.current){const root=dragRoots.get(item.id);if(root){root.style.left=`${item.x}px`;root.style.top=`${item.y}px`;}}}
       copyNodes.forEach(node=>node.remove());dragCopyRef.current=false;
       dragLivePosRef.current = null;
@@ -3612,7 +3648,7 @@ export function PrintsDesignPreview({
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('pointerup', handleUp);
       window.removeEventListener('pointercancel', handleCancel);window.removeEventListener('keydown',handleKey,true);
-      copyNodes.forEach(node=>node.remove());dragCopyRef.current=false;
+      copyNodes.forEach(node=>node.remove());dragCopyRef.current=false;settle();links?.end(false);
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
         rafId = null;
@@ -3776,7 +3812,7 @@ export function PrintsDesignPreview({
   );
 
   return (
-    <ArtworkContextMenu.Root><ArtworkContextMenu.Trigger asChild><div onContextMenu={event=>{if(!editable||!zoneRef.current){event.preventDefault();return;}const hit=artworkAtPoint(zoneRef.current,event.clientX,event.clientY),target=elementsRef.current.find(element=>element.id===hit?.dataset.printId);setContextImageId(target?.id??'canvas');if(target&&!studio.selectionIds.includes(target.id)){studio.setSelectionIds([target.id]);setSelectedId(target.id);}}}
+    <StandaloneCanvasContext.Provider value={assetMode&&!surfaceContext}><ArtworkContextMenu.Root><ArtworkContextMenu.Trigger asChild><div onContextMenu={event=>{if(!editable||!zoneRef.current){event.preventDefault();return;}const hit=artworkAtPoint(zoneRef.current,event.clientX,event.clientY),target=elementsRef.current.find(element=>element.id===hit?.dataset.printId);setContextImageId(target?.id??'canvas');if(target&&!studio.selectionIds.includes(target.id)){studio.setSelectionIds([target.id]);setSelectedId(target.id);}}}
       data-ai-canvas-host data-artwork-part-sections={JSON.stringify(artworkPartSections)} data-garment-mask-count={patternTargets.length} data-garment-layout-ready={!garmentArtworkContext?.layoutKey||maskLayoutKey===garmentArtworkContext.layoutKey}
       className={cn(
         'relative mx-auto flex h-full max-h-full w-full max-w-full flex-col items-center justify-center',
@@ -3788,17 +3824,20 @@ export function PrintsDesignPreview({
       {/* Artwork engine context toolbar (plan §7) — replaces the old floating toolbars on this canvas. */}
         {editable && !narrowViewport && !showCanvasChromeToolbar && (
           <ArtworkContextBar elements={elements} selectedId={selectedId} selectionIds={studio.selectionIds}
-            hidden={Boolean(shapeBuilderIds || manip || draggingId || dragLivePos || liveTransform || editingTextId || cropEditingId || studio.areaEditing || studio.pathEditingId || studio.tool !== 'select')}
+            hidden={Boolean(isCanvasLayer(selectedElement) || shapeBuilderIds || manip || draggingId || dragLivePos || liveTransform || editingTextId || cropEditingId || studio.areaEditing || studio.pathEditingId || studio.tool !== 'select')}
             printArea={studio.printArea} onChange={(next, id) => onChangeRef.current?.(next, id)}
             onDuplicate={duplicateElement} onRemove={removeElement} onUpdate={(id, patch) => updateElement(id, patch)}
             onEditText={id => studio.setTextEditRequest(id)} onCrop={id => setCropEditingId(id)} />
         )}
+        {editable && studio.tool === 'bucket' && <div ref={setBucketHost} data-editor-chrome className="cx-area-bar-host pointer-events-none absolute inset-x-0 top-0 z-[210] flex justify-center p-2" />}
         {editable && areaEditing && selectedElement?.id === areaEditing.id ? (
         <div data-editor-chrome data-area-editor className="cx-area-bar-host pointer-events-none absolute inset-x-0 top-0 z-[210] flex justify-center p-2">
-          <AreaSelectBar element={selectedElement} editing={areaEditing} colour={studio.color} onEditing={setAreaEditing}
+          {areaEditing.split ? <SplitBar key={areaEditing.id} element={selectedElement} split={areaEditing.split} onSplit={next => setAreaEditing(value => value?.split ? { ...value, split: typeof next === 'function' ? next(value.split) : next } : value)} onClose={() => setAreaEditing(null)} elements={() => elementsRef.current} onChange={(next, id) => { onChangeRef.current?.(next, id); if (id) setSelectedId(id); }} /> : areaEditing.corners ? <StraightenBar onClose={() => setAreaEditing(null)} onApply={async () => { const { straighten } = await import('./artwork-engine/image/turnIntoActions'), target = elementsRef.current.find(item => item.id === areaEditing.id), source = target?.content; if (!target) return; const result = await straighten(target, areaEditing.corners!, () => elementsRef.current); if (elementsRef.current.find(item => item.id === target.id)?.content === source && result.elements) onChangeRef.current?.(result.elements, target.id); setAreaEditing(null); }} /> : areaEditing.retouch ? <RetouchBar key={areaEditing.id} element={selectedElement} saved={retouchStrokes(selectedElement.imageFilter)} strokes={areaEditing.retouch} onStrokes={retouch => setAreaEditing(value => value && { ...value, retouch })} onClose={() => setAreaEditing(null)}
+            onSave={strokes => { const now = elementsRef.current.find(item => item.id === areaEditing.id); if (now) updateElement(now.id, { imageFilter: setRetouch(now.imageFilter, strokes) }); }} /> : <AreaSelectBar element={selectedElement} editing={areaEditing} colour={studio.color} onEditing={setAreaEditing}
             onUpdate={(patch, area) => updateElement(selectedElement.id, areaEditing.look === undefined ? patch : { imageFilter: lookSettings(lookStack(selectedElement.imageFilter).map((look, i) => i === areaEditing.look ? { ...look, area } : look)) })}
+            onSaved={savedAreas => updateElement(selectedElement.id, { savedAreas })}
             onCopy={copy => { const rows = elementsRef.current, at = rows.findIndex(item => item.id === selectedElement.id); onChangeRef.current?.([...rows.slice(0, at + 1), copy, ...rows.slice(at + 1)], copy.id); setSelectedId(copy.id); }}
-            onPicture={(source, version) => { const now = elementsRef.current.find(item => item.id === areaEditing.id); if (!now || now.content !== source || imageEditIssue(now)) return false; onChangeRef.current?.(setImageVersion(elementsRef.current, now.id, version).elements, now.id); return true; }} />
+            onPicture={(source, version) => { const now = elementsRef.current.find(item => item.id === areaEditing.id); if (!now || now.content !== source || imageEditIssue(now)) return false; onChangeRef.current?.(setImageVersion(elementsRef.current, now.id, version).elements, now.id); return true; }} />}
         </div>
       ) : null}
         {editable && cropEditingId && selectedElement?.id === cropEditingId ? (
@@ -3943,7 +3982,7 @@ export function PrintsDesignPreview({
                 }
                 if(hit?.dataset.printId&&hit.dataset.printId!==studio.pathEditingId){studio.setPathEditingId(null);switchingPointSelection=true;}else return;
               }
-              if (!editable || cropEditingId || studio.areaEditing || studio.drawing || studio.pathEditingId&&!switchingPointSelection || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='textTracking') || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
+              if (!editable || cropEditingId || studio.areaEditing || studio.drawing || studio.pathEditingId&&!switchingPointSelection || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='bucket'||studio.tool==='textTracking') || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
               if (!switchingPointSelection&&(e.target as Element).closest('[data-handles], [data-editor-chrome], [data-inline-toolbar], [data-inline-toolbar-popover], textarea')) return;
               const zone = zoneRef.current;
               if (!zone) return;
@@ -3991,12 +4030,14 @@ export function PrintsDesignPreview({
               }
             }}
             onDoubleClick={(e) => {
-              if (!editable || cropEditingId || studio.areaEditing || studio.drawing || studio.pathEditingId || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='textTracking') || !zoneRef.current || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
+              if (!editable || cropEditingId || studio.areaEditing || studio.drawing || studio.pathEditingId || (studio.tool === 'shapePolygon'||studio.tool==='shapePencil'||studio.tool==='shapeLive'||studio.tool==='textPlace'||studio.tool==='bucket'||studio.tool==='textTracking') || !zoneRef.current || studio.tool === 'customArea' || studio.tool === 'customAreaAddPoint') return;
               if ((e.target as Element).closest('[data-editor-chrome], [data-handles], textarea')) return;
               const root = artworkAtPoint(zoneRef.current, e.clientX, e.clientY);
               const element = elements.find(item => item.id === root?.dataset.printId);
               if(element?.type==='shape'&&!element.locked&&element.booleanOperation){e.stopPropagation();e.preventDefault();setDraggingId(null);const snapshot=elementsRef.current;void withEditablePoints(element).then(next=>{if(!next||elementsRef.current!==snapshot)return;onChangeRef.current?.(snapshot.map(item=>item.id===next.id?next:item),next.id);studio.setTool('select');studio.setPathEditingId(next.id);});return;}
               if(element?.type==='shape'&&!element.locked){e.stopPropagation();e.preventDefault();setDraggingId(null);if(!element.shapePath)updateElement(element.id,{shapePath:shapeBasePath(element)});setSelectedId(element.id);studio.setTool('select');studio.setPathEditingId(element.id);return;}
+              // Inside a group: open the one shape that was double-clicked, with its points and its own settings.
+              if(root&&element?.type==='group'&&!element.locked&&!element.logoTrace&&!element.artworkRepeat&&!element.artworkBlend&&element.children?.length){const id=groupShapeAtPoint(root,e.clientX,e.clientY);if(id){e.stopPropagation();e.preventDefault();setDraggingId(null);setSelectedId(element.id);studio.setTool('select');studio.setLogoRegionEditing({rootId:element.id,regionId:id});}return;}
               if (element?.type !== 'text' || element.locked) return;
               e.stopPropagation(); e.preventDefault();
               setSelectedId(element.id);
@@ -4126,6 +4167,8 @@ export function PrintsDesignPreview({
               top: assetMode ? 0 : `${PREVIEW_ZONE.top}%`,
               bottom: assetMode ? 0 : `${PREVIEW_ZONE.bottom}%`,
               pointerEvents: editable ? undefined : 'none',
+              // A clip on the box itself would land on a whole pixel and shave the edge of a millimetre board.
+              ...(surfaceContext ? { overflow: 'visible', clipPath: 'inset(0)' } : {}),
             }}
           >
           {patternHover && (() => {
@@ -4157,6 +4200,7 @@ export function PrintsDesignPreview({
             .map(element => <ImageAdjustmentDefs key={element.id} element={element} />)}
           {editable ? (
             <PrintsDrawLayer
+              selectedId={selectedElement?.id??null}
               onFinishDrawing={id=>{studio.setTool('select');setSelectedId(id);}}
               zone={zoneEl}
               garmentMask={drawingMask}
@@ -4171,6 +4215,7 @@ export function PrintsDesignPreview({
               )}
             />
           ) : null}
+          {editable&&studio.tool==='bucket'&&zoneEl&&<FillBucket zone={zoneEl} host={bucketHost} elements={elements} side={garmentSide} colour={newObjectInk} onColour={studio.setColor} toPoint={(x,y)=>clientToZonePoint(zoneEl,x,y)} onChange={next=>onChange?.(next)} onDone={()=>studio.setTool('select')}/>}
           {editable&&studio.tool==='textPlace'&&<TextPlacementDraft width={zoneEl?.clientWidth??800} height={zoneEl?.clientHeight??700} color={newObjectInk} fontSize={surfaceContext?.surface.units==='mm'?Math.min(isPackagingSurface?12:3,surfaceContext.surface.height*.2):30} side={garmentSide} onComplete={text=>{onChange?.([...elements,text],text.id);setSelectedId(text.id);studio.setTool('select');beginTextEditing(text);}}/>}
           {editable&&selectedElement?.type==='group'&&!selectedElement.logoTrace&&studio.logoRegionEditing?.rootId===selectedElement.id&&<GroupPathOverlay root={selectedElement} scale={1/uiInv} onChange={patch=>updateElement(selectedElement.id,patch)} onPreview={(id,path)=>setLiveShapePath(path?{id,path}:null)}/>}
           {editable&&selectedElement?.logoTrace&&(studio.tool==='select'||studio.logoRegionEditing?.rootId===selectedElement.id)&&<LogoTraceRegionOverlay scale={sceneScale} root={selectedElement} elements={elements} onChange={(next,id)=>{onChange?.(next,id);if(id)setSelectedId(id)}}/>}
@@ -4304,7 +4349,7 @@ export function PrintsDesignPreview({
                 data-pattern-reference-size={visualElement.patternReferenceSize}
                 data-pattern-part-label={patternPart?.label}
                 data-pattern-part-bounds={patternPart?JSON.stringify(patternPart.bounds):undefined}
-                data-artwork-hit-disabled={element.overlapOf || element.reflectionOf || element.id === DRAWING_LAYER_ID || (surfaceContext && element.locked && element.svgPrecision && !element.svgPrecision.owner) ? '' : undefined}
+                data-artwork-hit-disabled={isCanvasLayer(element) || element.overlapOf || element.reflectionOf || element.id === DRAWING_LAYER_ID || (surfaceContext && element.locked && element.svgPrecision && !element.svgPrecision.owner) ? '' : undefined}
                 className={cn(
                   'absolute canvas-element-drag',
                   draggingId === element.id && 'z-[15]',
@@ -4318,7 +4363,7 @@ export function PrintsDesignPreview({
                   mixBlendMode:element.patternTarget?.startsWith('trim:')?'multiply':element.artworkBlendMode,
                   ...(element.artworkTextureClip&&textureMasks[element.id]&&selectedId!==element.id?{maskImage:`url(${textureMasks[element.id]})`,WebkitMaskImage:`url(${textureMasks[element.id]})`,maskSize:'100% 100%',WebkitMaskSize:'100% 100%',maskRepeat:'no-repeat',WebkitMaskRepeat:'no-repeat'}:{}),
                   visibility:studio.tool==='shapePolygon'&&studio.penOperation==='continue'&&studio.penTargetId===element.id?'hidden':undefined,
-                  zIndex:assetMode?(isBackgroundPattern(element)?0:isHeld?15:1):insideOpening&&!isHeld?'var(--inside-art-depth, 239)':(element.behindTrims?100:isHeld?260:element.patternTarget?.startsWith('trim:')?252:250),
+                  zIndex:assetMode?(isBackgroundPattern(element)?0:isHeld?15:1):insideOpening&&!isHeld?'var(--inside-art-depth, 239)':(element.behindTrims?100:isHeld?260:fabricPatterns.has(element.id)?239:element.patternTarget?.startsWith('trim:')?252:250),
                   left: liveX,
                   top: liveY,
                   // Text: design `width` is the wrap width; with `autoHeight` the box grows with lines.
@@ -4332,7 +4377,7 @@ export function PrintsDesignPreview({
                         : undefined,
                   opacity: studio.pathEditingId&&studio.pathEditingId!==element.id?op*.3:op,
                   pointerEvents: 'none',
-                  transform: `translate(-50%, -50%) rotate(${visualElement.rotation}deg)`,
+                  transform: surfaceContext ? exactPlacement(liveX, liveY, visualElement.rotation) : `translate(-50%, -50%) rotate(${visualElement.rotation}deg)`,
                 }}
               >
                 {editable && selected && element.type === 'image' && manip?.kind === 'rotate' && manip.id === element.id && element.rotation === 0 && (
@@ -4354,7 +4399,7 @@ export function PrintsDesignPreview({
                 {editable&&selected&&!locked&&(['rect','ellipse','circle'].includes(element.content)||(element.content==='rounded-rect'&&element.shapeParameters?.studioRevision===2))&&!element.shapePath&&studio.pathEditingId!==element.id&&studio.tool==='select'&&<LiveCornerHandle element={visualElement} scale={1/uiInv} onPreview={shapeParameters=>setLiveTransform(shapeParameters?{id:element.id,patch:{shapeParameters}}:null)} onChange={shapeParameters=>updateElement(element.id,{shapeParameters})}/>}
                 <DesignAssetSurface clipStyle={artworkClipStyle(visualElement,elements)} interacting={manip?.id===element.id||draggingId===element.id} editingPath={studio.pathEditingId===element.id||studio.logoRegionEditing?.rootId===element.id} element={visualElement} selected={selected && studio.logoRegionEditing?.rootId!==element.id && (studio.selectionIds.length<2||Boolean(marquee)) && studio.tool!=='shapePolygon' && studio.tool!=='shapePencil' && editable && !locked && !isEditingText && !cropEditingId && !studio.areaEditing && studio.pathEditingId !== element.id && !(element.type === 'customArea' && (studio.tool === 'customAreaEdit' || studio.tool === 'customAreaAddPoint')) && !patternPart && !wholePattern}
                   cropping={editable && cropEditingId === element.id || Boolean(choosingArea)}
-                  cropOverlay={choosingArea ? <AreaSelectOverlay scale={1 / uiInv} element={visualElement} area={choosingArea.area} onChange={area => studio.setAreaEditing(value => value && { ...value, area })} /> : <InteractiveCropOverlay element={cropDraft} onChange={setCropDraft} width={visualElement.width} height={visualElement.height} ratio={cropRatio} shape={cropShapeDraft} />}
+                  cropOverlay={choosingArea?.split ? <SplitOverlay element={visualElement} split={choosingArea.split} onChange={split => studio.setAreaEditing(value => value && { ...value, split })} /> : choosingArea?.corners ? <StraightenOverlay scale={1 / uiInv} element={visualElement} corners={choosingArea.corners} onChange={corners => studio.setAreaEditing(value => value && { ...value, corners })} /> : choosingArea?.retouch ? <RetouchOverlay scale={1 / uiInv} element={visualElement} strokes={choosingArea.retouch} onStrokes={retouch => studio.setAreaEditing(value => value && { ...value, retouch })} /> : choosingArea ? <AreaSelectOverlay scale={1 / uiInv} element={visualElement} area={choosingArea.area} onChange={area => studio.setAreaEditing(value => value && { ...value, area })} /> : <InteractiveCropOverlay element={cropDraft} onChange={setCropDraft} width={visualElement.width} height={visualElement.height} ratio={cropRatio} shape={cropShapeDraft} />}
                   garmentMask={clipPart ?? (assetMode || focusArtwork ? undefined : element.patternKeepNeckPlain ? collarSafePatternMask : element.type === 'pattern' ? outsidePatternMask : drawingMask)} position={{ x: liveX, y: liveY }}
                   openingFace={openingFace}
                   distort={distortEditingId === element.id && !studio.drawing}
@@ -4526,7 +4571,7 @@ export function PrintsDesignPreview({
                   </div>
                 )}
                 </DesignAssetSurface>
-                {locked && editable && canvasLockedBadges ? (
+                {locked && editable && canvasLockedBadges && !isCanvasLayer(element) ? (
                   <div className="pointer-events-none absolute -right-0.5 -top-0.5 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-[#262626]/50 bg-[#fafafa] text-[#262626]">
                     <Lock className="h-2.5 w-2.5" />
                   </div>
@@ -4535,6 +4580,7 @@ export function PrintsDesignPreview({
             );
           })}
           </div></GarmentArtworkCameraLayer>
+          {artboardOverlay && <div data-editor-chrome data-surface-overlay className="pointer-events-none absolute inset-0 z-[110]">{artboardOverlay}</div>}
           {surfaceContext && marqueeOverlay}
             </div>
           </div>
@@ -4542,7 +4588,7 @@ export function PrintsDesignPreview({
         </div></GarmentPatternReliefContext.Provider></GarmentPrintTextureContext.Provider></GarmentWearHostContext.Provider></OpeningContext.Provider>
       </div>
 
-    </div></ArtworkContextMenu.Trigger>{editable&&contextImageId&&<ArtworkCanvasMenu elements={elements.filter(e=>(e.side??'front')===garmentSide)} ids={studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[]} onChange={(next,id)=>onChange?.([...elements.filter(e=>(e.side??'front')!==garmentSide),...next],id)} onSelect={setSelectedId} onSelection={studio.setSelectionIds} onOutline={id=>studio.requestOutline(id)}/>}</ArtworkContextMenu.Root>
+    </div></ArtworkContextMenu.Trigger>{editable&&contextImageId&&<ArtworkCanvasMenu elements={elements.filter(e=>(e.side??'front')===garmentSide)} ids={studio.selectionIds.length?studio.selectionIds:selectedId?[selectedId]:[]} onChange={(next,id)=>onChange?.([...elements.filter(e=>(e.side??'front')!==garmentSide),...next],id)} onSelect={setSelectedId} onSelection={studio.setSelectionIds} onOutline={id=>studio.requestOutline(id)}/>}</ArtworkContextMenu.Root></StandaloneCanvasContext.Provider>
   );
 }
 

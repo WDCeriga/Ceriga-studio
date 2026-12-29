@@ -1,4 +1,6 @@
+import type { SplitMap, SplitMode } from '../../../lib/splitObjects';
 import type { ImageArea } from '../../../lib/imageArea';
+import type { RetouchStroke } from '../../../lib/imageRetouch';
 import type {InkWearBrush} from '../../../lib/inkWearBrush';
 import type {HemWearBinding} from '../shell/HemDistressControls';
 import type {HemEdgeBrushSettings} from '../../../data/hemEdgeWear';
@@ -19,7 +21,7 @@ import { BRUSH_PRESETS, DEFAULT_BRUSH_SETTINGS, type BrushSettings, type BrushPr
 import { DEFAULT_DISTRESS_SCATTER, type DistressScatterSettings } from '../../../lib/distressScatter';
 import type { LayerRenderer } from '../../../lib/mergeDesignLayers';
 
-export type PrintsStudioTool = 'select' | 'brush' | 'eraser' | 'distress' | 'distressEraser' | 'customArea' | 'customAreaEdit' | 'customAreaAddPoint' | 'shapePolygon' | 'shapePencil'|'shapeLive'|'textPlace'|'textTracking';
+export type PrintsStudioTool = 'select' | 'brush' | 'eraser' | 'distress' | 'distressEraser' | 'customArea' | 'customAreaEdit' | 'customAreaAddPoint' | 'shapePolygon' | 'shapePencil'|'shapeLive'|'textPlace'|'textTracking'|'bucket';
 export type DistressBrushType = 'holes' | 'abrasion' | 'rips';
 
 export interface CustomAreaPointSelection {
@@ -84,7 +86,9 @@ const DEFAULT_STATE: PrintsStudioState = {
   customAreaPointSelection: null,
 };
 
-export type AreaEditing = { id: string; look?: number; area: ImageArea };
+/** `objects` lists the piece numbers that make up each object to lift out. */
+export type SplitEditing = { detail: number; mode?: SplitMode; map?: SplitMap; objects: number[][]; /** Lettering found in the picture. */ words?: import('../artwork-engine/image/wordActions').PictureWords };
+export type AreaEditing = { id: string; look?: number; area: ImageArea; /** Set while the retouch brushes are open: the strokes so far. */ retouch?: RetouchStroke[]; /** Set while a photo is being straightened: the page corners, 0–1. */ corners?: { x: number; y: number }[]; /** Set while a picture is being split into objects. */ split?: SplitEditing };
 
 interface PrintsStudioContextValue extends PrintsStudioState {
   openPanel:(panel:PrintsStudioPanel)=>void;browsing:boolean;setBrowsing:(value:boolean)=>void;deselectRequest:boolean;setDeselectRequest:(value:boolean)=>void;

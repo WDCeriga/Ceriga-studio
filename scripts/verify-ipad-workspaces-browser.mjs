@@ -4,7 +4,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createServer } from "vite";
-const { chromium,webkit } = await import(pathToFileURL(process.env.CERIGA_PLAYWRIGHT_MODULE||resolve("node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs")).href);
+const { chromium,webkit } = await import('./support/browser.mjs');
 const port = Number(process.env.IPAD_TEST_PORT ?? 5203);
 const server = await createServer({ cacheDir: resolve(".tmp-ipad-cache-" + port), server: { host: "127.0.0.1", port, strictPort: true, fs: { allow: [process.cwd(), realpathSync(resolve("node_modules"))] }, watch: { ignored: ["**/performance-dist/**"] } } });
 await server.listen();
@@ -19,7 +19,7 @@ try {
       localStorage.setItem("ceriga.device", "tablet");
       localStorage.setItem("ceriga_language", "en");
     });
-    await c.route("https://**/*", (r) => r.abort());
+    await c.route("https://**/*", (r) => r.request().url().includes(".supabase.co/") ? r.fallback() : r.abort());
     const errors = [];
     const p = await c.newPage();
     p.on("pageerror", (error) => errors.push(error.message));
@@ -62,7 +62,7 @@ try {
       if(name==='artwork'&&viewport.width<viewport.height){
       assert.equal(await p.locator('.mobile-builder-dock').count(),0,'Tablet must not mount phone navigation');
       const canvas=await p.locator('.builder-workspace').boundingBox();assert(canvas.height>viewport.height*.65,'Tablet canvas uses the screen instead of reserving phone sheet space');
-      assert(await p.getByRole('button',{name:'Pencil tool',exact:true}).isVisible(),'Drawing tools remain available on small tablets');
+      assert(await p.getByRole('button',{name:'Brush tool',exact:true}).isVisible(),'Drawing tools remain available on small tablets');
     }
     assert.deepEqual(metrics.text,[],name+' has no clipped control text at '+viewport.width);
     assert.equal(metrics.overflow, false, `${name} has no page overflow at ${viewport.width}`);

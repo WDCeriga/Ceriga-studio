@@ -2,6 +2,8 @@ import {createContext,useContext,useEffect,useId,useMemo,useRef,useSyncExternalS
 import type {DesignElement} from '../PrintStudioEditor';
 
 /** Drawn by the zip or button opening itself. It changes on every step of a slide, never the garment's own outline. */
+/** Seams, panel colours and panel openings lie on the fabric. They never change the garment's outline, so prints ignore them. */
+export const PANEL_DRAWING='[data-panel-drawing]';
 export const OPENING_PARTS='[data-opening-live-part],[data-opening-construction],[data-pattern-trim-kind="zip"],[data-layer-id="zip-seam"]';
 export const isOpeningSliding=(preview:Element)=>Boolean(preview.querySelector('[data-opening-sliding]'));
 

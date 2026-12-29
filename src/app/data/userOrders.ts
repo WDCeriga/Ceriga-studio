@@ -125,7 +125,7 @@ export type UserOrder = {
     requiredCapabilities?: string[];
     measurements?: Record<string, Record<string, string>>;
     artworkFingerprint?: string;
-    colours?: { hex: string; pantone: string }[];
+    colours?: { hex: string; pantone: string; name?: string }[];
     decoration?: { type: string; method?: string; width: number; height: number; rotation: number }[];
     constructionDetails?: string[];
     fit?: string;

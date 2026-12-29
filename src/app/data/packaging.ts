@@ -74,6 +74,8 @@ export interface PackagingDesign {
   view: PackagingView;
   shippingLabel: boolean;
   elements: PackagingElement[];
+  /** The name used by ready-made designs. */
+  brandText?: string;
   notes: string;
 }
 export interface PackagingState {
@@ -114,6 +116,8 @@ export function printRegion(design: PackagingDesign, panel: PackagingPanel): Pri
   const width = design.category === 'mailer' && design.shippingLabel && panel === 'front' ? size.width * 0.45 - margin * 2 : size.width - margin * 2;
   return { x: margin, y: top, width: Math.max(1, width), height: Math.max(1, size.height - top - margin) };
 }
+/** Where the carrier's label goes on the front of a mailer. */
+export const shippingLabelRect = (width: number, height: number): PrintRect => ({ x: width * .52, y: Math.max(60, height * .28), width: width * .38, height: Math.min(height * .42, 150) });
 export function rotatedExtents(element: PackagingElement) {
   const radians = element.rotation * Math.PI / 180;
   return { width: Math.abs(Math.cos(radians)) * element.width + Math.abs(Math.sin(radians)) * element.height, height: Math.abs(Math.sin(radians)) * element.width + Math.abs(Math.cos(radians)) * element.height };

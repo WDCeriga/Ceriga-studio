@@ -7,6 +7,8 @@ import { createOrderFromSubmit, type UserOrder } from '../../data/userOrders';
 import { ORDER_SIZE_KEYS, FABRIC_COLOR_FAMILIES } from '../../data/builderSteps';
 import { distributeQuantity, emptySizeBreakdown, sumBreakdown, type SizeBreakdown } from '../../data/orderQuantities';
 import type { ProjectListItem } from '../../lib/projectsDb';
+import { isOrderPicture } from '../../lib/orderPaperwork';
+import { recolouredSpecs } from '../../lib/reorderColour';
 import '../../../styles/sample-review.css';
 
 type Colour = { key: string; name: string; hex: string };
@@ -17,12 +19,17 @@ type Colour = { key: string; name: string; hex: string };
  */
 export function ReorderDrawer({ order, project, open, onOpenChange }: { order: UserOrder; project?: ProjectListItem; open: boolean; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate();
+  // A hat or a bag has one size: its units sit in one column, like the first order.
+  const oneSize = order.specifications?.sizing === 'One size', keys = oneSize ? (['m'] as const) : ORDER_SIZE_KEYS;
   const made = useMemo<SizeBreakdown>(() => {
     const runs = order.orderQuantities?.bulkRuns ?? [];
     const run = runs.find((r) => r.id === order.selectedPriceOptionId) ?? runs[0];
-    if (!run) return distributeQuantity(100);
-    return sumBreakdown(run.bySize) > 0 ? { ...run.bySize } : distributeQuantity(run.targetTotal ?? 100);
-  }, [order]);
+    const spread = (units: number): SizeBreakdown => oneSize ? { ...emptySizeBreakdown(), m: units } : distributeQuantity(units);
+    if (!run) return spread(100);
+    const units = sumBreakdown(run.bySize);
+    if (oneSize) return spread(units || (run.targetTotal ?? 100));
+    return units > 0 ? { ...run.bySize } : spread(run.targetTotal ?? 100);
+  }, [order, oneSize]);
   const [sizes, setSizes] = useState<SizeBreakdown>(made);
   const total = sumBreakdown(sizes);
 
@@ -32,13 +39,14 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
     .map((c) => ({ key: `cw-${c.id}`, name: c.name ?? 'Colourway', hex: c.design?.colors?.[0]?.hex ?? '' })).filter((c) => /^#[0-9a-f]{6}$/i.test(c.hex) && c.hex.toLowerCase() !== same.hex.toLowerCase());
   const others = FABRIC_COLOR_FAMILIES.map((f) => ({ key: `fc-${f.baseColor.hex}`, name: f.baseColor.name, hex: f.baseColor.hex })).filter((c) => c.hex.toLowerCase() !== same.hex.toLowerCase());
   const [colour, setColour] = useState<Colour>(same);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(''), [sending, setSending] = useState(false);
 
   const step = (k: (typeof ORDER_SIZE_KEYS)[number], by: number) => setSizes((s) => ({ ...s, [k]: Math.max(0, (s[k] ?? 0) + by) }));
   const setTo = (k: (typeof ORDER_SIZE_KEYS)[number], v: string) => { const n = Math.max(0, Math.floor(Number(v) || 0)); setSizes((s) => ({ ...s, [k]: n })); };
 
   const submit = async () => {
-    if (total <= 0) return;
+    if (total <= 0 || sending) return;
+    setSending(true);
     const changedColour = colour.key !== 'same';
     let created;
     try {
@@ -49,18 +57,22 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
       productName: order.productName,
       garmentType: order.garmentType,
       delivery: order.delivery,
-      notes: [`Reorder of ${order.id.toUpperCase()}.`, changedColour && `Colour changed from ${same.name} to ${colour.name} (${colour.hex}).`, notes.trim()].filter(Boolean).join(' '),
+      // The original prints and references go with it: the factory makes the new run from them.
+      referenceUploads: (order.quoteRequest?.storagePaths ?? []).map((path, index) => ({ path, name: order.quoteRequest?.fileNames?.[index] ?? path.split('/').pop() ?? 'file' }))
+        // Pictures of the old colour would contradict a new one.
+        .filter(file => !changedColour || !isOrderPicture(file.name)),
+      notes: [`Reorder of ${order.id.toUpperCase()}.`, changedColour && `Colour changed from ${sp.colorName || sp.color || 'the last run'} to ${colour.name} (${colour.hex}).`, notes.trim()].filter(Boolean).join(' '),
       orderQuantities: {
         mode: order.orderQuantities?.mode ?? 'custom_clothing',
         sample: { id: 'sample', kind: 'sample', bySize: emptySizeBreakdown() },
         bulkRuns: [{ id: 'bulk-1', kind: 'bulk', targetTotal: total, bySize: sizes }],
       },
-      specifications: { ...sp, ...(changedColour ? { color: colour.hex, colorName: colour.name } : {}) },
+      specifications: changedColour ? recolouredSpecs(sp, colour) : { ...sp },
     });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not send the reorder. Try again.');
       return;
-    }
+    } finally { setSending(false); }
     onOpenChange(false);
     toast.success('Reorder sent for pricing');
     navigate(`/orders/${created.id}`);
@@ -74,13 +86,13 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} title="Reorder" sub={`${order.productName} · same spec as ${order.id.toUpperCase()}`} width={460}
-      footer={<button type="button" className="bx-btn bx-btn-dark" disabled={total <= 0} onClick={submit}>Request quote for {total} units</button>}>
+      footer={<button type="button" className="bx-btn bx-btn-dark" disabled={total <= 0 || sending} onClick={submit}>{sending ? 'Sending…' : `Request quote for ${total} units`}</button>}>
       <div className="ro-sec">
-        <div className="ro-sec-h"><b>Sizes</b><button type="button" className="sr-linkbtn" onClick={() => setSizes(made)}>Same as last run</button></div>
+        <div className="ro-sec-h"><b>{oneSize ? 'Quantity' : 'Sizes'}</b><button type="button" className="sr-linkbtn" onClick={() => setSizes(made)}>Same as last run</button></div>
         <div className="ro-sizes">
-          {ORDER_SIZE_KEYS.map((k) => (
+          {keys.map((k) => (
             <div key={k} className="ro-size">
-              <span>{k.toUpperCase()}</span>
+              <span>{oneSize ? 'One size' : k.toUpperCase()}</span>
               <div className="ro-stepper">
                 <button type="button" aria-label={`Fewer ${k.toUpperCase()}`} onClick={() => step(k, -5)} disabled={!sizes[k]}><Minus size={12} /></button>
                 <input inputMode="numeric" value={sizes[k] ?? 0} onChange={(e) => setTo(k, e.target.value)} aria-label={`${k.toUpperCase()} units`} />

@@ -40,8 +40,22 @@ export function changeBaseSize<T extends GradedState>(state:T,presets:Measuremen
  for(const [id,rule] of Object.entries(state.measurementGrading?.rows??{})){const overrides={...rule.overrides};if(rule.anchorCustom)overrides[previous]=true;const anchorCustom=Boolean(overrides[size]);delete overrides[size];next=applyGrade(next,presets,id,{...rule,anchorCustom,overrides})}return next;
 }
 export function regradeForFit<T extends GradedState>(state:T,presets:MeasurementValues):T{
- let next=state;const anchor=baseSize(state.measurementGrading);for(const [id,rule] of Object.entries(state.measurementGrading?.rows??{})){if(!rule.anchorCustom)next={...next,measurements:{...next.measurements,[id]:{...next.measurements[id],[anchor]:presets[id]?.[anchor]??''}}};next=applyGrade(next,presets,id)}return next;
+ let next=state;const anchor=baseSize(state.measurementGrading);for(const [id,rule] of Object.entries(state.measurementGrading?.rows??{})){if(!presets[id])continue;/* the customer's own measurement: no fit changes it */if(!rule.anchorCustom)next={...next,measurements:{...next.measurements,[id]:{...next.measurements[id],[anchor]:presets[id]?.[anchor]??''}}};next=applyGrade(next,presets,id)}return next;
 }
 export type GradingIssue={id:string;from:string;to:string;kind:'decrease'|'jump'|'rule'|'invalid';delta:number};
 export function checkGrading(state:GradedState,presets:MeasurementValues,ids:string[]):GradingIssue[]{const issues:GradingIssue[]=[];for(const id of ids){const rule=state.measurementGrading?.rows[id];for(const size of GARMENT_SIZES){const value=currentMeasurement(state,presets,id,size);if(value.trim()!==''&&Number(value)<0)issues.push({id,from:size,to:size,kind:'invalid',delta:Number(value)})}for(let i=0;i<GARMENT_SIZES.length-1;i++){const from=GARMENT_SIZES[i],to=GARMENT_SIZES[i+1],a=currentMeasurement(state,presets,id,from),b=currentMeasurement(state,presets,id,to);if(a.trim()===''||b.trim()==='')continue;const delta=Number(b)-Number(a);if(!Number.isFinite(delta))continue;const expected=rule?stepAt(rule,i):Number(inferGrade(presets[id]??{}));if(delta<-.0001)issues.push({id,from,to,kind:'decrease',delta});else if(delta>Math.max(Math.abs(expected)*1.8,Math.abs(expected)+1))issues.push({id,from,to,kind:'jump',delta});else if(rule&&Math.abs(delta-expected)>.01)issues.push({id,from,to,kind:'rule',delta})}}return issues}
-export function comparisonRatios(state:GradedState,presets:MeasurementValues,size:string){const ratio=(id:string)=>{const target=Number(currentMeasurement(state,presets,id,size)),reference=Number(presets[id]?.m);return target>0&&reference>0?target/reference:1};return {width:ratio('chestWidth'),height:ratio('halfLength')};}
+const ACROSS=['chestWidth','hip','waist','openingWidth','crownWidth','bagWidth','itemWidth','palmWidth'],DOWN=['halfLength','dressLength','totalLength','skirtLength','outseam','hatHeight','bagHeight','itemLength','gloveLength','sockHeight'];
+/** How a size compares with the drawing on screen, which already shows the base size as it is set now. */
+export function comparisonRatios(state:GradedState,presets:MeasurementValues,size:string){const base=baseSize(state.measurementGrading),ratio=(ids:string[])=>{const id=ids.find(id=>presets[id]);if(!id)return 1;const target=Number(currentMeasurement(state,presets,id,size)),reference=Number(currentMeasurement(state,presets,id,base));return target>0&&reference>0?target/reference:1};return {width:ratio(ACROSS),height:ratio(DOWN)};}
+
+/** The fit's own steps between sizes; many fits grow by more in the larger sizes. */
+export function fitSteps(row:Record<string,string>):Pick<GradeRule,'mode'|'stepCm'>&{stepsCm?:Record<string,string>}{
+ const steps=GARMENT_SIZES.slice(0,-1).map((size,index)=>roundCm((Number(row[GARMENT_SIZES[index+1]])-Number(row[size]))||0));
+ return steps.every(step=>step===steps[0])?{mode:'simple',stepCm:steps[0]}:{mode:'custom',stepCm:steps[1],stepsCm:Object.fromEntries(steps.map((step,index)=>[GARMENT_SIZES[index],step]))};
+}
+/** One edit from the panel, the garment or Ceriga AI: the base size carries the other sizes with it, and the drawing follows. */
+export function editMeasurement<T extends GradedState&{measurementsShapeGarment?:boolean}>(state:T,presets:MeasurementValues,id:string,size:string,value:string):T{
+ const anchor=baseSize(state.measurementGrading);let next:T={...state,measurementsShapeGarment:true};
+ if(size===anchor&&value.trim()!==''&&presets[id]&&!state.measurementGrading?.rows[id])next={...next,measurementGrading:{...state.measurementGrading,baseSize:anchor,rows:{...state.measurementGrading?.rows,[id]:{...gradeRule(state,presets,id),...fitSteps(presets[id])}}}};
+ return editGradedMeasurement(next,presets,id,size,value);
+}

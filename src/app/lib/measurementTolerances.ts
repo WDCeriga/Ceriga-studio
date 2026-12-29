@@ -4,6 +4,10 @@ export type MeasurementToleranceValues=Record<string,Record<string,string>>;
 export const RECOMMENDED_TOLERANCES_CM:Readonly<Record<string,number>>=Object.freeze({
  chestWidth:1.5,halfLength:1,bodyLength:1,shoulderWidth:1,sleeveLength:1,bottomWidth:1,hemWidth:1,
  sleeveOpening:.5,cuffWidth:.5,neckOpening:.5,neckDrop:.5,armhole:1,hoodHeight:1,hoodOpening:1,
+ openingWidth:1,hatHeight:1,cuffHeight:.5,crownWidth:.5,crownHeight:.5,brimLength:.3,brimWidth:.5,headCircumference:1,
+ itemWidth:1,itemLength:2,bagWidth:1,bagHeight:1,bagDepth:.5,handleDrop:1,sockOpening:.5,sockHeight:1,footLength:1,gloveLength:.5,palmWidth:.5,
+ waist:1,hip:1.5,frontRise:.5,backRise:.5,thigh:1,knee:1,legOpening:1,inseam:1,outseam:1.5,waistbandHeight:.3,zipLength:.5,backNeckDrop:.5,cuffOpening:.5,
+ skirtLength:1,dressLength:1.5,totalLength:2,collarHeight:.5,
 });
 function magnitude(value:unknown):number|null{if(value===null||value===undefined||typeof value==='string'&&value.trim()==='')return null;const number=Number(value);return Number.isFinite(number)&&number>=0?number:null}
 export function getMeasurementTolerance(values:MeasurementToleranceValues|undefined,id:string,size:string){

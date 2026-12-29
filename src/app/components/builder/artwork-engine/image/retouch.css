@@ -1,0 +1,9 @@
+/* Retouch brushes. The working copy stands in for the picture while they are open. */
+.relative:has(~ [data-editor-chrome]>.cx-retouch[data-ready])>[data-asset-projection]{opacity:0}
+.cx-retouch__ring,.cx-retouch__mark{position:absolute;left:0;top:0;pointer-events:none;border-radius:50%;will-change:transform}
+.cx-retouch__ring{border:calc(1.25px*var(--one,1)) solid #1f1f1d;box-shadow:0 0 0 calc(1px*var(--one,1)) rgb(255 255 255/.85),inset 0 0 0 calc(1px*var(--one,1)) rgb(255 255 255/.85);transition:opacity .12s ease-out}
+.cx-retouch__mark{width:calc(16px*var(--one,1));height:calc(16px*var(--one,1));background:linear-gradient(#1f1f1d,#1f1f1d) center/100% calc(1.5px*var(--one,1)) no-repeat,linear-gradient(#1f1f1d,#1f1f1d) center/calc(1.5px*var(--one,1)) 100% no-repeat;filter:drop-shadow(0 0 1px #fff)}
+.cx-area__touch[data-tool=retouch]{cursor:none}
+.cx-retouch-bar{width:min(780px,calc(100% - 16px))}
+.cx-retouch-bar [role=tab]{color:#737370}
+.cx-retouch-bar [role=tab][aria-selected=true]{background:#f0f0ed;color:#1f1f1d;font-weight:500}

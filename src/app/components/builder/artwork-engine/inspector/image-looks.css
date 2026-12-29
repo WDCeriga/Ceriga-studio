@@ -15,7 +15,10 @@
 .cx-looks small,.cx-inks small{color:#737370;font-size:11px;font-variant-numeric:tabular-nums}
 .cx-looks__row[data-hidden] .cx-looks__name,.cx-inks__row[data-hidden]>span{opacity:.5}
 .cx-looks__add{display:flex;align-items:center;justify-content:center;gap:6px;margin:10px 0 12px}
-.cx-look-choice{display:grid;gap:6px;color:#3f3f3c;font-size:12px}
+.cx-look-choice{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;color:#3f3f3c;font-size:12px}
+/* Long lists of choices take as many rows as they need instead of widening the panel. */
+.cx-look-choice .artwork-level-choices:has(>button:nth-child(4)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.artwork-effect-controls{grid-template-columns:minmax(0,1fr)}
 .cx-ink-swatch{width:26px;height:26px;flex:none;padding:0;overflow:hidden;border:1px solid #dadad7;border-radius:999px;cursor:pointer}
 .cx-inks__row{padding:0 4px 0 6px;gap:8px}
 .cx-inks__row>span{display:flex;align-items:center;justify-content:space-between;flex:1;gap:8px;min-width:0;color:#1f1f1d;font-size:12px}

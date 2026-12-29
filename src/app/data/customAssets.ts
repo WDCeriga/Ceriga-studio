@@ -98,6 +98,7 @@ export interface CustomAssetInstance {
 export interface CustomAssetState {
   visualWidthPercent?:number;
   torsoCrop?:number;
+  measurementsShapeGarment?:boolean;
   shoulderConstruction?:import('./shoulderConstruction').ShoulderConstruction;
   importedGarment?: import('./importedGarment').ImportedGarment;
   garmentDetails?: GarmentDetail[];

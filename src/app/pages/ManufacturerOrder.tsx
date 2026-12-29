@@ -36,7 +36,7 @@ export function ManufacturerOrder() {
       notes,
     ].filter(Boolean);
     navigate('/delivery', {
-      state: { from: 'manufacturer', productId: productId || undefined, productName: productId ? 'Reorder' : 'Tech pack order', garmentType: 'Garment', orderQuantities: plan, notes: lines.join('\n') },
+      state: { from: 'manufacturer', productId: productId || undefined, productName: productId ? 'Reorder' : 'Tech pack order', garmentType: 'Garment', orderQuantities: plan, notes: lines.join('\n'), files },
     });
   };
 

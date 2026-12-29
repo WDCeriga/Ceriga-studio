@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, lazy, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ProjectGarmentPreview } from './ProjectGarmentPreview';
 import { GarmentFlatIcon } from './GarmentFlatIcon';
 import { packagingTemplate, type PackagingState } from '../../data/packaging';
@@ -6,6 +6,7 @@ import { garmentLabel } from '../../lib/appOverview';
 import { STATE_PENDING, saveProjectCover, type ProjectListItem } from '../../lib/projectsDb';
 import { requestProjectDesigns } from '../../hooks/useProjects';
 import { isZipAsDrawn } from '../../data/importedZips';
+import { shapedState, type ReshapeState } from '../../data/importedReshape';
 import type { GarmentDetail } from '../../data/garmentDetails';
 import './project-thumb.css';
 
@@ -75,7 +76,7 @@ async function colouredTrace(svg: string, parts: NonNullable<Traced['parts']>, c
   return await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.9));
 }
 function TracedThumb({ project, stopgap = false }: { project: Item; /** Shown only until the finished design has been drawn, so never kept. */ stopgap?: boolean }) {
-  const traced = (project.state as { importedGarment?: Traced } | null)?.importedGarment;
+  const traced = useMemo(() => (shapedState((project.state ?? undefined) as ReshapeState | undefined) as { importedGarment?: Traced } | undefined)?.importedGarment, [project.state]);
   const svg = traced?.manifest?.frontView?.lineArtSvg || traced?.lineArtSvg;
   const still = traced?.manifest?.frontView?.cleanDrawing || traced?.cleanDrawing || traced?.sourceImages?.front || traced?.sourceImage;
   const [src, setSrc] = useState<string | null>(null);

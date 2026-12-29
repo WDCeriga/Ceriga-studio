@@ -1,10 +1,10 @@
-import {chromium} from '../../node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs';
+import {chromium} from '../support/browser.mjs';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
 try{
  const page=await browser.newPage();
  await page.route('**/api/**',r=>r.fulfill({status:403,body:'Offline seam verification'}));
- await page.goto('http://127.0.0.1:5173',{waitUntil:'domcontentloaded',timeout:90000});
+ await page.goto((process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5182'),{waitUntil:'domcontentloaded',timeout:90000});
  const results=await page.evaluate(async()=>{
   const {sleeveHemStitchRow}=await import('/src/app/data/hemStitchGeometry.ts');
   const distance=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy)));return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);};

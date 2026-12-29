@@ -22,7 +22,7 @@ function layout(elements: DesignElement[]) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const element of elements) {
     const pad = artworkEffectPadding(element) + Math.max(element.width, element.height) * .04, turn = (element.rotation || 0) * Math.PI / 180, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn));
-    const reach = (element.warp || element.perspective ? .5 : 0) * Math.max(element.width, element.height) + pad, w = (element.width * cos + element.height * sin) / 2 + reach, h = (element.width * sin + element.height * cos) / 2 + reach;
+    const quad = element.perspective?.flatMap(point => [Math.abs(point.x - .5), Math.abs(point.y - .5)]) ?? [], reach = Math.max(element.warp || element.perspective ? .5 : 0, ...quad.map(far => far - .5)) * Math.max(element.width, element.height) + pad, w = (element.width * cos + element.height * sin) / 2 + reach, h = (element.width * sin + element.height * cos) / 2 + reach;
     left = Math.min(left, element.x - w); right = Math.max(right, element.x + w); top = Math.min(top, element.y - h); bottom = Math.max(bottom, element.y + h);
   }
   return { left, top, width: right - left, height: bottom - top };
@@ -73,14 +73,14 @@ export async function readArtwork(elements: DesignElement[], perUnit: (box: { wi
 }
 export const previewScale = (box: { width: number; height: number }) => 1200 / Math.max(box.width, box.height);
 
-export type PrintFilesRequest = { title: string; elements: DesignElement[]; /** Printed width of the ink, in cm. */ widthCm: number; preview: PrintSource; colours: { colour: string; name: string; keep: boolean }[]; film: FilmSettings; base: boolean; ground?: string };
+export type PrintFilesRequest = { title: string; elements: DesignElement[]; /** Printed width of the ink, in cm. */ widthCm: number; preview: PrintSource; colours: { colour: string; name: string; keep: boolean }[]; film: FilmSettings; base: boolean; ground?: string; inkNames?: Record<string, string> };
 /** Drawn again at print resolution, then separated in a worker so the page stays usable. */
 export async function printFiles(request: PrintFilesRequest): Promise<{ path: string; data: Uint8Array }[]> {
   const { preview, widthCm } = request, widthMm = widthCm * 10, heightMm = widthMm * preview.unitsHigh / preview.unitsWide, dpi = filmDpi(widthMm, heightMm);
   // The whole drawing, margins included, has to fit in one picture.
   const source = await readArtwork(request.elements, box => Math.min(dpi / 25.4 * widthMm / preview.unitsWide, Math.sqrt(16_000_000 / box.width / box.height), 16000 / Math.max(box.width, box.height)));
   const sheet: Sheet = { width: source.width, height: source.height, widthMm };
-  const job: FilmJob = { title: request.title, sheet, film: request.film, ground: request.ground, base: request.base, ...(source.plates ? { plates: source.plates } : { picture: { data: source.data, colours: request.colours } }) };
+  const job: FilmJob = { title: request.title, sheet, film: request.film, ground: request.ground, base: request.base, inkNames: request.inkNames, ...(source.plates ? { plates: source.plates } : { picture: { data: source.data, colours: request.colours } }) };
   const worker = new Worker(new URL('./printSeparations.worker.ts', import.meta.url), { type: 'module' });
   try {
     return await new Promise((resolve, reject) => {

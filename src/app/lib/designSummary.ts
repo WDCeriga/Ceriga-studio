@@ -4,6 +4,10 @@
  * mostly drawing data (positions, shadows, frames); only what describes the garment itself is taken from it here.
  * Values are plain English option names, translated where they are shown. No React, no requests.
  */
+import { decorationOf } from './artworkFinishes';
+import { getMeasurementTolerance, type MeasurementToleranceValues } from './measurementTolerances';
+import type { DesignElement } from '../components/builder/PrintsDesignStep';
+import { packagingSummary, type PackagingDesign } from '../data/packaging';
 import * as options from '../data/builderSteps';
 import { FABRIC_LIBRARY } from '../data/garmentFabrics';
 import { LABEL_CATEGORIES, LABEL_FOLDS, LABEL_METHODS, LABEL_POSITIONS } from '../data/garmentLabels';
@@ -88,12 +92,13 @@ function hemRows(styles: Data): SpecRow[] {
 function layer(item: Data, images: Data): SpecItem | null {
   if (item.hidden === true || item.visible === false) return null;
   const isText = item.type === 'text', words = text(item.text) || (isText ? text(item.content) : ''), pixels = object(item.imagePixels), name = text(images[text(item.content).replace('ceriga-image:', '')]);
+  const print = object(item.printSize), sized = Number(print.widthCm) > 0 && Number(print.heightCm) > 0;
   const inks = list(item.colourSlots).map(slot => colour(object(slot.swatch).hex ?? slot.source)).filter((ink): ink is SpecColour => Boolean(ink));
   const own = isText ? colour(item.color) : null;
   return {
-    kind: isText ? 'text' : 'image', title: words || (/^[^-]+-[0-9a-f]{12,}\.\w+$/i.test(name) ? '' : name) || text(item.name),
+    kind: isText ? 'text' : 'image', title: words || (/^[^-]+-(?:[0-9a-f]{12,}|\d{1,5})\.\w+$/i.test(name) ? '' : name) || text(item.name),
     side: text(item.side) || text(item.view) || text(item.placement),
-    details: unique([text(item.method) || text(item.printMethod), isText ? text(item.fontFamily) : '', Number(pixels.width) > 0 && Number(pixels.height) > 0 ? `${pixels.width} × ${pixels.height} px` : '']),
+    details: unique([text(item.method) || text(item.printMethod), sized ? `${print.widthCm} × ${print.heightCm} cm` : '', text(print.placement), isText ? text(item.fontFamily) : '', /^artwork-\d+\.\w+$/.test(name) ? name : '', !sized && Number(pixels.width) > 0 && Number(pixels.height) > 0 ? `${pixels.width} × ${pixels.height} px` : '']),
     colours: inks.length ? inks : own ? [own] : [],
   };
 }
@@ -118,6 +123,22 @@ function words(value: unknown): string {
   if (Array.isArray(value)) return unique(value.map(words)).join(', ');
   if (value && typeof value === 'object') return Object.entries(value).map(([key, item]) => [plain(key), words(item)]).filter(([, item]) => item).map(([key, item]) => `${key}: ${item}`).join(' · ');
   return named(value);
+}
+
+/** The packaging made in the packaging studio, in the same words its own review uses. */
+function packagingRows(value: unknown): SpecRow[] {
+  const saved = object(value), design = object(saved.designs)[text(saved.active)];
+  if (!design || !Array.isArray(object(design).elements)) return [];
+  return packagingSummary(design as PackagingDesign).filter(([, said]) => said && !/^(none|not set)$/i.test(said)).map(([label, said]) => ({ label, value: said, own: true }));
+}
+
+/** How far off a finished measurement may be, in cm: what the customer set, or the allowance the Builder showed them. */
+export function measurementTolerance(specs: Data, key: string, size: string): string {
+  const state = object(specs.builderState);
+  if (!Object.keys(state).length) return '';
+  // The order lists a customer's own measurement by its name; the design keeps it under an id.
+  const own = list(state.customMeasurements).find(item => (text(item.name) || 'Own measurement') === key);
+  return getMeasurementTolerance(object(state.measurementTolerances) as MeasurementToleranceValues, own ? text(own.id) : key, size.toLowerCase()).valueCm;
 }
 
 export function designSummary(specs: Data): DesignSummary {
@@ -156,7 +177,8 @@ export function designSummary(specs: Data): DesignSummary {
   // The saved list repeats the choices above, so it only stands in when those are missing or the garment is an uploaded design.
   if (written && (state.designMode || !construction.length)) construction.push({ label: 'construction', value: written });
 
-  const decorated = layers(specs.decoration ?? specs.printing, images), artwork = decorated.length ? decorated : layers(list(state.studioArtwork).length ? state.studioArtwork : state.prints, images);
+  // What the canvas shows wins: studio artwork replaces the older prints, even in orders that listed both.
+  const studio = Array.isArray(state.studioArtwork) && !state.designMode, decorated = studio ? [] : layers(specs.decoration ?? specs.printing, images), artwork = decorated.length ? decorated : layers(studio ? list(state.studioArtwork).map(item => ({ ...item, method: decorationOf(item as unknown as DesignElement).method })) : state.studioArtwork ?? state.prints, images);
   const extra = (Array.isArray(specs.requiredCapabilities) ? specs.requiredCapabilities.map(text) : []).filter(Boolean);
   const methods = unique([...artwork.map(item => item.details[0] ?? ''), ...(artwork.length ? [] : extra)]);
   const sewn = list(state.garmentLabels).map(sewnLabel), printed = layers(specs.labels, images);
@@ -167,7 +189,7 @@ export function designSummary(specs: Data): DesignSummary {
     materials: [...choice('fit', from('fit')), ...row('fabric', fabric.join(', ')), ...row('weight', weight && (/gsm/i.test(weight) ? weight : weight + ' gsm')), ...row('composition', text(recorded.composition)), ...row('blend', text(recorded.blendRecipe))],
     colours, parts, construction, artwork, labels,
     packaging: Array.isArray(specs.packaging) ? layers(specs.packaging, images) : [],
-    packagingRows: [...choice('packaging', specs.packagingType ?? (typeof specs.packaging === 'string' ? specs.packaging : '')), ...trim('packagingColour', specs.packagingColor)],
+    packagingRows: [...choice('packaging', specs.packagingType ?? (typeof specs.packaging === 'string' ? specs.packaging : '')), ...trim('packagingColour', specs.packagingColor), ...packagingRows(state.packagingDesign)],
     other: Object.entries(specs).filter(([key]) => !INTERNAL.has(key) && !SHOWN.has(key)).flatMap(([key, value]) => { const said = words(value); return said && said.length <= 400 ? row(plain(key), said, true) : []; }),
     fabric, methods,
   };

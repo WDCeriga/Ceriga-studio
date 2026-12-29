@@ -33,6 +33,8 @@ export interface GarmentFabric {
   composition: string;
   gsm: number;
   textureType: FabricTextureType;
+  /** Wears another library fabric's drawn texture: the same knit from a different yarn. */
+  textureOf?: string;
   /** Legacy specification scale; actual map repeats live in fabricMaterial(). */
   scale: number;
   roughness: number;
@@ -48,6 +50,7 @@ export interface GarmentFabric {
 export const FABRIC_LIBRARY: GarmentFabric[] = [
   { id: 'single-jersey', name: 'Single jersey', category: 'Jersey', composition: '100% cotton', gsm: 180, textureType: 'jersey', scale: 14, roughness: .35, drape: 'Fluid', thickness: 'Light', stretch: 'Moderate crosswise', sheen: .08, structure: 'Single-knit V stitches', interiorTexture: 'purl' },
   { id: 'interlock-jersey', name: 'Interlock jersey', category: 'Jersey', composition: '100% cotton', gsm: 220, textureType: 'interlock', scale: 12, roughness: .2, drape: 'Soft, stable', thickness: 'Medium', stretch: 'Moderate crosswise', sheen: .12, structure: 'Dense double knit' },
+  { id: 'stretch-jersey', name: 'Swim & sport stretch', category: 'Jersey', composition: '80% polyamide, 20% elastane', gsm: 200, textureType: 'interlock', textureOf: 'interlock-jersey', scale: 12, roughness: .2, drape: 'Close, springs back', thickness: 'Light', stretch: 'High, all ways', sheen: .2, structure: 'Fine stretch knit' },
   { id: 'french-terry', name: 'French terry', category: 'Sweatshirt', composition: '100% cotton', gsm: 320, textureType: 'terry', scale: 16, roughness: .42, drape: 'Relaxed', thickness: 'Medium', stretch: 'Low to moderate', sheen: .05, structure: 'Smooth knit face; looped reverse', interiorTexture: 'loops' },
   { id: 'loopback-jersey', name: 'Loopback jersey', category: 'Sweatshirt', composition: '95% cotton / 5% elastane', gsm: 260, textureType: 'loopback', scale: 14, roughness: .3, drape: 'Fluid', thickness: 'Medium', stretch: 'Four-way', sheen: .07, structure: 'Fine jersey face; small reverse loops', interiorTexture: 'loops' },
   { id: 'heavyweight-fleece', name: 'Heavyweight fleece', category: 'Sweatshirt', composition: '80% cotton / 20% polyester', gsm: 450, textureType: 'fleece', scale: 16, roughness: .65, drape: 'Structured', thickness: 'Heavy', stretch: 'Low crosswise', sheen: .03, structure: 'Dense sweatshirt face; lofted reverse', interiorTexture: 'brushed' },
@@ -55,6 +58,10 @@ export const FABRIC_LIBRARY: GarmentFabric[] = [
   { id: 'rib-1x1', name: 'Rib 1×1', category: 'Rib', composition: '95% cotton / 5% elastane', gsm: 240, textureType: 'rib-1x1', scale: 18, roughness: .4, drape: 'Elastic', thickness: 'Medium', stretch: 'High crosswise', sheen: .08, structure: 'Alternating single knit and purl columns' },
   { id: 'rib-2x2', name: 'Rib 2×2', category: 'Rib', composition: '95% cotton / 5% elastane', gsm: 320, textureType: 'rib-2x2', scale: 26, roughness: .45, drape: 'Elastic, substantial', thickness: 'Heavy', stretch: 'High crosswise', sheen: .07, structure: 'Paired knit and purl columns' },
   { id: 'rib-wide', name: 'Wide rib', category: 'Rib', composition: '100% cotton', gsm: 400, textureType: 'rib-wide', scale: 34, roughness: .6, drape: 'Substantial, sweater-like', thickness: 'Heavy', stretch: 'High crosswise', sheen: .04, structure: 'Broad raised ribs with narrow recessed channels' },
+  { id: 'yarn-rib-1x1', name: 'Yarn rib 1×1', category: 'Rib', composition: '100% acrylic', gsm: 300, textureType: 'rib-1x1', textureOf: 'rib-1x1', scale: 18, roughness: .55, drape: 'Elastic, soft', thickness: 'Medium', stretch: 'High crosswise', sheen: .04, structure: 'Knitted from yarn in alternating knit and purl columns; for hats, scarves and sweaters' },
+  { id: 'yarn-rib-2x2', name: 'Yarn rib 2×2', category: 'Rib', composition: '100% acrylic', gsm: 360, textureType: 'rib-2x2', textureOf: 'rib-2x2', scale: 26, roughness: .55, drape: 'Elastic, substantial', thickness: 'Heavy', stretch: 'High crosswise', sheen: .04, structure: 'Knitted from yarn in paired knit and purl columns; for hats, scarves and sweaters' },
+  { id: 'yarn-rib-wide', name: 'Chunky yarn rib', category: 'Rib', composition: '100% acrylic', gsm: 440, textureType: 'rib-wide', textureOf: 'rib-wide', scale: 34, roughness: .6, drape: 'Substantial, sweater-like', thickness: 'Heavy', stretch: 'High crosswise', sheen: .04, structure: 'Knitted from thick yarn in broad raised ribs' },
+  { id: 'yarn-plain', name: 'Plain yarn knit', category: 'Textured knit', composition: '100% acrylic', gsm: 280, textureType: 'jersey', textureOf: 'single-jersey', scale: 14, roughness: .5, drape: 'Soft', thickness: 'Medium', stretch: 'Moderate crosswise', sheen: .04, structure: 'Fine-gauge plain knit from yarn', interiorTexture: 'purl' },
   { id: 'waffle', name: 'Waffle knit', category: 'Textured knit', composition: '100% cotton', gsm: 260, textureType: 'waffle', scale: 24, roughness: .7, drape: 'Soft, dimensional', thickness: 'Medium', stretch: 'Moderate crosswise', sheen: .03, structure: 'Recessed cellular knit' },
   { id: 'pique', name: 'Piqué', category: 'Textured knit', composition: '100% cotton', gsm: 220, textureType: 'pique', scale: 18, roughness: .55, drape: 'Stable', thickness: 'Medium', stretch: 'Low crosswise', sheen: .06, structure: 'Fine raised tuck-knit cells' },
   { id: 'cotton-twill', name: 'Cotton twill', category: 'Woven', composition: '100% cotton', gsm: 280, textureType: 'twill', scale: 14, roughness: .4, drape: 'Structured', thickness: 'Medium', stretch: 'Minimal', sheen: .12, structure: 'Fine diagonal woven ribs' },

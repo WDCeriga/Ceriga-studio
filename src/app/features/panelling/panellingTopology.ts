@@ -1,5 +1,5 @@
 import polygonClipping, { type MultiPolygon, type Pair } from 'polygon-clipping';
-import { closestBoundaryPoint, flattenSeam, pointInLoop, pointInSurface, signedArea } from './panellingGeometry';
+import { closestBoundaryPoint, distance, flattenSeam, projectToSegment, pointInLoop, pointInSurface, signedArea } from './panellingGeometry';
 import type { BoundaryLoop, GraphNode, PanellingSeam, PanellingTopology, PanelRegion, PanellingPoint } from './panellingTypes';
 
 interface Segment {
@@ -211,7 +211,12 @@ export function recomputeGarmentPanellingTopology(boundaries: BoundaryLoop[], se
   // to their owning fabric edge rather than leaving a tiny gap that prevents a panel.
   const fittedSeams=seams.map(seam=>({...seam,anchors:seam.anchors.map((anchor,index)=>{
     if(index!==0&&index!==seam.anchors.length-1)return anchor;
-    const nearest=closestBoundaryPoint(anchor,boundaries.filter(row=>row.surfaceId===seam.parentSurfaceId));
+    // An inset shape closes on itself. It is not pulled to the edge of the garment.
+    if(distance(seam.anchors[0],seam.anchors[seam.anchors.length-1])<.01&&seam.anchors.length>2)return anchor;
+    let nearest:{point:PanellingPoint;distance:number}|undefined=closestBoundaryPoint(anchor,boundaries.filter(row=>row.surfaceId===seam.parentSurfaceId));
+    // Seams drawn to meet each other still meet after one of them is nudged.
+    if(!nearest||nearest.distance>.5)for(const other of seams){if(other.id===seam.id)continue;const line=flattenSeam(other);
+      for(let i=1;i<line.length;i++){const point=projectToSegment(anchor,line[i-1],line[i]).point,gap=distance(anchor,point);if(gap<=4&&gap<(nearest?.distance??Infinity))nearest={point,distance:gap};}}
     // Both original and mirrored seams must still meet a freshly sampled edge.
     // A sub-pixel contour change otherwise leaves an open face and loses its fill.
     if(!nearest||nearest.distance>(seam.id.endsWith(':mirror')?40:12))return anchor;

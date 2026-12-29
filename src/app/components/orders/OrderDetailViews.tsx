@@ -17,7 +17,7 @@ import {
 } from '../../data/userOrders';
 import { ORDER_SIZE_KEYS } from '../../data/builderSteps';
 import { sumBreakdown, type OrderQuantityPlan } from '../../data/orderQuantities';
-import { listPublishedPhotosForOrder, PRODUCTION_STAGE_LABEL, type ProductionPhoto } from '../../data/productionFloor';
+import { useProgressPhotos } from '../../lib/progressPhotos';
 import { GarmentFlatIcon } from '../studio/GarmentFlatIcon';
 import { OrderArt, orderStatus } from '../studio/OrderArt';
 import { useProjects } from '../../hooks/useProjects';
@@ -221,20 +221,20 @@ function OptionCard({ orderId, option }: { orderId: string; option: OrderPriceOp
 }
 
 /** Quantities per size for the sample and each production run, collapsed until asked for. */
-function Quantities({ plan, open = false, title = 'Quantities and sizes' }: { plan?: OrderQuantityPlan; open?: boolean; title?: string }) {
+function Quantities({ plan, oneSize, open = false, title = 'Quantities and sizes' }: { plan?: OrderQuantityPlan; oneSize?: boolean; open?: boolean; title?: string }) {
   if (!plan) return null;
   const rows = [{ name: 'Sample', line: plan.sample }, ...plan.bulkRuns.map((line, i) => ({ name: `Bulk ${i + 1}`, line }))].filter((r) => sumBreakdown(r.line.bySize) > 0);
   if (!rows.length) return null;
   const total = rows.reduce((n, r) => n + sumBreakdown(r.line.bySize), 0);
   return (
     <details className="od-block" open={open}>
-      <summary><span>{title}</span><small>{rows.length} {rows.length === 1 ? 'run' : 'runs'} · {total} units</small></summary>
+      <summary><span>{title}</span><small>{rows.length} {rows.length === 1 ? 'run' : 'runs'} · {total} {total === 1 ? 'unit' : 'units'}</small></summary>
       <div className="od-table-wrap">
         <table className="od-table">
-          <thead><tr><th scope="col">Run</th>{ORDER_SIZE_KEYS.map((size) => <th key={size} scope="col">{size.toUpperCase()}</th>)}<th scope="col">Total</th></tr></thead>
+          <thead><tr><th scope="col">Run</th>{!oneSize && ORDER_SIZE_KEYS.map((size) => <th key={size} scope="col">{size.toUpperCase()}</th>)}<th scope="col">{oneSize ? 'One size' : 'Total'}</th></tr></thead>
           <tbody>
             {rows.map(({ name, line }) => (
-              <tr key={line.id}><th scope="row">{name}</th>{ORDER_SIZE_KEYS.map((size) => <td key={size}>{line.bySize[size] ?? 0}</td>)}<td>{sumBreakdown(line.bySize)}</td></tr>
+              <tr key={line.id}><th scope="row">{name}</th>{!oneSize && ORDER_SIZE_KEYS.map((size) => <td key={size}>{line.bySize[size] ?? 0}</td>)}<td>{sumBreakdown(line.bySize)}</td></tr>
             ))}
           </tbody>
         </table>
@@ -243,29 +243,28 @@ function Quantities({ plan, open = false, title = 'Quantities and sizes' }: { pl
   );
 }
 
-/** Photos the factory has published for this order, newest first. */
+/** Photos the factory shared for this order, newest first. */
 function FactoryPhotos({ orderId, inProduction }: { orderId: string; inProduction: boolean }) {
-  const [photos, setPhotos] = useState<ProductionPhoto[]>(() => listPublishedPhotosForOrder(orderId));
-  useEffect(() => {
-    const update = () => setPhotos(listPublishedPhotosForOrder(orderId));
-    window.addEventListener('ceriga-production-floor', update);
-    return () => window.removeEventListener('ceriga-production-floor', update);
-  }, [orderId]);
-  if (!photos.length && !inProduction) return null;
+  const { photos } = useProgressPhotos(orderId);
+  const shown = photos?.filter((photo) => photo.src) ?? [];
+  if (!photos || (!shown.length && !inProduction)) return null;
   return (
     <section className="od-block od-photos" aria-labelledby="od-photos">
-      <div className="od-block-head"><h2 id="od-photos">From the factory</h2>{photos.length > 0 && <small>{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</small>}</div>
-      {photos.length ? (
+      <div className="od-block-head"><h2 id="od-photos">From the factory</h2>{shown.length > 0 && <small>{shown.length} {shown.length === 1 ? 'photo' : 'photos'}</small>}</div>
+      {shown.length ? (
         <div className="od-photo-row">
-          {[...photos].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)).map((photo) => (
-            <a key={photo.id} href={photo.url} target="_blank" rel="noopener noreferrer" className="od-photo">
-              <img src={photo.url} alt={photo.caption} loading="lazy" decoding="async" />
-              <span>{PRODUCTION_STAGE_LABEL[photo.stage]} · {photo.caption}</span>
-            </a>
-          ))}
+          {shown.map((photo) => {
+            const words = photo.caption || (photo.bucket === 'qc-evidence' ? 'Quality check' : 'Your order');
+            return (
+              <a key={photo.id} href={photo.src} target="_blank" rel="noopener noreferrer" className="od-photo">
+                <img src={photo.src} alt={words} loading="lazy" decoding="async" />
+                <span>{new Date(photo.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · {words}</span>
+              </a>
+            );
+          })}
         </div>
       ) : (
-        <p className="od-muted">Photos from cutting, sewing and packing appear here as the factory publishes them.</p>
+        <p className="od-muted">Photos appear here when the factory shares them.</p>
       )}
     </section>
   );
@@ -283,7 +282,7 @@ function Production({ order }: { order: UserOrder }) {
         <p>Our team and the factory are pricing your sample and each production run. You can still change the spec until the quote is sent.</p>
       </Next>
       <Timeline order={order} />
-      <Quantities plan={order.orderQuantities} open title="Quantities you submitted" />
+      <Quantities oneSize={order.specifications?.sizing === 'One size'} plan={order.orderQuantities} open title="Quantities you submitted" />
     </>;
   }
   if (order.status === 'priced') {
@@ -295,7 +294,7 @@ function Production({ order }: { order: UserOrder }) {
         <Validity pricedAt={order.pricedAt} />
       </Next>
       <Timeline order={order} />
-      <Quantities plan={order.orderQuantities} />
+      <Quantities oneSize={order.specifications?.sizing === 'One size'} plan={order.orderQuantities} />
     </>;
   }
   return <ProductionLive order={order} />;
@@ -315,7 +314,7 @@ function ProductionLive({ order }: { order: UserOrder }) {
       actions={done || shipping ? <button type="button" className="cx-btn cx-btn-dark" onClick={() => setReordering(true)}><Repeat size={13} aria-hidden="true" /> Reorder</button> : undefined}
     >
       {shipping && order.tracking && <p className="od-track"><Truck size={14} aria-hidden="true" /> Tracking number <span className="od-mono">{order.tracking}</span></p>}
-      {!done && !shipping && <p>Payment received. We'll post photos here as the factory works through cutting, sewing and packing.</p>}
+      {!done && !shipping && <p>Payment received. The factory can share photos here while it works.</p>}
       {paid && (
         <div className="od-paid">
           <span><b>{paid.label}</b><small>{paid.description}</small></span>
@@ -324,9 +323,9 @@ function ProductionLive({ order }: { order: UserOrder }) {
       )}
     </Next>
     <Timeline order={order} />
-    <SampleReview orderId={order.id} />
+    <SampleReview orderId={order.id} sample={paid?.kind === 'sample'} />
     <FactoryPhotos orderId={order.id} inProduction={order.status === 'processing' || order.status === 'paid'} />
-    <Quantities plan={order.orderQuantities} />
+    <Quantities oneSize={order.specifications?.sizing === 'One size'} plan={order.orderQuantities} />
     {(done || shipping) && <ReorderDrawer order={order} project={project} open={reordering} onOpenChange={setReordering} />}
   </>;
 }
@@ -339,7 +338,7 @@ function TechPack({ order }: { order: UserOrder }) {
         <p>{order.exportFormat === 'pdf_bundle' ? 'PDF tech pack and asset bundle' : 'PDF tech pack'}, delivered after payment. You can still edit the project before you pay.</p>
         <Validity pricedAt={order.pricedAt} />
       </Next>
-      <Quantities plan={order.orderQuantities} title="Quantities on file" />
+      <Quantities oneSize={order.specifications?.sizing === 'One size'} plan={order.orderQuantities} title="Quantities on file" />
     </>;
   }
   const revision = canUseFreeRevision(order);

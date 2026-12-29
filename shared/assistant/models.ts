@@ -19,6 +19,8 @@ export type AssistantModelConfig = {
   vision: boolean;
   /** Hard ceiling per model reply. */
   maxOutputTokens: number;
+  /** Ceiling when artwork is in reach: a drawing is written out point by point. Only what is used is paid for. */
+  drawingOutputTokens?: number;
 };
 
 export function assistantModelConfig(env: (name: string) => string | undefined): AssistantModelConfig | null {
@@ -32,5 +34,6 @@ export function assistantModelConfig(env: (name: string) => string | undefined):
     reasoning: ['none', 'low', 'medium', 'high'].includes(reasoning) ? reasoning : 'low',
     vision: env('CERIGA_AI_VISION')?.trim() !== 'off',
     maxOutputTokens: 6000,
+    drawingOutputTokens: 12000,
   };
 }

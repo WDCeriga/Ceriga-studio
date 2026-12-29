@@ -348,7 +348,7 @@ console.log('artwork engine: colour field and width profile ok');
 const fxWidth = 120, fxHeight = 60, fxInk = new Uint8ClampedArray(fxWidth * fxHeight * 4);
 for (let y = 15; y < 45; y++) for (let x = 20; x < 100; x++) fxInk.set([217, 65, 47, 255], (y * fxWidth + x) * 4);
 const fxCoverage = data => { let total = 0; for (let i = 3; i < data.length; i += 4) total += data[i] > 16 ? 1 : 0; return total; };
-for (const id of ['halftone', 'chrome', 'foil', 'embroidery', 'photocopy', 'ink-bleed', 'screen-print', 'duotone', 'riso', 'stipple', 'engraving', 'stamp', 'dither', 'inline', 'contour', 'sticker', 'rhinestone', 'glitter']) {
+for (const id of ['misprint', 'halftone', 'chrome', 'foil', 'embroidery', 'photocopy', 'ink-bleed', 'screen-print', 'duotone', 'riso', 'stipple', 'engraving', 'stamp', 'dither', 'inline', 'contour', 'sticker', 'rhinestone', 'glitter']) {
   const fxEffect = { ...api.createShapeEffect(id), seed: 5 }, first = api.applyTextEffects(fxInk, fxWidth, fxHeight, [fxEffect]), second = api.applyTextEffects(fxInk, fxWidth, fxHeight, [fxEffect]);
   assert(api.shapeEffectControls(id).length >= 4, id + ' has at least four controls');
   assert.deepEqual([...first], [...second], id + ' is repeatable from its seed');
@@ -375,7 +375,7 @@ const hueShifted = api.applyImageGrade(new Uint8ClampedArray([230, 30, 30, 255, 
 assert(Math.abs(hueShifted[0] - hueShifted[1]) < 3 && hueShifted[6] > hueShifted[4] + 150, 'the mixer changes only the chosen colour');
 const mappedGrade = api.applyImageGrade(gradeSource, gradeWidth, gradeHeight, { map: { amount: 100, stops: [{ position: 0, color: '#000000' }, { position: 100, color: '#ff0000' }] } });
 assert(mappedGrade[1] === 0 && mappedGrade[2] === 0 && mappedGrade[0] > 0, 'gradient map replaces colour by tone');
-for (const gradeCase of [{ clarity: 60 }, { denoise: 60 }, { vibrance: 50 }, { black: 30, mid: 90, white: 220 }]) { const graded = api.applyImageGrade(gradeSource, gradeWidth, gradeHeight, gradeCase); for (let i = 3; i < graded.length; i += 4) assert.equal(graded[i], gradeSource[i], 'alpha is preserved'); }
+for (const gradeCase of [{ clarity: 60 }, { dehaze: 70 }, { dehaze: -50 }, { denoise: 60 }, { vibrance: 50 }, { black: 30, mid: 90, white: 220 }]) { const graded = api.applyImageGrade(gradeSource, gradeWidth, gradeHeight, gradeCase); for (let i = 3; i < graded.length; i += 4) assert.equal(graded[i], gradeSource[i], 'alpha is preserved'); }
 const gradeLevels = api.autoLevels(api.imageHistogram(new Uint8ClampedArray(Array.from({ length: 100 }, (_, i) => [60 + i, 60 + i, 60 + i, 255]).flat())));
 assert(gradeLevels.black >= 60 && gradeLevels.white <= 159 && gradeLevels.white > 150, 'auto tone finds the real range');
 console.log('artwork engine: image grade ok');

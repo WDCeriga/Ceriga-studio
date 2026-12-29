@@ -42,7 +42,7 @@ export function LabelCanvasGuides({ label, width, height }: { label: GarmentLabe
     {horizontalFolds.map((zone, index) => <line key={index} data-label-fold-line x1={0} x2={width} y1={zone.y===0?zone.height:zone.y} y2={zone.y===0?zone.height:zone.y} className="is-fold" strokeWidth={line} strokeDasharray={`${px(5)} ${px(4)}`} />)}
     <g className="is-measure" strokeWidth={line}>
       <path d={`M0 ${-gap - tick}V${-gap + tick}M0 ${-gap}H${width}M${width} ${-gap - tick}V${-gap + tick}`} />
-      <text x={width / 2} y={-gap - px(5)} fontSize={font} textAnchor="middle">{trim(width)} mm</text>
+      <text x={label.category === 'hand' ? width * .2 : width / 2} y={-gap - px(5)} fontSize={font} textAnchor="middle">{trim(width)} mm</text>
       <path d={`M${-gap - tick} 0H${-gap + tick}M${-gap} 0V${height}M${-gap - tick} ${height}H${-gap + tick}`} />
       <text transform={`translate(${-gap - px(6)} ${height / 2}) rotate(-90)`} fontSize={font} textAnchor="middle">{trim(height)} mm</text>
     </g>

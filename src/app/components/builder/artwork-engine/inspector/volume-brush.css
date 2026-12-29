@@ -14,7 +14,11 @@
 .cx-my-brush-save input{min-width:0;flex:1;height:32px;padding:0 9px;border:1px solid #dadad7;border-radius:7px;background:#fff;color:#1f1f1d;font-size:13px}
 .ceriga-builder-shell .builder-inspector .cx-my-brush-save button{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 10px;border:0;border-radius:7px;background:#1f1f1d;color:#fff;font-size:12px}
 .cx-my-brush{position:relative;min-width:0}
-.cx-my-brush>button:first-child{width:100%}
+.cx-my-brush>button:first-child{position:relative;width:100%;min-width:0;padding:8px 9px 10px;border:1px solid #e6e6e3;border-radius:5px;background:#fff;color:#1f1f1d;text-align:left}
+.cx-my-brush>button[aria-pressed=true]{border-color:#1f1f1d}
+.cx-my-brush>button:first-child>canvas{display:block;width:100%;height:auto}
+.cx-my-brush>button:first-child>span{display:block;overflow:hidden;padding-right:16px;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.cx-my-brush>button:first-child>svg{position:absolute;right:9px;bottom:11px}
 .ceriga-builder-shell .builder-inspector .cx-my-brush>.is-delete{position:absolute;top:3px;right:3px;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;min-height:0;padding:0;border:0;border-radius:5px;background:rgb(255 255 255 / .92);color:#737370;opacity:0;transition:opacity .12s ease-out}
 .cx-my-brush:hover>.is-delete,.cx-my-brush>.is-delete:focus-visible{opacity:1}
 @media (hover:none){.ceriga-builder-shell .builder-inspector .cx-my-brush>.is-delete{opacity:1}}

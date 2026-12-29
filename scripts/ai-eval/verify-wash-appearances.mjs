@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';import {mkdir,writeFile} from 'node:fs/promises';import {chromium} from '../../node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs';
+import assert from 'node:assert/strict';import {mkdir,writeFile} from 'node:fs/promises';import {chromium} from '../support/browser.mjs';
 const out='node_modules/.cache/ai-eval/wash-appearances';await mkdir(out,{recursive:true});
 const b=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
-try{const p=await b.newPage({viewport:{width:1200,height:950}});await p.route('**/api/**',r=>r.fulfill({status:403,body:'Offline renderer test'}));await p.goto('http://127.0.0.1:5173',{timeout:120000});
+try{const p=await b.newPage({viewport:{width:1200,height:950}});await p.route('**/api/**',r=>r.fulfill({status:403,body:'Offline renderer test'}));await p.goto((process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5182'),{timeout:120000});
 const rows=await p.evaluate(async()=>{
  const {washSvg,defaultGarmentWash,washTone}=await import('/src/app/data/garmentWash.ts');const {applyWashEdit}=await import('/src/app/data/washEdit.ts');
  const base='#8C465A',raw='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g transform="matrix(1 0 0 1 0 0)" fill="#000000"><path d="M150 80H1898V1968H150Z"/></g></svg>',bounds={minX:150,minY:80,maxX:1898,maxY:1968};

@@ -1,0 +1,32 @@
+/* Picture converters and the straighten corners. */
+.cx-turn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.cx-turn>button,.ceriga-builder-shell .builder-inspector .cx-turn>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;height:58px;padding:6px 2px;border:1px solid transparent;border-radius:9px;background:#f6f6f4;color:#1f1f1d;font-size:11px;line-height:1.15;transition:background-color .15s ease-out,opacity .15s ease-out}
+@media(hover:hover){.cx-turn>button:not(:disabled):hover,.ceriga-builder-shell .builder-inspector .cx-turn>button:not(:disabled):hover{background:#ededea}}
+.cx-turn>button[aria-pressed=true],.ceriga-builder-shell .builder-inspector .cx-turn>button[aria-pressed=true]{border-color:#1f1f1d;background:#fff}
+.cx-turn>button:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px #1f1f1d}
+.cx-turn>button:disabled{opacity:.45}
+.cx-turn>button[data-busy]{opacity:1;background:#ededea}
+.cx-turn>button[data-busy] svg{animation:cx-turn-busy .8s ease-in-out infinite alternate}
+.cx-turn span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes cx-turn-busy{to{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.cx-turn>button[data-busy] svg{animation:none}}
+.cx-corners{position:absolute;inset:0;z-index:30;touch-action:none}
+.cx-corners svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.cx-corners path.veil{fill:rgb(255 255 255/.6);stroke:none}
+.cx-corners path.line{fill:none;stroke:#1f1f1d;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.cx-corners button{position:absolute;padding:0;border:0;border-radius:50%;background:none;cursor:grab;touch-action:none;transform:translate(-50%,-50%)}
+.cx-corners button::before{content:"";position:absolute;inset:30%;border-radius:50%;background:#fff;box-shadow:0 0 0 calc(var(--cx-px)*1.5) #1f1f1d,0 calc(var(--cx-px)*2) calc(var(--cx-px)*6) rgb(0 0 0/.25)}
+.cx-corners button:focus-visible{outline:none}
+.cx-corners button:focus-visible::before{background:#1f1f1d}
+.cx-tool-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.cx-tool-pair>button{margin:0!important}
+.cx-area .cx-split__touch{inset:0;cursor:pointer}
+.cx-split-word{position:absolute;border:1.5px dashed #1f1f1d;border-radius:3px;pointer-events:none}
+.cx-split-words{padding-top:5px;border-top:1px solid #ededea}
+.cx-split-words__line{display:inline-flex;align-items:center;gap:2px;height:28px;padding:0 6px 0 2px;border-radius:6px;background:#f4f4f2;color:#737370}
+.cx-split-words__line[data-on]{color:#1f1f1d}
+.cx-area-bar .cx-split-words__line button{height:24px;min-width:24px;padding:0;justify-content:center;border-radius:5px;background:none;color:inherit}
+.cx-area-bar .cx-split-words__line[data-on] button{background:#1f1f1d;color:#fff}
+.cx-split-words__line input{min-width:0;max-width:210px;height:24px;padding:0 4px;border:0;border-radius:4px;background:none;color:inherit;font-size:13px}
+.cx-split-words__line input:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px #1f1f1d}
+@media(pointer:coarse){.cx-split-words__line{height:38px}.cx-area-bar .cx-split-words__line button{height:34px;min-width:34px}.cx-split-words__line input{height:34px;font-size:16px}}

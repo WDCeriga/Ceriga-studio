@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ImagePlus, Replace, X } from 'lucide-react';
+import { Image as ImageIcon, ImagePlus, Replace, X } from 'lucide-react';
 import { clampReferenceFrame, getReference, setReference, useReference } from '../state/studioReference';
 import './reference-window.css';
 import { friendlyError } from '../../../../lib/friendlyError';
@@ -18,7 +18,7 @@ async function prepareImage(file: File) {
 
 export function ReferenceToggle() {
   const reference = useReference();
-  return <button type="button" className="cx-dock-toggle" aria-pressed={reference.open} title="Reference image" onClick={() => setReference({ open: !reference.open })}>Reference</button>;
+  return <button type="button" className="cx-dock-toggle" aria-pressed={reference.open} onClick={() => setReference({ open: !reference.open })}><ImageIcon size={15} /><span>Reference picture</span></button>;
 }
 
 /** Floats over the canvas area, outside the artboard, so it is never saved or printed. */

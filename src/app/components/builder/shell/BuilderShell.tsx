@@ -24,7 +24,7 @@ import {MATERIAL_TOOLS,type MaterialTool} from './MaterialsInspector';
 import {BuilderSheet,ResponsiveBuilderContext,useResponsiveBuilder,useBuilderWidth,sheetSnapHeight,type BuilderPanel,type SheetSnap} from './responsiveBuilder';
 import {Maximize2,MoreHorizontal,Plus,SlidersHorizontal,Palette,Grid2X2,BookOpen,Blend} from 'lucide-react';
 import { useRef, useState, useEffect, useMemo, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Ruler, FileText, Layers, Settings2, PenLine, Tag, Package, ClipboardCheck, Upload, Undo2, Redo2, History, CirclePlus, ScanLine, TableProperties, FileUp, Shirt, Scissors, FoldVertical, Unplug, Droplets, Rows3, ClipboardList, Settings } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Ruler, FileText, Layers, Settings2, PenLine, Tag, Package, ClipboardCheck, Upload, Undo2, Redo2, History, ScanLine, TableProperties, FileUp, Shirt, Scissors, FoldVertical, Unplug, Droplets, Rows3, ClipboardList, Settings } from 'lucide-react';
 import './builder-shell.css';
 import './builder-harmony.css';
 import './builder-responsive.css';
@@ -42,7 +42,7 @@ import {useInspectorMemory} from './useInspectorMemory';
 import {SectionPageBack,SectionPageList,constructionPages,importedPageIcon,MEASUREMENT_PAGES,MATERIAL_PAGES,LABEL_PAGES,PACKAGING_PAGES,type SectionPage} from './SectionPages';
 export const BUILDER_SECTIONS = ['Fit & Measurements', 'Materials & Colour', 'Construction', 'Artwork & Graphics', 'Labels & Branding', 'Packaging', 'Order & quantities'] as const;
 export type BuilderSection = typeof BUILDER_SECTIONS[number];
-export type MeasurementTool = 'Core measurements' | 'Advanced sizing' | 'Add custom measurement' | 'Import measurements' | 'Upload reference';
+export type MeasurementTool = 'Core measurements' | 'Advanced sizing' | 'Import measurements' | 'Upload reference';
 const icons = [Ruler, Layers, Settings, PenLine, Tag, Package, ClipboardList];
 const SECTION_SHORT = ['Fit', 'Fabric', 'Details', 'Artwork', 'Labels', 'Packaging', 'Quote'];
 /** What each section is called on screen. The keys stay as saved in projects; see docs/ux-writing/GUIDE.md. */
@@ -75,7 +75,7 @@ function ConstructionToolIcon({index}:{index:number}){
   <><path d="M12 3s-7 8-7 12a7 7 0 0 0 14 0c0-4-7-12-7-12Z"/><path d="M8 15a4 4 0 0 0 4 4"/></>
  ];if(iconIndex===6)return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 4h16v16H4ZM4 16 20 8M12 4v16" strokeDasharray="3 2"/></svg>;return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[iconIndex]}</svg>
 }
-export const MEASUREMENT_TOOLS=['Core measurements','Advanced sizing','Add custom measurement','Import measurements'] as const;
+export const MEASUREMENT_TOOLS=['Core measurements','Advanced sizing','Import measurements'] as const;
 const construction = ['Neck & Collar', 'Sleeves', 'Hem & Cuffs', 'Details & trims', 'Seams & panelling', 'Stitching', 'Wash & Finish'];
 export function BuilderTopBar({
   name,
@@ -158,10 +158,9 @@ export function BuilderSidebar({
         const Icon = icons[i];
         return <button key={s} disabled={locked} className={section === s ? 'is-selected' : ''} onClick={() => onSection(s)} aria-current={section === s ? 'page' : undefined} aria-label={SECTION_LABEL[s]} title={SECTION_HINT[s]}><Icon size={21} /><span>{SECTION_LABEL[s]}</span><small className="builder-section-short" aria-hidden="true">{SECTION_SHORT[i]}</small>{section === s && <i className="builder-status-dot" />}</button>;
       })}</nav>}{assetEditing&&<div className="builder-context"><h2 hidden={assetEditing||section==='Order & quantities'}>{section === 'Materials & Colour'?'Material tools':section === 'Construction' ? 'Construction tools' : section === 'Fit & Measurements' ? 'Measurement tools' : section==='Artwork & Graphics'?'Artwork tools':'Section tools'}</h2>{section === 'Fit & Measurements' ? MEASUREMENT_TOOLS.map((s, i) => {
-        const Icon = [Ruler, TableProperties, CirclePlus, FileUp][i];
-        // Display label only; the tool value stays 'Add custom measurement' for state and logic.
-        const label = s === 'Add custom measurement' ? 'Custom measurement' : s;
-        return <button key={s} className={tool === s ? 'is-selected' : ''} onClick={() => onTool(s)} aria-label={s} title={s}><Icon size={20} /><span>{label}</span></button>;
+        const Icon = [Ruler, TableProperties, FileUp][i];
+        const label = MEASUREMENT_PAGES[s].label;
+        return <button key={s} className={tool === s ? 'is-selected' : ''} onClick={() => onTool(s)} aria-label={label}><Icon size={20} /><span>{label}</span></button>;
       }) : section==='Materials & Colour'?MATERIAL_TOOLS.map((s,i)=><button key={s} className={materialTool===s?'is-selected':''} onClick={()=>onMaterialTool?.(s)} title={s}>{(()=>{const Icon=[Palette,Shirt,Grid2X2,BookOpen,Blend][i];return <Icon size={20}/>})()}<span>{s}</span></button>):section === 'Construction' ? (importedConstruction?.map(page=>page.id)??construction).map((s,index) => {return <button key={s} className={constructionTool === s ? 'is-selected' : ''} onClick={() => onConstructionTool(s)} title={importedConstruction?importedConstruction[index].label:tankTop?['Neck & armhole','Tank construction','Hem'][index]??s:sweatpants?['Waistband','Leg construction','Hems & cuffs'][index]??s:fixedHoodie&&index===0?'Hood & neckline':s}><ConstructionToolIcon index={index}/><span>{tankTop?['Neck & armhole','Tank construction','Hem'][index]??s:sweatpants?['Waistband','Leg construction','Hems & cuffs'][index]??s:fixedHoodie&&index===0?'Hood & neckline':s}</span></button>}) : section==='Artwork & Graphics'?<PrintDesignNavigation onActivate={onOpenTools}/> : (section==='Labels & Branding'||section==='Packaging')?(section==='Labels & Branding'?LABEL_TOOLS:PACKAGING_TOOLS).map((name,i)=><button key={name} className={workflow.tool===name?'is-selected':''} onClick={()=>workflow.setTool(name)}>{(()=>{const Icon=[Tag,PenLine,Settings,ScanLine][i];return <Icon size={20}/>})()}<span>{name}</span></button>): section==='Order & quantities'?null:<p>More tools will appear here.</p>}</div>}<div className="builder-sidebar-footer"><button aria-label="Upload reference" disabled={locked} onClick={() => onTool('Upload reference')} title="Upload reference"><Upload size={19} /><span>Upload reference</span></button><small>Reference / inspiration only</small></div></aside>;
 }
 export function BuilderWorkspace({
@@ -214,6 +213,7 @@ export function BuilderPlaceholder({
   return <div className="builder-placeholder"><span className="builder-eyebrow">Coming next</span><h2>{detail || section}</h2><p>{detail || section} redesign coming next.</p><p>Your design is preserved. This section’s existing tools remain available in the standard Builder.</p></div>;
 }
 export function BuilderShell({
+  oneSize,
   importedConstruction,
   fixedHoodie = false,
   sweatpants = false,
@@ -234,6 +234,8 @@ export function BuilderShell({
   hiddenSections = []
 }: {
   /** An uploaded garment's own Garment details pages, instead of the preset garment's. */
+  /** One size has no other sizes to compare. */
+  oneSize?: boolean;
   importedConstruction?: { id: string; label: string; hint: string }[];
   hiddenSections?: readonly BuilderSection[];
   /** While a garment is being imported the canvas and panel belong to the import, and sections wait. */
@@ -335,7 +337,7 @@ export function BuilderShell({
  const mobileTools=section==='Artwork & Graphics'?<MobileToolTabs label="Artwork tools" items={PRINT_TOOL_GROUPS.map(t=>({id:t.id,label:t.label}))} value={artworkStudio.panel} onChange={id=>{artworkStudio.setPanel(id as typeof artworkStudio.panel);revealInspector()}}/>:section==='Materials & Colour'?<MobileToolTabs label="Material tools" items={MATERIAL_TOOLS.map(t=>({id:t,label:t}))} value={materialTool??MATERIAL_TOOLS[0]} onChange={id=>{onMaterialTool?.(id as MaterialTool);revealInspector()}}/>:section==='Construction'?<MobileToolTabs label="Construction tools" items={importedConstruction?importedConstruction.map(page=>({id:page.id,label:page.label})):construction.map((t,index)=>({id:t,label:tankTop?['Neck & armhole','Tank construction','Hem'][index]??t:sweatpants?['Waistband','Leg construction','Hems & cuffs'][index]??t:fixedHoodie&&index===0?'Hood & neckline':t}))} value={constructionTool} onChange={id=>{onConstructionTool(id);revealInspector()}}/>:section==='Fit & Measurements'?<MobileToolTabs label="Measurement tools" items={MEASUREMENT_TOOLS.map(t=>({id:t,label:t}))} value={tool} onChange={id=>{onTool(id as MeasurementTool);revealInspector()}}/>:null;
  const garment=fixedHoodie?'hoodie':sweatpants?'trousers':tankTop?'tank':'tee';
  const constructionLabel=(s:string,index:number)=>tankTop?['Neck & armhole','Tank construction','Hem'][index]??s:sweatpants?['Waistband','Leg construction','Hems & cuffs'][index]??s:fixedHoodie&&index===0?'Hood & neckline':s;
- const sectionPages:SectionPage[]=section==='Fit & Measurements'?MEASUREMENT_TOOLS.map(id=>({id,...MEASUREMENT_PAGES[id]})):section==='Materials & Colour'?MATERIAL_TOOLS.map(id=>({id,label:id,...MATERIAL_PAGES[id]})):section==='Construction'?(importedConstruction?importedConstruction.map(page=>({...page,icon:importedPageIcon(page.id)})):constructionPages(construction,constructionLabel,garment)):section==='Artwork & Graphics'?[...PRINT_TOOL_GROUPS.map(({id,label,hint,icon:Icon,group})=>({id,label,hint,icon:<Icon size={20} strokeWidth={1.7}/>,group:group[0]+group.slice(1).toLowerCase()})),...(assetWorkspace?[{id:'asset-studio',label:assetWorkspace.recovery?'Resume Artwork Studio':'Artwork Studio',hint:'Make artwork on its own canvas',icon:<Layers size={20} strokeWidth={1.7}/>,group:'Artwork Studio'}]:[])]:section==='Labels & Branding'?LABEL_TOOLS.map(id=>({id,label:id,...LABEL_PAGES[id]})):section==='Packaging'?PACKAGING_TOOLS.map(id=>({id,label:id,...PACKAGING_PAGES[id]})):[];
+ const sectionPages:SectionPage[]=section==='Fit & Measurements'?MEASUREMENT_TOOLS.filter(id=>!oneSize||id!=='Advanced sizing').map(id=>({id,...MEASUREMENT_PAGES[id]})):section==='Materials & Colour'?MATERIAL_TOOLS.map(id=>({id,label:id,...MATERIAL_PAGES[id]})):section==='Construction'?(importedConstruction?importedConstruction.map(page=>({...page,icon:importedPageIcon(page.id)})):constructionPages(construction,constructionLabel,garment)):section==='Artwork & Graphics'?[...PRINT_TOOL_GROUPS.map(({id,label,hint,icon:Icon,group})=>({id,label,hint,icon:<Icon size={20} strokeWidth={1.7}/>,group:group[0]+group.slice(1).toLowerCase()})),...(assetWorkspace?[{id:'asset-studio',label:assetWorkspace.recovery?'Resume Artwork Studio':'Artwork Studio',hint:'Make artwork on its own canvas',icon:<Layers size={20} strokeWidth={1.7}/>,group:'Artwork Studio'}]:[])]:section==='Labels & Branding'?LABEL_TOOLS.map(id=>({id,label:id,...LABEL_PAGES[id]})):section==='Packaging'?PACKAGING_TOOLS.map(id=>({id,label:id,...PACKAGING_PAGES[id]})):[];
  const pageKey=section==='Construction'?constructionTool:section==='Materials & Colour'?materialTool??'':section==='Fit & Measurements'?tool:section==='Artwork & Graphics'?artworkStudio.panel:workflowTool;
  const openPage=(id:string)=>{setPageMenu(false);if(section==='Fit & Measurements')onTool(id as MeasurementTool);else if(section==='Materials & Colour')onMaterialTool?.(id as MaterialTool);else if(section==='Construction')onConstructionTool(id);else if(section==='Artwork & Graphics'&&id==='asset-studio'){if(assetWorkspace?.authReady&&!assetWorkspace.busy){if(assetWorkspace.recovery)assetWorkspace.resume();else assetWorkspace.enter();}}else if(section==='Artwork & Graphics')artworkStudio.setPanel(id as typeof artworkStudio.panel);else{rememberedWorkflow.current[section]=id;setWorkflowTool(id)}};
  // A new section opens on its list. Anything that opens a page from the canvas (a tapped part, a selected print, a chosen label) shows that page.

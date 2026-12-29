@@ -24,7 +24,9 @@ try {
   assert.match(tasks('?view=nonsense&group=nonsense&status=nonsense'), /class="tb-table"/, 'a broken link still shows the table');
   html = tasks('?view=board'); for (const name of ['To do', 'In progress', 'In review', 'On hold', 'Blocked', 'Done']) assert.ok(html.includes(`<h2>${name}</h2>`), name); assert.match(html, /\+ 4 more done/); assert.equal(count(html, 'draggable="true"'), 18);
   assert.match(tasks('?view=board&columns=owner'), /<h2>Aoife Byrne<\/h2>/);
-  html = tasks('?view=calendar'); assert.match(html, /aria-current="date"/); assert.match(html, /Unscheduled <small>3</); assert.match(html, /data-coming/); assert.match(tasks('?view=calendar&span=week'), /data-span="week"/);
+  // The sample task comes back in a week; in the last days of some months that is past the last week the month shows.
+  const lastDay = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)), gridEnd = lastDay.getTime() + (7 - lastDay.getUTCDay()) % 7 * 864e5, comesBack = Date.parse(today) + 7 * 864e5 <= gridEnd;
+  html = tasks('?view=calendar'); assert.match(html, /aria-current="date"/); assert.match(html, /Unscheduled <small>3</); assert.equal(/data-coming/.test(html), comesBack); assert.match(tasks('?view=calendar&span=week'), /data-span="week"/);
   html = tasks('?view=workload'); assert.match(html, /Sam Eboda, Overdue: 1/); assert.match(html, /Unassigned/); assert.doesNotMatch(html, /Hide done/);
   html = tasks('', { data: sampleWorkspace(today, []) }); assert.match(html, /No tasks yet/); assert.match(html, /<b>0<\/b> open/);
   html = tasks('', { data: null }); assert.match(html, /Loading tasks/); assert.doesNotMatch(html, /0 overdue/);

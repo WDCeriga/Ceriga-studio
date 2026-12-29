@@ -1,3 +1,4 @@
+import { captureStyles } from '../../../lib/captureStyles';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { toCanvas } from 'html-to-image';
 import type { DesignElement } from '../PrintStudioEditor';
@@ -57,7 +58,7 @@ function WrapPiece({ element, side, mask, pieces: latest, onOpen, onMove, onCutO
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
       if (cancelled || !source.current) return;
       await waitForDrawingReplay(source.current).catch(() => undefined);
-      const art = await toCanvas(source.current, { pixelRatio: Math.min(CAPTURE_RATIO, LARGEST_CAPTURE / Math.max(region.width, region.height)), width: region.width, height: region.height, skipFonts: element.type !== 'text' && element.type !== 'group', preferredFontFormat: 'woff2', style: { opacity: '1' } });
+      const art = await toCanvas(source.current, { includeStyleProperties: captureStyles(), pixelRatio: Math.min(CAPTURE_RATIO, LARGEST_CAPTURE / Math.max(region.width, region.height)), width: region.width, height: region.height, skipFonts: element.type !== 'text' && element.type !== 'group', preferredFontFormat: 'woff2', style: { opacity: '1' } });
       if (cancelled) return;
       setComposed(composeWrap(art, region, pieces, mask)); setDrag(null); setCapturing(false);
     };

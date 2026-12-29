@@ -1,3 +1,5 @@
+import { explainAiLimit, isAiLimitMessage } from './aiLimits';
+
 /**
  * Turn a thrown error into words a customer can act on.
  * Messages Ceriga wrote for people pass through; technical ones (stack names, codes, network
@@ -20,6 +22,7 @@ export function friendlyError(error: unknown, fallback: string): string {
   if (/auth session missing|jwt expired|refresh token/i.test(message)) return 'You’ve been signed out. Sign in again to carry on.';
   // The account's daily allowance for one AI tool is used up: say so, not that the picture was unreadable.
   if (/daily limit reached/i.test(message)) return 'You’ve used today’s allowance for this Ceriga AI tool. It resets tomorrow.';
+  if (isAiLimitMessage(message)) return explainAiLimit(message);
   if (message.length > 180 || TECHNICAL.test(message) || CONSTANT.test(message)) return fallback;
   return message;
 }

@@ -1,0 +1,12 @@
+/* Asset Library cards: the project card's actions and groups, on the artwork's own checkered stage. */
+.lb-cell { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.lb-cell .lb-stage { margin-bottom: 0; }
+.lb-cell .pj-info { padding-right: 32px; }
+.lb-cell .pj-check { right: auto; }
+.lb-group-stage { background-image: none; }
+.lb-tile { display: grid; place-items: center; background: #fff; }
+.dr-pick .lb-tile { background: #f4f3f0; }
+.lb-tile img { position: absolute; inset: 9%; width: 82%; height: 82%; object-fit: contain; }
+.lb-tools { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.lb-bar .lb-tools .pj-selectbtn { margin-left: 0; }
+.lb-cell .pj-menu a { text-decoration: none; }

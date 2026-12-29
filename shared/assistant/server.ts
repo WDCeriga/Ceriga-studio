@@ -1,3 +1,4 @@
+import {artworkNeedsBrief,startsArtwork} from './artworkBriefPolicy.ts';
 import {lessonInstructions} from './lessons.ts';
 import { assistantInstructions } from './instructions.ts';
 import type { AssistantModelConfig } from './models.ts';
@@ -29,9 +30,10 @@ export class AssistantRequestError extends Error { constructor(message: string, 
 type Part = { type: string; text?: string; image_url?: string };
 /** Accepts only conversation items the assistant protocol uses, with sizes capped. Throws AssistantRequestError otherwise. */
 /** Matching a picture (a reference, or the AI checking its own work) needs closer looking than a quick edit. */
-function effortFor(turn: { input: unknown[] }, base: 'low' | 'medium' | 'high') {
+function effortFor(turn: { scope: string[]; input: unknown[] }, base: 'low' | 'medium' | 'high') {
   if (base !== 'low') return base;
   const hasImage = JSON.stringify(turn.input).includes('"input_image"');
+  if (startsArtwork(turn)) return 'medium';
   return hasImage ? 'medium' : base;
 }
 
@@ -43,7 +45,7 @@ export function sanitiseTurn(body: unknown, vision: boolean) {
   const text = (value: unknown, max = MAX_TEXT) => { if (typeof value !== 'string') throw new AssistantRequestError('Invalid message.'); return value.slice(0, max); };
   const input = raw.input.map((item: Record<string, unknown>) => {
     if (!item || typeof item !== 'object') throw new AssistantRequestError('Invalid message.');
-    if (item.type === 'function_call') return { type: 'function_call', call_id: text(item.call_id, 100), name: text(item.name, 80), arguments: text(item.arguments, 20_000) };
+    if (item.type === 'function_call') return { type: 'function_call', call_id: text(item.call_id, 100), name: text(item.name, 80), arguments: text(item.arguments, 60_000) };
     if (item.type === 'function_call_output') {
       const call_id = text(item.call_id, 100);
       if (typeof item.output === 'string') return { type: 'function_call_output', call_id, output: text(item.output, 30_000) };
@@ -113,9 +115,9 @@ export async function streamAssistantStep(config: AssistantModelConfig, turn: Re
         instructions: assistantInstructions(turn.builder, turn.scope)+lessonInstructions(turn.input.filter((item: any)=>item.role==='user').map((item:any)=>typeof item.content==='string'?item.content:JSON.stringify(item.content?.filter((part:any)=>part.type==='input_text'))).join(' ').slice(-8000),turn.scope),
         input: [...turn.input, { role: 'developer', content: `Live design state (user is on the ${turn.builder} page), refreshed just now:\n${turn.context}` }],
         tools: openAiTools(turn.scope),
-        tool_choice: 'auto',
+        tool_choice: artworkNeedsBrief(turn) ? {type:'function',name:'ask_creative_brief'} : 'auto',
         parallel_tool_calls: true,
-        max_output_tokens: config.maxOutputTokens,
+        max_output_tokens: turn.scope.includes('artwork') ? Math.max(config.maxOutputTokens, config.drawingOutputTokens ?? 0) : config.maxOutputTokens,
         ...(config.reasoning !== 'none' ? { reasoning: { effort: effortFor(turn, config.reasoning) }, include: ['reasoning.encrypted_content'] } : {}),
       }),
     });
@@ -169,7 +171,7 @@ export async function streamAssistantStep(config: AssistantModelConfig, turn: Re
 }
 
 /** The look people read as made by AI. */
-const NO_POSTER = 'Never a centred bust in front of a sun, circle, skyline or stadium; no splashes, rays, smoke, laurel, banner or torn-edge vignette. Clothing, shoes and objects are unbranded: no maker logos, club crests, league badges or sponsor names.';
+const NO_POSTER = 'Follow the supplied visual direction. Do not automatically add a halo, skyline, stadium, splashes, laurels, banners, captions or torn edges to make a generic poster. These devices are allowed when explicitly part of the chosen concept. Do not invent maker logos, club crests, league badges or sponsor names.';
 
 /** Image generation for Artwork Studio. Returns a PNG data URL. */
 export async function generateAssistantImage(config: AssistantModelConfig, body: unknown, signal: AbortSignal) {

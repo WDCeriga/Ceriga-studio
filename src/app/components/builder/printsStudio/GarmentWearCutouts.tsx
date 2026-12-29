@@ -72,7 +72,7 @@ export function GarmentWearCutouts({host,side,enabled}:{host:HTMLElement|null;el
    if(camera.dataset.garmentWearCutouts!==String(paths.length))camera.dataset.garmentWearCutouts=String(paths.length);
   };
   const schedule=()=>{if(!frame&&!stopped)frame=requestAnimationFrame(update);};
-  const observer=new MutationObserver(records=>{if(records.some(record=>record.target!==camera&&!(record.target instanceof Element&&record.target.closest('[data-wear-mask-probe],[data-wear-backing]'))&&!(record.type==='childList'&&[...record.addedNodes,...record.removedNodes].every(node=>node instanceof Element&&node.hasAttribute('data-wear-backing')))))schedule();});
+  const observer=new MutationObserver(records=>{if(records.some(record=>record.target!==camera&&!(record.target instanceof Element&&record.target.closest('[data-wear-mask-probe],[data-wear-backing],[data-panel-drawing=edit]'))&&!(record.type==='childList'&&[...record.addedNodes,...record.removedNodes].every(node=>node instanceof Element&&node.hasAttribute('data-wear-backing')))))schedule();});
   observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['d','transform','style','opacity','width','height']});
   const resize=new ResizeObserver(schedule);resize.observe(root);schedule();
   // Camera moves are animated: re-place the hole backing once each one settles.

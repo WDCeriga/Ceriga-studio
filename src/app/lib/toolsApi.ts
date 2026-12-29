@@ -1,3 +1,4 @@
+import { explainAiLimit, isAiLimitMessage } from './aiLimits';
 import type {AiCustomerRequest} from './aiCustomerRequests';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
 
@@ -16,17 +17,24 @@ export async function toolsFetch(path: string, init: RequestInit & {customerRequ
   }
   const {customerRequest,...requestInit}=init;
   const headers = new Headers(init.headers);
+  let response: Response;
   if(customerRequest)headers.set('X-Ceriga-Customer-Request-Id',customerRequest.id);
   if (!headers.has("X-Ceriga-Request-Id")) headers.set("X-Ceriga-Request-Id", crypto.randomUUID());
   if (isSupabaseConfigured) {
     const { data } = await getSupabase().auth.getSession();
     if (data.session) headers.set('Authorization', `Bearer ${data.session.access_token}`);
   }
-  try { return await fetch(base + path, { ...requestInit, headers }); }
+  try { response = await fetch(base + path, { ...requestInit, headers }); }
   catch (error) {
     // Online but no answer: the tools server is down or refused this site (a refusal reaches the page as a failed
     // fetch). Say that, not "check your internet".
     if ((error as Error)?.name !== 'AbortError' && (typeof navigator === 'undefined' || navigator.onLine)) throw new Error('Ceriga’s photo tools didn’t answer. Try again in a minute; if it keeps happening, let us know.');
     throw error;
   }
+  // An AI limit is not a problem with the picture or the tool: say which limit it is, wherever the request came from.
+  if (response.status === 429 || response.status === 402) {
+    const said = await response.clone().json().then(body => String(body?.error?.message ?? body?.error ?? body?.message ?? ''), () => '');
+    if (isAiLimitMessage(said)) throw new Error(explainAiLimit(said));
+  }
+  return response;
 }

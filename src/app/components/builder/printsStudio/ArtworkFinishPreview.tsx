@@ -1,5 +1,5 @@
 import {artworkEffectPadding} from '../../../lib/textEffectRendering';
-import {useId,type ReactNode} from 'react';
+import {createContext,useContext,useId,type ReactNode} from 'react';
 import {finishMaterial,wearsMaterial} from '../../../lib/finishMaterial';
 import {FinishMaterialContext} from './FinishMaterialContext';
 import type {DesignElement} from '../PrintStudioEditor';
@@ -56,8 +56,14 @@ export function ArtworkFinishFilter({element,id,bleed=0}:{element:DesignElement;
   {raised&&<><feGaussianBlur in={running?'stitch-edge':'SourceAlpha'} stdDeviation={Math.max(.08,height*(['High density','Silicone','Rubber patch'].includes(type)?.12:.45))} result="height"/><feSpecularLighting in="height" surfaceScale={height*3} specularConstant={style==='Matte'||style==='Suede puff'?.12:type==='Flock'?(finish.material==='Rayon'?.24:finish.material==='Polyester'?.35:.12):thread?finish.thread==='Metallic'?.8:finish.thread==='Rayon'?.6:finish.thread==='Cotton'?.2:.4:.45} specularExponent={type==='Puff'?8:18} lightingColor="#ffffff" result="shine"><feDistantLight azimuth="225" elevation="48"/></feSpecularLighting><feComposite in="shine" in2={running?'stitch-edge':'SourceAlpha'} operator="in" result="cut-shine"/><feOffset in={running?'stitch-edge':'SourceAlpha'} dx={height*.3} dy={height*.65} result="offset"/><feFlood floodColor="#111111" floodOpacity=".38" result="shadow-colour"/><feComposite in="shadow-colour" in2="offset" operator="in" result="shadow"/><feBlend in="textured" in2="cut-shine" mode="screen" result="relief"/><feMerge><feMergeNode in="shadow"/><feMergeNode in="relief"/></feMerge></>}
  </filter>;
 }
+/** Artwork on its own canvas has no fabric under it, so the print method every new object starts with draws nothing there. */
+export const StandaloneCanvasContext=createContext(false);
+export function previewFinish(element:DesignElement,standalone:boolean){
+ if(element.canvasBackdrop||element.canvasTexture||standalone&&!element.artworkFinish&&element.printMethod==='DTG')return undefined;
+ return effectiveArtworkFinish(element);
+}
 export function ArtworkFinishPreview({element,children}:{element:DesignElement;children:ReactNode}){
- const id='finish-'+useId().replace(/[^a-z0-9]/gi,''),finish=effectiveArtworkFinish(element);
+ const id='finish-'+useId().replace(/[^a-z0-9]/gi,''),finish=previewFinish(element,useContext(StandaloneCanvasContext));
  if(!finish)return <>{children}</>;
  // Stitches, puff and foil are drawn as a real material by the artwork itself; one it already wears is kept as it is.
  const material=finishMaterial(element)??null;

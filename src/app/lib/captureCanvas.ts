@@ -1,3 +1,4 @@
+import { captureStyles } from './captureStyles';
 import { toCanvas, toSvg } from 'html-to-image';
 
 type Options = NonNullable<Parameters<typeof toCanvas>[1]>;
@@ -23,6 +24,7 @@ function reading(picture: HTMLCanvasElement) {
  * them out. Here the same picture stays on the page and is drawn again until it has stopped changing.
  */
 export async function captureCanvas(node: HTMLElement, options: Options = {}): Promise<HTMLCanvasElement> {
+  options = { includeStyleProperties: captureStyles(), ...options };
   if (!isWebKit()) return toCanvas(node, options);
   const source = await toSvg(node, options);
   if (!/data(:|%3A)image/i.test(source.slice(20))) return toCanvas(node, options);

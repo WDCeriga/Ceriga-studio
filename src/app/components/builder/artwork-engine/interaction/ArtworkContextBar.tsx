@@ -13,7 +13,7 @@ import { useCombine } from './useCombine';
 import { startShapeBuilder } from '../state/shapeBuilder';
 import { createRepeat } from '../geometry/repeat';
 import { blendIssue, createBlend } from '../geometry/blend';
-import { createOverlap, overlapIssue } from '../geometry/overlap';
+import { applyOverlap, overlapModeOf, overlapParts } from '../geometry/overlapModes';
 import { createReflection } from '../geometry/fade';
 import { placeTextInside, textAndShape, warpTextToShape, bendTextInShape } from '../geometry/textFit';
 import { outlineTextForCombine } from '../geometry/combine';
@@ -25,10 +25,16 @@ import { clearRestyle, restyleDrawing } from '../../../../lib/drawingRestyle';
 import { BRUSH_PRESETS, type BrushPreset } from '../../../../lib/drawingBrush';
 import { TEXT_EFFECTS, createShapeEffect, type TextEffectId } from '../../../../lib/textEffects';
 
-const QUICK_DRAWING_EFFECTS = (['satin-embroidery', 'worn-stitch', 'soft-puff', 'cracked-ink', 'distressed', 'halftone', 'riso', 'screen-print', 'sticker', 'glow', 'long-shadow', 'worn-foil', 'chrome', 'glitter', 'gradient'] as TextEffectId[]).map(id => ({ id, label: TEXT_EFFECTS.find(effect => effect.id === id)?.label ?? id }));
+const QUICK_DRAWING_EFFECTS = (['distressed', 'halftone', 'riso', 'screen-print', 'sticker', 'glow', 'long-shadow', 'gradient'] as TextEffectId[]).map(id => ({ id, label: TEXT_EFFECTS.find(effect => effect.id === id)?.label ?? id }));
 const QUICK_RESTYLES = ['inflate', 'stipple-tube', 'puffy-paint', 'balloon', 'chrome-tube', 'neon-tube', 'halo-line', 'hairline', 'spray', 'chalk', 'marker', 'pen'].map(id => ({ id, label: BRUSH_PRESETS.find(brush => brush.id === id)?.label ?? id }));
 import { SIMILAR_LABELS, canPasteStyle, copyStyle, pasteStyle, similarChoices, similarTo, useCopiedStyle } from '../state/artworkStyle';
-import { cutLook, imageFilterControls, setCutLook, setTopLook, topLook, type ImageFilterId } from '../../../../lib/imageFilters';
+import { toast } from 'sonner';
+import { finishPicture } from '../image/turnIntoActions';
+import { TURN_TILES, runTurnInto } from '../image/TurnInto';
+import { FinishPicker } from './FinishPicker';
+import { materialOf, setMaterial, takesMaterial } from '../../../../lib/artworkMaterial';
+import { useNewObjectInk } from '../state/useNewObjectInk';
+import { cutLook, imageFilterControls, retouchStrokes, setCutLook, setTopLook, topLook, type ImageFilterId } from '../../../../lib/imageFilters';
 
 const IMAGE_LOOKS: { id: ImageFilterId; label: string }[] = [{ id: 'none', label: 'Original' }, { id: 'bw', label: 'B&W' }, { id: 'vintage', label: 'Vintage' }, { id: 'film', label: 'Film' }, { id: 'washed', label: 'Washed' }, { id: 'duotone', label: 'Duotone' }, { id: 'halftone', label: 'Halftone dots' }, { id: 'see-through-halftone', label: 'See-through dots' }, { id: 'dither', label: 'Dither' }, { id: 'screen-print', label: 'Screen print' }, { id: 'threshold', label: 'Stencil' }];
 
@@ -63,7 +69,8 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
   onCrop: (id: string) => void;
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const studio = usePrintsStudio();
+  const studio = usePrintsStudio(), latest = useRef({ elements, onChange }), ink = useNewObjectInk(studio.color);
+  latest.current = { elements, onChange };
   const scene = useArtworkScene();
   const onSurface = useContext(ArtworkSurfaceContext);
   const multi = selectionIds.length > 1;
@@ -78,6 +85,7 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
     try { const next = await work(); onChange(next, selectId ?? knockoutId.current ?? undefined); studio.setSelectionIds([]); studio.setSelectionAdditive(false); }
     catch (error) { console.warn('Text + shape', error); }
   };
+  const crossing = multi && !hidden ? overlapParts(elements, ids) : null;
   const combine = useCombine(elements, multi && !hidden ? ids : [], (next, id) => { onChange(next, id); studio.setSelectionIds([]); studio.setSelectionAdditive(false); studio.setBooleanPreview([]); });
 
 
@@ -101,6 +109,11 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
     editText: selected?.type === 'text' ? () => onEditText(selected.id) : undefined,
     crop: selected?.type === 'image' ? () => onCrop(selected.id) : undefined,
     chooseArea: selected?.type === 'image' ? () => studio.setAreaEditing({ id: selected.id, area: { parts: [] } }) : undefined,
+    retouch: selected?.type === 'image' ? () => studio.setAreaEditing({ id: selected.id, area: { parts: [] }, retouch: retouchStrokes(selected.imageFilter) }) : undefined,
+    finish: selected && takesMaterial(selected) ? <FinishPicker active={materialOf(selected)} onPick={id => { if (selected.type === 'image') { void finishPicture(selected, id).then(next => { if (next) onUpdate(selected.id, next); else toast('This picture has all the effects it can hold. Remove one first.'); }); return; } const patch = setMaterial(selected, id); if (patch) onUpdate(selected.id, patch); }} onAdjust={() => {
+      if (selected.type === 'image') { revealImageTool('look'); return; }
+      const panel = document.querySelector<HTMLDetailsElement>('.studio-effects-panel'); if (panel) { panel.open = true; requestAnimationFrame(() => panel.scrollIntoView({ block: 'start', behavior: 'smooth' })); }
+    }} /> : undefined,
     makeVector: selected?.type === 'drawing' && selected.drawing?.strokes.length ? () => revealImageTool('vector') : undefined,
     drawingEffects: selected?.type === 'drawing' && selected.drawing?.strokes.length ? {
       options: QUICK_DRAWING_EFFECTS, active: (selected.shapeEffects ?? []).map(effect => effect.type),
@@ -123,12 +136,14 @@ export function ArtworkContextBar({ elements, selectedId, selectionIds, hidden, 
         const looked = cutLook(selected.imageFilter)?.id === 'remove-background', on = Boolean(selected.imageGrade?.cutout) || looked;
         onUpdate(selected.id, { imageGrade: { ...selected.imageGrade, cutout: on ? undefined : { id: 'remove-background', intensity: 100 } }, ...(looked ? { imageFilter: setCutLook(selected.imageFilter) } : {}) });
       },
-      recolour: () => revealImageTool('recolour'), trace: () => revealImageTool('trace'),
+      recolour: () => revealImageTool('recolour'),
+      turnInto: TURN_TILES.map(({ id, label, hint, icon: Icon }) => ({ id, label, hint, icon: <Icon size={16} />, run: () => void runTurnInto(id, selected, studio, { elements: () => latest.current.elements, onChange: (next, select) => latest.current.onChange(next, select) }, ink) })),
     } : undefined,
     align: (to, scope) => onChange(alignArtwork(elements, ids, to, scope === 'print-area' ? area : undefined), selectedId ?? undefined),
     distribute: axis => onChange(distributeArtwork(elements, ids, axis), selectedId ?? undefined),
-    group: multi && !groupLayersIssue(elements, ids) ? () => { const id = crypto.randomUUID(); onChange(groupDesignLayers(elements, ids, id), id); } : undefined,
-    combine: multi && !combine.issue ? { previews: combine.previews, run: op => void combine.run(op), builder: () => { studio.setBooleanPreview([]); startShapeBuilder(ids); }, overlap: !overlapIssue(elements, ids) ? () => { const id = crypto.randomUUID(); void fitRun(() => createOverlap(elements, ids, id, fonts), id); } : undefined } : undefined,
+    group: multi && !groupLayersIssue(elements, ids) ? () => { const id = crypto.randomUUID(); onChange(groupDesignLayers(elements, ids, id), id); studio.setSelectionIds([]); studio.setSelectionAdditive(false); } : undefined,
+    combine: multi && !combine.issue ? { previews: combine.previews, run: op => void combine.run(op), builder: () => { studio.setBooleanPreview([]); startShapeBuilder(ids); } } : undefined,
+    overlap: crossing ? { modes: crossing.modes, active: overlapModeOf(elements, crossing.front, crossing.behind), run: mode => { const made = { id: crossing.front.id }; void fitRun(async () => { const result = await applyOverlap(elements, ids, mode, { fonts }); made.id = result.selectedId; knockoutId.current = result.selectedId; return result.elements; }, undefined); } } : undefined,
     repeat: selected && !selected.artworkRepeat && selected.type !== 'group' ? mode => { const id = crypto.randomUUID(); onChange(createRepeat(elements, selected.id, mode, id), id); } : undefined,
     textInShape: pair ? {
       inside: () => void fitRun(() => placeTextInside(elements, pair.textId, pair.shapeId, fonts), pair.textId),

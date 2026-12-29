@@ -75,17 +75,19 @@ export function loadTextEffectImage(source: string): Promise<TextPixels> {
 }
 
 type Job = { lane: string; preview: boolean; source: TextPixels; effects: TextEffect[]; assets: Record<string, TextPixels>; scale: number; resolve: (data: Uint8ClampedArray) => void; reject: (error: Error) => void };
-let worker: Worker | undefined;
-let running: Job | undefined;
+// Two at a time where the device has room, so one heavy material doesn't hold up everything else on the garment.
+const lanes = typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 1) >= 4 ? 2 : 1;
+const slots: { worker?: Worker; running?: Job }[] = Array.from({ length: lanes }, () => ({}));
 const queued = new Map<string, Job>();
 function pump() {
-  if (running || !queued.size) return;
+  const slot = slots.find(item => !item.running);
+  if (!slot || !queued.size) return;
   // Artwork on the garment goes ahead of the small previews waiting in the panel.
   const job = [...queued.values()].find(item => !item.preview) ?? queued.values().next().value!;
   queued.delete(job.lane);
-  running = job;
+  slot.running = job;
   const complete = (data?: Uint8ClampedArray, error?: Error) => {
-    running = undefined;
+    slot.running = undefined;
     if (error) job.reject(error); else job.resolve(data!);
     pump();
   };
@@ -94,12 +96,13 @@ function pump() {
     return;
   }
   try {
-    worker ??= new Worker(new URL('./textEffects.worker.ts', import.meta.url), { type: 'module' });
+    const worker = slot.worker ??= new Worker(new URL('./textEffects.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = event => complete(event.data.data, event.data.error ? new Error(event.data.error) : undefined);
-    worker.onerror = () => { worker?.terminate(); worker = undefined; complete(undefined, new Error('Text effects could not be rendered. Retry the effect.')); };
+    worker.onerror = () => { worker.terminate(); slot.worker = undefined; complete(undefined, new Error('Text effects could not be rendered. Retry the effect.')); };
     const data = job.source.data.slice();
     worker.postMessage({ data, width: job.source.width, height: job.source.height, effects: job.effects, assets: job.assets, scale: job.scale }, [data.buffer]);
-  } catch (error) { complete(undefined, error instanceof Error ? error : new Error(String(error))); }
+  } catch (error) { complete(undefined, error instanceof Error ? error : new Error(String(error))); return; }
+  pump();
 }
 
 export function renderTextEffects(lane: string, source: TextPixels, effects: TextEffect[], images: Record<string, TextPixels>, scale: number, preview = false) {

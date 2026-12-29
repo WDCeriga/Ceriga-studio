@@ -1,9 +1,14 @@
+import {newCrease,type Crease} from '../../lib/surfaceTexture';
+import {BACKDROP_LOOKS,backdropLayer,defaultBackdrop,putBackdrop,readyBackdrop,type BackdropSettings} from '../../lib/canvasBackdrop';
+import {resizeCanvasTextures,putCanvasTexture,defaultCanvasTexture,CANVAS_TEXTURES} from '../../lib/canvasTexture';
 import {editArtworkProperties,editArtworkBrush,paintArtworkWear} from '../../lib/assistant/artworkNativeOps';
 import {editArtworkFinish,artworkFinishCapabilities} from '../../lib/assistant/artworkFinishOps';
 import type {WashEdit} from '../../data/washEdit';
 import {switchTagFace} from '../../data/garmentLabels';
 import {editNativeSurface,editNativeSurfaceStructure} from '../../lib/assistant/surfaceOps';
 import {artworkControls,editAdvancedArtwork,traceArtwork} from '../../lib/assistant/advancedArtworkOps';
+import { drawArtwork, editDrawnShapes } from '../../lib/assistant/drawArtwork';
+import { artworkSiblings, editNested, effectOnPart, NESTED_STRUCTURE, NESTED_TOOLS } from '../../lib/assistant/nestedArtwork';
 import {readLabelSurface,saveLabelSurface,readPackagingSurfaces,savePackagingSurface} from '../../lib/surfaceMigration';
 import {analyseReference,compareReferenceAnalyses} from './referenceAnalysis';
 import type { DesignElement } from '../builder/PrintStudioEditor';
@@ -13,7 +18,7 @@ import { FABRIC_LIBRARY } from '../../data/garmentFabrics';
 import * as art from '../../lib/assistant/artworkOps';
 import * as doc from '../../lib/assistant/labelPackagingOps';
 import { cropImage, imagePixels } from './transport';
-import { snapshotDesign } from './designSnapshot';
+import { snapshotDesign, canvasLayoutCheck } from './designSnapshot';
 import {livePartCrossSections} from '../../lib/assistant/partCrossSections';
 import type { AssistantAdapter, BatchHandle, ProductionIssue, ToolOutcome } from './types';
 
@@ -45,6 +50,8 @@ export type BuilderAssistantHost = {
     fabricLooks?: Record<string, import('../../data/garmentFabrics').FabricLook>;
     /** Rib width by part id, in garment canvas units (see ribWidth.ts). */
     ribWidths?: Record<string, number>;
+    /** Panels cut out of the garment, placed as fractions of its width and height. */
+    panelOpenings?: { label: string; view: 'front' | 'back'; x: number; y: number; width: number; height: number }[];
     measurements: { id: string; label: string; values: Record<string, string> }[]; baseSize: string; unit: string;
     wash: WashEdit; stitching?: string; notes: Record<string, string>;
     quantities?:unknown;setQuantities?(args:Record<string,unknown>):unknown;
@@ -71,6 +78,8 @@ export type BuilderAssistantHost = {
     write(elements: DesignElement[], selectedId?: string | null): void;
     select(id: string | null): void;
     showSide(side: 'front' | 'back'): void;
+    /** Artwork Studio only: a new canvas size, with the artwork already moved to suit. */
+    resizeCanvas?(size: { width: number; height: number }, elements: DesignElement[]): void;
     patternTargets: string[];
   };
   /** Open a Builder page (a redesign section), e.g. "Materials & Colour" or "Labels & Branding". */
@@ -80,6 +89,7 @@ export type BuilderAssistantHost = {
   batch: { begin(label: string): void; commit(): BatchHandle | null; rollback(): void };
 };
 
+const DRAWN_KINDS = ['ink-drawing', 'lettering', 'illustration', 'graphic'];
 const TITLES = { garment: 'Garment Builder', artwork: 'Artwork Studio', labels: 'Labels', packaging: 'Packaging' } as const;
 const ok = (summary: string, data?: unknown): ToolOutcome => ({ ok: true, summary, data });
 const fail = (error: string): ToolOutcome => ({ ok: false, error });
@@ -96,7 +106,7 @@ function suggestionsFor(host: BuilderAssistantHost): string[] {
     case 'artwork': {
       const { selectedId, elements, kind } = host.artwork.read(), selected = elements.find(item => item.id === selectedId);
       if (selected?.type === 'text') return ['Make this text bigger and bolder', 'Give this a vintage distressed look', 'Curve this text into an arch', 'Suggest a better font for this'];
-      if (selected?.type === 'image') return ['Remove the background', 'Turn this into a two-colour screen print', 'Add a halftone look', 'Make it smaller and centre it'];
+      if (selected?.type === 'image') return ['Rebuild this as shapes I can edit', 'Remove the background', 'Turn this into a two-colour screen print', 'Add a halftone look'];
       // The Artwork Studio has no garment: suggest whole artworks, not placements.
       if (kind === 'asset') return elements.length
         ? ['Make this feel more vintage', 'Add my brand name underneath', 'Try a bolder colour palette', 'Check this artwork for printing']
@@ -134,8 +144,9 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
         canvas: kind === 'asset' ? `Asset Studio canvas "${name ?? 'Untitled'}" (no garment)` : `${g.name} artwork, ${scene.side} side`, garment_colour: kind === 'garment' ? g.primary : undefined,
         print_area: { ...scene.area, note: 'artwork units; x/y are object centres' }, units_per_cm: Math.round(scene.unitsPerCm * 100) / 100, default_ink: scene.ink,
         objects: art.artworkSummary(elements, scene, full), objects_on_other_side: scene.sided ? elements.filter(item => (item.side ?? 'front') !== scene.side).length : undefined,
-        print_methods:art.ARTWORK_PRINT_METHODS,print_finishes:artworkFinishCapabilities,fonts: art.ARTWORK_FONTS,font_looks:art.ARTWORK_FONT_LOOKS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
-        shapes: full ? art.ARTWORK_SHAPES : lean ? undefined : art.ARTWORK_SHAPES.slice(0, 40), patterns: full ? art.ARTWORK_PATTERNS : lean ? undefined : art.ARTWORK_PATTERNS.slice(0, 30),
+        canvas_background:kind==='asset'?{current:(({picture,...settings})=>settings)(backdropLayer(elements)?.canvasBackdrop??{} as Partial<BackdropSettings>),looks:BACKDROP_LOOKS.map(item=>`${item.id} (${item.settings.art}${item.settings.surface==='smooth'?'':', '+item.settings.surface})`),tool:'edit_canvas_background'}:undefined,
+        canvas_textures:kind==='asset'?{styles:CANVAS_TEXTURES,placements:['behind','above'],layers:elements.filter(row=>row.canvasTexture).map(row=>({id:row.id,...row.canvasTexture})),tool:'edit_canvas_texture'}:undefined,print_methods:art.ARTWORK_PRINT_METHODS,print_finishes:artworkFinishCapabilities,fonts: art.ARTWORK_FONTS,font_looks:art.ARTWORK_FONT_LOOKS,font_variants:art.ARTWORK_FONT_VARIANTS,part_frames:scene.parts,part_cross_sections:livePartCrossSections(), text_effects: art.ARTWORK_TEXT_EFFECTS, image_filters: lean ? undefined : art.ARTWORK_FILTERS,
+        shapes: lean && !full ? undefined : art.ARTWORK_SHAPES, patterns: full ? art.ARTWORK_PATTERNS : lean ? undefined : art.ARTWORK_PATTERNS.slice(0, 30),
         pattern_targets: kind === 'garment' ? h.artwork.patternTargets : [],
       };
     }
@@ -276,6 +287,21 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             }
             return ok('Updated the editable native panel seam',{...seam,next:'Read get_panelling for the resulting panel ids, then colour them with set_part_colour.'});
           }
+          case 'edit_opening': {
+            if(!g.panelling)return fail('Panelling is not available for this garment.');
+            try{
+              const made=g.panelling({...a,action:'opening',change:a.action}) as {seam_id?:string;panels?:string[];open:boolean};
+              if(!made.seam_id)return ok(made.open?'Opened the panel':'Closed the opening',{...made,editable:true});
+              // The fabric is re-split after a render. The new area is opened once it exists.
+              for(let attempt=0;attempt<32;attempt++){
+                await new Promise(resolve=>setTimeout(resolve,250));
+                const cut=live().garment.panelling?.({action:'opening',change:'finish',seam_id:made.seam_id,open:made.open}) as {panels:string[]}|undefined;
+                if(cut?.panels.length)return ok(made.open?'Cut a real opening in the garment':'Added a shaped panel',{id:made.seam_id,panels:cut.panels,open:made.open,editable:true,next:made.open?'Check it with view_design. The inside colour follows the garment.':'Colour each panel with set_part_colour using its id.'});
+              }
+              live().garment.panelling?.({action:'opening',change:'undo',seam_id:made.seam_id});
+              return fail('That outline does not enclose any fabric, so nothing was cut. Read get_panelling and keep the shape inside the surface outline.');
+            }catch(error){return fail(error instanceof Error?error.message:'Could not cut the opening.');}
+          }
           case 'set_garment_colour': g.setGarmentColour(a.colour, a.name); return ok(`Garment colour set to ${a.name ? `${a.name} (${a.colour})` : a.colour}`);
           case 'set_part_colour': {
             const part = g.parts.find(item => item.id === a.part || item.label.toLowerCase() === String(a.part).toLowerCase());
@@ -313,10 +339,10 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           }
 
           /* Artwork */
-          case 'get_artwork_controls':return ok('Read native artwork controls',artworkControls(h.artwork.read().elements,a.id,a.effect,a.stroke_id));
+          case 'get_artwork_controls':return ok('Read native artwork controls',artworkControls(artworkSiblings(h.artwork.read().elements,a.id),a.id,a.effect,a.stroke_id));
           case 'edit_artwork_structure':case 'trace_artwork':{
             const {elements,scene}=h.artwork.read();
-            const result=name==='trace_artwork'?await traceArtwork(elements,a as never,env.signal):await editAdvancedArtwork(elements,scene,a as never);
+            const result=name==='trace_artwork'?await traceArtwork(elements,a as never,env.signal):NESTED_STRUCTURE.has(a.operation)?await editNested(elements,a.id,list=>editAdvancedArtwork(list,scene,a as never)):await editAdvancedArtwork(elements,scene,a as never);
             h.artwork.write(result.elements,result.selectedId);return ok(result.summary,result.data);
           }
           case 'create_text': case 'create_shape': case 'create_pattern': case 'update_pattern': case 'place_object':case 'update_object': case 'transform_objects': case 'align_objects':
@@ -333,10 +359,10 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
               const {ensureStudioFont}=await import('../../lib/studioFontCatalog');
               await ensureStudioFont(a.font);
             }
-            const { elements, scene } = h.artwork.read();
+            const { elements: canvasElements, scene } = h.artwork.read();
             if (a.side && scene.sided && a.side !== scene.side) h.artwork.showSide(a.side);
             const sceneNow = a.side && scene.sided ? { ...scene, side: a.side as 'front' | 'back' } : scene;
-            const result = name === 'create_text' ? art.createText(elements, sceneNow, a as never)
+            const edit = (elements: DesignElement[]) => name === 'create_text' ? art.createText(elements, sceneNow, a as never)
               : name === 'create_shape' ? art.createShape(elements, sceneNow, a as never)
               : name === 'create_pattern' ? art.createPattern(elements, sceneNow, a as never, h.artwork.patternTargets)
               : name === 'place_object' ? art.placeArtwork(elements,sceneNow,a as never)
@@ -353,6 +379,8 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
               : name === 'apply_image_filter' ? art.applyImageFilter(elements, a as never)
               : name === 'delete_objects' ? art.deleteObjects(elements, a as never)
               : art.clearSide(elements, sceneNow, a.side ?? scene.side);
+            const result = (name === 'apply_effect' && a.effect !== 'faded' ? effectOnPart(canvasElements, a.id, (list, id) => art.applyEffect(list, { ...a, id } as never)) : null)
+              ?? (NESTED_TOOLS.has(name) ? await editNested(canvasElements, a.id, edit) : edit(canvasElements));
             if((name==='place_object'&&a.part)||(name==='transform_objects'&&(a.width!==undefined||a.height!==undefined))){
               const {fitTextInk}=await import('../../lib/assistant/fitTextInk');
               const ids=new Set(name==='place_object'?[a.id]:a.ids as string[]);
@@ -386,6 +414,44 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             h.artwork.write(result.elements, result.selectedId);
             return ok(result.summary, result.data);
           }
+          case 'draw_artwork': case 'edit_drawn_shapes': {
+            const { elements, scene } = h.artwork.read();
+            if (a.side && scene.sided && a.side !== scene.side) h.artwork.showSide(a.side);
+            const result = name === 'draw_artwork' ? drawArtwork(elements, scene, a as never) : editDrawnShapes(elements, scene, a as never);
+            h.artwork.write(result.elements, result.selectedId);
+            return ok(result.summary, result.data);
+          }
+          case 'resize_canvas': {
+            const {elements,scene,kind}=h.artwork.read();
+            if(kind!=='asset'||!h.artwork.resizeCanvas)return{ok:false,error:'The canvas size belongs to Artwork Studio. On a garment, resize the artwork instead.'};
+            const size={width:Math.round(Number(a.width)),height:Math.round(Number(a.height))},dx=(size.width-scene.area.width)/2,dy=(size.height-scene.area.height)/2;
+            const moved=dx||dy?elements.map(item=>item.canvasTexture||item.canvasBackdrop?item:{...item,x:item.x+dx,y:item.y+dy}):elements;
+            h.artwork.resizeCanvas(size,resizeCanvasTextures(moved,size.width,size.height));
+            return ok(`Set the canvas to ${size.width} × ${size.height}`,{...size,centre:{x:size.width/2,y:size.height/2},note:'Existing artwork kept its size and stayed centred. Place and size new artwork inside this canvas.'});
+          }
+          case 'edit_canvas_background': {
+            const {elements,scene,kind}=h.artwork.read();
+            if(kind!=='asset')return{ok:false,error:'Backgrounds belong to an artwork canvas. On a garment, use the garment colour, a wash or create_pattern.'};
+            const old=backdropLayer(elements);
+            if(a.remove){h.artwork.write(putBackdrop(elements,scene.area,null));return ok(old?'Removed the background':'There was no designed background');}
+            const look=a.look?BACKDROP_LOOKS.find(item=>item.id===a.look):undefined;
+            if(a.look&&!look)return{ok:false,error:'Choose one of the background looks: '+BACKDROP_LOOKS.map(item=>item.id).join(', ')+'.'};
+            const source=a.picture_id?elements.find(item=>item.id===a.picture_id):undefined;
+            if(a.picture_id&&source?.type!=='image')return{ok:false,error:'picture_id must be a placed image. Place or generate it first.'};
+            const given=Object.fromEntries((['art','colours','tint','angle','scale','x','y','softness','warp','grain','surface','edge','seed'] as const).filter(key=>a[key]!==undefined).map(key=>[key,a[key]]));
+            const settings={...(look?look.settings:old?.canvasBackdrop??defaultBackdrop()),...(old?.canvasBackdrop?.picture?{picture:old.canvasBackdrop.picture}:{}),...(source?{art:'picture',picture:source.content,scale:100,softness:0}:{}),...given,...(a.grain_size!==undefined?{grainSize:a.grain_size}:{}),...(a.grain_patchy!==undefined?{grainPatchy:a.grain_patchy}:{}),...(a.grain_colour!==undefined?{grainColour:a.grain_colour}:{}),...(a.surface_size!==undefined?{surfaceScale:a.surface_size}:{}),...(a.creases?{creases:(a.creases as Partial<Crease>[]).map(newCrease)}:{}),...(a.surface_amount!==undefined?{surfaceAmount:a.surface_amount}:{}),...(a.edge_amount!==undefined?{edgeAmount:a.edge_amount}:{})} as BackdropSettings;
+            await readyBackdrop(settings);
+            h.artwork.write(putBackdrop(elements,scene.area,settings).map(item=>item.id===source?.id?{...item,hidden:true}:item));
+            const {picture:_picture,...shown}=settings;
+            return ok('Designed the background',{id:backdropLayer(h.artwork.read().elements)?.id,...shown});
+          }
+          case 'edit_canvas_texture': {
+            const {elements,scene,kind}=h.artwork.read();
+            if(kind!=='asset')return{ok:false,error:'Canvas textures apply to an artwork canvas. For placed graphics use apply_image_filter grain on an image or apply_effect grain on text, shapes and drawings.'};
+            const placement=a.placement==='above'?'above':'behind',previous=elements.find(row=>row.canvasTexture?.placement===placement),settings={...(previous?.canvasTexture??defaultCanvasTexture(placement)),...a,...(a.creases?{creases:(a.creases as Partial<Crease>[]).map(newCrease)}:{}),placement};
+            const next=putCanvasTexture(elements,scene.area,a.style==='none'?null:settings as never,placement);h.artwork.write(next,previous?.id);
+            return ok(a.style==='none'?'Removed the canvas texture':'Updated the editable canvas texture',{layers:next.filter(row=>row.canvasTexture).map(row=>({id:row.id,name:row.layerName,...row.canvasTexture}))});
+          }
           case 'view_design': {
             const { scene, kind } = h.artwork.read();
             // Construction/material previews omit artwork wear. Inspect the complete garment,
@@ -402,7 +468,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             const reference=env.attachments.find(file=>file.kind==='image'&&!file.loose);
             let comparison:unknown;
             if(reference){try{const [source,result]=await Promise.all([analyseReference(reference.dataUrl),analyseReference(image)]);comparison=compareReferenceAnalyses(source,result)}catch{comparison={unavailable:true,note:'Use visual comparison; image diagnostics could not be calculated.'}}}
-            return ok(`Looked at the ${kind === 'garment' ? `${a.side ?? scene.side} of the garment` : 'canvas'}`, { image, comparison });
+            return ok(`Looked at the ${kind === 'garment' ? `${a.side ?? scene.side} of the garment` : 'canvas'}`, { image, comparison, layout_check:kind==='asset'?canvasLayoutCheck(h.artwork.read().elements):undefined });
           }
           case 'select_object': {
             const id = a.id ? String(a.id) : null;
@@ -436,12 +502,14 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             return ok(result.summary, { id: a.id, note: 'Raster picture. The earlier version is kept under Versions in the image panel.' });
           }
           case 'generate_artwork': {
+            // Drawings, marks and lettering are made with the editor's own tools, so people can change every part.
+            if (a.reason && a.reason !== 'user-asked-for-picture' && DRAWN_KINDS.includes(a.kind)) return fail('Draw this with draw_artwork so the user can edit every shape. A picture is only for a photo, a texture, or when the user asked for a picture.');
             const image = await env.generateImage({ prompt: a.prompt, kind: a.kind, transparent: a.transparent, colours: a.colours, shape: a.shape });
             const pixels = await imagePixels(image);
             const { elements, scene } = live().artwork.read();
             const result = art.placeImage(elements, a.side && scene.sided ? { ...scene, side: a.side } : scene, { src: image, pixels, x: a.x, y: a.y, width: a.width, name: `AI ${a.name ?? a.kind}`, side: a.side });
             live().artwork.write(result.elements, result.selectedId);
-            return ok(`Generated and placed "${a.name ?? a.kind}" (raster image)`, { ...result.data, note: 'Raster artwork: needs tracing or separation for screen print or embroidery.' });
+            return ok(`Generated and placed "${a.name ?? a.kind}" (raster image)`, { ...result.data, note: 'This is a picture, so its parts cannot be edited one by one. Offer to rebuild it as editable shapes with draw_artwork.' });
           }
 
           /* Labels */

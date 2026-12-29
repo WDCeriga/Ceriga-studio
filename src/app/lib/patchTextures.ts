@@ -123,6 +123,17 @@ const SURFACES = {
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const u = x / size, v = y / size; height[y * size + x] = Math.min(.85, Math.max(0, big(u, v) * .5 + mid(u, v) * .3 + fine(u, v) * .85 - .34) * 2.4); }
     for (let i = 0; i < 30; i++) { const x = random() * size, y = random() * size, angle = random() * Math.PI, length = 10 + random() * 40; for (let t = 0; t < length; t += .5) height[wrap(Math.round(y + Math.sin(angle) * t), size) * size + wrap(Math.round(x + Math.cos(angle) * t), size)] = .5; }
   } },
+  /** Card and paper stock: soft mottling with a few stray fibres. */
+  paper: { size: 224, units: 60, light: .32, depth: .16, draw: (height, size, random) => {
+    const cloud = noise(random, 26), mid = noise(random, 60), grit = noise(random, 112);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) height[y * size + x] = cloud(x / size, y / size) * .35 + mid(x / size, y / size) * .4 + grit(x / size, y / size) * .4;
+  } },
+  kraft: { size: 256, units: 60, light: 0, depth: 1, draw: (height, size, random) => {
+    const cloud = noise(random, 9), grit = noise(random, 120), ribs = noise(random, 3, 70);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) height[y * size + x] = cloud(x / size, y / size) * .03 + grit(x / size, y / size) * .13 + ribs(x / size, y / size) * .035;
+    for (let i = 0; i < 260; i++) { const angle = random() * Math.PI, bend = (random() - .5) * 2, x = random() * size, y = random() * size, length = 3 + random() * 11, tone = random() < .6 ? -.12 - random() * .16 : .16;
+      for (let t = 0; t < length; t += .8) { const turn = angle + bend * t / length; height[wrap(Math.round(y + Math.sin(turn) * t), size) * size + wrap(Math.round(x + Math.cos(turn) * t), size)] = tone; } }
+  } },
 } satisfies Record<string, Surface>;
 
 /** Sequins and stones are lit piece by piece: each one faces its own way. */

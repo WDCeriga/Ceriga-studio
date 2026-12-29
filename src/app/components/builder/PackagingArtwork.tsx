@@ -1,10 +1,11 @@
 import {usePackagingPanelPreview} from './PackagingPanelPreviewContext';
+import {edgeTone,FilmFolds,packSurface,PackPattern,packTextureStrength} from './ItemMaterial';
 import {ArtworkSurfaceSvg} from './ArtworkSurfaceSvg';
 import {SurfaceDecoration,SurfaceText} from './SurfaceDesign';
 import {createPortal} from 'react-dom';
 import {ArtworkSelection} from './ArtworkSelection';
 import { useId, useRef, useState, useEffect, type PointerEvent, type ReactNode } from 'react';
-import { packagingTemplate, packagingSectionHandle, resizePackagingSectionEdge, panelSize, printRegion, packagingElementRegion, constrainPackagingElement, type PackagingDesign, type PackagingElement, type PackagingPanel, type PackagingView } from '../../data/packaging';
+import { packagingTemplate, packagingSectionHandle, resizePackagingSectionEdge, panelSize, printRegion, shippingLabelRect, packagingElementRegion, constrainPackagingElement, type PackagingDesign, type PackagingElement, type PackagingPanel, type PackagingView } from '../../data/packaging';
 
 interface ArtworkProps {
   garmentPreview?: (reverse: boolean) => ReactNode;
@@ -352,10 +353,17 @@ function PackagingBox(props: ArtworkProps & { view: PackagingView }) {
   const scale = Math.min(540 / envelope.width, 490 / envelope.height);
   const template = packagingTemplate(design.templateId);
   const bulk = design.category === 'none';
+  const material=packSurface(design),grain=useId().replace(/[^a-z0-9_-]/gi,'')+'-grain',lit=grain.replace('-grain','-lit'),deep=grain.replace('-grain','-deep');
+  const floor=[...faces].flatMap(face=>face.vertices).filter(vertex=>vertex[2]<=1).map(vertex=>boxProject(vertex)),rim=floor.length?hull(floor):[];
   return <g data-box-view={view} className="pkg-box-view" transform={`translate(${320 - (bounds.left + bounds.width / 2) * scale} ${300 - (bounds.top + bounds.height / 2) * scale}) scale(${scale})`}>
+    <defs><PackPattern id={grain} kind={material}/><filter id={grain+'-soft'} x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation={9/scale}/></filter>
+      <linearGradient id={lit} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff" stopOpacity=".2"/><stop offset=".55" stopColor="#fff" stopOpacity=".02"/><stop offset="1" stopColor="#000" stopOpacity=".05"/></linearGradient>
+      <linearGradient id={deep} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#000" stopOpacity="0"/><stop offset="1" stopColor="#000" stopOpacity=".12"/></linearGradient></defs>
+    {rim.length>2&&<polygon data-pack-shadow points={rim.map(point=>point.join(',')).join(' ')} fill="#000" opacity=".26" filter={`url(#${grain}-soft)`} transform={`translate(${3/scale} ${10/scale})`} pointerEvents="none"/>}
     {faces.map((face, index) => {
       const points = face.vertices.map(boxProject);
       const fill = face.tape ? '#ae8956' : bulk ? '#bd9561' : face.interior ? design.interior : design.exterior;
+      const line=face.tape?'#947243':edgeTone(fill,.34),flat=Math.max(...face.vertices.map(vertex=>vertex[2]))-Math.min(...face.vertices.map(vertex=>vertex[2]))<.5,sideWidth=Math.hypot(...face.vertices[1].map((value,axis)=>value-face.vertices[0][axis])),sideHeight=Math.hypot(...face.vertices[3].map((value,axis)=>value-face.vertices[0][axis])),tapered=points.length!==4||[0,1].some(axis=>Math.abs(points[0][axis]+points[2][axis]-points[1][axis]-points[3][axis])>.5),skin=(shape?:string)=><g pointerEvents="none" data-box-finish="">{shape?<><path d={shape} fill={`url(#${grain})`} opacity={face.tape?.2:packTextureStrength(material)}/><path d={shape} fill={`url(#${flat?lit:deep})`}/></>:tapered?<>{[`url(#${grain})`,`url(#${flat?lit:deep})`].map((paint,i)=><polygon key={i} points={points.map(point=>point.join(',')).join(' ')} fill={paint} opacity={i?1:packTextureStrength(material)}/>)}</>:<g transform={projection(points[0],points[1],points[3],Math.max(.01,sideWidth),Math.max(.01,sideHeight))}><rect width={sideWidth} height={sideHeight} fill={`url(#${grain})`} opacity={face.tape?.2:packTextureStrength(material)}/><rect width={sideWidth} height={sideHeight} fill={`url(#${flat?lit:deep})`}/></g>}</g>;
       const printable = face.panel && !bulk && template.panels.includes(face.panel);
       const dimensions = face.panel ? panelSize(design, face.panel) : null;
       const surfacePoints = face.panel === 'top' && view === 'reverse' ? [points[2], points[3], points[0], points[1]] : points;
@@ -369,13 +377,15 @@ function PackagingBox(props: ArtworkProps & { view: PackagingView }) {
           <path d={shape} fill={fill} />
           <path d={shape} fill="#000" opacity={face.shade} />
           {printable && dimensions && <g data-packaging-panel={face.panel} transform={`scale(${faceWidth / dimensions.width} ${faceHeight / dimensions.height})`}><PackagingSurface {...props} guides={props.guides && design.selectedPanel === face.panel} panel={face.panel!} /></g>}
-          <path d={shape} fill="none" stroke="#514d46" strokeWidth="1.15" vectorEffect="non-scaling-stroke" />
+          {skin(shape)}
+          <path d={shape} fill="none" stroke={line} strokeWidth=".9" vectorEffect="non-scaling-stroke" />
         </g>;
       }
       return <g key={index} data-box-face={face.panel ?? (face.tape ? 'tape' : 'construction')} data-box-material={face.interior ? 'interior' : 'exterior'}>
         <polygon points={points.map(point => point.join(',')).join(' ')} fill={fill} />
         {!!face.shade && <polygon points={points.map(point => point.join(',')).join(' ')} fill="#000" opacity={face.shade} />}
         {printable && dimensions && <g data-packaging-panel={face.panel} transform={projection(surfacePoints[0], surfacePoints[1], surfacePoints[3], dimensions.width, dimensions.height)}><PackagingSurface {...props} guides={props.guides && design.selectedPanel === face.panel} panel={face.panel!} /></g>}
+        {skin()}
         {props.contents && view === 'open' && face.panel === 'interior-base' && dimensions && <g transform={projection(points[0], points[1], points[3], dimensions.width, dimensions.height)}>
           <PackagingContents {...props} panel="interior-base" />
         </g>}
@@ -387,11 +397,13 @@ function PackagingBox(props: ArtworkProps & { view: PackagingView }) {
             {[.25, .75].map(position => <circle key={position} data-packaging-magnet cx={flapWidth * position} cy={flapHeight / 2} r={radius} fill="#c5c8cc" stroke="#71767b" strokeWidth=".8" vectorEffect="non-scaling-stroke" />)}
           </g>;
         })()}
-        {face.outline !== false && <polygon points={points.map(point => point.join(',')).join(' ')} fill="none" stroke={face.tape ? '#947243' : '#514d46'} strokeWidth={face.tape ? .65 : 1.15} strokeLinejoin="round" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
+        {face.outline !== false && <polygon points={points.map(point => point.join(',')).join(' ')} fill="none" stroke={line} strokeWidth={face.tape ? .6 : .9} strokeLinejoin="round" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
       </g>;
     })}
   </g>;
 }
+/** The outline around a set of points: where the box meets the table. */
+function hull(points:Point[]):Point[]{const sorted=[...points].sort((a,b)=>a[0]-b[0]||a[1]-b[1]),turn=(o:Point,a:Point,b:Point)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),half=(list:Point[])=>{const line:Point[]=[];for(const point of list){while(line.length>1&&turn(line[line.length-2],line[line.length-1],point)<=0)line.pop();line.push(point)}line.pop();return line};return[...half(sorted),...half(sorted.reverse())];}
 function projection(origin: Point, across: Point, down: Point, width: number, height: number) {
   return `matrix(${(across[0] - origin[0]) / width} ${(across[1] - origin[1]) / width} ${(down[0] - origin[0]) / height} ${(down[1] - origin[1]) / height} ${origin[0]} ${origin[1]})`;
 }
@@ -426,9 +438,6 @@ export function PackagingArtwork(props: ArtworkProps) {
   return <svg xmlns="http://www.w3.org/2000/svg" viewBox={props.fit ? packagingPreviewFrame(design, view) : '0 0 640 600'} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${template.name}, ${view} view`} data-packaging-artwork={template.id} strokeLinejoin="round" strokeLinecap="round" style={{ width: '100%', height: '100%', maxHeight: '100%', overflow: 'visible' }}>
     <defs>
       <filter id={`${unique}-frost`}><feGaussianBlur stdDeviation="1.6" /></filter>
-      <pattern id={`${unique}-paper`} width="9" height="9" patternUnits="userSpaceOnUse"><path d="M1 3h2M5 7h2" stroke="#644c30" strokeWidth="0.45" opacity=".2" /></pattern>
-      <pattern id={`${unique}-padding`} width="16" height="16" patternUnits="userSpaceOnUse"><path d="M0 8 8 0 16 8 8 16Z" fill="none" stroke="#735d41" strokeWidth=".6" opacity=".2" /></pattern>
-      <linearGradient id={`${unique}-film`} x1="0" x2="1" y1="0" y2="1"><stop stopColor="#fff" stopOpacity=".45" /><stop offset=".35" stopColor="#fff" stopOpacity=".04" /><stop offset="1" stopColor="#fff" stopOpacity=".25" /></linearGradient>
     </defs>
     {view === 'panel' && !isBulk ? <g transform={`translate(${(640 - size.width * Math.min(470 / size.width, 450 / size.height)) / 2} ${(600 - size.height * Math.min(470 / size.width, 450 / size.height)) / 2}) scale(${Math.min(470 / size.width, 450 / size.height)})`}>
       <rect width={size.width} height={size.height} fill={design.selectedPanel.startsWith('interior') ? design.interior : design.exterior} fillOpacity={template.transparency ? design.opacity : 1} stroke="#777" strokeWidth="1" vectorEffect="non-scaling-stroke" />
@@ -438,31 +447,33 @@ export function PackagingArtwork(props: ArtworkProps) {
       const scale = Math.min(440 / width, 470 / height);
       const front = view !== 'back';
       const activePanel = front ? 'front' : 'back';
-      const isPaper = template.material.includes('paper');
-      const filmStroke = props.surfaceTone === 'dark' && template.transparency ? '#c5d0d5' : '#59666d';
+const material=packSurface(design),filmStroke=props.surfaceTone==='dark'&&template.transparency?'#c5d0d5':edgeTone(design.exterior,template.transparency?.5:.36),padded=template.id==='padded';
       const shape = `M4 0H${width - 4}L${width} ${height - 8}Q${width / 2} ${height + 3} 0 ${height - 8}Z`;
       const handleWidth = Math.min(90, width * 0.4);
       return <g transform={`translate(${(640 - width * scale) / 2} ${(600 - height * scale) / 2}) scale(${scale})`}>
+        <defs><PackPattern id={`${unique}-grain`} kind={material}/><filter id={`${unique}-soft`} x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation={7/scale}/></filter><linearGradient id={`${unique}-sides`}><stop stopColor="#000" stopOpacity=".13"/><stop offset=".035" stopColor="#fff" stopOpacity=".2"/><stop offset=".12" stopColor="#fff" stopOpacity="0"/><stop offset=".88" stopColor="#000" stopOpacity="0"/><stop offset=".97" stopColor="#000" stopOpacity=".07"/><stop offset="1" stopColor="#000" stopOpacity=".18"/></linearGradient><linearGradient id={`${unique}-lip`} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff" stopOpacity=".14"/><stop offset=".86" stopColor="#000" stopOpacity=".02"/><stop offset="1" stopColor="#000" stopOpacity=".16"/></linearGradient><radialGradient id={`${unique}-bubble`} cx=".38" cy=".32" r=".7"><stop stopColor="#fff" stopOpacity=".26"/><stop offset=".55" stopColor="#fff" stopOpacity="0"/><stop offset="1" stopColor="#000" stopOpacity=".13"/></radialGradient><pattern id={`${unique}-bubbles`} width="13" height="22.5" patternUnits="userSpaceOnUse">{[[6.5,5.6],[0,16.9],[13,16.9]].map(([x,y])=><circle key={x} cx={x} cy={y} r="6.3" fill={`url(#${unique}-bubble)`}/>)}</pattern></defs>
+        <path data-pack-shadow d={shape} fill="#000" opacity={template.transparency==='clear'?.12:.24} filter={`url(#${unique}-soft)`} transform={`translate(0 ${7/scale})`}/>
         <defs><mask id={`${unique}-bag`}><path d={shape} fill="white" />{template.closure === 'handle' && <rect x={(width - handleWidth) / 2} y="17" width={handleWidth} height="19" rx="9.5" fill="black" />}</mask><clipPath id={`${unique}-bagclip`}><path d={shape} /></clipPath></defs>
         <g mask={`url(#${unique}-bag)`}>
           {template.transparency && contents && design.opacity < 1 && <g opacity={template.transparency === 'frosted' ? .82 : .96} filter={template.transparency === 'frosted' ? `url(#${unique}-frost)` : undefined}>
             <PackagingContents {...props} panel={activePanel} reverse={!front} />
           </g>}
           <path d={shape} fill={design.exterior} fillOpacity={template.transparency ? design.opacity : 1} data-material-opacity={template.transparency ? design.opacity : 1} />
-          <path d={shape} fill={isPaper ? `url(#${unique}-paper)` : `url(#${unique}-film)`} opacity={template.transparency === 'frosted' ? .4 : 1} />
           {template.transparency === 'frosted' && <path d={shape} fill="#eef2f3" opacity=".12" />}
-          {template.id === 'padded' && <path d={shape} fill={`url(#${unique}-padding)`} />}
           <PackagingSurface {...props} panel={activePanel} />
+          <g data-pack-material={material} pointerEvents="none"><path d={shape} fill={`url(#${unique}-grain)`} opacity={packTextureStrength(material)}/>{padded&&<rect x="15" y="45" width={width-30} height={height-63} fill={`url(#${unique}-bubbles)`}/>}<path d={shape} fill={`url(#${unique}-sides)`}/>{material==='film'&&<g clipPath={`url(#${unique}-bagclip)`}><FilmFolds width={width} height={height} colour={design.exterior} clear={Boolean(template.transparency)}/></g>}</g>
+          {template.closure==='adhesive'&&!front&&<path d={`M0 0H${width}V${Math.min(62,height*.2)}Q${width/2} ${Math.min(66,height*.215)} 0 ${Math.min(62,height*.2)}Z`} fill={design.exterior} fillOpacity={template.transparency?.4:1} pointerEvents="none"/>}
+          {template.closure==='adhesive'&&!front&&<g pointerEvents="none"><path d={`M0 0H${width}V${Math.min(62,height*.2)}Q${width/2} ${Math.min(66,height*.215)} 0 ${Math.min(62,height*.2)}Z`} fill={`url(#${unique}-lip)`} stroke={filmStroke} strokeWidth=".7"/></g>}
           <g data-packaging-construction="" fill="none" stroke={filmStroke} strokeWidth=".8" pointerEvents="none">
             <path d={`M7 0V${height - 12}H${width - 7}V0`} opacity=".5" />
             {template.closure === 'heat' && <path d={`M5 10H${width - 5}M5 14H${width - 5}`} />}
             {template.closure === 'zip' && <><path d={`M4 18H${width - 4}M4 23H${width - 4}M4 27H${width - 4}`} /><rect x={width * .82} y="15" width="12" height="16" rx="2" fill="#e1e5e5" /></>}
-            {template.closure === 'adhesive' && <><path d={`M4 34H${width - 4}`} strokeDasharray="4 3" /><path d={`M4 0 18 29H${width - 18}L${width - 4} 0`} fill={design.exterior} fillOpacity=".3" /><path d={`M12 16H${width - 12}`} stroke="#555" strokeWidth="7" opacity={front ? '.18' : '.7'} /></>}
+            {template.closure === 'adhesive' && front?<path d={`M5 6H${width-5}`} opacity=".7"/>:null}
             {template.closure === 'handle' && <><path d={`M4 49H${width - 4}M4 54H${width - 4}`} /><circle cx={width - 16} cy={height - 22} r="2" fill="#687277" /></>}
-            {template.id === 'kraft-mailer' && !front && <path d={`M${width / 2 - 5} 36V${height - 10}M7 ${height - 24} ${width / 2} ${height - 8} ${width - 7} ${height - 24}`} />}
-            {template.id === 'padded' && <path d={`M15 45V${height - 18}H${width - 15}V45`} strokeDasharray="2 2" strokeWidth="3" />}
+            {template.id === 'kraft-mailer' && !front && <path d={`M${width / 2} ${Math.min(65,height*.21)}V${height - 6}M2 ${height - 26}H${width - 2}`} opacity=".7"/>}
+            {template.id === 'padded' && <path d={`M15 45V${height - 18}H${width - 15}V45`} strokeWidth=".9" opacity=".7" />}
           </g>
-          {design.category === 'mailer' && design.shippingLabel && front && <rect data-shipping-label="reserved" x={width * .52} y={Math.max(60, height * .28)} width={width * .38} height={Math.min(height * .42, 150)} rx="2" fill="#f9fafb" stroke="#aeb4b7" strokeWidth="1" />}
+          {design.category === 'mailer' && design.shippingLabel && front && <rect data-shipping-label="reserved" {...shippingLabelRect(width, height)} rx="2" fill="#f9fafb" stroke="#aeb4b7" strokeWidth="1" />}
         </g>
         <g data-packaging-perimeter="" fill="none" stroke={filmStroke} strokeWidth="1.2" pointerEvents="none">
           <path d={shape} />

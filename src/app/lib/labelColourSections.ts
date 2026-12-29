@@ -1,36 +1,6 @@
 import type { DesignElement } from '../components/builder/PrintStudioEditor';
 import type { SurfaceArtwork } from './artworkSurface';
 
-export function addLabelColourSection(value: SurfaceArtwork, position?: 'top' | 'middle' | 'bottom') {
-  const sections = value.document.elements.filter(element => element.surfaceRole === 'frame');
-  const slot = position ? ['top', 'middle', 'bottom'].indexOf(position) : sections.length % 3;
-  const width = value.surface.width, height = value.surface.height / 3;
-  const y = height * (slot + .5), id = crypto.randomUUID();
-  const name = ['Top section', 'Middle section', 'Bottom section'][slot];
-  const colour = '#e5e5e5';
-  const section: DesignElement = {
-    id, type: 'shape', content: 'rect', layerName: name,
-    x: width / 2, y, width, height, rotation: 0, side: 'front',
-    shapeGeometry: 'bounds', shapeFilled: true, shapeFillColor: colour,
-    color: colour, borderWidth: 0, surfaceRole: 'frame', frameId: id,
-  };
-  return {
-    id,
-    value: arrangeLabelSections({
-      ...value,
-      document: {
-        ...value.document, revision: value.document.revision + 1,
-        elements: [...value.document.elements, section],
-        frames: [
-          ...value.document.frames,
-          { id, name, x: 0, y: y - height / 2, width, height, padding: 0, fill: colour,
-            clip: false, layout: 'free' as const, leaderId: id, artworks: [id] },
-        ],
-      },
-    }),
-  };
-}
-
 /** Place section colour below the weave and folded ends of the label. */
 export function arrangeLabelSections(value: SurfaceArtwork): SurfaceArtwork {
   if (value.surface.kind !== 'label' && value.surface.kind !== 'tagFace') return value;

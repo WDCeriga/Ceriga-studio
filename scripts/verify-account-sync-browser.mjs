@@ -1,5 +1,5 @@
 import assert from'node:assert/strict';import{build}from'esbuild';import{resolve}from'node:path';import{pathToFileURL}from'node:url';
-const{chromium}=await import(pathToFileURL(process.env.CERIGA_PLAYWRIGHT_MODULE||resolve('node_modules/.cache/artwork-e2e/node_modules/playwright/index.mjs')).href);
+const{chromium}=await import('./support/browser.mjs');
 const A='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',B='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const outfile='node_modules/.cache/account-sync-browser.js';
 const auth=`import{useEffect,useState}from'react';export function useAuth(){const[id,set]=useState(window.__authId);useEffect(()=>{const h=()=>set(window.__authId);window.addEventListener('test-auth',h);return()=>window.removeEventListener('test-auth',h)},[]);return{user:{id},authReady:true}}`;

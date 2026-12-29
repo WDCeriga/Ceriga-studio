@@ -1,3 +1,4 @@
+import { captureStyles } from '../../../lib/captureStyles';
 import { fadedInkMask } from '../../../lib/fadedInk';
 import {artworkPixelRatio} from '../../../lib/artworkResolution';
 import {ArtworkResolutionContext} from './ArtworkResolutionContext';
@@ -10,6 +11,14 @@ import { fontEmbedding } from '../../../lib/fontEmbedding';
 import { isMaterial } from '../../../lib/printMaterials';
 import { friendlyError } from '../../../lib/friendlyError';
 
+/** Finished effects, so the same words shown again (a thumbnail, another step, a picture of the design) are not worked out again. */
+const finished = new Map<string, { capture: Capture; data: Uint8ClampedArray }>();
+const KEPT_PIXELS = 4_000_000;
+function keep(key: string, capture: Capture, data: Uint8ClampedArray) {
+  finished.delete(key); finished.set(key, { capture, data });
+  let total = 0; for (const item of finished.values()) total += item.capture.width * item.capture.height;
+  for (const [old, item] of finished) { if (total <= KEPT_PIXELS) break; finished.delete(old); total -= item.capture.width * item.capture.height; }
+}
 type Capture = TextPixels & { key: string; cssWidth: number; cssHeight: number; padding: number; scale: number };
 
 function RasterTextEffectsArtwork({ effects, sourceKey, width, height, children, style, onDoubleClick, text, target = 'text', sourcePadding = 0 }: {
@@ -52,7 +61,7 @@ function RasterTextEffectsArtwork({ effects, sourceKey, width, height, children,
     const refresh = () => {
       const next = fingerprint();
       // Font embedding may insert equivalent faces; those must not restart capture.
-      if (next !== loaded) { loaded = next; setFontRevision(value => value + 1); }
+      if (next !== loaded) { finished.clear(); loaded = next; setFontRevision(value => value + 1); }
     };
     document.fonts.addEventListener('loadingdone', refresh);
     return () => document.fonts.removeEventListener('loadingdone', refresh);
@@ -61,6 +70,8 @@ function RasterTextEffectsArtwork({ effects, sourceKey, width, height, children,
   useEffect(() => {
     const node = sourceRef.current;
     if (!node || interacting) return;
+    const kept = finished.get(renderKey);
+    if (kept) { setSource(kept.capture); return; }
     let cancelled = false;
     const capture = async () => {
       try {
@@ -76,7 +87,7 @@ function RasterTextEffectsArtwork({ effects, sourceKey, width, height, children,
         const fontEmbedCSS = await fontEmbedding(node);
         if (cancelled) return;
         const canvas = await toCanvas(node, {
-          fontEmbedCSS,
+          fontEmbedCSS, includeStyleProperties: captureStyles(),
           width: cssWidth, height: cssHeight, pixelRatio: scale,
           style: { width: `${size.width}px`, height: `${size.height}px`, transform: `translate(${padding}px, ${padding}px)`, opacity: '1', visibility: 'visible' },
           filter: child => !(child instanceof Element) || !child.matches('[data-editor-chrome]'),
@@ -101,8 +112,9 @@ function RasterTextEffectsArtwork({ effects, sourceKey, width, height, children,
         const images: Record<string, TextPixels> = {};
         await Promise.all([...new Set(effects.filter(effect => effect.enabled && effect.intensity > 0).map(effect => effect.source).filter((value): value is string => !!value))].map(async value => { images[value] = await loadTextEffectImage(value); }));
         if (cancelled) return;
-        const data = await renderTextEffects(lane, source, effects, images, source.scale, !!sourceRef.current?.closest('button'));
+        const kept = finished.get(renderKey), data = kept?.data ?? await renderTextEffects(lane, source, effects, images, source.scale, !!sourceRef.current?.closest('button'));
         if (cancelled || !canvasRef.current) return;
+        if (!kept) keep(renderKey, source, data);
         const canvas = canvasRef.current;
         canvas.width = source.width; canvas.height = source.height;
         const context = canvas.getContext('2d');

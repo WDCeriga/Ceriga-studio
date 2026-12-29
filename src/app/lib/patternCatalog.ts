@@ -104,11 +104,12 @@ const RETIRED = new Set(['graffiti', 'tribal', 'camo',
   'stripes', 'stripes-h', 'diagonal', 'checks', 'dots', 'pinstripes', 'grid', 'diamonds', 'triangles', 'honeycomb', 'crosses', 'stars', 'waves', 'chevron', 'spiral', 'concentric', 'sunburst', 'halftone', 'pixel-grid',
   'plaid', 'gingham', 'windowpane', 'tartan', 'houndstooth', 'argyle', 'herringbone', 'paisley', 'bandana', 'ditsy-floral', 'seigaiha',
   'camo-tiger', 'camo-desert', 'camo-abstract', 'cow', 'leopard', 'cheetah', 'giraffe', 'zebra', 'snake', 'flames', 'lightning', 'barbed-wire', 'chain', 'topographic', 'warped-check', 'memphis', 'bauhaus', 'terrazzo',
+  'print-damask', 'dye-cloud', 'texture-neps', 'camo-shard', 'graphic-moto', 'fur-leopard', 'fur-zebra', 'fur-tiger', 'camo-woodland', 'camo-urban', 'digital-camo', 'check-gingham', 'noise', 'grain', 'texture-spray', 'dye-mineral',
   'tie-dye-spiral', 'tie-dye-crumple', 'acid-wash', 'bleach-splatter', 'marble', 'organic-blob', 'cracked', 'distressed', 'dither']);
 /** Shelf names for the patterns that stay from before. */
 const SHELF: Record<string, string> = { 'tartan-builder': 'Checks & weaves', 'camo-woodland': 'Camo', 'camo-urban': 'Camo', 'digital-camo': 'Camo', 'word-repeat': 'Graphic', 'racing-check': 'Graphic', noise: 'Dye & texture', grain: 'Dye & texture' };
 const shelved = (item: PatternDefinition): PatternDefinition => ({ ...item, label: SHELF[item.id] ? item.label[0] + item.label.slice(1).toLowerCase() : item.label, category: SHELF[item.id] ?? item.category, ...(RETIRED.has(item.id) ? { retired: true } : {}) });
-const SHELF_ORDER = ['Stripes', 'Checks & weaves', 'Knit', 'Animal', 'Camo', 'Ornament', 'Graphic', 'Dye & texture'];
+const SHELF_ORDER = ['Streetwear', 'Stripes', 'Checks & weaves', 'Knit', 'Animal', 'Camo', 'Floral', 'Ornament', 'Graphic', 'Dye & texture'];
 const shelfRank = (item: PatternDefinition) => item.retired ? 99 : (SHELF_ORDER.indexOf(item.category) + 1 || 50);
 export const PATTERN_CATALOG: readonly PatternDefinition[] = [
   ...[...PRO_PATTERN_DEFINITIONS, ...BASE_PATTERNS.filter(item => item.id !== 'custom' && !isProPattern(item.id))].map(shelved).sort((a, b) => shelfRank(a) - shelfRank(b)),

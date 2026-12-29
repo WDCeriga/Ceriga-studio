@@ -1,52 +1,258 @@
-import {MaterialSelect} from './MaterialSelect';
-import {SEAM_FINISHES,SEAM_FINISH_CATEGORIES,seamFinishCategory} from '../../../features/panelling/seamFinishCatalog';
-import {SeamFinish} from '../../../features/panelling/SeamFinish';
-import {useState,useEffect} from 'react';
-import {useResponsiveBuilder} from './responsiveBuilder';
-import {PenLine,MousePointer2,FlipHorizontal2,Undo2,Check,X,Spline,Trash2} from 'lucide-react';
-import type {PanelRegion,PanellingSeam} from '../../../features/panelling/panellingTypes';
-import type {PanellingCanvasSelection,PanellingEditAction} from '../../../features/panelling/PanellingCanvas';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, Check, FlipHorizontal2, MousePointer2, PenLine, Shapes, Slice, Spline, Trash2, Undo2, X } from 'lucide-react';
+import { MaterialSelect } from './MaterialSelect';
+import { StudioColourControl } from './StudioColourControl';
+import { StudioRange } from './StudioControls';
+import { useResponsiveBuilder } from './responsiveBuilder';
+import { SeamFinish } from '../../../features/panelling/SeamFinish';
+import { SEAM_FINISHES, SEAM_FINISH_CATEGORIES, seamFinishCategory } from '../../../features/panelling/seamFinishCatalog';
+import { seamPath } from '../../../features/panelling/panellingGeometry';
+import { boxOf, canRemovePoint, dividePanel, insetAnchors, INSET_SHAPES, isClosedSeam, looseEnds, mergePanels, neighbours, panelIssues, panelsInsideSeam, pointKind, seamLength, seamPoints, stretchBow, type InsetShape, type PointKind } from '../../../features/panelling/panellingTools';
+import { blockColours, colourIdeas, layoutParts, layoutSeams, layoutTag, PANEL_LAYOUTS, panelTwins, type LayoutPart, type PanelLayout } from '../../../features/panelling/panelLayouts';
+import type { BoundaryLoop, PanelRegion, PanellingSeam } from '../../../features/panelling/panellingTypes';
+import type { PanellingAction, PanellingCanvasSelection, PanellingDrawMode } from '../../../features/panelling/PanellingCanvas';
 import './panelling-studio.css';
-import {StudioColourControl} from './StudioColourControl';
-function panelThumbnail(panel:PanelRegion){if(!panel.points.length)return '';const xs=panel.points.map(p=>p.x),ys=panel.points.map(p=>p.y),left=Math.min(...xs),top=Math.min(...ys),width=Math.max(...xs)-left,height=Math.max(...ys)-top,scale=48/Math.max(1,width,height);return panel.points.map(p=>[32+(p.x-left-width/2)*scale,32+(p.y-top-height/2)*scale].join(',')).join(' ')}
-export function PanellingStudioInspector({zipSeamIds=[],onRemoveZip,onSeamChange,onZip,onStitching,onShoulders,supported,view,tool,mirror,panels,seams,selectedPanelId,selection,drawing,panelColours,onTool,onMirror,onFinish,onCancel,onUndo,onPanel,onColour,onCurve,onAnchorMode,onDeleteSeam,onDeletePanel,editAction='reshape',onEditAction,onStraighten,onInsertPoint,onRemovePoint}:{zipSeamIds?:string[];onRemoveZip?:(seam:PanellingSeam)=>void;onZip?:(seam:PanellingSeam)=>void;onStitching?:()=>void;onShoulders?:()=>void;onSeamChange?:(id:string,patch:Partial<PanellingSeam>)=>void;supported:boolean;view:'front'|'back';tool:'pen'|'select';mirror:boolean;panels:PanelRegion[];seams:PanellingSeam[];selectedPanelId:string|null;selection:PanellingCanvasSelection|null;drawing:boolean;panelColours:Record<string,string>;onTool:(value:'pen'|'select')=>void;onMirror:(value:boolean)=>void;onFinish:()=>void;onCancel:()=>void;onUndo:()=>void;onPanel:(id:string|null)=>void;onColour:(id:string,colour:string)=>void;onCurve:()=>void;onAnchorMode:(mode:'corner'|'smooth'|'independent')=>void;onDeleteSeam:()=>void;onDeletePanel?:(id:string)=>void;editAction?:PanellingEditAction;onEditAction?:(action:PanellingEditAction)=>void;onStraighten?:()=>void;onInsertPoint?:()=>void;onRemovePoint?:()=>void}){
- const [includeOriginal,setIncludeOriginal]=useState(false);
- const selectedSeam=seams.find(seam=>seam.id===selection?.seamId);
- const [finishCategory,setFinishCategory]=useState<string>('essentials'),[showAllFinishes,setShowAllFinishes]=useState(false);
- useEffect(()=>{if(selectedSeam){setFinishCategory(seamFinishCategory(selectedSeam.finish??'plain'));setShowAllFinishes(false)}},[selectedSeam?.id]);
- const category=SEAM_FINISH_CATEGORIES.find(c=>c.id===finishCategory)??SEAM_FINISH_CATEGORIES[0];
- const finishChoices=showAllFinishes?SEAM_FINISHES:SEAM_FINISHES.filter(f=>(category.finishes as readonly string[]).includes(f.id));
+import './panelling-tools.css';
 
- const dividedPanels=panels.filter(panel=>panel.seamIds.length>0);
- const visiblePanels=dividedPanels.length&&!includeOriginal?dividedPanels:panels;
- const responsive=useResponsiveBuilder();
- const chooseTool=(tool:'pen'|'select')=>{onTool(tool);if(window.matchMedia('(max-width:767px)').matches)responsive.setInspectorSnap('peek')};
+const AXIS = 1024;
+const DRAW_TOOLS = [
+  { id: 'slice', label: 'Slice', icon: Slice, hint: 'Drag across a piece to cut it in two.' },
+  { id: 'points', label: 'Points', icon: PenLine, hint: 'Tap point to point, or drag to curve. It finishes on an edge, or on your first point.' },
+  { id: 'freehand', label: 'Draw', icon: Spline, hint: 'Draw the line you want. It becomes a clean, editable curve.' },
+  { id: 'shape', label: 'Shape', icon: Shapes, hint: 'Drag to place a shape. Turn it into a panel or an opening.' },
+] as const;
+const POINT_KINDS: { id: PointKind; label: string }[] = [{ id: 'corner', label: 'Corner' }, { id: 'smooth', label: 'Smooth' }, { id: 'balanced', label: 'Even' }, { id: 'independent', label: 'Free' }];
 
- return <div className="materials-editor panelling-studio"><header className="materials-heading"><span className="builder-eyebrow">CONSTRUCTION STUDIO</span><h2>Seams &amp; panelling</h2><p>Divide garment pieces with seams, then colour each panel.</p></header>
- {!supported?<p className="material-notice">Seam drawing currently supports native T-shirts. Your garment and existing construction are preserved.</p>:<>
- <div className="panelling-context"><span>Editing <strong>{view==='front'?'Front':'Back'}</strong></span><span>{seams.length} {seams.length===1?'seam':'seams'}  /  {panels.length} {panels.length===1?'panel':'panels'}</span></div>
- <details open className="material-section-disclosure"><summary>Draw &amp; edit</summary>
- <div className="panelling-tool-grid" role="group" aria-label="Panelling tools"><button aria-pressed={tool==='pen'} onClick={()=>chooseTool('pen')}><PenLine size={19}/><strong>Draw seam</strong><small>Place endpoints or drag to curve</small></button><button aria-pressed={tool==='select'} onClick={()=>chooseTool('select')}><MousePointer2 size={19}/><strong>Select &amp; edit</strong><small>Pull a line, point or curve handle</small></button></div>
- {tool==='select'&&<div className="panelling-edit-modes" role="group" aria-label="Seam editing action">{([['reshape','Reshape'],['add-point','Add point'],['remove-point','Remove point']] as const).map(([action,label])=><button key={action} aria-pressed={editAction===action} onClick={()=>onEditAction?.(action)}>{label}</button>)}</div>}
- <div className="panelling-guide"><svg viewBox="0 0 200 108" aria-hidden="true"><path d="M65 16 86 9Q100 18 114 9L135 16 164 43 144 60 131 48V97H69V48L56 60 36 43Z" fill="#f0f3f4" stroke="#737373"/><path d="M87 10Q100 30 113 10" fill="none" stroke="#737373"/><path d="M69 63Q100 51 131 63" fill="none" stroke="#262626" strokeWidth="2"/><circle cx="69" cy="63" r="3" fill="white" stroke="#262626"/><circle cx="100" cy="57" r="3" fill="white" stroke="#262626"/><circle cx="131" cy="63" r="3" fill="white" stroke="#262626"/>{mirror&&<path d="M100 27V98" stroke="#737373" strokeDasharray="3 3"/>}</svg><p>{drawing?'Finish the seam, then drag it to bend.':tool==='pen'?'Start and end on a garment edge.':'Drag the seam to bend it, or drag its points.'}</p></div>
- <label className="panelling-mirror"><FlipHorizontal2 size={17}/><span>Mirror new seam<small>Saved pairs stay linked</small></span><input type="checkbox" checked={mirror} onChange={e=>onMirror(e.target.checked)}/></label>
- <div className="panelling-actions"><button className="panelling-primary" disabled={!drawing} onClick={onFinish}><Check size={15}/>Finish seam</button><button disabled={!drawing} onClick={onCancel}><X size={15}/>Cancel</button><button aria-label="Undo seam point or path" onClick={onUndo}><Undo2 size={15}/></button></div>
- </details>
- {selectedSeam&&onSeamChange&&<details open className="material-section-disclosure"><summary>Join &amp; finish <small>{selectedSeam.label}</small></summary>
- <label className="panelling-finish-field">Seam name<input value={selectedSeam.label} onChange={e=>onSeamChange(selectedSeam.id,{label:e.target.value})}/></label>
- <div className="panelling-finish-browser"><MaterialSelect aria-label="Seam finish category" value={finishCategory} onChange={event=>{setFinishCategory(event.target.value);setShowAllFinishes(false)}}>{SEAM_FINISH_CATEGORIES.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</MaterialSelect><button type="button" aria-expanded={showAllFinishes} onClick={()=>setShowAllFinishes(value=>!value)}>{showAllFinishes?'Show less':'More finishes'}</button></div>
- <div className="panelling-finish-grid" role="group" aria-label="Seam finish">{finishChoices.map(({id:value,label,description})=><button key={value} aria-pressed={(selectedSeam.finish??'plain')===value} onClick={()=>onSeamChange(selectedSeam.id,{finish:value})}><svg viewBox="0 0 100 30" aria-hidden="true"><SeamFinish seam={{id:'preview',label,construction:'standard',finish:value,finishWidth:2,threadColour:'#404040',seamColour:'#c4c4c4',anchors:[{id:'a',x:5,y:22,outgoing:{x:35,y:1}},{id:'b',x:95,y:10,incoming:{x:65,y:1}}]}}/></svg><span>{label}</span><small>{description}</small></button>)}</div>
- <StudioColourControl title="Thread / seam colour" value={selectedSeam.threadColour??'#141414'} onChange={threadColour=>onSeamChange(selectedSeam.id,{threadColour})}/>
- {['piping','binding','taped','raw','exposed','lapped','mesh'].includes(selectedSeam.finish??'')&&<StudioColourControl title="Edge / binding colour" value={selectedSeam.seamColour??'#a3a3a3'} onChange={seamColour=>onSeamChange(selectedSeam.id,{seamColour})}/>}
- {selectedSeam.finish&&selectedSeam.finish!=='plain'&&<div className="panelling-finish-fields"><label className="panelling-finish-field">Visual width<input type="number" min="0.5" max="8" step="0.5" value={selectedSeam.finishWidth??2} onChange={e=>onSeamChange(selectedSeam.id,{finishWidth:Math.max(.5,Math.min(8,Number(e.target.value)))})}/></label><label className="panelling-finish-field">Stitch spacing<input type="number" min="1" max="12" value={selectedSeam.stitchLength??3} onChange={e=>onSeamChange(selectedSeam.id,{stitchLength:Math.max(1,Math.min(12,Number(e.target.value)))})}/></label></div>}
- {onZip&&<button className="panelling-zip-action" onClick={()=>onZip(selectedSeam)}>Create zip along this path</button>}
- {onRemoveZip&&zipSeamIds.includes(selectedSeam.id)&&<button type="button" className="panelling-remove-zip" onClick={()=>onRemoveZip(selectedSeam)}><Trash2 size={14}/>Remove zip<span>Keep this seam and its panels</span></button>}
+/** Shows the result while it is dragged and saves once, when it is let go. */
+function LiveRange({ label, value, min, max, unit, step, onLive, onSave }: { label: string; value: number; min: number; max: number; unit?: string; step?: number; onLive: (value: number) => void; onSave: (value: number) => void }) {
+  const [draft, setDraft] = useState<number | null>(null), latest = useRef<number | null>(null);
+  const save = () => { if (latest.current === null) return; onSave(latest.current); latest.current = null; setDraft(null); };
+  return <div onPointerUp={save} onPointerCancel={save} onKeyUp={save} onBlur={save}><StudioRange label={label} value={draft ?? value} min={min} max={max} step={step} unit={unit ?? ''} onChange={next => { latest.current = next; setDraft(next); onLive(next); }} /></div>;
+}
+function Distance({ label, value, unit, onSave }: { label: string; value: number; unit: string; onSave: (value: number) => void }) {
+  const [text, setText] = useState<string | null>(null), shown = value.toFixed(1).replace(/^-0\.0$/, '0.0');
+  const save = () => { const next = Number(text?.replace(',', '.')); if (text !== null && text.trim() && Number.isFinite(next) && next !== Number(shown)) onSave(next); setText(null); };
+  return <label className="pl-distance"><span>{label}</span><span><input inputMode="decimal" value={text ?? shown} onFocus={event => event.currentTarget.select()} onChange={event => setText(event.target.value)} onBlur={save} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') setText(null); }} /><i>{unit}</i></span></label>;
+}
+const loopPath = (loops: BoundaryLoop[]) => loops.map(loop => `M${loop.points.map(point => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join('L')}Z`).join('');
+function LayoutPicture({ part, seams }: { part: LayoutPart; seams: PanellingSeam[] }) {
+  const box = boxOf(part.loops.flatMap(loop => loop.points)), pad = Math.max(box.width, box.height) * .06;
+  return <svg viewBox={`${box.x - pad} ${box.y - pad} ${box.width + pad * 2} ${box.height + pad * 2}`} aria-hidden="true"><path d={loopPath(part.loops)} fill="#fff" fillRule="evenodd" stroke="#a3a3a3" vectorEffect="non-scaling-stroke" />{seams.flatMap(seam => [<path key={seam.id} d={seamPath(seam.anchors)} />, ...(seam.mirrorLinked && !part.twin ? [<path key={seam.id + 'm'} d={seamPath(seam.anchors)} transform={`translate(${2 * AXIS} 0) scale(-1 1)`} />] : [])])}</svg>;
+}
+function PanelPicture({ panel, colour }: { panel: PanelRegion; colour: string }) {
+  const box = boxOf(panel.points), size = Math.max(box.width, box.height, 1), pad = size * .08;
+  return <svg viewBox={`${box.x + box.width / 2 - size / 2 - pad} ${box.y + box.height / 2 - size / 2 - pad} ${size + pad * 2} ${size + pad * 2}`} aria-hidden="true"><path d={panel.path} fill={panel.opening ? '#dededc' : colour} fillRule="evenodd" stroke="#737373" vectorEffect="non-scaling-stroke" strokeDasharray={panel.opening ? '3 2' : undefined} /></svg>;
+}
+function Section({ title, note, open = true, children }: { title: string; note?: ReactNode; open?: boolean; children: ReactNode }) {
+  return <details open={open} className="material-section-disclosure"><summary>{title}{note !== undefined && <small>{note}</small>}</summary>{children}</details>;
+}
 
- <p className="panelling-help">Finish changes the visible join. Panel colours and fabrics stay independent. Width and spacing are preview settings.</p></details>}
- <details open className="material-section-disclosure"><summary>Panels <small>{panels.length}</small></summary>{dividedPanels.length>0&&<label className="panelling-original-toggle"><input type="checkbox" checked={includeOriginal} onChange={event=>setIncludeOriginal(event.target.checked)}/>Show original garment pieces</label>}{panels.length?<div className="panelling-panel-list">{visiblePanels.map((panel,index)=><div className="panelling-panel-entry" key={panel.id}><div className="panelling-panel-row" data-selected={selectedPanelId===panel.id}><button className="panelling-panel-select" aria-pressed={selectedPanelId===panel.id} onClick={()=>{onTool('select');onPanel(panel.id)}}><svg viewBox="0 0 64 64" aria-hidden="true"><polygon points={panelThumbnail(panel)} fill={panelColours[panel.id]??'#e6ebef'} stroke="#737373"/></svg><span>{panel.label||'Panel '+(index+1)}<small>{view==='front'?'Front':'Back'}  /  {panel.seamIds.length?panel.seamIds.length+' seam '+(panel.seamIds.length===1?'boundary':'boundaries'):'Original garment piece'}</small></span></button><StudioColourControl material compact title={'Edit '+panel.label+' colour'} value={panelColours[panel.id]??'#758397'} onOpen={()=>{onTool('select');onPanel(panel.id)}} onChange={colour=>onColour(panel.id,colour)}/>{panel.seamIds.length>0&&onDeletePanel&&<button className="panelling-panel-delete" aria-label={'Delete '+panel.label} title="Remove panel seams and merge adjoining fabric" onClick={()=>onDeletePanel(panel.id)}><Trash2 size={14}/></button>}</div></div>)}</div>:<p className="panelling-help">Panels appear here once a finished seam divides a garment piece.</p>}</details>
- <details className="material-section-disclosure" open={selection?true:undefined}><summary>{selection?.kind==='segment'?'Selected seam segment':'Selected seam point'}</summary>{selection?<><p className="panelling-help">{selection.kind==='segment'?'Drag this line to bend it without moving the endpoints. Curve handles give you finer control.':'Drag this point to reshape the seam. Edge endpoints slide along the garment boundary.'}{selection.anchorCount?` ${selection.anchorCount} points on this seam.`:''}</p><div className="panelling-actions"><button onClick={onCurve}><Spline size={16}/>{selection.kind==='segment'?'Show curve handles':'Convert to curve'}</button><button disabled={!selection.hasCurve||!onStraighten} onClick={onStraighten}>Straighten segment</button></div>{selection.kind!=='segment'&&<div className="panelling-edit-modes" role="group" aria-label="Curve handle behaviour"><button aria-pressed={selection.mode==='smooth'} onClick={()=>onAnchorMode('smooth')}>Smooth</button><button aria-pressed={selection.mode==='independent'} onClick={()=>onAnchorMode('independent')}>Independent</button><button aria-pressed={selection.mode==='corner'} onClick={()=>onAnchorMode('corner')}>Corner</button></div>}<div className="panelling-actions"><button disabled={!onInsertPoint} onClick={onInsertPoint}>Add midpoint</button><button disabled={!selection.canRemovePoint||!onRemovePoint} onClick={onRemovePoint}>Remove point</button></div>{selection.kind!=='segment'&&!selection.canRemovePoint&&<p className="panelling-help">Keep the two endpoints to preserve the panel boundary. Interior points can be removed.</p>}<button className="panelling-delete" onClick={onDeleteSeam}><Trash2 size={14}/>Delete this seam</button></>:<p className="panelling-help">Choose Select &amp; edit, then drag a seam to bend it or choose a point.</p>}</details>
- <details className="material-section-disclosure"><summary>Garment construction</summary><p className="panelling-help">Seams you draw use the finishes above.</p><div className="panelling-actions">{onShoulders&&<button onClick={onShoulders}>Shoulder construction</button>}{onStitching&&<button onClick={onStitching}>Garment stitching</button>}</div></details>
- <details className="material-section-disclosure"><summary>Quick guide</summary><ol className="panelling-instructions"><li>Choose the front or back view.</li><li>Place two endpoints on garment edges and finish the seam.</li><li>Drag the line to bend it. Pull curve handles to shape each end.</li><li>Add points for S-curves, or remove interior points to simplify.</li><li>Turn on Mirror new seam to draw a linked pair. Turn it off to draw a single seam.</li><li>Select the resulting panels to set their colours or fabrics.</li></ol><p className="panelling-help">P draw · V edit · Enter finish · Esc cancel</p></details>
- </>}
- </div>;
+export interface PanellingStudioInspectorProps {
+  supported: boolean;
+  view: 'front' | 'back';
+  tool: 'pen' | 'select';
+  drawMode?: PanellingDrawMode;
+  shape?: InsetShape;
+  mirror: boolean;
+  drawing: boolean;
+  boundaries?: BoundaryLoop[];
+  /** The garment's own names for its pieces, by id. */
+  names?: Record<string, string>;
+  panels: PanelRegion[];
+  seams: PanellingSeam[];
+  selectedPanelId: string | null;
+  selection: PanellingCanvasSelection | null;
+  baseColour?: string;
+  panelColours: Record<string, string>;
+  cmPerUnit?: number;
+  unit?: 'cm' | 'in';
+  zipSeamIds?: string[];
+  onTool: (tool: 'pen' | 'select') => void;
+  onDrawMode?: (mode: PanellingDrawMode) => void;
+  onShape?: (shape: InsetShape) => void;
+  onMirror: (on: boolean) => void;
+  onFinish: () => void;
+  onCancel: () => void;
+  onUndo: () => void;
+  onRun?: (action: PanellingAction) => void;
+  onSeams?: (seams: PanellingSeam[]) => void;
+  onSeamChange?: (id: string, patch: Partial<PanellingSeam>) => void;
+  onPanel: (id: string | null) => void;
+  onColour: (id: string, colour: string) => void;
+  onColours?: (colours: Record<string, string>) => void;
+  onRenamePanel?: (id: string, name: string) => void;
+  onOpening?: (ids: string[], open: boolean) => void;
+  onHintPanel?: (id: string | null) => void;
+  onFabric?: (id: string) => void;
+  onDeletePanel?: (id: string) => void;
+  onCopySide?: () => void;
+  onZip?: (seam: PanellingSeam) => void;
+  onRemoveZip?: (seam: PanellingSeam) => void;
+  onStitching?: () => void;
+  onShoulders?: () => void;
+}
+
+export function PanellingStudioInspector({ supported, view, tool, drawMode = 'slice', shape = 'circle', mirror, drawing, boundaries = [], names = {}, panels, seams, selectedPanelId, selection, baseColour = '#e6e6e4', panelColours, cmPerUnit, unit = 'cm', zipSeamIds = [], onTool, onDrawMode, onShape, onMirror, onFinish, onCancel, onUndo, onRun, onSeams, onSeamChange, onPanel, onColour, onColours, onRenamePanel, onOpening, onHintPanel, onFabric, onDeletePanel, onCopySide, onZip, onRemoveZip, onStitching, onShoulders }: PanellingStudioInspectorProps) {
+  const responsive = useResponsiveBuilder();
+  const run = (action: PanellingAction) => onRun?.(action);
+  const scale = (cmPerUnit ?? 0) / (unit === 'in' ? 2.54 : 1), say = (units: number) => `${(units * scale).toFixed(1)} ${unit}`;
+  const seam = seams.find(row => row.id === selection?.seamId), panel = panels.find(row => row.id === selectedPanelId);
+  const labelOf = (row: PanelRegion) => (names[row.parentId] && row.label.startsWith(row.parentId + ' ') ? names[row.parentId] + row.label.slice(row.parentId.length) : row.label || 'Panel').replace(/\bpanel panel (\d+)$/i, 'panel $1');
+  const colourOf = (row: PanelRegion) => panelColours[row.id] ?? row.fillOverride ?? panelColours[row.parentId] ?? baseColour;
+  const divided = panels.filter(row => row.seamIds.length > 0);
+
+  const [finishCategory, setFinishCategory] = useState<string>('essentials'), [allFinishes, setAllFinishes] = useState(false);
+  useEffect(() => { if (seam) { setFinishCategory(seamFinishCategory(seam.finish ?? 'plain')); setAllFinishes(false); } }, [seam?.id]);
+  const category = SEAM_FINISH_CATEGORIES.find(row => row.id === finishCategory) ?? SEAM_FINISH_CATEGORIES[0];
+  const finishes = allFinishes ? SEAM_FINISHES : SEAM_FINISHES.filter(row => (category.finishes as readonly string[]).includes(row.id));
+
+  const parts = useMemo(() => layoutParts(boundaries, names), [boundaries, names]);
+  const [partId, setPartId] = useState(''), part = parts.find(row => row.id === partId) ?? parts[0];
+  const layouts = useMemo(() => part ? PANEL_LAYOUTS.filter(row => row.kinds.includes(part.kind)).map(layout => ({ layout, seams: layoutSeams(layout, part, boundaries, AXIS) })).filter(row => row.seams.length) : [], [part, boundaries]);
+  const [allLayouts, setAllLayouts] = useState(false), chosenLayout = (row: PanelLayout) => Boolean(part) && seams.some(item => item.layout === layoutTag(row.id, part!.id));
+  // Six fit without scrolling; the one in use is always among them.
+  const shownLayouts = allLayouts || layouts.length <= 6 ? layouts : layouts.filter((row, index) => index < 6 || chosenLayout(row.layout));
+  const placeLayout = (layout: PanelLayout) => {
+    if (!part) return;
+    const tag = layoutTag(layout.id, part.id), rest = seams.filter(row => !row.layout?.endsWith('@' + part.id));
+    onSeams?.(seams.some(row => row.layout === tag) ? rest : [...rest, ...layoutSeams(layout, part, boundaries, AXIS)]);
+    onTool('select');
+  };
+
+  const [pieces, setPieces] = useState(2), [way, setWay] = useState<'across' | 'down' | 'slant'>('across');
+  const [gap, setGap] = useState(2), [copies, setCopies] = useState(1), [round, setRound] = useState(0);
+  useEffect(() => setRound(0), [selection?.anchorId, seam?.anchors.length]);
+  const split = (row: PanelRegion) => {
+    const linked = panelTwins(row, panels).length > 0;
+    onSeams?.([...seams, ...dividePanel(row, pieces, way, 'Split').map(line => linked ? { ...line, mirrorLinked: true, mirrorGroupId: line.id } : line)]);
+  };
+  const toggleOpening = (...rows: PanelRegion[]) => onOpening?.(rows.flatMap(row => [row.id, ...panelTwins(row, panels).map(twin => twin.id)]), !rows.every(row => row.opening));
+  const inside = seam ? panelsInsideSeam(seam, panels) : [], insideOpen = inside.length > 0 && inside.every(row => row.opening);
+  const issues = useMemo(() => panelIssues(boundaries, seams, panels.filter(row => !row.opening), cmPerUnit), [boundaries, seams, panels, cmPerUnit]);
+  const ideas = useMemo(() => colourIdeas(baseColour), [baseColour]);
+  const chooseDraw = (mode: PanellingDrawMode) => { onDrawMode?.(mode); onTool('pen'); if (window.matchMedia('(max-width:767px)').matches) responsive.setInspectorSnap('peek'); };
+  const active = DRAW_TOOLS.find(row => row.id === drawMode)!;
+
+  // The row can go away while it is pointed at, so the highlight on the garment is cleared here.
+  const focused = tool === 'select' && (Boolean(seam && selection) || Boolean(panel));
+  // What was picked starts at its top; going back returns to the same place in the list.
+  const root = useRef<HTMLDivElement>(null), listScroll = useRef(0);
+  useLayoutEffect(() => {
+    let box = root.current?.parentElement ?? null;
+    while (box && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box || box === document.documentElement || box === document.body) return;
+    if (!focused) { box.scrollTop = listScroll.current; return; }
+    box.scrollTop = 0;
+  }, [focused, selectedPanelId, selection?.seamId]);
+  useEffect(() => { onHintPanel?.(null); return () => onHintPanel?.(null); }, [focused, tool, view]);
+
+  if (!supported) return <div className="materials-editor panelling-studio"><header className="materials-heading"><h2>Seams &amp; panelling</h2></header><p className="material-notice">Panelling isn’t available for this garment yet.</p></div>;
+
+  const anchor = seam?.anchors.find(row => row.id === selection?.anchorId), closed = Boolean(seam && isClosedSeam(seam));
+  const scope = selection?.whole ? 'seam' : selection?.segmentIndex !== undefined ? 'section' : 'point';
+  const several = (selection?.also?.length ?? 0) + 1, loose = seam ? looseEnds(seam, boundaries, seams).length > 0 : false;
+  const top = garmentTop(boundaries);
+  // Picking something shows only what can be done with it. While drawing, the page stays put.
+  const focus = focused;
+
+  return <div ref={root} className="materials-editor panelling-studio" onPointerDownCapture={event => { if (focused) return; let box: HTMLElement | null = event.currentTarget; while (box && !box.scrollTop) box = box.parentElement; listScroll.current = box?.scrollTop ?? 0; }}>
+    {!focus && <header className="materials-heading"><h2>Seams &amp; panelling</h2><p>{view === 'front' ? 'Front' : 'Back'} · {divided.length ? `${divided.length} ${divided.length === 1 ? 'panel' : 'panels'}` : 'No panels yet'}</p></header>}
+
+    {focus ? <button type="button" className="pl-back" onClick={() => { run({ do: 'clear' }); onPanel(null); }}><ArrowLeft size={14} />All panels</button> : <Section title="Create">
+      <div className="pl-tools" role="group" aria-label="Panelling tools">
+        {DRAW_TOOLS.map(({ id, label, icon: Icon }) => <button type="button" key={id} aria-pressed={tool === 'pen' && drawMode === id} onClick={() => chooseDraw(id)}><Icon size={18} />{label}</button>)}
+        <button type="button" aria-pressed={tool === 'select'} onClick={() => onTool('select')}><MousePointer2 size={18} />Edit</button>
+      </div>
+      {tool === 'pen' && drawMode === 'shape' && <div className="pl-shapes" role="group" aria-label="Shape">{INSET_SHAPES.map(row => <button type="button" key={row.id} aria-label={row.label} aria-pressed={shape === row.id} onClick={() => onShape?.(row.id)}><svg viewBox="0 0 32 32" aria-hidden="true"><path d={seamPath(insetAnchors(row.id, { x: 5, y: 5, width: 22, height: 22 }))} /></svg></button>)}</div>}
+      <p className="pl-note">{tool === 'pen' ? active.hint : 'Pick a seam, a point or a panel on the garment.'}</p>
+      {drawing && <div className="pl-row"><button type="button" className="pl-main" onClick={onFinish}><Check size={14} />Finish</button><button type="button" onClick={onUndo}><Undo2 size={14} />Last point</button><button type="button" onClick={onCancel}><X size={14} />Cancel</button></div>}
+      <button type="button" role="switch" aria-checked={mirror} className="patch-switch-row" onClick={() => onMirror(!mirror)}><span><FlipHorizontal2 size={14} />Mirror what I draw</span><i /></button>
+    </Section>}
+
+    {focus && seam && selection && <Section title={several > 1 ? `${several} points` : seam.label} note={cmPerUnit ? say(seamLength(seam)) : undefined}>
+      <div className="pl-segments" role="group" aria-label="What to edit">
+        <button type="button" aria-pressed={scope !== 'seam'} onClick={() => run({ do: 'scope', whole: false })}>{scope === 'section' ? 'Section' : 'Point'}</button>
+        <button type="button" aria-pressed={scope === 'seam'} onClick={() => run({ do: 'scope', whole: true })}>Whole seam</button>
+      </div>
+      {inside.length > 0 && onOpening && <button type="button" className={insideOpen ? 'pl-wide' : 'pl-main pl-wide'} onClick={() => toggleOpening(...inside)}>{insideOpen ? 'Close opening' : 'Make an opening'}</button>}
+      {loose && <button type="button" className="pl-wide" onClick={() => run({ do: 'reach' })}>Reach the edge</button>}
+
+      {scope === 'point' && anchor && <>
+        <div className="pl-kinds" role="group" aria-label="Point type">{POINT_KINDS.map(row => <button type="button" key={row.id} aria-pressed={pointKind(anchor) === row.id} onClick={() => run({ do: 'kind', kind: row.id })}><svg viewBox="0 0 44 24" aria-hidden="true">{row.id === 'corner' ? <><path d="M4 20 22 6 40 20" /><rect x="18.5" y="2.5" width="7" height="7" /></> : row.id === 'smooth' ? <><path d="M4 20Q10 6 22 6T40 20" /><circle cx="22" cy="6" r="3.6" /></> : row.id === 'balanced' ? <><path d="M4 20C8 6 14 6 22 6S36 6 40 20" /><path d="M10 6H34" strokeWidth=".8" /><circle cx="22" cy="6" r="3.6" /><circle cx="22" cy="6" r="1" /></> : <><path d="M4 20Q14 16 22 6 32 2 40 20" /><path d="m22 1.5 4.5 4.5-4.5 4.5L17.5 6Z" /></>}</svg>{row.label}</button>)}</div>
+        {seamPoints(seam).length > 1 && <button type="button" role="switch" aria-checked={Boolean(selection.picking)} className="patch-switch-row" onClick={() => run({ do: 'several' })}><span>{selection.picking ? 'Tap points on the garment' : several > 1 ? 'Drag one to move them all' : 'Pick several points'}</span><i /></button>}
+        {several === 1 && canRemovePoint(seam, anchor.id) && pointKind(anchor) === 'corner' && <LiveRange label="Round corner" value={round} min={0} max={100} onLive={value => { setRound(value); run({ do: 'round', amount: value * 2, live: true }); }} onSave={value => value ? run({ do: 'round', amount: value * 2 }) : run({ do: 'settle' })} />}
+        {several === 1 && cmPerUnit && <div className="pl-pair"><Distance label="From centre" unit={unit} value={(anchor.x - AXIS) * scale} onSave={value => run({ do: 'place', x: AXIS + value / scale })} /><Distance label="From top" unit={unit} value={(anchor.y - top) * scale} onSave={value => run({ do: 'place', y: top + value / scale })} /></div>}
+        <div className="pl-row"><button type="button" onClick={() => run({ do: 'level' })}>{several > 1 ? 'Line up level' : 'Level'}</button><button type="button" onClick={() => run({ do: 'upright' })}>{several > 1 ? 'Line up upright' : 'Upright'}</button><button type="button" onClick={() => run({ do: 'centre' })}>Centre</button></div>
+        <div className="pl-row"><button type="button" onClick={() => run({ do: 'step', by: -1 })}>Previous</button><button type="button" onClick={() => run({ do: 'step', by: 1 })}>Next</button><button type="button" disabled={several > 1 || !canRemovePoint(seam, anchor.id)} onClick={() => run({ do: 'split' })}>Split here</button><button type="button" disabled={!canRemovePoint(seam, anchor.id)} onClick={() => run({ do: 'remove-point' })}>Remove</button></div>
+      </>}
+
+      {scope === 'section' && <>
+        <LiveRange label="Bend" value={Math.round(stretchBow(seam, selection.segmentIndex!))} min={-100} max={100} onLive={percent => run({ do: 'bow', percent, live: true })} onSave={percent => run({ do: 'bow', percent })} />
+        <div className="pl-row"><button type="button" onClick={() => run({ do: 'curve' })}>Curve</button><button type="button" disabled={!selection.hasCurve} onClick={() => run({ do: 'straighten' })}>Straighten</button><button type="button" onClick={() => run({ do: 'level' })}>Level</button><button type="button" onClick={() => run({ do: 'upright' })}>Upright</button></div>
+        <div className="pl-inline"><span>Add points</span><div className="pl-row">{[1, 2, 3].map(count => <button type="button" key={count} aria-label={`Add ${count} even points`} onClick={() => run({ do: 'points', count })}>{count}</button>)}</div></div>
+      </>}
+
+      {scope === 'seam' && <>
+        <p className="pl-note">Drag to move, corners to resize, the top handle to turn.</p>
+        <div className="pl-row"><button type="button" onClick={() => run({ do: 'centre' })}>Centre</button><button type="button" onClick={() => run({ do: 'copy' })}>Duplicate</button></div>
+        <div className="pl-row"><button type="button" onClick={() => run({ do: 'smooth' })}>Smooth</button><button type="button" onClick={() => run({ do: 'straight' })}>Straight</button><button type="button" disabled={seamPoints(seam).length < 4} onClick={() => run({ do: 'simplify' })}>Fewer points</button></div>
+        <details className="pl-more"><summary>Turn &amp; flip</summary><div className="pl-row"><button type="button" onClick={() => run({ do: 'turn', degrees: -15 })}>−15°</button><button type="button" onClick={() => run({ do: 'turn', degrees: 15 })}>+15°</button><button type="button" onClick={() => run({ do: 'flip', way: 'across' })}>Flip ↔</button><button type="button" onClick={() => run({ do: 'flip', way: 'down' })}>Flip ↕</button></div></details>
+        {cmPerUnit && <details className="pl-more" onToggle={event => { if (!event.currentTarget.open) run({ do: 'settle' }); }}><summary>Parallel copies</summary><LiveRange label="Distance apart" value={gap} min={-12} max={12} step={.5} unit={unit} onLive={value => { setGap(value); if (value) run({ do: 'parallel', gap: value / scale, count: copies, live: true }); }} onSave={value => { setGap(value); run({ do: 'settle' }); }} />
+          <div className="pl-inline"><span>How many</span><div className="pl-row">{[1, 2, 3, 4].map(count => <button type="button" key={count} aria-pressed={copies === count} onClick={() => setCopies(count)}>{count}</button>)}</div></div>
+          <button type="button" className="pl-main pl-wide" disabled={!gap} onClick={() => run({ do: 'parallel', gap: gap / scale, count: copies })}>Add {copies === 1 ? 'copy' : `${copies} copies`}</button></details>}
+      </>}
+      <button type="button" role="switch" aria-checked={Boolean(seam.mirrorLinked)} className="patch-switch-row" onClick={() => run({ do: 'mirror' })}><span><FlipHorizontal2 size={14} />Mirrored</span><i /></button>
+      <button type="button" className="pl-delete" onClick={() => run({ do: 'delete' })}><Trash2 size={14} />Delete seam</button>
+    </Section>}
+
+    {focus && seam && onSeamChange && <Section open={false} title="Join & finish" note={SEAM_FINISHES.find(row => row.id === (seam.finish ?? 'plain'))?.label}>
+      <label className="panelling-finish-field">Seam name<input value={seam.label} onChange={event => onSeamChange(seam.id, { label: event.target.value })} /></label>
+      <div className="panelling-finish-browser"><MaterialSelect aria-label="Seam finish category" value={finishCategory} onChange={event => { setFinishCategory(event.target.value); setAllFinishes(false); }}>{SEAM_FINISH_CATEGORIES.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</MaterialSelect><button type="button" aria-expanded={allFinishes} onClick={() => setAllFinishes(on => !on)}>{allFinishes ? 'Show less' : 'More finishes'}</button></div>
+      <div className="panelling-finish-grid" role="group" aria-label="Seam finish">{finishes.map(({ id, label, description }) => <button type="button" key={id} aria-pressed={(seam.finish ?? 'plain') === id} onClick={() => onSeamChange(seam.id, { finish: id })}><svg viewBox="0 0 100 30" aria-hidden="true"><SeamFinish seam={{ id: 'preview', label, construction: 'standard', finish: id, finishWidth: 2, threadColour: '#404040', seamColour: '#c4c4c4', anchors: [{ id: 'a', x: 5, y: 22, outgoing: { x: 35, y: 1 } }, { id: 'b', x: 95, y: 10, incoming: { x: 65, y: 1 } }] }} /></svg><span>{label}</span><small>{description}</small></button>)}</div>
+      <StudioColourControl title="Thread / seam colour" value={seam.threadColour ?? '#141414'} onChange={threadColour => onSeamChange(seam.id, { threadColour })} />
+      {['piping', 'binding', 'taped', 'raw', 'exposed', 'lapped', 'mesh'].includes(seam.finish ?? '') && <StudioColourControl title="Edge / binding colour" value={seam.seamColour ?? '#a3a3a3'} onChange={seamColour => onSeamChange(seam.id, { seamColour })} />}
+      {seam.finish && seam.finish !== 'plain' && <><StudioRange label="Width" value={seam.finishWidth ?? 2} min={.5} max={8} step={.5} unit="" onChange={finishWidth => onSeamChange(seam.id, { finishWidth })} /><StudioRange label="Stitch spacing" value={seam.stitchLength ?? 3} min={1} max={12} unit="" onChange={stitchLength => onSeamChange(seam.id, { stitchLength })} /></>}
+      {onSeams && seams.length > 1 && <button type="button" className="pl-wide" onClick={() => onSeams(seams.map(row => ({ ...row, finish: seam.finish, threadColour: seam.threadColour, seamColour: seam.seamColour, finishWidth: seam.finishWidth, stitchLength: seam.stitchLength })))}>Use this finish on every seam</button>}
+      {onZip && !closed && <button type="button" className="panelling-zip-action" onClick={() => onZip(seam)}>Create zip along this path</button>}
+      {onRemoveZip && zipSeamIds.includes(seam.id) && <button type="button" className="panelling-remove-zip" onClick={() => onRemoveZip(seam)}><Trash2 size={14} />Remove zip<span>Keep this seam and its panels</span></button>}
+    </Section>}
+
+    {focus && panel && !seam && <Section title={labelOf(panel)} note={cmPerUnit ? `${say(boxOf(panel.points).width)} × ${say(boxOf(panel.points).height)}` : undefined}>
+      {panel.seamIds.length > 0 && onRenamePanel && <PanelName key={panel.id} name={labelOf(panel)} onSave={name => onRenamePanel(panel.id, name)} />}
+      {!panel.opening && <StudioColourControl title="Panel colour" value={colourOf(panel)} onChange={colour => onColour(panel.id, colour)} />}
+      {!panel.opening && onFabric && <button type="button" className="pl-wide" onClick={() => onFabric(panel.id)}>Choose fabric</button>}
+      {panel.seamIds.length > 0 && onOpening && <button type="button" role="switch" aria-checked={Boolean(panel.opening)} className="patch-switch-row pl-opening" onClick={() => toggleOpening(panel)}><span>Opening<small>{panel.opening ? 'The inside of the garment shows' : 'Cut this panel out'}</small></span><i /></button>}
+      {onSeams && <details className="pl-more"><summary>Split this panel</summary><div className="pl-inline"><span>Into</span><div className="pl-row">{[2, 3, 4].map(count => <button type="button" key={count} aria-pressed={pieces === count} onClick={() => setPieces(count)}>{count}</button>)}</div></div>
+        <div className="pl-row">{(['across', 'down', 'slant'] as const).map(id => <button type="button" key={id} aria-pressed={way === id} onClick={() => setWay(id)}>{id === 'across' ? 'Stacked' : id === 'down' ? 'Side by side' : 'Diagonal'}</button>)}</div><button type="button" className="pl-main pl-wide" onClick={() => split(panel)}>Split into {pieces}</button></details>}
+      {onSeams && neighbours(panel, panels).length > 0 && <details className="pl-more pl-merge"><summary>Merge with a neighbour</summary>{neighbours(panel, panels).map(row => <button type="button" key={row.id} onClick={() => { onSeams(mergePanels(seams, panel, row, AXIS)); onPanel(null); }}><PanelPicture panel={row} colour={colourOf(row)} />{labelOf(row)}</button>)}</details>}
+      {panel.seamIds.length > 0 && onDeletePanel && <button type="button" className="pl-delete" onClick={() => onDeletePanel(panel.id)}><Trash2 size={14} />Remove this panel’s seams</button>}
+    </Section>}
+
+    {!focus && part && onSeams && <Section title="Ready-made" note={`${layouts.length} for ${part.label.toLowerCase()}`}>
+      {parts.length > 1 && <MaterialSelect aria-label="Piece to divide" value={part.id} onChange={event => setPartId(event.target.value)}>{parts.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</MaterialSelect>}
+      <div className="pl-layouts" role="group" aria-label="Ready-made panels">{shownLayouts.map(row => <button type="button" key={row.layout.id} aria-pressed={chosenLayout(row.layout)} onClick={() => placeLayout(row.layout)}><LayoutPicture part={part} seams={row.seams} />{row.layout.label}</button>)}</div>
+      {layouts.length > 6 && <button type="button" className="pl-wide" aria-expanded={allLayouts} onClick={() => setAllLayouts(on => !on)}>{allLayouts ? 'Show fewer' : `Show all ${layouts.length}`}</button>}
+    </Section>}
+
+    {!focus && <Section title="Panels" note={divided.length || undefined}>
+      {divided.length ? <div className="panelling-panel-list">{divided.map(row => <div className="panelling-panel-row" data-selected={selectedPanelId === row.id} key={row.id} onPointerEnter={() => onHintPanel?.(row.id)} onPointerLeave={() => onHintPanel?.(null)}>
+        <button type="button" className="panelling-panel-select" aria-pressed={selectedPanelId === row.id} onClick={() => { onTool('select'); onPanel(row.id); }}><PanelPicture panel={row} colour={colourOf(row)} /><span>{labelOf(row)}{row.opening && <small>Opening</small>}</span></button>
+        {!row.opening && <StudioColourControl material compact title={`Edit ${labelOf(row)} colour`} value={colourOf(row)} onOpen={() => { onTool('select'); onPanel(row.id); }} onChange={colour => onColour(row.id, colour)} />}
+      </div>)}</div> : <p className="pl-note">Slice a piece or pick a ready-made layout.</p>}
+      {issues.length > 0 && <ul className="pl-issues">{issues.map(issue => <li key={issue.id}><button type="button" onClick={() => { onTool('select'); if (issue.panelId) onPanel(issue.panelId); }}>{issue.text}</button></li>)}</ul>}
+    </Section>}
+
+    {!focus && divided.length > 1 && onColours && <Section title="Colour ideas">
+      <div className="pl-ideas" role="group" aria-label="Colour ideas">{ideas.map(idea => <button type="button" key={idea.id} onClick={() => onColours(blockColours(divided.filter(row => !row.opening), idea.colours))}><span>{idea.colours.map((colour, index) => <i key={index} style={{ background: colour }} />)}</span>{idea.label}</button>)}</div>
+    </Section>}
+
+    {!focus && seams.length > 0 && onCopySide && <button type="button" className="pl-wide" onClick={onCopySide}>Copy panels to the {view === 'front' ? 'back' : 'front'}</button>}
+    {!focus && (onShoulders || onStitching) && <div className="pl-row pl-links">{onShoulders && <button type="button" onClick={onShoulders}>Shoulders</button>}{onStitching && <button type="button" onClick={onStitching}>Stitching</button>}</div>}
+  </div>;
+}
+const garmentTop = (boundaries: BoundaryLoop[]) => boundaries.length ? Math.min(...boundaries.filter(loop => loop.surfaceId === 'base').flatMap(loop => loop.points.map(point => point.y)), ...(boundaries.some(loop => loop.surfaceId === 'base') ? [] : boundaries.flatMap(loop => loop.points.map(point => point.y)))) : 0;
+function PanelName({ name, onSave }: { name: string; onSave: (name: string) => void }) {
+  const [text, setText] = useState(name), save = () => { if (text.trim() !== name) onSave(text.trim()); };
+  useEffect(() => setText(name), [name]);
+  return <label className="panelling-finish-field">Name<input value={text} maxLength={40} onChange={event => setText(event.target.value)} onBlur={save} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter') event.currentTarget.blur(); }} /></label>;
 }

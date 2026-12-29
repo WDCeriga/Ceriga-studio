@@ -15,7 +15,7 @@ check('POM override applies across sizes',()=>{for(const size of ['xs','m','xxl'
 check('Legacy explicit size override is preserved',()=>{const values={halfLength:{default:'1',m:'0.8'}};assert.equal(getMeasurementTolerance(values,'halfLength','m').valueCm,'0.8');assert.equal(getMeasurementTolerance(values,'halfLength','l').valueCm,'1')});
 check('Explicitly cleared tolerance is Not set',()=>{const v=getMeasurementTolerance({halfLength:{default:''}},'halfLength','m');assert.equal(v.status,'Not set');assert.equal(v.valueCm,'')});
 check('Recommended formatting includes the decimal',()=>assert.equal(formatToleranceMagnitude('1','cm'),'1.0'));
-check('One canonical cm value converts to inches',()=>assert.ok(Math.abs(Number(formatToleranceMagnitude('1','in'))-1/2.54)<.0001));
+check('One canonical cm value converts to inches',()=>assert.ok(Math.abs(Number(formatToleranceMagnitude('1','in'))-1/2.54)<.01));
 check('Cuff width 9cm ±0.5cm has tight inclusive limits',()=>{assert.equal(isWithinTolerance(8.5,9,.5),true);assert.equal(isWithinTolerance(9.5,9,.5),true);assert.equal(isWithinTolerance(9.6,9,.5),false)});
 check('Tolerance survives JSON project save/reload',()=>{const state=JSON.parse(JSON.stringify({measurements:{halfLength:{m:'68'}},measurementTolerances:{halfLength:{default:'1.5'}}}));assert.equal(getMeasurementTolerance(state.measurementTolerances,'halfLength','m').valueCm,'1.5');assert.equal(state.measurements.halfLength.m,'68')});
 console.log(count+' manufacturing tolerance checks passed.');

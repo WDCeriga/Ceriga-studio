@@ -220,7 +220,7 @@ function placementFrom(doc: Doc, shot: Shot | undefined, view: 'front' | 'back',
 }
 function sizeFrom(doc: Doc, shot: Shot | undefined, view: 'front' | 'back') {
   const perCm = shot ? pxPerCm(doc, view) : 0;
-  return shot && perCm ? `about ${(shot.widthPx / perCm).toFixed(1)} × ${(shot.heightPx / perCm).toFixed(1)} cm (W × H), size ${doc.input.spec.baseSize}` : undefined;
+  return shot && perCm ? `about ${(shot.widthPx / perCm).toFixed(1)} × ${(shot.heightPx / perCm).toFixed(1)} cm (W × H)${doc.input.spec.sizes.length > 1 ? `, size ${doc.input.spec.baseSize}` : ''}` : undefined;
 }
 
 /* ── pages ─────────────────────────────────────────────────────────────── */
@@ -249,7 +249,7 @@ function cover(doc: Doc, contents: { title: string; page: number }[]) {
       doc.pdf.addImage(settings.logo, 'PNG', x, y - 6, lw, lh, undefined, 'FAST'); y += lh + 2;
     } catch { /* Unreadable logo: the brand name below still shows. */ }
   }
-  doc.type(6.5, 'bold', doc.accentInk); doc.pdf.text(`${spec.garment} · ${spec.fit}`.toUpperCase(), x, y, { charSpace: .35 }); y += 9;
+  doc.type(6.5, 'bold', doc.accentInk); doc.pdf.text([spec.garment, spec.fit].filter(Boolean).join(' · ').toUpperCase(), x, y, { charSpace: .35 }); y += 9;
   doc.type(24, 'bold'); const title = doc.lines(spec.title, w); doc.pdf.text(title, x, y); y += title.length * 9.5;
   if (settings.brandName) { doc.type(10, 'bold', doc.accentInk); doc.pdf.text(settings.brandName, x, y); }
   y += 9;
@@ -258,7 +258,7 @@ function cover(doc: Doc, contents: { title: string; page: number }[]) {
     ...(settings.season ? [{ label: 'Season', value: settings.season }] : []),
     { label: 'Version', value: `${settings.version} · ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` },
     { label: 'Status', value: settings.status },
-    { label: 'Base size', value: `${spec.baseSize} · measurements in ${spec.unitLabel}` },
+    { label: spec.sizes.length > 1 ? 'Base size' : 'Sizes', value: `${spec.baseSize} · measurements in ${spec.unitLabel}` },
     ...(settings.preparedFor ? [{ label: 'Prepared for', value: settings.preparedFor }] : []),
     ...(settings.contact ? [{ label: 'Contact', value: settings.contact }] : []),
   ], x, y, w, { labelWidth: 30 });
@@ -336,7 +336,7 @@ function measurementGuide(doc: Doc) {
 
 function measurements(doc: Doc, withHowTo: boolean) {
   const { spec, assets } = doc.input;
-  doc.page('Measurements', `Finished garment, measured flat · ${spec.unitLabel} · base size ${spec.baseSize}`);
+  doc.page('Measurements', `Finished garment, measured flat · ${spec.unitLabel} · ${spec.sizes.length === 1 ? 'one size' : `base size ${spec.baseSize}`}`);
   if (!spec.measurements.length) { doc.paragraph('No measurements have been set for this style yet.', doc.M, doc.content, 8, MUTED); return; }
   // On the spec sheet the lettered front sits beside the table (the full pack has its own guide page).
   const diagram = !withHowTo ? assets.measureGuide?.front : undefined;
@@ -345,14 +345,14 @@ function measurements(doc: Doc, withHowTo: boolean) {
   const x = doc.M + (side ? side + 6 : 0), w = doc.content - (side ? side + 6 : 0);
   const base = spec.baseSize.toLowerCase();
   const columns: Column[] = [{ title: '', width: 5 }, { title: 'Point of measure', width: 30 }, ...(withHowTo ? [{ title: 'How to measure', width: 62 }] : []), { title: 'Tol ±', width: 11, align: 'right' as const },
-    ...spec.sizes.map(size => ({ title: size.toLowerCase() === base ? `${size} ·base` : size, width: 11, align: 'right' as const }))];
+    ...spec.sizes.map(size => ({ title: spec.sizes.length > 1 && size.toLowerCase() === base ? `${size} ·base` : size, width: spec.sizes.length > 1 ? 11 : 16, align: 'right' as const }))];
   doc.table(columns, spec.measurements.map(row => [
     { text: row.code, bold: true }, { text: row.name, bold: true }, ...(withHowTo ? [{ text: row.howTo, muted: true }] : []),
     row.tolerance.replace('± ', '') || '—',
     ...spec.sizes.map(size => ({ text: row.values[size.toLowerCase()] || '—', bold: size.toLowerCase() === base })),
   ]), { x, w, title: 'Measurements', zebra: true });
   if (spec.measurementNote) { doc.eyebrow('Fit notes', x, doc.y + 2); doc.y += 4; doc.paragraph(spec.measurementNote, x, w * .9); }
-  doc.type(6.5, 'normal', MUTED); doc.pdf.text(doc.lines('Measure the finished garment flat and relaxed. Bold column is the base (sample) size; other sizes are graded from it.', w), x, Math.min(doc.y + 4, doc.bottom));
+  doc.type(6.5, 'normal', MUTED); doc.pdf.text(doc.lines(spec.sizes.length > 1 ? 'Measure the finished garment flat and relaxed. Bold column is the base (sample) size; other sizes are graded from it.' : 'Measure the finished product flat and relaxed.', w), x, Math.min(doc.y + 4, doc.bottom));
 }
 
 function materials(doc: Doc, full: boolean) {
@@ -564,7 +564,7 @@ function orderAndSignOff(doc: Doc, full: boolean) {
   doc.page(full ? 'Notes, order & approval' : 'Order & approval', 'Quantities, instructions and sign-off');
   if (settings.includeQuantities && spec.quantities.length) quantityTable(doc, 'Order & approval');
   const steps: Row[] = [
-    { label: 'Sample', value: `Size ${spec.baseSize}. Send photos and a measurement report (actual against spec) before dispatch.` },
+    { label: 'Sample', value: `${spec.sizes.length > 1 ? 'Size ' : ''}${spec.baseSize}. Send photos and a measurement report (actual against spec) before dispatch.` },
     ...(spec.colours.length ? [{ label: 'Colour', value: 'Lab dip for each fabric colour, approved before bulk fabric is dyed.' }] : []),
     ...(spec.artwork.length ? [{ label: 'Artwork', value: 'Print or embroidery strike-off on the production fabric, approved before bulk.' }] : []),
     ...(spec.labels.length ? [{ label: 'Labels', value: 'Label proofs before ordering. Care label to match the final fabric and destination country.' }] : []),
@@ -606,7 +606,7 @@ function qualityControl(doc: Doc) {
   doc.page('Quality control', 'Standards the bulk must meet · defaults to confirm with your factory');
   const knit = /fleece|terry|jersey|rib|knit|interlock|pique/i.test(spec.bom.map(row => row.material).join(' '));
   const rows: Row[] = [
-    { label: 'Measurements', value: `Every point of measure within the tolerance in the Measurements table (base size ${spec.baseSize}). Measure garments flat after a relaxation of 24 hours.` },
+    { label: 'Measurements', value: `Every point of measure within the tolerance in the Measurements table (${spec.sizes.length > 1 ? 'base size ' : ''}${spec.baseSize}). Measure garments flat after a relaxation of 24 hours.` },
     { label: 'Shrinkage', value: `${knit ? '5' : '3'}% maximum in length and width after 3 home washes at 30 °C (ISO 6330, ISO 5077).` },
     { label: 'Colour fastness', value: 'Washing grade 4 or better (ISO 105-C06). Rubbing grade 4 dry, 3 wet (ISO 105-X12). Light grade 4 (ISO 105-B02).' },
     { label: 'Pilling', value: 'Grade 3–4 or better after 2,000 cycles (ISO 12945-2).' },

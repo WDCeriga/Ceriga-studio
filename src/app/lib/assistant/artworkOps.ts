@@ -7,11 +7,12 @@ import {placeOnGarment,garmentPlacements,type PlacementId} from '../../component
 import type { DesignElement } from '../../components/builder/PrintStudioEditor';
 import { DEFAULT_PRINT_METHOD, PRINT_METHODS } from '../../components/builder/PrintStudioEditor';
 import { PATTERN_CATALOG, patternDefinition } from '../patternCatalog';
-import { SHAPE_ASSETS } from '../../components/builder/printsStudio/studioAssets';
+import { LIBRARY_SHAPE_IDS, REPLACED_SHAPES } from '../../components/builder/artwork-engine/geometry/shapes/registry';
 import { studioShapeDefaults } from '../studioShapePresets';
 import { initialPatternSettings, patternAppearance, garmentPatternPlacement, customPatternSettings } from '../patternEditing';
+import { PARAMETRIC_SHAPES } from '../../components/builder/artwork-engine/geometry/shapes/registry';
 import { createShapeEffect, createTextEffect, shapeEffectControls, textEffectControls, SHAPE_EFFECTS, TEXT_EFFECTS, RETIRED_EFFECTS, type TextEffectId } from '../textEffects';
-import { ONE_INK_LOOKS, imageFilterControls, IMAGE_FILTERS, MAX_LOOKS, CUT_LOOKS, SYSTEM_LOOKS, addLook, lookStack, setCutLook, setTopLook, type ImageFilterId, type ImageLook } from '../imageFilters';
+import { ONE_INK_LOOKS, imageFilterControls, IMAGE_FILTERS, MAX_LOOKS, CUT_LOOKS, SYSTEM_LOOKS, addLook, lookStack, lookSettings, setCutLook, setTopLook, type ImageFilterId, type ImageLook } from '../imageFilters';
 import { updateTextCurve } from '../textCurveControls';
 import { CLOTHING_FONT_NAMES,CLOTHING_FONTS } from '../displayFonts';
 import { STUDIO_FONTS, studioFontIdentity } from '../studioFontCatalog';
@@ -51,7 +52,7 @@ export const ARTWORK_FONT_LOOKS: Record<string, string[]> = {
 /** Whether a real bold face exists in the picker's catalogue. */
 const studioBold = (family?: string) => STUDIO_FONTS.find(font => font.family === family)?.weights.includes(700);
 function validateNativeWeight(family:string|undefined,weight:string|undefined){const font=CLOTHING_FONTS.find(font=>font.family===family);if(font&&weight==='bold'&&font.weight<600)throw new ArtworkOpError(`${family} has a regular face only. Use weight normal to keep its actual editable glyphs.`);if(!font&&weight==='bold'&&studioBold(family)===false)throw new ArtworkOpError(`${family} has one weight. Use weight normal.`);}
-export const ARTWORK_SHAPES = SHAPE_ASSETS.filter(shape => shape.id !== 'custom-polygon').map(shape => shape.id);
+export const ARTWORK_SHAPES = LIBRARY_SHAPE_IDS;
 export const ARTWORK_PATTERNS = PATTERN_CATALOG.filter(pattern => pattern.id !== 'custom' && !pattern.retired).map(pattern => pattern.id);
 export const ARTWORK_TEXT_EFFECTS = TEXT_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
 export const ARTWORK_SHAPE_EFFECTS = SHAPE_EFFECTS.filter(effect => !RETIRED_EFFECTS.has(effect.id) && effect.id !== 'image-fill' && effect.id !== 'texture-fill').map(effect => effect.id);
@@ -85,6 +86,7 @@ export function artworkSummary(elements: DesignElement[], scene: ArtworkScene, f
   const shown = elements.filter(element => visibleOnSide(element, scene));
   return shown.slice(-60).map(element => ({
     id: element.id, type: element.type, name: element.layerName,print_method:element.printMethod,finish:effectiveArtworkFinish(element)??null,
+    ...(element.cutOut?.ids.length?{cut_by:element.cutOut.ids,cut_gap:element.cutOut.gap}:{}),...(element.overlapOf?{crossing_of:[element.overlapOf.a,element.overlapOf.b]}:{}),...(element.clipToArtworkIds?.length?{shown_inside:element.clipToArtworkIds}:{}),
     ...(element.garmentAnchorPart?{part_anchor:element.garmentAnchorPart,clip_to_part:element.garmentClipPart??null}:{}),
     ...(element.type === 'text' ? { text: element.content.slice(0, 120), font: element.fontFamily, weight: element.fontWeight, cap_height_cm: round((element.fontSize ?? 30) * CAP / scene.unitsPerCm), colour: element.color, curve: element.textCurveAmount ? (element.textCurveDirection === 'down' ? -1 : 1) * element.textCurveAmount : undefined } : {}),
     ...(element.type === 'shape' ? { shape: element.content, fill: element.shapeFilled ? element.shapeFillColor : undefined, stroke: element.borderWidth ? element.shapeStrokeColor : undefined } : {}),
@@ -138,13 +140,14 @@ export function createText(elements: DesignElement[], scene: ArtworkScene, args:
   return { elements: [...elements, next], selectedId: next.id, summary: `Added ${describe(next)}`, data: { id: next.id } };
 }
 
+const shapeName = (id: string) => PARAMETRIC_SHAPES[id]?.label ?? (id === 'rect' ? 'Rectangle' : id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, ' '));
 export function createShape(elements: DesignElement[], scene: ArtworkScene, args: { shape: string; x?: number; y?: number; width?: number; height?: number; fill?: string; stroke?: string; stroke_width?: number; filled?: boolean; rotation?: number; opacity?: number; name?: string; side?: 'front' | 'back' }): ArtworkResult {
-  const id = ARTWORK_SHAPES.find(shape => shape === args.shape) ?? ARTWORK_SHAPES.find(shape => shape === ({ rectangle: 'rect', square: 'rect', oval: 'ellipse', circle: 'ellipse' } as Record<string, string>)[args.shape]);
+  const id = ARTWORK_SHAPES.find(shape => shape === args.shape) ?? REPLACED_SHAPES[args.shape] ?? ARTWORK_SHAPES.find(shape => shape === ({ rectangle: 'rect', square: 'rect', oval: 'ellipse', circle: 'ellipse' } as Record<string, string>)[args.shape]);
   if (!id) throw new ArtworkOpError(`Shape "${args.shape}" is not available. Choose one of: ${ARTWORK_SHAPES.join(', ')}.`);
   const defaults = studioShapeDefaults(id), at = centre(scene);
   const filled = args.filled ?? (args.fill ? true : defaults.shapeFilled);
   const next: DesignElement = {
-    id: newId(), type: 'shape', content: id, layerName: args.name ?? id,
+    id: newId(), type: 'shape', content: id, layerName: args.name ?? shapeName(id),
     x: args.x ?? at.x, y: args.y ?? at.y, rotation: args.rotation ?? 0, color: args.fill ?? scene.ink, opacity: args.opacity ?? 100, locked: false,
     printMethod: DEFAULT_PRINT_METHOD, aspectLocked: false, side: onSide(scene, args.side),
     ...defaults,
@@ -157,16 +160,31 @@ export function createShape(elements: DesignElement[], scene: ArtworkScene, args
 
 type PatternArgs = {
   pattern: string; colours?: string[]; scale?: number; target?: string; parts?: string[]; cover?: 'garment' | 'parts' | 'area';
-  both_sides?: boolean; keep_collar_plain?: boolean; stripe_cm?: number; repeat_cm?: number; opacity?: number; side?: 'front' | 'back';
+  both_sides?: boolean; keep_collar_plain?: boolean; ground?: string; stripe_cm?: number; repeat_cm?: number; opacity?: number; side?: 'front' | 'back';
   /** A generated tile for pattern "custom", set by the adapter before this runs. */
   source?: { src: string; width: number; height: number; name: string }; layout?: 'grid' | 'brick' | 'half-drop' | 'mirror' | 'random' | 'toss'; name?: string;
 };
+
+/** Everyday and older names, so a request made with one still finds the drawing that replaced it. */
+const PATTERN_NAMES: Record<string, string> = {
+  stripes: 'stripe-even', stripe: 'stripe-even', 'stripes-h': 'stripe-even', diagonal: 'stripe-even', breton: 'stripe-breton', pinstripe: 'stripe-pin', pinstripes: 'stripe-pin',
+  plaid: 'check-flannel', flannel: 'check-flannel', tartan: 'tartan-builder', checks: 'check-board', check: 'check-board', checkerboard: 'check-board', gingham: 'check-vichy', 'check-gingham': 'check-vichy', windowpane: 'check-window', houndstooth: 'check-houndstooth',
+  herringbone: 'weave-herringbone', argyle: 'knit-argyle', 'warped-check': 'graphic-wavy-check', dots: 'dot-polka', 'polka-dots': 'dot-polka', 'polka-dot': 'dot-polka', paisley: 'print-paisley', bandana: 'print-bandana', chevron: 'knit-zigzag',
+  halftone: 'graphic-halftone', topographic: 'graphic-contour', marble: 'dye-marble', 'acid-wash': 'dye-acid', 'mineral-wash': 'dye-acid', 'dye-mineral': 'dye-acid', 'cloud-dye': 'dye-mist', 'dye-cloud': 'dye-mist', 'tie-dye': 'dye-spiral', 'tie-dye-spiral': 'dye-spiral', leopard: 'coat-leopard', 'fur-leopard': 'coat-leopard', 'fur-zebra': 'coat-zebra', 'fur-tiger': 'coat-tiger', cheetah: 'fur-cheetah', zebra: 'coat-zebra', tiger: 'coat-tiger', snake: 'skin-python', cow: 'hide-cow',
+  camo: 'camo-field', camouflage: 'camo-field', 'camo-tiger': 'camo-jungle', 'camo-desert': 'camo-dune', 'camo-abstract': 'camo-splinter', 'camo-shard': 'camo-splinter', 'camo-urban': 'camo-city', 'urban-camo': 'camo-city', 'camo-woodland': 'camo-field', 'digital-camo': 'camo-pixel',
+  hearts: 'street-hearts', stars: 'street-stars', flames: 'street-flames', fire: 'street-flames', 'barbed-wire': 'street-barbed', chains: 'street-chain', chain: 'street-chain', skulls: 'street-skull', crosses: 'street-cross', tribal: 'street-tribal', lightning: 'street-bolt', cherries: 'street-cherry', butterflies: 'street-butterfly', smileys: 'street-smiley', smiley: 'street-smiley',
+  floral: 'floral-hibiscus', flowers: 'floral-daisy', roses: 'floral-rose', rose: 'floral-rose', daisies: 'floral-daisy', hibiscus: 'floral-hibiscus', hawaiian: 'floral-hibiscus', damask: 'floral-damask', 'print-damask': 'floral-damask', neps: 'texture-fleck', 'texture-neps': 'texture-fleck', splatter: 'texture-splat', noise: 'texture-splat', grain: 'texture-fleck', 'texture-spray': 'texture-splat',
+};
+/** `stripes` always meant upright lines; the drawing that replaced it runs across until it is turned. */
+const PATTERN_TURN: Record<string, number> = { stripes: 90, stripe: 90, diagonal: 45 };
 
 /**
  * A repeating pattern, the way the Builder applies one: across the whole garment ("Apply across whole garment"),
  * filling chosen garment parts, or as a free block in the print area. Stripe width and repeat can be given in cm.
  */
 export function createPattern(elements: DesignElement[], scene: ArtworkScene, args: PatternArgs, targets: string[]): ArtworkResult {
+  const asked = args.pattern.trim().toLowerCase().replace(/[\s_]+/g, '-'), turn = ARTWORK_PATTERNS.includes(args.pattern) ? undefined : PATTERN_TURN[asked];
+  if (args.pattern !== 'custom' && !ARTWORK_PATTERNS.includes(args.pattern)) args = { ...args, pattern: ARTWORK_PATTERNS.includes(asked) ? asked : PATTERN_NAMES[asked] ?? args.pattern };
   const custom = args.pattern === 'custom' && Boolean(args.source);
   if (args.pattern === 'custom' && !custom) throw new ArtworkOpError('A custom pattern needs a motif to draw.');
   if (!custom && !ARTWORK_PATTERNS.includes(args.pattern)) throw new ArtworkOpError(`Pattern "${args.pattern}" is not available. Choose one of: ${ARTWORK_PATTERNS.join(', ')}.`);
@@ -192,10 +210,14 @@ export function createPattern(elements: DesignElement[], scene: ArtworkScene, ar
       patternOptions: { width: Math.max(5, Math.min(90, Math.round(args.stripe_cm / repeat * 100))), ...(has('repeats') ? { repeats: 1 } : {}) } });
   } else if (args.stripe_cm) sizing.patternThickness = round(args.stripe_cm * scene.unitsPerCm);
   else if (args.repeat_cm && has('repeats')) sizing.patternOptions = { repeats: 1 };
+  if (turn && has('turn')) sizing.patternOptions = { ...sizing.patternOptions, turn };
+  // These drawings list their ground first, while a request names the stripe or check first and the ground on its own.
+  const inks = args.colours?.length && cloth?.pro && cloth.colors?.[0] === 'Ground' && (args.ground || args.colours.length < cloth.colors.length) && args.colours[0].toLowerCase() !== args.ground?.toLowerCase()
+    ? [args.ground ?? settings.patternColors?.[0] ?? '#FFFFFF', ...args.colours.filter(colour => colour.toLowerCase() !== args.ground?.toLowerCase())] : args.colours;
   const base = (part?: string): DesignElement => ({
     id: newId(), type: 'pattern', content: args.pattern, layerName: `${title}${part ? ` · ${part}` : cover === 'garment' ? ' · whole garment' : ''}`,
     rotation: 0, borderWidth: 0, locked: false, aspectLocked: false, ...settings,
-    ...(args.colours?.length ? { color: args.colours[0], patternColors: multicolour ? args.colours : undefined } : {}),
+    ...(args.colours?.length ? { color: args.colours[0], patternColors: multicolour ? inks : undefined } : {}),
     ...sizing, opacity: args.opacity ?? 100,
     ...(cover === 'area'
       ? { x: at.x, y: at.y, width: scene.area.width, height: scene.area.height, printMethod: DEFAULT_PRINT_METHOD, side: onSide(scene, args.side) }
@@ -256,7 +278,7 @@ export function transformObjects(elements: DesignElement[], args: { ids: string[
     if (args.height && !args.width) width = args.height / ratio;
     const scaleText = element.type === 'text' ? width / Math.max(1, element.width) : 1;
     return { ...element, x: args.x ?? element.x + (args.dx ?? 0), y: args.y ?? element.y + (args.dy ?? 0), width, height,
-      ...(element.type === 'text' && (width!==element.width||height!==element.height) ? {autoWidth:false,autoHeight:false,fontSize:round((element.fontSize??30)*scaleText),textScaleY:(element.textScaleY??100)*(height/Math.max(1,element.height))/scaleText} : {}),
+      ...(element.type === 'text' && (width!==element.width||height!==element.height) ? {...(Math.abs(height/Math.max(1,element.height)/scaleText-1)<.001&&element.textFrameMode==='point'?{}:{autoWidth:false,autoHeight:false}),fontSize:round((element.fontSize??30)*scaleText),textScaleY:(element.textScaleY??100)*(height/Math.max(1,element.height))/scaleText} : {}),
       rotation: args.rotation ?? element.rotation + (args.rotate_by ?? 0) };
   });
   return { elements: next, summary: `Moved or resized ${ids.size} object${ids.size === 1 ? '' : 's'}` };
@@ -337,14 +359,34 @@ function lookValues(id: ImageFilterId, settings: Record<string, number | string>
   }
   return settings;
 }
-export function applyImageFilter(elements: DesignElement[], args: { id: string; filter: string; ink?: string; background?: string; intensity?: number; add?: boolean; cloth?: string; settings?: Record<string, number | string> }): ArtworkResult {
+export function applyImageFilter(elements: DesignElement[], args: { id: string; filter: string; ink?: string; background?: string; intensity?: number; add?: boolean; cloth?: string; settings?: Record<string, number | string>; index?:number; remove?:boolean; hidden?:boolean; move_to?:number; duplicate?:boolean; area?:{points:{x:number;y:number}[];feather?:number;invert?:boolean}; clear_area?:boolean }): ArtworkResult {
   const element = find(elements, args.id);
   if(element.locked)throw new ArtworkOpError('Unlock this object first.');
   if (element.type !== 'image') throw new ArtworkOpError(`${describe(element)} is not an image. Use apply_effect for text and shapes.`);
   if (!ARTWORK_FILTERS.includes(args.filter as ImageFilterId)) throw new ArtworkOpError(`Filter "${args.filter}" is not available. Choose one of: ${ARTWORK_FILTERS.join(', ')}.`);
   const id = args.filter as ImageFilterId, current = element.imageFilter;
+  if(args.add&&args.index!==undefined)throw new ArtworkOpError('Add a new effect or edit an existing index, not both.');
+  if((args.remove||args.hidden!==undefined||args.move_to!==undefined||args.duplicate)&&args.index===undefined)throw new ArtworkOpError('Choose an effect index first.');
+  const stack=lookStack(current);
+  if(args.index!==undefined&&(!Number.isInteger(args.index)||args.index<0||args.index>=stack.length))throw new ArtworkOpError('Read the image effects and choose an existing index.');
+  if(args.area&&args.clear_area)throw new ArtworkOpError('Set an area or clear it, not both.');
+  const area=args.area;
+  if(area&&(area.points.length<3||area.points.length>120||area.points.some(point=>![point.x,point.y].every(value=>Number.isFinite(value)&&value>=0&&value<=1))||area.feather!==undefined&&(!Number.isFinite(area.feather)||area.feather<0||area.feather>100)))throw new ArtworkOpError('Image area needs 3–120 points within 0–1, with feather 0–100.');
+  const areaPatch=area?{area:{parts:[{kind:'shape' as const,points:area.points.map(point=>({...point}))}],...(area.feather!==undefined?{feather:area.feather}:{}),...(area.invert?{invert:true as const}:{})}}:args.clear_area?{area:undefined}:{};
+  if(args.index!==undefined){
+    const index=args.index;
+    if(args.remove){stack.splice(index,1);return{elements:replace(elements,{...element,imageFilter:lookSettings(stack)}),summary:'Removed the image effect'};}
+    if(args.duplicate){if(stack.length>=MAX_LOOKS)throw new ArtworkOpError(`An image can have up to ${MAX_LOOKS} effects.`);stack.splice(index+1,0,structuredClone(stack[index]));return{elements:replace(elements,{...element,imageFilter:lookSettings(stack)}),summary:'Duplicated the editable image effect'};}
+    if(args.move_to!==undefined){if(!Number.isInteger(args.move_to)||args.move_to<0||args.move_to>=stack.length)throw new ArtworkOpError('Choose a valid destination index.');stack.splice(args.move_to,0,...stack.splice(index,1));return{elements:replace(elements,{...element,imageFilter:lookSettings(stack)}),summary:'Reordered the image effect'};}
+    if(id==='none')throw new ArtworkOpError('Use remove to remove one effect; none clears styling effects.');
+    const previous=stack[index];
+    const settings={...lookValues(id,args.settings),...(args.intensity!==undefined?{intensity:args.intensity}:{}),...(args.ink?CUT_LOOKS.includes(id)?{inkColor:args.ink}:{shadowColor:args.ink}:{}),...(args.background?CUT_LOOKS.includes(id)?{backgroundColor:args.background}:{highlightColor:args.background}:{}),...(args.cloth?{cloth:args.cloth}:{}),...(args.hidden!==undefined?{hidden:args.hidden}:{}),...areaPatch};
+    stack[index]={...(previous.id===id?previous:{id,intensity:previous.intensity,hidden:previous.hidden,area:previous.area}),...settings};
+    return{elements:replace(elements,{...element,imageFilter:lookSettings(stack)}),summary:`Updated ${id} at effect ${index}`};
+  }
+
   if (id === 'none') return { elements: replace(elements, { ...element, imageFilter: setTopLook(current, 'none') }), summary: 'Cleared the image effects' };
-  const settings = { ...(args.intensity !== undefined ? { intensity: args.intensity } : {}), ...(args.ink ? CUT_LOOKS.includes(id) ? { inkColor: args.ink } : { shadowColor: args.ink } : {}), ...(args.background ? CUT_LOOKS.includes(id) ? { backgroundColor: args.background } : { highlightColor: args.background } : {}), ...(args.cloth && (ONE_INK_LOOKS.includes(id) || id === 'see-through-halftone' && args.cloth !== 'paper') ? { cloth: args.cloth } : {}), ...lookValues(id, args.settings), ...(id === 'remove-background' ? { backgroundAuto: true } : {}) };
+  const settings = { ...(args.intensity !== undefined ? { intensity: args.intensity } : {}), ...(args.ink ? CUT_LOOKS.includes(id) ? { inkColor: args.ink } : { shadowColor: args.ink } : {}), ...(args.background ? CUT_LOOKS.includes(id) ? { backgroundColor: args.background } : { highlightColor: args.background } : {}), ...(args.cloth && (ONE_INK_LOOKS.includes(id) || id === 'see-through-halftone' && args.cloth !== 'paper') ? { cloth: args.cloth } : {}), ...lookValues(id, args.settings), ...(id === 'remove-background' ? { backgroundAuto: true } : {}), ...areaPatch };
   let imageFilter = current;
   if (CUT_LOOKS.includes(id)) imageFilter = setCutLook(current, { id, intensity: 100, ...settings });
   else if (args.add && lookStack(current).length) {
