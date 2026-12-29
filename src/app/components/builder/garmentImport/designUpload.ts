@@ -2,6 +2,9 @@ import type { DesignElement } from '../PrintStudioEditor';
 import type { ImportedGarment } from '../../../data/importedGarment';
 import { printPlacementOnDrawing } from '../../../lib/printExtraction';
 import type { FoundPrint } from './GarmentImportStudio';
+import { alignPhotoGarment, centrePrint, type ArtworkBox } from '../../../lib/photoArtwork';
+import type { PhotoRead } from '../../../lib/printExtraction';
+import type { StitchSettings } from '../../../data/tshirtStitching';
 import { importedNeckBackingLayer, isInsidePart } from '../../../data/importedGarmentNeckBacking';
 
 /*
@@ -24,6 +27,41 @@ function drawingBox(garment: ImportedGarment, view: 'front' | 'back') {
   const unit=Math.max(x2,y2)>2?2048:1;return x2 > x1 && y2 > y1 ? { x: x1/unit, y: y1/unit, width: (x2-x1)/unit, height: (y2-y1)/unit } : null;
 }
 
+/** What the photo reader said about artwork and stitching on one side. Garments read before it could say have neither. */
+type ReaderNotes = { view?: string; artwork?: { box: number[] }[]; stitching?: { contrast: boolean; colour?: string; look?: string; heavy?: boolean } };
+function readerNotes(garment: ImportedGarment, side: 'front' | 'back'): ReaderNotes | undefined {
+  const all = garment.sourceManifest as unknown as ReaderNotes & { frontView?: ReaderNotes; backView?: ReaderNotes }, own = all[side === 'front' ? 'frontView' : 'backView'];
+  if (own?.artwork || own?.stitching) return own;
+  return all.view === side || side === 'front' && all.view !== 'back' ? all : undefined;
+}
+export const designArtworkBoxes = (garment: ImportedGarment, side: 'front' | 'back') =>
+  readerNotes(garment, side)?.artwork?.map(item => item.box).filter((box): box is [number, number, number, number] => box?.length === 4) as ArtworkBox[] | undefined;
+
+/** The garment's stitching sewn in the thread the picture shows. It is the ordinary Stitching setup, so it stays editable. */
+export function designStitching(garment: ImportedGarment, side: 'front' | 'back', thread: PhotoRead['thread']): ImportedGarment {
+  const said = readerNotes(garment, side)?.stitching, colour = thread?.colour ?? said?.colour;
+  if (garment.stitches || !colour || said && !said.contrast) return garment;
+  const styles: Record<string, StitchSettings['style']> = { twin: 'double', zigzag: 'zigzag', overlock: 'overlock', flatlock: 'flatlock', chain: 'chain' }, style = styles[said?.look ?? ''];
+  const heavy = said ? said.heavy : (thread?.weight ?? 0) > .006;
+  return { ...garment, stitches: { visible: true, weight: 1, color: colour, ...(style ? { style } : {}), ...(heavy ? { thread: 'heavy' as const } : {}) } };
+}
+
+/** Prints on a cropped photo land where they sit on the garment, not where the crop would squeeze them. */
+export async function placePhotoPrints(garment: ImportedGarment, side: 'front' | 'back', prints: FoundPrint[], mask: PhotoRead['mask']): Promise<FoundPrint[]> {
+  const box = drawingBox(garment, side);
+  if (!box || !prints.length) return prints;
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = CELLS;
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  for (const part of garment.parts) if (part.view === side && part.colorable && part.svg) {
+    const image = new Image(); image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(part.svg)}`;
+    await image.decode(); context.drawImage(image, 0, 0, CELLS, CELLS);
+  }
+  const pixels = context.getImageData(0, 0, CELLS, CELLS).data, drawn = new Uint8Array(CELLS * CELLS);
+  for (let p = 0; p < drawn.length; p++) drawn[p] = pixels[p * 4 + 3] > 127 ? 1 : 0;
+  const drawing = { data: drawn, width: CELLS, height: CELLS }, extent = alignPhotoGarment(mask, drawing, prints[0].garment, box);
+  return prints.map(print => ({ ...print, garment: centrePrint(mask, drawing, extent, box, print.box) }));
+}
+
 /** A found print as artwork on the garment, where it sat on the upload. */
 export function designPrintArtwork(garment: ImportedGarment, print: FoundPrint, printMethod: DesignElement['printMethod']): DesignElement | null {
   const box = drawingBox(garment, print.view);
@@ -36,7 +74,8 @@ export function designPrintArtwork(garment: ImportedGarment, print: FoundPrint, 
     x: GARMENT.x - ZONE.x + (place.x + place.width / 2) * GARMENT.size,
     y: GARMENT.y - ZONE.y + (place.y + place.height / 2) * GARMENT.size,
     width, height, rotation: 0, side: print.view, printMethod,
-    aspectLocked: true, imagePixels: { width: print.width, height: print.height },
+    // Uploaded artwork may run over a seam or the garment's edge, as on the real thing; it is never shrunk to fit one part.
+    garmentAllowEdgeWrap: true, aspectLocked: true, imagePixels: { width: print.width, height: print.height },
   } as DesignElement;
 }
 

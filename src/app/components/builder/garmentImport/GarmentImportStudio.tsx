@@ -1,4 +1,5 @@
-import {designInsideLabel,designStructuralPrint} from './designUpload';
+import {designArtworkBoxes,designInsideLabel,designStitching,designStructuralPrint,placePhotoPrints} from './designUpload';
+import type { PhotoRead } from '../../../lib/printExtraction';
 import { garmentPicture, designSourceViews,cropDesignSource,fillPartColours,sourcePartColours,type DesignSourceView} from '../../../lib/designSource';
 import {getProject} from '../../../lib/projectsDb';
 import {getLocalProject} from '../../../lib/localProjects';
@@ -30,7 +31,7 @@ export type FoundPrint = ExtractedPrint & { view: View; keep: boolean; dpi?: num
 export const IMPORT_HANDOFF_KEY = 'ceriga.import.handoff';
 export type AcceptedImport = { prints: FoundPrint[]; colour?: string; printViews?: View[]; notes?: string };
 /** What the customer chose to carry over from the upload. The shape and parts always come over. */
-export type BringOver = { colours: boolean; prints: boolean };
+export type BringOver = { colours: boolean; prints: boolean; stitching: boolean };
 type PendingImage = { file: File; src: string };
 
 type ImportFlow = {
@@ -133,7 +134,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     return { ...previous, [side]: file ? { file, src: URL.createObjectURL(file) } : undefined };
   });
   const [notes, setNotes] = useState('');
-  const [bring, setBring] = useState<BringOver>({ colours: true, prints: true });
+  const [bring, setBring] = useState<BringOver>({ colours: true, prints: true, stitching: true });
   useEffect(() => {
     if (!enabled) return;
     const raw = sessionStorage.getItem(IMPORT_HANDOFF_KEY); if (!raw) return;
@@ -161,6 +162,8 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   const printJobs=useRef(0);
   const printViews=useRef(new Set<View>());
   const printTasks=useRef<Partial<Record<View,Promise<FoundPrint[]>>>>({});
+  // What each picture showed besides its prints: the garment's shape, its thread, and its cloth without the artwork.
+  const reads=useRef<Partial<Record<View,Promise<PhotoRead|undefined>>>>({});
   const [printError,setPrintError]=useState('');
   useEffect(()=>()=>{printGeneration.current.front++;printGeneration.current.back++},[]);
   const [fabricColour, setFabricColour] = useState<Partial<Record<View, string>>>({});
@@ -168,20 +171,27 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   const [backNotes, setBackNotes] = useState('');
   // Prints are cut from the original image on this device while the garment is being read.
   // Only design uploads: in a photo, linings, shadows and hardware read as false prints.
+  const asFound = (items: ExtractedPrint[], side: View): FoundPrint[] => items.map(print => ({ ...print, id: `${side}-${print.id}`, view: side, keep: true }));
   const findPrints = (file: File, side: View) => {
     if (mode !== 'design') return;
     // Ceriga's own line drawing is white: its colour is the one the words name, and it has no prints to find.
     // Either way the side counts as processed, so its colour is handed to the Builder on accept.
     if (file.name === SKETCH_FILE_NAME) { printViews.current.add(side); setFabricColour(previous => ({ ...previous, [side]: colourFromWords(notesRef.current) ?? '#34363B' })); return; }
     // Prints left behind still tell us the fabric colour, so the Colour row never waits forever.
-    if (!bringRef.current.prints) { printViews.current.add(side); const generation = ++printGeneration.current[side]; void garmentPicture(file).then(({ file: image, photo }) => extractPrints(image, { photo, preserveSmallDetails: true, onFabric: hex => { if (printGeneration.current[side] === generation) setFabricColour(previous => ({ ...previous, [side]: hex })); } })).catch(() => undefined); return; }
-    printViews.current.add(side);const generation=++printGeneration.current[side];printJobs.current++;setPrintError('');
+    const wanted = bringRef.current.prints, generation = ++printGeneration.current[side], current = () => printGeneration.current[side] === generation;
+    printViews.current.add(side);
+    let read: PhotoRead | undefined;
+    const options = { preserveSmallDetails: true, onFabric: (hex: string) => { if (current()) setFabricColour(previous => ({ ...previous, [side]: hex })); }, onRead: (found: PhotoRead) => { read = found; } };
+    const found = garmentPicture(file).then(({ file: image, photo }) => extractPrints(image, { ...options, photo }));
+    reads.current[side] = found.then(() => read, () => undefined);
+    if (!wanted) { void found.catch(() => undefined); return; }
+    printJobs.current++;setPrintError('');
     setPrints(previous => previous.filter(print => print.view !== side));
     setFindingPrints(count => count + 1);
     // Preserve the actual uploaded artwork pixels; automatic palette rebuilding damages worn prints.
-    const task=garmentPicture(file).then(({ file: image, photo }) => extractPrints(image, { photo, preserveSmallDetails:true,onFabric: hex => {if(printGeneration.current[side]===generation)setFabricColour(previous => ({ ...previous, [side]: hex }))} })).then(found => found.map(print=>({...print,id:`${side}-${print.id}`,view:side,keep:true})))
-      .then(ready => {if(printGeneration.current[side]===generation)setPrints(previous => [...previous.filter(print => print.view !== side), ...ready]);return ready})
-      .catch(() => {if(printGeneration.current[side]===generation)setPrintError('Print extraction did not finish. You can upload the original artwork in Artwork & prints.');return []}).finally(() => {printJobs.current--;setFindingPrints(count => Math.max(0,count - 1))});printTasks.current[side]=task;
+    printTasks.current[side]=found.then(items => asFound(items, side))
+      .then(ready => {if(current())setPrints(previous => [...previous.filter(print => print.view !== side), ...ready]);return ready})
+      .catch(() => {if(current())setPrintError('Print extraction did not finish. You can upload the original artwork in Artwork & prints.');return []}).finally(() => {printJobs.current--;setFindingPrints(count => Math.max(0,count - 1))});
   };
 
   const [imageType, setImageType] = useState<ImportedInputType>('auto');
@@ -204,7 +214,38 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     const unread = !result.manifest.garmentType || /^(unknown|other|garment)$/i.test(result.manifest.garmentType);
     return { ...result, parts, manifest: unread && noun ? { ...result.manifest, garmentType: noun.toLowerCase() } : result.manifest };
   };
-  const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect, prepareResult:mode==='design'?async (result,updatedViews)=>{let coloured=fromWords(result,updatedViews);for(const side of updatedViews){const file=sourceFiles.current[side];if(bringRef.current.colours&&file&&file.name!==SKETCH_FILE_NAME&&result.parts.some(p=>p.view===side)){try{coloured=await sourcePartColours(coloured,file,side)}catch{setPrintError('Source colours could not be transferred. Review the garment colours before continuing.')}}else if(bringRef.current.colours&&!file)coloured=fillPartColours(coloured,side)}for(const side of updatedViews){const file=sourceFiles.current[side];if(!file)continue;const candidates=await(printTasks.current[side]??Promise.resolve([]));const checked=await Promise.all(candidates.map(async print=>{const inside=await designInsideLabel(coloured,print).catch(()=>false);return{print:inside?{...print,inside,keep:false}:print,structural:!inside&&await designStructuralPrint(coloured,print).catch(()=>false)}}));if(sourceFiles.current[side]===file)setPrints(previous=>[...previous.filter(p=>p.view!==side),...checked.filter(p=>!p.structural).map(p=>p.print)])}return coloured}:undefined,
+  // The drawing is ready: give it the picture's colours, thread and prints.
+  const finishDesign = async (result: ImportedGarment, updatedViews: readonly View[]) => {
+    let garment = fromWords(result, updatedViews);
+    for (const side of updatedViews) {
+      const file = sourceFiles.current[side], bring = bringRef.current;
+      if (!file) { if (bring.colours) garment = fillPartColours(garment, side); continue; }
+      if (file.name === SKETCH_FILE_NAME) continue;
+      const read = await (reads.current[side] ?? Promise.resolve(undefined)).catch(() => undefined);
+      if (bring.colours && result.parts.some(part => part.view === side)) {
+        try { garment = await sourcePartColours(garment, file, side, read?.plain); }
+        catch { setPrintError('Source colours could not be transferred. Review the garment colours before continuing.'); }
+      }
+      if (bring.stitching) garment = designStitching(garment, side, read?.thread);
+      if (!bring.prints) continue;
+      let candidates = await (printTasks.current[side] ?? Promise.resolve([]));
+      const { file: image, photo } = await garmentPicture(file), boxes = designArtworkBoxes(garment, side);
+      if (photo && boxes?.length) {
+        // The reader saw the artwork itself, so it says where to cut. What only the pixels suggested stays as an unticked choice.
+        const seen = asFound(await extractPrints(image, { photo: true, preserveSmallDetails: true, boxes }).catch(() => []), side);
+        const over = (a: FoundPrint, b: FoundPrint) => Math.min(a.box.x + a.box.width, b.box.x + b.box.width) > Math.max(a.box.x, b.box.x) && Math.min(a.box.y + a.box.height, b.box.y + b.box.height) > Math.max(a.box.y, b.box.y);
+        if (seen.length) candidates = [...seen, ...candidates.filter(print => !seen.some(item => over(item, print))).map(print => ({ ...print, id: `${print.id}-maybe`, keep: false }))];
+      } else if (photo && boxes) candidates = candidates.map(print => ({ ...print, keep: false }));
+      if (photo && read) candidates = await placePhotoPrints(garment, side, candidates, read.mask).catch(() => candidates);
+      const drawn = garment, checked = await Promise.all(candidates.map(async print => {
+        const inside = await designInsideLabel(drawn, print).catch(() => false);
+        return { print: inside ? { ...print, inside, keep: false } : print, structural: !inside && await designStructuralPrint(drawn, print).catch(() => false) };
+      }));
+      if (sourceFiles.current[side] === file) setPrints(previous => [...previous.filter(print => print.view !== side), ...checked.filter(item => !item.structural).map(item => item.print)]);
+    }
+    return garment;
+  };
+  const flow = useGarmentImport({ value, view, onChange: change, onReplace, onSelect, prepareResult:mode==='design'?finishDesign:undefined,
     onUploaded: result => { if (!hasView(result, view)) onView(hasView(result, 'front') ? 'front' : 'back'); } });
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   // Illustrator files are drawn into a picture here first (first artboard, white behind it, like a flat drawing).
@@ -479,7 +520,7 @@ export function GarmentImportPanel() {
           placeholder={flow.pending.front ? "What the picture doesn’t show: fabric, stripes, trims, where prints go" : "No picture? Describe the garment, e.g. black ribbed beanie, fold-over cuff, small woven patch"}/></label>
       {design && <fieldset className="gi-bring"><legend>Bring over</legend>
         <div className="gi-bring-row" data-locked=""><span>Shape and parts</span><small>Always</small></div>
-        {([['colours', 'Colours'], ['prints', 'Prints and graphics']] as const).map(([key, label]) =>
+        {([['colours', 'Colours'], ['prints', 'Prints and graphics'], ['stitching', 'Stitching']] as const).map(([key, label]) =>
           <button key={key} type="button" role="switch" aria-checked={flow.bring[key]} className="gi-bring-row" onClick={() => flow.setBring({ ...flow.bring, [key]: !flow.bring[key] })}>
             <span>{label}</span><i aria-hidden="true"/></button>)}
       </fieldset>}
@@ -569,6 +610,8 @@ function FoundSummary({ value }: { value: ImportedGarment }) {
   // After a reload the photo is no longer being read: the colour kept with the parts stands in.
   const colour = flow.colour ?? value.parts.find(part => part.sourceColor && part.view !== 'back')?.sourceColor;
   if (design) rows.push(['Colour', flow.bring.colours ? colour ? <span className="gi-swatch-row"><i style={{ background: colour }}/>{colour.toUpperCase()}</span> : 'Reading…' : 'Not brought over']);
+  const thread = value.stitches?.color;
+  if (design && thread) rows.push(['Stitching', <span className="gi-swatch-row"><i style={{ background: thread }}/>{thread.toUpperCase()}</span>]);
   if (panels) rows.push(['Colour panels', `${panels} found`]);
   if (design && !flow.bring.prints) rows.push(['Prints', 'Not brought over']);
   if (flow.notes.trim()) rows.push(['Your notes', <span className="gi-note-text">{flow.notes.trim()}<small>Goes into the tech pack</small></span>]);

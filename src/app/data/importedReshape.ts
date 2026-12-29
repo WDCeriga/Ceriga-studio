@@ -21,7 +21,8 @@ const SHAPING: Record<ProductKind, string[]> = {
   skirt: ['waist', 'hip', 'hemWidth', 'skirtLength', 'waistbandHeight'], briefs: ['waist', 'hip', 'frontRise'],
   trousers: ['waist', 'hip', 'frontRise', 'thigh', 'knee', 'legOpening', 'inseam', 'outseam', 'waistbandHeight'],
   jumpsuit: ['chestWidth', 'waist', 'hip', 'thigh', 'knee', 'legOpening', 'inseam', 'totalLength', 'sleeveLength'],
-  dress: ['chestWidth', 'waist', 'hip', 'hemWidth', 'dressLength', 'sleeveLength', 'sleeveOpening'], top: ['chestWidth', 'halfLength', 'bottomWidth', 'sleeveLength', 'sleeveOpening'],
+  dress: ['chestWidth', 'waist', 'hip', 'hemWidth', 'dressLength', 'shoulderWidth', 'neckOpening', 'armhole', 'sleeveLength', 'sleeveOpening'],
+  top: ['chestWidth', 'halfLength', 'bottomWidth', 'shoulderWidth', 'neckOpening', 'armhole', 'hoodHeight', 'sleeveLength', 'sleeveOpening'],
 };
 
 /** The measurements that move this product's drawing: only ones found on it. */
@@ -77,6 +78,10 @@ function buildMove(garment: ImportedGarment, view: ImportedGarmentView, ratios: 
   const height = box.bottom - box.top;
   const middle = (id: string) => { const own = line(id); return own && (own.left + own.right) / 2; };
   let centre = (box.left + box.right) / 2, wide: (y: number) => number = () => 1, tall: (y: number) => number = y => y;
+  // A deeper armhole lowers the underarm, on the body and the sleeve alike; the hem stays where it is.
+  let drop: (y: number) => number = () => 0;
+  // The width without the shoulders' own number: what a sleeve follows before the shoulders move it.
+  let plain: ((y: number) => number) | undefined;
   let legs: { crotch: number; hem: number; hip: number; width: (y: number) => number } | undefined;
 
   if (kind === 'beanie') {
@@ -123,8 +128,24 @@ function buildMove(garment: ImportedGarment, view: ImportedGarmentView, ratios: 
       const hems = solid.filter(part => part.semanticType === 'hem' || part.semanticType === 'waistband').map(part => part.bounds?.[1] ?? 1).filter(y => y > from + height * .2);
       const bottom = length?.bottom ?? box.bottom, to = hems.length ? Math.min(...hems) : bottom - height * .04;
       const longer = (r(kind === 'dress' ? 'dressLength' : 'halfLength') - 1) * ((length?.bottom ?? box.bottom) - (length?.top ?? box.top));
-      if (to > from + .02) tall = bands([{ from, to, scale: Math.max(.2, 1 + longer / (to - from)) }]);
-      wide = steps([[from, r('chestWidth')], at('waist'), at('hip'), [bottom, r(kind === 'dress' ? 'hemWidth' : 'bottomWidth')]]);
+      const lower = to > from + .02 ? bands([{ from, to, scale: Math.max(.2, 1 + longer / (to - from)) }]) : (y: number) => y;
+      const shoulder = line('shoulderWidth'), neck = line('neckOpening'), hood = line('hoodHeight');
+      const shoulderY = shoulder && (shoulder.top + shoulder.bottom) / 2, armTops = solid.filter(part => part.semanticType === 'sleeve').map(part => part.bounds?.[1] ?? 1);
+      // A taller hood grows upwards from where the shoulders start, so the body under it stays put.
+      const hoodEnd = hood ? Math.max(hood.top + (hood.bottom - hood.top) * .5, Math.min(hood.bottom, ...armTops, shoulderY ?? 1)) : box.top, rise = hood ? (r('hoodHeight') - 1) * (hood.bottom - hood.top) : 0;
+      // The neck and the shoulders follow the chest until they are given a number of their own.
+      const neckRatio = ratios.neckOpening ?? r('chestWidth'), shoulderRatio = ratios.shoulderWidth ?? r('chestWidth');
+      const level = shoulderY !== undefined && shoulderY < from - .02 ? shoulderY : undefined, neckY = Math.min(neck ? (neck.top + neck.bottom) / 2 : hood ? hoodEnd : box.top, (level ?? from) - .02);
+      wide = steps([[neckY, neckRatio], level === undefined ? undefined : [level, shoulderRatio], [from, r('chestWidth')], at('waist'), at('hip'), [bottom, r(kind === 'dress' ? 'hemWidth' : 'bottomWidth')]]);
+      plain = steps([[from, r('chestWidth')], at('waist'), at('hip'), [bottom, r(kind === 'dress' ? 'hemWidth' : 'bottomWidth')]]);
+      const armhole = guides.get('armhole');
+      if (armhole && ratios.armhole && to > from + .02) {
+        const top = Math.min(armhole.y1, armhole.y2) / 1000, end = Math.max(armhole.y1, armhole.y2) / 1000, x = (value: number, y: number) => (value / 1000 - centre) * wide(y);
+        const run = x(armhole.x2, armhole.y2 / 1000) - x(armhole.x1, armhole.y1 / 1000), long = Math.hypot(armhole.x2 - armhole.x1, armhole.y2 - armhole.y1) / 1000 * ratios.armhole;
+        const deeper = Math.max(-(end - top) * .6, Math.min((to - end) * .6, Math.sqrt(Math.max(0, long * long - run * run)) - (end - top)));
+        drop = y => deeper * clamp((y - top) / Math.max(.01, end - top)) * (1 - clamp((y - end) / Math.max(.01, to - end)));
+      }
+      tall = y => lower(y) + drop(y) - (rise ? rise * (1 - clamp((y - box.top) / Math.max(.01, hoodEnd - box.top))) : 0);
     }
   }
 
@@ -169,20 +190,26 @@ function buildMove(garment: ImportedGarment, view: ImportedGarmentView, ratios: 
     const cross = along[0] * edge[1] - along[1] * edge[0], grow: Point = run ? [run[1][0] - run[0][0], run[1][1] - run[0][1]] : along;
     const outwards = Math.sign(cross) || 1, toCuff = (x: number, y: number) => Math.max(0, ((cuff[0] - x) * edge[1] - (cuff[1] - y) * edge[0]) * outwards);
     const share = (from: number, to: number) => from <= 0 ? 0 : from / (from + to);
-    const longer = r('sleeveLength') - 1, wider = r('sleeveOpening') - 1, base = wide(under[1]) - 1;
+    const longer = r('sleeveLength') - 1, wider = r('sleeveOpening') - 1, even = plain ?? wide, base = even(under[1]) - 1;
+    // Wider shoulders carry the top edge of the sleeve out; it comes back evenly to the cuff, and the underarm stays.
+    const out = (shoulder[0] - centre) * (wide(shoulder[1]) - even(shoulder[1])), acrossOf = (x: number, y: number) => (x - start[0]) * -along[1] + (y - start[1]) * along[0], topSide = acrossOf(...shoulder), lowSide = acrossOf(...under);
     const middleRow = edgeAt(under[1] + (cuff[1] - under[1]) * .5), ownRow = points.filter(point => Math.abs(point[1] - (under[1] + (cuff[1] - under[1]) * .5)) < .02).map(point => point[0]);
     const hangs = cuff[1] > under[1] + .1 && Boolean(middleRow && ownRow.length) && (side < 0 ? middleRow!.outer[0] - Math.max(...ownRow) : Math.min(...ownRow) - middleRow!.outer[1]) < .05;
     // 0 at the armhole and 1 at the opening; a hanging sleeve gets longer from the underarm down.
     const below = (x: number, y: number) => ((x - under[0]) * along[0] + (y - under[1]) * along[1]) / length;
     return [{ side, move: (x: number, y: number): Point => {
-      const out = away(x, y), rest = toCuff(x, y), t = share(out, rest), stretch = hangs ? share(below(x, y), rest) : t, free = clamp(out / reach * 5);
+      const gone = away(x, y), rest = toCuff(x, y), t = share(gone, rest), stretch = hangs ? share(below(x, y), rest) : t, free = clamp(gone / reach * 5);
       const across = ((y - start[1]) * along[0] - (x - start[0]) * along[1]) / (cross || 1);
       let shift = ((1 - free) * (x - centre) + free * (start[0] - centre)) * base;
       if (hangs && y > under[1]) { // A hanging sleeve rests against the body, so it follows the body's side.
         const down = Math.min(y, lowest / rows), row = edgeAt(down), pushed = row ? (row.outer[side < 0 ? 0 : 1] - centre) * (wide(down) - 1) : 0;
         if (row) shift += (pushed - shift) * clamp((y - under[1]) * 12);
       }
-      return [x + shift + grow[0] * longer * stretch + edge[0] * across * wider * t, y + grow[1] * longer * stretch + edge[1] * across * wider * t];
+      if (out) {
+        const near = 1 - clamp(gone / reach * 5), seam = (x - centre) * (wide(y) - even(y)), high = clamp((acrossOf(x, y) - lowSide) / (topSide - lowSide || 1)), carried = out * high * (1 - t);
+        shift += seam * near * near + carried * (1 - near * near);
+      }
+      return [x + shift + grow[0] * longer * stretch + edge[0] * across * wider * t, y + grow[1] * longer * stretch + edge[1] * across * wider * t + drop(y) * (1 - t)];
     } }];
   });
 

@@ -1,4 +1,5 @@
 import { sameFabricColour } from './designSource';
+import { cutArtwork, readPhotoArtwork, type ArtworkBox, type ContrastThread } from './photoArtwork';
 /**
  * Finds the prints on an uploaded garment image and cuts each one out as a
  * transparent PNG at the image's own resolution. Runs on this device: no API call.
@@ -250,7 +251,49 @@ function photoPrints(image: HTMLImageElement, garmentSmall: Uint8Array, sw: numb
 }
 
 /** `onFabric` gets the garment's main fabric colour as hex, even when no print is found. */
-export async function extractPrints(source: string | Blob, options: { maxPrints?: number; onFabric?: (hex: string) => void; preserveSmallDetails?:boolean; photo?: boolean } = {}): Promise<ExtractedPrint[]> {
+export type PhotoRead = {
+  /** The garment in the picture, at the analysis size. */
+  mask: { data: Uint8Array; width: number; height: number };
+  /** Stitching in another colour than the cloth. */
+  thread?: ContrastThread;
+  /** The picture with its artwork painted over in the cloth's colour, so a print is never read as a part's fabric. */
+  plain?: File;
+};
+type ExtractOptions = { maxPrints?: number; onFabric?: (hex: string) => void; preserveSmallDetails?: boolean; photo?: boolean;
+  /** Where the photo reader saw artwork. Without it the picture decides alone. */
+  boxes?: readonly ArtworkBox[]; onRead?: (read: PhotoRead) => void };
+
+/** Coloured, large or edge-to-edge artwork on a photo, and the thread colour. Small dark or light lettering is left to `photoPrints`. */
+async function colourArtwork(image: HTMLImageElement, garment: Uint8Array, sw: number, sh: number, garmentBox: ExtractedPrint['garment'], main: RGB, options: ExtractOptions) {
+  const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight)), w = Math.round(image.naturalWidth * scale), h = Math.round(image.naturalHeight * scale);
+  const small = canvasOf(w, h); small.context.drawImage(image, 0, 0, w, h);
+  const data = small.context.getImageData(0, 0, w, h), mask = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) mask[y * w + x] = garment[Math.min(sh - 1, Math.floor(y * sh / h)) * sw + Math.min(sw - 1, Math.floor(x * sw / w))];
+  const { groups, thread } = readPhotoArtwork(data.data, mask, w, h, main, { boxes: options.boxes?.length ? options.boxes : undefined, maxGroups: options.maxPrints ?? 6 });
+  let area = 0; for (const value of mask) area += value;
+  const prints: ExtractedPrint[] = [];
+  if (options.photo && groups.length) {
+    const full = canvasOf(image.naturalWidth, image.naturalHeight); full.context.drawImage(image, 0, 0);
+    const pixels = full.context.getImageData(0, 0, image.naturalWidth, image.naturalHeight);
+    for (const group of groups) {
+      const cut = cutArtwork(pixels, group, scale, w, h, main), out = canvasOf(cut.width, cut.height);
+      out.context.putImageData(new ImageData(cut.data, cut.width, cut.height), 0, 0);
+      prints.push({ id: `print-${prints.length + 1}`, dataUrl: out.canvas.toDataURL('image/png'), width: cut.width, height: cut.height, box: cut.box, garment: garmentBox, coverage: group.area / Math.max(1, area) });
+    }
+  }
+  let plain: File | undefined;
+  if (options.photo && groups.length) {
+    const reach = 3;
+    for (const group of groups) for (const p of group.pixels) { const x = p % w, y = (p - x) / w; for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) { const q = (y + dy) * w + x + dx; if (x + dx < 0 || x + dx >= w || q < 0 || q >= mask.length || !mask[q]) continue; for (let k = 0; k < 3; k++) data.data[q * 4 + k] = main[k]; } }
+    small.context.putImageData(data, 0, 0);
+    const blob = await new Promise<Blob | null>(resolve => small.canvas.toBlob(resolve, 'image/png'));
+    if (blob) plain = new File([blob], 'fabric.png', { type: 'image/png' });
+  }
+  options.onRead?.({ mask: { data: garment, width: sw, height: sh }, thread, plain });
+  return prints;
+}
+
+export async function extractPrints(source: string | Blob, options: ExtractOptions = {}): Promise<ExtractedPrint[]> {
   const image = await loadImage(source);
   const fullWidth = image.naturalWidth, fullHeight = image.naturalHeight;
   if (!fullWidth || !fullHeight) return [];
@@ -273,7 +316,14 @@ export async function extractPrints(source: string | Blob, options: { maxPrints?
   const { fabric, main } = fabricColours(data, garment);
   if (main) options.onFabric?.(hexOf(main));
 
-  if (options.photo) return photoPrints(image, garmentRaw, width, height, { x: gx0 / width, y: gy0 / height, width: (gx1 - gx0 + 1) / width, height: (gy1 - gy0 + 1) / height }, options.maxPrints ?? 4);
+  const extent = { x: gx0 / width, y: gy0 / height, width: (gx1 - gx0 + 1) / width, height: (gy1 - gy0 + 1) / height };
+  const coloured = options.photo || options.onRead ? await colourArtwork(image, garmentRaw, width, height, extent, main ?? fabric[0], options) : [];
+  if (options.photo) {
+    if (options.boxes?.length && coloured.length) return coloured;
+    const apart = (a: ExtractedPrint, b: ExtractedPrint) => a.box.x > b.box.x + b.box.width || b.box.x > a.box.x + a.box.width || a.box.y > b.box.y + b.box.height || b.box.y > a.box.y + a.box.height;
+    const words = photoPrints(image, garmentRaw, width, height, extent, options.maxPrints ?? 4).filter(word => coloured.every(print => apart(word, print)));
+    return [...coloured, ...words].slice(0, options.maxPrints ?? 6).map((print, index) => ({ ...print, id: `print-${index + 1}` }));
+  }
 
   const candidate: Uint8Array = new Uint8Array(garment.length);
   // Drawing lines, seams, zips and shadows are dark and colourless. Those must be solid to count as a

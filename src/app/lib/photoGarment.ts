@@ -40,6 +40,47 @@ function blur(source: Float32Array, w: number, h: number, radius: number) {
   return from;
 }
 
+/**
+ * Lettering in a colour of its own that reaches the garment's edge (across a hood, along a hem) looks like "not garment"
+ * and was cut away with the wall. It belongs to the garment when most of its edge lies against the garment and its
+ * colour is nowhere in the background.
+ */
+function keepArtwork(px: Uint8ClampedArray, mask: Uint8Array, w: number, h: number) {
+  const outside: number[] = [];
+  for (let p = 0; p < mask.length; p += 7) if (!mask[p]) outside.push(p);
+  if (outside.length < 50) return;
+  const middle = (k: number) => outside.map(p => px[p * 4 + k]).sort((a, b) => a - b)[outside.length >> 1];
+  const wall = [middle(0), middle(1), middle(2)], gap = (p: number) => colourGap(px[p * 4], px[p * 4 + 1], px[p * 4 + 2], wall);
+  let area = 0; for (const value of mask) area += value;
+  const { label, found } = components(p => !mask[p] && gap(p) > 55, w, h);
+  const reach = Math.max(3, Math.round(Math.max(w, h) / 160)), touching = found.map(() => 0), around = found.map(() => 0);
+  for (let p = 0; p < mask.length; p++) {
+    const id = label[p]; if (id < 0) continue;
+    const x = p % w;
+    // The edge itself is a blend of both colours, so the pixel that counts is a few steps further out.
+    for (const [q, far] of [[x ? p - 1 : -1, x >= reach ? p - reach : -1], [x < w - 1 ? p + 1 : -1, x < w - reach ? p + reach : -1], [p - w, p - w * reach], [p + w, p + w * reach]])
+      if (q >= 0 && q < mask.length && label[q] !== id && far >= 0 && far < mask.length) { around[id]++; if (mask[far] || label[far] === id) touching[id]++; }
+  }
+  const sums = found.map(() => [0, 0, 0]);
+  for (let p = 0; p < mask.length; p++) if (label[p] >= 0) for (let k = 0; k < 3; k++) sums[label[p]][k] += px[p * 4 + k];
+  const colours = sums.map((sum, id) => sum.map(v => v / Math.max(1, found[id].area)));
+  const sized = (id: number) => found[id].area > area * .0004 && found[id].area < area * .5, sure = found.map((_, id) => sized(id) && touching[id] > around[id] * .5);
+  // The first and last letters lie half against the wall: they count when they match a letter that is surely on the garment.
+  const mine = found.map((_, id) => sure[id] || sized(id) && touching[id] > around[id] * .15 && colours.some((other, i) => sure[i] && colourGap(colours[id][0], colours[id][1], colours[id][2], other) < 40));
+  for (let p = 0; p < mask.length; p++) if (label[p] >= 0 && mine[label[p]]) mask[p] = 1;
+  // And the blended edge between the two.
+  const edge: number[] = [];
+  for (let y = reach; y < h - reach; y++) for (let x = reach; x < w - reach; x++) { const p = y * w + x; if (!mask[p] && (mask[p - reach] && mask[p + reach] || mask[p - w * reach] && mask[p + w * reach])) edge.push(p); }
+  if (mine.some(Boolean)) for (const p of edge) mask[p] = 1;
+}
+
+/** How far a colour is from another one in hue and strength, whatever the light on it. */
+export function colourGap(r: number, g: number, b: number, from: readonly number[]) {
+  const tone = (r1: number, g1: number, b1: number) => r1 * .299 + g1 * .587 + b1 * .114;
+  const light = tone(r, g, b), base = Math.max(12, tone(from[0], from[1], from[2])), scale = Math.max(.35, Math.min(1.5, light / base));
+  return Math.hypot(r - light - (from[0] - base) * scale, g - light - (from[1] - base) * scale, b - light - (from[2] - base) * scale);
+}
+
 /** 1 where the garment is, or null when it cannot be told from what is behind it. */
 export function photoGarmentMask(px: Uint8ClampedArray, w: number, h: number): Uint8Array | null {
   const n = w * h, rim = Math.max(3, Math.round(Math.min(w, h) * .05));
@@ -64,6 +105,7 @@ export function photoGarmentMask(px: Uint8ClampedArray, w: number, h: number): U
     for (let p = 0; p < n; p++) { const k = bin(px[p * 4], px[p * 4 + 1], px[p * 4 + 2]); (mask[p] ? garment : behind)[k]++; }
   }
   if (!mask) return null;
+  keepArtwork(px, mask, w, h);
   let area = 0, x0 = w, y0 = h, x1 = 0, y1 = 0, rimHit = 0;
   for (let p = 0; p < n; p++) if (mask[p]) { const x = p % w, y = (p - x) / w; area++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); if (!x || !y || x === w - 1 || y === h - 1) rimHit++; }
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1;

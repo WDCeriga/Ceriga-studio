@@ -591,6 +591,8 @@ function normalizedGarmentClassification(value: string): string {
 }
 
 /** Replace only the requested view. Existing other-view IDs, edits, colours and source evidence survive unchanged. */
+/** What the photo reader saw on this view (labels, artwork, stitching) stays with the view when two uploads become one garment. */
+const readerNotes = (garment: ImportedGarment) => Object.fromEntries(['insideLabels', 'artwork', 'stitching'].flatMap(key => { const value = (garment.sourceManifest as unknown as Record<string, unknown>)[key]; return value === undefined ? [] : [[key, value]]; }));
 export function mergeImportedGarmentView(existing: ImportedGarment, incoming: ImportedGarment, view: ImportedGarmentView): ImportedGarment {
   existing = normalizeImportedGarment({...existing,measurementGuidePlacements:{...existing.measurementGuidePlacements,[view]:undefined}});
   incoming = normalizeImportedGarment(incoming);
@@ -660,7 +662,7 @@ export function mergeImportedGarmentView(existing: ImportedGarment, incoming: Im
     manifest: { ...existing.manifest, [viewKey]: metadata(incoming, view),
       ...(hasImportedGarmentView(existing, otherView) ? { [otherKey]: metadata(existing, otherView) } : {}),
       uncertainties: [...new Set([...existing.manifest.uncertainties.filter(note => note !== replacedInferenceNotice), ...incoming.manifest.uncertainties])] },
-    sourceManifest: { ...existing.sourceManifest, regions: sourceRegions, [viewKey]: metadata(incoming, view) },
+    sourceManifest: { ...existing.sourceManifest, regions: sourceRegions, [viewKey]: { ...metadata(incoming, view), ...readerNotes(incoming) } },
     ...(primaryReplaced ? { constructionRegions: incomingViewMetadata.constructionRegions, processingMode: incomingViewMetadata.processingMode, inputDetection: incomingViewMetadata.inputDetection,
       tracePreview: incomingViewMetadata.tracePreview, sourceImage: incomingViewMetadata.sourceImage ?? '', cleanDrawing: incomingViewMetadata.cleanDrawing ?? '',
       lineArtSvg: incomingViewMetadata.lineArtSvg ?? '', stitchSvg: incomingViewMetadata.stitchSvg ?? '',
