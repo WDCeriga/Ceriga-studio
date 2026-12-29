@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { orderFacts, readJobCard, readPhotoCheck, jobCardPrompt } from '../shared/factoryAi.ts';
 import { testDatabase, asAccount } from './support/testDatabase.mjs';
-const facts = orderFacts({ product: 'Hoodie', specification: { gsm: 400, email: 'a@b.ie', customerName: 'A', storagePath: 'x/y', artwork: [{ id: '1', content: 'data:image/png;base64,AAAA', printMethod: 'DTG', widthCm: 28 }], notes: 'Wash first', link: 'https://x.y' } });
+const facts = orderFacts({ product: 'Hoodie', specification: { gsm: 400, email: 'a@b.ie', customerName: 'A', storagePath: 'x/y', artwork: [{ id: '1', content: 'data:image/png;base64,AAAA', printMethod: 'DTG', widthCm: 28 }], notes: 'Wash first', fileName: 'studioArtwork-1.png', link: 'https://x.y' } });
 assert.deepEqual(facts, { product: 'Hoodie', specification: { gsm: 400, artwork: [{ printMethod: 'DTG', widthCm: 28 }], notes: 'Wash first' } });
 const card = readJobCard({ summary: ' A hoodie ', stages: [{ stage: 'sewing', title: 'Dikiş', steps: ['a', '', 'b'] }, { stage: 'bad', title: '', steps: ['x'] }, { stage: 'cutting', title: 'Kesim', steps: ['c'] }], watch: ['w'], missing: 'no' });
 assert.deepEqual([card.summary, card.stages.map(item => item.stage), card.stages[1].steps, card.missing], ['A hoodie', ['cutting', 'sewing'], ['a', 'b'], []]);

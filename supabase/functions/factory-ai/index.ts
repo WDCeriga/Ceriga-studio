@@ -73,7 +73,7 @@ Deno.serve(async request=>{
       content.push({type:'input_text',text:'The approved design:'},...design,...taken.flatMap((item,index)=>[{type:'input_text',text:'Factory photo '+(index+1)+':'},item!]));
     }
     const meter=edgeAiUsage(db,identity.user.id,action==='card'?'factory_job_card':'factory_photo_check',booking.data.id);
-    undo=null;
+    const release=undo;undo=null;
     let answer:Response;
     try{
       answer=await meter.fetch('https://api.openai.com/v1/responses',{method:'POST',signal:AbortSignal.timeout(110000),headers:{Authorization:'Bearer '+config.apiKey,'Content-Type':'application/json'},
@@ -82,8 +82,14 @@ Deno.serve(async request=>{
           text:{format:{type:'json_schema',name:action==='card'?'job_card':'photo_check',strict:true,schema:action==='card'?JOB_CARD_SCHEMA:PHOTO_CHECK_SCHEMA}},
           input:[{role:'user',content}]})});
     }catch{throw new Refused('Ceriga AI took too long. Try again.',504);}
-    const output=await answer.json().catch(()=>null) as {status?:string;output?:{type:string;content?:{type:string;text?:string}[]}[]}|null;
+    const output=await answer.json().catch(()=>null) as {status?:string;error?:{code?:string|null;type?:string}|null;output?:{type:string;content?:{type:string;text?:string}[]}[]}|null;
     await meter.flush();
+    if(answer.status===401||answer.status===403){
+      // The saved key was refused, so nothing was charged: free the booking. Only the reason and the key's shape are logged, never the key.
+      undo=release;const key=config.apiKey;
+      console.error('[factory-ai] key refused',answer.status,output?.error?.code??output?.error?.type??'no reason',JSON.stringify({startsRight:key.startsWith('sk-'),length:key.length,plain:/^[\w-]+$/.test(key)}));
+      throw new Refused('Ceriga AI is not connected right now. Please tell Ceriga.',503);
+    }
     if(!answer.ok||!output||output.status==='incomplete'){console.error('[factory-ai]',answer.status);throw new Refused('Ceriga AI could not finish this. Try again in a minute.',502);}
     const words=(output.output??[]).filter(item=>item.type==='message').flatMap(item=>item.content??[]).filter(part=>part.type==='output_text').map(part=>part.text??'').join('');
     let parsed:unknown;try{parsed=JSON.parse(words);}catch{throw new Refused('Ceriga AI could not finish this. Try again in a minute.',502);}

@@ -731,3 +731,5 @@ input[type='search']::-webkit-search-decoration { -webkit-appearance: none; }
   .cx-main { margin-left: 252px; } .cx-create { left: 262px; }
   .cx-shell[data-rail] .cx-main { margin-left: 72px; } .cx-shell[data-rail] .cx-create { left: 82px; } .cx-shell[data-rail] .cx-pm { left: 80px; }
 }
+/* Hidden labels stay inside the page instead of stretching it past its end. */
+.cx-main { position: relative; }
