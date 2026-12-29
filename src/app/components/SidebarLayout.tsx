@@ -18,6 +18,7 @@ import { loadPrefs } from '../lib/settings';
 import { SETTINGS_EVENT, syncSettings } from '../lib/accountSettings';
 import { rememberPage, useScrollMemory } from '../lib/navigation';
 import '@fontsource/barlow-condensed/800.css';
+import { CerigaMark } from './CerigaMark';
 
 interface SidebarLayoutProps {
   children: ReactNode;
@@ -322,7 +323,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
         <div className="cx-side-top">
           <Link to="/dashboard" className="cx-brand" aria-label="Ceriga home">
             <span className="cx-wordmark">CERIGA<i>.</i></span>
-            <img className="cx-mark" src="/favicon.svg" alt="" aria-hidden="true" width={28} height={28} />
+            <CerigaMark />
           </Link>
           <button type="button" className="cx-icon-btn cx-rail-toggle" onClick={toggleRail} aria-pressed={rail} aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} title={rail ? 'Expand sidebar' : 'Collapse sidebar'}>
             <PanelLeft size={15} strokeWidth={1.8} />

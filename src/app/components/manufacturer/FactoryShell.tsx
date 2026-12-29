@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { BarChart3, Bell, CalendarRange, Camera, ChevronRight, House, Layers, LogOut, Menu, MessageCircle, Package, PanelLeft, Settings, Users, type LucideIcon } from 'lucide-react';
 import '@fontsource/barlow-condensed/800.css';
+import { CerigaMark } from '../CerigaMark';
 import { useAuth } from '../../contexts/AuthContext';
 import { factoryManagementPages } from '../../contexts/FactoryAccessContext';
 import { preloadFactoryPages } from '../../factoryPages';
@@ -51,7 +52,7 @@ export function FactoryShell({ factoryName, unread, allowed, onLogout, children 
 
   return <div className="cx cx-shell fx-shell dashboard-redesign-shell" data-rail={collapsed || undefined} data-rail-forced={narrow || undefined}>
     <aside className="cx-side" aria-label={t('nav.workspace')}>
-      <div className="cx-side-top"><Link to="/manufacturer" className="cx-brand" aria-label={'Ceriga, ' + f('nav_home')}><span className="cx-wordmark">Ceriga<i>.</i></span><span className="cx-wordmark cx-mark" aria-hidden>C<i>.</i></span></Link>
+      <div className="cx-side-top"><Link to="/manufacturer" className="cx-brand" aria-label={'Ceriga, ' + f('nav_home')}><span className="cx-wordmark">CERIGA<i>.</i></span><CerigaMark /></Link>
         <button type="button" className="cx-icon-btn cx-rail-toggle" onClick={toggle} aria-label={t(rail ? 'nav.expand' : 'nav.collapse')}><PanelLeft size={16} aria-hidden /></button></div>
       {updating && <Link to={update} className="cx-new" aria-label={f('updateProduction')}><Camera size={16} aria-hidden /><span>{f('updateProduction')}</span></Link>}
       <nav className="cx-nav" aria-label={t('nav.workspace')}>{daily.map(row)}</nav>
@@ -61,7 +62,7 @@ export function FactoryShell({ factoryName, unread, allowed, onLogout, children 
           <button type="button" className="cx-icon-btn" onClick={onLogout} aria-label={t('authentication.logout')}><LogOut size={15} aria-hidden /></button></div></div>
     </aside>
 
-    <header className="cx-topbar"><Link to="/manufacturer" className="cx-brand" aria-label={'Ceriga, ' + f('nav_home')}><span className="cx-wordmark">Ceriga<i>.</i></span></Link><span className="fx-top-name">{factoryName}</span>
+    <header className="cx-topbar"><Link to="/manufacturer" className="cx-brand" aria-label={'Ceriga, ' + f('nav_home')}><span className="cx-wordmark">CERIGA<i>.</i></span></Link><span className="fx-top-name">{factoryName}</span>
       <Link to="/manufacturer/notifications" className="cx-icon-btn fx-bell" aria-label={t('nav.notifications')}><Bell size={19} aria-hidden />{unread > 0 && <b className="cx-badge">{unread > 9 ? '9+' : unread}</b>}</Link></header>
 
     <main className="cx-main"><div className="fx-content">{children}</div></main>

@@ -8,12 +8,12 @@ html.studio-light {
   --secondary: #f5f5f4; --secondary-foreground: #262626;
   --muted: #f5f5f4; --muted-foreground: #737373;
   --accent: #f5f5f4; --accent-foreground: #262626;
-  --border: #e8e8e6; --input: #e8e8e6; --input-background: #ffffff; --switch-background: #d4d4d2;
+  --border: #d0d0ce; --input: #e8e8e6; --input-background: #ffffff; --switch-background: #d4d4d2;
   --ring: #262626;
   --sidebar: #fbfbfa; --sidebar-foreground: #262626; --sidebar-primary: #262626; --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f1f1ef; --sidebar-accent-foreground: #262626; --sidebar-border: #ebebe9; --sidebar-ring: #262626;
+  --sidebar-accent: #f1f1ef; --sidebar-accent-foreground: #262626; --sidebar-border: #d3d3d1; --sidebar-ring: #262626;
   --ceriga-bg: #ffffff; --ceriga-bg-elevated: #fbfbfa; --ceriga-surface: #ffffff;
-  --ceriga-border: #e8e8e6; --ceriga-border-strong: #dcdcd9; --ceriga-border-dashed: #d4d4d1;
+  --ceriga-border: #d0d0ce; --ceriga-border-strong: #dcdcd9; --ceriga-border-dashed: #d4d4d1;
   --ceriga-text: #262626; --ceriga-text-secondary: #525252; --ceriga-text-muted: #737373; --ceriga-text-faint: #8a8a8a; --ceriga-text-dim: #a3a3a3;
   --ceriga-accent: #262626; --ceriga-accent-soft: #000000; --ceriga-accent-bg: #f5f5f4; --ceriga-nav-hover: #f5f5f4; --ceriga-progress-track: #ececea;
   --ceriga-status-progress-bg: #fdf5eb; --ceriga-status-progress-text: #9a5b17; --ceriga-status-progress-border: #f0dcc2;
@@ -24,8 +24,8 @@ html.studio-light, html.studio-light body, html.studio-light #root, html.studio-
 html.studio-light .ceriga-page-eyebrow { font-size: 10px; letter-spacing: 0.14em; color: #8a8a8a; margin-bottom: 0.35rem; }
 html.studio-light .ceriga-page-title { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; color: #262626; }
 html.studio-light .ceriga-page-sub { font-size: 13px; color: #737373; }
-html.studio-light .ceriga-btn-ghost { border-color: #e2e2df; }
-html.studio-light .ceriga-btn-ghost:hover { background: #f5f5f4; border-color: #d4d4d1; }
+html.studio-light .ceriga-btn-ghost { border-color: #cacac7; }
+html.studio-light .ceriga-btn-ghost:hover { background: #f5f5f4; border-color: #bcbcb9; }
 html.studio-light .ceriga-btn-primary { font-weight: 500; }
 html.studio-light .ceriga-overlay { background: rgb(0 0 0 / 0.28); }
 html.studio-light input, html.studio-light textarea, html.studio-light select { color-scheme: light; }
@@ -52,14 +52,14 @@ html.studio-light [class~="bg-[#FF3B30]" i] { background-color: #000000; }
 html.studio-light [class~="bg-[#FF3B30]/10" i] { background-color: rgb(0 0 0 / 0.1); }
 html.studio-light [class~="bg-[#FF3B30]/12" i] { background-color: rgb(0 0 0 / 0.12); }
 html.studio-light [class~="bg-[#FF3B30]/15" i] { background-color: rgb(0 0 0 / 0.15); }
-html.studio-light [class~="border-[#161618]" i] { border-color: #f1f1f2; }
-html.studio-light [class~="border-[#171717]" i] { border-color: #f1f1f1; }
-html.studio-light [class~="border-[#252528]" i] { border-color: #e7e7e9; }
-html.studio-light [class~="border-[#2E2E32]" i] { border-color: #e1e1e3; }
-html.studio-light [class~="border-[#333338]" i] { border-color: #dddde0; }
-html.studio-light [class~="border-[#3A3A40]" i] { border-color: #d9d9dc; }
-html.studio-light [class~="border-[#5A4530]" i] { border-color: #e0d9d2; }
-html.studio-light [class~="divide-[#252528]" i] { border-color: #e7e7e9; }
+html.studio-light [class~="border-[#161618]" i] { border-color: #d9d9da; }
+html.studio-light [class~="border-[#171717]" i] { border-color: #d9d9d9; }
+html.studio-light [class~="border-[#252528]" i] { border-color: #cfcfd1; }
+html.studio-light [class~="border-[#2E2E32]" i] { border-color: #c9c9cb; }
+html.studio-light [class~="border-[#333338]" i] { border-color: #c5c5c8; }
+html.studio-light [class~="border-[#3A3A40]" i] { border-color: #c1c1c4; }
+html.studio-light [class~="border-[#5A4530]" i] { border-color: #c8c1ba; }
+html.studio-light [class~="divide-[#252528]" i] { border-color: #cfcfd1; }
 html.studio-light [class~="from-[#252528]" i] { --tw-gradient-from: #f1f1f2; }
 html.studio-light [class~="text-[#4285F4]" i] { color: #0c58d5; }
 html.studio-light [class~="text-[#A3A3A8]" i] { color: #636369; }
@@ -75,8 +75,8 @@ html.studio-light [class~="hover:bg-[#CC2D24]/10" i]:hover { background-color: r
 html.studio-light [class~="hover:bg-[#CC2D24]/90" i]:hover { background-color: rgb(38 38 38 / 0.9); }
 html.studio-light [class~="hover:bg-[#E5534A]" i]:hover { background-color: #000000; }
 html.studio-light [class~="hover:bg-[#FF3B30]/90" i]:hover { background-color: rgb(0 0 0 / 0.9); }
-html.studio-light [class~="hover:border-[#333338]" i]:hover { border-color: #dddde0; }
-html.studio-light [class~="hover:border-[#3A3A40]" i]:hover { border-color: #d9d9dc; }
+html.studio-light [class~="hover:border-[#333338]" i]:hover { border-color: #c5c5c8; }
+html.studio-light [class~="hover:border-[#3A3A40]" i]:hover { border-color: #c1c1c4; }
 html.studio-light [class~="hover:border-[#4A4A52]" i]:hover { border-color: #ceced3; }
 html.studio-light [class~="hover:text-[#A3A3A8]" i]:hover { color: #636369; }
 html.studio-light [class~="hover:text-[#F0EEEE]" i]:hover { color: #1f1b1b; }

@@ -1,19 +1,19 @@
 /* Factory workspace shell. Uses the customer app's sidebar and tab bar (app-shell.css); only what differs is here. */
 .fx-shell.dashboard-redesign-shell { background: #fff !important; }
 .fx-nav-label { margin-top: 2px; }
-.fx-shell .cx-side { gap: 14px; }
-.fx-shell .cx-nav-item { height: 34px; } .fx-shell .cx-nav-item svg { width: 16px; height: 16px; }
+.fx-shell .cx-side { gap: 12px; }
+.fx-shell .cx-nav-item { height: 30px; } .fx-shell .cx-nav-item svg { width: 14px; height: 14px; }
 .fx-side-end { display: grid; gap: 4px; margin-top: auto; }
 .fx-side-end .cx-me-text { display: grid; flex: 1; min-width: 0; } .fx-side-end .cx-me-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx-shell.dashboard-redesign-shell main > .fx-content { box-sizing: border-box; max-width: 1480px; margin: 0 auto; padding: 30px 36px 56px; }
-.fx-top-name { flex: 1; overflow: hidden; padding: 0 10px; color: var(--cx-muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
-.fx-bell { position: relative; } .fx-bell .cx-badge { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; font-size: 10px; }
+.fx-shell.dashboard-redesign-shell main > .fx-content { box-sizing: border-box; max-width: 1288px; margin: 0 auto; padding: 26px 31px 49px; }
+.fx-top-name { flex: 1; overflow: hidden; padding: 0 9px; color: var(--cx-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.fx-bell { position: relative; } .fx-bell .cx-badge { position: absolute; top: 2px; right: 0; min-width: 14px; height: 14px; font-size: 10px; }
 .fx-shell[data-rail] .fx-nav-label { display: none; }
 .fx-shell[data-rail] .fx-side-end .cx-me { flex-direction: column; gap: 6px; }
 .fx-shell[data-rail] .cx-new { box-sizing: border-box; }
-.fx-sheet-language { padding: 4px 0 14px; }
-.fx-tabbar button:not(.cx-tab-new) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 50px; border: 0; background: none; color: var(--cx-muted); font: var(--cx-t-meta); font-size: 10.5px; }
-.fx-tabbar button svg { width: 20px; height: 20px; } .fx-tabbar a.cx-tab-new { color: #fff; height: 38px; }
+.fx-sheet-language { padding: 4px 0 12px; }
+.fx-tabbar button:not(.cx-tab-new) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 44px; border: 0; background: none; color: var(--cx-muted); font: var(--cx-t-meta); font-size: 10.5px; }
+.fx-tabbar button svg { width: 17px; height: 17px; } .fx-tabbar a.cx-tab-new { color: #fff; height: 33px; }
 .fx-tabbar a.cx-tab-new svg { color: #fff; }
-@media (max-width: 1179px) { .fx-shell.dashboard-redesign-shell main > .fx-content { padding: 26px 24px 48px; } }
+@media (max-width: 1179px) { .fx-shell.dashboard-redesign-shell main > .fx-content { padding: 23px 21px 42px; } }
 @media (max-width: 767px) { .fx-shell.dashboard-redesign-shell main > .fx-content { padding: 18px 16px 96px; } }

@@ -26,7 +26,7 @@
 .od-options { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
 .od-options[data-n='1'] { --n: 1; max-width: 320px; }
 .od-options[data-n='2'] { --n: 2; }
-.od-option { display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.04); }
+.od-option { display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,.04); }
 .od-option-kind { font: var(--cx-t-meta); font-size: 11px; color: var(--cx-faint); }
 .od-option b { font: 600 14px/1.3 var(--cx-font); color: var(--cx-ink); }
 .od-option-desc { font: var(--cx-t-meta); color: var(--cx-muted); }
@@ -98,13 +98,13 @@
 .od-product > .oa { --oa: 100%; width: 100%; height: 100%; border-radius: 0; background: transparent; }
 .od-product > .oa img { max-width: 52%; max-height: 78%; }
 .od-product > .oa > svg { width: 96px; height: 96px; }
-.od-product-open { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 7px; background: #fff; font: 500 11.5px/1 var(--cx-font); color: var(--cx-ink); box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.06); }
+.od-product-open { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 7px; background: #fff; font: 500 11.5px/1 var(--cx-font); color: var(--cx-ink); box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,.06); }
 .od-product-open:hover { background: #f4f4f2; }
 .od-status { height: 26px; padding: 0 11px 0 10px; font-size: 12.5px; }
 .od-idcell { display: inline-flex; align-items: center; gap: 4px; }
 .od-copy { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px -4px -4px 0; border: 0; border-radius: 6px; background: transparent; color: var(--cx-muted); cursor: pointer; }
 .od-copy:hover { background: var(--cx-tint); color: var(--cx-ink); }
-.od-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.07), 0 1px 2px rgba(0,0,0,.03); }
+.od-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.14), 0 1px 2px rgba(0,0,0,.03); }
 .od-card-h { display: flex; align-items: center; gap: 7px; font: 600 13px var(--cx-font); color: var(--cx-ink); }
 .od-card-h svg { color: var(--cx-muted); }
 .od-card-h em { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: var(--cx-tint); font: 500 11px var(--cx-font); font-style: normal; color: var(--cx-ink-2, #3a3a37); }
@@ -118,7 +118,7 @@
 .od-facts-tight > div { padding: 6px 0; }
 .od-facts-tight > div:last-child { border-bottom: 0; }
 .od-colour { display: inline-flex; align-items: center; gap: 6px; }
-.od-colour i { width: 12px; height: 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.od-colour i { width: 12px; height: 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.19); }
 .od-facts { margin: 0; display: flex; flex-direction: column; }
 .od-facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--cx-line); font: var(--cx-t-desc); }
 .od-facts dt { color: var(--cx-muted); }
@@ -225,7 +225,7 @@ select.fm-input { appearance: none; padding-right: 28px; background: #fff url("d
 .fm-files button { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--cx-muted); cursor: pointer; }
 .fm-files button:hover { background: var(--cx-active); color: var(--cx-ink); }
 .co-card { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 14px; background: var(--cx-tile-stone); }
-.co-card .od-facts > div { border-color: rgba(0,0,0,.07); }
+.co-card .od-facts > div { border-color: rgba(0,0,0,0.14); }
 .co-total dt, .co-total dd { font-weight: 600; color: var(--cx-ink) !important; font-size: 15px; }
 .co-pay { height: 40px; justify-content: center; gap: 6px; font-size: 13.5px; }
 .co-note { display: flex; align-items: center; gap: 6px; margin: 0; font: var(--cx-t-meta); color: var(--cx-muted); }

@@ -8,7 +8,7 @@ layoutImports['../../i18n/LanguageProvider']={LanguageSelect:()=>React.createEle
 layoutImports['./ManufacturerSecurity']={ManufacturerMfaGate:({children})=>React.createElement(React.Fragment,null,children)};layoutImports['./ManufacturerLoading']={ManufacturerLoading:()=>React.createElement('section',{role:'status'},'Loading')};
 layoutImports['../../lib/lastAnswer']={forgetAnswers(){}};layoutImports['./floor/FloorProvider']={FloorProvider:({children})=>children};
 globalThis.window={matchMedia:()=>({matches:false,addEventListener(){},removeEventListener(){}})};globalThis.localStorage={getItem:()=>null,setItem(){}};
-const shellImports={...layoutImports,'../../factoryPages':{preloadFactoryPages(){}},'../../lib/factoryFloor':{initials:name=>name.slice(0,2)},'../HoverTips':{HoverTips:()=>null},'../Sheet':{Sheet:({open,children})=>open?children:null},'./floor/floorText':{floorText:key=>key}};
+const shellImports={...layoutImports,'../../factoryPages':{preloadFactoryPages(){}},'../../lib/factoryFloor':{initials:name=>name.slice(0,2)},'../CerigaMark':{CerigaMark:()=>null},'../HoverTips':{HoverTips:()=>null},'../Sheet':{Sheet:({open,children})=>open?children:null},'./floor/floorText':{floorText:key=>key}};
 layoutImports['./FactoryShell']=await load('src/app/components/manufacturer/FactoryShell.tsx',shellImports);
 const{ManufacturerLayout}=await load('src/app/components/manufacturer/ManufacturerLayout.tsx',layoutImports);
 const at=(path,body)=>{pathname=path;return renderToStaticMarkup(React.createElement(ManufacturerLayout,null,body));};

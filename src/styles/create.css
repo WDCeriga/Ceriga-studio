@@ -23,7 +23,7 @@
 .cr-base-go {
   position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
   border-radius: 7px; background: #fff; color: var(--cx-ink); font: 500 11.5px/1 var(--cx-font);
-  box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.06);
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,.06);
   opacity: 0; transform: translateY(3px); transition: opacity .15s ease-out, transform .15s ease-out;
 }
 .cr-base:hover .cr-base-go, .cr-base:focus-visible .cr-base-go { opacity: 1; transform: none; }
@@ -130,7 +130,7 @@
 .cr-tile-foot small { font: var(--cx-t-meta); color: var(--cx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cr-tile-go {
   display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; background: #fff; color: var(--cx-ink);
-  box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.07); transition: transform .15s ease-out;
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,.07); transition: transform .15s ease-out;
 }
 .cr-tile:hover .cr-tile-go { transform: translateX(2px); }
 
@@ -148,7 +148,7 @@
 .cr-card-btn {
   display: inline-flex; align-items: center; gap: 6px; width: fit-content; height: 32px; margin-top: auto; padding: 0 14px;
   border-radius: 999px; background: #fff; color: var(--cx-ink); font: 500 12.5px/1 var(--cx-font);
-  box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.07);
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,.07);
 }
 .cr-card-btn svg { transition: transform .15s ease-out; }
 .cr-card:hover .cr-card-btn svg { transform: translateX(2px); }
@@ -210,7 +210,7 @@ legend.np-label { margin-bottom: 10px; } /* legends ignore the fieldset's flex g
 .np-dialog {
   width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 26px 26px 22px; border: 0; border-radius: 18px;
   background: #fff; color: var(--cx-ink, #1f1f1d); font-family: var(--cx-font, Inter, system-ui, sans-serif); overflow: auto; container-type: inline-size;
-  box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 12px 32px -8px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.05);
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.13), 0 12px 32px -8px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.05);
 }
 .np-dialog[open] { animation: np-in .2s cubic-bezier(.2,.8,.2,1); }
 .np-dialog::backdrop { background: rgba(24,24,22,.32); animation: np-fade .2s ease-out; }
@@ -229,7 +229,7 @@ legend.np-label { margin-bottom: 10px; } /* legends ignore the fieldset's flex g
 
 /* A small tech pack sheet: header, flat, measurement rows. Used where a design becomes a tech pack. */
 .tp-mini { display: flex !important; flex-direction: column; gap: 3px; padding: 5px !important; aspect-ratio: auto !important; background: #fff !important; }
-.tp-mini-h { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding-bottom: 3px; border-bottom: 1px solid #d9d9da; font: 800 6.5px/1 'Barlow Condensed', Inter, sans-serif; color: #1f1f1d; }
+.tp-mini-h { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding-bottom: 3px; border-bottom: 1px solid #c1c1c2; font: 800 6.5px/1 'Barlow Condensed', Inter, sans-serif; color: #1f1f1d; }
 .tp-mini-h em { font-style: normal; color: #c81919; }
 .tp-mini-h i { font: 500 5.5px/1 Inter, sans-serif; font-style: normal; color: #8a8984; }
 .tp-mini-art { display: block; flex: 1; min-height: 0; background: #f1f1ef; border-radius: 2px; padding: 2px; }

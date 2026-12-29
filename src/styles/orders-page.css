@@ -132,10 +132,10 @@
 .op-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .oc {
   display: flex; flex-direction: column; min-width: 0; padding: 8px; border-radius: 18px; background: #fff;
-  box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 1px 2px -1px rgba(0,0,0,.06), 0 2px 4px rgba(0,0,0,.03);
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.13), 0 1px 2px -1px rgba(0,0,0,.06), 0 2px 4px rgba(0,0,0,.03);
   transition: box-shadow .15s ease-out;
 }
-.oc:hover { box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 1px 2px -1px rgba(0,0,0,.08), 0 6px 16px -4px rgba(0,0,0,.08); }
+.oc:hover { box-shadow: 0 0 0 1px rgba(0,0,0,0.15), 0 1px 2px -1px rgba(0,0,0,.08), 0 6px 16px -4px rgba(0,0,0,.08); }
 .oc[data-you] { box-shadow: 0 0 0 1.5px rgba(200,40,34,.35), 0 2px 8px -2px rgba(200,40,34,.12); }
 .oc-stage { position: relative; display: grid; place-items: center; height: 172px; border-radius: 12px; overflow: hidden; transition: filter .15s ease; }
 .oc-stage:hover { box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .025); }
@@ -152,7 +152,7 @@
 .oc-name { flex: 1; min-width: 0; font: 500 14px/1.3 var(--cx-font); color: var(--cx-ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .oc-name:hover { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: rgba(0,0,0,.3); }
 .oc-title .op-more { margin: -6px -6px -6px 0; }
-.oc-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.oc-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.19); }
 .oc-meta { margin: 0; font-size: 12px; color: var(--cx-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Tracker: dots joined by a line, done in green, the current step in the status colour. */
@@ -179,7 +179,7 @@
 .oc-price small { margin-top: 2px; font-size: 11.5px; color: var(--cx-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .oc-foot .cx-btn { flex: none; }
 
-.op-menu { z-index: 60; min-width: 180px; padding: 5px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 12px 32px -8px rgba(0,0,0,.18); font: 13px Inter, system-ui, sans-serif; color: #1f1f1d; }
+.op-menu { z-index: 60; min-width: 180px; padding: 5px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.13), 0 12px 32px -8px rgba(0,0,0,.18); font: 13px Inter, system-ui, sans-serif; color: #1f1f1d; }
 .op-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; outline: none; cursor: pointer; }
 .op-menu-item[data-highlighted] { background: #ececeb; }
 .op-more { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--cx-muted); cursor: pointer; }

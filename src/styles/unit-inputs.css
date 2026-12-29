@@ -1,6 +1,6 @@
 /* One field owns the border and focus; unit suffixes never form a second box. */
 :is(.studio-number>div,.studio-slider-value,.studio-gradient-values label>div,div:has(>input[type=number]):has(>small)){
- display:flex!important;align-items:center;gap:8px;min-width:0;border:1px solid #dedede!important;border-radius:6px!important;background:#fff!important;padding:0 10px!important;box-shadow:none!important;transition:border-color .15s,box-shadow .15s;
+ display:flex!important;align-items:center;gap:8px;min-width:0;border:1px solid #c6c6c6!important;border-radius:6px!important;background:#fff!important;padding:0 10px!important;box-shadow:none!important;transition:border-color .15s,box-shadow .15s;
 }
 :is(.studio-number>div,.studio-slider-value,.studio-gradient-values label>div,div:has(>input[type=number]):has(>small)):focus-within{
  border-color:#737373!important;box-shadow:0 0 0 2px #1717170a!important;
