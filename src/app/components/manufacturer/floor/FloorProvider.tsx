@@ -44,9 +44,9 @@ export function usePeople(orderId: string): Teammate[] {
   return (floor?.data.people[orderId] ?? []).flatMap(id => floor!.data.team.find(person => person.id === id) ?? []);
 }
 
-/** The order's real front picture once it is on screen, else null. */
+/** The order's real front picture once it is on screen, or its artwork when it came without one, else null. */
 export function useCover(orderId: string | undefined, target: { current: Element | null }) {
-  const floor = useFloor(), documentId = orderId ? floor?.data.covers[orderId] : undefined, factoryId = floor?.factoryId;
+  const floor = useFloor(), front = orderId ? floor?.data.covers[orderId] : undefined, documentId = front ?? (orderId ? floor?.data.art?.[orderId] : undefined), factoryId = floor?.factoryId;
   const [picture, setPicture] = useState<{ id: string; url: string } | null>(null);
   useEffect(() => {
     if (!documentId || !factoryId || !orderId || !target.current) return;
@@ -56,5 +56,5 @@ export function useCover(orderId: string | undefined, target: { current: Element
     seen.observe(target.current);
     return () => { active = false; seen.disconnect(); };
   }, [orderId, documentId, factoryId, target]);
-  return picture && picture.id === documentId ? picture.url : null;
+  return picture && picture.id === documentId ? { url: picture.url, artwork: !front } : null;
 }

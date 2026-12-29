@@ -3,7 +3,7 @@ import { getSupabase } from './supabaseClient';
 
 /** Pictures and people for the factory's order pages (supabase/migrations/202612290006_factory_floor.sql). */
 export type Teammate = { id: string; name: string; role: string; me: boolean };
-export type FloorData = { covers: Record<string, string>; people: Record<string, string[]>; team: Teammate[]; canAssign: boolean };
+export type FloorData = { covers: Record<string, string>; /** Artwork of orders that came without a garment picture. */ art?: Record<string, string>; people: Record<string, string[]>; team: Teammate[]; canAssign: boolean };
 
 export async function loadFloor(): Promise<FloorData> {
   const { data, error } = await getSupabase().rpc('factory_floor');

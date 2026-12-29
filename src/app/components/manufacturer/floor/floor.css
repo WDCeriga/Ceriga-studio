@@ -1,6 +1,8 @@
 /* The factory floor in pictures: order cards, the stage board and who works on what. */
 .fx-shell { --fl-ink: var(--fx-ink); --fl-soft: var(--fx-muted); --fl-faint: var(--fx-muted); --fl-line: var(--fx-fill); --fl-tile: var(--fx-soft); --fl-red: var(--fx-bad); --fl-amber: #8a5200; }
 .ob-garment-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* An order that came without a garment picture shows its artwork, with room around it. */
+.fx-shell .ob .ob-garment-print img { padding: 2px; box-sizing: border-box; mix-blend-mode: normal; } .fx-shell .ob .ob-garment-print.ob-garment-large img, .fx-shell .op .op-picture .ob-garment-print img { padding: 14%; mix-blend-mode: normal; }
 .fx-shell .ob-garment { width: 38px; height: 38px; overflow: hidden; border-radius: 8px; background: var(--fx-soft); }
 .fx-shell .ob .ob-garment svg { width: 24px; height: 24px; } .fx-shell .ob-garment-photo { padding: 2px; }
 .fx-shell .ob-garment-large { width: 100%; height: 100%; padding: 0; background: none; border-radius: 0; }

@@ -43,7 +43,7 @@ const SHAPES: Record<GarmentType, ReactNode> = {
 /** The order's own front picture on factory pages, once it has loaded; a drawing in the garment's colour until then and everywhere else. */
 export function GarmentArt({ order, large = false }: { order: Pick<BoardOrder, 'garmentType' | 'tint'> & { id?: string }; large?: boolean }) {
   const tile = useRef<HTMLSpanElement>(null), picture = useCover(order.id, tile);
-  if (picture) return <span ref={tile} className={'ob-garment ob-garment-photo' + (large ? ' ob-garment-large' : '')} aria-hidden><img src={picture} alt="" draggable={false} /></span>;
+  if (picture) return <span ref={tile} className={'ob-garment ob-garment-photo' + (picture.artwork ? ' ob-garment-print' : '') + (large ? ' ob-garment-large' : '')} aria-hidden><img src={picture.url} alt="" draggable={false} /></span>;
   return <span ref={tile} className={'ob-garment' + (large ? ' ob-garment-large' : '')} aria-hidden>
     <svg viewBox="0 0 32 32" fill={TINTS.find(([name]) => name === order.tint)?.[2] ?? '#a3a6ad'}>{SHAPES[order.garmentType]}</svg>
   </span>;

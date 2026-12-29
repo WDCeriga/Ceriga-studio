@@ -106,7 +106,9 @@ export function OrdersWorkspace({ role, board, permissions = [], crumb, actions,
     </DropdownMenuContent>
   </DropdownMenu>;
 
-  const count = (which: BoardView) => orders.filter(order => inView(order, which) && (which !== 'everything' || isActive(order))).length;
+  // A factory's Mine, like All, is the work still in hand.
+  const openOnly = (which: BoardView) => which === 'everything' || (which === 'my' && role === 'factory');
+  const count = (which: BoardView) => orders.filter(order => inView(order, which) && (!openOnly(which) || isActive(order))).length;
   const viewMenu = () => <><DropdownMenu>
     <DropdownMenuTrigger className="ob-view-button"><span>{b('viewLabel')}</span><strong>{b('view_' + view)}</strong>{view === home && <em>{b('yourDefault')}</em>}<ChevronDown aria-hidden /></DropdownMenuTrigger>
     <DropdownMenuContent align="start" className="ob-menu ob-view-menu">
@@ -208,7 +210,7 @@ export function OrdersWorkspace({ role, board, permissions = [], crumb, actions,
 
   if (role === 'factory') {
     const pills = (['everything', 'needs', 'quotes', 'production', 'quality', 'shipping', 'my'] as const).filter(item => item !== 'quotes' || permissions.includes('quote') || view === 'quotes');
-    const active = shown.filter(order => view !== 'everything' || filtered || isActive(order));
+    const active = shown.filter(order => !openOnly(view) || filtered || isActive(order));
     const grouped = { ...workspace, visit, menu };
     return <div className="ob fl-page" data-role={role} aria-busy={loading}>
       <header className="fl-head"><h1>{b('title')}</h1>{searchBox}{layoutSwitch}{actions}</header>
