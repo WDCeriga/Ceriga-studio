@@ -31,7 +31,7 @@ export function PhoneLink({ orderId, title }: { orderId: string; title: string }
   const copy = () => navigator.clipboard.writeText(link).then(() => toast.success(text('copied')), () => setError(text('failed')));
   const last = status?.sentAt && status.sentKind ? text('lastSent', { what: text(status.sentKind), date: shortDate(status.sentAt) }) : status?.openedAt ? text('opened', { date: shortDate(status.openedAt) }) : status?.active ? text('notOpened') : '';
   return <>
-    <button type="button" className="ob-button" onClick={show}><Smartphone aria-hidden />{text('button')}</button>
+    <button type="button" className="ob-button pl-open" onClick={show}><Smartphone aria-hidden />{text('button')}</button>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="ob ob-sheet pl-sheet sm:max-w-md">
       <DialogTitle>{text('title')}</DialogTitle><DialogDescription>{text('help')}</DialogDescription>
       {last && <p className="pl-last">{last}</p>}
