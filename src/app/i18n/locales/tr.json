@@ -13772,5 +13772,27 @@
     "noFactory": "Paneli görmek için etkin bir fabrika gerekir.",
     "setupText": "Ceriga’nın sipariş gönderebilmesi için kurulumu tamamlayın.",
     "setupLink": "Kuruluma devam et"
+  },
+  "phoneLink": {
+    "button": "Telefon bağlantısı",
+    "title": "Bu siparişi telefondan güncelleyin",
+    "help": "Bağlantıya sahip olan herkes siparişin zamanında veya gecikmeli olduğunu bildirebilir ya da fotoğraf ekleyebilir. Giriş yapmaz ve yalnızca bu siparişi görür.",
+    "make": "Bağlantı oluştur",
+    "another": "Yeni bağlantı oluştur",
+    "copy": "Kopyala",
+    "copied": "Bağlantı kopyalandı",
+    "whatsapp": "WhatsApp ile gönder",
+    "message": "Lütfen bu siparişi buradan güncelleyin: {{title}}. Giriş gerekmez. {{link}}",
+    "works": "Bağlantılar 90 gün veya sipariş gönderilene kadar çalışır.",
+    "off": "Bağlantıları kapat",
+    "isOff": "Bağlantılar kapatıldı",
+    "notYet": "Bağlantı üretim başlayınca açılır.",
+    "lastSent": "Bağlantıdan son güncelleme: {{what}}, {{date}}",
+    "opened": "Son açılış {{date}}. Henüz bir şey gönderilmedi.",
+    "notOpened": "Henüz açılmadı.",
+    "onTrack": "zamanında",
+    "delayed": "gecikecek",
+    "photos": "fotoğraf",
+    "failed": "Bu işlem olmadı. Tekrar deneyin."
   }
 }

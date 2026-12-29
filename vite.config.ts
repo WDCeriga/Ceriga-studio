@@ -61,7 +61,8 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 900,
-    rollupOptions: { output: { manualChunks(id) {
+    // update.html is the phone page of one order: small on purpose, so it shares nothing with the app.
+    rollupOptions: { input: { index: path.resolve(projectRoot, 'index.html'), update: path.resolve(projectRoot, 'update.html') }, output: { manualChunks(id) {
       // Vite's lazy-loading helper is used by every page. Left alone, Rollup put it inside pdf-vendor,
       // so every page downloaded the PDF libraries (~740 KB) just to load the helper.
       if (id.includes('vite/preload-helper')) return 'vite-runtime';

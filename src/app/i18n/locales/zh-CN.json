@@ -13772,5 +13772,27 @@
     "noFactory": "需要有效的工厂账户才能查看仪表板。",
     "setupText": "完成设置后，Ceriga 即可向您派单。",
     "setupLink": "继续设置"
+  },
+  "phoneLink": {
+    "button": "手机链接",
+    "title": "用手机更新此订单",
+    "help": "拿到链接的人可以回复按时或延迟，也可以添加照片。无需登录，只能看到此订单。",
+    "make": "生成链接",
+    "another": "再生成一个链接",
+    "copy": "复制",
+    "copied": "链接已复制",
+    "whatsapp": "用 WhatsApp 发送",
+    "message": "请在这里更新订单：{{title}}。无需登录。{{link}}",
+    "works": "链接有效期为 90 天，或到订单发货为止。",
+    "off": "关闭链接",
+    "isOff": "链接已关闭",
+    "notYet": "开始生产后才能使用链接。",
+    "lastSent": "链接的上次更新：{{what}}，{{date}}",
+    "opened": "上次打开：{{date}}。尚未发送内容。",
+    "notOpened": "尚未打开。",
+    "onTrack": "按时",
+    "delayed": "延迟",
+    "photos": "照片",
+    "failed": "操作未成功，请重试。"
   }
 }

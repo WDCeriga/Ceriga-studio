@@ -30,6 +30,10 @@
   ],
   "rewrites": [
     {
+      "source": "/update",
+      "destination": "/update.html"
+    },
+    {
       "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }

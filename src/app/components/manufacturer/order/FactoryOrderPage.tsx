@@ -14,6 +14,7 @@ import { keepAnswer, lastAnswer } from '../../../lib/lastAnswer';
 import { getOrder } from '../../../lib/ordersDb';
 import { clientRecord, factFromOrder, openingTab, orderSizes, orderSteps, orderTabHref, orderTabs, orderUnits, requestedUnits, spareCapacity, specSummary, type OrderTab } from '../../../lib/orderPage';
 import { getSupabase } from '../../../lib/supabaseClient';
+import { PhoneLink } from '../../orders/PhoneLink';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../ui/dropdown-menu';
 import { Empty, GarmentArt, HealthPill, dueText, joined, shortDate, unitsText, useBoardText } from '../../orders/board/parts';
 import { OrderCommunication } from '../../orders/OrderCommunication';
@@ -185,6 +186,7 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
       <div className="op-title"><h1>{order.title || b('untitled')}</h1><HealthPill health={order.health} />
         <span className="op-title-actions">{tabs.includes('messages') && <Link className="ob-button" to={toMessages}><MessageSquare aria-hidden />{o('messageCeriga')}</Link>}
           {canCard && !carding && <Link className="ob-button" to={orderTabHref(order.id, tab) + '&card=1'}><ClipboardList aria-hidden />{aiText('jobCard')}</Link>}
+          {!comparison && order.released && ['sample', 'bulk'].includes(order.group) && permissions.includes('production') && <PhoneLink orderId={order.id} title={order.title || b('untitled')} />}
           <DropdownMenu><DropdownMenuTrigger className="ob-button op-more" aria-label={b('moreFor', { title: order.title })}><MoreHorizontal aria-hidden /></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="ob-menu">
               <DropdownMenuItem onSelect={() => void star()}><Star aria-hidden />{b(order.starred ? 'unstarShort' : 'starShort')}</DropdownMenuItem>

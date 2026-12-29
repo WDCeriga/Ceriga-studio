@@ -13772,5 +13772,27 @@
     "noFactory": "Un espace usine actif est nécessaire pour voir le tableau de bord.",
     "setupText": "Terminez la configuration pour que Ceriga vous envoie des commandes.",
     "setupLink": "Continuer"
+  },
+  "phoneLink": {
+    "button": "Lien mobile",
+    "title": "Mettre à jour cette commande par téléphone",
+    "help": "Toute personne ayant le lien peut dire si la commande est dans les temps ou en retard, ou ajouter des photos. Elle ne se connecte pas et ne voit que cette commande.",
+    "make": "Créer un lien",
+    "another": "Créer un autre lien",
+    "copy": "Copier",
+    "copied": "Lien copié",
+    "whatsapp": "Envoyer sur WhatsApp",
+    "message": "Mettez cette commande à jour ici : {{title}}. Aucune connexion nécessaire. {{link}}",
+    "works": "Les liens fonctionnent 90 jours ou jusqu'à l'expédition.",
+    "off": "Désactiver les liens",
+    "isOff": "Liens désactivés",
+    "notYet": "Le lien ouvre une fois la production lancée.",
+    "lastSent": "Dernière mise à jour par le lien : {{what}}, {{date}}",
+    "opened": "Ouvert pour la dernière fois le {{date}}. Rien envoyé pour le moment.",
+    "notOpened": "Pas encore ouvert.",
+    "onTrack": "dans les temps",
+    "delayed": "en retard",
+    "photos": "photos",
+    "failed": "Cela n'a pas fonctionné. Réessayez."
   }
 }
