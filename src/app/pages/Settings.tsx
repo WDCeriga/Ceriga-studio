@@ -161,8 +161,7 @@ export default function Settings() {
         </>}
 
         {!overview && tab === 'notifications' && <Section id="notifications" title="Notifications" saved={saved('notifications')} note="Updates always show in your Inbox. Choose what else reaches you.">
-          <Toggle title="Email" subtitle="Quotes, payments and order updates" checked={prefs.notifyEmail} onChange={(v) => commit({ ...prefs, notifyEmail: v }, 'notifications')} />
-          <Toggle title="Text messages" subtitle="Shipping and production updates" checked={prefs.notifyText} onChange={(v) => commit({ ...prefs, notifyText: v }, 'notifications')} />
+          <Toggle title="Email" subtitle={`Quotes, delivery dates, photos and shipping${user?.email ? `, to ${user.email}` : ''}`} checked={prefs.notifyEmail} onChange={(v) => commit({ ...prefs, notifyEmail: v }, 'notifications')} />
           <Toggle title="Product news" subtitle="New features and release notes" checked={prefs.notifyNews} onChange={(v) => commit({ ...prefs, notifyNews: v }, 'notifications')} />
         </Section>}
 

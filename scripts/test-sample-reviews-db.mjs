@@ -7,7 +7,7 @@ const [customer, stranger, factory, staff, rival, admin] = Array.from({ length: 
 const one = async (sql, args = []) => Object.values((await db.query(sql, args)).rows[0])[0];
 const secret = 's'.repeat(40);
 try {
-  for (const id of [customer, stranger, factory, staff, rival, admin]) await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())', [id, id === admin ? 'owner@ceriga.io' : id + '@mail.test']);
+  for (const id of [customer, stranger, factory, staff, rival, admin]) await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())', [id, id === admin ? 'owner@ceriga.io' : id + '@mail.ie']);
   await db.query("update profiles set full_name='Jane Doeworth' where id=$1", [customer]);
   for (const id of [factory, rival]) await db.query("insert into manufacturer_profiles(user_id,factory_name,status,onboarding_complete,monthly_capacity,contact_email) values($1,'Factory','active',true,100,'f@example.org')", [id]);
   await db.query("insert into manufacturer_team_members(manufacturer_id,user_id,role) values($1,$2,'staff')", [factory, staff]);
@@ -91,7 +91,7 @@ try {
   await db.exec('set role service_role');
   await assert.rejects(one('select factory_alert_emails_claim($1)', ['x'.repeat(40)]), /denied/);
   const claimed = await one('select factory_alert_emails_claim($1)', [secret]);
-  assert.deepEqual(claimed.map(a => [a.memberId, a.email, a.items.map(i => [i.title, i.body])]), [[factory, factory + '@mail.test', [['New order', 'Order update']]]]);
+  assert.deepEqual(claimed.map(a => [a.memberId, a.email, a.items.map(i => [i.title, i.body])]), [[factory, factory + '@mail.ie', [['New order', 'Order update']]]]);
   assert.deepEqual(await one('select factory_alert_emails_claim($1)', [secret]), []);
   const finish = sent => db.query('select factory_alert_emails_complete($1,$2::jsonb)', [secret, JSON.stringify([{ memberId: factory, ids: claimed[0].items.map(i => i.id), sent, error: sent ? undefined : 'x' }])]);
   await finish(false); assert.equal((await one('select factory_alert_emails_claim($1)', [secret])).length, 1);
