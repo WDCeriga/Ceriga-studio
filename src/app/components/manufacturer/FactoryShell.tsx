@@ -12,12 +12,7 @@ import { initials } from '../../lib/factoryFloor';
 import { HoverTips } from '../HoverTips';
 import { Sheet } from '../Sheet';
 import { floorText as f } from './floor/floorText';
-import './factory-colours.css';
-import './factory-shell.css';
-import './factory-skin.css';
-import './factory-controls.css';
-import './floor/visuals.css';
-import './floor/people.css';
+import { factoryLook } from './factoryLook';
 
 type Item = { path: string; label: string; icon: LucideIcon; count?: number };
 const RAIL_KEY = 'cx-factory-rail', NARROW = '(min-width: 768px) and (max-width: 1179px)', MATERIALS = '/manufacturer/settings/materials';
@@ -52,6 +47,7 @@ export function FactoryShell({ factoryName, unread, allowed, onLogout, children 
   const tab = ({ path: to, label, icon: Icon }: Item) => <Link key={to} to={to} aria-current={current(to)}><Icon aria-hidden /><span>{label}</span></Link>;
 
   return <div className="cx cx-shell fx-shell dashboard-redesign-shell" data-rail={collapsed || undefined} data-rail-forced={narrow || undefined}>
+    <style>{factoryLook}</style>
     <aside className="cx-side" aria-label={t('nav.workspace')}>
       <div className="cx-side-top"><Link to="/manufacturer" className="cx-brand" aria-label={'Ceriga, ' + f('nav_home')}><span className="cx-wordmark">CERIGA<i>.</i></span><CerigaMark /></Link>
         <button type="button" className="cx-icon-btn cx-rail-toggle" onClick={toggle} aria-label={t(rail ? 'nav.expand' : 'nav.collapse')}><PanelLeft size={16} aria-hidden /></button></div>
