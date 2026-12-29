@@ -13772,5 +13772,27 @@
     "noFactory": "An active factory workspace is needed to see the dashboard.",
     "setupText": "Finish setting up so Ceriga can send you orders.",
     "setupLink": "Continue setup"
+  },
+  "phoneLink": {
+    "button": "Phone link",
+    "title": "Update this order by phone",
+    "help": "Anyone with the link can say it is on track or delayed, or add photos. They do not sign in and see only this order.",
+    "make": "Make a link",
+    "another": "Make another link",
+    "copy": "Copy",
+    "copied": "Link copied",
+    "whatsapp": "Send on WhatsApp",
+    "message": "Please update this order here: {{title}}. No sign-in needed. {{link}}",
+    "works": "Links work for 90 days or until the order ships.",
+    "off": "Turn off links",
+    "isOff": "Links turned off",
+    "notYet": "The link opens once production has started.",
+    "lastSent": "Last update from the link: {{what}}, {{date}}",
+    "opened": "Last opened {{date}}. Nothing sent yet.",
+    "notOpened": "Not opened yet.",
+    "onTrack": "on track",
+    "delayed": "delayed",
+    "photos": "photos",
+    "failed": "That did not work. Try again."
   }
 }

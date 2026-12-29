@@ -11,6 +11,7 @@ import { useOrderFiles } from '../../components/superadmin/order/orderFiles';
 import { OrderPaymentsCard } from '../../components/superadmin/order/OrderPaymentsCard';
 import { FactoryPaymentsCard } from '../../components/manufacturer/order/FactoryPaymentsCard';
 import { FactorySampleReview } from '../../components/manufacturer/FactorySampleReview';
+import { PhoneLink } from '../../components/orders/PhoneLink';
 import { SkipStage } from '../../components/superadmin/order/SkipStage';
 import { Card, Facts, orderText, useOrderText } from '../../components/manufacturer/order/parts';
 import { Empty, GarmentArt, HealthPill, boardText, dueText, joined, shortDate, useBoardText } from '../../components/orders/board/parts';
@@ -184,7 +185,7 @@ function OrderHeader({ order, stage, problem, onRetry, onStar, controls, steps, 
         <button type="button" className="od-code" onClick={() => void copyText(order.id, 'order ID')} aria-label={t('adminOrders.copy')} title={order.id}>{orderCode(order.id, 'admin')}<Copy aria-hidden /></button></nav>
       <div className="op-title"><GarmentArt order={stage} /><h1>{order.productName || b('untitled')}</h1><HealthPill health={stage.health} />
         {stage.owner !== 'none' && <span className={'ob-tag ob-to-' + stage.owner}>{b('owner_' + stage.owner)}</span>}
-        <span className="op-title-actions">{onStar && <button type="button" className="ob-button op-more od-star" aria-pressed={stage.starred} aria-label={b(stage.starred ? 'unstar' : 'star', { title: order.productName })} onClick={onStar}><Star aria-hidden /></button>}{controls}{children}</span></div>
+        <span className="op-title-actions">{onStar && <button type="button" className="ob-button op-more od-star" aria-pressed={stage.starred} aria-label={b(stage.starred ? 'unstar' : 'star', { title: order.productName })} onClick={onStar}><Star aria-hidden /></button>}{stage.released && ['sample', 'bulk'].includes(stage.group) && <PhoneLink orderId={order.id} title={order.productName || b('untitled')} />}{controls}{children}</span></div>
       <p>{joined(order.userName, b('where_' + stage.where), order.kind === 'custom_clothing' && quantityText(order), stage.days !== null && stage.health !== 'done' && dueText(stage))}</p>
     </header>
     {problem && <div className="ob-error" role="alert"><p>{cerigaTranslateLabel(problem)}</p><button type="button" className="ob-button" onClick={onRetry}>{b('retry')}</button></div>}

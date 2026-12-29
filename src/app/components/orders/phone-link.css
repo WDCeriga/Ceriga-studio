@@ -1,0 +1,8 @@
+.pl-sheet .ob-button { justify-content: center; }
+.pl-sheet p { margin: 0; }
+.pl-last { padding: 9px 12px; border-radius: 9px; background: #f4f5f5; color: #1b1d1f; }
+.pl-link { display: flex; gap: 8px; } .pl-link input { flex: 1; min-width: 0; text-overflow: ellipsis; }
+.pl-off { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #656d69; }
+.pl-off button { flex: none; padding: 4px 0; border: 0; background: none; color: #1b1d1f; font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* Below 1024px the shared dialog rule stretches every window to the screen. */
+.pl-sheet[data-slot='dialog-content'] { max-width: min(28rem, calc(100vw - 24px)); }

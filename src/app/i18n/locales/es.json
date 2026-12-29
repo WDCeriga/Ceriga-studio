@@ -13772,5 +13772,27 @@
     "noFactory": "Necesitas una fábrica activa para ver el panel.",
     "setupText": "Termina la configuración para que Ceriga te envíe pedidos.",
     "setupLink": "Continuar"
+  },
+  "phoneLink": {
+    "button": "Enlace para móvil",
+    "title": "Actualizar este pedido desde el móvil",
+    "help": "Quien tenga el enlace puede decir si va a tiempo o con retraso, o añadir fotos. No inicia sesión y solo ve este pedido.",
+    "make": "Crear enlace",
+    "another": "Crear otro enlace",
+    "copy": "Copiar",
+    "copied": "Enlace copiado",
+    "whatsapp": "Enviar por WhatsApp",
+    "message": "Actualiza este pedido aquí: {{title}}. No hace falta iniciar sesión. {{link}}",
+    "works": "Los enlaces funcionan 90 días o hasta que se envíe el pedido.",
+    "off": "Desactivar enlaces",
+    "isOff": "Enlaces desactivados",
+    "notYet": "El enlace se abre cuando empieza la producción.",
+    "lastSent": "Última actualización desde el enlace: {{what}}, {{date}}",
+    "opened": "Abierto por última vez el {{date}}. Aún no se ha enviado nada.",
+    "notOpened": "Aún no se ha abierto.",
+    "onTrack": "a tiempo",
+    "delayed": "con retraso",
+    "photos": "fotos",
+    "failed": "No funcionó. Inténtalo de nuevo."
   }
 }

@@ -22,6 +22,10 @@ verify_jwt = false
 [functions.customer-emails]
 verify_jwt = false
 
+[functions.order-update]
+# Opened from a phone without signing in: every request is checked against the order's own secret link in the database.
+verify_jwt = false
+
 [functions.factory-alerts]
 # Called by pg_cron; authenticated by the Vault secret checked in factory_alert_emails_claim.
 verify_jwt = false
