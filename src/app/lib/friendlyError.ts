@@ -23,6 +23,10 @@ export function friendlyError(error: unknown, fallback: string): string {
   // The account's daily allowance for one AI tool is used up: say so, not that the picture was unreadable.
   if (/daily limit reached/i.test(message)) return 'You’ve used today’s allowance for this Ceriga AI tool. It resets tomorrow.';
   if (isAiLimitMessage(message)) return explainAiLimit(message);
+  // The AI provider refused or failed the request before it looked at the picture: never blame the picture for that.
+  const provider = message.match(/failed \([^)]*HTTP (\d{3})\)/i)?.[1];
+  if (provider === '401' || provider === '403') return 'Ceriga AI isn’t connected right now, so it couldn’t start. Nothing is wrong with your picture. Please tell Ceriga.';
+  if (provider === '429' || provider?.startsWith('5')) return 'Ceriga AI is busy right now. Nothing is wrong with your picture. Try again in a few minutes.';
   if (message.length > 180 || TECHNICAL.test(message) || CONSTANT.test(message)) return fallback;
   return message;
 }
