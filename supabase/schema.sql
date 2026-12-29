@@ -20101,3 +20101,609 @@ end $pub$;
 select public.apply_superadmin_access();
 notify pgrst,'reload schema';
 commit;
+
+-- One source for plans and AI credits. The customer page (Credits & usage) reads billing_products, ai_credit_policies and the
+-- AI credit ledger; superadmin Settings, user profiles, statistics and integrations now read and change the same rows.
+-- subscription_plans, credit_topups and profiles.message_credits are no longer used by the app; they stay so no record is lost.
+begin;
+
+/* ---------- shared reads ---------- */
+-- 'live' once Stripe has sent a live event, 'test' while only test events have arrived, otherwise 'none'.
+create or replace function public.billing_payments_mode()
+returns text language sql stable security definer set search_path=pg_catalog,public as $$
+  select case when exists(select 1 from public.stripe_events where livemode) then 'live'
+    when exists(select 1 from public.stripe_events) then 'test' else 'none' end
+$$;
+
+-- The customer billing screen for one account. ai_billing_overview() shows it to its owner, admin_user_billing() to superadmins.
+create or replace function public.ai_billing_overview_for(p_user uuid)returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare a public.ai_credit_accounts;s public.ai_billing_settings;result jsonb;
+ day_start timestamptz:=date_trunc('day',now()at time zone 'UTC')at time zone 'UTC';
+ month_start timestamptz:=date_trunc('month',now()at time zone 'UTC')at time zone 'UTC';
+begin
+ perform public.ai_expire_credit_holds();
+ insert into public.ai_credit_accounts(owner_id)values(p_user)on conflict do nothing;
+ select * into a from public.ai_credit_accounts where owner_id=p_user;select * into s from public.ai_billing_settings where id;
+ select jsonb_build_object(
+  'mode',case when a.charging_enabled and s.charging_enabled then 'enforced'else 'preview'end,
+  'available',public.ai_credit_available(a.id),
+  'reserved',coalesce((select sum(credits)from public.ai_credit_reservations where account_id=a.id and status='held'),0),
+  'usedThisMonth',coalesce((select sum(credits)from public.ai_credit_reservations where account_id=a.id and status='settled'and finished_at>=month_start),0),
+  'refundedThisMonth',coalesce((select sum(e.credits)from public.ai_credit_events e where e.account_id=a.id and e.kind='refund'and e.created_at>=month_start),0),
+  'nextExpiry',(select jsonb_build_object('at',g.expires_at,'credits',g.left_over)from(select x.expires_at,x.credits-coalesce((select sum(z.credits)from public.ai_credit_allocations z join public.ai_credit_reservations r on r.id=z.reservation_id where z.grant_id=x.id and r.status in('held','settled')),0)as left_over from public.ai_credit_grants x where x.account_id=a.id and x.expires_at>now())g where g.left_over>0 order by g.expires_at limit 1),
+  'monthResetsAt',month_start+interval '1 month','dayResetsAt',day_start+interval '1 day',
+  'limits',jsonb_build_object('dailyActions',a.daily_action_limit,'monthlyCredits',a.monthly_credit_limit,
+   'todayActions',(select count(*)from public.ai_credit_reservations where account_id=a.id and(customer_request_id is null or billing_only)and created_at>=day_start),
+   'monthCredits',coalesce((select sum(credits)from public.ai_credit_reservations where account_id=a.id and(status='held'or(status='settled'and finished_at>=month_start))),0)),
+  'prices',coalesce((select jsonb_agg(jsonb_build_object('kind',substr(action,9),'credits',credits,'dailyLimit',daily_limit,'usedToday',(select count(*)from public.ai_customer_requests q join public.ai_credit_reservations r on r.id=q.reservation_id where q.account_id=a.id and q.kind=substr(p.action,9)and r.created_at>=day_start))order by credits desc nulls last)from public.ai_credit_policies p where action like 'request:%'),'[]'::jsonb),
+  'requests',coalesce((select jsonb_agg(x order by x->>'createdAt' desc)from(select jsonb_build_object('id',q.id,'kind',q.kind,'views',q.views,'createdAt',q.created_at,'finishedAt',q.finished_at,
+    'status',case when r.status='refunded'then 'refunded'when q.state in('quoted','accepted','active')and q.expires_at<=now()then 'expired'else q.state end,
+    'credits',case when r.status='settled'then r.credits when r.status='refunded'then r.credits else 0 end,
+    'charged',r.status='settled','enforced',q.enforced)x
+   from public.ai_customer_requests q left join public.ai_credit_reservations r on r.id=q.reservation_id
+   where q.account_id=a.id and q.state<>'quoted'and not(q.state='cancelled'and q.reservation_id is null)order by q.created_at desc limit 60)t),'[]'::jsonb),
+  'grants',coalesce((select jsonb_agg(jsonb_build_object('kind',case when g.source like 'subscription:%'then 'plan'when g.source like 'topup:%'then 'topup'when g.source like 'welcome:%'then 'welcome'else 'added'end,
+    'credits',g.credits,'createdAt',g.created_at,'expiresAt',g.expires_at)order by g.created_at desc)from public.ai_credit_grants g where g.account_id=a.id),'[]'::jsonb)
+ )into result;
+ return result;
+end$$;
+
+create or replace function public.ai_billing_overview()returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+ if auth.uid()is null then raise exception 'Sign in to view AI credits'using errcode='42501';end if;
+ return public.ai_billing_overview_for(auth.uid());
+end$$;
+
+-- A plan that is no longer sold stays visible to the customers who are still on it.
+create or replace function public.billing_plan_overview()returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare mine text;
+begin
+ if auth.uid()is null then raise exception 'Sign in to view billing'using errcode='42501';end if;
+ select s.product_code into mine from public.billing_subscriptions s where s.owner_id=auth.uid()and s.status in('active','trialing','past_due','incomplete')order by s.updated_at desc limit 1;
+ return jsonb_build_object(
+  'products',coalesce((select jsonb_agg(jsonb_build_object('code',code,'kind',kind,'name',name,'amountCents',amount_cents,'currency',currency,'credits',credits,'carryMonths',carry_months,'validMonths',valid_months)order by sort)from public.billing_products where active or code=mine),'[]'::jsonb),
+  'subscription',(select jsonb_build_object('product',s.product_code,'status',s.status,'periodEnd',s.current_period_end,'cancelAtPeriodEnd',s.cancel_at_period_end)from public.billing_subscriptions s where s.owner_id=auth.uid()and s.status in('active','trialing','past_due','incomplete')order by s.updated_at desc limit 1),
+  'hasCustomer',exists(select 1 from public.billing_customers where owner_id=auth.uid()));
+end$$;
+
+create or replace function public.admin_user_ai_credits(p_user uuid)
+returns integer language sql stable security definer set search_path=pg_catalog,public as $$
+  select coalesce((select public.ai_credit_available(a.id) from public.ai_credit_accounts a where a.owner_id=p_user),0)::integer
+$$;
+create or replace function public.admin_user_plan(p_user uuid)
+returns jsonb language sql stable security definer set search_path=pg_catalog,public as $$
+  select jsonb_build_object('code',b.code,'name',b.name,'priceCents',b.amount_cents,'currency',upper(b.currency),'credits',b.credits,'status',s.status,
+    'periodEnd',s.current_period_end,'cancelAtPeriodEnd',s.cancel_at_period_end,'test',not s.livemode)
+  from public.billing_subscriptions s join public.billing_products b on b.code=s.product_code
+  where s.owner_id=p_user and s.status in('active','trialing','past_due') order by s.updated_at desc limit 1
+$$;
+revoke all on function public.billing_payments_mode(),public.ai_billing_overview_for(uuid),public.admin_user_ai_credits(uuid),public.admin_user_plan(uuid) from public,anon,authenticated;
+revoke all on function public.ai_billing_overview(),public.billing_plan_overview() from public,anon;
+grant execute on function public.ai_billing_overview(),public.billing_plan_overview() to authenticated;
+
+/* ---------- user profile: real balance, plan and credit activity ---------- */
+create or replace function public.admin_user_record(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare result jsonb;
+begin
+  perform public.admin_require_superadmin();
+  select jsonb_build_object(
+    'id', p.id, 'code', 'U-' || c.account_number, 'name', public.admin_customer_name(p.id), 'email', coalesce(p.email, u.email),
+    'email_verified', u.email_confirmed_at is not null, 'brand', c.brand_name, 'country', c.country,
+    'status', case when c.suspended_at is not null then 'suspended' when u.email_confirmed_at is null then 'unverified' else 'active' end,
+    'suspended_at', c.suspended_at, 'suspension_reason', c.suspension_reason,
+    'suspended_by', case when c.suspended_by is null then null else public.admin_customer_name(c.suspended_by) end,
+    'joined', p.created_at, 'last_sign_in', u.last_sign_in_at, 'role', p.role, 'credits', public.admin_user_ai_credits(p.id), 'plan', public.admin_user_plan(p.id),
+    'is_superadmin', exists (select 1 from public.superadmin_emails s where lower(s.email) = lower(coalesce(p.email, u.email))),
+    'is_you', p.id = auth.uid(),
+    'orders_total', (select count(*) from public.account_orders o where o.user_id = p.id),
+    'orders', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'title', coalesce(nullif(o.product_name, ''), o.garment_type, 'Order'), 'status', o.status,
+                         'status_label', o.status_label, 'updated_at', coalesce(o.updated_at, o.created_at)) order by coalesce(o.updated_at, o.created_at) desc)
+                        from (select * from public.account_orders o where o.user_id = p.id order by coalesce(o.updated_at, o.created_at) desc limit 3) o), '[]'::jsonb))
+  into result
+  from public.profiles p join auth.users u on u.id = p.id join public.customer_accounts c on c.user_id = p.id
+  where p.id = p_user and p.role = 'brand';
+  if result is null then raise exception 'Customer account not found'; end if;
+  return result;
+end $$;
+
+create or replace function public.admin_user_billing(p_user uuid)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required' using errcode='42501'; end if;
+  if not public.admin_is_customer(p_user) then raise exception 'Customer account not found'; end if;
+  return public.ai_billing_overview_for(p_user)||jsonb_build_object('plan',public.admin_user_plan(p_user));
+end$$;
+revoke all on function public.admin_user_billing(uuid) from public,anon;
+grant execute on function public.admin_user_billing(uuid) to authenticated;
+
+-- Adds or removes AI credits. Added credits last 12 months, like bought ones, and show on the customer page as "Credits added".
+-- Removing takes unspent credits only (added by Ceriga first), so spent and held credits stay as they were.
+create or replace function public.admin_change_ai_credits(p_user uuid, p_delta integer)
+returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+declare a uuid; g record; remaining integer; take integer;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required' using errcode='42501'; end if;
+  if p_delta>0 then
+    perform public.admin_grant_ai_credits(p_user,p_delta,'admin:'||gen_random_uuid(),now()+interval '12 months');
+    return;
+  end if;
+  perform 1 from public.ai_billing_settings where id for update;
+  select id into a from public.ai_credit_accounts where owner_id=p_user for update;
+  remaining := -p_delta;
+  for g in select x.id,x.credits,x.credits-coalesce((select sum(z.credits) from public.ai_credit_allocations z join public.ai_credit_reservations r on r.id=z.reservation_id
+      where z.grant_id=x.id and r.status in('held','settled')),0)::integer as unspent
+    from public.ai_credit_grants x where x.account_id=a and x.expires_at>now() order by (x.source like 'admin:%') desc,x.created_at desc,x.id loop
+    exit when remaining=0;
+    take := least(remaining,g.unspent); continue when take<=0;
+    if take=g.credits then update public.ai_credit_grants set expires_at=now() where id=g.id;
+    else update public.ai_credit_grants set credits=credits-take where id=g.id; end if;
+    remaining := remaining-take;
+  end loop;
+  if remaining>0 then raise exception 'Credits cannot go below zero'; end if;
+end$$;
+revoke all on function public.admin_change_ai_credits(uuid,integer) from public,anon,authenticated;
+
+create or replace function public.admin_user_adjust_credits(p_user uuid, p_delta integer) returns jsonb
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare v_old integer; request uuid;
+begin
+  perform public.admin_require_superadmin();
+  if p_delta is null or p_delta=0 then raise exception 'Enter a non-zero amount'; end if;
+  if abs(p_delta)>100000 then raise exception 'Adjust by 100000 or less at a time'; end if;
+  if not public.admin_is_customer(p_user) then raise exception 'Customer account not found'; end if;
+  perform 1 from public.ai_billing_settings where id for update;
+  v_old := public.admin_user_ai_credits(p_user);
+  if v_old+p_delta<0 then raise exception 'Credits cannot go below zero'; end if;
+  if public.admin_needs_approval('adjust_credits',p_delta) then
+    request := public.admin_request_approval('adjust_credits',p_user,jsonb_build_object('delta',p_delta),'');
+    return public.admin_user_record(p_user)||jsonb_build_object('approvalPending',request);
+  end if;
+  perform public.admin_change_ai_credits(p_user,p_delta);
+  perform public.admin_account_log(p_user,'adjust_credits',jsonb_build_object('from',v_old,'to',v_old+p_delta));
+  return public.admin_user_record(p_user);
+end$$;
+
+create or replace function public.admin_user_adjust_with_reason(p_user uuid,p_delta integer,p_balance integer,p_reason text)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare prior integer; request uuid; approval text := nullif(current_setting('ceriga.approval_id',true),'');
+begin
+  if auth.uid() is null or not coalesce(public.is_superadmin(),false) then
+    raise exception 'Super admin access required' using errcode='42501';
+  end if;
+  if p_delta is null or p_delta=0 or p_delta not between -100000 and 100000 then raise exception 'Invalid credit adjustment'; end if;
+  if length(btrim(coalesce(p_reason,''))) not between 3 and 500 then raise exception 'Enter a reason'; end if;
+  if not public.admin_is_customer(p_user) then raise exception 'Customer account not found'; end if;
+  perform 1 from public.ai_billing_settings where id for update;
+  prior := public.admin_user_ai_credits(p_user);
+  if p_balance is distinct from prior then raise exception 'Balance changed. Refresh the profile before trying again.'; end if;
+  if prior+p_delta<0 then raise exception 'Credits cannot go below zero'; end if;
+  if public.admin_needs_approval('adjust_credits',p_delta) then
+    request := public.admin_request_approval('adjust_credits',p_user,jsonb_build_object('delta',p_delta),btrim(p_reason));
+    return public.admin_user_record(p_user)||jsonb_build_object('approvalPending',request);
+  end if;
+  perform public.admin_change_ai_credits(p_user,p_delta);
+  perform public.admin_account_log(p_user,'adjust_credits',jsonb_build_object('from',prior,'to',prior+p_delta,'reason',btrim(p_reason))
+    ||case when approval is null then '{}'::jsonb else jsonb_build_object('approval',approval) end);
+  return public.admin_user_record(p_user);
+end$$;
+
+create or replace function public.admin_approval_decide(p_id uuid, p_approve boolean, p_note text default '')
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare r public.admin_approval_requests; balance integer;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  select * into r from public.admin_approval_requests where id=p_id for update;
+  if not found then raise exception 'Request not found'; end if;
+  if r.status<>'pending' then raise exception 'This request has already been decided'; end if;
+  if r.requested_by=auth.uid() then raise exception 'A second superadmin must approve your own request'; end if;
+  update public.admin_approval_requests set status=case when p_approve then 'approved' else 'declined' end,decided_by=auth.uid(),decided_at=now(),note=left(btrim(coalesce(p_note,'')),500) where id=p_id;
+  perform public.admin_settings_log(case when p_approve then 'approve_request' else 'decline_request' end,r.action,jsonb_build_object('subject',r.subject_id,'request',r.id));
+  if p_approve and r.action='adjust_credits' then
+    balance := public.admin_user_ai_credits(r.subject_id);
+    perform set_config('ceriga.approval_id',r.id::text,true);
+    perform public.admin_user_adjust_with_reason(r.subject_id,(r.payload->>'delta')::int,balance,coalesce(nullif(r.reason,''),'Approved credit adjustment'));
+    perform set_config('ceriga.approval_id','',true);
+    update public.admin_approval_requests set status='done',done_at=now() where id=p_id;
+  end if;
+  return public.admin_approvals();
+end$$;
+revoke all on function public.admin_user_record(uuid),public.admin_user_adjust_credits(uuid,integer),public.admin_user_adjust_with_reason(uuid,integer,integer,text),public.admin_approval_decide(uuid,boolean,text) from public,anon;
+grant execute on function public.admin_user_record(uuid),public.admin_user_adjust_credits(uuid,integer),public.admin_user_adjust_with_reason(uuid,integer,integer,text),public.admin_approval_decide(uuid,boolean,text) to authenticated;
+
+/* ---------- Settings → Plans & AI credits: the catalogue customers buy from ---------- */
+alter table public.subscription_coupons add column if not exists plan_code text references public.billing_products(code) on delete set null;
+
+create or replace function public.admin_plans_overview()
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare mode text := public.billing_payments_mode();
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  return jsonb_build_object(
+    'plans',coalesce((select jsonb_agg(jsonb_build_object('id',b.code,'name',b.name,'priceCents',b.amount_cents,'currency',upper(b.currency),'credits',b.credits,'carryMonths',b.carry_months,
+      'subscribers',(select count(*) from public.billing_subscriptions s where s.product_code=b.code and s.status in('active','trialing','past_due') and s.livemode=(mode='live')))
+      order by b.sort,b.amount_cents) from public.billing_products b where b.kind='plan' and b.active),'[]'::jsonb),
+    'topups',coalesce((select jsonb_agg(jsonb_build_object('id',code,'credits',credits,'priceCents',amount_cents,'currency',upper(currency),'validMonths',valid_months) order by credits)
+      from public.billing_products where kind='topup' and active),'[]'::jsonb),
+    'coupons',coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'code',c.code,'kind',c.kind,'amount',c.amount,'months',c.months,
+      'plan',b.name,'planId',c.plan_code,'endsOn',c.ends_on,'used',c.used) order by c.created_at desc) from public.subscription_coupons c left join public.billing_products b on b.code=c.plan_code),'[]'::jsonb),
+    -- Only what customers are charged for: one price per request. Our cost is the measured provider cost per priced unit.
+    'costs',coalesce((select jsonb_agg(jsonb_build_object('action',p.action,'credits',p.credits,'dailyLimit',p.daily_limit,
+      'uses',(select count(*) from public.ai_customer_requests q where q.kind=substr(p.action,9) and q.reservation_id is not null and q.created_at>=now()-interval '90 days'),
+      'avgCostUsd',(select round(avg(x.cost),4) from (select sum(e.cost_usd)/case when q.kind='photo_mockup' then greatest(cardinality(q.views),1) else 1 end cost from public.ai_customer_requests q
+        join public.ai_credit_reservations r on r.customer_request_id=q.id join public.ai_usage_events e on e.invocation_id=r.id
+        where q.kind=substr(p.action,9) and q.created_at>=now()-interval '90 days' and e.cost_usd is not null group by q.id,q.kind,q.views) x))
+      order by p.credits desc nulls last,p.action) from public.ai_credit_policies p where p.action like 'request:%'),'[]'::jsonb),
+    'paymentsMode',mode,'paymentsLive',mode='live',
+    'charging',(select charging_enabled from public.ai_billing_settings where id));
+end$$;
+
+-- Price and credit changes reach the customer page and checkout at once. Current subscribers keep the price they signed up at in Stripe.
+create or replace function public.admin_plan_save(p_plan jsonb)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare v_code text := nullif(p_plan->>'id',''); v_name text := btrim(coalesce(p_plan->>'name','')); v_currency text := lower(coalesce(nullif(p_plan->>'currency',''),'eur'));
+  v_price integer; v_credits integer; v_carry integer; prior public.billing_products;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  if char_length(v_name) not between 1 and 40 then raise exception 'Plan name must be 1 to 40 characters'; end if;
+  v_price := (p_plan->>'priceCents')::integer; v_credits := (p_plan->>'credits')::integer; v_carry := coalesce((p_plan->>'carryMonths')::integer,0);
+  perform pg_advisory_xact_lock(hashtext('billing_products'));
+  if exists(select 1 from public.billing_products where kind='plan' and active and lower(name)=lower(v_name) and code is distinct from v_code) then raise exception 'A plan with this name already exists'; end if;
+  if v_code is null then
+    v_code := btrim(left(regexp_replace(lower(v_name),'[^a-z0-9]+','_','g'),30),'_');
+    if char_length(v_code)<2 or exists(select 1 from public.billing_products where code=v_code and (kind<>'plan' or active)) then
+      v_code := 'plan_'||left(replace(gen_random_uuid()::text,'-',''),12);
+    end if;
+    insert into public.billing_products(code,kind,name,amount_cents,currency,credits,carry_months,valid_months,sort)
+      values(v_code,'plan',v_name,v_price,v_currency,v_credits,v_carry,1,(select coalesce(max(sort),0)+1 from public.billing_products where kind='plan'))
+      on conflict(code) do update set name=excluded.name,amount_cents=excluded.amount_cents,currency=excluded.currency,credits=excluded.credits,carry_months=excluded.carry_months,active=true;
+    perform public.admin_settings_log('save_plan',v_name,jsonb_build_object('priceCents',v_price,'credits',v_credits,'carryMonths',v_carry));
+  else
+    select * into prior from public.billing_products where code=v_code and kind='plan' and active for update;
+    if not found then raise exception 'Plan not found'; end if;
+    update public.billing_products set name=v_name,amount_cents=v_price,currency=v_currency,credits=v_credits,carry_months=v_carry where code=v_code;
+    perform public.admin_settings_log('save_plan',v_name,jsonb_build_object('from',jsonb_build_object('name',prior.name,'priceCents',prior.amount_cents,'credits',prior.credits,'carryMonths',prior.carry_months),
+      'to',jsonb_build_object('name',v_name,'priceCents',v_price,'credits',v_credits,'carryMonths',v_carry)));
+  end if;
+  return public.admin_plans_overview();
+exception when invalid_text_representation or numeric_value_out_of_range or check_violation or not_null_violation then raise exception 'Check the plan figures';
+end$$;
+
+create or replace function public.admin_topup_save(p_credits integer, p_price_cents integer, p_currency text default 'EUR')
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  perform pg_advisory_xact_lock(hashtext('billing_products'));
+  insert into public.billing_products(code,kind,name,amount_cents,currency,credits,carry_months,valid_months,sort)
+    values('topup_'||p_credits,'topup',btrim(to_char(p_credits,'FM9,999,999'))||' credits',p_price_cents,lower(coalesce(p_currency,'EUR')),p_credits,0,12,100)
+    on conflict(code) do update set amount_cents=excluded.amount_cents,currency=excluded.currency,active=true;
+  -- Packs are listed from smallest to largest, after the plans.
+  update public.billing_products b set sort=1000+x.n from (select code,row_number() over(order by credits)::integer n from public.billing_products where kind='topup') x where x.code=b.code;
+  perform public.admin_settings_log('save_topup',p_credits||' credits',jsonb_build_object('priceCents',p_price_cents));
+  return public.admin_plans_overview();
+exception when check_violation or not_null_violation then raise exception 'Check the top-up figures';
+end$$;
+
+create or replace function public.admin_coupon_save(p_coupon jsonb)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare v_code text := upper(btrim(coalesce(p_coupon->>'code','')));
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  if v_code !~ '^[A-Z0-9_-]{3,24}$' then raise exception 'Codes use 3 to 24 letters, numbers, - or _'; end if;
+  insert into public.subscription_coupons(code,kind,amount,months,plan_code,ends_on)
+    values(v_code,p_coupon->>'kind',(p_coupon->>'amount')::int,coalesce((p_coupon->>'months')::int,1),nullif(p_coupon->>'planId',''),nullif(p_coupon->>'endsOn','')::date);
+  perform public.admin_settings_log('save_coupon',v_code,'{}'::jsonb);
+  return public.admin_plans_overview();
+exception when unique_violation then raise exception 'This coupon code already exists';
+  when invalid_text_representation or invalid_datetime_format or datetime_field_overflow or check_violation or not_null_violation or foreign_key_violation then raise exception 'Check the coupon details';
+end$$;
+
+-- Plans and credit packs are taken off sale, never deleted: past payments and current subscribers refer to them.
+drop function if exists public.admin_plan_item_delete(text,uuid);
+create or replace function public.admin_plan_item_delete(p_kind text, p_id text)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  if p_kind in('plan','topup') then update public.billing_products set active=false where code=p_id and kind=p_kind and active;
+  elsif p_kind='coupon' then delete from public.subscription_coupons where id::text=p_id;
+  else raise exception 'Unknown item'; end if;
+  if not found then raise exception 'Item not found'; end if;
+  perform public.admin_settings_log('delete_'||p_kind,p_kind,jsonb_build_object('id',p_id));
+  return public.admin_plans_overview();
+end$$;
+
+create or replace function public.admin_credit_cost_save(p_action text, p_credits integer)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare prior integer;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  if p_credits is null or p_credits not between 0 and 1000 then raise exception 'Credits must be from 0 to 1000'; end if;
+  select credits into prior from public.ai_credit_policies where action=p_action and action like 'request:%' for update;
+  if not found then raise exception 'Unknown AI action'; end if;
+  update public.ai_credit_policies set credits=p_credits where action=p_action;
+  if prior is distinct from p_credits then perform public.admin_settings_log('update_credit_cost',p_action,jsonb_build_object('from',prior,'to',p_credits)); end if;
+  return public.admin_plans_overview();
+end$$;
+revoke all on function public.admin_plans_overview(),public.admin_plan_save(jsonb),public.admin_topup_save(integer,integer,text),public.admin_coupon_save(jsonb),public.admin_plan_item_delete(text,text),public.admin_credit_cost_save(text,integer) from public,anon;
+grant execute on function public.admin_plans_overview(),public.admin_plan_save(jsonb),public.admin_topup_save(integer,integer,text),public.admin_coupon_save(jsonb),public.admin_plan_item_delete(text,text),public.admin_credit_cost_save(text,integer) to authenticated;
+
+/* ---------- Statistics → Financial: subscriptions and AI credits ---------- */
+create or replace function public.admin_subscription_statistics(p_days integer default 30)
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+declare mode text := public.billing_payments_mode(); since timestamptz;
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required' using errcode='42501'; end if;
+  if p_days is null or p_days not between 1 and 366 then raise exception 'Invalid period' using errcode='22023'; end if;
+  since := now()-make_interval(days=>p_days);
+  return jsonb_build_object('mode',mode,
+    'plans',coalesce((select jsonb_agg(jsonb_build_object('name',b.name,'priceCents',b.amount_cents,'currency',upper(b.currency),'subscribers',x.n) order by b.sort) from public.billing_products b
+      join lateral (select count(*) n from public.billing_subscriptions s where s.product_code=b.code and s.status in('active','trialing','past_due') and s.livemode=(mode='live')) x on true
+      where b.kind='plan' and (b.active or x.n>0)),'[]'::jsonb),
+    'topups',(select count(*) from public.ai_credit_grants where source like 'topup:%' and (source like 'topup:cs\_test\_%')=(mode<>'live') and created_at>=since),
+    'requests',(select count(*) from public.ai_customer_requests where state='succeeded' and created_at>=since),
+    'creditsUsed',(select coalesce(sum(credits),0) from public.ai_credit_reservations where status='settled' and finished_at>=since));
+end$$;
+revoke all on function public.admin_subscription_statistics(integer) from public,anon;
+grant execute on function public.admin_subscription_statistics(integer) to authenticated;
+
+/* ---------- Integrations: payments status from Stripe's own events ---------- */
+create or replace function public.admin_integrations_overview()
+returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
+begin
+  if not public.is_superadmin() then raise exception 'Super admin access required'; end if;
+  return jsonb_build_object(
+    'email',(public.admin_integration_status()->>'emailConfigured')::boolean,
+    'taskReminders',exists(select 1 from public.platform_settings where key='task_reminders_endpoint'),
+    'payments',public.billing_payments_mode()<>'none',
+    'paymentsMode',public.billing_payments_mode(),
+    'shipping',false,
+    'ai',exists(select 1 from public.ai_credit_reservations where provider_attempted and status='settled' and created_at>=now()-interval '30 days'),
+    'aiSpendUsd',coalesce((select round(sum(budget_spent_usd),2) from public.ai_credit_reservations where created_at>=date_trunc('month',now())),0),
+    'aiRequests',(select count(*) from public.ai_credit_reservations where created_at>=date_trunc('month',now())),
+    'slack',false,
+    'whatsapp',false);
+end$$;
+revoke all on function public.admin_integrations_overview() from public,anon;
+grant execute on function public.admin_integrations_overview() to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+-- Superadmins can move an order past a step that happened outside the website: the customer's confirmation, a payment made
+-- straight to Ceriga's account, a start without payment, or the quality check. Every skip is recorded with who did it and why.
+-- Dispatch and delivery already have their own superadmin actions, so they are not repeated here.
+begin;
+
+-- Money received directly is a verified payment like any other, so statistics, factory costs and release checks all count it.
+alter table public.order_verified_payments add column if not exists method text;
+alter table public.order_verified_payments add column if not exists reference text;
+alter table public.order_verified_payments add column if not exists recorded_by uuid references auth.users(id) on delete set null;
+alter table public.order_verified_payments drop constraint if exists order_verified_payments_method_check;
+alter table public.order_verified_payments add constraint order_verified_payments_method_check
+  check (method is null or method in ('bank_transfer','cash','card','other'));
+create index if not exists order_verified_payments_recorded_by_idx on public.order_verified_payments(recorded_by) where recorded_by is not null;
+
+-- A skipped check is stored as skipped, never as a report the factory confirmed.
+alter table public.qc_inspections add column if not exists quality_skipped boolean not null default false;
+alter table public.qc_inspections drop constraint if exists qc_report_shape;
+alter table public.qc_inspections add constraint qc_report_shape check(workflow_version=1 or
+  (workflow_version=2 and report_version is not null and qc_status is not null and order_snapshot is not null and report_version>0
+   and qc_status in('not_submitted','pending_review','changes_required','approved') and jsonb_typeof(produced_lines)='array'
+   and jsonb_typeof(photo_ids)='array' and jsonb_typeof(supporting_ids)='array'
+   and (qc_status='not_submitted' or quality_skipped or (manufacturer_confirmed and confirmed_at is not null and submitted_at is not null
+    and length(btrim(production_summary))>0 and jsonb_array_length(photo_ids)>0 and has_issues is not null
+    and (not has_issues or length(btrim(issue_description))>0)))));
+
+-- A superadmin may start production without payment; a selected manufacturer quotation is still required.
+create or replace function public.guard_factory_comparison()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare winner public.order_factory_quotes;
+begin
+  if not exists(select 1 from public.order_factory_quotes where order_id=new.id) then return new; end if;
+  if (new.assigned_manufacturer_id,new.manufacturer_quote,new.order_quantities,new.specifications)
+     is distinct from (old.assigned_manufacturer_id,old.manufacturer_quote,old.order_quantities,old.specifications)
+     and current_setting('app.comparison_write',true) is distinct from new.id::text then
+    raise exception 'Use the manufacturer comparison to change this order';
+  end if;
+  if new.offer_issued_at is distinct from old.offer_issued_at and new.offer_issued_at is not null then
+    select * into winner from public.order_factory_quotes where order_id=new.id and status='selected';
+    if not found or winner.factory_id is distinct from new.assigned_manufacturer_id or winner.valid_until<=now()
+      or new.manufacturer_quote is distinct from winner.tiers then raise exception 'Select a complete, valid manufacturer quotation'; end if;
+    perform public.notify_manufacturer(q.factory_id,'order','Quotation request closed',
+      'Thank you for your time. Ceriga did not select your quotation for this order.','/manufacturer/orders',null)
+      from public.order_factory_quotes q where q.order_id=new.id and q.status in ('pending','submitted');
+    update public.order_factory_quotes set status='not_selected' where order_id=new.id and status in ('pending','submitted');
+  end if;
+  if new.production_released_at is not null and new.production_released_at is distinct from old.production_released_at then
+    if (current_setting('app.stage_skip',true) is distinct from new.id::text and (new.payment_verified_at is null or not exists (
+      select 1 from public.order_verified_payments p where p.order_id=new.id
+        and p.option_id=new.selected_price_option_id and p.amount_cents=new.paid_amount_cents
+    ))) or not exists(select 1 from public.order_factory_quotes where order_id=new.id and status='selected'
+      and factory_id=new.assigned_manufacturer_id) then
+      raise exception 'Verified payment is required before the selected manufacturer can begin production';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+-- The steps a superadmin may skip on an order right now.
+create or replace function public.order_skippable_steps(o public.orders) returns text[]
+language sql stable security definer set search_path = pg_catalog, public as $$
+  select case when o.kind <> 'production' then '{}'::text[] else array_remove(array[
+    case when o.status = 'customer_confirmation' then 'confirm' end,
+    case when o.payment_verified_at is null and priced.ok
+      and not exists (select 1 from public.order_verified_payments p where p.order_id = o.id)
+      and ((o.status = 'priced' and o.assigned_manufacturer_id is not null)
+        or (o.status in ('paid','processing') and (o.production_released_at is not null or o.assigned_manufacturer_id is not null))
+        or o.status in ('shipping','completed')) then 'payment' end,
+    case when o.production_released_at is null and o.assigned_manufacturer_id is not null and priced.ok
+      and o.status in ('priced','paid','processing') then 'release' end,
+    case when o.status = 'processing' and o.production_released_at is not null and o.qc_status is distinct from 'approved' then 'quality' end
+  ], null) end
+  from (select exists (select 1 from jsonb_array_elements(case when jsonb_typeof(o.price_options) = 'array' then o.price_options else '[]'::jsonb end) x
+    where x->>'priceCents' ~ '^[1-9][0-9]{0,14}$' and x->>'currency' in ('EUR','USD','GBP')
+      and (o.production_released_at is null or x->>'id' = o.selected_price_option_id)) as ok) priced
+$$;
+revoke all on function public.order_skippable_steps(public.orders) from public, anon, authenticated;
+
+create or replace function public.admin_order_stage_options(p_order uuid) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare o public.orders;
+begin
+  perform public.admin_require_superadmin();
+  select * into o from public.orders where id = p_order;
+  if not found then raise exception 'Order not found'; end if;
+  return jsonb_build_object(
+    'orderId', o.id, 'status', o.status, 'qcStatus', o.qc_status, 'released', o.production_released_at is not null,
+    'steps', to_jsonb(public.order_skippable_steps(o)),
+    'selected', o.selected_price_option_id,
+    'quoteExpired', coalesce(o.status = 'priced' and o.quote_expires_at <= now(), false),
+    'options', coalesce((select jsonb_agg(jsonb_build_object('id', x->>'id', 'label', x->>'label', 'units', x->'totalUnits',
+        'cents', (x->>'priceCents')::bigint, 'currency', x->>'currency') order by position)
+      from jsonb_array_elements(case when jsonb_typeof(o.price_options) = 'array' then o.price_options else '[]'::jsonb end) with ordinality as listed(x, position)
+      where x->>'priceCents' ~ '^[1-9][0-9]{0,14}$' and x->>'currency' in ('EUR','USD','GBP')
+        and (o.production_released_at is null or x->>'id' = o.selected_price_option_id)), '[]'::jsonb));
+end $$;
+
+create or replace function public.admin_skip_order_stage(p_order uuid, p_step text, p_data jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+  o public.orders; chosen jsonb; latest public.qc_inspections; produced_rows jsonb; units integer; remaining integer; inspection uuid;
+  v_reason text := nullif(btrim(coalesce(p_data->>'reason', '')), '');
+  v_method text := p_data->>'method';
+  v_reference text := nullif(btrim(coalesce(p_data->>'reference', '')), '');
+  v_paid_on date; v_paid_at timestamptz; v_action text; v_details jsonb := '{}';
+begin
+  perform public.admin_require_superadmin();
+  if p_step is null or p_step not in ('confirm','payment','release','quality') then raise exception 'Choose a step to skip'; end if;
+  select * into o from public.orders where id = p_order for update;
+  if not found then raise exception 'Order not found'; end if;
+  if not p_step = any(public.order_skippable_steps(o)) then
+    raise exception 'This order has already moved on, or this step cannot be skipped. Refresh and try again';
+  end if;
+  if p_step <> 'payment' and length(coalesce(v_reason, '')) < 3 then raise exception 'Give a reason for skipping this step'; end if;
+  if length(coalesce(v_reason, '')) > 500 then raise exception 'Reason is too long'; end if;
+
+  if p_step in ('payment','release') then
+    select x into chosen from jsonb_array_elements(o.price_options) x
+      where x->>'id' = coalesce(case when o.production_released_at is not null then o.selected_price_option_id end, p_data->>'option')
+        and x->>'priceCents' ~ '^[1-9][0-9]{0,14}$' and x->>'currency' in ('EUR','USD','GBP');
+    if chosen is null then raise exception 'Choose which option the customer agreed to'; end if;
+    if o.production_released_at is null and not exists (select 1 from public.manufacturer_profiles m where m.user_id = o.assigned_manufacturer_id
+        and m.onboarding_complete and m.status is distinct from 'paused') then
+      raise exception 'The manufacturer is unavailable. Choose another manufacturer first';
+    end if;
+    v_details := jsonb_build_object('option', chosen->>'label', 'optionId', chosen->>'id');
+  end if;
+
+  perform set_config('app.routing_write', p_order::text, true);
+  perform set_config('app.workflow_write', p_order::text, true);
+
+  if p_step = 'confirm' then
+    v_action := 'customer_confirmation_skipped';
+    perform set_config('app.routing_action', 'admin_skipped_confirmation', true);
+    update public.orders set status = 'submitted', status_label = 'Awaiting review' where id = p_order;
+    if (select value #>> '{}' from public.platform_settings where key = 'manufacturer_assignment_mode') = 'automatic' then
+      perform public.try_auto_assign_order(p_order);
+    end if;
+
+  elsif p_step = 'payment' then
+    v_action := 'payment_received_directly';
+    if v_method is null or v_method not in ('bank_transfer','cash','card','other') then raise exception 'Choose how the money was paid'; end if;
+    if length(coalesce(v_reference, '')) > 200 then raise exception 'Reference is too long'; end if;
+    if coalesce(p_data->>'paidOn', '') !~ '^\d{4}-\d{2}-\d{2}$' then raise exception 'Enter the date the money arrived'; end if;
+    v_paid_on := (p_data->>'paidOn')::date;
+    if v_paid_on > current_date then raise exception 'The date cannot be in the future'; end if;
+    if v_paid_on < current_date - 1825 then raise exception 'The date is too long ago'; end if;
+    -- The amount comes from the screen so a price that changed meanwhile is never confirmed by mistake.
+    if (p_data->>'cents') is distinct from (chosen->>'priceCents') or (p_data->>'currency') is distinct from (chosen->>'currency') then
+      raise exception 'The price has changed. Refresh and check the amount again';
+    end if;
+    v_paid_at := least(v_paid_on + interval '12 hours', now());
+    insert into public.order_verified_payments(order_id, provider_event_id, option_id, amount_cents, currency, provider_paid_at, method, reference, recorded_by)
+      values (p_order, 'direct:' || p_order, chosen->>'id', (chosen->>'priceCents')::bigint, chosen->>'currency', v_paid_at, v_method, v_reference, auth.uid());
+    if o.production_released_at is null then
+      perform set_config('app.routing_action', 'production_released', true);
+      update public.orders set status = 'processing', status_label = 'Payment verified — in production', factory_status = 'in_production',
+        selected_price_option_id = chosen->>'id', paid_amount_cents = (chosen->>'priceCents')::integer, paid_currency = chosen->>'currency',
+        payment_verified_at = now(), production_released_at = now() where id = p_order;
+    else
+      update public.orders set paid_amount_cents = (chosen->>'priceCents')::integer, paid_currency = chosen->>'currency', payment_verified_at = now() where id = p_order;
+      perform public.notify_brand(o.user_id, 'payment', 'Payment received', o.product_name || ' — payment verified.', '/orders/' || p_order);
+    end if;
+    v_details := v_details || jsonb_build_object('cents', (chosen->>'priceCents')::bigint, 'currency', chosen->>'currency',
+      'method', v_method, 'reference', v_reference, 'paidOn', v_paid_on);
+
+  elsif p_step = 'release' then
+    v_action := 'started_without_payment';
+    -- Same record as a customer who submits without paying: production is open and nothing is marked as paid.
+    perform set_config('app.manufacturer_submission_write', p_order::text, true);
+    perform set_config('app.stage_skip', p_order::text, true);
+    perform set_config('app.routing_action', 'admin_released_without_payment', true);
+    update public.orders set status = 'processing', status_label = 'Submitted to manufacturer', factory_status = 'in_production',
+      selected_price_option_id = chosen->>'id', manufacturer_submitted_at = coalesce(manufacturer_submitted_at, now()), production_released_at = now() where id = p_order;
+    perform set_config('app.stage_skip', '', true);
+    perform set_config('app.manufacturer_submission_write', '', true);
+
+  else
+    v_action := 'quality_check_skipped';
+    perform set_config('app.qc_write', p_order::text, true);
+    select * into latest from public.qc_inspections where order_id = p_order and workflow_version = 2 order by report_version desc limit 1;
+    select jsonb_agg(line || jsonb_build_object('produced', (line->>'ordered')::integer)), sum((line->>'ordered')::integer)::integer
+      into produced_rows, units from jsonb_array_elements(public.qc_order_lines(p_order)) line;
+    select units - coalesce(sum(quantity), 0)::integer into remaining from public.qc_shipment_releases where order_id = p_order and dispatched_at is not null;
+    if remaining is null or remaining <= 0 then raise exception 'There are no remaining produced units to dispatch'; end if;
+    if latest.id is not null and latest.qc_status = 'not_submitted' then
+      update public.qc_inspections set draft_superseded = true where id = latest.id;
+    end if;
+    -- Never submitted or reviewed, so it does not count towards the factory's quality record.
+    insert into public.qc_inspections(order_id, stage, batch, manufacturer_id, produced, inspected, workflow_version, report_version, qc_status,
+        produced_lines, order_snapshot, quality_skipped)
+      values (p_order, 'final', 'Quality check skipped', o.assigned_manufacturer_id, units, units, 2, coalesce(latest.report_version, 0) + 1, 'approved',
+        produced_rows, public.qc_order_snapshot(p_order), true) returning id into inspection;
+    update public.qc_shipment_releases set revoked_at = now() where order_id = p_order and revoked_at is null and dispatched_at is null;
+    insert into public.qc_shipment_releases(order_id, inspection_id, quantity, reason, approved_by)
+      values (p_order, inspection, remaining, 'Quality check skipped by Ceriga', auth.uid());
+    update public.orders set qc_status = 'approved', status_label = 'Ready for dispatch' where id = p_order;
+    insert into public.qc_audit_events(order_id, actor_id, action, details)
+      values (p_order, auth.uid(), 'quality_check_skipped', jsonb_build_object('record_id', inspection, 'manufacturer_id', o.assigned_manufacturer_id));
+    perform public.notify_manufacturer(o.assigned_manufacturer_id, 'order', 'Quality check not needed — ready for dispatch',
+      o.product_name || ' — Ceriga has cleared this order for shipping.', '/manufacturer/orders/' || p_order, p_order);
+    perform set_config('app.qc_write', '', true);
+  end if;
+
+  perform set_config('app.routing_write', '', true);
+  perform set_config('app.workflow_write', '', true);
+  perform set_config('app.routing_action', '', true);
+  insert into public.admin_record_activity(entity, record_id, actor_id, action, previous, updated, reason)
+    values ('order', p_order, auth.uid(), v_action, jsonb_build_object('status', o.status, 'qcStatus', o.qc_status), jsonb_strip_nulls(v_details), v_reason);
+  return public.admin_order_stage_options(p_order);
+end $$;
+revoke all on function public.admin_order_stage_options(uuid), public.admin_skip_order_stage(uuid, text, jsonb) from public, anon;
+grant execute on function public.admin_order_stage_options(uuid), public.admin_skip_order_stage(uuid, text, jsonb) to authenticated;
+
+-- The payments card also shows how money received directly was paid.
+create or replace function public.admin_order_payments(p_order uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare o public.orders; opt jsonb;
+begin
+  perform public.admin_require_superadmin();
+  select * into o from public.orders where id = p_order;
+  if not found then raise exception 'Order not found'; end if;
+  select x into opt from jsonb_array_elements(case when jsonb_typeof(o.price_options)='array' then o.price_options else '[]'::jsonb end) x
+    where x->>'id' = o.selected_price_option_id limit 1;
+  return jsonb_build_object(
+    'orderId', o.id,
+    'balanceDueOn', o.balance_due_on,
+    'priceCents', case when (opt->>'priceCents') ~ '^[0-9]+$' then (opt->>'priceCents')::bigint end,
+    'priceCurrency', opt->>'currency',
+    'paidCents', coalesce(o.paid_amount_cents, 0),
+    'paidCurrency', coalesce(o.paid_currency, opt->>'currency'),
+    'payments', coalesce((select jsonb_agg(jsonb_build_object('cents', v.amount_cents, 'currency', v.currency, 'paidAt', v.provider_paid_at, 'method', v.method, 'reference', v.reference) order by v.provider_paid_at)
+      from public.order_verified_payments v where v.order_id = o.id), '[]'::jsonb),
+    'adjustments', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'kind', a.kind, 'cents', a.amount_cents, 'currency', a.currency,
+      'occurredOn', a.occurred_on, 'reason', a.reason, 'createdAt', a.created_at) order by a.occurred_on desc, a.created_at desc)
+      from public.order_payment_adjustments a where a.order_id = o.id), '[]'::jsonb));
+end $$;
+notify pgrst, 'reload schema';
+commit;

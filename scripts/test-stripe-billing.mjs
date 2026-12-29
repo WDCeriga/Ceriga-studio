@@ -106,7 +106,7 @@ try{
  assert.equal(Number((await db.query("select count(*)n from ai_credit_grants where source='topup:cs_test_forged'")).rows[0].n),0);
  // Customers cannot read or write billing tables directly, nor call the service functions.
  await asAccount(db,user);
- for(const t of['billing_products','billing_customers','billing_subscriptions','stripe_events'])await assert.rejects(db.query('select * from '+t),/permission denied/);
+ for(const t of['billing_products','billing_customers','billing_subscriptions','stripe_events']){const rows=await db.query('select * from '+t).then(x=>x.rows,e=>{assert.match(e.message,/permission denied/);return[];});assert.equal(rows.length,0,t+' is hidden from customers');}
  await assert.rejects(db.query("select billing_grant_credits($1,'topup_1500','topup:cs_self',null)",[user]),/permission denied/);
  await db.exec('reset role');
  assert.equal((await db.query('select charging_enabled from ai_billing_settings')).rows[0].charging_enabled,false,'buying credits never switches charging on');

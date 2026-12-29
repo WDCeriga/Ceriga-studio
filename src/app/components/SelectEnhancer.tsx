@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
+import { useEscapeFirst } from './overDialogs';
 import '../../styles/menu-select.css';
 import '../../styles/select-enhancer.css';
 
@@ -86,6 +87,8 @@ export function SelectEnhancer() {
     return () => { document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('mousedown', onDown, true); document.removeEventListener('keydown', onKey, true); };
   }, [open, show]);
 
+  useEscapeFirst(open !== null, close);
+
   // While open: keyboard, outside clicks, scrolling and resizing.
   useEffect(() => {
     if (!open) return;
@@ -97,7 +100,6 @@ export function SelectEnhancer() {
     });
     const onKey = (event: KeyboardEvent) => {
       const key = event.key;
-      if (key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
       if (key === 'Tab') { close(false); return; }
       if (key === 'ArrowDown' || key === 'ArrowUp') { event.preventDefault(); move(key === 'ArrowDown' ? 1 : -1); return; }
       if (key === 'Home' || key === 'End' || key === 'PageDown' || key === 'PageUp') { event.preventDefault(); move(key === 'Home' || key === 'PageUp' ? -1e6 : 1e6); return; }

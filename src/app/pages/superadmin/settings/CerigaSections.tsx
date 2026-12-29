@@ -6,8 +6,9 @@ import { getAlibabaConnectionStatus, type AlibabaConnectionStatus } from '../../
 import { loadWorkspaceSettings, saveWorkspaceSettings, type WorkspaceSettings } from '../../../lib/adminSettings';
 import {
   deletePlanItem, loadCurrencies, loadIntegrationsV2, loadPlans, loadSetting, saveCoupon, saveCreditCost, savePlan, saveSetting, saveTopup,
-  type AccountDefaults, type CompanySettings, type Coupon, type CurrencyOverview, type IntegrationsV2, type MatchingRules, type Plan, type PlanRules, type PlansOverview, type RankFactor, type RatingRules,
+  type AccountDefaults, type CompanySettings, type Coupon, type CurrencyOverview, type IntegrationsV2, type MatchingRules, type Plan, type PlansOverview, type RankFactor, type RatingRules,
 } from '../../../lib/adminSettingsV2';
+import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { MatchingSettings } from '../../../components/superadmin/MatchingSettings';
 import { AutoField, Card, Head, Loading, Pill, Problem, Row, Segmented, Toggle, dateLabel, errorText, money, saveOrThrow, ss, useSave } from './parts';
 import type { Section } from '../SuperAdminSettings';
@@ -82,7 +83,8 @@ export function CompanySection() {
 }
 
 /* ---------- 05 Plans & AI credits ---------- */
-const emptyPlan = { name: '', price: '', credits: '', techPacks: '', seats: '1', storageGb: '1' };
+const emptyPlan = { name: '', price: '', credits: '', carry: '0', currency: 'EUR' };
+const UNIT: Record<string, string> = { real_view: 'perSide', photo_mockup: 'perView' };
 export function PlansSection() {
   const save = useSave();
   const [data, setData] = useState<PlansOverview | null>(null);
@@ -91,6 +93,7 @@ export function PlansSection() {
   const [planForm, setPlanForm] = useState<(typeof emptyPlan & { id?: string }) | null>(null);
   const [topup, setTopup] = useState<{ credits: string; price: string } | null>(null);
   const [coupon, setCoupon] = useState<{ code: string; kind: Coupon['kind']; amount: string; months: string; planId: string; endsOn: string } | null>(null);
+  const [removing, setRemoving] = useState<{ kind: 'plan' | 'topup'; id: string; name: string; open: boolean } | null>(null);
   const [formError, setFormError] = useState('');
   useEffect(() => { let live = true; setError(''); loadPlans().then(value => { if (live) setData(value); }, cause => { if (live) setError(errorText(cause)); }); return () => { live = false; }; }, [reload]);
   async function submit(event: FormEvent, work: () => Promise<PlansOverview>, close: () => void) {
@@ -98,30 +101,30 @@ export function PlansSection() {
     try { setData(await saveOrThrow(save, work)); close(); } catch (cause) { setFormError(errorText(cause)); }
   }
   const remove = (kind: 'plan' | 'topup' | 'coupon', id: string) => void saveOrThrow(save, () => deletePlanItem(kind, id)).then(setData).catch(() => undefined);
-  const putRules = (value: Partial<PlanRules>) => saveOrThrow(save, () => saveSetting('plan_rules', value)).then(rules => setData(current => current && { ...current, rules })).catch(() => undefined);
-  const editPlan = (plan: Plan) => { setFormError(''); setPlanForm({ id: plan.id, name: plan.name, price: String(plan.priceCents / 100), credits: String(plan.credits), techPacks: plan.techPacks == null ? '' : String(plan.techPacks), seats: String(plan.seats), storageGb: String(plan.storageGb) }); };
+  const editPlan = (plan: Plan) => { setFormError(''); setPlanForm({ id: plan.id, name: plan.name, price: String(plan.priceCents / 100), credits: String(plan.credits), carry: String(plan.carryMonths), currency: plan.currency }); };
   const cents = (value: string) => Math.round(Number(value.replace(',', '.')) * 100);
+  const packCurrency = data?.topups[0]?.currency ?? 'EUR';
+  const packMonths = [...new Set(data?.topups.map(item => item.validMonths))];
   return <>
     <Head title={ss('nav_plans')} sub={ss('sub_plans')} />
     {error && <Problem message={error} onRetry={() => setReload(v => v + 1)} />}
     {!data ? !error && <Loading /> : <>
-      {!data.paymentsLive && <div className="ss-banner" role="note"><div><strong>{ss('notLiveTitle')}</strong><p>{ss('notLiveHelp')}</p></div>
-        <button type="button" className="ss-btn ss-btn-accent" disabled title={ss('connectPaymentsFirst')}>{ss('goLive')}</button></div>}
-      <Card title={ss('plans')} action={<button type="button" className="ss-btn" onClick={() => { setFormError(''); setPlanForm({ ...emptyPlan }); }}><Plus size={13} aria-hidden />{ss('addPlan')}</button>}>
+      {data.paymentsMode !== 'live' && <div className="ss-banner" role="note"><div><strong>{ss(data.paymentsMode === 'test' ? 'paymentsTestTitle' : 'notLiveTitle')}</strong><p>{ss(data.paymentsMode === 'test' ? 'paymentsTestHelp' : 'notLiveHelp')}</p></div></div>}
+      {!data.charging && <div className="ss-banner" role="note"><div><strong>{ss('aiFreeTitle')}</strong><p>{ss('aiFreeHelp')}</p></div></div>}
+      <Card title={ss('plans')} help={ss('plansHelp')} action={<button type="button" className="ss-btn" onClick={() => { setFormError(''); setPlanForm({ ...emptyPlan }); }}><Plus size={13} aria-hidden />{ss('addPlan')}</button>}>
         {!data.plans.length && !planForm ? <p className="ss-muted">{ss('noPlans')}</p> : <div className="ss-table-wrap"><table className="ss-table">
-          <thead><tr><th scope="col">{ss('plan')}</th><th scope="col" className="ss-num">{ss('price')}</th><th scope="col" className="ss-num">{ss('aiCredits')}</th><th scope="col" className="ss-num">{ss('techPacks')}</th><th scope="col" className="ss-num">{ss('seats')}</th><th scope="col" className="ss-num">{ss('storage')}</th><th scope="col"><span className="sr-only">{ss('actions')}</span></th></tr></thead>
+          <thead><tr><th scope="col">{ss('plan')}</th><th scope="col" className="ss-num">{ss('price')}</th><th scope="col" className="ss-num">{ss('creditsMonth')}</th><th scope="col">{ss('carryOver')}</th><th scope="col" className="ss-num">{ss('subscribers')}</th><th scope="col"><span className="sr-only">{ss('actions')}</span></th></tr></thead>
           <tbody>{data.plans.map(plan => <tr key={plan.id}>
-            <th scope="row">{plan.name}</th><td className="ss-num">{plan.priceCents ? ss('perMonth', { price: money(plan.priceCents, plan.currency) }) : money(0, plan.currency)}</td>
-            <td className="ss-num">{plan.credits.toLocaleString()}</td><td className="ss-num">{plan.techPacks == null ? ss('unlimited') : plan.techPacks}</td>
-            <td className="ss-num">{plan.seats}</td><td className="ss-num">{plan.storageGb} GB</td>
-            <td className="ss-end"><button type="button" className="ss-link" onClick={() => editPlan(plan)}>{ss('edit')}</button>
-              <button type="button" className="ss-icon" aria-label={ss('deleteNamed', { name: plan.name })} onClick={() => remove('plan', plan.id)}><Trash2 size={13} aria-hidden /></button></td>
+            <th scope="row">{plan.name}</th><td className="ss-num">{ss('perMonth', { price: money(plan.priceCents, plan.currency) })}</td>
+            <td className="ss-num">{plan.credits.toLocaleString()}</td><td>{plan.carryMonths ? ss('carryMonths', { count: plan.carryMonths }) : ss('carryNone')}</td>
+            <td className="ss-num">{plan.subscribers.toLocaleString()}</td>
+            <td className="ss-end"><button type="button" className="ss-link" aria-label={ss('editNamed', { name: plan.name })} onClick={() => editPlan(plan)}>{ss('edit')}</button>
+              <button type="button" className="ss-icon" aria-label={ss('offSaleNamed', { name: plan.name })} onClick={() => setRemoving({ kind: 'plan', id: plan.id, name: plan.name, open: true })}><Trash2 size={13} aria-hidden /></button></td>
           </tr>)}</tbody>
         </table></div>}
-        {planForm && <form className="ss-form" onSubmit={event => void submit(event, () => savePlan({ id: planForm.id, name: planForm.name, priceCents: cents(planForm.price || '0'), currency: 'GBP', credits: Number(planForm.credits || 0),
-          techPacks: planForm.techPacks === '' ? null : Number(planForm.techPacks), seats: Number(planForm.seats), storageGb: Number(planForm.storageGb) }), () => setPlanForm(null))}>
-          {(['name', 'price', 'credits', 'techPacks', 'seats', 'storageGb'] as const).map(key => <label key={key} className="ss-field"><span>{ss('planField_' + key)}</span>
-            <input className="ss-input" required={key === 'name'} inputMode={key === 'name' ? 'text' : 'decimal'} placeholder={key === 'techPacks' ? ss('unlimited') : undefined} value={planForm[key]} onChange={event => setPlanForm({ ...planForm, [key]: event.target.value })} /></label>)}
+        {planForm && <form className="ss-form" onSubmit={event => void submit(event, () => savePlan({ id: planForm.id, name: planForm.name, priceCents: cents(planForm.price), currency: planForm.currency, credits: Number(planForm.credits), carryMonths: Number(planForm.carry || 0) }), () => setPlanForm(null))}>
+          {(['name', 'price', 'credits', 'carry'] as const).map(key => <label key={key} className="ss-field"><span>{ss('planField_' + key, { currency: planForm.currency })}</span>
+            <input className="ss-input" required inputMode={key === 'name' ? 'text' : key === 'price' ? 'decimal' : 'numeric'} value={planForm[key]} onChange={event => setPlanForm({ ...planForm, [key]: event.target.value })} /></label>)}
           <div className="ss-form-actions">{formError && <p role="alert" className="ss-field-error">{formError}</p>}<button type="button" className="ss-btn" onClick={() => setPlanForm(null)}>{ss('cancel')}</button><button type="submit" className="ss-btn ss-btn-dark">{ss('savePlan')}</button></div>
         </form>}
       </Card>
@@ -129,29 +132,28 @@ export function PlansSection() {
         <Card title={ss('creditCost')} help={ss('creditCostHelp')}>
           <div className="ss-table-wrap"><table className="ss-table">
             <thead><tr><th scope="col">{ss('action')}</th><th scope="col" className="ss-num">{ss('credits')}</th><th scope="col" className="ss-num">{ss('ourCost')}</th></tr></thead>
-            <tbody>{data.costs.map(cost => <tr key={cost.action}>
-              <th scope="row">{optional('ai_' + cost.action.replace(/^request:/, ''), humanize(cost.action))}</th>
-              <td className="ss-num"><AutoField label={ss('creditsFor', { action: humanize(cost.action) })} value={String(cost.credits)} inputMode="numeric" maxLength={4}
+            <tbody>{data.costs.map(cost => { const kind = cost.action.replace(/^request:/, ''), name = optional('ai_' + kind, humanize(kind)); return <tr key={cost.action}>
+              <th scope="row">{name}{cost.credits === 0 ? <span className="ss-muted"> · {ss('free')}</span> : UNIT[kind] && <span className="ss-muted"> · {ss(UNIT[kind])}</span>}</th>
+              <td className="ss-num"><AutoField label={ss('creditsFor', { action: name })} value={String(cost.credits)} inputMode="numeric" maxLength={4}
                 onSave={value => saveOrThrow(save, () => saveCreditCost(cost.action, Number(value))).then(setData)} /></td>
               <td className="ss-num" title={ss('usesLast90', { count: cost.uses })}>{cost.avgCostUsd == null ? '—' : '$' + cost.avgCostUsd.toFixed(3)}</td>
-            </tr>)}</tbody>
+            </tr>; })}</tbody>
           </table></div>
         </Card>
-        <Card title={ss('topupsRules')}>
-          {data.topups.map(item => <Row key={item.id} label={ss('creditsCount', { count: item.credits.toLocaleString() })}>
-            <strong>{money(item.priceCents, item.currency)}</strong><button type="button" className="ss-icon" aria-label={ss('deleteNamed', { name: ss('creditsCount', { count: item.credits }) })} onClick={() => remove('topup', item.id)}><Trash2 size={13} aria-hidden /></button></Row>)}
-          {topup ? <form className="ss-form ss-form-inline" onSubmit={event => void submit(event, () => saveTopup(Number(topup.credits), cents(topup.price || '0')), () => setTopup(null))}>
+        <Card title={ss('creditPacks')} help={packMonths.length === 1 ? ss('packsLast', { count: packMonths[0] }) : undefined}>
+          {!data.topups.length && !topup && <p className="ss-muted">{ss('noPacks')}</p>}
+          {data.topups.map(item => { const name = ss('creditsCount', { count: item.credits.toLocaleString() }); return <Row key={item.id} label={name}>
+            <strong>{money(item.priceCents, item.currency)}</strong><button type="button" className="ss-icon" aria-label={ss('offSaleNamed', { name })} onClick={() => setRemoving({ kind: 'topup', id: item.id, name, open: true })}><Trash2 size={13} aria-hidden /></button></Row>; })}
+          {topup ? <form className="ss-form ss-form-inline" onSubmit={event => void submit(event, () => saveTopup(Number(topup.credits), cents(topup.price), packCurrency), () => setTopup(null))}>
             <label className="ss-field"><span>{ss('credits')}</span><input className="ss-input" required inputMode="numeric" value={topup.credits} onChange={event => setTopup({ ...topup, credits: event.target.value })} /></label>
-            <label className="ss-field"><span>{ss('priceGbp')}</span><input className="ss-input" required inputMode="decimal" value={topup.price} onChange={event => setTopup({ ...topup, price: event.target.value })} /></label>
+            <label className="ss-field"><span>{ss('priceIn', { currency: packCurrency })}</span><input className="ss-input" required inputMode="decimal" value={topup.price} onChange={event => setTopup({ ...topup, price: event.target.value })} /></label>
             <div className="ss-form-actions">{formError && <p role="alert" className="ss-field-error">{formError}</p>}<button type="button" className="ss-btn" onClick={() => setTopup(null)}>{ss('cancel')}</button><button type="submit" className="ss-btn ss-btn-dark">{ss('add')}</button></div>
           </form> : <button type="button" className="ss-link" onClick={() => { setFormError(''); setTopup({ credits: '', price: '' }); }}><Plus size={12} aria-hidden />{ss('addTopup')}</button>}
-          <Row label={ss('freeTrial')}><AutoField label={ss('trialDays')} value={String(data.rules.trialDays)} inputMode="numeric" suffix={ss('days')} maxLength={2} onSave={value => saveOrThrow(save, () => saveSetting('plan_rules', { trialDays: Number(value) })).then(rules => setData(current => current && { ...current, rules }))} /></Row>
-          <Row label={ss('trialPlan')}><select className="ss-select" aria-label={ss('trialPlan')} value={data.rules.trialPlan} onChange={event => void putRules({ trialPlan: event.target.value })}>
-            <option value="">{ss('noTrialPlan')}</option>{data.plans.map(plan => <option key={plan.id} value={plan.name}>{plan.name}</option>)}</select></Row>
-          <Row label={ss('rollover')} help={data.rules.rollover ? ss('rolloverOn') : ss('rolloverOff')}><Toggle label={ss('rollover')} checked={data.rules.rollover} onChange={value => void putRules({ rollover: value })} /></Row>
         </Card>
       </div>
-      <Card title={ss('coupons')} action={<button type="button" className="ss-btn" onClick={() => { setFormError(''); setCoupon({ code: '', kind: 'percent', amount: '20', months: '3', planId: '', endsOn: '' }); }}><Plus size={13} aria-hidden />{ss('newCoupon')}</button>}>
+      <ConfirmDialog open={!!removing?.open} onOpenChange={open => { if (!open) setRemoving(current => current && { ...current, open: false }); }} tone="danger" title={ss('offSaleTitle', { name: removing?.name ?? '' })}
+        description={ss(removing?.kind === 'plan' ? 'offSalePlanHelp' : 'offSalePackHelp')} confirmLabel={ss('offSale')} cancelLabel={ss('cancel')} onConfirm={() => { if (removing) remove(removing.kind, removing.id); }} />
+      <Card title={ss('coupons')} help={ss('couponsHelp')} action={<button type="button" className="ss-btn" onClick={() => { setFormError(''); setCoupon({ code: '', kind: 'percent', amount: '20', months: '3', planId: '', endsOn: '' }); }}><Plus size={13} aria-hidden />{ss('newCoupon')}</button>}>
         {!data.coupons.length && !coupon ? <p className="ss-muted">{ss('noCoupons')}</p> : <div className="ss-table-wrap"><table className="ss-table">
           <thead><tr><th scope="col">{ss('code')}</th><th scope="col">{ss('discount')}</th><th scope="col" className="ss-num">{ss('used')}</th><th scope="col">{ss('ends')}</th><th scope="col"><span className="sr-only">{ss('actions')}</span></th></tr></thead>
           <tbody>{data.coupons.map(item => <tr key={item.id}>
@@ -311,7 +313,7 @@ export function IntegrationsSection() {
   const state = (id: ServiceId): [string, 'good' | 'warn' | 'neutral' | 'bad'] => {
     if (id === 'alibaba') return !alibaba ? [ss('checking'), 'neutral'] : alibaba.configured ? [ss('connected'), 'good'] : alibabaProblem?.reason === 'error' ? [ss('checkFailed'), 'bad'] : [ss('notConnected'), 'neutral'];
     if (!overview) return [ss('checking'), 'neutral'];
-    if (id === 'payments') return [ss('notLive'), 'warn'];
+    if (id === 'payments') return overview.paymentsMode === 'live' ? [ss('connected'), 'good'] : [ss(overview.paymentsMode === 'test' ? 'testMode' : 'notLive'), 'warn'];
     return overview[id] ? [ss('connected'), 'good'] : [ss('notConnected'), 'neutral'];
   };
   const help = (id: ServiceId) => id === 'ai' && overview ? ss('svcHelp_ai') + ' · ' + ss('aiThisMonth', { amount: '$' + overview.aiSpendUsd.toFixed(2), count: overview.aiRequests }) : ss('svcHelp_' + id);
@@ -321,6 +323,7 @@ export function IntegrationsSection() {
       {alibabaProblem?.message && <p className="ss-muted">{alibabaProblem.message}</p>}
       <p>{ss('alibabaSteps')} <a href="https://developer.alibaba.com" target="_blank" rel="noopener noreferrer">{ALIBABA_DEVELOPER_HOST}</a></p>
       <Link className="ss-btn" to="/superadmin/messages">{ss('openMessages')}</Link></>;
+    if (id === 'payments') return <><p>{ss('svcDetail_payments_' + (overview?.paymentsMode ?? 'none'))}</p><Link className="ss-btn" to="/superadmin/settings?section=plans">{ss('nav_plans')}</Link></>;
     return <p>{ss('svcDetail_' + id)}</p>;
   };
   const services: ServiceId[] = ['email', 'payments', 'shipping', 'alibaba', 'ai', 'slack', 'whatsapp'];

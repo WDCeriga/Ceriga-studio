@@ -7,7 +7,8 @@ export type PaymentAdjustment = { id: string; kind: 'refund' | 'chargeback'; cen
 export type OrderPaymentRecord = {
   orderId: string; balanceDueOn: string | null; priceCents: number | null; priceCurrency: PaymentCurrency | null;
   paidCents: number; paidCurrency: PaymentCurrency | null;
-  payments: { cents: number; currency: PaymentCurrency; paidAt: string }[];
+  /** A method is only stored for money received outside the website. */
+  payments: { cents: number; currency: PaymentCurrency; paidAt: string; method?: string | null; reference?: string | null }[];
   adjustments: PaymentAdjustment[];
 };
 

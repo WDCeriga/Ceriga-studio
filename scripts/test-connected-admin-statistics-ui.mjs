@@ -7,6 +7,7 @@ import {report} from './support/statisticsV2Fixture.mjs';
 // Hook order in SuperAdminStatistics: 0 days, 1 revision, 2 loaded, 3 error, 4 loading.
 let index=0,effects=[],updates=[],calls=[],mode='ok',sessionMode='ok',params=new URLSearchParams(),setParamCalls=[],lastProps=null;
 const sessions={trackingSince:'2026-12-08T10:00:00Z',sessions:4,users:2,totalActiveSeconds:900,medianActiveSeconds:200,medianSecondsToFirstEdit:20,returnedWithin7Days:1,funnel:{opened:4,edited:3,saved:2,exported:1,ordered:1},outcomes:{left:2,saved:1,exported:0,ordered:1},ends:[],features:[],uploads:{attempts:2,failed:1},devices:[]};
+let subsMode='ok';const subs={mode:'test',plans:[],topups:0,requests:0,creditsUsed:0};
 const load=async(file,resolve)=>{const mod={exports:{}};new Function('React','require','module','exports',(await transformWithEsbuild(await readFile(file,'utf8'),file.split('/').pop(),{format:'cjs'})).code)(React,resolve,mod,mod.exports);return mod.exports;};
 const lib=await load('src/app/lib/statisticsV2.ts',()=>({}));
 const imports={'react/jsx-runtime':JsxRuntime,react:{...React,useState:value=>{const i=index++;return[typeof value==='function'?value():value,next=>updates.push([i,next])];},useEffect:fn=>effects.push(fn)},
@@ -17,6 +18,7 @@ const imports={'react/jsx-runtime':JsxRuntime,react:{...React,useState:value=>{c
  '../../lib/statisticsV2':lib,
  '../../components/dashboard/SuperAdminStatisticsUsers':{SuperAdminStatisticsUsers:()=>null},
  '../../lib/supabaseClient':{isSupabaseConfigured:true,getSupabase:()=>({rpc:async(name,args)=>{calls.push([name,args]);
+  if(name==='admin_subscription_statistics')return subsMode==='error'?{error:{message:'Subscriptions unavailable'}}:{data:subs};
   if(name==='admin_statistics_sessions'){if(sessionMode==='error')return {error:{message:'Session report unavailable'}};return {data:sessionMode==='invalid'?{...sessions,funnel:{...sessions.funnel,opened:-1}}:sessionMode==='empty'?{...sessions,trackingSince:null,sessions:0,users:0,totalActiveSeconds:0,medianActiveSeconds:null,medianSecondsToFirstEdit:null,returnedWithin7Days:0,funnel:{opened:0,edited:0,saved:0,exported:0,ordered:0},outcomes:{left:0,saved:0,exported:0,ordered:0},uploads:{attempts:0,failed:0}}:sessions};}
   if(mode==='throw')throw Error('Network failed');if(mode==='error')return {error:{message:'Database unavailable'}};
   return {data:mode==='invalid'?{days:30}:mode==='partial'?{...report,team:null}:mode==='empty'?{...report,orders:[],users:[],factories:[]}:report};}})},
@@ -29,9 +31,10 @@ const render=()=>{index=0;effects=[];const element=module.exports.SuperAdminStat
 const run=()=>{updates=[];render();return effects[0]();};
 try{
  let cleanup=run();await settle();
- assert.deepEqual(calls.slice(-2).map(c=>c[0]).sort(),['admin_statistics_sessions','admin_statistics_v2']);
- assert.ok(calls.slice(-2).every(([,args])=>args.p_days===30));
- assert.ok(updates.some(([i,value])=>i===2&&value?.report===report&&value?.sessions===sessions));cleanup();
+ assert.deepEqual(calls.slice(-3).map(c=>c[0]).sort(),['admin_statistics_sessions','admin_statistics_v2','admin_subscription_statistics']);
+ assert.ok(calls.slice(-3).every(([,args])=>args.p_days===30));
+ assert.ok(updates.some(([i,value])=>i===2&&value?.report===report&&value?.sessions===sessions&&value?.subscriptions===subs));cleanup();
+ subsMode='error';cleanup=run();await settle();assert.ok(updates.some(([i,value])=>i===2&&value?.report===report&&value?.subscriptions===null),'The page still loads without subscription figures');cleanup();subsMode='ok';
  mode='empty';cleanup=run();await settle();assert.ok(updates.some(([i,value])=>i===2&&value?.report?.orders?.length===0),'An empty period still loads');cleanup();mode='ok';
  sessionMode='empty';cleanup=run();await settle();assert.ok(updates.some(([i,value])=>i===2&&value?.sessions?.sessions===0),'An empty tracking period still loads');cleanup();
  for(const [next,error] of [['error','Session report unavailable'],['invalid','Reporting data was not returned']]){sessionMode=next;cleanup=run();await settle();assert.ok(updates.some(([i,value])=>i===3&&value===error),'sessions '+next);assert.ok(!updates.some(([i,value])=>i===2&&value?.report));cleanup();}

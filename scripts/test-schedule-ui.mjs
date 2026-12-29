@@ -56,11 +56,11 @@ try {
   await server.listen(); browser = await launchBrowser();
   const errors = [];
   const open = async (path, setup, size) => {
-    const page = await browser.newPage(size); page.errors = errors; page.timeout = 8000;
+    const page = await browser.newPage(size); page.errors = errors; page.timeout = 40000; // The first load compiles the app.
     // Every date in the fixture is around this moment.
     await page.addInitScript(now => { const Real = Date, shift = Real.parse(now) - Real.now(); window.Date = class extends Real { constructor(...a) { a.length ? super(...a) : super(Real.now() + shift); } static now() { return Real.now() + shift; } }; }, TODAY + 'T10:00:00Z');
     if (setup) await page.addInitScript(setup);
-    await page.goto(`http://127.0.0.1:${server.config.server.port}/x/` + path); await page.locator('h1').waitFor().catch(error => { throw new Error(error.message + '\n' + errors.join('\n')); }); return page;
+    await page.goto(`http://127.0.0.1:${server.config.server.port}/x/` + path); await page.locator('h1').waitFor().catch(error => { throw new Error(error.message + '\n' + errors.join('\n')); }); page.timeout = 8000; return page;
   };
   const calls = (page, name) => page.evaluate(n => db.calls.filter(c => c[0] === n).map(c => c[1]), name);
   const shot = async (page, name) => { if (shots) { await fs.mkdir(shots, { recursive: true }); await new Promise(r => setTimeout(r, 250)); await page.screenshot({ path: shots + '/' + name + '.png' }); } };
@@ -71,6 +71,27 @@ try {
   const until = async (check, what) => { for (let i = 0; i < 100; i++) { if (await check()) return; await new Promise(r => setTimeout(r, 30)); } throw new Error('Never happened: ' + what); };
   const button = (page, name) => page.getByRole('button', { name, exact: true });
 
+  const earlier = async () => {
+    const page = await open('manufacturer?view=timeline'); await page.locator('.sc-gantt').waitFor();
+    // The week labels stand exactly above the rows, and every step has its name on the bar or in the list.
+    const lined = await page.evaluate(() => [...document.querySelectorAll('.sc-gantt .sc-track')].map(t => { const r = t.getBoundingClientRect(); return Math.round(r.x) + ':' + Math.round(r.width); })); assert.equal(new Set(lined).size, 1, 'Week labels line up with the bars: ' + lined);
+    assert.ok(await page.locator('.sc-gantt .sc-bar-stage>span').count() > 3, 'Bars carry the name of the step');
+    // Moving earlier: an order still waiting for materials can be brought forward with the buttons, the date and by dragging.
+    await page.evaluate(day => { const o = db.facts.orders.find(x => x.state === 'active' && x.id); const add = n => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+      Object.assign(o, { name: 'Pull Me', stage: 'preparation', stageOn: add(-1), releasedOn: add(-1), history: [], progress: [], expectedOn: null, finishOn: null, startOn: null, dueOn: add(12), stages: [{ id: 'preparation', duration: 9, unit: 'working_days' }] }); db.facts.events = db.facts.events.filter(e => e.orderId !== o.id); dispatchEvent(new Event('focus')); }, TODAY);
+    await page.getByRole('button', { name: 'Pull Me', exact: true }).click(); await button(page, 'Move').click(); await wait(page, 'Moving: Pull Me');
+    const date = page.locator('.sc-dialog input[type=date]'), first = await date.inputValue(), finish = () => page.locator('.sc-steps li').run('return all.at(-1).innerText;');
+    const before = await finish(); await wait(page, 'Choose another date or line to save'); assert.equal(await button(page, 'Save move').isDisabled(), true);
+    await button(page, '1 day earlier').click(); await until(async () => await date.inputValue() < first, 'the date moves earlier'); await button(page, '1 day earlier').click(); await button(page, '1 day earlier').click();
+    await wait(page, 'Materials must be ready by'); await until(async () => await finish() !== before, 'the finish moves with it'); await wait(page, 'Add a short reason to save');
+    assert.match(await page.locator('.sc-steps').innerText(), /Materials[\s\S]*Cutting[\s\S]*Sewing[\s\S]*Finishing[\s\S]*Quality check[\s\S]*Pack & ship/); await untranslated(page); await shot(page, 'move-earlier');
+    const early = await date.inputValue(), grab = await page.evaluate(() => { const bar = document.querySelector('.sc-dialog .is-movable'); bar.scrollIntoView({ block: 'center' }); const r = bar.getBoundingClientRect(), t = bar.closest('.sc-track'); return { x: r.x + r.width / 2, y: r.y + 9, day: t.getBoundingClientRect().width / (Number(getComputedStyle(t.closest('.sc-gantt')).getPropertyValue('--sc-weeks')) * 7) }; });
+    const pull = (type, x, buttons) => page.send('Input.dispatchMouseEvent', { type, x, y: grab.y, button: 'left', buttons, clickCount: 1 });
+    await pull('mousePressed', grab.x, 1); await pull('mouseMoved', grab.x + grab.day * 3, 1); await pull('mouseMoved', grab.x + grab.day * 7, 1); await pull('mouseReleased', grab.x + grab.day * 7, 0); await until(async () => await date.inputValue() > early, 'dragging in the window moves the date');
+    await date.fill(early); await page.getByLabel('Reason (saved to the log)').fill('Fabric is here'); await button(page, 'Save move').click(); await page.getByText('Moving: Pull Me').waitFor({ state: 'detached' });
+    const pulledUp = await last(page, 'factory_schedule_move'); assert.equal(pulledUp.p_start, early); assert.ok(pulledUp.p_days < 0 && pulledUp.p_after < pulledUp.p_before, 'Saved as an earlier finish');
+    await page.close();
+  };
   const timeline = async () => {
     const page = await open('manufacturer?view=timeline'); await page.locator('.sc-gantt').waitFor();
     assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'The page never scrolls sideways'); await untranslated(page); await shot(page, 'mf01');
@@ -92,6 +113,8 @@ try {
     await button(page, 'Replace link').click(); await button(page, 'Yes, replace it').click(); await until(async () => /b{64}$/.test(await page.getByLabel('Private calendar address').inputValue()), 'a new address'); await page.close();
   };
   const capacity = async () => {
+    // The dashboard's "Can I fit it?" link opens the check, ready to type, and only once.
+    const linked = await open('manufacturer?view=capacity&fit=1'); await until(async () => linked.evaluate("!!document.activeElement?.closest('#fit-check') && !location.search.includes('fit=')"), 'the fit check is ready'); await linked.close();
     const page = await open('manufacturer?view=capacity', () => { window.__setup = db => { db.facts.rules.askedAt = '2026-12-20T10:00:00Z'; }; }); await page.locator('.sc-heat').waitFor(); await untranslated(page);
     await button(page, 'Yes, it’s right').click(); await page.getByText('Ceriga asked if').waitFor({ state: 'detached' }); assert.deepEqual(await last(page, 'factory_planning_save'), { p_rules: {} }); await shot(page, 'mf02');
     assert.match(await page.locator('.sc-heat').innerText(), /Line A[\s\S]*Line B[\s\S]*Print room/);
@@ -140,7 +163,7 @@ try {
     await page.getByLabel('Needed by').fill('2026-12-23'); await page.locator('form').getByRole('button', { name: 'Find room' }).click(); await wait(page, /No factory can make this in time/); assert.match(await text(page), /days too late/); await page.close();
     const denied = await open('superadmin', () => { window.__setup = db => { db.fail = 'admin_schedule'; }; }); await wait(denied, 'The schedule could not be loaded.'); await denied.close();
   };
-  const parts = { timeline, capacity, month, settings, limits, superadmin }, only = process.argv[2], names = only ? only.split(',') : Object.keys(parts), failed = [];
+  const parts = { timeline, earlier, capacity, month, settings, limits, superadmin }, only = process.argv[2], names = only ? only.split(',') : Object.keys(parts), failed = [];
   for (const name of names) try { await parts[name](); console.log('PASS schedule ' + name); } catch (error) { failed.push(name); console.error('FAIL schedule ' + name + ': ' + error.message.slice(0, 1800)); }
   assert.deepEqual(failed, [], 'Every part passes');
   assert.deepEqual(errors, [], 'No page errors');

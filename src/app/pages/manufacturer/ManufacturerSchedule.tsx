@@ -60,9 +60,12 @@ export function ManufacturerSchedule() {
   }, [accept, load]);
   const show = (next: View) => { setFloor(false); setParams(current => { const copy = new URLSearchParams(current); copy.set('view', next); return copy; }, { replace: true }); };
   const openFit = () => {
-    show('capacity');
+    setFloor(false); setParams(current => { const copy = new URLSearchParams(current); copy.set('view', 'capacity'); copy.delete('fit'); return copy; }, { replace: true });
     setTimeout(() => { const card = document.getElementById('fit-check'); card?.scrollIntoView({ behavior: 'smooth', block: 'center' }); card?.querySelector('input')?.focus({ preventScroll: true }); }, 60);
   };
+  // "Can I fit it?" on the dashboard opens the check straight away.
+  const wantsFit = params.get('fit') === '1' && !!facts;
+  useEffect(() => { if (wantsFit) openFit(); }, [wantsFit]); // eslint-disable-line react-hooks/exhaustive-deps
   const confirm = async () => {
     const { error: failed } = await getSupabase().rpc('factory_planning_save', { p_rules: {} });
     if (failed) toast.error(translateInterfaceLabel(failed.message)); else { toast.success(s('capacityConfirmed')); await load(); }

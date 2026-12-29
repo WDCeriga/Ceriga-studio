@@ -9,15 +9,6 @@ export type TechPackPricing = {
   bundleCents: number;
 };
 
-export type ChatPlanPricing = {
-  id: string;
-  tier: string;
-  monthlyCents: number;
-  messageLimit: number;
-  published: boolean;
-  featured?: boolean;
-};
-
 export type ManufacturerPlanMargin = {
   planId: string;
   planName: string;
@@ -34,7 +25,7 @@ export type ProductionPricingRules = {
   estimatedDutiesPercent: number;
 };
 
-export type RevenueSource = 'techpack' | 'custom_clothing' | 'chat_subscription' | 'manual';
+export type RevenueSource = 'techpack' | 'custom_clothing' | 'manual';
 
 export type RevenueLedgerRow = {
   id: string;
@@ -52,7 +43,6 @@ export type RevenueLedgerRow = {
 
 export type PlatformPricingConfig = {
   techPack: TechPackPricing;
-  chatPlans: ChatPlanPricing[];
   production: ProductionPricingRules;
 };
 
@@ -76,12 +66,6 @@ const DEFAULT_CONFIG: PlatformPricingConfig = {
     pdfCents: 2900,
     bundleCents: 4900,
   },
-  chatPlans: [
-    { id: 'free', tier: 'Free', monthlyCents: 0, messageLimit: 20, published: true },
-    { id: 'studio', tier: 'Studio', monthlyCents: 1900, messageLimit: 500, published: true },
-    { id: 'scale', tier: 'Scale', monthlyCents: 4900, messageLimit: 2000, published: true, featured: true },
-    { id: 'business', tier: 'Business', monthlyCents: 9900, messageLimit: 10000, published: true },
-  ],
   production: {
     currency: 'GBP',
     planMargins: [
@@ -106,7 +90,10 @@ export function getPricingConfig(): PlatformPricingConfig {
   return normalizePricingConfig(structuredClone(pricingConfig));
 }
 
-export function normalizePricingConfig(config: PlatformPricingConfig): PlatformPricingConfig {
+export function normalizePricingConfig(saved: PlatformPricingConfig): PlatformPricingConfig {
+  // Older saved rules carry the retired AI chat plans; customer plans now live in billing_products.
+  const config = { ...saved } as PlatformPricingConfig & { chatPlans?: unknown };
+  delete config.chatPlans;
   const prod = config.production as ProductionPricingRules & { platformMarginPercent?: number };
   if (!Array.isArray(prod.planMargins) || prod.planMargins.length === 0) {
     const legacyMargin = prod.platformMarginPercent ?? 17.5;
@@ -219,7 +206,6 @@ export function countPendingReviews(orders: { status: string }[]): number {
 export const REVENUE_SOURCE_LABELS: Record<RevenueSource, string> = {
   techpack: 'Tech pack export',
   custom_clothing: 'Production order',
-  chat_subscription: 'AI chat plan',
   manual: 'Manual entry',
 };
 

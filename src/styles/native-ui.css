@@ -19,6 +19,9 @@
 }
 .nu-invalid i { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: #e4322b; }
 
+/* An open dialog turns clicks off for the rest of the page; the app's own popups must stay clickable on top of it. */
+.se-menu, .nu-pop, .nu-scrim { pointer-events: auto; }
+
 /* Popovers (calendar, colour) */
 .nu-pop {
   position: fixed; z-index: 2147483000; border-radius: 12px; background: #fff; color: #171717;

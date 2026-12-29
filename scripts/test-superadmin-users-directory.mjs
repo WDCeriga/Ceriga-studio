@@ -18,6 +18,9 @@ try {
   await db.query("insert into public.profiles(id,email,full_name,role,message_credits,created_at) values($1,$2,'Maya Chen','brand',40,now()-interval '60 days') on conflict(id) do update set full_name=excluded.full_name, role='brand', message_credits=40, created_at=excluded.created_at", [maya, email(maya)]);
   const migration = await readFile('supabase/migrations/20261208070000_superadmin_users_directory.sql', 'utf8');
   await db.exec(migration); await db.exec(migration); // repeatable
+  const connect = await readFile('supabase/migrations/202612240002_connect_ai_credits.sql', 'utf8'); await db.exec(connect); await db.exec(connect); // the later migration that joins plans and AI credits
+  await db.query(`insert into public.ai_credit_accounts(owner_id) values($1) on conflict do nothing`, [maya]);
+  await db.query(`insert into public.ai_credit_grants(account_id,source,credits,expires_at) select id,'welcome:test',40,now()+interval '1 year' from public.ai_credit_accounts where owner_id=$1`, [maya]);
   assert.equal(await value('select count(*)::int v from customer_accounts where user_id=$1', [maya]), 1, 'backfilled existing customer');
 
   const users = [[admin, 'Owner', 'brand', true, 90], [jamie, 'Jamie Walsh', 'brand', true, 20], [nia, 'Nia Reed', 'brand', false, 5], [noah, 'Noah Ellis', 'brand', true, 70], [factory, 'Factory Owner', 'manufacturer', true, 30], [outsider, 'Outsider', 'brand', true, 1]];
@@ -126,7 +129,7 @@ try {
 
   // Profile redesign. The fresh schema and the standalone upgrade must agree.
   await asPostgres();
-  await db.exec(await readFile('supabase/migrations/202612180001_superadmin_user_insights.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/202612180001_superadmin_user_insights.sql', 'utf8')); await db.exec(connect);
   const insights = id => value('select admin_user_insights($1,30) v', [id]);
   const adjust = balance => value("select admin_user_adjust_with_reason($1,5,$2,'Support adjustment') v", [maya, balance]);
   await as(outsider);

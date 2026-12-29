@@ -79,20 +79,22 @@ export const decideApproval = (id: string, approve: boolean, note = '') => rpc<A
 export const cancelApproval = (id: string) => rpc<Approval[]>('admin_approval_cancel', { p_id: id });
 
 /* ---------- plans and AI credits ---------- */
-export type Plan = { id: string; name: string; priceCents: number; currency: string; credits: number; techPacks: number | null; seats: number; storageGb: number };
-export type Topup = { id: string; credits: number; priceCents: number; currency: string };
+/** The catalogue customers see on Credits & usage (billing_products) and the credit prices they are charged (ai_credit_policies). */
+export type Plan = { id: string; name: string; priceCents: number; currency: string; credits: number; carryMonths: number; subscribers: number };
+export type Topup = { id: string; credits: number; priceCents: number; currency: string; validMonths: number };
 export type Coupon = { id: string; code: string; kind: 'percent' | 'free_months'; amount: number; months: number; plan: string | null; planId: string | null; endsOn: string | null; used: number };
-export type CreditCost = { action: string; credits: number; chargeable: boolean; uses: number; avgCostUsd: number | null };
-export type PlansOverview = { plans: Plan[]; topups: Topup[]; coupons: Coupon[]; costs: CreditCost[]; paymentsLive: boolean; rules: PlanRules };
+export type CreditCost = { action: string; credits: number; dailyLimit: number; uses: number; avgCostUsd: number | null };
+export type PaymentsMode = 'live' | 'test' | 'none';
+export type PlansOverview = { plans: Plan[]; topups: Topup[]; coupons: Coupon[]; costs: CreditCost[]; paymentsMode: PaymentsMode; paymentsLive: boolean; charging: boolean };
 export const loadPlans = () => rpc<PlansOverview>('admin_plans_overview');
 export const savePlan = (plan: Partial<Plan>) => rpc<PlansOverview>('admin_plan_save', { p_plan: plan });
-export const saveTopup = (credits: number, priceCents: number, currency = 'GBP') => rpc<PlansOverview>('admin_topup_save', { p_credits: credits, p_price_cents: priceCents, p_currency: currency });
+export const saveTopup = (credits: number, priceCents: number, currency = 'EUR') => rpc<PlansOverview>('admin_topup_save', { p_credits: credits, p_price_cents: priceCents, p_currency: currency });
 export const saveCoupon = (coupon: { code: string; kind: Coupon['kind']; amount: number; months: number; planId?: string; endsOn?: string }) => rpc<PlansOverview>('admin_coupon_save', { p_coupon: coupon });
 export const deletePlanItem = (kind: 'plan' | 'topup' | 'coupon', id: string) => rpc<PlansOverview>('admin_plan_item_delete', { p_kind: kind, p_id: id });
 export const saveCreditCost = (action: string, credits: number) => rpc<PlansOverview>('admin_credit_cost_save', { p_action: action, p_credits: credits });
 
 /* ---------- integrations ---------- */
-export type IntegrationsV2 = { email: boolean; taskReminders: boolean; payments: boolean; shipping: boolean; ai: boolean; aiSpendUsd: number; aiRequests: number; slack: boolean; whatsapp: boolean };
+export type IntegrationsV2 = { email: boolean; taskReminders: boolean; payments: boolean; paymentsMode: PaymentsMode; shipping: boolean; ai: boolean; aiSpendUsd: number; aiRequests: number; slack: boolean; whatsapp: boolean };
 export const loadIntegrationsV2 = () => rpc<IntegrationsV2>('admin_integrations_overview');
 
 /* ---------- audit log ---------- */

@@ -36,7 +36,11 @@ export const fixtures = ({ board = false } = {}) => ({
       import {orderPageFakes} from '/scripts/support/orderPageFakes.mjs';
       import {ManufacturerOrderDetail} from '/src/app/pages/manufacturer/ManufacturerOrderDetail.tsx';
       import {Toaster} from 'sonner';
+      import {NativeUiLayers} from '/src/app/components/NativeUiLayers.tsx';
+      import {SelectEnhancer} from '/src/app/components/SelectEnhancer.tsx';
       import '/src/styles/index.css';
+      import '/src/styles/native-ui.css';
+      import '/src/styles/focus-final.css';
       import '/src/app/components/superadmin/superadmin-refined.css';
       import '/src/app/components/dashboard/manufacturer-dashboard.css';
       import {SuperAdminOrderDetail} from '/src/app/pages/superadmin/SuperAdminOrderDetail.tsx';
@@ -58,7 +62,7 @@ export const fixtures = ({ board = false } = {}) => ({
           if(name==='freight_select')selections.push({option_id:args.p_quote,quote_id:args.p_quote});
           return name in known?{data:known[name],error:null}:{data:null,error:{message:'Not faked: '+name}};}};
       const factory=location.pathname.startsWith('/manufacturer'),Page=location.pathname==='/manufacturer/team'?()=><TeamOrdersViews factoryId="factory-1"/>:factory?()=><Routes><Route path="/manufacturer/orders/:id" element={<ManufacturerOrderDetail/>}/><Route path="*" element={<ManufacturerOrders/>}/></Routes>:()=><Routes><Route path="/superadmin/orders/:id" element={<SuperAdminOrderDetail/>}/><Route path="*" element={<SuperAdminOrders/>}/></Routes>;
-      createRoot(document.getElementById('root')).render(<BrowserRouter><div className={factory?'dashboard-redesign-shell':'sa-shell'} style={{display:'block',background:factory?'#f8f8f8':'#f7f7f5',minHeight:'100vh'}}><main style={{maxWidth:1440,margin:'0 auto',padding:innerWidth<760?16:34}}><Page/></main></div><Toaster/></BrowserRouter>);
+      createRoot(document.getElementById('root')).render(<BrowserRouter><div className={factory?'dashboard-redesign-shell':'sa-shell'} style={{display:'block',background:factory?'#f8f8f8':'#f7f7f5',minHeight:'100vh'}}><main style={{maxWidth:1440,margin:'0 auto',padding:innerWidth<760?16:34}}><Page/></main></div><Toaster/><SelectEnhancer/><NativeUiLayers/></BrowserRouter>);
     `;
   },
   configureServer(vite) {

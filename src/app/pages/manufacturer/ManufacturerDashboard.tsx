@@ -1,84 +1,64 @@
-import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
-import { useEffect, useState } from 'react';
-import { ManufacturerDashboardView, type OperationsData, type OperationsFilters } from '../../components/dashboard/ManufacturerDashboardView';
-import { useFactoryAccess } from '../../contexts/FactoryAccessContext';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCerigaTranslation } from '../../i18n/i18n';
+import { FactoryHome, fh, type Source } from '../../components/dashboard/FactoryHome';
+import { useStock } from '../../components/materials/useStock';
 import { useAuth } from '../../contexts/AuthContext';
+import { factoryPageAllowed, useFactoryAccess } from '../../contexts/FactoryAccessContext';
+import { sumConvertedMinor, useCurrency } from '../../lib/accountCurrency';
+import { listChats, type HubList } from '../../lib/chatHub';
+import { validFactoryReport, type FactoryReport } from '../../lib/factoryStatisticsV2';
+import { describeOrder } from '../../lib/ordersBoard';
+import { useOrdersBoard } from '../../lib/ordersBoardDb';
+import { planFactory, type FactoryFacts } from '../../lib/schedule';
+import type { Convert } from '../../lib/statisticsV2';
 import { getSupabase, isSupabaseConfigured } from '../../lib/supabaseClient';
 
-const initialFilters: OperationsFilters = {
-  days: 30, search: '', stage: 'all', sort: 'deadline', due: 'all', staff: 'all',
-  type: 'all', priority: 'all', action: 'all', task_staff: 'all', page: 0, task_page: 0, soon: 3,
-};
+const EVENTS = ['focus', 'ceriga-orders-updated', 'ceriga-qc-updated', 'ceriga-production-timeline', 'ceriga-manufacturer-data-updated'];
+const isFacts = (value: unknown): value is FactoryFacts => { const facts = value as FactoryFacts | null; return !!facts?.id && !!facts.today && !!facts.rules && [facts.orders, facts.lines, facts.events, facts.closures, facts.log, facts.minutes, facts.partners].every(Array.isArray); };
+async function call<T>(name: string, args: Record<string, unknown> | undefined, valid: (value: unknown) => value is T): Promise<T> {
+  const { data, error } = await getSupabase().rpc(name, args);
+  if (error) throw error;
+  if (!valid(data)) throw new Error('Unexpected answer from ' + name);
+  return data;
+}
+const loadSchedule = () => call('factory_schedule', undefined, isFacts), loadReport = () => call<FactoryReport>('factory_statistics_v2', { p_days: 180 }, validFactoryReport);
+
+/** One part of the page. The answer belongs to one account, factory and permission set; the last good answer stays while it refreshes. */
+function useSource<T>(scope: string, on: boolean, load: () => Promise<T>) {
+  const [state, setState] = useState<{ scope: string; data: T | null; error: boolean }>({ scope: '', data: null, error: false }), current = useRef(scope), request = useRef(0);
+  current.current = scope;
+  const refresh = useCallback(async () => {
+    if (!on) return;
+    const asked = ++request.current;
+    try { const data = await load(); if (asked === request.current && current.current === scope) setState({ scope, data, error: false }); }
+    catch { if (asked === request.current && current.current === scope) setState(old => ({ scope, data: old.scope === scope ? old.data : null, error: true })); }
+  }, [scope, on, load]);
+  useEffect(() => { void refresh(); return () => { request.current++; }; }, [refresh]);
+  const mine = state.scope === scope;
+  return { on, data: mine ? state.data : null, error: mine && state.error, retry: refresh };
+}
 
 export function ManufacturerDashboard() {
   useCerigaTranslation();
-
-  const { user, authReady } = useAuth();
-  const { access, ready } = useFactoryAccess();
-  const scope = JSON.stringify([user?.id, access?.factoryId, access?.permissions]);
-  const [filters, setFilters] = useState(initialFilters);
-  const [last, setLast] = useState<{ scope: string; data: OperationsData } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [refresh, setRefresh] = useState(0);
-  const data = last?.scope === scope ? last.data : null;
-
+  const { user, authReady } = useAuth(), { access, ready } = useFactoryAccess(), currency = useCurrency();
+  const factory = access?.factoryId ?? null, permissions = useMemo(() => access?.permissions ?? [], [access]), usable = authReady && ready && isSupabaseConfigured && !!factory && !!user, can = (permission: string) => usable && permissions.includes(permission);
+  const scope = JSON.stringify([user?.id, factory, permissions]), messages = usable && factoryPageAllowed('/manufacturer/messages', permissions), materials = can('inventory') && factoryPageAllowed('/manufacturer/settings/materials', permissions);
+  const board = useOrdersBoard('factory', can('view_orders') ? factory + ':' + user!.id : null), schedule = useSource(scope, can('calendar'), loadSchedule), report = useSource(scope, can('analytics'), loadReport), chats = useSource<HubList>(scope, messages, listChats), stock = useStock(factory ?? undefined, can('inventory'));
+  const [now, setNow] = useState(Date.now);
+  const refreshAll = useRef(() => {}); refreshAll.current = () => { setNow(Date.now()); void board.refresh(); void schedule.retry(); void report.retry(); void chats.retry(); void stock.load(); };
   useEffect(() => {
-    if (!ready || !authReady) return;
-    if (!isSupabaseConfigured || !access?.factoryId) {
-      setError('An active factory workspace is required to load the dashboard.');
-      setLoading(false);
-      return;
-    }
-
-    const abort = new AbortController();
-    const parameters = Object.fromEntries(Object.entries(filters).map(([key, value]) => ['p_' + key, value]));
-    let inFlight = false;
-    async function load() {
-      if (inFlight || abort.signal.aborted) return;
-      inFlight = true;
-      setLoading(true);
-      try {
-        const { data: next, error: failure } = await getSupabase()
-          .rpc('manufacturer_operations_dashboard', parameters).abortSignal(abort.signal);
-        if (failure) throw failure;
-        if (!next?.counts || !next.pipeline || !Array.isArray(next.schedule) || !Array.isArray(next.orders)) throw new Error(cerigaTranslate('manufacturerDashboard.updateUnavailable'));
-        if (!abort.signal.aborted) {
-          setLast({ scope, data: next });
-          setError('');
-        }
-      } catch (cause) {
-        if (!abort.signal.aborted) setError((cause as { message?: string }).message || cerigaTranslate("interface.text_25b8c889b5d82c71"));
-      } finally {
-        inFlight = false;
-        if (!abort.signal.aborted) setLoading(false);
-      }
-    }
-
-    const initial = window.setTimeout(() => void load(), 200);
-    const update = () => { if (document.visibilityState === 'visible') void load(); };
-    const timer = window.setInterval(update, 30000);
-    const events = ['focus', 'ceriga-orders-updated', 'ceriga-qc-updated', 'ceriga-production-timeline', 'ceriga-manufacturer-data-updated'];
-    events.forEach(event => window.addEventListener(event, update));
-    return () => {
-      abort.abort();
-      window.clearTimeout(initial);
-      window.clearInterval(timer);
-      events.forEach(event => window.removeEventListener(event, update));
-    };
-  }, [scope, ready, authReady, access?.factoryId, filters, refresh]);
-
-  function update(patch: Partial<OperationsFilters>) {
-    setLoading(true);
-    setFilters(previous => ({
-      ...previous,
-      page: ['search','stage','sort','due','staff','type','priority'].some(key => key in patch) ? 0 : previous.page,
-      task_page: ['action','task_staff'].some(key => key in patch) ? 0 : previous.task_page,
-      ...patch,
-    }));
-  }
-
-  return <ManufacturerDashboardView key={scope} data={data} error={error} loading={loading} filters={filters}
-    factoryId={access?.factoryId ?? ''} permissions={access?.permissions ?? []}
-    onChange={update} onRefresh={() => setRefresh(value => value + 1)} />;
+    if (!usable) return;
+    let last = Date.now();
+    // Coming back to the window fires several events at once; one refresh is enough.
+    const update = () => { if (document.visibilityState !== 'visible' || Date.now() - last < 2000) return; last = Date.now(); refreshAll.current(); };
+    EVENTS.forEach(name => window.addEventListener(name, update)); const timer = setInterval(update, 60000);
+    return () => { clearInterval(timer); EVENTS.forEach(name => window.removeEventListener(name, update)); };
+  }, [usable, scope]);
+  const plan = useMemo(() => schedule.data && { facts: schedule.data, plan: planFactory(schedule.data) }, [schedule.data]), orders = useMemo(() => board.data?.orders.map(order => describeOrder(order, 'factory', permissions, now)) ?? null, [board.data, permissions, now]);
+  const convert: Convert = (cents, from) => sumConvertedMinor([{ cents, currency: from }], currency.currency), source = <T,>(on: boolean, data: T | null, error: boolean, retry: () => unknown): Source<T> => ({ on, data, error, retry: () => void retry() });
+  if (authReady && ready && !usable) return <p role="alert" className="fh-none">{fh('noFactory')}</p>;
+  const first = (user?.name ?? '').trim().split(/\s+/)[0];
+  return <FactoryHome key={scope} name={first.includes('@') ? '' : first} permissions={permissions} now={now} currency={currency.currency} convert={convert} pages={{ messages, materials, statistics: can('analytics') }} setup={board.data?.setup ?? null}
+    orders={source(can('view_orders'), orders, !!board.error, board.refresh)} schedule={source(schedule.on, plan, schedule.error, schedule.retry)} report={source(report.on, report.data, report.error, report.retry)}
+    chats={source(chats.on, chats.data?.threads ?? null, chats.error, chats.retry)} stock={source(can('inventory'), stock.stock && stock.plan ? { stock: stock.stock, plan: stock.plan } : null, !!stock.error, stock.load)} />;
 }

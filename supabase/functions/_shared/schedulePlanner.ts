@@ -187,14 +187,24 @@ export function planFactory(facts: FactoryFacts, options: PlanOptions = {}): Pla
       // Steps in one stage overlap: pieces already counted here mean this step started, even while the step before it goes on.
       const began = ongoing && counted > 0 ? Math.min(cursor, ...order.progress.filter(item => FLOW.indexOf(item.stage as StageKey) >= FLOW.indexOf(stage)).map(item => toDay(item.on))) : null;
       const before = cursor - 1;
+      let early = false;
       // The factory can move everything after the step it is working on now.
-      if (!pinned && (!active || stage !== current[0])) { pinned = true; if (startOn) start = Math.max(start, toDay(startOn)); movable = { stage, start: '' }; }
+      if (!pinned && (!active || stage !== current[0])) { 
+        pinned = true; movable = { stage, start: '' };
+        const asked = startOn ? toDay(startOn) : null, previous = stages[stages.length - 1];
+        if (asked !== null && active && asked >= today && asked < start) {
+          // The factory brings the next step forward. Materials then have to be ready by that day; any other step carries on alongside.
+          start = asked; early = true;
+          if (previous?.key === 'materials' && !previous.done) { previous.end = fromDay(Math.max(toDay(previous.start), asked - 1)); early = false; }
+        } else if (asked !== null) start = Math.max(start, asked);
+      }
       // Once pieces are counted, only what is left is planned, from today onwards.
       if (began !== null) start = today;
       if (!ongoing || stage !== current[0]) start = firstOpen(start);
       const fix = (end: number | null, extra: Partial<PlannedStage> = {}) => {
         if (end === null) { failed = true; return; }
         // The step an order is in now cannot have ended in the past.
+        if (early) end = Math.max(end, before);
         add(stage, began ?? start, began !== null ? Math.max(end, before, stage === groupEnd ? today : end) : ongoing && stage === groupEnd ? Math.max(end, today) : end, extra);
         if (movable?.stage === stage) movable.start = stages[stages.length - 1].start;
       };

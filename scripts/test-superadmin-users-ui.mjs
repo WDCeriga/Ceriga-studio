@@ -48,6 +48,10 @@ const baseRecord = {
   is_superadmin: false, is_you: false, orders_total: 5, orders: [{ id: 'abcdef12-3456', title: 'Heavyweight hoodie', status: 'priced', status_label: null, updated_at: now.toISOString() }],
 };
 let record = { ...baseRecord };
+const plan = { code: 'creator', name: 'Creator', priceCents: 2200, currency: 'EUR', credits: 350, status: 'active', periodEnd: '2027-01-14T12:00:00Z', cancelAtPeriodEnd: false, test: true };
+const billing = { mode: 'preview', available: 40, reserved: 15, usedThisMonth: 23, refundedThisMonth: 0, nextExpiry: { at: '2027-01-14T12:00:00Z', credits: 30 }, plan, prices: [],
+  requests: [{ id: 'q1', kind: 'real_view', views: ['front'], createdAt: now.toISOString(), finishedAt: null, status: 'succeeded', credits: 15, charged: true, enforced: true }, { id: 'q2', kind: 'photo_mockup', views: ['front'], createdAt: now.toISOString(), finishedAt: null, status: 'failed', credits: 60, charged: false, enforced: true }],
+  grants: [{ kind: 'plan', credits: 350, createdAt: '2026-12-14T12:00:00Z', expiresAt: '2027-01-14T12:00:00Z' }, { kind: 'added', credits: 50, createdAt: '2026-12-10T12:00:00Z', expiresAt: '2027-12-10T12:00:00Z' }] };
 let activity = { total: 4, page: 1, pageSize: 25, rows: [
   { id: 'a1', action: 'signed_in', actor: 'Maya Chen', by_admin: false, details: {}, created_at: '2026-12-08T09:00:00Z' },
   { id: 'a2', action: 'update_profile', actor: 'Aoife Byrne', by_admin: true, details: { brand: { from: 'North', to: 'Northline Studio' } }, created_at: '2026-12-07T09:00:00Z' },
@@ -61,6 +65,7 @@ const usersDb = {
     notes:[], totals:[], payments:[], credits:[], signIns:[], sessions:4, seconds:120, drafts:2, stale:0, overdue:0
   },
   addProfileNote: async (id,reason) => call('addProfileNote',id,reason),
+  loadUserBilling: async id => call('loadUserBilling', id) ?? billing,
   loadUserDirectory: async query => call('loadUserDirectory', query) ?? directory,
   loadUserRecord: async id => call('loadUserRecord', id) ?? record,
   loadUserActivity: async (id, page) => call('loadUserActivity', id, page) ?? activity,
@@ -220,7 +225,7 @@ assert.match(out, /aria-selected="true">Security &amp; audit</); assert.match(ou
 for (const column of ['Event', 'Actor', 'Date']) assert.match(out, new RegExp('<th scope="col">' + column + '</th>'));
 assert.match(out, /<th scope="row">Signed in<\/th><td data-label="Actor">Maya Chen<\/td>/);
 assert.match(out, /Updated brand name<\/th><td data-label="Actor">Aoife Byrne \(Superadmin\)</);
-assert.match(out, /Adjusted AI chat credits · 40 → 30/); assert.match(out, /Suspended access<small>Chargeback dispute<\/small>/);
+assert.match(out, /Adjusted AI credits · 40 → 30/); assert.match(out, /Suspended access<small>Chargeback dispute<\/small>/);
 assert.equal(detail.activityLabel({ action: 'created_order', details: { title: 'Bomber jacket' } }), 'Created order · Bomber jacket');
 assert.equal(detail.activityLabel({ action: 'change_role', details: { to: 'worker' } }), 'Changed role to Internal worker');
 assert.equal(detail.activityLabel({ action: 'update_profile', details: { name: {}, brand: {} } }), 'Updated profile');
@@ -250,17 +255,20 @@ function selectNote(value){nodes().find(n=>n.type==='textarea' && n.props['aria-
 submit(); await flush(); assert.deepEqual(lastCall('addProfileNote'),['addProfileNote','u1','Contact tomorrow']);
 button('Message').onClick(); assert.match(html(),/Prepare email draft/);
 
-/* ---------- 6. AI chat credits ---------- */
+/* ---------- 6. AI credits: the customer's own plan, balance, requests and credits ---------- */
 params = new URLSearchParams({tab:'billing'});
-record = { ...baseRecord }; out = await mount(detail.SuperAdminUserDetail);
+record = { ...baseRecord, plan }; out = await mount(detail.SuperAdminUserDetail);
+for (const pattern of [/>Creator</, /€22 a month · 350 credits · Test payment|€22\.00 a month · 350 credits · Test payment/, /Renews 14 Jan 2027/, /15 held for running actions/, /Used this month<\/small><strong>23</, /Next to expire<\/small><strong>30</, /Real view/, /Garment from a photo/, /Didn(&#x27;|')t finish/, /Monthly plan credits/, /Added by Ceriga/]) assert.match(out, pattern);
+fail = { loadUserBilling: 'Billing unavailable' }; out = await mount(detail.SuperAdminUserDetail); assert.match(out, /Billing unavailable/); fail = {};
+record = { ...baseRecord }; out = await mount(detail.SuperAdminUserDetail); assert.match(out, /No plan/);
 const applyDisabled = () => nodes().find(n => n.type === 'button' && text(n) === 'Apply' && !n.props['data-confirm']).props.disabled;
 type('Adjust by', '10'); assert.equal(applyDisabled(),true); type('Reason (required)','Courtesy credit');
 type('Adjust by', '-50'); out = html(); assert.match(out, /The balance cannot go below zero\./); assert.equal(applyDisabled(), true);
 type('Adjust by', '0'); assert.match(html(), /Enter a whole number other than zero\./); assert.equal(applyDisabled(), true);
 type('Adjust by', '1a0'); assert.equal(field('Adjust by').value, '10', 'non-numeric characters are dropped'); assert.equal(applyDisabled(), false);
-button('Apply').onClick(); assert.match(html(), /role="alertdialog"><h2>Apply credit change\?<\/h2><p>\+10 messages\. The new balance will be 50\.<\/p>/);
+button('Apply').onClick(); assert.match(html(), /role="alertdialog"><h2>Apply credit change\?<\/h2><p>\+10 AI credits\. The new balance will be 50\.<\/p>/);
 confirm(); await flush(); out = await rerunEffects();
-assert.deepEqual(lastCall('adjustUserCredits'), ['adjustUserCredits', 'u1', 10, 'Courtesy credit']); assert.match(out, /<strong>50<\/strong> messages left/); assert.match(out, /role="status" class="us-notice">Credits updated\./);
+assert.deepEqual(lastCall('adjustUserCredits'), ['adjustUserCredits', 'u1', 10, 'Courtesy credit']); assert.match(out, /<strong>50<\/strong> AI credits left/); assert.match(out, /role="status" class="us-notice">Credits updated\./);
 fail = { adjustUserCredits: 'Credits cannot go below zero' }; type('Adjust by', '-5'); type('Reason (required)','Correction'); button('Apply').onClick(); confirm(); await flush(); out = html();
 assert.match(out, /role="alert" class="us-alert">Credits cannot go below zero</); assert.match(out, /<strong>50<\/strong>/, 'balance unchanged after a failure'); fail = {};
 console.log('PASS credits: whole-number and below-zero validation, confirmation shows the new balance, persisted change, database errors shown.');

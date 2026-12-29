@@ -1,4 +1,5 @@
 import {confirmAiRequest,closeAiRequest} from './aiCustomerRequests';
+import { loadPricingKnowledge } from './supportPricing';
 import { getSupabase, isSupabaseConfigured, supabaseFunctionUrl } from './supabaseClient';
 import {
   extractAiCursorActionsFromStream,
@@ -240,23 +241,12 @@ vector quality.
   tech pack PDF. Building and editing in the studio is free with an
   account. No subscription, no rollover credits. Includes full builder &
   packaging mode, core garment templates, and email support.
-- AI chat subscriptions (in-app assistant only, not tech pack downloads):
-  - Free — €0/mo: 20 AI messages/month, quick answers & studio guidance,
-    FAQ shortcuts in chat, upgrade anytime. No image attachments; limited
-    chat history.
-  - Studio — €19/mo: 500 AI messages/month, full chat history, image
-    attachments in chat, email support.
-  - Scale — €49/mo (most popular): 2,000 AI messages/month, priority
-    response times, longer context window, packaging & order guidance.
-  - Business — €99/mo: 10,000 AI messages/month, shared workspace (coming
-    soon), quarterly usage reviews, priority support.
-- One AI message = one prompt the user sends; assistant replies never
-  count against the allowance.
-- Exceeding the monthly message limit: upgrade to a higher tier or wait
-  for the next monthly reset. Tech pack exports are unaffected.
+- AI plans and credits: Ceriga's AI tools use credits, from a monthly plan or
+  a one-off credit pack. Current plans, prices and what each AI action costs
+  are under "AI plans, credits and prices" at the end of these instructions.
 - Production orders: charged at checkout when placed. Payments use hosted
   checkout sessions with webhook support.
-- Enterprise (SSO, pooled chat seats, API access): contact sales at
+- Enterprise (SSO, API access): contact sales at
   hello@ceriga.studio.
 
 ## Common questions & answers
@@ -268,12 +258,10 @@ vector quality.
   and export again.
 - Do tech packs require a subscription? — No. Pay-per-export only (€29).
   Building and editing is free with an account.
-- What does the AI chat subscription cover? — More monthly messages for
-  this assistant. Assistant replies never count against your limit.
-- What happens if I exceed my monthly messages? — Upgrade to a higher tier
-  or wait for the monthly reset; tech pack exports are unaffected.
-- Can I switch chat plans? — Yes, move between Free, Studio, Scale, and
-  Business anytime. Enterprise is tailored separately.
+- Where do I see my credits? — Settings, then Credits & usage: your balance,
+  what each AI action costs, your AI requests, plans and credit packs.
+- Do failed AI requests cost credits? — No. Failed or stopped requests are
+  free, and designing, saving and exporting never use credits.
 
 ## Fabrics, materials & weights
 - Fabric types in the builder: Jersey, Fleece, French Terry, Twill,
@@ -524,14 +512,15 @@ export async function askOpenRouter(
 
   const { signal, onDelta, onCursorActions, contextBlock } = options;
   const trimmed = history.slice(-MAX_HISTORY);
+  const pricing = loadPricingKnowledge();
+  const chain = await resolveModelChain(apiKey, history);
   const messages = [
-    { role: "system", content: contextBlock ? `${SYSTEM_PROMPT}\n\n${contextBlock}` : SYSTEM_PROMPT },
+    { role: "system", content: [SYSTEM_PROMPT, await pricing, contextBlock].filter(Boolean).join("\n\n") },
     ...trimmed.map((t) => ({ role: t.role, content: t.content })),
   ];
 
   let lastError = "AI service unavailable";
 
-  const chain = await resolveModelChain(apiKey, history);
   let request:Awaited<ReturnType<typeof confirmAiRequest>>|undefined;
   try {
   request=await confirmAiRequest('support_chat',signal);

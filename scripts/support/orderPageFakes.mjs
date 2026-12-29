@@ -34,7 +34,28 @@ export function orderPageFakes(facts, admin = false) {
     return { id: 'list-' + id, stage, version: 1, editable: Boolean(of(id).released) && current < 3, items: checks.get(id), history: [] };
   };
   const history = id => of(id).released ? [{ id: 'h2', kind: 'manual', explanation: 'Production moved to the next stage', created_at: at(-6), details: {} }, { id: 'h1', kind: 'started', explanation: 'Production started', created_at: at(-11), details: {} }] : [];
+  // Superadmin: steps that happened outside the website, and the payments card they feed.
+  const direct = new Map(), stageOptions = id => {
+    const order = row(id), priced = (order.price_options ?? []).filter(option => !order.production_released_at || option.id === order.selected_price_option_id);
+    return { orderId: id, status: order.status, qcStatus: order.qc_status ?? null, released: Boolean(order.production_released_at), selected: order.selected_price_option_id, quoteExpired: false,
+      steps: [order.status === 'customer_confirmation' && 'confirm', priced.length > 0 && !order.payment_verified_at && ['priced', 'paid', 'processing', 'shipping', 'completed'].includes(order.status) && 'payment',
+        order.status === 'priced' && 'release', order.status === 'processing' && order.production_released_at && order.qc_status !== 'approved' && 'quality'].filter(Boolean),
+      options: priced.map(option => ({ id: option.id, label: option.label, units: 1, cents: option.priceCents, currency: option.currency })) };
+  };
+  const adminRpc = {
+    admin_order_stage_options: ({ p_order }) => stageOptions(p_order),
+    admin_skip_order_stage: ({ p_order, p_step, p_data }) => {
+      const order = row(p_order), fact = of(p_order), now = at(0);
+      if (p_step === 'quality') { order.qc_status = fact.qcStatus = 'approved'; return stageOptions(p_order); }
+      if (!order.production_released_at) { Object.assign(order, { status: 'processing', factory_status: 'in_production', production_released_at: now, selected_price_option_id: p_data.option }); Object.assign(fact, { status: 'processing', factoryStatus: 'in_production', released: true }); }
+      if (p_step === 'payment') { Object.assign(order, { paid_amount_cents: p_data.cents, payment_verified_at: now }); fact.paymentVerified = true; direct.set(p_order, { cents: p_data.cents, currency: p_data.currency, paidAt: p_data.paidOn, method: p_data.method, reference: p_data.reference }); }
+      return stageOptions(p_order);
+    },
+    admin_order_payments: ({ p_order }) => { const order = row(p_order), option = (order.price_options ?? []).find(item => item.id === order.selected_price_option_id), paid = direct.get(p_order);
+      return { orderId: p_order, balanceDueOn: null, priceCents: option?.priceCents ?? null, priceCurrency: option?.currency ?? null, paidCents: paid?.cents ?? 0, paidCurrency: option?.currency ?? null, payments: paid ? [paid] : [], adjustments: [] }; },
+  };
   const rpc = {
+    ...(admin && adminRpc),
     factory_comparison_requests: ({ p_order }) => of(p_order)?.comparison ? [row(p_order)] : [],
     factory_quote_workspace: ({ p_order } = {}) => ({ today: at(0).slice(0, 10), terms: [...terms.values()].filter(term => !p_order || term.orderId === p_order), drafts: [...drafts].filter(([id]) => !p_order || id === p_order).map(([orderId, draft]) => ({ orderId, revision: draft.revision })) }),
     factory_quote_draft: ({ p_order, p_action, p_data, p_base }) => {

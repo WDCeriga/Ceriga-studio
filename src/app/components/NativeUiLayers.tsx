@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import '../../styles/native-ui.css';
 import { detectBuilderDevice } from './builder/shell/builderDevice';
+import { useEscapeFirst, useKeepPopupsOverDialogs } from './overDialogs';
 
 /**
  * The app's own versions of the bits browsers draw themselves, mounted once at the root so every page gets them:
@@ -11,6 +12,7 @@ import { detectBuilderDevice } from './builder/shell/builderDevice';
  * Each one works through the real element and real events, so page code doesn't change. data-native opts out.
  */
 export function NativeUiLayers() {
+  useKeepPopupsOverDialogs();
   return <><TooltipLayer /><ValidationLayer /><DateLayer /><ColourLayer /><ConfirmLayer /></>;
 }
 
@@ -217,6 +219,7 @@ function DateLayer() {
     setInput(el);
   }, []);
   const close = useCallback(() => setInput(null), []);
+  useEscapeFirst(input !== null, close);
 
   useEffect(() => {
     const target = (t: EventTarget | null) => {
@@ -246,7 +249,6 @@ function DateLayer() {
     const min = parse(input.min), max = parse(input.max);
     const onKey = (event: KeyboardEvent) => {
       const moves: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
       if (event.key === 'Tab') { close(); return; }
       if (event.key in moves && !event.altKey) { event.preventDefault(); setCursor(c => addDays(c, moves[event.key])); return; }
       if (event.key === 'PageUp' || event.key === 'PageDown') { event.preventDefault(); setCursor(c => new Date(c.getFullYear(), c.getMonth() + (event.key === 'PageUp' ? -1 : 1), Math.min(c.getDate(), 28))); return; }
@@ -319,6 +321,7 @@ function ColourLayer() {
   const [value, setValue] = useState('#171717');
   const [pos, setPos] = useState<CSSProperties | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  useEscapeFirst(input !== null, () => { setInput(null); input?.focus({ preventScroll: true }); });
 
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
@@ -343,18 +346,16 @@ function ColourLayer() {
   useEffect(() => {
     if (!input) return;
     const close = () => setInput(null);
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); input.focus({ preventScroll: true }); } };
     const onDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (box.current?.contains(target) || input.contains(target) || input.closest('label')?.contains(target)) return;
       close();
     };
-    document.addEventListener('keydown', onKey, true);
     document.addEventListener('mousedown', onDown, true);
     // The iPad keyboard opening for the HEX field resizes the window; that is not a reason to close.
     const onResize = () => { if (!box.current?.contains(document.activeElement)) close(); };
     window.addEventListener('resize', onResize);
-    return () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onDown, true); window.removeEventListener('resize', onResize); };
+    return () => { document.removeEventListener('mousedown', onDown, true); window.removeEventListener('resize', onResize); };
   }, [input]);
 
   useLayoutEffect(() => {
@@ -413,11 +414,11 @@ function ConfirmLayer() {
     setAsk(current => { current?.resolve(value); return null; });
     if (value === 'cancel' && back.current instanceof HTMLElement) back.current.focus({ preventScroll: true });
   }, []);
+  useEscapeFirst(ask !== null, () => answer(false));
   useEffect(() => {
     if (!ask) return;
     stay.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); answer(false); }
       if (event.key === 'Tab') {
         const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.nu-confirm button'));
         const i = buttons.indexOf(document.activeElement as HTMLButtonElement);

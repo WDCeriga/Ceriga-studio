@@ -56,6 +56,9 @@ export function OrderPaymentsCard({ orderId }: { orderId: string }) {
       [t('adminOrderDetail.pay_balance'), balance != null && formatMoney(balance, currency)],
       [t('adminOrderDetail.pay_refunded'), refunded > 0 && formatMoney(refunded, currency)],
     ]} />
+    {record.payments.some(payment => payment.method) && <ul className="od-pay-list">{record.payments.filter(payment => payment.method).map((payment, index) => <li key={index}>
+      <span><strong>{t('adminOrderDetail.pay_direct')} · {formatMoney(payment.cents, payment.currency)}</strong><small>{[day(payment.paidAt), t('adminOrderDetail.pay_method_' + payment.method), payment.reference].filter(Boolean).join(' · ')}</small></span>
+    </li>)}</ul>}
     {balance != null && balance > 0 && <div className="od-pay-row">
       <label htmlFor={'due-' + orderId}>{t('adminOrderDetail.pay_dueBy')}</label>
       <input id={'due-' + orderId} type="date" value={due} disabled={busy} onChange={e => setDue(e.target.value)} />

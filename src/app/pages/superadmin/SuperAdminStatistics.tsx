@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {useSearchParams} from 'react-router';
 import {type ConnectedReport,type RefinedReport,type SessionReport} from '../../components/dashboard/SuperAdminStatisticsView';
 import {SuperAdminStatisticsV2,V2_TABS,type V2Tab} from '../../components/dashboard/SuperAdminStatisticsV2';
-import {validV2,type V2Report} from '../../lib/statisticsV2';
+import {validSubscriptions,validV2,type SubscriptionStats,type V2Report} from '../../lib/statisticsV2';
 import {SuperAdminStatisticsUsers} from '../../components/dashboard/SuperAdminStatisticsUsers';
 import {useAuth} from '../../contexts/AuthContext';
 import {getSupabase,isSupabaseConfigured} from '../../lib/supabaseClient';
@@ -47,7 +47,7 @@ export function SuperAdminStatistics(){
  const [params,setParams]=useSearchParams();
  const tab=asTab(params.get('tab')),individual=tab==='users'&&params.get('view')==='individual';
  const [days,setDays]=useState(30),[revision,setRevision]=useState(0);
- const [loaded,setLoaded]=useState<{key:string;report:V2Report;sessions:SessionReport|null}|null>(null);
+ const [loaded,setLoaded]=useState<{key:string;report:V2Report;sessions:SessionReport|null;subscriptions:SubscriptionStats|null}|null>(null);
  const [error,setError]=useState(''),[loading,setLoading]=useState(true);
  const key=JSON.stringify([user?.id,days]);
  const current=loaded?.key===key?loaded:null;
@@ -59,12 +59,13 @@ export function SuperAdminStatistics(){
    if(inFlight)return;inFlight=true;setLoading(true);
    try{
     const db=getSupabase();
-    const [report,sessions]=await Promise.all([db.rpc('admin_statistics_v2',{p_days:days}),db.rpc('admin_statistics_sessions',{p_days:days})]);
+    const [report,sessions,subscriptions]=await Promise.all([db.rpc('admin_statistics_v2',{p_days:days}),db.rpc('admin_statistics_sessions',{p_days:days}),db.rpc('admin_subscription_statistics',{p_days:days})]);
     if(!active)return;
     if(report.error)throw new Error(report.error.message);
     if(sessions.error)throw new Error(sessions.error.message);
     if(!validV2(report.data)||!validSessions(sessions.data))throw new Error('Reporting data was not returned');
-    setLoaded({key,report:report.data,sessions:sessions.data});setError('');
+    // The subscriptions card says so itself when its figures are missing; the rest of the page still loads.
+    setLoaded({key,report:report.data,sessions:sessions.data,subscriptions:!subscriptions.error&&validSubscriptions(subscriptions.data)?subscriptions.data:null});setError('');
    }catch(cause){if(active)setError(cause instanceof Error?cause.message:'Reporting data was not returned');}
    finally{inFlight=false;if(active)setLoading(false);}
   };
@@ -75,7 +76,7 @@ export function SuperAdminStatistics(){
   const timer=setInterval(update,60000);
   return()=>{active=false;clearInterval(timer);events.forEach(event=>window.removeEventListener(event,update));};
  },[authReady,key,revision]);
- return <SuperAdminStatisticsV2 report={current?.report??null} sessions={current?.sessions??null} days={days} loading={loading||(!current&&!error)} error={error}
+ return <SuperAdminStatisticsV2 report={current?.report??null} sessions={current?.sessions??null} subscriptions={current?.subscriptions??null} days={days} loading={loading||(!current&&!error)} error={error}
   tab={tab} onTab={next=>setParams(next==='overview'?{}:{tab:next})} onDays={setDays} onRefresh={()=>setRevision(n=>n+1)}
   usersView={individual?<SuperAdminStatisticsUsers days={days} revision={revision}/>:undefined}/>;
 }

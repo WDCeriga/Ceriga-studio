@@ -26,6 +26,8 @@ function ReportDetails({report,evidence,manufacturer=false}:{report:ProductionRe
  const [error,setError]=useState('');
  const photos=report.photo_ids.flatMap(id=>{const e=evidence.find(e=>e.id===id);return e?[e]:[];});
  const supports=report.supporting_ids.flatMap(id=>{const e=evidence.find(e=>e.id===id);return e?[e]:[];});
+ // Ceriga cleared the order without a report, so there is nothing else to show.
+ if(report.quality_skipped)return <p className="rounded-xl border border-amber-400/20 p-3 text-sm text-amber-200">{cerigaTranslate("adminOrderDetail.qualitySkipped")}</p>;
  return <div className={manufacturer?"space-y-4 qc-report-details":"space-y-4"}>
   <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-white/45">{cerigaTranslate("interface.text_dd167905de0defca")}{" "}{report.report_version}{" "}{cerigaTranslate("interface.text_96c0f90e717d0979")}{" "}{date(report.submitted_at)}</p><span className={`rounded-full border px-2.5 py-1 text-xs ${statusClass[report.qc_status]}`}>{QC_REPORT_STATUS[report.qc_status]}</span></div>
   {photos.length>0&&<QcPhotoGallery photos={photos}/>}

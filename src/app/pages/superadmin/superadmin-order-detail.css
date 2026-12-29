@@ -110,3 +110,27 @@ html:has(.admin-order-detail) [role=dialog] button[class*='bg-[#CC2D24]'], html:
 .od-pay-money { display: grid; grid-template-columns: 76px 1fr; gap: 6px; }
 .od-pay-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .od-payments > .ob-button { margin-top: 10px; align-self: flex-start; }
+
+/* Move order on: steps that happened outside the website. */
+.od-skip { width: min(520px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow-y: auto; gap: 12px; color: var(--ob-ink); font-size: 13px; }
+.od-skip form, .od-skip fieldset { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.od-skip legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
+.od-skip-steps label { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--ob-strong); border-radius: 8px; cursor: pointer; }
+.od-skip-steps label[data-chosen] { border-color: var(--ob-ink); box-shadow: inset 0 0 0 1px var(--ob-ink); }
+.od-skip-steps input, .od-skip-check input { flex: none; margin: 2px 0 0; accent-color: var(--ob-ink); }
+.od-skip-steps span { display: grid; gap: 2px; min-width: 0; }
+.od-skip-steps small { color: var(--ob-muted); font-size: 12px; }
+.od-skip-form > label, .od-skip-pair > label { display: grid; gap: 4px; min-width: 0; color: var(--ob-muted); font-size: 12px; }
+.od-skip-form :is(select, textarea, input:not([type='checkbox'])) { width: 100%; min-width: 0; min-height: 36px; padding: 7px 9px; border: 1px solid var(--ob-strong); border-radius: 6px; background: #fff; color: var(--ob-ink); font-size: 13px; }
+.od-skip-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.od-skip .od-skip-check { display: flex; align-items: flex-start; gap: 8px; color: var(--ob-ink); font-size: 13px; cursor: pointer; }
+.od-skip .od-skip-note { margin: 0; padding: 8px 10px; border-radius: 6px; background: #fdf3df; color: #7a5310 !important; font-size: 12px; }
+.od-skip .od-skip-error { margin: 0; color: var(--ob-accent) !important; }
+.od-skip .od-pay-actions { flex-wrap: wrap; align-items: center; }
+.od-skip .od-skip-missing { flex: 1 1 150px; margin: 0; font-size: 12px; }
+.od-skip { color-scheme: light; }
+/* The dialog sits outside the page, so the page's button style is repeated here. */
+.od-skip .ob-button { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 13px; border: 1px solid var(--ob-strong); border-radius: 6px; background: #fff; color: var(--ob-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.od-skip .ob-button.ob-dark { border-color: var(--ob-ink); background: var(--ob-ink); color: #fff; }
+.od-skip .ob-button:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 480px) { .od-skip-pair { grid-template-columns: 1fr; } .od-skip .od-pay-actions > button { flex: 1; } }

@@ -21,10 +21,12 @@ try {
     insert into public.ai_credit_policies(action,credits,daily_limit,chargeable) values('tech_pack',5,10,true) on conflict do nothing;`);
   const migration = await readFile('supabase/migrations/202612220001_superadmin_settings_redesign.sql', 'utf8');
   await db.exec(migration); await db.exec(migration); // repeatable
+  const connect = await readFile('supabase/migrations/202612240002_connect_ai_credits.sql', 'utf8'); await db.exec(connect); await db.exec(connect); // the later migration that joins plans and AI credits
   for (const id of [admin, second, brand, outsider]) await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())', [id, email(id)]);
   await db.query(`insert into public.profiles(id,email,full_name,role,message_credits) values($1,$2,'Sam Eboda','brand',0),($3,$4,'Maya Chen','brand',0),($5,$6,'Northline','brand',100),($7,$8,'Other','brand',0)
     on conflict(id) do update set full_name=excluded.full_name,message_credits=excluded.message_credits`, [admin, email(admin), second, email(second), brand, email(brand), outsider, email(outsider)]);
   await db.query('insert into public.ai_credit_accounts(id,owner_id) values($1,$1) on conflict do nothing', [brand]);
+  await db.query(`insert into public.ai_credit_grants(account_id,source,credits,expires_at) values($1,'welcome:test',100,now()+interval '1 year')`, [brand]);
   await db.query(`insert into public.ai_credit_reservations(account_id,request_key,action,status,credits,enforced,budget_spent_usd,provider_attempted,finished_at) values($1,gen_random_uuid(),'tech_pack','settled',5,true,0.04,true,now())`, [brand]);
 
   /* Profile */
@@ -49,30 +51,30 @@ try {
   /* Two-person approval for large credit changes */
   await call(`select public.admin_settings_put('sensitive_approvals',$1) v`, [{ credits: true, creditsOver: 1000 }]);
   const small = await call(`select public.admin_user_adjust_with_reason($1,50,100,'Goodwill') v`, [brand]);
-  assert.equal(small.approvalPending ?? null, null); assert.equal(await call(`select message_credits v from public.profiles where id=$1`, [brand]), 150);
+  assert.equal(small.approvalPending ?? null, null); assert.equal(await call(`select public.admin_user_record($1)->'credits' v`, [brand]), 150);
   const big = await call(`select public.admin_user_adjust_with_reason($1,5000,150,'Launch bonus') v`, [brand]);
   assert.ok(big.approvalPending, 'large change waits for approval');
-  assert.equal(await call(`select message_credits v from public.profiles where id=$1`, [brand]), 150, 'balance unchanged until approved');
+  assert.equal(await call(`select public.admin_user_record($1)->'credits' v`, [brand]), 150, 'balance unchanged until approved');
   await refused(`select public.admin_user_adjust_with_reason($1,5000,150,'Again')`, [brand], /already/i);
   await refused(`select public.admin_approval_decide($1,true,'')`, [big.approvalPending], /second superadmin/i);
   await as(second);
   const decided = await call(`select public.admin_approval_decide($1,true,'ok') v`, [big.approvalPending]);
   assert.equal(decided.find(r => r.id === big.approvalPending).status, 'done');
   await as(admin);
-  assert.equal(await call(`select message_credits v from public.profiles where id=$1`, [brand]), 5150);
+  assert.equal(await call(`select public.admin_user_record($1)->'credits' v`, [brand]), 5150);
 
   /* Plans, top-ups, coupons and credit costs */
   let plans = await call(`select public.admin_plans_overview() v`);
-  assert.equal(plans.paymentsLive, false); assert.equal(plans.costs.find(c => c.action === 'tech_pack').uses, 1);
-  plans = await call(`select public.admin_plan_save($1) v`, [{ name: 'Pro', priceCents: 4900, credits: 2000, seats: 3, storageGb: 20 }]);
-  assert.equal(plans.plans[0].name, 'Pro'); assert.equal(plans.plans[0].techPacks, null);
-  await refused(`select public.admin_plan_save($1)`, [{ name: 'Pro', priceCents: 100, credits: 1, seats: 1, storageGb: 1 }], /already exists/);
+  assert.equal(plans.paymentsLive, false); assert.equal(plans.costs.find(c => c.action === 'request:real_view').uses, 0);
+  plans = await call(`select public.admin_plan_save($1) v`, [{ name: 'Pro', priceCents: 4900, currency: 'EUR', credits: 2000, carryMonths: 1 }]);
+  assert.equal(plans.plans.at(-1).name, 'Pro'); assert.equal(plans.plans.at(-1).carryMonths, 1);
+  await refused(`select public.admin_plan_save($1)`, [{ name: 'Pro', priceCents: 100, credits: 1 }], /already exists/);
   plans = await call(`select public.admin_coupon_save($1) v`, [{ code: 'launch20', kind: 'percent', amount: 20, months: 3 }]);
   assert.equal(plans.coupons[0].code, 'LAUNCH20');
-  plans = await call(`select public.admin_topup_save(500,900,'GBP') v`); assert.equal(plans.topups[0].credits, 500);
-  plans = await call(`select public.admin_credit_cost_save('tech_pack',7) v`); assert.equal(plans.costs.find(c => c.action === 'tech_pack').credits, 7);
+  plans = await call(`select public.admin_topup_save(50,400,'EUR') v`); assert.equal(plans.topups[0].credits, 50);
+  plans = await call(`select public.admin_credit_cost_save('request:real_view',7) v`); assert.equal(plans.costs.find(c => c.action === 'request:real_view').credits, 7);
   await refused(`select public.admin_credit_cost_save('made_up',1)`, [], /./);
-  plans = await call(`select public.admin_plan_item_delete('topup',$1) v`, [plans.topups[0].id]); assert.equal(plans.topups.length, 0);
+  plans = await call(`select public.admin_plan_item_delete('topup',$1) v`, [plans.topups[0].id]); assert.equal(plans.topups[0].credits, 100);
 
   /* Data requests */
   await as(brand);

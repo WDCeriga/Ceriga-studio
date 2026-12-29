@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { activeLocale, translateInterface as t, translateInterfaceLabel as cerigaTranslateLabel } from '../../i18n/i18n';
 import { STATUS_LABELS, type OrderStatus } from '../../data/superadminMock';
-import { addProfileNote, type ProfileInsights, type UserRecord } from '../../lib/adminUsers';
+import { addProfileNote, type ProfileInsights, type UserBilling, type UserPlan, type UserRecord } from '../../lib/adminUsers';
 import { joinedLabel, lastActiveLabel, statusLabel } from './SuperAdminUsers';
 
 export const orderRef = (id: string) => 'ORD-' + id.slice(0, 8).toUpperCase();
@@ -18,6 +18,11 @@ const period = (days:number) => t('adminProfile.period',{days});
 const reportingZone = 'UTC';
 const money = (cents:number,currency:string) => new Intl.NumberFormat(activeLocale(),{style:'currency',currency}).format(cents/100);
 const providers = (data:Props['data']) => data?.providers?.map(v=>v==='email'?u('email'):v.slice(0,1).toUpperCase()+v.slice(1)).join(', ') || '—';
+const n = (value:number) => value.toLocaleString(activeLocale());
+const planName = (plan?:UserPlan|null) => plan?.name ?? p('noPlan');
+const planHint = (plan?:UserPlan|null) => !plan ? undefined : t('adminProfile.planPrice',{price:money(plan.priceCents,plan.currency),credits:n(plan.credits)}) + (plan.test?' · '+p('testMode'):'');
+const planState = (plan:UserPlan) => plan.status==='past_due' ? p('pastDue') : !plan.periodEnd ? p('active') : t(plan.cancelAtPeriodEnd?'adminProfile.endsOn':'adminProfile.renewsOn',{date:joinedLabel(plan.periodEnd)});
+const aiName = (kind:string) => { const key='saSettings.ai_'+kind, text=t(key); return text===key?kind:text; };
 const mfa = (data:Props['data']) => data ? p(data.mfa?'on':'off') : '—';
 
 function Card({title,subtitle,action,children}:{title:string;subtitle?:ReactNode;action?:ReactNode;children:ReactNode}) {
@@ -106,7 +111,7 @@ export function Overview({record:r,data:d,onEdit,more,onNote,activity}:Props & {
   const active = d?.lastActive??r.last_sign_in;
   return <div className="up-stack">
     <Metrics items={[
-      [p('plan'),'—',p('planned')],[p('balance'),r.credits,u('messagesLeft')],
+      [p('plan'),planName(r.plan),planHint(r.plan)],[p('balance'),n(r.credits)],
       [p('spend'),d?.totals.length?d.totals.map(item=><span key={item.currency}>{money(item.cents,item.currency)}</span>):'—',p('payments')],
       [p('open'),d?.open,d && p('overdue')+' · '+d.overdue],[p('drafts'),d?.drafts,d && p('stale')+' · '+d.stale],
       [u('lastActive'),lastActiveLabel(active),active && stamp(active)]
@@ -140,7 +145,7 @@ export function Overview({record:r,data:d,onEdit,more,onNote,activity}:Props & {
         <Orders record={r} data={d}/>
         <div className="up-grid">
           <Card title={p('usage')} subtitle={period(30)}>
-            <Facts rows={[[p('balance'),r.credits],[p('sessions'),d?.sessions],[p('exports'),d?.exports]]}/>
+            <Facts rows={[[p('balance'),n(r.credits)],[p('sessions'),d?.sessions],[p('exports'),d?.exports]]}/>
             <small><Link className="up-link" to="/superadmin/statistics">{u('openStatistics')}</Link></small>
           </Card>
           <Card title={p('recent')} action={<button className="up-link" onClick={more}>{p('all')} →</button>}>{activity}</Card>
@@ -153,18 +158,20 @@ export function Overview({record:r,data:d,onEdit,more,onNote,activity}:Props & {
   </div>;
 }
 
-export function Billing({record:r,data:d,children}:Props & {children:ReactNode}) {
+export function Billing({record:r,data:d,billing:b,children}:Props & {billing:UserBilling|null;children:ReactNode}) {
   const headers = [u('date'),p('change'),p('balanceLabel'),u('actor')];
   const adjustments = d?.credits??[];
   const totals = d?.totals??[];
   const paid = totals.reduce((sum,item)=>sum+item.orders,0);
   return <div className="up-stack">
-    <Metrics items={[[p('plan'),'—',p('planned')],[p('payments'),d?paid:null],
+    <Metrics items={[[p('plan'),planName(r.plan),planHint(r.plan)],[p('payments'),d?paid:null],
       [p('spend'),paid?totals.map(item=><span key={item.currency}>{money(item.cents,item.currency)}</span>):null],
-      [p('balance'),r.credits]]}/>
+      [p('balance'),n(r.credits),b && b.reserved>0 ? t('adminProfile.held',{credits:n(b.reserved)}) : undefined],
+      [p('usedMonth'),b?n(b.usedThisMonth):null,b?.mode==='preview'?p('aiFree'):undefined],
+      [p('nextExpiry'),b?.nextExpiry?n(b.nextExpiry.credits):null,b?.nextExpiry?joinedLabel(b.nextExpiry.at):undefined]]}/>
     <div className="up-grid">
-      <Card title={p('plan')} subtitle={p('planned')}>
-        <Facts rows={[[u('brand'),r.brand],[p('balance'),r.credits],[u('orders'),r.orders_total]]}/>
+      <Card title={p('plan')} subtitle={r.plan?.test?p('testMode'):undefined}>
+        <Facts rows={[[p('plan'),planName(r.plan)],...(r.plan?[[p('price'),planHint({...r.plan,test:false})],[u('status'),planState(r.plan)]] as [string,ReactNode][]:[]),[u('brand'),r.brand],[p('balance'),n(r.credits)]]}/>
       </Card>
       <Card title={p('payments')}>
         {!d?.payments.length?<Empty data={d}/>:<div className="up-scroll"><table>
@@ -184,6 +191,19 @@ export function Billing({record:r,data:d,children}:Props & {children:ReactNode})
         </tbody></table></div>}
       </Card>
       {children}
+    </div>
+    <div className="up-grid">
+      <Card title={p('aiRequests')}>
+        {!b?.requests.length?(b?<p className="up-empty">{p('empty')}</p>:<Empty data={null}/>):<div className="up-scroll"><table><Head labels={[p('feature'),u('date'),u('status'),p('creditsCol')]}/><tbody>
+          {b.requests.slice(0,10).map(row=><tr key={row.id}><th scope="row">{aiName(row.kind)}</th><td>{stamp(row.createdAt)}</td>
+            <td><span className={'up-tag'+(row.status==='succeeded'?' up-ok':'')}>{p('ai_'+row.status)}</span></td><td>{row.charged?n(row.credits):'—'}</td></tr>)}
+        </tbody></table></div>}
+      </Card>
+      <Card title={p('creditsAdded')}>
+        {!b?.grants.length?(b?<p className="up-empty">{p('empty')}</p>:<Empty data={null}/>):<div className="up-scroll"><table><Head labels={[p('source'),p('creditsCol'),u('date'),p('expires')]}/><tbody>
+          {b.grants.slice(0,10).map((row,i)=><tr key={i}><th scope="row">{p('grant_'+row.kind)}</th><td>{n(row.credits)}</td><td>{joinedLabel(row.createdAt)}</td><td>{joinedLabel(row.expiresAt)}</td></tr>)}
+        </tbody></table></div>}
+      </Card>
     </div>
   </div>;
 }
@@ -249,7 +269,7 @@ export function Team({record:r,data:d}:Props) {
       <Card title={p('members')} subtitle={r.brand}><div className="up-scroll"><table>
         <Head labels={[u('user'),u('platformRole'),u('lastActive'),p('drafts'),p('balance'),u('status')]}/>
         <tbody><tr><th scope="row">{r.name}<small>{r.email}</small></th><td>{t('adminUsers.role_'+r.role)}</td>
-          <td>{lastActiveLabel(d?.lastActive??r.last_sign_in)}</td><td>{d?.drafts??'—'}</td><td>{r.credits}</td>
+          <td>{lastActiveLabel(d?.lastActive??r.last_sign_in)}</td><td>{d?.drafts??'—'}</td><td>{n(r.credits)}</td>
           <td><span className={'us-status us-status-'+r.status}>{statusLabel(r.status)}</span></td></tr></tbody>
       </table></div></Card>
       <Card title={u('account')}><Facts rows={[[u('brand'),r.brand],[u('country'),r.country],[u('joined'),joinedLabel(r.joined)]]}/></Card>

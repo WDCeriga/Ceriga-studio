@@ -1,5 +1,6 @@
 import { getSupabase } from './supabaseClient';
 import { invalidateSuperadminReads } from './superadminDb';
+import type { AiBillingOverview } from './aiCredits';
 
 /** Superadmin Users data (supabase/migrations/20261208070000_superadmin_users_directory.sql). */
 export type UserStatus = 'active' | 'unverified' | 'suspended';
@@ -11,10 +12,14 @@ export type DirectoryRow = { id: string; code: string; name: string; email: stri
 export type DirectoryPage = { total: number; page: number; pageSize: number; counts: Record<DirectoryStatus, number>; countries: string[]; rows: DirectoryRow[] };
 export type UserOrder = { id: string; title: string; status: string; status_label: string | null; updated_at: string };
 export type UserRole = 'brand' | 'manufacturer' | 'worker';
+/** The customer's Stripe plan; `test` means it was bought with a Stripe test card. */
+export type UserPlan = { code: string; name: string; priceCents: number; currency: string; credits: number; status: string; periodEnd: string | null; cancelAtPeriodEnd: boolean; test: boolean };
+/** The same figures the customer sees on Credits & usage. */
+export type UserBilling = AiBillingOverview & { plan: UserPlan | null };
 export type UserRecord = { approvalPending?: string;
   id: string; code: string; name: string; email: string; email_verified: boolean; brand: string | null; country: string | null; status: UserStatus;
   suspended_at: string | null; suspension_reason: string | null; suspended_by: string | null; joined: string; last_sign_in: string | null;
-  role: UserRole; credits: number; is_superadmin: boolean; is_you: boolean; orders_total: number; orders: UserOrder[];
+  role: UserRole; credits: number; plan?: UserPlan | null; is_superadmin: boolean; is_you: boolean; orders_total: number; orders: UserOrder[];
 };
 export type ActivityRow = { id: string; action: string; actor: string | null; by_admin: boolean; details: Record<string, unknown>; created_at: string };
 export type ActivityPage = { total: number; page: number; pageSize: number; rows: ActivityRow[] };
@@ -45,6 +50,7 @@ async function write<T>(name: string, args: Record<string, unknown>): Promise<T>
 
 export const loadUserDirectory = (q: DirectoryQuery) => rpc<DirectoryPage>('admin_users_directory', { p_search: q.search, p_status: q.status, p_country: q.country, p_activity: q.activity, p_sort: q.sort, p_page: q.page });
 export const loadUserRecord = (id: string) => rpc<UserRecord>('admin_user_record', { p_user: id });
+export const loadUserBilling = (id: string) => rpc<UserBilling>('admin_user_billing', { p_user: id });
 export const loadProfileInsights = (id: string, days: number) => rpc<ProfileInsights>('admin_user_insights', { p_user: id, p_days: days });
 export const addProfileNote = (id: string, reason: string) => write('admin_record_action', {
   p_entity: 'customer', p_id: id, p_action: 'support', p_data: { reason },

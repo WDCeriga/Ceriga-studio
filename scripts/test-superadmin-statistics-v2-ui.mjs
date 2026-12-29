@@ -66,7 +66,13 @@ console.log('PASS statistics v2 orders: delivery and QC KPIs, QC issues, refund 
 html = render({ tab: 'financial' }); plain = text(html);
 assert.equal(kpi(html, 'Gross margin'), '32%');
 assert.match(plain, /Order o3 Kith & Co Hoodie GBP 98.75 GBP 50.00 9%/, 'Below-margin orders show the factory cost');
-assert.match(plain, /Ceriga does not bill subscriptions yet/, 'Subscriptions are not invented');
+assert.match(plain, /Subscriptions could not be loaded/, 'Missing subscription figures are said, not invented');
+const subscriptions = { mode: 'test', plans: [{ name: 'Creator', priceCents: 2200, currency: 'EUR', subscribers: 1 }, { name: 'Studio', priceCents: 5900, currency: 'EUR', subscribers: 2 }], topups: 1, requests: 12, creditsUsed: 180 };
+assert.equal(lib.validSubscriptions(subscriptions), true); assert.equal(lib.validSubscriptions({ ...subscriptions, plans: null }), false); assert.equal(lib.validSubscriptions(null), false);
+const withSubs = text(render({ tab: 'financial', subscriptions }));
+assert.match(withSubs, /Creator 1 subscriber/); assert.match(withSubs, /Studio 2 subscribers/); assert.match(withSubs, /Monthly value GBP 119\.00/, '€22 + 2 × €59, converted'); assert.match(withSubs, /AI credits used 180/); assert.match(withSubs, /not counted in revenue/);
+assert.equal(withSubs.replace(/Subscriptions Customers.*?not counted in revenue\./, ''), plain.replace(/Subscriptions Customers.*?Refresh to try again\./, ''), 'test payments never change the revenue figures');
+assert.doesNotMatch(text(render({ tab: 'financial', subscriptions: { ...subscriptions, mode: 'live' } })), /Test mode/);
 assert.match(plain, /Paid to factories £400/); assert.match(plain, /Factory payouts pending £200/);
 console.log('PASS statistics v2 financial: margin, below-margin orders, cash and payouts, honest subscriptions state.');
 

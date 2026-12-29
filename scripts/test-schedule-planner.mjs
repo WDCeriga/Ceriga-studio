@@ -54,6 +54,15 @@ assert.equal(both.stages.find(s=>s.key==='sewing').start,'2026-12-14');assert.ok
 // Work that began last week is planned from last week, not from today.
 const midway=p.planFactory(factory({orders:[order('m',{units:300,stage:'cutting_sewing',releasedOn:'2026-12-01',stageOn:'2026-12-07'})]})).orders[0];assert.equal(midway.stages.find(s=>s.key==='cutting').start,'2026-12-07');assert.equal(midway.stages.find(s=>s.key==='sewing').end,'2026-12-14','Still sewing, so not finished before today');
 const moved=p.planFactory(factory({orders:[order('one')]}),{changes:{one:{startOn:'2026-12-21'}}}).orders[0];assert.deepEqual(moved.movable,{stage:'cutting',start:'2026-12-21'});assert.equal(moved.stages[0].start,'2026-12-14','Materials are already being prepared');
+// Moving earlier works too: the next step may start before the estimate for materials is over, and materials then have to be ready the day before.
+const longer=order('up',{stages:[{id:'preparation',duration:5,unit:'working_days'},...stages.slice(1)]}),upFacts=factory({today:'2026-12-15',orders:[longer]}),usual=p.planFactory(upFacts).orders[0],pulled=p.planFactory(upFacts,{changes:{up:{startOn:'2026-12-16'}}}).orders[0];
+assert.ok(usual.movable.start>'2026-12-16');assert.deepEqual(pulled.movable,{stage:'cutting',start:'2026-12-16'});assert.equal(stage(pulled,'materials').end,'2026-12-15');assert.ok(pulled.finish<usual.finish,'Starting earlier finishes earlier');
+assert.equal(p.planFactory({...upFacts,orders:[{...longer,startOn:'2026-12-16'}]}).orders[0].finish,pulled.finish,'The saved date gives the same plan as the preview');
+assert.equal(p.planFactory(upFacts,{changes:{up:{startOn:'2026-12-10'}}}).orders[0].finish,usual.finish,'A start that has passed without the step beginning no longer counts');
+assert.equal(p.planFactory({...upFacts,today:'2026-12-19'},{changes:{up:{startOn:'2026-12-20'}}}).orders[0].movable.start,'2026-12-21','A closed day moves on to the next open one');
+// Sewing can overlap cutting, but never finishes before it.
+const cutting=order('cut',{units:900,stage:'cutting_sewing',releasedOn:'2026-12-10',stageOn:'2026-12-14'}),overlap=p.planFactory(factory({lines:[line('A'),line('C',{area:'cutting',dailyUnits:100})],orders:[cutting]}),{changes:{cut:{startOn:'2026-12-15'}}}).orders[0];
+assert.equal(stage(overlap,'sewing').start,'2026-12-15');assert.ok(stage(overlap,'sewing').end>=stage(overlap,'cutting').end);
 
 // Risk and ways out.
 const late=factory({orders:[order('big',{units:2500,releasedOn:'2026-12-14',dueOn:'2027-03-30'}),order('hot',{units:900,releasedOn:'2026-12-15',dueOn:'2027-01-05'})]});

@@ -7,7 +7,7 @@ import { Ellipsis, Mail } from 'lucide-react';
 import { Overview, Billing, Security, Team, Usage, ExportRows } from './UserProfilePanels';
 export { orderRef, orderStatusLabel } from './UserProfilePanels';
 import { adminDeleteAccount } from '../../lib/superadminDb';
-import { adjustCreditsWithReason, loadProfileInsights, type ProfileInsights, loadUserActivity, loadUserRecord, setUserAccess, setUserRole, updateUserProfile, type ActivityPage, type ActivityRow, type UserRecord, type UserRole } from '../../lib/adminUsers';
+import { adjustCreditsWithReason, loadProfileInsights, loadUserBilling, type ProfileInsights, type UserBilling, loadUserActivity, loadUserRecord, setUserAccess, setUserRole, updateUserProfile, type ActivityPage, type ActivityRow, type UserRecord, type UserRole } from '../../lib/adminUsers';
 import { joinedLabel, lastActiveLabel, statusLabel, EmailDraft, UsersPanel } from './SuperAdminUsers';
 import './superadmin-users.css';
 import './user-profile.css';
@@ -17,7 +17,7 @@ const errorText = (cause: unknown) => (cause as { message?: string } | null)?.me
 const dateTime = (iso: string) => new Date(iso).toLocaleString(cerigaLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const ROLES: UserRole[] = ['brand', 'manufacturer', 'worker'];
 
-/** Readable activity line, e.g. "Updated brand name", "Adjusted AI chat credits · 40 → 30". */
+/** Readable activity line, e.g. "Updated brand name", "Adjusted AI credits · 40 → 30". */
 export function activityLabel(row: ActivityRow) {
   const details = row.details || {};
   if (row.action === 'update_profile') {
@@ -59,6 +59,8 @@ function UserProfile({ id }: { id: string }) {
   const [days, setDays] = useState(30);
   const [insights, setInsights] = useState<ProfileInsights | null>(null);
   const [insightError, setInsightError] = useState('');
+  const [billing, setBilling] = useState<UserBilling | null>(null);
+  const [billingError, setBillingError] = useState('');
   const period = tab === 'usage' ? days : 30;
   const data = period === insights?.days ? insights : null;
   const page = tab === 'security' ? activityPage : 1;
@@ -85,6 +87,15 @@ function UserProfile({ id }: { id: string }) {
     });
     return () => { live = false; };
   }, [id,period,reload]);
+  useEffect(() => {
+    if (tab !== 'billing') return;
+    let live = true;
+    setBillingError('');
+    void loadUserBilling(id).then(value => { if (live) setBilling(value); }, cause => {
+      if (live) { setBilling(null); setBillingError(errorText(cause)); }
+    });
+    return () => { live = false; };
+  }, [id,tab,reload]);
   useEffect(() => {
     if (!showActivity) return;
     let live = true;
@@ -151,10 +162,11 @@ function UserProfile({ id }: { id: string }) {
     {notice && <p role="status" className="us-notice">{notice}</p>}
     {error && alert(error)}
     {insightError && alert(insightError)}
+    {tab==='billing' && billingError && alert(billingError)}
     <div role="tabpanel" id="up-content" aria-labelledby={'up-'+tab}>
       {tab==='overview' && <Overview record={record} data={data} onEdit={() => setDrawer('edit')} more={() => select('security')}
         onNote={() => { setNotice(p('noteSaved')); retry(); }} activity={activityContent} />}
-      {tab==='billing' && <Billing record={record} data={data}>
+      {tab==='billing' && <Billing record={record} data={data} billing={billing}>
         <CreditsCard record={record} onSaved={next => updated(next,t('adminUsers.creditsSaved'))} />
       </Billing>}
       {tab==='usage' && <Usage record={record} data={data} days={days} setDays={setDays} />}
@@ -206,7 +218,8 @@ export function CreditsCard({ record, onSaved }: { record: UserRecord; onSaved: 
   }
   return <section className="sa-panel up-card up-adjust">
     <h2>{p('adjust')}</h2>
-    <p className="us-balance"><strong>{record.credits.toLocaleString(cerigaLocale())}</strong> {t('adminUsers.messagesLeft')}</p>
+    <p className="us-balance"><strong>{record.credits.toLocaleString(cerigaLocale())}</strong> {t('adminUsers.creditsLeft')}</p>
+    <small className="us-hint">{t('adminUsers.creditsAddedHelp')}</small>
     <div className="up-stack">
       <label className="us-field"><span>{t('adminUsers.adjustBy')}</span><input id="up-amount" className="sa-input" inputMode="text" placeholder={t('adminUsers.adjustPlaceholder')} value={amount} disabled={busy} onChange={event => { setAmount(event.target.value.replace(/[^\d-]/g, '')); setError(''); }} /></label>
       <label className="us-field"><span>{p('reason')}</span><textarea rows={2} className="sa-input" disabled={busy} maxLength={500} required minLength={3} value={reason} onChange={event=>setReason(event.target.value)} /></label>

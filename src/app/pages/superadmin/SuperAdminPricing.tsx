@@ -8,7 +8,6 @@ import {
   ArrowRight,
   Calculator,
   FileText,
-  MessageSquare,
   Package,
   Plus,
   Shirt,
@@ -34,10 +33,10 @@ import {
   type RevenueLedgerRow,
   type RevenueSource,
 } from '../../data/superadminPricingMock';
+import { CustomerPlansCard } from '../../components/superadmin/CustomerPlansCard';
 import { MANUFACTURER_PLANS } from '../../data/crmAccessMock';
 import { getPlatformSetting, setPlatformSetting } from '../../lib/superadminDb';
 import { useSuperadminData } from '../../hooks/useSuperadminData';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { PageLoadingFallback } from '../../components/PageLoadingFallback';
 import { Button } from '../../components/ui/button';
 import {
@@ -49,7 +48,6 @@ import {
 } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
-import { Switch } from '../../components/ui/switch';
 import { cn } from '../../components/ui/utils';
 
 function MoneyInput({
@@ -102,11 +100,6 @@ export function SuperAdminPricing() {
     manufacturerCost: '0',
     manufacturerShipping: '0',
   });
-  const [publishConfirm, setPublishConfirm] = useState<{
-    planId: string;
-    planName: string;
-    next: boolean;
-  } | null>(null);
   const [saving, setSaving] = useState(false);
   const [tab,setTab]=useState('rules'),[saveError,setSaveError]=useState(''),[savedConfig,setSavedConfig]=useState(''),[ledgerPage,setLedgerPage]=useState(1);const saveLock=useRef(false),manualLock=useRef(false);
   const dirty=savedConfig!==JSON.stringify(config);
@@ -167,8 +160,8 @@ export function SuperAdminPricing() {
   const saveConfig = async () => {
     if (saveLock.current || configError) return;
     setSaveError('');
-    const money=[config.techPack.pdfCents,config.techPack.bundleCents,...config.chatPlans.map(p=>p.monthlyCents)];
-    if(money.some(n=>!Number.isSafeInteger(n)||n<0)||config.chatPlans.some(p=>!Number.isSafeInteger(p.messageLimit)||p.messageLimit<0)||!Number.isFinite(config.production.estimatedDutiesPercent)||config.production.estimatedDutiesPercent<0||config.production.planMargins.some(p=>!Number.isFinite(p.platformMarginPercent)||p.platformMarginPercent<0)){setSaveError('Enter non-negative prices and whole-number message limits. Markup and estimated tax must be non-negative percentages.');return;}
+    const money=[config.techPack.pdfCents,config.techPack.bundleCents];
+    if(money.some(n=>!Number.isSafeInteger(n)||n<0)||!Number.isFinite(config.production.estimatedDutiesPercent)||config.production.estimatedDutiesPercent<0||config.production.planMargins.some(p=>!Number.isFinite(p.platformMarginPercent)||p.platformMarginPercent<0)){setSaveError('Enter non-negative prices and whole-number message limits. Markup and estimated tax must be non-negative percentages.');return;}
     if(!config.production.planMargins.every(p=>{try{return Number.isSafeInteger(applyProductionMargin(100000,p.platformMarginPercent));}catch{return false;}})){setSaveError('Enter a supported markup percentage.');return;}
     saveLock.current=true;
     setSaving(true);
@@ -202,13 +195,6 @@ export function SuperAdminPricing() {
 
   const updateProduction = (patch: Partial<PlatformPricingConfig['production']>) => {
     setConfig((c) => ({ ...c, production: { ...c.production, ...patch } }));
-  };
-
-  const updateChatPlan = (id: string, patch: Partial<PlatformPricingConfig['chatPlans'][0]>) => {
-    setConfig((c) => ({
-      ...c,
-      chatPlans: c.chatPlans.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-    }));
   };
 
   const submitManual = () => {
@@ -399,64 +385,7 @@ export function SuperAdminPricing() {
         </div>
       </div>
 
-      {/* AI chat plans */}
-      <div className="rounded-2xl border border-[#252528] bg-[#111113] p-5 sm:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-sm font-semibold text-white">{cerigaTranslate("interface.text_a618c9153a49d6fd")}</h2>
-        </div>
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#252528] text-[11px] uppercase tracking-wider text-white/45">
-                <th className="py-2 pr-4 font-medium">{cerigaTranslate("interface.text_fa8ed0bdabdd6bcb")}</th>
-                <th className="py-2 pr-4 font-medium">{cerigaTranslate("interface.text_7c9b97e20a2f79ec")}</th>
-                <th className="py-2 pr-4 font-medium">{cerigaTranslate("interface.text_01d6841b263e67ab")}</th>
-                <th className="py-2 pr-4 font-medium">{cerigaTranslate("interface.text_591935b15b1c88e2")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {config.chatPlans.map((plan) => (
-                <tr key={plan.id} className="border-b border-[#252528]">
-                  <td className="py-3 pr-4">
-                    <span className="font-medium text-white">{plan.tier}</span>
-                    {plan.featured ? (
-                      <span className="ml-2 rounded-full bg-[#CC2D24]/20 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#CC2D24]">{cerigaTranslate("interface.text_c533cafab69e4033")}</span>
-                    ) : null}
-                  </td>
-                  <td className="py-3 pr-4">
-                    <MoneyInput label={cerigaTranslate("interface.text_62d823dadb63aaac",{value0:(plan.tier)})} hideLabel value={centsToInput(plan.monthlyCents)} onChange={v=>{const c=inputToCents(v);if(c!=null)updateChatPlan(plan.id,{monthlyCents:c});}}/>
-                  </td>
-                  <td className="py-3 pr-4">
-                    <Input
-                      aria-label={plan.tier + ' · ' + cerigaTranslate("interface.text_01d6841b263e67ab")}
-                      type="number"
-                      min="0"
-                      value={plan.messageLimit}
-                      onChange={(e) =>
-                        updateChatPlan(plan.id, { messageLimit: Number(e.target.value) || 0 })
-                      }
-                      className="h-8 w-28 border-white/12 bg-white/[0.03] text-xs tabular-nums text-white"
-                    />
-                  </td>
-                  <td className="py-3 pr-4">
-                    <Switch
-                      aria-label={plan.tier + ' · ' + cerigaTranslate("interface.text_591935b15b1c88e2")}
-                      checked={plan.published}
-                      onCheckedChange={(v) =>
-                        setPublishConfirm({
-                          planId: plan.id,
-                          planName: plan.tier,
-                          next: v,
-                        })
-                      }
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <CustomerPlansCard />
 
       </fieldset>}
       {tab==='estimates'&&<>
@@ -475,7 +404,7 @@ export function SuperAdminPricing() {
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          {(['all', 'techpack', 'custom_clothing', 'chat_subscription', 'manual'] as const).map(
+          {(['all', 'techpack', 'custom_clothing', 'manual'] as const).map(
             (key) => (
               <button
                 key={key}
@@ -609,29 +538,6 @@ export function SuperAdminPricing() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      <ConfirmDialog className="pricing-confirmation"
-        open={publishConfirm != null}
-        onOpenChange={(open) => {
-          if (!open) setPublishConfirm(null);
-        }}
-        title={
-          publishConfirm?.next
-            ? cerigaTranslate("interface.text_269af754050597f4",{value0:(publishConfirm.planName)})
-            : cerigaTranslate("interface.text_ec98518ac534008e",{value0:(publishConfirm?.planName ?? cerigaTranslate("interface.text_64879f7d6b960a01"))})
-        }
-        description={
-          publishConfirm?.next
-            ? cerigaTranslate("interface.text_9ceb4955afcc6c7f")
-            : cerigaTranslate("interface.text_3aea08ff2179d255")
-        }
-        confirmLabel={publishConfirm?.next ? cerigaTranslate("interface.text_859390eb495b2ead") : cerigaTranslate("interface.text_2db04a54fa743150")}
-        tone={publishConfirm?.next ? 'default' : 'danger'}
-        onConfirm={() => {
-          if (!publishConfirm) return;
-          updateChatPlan(publishConfirm.planId, { published: publishConfirm.next });
-        }}
-      />
     </div>
   );
 }

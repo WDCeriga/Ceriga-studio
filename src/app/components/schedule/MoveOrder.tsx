@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Info } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { Link } from 'react-router';
 import { orderLink } from '../../lib/factoryOrderHistory';
 import { addDays, daysBetween, dayLong, dayShort, lateLabel, orderName, orderRef, planFactory, rangeLabel, riskReason, s, stageLabel, weekLoad, weekStart, type FactoryFacts, type Plan } from '../../lib/schedule';
-import { Btn, Gantt, Labeled, Modal, type Row } from './scheduleParts';
+import { Btn, Gantt, Labeled, Modal, StageList, type Row } from './scheduleParts';
 
 export type MoveDraft = { key: string; startOn?: string; lineId?: string | null };
 export type Save = (name: string, args: Record<string, unknown>, done: string) => Promise<string>;
@@ -25,15 +25,26 @@ export function MoveOrder({ facts, plan, draft, save, onClose }: { facts: Factor
   if (changed) { say(before, after); affected.slice(0, 6).forEach(item => say(item.old, item.order)); if (affected.length > 6) notes.push({ tone: 'plain', text: s('changeMore', { count: affected.length - 6 }) }); }
   const sewing = after.stages.find(stage => stage.key === 'sewing' && !stage.done), resource = after.lineId ?? 'factory';
   if (changed && sewing) { const week = weekStart(sewing.start), old = weekLoad(plan, resource, week), now = weekLoad(next, resource, week); if (old !== now) notes.push({ tone: (now ?? 0) >= facts.rules.warnOver ? 'bad' : 'plain', text: s('changeLoad', { line: lineName(after.lineId) ?? s('wholeFactory'), week: dayShort(week), before: old ?? 0, after: now ?? 0 }) }); }
+  const begins = after.movable?.start, materials = after.stages.find(stage => stage.key === 'materials' && !stage.done), materialsBefore = before.stages.find(stage => stage.key === 'materials' && !stage.done);
+  if (changed && materials && materialsBefore && materials.end < materialsBefore.end) notes.unshift({ tone: 'plain', text: s('materialsBy', { date: dayShort(materials.end) }) });
+  // Closed days and full lines push the start on. Say so, instead of seeming to ignore the date.
+  if (begins && begins > start) notes.unshift({ tone: 'plain', text: s('firstFree', { asked: dayShort(start), date: dayShort(begins) }) });
+  const last = addDays(facts.today, 730), pick = (date: string) => setStart(date < facts.today ? facts.today : date > last ? last : date), from = weekStart(facts.today);
+  // From the day work really starts, so a step never lands on the same closed day again.
+  const step = (by: number) => pick(addDays(by > 0 ? begins && begins > start ? begins : start : start, by));
+  const ends = [...rows.flatMap(row => [row.order.finish, row.order.due])].filter((date): date is string => !!date).sort().at(-1) ?? from, weeks = Math.min(8, Math.max(4, Math.ceil((daysBetween(from, ends) + 8) / 7)));
   const submit = async () => {
     setBusy(true); setError('');
     const failed = await save('factory_schedule_move', { p_order: before.id, p_start: start, p_line: line || null, p_reason: reason.trim(), p_before: before.finish, p_after: after.finish, p_days: days, p_revision: before.fact.revision }, s('moved', { name: orderName(before) }));
     if (failed) { setError(failed); setBusy(false); } else onClose();
   };
-  return <Modal wide title={s('moving', { name: orderName(before) })} help={s('movePreview')} busy={busy} error={error} submit={s('saveMove')} disabled={!changed || reason.trim().length < 3} onClose={onClose} onSubmit={() => void submit()}>
-    <div className="sc-fields"><Labeled label={s('newStart', { stage: stageLabel(before.movable!.stage) })}><input className="sa-input" type="date" required min={facts.today} max={addDays(facts.today, 730)} value={start} onChange={event => event.target.value && setStart(event.target.value)} /></Labeled>
+  return <Modal wide title={s('moving', { name: orderName(before) })} help={s('movePreview')} busy={busy} error={error} submit={s('saveMove')} disabled={!changed || reason.trim().length < 3} hint={!changed ? s('needChange') : reason.trim().length < 3 ? s('needReason') : undefined} onClose={onClose} onSubmit={() => void submit()}>
+    <div className="sc-fields"><Labeled label={s('newStart', { stage: stageLabel(before.movable!.stage) })}><input className="sa-input" type="date" required min={facts.today} max={last} value={start} onChange={event => event.target.value && pick(event.target.value)} /></Labeled>
+      <div className="sc-nudge"><Btn disabled={start <= facts.today} onClick={() => step(-1)}><ChevronLeft size={14} aria-hidden />{s('dayEarlier')}</Btn><Btn onClick={() => step(1)}>{s('dayLater')}<ChevronRight size={14} aria-hidden /></Btn></div>
       {facts.rules.method === 'lines' && lines.length > 1 && <Labeled label={s('line')}><select className="sa-input sa-select" value={line} onChange={event => setLine(event.target.value)}><option value="">{s('bestLine')}</option>{lines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Labeled>}</div>
-    <Gantt groups={[{ key: 'preview', rows }]} from={weekStart(facts.today)} weeks={8} today={facts.today} empty="" />
+    <p className="sc-drag">{s('dragPreview')}</p>
+    <Gantt groups={[{ key: 'preview', rows }]} from={from} weeks={weeks} today={facts.today} only={draft.key} onMove={(_, days) => pick(addDays(begins ?? start, days))} empty="" />
+    <StageList order={after} facts={facts} />
     <h3 className="st2-sub">{s('whatChanges')}</h3>
     {notes.length ? <ul className="sc-changes" aria-live="polite">{notes.map((note, index) => <li key={index} className={'is-' + note.tone}>{note.text}</li>)}</ul> : <p className="st-muted">{s('nothingChanges')}</p>}
     <Labeled label={s('reasonSaved')}><input className="sa-input" required minLength={3} maxLength={500} value={reason} placeholder={s('reasonExample')} onChange={event => setReason(event.target.value)} /></Labeled>

@@ -29,8 +29,9 @@ const client = `
       { id: 'ap-1', action: 'adjust_credits', subject: 'u-9', subjectName: 'Northline Studio', payload: { delta: 5000 }, reason: 'Launch bonus', requestedBy: 'Jamie', mine: false, requestedAt: '2026-12-19T10:00:00Z', status: 'pending', decidedBy: null, decidedByMe: false, decidedAt: null },
       { id: 'ap-2', action: 'delete_account', subject: 'u-7', subjectName: 'Old Brand', payload: {}, reason: '', requestedBy: 'Aoife Byrne', mine: true, requestedAt: '2026-12-18T10:00:00Z', status: 'pending', decidedBy: null, decidedByMe: false, decidedAt: null },
     ],
-    plans: [], topups: [{ id: 't1', credits: 500, priceCents: 900, currency: 'GBP' }], coupons: [],
-    costs: [{ action: 'tech_pack', credits: 5, chargeable: true, uses: 12, avgCostUsd: 0.041 }, { action: 'request:quote_review', credits: 2, chargeable: true, uses: 0, avgCostUsd: null }],
+    plans: [['creator', 'Creator', 2200, 350, 0, 1], ['studio', 'Studio', 5900, 1000, 1, 0], ['brand', 'Brand', 14900, 2500, 1, 0]].map(([id, name, priceCents, credits, carryMonths, subscribers]) => ({ id, name, priceCents, currency: 'EUR', credits, carryMonths, subscribers })),
+    topups: [[100, 700], [500, 2900], [1500, 7500]].map(([credits, priceCents]) => ({ id: 'topup_' + credits, credits, priceCents, currency: 'EUR', validMonths: 12 })), coupons: [],
+    costs: [['photo_mockup', 60], ['real_view', 15], ['custom_part', 14], ['photo_regions', 10], ['assistant', 8], ['artwork_image', 6], ['support_chat', 0], ['techpack_analysis', 0], ['techpack_review', 0], ['techpack_submit', 0]].map(([kind, credits]) => ({ action: 'request:' + kind, credits, dailyLimit: 20, uses: kind === 'real_view' ? 12 : 0, avgCostUsd: kind === 'real_view' ? 0.041 : null })),
     mode: 'manual', weights: { quality: 20, delivery: 15, reviews: 15, speed: 10, price: 10, communication: 8, variety: 7, production: 5, reliability: 5, verification: 5 },
     audit: [
       { id: 'a1', action: 'update_settings', kind: 'settings', record: 'company', actor_name: 'Aoife Byrne', created_at: '2026-12-19T10:00:00Z', details: { from: 'cm', to: 'inches' } },
@@ -41,7 +42,7 @@ const client = `
       { id: 'pr-2', userId: 'u-4', who: 'U-1040 · Tom Ellis', kind: 'delete', note: '', requestedAt: '2026-11-01T10:00:00Z', dueOn: '2026-12-01', status: 'open', handledAt: null }],
   };
   const refuse = message => { throw Error(message); };
-  const overview = () => ({ plans: db.plans, topups: db.topups, coupons: db.coupons, costs: db.costs, paymentsLive: false, rules: db.settings.plan_rules });
+  const overview = () => ({ plans: db.plans, topups: db.topups, coupons: db.coupons, costs: db.costs, paymentsMode: 'test', paymentsLive: false, charging: false });
   const checks = {
     company: v => { if (v.supportEmail !== undefined && v.supportEmail && !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(v.supportEmail)) refuse('Enter a valid support email'); },
     sensitive_approvals: v => { if (v.creditsOver !== undefined && !(v.creditsOver >= 1 && v.creditsOver <= 1000000)) refuse('Use a limit between 1 and 1,000,000'); },
@@ -63,8 +64,8 @@ const client = `
     admin_approval_decide: a => { const r = db.approvals.find(x => x.id === a.p_id); if (r.mine) refuse('A second superadmin must approve your own request'); r.status = a.p_approve ? (r.action === 'adjust_credits' ? 'done' : 'approved') : 'declined'; r.decidedBy = 'Aoife Byrne'; r.decidedByMe = true; return db.approvals; },
     admin_approval_cancel: a => { db.approvals.find(x => x.id === a.p_id).status = 'cancelled'; return db.approvals; },
     admin_plans_overview: overview,
-    admin_plan_save: a => { const p = a.p_plan; if (db.plans.some(x => x.name === p.name && x.id !== p.id)) refuse('A plan with this name already exists'); if (p.id) Object.assign(db.plans.find(x => x.id === p.id), p); else db.plans.push({ ...p, id: 'pl' + db.plans.length }); return overview(); },
-    admin_topup_save: a => { db.topups.push({ id: 't' + (db.topups.length + 1), credits: a.p_credits, priceCents: a.p_price_cents, currency: a.p_currency }); return overview(); },
+    admin_plan_save: a => { const p = a.p_plan; if (db.plans.some(x => x.name === p.name && x.id !== p.id)) refuse('A plan with this name already exists'); if (p.id) Object.assign(db.plans.find(x => x.id === p.id), p); else db.plans.push({ ...p, id: 'pl' + db.plans.length, subscribers: 0 }); return overview(); },
+    admin_topup_save: a => { db.topups.push({ id: 't' + (db.topups.length + 1), credits: a.p_credits, priceCents: a.p_price_cents, currency: a.p_currency, validMonths: 12 }); return overview(); },
     admin_coupon_save: a => { const c = a.p_coupon; if (!/^[A-Z0-9_-]{3,24}$/.test(c.code)) refuse('Codes use 3 to 24 letters or numbers'); db.coupons.unshift({ id: 'c' + db.coupons.length, code: c.code, kind: c.kind, amount: c.amount, months: c.months, plan: null, planId: c.planId ?? null, endsOn: c.endsOn ?? null, used: 0 }); return overview(); },
     admin_plan_item_delete: a => { const list = { plan: 'plans', topup: 'topups', coupon: 'coupons' }[a.p_kind]; db[list] = db[list].filter(x => x.id !== a.p_id); return overview(); },
     admin_credit_cost_save: a => { if (!(a.p_credits >= 0 && a.p_credits <= 1000)) refuse('Use 0 to 1000 credits'); db.costs.find(x => x.action === a.p_action).credits = a.p_credits; return overview(); },
@@ -72,7 +73,7 @@ const client = `
     admin_assignment_mode: a => { if (a?.p_mode) db.mode = a.p_mode; return db.mode; },
     admin_matching_settings: () => ({ settings: {}, revision: 1 }), admin_workflow_health: () => null,
     save_factory_weights: a => { db.weights = a.p_weights; return true; },
-    admin_integrations_overview: () => ({ email: true, taskReminders: true, payments: false, shipping: false, ai: true, aiSpendUsd: 3.42, aiRequests: 57, slack: false, whatsapp: false }),
+    admin_integrations_overview: () => ({ email: true, taskReminders: true, payments: true, paymentsMode: 'test', shipping: false, ai: true, aiSpendUsd: 3.42, aiRequests: 57, slack: false, whatsapp: false }),
     admin_audit_v2: a => { let rows = db.audit.filter(r => (a.p_kind === 'all' || r.kind === a.p_kind) && (!a.p_search || JSON.stringify(r).toLowerCase().includes(a.p_search.toLowerCase())));
       return { total: rows.length, page: a.p_page, pageSize: a.p_page_size, rows: rows.slice((a.p_page - 1) * a.p_page_size, a.p_page * a.p_page_size), people: [{ id: me, name: 'Aoife Byrne' }, { id: other, name: 'Jamie' }] }; },
     admin_privacy_requests: () => db.privacy,
@@ -190,23 +191,31 @@ try {
   assert.equal(await page.evaluate(() => db.workspace.currency), 'USD');
   await shot(page, '04-company');
 
-  /* 05 Plans & AI credits: not live, plans, coupons, top-ups and credit costs. */
+  /* 05 Plans & AI credits: the same plans, packs and AI prices customers see on Credits & usage. */
   await go(page, 'Plans & AI credits');
-  await page.getByText("Subscriptions aren't live yet").waitFor(); assert.equal(await page.getByRole('button', { name: 'Go live' }).isDisabled(), true);
-  await page.getByText('No plans yet. Add the first one.').waitFor();
+  await page.getByText('Payments are in test mode').waitFor(); await page.getByText('AI is free while we test it').waitFor();
+  assert.deepEqual(await page.evaluate(() => [...document.querySelector('.ss-card tbody').children].map(r => [...r.children].slice(0, 5).map(c => c.textContent))),
+    [['Creator', '€22/mo', '350', "Don't carry over", '1'], ['Studio', '€59/mo', '1,000', 'Carry over 1 month', '0'], ['Brand', '€149/mo', '2,500', 'Carry over 1 month', '0']]);
+  for (const text of ['100 credits', '€7', '500 credits', '€29', '1,500 credits', '€75', 'Bought credits last 12 months.']) await page.getByText(text, { exact: true }).waitFor();
+  await page.locator('tr', { hasText: 'Real view' }).getByText('a side').waitFor(); await page.locator('tr', { hasText: 'Support chat' }).getByText('Free').waitFor();
+  await page.getByRole('button', { name: 'Edit Studio' }).click(); await page.getByLabel('Price per month (EUR)', { exact: true }).fill('65'); await page.getByRole('button', { name: 'Save plan' }).click();
+  await page.locator('tr', { hasText: 'Studio' }).getByText('€65/mo').waitFor();
+  assert.deepEqual((await calls(page, 'admin_plan_save')).at(-1).p_plan, { id: 'studio', name: 'Studio', priceCents: 6500, currency: 'EUR', credits: 1000, carryMonths: 1 });
   await page.getByRole('button', { name: 'Add plan' }).click();
-  for (const [label, value] of [['Name', 'Pro'], ['Price per month (£)', '49'], ['AI credits per month', '2000'], ['Seats', '3'], ['Storage (GB)', '20']]) await page.getByLabel(label, { exact: true }).fill(value);
-  await page.getByRole('button', { name: 'Save plan' }).click(); await page.locator('tr', { hasText: 'Pro' }).getByText('£49/mo').waitFor();
-  assert.deepEqual((await calls(page, 'admin_plan_save')).at(-1).p_plan, { name: 'Pro', priceCents: 4900, currency: 'GBP', credits: 2000, techPacks: null, seats: 3, storageGb: 20 });
-  await page.getByRole('button', { name: 'Add plan' }).click(); await page.getByLabel('Name', { exact: true }).fill('Pro'); await page.getByRole('button', { name: 'Save plan' }).click();
-  await page.getByText('A plan with this name already exists').waitFor(); await page.getByRole('button', { name: 'Cancel' }).click();
+  for (const [label, value] of [['Name', 'Studio'], ['Price per month (EUR)', '49'], ['AI credits per month', '2000']]) await page.getByLabel(label, { exact: true }).fill(value);
+  await page.getByRole('button', { name: 'Save plan' }).click(); await page.getByText('A plan with this name already exists').waitFor();
+  await page.getByLabel('Name', { exact: true }).fill('Pro'); await page.getByRole('button', { name: 'Save plan' }).click(); await page.locator('tr', { hasText: 'Pro' }).getByText('€49/mo').waitFor();
+  assert.deepEqual((await calls(page, 'admin_plan_save')).at(-1).p_plan, { name: 'Pro', priceCents: 4900, currency: 'EUR', credits: 2000, carryMonths: 0 });
   await page.getByRole('button', { name: 'New coupon' }).click(); await page.getByLabel('Code', { exact: true }).fill('launch20'); await page.getByRole('button', { name: 'Save coupon' }).click();
-  await page.locator('tr', { hasText: 'LAUNCH20' }).getByText('20% off for 3 months').waitFor();
-  await page.getByLabel('Credits for Tech pack').fill('7'); await blur(page); await saved(page);
-  assert.equal(await page.evaluate(() => db.costs[0].credits), 7);
-  await page.getByRole('switch', { name: 'Unused monthly credits roll over' }).click(); await saved(page);
-  assert.equal(await page.evaluate(() => db.settings.plan_rules.rollover), true);
-  await page.getByRole('button', { name: 'Delete 500 credits' }).click(); await saved(page); assert.equal(await page.evaluate(() => db.topups.length), 0);
+  await page.locator('tr', { hasText: 'LAUNCH20' }).getByText('20% off for 3 months').waitFor(); await page.getByText("These codes aren't accepted at checkout yet.", { exact: false }).waitFor();
+  await page.getByLabel('Credits for Real view').fill('7'); await blur(page); await saved(page);
+  assert.equal(await page.evaluate(() => db.costs.find(c => c.action === 'request:real_view').credits), 7);
+  await page.getByRole('button', { name: 'Add credit pack' }).click(); await page.getByLabel('Credits', { exact: true }).fill('250'); await page.getByLabel('Price (EUR)', { exact: true }).fill('16,50'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await saved(page);
+  assert.deepEqual((await calls(page, 'admin_topup_save')).at(-1), { p_credits: 250, p_price_cents: 1650, p_currency: 'EUR' });
+  // Taking something off sale reaches customers at once, so it asks first.
+  await page.getByRole('button', { name: 'Take 500 credits off sale' }).click(); await page.locator('[role=alertdialog]').getByRole('button', { name: 'Cancel' }).click(); await page.locator('[role=alertdialog]').waitFor({ state: 'detached' }); assert.equal((await calls(page, 'admin_plan_item_delete')).length, 0);
+  await page.getByRole('button', { name: 'Take 500 credits off sale' }).click(); await page.locator('[role=alertdialog]').getByRole('button', { name: 'Take off sale' }).click(); await page.locator('[role=alertdialog]').waitFor({ state: 'detached' }); await saved(page);
+  await page.getByText('500 credits', { exact: true }).waitFor({ state: 'detached' }); assert.deepEqual((await calls(page, 'admin_plan_item_delete')).at(-1), { p_kind: 'topup', p_id: 'topup_500' });
   await page.getByRole('heading', { name: 'AI provider budget' }).waitFor(); assert.equal(await page.getByLabel('Monthly budget (USD)').inputValue(), '200', 'the AI provider budget stays reachable under Plans');
   await shot(page, '05-plans');
 
@@ -236,7 +245,7 @@ try {
   await go(page, 'Integrations');
   await page.locator('.ss-services li', { hasText: 'AI provider' }).getByText('$3.42 this month, 57 requests').waitFor();
   assert.equal(await page.locator('.ss-services li', { hasText: 'Slack' }).getByText('Not connected').count(), 1);
-  assert.equal(await page.locator('.ss-services li', { hasText: 'Payments' }).getByText('Not live').count(), 1);
+  assert.equal(await page.locator('.ss-services li', { hasText: 'Payments' }).getByText('Test mode', { exact: true }).count(), 1);
   await page.locator('.ss-services li', { hasText: 'Email sending' }).getByText('Connected').waitFor();
   await page.locator('.ss-services li', { hasText: 'Alibaba sourcing' }).getByRole('button', { name: 'Details' }).click(); await page.getByText("Alibaba isn't connected.").waitFor();
   assert.equal(await page.getByRole('button', { name: 'Connect' }).count(), 0, 'no fake connect buttons');

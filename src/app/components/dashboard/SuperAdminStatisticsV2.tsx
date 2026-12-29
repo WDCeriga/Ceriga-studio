@@ -6,7 +6,7 @@ import { sumConvertedMinor, useCurrency } from '../../lib/accountCurrency';
 import { QUALITY_ORDERS, QUOTES_TO_REVIEW } from '../../lib/ordersLinks';
 import {
   at, balanceOf, csv, days as toDays, economics, filterOrders, lastMonths, median, monthKey, NO_FILTERS, quantile, sampleToBulk, share, totals, within,
-  type Convert, type Cur, type Filters, type OrderFact, type V2Report,
+  type Convert, type Cur, type Filters, type OrderFact, type SubscriptionStats, type V2Report,
 } from '../../lib/statisticsV2';
 import { featureName, garmentName, secondsLabel, stepSection, stepTitle, type SessionReport } from './SuperAdminStatisticsView';
 import { CURRENCIES, COLORS, INK, num, dec, pct, daysLabel, hoursLabel, minutesLabel, shortDate, monthName, moneyFormat, totalMoney, sumMoney, Delta, Kpi, Card, Empty, Meter, Stack, Legend, Tag, Columns, LineChart, Table, Rows, BarList } from './statisticsParts';
@@ -21,12 +21,12 @@ const ORDER_TYPES = ['techpack', 'custom', 'both'] as const;
 
 type Props = {
   report: V2Report | null; sessions: SessionReport | null; days: number; loading: boolean; error: string;
-  tab: V2Tab; onTab: (tab: V2Tab) => void; onDays: (n: number) => void; onRefresh: () => void; usersView?: ReactNode;
+  tab: V2Tab; onTab: (tab: V2Tab) => void; onDays: (n: number) => void; onRefresh: () => void; usersView?: ReactNode; subscriptions?: SubscriptionStats | null;
 };
 type Ctx = {
   r: V2Report; s: SessionReport | null; orders: OrderFact[]; all: OrderFact[]; convert: Convert; cur: Cur; compare: boolean;
   from: number; to: number; prevFrom: number; onTab: (tab: V2Tab) => void;
-  names: Map<string, string>; factories: Map<string, string>;
+  names: Map<string, string>; factories: Map<string, string>; subs: SubscriptionStats | null;
 };
 
 const typeName = (type: string) => t('adminStatsV2.type_' + type);
@@ -309,6 +309,22 @@ function Orders(c: Ctx) {
 }
 
 /* ---------- Financial ---------- */
+/** Customers on each plan now, plus AI credit activity in the period. Test payments are labelled and never added to revenue. */
+function Subscriptions({ subs, convert, cur }: Ctx) {
+  const m = moneyFormat(cur);
+  if (!subs) return <Card title={t('adminStatsV2.subscriptions')} help={t('adminStatsV2.subscriptionsHelp')}><Empty text={t('adminStatsV2.subscriptionsFailed')} /></Card>;
+  const monthly = subs.plans.reduce<number | undefined>((sum, plan) => { const value = convert(plan.priceCents * plan.subscribers, plan.currency as Cur); return sum == null || value == null ? undefined : sum + value; }, 0);
+  return <Card title={t('adminStatsV2.subscriptions')} help={t('adminStatsV2.subscriptionsHelp')} action={subs.mode === 'test' ? <Tag tone="warn">{t('adminStatsV2.testMode')}</Tag> : undefined}>
+    <Rows rows={[
+      ...subs.plans.map((plan): [ReactNode, ReactNode] => [plan.name, t('adminStatsV2.subscribers', { count: plan.subscribers })]),
+      [t('adminStatsV2.monthlyValue'), monthly == null ? t('adminStatsV2.none') : m.full(monthly)],
+      [t('adminStatsV2.packsBought'), num(subs.topups)],
+      [t('adminStatsV2.aiRequestsDone'), num(subs.requests)],
+      [t('adminStatsV2.creditsUsed'), num(subs.creditsUsed)],
+    ]} />
+    {subs.mode === 'test' && <p className="st2-foot">{t('adminStatsV2.testModeHelp')}</p>}
+  </Card>;
+}
 function Financial(c: Ctx) {
   const { orders, from, to, prevFrom, compare, convert, cur, r } = c, m = moneyFormat(cur), today = Date.parse(r.generatedAt);
   const paidNow = orders.filter(o => within(o.paidAt, from, to)), paidPrev = orders.filter(o => within(o.paidAt, prevFrom, from));
@@ -371,7 +387,7 @@ function Financial(c: Ctx) {
         <Table empty={t('adminStatsV2.noPaidOrders')} head={[t('adminStatsV2.garment'), t('adminStatsV2.samplePrice'), t('adminStatsV2.sampleCost'), t('adminStatsV2.bulkUnit'), t('adminStatsV2.factoryUnit'), t('adminStatsV2.avgBulkOrder')]}
           rows={garmentCosts.length ? [...garmentCosts.map(([g, list]) => costRow(g === 'other' ? t('adminStatsV2.otherGarment') : garmentName(g), list)), costRow(t('adminStatsV2.allGarments'), garmentCosts.flatMap(([, l]) => l))] : []} />
       </Card>
-      <Card title={t('adminStatsV2.subscriptions')} help={t('adminStatsV2.subscriptionsHelp')}><Empty text={t('adminStatsV2.noSubscriptions')} /></Card>
+      <Subscriptions {...c} />
     </div>
     <div className="st2-grid st2-grid-wide">
       <Card title={t('adminStatsV2.marginByMonth')} help={t('adminStatsV2.marginByMonthHelp', { value: MARGIN_TARGET })}>
@@ -556,7 +572,7 @@ function Team(c: Ctx) {
 }
 
 /* ---------- Page ---------- */
-export function SuperAdminStatisticsV2({ report, sessions, days, loading, error, tab, onTab, onDays, onRefresh, usersView }: Props) {
+export function SuperAdminStatisticsV2({ report, sessions, days, loading, error, tab, onTab, onDays, onRefresh, usersView, subscriptions = null }: Props) {
   useCerigaTranslation();
   const currency = useCurrency();
   const [compare, setCompare] = useState(true);
@@ -568,12 +584,12 @@ export function SuperAdminStatisticsV2({ report, sessions, days, loading, error,
   const ctx = useMemo<Ctx | null>(() => {
     if (!report) return null;
     return {
-      r: report, s: sessions, all: report.orders, orders: filterOrders(report.orders, filters), convert, cur, compare, onTab,
+      r: report, s: sessions, all: report.orders, orders: filterOrders(report.orders, filters), convert, cur, compare, onTab, subs: subscriptions,
       from: Date.parse(report.since), to: Date.parse(report.generatedAt) + 1, prevFrom: Date.parse(report.previousSince),
       names: new Map(report.users.map(u => [u.id, u.name])), factories: new Map(report.factories.map(f => [f.id, f.name])),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [report, sessions, filters, cur, compare, currency?.rates]);
+  }, [report, subscriptions, sessions, filters, cur, compare, currency?.rates]);
   const garments = report ? [...new Set(report.orders.map(o => o.garment).filter((g): g is string => !!g))].sort() : [];
   const countries = report ? [...new Set(report.orders.map(o => o.country).filter((g): g is string => !!g))].sort() : [];
   const orderTabs = tab === 'overview' || tab === 'orders' || tab === 'financial';

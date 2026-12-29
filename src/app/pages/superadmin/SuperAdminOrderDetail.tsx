@@ -9,6 +9,7 @@ import { InternalOrderTask } from '../../components/superadmin/InternalOrderTask
 import { OrderFilesTab, OrderGarment, ProductionUpdates } from '../../components/superadmin/order/AdminOrderContent';
 import { useOrderFiles } from '../../components/superadmin/order/orderFiles';
 import { OrderPaymentsCard } from '../../components/superadmin/order/OrderPaymentsCard';
+import { SkipStage } from '../../components/superadmin/order/SkipStage';
 import { Card, Facts, orderText, useOrderText } from '../../components/manufacturer/order/parts';
 import { Empty, GarmentArt, HealthPill, boardText, dueText, joined, shortDate, useBoardText } from '../../components/orders/board/parts';
 import '../../components/orders/board/orders-board.css';
@@ -666,6 +667,7 @@ function CustomClothingOrderDetail({
   return (
     <div className="ob op admin-order-detail">
       <OrderHeader {...header} steps={customSteps(order, stage)}>
+        {isSupabaseConfigured && <SkipStage orderId={order.id} onMoved={() => { header.onRetry(); for (const event of ['ceriga-orders-updated', 'ceriga-qc-updated']) window.dispatchEvent(new CustomEvent(event)); }} />}
         {canReview && !submitted && shippingReady && tab !== 'quote' ? <button type="button" className="ob-button ob-dark" onClick={submitToBrand} disabled={savingPricing}><Send aria-hidden />{cerigaTranslate('interface.text_7dad3d5a8fabf751')}</button> : null}
       </OrderHeader>
       <nav className="ob-tabs-row op-tabs" aria-label={o('tabs')}><div className="ob-tabs">{ADMIN_TABS.map((item) => <Link key={item} to={'?tab=' + item} replace={Boolean(asked)} preventScrollReset aria-current={item === tab ? 'page' : undefined}>{o('tab_' + item)}{Boolean(count[item]) && <b>{count[item]}</b>}</Link>)}</div></nav>
@@ -680,7 +682,7 @@ function CustomClothingOrderDetail({
         <CustomerCard order={order} />
         <ManufacturerCard order={order} />
         <DeliveryCard order={order} />
-        {isSupabaseConfigured && order.kind !== 'techpack' && <OrderPaymentsCard orderId={order.id} />}
+        {isSupabaseConfigured && order.kind !== 'techpack' && <OrderPaymentsCard key={[order.id, order.status, order.paymentVerifiedAt, order.selectedOptionId].join()} orderId={order.id} />}
         <OrderRecordCard order={order} marginPercent={marginPercent} />
       </aside></div>}
 

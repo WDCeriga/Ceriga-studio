@@ -120,3 +120,10 @@ export function csv(rows: (string | number | null | undefined)[][]) {
   // Text starting with = + - @ is prefixed so spreadsheets never run it as a formula.
   return rows.map(r => r.map(v => { let s = v == null ? '' : String(v); if (typeof v === 'string' && /^[=+\-@]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\n');
 }
+
+/** Financial → Subscriptions (admin_subscription_statistics). Kept apart from order revenue; `mode` says whether the payments are real. */
+export type SubscriptionStats = { mode: 'live' | 'test' | 'none'; plans: { name: string; priceCents: number; currency: string; subscribers: number }[]; topups: number; requests: number; creditsUsed: number };
+export const validSubscriptions = (v: unknown): v is SubscriptionStats => {
+  const s = v as SubscriptionStats | null;
+  return !!s && ['live', 'test', 'none'].includes(s.mode) && Array.isArray(s.plans) && [s.topups, s.requests, s.creditsUsed].every(n => Number.isSafeInteger(n) && n >= 0);
+};
