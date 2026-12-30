@@ -29,7 +29,10 @@ type Handle = 'move' | 'w' | 'e' | 's' | 'sw' | 'se';
  * Ceriga AI panel: floats over the right of the canvas, opens and closes without touching the design.
  * One panel for every Builder; the adapter supplies the Builder's context, tools and suggestions.
  */
-export function AssistantPanel({ adapter, open, onClose, start }: { adapter: AssistantAdapter | null; open: boolean; onClose: () => void; start?: string }) {
+/** A job the Builder hands to Ceriga AI, such as redrawing the prints of an uploaded design. Sent once. */
+export type AssistantTask = { id: string; text: string; files: Attachment[] };
+
+export function AssistantPanel({ adapter, open, onClose, start, task }: { adapter: AssistantAdapter | null; open: boolean; onClose: () => void; start?: string; task?: AssistantTask | null }) {
   const { kit } = useBrandKit();
   const ai = useAssistant(adapter, kit);
   const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
@@ -64,6 +67,15 @@ export function AssistantPanel({ adapter, open, onClose, start }: { adapter: Ass
     void ai.send(start);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, start, available, adapter, ai.busy]);
+  const taskSent = useRef('');
+  useEffect(() => {
+    if (!open || !task || taskSent.current === task.id || available === null || !adapter?.scope.includes('artwork') || ai.busy) return;
+    taskSent.current = task.id;
+    if (available) { setDraft(task.text); setFiles(task.files.slice(0, 8)); return; }
+    pinned.current = true;
+    void ai.send(task.text, task.files);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, task, available, adapter, ai.busy]);
   useEffect(() => { const el = list.current; if (el && pinned.current) el.scrollTop = el.scrollHeight; }, [ai.messages, ai.phase, ai.approval]);
   useEffect(() => {
     const el = input.current; if (!el) return;
@@ -235,7 +247,7 @@ function Message({ message, last, phase, canUndo, onUndo, onRetry, busy, onPick,
   </div>;
 }
 
-const ARTWORK_TOOLS = /^(draw_artwork|edit_drawn_shapes|create_text|create_shape|update_object|apply_effect|transform_objects|edit_artwork_structure|generate_artwork|edit_artwork_image|place_object|place_reference_image|trace_artwork|align_objects|arrange_layer|delete_objects|replace_all_artwork|edit_surface_artwork|place_surface_image|apply_image_filter|create_pattern|update_pattern|add_distress|select_object)$/;
+const ARTWORK_TOOLS = /^(draw_artwork|finish_redraw|edit_drawn_shapes|create_text|create_shape|update_object|apply_effect|transform_objects|edit_artwork_structure|generate_artwork|edit_artwork_image|place_object|place_reference_image|trace_artwork|align_objects|arrange_layer|delete_objects|replace_all_artwork|edit_surface_artwork|place_surface_image|apply_image_filter|create_pattern|update_pattern|add_distress|select_object)$/;
 const areaOf = (tool = '') => /label/.test(tool) ? 'Labels' : /packaging/.test(tool) ? 'Packaging' : ARTWORK_TOOLS.test(tool) ? 'Artwork' : 'Garment';
 /** Plain wording for a finished step: no internal words, no raw codes. */
 const plain = (action: ActionItem) => (action.detail ?? action.label).replace(/\bnative\s+/gi, '').replace(/\beditable\s+/gi, '').replace(/\s*\(library:[^)]*\)/i, '');

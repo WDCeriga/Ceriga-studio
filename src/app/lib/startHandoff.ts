@@ -36,15 +36,31 @@ export function handOffDescription(text: string) { try { sessionStorage.setItem(
 export function peekDescription() { try { return sessionStorage.getItem(DESCRIBE_KEY) ?? ''; } catch { return ''; } }
 export function clearDescription() { try { sessionStorage.removeItem(DESCRIBE_KEY); } catch { /* nothing kept */ } }
 
-/** The Builder base a description is about, or null when Ceriga doesn't build that garment yet. */
-export function baseForDescription(text: string): { id: string; name: string } | null {
-  const t = text.toLowerCase();
-  if (/hood(ie|y|ed)|zip[- ]?up|sweatshirt|jumper|pullover|crew ?neck sweat/.test(t)) return { id: 'hd-001', name: 'Hoodie' };
-  if (/tank|singlet|vest top|sleeveless/.test(t)) return { id: 'tk-001', name: 'Tank top' };
-  if (/jogger|sweat ?pants|track ?pants|trousers?|pants|bottoms/.test(t)) return { id: 'tr-001', name: 'Joggers' };
-  if (/t-?shirt|\btees?\b|long ?sleeve|crew ?neck top/.test(t)) return { id: 'ts-001', name: 'T-shirt' };
-  return null;
+const BASES: [RegExp, { id: string; name: string }][] = [
+  [/hood(?:ies?|y)\b|sweatshirts?|jumpers?|pullovers?|crew ?neck sweat\w*/g, { id: 'hd-001', name: 'Hoodie' }],
+  [/tank(?: ?tops?)?\b|singlets?|vest tops?/g, { id: 'tk-001', name: 'Tank top' }],
+  [/joggers?|sweat ?pants|track ?pants|jogging bottoms|tracksuit bottoms/g, { id: 'tr-001', name: 'Joggers' }],
+  [/t[- ]?shirts?|\btees?\b|long ?sleeves?(?: tops?)?|crew ?neck tops?/g, { id: 'ts-001', name: 'T-shirt' }],
+];
+/** The garment words are about: the last one named before the details start, as "zip-up leather jacket" is a jacket and "cap sleeve t-shirt" a t-shirt. */
+function namedGarment(text: string): { base?: { id: string; name: string }; other?: string } | null {
+  const whole = text.toLowerCase(), head = whole.split(/[,.;:\n]|\s(?:with|in|and|that|which|featuring|plus|but|has|having|inspired|like)\s/).find(part => find(part)) ?? whole;
+  return find(head);
+  function find(part: string) {
+    let best: { end: number; length: number; base?: { id: string; name: string }; other?: string } | null = null;
+    const consider = (pattern: RegExp, found: { base?: { id: string; name: string }; other?: string }) => {
+      for (const match of part.matchAll(new RegExp(pattern.source, 'g'))) {
+        const end = match.index + match[0].length;
+        if (!best || end > best.end || end === best.end && match[0].length > best.length) best = { end, length: match[0].length, ...found };
+      }
+    };
+    BASES.forEach(([pattern, base]) => consider(pattern, { base }));
+    OTHER_GARMENTS.forEach(([pattern, other]) => consider(pattern, { other }));
+    return best as { base?: { id: string; name: string }; other?: string } | null;
+  }
 }
+/** The Builder base a description is about, or null when Ceriga doesn't build that garment yet. */
+export const baseForDescription = (text: string) => namedGarment(text)?.base ?? null;
 
 /** What the Builder's Ceriga AI is asked when a garment starts from a description. */
 export const describePrompt = (text: string) =>
@@ -54,12 +70,12 @@ export const describePrompt = (text: string) =>
 const OTHER_GARMENTS: [RegExp, string][] = [
   [/beanies?|toques?/, 'Beanie'], [/bucket hats?/, 'Bucket hat'], [/\bcaps?\b|snapbacks?|trucker/, 'Cap'], [/\bhats?\b/, 'Hat'],
   [/puffers?|parkas?|\bcoats?\b/, 'Coat'], [/jackets?|bombers?|windbreakers?|anoraks?|track ?tops?/, 'Jacket'], [/gilets?|body ?warmers?/, 'Gilet'],
-  [/\bshorts\b/, 'Shorts'], [/jeans|denim pants/, 'Jeans'], [/cargo/, 'Cargo trousers'], [/leggings/, 'Leggings'], [/skirts?/, 'Skirt'], [/dress(es)?\b/, 'Dress'],
-  [/polo/, 'Polo shirt'], [/overshirts?|button[- ]?(up|down)|\bshirts?\b/, 'Shirt'], [/blazers?/, 'Blazer'], [/socks?/, 'Socks'], [/scarf|scarves/, 'Scarf'],
+  [/\bshorts\b/, 'Shorts'], [/jeans|denim pants/, 'Jeans'], [/cargos?(?: (?:pants|trousers|shorts))?/, 'Cargo trousers'], [/trousers?|\bpants|chinos?|slacks|culottes/, 'Trousers'], [/leggings/, 'Leggings'], [/skirts?/, 'Skirt'], [/dress(es)?\b/, 'Dress'],
+  [/polos?(?: shirts?)?\b/, 'Polo shirt'], [/jumpsuits?|overalls|dungarees|boiler ?suits?|onesies?/, 'Jumpsuit'], [/cardigans?|sweaters?/, 'Knitwear'], [/corsets?|bodysuits?|leotards?/, 'Bodysuit'], [/aprons?/, 'Apron'], [/hooded (?:jackets?|coats?|vests?)/, 'Jacket'], [/overshirts?|button[- ]?(up|down)|\bshirts?\b/, 'Shirt'], [/blazers?/, 'Blazer'], [/socks?/, 'Socks'], [/scarf|scarves/, 'Scarf'],
   [/gloves?|mittens?/, 'Gloves'], [/tote|\bbags?\b|backpacks?/, 'Bag'], [/swim|bikini/, 'Swimwear'], [/\bbras?\b|underwear|boxers|briefs/, 'Underwear'],
 ];
 /** A garment the description names that isn't one of the Builder bases, e.g. "Beanie". */
-export function otherGarmentFor(text: string) { const t = text.toLowerCase(); return OTHER_GARMENTS.find(([pattern]) => pattern.test(t))?.[1] ?? null; }
+export function otherGarmentFor(text: string) { const t = text.toLowerCase(); return namedGarment(text)?.other ?? OTHER_GARMENTS.find(([pattern]) => pattern.test(t))?.[1] ?? null; }
 
 /** Words only, for the garment importer: it opens with the description filled in and offers to draw it. Same key the importer reads. */
 export function handOffImportWords(text: string) { try { sessionStorage.setItem('ceriga.import.handoff', JSON.stringify({ notes: text.trim().slice(0, 600) })); } catch { /* storage off: the importer still opens */ } }
@@ -77,28 +93,8 @@ export function projectNameFrom(text: string) {
   return name ? name.charAt(0).toUpperCase() + name.slice(1) : '';
 }
 
-/**
- * The prompt for drawing a garment from words, so it can be read into editable parts.
- * Plain construction only: no prints or graphics unless the words ask for them, and clear seams even on black.
- */
 /** Whether a description asks for prints, graphics or patterns, rather than just the garment. */
 export const asksForArtwork = (words: string) => /\b(print|graphic|logo|pattern|artwork|embroider|text|slogan|motif|camo|stripe|check|plaid|floral|leopard|cheetah|mountain|patch)\w*/i.test(words);
-/** Whether a description asks for the garment's back as well as its front: "front and back", "both sides", "with a back view". */
-export const asksForBack = (words: string) => /\bfront\s*(and|&|\+|\/|,|plus)\s*(the\s+)?back\b|\bback\s*(and|&|\+|\/|,|plus)\s*(the\s+)?front\b|\bboth\s+(sides|views)\b|\bback\s+(view|side)\s+(too|as well|also)\b|\b(with|and|add|include|draw|make)\s+(a|the)\s+back\s+view\b/i.test(words);
-export function flatSketchPrompt(words: string) {
-  const asksForArt = asksForArtwork(words);
-  return [
-    `Clean technical flat drawing (fashion CAD flat) of the front view of: ${words.slice(0, 600)}.`,
-    'Draw exactly the garment described and nothing more. One drawing only, the front, even if the description mentions the back.',
-    asksForArt ? 'Draw only the prints or graphics the description names, simply, where it says. Any logo is a plain generic placeholder mark (a simple circle or initials), never a real brand\'s logo.' : 'No prints, graphics, logos, patterns, text, badges or decoration of any kind.',
-    'Never draw fabric texture: no corduroy wales, rib lines, knit stitches, twill, denim or fleece texture. Only outlines, seams, panels, quilting and stitching.',
-    'Show the construction clearly: body panels, sleeves, collar, cuffs, hems, pockets, zips, quilting channels and seams as separate closed shapes with crisp outlines.',
-    'Black line art only: every part filled plain white, crisp black outlines and seams, whatever colour the garment is (colour is added afterwards). No shading, grey tones, gradients or texture.',
-    'Symmetrical, straight-on, laid flat. The whole garment sits in the middle with a wide white margin on every side, about two thirds of the image tall.',
-    'Plain pure white background, no model, no hanger, no shadow, no text.',
-  ].join(' ');
-}
-
 /** Puts a drawn garment on a larger white canvas, so it never touches the edges or fills the screen. */
 export async function padSketch(blob: Blob, margin = 0.14): Promise<Blob> {
   const bitmap = await createImageBitmap(blob);

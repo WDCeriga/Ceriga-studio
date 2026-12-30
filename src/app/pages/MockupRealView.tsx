@@ -36,13 +36,15 @@ function changeLines(changes: PhotoChanges) {
   return lines.length ? ['Change only these things. Keep everything else exactly as in image 1: shape, proportions, prints, labels and trims.', ...lines] : [];
 }
 
-export function mockupBrief(side: Side, notes: string, changes: PhotoChanges = {}) {
+/** 'match': this side's photo follows the finished photo of the other side, which is sent with it. */
+export function mockupBrief(side: Side, notes: string, changes: PhotoChanges = {}, match = false) {
   return [
     `The customer uploaded their own mockup of a garment (image 1). Photograph this exact garment as a real, finished product.`,
     `Copy its shape, proportions, fit, colours, fabric look, construction, trims and every print, embroidery, patch and label exactly as drawn.`,
     `Copy every colour fade or gradient exactly where it is drawn: the same light and dark areas, direction and strength, made as a real fabric fade, not a flat single colour.`,
     `Ignore everything that is not the garment itself: notes, arrows, callout text, measurements, colour swatches, logos of design tools, rulers, grids and background.`,
     `If more than one view of the garment is shown, photograph only the ${side} view.`,
+    match ? `If the mockup does not show the ${side}, photograph the ${side} of this same garment, worked out from the side that is shown. Do not copy prints, pockets or closures that belong to the other side unless the notes ask for them.` : '',
     notes.trim() ? `Customer's notes (follow them): ${notes.trim().slice(0, 800)}` : '',
     ...changeLines(changes),
   ].filter(Boolean).join('\n');
@@ -59,6 +61,8 @@ export function MockupRealView() {
   const [readError, setReadError] = useState('');
   const [box, setBox] = useState<Box | null>(null);
   const [side, setSide] = useState<Side>('front');
+  // The other side is made by itself once the first photo is back, so it matches it.
+  const [second, setSecond] = useState<{ side: Side; state: 'working' | 'failed' } | null>(null);
   const [notes, setNotes] = useState('');
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [over, setOver] = useState(false);
@@ -83,29 +87,41 @@ export function MockupRealView() {
     } catch (error) { setReadError(error instanceof Error && error.message ? error.message : 'We couldn’t open this file. Export the mockup as PNG or JPG and try again.'); }
     finally { setReading(false); }
   };
-  const clear = () => { abort.current?.abort(); setFile(null); setSource(null); setBox(null); setPhase({ kind: 'idle' }); setReadError(''); setVersions([]); setChanges({}); setMade({}); };
-  const show = (url: string, used: PhotoChanges) => {
-    setPhase({ kind: 'ready', url }); setMade(used);
+  const clear = () => { abort.current?.abort(); setFile(null); setSource(null); setBox(null); setPhase({ kind: 'idle' }); setReadError(''); setVersions([]); setChanges({}); setMade({}); setSecond(null); };
+  const show = (url: string, used: PhotoChanges, side: Side, quietly = false) => {
+    if (!quietly) { setPhase({ kind: 'ready', url }); setMade(used); }
     const label = changeLabel(used) || 'Original';
     setVersions(list => list.some(version => version.url === url) ? list : [...list, { url, label, side, changes: used }].slice(-8));
   };
 
+  const otherSide = async (photo: string, reference: string, used: PhotoChanges, controller: AbortController) => {
+    const other: Side = side === 'front' ? 'back' : 'front';
+    setSecond({ side: other, state: 'working' });
+    try {
+      const brief = mockupBrief(other, notes, used, true), key = await fingerprint(`${reference}\n${brief}\n${await fingerprint(photo)}`), kept = await findRealView(key);
+      const image = kept ?? (await renderRealGarment({ reference, brief, view: other, otherSide: await asPicture(photo) }, controller.signal)).image;
+      if (controller.signal.aborted) return;
+      if (!kept) await keepRealView('mockups', other, key, image).catch(() => undefined);
+      show(image, used, other, true); setSecond(null);
+    } catch { if (!controller.signal.aborted) setSecond({ side: other, state: 'failed' }); }
+  };
   const make = async (fresh = false, used: PhotoChanges = changes) => {
     if (!source) return;
     abort.current?.abort();
     const controller = new AbortController(); abort.current = controller;
-    setPhase({ kind: 'working', started: Date.now() });
+    setPhase({ kind: 'working', started: Date.now() }); setSecond(null);
     try {
       const reference = cropMockup(source.canvas, box);
       const brief = mockupBrief(side, notes, used);
       const key = await fingerprint(`${reference}\n${brief}`);
       // The same mockup, framing, side and notes give the same photo back without making (and paying for) it again.
       const kept = fresh ? null : await findRealView(key);
-      if (kept) { show(kept, used); return; }
+      if (kept) { show(kept, used, side); await otherSide(kept, reference, used, controller); return; }
       const { image } = await renderRealGarment({ reference, brief, view: side }, controller.signal);
       if (controller.signal.aborted) return;
       await keepRealView('mockups', side, key, image).catch(() => undefined);
-      show(image, used);
+      show(image, used, side);
+      await otherSide(image, reference, used, controller);
     } catch (error) {
       if (controller.signal.aborted) return;
       setPhase({ kind: 'error', message: error instanceof Error && error.message ? error.message : 'The photo wasn’t made. Please try again.' });
@@ -124,7 +140,9 @@ export function MockupRealView() {
   const editable = () => {
     if (phase.kind !== 'ready') return;
     const name = `${source?.name || 'Mockup'} real view`;
-    sessionStorage.setItem(IMPORT_HANDOFF_KEY, JSON.stringify({ src: phase.url, name: `${name}.jpg`, notes: [changeLabel(made), notes.trim()].filter(Boolean).join('. ') }));
+    const pick = (wanted: Side) => [...versions].reverse().find(version => version.side === wanted && changeLabel(version.changes) === changeLabel(made))?.url;
+    const front = pick('front') ?? phase.url, back = pick('back');
+    sessionStorage.setItem(IMPORT_HANDOFF_KEY, JSON.stringify({ src: front, name: `${name}.jpg`, ...(back ? { back } : {}), notes: [changeLabel(made), notes.trim()].filter(Boolean).join('. ') }));
     navigate(`/builder/sh-001?import=design&workflow=editable&builder=redesign&name=${encodeURIComponent(source?.name || 'Real view garment')}`);
   };
 
@@ -196,16 +214,18 @@ export function MockupRealView() {
               </section>
             </div>
 
-            {versions.length > 1 && <div className="mrv-versions" role="list" aria-label="Photos made">{versions.map(version =>
+            {(versions.length > 1 || second) && <div className="mrv-versions" role="list" aria-label="Photos made">{versions.map(version =>
               <button key={version.url} type="button" role="listitem" aria-pressed={phase.kind === 'ready' && phase.url === version.url}
                 onClick={() => { setSide(version.side); setPhase({ kind: 'ready', url: version.url }); setMade(version.changes); }}>
-                <img src={version.url} alt="" /><span>{version.label}</span>
-              </button>)}</div>}
+                <img src={version.url} alt="" /><span>{version.side === 'front' ? 'Front' : 'Back'}{version.label === 'Original' ? '' : ` · ${version.label}`}</span>
+              </button>)}
+              {second && <span className="mrv-second" role="status">{second.state === 'working' ? <><WoolMark size={13} busy />Making the {second.side} to match</> : <>The {second.side} wasn’t made. <button type="button" className="mrv-link" onClick={() => void make(false, made)}>Try again</button></>}</span>}
+              </div>}
             {(phase.kind === 'ready' || versions.length > 0) && <ChangeBar changes={changes} onChange={setChanges} busy={phase.kind === 'working'} onApply={() => void make(false, changes)} />}
 
             <div className="mrv-bar">
               <div className="mrv-seg" role="radiogroup" aria-label="Side to photograph">
-                {(['front', 'back'] as Side[]).map(value => <button key={value} type="button" role="radio" aria-checked={side === value} onClick={() => setSide(value)}>{value === 'front' ? 'Front' : 'Back'}</button>)}
+                {(['front', 'back'] as Side[]).map(value => <button key={value} type="button" role="radio" aria-checked={side === value} onClick={() => { setSide(value); const last = [...versions].reverse().find(version => version.side === value && changeLabel(version.changes) === changeLabel(made)); if (last && phase.kind === 'ready') setPhase({ kind: 'ready', url: last.url }); }}>{value === 'front' ? 'Front' : 'Back'}</button>)}
               </div>
               <input className="mrv-notes" type="text" maxLength={800} value={notes} onChange={event => setNotes(event.target.value)}
                 onKeyDown={event => { if (event.key === 'Enter' && source && phase.kind !== 'working') void make(false, phase.kind === 'ready' ? made : {}); }}
@@ -219,6 +239,13 @@ export function MockupRealView() {
       </main>
     </div>
   );
+}
+
+/** A kept photo can be a link; the photo service needs the picture itself. */
+async function asPicture(url: string) {
+  if (url.startsWith('data:')) return url;
+  const blob = await (await fetch(url)).blob();
+  return new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); });
 }
 
 /** Average colour of the photo's four corners (its studio backdrop). */

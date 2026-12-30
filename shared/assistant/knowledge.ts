@@ -75,7 +75,7 @@ export const DESIGN_KNOWLEDGE: KnowledgeEntry[] = [
   { id: 'production-check', topic: 'production', kind: 'ceriga', title: 'Ceriga production checks', tags: ['production', 'ready', 'check', 'validation'],
     text: 'Ceriga checks small text, fine strokes, colour counts, raster resolution, label requirements and unconfirmed packaging dimensions. Passing the checks means no known issues; the factory still confirms final specifications.' },
   { id: 'ai-images', topic: 'production', kind: 'ceriga', title: 'Generated images', tags: ['generated', 'ai', 'image', 'vectorise', 'trace'],
-    text: 'Ceriga AI draws graphics as editable layers of shapes and brush strokes. Pictures it generates on request are raster image layers: they can be filtered, cropped, background-removed and traced, or rebuilt by the AI as editable shapes, but they are not vector until then.' },
+    text: 'Ceriga AI draws graphics as editable layers of shapes and brush strokes. A print on an uploaded design or reference is recreated the same way, never cut out as a picture. Pictures it generates on request are raster image layers: they can be filtered, cropped, background-removed and traced, or rebuilt by the AI as editable shapes, but they are not vector until then.' },
   // Style
   { id: 'streetwear', topic: 'style', kind: 'general', title: 'Streetwear', tags: ['streetwear', 'oversized', 'graphic', 'heavyweight'],
     text: 'Heavyweight fabrics, boxy or oversized fits, dropped shoulders, large back prints with smaller front hits, bold condensed or blackletter type, washed or garment-dyed colours, puff or distressed prints.' },

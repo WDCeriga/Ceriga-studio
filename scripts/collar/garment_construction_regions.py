@@ -300,10 +300,10 @@ def _component_defaults(regions: list[dict], view: str) -> None:
                 region[field] = _identifier(view, f'{region[field]}-{region["builderCategory"]}', field)
 
 
-def _default_analyst(technical: Image.Image, overlay: Image.Image, candidates: list[dict], *, view: str, garment_type: str = "") -> dict:
+def _default_analyst(technical: Image.Image, overlay: Image.Image, candidates: list[dict], *, view: str, garment_type: str = "", notes: str = "") -> dict:
     import lineart
     from asset_providers import AstraProvider
-    return AstraProvider(lineart.load_secrets()).analyzeConstructionRegions(technical, overlay, candidates, view=view, garment_type=garment_type)
+    return AstraProvider(lineart.load_secrets()).analyzeConstructionRegions(technical, overlay, candidates, view=view, garment_type=garment_type, notes=notes)
 
 
 OPENING = re.compile(r"\b(opening|hole|gap|background|outside|print|printed|artwork|lettering|logo|zip|hardware|see[- ]through)\b", re.I)
@@ -437,7 +437,8 @@ def _classify(analysis: object, candidates: list[dict], labels: np.ndarray, view
                   "editableIndependently": True, "colorable": True, "zIndex": len(output) + len(hardware), "candidateIds": sorted(chosen),
                   "evidence": evidence.strip(), "material": str(group.get("material") or "unknown")[:160],
                   "applyFabric": kind not in COLOURABLE_TRIM,
-                  "geometryRole": "closed-source-cell"}
+                  "geometryRole": "closed-source-cell",
+                  **({"wantedColour": group["wantedColour"].lower()} if isinstance(group.get("wantedColour"), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", group["wantedColour"]) else {})}
         for candidate_id in chosen:
             available[candidate_id]["regionId"] = identifier
         (hardware if kind in HARDWARE else output).append(region)
@@ -651,7 +652,7 @@ def isolate_source_zips(garment: dict, localizations: object, *, view: str | Non
 
 
 def segment_construction(garment: dict, *, analyst: Callable[..., dict] | None = None,
-                         view: str | None = None, bridge_pixels: int = 0) -> dict:
+                         view: str | None = None, bridge_pixels: int = 0, notes: str = "") -> dict:
     """Augment a valid trace without mutating it. Semantic failures fail closed.
 
     Invalid source/geometry raises ConstructionRegionError before any provider
@@ -670,6 +671,8 @@ def segment_construction(garment: dict, *, analyst: Callable[..., dict] | None =
             public = [{key: value for key, value in item.items() if key not in {"_label", "path", "outline", "regionId"}} for item in candidates]
             kind = re.sub(r"[^a-zA-Z -]+", " ", str((garment.get("manifest") or {}).get("garmentType") or ""))[:40].strip()
             known = {} if analyst or kind.lower() in {"", "unknown", "other"} else {"garment_type": kind}
+            if notes.strip() and not analyst:
+                known["notes"] = notes.strip()[:600]
             analysis = (analyst or _default_analyst)(technical.convert("RGB"), overlay, public, view=view, **known)
         except Exception as exc:
             # Never expose transport payloads/secrets or invent a fallback panel.
@@ -736,6 +739,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, help="Save result JSON; otherwise stream an NDJSON result")
     parser.add_argument("--analysis", type=Path, help="Replay semantic JSON locally without calling Astra")
     parser.add_argument("--view", choices=("front", "back"))
+    parser.add_argument("--notes", default="", help="The customer's own words about the garment")
     parser.add_argument("--overlay", type=Path)
     parser.add_argument("--bridge-pixels", type=int, choices=(0, 1), default=0)
     parser.add_argument("--ink-only", action="store_true", help="Augment an existing result with reviewed-localization proposals only; no provider or fabric regrouping")
@@ -749,7 +753,7 @@ def main() -> None:
         analyst = lambda *a, **kw: analysis
     garment = json.loads(args.input.read_text(encoding="utf-8-sig"))
     result = (isolate_source_zips(garment, analysis.get("inkLocalizations"), view=args.view) if args.ink_only else
-              segment_construction(garment, analyst=analyst, view=args.view, bridge_pixels=args.bridge_pixels))
+              segment_construction(garment, analyst=analyst, view=args.view, bridge_pixels=args.bridge_pixels, notes=args.notes))
     if args.output:
         args.output.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding="utf-8")
     if args.overlay:

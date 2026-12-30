@@ -98,6 +98,44 @@ class UploadRoutingTests(unittest.TestCase):
                 with self.assertRaises(upload.GarmentError):
                     upload.process_upload(self.photo_bytes, **kwargs)
 
+    def revision(self, *reviews):
+        provider = Mock()
+        provider.constructionSpec.return_value = "Eight equal crown panels"
+        provider.raster.generateRevisionRaster.side_effect = lambda current, asked, progress: self.drawing.copy()
+        provider.reviewRevision.side_effect = [{"passed": not issues, "issues": issues} for issues in reviews]
+        with patch("asset_providers.AstraProvider", return_value=provider):
+            result = upload.process_upload(self.drawing_bytes, input_type="revision", garment_type="cap", notes="Make it 8 panels")
+        return provider, result
+
+    def test_revision_follows_the_words_and_keeps_the_garment_name(self):
+        provider, result = self.revision([])
+        self.assertEqual(provider.constructionSpec.call_args.args[1], "Make it 8 panels")
+        self.assertEqual(provider.raster.generateRevisionRaster.call_args.args[1]["spec"], "Eight equal crown panels")
+        self.assertEqual(provider.raster.generateRevisionRaster.call_count, 1)
+        self.assertEqual(result["manifest"]["garmentType"], "cap")
+        self.assertTrue(result["cleanDrawing"].startswith("data:image/png"))
+
+    def test_revision_is_drawn_again_when_the_change_is_missing(self):
+        provider, _ = self.revision(["Six panels are shown, not eight"])
+        self.assertEqual(provider.raster.generateRevisionRaster.call_count, 2)
+        self.assertEqual(provider.raster.generateRevisionRaster.call_args.args[1]["redrawFeedback"], ["Six panels are shown, not eight"])
+
+    def test_revision_needs_words(self):
+        with patch("asset_providers.AstraProvider", side_effect=AssertionError("Must not start provider")), self.assertRaises(upload.GarmentError):
+            upload.process_upload(self.drawing_bytes, input_type="revision")
+
+    def test_words_that_are_not_in_a_clean_drawing_redraw_it(self):
+        for missing, mode in (("", "trace-only"), ("Add a chest pocket", "photo")):
+            provider = Mock()
+            provider.constructionChanges.return_value = missing
+            provider.constructionSpec.return_value = "Pocket"
+            provider.raster.generateRevisionRaster.side_effect = lambda *args: self.drawing.copy()
+            provider.reviewRevision.return_value = {"passed": True, "issues": []}
+            with patch("asset_providers.AstraProvider", return_value=provider):
+                result = upload.process_upload(self.drawing_bytes, notes="with a chest pocket")
+            self.assertEqual(result["processingMode"], mode)
+            self.assertEqual(provider.raster.generateRevisionRaster.call_count, 1 if missing else 0)
+
 
 if __name__ == "__main__":
     unittest.main()

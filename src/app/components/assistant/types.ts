@@ -9,6 +9,8 @@ export type ToolEnv = {
   /** Attachments in this conversation, numbered from 1 in the order they were sent. */
   attachments: Attachment[];
   brand: BrandKit | null;
+  /** The user's own words in this request. */
+  request?: string;
   generateImage: (request: { prompt: string; kind: string; transparent?: boolean; colours?: string[]; shape?: string }) => Promise<string>;
   editImage: (request: { source: string; change: string }) => Promise<{ image: string; width: number; height: number; transparent: boolean }>;
   signal: AbortSignal;

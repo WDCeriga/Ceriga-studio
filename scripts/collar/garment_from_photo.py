@@ -320,11 +320,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Detect or import a whole garment without redrawing clean artwork.")
     parser.add_argument("photo")
     parser.add_argument("--reconstruct", action="store_true", help="Compatibility alias for the upload pipeline")
-    parser.add_argument("--input-type", choices=("auto", "photo", "trace-only", "estimated-back"), default="auto")
+    parser.add_argument("--input-type", choices=("auto", "photo", "trace-only", "estimated-back", "revision"), default="auto")
     parser.add_argument("--detect-input", action="store_true", help="Return local input detection JSON without processing")
     parser.add_argument("--view", choices=("front", "back"), default="front")
     parser.add_argument("--garment-type", default="", help="What the garment is, read from its front; used to draw its back")
-    parser.add_argument("--notes", default="", help="The customer's words for a back drawn from its front")
+    parser.add_argument("--notes", default="", help="The customer's own words: what the garment is, or what to change")
     parser.add_argument("--local-only", action="store_true", help="Use the legacy experimental local photo importer")
     args = parser.parse_args()
     source_bytes = Path(args.photo).read_bytes()
@@ -343,6 +343,8 @@ def process_upload(source_bytes: bytes, *, input_type: str = "auto", view: str =
     """Route before creating a provider; trace-only artwork is never reconstructed."""
     if input_type == "estimated-back":
         return estimate_back(source_bytes, garment_type, notes)
+    if input_type == "revision":
+        return revise_drawing(source_bytes, view=view, garment_type=garment_type, notes=notes)
     if input_type not in {"auto", "photo", "trace-only"}:
         raise GarmentError("inputType must be auto, photo or trace-only.")
     if view not in {"front", "back"}:
@@ -351,10 +353,16 @@ def process_upload(source_bytes: bytes, *, input_type: str = "auto", view: str =
 
     detection = detect_input(source_bytes) if input_type == "auto" else None
     mode = detection["mode"] if detection is not None else input_type
-    if mode == "trace-only":
+    words = notes.strip()[:600]
+    # A clean drawing is traced exactly, unless the customer's words ask for something it does not show.
+    wanted = missing_from_drawing(source_bytes, words, view) if mode == "trace-only" and words else ""
+    if wanted:
+        result = revise_drawing(source_bytes, view=view, garment_type=garment_type, notes=wanted)
+        mode = "photo"  # a new drawing, no longer an exact trace of the file
+    elif mode == "trace-only":
         result = trace_only(source_bytes, view=view)
     elif mode == "photo":
-        result = redraw_photo(source_bytes, view=view)
+        result = redraw_photo(source_bytes, view=view, **({"notes": words} if words else {}))
     else:
         raise GarmentError("Input detection returned an unsupported mode.")
     result["processingMode"] = mode
@@ -386,7 +394,55 @@ def photo_proportions(photo: Image.Image) -> str | None:
     return f"overall width {width/height:.2f} times its height; width at 5% / 50% / 95% of the height is {spans(.05)/width:.0%} / {spans(.5)/width:.0%} / {spans(.95)/width:.0%} of the full width"
 
 
-def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
+def missing_from_drawing(source_bytes: bytes, notes: str, view: str) -> str:
+    """What the customer's words ask for that their clean drawing does not already show. Empty keeps the exact trace."""
+    from asset_providers import AstraProvider
+    try:
+        with Image.open(io.BytesIO(source_bytes)) as opened:
+            return AstraProvider(dict(os.environ)).constructionChanges(opened.convert("RGB"), notes, view=view)
+    except Exception:
+        return ""
+
+
+def revise_drawing(source_bytes: bytes, *, view: str = "front", garment_type: str = "", notes: str = "") -> dict:
+    """The garment's own flat, redrawn with the changes the customer asked for and nothing else."""
+    from asset_providers import AstraProvider
+    from clean_flat import prepare
+    from garment_trace_only import trace_only
+
+    if not notes.strip():
+        raise GarmentError("Say what to change.")
+    with Image.open(io.BytesIO(source_bytes)) as opened:
+        if opened.width * opened.height > 24_000_000:
+            raise GarmentError("The drawing is too large.")
+        current = opened.convert("RGB")
+    provider = AstraProvider(dict(os.environ))
+    asked = {"garmentType": garment_type[:40] or "garment", "view": view, "notes": notes.strip()[:600]}
+    progress("redraw", "Making your changes (about 45 seconds)")
+    asked["spec"] = provider.constructionSpec(current, asked["notes"], garment_type=asked["garmentType"], view=view)
+    drawing = provider.raster.generateRevisionRaster(current, asked, lambda label: progress("redraw", label))
+    progress("review", "Checking your changes are all there")
+    check = provider.reviewRevision(current, drawing, asked)
+    if check["issues"]:
+        progress("correction", "Correcting the drawing (about 45 seconds)")
+        drawing = provider.raster.generateRevisionRaster(current, {**asked, "redrawFeedback": check["issues"]}, lambda label: progress("redraw", label))
+    progress("clean", "Straightening and closing every line")
+    drawing, cleaning = prepare(drawing)
+    buffer = io.BytesIO()
+    drawing.save(buffer, format="PNG")
+    progress("key", "Tracing the finished lines")
+    result = trace_only(buffer.getvalue(), view=view)
+    result["processingMode"] = "photo"
+    result["cleanDrawing"] = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    result["manifest"][f"{view}View"]["cleanDrawing"] = result["cleanDrawing"]
+    if garment_type.strip():
+        result["manifest"]["garmentType"] = garment_type.strip()[:40]
+    result["process"].update(externalServicesUsed=True, inputStage="openai-revision")
+    result["sourceManifest"].update(lineCleaning=cleaning, requestedChange=asked["notes"])
+    return result
+
+
+def redraw_photo(source_bytes: bytes, *, view: str = "front", notes: str = "") -> dict:
     """Photo -> provider BW raster redraw -> white key -> Potrace (never SVG-first)."""
     from asset_providers import AstraProvider
     from garment_manifest import identity
@@ -404,14 +460,14 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front") -> dict:
     progress("redraw", "Reading the garment and drawing its technical flat (about 45 seconds)")
     proportions = photo_proportions(photo)
     brief = {"garmentType": "see image", "material": "see image", "subtype": "see image", "construction": "see image", "view": view,
-             "regions": [], **({"proportions": proportions} if proportions else {})}
+             "regions": [], **({"proportions": proportions} if proportions else {}), **({"customerNotes": notes} if notes else {})}
     with ThreadPoolExecutor(max_workers=2) as pool:
-        describing = pool.submit(provider.describeGarment, photo, view=view)
+        describing = pool.submit(provider.describeGarment, photo, view=view, **({"notes": notes} if notes else {}))
         drawing_job = pool.submit(provider.raster.generateWholeGarmentRaster, photo, brief, lambda label: None)
         analysis = describing.result()
         if not analysis.get("turned") and analysis.get("view") in {"front", "back"} and analysis["view"] != view and float(analysis.get("confidence", 0)) >= .7:
             raise GarmentError(f"The selected {view} upload appears to show the {analysis['view']}. Select the matching view or upload the correct reference.")
-        analysis = {**analysis, "view": view}
+        analysis = {**analysis, "view": view, **({"customerNotes": notes} if notes else {})}
         drawing = drawing_job.result()
         quality = {"passed": False, "issues": ["Review the redraw against the source before accepting."]}
         for attempt in range(2):

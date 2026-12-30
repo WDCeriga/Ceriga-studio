@@ -1,3 +1,4 @@
+import { isStandIn } from './redrawPrints';
 import {canUseInkWear} from '../artworkInkWear';
 import {remapTextStyles,remapTextKerning} from '../richArtworkText';
 import {effectiveArtworkFinish,productionMethodPatch} from '../artworkFinishes';
@@ -85,7 +86,7 @@ const describe = (element: DesignElement) => element.type === 'text' ? `text "${
 export function artworkSummary(elements: DesignElement[], scene: ArtworkScene, full: boolean) {
   const shown = elements.filter(element => visibleOnSide(element, scene));
   return shown.slice(-60).map(element => ({
-    id: element.id, type: element.type, name: element.layerName,print_method:element.printMethod,finish:effectiveArtworkFinish(element)??null,
+    id: element.id, type: element.type, name: element.layerName,...(isStandIn(element)?{rough_stand_in:'Rough shapes from the user\u2019s design. Redraw this print, then finish_redraw.'}:{}),print_method:element.printMethod,finish:effectiveArtworkFinish(element)??null,
     ...(element.cutOut?.ids.length?{cut_by:element.cutOut.ids,cut_gap:element.cutOut.gap}:{}),...(element.overlapOf?{crossing_of:[element.overlapOf.a,element.overlapOf.b]}:{}),...(element.clipToArtworkIds?.length?{shown_inside:element.clipToArtworkIds}:{}),
     ...(element.garmentAnchorPart?{part_anchor:element.garmentAnchorPart,clip_to_part:element.garmentClipPart??null}:{}),
     ...(element.type === 'text' ? { text: element.content.slice(0, 120), font: element.fontFamily, weight: element.fontWeight, cap_height_cm: round((element.fontSize ?? 30) * CAP / scene.unitsPerCm), colour: element.color, curve: element.textCurveAmount ? (element.textCurveDirection === 'down' ? -1 : 1) * element.textCurveAmount : undefined } : {}),

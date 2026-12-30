@@ -146,7 +146,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
   }), []);
 
   /** Runs one tool through the adapter, after validating it against the registry and getting approval if needed. */
-  const runTool = useCallback(async (target: AssistantAdapter, messageId: string, name: string, rawArgs: string, signal: AbortSignal, state: { batchOpen: boolean; request: string;billing?:AiCustomerRequest }): Promise<ToolOutcome> => {
+  const runTool = useCallback(async (target: AssistantAdapter, messageId: string, name: string, rawArgs: string, signal: AbortSignal, state: { batchOpen: boolean; request: string; asked?: string;billing?:AiCustomerRequest }): Promise<ToolOutcome> => {
     const spec = TOOL_BY_NAME.get(name);
     if (!spec || !spec.builders.some(area => target.scope.includes(area))) return { ok: false, error: `The tool ${name} is not available ${target.title ? `in the ${target.title}` : 'here'}.` };
     let args: Record<string, unknown>;
@@ -204,7 +204,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     }
     if (!state.batchOpen && spec.risk !== 'read') { target.beginBatch(state.request); state.batchOpen = true; }
     setPhase(spec.label);
-    const env: ToolEnv = { attachments: attachments.current, brand: brandRef.current, signal, progress: label => setPhase(label), generateImage: request => generateImage(request, signal,state.billing), editImage: request => editImage(request, signal, state.billing) };
+    const env: ToolEnv = { attachments: attachments.current, brand: brandRef.current, request: state.asked, signal, progress: label => setPhase(label), generateImage: request => generateImage(request, signal,state.billing), editImage: request => editImage(request, signal, state.billing) };
     const canvasCue=beginCanvasEdit(actionId,name,args);
     let outcome: ToolOutcome;
     try { outcome = await target.run(name, args, env); }
@@ -236,7 +236,7 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
     setBusy(true);
     setPhase(files.length ? 'Reviewing your references' : 'Understanding your request');
     const controller = new AbortController(); abort.current = controller;
-    const state = { billing:undefined as AiCustomerRequest|undefined,batchOpen: false, request: text.trim().slice(0, 80) || 'Ceriga AI change' };
+    const state = { billing:undefined as AiCustomerRequest|undefined,batchOpen: false, asked: text, request: text.trim().slice(0, 80) || 'Ceriga AI change' };
     const trace:AiTrace={id:reply.id,version:1,at:new Date().toISOString(),request:requestTopics(text),area:target.builder,tools:[],status:'running'};
     if(/\b(no[,. ]|instead|wrong|meant)\b/i.test(text)){const previous=[...base].reverse().find(message=>message.role==='assistant');if(previous)markTrace(previous.id,'correction',learningOwner);}
     let input = history(list), changed = false;
