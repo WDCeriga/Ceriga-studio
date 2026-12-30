@@ -4,6 +4,7 @@ import {build} from 'esbuild';
 import {createRequire} from 'node:module';
 await build({entryPoints:['src/app/data/tankTop.ts'],outfile:'node_modules/.cache/tank-test.cjs',bundle:true,platform:'node',loader:{'.svg':'text'},logLevel:'silent'});
 const api=createRequire(import.meta.url)(process.cwd()+'/node_modules/.cache/tank-test.cjs');
+await api.loadTankNeckArtwork();
 let count=0;
 for(const fit of api.TANK_FITS)for(const neck of api.TANK_OPTIONS.tankNeck.options)for(const type of api.TANK_OPTIONS.tankType.options)for(const arm of ['high','standard','deep'])for(const view of [false,true]){
  const selection={tankNeck:neck[0],tankType:type[0],tankArmhole:arm};

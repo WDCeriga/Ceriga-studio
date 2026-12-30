@@ -1168,7 +1168,10 @@ function TshirtSvgPreviewView({
   const ribbedAgain = tankRibbedAgain || (nativeTshirt || crewneck) && Boolean(ribWidths?.neck) && (chosenNeckFinish ?? 'ribbed') === 'ribbed';
   const neckFinish = ribbedAgain && !tankRibbedAgain ? 'clean' : chosenNeckFinish;
   const selectedSvgIds = useMemo(() => nativeTshirt
-    ? Object.values(applyGarmentSelectionLinks('tshirt', selection, fit)) : [], [nativeTshirt, selection, fit]);
+    ? Object.values(applyGarmentSelectionLinks('tshirt', selection, fit))
+    : customAssetState?.importedGarment ? [] : tankTop ? [TANK_PRESET]
+    : garmentType === 'hoodie' && selection?.hoodieStyle === 'crewneck' ? [selection.base ?? '', 'crewneck'] : [],
+  [nativeTshirt, tankTop, garmentType, selection, fit, customAssetState?.importedGarment]);
   const catalogueReady = garmentSvgAssetsReady(selectedSvgIds);
   useEffect(() => {
     if (catalogueReady) return;
@@ -1229,6 +1232,8 @@ function TshirtSvgPreviewView({
     ? tshirtSleeveVariant(getGarmentAsset(selection?.['Sleeve length'] ?? '')?.displayName ?? '')
     : undefined;
   const unshapedLayers=useMemo(()=>{
+    // Keep the last drawing up while a tank or crewneck collar loads.
+    if(!nativeTshirt&&!catalogueReady)return lastReadyDrawing.current;
     if(tankTop)return preparedLayers;
     const selectedNeck=getGarmentAsset(selection?.Neck??'');
     const awaitsTrace=garmentType==='tshirt'&&!customAssetState?.importedGarment&&tshirtNeckPackKind(selectedNeck?.displayName??sourceResolvedLayers.find(l=>l.id==='neck')?.displayName??'')&&!sourceResolvedLayers.some(l=>l.svgRaw.includes('data-raster-neck="true"'));
@@ -1270,8 +1275,8 @@ function TshirtSvgPreviewView({
     ?withVisualGarmentWidth(withMeasuredShape(unshapedLayers,garmentType==='hoodie'?{...garmentShape,length:1}:garmentShape),widthPercent):unshapedLayers,
     [followsNumbers,garmentType,garmentShape,widthPercent,unshapedLayers]);
   useLayoutEffect(() => {
-    if (nativeTshirt) lastReadyDrawing.current = unshapedLayers;
-  }, [nativeTshirt, unshapedLayers]);
+    if (nativeTshirt || catalogueReady) lastReadyDrawing.current = unshapedLayers;
+  }, [nativeTshirt, catalogueReady, unshapedLayers]);
   useEffect(() => { if (!zipSliding) onRegistrationLayersChange?.(nativeLayers); }, [nativeLayers, onRegistrationLayersChange, zipSliding]);
   const drawnLayers=useMemo(()=>attachPartsLast&&structuralCustomAssetState
     ? withHemEdgeWear(attachRegisteredParts(nativeLayers,structuralCustomAssetState,garmentType,fit??'slim',detailView,tshirtHemStyles,uploadedThread),tshirtHemStyles):withHemEdgeWear(nativeLayers,tshirtHemStyles),

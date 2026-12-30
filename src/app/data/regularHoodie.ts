@@ -10,7 +10,7 @@ import type { NeckFinish } from './tshirtNeckFinish';
 import { tshirtNeckMaster } from './tshirtNeckPack';
 import { neckRibbing } from './tshirtNecklineQuality';
 import { rawNeckBoundary } from './rawNeckEdge';
-import { hoodieNeckline, hoodieNeckCurve, hoodiePositionOption, hoodieProfileOption, hoodieTypeOption, HOODLESS_NECK_OFFSET, HOODLESS_NECK_Y } from './hoodieNecklines';
+import { hoodieNeckArtwork, hoodieNeckline, hoodieNeckCurve, hoodiePositionOption, hoodieProfileOption, hoodieTypeOption, HOODLESS_NECK_OFFSET, HOODLESS_NECK_Y } from './hoodieNecklines';
 import type { GarmentAssetSelection, ResolvedGarmentLayer } from './garmentSvgCatalog';
 import pocket from '../../assets/studio-hoodie/regular/pocket.svg?raw';
 
@@ -487,7 +487,8 @@ const neckAssetCache = new Map<string, FittedTshirtNeck>();
 
 function fitTshirtNeck(option: ReturnType<typeof hoodieNeckline>, front: boolean, finish: NeckFinish) {
   if (typeof document === 'undefined') return undefined;
-  const asset = option.asset;
+  const asset = hoodieNeckArtwork(option.id);
+  if (!asset) return undefined;
   const source = front ? asset.front : asset.back;
   const master = tshirtNeckMaster(option.label, front ? 'front' : 'back', finish);
   const cacheKey = master ? source + ':' + finish + ':' + master.body : source;
@@ -597,7 +598,7 @@ export function regularHoodieLayers(
   const lowHood = hoodiePositionOption(selection.hoodiePosition, selection.hoodieProfile)[0] === 'relaxed';
   const neckOption = hoodieNeckline(selection.hoodieNeckline);
   const collarFinish = neckFinish === 'raw' && /polo/i.test(neckOption.label) ? 'clean' : neckFinish;
-  const traced = crewneck && neckOption.asset ? fitTshirtNeck(neckOption, front, collarFinish) : undefined;
+  const traced = crewneck ? fitTshirtNeck(neckOption, front, collarFinish) : undefined;
   const neckDepth = (front ? neckOption.depth : 652) + HOODLESS_NECK_OFFSET;
   const pointedNeck = front && neckOption.pointed;
   const fitScale = hoodieFitBlock(selection.hoodieFit).hoodScale;

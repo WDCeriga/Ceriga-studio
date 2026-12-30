@@ -17,6 +17,7 @@ type PrintZoneSize=Pick<TechPackVisualState,'printZoneWidth'|'printZoneHeight'>;
  */
 
 import {
+  preloadGarmentSvgAssets,
   resolveGarmentLayers,
   getGarmentSvgConfig,
   resolveGarmentSvgType,
@@ -376,6 +377,7 @@ export async function renderGarmentPng(
   if (!svgType) return null;
   const selection = input.tshirtAssetSelection;
   if (!selection || Object.keys(selection).length === 0) return null;
+  await preloadGarmentSvgAssets(Object.values(selection).filter((id): id is string => Boolean(id)));
   const svg = garmentCompositeSvg({
     garmentType: svgType,
     baseColor: input.baseColor || '#5C7FB6',

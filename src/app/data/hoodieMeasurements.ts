@@ -25,7 +25,7 @@ export function hoodieMeasurementPresets(selection: GarmentAssetSelection): Meas
     armhole: grade(armhole + (dropped ? -2 : 0), 1),
     sleeveOpening: grade(cuff + (selection.hoodieSleeve === 'extended-short' ? 10 : selection.hoodieSleeve === 'flared' ? 6
       : selection.hoodieSleeve === 'tapered' ? -2 : 0), .5),
-    neckOpening: grade(crewneck ? (neckline.asset ? 25 : 19) : 22, .5),
+    neckOpening: grade(crewneck ? 25 : 22, .5),
     neckDrop: grade(crewneck ? Math.round((neckline.depth - 605) / 12) : 5, .25),
   };
   return {
