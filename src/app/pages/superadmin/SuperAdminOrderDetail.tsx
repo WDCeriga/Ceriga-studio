@@ -26,6 +26,7 @@ import { amountToCents } from '../../lib/currency';
 import { formatMoney as originalMoney } from '../../lib/currency';
 import { displayMoney,useCurrency } from '../../lib/accountCurrency';
 import { RejectQuotation } from '../../components/superadmin/RejectQuotation';
+import { AdminBulkSample } from '../../components/orders/BulkSample';
 import { OrderRoutingHistory } from '../../components/superadmin/OrderRoutingHistory';
 import { useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -743,7 +744,7 @@ function CustomClothingOrderDetail({
 
       {tab === 'production' && <div className="op-columns"><div>
         {!fulfilment ? <Card title={o('productionClosed')} text={t('adminOrderDetail.productionClosedText')} />
-          : isSupabaseConfigured ? <>{stage.group === 'approval' && <InternalOrderTask order={order} stage={stage} shippingReady={shippingReady} onOpen={header.onOpen} />}<ProductionUpdates orderId={order.id} /></>
+          : isSupabaseConfigured ? <>{stage.group === 'approval' && <InternalOrderTask order={order} stage={stage} shippingReady={shippingReady} onOpen={header.onOpen} />}<AdminBulkSample orderId={order.id} /><ProductionUpdates orderId={order.id} /></>
             : <div className="od-legacy"><ProductionPulseCard order={order} onOpsChange={header.onRetry} /></div>}
       </div><aside>{side}</aside></div>}
 

@@ -25,6 +25,7 @@ import { builderPath } from '../../lib/projectFlow';
 import { OrderDates } from './OrderDates';
 import { readTracking } from '../../lib/tracking';
 import { SampleReview } from './SampleReview';
+import { CustomerBulkSample } from './BulkSample';
 import { ReorderDrawer } from './ReorderDrawer';
 import '../../../styles/orders.css';
 
@@ -315,6 +316,7 @@ function ProductionLive({ order }: { order: UserOrder }) {
     </Next>
     <Timeline order={order} />
     {!done && <OrderDates orderId={order.id} />}
+    {paid?.kind !== 'sample' && <CustomerBulkSample orderId={order.id} working={!done && !shipping} />}
     <SampleReview orderId={order.id} sample={paid?.kind === 'sample'} />
     <FactoryPhotos orderId={order.id} inProduction={order.status === 'processing' || order.status === 'paid'} />
     <Quantities oneSize={order.specifications?.sizing === 'One size'} plan={order.orderQuantities} />

@@ -13843,5 +13843,32 @@
     "changed": "Yeni numara müşteriye bildirildi",
     "send": "Gönderildi olarak işaretle",
     "sent": "Gönderildi olarak işaretlendi. Müşteri paketi izleyebilir."
+  },
+  "bulkSample": {
+    "title": "Onaylı numuneyle eşleştirin",
+    "titleText": "Seri üretim görünüş ve ölçü olarak böyle olmalı. Kesimden önce onaylayın.",
+    "photos": "Numune fotoğrafları",
+    "points": "Müşterinin istediği değişiklikler",
+    "check_have": "Onaylı numune elimde",
+    "check_read": "Tüm değişiklikleri okudum",
+    "check_measure": "İlk parçaları numuneyle ölçeceğim",
+    "confirm": "Numuneyi onayla",
+    "saved": "Numune onaylandı. Kesime başlayabilirsiniz.",
+    "locked": "Kesim kilitli",
+    "ready": "Seri üretime hazır",
+    "waiting": "Müşterinin numuneyi onaylaması bekleniyor",
+    "waitingText": "Malzemeleri şimdi hazırlayabilirsiniz. Numune onaylanınca kesim açılır.",
+    "done": "Seri üretim onaylı numuneye uygun",
+    "doneText": "{{date}} tarihinde onaylandı.",
+    "doneCeriga": "Ceriga izin verdi {{date}}: {{note}}",
+    "noPermission": "Üretim yetkisi olan biri onaylamalı.",
+    "adminFactory": "Fabrikanın numuneyi onaylaması bekleniyor",
+    "adminFactoryText": "Müşteri onayladı. Fabrika numunenin elinde olduğunu onaylayınca kesim açılır.",
+    "adminCustomerText": "Onaylayana kadar kesim kilitli kalır. Müşteriye soruldu.",
+    "skip": "Beklemeden başlat",
+    "skipSave": "Seri üretimi başlat",
+    "reason": "Seri üretim neden başlayabilir?",
+    "notApproved": "Müşteri numuneyi henüz onaylamadı",
+    "notConfirmed": "Kesimden önce onaylı numunenin sizde olduğunu onaylayın"
   }
 }
