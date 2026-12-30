@@ -164,9 +164,6 @@
 .gi-print[aria-pressed=false]{opacity:.45}
 .gi-print-check{position:absolute;top:5px;left:5px;display:grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.14)}
 .gi-print[aria-pressed=true] .gi-print-check{background:#1a1a1a;color:#fff;box-shadow:none}
-.gi-print-save{position:absolute;top:5px;right:5px;display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:rgba(255,255,255,.92);color:#52524f;box-shadow:0 0 0 1px rgba(0,0,0,.08);opacity:0;transition:opacity .15s ease-out}
-.gi-prints li:hover .gi-print-save,.gi-print-save:focus-visible{opacity:1}
-@media(hover:none){.gi-print-save{opacity:1}}
 .gi-prints li small[data-low]{color:#b4541a}
 .gi-tip[data-warn]{color:#b4541a}
 
@@ -231,5 +228,3 @@
 .gi-idea:focus-visible,.gi-back-go:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(115,115,115,.28)}
 @media (pointer:coarse){.gi-idea,.gi-back-go{height:40px}}
 .section-page .gi-back,.gi-panel .gi-back{width:auto;margin:16px 8px 0}
-.gi-redraw.gi-redraw{width:340px;max-width:calc(100vw - 24px);padding:14px;border:0;border-radius:14px;background:#fff;color:#1f1f1d;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 1px 2px -1px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.08)}
-.gi-redraw .gi-back{width:100%}

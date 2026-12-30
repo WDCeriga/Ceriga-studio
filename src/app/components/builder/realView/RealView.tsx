@@ -16,17 +16,24 @@ const LOADING_STEPS = [
   { from: 50, label: 'Finishing details', note: 'Stitching, texture and print finish' },
 ];
 
+type Side = 'front' | 'back';
 type Phase = { kind: 'idle' } | { kind: 'working'; started: number; previous?: string } | { kind: 'ready'; url: string; stale: boolean } | { kind: 'error'; message: string };
+
+const BOTH: readonly Side[] = ['front', 'back'];
 
 /**
  * Real view over the Builder canvas. On: shows the AI photo of the real garment for the current design; if the
  * design changed since the last photo, that photo stays up marked "Design changed" until the user asks to update.
  * Off: the layer is gone and the mockup is untouched underneath (it is never replaced or edited).
  */
-export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: panProp, onPan: onPanProp, onClose }: {
+export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: panProp, onPan: onPanProp, onClose, onTurn, sides = BOTH }: {
   hostRef: MutableRefObject<BuilderAssistantHost | null>; project: string; view: 'front' | 'back'; design: unknown;
   /** The canvas zoom (1 = 100%) and pan, so the photo zooms with the scroll wheel, − / + and Fit like the mockup. */
   zoom?: number; pan?: { x: number; y: number }; onPan?: (next: { x: number; y: number }) => void; onClose: () => void;
+  /** Turns the garment on the canvas, so both sides' photos are made together. */
+  onTurn?: (view: Side) => void;
+  /** The sides this garment has. */
+  sides?: readonly Side[];
 }) {
   const drag = useRef<{ id: number; x: number; y: number; pan: { x: number; y: number } } | null>(null);
   // Canvases that do not share the Builder zoom (Artwork) get the photo's own wheel zoom and pan.
@@ -50,63 +57,110 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
     return () => el.removeEventListener('wheel', wheel);
   });
   const ownZoomRef = useRef(1);
-  const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+  // Each side's photo is its own job, so the back can be made while the front is, and turning the garment shows whichever is on screen.
+  const jobs = useRef<Partial<Record<Side, { started: number; controller: AbortController }>>>({});
+  const viewRef = useRef(view); viewRef.current = view;
+  /** The canvas is turned for a moment to take the other side's picture; nothing here reacts to that. */
+  const turning = useRef<Side | null>(null);
+  const [phase, putPhase] = useState<Phase>({ kind: 'idle' });
+  const setPhase = (next: Phase) => { phaseView.current = turning.current ?? viewRef.current; putPhase(next); };
+  const [checked, check] = useState(0);
   const [fingerprint, setFingerprint] = useState<{ view: 'front' | 'back'; key: string } | null>(null);
+  /** The side the phase on screen is about. */
+  const phaseView = useRef(view);
   // Only trust a fingerprint made for the side on screen (just after a switch the old side's is still here).
   const key = fingerprint?.view === view ? fingerprint.key : null;
   const shown = useRef<string | null>(null);
   /** Which side the photo on screen belongs to: a front photo is never shown (or marked stale) on the back. */
   const shownView = useRef<'front' | 'back' | null>(null);
-  const abort = useRef<AbortController | null>(null);
   // Another project in the same Builder: drop the previous project's photo (a saved draft keeps its own, see adoptRealViews).
   const shownProject = useRef(project);
   if (shownProject.current !== project) {
     // A new design being saved keeps its photo (and one still being made); only a different project starts over.
     const draftSaved = shownProject.current.startsWith('draft-');
     shownProject.current = project;
-    if (!draftSaved) { abort.current?.abort(); shown.current = null; shownView.current = null; if (phase.kind !== 'idle') setPhase({ kind: 'idle' }); }
+    if (!draftSaved) { Object.values(jobs.current).forEach((job) => job?.controller.abort()); jobs.current = {}; shown.current = null; shownView.current = null; if (phase.kind !== 'idle') setPhase({ kind: 'idle' }); }
   }
 
   // Work out the current fingerprint whenever the design or side changes (cheap: text + a hash).
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
+    if (!host || turning.current) return;
     let live = true;
     const brief = buildRealViewBrief(host, view);
     void realViewKey(host, view, brief).then((next) => { if (live) setFingerprint({ view, key: next }); });
     return () => { live = false; };
-  }, [design, view, hostRef]);
+  }, [design, view, hostRef, checked]);
 
-  const make = async () => {
-    const host = hostRef.current;
-    if (!host) return;
-    abort.current?.abort();
-    const controller = new AbortController();
-    abort.current = controller;
-    // While updating, the last photo of this side stays visible (dimmed) under the progress card.
-    setPhase({ kind: 'working', started: Date.now(), previous: phase.kind === 'ready' && shownView.current === view ? phase.url : undefined });
+  /** The picture and words one side's photo is made from. That side has to be on the canvas. */
+  const readSide = async (host: BuilderAssistantHost, side: Side) => {
+    const fingerprint = await realViewKey(host, side, buildRealViewBrief(host, side));
+    // Sharp mockup plus a close-up of each print, so wording, logos and colours come out exactly.
+    const { reference, crops } = await snapshotDesignWithArtwork(realViewPrints(host, side).map((p) => p.id), { backgroundColor: '#FFFFFF' });
+    const boxes = Object.fromEntries(crops.map((c) => [c.id, c.box]));
+    const brief = buildRealViewBrief(host, side, boxes);
+    const labels = new Map(realViewPrints(host, side, boxes).map((p) => [p.id, p.label]));
+    return { fingerprint, reference, brief, prints: crops.map((c) => ({ image: c.image, label: labels.get(c.id) ?? 'artwork' })) };
+  };
+  const photograph = async (side: Side, read: Awaited<ReturnType<typeof readSide>>, controller: AbortController) => {
+    const onScreen = () => (turning.current ?? viewRef.current) === side;
     try {
-      const fingerprint = await realViewKey(host, view, buildRealViewBrief(host, view));
-      // Sharp mockup plus a close-up of each print, so wording, logos and colours come out exactly.
-      const { reference, crops } = await snapshotDesignWithArtwork(realViewPrints(host, view).map((p) => p.id), { backgroundColor: '#FFFFFF' });
-      const boxes = Object.fromEntries(crops.map((c) => [c.id, c.box]));
-      const brief = buildRealViewBrief(host, view, boxes);
-      const labels = new Map(realViewPrints(host, view, boxes).map((p) => [p.id, p.label]));
-      const prints = crops.map((c) => ({ image: c.image, label: labels.get(c.id) ?? 'artwork' }));
-      const { image } = await renderRealGarment({ reference, brief, view, prints }, controller.signal);
-      await keepRealView(project, view, fingerprint, image);
-      shown.current = fingerprint; shownView.current = view;
-      setPhase({ kind: 'ready', url: image, stale: false });
+      const { image } = await renderRealGarment({ reference: read.reference, brief: read.brief, view: side, prints: read.prints }, controller.signal);
+      await keepRealView(project, side, read.fingerprint, image);
+      if (jobs.current[side]?.controller === controller) delete jobs.current[side];
+      if (onScreen()) { shown.current = read.fingerprint; shownView.current = side; setPhase({ kind: 'ready', url: image, stale: false }); }
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (jobs.current[side]?.controller === controller) delete jobs.current[side];
+      if (controller.signal.aborted || !onScreen()) return;
       setPhase({ kind: 'error', message: error instanceof Error ? error.message : 'The real view could not be made. Please retry.' });
     }
   };
+  const make = async () => {
+    const host = hostRef.current;
+    if (!host || turning.current) return;
+    const side = view, other: Side = side === 'front' ? 'back' : 'front';
+    jobs.current[side]?.controller.abort();
+    const controller = new AbortController(), started = Date.now();
+    jobs.current[side] = { started, controller };
+    // While updating, the last photo of this side stays visible (dimmed) under the progress card.
+    setPhase({ kind: 'working', started, previous: phase.kind === 'ready' && shownView.current === view ? phase.url : undefined });
+    try {
+      const read = await readSide(host, side);
+      if (controller.signal.aborted) return;
+      void photograph(side, read, controller);
+    } catch (error) {
+      delete jobs.current[side];
+      if (!controller.signal.aborted) setPhase({ kind: 'error', message: error instanceof Error ? error.message : 'The real view could not be made. Please retry.' });
+      return;
+    }
+    // Then the other side, without being asked: a quick turn of the garment for its picture, and its photo is made alongside.
+    if (!onTurn || !sides.includes(other) || jobs.current[other]) return;
+    const second = new AbortController();
+    turning.current = side;
+    try {
+      onTurn(other);
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      const turned = hostRef.current;
+      if (!turned || second.signal.aborted) return;
+      const key = await realViewKey(turned, other, buildRealViewBrief(turned, other));
+      if (mayShowRealView(project, key) && await findRealView(key)) return;
+      const read = await readSide(turned, other);
+      jobs.current[other] = { started: Date.now(), controller: second };
+      void photograph(other, read, second);
+    } catch { /* its photo is made when the garment is turned round */ }
+    finally { onTurn(side); setTimeout(() => { turning.current = null; check((n) => n + 1); }, 60); }
+  };
+  const stopAll = () => { Object.values(jobs.current).forEach((job) => job?.controller.abort()); jobs.current = {}; };
 
   // Show the right photo for this fingerprint: an exact match, else the last one marked as out of date, else make one.
   useEffect(() => {
-    if (!key) return;
+    if (!key || turning.current) return;
     let live = true;
+    // This side is already being made: show its progress instead of starting again.
+    const job = jobs.current[view];
+    if (job) { if (phase.kind !== 'working' || phase.started !== job.started) setPhase({ kind: 'working', started: job.started }); return; }
+    // The other side was left working or failed: this side starts fresh.
+    if ((phase.kind === 'working' || phase.kind === 'error') && phaseView.current !== view) { setPhase({ kind: 'idle' }); return; }
     // Errors wait for Retry (never loop); a finished photo re-checks, in case the side changed while it was made.
     if (phase.kind === 'working' || phase.kind === 'error') return;
     void (async () => {
@@ -123,15 +177,15 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, view, phase.kind]);
+  }, [key, view, phase.kind, checked]);
 
-  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => () => Object.values(jobs.current).forEach((job) => job?.controller.abort()), []);
 
   const [, tick] = useState(0);
   useEffect(() => { if (phase.kind !== 'working') return; const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, [phase.kind]);
 
   const cancel = () => {
-    abort.current?.abort();
+    jobs.current[view]?.controller.abort(); delete jobs.current[view];
     setPhase(phase.kind === 'working' && phase.previous ? { kind: 'ready', url: phase.previous, stale: shown.current !== key } : { kind: 'error', message: 'Stopped. Nothing was made.' });
   };
   const elapsed = phase.kind === 'working' ? (Date.now() - phase.started) / 1000 : 0;
@@ -168,11 +222,12 @@ export function RealView({ hostRef, project, view, design, zoom: zoomProp, pan: 
       )}
       <div className="rv-bar">
         <span className="rv-badge"><WoolMark size={15} busy={phase.kind === 'working'} />Real view</span>
-        {phase.kind === 'working' && <span className="rv-status">{phase.previous ? 'Updating the photo' : 'Making the photo'}</span>}
+        {phase.kind === 'working' && <span className="rv-status">{phase.previous ? `Updating the ${view}` : `Making the ${view}`}{jobs.current[view === 'front' ? 'back' : 'front'] ? ' · other side too' : ''}</span>}
         {phase.kind === 'ready' && phase.stale && <><span className="rv-status rv-stale">Design changed since this photo</span><button type="button" className="rv-btn rv-btn-dark" onClick={() => void make()}><RefreshCw size={13} aria-hidden="true" />Update</button></>}
+        {phase.kind === 'ready' && jobs.current[view === 'front' ? 'back' : 'front'] && <span className="rv-status">{view === 'front' ? 'Back' : 'Front'} on its way</span>}
         {phase.kind === 'ready' && !phase.stale && <button type="button" className="rv-btn" onClick={() => void make()}><RefreshCw size={13} aria-hidden="true" />New photo</button>}
         {phase.kind === 'error' && <><span className="rv-status rv-error">{phase.message}</span><button type="button" className="rv-btn rv-btn-dark" onClick={() => void make()}>Retry</button></>}
-        <button type="button" className="rv-btn rv-icon" aria-label="Turn off Real view" onClick={() => { abort.current?.abort(); onClose(); }}><X size={14} aria-hidden="true" /></button>
+        <button type="button" className="rv-btn rv-icon" aria-label="Turn off Real view" onClick={() => { stopAll(); onClose(); }}><X size={14} aria-hidden="true" /></button>
       </div>
       <p className="rv-note">AI photo for preview · scroll to zoom, drag to move. Your mockup and tech pack are what get made.</p>
     </div>

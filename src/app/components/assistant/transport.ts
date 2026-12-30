@@ -84,6 +84,21 @@ export async function generateImage(body: { prompt: string; kind: string; transp
   }finally{await closeAiRequest(own);}
 }
 
+/** Different drawings of a described garment to choose from. One price for all of them. */
+export type DrawingOption = { image: string; name: string; note: string };
+export async function drawGarmentOptions(words: string, signal: AbortSignal): Promise<DrawingOption[]> {
+  const own = await confirmAssistantBilling('artwork_image', signal);
+  try {
+    const response = await post('image', { prompt: words, kind: 'technical-flat', transparent: false, options: 3 }, signal, own);
+    if (!response.ok) throw await failure(response);
+    const result = await response.json() as { image?: string; options?: DrawingOption[] };
+    const options = (result.options ?? []).filter(item => item?.image);
+    if (!options.length && result.image) options.push({ image: result.image, name: '', note: '' });
+    if (!options.length) throw new Error('No drawing came back. Please retry.');
+    return options;
+  } finally { await closeAiRequest(own); }
+}
+
 /** Complete the one approved request only after the browser's final artwork review. No provider work. */
 export async function finishAssistantBilling(billing: AiCustomerRequest | undefined, signal: AbortSignal) {
   if (!billing || !deferredBilling.has(billing)) return;
@@ -120,7 +135,7 @@ export async function editImage(body: { source: string; change: string }, signal
 }
 
 /* ── Attachments ─────────────────────────────────────────── */
-export type Attachment = { /** Material or a rough for a new idea, not a design to match. */ loose?: boolean; id: string; name: string; kind: 'image' | 'pdf-page'; dataUrl: string; thumb: string; width: number; height: number };
+export type Attachment = { /** Material or a rough for a new idea, not a design to match. */ loose?: boolean; id: string; name: string; kind: 'image' | 'pdf-page'; dataUrl: string; /** The same picture with its empty background, for measuring outlines. */ cutout?: string; thumb: string; width: number; height: number };
 export const ATTACH_ACCEPT = `image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf,${ILLUSTRATOR_ACCEPT}`;
 const MAX_SIDE = 1536;
 
@@ -160,6 +175,15 @@ export async function readAttachment(file: File): Promise<Attachment[]> {
   } finally { URL.revokeObjectURL(source); }
 }
 
+/** A print from an uploaded design, for Ceriga AI to look at while it redraws it: shown on the garment's colour, so white ink is visible. */
+export async function printReference(src: string, name: string, colour: string): Promise<Attachment> {
+  const image = await loadImage(src), scale = Math.min(4, Math.max(1, 700 / Math.max(image.naturalWidth, image.naturalHeight)), MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(image.naturalWidth * scale)); canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext('2d')!; context.fillStyle = colour; context.fillRect(0, 0, canvas.width, canvas.height); context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const url = canvas.toDataURL('image/png'), thumb = draw(await loadImage(url), 160, 'image/jpeg', 0.7);
+  return { id: crypto.randomUUID().slice(0, 8), name, kind: 'image', dataUrl: url, cutout: src, thumb: thumb.url, width: canvas.width, height: canvas.height };
+}
+
 /** Cut a region (fractions of the image, 0–1) out of a picture, e.g. the graphic on a reference photo. */
 export async function cropImage(src: string, box: { x: number; y: number; width: number; height: number }) {
   const image = await loadImage(src);
@@ -181,7 +205,7 @@ export async function imagePixels(src: string) {
 }
 
 /** Real view: a photo of the real garment made from the mockup picture and the garment brief. */
-export async function renderRealGarment(body: { reference: string; brief: string; view: 'front' | 'back'; prints?: { image: string; label: string }[] }, signal: AbortSignal): Promise<{ image: string; used?: number; limit?: number }> {
+export async function renderRealGarment(body: { reference: string; brief: string; view: 'front' | 'back'; prints?: { image: string; label: string }[]; /** The finished photo of the other side, so both look like one garment. */ otherSide?: string }, signal: AbortSignal): Promise<{ image: string; used?: number; limit?: number }> {
   const billing=await confirmAssistantBilling('real_view',signal);try{
   const response = await post('render', body, signal,billing);
   if (!response.ok) throw await failure(response);

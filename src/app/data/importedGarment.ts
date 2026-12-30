@@ -135,6 +135,8 @@ export interface ImportedPart extends ImportedRegion {
   area: number;
   color: string;
   sourceColor?: string;
+  /** The colour the customer's own words gave this part. */
+  wantedColour?: string;
   parentGarment: string;
   layerOrder: number;
   view: 'front' | 'back';
@@ -222,7 +224,11 @@ export interface ImportedGarment {
   /** Construction regions taken off in the Builder; their area goes to the panel beside them. */
   removedRegions?: string[];
   /** Colours and prints read from the upload, kept until the garment is opened so a refresh does not lose them. */
-  uploadFindings?: { prints: unknown[]; colour: Partial<Record<ImportedGarmentView, string>>; views: ImportedGarmentView[]; notes?: string };
+  uploadFindings?: { prints: unknown[]; colour: Partial<Record<ImportedGarmentView, string>>; views: ImportedGarmentView[]; notes?: string; /** Prints already on the garment, so opening the check again never adds them twice. */ placed?: string[] };
+  /** Opened in the Builder at least once: going back to the check keeps everything changed since. */
+  openedOnce?: boolean;
+  /** After a side was drawn again: new part id to the old part it replaces. */
+  carriedFrom?: Record<string, string>;
   /** Parts shown as rib knit fabric; the rib lines traced on them are left out of the drawing. */
   ribParts?: string[];
   revision?: number;

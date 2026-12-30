@@ -36,8 +36,10 @@ function readBody(req: NodeJS.ReadableStream, limit = MAX_BODY): Promise<Buffer>
   })
 }
 
-type InputType = 'auto' | 'photo' | 'trace-only' | 'estimated-back'
+type InputType = 'auto' | 'photo' | 'trace-only' | 'estimated-back' | 'revision' | 'from-words'
 type Upload = { bytes: Buffer; inputType: InputType; view: 'front' | 'back'; garmentType: string; notes: string }
+
+const customerWords = (value: unknown) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 600) : ''
 
 function decodeUpload(raw: Buffer): Upload {
   let payload: Record<string, unknown>
@@ -53,7 +55,7 @@ function decodeUpload(raw: Buffer): Upload {
   if (!bytes.length || bytes.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, '')) throw new Error('Invalid base64 image upload')
   if (bytes.length > 12 * 1024 * 1024) throw new Error('Image is too large (maximum 12 MB)')
   const inputType = payload.inputType === undefined ? 'auto' : payload.inputType
-  if (inputType !== 'auto' && inputType !== 'photo' && inputType !== 'trace-only' && inputType !== 'estimated-back') throw new Error('inputType must be auto, photo or trace-only')
+  if (inputType !== 'auto' && inputType !== 'photo' && inputType !== 'trace-only' && inputType !== 'estimated-back' && inputType !== 'revision' && inputType !== 'from-words') throw new Error('inputType must be auto, photo or trace-only')
   const view = payload.requestedView === undefined ? 'front' : payload.requestedView
   if (view !== 'front' && view !== 'back') throw new Error('requestedView must be front or back')
   if (payload.backImageBase64 != null && payload.backImageBase64 !== '') {
@@ -61,12 +63,13 @@ function decodeUpload(raw: Buffer): Upload {
   }
   // Letters only: it becomes a command argument and part of a prompt.
   const garmentType = typeof payload.garmentType === 'string' ? payload.garmentType.replace(/[^a-zA-Z ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : ''
-  // The customer's words for a back drawn from its front. Passed as one argument, never through a shell.
-  const notes = inputType === 'estimated-back' && typeof payload.customerNotes === 'string' ? payload.customerNotes.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 600) : ''
+  // The customer's own words. Every drawing step follows them. Passed as one argument, never through a shell.
+  const notes = customerWords(payload.customerNotes)
+  if (inputType === 'revision' && !notes) throw new Error('Say what to change')
   return { bytes, inputType, view, garmentType, notes }
 }
 
-export function decodeRegionUpload(raw: Buffer): { bytes: Buffer; view: 'front' | 'back' } {
+export function decodeRegionUpload(raw: Buffer): { bytes: Buffer; view: 'front' | 'back'; notes: string } {
   const payload = JSON.parse(raw.toString('utf8'))
   const garment = payload?.garment
   const view = payload?.requestedView ?? 'front'
@@ -78,7 +81,7 @@ export function decodeRegionUpload(raw: Buffer): { bytes: Buffer; view: 'front' 
   if (metadata?.inference || !garment.parts.some((part: { view?: string }) => part.view === view)) throw new Error('Upload and trace a real reference for this view first')
   const preview = metadata?.tracePreview ?? (garment.manifest.view === view ? garment.tracePreview : undefined)
   if (typeof preview?.tracedSvg !== 'string' || typeof preview.cleanedRaster !== 'string') throw new Error('The selected view has no verified trace preview')
-  return { bytes: Buffer.from(JSON.stringify(garment)), view }
+  return { bytes: Buffer.from(JSON.stringify(garment)), view, notes: customerWords(payload.customerNotes) }
 }
 
 function decodePhoto(raw: Buffer): Buffer {
@@ -147,7 +150,7 @@ export function garmentFromPhotoPlugin(): Plugin {
           const localPotrace = path.join(server.config.root, '.venv/tools/potrace-1.16.win64/potrace.exe')
           if (!env.POTRACE && !env.POTRACE_EXE && existsSync(localPotrace)) env.POTRACE = localPotrace
           const { bin, prefix } = pythonCommand()
-          const args = regions ? ['--view', regions.view] : detection ? ['--detect-input'] : upload ? ['--input-type', upload.inputType, '--view', upload.view, ...(upload.garmentType ? ['--garment-type', upload.garmentType] : []), ...(upload.notes ? [`--notes=${upload.notes}`] : [])] : ['--local-only']
+          const args = regions ? ['--view', regions.view, ...(regions.notes ? [`--notes=${regions.notes}`] : [])] : detection ? ['--detect-input'] : upload ? ['--input-type', upload.inputType, '--view', upload.view, ...(upload.garmentType ? ['--garment-type', upload.garmentType] : []), ...(upload.notes ? [`--notes=${upload.notes}`] : [])] : ['--local-only']
           billing = await toolsBilling(req, env, 'photo_to_mockup',undefined,fetch,regions?.view??upload?.view??'front')
           const child = spawn(env.PYTHON || (existsSync(localPython) ? localPython : bin), [...prefix, '-u', segmentation ? REGION_SCRIPT : SCRIPT, photoPath, ...args], {
             cwd: __dirname,

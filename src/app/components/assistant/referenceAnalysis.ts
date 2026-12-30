@@ -32,7 +32,8 @@ export type ReferenceAnalysis = {
 
 const SIZE = 480;
 
-export async function analyseReference(src: string): Promise<ReferenceAnalysis> {
+/** fine keeps the colours of small prints, which are a tiny share of a picture of the whole garment. */
+export async function analyseReference(src: string, fine = false): Promise<ReferenceAnalysis> {
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.src = src;
@@ -104,7 +105,7 @@ export async function analyseReference(src: string): Promise<ReferenceAnalysis> 
   // Garment colours: k-means in OKLab over masked pixels.
   const points: { rgb: RGB; lab: [number, number, number] }[] = [];
   for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) if (mask[y * w + x]) { const rgb = px(x, y); points.push({ rgb, lab: rgbToOklab(rgb) }); }
-  const colours = kmeans(points, 5);
+  const colours = fine ? kmeans(points, 14, .002) : kmeans(points, 5);
 
   // Stripes: luminance profiles through the middle of the garment, then autocorrelation.
   const lum = (p: RGB) => 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
@@ -206,7 +207,7 @@ export async function analyseReference(src: string): Promise<ReferenceAnalysis> 
   };
 }
 
-function kmeans(points: { rgb: RGB; lab: [number, number, number] }[], count: number) {
+function kmeans(points: { rgb: RGB; lab: [number, number, number] }[], count: number, least = .03) {
   if (!points.length) return [];
   const step = Math.max(1, Math.floor(points.length / 6000)), sample = points.filter((_, i) => i % step === 0);
   const k = Math.min(count + 2, sample.length);
@@ -235,7 +236,7 @@ function kmeans(points: { rgb: RGB; lab: [number, number, number] }[], count: nu
     const twin = merged.find(m => deltaE(m.hex, s.hex) < 6);
     if (twin) twin.share += s.share; else merged.push({ ...s });
   }
-  return merged.filter(m => m.share > 0.03).slice(0, count).map(m => ({ ...m, share: round(m.share, 2) }));
+  return merged.filter(m => m.share > least).slice(0, count).map(m => ({ ...m, share: round(m.share, least < .01 ? 4 : 2) }));
 }
 
 const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;

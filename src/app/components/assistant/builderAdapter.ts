@@ -18,6 +18,7 @@ import { FABRIC_LIBRARY } from '../../data/garmentFabrics';
 import * as art from '../../lib/assistant/artworkOps';
 import * as doc from '../../lib/assistant/labelPackagingOps';
 import { cropImage, imagePixels } from './transport';
+import { finishRedraw, isStandIn, measureOutlines, wantsPictureKept } from '../../lib/assistant/redrawPrints';
 import { snapshotDesign, canvasLayoutCheck } from './designSnapshot';
 import {livePartCrossSections} from '../../lib/assistant/partCrossSections';
 import type { AssistantAdapter, BatchHandle, ProductionIssue, ToolOutcome } from './types';
@@ -467,7 +468,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             const image = await snapshotDesign();
             const reference=env.attachments.find(file=>file.kind==='image'&&!file.loose);
             let comparison:unknown;
-            if(reference){try{const [source,result]=await Promise.all([analyseReference(reference.dataUrl),analyseReference(image)]);comparison=compareReferenceAnalyses(source,result)}catch{comparison={unavailable:true,note:'Use visual comparison; image diagnostics could not be calculated.'}}}
+            if(reference){try{const [source,result]=await Promise.all([analyseReference(reference.dataUrl),analyseReference(image,Boolean(reference.cutout))]);comparison=compareReferenceAnalyses(source,result)}catch{comparison={unavailable:true,note:'Use visual comparison; image diagnostics could not be calculated.'}}}
             return ok(`Looked at the ${kind === 'garment' ? `${a.side ?? scene.side} of the garment` : 'canvas'}`, { image, comparison, layout_check:kind==='asset'?canvasLayoutCheck(h.artwork.read().elements):undefined });
           }
           case 'select_object': {
@@ -482,11 +483,27 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           case 'place_reference_image': {
             const file = env.attachments[a.attachment - 1];
             if (!file) return fail(`There is no attachment #${a.attachment}. Attachments: ${env.attachments.map((item, index) => `#${index + 1} ${item.name}`).join(', ') || 'none'}.`);
+            // Artwork on a reference is made again with the editor's tools; a picture of it is never lifted out.
+            if (!wantsPictureKept(env.request)) return fail('Do not put a picture on the artwork. Recreate it: measure_outlines on this attachment (crop to the graphic), then draw_artwork with those outlines, create_text for lettering and create_shape for simple forms.');
             const { elements, scene } = h.artwork.read();
-            const cut = a.crop ? await cropImage(file.dataUrl, a.crop) : null;
-            const result = art.placeImage(elements, a.side && scene.sided ? { ...scene, side: a.side } : scene, { src: cut?.dataUrl ?? file.dataUrl, pixels: cut ? { width: cut.width, height: cut.height } : { width: file.width, height: file.height }, x: a.x, y: a.y, width: a.width, name: a.name ?? file.name, remove_background: a.remove_background, side: a.side });
+            const result = art.placeImage(elements, a.side && scene.sided ? { ...scene, side: a.side } : scene, { src: file.dataUrl, pixels: { width: file.width, height: file.height }, x: a.x, y: a.y, width: a.width, name: a.name ?? file.name, remove_background: a.remove_background, side: a.side });
             h.artwork.write(result.elements, result.selectedId);
             return ok(result.summary, result.data);
+          }
+          case 'measure_outlines': {
+            const file = env.attachments[a.attachment - 1];
+            if (!file) return fail(`There is no attachment #${a.attachment}.`);
+            const source = file.cutout ?? file.dataUrl, cut = a.crop ? await cropImage(source, a.crop) : null;
+            env.progress('Measuring the outlines');
+            const set = await measureOutlines(cut?.dataUrl ?? source, a.colours, env.signal);
+            if (!set.outlines.length) return fail('No clear outlines here. Crop closer to the graphic, or draw it by eye with draw_artwork.');
+            return ok(`Measured ${set.outlines.length} outlines`, { grid_width: 1000, grid_height: set.gridHeight, outlines: set.outlines.map(({ path, share, ...item }) => ({ ...item, percent: Math.round(share * 1000) / 10, points: path.nodes.length })), ...(set.left ? { smaller_marks_left_out: set.left } : {}),
+              note: 'Use outline in place of d in draw_artwork to draw one of these exactly, with your own part name, colour and effects. Draw over the print (over) or use a frame with this grid_height. Skip outlines that are fabric, folds or shadow. Lettering you can read becomes create_text; blurred or broken outlines are better drawn by eye.' });
+          }
+          case 'finish_redraw': {
+            const { elements } = h.artwork.read(), rough = elements.some(item => item.id === a.id && isStandIn(item));
+            try { h.artwork.write(finishRedraw(elements, a.id, a.made), a.made.at(-1)); } catch (error) { return fail((error as Error).message); }
+            return ok(rough ? 'Swapped the rough shapes for the redraw' : 'Hid the original picture under the redraw', { ids: a.made });
           }
           case 'edit_artwork_image': {
             const target = h.artwork.read().elements.find(row => row.id === a.id);
@@ -504,6 +521,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           case 'generate_artwork': {
             // Drawings, marks and lettering are made with the editor's own tools, so people can change every part.
             if (a.reason && a.reason !== 'user-asked-for-picture' && DRAWN_KINDS.includes(a.kind)) return fail('Draw this with draw_artwork so the user can edit every shape. A picture is only for a photo, a texture, or when the user asked for a picture.');
+            if (a.reason !== 'user-asked-for-picture' && (a.kind === 'reference' || a.reason === 'photo-realism' && env.attachments.some(file => !file.loose))) return fail('Recreate the reference with draw_artwork, measure_outlines and create_text. A generated picture cannot be edited.');
             const image = await env.generateImage({ prompt: a.prompt, kind: a.kind, transparent: a.transparent, colours: a.colours, shape: a.shape });
             const pixels = await imagePixels(image);
             const { elements, scene } = live().artwork.read();
@@ -533,7 +551,9 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             if(name==='get_surface_artwork')return ok('Read native surface artwork',{area:a.area,units:'mm',width:surface.surface.width,height:surface.surface.height,objects:art.artworkSummary(surface.document.elements,{side:'front',sided:false,area:{x:0,y:0,width:surface.surface.width,height:surface.surface.height},unitsPerCm:10,ink:'#171717'},true)});
             let edit=a;
             if(name==='place_surface_image'){const file=env.attachments[Number(a.attachment)-1];if(!file||file.kind!=='image')return fail('Choose an attached image.');edit={...a,operation:'image',image_src:file.dataUrl,image_pixels:{width:file.width,height:file.height}};}
-            const result=name==='edit_surface_structure'||name==='trace_surface_artwork'?await editNativeSurfaceStructure(surface,a.edit,env.signal,name==='trace_surface_artwork'):editNativeSurface(surface,edit as never);
+            let result=name==='edit_surface_structure'||name==='trace_surface_artwork'?await editNativeSurfaceStructure(surface,a.edit,env.signal,name==='trace_surface_artwork'):editNativeSurface(surface,edit as never);
+            // A graphic from an attachment becomes shapes at once, so labels and packaging never carry a picture of it either.
+            if(name==='place_surface_image'&&!wantsPictureKept(env.request)&&result.selectedId)result=await editNativeSurfaceStructure(result.value,{id:result.selectedId,colours:12,detail:75,expand:true,ignore_white:false} as never,env.signal,true);
             if(selectedLabel){const next=saveLabelSurface(selectedLabel,result.value);h.labels.write(h.labels.read().labels.map(row=>row.id===next.id?next:row),next.id)}
             else {const next=savePackagingSurface(selectedDesign,panel,result.value);h.packaging.write({...packaging,designs:{...packaging.designs,[packaging.active]:next}})}
             return ok(result.summary,{id:result.selectedId,area:a.area,editable:true,units:'mm'});

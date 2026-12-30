@@ -6,6 +6,7 @@ import { groupDesignLayers } from '../designGroups';
 import type { ShapePath } from '../shapeGeometry';
 import { WIDTH_PRESETS } from '../../components/builder/artwork-engine/geometry/widthProfile';
 import { DEFAULT_PRINT_METHOD, type DesignElement } from '../../components/builder/PrintStudioEditor';
+import { outlinePath } from './redrawPrints';
 import { ArtworkOpError, applyEffect, createShape, type ArtworkResult, type ArtworkScene } from './artworkOps';
 
 /**
@@ -13,8 +14,8 @@ import { ArtworkOpError, applyEffect, createShape, type ArtworkResult, type Artw
  * Each part (Mouth, Left eye…) is one layer; every shape in it keeps its points, colour, line and brush.
  */
 export type DrawnEffect = { effect: string; amount?: number; settings?: Record<string, number | string> };
-export type DrawnShape = { name?: string; d?: string; shape?: string; box?: { x: number; y: number; width: number; height: number }; turn?: number; effects?: DrawnEffect[]; fill?: string; line?: string; width?: number; brush?: string; taper?: string; opacity?: number; inside?: string };
-export type DrawFrame = { x?: number; y?: number; width?: number };
+export type DrawnShape = { name?: string; d?: string; outline?: string; shape?: string; box?: { x: number; y: number; width: number; height: number }; turn?: number; effects?: DrawnEffect[]; fill?: string; line?: string; width?: number; brush?: string; taper?: string; opacity?: number; inside?: string };
+export type DrawFrame = { over?: string; x?: number; y?: number; width?: number };
 export type DrawArgs = DrawFrame & { parts: { name: string; replace?: string; shapes: DrawnShape[] }[]; grid_height?: number; side?: 'front' | 'back' };
 export type ShapeEdit = Partial<DrawnShape> & { shape_id: string; hidden?: boolean; remove?: boolean };
 
@@ -35,9 +36,16 @@ export function readDrawnPath(d: string, where: string): ShapePath {
   return { ...first, ...(parts.length > 1 ? { subpaths: parts.slice(1) } : {}) };
 }
 
+/** Drawing over a print: the grid covers exactly that object, so measured outlines land where they were. */
+export function frameOver<T extends DrawFrame & { grid_height?: number }>(elements: DesignElement[], args: T): T {
+  if (!args.over) return args;
+  const under = elements.find(item => item.id === args.over);
+  if (!under) throw new ArtworkOpError(`There is no object with id ${args.over} to draw over.`);
+  return { ...args, x: under.x, y: under.y, width: under.width, grid_height: under.height / under.width * DRAW_GRID };
+}
 /** Grid units to artwork units. Without a frame the drawing fills the print area, so a second call lines up with the first. */
 export function drawFrame(scene: ArtworkScene, args: DrawFrame & { grid_height?: number }) {
-  const ratio = Math.min(4, Math.max(.25, (args.grid_height ?? DRAW_GRID) / DRAW_GRID)), { area } = scene;
+  const ratio = Math.min(args.over ? 40 : 4, Math.max(args.over ? .025 : .25, (args.grid_height ?? DRAW_GRID) / DRAW_GRID)), { area } = scene;
   const width = args.width ?? Math.min(area.width, area.height / ratio), x = args.x ?? area.x + area.width / 2, y = args.y ?? area.y + area.height / 2;
   if (!(width > 0)) throw new ArtworkOpError('The drawing needs a width.');
   return { x, y, width, height: width * ratio, scale: width / DRAW_GRID, left: x - width / 2, top: y - width * ratio / 2 };
@@ -63,9 +71,12 @@ const withEffects = (element: DesignElement, effects: DrawnEffect[] = []) => eff
 function shapeFrom(scene: ArtworkScene, shape: DrawnShape, frame: Frame, where: string, base: Partial<DesignElement>): DesignElement {
   const fill = ink(shape.fill, where), line = ink(shape.line, where), brush = brushOf(shape.brush, where), taper = taperOf(shape.taper, where);
   if (!fill && !line) throw new ArtworkOpError(`${where}: give a fill, a line colour or both.`);
-  if (Boolean(shape.d) === Boolean(shape.shape)) throw new ArtworkOpError(`${where}: give either d (a drawn path) or shape with box (a ready-made shape).`);
+  if ([shape.d, shape.shape, shape.outline].filter(Boolean).length !== 1) throw new ArtworkOpError(`${where}: give one of d (a drawn path), outline (a measured one) or shape with box (a ready-made shape).`);
+  const traced = shape.outline ? outlinePath(shape.outline) : undefined;
+  if (shape.outline && !traced) throw new ArtworkOpError(`${where}: there is no measured outline ${shape.outline}. Call measure_outlines again and use its ids.`);
   if (shape.shape && !shape.box) throw new ArtworkOpError(`${where}: a ready-made shape needs box: centre x, y, width and height on the grid.`);
-  const path = shape.d && mapShapePath(readDrawnPath(shape.d, where), point => ({ x: frame.left + point.x * frame.scale, y: frame.top + point.y * frame.scale }));
+  const drawn = traced ?? (shape.d ? readDrawnPath(shape.d, where) : undefined);
+  const path = drawn && mapShapePath(drawn, point => ({ x: frame.left + point.x * frame.scale, y: frame.top + point.y * frame.scale }));
   // Line width is part of the drawing, so it grows and shrinks with the grid.
   const width = line ? Math.max(.2, Math.min(300, shape.width ?? 6)) * frame.scale : 0;
   const ready = shape.shape && createShape([], scene, { shape: shape.shape, x: frame.left + shape.box!.x * frame.scale, y: frame.top + shape.box!.y * frame.scale, width: Math.max(1, shape.box!.width * frame.scale), height: Math.max(1, shape.box!.height * frame.scale) }).elements[0];
@@ -87,11 +98,12 @@ function keepInside(shapes: DrawnShape[], made: DesignElement[], known: DesignEl
 }
 const listed = (element: DesignElement) => ({ part_id: element.id, name: element.layerName, shapes: (element.children ?? [element]).map(child => ({ shape_id: child.id, name: child.layerName })) });
 
-export function drawArtwork(elements: DesignElement[], scene: ArtworkScene, args: DrawArgs): ArtworkResult {
+export function drawArtwork(elements: DesignElement[], scene: ArtworkScene, asked: DrawArgs): ArtworkResult {
+  const args = frameOver(elements, asked), under = elements.find(item => item.id === args.over);
   const total = args.parts?.reduce((sum, part) => sum + (part.shapes?.length ?? 0), 0) ?? 0;
   if (!total) throw new ArtworkOpError('Give at least one part with shapes.');
   if (total > MAX_DRAWN_SHAPES) throw new ArtworkOpError(`Draw at most ${MAX_DRAWN_SHAPES} shapes in one step, then add more parts in the next.`);
-  const frame = drawFrame(scene, args), side = scene.sided ? args.side ?? scene.side : undefined, made: DesignElement[] = [];
+  const frame = drawFrame(scene, args), side = scene.sided ? args.side ?? under?.side ?? scene.side : undefined, made: DesignElement[] = [];
   let next = elements;
   for (const part of args.parts) {
     const name = part.name?.trim().slice(0, 60) || 'Drawing', where = (index: number) => `${name}, shape ${index + 1}`;
@@ -101,7 +113,7 @@ export function drawArtwork(elements: DesignElement[], scene: ArtworkScene, args
     if (old?.locked) throw new ArtworkOpError(`${old.layerName ?? 'That part'} is locked.`);
     // Only a drawing may be drawn over: a photo or live text is never swapped out from under the user.
     if (old && !['shape', 'group', 'drawing'].includes(old.type)) throw new ArtworkOpError('Only drawn parts can be redrawn. Hide the original instead, so it is kept.');
-    const base = { side: old?.side ?? side, printMethod: old?.printMethod ?? DEFAULT_PRINT_METHOD };
+    const base = { side: old?.side ?? side, printMethod: old?.printMethod ?? under?.printMethod ?? DEFAULT_PRINT_METHOD };
     const shapes = keepInside(part.shapes, part.shapes.map((shape, index) => shapeFrom(scene, shape, frame, where(index), base)), [], name);
     let element: DesignElement;
     if (shapes.length === 1) element = { ...shapes[0], layerName: name };
@@ -121,7 +133,8 @@ function intoGroup(group: DesignElement, point: { x: number; y: number }) {
   return { x: (x + .5) * (group.groupSourceWidth ?? group.width), y: (y + .5) * (group.groupSourceHeight ?? group.height) };
 }
 
-export function editDrawnShapes(elements: DesignElement[], scene: ArtworkScene, args: DrawFrame & { id: string; grid_height?: number; shapes?: ShapeEdit[]; add?: DrawnShape[] }): ArtworkResult {
+export function editDrawnShapes(elements: DesignElement[], scene: ArtworkScene, asked: DrawFrame & { id: string; grid_height?: number; shapes?: ShapeEdit[]; add?: DrawnShape[] }): ArtworkResult {
+  const args = frameOver(elements, asked);
   const group = elements.find(item => item.id === args.id);
   if (!group) throw new ArtworkOpError(`There is no part with id ${args.id}.`);
   if (group.locked) throw new ArtworkOpError('Unlock this part first.');
