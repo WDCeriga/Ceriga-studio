@@ -479,10 +479,10 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
       {(hoodie||trousers) && (selectedHoodTrim || selected.variant?.startsWith('hoodie-') || ['aglet', 'eyelet', 'toggle', 'hoodDetail'].includes(selected.type)) && <HoodieTrimControls detail={selected} onChange={update} bounds={bounds} />}
       {trousers&&selected.type==='drawstring'&&<label className="studio-field">Drawstring position<MaterialSelect aria-label="Drawstring position" value={selected.drawstringPosition??'external'} onChange={event=>update({drawstringPosition:event.target.value as 'internal'|'external'})}><option value="external">External</option><option value="internal">Internal</option></MaterialSelect></label>}
 
-      {selected.type==='zip'&&!selected.customAsset&&!selected.zipDrawing&&<details open className="detail-construction-fold"><summary>Placement &amp; path</summary><OpeningControls key={selected.id} detail={selected} bounds={bounds} onChange={update} editor={editor}/></details>}
+      {selected.type==='zip'&&!selected.customAsset&&!selected.opening?.rails&&<details open className="detail-construction-fold"><summary>Placement &amp; path</summary><OpeningControls key={selected.id} detail={selected} bounds={bounds} onChange={update} editor={editor}/></details>}
       {selected.type === 'zip' && !selected.customAsset && <div className="patch-editor space-y-3">
 
-        {editor?.part !== 'pull' && !trousers && !selected.zipDrawing && <>
+        {editor?.part !== 'pull' && !trousers && !selected.opening?.rails && <>
         <label className="detail-zip-length-field">Zip length
           <MaterialSelect aria-label="Zip length preset" value="" disabled={!bounds}
             onChange={event => { if (bounds && event.target.value) update(alignGarmentZip(selected, bounds, event.target.value as 'chest' | 'quarter' | 'half' | 'full')); }}
@@ -515,7 +515,7 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
           ? <ZipPullMeasurements detail={selected} bounds={bounds} onChange={update} referenceWidthCm={referenceWidthCm!} unit={unit} />
           : editor?.part === 'pull' && <p role="status" className="text-xs text-amber-300">Set a positive size M chest width in Measurements to use physical trim dimensions.</p>}
       </>}
-      {(selected.type !== 'zip' || editor?.part !== 'pull') && !selected.zipDrawing && !selected.buttonRow && <>
+      {(selected.type !== 'zip' || editor?.part !== 'pull') && !selected.opening?.rails && !selected.buttonRow && <>
       {bounds && Number.isFinite(referenceWidthCm) && referenceWidthCm! > 0
         ? <DetailPositionControls detail={selected} bounds={bounds} onChange={update} referenceWidthCm={referenceWidthCm!} unit={unit} view={view} />
         : <p role="status" className="text-xs text-amber-300">Set a positive size M chest width in Measurements to use physical trim dimensions.</p>}

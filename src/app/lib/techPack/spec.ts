@@ -94,6 +94,8 @@ export type BomRow = { component: string; material: string; colour?: string; ref
 export type ArtworkSpec = {
   number: number; id: string; name: string; side: 'front' | 'back'; method: string; widthCm: number; heightCm: number;
   colours: string[]; finish: string; placement: string; fonts: string[]; notes?: string; element: DesignElement;
+  /** The size in the customer's own words, when it was written down instead of placed on a drawing. */
+  sizeText?: string;
 };
 /** A part added to the garment (pocket, zip, patch, hardware) or uploaded by the customer (custom collar, sleeve, hood). */
 export type DetailSpec = {
@@ -129,6 +131,12 @@ export type TechPackSpec = {
   /** Base size body width and length (cm), to turn drawn positions into measurements. */
   scale: { bodyWidth: number; bodyLength: number };
   references: { title: string; text: string; files: { name: string; src?: string }[] }[];
+  /** The customer's own design pictures: printed in every pack a sample is made from, not only the full one. */
+  originals?: boolean;
+  /** Labels and packaging written down as instructions rather than designed. */
+  branding?: { title: string; rows: Row[] }[];
+  /** Views the customer never supplied, so the page says so instead of calling it a missing preview. */
+  missingViews?: ('front' | 'back')[];
   checks: Check[];
 };
 
@@ -393,7 +401,7 @@ function detailSpecs(source: TechPackSource): DetailSpec[] {
     rows.push(...buttonRowRows(detail, bodyWidth));
     if (detail.type === 'zip') {
       // What the zip supplier needs; the drawing cannot say these, so they are asked for, not guessed.
-      rows.push({ label: 'Zip spec', value: `${detail.opening?.attachment === 'full-front' ? 'Open-ended (separating)' : 'Closed-end'} · #5 coil or metal to confirm · tape colour ${hexName(detail.fill) ?? 'to match body'} · length from ${detail.id === measuredZip ? '“Zipper length” in the measurements' : 'the Size row'}, 1 per garment` });
+      rows.push({ label: 'Zip spec', value: `${detail.opening?.attachment === 'full-front' || /separating|open[- ]end/i.test(detail.name ?? '') ? 'Open-ended (separating)' : detail.importedClosureId ? 'Open or closed end to confirm' : 'Closed-end'} · #5 coil or metal to confirm · tape colour ${hexName(detail.fill) ?? 'to match body'} · length from ${detail.id === measuredZip ? '“Zipper length” in the measurements' : 'the Size row'}, 1 per garment` });
     }
     if (!(detail.patch && !custom && (patchSettings(detail.patch).designMode === 'logo' || !['sewOn', 'stitched'].includes(patchSettings(detail.patch).finish) || !detail.patch.stitchedEdge)) && hexName(detail.stitch) && GARMENT_DETAIL_ASSETS[detail.type] && 'stitch' in GARMENT_DETAIL_ASSETS[detail.type] && (GARMENT_DETAIL_ASSETS[detail.type] as { stitch?: boolean }).stitch) rows.push({ label: 'Stitch colour', value: hexName(detail.stitch)!, swatch: hexOf(detail.stitch) });
     try {
@@ -537,10 +545,17 @@ export function buildTechPackSpec(source: TechPackSource, settings: Pick<TechPac
   const notes: Row[] = Object.entries(state.extraDetails ?? {})
     .filter(([key, value]) => typeof value === 'string' && value.trim() && !key.startsWith('designConfirmed:') && !key.startsWith('designPrint:'))
     .map(([key, value]) => ({ label: NOTE_NAMES[key] ?? humanise(key), value: (value as string).trim() }));
-  const references = Object.values(state.pageReferences ?? {}).map(entry => ({
+  // A garment made from the customer's own picture carries that picture, so the factory can compare the drawing with it.
+  const upload = state.importedGarment, originals = upload ? (['front', 'back'] as const).flatMap(view => {
+    const src = upload.sourceImages?.[view] ?? (upload.manifest.view === view ? upload.sourceImage : undefined);
+    return src?.startsWith('data:image/') ? [{ name: `Original ${view}`, src }] : [];
+  }) : [];
+  if (upload?.manifest.backView?.inference && upload.parts.some(part => part.view === 'back')) notes.push({ label: 'Back view', value: 'Drawn from the front, because no picture of the back was supplied. Confirm it before sampling.' });
+  if (upload && measurements.some(row => !row.edited)) notes.push({ label: 'Starting sizes', value: 'Measurements the customer has not changed follow typical proportions for this product. Confirm them on the first sample.' });
+  const references = [...(originals.length ? [{ title: 'Original design', text: 'The picture this garment was made from.', files: originals as { name: string; src?: string }[] }] : []), ...Object.values(state.pageReferences ?? {}).map(entry => ({
     title: entry.title, text: [entry.specification, entry.notes].filter(Boolean).join('\n'),
     files: entry.files.map(file => ({ name: file.name, src: file.src?.startsWith('data:image/') ? file.src : undefined })),
-  })).filter(entry => entry.text || entry.files.length);
+  }))].filter(entry => entry.text || entry.files.length);
   const product = productProfile(state.importedGarment), oneSize = Boolean(product?.oneSize);
   if (oneSize) {
     // One column: every size carries the same number, and every unit ordered is that size.
@@ -567,7 +582,8 @@ export function buildTechPackSpec(source: TechPackSource, settings: Pick<TechPac
     title: source.projectName || 'Untitled style', garment: source.garmentLabel, fit: product && !product.hasFit ? '' : cap(source.fitLabel), baseSize: base,
     sizes: oneSize ? [ONE_SIZE] : GARMENT_SIZES.map(size => size.toUpperCase()), unitLabel: settings.unit === 'in' ? 'inches' : 'cm',
     overview, colours, bom: [], measurements, measurementNote: state.extraDetails?.measurements?.trim() || undefined,
-    construction, stitching, stitchingHidden, wash: washRows, trims, artwork, details, labels, packaging, quantities, notes, scale: bodyScale(source), references, checks: [],
+    construction, stitching, stitchingHidden, wash: washRows, trims, artwork, details, labels, packaging, quantities, notes, scale: bodyScale(source), references, originals: originals.length > 0,
+    missingViews: upload ? (['front', 'back'] as const).filter(view => !upload.parts.some(part => part.view === view)) : [], checks: [],
   };
   spec.bom = bomRows(source, spec, hemBuild);
   spec.checks = readinessChecks(source, spec);

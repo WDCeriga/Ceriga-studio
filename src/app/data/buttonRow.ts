@@ -52,7 +52,7 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 
 /** Buttons can only open the front of a top. Anywhere else they are decoration. */
 export const canOpenWithButtons = (bounds: DetailBounds | undefined, view = 'front') =>
-  Boolean(bounds && view === 'front' && !bounds.trousers && (bounds.tshirtFront || bounds.hoodZipY !== undefined) && bounds.openingGeometry?.fabric.length);
+  Boolean(bounds && view === 'front' && !bounds.imported && !bounds.trousers && (bounds.tshirtFront || bounds.hoodZipY !== undefined) && bounds.openingGeometry?.fabric.length);
 
 export const isFullRow = (detail: GarmentDetail) => detail.opening?.attachment === 'full-front';
 export const rowLength = (detail: GarmentDetail) => detail.opening ? Math.hypot(detail.opening.end.x - detail.opening.start.x, detail.opening.end.y - detail.opening.start.y) : 0;

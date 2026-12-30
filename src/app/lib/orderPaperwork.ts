@@ -50,16 +50,12 @@ export async function orderPaperwork(source: TechPackSource): Promise<File[]> {
   const { state } = source, files: File[] = [];
   const views = (['front', 'back'] as const).filter(view => !state.importedGarment || state.importedGarment.parts.some(part => part.view === view));
   let assets: TechPackAssets | undefined;
-  if (!state.designMode) try {
-    const [{ techPackAssets }, { renderTechPack }, { buildTechPackSpec }] = await Promise.all([import('./techPack/assets'), import('./techPack/render'), import('./techPack/spec')]);
-    const spec = buildTechPackSpec({ ...source, projectName: source.garmentLabel }, { unit: 'cm' });
+  try {
+    const [{ techPackAssets, printableReferences }, { renderTechPack }, { buildTechPackSpec }] = await Promise.all([import('./techPack/assets'), import('./techPack/render'), import('./techPack/spec')]);
+    const spec = await printableReferences(buildTechPackSpec({ ...source, projectName: source.garmentLabel }, { unit: 'cm' }));
     assets = await techPackAssets({ state, artwork: spec.artwork.map(item => item.element), artworkContext: source.artwork, details: spec.details, packaging: source.packaging, length: 'standard', undecorated: false });
     const pdf = renderTechPack({ spec, assets: await lighterAssets(assets), date: new Date(), history: [], settings: { length: 'standard', brandName: '', noLogo: true, accent: '#171717', styleNumber: '', season: '', preparedFor: '', contact: '', paper: 'A4', unit: 'cm', includeQuantities: false, includeSignOff: false, confidential: true, status: 'For sampling', version: 1 } });
     files.push(new File([pdf.blob], ORDER_TECH_PACK, { type: 'application/pdf' }));
-  } catch (error) { console.warn('[Order] tech pack left out', error); }
-  else try {
-    const { buildDesignTechPack } = await import('./exportDesignTechPack');
-    files.push(new File([(await buildDesignTechPack(state, source.garmentLabel)).blob], ORDER_TECH_PACK, { type: 'application/pdf' }));
   } catch (error) { console.warn('[Order] tech pack left out', error); }
   for (const view of views) try {
     const picture = assets?.flats[view] ?? await (await import('./techPack/assets')).garmentPictureForTechPack(state, view);

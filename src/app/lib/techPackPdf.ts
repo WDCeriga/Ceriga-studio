@@ -1566,7 +1566,8 @@ export function buildTechPackPdf(
 }
 
 export async function downloadTechPackPdf(d: TechPackData, options: Partial<TechPackPageOptions> = {}) {
-  if(d.designState?.designMode){const {downloadDesignTechPack}=await import('./exportDesignTechPack');return downloadDesignTechPack(d.designState,d.title)}
+  // An uploaded or generated garment has parts of its own that this older layout cannot show.
+  if (d.importedState) return (await import('./techPack/importedSource')).downloadImportedTechPack(d.importedState, d.title);
   // Rasterize the real builder visuals (garment composite, artwork, label,
   // packaging) before building — jsPDF can only embed PNG/JPEG data.
   const images = await resolveTechPackImages(d);
