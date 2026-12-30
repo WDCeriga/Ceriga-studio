@@ -14,6 +14,7 @@ import { keepAnswer, lastAnswer } from '../../../lib/lastAnswer';
 import { getOrder } from '../../../lib/ordersDb';
 import { clientRecord, factFromOrder, openingTab, orderSizes, orderSteps, orderTabHref, orderTabs, orderUnits, requestedUnits, spareCapacity, specSummary, type OrderTab } from '../../../lib/orderPage';
 import { getSupabase } from '../../../lib/supabaseClient';
+import { StepDays } from '../../orders/StepDays';
 import { PhoneLink } from '../../orders/PhoneLink';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../ui/dropdown-menu';
 import { Empty, GarmentArt, HealthPill, dueText, joined, shortDate, unitsText, useBoardText } from '../../orders/board/parts';
@@ -211,6 +212,7 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
     {tab === 'production' && !comparison && order.released && order.group === 'sample' && <FactorySampleReview orderId={order.id} canAnswer={permissions.includes('production')} />}
     {tab === 'overview' && <OrderOverview order={order} full={full} factoryId={factoryId} specs={specs} recorded={!comparison && full.kind === 'production'} history={history} files={files}>
       <Card title={o('details')}><Facts rows={[[o('garment'), label(full.garmentType)], [o('fabric'), summary.fabric.map(item => label(item)).join(', ')], [o('decoration'), summary.decoration.map(item => label(item)).join(', ')], ...details, [t('manufacturerOrderDetails.dueDate'), order.due && shortDate(order.due)], [o('wantedBy'), full.quoteRequest?.timeline]]} /></Card>
+      {!comparison && order.released && <StepDays key={'days' + order.id} orderId={order.id} />}
       {!comparison && permissions.includes('view_financial') && <FactoryPaymentsCard key={order.id} orderId={order.id} />}
       <Activity events={events} error={floorError} /></OrderOverview>}
     {tab === 'overview' && !comparison && order.released && <FactorySampleReview orderId={order.id} canAnswer={permissions.includes('production')} />}

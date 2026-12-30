@@ -23,24 +23,10 @@ import { OrderArt, orderStatus } from '../studio/OrderArt';
 import { useProjects } from '../../hooks/useProjects';
 import { builderPath } from '../../lib/projectFlow';
 import { OrderDates } from './OrderDates';
+import { readTracking } from '../../lib/tracking';
 import { SampleReview } from './SampleReview';
 import { ReorderDrawer } from './ReorderDrawer';
 import '../../../styles/orders.css';
-
-/** Carrier tracking pages we can link to with the number filled in. Anything else shows the number to copy. */
-const CARRIERS: [RegExp, string, (n: string) => string][] = [
-  [/^ups\b/i, 'UPS', (n) => `https://www.ups.com/track?tracknum=${encodeURIComponent(n)}`],
-  [/^dhl\b/i, 'DHL', (n) => `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${encodeURIComponent(n)}`],
-  [/^fedex\b/i, 'FedEx', (n) => `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}`],
-  [/^dpd\b/i, 'DPD', (n) => `https://track.dpd.co.uk/parcels/${encodeURIComponent(n)}`],
-  [/^royal mail\b/i, 'Royal Mail', (n) => `https://www.royalmail.com/track-your-item#/tracking-results/${encodeURIComponent(n)}`],
-];
-function parseTracking(raw: string) {
-  for (const [re, name, url] of CARRIERS) {
-    if (re.test(raw)) { const number = raw.replace(re, '').trim(); return { carrier: name, number, url: number ? url(number) : null }; }
-  }
-  return { carrier: null, number: raw.trim(), url: null };
-}
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
@@ -56,13 +42,13 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 /** The parcel: carrier, number to copy, and a link to the carrier's own tracking page. */
 function Shipment({ order }: { order: UserOrder }) {
   if (!order.tracking) return null;
-  const t = parseTracking(order.tracking);
+  const parcel = readTracking(order.tracking);
   const delivered = order.status === 'completed';
   return (
     <section className="od-card" aria-label="Shipment">
-      <div className="od-card-h"><Truck size={14} aria-hidden="true" /><span>{delivered ? 'Delivered' : 'On its way'}</span>{t.carrier && <em>{t.carrier}</em>}</div>
-      <div className="od-trackno"><span className="od-mono">{t.number}</span><CopyButton text={t.number} label="tracking number" /></div>
-      {t.url && <a className="cx-btn cx-btn-line cx-btn-sm od-card-btn" href={t.url} target="_blank" rel="noreferrer noopener">Track on {t.carrier}<ArrowUpRight size={13} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>}
+      <div className="od-card-h"><Truck size={14} aria-hidden="true" /><span>{delivered ? 'Delivered' : 'On its way'}</span>{parcel.name && <em>{parcel.name}</em>}</div>
+      {parcel.number && <div className="od-trackno"><span className="od-mono">{parcel.number}</span><CopyButton text={parcel.number} label="tracking number" /></div>}
+      {parcel.url && <a className="cx-btn cx-btn-line cx-btn-sm od-card-btn" href={parcel.url} target="_blank" rel="noreferrer noopener">Track parcel<ArrowUpRight size={13} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>}
     </section>
   );
 }
@@ -308,13 +294,17 @@ function ProductionLive({ order }: { order: UserOrder }) {
   const paid = order.selectedPriceOptionId ? getPriceOption(order, order.selectedPriceOptionId) : undefined;
   const done = order.status === 'completed';
   const shipping = order.status === 'shipping';
+  const parcel = order.tracking ? readTracking(order.tracking) : null;
   return <>
     <Next
       eyebrow={done ? 'Delivered' : shipping ? 'On the way' : 'In production'}
       title={done ? 'This order is complete' : shipping ? 'Your order has shipped' : 'Your order is being made'}
-      actions={done || shipping ? <button type="button" className="cx-btn cx-btn-dark" onClick={() => setReordering(true)}><Repeat size={13} aria-hidden="true" /> Reorder</button> : undefined}
+      actions={done || shipping ? <>
+        {shipping && parcel?.url && <a className="cx-btn cx-btn-dark" href={parcel.url} target="_blank" rel="noreferrer noopener">Track parcel <ArrowUpRight size={13} aria-hidden="true" /><span className="sr-only">(opens in a new tab)</span></a>}
+        <button type="button" className={'cx-btn ' + (shipping && parcel?.url ? 'cx-btn-line' : 'cx-btn-dark')} onClick={() => setReordering(true)}><Repeat size={13} aria-hidden="true" /> Reorder</button>
+      </> : undefined}
     >
-      {shipping && order.tracking && <p className="od-track"><Truck size={14} aria-hidden="true" /> Tracking number <span className="od-mono">{order.tracking}</span></p>}
+      {shipping && parcel && <p className="od-track"><Truck size={14} aria-hidden="true" /> {parcel.name ?? 'Tracking number'}{parcel.number && <span className="od-mono">{parcel.number}</span>}</p>}
       {!done && !shipping && <p>Payment received. The factory can share photos here while it works.</p>}
       {paid && (
         <div className="od-paid">

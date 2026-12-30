@@ -1,0 +1,33 @@
+.sd, .sd-report { --sd-price: #a9b0ad; --sd-approval: #d8b85c; --sd-preparation: #7f8b86; --sd-cutting_sewing: #2f9160; --sd-finishing: #1f9aa3; --sd-quality: #dd9a1c; --sd-collection: #b9a0dc; --sd-transit: #d65f86; }
+:is(.sd, .sd-report) i[data-step='price'] { background: var(--sd-price); } :is(.sd, .sd-report) i[data-step='approval'] { background: var(--sd-approval); }
+:is(.sd, .sd-report) i[data-step='preparation'] { background: var(--sd-preparation); } :is(.sd, .sd-report) i[data-step='cutting_sewing'] { background: var(--sd-cutting_sewing); }
+:is(.sd, .sd-report) i[data-step='finishing'] { background: var(--sd-finishing); } :is(.sd, .sd-report) i[data-step='quality'] { background: var(--sd-quality); }
+:is(.sd, .sd-report) i[data-step='collection'] { background: var(--sd-collection); } :is(.sd, .sd-report) i[data-step='transit'] { background: var(--sd-transit); }
+.sd-total { flex-shrink: 0; font-weight: 600; white-space: nowrap; }
+.sd-bar { display: flex; gap: 2px; height: 14px; overflow: hidden; border-radius: 7px; }
+.sd-bar i { flex: 0 1 0; min-width: 3px; }
+.sd-bar i[data-open] { background-image: repeating-linear-gradient(-45deg, rgba(255, 255, 255, .38) 0 4px, transparent 4px 8px) !important; }
+.sd .sd-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.sd-rows li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; }
+.sd-rows li + li { border-top: 1px solid #ebeceb; }
+.sd-rows li > i { width: 10px; height: 10px; border-radius: 3px; }
+.sd-rows b { display: block; font-weight: 500; } .sd-rows small { display: block; color: #656d69; font-size: 12px; }
+.sd-days { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .sd-days small[data-over] { color: #87540a; font-weight: 500; }
+
+.sd-report { color: #171a18; }
+.sd-report table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sd-report :is(th, td) { padding: 8px 12px 8px 0; border-top: 1px solid #ebeceb; text-align: left; font-weight: 400; font-variant-numeric: tabular-nums; } .sd-report thead th { border: 0; color: #62646b; font-size: 12px; }
+.sd-report tbody th > i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 3px; }
+.sd-report tr[data-slowest] :is(th, td) { font-weight: 600; } .sd-report td small { margin-left: 6px; color: #62646b; font-weight: 400; }
+.sd-meter { display: block; width: 100%; max-width: 160px; height: 6px; margin-bottom: 4px; overflow: hidden; border-radius: 3px; background: #ededee; } .sd-meter i { display: block; height: 100%; border-radius: 3px; }
+.sd-report h3 { margin: 18px 0 4px; font-size: 13px; font-weight: 600; }
+.sd-now { margin: 0; padding: 0; list-style: none; font-size: 13px; } .sd-now li { display: grid; grid-template-columns: minmax(0, 1fr) auto 74px; gap: 14px; padding: 7px 0; border-top: 1px solid #ebeceb; } .sd-now li:first-child { border: 0; }
+.sd-now a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; font-weight: 500; } .sd-now a:hover { text-decoration: underline; } .sd-now span { color: #62646b; } .sd-now b { text-align: right; font-weight: 600; }
+@media (max-width: 560px) { .sd-report td small { display: block; margin: 0; } .sd-now li { grid-template-columns: minmax(0, 1fr) auto; gap: 1px 14px; } .sd-now li > a { grid-column: 1; } .sd-now li > span { grid-row: 2; } .sd-now li > b { grid-area: 1 / 2; } }
+/* In a narrow column the days go under the step instead of beside it. */
+.sd { container-type: inline-size; }
+@container (max-width: 270px) {
+  .sd > header { display: block !important; } .sd > header .sd-total { display: block; margin-top: 4px; }
+  .sd-rows li { grid-template-columns: 10px minmax(0, 1fr); gap: 2px 10px; } .sd-rows li > i { align-self: start; margin-top: 4px; }
+  .sd-rows .sd-days { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; grid-column: 2; text-align: left; white-space: normal; }
+}

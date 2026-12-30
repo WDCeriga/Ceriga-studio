@@ -1,0 +1,13 @@
+.tf { display: grid; gap: 12px; max-width: 560px; color: #171a18; font-size: 13px; }
+.tf-couriers { display: flex; flex-wrap: wrap; gap: 6px; }
+.tf.tf.tf .tf-couriers button { min-height: 32px; padding: 0 12px; border: 1px solid #b7bcba; border-radius: 9px; background: #fff; color: #171a18; width: auto; font: 500 12.5px/1 Inter, sans-serif; cursor: pointer; }
+.tf.tf.tf .tf-couriers button:hover { background: #f3f5f4; } .tf.tf.tf .tf-couriers button[aria-pressed='true'] { border-color: #171a18; background: #171a18; color: #fff; }
+.tf.tf.tf label { display: grid; gap: 5px; } .tf.tf.tf label > span { color: #525a56; font-size: 12px; font-weight: 500; }
+.tf.tf.tf input { width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid #b7bcba; border-radius: 9px; background: #fff; color: #171a18; font: 500 14px Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.tf.tf.tf input:focus-visible { border-color: #2c6e49; outline: 0; box-shadow: 0 0 0 3px #2c6e4926; }
+.tf-help { margin: -4px 0 0; color: #656d69; font-size: 12px; } .tf-help [data-warn] { color: #87540a; } .tf-help a, .tf-line a { display: inline-flex; align-items: center; gap: 3px; color: #245c3d; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.tf-actions { display: flex; flex-wrap: wrap; gap: 8px; } .tf.tf.tf .tf-actions button { min-height: 38px; padding: 0 16px; border: 1px solid #b7bcba; border-radius: 9px; background: #fff; color: #171a18; font: 500 13px/1 Inter, sans-serif; cursor: pointer; }
+.tf.tf.tf .tf-actions .tf-save { border-color: #171a18; background: #171a18; color: #fff; } .tf.tf.tf .tf-actions button:disabled { opacity: .45; cursor: default; }
+.tf.tf.tf button:focus-visible, .tf-line a:focus-visible, .tf-help a:focus-visible { outline: 2px solid #2c6e49; outline-offset: 2px; }
+.tf-line { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: #171a18; font-size: 13px; } .tf-line b { font-weight: 600; } .tf-line > span { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) { .tf.tf.tf .tf-couriers button { min-height: 40px; } .tf.tf.tf input { min-height: 46px; font-size: 16px; } .tf.tf.tf .tf-actions button { min-height: 44px; flex: 1; } }
