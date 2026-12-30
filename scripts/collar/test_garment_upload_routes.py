@@ -120,6 +120,19 @@ class UploadRoutingTests(unittest.TestCase):
         self.assertEqual(provider.raster.generateRevisionRaster.call_count, 2)
         self.assertEqual(provider.raster.generateRevisionRaster.call_args.args[1]["redrawFeedback"], ["Six panels are shown, not eight"])
 
+    def test_a_picked_drawing_is_cleaned_and_only_redrawn_when_something_is_missing(self):
+        for missing in ("", "Eight panels"):
+            provider = Mock()
+            provider.constructionChanges.return_value = missing
+            provider.constructionSpec.return_value = "Eight"
+            provider.raster.generateRevisionRaster.side_effect = lambda *args: self.drawing.copy()
+            provider.reviewRevision.return_value = {"passed": True, "issues": []}
+            with patch("asset_providers.AstraProvider", return_value=provider):
+                result = upload.process_upload(self.drawing_bytes, input_type="from-words", notes="8 panel cap")
+            self.assertEqual(provider.raster.generateRevisionRaster.call_count, 1 if missing else 0)
+            self.assertEqual(result["manifest"]["frontView"]["processingMode"], "photo")
+            self.assertTrue(result["cleanDrawing"].startswith("data:image/png"))
+
     def test_revision_needs_words(self):
         with patch("asset_providers.AstraProvider", side_effect=AssertionError("Must not start provider")), self.assertRaises(upload.GarmentError):
             upload.process_upload(self.drawing_bytes, input_type="revision")

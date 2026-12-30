@@ -36,7 +36,7 @@ function readBody(req: NodeJS.ReadableStream, limit = MAX_BODY): Promise<Buffer>
   })
 }
 
-type InputType = 'auto' | 'photo' | 'trace-only' | 'estimated-back' | 'revision'
+type InputType = 'auto' | 'photo' | 'trace-only' | 'estimated-back' | 'revision' | 'from-words'
 type Upload = { bytes: Buffer; inputType: InputType; view: 'front' | 'back'; garmentType: string; notes: string }
 
 const customerWords = (value: unknown) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 600) : ''
@@ -55,7 +55,7 @@ function decodeUpload(raw: Buffer): Upload {
   if (!bytes.length || bytes.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, '')) throw new Error('Invalid base64 image upload')
   if (bytes.length > 12 * 1024 * 1024) throw new Error('Image is too large (maximum 12 MB)')
   const inputType = payload.inputType === undefined ? 'auto' : payload.inputType
-  if (inputType !== 'auto' && inputType !== 'photo' && inputType !== 'trace-only' && inputType !== 'estimated-back' && inputType !== 'revision') throw new Error('inputType must be auto, photo or trace-only')
+  if (inputType !== 'auto' && inputType !== 'photo' && inputType !== 'trace-only' && inputType !== 'estimated-back' && inputType !== 'revision' && inputType !== 'from-words') throw new Error('inputType must be auto, photo or trace-only')
   const view = payload.requestedView === undefined ? 'front' : payload.requestedView
   if (view !== 'front' && view !== 'back') throw new Error('requestedView must be front or back')
   if (payload.backImageBase64 != null && payload.backImageBase64 !== '') {

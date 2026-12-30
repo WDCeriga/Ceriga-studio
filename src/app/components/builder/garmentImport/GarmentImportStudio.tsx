@@ -18,8 +18,9 @@ import { useGarmentImport, type ResultKind } from './useGarmentImport';
 import { wantedColours, wantedMain } from './carryOver';
 import { standInFor } from '../../../lib/assistant/redrawPrints';
 import type { DesignElement } from '../PrintStudioEditor';
-import { generateImage } from '../../assistant/transport';
-import { asksForArtwork, colourFromWords, DESCRIBE_MAX, pastedPictures, garmentNounFrom, padSketch, SKETCH_FILE_NAME } from '../../../lib/startHandoff';
+import { drawGarmentOptions, type DrawingOption } from '../../assistant/transport';
+import { DrawingOptions, drawingFile } from './DrawingOptions';
+import { asksForArtwork, colourFromWords, DESCRIBE_MAX, pastedPictures, garmentNounFrom, SKETCH_FILE_NAME } from '../../../lib/startHandoff';
 import './garment-import.css';
 
 type View = 'front' | 'back';
@@ -52,6 +53,11 @@ type ImportFlow = {
   /** The design saved with a tech pack is being put in place. */
   openingSaved: boolean;
   setSketching: (sketching: boolean) => void;
+  /** Drawings made from the notes, to choose one from. */
+  drawings: DrawingOption[];
+  setDrawings: (drawings: DrawingOption[]) => void;
+  picked: number | null;
+  pickDrawing: (index: number) => void;
   bring: BringOver;
   setBring: (bring: BringOver) => void;
   colour?: string;
@@ -183,6 +189,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
   useEffect(()=>()=>{printGeneration.current.front++;printGeneration.current.back++},[]);
   const [fabricColour, setFabricColour] = useState<Partial<Record<View, string>>>({});
   const [sketching, setSketching] = useState(false);
+  const [drawings, setDrawings] = useState<DrawingOption[]>([]), [picked, setPicked] = useState<number | null>(null), picking = useRef(0);
   const [backNotes, setBackNotes] = useState('');
   const [changeNotes, setChangeNotes] = useState('');
   // Prints are cut from the original image on this device while the garment is being read.
@@ -350,8 +357,11 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     prints, findingPrints: findingPrints > 0,
     togglePrint: (side, id) => setPrints(previous => previous.map(print => print.view === side && print.id === id ? { ...print, keep: !print.keep } : print)),
     stage, value, view, onView, selectedId, onSelect, preview, progress: flow.progress, error: flow.error||printError||referenceError, imageType, setImageType,
-    pending, openingSaved, notes, setNotes, sketching, setSketching, bring, setBring, colour: fabricColour.front,
-    choose: file => void readable(file).then(file => { if (file) keepPending('front', file); }),
+    pending, openingSaved, notes, setNotes, sketching, setSketching, drawings, picked,
+    setDrawings: next => { picking.current++; setDrawings(next); setPicked(null); if (next.length) keepPending('front', null); },
+    pickDrawing: index => { const turn = ++picking.current; setPicked(index); void drawingFile(drawings[index]).then(file => { if (picking.current === turn) keepPending('front', file); }).catch(() => { if (picking.current === turn) { setPicked(null); setReferenceError('That drawing could not be opened. Pick it again.'); } }); },
+    bring, setBring, colour: fabricColour.front,
+    choose: file => void readable(file).then(file => { if (file) { picking.current++; setDrawings([]); setPicked(null); keepPending('front', file); } }),
     chooseBack: file => void readable(file).then(file => { if (file) keepPending('back', file); }),
     removeBack: () => keepPending('back', null),
     start: () => {
@@ -373,7 +383,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     shapes, makingShapes: Boolean(missingShape),
     findParts: () => void flow.segmentConstruction(),
     cancel: flow.cancel,
-    restart: () => {sourceFiles.current={};printTasks.current={};printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++;setPrintError(''); flow.cancel(); flow.setError(''); setPreview(''); setPrints([]); setFabricColour({}); onSelect(null); onView('front'); onReplace(); },
+    restart: () => {picking.current++;setDrawings([]);setPicked(null);sourceFiles.current={};printTasks.current={};printViews.current.clear();printGeneration.current.front++;printGeneration.current.back++;setPrintError(''); flow.cancel(); flow.setError(''); setPreview(''); setPrints([]); setFabricColour({}); onSelect(null); onView('front'); onReplace(); },
     accept: () => {
       if (!value || printJobs.current>0 || missingShape || !canAcceptImportedConstruction(value)) return;
       // Looking at the garment and choosing to use it is the review.
@@ -388,7 +398,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
       printViews.current.clear(); askedColour.current = false; if (!again) setNotes('');
     },
     fixing, setFixing, onChange,
-  }), [shapes, missingShape, changeNotes, backNotes, enabled, mode, references, referenceError, openingSaved, sketching, pending, notes, bring, prints, fabricColour, findingPrints, printError, stage, value, view, onView, selectedId, onSelect, preview, flow, imageType, fixing, onChange, onReplace, onAccept]);
+  }), [shapes, missingShape, changeNotes, backNotes, enabled, mode, references, referenceError, openingSaved, sketching, drawings, picked, pending, notes, bring, prints, fabricColour, findingPrints, printError, stage, value, view, onView, selectedId, onSelect, preview, flow, imageType, fixing, onChange, onReplace, onAccept]);
   return <ImportFlowContext.Provider value={context}>{children}<Dialog open={Boolean(sourceChoice)} onOpenChange={open=>{if(!open){sourceChoice?.resolve(null);setSourceChoice(null)}}}><DialogContent className="gi-source-dialog"><DialogTitle>Choose the garment drawing</DialogTitle><p>This artboard contains separate drawings. Choose the view you want to import so colours and prints come from the same garment.</p><div className="gi-source-choices">{sourceChoice?.views.map((candidate,index)=><button type="button" key={candidate.id} onClick={()=>{const choice=sourceChoice;if(!choice)return;void cropDesignSource(choice.file,candidate).then(file=>{choice.resolve(file);setSourceChoice(null)}).catch(e=>{flow.setError(e.message);choice.resolve(null);setSourceChoice(null)})}}><img src={candidate.preview} alt={'Drawing '+(index+1)}/><span>Use drawing {index+1}<ArrowRight size={14}/></span></button>)}</div><small>The selected view keeps its original pixels. Upload the other view separately for the back.</small></DialogContent></Dialog></ImportFlowContext.Provider>;
 }
 
@@ -407,7 +417,12 @@ const READING = ['Reading', 'Tracing', 'Finding parts'];
 export function GarmentImportCanvas({ children }: { children: ReactNode }) {
   const flow = useImportFlow()!;
   const drop = useDrop(flow.choose);
-  if (flow.stage === 'upload' && flow.pending.front) return <div className="gi-canvas" data-illustrator="flat" {...drop.handlers}>
+  if (flow.stage === 'upload' && flow.drawings.length && !flow.sketching) return <div className="gi-canvas">
+    <DrawingOptions options={flow.drawings} picked={flow.picked} onPick={flow.pickDrawing}/>
+    <small className="gi-pending-hint" role="status">{flow.picked === null ? 'Pick the one closest to what you want' : 'You can still ask for changes after it is read'}</small>
+    {flow.error && <p className="gi-canvas-error" role="alert">{flow.error}</p>}
+  </div>;
+  if (flow.stage === 'upload' && flow.pending.front && !flow.sketching) return <div className="gi-canvas" data-illustrator="flat" {...drop.handlers}>
     <div className="gi-pending-row" data-over={drop.over || undefined}>{sides.map(side => { const image = flow.pending[side]; return image ? <figure key={side} className="gi-pending">
       <img src={image.src} alt={`${side === 'front' ? 'Front' : 'Back'} of your ${flow.mode === 'design' ? 'design' : 'garment'}`}/><figcaption>{side === 'front' ? 'Front' : 'Back'}</figcaption>
     </figure> : null; })}</div>
@@ -418,7 +433,7 @@ export function GarmentImportCanvas({ children }: { children: ReactNode }) {
   if (flow.stage === 'upload' && flow.sketching) return <div className="gi-canvas" aria-busy="true">
     <figure className="gi-reading" data-step="0"><span className="gi-reading-blank"><GarmentGlyph/></span>
       <span className="gi-scan" aria-hidden="true"/><span className="gi-grid" aria-hidden="true"/><span className="gi-corners" aria-hidden="true"><i/><i/><i/><i/></span>
-      <figcaption className="gi-sketching">Drawing your garment from your words…<small>One or two minutes: every part is checked against your words. Then read it into parts.</small></figcaption></figure>
+      <figcaption className="gi-sketching">Drawing three versions from your words…<small>About a minute. Then you pick one.</small></figcaption></figure>
   </div>;
   if (flow.stage === 'upload') return <div className="gi-canvas" data-illustrator="flat" {...drop.handlers}>
     <label className="gi-drop" data-over={drop.over || undefined}>
@@ -533,19 +548,18 @@ export function GarmentImportPanel() {
   const { sketching, setSketching } = flow, [sketchError, setSketchError] = useState('');
   const sketchAbort = useRef<AbortController | null>(null);
   useEffect(() => () => sketchAbort.current?.abort(), []);
-  const words = flow.notes.trim(), canSketch = !flow.pending.front && words.length >= 3;
+  const words = flow.notes.trim(), choosing = flow.drawings.length > 0, canSketch = (choosing || !flow.pending.front) && words.length >= 3;
   const sketch = async () => {
     if (!canSketch || sketching) return;
     setSketching(true); setSketchError('');
     const controller = new AbortController(); sketchAbort.current = controller;
     try {
-      const image = await generateImage({ prompt: words, kind: 'technical-flat', transparent: false }, controller.signal);
-      const blob = await padSketch(await (await fetch(image)).blob());
+      const options = await drawGarmentOptions(words, controller.signal);
       flow.setImageType('trace-only');
       // Only bring prints over when the words asked for some.
       flow.setBring({ ...flow.bring, prints: asksForArtwork(words) });
-      flow.choose(new File([blob], SKETCH_FILE_NAME, { type: blob.type || 'image/png' }));
-    } catch (cause) { if ((cause as Error).name !== 'AbortError') setSketchError((cause as Error).message || 'The sketch could not be made. Try again.'); }
+      flow.setDrawings(options);
+    } catch (cause) { if ((cause as Error).name !== 'AbortError') setSketchError((cause as Error).message || 'The drawings could not be made. Try again.'); }
     finally { setSketching(false); }
   };
   return <nav className="section-pages gi-panel" aria-label={design ? 'Design to tech pack' : 'Import garment'}>
@@ -555,19 +569,19 @@ export function GarmentImportPanel() {
     {flow.stage === 'upload' && <>
       <ul className="gi-images">
         <li><label className="gi-row"><span className="section-page-icon">{flow.pending.front ? <img src={flow.pending.front.src} alt=""/> : <ImagePlus size={20} strokeWidth={1.7}/>}</span>
-          <span className="section-page-text"><strong>{flow.pending.front ? 'Front' : 'Choose image'}</strong><small>{flow.pending.front ? flow.pending.front.file.name : design ? 'Front of your design' : 'Front of the garment'}</small></span>
+          <span className="section-page-text"><strong>{choosing ? 'Use my own image' : flow.pending.front ? 'Front' : 'Choose image'}</strong><small>{choosing ? 'Instead of these drawings' : flow.pending.front ? flow.pending.front.file.name : design ? 'Front of your design' : 'Front of the garment'}</small></span>
           <input aria-label="Choose garment image" className="sr-only" type="file" data-illustrator="flat" accept={`image/png,image/jpeg,image/webp,${ILLUSTRATOR_ACCEPT}`}
             onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.choose(file); }}/></label></li>
-        {flow.pending.front && <li className="gi-image-back"><label className="gi-row"><span className="section-page-icon">{flow.pending.back ? <img src={flow.pending.back.src} alt=""/> : <ImagePlus size={20} strokeWidth={1.7}/>}</span>
+        {flow.pending.front && !choosing && <li className="gi-image-back"><label className="gi-row"><span className="section-page-icon">{flow.pending.back ? <img src={flow.pending.back.src} alt=""/> : <ImagePlus size={20} strokeWidth={1.7}/>}</span>
           <span className="section-page-text"><strong>Back</strong><small>{flow.pending.back ? flow.pending.back.file.name : 'Optional. Drawn to match if you skip it'}</small></span>
           <input aria-label="Choose back image" className="sr-only" type="file" data-illustrator="flat" accept={`image/png,image/jpeg,image/webp,${ILLUSTRATOR_ACCEPT}`}
             onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) flow.chooseBack(file); }}/></label>
           {flow.pending.back && <button type="button" className="gi-remove" aria-label="Remove back image" onClick={flow.removeBack}><X size={14} aria-hidden="true"/></button>}</li>}
       </ul>
-      <div className="gi-field"><span>Image is a</span>
+      {!choosing && <div className="gi-field"><span>Image is a</span>
         <div className="gi-segment" role="radiogroup" aria-label="Image type">{([['auto', 'Auto'], ['photo', 'Photo or sketch'], ['trace-only', 'Flat']] as const).map(([id, label]) =>
           <button key={id} type="button" role="radio" aria-checked={flow.imageType === id} onClick={() => flow.setImageType(id)}>{label}</button>)}</div>
-      </div>
+      </div>}
       <label className="gi-notes"><span>Describe it<small>{flow.notes.length >= DESCRIBE_MAX ? `Full: ${DESCRIBE_MAX} characters` : 'Optional'}</small></span>
         <textarea rows={4} maxLength={DESCRIBE_MAX}
           onPaste={event => { const [picture, second] = pastedPictures(event.clipboardData); if (!picture) return; event.preventDefault(); if (flow.pending.front) flow.chooseBack(picture); else { flow.choose(picture); if (second) flow.chooseBack(second); } }}
@@ -579,10 +593,12 @@ export function GarmentImportPanel() {
           <button key={key} type="button" role="switch" aria-checked={flow.bring[key]} className="gi-bring-row" onClick={() => flow.setBring({ ...flow.bring, [key]: !flow.bring[key] })}>
             <span>{label}</span><i aria-hidden="true"/></button>)}
       </fieldset>}
-      <p className="gi-tip"><Sparkles size={13} aria-hidden="true"/>{canSketch ? 'Ceriga AI draws it from your words, checks every detail, then draws the back to match.' : !flow.pending.front ? 'No picture? Describe any garment and Ceriga AI draws it.' : !flow.pending.back ? flow.notes.trim() ? 'Ceriga AI follows your description, and draws the back to match the front.' : 'The back is drawn to match once the front is read.' : 'Ceriga AI follows your description. It goes into the tech pack too.'}</p>
+      <p className="gi-tip"><Sparkles size={13} aria-hidden="true"/>{choosing ? 'None of them right? Add detail above, then draw three more.' : canSketch ? 'Ceriga AI draws three versions from your words. You pick one, and the back is drawn to match.' : !flow.pending.front ? 'No picture? Describe any garment and Ceriga AI draws it.' : !flow.pending.back ? flow.notes.trim() ? 'Ceriga AI follows your description, and draws the back to match the front.' : 'The back is drawn to match once the front is read.' : 'Ceriga AI follows your description. It goes into the tech pack too.'}</p>
       {sketchError && <p className="gi-tip" role="alert">{sketchError}</p>}
-      <footer className="gi-footer">{canSketch
-        ? <button type="button" className="gi-primary" disabled={sketching} onClick={() => void sketch()}>{sketching ? 'Drawing…' : 'Draw it from my words'}<PenLine size={16} aria-hidden="true"/></button>
+      <footer className="gi-footer">{choosing && !sketching
+        ? <><button type="button" className="gi-secondary" disabled={!canSketch} onClick={() => void sketch()}><RotateCcw size={15} aria-hidden="true"/>Three more</button>
+          <button type="button" className="gi-primary" disabled={flow.picked === null || !flow.pending.front} onClick={flow.start}>{flow.picked === null ? 'Pick one' : 'Use this one'}<ArrowRight size={16} aria-hidden="true"/></button></>
+        : canSketch || sketching ? <button type="button" className="gi-primary" disabled={sketching} onClick={() => void sketch()}>{sketching ? 'Drawing…' : 'Draw it from my words'}<PenLine size={16} aria-hidden="true"/></button>
         : <button type="button" className="gi-primary" disabled={!flow.pending.front} onClick={flow.start}>{design ? 'Read my design' : 'Read the garment'}<ArrowRight size={16} aria-hidden="true"/></button>}</footer>
     </>}
     {flow.stage === 'reading' && <>

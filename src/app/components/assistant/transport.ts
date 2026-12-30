@@ -84,6 +84,21 @@ export async function generateImage(body: { prompt: string; kind: string; transp
   }finally{await closeAiRequest(own);}
 }
 
+/** Different drawings of a described garment to choose from. One price for all of them. */
+export type DrawingOption = { image: string; name: string; note: string };
+export async function drawGarmentOptions(words: string, signal: AbortSignal): Promise<DrawingOption[]> {
+  const own = await confirmAssistantBilling('artwork_image', signal);
+  try {
+    const response = await post('image', { prompt: words, kind: 'technical-flat', transparent: false, options: 3 }, signal, own);
+    if (!response.ok) throw await failure(response);
+    const result = await response.json() as { image?: string; options?: DrawingOption[] };
+    const options = (result.options ?? []).filter(item => item?.image);
+    if (!options.length && result.image) options.push({ image: result.image, name: '', note: '' });
+    if (!options.length) throw new Error('No drawing came back. Please retry.');
+    return options;
+  } finally { await closeAiRequest(own); }
+}
+
 /** Complete the one approved request only after the browser's final artwork review. No provider work. */
 export async function finishAssistantBilling(billing: AiCustomerRequest | undefined, signal: AbortSignal) {
   if (!billing || !deferredBilling.has(billing)) return;

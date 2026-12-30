@@ -1,0 +1,14 @@
+.gdo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;width:100%;max-width:960px}
+.gdo .gdo-card.gdo-card{display:grid;align-content:start;gap:3px;height:auto;min-height:0;min-width:0;padding:0;border:0;border-radius:18px;background:none;color:#1f1f1d;font:inherit;text-align:left;white-space:normal;cursor:pointer;transition:transform .125s ease-out}
+.gdo .gdo-card.gdo-card:active{transform:scale(.985)}
+.gdo-art{position:relative;display:block;aspect-ratio:1;margin-bottom:8px;border-radius:18px;background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.09);overflow:hidden;transition:box-shadow .15s ease-out}
+.gdo-art img{display:block;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
+.gdo-card:hover .gdo-art{box-shadow:inset 0 0 0 1px rgba(0,0,0,.24)}
+.gdo-card[aria-pressed=true] .gdo-art,.gdo-card:focus-visible .gdo-art{box-shadow:inset 0 0 0 2px #1a1a1a}
+.gdo-card:focus-visible{outline:none}
+.gdo-art i{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#1a1a1a;color:#fff;opacity:0;transform:scale(.8);transition:opacity .15s ease-out,transform .15s ease-out}
+.gdo-card[aria-pressed=true] .gdo-art i{opacity:1;transform:none}
+.gdo-card strong{padding:0 4px;font-size:13px;font-weight:600}
+.gdo-card small{padding:0 4px;font-size:12px;line-height:1.4;color:#6b6b67}
+.ds-drawings{display:grid;justify-items:end;gap:14px;margin:0 0 16px}
+@media(prefers-reduced-motion:reduce){.gdo-card,.gdo-art,.gdo-art i{transition:none}}

@@ -320,7 +320,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Detect or import a whole garment without redrawing clean artwork.")
     parser.add_argument("photo")
     parser.add_argument("--reconstruct", action="store_true", help="Compatibility alias for the upload pipeline")
-    parser.add_argument("--input-type", choices=("auto", "photo", "trace-only", "estimated-back", "revision"), default="auto")
+    parser.add_argument("--input-type", choices=("auto", "photo", "trace-only", "estimated-back", "revision", "from-words"), default="auto")
     parser.add_argument("--detect-input", action="store_true", help="Return local input detection JSON without processing")
     parser.add_argument("--view", choices=("front", "back"), default="front")
     parser.add_argument("--garment-type", default="", help="What the garment is, read from its front; used to draw its back")
@@ -345,6 +345,8 @@ def process_upload(source_bytes: bytes, *, input_type: str = "auto", view: str =
         return estimate_back(source_bytes, garment_type, notes)
     if input_type == "revision":
         return revise_drawing(source_bytes, view=view, garment_type=garment_type, notes=notes)
+    if input_type == "from-words":
+        return trace_own_drawing(source_bytes, view=view, garment_type=garment_type, notes=notes)
     if input_type not in {"auto", "photo", "trace-only"}:
         raise GarmentError("inputType must be auto, photo or trace-only.")
     if view not in {"front", "back"}:
@@ -404,11 +406,43 @@ def missing_from_drawing(source_bytes: bytes, notes: str, view: str) -> str:
         return ""
 
 
+def trace_clean(drawing: Image.Image, *, view: str, garment_type: str, stage: str) -> dict:
+    """A finished drawing with its lines made fine and even, traced and kept with the garment."""
+    from clean_flat import prepare
+    from garment_trace_only import trace_only
+
+    progress("clean", "Straightening and closing every line")
+    drawing, cleaning = prepare(drawing)
+    buffer = io.BytesIO()
+    drawing.save(buffer, format="PNG")
+    progress("key", "Tracing the finished lines")
+    result = trace_only(buffer.getvalue(), view=view)
+    result["processingMode"] = "photo"
+    result["cleanDrawing"] = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    result["manifest"][f"{view}View"].update(cleanDrawing=result["cleanDrawing"], processingMode="photo")
+    if garment_type.strip():
+        result["manifest"]["garmentType"] = garment_type.strip()[:40]
+    result["process"].update(externalServicesUsed=True, inputStage=stage)
+    result["sourceManifest"].update(lineCleaning=cleaning)
+    return result
+
+
+def trace_own_drawing(source_bytes: bytes, *, view: str = "front", garment_type: str = "", notes: str = "") -> dict:
+    """The drawing the customer picked from the ones made from their words. It is only redrawn if a request is missing."""
+    words = notes.strip()[:600]
+    wanted = missing_from_drawing(source_bytes, words, view) if words else ""
+    if wanted:
+        return revise_drawing(source_bytes, view=view, garment_type=garment_type, notes=wanted)
+    with Image.open(io.BytesIO(source_bytes)) as opened:
+        if opened.width * opened.height > 24_000_000:
+            raise GarmentError("The drawing is too large.")
+        drawing = opened.convert("RGB")
+    return trace_clean(drawing, view=view, garment_type=garment_type, stage="openai-from-words")
+
+
 def revise_drawing(source_bytes: bytes, *, view: str = "front", garment_type: str = "", notes: str = "") -> dict:
     """The garment's own flat, redrawn with the changes the customer asked for and nothing else."""
     from asset_providers import AstraProvider
-    from clean_flat import prepare
-    from garment_trace_only import trace_only
 
     if not notes.strip():
         raise GarmentError("Say what to change.")
@@ -426,19 +460,8 @@ def revise_drawing(source_bytes: bytes, *, view: str = "front", garment_type: st
     if check["issues"]:
         progress("correction", "Correcting the drawing (about 45 seconds)")
         drawing = provider.raster.generateRevisionRaster(current, {**asked, "redrawFeedback": check["issues"]}, lambda label: progress("redraw", label))
-    progress("clean", "Straightening and closing every line")
-    drawing, cleaning = prepare(drawing)
-    buffer = io.BytesIO()
-    drawing.save(buffer, format="PNG")
-    progress("key", "Tracing the finished lines")
-    result = trace_only(buffer.getvalue(), view=view)
-    result["processingMode"] = "photo"
-    result["cleanDrawing"] = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
-    result["manifest"][f"{view}View"]["cleanDrawing"] = result["cleanDrawing"]
-    if garment_type.strip():
-        result["manifest"]["garmentType"] = garment_type.strip()[:40]
-    result["process"].update(externalServicesUsed=True, inputStage="openai-revision")
-    result["sourceManifest"].update(lineCleaning=cleaning, requestedChange=asked["notes"])
+    result = trace_clean(drawing, view=view, garment_type=garment_type, stage="openai-revision")
+    result["sourceManifest"].update(requestedChange=asked["notes"])
     return result
 
 

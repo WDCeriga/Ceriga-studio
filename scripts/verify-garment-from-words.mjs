@@ -27,4 +27,15 @@ let job = make(); assert.equal((await job.run()).image, image('first')); assert.
 job = make({ faults: ['Only one welt pocket; there should be two'] }); assert.equal((await job.run()).image, image('second')); assert.deepEqual(steps(job), ['responses', 'images/generations', 'responses', 'images/edits']); assert(job.calls[3][1].includes('Only one welt pocket') && job.calls[3][1].includes(words));
 job = make({ faults: ['Wrong'], editFails: true }); assert.equal((await job.run()).image, image('first'), 'a failed correction keeps the first drawing');
 job = make({ plan: false }); assert.equal((await job.run()).image, image('first')); assert.deepEqual(steps(job), ['responses', 'images/generations']); assert(job.calls[1][1].includes(words));
+// Three different versions to pick from, for one price and at most four AI calls. One failing never loses the rest.
+const offer = async ({ plan = true, broken = [] } = {}) => {
+  const calls = [], json = value => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } }); let drawn = 0;
+  const fetchImpl = async (url, init) => { const kind = url.split('/').slice(4).join('/'), body = JSON.parse(init.body); calls.push([kind, init.body]);
+    if (kind === 'responses') return plan ? json({ output_text: JSON.stringify({ garment: 'Skirt', versions: ['Short', 'Full', 'Slim'].map(name => ({ name, note: `${name} shape`, spec: `A ${name} pleated skirt.` })) }) }) : new Response('{}', { status: 500 });
+    const turn = drawn++; assert.match(body.prompt, /FINE black line/); return broken.includes(turn) ? new Response('{}', { status: 500 }) : json({ data: [{ b64_json: btoa(`drawing ${turn}`) }] }); };
+  const result = await api.generateAssistantImage({ apiKey: 'test', imageModel: 'image', chatModel: 'chat', vision: true, reasoning: 'none', fetchImpl }, { prompt: words, kind: 'technical-flat', options: 3 }, new AbortController().signal);
+  assert.equal(calls.length, 4); assert(calls.every(call => call[1].includes(words))); assert.equal(new Set(calls.map(call => call[1])).size, 4, 'each version is asked for differently'); return result.options;
+};
+assert.deepEqual((await offer()).map(item => item.name), ['Short', 'Full', 'Slim']); assert.equal((await offer({ broken: [0] })).length, 2); assert.equal((await offer({ plan: false })).length, 3); await assert.rejects(offer({ broken: [0, 1, 2] }));
+console.log('PASS: three different drawings are offered, even when one fails');
 console.log('PASS: any garment is planned, drawn, checked and corrected from the customer’s own words');
