@@ -4,6 +4,7 @@ import {GARMENT_SIZES} from '../lib/measurementGrading';
 
 import {tankTshirtNeck,tshirtTankNeckDepth,tankTshirtNeckMaster} from './tankTshirtNecks';
 import {racerbackLayers} from './tankRacerback';
+export {loadTankNeckArtwork,tankNeckArtworkReady} from './tankTshirtNecks';
 
 // Normalized front-opening profiles extracted from the existing regular T-shirt
 // inner-neck assets. Share the silhouette, fitting it to the tank's neck anchors.
