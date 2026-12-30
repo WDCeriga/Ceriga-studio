@@ -21,7 +21,7 @@ import { labelExportFaces, type GarmentLabel } from '../../data/garmentLabels';
 import type { PackagingDesign } from '../../data/packaging';
 import type { BuilderState } from '../../pages/Builder';
 import type { DesignElement } from '../../components/builder/PrintStudioEditor';
-import type { DetailSpec, TechPackLength } from './spec';
+import type { DetailSpec, TechPackLength, TechPackSpec } from './spec';
 import inter400 from '../../../assets/outline-fonts/inter-400-normal.ttf?url';
 import inter600 from '../../../assets/outline-fonts/inter-600-normal.ttf?url';
 
@@ -151,9 +151,35 @@ export async function realViewPictures(photos: RealViewPhotos): Promise<TechPack
   return Object.keys(out).length ? out : undefined;
 }
 
+/** Reference pictures as JPEG or PNG: an upload is often WebP, which a PDF cannot hold. One that cannot be read is listed by name instead. */
+export async function printableReferences(spec: TechPackSpec): Promise<TechPackSpec> {
+  const readable = async (src: string) => {
+    if (/^data:image\/(png|jpe?g);/i.test(src) && src.length < 1_500_000) return src;
+    try {
+      const image = new Image(); image.crossOrigin = 'anonymous'; image.src = src; await image.decode();
+      const scale = Math.min(1, 1600 / Math.max(image.naturalWidth || 1600, image.naturalHeight || 1600)), canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round((image.naturalWidth || 1600) * scale)); canvas.height = Math.max(1, Math.round((image.naturalHeight || 1600) * scale));
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height); context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', .88);
+    } catch { return undefined; }
+  };
+  const references: TechPackSpec['references'] = [];
+  for (const entry of spec.references) {
+    const files: { name: string; src?: string }[] = [];
+    for (const file of entry.files) files.push({ name: file.name, src: file.src ? await readable(file.src) : undefined });
+    references.push({ ...entry, files });
+  }
+  return { ...spec, references };
+}
+
 /** Two drawn frames. A tab in the background is given none, so exports carry on after a moment instead of stopping. */
 const frames = () => new Promise<void>(resolve => { const timer = setTimeout(resolve, 200); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); })); });
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+export const techPackFonts = async (): Promise<TechPackAssets['fonts']> => {
+  try { return { regular: await base64(inter400), semibold: await base64(inter600) }; } catch { return undefined; /* Helvetica is used instead. */ }
+};
 
 async function base64(url: string) {
   const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
@@ -176,7 +202,8 @@ export async function captureMounted(node: ReactNode, size: { width: number; hei
   const root = createRoot(host);
   try {
     root.render(<ArtworkExportContext.Provider value={true}>{node}</ArtworkExportContext.Provider>);
-    for (let i = 0; i < 120 && !ready(host); i++) await wait(50);
+    // The first drawing on a slow laptop can take many seconds; giving up early would fail the whole export.
+    for (let i = 0; i < 600 && !ready(host); i++) await wait(50);
     if (!ready(host)) return undefined;
     await document.fonts.ready;
     // Pictures choose their drawing size a moment after they appear.
@@ -208,9 +235,9 @@ async function capture(node: ReactNode, size: number, ready: (host: HTMLElement)
   }
 }
 
-const garmentReady = (host: HTMLElement) => host.querySelector('[data-tshirt-preview]')
-  ? Boolean(host.querySelector('[data-layer-id] svg path'))
-  : Boolean(host.querySelector('svg path'));
+// Uploads can hold straight-edged pieces drawn as polygons instead of paths.
+const DRAWN = 'svg :is(path, polygon, polyline, rect, image)';
+const garmentReady = (host: HTMLElement) => Boolean(host.querySelector(host.querySelector('[data-tshirt-preview]') ? `[data-layer-id] ${DRAWN}` : DRAWN));
 
 async function labelGraphics(state: BuilderState) {
   const surfaces = (state.garmentLabels ?? []).filter(label => label.artworkSurfaces).flatMap(label => labelExportFaces(label).map(face => readLabelSurface(face)));
@@ -286,16 +313,18 @@ export async function techPackAssets(input: {
   const { state, length } = input;
   const assets: TechPackAssets = { flats: {}, plain: {}, artwork: {}, labels: {}, details: {} };
   input.onStep?.('Fonts');
-  try { assets.fonts = { regular: await base64(inter400), semibold: await base64(inter600) }; } catch { /* Helvetica is used instead. */ }
+  assets.fonts = await techPackFonts();
   input.onStep?.('Garment views');
   const full = length !== 'short';
   const prepared = await labelGraphics(state);
   // Keep only one garment mounted at a time: four high-resolution composites can exhaust tablet memory.
-  for (const view of ['front', 'back'] as const) {
+  // An upload can have one view only; the pack then says the other was not supplied.
+  const views = (['front', 'back'] as const).filter(view => !state.importedGarment || state.importedGarment.parts.some(part => part.view === view));
+  for (const view of views) {
     assets.flats[view] = await garmentPictureForTechPack(state, view, false, prepared);
     if (full && input.undecorated !== false) assets.plain[view] = await garmentPictureForTechPack(state, view, true, prepared);
   }
-  if (!assets.flats.front || !assets.flats.back) throw new Error('The garment views could not be exported. Reopen the garment and retry.');
+  if (!views.length || views.some(view => !assets.flats[view])) throw new Error('The garment views could not be exported. Reopen the garment and retry.');
   if (full) {
     input.onStep?.('Artwork');
     // One at a time: photos with effects are drawn at full size and would fill an iPad's memory together.

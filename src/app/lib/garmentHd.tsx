@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { ProjectGarmentPreview } from '../components/studio/ProjectGarmentPreview';
+import { preloadGarmentSvgAssets } from '../data/garmentSvgCatalog';
 import { calmMoment } from './calmMoment';
 import { captureElement, drawSvgLayers, trimCanvas } from './garmentPicture';
 import { resolveStudioArtwork } from './studioArtwork';
@@ -65,6 +66,8 @@ export async function garmentPictureHd(state: Record<string, unknown>, garmentTy
  * interface size, card scaling) changes its size or sharpness. Longest side is at most `max` pixels.
  */
 export async function garmentCanvasHd(state: Record<string, unknown>, garmentType: string | null | undefined, max = 1600, view: 'front' | 'back' = 'front'): Promise<HTMLCanvasElement | null> {
+  // Fetch the garment's drawings first: the wait below gives up after 5 s, too short for them on a slow connection.
+  await preloadGarmentSvgAssets(Object.values(state.tshirtAssetSelection ?? {}).filter((id): id is string => typeof id === 'string')).catch(() => undefined);
   await calmMoment();
   const host = document.createElement('div');
   Object.assign(host.style, { position: 'fixed', left: '0', top: '0', zIndex: '-2147483647', width: '760px', height: '760px', pointerEvents: 'none', background: 'transparent' });

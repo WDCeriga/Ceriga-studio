@@ -223,6 +223,9 @@ function sizeFrom(doc: Doc, shot: Shot | undefined, view: 'front' | 'back') {
   return shot && perCm ? `about ${(shot.widthPx / perCm).toFixed(1)} × ${(shot.heightPx / perCm).toFixed(1)} cm (W × H)${doc.input.spec.sizes.length > 1 ? `, size ${doc.input.spec.baseSize}` : ''}` : undefined;
 }
 
+const artworkSize = (item: TechPackSpec['artwork'][number]) => item.sizeText || (item.widthCm > 0 ? `${item.widthCm.toFixed(1)} × ${item.heightCm.toFixed(1)} cm` : 'To confirm');
+const missingView = (doc: Doc, view: 'front' | 'back') => doc.input.spec.missingViews?.includes(view) ? `No ${view} view supplied` : undefined;
+
 /* ── pages ─────────────────────────────────────────────────────────────── */
 
 function views(doc: Doc, pictures: TechPackAssets['flats'], x: number, y: number, w: number, h: number) {
@@ -231,7 +234,7 @@ function views(doc: Doc, pictures: TechPackAssets['flats'], x: number, y: number
     const tx = x + i * (each + gap);
     doc.tile(tx, y, each, h);
     doc.eyebrow(view, tx + 4, y + 6);
-    doc.picture(pictures[view], tx + 5, y + 9, each - 10, h - 13);
+    doc.picture(pictures[view], tx + 5, y + 9, each - 10, h - 13, missingView(doc, view));
   });
 }
 
@@ -240,7 +243,7 @@ function cover(doc: Doc, contents: { title: string; page: number }[]) {
   doc.pageTitles.push('Cover'); doc.sections.push({ title: 'Cover', page: 1 });
   const split = doc.W * .54;
   doc.tile(doc.M, 24, split - doc.M - 4, doc.bottom - 24);
-  doc.picture(assets.flats.front, doc.M + 10, 30, split - doc.M - 24, doc.bottom - 36);
+  doc.picture(assets.flats.front ?? assets.flats.back, doc.M + 10, 30, split - doc.M - 24, doc.bottom - 36);
   const x = split + 4, w = doc.W - doc.M - x;
   let y = 32;
   if (settings.logo) {
@@ -302,7 +305,7 @@ function specSheet(doc: Doc) {
     doc.room(20, 'Spec sheet');
     doc.eyebrow('Artwork', doc.M, doc.y); doc.y += 2;
     doc.table([{ title: '#', width: 6 }, { title: 'Artwork', width: 40 }, { title: 'Method', width: 24 }, { title: 'Size (W × H)', width: 24 }, { title: 'Placement', width: 70 }],
-      spec.artwork.map(item => [String(item.number), item.name, item.method, `${item.widthCm.toFixed(1)} × ${item.heightCm.toFixed(1)} cm`, item.placement]), { title: 'Spec sheet', size: 7 });
+      spec.artwork.map(item => [String(item.number), item.name, item.method, artworkSize(item), item.placement]), { title: 'Spec sheet', size: 7 });
   }
   if (settings.includeQuantities && spec.quantities.length) quantityTable(doc, 'Spec sheet');
 }
@@ -383,13 +386,14 @@ function construction(doc: Doc) {
   const right = doc.content * .34, left = doc.content - right - 6, start = doc.y;
   if (assets.plain.front || assets.plain.back) {
     const x = doc.M + left + 6, h = (doc.bottom - start - 4) / 2;
-    (['front', 'back'] as const).forEach((view, i) => { doc.tile(x, start + i * (h + 4), right, h); doc.eyebrow(view, x + 3, start + i * (h + 4) + 5); doc.picture(assets.plain[view], x + 4, start + i * (h + 4) + 7, right - 8, h - 10); });
+    (['front', 'back'] as const).forEach((view, i) => { doc.tile(x, start + i * (h + 4), right, h); doc.eyebrow(view, x + 3, start + i * (h + 4) + 5); doc.picture(assets.plain[view], x + 4, start + i * (h + 4) + 7, right - 8, h - 10, missingView(doc, view)); });
   }
   const rows = [...spec.construction, ...spec.wash];
   if (rows.length) { doc.eyebrow('Construction details', doc.M, doc.y + 2); doc.y += 4; doc.y += doc.facts(rows, doc.M, doc.y, left, { labelWidth: 34, title: 'Construction' }) + 4; }
   doc.room(16, 'Construction');
   doc.eyebrow('Stitching', doc.M, doc.y + 2); doc.y += 4;
   if (spec.stitchingHidden) doc.paragraph('No visible stitching on the outside of the garment. Use blind or internal seams wherever possible.', doc.M, left);
+  else if (!spec.stitching.length) doc.paragraph('Not specified. Confirm on the first sample.', doc.M, left);
   else doc.table([{ title: 'Seam / area', width: 30 }, { title: 'Stitch', width: 28 }, { title: 'Thread', width: 16 }, { title: 'Density', width: 26 }, { title: 'Colour', width: 22 }],
     spec.stitching.map(row => [{ text: row.area, bold: true }, row.style, row.thread, row.density, { text: row.colour ?? 'Match body', swatch: row.colour }]), { w: left, title: 'Construction' });
   if (spec.trims.length) {
@@ -465,12 +469,12 @@ function artworkPlacement(doc: Doc) {
     doc.page(`Artwork · ${side}`, 'Placement, size and print method for each artwork');
     const left = doc.content * .42, start = doc.y;
     doc.tile(doc.M, start, left, doc.bottom - start);
-    doc.picture(assets.flats[side], doc.M + 6, start + 6, left - 12, doc.bottom - start - 12);
+    doc.picture(assets.flats[side], doc.M + 6, start + 6, left - 12, doc.bottom - start - 12, missingView(doc, side));
     doc.table([{ title: '#', width: 5 }, { title: 'Preview', width: 18 }, { title: 'Artwork', width: 30 }, { title: 'Method & finish', width: 24 }, { title: 'Size', width: 18 }, { title: 'Placement', width: 40 }],
       items.map(item => [
         { text: String(item.number), bold: true }, { text: '', image: assets.artwork[item.id], ground: spec.colours[0]?.hex },
         { text: [item.name, item.colours.length ? `${item.colours.length} colour${item.colours.length > 1 ? 's' : ''}: ${item.colours.slice(0, 4).join(', ')}${item.colours.length > 4 ? '…' : ''}` : ''].filter(Boolean).join('\n') },
-        `${item.method}\n${item.finish}`, `${item.widthCm.toFixed(1)} × ${item.heightCm.toFixed(1)} cm`, placementFrom(doc, assets.shots?.[item.id], item.side, item.placement) + (item.notes ? `\n${item.notes}` : ''),
+        `${item.method}\n${item.finish}`, artworkSize(item), placementFrom(doc, assets.shots?.[item.id], item.side, item.placement) + (item.notes ? `\n${item.notes}` : ''),
       ]), { x: doc.M + left + 6, w: doc.content - left - 6, title: `Artwork · ${side}`, rowHeight: 18, size: 7 });
     doc.type(6.5, 'normal', MUTED);
     doc.pdf.text(doc.lines('Positions are measured on the base size and are approximate. Match the sample to this view; send a strike-off for approval before bulk.', doc.content - left - 6), doc.M + left + 6, Math.min(doc.y + 2, doc.bottom));
@@ -487,7 +491,7 @@ function artworkDetail(doc: Doc) {
     doc.picture(assets.artwork[item.id], doc.M + 8, start + 8, left - 16, doc.bottom - start - 16);
     const x = doc.M + left + 6, w = doc.content - left - 6;
     doc.facts([
-      { label: 'Print size', value: `${item.widthCm.toFixed(1)} × ${item.heightCm.toFixed(1)} cm (W × H)` },
+      { label: 'Print size', value: item.sizeText || !item.widthCm ? artworkSize(item) : `${artworkSize(item)} (W × H)` },
       { label: 'Method', value: item.method }, { label: 'Finish', value: item.finish },
       { label: 'Placement', value: placementFrom(doc, assets.shots?.[item.id], item.side, item.placement) },
       ...(item.fonts.length ? [{ label: 'Fonts', value: item.fonts.join(', '), note: 'Outline text before printing, or use the supplied artwork file.' }] : []),
@@ -506,7 +510,7 @@ function artworkDetail(doc: Doc) {
 
 function labelsAndPackaging(doc: Doc, full: boolean) {
   const { spec, assets } = doc.input;
-  if (!spec.labels.length && !spec.packaging) return;
+  if (!spec.labels.length && !spec.packaging && !spec.branding?.length) return;
   doc.page('Labels & packaging', 'Branding the factory attaches and packs with the garment');
   const columnWidth = (doc.content - 6) / 2;
   let column = 0, rowTop = doc.y, rowHeight = 0;
@@ -535,6 +539,10 @@ function labelsAndPackaging(doc: Doc, full: boolean) {
       doc.type(9, 'bold'); doc.pdf.text('Packaging', x + pictureWidth + 5, y + 4);
       doc.facts(rows, x + pictureWidth + 5, y + 6, columnWidth - pictureWidth - 5, { labelWidth: 24, size: 7 });
     });
+  }
+  for (const item of spec.branding ?? []) {
+    const height = item.rows.reduce((sum, row) => sum + Math.max(1, doc.lines(row.value, columnWidth - 34).length) * doc.lineHeight(7.4) + 3.2, 10);
+    block(height, (x, y) => { doc.type(9, 'bold'); doc.pdf.text(item.title, x, y + 4); doc.facts(item.rows, x, y + 6, columnWidth, { labelWidth: 34, size: 7.4 }); });
   }
   if (full) for (const label of spec.labels) {
     const pictures = assets.labels[label.label.id] ?? [];
@@ -688,7 +696,8 @@ function layout(doc: Doc, contents: { title: string; page: number }[]) {
   artworkPlacement(doc);
   if (length === 'full') artworkDetail(doc);
   labelsAndPackaging(doc, length === 'full');
-  if (length === 'full') { qualityControl(doc); references(doc); }
+  if (length === 'full') qualityControl(doc);
+  if (length === 'full' || doc.input.spec.originals) references(doc);
   orderAndSignOff(doc, length === 'full');
 }
 

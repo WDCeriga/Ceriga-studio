@@ -1,13 +1,14 @@
 import {resolveArtworkClips} from '../../lib/artworkClipping';
 import { getArtworkScene } from './artwork-engine/state/scene';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, Check, Download, ImagePlus, Info, X } from 'lucide-react';
 import { itemsOf, useBrandKit } from '../../lib/brandKit';
 import { listLocalAssetProjects } from '../../lib/assetLibrary';
 import { friendlyError } from '../../lib/friendlyError';
 import { AdvancedColorPopover } from './PrintStudioColorPopover';
-import { buildTechPackSpec, type Check as ReadinessCheck, type TechPackLength, type TechPackSettings, type TechPackSource } from '../../lib/techPack/spec';
-import type { RealViewPhotos } from '../../lib/techPack/assets';
+import { buildTechPackSpec, type Check as ReadinessCheck, type TechPackLength, type TechPackSettings, type TechPackSource, type TechPackSpec } from '../../lib/techPack/spec';
+import type { RealViewPhotos, TechPackAssets } from '../../lib/techPack/assets';
 import './tech-pack-export.css';
 
 export type StoredTechPackSettings = Partial<Omit<TechPackSettings, 'logo'>> & { logo?: string; history?: { version: number; date: string; length: string }[] };
@@ -38,8 +39,13 @@ function Toggle({ label, hint, value, onChange }: { label: string; hint: string;
   return <button type="button" className="tp-toggle" role="switch" aria-checked={value} onClick={() => onChange(!value)}><span><strong>{label}</strong><small>{hint}</small></span><i><b /></i></button>;
 }
 
-export function TechPackExportDialog({ source, stored, onSave, onClose, artworkSvgs, onGoTo, realViewPhotos, latestRealViewPhotos, measurementGuide, designShots }: {
-  source: TechPackSource;
+/** A tech pack made from the customer's own pictures, with no Builder garment behind it. */
+export type DesignPack = { name: string; unit: TechPackSettings['unit']; spec: (unit: TechPackSettings['unit']) => TechPackSpec; assets: (accent: string, onStep: (text: string) => void) => Promise<TechPackAssets> };
+
+export function TechPackExportDialog({ source, design, stored, onSave, onClose, artworkSvgs, onGoTo, realViewPhotos, latestRealViewPhotos, measurementGuide, designShots }: {
+  /** The Builder's garment. Without one, `design` says what goes in the same document. */
+  source?: TechPackSource;
+  design?: DesignPack;
   stored?: StoredTechPackSettings;
   onSave: (settings: StoredTechPackSettings) => void;
   onClose: () => void;
@@ -57,10 +63,10 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
 }) {
   const { kit, userId, authReady } = useBrandKit();
   const history = stored?.history ?? [];
-  const defaultStyle = useMemo(() => 'CS-' + (source.state.productId || 'STYLE').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), [source.state.productId]);
+  const defaultStyle = useMemo(() => 'CS-' + (source?.state.productId || 'STYLE').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), [source?.state.productId]);
   const [settings, setSettings] = useState<TechPackSettings>(() => ({
     length: 'standard', brandName: kit?.name ?? '', accent: '#171717', styleNumber: defaultStyle, season: '', preparedFor: '', contact: '',
-    paper: 'A4', unit: source.state.measurementUnit === 'in' ? 'in' : 'cm', includeQuantities: true, includeSignOff: true, confidential: true, status: 'For sampling',
+    paper: 'A4', unit: (source?.state.measurementUnit ?? design?.unit) === 'in' ? 'in' : 'cm', includeQuantities: true, includeSignOff: true, confidential: true, status: 'For sampling',
     ...stored, version: (history.at(-1)?.version ?? 0) + 1,
   }));
   const [photos, setPhotos] = useState<RealViewPhotos | null>(null);
@@ -89,21 +95,23 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
   }, [authReady, userId, logoItem?.assetId]);
   useEffect(() => { const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !phase.busy) onClose(); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [phase.busy, onClose]);
 
-  const spec = useMemo(() => buildTechPackSpec(source, { unit: settings.unit }), [source, settings.unit]);
+  const spec = useMemo(() => source ? buildTechPackSpec(source, { unit: settings.unit }) : design!.spec(settings.unit), [source, design, settings.unit]);
   const sections = useMemo(() => {
     const list = settings.length === 'short' ? ['Spec sheet', 'Measurements', 'Materials & colour'] : ['Cover & contents', 'Measurements', 'Materials & colour', 'Construction'];
     if (withRealView) list.splice(1, 0, 'Real view');
-    if (measurementGuide && settings.length !== 'short' && spec.measurements.length) list.splice(list.indexOf('Measurements'), 0, 'Measurement guide');
+    if ((measurementGuide || design) && settings.length !== 'short' && spec.measurements.length) list.splice(list.indexOf('Measurements'), 0, 'Measurement guide');
     if (settings.length !== 'short') {
+      if (spec.details.length) list.push('Details & trims');
       for (const side of ['front', 'back'] as const) if (spec.artwork.some(item => item.side === side)) list.push(`Artwork · ${side}`);
       if (settings.length === 'full' && spec.artwork.length) list.push(`Artwork details (${spec.artwork.length})`);
-      if (spec.labels.length || spec.packaging) list.push('Labels & packaging');
+      if (spec.labels.length || spec.packaging || spec.branding?.length) list.push('Labels & packaging');
       if (settings.length === 'full' && spec.labels.length) list.push(`Label artwork (${spec.labels.length})`);
-      if (settings.length === 'full' && spec.references.length) list.push('References');
+      if (settings.length === 'full') list.push('Quality control');
+      if (spec.references.length && (settings.length === 'full' || spec.originals)) list.push('References');
       list.push(settings.length === 'full' ? 'Notes, order & approval' : 'Order & approval');
     }
     return list;
-  }, [settings.length, settings.includeSignOff, settings.includeQuantities, spec, withRealView, measurementGuide]);
+  }, [settings.length, settings.includeSignOff, settings.includeQuantities, spec, withRealView, measurementGuide, design]);
   const missing = spec.checks.filter(check => check.level === 'missing');
 
   const upload = (file?: File) => {
@@ -118,8 +126,9 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
     setPhase({ busy: true, step: 'Preparing' });
     try {
       const [{ techPackAssets }, { renderTechPack }] = await Promise.all([import('../../lib/techPack/assets'), import('../../lib/techPack/render')]);
-      const { realViewPictures } = await import('../../lib/techPack/assets');
-      const assets = await techPackAssets({ state: source.state, artwork: spec.artwork.map(item => item.element), artworkContext: source.artwork, details: spec.details, packaging: source.packaging, length: settings.length, onStep: step => setPhase({ busy: true, step }) });
+      const { realViewPictures, printableReferences } = await import('../../lib/techPack/assets');
+      const onStep = (step: string) => setPhase({ busy: true, step });
+      const assets = !source ? await design!.assets(settings.accent, onStep) : await techPackAssets({ state: source.state, artwork: spec.artwork.map(item => item.element), artworkContext: source.artwork, details: spec.details, packaging: source.packaging, length: settings.length, onStep });
       if (designShots && (spec.details.length || spec.artwork.length)) {
         setPhase({ busy: true, step: 'Details & artwork close-ups' });
         assets.shots = await designShots([
@@ -146,19 +155,20 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
         assets.realView = await realViewPictures(Object.fromEntries(realSides.filter(view => found[view]).map(view => [view, found[view]])));
       }
       setPhase({ busy: true, step: 'Laying out pages' });
-      const date = new Date(), garmentColour = getArtworkScene().surfaceColour;
+      const printed = await printableReferences(spec);
+      const date = new Date(), garmentColour = source ? getArtworkScene().surfaceColour : '#ffffff', context = source?.artwork ?? spec.artwork.map(item => item.element);
       const nextHistory = [...history, { version: settings.version, date: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), length: LENGTH_NAMES[settings.length] }];
       // The brand-kit logo is shown in this window but not stored in settings; the PDF needs it too.
       const printLogo = settings.noLogo ? undefined : settings.logo ?? brandLogo ?? undefined;
-      const result = renderTechPack({ spec, settings: { ...settings, logo: printLogo }, assets, date, history: nextHistory });
+      const result = renderTechPack({ spec: printed, settings: { ...settings, logo: printLogo }, assets, date, history: nextHistory });
       let download: { blob: Blob; fileName: string } = result;
       if (settings.includeFiles !== false) {
         // One folder for the factory: the PDF, and each logo, artwork, patch and label as its own file.
         const [{ techPackFolder }, { artworkFile }] = await Promise.all([import('../../lib/techPack/files'), import('../../lib/printFiles')]);
         const svgs = artworkSvgs && spec.artwork.length ? await artworkSvgs().catch(() => []) : [];
         download = await techPackFolder({ spec, assets, pdf: result, logo: printLogo, svgs, onStep: step => setPhase({ busy: true, step }),
-          films: async id => { const item = spec.artwork.find(row => row.id === id); return item && (await import('../../lib/printFiles')).standardFilms(resolveArtworkClips(item.element, source.artwork), item.name, item.element.width / item.widthCm, garmentColour); },
-          artworkFile: element => artworkFile(element, source.artwork) });
+          films: async id => { const item = spec.artwork.find(row => row.id === id); return item && (await import('../../lib/printFiles')).standardFilms(resolveArtworkClips(item.element, context), item.name, item.element.width / item.widthCm, garmentColour); },
+          artworkFile: element => artworkFile(element, context) });
       }
       const url = URL.createObjectURL(download.blob), anchor = document.createElement('a');
       anchor.href = url; anchor.download = download.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();
@@ -182,7 +192,8 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
 
   const logo = settings.noLogo ? undefined : settings.logo ?? brandLogo ?? undefined;
   const hasLogo = Boolean(settings.logo ?? brandLogo);
-  return <div className="tp-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !phase.busy) onClose(); }}>
+  // Outside the page it opens from, so no page's own button styles reach it: the window is the same everywhere.
+  return createPortal(<div className="tp-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !phase.busy) onClose(); }}>
     <div className="tp-dialog" role="dialog" aria-modal="true" aria-labelledby="tp-title">
       <header className="tp-head">
         <div><h2 id="tp-title">Export tech pack</h2><p>A PDF your factory can make the garment from.</p></div>
@@ -255,7 +266,7 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
           <div className="tp-preview" style={{ ['--tp-accent' as string]: settings.accent }}>
             <div className="tp-preview-page">
               
-              <div className="tp-preview-head">{logo ? <img src={logo} alt="" /> : null}<strong>{settings.brandName || 'Your brand'}</strong><small>{source.projectName}</small></div>
+              <div className="tp-preview-head">{logo ? <img src={logo} alt="" /> : null}<strong>{settings.brandName || 'Your brand'}</strong><small>{source?.projectName ?? design?.name}</small></div>
               <div className="tp-preview-lines"><i /><i /><i /></div>
               <div className="tp-preview-block"><i /><i /><i /></div>
             </div>
@@ -277,5 +288,5 @@ export function TechPackExportDialog({ source, stored, onSave, onClose, artworkS
         <button type="button" className="tp-primary" disabled={phase.busy} onClick={() => void run()}><Download size={14} />{phase.busy ? 'Making tech pack' : settings.includeFiles !== false ? 'Download PDF + files' : 'Download PDF'}</button>
       </footer>
     </div>
-  </div>;
+  </div>, document.body);
 }

@@ -12,8 +12,9 @@ const rawText={name:'raw-text',setup(b){
 }};
 export async function renderTankThumbnail(){
  const out='node_modules/.cache/tank-thumbnail.mjs';
- await build({stdin:{contents:"export {tankThumbnail} from './src/app/data/tankTop';",resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'esm',outfile:out,plugins:[rawText],logLevel:'error'});
- const {tankThumbnail}=await import(new URL('../'+out+'?t='+Date.now(),import.meta.url));
+ await build({stdin:{contents:"export {tankThumbnail,loadTankNeckArtwork} from './src/app/data/tankTop';",resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'esm',outfile:out,plugins:[rawText],logLevel:'error'});
+ const {tankThumbnail,loadTankNeckArtwork}=await import(new URL('../'+out+'?t='+Date.now(),import.meta.url));
+ await loadTankNeckArtwork();
  return decodeURIComponent(tankThumbnail().replace(/^data:image\/svg\+xml,/,''));
 }
 if(import.meta.url===new URL('file:///'+path.resolve(process.argv[1]).replace(/\\/g,'/')).href){

@@ -7,11 +7,13 @@ import { OrderCommunication } from '../../components/orders/OrderCommunication';
 import { useOrderThreads } from '../../components/orders/useOrderThreads';
 import { InternalOrderTask } from '../../components/superadmin/InternalOrderTask';
 import { OrderFilesTab, OrderGarment, ProductionUpdates } from '../../components/superadmin/order/AdminOrderContent';
-import { useOrderFiles } from '../../components/superadmin/order/orderFiles';
+import { createUploadSignedUrls } from '../../lib/ordersDb';
+import { fileRole, loadOrderFiles, useOrderFiles } from '../../components/superadmin/order/orderFiles';
 import { OrderPaymentsCard } from '../../components/superadmin/order/OrderPaymentsCard';
 import { FactoryPaymentsCard } from '../../components/manufacturer/order/FactoryPaymentsCard';
 import { FactorySampleReview } from '../../components/manufacturer/FactorySampleReview';
 import { PhoneLink } from '../../components/orders/PhoneLink';
+import { StepDays } from '../../components/orders/StepDays';
 import { SkipStage } from '../../components/superadmin/order/SkipStage';
 import { Card, Facts, orderText, useOrderText } from '../../components/manufacturer/order/parts';
 import { Empty, GarmentArt, HealthPill, boardText, dueText, joined, shortDate, useBoardText } from '../../components/orders/board/parts';
@@ -40,7 +42,6 @@ import {
   Mail,
   Send,
   Star,
-  Truck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
@@ -78,7 +79,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
 import { cn } from '../../components/ui/utils';
 
 const EXPORT_LABEL = {
@@ -138,9 +138,6 @@ export function SuperAdminOrderDetail() {
     <CustomClothingOrderDetail
       key={order.id}
       {...header}
-      onOpsChange={async(patch) => {
-        const saved=await patchOrder(order.id,patch);if(!saved)throw new Error('Order update was not saved. Please try again.');void board.refresh();
-      }}
       onOpsSubmitPricing={async (rows) => {
         const ok = await patchOrder(order.id, {
           approvedPrices: rows.map(row=>({id:row.id,cents:row.cents,...row.charges})),
@@ -360,6 +357,16 @@ function builderUrl(techPack: CustomerTechPackRef) {
 
 /** Generate + download the real tech pack PDF for an order (live from the linked project). */
 async function exportOrderTechPackPdf(order: SuperAdminOrder): Promise<void> {
+  // The tech pack made when the order was placed is the one the factory works from.
+  const attached = await loadOrderFiles(order.id).then(({ files }) => files.find(file => fileRole(file.path) === 'techpack')).catch(() => undefined);
+  const url = attached && (await createUploadSignedUrls([attached.path]).catch(() => ({} as Record<string, string>)))[attached.path];
+  const saved = url ? await fetch(url).then(response => response.ok ? response.blob() : undefined).catch(() => undefined) : undefined;
+  if (saved) {
+    const link = document.createElement('a'), local = URL.createObjectURL(saved);
+    link.href = local; link.download = `Tech pack - ${order.productName || order.id}.pdf`; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(local), 30000);
+    return;
+  }
   const techPack = order.customerTechPack;
   const techPackLike = order as unknown as {
     specifications?: Parameters<typeof resolveTechPackData>[0]['specifications'];
@@ -553,14 +560,9 @@ function TechPackOrderDetail(header: HeaderProps) {
 }
 
 function CustomClothingOrderDetail({
-  onOpsChange,
   onOpsSubmitPricing,
   ...header
 }: HeaderProps & {
-  onOpsChange?: (patch: {
-    tracking?: string | null;
-    opsNotes?: string | null;
-  }) => Promise<void>;
   onOpsSubmitPricing?: (rows: {
     id: string;
     label: string;
@@ -592,9 +594,6 @@ function CustomClothingOrderDetail({
   const [savingPricing,setSavingPricing]=useState(false);
   const [shippingReady,setShippingReady]=useState(false);
   const [charges,setCharges]=useState<Record<string,Record<string,string>>>({});
-  const [tracking, setTracking] = useState(order.trackingNumber ?? '');
-  const [savingTracking, setSavingTracking] = useState(false);
-  const trackingLock=useRef(false);
   const [submitted, setSubmitted] = useState(false);
 
   const canReview = order.status === 'pending_review' && quoteTiers.length > 0;
@@ -682,6 +681,7 @@ function CustomClothingOrderDetail({
         {isSupabaseConfigured && order.kind !== 'techpack' && <FactorySampleReview orderId={order.id} canAnswer={false} />}
         {order.routingVersion === 2 && <div className="od-legacy od-plain"><OrderRoutingHistory orderId={order.id} /></div>}
       </div><aside>
+        {isSupabaseConfigured && order.kind !== 'techpack' && <StepDays key={'days' + order.id} orderId={order.id} />}
         <SummaryCard order={order} stage={stage} />
         <CustomerCard order={order} />
         <ManufacturerCard order={order} />
@@ -755,16 +755,6 @@ function CustomClothingOrderDetail({
       {tab === 'shipping' && <div className="op-columns"><div>
         {!fulfilment || !isSupabaseConfigured ? <Card title={o('shippingClosed')} text={t('adminOrderDetail.shippingClosedText')} /> : <div className="op-card od-legacy"><OrderQualityControl orderId={order.id} view="delivery" /></div>}
       </div><aside>
-        {fulfilment && <Card title={t('adminOrders.tracking')}><form className="od-tracking" onSubmit={async (e) => {
-          e.preventDefault();
-          if (trackingLock.current) return; trackingLock.current = true; setSavingTracking(true);
-          try { if (!onOpsChange) throw new Error('Order updates are unavailable'); await onOpsChange({ tracking: tracking.trim() || null }); toast.success(cerigaTranslate('interface.text_fbbee35a17c54c96')); }
-          catch (err) { toast.error(cerigaTranslateLabel(err instanceof Error ? err.message : 'Tracking could not be saved')); }
-          finally { trackingLock.current = false; setSavingTracking(false); }
-        }}>
-          <Input value={tracking} onChange={(e) => setTracking(e.target.value)} aria-label={cerigaTranslate('interface.text_655d949d53580045')} placeholder={cerigaTranslate('interface.text_655d949d53580045')} />
-          <button type="submit" className="ob-button" disabled={savingTracking}><Truck aria-hidden />{savingTracking ? cerigaTranslate('common.saving') : cerigaTranslate('interface.text_84991bae1c6db15b')}</button>
-        </form></Card>}
         <SummaryCard order={order} stage={stage} />
         <DeliveryCard order={order} />
       </aside></div>}

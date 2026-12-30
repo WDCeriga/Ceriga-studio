@@ -10,6 +10,7 @@ import {
 } from '../../lib/statisticsV2';
 import { featureName, garmentName, secondsLabel, stepSection, stepTitle, type SessionReport } from './SuperAdminStatisticsView';
 import { CURRENCIES, COLORS, INK, num, dec, pct, daysLabel, hoursLabel, minutesLabel, shortDate, monthName, moneyFormat, totalMoney, sumMoney, Delta, Kpi, Card, Empty, Meter, Stack, Legend, Tag, Columns, LineChart, Table, Rows, BarList } from './statisticsParts';
+import { StepDaysReport } from '../orders/StepDays';
 import './superadmin-statistics.css';
 
 /** Superadmin Statistics v2 (Figma "Statistics · Redesign"). The manufacturer statistics page is separate. */
@@ -212,10 +213,7 @@ function Orders(c: Ctx) {
   const bands: [string, (n: number) => boolean][] = [['<50', n => n < 50], ['50–99', n => n >= 50 && n < 100], ['100–249', n => n >= 100 && n < 250], ['250–499', n => n >= 250 && n < 500], ['500+', n => n >= 500]];
   const moq = new Map(r.factories.map(f => [f.id, f.moq]));
   const withMoq = sized.filter(o => o.factory && moq.get(o.factory) != null);
-  const stages: [string, keyof OrderFact][] = [['quote', 'quoteH'], ['accept', 'acceptH'], ['production', 'prodH'], ['qc', 'qcH'], ['shipping', 'shipH']];
   const finished = orders.filter(o => within(o.created, from - 365 * 864e5, to));
-  const stageDays = (sample: boolean, q?: number) => stages.map(([, k]) => { const xs = finished.filter(o => o.sample === sample && o.type !== 'techpack').map(o => o[k] as number | null); return toDays(q ? quantile(xs, q) : median(xs)); });
-  const sampleStages = stageDays(true), bulkStages = stageDays(false), bulkSlow = stageDays(false, 0.9);
   const rounds = finished.filter(o => o.qcRounds > 0);
   const refunds = r.money.adjustments.filter(a => a.kind === 'refund' && within(a.on, from, to)), disputes = r.money.adjustments.filter(a => a.kind === 'chargeback' && within(a.on, from, to));
   const reasons = Object.entries([...refunds, ...disputes].reduce<Record<string, number>>((acc, a) => { const k = (a.reason || '').trim(); if (k) acc[k] = (acc[k] || 0) + 1; return acc; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 4);
@@ -259,15 +257,7 @@ function Orders(c: Ctx) {
       </Card>
     </div>
     <div className="st2-grid st2-grid-wide">
-      <Card title={t('adminStatsV2.timePerStage')} help={t('adminStatsV2.timePerStageHelp')}>
-        <Legend items={stages.map(([k], i) => [t('adminStatsV2.stage_' + k), COLORS[i]])} />
-        {[[t('adminStatsV2.sample'), sampleStages], [t('adminStatsV2.bulk'), bulkStages]].map(([label, list]) => {
-          const values = list as (number | null)[], total = values.reduce<number>((n, v) => n + (v ?? 0), 0);
-          return <div key={label as string} className="st2-stage"><span>{label as string}</span><Stack parts={values.map((v, i) => ({ value: v ?? 0, color: COLORS[i] }))} /><b>{total ? daysLabel(total) : t('adminStatsV2.none')}</b></div>;
-        })}
-        <Table head={[t('adminStatsV2.stage'), t('adminStatsV2.sample'), t('adminStatsV2.bulk'), t('adminStatsV2.bulkSlowest')]}
-          rows={stages.map(([k], i) => [t('adminStatsV2.stage_' + k), daysLabel(sampleStages[i]), daysLabel(bulkStages[i]), daysLabel(bulkSlow[i])])} />
-      </Card>
+      <StepDaysReport />
       <Card title={t('adminStatsV2.qcIssues')} help={t('adminStatsV2.qcIssuesHelp')}>
         {r.qc.defects.length ? <BarList format={num} rows={r.qc.defects.map(d => ({ label: d.title, value: d.count }))} /> : <Empty text={t('adminStatsV2.noDefects')} />}
         <div className="st2-pair"><div><span>{t('adminStatsV2.avgRounds')}</span><strong>{rounds.length ? dec(rounds.reduce((n, o) => n + o.qcRounds, 0) / rounds.length) : t('adminStatsV2.none')}</strong></div>

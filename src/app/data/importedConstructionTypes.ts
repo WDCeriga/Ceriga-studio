@@ -69,10 +69,10 @@ export function detectConstructionTypes(garment: ImportedGarment): ImportedConst
   const sleeveLength = sleeveless ? undefined : first(notes, [[/long[- ]sleeve|long (set-in |raglan )?sleeves|full-length sleeve/, 'Long'], [/three-quarter|3\/4/, 'Three-quarter'],
     [/elbow/, 'Elbow'], [/cap sleeve/, 'Cap'], [/short[- ]sleeve|short (set-in |raglan )?sleeves/, 'Short']])
     ?? (roles.has('cuff') || /jacket|hoodie|sweatshirt|coat/.test(notes) ? 'Long' : undefined);
-  const hem = first(notes, [[/drawcord|drawstring/, 'Drawcord'], [/rib(bed)? (hem|waistband|band)|hem band|banded hem/, 'Ribbed band'],
+  const hem = first(notes, [[/(drawcord|drawstring)\w*( at| in| through)?( the)? (hem|waist)|(hem|waist)\w*( with)?( an?)?( \w+)? (drawcord|drawstring)/, 'Drawcord'], [/rib(bed)? (hem|waistband|band)|hem band|banded hem/, 'Ribbed band'],
     [/elastic(ated)? hem|elastic waist/, 'Elasticated'], [/hem gathers|gathered hem|gathers at/, 'Gathered'], [/curved hem|shirttail/, 'Curved'],
     [/side split|split hem|side vent/, 'Split side'], [/raw (hem|edge)/, 'Raw edge'], [/straight hem|hemmed/, 'Straight']])
-    ?? (roles.has('hem') ? 'Straight' : undefined);
+    ?? (/\brib\w* (hem|waist)|\b(hem|waist)\w* rib/.test(names) ? 'Ribbed band' : roles.has('hem') ? 'Straight' : undefined);
   const cuff = sleeveless ? 'None' : first(notes, [[/tab[- ]adjust/, 'Tab adjusted'], [/rib(bed)? cuff/, 'Ribbed'], [/elastic(ated)? cuff/, 'Elasticated'],
     [/button(ed)? cuff|barrel cuff/, 'Button'], [/raw (cuff|edge)/, 'Raw edge']])
     ?? (roles.has('cuff') ? 'Ribbed' : sleeveLength === 'Short' ? 'Plain hem' : undefined);

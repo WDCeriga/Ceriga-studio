@@ -422,16 +422,27 @@ function metalFor(garment: ImportedGarment) {
   return ZIP_METALS.find(item => item.id === 'silver')!;
 }
 
+/** A zip the AI drew shut is the Builder's own zip as soon as it is touched, at the size the Builder would sew in. */
+const sewnWidth = (zip: DrawnZip) => Math.max(zip.tape / ZIP_TAPE, 12, Math.min(80, Math.hypot(zip.end.x - zip.start.x, zip.end.y - zip.start.y) * .06));
+/** Saved before drawn zips worked like that: it opened along a made-up shape of its own. */
+function asSewnZip(detail: GarmentDetail, zip: DrawnZip): GarmentDetail {
+  const opening = detail.opening;
+  if (zip.open || !opening?.rails) return detail;
+  const width = Math.abs(opening.width - opening.defaults.width) < .01 ? sewnWidth(zip) : opening.width, drawn = detail.zipAsDrawn ? JSON.parse(detail.zipAsDrawn) as unknown[] : undefined;
+  if (drawn) drawn[17] = sewnWidth(zip);
+  const { rails: _rails, ...rest } = opening, { zipHardwareScale: _scale, ...other } = detail;
+  return { ...other, opening: { ...rest, width, defaults: { ...rest.defaults, width: sewnWidth(zip) } }, ...(drawn ? { zipAsDrawn: JSON.stringify(drawn) } : {}) };
+}
 function zipDetail(garment: ImportedGarment, zip: DrawnZip, details: GarmentDetail[], colour: string, inside: string, drawn?: string): GarmentDetail {
   // Teeth and a tag drawn in their own colour keep it until a metal is chosen.
-  const width = zip.tape / ZIP_TAPE, metal = zip.hardware && drawn ? { color: drawn } : metalFor(garment);
+  const width = zip.open ? zip.tape / ZIP_TAPE : sewnWidth(zip), metal = zip.hardware && drawn ? { color: drawn } : metalFor(garment);
   const defaults = { start: zip.start, end: zip.end, width, attachment: 'free' as const, facingColor: inside, ...(zip.curve ? { curve: zip.curve } : {}) };
   const detail: GarmentDetail = { ...createGarmentDetail('zip', details, colour, 'zip-01'), name: zip.label.replace(/\b(zipper)\b/i, 'zip').slice(0, 60), selected: false, view: zip.view, importedClosureId: zip.id, ...(zip.parts.length > 1 ? { importedClosureParts: zip.parts } : {}), zipDrawing: zip.drawing,
     zipTeeth: 'metal', zipSliderPosition: zip.open, hardware: metal.color, zipTeethColor: zip.plain ? metalFor(garment).color : metal.color, zipSliderColor: metal.color, zipPullColor: metal.color, freeResize: true,
     // As big as the slider and pull the AI drew.
-    ...(zip.hardware ? { zipHardwareScale: zip.tape / 8 * 48 / width } : zip.slider ? { zipHardwareScale: Math.min((zip.slider.to - zip.slider.from) / 66, zip.slider.half / 9) * 48 / width } : {}),
+    ...(!zip.open ? {} : zip.hardware ? { zipHardwareScale: zip.tape / 8 * 48 / width } : zip.slider ? { zipHardwareScale: Math.min((zip.slider.to - zip.slider.from) / 66, zip.slider.half / 9) * 48 / width } : {}),
     rotation: (Math.atan2(zip.end.y - zip.start.y, zip.end.x - zip.start.x) * 180 / Math.PI - 90 + 360) % 360,
-    opening: { ...defaults, version: 1, closure: 'zip', rails: !zip.open ? zip.rails : shapeOf(garment, zip).inner.size ? { ...zip.rails, edges: shapeOf(garment, zip).edges } : { ...zip.rails, inside: true }, defaults: structuredClone(defaults) } };
+    opening: { ...defaults, version: 1, closure: 'zip', ...(zip.open ? { rails: shapeOf(garment, zip).inner.size ? { ...zip.rails, edges: shapeOf(garment, zip).edges } : { ...zip.rails, inside: true as const } } : {}), defaults: structuredClone(defaults) } };
   const tab = shapeOf(garment, zip).tab;
   if (tab) detail.zipTab = { part: tab.part, color: garment.parts.find(part => part.id === tab.part)?.color ?? colour, shape: tab.shape, ink: tab.ink, grain: tab.grain, length: tab.length, half: tab.half, ...(tab.metal ? { metal: tab.metal, from: tab.from, strip: zip.strip } : {}) };
   return { ...detail, zipAsDrawn: look(detail) };
@@ -458,7 +469,7 @@ export function withDrawnZips(garment: ImportedGarment | undefined, details: Gar
     drawn[drawn.length - 1] = facingColor;
     return { ...detail, opening: { ...opening, facingColor, defaults: { ...opening.defaults, facingColor } }, zipAsDrawn: JSON.stringify(drawn) };
   };
-  const next = kept.map(tabColour).map(insideColour).map(detail => {
+  const next = kept.map(detail => { const zip = own(detail) && zips.find(item => item.id === detail.importedClosureId); return zip ? asSewnZip(detail, zip) : detail; }).map(tabColour).map(insideColour).map(detail => {
     const fill = own(detail) && isZipAsDrawn(detail) ? tapeOf(detail.importedClosureId!) : undefined;
     if (!fill || fill === detail.fill) return detail;
     const recoloured = { ...detail, fill };
@@ -651,6 +662,9 @@ function shapeOf(garment: ImportedGarment, zip: DrawnZip): ZipShape {
       }
     }
   } else if (!curved) {
+    // The topstitch drawn beside it is sewn by the working zip instead. Stitching that crosses it, at a hem or the neck, stays.
+    const hems = areas.filter(area => EDGE.includes(area.type) || area.type === 'hood' || area.type === 'collar').flatMap(area => grow(area.shape, 30));
+    stitches = pathOf(combine([toRing([at(40, -sewnWidth(zip)), at(length - 40, -sewnWidth(zip)), at(length - 40, sewnWidth(zip)), at(40, sewnWidth(zip))])], hems, ClipperLib.ClipType.ctDifference));
     // Drawn closed: the panels meet behind the tape.
     for (const side of [-1, 1] as const) for (const [id, from, to] of runsBeside(side)) covers.set(id, [...(covers.get(id) ?? []), toRing([at(from, 0), at(to, 0), at(to, side * (zip.tape + LINE)), at(from, side * (zip.tape + LINE))])]);
   }

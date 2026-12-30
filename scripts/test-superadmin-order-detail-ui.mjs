@@ -68,8 +68,8 @@ try {
   assert.match(show('Navy joggers', '?tab=qc'), /QC is not open yet/); assert.match(show('Navy joggers', '?tab=shipping'), /Shipping is not open yet/);
   assert.match(show('Olive field jacket', '?tab=production'), /Production updates/);
   assert.match(show('Sand cargo shorts', '?tab=production'), /<button type="button" class="ob-button ob-dark">Check payment/);
-  assert.match(show('Forest hoodie', '?tab=shipping'), /Save tracking/, 'tracking and shipping preparation are open as soon as the order is paid');
-  assert.doesNotMatch(show('Navy joggers', '?tab=shipping'), /Save tracking/);
+  assert.match(show('Forest hoodie', '?tab=shipping'), /id="delivery"/, 'shipping is open as soon as the order is paid');
+  assert.doesNotMatch(show('Navy joggers', '?tab=shipping'), /id="delivery"/);
   assert.doesNotMatch(show('Olive field jacket'), /adminOrderDetail\.|orderPage\.|ordersBoard\./, 'no raw text keys');
 
   // Tech pack orders have no factory work, so no tabs.

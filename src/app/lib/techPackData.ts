@@ -67,7 +67,7 @@ export type TechPackQuantityLine = {
 
 export type TechPackData = {
   /** Keep the original design state for the uploaded-design PDF path. */
-  designState?: BuilderState;
+  importedState?: BuilderState;
   /** Human project / product name shown on the cover. */
   title: string;
   styleNumber: string;
@@ -320,7 +320,7 @@ export function buildTechPackData(
     `CS-${(state.productId || 'spec').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)}`;
 
   return {
-    ...(state.designMode?{designState:state}:{}),
+    ...(state.importedGarment ? { importedState: state } : {}),
     title: opts.projectName || product?.name || 'Untitled style',
     styleNumber,
     productBlueprint: product?.name ?? 'Spec-only build',

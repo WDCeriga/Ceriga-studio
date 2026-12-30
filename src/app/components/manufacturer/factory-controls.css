@@ -27,7 +27,7 @@
 .fx-shell.fx-shell .fx-content :is(.or-pills, .fl-pills, .fl-chips, .mx-pills, .notifications-tabs, .mh-filters) { gap: 6px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; } .fx-shell .fx-content .fl-pills { overflow-y: hidden; }
 .fx-shell.fx-shell.fx-shell .fx-content :is(.or-pills, .fl-pills, .fl-chips, .mx-pills, .notifications-tabs, .mh-filters) > button { padding: 0 11px; border: 0; border-radius: var(--fx-r); background: #fff; box-shadow: inset 0 0 0 1px var(--fx-edge); color: var(--fx-ink); font-size: 12px; font-weight: 500; }
 .fx-shell.fx-shell.fx-shell .fx-content :is(.or-pills, .fl-pills, .fl-chips, .mx-pills, .notifications-tabs, .mh-filters) > button:hover { background: var(--fx-soft); }
-.fx-shell.fx-shell.fx-shell .fx-content :is(.or-pills, .fl-pills, .fl-chips, .mx-pills, .notifications-tabs, .mh-filters) > button:is([aria-pressed='true'], [aria-current], [aria-selected='true'], .is-active) { background: var(--fx-accent); box-shadow: none; color: #fff !important; }
+.fx-shell.fx-shell.fx-shell .fx-content :is(.or-pills, .fl-pills, .fl-chips, .mx-pills, .notifications-tabs, .mh-filters) > button:is([aria-pressed='true'], [aria-current], [aria-selected='true'], .is-active) { background: var(--fx-ink); box-shadow: none; color: #fff !important; }
 .fx-shell.fx-shell.fx-shell .fx-content .fl-chips > button[data-tone='late'][aria-pressed='false'] { color: var(--fx-bad); }
 
 /* Fields: words in the middle, same corners as the buttons beside them */

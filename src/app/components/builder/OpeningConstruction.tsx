@@ -2,6 +2,7 @@ import {zipRoute} from '../../lib/zipCurve';
 import { useId, useMemo, useRef, type PointerEvent } from 'react';
 import polygonClipping from 'polygon-clipping';
 import { constructOpenings, openingGap, openingGapProfile, openingNecklineReach, openingPolygonPath, moveZipPoint, setOpeningEndpoint, validateOpening, type OpeningPoint } from '../../data/garmentOpenings';
+import { isSewnZip } from '../../data/importedOpenings';
 import { detailAsset, type DetailBounds, type GarmentDetail } from '../../data/garmentDetails';
 import { ZipPathHandles } from './ZipPathHandles';
 import { resolveStitchSettings, stitchPatternPath, type TshirtStitching } from '../../data/tshirtStitching';
@@ -17,7 +18,7 @@ export function OpeningConstruction({ details, bounds, selectedId, onSelect, onC
 }) {
   const prefix = useId().replace(/:/g, '');
   const root = useRef<SVGSVGElement>(null);
-  const combined = useMemo(() => stage === 'path' ? undefined : constructOpenings(details, bounds), [details, bounds.openingGeometry, stage]);
+  const combined = useMemo(() => stage === 'path' ? undefined : constructOpenings(details.filter(isSewnZip), bounds), [details, bounds.openingGeometry, stage]);
   const gesture = useRef<{ id: number; origin: GarmentDetail; endpoint: 'start' | 'end'; pointer: OpeningPoint; inverse: DOMMatrix; draft?: GarmentDetail } | null>(null);
   const move = (event: PointerEvent<SVGSVGElement>) => {
     const current = gesture.current;
@@ -39,7 +40,7 @@ export function OpeningConstruction({ details, bounds, selectedId, onSelect, onC
       if (gesture.current?.draft) onChange?.(gesture.current.draft);
       cancel();
     }}>
-    {details.filter(detail => detail.opening && !detail.hidden).map((detail, index) => {
+    {details.filter(detail => detail.opening && !detail.hidden && isSewnZip(detail)).map((detail, index) => {
       const opening = detail.opening!;
       const validation = validateOpening(detail, bounds);
       const individual = stage === 'path' ? undefined : combined?.active.length === 1 && combined.active[0].id === detail.id ? combined : constructOpenings([detail], bounds);
