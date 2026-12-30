@@ -1865,7 +1865,7 @@ function BuilderContent() {
     .join('|');
   const [, setGarmentAssetsRevision] = useState(0);
   useEffect(() => {
-    if (!garmentSvgType || state.importedGarment || baselineTank) return;
+    if (!garmentSvgType || state.importedGarment) return;
     let active = true;
     const initialCatalogRevision = getGarmentAssetRevision();
     const initialSleeveRevision = getTshirtSleeveAssetRevision();
@@ -1873,8 +1873,9 @@ function BuilderContent() {
     const selectedSleeveName = getGarmentAsset(garmentSelection['Sleeve length'] ?? '')?.displayName ?? '';
     const sleeveVariant = tshirtSleeveVariant(selectedSleeveName);
     void Promise.all([
-      preloadGarmentSvgAssets([...Object.values(garmentSelection), ...catalogueDetailIds]),
-      garmentSvgType === 'tshirt' ? preloadTshirtSleeveAssets(activeFit, sleeveVariant) : Promise.resolve(),
+      // Hoodies also fetch the crewneck collars: the style picker shows them before one is chosen.
+      preloadGarmentSvgAssets([...Object.values(garmentSelection), ...(garmentSvgType === 'hoodie' ? ['crewneck'] : []), ...catalogueDetailIds]),
+      garmentSvgType === 'tshirt' && !baselineTank ? preloadTshirtSleeveAssets(activeFit, sleeveVariant) : Promise.resolve(),
     ]).then(() => {
       const sleeveAssetsChanged = getTshirtSleeveAssetRevision() !== initialSleeveRevision;
       if (active && (getGarmentAssetRevision() !== initialCatalogRevision || sleeveAssetsChanged)) {

@@ -15,7 +15,7 @@ const resolver = extra => n => n.endsWith('.css') ? {} : n in extra ? extra[n] :
 const oldView = await load('src/app/components/dashboard/SuperAdminStatisticsView.tsx', resolver({}));
 const lib = await load('src/app/lib/statisticsV2.ts', resolver({}));
 const parts = await load('src/app/components/dashboard/statisticsParts.tsx', resolver({ '../../lib/statisticsV2': lib }));
-const v2 = await load('src/app/components/dashboard/SuperAdminStatisticsV2.tsx', resolver({ './SuperAdminStatisticsView': oldView, './statisticsParts': parts, '../../lib/statisticsV2': lib }));
+const v2 = await load('src/app/components/dashboard/SuperAdminStatisticsV2.tsx', resolver({ '../orders/StepDays': { StepDaysReport: () => React.createElement('section', null, 'Where the days go') }, './SuperAdminStatisticsView': oldView, './statisticsParts': parts, '../../lib/statisticsV2': lib }));
 
 const props = { report, sessions, days: 30, loading: false, error: '', onTab: () => {}, onDays: () => {}, onRefresh: () => {} };
 const render = p => renderToStaticMarkup(React.createElement(v2.SuperAdminStatisticsV2, { ...props, ...p }));

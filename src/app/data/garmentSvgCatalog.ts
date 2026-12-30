@@ -1,4 +1,5 @@
-import {TANK_PRESET,TANK_OPTIONS,TANK_DEFAULTS,TANK_ARMHOLE_FINISHES,tankLayers} from './tankTop';
+import {TANK_PRESET,TANK_OPTIONS,TANK_DEFAULTS,TANK_ARMHOLE_FINISHES,tankLayers,loadTankNeckArtwork,tankNeckArtworkReady} from './tankTop';
+import { hoodieNeckArtworkReady, loadHoodieNeckArtwork } from './hoodieNecklines';
 import {SWEATPANTS_PRESET,sweatpantsLayers} from './sweatpants';
 import { REGULAR_HOODIE_PRESET, regularHoodieLayers } from './regularHoodie';
 import { measuredCrop, type MeasuredShapeState } from './measuredShape';
@@ -860,14 +861,23 @@ export function getGarmentAssetSvgRaw(assetId: string): string | undefined {
   return loadedSvgByAssetId.get(assetId) ?? getGarmentAsset(assetId)?.svgRaw;
 }
 
+/** Neckline drawings that come as one file, picked from a garment selection's values. */
+function missingNeckArtwork(selectionValues: readonly string[]): (() => Promise<void>)[] {
+  return [
+    ...(selectionValues.includes(TANK_PRESET) && !tankNeckArtworkReady() ? [loadTankNeckArtwork] : []),
+    ...(selectionValues.includes(REGULAR_HOODIE_PRESET) && selectionValues.includes('crewneck') && !hoodieNeckArtworkReady() ? [loadHoodieNeckArtwork] : []),
+  ];
+}
+
 export function garmentSvgAssetsReady(assetIds: readonly string[]): boolean {
-  return assetIds.every(id => {
+  return !missingNeckArtwork(assetIds).length && assetIds.every(id => {
     const source = sleevelessTshirtSources.get(id) ?? id;
     return !svgLoadersByAssetId.has(source) || Boolean(getGarmentAssetSvgRaw(source));
   });
 }
 
 export async function preloadGarmentSvgAssets(assetIds: readonly string[]): Promise<void> {
+  await Promise.all(missingNeckArtwork(assetIds).map(load => load().then(() => { garmentAssetRevision += 1; })));
   await Promise.all([...new Set(assetIds.map(id => sleevelessTshirtSources.get(id) ?? id))].map(async assetId => {
     const loader = svgLoadersByAssetId.get(assetId);
     if (!loader || loadedSvgByAssetId.has(assetId)) return;
