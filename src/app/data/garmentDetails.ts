@@ -1,3 +1,4 @@
+import type { ButtonRow } from './buttonRow';
 import {TROUSER_UTILITIES,TROUSER_POCKETS,TROUSER_TABS} from './trouserTrimAssets';
 import {TANK_TRIMS} from './tankTrims';
 import {refitZipCurve,zipRoute} from '../lib/zipCurve';
@@ -41,6 +42,7 @@ export const GARMENT_DETAIL_OPTIONS = {
     { id: 'button-03', label: 'Flat four-hole', stitch: false, hardware: false },
     { id: 'button-04', label: 'Recessed four-hole', stitch: false, hardware: false },
     { id: 'button-05', label: 'Cross stitch', stitch: true, hardware: false },
+    { id: 'button-06', label: 'Press stud', stitch: false, hardware: false },
   ],
   zip: [
     { id: 'zip-01', label: 'Classic pull', stitch: true, hardware: true },
@@ -189,6 +191,8 @@ export interface GarmentDetail {
   lockProportions?: boolean;
   freeResize?: boolean;
   opening?: GarmentOpening;
+  /** A row of buttons with its placket: with `opening`, it buttons and unbuttons the front. */
+  buttonRow?: ButtonRow;
   zipSliderPosition?: number;
   integratedCordLock?: Parameters<typeof hoodieCordSvg>[2];
   placketPreviewOpen?: boolean;
@@ -617,6 +621,11 @@ export function zipTabY(detail: GarmentDetail, width: number, height: number) {
   return sliderY + 19 * hardwareScale;
 }
 
+/** The usual grey thread disappears on dark fabric, so it is drawn lighter there. */
+export const placketThread = ({ fill, stitch }: Pick<GarmentDetail, 'fill' | 'stitch'>) => {
+  const n = parseInt(fill.slice(1), 16), dark = /^#[\da-f]{6}$/i.test(fill) && (.299 * (n >> 16) + .587 * (n >> 8 & 255) + .114 * (n & 255)) / 255 < .3;
+  return dark && stitch.toLowerCase() === '#707070' ? '#A8A8A4' : 'var(--detail-stitch, black)';
+};
 function renderZipParts(svg: Element, detail: GarmentDetail, width: number, height: number, integratedPlacket = false, showShirtZipStyle = false, run = { top: 0, bottom: 0, enter: 0 }) {
   svg.replaceChildren();
   const append = (tag: string, attributes: Record<string, string | number>, parent = svg) => {
@@ -636,6 +645,8 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
     const last = height + run.bottom;
     const style = showShirtZipStyle ? detail.variant : undefined;
     const large = Boolean(detail.zipTab?.metal) && !concealed;
+    // A zip sewn down the front is finished like a placket: crisp edges, clear topstitching, a closed top.
+    const front = integratedPlacket || !rails && !large && !concealed && ['neckline', 'full-front'].includes(detail.opening.attachment);
     const stitchInset = style === 'zip-02' ? .26 : style === 'zip-03' ? .35 : ZIP_TAPE - 3 / width;
     const toothWidth = style === 'zip-02' ? 3 : style === 'zip-03' ? 6 : style === 'zip-04' ? 7 : style === 'zip-01' ? 5 : 3;
     // The Ring card ends in a point. Keep that shape on the fitted tape.
@@ -665,11 +676,14 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
       const strip = large && !covered ? detail.zipTab?.strip : undefined;
       append('path', { 'data-opening-tape': side, d: strip ? `M${stations.map(y => `${outside(y) - side * width * ZIP_TAPE * strip * slant(y)} ${y}`).join('L')}L${outerPath}Z` : `M${innerPath}L${outerPath}Z`, fill,
         stroke: integratedPlacket || large && !strip && !covered ? 'none' : outline, 'stroke-width': 1 }, track);
-      if (integratedPlacket) {
-        append('path', { 'data-placket-seam': side, d: `M${outerPath}`, fill: 'none', stroke: outline, 'stroke-width': 1, 'stroke-linecap': 'round' }, track);
+      if (front) {
+        append('path', { 'data-placket-seam': side, d: `M${outerPath}`, fill: 'none', stroke: outline, 'stroke-width': 1.8, 'stroke-linecap': 'round' }, track);
+        // Finished at the neck like any placket, not left as a raw end.
+        const top = Math.min(...stations) + 1;
+        append('path', { 'data-placket-top': side, d: `M${edge(top)} ${top}L${outside(top)} ${top}`, fill: 'none', stroke: outline, 'stroke-width': 1.8, 'stroke-linecap': 'round' }, track);
       }
-      if (!large) append('path', { d: `M${stations.map(y => `${edge(y) + side * width * stitchInset} ${y}`).join('L')}`, stroke: stitch,
-        'stroke-width': style === 'zip-03' ? 1.6 : 1, 'stroke-dasharray': style === 'zip-02' ? '2 3' : '4 4', fill: 'none' }, track);
+      if (!large) append('path', { d: `M${stations.map(y => `${edge(y) + side * width * stitchInset} ${y}`).join('L')}`, stroke: front ? placketThread(detail) : stitch,
+        'stroke-width': style === 'zip-03' ? 1.6 : front ? 1.5 : 1, 'stroke-dasharray': style === 'zip-02' ? '2 3' : front ? '6 4.5' : '4 4', fill: 'none' }, track);
       if (style === 'zip-04') {
         const weltEdge = (y: number) => edge(y) + side * width * .16;
         append('path', { 'data-zip-welt': side,
@@ -682,7 +696,7 @@ function renderZipParts(svg: Element, detail: GarmentDetail, width: number, heig
         // The tape is woven on the diagonal and turns down at its outer edge.
         const inner = strip ? ZIP_TAPE * (1 - strip) : .02, low = Math.min(...stations), rows = Math.floor((last - low) / 3.2), weave: string[] = [];
         for (let i = 0; i < rows; i++) { const y = low + i * 3.2, a = edge(y + 2) + side * width * inner, b = edge(y) + side * width * (ZIP_TAPE - .01) * slant(y); weave.push(`M${a.toFixed(2)} ${(y + 2.4).toFixed(2)}L${b.toFixed(2)} ${y.toFixed(2)}L${b.toFixed(2)} ${(y + .7).toFixed(2)}L${a.toFixed(2)} ${(y + 3.1).toFixed(2)}Z`); }
-        if (toothType !== 'waterproof' && !concealed) { append('path', { d: weave.join(''), fill: '#000', 'fill-opacity': .1 }, track); append('path', { d: weave.join(''), transform: 'translate(0 1.4)', fill: '#fff', 'fill-opacity': .1 }, track); }
+        if (toothType !== 'waterproof' && !concealed) { append('path', { d: weave.join(''), fill: '#000', 'fill-opacity': front ? .035 : .1 }, track); append('path', { d: weave.join(''), transform: 'translate(0 1.4)', fill: '#fff', 'fill-opacity': front ? .035 : .1 }, track); }
         if (!large && !concealed) band(ZIP_TAPE - .05, ZIP_TAPE, '#000', .1);
       }
       if (toothType === 'reverse') { band(.05, .075, '#000', .28); band(.075, .1, '#fff', .2); band(.13, .15, '#000', .16); }

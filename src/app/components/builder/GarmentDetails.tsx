@@ -14,6 +14,9 @@ import { Copy, CopyPlus, Plus, Upload, Trash2, FlipHorizontal2, FlipVertical2, R
 import type { GarmentView } from '../../data/garmentView';
 import { createOpening, openingNecklineReach, garmentPanelSpanAtY, zipEdgeFit, type ZipEdgeFit } from '../../data/garmentOpenings';
 import { OpeningControls } from './OpeningControls';
+import { BUTTON_COLOUR, canOpenWithButtons, createButtonRow, opensCentreFront, pipingFor, type ButtonRowLength } from '../../data/buttonRow';
+import { ButtonOpeningPrompt, ButtonOpeningTiles, ButtonRowControls } from './ButtonRowControls';
+import { ButtonRowLayer } from './ButtonRowLayer';
 import { ZipLookControls } from './ZipLookControls';
 import { ZipPullControls } from './ZipPullControls';
 import { pullArtBox } from '../../data/zipLook';
@@ -284,11 +287,20 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
   useEffect(()=>{if(selectedId&&selectedId!==previousSelection.current)setLibraryOpen(false);previousSelection.current=selectedId},[selectedId]);
   useEffect(()=>{if(responsive.detailAddRequest){showLibrary();responsive.onDetailAddHandled()}},[responsive.detailAddRequest]);
   useEffect(()=>{workbenchRef.current?.closest('.responsive-sheet-content,.builder-inspector')?.scrollTo({top:0,behavior:'smooth'})},[libraryOpen,selectedId]);
-  const duplicateSelected=()=>{if(!selected)return;const identity=createGarmentDetail(selected.type,details,selected.fill);const copy={...selected,id:identity.id,name:identity.name,sourceLayerId:undefined,arrangementId:undefined,selected:true,scale:detailScale(selected.scale),...freeZip(selected)};const next=bounds?setDetailTransform(copy,bounds,{x:selected.x+.04,y:selected.y+.04}):copy;onChange([...details,next]);editDetail(next.id)};
+  const duplicateSelected=()=>{if(!selected||selected.buttonRow)return;const identity=createGarmentDetail(selected.type,details,selected.fill);const copy={...selected,id:identity.id,name:identity.name,sourceLayerId:undefined,arrangementId:undefined,selected:true,scale:detailScale(selected.scale),...freeZip(selected)};const next=bounds?setDetailTransform(copy,bounds,{x:selected.x+.04,y:selected.y+.04}):copy;onChange([...details,next]);editDetail(next.id)};
   const removeSelected=()=>{if(!selected)return;const remaining=selected.sourceLayerId||selected.zipDrawing?details.map(d=>d.id===selected.id?{...d,hidden:true,selected:false}:d):details.filter(d=>d.id!==selected.id);onChange(remaining);const next=remaining.find(d=>!d.hidden);onSelect(next?.id??null);if(!next)showLibrary()};
   // Floating-bar actions (Duplicate / Remove) reuse the panel's own handlers, exactly as the ⋯ menu does.
   const detailActionRef=useRef({duplicateSelected,removeSelected});detailActionRef.current={duplicateSelected,removeSelected};
   useEffect(()=>{const onAction=(event:Event)=>{const action=(event as CustomEvent<string>).detail;if(action==='duplicate')detailActionRef.current.duplicateSelected();else if(action==='remove')detailActionRef.current.removeSelected()};window.addEventListener('ceriga-detail-action',onAction);return()=>window.removeEventListener('ceriga-detail-action',onAction)},[]);
+  // The front opens one way at a time, so a new opening takes the place of the last one.
+  const openWithButtons = (length: ButtonRowLength, from?: GarmentDetail) => {
+    if (!bounds) return;
+    const row = createButtonRow(details, bounds, length, from);
+    editor?.onOpeningStageChange?.('final');
+    onChange([...details.filter(detail => detail.id !== row.id && !opensCentreFront(detail)).map(detail => detail.selected ? { ...detail, selected: false } : detail), row]);
+    editDetail(row.id);
+  };
+  const buttonsOpen = canOpenWithButtons(bounds, view);
   const update = (patch: Partial<GarmentDetail>) => onChange(details.map(detail => detail.id === selectedId ? { ...detail, ...patch } : detail));
   const add = (type: GarmentDetailType, variant?: GarmentDetailVariant, length?: 'quarter' | 'half' | 'full', overrides:Partial<GarmentDetail>={}) => {
     const fill = type === 'patch' ? '#D4D4D4' : type === 'drawstring' ? '#DDD6C7' : color;
@@ -314,7 +326,7 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
     const nextDetails = (hoodie||trousers) && type === 'toggle' && !details.some(item => item.type === 'drawstring' && !item.hidden && (item.view ?? 'front') === 'front')
       ? [...details, { ...createGarmentDetail('drawstring', details, '#DDD6C7', 'cord-round'), view: 'front' as const, selected: false,...(trousers?{trouserAnchor:'waist' as const,drawstringPosition:'external' as const}:{}) }]
       : details;
-    const retained = nextDetails.filter(item => !((hoodie && (type === 'toggle' || type === 'hoodDetail')||trousers&&['drawstring','toggle'].includes(type)) && item.type === type));
+    const retained = nextDetails.filter(item => !(detail.type === 'zip' && item.buttonRow && opensCentreFront(detail)) && !((hoodie && (type === 'toggle' || type === 'hoodDetail')||trousers&&['drawstring','toggle'].includes(type)) && item.type === type));
     onChange([...retained.map(item => item.selected ? { ...item, selected: false } : item), detail]);
     editDetail(detail.id);
     if (hoodie && type === 'hoodDetail') editor?.onCloseUpChange(true);
@@ -369,6 +381,10 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
         {(['full','half','quarter'] as const).map(length => <button type="button" key={length} disabled={!bounds}
           onClick={() => add('zip', 'zip-01', length)}>{length} front zip</button>)}
       </div>}
+      {activeCategory === 'button' && (buttonsOpen
+        ? <ButtonOpeningPrompt title="Opens and closes" hint="Comes with its placket. Press a button on the garment to undo it."><ButtonOpeningTiles onPick={length => openWithButtons(length)} /></ButtonOpeningPrompt>
+        : null)}
+      {activeCategory === 'button' && <p className="detail-library-hint">{buttonsOpen ? 'Single buttons are decoration.' : 'Buttons here are decoration.'}</p>}
       {activeCategory==='patch'?<PatchLibrary onAdd={overrides=>add('patch',undefined,undefined,{x:.77,y:.27,...overrides})}/>:
       <div role="group" aria-label={`${GARMENT_DETAIL_ASSETS[activeCategory].label} options`} className="grid grid-cols-3 gap-2">
         {GARMENT_DETAIL_OPTIONS[activeCategory].filter(option => !option.id.startsWith('trouser-')&&(!option.id.startsWith('hoodie-') || hoodie && view === 'front')).map(option => <button key={option.id} type="button"
@@ -394,11 +410,11 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
         <button type="button" aria-pressed={detail.id === selectedId} onClick={() => { if (type !== 'patch') setCategory(type); onSelect(detail.id); setLibraryOpen(false); }}
           className={`min-w-0 flex-1 rounded px-2 py-2 text-left text-xs ${detail.id === selectedId ? 'bg-white/10 text-white' : 'text-white/60'}`}>
           {detail.type==='patch'&&!detail.customAsset&&detail.patch?<span className="detail-row-patch"><PatchPicture look={detail as GarmentDetail&{patch:NonNullable<GarmentDetail['patch']>}} ratio={patchRatio(detail)}/></span>:<img className="detail-row-thumbnail" alt="" src={thumbnail(detailAsset(detail).svg)}/>}{detail.name}{detail.variant && <span className="mt-0.5 block text-[10px] text-white/45">{detailAsset(detail).label}</span>}</button>
-        <button type="button" title={`Duplicate ${detail.name}`} aria-label={`Duplicate ${detail.name}`} className="p-2 text-white/60 hover:text-white"
+        {!detail.buttonRow && <button type="button" title={`Duplicate ${detail.name}`} aria-label={`Duplicate ${detail.name}`} className="p-2 text-white/60 hover:text-white"
           onClick={() => { const identity = createGarmentDetail(detail.type, details, detail.fill);
             const copy = { ...detail, id: identity.id, name: identity.name, sourceLayerId: undefined, arrangementId: undefined, selected: true, scale: detailScale(detail.scale), ...freeZip(detail) };
             const next = bounds ? setDetailTransform(copy, bounds, { x: detail.x + .04, y: detail.y + .04 }) : { ...copy, x: detail.x + .04, y: detail.y + .04 };
-            onChange([...details, next]); onSelect(next.id); }}><Copy size={14} /></button>
+            onChange([...details, next]); onSelect(next.id); }}><Copy size={14} /></button>}
         <button type="button" title={`Remove ${detail.name}`} aria-label={`Remove ${detail.name}`} className="p-2 text-white/60 hover:text-red-400"
           onClick={() => { onChange(detail.sourceLayerId || detail.zipDrawing ? details.map(item => item.id === detail.id ? { ...item, hidden: true, selected: false } : item) : details.filter(item => item.id !== detail.id)); if (selectedId === detail.id) onSelect(null); }}><Trash2 size={14} /></button>
         {onDuplicateToOtherView && canCopyToOtherSide(detail) && <button type="button" title={copiedIds.includes(detail.id) ? 'Opposite-side copy already exists' : `Copy ${detail.name} to opposite side (${view === 'front' ? 'back' : 'front'})`}
@@ -414,6 +430,10 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
       {selected.type === 'patch' && onMoveToView && <div role="group" aria-label="Patch side" className="flex gap-1">
         {(['front', 'back'] as const).map(side => <button key={side} type="button" aria-pressed={view === side} onClick={() => onMoveToView(selected, side)} className={`flex-1 rounded border border-white/15 py-2 text-xs capitalize text-white ${view === side ? 'bg-white/20' : ''}`}>{side}</button>)}
       </div>}
+      {selected.type === 'button' && !selected.customAsset && (selected.buttonRow && selected.opening
+        ? <ButtonRowControls key={selected.id} fabric={color} detail={selected} details={details} bounds={bounds} cmPerUnit={bounds && referenceWidthCm ? referenceWidthCm / (bounds.maxX - bounds.minX) : undefined}
+          onChange={next => onChange(details.map(detail => detail.id === next.id ? next : detail))} onDraft={editor?.onDraftChange} />
+        : buttonsOpen && <ButtonOpeningPrompt title="Make it open" hint="Adds a placket down the front. On its own, this button is decoration."><ButtonOpeningTiles onPick={length => openWithButtons(length, selected)} /></ButtonOpeningPrompt>)}
       {selected.type==='zip'&&!selected.customAsset&&selected.opening&&<ZipLookControls detail={selected} draft={editor?.draft} onChange={update} onDraft={editor?.onDraftChange}/>}
       {selected.type==='zip'&&!selected.customAsset&&<ZipPullControls detail={selected} details={details} onChange={update}/>}
       {editor && <div className="flex flex-wrap items-center justify-between gap-2">
@@ -439,9 +459,11 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
       {(selected.type !== 'patch' || selected.customAsset) && <section aria-label={selected.type === 'zip' ? 'Zip colours' : 'Detail colours'} className="detail-colour-grid">
 
       {(selected.type !== 'zip' || editor?.part !== 'pull' || selected.variant === 'zip-07') && <>
-      <TrimColorFamilyPicker label={selected.variant === 'zip-07' && selected.opening ? 'Placket colour' : selected.type === 'zip' ? 'Tape colour' : `${selected.name} colour`} value={selected.fill} onChange={fill => update({ fill })} onClear={() => update({ fill: color })} />
+      <TrimColorFamilyPicker label={selected.buttonRow ? 'Button colour' : selected.variant === 'zip-07' && selected.opening ? 'Placket colour' : selected.type === 'zip' ? 'Tape colour' : `${selected.name} colour`} value={selected.fill} onChange={fill => update({ fill })} onClear={() => update({ fill: selected.buttonRow ? BUTTON_COLOUR : color })} />
+      {selected.buttonRow && <TrimColorFamilyPicker label="Placket colour" value={selected.buttonRow.colour ?? color} onChange={colour => update({ buttonRow: { ...selected.buttonRow!, colour } })} onClear={() => update({ buttonRow: { ...selected.buttonRow!, colour: undefined } })} />}
+      {selected.buttonRow?.placket === 'piped' && <TrimColorFamilyPicker label="Piping colour" value={selected.buttonRow.piping ?? pipingFor(selected.buttonRow.colour ?? color)} onChange={piping => update({ buttonRow: { ...selected.buttonRow!, piping } })} onClear={() => update({ buttonRow: { ...selected.buttonRow!, piping: undefined } })} />}
       <TrimColorFamilyPicker label="Outline colour" value={selected.outline} onChange={outline => update({ outline })} onClear={() => update({ outline: '#141414' })} />
-      {asset.stitch && <TrimColorFamilyPicker label="Stitch colour" value={selected.stitch} onChange={stitch => update({ stitch })} onClear={() => update({ stitch: '#707070' })} />}
+      {(asset.stitch || selected.buttonRow) && <TrimColorFamilyPicker label="Stitch colour" value={selected.stitch} onChange={stitch => update({ stitch })} onClear={() => update({ stitch: '#707070' })} />}
       {asset.hardware && <TrimColorFamilyPicker label={selected.type === 'zip' ? 'Rails & stops colour' : 'Hardware colour'} value={selected.hardware}
         onChange={hardware => update(selected.type === 'zip' ? { hardware, zipPullColor: selected.zipPullColor ?? selected.hardware, zipSliderColor: selected.zipSliderColor ?? selected.hardware } : { hardware })}
         onClear={() => update(selected.type === 'zip' ? { hardware: '#D4D4D4', zipPullColor: selected.zipPullColor ?? selected.hardware, zipSliderColor: selected.zipSliderColor ?? selected.hardware } : { hardware: '#D4D4D4' })} />}
@@ -493,7 +515,7 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
           ? <ZipPullMeasurements detail={selected} bounds={bounds} onChange={update} referenceWidthCm={referenceWidthCm!} unit={unit} />
           : editor?.part === 'pull' && <p role="status" className="text-xs text-amber-300">Set a positive size M chest width in Measurements to use physical trim dimensions.</p>}
       </>}
-      {(selected.type !== 'zip' || editor?.part !== 'pull') && !selected.zipDrawing && <>
+      {(selected.type !== 'zip' || editor?.part !== 'pull') && !selected.zipDrawing && !selected.buttonRow && <>
       {bounds && Number.isFinite(referenceWidthCm) && referenceWidthCm! > 0
         ? <DetailPositionControls detail={selected} bounds={bounds} onChange={update} referenceWidthCm={referenceWidthCm!} unit={unit} view={view} />
         : <p role="status" className="text-xs text-amber-300">Set a positive size M chest width in Measurements to use physical trim dimensions.</p>}
@@ -506,7 +528,9 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
   </div>;
 }
 
-export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, onChange, view = 'front', editor }: {
+export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, onChange, view = 'front', editor, fabric = '#D9D9D6', neckband }: {
+  /** The body colour, which a placket takes until it has its own. */
+  fabric?: string; neckband?: string;
   details: GarmentDetail[]; bounds: DetailBounds; selectedId?: string | null;
   view?: GarmentView;
   editor?: DetailEditorState;
@@ -635,6 +659,8 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
     </svg>}
     {details.filter(detail => !detail.hidden).map(detail => {
       const current = draft?.id === detail.id ? draft : editor?.draft?.id === detail.id ? editor.draft : detail;
+      if (detail.buttonRow && detail.opening) return <ButtonRowLayer key={detail.id} detail={current} bounds={bounds} fabric={fabric} neckband={neckband} selected={editable && selectedId === detail.id} editable={editable && !pullsOnly}
+        onSelect={onSelect} onDraft={editor?.onDraftChange} onChange={onChange && (next => onChange(details.map(item => item.id === next.id ? next : item)))} />;
       const placement = detailPlacement(current, bounds);
       const selected = editable && selectedId === detail.id;
       const pullSelected = selected && detail.type === 'zip' && !detail.customAsset && editor?.part === 'pull';

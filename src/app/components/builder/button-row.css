@@ -1,0 +1,36 @@
+/* A buttoned opening on the garment. */
+.button-row, .button-row > * { position: absolute; inset: 0; pointer-events: none; }
+.button-row { z-index: 251; }
+.button-row > svg, .button-row-art > svg { width: 100%; height: 100%; overflow: visible; }
+.button-row-body { fill: transparent; stroke: transparent; stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: all; cursor: pointer; }
+.button-row-body[data-selected] { stroke: rgb(47 111 237 / .6); }
+.button-row-spot { cursor: pointer; outline: none; }
+.button-row-spot[data-moves] { touch-action: none; }
+.button-row-press { fill: transparent; pointer-events: all; }
+.button-row-ring { fill: none; stroke: #2f6fed; stroke-width: 2px; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity .12s ease-out; }
+.button-row-spot:is([data-near], :focus-visible) .button-row-ring { opacity: 1; }
+.button-row-grip { pointer-events: all; touch-action: none; cursor: ns-resize; outline: none; }
+.button-row-handle { fill: #fff; stroke: #2f6fed; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.button-row-grip:is(:hover, :focus-visible) .button-row-handle { fill: #2f6fed; }
+@media (hover: none) { .button-row-spot[data-near]:not(:focus-visible) .button-row-ring { opacity: 0; } }
+
+.button-panel .zip-tiles span { white-space: normal; text-wrap: balance; }
+
+/* Its controls: same tiles, segments and sliders as a zip. */
+.button-panel .zip-tiles[data-columns='5'] svg { width: 40px; height: 36px; }
+.button-panel .zip-tiles img { width: 30px; height: 30px; object-fit: contain; }
+.ceriga-builder-shell .button-panel .zip-tiles[data-kind='open'] button { padding: 12px 4px 11px; }
+.button-panel .zip-tiles[data-kind='open'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.button-panel .zip-tiles[data-kind='open'] svg { width: 62px; height: 62px; }
+.button-panel .zip-tiles .button-tile-dot { fill: var(--zip-ink); stroke: none; }
+.button-panel .zip-tiles .button-tile-fill { fill: #fff; stroke: var(--zip-ink); }
+.button-panel .zip-tiles .button-tile-stitch { stroke: var(--zip-muted); stroke-width: 1; stroke-dasharray: 2 1.6; }
+.button-count { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; background: var(--zip-tile); }
+.ceriga-builder-shell .button-panel .button-count button { display: grid; place-items: center; width: 28px; min-width: 0; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--zip-ink); font: inherit; cursor: pointer; }
+.ceriga-builder-shell .button-panel .button-count button:hover:not(:disabled) { background: #fff; }
+.button-count button:disabled { opacity: .3; cursor: default; }
+.button-count output { min-width: 22px; text-align: center; font-size: 12px; color: var(--zip-ink); }
+.button-panel [hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .button-row * { transition: none; } }
+/* A front has one opening, so there is nothing to duplicate. */
+body:has(section.button-panel[aria-label='Button opening']) .cx-dock-toggle:has(+ .cx-dock-danger) { display: none !important; }

@@ -29,7 +29,8 @@ import { resolveHemSettings } from '../../data/tshirtHemStyles';
 import { resolveHoodieFinish } from '../../data/hoodieFinishes';
 import { HOODIE_NECKLINES, HOODIE_POSITIONS, HOODIE_PROFILES, HOODIE_TYPES } from '../../data/hoodieNecklines';
 import { HOODIE_SLEEVES } from '../../data/regularHoodie';
-import { GARMENT_DETAIL_ASSETS, GARMENT_DETAIL_OPTIONS, ZIP_PULL_MATERIALS, ZIP_TEETH, detailAsset } from '../../data/garmentDetails';
+import { PLACKETS, PLACKET_ENDS, buttonRowSpec, isBare, isSplit } from '../../data/buttonRow';
+import { GARMENT_DETAIL_ASSETS, GARMENT_DETAIL_OPTIONS, ZIP_PULL_MATERIALS, ZIP_TEETH, detailAsset, type GarmentDetail } from '../../data/garmentDetails';
 import { PATCH_TYPES, PATCH_SHAPES, PATCH_FINISHES, PATCH_EDGES, PATCH_DEPTHS, PATCH_STITCHES, PATCH_APPLICATIONS, PATCH_PLATINGS, isEnamel, patchSettings } from '../../data/garmentPatches';
 import { PATCH_MOTIFS } from '../../data/patchMotifs';
 import { SWEATPANTS_OPTIONS, SWEATPANTS_SHORT_LEGS, sweatpantsBlock, sweatpantsDrawstring } from '../../data/sweatpants';
@@ -324,6 +325,22 @@ export function bodyScale(source: TechPackSource) {
   return { bodyWidth: cm(source.trousers ? ['hip', 'waist'] : ['chestWidth', 'bottomWidth', 'hemWidth']), bodyLength: cm(source.trousers ? ['outseam', 'frontRise'] : ['bodyLength', 'halfLength']) };
 }
 
+/** How a buttoned front is made: placket, buttons and which side goes on top. */
+export function buttonRowRows(detail: GarmentDetail, bodyWidth: number) {
+  const rows: { label: string; value: string; swatch?: string }[] = [];
+  if (!detail.buttonRow || !detail.opening) return rows;
+  const row = detail.buttonRow, made = buttonRowSpec(detail, row.span && bodyWidth ? bodyWidth / row.span : 0), snaps = detail.variant === 'button-06', piece = snaps ? 'press studs' : 'buttons';
+  if (isSplit(detail)) return [{ label: 'Neck opening', value: ['Split neck, faced inside and topstitched, no buttons', made.length && `${made.length} long`, made.width && `${made.width} facing`].filter(Boolean).join(' · '), swatch: hexOf(row.colour) }];
+  const placket = `${PLACKETS.find(item => item.value === row.placket)?.label ?? 'Classic'} placket`, under = row.placket === 'hidden' ? ', buttons covered by a flap' : '';
+  rows.push({ label: 'Placket', value: [placket + under, made.width && `${made.width} wide`, made.length && `${made.length} long`, detail.opening.attachment !== 'full-front' && row.placket !== 'ribbed' && `${(PLACKET_ENDS.find(item => item.value === row.end)?.label ?? 'Square').toLowerCase()} bottom`].filter(Boolean).join(' · '), swatch: hexOf(row.colour) });
+  if (row.colour) rows.push({ label: 'Placket colour', value: hexName(row.colour) ?? row.colour, swatch: hexOf(row.colour) });
+  if (row.placket === 'piped') rows.push({ label: 'Piping', value: row.piping ? hexName(row.piping) ?? row.piping : 'Contrast piping on the edge, colour as drawn', swatch: hexOf(row.piping) });
+  if (isBare(detail)) return [...rows, { label: 'Fastening', value: `None, the placket hangs open · ${made.over}` }];
+  rows.push({ label: snaps ? 'Press studs' : 'Buttons', value: [`${made.count} ${made.count === 1 ? piece.slice(0, -1) : piece} per garment`, made.button && `about ${made.button}`, made.spacing && `${made.spacing} apart`, made.first && `first ${made.first} below the ${row.band ? 'neckband' : 'neck edge'}`].filter(Boolean).join(' · ') });
+  rows.push({ label: 'Fastening', value: [made.over, !snaps && `${row.hole === 'vertical' ? 'upright' : 'horizontal'} buttonholes`].filter(Boolean).join(' · ') });
+  return rows;
+}
+
 /** Every pocket, zip, patch, piece of hardware and uploaded part, with what a factory needs to make it. */
 function detailSpecs(source: TechPackSource): DetailSpec[] {
   const { state } = source;
@@ -373,6 +390,7 @@ function detailSpecs(source: TechPackSource): DetailSpec[] {
       const where = ({ neckline: 'From the neckline', shoulder: 'At the shoulder', 'side-seam': 'In the side seam', hem: 'From the hem', 'full-front': 'Full-length centre front, hem to neck', free: 'As drawn' } as Record<string, string>)[detail.opening.attachment] ?? words(detail.opening.attachment);
       rows.push({ label: 'Opening', value: where });
     }
+    rows.push(...buttonRowRows(detail, bodyWidth));
     if (detail.type === 'zip') {
       // What the zip supplier needs; the drawing cannot say these, so they are asked for, not guessed.
       rows.push({ label: 'Zip spec', value: `${detail.opening?.attachment === 'full-front' ? 'Open-ended (separating)' : 'Closed-end'} · #5 coil or metal to confirm · tape colour ${hexName(detail.fill) ?? 'to match body'} · length from ${detail.id === measuredZip ? '“Zipper length” in the measurements' : 'the Size row'}, 1 per garment` });
@@ -381,9 +399,9 @@ function detailSpecs(source: TechPackSource): DetailSpec[] {
     try {
       const asset = detailAsset(detail);
       const w = asset.width * (detail.scaleX ?? detail.scale ?? 1) * bodyWidth, h = asset.ratio ? w / asset.ratio * ((detail.scaleY ?? detail.scale ?? 1) / (detail.scaleX ?? detail.scale ?? 1)) : 0;
-      if (w > .3 && h > .3 && detail.placementArea !== 'canvas' && detail.id !== measuredZip) rows.splice(1, 0, { label: 'Size', value: `about ${w.toFixed(1)} × ${h.toFixed(1)} cm (W × H)${sized}` });
+      if (w > .3 && h > .3 && detail.placementArea !== 'canvas' && !detail.buttonRow && detail.id !== measuredZip) rows.splice(1, 0, { label: 'Size', value: `about ${w.toFixed(1)} × ${h.toFixed(1)} cm (W × H)${sized}` });
     } catch { /* Unknown part: the drawing shows its size. */ }
-    if (detail.placementArea !== 'canvas') rows.splice(rows.findIndex(row => row.label === 'Side') + 1, 0, { label: 'Placement', value: where(detail.x, detail.y, detail.view === 'back' ? 'back' : 'front') });
+    if (detail.placementArea !== 'canvas' && !detail.buttonRow) rows.splice(rows.findIndex(row => row.label === 'Side') + 1, 0, { label: 'Placement', value: where(detail.x, detail.y, detail.view === 'back' ? 'back' : 'front') });
     if (detail.rotation) rows.push({ label: 'Angle', value: `${Math.round(detail.rotation)}°` });
     if (detail.flipX || detail.flipY) rows.push({ label: 'Mirrored', value: detail.flipX && detail.flipY ? 'Both ways' : detail.flipX ? 'Left to right' : 'Top to bottom' });
     out.push({ id: detail.id, kind: custom ? 'Custom part' : base, name: detail.name || base, side: detail.view === 'back' ? 'back' : 'front', rows, svg: custom?.svg, find: { detail: detail.id }, patchArtwork: detail.patch?.artwork });

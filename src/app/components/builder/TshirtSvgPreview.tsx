@@ -1,3 +1,4 @@
+import { buttonNeckOpen } from '../../data/buttonRow';
 import { fillStitchHoles } from '../../data/inkStitches';
 import {namespaceGarmentSvg} from '../../lib/tshirtSvgUtils';
 import {withHemEdgeWear,hemWearColour} from '../../data/hemEdgeWear';
@@ -1189,7 +1190,9 @@ function TshirtSvgPreviewView({
   const slidingZip=zipDraft?.zipDrawing?zipDraft:null;
   // Measurements and seam surfaces wait until the zip is let go.
   const zipSliding=Boolean(slidingZip);
-  const drawnDetails=useMemo(()=>slidingZip?customAssetState?.garmentDetails?.map(detail=>detail.id===slidingZip.id?slidingZip:detail):customAssetState?.garmentDetails,[customAssetState?.garmentDetails,slidingZip]);
+  // Details sit on top of a built-in T-shirt; changing one never redraws the shirt itself.
+  const plainTshirt=nativeTshirt&&!customAssetState?.importedGarment;
+  const drawnDetails=useMemo(()=>slidingZip?customAssetState?.garmentDetails?.map(detail=>detail.id===slidingZip.id?slidingZip:detail):plainTshirt?undefined:customAssetState?.garmentDetails,[plainTshirt?undefined:customAssetState?.garmentDetails,slidingZip]);
   // T-shirts and hoodies follow their numbers; tanks and joggers already draft from them.
   const followsNumbers=!customAssetState?.importedGarment&&(garmentType==='hoodie'||nativeTshirt);
   const numberPresets=useMemo(()=>garmentType==='hoodie'?hoodieMeasurementPresets(selection??{}):tshirtMeasurementPresets(selection,fit||'regular'),[garmentType,fit,selection,catalogueReady]);
@@ -1811,7 +1814,7 @@ function TshirtSvgPreviewView({
     Math.abs(opening.start.x - (detailBounds.frontNeckCenterX ?? (detailBounds.minX + detailBounds.maxX) / 2)) <= 16 &&
     Math.abs(opening.start.x - opening.end.x) <= 12);
   const poloMouth = poloZip ? zipTapeMouth(poloZip) : undefined;
-  const poloJoin = poloMouth
+  const poloJoin = poloMouth && !(poloZip && poloZip.buttonRow && buttonNeckOpen(poloZip))
     ? [poloMouth.left, poloMouth.right].map((edge, index) => {
         const center = (poloMouth.left.x + poloMouth.right.x) / 2;
         const offset = garmentType === 'tshirt' ? 60 : 40;
@@ -1884,6 +1887,8 @@ function TshirtSvgPreviewView({
   const panelOpenings = useMemo(() => (semanticPanels ?? []).filter(panel => panel.opening).flatMap(panel => faceGeometry(panel)), [semanticPanels]);
   const stitchOpeningClip = useMemo(() => openings?.inkCut.length || panelOpenings.length ? openingLayerClip([...(openings?.inkCut ?? []), ...panelOpenings]) : '', [openings, panelOpenings]);
   const backNeckLayer = layers.find(layer => layer.id === 'innerBackNeck');
+  const frontNeckLayer = layers.find(layer => layer.id === 'neck');
+  const neckLayerColour = frontNeckLayer ? partColors?.neck ?? resolveLayerFill(frontNeckLayer, fabricColor, bodyColor) : undefined;
   const openingInteriorColor = backNeckLayer
     ? resolveLayerFill(backNeckLayer, fabricColor, bodyColor)
     : bodyColor;
@@ -2063,7 +2068,7 @@ function TshirtSvgPreviewView({
   const settledGeometryRef = useRef('');
   // While a zip slides, only its own live cut moves: tracing every seam again for each step took about half a second.
   // The traced garment is whole meanwhile (the cut hides what is inside the opening) and gets its opening on release.
-  const zipHeld = zipDraft?.type === 'zip', heldDetailsRef = useRef(garmentDetails);
+  const zipHeld = zipDraft?.type === 'zip' || Boolean(zipDraft?.buttonRow), heldDetailsRef = useRef(garmentDetails);
   if (!zipHeld) heldDetailsRef.current = garmentDetails;
   const tracedDetails = heldDetailsRef.current, tracedOpenings = zipHeld ? undefined : openings;
   const wholeGeometry = useMemo(() => {
@@ -2130,7 +2135,7 @@ function TshirtSvgPreviewView({
       >
         {openingView && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" data-opening-live-part="" data-opening-window="" data-widest={openingView.widest || undefined} data-through={openingView.through} data-taken={openingView.taken} data-opening-sliding={openingDraft || detailEditor?.draft?.opening ? '' : undefined} />}
         {!!openings?.removed.length && <svg data-opening-live-part="" viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-          <path data-opening-interior="" d={openingPolygonPath(openings.removed)} fill={openingInsideColor} fillRule="evenodd" />
+          <path data-opening-interior="" d={openingPolygonPath(openings.removed)} fill={openingInsideColor} {...(openings.active.some(detail=>detail.buttonRow)?{stroke:openingInsideColor,strokeWidth:3}:{})} fillRule="evenodd" />
         </svg>}
         {layerLayouts.map(layout => {
           const { id, side, transform, alignOffset, bbox } = layout;
@@ -2381,7 +2386,7 @@ function TshirtSvgPreviewView({
           return bodyBounds ? <GarmentDetailsOverlay key={detailView} view={detailView}
             details={garmentType==='trousers'&&detailView==='back'?visibleDetailHardware.filter(detail=>
               !detail.draftedPocket||!['pocketFacingLeft','pocketFacingRight'].includes(detail.sourceLayerId??'')):visibleDetailHardware} bounds={bodyBounds}
-            selectedId={selectedDetailId} onSelect={onDetailSelect}
+            selectedId={selectedDetailId} onSelect={onDetailSelect} fabric={partColors?.base ?? bodyColor} neckband={neckLayerColour}
             editor={detailEditor}
             onChange={onDetailsChange ? details => onDetailsChange([...garmentDetails.flatMap(detail => {
               if ((detail.view ?? 'front') !== detailView || (openingStage !== 'final' && detail.opening)) return [detail];

@@ -20,6 +20,7 @@
     "test:artwork-director": "node scripts/sync-artwork-studio-skill.mjs --check && node scripts/verify-artwork-direction.mjs && node scripts/verify-creative-looks.mjs && node scripts/test-ai-credits-edge.mjs && node scripts/verify-assistant-completion-transport.mjs && node scripts/verify-canvas-texture.mjs",
     "test:artwork-director:browser": "node scripts/verify-artwork-director-browser.mjs",
     "test:zip-panel": "node scripts/verify-zip-panel.mjs",
+    "test:button-row": "node scripts/verify-button-row.mjs",
     "typecheck": "node scripts/typecheck.mjs",
     "typecheck:baseline": "node scripts/typecheck.mjs --update",
     "test": "node scripts/test.mjs",

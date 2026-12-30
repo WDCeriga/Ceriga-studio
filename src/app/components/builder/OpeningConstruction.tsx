@@ -39,7 +39,7 @@ export function OpeningConstruction({ details, bounds, selectedId, onSelect, onC
       if (gesture.current?.draft) onChange?.(gesture.current.draft);
       cancel();
     }}>
-    {details.filter(detail => detail.opening && !detail.hidden).map((detail, index) => {
+    {details.filter(detail => detail.opening && !detail.buttonRow && !detail.hidden).map((detail, index) => {
       const opening = detail.opening!;
       const validation = validateOpening(detail, bounds);
       const individual = stage === 'path' ? undefined : combined?.active.length === 1 && combined.active[0].id === detail.id ? combined : constructOpenings([detail], bounds);
