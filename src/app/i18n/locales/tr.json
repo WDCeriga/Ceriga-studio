@@ -11251,11 +11251,11 @@
     "openQc": "Kalite kontrolü aç",
     "qcClosed": "Kalite kontrol henüz açık değil",
     "shippingClosed": "Sevkiyat henüz açık değil",
-    "shippingLaterText": "Kalite onaylanınca kargo ayarlayabilirsiniz.",
+    "shippingLaterText": "Kalite kontrol geçince açılır.",
     "shippingOpenText": "Kalite onaylandı. Kargo teslim alınca takip bilgisini ekleyin.",
     "shipByLabel": "Son gönderim",
     "noShipDate": "Tarih yok",
-    "bookCourier": "Kargo ayarla",
+    "bookCourier": "Takip numarası ekle",
     "openShipping": "Sevkiyatı aç",
     "nextStep": "Sıradaki adımınız",
     "quantitiesText": "Müşterinin fiyat istediği adetler",
@@ -13827,5 +13827,21 @@
     "orders": "{{n}} sipariş",
     "empty": "Siparişler bir adımı geçince görünür.",
     "waiting": "Şu an en uzun bekleyenler"
+  },
+  "tracking": {
+    "courier": "Kargo firması",
+    "number": "Takip numarası",
+    "numberOptional": "Takip numarası (varsa)",
+    "name": "Kargo firmasının adı",
+    "other": "Diğer",
+    "help": "Kargo etiketindeki numarayı yapıştırın. Müşteri paketi izlemek için bir bağlantı alır.",
+    "check": "Bu bir {{courier}} numarasına benzemiyor. Kaydetmeden önce kontrol edin.",
+    "try": "Kontrol için takip sayfasını açın",
+    "open": "Takip et",
+    "change": "Numarayı değiştir",
+    "saveNew": "Yeni numarayı kaydet",
+    "changed": "Yeni numara müşteriye bildirildi",
+    "send": "Gönderildi olarak işaretle",
+    "sent": "Gönderildi olarak işaretlendi. Müşteri paketi izleyebilir."
   }
 }

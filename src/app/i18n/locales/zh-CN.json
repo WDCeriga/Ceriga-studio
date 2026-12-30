@@ -11251,11 +11251,11 @@
     "openQc": "打开质检",
     "qcClosed": "质检尚未开启",
     "shippingClosed": "发货尚未开启",
-    "shippingLaterText": "质检通过后即可预约快递。",
+    "shippingLaterText": "质检通过后开放。",
     "shippingOpenText": "质检已通过。快递取件后请填写物流信息。",
     "shipByLabel": "最迟发货",
     "noShipDate": "未设日期",
-    "bookCourier": "预约快递",
+    "bookCourier": "填写运单号",
     "openShipping": "打开发货",
     "nextStep": "您的下一步",
     "quantitiesText": "客户要求报价的数量",
@@ -13827,5 +13827,21 @@
     "orders": "{{n}} 个订单",
     "empty": "订单完成某个步骤后会显示。",
     "waiting": "目前等待最久"
+  },
+  "tracking": {
+    "courier": "快递公司",
+    "number": "运单号",
+    "numberOptional": "运单号（如有）",
+    "name": "快递公司名称",
+    "other": "其他",
+    "help": "粘贴快递单上的运单号。客户会收到追踪包裹的链接。",
+    "check": "这不像 {{courier}} 的运单号，保存前请核对。",
+    "try": "打开追踪页面核对",
+    "open": "追踪",
+    "change": "修改运单号",
+    "saveNew": "保存新运单号",
+    "changed": "已把新运单号通知客户",
+    "send": "标记为已发货",
+    "sent": "已标记为发货，客户可以追踪包裹。"
   }
 }

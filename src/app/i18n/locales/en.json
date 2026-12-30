@@ -11251,11 +11251,11 @@
     "openQc": "Open QC",
     "qcClosed": "QC is not open yet",
     "shippingClosed": "Shipping is not open yet",
-    "shippingLaterText": "You can book a courier once QC passes.",
+    "shippingLaterText": "Opens once QC passes.",
     "shippingOpenText": "QC has passed. Add the tracking details when the courier collects.",
     "shipByLabel": "Ship by",
     "noShipDate": "No date set",
-    "bookCourier": "Book courier",
+    "bookCourier": "Add tracking number",
     "openShipping": "Open shipping",
     "nextStep": "Your next step",
     "quantitiesText": "What the client asked you to price",
@@ -13827,5 +13827,21 @@
     "orders": "{{n}} orders",
     "empty": "Shows once orders have moved through a step.",
     "waiting": "Waiting longest now"
+  },
+  "tracking": {
+    "courier": "Courier",
+    "number": "Tracking number",
+    "numberOptional": "Tracking number (if there is one)",
+    "name": "Courier name",
+    "other": "Other",
+    "help": "Paste the number from the courier’s label. The customer gets a link to follow the parcel.",
+    "check": "This does not look like a {{courier}} number. Check it before you save.",
+    "try": "Open the tracking page to check it",
+    "open": "Track",
+    "change": "Change number",
+    "saveNew": "Save new number",
+    "changed": "The customer has been told the new number",
+    "send": "Mark as sent",
+    "sent": "Marked as sent. The customer can follow the parcel."
   }
 }

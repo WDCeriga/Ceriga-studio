@@ -37,3 +37,9 @@
 /* The buttons drop to a second row instead of leaving the card. */
 .fx-shell .op-split .op-head :is(.op-hero, .op-hero-text, .op-title) { min-width: 0; }
 .fx-shell .op-split .op-title .op-title-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+
+/* Shipping: the address, the tracking number and the arrangement are three plain cards. */
+.fx-shell .op-split .manufacturer-delivery-page .qc-order-workspace > :is(.delivery-address-section, .delivery-dispatch-section), .fx-shell .op-split .manufacturer-delivery-page .freight-panel { margin: 0 0 12px; padding: 18px 20px; border: 1px solid var(--fx-side-line); border-radius: 18px; background: #fff; }
+.fx-shell .op-split .manufacturer-delivery-page .delivery-dispatch-section > div { display: grid; gap: 12px; margin-top: 4px; }
+@media (min-width: 641px) { .fx-shell .op-split .manufacturer-delivery-page .qc-order-workspace > .delivery-address-section { padding-right: 200px; } }
+@media (max-width: 640px) { .fx-shell .op-split .manufacturer-delivery-page .qc-order-workspace > .delivery-address-section { padding-top: 60px; } }
