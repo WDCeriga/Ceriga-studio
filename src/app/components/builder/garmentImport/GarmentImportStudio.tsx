@@ -526,7 +526,7 @@ export function GarmentBackToCheck() {
   const flow = useImportFlow(), error = flow?.error, accepted = Boolean(flow?.value?.accepted);
   useEffect(() => { if (accepted && error) toast.error(error); }, [accepted, error]);
   if (!flow || !accepted || flow.stage === 'reading') return null;
-  return <button type="button" className="cx-dock-toggle" onClick={flow.reopen}>Check or change garment</button>;
+  return <button type="button" className="cx-dock-toggle" onClick={flow.reopen}>Change garment</button>;
 }
 
 /** In the Builder, a garment used without its back still gets one: the Back view offers the same upload or draw-from-front. */

@@ -70,7 +70,8 @@ export async function standInFor(print: DesignElement, name: string): Promise<De
       const made = expandTrace({ ...print, imageTrace: { sourceImage: '', settings, svg, palette: tracePalette(svg), width, height } });
       if ((made.children?.length ?? 0) > 400) continue;
       const { imagePixels: _pixels, ...element } = made;
-      return { ...element, layerName: name } as DesignElement;
+      // An ordinary group: Artwork opens a traced one out into loose layers, and the redraw could no longer replace it.
+      return { ...element, content: '', layerName: name } as DesignElement;
     } catch { /* too detailed at this size: try simpler */ }
   }
   return null;

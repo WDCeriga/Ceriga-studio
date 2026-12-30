@@ -468,7 +468,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             const image = await snapshotDesign();
             const reference=env.attachments.find(file=>file.kind==='image'&&!file.loose);
             let comparison:unknown;
-            if(reference){try{const [source,result]=await Promise.all([analyseReference(reference.dataUrl),analyseReference(image)]);comparison=compareReferenceAnalyses(source,result)}catch{comparison={unavailable:true,note:'Use visual comparison; image diagnostics could not be calculated.'}}}
+            if(reference){try{const [source,result]=await Promise.all([analyseReference(reference.dataUrl),analyseReference(image,Boolean(reference.cutout))]);comparison=compareReferenceAnalyses(source,result)}catch{comparison={unavailable:true,note:'Use visual comparison; image diagnostics could not be calculated.'}}}
             return ok(`Looked at the ${kind === 'garment' ? `${a.side ?? scene.side} of the garment` : 'canvas'}`, { image, comparison, layout_check:kind==='asset'?canvasLayoutCheck(h.artwork.read().elements):undefined });
           }
           case 'select_object': {
