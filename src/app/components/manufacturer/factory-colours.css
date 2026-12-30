@@ -2,7 +2,7 @@
 :root {
   --fx-page: #fff; --fx-card: #fff; --fx-edge: #c1c6c4; --fx-soft: #f4f5f5; --fx-fill: #edeeee; --fx-line: #b9bebc; --fx-track: #dde0df;
   --fx-ink: #1b1d1f; --fx-ink-2: #474e4b; --fx-muted: #656d69;
-  --fx-side: #fff; --fx-side-ink: #525a56; --fx-side-on: #14171a; --fx-side-on-ink: #fff; --fx-side-line: #b1b7b4;
+  --fx-side: #fff; --fx-side-ink: #525a56; --fx-side-on: #e3efe7; --fx-side-on-ink: #245c3d; --fx-side-line: #b1b7b4;
   --fx-accent: #2c6e49; --fx-accent-1: #4c956c; --fx-accent-2: #2c6e49; --fx-accent-d: #245c3d; --fx-on-accent: #fff; --fx-tint: #e3efe7; --fx-tint-2: #bcd8c6;
   --fx-warn: #e0a63a; --fx-warn-soft: #fbeed0; --fx-bad: #b3261e;
 }

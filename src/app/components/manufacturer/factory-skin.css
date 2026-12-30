@@ -1,5 +1,5 @@
 /* One look for every factory page: same titles, black buttons, grey tiles and lists. Pages keep their own layout files; this only settles what they disagree on. */
-.fx-shell { --sa-accent: var(--fx-ink); --sa-accent-hover: #000; --mh-red: var(--fx-ink); }
+.fx-shell { --sa-accent: var(--fx-accent); --sa-accent-hover: var(--fx-accent-d); --mh-red: var(--fx-accent); }
 
 /* Titles */
 .fx-shell .fx-content :is(.sa-page-head, .notifications-heading, .msh-heading, .fh-heading) h1 { margin: 0; font-size: 20px !important; font-weight: 600 !important; letter-spacing: -.015em !important; line-height: 1.3 !important; }
@@ -9,12 +9,12 @@
 .fx-shell .fx-content :is(h2, th) { text-transform: none !important; letter-spacing: 0 !important; }
 .fx-shell .fx-content th { font-size: 11px; font-weight: 500; }
 
-/* Buttons: black does the main thing; red only warns */
-.fx-shell .fx-content :is(.mh-btn-primary, .sa-btn-primary, .ob-red, .mh-primary):not(:disabled) { border-color: var(--fx-ink) !important; background: var(--fx-ink) !important; color: #fff !important; }
-.fx-shell .fx-content :is(.mh-btn-primary, .sa-btn-primary, .ob-red, .mh-primary):hover:not(:disabled) { background: #000 !important; }
+/* Buttons: green does the main thing; red only warns */
+.fx-shell .fx-content :is(.mh-btn-primary, .sa-btn-primary, .ob-red, .mh-primary):not(:disabled) { border-color: var(--fx-accent) !important; background: var(--fx-accent) !important; color: #fff !important; }
+.fx-shell .fx-content :is(.mh-btn-primary, .sa-btn-primary, .ob-red, .mh-primary):hover:not(:disabled) { background: var(--fx-accent-d) !important; }
 .fx-shell .fx-content :is(.mh-btn, .sa-btn, .ob-button) { border-radius: 8px; }
-.fx-shell .fx-content :is([aria-selected='true'], [aria-current='page'], [aria-pressed='true']) { border-bottom-color: var(--fx-ink); }
-.fx-shell .fx-content :is(.notifications-tabs, .team-tabs, .mh-tabs) button { border-bottom-color: transparent; } .fx-shell .fx-content :is(.notifications-tabs, .team-tabs, .mh-tabs) button:is([aria-selected='true'], [aria-current], [aria-pressed='true'], .is-active) { border-bottom-color: var(--fx-ink) !important; color: var(--fx-ink) !important; }
+.fx-shell .fx-content :is([aria-selected='true'], [aria-current='page'], [aria-pressed='true']) { border-bottom-color: var(--fx-accent); }
+.fx-shell .fx-content :is(.notifications-tabs, .team-tabs, .mh-tabs) button { border-bottom-color: transparent; } .fx-shell .fx-content :is(.notifications-tabs, .team-tabs, .mh-tabs) button:is([aria-selected='true'], [aria-current], [aria-pressed='true'], .is-active) { border-bottom-color: var(--fx-accent) !important; color: var(--fx-ink) !important; }
 .fx-shell .fx-content a.ob-link, .fx-shell .fx-content .ob-link { color: var(--fx-ink); text-decoration: underline; text-decoration-color: var(--fx-line); text-underline-offset: 3px; }
 
 /* Plain cards: no blue boxes */
@@ -47,7 +47,7 @@
 .fx-shell .op-checkin [class*='bar'], .fx-shell .op-checkin [class*='track'] { background-color: var(--fx-fill); }
 
 /* Red is kept for what is late or failed */
-.fx-shell .cx-badge, .fx-shell .cx-tab-badge, .fx-shell .fl-pills b[data-alert], .fx-shell .mh-unread-count, .fx-shell .sc-count, .fx-shell .mt-tab-alert { background: var(--fx-ink) !important; color: #fff !important; }
+.fx-shell .cx-badge, .fx-shell .cx-tab-badge, .fx-shell .fl-pills b[data-alert], .fx-shell .mh-unread-count, .fx-shell .sc-count, .fx-shell .mt-tab-alert { background: var(--fx-accent) !important; color: #fff !important; }
 .fx-shell .fl-page .fl-chips button[data-tone='late'][aria-pressed='false'] { background: #fff; box-shadow: inset 0 0 0 1px var(--fx-line); } .fx-shell .mh-thread .mh-avatar-md { background: var(--fx-fill) !important; color: var(--fx-ink-2) !important; }
 .fx-shell .sc-risks article { border-color: var(--fx-fill); background: var(--fx-soft); } .fx-shell .st2-link { color: var(--fx-ink-2); }
 .fx-shell .ob :is(.ob-to-factory, .ob-to-ceriga, .ob-to-brand, .ob-to-you) { background: var(--fx-fill); color: var(--fx-ink-2); }
@@ -59,9 +59,9 @@
 /* The workspace: white page, a floating menu, outlined white cards, green for progress, black for the main action, red only for late. */
 .fx-shell.dashboard-redesign-shell, .dashboard-redesign-shell.fx-shell:has(.fh) { background: var(--fx-page) !important; }
 .fx-card { box-sizing: border-box; min-width: 0; border-radius: 19px; background: var(--fx-card); box-shadow: inset 0 0 0 1px var(--fx-edge); }
-.fx-shell .cx-side { inset: 14px auto 14px 14px; width: 198px; padding: 16px 10px 10px; border: 0; border-radius: 21px; background: var(--fx-side); box-shadow: 0 0 0 1px var(--fx-side-line); color: var(--fx-side-on); scrollbar-width: none; } .fx-shell .cx-side-top { padding-inline: 4px 0; }
+.fx-shell .cx-side { inset: 14px auto 14px 14px; width: 198px; padding: 16px 10px 10px; border: 0; border-radius: 21px; background: var(--fx-side); box-shadow: 0 0 0 1px var(--fx-side-line); color: var(--fx-ink); scrollbar-width: none; } .fx-shell .cx-side-top { padding-inline: 4px 0; }
 .fx-shell .cx-nav { gap: 2px; } .fx-shell .cx-nav-item { height: 35px; padding-inline: 11px; border-radius: 11px; color: var(--fx-side-ink); font-weight: 500; font-size: 12px; } .fx-shell .cx-nav-item svg { width: 15px; height: 15px; color: inherit; } .fx-shell .cx-nav-item:hover { background: color-mix(in srgb, var(--fx-side-ink) 11%, transparent); } .fx-shell .cx-nav-item[aria-current='page'] { background: var(--fx-side-on); color: var(--fx-side-on-ink); } .fx-shell .cx-nav-item .cx-badge { background: var(--fx-accent) !important; }
-.fx-shell .cx-new, .fx-shell .cx-new:hover { height: 38px; border-radius: 12px; background: var(--fx-accent); color: var(--fx-on-accent); } .fx-shell .cx-new:hover { background: var(--fx-accent-d); } .fx-shell .cx-tab-new { background: var(--fx-accent) !important; } .fx-shell .cx-me { border-top-color: var(--fx-side-line); } .fx-shell .cx-side :is(.cx-nav-label, .cx-me small, .cx-me, .cx-rail-toggle, h2) { color: var(--fx-side-ink); } .fx-shell .cx-side :is(.cx-wordmark, .cx-me b, .cx-me strong) { color: var(--fx-side-on); } .fx-shell .cx-topbar, .fx-shell .cx-tabbar { background: #fff; }
+.fx-shell .cx-new, .fx-shell .cx-new:hover { height: 38px; border-radius: 12px; background: var(--fx-accent); color: var(--fx-on-accent); } .fx-shell .cx-new:hover { background: var(--fx-accent-d); } .fx-shell .cx-tab-new { background: var(--fx-accent) !important; } .fx-shell .cx-me { border-top-color: var(--fx-side-line); } .fx-shell .cx-side :is(.cx-nav-label, .cx-me small, .cx-me, .cx-rail-toggle, h2) { color: var(--fx-side-ink); } .fx-shell .cx-side :is(.cx-wordmark, .cx-me b, .cx-me strong) { color: var(--fx-ink); } .fx-shell .cx-topbar, .fx-shell .cx-tabbar { background: #fff; }
 .fx-shell.dashboard-redesign-shell main > .fx-content { max-width: 1322px; padding: 21px 21px 38px; }
 @media (min-width: 768px) { .fx-shell .cx-main { margin-left: 212px; } .fx-shell[data-rail] .cx-side { width: 59px; padding: 16px 9px 10px; } .fx-shell[data-rail] .cx-main { margin-left: 73px; } .fx-shell[data-rail] .cx-new { width: 40px; height: 38px; } .fx-shell[data-rail] .cx-nav-item { width: 40px; height: 35px; } }
 @media (max-width: 767px) { .fx-shell.dashboard-redesign-shell main > .fx-content { padding: 16px 12px 96px; } }
