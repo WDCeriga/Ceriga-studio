@@ -1,0 +1,17 @@
+/* The sample a bulk order has to match. */
+.op .bs > .ob-button { align-self: flex-start; }
+.op .bs .bs-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.op .bs .bs-photos li { display: block; padding: 0; border: 0; }
+.op .bs .bs-photos li > a { display: block; width: 100%; }
+.op .bs .bs-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+.bs-checks { display: grid; gap: 8px; }
+.op .bs .bs-checks button { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid var(--ob-line); border-radius: 12px; background: #fff; color: var(--ob-ink); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; transition: border-color .15s ease-out; }
+.op .bs .bs-checks button:hover { border-color: #8d918e; }
+.op .bs .bs-checks button:focus-visible { outline: 2px solid #171a18; outline-offset: 2px; }
+.op .bs .bs-checks i { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border: 1.5px solid #9a9e9b; border-radius: 6px; }
+.op .bs .bs-checks [aria-checked='true'] i { border-color: #171a18; background: #171a18; color: #fff; }
+.op .bs .bs-checks svg { width: 13px; height: 13px; stroke-width: 3; }
+.bs-skip { display: flex; flex-wrap: wrap; gap: 8px; }
+.op .bs-skip input { flex: 1 1 220px; min-width: 0; }
+.bs-text { margin: 6px 0 12px; color: var(--cx-muted); font-size: 13px; line-height: 1.5; max-width: 60ch; }
+.bs-actions { display: flex; flex-wrap: wrap; gap: 8px; }

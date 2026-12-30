@@ -13843,5 +13843,32 @@
     "changed": "Se ha avisado al cliente del nuevo número",
     "send": "Marcar como enviado",
     "sent": "Marcado como enviado. El cliente puede seguir el paquete."
+  },
+  "bulkSample": {
+    "title": "Igual que la muestra aprobada",
+    "titleText": "La producción debe verse y medir así. Confírmalo antes de cortar.",
+    "photos": "Fotos de la muestra",
+    "points": "Cambios que pidió el cliente",
+    "check_have": "Tengo aquí la muestra aprobada",
+    "check_read": "He leído todos los cambios",
+    "check_measure": "Mediré las primeras piezas con la muestra",
+    "confirm": "Confirmar muestra",
+    "saved": "Muestra confirmada. Ya puedes cortar.",
+    "locked": "Corte bloqueado",
+    "ready": "Lista para producción",
+    "waiting": "Esperando a que el cliente apruebe la muestra",
+    "waitingText": "Ya puedes preparar los materiales. El corte se abre cuando se apruebe la muestra.",
+    "done": "La producción sigue la muestra aprobada",
+    "doneText": "Confirmado el {{date}}.",
+    "doneCeriga": "Autorizado por Ceriga el {{date}}: {{note}}",
+    "noPermission": "Debe confirmarlo alguien con acceso a producción.",
+    "adminFactory": "Esperando a que la fábrica confirme la muestra",
+    "adminFactoryText": "El cliente la ha aprobado. El corte se abre cuando la fábrica confirme que la tiene.",
+    "adminCustomerText": "El corte sigue bloqueado hasta entonces. Ya se ha avisado al cliente.",
+    "skip": "Empezar sin ella",
+    "skipSave": "Permitir producción",
+    "reason": "¿Por qué puede empezar la producción?",
+    "notApproved": "El cliente aún no ha aprobado la muestra",
+    "notConfirmed": "Confirma que tienes la muestra aprobada antes de cortar"
   }
 }

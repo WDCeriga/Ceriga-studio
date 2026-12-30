@@ -13843,5 +13843,32 @@
     "changed": "The customer has been told the new number",
     "send": "Mark as sent",
     "sent": "Marked as sent. The customer can follow the parcel."
+  },
+  "bulkSample": {
+    "title": "Match the approved sample",
+    "titleText": "Bulk has to look and measure like this. Confirm before you cut.",
+    "photos": "Photos of the sample",
+    "points": "Changes the customer asked for",
+    "check_have": "I have the approved sample here",
+    "check_read": "I have read every change",
+    "check_measure": "I will measure the first pieces against it",
+    "confirm": "Confirm sample",
+    "saved": "Sample confirmed. You can start cutting.",
+    "locked": "Cutting locked",
+    "ready": "Ready for bulk",
+    "waiting": "Waiting for the customer to approve the sample",
+    "waitingText": "You can prepare materials now. Cutting opens when the sample is approved.",
+    "done": "Bulk matches the approved sample",
+    "doneText": "Confirmed {{date}}.",
+    "doneCeriga": "Cleared by Ceriga {{date}}: {{note}}",
+    "noPermission": "Someone with production access has to confirm this.",
+    "adminFactory": "Waiting for the factory to confirm the sample",
+    "adminFactoryText": "The customer has approved it. Cutting opens when the factory confirms it has it.",
+    "adminCustomerText": "Cutting stays locked until they do. They have been asked.",
+    "skip": "Start without it",
+    "skipSave": "Let bulk start",
+    "reason": "Why can bulk start?",
+    "notApproved": "The customer has not approved the sample yet",
+    "notConfirmed": "Confirm you have the approved sample before cutting"
   }
 }

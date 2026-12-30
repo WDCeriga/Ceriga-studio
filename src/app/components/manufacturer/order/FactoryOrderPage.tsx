@@ -26,6 +26,7 @@ import type { Asset } from '../ManufacturerOrderDetailsView';
 import { ManufacturerQuoteForm } from '../ManufacturerQuoteForm';
 import { optionName, OrderSpecificationDetails } from '../OrderSpecificationDetails';
 import { FactorySampleReview } from '../FactorySampleReview';
+import { FactoryBulkSample } from '../../orders/BulkSample';
 import { aiText, JobCard } from './JobCard';
 import { OrderOverview } from './OrderOverview';
 import { FactoryPaymentsCard } from './FactoryPaymentsCard';
@@ -210,6 +211,7 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
 
     {tabs.includes('quote') && (tab === 'quote' || quoteOpened) && <div hidden={tab !== 'quote'}><QuoteTab order={order} full={full} comparison={comparison} board={board} summary={summary} ask={ask || quantity} files={fileNames} threads={threads} canMessage={tabs.includes('messages')} /></div>}
     {tab === 'production' && !comparison && order.released && order.group === 'sample' && <FactorySampleReview orderId={order.id} canAnswer={permissions.includes('production')} />}
+    {tab === 'production' && params.get('cut') !== '1' && !comparison && order.released && order.group !== 'sample' && <FactoryBulkSample orderId={order.id} canConfirm={permissions.includes('production')} cutting={order.group !== 'bulk' || (order.stage ?? 'preparation') !== 'preparation'} />}
     {tab === 'overview' && <OrderOverview order={order} full={full} factoryId={factoryId} specs={specs} recorded={!comparison && full.kind === 'production'} history={history} files={files}>
       <Card title={o('details')}><Facts rows={[[o('garment'), label(full.garmentType)], [o('fabric'), summary.fabric.map(item => label(item)).join(', ')], [o('decoration'), summary.decoration.map(item => label(item)).join(', ')], ...details, [t('manufacturerOrderDetails.dueDate'), order.due && shortDate(order.due)], [o('wantedBy'), full.quoteRequest?.timeline]]} /></Card>
       {!comparison && order.released && <StepDays key={'days' + order.id} orderId={order.id} />}

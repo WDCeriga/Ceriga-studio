@@ -13843,5 +13843,32 @@
     "changed": "已把新运单号通知客户",
     "send": "标记为已发货",
     "sent": "已标记为发货，客户可以追踪包裹。"
+  },
+  "bulkSample": {
+    "title": "按已批准的样衣生产",
+    "titleText": "大货的外观和尺寸必须与样衣一致，裁剪前请确认。",
+    "photos": "样衣照片",
+    "points": "客户要求的修改",
+    "check_have": "已批准的样衣在我们这里",
+    "check_read": "我已阅读所有修改",
+    "check_measure": "首批成品会对照样衣测量",
+    "confirm": "确认样衣",
+    "saved": "样衣已确认，可以开始裁剪。",
+    "locked": "裁剪未开放",
+    "ready": "可以做大货",
+    "waiting": "等待客户批准样衣",
+    "waitingText": "现在可以准备物料。样衣批准后开放裁剪。",
+    "done": "大货按已批准的样衣生产",
+    "doneText": "{{date}} 已确认。",
+    "doneCeriga": "{{date}} 由 Ceriga 放行：{{note}}",
+    "noPermission": "需要有生产权限的人员确认。",
+    "adminFactory": "等待工厂确认样衣",
+    "adminFactoryText": "客户已批准。工厂确认收到样衣后开放裁剪。",
+    "adminCustomerText": "客户批准前裁剪不会开放，已通知客户。",
+    "skip": "不等样衣直接开始",
+    "skipSave": "允许开始大货",
+    "reason": "为什么可以开始大货？",
+    "notApproved": "客户尚未批准样衣",
+    "notConfirmed": "裁剪前请确认已有批准的样衣"
   }
 }

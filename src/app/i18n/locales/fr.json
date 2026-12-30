@@ -13843,5 +13843,32 @@
     "changed": "Le client a été prévenu du nouveau numéro",
     "send": "Marquer comme expédié",
     "sent": "Marqué comme expédié. Le client peut suivre le colis."
+  },
+  "bulkSample": {
+    "title": "Conforme à l’échantillon approuvé",
+    "titleText": "La production doit avoir cet aspect et ces mesures. Confirmez avant de couper.",
+    "photos": "Photos de l’échantillon",
+    "points": "Modifications demandées par le client",
+    "check_have": "J’ai l’échantillon approuvé ici",
+    "check_read": "J’ai lu toutes les modifications",
+    "check_measure": "Je mesurerai les premières pièces d’après lui",
+    "confirm": "Confirmer l’échantillon",
+    "saved": "Échantillon confirmé. Vous pouvez couper.",
+    "locked": "Coupe bloquée",
+    "ready": "Prêt pour la production",
+    "waiting": "En attente de l’approbation du client",
+    "waitingText": "Vous pouvez préparer les matières. La coupe s’ouvre quand l’échantillon est approuvé.",
+    "done": "La production suit l’échantillon approuvé",
+    "doneText": "Confirmé le {{date}}.",
+    "doneCeriga": "Autorisé par Ceriga le {{date}} : {{note}}",
+    "noPermission": "Une personne ayant accès à la production doit confirmer.",
+    "adminFactory": "En attente de la confirmation de l’usine",
+    "adminFactoryText": "Le client l’a approuvé. La coupe s’ouvre quand l’usine confirme l’avoir reçu.",
+    "adminCustomerText": "La coupe reste bloquée d’ici là. Le client a été prévenu.",
+    "skip": "Commencer sans lui",
+    "skipSave": "Autoriser la production",
+    "reason": "Pourquoi la production peut-elle commencer ?",
+    "notApproved": "Le client n’a pas encore approuvé l’échantillon",
+    "notConfirmed": "Confirmez que vous avez l’échantillon approuvé avant de couper"
   }
 }
