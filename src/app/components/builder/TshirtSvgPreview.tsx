@@ -2205,7 +2205,7 @@ function TshirtSvgPreviewView({
               fabricTextureIntensity={fabricTextureIntensity}
               interior={material?.interior}
               openingCut={id === 'outline' ? openings?.collarInkCut
-                : hoodieFront && (id === 'hoodieBodyLinework' || id.startsWith('stitching') || sourceLayer.svgRaw.includes('data-hoodie-hem-ribs')) ? openings?.inkCut
+                : hoodieFront && (id === 'hoodieBodyLinework' || id === 'bodyStitching' || id.startsWith('stitching') || sourceLayer.svgRaw.includes('data-hoodie-hem-ribs')) ? openings?.inkCut
                 : id === 'neck' || id === 'hoodieNeckRibs' ? openings?.collarCut
                 : id === 'innerBackNeck' && detailBounds?.polo || hoodFace && id !== 'hoodFaceOutline' || openingGeometry.panels.some(panel => panel.id === id) ? openings?.removed : undefined}
               layer={drawingLayer}

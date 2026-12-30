@@ -2,7 +2,7 @@ import {zipRoute} from '../../lib/zipCurve';
 import { useId, useMemo, useRef, type PointerEvent } from 'react';
 import polygonClipping from 'polygon-clipping';
 import { constructOpenings, openingGap, openingGapProfile, openingNecklineReach, openingPolygonPath, moveZipPoint, setOpeningEndpoint, validateOpening, type OpeningPoint } from '../../data/garmentOpenings';
-import { detailAsset, type DetailBounds, type GarmentDetail } from '../../data/garmentDetails';
+import { detailAsset, placketThread, type DetailBounds, type GarmentDetail } from '../../data/garmentDetails';
 import { ZipPathHandles } from './ZipPathHandles';
 import { resolveStitchSettings, stitchPatternPath, type TshirtStitching } from '../../data/tshirtStitching';
 import { constructionColor } from '../../lib/tshirtSvgUtils';
@@ -83,7 +83,7 @@ export function OpeningConstruction({ details, bounds, selectedId, onSelect, onC
           <path data-opening-facing="" d={openingPolygonPath(geometry.facing)} fill={color} fillRule="evenodd" stroke={ink} strokeWidth="1.5" strokeLinejoin="round" />
           <g clipPath={`url(#${clip})`}>
             {stitch.style !== 'none' && rows.map((row, side) => <path key={side} data-opening-stitch="" d={stitchPatternPath(row, stitch.style ?? 'standard')} fill="none"
-              stroke={constructionColor(color, stitch.color ?? detail.stitch)} strokeWidth={stitch.thread === 'heavy' ? 2.1 : stitch.thread === 'fine' ? .8 : 1.3} strokeLinecap="round" />)}
+              stroke={constructionColor(color, stitch.color ?? (placketThread(detail).startsWith('#') ? placketThread(detail) : detail.stitch))} strokeWidth={stitch.thread === 'heavy' ? 2.1 : stitch.thread === 'fine' ? .8 : 1.3} strokeLinecap="round" />)}
           </g>
         </>}
         {stage !== 'path' && extension.length > 0 && <g data-opening-neckline-join="">
