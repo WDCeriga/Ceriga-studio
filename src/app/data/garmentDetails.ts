@@ -238,7 +238,7 @@ export interface GarmentDetail {
   splitPocketGap?: number;
 }
 
-export interface DetailBounds { trousers?:boolean;waistbandY?:number;waistbandHeight?:number;shorts?:boolean;pocketEnd?:{x:number;y:number}; minX: number; minY: number; maxX: number; maxY: number; necklineY?: number; frontNeckCenterX?: number; hoodOpeningY?: number; hoodZipY?: number; polo?: boolean; tshirtFront?: boolean; openingGeometry?: OpeningGeometry }
+export interface DetailBounds { /** A drawn or uploaded garment, measured from its own traced parts. */ imported?: boolean; /** Its hem at the centre front; the box around it can reach lower, to the cuffs. */ hemY?: number; trousers?:boolean;waistbandY?:number;waistbandHeight?:number;shorts?:boolean;pocketEnd?:{x:number;y:number}; minX: number; minY: number; maxX: number; maxY: number; necklineY?: number; frontNeckCenterX?: number; hoodOpeningY?: number; hoodZipY?: number; polo?: boolean; tshirtFront?: boolean; openingGeometry?: OpeningGeometry }
 
 export function createGarmentDetail(type: GarmentDetailType, details: GarmentDetail[], fill: string, variant?: GarmentDetailVariant): GarmentDetail {
   const asset = detailAsset({ type, variant });
@@ -569,7 +569,7 @@ export function alignGarmentZip(detail: GarmentDetail, bounds: DetailBounds, mod
     const sine = Math.sin(radians);
     if (Math.abs(cosine) < .001) return detail;
     const frame = detailFrame(detail, bounds);
-    const increase = (bounds.maxY - frame.maxY) / Math.abs(cosine);
+    const increase = ((bounds.hemY ?? bounds.maxY) - frame.maxY) / Math.abs(cosine);
     const direction = cosine > 0 ? 1 : -1;
     const placement = detailPlacement(detail, bounds);
     const sourceWidth = Number(new DOMParser().parseFromString(detailAsset(detail).svg, 'image/svg+xml').documentElement.getAttribute('viewBox')?.split(/\s+/)[2]) || 48;

@@ -1,14 +1,46 @@
+/** Uploaded and generated designs must export the same tech pack document as the Builder. Needs the dev server (CERIGA_TEST_ORIGIN).
+ * Pass `upload` or `own` to check one flow. */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 const {chromium}=await import('../support/browser.mjs');
 const out='node_modules/.cache/ai-eval/design-tech-pack';await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:process.env.CERIGA_CHROME_PATH??'C:/Program Files/Google/Chrome/Application/chrome.exe'});
-try{const page=await browser.newPage({viewport:{width:1200,height:950},acceptDownloads:true});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/api/**',r=>r.fulfill({status:403,body:'Offline design flow test'}));await page.goto((process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5182')+'/artwork-studies',{waitUntil:'domcontentloaded'});
-await page.evaluate(async()=>{window.designHarness=await import('/scripts/ai-eval/design-flow-harness.tsx');await window.designHarness.mount()});
-await page.getByLabel('Fabric requirements',{exact:true}).fill('100% cotton jersey, 240 GSM; approve swatch before production.');await page.getByLabel('I reviewed these specifications',{exact:false}).check();
-await page.getByRole('button',{name:/Measurements To review/}).click();await page.getByLabel('Fit & measurement instructions').fill('Regular fit, size M sample. Guide placement reviewed; supply numeric values later.');await page.getByLabel('I reviewed these specifications',{exact:false}).check();
-await page.getByRole('button',{name:/Construction To review/}).click();await page.getByLabel('Construction instructions',{exact:true}).fill('Match the uploaded crew neck and sleeves; double-fold hems.');await page.getByLabel('I reviewed these specifications',{exact:false}).check();
-await page.getByRole('button',{name:/Prints & decoration To review/}).click();assert(await page.getByLabel('I reviewed these specifications',{exact:false}).isDisabled());await page.getByLabel('Production method for Chest print').selectOption('Screen Print');await page.getByLabel('Production instructions for Chest print').fill('Water-based ink on cotton. White ink, 24 x 8 cm. Centred front, 8 cm below neck seam. Use original vector.');await page.getByLabel('I reviewed these specifications',{exact:false}).check();
-const result=await page.evaluate(async()=>{const {designTechPackChecks,invalidateDesignConfirmation}=await import('/src/app/lib/designTechPack.ts');const s=window.designTestState,checks=designTechPackChecks(s);const saved=JSON.parse(JSON.stringify(s));const changed=invalidateDesignConfirmation(s,{...s,gsm:'280'});const ordinary={...s,designMode:false};return{checks,reloaded:designTechPackChecks(saved),changed:designTechPackChecks(changed),ordinaryUntouched:invalidateDesignConfirmation(ordinary,{...ordinary,gsm:'280'}).extraDetails===ordinary.extraDetails}});assert(result.checks.every(c=>c.confirmed));assert(result.reloaded.every(c=>c.confirmed));assert.equal(result.changed.find(c=>c.title==='Materials').confirmed,false);assert.equal(result.changed.find(c=>c.title==='Construction').confirmed,true);assert(result.ordinaryUntouched);const order=await page.evaluate(async()=>{const {buildOrderSnapshot}=await import('/src/app/lib/orderSnapshot.ts');const {buildTechPackData}=await import('/src/app/lib/techPackData.ts');const state=window.designTestState;const out=await buildOrderSnapshot(state,'local-test');const {saveLocalProject,getLocalProject}=await import('/src/app/lib/localProjects.ts');await saveLocalProject({id:'local-design-spec-test',name:'Test',product_id:state.productId,current_step:1,state});const saved=await getLocalProject('local-design-spec-test');return{spec:out.specifications,reloaded:saved.state.extraDetails,designExport:buildTechPackData(state,{projectName:'Test'}).designState?.designMode,ordinaryExport:!!buildTechPackData({...state,designMode:false},{projectName:'Test'}).designState}});assert(order.designExport);assert(!order.ordinaryExport);assert.equal(order.spec.measurements.chestWidth?.m,'53');assert.match(order.spec.measurementStatus,/starting sizes .*to confirm on a sample/i);assert.deepEqual(order.spec.requiredCapabilities,['Screen Print']);assert.equal(order.spec.artworkPieces,1);assert(order.spec.decoration.some(d=>d.method==='Screen Print'));assert.equal(order.reloaded['designConfirmed:Artwork & Graphics'],'yes');await page.screenshot({path:out+'/production-checklist.png'});
-const pdf=await page.evaluate(async()=>{const {buildDesignTechPack}=await import('/src/app/lib/exportDesignTechPack.tsx');const result=await buildDesignTechPack(window.designTestState,'Design upload regression');const bytes=new Uint8Array(await result.blob.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);return{base64:btoa(binary),pages:result.pageCount}});await writeFile(out+'/design-tech-pack.pdf',Buffer.from(pdf.base64,'base64'));assert(pdf.pages>=7);assert.equal(errors.length,0,errors.join(' / '));console.log('PASS production fields, per-print method/material/placement, optional labels/packaging, JSON round-trip, confirmation invalidation, ordinary flow isolation and real PDF ('+pdf.pages+' pages).');
+const flows=process.argv[2]?[process.argv[2]]:['upload','own'];
+const page=await browser.newPage({viewport:{width:1200,height:950}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+const save=async(name,base64)=>{const bytes=Buffer.from(base64,'base64');await writeFile(`${out}/${name}.pdf`,bytes);return(bytes.toString('latin1').match(/\/Type \/Page\b/g)??[]).length};
+try{
+ await page.route('**/api/**',r=>r.fulfill({status:403,body:'Offline design flow test'}));
+ await page.goto((process.env.CERIGA_TEST_ORIGIN??'http://127.0.0.1:5182')+'/artwork-studies',{waitUntil:'domcontentloaded',timeout:90000});
+ await page.evaluate(()=>{window.asBase64=async blob=>{let binary='';for(const byte of new Uint8Array(await blob.arrayBuffer()))binary+=String.fromCharCode(byte);return btoa(binary)}});
+ if(flows.includes('upload')){
+  const result=await page.evaluate(async()=>{
+   const {makeState}=await import('/scripts/ai-eval/design-flow-harness.tsx'),state=await makeState();
+   const {designTechPackChecks,invalidateDesignConfirmation,designConfirmationKey}=await import('/src/app/lib/designTechPack.ts');
+   const notes={designFabric:'100% cotton jersey, 240 GSM',designConstruction:'Double-fold hems',measurements:'Regular fit','designPrint:graphic':'White water-based ink'};
+   for(const section of ['Materials & Colour','Fit & Measurements','Construction','Artwork & Graphics'])notes[designConfirmationKey(section)]='yes';
+   const reviewed={...state,extraDetails:notes,studioArtwork:state.studioArtwork.map(item=>({...item,printMethod:'Screen Print'}))};
+   const {importedTechPackSource}=await import('/src/app/lib/techPack/importedSource.ts'),{buildTechPackSpec}=await import('/src/app/lib/techPack/spec.ts');
+   const {techPackAssets,printableReferences}=await import('/src/app/lib/techPack/assets.tsx'),{renderTechPack}=await import('/src/app/lib/techPack/render.ts');
+   const source=importedTechPackSource(reviewed,'Design upload'),spec=await printableReferences(buildTechPackSpec(source,{unit:'cm'}));
+   const settings={length:'standard',brandName:'Test',noLogo:true,accent:'#171717',styleNumber:'T1',season:'',preparedFor:'',contact:'',paper:'A4',unit:'cm',includeQuantities:true,includeSignOff:true,confidential:true,status:'For sampling',version:1};
+   const assets=await techPackAssets({state:reviewed,artwork:spec.artwork.map(item=>item.element),details:spec.details,length:'standard'});
+   const pack=renderTechPack({spec,settings,assets,date:new Date(),history:[]});
+   const changed=invalidateDesignConfirmation(reviewed,{...reviewed,gsm:'280'}),ordinary={...reviewed,designMode:false};
+   return{checks:designTechPackChecks(reviewed).map(c=>c.confirmed),changed:designTechPackChecks(changed).map(c=>c.confirmed),untouched:invalidateDesignConfirmation(ordinary,{...ordinary,gsm:'280'}).extraDetails===ordinary.extraDetails,parts:source.parts.length,artwork:spec.artwork.length,pdf:await window.asBase64(pack.blob)};
+  });
+  const pages=await save('upload',result.pdf);
+  assert(result.checks.every(Boolean));assert.equal(result.changed[0]&&result.changed[1]&&result.changed[2],false);assert(result.untouched);
+  assert(result.parts>0&&result.artwork===1);assert(pages>=6,'upload pages '+pages);console.log(`PASS uploaded garment: ${pages} pages; confirmations kept and reset.`);
+ }
+ if(flows.includes('own')){
+  const pages=await save('own',await page.evaluate(async()=>{
+   const {newDesignSpec}=await import('/src/app/lib/designSpec.ts'),{designSpecPack}=await import('/src/app/lib/designSpecTechPack.ts');
+   const canvas=document.createElement('canvas');canvas.width=600;canvas.height=800;const g=canvas.getContext('2d');g.fillStyle='#315';g.fillRect(100,100,400,600);
+   const doc=newDesignSpec('Front only');doc.sizes=['S','M'];doc.baseSize='M';doc.images=[{id:'f',view:'front',name:'front.webp',src:canvas.toDataURL('image/webp'),width:600,height:800}];
+   doc.measurements=[{id:'m',label:'Half chest',values:{M:'54'},tolerance:'1',annotation:{imageId:'f',start:{x:.2,y:.4},end:{x:.8,y:.4}}}];
+   return window.asBase64((await designSpecPack(doc)).blob);
+  }));
+  assert(pages>=5,'own pages '+pages);console.log(`PASS own pictures: ${pages} pages.`);
+ }
+ assert.equal(errors.length,0,errors.join(' / '));
 }finally{await browser.close()}

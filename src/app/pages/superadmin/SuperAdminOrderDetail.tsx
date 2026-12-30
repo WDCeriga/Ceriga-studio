@@ -7,7 +7,8 @@ import { OrderCommunication } from '../../components/orders/OrderCommunication';
 import { useOrderThreads } from '../../components/orders/useOrderThreads';
 import { InternalOrderTask } from '../../components/superadmin/InternalOrderTask';
 import { OrderFilesTab, OrderGarment, ProductionUpdates } from '../../components/superadmin/order/AdminOrderContent';
-import { useOrderFiles } from '../../components/superadmin/order/orderFiles';
+import { createUploadSignedUrls } from '../../lib/ordersDb';
+import { fileRole, loadOrderFiles, useOrderFiles } from '../../components/superadmin/order/orderFiles';
 import { OrderPaymentsCard } from '../../components/superadmin/order/OrderPaymentsCard';
 import { FactoryPaymentsCard } from '../../components/manufacturer/order/FactoryPaymentsCard';
 import { FactorySampleReview } from '../../components/manufacturer/FactorySampleReview';
@@ -360,6 +361,16 @@ function builderUrl(techPack: CustomerTechPackRef) {
 
 /** Generate + download the real tech pack PDF for an order (live from the linked project). */
 async function exportOrderTechPackPdf(order: SuperAdminOrder): Promise<void> {
+  // The tech pack made when the order was placed is the one the factory works from.
+  const attached = await loadOrderFiles(order.id).then(({ files }) => files.find(file => fileRole(file.path) === 'techpack')).catch(() => undefined);
+  const url = attached && (await createUploadSignedUrls([attached.path]).catch(() => ({} as Record<string, string>)))[attached.path];
+  const saved = url ? await fetch(url).then(response => response.ok ? response.blob() : undefined).catch(() => undefined) : undefined;
+  if (saved) {
+    const link = document.createElement('a'), local = URL.createObjectURL(saved);
+    link.href = local; link.download = `Tech pack - ${order.productName || order.id}.pdf`; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(local), 30000);
+    return;
+  }
   const techPack = order.customerTechPack;
   const techPackLike = order as unknown as {
     specifications?: Parameters<typeof resolveTechPackData>[0]['specifications'];

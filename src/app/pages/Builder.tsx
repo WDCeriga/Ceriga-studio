@@ -4,8 +4,6 @@ import {allowSpeculativeArtworkLoads} from '../lib/editorResourcePolicy';
 import {Navigate} from 'react-router';
 import {editFabricFade,type FabricFadeEdit} from '../data/fabricFadeEdit';
 import {garmentPreviewBounds,garmentPreviewLayerBounds} from '../components/builder/garmentPreviewBounds';
-import {DesignTechPackExportDialog} from '../components/builder/garmentImport/DesignTechPackExportDialog';
-import {DesignTechPackInspector} from '../components/builder/garmentImport/DesignTechPackInspector';
 import {invalidateDesignConfirmation} from '../lib/designTechPack';
 import {applyWashEdit} from '../data/washEdit';
 import {garmentLayoutKey,nativePartFrames,reflowArtwork,reflowPanelSeams,reflowPanelBoundaries,reflowDetails,remapFitAssignments,type LayoutSnapshot,type PartFrame} from '../lib/garmentEditReflow';
@@ -261,7 +259,7 @@ const importParam = (params: URLSearchParams) => params.get('import') === 'photo
 import { IMPORTED_PAGE_CATEGORIES, ImportedPartsInspector, importedConstructionPages } from '../components/builder/garmentImport/ImportedBuilderPanels';
 import { ImportedStitchingInspector } from '../components/builder/garmentImport/ImportedStitchingInspector';
 import { dropFromDevice, keepOnDevice, readFromDevice, type UnsavedCopy as DeviceCopy } from '../lib/unsavedCopy';
-import { backPartsByPlace } from '../data/importedBackMatch';
+import { importedFrontPartner } from '../data/importedFrontPartner';
 import { canAcceptImportedConstruction, normalizeImportedGarment, recolorImportedParts } from '../data/importedGarment';
 import { constructionRegionsForView } from '../data/importedConstructionRegions';
 import { canRemoveImportedRegion } from '../data/importedRegionEdits';
@@ -275,24 +273,6 @@ import { adoptRealViews } from '../lib/realView';
 import type { BatchHandle } from '../components/assistant/types';
 import { palettePlacementPatch } from '../components/builder/shell/MaterialsInspector';
 
-/** The front part a back part of an uploaded garment mirrors: its estimate source, the same id or name, else the same kind of part. Same side first. */
-function importedFrontPartner(garment:NonNullable<BuilderState['importedGarment']>,backId:string){
-  const back=garment.parts.find(part=>part.id===backId);if(!back||back.view!=='back')return undefined;
-  const label=(part:{userFacingName?:string;name?:string})=>part.userFacingName||part.name||'';
-  const core=(value:string)=>value.toLowerCase().replace(/\((front|back)\)/g,'').replace(/\b(image[- ])?(left|right|front|back|centre|center)\b/g,'').replace(/\s+/g,' ').trim();
-  const side=(part:{id:string;userFacingName?:string;name?:string})=>{const text=(part.id+' '+label(part)).toLowerCase();return /\bleft\b|-l\b|-left\b/.test(text)?'l':/\bright\b|-r\b|-right\b/.test(text)?'r':''};
-  const fronts=garment.parts.filter(part=>part.view!=='back'&&part.colorable!==false);
-  const sameSide=(list:typeof fronts)=>list.find(front=>side(front)===side(back))??list[0];
-  // A back drawn from the turned front: where a part sits says which front part it is, whatever left or right it was named.
-  const turned=garment.manifest.backView?.inference?.mirrored?backPartsByPlace(garment).get(back.id):undefined;if(turned)return turned;
-  const exact=fronts.find(front=>front.id===back.estimatedFromPartId)??fronts.find(front=>front.id.replace(/^front[:-]/,'')===back.id.replace(/^back[:-]/,''));
-  if(exact)return exact.id;
-  const byPlace=backPartsByPlace(garment).get(back.id);if(byPlace)return byPlace;
-  const byName=fronts.filter(front=>Boolean(core(label(front)))&&core(label(front))===core(label(back)));
-  if(byName.length)return sameSide(byName)?.id;
-  const byKind=fronts.filter(front=>front.semanticType===back.semanticType&&front.builderCategory===back.builderCategory&&!['zip','button','rivet','label','decoration','pocket'].includes(front.semanticType));
-  return byKind.length?sameSide(byKind)?.id:undefined;
-}
 export interface BuilderState extends CustomAssetState {
   /** An uploaded garment's back takes the front's colours. Unset means yes. */
   backMatchesFront?: boolean;
@@ -411,7 +391,19 @@ function cloneBuilderState(s: BuilderState): BuilderState {
 
 const defaultShirtTrim = '#787C82';
 
-function normalizeBuilderState(s: BuilderState): BuilderState {
+/** Lists and notes every page reads. A project saved early, or from another flow, can lack them; it then opens with them empty. */
+const EMPTY_DESIGN = { productId: '', garmentType: 'tshirt', measurementUnit: 'cm', measurements: {}, extraDetails: {}, colors: [], prints: [], labels: [], packaging: [] } satisfies Partial<BuilderState>;
+const EARLY_DETAIL_POSITIONS: BuilderState['detailPositions'] = {
+  measurements: { top: '16%', left: '14px' }, fabric: { top: '22%', left: 'auto' }, neck: { top: '10%', left: '14px' },
+  sleeves: { top: '34%', left: 'auto' }, hem: { top: '78%', left: '14px' }, pockets: { top: '48%', left: '14px' },
+};
+
+function normalizeBuilderState(saved: BuilderState): BuilderState {
+  const s = { ...saved };
+  for (const [key, empty] of Object.entries({ ...EMPTY_DESIGN, detailPositions: EARLY_DETAIL_POSITIONS })) {
+    const value = (saved as unknown as Record<string, unknown>)[key];
+    if (value === undefined || value === null || Array.isArray(empty) && !Array.isArray(value)) (s as unknown as Record<string, unknown>)[key] = structuredClone(empty);
+  }
   const orderQuantities = s.orderQuantities
     ? normalizeOrderQuantityPlan(s.orderQuantities)
     : normalizeOrderQuantityPlan(undefined, s.quantityBySize as never);
@@ -818,14 +810,7 @@ function BuilderContent() {
     orderQuantities: defaultOrderQuantityPlan(
       isTechpackSpecUrl() ? 'techpack' : 'custom_clothing',
     ),
-    detailPositions: {
-      measurements: { top: '16%', left: '14px' },
-      fabric: { top: '22%', left: 'auto' },
-      neck: { top: '10%', left: '14px' },
-      sleeves: { top: '34%', left: 'auto' },
-      hem: { top: '78%', left: '14px' },
-      pockets: { top: '48%', left: '14px' },
-    },
+    detailPositions: structuredClone(EARLY_DETAIL_POSITIONS),
     svgPack: product?.svgPack,
     tshirtAssetSelection: (() => {
       if(product?.id==='tk-001')return {base:TANK_PRESET};
@@ -3566,7 +3551,6 @@ function BuilderContent() {
   const startFabric=FABRIC_LIBRARY.find(fabric=>fabric.id===state.fabricAssignments?.garmentDefault);
   const reviewConstructionRows=[...(state.torsoCrop?[{label:'Body length',value:`${state.torsoCrop}% shorter than base pattern; confirm finished measurement`}]:[]),...(state.importedGarment?(Object.keys(CONSTRUCTION_TYPE_LABELS) as ConstructionTypeField[]).filter(field=>productTypes[field]).map(field=>({label:CONSTRUCTION_TYPE_LABELS[field],value:productTypes[field]})):isGarmentSvgFlow&&garmentSvgType?getGarmentSpecRows(garmentSvgType,garmentSelection):[{label:'Neck',value:state.neckType},{label:'Sleeves',value:state.sleeveType},{label:'Hem',value:state.hemType},{label:'Cuffs',value:state.cuffType}]),...(state.neckFinish&&!state.importedGarment?[{label:'Neck finish',value:NECK_FINISH_OPTIONS.find(option=>option.value===state.neckFinish)?.label??state.neckFinish}]:[]),...hemRegions.map(region=>{const hem=resolveHemSettings(state.tshirtHemStyles,region.id);return {label:region.name,value:[hem.construction==='distressed'?`Distressed edge · Unevenness ${hem.distressAmount??58}/100 · Tears ${hem.distressDepth??65}/100 · Fibres ${hem.frayAmount??75}/100`:region.adjustable?TSHIRT_HEM_OPTIONS.find(option=>option.value===hem.finish)?.label:'Native construction',hem.color?`Fabric ${hem.color}`:'',hem.stitchColor?`Stitch ${hem.stitchColor}`:''].filter(Boolean).join(' · ')}}),...(state.stitchingType?[{label:'Stitching',value:state.stitchingType.replaceAll('-',' ')}]:[]),...(state.garmentWash?[{label:'Wash & finish',value:`${washSpecification(state.garmentWash)} ${state.garmentWash.specification?.notes??''} · ${state.garmentWash.specification?.confirmed?'Confirmed':'Needs review'}`}]:[]),...(state.panellingSeams?.length?[{label:'Panel seams',value:state.panellingSeams.filter(seam=>(seam.view??'front')==='front').length+' front · '+state.panellingSeams.filter(seam=>seam.view==='back').length+' back'+(state.panellingSeams.some(seam => seam.mirrorLinked ?? state.panellingMirror) ? ' · mirrored' : '')}]:[]),...(state.garmentDetails??[]).map(detail=>({label:detail.name,value:`${detail.fill} · ${Math.round(detail.x*100)}%, ${Math.round(detail.y*100)}%`}))];
   const reviewGroups:ReviewGroup[]=[
-   ...(state.designMode?[{id:'design-production',title:'Production details',description:'Review production instructions here when you are ready to export or request a quote',Icon:FileCheck,content:<DesignTechPackInspector state={state} section={redesignSection} onChange={patch=>setState(previous=>invalidateDesignConfirmation(previous,{...previous,...patch,...(patch.extraDetails?{extraDetails:{...previous.extraDetails,...patch.extraDetails}}:{})}))} onSection={setRedesignSection}/>}]:[]),
    {id:'overview',title:'Garment & materials',description:madeProduct&&!madeProduct.hasFit?'Product details, fabric and colours':'Product details, fit, fabric and colours',Icon:Layers,content:<ReviewFacts rows={[{label:'Product',value:projectName},{label:'Garment',value:productName??state.garmentType},...(madeProduct&&!madeProduct.hasFit?[]:[{label:'Fit',value:madeProduct ? state.fit||'regular' : baselineHoodie ? garmentSelection.hoodieFit ?? 'boxy' : activeFit||state.fit}]),{label:'Fabric',value: [...new Set((fabricSummary||'').split(';').map(part=>part.includes(':')?part.slice(part.indexOf(':')+1).trim():part.trim()).filter(Boolean))].join(', ')},{label:'Fabric weight',value:state.gsm?state.gsm+' GSM':startFabric?startFabric.gsm+' GSM':null},...(!state.materialSpecs?.composition&&startFabric?[{label:'Composition',value:startFabric.composition}]:[]),...Object.entries(state.materialSpecs??{}).filter(([key,value])=>value&&key!=='swatchPhoto'&&key!=='ribPresetSnapshot'&&(!key.startsWith('blend')||key==='blendRecipe')).map(([key,value])=>({label:({composition:'Composition',blendRecipe:'Fabric recipe',finish:'Fabric finish',shrinkage:'Shrinkage',certifications:'Certifications',supplierReference:'Supplier reference'} as Record<string,string>)[key]??key.replace('colour:','Colour reference: ').replace('recipe:','Fabric recipe: '),value})),{label:'Colours',value:state.colors.length?<div className="review-list">{state.colors.map((color,index)=><span className="review-swatch" key={index}><i style={{background:color.hex}}/>{color.hex}{color.pantone?' · '+color.pantone:''}</span>)}</div>:null}]} />},
    {id:'measurements',title:'Fit & Measurements',description:'Current values, changes and manufacturing tolerances',Icon:Ruler,content:reviewMeasurementContent},
    {id:'construction',title:'Construction',description:madeProduct&&madeProduct.kind!=='top'&&madeProduct.kind!=='dress'?'Seams, edges and finishing':'Neckline, sleeves, hems and finishing',Icon:Scissors,content:<ReviewFacts rows={reviewConstructionRows}/>},
@@ -3593,7 +3577,7 @@ function BuilderContent() {
   const builderDialogs=<>
     {preparingOrder?<div className="order-preparing" role="status"><span aria-hidden="true"/><strong>Preparing your order</strong><p>Drawing the front, back and tech pack for the factory.</p></div>:null}
     {coverJob ? <Suspense fallback={null}><LazyBuilderCover job={coverJob} editing={state} /></Suspense> : null}
-      {showDownloadModal && (state.designMode?<DesignTechPackExportDialog state={state} name={projectName} onClose={()=>setShowDownloadModal(false)}/>:<TechPackExportDialog
+      {showDownloadModal && (<TechPackExportDialog
           source={techPackSource()}
           stored={state.techPackSettings}
           onSave={techPackSettings=>setState(prev=>({...prev,techPackSettings}))}
