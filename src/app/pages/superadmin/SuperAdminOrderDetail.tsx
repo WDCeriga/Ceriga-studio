@@ -12,6 +12,7 @@ import { OrderPaymentsCard } from '../../components/superadmin/order/OrderPaymen
 import { FactoryPaymentsCard } from '../../components/manufacturer/order/FactoryPaymentsCard';
 import { FactorySampleReview } from '../../components/manufacturer/FactorySampleReview';
 import { PhoneLink } from '../../components/orders/PhoneLink';
+import { StepDays } from '../../components/orders/StepDays';
 import { SkipStage } from '../../components/superadmin/order/SkipStage';
 import { Card, Facts, orderText, useOrderText } from '../../components/manufacturer/order/parts';
 import { Empty, GarmentArt, HealthPill, boardText, dueText, joined, shortDate, useBoardText } from '../../components/orders/board/parts';
@@ -682,6 +683,7 @@ function CustomClothingOrderDetail({
         {isSupabaseConfigured && order.kind !== 'techpack' && <FactorySampleReview orderId={order.id} canAnswer={false} />}
         {order.routingVersion === 2 && <div className="od-legacy od-plain"><OrderRoutingHistory orderId={order.id} /></div>}
       </div><aside>
+        {isSupabaseConfigured && order.kind !== 'techpack' && <StepDays key={'days' + order.id} orderId={order.id} />}
         <SummaryCard order={order} stage={stage} />
         <CustomerCard order={order} />
         <ManufacturerCard order={order} />

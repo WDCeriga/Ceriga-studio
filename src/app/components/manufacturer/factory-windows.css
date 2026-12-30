@@ -1,16 +1,14 @@
 /* Windows, menus and calendars open outside the factory's own frame, so they take its colours from here.
-   Green for anything chosen or to press. Red stays for deleting something and for mistakes. */
-html:has(.fx-shell) { --primary: var(--fx-accent); --primary-foreground: #fff; --ring: var(--fx-accent-1); --mh-red: var(--fx-accent); }
+   Green replaces what used to be red. What was black stays black, and red is left for deleting something and for mistakes. */
+html:has(.fx-shell) { --mh-red: var(--fx-accent); }
 html:has(.fx-shell) .sa-portal { --sa-accent: var(--fx-accent); --sa-accent-hover: var(--fx-accent-d); --sa-accent-soft: var(--fx-tint); }
 html:has(.fx-shell) :is(.ob, .ob-menu, .ob-dialog, .ob-sheet) { --ob-accent: var(--fx-accent); }
 html:has(.fx-shell) .ob-menu .ob-danger[role='menuitem'] { color: var(--fx-bad); }
-html:has(.fx-shell) :is(.ob, .ob-sheet) .ob-button.ob-dark { border-color: var(--fx-accent); background: var(--fx-accent); color: #fff; }
-html:has(.fx-shell) :is(.ob, .ob-sheet) .ob-button.ob-dark:hover:not(:disabled) { background: var(--fx-accent-d); }
 html:has(.fx-shell) :is(.mh-dialog .mh-btn-primary, .settings-dialog [data-slot='dialog-footer'] > button.settings-primary) { border-color: var(--fx-accent); background: var(--fx-accent); color: #fff; }
 /* Older pages and windows that name their colour one by one. */
-html:has(.fx-shell) :is(.nf-primary, .fp-primary, .materials-primary, .portfolio-primary, .settings-primary, .team-primary, .sa-btn-primary, .mh-btn-primary, [class~='bg-[#CC2D24]' i], [class~='bg-[#FF3B30]' i], .bg-primary):not(.hover-tip *) { border-color: var(--fx-accent) !important; background-color: var(--fx-accent) !important; color: #fff !important; }
-html:has(.fx-shell) :is(.nf-primary, .fp-primary, .materials-primary, .portfolio-primary, .settings-primary, .team-primary, .sa-btn-primary, .mh-btn-primary, button[class~='bg-[#CC2D24]' i], button.bg-primary):hover:not(:disabled) { background-color: var(--fx-accent-d) !important; }
+html:has(.fx-shell) :is(.sa-btn-primary, .mh-btn-primary, [class~='bg-[#CC2D24]' i], [class~='bg-[#FF3B30]' i]):not(.hover-tip *, .team-dialog *, .qc-submit-row *, .factory-team [role='tabpanel'] *, .fx-content :is(.sa-btn-primary, .mh-btn-primary)) { border-color: var(--fx-accent) !important; background-color: var(--fx-accent) !important; color: #fff !important; }
+html:has(.fx-shell) :is(.sa-btn-primary, .mh-btn-primary, button[class~='bg-[#CC2D24]' i]):not(.hover-tip *, .team-dialog *, .qc-submit-row *, .factory-team [role='tabpanel'] *, .fx-content :is(.sa-btn-primary, .mh-btn-primary)):hover:not(:disabled) { background-color: var(--fx-accent-d) !important; }
 html:has(.fx-shell) :is([class~='bg-[#CC2D24]/10' i], [class~='bg-[#CC2D24]/15' i], [class~='bg-[#CC2D24]/20' i]) { --tw-ring-color: var(--fx-accent-1); border-color: var(--fx-accent-1) !important; background-color: var(--fx-tint) !important; color: var(--fx-accent-d) !important; }
 html:has(.fx-shell) :is([class~='text-[#CC2D24]' i], [class~='text-[#FF3B30]' i]) { color: var(--fx-accent) !important; }
 html:has(.fx-shell) .sc-info { background: var(--fx-tint); color: var(--fx-accent-d); }
-html:has(.fx-shell) :is(.sa-portal, .ob-sheet, .mh-dialog, .settings-dialog, .materials-dialog, .team-dialog, .fp-dialog, .portfolio-dialog, .messages-dialog, .fx-content) :is(input, select, textarea):focus-visible { border-color: var(--fx-accent) !important; }
+html:has(.fx-shell) :is(.sa-portal, .ob-sheet, .mh-dialog, .settings-dialog, .materials-dialog, .team-dialog, .fp-dialog, .portfolio-dialog, .messages-dialog) :is(input, select, textarea):focus-visible { border-color: var(--fx-accent) !important; }
