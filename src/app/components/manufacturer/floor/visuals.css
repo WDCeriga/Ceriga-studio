@@ -51,7 +51,7 @@
 .sc-ribbon i[data-first] { margin-left: 5px; border-radius: 8px 0 0 8px; } .sc-ribbon i[data-last] { margin-right: 5px; border-radius: 0 8px 8px 0; } .sc-ribbon i[data-first][data-last] { border-radius: 8px; } .sc-ribbon[data-quote] i { background: #fff; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 45%, #fff); }
 .sc-ribbon > span { position: relative; z-index: 1; grid-row: 1; display: flex; align-items: center; gap: 6px; min-width: 0; height: 21px; padding-left: 8px; overflow: hidden; font-size: 11px; font-weight: 500; white-space: nowrap; pointer-events: none; } .sc-ribbon > span b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; } .fx-shell .sc-ribbon .ob-garment { display: grid; place-items: center; width: 19px; height: 19px; border-radius: 6px; background: #fff; } .fx-shell .sc-ribbon .ob-garment svg { width: 14px; height: 14px; }
 .fx-shell .sc-ribbon[data-late] > span::after { content: ''; flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--fx-bad); }
-.fx-shell .sc-chip { border-left: 0; border-radius: 6px; padding: 4px 6px; } .fx-shell .is-today > .sc-day { background: var(--fx-ink); }
+.fx-shell .sc-chip { border-left: 0; border-radius: 6px; padding: 4px 6px; } .fx-shell .is-today > .sc-day { background: var(--fx-accent); }
 
 /* Timeline and heat map */
 .fx-shell .sc-bar-stage { height: 19px; margin-top: -11px; border-radius: 6px; transition: filter .15s ease, box-shadow .15s ease; } .fx-shell .sc-bar-stage:hover { filter: brightness(1.06) saturate(1.1); z-index: 2; } .fx-shell .sc-bar-stage > span { line-height: 19px; }
