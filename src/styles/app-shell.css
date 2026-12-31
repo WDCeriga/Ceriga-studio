@@ -2,10 +2,18 @@
  * The customer app outside the Builder: a light sidebar, warm off-white ground, white surfaces,
  * one red action. Plain classes (cx-*) so the generated studio-light overrides never touch them.
  */
-:root { --hue-green: #dff0e4; --hue-blue: #f3f3f2; --hue-red: #f9ddd8; --hue-amber: #f3f3f2; --hue-violet: #f3f3f2; --hue-tile-1: #dff0e4; --hue-tile-2: #ebeff2; --hue-tile-3: #f3ece1; }
+/* White page and sidebar, fresh colour on the tiles, strong colour on labels and dots.
+   One colour per meaning: green moving, amber waiting, violet finished, blue money and files, red needs you.
+   --hue-tile-*: the tiles. --hue-*: soft wash, only for halos and warning strips. --vivid-*: the colour itself; --on-*: writing on it. */
+:root {
+  --hue-green: #d9f5e4; --hue-blue: #e0ecff; --hue-red: #ffe3de; --hue-amber: #fff0c9; --hue-violet: #ebe4ff;
+  --hue-tile-1: #93e2b3; --hue-tile-2: #a3cfff; --hue-tile-3: #ffdb66; --hue-tile-4: #c9b6ff; --hue-tile-5: #ffab98;
+  --vivid-green: #0b8a50; --vivid-blue: #1f66f0; --vivid-red: #d92d20; --vivid-amber: #ffb300; --vivid-violet: #6f42f5;
+  --on-vivid: #fff; --on-amber: #1f1f1d;
+}
 .cx {
   --cx-bg: #ffffff;
-  --cx-side: #f1f1f0;
+  --cx-side: #ffffff;
   --cx-surface: #ffffff;
   --cx-ink: #1f1f1d;
   --cx-ink-2: #3d3d3b;
@@ -13,6 +21,7 @@
   --cx-faint: #83837e;
   --cx-line: #c3c3c1;
   --cx-line-2: #cdcdca;
+  --cx-line-soft: #e2e2e0;
   --cx-tint: #ececeb;
   --cx-active: #e3e3e1;
   --cx-red: #c42f28;
@@ -209,7 +218,7 @@ html.studio-light, html.studio-light body, html.studio-light #root { background:
 @media (prefers-reduced-motion: reduce) { .cx-side, .cx-main, .cx-subnav, .cx-group-chev svg { transition: none !important; } }
 
 /* ---------- New project menu ---------- */
-.cx { --cx-tile-sage: var(--hue-tile-1); --cx-tile-putty: var(--hue-tile-2); --cx-tile-sand: var(--hue-tile-3); --cx-tile-cloud: #ececed; --cx-tile-stone: #e8e8e9; }
+.cx { --cx-tile-sage: var(--hue-tile-1); --cx-tile-putty: var(--hue-tile-2); --cx-tile-sand: var(--hue-tile-3); --cx-tile-cloud: var(--hue-tile-4); --cx-tile-stone: #fff; }
 .cx-create-scrim { position: fixed; inset: 0; z-index: 59; border: 0; background: transparent; }
 .cx-create {
   position: fixed; z-index: 60; left: 248px; top: 56px; width: 340px; box-sizing: border-box; padding: 14px;
@@ -313,10 +322,10 @@ a.cx-card:hover, button.cx-card:hover { box-shadow: var(--cx-card-hover); }
 
 .cx-tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 5px; font-size: 11px; white-space: nowrap; }
 .cx-tag-grey { background: var(--cx-active); color: var(--cx-ink); }
-.cx-tag-blue { background: #fff; color: var(--cx-ink-2); box-shadow: inset 0 0 0 1px var(--cx-line-2); }
-.cx-tag-amber { background: #1f1f1d; color: #fff; }
-.cx-tag-red { background: var(--cx-red-soft); color: #a3261f; }
-.cx-tag-green { background: #ececeb; color: var(--cx-muted); }
+.cx-tag-blue { background: var(--vivid-blue); color: var(--on-vivid); }
+.cx-tag-amber { background: var(--vivid-amber); color: var(--on-amber); }
+.cx-tag-red { background: var(--vivid-red); color: var(--on-vivid); }
+.cx-tag-green { background: var(--vivid-green); color: var(--on-vivid); }
 
 .cx-thumb { background: var(--cx-tint); display: grid; place-items: center; overflow: hidden; }
 .cx-progress { height: 3px; border-radius: 2px; background: var(--cx-active); overflow: hidden; }
@@ -559,9 +568,9 @@ a.cx-item:hover { background: #f4f4f3; }
 .cx-underline-tabs button[aria-selected='true'] { color: var(--cx-ink); border-bottom-color: var(--cx-ink); font-weight: 500; }
 .cx-status { display: inline-flex; align-items: center; gap: 7px; }
 .cx-status i { width: 7px; height: 7px; border-radius: 50%; background: #c8c8c4; }
-.cx-status[data-tone='live'] i { background: var(--cx-ink); }
+.cx-status[data-tone='live'] i { background: var(--vivid-green); }
 .cx-status[data-tone='you'] i { background: var(--cx-red); }
-.cx-status[data-tone='done'] i { background: transparent; box-shadow: inset 0 0 0 1.5px #9a9a96; }
+.cx-status[data-tone='done'] i { background: var(--vivid-violet); }
 
 .cx-side > .cx-search-trigger { margin-top: -8px; }
 
@@ -582,8 +591,8 @@ a.cx-item:hover { background: #f4f4f3; }
 @media (pointer: coarse) {
   .cx .cx-btn-sm { min-height: 36px; }
   .cx .cx-btn:not(.cx-btn-sm) { min-height: 40px; }
-  .cx :is(.od-back, .pj-clear, .st-link, .hp-link, .cr-crumb, .au-textbtn, .cx-link, .ol-row a, .st-switch, .ib-del) { position: relative; }
-  .cx :is(.od-back, .pj-clear, .st-link, .hp-link, .cr-crumb, .au-textbtn, .cx-link)::before {
+  .cx :is(.pj-clear, .st-link, .hp-link, .au-textbtn, .cx-link, .ol-row a, .st-switch, .ib-del) { position: relative; }
+  .cx :is(.pj-clear, .st-link, .hp-link, .au-textbtn, .cx-link)::before {
     content: ''; position: absolute; inset: -12px -8px;
   }
   .cx .st-switch::before { content: ''; position: absolute; inset: -13px -8px; }

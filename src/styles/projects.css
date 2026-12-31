@@ -45,8 +45,8 @@
   position: absolute; left: 10px; top: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px;
   border-radius: 6px; background: rgba(255,255,255,.85); backdrop-filter: blur(6px); font: var(--cx-t-meta); font-size: 11px; color: var(--cx-ink-2);
 }
-.pj-badge i { width: 6px; height: 6px; border-radius: 3px; background: #b9b7b0; }
-.pj-badge[data-done] i { background: var(--cx-ink); }
+.pj-badge i { width: 6px; height: 6px; border-radius: 3px; background: var(--vivid-amber); }
+.pj-badge[data-done] i { background: var(--vivid-violet); }
 .pj-open {
   position: absolute; right: 10px; bottom: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
   border-radius: 7px; background: #fff; font: 500 11.5px/1 var(--cx-font); color: var(--cx-ink); box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,.06);

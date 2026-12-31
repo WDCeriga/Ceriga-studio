@@ -1,3 +1,4 @@
+import { BackButton } from '../ui/BackButton';
 import type {SpecificationUnits} from '../../lib/specificationUnits';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
@@ -90,7 +91,7 @@ export function ManufacturerOrderDetailsView({ order, factoryId, permissions, em
   };
 
   return <div className="manufacturer-order-details">
-    {!embedded&&<><Link className="mod-back" to="/manufacturer/orders">← {t('nav.orders')} / {orderReference(order.id)}</Link>
+    {!embedded&&<><BackButton to="/manufacturer/orders">{t('nav.orders')}</BackButton>
     <header className="mod-heading"><div><h1>{order.productName}</h1><div className="mod-subtitle"><span>{history?.order.customer_code ?? orderReference(order.id)}</span><span>{label(selected?.label ?? order.garmentType)}</span><span className="mod-status">{label(stageText)}</span></div></div>
       <div className="mod-heading-actions">{pdf && <button type="button" disabled={pdfBusy} onClick={() => void viewPdf()}>{t(pdfBusy ? 'common.loading' : 'manufacturerOrderDetails.viewPdf')}</button>}
         {destination && <Link className="mod-primary" to={destination.href}>{t('manufacturerOrderDetails.open' + (destination.kind === 'quote' ? 'Quote' : 'Fulfilment'))}<ArrowUpRight size={14} aria-hidden/></Link>}</div>

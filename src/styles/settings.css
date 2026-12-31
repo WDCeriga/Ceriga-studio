@@ -101,7 +101,7 @@
 @media (prefers-reduced-motion: reduce) { .st-photo-menu, .st-photo-view { animation: none; } }
 
 /* Phones: Settings opens on an overview list; each section is its own screen with a back link. */
-.st-back { display: inline-flex; align-items: center; gap: 2px; margin: -4px 0 -10px -4px; font: 500 14px var(--cx-font); color: var(--cx-ink); }
+
 .st-overview { display: flex; flex-direction: column; border-radius: 14px; background: var(--cx-tint); overflow: hidden; }
 .st-overview > a { position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 14px; color: var(--cx-ink); -webkit-tap-highlight-color: transparent; }
 .st-overview > a + a::before { content: ''; position: absolute; left: 58px; right: 0; top: 0; height: 1px; background: rgba(0,0,0,.07); }

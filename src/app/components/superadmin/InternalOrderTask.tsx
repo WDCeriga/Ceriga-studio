@@ -27,6 +27,6 @@ export function InternalOrderTask({ order, stage, shippingReady, onOpen }: { ord
       : review || stage.action === 'renewQuote' ? ['?tab=quote', b('action_' + (review ? 'reviewQuote' : 'renewQuote'))] : ['', ''];
   // Payment and draft details live in dialogs rather than on a tab.
   const dialog = draft ? 'edit' as const : active && stage.group === 'approval' ? 'payment' as const : null;
-  return <section className="op-card op-checkin op-next" aria-label={t('workflow.nextTask')}><header><div><h2>{t('workflow.nextTask')}</h2><p>{joined(title, detail, closed)}</p></div>
+  return <section className="op-card op-checkin op-task" aria-label={t('workflow.nextTask')}><header><div><h2>{t('workflow.nextTask')}</h2><p>{joined(title, detail, closed)}</p></div>
     {dialog ? <button type="button" className="ob-button ob-dark" onClick={() => onOpen(dialog)}>{b('action_' + (draft ? 'finishDraft' : 'checkPayment'))}</button> : action && <Link className="ob-button ob-dark" to={to}>{action}</Link>}</header></section>;
 }

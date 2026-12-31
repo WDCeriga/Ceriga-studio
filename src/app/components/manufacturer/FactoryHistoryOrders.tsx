@@ -1,7 +1,8 @@
+import { BackButton } from '../ui/BackButton';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Package, RefreshCw, Search, Shirt, SlidersHorizontal } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Package, RefreshCw, Search, Shirt, SlidersHorizontal } from 'lucide-react';
 import { useFactoryAccess } from '../../contexts/FactoryAccessContext';
 import { manufacturerOrderState, orderGroups } from '../../lib/manufacturerOrderView';
 import { getSupabase } from '../../lib/supabaseClient';
@@ -121,7 +122,7 @@ function OrderList({ customer }: { customer?: string }) {
   const lastOrder = Math.min(query.p_page * 24, orderCount);
 
   return <div className="factory-home factory-orders factory-history manufacturer-orders-redesign" data-client-history={Boolean(customer)}>
-    {customer && <Link className="history-back" to="/manufacturer/orders"><ArrowLeft size={15} aria-hidden/>{" "}{cerigaTranslate("orders.all")}</Link>}
+    {customer && <BackButton to="/manufacturer/orders">{cerigaTranslate("orders.all")}</BackButton>}
     <header className="history-heading">
       <div>
         <p className="history-eyebrow">{customer ? cerigaTranslate("interface.text_69dd565a178ef4c3") : cerigaTranslate("interface.text_c46143a78610bd2d")}</p>

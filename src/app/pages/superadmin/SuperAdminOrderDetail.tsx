@@ -1,3 +1,4 @@
+import { usePriceChoice } from '../../lib/priceChoice';
 import {ManufacturerQuotationTerms} from '../../components/superadmin/ManufacturerQuotationTerms';
 import {InternalWorkPanel} from '../../components/superadmin/InternalWorkPanel';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
@@ -14,6 +15,7 @@ import { FactoryPaymentsCard } from '../../components/manufacturer/order/Factory
 import { FactorySampleReview } from '../../components/manufacturer/FactorySampleReview';
 import { PhoneLink } from '../../components/orders/PhoneLink';
 import { StepDays } from '../../components/orders/StepDays';
+import { AcceptedPrice } from '../../components/superadmin/order/AcceptedPrice';
 import { SkipStage } from '../../components/superadmin/order/SkipStage';
 import { Card, Facts, orderText, useOrderText } from '../../components/manufacturer/order/parts';
 import { Empty, GarmentArt, HealthPill, boardText, dueText, joined, shortDate, useBoardText } from '../../components/orders/board/parts';
@@ -177,14 +179,16 @@ function techPackSteps(order: SuperAdminOrder): Step[] {
 
 function OrderHeader({ order, stage, problem, onRetry, onStar, controls, steps, children }: HeaderProps & { steps: Step[]; children?: ReactNode }) {
   const o = useOrderText(), b = useBoardText();
+  // Once the customer has accepted a price, the next move is Ceriga's: take the payment.
+  const { choice } = usePriceChoice(order.id, order.status === 'priced'), owner = choice ? 'ceriga' : stage.owner, where = choice ? 'paymentCheck' : stage.where;
   return <>
     <header className="op-head">
       <nav className="op-crumb" aria-label={o('crumb')}><Link to={ORDERS}>{t('nav.orders')}</Link><span aria-hidden>›</span><Link to={ORDERS + '?view=' + (['quote', 'approval', 'declined'].includes(stage.group) ? 'quotes' : 'everything')}>{b('stage_' + stage.group)}</Link><span aria-hidden>›</span>
         <button type="button" className="od-code" onClick={() => void copyText(order.id, 'order ID')} aria-label={t('adminOrders.copy')} title={order.id}>{orderCode(order.id, 'admin')}<Copy aria-hidden /></button></nav>
       <div className="op-title"><GarmentArt order={stage} /><h1>{order.productName || b('untitled')}</h1><HealthPill health={stage.health} />
-        {stage.owner !== 'none' && <span className={'ob-tag ob-to-' + stage.owner}>{b('owner_' + stage.owner)}</span>}
+        {owner !== 'none' && <span className={'ob-tag ob-to-' + owner}>{b('owner_' + owner)}</span>}
         <span className="op-title-actions">{onStar && <button type="button" className="ob-button op-more od-star" aria-pressed={stage.starred} aria-label={b(stage.starred ? 'unstar' : 'star', { title: order.productName })} onClick={onStar}><Star aria-hidden /></button>}{stage.released && ['sample', 'bulk'].includes(stage.group) && <PhoneLink orderId={order.id} title={order.productName || b('untitled')} />}{controls}{children}</span></div>
-      <p>{joined(order.userName, b('where_' + stage.where), order.kind === 'custom_clothing' && quantityText(order), stage.days !== null && stage.health !== 'done' && dueText(stage))}</p>
+      <p>{joined(order.userName, b('where_' + where), order.kind === 'custom_clothing' && quantityText(order), stage.days !== null && stage.health !== 'done' && dueText(stage))}</p>
     </header>
     {problem && <div className="ob-error" role="alert"><p>{cerigaTranslateLabel(problem)}</p><button type="button" className="ob-button" onClick={onRetry}>{b('retry')}</button></div>}
     <ol className="op-steps" aria-label={o('progress')}>{steps.map((step) => <li key={step.key} data-state={step.state} aria-current={step.state === 'now' ? 'step' : undefined}><i aria-hidden>{step.state === 'done' && <Check />}</i><strong>{step.label}</strong><small>{step.note}</small></li>)}</ol>
@@ -677,6 +681,7 @@ function CustomClothingOrderDetail({
       {submitted && <p className="od-sent" role="status"><CheckCircle2 aria-hidden /><span><strong>{cerigaTranslate('interface.text_2fca47afd0bffdff')}</strong> {quoteTiers.length} {cerigaTranslate('interface.text_23da944803b4991c')} {order.userEmail}</span></p>}
 
       {tab === 'overview' && <div className="op-columns op-overview"><div>
+        {isSupabaseConfigured && order.kind !== 'techpack' && <AcceptedPrice orderId={order.id} waiting={order.status === 'sent_to_brand'} />}
         <InternalOrderTask order={order} stage={stage} shippingReady={shippingReady} onOpen={header.onOpen} />
         <OrderGarment order={order} files={files} />
         {isSupabaseConfigured && order.kind !== 'techpack' && <FactorySampleReview orderId={order.id} canAnswer={false} />}
@@ -727,7 +732,7 @@ function CustomClothingOrderDetail({
 
         <div className="od-legacy od-freight">
           {canPrepareQuote ? <FreightReview orderId={order.id} onReady={setShippingReady} /> : <details className="op-card od-fold"><summary>{cerigaTranslate('interface.text_d8fd290490b326d9')}</summary><FreightReview orderId={order.id} /></details>}
-          {!pricingLocked && <FreightTotalPreview orderId={order.id} prices={() => parseTierFinals()?.map((r) => ({ id: r.id, cents: r.cents, ...r.charges })) || null} />}
+          {!pricingLocked && <FreightTotalPreview orderId={order.id} names={Object.fromEntries(quoteTiers.map((tier) => [tier.id, tier.label]))} prices={() => parseTierFinals()?.map((r) => ({ id: r.id, cents: r.cents, ...r.charges })) || null} />}
         </div>
 
         {!pricingLocked && quoteTiers.length > 0 && <>

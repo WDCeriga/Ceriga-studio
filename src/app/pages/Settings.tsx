@@ -1,7 +1,8 @@
+import { BackButton } from '../components/ui/BackButton';
 import {clearLearningTraces,learningConsent,setLearningConsent} from '../lib/assistant/learning';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Bell, Camera, Check, ChevronLeft, ChevronRight, CreditCard, Eye, LogOut, MapPin, Receipt, Ruler, Shield, Trash2, User, Users, X } from 'lucide-react';
+import { Bell, Camera, Check, ChevronRight, CreditCard, Eye, LogOut, MapPin, Receipt, Ruler, Shield, Trash2, User, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { getSupabase } from '../lib/supabaseClient';
@@ -111,7 +112,7 @@ export default function Settings() {
   return (
     <div className="cx-page st">
       <div className="st-wrap">
-        {phone && !overview && <Link to="/settings" className="st-back"><ChevronLeft size={16} aria-hidden="true" />Settings</Link>}
+        {phone && !overview && <BackButton to="/settings">Settings</BackButton>}
         <header className="st-head">
           <h1 className="cx-title">{phone && !overview ? SECTIONS.find(([id]) => id === tab)![1] : 'Settings'}</h1>
           <p className="cx-sub">Changes save as you go.</p>

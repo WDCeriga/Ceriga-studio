@@ -1,3 +1,4 @@
+import { BackButton } from '../../components/ui/BackButton';
 import { formatQuantityLine as cerigaQuantityLine } from '../../i18n/i18n';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { displayMoney,useCurrency } from '../../lib/accountCurrency';
@@ -6,15 +7,13 @@ import { isSupabaseConfigured } from '../../lib/supabaseClient';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import {
-  ArrowLeft,
   Ban,
   ExternalLink,
   FileText,
   MapPin,
   Phone,
   Send,
-  Shirt,
-} from 'lucide-react';
+  Shirt } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   FACTORY_STATUS_LABEL,
@@ -259,11 +258,7 @@ function ManufacturerOrderDetailPreview() {
 
   return (
     <div className="space-y-6">
-      <Link
-        to="/manufacturer/orders"
-        className="inline-flex items-center gap-1.5 text-[12px] font-medium text-white/45 hover:text-white"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />{cerigaTranslate("interface.text_94835ea2fcf775cd")}</Link>
+      <BackButton to="/manufacturer/orders">{cerigaTranslate("interface.text_94835ea2fcf775cd")}</BackButton>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>

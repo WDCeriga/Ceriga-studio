@@ -1,3 +1,4 @@
+import { activeLocale } from '../i18n/i18n';
 /** Shared delivery address shape from brand checkout / Delivery page. */
 
 export type OrderDeliveryInfo = {
@@ -28,12 +29,22 @@ export function builderTechPackUrl(techPack: OrderTechPackLink): string {
   return `/builder/${techPack.builderProductId}?${params.toString()}`;
 }
 
+/** Saved option text says "1 units". */
+export const unitText = (text?: string | null): string => String(text ?? '').replace(/^1 units$/, '1 unit');
+
+/** "IE" reads as Ireland. Anything that is not a two-letter code stays as typed. */
+export function countryLabel(country?: string | null): string {
+  const code = String(country ?? '').trim();
+  if (!/^[A-Z]{2}$/.test(code)) return code;
+  try { return new Intl.DisplayNames([activeLocale()], { type: 'region' }).of(code) || code; } catch { return code; }
+}
+
 export function formatDeliveryLines(d: OrderDeliveryInfo): string[] {
   return [
     d.address1,
     d.address2,
     `${d.city ?? ''}${d.postcode ? ` ${d.postcode}` : ''}`.trim(),
-    d.country,
+    countryLabel(d.country),
   ].filter((x): x is string => Boolean(x && String(x).trim()));
 }
 

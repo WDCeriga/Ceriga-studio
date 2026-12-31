@@ -31,6 +31,8 @@ export function OrderQuoteSheet(q: QuoteSheetProps) {
   const sample = q.rows.findIndex(row => row.kind === 'sample');
   const bulk = q.rows.map((row, index) => ({ row, index })).filter(({ row }) => row.kind === 'bulk');
   const wanted = bulk.map(({ row }) => row.quantity), space = wanted.length ? q.capacity?.(Math.max(...wanted)) : null;
+  /** A bulk order after a sample has nothing to fill in from. */
+  const repeats = Boolean(q.last?.tiers.some(tier => tier.unitPriceCents && q.rows.some(row => row.kind === tier.kind)));
   const quoted = Boolean(q.order.manufacturerQuote?.length);
   const ready = (days: string) => /^[1-9]\d{0,3}$/.test(days) && Number(days) <= 3650 ? o('readyAbout', { date: shortDate(addDays(Number(days))) }) : ' ';
   const price = (row: Row, index: number) => <span className="op-money"><i aria-hidden>{currencySymbol(q.currency)}</i>
@@ -47,7 +49,7 @@ export function OrderQuoteSheet(q: QuoteSheetProps) {
     {q.stale && <div role="alert" className="ob-note"><p>{t('workflow.draftConflict')}</p><span className="ob-actions"><button type="button" className="ob-button" disabled={q.saving} onClick={() => q.onLatest(true)}>{t('workflow.keepDraft')}</button><button type="button" className="ob-button" disabled={q.saving} onClick={() => q.onLatest(false)}>{t('workflow.loadLatest')}</button></span></div>}
     {q.canQuote && q.order.factoryStatus === 'quoted' && !q.unsaved && <p role="status" className="ob-good">{o('quoteSentNote')}</p>}
     {readOnly && <p className="ob-good">{o('quoteFinal')}</p>}
-    {q.canQuote && q.last && !quoted && <p className="op-repeat"><Repeat aria-hidden /><span><strong>{o('repeatTitle')}</strong>{o('repeatText', { units: q.last.tiers.filter(tier => tier.kind === 'bulk' || q.last!.tiers.length === 1).map(tier => number(tier.units)).join(' / '), date: shortDate(q.last.at ?? undefined) })}</span></p>}
+    {q.canQuote && q.last && !quoted && <p className="op-repeat"><Repeat aria-hidden /><span><strong>{o('repeatTitle')}</strong>{repeats ? o('repeatText', { units: q.last.tiers.filter(tier => tier.kind === 'bulk' || q.last!.tiers.length === 1).map(tier => number(tier.units)).join(' / '), date: shortDate(q.last.at ?? undefined) }) : o('repeatSampleOnly', { date: shortDate(q.last.at ?? undefined) })}</span></p>}
     {!q.rows.length && <p role="alert" className="ob-note">{translateInterface('interface.text_8da1af6b3efeae82')}</p>}
 
     {sample >= 0 && <Card title={o('sampleTitle')} text={o('sampleText', { count: q.rows[sample].quantity })}>

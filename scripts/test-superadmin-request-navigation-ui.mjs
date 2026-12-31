@@ -1,3 +1,4 @@
+import { backButtonMock } from './support/backButtonMock.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {transformWithEsbuild} from 'vite';
@@ -19,7 +20,7 @@ const imports={...localeMocks,
  '../../lib/dashboard':{STAGE_LABELS:{quotation:'Quotation requested'}},
 };
 const module={exports:{}};
-new Function('React','require','module','exports',(await transformWithEsbuild(await readFile('src/app/pages/superadmin/SuperAdminOrderCommunication.tsx','utf8'),'requests.tsx',{format:'cjs'})).code)(React,name=>name.endsWith('.css')?{}:imports[name],module,module.exports);
+new Function('React','require','module','exports',(await transformWithEsbuild(await readFile('src/app/pages/superadmin/SuperAdminOrderCommunication.tsx','utf8'),'requests.tsx',{format:'cjs'})).code)(React,name=>/ui\/BackButton$/.test(name)?backButtonMock:name.endsWith('.css')?{}:imports[name],module,module.exports);
 const tree=()=>{cursor=0;effects=[];return module.exports.SuperAdminOrderCommunication();};
 const flat=node=>!node||typeof node!=='object'?[]:[node,...React.Children.toArray(node.props?.children).flatMap(flat)];
 const html=()=>renderToStaticMarkup(tree());

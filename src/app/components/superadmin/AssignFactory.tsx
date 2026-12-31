@@ -193,7 +193,7 @@ export function AssignFactory({ orderId, onClose, onSaved, preferredFactory }: {
         await assignMatchedManufacturer(orderId, manufacturerId, dueQuoteBy, reason);
       }
       toast.success(cerigaTranslateLabel(compareTwo ? cerigaTranslate("interface.text_2cb203e6166af493")
-        : (reroute?cerigaTranslate("interface.text_36ce9ea79376c7f8"):cerigaTranslate("interface.text_08ee4565a256df6e"))+(selectedManufacturer?.factoryName??'manufacturer')));
+        : (reroute?cerigaTranslate("interface.text_36ce9ea79376c7f8"):cerigaTranslate("interface.text_08ee4565a256df6e"))+' '+(selectedManufacturer?.factoryName??'manufacturer')));
       onSaved();
     }catch(e){setAssignmentError(e instanceof Error?e.message:'Could not save assignment.');}
     finally{commitLock.current=false;setCommitting(false);}

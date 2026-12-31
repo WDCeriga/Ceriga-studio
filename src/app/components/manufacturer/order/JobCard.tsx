@@ -1,6 +1,7 @@
+import { BackButton } from '../../ui/BackButton';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, ChevronDown, Printer, Sparkles } from 'lucide-react';
+import { ChevronDown, Printer, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { CARD_LANGUAGES, isCardLanguage, type CardLanguage, type JobCard as Steps } from '../../../../../shared/factoryAi';
 import type { UserOrder } from '../../../data/userOrders';
@@ -9,7 +10,7 @@ import { savedJobCard, writeJobCard } from '../../../lib/factoryAi';
 import { orderTabHref, requestedRuns } from '../../../lib/orderPage';
 import { orderCode, type BoardOrder } from '../../../lib/ordersBoard';
 import { qrPath, qrSquares } from '../../../lib/qr';
-import { sizePlan } from '../../../lib/sizeCheck';
+import { bySize, sizePlan } from '../../../lib/sizeCheck';
 import { dueText, GarmentArt, joined, useBoardText } from '../../orders/board/parts';
 import { ApprovedImage, type Asset } from '../ManufacturerOrderDetailsView';
 import './job-card.css';
@@ -47,12 +48,12 @@ export function JobCard({ artwork, order, full, specs, facts, factoryId, back }:
   const all = requestedRuns(full), runs = order.group === 'sample' ? all.filter(run => run.kind === 'sample') : all.filter(run => run.kind !== 'sample');
   // Several quantities were priced: only the chosen one is made.
   const making = (runs.length ? runs : all).filter((run, _, list) => list.length < 2 || !full.selectedPriceOptionId || !list.some(item => item.id === full.selectedPriceOptionId) || run.id === full.selectedPriceOptionId);
-  const sizes = making.length === 1 ? (Object.entries(making[0].bySize) as [string, number][]).filter(([, count]) => count > 0) : [];
+  const sizes = making.length === 1 ? (Object.entries(making[0].bySize) as [string, number][]).filter(([, count]) => count > 0).sort(([a], [b]) => bySize(a.toLowerCase(), b.toLowerCase())) : [];
   const plan = useMemo(() => sizePlan(specs, sizes.map(([size, count]) => ({ id: 'run:size:' + size, ordered: count }))), [specs, JSON.stringify(sizes)]);
   const code = useMemo(() => qrSquares(`${window.location.origin}/manufacturer/orders/${order.id}?tab=production`), [order.id]);
 
   return <div className="jc" data-job-card>
-    <div className="jc-tools"><Link className="ob-button" to={back} replace><ArrowLeft aria-hidden />{aiText('back')}</Link>
+    <div className="jc-tools"><BackButton to={back} replace>{aiText('back')}</BackButton>
       <label className="ob-filter jc-language"><span aria-hidden>{nameOf(language)}</span><ChevronDown aria-hidden />
         <select aria-label={aiText('language')} value={language} disabled={busy} onChange={event => choose(event.target.value)}>{CARD_LANGUAGES.map(item => <option key={item} value={item}>{nameOf(item)}</option>)}</select></label>
       <button type="button" className="ob-button ob-dark" onClick={() => window.print()}><Printer aria-hidden />{aiText('print')}</button></div>

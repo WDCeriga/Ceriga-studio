@@ -112,7 +112,7 @@ function StartCard({ card }: { card: Card }) {
   return (
     <Link to={card.to} className={card.phone ? 'cr-card' : 'cr-card cx-desk-only'} data-tone={card.tone} style={{ background: card.bg }}>
       <span className="cr-card-body">
-        <span className="cr-card-title">{card.title}</span>
+        <span className="cr-card-title"><i className="cx-disc" aria-hidden="true">{FILTERS.find(f => f.id === card.filter)?.icon}</i>{card.title}</span>
         <span className="cr-card-text">{card.text}</span>
         <span className="cr-card-btn">{card.action} <ArrowRight size={13} aria-hidden="true" /></span>
       </span>

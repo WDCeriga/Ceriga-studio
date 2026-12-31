@@ -53,7 +53,7 @@
 .factory-quotes-redesign .fo-filter-summary{padding:0 0 12px;font-size:11px}
 .factory-quotes-redesign :is(a,button,input,select):focus-visible,.factory-quote-workspace :is(a,button,summary,input,select,textarea):focus-visible{outline:2px solid #ad2425;outline-offset:3px}
 .factory-quote-workspace .fq-back{display:flex;justify-content:space-between;gap:15px;font-size:11px;color:#777}
-.factory-quote-workspace .fq-back>a{display:inline-flex;align-items:center;min-height:32px}
+
 .factory-quote-workspace .fq-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin:8px 0 24px}
 .factory-quote-workspace h1{font-size:clamp(26px,2.5vw,34px);font-weight:650;line-height:1.2;letter-spacing:-1px;overflow-wrap:anywhere}
 .factory-quote-workspace .fq-heading h1:focus{outline:0}

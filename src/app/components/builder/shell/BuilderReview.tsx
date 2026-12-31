@@ -1,10 +1,11 @@
+import { BackButton } from '../../ui/BackButton';
 import {MobileToolTabs} from './MobileToolTabs';
 import {measurementLabelsForPresets} from '../../../lib/measurementLabels';
 import type {CustomMeasurement} from '../../../lib/customMeasurements';
 import {formatMeasurementDisplay,type MeasurementUnit} from '../../../lib/measurements';
 import {getMeasurementTolerance,formatToleranceMagnitude,type MeasurementToleranceValues} from '../../../lib/measurementTolerances';
 import {useRef,useState,type ReactNode} from 'react';
-import {X,ArrowLeft,Download,ChevronDown,ChevronRight,ClipboardList,type LucideIcon} from 'lucide-react';
+import {X,Download,ChevronDown,ChevronRight,ClipboardList,type LucideIcon} from 'lucide-react';
 import {BuilderSheet} from './responsiveBuilder';
 import './builder-review.css';
 export type ReviewGroup={id:string;title:string;description:string;Icon:LucideIcon;content:ReactNode};
@@ -16,7 +17,7 @@ export function BuilderReview({name,fit,progress,preview,groups,onClose,onExport
  <header className="review-header"><div><span className="review-eyebrow">Tech pack</span><h1>Review & export</h1><p>{name} <span className="review-draft">Draft</span></p></div><button className="review-icon-button" aria-label="Close review" onClick={onClose}><X size={20}/></button></header>
  <div className="review-layout"><aside className="review-navigation"><div className="review-product-preview">{preview}</div>{fit&&<p className="review-fit-name">{fit} fit</p>}<div className="review-completion"><span>Specification completion <strong>{Math.round(progress)}%</strong></span><progress value={progress} max="100"/></div><MobileToolTabs label="Review sections" items={groups.map(g=>({id:g.id,label:g.title}))} value={active??''} onChange={select}/><nav aria-label="Review sections">{groups.map(({id,title,Icon})=><button key={id} aria-current={active===id?'true':undefined} onClick={()=>select(id)}><Icon size={17}/><span>{title}</span><ChevronRight size={13}/></button>)}</nav></aside>
  <main className="review-sections" aria-label="Tech pack specifications"><div className="review-intro"><ClipboardList size={18}/><p>Check your garment specifications before exporting. Values reflect your current design.</p></div>{groups.map(({id,title,description,Icon,content},index)=><details ref={element=>{sections.current[id]=element}} className="review-group" key={id} open={index<3}><summary onClick={()=>setActive(id)}><Icon size={19}/><div><h2>{title}</h2><p>{description}</p></div><ChevronDown size={17}/></summary><div className="review-group-content">{content}</div></details>)}</main></div>
- <footer className="review-footer"><button className="review-back" onClick={onClose}><ArrowLeft size={13}/>Back to design</button><span>Draft specifications</span><button className="review-export" onClick={onExport}><Download size={13}/>Export options</button></footer>
+ <footer className="review-footer"><BackButton size="sm" onClick={onClose}>Back to design</BackButton><span>Draft specifications</span><button className="review-export" onClick={onExport}><Download size={13}/>Export options</button></footer>
  </BuilderSheet></div>
 }
 

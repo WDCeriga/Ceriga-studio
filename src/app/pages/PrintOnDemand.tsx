@@ -1,3 +1,4 @@
+import { BackButton } from '../components/ui/BackButton';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../i18n/i18n';
 import { displayMoney,useCurrency } from '../lib/accountCurrency';
 import {
@@ -10,7 +11,6 @@ import {
 } from 'react';
 import { Link, useNavigate } from 'react-router';
 import {
-  ArrowLeft,
   Check,
   CreditCard,
   ImagePlus,
@@ -20,8 +20,7 @@ import {
   Plus,
   RotateCw,
   Square,
-  Type,
-} from 'lucide-react';
+  Type } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -686,11 +685,7 @@ export function PrintOnDemand() {
   if (phase === 'pick') {
     return (
       <div className="ceriga-page mx-auto flex min-h-[calc(100dvh-4.5rem)] max-w-[960px] flex-col px-4 py-7 sm:px-8 sm:py-10 lg:px-10">
-        <Link
-          to="/create"
-          className="mb-8 inline-flex w-fit items-center gap-2 text-xs font-medium text-[#8A8A90] transition-colors hover:text-[#F0EEEE]"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />{cerigaTranslate("interface.text_00f008dab93bb62a")}</Link>
+        <BackButton to="/create" className="mb-8">{cerigaTranslate("interface.text_00f008dab93bb62a")}</BackButton>
 
         <div className="mb-8 max-w-lg">
           <div className="ceriga-page-eyebrow">{cerigaTranslate("interface.text_e321cb3e4e02d1fb")}</div>
@@ -766,14 +761,7 @@ export function PrintOnDemand() {
     <div className="flex h-[calc(100dvh-4.35rem-env(safe-area-inset-top,0px))] min-h-0 flex-col overflow-hidden bg-[#09090B] lg:h-[100dvh] lg:max-h-[100dvh]">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#252528] px-3 py-2.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => setPhase('pick')}
-            className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-[#8A8A90] transition-colors hover:text-[#F0EEEE]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{cerigaTranslate("interface.text_4edc8bfafc6bd936")}</span>
-          </button>
+          <BackButton size="sm" onClick={() => setPhase('pick')}>{cerigaTranslate("interface.text_4edc8bfafc6bd936")}</BackButton>
           <span className="hidden h-4 w-px bg-[#252528] sm:block" aria-hidden />
           <div className="min-w-0">
             <p className="truncate text-[13px] font-semibold text-[#F0EEEE]">

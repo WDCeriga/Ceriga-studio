@@ -1,5 +1,7 @@
 import {getSupabase} from './supabaseClient';
 import type {Currency} from './currency';
+/** A quote sent without naming a courier stores this wording; it is not worth showing. */
+export const namedCarrier=(provider?:string)=>provider&&provider!=='Not specified'?provider:'';
 export type ShippingTerms={priceCents:number;currency:Currency;provider:string;method:string;origin:string;destination:string;transitDays?:number;weightKg?:number;lengthCm?:number;widthCm?:number;heightCm?:number;cartons?:number;insurance?:string;services?:string;tradeTerms?:string;validUntil?:string};
 export type Forwarder={id:string;company_name:string;contact_details:string;countries:string;routes:string;methods:string;typical_delivery:string;terms:string;active:boolean};
 export type FreightQuote={id:string;option_id:string;source:string;forwarder_id:string|null;terms:ShippingTerms;created_at:string};

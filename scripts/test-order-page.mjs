@@ -7,7 +7,11 @@ const load = async (path, imports) => {
   new Function('React', 'require', 'module', 'exports', code)({ createElement: (type, props) => ({ type, props }) }, name => { if (!(name in imports)) throw Error('Unexpected dependency ' + name); return imports[name]; }, module, module.exports);
   return module.exports;
 };
-const page = await load('src/app/lib/orderPage.ts', { '../data/builderSteps': { ORDER_SIZE_KEYS: ['s', 'm', 'l'] }, './designSummary': { designSummary: () => ({ fabric: [], methods: [] }) } });
+const page = await load('src/app/lib/orderPage.ts', { '../data/colourReferences': { screenColourName: hex => hex.toLowerCase() === '#3a3a3a' ? 'Charcoal' : '' }, '../data/builderSteps': { ORDER_SIZE_KEYS: ['s', 'm', 'l'] }, './designSummary': { designSummary: () => ({ fabric: [], methods: [] }) } });
+
+// A colour saved only as a code also gets its name; an unknown one keeps the code.
+assert.deepEqual(page.specSummary({ color: '#3a3a3a' }, id => id).colours, ['Charcoal #3A3A3A']);
+assert.deepEqual(page.specSummary({ color: '#123456' }, id => id).colours, ['#123456']);
 
 // Tabs follow the person's permissions, and a request shared between factories has nothing to make yet.
 const everything = ['view_orders', 'quote', 'messages'];

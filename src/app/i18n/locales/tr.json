@@ -4468,7 +4468,7 @@
     "text_ce52b41bde168aa4": "Kartonlar farklıysa en büyük karton boyutlarını kullanın. Ağırlık tüm sevkiyat içindir. Devlet açıkça görev ve hizmetleri hariç tutar.",
     "text_9605b3c8686c0ce4": "Nakliye güncellemesi başarısız oldu.",
     "text_ce3ecc427775493c": "Nakliye düzenlemesi yükleniyor...",
-    "text_7b3cc1fb95ca00f4": "Bu sipariş için yük destekli nakliye düzenlemesi kaydedilmez. Mevcut teslimat kayıtları aşağıda kalmaktadır.",
+    "text_7b3cc1fb95ca00f4": "Bu sipariş için ayrılmış bir nakliye yok. Kayıtlı teslimatlar aşağıda.",
     "text_1ba5d6b0a0d96821": "Güncellenmiş taşıyıcı:",
     "text_808f682cb2d815b6": ". Onaylanan ödenebilir tutarınız değişmemiştir.",
     "text_1a3bd4904503e045": "Tahmini {{value0}} takvim gün sonra toplama",
@@ -11207,6 +11207,7 @@
     "quoteSentNote": "Teklifiniz Ceriga’da. Müşteriye gönderilene kadar güncelleyebilirsiniz.",
     "repeatTitle": "Bunu daha önce ürettiniz",
     "repeatText": "Son teklifinizden dolduruldu ({{units}} adet, {{date}}). Kontrol edin, istediğinizi değiştirin ve gönderin.",
+    "repeatSampleOnly": "Numune için {{date}} tarihinde teklif verdiniz. Bu adet için fiyatı aşağıya yazın.",
     "quoteFinal": "Gönderdiğiniz teklif bu. Artık değiştirilemez.",
     "quoteClosed": "Bu sipariş için teklif gönderilmedi",
     "unsaved": "Kaydedilmemiş değişiklikler",
@@ -13829,6 +13830,7 @@
     "waiting": "Şu an en uzun bekleyenler"
   },
   "tracking": {
+    "approvedOne": "onaylı adet",
     "courier": "Kargo firması",
     "number": "Takip numarası",
     "numberOptional": "Takip numarası (varsa)",
@@ -13843,6 +13845,10 @@
     "changed": "Yeni numara müşteriye bildirildi",
     "send": "Gönderildi olarak işaretle",
     "sent": "Gönderildi olarak işaretlendi. Müşteri paketi izleyebilir."
+  },
+  "priceChoice": {
+    "title": "Müşteri {{option}} seçeneğini kabul etti",
+    "text": "{{amount}}, {{date}}. Ödeme bilgilerini gönderin, ödeme gelince kaydedin. Üretim o zaman başlar."
   },
   "bulkSample": {
     "title": "Onaylı numuneyle eşleştirin",

@@ -1,6 +1,7 @@
+import { BackButton } from '../components/ui/BackButton';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, FileDown, Link2, Loader2, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, FileDown, Link2, Loader2, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProjects } from '../hooks/useProjects';
 import { CURRENCY_SIGN, pieceFacts, styleCode, useDrops, type Drop, type DropPiece } from '../lib/drops';
@@ -75,7 +76,7 @@ export function DropDetail() {
   return (
     <div className="cx-page dr">
       <div className="dr-wrap">
-        <Link to="/projects" className="od-back dr-back"><ArrowLeft size={13} aria-hidden="true" /> Projects</Link>
+        <BackButton to="/projects">Projects</BackButton>
         <header className="dr-head">
           <div>
             <InlineTitle value={drop.name} onChange={(name) => set({ name })} />

@@ -1,9 +1,10 @@
+import { BackButton } from '../components/ui/BackButton';
 import {useTabletPanel,TabletPanelToggle} from '../components/builder/shell/TabletWorkspace';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { askToSaveChanges } from '../components/NativeUiLayers';
-import { ArrowLeft, Check, Loader2 } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { PackagingPanelPreviewProvider } from '../components/builder/PackagingPanelPreviewContext';
 import { PackagingStudioInspector, PackagingStudioPreview } from '../components/builder/shell/PackagingStudio';
 import { PACKAGING_TOOLS, StudioWorkflowContext } from '../components/builder/shell/StudioWorkflow';
@@ -190,9 +191,7 @@ export function PackagingEditor() {
       <StudioWorkflowContext.Provider value={{ tool, setTool: setWorkflowTool, selection, setSelection, controlsHost, setControlsHost }}>
         <div className="pk cx ceriga-builder-shell" data-tablet-portrait={tabletPanel.portrait} data-panel-expanded={tabletPanel.open} style={tabletPanel.viewportStyle} data-section="Packaging" data-tool={tool}>
           <header className="pk-top">
-            <Link to={exit.to} state={RETURN_STATE} className="pk-back" onClick={leave}>
-              <ArrowLeft size={14} aria-hidden="true" /> <span>{exit.label}</span>
-            </Link>
+            <BackButton to={exit.to} state={RETURN_STATE} size="sm" onClick={leave}>{exit.label}</BackButton>
             <span className="pk-sep" aria-hidden="true" />
             <label className="pk-name">
               <span className="sr-only">Packaging name</span>

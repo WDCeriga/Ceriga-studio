@@ -600,13 +600,11 @@ export async function createPrintOnDemandOrder(input: {
   return order;
 }
 
-export async function completeCheckout(_orderId: string,_optionId: string): Promise<UserOrder | undefined> {
- throw new Error('Payments are disabled. Production requires verified payment confirmation.');
-}
-
-export function useUserOrders(): UserOrder[] {
+/** The orders, and whether the first answer has arrived: an empty list is only "no orders" once ready. */
+export function useUserOrdersState(): { orders: UserOrder[]; ready: boolean } {
   const { isAuthenticated, authReady, usingSupabase } = useAuth();
   const [orders, setOrders] = useState<UserOrder[]>([]);
+  const [ready, setReady] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!authReady) return;
@@ -618,6 +616,8 @@ export function useUserOrders(): UserOrder[] {
       setOrders(await fetchUserOrders());
     } catch {
       setOrders([]);
+    } finally {
+      setReady(true);
     }
   }, [authReady, isAuthenticated, usingSupabase]);
 
@@ -628,7 +628,11 @@ export function useUserOrders(): UserOrder[] {
     return () => window.removeEventListener('ceriga-orders-updated', handler);
   }, [refresh]);
 
-  return orders;
+  return { orders, ready };
+}
+
+export function useUserOrders(): UserOrder[] {
+  return useUserOrdersState().orders;
 }
 
 export function useUserOrder(id: string | undefined): {

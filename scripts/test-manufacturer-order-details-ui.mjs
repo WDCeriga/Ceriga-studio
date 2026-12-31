@@ -1,3 +1,4 @@
+import { backButtonMock } from './support/backButtonMock.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { transformWithEsbuild } from 'vite';
@@ -8,6 +9,7 @@ import { localeMocks } from './support/localeMocks.mjs';
 const load = async (path, imports = {}) => {
   const module = { exports: {} };
   new Function('React', 'require', 'module', 'exports', (await transformWithEsbuild(await fs.readFile(path,'utf8'),path,{format:'cjs',jsx:'transform'})).code)(React, name => {
+    if (/ui\/BackButton$/.test(name)) return backButtonMock;
     if (name.endsWith('.css')) return {};
     if (name in imports) return imports[name];
     if (name in localeMocks) return localeMocks[name];

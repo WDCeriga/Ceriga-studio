@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpRight, Check, CheckCircle2, ChevronLeft, Circle, ChevronRight, Clock, Download, LayoutGrid, List, MoreHorizontal, Package, Plus, Search, Tag, Wallet } from 'lucide-react';
-import { useUserOrders, type UserOrder, type UserOrderKind } from '../data/userOrders';
+import { useUserOrdersState, type UserOrder, type UserOrderKind } from '../data/userOrders';
 import { useProjects } from '../hooks/useProjects';
 import { OrderArt, StatusBadge, orderStatus } from '../components/studio/OrderArt';
 import { euro, orderNextStep, units } from '../lib/appOverview';
@@ -33,6 +33,8 @@ export function statusOf(order: UserOrder): Status {
 }
 
 const dateOf = (o: UserOrder) => { const t = Date.parse(o.orderDate); return Number.isFinite(t) ? t : 0; };
+/** The order's price: its fixed total, or what was paid for the quote the customer chose. */
+const totalOf = (o: UserOrder) => o.total ?? (o.paidAmountCents != null ? o.paidAmountCents / 100 : null);
 const spentOn = (o: UserOrder) => (o.paidAmountCents != null ? o.paidAmountCents / 100 : ['paid', 'processing', 'shipping', 'completed', 'ready'].includes(o.status) ? o.total ?? 0 : 0);
 
 const MADE = ['Quote', 'Paid', 'Making', 'Shipped', 'Delivered'];
@@ -64,11 +66,12 @@ function Tracker({ order }: { order: UserOrder }) {
   );
 }
 
-const TINT: [RegExp, string][] = [[/hood/i, '#e1e6df'], [/sweat|crew|jumper/i, '#ece5da'], [/tank|vest/i, '#efeeea'], [/trouser|jogger|pant|short/i, '#ebe6dc'], [/tee|t-?shirt|shirt/i, '#e8e5e0']];
-/** The card's backdrop: a warm tint for the garment type, like the Home tiles. The ordered colour shows as a swatch instead. */
+
+const TINT: [RegExp, number][] = [[/hood/i, 1], [/sweat|crew|jumper/i, 3], [/tank|vest/i, 5], [/trouser|jogger|pant|short/i, 4], [/tee|t-?shirt|shirt/i, 2]];
+/** The card's backdrop: a colour for the garment type, like the Home tiles. The ordered colour shows as a swatch instead. */
 function stageTint(o: UserOrder) {
-  if (o.kind === 'tech-pack') return '#e9eef6';
-  return TINT.find(([re]) => re.test(o.garmentType))?.[1] ?? '#f1f0ed';
+  const tile = o.kind === 'tech-pack' ? 4 : TINT.find(([re]) => re.test(o.garmentType))?.[1] ?? 3;
+  return `var(--hue-tile-${tile})`;
 }
 
 function Select({ label, value, options, onChange }: { label: string; value: string | null; options: { key: string; label: string }[]; onChange: (v: string | null) => void }) {
@@ -100,8 +103,9 @@ function price(o: UserOrder): { value: string; note: string } {
     const low = Math.min(...o.priceOptions.map((p) => p.priceCents)) / 100;
     return { value: `From ${euro(low)}`, note: `${o.priceOptions.length} ${o.priceOptions.length === 1 ? 'price' : 'prices'} to choose from` };
   }
-  if (o.total == null) return { value: 'Price to come', note: 'Usually within 2 working days' };
-  return { value: euro(o.total), note: o.status === 'awaiting_payment' ? 'To pay' : paid ? 'Paid' : 'Estimate' };
+  const total = totalOf(o);
+  if (total == null) return { value: 'Price to come', note: 'Usually within 2 working days' };
+  return { value: euro(total), note: o.status === 'awaiting_payment' ? 'To pay' : paid ? 'Paid' : 'Estimate' };
 }
 
 function OrderCard({ order: o, project, projectHref }: { order: UserOrder; project?: Parameters<typeof OrderArt>[0]['project']; projectHref?: string }) {
@@ -120,7 +124,7 @@ function OrderCard({ order: o, project, projectHref }: { order: UserOrder; proje
           <Link to={`/orders/${o.id}`} className="oc-name">{o.productName}</Link>
           <CardMenu order={o} projectHref={projectHref} />
         </div>
-        <p className="oc-meta">{o.specifications?.color && <span className="oc-sw" style={{ background: o.specifications.color }} title={o.specifications.colorName} />}{[o.kind === 'tech-pack' ? (o.exportFormat === 'pdf_bundle' ? 'Tech pack · PDF bundle' : 'Tech pack · PDF') : o.garmentType, qty ? `${qty.toLocaleString()} units` : null, o.orderDate].filter(Boolean).join(' · ')}</p>
+        <p className="oc-meta">{o.specifications?.color && <span className="oc-sw" style={{ background: o.specifications.color }} title={o.specifications.colorName} />}{[o.kind === 'tech-pack' ? (o.exportFormat === 'pdf_bundle' ? 'Tech pack · PDF bundle' : 'Tech pack · PDF') : o.garmentType, qty ? `${qty.toLocaleString()} ${qty === 1 ? 'unit' : 'units'}` : null, o.orderDate].filter(Boolean).join(' · ')}</p>
         <Tracker order={o} />
         <div className="oc-foot">
           <span className="oc-price"><b>{p.value}</b><small>{p.note}</small></span>
@@ -141,7 +145,7 @@ function StatusCell({ order: o }: { order: UserOrder }) {
     const s = orderStatus(o);
     const waiting = o.status === 'submitted' && o.kind === 'production';
     const Icon = waiting ? Circle : s.tone === 'red' ? AlertCircle : s.tone === 'green' || s.tone === 'grey' ? CheckCircle2 : s.tone === 'amber' ? Tag : Clock;
-    return <span className="ot-pill" data-tone={waiting ? 'grey' : s.tone}><Icon size={14} strokeWidth={2} aria-hidden="true" />{waiting ? 'Awaiting quote' : s.label}</span>;
+    return <span className="ot-pill" data-tone={waiting ? 'amber' : s.tone}><Icon size={14} strokeWidth={2} aria-hidden="true" />{waiting ? 'Awaiting quote' : s.label}</span>;
   }
   const delivered = o.status === 'completed' || o.status === 'ready';
   const now = delivered ? 4 : o.status === 'shipping' ? 3 : 1;
@@ -171,7 +175,7 @@ function SortHead({ label, k, sort, dir, onSort, className }: { label: string; k
 function exportCsv(rows: UserOrder[]) {
   const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [['Order', 'Name', 'Type', 'Units', 'Status', 'Total (EUR)', 'Date'].join(',')]
-    .concat(rows.map((o) => [ORDER_REF(o), o.productName, o.kind === 'tech-pack' ? 'Tech pack' : 'Production', o.kind === 'production' ? units(o) ?? '' : '', orderStatus(o).label, o.total ?? '', o.orderDate].map(cell).join(',')));
+    .concat(rows.map((o) => [ORDER_REF(o), o.productName, o.kind === 'tech-pack' ? 'Tech pack' : 'Production', o.kind === 'production' ? units(o) ?? '' : '', orderStatus(o).label, totalOf(o) ?? '', o.orderDate].map(cell).join(',')));
   const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: `ceriga-orders-${new Date().toISOString().slice(0, 10)}.csv` });
   a.click();
@@ -180,7 +184,7 @@ function exportCsv(rows: UserOrder[]) {
 
 /** Orders: what needs you, what is being made, what is done, and what it all cost. */
 export function Orders() {
-  const orders = useUserOrders();
+  const { orders, ready } = useUserOrdersState();
   const { projects } = useProjects({ designs: true });
   const [params, setParams] = useSearchParams();
   const set = (patch: Record<string, string | null>) => setParams((prev) => {
@@ -216,7 +220,7 @@ export function Orders() {
     return orders
       .filter((o) => (!kind || o.kind === kind) && (!status || statusOf(o) === status) && (!garment || o.garmentType === garment) && (!brand || brandOf(o) === brand)
         && (!range || dateOf(o) >= since) && (!needle || `${o.productName} ${o.id} ${o.garmentType}`.toLowerCase().includes(needle)))
-      .sort((a, b) => sign * (sort === 'name' ? a.productName.localeCompare(b.productName) : sort === 'total' ? (a.total ?? -1) - (b.total ?? -1) : dateOf(a) - dateOf(b)));
+      .sort((a, b) => sign * (sort === 'name' ? a.productName.localeCompare(b.productName) : sort === 'total' ? (totalOf(a) ?? -1) - (totalOf(b) ?? -1) : dateOf(a) - dateOf(b)));
     // brandOf depends on projectById
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders, kind, status, garment, brand, range, q, projectById, sort, dir]);
@@ -236,10 +240,10 @@ export function Orders() {
   const clearAll = () => set({ status: null, type: null, brand: null, range: null, q: null, kind: null });
 
   const tiles: { key: Status | 'spend'; label: string; value: string; icon: React.ReactNode; tone: string }[] = [
-    { key: 'live', label: 'In production', value: String(stats.live), icon: <Package size={17} />, tone: 'green' },
-    { key: 'you', label: 'Needs you', value: String(stats.you), icon: <Clock size={17} />, tone: stats.you ? 'red' : 'amber' },
-    { key: 'done', label: 'Completed', value: String(stats.done), icon: <Check size={17} />, tone: 'violet' },
-    { key: 'spend', label: 'Total spend', value: euro(Math.round(stats.spent * 100) / 100), icon: <Wallet size={17} />, tone: 'blue' },
+    { key: 'live', label: 'In production', value: ready ? String(stats.live) : '–', icon: <Package size={17} />, tone: 'green' },
+    { key: 'you', label: 'Needs you', value: ready ? String(stats.you) : '–', icon: <Clock size={17} />, tone: stats.you ? 'red' : 'amber' },
+    { key: 'done', label: 'Completed', value: ready ? String(stats.done) : '–', icon: <Check size={17} />, tone: 'violet' },
+    { key: 'spend', label: 'Total spend', value: ready ? euro(Math.round(stats.spent * 100) / 100) : '–', icon: <Wallet size={17} />, tone: 'blue' },
   ];
 
   return (
@@ -266,7 +270,7 @@ export function Orders() {
 
         <div className="op-kinds" role="tablist" aria-label="Order type">
           {([[null, 'All orders', counts.all], ['production', 'Made by Ceriga', counts.production], ['tech-pack', 'Tech packs', counts['tech-pack']]] as [UserOrderKind | null, string, number][]).map(([key, label, n]) => (
-            <button key={label} type="button" role="tab" aria-selected={kind === key} onClick={() => set({ kind: key })}>{label}<span>{n}</span></button>
+            <button key={label} type="button" role="tab" aria-selected={kind === key} onClick={() => set({ kind: key })}>{label}{ready && <span>{n}</span>}</button>
           ))}
         </div>
 
@@ -284,7 +288,9 @@ export function Orders() {
           </div>
         </div>
 
-        {list.length === 0 ? (
+        {!ready ? (
+          <div className="op-loading" aria-busy="true" aria-label="Loading orders">{[0, 1, 2].map((i) => <span key={i} />)}</div>
+        ) : list.length === 0 ? (
           <div className="op-empty">
             <strong>{orders.length ? (status === 'you' ? 'Nothing needs you right now' : 'No orders match') : 'No orders yet'}</strong>
             <span>{orders.length ? (status === 'you' ? 'Quotes to review and payments due will show here.' : 'Try another filter or search.') : 'Request a quote for a project, or buy a tech pack, and it shows up here.'}</span>
@@ -319,9 +325,9 @@ export function Orders() {
                     </Link>
                   </span>
                   <span role="cell" className="ot-c-type"><span className="ot-type" data-kind={o.kind}>{o.kind === 'tech-pack' ? 'Tech pack' : 'Production'}</span></span>
-                  <span role="cell" className="ot-c-qty">{qty ? `${qty.toLocaleString()} units` : <span className="ot-faint">—</span>}</span>
+                  <span role="cell" className="ot-c-qty">{qty ? `${qty.toLocaleString()} ${qty === 1 ? 'unit' : 'units'}` : <span className="ot-faint">—</span>}</span>
                   <span role="cell" className="ot-c-status"><StatusCell order={o} /></span>
-                  <span role="cell" className="ot-c-total">{o.total != null ? euro(o.total) : o.status === 'priced' && o.priceOptions?.length ? <span className="ot-faint">{o.priceOptions.length} prices</span> : <span className="ot-faint">—</span>}</span>
+                  <span role="cell" className="ot-c-total">{totalOf(o) != null ? euro(totalOf(o)!) : o.status === 'priced' && o.priceOptions?.length ? <span className="ot-faint">{o.priceOptions.length} prices</span> : <span className="ot-faint">—</span>}</span>
                   <span role="cell" className="ot-c-date">{o.orderDate}</span>
                   <span role="cell" className="ot-c-act">
                     {next

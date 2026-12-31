@@ -5,8 +5,20 @@ import type { ProducedLine } from '../data/qualityControl';
 /** What the factory measured on one finished garment per size: { chestWidth: { m: '55.2' } }, in the order's unit. */
 export type MeasuredSizes = Record<string, Record<string, string>>;
 export type SizePoint = { key: string; name: string; targets: Record<string, string>; allowed: Record<string, string> };
-export type SizePlan = { unit: string; sizes: string[]; points: SizePoint[] };
+export type SizePlan = { unit: string; sizes: string[]; points: SizePoint[]; /** A hat or bag: no size letter. */ oneSize?: boolean };
 export type SizeResult = 'ok' | 'out' | 'measured' | 'missing';
+
+const SIZE_ORDER = ['xxxs', 'xxs', 'xs', 's', 'm', 'l', 'xl', 'xxl', 'xxxl'];
+export const bySize = (a: string, b: string) => SIZE_ORDER.indexOf(a) - SIZE_ORDER.indexOf(b) || a.localeCompare(b, undefined, { numeric: true });
+const sizeOf = (id: string) => /:size:(.+)$/.exec(id)?.[1].toLowerCase() ?? '';
+
+/** The order's lines from smallest to largest. With one run, each is named by its size alone. */
+export function sizeLines<T extends Pick<ProducedLine, 'id' | 'label'>>(lines: T[]): { line: T; name: string }[] {
+  const oneRun = lines.length > 1 && lines.every(line => sizeOf(line.id)) && new Set(lines.map(line => line.id.replace(/:size:.+$/, ''))).size === 1;
+  const run = (line: T) => line.id.replace(/:size:.+$/, '');
+  const runs = [...new Set(lines.map(run))];
+  return [...lines].sort((a, b) => runs.indexOf(run(a)) - runs.indexOf(run(b)) || bySize(sizeOf(a.id), sizeOf(b.id))).map(line => ({ line, name: oneRun ? sizeOf(line.id).toUpperCase() : line.label }));
+}
 
 type Data = Record<string, unknown>;
 const object = (value: unknown): Data => value && typeof value === 'object' && !Array.isArray(value) ? value as Data : {};
@@ -22,13 +34,12 @@ export function sizePlan(specs: Data, lines: Pick<ProducedLine, 'id' | 'ordered'
   if (!rows.length) return null;
   const made = [...new Set(lines.filter(line => line.ordered > 0).flatMap(line => { const found = /:size:(.+)$/.exec(line.id); return found ? [found[1].toLowerCase()] : []; }))];
   const known = [...new Set(rows.flatMap(row => Object.keys(row.values).filter(size => Number(row.values[size]) > 0)))];
-  const order = ['xxxs', 'xxs', 'xs', 's', 'm', 'l', 'xl', 'xxl', 'xxxl'];
-  const sizes = (made.some(size => known.includes(size)) ? known.filter(size => made.includes(size)) : known).sort((a, b) => order.indexOf(a) - order.indexOf(b) || a.localeCompare(b, undefined, { numeric: true }));
+  const sizes = (made.some(size => known.includes(size)) ? known.filter(size => made.includes(size)) : known).sort((a, b) => bySize(a, b));
   const unit = String(specs.measurementUnit || 'cm');
   const points = rows.map(({ key, values }) => ({ key, name: String(names[key] ?? plain(key)), targets: Object.fromEntries(sizes.flatMap(size => Number(values[size]) > 0 ? [[size, values[size]]] : [])),
     // Tolerances are agreed in centimetres.
     allowed: unit === 'cm' ? Object.fromEntries(sizes.flatMap(size => { const value = measurementTolerance(specs, key, size); return value ? [[size, value]] : []; })) : {} })).filter(point => Object.keys(point.targets).length);
-  return points.length && sizes.length ? { unit, sizes, points } : null;
+  return points.length && sizes.length ? { unit, sizes, points, ...(specs.sizing === 'One size' ? { oneSize: true } : {}) } : null;
 }
 
 export function sizeResult(point: SizePoint, size: string, measured: MeasuredSizes): SizeResult {

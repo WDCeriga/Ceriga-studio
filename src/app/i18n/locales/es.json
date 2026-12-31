@@ -3999,7 +3999,7 @@
     "text_1959cd62a623644a": "Esta oferta de precio ya no está disponible.",
     "text_885db0dc11bc31cc": "Usted, ha llegado al final de esta cola.",
     "text_ac0d647fc211abd0": "Ninguna solicitud de oferta de precios necesita una respuesta.",
-    "text_233545a5c686ae5a": "← Todos los informes de QC",
+    "text_233545a5c686ae5a": "Todos los informes de QC",
     "text_e4277d47af319797": "ESPACIO DE TRABAJO / CONTROL DE CALIDAD",
     "text_bc9a9c9bb5411bb9": "Informe sobre la producción",
     "text_ea71955dccb7a68c": "Ropa terminada, claramente documentada. Todo lo que Ceriga necesita para revisión.",
@@ -4468,7 +4468,7 @@
     "text_ce52b41bde168aa4": "Usar las dimensiones de la caja más grandes si las cajas difieren. El peso es para todo el envío. Estado excluidos de manera explícita los derechos y servicios.",
     "text_9605b3c8686c0ce4": "No se pudo actualizar la actualización de envío.",
     "text_ce3ecc427775493c": "Cargando el acuerdo de envío...",
-    "text_7b3cc1fb95ca00f4": "No se guarda ningún acuerdo de envío con carga para este pedido. Los registros de entrega existentes permanecen debajo.",
+    "text_7b3cc1fb95ca00f4": "No hay ningún transporte reservado para este pedido. Las entregas ya registradas aparecen abajo.",
     "text_1ba5d6b0a0d96821": "Portador actualizado:",
     "text_808f682cb2d815b6": ". Su importe de pago aprobado no ha cambiado.",
     "text_1a3bd4904503e045": "· Estimación del calendario {{value0}} días después de la recogida",
@@ -6280,7 +6280,7 @@
     "text_a29330d6bda50cb0": "Eliminar de la nueva presentación",
     "text_b3388c3cbe7f81ec": "Presentar la revisión de la verificación",
     "text_74473fc5ca2f1829": "No se pudo cargar el directorio del portador",
-    "text_df7d922cbd7976cc": "← Todas las entregas",
+    "text_df7d922cbd7976cc": "Todas las entregas",
     "text_9361845e66a37245": "ESPAÑOL DE TRABAJO / ENTREGA",
     "text_8f3a757bb9634016": "Confirme el destino, registre la entrega y siga la terminación.",
     "text_933f49fef19c1ef2": "El directorio se mantiene por Ceriga. Asegurar la reserva y las tarifas finales directamente con su operador.",
@@ -11152,8 +11152,10 @@
     "packaging": "Embalaje",
     "shipTo": "Enviar a",
     "wantedBy": "Fecha deseada",
+    "sampleOf_one": "Muestra de {{count}} unidad",
     "sampleOf": "Muestra de {{count}} unidades",
     "bulkOf": "producción de {{units}} unidades",
+    "sampleUnits_one": "Muestra · {{count}} unidad",
     "sampleUnits": "Muestra · {{count}} unidades",
     "eventReleased": "Pedido autorizado para producción",
     "eventQuoted": "Cotización enviada a Ceriga",
@@ -11170,6 +11172,7 @@
     "ordersDelivered": "Entregados",
     "firstRequest": "Es su primera solicitud para ti.",
     "sampleTitle": "Muestra",
+    "sampleText_one": "Precio de la muestra",
     "sampleText": "Precio de las {{count}} unidades de muestra",
     "samplePrice": "Precio por muestra",
     "unitsLabel": "Unidades",
@@ -11207,6 +11210,7 @@
     "quoteSentNote": "Ceriga ya tiene tu cotización. Puedes actualizarla hasta que la envíe al cliente.",
     "repeatTitle": "Ya fabricaste este artículo",
     "repeatText": "Rellenado con tu último presupuesto ({{units}} unidades, {{date}}). Revísalo, cambia lo que quieras y envíalo.",
+    "repeatSampleOnly": "Presupuestaste la muestra el {{date}}. Pon abajo el precio para esta cantidad.",
     "quoteFinal": "Esta es la cotización que enviaste. Ya no se puede cambiar.",
     "quoteClosed": "No se envió cotización para este pedido",
     "unsaved": "Cambios sin guardar",
@@ -13829,6 +13833,7 @@
     "waiting": "Los que más esperan ahora"
   },
   "tracking": {
+    "approvedOne": "unidad aprobada",
     "courier": "Transportista",
     "number": "Número de seguimiento",
     "numberOptional": "Número de seguimiento (si lo hay)",
@@ -13843,6 +13848,10 @@
     "changed": "Se ha avisado al cliente del nuevo número",
     "send": "Marcar como enviado",
     "sent": "Marcado como enviado. El cliente puede seguir el paquete."
+  },
+  "priceChoice": {
+    "title": "El cliente aceptó {{option}}",
+    "text": "{{amount}} el {{date}}. Envía los datos de pago y registra el pago cuando llegue. La producción empieza entonces."
   },
   "bulkSample": {
     "title": "Igual que la muestra aprobada",

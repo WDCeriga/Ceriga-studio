@@ -3999,7 +3999,7 @@
     "text_1959cd62a623644a": "Esta oferta de preços já não está disponível.",
     "text_885db0dc11bc31cc": "Você, chegou ao fim desta fila.",
     "text_ac0d647fc211abd0": "Nenhum pedido de oferta de preços precisa de uma resposta.",
-    "text_233545a5c686ae5a": "← Todos os relatórios do QC",
+    "text_233545a5c686ae5a": "Todos os relatórios do QC",
     "text_e4277d47af319797": "ESPAÇO DE TRABALHO / CONTROLO DA QUALIDADE",
     "text_bc9a9c9bb5411bb9": "Relatório sobre a produção",
     "text_ea71955dccb7a68c": "Vestuário acabado, claramente documentado. Tudo Ceriga precisa para revisão.",
@@ -4468,7 +4468,7 @@
     "text_ce52b41bde168aa4": "Usar as maiores dimensões da caixa se as caixas diferem. O peso é para a carga inteira. Estado exclui os direitos e serviços explicitamente.",
     "text_9605b3c8686c0ce4": "A atualização do envio falhou.",
     "text_ce3ecc427775493c": "A carregar o acordo de transporte...",
-    "text_7b3cc1fb95ca00f4": "Nenhum acordo de transporte com frete é guardado para este pedido. Os registros de entrega existentes permanecem abaixo.",
+    "text_7b3cc1fb95ca00f4": "Nenhum transporte reservado para este pedido. As entregas já registadas estão abaixo.",
     "text_1ba5d6b0a0d96821": "Porta-aviões atualizados:",
     "text_808f682cb2d815b6": "O montante a pagar é inalterado.",
     "text_1a3bd4904503e045": "· Estimativa de {{value0}} dias do calendário após a coleta",
@@ -6280,7 +6280,7 @@
     "text_a29330d6bda50cb0": "Retirar da nova apresentação",
     "text_b3388c3cbe7f81ec": "Apresentar uma avaliação da verificação",
     "text_74473fc5ca2f1829": "Não foi possível carregar a pasta do portador",
-    "text_df7d922cbd7976cc": "← Todas as entregas",
+    "text_df7d922cbd7976cc": "Todas as entregas",
     "text_9361845e66a37245": "ESPAÇO DE TRABALHO / LIVRO",
     "text_8f3a757bb9634016": "Confirme o destino, grave a entrega e siga a conclusão.",
     "text_933f49fef19c1ef2": "O diretório é mantido por Ceriga. Organizar a reserva e as tarifas finais diretamente com a sua transportadora.",
@@ -11152,8 +11152,10 @@
     "packaging": "Embalagem",
     "shipTo": "Enviar para",
     "wantedBy": "Desejado até",
+    "sampleOf_one": "Amostra de {{count}} unidade",
     "sampleOf": "Amostra de {{count}} unidades",
     "bulkOf": "produção de {{units}} unidades",
+    "sampleUnits_one": "Amostra · {{count}} unidade",
     "sampleUnits": "Amostra · {{count}} unidades",
     "eventReleased": "Encomenda autorizada para produção",
     "eventQuoted": "Orçamento enviado à Ceriga",
@@ -11170,6 +11172,7 @@
     "ordersDelivered": "Entregues",
     "firstRequest": "É o primeiro pedido que lhe faz.",
     "sampleTitle": "Amostra",
+    "sampleText_one": "Preço da amostra",
     "sampleText": "Preço das {{count}} unidades de amostra",
     "samplePrice": "Preço por amostra",
     "unitsLabel": "Unidades",
@@ -11207,6 +11210,7 @@
     "quoteSentNote": "O seu orçamento está com a Ceriga. Pode atualizá-lo até ser enviado ao cliente.",
     "repeatTitle": "Já produziu este artigo",
     "repeatText": "Preenchido com o seu último orçamento ({{units}} unidades, {{date}}). Confirme, altere o que quiser e envie.",
+    "repeatSampleOnly": "Orçamentou a amostra em {{date}}. Indique abaixo o preço para esta quantidade.",
     "quoteFinal": "Este é o orçamento que enviou. Já não pode ser alterado.",
     "quoteClosed": "Não foi enviado orçamento para esta encomenda",
     "unsaved": "Alterações por guardar",
@@ -13829,6 +13833,7 @@
     "waiting": "À espera há mais tempo"
   },
   "tracking": {
+    "approvedOne": "unidade aprovada",
     "courier": "Transportadora",
     "number": "Número de rastreio",
     "numberOptional": "Número de rastreio (se houver)",
@@ -13843,6 +13848,10 @@
     "changed": "O cliente foi avisado do novo número",
     "send": "Marcar como enviada",
     "sent": "Marcada como enviada. O cliente pode seguir a encomenda."
+  },
+  "priceChoice": {
+    "title": "O cliente aceitou {{option}}",
+    "text": "{{amount}} em {{date}}. Envie os dados de pagamento e registe o pagamento quando chegar. A produção começa nessa altura."
   },
   "bulkSample": {
     "title": "Igual à amostra aprovada",

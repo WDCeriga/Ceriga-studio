@@ -1,84 +1,70 @@
-import { useMemo } from 'react';
+import { BackButton } from '../components/ui/BackButton';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Clock, CreditCard, ShieldCheck } from 'lucide-react';
+import { Clock, ShieldCheck } from 'lucide-react';
+import { toast } from 'sonner';
 import '../../styles/orders.css';
-import {
-  completeCheckout,
-  formatEuro,
-  getPriceOption,
-  getUserOrderById,
-  priceValidityDisclaimer,
-  type OrderPriceOption,
-} from '../data/userOrders';
+import { unitText } from '../data/orderDelivery';
+import { formatEuro, getPriceOption, priceValidityDisclaimer, useUserOrder } from '../data/userOrders';
+import { usePriceChoice } from '../lib/priceChoice';
 import { useStudioLight } from '../hooks/useStudioLight';
 
-function resolveCheckoutOption(
-  orderId: string,
-  optionId: string | undefined,
-): OrderPriceOption | null {
-  const order = getUserOrderById(orderId);
-  if (!order || !optionId) return null;
-
-  if (order.kind === 'tech-pack' && optionId === 'techpack') {
-    return {
-      id: 'techpack',
-      kind: 'sample',
-      label: order.exportFormat === 'pdf_bundle' ? 'PDF + bundle' : 'Tech pack PDF',
-      description: 'Digital export',
-      totalUnits: 0,
-      priceCents: (order.total ?? 29) * 100,
-    };
-  }
-
-  return getPriceOption(order, optionId) ?? null;
-}
-
+/** The customer accepts a price. Nothing is charged here: Ceriga sends payment details and records the payment. */
 export function OrderCheckout() {
   useStudioLight();
   const { id, optionId } = useParams();
   const navigate = useNavigate();
+  const { order, loading, error } = useUserOrder(id);
+  const open = order?.status === 'priced';
+  const { choice, choose } = usePriceChoice(id, open);
+  const [busy, setBusy] = useState(false);
+  const option = order && optionId ? getPriceOption(order, optionId) : undefined;
 
-  const order = id ? getUserOrderById(id) : undefined;
-  const option = useMemo(
-    () => (id && optionId ? resolveCheckoutOption(id, optionId) : null),
-    [id, optionId],
-  );
-
-  if (!order || !option || !id || !optionId) {
+  if (!order || !option || !open) {
     return (
       <div className="cx fm fm-page">
-        <div className="fm-wrap fm-narrow pj-empty">
-          <strong>Checkout unavailable</strong>
-          <span>This price option no longer exists, or the link is wrong.</span>
-          <Link to="/orders" className="cx-btn cx-btn-line cx-btn-sm">Back to orders</Link>
+        <div className="fm-wrap fm-narrow pj-empty" role="status">
+          {loading && !order ? <strong>Loading your quote…</strong> : <>
+            <strong>{error ? 'Your quote did not load' : order && option ? 'This price is already settled' : 'This price is no longer available'}</strong>
+            <span>{error ? 'Check your connection and try again.' : 'Open the order to see where it is now.'}</span>
+            <Link to={id ? `/orders/${id}` : '/orders'} className="cx-btn cx-btn-line cx-btn-sm">Back to order</Link>
+          </>}
         </div>
       </div>
     );
   }
 
-  const handlePay = () => {
-    completeCheckout(id, optionId);
-    navigate(`/orders/${id}`, { replace: true });
+  const accept = async () => {
+    setBusy(true);
+    try {
+      await choose(option.id);
+      toast.success('Price accepted. We will send payment details.');
+      navigate(`/orders/${order.id}`, { replace: true });
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'That could not be saved. Try again.');
+      setBusy(false);
+    }
   };
   const each = option.totalUnits > 0 ? option.priceCents / option.totalUnits : null;
+  const accepted = choice?.option === option.id;
 
   return (
     <div className="cx fm fm-page">
       <div className="fm-wrap fm-narrow">
-        <Link to={`/orders/${id}`} className="od-back"><ArrowLeft size={13} aria-hidden="true" /> Back to order</Link>
+        <BackButton to={`/orders/${order.id}`}>Back to order</BackButton>
         <header>
-          <h1 className="cx-title">Pay for {option.label.toLowerCase().startsWith('tech pack') ? 'your tech pack' : option.label}</h1>
-          <p className="cx-sub">{order.productName} · {order.id.toUpperCase()}</p>
+          <h1 className="cx-title">Accept this price</h1>
+          <p className="cx-sub">{order.productName}</p>
         </header>
         <div className="co-card">
           <dl className="od-facts">
-            <div><dt>{option.label}</dt><dd>{option.description}</dd></div>
+            <div><dt>{option.label}</dt><dd>{unitText(option.description)}</dd></div>
             {each != null && <div><dt>Per unit</dt><dd>{formatEuro(Math.round(each))}</dd></div>}
             <div className="co-total"><dt>Total</dt><dd>{formatEuro(option.priceCents)}</dd></div>
           </dl>
           <p className="od-valid"><Clock size={13} aria-hidden="true" />{priceValidityDisclaimer(order.pricedAt)}</p>
-          <button type="button" className="cx-btn cx-btn-dark co-pay" onClick={handlePay}><CreditCard size={14} aria-hidden="true" /> Pay {formatEuro(option.priceCents)}</button>
-          <p className="co-note"><ShieldCheck size={13} aria-hidden="true" /> Test checkout: no card is charged. The order is marked as paid.</p>
+          <button type="button" className="cx-btn cx-btn-dark co-pay" disabled={busy || accepted} onClick={() => void accept()}>{accepted ? 'Accepted' : busy ? 'Saving…' : `Accept ${formatEuro(option.priceCents)}`}</button>
+          <p className="co-note"><ShieldCheck size={13} aria-hidden="true" /> Nothing is charged now. We send you payment details, and production starts once your payment arrives.</p>
         </div>
       </div>
     </div>

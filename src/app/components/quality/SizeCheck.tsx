@@ -12,7 +12,7 @@ export function SizeCheck({ plan, measured, onChange, disabled }: { plan: SizePl
   const all = sizeTotals(plan, measured);
   const [chosen, setChosen] = useState(() => plan.sizes.find(size => sizeTotals(plan, measured, size).out) ?? plan.sizes[0]);
   const size = plan.sizes.includes(chosen) ? chosen : plan.sizes[0];
-  const label = (key: string) => plan.sizes.length === 1 && key === 'm' ? said('oneSize') : key.toUpperCase();
+  const label = (key: string) => plan.oneSize && plan.sizes.length === 1 ? said('oneSize') : key.toUpperCase();
   if (!onChange && !all.done) return <p className="szc-note">{said('notMeasured')}</p>;
   return <div className="szc">
     <p className="szc-sum" data-bad={all.out > 0 || undefined} role="status">{all.out ? <TriangleAlert aria-hidden /> : <Check aria-hidden />}

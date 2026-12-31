@@ -162,7 +162,7 @@ export function describeOrder(order: BoardFact, role: BoardRole, permissions: st
     : (days !== null && days <= RISK_DAYS && step.owner !== 'courier') || slip > 0 || order.delayed || order.qcStatus === 'changes_required' || quiet ? 'risk' : 'ok';
   const base = role === 'admin' ? '/superadmin/orders/' : '/manufacturer/orders/';
   return {
-    ...order, due, group: step.group, owner: step.owner, where: step.where,
+    ...order, title: order.title === 'tshirt' ? 'T-shirt' : order.title, due, group: step.group, owner: step.owner, where: step.where,
     action: allowed ? step.action : 'view', task: allowed && !finished ? step.task ?? null : null,
     href: allowed && step.href ? step.href : base + order.id,
     days, slip, health, quietDays, garmentType: garmentType(order), tint: colourTint(order),

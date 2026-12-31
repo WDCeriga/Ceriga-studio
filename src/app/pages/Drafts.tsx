@@ -1,3 +1,4 @@
+import { BackButton } from '../components/ui/BackButton';
 import { MenuSelect } from '../components/MenuSelect';
 import { useUrlText } from '../hooks/useUrlText';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from 'react';
@@ -31,7 +32,7 @@ type View = 'grid' | 'list';
 const KIND_OF: Record<ProjectSource, Exclude<Kind, 'all'>> = { Builder: 'garment', 'From design': 'garment', 'Tech pack': 'techpack', Packaging: 'packaging', Labels: 'labels' };
 const KIND_LABEL: Record<Exclude<Kind, 'all'>, string> = { garment: 'Garment', techpack: 'Tech pack', packaging: 'Packaging', labels: 'Labels' };
 const KINDS: Array<[Kind, string]> = [['all', 'All'], ['garment', 'Garments'], ['techpack', 'Tech packs'], ['packaging', 'Packaging'], ['labels', 'Labels']];
-const STAGE_BG = ['#ecebe6', '#e5e9e2', '#ece5da', '#efeeeb'];
+const STAGE_BG = ['var(--hue-tile-2)', 'var(--hue-tile-1)', 'var(--hue-tile-3)', 'var(--hue-tile-4)'];
 const VIEW_KEY = 'cx-projects-view';
 
 /** Older links used the source names; they still land on the right tab. */
@@ -244,7 +245,7 @@ export function Drafts() {
   return (
     <div className="cx-page pj">
       <div className="pj-wrap">
-        {groupId && <Link to="/projects" className="pg-crumb" draggable={false} {...outside}><ChevronLeft size={14} />Projects</Link>}
+        {groupId && <BackButton to="/projects" draggable={false} {...outside}>Projects</BackButton>}
         <header className={groupId ? 'pj-head pg-head' : 'pj-head'}>
           <div>
             {headItem.editing && group ? headItem.nameField : <h1 className="cx-title">{group ? <button type="button" className="pg-title" aria-label={`Rename ${group.name}`} onClick={() => headItem.setEditing(true)}>{group.name}</button> : groupId ? 'Group' : 'Projects'}</h1>}

@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { translateInterface as t, translateInterfaceLabel as label, useCerigaTranslation } from '../../../i18n/i18n';
 import { formatMoney } from '../../../lib/currency';
 import { friendlyError } from '../../../lib/friendlyError';
+import { loadPriceChoice } from '../../../lib/priceChoice';
 import { loadStageOptions, nothingToSkip, PAYMENT_METHODS, skipOrderStage, type PaymentMethod, type SkipStep, type StageOptions } from '../../../lib/orderStageSkips';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../ui/dialog';
 
@@ -25,10 +26,11 @@ export function SkipStage({ orderId, onMoved }: { orderId: string; onMoved: () =
     const mine = ++request.current;
     setState(null); setError(''); setStep(null);
     try {
-      const next = await loadStageOptions(orderId);
+      // The price the customer accepted is offered first; it is still Ceriga's to change.
+      const [next, accepted] = await Promise.all([loadStageOptions(orderId), loadPriceChoice(orderId).catch(() => null)]);
       if (mine !== request.current) return;
       setState(next); setStep(next.steps.length === 1 ? next.steps[0] : null);
-      setForm({ ...empty, paidOn: localDay(), option: next.options.find(option => option.id === next.selected)?.id ?? (next.options.length === 1 ? next.options[0].id : '') });
+      setForm({ ...empty, paidOn: localDay(), option: next.options.find(option => option.id === (next.selected ?? accepted?.option))?.id ?? (next.options.length === 1 ? next.options[0].id : '') });
     } catch (cause) { if (mine === request.current) setError(friendlyError(cause, t('adminOrderDetail.skip_loadFailed'))); }
   };
   const change = (next: boolean) => { if (busy) return; setOpen(next); if (next) void load(); else request.current++; };

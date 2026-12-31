@@ -1,6 +1,7 @@
+import { BackButton } from '../components/ui/BackButton';
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { ArrowLeft, ChevronRight, CreditCard, FileText, Inbox as InboxIcon, MessageCircle, Package, Shield, Ship, Sparkles, Trash2 } from "lucide-react";
+import { ChevronRight, CreditCard, FileText, Inbox as InboxIcon, MessageCircle, Package, Shield, Ship, Sparkles, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { OrderArt, StatusBadge } from "../components/studio/OrderArt";
 import { useNotifications } from "../contexts/NotificationsContext";
@@ -86,7 +87,7 @@ function Detail({ m, onBack, onDelete }: { m: Message; onBack: () => void; onDel
   return (
     <article className="ib-detail" aria-label={m.title}>
       <div className="ib-detail-bar">
-        <button type="button" className="ib-back" onClick={onBack}><ArrowLeft size={15} /> Inbox</button>
+        <BackButton onClick={onBack}>Inbox</BackButton>
         <span className="ib-grow" />
         {onDelete && <button type="button" className="ib-iconbtn" onClick={onDelete} aria-label="Delete message" title="Delete"><Trash2 size={15} /></button>}
       </div>

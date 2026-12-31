@@ -3999,7 +3999,7 @@
     "text_1959cd62a623644a": "Cette offre de prix n'est plus disponible.",
     "text_885db0dc11bc31cc": "Vous avez atteint la fin de cette file d'attente.",
     "text_ac0d647fc211abd0": "Aucune demande d'offre de prix n'a besoin d'une réponse.",
-    "text_233545a5c686ae5a": "← Tous les rapports de QC",
+    "text_233545a5c686ae5a": "Tous les rapports de QC",
     "text_e4277d47af319797": "ESPACE DE TRAVAIL / CONTRÔLE DE LA QUALITÉ",
     "text_bc9a9c9bb5411bb9": "Rapport sur la production",
     "text_ea71955dccb7a68c": "Vêtements finis, clairement documentés. Tout Ceriga a besoin pour être examiné.",
@@ -4468,7 +4468,7 @@
     "text_ce52b41bde168aa4": "Utiliser les dimensions les plus grandes de carton si les cartons diffèrent. Le poids est pour l'ensemble de l'expédition. Etat exclus les droits et les services explicitement.",
     "text_9605b3c8686c0ce4": "La mise à jour d'expédition a échoué.",
     "text_ce3ecc427775493c": "Chargement de l'arrangement de transport...",
-    "text_7b3cc1fb95ca00f4": "Aucun arrangement d'expédition remboursable n'est enregistré pour cette commande. Les dossiers de livraison existants restent en dessous.",
+    "text_7b3cc1fb95ca00f4": "Aucun transport réservé pour cette commande. Les livraisons déjà enregistrées figurent ci-dessous.",
     "text_1ba5d6b0a0d96821": "Transporteur mis à jour :",
     "text_808f682cb2d815b6": ". Votre montant approuvé est inchangé.",
     "text_1a3bd4904503e045": "· Estimation du calendrier {{value0}} jours après la collecte",
@@ -6280,7 +6280,7 @@
     "text_a29330d6bda50cb0": "Supprimer de la nouvelle demande",
     "text_b3388c3cbe7f81ec": "Soumettre à la vérification",
     "text_74473fc5ca2f1829": "Impossible de charger le répertoire du transporteur",
-    "text_df7d922cbd7976cc": "← Toutes les livraisons",
+    "text_df7d922cbd7976cc": "Toutes les livraisons",
     "text_9361845e66a37245": "ESPACE DE TRAVAIL / LIVRAISON",
     "text_8f3a757bb9634016": "Confirmez la destination, enregistrez la remise et suivez la fin.",
     "text_933f49fef19c1ef2": "Le répertoire est maintenu par Ceriga. Organiser la réservation et les tarifs finaux directement avec votre transporteur.",
@@ -11152,8 +11152,10 @@
     "packaging": "Emballage",
     "shipTo": "Expédier à",
     "wantedBy": "Souhaité pour",
+    "sampleOf_one": "Échantillon de {{count}} pièce",
     "sampleOf": "Échantillon de {{count}} pièces",
     "bulkOf": "série de {{units}} pièces",
+    "sampleUnits_one": "Échantillon · {{count}} pièce",
     "sampleUnits": "Échantillon · {{count}} pièces",
     "eventReleased": "Commande autorisée en production",
     "eventQuoted": "Devis envoyé à Ceriga",
@@ -11170,6 +11172,7 @@
     "ordersDelivered": "Livrées",
     "firstRequest": "C’est sa première demande pour vous.",
     "sampleTitle": "Échantillon",
+    "sampleText_one": "Prix de l’échantillon",
     "sampleText": "Prix des {{count}} pièces d’échantillon",
     "samplePrice": "Prix par échantillon",
     "unitsLabel": "Pièces",
@@ -11207,6 +11210,7 @@
     "quoteSentNote": "Votre devis est chez Ceriga. Vous pouvez le modifier jusqu’à son envoi au client.",
     "repeatTitle": "Vous avez déjà fabriqué cet article",
     "repeatText": "Rempli à partir de votre dernier devis ({{units}} pièces, {{date}}). Vérifiez, modifiez si besoin, puis envoyez.",
+    "repeatSampleOnly": "Vous avez chiffré l’échantillon le {{date}}. Indiquez ci-dessous le prix pour cette quantité.",
     "quoteFinal": "Voici le devis que vous avez envoyé. Il ne peut plus être modifié.",
     "quoteClosed": "Aucun devis envoyé pour cette commande",
     "unsaved": "Modifications non enregistrées",
@@ -13829,6 +13833,7 @@
     "waiting": "Attendent le plus en ce moment"
   },
   "tracking": {
+    "approvedOne": "pièce approuvée",
     "courier": "Transporteur",
     "number": "Numéro de suivi",
     "numberOptional": "Numéro de suivi (s’il y en a un)",
@@ -13843,6 +13848,10 @@
     "changed": "Le client a été prévenu du nouveau numéro",
     "send": "Marquer comme expédié",
     "sent": "Marqué comme expédié. Le client peut suivre le colis."
+  },
+  "priceChoice": {
+    "title": "Le client a accepté {{option}}",
+    "text": "{{amount}} le {{date}}. Envoyez les informations de paiement, puis enregistrez le paiement. La production démarre alors."
   },
   "bulkSample": {
     "title": "Conforme à l’échantillon approuvé",

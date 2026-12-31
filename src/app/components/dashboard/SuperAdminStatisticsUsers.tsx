@@ -1,7 +1,7 @@
+import { BackButton } from '../ui/BackButton';
 import { activeLocale as cerigaLocale, translateInterface as t, translateInterfaceLabel as tLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
-import { ArrowLeft, ArrowRight, Search } from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
 import { getSupabase } from '../../lib/supabaseClient';
 import { featureName, garmentName, secondsLabel, stepTitle } from './SuperAdminStatisticsView';
 
@@ -87,7 +87,7 @@ export function SuperAdminStatisticsUsers({ days, revision }: { days: number; re
   const from = list && list.total ? page * PAGE + 1 : 0, to = list ? Math.min(list.total, (page + 1) * PAGE) : 0;
 
   return <>
-    <Link className="sa-btn sa-btn-outline st-back" to="/superadmin/statistics?tab=users"><ArrowLeft size={14} aria-hidden="true" />{t('adminStatistics.backToTotals')}</Link>
+    <BackButton className="mb-4" to="/superadmin/statistics?tab=users">{t('adminStatistics.backToTotals')}</BackButton>
     <div className="st-split st-journeys">
       <section className="st-panel">
         <header><h2>{t('adminStatistics.journeys')}</h2></header>

@@ -1,6 +1,7 @@
+import { BackButton } from '../ui/BackButton';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, Plus, Upload } from 'lucide-react';
+import { Plus, Upload } from 'lucide-react';
 import { translateInterfaceLabel } from '../../i18n/i18n';
 import { garmentLabel } from '../../lib/schedule';
 import { getSupabase } from '../../lib/supabaseClient';
@@ -49,11 +50,11 @@ export function MaterialDetail({ api, stock, plan, id, onBack }: Props & { id: s
     void getSupabase().rpc('factory_material_history', { p_material: id }).then(({ data, error }) => { if (!alive) return; setHistoryError(error?.message ?? ''); if (!error) setHistory(Array.isArray(data) ? data as HistoryEntry[] : []); });
     return () => { alive = false; };
   }, [id, version]);
-  if (!holding) return <div className="mt-stack"><button type="button" className="st2-link" onClick={onBack}><ArrowLeft size={14} aria-hidden />{m('backToStock')}</button><p className="st-empty">{m('materialGone')}</p></div>;
+  if (!holding) return <div className="mt-stack"><BackButton onClick={onBack}>{m('backToStock')}</BackButton><p className="st-empty">{m('materialGone')}</p></div>;
   const { material } = holding, ends = runsOut(stock, material), lotUse = new Map(holding.needs.filter(need => need.lot).map(need => [need.lot!.id, need]));
   const garments = [...new Set([...material.estimates.map(item => item.garment), ...stock.logs.filter(log => log.usage.some(row => row.materialId === id)).map(log => log.garment), ...stock.orders.filter(order => holding.needs.some(need => need.order.key === order.key)).map(order => order.garment)].filter(Boolean))];
   return <div className="mt-stack">
-    <div className="mt-detail-head"><div><button type="button" className="st2-link" onClick={onBack}><ArrowLeft size={14} aria-hidden />{m('backToStock')}</button><h2><Swatch hex={material.hex} />{materialName(material)}</h2><p>{[kindLabel(material), material.supplier, material.certificate].filter(Boolean).join(' · ')}</p></div>
+    <div className="mt-detail-head"><div><BackButton onClick={onBack}>{m('backToStock')}</BackButton><h2><Swatch hex={material.hex} />{materialName(material)}</h2><p>{[kindLabel(material), material.supplier, material.certificate].filter(Boolean).join(' · ')}</p></div>
       <div className="mt-actions"><Btn onClick={() => setDialog('edit')}>{m('editMaterial')}</Btn><Btn onClick={() => setDialog('remove')}>{m('remove')}</Btn></div></div>
     <div className="mx-hero"><StockArt holding={holding} /><dl className="mx-numbers">{[
       { label: m('col_inStock'), value: amount(material.quantity, material.unit), note: m('lotsCount', { count: material.lots.length }) },

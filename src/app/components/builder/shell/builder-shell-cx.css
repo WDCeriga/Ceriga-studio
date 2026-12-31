@@ -89,9 +89,8 @@
 
 /* ---------- Top bar: left = document + editing, right = history + output ---------- */
 .ceriga-builder-shell.ceriga-builder-shell .builder-breadcrumb { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ceriga-builder-shell.ceriga-builder-shell .builder-back-link { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 6px; margin-left: -6px; border-radius: var(--cx-r-control);
-  color: var(--cx-ink-3); text-decoration: none; font: var(--cx-body); transition: background-color var(--cx-t-state) var(--cx-ease-out), color var(--cx-t-state) var(--cx-ease-out); }
-.ceriga-builder-shell.ceriga-builder-shell .builder-back-link:hover { background: var(--cx-fill); color: var(--cx-ink); }
+
+
 .ceriga-builder-shell.ceriga-builder-shell .builder-crumb-sep { color: var(--cx-line-strong); margin: 0 -2px; }
 .ceriga-builder-shell.ceriga-builder-shell .builder-breadcrumb .builder-save { height: 24px; padding: 0 6px; border: 0; border-radius: var(--cx-r-control); background: transparent; color: var(--cx-ink-3); font: var(--cx-helper); white-space: nowrap; cursor: pointer; }
 .ceriga-builder-shell.ceriga-builder-shell .builder-breadcrumb .builder-save:hover { background: var(--cx-fill); color: var(--cx-ink); }

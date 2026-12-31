@@ -34,8 +34,21 @@
 .cx .ot-row[data-you] { background-image: var(--cx-seam), linear-gradient(90deg, #f7f7f8, transparent 40%); background-size: 100% 1px, 100% 100%; }
 
 /* ---------- Woven labels: order type chips get a stitched edge ---------- */
-.cx .ot-type { outline: 1px dashed rgba(31, 31, 29, .22); outline-offset: -3px; }
-.cx .ot-type[data-kind='tech-pack'] { outline-color: rgba(47, 86, 163, .3); }
+.cx .ot-type { outline: 1px dashed rgba(255, 255, 255, .55); outline-offset: -3px; }
+.cx .ot-type[data-kind='tech-pack'] { outline-color: rgba(255, 255, 255, .55); }
+
+/* ---------- White cards: a fine outline. Coloured tiles need none; their small text is darker so it reads. ---------- */
+.cx :is(.hm-hero, .hm-brand, .pg-tile, .od-next, .co-card, .hp-contact) { box-shadow: inset 0 0 0 1px var(--cx-line-soft); }
+.cx .hm-brand { background: #fff; }
+.cx .hm-brand:hover { background: #fff; box-shadow: inset 0 0 0 1px var(--cx-line); }
+/* The picture fills this to the edge, so it has a real border it can't cover. */
+.cx .hm-feature { border: 1px solid var(--cx-line-soft); box-shadow: none; }
+.cx .hm-feature:hover { border-color: var(--cx-line); box-shadow: 0 14px 28px -20px rgba(0, 0, 0, .35); }
+.cx :is(.hm-cc:not(.hm-garment) .hm-d, .cr-card:not([data-tone='dark']) .cr-card-text, .cr-tile-foot small, .op-stat-txt small) { color: #33332f; }
+
+/* ---------- Icon discs: white on a coloured tile ---------- */
+.cx-disc { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; color: #1f1f1d; }
+.cx-disc svg { width: 13px; height: 13px; }
 
 /* ---------- Empty states: a pattern piece with a "cut here" line ---------- */
 .cx :is(.pj-empty, .op-empty, .ib-empty) {
