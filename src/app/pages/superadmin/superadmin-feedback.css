@@ -48,6 +48,11 @@
 .sa-feedback .fb-btn:hover:not(:disabled) { background: var(--sa-line-strong); }
 .sa-feedback .fb-btn.is-dark { background: var(--sa-ink); color: #fff; }
 .sa-feedback .fb-btn.is-dark:hover:not(:disabled) { background: #000; }
+.sa-feedback .fb-btn { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
+.sa-feedback .fb-btn.is-accent { background: var(--sa-accent); color: #fff; }
+.sa-feedback .fb-btn.is-accent:hover:not(:disabled) { filter: brightness(0.92); }
+.sa-feedback .fb-btn.is-link { background: var(--sa-accent-soft); color: var(--sa-accent); }
+.sa-feedback .fb-btn.is-link:hover { filter: brightness(0.97); }
 .sa-feedback .fb-btn:disabled { opacity: 0.5; cursor: default; }
 
 .sa-feedback .fb-empty { padding: 56px 20px; border-radius: var(--sa-radius); background: var(--sa-card); box-shadow: 0 0 0 1px var(--sa-line); text-align: center; }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { Bug, Check, ImagePlus, Lightbulb, MessageCircle, X } from 'lucide-react';
+import { Bug, Check, FileUp, ImagePlus, Lightbulb, MessageCircle, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { getSupabase, isSupabaseConfigured } from '../../lib/supabaseClient';
 import { i18n, translateInterface as t, useCerigaTranslation } from '../../i18n/i18n';
@@ -124,6 +124,7 @@ function Floater({ role }: { role?: string }) {
   const tabRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const shotFileRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const drag = useRef<{ id: number; start: Point; offset: Point; moved: boolean } | null>(null);
 
@@ -136,6 +137,7 @@ function Floater({ role }: { role?: string }) {
   const [message, setMessage] = useState('');
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [capturing, setCapturing] = useState(false);
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState('');
 
@@ -252,6 +254,37 @@ function Floater({ role }: { role?: string }) {
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     const file = Array.from(e.clipboardData.files).find(f => f.type.startsWith('image/'));
     if (file) { e.preventDefault(); pickImage(file); }
+  };
+
+  const captureScreenshot = async () => {
+    try {
+      setCapturing(true);
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { cursor: 'always' as 'never', preferCurrentTab: true },
+      } as MediaStreamConstraints);
+      const video = document.createElement('video');
+      video.srcObject = stream;
+      video.muted = true;
+      await new Promise<void>((resolve) => {
+        video.onloadedmetadata = () => { video.play(); resolve(); };
+      });
+      await new Promise(r => setTimeout(r, 100));
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      stream.getTracks().forEach(t => t.stop());
+      const blob = await new Promise<Blob>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) return;
+      const file = new File([blob], 'screenshot.png', { type: 'image/png' });
+      setImage(file);
+      setPreview(URL.createObjectURL(file));
+    } catch {
+      // User cancelled
+    } finally {
+      setCapturing(false);
+    }
   };
 
   const send = async () => {
@@ -381,16 +414,21 @@ function Floater({ role }: { role?: string }) {
                     <button type="button" aria-label={t('feedback.removeScreenshot')} onClick={() => setImage(null)}><X size={11} strokeWidth={2.4} /></button>
                   </div>
                 ) : (
-                  <button type="button" className="cfb-ghost" onClick={() => fileRef.current?.click()}>
-                    <ImagePlus size={14} aria-hidden="true" />
-                    {t('feedback.addScreenshot')}
-                  </button>
+                  <>
+                    <button type="button" className="cfb-ghost cfb-screenshot-btn" disabled={capturing} onClick={() => void captureScreenshot()}>
+                      <ImagePlus size={14} aria-hidden="true" />{t('feedback.addScreenshot')}
+                    </button>
+                    <button type="button" className="cfb-ghost cfb-file-btn" onClick={() => fileRef.current?.click()}>
+                      <FileUp size={14} aria-hidden="true" />{t('feedback.attachFiles')}
+                    </button>
+                    {!preview && <span className="cfb-hint">{t('feedback.pasteHint')}</span>}
+                  </>
                 )}
-                {!preview && <span className="cfb-hint">{t('feedback.pasteHint')}</span>}
                 <input
                   ref={fileRef}
                   type="file"
-                  accept={IMAGE_TYPES.join(',')}
+                  accept="image/png,image/jpeg,image/webp,gif,.pdf,.doc,.docx,.txt"
+                  multiple
                   hidden
                   onChange={e => { pickImage(e.target.files?.[0]); e.target.value = ''; }}
                 />

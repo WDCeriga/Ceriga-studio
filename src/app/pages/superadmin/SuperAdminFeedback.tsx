@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bug, Lightbulb, MessageCircle } from 'lucide-react';
+import { Link } from 'react-router';
+import { Bug, ClipboardPlus, ExternalLink, Lightbulb, MessageCircle } from 'lucide-react';
+import { toast } from 'sonner';
 import { getSupabase } from '../../lib/supabaseClient';
+import { loadTaskMembers } from '../../lib/adminTasks';
+import { attachFeedbackScreenshot, createFeedbackTask, type FeedbackForTask } from '../../lib/feedbackTasks';
 import { activeLocale, translateInterface as t, useCerigaTranslation } from '../../i18n/i18n';
 import { relativeTime } from './SuperAdminNotificationsPage';
 import './superadmin-feedback.css';
@@ -17,6 +21,7 @@ type Row = {
   screenshot_path: string | null;
   status: Status;
   created_at: string;
+  task_id: string | null;
 };
 
 const KIND_ICON = { bug: Bug, idea: Lightbulb, other: MessageCircle } as const;
@@ -35,12 +40,14 @@ export function SuperAdminFeedback() {
   const [status, setStatus] = useState<(typeof STATUS_FILTERS)[number]>('open');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [creating, setCreating] = useState<string | null>(null);
+  const [assigneeId, setAssigneeId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const sb = getSupabase();
     const { data, error: loadError } = await sb
       .from('tester_feedback')
-      .select('id,email,kind,message,page,context,screenshot_path,status,created_at')
+      .select('id,email,kind,message,page,context,screenshot_path,status,created_at,task_id')
       .order('created_at', { ascending: false })
       .limit(500);
     if (loadError) { setError(t('feedbackInbox.loadError')); return; }
@@ -57,6 +64,34 @@ export function SuperAdminFeedback() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Tasks created from feedback are assigned to whoever clicks, when they are a task team member.
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const sb = getSupabase();
+      const [{ data: userData }, members] = await Promise.all([sb.auth.getUser(), loadTaskMembers().catch(() => [])]);
+      const me = userData.user?.id ?? null;
+      if (active) setAssigneeId(me && members.some(m => m.id === me) ? me : null);
+    })();
+    return () => { active = false; };
+  }, []);
+
+  const createTask = async (row: Row) => {
+    if (creating) return;
+    setCreating(row.id);
+    try {
+      const task = await createFeedbackTask(row as FeedbackForTask, { assigneeId });
+      const shotAttached = task.reused || !row.screenshot_path ? true : await attachFeedbackScreenshot(task.id, row.screenshot_path);
+      setRows(list => list?.map(r => (r.id === row.id ? { ...r, task_id: task.id, status: r.status === 'new' ? 'seen' : r.status } : r)) ?? list);
+      toast.success(t(task.reused ? 'feedbackInbox.taskExists' : 'feedbackInbox.taskCreated', { reference: task.reference }));
+      if (!shotAttached) toast.message(t('feedbackInbox.attachFailed'));
+    } catch {
+      toast.error(t('feedbackInbox.createTaskError'));
+    } finally {
+      setCreating(null);
+    }
+  };
 
   const setRowStatus = async (row: Row, next: Status) => {
     setBusy(row.id);
@@ -135,13 +170,20 @@ export function SuperAdminFeedback() {
                   )}
                 </div>
                 <div className="fb-actions">
+                  {row.task_id ? (
+                    <Link className="fb-btn is-link" to={`/superadmin/tasks/${row.task_id}`}><ExternalLink size={12} aria-hidden="true" />{t('feedbackInbox.viewTask')}</Link>
+                  ) : (
+                    <button type="button" className="fb-btn is-accent" disabled={creating === row.id} onClick={() => void createTask(row)}>
+                      <ClipboardPlus size={13} aria-hidden="true" />{creating === row.id ? t('feedbackInbox.creatingTask') : t('feedbackInbox.createTask')}
+                    </button>
+                  )}
                   {row.status !== 'seen' && row.status !== 'done' && (
-                    <button type="button" className="fb-btn" disabled={busy === row.id} onClick={() => void setRowStatus(row, 'seen')}>{t('feedbackInbox.markSeen')}</button>
+                    <button type="button" className="fb-btn" disabled={busy === row.id || creating === row.id} onClick={() => void setRowStatus(row, 'seen')}>{t('feedbackInbox.markSeen')}</button>
                   )}
                   {row.status !== 'done' ? (
-                    <button type="button" className="fb-btn is-dark" disabled={busy === row.id} onClick={() => void setRowStatus(row, 'done')}>{t('feedbackInbox.markDone')}</button>
+                    <button type="button" className="fb-btn is-dark" disabled={busy === row.id || creating === row.id} onClick={() => void setRowStatus(row, 'done')}>{t('feedbackInbox.markDone')}</button>
                   ) : (
-                    <button type="button" className="fb-btn" disabled={busy === row.id} onClick={() => void setRowStatus(row, 'seen')}>{t('feedbackInbox.reopen')}</button>
+                    <button type="button" className="fb-btn" disabled={busy === row.id || creating === row.id} onClick={() => void setRowStatus(row, 'seen')}>{t('feedbackInbox.reopen')}</button>
                   )}
                 </div>
               </li>

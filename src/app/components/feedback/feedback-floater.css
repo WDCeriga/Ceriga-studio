@@ -248,7 +248,9 @@
   cursor: pointer;
   transition: background-color 150ms ease-out, color 150ms ease-out;
 }
-.cfb-ghost:hover { background: var(--cfb-fill); color: var(--cfb-ink); }
+.cfb-ghost:hover:not(:disabled) { background: var(--cfb-fill); color: var(--cfb-ink); }
+.cfb-screenshot-btn { margin-left: 0; }
+.cfb-file-btn { margin-left: 2px; }
 .cfb-hint { font-size: 11px; color: var(--cfb-subtle); }
 
 .cfb-thumb { position: relative; width: 52px; height: 38px; }

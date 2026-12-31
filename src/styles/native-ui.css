@@ -141,6 +141,6 @@
   border: 0; border-radius: 8px; background: transparent; color: inherit; opacity: .5; cursor: pointer;
   transition: opacity .14s ease-out, background-color .14s ease-out;
 }
-.pw-eye:hover, .pw-eye:focus-visible { opacity: .9; background: color-mix(in oklab, currentColor 8%, transparent); }
+.pw-eye:hover, .pw-eye:focus-visible { opacity: .9; background: color-mix(in srgb, currentColor 8%, transparent); }
 .pw-eye:focus-visible { outline: none; }
 .pw-eye svg { flex-shrink: 0; }

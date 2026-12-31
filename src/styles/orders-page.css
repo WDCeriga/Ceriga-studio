@@ -168,7 +168,7 @@
 .oc-track li[data-s='done']::before, .oc-track li[data-s='now']::before { background: #2f9461; }
 .oc-track i { position: relative; z-index: 1; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2px #cbcac5; }
 .oc-track li[data-s='done'] i { background: #2f9461; box-shadow: none; }
-.oc-track li[data-s='now'] i { background: var(--t); box-shadow: 0 0 0 3px color-mix(in oklab, var(--t) 22%, transparent); }
+.oc-track li[data-s='now'] i { background: var(--t); box-shadow: 0 0 0 3px color-mix(in srgb, var(--t) 22%, transparent); }
 .oc-track span { font-size: 10.5px; color: var(--cx-faint); white-space: nowrap; }
 .oc-track li[data-s='done'] span { color: var(--cx-muted); }
 .oc-track li[data-s='now'] span { color: var(--cx-ink); font-weight: 600; }

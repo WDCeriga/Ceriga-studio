@@ -15329,10 +15329,12 @@ create table if not exists public.tester_feedback (
   screenshot_path text,
   status text not null default 'new' check (status in ('new', 'seen', 'done')),
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  task_id uuid references public.admin_tasks(id) on delete set null
 );
 create index if not exists tester_feedback_created_idx on public.tester_feedback (created_at desc);
 create index if not exists tester_feedback_user_idx on public.tester_feedback (user_id);
+create index if not exists tester_feedback_task_idx on public.tester_feedback (task_id) where task_id is not null;
 
 alter table public.tester_feedback enable row level security;
 
@@ -15366,6 +15368,30 @@ create policy "tester_feedback_read_own" on storage.objects for select to authen
 drop policy if exists "tester_feedback_staff_read" on storage.objects;
 create policy "tester_feedback_staff_read" on storage.objects for select to authenticated
   using (bucket_id = 'tester-feedback' and public.is_superadmin());
+
+-- Superadmin: create (or reuse) the task that tracks a tester feedback item.
+create or replace function public.admin_feedback_create_task(p_feedback uuid, p_fields jsonb)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
+declare existing_id uuid; created jsonb;
+begin
+  if not coalesce(public.is_superadmin(), false) then raise exception 'Task access denied' using errcode = '42501'; end if;
+  if p_fields is null or jsonb_typeof(p_fields) <> 'object' then raise exception 'Invalid task' using errcode = '22023'; end if;
+  select f.task_id into existing_id from public.tester_feedback f where f.id = p_feedback for update;
+  if not found then raise exception 'Feedback not found' using errcode = 'P0002'; end if;
+  if existing_id is not null and exists (select 1 from public.admin_tasks where id = existing_id and archived_at is null) then
+    return jsonb_build_object('id', existing_id, 'reused', true,
+      'revision', (select revision from public.admin_tasks where id = existing_id),
+      'reference', (select public.admin_task_reference(number) from public.admin_tasks where id = existing_id));
+  end if;
+  created := public.admin_task_save(null, null, p_fields);
+  update public.tester_feedback
+    set task_id = (created->>'id')::uuid,
+        status = case when status = 'new' then 'seen' else status end
+    where id = p_feedback;
+  return created || jsonb_build_object('reused', false);
+end $$;
+revoke all on function public.admin_feedback_create_task(uuid, jsonb) from public, anon;
+grant execute on function public.admin_feedback_create_task(uuid, jsonb) to authenticated;
 
 
 -- ── migrations/202612130002_account_library.sql ──
