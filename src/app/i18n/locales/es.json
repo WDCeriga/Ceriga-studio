@@ -4468,7 +4468,7 @@
     "text_ce52b41bde168aa4": "Usar las dimensiones de la caja más grandes si las cajas difieren. El peso es para todo el envío. Estado excluidos de manera explícita los derechos y servicios.",
     "text_9605b3c8686c0ce4": "No se pudo actualizar la actualización de envío.",
     "text_ce3ecc427775493c": "Cargando el acuerdo de envío...",
-    "text_7b3cc1fb95ca00f4": "No se guarda ningún acuerdo de envío con carga para este pedido. Los registros de entrega existentes permanecen debajo.",
+    "text_7b3cc1fb95ca00f4": "No hay ningún transporte reservado para este pedido. Las entregas ya registradas aparecen abajo.",
     "text_1ba5d6b0a0d96821": "Portador actualizado:",
     "text_808f682cb2d815b6": ". Su importe de pago aprobado no ha cambiado.",
     "text_1a3bd4904503e045": "· Estimación del calendario {{value0}} días después de la recogida",

@@ -4468,7 +4468,7 @@
     "text_ce52b41bde168aa4": "Utiliser les dimensions les plus grandes de carton si les cartons diffèrent. Le poids est pour l'ensemble de l'expédition. Etat exclus les droits et les services explicitement.",
     "text_9605b3c8686c0ce4": "La mise à jour d'expédition a échoué.",
     "text_ce3ecc427775493c": "Chargement de l'arrangement de transport...",
-    "text_7b3cc1fb95ca00f4": "Aucun arrangement d'expédition remboursable n'est enregistré pour cette commande. Les dossiers de livraison existants restent en dessous.",
+    "text_7b3cc1fb95ca00f4": "Aucun transport réservé pour cette commande. Les livraisons déjà enregistrées figurent ci-dessous.",
     "text_1ba5d6b0a0d96821": "Transporteur mis à jour :",
     "text_808f682cb2d815b6": ". Votre montant approuvé est inchangé.",
     "text_1a3bd4904503e045": "· Estimation du calendrier {{value0}} jours après la collecte",

@@ -10,7 +10,7 @@ import { savedJobCard, writeJobCard } from '../../../lib/factoryAi';
 import { orderTabHref, requestedRuns } from '../../../lib/orderPage';
 import { orderCode, type BoardOrder } from '../../../lib/ordersBoard';
 import { qrPath, qrSquares } from '../../../lib/qr';
-import { sizePlan } from '../../../lib/sizeCheck';
+import { bySize, sizePlan } from '../../../lib/sizeCheck';
 import { dueText, GarmentArt, joined, useBoardText } from '../../orders/board/parts';
 import { ApprovedImage, type Asset } from '../ManufacturerOrderDetailsView';
 import './job-card.css';
@@ -48,7 +48,7 @@ export function JobCard({ artwork, order, full, specs, facts, factoryId, back }:
   const all = requestedRuns(full), runs = order.group === 'sample' ? all.filter(run => run.kind === 'sample') : all.filter(run => run.kind !== 'sample');
   // Several quantities were priced: only the chosen one is made.
   const making = (runs.length ? runs : all).filter((run, _, list) => list.length < 2 || !full.selectedPriceOptionId || !list.some(item => item.id === full.selectedPriceOptionId) || run.id === full.selectedPriceOptionId);
-  const sizes = making.length === 1 ? (Object.entries(making[0].bySize) as [string, number][]).filter(([, count]) => count > 0) : [];
+  const sizes = making.length === 1 ? (Object.entries(making[0].bySize) as [string, number][]).filter(([, count]) => count > 0).sort(([a], [b]) => bySize(a.toLowerCase(), b.toLowerCase())) : [];
   const plan = useMemo(() => sizePlan(specs, sizes.map(([size, count]) => ({ id: 'run:size:' + size, ordered: count }))), [specs, JSON.stringify(sizes)]);
   const code = useMemo(() => qrSquares(`${window.location.origin}/manufacturer/orders/${order.id}?tab=production`), [order.id]);
 

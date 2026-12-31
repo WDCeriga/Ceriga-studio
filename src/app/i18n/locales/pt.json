@@ -4468,7 +4468,7 @@
     "text_ce52b41bde168aa4": "Usar as maiores dimensões da caixa se as caixas diferem. O peso é para a carga inteira. Estado exclui os direitos e serviços explicitamente.",
     "text_9605b3c8686c0ce4": "A atualização do envio falhou.",
     "text_ce3ecc427775493c": "A carregar o acordo de transporte...",
-    "text_7b3cc1fb95ca00f4": "Nenhum acordo de transporte com frete é guardado para este pedido. Os registros de entrega existentes permanecem abaixo.",
+    "text_7b3cc1fb95ca00f4": "Nenhum transporte reservado para este pedido. As entregas já registadas estão abaixo.",
     "text_1ba5d6b0a0d96821": "Porta-aviões atualizados:",
     "text_808f682cb2d815b6": "O montante a pagar é inalterado.",
     "text_1a3bd4904503e045": "· Estimativa de {{value0}} dias do calendário após a coleta",

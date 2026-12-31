@@ -1,4 +1,5 @@
 /** Rules behind the factory's order page: which tabs it has, which opens first, and the steps along the top. No React, no requests. */
+import { screenColourName } from '../data/colourReferences';
 import type { UserOrder } from '../data/userOrders';
 import { ORDER_SIZE_KEYS } from '../data/builderSteps';
 import { designSummary } from './designSummary';
@@ -100,6 +101,8 @@ function names(value: unknown, keys: string[]): string[] {
   const item = object(value), key = keys.find(name => typeof item[name] === 'string' && (item[name] as string).trim());
   return key ? [String(item[key]).trim()] : [];
 }
+/** A bare colour code also says which colour it is, when it is close to one we know. */
+const namedColour = (value: string) => { const name = /^#[0-9a-f]{6}$/i.test(value) ? screenColourName(value) : ''; return name ? `${name} ${value.toUpperCase()}` : value; };
 const unique = (values: string[]) => [...new Set(values)];
 /** The few facts of a tech pack the order page repeats beside the work. `name` turns an option id into its name. */
 export function specSummary(specs: Spec, name: (id: string) => string) {
@@ -109,7 +112,7 @@ export function specSummary(specs: Spec, name: (id: string) => string) {
   const fabric = first(names(specs.fabricType, ['name', 'label', 'type']), names(specs.fabric, ['name', 'label', 'type']), names(specs.materials, ['name', 'label', 'type']), design.fabric);
   return {
     fabric: [...fabric, ...(weight ? [/gsm/i.test(weight) ? weight : weight + ' gsm'] : [])],
-    colours: first(names(specs.colours, ['name', 'label', 'colorName', 'pantone', 'hex']), names(specs.colorName, []), names(specs.colour, ['name', 'label']), names(specs.color, [])),
+    colours: first(names(specs.colours, ['name', 'label', 'colorName', 'pantone', 'hex']), names(specs.colorName, []), names(specs.colour, ['name', 'label']), names(specs.color, [])).map(namedColour),
     decoration: first(names(specs.decoration, ['printMethod', 'method', 'type']), names(specs.printing, ['printMethod', 'method', 'type']), names(specs.embroidery, ['method', 'type']), design.methods),
     packaging: first(names(specs.packagingType, ['name', 'label', 'type']), names(specs.packaging, ['packagingType', 'type', 'name', 'label'])),
   };

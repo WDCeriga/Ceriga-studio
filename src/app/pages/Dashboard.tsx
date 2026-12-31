@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { ArrowRight, FileText, Image as ImageIcon, Package, PenLine } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useProjects } from '../hooks/useProjects';
-import { useUserOrders, type UserOrder } from '../data/userOrders';
+import { useUserOrdersState, type UserOrder } from '../data/userOrders';
 import { builderPath } from '../lib/projectFlow';
 import { formatRelativeTime, type ProjectListItem } from '../lib/projectsDb';
 import { euro, garmentLabel, orderNextStep, orderStage, projectSource, units } from '../lib/appOverview';
@@ -138,7 +138,7 @@ function StartFromBase() {
 
 export function Dashboard() {
   const { user } = useAuth();
-  const orders = useUserOrders();
+  const { orders, ready: ordersReady } = useUserOrdersState();
   const { projects, loading } = useProjects();
 
   const { needs, making } = useMemo(() => ({
@@ -149,7 +149,7 @@ export function Dashboard() {
   const sorted = useMemo(() => [...projects].sort((a, b) => b.updated_at.localeCompare(a.updated_at)), [projects]);
   const featured = sorted.find((p) => p.progress < 100 && p.flow_type === 'techpack') ?? sorted.find((p) => p.progress < 100) ?? null;
   const recent = sorted.filter((p) => p !== featured).slice(0, 3);
-  const isNew = !loading && projects.length === 0 && orders.length === 0;
+  const isNew = !loading && ordersReady && projects.length === 0 && orders.length === 0;
   const firstName = user?.name?.split(' ')[0];
 
   const summary = [

@@ -4468,7 +4468,7 @@
     "text_ce52b41bde168aa4": "Use the largest carton dimensions if cartons differ. Weight is for the entire shipment. State excluded duties and services explicitly.",
     "text_9605b3c8686c0ce4": "Shipping update failed.",
     "text_ce3ecc427775493c": "Loading shipping arrangement…",
-    "text_7b3cc1fb95ca00f4": "No freight-backed shipping arrangement is saved for this order. Existing delivery records remain below.",
+    "text_7b3cc1fb95ca00f4": "No freight booked for this order. Any deliveries already recorded are below.",
     "text_1ba5d6b0a0d96821": "Updated carrier:",
     "text_808f682cb2d815b6": ". Your approved payable amount is unchanged.",
     "text_1a3bd4904503e045": "· Estimated {{value0}} calendar days after collection",

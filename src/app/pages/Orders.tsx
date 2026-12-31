@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpRight, Check, CheckCircle2, ChevronLeft, Circle, ChevronRight, Clock, Download, LayoutGrid, List, MoreHorizontal, Package, Plus, Search, Tag, Wallet } from 'lucide-react';
-import { useUserOrders, type UserOrder, type UserOrderKind } from '../data/userOrders';
+import { useUserOrdersState, type UserOrder, type UserOrderKind } from '../data/userOrders';
 import { useProjects } from '../hooks/useProjects';
 import { OrderArt, StatusBadge, orderStatus } from '../components/studio/OrderArt';
 import { euro, orderNextStep, units } from '../lib/appOverview';
@@ -184,7 +184,7 @@ function exportCsv(rows: UserOrder[]) {
 
 /** Orders: what needs you, what is being made, what is done, and what it all cost. */
 export function Orders() {
-  const orders = useUserOrders();
+  const { orders, ready } = useUserOrdersState();
   const { projects } = useProjects({ designs: true });
   const [params, setParams] = useSearchParams();
   const set = (patch: Record<string, string | null>) => setParams((prev) => {
@@ -240,10 +240,10 @@ export function Orders() {
   const clearAll = () => set({ status: null, type: null, brand: null, range: null, q: null, kind: null });
 
   const tiles: { key: Status | 'spend'; label: string; value: string; icon: React.ReactNode; tone: string }[] = [
-    { key: 'live', label: 'In production', value: String(stats.live), icon: <Package size={17} />, tone: 'green' },
-    { key: 'you', label: 'Needs you', value: String(stats.you), icon: <Clock size={17} />, tone: stats.you ? 'red' : 'amber' },
-    { key: 'done', label: 'Completed', value: String(stats.done), icon: <Check size={17} />, tone: 'violet' },
-    { key: 'spend', label: 'Total spend', value: euro(Math.round(stats.spent * 100) / 100), icon: <Wallet size={17} />, tone: 'blue' },
+    { key: 'live', label: 'In production', value: ready ? String(stats.live) : '–', icon: <Package size={17} />, tone: 'green' },
+    { key: 'you', label: 'Needs you', value: ready ? String(stats.you) : '–', icon: <Clock size={17} />, tone: stats.you ? 'red' : 'amber' },
+    { key: 'done', label: 'Completed', value: ready ? String(stats.done) : '–', icon: <Check size={17} />, tone: 'violet' },
+    { key: 'spend', label: 'Total spend', value: ready ? euro(Math.round(stats.spent * 100) / 100) : '–', icon: <Wallet size={17} />, tone: 'blue' },
   ];
 
   return (
@@ -270,7 +270,7 @@ export function Orders() {
 
         <div className="op-kinds" role="tablist" aria-label="Order type">
           {([[null, 'All orders', counts.all], ['production', 'Made by Ceriga', counts.production], ['tech-pack', 'Tech packs', counts['tech-pack']]] as [UserOrderKind | null, string, number][]).map(([key, label, n]) => (
-            <button key={label} type="button" role="tab" aria-selected={kind === key} onClick={() => set({ kind: key })}>{label}<span>{n}</span></button>
+            <button key={label} type="button" role="tab" aria-selected={kind === key} onClick={() => set({ kind: key })}>{label}{ready && <span>{n}</span>}</button>
           ))}
         </div>
 
@@ -288,7 +288,9 @@ export function Orders() {
           </div>
         </div>
 
-        {list.length === 0 ? (
+        {!ready ? (
+          <div className="op-loading" aria-busy="true" aria-label="Loading orders">{[0, 1, 2].map((i) => <span key={i} />)}</div>
+        ) : list.length === 0 ? (
           <div className="op-empty">
             <strong>{orders.length ? (status === 'you' ? 'Nothing needs you right now' : 'No orders match') : 'No orders yet'}</strong>
             <span>{orders.length ? (status === 'you' ? 'Quotes to review and payments due will show here.' : 'Try another filter or search.') : 'Request a quote for a project, or buy a tech pack, and it shows up here.'}</span>

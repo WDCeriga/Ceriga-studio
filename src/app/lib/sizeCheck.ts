@@ -9,7 +9,7 @@ export type SizePlan = { unit: string; sizes: string[]; points: SizePoint[]; /**
 export type SizeResult = 'ok' | 'out' | 'measured' | 'missing';
 
 const SIZE_ORDER = ['xxxs', 'xxs', 'xs', 's', 'm', 'l', 'xl', 'xxl', 'xxxl'];
-const bySize = (a: string, b: string) => SIZE_ORDER.indexOf(a) - SIZE_ORDER.indexOf(b) || a.localeCompare(b, undefined, { numeric: true });
+export const bySize = (a: string, b: string) => SIZE_ORDER.indexOf(a) - SIZE_ORDER.indexOf(b) || a.localeCompare(b, undefined, { numeric: true });
 const sizeOf = (id: string) => /:size:(.+)$/.exec(id)?.[1].toLowerCase() ?? '';
 
 /** The order's lines from smallest to largest. With one run, each is named by its size alone. */

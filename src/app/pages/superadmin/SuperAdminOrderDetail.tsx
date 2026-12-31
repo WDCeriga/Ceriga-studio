@@ -1,3 +1,4 @@
+import { usePriceChoice } from '../../lib/priceChoice';
 import {ManufacturerQuotationTerms} from '../../components/superadmin/ManufacturerQuotationTerms';
 import {InternalWorkPanel} from '../../components/superadmin/InternalWorkPanel';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
@@ -178,14 +179,16 @@ function techPackSteps(order: SuperAdminOrder): Step[] {
 
 function OrderHeader({ order, stage, problem, onRetry, onStar, controls, steps, children }: HeaderProps & { steps: Step[]; children?: ReactNode }) {
   const o = useOrderText(), b = useBoardText();
+  // Once the customer has accepted a price, the next move is Ceriga's: take the payment.
+  const { choice } = usePriceChoice(order.id, order.status === 'priced'), owner = choice ? 'ceriga' : stage.owner, where = choice ? 'paymentCheck' : stage.where;
   return <>
     <header className="op-head">
       <nav className="op-crumb" aria-label={o('crumb')}><Link to={ORDERS}>{t('nav.orders')}</Link><span aria-hidden>›</span><Link to={ORDERS + '?view=' + (['quote', 'approval', 'declined'].includes(stage.group) ? 'quotes' : 'everything')}>{b('stage_' + stage.group)}</Link><span aria-hidden>›</span>
         <button type="button" className="od-code" onClick={() => void copyText(order.id, 'order ID')} aria-label={t('adminOrders.copy')} title={order.id}>{orderCode(order.id, 'admin')}<Copy aria-hidden /></button></nav>
       <div className="op-title"><GarmentArt order={stage} /><h1>{order.productName || b('untitled')}</h1><HealthPill health={stage.health} />
-        {stage.owner !== 'none' && <span className={'ob-tag ob-to-' + stage.owner}>{b('owner_' + stage.owner)}</span>}
+        {owner !== 'none' && <span className={'ob-tag ob-to-' + owner}>{b('owner_' + owner)}</span>}
         <span className="op-title-actions">{onStar && <button type="button" className="ob-button op-more od-star" aria-pressed={stage.starred} aria-label={b(stage.starred ? 'unstar' : 'star', { title: order.productName })} onClick={onStar}><Star aria-hidden /></button>}{stage.released && ['sample', 'bulk'].includes(stage.group) && <PhoneLink orderId={order.id} title={order.productName || b('untitled')} />}{controls}{children}</span></div>
-      <p>{joined(order.userName, b('where_' + stage.where), order.kind === 'custom_clothing' && quantityText(order), stage.days !== null && stage.health !== 'done' && dueText(stage))}</p>
+      <p>{joined(order.userName, b('where_' + where), order.kind === 'custom_clothing' && quantityText(order), stage.days !== null && stage.health !== 'done' && dueText(stage))}</p>
     </header>
     {problem && <div className="ob-error" role="alert"><p>{cerigaTranslateLabel(problem)}</p><button type="button" className="ob-button" onClick={onRetry}>{b('retry')}</button></div>}
     <ol className="op-steps" aria-label={o('progress')}>{steps.map((step) => <li key={step.key} data-state={step.state} aria-current={step.state === 'now' ? 'step' : undefined}><i aria-hidden>{step.state === 'done' && <Check />}</i><strong>{step.label}</strong><small>{step.note}</small></li>)}</ol>

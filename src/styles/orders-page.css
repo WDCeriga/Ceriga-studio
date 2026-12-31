@@ -186,6 +186,10 @@
 .op-more:hover { background: var(--cx-tint); color: var(--cx-ink); }
 .op-more:disabled { opacity: .35; cursor: default; }
 
+.op-loading { display: grid; gap: 8px; }
+.op-loading span { height: 60px; border-radius: 12px; background: #f0f0f1; animation: op-loading 1.1s ease-in-out infinite alternate; }
+@keyframes op-loading { to { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .op-loading span { animation: none; } }
 .op-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 64px 20px; border-radius: 16px; background: #ebebec; text-align: center; font-size: 13px; color: var(--cx-muted); }
 .op-empty strong { font-size: 14px; color: var(--cx-ink); }
 .op-empty .cx-btn { margin-top: 8px; }
