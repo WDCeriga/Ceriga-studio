@@ -1,6 +1,7 @@
+import { BackButton } from '../components/ui/BackButton';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
+import { ArrowRight, Check, X } from 'lucide-react';
 import { BASES } from '../components/create/GarmentBases';
 import '../../styles/create.css';
 
@@ -124,7 +125,7 @@ export function NewProject() {
   return (
     <div className="cx-page cr np">
       <div className="np-wrap">
-        <Link to="/create" className="cr-crumb"><ArrowLeft size={13} aria-hidden="true" /> Create</Link>
+        <BackButton to="/create" className="cr-back">Create</BackButton>
         <NewProjectForm kind={kind} initialBase={params.get('base')} onCancel={() => navigate('/create')} titleId="np-page-title" />
       </div>
     </div>

@@ -1,6 +1,7 @@
+import { BackButton } from '../components/ui/BackButton';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Clock, ShieldCheck } from 'lucide-react';
+import { Clock, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import '../../styles/orders.css';
 import { unitText } from '../data/orderDelivery';
@@ -50,7 +51,7 @@ export function OrderCheckout() {
   return (
     <div className="cx fm fm-page">
       <div className="fm-wrap fm-narrow">
-        <Link to={`/orders/${order.id}`} className="od-back"><ArrowLeft size={13} aria-hidden="true" /> Back to order</Link>
+        <BackButton to={`/orders/${order.id}`}>Back to order</BackButton>
         <header>
           <h1 className="cx-title">Accept this price</h1>
           <p className="cx-sub">{order.productName}</p>

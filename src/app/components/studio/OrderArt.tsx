@@ -8,6 +8,7 @@ import sweat from '../../assets/home/hoodie-sand-sm.webp';
 import tee from '../../assets/home/tee-ink-sm.webp';
 import jogger from '../../assets/home/jogger-ink-sm.webp';
 import tank from '../../assets/home/tank-ink.webp';
+import { orderPicturePath, useOrderPicture } from '../../lib/orderPicture';
 import './order-art.css';
 
 type Project = Parameters<typeof ProjectThumb>[0]['project'];
@@ -24,13 +25,16 @@ function photoFor(type: string) {
 
 /**
  * The picture for an order, as true to the garment as we can make it:
- * the saved project if there is one, otherwise a flat drawn in the ordered colour, otherwise a photo of that garment type.
+ * the drawing saved with the order, then the saved project, otherwise a flat drawn in the ordered colour, otherwise a photo of that garment type.
  * Tech packs show as a document.
  */
 export function OrderArt({ order, project, size = 'md' }: { order: UserOrder; project?: Project; size?: 'sm' | 'md' | 'lg' }) {
+  const picture = useOrderPicture(order.kind === 'tech-pack' ? undefined : orderPicturePath(order));
   if (order.kind === 'tech-pack') {
     return <span className="oa" data-size={size} data-kind="doc" aria-hidden="true"><FileText strokeWidth={1.6} /></span>;
   }
+  if (picture === 'loading') return <span className="oa" data-size={size} data-kind="wait" aria-hidden="true" />;
+  if (picture) return <span className="oa" data-size={size} data-kind="order" aria-hidden="true"><img src={picture} alt="" /></span>;
   if (project && project.product_id !== 'labels' && project.flow_type !== 'packaging') {
     return <span className="oa" data-size={size} data-kind="project" aria-hidden="true"><ProjectThumb project={project} /></span>;
   }

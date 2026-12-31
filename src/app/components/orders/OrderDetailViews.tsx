@@ -1,7 +1,8 @@
+import { BackButton } from '../ui/BackButton';
 import { useEffect, useState, type ReactNode } from 'react';
 import { orderReference } from '../../lib/factoryOrderHistory';
 import { Link } from 'react-router';
-import { ArrowLeft, ArrowUpRight, Check, Clock, Copy, MessageCircle, Pencil, Receipt, RefreshCw, Repeat, Truck } from 'lucide-react';
+import { ArrowUpRight, Check, Clock, Copy, MessageCircle, Pencil, Receipt, RefreshCw, Repeat, Truck } from 'lucide-react';
 import { countryLabel, unitText } from '../../data/orderDelivery';
 import { LINE_STAGES, euro, garmentLabel, orderNextStep, stageIndex, units } from '../../lib/appOverview';
 import { RETURN_STATE, useEditorExit } from '../../lib/navigation';
@@ -110,7 +111,7 @@ export function OrderDetailShell({ order, children }: { order: UserOrder; childr
   return (
     <div className="cx-page od">
       <div className="od-wrap">
-        <Link to={exit.to} state={RETURN_STATE} className="od-back"><ArrowLeft size={13} aria-hidden="true" /> {exit.label}</Link>
+        <BackButton to={exit.to} state={RETURN_STATE}>{exit.label}</BackButton>
         <header className="od-head">
           <div>
             <h1 className="cx-title">{order.productName}</h1>

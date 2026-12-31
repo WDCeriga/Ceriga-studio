@@ -1,5 +1,5 @@
 .ai-usage{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:24px;color:var(--cx-ink,#242522)}
-.ai-usage-back{display:inline-flex;align-items:center;gap:6px;width:fit-content;font-size:13px;color:var(--cx-muted,#74756e)}
+
 .ai-usage header{display:flex;align-items:center;justify-content:space-between;gap:20px}.ai-usage h1{font-size:28px;letter-spacing:-.035em;font-weight:600;margin:4px 0 8px}.ai-usage p{font-size:14px;line-height:1.55;color:var(--cx-muted,#74756e);margin:0}.ai-usage .ai-usage-eyebrow{font-size:10px;letter-spacing:.13em}
 .ai-usage button{cursor:pointer}.ai-usage button:disabled{opacity:.5;cursor:default}.ai-usage-refresh{display:inline-flex;gap:8px;align-items:center;border:1px solid #d3d2cd;border-radius:9px;padding:9px 13px;background:#fff;font-size:13px}
 .ai-usage-notice{display:flex;gap:12px;padding:18px 20px;border-radius:12px;background:#eef1e8}.ai-usage-notice svg{flex:none;color:#52644f;margin-top:2px}.ai-usage-notice strong{font-size:14px}.ai-usage-notice p{margin-top:4px}
@@ -47,8 +47,8 @@
 
 /* Page frame: the shared page padding comes from .cx-page; back link and title match Settings. */
 .ai-usage{gap:22px}
-.ai-usage-back{gap:5px;font:var(--cx-t-meta);color:var(--cx-muted);text-decoration:none;margin-bottom:-6px;transition:color .12s ease}
-.ai-usage-back:hover{color:var(--cx-ink)}
+
+
 .ai-usage header h1.cx-title{font:var(--cx-t-page);letter-spacing:-.025em;margin:0 0 6px}
 .ai-usage header p.cx-sub{margin:0}
 

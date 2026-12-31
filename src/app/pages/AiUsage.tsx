@@ -1,6 +1,7 @@
+import { BackButton } from '../components/ui/BackButton';
 import {useEffect,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router';
-import {ArrowLeft,RefreshCw} from 'lucide-react';
+import {RefreshCw} from 'lucide-react';
 import {useAuth} from '../contexts/AuthContext';
 import {loadAiBilling,saveAiSpendingLimits,type AiBillingOverview,type AiBillingStatus} from '../lib/aiCredits';
 import {formatPrice,loadBillingPlan,openBilling,type BillingPlan} from '../lib/billing';
@@ -56,7 +57,7 @@ export function AiUsage(){
   try{await openBilling(action,product);}catch(e){setPayError(e instanceof Error?e.message:'Payments are unavailable right now.');setPaying('');}}
  const current=plans?.subscription,currentProduct=plans?.products.find(p=>p.code===current?.product);
  const rows=(tab==='requests'?billing?.requests.length:billing?.grants.length)??0;
- return <div className="cx-page"><main className="ai-usage"><Link className="ai-usage-back" to="/settings?tab=billing"><ArrowLeft size={14} aria-hidden="true"/>Settings</Link>
+ return <div className="cx-page"><main className="ai-usage"><BackButton to="/settings?tab=billing">Settings</BackButton>
   <header><div><h1 className="cx-title">Credits &amp; usage</h1><p className="cx-sub">Your AI credits, what each AI action costs and everything you’ve used.</p></div>
    <button type="button" className="ai-usage-refresh" disabled={!user||busy} onClick={()=>setTick(v=>v+1)}><RefreshCw size={15}/>Refresh</button></header>
   {error&&<div role="alert" className="ai-usage-error">{error}<button type="button" onClick={()=>setTick(v=>v+1)}>Try again</button></div>}

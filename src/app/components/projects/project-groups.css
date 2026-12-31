@@ -17,10 +17,10 @@
 .pg-row[data-over] { background: var(--cx-tint); box-shadow: inset 0 0 0 1.5px var(--cx-ink); border-radius: 10px; }
 
 /* Inside a group */
-.pg-crumb { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; height: 28px; margin: 0 0 -8px -8px; padding: 0 10px 0 6px; border-radius: 8px; font: var(--cx-t-nav); color: var(--cx-muted); text-decoration: none; transition: background-color .12s ease, color .12s ease; }
-.pg-crumb:hover { background: var(--cx-tint); color: var(--cx-ink); }
-.pg-crumb[data-over] { background: var(--cx-tint); color: var(--cx-ink); box-shadow: inset 0 0 0 1.5px var(--cx-ink); }
-.pg-crumb:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--cx-ink); }
+
+
+
+
 .pg-head-menu .pj-menu-wrap { position: relative; top: auto; right: auto; bottom: auto; }
 .pg-head .pj-rename { width: min(100%, 420px); font: var(--cx-t-page); font-size: 24px; letter-spacing: -.025em; }
 .pg-title { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; cursor: text; overflow-wrap: anywhere; border-radius: 6px; }

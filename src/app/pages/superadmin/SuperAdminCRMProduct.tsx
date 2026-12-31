@@ -1,8 +1,9 @@
+import { BackButton } from '../../components/ui/BackButton';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import './superadmin-crm.css';
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, ExternalLink, ImageIcon, Layers, Pencil, Shirt, Upload } from 'lucide-react';
+import { ExternalLink, ImageIcon, Layers, Pencil, Shirt, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { BuilderComponentEditor } from './crm/CrmComponentEditor';
 import {
@@ -87,14 +88,7 @@ export function SuperAdminCRMProduct() {
   if (!isNew && productId && !existing) {
     return (
       <div className="space-y-4">
-        <Button
-          asChild
-          variant="ghost"
-          className="h-8 px-0 text-white/50 hover:bg-transparent hover:text-white"
-        >
-          <Link to="/superadmin/crm">
-            <ArrowLeft className="mr-2 h-4 w-4" />{cerigaTranslate("interface.text_5945b61656beeccd")}</Link>
-        </Button>
+        <BackButton to="/superadmin/crm">{cerigaTranslate("interface.text_5945b61656beeccd")}</BackButton>
         <div className="rounded-2xl border border-[#252528] bg-[#111113] px-6 py-16 text-center">
           <p className="text-sm text-white/50">{cerigaTranslate("interface.text_8c773153201009f9")}</p>
           <Button asChild className="mt-4 bg-[#CC2D24] hover:bg-[#CC2D24]/90">

@@ -1,3 +1,4 @@
+import { backButtonMock } from './support/backButtonMock.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { transformWithEsbuild } from 'vite';
@@ -14,7 +15,7 @@ const imports = {
   '../../lib/supabaseClient': { getSupabase: () => { throw Error('No live calls in UI test'); } },
   '../../lib/factoryOrderHistory': { historyDate: value => value ?? '—', runLabels: {}, stageLabels: {}, useFactoryHistory: (name, args, scope) => { calls.push({ name, args, scope }); return { data: name === 'factory_order_mockups' ? [] : { rows: [], total: 0, counts: {}, products: [] }, loading: false, error: '', refresh() {} }; } },
 };
-new Function('React', 'require', 'module', 'exports', (await transformWithEsbuild(await fs.readFile(file, 'utf8'), file, { format: 'cjs' })).code)(React, name => name.endsWith('.css') ? {} : /i18n\/i18n$/.test(name) ? localeMocks['../../i18n/i18n'] : imports[name], module, module.exports);
+new Function('React', 'require', 'module', 'exports', (await transformWithEsbuild(await fs.readFile(file, 'utf8'), file, { format: 'cjs' })).code)(React, name => /ui\/BackButton$/.test(name) ? backButtonMock : name.endsWith('.css') ? {} : /i18n\/i18n$/.test(name) ? localeMocks['../../i18n/i18n'] : imports[name], module, module.exports);
 const html = renderToStaticMarkup(React.createElement(module.exports.FactoryCustomerHistory));
 assert.match(html, /manufacturer-orders-redesign/); assert.match(html, /data-client-history="true"/);
 assert.match(html, /href="\/manufacturer\/orders"/);

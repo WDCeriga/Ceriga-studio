@@ -1,8 +1,8 @@
 /* Orders and order detail: what needs you first, quiet chrome, real data only. */
 .od { container-type: inline-size; }
 .od-wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-.od-back { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; font: var(--cx-t-meta); color: var(--cx-muted); }
-.od-back:hover { color: var(--cx-ink); }
+
+
 .od-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .od-head .cx-title { font-size: 24px; letter-spacing: -.025em; }
 .od-head .cx-sub { margin-top: 3px; }
@@ -99,6 +99,8 @@
 .od-product { position: relative; overflow: hidden; }
 .od-product > .oa { --oa: 100%; width: 100%; height: 100%; border-radius: 0; background: transparent; }
 .od-product > .oa img { max-width: 52%; max-height: 78%; }
+.od-product:has(> [data-kind='order'], > [data-kind='wait']) { height: 300px; }
+.od-product > .oa[data-kind='order'] img { inset: 5%; width: 90%; height: 90%; max-width: none; max-height: none; }
 .od-product > .oa > svg { width: 96px; height: 96px; }
 .od-product-open { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 7px; background: #fff; font: 500 11.5px/1 var(--cx-font); color: var(--cx-ink); box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,.06); }
 .od-product-open:hover { background: #f4f4f2; }
@@ -188,7 +190,7 @@
 .fm-narrow { max-width: 460px; }
 .fm-wrap header .cx-title { font-size: 24px; letter-spacing: -.025em; }
 .fm-wrap header .cx-sub { margin-top: 3px; }
-.fm-wrap .od-back { border: 0; background: none; padding: 0; cursor: pointer; }
+
 .fm-set { margin: 0; padding: 18px 0 0; border: 0; border-top: 1px solid var(--cx-line); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .fm-set legend { float: left; width: 100%; margin-bottom: 12px; padding: 0; font: 600 14px/1.3 var(--cx-font); }
 .fm-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

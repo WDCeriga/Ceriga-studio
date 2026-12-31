@@ -30,7 +30,7 @@
 .manufacturer-orders-redesign .history-due.history-delayed,.manufacturer-orders-redesign .history-due.history-delayed small{color:#a12822}
 .manufacturer-orders-redesign .history-pagination{border:0;padding:16px 0;font-size:12px}
 .manufacturer-orders-redesign :is(button,a,select,input):focus-visible{outline:2px solid #a12822;outline-offset:3px}
-.manufacturer-orders-redesign[data-client-history=true] .history-back{align-self:flex-start;margin-bottom:16px;font-size:12px}
+
 .manufacturer-orders-redesign[data-client-history=true] .history-heading{margin:0 0 22px}
 .manufacturer-orders-redesign[data-client-history=true] .history-subtitle{font-size:12px;color:#777;line-height:1.6}
 .manufacturer-orders-redesign[data-client-history=true] :is(.history-list-head,.history-order-row){grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.1fr)}

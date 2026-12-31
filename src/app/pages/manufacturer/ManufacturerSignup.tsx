@@ -1,3 +1,4 @@
+import { BackButton } from '../../components/ui/BackButton';
 import { FactoryWelcome } from '../../components/manufacturer/floor/FactoryWelcome';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { LanguageSelect } from '../../i18n/LanguageProvider';
@@ -6,7 +7,6 @@ import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/button';
 import { GoogleAuthButton } from '../../components/GoogleAuthButton';
-import { ArrowLeft } from 'lucide-react';
 import { useLocation } from 'react-router';
 import { isSupabaseConfigured } from '../../lib/supabaseClient';
 import { parseInviteToken, redeemManufacturerInvite } from '../../data/manufacturerInvites';
@@ -91,10 +91,7 @@ export function ManufacturerSignup() {
   const page = (
     <div className="flex min-h-screen items-center justify-center overflow-x-hidden bg-[#09090B] px-5 py-8">
       <div className="w-full max-w-[420px]">
-        <Link to="/" className="mb-5 inline-flex items-center text-[11px] uppercase tracking-wider text-white/60 transition-colors hover:text-white">
-          <ArrowLeft className="mr-2 h-3.5 w-3.5" />
-          {t('authentication.backHome')}
-        </Link>
+        <BackButton to="/" className="mb-5 text-white">{t('authentication.backHome')}</BackButton>
 
         <div className="rounded-2xl border border-[#252528] bg-white/5 p-6">
           <div className="mb-3 flex justify-end"><LanguageSelect /></div>

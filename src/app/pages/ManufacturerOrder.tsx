@@ -1,6 +1,7 @@
+import { BackButton } from '../components/ui/BackButton';
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
-import { ArrowLeft, FileText, Upload, X } from 'lucide-react';
+import { Navigate, useNavigate, useSearchParams } from 'react-router';
+import { FileText, Upload, X } from 'lucide-react';
 import { RETURN_STATE, useEditorExit } from '../lib/navigation';
 import { distributeQuantity, emptySizeBreakdown, type OrderQuantityPlan } from '../data/orderQuantities';
 import '../../styles/orders.css';
@@ -45,7 +46,7 @@ export function ManufacturerOrder() {
   return (
     <div className="cx-page fm">
       <form className="fm-wrap" onSubmit={submit} noValidate>
-        <Link to={exit.to} state={RETURN_STATE} className="od-back"><ArrowLeft size={13} aria-hidden="true" /> {exit.label}</Link>
+        <BackButton to={exit.to} state={RETURN_STATE}>{exit.label}</BackButton>
         <header>
           <h1 className="cx-title">{productId ? 'Reorder' : 'Order with your tech pack'}</h1>
           <p className="cx-sub">{productId ? 'Set the quantity and timing for this reorder. We review it and send a quote.' : 'Upload the tech pack you already have. We review it and send a quote.'}</p>

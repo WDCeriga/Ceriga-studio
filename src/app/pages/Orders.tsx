@@ -33,6 +33,8 @@ export function statusOf(order: UserOrder): Status {
 }
 
 const dateOf = (o: UserOrder) => { const t = Date.parse(o.orderDate); return Number.isFinite(t) ? t : 0; };
+/** The order's price: its fixed total, or what was paid for the quote the customer chose. */
+const totalOf = (o: UserOrder) => o.total ?? (o.paidAmountCents != null ? o.paidAmountCents / 100 : null);
 const spentOn = (o: UserOrder) => (o.paidAmountCents != null ? o.paidAmountCents / 100 : ['paid', 'processing', 'shipping', 'completed', 'ready'].includes(o.status) ? o.total ?? 0 : 0);
 
 const MADE = ['Quote', 'Paid', 'Making', 'Shipped', 'Delivered'];
@@ -101,8 +103,9 @@ function price(o: UserOrder): { value: string; note: string } {
     const low = Math.min(...o.priceOptions.map((p) => p.priceCents)) / 100;
     return { value: `From ${euro(low)}`, note: `${o.priceOptions.length} ${o.priceOptions.length === 1 ? 'price' : 'prices'} to choose from` };
   }
-  if (o.total == null) return { value: 'Price to come', note: 'Usually within 2 working days' };
-  return { value: euro(o.total), note: o.status === 'awaiting_payment' ? 'To pay' : paid ? 'Paid' : 'Estimate' };
+  const total = totalOf(o);
+  if (total == null) return { value: 'Price to come', note: 'Usually within 2 working days' };
+  return { value: euro(total), note: o.status === 'awaiting_payment' ? 'To pay' : paid ? 'Paid' : 'Estimate' };
 }
 
 function OrderCard({ order: o, project, projectHref }: { order: UserOrder; project?: Parameters<typeof OrderArt>[0]['project']; projectHref?: string }) {
@@ -172,7 +175,7 @@ function SortHead({ label, k, sort, dir, onSort, className }: { label: string; k
 function exportCsv(rows: UserOrder[]) {
   const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [['Order', 'Name', 'Type', 'Units', 'Status', 'Total (EUR)', 'Date'].join(',')]
-    .concat(rows.map((o) => [ORDER_REF(o), o.productName, o.kind === 'tech-pack' ? 'Tech pack' : 'Production', o.kind === 'production' ? units(o) ?? '' : '', orderStatus(o).label, o.total ?? '', o.orderDate].map(cell).join(',')));
+    .concat(rows.map((o) => [ORDER_REF(o), o.productName, o.kind === 'tech-pack' ? 'Tech pack' : 'Production', o.kind === 'production' ? units(o) ?? '' : '', orderStatus(o).label, totalOf(o) ?? '', o.orderDate].map(cell).join(',')));
   const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: `ceriga-orders-${new Date().toISOString().slice(0, 10)}.csv` });
   a.click();
@@ -217,7 +220,7 @@ export function Orders() {
     return orders
       .filter((o) => (!kind || o.kind === kind) && (!status || statusOf(o) === status) && (!garment || o.garmentType === garment) && (!brand || brandOf(o) === brand)
         && (!range || dateOf(o) >= since) && (!needle || `${o.productName} ${o.id} ${o.garmentType}`.toLowerCase().includes(needle)))
-      .sort((a, b) => sign * (sort === 'name' ? a.productName.localeCompare(b.productName) : sort === 'total' ? (a.total ?? -1) - (b.total ?? -1) : dateOf(a) - dateOf(b)));
+      .sort((a, b) => sign * (sort === 'name' ? a.productName.localeCompare(b.productName) : sort === 'total' ? (totalOf(a) ?? -1) - (totalOf(b) ?? -1) : dateOf(a) - dateOf(b)));
     // brandOf depends on projectById
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders, kind, status, garment, brand, range, q, projectById, sort, dir]);
@@ -322,7 +325,7 @@ export function Orders() {
                   <span role="cell" className="ot-c-type"><span className="ot-type" data-kind={o.kind}>{o.kind === 'tech-pack' ? 'Tech pack' : 'Production'}</span></span>
                   <span role="cell" className="ot-c-qty">{qty ? `${qty.toLocaleString()} ${qty === 1 ? 'unit' : 'units'}` : <span className="ot-faint">—</span>}</span>
                   <span role="cell" className="ot-c-status"><StatusCell order={o} /></span>
-                  <span role="cell" className="ot-c-total">{o.total != null ? euro(o.total) : o.status === 'priced' && o.priceOptions?.length ? <span className="ot-faint">{o.priceOptions.length} prices</span> : <span className="ot-faint">—</span>}</span>
+                  <span role="cell" className="ot-c-total">{totalOf(o) != null ? euro(totalOf(o)!) : o.status === 'priced' && o.priceOptions?.length ? <span className="ot-faint">{o.priceOptions.length} prices</span> : <span className="ot-faint">—</span>}</span>
                   <span role="cell" className="ot-c-date">{o.orderDate}</span>
                   <span role="cell" className="ot-c-act">
                     {next

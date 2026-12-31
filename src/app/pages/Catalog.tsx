@@ -1,5 +1,6 @@
+import { BackButton } from '../components/ui/BackButton';
 import { Link, useLocation, useSearchParams } from 'react-router';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { GarmentBases } from '../components/create/GarmentBases';
 import greenJogger from '../assets/home/green-jogger.webp';
 import checkAnorak from '../assets/home/check-anorak.webp';
@@ -26,7 +27,7 @@ export function Catalog() {
     <div className="cx-page cr">
       <div className="cr-wrap">
         <header className="cr-head">
-          <Link to="/create" className="cr-crumb"><ArrowLeft size={13} aria-hidden="true" /> Create</Link>
+          <BackButton to="/create" className="cr-back">Create</BackButton>
           <h1 className="cx-title">Garment design</h1>
           <p className="cx-sub">Choose a starting garment. You set the fit, fabric, details and artwork in the Builder.</p>
           <p className="cx-phone-only cx-phone-note">The Builder opens on iPad or computer. Have a design already? <Link to="/studio/design-tech-pack">Turn it into a tech pack</Link> on your phone.</p>

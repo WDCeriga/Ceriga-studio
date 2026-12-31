@@ -1,3 +1,4 @@
+import { BackButton } from '../ui/BackButton';
 import { ChatAddMenu, ChatMessageActions, ChatOrderReference, chatDate, chatTimestamp } from '../chat/ChatTools';
 import type { MessageOrder } from '../../lib/manufacturerMessageOrders';
 import { activeLocale as cerigaLocale } from '../../i18n/i18n';
@@ -6,7 +7,7 @@ import { useNavigate } from 'react-router';
 import { ManufacturerMessageOrderLookup } from './ManufacturerMessageOrderLookup';
 import { MessageImagePreview } from '../MessageImagePreview';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, Check, X } from 'lucide-react';
+import { ArrowDown, Check, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFactoryAccess } from '../../contexts/FactoryAccessContext';
 import { useMessagingAccess } from '../../lib/useMessagingAccess';
@@ -293,7 +294,7 @@ export function ManufacturerMessagesView() {
         })}><div className="messages-sidebar-heading"><h2>{cerigaTranslate('interface.text_1d432f58690c2b4a')}</h2></div><label className="messages-search"><input type="search" aria-label={cerigaTranslate('interface.text_8abdf3b226e73179')} placeholder={cerigaTranslate('interface.text_bd2b64636d366765')} value={search} onChange={event => setSearch(event.target.value)} /></label>
  <div className="messages-thread-list">{loading && loadedFor !== scope ? <p role="status" className="messages-list-note">{cerigaTranslate('interface.text_1eec1dfc13a43e8f')}</p> : filtered.length ? filtered.map(thread => <button key={thread.id} className="messages-thread" aria-pressed={thread.id === active} disabled={sending || creating} onClick={() => choose(thread.id)}><span><span className="messages-thread-title"><strong>{cerigaTranslate('interface.text_3f17e6f237319bf9')}</strong><time>{thread.last_message_at ? threadTime(thread.last_message_at) : ''}</time></span><span className="messages-thread-preview">{(thread.last_message === '[Message deleted]' ? cerigaTranslate('chatTools.deleted') : thread.last_message) || cerigaTranslate('interface.text_e5e09a778387b945')}</span></span></button>) : <div className="messages-sidebar-empty"><p>{search.trim() ? cerigaTranslate('interface.text_f337dbaa27274208') : listError ? cerigaTranslate('interface.text_c96fc9eaad5a089c') : cerigaTranslate('interface.text_52a8737366b2b6bd')}</p>{search && <button type="button" onClick={() => setSearch('')}>{cerigaTranslate('interface.text_3b7ea51793e9d906')}</button>}</div>}</div><p className="messages-shared-note">{text('shared')}</p></aside>
  <section className="messages-conversation" aria-label={cerigaTranslate('interface.text_a10bdaaa095eba51')}>
- <header className="messages-chat-heading"><button type="button" className="messages-back messages-icon" aria-label={cerigaTranslate('interface.text_d456fc75664472cc')} onClick={() => setShowList(true)}><ArrowLeft size={16} /></button><div><h2>{selected ? cerigaTranslate('interface.text_3f17e6f237319bf9') : cerigaTranslate('interface.text_1d432f58690c2b4a')}</h2><p>{selected ? text('supportHelp') : text('searchSupport')}</p></div></header>
+ <header className="messages-chat-heading"><BackButton className="messages-back" iconOnly onClick={() => setShowList(true)}>{cerigaTranslate('interface.text_d456fc75664472cc')}</BackButton><div><h2>{selected ? cerigaTranslate('interface.text_3f17e6f237319bf9') : cerigaTranslate('interface.text_1d432f58690c2b4a')}</h2><p>{selected ? text('supportHelp') : text('searchSupport')}</p></div></header>
  {selected ? <>
  {historyError && <div role="alert" className="messages-history-error">{cerigaTranslateLabel(historyError)}<button onClick={refresh}>{cerigaTranslate('interface.text_942087cc2d41e013')}</button></div>}
  <div className="messages-history" role="log" aria-label={cerigaTranslate('interface.text_95ae8355923fb801')} aria-live="polite" aria-busy={historyLoading} onScroll={event => {

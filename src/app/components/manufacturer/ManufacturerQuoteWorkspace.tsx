@@ -1,6 +1,6 @@
+import { BackButton } from '../ui/BackButton';
 import { ManufacturerLoading } from './ManufacturerLoading';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
 import { useCerigaTranslation, activeLocale } from '../../i18n/i18n';
 import { customerQuoteOptions } from '../../data/customerQuoteOptions';
 import type { UserOrder } from '../../data/userOrders';
@@ -35,7 +35,7 @@ export function ManufacturerQuoteWorkspace({order,factoryId,permissions,comparis
   useEffect(()=>{if(!focusRequests)heading.current?.focus();},[order.id,focusRequests]);
   useEffect(()=>{if(initialStep==='build')setStep(current=>current==='brief'?'build':current);},[initialStep]);
   return <div className="manufacturer-quote-detail factory-quote-workspace">
-    <nav className="fq-back"><Link to={quoteBack??'/manufacturer/quotations'}>← {t('nav.quotes')} / {orderReference(order.id)}</Link>{queue&&<span>{t('manufacturerQuotes.remaining',{count:queue.remaining})}</span>}</nav>
+    <nav className="fq-back"><BackButton to={quoteBack??'/manufacturer/quotations'}>{t('nav.quotes')} / {orderReference(order.id)}</BackButton>{queue&&<span>{t('manufacturerQuotes.remaining',{count:queue.remaining})}</span>}</nav>
     <header className="fq-heading"><div><h1 ref={heading} tabIndex={-1}>{order.productName}</h1><div className="fq-order-meta"><span>{label(order.factoryStatus==='clarifying'?t('manufacturerQuotes.revision'):order.factoryStatus==='quoted'?t('manufacturerQuotes.submitted'):t(step==='brief'?'manufacturerQuotes.newRequest':'manufacturerQuotes.draft'))}</span><small>{orderReference(order.id)}</small></div></div>
       {canQuote&&draftReady&&<div className="fq-heading-actions">{step==='brief'&&onSkip&&<button type="button" className="fq-outline" onClick={onSkip}>{t('manufacturerQuotes.skip')}</button>}{step==='brief'?<button type="button" className="fq-primary" onClick={()=>setStep('build')}>{t('manufacturerQuotes.startQuote')}</button>
         :<button type="submit" form={formId} disabled={busy} className="fq-primary">{busy?t('common.saving'):t(step==='review'?'manufacturerQuotes.sendQuote':'manufacturerQuotes.reviewQuote')}</button>}</div>}

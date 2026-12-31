@@ -1,6 +1,6 @@
+import { BackButton } from '../components/ui/BackButton';
 import { toast } from 'sonner';
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft } from 'lucide-react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { emptySizeBreakdown, type OrderQuantityPlan } from '../data/orderQuantities';
 import { createOrderFromSubmit, type OrderDelivery, type UserOrder } from '../data/userOrders';
@@ -113,7 +113,7 @@ export default function Delivery() {
   return (
     <div className="cx fm fm-page">
       <form className="fm-wrap" onSubmit={submit} noValidate>
-        <button type="button" className="od-back" onClick={back}><ArrowLeft size={13} aria-hidden="true" /> Back</button>
+        <BackButton onClick={back}>Back</BackButton>
         <header>
           <h1 className="cx-title">Delivery</h1>
           <p className="cx-sub">Where we send your order, and how we reach you about it.{st?.productName && st.from !== 'manufacturer' ? ` For ${st.productName}.` : ''}</p>

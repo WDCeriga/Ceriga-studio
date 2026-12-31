@@ -4,6 +4,8 @@
 .oa[data-size='lg'] { --oa: 72px; border-radius: 14px; }
 .oa img { max-width: 78%; max-height: 82%; object-fit: contain; }
 .oa > svg { width: 76%; height: 76%; }
+.oa[data-kind='order'] img { position: absolute; inset: 6%; width: 88%; height: 88%; max-width: none; max-height: none; animation: oa-in .2s ease-out; }
+@keyframes oa-in { from { opacity: 0; } }
 .oa[data-kind='doc'] { background: #eaf0fb; color: #3d5a99; }
 .oa[data-kind='doc'] > svg { width: 44%; height: 44%; }
 .oa[data-kind='project'] > * { width: 100%; height: 100%; }

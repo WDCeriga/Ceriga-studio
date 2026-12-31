@@ -1,8 +1,8 @@
+import { BackButton } from '../ui/BackButton';
 import { ManufacturerLoading } from './ManufacturerLoading';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import{useFactoryAccess}from '../../contexts/FactoryAccessContext';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
 import { getOrder } from '../../lib/ordersDb';
 import { fetchComparisonRequests } from '../../lib/manufacturerQuote';
 import { ManufacturerQuoteWorkspace, type QuoteStep } from './ManufacturerQuoteWorkspace';
@@ -36,7 +36,7 @@ export function AssignedOrderDetails({ id, quotationOnly = false, queue, onSkip,
     return()=>{current=false;clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('ceriga-orders-updated',refresh);};
   }, [id,access?.factoryId,quotationOnly]);
   if (quotationOnly) return <div>
-    {!order&&<Link to={quoteBack??'/manufacturer/quotations'}>← {cerigaTranslate('interface.text_a5ff5d3d356ac348')}</Link>}
+    {!order&&<BackButton to={quoteBack??'/manufacturer/quotations'}>{cerigaTranslate('interface.text_a5ff5d3d356ac348')}</BackButton>}
     {!order&&!error&&<ManufacturerLoading/>}
     {error&&<p role="alert">{cerigaTranslateLabel(error)}</p>}
     {order&&access?.factoryId&&<ManufacturerQuoteWorkspace key={access.factoryId+':'+order.id} order={order} factoryId={access.factoryId} permissions={access.permissions} comparison={comparison} quoteBack={quoteBack} queue={queue} onSkip={onSkip} initialStep={initialQuoteStep} terms={quoteTerms} today={quoteToday} quoteList={quoteList} workspaceError={workspaceError} focusRequests={focusRequests}

@@ -591,8 +591,8 @@ a.cx-item:hover { background: #f4f4f3; }
 @media (pointer: coarse) {
   .cx .cx-btn-sm { min-height: 36px; }
   .cx .cx-btn:not(.cx-btn-sm) { min-height: 40px; }
-  .cx :is(.od-back, .pj-clear, .st-link, .hp-link, .cr-crumb, .au-textbtn, .cx-link, .ol-row a, .st-switch, .ib-del) { position: relative; }
-  .cx :is(.od-back, .pj-clear, .st-link, .hp-link, .cr-crumb, .au-textbtn, .cx-link)::before {
+  .cx :is(.pj-clear, .st-link, .hp-link, .au-textbtn, .cx-link, .ol-row a, .st-switch, .ib-del) { position: relative; }
+  .cx :is(.pj-clear, .st-link, .hp-link, .au-textbtn, .cx-link)::before {
     content: ''; position: absolute; inset: -12px -8px;
   }
   .cx .st-switch::before { content: ''; position: absolute; inset: -13px -8px; }
