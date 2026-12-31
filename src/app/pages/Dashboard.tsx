@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, FileText, Image as ImageIcon, Package, PenLine } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useProjects } from '../hooks/useProjects';
 import { useUserOrders, type UserOrder } from '../data/userOrders';
@@ -38,7 +38,7 @@ const PRESETS = [
 
 const ORDER_THUMB: Record<string, string> = { hoodie: smHoodie, sweatshirt: smSweat, 't-shirt': smTee, tshirt: smTee, trousers: smJogger, tank: presetTank };
 const TRACK = ['Sample', 'Approved', 'Production', 'Quality', 'Shipping'] as const;
-const STAGE_BG = ['var(--hm-putty)', 'var(--hm-cloud)', 'var(--hm-sand)'];
+const STAGE_BG = ['#fff', '#fff', '#fff'];
 
 /** Types the dashboard greeting out once per visit. The full text holds the space, so nothing below moves. */
 const TYPED_KEY = 'ceriga:greeting-typed';
@@ -249,7 +249,7 @@ export function Dashboard() {
               </Link>
 
             <Link to="/studio/tech-pack" className="hm-cc" style={{ background: 'var(--hm-putty)' }}>
-              <span className="hm-copy"><span className="hm-t">Tech pack</span><span className="hm-d">Upload a spec, get a quote.</span></span>
+              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" data-tone="blue" aria-hidden="true"><FileText /></i>Tech pack</span><span className="hm-d">Upload a spec, get a quote.</span></span>
               <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Upload <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">
                 <span className="hm-spec hm-lift">
@@ -266,7 +266,7 @@ export function Dashboard() {
             </Link>
 
             <Link to="/create/new/design" className="hm-cc" style={{ background: 'var(--hm-sand)' }}>
-              <span className="hm-copy"><span className="hm-t">From a design</span><span className="hm-d">Have a design? Get a tech pack.</span></span>
+              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" data-tone="amber" aria-hidden="true"><PenLine /></i>From a design</span><span className="hm-d">Have a design? Get a tech pack.</span></span>
               <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Upload <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">
                 <span className="hm-lift hm-sketch tp-mini"><span className="tp-mini-h"><b>CERIGA<em>.</em></b><i>Tech pack</i></span><span className="tp-mini-art"><GarmentFlatIcon type="Hoodie" /></span><span className="tp-mini-rows"><i /><i /><i /></span></span>
@@ -276,7 +276,7 @@ export function Dashboard() {
             </Link>
 
             <Link to="/create/new/artwork" className="hm-cc cx-desk-only" style={{ background: 'var(--hm-cloud)' }}>
-              <span className="hm-copy"><span className="hm-t">Artwork Studio</span><span className="hm-d">Prints, patches and type.</span></span>
+              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" data-tone="violet" aria-hidden="true"><ImageIcon /></i>Artwork Studio</span><span className="hm-d">Prints, patches and type.</span></span>
               <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Open <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">
                 <img className="hm-photo hm-lift hm-yj" src={yellowJogger} alt="" />
@@ -285,12 +285,12 @@ export function Dashboard() {
             </Link>
 
             <Link to="/create/new/packaging" className="hm-cc cx-desk-only" style={{ background: 'var(--hm-sage)' }}>
-              <span className="hm-copy"><span className="hm-t">Packaging</span><span className="hm-d">Boxes, mailers, tags, tissue.</span></span>
+              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" data-tone="green" aria-hidden="true"><Package /></i>Packaging</span><span className="hm-d">Boxes, mailers, tags, tissue.</span></span>
               <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Design <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">
                 <svg className="hm-lift hm-pack" viewBox="0 0 200 130">
                   <ellipse cx="96" cy="124" rx="84" ry="5" fill="rgba(0,0,0,.08)" />
-                  <path d="M14 70l60-24 60 24v44l-60 12-60-12z" fill="#fff" /><path d="M14 70l60 18 60-18" fill="none" stroke="#e1ddd4" /><path d="M74 88v38" stroke="#e1ddd4" />
+                  <path d="M14 70l60-24 60 24v44l-60 12-60-12z" fill="#f6f3ec" stroke="#cfc9bc" /><path d="M14 70l60 18 60-18" fill="none" stroke="#e1ddd4" /><path d="M74 88v38" stroke="#e1ddd4" />
                   <path d="M24 66c18 8 70 10 100 0l-8-10c-26 6-62 6-86 0z" fill="#f4f0e8" />
                   <path d="M44 58l60 22" stroke="#C81919" strokeWidth="6" />
                   <rect x="118" y="64" width="72" height="54" rx="3" fill="#171717" />

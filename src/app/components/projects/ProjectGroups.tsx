@@ -8,7 +8,7 @@ import { Drawer } from '../brand/Overlay';
 import { LazyThumb, useItem, useMenuUp } from './projectItem';
 import './project-groups.css';
 
-const TILE_BG = ['#e6e4de', '#dfe5db', '#e9e0d3', '#e4e3df'];
+const TILE_BG = ['#fff', '#fff', '#fff', '#fff'];
 export const groupHref = (id: string) => `/projects?group=${id}`;
 const countText = (n: number) => `${n} ${n === 1 ? 'project' : 'projects'}`;
 

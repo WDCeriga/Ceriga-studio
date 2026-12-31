@@ -7,7 +7,7 @@ import { ProjectThumb } from '../studio/ProjectThumb';
 import { Drawer } from '../brand/Overlay';
 import '../../../styles/drops.css';
 
-const STACK_BG = ['#ecebe6', '#e5e9e2', '#ece5da'];
+const STACK_BG = ['#fff', '#fff', '#fff'];
 
 /** Drops at the top of Projects: each shows its first pieces fanned like a stack of cards. */
 export function DropsStrip({ projects }: { projects: ProjectListItem[] }) {

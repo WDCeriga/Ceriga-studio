@@ -93,26 +93,26 @@ const FILTERS: { id: Filter; label: string; icon?: ReactNode }[] = [
   { id: 'labels', label: 'Labels', icon: <Tag size={14} /> },
 ];
 
-type Card = { to: string; filter: Filter; title: string; text: string; action: string; art: ReactNode; tone?: 'dark'; bg: string; phone?: boolean };
+type Card = { to: string; filter: Filter; title: string; text: string; action: string; art: ReactNode; tone?: 'dark'; disc: 'white' | 'amber' | 'violet' | 'blue' | 'green' | 'red'; bg: string; phone?: boolean };
 
 const FROM_WHAT_YOU_HAVE: Card[] = [
-  { to: '/studio/tech-pack', filter: 'techpacks', title: 'Upload a tech pack', text: 'We check every part and ask only for what is missing.', action: 'Upload', art: PackArt, tone: 'dark', bg: 'var(--cr-forest)', phone: true },
-  { to: '/create/new/design', filter: 'designs', title: 'From a design', text: 'Already have a design? Upload it and get a tech pack you can edit.', action: 'Upload', art: DesignArt, bg: 'var(--cx-tile-sand)', phone: true },
-  { to: '/create/new/photo', filter: 'designs', title: 'Photo to mockup', text: 'Turn a photo of a garment into a mockup you can edit.', action: 'Upload', art: PhotoToMockupArt, bg: 'var(--cx-tile-cloud)' },
-  { to: '/create/real-view', filter: 'designs', title: 'Mockup to Real view', text: 'Turn a mockup you have, or one you made here, into a photo of the real garment.', action: 'Upload', art: MockupToRealArt, bg: 'var(--cx-tile-putty)' },
+  { to: '/studio/tech-pack', filter: 'techpacks', disc: 'white', title: 'Upload a tech pack', text: 'We check every part and ask only for what is missing.', action: 'Upload', art: PackArt, tone: 'dark', bg: 'var(--cr-forest)', phone: true },
+  { to: '/create/new/design', filter: 'designs', disc: 'amber', title: 'From a design', text: 'Already have a design? Upload it and get a tech pack you can edit.', action: 'Upload', art: DesignArt, bg: 'var(--cx-tile-sand)', phone: true },
+  { to: '/create/new/photo', filter: 'designs', disc: 'violet', title: 'Photo to mockup', text: 'Turn a photo of a garment into a mockup you can edit.', action: 'Upload', art: PhotoToMockupArt, bg: 'var(--cx-tile-cloud)' },
+  { to: '/create/real-view', filter: 'designs', disc: 'blue', title: 'Mockup to Real view', text: 'Turn a mockup you have, or one you made here, into a photo of the real garment.', action: 'Upload', art: MockupToRealArt, bg: 'var(--cx-tile-putty)' },
 ];
 
 const BRAND: Card[] = [
-  { to: '/create/new/artwork', filter: 'artwork', title: 'Artwork Studio', text: 'Prints, graphics, patches and type.', action: 'Open', art: <img src={yellowJogger} alt="" className="cr-art-photo cr-art-tilt" />, bg: 'var(--cx-tile-cloud)' },
-  { to: '/create/new/labels', filter: 'labels', title: 'Labels', text: 'Neck and care labels, patches and hang tags.', action: 'Create', art: LabelsArt, bg: 'var(--cx-tile-putty)' },
-  { to: '/create/new/packaging', filter: 'packaging', title: 'Packaging', text: 'Mailers, boxes, tissue and tags.', action: 'Create', art: PackagingArt, bg: 'var(--cx-tile-sage)' },
+  { to: '/create/new/artwork', filter: 'artwork', disc: 'violet', title: 'Artwork Studio', text: 'Prints, graphics, patches and type.', action: 'Open', art: <img src={yellowJogger} alt="" className="cr-art-photo cr-art-tilt" />, bg: 'var(--cx-tile-cloud)' },
+  { to: '/create/new/labels', filter: 'labels', disc: 'amber', title: 'Labels', text: 'Neck and care labels, patches and hang tags.', action: 'Create', art: LabelsArt, bg: 'var(--cx-tile-putty)' },
+  { to: '/create/new/packaging', filter: 'packaging', disc: 'green', title: 'Packaging', text: 'Mailers, boxes, tissue and tags.', action: 'Create', art: PackagingArt, bg: 'var(--cx-tile-sage)' },
 ];
 
 function StartCard({ card }: { card: Card }) {
   return (
     <Link to={card.to} className={card.phone ? 'cr-card' : 'cr-card cx-desk-only'} data-tone={card.tone} style={{ background: card.bg }}>
       <span className="cr-card-body">
-        <span className="cr-card-title">{card.title}</span>
+        <span className="cr-card-title"><i className="cx-disc" data-tone={card.disc} aria-hidden="true">{FILTERS.find(f => f.id === card.filter)?.icon}</i>{card.title}</span>
         <span className="cr-card-text">{card.text}</span>
         <span className="cr-card-btn">{card.action} <ArrowRight size={13} aria-hidden="true" /></span>
       </span>

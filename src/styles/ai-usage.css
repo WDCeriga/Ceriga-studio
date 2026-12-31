@@ -52,6 +52,6 @@
 .ai-usage header h1.cx-title{font:var(--cx-t-page);letter-spacing:-.025em;margin:0 0 6px}
 .ai-usage header p.cx-sub{margin:0}
 
-.ai-usage-metrics>div:nth-child(1){border-color:transparent;background:var(--hue-green)}.ai-usage-metrics>div:nth-child(2){border-color:transparent;background:var(--hue-blue)}.ai-usage-metrics>div:nth-child(3){border-color:transparent;background:var(--hue-amber)}.ai-usage-metrics>div :is(span,small){color:#3d3d3a}
+.ai-usage-metrics>div :is(span,small){color:#3d3d3a}
 .ai-usage .ai-usage-parts{width:fit-content;max-width:100%;overflow-x:auto;margin:0;scrollbar-width:none}.ai-usage-parts button{white-space:nowrap}
 .ai-usage-pages{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:14px;font-size:12.5px;color:#6f7168}.ai-usage-pages span{margin-right:auto}.ai-usage-pages button{padding:8px 13px;border:1px solid #d3d2cd;border-radius:9px;background:#fff;color:#242522;font-size:13px}

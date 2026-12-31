@@ -34,8 +34,26 @@
 .cx .ot-row[data-you] { background-image: var(--cx-seam), linear-gradient(90deg, #f7f7f8, transparent 40%); background-size: 100% 1px, 100% 100%; }
 
 /* ---------- Woven labels: order type chips get a stitched edge ---------- */
-.cx .ot-type { outline: 1px dashed rgba(31, 31, 29, .22); outline-offset: -3px; }
-.cx .ot-type[data-kind='tech-pack'] { outline-color: rgba(47, 86, 163, .3); }
+.cx .ot-type { outline: 1px dashed rgba(255, 255, 255, .55); outline-offset: -3px; }
+.cx .ot-type[data-kind='tech-pack'] { outline-color: rgba(255, 255, 255, .55); }
+
+/* ---------- White tiles: a fine outline, a little darker when pointed at ---------- */
+.cx :is(.hm-cc:not(.hm-garment), .hm-feature, .hm-hero, .hm-tile, .hm-brand, .hm-th, .cr-card:not([data-tone='dark']), .cr-tile, .cr-base-stage, .cr-made-photo, .cx-create-base, .pj-card:not([data-checked]) .pj-stage, .pj-row-thumb, .pg-tile, .oc-stage, .ot-thumb, .od-next, .od-product, .ol-thumb, .co-card, .hp-contact),
+.cx .np-base:not([data-on]) .np-base-stage, .cx .dr-pick-item:not([aria-pressed='true'], :focus-visible) .dr-pick-thumb { box-shadow: inset 0 0 0 1px var(--cx-line-soft); }
+/* The picture fills these to the edge, so these have a real border it can't cover. */
+.cx :is(.hm-feature, .hm-cc:not(.hm-garment)) { border: 1px solid var(--cx-line-soft); box-shadow: none; }
+.cx :is(.hm-feature, .hm-cc:not(.hm-garment)):hover { border-color: var(--cx-line); box-shadow: 0 14px 28px -20px rgba(0, 0, 0, .35); }
+.cx :is(.hm-tile, .hm-brand, .cr-card:not([data-tone='dark']), .cr-tile, .cr-base-stage, .cx-create-base, .pj-card:not([data-checked]) .pj-stage, .oc-stage):hover { box-shadow: inset 0 0 0 1px var(--cx-line); filter: none; }
+.cx .hm-brand:hover { background: #fff; }
+
+/* ---------- Colour discs: the one spot of strong colour on a white tile ---------- */
+.cx-disc { --c: var(--vivid-blue); display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--c); color: var(--on-vivid); }
+.cx-disc svg { width: 13px; height: 13px; }
+.cx-disc[data-tone='amber'] { --c: var(--vivid-amber); color: var(--on-amber); }
+.cx-disc[data-tone='violet'] { --c: var(--vivid-violet); }
+.cx-disc[data-tone='green'] { --c: var(--vivid-green); }
+.cx-disc[data-tone='red'] { --c: var(--vivid-red); }
+.cx-disc[data-tone='white'] { --c: #fff; color: #1f1f1d; }
 
 /* ---------- Empty states: a pattern piece with a "cut here" line ---------- */
 .cx :is(.pj-empty, .op-empty, .ib-empty) {

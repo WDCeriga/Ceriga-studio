@@ -64,12 +64,6 @@ function Tracker({ order }: { order: UserOrder }) {
   );
 }
 
-const TINT: [RegExp, string][] = [[/hood/i, '#d7efde'], [/sweat|crew|jumper/i, '#fae6c4'], [/tank|vest/i, '#fadfd8'], [/trouser|jogger|pant|short/i, '#e8e0fa'], [/tee|t-?shirt|shirt/i, '#dce8fc']];
-/** The card's backdrop: a colour for the garment type, like the Home tiles. The ordered colour shows as a swatch instead. */
-function stageTint(o: UserOrder) {
-  if (o.kind === 'tech-pack') return '#e8e0fa';
-  return TINT.find(([re]) => re.test(o.garmentType))?.[1] ?? '#fae6c4';
-}
 
 function Select({ label, value, options, onChange }: { label: string; value: string | null; options: { key: string; label: string }[]; onChange: (v: string | null) => void }) {
   return <MenuSelect label={label} className="op-select" active={Boolean(value)} value={value ?? ''}
@@ -111,7 +105,7 @@ function OrderCard({ order: o, project, projectHref }: { order: UserOrder; proje
   const p = price(o);
   return (
     <article className="oc" data-you={statusOf(o) === 'you' || undefined}>
-      <Link to={`/orders/${o.id}`} className="oc-stage" style={{ background: stageTint(o) }} aria-label={`Open ${o.productName}`}>
+      <Link to={`/orders/${o.id}`} className="oc-stage" aria-label={`Open ${o.productName}`}>
         <span className="oc-badge"><StatusBadge order={o} /></span>
         <OrderArt order={o} project={project} size="lg" />
       </Link>
@@ -314,7 +308,7 @@ export function Orders() {
                 <div key={o.id} className="ot-row" role="row" data-you={statusOf(o) === 'you' || undefined}>
                   <span role="cell" className="ot-c-order">
                     <Link to={`/orders/${o.id}`} className="ot-order">
-                      <span className="ot-thumb" style={{ background: stageTint(o) }}><OrderArt order={o} project={project} /></span>
+                      <span className="ot-thumb"><OrderArt order={o} project={project} /></span>
                       <span className="ot-name"><b>{o.productName}</b><small>{ORDER_REF(o)}</small></span>
                     </Link>
                   </span>

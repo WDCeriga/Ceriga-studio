@@ -1,6 +1,6 @@
 /* Home dashboard. Compact cx scale; the layout follows the content width (container queries), not the window. */
 .hm {
-  --hm-red: #c81919; --hm-stone: #e8e8e9; --hm-sage: var(--hue-tile-1); --hm-sand: var(--hue-tile-3); --hm-cloud: #e9e3f8; --hm-putty: var(--hue-tile-2);
+  --hm-red: #c81919; --hm-stone: #f4f4f3; --hm-sage: var(--hue-tile-1); --hm-sand: var(--hue-tile-3); --hm-cloud: #fff; --hm-putty: var(--hue-tile-2);
   --hm-r: 14px; --hm-r-in: 10px;
   --hm-ease: cubic-bezier(.2, .7, .2, 1);
   --hm-shadow: drop-shadow(0 10px 12px rgba(0,0,0,.12)) drop-shadow(0 2px 3px rgba(0,0,0,.07));
@@ -70,9 +70,9 @@
 .hm-row1 { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
 .hm-row1[data-single='true'] { grid-template-columns: minmax(0, 1fr); }
 
-.hm-feature { display: grid; grid-template-columns: minmax(210px, 38%) 1fr; background: #edf7f0; border-radius: var(--hm-r); overflow: hidden; min-height: 208px; transition: box-shadow .2s; }
+.hm-feature { display: grid; grid-template-columns: minmax(210px, 38%) 1fr; background: #fff; border-radius: var(--hm-r); overflow: hidden; min-height: 208px; transition: box-shadow .2s; }
 .hm-feature:hover { box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 14px 30px -20px rgba(0,0,0,.3); }
-.hm-stage { background: radial-gradient(ellipse at 50% 45%, var(--hue-tile-1) 0%, var(--hm-sage) 70%); position: relative; display: block; min-height: 208px; }
+.hm-stage { position: relative; display: block; min-height: 208px; }
 .hm-stage > .hm-render { position: absolute; inset: 2% 6% 1%; transition: transform .5s var(--hm-ease); }
 /* Builder renders are drawn for a 2048px canvas: draw at 2x and scale down so outlines and stitching stay clean. */
 .hm-render { overflow: hidden; }
@@ -86,14 +86,14 @@
 .hm-head p { margin-top: 3px; font: var(--cx-t-desc); color: var(--cx-muted); }
 .hm-kind { display: flex; align-items: center; gap: 7px; }
 .hm-head .cx-icon-btn:hover { background: rgba(255,255,255,.7); }
-.hm-dock { margin-top: auto; display: flex; align-items: center; gap: 14px; background: #fff; border-radius: var(--hm-r-in); padding: 7px 7px 7px 13px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.hm-dock { margin-top: auto; display: flex; align-items: center; gap: 14px; padding: 0; }
 .hm-now { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin-right: auto; }
 .hm-now b { font: var(--cx-t-card); font-size: 12.5px; }
 .hm-now b span { color: var(--cx-muted); font-weight: 400; }
 
 /* first garment: same featured card, base picker inside it */
 /* First visit: start from a base */
-.hm-hero { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2.2fr); gap: 28px; align-items: center; padding: 22px; border-radius: var(--hm-r); background: #edf7f0; }
+.hm-hero { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2.2fr); gap: 28px; align-items: center; padding: 22px; border-radius: var(--hm-r); background: #fff; }
 .hm-hero-copy { display: flex; flex-direction: column; align-items: flex-start; padding-left: 8px; }
 .hm-hero-copy .hm-eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: 10.5px; font-weight: 500; }
 .hm-hero-copy h2 { margin: 8px 0 8px; font: 600 28px/1.15 var(--cx-font); letter-spacing: -.03em; color: var(--cx-ink); }
@@ -139,7 +139,7 @@
 .hm a:focus-visible, .hm button:focus-visible { outline: 2px solid var(--cx-ink); outline-offset: 3px; }
 .hm-cc:focus-visible, .hm-pc:focus-visible, .hm-stage:focus-visible { border-radius: var(--hm-r); }
 .hm-copy { position: relative; z-index: 3; max-width: 48%; }
-.hm-t { display: block; font: var(--cx-t-card); font-weight: 600; font-size: 14px; letter-spacing: -.01em; }
+.hm-t { display: flex; align-items: center; gap: 8px; font: var(--cx-t-card); font-weight: 600; font-size: 14px; letter-spacing: -.01em; }
 .hm-d { display: block; color: var(--cx-muted); font: var(--cx-t-desc); font-size: 12px; margin-top: 2px; }
 .hm-go { position: relative; z-index: 3; margin-top: auto; align-self: flex-start; }
 .hm-go svg { transition: transform .2s var(--hm-ease); }
@@ -210,8 +210,8 @@
 .hm-ph { position: relative; display: block; border-radius: var(--hm-r-in); aspect-ratio: 4 / 3; overflow: hidden; }
 .hm-ph > .hm-render { position: absolute; inset: 12% 8% 3%; }
 .hm-status { position: absolute; z-index: 2; left: 7px; top: 7px; height: 21px; padding: 0 7px; border-radius: 6px; background: #fff; font: var(--cx-t-meta); font-size: 11px; display: inline-flex; align-items: center; gap: 5px; color: var(--cx-ink-2); }
-.hm-status i { width: 6px; height: 6px; border-radius: 50%; background: #e0a73a; }
-.hm-status[data-tone='ink'] i { background: #8a6fd0; }
+.hm-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--vivid-amber); }
+.hm-status[data-tone='ink'] i { background: var(--vivid-violet); }
 .hm-hov { position: absolute; z-index: 2; right: 7px; top: 7px; height: 24px; padding: 0 9px; border-radius: 7px; background: #fff; display: grid; place-items: center; font-size: 11.5px; font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.08); opacity: 0; translate: 0 -2px; transition: opacity .15s, translate .15s var(--hm-ease); }
 .hm-pc:hover .hm-hov, .hm-pc:focus-visible .hm-hov { opacity: 1; translate: 0 0; }
 @media (hover: none) { .hm-hov { opacity: 1; translate: 0 0; } }
@@ -233,8 +233,8 @@
 .hm-when small { display: block; color: var(--cx-muted); font-size: 11.5px; }
 .hm-track { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin: 10px 0 0 44px; }
 .hm-track i { height: 3px; border-radius: 2px; background: #e0e0e1; }
-.hm-track i[data-s='on'] { background: #2f9160; }
-.hm-track i[data-s='now'] { background: linear-gradient(90deg, #2f9160 50%, #e0e0e1 50%); }
+.hm-track i[data-s='on'] { background: var(--vivid-green); }
+.hm-track i[data-s='now'] { background: linear-gradient(90deg, var(--vivid-green) 50%, #e0e0e1 50%); }
 .hm-tl { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin: 5px 0 0 44px; font-size: 10.5px; color: var(--cx-faint); }
 .hm-tl [data-on='true'] { color: var(--cx-ink-2); }
 

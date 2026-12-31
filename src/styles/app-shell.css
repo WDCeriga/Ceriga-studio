@@ -2,11 +2,18 @@
  * The customer app outside the Builder: a light sidebar, warm off-white ground, white surfaces,
  * one red action. Plain classes (cx-*) so the generated studio-light overrides never touch them.
  */
-/* One colour per meaning, as on the admin pages: green moving, amber waiting, violet finished, blue money and files, red needs you. */
-:root { --hue-green: #d7efde; --hue-blue: #dce8fc; --hue-red: #fadcd6; --hue-amber: #fcebc3; --hue-violet: #e8e0fa; --hue-tile-1: #d7efde; --hue-tile-2: #dce8fc; --hue-tile-3: #fae6c4; }
+/* White look: tiles are white with a fine outline; colour is strong and small (icons, labels, dots).
+   One colour per meaning: green moving, amber waiting, violet finished, blue money and files, red needs you.
+   --hue-*: soft wash, only for halos and warning strips. --vivid-*: the colour itself; --on-*: writing on it. */
+:root {
+  --hue-green: #d9f5e4; --hue-blue: #e0ecff; --hue-red: #ffe3de; --hue-amber: #fff0c9; --hue-violet: #ebe4ff;
+  --hue-tile-1: #fff; --hue-tile-2: #fff; --hue-tile-3: #fff;
+  --vivid-green: #0b8a50; --vivid-blue: #1f66f0; --vivid-red: #d92d20; --vivid-amber: #ffb300; --vivid-violet: #6f42f5;
+  --on-vivid: #fff; --on-amber: #1f1f1d;
+}
 .cx {
   --cx-bg: #ffffff;
-  --cx-side: #f1f1f0;
+  --cx-side: #ffffff;
   --cx-surface: #ffffff;
   --cx-ink: #1f1f1d;
   --cx-ink-2: #3d3d3b;
@@ -14,6 +21,7 @@
   --cx-faint: #83837e;
   --cx-line: #c3c3c1;
   --cx-line-2: #cdcdca;
+  --cx-line-soft: #e2e2e0;
   --cx-tint: #ececeb;
   --cx-active: #e3e3e1;
   --cx-red: #c42f28;
@@ -210,7 +218,7 @@ html.studio-light, html.studio-light body, html.studio-light #root { background:
 @media (prefers-reduced-motion: reduce) { .cx-side, .cx-main, .cx-subnav, .cx-group-chev svg { transition: none !important; } }
 
 /* ---------- New project menu ---------- */
-.cx { --cx-tile-sage: var(--hue-tile-1); --cx-tile-putty: var(--hue-tile-2); --cx-tile-sand: var(--hue-tile-3); --cx-tile-cloud: #e9e3f8; --cx-tile-stone: #eeeef0; }
+.cx { --cx-tile-sage: var(--hue-tile-1); --cx-tile-putty: var(--hue-tile-2); --cx-tile-sand: var(--hue-tile-3); --cx-tile-cloud: #fff; --cx-tile-stone: #fff; }
 .cx-create-scrim { position: fixed; inset: 0; z-index: 59; border: 0; background: transparent; }
 .cx-create {
   position: fixed; z-index: 60; left: 248px; top: 56px; width: 340px; box-sizing: border-box; padding: 14px;
@@ -314,10 +322,10 @@ a.cx-card:hover, button.cx-card:hover { box-shadow: var(--cx-card-hover); }
 
 .cx-tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 5px; font-size: 11px; white-space: nowrap; }
 .cx-tag-grey { background: var(--cx-active); color: var(--cx-ink); }
-.cx-tag-blue { background: var(--cx-blue-soft); color: #234d9b; }
-.cx-tag-amber { background: var(--cx-amber-soft); color: #7d5007; }
-.cx-tag-red { background: var(--cx-red-soft); color: #a3261f; }
-.cx-tag-green { background: var(--cx-green-soft); color: #1f6a40; }
+.cx-tag-blue { background: var(--vivid-blue); color: var(--on-vivid); }
+.cx-tag-amber { background: var(--vivid-amber); color: var(--on-amber); }
+.cx-tag-red { background: var(--vivid-red); color: var(--on-vivid); }
+.cx-tag-green { background: var(--vivid-green); color: var(--on-vivid); }
 
 .cx-thumb { background: var(--cx-tint); display: grid; place-items: center; overflow: hidden; }
 .cx-progress { height: 3px; border-radius: 2px; background: var(--cx-active); overflow: hidden; }
@@ -560,9 +568,9 @@ a.cx-item:hover { background: #f4f4f3; }
 .cx-underline-tabs button[aria-selected='true'] { color: var(--cx-ink); border-bottom-color: var(--cx-ink); font-weight: 500; }
 .cx-status { display: inline-flex; align-items: center; gap: 7px; }
 .cx-status i { width: 7px; height: 7px; border-radius: 50%; background: #c8c8c4; }
-.cx-status[data-tone='live'] i { background: #2f9160; }
+.cx-status[data-tone='live'] i { background: var(--vivid-green); }
 .cx-status[data-tone='you'] i { background: var(--cx-red); }
-.cx-status[data-tone='done'] i { background: #8a6fd0; }
+.cx-status[data-tone='done'] i { background: var(--vivid-violet); }
 
 .cx-side > .cx-search-trigger { margin-top: -8px; }
 
