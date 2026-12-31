@@ -95,7 +95,7 @@
 /* Side column */
 .od-side { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 14px; }
 .od-steps-now { display: none; margin: 8px 0 0; font: var(--cx-t-meta); color: var(--cx-ink-2); }
-.od-product { display: grid; place-items: center; height: 150px; border-radius: 14px; background: var(--cx-tile-cloud); }
+.od-product { display: grid; place-items: center; height: 150px; border-radius: 14px; background: var(--hue-tile-1); }
 .od-product { position: relative; overflow: hidden; }
 .od-product > .oa { --oa: 100%; width: 100%; height: 100%; border-radius: 0; background: transparent; }
 .od-product > .oa img { max-width: 52%; max-height: 78%; }

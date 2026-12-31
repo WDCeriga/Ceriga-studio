@@ -31,7 +31,7 @@ type View = 'grid' | 'list';
 const KIND_OF: Record<ProjectSource, Exclude<Kind, 'all'>> = { Builder: 'garment', 'From design': 'garment', 'Tech pack': 'techpack', Packaging: 'packaging', Labels: 'labels' };
 const KIND_LABEL: Record<Exclude<Kind, 'all'>, string> = { garment: 'Garment', techpack: 'Tech pack', packaging: 'Packaging', labels: 'Labels' };
 const KINDS: Array<[Kind, string]> = [['all', 'All'], ['garment', 'Garments'], ['techpack', 'Tech packs'], ['packaging', 'Packaging'], ['labels', 'Labels']];
-const STAGE_BG = ['#fff'];
+const STAGE_BG = ['var(--hue-tile-2)', 'var(--hue-tile-1)', 'var(--hue-tile-3)', 'var(--hue-tile-4)'];
 const VIEW_KEY = 'cx-projects-view';
 
 /** Older links used the source names; they still land on the right tab. */

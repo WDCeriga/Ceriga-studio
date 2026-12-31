@@ -1,6 +1,6 @@
 /* Home dashboard. Compact cx scale; the layout follows the content width (container queries), not the window. */
 .hm {
-  --hm-red: #c81919; --hm-stone: #f4f4f3; --hm-sage: var(--hue-tile-1); --hm-sand: var(--hue-tile-3); --hm-cloud: #fff; --hm-putty: var(--hue-tile-2);
+  --hm-red: #c81919; --hm-stone: #f4f4f3; --hm-sage: var(--hue-tile-1); --hm-sand: var(--hue-tile-3); --hm-cloud: var(--hue-tile-4); --hm-putty: var(--hue-tile-2);
   --hm-r: 14px; --hm-r-in: 10px;
   --hm-ease: cubic-bezier(.2, .7, .2, 1);
   --hm-shadow: drop-shadow(0 10px 12px rgba(0,0,0,.12)) drop-shadow(0 2px 3px rgba(0,0,0,.07));
@@ -72,7 +72,7 @@
 
 .hm-feature { display: grid; grid-template-columns: minmax(210px, 38%) 1fr; background: #fff; border-radius: var(--hm-r); overflow: hidden; min-height: 208px; transition: box-shadow .2s; }
 .hm-feature:hover { box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 14px 30px -20px rgba(0,0,0,.3); }
-.hm-stage { position: relative; display: block; min-height: 208px; }
+.hm-stage { background: var(--hue-tile-1); position: relative; display: block; min-height: 208px; }
 .hm-stage > .hm-render { position: absolute; inset: 2% 6% 1%; transition: transform .5s var(--hm-ease); }
 /* Builder renders are drawn for a 2048px canvas: draw at 2x and scale down so outlines and stitching stay clean. */
 .hm-render { overflow: hidden; }

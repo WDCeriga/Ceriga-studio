@@ -70,7 +70,7 @@
 .pk .pkg-review dl { gap: 7px 12px; padding: 12px 0; border-top: 1px solid var(--cx-line); border-bottom: 1px solid var(--cx-line); font: var(--cx-t-meta); }
 .pk .pkg-review dt { color: var(--cx-muted); }
 .pk .pkg-review dd { margin: 0; color: var(--cx-ink); }
-.pk .pkg-review-preview { background: var(--cx-tile-cloud); border-radius: 12px; }
+.pk .pkg-review-preview { background: var(--cx-tile-stone); border-radius: 12px; }
 .pk .pkg-review .pkg-actions { gap: 6px; }
 .pk .pkg-review .pkg-actions button, .pk .pkg-review button.underline {
   min-height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: #fff; color: var(--cx-ink);
@@ -105,7 +105,7 @@
 .lbx-item-meta { font: var(--cx-t-meta); color: var(--cx-muted); }
 .lbx-review ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--cx-line); }
 .lbx-review li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--cx-line); }
-.lbx-review-art { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 8px; background: var(--cx-tile-cloud); }
+.lbx-review-art { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 8px; background: var(--cx-tile-stone); }
 .lbx-review-art > svg { max-width: 34px; max-height: 34px; width: auto; height: 100%; }
 .lbx-review-txt { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; font: var(--cx-t-meta); color: var(--cx-muted); }
 .lbx-review-txt b { font: 500 13px/1.3 var(--cx-font); color: var(--cx-ink); }

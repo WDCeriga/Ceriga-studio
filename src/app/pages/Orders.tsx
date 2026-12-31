@@ -65,6 +65,13 @@ function Tracker({ order }: { order: UserOrder }) {
 }
 
 
+const TINT: [RegExp, number][] = [[/hood/i, 1], [/sweat|crew|jumper/i, 3], [/tank|vest/i, 5], [/trouser|jogger|pant|short/i, 4], [/tee|t-?shirt|shirt/i, 2]];
+/** The card's backdrop: a colour for the garment type, like the Home tiles. The ordered colour shows as a swatch instead. */
+function stageTint(o: UserOrder) {
+  const tile = o.kind === 'tech-pack' ? 4 : TINT.find(([re]) => re.test(o.garmentType))?.[1] ?? 3;
+  return `var(--hue-tile-${tile})`;
+}
+
 function Select({ label, value, options, onChange }: { label: string; value: string | null; options: { key: string; label: string }[]; onChange: (v: string | null) => void }) {
   return <MenuSelect label={label} className="op-select" active={Boolean(value)} value={value ?? ''}
     options={[{ value: '', label }, ...options.map(o => ({ value: o.key, label: o.label }))]} onChange={v => onChange(v || null)} />;
@@ -105,7 +112,7 @@ function OrderCard({ order: o, project, projectHref }: { order: UserOrder; proje
   const p = price(o);
   return (
     <article className="oc" data-you={statusOf(o) === 'you' || undefined}>
-      <Link to={`/orders/${o.id}`} className="oc-stage" aria-label={`Open ${o.productName}`}>
+      <Link to={`/orders/${o.id}`} className="oc-stage" style={{ background: stageTint(o) }} aria-label={`Open ${o.productName}`}>
         <span className="oc-badge"><StatusBadge order={o} /></span>
         <OrderArt order={o} project={project} size="lg" />
       </Link>
@@ -308,7 +315,7 @@ export function Orders() {
                 <div key={o.id} className="ot-row" role="row" data-you={statusOf(o) === 'you' || undefined}>
                   <span role="cell" className="ot-c-order">
                     <Link to={`/orders/${o.id}`} className="ot-order">
-                      <span className="ot-thumb"><OrderArt order={o} project={project} /></span>
+                      <span className="ot-thumb" style={{ background: stageTint(o) }}><OrderArt order={o} project={project} /></span>
                       <span className="ot-name"><b>{o.productName}</b><small>{ORDER_REF(o)}</small></span>
                     </Link>
                   </span>

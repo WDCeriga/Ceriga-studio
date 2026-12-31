@@ -2,12 +2,12 @@
  * The customer app outside the Builder: a light sidebar, warm off-white ground, white surfaces,
  * one red action. Plain classes (cx-*) so the generated studio-light overrides never touch them.
  */
-/* White look: tiles are white with a fine outline; colour is strong and small (icons, labels, dots).
+/* White page and sidebar, fresh colour on the tiles, strong colour on labels and dots.
    One colour per meaning: green moving, amber waiting, violet finished, blue money and files, red needs you.
-   --hue-*: soft wash, only for halos and warning strips. --vivid-*: the colour itself; --on-*: writing on it. */
+   --hue-tile-*: the tiles. --hue-*: soft wash, only for halos and warning strips. --vivid-*: the colour itself; --on-*: writing on it. */
 :root {
   --hue-green: #d9f5e4; --hue-blue: #e0ecff; --hue-red: #ffe3de; --hue-amber: #fff0c9; --hue-violet: #ebe4ff;
-  --hue-tile-1: #fff; --hue-tile-2: #fff; --hue-tile-3: #fff;
+  --hue-tile-1: #93e2b3; --hue-tile-2: #a3cfff; --hue-tile-3: #ffdb66; --hue-tile-4: #c9b6ff; --hue-tile-5: #ffab98;
   --vivid-green: #0b8a50; --vivid-blue: #1f66f0; --vivid-red: #d92d20; --vivid-amber: #ffb300; --vivid-violet: #6f42f5;
   --on-vivid: #fff; --on-amber: #1f1f1d;
 }
@@ -218,7 +218,7 @@ html.studio-light, html.studio-light body, html.studio-light #root { background:
 @media (prefers-reduced-motion: reduce) { .cx-side, .cx-main, .cx-subnav, .cx-group-chev svg { transition: none !important; } }
 
 /* ---------- New project menu ---------- */
-.cx { --cx-tile-sage: var(--hue-tile-1); --cx-tile-putty: var(--hue-tile-2); --cx-tile-sand: var(--hue-tile-3); --cx-tile-cloud: #fff; --cx-tile-stone: #fff; }
+.cx { --cx-tile-sage: var(--hue-tile-1); --cx-tile-putty: var(--hue-tile-2); --cx-tile-sand: var(--hue-tile-3); --cx-tile-cloud: var(--hue-tile-4); --cx-tile-stone: #fff; }
 .cx-create-scrim { position: fixed; inset: 0; z-index: 59; border: 0; background: transparent; }
 .cx-create {
   position: fixed; z-index: 60; left: 248px; top: 56px; width: 340px; box-sizing: border-box; padding: 14px;
