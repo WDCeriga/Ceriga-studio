@@ -38,7 +38,7 @@ const PRESETS = [
 
 const ORDER_THUMB: Record<string, string> = { hoodie: smHoodie, sweatshirt: smSweat, 't-shirt': smTee, tshirt: smTee, trousers: smJogger, tank: presetTank };
 const TRACK = ['Sample', 'Approved', 'Production', 'Quality', 'Shipping'] as const;
-const STAGE_BG = ['var(--hm-putty)', 'var(--hm-stone)', 'var(--hm-sand)'];
+const STAGE_BG = ['var(--hm-putty)', 'var(--hm-cloud)', 'var(--hm-sand)'];
 
 /** Types the dashboard greeting out once per visit. The full text holds the space, so nothing below moves. */
 const TYPED_KEY = 'ceriga:greeting-typed';
@@ -248,7 +248,7 @@ export function Dashboard() {
                 </span>
               </Link>
 
-            <Link to="/studio/tech-pack" className="hm-cc" style={{ background: 'var(--hm-stone)' }}>
+            <Link to="/studio/tech-pack" className="hm-cc" style={{ background: 'var(--hm-putty)' }}>
               <span className="hm-copy"><span className="hm-t">Tech pack</span><span className="hm-d">Upload a spec, get a quote.</span></span>
               <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Upload <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">

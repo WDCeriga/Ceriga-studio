@@ -64,11 +64,11 @@ function Tracker({ order }: { order: UserOrder }) {
   );
 }
 
-const TINT: [RegExp, string][] = [[/hood/i, '#e1e6df'], [/sweat|crew|jumper/i, '#ece5da'], [/tank|vest/i, '#efeeea'], [/trouser|jogger|pant|short/i, '#ebe6dc'], [/tee|t-?shirt|shirt/i, '#e8e5e0']];
-/** The card's backdrop: a warm tint for the garment type, like the Home tiles. The ordered colour shows as a swatch instead. */
+const TINT: [RegExp, string][] = [[/hood/i, '#d7efde'], [/sweat|crew|jumper/i, '#fae6c4'], [/tank|vest/i, '#fadfd8'], [/trouser|jogger|pant|short/i, '#e8e0fa'], [/tee|t-?shirt|shirt/i, '#dce8fc']];
+/** The card's backdrop: a colour for the garment type, like the Home tiles. The ordered colour shows as a swatch instead. */
 function stageTint(o: UserOrder) {
-  if (o.kind === 'tech-pack') return '#e9eef6';
-  return TINT.find(([re]) => re.test(o.garmentType))?.[1] ?? '#f1f0ed';
+  if (o.kind === 'tech-pack') return '#e8e0fa';
+  return TINT.find(([re]) => re.test(o.garmentType))?.[1] ?? '#fae6c4';
 }
 
 function Select({ label, value, options, onChange }: { label: string; value: string | null; options: { key: string; label: string }[]; onChange: (v: string | null) => void }) {
@@ -141,7 +141,7 @@ function StatusCell({ order: o }: { order: UserOrder }) {
     const s = orderStatus(o);
     const waiting = o.status === 'submitted' && o.kind === 'production';
     const Icon = waiting ? Circle : s.tone === 'red' ? AlertCircle : s.tone === 'green' || s.tone === 'grey' ? CheckCircle2 : s.tone === 'amber' ? Tag : Clock;
-    return <span className="ot-pill" data-tone={waiting ? 'grey' : s.tone}><Icon size={14} strokeWidth={2} aria-hidden="true" />{waiting ? 'Awaiting quote' : s.label}</span>;
+    return <span className="ot-pill" data-tone={waiting ? 'amber' : s.tone}><Icon size={14} strokeWidth={2} aria-hidden="true" />{waiting ? 'Awaiting quote' : s.label}</span>;
   }
   const delivered = o.status === 'completed' || o.status === 'ready';
   const now = delivered ? 4 : o.status === 'shipping' ? 3 : 1;

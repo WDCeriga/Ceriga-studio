@@ -10,7 +10,7 @@ import '../../styles/create.css';
 /** Real garments from Ceriga production: inspiration, kept apart from the configurable bases. */
 const MADE = [
   { img: greenJogger, label: 'Joggers with contrast piping', bg: '#e9ebe6' },
-  { img: checkAnorak, label: 'Check anorak', bg: 'var(--cx-tile-stone)' },
+  { img: checkAnorak, label: 'Check anorak', bg: 'var(--cx-tile-putty)' },
   { img: stripeFleece, label: 'Striped fleece', bg: 'var(--cx-tile-sand)' },
   { img: yellowJogger, label: 'Distressed joggers', bg: 'var(--cx-tile-cloud)' },
 ];
