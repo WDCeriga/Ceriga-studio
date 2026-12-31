@@ -54,6 +54,7 @@ Deno.serve(async request=>{
     if(!facts)throw new Refused('This order has no details to work from yet.');
 
     const content:Record<string,unknown>[]=[{type:'input_text',text:'The order, as data:\n'+JSON.stringify(facts).slice(0,60000)}];
+    let artworkOnly=false;
     if(action==='photos'){
       const picture=async({bucket,path}:Picture)=>{
         const files=db.storage.from(bucket);
@@ -68,12 +69,15 @@ Deno.serve(async request=>{
       const allowed=await actor.rpc('factory_order_documents_list',{p_order:orderId});
       const ids=((allowed.data??[]) as {id:string}[]).map(item=>item.id);
       const documents=ids.length?await db.from('factory_order_documents').select('storage_path').in('id',ids).eq('order_id',orderId).eq('manufacturer_id',factoryId):{data:[]};
-      const designs=((documents.data??[]) as {storage_path:string}[]).map(row=>row.storage_path).filter(path=>/\/[^/]*(mockup|garment-front|garment-back)[^/]*\.(png|jpe?g|webp)$/i.test(path)).sort().slice(0,2);
-      const design=(await Promise.all(designs.map(path=>picture({bucket:'order-uploads',path})))).filter(Boolean) as Record<string,unknown>[];
+      const designs=((documents.data??[]) as {storage_path:string}[]).map(row=>row.storage_path).filter(path=>/\.(png|jpe?g|webp)$/i.test(path)).sort();
+      // Older orders were saved without a picture of the garment. Their artwork can still be compared.
+      const named=(name:RegExp)=>designs.filter(path=>name.test(path.split('/').pop()??'')).slice(0,2);
+      let chosen=named(/mockup|garment-front|garment-back/i);if(!chosen.length){chosen=named(/artwork/i);artworkOnly=true;}
+      const design=(await Promise.all(chosen.map(path=>picture({bucket:'order-uploads',path})))).filter(Boolean) as Record<string,unknown>[];
       if(!design.length)throw new Refused('This order has no design picture to compare with.');
       const taken=await Promise.all(photos.map(picture));
       if(taken.some(item=>!item))throw new Refused('A photo could not be opened. Try another one.');
-      content.push({type:'input_text',text:'The approved design:'},...design,...taken.flatMap((item,index)=>[{type:'input_text',text:'Factory photo '+(index+1)+':'},item!]));
+      content.push({type:'input_text',text:artworkOnly?'The approved artwork:':'The approved design:'},...design,...taken.flatMap((item,index)=>[{type:'input_text',text:'Factory photo '+(index+1)+':'},item!]));
     }
     const meter=edgeAiUsage(db,identity.user.id,action==='card'?'factory_job_card':'factory_photo_check',booking.data.id);
     const release=undo;undo=null;
@@ -81,7 +85,7 @@ Deno.serve(async request=>{
     try{
       answer=await meter.fetch('https://api.openai.com/v1/responses',{method:'POST',signal:AbortSignal.timeout(110000),headers:{Authorization:'Bearer '+config.apiKey,'Content-Type':'application/json'},
         body:JSON.stringify({model:Deno.env.get('CERIGA_FACTORY_AI_MODEL')?.trim()||config.chatModel,store:false,service_tier:'default',...(config.reasoning==='none'?{}:{reasoning:{effort:'low'}}),max_output_tokens:6000,
-          instructions:action==='card'?jobCardPrompt(language):photoCheckPrompt(language),
+          instructions:action==='card'?jobCardPrompt(language):photoCheckPrompt(language,artworkOnly),
           text:{format:{type:'json_schema',name:action==='card'?'job_card':'photo_check',strict:true,schema:action==='card'?JOB_CARD_SCHEMA:PHOTO_CHECK_SCHEMA}},
           input:[{role:'user',content}]})});
     }catch{throw new Refused('Ceriga AI took too long. Try again.',504);}

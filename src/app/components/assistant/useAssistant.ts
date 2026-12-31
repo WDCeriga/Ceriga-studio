@@ -1,3 +1,4 @@
+import { liveState } from '../../lib/assistant/liveState';
 import {isBriefTool} from '../../../../shared/assistant/artworkBriefPolicy';
 import {closeAiRequest,type AiCustomerRequest} from '../../lib/aiCustomerRequests';
 import {beginCanvasEdit,finishCanvasEdit} from './canvasEditFeedback';
@@ -269,11 +270,12 @@ export function useAssistant(adapter: AssistantAdapter | null, brand: BrandKit |
       let artworkRevision = 0, viewedRevision = -1, reviewRounds = 0, waitingForAnswer = false, reviewWarning = '', finalArtworkText = '';
       const artworkScope = target.scope.includes('artwork');
       const needsArtworkReview = () => changed && target.scope.includes('artwork') && !waitingForAnswer;
+      const stateFor = liveState(contextFor(target));
       for (let step = 0; step < MAX_STEPS; step++) {
         compact();
         const calls: { call_id: string; name: string; arguments: string }[] = [];
         let output: unknown[] = [], failure: { message: string } | null = null, stepText = '';
-        await runStep({ builder: target.builder, scope: target.scope, input, context: contextFor(target) }, event => {
+        await runStep({ builder: target.builder, scope: target.scope, ...stateFor(contextFor(target), input) }, event => {
           if (event.type === 'text') { if (artworkScope) stepText += event.delta; else { setPhase(''); patch(reply.id, message => ({ text: message.text + event.delta })); } }
           else if (event.type === 'tool') calls.push(event);
           else if (event.type === 'done') output = event.output;
