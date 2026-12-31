@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { activeLocale, translateInterface as t, useCerigaTranslation } from '../i18n/i18n';
 import { noteColour } from '../lib/recentColours';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -206,9 +207,11 @@ function ValidationLayer() {
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const parse = (value: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const WEEK = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+/** Monday first, in the site's language. 1 January 2024 was a Monday. */
+const weekdays = (style: 'short' | 'long') => Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(activeLocale(), { weekday: style }));
 
 function DateLayer() {
+  useCerigaTranslation();
   const [input, setInput] = useState<HTMLInputElement | null>(null);
   const [cursor, setCursor] = useState(() => new Date());
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -226,7 +229,7 @@ function DateLayer() {
       const el = t instanceof HTMLInputElement && (t.type === 'date' || t.type === 'datetime-local') ? t : null;
       return el && !el.disabled && !el.readOnly && !optedOut(el) ? el : null;
     };
-    const onClick = (event: MouseEvent) => { const el = target(event.target); if (el && fine()) open(el); };
+    const onClick = (event: MouseEvent) => { const el = target(event.target); if (!el || !fine()) return; event.preventDefault(); open(el); };
     const onKey = (event: KeyboardEvent) => {
       const el = target(event.target);
       if (el && (event.key === 'F4' || (event.altKey && event.key === 'ArrowDown'))) { event.preventDefault(); open(el); }
@@ -284,29 +287,30 @@ function DateLayer() {
   const start = addDays(first, -((first.getDay() + 6) % 7));
   const days = Array.from({ length: 42 }, (_, i) => addDays(start, i));
   const same = (a: Date | null, b: Date) => Boolean(a && iso(a) === iso(b));
-  const month = cursor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const week = weekdays('short'), weekLong = weekdays('long');
+  const month = cursor.toLocaleDateString(activeLocale(), { month: 'long', year: 'numeric' });
   const shift = (n: number) => setCursor(c => new Date(c.getFullYear(), c.getMonth() + n, 1));
   return createPortal(
-    <div ref={box} className="nu-pop nu-cal" role="dialog" aria-label="Choose a date" style={pos ?? { visibility: 'hidden', top: 0, left: 0 }} onMouseDown={e => e.preventDefault()}>
+    <div ref={box} className="nu-pop nu-cal" role="dialog" aria-label={t('adminTasks.pickDate')} style={pos ?? { visibility: 'hidden', top: 0, left: 0 }} onMouseDown={e => e.preventDefault()}>
       <div className="nu-cal-head">
-        <button type="button" aria-label="Previous month" onClick={() => shift(-1)}><ChevronLeft size={15} /></button>
+        <button type="button" aria-label={t('schedule.previousMonth')} onClick={() => shift(-1)}><ChevronLeft size={15} /></button>
         <b>{month}</b>
-        <button type="button" aria-label="Next month" onClick={() => shift(1)}><ChevronRight size={15} /></button>
+        <button type="button" aria-label={t('schedule.nextMonth')} onClick={() => shift(1)}><ChevronRight size={15} /></button>
       </div>
       <div className="nu-cal-grid" role="grid">
-        {WEEK.map(d => <span key={d} className="nu-cal-dow">{d}</span>)}
+        {week.map((d, i) => <span key={i} className="nu-cal-dow" role="columnheader" aria-label={weekLong[i]}>{d}</span>)}
         {days.map(day => {
           const out = day.getMonth() !== cursor.getMonth(), off = Boolean((min && day < min) || (max && day > max));
           return (
-            <button key={iso(day)} type="button" role="gridcell" disabled={off} aria-selected={same(selected, day)}
+            <button key={iso(day)} type="button" role="gridcell" aria-label={day.toLocaleDateString(activeLocale(), { dateStyle: 'long' })} disabled={off} aria-selected={same(selected, day)}
               data-out={out || undefined} data-today={same(today, day) || undefined} data-cursor={same(cursor, day) || undefined}
               onClick={() => pick(day)}>{day.getDate()}</button>
           );
         })}
       </div>
       <div className="nu-cal-foot">
-        <button type="button" onClick={() => pick(new Date())} disabled={Boolean((min && today < min) || (max && today > max))}>Today</button>
-        {!input.required && <button type="button" onClick={() => { setInputValue(input, ''); close(); }}>Clear</button>}
+        <button type="button" onClick={() => pick(new Date())} disabled={Boolean((min && today < min) || (max && today > max))}>{t('schedule.today')}</button>
+        {!input.required && <button type="button" onClick={() => { setInputValue(input, ''); close(); }}>{t('interface.text_83b12c2216efb4fd')}</button>}
       </div>
     </div>,
     document.body,
