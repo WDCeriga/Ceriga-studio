@@ -93,6 +93,8 @@ export function translateInterfaceLabel(text: string): string {
   if (typeof text !== 'string') return text;
   const units = /^(\d+) units?$/i.exec(text);
   if (units) return translateInterface('interface.displayUnits', { count: Number(units[1]) });
+  // Projects store the T-shirt by its short code.
+  if (text === 'tshirt') text = 'T-shirt';
   const key = keysByText.get(text) ?? keysByLabel.get(labelKey(text));
   if (key) return translateInterface(key);
   // Match maintained system wording only. Captured names, identifiers and other

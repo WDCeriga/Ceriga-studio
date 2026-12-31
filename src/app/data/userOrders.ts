@@ -600,10 +600,6 @@ export async function createPrintOnDemandOrder(input: {
   return order;
 }
 
-export async function completeCheckout(_orderId: string,_optionId: string): Promise<UserOrder | undefined> {
- throw new Error('Payments are disabled. Production requires verified payment confirmation.');
-}
-
 export function useUserOrders(): UserOrder[] {
   const { isAuthenticated, authReady, usingSupabase } = useAuth();
   const [orders, setOrders] = useState<UserOrder[]>([]);

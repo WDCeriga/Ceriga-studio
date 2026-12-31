@@ -14,6 +14,7 @@ import { FactoryPaymentsCard } from '../../components/manufacturer/order/Factory
 import { FactorySampleReview } from '../../components/manufacturer/FactorySampleReview';
 import { PhoneLink } from '../../components/orders/PhoneLink';
 import { StepDays } from '../../components/orders/StepDays';
+import { AcceptedPrice } from '../../components/superadmin/order/AcceptedPrice';
 import { SkipStage } from '../../components/superadmin/order/SkipStage';
 import { Card, Facts, orderText, useOrderText } from '../../components/manufacturer/order/parts';
 import { Empty, GarmentArt, HealthPill, boardText, dueText, joined, shortDate, useBoardText } from '../../components/orders/board/parts';
@@ -677,6 +678,7 @@ function CustomClothingOrderDetail({
       {submitted && <p className="od-sent" role="status"><CheckCircle2 aria-hidden /><span><strong>{cerigaTranslate('interface.text_2fca47afd0bffdff')}</strong> {quoteTiers.length} {cerigaTranslate('interface.text_23da944803b4991c')} {order.userEmail}</span></p>}
 
       {tab === 'overview' && <div className="op-columns op-overview"><div>
+        {isSupabaseConfigured && order.kind !== 'techpack' && <AcceptedPrice orderId={order.id} waiting={order.status === 'sent_to_brand'} />}
         <InternalOrderTask order={order} stage={stage} shippingReady={shippingReady} onOpen={header.onOpen} />
         <OrderGarment order={order} files={files} />
         {isSupabaseConfigured && order.kind !== 'techpack' && <FactorySampleReview orderId={order.id} canAnswer={false} />}
@@ -727,7 +729,7 @@ function CustomClothingOrderDetail({
 
         <div className="od-legacy od-freight">
           {canPrepareQuote ? <FreightReview orderId={order.id} onReady={setShippingReady} /> : <details className="op-card od-fold"><summary>{cerigaTranslate('interface.text_d8fd290490b326d9')}</summary><FreightReview orderId={order.id} /></details>}
-          {!pricingLocked && <FreightTotalPreview orderId={order.id} prices={() => parseTierFinals()?.map((r) => ({ id: r.id, cents: r.cents, ...r.charges })) || null} />}
+          {!pricingLocked && <FreightTotalPreview orderId={order.id} names={Object.fromEntries(quoteTiers.map((tier) => [tier.id, tier.label]))} prices={() => parseTierFinals()?.map((r) => ({ id: r.id, cents: r.cents, ...r.charges })) || null} />}
         </div>
 
         {!pricingLocked && quoteTiers.length > 0 && <>

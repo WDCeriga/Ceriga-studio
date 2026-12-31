@@ -11152,8 +11152,10 @@
     "packaging": "Embalagem",
     "shipTo": "Enviar para",
     "wantedBy": "Desejado até",
+    "sampleOf_one": "Amostra de {{count}} unidade",
     "sampleOf": "Amostra de {{count}} unidades",
     "bulkOf": "produção de {{units}} unidades",
+    "sampleUnits_one": "Amostra · {{count}} unidade",
     "sampleUnits": "Amostra · {{count}} unidades",
     "eventReleased": "Encomenda autorizada para produção",
     "eventQuoted": "Orçamento enviado à Ceriga",
@@ -11170,6 +11172,7 @@
     "ordersDelivered": "Entregues",
     "firstRequest": "É o primeiro pedido que lhe faz.",
     "sampleTitle": "Amostra",
+    "sampleText_one": "Preço da amostra",
     "sampleText": "Preço das {{count}} unidades de amostra",
     "samplePrice": "Preço por amostra",
     "unitsLabel": "Unidades",
@@ -11207,6 +11210,7 @@
     "quoteSentNote": "O seu orçamento está com a Ceriga. Pode atualizá-lo até ser enviado ao cliente.",
     "repeatTitle": "Já produziu este artigo",
     "repeatText": "Preenchido com o seu último orçamento ({{units}} unidades, {{date}}). Confirme, altere o que quiser e envie.",
+    "repeatSampleOnly": "Orçamentou a amostra em {{date}}. Indique abaixo o preço para esta quantidade.",
     "quoteFinal": "Este é o orçamento que enviou. Já não pode ser alterado.",
     "quoteClosed": "Não foi enviado orçamento para esta encomenda",
     "unsaved": "Alterações por guardar",
@@ -13829,6 +13833,7 @@
     "waiting": "À espera há mais tempo"
   },
   "tracking": {
+    "approvedOne": "unidade aprovada",
     "courier": "Transportadora",
     "number": "Número de rastreio",
     "numberOptional": "Número de rastreio (se houver)",
@@ -13843,6 +13848,10 @@
     "changed": "O cliente foi avisado do novo número",
     "send": "Marcar como enviada",
     "sent": "Marcada como enviada. O cliente pode seguir a encomenda."
+  },
+  "priceChoice": {
+    "title": "O cliente aceitou {{option}}",
+    "text": "{{amount}} em {{date}}. Envie os dados de pagamento e registe o pagamento quando chegar. A produção começa nessa altura."
   },
   "bulkSample": {
     "title": "Igual à amostra aprovada",

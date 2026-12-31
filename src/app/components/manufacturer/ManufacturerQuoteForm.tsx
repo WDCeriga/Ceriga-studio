@@ -16,6 +16,7 @@ import type { UserOrder } from '../../data/userOrders';
 import { customerQuoteOptions } from '../../data/customerQuoteOptions';
 import type { ManufacturerQuoteTierRow } from '../../lib/ordersDb';
 import { rejectOrderQuotation, respondToComparison, submitManufacturerQuote } from '../../lib/manufacturerQuote';
+import { ALL_SHIPPING_METHODS } from '../../data/manufacturerOnboardingTypes';
 import { OrderQuoteSheet } from './order/OrderQuoteSheet';
 import { amountToCents,isCurrency,formatMoney, type Currency } from '../../lib/currency';
 
@@ -49,7 +50,8 @@ export function ManufacturerQuoteForm({ order, onSubmitted, onRejected,onSkip,co
       return { ...row, days: onboardingLeadDays(leadTimes,row.kind) || row.days };
     }));
   }, [leadTimes, order.id]);
-  const shippingMethods = leadTimes?.shippingMethods ?? [];
+  // A factory that has not saved its own methods still has to be able to quote.
+  const shippingMethods: string[] = leadTimes?.shippingMethods?.length ? leadTimes.shippingMethods : ALL_SHIPPING_METHODS;
   const shippingFor = (id: string) => {
     const draft = shipping[id] ?? {};
     const method = draft.method ?? shippingMethods[0] ?? '';

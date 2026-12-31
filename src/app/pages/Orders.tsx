@@ -120,7 +120,7 @@ function OrderCard({ order: o, project, projectHref }: { order: UserOrder; proje
           <Link to={`/orders/${o.id}`} className="oc-name">{o.productName}</Link>
           <CardMenu order={o} projectHref={projectHref} />
         </div>
-        <p className="oc-meta">{o.specifications?.color && <span className="oc-sw" style={{ background: o.specifications.color }} title={o.specifications.colorName} />}{[o.kind === 'tech-pack' ? (o.exportFormat === 'pdf_bundle' ? 'Tech pack · PDF bundle' : 'Tech pack · PDF') : o.garmentType, qty ? `${qty.toLocaleString()} units` : null, o.orderDate].filter(Boolean).join(' · ')}</p>
+        <p className="oc-meta">{o.specifications?.color && <span className="oc-sw" style={{ background: o.specifications.color }} title={o.specifications.colorName} />}{[o.kind === 'tech-pack' ? (o.exportFormat === 'pdf_bundle' ? 'Tech pack · PDF bundle' : 'Tech pack · PDF') : o.garmentType, qty ? `${qty.toLocaleString()} ${qty === 1 ? 'unit' : 'units'}` : null, o.orderDate].filter(Boolean).join(' · ')}</p>
         <Tracker order={o} />
         <div className="oc-foot">
           <span className="oc-price"><b>{p.value}</b><small>{p.note}</small></span>
@@ -319,7 +319,7 @@ export function Orders() {
                     </Link>
                   </span>
                   <span role="cell" className="ot-c-type"><span className="ot-type" data-kind={o.kind}>{o.kind === 'tech-pack' ? 'Tech pack' : 'Production'}</span></span>
-                  <span role="cell" className="ot-c-qty">{qty ? `${qty.toLocaleString()} units` : <span className="ot-faint">—</span>}</span>
+                  <span role="cell" className="ot-c-qty">{qty ? `${qty.toLocaleString()} ${qty === 1 ? 'unit' : 'units'}` : <span className="ot-faint">—</span>}</span>
                   <span role="cell" className="ot-c-status"><StatusCell order={o} /></span>
                   <span role="cell" className="ot-c-total">{o.total != null ? euro(o.total) : o.status === 'priced' && o.priceOptions?.length ? <span className="ot-faint">{o.priceOptions.length} prices</span> : <span className="ot-faint">—</span>}</span>
                   <span role="cell" className="ot-c-date">{o.orderDate}</span>

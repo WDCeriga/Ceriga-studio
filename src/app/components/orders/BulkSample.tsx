@@ -14,12 +14,15 @@ import './bulk-sample.css';
 type BulkSample = { sampleId: string | null; approvedAt: string | null; confirmedAt: string | null; byCeriga: boolean; note: string; open: number; issues: SampleIssue[]; photos: { id: string; path: string }[] };
 const text = (key: string, values?: Record<string, unknown>) => translateInterface(('bulkSample.' + key) as TranslationKey, values);
 
-function useBulkSample(orderId: string) {
+/** Pass an empty id when the order is not a bulk run: nothing is asked for. */
+export function useBulkSample(orderId: string) {
   const [sample, setSample] = useState<BulkSample | null>(null), [busy, setBusy] = useState(false);
   useEffect(() => {
     let off = false;
+    setSample(null);
+    if (!orderId) return;
     const read = () => void photoStep<BulkSample>('bulk_sample', { p_order: orderId }).then(found => { if (!off) setSample(found); }).catch(() => undefined);
-    setSample(null); read(); window.addEventListener('focus', read);
+    read(); window.addEventListener('focus', read);
     return () => { off = true; window.removeEventListener('focus', read); };
   }, [orderId]);
   const act = useCallback(async (name: string, args: Record<string, unknown>, done: string) => {
@@ -36,9 +39,11 @@ const Confirmed = ({ sample }: { sample: BulkSample }) => <Card title={text('don
   side={<span className="op-state op-done">{text('ready')}</span>} />;
 
 /** The factory's side: what to match, then a confirmation that opens cutting. */
-export function FactoryBulkSample({ orderId, canConfirm, cutting }: { orderId: string; canConfirm: boolean; /** Already past preparation: there is nothing left to hold back. */ cutting: boolean }) {
+export function FactoryBulkSample({ orderId, canConfirm, cutting, onLocked }: { orderId: string; canConfirm: boolean; /** Tells the page whether cutting is still held back. */ onLocked?: (locked: boolean) => void; /** Already past preparation: there is nothing left to hold back. */ cutting: boolean }) {
   useBoardText();
   const { sample, busy, act } = useBulkSample(orderId), [ticked, setTicked] = useState<string[]>([]);
+  const locked = Boolean(sample && !sample.confirmedAt && !cutting);
+  useEffect(() => { onLocked?.(locked); return () => onLocked?.(false); }, [locked, onLocked]);
   if (!sample) return null;
   if (sample.confirmedAt) return <Confirmed sample={sample} />;
   if (cutting) return null;
@@ -83,14 +88,16 @@ export function AdminBulkSample({ orderId }: { orderId: string }) {
   </Card>;
 }
 
-/** The customer's side: approve the sample so the factory can cut, or see that it was matched. */
-export function CustomerBulkSample({ orderId, working }: { orderId: string; working: boolean }) {
-  const { sample, busy, act } = useBulkSample(orderId);
+/** The customer has to act before anything is cut. */
+export const needsSampleApproval = (sample: BulkSample | null) => Boolean(sample && !sample.approvedAt && !sample.confirmedAt);
+
+/** The customer's side: approve the sample so the factory can cut, or see that it was matched. In `hero` it is the page's next step. */
+export function CustomerBulkSample({ api, working, hero = false }: { api: ReturnType<typeof useBulkSample>; working: boolean; hero?: boolean }) {
+  const { sample, busy, act } = api;
   if (!sample || (!working && !sample.confirmedAt)) return null;
   const go = sample.sampleId && '/orders/' + sample.sampleId;
-  return <section className="od-block" aria-labelledby="bs-h">
-    <div className="od-block-head"><h2 id="bs-h">{sample.approvedAt || sample.confirmedAt ? 'Made to match your sample' : 'Approve your sample first'}</h2></div>
-    <p className="bs-text">{sample.confirmedAt ? (sample.byCeriga ? 'Ceriga has cleared this order for bulk.' : 'The factory has your approved sample and is making the bulk run to match it.')
+  const body = <>
+    <p className="bs-text">{sample.confirmedAt ? (sample.byCeriga ? 'Ceriga has cleared this order for bulk.' : (working ? 'The factory has your approved sample and is making the bulk run to match it.' : 'The bulk run was made to match your approved sample.'))
       : sample.approvedAt ? 'You approved the sample. The factory checks it has it before cutting.'
         : sample.open > 0 ? `Your sample still has ${sample.open} open ${sample.open === 1 ? 'change' : 'changes'}. Finish them on the sample order, then bulk can start.`
           : 'The factory won’t cut the bulk run until you’re happy with the sample. Once you approve it, bulk is made to match.'}</p>
@@ -98,5 +105,9 @@ export function CustomerBulkSample({ orderId, working }: { orderId: string; work
       {!sample.approvedAt && !sample.confirmedAt && !sample.open && <button type="button" className="cx-btn cx-btn-dark" disabled={busy} onClick={() => void act('bulk_sample_approve', {}, 'Sample approved. We’ve told the factory.')}>Approve sample</button>}
       {go && <Link className="cx-btn cx-btn-line" to={go}>{sample.approvedAt || sample.confirmedAt ? 'View sample' : sample.open ? 'Open sample' : 'Ask for changes'}</Link>}
     </div>
+  </>;
+  return hero ? body : <section className="od-block" aria-labelledby="bs-h">
+    <div className="od-block-head"><h2 id="bs-h">Made to match your sample</h2></div>
+    {body}
   </section>;
 }

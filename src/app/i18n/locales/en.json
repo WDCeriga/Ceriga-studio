@@ -11152,8 +11152,10 @@
     "packaging": "Packaging",
     "shipTo": "Ship to",
     "wantedBy": "Wanted by",
+    "sampleOf_one": "Sample {{count}} unit",
     "sampleOf": "Sample {{count}} units",
     "bulkOf": "bulk {{units}} units",
+    "sampleUnits_one": "Sample · {{count}} unit",
     "sampleUnits": "Sample · {{count}} units",
     "eventReleased": "Order released for production",
     "eventQuoted": "Quote sent to Ceriga",
@@ -11170,6 +11172,7 @@
     "ordersDelivered": "Delivered",
     "firstRequest": "This is their first request to you.",
     "sampleTitle": "Sample",
+    "sampleText_one": "Price for the sample",
     "sampleText": "Price for the {{count}} sample units",
     "samplePrice": "Price per sample",
     "unitsLabel": "Units",
@@ -11207,6 +11210,7 @@
     "quoteSentNote": "Your quote is with Ceriga. You can still update it until they send it to the client.",
     "repeatTitle": "You made this before",
     "repeatText": "Filled in from your last quotation ({{units}} units, {{date}}). Check it, change anything, then send.",
+    "repeatSampleOnly": "You quoted the sample on {{date}}. Set the price for this quantity below.",
     "quoteFinal": "This is the quote you sent. It can no longer be changed.",
     "quoteClosed": "No quote was sent for this order",
     "unsaved": "Changes not saved yet",
@@ -13829,6 +13833,7 @@
     "waiting": "Waiting longest now"
   },
   "tracking": {
+    "approvedOne": "approved unit",
     "courier": "Courier",
     "number": "Tracking number",
     "numberOptional": "Tracking number (if there is one)",
@@ -13843,6 +13848,10 @@
     "changed": "The customer has been told the new number",
     "send": "Mark as sent",
     "sent": "Marked as sent. The customer can follow the parcel."
+  },
+  "priceChoice": {
+    "title": "Customer accepted {{option}}",
+    "text": "{{amount}} on {{date}}. Send payment details, then record it under Move order on. That starts production."
   },
   "bulkSample": {
     "title": "Match the approved sample",

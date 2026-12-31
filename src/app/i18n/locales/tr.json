@@ -11207,6 +11207,7 @@
     "quoteSentNote": "Teklifiniz Ceriga’da. Müşteriye gönderilene kadar güncelleyebilirsiniz.",
     "repeatTitle": "Bunu daha önce ürettiniz",
     "repeatText": "Son teklifinizden dolduruldu ({{units}} adet, {{date}}). Kontrol edin, istediğinizi değiştirin ve gönderin.",
+    "repeatSampleOnly": "Numune için {{date}} tarihinde teklif verdiniz. Bu adet için fiyatı aşağıya yazın.",
     "quoteFinal": "Gönderdiğiniz teklif bu. Artık değiştirilemez.",
     "quoteClosed": "Bu sipariş için teklif gönderilmedi",
     "unsaved": "Kaydedilmemiş değişiklikler",
@@ -13829,6 +13830,7 @@
     "waiting": "Şu an en uzun bekleyenler"
   },
   "tracking": {
+    "approvedOne": "onaylı adet",
     "courier": "Kargo firması",
     "number": "Takip numarası",
     "numberOptional": "Takip numarası (varsa)",
@@ -13843,6 +13845,10 @@
     "changed": "Yeni numara müşteriye bildirildi",
     "send": "Gönderildi olarak işaretle",
     "sent": "Gönderildi olarak işaretlendi. Müşteri paketi izleyebilir."
+  },
+  "priceChoice": {
+    "title": "Müşteri {{option}} seçeneğini kabul etti",
+    "text": "{{amount}}, {{date}}. Ödeme bilgilerini gönderin, ödeme gelince kaydedin. Üretim o zaman başlar."
   },
   "bulkSample": {
     "title": "Onaylı numuneyle eşleştirin",

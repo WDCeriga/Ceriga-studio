@@ -11152,8 +11152,10 @@
     "packaging": "Emballage",
     "shipTo": "Expédier à",
     "wantedBy": "Souhaité pour",
+    "sampleOf_one": "Échantillon de {{count}} pièce",
     "sampleOf": "Échantillon de {{count}} pièces",
     "bulkOf": "série de {{units}} pièces",
+    "sampleUnits_one": "Échantillon · {{count}} pièce",
     "sampleUnits": "Échantillon · {{count}} pièces",
     "eventReleased": "Commande autorisée en production",
     "eventQuoted": "Devis envoyé à Ceriga",
@@ -11170,6 +11172,7 @@
     "ordersDelivered": "Livrées",
     "firstRequest": "C’est sa première demande pour vous.",
     "sampleTitle": "Échantillon",
+    "sampleText_one": "Prix de l’échantillon",
     "sampleText": "Prix des {{count}} pièces d’échantillon",
     "samplePrice": "Prix par échantillon",
     "unitsLabel": "Pièces",
@@ -11207,6 +11210,7 @@
     "quoteSentNote": "Votre devis est chez Ceriga. Vous pouvez le modifier jusqu’à son envoi au client.",
     "repeatTitle": "Vous avez déjà fabriqué cet article",
     "repeatText": "Rempli à partir de votre dernier devis ({{units}} pièces, {{date}}). Vérifiez, modifiez si besoin, puis envoyez.",
+    "repeatSampleOnly": "Vous avez chiffré l’échantillon le {{date}}. Indiquez ci-dessous le prix pour cette quantité.",
     "quoteFinal": "Voici le devis que vous avez envoyé. Il ne peut plus être modifié.",
     "quoteClosed": "Aucun devis envoyé pour cette commande",
     "unsaved": "Modifications non enregistrées",
@@ -13829,6 +13833,7 @@
     "waiting": "Attendent le plus en ce moment"
   },
   "tracking": {
+    "approvedOne": "pièce approuvée",
     "courier": "Transporteur",
     "number": "Numéro de suivi",
     "numberOptional": "Numéro de suivi (s’il y en a un)",
@@ -13843,6 +13848,10 @@
     "changed": "Le client a été prévenu du nouveau numéro",
     "send": "Marquer comme expédié",
     "sent": "Marqué comme expédié. Le client peut suivre le colis."
+  },
+  "priceChoice": {
+    "title": "Le client a accepté {{option}}",
+    "text": "{{amount}} le {{date}}. Envoyez les informations de paiement, puis enregistrez le paiement. La production démarre alors."
   },
   "bulkSample": {
     "title": "Conforme à l’échantillon approuvé",

@@ -1,3 +1,4 @@
+import { orderReference } from '../../lib/factoryOrderHistory';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Minus, Plus } from 'lucide-react';
@@ -65,7 +66,7 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
       referenceUploads: (order.quoteRequest?.storagePaths ?? []).map((path, index) => ({ path, name: order.quoteRequest?.fileNames?.[index] ?? path.split('/').pop() ?? 'file' }))
         // Pictures of the old colour would contradict a new one.
         .filter(file => !changedColour || !isOrderPicture(file.name)),
-      notes: [`Reorder of ${order.id.toUpperCase()}.`, changedColour && `Colour changed from ${sp.colorName || sp.color || 'the last run'} to ${colour.name} (${colour.hex}).`, notes.trim()].filter(Boolean).join(' '),
+      notes: [`Reorder of ${orderReference(order.id)}.`, changedColour && `Colour changed from ${sp.colorName || sp.color || 'the last run'} to ${colour.name} (${colour.hex}).`, notes.trim()].filter(Boolean).join(' '),
       orderQuantities: {
         mode: order.orderQuantities?.mode ?? 'custom_clothing',
         sample: { id: 'sample', kind: 'sample', bySize: emptySizeBreakdown() },
@@ -89,14 +90,14 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
   );
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} title="Reorder" sub={`${order.productName} · same spec as ${order.id.toUpperCase()}`} width={460}
-      footer={<button type="button" className="bx-btn bx-btn-dark" disabled={total <= 0 || sending} onClick={submit}>{sending ? 'Sending…' : `Reorder ${total} units`}</button>}>
+    <Drawer open={open} onOpenChange={onOpenChange} title="Reorder" sub={`${order.productName} · same spec as ${orderReference(order.id)}`} width={460}
+      footer={<button type="button" className="bx-btn bx-btn-dark" disabled={total <= 0 || sending} onClick={submit}>{sending ? 'Sending…' : `Reorder ${total} ${total === 1 ? 'unit' : 'units'}`}</button>}>
       <div className="ro-last">
-        <p>{lastEach ? <><b>{lastEach} each last time</b> for {lastRun!.totalUnits} units, delivery included.{lastRun!.leadTimeDays ? ` Made in about ${lastRun!.leadTimeDays} days.` : ''}</> : <b>Same design as last time</b>}</p>
+        <p>{lastEach ? <><b>{lastEach} each last time</b> for {lastRun!.totalUnits} {lastRun!.totalUnits === 1 ? 'unit' : 'units'}, delivery included.{lastRun!.leadTimeDays ? ` Made in about ${lastRun!.leadTimeDays} days.` : ''}</> : <b>Same design as last time</b>}</p>
         <p className="sr-muted">It goes back to the factory that made it. You see the price first and only pay once you approve it.</p>
       </div>
       <div className="ro-sec">
-        <div className="ro-sec-h"><b>{oneSize ? 'Quantity' : 'Sizes'}</b><button type="button" className="sr-linkbtn" onClick={() => setSizes(made)}>Same as last run</button></div>
+        <div className="ro-sec-h"><b>{oneSize ? 'Quantity' : 'Sizes'}</b>{(order.orderQuantities?.bulkRuns ?? []).length > 0 && <button type="button" className="sr-linkbtn" onClick={() => setSizes(made)}>Same as last run</button>}</div>
         <div className="ro-sizes">
           {keys.map((k) => (
             <div key={k} className="ro-size">
@@ -109,7 +110,7 @@ export function ReorderDrawer({ order, project, open, onOpenChange }: { order: U
             </div>
           ))}
         </div>
-        <p className="sr-muted">{total} units{total !== sumBreakdown(made) ? ` · last run was ${sumBreakdown(made)}` : ''}</p>
+        <p className="sr-muted">{total} {total === 1 ? 'unit' : 'units'}{total !== sumBreakdown(made) ? ` · last run was ${sumBreakdown(made)}` : ''}</p>
       </div>
       <div className="ro-sec">
         <div className="ro-sec-h"><b>Colour</b></div>

@@ -11152,8 +11152,10 @@
     "packaging": "Embalaje",
     "shipTo": "Enviar a",
     "wantedBy": "Fecha deseada",
+    "sampleOf_one": "Muestra de {{count}} unidad",
     "sampleOf": "Muestra de {{count}} unidades",
     "bulkOf": "producción de {{units}} unidades",
+    "sampleUnits_one": "Muestra · {{count}} unidad",
     "sampleUnits": "Muestra · {{count}} unidades",
     "eventReleased": "Pedido autorizado para producción",
     "eventQuoted": "Cotización enviada a Ceriga",
@@ -11170,6 +11172,7 @@
     "ordersDelivered": "Entregados",
     "firstRequest": "Es su primera solicitud para ti.",
     "sampleTitle": "Muestra",
+    "sampleText_one": "Precio de la muestra",
     "sampleText": "Precio de las {{count}} unidades de muestra",
     "samplePrice": "Precio por muestra",
     "unitsLabel": "Unidades",
@@ -11207,6 +11210,7 @@
     "quoteSentNote": "Ceriga ya tiene tu cotización. Puedes actualizarla hasta que la envíe al cliente.",
     "repeatTitle": "Ya fabricaste este artículo",
     "repeatText": "Rellenado con tu último presupuesto ({{units}} unidades, {{date}}). Revísalo, cambia lo que quieras y envíalo.",
+    "repeatSampleOnly": "Presupuestaste la muestra el {{date}}. Pon abajo el precio para esta cantidad.",
     "quoteFinal": "Esta es la cotización que enviaste. Ya no se puede cambiar.",
     "quoteClosed": "No se envió cotización para este pedido",
     "unsaved": "Cambios sin guardar",
@@ -13829,6 +13833,7 @@
     "waiting": "Los que más esperan ahora"
   },
   "tracking": {
+    "approvedOne": "unidad aprobada",
     "courier": "Transportista",
     "number": "Número de seguimiento",
     "numberOptional": "Número de seguimiento (si lo hay)",
@@ -13843,6 +13848,10 @@
     "changed": "Se ha avisado al cliente del nuevo número",
     "send": "Marcar como enviado",
     "sent": "Marcado como enviado. El cliente puede seguir el paquete."
+  },
+  "priceChoice": {
+    "title": "El cliente aceptó {{option}}",
+    "text": "{{amount}} el {{date}}. Envía los datos de pago y registra el pago cuando llegue. La producción empieza entonces."
   },
   "bulkSample": {
     "title": "Igual que la muestra aprobada",

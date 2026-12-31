@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { orderReference } from '../../lib/factoryOrderHistory';
 import { Link } from 'react-router';
 import { ArrowLeft, ArrowUpRight, Check, Clock, Copy, MessageCircle, Pencil, Receipt, RefreshCw, Repeat, Truck } from 'lucide-react';
-import { LINE_STAGES, euro, orderNextStep, stageIndex, units } from '../../lib/appOverview';
+import { countryLabel, unitText } from '../../data/orderDelivery';
+import { LINE_STAGES, euro, garmentLabel, orderNextStep, stageIndex, units } from '../../lib/appOverview';
 import { RETURN_STATE, useEditorExit } from '../../lib/navigation';
 import {
   canEditOrder,
@@ -24,8 +26,9 @@ import { useProjects } from '../../hooks/useProjects';
 import { builderPath } from '../../lib/projectFlow';
 import { OrderDates } from './OrderDates';
 import { readTracking } from '../../lib/tracking';
+import { usePriceChoice } from '../../lib/priceChoice';
 import { SampleReview } from './SampleReview';
-import { CustomerBulkSample } from './BulkSample';
+import { CustomerBulkSample, needsSampleApproval, useBulkSample } from './BulkSample';
 import { ReorderDrawer } from './ReorderDrawer';
 import '../../../styles/orders.css';
 
@@ -85,7 +88,7 @@ function Payment({ order }: { order: UserOrder }) {
     <section className="od-card" aria-label="Payment">
       <div className="od-card-h"><span>Payment</span>{paid != null ? <em className="od-ok">Paid</em> : due != null ? <em className="od-due">Due</em> : null}</div>
       <dl className="od-facts od-facts-tight">
-        {option && <div><dt>Price chosen</dt><dd>{option.label} · {option.totalUnits.toLocaleString()} units</dd></div>}
+        {option && <div><dt>Price chosen</dt><dd>{option.label} · {option.totalUnits.toLocaleString()} {option.totalUnits === 1 ? 'unit' : 'units'}</dd></div>}
         {option && option.totalUnits > 0 && <div><dt>Per unit</dt><dd>{euro(Math.round(option.priceCents / option.totalUnits) / 100)}</dd></div>}
         {paid != null && <div><dt>Paid</dt><dd>{euro(paid)}</dd></div>}
         {due != null && <div><dt>To pay</dt><dd>{euro(due)}</dd></div>}
@@ -111,7 +114,7 @@ export function OrderDetailShell({ order, children }: { order: UserOrder; childr
         <header className="od-head">
           <div>
             <h1 className="cx-title">{order.productName}</h1>
-            <p className="cx-sub">{order.kind === 'tech-pack' ? 'Tech pack' : 'Made by Ceriga'} · {order.id.toUpperCase()} · placed {order.orderDate}{order.reorderOf && <> · reorder of <Link to={`/orders/${order.reorderOf}`} className="od-inline-link">{order.reorderOf.toUpperCase()}</Link></>}</p>
+            <p className="cx-sub">{order.kind === 'tech-pack' ? 'Tech pack' : 'Made by Ceriga'} · {orderReference(order.id)} · placed {order.orderDate}{order.reorderOf && <> · reorder of <Link to={`/orders/${order.reorderOf}`} className="od-inline-link">{order.reorderOf.toUpperCase()}</Link></>}</p>
           </div>
           <span className="ost od-status" data-tone={status.tone}><i aria-hidden="true" />{next?.label ?? status.label}</span>
         </header>
@@ -121,8 +124,8 @@ export function OrderDetailShell({ order, children }: { order: UserOrder; childr
           <aside className="od-side" aria-label="Order details">
             <div className="od-product"><OrderArt order={order} project={project} size="lg" />{designHref && <Link to={designHref} className="od-product-open">Open design <ArrowUpRight size={12} aria-hidden="true" /></Link>}</div>
             <dl className="od-facts">
-              <div><dt>Product</dt><dd>{order.garmentType}</dd></div>
-              <div><dt>Order</dt><dd className="od-idcell">{order.id.toUpperCase()}<CopyButton text={order.id.toUpperCase()} label="order number" /></dd></div>
+              <div><dt>Product</dt><dd>{garmentLabel(order.garmentType)}</dd></div>
+              <div><dt>Order</dt><dd className="od-idcell">{orderReference(order.id)}<CopyButton text={orderReference(order.id)} label="order number" /></dd></div>
               <div><dt>Placed</dt><dd>{order.orderDate}</dd></div>
               {order.kind === 'tech-pack' ? <div><dt>Format</dt><dd>{order.exportFormat === 'pdf_bundle' ? 'PDF and asset bundle' : 'PDF'}</dd></div> : qty ? <div><dt>Units</dt><dd>{qty}</dd></div> : null}
               {order.total != null && <div><dt>Total</dt><dd>{euro(order.total)}</dd></div>}
@@ -136,7 +139,7 @@ export function OrderDetailShell({ order, children }: { order: UserOrder; childr
                 <address>
                   {order.delivery.firstName} {order.delivery.lastName}<br />
                   {order.delivery.address1}{order.delivery.address2 ? `, ${order.delivery.address2}` : ''}<br />
-                  {order.delivery.city} {order.delivery.postcode}, {order.delivery.country}<br />
+                  {order.delivery.city} {order.delivery.postcode}, {countryLabel(order.delivery.country)}<br />
                   <span className="od-ship-c">{order.delivery.email}{order.delivery.phone ? ` · ${order.delivery.phone}` : ''}</span>
                 </address>
                 {order.delivery.instructions && <p>{order.delivery.instructions}</p>}
@@ -194,16 +197,16 @@ function Validity({ pricedAt }: { pricedAt?: string }) {
   );
 }
 
-function OptionCard({ orderId, option }: { orderId: string; option: OrderPriceOption }) {
+function OptionCard({ orderId, option, accepted }: { orderId: string; option: OrderPriceOption; accepted: boolean }) {
   const each = option.totalUnits > 0 ? option.priceCents / option.totalUnits : null;
   return (
-    <div className="od-option">
+    <div className="od-option" data-on={accepted || undefined}>
       <span className="od-option-kind">{option.kind === 'sample' ? 'Sample' : 'Production'}</span>
       <b>{option.label}</b>
-      <span className="od-option-desc">{option.description}</span>
+      <span className="od-option-desc">{unitText(option.description)}</span>
       <span className="od-option-price">{formatEuro(option.priceCents)}</span>
       {each != null && <span className="od-option-each">{formatEuro(Math.round(each))} per unit</span>}
-      <Link to={checkoutPath(orderId, option.id)} className="cx-btn cx-btn-dark">Pay {formatEuro(option.priceCents)}</Link>
+      {accepted ? <span className="od-option-ok"><Check size={13} aria-hidden="true" /> Accepted</span> : <Link to={checkoutPath(orderId, option.id)} className="cx-btn cx-btn-dark">Choose {formatEuro(option.priceCents)}</Link>}
     </div>
   );
 }
@@ -264,6 +267,7 @@ function EditLink({ order }: { order: UserOrder }) {
 }
 
 function Production({ order }: { order: UserOrder }) {
+  const { choice } = usePriceChoice(order.id, order.status === 'priced');
   if (order.status === 'submitted') {
     return <>
       <Next eyebrow="We're pricing your order" title="Your quote is on its way" actions={<EditLink order={order} />}>
@@ -276,9 +280,9 @@ function Production({ order }: { order: UserOrder }) {
   if (order.status === 'priced') {
     const options = order.priceOptions ?? [];
     return <>
-      <Next eyebrow="Your quote is ready" title="Choose a price">
-        <p>Start with a sample, or go straight to a production run. Each option is paid separately.</p>
-        <div className="od-options" data-n={Math.min(options.length, 3)}>{options.map((option) => <OptionCard key={option.id} orderId={order.id} option={option} />)}</div>
+      <Next eyebrow={choice ? 'Price accepted' : 'Your quote is ready'} title={choice ? 'We are sending your payment details' : 'Choose a price'}>
+        <p>{choice ? 'Production starts once your payment arrives. You can still pick a different option until then.' : 'Start with a sample, or go straight to a production run. Each option is paid separately.'}</p>
+        <div className="od-options" data-n={Math.min(options.length, 3)}>{options.map((option) => <OptionCard key={option.id} orderId={order.id} option={option} accepted={choice?.option === option.id} />)}</div>
         <Validity pricedAt={order.pricedAt} />
       </Next>
       <Timeline order={order} />
@@ -296,27 +300,29 @@ function ProductionLive({ order }: { order: UserOrder }) {
   const done = order.status === 'completed';
   const shipping = order.status === 'shipping';
   const parcel = order.tracking ? readTracking(order.tracking) : null;
+  const bulk = useBulkSample(paid && paid.kind !== 'sample' ? order.id : ''), approving = !done && !shipping && needsSampleApproval(bulk.sample);
   return <>
     <Next
-      eyebrow={done ? 'Delivered' : shipping ? 'On the way' : 'In production'}
-      title={done ? 'This order is complete' : shipping ? 'Your order has shipped' : 'Your order is being made'}
+      eyebrow={approving ? 'Waiting for you' : done ? 'Delivered' : shipping ? 'On the way' : 'In production'}
+      title={approving ? 'Approve your sample first' : done ? 'This order is complete' : shipping ? 'Your order has shipped' : 'Your order is being made'}
       actions={done || shipping ? <>
         {shipping && parcel?.url && <a className="cx-btn cx-btn-dark" href={parcel.url} target="_blank" rel="noreferrer noopener">Track parcel <ArrowUpRight size={13} aria-hidden="true" /><span className="sr-only">(opens in a new tab)</span></a>}
         <button type="button" className={'cx-btn ' + (shipping && parcel?.url ? 'cx-btn-line' : 'cx-btn-dark')} onClick={() => setReordering(true)}><Repeat size={13} aria-hidden="true" /> Reorder</button>
       </> : undefined}
     >
       {shipping && parcel && <p className="od-track"><Truck size={14} aria-hidden="true" /> {parcel.name ?? 'Tracking number'}{parcel.number && <span className="od-mono">{parcel.number}</span>}</p>}
-      {!done && !shipping && <p>Payment received. The factory can share photos here while it works.</p>}
+      {approving && <CustomerBulkSample api={bulk} working hero />}
+      {!done && !shipping && !approving && <p>{order.paymentVerifiedAt ? 'Payment received. ' : ''}The factory can share photos here while it works.</p>}
       {paid && (
         <div className="od-paid">
-          <span><b>{paid.label}</b><small>{paid.description}</small></span>
-          <span className="od-paid-amount">{formatEuro(order.paidAmountCents ?? paid.priceCents)} <small>paid</small></span>
+          <span><b>{paid.label}</b>{!paid.label.includes(paid.description) && <small>{unitText(paid.description)}</small>}</span>
+          <span className="od-paid-amount">{formatEuro(order.paidAmountCents ?? paid.priceCents)}{order.paymentVerifiedAt && <> <small>paid</small></>}</span>
         </div>
       )}
     </Next>
     <Timeline order={order} />
     {!done && <OrderDates orderId={order.id} />}
-    {paid?.kind !== 'sample' && <CustomerBulkSample orderId={order.id} working={!done && !shipping} />}
+    {!approving && <CustomerBulkSample api={bulk} working={!done && !shipping} />}
     <SampleReview orderId={order.id} sample={paid?.kind === 'sample'} />
     <FactoryPhotos orderId={order.id} inProduction={order.status === 'processing' || order.status === 'paid'} />
     <Quantities oneSize={order.specifications?.sizing === 'One size'} plan={order.orderQuantities} />
@@ -328,7 +334,7 @@ function TechPack({ order }: { order: UserOrder }) {
   if (order.status === 'awaiting_payment' || order.status === 'submitted') {
     const cents = Math.round((order.total ?? 29) * 100);
     return <>
-      <Next eyebrow="Payment due" title="Pay to unlock your tech pack" actions={<><Link to={checkoutPath(order.id, 'techpack')} className="cx-btn cx-btn-dark">Pay {formatEuro(cents)}</Link><EditLink order={order} /></>}>
+      <Next eyebrow="Payment due" title="Pay to unlock your tech pack" actions={<><Link to="/support" className="cx-btn cx-btn-dark"><MessageCircle size={13} aria-hidden="true" /> Arrange payment of {formatEuro(cents)}</Link><EditLink order={order} /></>}>
         <p>{order.exportFormat === 'pdf_bundle' ? 'PDF tech pack and asset bundle' : 'PDF tech pack'}, delivered after payment. You can still edit the project before you pay.</p>
         <Validity pricedAt={order.pricedAt} />
       </Next>

@@ -11207,6 +11207,7 @@
     "quoteSentNote": "您的报价已在 Ceriga。发送给客户之前仍可更新。",
     "repeatTitle": "您以前做过这一款",
     "repeatText": "已按您上次的报价填好（{{units}} 件，{{date}}）。请核对，可修改，然后发送。",
+    "repeatSampleOnly": "您已于 {{date}} 报过样衣价。请在下方填写此数量的价格。",
     "quoteFinal": "这是您已发送的报价，无法再更改。",
     "quoteClosed": "此订单未发送报价",
     "unsaved": "有未保存的更改",
@@ -13829,6 +13830,7 @@
     "waiting": "目前等待最久"
   },
   "tracking": {
+    "approvedOne": "件已批准",
     "courier": "快递公司",
     "number": "运单号",
     "numberOptional": "运单号（如有）",
@@ -13843,6 +13845,10 @@
     "changed": "已把新运单号通知客户",
     "send": "标记为已发货",
     "sent": "已标记为发货，客户可以追踪包裹。"
+  },
+  "priceChoice": {
+    "title": "客户已接受 {{option}}",
+    "text": "{{amount}}，{{date}}。请发送付款信息，收到款项后登记付款，随后开始生产。"
   },
   "bulkSample": {
     "title": "按已批准的样衣生产",

@@ -18,7 +18,7 @@ const imports={
  '../../contexts/AuthContext':{useAuth:()=>({user:{id:factory},authReady:true})},
  '../../lib/supabaseClient':{isSupabaseConfigured:true},'../../lib/qualityControlDb':{},'../../lib/ordersDb':{},'../../lib/qcReportWorkspace':{},
  '../../data/qualityControl':{QC_REPORT_STATUS:{approved:'Approved'},QC_STAGES:{},qcLabel:v=>v},
-'../../lib/sizeCheck':{sizePlan:()=>null,sizeTotals:()=>({out:0,done:0,total:0}),savedMeasures:v=>v},'./SizeCheck':{SizeCheck:()=>null},
+'../../lib/factoryOrderHistory':{orderReference:id=>'ORD-'+id.slice(0,8).toUpperCase()},'../../lib/sizeCheck':{sizeLines:lines=>lines.map(line=>({line,name:line.label})),sizePlan:()=>null,sizeTotals:()=>({out:0,done:0,total:0}),savedMeasures:v=>v},'./SizeCheck':{SizeCheck:()=>null},'../orders/TrackingForm':{TrackingForm:()=>React.createElement('form',null,'Record Dispatch'),TrackingLine:()=>null},
  './QcPhotoGallery':{QcPhotoGallery:()=>null},'./QcProductionForm':{QcProductionForm:()=>null},
  '../freight/OrderShipping':{OrderShipping:()=>null},'../orders/OrderCompletion':{OrderCompletion:()=>React.createElement('div',null,'Delivery completion marker')},
  '../../data/orderDelivery':{formatDeliveryLines:delivery=>[delivery.address1,delivery.city]},
