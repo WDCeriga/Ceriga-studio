@@ -66,11 +66,15 @@ export default defineConfig({
       // Vite's lazy-loading helper is used by every page. Left alone, Rollup put it inside pdf-vendor,
       // so every page downloaded the PDF libraries (~740 KB) just to load the helper.
       if (id.includes('vite/preload-helper')) return 'vite-runtime';
+      // Prevent worker entry points from leaking their import() into unrelated vendor chunks.
+      if (id.endsWith('.worker.ts') || id.endsWith('.worker.js')) return;
       if (!id.includes('node_modules')) return;
       if (['react','react-dom','react-router','react-router-dom','scheduler'].some(name=>id.includes('/node_modules/'+name+'/'))) return 'react-vendor';
       if (id.includes('/@supabase/')) return 'supabase-vendor';
       if (id.includes('/recharts/') || id.includes('/node_modules/d3-')) return 'charts-vendor';
       if (['jspdf','svg2pdf.js','canvg','html2canvas'].some(name=>id.includes('/node_modules/'+name+'/'))) return 'pdf-vendor';
+      // Large UI/third-party packages get their own chunk for parallel download + cache reuse.
+      if (id.includes('@radix-ui/') || id.includes('/@floating-ui/') || id.includes('/@uiw/')) return 'radix-ui';
     } } },
   },
   // Pre-bundle libraries that are only reached through lazily loaded pages (order detail, QC report, tech pack PDF).
