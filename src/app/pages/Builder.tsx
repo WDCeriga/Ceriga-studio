@@ -1886,7 +1886,8 @@ function BuilderContent() {
   useEffect(() => {
     if (baselineTank || garmentSvgType !== 'tshirt' || state.importedGarment || !selectedTshirtNeck) return;
     if(!allowSpeculativeArtworkLoads())return;
-    const finish = state.neckFinish === 'raw' && /polo/i.test(selectedTshirtNeck) ? 'clean' : state.neckFinish ?? 'ribbed';
+    // Ribs are drawn onto the smooth band, so that is the drawing to have ready.
+    const finish = state.neckFinish === 'raw' && !/polo/i.test(selectedTshirtNeck) ? 'raw' : /polo/i.test(selectedTshirtNeck) && (state.neckFinish ?? 'ribbed') === 'ribbed' ? 'ribbed' : 'clean';
     const timer = window.setTimeout(() => {
       void Promise.allSettled(['slim', 'regular', 'boxy', 'oversized'].flatMap(fit => [
         preloadGarmentSvgAssets(Object.values(getDefaultGarmentSelection('tshirt', fit))),
@@ -1907,7 +1908,7 @@ function BuilderContent() {
         preloadGarmentSvgAssets([...necks, ...sleeves].map(asset => asset.id)),
         ...(['cap', 'longer-short', 'long', 'layered-long'] as const).map(variant => preloadTshirtSleeveAssets(activeFit, variant)),
         ...necks.flatMap(neck => {
-          const neckFinish = finish === 'raw' && /polo/i.test(neck.displayName) ? 'clean' : finish;
+          const polo = /polo/i.test(neck.displayName), neckFinish = finish === 'raw' && !polo ? 'raw' : finish === 'ribbed' && polo ? 'ribbed' : 'clean';
           return (['front', 'back'] as const).map(view =>
             preloadTshirtNeckPack(activeFit, neck.displayName, view, neckFinish));
         }),

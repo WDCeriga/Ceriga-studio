@@ -52,6 +52,26 @@ function refineTracedNeckSvg(raw: string): string {
   return new XMLSerializer().serializeToString(doc.documentElement);
 }
 
+/** A few traced outlines have a hairline break. Bridge it, so the edge of the neck never looks cut. */
+function closeOutlineBreak(raw: string): string {
+  if (typeof DOMParser === 'undefined') return raw;
+  const path = /<path(?![^>]*fill="none")[^>]*?\sd="([^"]*)"[^>]*\/?>/.exec(raw);
+  const sections = path && svgpath(path[1]).abs().toString().match(/M[^M]+/g);
+  // A whole neckband leaves at least two edges, inside and out; a broken one runs round as a single edge.
+  if (!path || sections?.length !== 1) return raw;
+  const ring = flattenPathContours(sections[0], 1.5)[0];
+  if (!ring || ring.length < 200) return raw;
+  let best = { apart: 7, a: ring[0], b: ring[0] };
+  for (let i = 0; i < ring.length; i++) for (let j = i + 60; j < ring.length && j - i < ring.length - 60; j++) {
+    const apart = Math.hypot(ring[i].x - ring[j].x, ring[i].y - ring[j].y);
+    if (apart < best.apart) best = { apart, a: ring[i], b: ring[j] };
+  }
+  if (best.apart >= 7) return raw;
+  const { a, b, apart } = best, x = (b.x - a.x) / (apart || 1) * 3, y = (b.y - a.y) / (apart || 1) * 3;
+  const bridge = `M${(a.x - x).toFixed(2)},${(a.y - y).toFixed(2)}L${(b.x + x).toFixed(2)},${(b.y + y).toFixed(2)}`;
+  return raw.replace(path[0], `${path[0]}<path data-neck-break="true" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" d="${bridge}"/>`);
+}
+
 export function tshirtNeckPackKind(displayName: string): NeckPackKind | undefined {
   const name = displayName.toLowerCase();
   if (/\bdeep\s+v-?neck\b/.test(name)) return 'deep-vneck';
@@ -73,11 +93,9 @@ function needed(view: View, finish: Finish): Part[] {
 }
 
 function find(fit: string, kind: NeckPackKind, view: View, finish: Finish, part: Part): string | undefined {
-  for (const key of candidates(fit, kind, view, finish, part)) {
-    const svg = loaded.get(key);
-    if (svg) return svg;
-  }
-  return undefined;
+  // The first one that exists: a ribbed drawing that loaded earlier never stands in for the finish asked for.
+  const key = candidates(fit, kind, view, finish, part).find(candidate => loaders.has(candidate));
+  return key && loaded.get(key);
 }
 
 /** The regular T-shirt neckline pieces also serve as the hoodie collar master. */
@@ -90,6 +108,8 @@ export function tshirtNeckMaster(neckName: string, view: View, finish: Finish) {
   if (!outline || !body) return undefined;
   return { outline, body, neck: part('neck'), inside: view === 'front' ? part('inner') : undefined };
 }
+
+const closeBreaks = (key: string, svg: string) => /\.back\.clean\.outline$/.test(key) ? closeOutlineBreak(svg) : svg;
 
 export async function preloadTshirtNeckPack(
   fit: string, neckName: string, view: View, finish: Finish = 'ribbed',
@@ -106,7 +126,7 @@ export async function preloadTshirtNeckPack(
     let task = pending.get(key);
     if (!task) {
       task = loaders.get(key)!().then(svg => {
-        loaded.set(key, /\.(neck|inner|outline)$/.test(key) ? refineTracedNeckSvg(svg) : svg);
+        loaded.set(key, /\.(neck|inner|outline)$/.test(key) ? closeBreaks(key, refineTracedNeckSvg(svg)) : svg);
       }).finally(() => pending.delete(key));
       pending.set(key, task);
     }

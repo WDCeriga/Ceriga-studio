@@ -31,13 +31,13 @@ export function registeredTorsoSide(points:P[],join:P):P[]{
   return {x:join.x+(q.x-join.x)*blend,y:q.y};
  });
 }
-function replaceBodyArc(raw:string,a:P,b:P,curve:string,straightSide=false){
+function replaceBodyArc(raw:string,a:P,b:P,curve:string,straightSide=false,atSleeve=true){
  const doc=new DOMParser().parseFromString(raw,'image/svg+xml'),g=[...doc.querySelectorAll('g[transform]')].find(e=>!e.closest('defs')) as SVGGraphicsElement|undefined,p=g?.querySelector('path'),m=g?.transform.baseVal.consolidate()?.matrix;
  if(!p||!m)return raw;const parts=(p.getAttribute('d')??'').match(/M[^M]*/g);if(!parts)return raw;
  const rings=parts.map(d=>flattenPathContours(svgpath(d).matrix([m.a,m.b,m.c,m.d,m.e,m.f]).toString(),2)[0]??[]),index=rings.reduce((n,r,i)=>Math.abs(signedArea(r))>Math.abs(signedArea(rings[n]))?i:n,0),r=rings[index];if(!r.length)return raw;
  const i=near(r,a),j=near(r,b),first=walk(r,i,j),second=walk(r,j,i),len=(ps:P[])=>ps.slice(1).reduce((n,q,k)=>n+distance(q,ps[k]),0),rest=len(first)<len(second)?second:first.reverse();
  const inv=new DOMMatrix([m.a,m.b,m.c,m.d,m.e,m.f]).inverse();
- parts[index]=svgpath('M'+pt(a)+curve+(rest.length>2?'L'+registeredTorsoSide(rest.slice(1,-1),b).map(q=>straightSide&&q.y>b.y&&(b.x<1024?q.x<700:q.x>1348)?{x:b.x,y:q.y}:q).map(pt).join('L'):'')+'Z').matrix([inv.a,inv.b,inv.c,inv.d,inv.e,inv.f]).toString();p.setAttribute('d',parts.filter((_,k)=>k===index||rings[k].every(q=>q.x>700&&q.x<1348&&q.y<900)).join(''));return new XMLSerializer().serializeToString(doc.documentElement);
+ parts[index]=svgpath('M'+pt(a)+curve+(rest.length>2?'L'+(atSleeve?registeredTorsoSide(rest.slice(1,-1),b):rest.slice(1,-1)).map(q=>straightSide&&q.y>b.y&&(b.x<1024?q.x<700:q.x>1348)?{x:b.x,y:q.y}:q).map(pt).join('L'):'')+'Z').matrix([inv.a,inv.b,inv.c,inv.d,inv.e,inv.f]).toString();p.setAttribute('d',parts.filter((_,k)=>k===index||rings[k].every(q=>q.x>700&&q.x<1348&&q.y<900)).join(''));return new XMLSerializer().serializeToString(doc.documentElement);
 }
 
 /** Cut the armhole inward from the sleeve cap while keeping the side seam. */
@@ -71,10 +71,26 @@ export function cutSleevelessTshirtBody(layers: ResolvedGarmentLayer[]): Resolve
     ...layer, svgRaw: symmetricOuterTorso(raw).replace('</svg>', armholes + '</svg>'), panellingClipSvgRaw: undefined,
   } : layer);
 }
+/** Run a polo's shoulders straight into the collar, without the dip or nub the tracing left where they meet. */
+function straightenPoloShoulders(layers:ResolvedGarmentLayer[]):ResolvedGarmentLayer[]{
+ const body=layers.find(l=>l.id==='base')!,neck=layers.find(l=>l.id==='neck');let collar=neck?ring(neck.svgRaw):[];
+ if(!collar.length){const outline=layers.find(l=>l.id==='outline'),support=outline?new DOMParser().parseFromString(outline.svgRaw,'image/svg+xml').querySelector('[data-ink-preserve]'):null;if(support)collar=ring('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g transform="'+(support.getAttribute('transform')??'scale(1)')+'"><path fill="black" d="'+support.getAttribute('d')+'"/></g></svg>');}
+ if(!collar.length)return layers;let raw=body.svgRaw;
+ for(const way of [-1,1]){
+  const edge=way*collar.reduce((n,p)=>Math.max(n,way*p.x),-Infinity),points=ring(raw),top=(x:number)=>{let y=Infinity;for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length];if((a.x>x)!==(b.x>x))y=Math.min(y,a.y+(x-a.x)*(b.y-a.y)/(b.x-a.x));}return y;};
+  const line=[36,44,52,60,68,76,84].map(out=>({x:edge+way*out,y:top(edge+way*out)})).filter(p=>p.y<Infinity);if(line.length<5)continue;
+  const mx=line.reduce((n,p)=>n+p.x,0)/line.length,my=line.reduce((n,p)=>n+p.y,0)/line.length,slope=line.reduce((n,p)=>n+(p.x-mx)*(p.y-my),0)/line.reduce((n,p)=>n+(p.x-mx)**2,0);
+  if(way*slope<.02||way*slope>1.2||line.some(p=>Math.abs(my+slope*(p.x-mx)-p.y)>4))continue;
+  const at=(out:number):P=>({x:edge+way*out,y:my+slope*(edge+way*out-mx)}),inner=at(-14),a=points[near(points,inner)],b=points[near(points,at(60))];
+  if(distance(a,inner)>70)continue;
+  raw=replaceBodyArc(raw,a,b,'L'+pt(inner)+'L'+pt(b),false,false);
+ }
+ return raw===body.svgRaw?layers:layers.map(l=>l.id==='base'?{...l,svgRaw:raw,panellingClipSvgRaw:undefined}:l);
+}
 /** Keep the neck-to-cap shoulder line smooth for every fit, without changing the collar. */
 export function straightenOversizedShoulders(layers:ResolvedGarmentLayer[],fit?:string):ResolvedGarmentLayer[]{
 
- const body=layers.find(l=>l.id==='base'),neck=layers.find(l=>l.id==='neck');if(!body||/polo/i.test(neck?.displayName??''))return layers;
+ const body=layers.find(l=>l.id==='base'),neck=layers.find(l=>l.id==='neck');if(!body)return layers;if(/polo/i.test(neck?.displayName??''))return straightenPoloShoulders(layers);
  let neckPoints=neck?ring(neck.svgRaw):[];
  if(!neckPoints.length){const outline=layers.find(l=>l.id==='outline'),support=outline?new DOMParser().parseFromString(outline.svgRaw,'image/svg+xml').querySelector('[data-ink-preserve],[data-shoulder-neck-boundary]'):null;if(support)neckPoints=ring('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g transform="'+(support.getAttribute('transform')??'scale(1)')+'"><path fill="black" d="'+support.getAttribute('d')+'"/></g></svg>');}
  if(!neckPoints.length)return layers;

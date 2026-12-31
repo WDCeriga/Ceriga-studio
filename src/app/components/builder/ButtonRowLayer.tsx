@@ -6,7 +6,7 @@ import { useClothPaint, type Cloth } from './clothPaint';
 import './button-row.css';
 
 /** The cloth the row is cut from, and how the neckband beside it is ribbed. */
-export interface ButtonRowCloth { body?: Cloth; band?: Cloth; ribPitch?: number }
+export interface ButtonRowCloth { body?: Cloth; band?: Cloth | null; ribPitch?: number }
 
 /** The placket, its buttons and the places to press them. The cut in the fabric is made by the opening itself. */
 export function ButtonRowLayer({ detail, bounds, fabric, neckband, cloth, selected, editable, onSelect, onChange, onDraft }: {
@@ -20,7 +20,7 @@ export function ButtonRowLayer({ detail, bounds, fabric, neckband, cloth, select
   const lift = useRef<{ id: number; y: number; origin: GarmentDetail; next?: GarmentDetail } | null>(null), lifted = useRef(false);
   const [near, setNear] = useState<number | null>(null);
   const drawn = useMemo(() => drawButtonRow(detail, bounds, fabric, neckband, cloth?.ribPitch), [detail, bounds.openingGeometry, bounds.minX, bounds.maxY, fabric, neckband, cloth?.ribPitch]);
-  const id = useId().replace(/:/g, ''), placket = useClothPaint(`${id}p`, drawn.colour, cloth?.body), band = useClothPaint(`${id}b`, drawn.bandColour, cloth?.band ?? cloth?.body);
+  const id = useId().replace(/:/g, ''), placket = useClothPaint(`${id}p`, drawn.colour, cloth?.body), band = useClothPaint(`${id}b`, drawn.bandColour, cloth?.band === null ? undefined : cloth?.band ?? cloth?.body);
   const art = useMemo(() => { const raw = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048">${drawn.art}</svg>`;
     // The weave goes in last: tidying the line work would flatten it.
     return (technical ? normalizeTechnicalSvg(raw, 1, 'outline', false, previewInk) : raw)

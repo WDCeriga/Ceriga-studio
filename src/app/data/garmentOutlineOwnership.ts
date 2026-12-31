@@ -46,7 +46,15 @@ export function withGarmentOutlineOwnership(layers:ResolvedGarmentLayer[], clean
   : strokeRim.map((p,i)=>({...p,y:p.y+7*Math.min(1,i/4,(rim.length-1-i)/4)}));
  const below=(points:{x:number;y:number}[],offset:number)=>points.length>2
   ?'M0,0H'+points[0].x+'V'+(points[0].y+offset)+'L'+points.slice(1).map(p=>p.x.toFixed(3)+','+(p.y+offset).toFixed(3)).join('L')+'V0H2048V2048H0Z':'';
- const paintCut=below(edge,0);
+ // A polo's collar turns in above the shoulder. The body still fills that corner, up to its own shoulder line.
+ const body=polo?layers.find(l=>l.id==='base'):undefined,cloth=body?shoulderFabricGeometry(body.svgRaw).map(poly=>poly[0]):[];
+ const topOf=(x:number)=>{let y=Infinity;for(const ring of cloth)for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];if((a[0]>x)!==(b[0]>x))y=Math.min(y,a[1]+(x-a[0])*(b[1]-a[1])/(b[0]-a[0]));}return y;};
+ const shoulder=(end:number,way:number)=>{const near=topOf(end+way*30),far=topOf(end+way*70);return Number.isFinite(near)&&Number.isFinite(far)?(x:number)=>near+(near-far)/40*((end+way*30-x)*way)-2:undefined;};
+ const ends=polo?[shoulder(left,-1),shoulder(right,1)]:[];
+ const cornered=edge.map(p=>{const line=p.x<left+40?ends[0]:p.x>right-40?ends[1]:undefined;return line?{...p,y:p.x<left+9||p.x>right-9?line(p.x):Math.min(p.y,line(p.x))}:p;});
+ // Beside the collar nothing of the body shows above its shoulder.
+ if(cornered.length){if(ends[0])cornered.unshift(...[-14,-1].filter(out=>left+out<edge[0].x).map(out=>({x:left+out,y:ends[0]!(left+out)})));if(ends[1])cornered.push(...[1,14].filter(out=>right+out>edge.at(-1)!.x).map(out=>({x:right+out,y:ends[1]!(right+out)})));}
+ const paintCut=below(cornered,0);
  const result=layers.map(layer=>{
   if(layer.id!=='outline'&&layer.kind==='solid'&&paintCut){
    const id=key+'-paint-'+layer.id,cut='<defs><mask id="'+id+'" maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048"><path d="'+paintCut+'" fill="white"/></mask></defs>';

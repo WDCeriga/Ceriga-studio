@@ -2,6 +2,7 @@ import type { ResolvedGarmentLayer } from './garmentSvgCatalog';
 import { fabricRings } from './regularConstruction';
 import { signedArea } from '../features/panelling/panellingGeometry';
 import { neckRibbing } from './tshirtNecklineQuality';
+import { neckBandRibs } from './neckBandRibs';
 
 /*
  * Rib width: how far apart the ribs of a neckband, cuff, hem, waistband or ribbed panel sit.
@@ -11,6 +12,8 @@ import { neckRibbing } from './tshirtNecklineQuality';
 
 /** Distance between ribs on the 2048 garment canvas. */
 export const RIB_PITCH = { min: 5, max: 34 };
+/** A neckband without a chosen width. */
+export const NECK_RIB_PITCH = 8.5;
 /** One canvas unit on a garment drawn about 56 cm wide. */
 const MM_PER_UNIT = .65;
 export const ribWidthMm = (pitch: number) => Math.round(pitch * MM_PER_UNIT);
@@ -22,6 +25,8 @@ export const RIB_WIDTHS: { id: string; label: string; pitch?: number }[] = [
   { id: 'wide', label: 'Wide', pitch: 18 },
   { id: 'chunky', label: 'Chunky', pitch: 26 },
 ];
+
+const ribWeight = (pitch: number) => Math.round(Math.max(1, pitch * .24) * 100) / 100;
 
 type Point = [number, number];
 type Rib = [Point, Point];
@@ -96,11 +101,12 @@ export function withRibWidths(layers: ResolvedGarmentLayer[], widths: Record<str
         if (hidden.some(([from, to]) => index >= from && index < to)) return tag;
         const part = ribbedPartOf(tag, layer.id), chosen = part ? widths[part] : undefined;
         const d = /\sd="([^"]*)"/.exec(tag)?.[1];
-        if (!chosen || !d) return tag;
+        // Neck ribs are laid out at their own width already.
+        if (!chosen || !d || /\sdata-rib-width=/.test(tag)) return tag;
         const pitch = clampRibPitch(chosen), next = respaceRibs(d, pitch);
         if (!next) return tag;
         // A wide rib is a groove, not a hairline: it gets broader and softer as the ribs grow.
-        const width = Math.round(Math.max(1, pitch * .24) * 100) / 100;
+        const width = ribWeight(pitch);
         const bare = tag.replace(/\s(?:d|stroke-width|stroke-opacity|opacity|data-rib-weight)="[^"]*"/g, '');
         return bare.replace(/^<path/, `<path data-rib-width="${pitch}" data-rib-weight="${width}" stroke-width="${width}" stroke-opacity=".36" d="${next}"`);
       });
@@ -160,9 +166,12 @@ export function withPresetRibs(layers: ResolvedGarmentLayer[], widths: Record<st
   let result = layers;
   const band = layers.find(layer => layer.id === 'neck');
   if (neck && band && !drawnRibParts(layers).has('neck')) {
+    const pitch = clampRibPitch(widths.neck ?? NECK_RIB_PITCH), lines = neckBandRibs(layers, pitch);
+    if (lines) result = [...result, { id: 'neckRibs', category: 'Rib lines', assetId: 'generated:ribs-neck', displayName: 'Neckband rib lines', kind: 'detail', zIndex: (band.zIndex ?? 20) + 1,
+      svgRaw: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><path data-fixed-ink="true" data-hem-ribs="neck" data-rib-width="${pitch}" data-rib-weight="${ribWeight(pitch)}" fill="none" stroke="#141414" stroke-width="${ribWeight(pitch)}" stroke-opacity=".36" d="${lines}"/></svg>` } as ResolvedGarmentLayer];
     // A front band is a closed loop; a back band is an open strip and needs its own spread.
     const closed = fabricRings(band.svgRaw).filter(ring => Math.abs(signedArea(ring)) > 40).length > 1;
-    const ribs = closed ? neckRibbing(layers) : openNeckRibs(band);
+    const ribs = lines ? undefined : closed ? neckRibbing(layers) : openNeckRibs(band);
     if (ribs?.lines && ribs.clip) result = [...result, ribLayer('neck', 'Neckband rib lines', ribs.lines, ribs.clip, (band.zIndex ?? 20) + 1)];
   }
   for (const id of hems) {

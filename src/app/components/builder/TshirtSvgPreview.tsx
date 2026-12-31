@@ -1,3 +1,4 @@
+import { collarLeafEdge } from '../../data/buttonRow';
 import { fillStitchHoles } from '../../data/inkStitches';
 import {namespaceGarmentSvg} from '../../lib/tshirtSvgUtils';
 import {withHemEdgeWear,hemWearColour} from '../../data/hemEdgeWear';
@@ -64,7 +65,7 @@ import { GARMENT_PREVIEW_CANVAS_CLASS, GARMENT_PREVIEW_CONTAINER_CLASS } from '.
 import { measuredLayerBounds, garmentPreviewBounds, garmentPreviewLayerBounds } from './garmentPreviewBounds';
 import { anchorHoodTrim, detailPlacement, detailRotation, zipHardwareGeometry, detailAsset, type GarmentDetail, type DetailBounds } from '../../data/garmentDetails';
 import { GarmentDetailsOverlay, type DetailEditorState } from './GarmentDetails';
-import { reanchorOpening, compileOpeningGeometry, constructOpenings, openingLayerClip, openingPolygonPath, panellingFullZipCut, zipTapeMouth, hoodZipMouth as hoodMouthOf, type OpeningSource } from '../../data/garmentOpenings';
+import { reanchorOpening, compileOpeningGeometry, constructOpenings, openingLayerClip, openingPolygonPath, panellingFullZipCut, zipTapeMouth, poloZipThroat, hoodZipMouth as hoodMouthOf, type OpeningSource } from '../../data/garmentOpenings';
 import { joinHoodFaceToZip } from '../../data/regularHoodie';
 import { OpeningConstruction } from './OpeningConstruction';
 import { GarmentLabelOverlay } from './GarmentLabelOverlay';
@@ -106,7 +107,7 @@ import {
 } from '../../lib/tshirtSvgUtils';
 import { cn } from '../ui/utils';
 import {useTechnicalDrawing,normalizeTechnicalSvg,TechnicalDrawingContext,RegularConstructionContext,TshirtPreviewInkContext} from '../../lib/technicalDrawing';
-import {drawnRibParts,withPresetRibs,withRibWidths} from '../../data/ribWidth';
+import {drawnRibParts,NECK_RIB_PITCH,withPresetRibs,withRibWidths} from '../../data/ribWidth';
 import {TechnicalLinework} from '../../features/panelling/TechnicalLinework';
 import type { PanelRegion,BoundaryLoop } from '../../features/panelling/panellingTypes';
 import { faceGeometry } from '../../features/panelling/panellingMaterials';
@@ -1097,9 +1098,9 @@ function TshirtSvgPreviewView({
   const customAssetState=useMemo(()=>shapedState(givenAssetState),[givenAssetState]);
   const previewInstance=useId();
   const inheritedTechnical=useTechnicalDrawing();
-  // Traced ribbed neckbands have their ribs in the ink. With its own rib width the band starts smooth and is ribbed again.
+  // Traced ribbed neckbands have ragged ribs in the ink, so the band starts smooth and its ribs are drawn again, edge to edge.
   const ribWidths = fabricAssignments?.ribWidths;
-  const tankRibbedAgain = chosenSelection?.base === TANK_PRESET && !customAssetState?.importedGarment && Boolean(ribWidths?.neck) && (chosenSelection.tankNeckFinish ?? 'rib') === 'rib';
+  const tankRibbedAgain = chosenSelection?.base === TANK_PRESET && !customAssetState?.importedGarment && (chosenSelection.tankNeckFinish ?? 'rib') === 'rib';
   const selection = useMemo(() => tankRibbedAgain ? { ...chosenSelection, tankNeckFinish: 'self' } : chosenSelection, [chosenSelection, tankRibbedAgain]);
   const regularSleeveCleanup=selection?.base!==TANK_PRESET&&regularConstruction&&garmentType==='tshirt'&&fit==='regular'&&(!customAssetState?.shoulderConstruction||customAssetState.shoulderConstruction==='set-in');
   const regularCleanup=regularSleeveCleanup&&detailView==='front';
@@ -1170,7 +1171,7 @@ function TshirtSvgPreviewView({
   const tankTop=chosenSelection?.base===TANK_PRESET;
   const nativeTshirt = garmentType === 'tshirt' && !tankTop && !customAssetState?.importedGarment;
   const crewneck = garmentType === 'hoodie' && !customAssetState?.importedGarment && selection?.hoodieStyle === 'crewneck';
-  const ribbedAgain = tankRibbedAgain || (nativeTshirt || crewneck) && Boolean(ribWidths?.neck) && (chosenNeckFinish ?? 'ribbed') === 'ribbed';
+  const ribbedAgain = tankRibbedAgain || (nativeTshirt || crewneck) && !customCollar && (chosenNeckFinish ?? 'ribbed') === 'ribbed' && !/polo/i.test(getGarmentAsset(selection?.Neck ?? '')?.displayName ?? '');
   const neckFinish = ribbedAgain && !tankRibbedAgain ? 'clean' : chosenNeckFinish;
   const selectedSvgIds = useMemo(() => nativeTshirt
     ? Object.values(applyGarmentSelectionLinks('tshirt', selection, fit))
@@ -1275,11 +1276,12 @@ function TshirtSvgPreviewView({
     }
     const rawOpening = neckFinish === 'raw' && !ready.some(layer => layer.id === 'neck');
     const neckKind=tshirtNeckPackKind(ready.find(layer=>layer.id==='neck')?.displayName??'');
-    const cleanUpperNeck=detailView==='front'&&((fit==='slim'&&neckKind==='thincrew')||
+    // Only the ragged ribbed drawing doubles its upper edge; the smooth one is right as it is.
+    const cleanUpperNeck=detailView==='front'&&!ribbedAgain&&((fit==='slim'&&neckKind==='thincrew')||
       ((fit==='regular'||fit==='oversized')&&(neckKind==='scoop'||neckKind==='polo')));
     const owned=garmentType==='tshirt'&&!rawOpening&&!customAssetState?.importedGarment&&(technical||['slim','regular','boxy','oversized'].includes(fit??''))?withGarmentOutlineOwnership(ready,cleanUpperNeck):ready;
     return owned;
-  },[tankTop,catalogueReady,technical,garmentType,nativeTshirt,sleevePackFit,sleevePackVariant,customAssetState?.importedGarment,preparedLayers,sourceResolvedLayers,fit,neckFinish,detailView,selection,tshirtHemStyles,customAssetState?.torsoCrop,bodyColor]);
+  },[tankTop,catalogueReady,technical,garmentType,nativeTshirt,sleevePackFit,sleevePackVariant,customAssetState?.importedGarment,preparedLayers,sourceResolvedLayers,fit,neckFinish,ribbedAgain,detailView,selection,tshirtHemStyles,customAssetState?.torsoCrop,bodyColor]);
   // The last step, on its own, so a new number only reshapes the finished drawing.
   const widthPercent=measuredWidthPercent(customAssetState,garmentShape);
   const nativeLayers=useMemo(()=>followsNumbers
@@ -1293,9 +1295,10 @@ function TshirtSvgPreviewView({
     ? withHemEdgeWear(attachRegisteredParts(nativeLayers,structuralCustomAssetState,garmentType,fit??'slim',detailView,tshirtHemStyles,uploadedThread),tshirtHemStyles):withHemEdgeWear(nativeLayers,tshirtHemStyles),
     [attachPartsLast,nativeLayers,structuralCustomAssetState,garmentType,fit,detailView,tshirtHemStyles,uploadedThread]);
   const resolvedLayers=useMemo(()=>{
-    if(customAssetState?.importedGarment||!ribWidths)return drawnLayers;
+    if(customAssetState?.importedGarment||!ribWidths&&!ribbedAgain)return drawnLayers;
+    const widths=ribbedAgain?{...ribWidths,neck:ribWidths?.neck??NECK_RIB_PITCH}:ribWidths!;
     const hems=nativeTshirt?drawnLayers.filter(layer=>/Hem/.test(layer.id)&&resolveHemSettings(tshirtHemStyles,layer.id).finish==='ribbed').map(layer=>layer.id):[];
-    return withRibWidths(withPresetRibs(drawnLayers,ribWidths,ribbedAgain,hems),ribWidths);
+    return withRibWidths(withPresetRibs(drawnLayers,widths,ribbedAgain,hems),widths);
   },[customAssetState?.importedGarment,drawnLayers,ribWidths,nativeTshirt,ribbedAgain,tshirtHemStyles]);
   // Ribs drawn on the garment replace the rib fabric once they have their own width.
   const ribsDrawn=useMemo(()=>ribWidths&&!customAssetState?.importedGarment?drawnRibParts(resolvedLayers):undefined,[ribWidths,customAssetState?.importedGarment,resolvedLayers]);
@@ -1840,9 +1843,10 @@ function TshirtSvgPreviewView({
     Math.abs(opening.start.x - (detailBounds.frontNeckCenterX ?? (detailBounds.minX + detailBounds.maxX) / 2)) <= 16 &&
     Math.abs(opening.start.x - opening.end.x) <= 12);
   const poloMouth = poloZip ? zipTapeMouth(poloZip) : undefined;
+  const poloLeafEdge = poloZip && (garmentType === 'tshirt' || selection?.hoodieStyle === 'crewneck') && !customAssetState?.importedGarment ? collarLeafEdge(detailBounds!, poloZip.opening!.start.x, poloZip.opening!.start.y) : '';
   // A button row draws its own collar stand.
-  const poloJoin = poloMouth && !(poloZip && poloZip.buttonRow)
-    ? [poloMouth.left, poloMouth.right].map((edge, index) => {
+  const poloJoin = poloMouth && poloZip && !poloZip.buttonRow
+    ? poloZipThroat(poloZip, detailBounds!)?.line ?? [poloMouth.left, poloMouth.right].map((edge, index) => {
         const center = (poloMouth.left.x + poloMouth.right.x) / 2;
         const offset = garmentType === 'tshirt' ? 60 : 40;
         const startX = center + (index === 0 ? -offset : offset);
@@ -1930,8 +1934,10 @@ function TshirtSvgPreviewView({
   const importedInside = importedBody ? lighterInteriorColour(partColors?.[importedBody.id] ?? bodyColor ?? importedBody.color) : undefined;
   // The button row is cut from the garment's own cloth, and its inside is the lining that already shows at the neck.
   const hasButtonRow = Boolean(openings?.active.some(detail => detail.buttonRow));
+  /** The inside seen through an opening is the same cloth as the inside of the neck above it. */
+  const clothInside = hasButtonRow || (garmentType === 'tshirt' || garmentType === 'hoodie') && !customAssetState?.importedGarment && Boolean(openings?.active.length);
   const rowParts = useMemo(() => {
-    if (!hasButtonRow) return undefined;
+    if (!clothInside) return undefined;
     const drawn = Boolean(customAssetState?.importedGarment);
     const band = drawn ? layers.find(layer => layer.fabricRegion && !isInsideLayer(layer) && ['neckband', 'collar'].includes(layer.category)) : layers.find(layer => layer.id === 'neck');
     const lining = layers.find(layer => layer.id === 'innerBackNeck') ?? (drawn ? layers.find(layer => layer.fabricRegion && isInsideLayer(layer)) : layers.find(layer => layer.id === 'hoodLining' || layer.id === 'hoodInterior'));
@@ -1940,8 +1946,8 @@ function TshirtSvgPreviewView({
       return material && !technicalView ? { fabric: material.fabric, interior: material.interior, intensity: partTextureIntensity(fabricTextureIntensity, id!) } : undefined;
     };
     const ribbed = !drawn && (garmentType === 'tshirt' || selection?.hoodieStyle === 'crewneck') && !detailBounds?.polo && (chosenNeckFinish ?? 'ribbed') === 'ribbed';
-    return { band, lining, liningCloth: cloth(lining?.id), cloth: { body: cloth(importedBody ? importedBody.id : 'base'), band: cloth(band?.id), ribPitch: ribbed ? ribWidths?.neck ?? 6.5 : 0 } };
-  }, [hasButtonRow, layers, fabricParts, fabricAssignments, fabricTextureIntensity, technicalView, garmentType, selection?.hoodieStyle, detailBounds?.polo, chosenNeckFinish, ribWidths?.neck, importedBody ? importedBody.id : undefined, customAssetState?.importedGarment]);
+    return { band, lining, liningCloth: cloth(lining?.id), cloth: { body: cloth(importedBody ? importedBody.id : 'base'), band: !drawn && garmentType === 'hoodie' && selection?.hoodieStyle === 'crewneck' ? null : cloth(band?.id), ribPitch: ribbed ? ribWidths?.neck ?? NECK_RIB_PITCH : 0 } };
+  }, [clothInside, layers, fabricParts, fabricAssignments, fabricTextureIntensity, technicalView, garmentType, selection?.hoodieStyle, detailBounds?.polo, chosenNeckFinish, ribWidths?.neck, importedBody ? importedBody.id : undefined, customAssetState?.importedGarment]);
   const layerColour = (layer: ResolvedGarmentLayer | undefined) => layer && (partColors?.[layer.id] ?? resolveLayerFill(layer, fabricColor, bodyColor));
   const liningColour = layerColour(rowParts?.lining), outsideColour = importedBody ? layerColour(layers.find(layer => layer.id === importedBody.id)) : undefined;
   // The same colour inside and out would hide the opening, so the inside then takes its usual lighter shade.
@@ -2188,8 +2194,8 @@ function TshirtSvgPreviewView({
       >
         {openingView && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" data-opening-live-part="" data-opening-window="" data-widest={openingView.widest || undefined} data-through={openingView.through} data-taken={openingView.taken} data-opening-sliding={openingDraft || detailEditor?.draft?.opening ? '' : undefined} />}
         {!!openings?.removed.length && <svg data-opening-live-part="" viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-          {hasButtonRow && insidePaint.defs && <g dangerouslySetInnerHTML={{ __html: insidePaint.defs }} />}
-          <path data-opening-interior="" d={openingPolygonPath(openings.removed)} {...(hasButtonRow ? { fill: insidePaint.fill, stroke: insidePaint.fill, strokeWidth: importedCloth ? 10 : 3, strokeLinejoin: 'round' as const } : { fill: importedInside ?? openingInsideColor })} fillRule="evenodd" />
+          {clothInside && insidePaint.defs && <g dangerouslySetInnerHTML={{ __html: insidePaint.defs }} />}
+          <path data-opening-interior="" d={openingPolygonPath(openings.removed)} {...(clothInside ? { fill: insidePaint.fill, stroke: insidePaint.fill, strokeWidth: importedCloth ? 10 : 3, strokeLinejoin: 'round' as const } : { fill: importedInside ?? openingInsideColor })} fillRule="evenodd" />
         </svg>}
         {parting && neckBack && (() => {
           // The hood's own lining cloth, so it carries on behind the opening without a change of shade.
@@ -2276,7 +2282,7 @@ function TshirtSvgPreviewView({
               openingCut={importedCloth ? importedCuts ? isInsideLayer(sourceLayer) ? id === 'innerBackNeck' ? importedCuts.hood : importedCuts.lining : sourceLayer.fabricRegion ? importedCuts.hood : importedCuts.ink : undefined
                 : id === 'outline' || id === 'neckOutline' ? openings?.collarInkCut
                 : hoodieFront && (id === 'hoodieBodyLinework' || id === 'bodyStitching' || id.startsWith('stitching') || sourceLayer.svgRaw.includes('data-hoodie-hem-ribs')) ? openings?.inkCut
-                : id === 'neck' || id === 'hoodieNeckRibs' ? openings?.collarCut
+                : id === 'neck' || id === 'neckRibs' || id === 'hoodieNeckRibs' ? openings?.collarCut
                 : id === 'innerBackNeck' && detailBounds?.polo || hoodFace && id !== 'hoodFaceOutline' || openingGeometry.panels.some(panel => panel.id === id) ? openings?.removed : undefined}
               layer={drawingLayer}
               layers={layers}
@@ -2316,7 +2322,10 @@ function TshirtSvgPreviewView({
         })()}
 
         {garmentType==='tshirt'&&!tankTop&&(technical||['slim','regular','boxy','oversized'].includes(fit??''))&&
-          <TechnicalLinework previewInk={!technicalView && !customAssetState?.importedGarment} completeOutline={!customAssetState?.importedGarment} visibleClip={stitchOpeningClip} onSurfacesChange={receiveVisibleSurfaces} repairOnly geometryMarkup={settledGeometry} colour={constructionColor(bodyColor)} stitchOnlyHems={['sleeveHemLeft','sleeveHemRight','bodyHem','underlayerHemLeft','underlayerHemRight'].join(',')}/>}
+          <TechnicalLinework previewInk={!technicalView && !customAssetState?.importedGarment} polo={Boolean(detailBounds?.polo)} completeOutline={!customAssetState?.importedGarment} visibleClip={stitchOpeningClip} onSurfacesChange={receiveVisibleSurfaces} repairOnly geometryMarkup={settledGeometry} colour={constructionColor(bodyColor)} stitchOnlyHems={['sleeveHemLeft','sleeveHemRight','bodyHem','underlayerHemLeft','underlayerHemRight'].join(',')}/>}
+        {poloLeafEdge && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{zIndex:252}} aria-hidden="true">
+          <path data-polo-leaf-edge="" d={poloLeafEdge} fill="none" stroke={constructionColor(bodyColor)} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>}
         {poloJoin && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{zIndex:115}} aria-hidden="true">
           <path data-polo-zip-join="" d={poloJoin} fill="none" stroke={constructionColor(bodyColor)} strokeWidth="3.5" strokeLinecap="round"/>
         </svg>}

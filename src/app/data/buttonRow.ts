@@ -33,6 +33,8 @@ export interface ButtonRow {
   band?: number;
   /** Sits under a polo collar, which only parts as far as its own points. */
   collar?: boolean;
+  /** The polo collar's size against the T-shirt's, when smaller. */
+  collarSize?: number;
   /** Only while the fabric is moving; never saved. */
   motion?: { from: number[]; at: number };
 }
@@ -88,11 +90,18 @@ export function buttonStops(detail: GarmentDetail): number[] {
 
 /** Half the space between a polo collar's points. */
 const COLLAR_POINT = 70;
+/** A sweatshirt's polo collar is drawn smaller than the T-shirt's these sizes were measured on. */
+export function collarSize(bounds: DetailBounds): number | undefined {
+  if (!bounds.polo || bounds.imported) return undefined;
+  const xs = (bounds.openingGeometry?.panels.find(panel => panel.id === 'neck')?.polygons ?? []).flat(2).map(point => point[0]);
+  const size = xs.length ? (xs.reduce((a, b) => Math.max(a, b)) - xs.reduce((a, b) => Math.min(a, b))) / 473 : 1;
+  return size < .9 ? Math.max(.6, Math.round(size * 100) / 100) : undefined;
+}
 function gapeWith(detail: GarmentDetail, undone: number[]) {
   const stops = buttonStops(detail), length = rowLength(detail), full = isFullRow(detail), open = new Set(undone.filter(index => index < stops.length)), base = seat(detail), foot = length - baseDepth(detail);
   const fastened = stops.flatMap((at, index) => open.has(index) ? [] : [{ at, index }]);
   // The collar stays whole: the neck never opens wider than the gap between its points.
-  const room = detail.buttonRow!.collar ? COLLAR_POINT + detail.opening!.width / 2 - base : Infinity;
+  const room = detail.buttonRow!.collar ? COLLAR_POINT * (detail.buttonRow!.collarSize ?? 1) + detail.opening!.width / 2 - base : Infinity;
   return (y: number) => {
     const u = clamp(y, 0, length);
     if (!open.size) return base;
@@ -150,23 +159,37 @@ export function buttonNeckRise(detail: GarmentDetail, bounds: DetailBounds) {
 
 /** The lower half of each polo collar leaf, straight from its point along its bottom edge. The traced leaf also carries old placket tails, so only its clean outer part is measured. */
 function collarLeaves(bounds: DetailBounds, cx: number, y: number): [number, number][][][] {
-  const leaf = (bounds.openingGeometry?.panels.find(panel => panel.id === 'neck')?.polygons ?? []) as number[][][][];
+  const leaf = (bounds.openingGeometry?.panels.find(panel => panel.id === 'neck')?.polygons ?? []) as number[][][][], k = collarSize(bounds) ?? 1, inner = (COLLAR_POINT - 2) * k, outer = 190 * k;
   return [-1, 1].map(way => {
-    const near = crossings(leaf, cx + way * 115).at(-1), far = crossings(leaf, cx + way * 165).at(-1);
-    const slope = near !== undefined && far !== undefined && far > near && far - near < 60 ? (far - near) / 50 : .53;
-    const at = near !== undefined && Math.abs(near - y - 8) < 30 ? near : y + 7, edge = (x: number) => at + (x - 115) * slope;
-    return [[[COLLAR_POINT - 2, edge(COLLAR_POINT - 2)], [190, edge(190)], [190, y - 200], [COLLAR_POINT - 2, y - 200], [COLLAR_POINT - 2, edge(COLLAR_POINT - 2)]].map(([x, py]) => [cx + way * x, py] as [number, number])];
+    const near = crossings(leaf, cx + way * 115 * k).at(-1), far = crossings(leaf, cx + way * 165 * k).at(-1);
+    const slope = near !== undefined && far !== undefined && far > near && far - near < 60 * k ? (far - near) / (50 * k) : .53;
+    const at = near !== undefined && Math.abs(near - y - 8) < 40 ? near : y + 7, edge = (x: number) => at + (x - 115 * k) * slope;
+    return [[[inner, edge(inner)], [outer, edge(outer)], [outer, y - 200], [inner, y - 200], [inner, edge(inner)]].map(([x, py]) => [cx + way * x, py] as [number, number])];
   });
 }
 /** The inner points of a polo collar, where its two leaves come nearest each other above the placket. */
-function collarPoints(bounds: DetailBounds, cx: number, y: number) {
+export function collarPoints(bounds: DetailBounds, cx: number, y: number) {
   const leaf = (bounds.openingGeometry?.panels.find(panel => panel.id === 'neck')?.polygons ?? []) as number[][][][];
+  const k = collarSize(bounds) ?? 1;
   // Down the leaf's inner edge until it turns to run along the stand.
   return [-1, 1].map(way => {
-    const edge = (out: number) => crossings(leaf, cx + way * out + .01).find(at => at > y - 95);
-    for (let out = 105; out > 45; out -= 3) { const here = edge(out), next = edge(out - 3); if (here === undefined || next === undefined) return undefined; if (next - here < 1.6 && here > y - 40) return [cx + way * out, here]; }
+    const edge = (out: number) => crossings(leaf, cx + way * out + .01).find(at => at > y - 95 * k);
+    for (let out = 105 * k; out > 45 * k; out -= 3) { const here = edge(out), next = edge(out - 3); if (here === undefined || next === undefined) return undefined; if (next - here < 1.6 && here > y - 40 * k) return [cx + way * out, here]; }
     return undefined;
   });
+}
+/** The bottom edge of each collar leaf from its point outwards. Taking the old placket away also takes some of this line, so it is drawn again. */
+export function collarLeafEdge(bounds: DetailBounds, cx: number, y: number) {
+  const leaf = (bounds.openingGeometry?.panels.find(panel => panel.id === 'neck')?.polygons ?? []) as number[][][][], points = collarPoints(bounds, cx, y), k = collarSize(bounds) ?? 1;
+  const n = (value: number) => +value.toFixed(2);
+  return [-1, 1].map((way, i) => {
+    const point = points[i]; if (!point) return '';
+    const from = Math.max(Math.abs(point[0] - cx) + 12 * k, 122 * k), rest = Array.from({ length: 13 }, (_, step) => from + step * 5 * k).map(out => [cx + way * out, crossings(leaf, cx + way * out).at(-1)] as const);
+    if (rest.some(([, at], step) => at === undefined || at < point[1] || step > 0 && Math.abs(at - rest[step - 1][1]!) > 7)) return '';
+    // Down the last of the inner edge first, so the point closes.
+    const lead = [12, 6].map(out => [point[0] + way * out * k, crossings(leaf, point[0] + way * out * k).find(at => at > y - 95 * k)] as const).filter(([, at]) => at !== undefined && at < point[1] && at > point[1] - 30 * k);
+    return [...lead, point].map(([x, at], step) => `${step ? 'L' : 'M'}${n(x)},${n(at!)}`).join('') + rest.map(([x, at]) => `L${n(x)},${n(at!)}`).join('');
+  }).join('');
 }
 /** A polo's collar stand parts with the placket below it. */
 export function collarStandGap(detail: GarmentDetail): [number, number][][][] {
@@ -236,7 +259,7 @@ export function createButtonRow(details: GarmentDetail[], bounds: DetailBounds, 
   const bare = length === 'placket' || length === 'split', before = from?.opening && from.buttonRow ? openingKind(from) : undefined, count = bare ? 0 : length === 'full' ? 7 : 3;
   const base = from ?? createGarmentDetail('button', details, BUTTON_COLOUR, 'button-02');
   const row: ButtonRow = { version: 1, placket: 'classic', end: 'square', hole: 'vertical', over: 'right', count, size: .76, undone: [],
-    ...from?.buttonRow, span: Math.round(bounds.maxX - bounds.minX), collar: bounds.polo ? true : undefined, ...(from?.buttonRow ? { count, undone: [], first: undefined } : {}),
+    ...from?.buttonRow, span: Math.round(bounds.maxX - bounds.minX), collar: bounds.polo ? true : undefined, collarSize: collarSize(bounds), ...(from?.buttonRow ? { count, undone: [], first: undefined } : {}),
     // Without buttons there is nothing to press shut, so it starts open.
     ...(bare ? { undone: [0] } : {}) };
   if (length === 'split') row.placket = 'clean';
@@ -301,6 +324,35 @@ export function moveButtons(detail: GarmentDetail, undone: number[], onDraft: ((
 const hex = (value: string | undefined, fallback: string) => /^#[\da-f]{6}$/i.test(value ?? '') ? value! : fallback;
 const luma = (colour: string) => { const n = parseInt(colour.slice(1), 16); return (.299 * (n >> 16) + .587 * (n >> 8 & 255) + .114 * (n & 255)) / 255; };
 
+function bandTurns(detail: GarmentDetail, bounds: DetailBounds) {
+  const { start, width } = detail.opening!, half = width / 2, band = detail.buttonRow!.band, wide = buttonGape(detail)(0), under = (band ? bandSeam(bounds) : undefined) ?? neckEdge(bounds, start.y);
+  return bounds.hoodZipY === undefined && wide - seat(detail) > half * .6 && start.y + (band ?? 0) - Math.min(under(start.x - wide - half), under(start.x + wide + half)) > width * .25;
+}
+/** How far from the centre the neckband's top and bottom edges leave the neckline to run down into the placket. */
+function turnFrom(detail: GarmentDetail, bounds: DetailBounds): [number, number] {
+  const { start, width } = detail.opening!, cx = start.x, band = detail.buttonRow!.band, reach = bandReach(bounds, cx), drop = buttonGape(detail)(band ?? 0), half = width / 2;
+  const leave = (end: number, room: number) => Math.max(end + 2, Math.min(end + Math.max(width * .5, (reach - room - end) * .62), reach - width * .3));
+  const top = leave(drop - half, width), foot = leave(drop + half, 0), seam = band ? bandSeam(bounds) : undefined;
+  if (!seam || bounds.imported) return [top, foot];
+  const neck = neckEdge(bounds, start.y), limit = reach - width * .3;
+  const across = (edge: (x: number) => number, x: number, y: number, from: number) => Array.from({ length: 60 }, (_, i) => from + i * 3).filter(out => out < limit)
+    .reduce<[number, number]>((best, out) => { const away = Math.hypot(out - x, edge(cx + out) - y); return away < best[1] ? [out, away] : best; }, [from, Infinity])[0];
+  const square = across(seam, top, neck(cx + top), Math.max(2, top - 30)), least = Math.min(limit, drop + half + width * .45);
+  // Too tight a turn would kink the lower edge, so both edges then leave a little sooner.
+  return square >= least ? [top, square] : [Math.max(top, across(neck, least, seam(cx + least), top)), least];
+}
+/** Where the neckband used to run before it turned down: its old edge must not show beside the new one. */
+export function turnedNeckline(detail: GarmentDetail, bounds: DetailBounds): [number, number][][][] {
+  if (!detail.buttonRow?.band || bounds.imported) return [];
+  const { start, width } = detail.opening!, turns = bandTurns(detail, bounds), wide = buttonGape(detail)(0);
+  // Hanging level, the band's two ends are drawn again over their own line.
+  if (!turns && neckShut(detail)) return [];
+  const neck = neckEdge(bounds, start.y), out = turns ? turnFrom(detail, bounds)[0] - 1 : wide + width / 2 + 13;
+  const edge = Array.from({ length: 25 }, (_, i) => { const x = start.x - out + out * 2 * i / 24; return [x, neck(x)]; });
+  const ring = [...edge.map(([x, y]) => [x, y - 15] as [number, number]), ...edge.reverse().map(([x, y]) => [x, y + 13] as [number, number])];
+  return [[[...ring, ring[0]]]];
+}
+
 export interface ButtonSpot { index: number; x: number; y: number; done: boolean; hole: { x: number; y: number } }
 /** Everything drawn for the row, in the garment's own 2048 square, plus where to press. */
 export function drawButtonRow(detail: GarmentDetail, bounds: DetailBounds, fabric: string, neckband = fabric, ribPitch = 0): { art: string; spots: ButtonSpot[]; radius: number; outline: string; colour: string; bandColour: string } {
@@ -309,9 +361,8 @@ export function drawButtonRow(detail: GarmentDetail, bounds: DetailBounds, fabri
   const colour = hex(row.colour, hex(fabric, '#D9D9D6')), dark = luma(colour) < .3, line = constructionColor(colour, hex(detail.outline, '#141414'));
   const thread = detail.stitch === 'none' ? 'none' : detail.stitch.toLowerCase() === '#707070' && dark ? '#A8A8A4' : hex(detail.stitch, '#707070');
   const split = isSplit(detail), neck = neckEdge(bounds, start.y), wide = gape(0), seamOf = row.band ? bandSeam(bounds) : undefined, under = seamOf ?? neck, seamY = start.y + (row.band ?? 0);
-  const rise = seamY - Math.min(under(cx - wide - half), under(cx + wide + half));
   /** On a deep neckline the band itself bends down to meet the placket, instead of the placket climbing up to the band. */
-  const bends = bounds.hoodZipY === undefined && wide - seat(detail) > half * .6 && rise > width * .55, points = bounds.polo ? collarPoints(bounds, cx, start.y) : [], level = points[0] && points[1] ? start.y - (points[0][1] + points[1][1]) / 2 : 0, tuck = bounds.polo ? Math.max(8 + 14 * Math.min(1, wide / (COLLAR_POINT + half)), Math.min(level, 30)) : 0, top = (x: number) => tuck ? start.y - tuck : bends ? seamY : under(x), hem = hemEdge(bounds, start.y + length), n = (value: number) => +value.toFixed(2);
+  const bends = bandTurns(detail, bounds), points = bounds.polo ? collarPoints(bounds, cx, start.y) : [], level = points[0] && points[1] ? start.y - (points[0][1] + points[1][1]) / 2 : 0, tuck = bounds.polo && collarSize(bounds) ? Math.max(6, level) : bounds.polo ? Math.max(8 + 14 * Math.min(1, wide / (COLLAR_POINT * (collarSize(bounds) ?? 1) + half)), Math.min(level, 30)) : 0, top = (x: number) => tuck ? start.y - tuck : bends ? seamY : under(x) - (seamOf && !bounds.imported ? 3 : 0), hem = hemEdge(bounds, start.y + length), n = (value: number) => +value.toFixed(2);
   const at = (y: number, offset: number, way: number) => cx + way * gape(y - start.y) + offset;
   const rowsOf = 56, bottom = start.y + length;
   /** A line running down one placket, `offset` from its middle. */
@@ -324,7 +375,9 @@ export function drawButtonRow(detail: GarmentDetail, bounds: DetailBounds, fabri
   const ends = (way: number) => full ? across(way, hem, bottom) : row.end === 'point' ? [[cx - half, bottom], [cx, bottom + half * .8], [cx + half, bottom]] : [[cx - half, bottom], [cx + half, bottom]];
   const around = (way: number) => [...across(way, top, seamY), ...run(way, half), ...ends(way).reverse(), ...run(way, -half).reverse()];
   const strip = (way: number) => path(around(way)) + 'Z', ring = (way: number) => [[around(way) as [number, number][]]];
-  const stroke = (d: string, extra = '', weight = 2) => `<path d="${d}" fill="none" stroke="${line}" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
+  // As heavy as the outlines of the garment it is sewn to.
+  const ink = bounds.imported ? 2 : 3.2;
+  const stroke = (d: string, extra = '', weight = ink) => `<path d="${d}" fill="none" stroke="${line}" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
   const stitch = (d: string) => thread === 'none' ? '' : `<path d="${d}" fill="none" stroke="${thread}" stroke-width="1.5" stroke-dasharray="6 4.5" stroke-linecap="round"/>`;
   const inset = width * .13;
   // The edge that hangs free when the row is open; the other edge is sewn to the body.
@@ -356,8 +409,7 @@ export function drawButtonRow(detail: GarmentDetail, bounds: DetailBounds, fabri
     return `<g data-placket="${onTop ? 'over' : 'under'}">${art}</g>`;
   };
   const bandColour = hex(neckband, colour);
-  // As fine as the neckline it runs on from.
-  const bandLine = bounds.imported ? 2 : 1.45;
+  const bandLine = bounds.imported ? 2 : 3.4;
   /** The neckband's ribs carry on where it turns down, square to its two edges. */
   const ribsBetween = (upper: number[][], lower: number[][]) => {
     if (!ribPitch) return '';
@@ -365,31 +417,33 @@ export function drawButtonRow(detail: GarmentDetail, bounds: DetailBounds, fabri
     for (let i = 1; i < upper.length; i++) along.push(along[i - 1] + (Math.hypot(upper[i][0] - upper[i - 1][0], upper[i][1] - upper[i - 1][1]) + Math.hypot(lower[i][0] - lower[i - 1][0], lower[i][1] - lower[i - 1][1])) / 2);
     let d = '';
     for (let at = ribPitch / 2, i = 1; at < along.at(-1)!; at += ribPitch) { while (along[i] < at) i++; const share = i - 1 + (at - along[i - 1]) / (along[i] - along[i - 1] || 1), [ax, ay] = point(upper, share), [bx, by] = point(lower, share); d += `M${n(ax + (bx - ax) * .06)},${n(ay + (by - ay) * .06)}L${n(ax + (bx - ax) * .94)},${n(ay + (by - ay) * .94)}`; }
-    return `<path data-texture="" d="${d}" fill="none" stroke="${line}" stroke-opacity=".24" stroke-width=".9"/>`;
+    return `<path data-fixed-ink="true" data-rib-weight="${n(Math.max(1, ribPitch * .24))}" d="${d}" fill="none" stroke="#141414" stroke-opacity=".36" stroke-width="${n(Math.max(1, ribPitch * .24))}"/>`;
   };
   // Opened wide, the neckband is still one band: it leaves its usual line and runs down into the placket.
   const reachOf = bandReach(bounds, cx);
   const band = !bends ? '' : [-1, 1].map(way => {
-    const curve = (edge: (x: number) => number, end: number, lean: number, tuckIn = 0) => {
-      const from = Math.max(end + 2, Math.min(end + lean, reachOf - width * .3)), x = cx + way * (from - tuckIn), y = edge(cx + way * from), step = 6;
+    const curve = (edge: (x: number) => number, end: number, from: number, tuckIn = 0) => {
+      const x = cx + way * (from - tuckIn), y = edge(cx + way * from), step = 6;
       // Leave along the band's own direction and arrive along the placket's.
       const dx = -step, dy = edge(cx + way * (from - step)) - y, long = Math.hypot(dx, dy) || 1, pull = (seamY - y) * .4;
       const settle = (gape((row.band ?? 0) + 24) - gape(row.band ?? 0)) / 24;
       // Some necklines are cut a little short of the turn, so this line starts on top of them.
-      const lead = path([18, 12, 6, 0].map(more => Math.min(more, Math.max(0, reachOf - from - 6))).map(more => [x + way * more, edge(cx + way * (from + more))]));
-      return { x, y, lead, d: `C${n(x + way * dx / long * pull)},${n(y + dy / long * pull)} ${n(cx + way * (end - settle * pull))},${n(seamY - pull)} ${n(cx + way * end)},${n(seamY)}` };
+      const lead = path([9, 6, 3, 0].map(more => Math.min(more, Math.max(0, reachOf - from - 6))).map(more => [x + way * more, edge(cx + way * (from + more))]));
+      return { x, y, from, lead, d: `C${n(x + way * dx / long * pull)},${n(y + dy / long * pull)} ${n(cx + way * (end - settle * pull))},${n(seamY - pull)} ${n(cx + way * end)},${n(seamY)}` };
     };
-    const drop = gape(row.band ?? 0), ease = (end: number, room: number) => Math.max(width * .5, (reachOf - room - end) * .62);
-    const inner = curve(neck, drop - half, ease(drop - half, width)), outer = curve(under, drop + half, ease(drop + half, 0), seamOf && !bounds.imported ? 2.6 : 0);
+    const drop = gape(row.band ?? 0);
+    // Both edges leave the neckline straight across from each other, so the ribs carry on without a twist.
+    const [innerFrom, outerFrom] = turnFrom(detail, bounds), tidy = seamOf && !bounds.imported;
+    const inner = curve(neck, drop - half, innerFrom, tidy ? -1.6 : 0), outer = curve(under, drop + half, outerFrom, tidy ? 2.6 : 0);
     const back = `M${n(outer.x)},${n(outer.y)}${outer.d}`;
     const low = cubic(back), high = cubic(`M${n(inner.x)},${n(inner.y)}${inner.d}`), side = path([...low, ...[...high].reverse()]) + 'Z';
     return `<g data-placket-neckband=""><path data-cloth="${seamOf ? 'band' : 'placket'}" d="${side}" fill="${seamOf ? bandColour : colour}"/>${seamOf ? ribsBetween(high, low) : ''}${stroke(`${inner.lead}${inner.d}`, '', bandLine)}${seamOf ? stroke(`${outer.lead}${outer.d}`, '', bandLine) : ''}</g>`;
   }).join('');
   // A shallow neckband keeps its own line: its two ends cross over while closed, and hang level with the placket once open.
-  const lap = Math.max(0, 1 - (wide - seat(detail)) / half), cross = bends || !seamOf ? '' : split || !lap ? neckShut(detail) ? stroke(`M${n(cx)},${n(neck(cx))}L${n(cx)},${n(seamOf(cx))}`) : [-1, 1].map(way => {
+  const lap = Math.max(0, 1 - (wide - seat(detail)) / half), cross = bends || !seamOf ? '' : split || !neckShut(detail) ? neckShut(detail) ? stroke(`M${n(cx)},${n(neck(cx))}L${n(cx)},${n(seamOf(cx))}`) : [-side, side].map(way => {
       // Each end of the band is drawn to finish exactly on its placket's edge.
       const x = at(start.y, -way * half, way), foot = at(seamY, -way * half, way), far = Array.from({ length: 9 }, (_, i) => i / 8 * (width + 14));
-      const upper = far.map(out => [x + way * out, neck(x + way * out)]), lower = far.map(out => [foot + way * out, seamOf(foot + way * out)]);
+      const sit = bounds.imported ? 0 : 1.8, upper = far.map(out => [x + way * out, neck(x + way * out) + sit]), lower = far.map(out => [foot + way * out, seamOf(foot + way * out) - sit]);
       return `<path data-cloth="band" d="${path([...upper, ...[...lower].reverse()])}Z" fill="${bandColour}"/>${ribsBetween(upper, lower)}${stroke(path([...[...upper].reverse(), ...lower]))}`; }).join('')
     : (() => { const x = at(start.y, -side * half, side), up = x + side * half * 1.15 * lap;
       // The two sides of a V meet in a straight seam at its point.

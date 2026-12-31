@@ -12,7 +12,7 @@ import {useTechnicalDrawing,normalizeTechnicalSvg,useTshirtPreviewInk} from '../
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Copy, CopyPlus, Plus, Upload, Trash2, FlipHorizontal2, FlipVertical2, RotateCcw, RotateCw, ArrowDownToLine, Maximize, ZoomIn, AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, AlignStartVertical, AlignEndVertical } from 'lucide-react';
 import type { GarmentView } from '../../data/garmentView';
-import { createOpening, openingNecklineReach, garmentPanelSpanAtY, zipEdgeFit, type ZipEdgeFit } from '../../data/garmentOpenings';
+import { createOpening, openingNecklineReach, garmentPanelSpanAtY, zipEdgeFit, zipNeckFit, type ZipEdgeFit } from '../../data/garmentOpenings';
 import { OpeningControls } from './OpeningControls';
 import { BUTTON_COLOUR, canOpenWithButtons, createButtonRow, opensCentreFront, pipingFor, type ButtonRowLength } from '../../data/buttonRow';
 import { ButtonOpeningPrompt, ButtonOpeningTiles, ButtonRowControls } from './ButtonRowControls';
@@ -22,7 +22,7 @@ import { ZipPullControls } from './ZipPullControls';
 import { pullArtBox } from '../../data/zipLook';
 import { isZipAsDrawn } from '../../data/importedZips';
 import { GARMENT_DETAIL_ASSETS, GARMENT_DETAIL_OPTIONS, keepsDrawnPull, zipPullAngle, zipTabY, zipPullStyle, zipPullScale, zipHardwareGeometry, adjustZipPull, anchorHoodTrim, createGarmentDetail, detailAsset, detailAxisScale, detailPlacement, detailLocksProportions, detailScale, detailSvg, resizeGarmentDetail, detailRotation, alignGarmentZip, setDetailTransform, detailGesture, alignGarmentDetail,
-  placeTrouserUtility, type GarmentDetail, type GarmentDetailType, type GarmentDetailVariant, type DetailBounds, type DetailGuide, type DetailAlignment } from '../../data/garmentDetails';
+  placeTrouserUtility, type GarmentDetail, type ZipArtworkFit, type GarmentDetailType, type GarmentDetailVariant, type DetailBounds, type DetailGuide, type DetailAlignment } from '../../data/garmentDetails';
 import { ClothingFontPicker } from './shell/ClothingFontPicker';
 import { ensureStudioFont } from '../../lib/studioFontCatalog';
 import { PatchEditOverlay, type PatchTarget } from './PatchEditOverlay';
@@ -157,7 +157,7 @@ function ZipPullMeasurements({ detail, bounds, onChange, referenceWidthCm, unit 
 const freeZip = (detail: GarmentDetail): Partial<GarmentDetail> => detail.zipDrawing ? { importedClosureId: undefined, importedClosureParts: undefined, zipDrawing: undefined, zipAsDrawn: undefined, zipSliderPosition: 0,
   ...(detail.opening ? { opening: { ...detail.opening, rails: undefined } } : {}) } : {};
 function DetailArtwork({ detail, ratio, joinedNeckline, garmentWidth, integratedPlacket, fit }: {
-  fit?: ZipEdgeFit;
+  fit?: ZipEdgeFit | ZipArtworkFit;
   detail: GarmentDetail; ratio: number; joinedNeckline: boolean; garmentWidth: number; integratedPlacket: boolean;
 }) {
   const technical=useTechnicalDrawing();
@@ -668,7 +668,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
       const sourceHeight = sourceWidth * placement.height / placement.width;
       const curveRoute=current.opening?.curve?.length?zipRoute(current.opening):undefined;
       const hardwareHeight=curveRoute?curveRoute.length/current.opening!.width*sourceWidth:sourceHeight;
-      const fit = detail.type === 'zip' ? zipEdgeFit(current, bounds) : undefined;
+      const fit = detail.type === 'zip' ? zipEdgeFit(current, bounds) ?? zipNeckFit(current, bounds) : undefined;
       const hardware = zipHardwareGeometry(current, sourceWidth, hardwareHeight, fit ? fit.enter * sourceWidth / current.opening!.width : 0);
       const curvedPull=curveRoute?(()=>{const o=current.opening!,scale=placement.width/sourceWidth,dy=o.end.y-o.start.y,dx=o.end.x-o.start.x,len=Math.hypot(dx,dy)||1,at=hardware.pullY*scale,p=curveRoute.at(at),q=curveRoute.at(at+1),rx=p.x-o.start.x,ry=p.y-o.start.y;return{x:sourceWidth/2+(rx*dy/len-ry*dx/len)/scale,y:(rx*dx/len+ry*dy/len)/scale,angle:(Math.atan2(q.y-p.y,q.x-p.x)-Math.atan2(dy,dx))*180/Math.PI}})():undefined;
       const flipX = current.flipX && !curveRoute, flipY = current.flipY && !curveRoute;

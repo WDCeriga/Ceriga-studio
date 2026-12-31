@@ -1,8 +1,8 @@
 import {zipRoute,mapZipCurve,refitZipCurve,zipClearance,zipShape,enterZip,fitZipCurve,zipPathPoints,MAX_ZIP_POINTS,type ZipAnchor,type ZipInward,type ZipShape} from '../lib/zipCurve';
-import { belowNeckline, buttonMouth, collarStandGap, buttonGapProfile, buttonNeckRise, buttonOpenAmount, neckbandDepth, isSplit } from './buttonRow';
+import { collarSize, neckEdge, collarPoints, turnedNeckline, belowNeckline, buttonMouth, collarStandGap, buttonGapProfile, buttonNeckRise, buttonOpenAmount, neckbandDepth, isSplit } from './buttonRow';
 import polygonClipping, { type MultiPolygon, type Ring } from 'polygon-clipping';
 import svgpath from 'svgpath';
-import { detailPlacement, detailRotation, type DetailBounds, type GarmentDetail } from './garmentDetails';
+import { detailPlacement, detailRotation, type DetailBounds, type GarmentDetail, type ZipArtworkFit } from './garmentDetails';
 
 export type OpeningPlacement = 'neckline' | 'shoulder' | 'side-seam' | 'hem' | 'full-front' | 'free';
 export type OpeningPoint = { x: number; y: number };
@@ -695,7 +695,7 @@ export function reanchorOpening(detail:GarmentDetail,bounds:DetailBounds):Garmen
  let opening=detail.opening;
  if(!opening||!['neckline','full-front'].includes(opening.attachment))return detail;
  const span = Math.round(bounds.maxX - bounds.minX);
- if (detail.buttonRow && (Math.abs((detail.buttonRow.span ?? 0) - span) > 2 || Boolean(detail.buttonRow.collar) !== Boolean(bounds.polo))) detail = { ...detail, buttonRow: { ...detail.buttonRow, span, collar: bounds.polo ? true : undefined } };
+ if (detail.buttonRow && (Math.abs((detail.buttonRow.span ?? 0) - span) > 2 || Boolean(detail.buttonRow.collar) !== Boolean(bounds.polo) || detail.buttonRow.collarSize !== collarSize(bounds))) detail = { ...detail, buttonRow: { ...detail.buttonRow, span, collarSize: collarSize(bounds), collar: bounds.polo ? true : undefined } };
  if (detail.buttonRow) { const band = neckbandDepth(bounds, opening.start.x, opening.start.y) || undefined; if (Math.abs((detail.buttonRow.band ?? 0) - (band ?? 0)) > 2) detail = { ...detail, buttonRow: { ...detail.buttonRow, band } }; }
  if (detail.variant === 'zip-05' && detail.zipBottomOpening !== undefined) detail = { ...detail, variant: 'zip-06' };
  if (bounds.imported) { const sewn = sewLaidOnZip(detail, bounds); if (sewn) return sewn; }
@@ -794,6 +794,33 @@ export function validateOpening(detail: GarmentDetail, bounds: DetailBounds): { 
     return { status: reasons.length ? 'Needs Review' : 'Valid', reasons };
   } catch { return { status: 'Invalid', reasons: ['The contour cannot produce a reliable opening.'] }; }
 }
+/** A zip sewn into a neckline ends along that neckline, not in a square block above it. */
+export function zipNeckFit(detail: GarmentDetail, bounds: DetailBounds): ZipArtworkFit | undefined {
+  const opening = detail.opening;
+  if (!opening?.frontNeckJoin || detail.buttonRow || bounds.polo || bounds.imported || !bounds.tshirtFront || opening.curve?.length || opening.rails || !isCenterFrontOpening(opening, bounds)) return undefined;
+  const mouth = zipTapeMouth(detail), { x: cx, y: top } = opening.start;
+  if (!mouth) return undefined;
+  const neck = neckEdge(bounds, top), half = (mouth.right.x - mouth.left.x) / 2, gap = Math.max(0, half - opening.width * ZIP_TAPE);
+  // The neckline only falls towards the centre. Where a V's own edge gives out near its point, its slope carries on.
+  const steps = 24, sides = [-1, 1].map(way => { const ys: number[] = [];
+    for (let i = 0; i <= steps; i++) { const y = neck(cx + way * half * (1 - i / steps)), last = ys[i - 1], fall = i > 3 ? (last - ys[i - 4]) / 3 : 0; ys.push(last !== undefined && (y < last - .5 || y > last + half / steps * 4) ? last + Math.max(0, fall) : Math.max(top, y)); }
+    return ys; });
+  const at = (x: number) => { const ys = sides[x < cx ? 0 : 1], i = Math.max(0, Math.min(steps, (1 - Math.abs(x - cx) / half) * steps)), j = Math.min(steps - 1, Math.floor(i)); return ys[j] + (ys[j + 1] - ys[j]) * (i - j); };
+  const line = (from: number, to: number) => Array.from({ length: 13 }, (_, i) => { const x = cx + from + (to - from) * i / 12; return [x, at(x)]; });
+  const across = [...line(-half, -gap), ...line(-gap, gap).slice(1), ...line(gap, half).slice(1)], low = opening.end.y + 200;
+  if (Math.max(...across.map(point => point[1])) - top > opening.width * 2.5) return undefined;
+  const ring = [[cx - half - 60, at(cx - half)], ...across, [cx + half + 60, at(cx + half)], [cx + half + 60, low], [cx - half - 60, low], [cx - half - 60, at(cx - half)]];
+  return { top: 0, bottom: 0, enter: Math.max(0, at(cx) - top) + 5, footprint: [[ring]], edges: [line(-half, -gap - 1.5), line(gap + 1.5, half)] };
+}
+/** Where a zip meets a polo: the neckline runs from each collar point straight to the top of the tape, with only the inside showing above it. */
+export function poloZipThroat(detail: GarmentDetail, bounds: DetailBounds): { line: string; above: MultiPolygon } | undefined {
+  const opening = detail.opening;
+  if (!opening || detail.buttonRow || !bounds.polo || !bounds.tshirtFront || opening.curve?.length || !isCenterFrontOpening(opening, bounds) || !['neckline', 'full-front'].includes(opening.attachment)) return undefined;
+  const mouth = zipTapeMouth(detail), points = mouth && collarPoints(bounds, opening.start.x, opening.start.y), [left, right] = points ?? [];
+  if (!mouth || !left || !right || left[1] >= mouth.left.y || right[1] >= mouth.right.y || left[0] > mouth.left.x + 40 || right[0] < mouth.right.x - 40) return undefined;
+  const ends: [number, number][] = [[left[0], left[1]], [mouth.left.x, mouth.left.y], [mouth.right.x, mouth.right.y], [right[0], right[1]]];
+  return { line: `M${ends[0]}L${ends[1]}M${ends[3]}L${ends[2]}`, above: [[[...ends, [right[0], right[1] - 12], [left[0], left[1] - 12], ends[0]]]] };
+}
 export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds): OpeningConstructionGeometry {
   const geometry = bounds.openingGeometry;
   const fabric = geometry?.fabric ?? [];
@@ -819,7 +846,8 @@ export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds
       Math.abs(opening.start.x - opening.end.x) <= 12 && !opening.curve?.length &&
       Math.abs(opening.start.y - bounds.hoodZipY) < opening.width;
     const integratedPlacket = isIntegratedFrontZip(detail, bounds);
-    const cutPadding = detail.buttonRow && bounds.hoodZipY !== undefined ? 0 : integratedPlacket || hoodFullZip ? opening.width * ZIP_TAPE : 0;
+    // The cloth runs on a little under the tape, so no sliver shows beside it.
+    const cutPadding = detail.buttonRow && bounds.hoodZipY !== undefined ? 0 : integratedPlacket || hoodFullZip ? opening.width * ZIP_TAPE - (detail.buttonRow ? 0 : 2) : 0;
     let cut = polygonClipping.intersection(material, openingGap(detail, cutPadding, Math.max(2, reach), tail));
     if (reach > 0 && !fit) {
       const neck = geometry!.panels.filter(panel => panel.role === 'neck').flatMap(panel => panel.polygons);
@@ -830,10 +858,12 @@ export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds
     const front = detail.buttonRow && belowNeckline(detail, bounds);
     if (front) cut = polygonClipping.intersection(cut, front);
     if (detail.buttonRow && bounds.polo) { const stand = collarStandGap(detail); if (stand.length) { cut = polygonClipping.union(cut, stand); standCut = polygonClipping.union(standCut, stand); } }
+    const throat = poloZipThroat(detail, bounds);
+    if (throat) cut = polygonClipping.union(cut, throat.above);
     removed = removed.length ? polygonClipping.union(removed, cut) : cut;
     // Ink extends beyond filled contours; clear the entire tape footprint, not only removed fabric.
     // Seams traced from an upload are one drawing on top, so they stop at the facing beside the tape.
-    let ink = fit ? fit.footprint : openingGap(detail, detail.buttonRow && isSplit(detail) ? opening.width : bounds.imported ? opening.width / 2 + (detail.buttonRow ? 2 : 9) : opening.width * ZIP_TAPE + 1, Math.max(2, reach));
+    let ink = fit ? fit.footprint : openingGap(detail, detail.buttonRow && isSplit(detail) ? opening.width : bounds.imported ? opening.width / 2 + (detail.buttonRow ? 2 : 9) : opening.width * ZIP_TAPE + (integratedPlacket && !detail.buttonRow ? -2 : 1), Math.max(2, reach));
     if (front) ink = polygonClipping.intersection(ink, front);
     if (shirtJoin && !bounds.polo) {
       // Let the cut reach above the stops so a traced band cannot bridge the
@@ -852,20 +882,20 @@ export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds
   if (poloThroat !== undefined && candidates.some(({opening}) => opening &&
     (opening.attachment === 'neckline' || opening.attachment === 'full-front' || isCenterFrontOpening(opening, bounds)))) {
       const x = centerFrontX(bounds), y = poloThroat;
-      const half = 105;
+      const k = collarSize(bounds) ?? 1, half = 105 * k;
       const bottom = Math.max(y + 150, bounds.necklineY ?? y);
-      const lowerHalf = 58;
+      const lowerHalf = 58 * k;
       const local: MultiPolygon = [[[[x-half,y],[x+half,y],[x+lowerHalf,bottom],[x-lowerHalf,bottom],[x-half,y]]]];
       // The original placket's topstitch can sit just above the fabric seam.
       // Clear that ink separately so the repair fabric never climbs into the collar.
       const topstitch: MultiPolygon = [[[[x-half,y-12],[x+half,y-12],[x+half,y+3],[x-half,y+3],[x-half,y-12]]]];
-      const left = x - 76, right = x + 76;
-      const join: MultiPolygon = [[[[left,y],[right,y],[right,y+32],[left,y+32],[left,y]]]];
+      const left = x - 76 * k, right = x + 76 * k;
+      const join: MultiPolygon = [[[[left,y],[right,y],[right,y+32*k],[left,y+32*k],[left,y]]]];
       poloJoinInk = join;
       inkCut = polygonClipping.union(inkCut, local, topstitch, join);
       placketCut = polygonClipping.union(local, [[[
-        [x - 52, y - 7], [x + 52, y - 7], [x + 64, y + 1],
-        [x - 64, y + 1], [x - 52, y - 7],
+        [x - 52 * k, y - 7], [x + 52 * k, y - 7], [x + 64 * k, y + 1],
+        [x - 64 * k, y + 1], [x - 52 * k, y - 7],
       ]]]);
   }
   let remaining: MultiPolygon | undefined;
@@ -875,7 +905,8 @@ export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds
   let collarCut = frontBandCut.length ? polygonClipping.union(removed, frontBandCut) : removed;
   // The traced outline also contains the old button placket. Retire only
   // its narrow tails below the collar-to-placket junction.
-  let collarInkCut = inkCut;
+  const turned = active.flatMap(detail => turnedNeckline(detail, bounds));
+  let collarInkCut = turned.length ? polygonClipping.union(inkCut, turned) : inkCut;
   if (poloCollar?.length) {
     const legacyInk = polygonClipping.union(
       placketCut.map(polygon => polygon.map(ring =>
@@ -891,13 +922,13 @@ export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds
     // The stock asset includes the button-placket tails in its fill as well.
     // Protect the collar near the throat only, where its edges meet the zip.
     const collarLimit = poloThroat! - 7;
-    const center = centerFrontX(bounds);
+    const center = centerFrontX(bounds), k = collarSize(bounds) ?? 1;
     // The pointed leaves slope below the throat on either side. The stock
     // button-placket tails occupy the narrow centre below that same line.
     const collarZone: MultiPolygon = [[[
       [0, 0], [2048, 0], [2048, collarLimit + 80],
-      [center + 180, collarLimit + 90], [center + 52, collarLimit],
-      [center - 52, collarLimit], [center - 180, collarLimit + 90],
+      [center + 180 * k, collarLimit + 90 * k], [center + 52 * k, collarLimit],
+      [center - 52 * k, collarLimit], [center - 180 * k, collarLimit + 90 * k],
       [0, collarLimit + 80], [0, 0],
     ]]];
     const collarProtection = protectedEdges.length ? polygonClipping.intersection(polygonClipping.union(protectedEdges[0],...protectedEdges.slice(1)), collarZone) : [];
@@ -909,10 +940,10 @@ export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds
       // below the throat. They sit inside the collar protection envelope.
       const y = poloThroat!;
       const returns: MultiPolygon = [[[
-        [center - 120, y + 12], [center - 67, y - 16],
-        [center + 67, y - 16], [center + 120, y + 12],
-        [center + 120, y + 42], [center - 120, y + 42],
-        [center - 120, y + 12],
+        [center - 120 * k, y + 12], [center - 67 * k, y - 16 * k],
+        [center + 67 * k, y - 16 * k], [center + 120 * k, y + 12],
+        [center + 120 * k, y + 42 * k], [center - 120 * k, y + 42 * k],
+        [center - 120 * k, y + 12],
       ]]];
       retiredPlacket = polygonClipping.union(retiredPlacket, returns);
       placketCut = polygonClipping.union(placketCut, returns);

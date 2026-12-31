@@ -596,7 +596,7 @@ export function alignGarmentZip(detail: GarmentDetail, bounds: DetailBounds, mod
 const detailTemplates = new Map<string, Element>();
 
 /** A zip joined to the edge it starts from, in drawing units. See zipEdgeFit. */
-export interface ZipArtworkFit { top: number; bottom: number; enter: number; footprint: number[][][][]; clipId?: string }
+export interface ZipArtworkFit { top: number; bottom: number; enter: number; footprint: number[][][][]; clipId?: string; /** Drawn instead of the footprint's whole outline. */ edges?: number[][][] }
 
 export function zipHardwareGeometry(detail: GarmentDetail, width: number, height: number, enter = 0) {
   const hardwareScale = Math.min(Number.isFinite(detail.zipHardwareScale) ? Math.max(.01, detail.zipHardwareScale!) : detail.opening ? width / 40 : 1, height / (detail.opening?.rails ? 170 : 240));
@@ -823,11 +823,12 @@ function sewZipToEdge(svg: Element, detail: GarmentDetail, fit: ZipArtworkFit, w
   const { start, end, width: drawn, curve } = detail.opening!;
   const chord = Math.hypot(end.x - start.x, end.y - start.y) || 1, scale = drawn / width;
   const dx = (end.x - start.x) / chord, dy = (end.y - start.y) / chord;
-  const d = fit.footprint.map(polygon => polygon.map(ring => `M${ring.map(([x, y]) => {
+  const line = (ring: number[][]) => `M${ring.map(([x, y]) => {
     const rx = x - start.x, ry = y - start.y;
     const across = width / 2 + (rx * dy - ry * dx) / scale, along = (rx * dx + ry * dy) / scale;
     return `${+(detail.flipX && !curve?.length ? width - across : across).toFixed(2)},${+(detail.flipY && !curve?.length ? height - along : along).toFixed(2)}`;
-  }).join('L')}Z`).join('')).join('');
+  }).join('L')}`;
+  const d = fit.footprint.map(polygon => polygon.map(ring => `${line(ring)}Z`).join('')).join('');
   const create = (tag: string, attributes: Record<string, string>) => {
     const element = svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', tag);
     Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value));
@@ -840,7 +841,7 @@ function sewZipToEdge(svg: Element, detail: GarmentDetail, fit: ZipArtworkFit, w
   Array.from(svg.children).filter(child => !child.hasAttribute('data-zip-pull')).forEach(child => sewn.appendChild(child));
   svg.insertBefore(sewn, svg.firstChild);
   svg.insertBefore(defs, sewn);
-  const outline = create('path', { d, fill: 'none', stroke: 'var(--detail-outline, black)', 'stroke-width': '1', 'data-zip-edge': '' });
+  const outline = create('path', { d: fit.edges?.map(line).join('') ?? d, fill: 'none', stroke: 'var(--detail-outline, black)', 'stroke-width': fit.edges ? '1.8' : '1', 'stroke-linecap': 'round', 'data-zip-edge': '' });
   svg.insertBefore(outline, sewn.nextSibling);
 }
 
