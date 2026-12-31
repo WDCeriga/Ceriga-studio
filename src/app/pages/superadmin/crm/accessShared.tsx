@@ -1,6 +1,7 @@
+import { BackButton } from '../../../components/ui/BackButton';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../../i18n/i18n';
 import { Link } from 'react-router';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import type { SuperAdminUser } from '../../../data/superadminMock';
 import type { AccessAudience } from '../../../data/crmAccessMock';
 import { AUDIENCE_META } from '../../../data/crmAccessMock';
@@ -116,12 +117,6 @@ export function BackLink({ to, label }: { to: string; label: string }) {
   useCerigaTranslation();
 
   return (
-    <Link
-      to={to}
-      className="mb-2 inline-flex items-center gap-2 text-xs font-medium text-white/45 transition hover:text-white/80"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" />
-      {cerigaTranslateLabel(label)}
-    </Link>
+    <BackButton to={to} className="mb-2">{cerigaTranslateLabel(label)}</BackButton>
   );
 }

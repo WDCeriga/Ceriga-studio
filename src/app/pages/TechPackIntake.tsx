@@ -1,3 +1,4 @@
+import { BackButton } from '../components/ui/BackButton';
 import {TechPackProcessing} from '../components/TechPackProcessing';
 import { RETURN_STATE, useEditorExit } from '../lib/navigation';
 import { ILLUSTRATOR_ACCEPT } from '../lib/illustrator';
@@ -307,7 +308,7 @@ export function TechPackIntake(){
   const pdfShown=Boolean(phase==='review'&&pdfPage&&pdfUrl);
   return <div className="tpx" data-phase={phase} data-pdf={pdfShown||undefined} data-resizing={pdfDragging||undefined} style={{'--tpx-pdf-w':pdfWidth+'px'} as CSSProperties}>
     <header className="tpx-bar">
-      <Link to={exit.to} state={RETURN_STATE} className="tpx-back" aria-label={`Back to ${exit.label}`}><ArrowLeft size={15}/></Link>
+      <BackButton to={exit.to} state={RETURN_STATE} iconOnly>{`Back to ${exit.label}`}</BackButton>
       <strong className="tpx-bar-title">Tech pack</strong>
       {draft&&phase!=='upload'&&<span className="tpx-bar-file" title={draft.filename}>{draft.filename}</span>}
       <span className="tpx-bar-end">

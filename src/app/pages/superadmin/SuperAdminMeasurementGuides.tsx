@@ -1,8 +1,9 @@
+import { BackButton } from '../../components/ui/BackButton';
 import { garmentAssetLabel } from '../../components/builder/TshirtAssetChoiceGrid';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
-import { ArrowLeft, Move, Plus, Trash2, Minus, Sparkles, RefreshCw } from 'lucide-react';
+import { Navigate, useParams } from 'react-router';
+import { Move, Plus, Trash2, Minus, Sparkles, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -270,12 +271,7 @@ export function SuperAdminMeasurementGuides() {
   return (
     <div className="flex min-h-[calc(100dvh-5.5rem)] flex-col gap-5 lg:min-h-[calc(100dvh-6rem)]">
       <div className="shrink-0">
-        <Link
-          to={`/superadmin/crm/bases/${garmentType}`}
-          className="inline-flex items-center gap-2 text-xs font-medium text-white/45 hover:text-white/80"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          {cerigaTranslateLabel(garmentLabel)}{" "}{cerigaTranslate("interface.text_cae662172fd450bb")}</Link>
+        <BackButton to={`/superadmin/crm/bases/${garmentType}`}>{cerigaTranslateLabel(garmentLabel)}{" "}{cerigaTranslate("interface.text_cae662172fd450bb")}</BackButton>
         <h1 className="mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl">{cerigaTranslate("interface.text_2f794813748d278e")}</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-white/55">{cerigaTranslate("interface.text_8beac5b67e2f4bfe")}</p>
       </div>

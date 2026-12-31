@@ -1,7 +1,8 @@
+import { BackButton } from '../../components/ui/BackButton';
 import {activeLocale,useCerigaTranslation} from '../../i18n/i18n';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router';
-import {ArrowLeft,ArrowUpRight,ChevronLeft,ChevronRight} from 'lucide-react';
+import {ArrowUpRight,ChevronLeft,ChevronRight} from 'lucide-react';
 import {categories,terms,OrderCommunication} from '../../components/orders/OrderCommunication';
 import {getSupabase} from '../../lib/supabaseClient';
 import {orderReference} from '../../lib/factoryOrderHistory';
@@ -111,7 +112,7 @@ export function SuperAdminOrderCommunication(){
   const row=rows.find(item=>item.id===selectedRow?.id&&item.order_id===selected)??(selectedRow?.order_id===selected?selectedRow:rows.find(item=>item.order_id===selected)??null);
   const p=row?.proposal;
   return <div className="sa-page communication-review communication-detail">
-   <p className="sa-crumb"><button type="button" className="communication-back" onClick={()=>select(null)}><ArrowLeft size={14} aria-hidden/>{label('Customer requests')}</button>{row&&<><span aria-hidden="true"> / </span>{requestReference(row.id)}</>}</p>
+   <div className="ceriga-back-row"><BackButton onClick={()=>select(null)}>{label('Customer requests')}</BackButton>{row&&<span className="sa-crumb">{requestReference(row.id)}</span>}</div>
    <header className="sa-page-head">
     <div>
      <h1>{row?label(categories[row.category]):orderReference(selected)}</h1>

@@ -1,3 +1,4 @@
+import { BackButton } from '../components/ui/BackButton';
 import { translateInterface as cerigaTranslate, translateInterfaceLabel as cerigaTranslateLabel, useCerigaTranslation } from '../i18n/i18n';
 import { LanguageSelect } from '../i18n/LanguageProvider';
 import { useEffect, useState } from 'react';
@@ -74,9 +75,7 @@ export function ResetPassword() {
   return (
     <div className="flex min-h-screen items-center justify-center overflow-x-hidden bg-[#09090B] px-5 py-8">
       <div className="w-full max-w-[390px]">
-        <Link to="/" className="mb-5 inline-flex items-center text-[11px] uppercase tracking-wider text-white/60 transition-colors hover:text-white">
-          ← {t('authentication.backHome')}
-        </Link>
+        <BackButton to="/" className="mb-5 text-white">{t('authentication.backHome')}</BackButton>
 
         <div className="rounded-2xl border border-[#252528] bg-white/5 p-6">
           <div className="mb-3 flex justify-end"><LanguageSelect /></div>

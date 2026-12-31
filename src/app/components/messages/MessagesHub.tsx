@@ -1,6 +1,7 @@
+import { BackButton } from '../ui/BackButton';
 import { OrderShelf } from '../manufacturer/floor/OrderShelf';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, MoreHorizontal, Pin, Plus, Search, Star } from 'lucide-react';
+import { ArrowDown, MoreHorizontal, Pin, Plus, Search, Star } from 'lucide-react';
 import { activeLocale, translateInterfaceLabel, useCerigaTranslation } from '../../i18n/i18n';
 import { useAuth } from '../../contexts/AuthContext';
 import { ChatDay, ChatMessageActions, ChatOrderPicker, ChatOrderReference, chatDayKey } from '../chat/ChatTools';
@@ -232,7 +233,7 @@ function Conversation({ role, me, thread, list, sideOpen, sideTab, onSide, onBac
   return <>
     <section className="mh-chat" aria-label={h('conversation')}>
       <header className="mh-chat-head">
-        <button type="button" className="mh-icon mh-back" aria-label={h('back')} onClick={onBack}><ArrowLeft size={16} aria-hidden /></button>
+        <BackButton className="mh-back" iconOnly aria-label={h('back')} onClick={onBack}>{h('back')}</BackButton>
         {threadAvatar(thread, role, 'lg')}
         <div className="mh-chat-title"><h2>{thread.is_group ? '# ' + title : title}</h2>{subtitle && <p title={subtitle}>{subtitle}</p>}</div>
         <div className="mh-chat-actions">

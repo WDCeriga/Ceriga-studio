@@ -1,7 +1,8 @@
+import { BackButton } from '../components/ui/BackButton';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useUrlText } from '../hooks/useUrlText';
 import { Link, useSearchParams } from 'react-router';
-import { ChevronLeft, Copy, Folder, FolderMinus, FolderPlus, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { Copy, Folder, FolderMinus, FolderPlus, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { newItem, useBrandKit } from '../lib/brandKit';
 import { useAuth } from '../contexts/AuthContext';
@@ -202,7 +203,7 @@ export function Library() {
   return (
     <div className="cx-page pj">
       <div className="pj-wrap">
-        {openGroup && <Link to="/library" className="pg-crumb" draggable={false} {...outside}><ChevronLeft size={14} />Asset Library</Link>}
+        {openGroup && <BackButton to="/library" draggable={false} {...outside}>Asset Library</BackButton>}
         <header className={openGroup ? 'pj-head pg-head' : 'pj-head'}>
           <div>
             {openGroup && headItem.editing ? headItem.nameField : <h1 className="cx-title">{openGroup && groupSize ? <button type="button" className="pg-title" aria-label={`Rename ${openGroup}`} onClick={() => headItem.setEditing(true)}>{openGroup}</button> : openGroup ?? 'Asset Library'}</h1>}

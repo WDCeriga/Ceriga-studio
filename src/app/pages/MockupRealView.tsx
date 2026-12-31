@@ -1,6 +1,7 @@
+import { BackButton } from '../components/ui/BackButton';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ArrowLeft, Check, ChevronDown, Download, PenLine, RefreshCw, Upload, X } from 'lucide-react';
+import { Check, ChevronDown, Download, PenLine, RefreshCw, Upload, X } from 'lucide-react';
 import { IMPORT_HANDOFF_KEY } from '../components/builder/garmentImport/GarmentImportStudio';
 import { WoolMark } from '../components/assistant/WoolMark';
 import { renderRealGarment } from '../components/assistant/transport';
@@ -151,7 +152,7 @@ export function MockupRealView() {
   return (
     <div className="cx mrv mrv-full">
       <header className="mrv-top">
-        <Link to="/create" className="mrv-back" aria-label="Back to Create"><ArrowLeft size={15} /></Link>
+        <BackButton to="/create" iconOnly>Back to Create</BackButton>
         <h1 className="mrv-title">Mockup to Real view</h1>
         <div className="mrv-switch" role="tablist" aria-label="Where the mockup comes from">
           <button type="button" role="tab" aria-selected={tab === 'upload'} onClick={() => setTab('upload')}>Upload a mockup</button>

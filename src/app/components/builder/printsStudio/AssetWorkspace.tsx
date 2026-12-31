@@ -1,4 +1,5 @@
-import {Plus,Pencil,ArrowLeft,Check,Layers,FileClock,ArrowRight} from 'lucide-react';
+import { BackButton } from '../../ui/BackButton';
+import {Plus,Pencil,Check,Layers,FileClock,ArrowRight} from 'lucide-react';
 import { createContext, useContext, useState, type Context as ReactContext, type ReactNode } from 'react';
 import './asset-workspace.css';
 import './asset-studio.css';
@@ -34,7 +35,7 @@ export function AssetWorkspaceHeader() {
  const {project,busy,changeProject}=workspace,existing=workspace.library.some(asset=>asset.id===project.id);
  return <header data-asset-workspace-header className="asset-workspace-header as-header">
   <div className="as-bar">
-   <div className="as-left"><button className="as-back" aria-label="Close Artwork Studio" title="Close Artwork Studio" disabled={busy} onClick={workspace.back}><ArrowLeft size={16}/></button><div className="as-name"><small>Artwork Studio</small><input aria-label="Asset name" disabled={busy} value={project.name} maxLength={120} onChange={event=>changeProject({name:event.target.value})}/></div></div>
+   <div className="as-left"><BackButton size="sm" iconOnly disabled={busy} onClick={workspace.back}>Close Artwork Studio</BackButton><div className="as-name"><small>Artwork Studio</small><input aria-label="Asset name" disabled={busy} value={project.name} maxLength={120} onChange={event=>changeProject({name:event.target.value})}/></div></div>
    <div className="as-center"><CanvasMenu workspace={workspace}/><BackgroundMenu workspace={workspace}/></div>
    <div className="as-right"><span className="as-status sr-only" role="status">{busy?'Saving…':workspace.dirty?'Unsaved':existing?'Saved':'New'}</span>{existing&&<button className="as-copy" disabled={busy} onClick={()=>void workspace.save({asNew:true})}>Save a copy</button>}{assistant}<button className="asset-save-primary as-save" title="Save to your Asset Library" disabled={busy||(existing&&!workspace.dirty)} onClick={()=>void workspace.save()}>{busy?'Saving…':existing&&!workspace.dirty?'Saved':'Save'}</button><AddToGarmentMenu workspace={workspace}/></div>
   </div>

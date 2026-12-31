@@ -1,9 +1,10 @@
+import { BackButton } from '../components/ui/BackButton';
 import {useTabletPanel,TabletPanelToggle} from '../components/builder/shell/TabletWorkspace';
 import { HangCord, LabelMaterial, LabelShadow, MaterialLayer } from '../components/builder/ItemMaterial';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { askToSaveChanges } from '../components/NativeUiLayers';
-import { ArrowLeft, Check, Download, Loader2 } from 'lucide-react';
+import { Check, Download, Loader2 } from 'lucide-react';
 import { LabelStarts } from '../components/builder/shell/LabelStarts';
 import { LabelsInspector } from '../components/builder/shell/LabelsInspector';
 import { LABEL_TOOLS, StudioWorkflowContext, useStudioWorkflow } from '../components/builder/shell/StudioWorkflow';
@@ -247,9 +248,7 @@ export function LabelsEditor() {
     <StudioWorkflowContext.Provider value={{ tool, setTool: setWorkflowTool, selection, setSelection, controlsHost, setControlsHost }}>
       <div className="pk lbx cx ceriga-builder-shell" data-tablet-portrait={tabletPanel.portrait} data-panel-expanded={tabletPanel.open} style={tabletPanel.viewportStyle} data-section="Labels & Branding" data-tool={tool}>
         <header className="pk-top">
-          <Link to={exit.to} state={RETURN_STATE} className="pk-back" onClick={leave}>
-            <ArrowLeft size={14} aria-hidden="true" /> <span>{exit.label}</span>
-          </Link>
+          <BackButton to={exit.to} state={RETURN_STATE} size="sm" onClick={leave}>{exit.label}</BackButton>
           <span className="pk-sep" aria-hidden="true" />
           <label className="pk-name">
             <span className="sr-only">Label set name</span>

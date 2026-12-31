@@ -19,8 +19,8 @@
 
 /* ---------- Top bar (Builder: 44px, one divider) ---------- */
 .tpx-bar{flex:none;height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--tpx-line);background:#fff;min-width:0}
-.tpx-back{display:grid;place-items:center;width:30px;height:30px;border-radius:var(--tpx-rc);color:var(--tpx-sub)}
-.tpx-back:hover{background:var(--tpx-soft);color:var(--tpx-ink)}
+
+
 .tpx-bar-title{font-size:13px;font-weight:500;color:var(--tpx-ink);white-space:nowrap}
 .tpx-bar-file{min-width:0;font-size:12px;color:var(--tpx-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tpx-bar-end{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}

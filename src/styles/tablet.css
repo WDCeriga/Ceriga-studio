@@ -35,7 +35,7 @@ html[data-device=tablet] .cx-shell .cx-btn { min-height: 40px; }
 html[data-device=tablet] .cx-shell :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) { font-size: 16px; }
 
 /* Small controls get finger-sized on a tablet: back links, search fields, view switches, filters and tabs. */
-html[data-device=tablet] .cx-shell :is(.cr-crumb, .cr-more, .np-more) { display: inline-flex; align-items: center; min-height: 40px; }
+html[data-device=tablet] .cx-shell :is(.cr-more, .np-more) { display: inline-flex; align-items: center; min-height: 40px; }
 html[data-device=tablet] .cx-shell .cx-search { min-height: 40px; }
 html[data-device=tablet] .cx-shell .cx-search input { height: 38px; }
 html[data-device=tablet] .cx-shell .pj-view { height: auto; }
