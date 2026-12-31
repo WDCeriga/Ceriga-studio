@@ -11226,6 +11226,7 @@
     "setNewDate": "延迟：设置新日期",
     "overall": "总体进度",
     "overallText": "已完成 {{done}}/{{total}} 项检查",
+    "productionMore": "日期、控制和记录",
     "addPhotos": "添加照片",
     "lastCheckIn": "上次确认：{{date}} · {{state}}",
     "noCheckIn": "尚未确认",

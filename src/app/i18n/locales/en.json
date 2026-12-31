@@ -11229,6 +11229,7 @@
     "setNewDate": "Delayed: set a new date",
     "overall": "Overall progress",
     "overallText": "{{done}} of {{total}} checks done",
+    "productionMore": "Dates, controls and history",
     "addPhotos": "Add photos",
     "lastCheckIn": "Last check-in: {{date}} · {{state}}",
     "noCheckIn": "No check-in yet",

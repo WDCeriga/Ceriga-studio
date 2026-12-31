@@ -183,7 +183,7 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
   const copy = () => navigator.clipboard.writeText(order.id).then(() => toast.success(b('copied'))).catch(() => toast.error(b('actionFailed')));
   const fileNames = [...new Set((files.data ?? []).map(file => t(('orderSpecification.file_' + (['mockup', 'techpack', 'artwork', 'label', 'packaging'].includes(file.role ?? '') ? file.role : 'reference')) as 'orderSpecification.file_mockup')))];
 
-  return <div className="ob op op-split" style={stageColour(floorColumn(order) ?? 'waiting')}>
+  return <div className="ob op op-split" data-tab={carding ? undefined : tab} style={stageColour(floorColumn(order) ?? 'waiting')}>
     <header className="op-head">
       <nav className="op-crumb" aria-label={o('crumb')}><Link to="/manufacturer/orders">{t('nav.orders')}</Link><span aria-hidden>›</span><Link to={'/manufacturer/orders?view=' + (['quote', 'approval', 'declined'].includes(order.group) ? 'quotes' : 'everything')}>{b('stage_' + order.group)}</Link><span aria-hidden>›</span><span>{orderCode(order.id, 'factory')}</span></nav>
       <div className="op-hero" data-big={tab === 'overview' || undefined}><div className="op-picture"><GarmentArt order={order} large /></div><div className="op-hero-text">
@@ -222,7 +222,7 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
     {tab === 'overview' && !comparison && order.released && <FactorySampleReview orderId={order.id} canAnswer={permissions.includes('production')} />}
     {tab === 'materials' && (materials.stock && materials.plan ? <OrderMaterialsTab api={materials} stock={materials.stock} plan={materials.plan} orderId={order.id} permissions={permissions} /> : materials.error ? <Card title={o('tab_materials')} text={translateInterfaceLabel(materials.error)} /> : <p className="ob-muted" role="status">{stockText('loading')}</p>)}
     {tab === 'production' && tracking && params.get('cut') === '1' && materials.plan ? <CuttingCheckIn api={materials} stock={materials.stock!} plan={materials.plan} orderId={order.id} factoryId={factoryId} onDone={() => setParams({ tab: 'materials' }, { replace: true })} /> : tab === 'production' && <div className="op-columns"><div>{floor?.needs_review && <p className="ob-note">{translateInterfaceLabel(floor.needs_review)}</p>}{tracking && !cuttingLocked && permissions.includes('production') && materials.stock?.orders.some(item => item.id === order.id && item.cuttable && !item.cut) && <Card title={stockText('cuttingDone')} text={stockText('cuttingDoneText')} side={<Link className="ob-button ob-dark" to={orderTabHref(order.id, 'production') + '&cut=1'}>{stockText('logCutting')}</Link>} />}<OrderProductionTab factoryId={factoryId} order={order} permissions={permissions} releasedAt={full.productionReleasedAt} /></div>
-      <aside><ShippingCard order={order} /></aside></div>}
+      {(order.group === 'shipping' || order.group === 'delivered') && <aside><ShippingCard order={order} /></aside>}</div>}
     {tab === 'qc' && <div className="op-columns"><div className="op-legacy manufacturer-quality-page">{!order.released || order.group === 'sample' || order.group === 'bulk' ? <Card title={o('qcClosed')} text={o('qcLaterText')} /> : <OrderQualityControl orderId={order.id} view="quality" />}</div></div>}
     {tab === 'shipping' && <div className="op-columns"><div className="op-legacy manufacturer-quality-page manufacturer-delivery-page">{order.group !== 'shipping' && order.group !== 'delivered' ? <Card title={o('shippingClosed')} text={o('shippingLaterText')} /> : <OrderQualityControl orderId={order.id} view="delivery" fulfilment />}</div></div>}
     {tab === 'messages' && <div className="op-card op-legacy"><OrderCommunication orderId={order.id} scope="manufacturer" production={Boolean(full.productionReleasedAt)} quotationSubmitted={Boolean(full.quotedAt || full.manufacturerQuote?.length)} composeRequest={compose ? 1 : 0} /></div>}
@@ -232,9 +232,8 @@ function OrderView({ order, full, comparison, factoryId, permissions, board, flo
 
 function ShippingCard({ order }: { order: BoardOrder }) {
   const o = useOrderText();
-  const open = order.group === 'shipping' || order.group === 'delivered';
-  return <Card title={o('tab_shipping')}><Facts rows={[[o('shipByLabel'), order.due ? shortDate(order.due) : o('noShipDate')]]} /><p className="ob-muted">{o(open ? 'shippingOpenText' : 'shippingLaterText')}</p>
-    {open ? <Link className="ob-button" to={orderTabHref(order.id, 'shipping')}>{o(order.action === 'bookCourier' ? 'bookCourier' : 'openShipping')}</Link> : <button type="button" className="ob-button" disabled>{o('bookCourier')}</button>}</Card>;
+  return <Card title={o('tab_shipping')}><Facts rows={[[o('shipByLabel'), order.due ? shortDate(order.due) : o('noShipDate')]]} /><p className="ob-muted">{o('shippingOpenText')}</p>
+    <Link className="ob-button" to={orderTabHref(order.id, 'shipping')}>{o(order.action === 'bookCourier' ? 'bookCourier' : 'openShipping')}</Link></Card>;
 }
 
 function QuoteTab({ order, full, comparison, board, summary, ask, files, threads, canMessage }: {

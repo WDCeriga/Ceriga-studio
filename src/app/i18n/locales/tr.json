@@ -11226,6 +11226,7 @@
     "setNewDate": "Gecikti: yeni tarih ver",
     "overall": "Genel ilerleme",
     "overallText": "{{total}} kontrolden {{done}} tamam",
+    "productionMore": "Tarihler, kontroller ve geçmiş",
     "addPhotos": "Fotoğraf ekle",
     "lastCheckIn": "Son durum: {{date}} · {{state}}",
     "noCheckIn": "Henüz durum bildirilmedi",

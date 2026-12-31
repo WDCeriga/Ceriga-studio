@@ -11229,6 +11229,7 @@
     "setNewDate": "Con retraso: fijar nueva fecha",
     "overall": "Avance general",
     "overallText": "{{done}} de {{total}} comprobaciones hechas",
+    "productionMore": "Fechas, controles e historial",
     "addPhotos": "Añadir fotos",
     "lastCheckIn": "Último control: {{date}} · {{state}}",
     "noCheckIn": "Aún sin controles",

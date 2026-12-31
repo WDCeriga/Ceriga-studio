@@ -71,8 +71,8 @@ export function ManufacturerSettingsShell({ children }: { children: ReactNode })
     <Dialog open={blocker.state==='blocked'} onOpenChange={value=>{if(!value)close();}}>
       <DialogContent className="settings-dialog"><DialogHeader><DialogTitle>{t('manufacturerSettings.unsaved')}</DialogTitle>
         <DialogDescription>{t('manufacturerSettings.leaveWarning')}</DialogDescription></DialogHeader>
-        <DialogFooter><button onClick={close}>{t('common.cancel')}</button>
-          <button className="settings-danger" onClick={()=>{dirty.current.clear();window.dispatchEvent(new Event('ceriga-settings-discard'));if(blocker.state==='blocked')blocker.proceed();}}>{t('manufacturerSettings.leave')}</button>
+        <DialogFooter><button onClick={()=>{dirty.current.clear();window.dispatchEvent(new Event('ceriga-settings-discard'));if(blocker.state==='blocked')blocker.proceed();}}>{t('manufacturerSettings.leave')}</button>
+          <button className="settings-stay" onClick={close}>{t('garmentList.keepEditing')}</button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

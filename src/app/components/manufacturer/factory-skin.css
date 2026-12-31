@@ -27,19 +27,19 @@
 .fx-shell .manufacturer-settings-shell.msh[data-solo] { display: block; } .fx-shell .msh[data-solo] .ms-sidebar { display: none; } .fx-shell .msh[data-solo] .msh-heading { margin-bottom: 16px; }
 
 /* Lists: styled like the rest, opened list included where the browser allows it */
-.fx-shell .fx-content select, .sc-dialog select, .settings-dialog select, .fx-select {
+.fx-shell .fx-content select, .sc-dialog select, .settings-dialog select, .fp-dialog select, .fx-select {
   appearance: none; -webkit-appearance: none; min-height: 31px; padding: 6px 28px 6px 10px !important; border: 0 !important; border-radius: 8px !important;
   background: var(--fx-fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%236b6b68' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 11px center !important;
   color: var(--fx-ink); font-size: 11.5px; cursor: pointer; box-shadow: none !important;
 }
 .fx-shell .fx-content select:hover:not(:disabled) { background-color: var(--fx-fill) !important; } .fx-shell .fx-content select:focus-visible { outline: 2px solid var(--fx-ink); outline-offset: 1px; } .fx-shell .fx-content select:disabled { opacity: .55; cursor: default; }
 @supports (appearance: base-select) {
-  .fx-shell .fx-content select, .sc-dialog select, .settings-dialog select { appearance: base-select; }
-  .fx-shell .fx-content select::picker-icon, .sc-dialog select::picker-icon, .settings-dialog select::picker-icon { display: none; }
-  .fx-shell .fx-content select::picker(select), .sc-dialog select::picker(select), .settings-dialog select::picker(select) { appearance: base-select; min-width: anchor-size(width); max-height: 278px; margin-top: 4px; padding: 5px; border: 0; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px var(--fx-fill), 0 10px 28px -8px rgba(0, 0, 0, .18); font: 400 11.5px/1.4 Inter, sans-serif; scrollbar-width: thin; }
-  :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog) option { min-height: 30px; box-sizing: border-box; align-items: center; padding: 6px 9px; border-radius: 7px; color: var(--fx-ink); cursor: pointer; }
-  :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog) option:is(:hover, :focus-visible) { outline: 0; background: var(--fx-fill); } :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog) option:checked { background: var(--fx-fill); font-weight: 500; }
-  :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog) option::checkmark { display: none; }
+  .fx-shell .fx-content select, .sc-dialog select, .settings-dialog select, .fp-dialog select { appearance: base-select; }
+  .fx-shell .fx-content select::picker-icon, .sc-dialog select::picker-icon, .settings-dialog select::picker-icon, .fp-dialog select::picker-icon { display: none; }
+  .fx-shell .fx-content select::picker(select), .sc-dialog select::picker(select), .settings-dialog select::picker(select), .fp-dialog select::picker(select) { appearance: base-select; min-width: anchor-size(width); max-height: 278px; margin-top: 4px; padding: 5px; border: 0; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px var(--fx-fill), 0 10px 28px -8px rgba(0, 0, 0, .18); font: 400 11.5px/1.4 Inter, sans-serif; scrollbar-width: thin; }
+  :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog, .fp-dialog) option { min-height: 30px; box-sizing: border-box; align-items: center; padding: 6px 9px; border-radius: 7px; color: var(--fx-ink); cursor: pointer; }
+  :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog, .fp-dialog) option:is(:hover, :focus-visible) { outline: 0; background: var(--fx-fill); } :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog, .fp-dialog) option:checked { background: var(--fx-fill); font-weight: 500; }
+  :is(.fx-shell .fx-content, .sc-dialog, .settings-dialog, .fp-dialog) option::checkmark { display: none; }
 }
 /* Messages fill the page */
 .fx-shell .mh { border-radius: 12px; } .fx-shell .mh-avatar { border-radius: 50%; }

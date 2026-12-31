@@ -11229,6 +11229,7 @@
     "setNewDate": "En retard : nouvelle date",
     "overall": "Avancement global",
     "overallText": "{{done}} contrôles sur {{total}} faits",
+    "productionMore": "Dates, réglages et historique",
     "addPhotos": "Ajouter des photos",
     "lastCheckIn": "Dernier point : {{date}} · {{state}}",
     "noCheckIn": "Aucun point pour l’instant",

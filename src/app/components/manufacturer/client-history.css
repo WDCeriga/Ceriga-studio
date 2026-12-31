@@ -1,0 +1,10 @@
+/* Client history: who they are, what they order, and every order in the rows of the Orders page. */
+.ch-name { margin-right: auto; min-width: 0; } .fl-page .ch-name h1 { margin: 0; overflow-wrap: anywhere; } .ch-name p { margin: 2px 0 0; color: var(--fx-muted); font-size: 11.5px; }
+.ch-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 28px; padding: 14px 17px; }
+.ch-summary dl { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; } .ch-summary dt { color: var(--fx-muted); font-size: 11px; } .ch-summary dd { margin: 3px 0 0; font-size: 16px; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ch-summary ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.fx-shell .ch-summary button { display: flex; align-items: center; gap: 8px; max-width: 200px; min-height: 40px; padding: 4px 12px 4px 4px; border: 0; border-radius: 11px; background: var(--fx-soft); color: var(--fx-ink); font: 500 11.5px/1.3 Inter, sans-serif; cursor: pointer; transition: background .15s, box-shadow .15s; } .fx-shell .ch-summary button:hover { background: var(--fx-fill); } .fx-shell .ch-summary button[aria-pressed='true'] { background: var(--fx-tint); box-shadow: inset 0 0 0 1px var(--fx-accent); }
+.fx-shell .ch-summary .ob-garment { flex: none; width: 32px; height: 32px; border-radius: 8px; background: #fff; } .ch-summary button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-shell .ch .ch-filters { margin: 0; padding: 0; border: 0; } .ch .lb-table ul { margin-top: 6px; }
+.fx-shell .ch :is(button, a):focus-visible { outline: 2px solid var(--fx-accent); outline-offset: 2px; }
+@media (max-width: 767px) { .fl-page.ch .ob-search { order: 3; width: 100%; } .ch-summary dl { gap: 10px 22px; } .fx-shell .ch-summary button { min-height: 44px; } }
