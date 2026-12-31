@@ -112,11 +112,17 @@ const lower = (text: string) => /^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowe
  */
 export function importedConstructionPages(garment: ImportedGarment): ImportedConstructionPage[] {
   const pages: ImportedConstructionPage[] = [];
+  const has = (...types: string[]) => garment.parts.some(part => part.view !== 'back' && types.includes(part.semanticType));
+  const isTop = has('body') && has('neckband', 'collar', 'hood', 'sleeve');
   for (const [id, fallback] of PART_PAGES) {
     const categories = IMPORTED_PAGE_CATEGORIES[id];
     // Construction ink (the drawing's own outlines) is not a part anyone edits.
     const parts = garment.parts.filter(part => part.builderCategory && categories.includes(part.builderCategory) && part.colorable !== false && !/source ink|construction.?ink/i.test(`${part.id} ${part.userFacingName ?? part.name ?? ''}`));
-    if (!parts.length) continue;
+    if (!parts.length) {
+      // Any top can still be given a zip, buttons or a pocket, even when the picture had none.
+      if (id === 'Details & trims' && isTop) pages.push({ id, label: fallback, hint: 'Zips, pockets, buttons and patches' });
+      continue;
+    }
     // "Left cuff" and "Right cuff" are one cuff page: sides and views are dropped from the names.
     // However many pieces a zip was drawn as, it is a zip.
     const names = [...new Set(parts.map(part => (part.semanticType === 'zip' ? 'zip' : part.userFacingName || part.name || '').replace(/\s*\((front|back)\)\s*$/i, '').replace(/^(image[- ])?(left|right)[- ]+/i, '').replace(/\b(front|back)[- ]+(left|right)[- ]+/i, '').trim().replace(/\b[A-Z][a-z]+\b/g, word => word.toLowerCase())).filter(Boolean).map(cap))];

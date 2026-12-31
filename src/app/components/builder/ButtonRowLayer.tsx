@@ -1,12 +1,16 @@
-import { useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useId, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { DetailBounds, GarmentDetail } from '../../data/garmentDetails';
 import { drawButtonRow, buttonStops, isBare, isFullRow, moveButtons, setFirstButton, rowLength, setRowLength, toggleButton } from '../../data/buttonRow';
 import { normalizeTechnicalSvg, useTechnicalDrawing, useTshirtPreviewInk } from '../../lib/technicalDrawing';
+import { useClothPaint, type Cloth } from './clothPaint';
 import './button-row.css';
 
+/** The cloth the row is cut from, and how the neckband beside it is ribbed. */
+export interface ButtonRowCloth { body?: Cloth; band?: Cloth; ribPitch?: number }
+
 /** The placket, its buttons and the places to press them. The cut in the fabric is made by the opening itself. */
-export function ButtonRowLayer({ detail, bounds, fabric, neckband, selected, editable, onSelect, onChange, onDraft }: {
-  detail: GarmentDetail; bounds: DetailBounds; fabric: string; neckband?: string; selected: boolean;
+export function ButtonRowLayer({ detail, bounds, fabric, neckband, cloth, selected, editable, onSelect, onChange, onDraft }: {
+  detail: GarmentDetail; bounds: DetailBounds; fabric: string; neckband?: string; cloth?: ButtonRowCloth; selected: boolean;
   /** Off while another part of the garment is being worked on: the buttons still open, but the row cannot be picked or resized. */
   editable: boolean;
   onSelect?: (id: string) => void; onChange?: (detail: GarmentDetail) => void; onDraft?: (detail: GarmentDetail | null) => void;
@@ -15,9 +19,13 @@ export function ButtonRowLayer({ detail, bounds, fabric, neckband, selected, edi
   const root = useRef<SVGSVGElement>(null), pull = useRef<{ id: number; y: number; origin: GarmentDetail; next?: GarmentDetail } | null>(null);
   const lift = useRef<{ id: number; y: number; origin: GarmentDetail; next?: GarmentDetail } | null>(null), lifted = useRef(false);
   const [near, setNear] = useState<number | null>(null);
-  const drawn = useMemo(() => drawButtonRow(detail, bounds, fabric, neckband), [detail, bounds.openingGeometry, bounds.minX, bounds.maxY, fabric, neckband]);
+  const drawn = useMemo(() => drawButtonRow(detail, bounds, fabric, neckband, cloth?.ribPitch), [detail, bounds.openingGeometry, bounds.minX, bounds.maxY, fabric, neckband, cloth?.ribPitch]);
+  const id = useId().replace(/:/g, ''), placket = useClothPaint(`${id}p`, drawn.colour, cloth?.body), band = useClothPaint(`${id}b`, drawn.bandColour, cloth?.band ?? cloth?.body);
   const art = useMemo(() => { const raw = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048">${drawn.art}</svg>`;
-    return technical ? normalizeTechnicalSvg(raw, 1, 'outline', false, previewInk) : raw; }, [drawn.art, technical, previewInk]);
+    // The weave goes in last: tidying the line work would flatten it.
+    return (technical ? normalizeTechnicalSvg(raw, 1, 'outline', false, previewInk) : raw)
+      .replace(/<path\b[^>]*\bdata-cloth="(placket|band)"[^>]*>/g, (tag, piece) => tag.replace(/\bfill="[^"]*"/, `fill="${piece === 'band' ? band.fill : placket.fill}"`)); }, [drawn.art, technical, previewInk, placket.fill, band.fill]);
+  const weave = useMemo(() => ({ __html: placket.defs + band.defs }), [placket.defs, band.defs]);
   const toggle = (index: number) => { if (onChange) moveButtons(detail, toggleButton(detail.buttonRow!.undone, index), onDraft, onChange); };
   const local = (event: PointerEvent) => new DOMPoint(event.clientX, event.clientY).matrixTransform(root.current!.getScreenCTM()!.inverse());
   const bare = isBare(detail), { start, end, width } = detail.opening!, grip = !isFullRow(detail) && selected && editable && onChange;
@@ -29,6 +37,7 @@ export function ButtonRowLayer({ detail, bounds, fabric, neckband, selected, edi
   };
   const release = () => { pull.current = null; onDraft?.(null); };
   return <div className="button-row" data-detail-id={detail.id} data-detail-variant={detail.variant} data-button-row={detail.buttonRow!.placket}>
+    {weave.__html && <svg className="absolute h-0 w-0" aria-hidden="true" dangerouslySetInnerHTML={weave} />}
     <div className="button-row-art" dangerouslySetInnerHTML={{ __html: art }} />
     {onChange && <svg ref={root} viewBox="0 0 2048 2048">
       {editable && <path className="button-row-body" d={drawn.outline} data-selected={selected || undefined} onPointerDown={event => event.stopPropagation()}

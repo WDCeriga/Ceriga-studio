@@ -57,6 +57,8 @@ export type BuilderAssistantHost = {
     wash: WashEdit; stitching?: string; notes: Record<string, string>;
     quantities?:unknown;setQuantities?(args:Record<string,unknown>):unknown;
     details?:unknown;detailCatalogue?:unknown;
+    /** Undefined until the garment's front has been measured. */
+    editFrontOpening?(args:Record<string,unknown>):unknown;
     editDetail?(args:Record<string,unknown>):unknown;
     placeDetailImage?(id:string,dataUrl:string,name:string,signal:AbortSignal):Promise<unknown>;
     panelling?(args:Record<string,unknown>):unknown;
@@ -219,6 +221,19 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
           case 'edit_detail_style':case 'edit_detail':case 'remove_detail': {
             if(!g.editDetail)return fail('Native garment details are not available in this workspace.');
             const result=await g.editDetail({...a,action:name==='remove_detail'?'remove':name==='edit_detail_style'?'update':a.action});return ok(name==='remove_detail'?'Removed the detail':'Updated the native garment detail',result);
+          }
+          case 'edit_front_opening': {
+            if(!g.editFrontOpening)return fail('Front openings are not available in this workspace.');
+            try{
+              // The front is only measured once it is showing in Garment details.
+              for(let attempt=0;attempt<48;attempt++){
+                const result=live().garment.editFrontOpening?.(a);
+                if(result)return ok(a.opening==='none'?'Closed the front back up':'Updated the front opening',result);
+                if(env.signal.aborted)throw new DOMException('Stopped','AbortError');
+                await new Promise(resolve=>setTimeout(resolve,250));
+              }
+              return fail('The front of the garment is still loading. Try edit_front_opening again.');
+            }catch(error){if(error instanceof DOMException)throw error;return fail(error instanceof Error?error.message:'Could not change the front opening.');}
           }
           case 'place_detail_image':{
             const file=env.attachments[Number(a.attachment)-1];if(!file||file.kind!=='image')return fail('Choose an actual image attached in this chat.');

@@ -1,4 +1,3 @@
-import { buttonNeckOpen } from '../../data/buttonRow';
 import { fillStitchHoles } from '../../data/inkStitches';
 import {namespaceGarmentSvg} from '../../lib/tshirtSvgUtils';
 import {withHemEdgeWear,hemWearColour} from '../../data/hemEdgeWear';
@@ -51,6 +50,7 @@ import { fabricPartsFromLayers, resolvePartMaterial, type FabricPart, type Fabri
 import { importedGarmentLayers } from '../../data/importedGarment';
 import { importedRegionPlan } from '../../data/importedRegionEdits';
 import { renderTexturedFabricSvg } from '../../lib/fabricRendering';
+import { useClothPaint } from './clothPaint';
 import { getFabricScanAssetRevision, preloadFabricScanSurfaces } from '../../lib/fabricTextureScans';
 import { partTextureIntensity, type FabricTextureIntensity } from '../../data/fabricTextureIntensity';
 import { washSvg, type GarmentWash, type WashBounds, type WashTool } from '../../data/garmentWash';
@@ -1785,14 +1785,16 @@ function TshirtSvgPreviewView({
     const hoodOpeningY = garmentType === 'hoodie' && detailView === 'front'
       ? (displayBounds('hoodLining') ?? displayBounds('hoodInterior'))?.maxY : undefined;
     const hoodZipY = hoodOpeningY === undefined ? undefined : (displayBounds('hood')?.maxY ?? hoodOpeningY) - 2;
-    const frontNeck = garmentType === 'tshirt' && detailView === 'front' ? displayBounds('neck') : undefined;
+    // A sweatshirt without a hood has a neckband like a T-shirt's.
+    const banded = garmentType === 'tshirt' || garmentType === 'hoodie' && selection?.hoodieStyle === 'crewneck';
+    const frontNeck = banded && detailView === 'front' ? displayBounds('neck') : undefined;
     const centerEdge = rawNeckEdge.filter(point => Math.abs(point.x - 1024) < 12);
     const rawThroat = detailView === 'front' && centerEdge.length ? Math.max(...centerEdge.map(point => point.y)) : undefined;
     return { ...body, maxY: Math.max(body.maxY, displayBounds('bodyHem')?.maxY ?? body.maxY),
       necklineY: hoodZipY ?? frontNeck?.maxY ?? rawThroat ?? displayBounds('neck')?.maxY, hoodOpeningY, hoodZipY,
-      tshirtFront: garmentType === 'tshirt' && detailView === 'front',
+      tshirtFront: banded && detailView === 'front',
       frontNeckCenterX: frontNeck ? (frontNeck.minX + frontNeck.maxX) / 2
-        : garmentType === 'tshirt' && detailView === 'front' && neckFinish === 'raw' ? 1024 : undefined,
+        : banded && detailView === 'front' && neckFinish === 'raw' ? 1024 : undefined,
       polo: /polo/i.test(layers.find(layer => layer.id === 'neck')?.displayName ?? ''), openingGeometry };
   })();
   useEffect(() => { onDetailBoundsChange?.(detailBounds); }, [onDetailBoundsChange, detailBounds?.minX, detailBounds?.minY, detailBounds?.maxX, detailBounds?.maxY, detailBounds?.necklineY, detailBounds?.pocketEnd?.x, detailBounds?.pocketEnd?.y, clothGeometry]);
@@ -1830,14 +1832,16 @@ function TshirtSvgPreviewView({
   const parting = useMemo(() => importedMouth && importedCloth ? hoodParting(importedMouth, importedCloth.openingGeometry, importedCloth.hoodLining) : undefined, [importedMouth?.left.x, importedMouth?.left.y, importedMouth?.right.x, importedMouth?.right.y, importedCloth]);
   const neckBack = useMemo(() => parting ? hoodBack(importedCloth, parting.cut) : undefined, [parting, importedCloth]);
   const importedCuts = useMemo(() => importedCloth && openings?.active.length ? { lining: parting ? polygonClipping.union(openings.removed, parting.ink) : openings.removed,
-    hood: parting ? polygonClipping.union(openings.removed, parting.cut) : openings.removed,
+    // A neckband's cloth runs on under its outline, past the shape that was measured, so a button row clears that edge as well.
+    hood: parting ? polygonClipping.union(openings.removed, parting.cut) : openings.active.some(detail => detail.buttonRow) ? openings.collarCut : openings.removed,
     ink: parting ? polygonClipping.union(openings.inkCut, parting.ink) : openings.inkCut } : undefined, [importedCloth, openings, parting]);
   const poloZip = detailBounds?.polo && openings?.active.find(({ opening }) => opening &&
     ['neckline', 'full-front'].includes(opening.attachment) && !opening.curve?.length &&
     Math.abs(opening.start.x - (detailBounds.frontNeckCenterX ?? (detailBounds.minX + detailBounds.maxX) / 2)) <= 16 &&
     Math.abs(opening.start.x - opening.end.x) <= 12);
   const poloMouth = poloZip ? zipTapeMouth(poloZip) : undefined;
-  const poloJoin = poloMouth && !(poloZip && poloZip.buttonRow && buttonNeckOpen(poloZip))
+  // A button row draws its own collar stand.
+  const poloJoin = poloMouth && !(poloZip && poloZip.buttonRow)
     ? [poloMouth.left, poloMouth.right].map((edge, index) => {
         const center = (poloMouth.left.x + poloMouth.right.x) / 2;
         const offset = garmentType === 'tshirt' ? 60 : 40;
@@ -1924,6 +1928,25 @@ function TshirtSvgPreviewView({
 
   const importedBody = customAssetState?.importedGarment && importedBodyPart(customAssetState.importedGarment, detailView);
   const importedInside = importedBody ? lighterInteriorColour(partColors?.[importedBody.id] ?? bodyColor ?? importedBody.color) : undefined;
+  // The button row is cut from the garment's own cloth, and its inside is the lining that already shows at the neck.
+  const hasButtonRow = Boolean(openings?.active.some(detail => detail.buttonRow));
+  const rowParts = useMemo(() => {
+    if (!hasButtonRow) return undefined;
+    const drawn = Boolean(customAssetState?.importedGarment);
+    const band = drawn ? layers.find(layer => layer.fabricRegion && !isInsideLayer(layer) && ['neckband', 'collar'].includes(layer.category)) : layers.find(layer => layer.id === 'neck');
+    const lining = layers.find(layer => layer.id === 'innerBackNeck') ?? (drawn ? layers.find(layer => layer.fabricRegion && isInsideLayer(layer)) : layers.find(layer => layer.id === 'hoodLining' || layer.id === 'hoodInterior'));
+    const cloth = (id: string | undefined) => {
+      const part = id ? fabricParts.get(id) : undefined, material = part ? resolvePartMaterial(fabricAssignments, part, [...fabricParts.values()]) : undefined;
+      return material && !technicalView ? { fabric: material.fabric, interior: material.interior, intensity: partTextureIntensity(fabricTextureIntensity, id!) } : undefined;
+    };
+    const ribbed = !drawn && (garmentType === 'tshirt' || selection?.hoodieStyle === 'crewneck') && !detailBounds?.polo && (chosenNeckFinish ?? 'ribbed') === 'ribbed';
+    return { band, lining, liningCloth: cloth(lining?.id), cloth: { body: cloth(importedBody ? importedBody.id : 'base'), band: cloth(band?.id), ribPitch: ribbed ? ribWidths?.neck ?? 6.5 : 0 } };
+  }, [hasButtonRow, layers, fabricParts, fabricAssignments, fabricTextureIntensity, technicalView, garmentType, selection?.hoodieStyle, detailBounds?.polo, chosenNeckFinish, ribWidths?.neck, importedBody ? importedBody.id : undefined, customAssetState?.importedGarment]);
+  const layerColour = (layer: ResolvedGarmentLayer | undefined) => layer && (partColors?.[layer.id] ?? resolveLayerFill(layer, fabricColor, bodyColor));
+  const liningColour = layerColour(rowParts?.lining), outsideColour = importedBody ? layerColour(layers.find(layer => layer.id === importedBody.id)) : undefined;
+  // The same colour inside and out would hide the opening, so the inside then takes its usual lighter shade.
+  const rowInside = (liningColour && liningColour.toLowerCase() !== outsideColour?.toLowerCase() ? liningColour : undefined) ?? importedInside ?? openingInsideColor;
+  const insidePaint = useClothPaint(`${useId().replace(/:/g, '')}inside`, rowInside, rowParts?.liningCloth);
   const hoodLayer = importedBody && parting ? layers.find(layer => layer.id === importedCloth?.hoodInsideId) ?? backNeckLayer : undefined;
   const hoodInside = hoodLayer && resolveLayerFill(hoodLayer, fabricColor, bodyColor);
 
@@ -2165,7 +2188,8 @@ function TshirtSvgPreviewView({
       >
         {openingView && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" data-opening-live-part="" data-opening-window="" data-widest={openingView.widest || undefined} data-through={openingView.through} data-taken={openingView.taken} data-opening-sliding={openingDraft || detailEditor?.draft?.opening ? '' : undefined} />}
         {!!openings?.removed.length && <svg data-opening-live-part="" viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-          <path data-opening-interior="" d={openingPolygonPath(openings.removed)} fill={importedInside ?? openingInsideColor} {...(openings.active.some(detail=>detail.buttonRow)?{stroke:openingInsideColor,strokeWidth:3}:{})} fillRule="evenodd" />
+          {hasButtonRow && insidePaint.defs && <g dangerouslySetInnerHTML={{ __html: insidePaint.defs }} />}
+          <path data-opening-interior="" d={openingPolygonPath(openings.removed)} {...(hasButtonRow ? { fill: insidePaint.fill, stroke: insidePaint.fill, strokeWidth: importedCloth ? 10 : 3, strokeLinejoin: 'round' as const } : { fill: importedInside ?? openingInsideColor })} fillRule="evenodd" />
         </svg>}
         {parting && neckBack && (() => {
           // The hood's own lining cloth, so it carries on behind the opening without a change of shade.
@@ -2250,7 +2274,7 @@ function TshirtSvgPreviewView({
               fabricTextureIntensity={fabricTextureIntensity}
               interior={material?.interior}
               openingCut={importedCloth ? importedCuts ? isInsideLayer(sourceLayer) ? id === 'innerBackNeck' ? importedCuts.hood : importedCuts.lining : sourceLayer.fabricRegion ? importedCuts.hood : importedCuts.ink : undefined
-                : id === 'outline' ? openings?.collarInkCut
+                : id === 'outline' || id === 'neckOutline' ? openings?.collarInkCut
                 : hoodieFront && (id === 'hoodieBodyLinework' || id === 'bodyStitching' || id.startsWith('stitching') || sourceLayer.svgRaw.includes('data-hoodie-hem-ribs')) ? openings?.inkCut
                 : id === 'neck' || id === 'hoodieNeckRibs' ? openings?.collarCut
                 : id === 'innerBackNeck' && detailBounds?.polo || hoodFace && id !== 'hoodFaceOutline' || openingGeometry.panels.some(panel => panel.id === id) ? openings?.removed : undefined}
@@ -2432,7 +2456,7 @@ function TshirtSvgPreviewView({
           return bodyBounds ? <GarmentDetailsOverlay key={detailView} view={detailView}
             details={garmentType==='trousers'&&detailView==='back'?visibleDetailHardware.filter(detail=>
               !detail.draftedPocket||!['pocketFacingLeft','pocketFacingRight'].includes(detail.sourceLayerId??'')):visibleDetailHardware} bounds={bodyBounds}
-            selectedId={selectedDetailId} onSelect={onDetailSelect} fabric={partColors?.base ?? bodyColor} neckband={neckLayerColour}
+            selectedId={selectedDetailId} onSelect={onDetailSelect} fabric={outsideColour ?? partColors?.base ?? bodyColor} neckband={layerColour(rowParts?.band) ?? neckLayerColour} rowCloth={rowParts?.cloth}
             editor={detailEditor}
             onChange={onDetailsChange ? details => onDetailsChange([...garmentDetails.flatMap(detail => {
               if ((detail.view ?? 'front') !== detailView || (openingStage !== 'final' && detail.opening)) return [detail];

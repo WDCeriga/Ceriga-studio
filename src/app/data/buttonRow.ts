@@ -1,7 +1,7 @@
 import polygonClipping from 'polygon-clipping';
 import { constructionColor } from '../lib/tshirtSvgUtils';
 import { createOpening, openingPolygonPath, setOpeningEndpoint } from './garmentOpenings';
-import { createGarmentDetail, detailSvg, type DetailBounds, type GarmentDetail } from './garmentDetails';
+import { createGarmentDetail, detailSvg, GARMENT_DETAIL_OPTIONS, type DetailBounds, type GarmentDetail } from './garmentDetails';
 
 /**
  * A row of buttons that opens the garment. The fabric is cut by the same opening a zip uses; this file says how far the
@@ -52,7 +52,7 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 
 /** Buttons can only open the front of a top. Anywhere else they are decoration. */
 export const canOpenWithButtons = (bounds: DetailBounds | undefined, view = 'front') =>
-  Boolean(bounds && view === 'front' && !bounds.imported && !bounds.trousers && (bounds.tshirtFront || bounds.hoodZipY !== undefined) && bounds.openingGeometry?.fabric.length);
+  Boolean(bounds && view === 'front' && !bounds.trousers && (bounds.tshirtFront || bounds.hoodZipY !== undefined) && bounds.openingGeometry?.fabric.length);
 
 export const isFullRow = (detail: GarmentDetail) => detail.opening?.attachment === 'full-front';
 export const rowLength = (detail: GarmentDetail) => detail.opening ? Math.hypot(detail.opening.end.x - detail.opening.start.x, detail.opening.end.y - detail.opening.start.y) : 0;
@@ -136,7 +136,6 @@ export const buttonMouth = (detail: GarmentDetail) => {
   const width = detail.opening!.width, gape = buttonGape(detail)(0);
   return Math.max(gape - width / 2, (width - gape) / 2);
 };
-export const buttonNeckOpen = (detail: GarmentDetail) => buttonGape(detail)(0) > detail.opening!.width / 2;
 /** Nothing undone at the neck, so the neckband lies closed across the front. */
 export const neckShut = (detail: GarmentDetail) => buttonGape(detail)(0) <= seat(detail) + .01;
 export const buttonOpenAmount = (detail: GarmentDetail) => {
@@ -159,6 +158,16 @@ function collarLeaves(bounds: DetailBounds, cx: number, y: number): [number, num
     return [[[COLLAR_POINT - 2, edge(COLLAR_POINT - 2)], [190, edge(190)], [190, y - 200], [COLLAR_POINT - 2, y - 200], [COLLAR_POINT - 2, edge(COLLAR_POINT - 2)]].map(([x, py]) => [cx + way * x, py] as [number, number])];
   });
 }
+/** The inner points of a polo collar, where its two leaves come nearest each other above the placket. */
+function collarPoints(bounds: DetailBounds, cx: number, y: number) {
+  const leaf = (bounds.openingGeometry?.panels.find(panel => panel.id === 'neck')?.polygons ?? []) as number[][][][];
+  // Down the leaf's inner edge until it turns to run along the stand.
+  return [-1, 1].map(way => {
+    const edge = (out: number) => crossings(leaf, cx + way * out + .01).find(at => at > y - 95);
+    for (let out = 105; out > 45; out -= 3) { const here = edge(out), next = edge(out - 3); if (here === undefined || next === undefined) return undefined; if (next - here < 1.6 && here > y - 40) return [cx + way * out, here]; }
+    return undefined;
+  });
+}
 /** A polo's collar stand parts with the placket below it. */
 export function collarStandGap(detail: GarmentDetail): [number, number][][][] {
   const { start, width } = detail.opening!, apart = buttonGape(detail)(0) - width / 2;
@@ -171,7 +180,9 @@ export function belowNeckline(detail: GarmentDetail, bounds: DetailBounds): [num
   const { start, width } = detail.opening!, seam = neckShut(detail) && detail.buttonRow!.band ? bandSeam(bounds) : undefined, neck = neckEdge(bounds, start.y);
   // A closed neckband is left whole; it only parts once the top is undone.
   const top = seam ? (x: number) => seam(x) + 4 : neck, half = Math.max(buttonGape(detail)(0), rowLength(detail) * .2) + width * 2;
-  const edge = Array.from({ length: 49 }, (_, i): [number, number] => { const x = start.x - half + half * i / 24; return [x, top(x) - 7]; });
+  // A drawn garment's cloth runs on a little under its outline, and that sliver goes too.
+  const clear = bounds.imported && !seam ? 16 : 7;
+  const edge = Array.from({ length: 49 }, (_, i): [number, number] => { const x = start.x - half + half * i / 24; return [x, top(x) - clear]; });
   return [[[...edge, [start.x + half, 2048], [start.x - half, 2048], edge[0]]]];
 }
 function crossings(polygons: number[][][][], x: number) {
@@ -199,7 +210,7 @@ export function neckEdge(bounds: DetailBounds, fallback: number) {
 export function neckbandDepth(bounds: DetailBounds, x: number, y: number) {
   if (bounds.polo || bounds.hoodZipY !== undefined) return 0;
   const seam = bandSeam(bounds)?.(x);
-  return seam === undefined ? 0 : Math.round(clamp(seam - neckEdge(bounds, y)(x), 0, 110));
+  return seam === undefined ? 0 : Math.round(clamp(seam - Math.min(y, neckEdge(bounds, y)(x)), 0, 110));
 }
 /** Where the front neckband is sewn to the body, or nothing when the neck has no band. */
 function bandSeam(bounds: DetailBounds) {
@@ -292,7 +303,7 @@ const luma = (colour: string) => { const n = parseInt(colour.slice(1), 16); retu
 
 export interface ButtonSpot { index: number; x: number; y: number; done: boolean; hole: { x: number; y: number } }
 /** Everything drawn for the row, in the garment's own 2048 square, plus where to press. */
-export function drawButtonRow(detail: GarmentDetail, bounds: DetailBounds, fabric: string, neckband = fabric): { art: string; spots: ButtonSpot[]; radius: number; outline: string } {
+export function drawButtonRow(detail: GarmentDetail, bounds: DetailBounds, fabric: string, neckband = fabric, ribPitch = 0): { art: string; spots: ButtonSpot[]; radius: number; outline: string; colour: string; bandColour: string } {
   const row = detail.buttonRow!, { start, width } = detail.opening!, length = rowLength(detail), full = isFullRow(detail);
   const gape = buttonGape(detail), side = row.over === 'right' ? 1 : -1, cx = start.x, half = width / 2;
   const colour = hex(row.colour, hex(fabric, '#D9D9D6')), dark = luma(colour) < .3, line = constructionColor(colour, hex(detail.outline, '#141414'));
@@ -300,7 +311,7 @@ export function drawButtonRow(detail: GarmentDetail, bounds: DetailBounds, fabri
   const split = isSplit(detail), neck = neckEdge(bounds, start.y), wide = gape(0), seamOf = row.band ? bandSeam(bounds) : undefined, under = seamOf ?? neck, seamY = start.y + (row.band ?? 0);
   const rise = seamY - Math.min(under(cx - wide - half), under(cx + wide + half));
   /** On a deep neckline the band itself bends down to meet the placket, instead of the placket climbing up to the band. */
-  const bends = wide - seat(detail) > half * .6 && rise > width * .55, tuck = bounds.polo ? 8 + 14 * Math.min(1, wide / (COLLAR_POINT + half)) : 0, top = (x: number) => tuck ? start.y - tuck : bends ? seamY : under(x), hem = hemEdge(bounds, start.y + length), n = (value: number) => +value.toFixed(2);
+  const bends = bounds.hoodZipY === undefined && wide - seat(detail) > half * .6 && rise > width * .55, points = bounds.polo ? collarPoints(bounds, cx, start.y) : [], level = points[0] && points[1] ? start.y - (points[0][1] + points[1][1]) / 2 : 0, tuck = bounds.polo ? Math.max(8 + 14 * Math.min(1, wide / (COLLAR_POINT + half)), Math.min(level, 30)) : 0, top = (x: number) => tuck ? start.y - tuck : bends ? seamY : under(x), hem = hemEdge(bounds, start.y + length), n = (value: number) => +value.toFixed(2);
   const at = (y: number, offset: number, way: number) => cx + way * gape(y - start.y) + offset;
   const rowsOf = 56, bottom = start.y + length;
   /** A line running down one placket, `offset` from its middle. */
@@ -313,13 +324,13 @@ export function drawButtonRow(detail: GarmentDetail, bounds: DetailBounds, fabri
   const ends = (way: number) => full ? across(way, hem, bottom) : row.end === 'point' ? [[cx - half, bottom], [cx, bottom + half * .8], [cx + half, bottom]] : [[cx - half, bottom], [cx + half, bottom]];
   const around = (way: number) => [...across(way, top, seamY), ...run(way, half), ...ends(way).reverse(), ...run(way, -half).reverse()];
   const strip = (way: number) => path(around(way)) + 'Z', ring = (way: number) => [[around(way) as [number, number][]]];
-  const stroke = (d: string, extra = '') => `<path d="${d}" fill="none" stroke="${line}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
+  const stroke = (d: string, extra = '', weight = 2) => `<path d="${d}" fill="none" stroke="${line}" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
   const stitch = (d: string) => thread === 'none' ? '' : `<path d="${d}" fill="none" stroke="${thread}" stroke-width="1.5" stroke-dasharray="6 4.5" stroke-linecap="round"/>`;
   const inset = width * .13;
   // The edge that hangs free when the row is open; the other edge is sewn to the body.
   const placket = (way: number) => {
     const free = -way * half, sewn = way * half, onTop = way === side;
-    let art = `<path d="${strip(way)}" fill="${colour}"/>`;
+    let art = `<path data-cloth="placket" d="${strip(way)}" fill="${colour}"/>`;
     if (row.placket === 'ribbed') {
       const ribs: string[] = [], gap = 7;
       for (let y = (bends ? seamY : start.y) + gap / 2; y < bottom - 3; y += gap) if (y > top(at(y, -half, way)) && y > top(at(y, half, way))) ribs.push(`M${n(at(y, -half, way) + 2)},${n(y)}L${n(at(y, half, way) - 2)},${n(y)}`);
@@ -344,29 +355,46 @@ export function drawButtonRow(detail: GarmentDetail, bounds: DetailBounds, fabri
     }
     return `<g data-placket="${onTop ? 'over' : 'under'}">${art}</g>`;
   };
+  const bandColour = hex(neckband, colour);
+  // As fine as the neckline it runs on from.
+  const bandLine = bounds.imported ? 2 : 1.45;
+  /** The neckband's ribs carry on where it turns down, square to its two edges. */
+  const ribsBetween = (upper: number[][], lower: number[][]) => {
+    if (!ribPitch) return '';
+    const along = [0], point = (line: number[][], at: number) => { const i = Math.min(line.length - 2, Math.floor(at)), t = at - i; return [line[i][0] + (line[i + 1][0] - line[i][0]) * t, line[i][1] + (line[i + 1][1] - line[i][1]) * t]; };
+    for (let i = 1; i < upper.length; i++) along.push(along[i - 1] + (Math.hypot(upper[i][0] - upper[i - 1][0], upper[i][1] - upper[i - 1][1]) + Math.hypot(lower[i][0] - lower[i - 1][0], lower[i][1] - lower[i - 1][1])) / 2);
+    let d = '';
+    for (let at = ribPitch / 2, i = 1; at < along.at(-1)!; at += ribPitch) { while (along[i] < at) i++; const share = i - 1 + (at - along[i - 1]) / (along[i] - along[i - 1] || 1), [ax, ay] = point(upper, share), [bx, by] = point(lower, share); d += `M${n(ax + (bx - ax) * .06)},${n(ay + (by - ay) * .06)}L${n(ax + (bx - ax) * .94)},${n(ay + (by - ay) * .94)}`; }
+    return `<path data-texture="" d="${d}" fill="none" stroke="${line}" stroke-opacity=".24" stroke-width=".9"/>`;
+  };
   // Opened wide, the neckband is still one band: it leaves its usual line and runs down into the placket.
   const reachOf = bandReach(bounds, cx);
   const band = !bends ? '' : [-1, 1].map(way => {
-    const curve = (edge: (x: number) => number, end: number, lean: number) => {
-      const from = Math.max(end + 2, Math.min(end + lean, reachOf - width * .3)), x = cx + way * from, y = edge(x), step = 6;
+    const curve = (edge: (x: number) => number, end: number, lean: number, tuckIn = 0) => {
+      const from = Math.max(end + 2, Math.min(end + lean, reachOf - width * .3)), x = cx + way * (from - tuckIn), y = edge(cx + way * from), step = 6;
       // Leave along the band's own direction and arrive along the placket's.
       const dx = -step, dy = edge(cx + way * (from - step)) - y, long = Math.hypot(dx, dy) || 1, pull = (seamY - y) * .4;
       const settle = (gape((row.band ?? 0) + 24) - gape(row.band ?? 0)) / 24;
-      return { x, y, d: `C${n(x + way * dx / long * pull)},${n(y + dy / long * pull)} ${n(cx + way * (end - settle * pull))},${n(seamY - pull)} ${n(cx + way * end)},${n(seamY)}` };
+      // Some necklines are cut a little short of the turn, so this line starts on top of them.
+      const lead = path([18, 12, 6, 0].map(more => Math.min(more, Math.max(0, reachOf - from - 6))).map(more => [x + way * more, edge(cx + way * (from + more))]));
+      return { x, y, lead, d: `C${n(x + way * dx / long * pull)},${n(y + dy / long * pull)} ${n(cx + way * (end - settle * pull))},${n(seamY - pull)} ${n(cx + way * end)},${n(seamY)}` };
     };
     const drop = gape(row.band ?? 0), ease = (end: number, room: number) => Math.max(width * .5, (reachOf - room - end) * .62);
-    const inner = curve(neck, drop - half, ease(drop - half, width)), outer = curve(under, drop + half, ease(drop + half, 0));
+    const inner = curve(neck, drop - half, ease(drop - half, width)), outer = curve(under, drop + half, ease(drop + half, 0), seamOf && !bounds.imported ? 2.6 : 0);
     const back = `M${n(outer.x)},${n(outer.y)}${outer.d}`;
-    const side = path([...cubic(back), ...cubic(`M${n(inner.x)},${n(inner.y)}${inner.d}`).reverse()]) + 'Z';
-    return `<g data-placket-neckband=""><path d="${side}" fill="${seamOf ? hex(neckband, colour) : colour}"/>${stroke(`M${n(inner.x)},${n(inner.y)}${inner.d}`)}${seamOf ? stroke(back) : ''}</g>`;
+    const low = cubic(back), high = cubic(`M${n(inner.x)},${n(inner.y)}${inner.d}`), side = path([...low, ...[...high].reverse()]) + 'Z';
+    return `<g data-placket-neckband=""><path data-cloth="${seamOf ? 'band' : 'placket'}" d="${side}" fill="${seamOf ? bandColour : colour}"/>${seamOf ? ribsBetween(high, low) : ''}${stroke(`${inner.lead}${inner.d}`, '', bandLine)}${seamOf ? stroke(`${outer.lead}${outer.d}`, '', bandLine) : ''}</g>`;
   }).join('');
   // A shallow neckband keeps its own line: its two ends cross over while closed, and hang level with the placket once open.
   const lap = Math.max(0, 1 - (wide - seat(detail)) / half), cross = bends || !seamOf ? '' : split || !lap ? neckShut(detail) ? stroke(`M${n(cx)},${n(neck(cx))}L${n(cx)},${n(seamOf(cx))}`) : [-1, 1].map(way => {
       // Each end of the band is drawn to finish exactly on its placket's edge.
       const x = at(start.y, -way * half, way), foot = at(seamY, -way * half, way), far = Array.from({ length: 9 }, (_, i) => i / 8 * (width + 14));
       const upper = far.map(out => [x + way * out, neck(x + way * out)]), lower = far.map(out => [foot + way * out, seamOf(foot + way * out)]);
-      return `<path d="${path([...upper, ...[...lower].reverse()])}Z" fill="${hex(neckband, colour)}"/>${stroke(path([...[...upper].reverse(), ...lower]))}`; }).join('')
-    : (() => { const x = at(start.y, -side * half, side), up = x + side * half * 1.15 * lap; return stroke(`M${n(up)},${n(neck(up))}C${n(up - side * half * .5 * lap)},${n(neck(up) + row.band! * .3)} ${n(x)},${n(seamOf(x) - row.band! * .35)} ${n(x)},${n(seamOf(x))}`); })();
+      return `<path data-cloth="band" d="${path([...upper, ...[...lower].reverse()])}Z" fill="${bandColour}"/>${ribsBetween(upper, lower)}${stroke(path([...[...upper].reverse(), ...lower]))}`; }).join('')
+    : (() => { const x = at(start.y, -side * half, side), up = x + side * half * 1.15 * lap;
+      // The two sides of a V meet in a straight seam at its point.
+      if (neck(cx) - neck(cx + half) > half * .6) return stroke(`M${n(cx)},${n(neck(cx))}L${n(cx)},${n(seamOf(cx))}`);
+      return stroke(`M${n(up)},${n(neck(up))}C${n(up - side * half * .5 * lap)},${n(neck(up) + row.band! * .3)} ${n(x)},${n(seamOf(x) - row.band! * .35)} ${n(x)},${n(seamOf(x))}`); })();
   const radius = width * .31 * clamp(row.size, BUTTON_SIZE.min, BUTTON_SIZE.max), stops = buttonStops(detail);
   const settled = row.motion && row.motion.at < .5 ? row.motion.from : row.undone;
   const bare = isBare(detail), shut = !settled.includes(0), reachY = length * .5;
@@ -384,14 +412,16 @@ export function drawButtonRow(detail: GarmentDetail, bounds: DetailBounds, fabri
   const across0 = full ? [at(bottom, -half, 1), at(bottom, half, -1)] : [0, 0];
   const backHem = across0[0] - across0[1] > 2 ? stroke(path(Array.from({ length: 13 }, (_, i) => { const x = across0[1] + (across0[0] - across0[1]) * i / 12; return [x, hem(x)]; }))) : '';
   const buttons = bare ? [] : spots;
-  const art = backHem + band + cross + placket(-side) + buttons.filter(spot => !spot.done || hidden).map(button).join('')
+  // Done up, the collar stand runs from each collar point straight to the placket.
+  const stand = wide > half ? '' : [-1, 1].map((way, i) => points[i] ? stroke(`M${n(points[i]![0])},${n(points[i]![1])}L${n(at(start.y, way * half, way))},${n(start.y - tuck)}`) : '').join('');
+  const art = backHem + stand + band + cross + placket(-side) + buttons.filter(spot => !spot.done || hidden).map(button).join('')
     + (apart ? `<path d="${path(run(side, -side * half))}" fill="none" stroke="#000" stroke-opacity=".1" stroke-width="13" stroke-linejoin="round"/>` : '')
     + placket(side) + tacks + (hidden ? '' : buttons.map(hole).join('') + buttons.filter(spot => spot.done).map(button).join(''));
   // Polo leaves lie over the placket; only their old button tails are left out of the way.
   const collar = bounds.polo ? collarLeaves(bounds, cx, start.y) : [];
   const clip = `placket-under-${detail.id.replace(/[^\w-]/g, '')}`;
   const placed = collar.length ? `<defs><clipPath id="${clip}"><path d="M-200,-200H2248V2248H-200Z${openingPolygonPath(collar)}" clip-rule="evenodd"/></clipPath></defs><g clip-path="url(#${clip})">${art}</g>` : art;
-  return { art: placed, spots, radius, outline: openingPolygonPath(collar.length ? polygonClipping.difference(polygonClipping.union(ring(-1), ring(1)), collar) : polygonClipping.union(ring(-1), ring(1))) };
+  return { art: placed, spots, radius, colour, bandColour, outline: openingPolygonPath(collar.length ? polygonClipping.difference(polygonClipping.union(ring(-1), ring(1)), collar) : polygonClipping.union(ring(-1), ring(1))) };
 }
 
 /** Piping starts as a clear contrast to its placket. */
@@ -412,4 +442,48 @@ export function buttonRowSpec(detail: GarmentDetail, cm: number) {
   return { count: stops.length, length: size(rowLength(detail)), width: size(width), spacing: stops.length > 1 ? size(stops[1] - stops[0]) : undefined, first: size(stops[0] - (row.band ?? 0)),
     // Button sizes are ordered in ligne: 40 to the inch.
     button: cm ? `${across.toFixed(0)} mm (${Math.round(across / .635)}L)` : undefined, over: row.over === 'right' ? 'Wearer’s left over right' : 'Wearer’s right over left' };
+}
+
+/** What Ceriga AI may ask for. Everything left out keeps its current setting. */
+export interface FrontOpeningRequest {
+  opening?: ButtonRowLength | 'none'; state?: 'closed' | 'top' | 'halfway' | 'open'; placket?: PlacketStyle; bottom?: PlacketEnd; buttons?: number; button?: string;
+  button_size?: number; placket_colour?: string; button_colour?: string; piping_colour?: string; stitch_colour?: string; length?: number; first_button?: number;
+}
+const colourOf = (value: string | undefined, name: string) => {
+  if (value !== undefined && !/^#[\da-f]{6}$/i.test(value)) throw new Error(`Give ${name} as a six-digit hex colour.`);
+  return value;
+};
+/** Adds, changes or removes the front opening with the same steps the panel uses. */
+export function editFrontOpening(details: GarmentDetail[], bounds: DetailBounds | undefined, ask: FrontOpeningRequest, fabric: string): { details: GarmentDetail[]; id?: string } {
+  const now = details.find(item => item.buttonRow && !item.hidden);
+  if (ask.opening === 'none') {
+    if (!now) throw new Error('This garment has no button opening to remove.');
+    return { details: details.filter(item => item !== now) };
+  }
+  if (!bounds || !canOpenWithButtons(bounds)) throw new Error('Only the front of a T-shirt, polo or hoodie can open this way. Buttons anywhere else are decoration: use edit_detail.');
+  const kind = ask.opening ?? (now && openingKind(now));
+  if (!kind) throw new Error('Choose an opening: henley, full, placket or split.');
+  let row = now && openingKind(now) === kind ? now : createButtonRow(details, bounds, kind, now);
+  if (ask.button && !GARMENT_DETAIL_OPTIONS.button.some(option => option.id === ask.button)) throw new Error('Choose a button style from the catalogue.');
+  if (ask.button) row = { ...row, variant: ask.button as GarmentDetail['variant'] };
+  const fill = colourOf(ask.button_colour, 'the button colour'), stitch = colourOf(ask.stitch_colour, 'the stitch colour');
+  row = { ...row, ...(fill ? { fill } : {}), ...(stitch ? { stitch } : {}) };
+  if (ask.length !== undefined && !isFullRow(row)) { const range = rowLengthRange(row, bounds); row = setRowLength(row, bounds, range.min + (range.max - range.min) * clamp(ask.length, 0, 1)); }
+  if (ask.buttons !== undefined && !isSplit(row)) row = setButtonCount(row, clamp(Math.round(ask.buttons), 0, maxButtons(row)));
+  if (ask.placket && isBare(row) && (isSplit(row) || ['clean', 'hidden'].includes(ask.placket))) throw new Error(isSplit(row) ? 'A split neck is faced and has no placket.' : 'An open placket can be classic, ribbed or piped.');
+  const colour = colourOf(ask.placket_colour, 'the placket colour'), piping = colourOf(ask.piping_colour, 'the piping colour');
+  row = withButtons(row, { ...(ask.placket ? { placket: ask.placket } : {}), ...(ask.bottom ? { end: ask.bottom } : {}), ...(colour ? { colour } : {}), ...(ask.button_size !== undefined ? { size: clamp(ask.button_size, BUTTON_SIZE.min, BUTTON_SIZE.max) } : {}),
+    ...(piping ? { piping } : ask.placket === 'piped' && !row.buttonRow!.piping ? { piping: pipingFor(colour ?? row.buttonRow!.colour ?? fabric) } : {}) });
+  if (ask.first_button !== undefined && !isBare(row)) { const range = firstButtonRange(row); row = setFirstButton(row, range.min + (range.max - range.min) * clamp(ask.first_button, 0, 1)); }
+  if (ask.state) {
+    const states = rowStates(row), wanted = { closed: 0, top: 1, halfway: states.length - 2, open: states.length - 1 }[ask.state];
+    row = { ...row, buttonRow: { ...row.buttonRow!, undone: states[Math.max(0, Math.min(wanted, states.length - 1))].undone } };
+  }
+  return { id: row.id, details: [...details.filter(item => item.id !== row.id && !opensCentreFront(item)).map(item => item.selected ? { ...item, selected: false } : item), { ...row, selected: true }] };
+}
+/** The same words back, so the AI can read what is on the garment. */
+export function describeFrontOpening(detail: GarmentDetail) {
+  const row = detail.buttonRow!, states = rowStates(detail), at = states.findIndex(state => sameButtons(state.undone, row.undone)), names = isBare(detail) ? ['closed', 'open'] : ['closed', 'top', 'halfway', 'open'];
+  return { opening: openingKind(detail), state: at < 0 ? 'some buttons undone' : at === states.length - 1 ? 'open' : names[at], ...(isSplit(detail) ? {} : { placket: row.placket, bottom: row.end }), buttons: row.count,
+    ...(isBare(detail) ? {} : { button: detail.variant, button_colour: detail.fill }), ...(row.colour ? { placket_colour: row.colour } : {}), ...(row.piping ? { piping_colour: row.piping } : {}) };
 }

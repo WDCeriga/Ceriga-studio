@@ -66,6 +66,24 @@ for(const [name,bounds] of Object.entries({tee,hood,polo}))for(const kind of ['p
  assert(!row.buttonRow.band||api.buttonStops(row)[0]>row.buttonRow.band,'the first button sits below the neckband');}
 console.log('PASS open plackets and split necks open, close and need no buttons.');
 console.log('PASS the first button starts high and moves up and down.');
+// Drawn and uploaded garments open like Ceriga's own.
+{const drawn={...garment({tshirtFront:true}),imported:true,hemY:tee.maxY};assert(api.canOpenWithButtons(drawn),'an uploaded top opens with buttons');
+ for(const kind of ['henley','full','placket','split'])assert.notEqual(api.validateOpening(api.createButtonRow([],drawn,kind),drawn).status,'Invalid','uploaded '+kind);
+ assert(!api.canOpenWithButtons({...drawn,tshirtFront:undefined}),'an uploaded cap does not');}
+console.log('PASS uploaded garments open with buttons too.');
+// What Ceriga AI may ask for.
+{const zip={...api.createButtonRow([],tee,'full'),id:'zip',type:'zip',buttonRow:undefined},patch={...zip,id:'patch',type:'patch',opening:undefined},ask=(details,request)=>api.editFrontOpening(details,tee,request,'#1F2A44');
+ let made=ask([zip,patch],{opening:'henley',buttons:4,placket:'piped',state:'top',button_colour:'#112233'}),now=made.details.find(item=>item.id===made.id);
+ assert.deepEqual(made.details.map(item=>item.id),['patch',made.id],'the new opening replaces the front zip and nothing else');
+ assert(now.buttonRow.count===4&&now.buttonRow.piping&&now.fill==='#112233'&&now.buttonRow.undone.length===1,'every setting is applied');
+ made=ask(made.details,{state:'open'});assert(made.id===now.id&&made.details.at(-1).buttonRow.undone.length===4&&made.details.at(-1).buttonRow.placket==='piped','a change keeps the rest');
+ const told=api.describeFrontOpening(made.details.at(-1));assert(told.opening==='henley'&&told.state==='open'&&told.buttons===4,'the AI can read it back');
+ made=ask(made.details,{opening:'split'});assert.equal(api.describeFrontOpening(made.details.at(-1)).opening,'split');
+ for(const [bad,why] of [[{placket:'ribbed'},'a split has no placket'],[{opening:'henley',button:'nope'},'unknown button'],[{button_colour:'red'},'loose colour']])assert.throws(()=>ask(made.details,bad),undefined,why);
+ assert.deepEqual(ask(made.details,{opening:'none'}).details.map(item=>item.id),['patch'],'it can be taken off');
+ assert.throws(()=>ask([patch],{opening:'none'}));assert.throws(()=>ask([],{state:'open'}));
+ assert.throws(()=>api.editFrontOpening([],garment({trousers:true}),{opening:'henley'},'#000000'),/Only the front/);}
+console.log('PASS Ceriga AI can add, change, read and remove a front opening.');
 const row=api.createButtonRow([],tee,'henley'),spec=api.buttonRowSpec(row,.06);
 assert(spec.count===3&&/cm$/.test(spec.length)&&/mm \(\d+L\)$/.test(spec.button)&&spec.over==='Wearer’s left over right','the factory gets real sizes');
 const lines=api.buttonRowRows({...row,buttonRow:{...row.buttonRow,placket:'piped',piping:'#F2EEE3'}},52);if(process.argv.includes('--show'))console.log(lines);

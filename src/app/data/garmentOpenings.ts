@@ -833,7 +833,7 @@ export function constructOpenings(details: GarmentDetail[], bounds: DetailBounds
     removed = removed.length ? polygonClipping.union(removed, cut) : cut;
     // Ink extends beyond filled contours; clear the entire tape footprint, not only removed fabric.
     // Seams traced from an upload are one drawing on top, so they stop at the facing beside the tape.
-    let ink = fit ? fit.footprint : openingGap(detail, detail.buttonRow && isSplit(detail) ? opening.width : bounds.imported ? opening.width / 2 + 9 : opening.width * ZIP_TAPE + 1, Math.max(2, reach));
+    let ink = fit ? fit.footprint : openingGap(detail, detail.buttonRow && isSplit(detail) ? opening.width : bounds.imported ? opening.width / 2 + (detail.buttonRow ? 2 : 9) : opening.width * ZIP_TAPE + 1, Math.max(2, reach));
     if (front) ink = polygonClipping.intersection(ink, front);
     if (shirtJoin && !bounds.polo) {
       // Let the cut reach above the stops so a traced band cannot bridge the

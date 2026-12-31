@@ -8,7 +8,7 @@ export function canvasEditTarget(tool:string,a:Record<string,unknown>):EditTarge
  if(/^(draw_artwork|edit_drawn_shapes|finish_redraw|create_text|create_shape|create_pattern|generate_artwork|place_reference_image|add_distress|edit_artwork_image|edit_artwork_structure|trace_artwork|update_object|update_pattern|paint_artwork_wear|edit_artwork_finish|edit_artwork_properties|edit_artwork_brush|apply_effect|apply_image_filter|transform_objects|place_object|align_objects)$/.test(tool))return {parts:[],objects,mode:/^(transform_objects|place_object|align_objects)$/.test(tool)?'move':/path|trace|draw/.test(String(a.operation??tool))?'draw':'reshape'};
  if(tool==='edit_opening')return{parts:strings(a.surface??'base'),objects:[],mode:'draw'};
  if(tool==='edit_panel_seam')return{parts:strings(a.surface??'base'),objects:[],mode:'draw'};
- if(/^(edit_detail|edit_detail_style|draw_custom_part)$/.test(tool))return{parts:strings(a.part),objects,mode:'reshape'};
+ if(/^(edit_detail|edit_detail_style|edit_front_opening|draw_custom_part)$/.test(tool))return{parts:strings(a.part),objects,mode:'reshape'};
  if(!/^(set_fit|set_garment_option|set_garment_colour|set_part_colour|set_fabric|set_wash|edit_fabric_fade|set_stitching_colour|edit_stitching|edit_hem|edit_hem_edge_wear|edit_fit_dimensions|edit_material_settings)$/.test(tool))return null;
  let parts=strings(a.part??a.region);
  if(!parts.length&&tool==='set_garment_option'){const key=String(a.key??'');parts=/shoulder|sleeve/i.test(key)?['sleeveLeft','sleeveRight']:/neck|collar/i.test(key)?['neck']:/hood/i.test(key)?['hood']:/hem/i.test(key)?[key.split(':')[1]||'bodyHem']:[];}

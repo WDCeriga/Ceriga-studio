@@ -194,7 +194,7 @@ import { HemCuffsPanel } from '../components/builder/HemCuffsPanel';
 import {updateStitchSettings, type StitchSettings, type StitchRegion, type TshirtStitching } from '../data/tshirtStitching';
 import { NECK_FINISH_OPTIONS, type NeckFinish } from '../data/tshirtNeckFinish';
 import { TshirtStitchingPanel } from '../components/builder/TshirtStitching';
-import { buttonRowSummary } from '../data/buttonRow';
+import { buttonRowSummary, describeFrontOpening, editFrontOpening, type FrontOpeningRequest } from '../data/buttonRow';
 import { GARMENT_DETAIL_OPTIONS, ZIP_PULL_MATERIALS, ZIP_PULL_STYLES, ZIP_TEETH, copyDetailToOpposite, createGarmentDetail, setDetailTransform, detailPlacement, type GarmentDetail, type DetailBounds } from '../data/garmentDetails';
 import {PATCH_OUTLINES,type PatchOutline} from '../data/patchShapes';
 import {PATCH_MATERIAL_COLOURS,reshapePatch,patchSettings,patchTextMethods,readPatchArtwork} from '../data/garmentPatches';
@@ -1167,8 +1167,8 @@ function BuilderContent() {
     const wanted=zipToSew.current;
     if(!wanted||wanted.view!==garmentView||!garmentDetailBounds?.openingGeometry||garmentDetailBounds===wanted.otherSide||!(state.garmentDetails??[]).some(detail=>detail.id===wanted.id))return;
     zipToSew.current=null;
-    // Part of the same step: undoing the new zip takes the opening with it.
-    _setStateRaw(prev=>({...prev,garmentDetails:(prev.garmentDetails??[]).map(detail=>{
+    // Part of the same step: undoing the new zip takes the opening with it. While Ceriga AI is replying, its own copy is the one that is kept.
+    (aiBatchRef.current?setState:_setStateRaw)(prev=>({...prev,garmentDetails:(prev.garmentDetails??[]).map(detail=>{
       if(detail.id!==wanted.id||detail.opening)return detail;
       const sewn=createOpening(detail,garmentDetailBounds,wanted.placement);
       return validateOpening(sewn,garmentDetailBounds).status==='Invalid'?detail:sewn;
@@ -3927,7 +3927,9 @@ function BuilderContent() {
     // An accepted upload keeps the Builder's pages; where a page is about preset shapes, it shows the garment's own parts instead.
     const imported=!importPending?state.importedGarment:undefined;
     const importedColour=(id:string,colour:string)=>setState(previous=>{if(!previous.importedGarment)return previous;const front=previous.backMatchesFront!==false?importedFrontPartner(previous.importedGarment,id):undefined;return {...previous,partColors:recolorImportedParts(previous.importedGarment,front??id,colour,'group',previous.partColors)};});
-    const importedCategories=imported&&redesignSection==='Construction'?IMPORTED_PAGE_CATEGORIES[constructionTool]:undefined;
+    const pageCategories=imported&&redesignSection==='Construction'?IMPORTED_PAGE_CATEGORIES[constructionTool]:undefined;
+    // A top drawn without any trims goes straight to adding one, not to an empty list.
+    const importedCategories=constructionTool==='Details & trims'&&imported&&!imported.parts.some(part=>part.builderCategory&&pageCategories?.includes(part.builderCategory))&&!(state.garmentDetails??[]).some(detail=>detail.zipDrawing)?undefined:pageCategories;
     const importedRibWidth=()=>{
       if(!importedCategories||!['Neck & Collar','Hem & Cuffs'].includes(constructionTool))return undefined;
       const own=importedRibIds(importedCategories),here=own.filter(id=>ribbedPartIds.includes(id));
@@ -4000,7 +4002,7 @@ function BuilderContent() {
           setState(prev=>({...prev,orderQuantities:updated.kind==='sample'?{...prev.orderQuantities,sample:updated}:{...prev.orderQuantities,bulkRuns:args.new_bulk?[...prev.orderQuantities.bulkRuns,updated]:prev.orderQuantities.bulkRuns.map(row=>row.id===updated.id?updated:row)}}));setOrderRunId(updated.id);
           return {run:updated,allocation_matches:updated.targetTotal===undefined||updated.targetTotal===sumBreakdown(updated.bySize),submitted:false};
         },
-        details:(state.garmentDetails??[]).map(detail=>({id:detail.id,name:detail.name,type:detail.type,variant:detail.variant,view:detail.view??'front',x:detail.x,y:detail.y,scale:detail.scale,rotation:detail.rotation,colour:detail.fill,stitch:detail.stitch,hardware:detail.hardware,hidden:detail.hidden,cord:detail.hoodieTrim,patch:detail.patch?{material:detail.patch.material,shape:detail.patch.shape,text:detail.patch.text,textFont:detail.patch.textFont,textColour:detail.patch.textColour,textMethod:detail.patch.textMethod,finish:detail.patch.finish,edgeStyle:detail.patch.edgeStyle,hasArtwork:Boolean(detail.patch.artwork),text2:detail.patch.text2,emblem:detail.patch.motif,cutToDesign:detail.patch.designMode==='logo',plating:['hardEnamel','softEnamel'].includes(detail.patch.material)?detail.outline:undefined,surface:['hardEnamel','softEnamel','metal'].includes(detail.patch.material)?detail.patch.surfaceFinish:undefined}:undefined,zip:detail.type==='zip'?{type:detail.zipTeeth,pullMaterial:detail.zipPullArt?.finish==='picture'?undefined:detail.zipPullMaterial,ownPull:detail.zipPullArt?.name,zipPullStyle:detail.zipPullStyle,zipPullColor:detail.zipPullColor,zipPullScale:detail.zipPullScale,zipSliderPosition:detail.zipSliderPosition,zipTeethColor:detail.zipTeethColor}:undefined})),
+        details:(state.garmentDetails??[]).map(detail=>({id:detail.id,name:detail.name,type:detail.type,variant:detail.variant,view:detail.view??'front',x:detail.x,y:detail.y,scale:detail.scale,rotation:detail.rotation,colour:detail.fill,stitch:detail.stitch,hardware:detail.hardware,hidden:detail.hidden,...(detail.buttonRow?{front_opening:describeFrontOpening(detail)}:{}),cord:detail.hoodieTrim,patch:detail.patch?{material:detail.patch.material,shape:detail.patch.shape,text:detail.patch.text,textFont:detail.patch.textFont,textColour:detail.patch.textColour,textMethod:detail.patch.textMethod,finish:detail.patch.finish,edgeStyle:detail.patch.edgeStyle,hasArtwork:Boolean(detail.patch.artwork),text2:detail.patch.text2,emblem:detail.patch.motif,cutToDesign:detail.patch.designMode==='logo',plating:['hardEnamel','softEnamel'].includes(detail.patch.material)?detail.outline:undefined,surface:['hardEnamel','softEnamel','metal'].includes(detail.patch.material)?detail.patch.surfaceFinish:undefined}:undefined,zip:detail.type==='zip'?{type:detail.zipTeeth,pullMaterial:detail.zipPullArt?.finish==='picture'?undefined:detail.zipPullMaterial,ownPull:detail.zipPullArt?.name,zipPullStyle:detail.zipPullStyle,zipPullColor:detail.zipPullColor,zipPullScale:detail.zipPullScale,zipSliderPosition:detail.zipSliderPosition,zipTeethColor:detail.zipTeethColor}:undefined})),
         detailCatalogue:availableDetails,
         detailGeometry:garmentDetailBounds?{body_bounds:{minX:garmentDetailBounds.minX,minY:garmentDetailBounds.minY,maxX:garmentDetailBounds.maxX,maxY:garmentDetailBounds.maxY},coordinate_system:'native 2048 × 2048 drawing; use get_panelling for actual garment outlines'}:undefined,
         controls:{proportions:{width_percent:Math.round(((1+(state.visualWidthPercent??0)/100)*measuredShape(state,reviewPresets).width-1)*100),body_crop_percent:Math.round((1-(1-(state.torsoCrop??0)/100)*measuredShape(state,reviewPresets).length)*100),width_range:[-20,25],note:"These set the finished chest width and body length, and the garment is redrawn to match"},zip_pull_styles:ZIP_PULL_STYLES.map(row=>({id:row.id,label:row.label})),zip_types:ZIP_TEETH.map(row=>({id:row.id,label:row.label})),zip_pull_materials:ZIP_PULL_MATERIALS.map(row=>({id:row.id,label:row.label})),hems:assistantHemRegions.map(region=>({id:region.id,label:region.name,edge_wear:state.tshirtHemStyles?.editing?.regions?.[region.id]?.edgeWear??[],uploaded:'source' in region&&region.source==='uploaded',settings:baselineHoodie?resolveHoodieFinish(garmentSelection,state.tshirtHemStyles,region.id):baselineSweatpants?{construction:region.id==='waistband'?garmentSelection.pantsWaist:garmentSelection.pantsHem,depthCm:region.id==='waistband'?undefined:Number(garmentSelection.pantsHemDepth)||undefined}:baselineTank?{construction:garmentSelection.tankHem,depthCm:Number(garmentSelection.tankHemDepth)||undefined}:resolveHemSettings(state.tshirtHemStyles,region.id),...(baselineHoodie?{constructions:hoodieFinishChoices(region.id).map(choice=>choice.id)}:{})})),stitching:state.tshirtStitching??{},texture:state.fabricTextureIntensity,interior:state.fabricAssignments?.interior,grading:state.measurementGrading,neck_finish:state.neckFinish},
@@ -4085,6 +4087,15 @@ function BuilderContent() {
           const artwork=await readPatchArtwork(new File([blob],name,{type:blob.type}));
           if(signal.aborted)throw new DOMException('Stopped','AbortError');
           setState(prev=>({...prev,garmentDetails:(prev.garmentDetails??[]).map(row=>row.id===id?{...row,selected:true,patch:{...patchSettings(row.patch),...artwork,preserveColours:true}}:{...row,selected:false})}));setShowFront((detail.view??'front')==='front');setRedesignSection('Construction');setConstructionTool('Details & trims');return {id,editable:true,original_colours:true};
+        },
+        editFrontOpening:args=>{
+          if(garmentView!=='front'||redesignSection!=='Construction'||constructionTool!=='Details & trims'){setShowFront(true);setRedesignSection('Construction');setConstructionTool('Details & trims');setNeckCloseUp(false);setHemCloseUp(false);return undefined;}
+          if(!garmentDetailBounds?.openingGeometry)return undefined;
+          const next=editFrontOpening(stateRef.current.garmentDetails??[],garmentDetailBounds,args as FrontOpeningRequest,primaryColor);
+          setOpeningStage('final');
+          setState(prev=>({...prev,garmentDetails:next.details}));
+          const row=next.details.find(detail=>detail.id===next.id);
+          return row?{id:row.id,...describeFrontOpening(row),editable:true}:{removed:true};
         },
         editDetail:args=>{
           setRedesignSection('Construction');setConstructionTool('Details & trims');

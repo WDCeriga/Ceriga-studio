@@ -16,7 +16,7 @@ import { createOpening, openingNecklineReach, garmentPanelSpanAtY, zipEdgeFit, t
 import { OpeningControls } from './OpeningControls';
 import { BUTTON_COLOUR, canOpenWithButtons, createButtonRow, opensCentreFront, pipingFor, type ButtonRowLength } from '../../data/buttonRow';
 import { ButtonOpeningPrompt, ButtonOpeningTiles, ButtonRowControls } from './ButtonRowControls';
-import { ButtonRowLayer } from './ButtonRowLayer';
+import { ButtonRowLayer, type ButtonRowCloth } from './ButtonRowLayer';
 import { ZipLookControls } from './ZipLookControls';
 import { ZipPullControls } from './ZipPullControls';
 import { pullArtBox } from '../../data/zipLook';
@@ -528,9 +528,9 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
   </div>;
 }
 
-export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, onChange, view = 'front', editor, fabric = '#D9D9D6', neckband }: {
+export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, onChange, view = 'front', editor, fabric = '#D9D9D6', neckband, rowCloth }: {
   /** The body colour, which a placket takes until it has its own. */
-  fabric?: string; neckband?: string;
+  fabric?: string; neckband?: string; rowCloth?: ButtonRowCloth;
   details: GarmentDetail[]; bounds: DetailBounds; selectedId?: string | null;
   view?: GarmentView;
   editor?: DetailEditorState;
@@ -659,7 +659,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
     </svg>}
     {details.filter(detail => !detail.hidden).map(detail => {
       const current = draft?.id === detail.id ? draft : editor?.draft?.id === detail.id ? editor.draft : detail;
-      if (detail.buttonRow && detail.opening) return <ButtonRowLayer key={detail.id} detail={current} bounds={bounds} fabric={fabric} neckband={neckband} selected={editable && selectedId === detail.id} editable={editable && !pullsOnly}
+      if (detail.buttonRow && detail.opening) return <ButtonRowLayer key={detail.id} detail={current} bounds={bounds} fabric={fabric} neckband={neckband} cloth={rowCloth} selected={editable && selectedId === detail.id} editable={editable && !pullsOnly}
         onSelect={onSelect} onDraft={editor?.onDraftChange} onChange={onChange && (next => onChange(details.map(item => item.id === next.id ? next : item)))} />;
       const placement = detailPlacement(current, bounds);
       const selected = editable && selectedId === detail.id;
