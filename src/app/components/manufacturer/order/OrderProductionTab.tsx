@@ -22,7 +22,7 @@ export function OrderProductionTab({ order, permissions, releasedAt, factoryId }
     {(making || order.where === 'quality_control') && canUpdate ? <ProductionWorkspace onlyOrder={order.id} sheet />
       : <ProductionChecklist orderId={order.id} readOnly plan={{ planned: {} }} />}
     <OrderPhotos orderId={order.id} factoryId={factoryId} canAdd={canUpdate} />
-    {!making && <Card title={o('nextQc')} text={o(order.group === 'qc' ? 'qcOpenText' : 'qcDoneText')}
+    {!making && order.group !== 'delivered' && <Card title={o('nextQc')} text={o(order.group === 'qc' ? 'qcOpenText' : 'qcDoneText')}
       side={<Link className="ob-button" to={orderTabHref(order.id, 'qc')}>{o(order.action === 'submitQc' || order.action === 'fixQc' ? 'submitQc' : 'openQc')}</Link>} />}
   </>;
 }
