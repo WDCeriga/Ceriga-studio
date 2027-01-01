@@ -20,6 +20,7 @@ import { SETTINGS_EVENT, syncSettings } from '../lib/accountSettings';
 import { rememberPage, useScrollMemory } from '../lib/navigation';
 import '@fontsource/barlow-condensed/800.css';
 import { CerigaMark } from './CerigaMark';
+import { useCerigaTranslation, type TranslationKey } from '../i18n/i18n';
 
 interface SidebarLayoutProps {
   children: ReactNode;
@@ -41,38 +42,38 @@ const Icons = {
   settings: <svg {...icon}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" /></svg>,
 };
 
-type Child = { label: string; to: string };
-type Group = { id: string; label: string; to: string; icon: ReactNode; match: string[]; children: Child[] };
+type Child = { labelKey: TranslationKey; to: string };
+type Group = { id: string; labelKey: TranslationKey; to: string; icon: ReactNode; match: string[]; children: Child[] };
 
 /** The sidebar by intent: make things, manage them, get them manufactured. */
 const GROUPS: Group[] = [
   {
-    id: 'create', label: 'Create', to: '/create', icon: Icons.create, match: ['/create', '/studio/tech-pack', '/studio/manufacturer', '/packaging', '/labels'],
+    id: 'create', labelKey: 'nav.create', to: '/create', icon: Icons.create, match: ['/create', '/studio/tech-pack', '/studio/manufacturer', '/packaging', '/labels'],
     children: [
-      { label: 'Garment design', to: '/create/new/garment' },
-      { label: 'Upload tech pack', to: '/studio/tech-pack' },
-      { label: 'From a design', to: '/create/new/design' },
-      { label: 'Artwork Studio', to: '/create/new/artwork' },
-      { label: 'Packaging', to: '/create/new/packaging' },
-      { label: 'Labels', to: '/create/new/labels' },
+      { labelKey: 'sidebar.garmentDesign', to: '/create/new/garment' },
+      { labelKey: 'sidebar.uploadTechPack', to: '/studio/tech-pack' },
+      { labelKey: 'sidebar.fromADesign', to: '/create/new/design' },
+      { labelKey: 'sidebar.artworkStudio', to: '/create/new/artwork' },
+      { labelKey: 'sidebar.packaging', to: '/create/new/packaging' },
+      { labelKey: 'sidebar.labels', to: '/create/new/labels' },
     ],
   },
   {
-    id: 'projects', label: 'Projects', to: '/projects', icon: Icons.projects, match: ['/projects'],
+    id: 'projects', labelKey: 'nav.projects', to: '/projects', icon: Icons.projects, match: ['/projects'],
     children: [
-      { label: 'All projects', to: '/projects' },
-      { label: 'Garments', to: '/projects?type=garment' },
-      { label: 'Tech packs', to: '/projects?type=techpack' },
+      { labelKey: 'sidebar.allProjects', to: '/projects' },
+      { labelKey: 'sidebar.garments', to: '/projects?type=garment' },
+      { labelKey: 'sidebar.techPacks', to: '/projects?type=techpack' },
     ],
   },
   {
-    id: 'orders', label: 'Orders', to: '/orders', icon: Icons.orders, match: ['/orders', '/delivery'],
+    id: 'orders', labelKey: 'nav.orders', to: '/orders', icon: Icons.orders, match: ['/orders', '/delivery'],
     children: [
-      { label: 'All orders', to: '/orders' },
-      { label: 'Needs you', to: '/orders?status=you' },
-      { label: 'In production', to: '/orders?status=live' },
-      { label: 'Completed', to: '/orders?status=done' },
-      { label: 'Billing', to: '/orders/billing' },
+      { labelKey: 'sidebar.allOrders', to: '/orders' },
+      { labelKey: 'sidebar.needsYou', to: '/orders?status=you' },
+      { labelKey: 'sidebar.inProduction', to: '/orders?status=live' },
+      { labelKey: 'sidebar.completed', to: '/orders?status=done' },
+      { labelKey: 'settings.billing', to: '/orders/billing' },
     ],
   },
 ];
@@ -111,33 +112,34 @@ function activeChild(children: Child[], pathname: string, search: string): Child
 function AccountSheet({ open, onClose, trigger, name, email, avatar, waiting, onChat, onLogout }: {
   open: boolean; onClose: () => void; trigger: HTMLElement | null; name: string; email?: string; avatar: ReactNode; waiting: number; onChat: () => void; onLogout: () => void;
 }) {
+  const { t } = useCerigaTranslation();
   return (
-    <Sheet open={open} onClose={onClose} title="Account" returnFocus={trigger} className="cx-acct">
+    <Sheet open={open} onClose={onClose} title={t('common.account')} returnFocus={trigger} className="cx-acct">
       <Link to="/settings?tab=profile" className="cx-acct-me" onClick={onClose}>
         <span className="cx-avatar">{avatar}</span>
-        <span className="cx-pm-who"><b>{name}</b><small>{email ?? 'Not signed in'}</small></span>
+        <span className="cx-pm-who"><b>{name}</b><small>{email ?? t('settings.notSignedIn')}</small></span>
         <ChevronRight size={16} aria-hidden="true" />
       </Link>
-      {waiting > 0 && <Link to="/orders?status=you" className="cx-acct-alert" onClick={onClose}><AlertCircle size={16} aria-hidden="true" />{waiting === 1 ? '1 order is waiting on you' : `${waiting} orders are waiting on you`}<ChevronRight size={16} aria-hidden="true" /></Link>}
-      <p className="cx-acct-h">Workspace</p>
+      {waiting > 0 && <Link to="/orders?status=you" className="cx-acct-alert" onClick={onClose}><AlertCircle size={16} aria-hidden="true" />{t('sidebar.waitingOnYou', { count: waiting })}<ChevronRight size={16} aria-hidden="true" /></Link>}
+      <p className="cx-acct-h">{t('nav.workspace')}</p>
       <div className="cx-acct-group">
-        <Link to="/brand" onClick={onClose}>{Icons.brand}<span>Brand Kit</span><ChevronRight size={16} aria-hidden="true" /></Link>
-        <Link to="/library" onClick={onClose}>{Icons.library}<span>Asset Library</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link to="/brand" onClick={onClose}>{Icons.brand}<span>{t('sidebar.brandKit')}</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link to="/library" onClick={onClose}>{Icons.library}<span>{t('sidebar.assetLibrary')}</span><ChevronRight size={16} aria-hidden="true" /></Link>
       </div>
-      <p className="cx-acct-h">Learn and support</p>
+      <p className="cx-acct-h">{t('sidebar.learnSupport')}</p>
       <div className="cx-acct-group">
-        <Link to="/resources" onClick={onClose}><BookOpen size={16} aria-hidden="true" /><span>Resources</span><ChevronRight size={16} aria-hidden="true" /></Link>
-        <Link to="/help" onClick={onClose}><CircleHelp size={16} aria-hidden="true" /><span>Help</span><ChevronRight size={16} aria-hidden="true" /></Link>
-        <button type="button" onClick={() => { onClose(); onChat(); }}>{Icons.chat}<span>Chat with us</span><ChevronRight size={16} aria-hidden="true" /></button>
+        <Link to="/resources" onClick={onClose}><BookOpen size={16} aria-hidden="true" /><span>{t('sidebar.resources')}</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link to="/help" onClick={onClose}><CircleHelp size={16} aria-hidden="true" /><span>{t('sidebar.help')}</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <button type="button" onClick={() => { onClose(); onChat(); }}>{Icons.chat}<span>{t('sidebar.chatWithUs')}</span><ChevronRight size={16} aria-hidden="true" /></button>
       </div>
-      <p className="cx-acct-h">Account</p>
+      <p className="cx-acct-h">{t('common.account')}</p>
       <div className="cx-acct-group">
-        <Link to="/settings" onClick={onClose}><SettingsIcon size={16} aria-hidden="true" /><span>Settings</span><ChevronRight size={16} aria-hidden="true" /></Link>
-        <Link to="/settings/ai-usage" onClick={onClose}><CreditCard size={16} aria-hidden="true" /><span>Credits &amp; usage</span><ChevronRight size={16} aria-hidden="true" /></Link>
-        <Link to="/settings?tab=billing" onClick={onClose}><CreditCard size={16} aria-hidden="true" /><span>Billing</span><ChevronRight size={16} aria-hidden="true" /></Link>
-        <button type="button" className="cx-acct-out" onClick={() => { onClose(); onLogout(); }}><LogOut size={16} aria-hidden="true" /><span>Log out</span></button>
+        <Link to="/settings" onClick={onClose}><SettingsIcon size={16} aria-hidden="true" /><span>{t('nav.settings')}</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link to="/settings/ai-usage" onClick={onClose}><CreditCard size={16} aria-hidden="true" /><span>{t('settings.creditsLink')}</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link to="/settings?tab=billing" onClick={onClose}><CreditCard size={16} aria-hidden="true" /><span>{t('settings.billing')}</span><ChevronRight size={16} aria-hidden="true" /></Link>
+        <button type="button" className="cx-acct-out" onClick={() => { onClose(); onLogout(); }}><LogOut size={16} aria-hidden="true" /><span>{t('settings.signOut')}</span></button>
       </div>
-      <p className="cx-version">Ceriga version {__APP_VERSION__}<span>Build {__APP_BUILD__}</span></p>
+      <p className="cx-version">{t('sidebar.cerigaVersion', { version: __APP_VERSION__ })}<span>{t('sidebar.build', { build: __APP_BUILD__ })}</span></p>
     </Sheet>
   );
 }
@@ -147,10 +149,11 @@ function ProfileMenu({ name, sub, email, avatar, waiting, current, onLogout }: {
   current: (path: string) => 'page' | undefined; onLogout: () => void;
 }) {
   const { open, toggle, root, trigger } = useAccountMenu();
+  const { t } = useCerigaTranslation();
   return (
     <div className="cx-me-wrap" ref={root}>
       {open && (
-        <div className="cx-pm" role="menu" aria-label="Account">
+        <div className="cx-pm" role="menu" aria-label={t('common.account')}>
           <Link to="/settings?tab=profile" role="menuitem" className="cx-pm-head">
             <span className="cx-avatar">{avatar}</span>
             <span className="cx-pm-who"><b>{name}</b><small>{email ?? sub}</small></span>
@@ -158,19 +161,19 @@ function ProfileMenu({ name, sub, email, avatar, waiting, current, onLogout }: {
           </Link>
           {waiting > 0 && <>
             <span className="cx-pm-sep" aria-hidden="true" />
-            <Link to="/orders" role="menuitem" className="cx-pm-alert"><AlertCircle size={15} aria-hidden="true" />{waiting === 1 ? '1 order waiting on you' : `${waiting} orders waiting on you`}</Link>
+            <Link to="/orders" role="menuitem" className="cx-pm-alert"><AlertCircle size={15} aria-hidden="true" />{t('sidebar.waitingOnYou', { count: waiting })}</Link>
           </>}
           <span className="cx-pm-sep" aria-hidden="true" />
-          <Link to="/settings?tab=profile" role="menuitem"><User size={15} aria-hidden="true" />Profile</Link>
-          <Link to="/settings/ai-usage" role="menuitem"><CreditCard size={15} aria-hidden="true" />Credits &amp; usage</Link>
-          <Link to="/settings?tab=billing" role="menuitem"><CreditCard size={15} aria-hidden="true" />Billing</Link>
-          <Link to="/settings" role="menuitem" aria-current={current('/settings')}><SettingsIcon size={15} aria-hidden="true" />Settings</Link>
+          <Link to="/settings?tab=profile" role="menuitem"><User size={15} aria-hidden="true" />{t('common.profile')}</Link>
+          <Link to="/settings/ai-usage" role="menuitem"><CreditCard size={15} aria-hidden="true" />{t('settings.creditsLink')}</Link>
+          <Link to="/settings?tab=billing" role="menuitem"><CreditCard size={15} aria-hidden="true" />{t('settings.billing')}</Link>
+          <Link to="/settings" role="menuitem" aria-current={current('/settings')}><SettingsIcon size={15} aria-hidden="true" />{t('nav.settings')}</Link>
           <span className="cx-pm-sep" aria-hidden="true" />
-          <Link to="/resources" role="menuitem" aria-current={current('/resources')}><BookOpen size={15} aria-hidden="true" />Resources</Link>
-          <Link to="/help" role="menuitem" aria-current={current('/help')}><CircleHelp size={15} aria-hidden="true" />Help</Link>
+          <Link to="/resources" role="menuitem" aria-current={current('/resources')}><BookOpen size={15} aria-hidden="true" />{t('sidebar.resources')}</Link>
+          <Link to="/help" role="menuitem" aria-current={current('/help')}><CircleHelp size={15} aria-hidden="true" />{t('sidebar.help')}</Link>
           <span className="cx-pm-sep" aria-hidden="true" />
-          <button type="button" role="menuitem" onClick={onLogout}><LogOut size={15} aria-hidden="true" />Log out</button>
-          <p className="cx-version">Version {__APP_VERSION__}<span>Build {__APP_BUILD__}</span></p>
+          <button type="button" role="menuitem" onClick={onLogout}><LogOut size={15} aria-hidden="true" />{t('settings.signOut')}</button>
+          <p className="cx-version">{t('sidebar.version', { version: __APP_VERSION__ })}<span>{t('sidebar.build', { build: __APP_BUILD__ })}</span></p>
         </div>
       )}
       <button ref={trigger} type="button" className="cx-me" aria-haspopup="menu" aria-expanded={open} onClick={toggle} title={name}>
@@ -179,7 +182,7 @@ function ProfileMenu({ name, sub, email, avatar, waiting, current, onLogout }: {
           <span className="cx-me-name">{name}</span>
           <span className="cx-me-sub">{sub}</span>
         </span>
-        {waiting > 0 && <i className="cx-me-dot" aria-label={`${waiting} waiting on you`} />}
+        {waiting > 0 && <i className="cx-me-dot" aria-label={t('sidebar.waitingLabel', { count: waiting })} />}
         <ChevronDown size={14} className="cx-me-chev" aria-hidden="true" />
       </button>
     </div>
@@ -188,6 +191,7 @@ function ProfileMenu({ name, sub, email, avatar, waiting, current, onLogout }: {
 
 export function SidebarLayout({ children }: SidebarLayoutProps) {
   useStudioLight();
+  const { t } = useCerigaTranslation();
   useScrollMemory();
   const location = useLocation();
   const { kit: brandKit } = useBrandKit();
@@ -280,46 +284,46 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
     <div className="cx cx-shell ceriga-page" data-rail={rail || narrow || undefined} data-rail-forced={narrow || undefined}>
       {/* The Builder's hover hints, in place of the browser's own title popups. */}
       <BuilderTooltips root=".cx-shell" />
-      <a href="#main" className="cx-skip">Skip to content</a>
+      <a href="#main" className="cx-skip">{t('sidebar.skip')}</a>
       <header className="cx-topbar">
         <Link to="/dashboard" className="cx-brand" style={{ flex: 1 }}>
           <span className="cx-wordmark" aria-label="Ceriga">CERIGA<i>.</i></span>
         </Link>
-        <button type="button" className="cx-icon-btn" onClick={() => setSearching(true)} aria-label="Search">
+        <button type="button" className="cx-icon-btn" onClick={() => setSearching(true)} aria-label={t('common.search')}>
           <Search size={18} strokeWidth={1.8} />
         </button>
-        <button ref={accountTrigger} type="button" className="cx-top-me" onClick={() => setDrawer(true)} aria-label="Account and more" aria-haspopup="dialog" aria-expanded={drawer}>
+        <button ref={accountTrigger} type="button" className="cx-top-me" onClick={() => setDrawer(true)} aria-label={t('sidebar.accountAndMore')} aria-haspopup="dialog" aria-expanded={drawer}>
           <span className="cx-avatar">{avatar ? <img src={avatar} alt="" /> : initials(user?.name ?? '')}</span>
           {waiting > 0 && <i className="cx-top-dot" aria-hidden="true" />}
         </button>
       </header>
       <AccountSheet
         open={drawer} onClose={closeAccount} trigger={accountTrigger.current}
-        name={user?.name ?? 'Your brand'} email={user?.email}
+        name={user?.name ?? t('settings.brandPlaceholder')} email={user?.email}
         avatar={avatar ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }} /> : initials(user?.name ?? '')}
         waiting={waiting} onChat={() => setChatting(true)} onLogout={handleLogout}
       />
 
-      <nav aria-label="Main" className="cx-side">
+      <nav aria-label={t('nav.menu')} className="cx-side">
         <div className="cx-side-top">
-          <Link to="/dashboard" className="cx-brand" aria-label="Ceriga home">
+          <Link to="/dashboard" className="cx-brand" aria-label={t('sidebar.cerigaHome')}>
             <span className="cx-wordmark">CERIGA<i>.</i></span>
             <CerigaMark />
           </Link>
-          <button type="button" className="cx-icon-btn cx-rail-toggle" onClick={toggleRail} aria-pressed={rail} aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} title={rail ? 'Expand sidebar' : 'Collapse sidebar'}>
+          <button type="button" className="cx-icon-btn cx-rail-toggle" onClick={toggleRail} aria-pressed={rail} aria-label={rail ? t('sidebar.expandSidebar') : t('sidebar.collapseSidebar')} title={rail ? t('sidebar.expandSidebar') : t('sidebar.collapseSidebar')}>
             <PanelLeft size={15} strokeWidth={1.8} />
           </button>
         </div>
 
-        <button type="button" className="cx-new" onClick={openCreate} aria-haspopup="dialog" aria-expanded={creating} title="New project">
-          <Plus size={14} strokeWidth={2.2} /><span>New project</span>
+        <button type="button" className="cx-new" onClick={openCreate} aria-haspopup="dialog" aria-expanded={creating} title={t('sidebar.newProject')}>
+          <Plus size={14} strokeWidth={2.2} /><span>{t('sidebar.newProject')}</span>
         </button>
-        <button type="button" className="cx-search-trigger" onClick={() => setSearching(true)} title="Search">
-          <Search size={14} aria-hidden="true" /><span>Search</span><kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd>
+        <button type="button" className="cx-search-trigger" onClick={() => setSearching(true)} title={t('common.search')}>
+          <Search size={14} aria-hidden="true" /><span>{t('common.search')}</span><kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd>
         </button>
 
         <div className="cx-nav">
-          <Link to="/dashboard" className="cx-nav-item" aria-current={current('/dashboard')} data-tip="Home">{Icons.home}<span>Home</span></Link>
+          <Link to="/dashboard" className="cx-nav-item" aria-current={current('/dashboard')} data-tip={t('nav.home')}>{Icons.home}<span>{t('nav.home')}</span></Link>
           {GROUPS.map((group) => {
             const inside = at(...group.match);
             const expanded = inside ? !hidden.includes(group.id) : opened.includes(group.id);
@@ -328,39 +332,39 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
             return (
               <div key={group.id} className="cx-group" data-inside={inside || undefined}>
                 <div className="cx-group-row">
-                  <Link to={group.to} className="cx-nav-item" aria-current={inside && !child ? 'page' : undefined} data-inside={inside || undefined} data-tip={group.label}>
-                    {group.icon}<span>{group.label}</span>
-                    {badge && <span className="cx-badge" aria-label={`${waiting} waiting on you`}>{waiting}</span>}
+                  <Link to={group.to} className="cx-nav-item" aria-current={inside && !child ? 'page' : undefined} data-inside={inside || undefined} data-tip={t(group.labelKey)}>
+                    {group.icon}<span>{t(group.labelKey)}</span>
+                    {badge && <span className="cx-badge" aria-label={t('sidebar.waitingLabel', { count: waiting })}>{waiting}</span>}
                   </Link>
-                  <button type="button" className="cx-group-chev" aria-expanded={expanded} aria-controls={`cx-subnav-${group.id}`} aria-label={`${expanded ? 'Hide' : 'Show'} ${group.label} pages`} onClick={() => toggle(group.id, inside)}>
+                  <button type="button" className="cx-group-chev" aria-expanded={expanded} aria-controls={`cx-subnav-${group.id}`} aria-label={t(expanded ? 'sidebar.hidePages' : 'sidebar.showPages', { name: t(group.labelKey) })} onClick={() => toggle(group.id, inside)}>
                     <ChevronDown size={14} strokeWidth={1.8} />
                   </button>
                 </div>
-                <div id={`cx-subnav-${group.id}`} className="cx-subnav" data-open={expanded} role="group" aria-label={group.label}>
-                  <span className="cx-subnav-title" aria-hidden="true">{group.label}</span>
+                <div id={`cx-subnav-${group.id}`} className="cx-subnav" data-open={expanded} role="group" aria-label={t(group.labelKey)}>
+                  <span className="cx-subnav-title" aria-hidden="true">{t(group.labelKey)}</span>
                   {group.children.map((item) => (
-                    <Link key={item.to} to={item.to} className="cx-subnav-item" aria-current={item === child ? 'page' : undefined}>{item.label}{item.to === '/orders?status=you' && waiting > 0 && <span className="cx-badge cx-badge-sub" aria-label={`${waiting} waiting on you`}>{waiting}</span>}</Link>
+                    <Link key={item.to} to={item.to} className="cx-subnav-item" aria-current={item === child ? 'page' : undefined}>{t(item.labelKey)}{item.to === '/orders?status=you' && waiting > 0 && <span className="cx-badge cx-badge-sub" aria-label={t('sidebar.waitingLabel', { count: waiting })}>{waiting}</span>}</Link>
                   ))}
                 </div>
               </div>
             );
           })}
-          <Link to="/inbox" className="cx-nav-item" aria-current={current('/inbox')} data-tip="Inbox">
-            {Icons.inbox}<span>Inbox</span>
-            {unread > 0 && <span className="cx-dot" aria-label={`${unread} unread`} />}
+          <Link to="/inbox" className="cx-nav-item" aria-current={current('/inbox')} data-tip={t('sidebar.inbox')}>
+            {Icons.inbox}<span>{t('sidebar.inbox')}</span>
+            {unread > 0 && <span className="cx-dot" aria-label={t('sidebar.unread', { count: unread })} />}
           </Link>
           <span className="cx-nav-gap" aria-hidden="true" />
-          <Link to="/brand" className="cx-nav-item" aria-current={current('/brand')} data-tip="Brand Kit">{Icons.brand}<span>Brand Kit</span></Link>
-          <Link to="/library" className="cx-nav-item" aria-current={current('/library')} data-tip="Asset Library">{Icons.library}<span>Asset Library</span></Link>
+          <Link to="/brand" className="cx-nav-item" aria-current={current('/brand')} data-tip={t('sidebar.brandKit')}>{Icons.brand}<span>{t('sidebar.brandKit')}</span></Link>
+          <Link to="/library" className="cx-nav-item" aria-current={current('/library')} data-tip={t('sidebar.assetLibrary')}>{Icons.library}<span>{t('sidebar.assetLibrary')}</span></Link>
         </div>
 
         <div style={{ flex: 1 }} />
 
         <div className="cx-nav">
-          <button type="button" className="cx-nav-item" onClick={() => { setDrawer(false); setChatting(true); }} aria-haspopup="dialog" data-tip="Chat with us">{Icons.chat}<span>Chat with us</span></button>
+          <button type="button" className="cx-nav-item" onClick={() => { setDrawer(false); setChatting(true); }} aria-haspopup="dialog" data-tip={t('sidebar.chatWithUs')}>{Icons.chat}<span>{t('sidebar.chatWithUs')}</span></button>
           <ProfileMenu
-            name={user?.name ?? 'Your brand'}
-            sub={brandKit ? brandKit.name : user?.email ?? 'Not signed in'}
+            name={user?.name ?? t('settings.brandPlaceholder')}
+            sub={brandKit ? brandKit.name : user?.email ?? t('settings.notSignedIn')}
             email={user?.email}
             avatar={avatar ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }} /> : initials(user?.name ?? '')}
             waiting={waiting}
@@ -373,12 +377,12 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
       <main id="main" tabIndex={-1} className="cx-main ceriga-workspace-content">{children}</main>
       <RouteLoading />
 
-      <nav className="cx-tabbar" aria-label="Quick">
-        <Link to="/dashboard" aria-current={current('/dashboard')}>{Icons.home}<span>Home</span></Link>
-        <Link to="/projects" aria-current={current('/projects')}>{Icons.projects}<span>Projects</span></Link>
-        <button type="button" className="cx-tab-new" onClick={openCreate} aria-haspopup="dialog" aria-expanded={creating} aria-label="New project"><Plus size={20} strokeWidth={2.2} /></button>
-        <Link to="/orders" aria-current={current('/orders')}>{Icons.orders}<span>Orders</span>{waiting > 0 && <i className="cx-tab-badge" aria-label={`${waiting} waiting on you`}>{waiting}</i>}</Link>
-        <Link to="/inbox" aria-current={current('/inbox')}>{Icons.inbox}<span>Inbox</span>{unread > 0 && <i className="cx-tab-dot" aria-label={`${unread} unread`} />}</Link>
+      <nav className="cx-tabbar" aria-label={t('sidebar.quick')}>
+        <Link to="/dashboard" aria-current={current('/dashboard')}>{Icons.home}<span>{t('nav.home')}</span></Link>
+        <Link to="/projects" aria-current={current('/projects')}>{Icons.projects}<span>{t('nav.projects')}</span></Link>
+        <button type="button" className="cx-tab-new" onClick={openCreate} aria-haspopup="dialog" aria-expanded={creating} aria-label={t('sidebar.newProject')}><Plus size={20} strokeWidth={2.2} /></button>
+        <Link to="/orders" aria-current={current('/orders')}>{Icons.orders}<span>{t('nav.orders')}</span>{waiting > 0 && <i className="cx-tab-badge" aria-label={t('sidebar.waitingLabel', { count: waiting })}>{waiting}</i>}</Link>
+        <Link to="/inbox" aria-current={current('/inbox')}>{Icons.inbox}<span>{t('sidebar.inbox')}</span>{unread > 0 && <i className="cx-tab-dot" aria-label={t('sidebar.unread', { count: unread })} />}</Link>
       </nav>
 
       {newProject && <NewProjectDialog key={newProject.kind + (newProject.base ?? '')} kind={newProject.kind} base={newProject.base} onClose={() => setNewProject(null)} />}
