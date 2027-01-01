@@ -11,6 +11,9 @@ export type ArtworkGroup = { x0: number; y0: number; x1: number; y1: number; are
 export type ContrastThread = { colour: string; weight: number };
 /** Fractions of the picture: left, top, right, bottom. */
 export type ArtworkBox = readonly [number, number, number, number];
+/** Whether a found print lies where the reader saw artwork. */
+export const onArtwork = (print: { x: number; y: number; width: number; height: number }, boxes: readonly ArtworkBox[]) =>
+  boxes.some(([x0, y0, x1, y1]) => Math.min(x1, print.x + print.width) > Math.max(x0, print.x) && Math.min(y1, print.y + print.height) > Math.max(y0, print.y));
 
 const tone = (r: number, g: number, b: number) => r * .299 + g * .587 + b * .114;
 const hex = (colour: readonly number[]) => '#' + colour.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();
