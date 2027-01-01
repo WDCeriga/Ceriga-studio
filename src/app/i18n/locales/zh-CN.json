@@ -14696,5 +14696,28 @@
     "removeFromCollection": "从系列中移除",
     "priceAria": "{{label}}",
     "collectionName": "系列名称"
+  },
+  "hoodCord": {
+    "holes": "绳孔",
+    "drawingShows": "图中所示",
+    "pullLeft": "拉动{{name}}左端",
+    "pullRight": "拉动{{name}}右端",
+    "loose": "松开",
+    "tight": "收紧 {{n}}%",
+    "ends": "绳头",
+    "drawOwn": "自己画",
+    "hoodUp": "戴上帽子",
+    "hoodDown": "放下帽子",
+    "clickUp": "点击戴上帽子",
+    "clickDown": "点击放下帽子",
+    "tightness": "绳子松紧",
+    "tip_cylinder": "金属圆柱",
+    "tip_cone": "金属圆锥",
+    "tip_bullet": "金属子弹头",
+    "tip_plastic": "浸塑",
+    "tip_shrink": "热缩管头",
+    "tip_rubber": "橡胶模压头",
+    "tip_knot": "打结，无绳头",
+    "tip_custom": "自定义形状"
   }
 }

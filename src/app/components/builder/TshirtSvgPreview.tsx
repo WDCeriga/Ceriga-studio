@@ -120,7 +120,9 @@ import { prepareTshirtCollarContours } from '../../data/tshirtCollarContours';
 import { prepareRearCollarProfile } from '../../data/tshirtBackView';
 import { prepareTshirtNeckFinish } from '../../data/tshirtNeckFinish';
 import { tshirtNeckPackKind } from '../../data/tshirtNeckPack';
-import { hoodieNeckline } from '../../data/hoodieNecklines';
+import { hoodieNeckline, hoodiePositionOption } from '../../data/hoodieNecklines';
+import { cordPull } from '../../data/hoodieTrimAssets';
+import { useCerigaTranslation } from '../../i18n/i18n';
 import { preloadTshirtSleeveAssets, tshirtSleeveAssetsReady, tshirtSleeveVariant } from '../../data/tshirtLongSleeves';
 
 type GestureMode = 'move' | 'rotate' | 'scale';
@@ -369,6 +371,8 @@ export interface TshirtSvgPreviewProps {
   selectedLayerId?: string | null;
   selectionContext?: string;
   onSelectedLayerChange?: (id: string | null) => void;
+  /** Put the hood up or down by clicking it. */
+  onHoodToggle?: () => void;
   liveCanvasScale?: number;
   className?: string;
   fit?: string;
@@ -925,6 +929,23 @@ function LayerHitTarget({ layerId, displayName, raw, side, zIndexBase, bbox, tra
   </>;
 }
 
+/** The hood itself is the switch: click it to put it up or down. Dragging over it still moves the canvas. */
+function HoodToggleTarget({ path, down, onToggle }: { path: string; down: boolean; onToggle: () => void }) {
+  const { t } = useCerigaTranslation();
+  return <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{ zIndex: 176 }}>
+    <path d={path} fillRule="evenodd" className="hood-toggle-target" style={{ pointerEvents: 'fill', cursor: 'pointer' }} role="button" tabIndex={0} aria-label={down ? t('hoodCord.hoodUp') : t('hoodCord.hoodDown')}
+      {...{ title: down ? t('hoodCord.clickUp') : t('hoodCord.clickDown') }}
+      onPointerDown={event => {
+        if (event.button !== 0) return;
+        // The canvas takes the pointer so it can be moved, so the release is watched on the window.
+        const { clientX, clientY, pointerId } = event, stop = () => { window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', stop, true); };
+        const up = (next: PointerEvent) => { if (next.pointerId !== pointerId) return; stop(); if (Math.hypot(next.clientX - clientX, next.clientY - clientY) < 5) onToggle(); };
+        window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', stop, true);
+      }}
+      onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onToggle(); } }} />
+  </svg>;
+}
+
 function SeamPanelMaterialTarget({panel,selected,hovered,onHover,onSelect,onMaterialDrop}:{panel:PanelRegion;selected:boolean;hovered:boolean;onHover:(id:string|null)=>void;onSelect?:(id:string)=>void;onMaterialDrop?:MaterialDropHandler}){
  const {dragHovered,handlers}=useMaterialDrop(panel.id,onMaterialDrop);
  return <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{zIndex:175}}><path d={panel.path} className="seam-panel-material-target" fill="transparent" stroke="none" fillRule="evenodd" style={{pointerEvents:'fill',cursor:'pointer'}} data-tshirt-hit-target={panel.id} data-construction-region-hit={panel.id} data-material-highlight-active={selected||hovered||dragHovered?true:undefined} data-selection-highlight={selected?'selected':hovered||dragHovered?'hover':undefined} role="button" tabIndex={0} aria-label={'Select '+panel.label} aria-pressed={selected} {...handlers} onPointerMove={event=>{if(event.pointerType!=='touch')onHover(panel.id)}} onPointerLeave={()=>onHover(null)} onPointerCancel={()=>onHover(null)} onPointerDown={event=>{event.stopPropagation();onSelect?.(panel.id)}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect?.(panel.id)}}}/>{(selected||hovered||dragHovered)&&<PartOutline d={panel.path} selected={selected}/>}</svg>;
@@ -1079,6 +1100,7 @@ function TshirtSvgPreviewView({
   selectedLayerId = null,
   selectionContext,
   onSelectedLayerChange,
+  onHoodToggle,
   liveCanvasScale = 1,
   className,
   fit,
@@ -1201,10 +1223,13 @@ function TshirtSvgPreviewView({
   if(!zipDraft?.zipDrawing)heldZip.current=null;else if(!sameHold(heldZip.current))heldZip.current=zipDraft;
   const slidingZip=heldZip.current;
   // Measurements and seam surfaces wait until the zip is let go.
-  const zipSliding=Boolean(slidingZip);
+  // The hood opening draws in while its cord is being pulled.
+  const heldCord=garmentType==='hoodie'&&zipDraft?.type==='drawstring'?zipDraft:undefined;
+  const slidingCord=useMemo(()=>heldCord,[heldCord?.id,heldCord?Math.round(cordPull(heldCord.hoodieTrim)*14):0]);
+  const zipSliding=Boolean(slidingZip||slidingCord);
   // Details sit on top of a built-in T-shirt; changing one never redraws the shirt itself.
   const plainTshirt=nativeTshirt&&!customAssetState?.importedGarment;
-  const drawnDetails=useMemo(()=>slidingZip?customAssetState?.garmentDetails?.map(detail=>detail.id===slidingZip.id?slidingZip:detail):plainTshirt?undefined:customAssetState?.garmentDetails,[plainTshirt?undefined:customAssetState?.garmentDetails,slidingZip]);
+  const drawnDetails=useMemo(()=>slidingCord?customAssetState?.garmentDetails?.map(detail=>detail.id===slidingCord.id?slidingCord:detail):slidingZip?customAssetState?.garmentDetails?.map(detail=>detail.id===slidingZip.id?slidingZip:detail):plainTshirt?undefined:customAssetState?.garmentDetails,[plainTshirt?undefined:customAssetState?.garmentDetails,slidingZip,slidingCord]);
   // T-shirts and hoodies follow their numbers; tanks and joggers already draft from them.
   const followsNumbers=!customAssetState?.importedGarment&&(garmentType==='hoodie'||nativeTshirt);
   const numberPresets=useMemo(()=>garmentType==='hoodie'?hoodieMeasurementPresets(selection??{}):tshirtMeasurementPresets(selection,fit||'regular'),[garmentType,fit,selection,catalogueReady]);
@@ -1740,6 +1765,15 @@ function TshirtSvgPreviewView({
   const importedCloth = useMemo(() => customAssetState?.importedGarment ? importedOpenings(layerLayouts.filter(layout => layout.bbox).map(layout => ({ layer: layout.sourceLayer, matrix: layerDisplayMatrix(layout) })), detailView, garmentType === 'trousers') : undefined,
     [Boolean(customAssetState?.importedGarment), layerLayouts, resolveLayerDisplayTransform, canvasSize, detailView, garmentType]);
   const clothGeometry = importedCloth?.openingGeometry ?? openingGeometry;
+  const hoodTarget = useMemo(() => {
+    if (!onHoodToggle || garmentType !== 'hoodie') return undefined;
+    const layout = layerLayouts.find(item => item.id === 'hood');
+    if (!layout) return undefined;
+    const matrix = layerDisplayMatrix(layout), rings = fabricRings(layout.sourceLayer.svgRaw).map(ring => ring.map(point => matrix.transformPoint(point)));
+    if (!rings.flat().length) return undefined;
+    return { path: rings.map(ring => 'M' + ring.map(point => `${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join('L') + 'Z').join(''),
+      down: hoodiePositionOption(selection?.hoodiePosition, selection?.hoodieProfile)[0] === 'relaxed' };
+  }, [Boolean(onHoodToggle), garmentType, layerLayouts, resolveLayerDisplayTransform, canvasSize, selection?.hoodiePosition, selection?.hoodieProfile]);
   const rawNeckEdge = useMemo(() => {
     if (neckFinish !== 'raw' || customAssetState?.importedGarment) return [];
     if (garmentType === 'hoodie' && selection?.hoodieStyle === 'crewneck') {
@@ -2390,6 +2424,8 @@ function TshirtSvgPreviewView({
           selectedId={selectedLayerId} linkedIds={materialHighlightIds} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop} />}
 
         {editable&&onMaterialDrop&&semanticPanels?.filter(panel=>panel.seamIds.length>0).map(panel=><SeamPanelMaterialTarget key={panel.id} panel={panel} selected={selectedLayerId===panel.id} hovered={hoveredLayerId===panel.id} onHover={setHoveredLayerId} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop}/>)}
+
+        {onHoodToggle && hoodTarget && <HoodToggleTarget path={hoodTarget.path} down={hoodTarget.down} onToggle={onHoodToggle} />}
 
         {stitchEditor && stitchGeometry && focusedStitchRegion && <StitchRegionOverlay geometry={stitchGeometry}
           hems={tshirtHemStyles} editor={{ ...stitchEditor, region: focusedStitchRegion }} />}

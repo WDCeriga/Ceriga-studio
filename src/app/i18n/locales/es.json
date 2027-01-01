@@ -14696,5 +14696,28 @@
     "removeFromCollection": "Quitar de la colección",
     "priceAria": "Precio {{label}}",
     "collectionName": "Nombre de la colección"
+  },
+  "hoodCord": {
+    "holes": "Ojales del cordón",
+    "drawingShows": "El dibujo muestra",
+    "pullLeft": "Tirar de {{name}}, extremo izquierdo",
+    "pullRight": "Tirar de {{name}}, extremo derecho",
+    "loose": "Suelto",
+    "tight": "{{n}} % apretado",
+    "ends": "Extremos del cordón",
+    "drawOwn": "Dibuja el tuyo",
+    "hoodUp": "Subir la capucha",
+    "hoodDown": "Bajar la capucha",
+    "clickUp": "Haz clic para subir la capucha",
+    "clickDown": "Haz clic para bajar la capucha",
+    "tightness": "Tensión del cordón",
+    "tip_cylinder": "Cilindro metálico",
+    "tip_cone": "Cono metálico",
+    "tip_bullet": "Bala metálica",
+    "tip_plastic": "Baño plástico",
+    "tip_shrink": "Punta termorretráctil",
+    "tip_rubber": "Punta de goma moldeada",
+    "tip_knot": "Con nudo, sin punta",
+    "tip_custom": "Forma personalizada"
   }
 }

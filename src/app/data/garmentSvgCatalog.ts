@@ -2,6 +2,7 @@ import {TANK_PRESET,TANK_OPTIONS,TANK_DEFAULTS,TANK_ARMHOLE_FINISHES,tankLayers,
 import { hoodieNeckArtworkReady, loadHoodieNeckArtwork } from './hoodieNecklines';
 import {SWEATPANTS_PRESET,sweatpantsLayers} from './sweatpants';
 import { REGULAR_HOODIE_PRESET, regularHoodieLayers } from './regularHoodie';
+import { cordPull } from './hoodieTrimAssets';
 import { measuredCrop, type MeasuredShapeState } from './measuredShape';
 import { hoodieMeasurementPresets } from './hoodieMeasurements';
 import {withRegularConstruction} from './regularConstruction';
@@ -1372,9 +1373,11 @@ export function resolveGarmentLayers(input: ResolveGarmentLayersInput): Resolved
   }
   if (input.garmentType === 'hoodie' && input.selection.base === REGULAR_HOODIE_PRESET) {
     const view = input.view ?? 'front';
+    const cord = input.customAssetState?.garmentDetails?.find(detail => detail.type === 'drawstring' && !detail.hidden);
+    const pull = cordPull(cord?.hoodieTrim);
     return withCustomAssets(
       regularHoodieLayers(
-        view, input.partColors, input.stitchingColor, input.selection, measuredCrop(input.customAssetState as MeasuredShapeState, hoodieMeasurementPresets(input.selection)), input.tshirtHemStyles, input.neckFinish,
+        view, input.partColors, input.stitchingColor, pull ? { ...input.selection, hoodieCordPull: String(pull) } : input.selection, measuredCrop(input.customAssetState as MeasuredShapeState, hoodieMeasurementPresets(input.selection)), input.tshirtHemStyles, input.neckFinish,
       ),
       input.customAssetState ?? {}, 'hoodie', input.selection.hoodieFit??input.fit??'regular', view,
     ).sort((first, second) => first.zIndex - second.zIndex);

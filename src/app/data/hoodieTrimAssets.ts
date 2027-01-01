@@ -103,6 +103,8 @@ export interface HoodieTrimSettings {
   thickness?: number;
   spacing?: number;
   visibleLength?: number;
+  /** How far the cord is pulled: 0 loose, 1 drawn tight. The ends hang longer and the hood opening gathers in. */
+  pull?: number;
   eyeletSize?: number;
   eyeletBore?: number;
   tipLength?: number;
@@ -150,6 +152,21 @@ function toggle(style: string) {
     (style === 'rubber' ? seam('M4 6V14M20 6V14', thread) : '');
 }
 
+/** How much longer the hanging ends get when the cord is pulled all the way. */
+const PULL_LENGTH = .5;
+export const cordPull = (settings?: HoodieTrimSettings) => Math.max(0, Math.min(1, Number(settings?.pull) || 0));
+const cordLength = (settings: HoodieTrimSettings) => Math.max(.45, Math.min(1, settings.visibleLength ?? 1)) * (1 + PULL_LENGTH * cordPull(settings));
+/** Pull the cord by a distance in its own drawing (100 tall), so the tip stays under the pointer. */
+export function pullCord(settings: HoodieTrimSettings = {}, distance: number): HoodieTrimSettings {
+  const travel = 72 * PULL_LENGTH * Math.max(.45, Math.min(1, settings.visibleLength ?? 1));
+  return { ...settings, pull: Math.round(Math.max(0, Math.min(1, cordPull(settings) + distance / travel)) * 100) / 100 };
+}
+/** Where the two hanging ends are, in the cord's 80 x 100 drawing. */
+export function cordEnds(settings: HoodieTrimSettings = {}, lock?: { paired: boolean; style: string }) {
+  const gap = 20 * Math.max(.55, Math.min(1.45, settings.spacing ?? 1)), tipY = 10 + 71 * cordLength(settings);
+  return [-1, 1].map(side => ({ x: 40 + (lock && !lock.paired ? side * (lock.style === 'dual' ? 3.12 : 2) : side * (gap + (lock ? 0 : 4))), tipY, tipHeight: 14 * (settings.tipLength ?? 1) }));
+}
+
 export const cordWidths: Readonly<Record<string, number>> = { round: 3.5, flat: 6, wide: 8, braided: 5, elastic: 2.4, contrast: 4 };
 
 export function hoodieCordSvg(style: string, settings: HoodieTrimSettings = {}, lock?: { style: string; fill: string; outline: string; hardware: string; paired: boolean }) {
@@ -159,7 +176,7 @@ export function hoodieCordSvg(style: string, settings: HoodieTrimSettings = {}, 
   const spacing = Math.max(.55, Math.min(1.45, settings.spacing ?? 1));
   const halfGap = 20 * spacing;
   const hole = Math.min(9, Math.max(2.5, stroke * .56 + .7) * (settings.eyeletSize ?? 1));
-  const length = Math.max(.45, Math.min(1, settings.visibleLength ?? 1));
+  const length = cordLength(settings);
   const y = (value: number) => 10 + (value - 10) * length;
   const end = settings.tip ?? 'cylinder';
   const lockY = y(62);

@@ -14696,5 +14696,28 @@
     "removeFromCollection": "Remove from collection",
     "priceAria": "{{label}} price",
     "collectionName": "Collection name"
+  },
+  "hoodCord": {
+    "holes": "Cord holes",
+    "drawingShows": "Drawing shows",
+    "pullLeft": "Pull {{name}}, left end",
+    "pullRight": "Pull {{name}}, right end",
+    "loose": "Loose",
+    "tight": "{{n}}% tight",
+    "ends": "Cord ends",
+    "drawOwn": "Draw your own",
+    "hoodUp": "Put hood up",
+    "hoodDown": "Put hood down",
+    "clickUp": "Click to put the hood up",
+    "clickDown": "Click to put the hood down",
+    "tightness": "Cord tightness",
+    "tip_cylinder": "Metal cylinder",
+    "tip_cone": "Metal cone",
+    "tip_bullet": "Metal bullet",
+    "tip_plastic": "Plastic dip",
+    "tip_shrink": "Heat-shrink tip",
+    "tip_rubber": "Rubber molded tip",
+    "tip_knot": "Knotted, no tip",
+    "tip_custom": "Custom shape"
   }
 }

@@ -14696,5 +14696,28 @@
     "removeFromCollection": "Retirer de la collection",
     "priceAria": "Prix {{label}}",
     "collectionName": "Nom de la collection"
+  },
+  "hoodCord": {
+    "holes": "Œillets du cordon",
+    "drawingShows": "Le dessin montre",
+    "pullLeft": "Tirer {{name}}, côté gauche",
+    "pullRight": "Tirer {{name}}, côté droit",
+    "loose": "Desserré",
+    "tight": "Serré à {{n}} %",
+    "ends": "Embouts du cordon",
+    "drawOwn": "Dessiner le vôtre",
+    "hoodUp": "Relever la capuche",
+    "hoodDown": "Baisser la capuche",
+    "clickUp": "Cliquez pour relever la capuche",
+    "clickDown": "Cliquez pour baisser la capuche",
+    "tightness": "Serrage du cordon",
+    "tip_cylinder": "Cylindre en métal",
+    "tip_cone": "Cône en métal",
+    "tip_bullet": "Ogive en métal",
+    "tip_plastic": "Trempage plastique",
+    "tip_shrink": "Embout thermorétractable",
+    "tip_rubber": "Embout en caoutchouc moulé",
+    "tip_knot": "Noué, sans embout",
+    "tip_custom": "Forme personnalisée"
   }
 }
