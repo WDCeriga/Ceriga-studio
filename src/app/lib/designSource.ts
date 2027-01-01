@@ -25,7 +25,19 @@ export async function sourcePartColours(garment:ImportedGarment,original:File,vi
  // A cord or zip sketched as one pen line: its own colour is that line, not the fabric showing round it.
  if(thin&&inked.n>=3&&(!best||(fabric&&sameFabricColour(hex(best),fabric))))best=inked;if(!best||best.n<(thin?3:8))return part;const color='#'+[best.r,best.g,best.b].map(v=>Math.round(v/best.n).toString(16).padStart(2,'0')).join('');return{...part,color,sourceColor:color}}finally{URL.revokeObjectURL(url)}}));
  // A part whose own area showed only background (a turned photo) takes the garment's main colour instead of white.
- const matched=matchCuffs(output,view);return fillPartColours({...garment,parts:photo?groupFabrics(matched,view):matched},view);}
+ const matched=matchCuffs(output,view);return fillPartColours({...garment,parts:photo?groupFabrics(matched,view):readAsPhoto(garment,view)?shadedPanels(matched,view):matched},view);}
+/** True when the upload is a photograph of real cloth, whatever its background. */
+export function readAsPhoto(garment:ImportedGarment,view:'front'|'back'){
+  const side=garment.manifest[view==='front'?'frontView':'backView'] as unknown as {inputDetection?:{mode?:string;indicators?:{texturedSurface?:boolean}}}|undefined,found=side?.inputDetection??(view==='front'?(garment as unknown as {inputDetection?:{mode?:string;indicators?:{texturedSurface?:boolean}}}).inputDetection:undefined);
+  return found?.mode==='photo'&&found.indicators?.texturedSurface===true;
+}
+/** A small panel tucked under a flap or hood is photographed in shadow: it is the main cloth, not a darker one. */
+export function shadedPanels(parts:ImportedGarment['parts'],view:'front'|'back'){
+  const mine=parts.filter(part=>part.view===view&&part.sourceColor&&!thinTrims.has(part.semanticType)),size=(part:typeof mine[number])=>{const b=part.bounds;return b?.length===4?Math.abs((b[2]-b[0])*(b[3]-b[1])):Infinity};
+  const light=(hex:string)=>{const c=rgb(hex);return .3*c[0]+.59*c[1]+.11*c[2]},large=mine.filter(part=>['body','panel'].includes(part.semanticType)).sort((a,b)=>size(b)-size(a))[0];
+  if(!large)return parts;const main=large.sourceColor!;
+  return parts.map(part=>mine.includes(part)&&['yoke','panel','body'].includes(part.semanticType)&&size(part)<size(large)*.12&&light(part.sourceColor!)<light(main)&&fabricGap(part.sourceColor!,main)<.27?{...part,color:main,sourceColor:main}:part);
+}
 
 
 /** How different two fabrics are once light and shadow are discounted: the mix of the colour counts, brightness only when far apart. */

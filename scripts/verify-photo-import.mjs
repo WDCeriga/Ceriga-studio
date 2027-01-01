@@ -1,8 +1,8 @@
 /* A garment photo brings its print and its contrast thread over, and its measurements reshape the drawing. */
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-const made = await build({ stdin: { contents: "export * from './src/app/lib/photoGarment';export * from './src/app/lib/photoArtwork'", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', write: false });
-const { photoGarmentMask, readPhotoArtwork, cutArtwork, alignPhotoGarment, centrePrint } = await import('data:text/javascript;base64,' + Buffer.from(made.outputFiles[0].text).toString('base64'));
+const made = await build({ stdin: { contents: "export * from './src/app/lib/photoGarment';export * from './src/app/lib/photoArtwork';export { readAsPhoto, shadedPanels } from './src/app/lib/designSource'", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', write: false });
+const { photoGarmentMask, readPhotoArtwork, cutArtwork, alignPhotoGarment, centrePrint, onArtwork, readAsPhoto, shadedPanels } = await import('data:text/javascript;base64,' + Buffer.from(made.outputFiles[0].text).toString('base64'));
 
 const W = 640, H = 560, blue = [42, 84, 160], orange = [208, 112, 58], wall = [168, 166, 162], white = [238, 238, 236];
 let seed = 7; const noise = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
@@ -53,5 +53,19 @@ const near = (hex, colour, gap) => { const n = parseInt(hex.slice(1), 16); retur
   const placed = place(centrePrint(shot, drawing, alignPhotoGarment(shot, drawing, extent, box), box, word)), squashed = place(extent);
   assert.ok(Math.abs(placed.y - 160 / H) < .035 && Math.abs(placed.x + placed.width / 2 - 336 / W) < .025, `the print lands where it was: ${JSON.stringify(placed)}`);
   assert.ok(Math.abs(placed.y - 160 / H) < Math.abs(squashed.y - 160 / H), 'and better than stretching the crop would');
+}
+{ // A hoodie photographed on white: a fold's shadow is not a print, and the panel under the snap flap is not darker cloth.
+  const part = (id, semanticType, bounds, sourceColor) => ({ id, semanticType, bounds, sourceColor, color: sourceColor, view: 'front' });
+  const parts = [part('chest', 'yoke', [.324, .191, .452, .295], '#6a6a68'), part('centre', 'body', [.365, .195, .672, .89], '#bbbab4'), part('inside', 'lining', [.355, .092, .646, .163], '#5a5a56'), part('zip', 'zip', [.35, .295, .4375, .944], '#4d4e48')];
+  const colour = list => Object.fromEntries(list.map(item => [item.id, item.color]));
+  assert.deepEqual(colour(shadedPanels(parts, 'front')), { chest: '#bbbab4', centre: '#bbbab4', inside: '#5a5a56', zip: '#4d4e48' }, 'only the shaded panel changes');
+  const contrast = parts.map(item => item.id === 'chest' ? { ...item, sourceColor: '#8a1c1c', color: '#8a1c1c' } : item);
+  assert.equal(colour(shadedPanels(contrast, 'front')).chest, '#8a1c1c', 'a panel in another colour keeps it');
+  const black = parts.map(item => item.id === 'chest' ? { ...item, sourceColor: '#141414', color: '#141414' } : item);
+  assert.equal(colour(shadedPanels(black, 'front')).chest, '#141414', 'a black panel stays black');
+  const garment = texturedSurface => ({ manifest: {}, inputDetection: { mode: 'photo', indicators: { texturedSurface } } });
+  assert.ok(readAsPhoto(garment(true), 'front') && !readAsPhoto(garment(false), 'front'), 'a flat drawing is not taken for a photo');
+  const shadow = { x: .7, y: .586, width: .043, height: .102 };
+  assert.ok(!onArtwork(shadow, []) && !onArtwork(shadow, [[.3, .3, .5, .5]]) && onArtwork(shadow, [[.65, .5, .8, .7]]), 'only what the reader saw as artwork is kept');
 }
 console.log('Photo import verified: prints, thread, panels and placement.');

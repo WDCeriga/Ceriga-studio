@@ -1,7 +1,8 @@
 import type {GarmentFade} from '../../../data/garmentFades';
 import {designFades,designArtworkBoxes,designInsideLabel,designStitching,designPrintArtwork,designStructuralPrint,placePhotoPrints} from './designUpload';
 import type { PhotoRead } from '../../../lib/printExtraction';
-import { garmentPicture, designSourceViews,cropDesignSource,fillPartColours,sourcePartColours,type DesignSourceView} from '../../../lib/designSource';
+import { onArtwork } from '../../../lib/photoArtwork';
+import { garmentPicture, designSourceViews,cropDesignSource,fillPartColours,sourcePartColours,readAsPhoto,type DesignSourceView} from '../../../lib/designSource';
 import {getProject} from '../../../lib/projectsDb';
 import {getLocalProject} from '../../../lib/localProjects';
 import type {DesignSpecImage} from '../../../lib/designSpec';
@@ -268,6 +269,8 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
         const over = (a: FoundPrint, b: FoundPrint) => Math.min(a.box.x + a.box.width, b.box.x + b.box.width) > Math.max(a.box.x, b.box.x) && Math.min(a.box.y + a.box.height, b.box.y + b.box.height) > Math.max(a.box.y, b.box.y);
         if (seen.length) candidates = [...seen, ...candidates.filter(print => !seen.some(item => over(item, print))).map(print => ({ ...print, id: `${print.id}-maybe`, keep: false }))];
       } else if (photo && boxes) candidates = candidates.map(print => ({ ...print, keep: false }));
+      // A product photo on plain white is still a photo: what the reader did not see as artwork there is a fold or a shadow.
+      else if (boxes && readAsPhoto(garment, side)) candidates = candidates.map(print => ({ ...print, keep: print.keep && onArtwork(print.box, boxes) }));
       if (photo && read) candidates = await placePhotoPrints(garment, side, candidates, read.mask).catch(() => candidates);
       const drawn = garment, checked = await Promise.all(candidates.map(async print => {
         const inside = await designInsideLabel(drawn, print).catch(() => false);
