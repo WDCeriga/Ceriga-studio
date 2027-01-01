@@ -11,17 +11,18 @@ import { euro, orderNextStep, units } from '../lib/appOverview';
 import { builderPath } from '../lib/projectFlow';
 import '../../styles/orders.css';
 import '../../styles/orders-page.css';
+import { useCerigaTranslation, type TranslationKey } from '../i18n/i18n';
 
 type Status = 'you' | 'live' | 'done';
-const STATUS: { key: Status; label: string }[] = [
-  { key: 'you', label: 'Needs you' },
-  { key: 'live', label: 'In production' },
-  { key: 'done', label: 'Completed' },
+const STATUS: { key: Status; labelKey: TranslationKey }[] = [
+  { key: 'you', labelKey: 'ordersPage.statusNeedsYou' },
+  { key: 'live', labelKey: 'ordersPage.statusLive' },
+  { key: 'done', labelKey: 'ordersPage.statusDone' },
 ];
 const RANGES = [
-  { key: '30', label: 'Last 30 days', days: 30 },
-  { key: '90', label: 'Last 90 days', days: 90 },
-  { key: '365', label: 'Last 12 months', days: 365 },
+  { key: '30', labelKey: 'ordersPage.range30' as TranslationKey, days: 30 },
+  { key: '90', labelKey: 'ordersPage.range90' as TranslationKey, days: 90 },
+  { key: '365', labelKey: 'ordersPage.range365' as TranslationKey, days: 365 },
 ] as const;
 const PAGE = 10;
 
@@ -37,10 +38,10 @@ const dateOf = (o: UserOrder) => { const t = Date.parse(o.orderDate); return Num
 const totalOf = (o: UserOrder) => o.total ?? (o.paidAmountCents != null ? o.paidAmountCents / 100 : null);
 const spentOn = (o: UserOrder) => (o.paidAmountCents != null ? o.paidAmountCents / 100 : ['paid', 'processing', 'shipping', 'completed', 'ready'].includes(o.status) ? o.total ?? 0 : 0);
 
-const MADE = ['Quote', 'Paid', 'Making', 'Shipped', 'Delivered'];
-const PACK = ['Paid', 'Preparing', 'Ready'];
+const MADE: TranslationKey[] = ['ordersPage.stepQuote', 'ordersPage.stepPaid', 'ordersPage.stepMaking', 'ordersPage.stepShipped', 'ordersPage.stepDelivered'];
+const PACK: TranslationKey[] = ['ordersPage.stepPaid', 'ordersPage.stepPreparing', 'ordersPage.stepReady'];
 /** The tracker for an order: its steps, how many are done, and the one in progress. QC has no status of its own, so it is part of Making. */
-function track(o: UserOrder): { steps: string[]; done: number; now: number | null } {
+function track(o: UserOrder): { steps: TranslationKey[]; done: number; now: number | null } {
   if (o.kind === 'tech-pack') {
     if (o.status === 'awaiting_payment') return { steps: PACK, done: 0, now: 0 };
     if (o.status === 'ready' || o.status === 'completed') return { steps: PACK, done: 3, now: null };
@@ -56,12 +57,13 @@ function track(o: UserOrder): { steps: string[]; done: number; now: number | nul
 }
 
 function Tracker({ order }: { order: UserOrder }) {
-  const t = track(order);
+  const { t } = useCerigaTranslation();
+  const tr = track(order);
   const { tone } = orderStatus(order);
-  const at = t.now ?? t.steps.length - 1;
+  const at = tr.now ?? tr.steps.length - 1;
   return (
-    <ol className="oc-track" data-tone={tone} aria-label={t.now == null ? 'All steps done' : `Step ${at + 1} of ${t.steps.length}: ${t.steps[at]}`}>
-      {t.steps.map((s, i) => <li key={s} data-s={i === t.now ? 'now' : i < t.done ? 'done' : undefined}><i aria-hidden="true" /><span>{s}</span></li>)}
+    <ol className="oc-track" data-tone={tone} aria-label={tr.now == null ? t('ordersPage.allStepsDone') : t('ordersPage.stepOf', { n: at + 1, total: tr.steps.length, step: t(tr.steps[at]) })}>
+      {tr.steps.map((s, i) => <li key={s} data-s={i === tr.now ? 'now' : i < tr.done ? 'done' : undefined}><i aria-hidden="true" /><span>{t(s)}</span></li>)}
     </ol>
   );
 }
@@ -80,16 +82,17 @@ function Select({ label, value, options, onChange }: { label: string; value: str
 }
 
 function CardMenu({ order, projectHref }: { order: UserOrder; projectHref?: string }) {
+  const { t } = useCerigaTranslation();
   const navigate = useNavigate();
   return (
     <Menu.Root>
-      <Menu.Trigger className="op-more" aria-label={`More for ${order.productName}`}><MoreHorizontal size={16} /></Menu.Trigger>
+      <Menu.Trigger className="op-more" aria-label={t('ordersPage.moreFor', { name: order.productName })}><MoreHorizontal size={16} /></Menu.Trigger>
       <Menu.Portal>
         <Menu.Content className="op-menu" align="end" sideOffset={6}>
-          <Menu.Item className="op-menu-item" onSelect={() => navigate(`/orders/${order.id}`)}>View order</Menu.Item>
-          {projectHref && <Menu.Item className="op-menu-item" onSelect={() => navigate(projectHref)}>Open project</Menu.Item>}
-          <Menu.Item className="op-menu-item" onSelect={() => navigate('/orders/billing')}>Billing and invoices</Menu.Item>
-          <Menu.Item className="op-menu-item" onSelect={() => navigate(`/support?order=${encodeURIComponent(order.id)}`)}>Ask about this order</Menu.Item>
+          <Menu.Item className="op-menu-item" onSelect={() => navigate(`/orders/${order.id}`)}>{t('ordersPage.viewOrder')}</Menu.Item>
+          {projectHref && <Menu.Item className="op-menu-item" onSelect={() => navigate(projectHref)}>{t('ordersPage.openProject')}</Menu.Item>}
+          <Menu.Item className="op-menu-item" onSelect={() => navigate('/orders/billing')}>{t('ordersPage.billingInvoices')}</Menu.Item>
+          <Menu.Item className="op-menu-item" onSelect={() => navigate(`/support?order=${encodeURIComponent(order.id)}`)}>{t('ordersPage.askAboutOrder')}</Menu.Item>
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
@@ -97,25 +100,26 @@ function CardMenu({ order, projectHref }: { order: UserOrder; projectHref?: stri
 }
 
 /** What the price line says: the total, or the cheapest quote, or that a price is on its way. */
-function price(o: UserOrder): { value: string; note: string } {
+function price(o: UserOrder, t: ReturnType<typeof useCerigaTranslation>['t']): { value: string; note: string } {
   const paid = o.paidAmountCents != null || ['paid', 'processing', 'shipping', 'completed', 'ready'].includes(o.status);
   if (o.status === 'priced' && o.priceOptions?.length) {
     const low = Math.min(...o.priceOptions.map((p) => p.priceCents)) / 100;
-    return { value: `From ${euro(low)}`, note: `${o.priceOptions.length} ${o.priceOptions.length === 1 ? 'price' : 'prices'} to choose from` };
+    return { value: t('ordersPage.priceFrom', { amount: euro(low) }), note: o.priceOptions.length === 1 ? t('ordersPage.priceChoiceOne', { count: 1 }) : t('ordersPage.priceChoiceOther', { count: o.priceOptions.length }) };
   }
   const total = totalOf(o);
-  if (total == null) return { value: 'Price to come', note: 'Usually within 2 working days' };
-  return { value: euro(total), note: o.status === 'awaiting_payment' ? 'To pay' : paid ? 'Paid' : 'Estimate' };
+  if (total == null) return { value: t('ordersPage.priceToCome'), note: t('ordersPage.priceEta') };
+  return { value: euro(total), note: o.status === 'awaiting_payment' ? t('ordersPage.toPay') : paid ? t('ordersPage.paid') : t('ordersPage.estimate') };
 }
 
 function OrderCard({ order: o, project, projectHref }: { order: UserOrder; project?: Parameters<typeof OrderArt>[0]['project']; projectHref?: string }) {
+  const { t } = useCerigaTranslation();
   const next = orderNextStep(o);
   const qty = o.kind === 'production' ? units(o) : null;
   const pay = o.status === 'awaiting_payment';
-  const p = price(o);
+  const p = price(o, t);
   return (
     <article className="oc" data-you={statusOf(o) === 'you' || undefined}>
-      <Link to={`/orders/${o.id}`} className="oc-stage" style={{ background: stageTint(o) }} aria-label={`Open ${o.productName}`}>
+      <Link to={`/orders/${o.id}`} className="oc-stage" style={{ background: stageTint(o) }} aria-label={t('ordersPage.openOrder', { name: o.productName })}>
         <span className="oc-badge"><StatusBadge order={o} /></span>
         <OrderArt order={o} project={project} size="lg" />
       </Link>
@@ -124,36 +128,37 @@ function OrderCard({ order: o, project, projectHref }: { order: UserOrder; proje
           <Link to={`/orders/${o.id}`} className="oc-name">{o.productName}</Link>
           <CardMenu order={o} projectHref={projectHref} />
         </div>
-        <p className="oc-meta">{o.specifications?.color && <span className="oc-sw" style={{ background: o.specifications.color }} title={o.specifications.colorName} />}{[o.kind === 'tech-pack' ? (o.exportFormat === 'pdf_bundle' ? 'Tech pack · PDF bundle' : 'Tech pack · PDF') : o.garmentType, qty ? `${qty.toLocaleString()} ${qty === 1 ? 'unit' : 'units'}` : null, o.orderDate].filter(Boolean).join(' · ')}</p>
+        <p className="oc-meta">{o.specifications?.color && <span className="oc-sw" style={{ background: o.specifications.color }} title={o.specifications.colorName} />}{[o.kind === 'tech-pack' ? (o.exportFormat === 'pdf_bundle' ? t('ordersPage.techPackPdfBundle') : t('ordersPage.techPackPdf')) : o.garmentType, qty ? (qty === 1 ? t('ordersPage.unitOne', { count: qty.toLocaleString() }) : t('ordersPage.unitOther', { count: qty.toLocaleString() })) : null, o.orderDate].filter(Boolean).join(' · ')}</p>
         <Tracker order={o} />
         <div className="oc-foot">
           <span className="oc-price"><b>{p.value}</b><small>{p.note}</small></span>
           {next
-            ? <Link to={next.href} className={`cx-btn cx-btn-sm ${pay ? 'cx-btn-red' : 'cx-btn-dark'}`}>{pay && o.total != null ? `Pay ${euro(o.total)}` : next.action}</Link>
-            : <Link to={`/orders/${o.id}`} className="cx-btn cx-btn-line cx-btn-sm">{o.status === 'shipping' && o.tracking ? 'Track parcel' : 'View order'}</Link>}
+            ? <Link to={next.href} className={`cx-btn cx-btn-sm ${pay ? 'cx-btn-red' : 'cx-btn-dark'}`}>{pay && o.total != null ? t('ordersPage.payAmount', { amount: euro(o.total) }) : next.action}</Link>
+            : <Link to={`/orders/${o.id}`} className="cx-btn cx-btn-line cx-btn-sm">{o.status === 'shipping' && o.tracking ? t('ordersPage.trackParcel') : t('ordersPage.viewOrder')}</Link>}
         </div>
       </div>
     </article>
   );
 }
 
-const STEPS = ['Confirmed', 'In production', 'QC', 'Shipping'];
+const STEPS: TranslationKey[] = ['ordersPage.stepConfirmed', 'ordersPage.stepInProduction', 'ordersPage.stepQc', 'ordersPage.stepShipping'];
 /** The production stepper for paid orders; a status pill for everything before payment, delivered or a tech pack. QC has no status of its own, so it counts as passed once the order ships. */
 function StatusCell({ order: o }: { order: UserOrder }) {
+  const { t } = useCerigaTranslation();
   const live = o.kind === 'production' && ['paid', 'processing', 'shipping', 'completed', 'ready'].includes(o.status);
   if (!live) {
     const s = orderStatus(o);
     const waiting = o.status === 'submitted' && o.kind === 'production';
     const Icon = waiting ? Circle : s.tone === 'red' ? AlertCircle : s.tone === 'green' || s.tone === 'grey' ? CheckCircle2 : s.tone === 'amber' ? Tag : Clock;
-    return <span className="ot-pill" data-tone={waiting ? 'amber' : s.tone}><Icon size={14} strokeWidth={2} aria-hidden="true" />{waiting ? 'Awaiting quote' : s.label}</span>;
+    return <span className="ot-pill" data-tone={waiting ? 'amber' : s.tone}><Icon size={14} strokeWidth={2} aria-hidden="true" />{waiting ? t('ordersPage.awaitingQuote') : s.label}</span>;
   }
   const delivered = o.status === 'completed' || o.status === 'ready';
   const now = delivered ? 4 : o.status === 'shipping' ? 3 : 1;
   return (
-    <ol className="ot-steps" aria-label={delivered ? 'Delivered: all steps done' : `Step ${now + 1} of 4: ${STEPS[now]}`}>
+    <ol className="ot-steps" aria-label={delivered ? t('ordersPage.deliveredAll') : t('ordersPage.stepOf4', { n: now + 1, step: t(STEPS[now]) })}>
       {STEPS.map((s, i) => (
         <li key={s} data-s={i < now ? 'done' : i === now ? 'now' : undefined}>
-          <i aria-hidden="true">{i < now ? <Check size={10} strokeWidth={3.2} /> : i === now ? <b /> : null}</i><span>{s}</span>
+          <i aria-hidden="true">{i < now ? <Check size={10} strokeWidth={3.2} /> : i === now ? <b /> : null}</i><span>{t(s)}</span>
         </li>
       ))}
     </ol>
@@ -184,6 +189,7 @@ function exportCsv(rows: UserOrder[]) {
 
 /** Orders: what needs you, what is being made, what is done, and what it all cost. */
 export function Orders() {
+  const { t } = useCerigaTranslation();
   const { orders, ready } = useUserOrdersState();
   const { projects } = useProjects({ designs: true });
   const [params, setParams] = useSearchParams();
@@ -240,10 +246,10 @@ export function Orders() {
   const clearAll = () => set({ status: null, type: null, brand: null, range: null, q: null, kind: null });
 
   const tiles: { key: Status | 'spend'; label: string; value: string; icon: React.ReactNode; tone: string }[] = [
-    { key: 'live', label: 'In production', value: ready ? String(stats.live) : '–', icon: <Package size={17} />, tone: 'green' },
-    { key: 'you', label: 'Needs you', value: ready ? String(stats.you) : '–', icon: <Clock size={17} />, tone: stats.you ? 'red' : 'amber' },
-    { key: 'done', label: 'Completed', value: ready ? String(stats.done) : '–', icon: <Check size={17} />, tone: 'violet' },
-    { key: 'spend', label: 'Total spend', value: ready ? euro(Math.round(stats.spent * 100) / 100) : '–', icon: <Wallet size={17} />, tone: 'blue' },
+    { key: 'live', label: t('ordersPage.statusLive'), value: ready ? String(stats.live) : '–', icon: <Package size={17} />, tone: 'green' },
+    { key: 'you', label: t('ordersPage.statusNeedsYou'), value: ready ? String(stats.you) : '–', icon: <Clock size={17} />, tone: stats.you ? 'red' : 'amber' },
+    { key: 'done', label: t('ordersPage.statusDone'), value: ready ? String(stats.done) : '–', icon: <Check size={17} />, tone: 'violet' },
+    { key: 'spend', label: t('ordersPage.totalSpend'), value: ready ? euro(Math.round(stats.spent * 100) / 100) : '–', icon: <Wallet size={17} />, tone: 'blue' },
   ];
 
   return (
@@ -251,65 +257,65 @@ export function Orders() {
       <div className="op-wrap">
         <header className="op-head">
           <div>
-            <h1 className="cx-title">Orders</h1>
-            <p className="cx-sub">Quotes, production and tech pack purchases.</p>
+            <h1 className="cx-title">{t('ordersPage.title')}</h1>
+            <p className="cx-sub">{t('ordersPage.sub')}</p>
           </div>
-          <button type="button" className="cx-btn cx-btn-line" onClick={() => exportCsv(list)} disabled={!list.length}><Download size={14} aria-hidden="true" /> Export</button>
-          <Link to="/create" className="cx-btn cx-btn-dark"><Plus size={15} aria-hidden="true" /> New order</Link>
+          <button type="button" className="cx-btn cx-btn-line" onClick={() => exportCsv(list)} disabled={!list.length}><Download size={14} aria-hidden="true" /> {t('ordersPage.export')}</button>
+          <Link to="/create" className="cx-btn cx-btn-dark"><Plus size={15} aria-hidden="true" /> {t('ordersPage.newOrder')}</Link>
         </header>
 
         <div className="op-stats">
-          {tiles.map((t) => {
-            const on = t.key !== 'spend' && status === t.key;
-            const body = <><span className="op-stat-ic" aria-hidden="true">{t.icon}</span><span className="op-stat-txt"><small>{t.label}</small><b>{t.value}</b></span><ArrowUpRight className="op-stat-go" size={15} aria-hidden="true" /></>;
-            return t.key === 'spend'
-              ? <Link key={t.key} to="/orders/billing" className="op-stat" data-tone={t.tone} aria-label={`Total spend ${t.value}, open billing`}>{body}</Link>
-              : <button key={t.key} type="button" className="op-stat" data-tone={t.tone} aria-pressed={on} onClick={() => set({ status: on ? null : t.key })}>{body}</button>;
+          {tiles.map((tile) => {
+            const on = tile.key !== 'spend' && status === tile.key;
+            const body = <><span className="op-stat-ic" aria-hidden="true">{tile.icon}</span><span className="op-stat-txt"><small>{tile.label}</small><b>{tile.value}</b></span><ArrowUpRight className="op-stat-go" size={15} aria-hidden="true" /></>;
+            return tile.key === 'spend'
+              ? <Link key={tile.key} to="/orders/billing" className="op-stat" data-tone={tile.tone} aria-label={t('ordersPage.totalSpendAria', { value: tile.value })}>{body}</Link>
+              : <button key={tile.key} type="button" className="op-stat" data-tone={tile.tone} aria-pressed={on} onClick={() => set({ status: on ? null : tile.key })}>{body}</button>;
           })}
         </div>
 
-        <div className="op-kinds" role="tablist" aria-label="Order type">
-          {([[null, 'All orders', counts.all], ['production', 'Made by Ceriga', counts.production], ['tech-pack', 'Tech packs', counts['tech-pack']]] as [UserOrderKind | null, string, number][]).map(([key, label, n]) => (
+        <div className="op-kinds" role="tablist" aria-label={t('ordersPage.orderType')}>
+          {([[null, t('ordersPage.allOrders'), counts.all], ['production', t('ordersPage.madeByCeriga'), counts.production], ['tech-pack', t('ordersPage.techPacks'), counts['tech-pack']]] as [UserOrderKind | null, string, number][]).map(([key, label, n]) => (
             <button key={label} type="button" role="tab" aria-selected={kind === key} onClick={() => set({ kind: key })}>{label}{ready && <span>{n}</span>}</button>
           ))}
         </div>
 
         <div className="op-bar">
-          <Select label="Any status" value={status} options={STATUS.map((s) => ({ key: s.key, label: s.label }))} onChange={(v) => set({ status: v })} />
-          {garments.length > 1 && <Select label="Any garment" value={garment} options={garments.map((g) => ({ key: g, label: g }))} onChange={(v) => set({ type: v })} />}
-          {brands.length > 0 && <Select label="Any brand" value={brand} options={brands.map((b) => ({ key: b, label: b }))} onChange={(v) => set({ brand: v })} />}
-          <Select label="Any date" value={range?.key ?? null} options={[...RANGES]} onChange={(v) => set({ range: v })} />
-          {filtered && <button type="button" className="op-clear" onClick={clearAll}>Clear</button>}
+          <Select label={t('ordersPage.anyStatus')} value={status} options={STATUS.map((s) => ({ key: s.key, label: t(s.labelKey) }))} onChange={(v) => set({ status: v })} />
+          {garments.length > 1 && <Select label={t('ordersPage.anyGarment')} value={garment} options={garments.map((g) => ({ key: g, label: g }))} onChange={(v) => set({ type: v })} />}
+          {brands.length > 0 && <Select label={t('ordersPage.anyBrand')} value={brand} options={brands.map((b) => ({ key: b, label: b }))} onChange={(v) => set({ brand: v })} />}
+          <Select label={t('ordersPage.anyDate')} value={range?.key ?? null} options={RANGES.map((r) => ({ key: r.key, label: t(r.labelKey) }))} onChange={(v) => set({ range: v })} />
+          {filtered && <button type="button" className="op-clear" onClick={clearAll}>{t('ordersPage.clear')}</button>}
           <span className="op-grow" />
-          <label className="cx-search op-search"><Search size={14} aria-hidden="true" /><span className="sr-only">Search orders</span><input type="search" placeholder="Search orders" value={qText} onChange={(e) => setQText(e.target.value)} /></label>
-          <div className="op-view" role="group" aria-label="View">
-            <button type="button" aria-pressed={view === 'grid'} aria-label="Cards" onClick={() => set({ view: 'grid' })}><LayoutGrid size={15} /></button>
-            <button type="button" aria-pressed={view === 'list'} aria-label="Table" onClick={() => set({ view: null })}><List size={15} /></button>
+          <label className="cx-search op-search"><Search size={14} aria-hidden="true" /><span className="sr-only">{t('ordersPage.searchOrders')}</span><input type="search" placeholder={t('ordersPage.searchOrders')} value={qText} onChange={(e) => setQText(e.target.value)} /></label>
+          <div className="op-view" role="group" aria-label={t('ordersPage.view')}>
+            <button type="button" aria-pressed={view === 'grid'} aria-label={t('ordersPage.cards')} onClick={() => set({ view: 'grid' })}><LayoutGrid size={15} /></button>
+            <button type="button" aria-pressed={view === 'list'} aria-label={t('ordersPage.table')} onClick={() => set({ view: null })}><List size={15} /></button>
           </div>
         </div>
 
         {!ready ? (
-          <div className="op-loading" aria-busy="true" aria-label="Loading orders">{[0, 1, 2].map((i) => <span key={i} />)}</div>
+          <div className="op-loading" aria-busy="true" aria-label={t('ordersPage.loadingOrders')}>{[0, 1, 2].map((i) => <span key={i} />)}</div>
         ) : list.length === 0 ? (
           <div className="op-empty">
-            <strong>{orders.length ? (status === 'you' ? 'Nothing needs you right now' : 'No orders match') : 'No orders yet'}</strong>
-            <span>{orders.length ? (status === 'you' ? 'Quotes to review and payments due will show here.' : 'Try another filter or search.') : 'Request a quote for a project, or buy a tech pack, and it shows up here.'}</span>
-            {orders.length ? <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={clearAll}>Show all orders</button> : <Link to="/create" className="cx-btn cx-btn-line cx-btn-sm">Start a project</Link>}
+            <strong>{orders.length ? (status === 'you' ? t('ordersPage.nothingNeedsYou') : t('ordersPage.noOrdersMatch')) : t('ordersPage.noOrdersYet')}</strong>
+            <span>{orders.length ? (status === 'you' ? t('ordersPage.nothingNeedsYouSub') : t('ordersPage.noOrdersMatchSub')) : t('ordersPage.noOrdersYetSub')}</span>
+            {orders.length ? <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={clearAll}>{t('ordersPage.showAllOrders')}</button> : <Link to="/create" className="cx-btn cx-btn-line cx-btn-sm">{t('ordersPage.startProject')}</Link>}
           </div>
         ) : view === 'grid' ? (
           <div className="op-grid">
             {shown.map((o) => <OrderCard key={o.id} order={o} project={o.productId ? projectById.get(o.productId) : undefined} projectHref={projectHref(o)} />)}
           </div>
         ) : (
-          <div className="ot" role="table" aria-label="Orders">
+          <div className="ot" role="table" aria-label={t('ordersPage.title')}>
             <div className="ot-row ot-headrow" role="row">
-              <SortHead label="Order" k="name" sort={sort} dir={dir} onSort={onSort} className="ot-c-order" />
-              <span role="columnheader" className="ot-c-type">Type</span>
-              <span role="columnheader" className="ot-c-qty">Quantity</span>
-              <span role="columnheader" className="ot-c-status">Status</span>
-              <SortHead label="Total" k="total" sort={sort} dir={dir} onSort={onSort} className="ot-c-total" />
-              <SortHead label="Date" k="date" sort={sort} dir={dir} onSort={onSort} className="ot-c-date" />
-              <span role="columnheader" className="ot-c-act"><span className="sr-only">Actions</span></span>
+              <SortHead label={t('ordersPage.colOrder')} k="name" sort={sort} dir={dir} onSort={onSort} className="ot-c-order" />
+              <span role="columnheader" className="ot-c-type">{t('ordersPage.colType')}</span>
+              <span role="columnheader" className="ot-c-qty">{t('ordersPage.colQuantity')}</span>
+              <span role="columnheader" className="ot-c-status">{t('ordersPage.colStatus')}</span>
+              <SortHead label={t('ordersPage.colTotal')} k="total" sort={sort} dir={dir} onSort={onSort} className="ot-c-total" />
+              <SortHead label={t('ordersPage.colDate')} k="date" sort={sort} dir={dir} onSort={onSort} className="ot-c-date" />
+              <span role="columnheader" className="ot-c-act"><span className="sr-only">{t('ordersPage.colActions')}</span></span>
             </div>
             {shown.map((o) => {
               const next = orderNextStep(o);
@@ -324,15 +330,15 @@ export function Orders() {
                       <span className="ot-name"><b>{o.productName}</b><small>{ORDER_REF(o)}</small></span>
                     </Link>
                   </span>
-                  <span role="cell" className="ot-c-type"><span className="ot-type" data-kind={o.kind}>{o.kind === 'tech-pack' ? 'Tech pack' : 'Production'}</span></span>
-                  <span role="cell" className="ot-c-qty">{qty ? `${qty.toLocaleString()} ${qty === 1 ? 'unit' : 'units'}` : <span className="ot-faint">—</span>}</span>
+                  <span role="cell" className="ot-c-type"><span className="ot-type" data-kind={o.kind}>{o.kind === 'tech-pack' ? t('ordersPage.techPack') : t('ordersPage.production')}</span></span>
+                  <span role="cell" className="ot-c-qty">{qty ? (qty === 1 ? t('ordersPage.unitOne', { count: qty.toLocaleString() }) : t('ordersPage.unitOther', { count: qty.toLocaleString() })) : <span className="ot-faint">—</span>}</span>
                   <span role="cell" className="ot-c-status"><StatusCell order={o} /></span>
-                  <span role="cell" className="ot-c-total">{totalOf(o) != null ? euro(totalOf(o)!) : o.status === 'priced' && o.priceOptions?.length ? <span className="ot-faint">{o.priceOptions.length} prices</span> : <span className="ot-faint">—</span>}</span>
+                  <span role="cell" className="ot-c-total">{totalOf(o) != null ? euro(totalOf(o)!) : o.status === 'priced' && o.priceOptions?.length ? <span className="ot-faint">{t('ordersPage.priceChoiceOther', { count: o.priceOptions.length })}</span> : <span className="ot-faint">—</span>}</span>
                   <span role="cell" className="ot-c-date">{o.orderDate}</span>
                   <span role="cell" className="ot-c-act">
                     {next
-                      ? <Link to={next.href} className={`cx-btn cx-btn-sm ${pay ? 'cx-btn-red' : 'cx-btn-dark'}`}>{pay && o.total != null ? `Pay ${euro(o.total)}` : next.action}</Link>
-                      : <Link to={`/orders/${o.id}`} className="cx-btn cx-btn-line cx-btn-sm">{o.status === 'shipping' && o.tracking ? 'Track' : 'View'} <ArrowRight size={13} aria-hidden="true" /></Link>}
+                      ? <Link to={next.href} className={`cx-btn cx-btn-sm ${pay ? 'cx-btn-red' : 'cx-btn-dark'}`}>{pay && o.total != null ? t('ordersPage.payAmount', { amount: euro(o.total) }) : next.action}</Link>
+                      : <Link to={`/orders/${o.id}`} className="cx-btn cx-btn-line cx-btn-sm">{o.status === 'shipping' && o.tracking ? t('ordersPage.track') : t('ordersPage.view')} <ArrowRight size={13} aria-hidden="true" /></Link>}
                     <CardMenu order={o} projectHref={projectHref(o)} />
                   </span>
                 </div>
@@ -342,12 +348,12 @@ export function Orders() {
         )}
 
         {list.length > 0 && (
-          <nav className="op-pages" aria-label="Pages">
-            <span>{(Math.min(page, pages) - 1) * PAGE + 1}–{Math.min(Math.min(page, pages) * PAGE, list.length)} of {list.length} {list.length === 1 ? 'order' : 'orders'}</span>
+          <nav className="op-pages" aria-label={t('ordersPage.pages')}>
+            <span>{t('ordersPage.rangeOf', { from: (Math.min(page, pages) - 1) * PAGE + 1, to: Math.min(Math.min(page, pages) * PAGE, list.length), total: list.length, orders: list.length === 1 ? t('ordersPage.ordersWordOne') : t('ordersPage.ordersWordOther') })}</span>
             {pages > 1 && <>
-              <button type="button" className="op-pg" aria-label="Previous page" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}><ChevronLeft size={15} /></button>
+              <button type="button" className="op-pg" aria-label={t('ordersPage.previousPage')} disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}><ChevronLeft size={15} /></button>
               {Array.from({ length: pages }, (_, i) => i + 1).map((n) => <button key={n} type="button" className="op-pg" aria-current={n === Math.min(page, pages) ? 'page' : undefined} onClick={() => set({ page: n === 1 ? null : String(n) })}>{n}</button>)}
-              <button type="button" className="op-pg" aria-label="Next page" disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}><ChevronRight size={15} /></button>
+              <button type="button" className="op-pg" aria-label={t('ordersPage.nextPage')} disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}><ChevronRight size={15} /></button>
             </>}
           </nav>
         )}
