@@ -188,7 +188,7 @@ export function ProjectGarmentPreview({
         )}
         aria-hidden
       >
-        <StudioArtworkPreview elements={resolveStudioArtwork(preview).filter(element=>!element.sketchOnly)} view={view} garment={<TshirtSvgPreview
+        <StudioArtworkPreview elements={resolveStudioArtwork(preview).filter(element=>!element.sketchOnly)} view={view} printFade={preview.garmentWash?.printFade} garment={<TshirtSvgPreview
           garmentLabels={preview.garmentLabels}
           labelReferenceWidthMm={(imported ? productWidthCm(preview as never) ?? 0 : Number(preview.measurements?.chestWidth?.m)) * 10 || undefined}
           garmentWash={preview.garmentWash}

@@ -23,6 +23,7 @@ import { formatMeasurementDisplay } from '../measurements';
 import { describeStudioArtwork } from '../studioArtwork';
 import { artworkColours } from '../artworkColourSlots';
 import { washSpecification } from '../../data/garmentWash';
+import { fadeSpecification, normaliseFades } from '../../data/garmentFades';
 import { resolveStitchSettings, TSHIRT_STITCH_OPTIONS, TSHIRT_STITCH_REGIONS, STITCH_THREAD_OPTIONS, type StitchRegion } from '../../data/tshirtStitching';
 import { ORDER_SIZE_KEYS, type OrderSizeKey } from '../../data/builderSteps';
 import { resolveHemSettings } from '../../data/tshirtHemStyles';
@@ -224,7 +225,7 @@ function bomRows(source: TechPackSource, spec: Pick<TechPackSpec, 'stitching' | 
   if (!spec.stitchingHidden) {
     const threads = new Map<string, string[]>();
     for (const stitch of spec.stitching) { const key = stitch.colour ?? ''; threads.set(key, [...(threads.get(key) ?? []), stitch.area]); }
-    for (const [colour, areas] of threads) rows.push({ component: 'Sewing thread', material: `${state.tshirtStitching?.global?.material === 'cotton' ? 'Cotton' : state.tshirtStitching?.global?.material === 'nylon' ? 'Nylon' : state.tshirtStitching?.global?.material === 'polyester' ? 'Polyester' : 'Core-spun polyester'} thread`, colour: hexOf(colour) ?? hexOf(state.stitchingColor), placement: areas.join(', '), note: hexOf(colour) || hexOf(state.stitchingColor) ? undefined : 'Match to body colour' });
+    for (const [colour, areas] of threads) rows.push({ component: 'Sewing thread', material: `${state.garmentWash?.threadFade || state.tshirtStitching?.global?.material === 'cotton' ? 'Cotton' : state.tshirtStitching?.global?.material === 'nylon' ? 'Nylon' : state.tshirtStitching?.global?.material === 'polyester' ? 'Polyester' : 'Core-spun polyester'} thread`, colour: hexOf(colour) ?? hexOf(state.stitchingColor), placement: areas.join(', '), note: hexOf(colour) || hexOf(state.stitchingColor) ? undefined : 'Match to body colour' });
   }
   for (const trim of spec.trims) rows.push({ component: 'Trim', material: trim.label, colour: trim.swatch, placement: trim.value });
   for (const label of spec.labels) rows.push({ component: label.title, material: `${LABEL_METHODS[label.label.method]} · ${label.label.widthMm} × ${label.label.heightMm} mm`, colour: hexOf(label.label.background), placement: labelPositionName(label.label.position, source.trousers) });
@@ -529,8 +530,13 @@ export function buildTechPackSpec(source: TechPackSource, settings: Pick<TechPac
     ...hems,
     { label: 'Other seams', value: source.trousers || (productProfile(state.importedGarment)?.kind ?? 'top') === 'trousers' ? 'Inside seams joined with a 4-thread overlock (crotch seam reinforced). Visible topstitching is only as listed under Stitching.' : state.importedGarment && !/^(top|dress)$/.test(productProfile(state.importedGarment)?.kind ?? '') ? 'Inside seams neatly finished to suit the fabric. Visible topstitching is only as listed under Stitching. Confirm on the sample.' : 'Inside seams joined with a 4-thread overlock, shoulder seams taped. Visible topstitching is only as listed under Stitching. Confirm on the sample.' },
   ];
-  const washRows: Row[] = state.garmentWash && state.garmentWash.type !== 'none' ? [
-    { label: 'Wash', value: washSpecification(state.garmentWash) },
+  const fades = normaliseFades(state.garmentWash?.fades).filter(fade => !fade.hidden);
+  const partName = (id: string) => source.parts.find(part => part.id === id)?.label.toLowerCase() ?? id;
+  const washRows: Row[] = state.garmentWash && (state.garmentWash.type !== 'none' || fades.length) ? [
+    ...(state.garmentWash.type !== 'none' ? [{ label: 'Wash', value: washSpecification(state.garmentWash) }] : []),
+    ...fades.map((fade, index) => { const row = fadeSpecification(fade, undefined, partName); return { label: fades.length > 1 ? `Fade ${index + 1}: ${row.label}` : row.label, value: row.value }; }),
+    ...(source.artwork.length ? [{ label: 'Prints', value: state.garmentWash.printFade ? 'Print before washing, so the prints fade with the garment.' : 'Print after washing, so the prints stay fresh.' }] : []),
+    { label: 'Thread', value: state.garmentWash.threadFade ? 'Cotton thread, sewn before washing, so it fades with the garment.' : 'Colourfast thread, so it keeps its colour.' },
     ...(state.garmentWash.specification?.notes ? [{ label: 'Wash notes', value: state.garmentWash.specification.notes }] : []),
   ] : [];
   const colours = colourSpecs(source);

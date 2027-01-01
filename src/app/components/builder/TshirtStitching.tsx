@@ -36,8 +36,8 @@ export function useStitchGeometry(layers: ResolvedGarmentLayer[], fit: string, e
   return { geometry: vector ?? (result?.layers === layers ? result.geometry : undefined), failed: regular?false:failed };
 }
 
-export function TshirtStitchingLayer({ layers, fit, settings, hems, fabricColor, previewInk = false }: {
-  layers: ResolvedGarmentLayer[]; fit: string; settings: TshirtStitching; hems?: TshirtHemStyles; fabricColor?: string; previewInk?: boolean;
+export function TshirtStitchingLayer({ layers, fit, settings, hems, fabricColor, previewInk = false, threadFade = 0 }: {
+  layers: ResolvedGarmentLayer[]; fit: string; settings: TshirtStitching; hems?: TshirtHemStyles; fabricColor?: string; previewInk?: boolean; threadFade?: number;
 }) {
   const technical=useTechnicalDrawing();
   const hoodie = layers.some(layer => layer.id === 'bodyStitching' && layer.svgRaw.includes('data-hoodie-stitch-region'));
@@ -64,8 +64,8 @@ export function TshirtStitchingLayer({ layers, fit, settings, hems, fabricColor,
     return [layer.id, Array.from(doc.querySelectorAll('[data-double-fold-row]'), path =>
       fullWidthHemRow(fabricRings(layer.svgRaw).sort((a,b)=>b.length-a.length)[0]??[],flattenConstructionSeam(path.getAttribute('d') ?? '')))];
   })), [layers]);
-  const stitchGeometry=vectorGeometry?{...vectorGeometry,rows:straightSleeveStitches(layers,vectorGeometry.rows),foldRows}:vectorGeometry;
-  const markup = source && stitchGeometry ? renderStitchStyles(source, stitchGeometry, settings, hems, colors, prefix, previewInk) : '';
+  const stitchGeometry=vectorGeometry?{...vectorGeometry,rows:hoodie?vectorGeometry.rows:straightSleeveStitches(layers,vectorGeometry.rows),foldRows}:vectorGeometry;
+  const markup = source && stitchGeometry ? renderStitchStyles(source, stitchGeometry, settings, hems, colors, prefix, previewInk, threadFade) : '';
   return <div data-layer-id="stitching" data-stitch-ready={Boolean(vectorGeometry)} data-stitch-error={!regular&&failed || undefined}
     className="pointer-events-none absolute inset-0 [&_*]:pointer-events-none [&>svg]:h-full [&>svg]:w-full" aria-hidden="true"
     style={{ zIndex: Math.min(source?.zIndex ?? 80,90) }} dangerouslySetInnerHTML={{ __html: clipConstructionStitches(clipPoloStitching((technical||previewInk)&&markup?normalizeTechnicalSvg(markup,1,'stitch',false,previewInk):markup,layers,prefix+'-polo-clearance'),layers,prefix) }} />;

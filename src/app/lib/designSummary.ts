@@ -9,6 +9,7 @@ import { getMeasurementTolerance, type MeasurementToleranceValues } from './meas
 import type { DesignElement } from '../components/builder/PrintsDesignStep';
 import { packagingSummary, type PackagingDesign } from '../data/packaging';
 import * as options from '../data/builderSteps';
+import { FADE_LOOKS, type FadeLook } from '../data/garmentFades';
 import { FABRIC_LIBRARY } from '../data/garmentFabrics';
 import { LABEL_CATEGORIES, LABEL_FOLDS, LABEL_METHODS, LABEL_POSITIONS } from '../data/garmentLabels';
 import { FABRIC_OPTIONS_FALLBACK } from './techPackLabels';
@@ -170,6 +171,7 @@ export function designSummary(specs: Data): DesignSummary {
     ...choice('stitching', specs.stitchingType ?? state.stitchingType),
     ...Object.entries(object(state.tshirtStitching)).filter(([key]) => key !== 'global').flatMap(([key, value]) => row(STITCHED[key] ? 'stitch_' + STITCHED[key] : 'stitch_' + key, picked(object(value).style) && named(object(value).style))),
     ...choice('wash', specs.fadingType ?? state.fadingType), ...row('wash', washType && (/dye|wash/i.test(washType) ? plain(washType) : plain(washType) + ' wash')),
+    ...row('fades', unique(list(wash.fades).filter(fade => !fade.hidden).map(fade => FADE_LOOKS[text(fade.look) as FadeLook]?.name ?? '')).join(', ')),
     ...trim('threadColour', specs.stitchingColor), ...trim('neckTrim', specs.neckTrimColor), ...trim('sleeveTrim', specs.sleeveTrimColor), ...trim('cuffTrim', specs.cuffTrimColor), ...trim('pocketTrim', specs.pocketTrimColor),
     ...list(state.garmentDetails).flatMap(item => { const patch = object(item.patch), found = colour(item.fill); return text(item.name) ? [{ label: 'detail', value: unique([text(item.name), text(patch.text) && `“${text(patch.text)}”`, text(patch.material) && plain(text(patch.material)), plain(text(item.view))]).join(' · '), ...(found ? { colour: found } : {}) }] : []; }),
   ];

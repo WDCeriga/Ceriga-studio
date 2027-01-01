@@ -2,6 +2,7 @@ import hemGeometry from '../../assets/studio-tshirt/hem-styles.json';
 import type { ResolvedGarmentLayer } from './garmentSvgCatalog';
 import type { TshirtHemStyles } from './tshirtHemStyles';
 import { hemGroupEnabled, resolveHemSettings } from './tshirtHemStyles';
+import { washedThread } from './garmentFades';
 import { constructionColor, getPotraceSvgBBox } from '../lib/tshirtSvgUtils';
 
 /** Labels use the trade name customers will see on factory paperwork; hints say what it looks like. */
@@ -309,7 +310,7 @@ export function stitchPatternPath(points: Point[], style: StitchStyle, density =
   return path;
 }
 
-export function renderStitchStyles(source: ResolvedGarmentLayer, geometry: StitchGeometry, settings: TshirtStitching, hems?: TshirtHemStyles, fabricColors?: Record<string, string>, prefix = '', previewInk = false): string {
+export function renderStitchStyles(source: ResolvedGarmentLayer, geometry: StitchGeometry, settings: TshirtStitching, hems?: TshirtHemStyles, fabricColors?: Record<string, string>, prefix = '', previewInk = false, threadFade = 0): string {
   const groups = regions.map(region => {
     if (!hemGroupEnabled(hems, region)) return '';
     const bottomConstruction = region === 'bottom' ? resolveHemSettings(hems, 'bodyHem').construction : undefined;
@@ -334,7 +335,7 @@ export function renderStitchStyles(source: ResolvedGarmentLayer, geometry: Stitc
       const threadWidth=part.hem?.stitchThread?{fine:2.1,regular:2.7,heavy:3.4}[part.hem.stitchThread]:width;
       const partWidth = source.id === 'bodyStitching' && region === 'sleeve' ? threadWidth * .8 : threadWidth;
       const fabric = fabricColors?.[part.id] ?? fabricColors?.[region] ?? fabricColors?.base;
-      const selectedColor = colorValue(part.hem?.stitchColor || resolved.color || source.tint);
+      const selectedColor = colorValue(washedThread(colorValue(part.hem?.stitchColor || resolved.color || source.tint), threadFade));
       const color = fabric ? constructionColor(fabric, selectedColor) : selectedColor;
       const clipId = `${prefix}stitch-region-${part.id}`;
       const cordWidth=Math.max(.5,Math.min(8,resolved.pipingWidthMm??2))*2;

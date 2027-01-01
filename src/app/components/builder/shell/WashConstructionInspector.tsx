@@ -1,55 +1,171 @@
-import {washCapabilities,washAvailability,normaliseWashProcess} from '../../../data/washCapabilities';
-import {useState,useId} from 'react';
-import {Check,Brush,Eraser,Plus,Shuffle,RotateCcw,Trash2,ArrowUpRight} from 'lucide-react';
-import {MaterialSelect} from './MaterialSelect';
-import {AdvancedColorPopover} from '../PrintStudioColorPopover';
-import {defaultGarmentWash,updateWashView,WASH_TYPES,WASH_PLACEMENTS,WASH_DESCRIPTIONS,washTone,type GarmentWash,type WashTool,type WashShape} from '../../../data/garmentWash';
-import type {GarmentView} from '../../../data/garmentView';
-import {useResponsiveBuilder} from './responsiveBuilder';
+import { memo, useId, useMemo, useState, type ReactNode } from 'react';
+import { Brush, Check, Copy, Eraser, Eye, EyeOff, Plus, RotateCcw, Shuffle, Trash2, X } from 'lucide-react';
+import { washCapabilities, washAvailability, normaliseWashProcess } from '../../../data/washCapabilities';
+import { defaultGarmentWash, updateWashView, washSvg, WASH_DESCRIPTIONS, WASH_TYPES, type GarmentWash, type WashTool } from '../../../data/garmentWash';
+import { FADE_LOOKS, FADE_PATTERNS, naturalFadeTone, newFade, type FadeLook, type FadePattern, type GarmentFade } from '../../../data/garmentFades';
+import { WASH_LOOKS, applyWashLook, type WashLookKind } from '../../../data/washLooks';
+import type { GarmentView } from '../../../data/garmentView';
+import { MaterialSelect } from './MaterialSelect';
+import { AdvancedColorPopover } from '../PrintStudioColorPopover';
+import { useResponsiveBuilder } from './responsiveBuilder';
 import './wash-construction.css';
-type Props={wash:GarmentWash;onChange:(wash:GarmentWash)=>void;view:GarmentView;tool:WashTool;onToolChange:(tool:WashTool)=>void;painting:boolean;onPainting:(paint:boolean)=>void;showWash:boolean;onShowWash:(show:boolean)=>void;colour:string;fabric:string;composition:string;panelOptions:{id:string;label:string}[];onMaterials:()=>void};
-const treatments:GarmentWash['type'][]=['none','enzyme','stone','acid','vintage','pigment','garmentDye','overdye'];
-function NumberField({label,value,onChange,min=0,max=100}:{label:string;value:number;onChange:(n:number)=>void;min?:number;max?:number;ends?:[string,string]}){
- const set=(n:number)=>{if(Number.isFinite(n))onChange(Math.max(min,Math.min(max,n)))};
- return <label className="wash-number-field"><span>{label}</span><div><button type="button" aria-label={`Decrease ${label}`} disabled={value<=min} onClick={()=>set(Math.round(value)-1)}>−</button><input aria-label={label} inputMode="numeric" type="number" min={min} max={max} value={Math.round(value)} onChange={e=>{if(e.target.value!=='')set(Number(e.target.value))}}/><small>{label.toLowerCase().includes('rotation')?'°':'%'}</small><button type="button" aria-label={`Increase ${label}`} disabled={value>=max} onClick={()=>set(Math.round(value)+1)}>+</button></div></label>
-}
-function Choice({label,value,onChange,options}:{label:string;value:number;onChange:(n:number)=>void;options:{name:string;value:number;hint?:string}[]}){
- const nearest=options.reduce((a,b)=>Math.abs(a.value-value)<=Math.abs(b.value-value)?a:b);
- return <div className="wash-choice-field"><span>{label}</span><div role="group" aria-label={label} className="wash-choice-options">{options.map(o=><button key={o.name} type="button" aria-pressed={nearest.value===o.value} onClick={()=>onChange(o.value)}><strong>{o.name}</strong>{o.hint&&<small>{o.hint}</small>}</button>)}</div></div>
-}
-function FabricSample({colour,type='none',strength=50}:{colour:string;type?:GarmentWash['type'];strength?:number}){
- const id=useId().replace(/:/g,'');const amount=type==='none'?0:strength/100;
- const base=/^#[0-9a-f]{6}$/i.test(colour)?colour:'#9ca3a8';
- const shift=type==='overdye'?-.2:type==='pigment'?.1:type==='garmentDye'?-.07:type==='enzyme'?.035:0;
- const sample='#'+[1,3,5].map(i=>{const n=parseInt(base.slice(i,i+2),16);return Math.round(shift<0?n*(1+shift):n+(255-n)*shift).toString(16).padStart(2,'0')}).join('');
- return <svg viewBox="0 0 120 68" preserveAspectRatio="none" className="wash-fabric-sample" aria-hidden="true"><defs><pattern id={`${id}-yarn`} width="3" height="4" patternUnits="userSpaceOnUse"><path d="M.5 0V4M0 1.5H3" fill="none" stroke="white" strokeOpacity=".17" strokeWidth=".55"/></pattern><filter id={`${id}-grain`}><feTurbulence baseFrequency={type==='acid'?'.045 .07':type==='stone'?'.065':'.11'} numOctaves="3" seed="12"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope={type==='acid'?1.9:.8}/></feComponentTransfer></filter></defs><rect width="120" height="68" fill={sample}/><rect width="120" height="68" fill="white" filter={`url(#${id}-grain)`} opacity={amount*(type==='enzyme'?.25:type==='acid'?.7:.45)}/><rect width="120" height="68" fill={`url(#${id}-yarn)`}/><path d="M0 64H120" stroke="white" strokeOpacity=".15" strokeWidth="1"/></svg>
-}
-const placementLabels={full:'Whole garment',center:'Centre fade',upper:'Shoulders',lower:'Hem',sleeves:'Sleeves',edges:'Seams & edges',random:'Random patches',panels:'Choose panels',custom:'Custom area'};
-const placementHints={full:'An even overall finish',center:'A fade through the body',upper:'Sun-faded across the top',lower:'Faded up from the hem',sleeves:'Only the sleeves',edges:'Wear around the construction',random:'Irregular all-over spots',panels:'Apply to specific garment parts',custom:'Paint or add a shaped area'};
-function PlacementMap({placement}:{placement:string}){return <svg viewBox="0 0 40 44" aria-hidden="true"><rect x="6" y="4" width="28" height="36" rx="3" fill="#f2f4f3" stroke="#b5c0c8"/><path d="M10 8H30M10 36H30" stroke="#c9d1d7" strokeDasharray="2 2"/>{placement==='full'?<rect x="10" y="8" width="20" height="28" rx="2" fill="#879ca7" opacity=".5"/>:placement==='center'?<ellipse cx="20" cy="22" rx="8" ry="12" fill="#879ca7" opacity=".5"/>:placement==='edges'?<rect x="9" y="7" width="22" height="30" rx="2" fill="none" stroke="#879ca7" strokeWidth="4"/>:placement==='upper'?<ellipse cx="20" cy="9" rx="14" ry="7" fill="#879ca7" opacity=".5"/>:placement==='lower'?<ellipse cx="20" cy="38" rx="14" ry="8" fill="#879ca7" opacity=".5"/>:placement==='sleeves'?<><rect x="1" y="8" width="6" height="18" rx="2" fill="#879ca7" opacity=".55"/><rect x="33" y="8" width="6" height="18" rx="2" fill="#879ca7" opacity=".55"/></>:placement==='random'?<><circle cx="14" cy="13" r="3.5" fill="#879ca7" opacity=".5"/><circle cx="26" cy="20" r="4.5" fill="#879ca7" opacity=".45"/><circle cx="15" cy="30" r="3" fill="#879ca7" opacity=".5"/><circle cx="27" cy="33" r="2.5" fill="#879ca7" opacity=".5"/></>:placement==='panels'?<><path d="M20 5V39M7 18H33" stroke="#b5c0c8"/><path d="M21 19H33V37Q33 39 31 39H21Z" fill="#879ca7" opacity=".5"/></>:<path d="M13 14Q22 9 27 18L25 29Q15 33 12 25Z" fill="#879ca7" fillOpacity=".25" stroke="#879ca7" strokeDasharray="2 2"/>}</svg>}
-export function WashConstructionInspector({wash,onChange,view,tool,onToolChange,painting,onPainting,showWash,onShowWash,colour,fabric,composition,panelOptions,onMaterials}:Props){
- const responsive=useResponsiveBuilder();
- const caps=washCapabilities(wash.type),availability=washAvailability(wash.type,composition);
- const local=wash.views[view],placement=caps.local?(local.placement??wash.placement):'full';
- const patch=(value:Partial<GarmentWash>)=>onChange({...wash,...value,specification:{notes:value.specification?.notes??wash.specification?.notes??'',confirmed:false}});
- const preview=(value:NonNullable<GarmentWash['preview']>)=>onChange({...wash,preview:{...wash.preview,...value}});
- const setPlacement=(value:GarmentWash['placement'])=>{onChange({...updateWashView(wash,view,{...local,placement:value}),specification:{notes:wash.specification?.notes??'',confirmed:false}});onPainting(value==='custom');if(value==='custom')onShowWash(true)};
- const selectTreatment=(type:GarmentWash['type'])=>{if(!washAvailability(type,composition).available)return;const next=normaliseWashProcess({...wash,type});if(!washCapabilities(type).local)onPainting(false);patch({...next,type,preview:undefined,mode:washCapabilities(type).mode,...(type==='none'?{}:{tone:type==='overdye'?-25:type==='enzyme'?12:45})});onShowWash(true);if(type==='none')onPainting(false)};
- const addShape=(kind:WashShape['kind'])=>{const shape:WashShape={id:crypto.randomUUID(),kind,x:.5,y:.5,width:.4,height:.35,rotation:0,intensity:tool.strength,softness:tool.softness,mirror:wash.symmetry};patch({views:{...wash.views,[view]:{...local,shapes:[...local.shapes,shape]}}});onPainting(false);onToolChange({...tool,selectedId:shape.id})};
- const shape=local.shapes.find(s=>s.id===tool.selectedId);
- const changeShape=(value:Partial<WashShape>)=>patch({views:{...wash.views,[view]:{...local,shapes:local.shapes.map(s=>s.id===shape?.id?{...s,...value}:s)}}});
- return <div className="materials-editor wash-editor"><header className="materials-heading"><span className="builder-eyebrow">CONSTRUCTION STUDIO</span><h2>Wash &amp; finish</h2><p>Define the wash, fade and final feel.</p></header>
- <div className="wash-overview"><div className="wash-fabric"><span>WORKING FABRIC</span><strong>{fabric}</strong><button onClick={onMaterials}>Materials &amp; colour <ArrowUpRight size={12}/></button></div><div className="wash-before-after" role="group" aria-label="Wash preview">{[false,true].map(after=><button key={String(after)} aria-pressed={showWash===after} onClick={()=>{onShowWash(after);if(!after)onPainting(false)}}><FabricSample colour={after&&wash.type!=='none'?washTone(colour,wash):colour} type={after?wash.type:'none'} strength={wash.intensity}/><span>{after?'After':'Before'}</span>{showWash===after&&<Check size={11}/>}</button>)}</div></div>
+import './wash-studio.css';
 
- <details className="wash-section" open><summary><span>Treatment</span><small>{WASH_TYPES[wash.type]}</small></summary><div className="wash-treatment-grid" role="group" aria-label="Wash treatment">{(wash.type==='mineral'?[...treatments,'mineral' as const]:treatments).map(t=><button key={t} aria-pressed={wash.type===t} disabled={!washAvailability(t,composition).available} title={washAvailability(t,composition).available?WASH_DESCRIPTIONS[t]:washAvailability(t,composition).reason} onClick={()=>selectTreatment(t)}><FabricSample colour={colour} type={t} strength={wash.intensity}/><span>{t==='none'?'None':WASH_TYPES[t].replace(' Wash','')}</span>{wash.type===t&&<Check className="wash-check" size={12}/>}</button>)}</div><div className="wash-description"><strong>{WASH_TYPES[wash.type]}</strong><p>{WASH_DESCRIPTIONS[wash.type]}</p>{wash.type!=='none'&&<p className="wash-process-note">{caps.note}</p>}{!availability.available&&<p role="status">{availability.reason} Choose another treatment.</p>}</div></details>
- {wash.type!=='none'&&availability.available&&<>{caps.local&&<><div className="wash-brush-entry"><label className="wash-fade-target">Fade target<MaterialSelect aria-label="Fabric fade target" value={tool.parts?.[0]??''} onChange={event=>onToolChange({...tool,parts:event.target.value?[event.target.value]:undefined})}><option value="">Whole garment</option>{panelOptions.map(part=><option key={part.id} value={part.id}>{part.label}</option>)}</MaterialSelect></label><button type="button" aria-pressed={painting} onClick={()=>{if(painting){onPainting(false);return}if(tool.parts?.length)onPainting(true);else setPlacement('custom');onToolChange({...tool,mode:'brush',erase:false});onShowWash(true);responsive.setInspectorSnap('half')}}><Brush size={17}/><span><strong>{painting?'Painting fade':'Paint a fade'}</strong><small>{painting?'Brush is active on the garment':'Brush directly onto the garment'}</small></span><span>{painting?'Done':'Start ↗'}</span></button>{painting&&<div className="wash-active-brush"><div className="wash-tool-buttons" role="group" aria-label="Active fade brush"><button aria-pressed={!tool.erase} onClick={()=>onToolChange({...tool,mode:'brush',erase:false})}><Brush size={14}/>Brush</button><button aria-pressed={tool.erase} onClick={()=>onToolChange({...tool,mode:'brush',erase:true})}><Eraser size={14}/>Eraser</button></div><label className="wash-brush-size"><span>Brush size<output>{tool.size}%</output></span><input aria-label="Brush size" type="range" min="1" max="50" step="1" value={tool.size} onChange={e=>onToolChange({...tool,size:Number(e.target.value)})}/><small><span>Small</span><span>Large</span></small></label></div>}</div><details className="wash-section" open={placement==='custom'}><summary><span>Placement</span><small>{placement in placementLabels?placementLabels[placement as keyof typeof placementLabels]:WASH_PLACEMENTS[placement]}</small></summary><p className="wash-help wash-surface">Editing the {view}. Each side keeps its own placement.</p><div className="wash-placement-grid" role="group" aria-label="Wash placement">{(['full','center','upper','lower','sleeves','edges','random','panels','custom'] as const).filter(p=>p!=='sleeves'||panelOptions.some(o=>/sleeve/i.test(o.id))).map(p=><button key={p} aria-pressed={placement===p} onClick={()=>setPlacement(p)}><PlacementMap placement={p}/><span><strong>{placementLabels[p]}</strong><small>{placementHints[p]}</small></span>{placement===p&&<Check size={11}/>}</button>)}</div>
- {placement==='panels'&&<div className="wash-panel-checks">{panelOptions.map(({id,label:name})=><label key={id}><input type="checkbox" checked={wash.selectedPanels?.includes(id)??false} onChange={e=>patch({selectedPanels:e.target.checked?[...wash.selectedPanels??[],id]:(wash.selectedPanels??[]).filter(p=>p!==id)})}/>{name}</label>)}</div>}
- {placement==='custom'&&<div className="wash-custom"><div className="wash-tool-buttons" role="group" aria-label="Custom wash tools"><button aria-pressed={painting&&!tool.erase} onClick={()=>{onPainting(true);onShowWash(true);onToolChange({...tool,mode:'brush',erase:false});responsive.setInspectorSnap('half')}}><Brush size={15}/>Brush</button><button aria-pressed={painting&&tool.erase} onClick={()=>{onPainting(true);onShowWash(true);onToolChange({...tool,mode:'brush',erase:true});responsive.setInspectorSnap('half')}}><Eraser size={15}/>Eraser</button><button aria-pressed={!painting} onClick={()=>onPainting(false)}>Done painting</button></div><p className="wash-help">Paint directly on the garment. Eraser removes wash in the brushed area.</p><Choice label="Brush edge" value={tool.softness} onChange={softness=>onToolChange({...tool,softness})} options={[{name:'Defined',value:15},{name:'Soft',value:65},{name:'Feathered',value:90}]}/><details className="wash-fine-tune"><summary>Brush adjustments<span>Optional</span></summary><div className="wash-number-grid"><NumberField label="Brush strength" value={tool.strength} onChange={strength=>onToolChange({...tool,strength})}/><NumberField label="Brush softness" value={tool.softness} onChange={softness=>onToolChange({...tool,softness})}/></div></details><label className="wash-check-field"><input type="checkbox" checked={wash.symmetry} onChange={e=>patch({symmetry:e.target.checked})}/>Mirror new marks</label><div className="wash-shape-add"><span>Add a shape</span>{(['oval','rectangle','band'] as const).map(k=><button key={k} onClick={()=>addShape(k)}><Plus size={12}/>{k}</button>)}</div>{local.shapes.length>0&&<><MaterialSelect aria-label="Wash shape" value={shape?.id??''} onChange={e=>onToolChange({...tool,selectedId:e.target.value})}><option value="">Choose a shape</option>{local.shapes.map((s,i)=><option key={s.id} value={s.id}>{s.kind} {i+1}</option>)}</MaterialSelect>{shape&&<><div className="wash-number-grid"><NumberField label="Shape horizontal position" value={shape.x*100} onChange={x=>changeShape({x:x/100})}/><NumberField label="Shape vertical position" value={shape.y*100} onChange={y=>changeShape({y:y/100})}/><NumberField label="Shape width" value={shape.width*100} min={5} onChange={width=>changeShape({width:width/100})}/><NumberField label="Shape height" value={shape.height*100} min={5} onChange={height=>changeShape({height:height/100})}/><NumberField label="Shape rotation" min={-180} max={180} value={shape.rotation} onChange={rotation=>changeShape({rotation})}/><NumberField label="Shape softness" value={shape.softness} onChange={softness=>changeShape({softness})}/><NumberField label="Shape strength" value={shape.intensity} onChange={intensity=>changeShape({intensity})}/></div><button className="wash-text-button" onClick={()=>patch({views:{...wash.views,[view]:{...local,shapes:local.shapes.filter(s=>s.id!==shape.id)}}})}><Trash2 size={12}/>Remove shape</button></>}</>}<button className="wash-text-button" disabled={!local.strokes.length&&!local.shapes.length} onClick={()=>patch({views:{...wash.views,[view]:{...local,strokes:[],shapes:[]}}})}><Trash2 size={12}/>Clear {view} marks</button></div>}
- <button className="wash-text-button" onClick={()=>{const other=view==='front'?'back':'front';patch({views:{...wash.views,[other]:{...local,placement,strokes:local.strokes.map(s=>({...s,id:crypto.randomUUID()})),shapes:local.shapes.map(s=>({...s,id:crypto.randomUUID()}))}}})}}>Copy placement to {view==='front'?'back':'front'} ↗</button></details></>}
- <details className="wash-section"><summary><span>{caps.dye?'Colour target':'Finish'}</span><small>{caps.dye?'Overall garment':wash.intensity<35?'Light':wash.intensity<70?'Medium':'Heavy'}</small></summary>{!caps.dye&&<><div className="wash-choice-field"><span>{wash.type==='enzyme'?'Surface refinement':'How worn should it feel?'}</span><div className="wash-intensity-cards" role="group" aria-label="Wash intensity">{[{name:'Light',value:25,hint:'A subtle touch'},{name:'Medium',value:50,hint:'Softly worn in'},{name:'Heavy',value:80,hint:'A stronger character'}].map(o=><button key={o.name} aria-pressed={o.name===(wash.intensity<35?'Light':wash.intensity<70?'Medium':'Heavy')} onClick={()=>patch({intensity:o.value})}><FabricSample colour={colour} type={wash.type} strength={o.value}/><strong>{o.name}</strong><small>{o.hint}</small></button>)}</div></div>{caps.local&&<Choice label="Fade edges" value={wash.softness} onChange={softness=>patch({softness})} options={[{name:'Defined',value:15},{name:'Soft',value:55},{name:'Feathered',value:90}]}/>}{caps.local&&!['full','panels'].includes(placement)&&<Choice label="Coverage" value={wash.spread} onChange={spread=>patch({spread})} options={[{name:'Focused',value:25},{name:'Balanced',value:60},{name:'Broad',value:90}]}/>}
-<details className="wash-fine-tune"><summary>Fine-tune finish <span>Optional</span></summary><div className="wash-number-grid"><NumberField label="Treatment strength" value={wash.intensity} onChange={intensity=>patch({intensity})}/>{caps.local&&<NumberField label="Edge softness" value={wash.softness} onChange={softness=>patch({softness})}/>} {caps.local&&<NumberField label="Spread" value={wash.spread} onChange={spread=>patch({spread})}/>}</div></details></>}
-{caps.mode==='tinted'&&<><AdvancedColorPopover value={wash.colour} onChange={colour=>patch({colour})}><button className="wash-colour"><i style={{background:wash.colour}}/>{wash.type==='overdye'?'Overdye colour':caps.dye?'Target dye colour':'Pigment colour'}<span>{wash.colour}</span></button></AdvancedColorPopover></>}
- {caps.edgeWear&&<label className="wash-check-field"><input type="checkbox" checked={wash.autoWear} onChange={e=>patch({autoWear:e.target.checked})}/>Wear at seams &amp; edges</label>}{caps.edgeWear&&wash.autoWear&&<NumberField label="Wear strength" value={wash.wearStrength} onChange={wearStrength=>patch({wearStrength})}/>}</details></>}
- {wash.type!=='none'&&availability.available&&!caps.dye&&<details className="wash-section"><summary><span>Preview settings</span><small>{wash.preview?'Custom':'Default'}</small></summary><p className="wash-preview-note">Visual simulation only. These adjustments are separate from the factory specification.</p><Choice label="Preview blend" value={wash.preview?.blend??wash.blend} onChange={blend=>preview({blend})} options={[{name:'Subtle',value:30},{name:'Balanced',value:65},{name:'Strong',value:95}]}/><Choice label="Texture detail" value={wash.preview?.noiseScale??wash.noiseScale} onChange={noiseScale=>preview({noiseScale})} options={[{name:'Fine',value:20},{name:'Medium',value:50},{name:'Coarse',value:80}]}/><Choice label="Preview contrast" value={wash.preview?.contrast??wash.contrast} onChange={contrast=>preview({contrast})} options={[{name:'Soft',value:20},{name:'Natural',value:50},{name:'Crisp',value:85}]}/><Choice label="Preview tone" value={wash.preview?.tone??wash.tone} onChange={tone=>preview({tone})} options={[{name:'Darker',value:-35},{name:'Original',value:0},{name:'Lighter',value:45}]}/><details className="wash-fine-tune"><summary>Exact preview values<span>Optional</span></summary><div className="wash-number-grid"><NumberField label="Preview blend" value={wash.preview?.blend??wash.blend} onChange={blend=>preview({blend})}/><NumberField label="Preview contrast" value={wash.preview?.contrast??wash.contrast} onChange={contrast=>preview({contrast})}/><NumberField label="Preview colour shift" min={-100} value={wash.preview?.tone??wash.tone} onChange={tone=>preview({tone})}/></div></details><button className="wash-text-button" onClick={()=>preview({seed:crypto.getRandomValues(new Uint32Array(1))[0]%100000})}><Shuffle size={14}/>New texture pattern</button><button className="wash-text-button" onClick={()=>onChange({...wash,preview:undefined})}><RotateCcw size={14}/>Reset preview</button></details>}
- <button className="wash-text-button wash-reset" onClick={()=>{onChange(defaultGarmentWash());onPainting(false);onShowWash(true)}}><RotateCcw size={14}/>Reset wash &amp; finish</button></div>;
+type Props = {
+  wash: GarmentWash; onChange: (wash: GarmentWash) => void; view: GarmentView; kind: WashLookKind;
+  tool: WashTool; onToolChange: (tool: WashTool) => void; painting: boolean; onPainting: (paint: boolean) => void;
+  onShowWash: (show: boolean) => void; colour: string; composition: string; panelOptions: { id: string; label: string }[];
+  fadeId: string | null; onFade: (id: string | null) => void;
+};
+
+const TOP = 'M690 250Q1024 380 1358 250L1660 390L1930 1430L1700 1520L1470 880V1800H578V880L348 1520L118 1430L388 390Z';
+const LEGS = 'M560 120H1488L1640 1920H1150L1030 760H1018L898 1920H408Z';
+const drawing = (d: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g transform="matrix(1 0 0 1 0 0)" fill="#000000"><path d="${d}"/></g></svg>`;
+const SHAPES = { top: { d: TOP, raw: drawing(TOP), bounds: { minX: 118, minY: 250, maxX: 1930, maxY: 1800 } }, trousers: { d: LEGS, raw: drawing(LEGS), bounds: { minX: 408, minY: 120, maxX: 1640, maxY: 1920 } } };
+
+/** The finish itself, drawn by the same engine as the garment, so a picture is what you get. */
+const WashPicture = memo(function WashPicture({ wash, colour, kind, close = false }: { wash: GarmentWash; colour: string; kind: WashLookKind; close?: boolean }) {
+  const id = useId(), base = /^#[\da-f]{6}$/i.test(colour) ? colour : '#9ca3a8', shape = kind === 'trousers' ? SHAPES.trousers : SHAPES.top;
+  const key = JSON.stringify([wash.type, wash.mode, wash.colour, wash.tone, wash.intensity, wash.contrast, wash.blend, wash.fades]);
+  const markup = useMemo(() => washSvg(shape.raw, base, shape.bounds, 'base', wash, 'front', `pic${id}`), [key, base, shape]);
+  return <svg className={close ? 'ws-cloth' : 'ws-garment'} viewBox={close ? '690 720 680 460' : '60 90 1928 1870'} preserveAspectRatio={close ? 'xMidYMid slice' : 'xMidYMid meet'} aria-hidden="true">
+    <path d={shape.d} fill={base}/><g dangerouslySetInnerHTML={{ __html: markup }}/>{!close && <path d={shape.d} fill="none" stroke="#1f1f1d" strokeWidth="14"/>}
+  </svg>;
+});
+
+function Slide({ label, value, onChange, min = 0, max = 100, unit = '%' }: { label: string; value: number; onChange: (value: number) => void; min?: number; max?: number; unit?: string }) {
+  return <label className="ws-slide"><span>{label}</span><input type="range" aria-label={label} min={min} max={max} value={Math.round(value)} onChange={event => onChange(Number(event.target.value))}/><output>{Math.round(value)}{unit}</output></label>;
+}
+function Switch({ label, hint, on, onChange }: { label: string; hint?: string; on: boolean; onChange: (on: boolean) => void }) {
+  return <button type="button" role="switch" aria-checked={on} className="ws-switch" onClick={() => onChange(!on)}><span><strong>{label}</strong>{hint && <small>{hint}</small>}</span><i aria-hidden="true"/></button>;
+}
+function Section({ title, aside, open = false, children }: { title: string; aside?: ReactNode; open?: boolean; children: ReactNode }) {
+  return <details className="wash-section" open={open}><summary><span>{title}</span><small>{aside}</small></summary>{children}</details>;
+}
+
+const treatments: GarmentWash['type'][] = ['none', 'vintage', 'stone', 'mineral', 'acid', 'pigment', 'enzyme', 'garmentDye', 'overdye'];
+const SHORT: Record<GarmentWash['type'], string> = { none: 'None', vintage: 'Vintage', stone: 'Stone', mineral: 'Mineral', acid: 'Acid', pigment: 'Pigment', enzyme: 'Enzyme', garmentDye: 'Garment dye', overdye: 'Overdye' };
+const PLACES: Partial<Record<GarmentWash['placement'], string>> = { full: 'Whole garment', center: 'Centre', upper: 'Shoulders', lower: 'Hem', sleeves: 'Sleeves', edges: 'Seams and edges', random: 'Random patches', panels: 'Chosen parts', custom: 'Painted by hand' };
+const shuffle = () => crypto.getRandomValues(new Uint32Array(1))[0] % 99999;
+
+export function WashConstructionInspector({ wash, onChange, view, kind, tool, onToolChange, painting, onPainting, onShowWash, colour, composition, panelOptions, fadeId, onFade }: Props) {
+  const responsive = useResponsiveBuilder();
+  const caps = washCapabilities(wash.type), availability = washAvailability(wash.type, composition);
+  const local = wash.views[view], placement = caps.local ? local.placement ?? wash.placement : 'full';
+  const fades = wash.fades ?? [], selected = fades.find(fade => fade.id === fadeId);
+  const [adding, setAdding] = useState(false);
+  const patch = (value: Partial<GarmentWash>) => { onShowWash(true); onChange({ ...wash, ...value, specification: { notes: value.specification?.notes ?? wash.specification?.notes ?? '', confirmed: false } }); };
+  // Older designs kept preview-only values apart; editing one writes it back to the wash itself.
+  const shownWash = wash.preview ? { ...wash, ...wash.preview } : wash;
+  const tune = (value: Partial<GarmentWash>) => patch({ ...wash.preview, ...value, preview: undefined });
+  const chooseWash = (type: GarmentWash['type']) => {
+    if (!washAvailability(type, composition).available) return;
+    const next = normaliseWashProcess({ ...wash, type });
+    if (!washCapabilities(type).local) onPainting(false);
+    patch({ ...next, type, preview: undefined, mode: washCapabilities(type).mode, tone: type === 'overdye' ? -25 : type === 'enzyme' ? 12 : 45 });
+  };
+  const sample = (type: GarmentWash['type']): GarmentWash => ({ ...defaultGarmentWash(), type, mode: washCapabilities(type).mode, colour: wash.colour, intensity: 60 });
+  const setPlacement = (value: GarmentWash['placement']) => { patch(updateWashView(wash, view, { ...local, placement: value })); onPainting(value === 'custom'); };
+  const addFade = (look: FadeLook) => {
+    const fade = newFade(look, view, shuffle(), look === 'whiskers' && kind === 'trousers' ? { x: .3, y: .2, width: .32, height: .13 } : look === 'sanded' && kind === 'trousers' ? { x: .28, y: .56, width: .26, height: .24, mirror: true } : {});
+    onPainting(false); patch({ fades: [...fades, fade] }); onFade(fade.id); setAdding(false);
+  };
+  const edit = (value: Partial<GarmentFade>) => selected && patch({ fades: fades.map(fade => fade.id === selected.id ? { ...fade, ...value } : fade) });
+  const startBrush = (erase: boolean) => { onFade(null); onPainting(true); onShowWash(true); onToolChange({ ...tool, mode: 'brush', erase }); responsive.setInspectorSnap('half'); };
+  const reorder = (id: string, by: number) => { const at = fades.findIndex(fade => fade.id === id), to = at + by; if (to < 0 || to >= fades.length) return; const next = [...fades]; [next[at], next[to]] = [next[to], next[at]]; patch({ fades: next }); };
+  const colours = selected?.colours?.length ? selected.colours : ['natural'];
+  const several = selected?.look === 'tiedye' || selected?.look === 'splatter';
+  const shownColour = (value: string) => value === 'natural' ? naturalFadeTone(colour, selected?.look ?? 'sun') : value === 'fabric' ? colour : value;
+
+  return <div className="materials-editor wash-editor ws-editor">
+    <header className="materials-heading"><span className="builder-eyebrow">CONSTRUCTION STUDIO</span><h2>Wash &amp; finish</h2><p>Fade it, dye it, wear it in.</p></header>
+
+    <Section title="Quick looks" aside="Start here" open>
+      <div className="ws-grid ws-looks" role="group" aria-label="Quick looks">{WASH_LOOKS.map(look => <LookButton key={look.id} id={look.id} name={look.name} colour={colour} kind={kind}
+        onPick={() => { onPainting(false); onFade(null); onShowWash(true); onChange(applyWashLook(look.id, wash, kind)); }}/>)}</div>
+    </Section>
+
+    <Section title="All-over wash" aside={WASH_TYPES[wash.type]} open>
+      <div className="ws-grid ws-washes" role="group" aria-label="All-over wash">{treatments.map(type => {
+        const check = washAvailability(type, composition);
+        return <button key={type} type="button" aria-pressed={wash.type === type} disabled={!check.available} onClick={() => chooseWash(type)}>
+          <WashPicture wash={sample(type)} colour={colour} kind={kind} close/><span>{SHORT[type]}</span>{wash.type === type && <Check className="ws-tick" size={12}/>}</button>;
+      })}</div>
+      <p className="ws-note">{availability.available ? WASH_DESCRIPTIONS[wash.type] : availability.reason}</p>
+      {wash.type !== 'none' && availability.available && <div className="ws-controls">
+        {!caps.dye && <><Slide label="Strength" value={wash.intensity} onChange={intensity => patch({ intensity })}/>
+          <Slide label="Contrast" value={shownWash.contrast} onChange={contrast => tune({ contrast })}/>
+          <Slide label="Patch size" value={shownWash.noiseScale} onChange={noiseScale => tune({ noiseScale })}/>
+          {caps.mode !== 'tinted' && <Slide label={caps.mode === 'bleach' ? 'Bleach' : 'Lightness'} min={caps.mode === 'bleach' ? 0 : -100} value={caps.mode === 'bleach' ? Math.abs(shownWash.tone) : shownWash.tone} onChange={tone => tune({ tone })}/>}</>}
+        {caps.mode === 'tinted' && <AdvancedColorPopover value={wash.colour} onChange={next => patch({ colour: next })}><button type="button" className="wash-colour"><i style={{ background: wash.colour }}/>{caps.dye ? 'Dye colour' : 'Pigment colour'}<span>{wash.colour}</span></button></AdvancedColorPopover>}
+        {caps.edgeWear && <Switch label="Extra seam wear" on={wash.autoWear} onChange={autoWear => patch({ autoWear })}/>}
+        {caps.edgeWear && wash.autoWear && <Slide label="Seam wear" value={wash.wearStrength} onChange={wearStrength => patch({ wearStrength })}/>}
+        {!caps.dye && <button type="button" className="wash-text-button" onClick={() => tune({ seed: shuffle() })}><Shuffle size={13}/>New pattern</button>}
+      </div>}
+      {wash.type !== 'none' && availability.available && caps.local && <details className="wash-fine-tune"><summary>Where it goes <span>{PLACES[placement]}</span></summary>
+        <p className="ws-note">Editing the {view}. Each side keeps its own.</p>
+        <MaterialSelect aria-label="Wash placement" value={placement} onChange={event => setPlacement(event.target.value as GarmentWash['placement'])}>
+          {Object.entries(PLACES).filter(([id]) => id !== 'sleeves' || panelOptions.some(part => /sleeve/i.test(part.id))).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</MaterialSelect>
+        {placement === 'panels' && <div className="wash-panel-checks">{panelOptions.map(part => <label key={part.id}><input type="checkbox" checked={wash.selectedPanels?.includes(part.id) ?? false} onChange={event => patch({ selectedPanels: event.target.checked ? [...wash.selectedPanels ?? [], part.id] : (wash.selectedPanels ?? []).filter(id => id !== part.id) })}/>{part.label}</label>)}</div>}
+        {!['full', 'panels', 'sleeves', 'custom'].includes(placement) && <><Slide label="Spread" value={wash.spread} onChange={spread => patch({ spread })}/><Slide label="Edge blend" value={wash.softness} onChange={softness => patch({ softness })}/></>}
+        <div className="wash-tool-buttons" role="group" aria-label="Wash brush">
+          <button type="button" aria-pressed={painting && !tool.erase} onClick={() => startBrush(false)}><Brush size={14}/>Add wash</button>
+          <button type="button" aria-pressed={painting && tool.erase} onClick={() => startBrush(true)}><Eraser size={14}/>Take away</button>
+          {painting && <button type="button" onClick={() => onPainting(false)}>Done</button>}</div>
+        {painting && <div className="ws-controls"><Slide label="Brush size" min={1} max={50} value={tool.size} onChange={size => onToolChange({ ...tool, size })}/><Slide label="Pressure" value={tool.strength} onChange={strength => onToolChange({ ...tool, strength })}/><Slide label="Softness" value={tool.softness} onChange={softness => onToolChange({ ...tool, softness })}/>
+          <MaterialSelect aria-label="Brush only on" value={tool.parts?.[0] ?? ''} onChange={event => onToolChange({ ...tool, parts: event.target.value ? [event.target.value] : undefined })}><option value="">Paint on every part</option>{panelOptions.map(part => <option key={part.id} value={part.id}>{part.label} only</option>)}</MaterialSelect>
+          <Switch label="Mirror strokes" on={wash.symmetry} onChange={symmetry => patch({ symmetry })}/></div>}
+        {(local.strokes.length > 0 || local.shapes.length > 0) && <button type="button" className="wash-text-button" onClick={() => patch(updateWashView(wash, view, { ...local, strokes: [], shapes: [] }))}><Trash2 size={13}/>Clear the {view}'s brush marks</button>}
+      </details>}
+    </Section>
+
+    <Section title="Fades" aside={fades.length ? `${fades.length} on the garment` : 'Drag, resize and turn them'} open>
+      {fades.length > 0 && <ul className="ws-layers">{[...fades].reverse().map(fade => <li key={fade.id} data-selected={fade.id === selected?.id || undefined} data-hidden={fade.hidden || undefined}>
+        <button type="button" className="ws-layer-name" aria-pressed={fade.id === selected?.id} onClick={() => { onPainting(false); onShowWash(true); onFade(fade.id === selected?.id ? null : fade.id); }}>
+          <WashPicture wash={{ ...defaultGarmentWash(), fades: [{ ...fade, view: 'both', hidden: false, parts: undefined }] }} colour={colour} kind={kind}/>
+          <span><strong>{FADE_LOOKS[fade.look].name}</strong><small>{fade.view === 'both' ? 'Front and back' : fade.view === 'front' ? 'Front' : 'Back'}</small></span></button>
+        <button type="button" aria-label={fade.hidden ? 'Show fade' : 'Hide fade'} onClick={() => patch({ fades: fades.map(item => item.id === fade.id ? { ...item, hidden: !item.hidden } : item) })}>{fade.hidden ? <EyeOff size={14}/> : <Eye size={14}/>}</button>
+        <button type="button" aria-label="Remove fade" onClick={() => { patch({ fades: fades.filter(item => item.id !== fade.id) }); if (fade.id === selected?.id) onFade(null); }}><Trash2 size={14}/></button></li>)}</ul>}
+
+      {selected && <div className="ws-controls ws-selected">
+        {selected.look === 'tiedye' && <div className="ws-chips" role="group" aria-label="Tie dye pattern">{(Object.keys(FADE_PATTERNS) as FadePattern[]).map(pattern => <button key={pattern} type="button" aria-pressed={selected.pattern === pattern} onClick={() => edit({ pattern })}>{FADE_PATTERNS[pattern]}</button>)}</div>}
+        <Slide label="Strength" value={selected.strength} onChange={strength => edit({ strength })}/>
+        <Slide label={FADE_LOOKS[selected.look].softnessLabel} value={selected.softness} onChange={softness => edit({ softness })}/>
+        <Slide label={FADE_LOOKS[selected.look].detailLabel} value={selected.detail} onChange={detail => edit({ detail })}/>
+        <div className="ws-colours"><span>{several ? 'Colours' : 'Colour'}</span><div>{colours.map((value, index) => <span key={index} className="ws-colour"><AdvancedColorPopover value={shownColour(value)} onChange={next => edit({ colours: colours.map((item, at) => at === index ? next : item) })}>
+            <button type="button" aria-label={value === 'natural' ? 'Faded fabric tone' : value === 'fabric' ? 'Fabric colour' : `Colour ${value}`} style={{ background: shownColour(value) }}/></AdvancedColorPopover>
+            {several && colours.length > 1 && <button type="button" className="ws-colour-remove" aria-label="Remove colour" onClick={() => edit({ colours: colours.filter((_, at) => at !== index) })}><X size={9}/></button>}</span>)}
+          {several && colours.length < 6 && <AdvancedColorPopover value="#ffffff" onChange={next => edit({ colours: [...colours, next] })}><button type="button" className="ws-colour-add" aria-label="Add a colour"><Plus size={13}/></button></AdvancedColorPopover>}</div></div>
+        <div className="ws-chips" role="group" aria-label="Fade colour source"><button type="button" aria-pressed={colours.length === 1 && colours[0] === 'natural'} onClick={() => edit({ colours: ['natural'] })}>Natural fade</button>
+          {selected.look === 'tiedye' && <button type="button" aria-pressed={colours.join() === 'natural,fabric'} onClick={() => edit({ colours: ['natural', 'fabric'] })}>Bleached tie</button>}</div>
+        <div className="ws-chips" role="group" aria-label="Fade side">{(['front', 'back', 'both'] as const).map(side => <button key={side} type="button" aria-pressed={selected.view === side} onClick={() => edit({ view: side })}>{side === 'both' ? 'Both sides' : side === 'front' ? 'Front' : 'Back'}</button>)}</div>
+        <MaterialSelect aria-label="Fade only on" value={selected.parts?.[0] ?? ''} onChange={event => edit({ parts: event.target.value ? [event.target.value] : undefined })}><option value="">On every part</option>{panelOptions.map(part => <option key={part.id} value={part.id}>{part.label} only</option>)}</MaterialSelect>
+        {!['dip', 'tiedye', 'tint', 'crease'].includes(selected.look) && <Switch label="Mirror on the other side" on={Boolean(selected.mirror)} onChange={mirror => edit({ mirror })}/>}
+        <div className="ws-actions"><button type="button" onClick={() => edit({ seed: shuffle() })}><Shuffle size={13}/>New pattern</button>
+          <button type="button" onClick={() => { const copy = { ...structuredClone(selected), id: crypto.randomUUID(), x: Math.min(1.1, selected.x + .06), y: Math.min(1.1, selected.y + .06) }; patch({ fades: [...fades, copy] }); onFade(copy.id); }}><Copy size={13}/>Duplicate</button>
+          {fades.length > 1 && <><button type="button" disabled={fades.at(-1)?.id === selected.id} onClick={() => reorder(selected.id, 1)}>Forward</button><button type="button" disabled={fades[0]?.id === selected.id} onClick={() => reorder(selected.id, -1)}>Back</button></>}</div>
+        <p className="ws-note"><strong>How it's made:</strong> {FADE_LOOKS[selected.look].make}.</p>
+      </div>}
+
+      {(!fades.length || adding) ? <div className="ws-grid ws-fades" role="group" aria-label="Add a fade">{(Object.keys(FADE_LOOKS) as FadeLook[]).map(look => <FadeButton key={look} look={look} colour={colour} kind={kind} onPick={() => addFade(look)}/>)}</div>
+        : <button type="button" className="ws-add" onClick={() => setAdding(true)}><Plus size={14}/>Add another fade</button>}
+    </Section>
+
+    <Section title="Prints and thread" aside={wash.printFade || wash.threadFade ? 'Fade with it' : 'Stay fresh'}>
+      <Switch label="Prints fade too" hint={wash.printFade ? 'Printed first, then washed.' : 'Washed first, then printed.'} on={Boolean(wash.printFade)} onChange={on => patch({ printFade: on ? 45 : 0 })}/>
+      {Boolean(wash.printFade) && <Slide label="Print fade" min={5} value={wash.printFade!} onChange={printFade => patch({ printFade })}/>}
+      <Switch label="Thread fades too" hint={wash.threadFade ? 'Cotton thread that takes the wash.' : 'Polyester thread that keeps its colour.'} on={Boolean(wash.threadFade)} onChange={on => patch({ threadFade: on ? 45 : 0 })}/>
+      {Boolean(wash.threadFade) && <Slide label="Thread fade" min={5} value={wash.threadFade!} onChange={threadFade => patch({ threadFade })}/>}
+    </Section>
+    <button type="button" className="wash-text-button wash-reset" onClick={() => { onChange({ ...defaultGarmentWash(), references: wash.references }); onPainting(false); onFade(null); onShowWash(true); }}><RotateCcw size={13}/>Remove every wash and fade</button>
+  </div>;
+}
+
+function LookButton({ id, name, colour, kind, onPick }: { id: string; name: string; colour: string; kind: WashLookKind; onPick: () => void }) {
+  const wash = useMemo(() => applyWashLook(id, defaultGarmentWash(), kind === 'hoodie' ? 'top' : kind), [id, kind]);
+  return <button type="button" onClick={onPick}><WashPicture wash={wash} colour={colour} kind={kind}/><span>{name}</span></button>;
+}
+function FadeButton({ look, colour, kind, onPick }: { look: FadeLook; colour: string; kind: WashLookKind; onPick: () => void }) {
+  const wash = useMemo(() => ({ ...defaultGarmentWash(), fades: [newFade(look, 'front', 17, look === 'whiskers' ? { width: .36, height: .2, x: .3 } : {})] }), [look]);
+  return <button type="button" onClick={onPick}><WashPicture wash={wash} colour={colour} kind={kind}/><span>{FADE_LOOKS[look].name}</span></button>;
 }

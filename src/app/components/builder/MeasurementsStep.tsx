@@ -327,6 +327,7 @@ export function MeasurementPreview({
   sharedGarmentProps,
   prints = [],
   studioArtwork,
+  printFade,
   onArtworkSelect,
   selectedAssetId,
   onAssetSelect,
@@ -355,12 +356,13 @@ export function MeasurementPreview({
   detailView?: 'front' | 'back';
   prints?: DesignElement[];
   studioArtwork?: StudioDesignElement[];
+  printFade?: number;
   onArtworkSelect?:(id:string)=>void;
   selectedAssetId?: string | null;
   onAssetSelect?: (id: string | null) => void;
   onAssetMeasurementsChange?: (snapshot: AssetMeasurementSnapshot) => void;
   measurementUnit?: MeasurementUnit;
-  sharedGarmentProps?: Pick<ComponentProps<typeof TshirtSvgPreview>, 'semanticPanels' | 'savedPanelling' | 'renderPanellingOverlay' | 'stitchEditor' | 'selectedDetailId' | 'onDetailBoundsChange' | 'onBuiltinDetailsChange' | 'detailEditor' | 'onDetailSelect' | 'onDetailsChange' | 'partFocus' | 'showSelectionHint' | 'materialHighlightIds' | 'onMaterialDrop' | 'onSelectedLayerChange' | 'selectedLayerId' | 'onLayerTransformChange' | 'fabricAssignments' | 'fabricTextureIntensity' | 'technicalView' | 'customAssetState' | 'garmentWash' | 'showWash' | 'layerTransforms' | 'customCollar' | 'customCollars' | 'neckTrimColor' | 'sleeveTrimColor' | 'cuffTrimColor' | 'pocketTrimColor' | 'garmentLabels' | 'labelReferenceWidthMm' | 'onRegistrationLayersChange'>;
+  sharedGarmentProps?: Pick<ComponentProps<typeof TshirtSvgPreview>, 'fadeEditor' | 'semanticPanels' | 'savedPanelling' | 'renderPanellingOverlay' | 'stitchEditor' | 'selectedDetailId' | 'onDetailBoundsChange' | 'onBuiltinDetailsChange' | 'detailEditor' | 'onDetailSelect' | 'onDetailsChange' | 'partFocus' | 'showSelectionHint' | 'materialHighlightIds' | 'onMaterialDrop' | 'onSelectedLayerChange' | 'selectedLayerId' | 'onLayerTransformChange' | 'fabricAssignments' | 'fabricTextureIntensity' | 'technicalView' | 'customAssetState' | 'garmentWash' | 'showWash' | 'layerTransforms' | 'customCollar' | 'customCollars' | 'neckTrimColor' | 'sleeveTrimColor' | 'cuffTrimColor' | 'pocketTrimColor' | 'garmentLabels' | 'labelReferenceWidthMm' | 'onRegistrationLayersChange'>;
 }) {
   // An uploaded garment's lines sit on its own landmarks, drawn and lettered like any Builder garment.
   const uploadedGarment=sharedGarmentProps?.customAssetState?.importedGarment;
@@ -388,7 +390,7 @@ export function MeasurementPreview({
   return (
     <div data-size-comparison={sizeComparison.enabled?true:undefined} data-measurement-preview data-view={detailView??'front'} className={cn(GARMENT_PREVIEW_CONTAINER_CLASS, 'mx-auto max-w-full flex-1')}>
       {svgPack ? (
-        <MeasurementArtwork onArtworkSelect={onArtworkSelect} studioArtwork={studioArtwork} prints={prints} view={detailView??'front'}>
+        <MeasurementArtwork printFade={printFade} onArtworkSelect={onArtworkSelect} studioArtwork={studioArtwork} prints={prints} view={detailView??'front'}>
           <TshirtSvgPreview
             {...sharedGarmentProps}
             garmentType={svgPack}
@@ -419,8 +421,8 @@ export function MeasurementPreview({
   );
 }
 
-function MeasurementArtwork({studioArtwork,prints,view,children,onArtworkSelect}:{studioArtwork?:StudioDesignElement[];prints:DesignElement[];view:'front'|'back';children:ReactNode;onArtworkSelect?:(id:string)=>void}) {
+function MeasurementArtwork({printFade,studioArtwork,prints,view,children,onArtworkSelect}:{printFade?:number;studioArtwork?:StudioDesignElement[];prints:DesignElement[];view:'front'|'back';children:ReactNode;onArtworkSelect?:(id:string)=>void}) {
  return studioArtwork !== undefined
-  ? <StudioArtworkPreview onArtworkSelect={onArtworkSelect} elements={studioArtwork} view={view} garment={children} interactive/>
+  ? <StudioArtworkPreview printFade={printFade} onArtworkSelect={onArtworkSelect} elements={studioArtwork} view={view} garment={children} interactive/>
   : <PrintsDesignPreview elements={prints.filter(print=>(print.view??'front')===view)} editable={false} className="h-full w-full" garmentBackdrop={children}/>;
 }

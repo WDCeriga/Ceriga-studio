@@ -56,6 +56,8 @@ import { getFabricScanAssetRevision, preloadFabricScanSurfaces } from '../../lib
 import { partTextureIntensity, type FabricTextureIntensity } from '../../data/fabricTextureIntensity';
 import { washSvg, type GarmentWash, type WashBounds, type WashTool } from '../../data/garmentWash';
 import { WashEditor } from './WashFinish';
+import { FadeEditor } from './FadeEditor';
+import { washedThread } from '../../data/garmentFades';
 import { LayerOutline, PartOutline } from './PartOutline';
 import { ConstructionRegionHitTargets } from './ConstructionRegionHitTargets';
 import { useMaterialDrop, type MaterialDropHandler } from './materialDrop';
@@ -322,6 +324,7 @@ export interface TshirtSvgPreviewProps {
   garmentWash?: GarmentWash;
   showWash?: boolean;
   washTool?: WashTool;
+  fadeEditor?: { selectedId: string | null; onSelect: (id: string | null) => void };
   onWashToolChange?: (tool: WashTool) => void;
   onWashChange?: (wash: GarmentWash) => void;
   garmentType: GarmentSvgGarmentType;
@@ -1043,6 +1046,7 @@ function TshirtSvgPreviewView({
   garmentWash,
   showWash = true,
   washTool,
+  fadeEditor,
   onWashToolChange,
   onWashChange,
   garmentType,
@@ -1142,6 +1146,7 @@ function TshirtSvgPreviewView({
   const hasRegisteredParts=activeCustomAssets(customAssetState??{},garmentType,fit??'slim',detailView).some(item=>item.definition.category!=='pocket');
 
   const fabricColor = color || '#5C7FB6';
+  const threadFade = showWash ? garmentWash?.threadFade ?? 0 : 0;
   const bodyColor = partColors?.base ?? fabricColor;
   const editable = (!renderPanellingOverlay || Boolean(onMaterialDrop)) && Boolean(onSelectedLayerChange) && !washEditable && !labelEditor && !stitchEditor;
   const garmentAssetRevision = getGarmentAssetRevision();
@@ -2231,7 +2236,7 @@ function TshirtSvgPreviewView({
             return <React.Fragment key="stitching">
               {stitchOpeningClip && <svg data-opening-live-part="" className="absolute h-0 w-0" aria-hidden><defs><clipPath id={`${openingClipPrefix}-stitch`} clipPathUnits="objectBoundingBox"><path d={stitchOpeningClip} transform="scale(0.00048828125)" clipRule="evenodd" /></clipPath></defs></svg>}
               <div className="pointer-events-none absolute inset-0" style={{ clipPath: stitchOpeningClip ? `url(#${openingClipPrefix}-stitch)` : undefined, zIndex: Math.min(sourceLayer.zIndex,90) }}>
-                <TshirtStitchingLayer previewInk={!technicalView && !customAssetState?.importedGarment} layers={trouserPocketLayers} fit={fit ?? 'slim'} settings={tshirtStitching ?? {}} hems={tshirtHemStyles} fabricColor={fabricColor} />
+                <TshirtStitchingLayer previewInk={!technicalView && !customAssetState?.importedGarment} layers={trouserPocketLayers} fit={fit ?? 'slim'} settings={tshirtStitching ?? {}} hems={tshirtHemStyles} fabricColor={fabricColor} threadFade={threadFade} />
               </div>
             </React.Fragment>;
           }
@@ -2253,11 +2258,13 @@ function TshirtSvgPreviewView({
             return `<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" width="2048" height="2048"><rect width="2048" height="2048" fill="white"/><path d="${cut}" fill="black"/></mask></defs>`;
           })();
           const hoodFace = hoodZipMouth && sourceLayer.svgRaw.includes('data-hood-face=');
-          const drawingLayer = hoodFace ? (() => {
+          const shapedLayer = hoodFace ? (() => {
             const inverse = layerDisplayMatrix(layout).inverse();
             return { ...sourceLayer, svgRaw: joinHoodFaceToZip(sourceLayer.svgRaw,
               inverse.transformPoint(hoodZipMouth.left), inverse.transformPoint(hoodZipMouth.right)) };
           })() : rawBodyMask ? { ...sourceLayer, necklinePaintMask: rawBodyMask } : sourceLayer;
+          const drawingLayer = threadFade && (/stitch/i.test(id) || shapedLayer.stitchSvg) ? { ...shapedLayer,
+            ...(/stitch/i.test(id) ? { tint: washedThread(shapedLayer.tint, threadFade) } : {}), ...(shapedLayer.stitchSvg ? { stitchColor: washedThread(shapedLayer.stitchColor ?? '#b09c72', threadFade) } : {}) } : shapedLayer;
 
           return (
             <PreviewLayer
@@ -2505,6 +2512,9 @@ function TshirtSvgPreviewView({
         {washEditable && showWash && garmentWash && washBounds && washTool && onWashChange && onWashToolChange && <WashEditor
           key={detailView} wash={washDraft ?? garmentWash} bounds={washBounds} view={detailView} tool={washTool}
           onToolChange={onWashToolChange} onDraft={setWashDraft} onCommit={onWashChange} />}
+        {fadeEditor && !washEditable && showWash && washBounds && onWashChange && garmentWash?.fades?.length ? <FadeEditor key={`fades-${detailView}`}
+          fades={garmentWash.fades} bounds={washBounds} view={detailView} selectedId={fadeEditor.selectedId} onSelect={fadeEditor.onSelect}
+          onChange={fades => onWashChange({ ...garmentWash, fades })} /> : null}
       </div>
 
       {collarContourError && <p role="alert" className="sr-only">

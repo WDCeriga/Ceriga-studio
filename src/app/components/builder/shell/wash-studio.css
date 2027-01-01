@@ -1,0 +1,68 @@
+/* Wash & finish: pictures drawn by the real engine, then the controls for what is picked. */
+.ws-editor { font-size: 13px; }
+.ws-editor .wash-section > summary { font-size: 14px; font-weight: 400; color: #1f1f1d; }
+.ws-editor .wash-section > summary small { font-size: 12px; }
+.ws-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ws-grid.ws-washes, .ws-grid.ws-fades { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ws-grid > button { position: relative; display: grid; gap: 6px; justify-items: center; min-width: 0; padding: 0; color: #55554f; font-size: 12px; line-height: 1.3; text-align: center; }
+.ws-grid > button > svg:first-child { width: 100%; border: 1px solid #e2e2e0; border-radius: 10px; background: #fff; transition: border-color .15s ease; }
+.ws-grid > button:hover:not(:disabled) > svg:first-child { border-color: #9a9a94; }
+.ws-grid > button[aria-pressed=true] { color: #1f1f1d; }
+.ws-grid > button[aria-pressed=true] > svg:first-child { border-color: #1f1f1d; box-shadow: 0 0 0 1px #1f1f1d; }
+.ws-grid > button:disabled { opacity: .35; }
+.ws-garment { aspect-ratio: 1; padding: 6px; }
+.ws-cloth { aspect-ratio: 3 / 2; }
+.ws-tick { position: absolute; top: 5px; right: 5px; width: 16px; height: 16px; padding: 2px; border-radius: 50%; background: #1f1f1d; color: #fff; }
+.ws-note { margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: #73736e; }
+.ws-note strong { font-weight: 500; color: #3f3f3c; }
+.ws-controls { display: grid; gap: 12px; margin-top: 14px; }
+.ws-slide { display: grid; grid-template-columns: 92px minmax(0, 1fr) 40px; align-items: center; gap: 10px; font-size: 13px; color: #55554f; }
+.ws-slide output { font-size: 12px; color: #3f3f3c; text-align: right; font-variant-numeric: tabular-nums; }
+.ws-editor .ws-slide input { width: 100%; height: 18px; min-height: 18px; margin: 0; padding: 0; border: 0; appearance: none; background: transparent; cursor: pointer; }
+.ws-slide input::-webkit-slider-runnable-track { height: 3px; border-radius: 99px; background: #e2e2e0; }
+.ws-slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border-radius: 50%; background: #1f1f1d; border: 2px solid #fff; box-shadow: 0 0 0 1px #1f1f1d; }
+.ws-slide input::-moz-range-track { height: 3px; border-radius: 99px; background: #e2e2e0; }
+.ws-slide input::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: #1f1f1d; border: 2px solid #fff; box-shadow: 0 0 0 1px #1f1f1d; }
+.ws-slide input:focus-visible { outline: none; }
+.ws-slide input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px #1f1f1d33; }
+.ws-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 0; text-align: left; }
+.ws-switch strong { display: block; font-size: 13px; font-weight: 400; color: #3f3f3c; }
+.ws-switch small { display: block; margin-top: 2px; font-size: 12px; color: #73736e; }
+.ws-switch i { flex: none; width: 32px; height: 18px; border-radius: 99px; background: #d3d3cf; position: relative; transition: background .15s ease; }
+.ws-switch i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s ease; }
+.ws-switch[aria-checked=true] i { background: #1f1f1d; }
+.ws-switch[aria-checked=true] i::after { transform: translateX(14px); }
+.ws-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ws-chips button { padding: 6px 11px; border: 1px solid #e2e2e0; border-radius: 99px; font-size: 12px; color: #55554f; background: #fff; }
+.ws-chips button:hover { border-color: #9a9a94; }
+.ws-chips button[aria-pressed=true] { border-color: #1f1f1d; background: #1f1f1d; color: #fff; }
+.ws-layers { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+.ws-layers li { display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid #e2e2e0; border-radius: 10px; }
+.ws-layers li[data-selected] { border-color: #1f1f1d; box-shadow: 0 0 0 1px #1f1f1d; }
+.ws-layers li[data-hidden] .ws-layer-name { opacity: .45; }
+.ws-layers li > button:not(.ws-layer-name) { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: #73736e; }
+.ws-layers li > button:not(.ws-layer-name):hover { background: #f2f2ef; color: #1f1f1d; }
+.ws-layer-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; }
+.ws-layer-name svg { width: 38px; height: 38px; padding: 2px; }
+.ws-layer-name strong { display: block; font-size: 13px; font-weight: 400; color: #1f1f1d; }
+.ws-layer-name small { font-size: 12px; color: #73736e; }
+.ws-selected { margin: 0 0 14px; padding: 4px 0 2px; }
+.ws-colours { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #55554f; }
+.ws-colours > span { width: 92px; flex: none; }
+.ws-colours > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.ws-colour { position: relative; }
+.ws-colour > button:first-child, .ws-colour-add { width: 28px; height: 28px; border-radius: 8px; border: 1px solid #0000001f; display: grid; place-items: center; }
+.ws-colour-add { border: 1px dashed #b5b5af; color: #55554f; }
+.ws-colour-remove { position: absolute; top: -5px; right: -5px; width: 15px; height: 15px; display: grid; place-items: center; border-radius: 50%; background: #1f1f1d; color: #fff; opacity: 0; }
+.ws-colour:hover .ws-colour-remove, .ws-colour-remove:focus-visible { opacity: 1; }
+@media (hover: none) { .ws-colour-remove { opacity: 1; } }
+.ws-actions { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.ws-actions button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; font-size: 12px; color: #55554f; }
+.ws-actions button:hover:not(:disabled) { color: #1f1f1d; }
+.ws-actions button:disabled { opacity: .35; }
+.ws-add { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; height: 38px; border: 1px dashed #b5b5af; border-radius: 10px; font-size: 13px; color: #3f3f3c; }
+.ws-add:hover { border-color: #1f1f1d; }
+.ws-editor .wash-fine-tune > summary, .ws-editor .wash-fine-tune > summary > span { font-size: 12px; }
+.ws-editor .wash-tool-buttons { margin: 12px 0 0; }
+.ws-editor .wash-tool-buttons button, .ws-editor .wash-text-button, .ws-editor .wash-colour, .ws-editor .wash-panel-checks label { font-size: 12px; }
+.ws-editor button:focus-visible { outline: 2px solid #1f1f1d; outline-offset: 2px; border-radius: 8px; }
