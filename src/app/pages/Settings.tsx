@@ -9,29 +9,31 @@ import { getSupabase } from '../lib/supabaseClient';
 import { useUserOrders, type OrderDelivery, type UserOrder } from '../data/userOrders';
 import { euro } from '../lib/appOverview';
 import { SETTINGS_EVENT } from '../lib/accountSettings';
-import { CURRENCY_OPTIONS, LANGUAGE_OPTIONS, MEASUREMENT_OPTIONS, SIZE_SYSTEM_OPTIONS, loadPrefs, savePrefs, type Prefs } from '../lib/settings';
+import { CURRENCY_OPTIONS, MEASUREMENT_OPTIONS, SIZE_SYSTEM_OPTIONS, loadPrefs, savePrefs, type Prefs } from '../lib/settings';
+import { useCerigaTranslation } from '../i18n/i18n';
+import { LanguageSelect } from '../i18n/LanguageProvider';
 import '../../styles/orders.css';
 import '../../styles/settings.css';
 
 const SECTIONS = [
-  ['profile', 'Profile'],
-  ['notifications', 'Notifications'],
-  ['units', 'Units'],
-  ['delivery', 'Delivery'],
-  ['billing', 'Billing'],
-  ['team', 'Team'],
-  ['security', 'Account'],
+  ['profile', 'settings.profile'],
+  ['notifications', 'settings.notifications'],
+  ['units', 'settings.units'],
+  ['delivery', 'settings.delivery'],
+  ['billing', 'settings.billing'],
+  ['team', 'settings.team'],
+  ['security', 'settings.account'],
 ] as const;
 
 /** Phones open Settings on this list; each row opens its own screen. */
 const OVERVIEW: Record<string, { icon: ReactNode; hint: string }> = {
-  profile: { icon: <User size={17} />, hint: 'Photo, name and brand' },
-  notifications: { icon: <Bell size={17} />, hint: 'What reaches you outside the Inbox' },
-  units: { icon: <Ruler size={17} />, hint: 'Measurements, currency and sizes' },
-  delivery: { icon: <MapPin size={17} />, hint: 'Your default delivery address' },
-  billing: { icon: <CreditCard size={17} />, hint: 'Payments, invoices and receipts' },
-  team: { icon: <Users size={17} />, hint: 'Who can see your projects' },
-  security: { icon: <Shield size={17} />, hint: 'Password and signing out' },
+  profile: { icon: <User size={17} />, hint: 'settings.hintProfile' },
+  notifications: { icon: <Bell size={17} />, hint: 'settings.hintNotifications' },
+  units: { icon: <Ruler size={17} />, hint: 'settings.hintUnits' },
+  delivery: { icon: <MapPin size={17} />, hint: 'settings.hintDelivery' },
+  billing: { icon: <CreditCard size={17} />, hint: 'settings.hintBilling' },
+  team: { icon: <Users size={17} />, hint: 'settings.hintTeam' },
+  security: { icon: <Shield size={17} />, hint: 'settings.hintAccount' },
 };
 
 function usePhone() {
@@ -41,10 +43,15 @@ function usePhone() {
   return phone;
 }
 
-const COUNTRIES: [string, string][] = [['UK', 'United Kingdom'], ['IE', 'Ireland'], ['US', 'United States'], ['CA', 'Canada'], ['AU', 'Australia'], ['EU', 'European Union (other)']];
+/** Codes stay as stored; labels are translated at render time. */
+const COUNTRIES: [string, string][] = [
+  ['UK', 'settings.countryUK'], ['IE', 'settings.countryIE'], ['US', 'settings.countryUS'],
+  ['CA', 'settings.countryCA'], ['AU', 'settings.countryAU'], ['EU', 'settings.countryEU'],
+];
 
 /** Settings: one narrow column, each change saves on its own with a quiet "Saved". */
 export default function Settings() {
+  const { t } = useCerigaTranslation();
   const { user, usingSupabase, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const [aiLearning,setAiLearning]=useState(()=>learningConsent(user?.id??user?.email??'local'));
@@ -80,8 +87,8 @@ export default function Settings() {
     const supabase = getSupabase();
     if (!supabase || !user?.email) return;
     const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: `${window.location.origin}/reset-password` });
-    if (error) toast.error('Could not send the link. Try again in a minute.');
-    else toast.success(`Reset link sent to ${user.email}`);
+    if (error) toast.error(t('settings.resetError'));
+    else toast.success(t('settings.resetSent', { email: user.email }));
   };
   const signOut = async () => {
     await logout();
@@ -97,7 +104,7 @@ export default function Settings() {
   const initials = (prefs.name || user?.name || prefs.email || 'C').split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join('');
   const pickAvatar = (file?: File) => {
     if (!file) return;
-    if (!/^image\//.test(file.type)) { toast.error('Choose an image file.'); return; }
+    if (!/^image\//.test(file.type)) { toast.error(t('settings.chooseImage')); return; }
     const img = new Image();
     img.onload = () => {
       const c = document.createElement('canvas'); c.width = c.height = 160;
@@ -112,24 +119,24 @@ export default function Settings() {
   return (
     <div className="cx-page st">
       <div className="st-wrap">
-        {phone && !overview && <BackButton to="/settings">Settings</BackButton>}
+        {phone && !overview && <BackButton to="/settings">{t('settings.title')}</BackButton>}
         <header className="st-head">
-          <h1 className="cx-title">{phone && !overview ? SECTIONS.find(([id]) => id === tab)![1] : 'Settings'}</h1>
-          <p className="cx-sub">Changes save as you go.</p>
+          <h1 className="cx-title">{phone && !overview ? t(SECTIONS.find(([id]) => id === tab)![1]) : t('settings.title')}</h1>
+          <p className="cx-sub">{t('settings.sub')}</p>
         </header>
 
         {!phone && (
-          <nav className="st-tabs" role="tablist" aria-label="Settings sections">
-            {SECTIONS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+          <nav className="st-tabs" role="tablist" aria-label={t('settings.sections')}>
+            {SECTIONS.map(([id, key]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(key)}</button>)}
           </nav>
         )}
 
         {overview && (
-          <nav className="st-overview" aria-label="Settings sections">
-            {SECTIONS.map(([id, label]) => (
+          <nav className="st-overview" aria-label={t('settings.sections')}>
+            {SECTIONS.map(([id, key]) => (
               <Link key={id} to={`/settings?tab=${id}`}>
                 <span className="st-ov-ic" aria-hidden="true">{OVERVIEW[id].icon}</span>
-                <span className="st-ov-txt"><b>{label}</b><small>{OVERVIEW[id].hint}</small></span>
+                <span className="st-ov-txt"><b>{t(key)}</b><small>{t(OVERVIEW[id].hint)}</small></span>
                 <ChevronRight size={16} aria-hidden="true" />
               </Link>
             ))}
@@ -137,113 +144,116 @@ export default function Settings() {
         )}
 
         {!overview && tab === 'profile' && <>
-        <Section id="profile" title="Profile" saved={saved('profile')}>
+        <Section id="profile" title={t('settings.profile')} saved={saved('profile')}>
           <div className="st-avatar-row">
             <AvatarPhoto src={prefs.avatar} initials={initials} onPick={pickAvatar}
-              onDelete={() => { const before = prefs.avatar; commit({ ...prefs, avatar: undefined }, 'profile'); toast('Photo deleted', { action: { label: 'Undo', onClick: () => commit({ ...prefs, avatar: before }, 'profile') } }); }} />
+              onDelete={() => { const before = prefs.avatar; commit({ ...prefs, avatar: undefined }, 'profile'); toast(t('settings.photoDeleted'), { action: { label: t('settings.undo'), onClick: () => commit({ ...prefs, avatar: before }, 'profile') } }); }} />
             <div>
-              <label className="cx-btn cx-btn-line cx-btn-sm st-upload"><Camera size={13} aria-hidden="true" /> {prefs.avatar ? 'Replace photo' : 'Upload photo'}<input type="file" accept="image/*" className="sr-only" onChange={(e) => { pickAvatar(e.target.files?.[0]); e.target.value = ''; }} /></label>
-              <p className="st-line">Square images work best. Saved on this device.</p>
+              <label className="cx-btn cx-btn-line cx-btn-sm st-upload"><Camera size={13} aria-hidden="true" /> {prefs.avatar ? t('settings.replacePhoto') : t('settings.uploadPhoto')}<input type="file" accept="image/*" className="sr-only" onChange={(e) => { pickAvatar(e.target.files?.[0]); e.target.value = ''; }} /></label>
+              <p className="st-line">{t('settings.photoHelp')}</p>
             </div>
           </div>
-          <Field label="Name" placeholder="Your name" autoComplete="name" value={prefs.name} onChange={edit('name')} onBlur={persist('profile')} />
-          <Field label="Contact email" placeholder="you@brand.com" type="email" autoComplete="email" value={prefs.email} onChange={edit('email')} onBlur={persist('profile')}
-            hint={user?.email && prefs.email !== user.email ? `You still sign in with ${user.email}.` : undefined} />
-          <Field label="Brand or company" placeholder="Your brand" autoComplete="organization" value={prefs.brand} onChange={edit('brand')} onBlur={persist('profile')} />
+          <Field label={t('settings.name')} placeholder={t('settings.namePlaceholder')} autoComplete="name" value={prefs.name} onChange={edit('name')} onBlur={persist('profile')} />
+          <Field label={t('settings.contactEmail')} placeholder="you@brand.com" type="email" autoComplete="email" value={prefs.email} onChange={edit('email')} onBlur={persist('profile')}
+            hint={user?.email && prefs.email !== user.email ? t('settings.signInWith', { email: user.email }) : undefined} />
+          <Field label={t('settings.brand')} placeholder={t('settings.brandPlaceholder')} autoComplete="organization" value={prefs.brand} onChange={edit('brand')} onBlur={persist('profile')} />
  </Section>
 
-        <Section id="workspace" title="Workspace" saved={saved('workspace')} note="Defaults for new projects and quotes.">
+        <Section id="workspace" title={t('settings.workspace')} saved={saved('workspace')} note={t('settings.workspaceNote')}>
           <div className="fm-row fm-row-3">
-            <Choice label="Default units" options={MEASUREMENT_OPTIONS.map((o) => [o, o])} value={prefs.measurement} onChange={(v) => commit({ ...prefs, measurement: v }, 'workspace')} />
-            <Choice label="Currency" options={CURRENCY_OPTIONS.map((o) => [o, o])} value={prefs.currency} onChange={(v) => commit({ ...prefs, currency: v }, 'workspace')} />
-            <Choice label="Language" options={LANGUAGE_OPTIONS.map((o) => [o, o])} value={prefs.language} onChange={(v) => commit({ ...prefs, language: v }, 'workspace')} />
+            <Choice label={t('settings.defaultUnits')} options={MEASUREMENT_OPTIONS.map((o) => [o, o])} value={prefs.measurement} onChange={(v) => commit({ ...prefs, measurement: v }, 'workspace')} />
+            <Choice label={t('settings.currency')} options={CURRENCY_OPTIONS.map((o) => [o, o])} value={prefs.currency} onChange={(v) => commit({ ...prefs, currency: v }, 'workspace')} />
+            <div className="fm-field">
+              <span className="fm-label">{t('common.language')}</span>
+              <LanguageSelect />
+            </div>
           </div>
         </Section>
         </>}
 
-        {!overview && tab === 'notifications' && <Section id="notifications" title="Notifications" saved={saved('notifications')} note="Updates always show in your Inbox. Choose what else reaches you.">
-          <Toggle title="Email" subtitle={`Quotes, delivery dates, photos and shipping${user?.email ? `, to ${user.email}` : ''}`} checked={prefs.notifyEmail} onChange={(v) => commit({ ...prefs, notifyEmail: v }, 'notifications')} />
-          <Toggle title="Product news" subtitle="New features and release notes" checked={prefs.notifyNews} onChange={(v) => commit({ ...prefs, notifyNews: v }, 'notifications')} />
+        {!overview && tab === 'notifications' && <Section id="notifications" title={t('settings.notifications')} saved={saved('notifications')} note={t('settings.notificationsNote')}>
+          <Toggle title={t('settings.notifyEmail')} subtitle={user?.email ? t('settings.notifyEmailTo', { email: user.email }) : t('settings.notifyEmailDetail')} checked={prefs.notifyEmail} onChange={(v) => commit({ ...prefs, notifyEmail: v }, 'notifications')} />
+          <Toggle title={t('settings.notifyNews')} subtitle={t('settings.notifyNewsDetail')} checked={prefs.notifyNews} onChange={(v) => commit({ ...prefs, notifyNews: v }, 'notifications')} />
         </Section>}
 
-        {!overview && tab === 'units' && <Section id="units" title="Units" saved={saved('units')} note="Used in size charts, tech packs and prices. Existing projects keep their own units.">
-          <Choice label="Measurements" options={MEASUREMENT_OPTIONS.map((o) => [o, o])} value={prefs.measurement} onChange={(v) => commit({ ...prefs, measurement: v }, 'units')} />
-          <Choice label="Size labels" options={SIZE_SYSTEM_OPTIONS.map((o) => [o, o])} value={prefs.sizeSystem} onChange={(v) => commit({ ...prefs, sizeSystem: v }, 'units')} />
-          <Choice label="Currency" options={CURRENCY_OPTIONS.map((o) => [o, o])} value={prefs.currency} onChange={(v) => commit({ ...prefs, currency: v }, 'units')} />
+        {!overview && tab === 'units' && <Section id="units" title={t('settings.units')} saved={saved('units')} note={t('settings.unitsNote')}>
+          <Choice label={t('settings.measurements')} options={MEASUREMENT_OPTIONS.map((o) => [o, o])} value={prefs.measurement} onChange={(v) => commit({ ...prefs, measurement: v }, 'units')} />
+          <Choice label={t('settings.sizeLabels')} options={SIZE_SYSTEM_OPTIONS.map((o) => [o, o])} value={prefs.sizeSystem} onChange={(v) => commit({ ...prefs, sizeSystem: v }, 'units')} />
+          <Choice label={t('settings.currency')} options={CURRENCY_OPTIONS.map((o) => [o, o])} value={prefs.currency} onChange={(v) => commit({ ...prefs, currency: v }, 'units')} />
         </Section>}
 
-        {!overview && tab === 'delivery' && <Section id="delivery" title="Default delivery address" saved={saved('delivery')} note="We fill this in for you when you place an order. You can still change it per order.">
+        {!overview && tab === 'delivery' && <Section id="delivery" title={t('settings.deliveryTitle')} saved={saved('delivery')} note={t('settings.deliveryNote')}>
           <div className="fm-row">
-            <Field label="First name" autoComplete="given-name" value={prefs.delivery.firstName} onChange={editAddress('firstName')} onBlur={persist('delivery')} />
-            <Field label="Last name" autoComplete="family-name" value={prefs.delivery.lastName} onChange={editAddress('lastName')} onBlur={persist('delivery')} />
+            <Field label={t('settings.firstName')} autoComplete="given-name" value={prefs.delivery.firstName} onChange={editAddress('firstName')} onBlur={persist('delivery')} />
+            <Field label={t('settings.lastName')} autoComplete="family-name" value={prefs.delivery.lastName} onChange={editAddress('lastName')} onBlur={persist('delivery')} />
           </div>
           <div className="fm-row">
-            <Field label="Email" type="email" autoComplete="email" value={prefs.delivery.email} onChange={editAddress('email')} onBlur={persist('delivery')} />
-            <Field label="Phone" type="tel" optional autoComplete="tel" value={prefs.delivery.phone ?? ''} onChange={editAddress('phone')} onBlur={persist('delivery')} />
+            <Field label={t('settings.email')} type="email" autoComplete="email" value={prefs.delivery.email} onChange={editAddress('email')} onBlur={persist('delivery')} />
+            <Field label={t('settings.phone')} type="tel" optional autoComplete="tel" value={prefs.delivery.phone ?? ''} onChange={editAddress('phone')} onBlur={persist('delivery')} />
           </div>
-          <Field label="Address" placeholder="Street and number" autoComplete="address-line1" value={prefs.delivery.address1} onChange={editAddress('address1')} onBlur={persist('delivery')} />
-          <Field label="Apartment, unit or floor" optional autoComplete="address-line2" value={prefs.delivery.address2 ?? ''} onChange={editAddress('address2')} onBlur={persist('delivery')} />
+          <Field label={t('settings.address')} placeholder={t('settings.addressPlaceholder')} autoComplete="address-line1" value={prefs.delivery.address1} onChange={editAddress('address1')} onBlur={persist('delivery')} />
+          <Field label={t('settings.apartment')} optional autoComplete="address-line2" value={prefs.delivery.address2 ?? ''} onChange={editAddress('address2')} onBlur={persist('delivery')} />
           <div className="fm-row fm-row-3">
-            <Field label="City" autoComplete="address-level2" value={prefs.delivery.city} onChange={editAddress('city')} onBlur={persist('delivery')} />
-            <Field label="Postcode" autoComplete="postal-code" value={prefs.delivery.postcode} onChange={editAddress('postcode')} onBlur={persist('delivery')} />
-            <Choice label="Country" options={COUNTRIES} value={prefs.delivery.country} onChange={(v) => commit({ ...prefs, delivery: { ...prefs.delivery, country: v } }, 'delivery')} />
+            <Field label={t('settings.city')} autoComplete="address-level2" value={prefs.delivery.city} onChange={editAddress('city')} onBlur={persist('delivery')} />
+            <Field label={t('settings.postcode')} autoComplete="postal-code" value={prefs.delivery.postcode} onChange={editAddress('postcode')} onBlur={persist('delivery')} />
+            <Choice label={t('settings.country')} options={COUNTRIES.map(([code, key]) => [code, t(key)])} value={prefs.delivery.country} onChange={(v) => commit({ ...prefs, delivery: { ...prefs.delivery, country: v } }, 'delivery')} />
           </div>
         </Section>}
 
         {!overview && tab === 'billing' && <>
           <BillingOverview />
-          <Section id="credits" title="AI credits & plan" note="Your plan, credit balance and what AI has used.">
+          <Section id="credits" title={t('settings.creditsTitle')} note={t('settings.creditsNote')}>
             <Link to="/settings/ai-usage" className="st-pay-empty st-credits-link">
               <span className="st-pay-ic"><Receipt size={18} aria-hidden="true" /></span>
-              <span><b>Credits &amp; usage</b><small>See your balance, buy credits or change your plan.</small></span>
+              <span><b>{t('settings.creditsLink')}</b><small>{t('settings.creditsLinkNote')}</small></span>
               <ChevronRight size={16} aria-hidden="true" />
             </Link>
           </Section>
-          <Section id="payment-methods" title="Payment methods" note="Cards and other ways you pay for orders.">
+          <Section id="payment-methods" title={t('settings.paymentMethods')} note={t('settings.paymentMethodsNote')}>
             <div className="st-pay-empty">
               <span className="st-pay-ic"><CreditCard size={18} aria-hidden="true" /></span>
-              <span><b>No saved payment methods</b><small>Checkout is in test mode, so no card is stored yet. Cards you save at checkout will show here, and you can set one as the default.</small></span>
-              <button type="button" className="cx-btn cx-btn-line cx-btn-sm" disabled title="Available when live payments are switched on">Add card</button>
+              <span><b>{t('settings.noPaymentMethods')}</b><small>{t('settings.noPaymentMethodsNote')}</small></span>
+              <button type="button" className="cx-btn cx-btn-line cx-btn-sm" disabled title={t('settings.addCardUnavailable')}>{t('settings.addCard')}</button>
             </div>
           </Section>
-          <Section id="billing" title="Billing details" saved={saved('billing')} note="Printed on your receipts.">
+          <Section id="billing" title={t('settings.billingDetails')} saved={saved('billing')} note={t('settings.billingDetailsNote')}>
           <div className="fm-row">
-            <Field label="Company name" optional autoComplete="organization" value={prefs.billingCompany} onChange={edit('billingCompany')} onBlur={persist('billing')} />
-            <Field label="VAT number" optional value={prefs.billingVat} onChange={edit('billingVat')} onBlur={persist('billing')} />
+            <Field label={t('settings.companyName')} optional autoComplete="organization" value={prefs.billingCompany} onChange={edit('billingCompany')} onBlur={persist('billing')} />
+            <Field label={t('settings.vatNumber')} optional value={prefs.billingVat} onChange={edit('billingVat')} onBlur={persist('billing')} />
           </div>
-          <Field label="Billing email" optional type="email" value={prefs.billingEmail} onChange={edit('billingEmail')} onBlur={persist('billing')} />
-          <Field label="Billing address" optional multiline value={prefs.billingAddress} onChange={edit('billingAddress')} onBlur={persist('billing')} />
+          <Field label={t('settings.billingEmail')} optional type="email" value={prefs.billingEmail} onChange={edit('billingEmail')} onBlur={persist('billing')} />
+          <Field label={t('settings.billingAddress')} optional multiline value={prefs.billingAddress} onChange={edit('billingAddress')} onBlur={persist('billing')} />
           </Section>
           <BillingHistory />
         </>}
 
-        {!overview && tab === 'team' && <Section id="team" title="Team" note="People who can see and edit your projects.">
+        {!overview && tab === 'team' && <Section id="team" title={t('settings.team')} note={t('settings.teamNote')}>
           <div className="st-member">
             <span className="st-avatar st-avatar-sm">{prefs.avatar ? <img src={prefs.avatar} alt="" /> : initials}</span>
-            <span><b>{prefs.name || user?.name || 'You'}</b><small>{user?.email ?? prefs.email ?? 'Not signed in'}</small></span>
-            <span className="st-role">Owner</span>
+            <span><b>{prefs.name || user?.name || t('settings.you')}</b><small>{user?.email ?? prefs.email ?? t('settings.notSignedIn')}</small></span>
+            <span className="st-role">{t('settings.owner')}</span>
           </div>
-          <div className="st-soon"><Users size={16} aria-hidden="true" /><span><b>Inviting teammates is coming soon.</b> Until then, share a project from its menu, or <Link to="/support">ask us</Link> to add someone to your workspace.</span></div>
+          <div className="st-soon"><Users size={16} aria-hidden="true" /><span><b>{t('settings.inviteSoonBold')}</b> {t('settings.inviteSoonPre')} <Link to="/support">{t('settings.inviteSoonLink')}</Link> {t('settings.inviteSoonPost')}</span></div>
         </Section>}
 
-        {!overview && tab === 'security' && <Section id="ai-learning" title="Improve Ceriga AI" note="Optional. Save request topics, numeric tool settings and success or undo feedback. Messages, names, artwork text and images are excluded. Synced feedback is linked to your account. Turning this off clears this device's traces; use Clear feedback to delete previously synced traces as well.">
-          <Toggle title="Share design feedback" subtitle="Help us review and test improvements. Off by default." checked={aiLearning} onChange={value=>{setLearningConsent(value,user?.id??user?.email??'local');setAiLearning(value)}} />
-          <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={()=>{void clearLearningTraces(user?.id??user?.email??'local').then(()=>toast.success('AI feedback cleared')).catch(error=>toast.error(error.message))}}>Clear feedback</button>
+        {!overview && tab === 'security' && <Section id="ai-learning" title={t('settings.aiLearningTitle')} note={t('settings.aiLearningNote')}>
+          <Toggle title={t('settings.shareFeedback')} subtitle={t('settings.shareFeedbackDetail')} checked={aiLearning} onChange={value=>{setLearningConsent(value,user?.id??user?.email??'local');setAiLearning(value)}} />
+          <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={()=>{void clearLearningTraces(user?.id??user?.email??'local').then(()=>toast.success(t('settings.feedbackCleared'))).catch(error=>toast.error(error.message))}}>{t('settings.clearFeedback')}</button>
         </Section>}
-        {!overview && tab === 'security' && <Section id="security" title="Account">
+        {!overview && tab === 'security' && <Section id="security" title={t('settings.account')}>
           {isAuthenticated ? (
             <>
-              <p className="st-line">Signed in as <b>{user?.email}</b></p>
-              {usingSupabase && <button type="button" className="st-link" onClick={sendReset}>Send a password reset link <ChevronRight size={14} aria-hidden="true" /></button>}
-              <Link to="/support" className="st-link">Ask us to delete your account <ChevronRight size={14} aria-hidden="true" /></Link>
-              <button type="button" className="cx-btn cx-btn-line cx-btn-sm st-out" onClick={signOut}><LogOut size={13} aria-hidden="true" /> Sign out</button>
+              <p className="st-line">{t('settings.signedInAs')} <b>{user?.email}</b></p>
+              {usingSupabase && <button type="button" className="st-link" onClick={sendReset}>{t('settings.resetLink')} <ChevronRight size={14} aria-hidden="true" /></button>}
+              <Link to="/support" className="st-link">{t('settings.deleteAccount')} <ChevronRight size={14} aria-hidden="true" /></Link>
+              <button type="button" className="cx-btn cx-btn-line cx-btn-sm st-out" onClick={signOut}><LogOut size={13} aria-hidden="true" /> {t('settings.signOut')}</button>
             </>
           ) : (
             <>
-              <p className="st-line">You're not signed in. Settings are saved on this device only.</p>
+              <p className="st-line">{t('settings.signedOutNote')}</p>
               <div className="st-actions">
-                <Link to="/login" className="cx-btn cx-btn-dark cx-btn-sm">Log in</Link>
-                <Link to="/signup" className="cx-btn cx-btn-line cx-btn-sm">Create an account</Link>
+                <Link to="/login" className="cx-btn cx-btn-dark cx-btn-sm">{t('settings.logIn')}</Link>
+                <Link to="/signup" className="cx-btn cx-btn-line cx-btn-sm">{t('settings.createAccount')}</Link>
               </div>
             </>
           )}
@@ -257,16 +267,17 @@ const paidOf = (o: UserOrder) => (o.paidAmountCents != null ? o.paidAmountCents 
 
 /** Real totals from your orders: what you have paid, how many receipts, and what is waiting for payment. */
 function BillingOverview() {
+  const { t } = useCerigaTranslation();
   const orders = useUserOrders();
   const paid = orders.filter((o) => paidOf(o) != null);
   const due = orders.filter((o) => o.status === 'awaiting_payment' || o.status === 'priced');
   const total = paid.reduce((n, o) => n + (paidOf(o) ?? 0), 0);
   return (
-    <section className="st-section st-bill" aria-label="Billing overview">
+    <section className="st-section st-bill" aria-label={t('settings.billingOverview')}>
       <div className="st-bill-stats">
-        <div><small>Paid in total</small><b>{euro(total)}</b></div>
-        <div><small>Receipts</small><b>{paid.length}</b></div>
-        <div><small>Waiting for payment</small><b>{due.length}</b>{due.length > 0 && <Link to="/orders" className="st-link">Review <ChevronRight size={13} aria-hidden="true" /></Link>}</div>
+        <div><small>{t('settings.paidTotal')}</small><b>{euro(total)}</b></div>
+        <div><small>{t('settings.receipts')}</small><b>{paid.length}</b></div>
+        <div><small>{t('settings.waitingPayment')}</small><b>{due.length}</b>{due.length > 0 && <Link to="/orders" className="st-link">{t('settings.review')} <ChevronRight size={13} aria-hidden="true" /></Link>}</div>
       </div>
     </section>
   );
@@ -274,28 +285,30 @@ function BillingOverview() {
 
 /** The latest receipts, with the full history one click away. */
 function BillingHistory() {
+  const { t } = useCerigaTranslation();
   const paid = useUserOrders().filter((o) => paidOf(o) != null).slice(0, 4);
   return (
     <section className="st-section" aria-labelledby="bill-hist-h">
-      <div className="st-section-head"><h2 id="bill-hist-h">Recent payments</h2></div>
-      {paid.length === 0 ? <p className="st-note">No payments yet. Receipts appear here after you pay for an order.</p> : (
+      <div className="st-section-head"><h2 id="bill-hist-h">{t('settings.recentPayments')}</h2></div>
+      {paid.length === 0 ? <p className="st-note">{t('settings.noPayments')}</p> : (
         <ul className="st-receipts">
           {paid.map((o) => (
             <li key={o.id}><span className="st-pay-ic"><Receipt size={15} aria-hidden="true" /></span><span><b>{o.productName}</b><small>{o.orderDate} · {o.id.toUpperCase()}</small></span><em>{euro(paidOf(o) ?? 0)}</em></li>
           ))}
         </ul>
       )}
-      <Link to="/orders/billing" className="st-link">All payments and receipts <ChevronRight size={14} aria-hidden="true" /></Link>
+      <Link to="/orders/billing" className="st-link">{t('settings.allPayments')} <ChevronRight size={14} aria-hidden="true" /></Link>
     </section>
   );
 }
 
 function Section({ id, title, note, saved, children }: { id: string; title: string; note?: string; saved?: boolean; children: ReactNode }) {
+  const { t } = useCerigaTranslation();
   return (
     <section id={id} className="st-section" aria-labelledby={`${id}-h`}>
       <div className="st-section-head">
         <h2 id={`${id}-h`}>{title}</h2>
-        <span className="st-saved" data-on={saved || undefined} role="status" aria-live="polite">{saved ? <><Check size={12} aria-hidden="true" /> Saved</> : null}</span>
+        <span className="st-saved" data-on={saved || undefined} role="status" aria-live="polite">{saved ? <><Check size={12} aria-hidden="true" /> {t('settings.saved')}</> : null}</span>
       </div>
       {note && <p className="st-note">{note}</p>}
       <div className="st-body">{children}</div>
@@ -307,10 +320,11 @@ function Field({ label, placeholder, type = 'text', value, onChange, onBlur, opt
   label: string; placeholder?: string; type?: string; value: string; onChange: (v: string) => void; onBlur?: () => void;
   optional?: boolean; autoComplete?: string; hint?: string; multiline?: boolean;
 }) {
+  const { t } = useCerigaTranslation();
   const id = useId();
   return (
     <div className="fm-field">
-      <label htmlFor={id} className="fm-label">{label}{optional && <small> (optional)</small>}</label>
+      <label htmlFor={id} className="fm-label">{label}{optional && <small> {t('settings.optional')}</small>}</label>
       {multiline ? (
         <textarea id={id} className="fm-input fm-area" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />
       ) : (
@@ -348,6 +362,7 @@ function Toggle({ title, subtitle, checked, onChange }: { title: string; subtitl
 
 /** The profile photo. With a photo, clicking it offers Replace, View and Delete; without one it opens the file picker. */
 function AvatarPhoto({ src, initials, onPick, onDelete }: { src?: string; initials: string; onPick: (file?: File) => void; onDelete: () => void }) {
+  const { t } = useCerigaTranslation();
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -375,7 +390,7 @@ function AvatarPhoto({ src, initials, onPick, onDelete }: { src?: string; initia
   const act = (fn: () => void) => () => { setOpen(false); fn(); };
   return (
     <div className="st-photo" ref={wrap}>
-      <button ref={trigger} type="button" className="st-avatar st-avatar-btn" aria-label={src ? 'Profile photo options' : 'Upload a profile photo'}
+      <button ref={trigger} type="button" className="st-avatar st-avatar-btn" aria-label={src ? t('settings.photoOptions') : t('settings.uploadPhotoAria')}
         aria-haspopup={src ? 'menu' : undefined} aria-expanded={src ? open : undefined} aria-controls={open ? menuId : undefined}
         onClick={() => (src ? setOpen((v) => !v) : file.current?.click())}>
         {src ? <img src={src} alt="" /> : initials}
@@ -383,16 +398,16 @@ function AvatarPhoto({ src, initials, onPick, onDelete }: { src?: string; initia
       </button>
       <input ref={file} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => { onPick(e.target.files?.[0]); e.target.value = ''; }} />
       {open && (
-        <div className="st-photo-menu" role="menu" id={menuId} aria-label="Profile photo">
-          <button type="button" role="menuitem" onClick={act(() => file.current?.click())}><Camera size={14} aria-hidden="true" /> Replace photo</button>
-          <button type="button" role="menuitem" onClick={act(() => setViewing(true))}><Eye size={14} aria-hidden="true" /> View photo</button>
-          <button type="button" role="menuitem" className="is-danger" onClick={act(onDelete)}><Trash2 size={14} aria-hidden="true" /> Delete photo</button>
+        <div className="st-photo-menu" role="menu" id={menuId} aria-label={t('settings.photoMenu')}>
+          <button type="button" role="menuitem" onClick={act(() => file.current?.click())}><Camera size={14} aria-hidden="true" /> {t('settings.replacePhoto')}</button>
+          <button type="button" role="menuitem" onClick={act(() => setViewing(true))}><Eye size={14} aria-hidden="true" /> {t('settings.viewPhoto')}</button>
+          <button type="button" role="menuitem" className="is-danger" onClick={act(onDelete)}><Trash2 size={14} aria-hidden="true" /> {t('settings.deletePhoto')}</button>
         </div>
       )}
       {viewing && src && (
-        <div className="st-photo-view" role="dialog" aria-modal="true" aria-label="Profile photo" onClick={() => setViewing(false)}>
-          <img src={src} alt="Your profile photo" onClick={(e) => e.stopPropagation()} />
-          <button type="button" className="st-photo-close" aria-label="Close" autoFocus onClick={() => { setViewing(false); trigger.current?.focus(); }}><X size={18} /></button>
+        <div className="st-photo-view" role="dialog" aria-modal="true" aria-label={t('settings.photoMenu')} onClick={() => setViewing(false)}>
+          <img src={src} alt={t('settings.yourPhoto')} onClick={(e) => e.stopPropagation()} />
+          <button type="button" className="st-photo-close" aria-label={t('common.close')} autoFocus onClick={() => { setViewing(false); trigger.current?.focus(); }}><X size={18} /></button>
         </div>
       )}
     </div>
