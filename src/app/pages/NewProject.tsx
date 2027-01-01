@@ -4,38 +4,39 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { ArrowRight, Check, X } from 'lucide-react';
 import { BASES } from '../components/create/GarmentBases';
 import '../../styles/create.css';
+import { useCerigaTranslation, type TranslationKey } from '../i18n/i18n';
 
 export type Kind = 'garment' | 'design' | 'photo' | 'artwork' | 'labels' | 'packaging';
 
-const KINDS: Record<Kind, { title: string; sub: string; fallback: string; placeholder: string; to: (name: string, base: string) => string }> = {
+const KINDS: Record<Kind, { titleKey: TranslationKey; subKey: TranslationKey; fallback: string; fallbackKey: TranslationKey; placeholderKey: TranslationKey; to: (name: string, base: string) => string }> = {
   garment: {
-    title: 'New garment', sub: 'Choose a starting garment and name your project. Next, you design the fit, fabric and artwork in the Builder.',
-    fallback: 'Untitled garment', placeholder: 'e.g. Heavyweight hoodie SS27',
+    titleKey: 'newProjectPage.garmentTitle', subKey: 'newProjectPage.garmentSub',
+    fallback: 'Untitled garment', fallbackKey: 'newProjectPage.garmentFallback', placeholderKey: 'newProjectPage.garmentPlaceholder',
     to: (name, base) => `/builder/${base}?builder=redesign&name=${encodeURIComponent(name)}`,
   },
   design: {
-    title: 'New garment from a design', sub: 'Upload your front and back designs to complete a tech pack, or choose an editable mockup.',
-    fallback: 'Untitled design', placeholder: 'e.g. Striped fleece',
+    titleKey: 'newProjectPage.designTitle', subKey: 'newProjectPage.designSub',
+    fallback: 'Untitled design', fallbackKey: 'newProjectPage.designFallback', placeholderKey: 'newProjectPage.designPlaceholder',
     to: (name) => `/studio/design-tech-pack?name=${encodeURIComponent(name)}`,
   },
   photo: {
-    title: 'New mockup from a photo', sub: 'Next you upload a photo of a garment, and it becomes a mockup you can edit.',
-    fallback: 'Untitled mockup', placeholder: 'e.g. Check anorak',
+    titleKey: 'newProjectPage.photoTitle', subKey: 'newProjectPage.photoSub',
+    fallback: 'Untitled mockup', fallbackKey: 'newProjectPage.photoFallback', placeholderKey: 'newProjectPage.photoPlaceholder',
     to: (name) => `/builder/sh-001?import=photo&builder=redesign&name=${encodeURIComponent(name)}`,
   },
   artwork: {
-    title: 'New artwork', sub: 'Prints, graphics, patches and type. Add it to any garment when it is ready.',
-    fallback: 'Untitled artwork', placeholder: 'e.g. Back print – Lisboa',
+    titleKey: 'newProjectPage.artworkTitle', subKey: 'newProjectPage.artworkSub',
+    fallback: 'Untitled artwork', fallbackKey: 'newProjectPage.artworkFallback', placeholderKey: 'newProjectPage.artworkPlaceholder',
     to: (name) => `/builder/ts-001?builder=redesign&section=artwork&asset=new&name=${encodeURIComponent(name)}`,
   },
   labels: {
-    title: 'New label set', sub: 'Neck, care and size labels, patches and hang tags.',
-    fallback: 'Untitled labels', placeholder: 'e.g. Core neck and care labels',
+    titleKey: 'newProjectPage.labelsTitle', subKey: 'newProjectPage.labelsSub',
+    fallback: 'Untitled labels', fallbackKey: 'newProjectPage.labelsFallback', placeholderKey: 'newProjectPage.labelsPlaceholder',
     to: (name) => `/labels?name=${encodeURIComponent(name)}`,
   },
   packaging: {
-    title: 'New packaging', sub: 'Mailers, boxes, polybags, tissue and tags.',
-    fallback: 'Untitled packaging', placeholder: 'e.g. Webshop mailer',
+    titleKey: 'newProjectPage.packagingTitle', subKey: 'newProjectPage.packagingSub',
+    fallback: 'Untitled packaging', fallbackKey: 'newProjectPage.packagingFallback', placeholderKey: 'newProjectPage.packagingPlaceholder',
     to: (name) => `/packaging?name=${encodeURIComponent(name)}`,
   },
 };
@@ -45,6 +46,7 @@ export function isNewProjectKind(kind: string): kind is Kind { return kind in KI
 /** Name the project (and pick a base for a garment), then open the editor. Used by the pop-up and the page. */
 function NewProjectForm({ kind, initialBase, onCancel, onDone, titleId }: { kind: Kind; initialBase?: string | null; onCancel: () => void; onDone?: () => void; titleId: string }) {
   const navigate = useNavigate();
+  const { t } = useCerigaTranslation();
   const config = KINDS[kind];
   const [name, setName] = useState('');
   const [base, setBase] = useState(() => (BASES.some((b) => b.id === initialBase) ? initialBase! : BASES[0].id));
@@ -60,14 +62,14 @@ function NewProjectForm({ kind, initialBase, onCancel, onDone, titleId }: { kind
   return (
     <form className="np-form" onSubmit={submit}>
       <header className="np-head">
-        <h1 id={titleId} className="cx-title">{config.title}</h1>
-        <p className="cx-sub">{config.sub}</p>
+        <h1 id={titleId} className="cx-title">{t(config.titleKey)}</h1>
+        <p className="cx-sub">{t(config.subKey)}</p>
       </header>
 
       {kind === 'garment' && (
         <fieldset className="np-field">
-          <legend className="np-label">Starting garment</legend>
-          <div className="np-bases" role="radiogroup" aria-label="Garment base">
+          <legend className="np-label">{t('newProjectPage.startingGarment')}</legend>
+          <div className="np-bases" role="radiogroup" aria-label={t('newProjectPage.garmentBase')}>
             {BASES.map((b) => (
               <label key={b.id} className="np-base" data-on={b.id === base || undefined}>
                 <input type="radio" name="base" value={b.id} checked={b.id === base} onChange={() => setBase(b.id)} className="sr-only" />
@@ -76,19 +78,19 @@ function NewProjectForm({ kind, initialBase, onCancel, onDone, titleId }: { kind
               </label>
             ))}
           </div>
-          <Link to="/create/garment" className="np-more" onClick={onCancel}>See all garments</Link>
+          <Link to="/create/garment" className="np-more" onClick={onCancel}>{t('newProjectPage.seeAllGarments')}</Link>
         </fieldset>
       )}
 
       <label className="np-field">
-        <span className="np-label">Project name</span>
-        <input ref={input} className="np-input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={config.placeholder} autoComplete="off" />
-        <span className="np-hint">Leave it blank to call it “{config.fallback}”. You can rename it at any time.</span>
+        <span className="np-label">{t('newProjectPage.projectName')}</span>
+        <input ref={input} className="np-input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={t(config.placeholderKey)} autoComplete="off" />
+        <span className="np-hint">{t('newProjectPage.nameHint', { name: t(config.fallbackKey) })}</span>
       </label>
 
       <div className="np-actions">
-        <button type="button" className="cx-btn cx-btn-line" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="cx-btn cx-btn-dark">Create project <ArrowRight size={14} aria-hidden="true" /></button>
+        <button type="button" className="cx-btn cx-btn-line" onClick={onCancel}>{t('newProjectPage.cancel')}</button>
+        <button type="submit" className="cx-btn cx-btn-dark">{t('newProjectPage.createProject')} <ArrowRight size={14} aria-hidden="true" /></button>
       </div>
     </form>
   );
@@ -96,6 +98,7 @@ function NewProjectForm({ kind, initialBase, onCancel, onDone, titleId }: { kind
 
 /** The pop-up: opens over the current page when any "/create/new/…" link is clicked inside the app shell. */
 export function NewProjectDialog({ kind, base, onClose }: { kind: Kind; base?: string | null; onClose: () => void }) {
+  const { t } = useCerigaTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -110,7 +113,7 @@ export function NewProjectDialog({ kind, base, onClose }: { kind: Kind; base?: s
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <button type="button" className="np-close" aria-label="Close" onClick={onClose}><X size={16} /></button>
+      <button type="button" className="np-close" aria-label={t('newProjectPage.close')} onClick={onClose}><X size={16} /></button>
       <NewProjectForm kind={kind} initialBase={base} onCancel={onClose} onDone={onClose} titleId="np-title" />
     </dialog>
   );
@@ -118,6 +121,7 @@ export function NewProjectDialog({ kind, base, onClose }: { kind: Kind; base?: s
 
 /** The same step as a page, for a direct link or a new tab. */
 export function NewProject() {
+  const { t } = useCerigaTranslation();
   const { kind = '' } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -125,7 +129,7 @@ export function NewProject() {
   return (
     <div className="cx-page cr np">
       <div className="np-wrap">
-        <BackButton to="/create" className="cr-back">Create</BackButton>
+        <BackButton to="/create" className="cr-back">{t('newProjectPage.create')}</BackButton>
         <NewProjectForm kind={kind} initialBase={params.get('base')} onCancel={() => navigate('/create')} titleId="np-page-title" />
       </div>
     </div>
