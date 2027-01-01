@@ -3831,8 +3831,7 @@ function BuilderContent() {
           selected={hoodieStyle} onSelect={id => setHoodieOption('hoodieStyle', id)} />
       </details>
       {hoodieStyle === 'crewneck' ? <><details open className="material-section-disclosure"><summary>Neck shape</summary>
-        <NeckChoiceGrid choices={Object.entries(HOODIE_NECKLINES).map(([id, option]) => ({ id, name: option.label,
-          thumbnail: hoodieFitThumbnail({ ...garmentSelection, hoodieNeckline: id }, false, true) }))}
+        <NeckChoiceGrid choices={Object.entries(HOODIE_NECKLINES).map(([id, option]) => ({ id, name: option.label }))}
           selected={Object.keys(HOODIE_NECKLINES).find(id => id === garmentSelection.hoodieNeckline) ?? 'crew'} onSelect={id => setHoodieOption('hoodieNeckline', id)} />
       </details>
         <NeckFinishSections canFinish ribWidth={(state.neckFinish ?? 'ribbed') === 'ribbed' && neckPart ? ribWidthFor([neckPart.id], 'Neckband') : undefined} polo={/polo/i.test(hoodieNeckOption.label)}

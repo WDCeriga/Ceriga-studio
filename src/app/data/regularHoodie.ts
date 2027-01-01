@@ -483,6 +483,8 @@ type FittedTshirtNeck = {
   seamRightToLeft: string;
   finishSource?: NeckFinish;
 };
+/** How wide each collar is drawn on the T-shirt. */
+const COLLAR_WIDTH = { crew: 408, 'thin-crew': 394, v: 416, 'deep-v': 404, scoop: 440, polo: 472 } as const;
 const neckAssetCache = new Map<string, FittedTshirtNeck>();
 
 function fitTshirtNeck(option: ReturnType<typeof hoodieNeckline>, front: boolean, finish: NeckFinish) {
@@ -500,8 +502,13 @@ function fitTshirtNeck(option: ReturnType<typeof hoodieNeckline>, front: boolean
   const left = points.reduce((best, point) => point.x < best.x ? point : best);
   const right = points.reduce((best, point) => point.x > best.x ? point : best);
   const joinY = (left.y + right.y) / 2;
-  const scale = 400 / (right.x - left.x);
-  const x = 824 - left.x * scale;
+  // The collar is the T-shirt's own, at the T-shirt's size. The body is narrowed afterwards, so the
+  // collar is laid out wider by the same amount; otherwise its sides come out thinner than its front.
+  const width = COLLAR_WIDTH[option.id];
+  const scale = width / (right.x - left.x);
+  const across = scale / boxyWidth;
+  const collarLeft = 1024 - width / boxyWidth / 2;
+  const x = collarLeft - left.x * across;
   const y = HOODLESS_NECK_Y - joinY * scale;
   // Use the same registered cut contour as the T-shirt preview. The body
   // trace can include a shallow rear rim above the actual front opening.
@@ -509,12 +516,12 @@ function fitTshirtNeck(option: ReturnType<typeof hoodieNeckline>, front: boolean
     ? master?.outline.match(/<path\b[^>]*data-ink-preserve="true"[^>]*\/>/)?.[0]
     : undefined;
   const rawCut = rawMarker ? rawNeckBoundary(fabricRings(svg(rawMarker)), front ? 'front' : 'back') : [];
-  const transform = `translate(${1024 + (x - 1024) * boxyWidth} ${y}) scale(${scale * boxyWidth} ${scale})`;
+  const transform = `translate(${1024 + (x - 1024) * boxyWidth} ${y}) scale(${scale})`;
   const fitAsset = (raw: string) => raw.replace(/<g transform="[^"]+"/,
     `<g transform="${transform}"`).replace('<svg ', `<svg data-tshirt-hoodie-neck="true" data-no-fabric-edge-seal="true"${master ? ` data-neck-master-finish="${finish}"` : ''} `);
 
   const collarEdgesAt = (u: number) => {
-    const probe = (u - x) / scale;
+    const probe = (u - x) / across;
     let top = Infinity;
     let bottom = -Infinity;
     for (const ring of rings) for (let i = 0; i < ring.length; i++) {
@@ -535,7 +542,7 @@ function fitTshirtNeck(option: ReturnType<typeof hoodieNeckline>, front: boolean
   };
   // Seat both shoulders slightly inside the collar edges so the fabric covers
   // the join even where the original traced corners are rounded.
-  const joinX = 835;
+  const joinX = collarLeft + 11;
   const rightJoinX = 2048 - joinX;
   const leftEdge = collarEdgesAt(joinX);
   const rightEdge = collarEdgesAt(rightJoinX);
@@ -746,10 +753,11 @@ export function regularHoodieLayers(
     if (traced.inside) add('innerBackNeck', 'Inside neckline', traced.inside, rawNeck ? 1 : 31,
       { role: 'interior', interior: true, surface: 'reverse', exteriorPartId: 'base', hoodieColour: 'hood-inside' });
     const left = `${traced.joinX} ${traced.joinY}`;
-    const edge = `M ${2048 - traced.joinX} ${traced.joinY} ${traced.rightToLeft}`;
-    const rawOutline = traced.finishSource === 'raw'
-      ? rawHoodlessNeck(edge).replace('<svg ', '<svg data-neck-master-finish="raw" ')
-      : rawHoodlessNeck(edge);
+    // The frayed edge is read straight from this path, so it is written at its final width.
+    const edge = svgpath(`M ${2048 - traced.joinX} ${traced.joinY} ${traced.rightToLeft}`)
+      .matrix([boxyWidth, 0, 0, 1, 1024 * (1 - boxyWidth), 0]).toString();
+    const rawOutline = rawHoodlessNeck(edge).replace('<svg ',
+      `<svg data-tshirt-hoodie-neck="true"${traced.finishSource === 'raw' ? ' data-neck-master-finish="raw"' : ''} `);
     add('neck', neckOption.label, rawNeck ? rawOutline : traced.raw, 32, rawNeck ? undefined : { role: 'neck' }, rawNeck ? '#202020' : undefined);
     layers.at(-1)!.measurementShoulder = point(left);
     layers.at(-1)!.measurementUnderarm = point(`${2048 - traced.joinX} ${traced.joinY}`);
