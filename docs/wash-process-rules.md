@@ -41,3 +41,12 @@ The shared preview now separates gentle pigment/vintage washdown, broader minera
 The earlier preview attenuated fading through noise alpha, placement opacity and blend. Whole-garment fade coverage and centre spread were revised; families now have separate deterministic noise profiles, and enzyme lightening is restrained. Native blend/spread/softness/contrast/noise-scale/tone/seed controls are also exposed to the AI. These remain visual controls, not process dosages.
 
 Free renderer validation: `node scripts/ai-eval/verify-wash-appearances.mjs` renders actual SVG pixels with equal controls. It checks visibility, distinct families, enzyme restraint, acid contrast, zero/no-wash identity and non-lightening overdye. It does not certify photorealistic garment drape or reproduction accuracy.
+
+## Stitching (January 2027)
+
+- Thread is drawn strand by strand in `sewnStitch.ts` and kept close to real size on the garment (`sewnScale`); pictures in the panel may enlarge it.
+- Seams a garment leaves plain (hood edge, hood centre, neck, shoulders, sides, pocket) are listed from its own panels and only sewn once added (`added`).
+- Lines customers draw are stored as fractions of the garment's size (`lines`), so they follow every size. They are also listed in the tech pack.
+- Small pictures in the wash and stitching panels always show the customer's own garment, never a stand-in shape.
+- Sashiko is specified at about 6 stitches per inch. Hand sashiko stitches are roughly 2 to 7 mm long with a shorter gap ([Creativebug](https://www.creativebug.com/transcript/pdf/1355), [Purl Soho](https://www.purlsoho.com/create/sashiko/)); there is no single standard, so the sample settles it.
+- Tie dye uses fibre reactive dye, which needs cotton or another plant fibre ([Dharma Trading](https://www.dharmatrading.com/blogs/t/tie-dye-instructions)). Polyester does not take it and blends come out paler.

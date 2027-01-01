@@ -6,6 +6,7 @@
  * the PDF is filled from real customization-step data; nothing is mocked.
  */
 import { decorationOf } from './artworkFinishes';
+import { stitchingSummary } from '../data/stitchLines';
 import { getProductById } from '../data/products';
 import type { BuilderState } from '../pages/Builder';
 import {
@@ -306,7 +307,7 @@ export function buildTechPackData(
   });
   constructionRows.push({
     label: 'Stitching',
-    value: state.tshirtStitching?.hidden ? 'No visible stitching' : labelForOption(stitchingOptions, state.stitchingType, 'Not set'),
+    value: state.tshirtStitching ? stitchingSummary(state.tshirtStitching) : labelForOption(stitchingOptions, state.stitchingType, 'Not set'),
     note: state.extraDetails.stitching || undefined,
   });
 
@@ -348,7 +349,7 @@ export function buildTechPackData(
     pockets: labelForOption(pocketOptions, state.pocketType, 'Not set'),
     zip: labelForOption(zipOptions, state.zipType, 'None'),
     fading: labelForOption(fadingOptions, state.fadingType, 'None'),
-    stitching: state.tshirtStitching?.hidden ? 'No visible stitching' : labelForOption(stitchingOptions, state.stitchingType, 'Not set'),
+    stitching: state.tshirtStitching ? stitchingSummary(state.tshirtStitching) : labelForOption(stitchingOptions, state.stitchingType, 'Not set'),
     stitchingColor: state.stitchingColor,
     trims: {
       neckTrimColor: state.neckTrimColor,

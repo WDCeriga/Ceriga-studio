@@ -1,4 +1,5 @@
 import type { StitchSettings, StitchStyle } from './tshirtStitching';
+import { needsSewnInk, sewnInk, smoothRow } from './sewnStitch';
 
 /*
  * An uploaded garment's stitching is a drawing of dashes. Dashes that follow one another are joined
@@ -84,7 +85,7 @@ export function stitchDashes(svg: string | undefined): Dash[] {
 }
 
 /** True when the setup is the drawing's own stitch, so the traced drawing can be shown as it is. */
-export const isTracedStitch = (settings: StitchSettings) =>
+export const isTracedStitch = (settings: StitchSettings) => !needsSewnInk(settings) &&
   (settings.style ?? 'standard') === 'standard' && (settings.thread ?? 'regular') === 'regular' && (settings.density ?? 10) === 10;
 
 const n = (value: number) => Math.round(value * 10) / 10;
@@ -222,6 +223,7 @@ export function styledStitchSvg(source: string, dashes: Dash[], settingsFor: (da
   const byColour = new Map<string, string>();
   const add = (settings: StitchSettings, d: string) => { const colour = (settings.color ?? base).toLowerCase(); byColour.set(colour, (byColour.get(colour) ?? '') + d); };
   const { runs, period } = stitchRuns(dashes);
+  let thread = '';
   for (const run of runs) {
     const items = run.dashes.map(index => ({ dash: dashes[index], settings: settingsFor(dashes[index], index) }));
     // A mark on its own is a tack or a speck of ink, not a seam to sew along.
@@ -239,13 +241,15 @@ export function styledStitchSvg(source: string, dashes: Dash[], settingsFor: (da
       const points = lines.slice(from, to + 1).flat();
       if (to + 1 < items.length) points.push(lines[to + 1][0]);
       else if (run.closed) points.push(lines[0][0]);
-      if (items[from].settings.style !== 'none') add(items[from].settings, sewn(points, thickness, period, items[from].settings));
+      const setup = items[from].settings;
+      if (needsSewnInk(setup)) { const ink = sewnInk(smoothRow(points.map(([x, y]) => ({ x, y }))), setup, setup.color ?? base, { closed: run.closed }); thread += ink.sewn + ink.loose; }
+      else if (setup.style !== 'none') add(items[from].settings, sewn(points, thickness, period, items[from].settings));
       from = to + 1;
     }
   }
   const groups = [...byColour].filter(([, d]) => d).map(([colour, d]) => colour === base.toLowerCase()
     ? `<g fill="#000000" stroke="none"><path d="${d}"/></g>` : `<g data-fixed-ink="" fill="${colour}" stroke="none"><path d="${d}"/></g>`);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048">${groups.join('')}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048">${groups.join('')}${thread && `<g data-fixed-ink="">${thread}</g>`}</svg>`;
   if (svgCache.size > 48) svgCache.clear();
   svgCache.set(cacheKey, svg);
   return svg;

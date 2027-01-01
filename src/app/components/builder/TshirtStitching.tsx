@@ -21,7 +21,7 @@ export type StitchEditor = { region: StitchRegion; closeUp: boolean; onSelect: (
 
 export function useStitchGeometry(layers: ResolvedGarmentLayer[], fit: string, enabled = true, preferVector = false) {
   const technical=useTechnicalDrawing(),regular=useRegularConstruction()||technical||preferVector||layers.some(l=>l.svgRaw.includes('data-trouser-stitch-region')||l.id==='bodyStitching'||l.svgRaw.includes('data-live-hem-finish'));
-  const vector=useMemo(()=>regular&&enabled?{rows:straightSleeveStitches(layers,constructionStitchRows(layers)),clips:Object.fromEntries(Object.keys(TSHIRT_STITCH_REGIONS).map(id=>[id,'M0,0H1536V1536H0Z'])) as StitchGeometry['clips']}:undefined,[regular,enabled,layers]);
+  const vector=useMemo(()=>regular&&enabled?{rows:layers.some(l=>l.id==='bodyStitching'&&l.svgRaw.includes('data-hoodie-stitch-region'))?constructionStitchRows(layers):straightSleeveStitches(layers,constructionStitchRows(layers)),clips:Object.fromEntries(Object.keys(TSHIRT_STITCH_REGIONS).map(id=>[id,'M0,0H1536V1536H0Z'])) as StitchGeometry['clips']}:undefined,[regular,enabled,layers]);
   const [result, setResult] = useState<{ layers: ResolvedGarmentLayer[]; geometry: StitchGeometry }>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {

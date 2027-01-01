@@ -8,6 +8,7 @@ import { FABRIC_LIBRARY, fabricLookSummary, withLook, type FabricLook } from '..
 import { screenColourName } from '../data/colourReferences';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
 import { TSHIRT_STITCH_OPTIONS, TSHIRT_STITCH_REGIONS, type TshirtStitching } from '../data/tshirtStitching';
+import { normaliseStitchLines } from '../data/stitchLines';
 import { LABEL_METHODS, LABEL_POSITIONS } from '../data/garmentLabels';
 
 /**
@@ -164,8 +165,9 @@ function stitchingText(st: TshirtStitching | undefined, thread?: string) {
   if (st?.hidden) return 'No visible stitching anywhere on the outside of the garment: hide every stitch row (seams are still sewn, just not visible).';
   type Row = { style?: string; color?: string; thread?: string; spacingMm?: number };
   const one = (label: string, r?: Row) => r?.style ? `${label}: ${STITCH_NAME[r.style] ?? r.style}${r.color ? ` ${named(r.color)}` : ''}${r.thread ? `, ${r.thread} thread` : ''}${r.spacingMm ? `, rows ${r.spacingMm} mm apart` : ''}` : '';
-  const rows = [one('All seams', st?.global as Row | undefined), ...Object.entries(TSHIRT_STITCH_REGIONS).map(([region, label]) => one(label, (st as Record<string, Row> | undefined)?.[region]))].filter(Boolean);
-  return [thread ? `Stitching thread: ${named(thread)}.` : '', rows.length ? `Stitching by seam (show exactly this type and number of rows): ${rows.join('; ')}.` : ''].filter(Boolean).join(' ');
+  const lines = normaliseStitchLines(st?.lines).filter(line => !line.hidden).length;
+  const rows = [one('All seams', st?.global as Row | undefined), ...Object.entries(TSHIRT_STITCH_REGIONS).filter(([region]) => !/^(hood|hoodSeam|pocket)$/.test(region) || st?.added?.some(id => id === region)).map(([region, label]) => one(label, (st as Record<string, Row> | undefined)?.[region]))].filter(Boolean);
+  return [thread ? `Stitching thread: ${named(thread)}.` : '', rows.length ? `Stitching by seam (show exactly this type and number of rows): ${rows.join('; ')}.` : '', lines ? `${lines} decorative stitched line${lines > 1 ? 's' : ''} exactly where the drawing shows.` : ''].filter(Boolean).join(' ');
 }
 /** Labels that can be seen on the outside of this side (and the neck label through the neck opening). */
 function visibleLabels(host: Host, view: View) {

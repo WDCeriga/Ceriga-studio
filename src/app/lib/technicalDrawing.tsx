@@ -50,7 +50,7 @@ function normalizeTechnicalSvgUncached(raw:string, garmentUnitsPerRootUnit=1, de
   for(const el of root.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse')){
     // Piping is layered, coloured cord, not a single technical ink stroke.
     // Equalising its three widths/opacities makes the white glint cover the cord.
-    if(el.closest('defs,clipPath,mask,[data-garment-piping],[data-rib-width],[data-zip-shade]'))continue;
+    if(el.closest('defs,clipPath,mask,[data-garment-piping],[data-sewn-thread],[data-rib-width],[data-zip-shade]'))continue;
     const inherited=(name:string)=>{for(let node:Element|null=el;node;node=node.parentElement){const value=(node as SVGElement).style?.getPropertyValue(name)||node.getAttribute(name);if(value&&value!=='inherit')return value;}return null;};
     // Ribs carry the weight of the rib width they were drawn at.
     if(el.hasAttribute('data-rib-weight'))continue;

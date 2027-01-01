@@ -3,6 +3,8 @@ import type { ResolvedGarmentLayer } from './garmentSvgCatalog';
 import type { TshirtHemStyles } from './tshirtHemStyles';
 import { hemGroupEnabled, resolveHemSettings } from './tshirtHemStyles';
 import { washedThread } from './garmentFades';
+import { needsSewnInk, SEWN_STYLES, sewnInk, sewnPath, smoothRow } from './sewnStitch';
+import type { StitchLine } from './stitchLines';
 import { constructionColor, getPotraceSvgBBox } from '../lib/tshirtSvgUtils';
 
 /** Labels use the trade name customers will see on factory paperwork; hints say what it looks like. */
@@ -15,6 +17,10 @@ export const TSHIRT_STITCH_OPTIONS = [
   { value: 'coverstitch', label: 'Coverstitch', hint: 'Straight rows on the outside, stretchy loops inside. Typical on T-shirt hems.' },
   { value: 'flatlock', label: 'Flatlock', hint: 'A flat, flexible seam with stitching on both sides. Common on sportswear.' },
   { value: 'chain', label: 'Chain stitch', hint: 'Linked loops that look like a chain.' },
+  { value: 'saddle', label: 'Saddle stitch', hint: 'Long, thick hand stitches with small gaps. Bold on denim and heavy fleece.' },
+  { value: 'sashiko', label: 'Sashiko', hint: 'Rows of thick running stitch, from Japanese hand mending.' },
+  { value: 'blanket', label: 'Blanket stitch', hint: 'Open loops along an edge, like a wool blanket.' },
+  { value: 'exposedOverlock', label: 'Exposed overlock', hint: 'The inside overlock worn on the outside, for a raw look.' },
   { value: 'piping', label: 'Piping', hint: 'A continuous raised cord follows the existing garment seam.' },
   { value: 'none', label: 'No visible stitching', hint: 'Hides the stitch rows on this seam.' },
 ] as const;
@@ -22,13 +28,14 @@ export const TSHIRT_STITCH_REGIONS = {
   neckline: 'Neck / collar', sleeve: 'Sleeve hem', bottom: 'Bottom hem',
   shoulder: 'Shoulder', armhole: 'Armhole', side: 'Side seam',
   undersleeve: 'Underlayer cuff',
+  hood: 'Hood edge', hoodSeam: 'Hood centre', pocket: 'Pocket',
 } as const;
 export type StitchRegion = keyof typeof TSHIRT_STITCH_REGIONS;
 export type StitchStyle = typeof TSHIRT_STITCH_OPTIONS[number]['value'];
 export const STITCH_THREAD_OPTIONS = { fine: 'Fine', regular: 'Regular', heavy: 'Heavy' } as const;
-export type StitchSettings = { style?: StitchStyle; color?: string; thread?: keyof typeof STITCH_THREAD_OPTIONS; density?: number; spacingMm?: number; pipingWidthMm?:number; material?: 'core-poly'|'cotton'|'polyester'|'nylon'; notes?: string };
+export type StitchSettings = { style?: StitchStyle; color?: string; thread?: keyof typeof STITCH_THREAD_OPTIONS; density?: number; spacingMm?: number; pipingWidthMm?:number; material?: 'core-poly'|'cotton'|'polyester'|'nylon'; notes?: string; /** Second thread colour. */ color2?: string; /** Thread thickness as a multiple of the chosen thread. */ weight?: number; sheen?: 'matte'|'shiny'; /** Dense reinforcement at both ends. */ bartacks?: boolean; /** Uncut thread tails at both ends. */ looseEnds?: boolean };
 /** `hidden`: no stitching shows anywhere on the garment; the chosen setups are kept for when it is turned back on. */
-export type TshirtStitching = Partial<Record<StitchRegion, StitchSettings>> & { global?: StitchSettings; hidden?: boolean };
+export type TshirtStitching = Partial<Record<StitchRegion, StitchSettings>> & { global?: StitchSettings; hidden?: boolean; /** Seams that are plain on this garment and the customer asked to have stitched. */ added?: StitchRegion[]; /** Stitching drawn by the customer. */ lines?: StitchLine[] };
 export function updateStitchSettings(settings: TshirtStitching, patch: StitchSettings, region: StitchRegion, applyToAll: boolean): TshirtStitching {
   if (!applyToAll) return { ...settings, [region]: { ...resolveStitchSettings(settings, region), ...patch } };
   const global = { style: 'standard' as const, thread: 'regular' as const, ...settings.global, ...patch };
@@ -36,11 +43,11 @@ export function updateStitchSettings(settings: TshirtStitching, patch: StitchSet
 }
 type Point = { x: number; y: number };
 type Mark = Point & { tangent: Point };
-export type StitchGeometry = { clips: Record<StitchRegion, string>; rows: Record<StitchRegion, Point[][]>; hemClips?: Record<string, { stitchCut: string }>; foldRows?: Record<string, Point[][]> };
+export type StitchGeometry = { clips: Record<StitchRegion, string>; rows: Record<StitchRegion, Point[][]>; hemClips?: Record<string, { stitchCut: string }>; foldRows?: Record<string, Point[][]>; /** Plain seams that can be stitched on request. */ extra?: StitchRegion[] };
 const cache = new Map<string, Promise<StitchGeometry>>();
 const namespace = 'http://www.w3.org/2000/svg';
 const regions = Object.keys(TSHIRT_STITCH_REGIONS) as StitchRegion[];
-const emptyRows = (): StitchGeometry['rows'] => ({ sleeve: [], bottom: [], shoulder: [], neckline: [], undersleeve: [], armhole: [], side: [] });
+const emptyRows = (): StitchGeometry['rows'] => ({ sleeve: [], bottom: [], shoulder: [], neckline: [], undersleeve: [], armhole: [], side: [], hood: [], hoodSeam: [], pocket: [] });
 const distance = (first: Point, second: Point) => Math.hypot(first.x - second.x, first.y - second.y);
 const colorValue = (value?: string) => /^#[\da-f]{6}$/i.test(value ?? '') ? value! : '#B0B0B0';
 
@@ -52,7 +59,7 @@ export function stitchVariant(layers: ResolvedGarmentLayer[]) {
 
 export function stitchRegionClips(layers: ResolvedGarmentLayer[], fit: string): StitchGeometry['clips'] {
   const geometry = (hemGeometry as Record<string, Record<string, { stitchCut: string }>>)[`${fit}:${stitchVariant(layers)}`] ?? {};
-  const clips = { sleeve: '', bottom: '', shoulder: '', neckline: '', undersleeve: '', armhole: '', side: '' };
+  const clips: StitchGeometry['clips'] = { sleeve: '', bottom: '', shoulder: '', neckline: '', undersleeve: '', armhole: '', side: '', hood: '', hoodSeam: '', pocket: '' };
   for (const [id, region] of Object.entries(geometry)) {
     const area = id === 'bodyHem' ? 'bottom' : id.startsWith('underlayer') ? 'undersleeve' : 'sleeve';
     clips[area] += ` ${region.stitchCut}`;
@@ -73,12 +80,13 @@ export function stitchRegionClips(layers: ResolvedGarmentLayer[], fit: string): 
 }
 
 export function availableStitchRegions(geometry: StitchGeometry, hems?: TshirtHemStyles): StitchRegion[] {
-  return regions.filter(region => geometry.rows[region].length > 0 && hemGroupEnabled(hems, region));
+  return regions.filter(region => (geometry.rows[region] ?? []).length > 0 && hemGroupEnabled(hems, region));
 }
 
 /** Only focus seams that will render visible thread, including local hem overrides. */
 export function stitchRegionsWithInk(geometry:StitchGeometry,settings:TshirtStitching={},hems?:TshirtHemStyles):StitchRegion[]{
  return availableStitchRegions(geometry,hems).filter(region=>{
+  if(geometry.extra?.includes(region)&&!settings.added?.includes(region))return false;
   const style=resolveStitchSettings(settings,region).style??'standard';
   const ids=region==='bottom'?['bodyHem']:region==='sleeve'?['sleeveHemLeft','sleeveHemRight']:region==='undersleeve'?['underlayerHemLeft','underlayerHemRight']:[];
   return ids.length?ids.some(id=>{const hem=resolveHemSettings(hems,id);return hem.finish!=='none'&&(hem.stitchStyle??style)!=='none'}):style!=='none';
@@ -97,13 +105,14 @@ export function resolveStitchSettings(settings: TshirtStitching, region: StitchR
 export function stitchFocus(geometry: StitchGeometry, region: StitchRegion) {
   const row = [...geometry.rows[region]].sort((first, second) => second.length - first.length)[0];
   if (!row?.length) return { x: 1024, y: 1024, scale: 1 };
+  const scale=2.3;
   let remaining=row.slice(1).reduce((sum,p,i)=>sum+distance(row[i],p),0)/2;
-  for(let i=1;i<row.length;i++){const length=distance(row[i-1],row[i]);if(length&&remaining<=length){const t=remaining/length;return {x:row[i-1].x+(row[i].x-row[i-1].x)*t,y:row[i-1].y+(row[i].y-row[i-1].y)*t,scale:3.4}}remaining-=length}
-  return {x:row[0].x,y:row[0].y,scale:3.4};
+  for(let i=1;i<row.length;i++){const length=distance(row[i-1],row[i]);if(length&&remaining<=length){const t=remaining/length;return {x:row[i-1].x+(row[i].x-row[i-1].x)*t,y:row[i-1].y+(row[i].y-row[i-1].y)*t,scale}}remaining-=length}
+  return {x:row[0].x,y:row[0].y,scale};
 }
 
 export function stitchRegionPath(geometry: StitchGeometry, region: StitchRegion) {
-  return geometry.rows[region].map(row => curvePath(row)).join('');
+  return (geometry.rows[region] ?? []).map(row => curvePath(row)).join('');
 }
 
 function traceRows(marks: Mark[]): Point[][] {
@@ -192,7 +201,7 @@ export async function measureStitchGeometry(layers: ResolvedGarmentLayer[], fit:
     const pixels = context.getImageData(0, 0, 1536, 1536).data;
     const visited = new Uint8Array(1536 * 1536);
     const masks = Object.fromEntries(regions.map(region => [region, new Path2D(clips[region])])) as Record<StitchRegion, Path2D>;
-    const marks: Record<StitchRegion, Mark[]> = { sleeve: [], bottom: [], shoulder: [], neckline: [], undersleeve: [], armhole: [], side: [] };
+    const marks: Record<StitchRegion, Mark[]> = { sleeve: [], bottom: [], shoulder: [], neckline: [], undersleeve: [], armhole: [], side: [], hood: [], hoodSeam: [], pocket: [] };
     for (let seed = 0; seed < visited.length; seed++) {
       if (visited[seed] || pixels[seed * 4 + 3] < 80) continue;
       const queue = [seed];
@@ -254,6 +263,7 @@ function curvePath(points: Point[]): string {
 
 export function stitchPatternPath(points: Point[], style: StitchStyle, density = 10, spacingMm = 6): string {
   if (style === 'piping') return curvePath(points);
+  if (SEWN_STYLES.includes(style)) return sewnPath(smoothRow(points), { style, density, spacingMm });
   if (points.length < 2 || style === 'none') return '';
   const curve = document.createElementNS(namespace, 'path');
   curve.setAttribute('d', curvePath(points));
@@ -301,13 +311,7 @@ export function stitchPatternPath(points: Point[], style: StitchStyle, density =
   }
   if (style === 'coverstitch') return line(-3, false) + line(3, false);
   if (style === 'chain') {let path='';for(let i=0;i<count;i++){const a=i*pitch,b=(i+1)*pitch,m=(a+b)/2;path+=`M${at(a,0)}Q${at(m,4)} ${at(b,0)}Q${at(m,-4)} ${at(a,0)}`;}return path;}
-  if (style === 'flatlock') {let path=line(-4*rowGap,true)+line(4*rowGap,true);for(let i=0;i<count;i++)path+=`M${at(i*pitch,-4*rowGap)}L${at((i+.5)*pitch,4*rowGap)}L${at((i+1)*pitch,-4*rowGap)}`;return path;}
-  let path = line(-3, false);
-  for (let index = 0; index < count; index++) {
-    const along = index * pitch;
-    path += `M${at(along + pitch * .2, -3)}L${at(along + pitch * .65, 3)}L${at(along + pitch * .8, -3)}`;
-  }
-  return path;
+  return line(0, true);
 }
 
 export function renderStitchStyles(source: ResolvedGarmentLayer, geometry: StitchGeometry, settings: TshirtStitching, hems?: TshirtHemStyles, fabricColors?: Record<string, string>, prefix = '', previewInk = false, threadFade = 0): string {
@@ -328,7 +332,7 @@ export function renderStitchStyles(source: ResolvedGarmentLayer, geometry: Stitc
       const chosenStyle = part.hem?.stitchStyle ?? style;
       const partStyle = foldRows?.length && chosenStyle === 'double' ? 'standard' : chosenStyle;
       if(partStyle==='none')return '';
-      const rows=foldRows?.length ? foldRows : geometry.rows[region].filter(row=>!/(Left|Right)$/.test(part.id)||!row.length||((row.reduce((n,p)=>n+p.x,0)/row.length<1024)===part.id.endsWith('Left')));
+      const rows=foldRows?.length ? foldRows : (geometry.rows[region] ?? []).filter(row=>!/(Left|Right)$/.test(part.id)||!row.length||((row.reduce((n,p)=>n+p.x,0)/row.length<1024)===part.id.endsWith('Left')));
       const nativeDash = previewInk && partStyle === 'standard';
       const dash = nativeDash ? 90 / Math.max(4, Math.min(14, resolved.density ?? 10)) : 0;
       const partPath=rows.filter(row=>row.length>1).map(row=>nativeDash ? curvePath(row) : stitchPatternPath(row,partStyle,resolved.density,resolved.spacingMm)).join('');
@@ -337,10 +341,12 @@ export function renderStitchStyles(source: ResolvedGarmentLayer, geometry: Stitc
       const fabric = fabricColors?.[part.id] ?? fabricColors?.[region] ?? fabricColors?.base;
       const selectedColor = colorValue(washedThread(colorValue(part.hem?.stitchColor || resolved.color || source.tint), threadFade));
       const color = fabric ? constructionColor(fabric, selectedColor) : selectedColor;
+      const sewnColor = (value: string) => { const faded = colorValue(washedThread(colorValue(value), threadFade)); return fabric ? constructionColor(fabric, faded) : faded; };
+      const ink = needsSewnInk(resolved, partStyle) ? rows.filter(row=>row.length>1).map(row=>sewnInk(smoothRow(row), { ...resolved, style: partStyle, thread: part.hem?.stitchThread ?? resolved.thread }, color, { colour2: resolved.color2 && sewnColor(resolved.color2) })) : undefined;
       const clipId = `${prefix}stitch-region-${part.id}`;
       const cordWidth=Math.max(.5,Math.min(8,resolved.pipingWidthMm??2))*2;
-      const content = partStyle==='piping' ? `<g data-garment-piping="true" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${partPath}" stroke="#111111" stroke-opacity=".35" stroke-width="${cordWidth+1.4}"/><path d="${partPath}" stroke="${color}" stroke-width="${cordWidth}"/><path d="${partPath}" stroke="#ffffff" stroke-opacity=".32" stroke-width="${Math.max(.5,cordWidth*.22)}"/></g>` : `<path data-stitch-weight="${partWidth/2.7}" d="${partPath}" fill="none" stroke="${color}" stroke-width="${partWidth}"${nativeDash ? ` stroke-dasharray="${dash} ${dash * 7 / 9}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
-      return `<defs><clipPath id="${clipId}"><path transform="scale(1.333333333333)" clip-rule="evenodd" d="${part.clip}"/></clipPath></defs><g data-stitch-region="${region}" data-hem-stitch="${part.id}" data-stitch-style="${partStyle}" data-stitch-density="${resolved.density??10}" data-stitch-spacing="${resolved.spacingMm??6}" clip-path="url(#${clipId})">${content}</g>`;
+      const content = ink ? ink.map(row => row.sewn).join('') : partStyle==='piping' ? `<g data-garment-piping="true" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${partPath}" stroke="#111111" stroke-opacity=".35" stroke-width="${cordWidth+1.4}"/><path d="${partPath}" stroke="${color}" stroke-width="${cordWidth}"/><path d="${partPath}" stroke="#ffffff" stroke-opacity=".32" stroke-width="${Math.max(.5,cordWidth*.22)}"/></g>` : `<path data-stitch-weight="${partWidth/2.7}" d="${partPath}" fill="none" stroke="${color}" stroke-width="${partWidth}"${nativeDash ? ` stroke-dasharray="${dash} ${dash * 7 / 9}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
+      return `<defs><clipPath id="${clipId}"><path transform="scale(1.333333333333)" clip-rule="evenodd" d="${part.clip}"/></clipPath></defs><g data-stitch-region="${region}" data-hem-stitch="${part.id}" data-stitch-style="${partStyle}" data-stitch-density="${resolved.density??10}" data-stitch-spacing="${resolved.spacingMm??6}" clip-path="url(#${clipId})">${content}</g>${ink?.map(row => row.loose).join('') ?? ''}`;
     }).join('');
   }).join('');
   const collarMask = source.svgRaw.includes('custom-collar-')

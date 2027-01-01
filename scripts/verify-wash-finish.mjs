@@ -1,5 +1,8 @@
 import {build} from 'esbuild';
 import {spawnSync} from 'node:child_process';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 const result=await build({stdin:{contents:`
 import assert from 'node:assert/strict';
 import {washCapabilities,washAvailability,normaliseWashProcess} from './src/app/data/washCapabilities';
@@ -42,4 +45,7 @@ check(!washSpecification({...marked,type:'enzyme'}).includes('Custom marks'),'Un
 check(!washSpecification({...front,type:'garmentDye'}).includes('visual strength'),'Dyeing is not specified as an arbitrary fading percentage');
 console.log(checks+' wash and finish checks passed.');
 `,resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'cjs',write:false});
-const run=spawnSync(process.execPath,['-e',result.outputFiles[0].text],{stdio:'inherit'});process.exitCode=run.status??1;
+// Run from a file: the bundle is longer than a Windows command line may be.
+const folder=mkdtempSync(join(tmpdir(),'ceriga-wash-')),file=join(folder,'check.cjs');
+writeFileSync(file,result.outputFiles[0].text);
+const run=spawnSync(process.execPath,[file],{stdio:'inherit'});rmSync(folder,{recursive:true,force:true});process.exitCode=run.status??1;

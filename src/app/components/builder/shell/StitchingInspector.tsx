@@ -1,58 +1,89 @@
-import {useState,useEffect,useRef} from 'react';
-import {Check,Copy,Focus,RotateCcw} from 'lucide-react';
-import {constructionStitchRows} from '../../../data/constructionStitchRows';
-import {stitchRegionsWithInk,chooseStitchFocusRegion,resolveStitchSettings,updateStitchSettings,TSHIRT_STITCH_REGIONS,type StitchRegion,type StitchSettings,type StitchStyle,type TshirtStitching} from '../../../data/tshirtStitching';
-import type {ResolvedGarmentLayer} from '../../../data/garmentSvgCatalog';
-import type {TshirtHemStyles} from '../../../data/tshirtHemStyles';
-import {hemGroupEnabled} from '../../../data/tshirtHemStyles';
-import {MaterialSelect} from './MaterialSelect';
-import {AdvancedColorPopover} from '../PrintStudioColorPopover';
-import './stitching-construction.css';
-const options:{id:StitchStyle;name:string;description:string}[]=[
-{id:'standard',name:'Single needle',description:'One clean row for a subtle, precise finish.'},
-{id:'double',name:'Double needle',description:'Two parallel rows, commonly used on hems and sleeve openings.'},
-{id:'coverstitch',name:'Coverstitch',description:'Parallel top rows with a flexible finish for stretch fabrics.'},
-{id:'overlock',name:'Overlock',description:'Looped stitches wrap the edge for a secure seam finish.'},
-{id:'zigzag',name:'Zigzag',description:'An alternating stitch with room for the fabric to stretch.'},
-{id:'flatlock',name:'Flatlock',description:'A flat, flexible seam with interlocking stitches.'},
-{id:'chain',name:'Chain stitch',description:'Linked loops form a continuous, flexible stitch line.'},
-{id:'piping',name:'Piping',description:'A continuous raised cord follows this garment seam. Choose its colour and width.'},
-{id:'triple',name:'Triple needle',description:'Three rows create a stronger visual rhythm.'},
-{id:'none',name:'No visible stitching',description:'Hide the visible stitch rows on the selected seams.'}];
-export function StitchSample({style='double',weight=1,density=10,spacing=6}:{style?:StitchStyle;weight?:number;density?:number;spacing?:number}){
- if(style==='piping')return <svg viewBox="0 0 154 60" aria-hidden="true"><path d="M8 13Q78 4 146 13V48Q78 40 8 48Z" fill="#f1f0eb" stroke="#d6d8d6"/><g fill="none" strokeLinecap="round"><path d="M14 30Q77 22 140 30" stroke="#384b39" strokeWidth={weight*4+1}/><path d="M14 30Q77 22 140 30" stroke="#b5c58e" strokeWidth={weight*4}/><path d="M14 30Q77 22 140 30" stroke="white" strokeOpacity=".5" strokeWidth={weight*.7}/></g></svg>;
- const gap=spacing*.7,rows=style==='triple'?[-gap,0,gap]:['double','coverstitch'].includes(style)?[-gap/2,gap/2]:[0];
- let zig='';for(let x=12;x<=142;x+=Math.max(4,100/density))zig+=(x===12?'M':'L')+x+','+(Math.round((x-12)/Math.max(4,100/density))%2?34:24);
- return <svg viewBox="0 0 154 60" aria-hidden="true"><path d="M8 13Q78 4 146 13V48Q78 40 8 48Z" fill="#f1f0eb" stroke="#d6d8d6" strokeWidth=".8"/><path d="M8 44Q78 36 146 44" fill="none" stroke="#d9dcd9" strokeWidth=".8"/><g fill="none" stroke="#667785" strokeWidth={weight} strokeLinecap="round">{style!=='none'&&(style==='zigzag'||style==='overlock'||style==='flatlock'?<path d={zig}/>:style==='chain'?<path d="M12 29Q22 19 32 28Q22 38 12 29M32 28Q42 18 52 27Q42 37 32 28M52 27Q62 17 72 27Q62 37 52 27M72 27Q82 17 92 27Q82 37 72 27M92 27Q102 17 112 28Q102 38 92 27M112 28Q122 18 140 29Q122 39 112 28"/>:rows.map(y=><path key={y} d={`M14 ${29+y}Q77 ${21+y} 140 ${29+y}`} strokeDasharray={style==='coverstitch'?undefined:`${40/density} ${28/density}`}/>))}{style==='overlock'&&<path d="M14 34Q78 26 140 34"/>}</g></svg>
+import { memo, useEffect, useMemo, useState } from 'react';
+import { Focus, RotateCcw } from 'lucide-react';
+import { constructionStitchRows, extraStitchRows } from '../../../data/constructionStitchRows';
+import { resolveStitchSettings, updateStitchSettings, TSHIRT_STITCH_REGIONS, type StitchRegion, type StitchSettings, type TshirtStitching } from '../../../data/tshirtStitching';
+import type { ResolvedGarmentLayer } from '../../../data/garmentSvgCatalog';
+import { hemGroupEnabled, type TshirtHemStyles } from '../../../data/tshirtHemStyles';
+import { applyStitchLook, STITCH_LOOKS } from '../../../data/stitchLooks';
+import { sewnInk, smoothRow } from '../../../data/sewnStitch';
+import { washProduct, type WashProduct } from './washProduct';
+import { normaliseStitchLines } from '../../../data/stitchLines';
+import { StitchLineShape, StitchLinesSection, StitchSetup, StitchSwitch, STITCH_TYPES, type StitchLineState } from './StitchControls';
+
+const dark = (hex: string) => { const v = /^#[\da-f]{6}$/i.test(hex) ? [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) : [128, 128, 128]; return v[0] * .3 + v[1] * .59 + v[2] * .11 < 125; };
+
+type Rows = Partial<Record<StitchRegion, { x: number; y: number }[][]>>;
+/** The customer's own garment, close enough to see the thread. Sewn larger than life so each style reads at this size. */
+const LookPicture = memo(function LookPicture({ id, product, rows, extra, isDark }: { id: string; product?: WashProduct; rows: Rows; extra: StitchRegion[]; isDark: boolean }) {
+  const across = product ? product.bounds.maxX - product.bounds.minX : 1560, slim = Boolean(product && across < (product.bounds.maxY - product.bounds.minY) * .6);
+  // The thread is enlarged a little so it reads at this size, less so on a slim garment.
+  const zoom = Math.min(1, across * (slim ? .8 : .56) / 875);
+  const thread = useMemo(() => {
+    const look = STITCH_LOOKS.find(item => item.id === id)!, settings = look.settings(isDark), size = Math.max(1.4, (id === 'clean' ? 2.4 : 3.2) * zoom);
+    const regions = (Object.keys(rows) as StitchRegion[]).filter(region => ['neckline', 'shoulder', 'armhole', 'side', 'hood', 'hoodSeam', 'pocket', 'bottom', 'sleeve'].includes(region) && (!extra.includes(region) || look.added.includes(region)));
+    // The two sides of a centre seam would sit on top of each other at this scale.
+    const sewn = regions.flatMap(region => region === 'hoodSeam' ? (rows[region] ?? []).slice(0, 1).map(row => row.map(p => ({ x: p.x + 11, y: p.y }))) : rows[region] ?? []).filter(row => row.length > 1)
+      .map(row => { const ink = sewnInk(smoothRow(row.map(p => ({ x: p.x / size, y: p.y / size }))), settings, settings.color ?? '#8a8a88', { closed: Math.hypot(row[0].x - row[row.length - 1].x, row[0].y - row[row.length - 1].y) < 3 }); return ink.sewn + ink.loose; }).join('');
+    return `<g transform="scale(${size})">${sewn}</g>`;
+  }, [id, rows, extra, isDark, zoom]);
+  const view = useMemo(() => { if (!product) return '0 0 2048 2048';
+    const { minX, minY, maxX, maxY } = product.bounds, narrow = maxX - minX < (maxY - minY) * .6, width = (maxX - minX) * (narrow ? .8 : .56); return [minX + (maxX - minX) * (narrow ? -.08 : .1), minY - (maxY - minY) * .02, width, width].map(Math.round).join(' '); }, [product]);
+  return <svg className="ws-garment" viewBox={view} preserveAspectRatio="xMidYMid slice" aria-hidden="true" dangerouslySetInnerHTML={{ __html: (product ? product.under + product.over : '') + thread }}/>;
+});
+
+export function StitchingInspector({ layers, settings = {}, hems, region, onRegion, closeUp, onCloseUp, onChange, color, fabric, lineState, partColors, drawn }: {
+  partColors?: Partial<Record<string, string>>; /** The garment exactly as it is on screen. */ drawn: ResolvedGarmentLayer[];
+  layers: ResolvedGarmentLayer[]; settings?: TshirtStitching; hems?: TshirtHemStyles; region: StitchRegion; onRegion: (region: StitchRegion) => void;
+  closeUp: boolean; onCloseUp: (on: boolean) => void; onChange: (value: TshirtStitching) => void; color: string; fabric: string; lineState: StitchLineState;
+}) {
+  const trousers = layers.some(layer => layer.assetId?.startsWith('studio-sweatpants:')), hooded = layers.some(layer => layer.id === 'hood');
+  const names: Record<StitchRegion, string> = { ...TSHIRT_STITCH_REGIONS, ...(trousers ? { neckline: 'Waistband', armhole: 'Pocket openings', bottom: 'Leg hems', side: 'Leg seams' } : hooded ? { neckline: 'Neck seam', sleeve: 'Cuffs' } : {}) };
+  const product = useMemo(() => washProduct(drawn, /^#[\da-f]{6}$/i.test(fabric) ? fabric : '#9ca3a8', partColors, false), [drawn, fabric, partColors]);
+  const { available, extra, rows } = useMemo(() => {
+    const rows = constructionStitchRows(layers), more = extraStitchRows(layers, rows), all = Object.keys(TSHIRT_STITCH_REGIONS) as StitchRegion[];
+    return { rows: { ...rows, ...more } as Rows, extra: all.filter(id => more[id]), available: all.filter(id => (rows[id]?.length || more[id]) && hemGroupEnabled(hems, id)) };
+  }, [layers, hems]);
+  const [whole, setWhole] = useState(true), hidden = Boolean(settings.hidden);
+  // Picking a seam on the garment edits that seam.
+  const [seen, setSeen] = useState(region);
+  if (seen !== region) { setSeen(region); setWhole(false); }
+  useEffect(() => { if (available.length && !available.includes(region)) { onRegion(available[0]); setSeen(available[0]); } }, [available, region, onRegion]);
+  const lines = normaliseStitchLines(settings.lines), line = lines.find(item => item.id === lineState.lineId);
+  const style = (id: StitchRegion) => resolveStitchSettings({ ...settings, hidden: false }, id).style ?? (trousers && id === 'side' ? 'none' : 'standard');
+  const sewn = (id: StitchRegion) => (!extra.includes(id) || Boolean(settings.added?.includes(id))) && style(id) !== 'none';
+  const value: StitchSettings = line ? line.settings : whole ? settings.global ?? {} : { ...resolveStitchSettings({ ...settings, hidden: false }, region), ...(!sewn(region) ? { style: 'none' as const } : {}) };
+  const withSeam = (base: TshirtStitching, id: StitchRegion, on: boolean): TshirtStitching => !extra.includes(id) ? base : { ...base, added: on ? [...new Set([...base.added ?? [], id])] : (base.added ?? []).filter(item => item !== id) };
+  const patch = (next: StitchSettings) => {
+    if (line) { onChange({ ...settings, lines: lines.map(item => item.id === line.id ? { ...item, settings: { ...item.settings, ...next } } : item) }); return; }
+    // Picking a visible stitch while stitching is hidden turns it back on.
+    const base = hidden && next.style && next.style !== 'none' ? { ...settings, hidden: false } : settings;
+    if (whole) onChange(updateStitchSettings(base, next, region, true));
+    else onChange(withSeam(updateStitchSettings(base, next, region, false), region, next.style ? next.style !== 'none' : sewn(region)));
+  };
+  const toggle = (id: StitchRegion, on: boolean) => {
+    const restored = settings.global?.style && settings.global.style !== 'none' ? settings.global.style : 'standard';
+    onChange(extra.includes(id) ? withSeam(on && style(id) === 'none' ? updateStitchSettings(settings, { style: restored }, id, false) : settings, id, on) : updateStitchSettings(settings, { style: on ? restored : 'none' }, id, false));
+  };
+  const target = line ? `Line ${lines.indexOf(line) + 1}` : whole ? 'Whole garment' : names[region];
+
+  return <div className={'materials-editor stitch-inspector ws-editor st-editor' + (hidden ? ' stitch-inspector-hidden' : '')}>
+    <header className="materials-heading"><span className="builder-eyebrow">CONSTRUCTION STUDIO</span><h2>Stitching</h2><p>Every seam, or your own.</p></header>
+    <StitchSwitch label="Show stitching" hint={hidden ? 'Hidden. Your setup is kept.' : undefined} on={!hidden} onChange={on => onChange({ ...settings, hidden: !on })}/>
+    <details className="stitch-section" open><summary><span>Quick styles</span><small>Start here</small></summary>
+      <div className="ws-grid ws-looks" role="group" aria-label="Quick styles">{STITCH_LOOKS.map(look => <button key={look.id} type="button" onClick={() => { lineState.onLine(null); setWhole(true); onChange(applyStitchLook(look.id, settings, dark(fabric))); }}>
+        <LookPicture id={look.id} product={product} rows={rows} extra={extra} isDark={dark(fabric)}/><span>{look.name}</span></button>)}</div></details>
+    <details className="stitch-section" open><summary><span>Where</span><small>{target}</small></summary>
+      <div className="st-seams" role="group" aria-label="Seams">
+        <div data-selected={!line && whole || undefined}><button type="button" aria-pressed={!line && whole} onClick={() => { lineState.onLine(null); setWhole(true); }}><strong>Whole garment</strong><small>Every stitched seam</small></button></div>
+        {available.map(id => <div key={id} data-selected={!line && !whole && region === id || undefined}><button type="button" aria-pressed={!line && !whole && region === id} onClick={() => { lineState.onLine(null); setWhole(false); setSeen(id); onRegion(id); }}>
+          <strong>{names[id]}</strong><small>{sewn(id) ? STITCH_TYPES.find(type => type.id === style(id))?.name : 'Plain'}</small></button>
+          <button type="button" role="switch" aria-checked={sewn(id)} aria-label={`Stitch the ${names[id].toLowerCase()}`} className="ws-switch" onClick={() => toggle(id, !sewn(id))}><i aria-hidden="true"/></button></div>)}</div>
+      {!whole && !line && <button type="button" className="ws-add st-focus" aria-pressed={closeUp} onClick={() => onCloseUp(!closeUp)}><Focus size={13}/>{closeUp ? 'See the whole garment' : 'Look closer at this seam'}</button>}
+    </details>
+    <StitchLinesSection stitching={settings} onChange={onChange} state={lineState} colour={settings.global?.color ?? color} fabric={fabric}/>
+    <div className="st-target"><small>Editing</small><strong>{target}</strong></div>
+    {line && <StitchLineShape line={line} onChange={next => onChange({ ...settings, lines: lines.map(item => item.id === next.id ? next : item) })}/>}
+    <StitchSetup value={value} colour={settings.global?.color ?? color} fabric={fabric} onPatch={patch} allowNone={!line} inherited={Boolean(line) || !whole} onDragStyle={id => ({ ...value, style: id })}/>
+    <button type="button" className="stitch-text-button" onClick={() => patch({ style: 'standard', thread: 'regular', density: 10, spacingMm: 6, material: 'core-poly', color: undefined, color2: undefined, weight: undefined, sheen: undefined, bartacks: undefined, looseEnds: undefined, notes: '' })}><RotateCcw size={12}/>Reset {line ? 'this line' : whole ? 'the garment' : 'this seam'}</button>
+  </div>;
 }
-export function StitchingInspector({layers,settings={},hems,region,onRegion,closeUp,onCloseUp,onChange,color}:{layers:ResolvedGarmentLayer[];settings?:TshirtStitching;hems?:TshirtHemStyles;region:StitchRegion;onRegion:(r:StitchRegion)=>void;closeUp:boolean;onCloseUp:(v:boolean)=>void;onChange:(s:TshirtStitching)=>void;color:string}){
- const [scope,setScope]=useState<'garment'|'part'|'seam'>('garment'),[part,setPart]=useState('body'),[copyOpen,setCopyOpen]=useState(false),[copies,setCopies]=useState<StitchRegion[]>([]);
- const previousRegion=useRef(region);
- useEffect(()=>{if(previousRegion.current!==region){setScope('seam');previousRegion.current=region;}},[region]);
- const trousers=layers.some(layer=>layer.assetId?.startsWith('studio-sweatpants:'));
- const regionLabels=trousers?{...TSHIRT_STITCH_REGIONS,neckline:'Waistband',armhole:'Pocket openings',bottom:'Leg hems / cuffs',side:'Leg seams'}:TSHIRT_STITCH_REGIONS;
- const rows=constructionStitchRows(layers),available=(Object.keys(TSHIRT_STITCH_REGIONS) as StitchRegion[]).filter(r=>rows[r].length&&hemGroupEnabled(hems,r));
- useEffect(()=>{if(available.length&&!available.includes(region))onRegion(available[0])},[available.join(','),region,onRegion]);
- const visibleInk=stitchRegionsWithInk({rows,clips:{} as any},settings,hems);
- const focusRegion=chooseStitchFocusRegion(visibleInk,region,scope==='garment');
- const toggleCloseUp=()=>{if(closeUp){onCloseUp(false);return}if(focusRegion){onRegion(focusRegion);onCloseUp(true)}};
- const selected=scope==='garment'?settings.global??{}:resolveStitchSettings({...settings,hidden:false},region),style=selected.style??'standard',current=options.find(o=>o.id===style)!,density=selected.density??10,spacing=selected.spacingMm??6;
- const targets=scope==='part'?(part==='neck'?['neckline']:part==='sleeves'?['sleeve','armhole','undersleeve']:['shoulder','side','bottom']).filter(r=>available.includes(r as StitchRegion)) as StitchRegion[]:[region];
- const hidden=Boolean(settings.hidden);
- // Picking a visible stitch while stitching is hidden turns it back on.
- const patch=(p:StitchSettings)=>{const base=hidden&&p.style&&p.style!=='none'?{...settings,hidden:false}:settings;if(scope==='garment')onChange(updateStitchSettings(base,p,region,true));else onChange(targets.reduce((next,r)=>updateStitchSettings(next,p,r,false),base))};
- const choosePart=(p:string)=>{setPart(p);const r=(p==='neck'?['neckline']:p==='sleeves'?['sleeve','armhole','undersleeve']:['shoulder','side','bottom']).find(r=>available.includes(r as StitchRegion));if(r)onRegion(r as StitchRegion)};
- return <div className={'materials-editor stitch-inspector'+(hidden?' stitch-inspector-hidden':'')}><header className="materials-heading"><span className="builder-eyebrow">CONSTRUCTION STUDIO</span><h2>Stitching</h2><p>The small lines that bring it all together.</p></header>
- <div className="stitch-current"><div><small>STITCH SETUP</small><strong>{hidden?'Hidden on the whole garment':current.name}</strong></div><button type="button" aria-pressed={closeUp} disabled={!closeUp&&!focusRegion} onClick={toggleCloseUp}><Focus size={13}/>{closeUp?'Full garment':'Close-up'}</button></div>
- <button type="button" className="stitch-visibility" role="switch" aria-checked={!hidden} onClick={()=>onChange({...settings,hidden:!hidden})}><span><strong>Show stitching</strong><small>{hidden?'No thread shows anywhere. Your setup is kept.':'Turn off to hide every stitch on the garment.'}</small></span><span className="guides-switch-track"><span/></span></button>
- <section className="stitch-scope"><label>Apply to</label><div role="group" aria-label="Stitch scope">{(['garment','part','seam'] as const).map(s=><button key={s} aria-pressed={scope===s} onClick={()=>{setScope(s);if(s==='part')choosePart(part)}}>{s==='garment'?'Whole garment':s==='part'?'Selected part':'Selected seam'}</button>)}</div><p>{scope==='garment'?'Changes update the garment stitch setup.':scope==='part'?'Refine all visible seams on one garment part.':'Choose a seam below, click the garment, or drag a stitch preset onto a seam.'}</p>{scope==='part'&&<MaterialSelect aria-label="Stitch garment part" value={part} onChange={e=>choosePart(e.target.value)}><option value="body">{trousers?'Leg panels & hems':'Body'}</option><option value="sleeves">{trousers?'Pocket openings':'Sleeves'}</option><option value="neck">{trousers?'Waistband':'Neck & collar'}</option></MaterialSelect>}</section>
- <details open className="stitch-section"><summary><span>Stitch setup</span><small>{current.name}</small></summary><div className="stitch-choice-grid">{options.filter(o=>!['zigzag','triple'].includes(o.id)).map(o=><button draggable onDragStart={e=>{e.dataTransfer.setData("application/x-ceriga-stitch",JSON.stringify({...selected,style:o.id}));e.dataTransfer.effectAllowed="copy"}} className={o.id==='none'?'stitch-no-visible':''} key={o.id} aria-pressed={style===o.id} onClick={()=>patch({style:o.id})}><StitchSample style={o.id}/><span>{o.name}</span>{style===o.id&&<Check size={12}/>}</button>)}</div><details className="stitch-other-types"><summary>More stitch types</summary><MaterialSelect aria-label="Additional stitch type" value={['zigzag','triple'].includes(style)?style:''} onChange={e=>{if(e.target.value)patch({style:e.target.value as StitchStyle})}}><option value="">Choose another stitch</option><option value="zigzag">Zigzag</option><option value="triple">Triple needle</option></MaterialSelect></details><div className="stitch-description"><StitchSample style={style} weight={selected.thread==='heavy'?2:selected.thread==='fine'?.8:1.2} density={density} spacing={spacing}/><div><strong>{current.name}</strong><p>{current.description}</p></div></div><label className="stitch-field-title">Appearance</label><div className="stitch-appearance" role="group" aria-label="Stitch appearance">{(['fine','regular','heavy'] as const).map((w,i)=><button key={w} aria-pressed={(selected.thread??'regular')===w} onClick={()=>patch({thread:w})}><StitchSample style={style} weight={[.7,1.3,2.1][i]}/><span>{['Refined','Standard','Bold'][i]}</span></button>)}</div></details>
- {style==='piping'&&<details open className="stitch-section"><summary><span>Piping width</span><small>{selected.pipingWidthMm??2} mm</small></summary><input aria-label="Piping width" type="range" min="0.5" max="8" step="0.5" value={selected.pipingWidthMm??2} onChange={e=>patch({pipingWidthMm:Number(e.target.value)})}/><p className="stitch-help">A continuous cord follows the selected existing seams. Use panel finishes for newly drawn panel joins.</p></details>}
- <details className="stitch-section"><summary><span>Thread</span><small>{{'core-poly':'Core-spun poly',cotton:'Cotton',polyester:'Polyester',nylon:'Nylon'}[selected.material??'core-poly']}</small></summary><label className="stitch-field-title">Thread material</label><MaterialSelect aria-label="Thread material" value={selected.material??'core-poly'} onChange={e=>patch({material:e.target.value as StitchSettings['material']})}><option value="core-poly">Core-spun polyester</option><option value="cotton">Cotton</option><option value="polyester">Polyester</option><option value="nylon">Nylon</option></MaterialSelect><p className="stitch-help">Saved with this stitch setup for your production specification.</p></details>
- {style!=='piping'&&<details className="stitch-section"><summary><span>Density & spacing</span><small title="Stitches per inch (SPI) · space between rows">{density} SPI · {spacing} mm</small></summary><div className="stitch-slider-heading"><label htmlFor="stitch-density">Stitches per inch</label><span title="Stitches per inch (SPI). More stitches look finer and hold stronger.">{density} SPI</span></div><StitchSample style={style} density={density} spacing={spacing}/><input id="stitch-density" aria-label="Stitch density" type="range" min="4" max="14" step="1" value={density} onChange={e=>patch({density:Number(e.target.value)})}/><div className="stitch-range-labels">{[4,6,8,10,12,14].map(n=><span key={n}>{n}</span>)}</div><div className="stitch-slider-heading"><label htmlFor="stitch-spacing">Row spacing</label><span>{spacing} mm</span></div><input id="stitch-spacing" aria-label="Stitch row spacing" type="range" min="3" max="10" step=".5" value={spacing} onChange={e=>patch({spacingMm:Number(e.target.value)})}/><div className="stitch-range-labels"><span>3 mm</span><span>6 mm</span><span>10 mm</span></div><button className="stitch-recommendation" onClick={()=>patch({style:'double',density:10,spacingMm:6})}><span>Jersey hem starting point</span><strong>Double needle · 10 SPI · 6 mm</strong><span>Use setup ↗</span></button></details>}
- <details className="stitch-section" open={scope!=='garment'}><summary><span>Placement</span><small>{scope==='garment'?'Whole garment':regionLabels[region]}</small></summary><div className="stitch-region-list">{(Object.keys(TSHIRT_STITCH_REGIONS) as StitchRegion[]).filter(r=>!trousers||['neckline','armhole','side','bottom'].includes(r)).map(r=><button disabled={!available.includes(r)} key={r} aria-pressed={region===r} onClick={()=>{setScope('seam');onRegion(r)}}><span className="stitch-seam-icon"><svg viewBox="0 0 36 38"><path d={trousers?'M8 3H28L31 35H22L18 15L14 35H5Z':'M10 5L4 9L1 18L7 21L10 16V35H26V16L29 21L35 18L32 9L26 5Q18 10 10 5Z'}/><path className="active-seam" d={trousers?(r==='neckline'?'M9 7H27':r==='armhole'?'M10 10L8 17M26 10L28 17':r==='bottom'?'M6 32H13M23 32H30':'M8 17L6 31M28 17L30 31'):r==='neckline'?'M11 5Q18 14 25 5':r==='shoulder'?'M10 5L4 9M26 5L32 9':r==='armhole'?'M10 8V18M26 8V18':r==='side'?'M10 20V33M26 20V33':r==='bottom'?'M11 33H25':'M2 18L7 21M29 21L34 18'}/></svg></span><span>{regionLabels[r]}{!available.includes(r)&&<small>Unavailable on this construction</small>}</span><i>{region===r&&<Check size={10}/>}</i></button>)}</div><button className="stitch-text-button" onClick={()=>setCopyOpen(!copyOpen)}><Copy size={12}/>Copy this setup to…</button>{copyOpen&&<div className="stitch-copy" id="stitch-copy-targets"><p className="stitch-copy-caption">Choose where to apply this stitch setup.</p><div className="stitch-copy-options">{available.filter(r=>r!==region).map(r=><label className="stitch-copy-option" data-selected={copies.includes(r)} key={r}><input type="checkbox" checked={copies.includes(r)} onChange={e=>setCopies(e.target.checked?[...copies,r]:copies.filter(x=>x!==r))}/><span>{regionLabels[r]}</span></label>)}</div><div className="stitch-copy-footer"><span>{copies.length} selected</span><button type="button" disabled={!copies.length} onClick={()=>{onChange(copies.reduce((next,r)=>updateStitchSettings(next,{...selected},r,false),settings));setCopies([]);setCopyOpen(false)}}><Copy size={13}/>Copy setup</button></div></div>}</details>
- <details className="stitch-section"><summary><span>Thread colour</span><small><i className="stitch-colour-dot" style={{background:selected.color??color}}/>{selected.color??'Inherits garment'}</small></summary><AdvancedColorPopover value={selected.color??color} onChange={c=>patch({color:c})}><button className="stitch-colour-button"><i style={{background:selected.color??color}}/>{selected.color??color}<span>Choose colour</span></button></AdvancedColorPopover><button className="stitch-text-button" onClick={()=>patch({color:undefined})}>Use garment thread colour</button></details>
- <details className="stitch-section"><summary><span>Production notes</span></summary><textarea aria-label="Stitch production notes" placeholder="Seam allowance, reinforcement or factory instructions…" value={selected.notes??''} onChange={e=>patch({notes:e.target.value})}/></details><button className="stitch-text-button" onClick={()=>patch({style:'standard',thread:'regular',density:10,spacingMm:6,material:'core-poly',color:undefined,notes:''})}><RotateCcw size={12}/>Reset this setup</button>
- </div>
-}
-export {options as STITCH_TYPES};

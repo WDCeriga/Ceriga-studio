@@ -8,6 +8,8 @@ import type { GarmentView } from '../../../data/garmentView';
 import { MaterialSelect } from './MaterialSelect';
 import { AdvancedColorPopover } from '../PrintStudioColorPopover';
 import { useResponsiveBuilder } from './responsiveBuilder';
+import { washedProduct, washProduct, type WashProduct } from './washProduct';
+import type { ResolvedGarmentLayer } from '../../../data/garmentSvgCatalog';
 import './wash-construction.css';
 import './wash-studio.css';
 
@@ -16,21 +18,23 @@ type Props = {
   tool: WashTool; onToolChange: (tool: WashTool) => void; painting: boolean; onPainting: (paint: boolean) => void;
   onShowWash: (show: boolean) => void; colour: string; composition: string; panelOptions: { id: string; label: string }[];
   fadeId: string | null; onFade: (id: string | null) => void;
+  layers: ResolvedGarmentLayer[]; partColors?: Partial<Record<string, string>>;
 };
 
-const TOP = 'M690 250Q1024 380 1358 250L1660 390L1930 1430L1700 1520L1470 880V1800H578V880L348 1520L118 1430L388 390Z';
-const LEGS = 'M560 120H1488L1640 1920H1150L1030 760H1018L898 1920H408Z';
-const drawing = (d: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g transform="matrix(1 0 0 1 0 0)" fill="#000000"><path d="${d}"/></g></svg>`;
-const SHAPES = { top: { d: TOP, raw: drawing(TOP), bounds: { minX: 118, minY: 250, maxX: 1930, maxY: 1800 } }, trousers: { d: LEGS, raw: drawing(LEGS), bounds: { minX: 408, minY: 120, maxX: 1640, maxY: 1920 } } };
+const CLOTH = { raw: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><g transform="matrix(1 0 0 1 0 0)" fill="#000000"><path d="M118 250H1930V1800H118Z"/></g></svg>', bounds: { minX: 118, minY: 250, maxX: 1930, maxY: 1800 } };
+const washKey = (wash: GarmentWash) => JSON.stringify([wash.type, wash.mode, wash.colour, wash.tone, wash.intensity, wash.contrast, wash.blend, wash.noiseScale, wash.seed, wash.fades]);
 
-/** The finish itself, drawn by the same engine as the garment, so a picture is what you get. */
-const WashPicture = memo(function WashPicture({ wash, colour, kind, close = false }: { wash: GarmentWash; colour: string; kind: WashLookKind; close?: boolean }) {
-  const id = useId(), base = /^#[\da-f]{6}$/i.test(colour) ? colour : '#9ca3a8', shape = kind === 'trousers' ? SHAPES.trousers : SHAPES.top;
-  const key = JSON.stringify([wash.type, wash.mode, wash.colour, wash.tone, wash.intensity, wash.contrast, wash.blend, wash.fades]);
-  const markup = useMemo(() => washSvg(shape.raw, base, shape.bounds, 'base', wash, 'front', `pic${id}`), [key, base, shape]);
-  return <svg className={close ? 'ws-cloth' : 'ws-garment'} viewBox={close ? '690 720 680 460' : '60 90 1928 1870'} preserveAspectRatio={close ? 'xMidYMid slice' : 'xMidYMid meet'} aria-hidden="true">
-    <path d={shape.d} fill={base}/><g dangerouslySetInnerHTML={{ __html: markup }}/>{!close && <path d={shape.d} fill="none" stroke="#1f1f1d" strokeWidth="14"/>}
-  </svg>;
+/** A close look at the cloth, drawn by the same engine as the garment. */
+const ClothPicture = memo(function ClothPicture({ wash, colour }: { wash: GarmentWash; colour: string }) {
+  const id = useId(), base = /^#[\da-f]{6}$/i.test(colour) ? colour : '#9ca3a8', key = washKey(wash);
+  const markup = useMemo(() => washSvg(CLOTH.raw, base, CLOTH.bounds, 'base', wash, 'front', `cloth${id}`), [key, base]);
+  return <svg className="ws-cloth" viewBox="690 720 680 460" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect x="118" y="250" width="1812" height="1550" fill={base}/><g dangerouslySetInnerHTML={{ __html: markup }}/></svg>;
+});
+/** The customer's own garment wearing this finish: its cut, its colours and its seams. */
+const ProductPicture = memo(function ProductPicture({ wash, product, view }: { wash: GarmentWash; product?: WashProduct; view: GarmentView }) {
+  const id = useId(), key = washKey(wash);
+  const markup = useMemo(() => product ? washedProduct(product, wash, view, `pic${id}`) : '', [key, product, view]);
+  return <svg className="ws-garment" viewBox={product?.viewBox ?? '0 0 2048 2048'} aria-hidden="true" dangerouslySetInnerHTML={{ __html: markup }}/>;
 });
 
 function Slide({ label, value, onChange, min = 0, max = 100, unit = '%' }: { label: string; value: number; onChange: (value: number) => void; min?: number; max?: number; unit?: string }) {
@@ -46,9 +50,13 @@ function Section({ title, aside, open = false, children }: { title: string; asid
 const treatments: GarmentWash['type'][] = ['none', 'vintage', 'stone', 'mineral', 'acid', 'pigment', 'enzyme', 'garmentDye', 'overdye'];
 const SHORT: Record<GarmentWash['type'], string> = { none: 'None', vintage: 'Vintage', stone: 'Stone', mineral: 'Mineral', acid: 'Acid', pigment: 'Pigment', enzyme: 'Enzyme', garmentDye: 'Garment dye', overdye: 'Overdye' };
 const PLACES: Partial<Record<GarmentWash['placement'], string>> = { full: 'Whole garment', center: 'Centre', upper: 'Shoulders', lower: 'Hem', sleeves: 'Sleeves', edges: 'Seams and edges', random: 'Random patches', panels: 'Chosen parts', custom: 'Painted by hand' };
+const PLAIN = defaultGarmentWash();
+/** Where a new fade lands on this kind of garment. */
+const startingPlace = (look: FadeLook, kind: WashLookKind): Partial<GarmentFade> => kind !== 'trousers' ? {} : look === 'whiskers' ? { x: .3, y: .2, width: .32, height: .13 } : look === 'sanded' ? { x: .28, y: .56, width: .26, height: .24, mirror: true } : {};
 const shuffle = () => crypto.getRandomValues(new Uint32Array(1))[0] % 99999;
 
-export function WashConstructionInspector({ wash, onChange, view, kind, tool, onToolChange, painting, onPainting, onShowWash, colour, composition, panelOptions, fadeId, onFade }: Props) {
+export function WashConstructionInspector({ wash, onChange, view, kind, tool, onToolChange, painting, onPainting, onShowWash, colour, composition, panelOptions, fadeId, onFade, layers, partColors }: Props) {
+  const product = useMemo(() => washProduct(layers, /^#[\da-f]{6}$/i.test(colour) ? colour : '#9ca3a8', partColors), [layers, colour, partColors]);
   const responsive = useResponsiveBuilder();
   const caps = washCapabilities(wash.type), availability = washAvailability(wash.type, composition);
   const local = wash.views[view], placement = caps.local ? local.placement ?? wash.placement : 'full';
@@ -67,7 +75,7 @@ export function WashConstructionInspector({ wash, onChange, view, kind, tool, on
   const sample = (type: GarmentWash['type']): GarmentWash => ({ ...defaultGarmentWash(), type, mode: washCapabilities(type).mode, colour: wash.colour, intensity: 60 });
   const setPlacement = (value: GarmentWash['placement']) => { patch(updateWashView(wash, view, { ...local, placement: value })); onPainting(value === 'custom'); };
   const addFade = (look: FadeLook) => {
-    const fade = newFade(look, view, shuffle(), look === 'whiskers' && kind === 'trousers' ? { x: .3, y: .2, width: .32, height: .13 } : look === 'sanded' && kind === 'trousers' ? { x: .28, y: .56, width: .26, height: .24, mirror: true } : {});
+    const fade = newFade(look, view, shuffle(), startingPlace(look, kind));
     onPainting(false); patch({ fades: [...fades, fade] }); onFade(fade.id); setAdding(false);
   };
   const edit = (value: Partial<GarmentFade>) => selected && patch({ fades: fades.map(fade => fade.id === selected.id ? { ...fade, ...value } : fade) });
@@ -81,7 +89,7 @@ export function WashConstructionInspector({ wash, onChange, view, kind, tool, on
     <header className="materials-heading"><span className="builder-eyebrow">CONSTRUCTION STUDIO</span><h2>Wash &amp; finish</h2><p>Fade it, dye it, wear it in.</p></header>
 
     <Section title="Quick looks" aside="Start here" open>
-      <div className="ws-grid ws-looks" role="group" aria-label="Quick looks">{WASH_LOOKS.map(look => <LookButton key={look.id} id={look.id} name={look.name} colour={colour} kind={kind}
+      <div className="ws-grid ws-looks" role="group" aria-label="Quick looks"><button type="button" aria-pressed={wash.type === 'none' && !fades.length} onClick={() => { onPainting(false); onFade(null); onShowWash(true); onChange({ ...defaultGarmentWash(), references: wash.references }); }}><ProductPicture wash={PLAIN} product={product} view={view}/><span>Original</span></button>{WASH_LOOKS.map(look => <LookButton key={look.id} id={look.id} name={look.name} product={product} kind={kind} view={view}
         onPick={() => { onPainting(false); onFade(null); onShowWash(true); onChange(applyWashLook(look.id, wash, kind)); }}/>)}</div>
     </Section>
 
@@ -89,7 +97,7 @@ export function WashConstructionInspector({ wash, onChange, view, kind, tool, on
       <div className="ws-grid ws-washes" role="group" aria-label="All-over wash">{treatments.map(type => {
         const check = washAvailability(type, composition);
         return <button key={type} type="button" aria-pressed={wash.type === type} disabled={!check.available} onClick={() => chooseWash(type)}>
-          <WashPicture wash={sample(type)} colour={colour} kind={kind} close/><span>{SHORT[type]}</span>{wash.type === type && <Check className="ws-tick" size={12}/>}</button>;
+          <ClothPicture wash={sample(type)} colour={colour}/><span>{SHORT[type]}</span>{wash.type === type && <Check className="ws-tick" size={12}/>}</button>;
       })}</div>
       <p className="ws-note">{availability.available ? WASH_DESCRIPTIONS[wash.type] : availability.reason}</p>
       {wash.type !== 'none' && availability.available && <div className="ws-controls">
@@ -122,7 +130,7 @@ export function WashConstructionInspector({ wash, onChange, view, kind, tool, on
     <Section title="Fades" aside={fades.length ? `${fades.length} on the garment` : 'Drag, resize and turn them'} open>
       {fades.length > 0 && <ul className="ws-layers">{[...fades].reverse().map(fade => <li key={fade.id} data-selected={fade.id === selected?.id || undefined} data-hidden={fade.hidden || undefined}>
         <button type="button" className="ws-layer-name" aria-pressed={fade.id === selected?.id} onClick={() => { onPainting(false); onShowWash(true); onFade(fade.id === selected?.id ? null : fade.id); }}>
-          <WashPicture wash={{ ...defaultGarmentWash(), fades: [{ ...fade, view: 'both', hidden: false, parts: undefined }] }} colour={colour} kind={kind}/>
+          <ProductPicture wash={{ ...defaultGarmentWash(), fades: [{ ...fade, view: 'both', hidden: false, parts: undefined }] }} product={product} view={view}/>
           <span><strong>{FADE_LOOKS[fade.look].name}</strong><small>{fade.view === 'both' ? 'Front and back' : fade.view === 'front' ? 'Front' : 'Back'}</small></span></button>
         <button type="button" aria-label={fade.hidden ? 'Show fade' : 'Hide fade'} onClick={() => patch({ fades: fades.map(item => item.id === fade.id ? { ...item, hidden: !item.hidden } : item) })}>{fade.hidden ? <EyeOff size={14}/> : <Eye size={14}/>}</button>
         <button type="button" aria-label="Remove fade" onClick={() => { patch({ fades: fades.filter(item => item.id !== fade.id) }); if (fade.id === selected?.id) onFade(null); }}><Trash2 size={14}/></button></li>)}</ul>}
@@ -147,7 +155,7 @@ export function WashConstructionInspector({ wash, onChange, view, kind, tool, on
         <p className="ws-note"><strong>How it's made:</strong> {FADE_LOOKS[selected.look].make}.</p>
       </div>}
 
-      {(!fades.length || adding) ? <div className="ws-grid ws-fades" role="group" aria-label="Add a fade">{(Object.keys(FADE_LOOKS) as FadeLook[]).map(look => <FadeButton key={look} look={look} colour={colour} kind={kind} onPick={() => addFade(look)}/>)}</div>
+      {(!fades.length || adding) ? <div className="ws-grid ws-fades" role="group" aria-label="Add a fade">{(Object.keys(FADE_LOOKS) as FadeLook[]).map(look => <FadeButton key={look} look={look} product={product} kind={kind} view={view} onPick={() => addFade(look)}/>)}</div>
         : <button type="button" className="ws-add" onClick={() => setAdding(true)}><Plus size={14}/>Add another fade</button>}
     </Section>
 
@@ -161,11 +169,12 @@ export function WashConstructionInspector({ wash, onChange, view, kind, tool, on
   </div>;
 }
 
-function LookButton({ id, name, colour, kind, onPick }: { id: string; name: string; colour: string; kind: WashLookKind; onPick: () => void }) {
-  const wash = useMemo(() => applyWashLook(id, defaultGarmentWash(), kind === 'hoodie' ? 'top' : kind), [id, kind]);
-  return <button type="button" onClick={onPick}><WashPicture wash={wash} colour={colour} kind={kind}/><span>{name}</span></button>;
+const sided = (fades: GarmentFade[]) => fades.map(fade => ({ ...fade, view: 'both' as const }));
+function LookButton({ id, name, product, kind, view, onPick }: { id: string; name: string; product?: WashProduct; kind: WashLookKind; view: GarmentView; onPick: () => void }) {
+  const wash = useMemo(() => { const look = applyWashLook(id, defaultGarmentWash(), kind); return { ...look, fades: sided(look.fades ?? []) }; }, [id, kind]);
+  return <button type="button" onClick={onPick}><ProductPicture wash={wash} product={product} view={view}/><span>{name}</span></button>;
 }
-function FadeButton({ look, colour, kind, onPick }: { look: FadeLook; colour: string; kind: WashLookKind; onPick: () => void }) {
-  const wash = useMemo(() => ({ ...defaultGarmentWash(), fades: [newFade(look, 'front', 17, look === 'whiskers' ? { width: .36, height: .2, x: .3 } : {})] }), [look]);
-  return <button type="button" onClick={onPick}><WashPicture wash={wash} colour={colour} kind={kind}/><span>{FADE_LOOKS[look].name}</span></button>;
+function FadeButton({ look, product, kind, view, onPick }: { look: FadeLook; product?: WashProduct; kind: WashLookKind; view: GarmentView; onPick: () => void }) {
+  const wash = useMemo(() => ({ ...defaultGarmentWash(), fades: sided([newFade(look, 'front', 17, startingPlace(look, kind))]) }), [look, kind]);
+  return <button type="button" onClick={onPick}><ProductPicture wash={wash} product={product} view={view}/><span>{FADE_LOOKS[look].name}</span></button>;
 }

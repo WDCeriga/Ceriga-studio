@@ -3,7 +3,7 @@
 .ws-editor .wash-section > summary { font-size: 14px; font-weight: 400; color: #1f1f1d; }
 .ws-editor .wash-section > summary small { font-size: 12px; }
 .ws-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.ws-grid.ws-washes, .ws-grid.ws-fades { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ws-grid.ws-looks, .ws-grid.ws-washes, .ws-grid.ws-fades { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ws-grid > button { position: relative; display: grid; gap: 6px; justify-items: center; min-width: 0; padding: 0; color: #55554f; font-size: 12px; line-height: 1.3; text-align: center; }
 .ws-grid > button > svg:first-child { width: 100%; border: 1px solid #e2e2e0; border-radius: 10px; background: #fff; transition: border-color .15s ease; }
 .ws-grid > button:hover:not(:disabled) > svg:first-child { border-color: #9a9a94; }
@@ -66,3 +66,33 @@
 .ws-editor .wash-tool-buttons { margin: 12px 0 0; }
 .ws-editor .wash-tool-buttons button, .ws-editor .wash-text-button, .ws-editor .wash-colour, .ws-editor .wash-panel-checks label { font-size: 12px; }
 .ws-editor button:focus-visible { outline: 2px solid #1f1f1d; outline-offset: 2px; border-radius: 8px; }
+
+/* Stitching: the same quiet panel, with cloth swatches sewn by the real engine. */
+.st-editor .stitch-section > summary { font-size: 14px; font-weight: 400; color: #1f1f1d; }
+.st-editor .stitch-section > summary small { font-size: 12px; }
+.st-sample { display: block; width: 100%; aspect-ratio: 5 / 3; border-radius: 10px; }
+.ws-grid > button > svg.st-sample { background: none; }
+.st-editor .stitch-section > svg.st-sample { height: auto; aspect-ratio: 5 / 2; border: 1px solid #e2e2e0; }
+.ws-layer-name svg.st-sample { width: 52px; height: 34px; padding: 0; border-radius: 7px; aspect-ratio: auto; }
+.st-seams { display: grid; gap: 2px; }
+.st-seams > div { display: flex; align-items: center; border-radius: 9px; padding-right: 8px; }
+.st-seams > div:hover { background: #f7f7f5; }
+.st-seams > div[data-selected] { background: #f2f2ef; }
+.st-seams > div > button:first-child { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 9px 10px; text-align: left; }
+.st-seams strong { font-size: 13px; font-weight: 400; color: #1f1f1d; }
+.st-seams small { font-size: 12px; color: #73736e; }
+.st-seams .ws-switch { width: auto; padding: 4px 0; }
+.st-focus { margin-top: 10px; }
+.st-draw { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.st-draw button { display: flex; align-items: center; justify-content: center; gap: 7px; height: 38px; border: 1px solid #e2e2e0; border-radius: 10px; font-size: 13px; color: #3f3f3c; background: #fff; }
+.st-draw button:hover { border-color: #9a9a94; }
+.st-draw button[aria-pressed=true] { border-color: #1f1f1d; background: #1f1f1d; color: #fff; }
+.st-lines { margin-top: 12px; }
+.st-target { display: flex; align-items: baseline; gap: 8px; padding: 16px 0 12px; border-top: 1px solid #1f1f1d; }
+.st-target small { font-size: 12px; color: #73736e; }
+.st-target strong { font-size: 14px; font-weight: 500; color: #1f1f1d; }
+.st-shape { margin: 0 0 16px; }
+.st-colour { width: 28px; height: 28px; border-radius: 8px; border: 1px solid #0000001f; font-size: 15px; color: #55554f; }
+.st-colour-empty { border: 1px dashed #b5b5af; }
+.st-clear { font-size: 12px; color: #73736e; text-decoration: underline; text-underline-offset: 2px; }
+.st-editor .stitch-section textarea, .st-editor .stitch-text-button { font-size: 12px; }

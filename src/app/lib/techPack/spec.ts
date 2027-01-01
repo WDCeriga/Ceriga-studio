@@ -24,7 +24,8 @@ import { describeStudioArtwork } from '../studioArtwork';
 import { artworkColours } from '../artworkColourSlots';
 import { washSpecification } from '../../data/garmentWash';
 import { fadeSpecification, normaliseFades } from '../../data/garmentFades';
-import { resolveStitchSettings, TSHIRT_STITCH_OPTIONS, TSHIRT_STITCH_REGIONS, STITCH_THREAD_OPTIONS, type StitchRegion } from '../../data/tshirtStitching';
+import { resolveStitchSettings, type StitchSettings, TSHIRT_STITCH_OPTIONS, TSHIRT_STITCH_REGIONS, STITCH_THREAD_OPTIONS, type StitchRegion } from '../../data/tshirtStitching';
+import { normaliseStitchLines } from '../../data/stitchLines';
 import { ORDER_SIZE_KEYS, type OrderSizeKey } from '../../data/builderSteps';
 import { resolveHemSettings } from '../../data/tshirtHemStyles';
 import { resolveHoodieFinish } from '../../data/hoodieFinishes';
@@ -224,7 +225,8 @@ function bomRows(source: TechPackSource, spec: Pick<TechPackSpec, 'stitching' | 
   if (!rows.length) rows.push({ component: 'Main fabric', material: [text(state.fabricType).replaceAll('-', ' '), state.gsm ? state.gsm + ' GSM' : ''].filter(Boolean).join(' · ') || 'Fabric to confirm', colour: hexOf(state.colors?.[0]?.hex), reference: state.colors?.[0]?.pantone || undefined, placement: 'Whole garment' });
   if (!spec.stitchingHidden) {
     const threads = new Map<string, string[]>();
-    for (const stitch of spec.stitching) { const key = stitch.colour ?? ''; threads.set(key, [...(threads.get(key) ?? []), stitch.area]); }
+    for (const stitch of spec.stitching) { const key = stitch.colour ?? ''; threads.set(key, [...(threads.get(key) ?? []), stitch.area]);
+      const second = stitch.thread.match(/second thread (#[\dA-F]{6})/)?.[1]; if (second) threads.set(second, [...(threads.get(second) ?? []), `${stitch.area} (second thread)`]); }
     for (const [colour, areas] of threads) rows.push({ component: 'Sewing thread', material: `${state.garmentWash?.threadFade || state.tshirtStitching?.global?.material === 'cotton' ? 'Cotton' : state.tshirtStitching?.global?.material === 'nylon' ? 'Nylon' : state.tshirtStitching?.global?.material === 'polyester' ? 'Polyester' : 'Core-spun polyester'} thread`, colour: hexOf(colour) ?? hexOf(state.stitchingColor), placement: areas.join(', '), note: hexOf(colour) || hexOf(state.stitchingColor) ? undefined : 'Match to body colour' });
   }
   for (const trim of spec.trims) rows.push({ component: 'Trim', material: trim.label, colour: trim.swatch, placement: trim.value });
@@ -236,22 +238,33 @@ function bomRows(source: TechPackSource, spec: Pick<TechPackSpec, 'stitching' | 
 function stitchingRows(source: TechPackSource) {
   const settings = source.state.tshirtStitching ?? {};
   const label = (region: StitchRegion) => source.trousers ? ({ neckline: 'Waistband', armhole: 'Pocket openings', bottom: 'Leg hems', side: 'Leg seams' } as Record<string, string>)[region] ?? TSHIRT_STITCH_REGIONS[region] : TSHIRT_STITCH_REGIONS[region];
-  const describe = (region?: StitchRegion) => {
-    const value = region ? resolveStitchSettings({ ...settings, hidden: false }, region) : settings.global ?? {};
+  const colourName = (value: string | undefined) => hexOf(value)?.toUpperCase();
+  const spell = (value: StitchSettings) => {
+    const extras = [value.weight && Math.abs(value.weight - 1) > .05 ? `${Math.round(value.weight * 100)}% thickness` : '', value.sheen === 'shiny' ? 'shiny' : '', colourName(value.color2) ? `second thread ${colourName(value.color2)}` : ''].filter(Boolean);
+    const ends = [value.bartacks ? 'bartacks at both ends' : '', value.looseEnds ? 'thread ends left loose' : ''].filter(Boolean);
     return {
-      style: TSHIRT_STITCH_OPTIONS.find(option => option.value === (value.style ?? 'standard'))?.label ?? 'Single needle',
-      thread: STITCH_THREAD_OPTIONS[value.thread ?? 'regular'],
-      density: `${value.density ?? 10} SPI${['double', 'triple', 'coverstitch'].includes(value.style ?? '') ? ` · ${value.spacingMm ?? 6} mm gauge` : ''}`,
+      style: TSHIRT_STITCH_OPTIONS.find(option => option.value === (value.style ?? 'standard'))?.label + (ends.length ? `, ${ends.join(', ')}` : ''),
+      thread: [STITCH_THREAD_OPTIONS[value.thread ?? 'regular'], ...extras].join(', '),
+      density: `${value.density ?? 10} SPI${['double', 'triple', 'coverstitch', 'flatlock', 'sashiko'].includes(value.style ?? '') ? ` · ${value.spacingMm ?? 6} mm gauge` : ''}`,
       colour: hexOf(value.color) ?? hexOf(source.state.partColors?.stitching) ?? hexOf(source.state.stitchingColor),
     };
   };
-  const overrides = (Object.keys(TSHIRT_STITCH_REGIONS) as StitchRegion[]).filter(region => settings[region]);
+  const describe = (region?: StitchRegion) => spell(region ? resolveStitchSettings({ ...settings, hidden: false }, region) : settings.global ?? {});
+  const has = (part: RegExp) => source.parts.some(item => part.test(item.id));
+  // Seams the customer chose to topstitch, when this garment has them.
+  const added = (source.trousers ? [] : settings.added ?? []).filter(region => (!/^hood/.test(region) || has(/hood/i)) && (region !== 'pocket' || has(/pocket/i)) && resolveStitchSettings({ ...settings, hidden: false }, region).style !== 'none');
+  const plain = (region: StitchRegion) => !source.trousers && !added.includes(region) && (/^(hood|hoodSeam|pocket|side)$/.test(region) || (has(/hood/i) && /^(neckline|shoulder)$/.test(region)));
+  const overrides = (Object.keys(TSHIRT_STITCH_REGIONS) as StitchRegion[]).filter(region => settings[region] && !plain(region));
   const rows = [{ area: overrides.length ? 'All other seams' : 'All seams', ...describe() }];
   for (const region of overrides) {
     const row = { area: label(region), ...describe(region) };
     if (row.style !== rows[0].style || row.thread !== rows[0].thread || row.density !== rows[0].density || row.colour !== rows[0].colour) rows.push(row);
   }
   if (rows.length === 1) rows[0].area = 'All seams';
+  const same = added.filter(region => !rows.some(row => row.area === label(region)));
+  if (same.length) rows[0].area += `, including topstitching on: ${same.map(region => label(region).toLowerCase()).join(', ')}`;
+  normaliseStitchLines(settings.lines).filter(line => !line.hidden).forEach((line, index) => rows.push({
+    area: `Drawn line ${index + 1}, ${line.view === 'both' ? 'front and back' : line.view}${line.mirror ? ', mirrored' : ''} (follow the garment drawing)`, ...spell({ ...line.settings, color: line.settings.color ?? settings.global?.color }) }));
   return rows;
 }
 

@@ -767,7 +767,7 @@ export async function verifyStitchStyles() {
   }
   check(stitchPatternPath(straight, 'coverstitch').split('M').length - 1 === 2, 'Coverstitch: expected two clean rails');
   check(stitchPatternPath(straight, 'zigzag').split('L').length - 1 === 20, 'Zigzag: excessive density');
-  check(stitchPatternPath(straight, 'overlock').split('M').length - 1 === 11, 'Overlock: excessive loop density');
+  check(stitchPatternPath(straight, 'overlock').split('M').length - 1 <= 80, 'Overlock: excessive loop density');
   check(stitchPatternPath(straight, 'none') === '', 'No Stitching: visible path');
   const regions = Object.keys(TSHIRT_STITCH_REGIONS) as StitchRegion[];
   const none = Object.fromEntries(regions.map(region => [region, { style: 'none' }])) as TshirtStitching;

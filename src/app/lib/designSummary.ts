@@ -169,7 +169,7 @@ export function designSummary(specs: Data): DesignSummary {
     ...(Number(state.torsoCrop) > 0 ? row('bodyCrop', `${text(state.torsoCrop)}%`) : []),
     ...hemRows(object(state.tshirtHemStyles)),
     ...choice('stitching', specs.stitchingType ?? state.stitchingType),
-    ...Object.entries(object(state.tshirtStitching)).filter(([key]) => key !== 'global').flatMap(([key, value]) => row(STITCHED[key] ? 'stitch_' + STITCHED[key] : 'stitch_' + key, picked(object(value).style) && named(object(value).style))),
+    ...Object.entries(object(state.tshirtStitching)).filter(([key]) => !['global', 'added', 'lines', 'hidden'].includes(key) && (!/^(hood|hoodSeam|pocket)$/.test(key) || [object(state.tshirtStitching).added].flat().includes(key))).flatMap(([key, value]) => row(STITCHED[key] ? 'stitch_' + STITCHED[key] : 'stitch_' + key, picked(object(value).style) && named(object(value).style))),
     ...choice('wash', specs.fadingType ?? state.fadingType), ...row('wash', washType && (/dye|wash/i.test(washType) ? plain(washType) : plain(washType) + ' wash')),
     ...row('fades', unique(list(wash.fades).filter(fade => !fade.hidden).map(fade => FADE_LOOKS[text(fade.look) as FadeLook]?.name ?? '')).join(', ')),
     ...trim('threadColour', specs.stitchingColor), ...trim('neckTrim', specs.neckTrimColor), ...trim('sleeveTrim', specs.sleeveTrimColor), ...trim('cuffTrim', specs.cuffTrimColor), ...trim('pocketTrim', specs.pocketTrimColor),

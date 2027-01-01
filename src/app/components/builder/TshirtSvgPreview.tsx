@@ -57,6 +57,9 @@ import { partTextureIntensity, type FabricTextureIntensity } from '../../data/fa
 import { washSvg, type GarmentWash, type WashBounds, type WashTool } from '../../data/garmentWash';
 import { WashEditor } from './WashFinish';
 import { FadeEditor } from './FadeEditor';
+import { SewnStitchLayer, StitchLineEditor, type StitchLineTools } from './SewnStitches';
+import { constructionStitchRows, extraStitchRows } from '../../data/constructionStitchRows';
+import { normaliseStitchLines } from '../../data/stitchLines';
 import { washedThread } from '../../data/garmentFades';
 import { LayerOutline, PartOutline } from './PartOutline';
 import { ConstructionRegionHitTargets } from './ConstructionRegionHitTargets';
@@ -324,6 +327,7 @@ export interface TshirtSvgPreviewProps {
   garmentWash?: GarmentWash;
   showWash?: boolean;
   washTool?: WashTool;
+  stitchLineTools?: StitchLineTools;
   fadeEditor?: { selectedId: string | null; onSelect: (id: string | null) => void };
   onWashToolChange?: (tool: WashTool) => void;
   onWashChange?: (wash: GarmentWash) => void;
@@ -869,7 +873,7 @@ function PreviewLayer({
         })}
         {finish && <div className="pointer-events-none absolute inset-0 [&>svg]:h-full [&>svg]:w-full" aria-hidden dangerouslySetInnerHTML={{ __html: finish }} />}
         {layer.constructionSvg && <div className="absolute inset-0"><InlineSvg paintMask={layer.constructionMask} raw={layer.constructionSvg} fill="#141414" fabricColor={fill} linework regions={regions} /></div>}
-        {layer.stitchSvg && <div className="absolute inset-0 [&_path]:[stroke:var(--imported-thread)] [&_path]:[stroke-width:var(--imported-thread-weight)] [&_path]:[stroke-linejoin:round]" style={{ '--imported-thread': layer.stitchColor ?? '#b09c72', '--imported-thread-weight': Math.max(0, (layer.stitchWeight ?? 1) - 1) * 20 } as CSSProperties}><InlineSvg paintMask={layer.stitchMask} raw={layer.stitchSvg} fill={layer.stitchColor ?? '#b09c72'} fabricColor={fill} linework /></div>}
+        {layer.stitchSvg && <div className="absolute inset-0 [&_path:not([data-sewn-thread]_*)]:[stroke:var(--imported-thread)] [&_path:not([data-sewn-thread]_*)]:[stroke-width:var(--imported-thread-weight)] [&_path:not([data-sewn-thread]_*)]:[stroke-linejoin:round]" style={{ '--imported-thread': layer.stitchColor ?? '#b09c72', '--imported-thread-weight': Math.max(0, (layer.stitchWeight ?? 1) - 1) * 20 } as CSSProperties}><InlineSvg paintMask={layer.stitchMask} raw={layer.stitchSvg} fill={layer.stitchColor ?? '#b09c72'} fabricColor={fill} linework /></div>}
       </div>
       </div>
     </div>
@@ -1047,6 +1051,7 @@ function TshirtSvgPreviewView({
   showWash = true,
   washTool,
   fadeEditor,
+  stitchLineTools,
   onWashToolChange,
   onWashChange,
   garmentType,
@@ -2047,11 +2052,14 @@ function TshirtSvgPreviewView({
     });
   }, [garmentType, garmentDetails, detailView, layers]);
 
-  const { geometry: stitchGeometry } = useStitchGeometry(layers, fit ?? 'slim', Boolean(stitchEditor),technical);
+  const { geometry: drawnStitchGeometry } = useStitchGeometry(layers, fit ?? 'slim', Boolean(stitchEditor),technical);
+  const wantsExtraSeams = Boolean(stitchEditor || tshirtStitching?.added?.length) && !customAssetState?.importedGarment;
+  const extraSeams = useMemo(() => wantsExtraSeams ? extraStitchRows(layers, constructionStitchRows(layers)) : {}, [wantsExtraSeams, layers]);
+  const stitchGeometry = useMemo(() => drawnStitchGeometry && { ...drawnStitchGeometry, rows: { ...drawnStitchGeometry.rows, ...extraSeams }, extra: Object.keys(extraSeams) as (keyof typeof extraSeams)[] }, [drawnStitchGeometry, extraSeams]);
   const styledHoodieStitches = garmentType === 'hoodie' && Boolean(tshirtStitching &&
-    Object.values(tshirtStitching).some(settings => settings && Object.keys(settings).length));
+    Object.values(tshirtStitching).some(settings => settings && !Array.isArray(settings) && Object.keys(settings).length));
   const visibleStitchRegions = stitchGeometry ? availableStitchRegions(stitchGeometry, tshirtHemStyles) : [];
-  const focusedStitchRegion = stitchEditor&&stitchGeometry?chooseStitchFocusRegion(stitchRegionsWithInk(stitchGeometry,tshirtStitching??{},tshirtHemStyles),stitchEditor.region):undefined;
+  const focusedStitchRegion = stitchEditor&&stitchGeometry?visibleStitchRegions.includes(stitchEditor.region)?stitchEditor.region:chooseStitchFocusRegion(stitchRegionsWithInk(stitchGeometry,tshirtStitching??{},tshirtHemStyles),stitchEditor.region):undefined;
   const stitchCamera = stitchEditor?.closeUp && stitchGeometry && focusedStitchRegion
     ? stitchFocus(stitchGeometry, focusedStitchRegion) : { x: 1024, y: 1024, scale: 1 };
   const detailCamera = (() => {
@@ -2229,6 +2237,7 @@ function TshirtSvgPreviewView({
           if (styledHoodieStitches && sourceLayer.displayName === 'Edge stitching' &&
               /^(bodyHem|sleeveHemLeft|sleeveHemRight)Stitching$/.test(id)) return null;
           if (id === 'stitchingHoodFacing' && !hoodZipMouth) return null;
+          if (id === 'hoodiePocketStitching' && (tshirtStitching?.hidden || tshirtStitching?.added?.includes('pocket'))) return null;
           if (hoodieFront && ((hoodPocket || fullFrontZip) && ['pocket', 'hoodiePocketOutline', 'hoodiePocketStitching'].includes(id) ||
             addedHoodCord && id === 'drawstring' || hoodZipMouth && ['hoodOverlap', 'hoodFaceSeams'].includes(id))) return null;
           if (sourceLayer.id === 'stitching' && (garmentType === 'tshirt'||garmentType==='trousers'&&selection.base==='studio-sweatpants:performance') ||
@@ -2330,6 +2339,10 @@ function TshirtSvgPreviewView({
 
         {garmentType==='tshirt'&&!tankTop&&(technical||['slim','regular','boxy','oversized'].includes(fit??''))&&
           <TechnicalLinework previewInk={!technicalView && !customAssetState?.importedGarment} polo={Boolean(detailBounds?.polo)} completeOutline={!customAssetState?.importedGarment} visibleClip={stitchOpeningClip} onSurfacesChange={receiveVisibleSurfaces} repairOnly geometryMarkup={settledGeometry} colour={constructionColor(bodyColor)} stitchOnlyHems={['sleeveHemLeft','sleeveHemRight','bodyHem','underlayerHemLeft','underlayerHemRight'].join(',')}/>}
+        {washBounds && (tshirtStitching?.added?.length || tshirtStitching?.lines?.length) ? <div className="pointer-events-none absolute inset-0" style={{ clipPath: stitchOpeningClip ? `url(#${openingClipPrefix}-sewn)` : undefined, zIndex: garmentType === 'hoodie' ? 44 : 90 }}>
+          {stitchOpeningClip && <svg className="absolute h-0 w-0" aria-hidden><defs><clipPath id={`${openingClipPrefix}-sewn`} clipPathUnits="objectBoundingBox"><path d={stitchOpeningClip} transform="scale(0.00048828125)" clipRule="evenodd"/></clipPath></defs></svg>}
+          <SewnStitchLayer layers={layers} settings={tshirtStitching} extras={extraSeams} bounds={washBounds} view={detailView} colour={stitchingColor ?? '#B0B0B0'} fabric={fabricColor} partColors={partColors} threadFade={threadFade} zIndex={1}/></div> : null}
+        {stitchLineTools && washBounds && <StitchLineEditor key={`lines-${detailView}`} lines={normaliseStitchLines(tshirtStitching?.lines)} bounds={washBounds} view={detailView} tools={stitchLineTools}/>}
         {poloLeafEdge && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{zIndex:252}} aria-hidden="true">
           <path data-polo-leaf-edge="" d={poloLeafEdge} fill="none" stroke={constructionColor(bodyColor)} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>}
