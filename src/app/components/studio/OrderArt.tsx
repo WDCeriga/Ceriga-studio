@@ -51,6 +51,12 @@ export function OrderArt({ order, project, size = 'md' }: { order: UserOrder; pr
   );
 }
 
+const TINT: [RegExp, number][] = [[/hood/i, 1], [/sweat|crew|jumper/i, 3], [/tank|vest/i, 5], [/trouser|jogger|pant|short/i, 4], [/tee|t-?shirt|shirt/i, 2]];
+/** The tile behind an order's picture: a colour for the garment type, like the Home tiles. */
+export function orderTint(o: UserOrder) {
+  return `var(--hue-tile-${o.kind === 'tech-pack' ? 4 : TINT.find(([re]) => re.test(o.garmentType))?.[1] ?? 3})`;
+}
+
 export type StatusTone = 'red' | 'amber' | 'blue' | 'green' | 'violet' | 'grey';
 /** What an order's state means to the customer, with one colour per meaning (shared by Orders and Inbox). */
 export function orderStatus(order: UserOrder): { label: string; tone: StatusTone } {

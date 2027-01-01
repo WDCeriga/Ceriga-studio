@@ -7,7 +7,7 @@ import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpRight,
 import { useUserOrdersState, type UserOrder, type UserOrderKind } from '../data/userOrders';
 import { useProjects } from '../hooks/useProjects';
 import { OrderRun } from '../components/studio/OrderRun';
-import { OrderArt, StatusBadge, orderStatus } from '../components/studio/OrderArt';
+import { OrderArt, StatusBadge, orderStatus, orderTint } from '../components/studio/OrderArt';
 import { euro, orderNextStep, units } from '../lib/appOverview';
 import { orderReference } from '../lib/factoryOrderHistory';
 import { builderPath } from '../lib/projectFlow';
@@ -39,13 +39,6 @@ const dateOf = (o: UserOrder) => { const t = Date.parse(o.orderDate); return Num
 /** The order's price: its fixed total, or what was paid for the quote the customer chose. */
 const totalOf = (o: UserOrder) => o.total ?? (o.paidAmountCents != null ? o.paidAmountCents / 100 : null);
 const spentOn = (o: UserOrder) => (o.paidAmountCents != null ? o.paidAmountCents / 100 : ['paid', 'processing', 'shipping', 'completed', 'ready'].includes(o.status) ? o.total ?? 0 : 0);
-
-const TINT: [RegExp, number][] = [[/hood/i, 1], [/sweat|crew|jumper/i, 3], [/tank|vest/i, 5], [/trouser|jogger|pant|short/i, 4], [/tee|t-?shirt|shirt/i, 2]];
-/** The card's backdrop: a colour for the garment type, like the Home tiles. The ordered colour shows as a swatch instead. */
-function stageTint(o: UserOrder) {
-  const tile = o.kind === 'tech-pack' ? 4 : TINT.find(([re]) => re.test(o.garmentType))?.[1] ?? 3;
-  return `var(--hue-tile-${tile})`;
-}
 
 function Select({ label, value, options, onChange }: { label: string; value: string | null; options: { key: string; label: string }[]; onChange: (v: string | null) => void }) {
   return <MenuSelect label={label} className="op-select" active={Boolean(value)} value={value ?? ''}
@@ -90,7 +83,7 @@ function OrderCard({ order: o, project, projectHref }: { order: UserOrder; proje
   const p = price(o, t);
   return (
     <article className="oc" data-you={statusOf(o) === 'you' || undefined}>
-      <Link to={`/orders/${o.id}`} className="oc-stage" style={{ background: stageTint(o) }} aria-label={t('ordersPage.openOrder', { name: o.productName })}>
+      <Link to={`/orders/${o.id}`} className="oc-stage" style={{ background: orderTint(o) }} aria-label={t('ordersPage.openOrder', { name: o.productName })}>
         <span className="oc-badge"><StatusBadge order={o} /></span>
         <OrderArt order={o} project={project} size="lg" />
       </Link>
@@ -281,7 +274,7 @@ export function Orders() {
                 <div key={o.id} className="ot-row" role="row" data-you={statusOf(o) === 'you' || undefined}>
                   <span role="cell" className="ot-c-order">
                     <Link to={`/orders/${o.id}`} className="ot-order">
-                      <span className="ot-thumb" style={{ background: stageTint(o) }}><OrderArt order={o} project={project} /></span>
+                      <span className="ot-thumb" style={{ background: orderTint(o) }}><OrderArt order={o} project={project} /></span>
                       <span className="ot-name"><b>{o.productName}</b><small>{orderReference(o.id)}</small></span>
                     </Link>
                   </span>
