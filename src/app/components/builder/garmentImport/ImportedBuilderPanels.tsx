@@ -6,6 +6,8 @@ import { importedColourPanels } from '../../../data/importedGarmentColourPanels'
 import { constructionRegionsForView, separateConstructionControls, type ConstructionRegion } from '../../../data/importedConstructionRegions';
 import { CONSTRUCTION_TYPE_LABELS, CONSTRUCTION_TYPE_HINTS, CONSTRUCTION_TYPE_OPTIONS, CONSTRUCTION_TYPE_PAGES, detectConstructionTypes, importedConstructionTypes } from '../../../data/importedConstructionTypes';
 import { MaterialSelect } from '../shell/MaterialSelect';
+import { FlapControls } from './FlapControls';
+import { drawnFlaps, flapFastener } from '../../../data/importedFlaps';
 import './garment-import.css';
 
 type View = 'front' | 'back';
@@ -63,6 +65,7 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
     .filter(group => categories.includes(group.category))
     .map(group => ({ ...group, parts: group.parts.filter(part => part.view === view && !removed.has(parentId(part.id))), details: group.details.filter(detail => detail.view === view && !removed.has(detail.partId)) }))
     .filter(group => group.parts.length || group.details.length);
+  const flaps = categories.includes('trims-details') ? drawnFlaps(value, view).filter(flap => !removed.has(flap.id) && !removed.has(flap.part)) : [], fasteners = new Set(drawnFlaps(value, view).map(flap => flap.id));
   const removedHere = [...removed].map(id => regions.find(region => region.id === id)).filter((region): region is ConstructionRegion =>
     Boolean(region && region.view === view && categories.includes(region.builderCategory as Category)));
   const removedZips = zips.filter(zip => zip.hidden && (zip.view ?? 'front') === view && categories.includes('Details & trims' as Category));
@@ -75,6 +78,8 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
       const on = Boolean(selectedId && ids.includes(selectedId));
       const zip = zipOf(ids);
       if (zip && listed.has(zip.id)) return null;
+      // The snap or button of a flap has its own controls below.
+      if (ids.every(id => fasteners.has(id))) return null;
       if (zip) listed.add(zip.id);
       const zipName = zip && (zip.importedClosureParts ? zip.name : group.name);
       if (zip) return zip.hidden ? null : <li key={group.id} data-selected={selectedZipId === zip.id || undefined}>
@@ -92,6 +97,7 @@ export function ImportedPartsInspector({ title, value, view, categories, colors,
             onChange={event => onChange({ ...value, hiddenDetailGroups: event.target.checked ? value.hiddenDetailGroups?.filter(id => id !== group.id) : [...(value.hiddenDetailGroups ?? []), group.id] })}/>}
       </li>;
     })}</ul> : <p className="ib-empty">Nothing here on the {view}.</p>}
+    {flaps.map(flap => <FlapControls key={flap.id} flap={flap} value={value} colors={colors} folded={Boolean(selectedZipId && zips.some(zip => zip.id === selectedZipId))} onOpen={() => onZip?.(null)} onColor={onColor} onChange={onChange}/>)}
     {extra}
     {note && <p className="ib-note">{note}</p>}
     {groups.length > 0 && <p className="ib-note">Select a part, then press Delete to remove it.</p>}
@@ -112,6 +118,7 @@ const lower = (text: string) => /^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowe
  */
 export function importedConstructionPages(garment: ImportedGarment): ImportedConstructionPage[] {
   const pages: ImportedConstructionPage[] = [];
+  const flapNames = new Map(drawnFlaps(garment, 'front').map(flap => [flap.id, flapFastener(garment, flap).name.toLowerCase()]));
   const has = (...types: string[]) => garment.parts.some(part => part.view !== 'back' && types.includes(part.semanticType));
   const isTop = has('body') && has('neckband', 'collar', 'hood', 'sleeve');
   for (const [id, fallback] of PART_PAGES) {
@@ -125,7 +132,7 @@ export function importedConstructionPages(garment: ImportedGarment): ImportedCon
     }
     // "Left cuff" and "Right cuff" are one cuff page: sides and views are dropped from the names.
     // However many pieces a zip was drawn as, it is a zip.
-    const names = [...new Set(parts.map(part => (part.semanticType === 'zip' ? 'zip' : part.userFacingName || part.name || '').replace(/\s*\((front|back)\)\s*$/i, '').replace(/^(image[- ])?(left|right)[- ]+/i, '').replace(/\b(front|back)[- ]+(left|right)[- ]+/i, '').trim().replace(/\b[A-Z][a-z]+\b/g, word => word.toLowerCase())).filter(Boolean).map(cap))];
+    const names = [...new Set(parts.map(part => (part.semanticType === 'zip' ? 'zip' : flapNames.get(part.id) || part.userFacingName || part.name || '').replace(/\s*\((front|back)\)\s*$/i, '').replace(/^(image[- ])?(left|right)[- ]+/i, '').replace(/\b(front|back)[- ]+(left|right)[- ]+/i, '').trim().replace(/\b[A-Z][a-z]+\b/g, word => word.toLowerCase())).filter(Boolean).map(cap))];
     const label = id === 'Details & trims' || !names.length ? fallback : names.length <= 2 ? [names[0], ...names.slice(1).map(lower)].join(' & ') : `${names[0]} & more`;
     const listed = names.length ? [names[0], ...names.slice(1, 4).map(lower)].join(', ') + (names.length > 4 ? '…' : '') : '';
     pages.push({ id, label, hint: listed && listed !== label ? listed : 'Type, colour and fabric' });

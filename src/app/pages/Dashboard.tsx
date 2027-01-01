@@ -8,6 +8,7 @@ import { builderPath } from '../lib/projectFlow';
 import { formatRelativeTime, type ProjectListItem } from '../lib/projectsDb';
 import { euro, garmentLabel, orderNextStep, orderStage, projectSource, units } from '../lib/appOverview';
 import { ProjectThumb, projectTypeLabel } from '../components/studio/ProjectThumb';
+import { ClothRun } from '../components/studio/OrderRun';
 import { GarmentFlatIcon } from '../components/studio/GarmentFlatIcon';
 import { BrandCard } from '../components/studio/BrandCard';
 import { SECTIONS, builderSection, projectColour } from '../lib/builderSections';
@@ -38,7 +39,6 @@ const PRESETS = [
 ];
 
 const ORDER_THUMB: Record<string, string> = { hoodie: smHoodie, sweatshirt: smSweat, 't-shirt': smTee, tshirt: smTee, trousers: smJogger, tank: presetTank };
-const TRACK = ['Sample', 'Approved', 'Production', 'Quality', 'Shipping'] as const;
 const STAGE_BG = ['var(--hm-putty)', 'var(--hm-cloud)', 'var(--hm-sand)'];
 
 /** Types the dashboard greeting out once per visit. The full text holds the space, so nothing below moves. */
@@ -351,7 +351,6 @@ export function Dashboard() {
                 <div className="hm-mfg" data-wide={recent.length === 0}>
                   {making.slice(0, 3).map((order, i) => {
                     const shipping = orderStage(order) === 'Shipping';
-                    const at = shipping ? 4 : 2;
                     const qty = units(order);
                     return (
                       <Link key={order.id} to={`/orders/${order.id}`} className="hm-mo">
@@ -360,8 +359,7 @@ export function Dashboard() {
                           <span style={{ minWidth: 0 }}><b>{order.productName}</b><span className="hm-sub">{qty ? t('dashboard.unitsCount', { count: qty }) : garmentLabel(order.garmentType)}</span></span>
                           <span className="hm-when">{order.statusLabel}{shipping && order.tracking ? <small>{label('Tracking added')}</small> : null}</span>
                         </span>
-                        <span className="hm-track" aria-hidden="true">{TRACK.map((t, k) => <i key={t} data-s={k < at ? 'on' : k === at ? 'now' : undefined} />)}</span>
-                        {i === 0 && <span className="hm-tl" aria-hidden="true">{TRACK.map((t, k) => <span key={t} data-on={k <= at}>{label(t)}</span>)}</span>}
+                        <ClothRun progress={shipping ? .875 : .375} colour={order.specifications?.color} />
                       </Link>
                     );
                   })}

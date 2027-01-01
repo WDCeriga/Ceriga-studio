@@ -415,6 +415,41 @@ const relaxedScubaHood = {
   backSeams: 'M 1024 267 L 1024 799',
 };
 
+/** Draw the hood opening in towards the point where the cord comes out, as a pulled cord does. */
+function drawInOpening(path: string, opening: string, pull: number) {
+  if (!pull || !path) return path;
+  const ys = flattenPathContours(opening, 2).flat().map(point => point.y), top = Math.min(...ys), bottom = Math.max(...ys);
+  return path.replace(/(-?[\d.]+) (-?[\d.]+)/g, (_, px, py) => {
+    const x = Number(px), y = Number(py), hold = y <= bottom ? 1 : Math.max(0, 1 - (y - bottom) / 200), up = Math.max(0, (bottom - y) / (bottom - top));
+    return `${(1024 + (x - 1024) * (1 - .3 * pull * hold)).toFixed(2)} ${(y + (bottom - top) * .24 * pull * up).toFixed(2)}`;
+  });
+}
+/** The opening, a hair outside its own outline. */
+function widerOpening(opening: string, margin: number) {
+  const ring = flattenPathContours(opening, 2).flat(), cy = (Math.min(...ring.map(point => point.y)) + Math.max(...ring.map(point => point.y))) / 2;
+  return 'M ' + ring.map(({ x, y }) => { const far = Math.hypot(x - 1024, y - cy) || 1; return `${(x + (x - 1024) / far * margin).toFixed(1)} ${(y + (y - cy) / far * margin).toFixed(1)}`; }).join(' L ') + ' Z';
+}
+/** Soft folds where the gathered fabric bunches up around the opening: each starts at the casing and fades out to a point. */
+function openingGathers(casing: string, pull: number, room = 112) {
+  const ring = flattenPathContours(casing, 2).flat();
+  if (!pull || ring.length < 8) return '';
+  const top = Math.min(...ring.map(point => point.y)), bottom = Math.max(...ring.map(point => point.y)), cy = top + (bottom - top) * .48;
+  const lengths = ring.map((point, i) => { const next = ring[(i + 1) % ring.length]; return Math.hypot(next.x - point.x, next.y - point.y); });
+  const total = lengths.reduce((sum, value) => sum + value, 0), count = 22, reaches = [1, .55, .8, .45, .9, .62, .74];
+  let folds = '', index = 0, walked = 0;
+  for (let i = 0; i < count; i++) {
+    const at = total * (i + .5) / count;
+    while (walked + lengths[index] < at) walked += lengths[index++];
+    const a = ring[index], b = ring[(index + 1) % ring.length], t = (at - walked) / (lengths[index] || 1), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+    // The two sides meet at the bottom, where the cord comes out.
+    if (y > bottom - (bottom - top) * .3) continue;
+    const far = Math.hypot(x - 1024, y - cy) || 1, ux = (x - 1024) / far, uy = (y - cy) / far, reach = room * (.2 + .8 * reaches[i % 7]) * pull, half = 2.2 + 2.6 * pull, bend = (i % 2 ? 7 : -7) * pull;
+    const at2 = (along: number, aside: number) => `${(x + ux * along - uy * aside).toFixed(1)} ${(y + uy * along + ux * aside).toFixed(1)}`;
+    folds += `M ${at2(0, -half)} Q ${at2(reach * .45, bend - half * .4)} ${at2(reach, bend * 1.6)} Q ${at2(reach * .45, bend + half * .4)} ${at2(0, half)} Z `;
+  }
+  return folds;
+}
+
 /** Replace the closed face contour with an open facing sewn into the two zip tapes. */
 export function joinHoodFaceToZip(raw: string, left: {x:number;y:number}, right: {x:number;y:number}) {
   const upperCount = Number(raw.match(/data-hood-face="(\d+)"/)?.[1]);
@@ -789,7 +824,9 @@ export function regularHoodieLayers(
     const stitch = `M 877 ${HOODLESS_NECK_Y + 10} ${hoodieNeckCurve(neckDepth + 10, pointedNeck, `1171 ${HOODLESS_NECK_Y + 10}`)}`;
     if (!rawNeck) add('stitching', 'Neckline stitching', stitchSvg(stitch), 42, undefined, thread);
   } else {
-    const shape = scuba ? (lowHood ? relaxedScubaHood : scubaHood) : lowHood ? relaxedHood : hood;
+    const drawn = scuba ? (lowHood ? relaxedScubaHood : scubaHood) : lowHood ? relaxedHood : hood;
+    const pulled = front ? Math.max(0, Math.min(1, Number(selection.hoodieCordPull) || 0)) : 0;
+    const shape = pulled ? { ...drawn, opening: drawInOpening(drawn.opening, drawn.opening, pulled), frontSeams: drawInOpening(drawn.frontSeams, drawn.opening, pulled) } : drawn;
     const shell = front ? shape.front : shape.back;
     const panelSeams = profile === 'three-panel'
       ? (lowHood ? (scuba ? (front ? '' : 'M 945 271 C 923 426 918 630 945 779 M 1103 271 C 1125 426 1130 630 1103 779')
@@ -810,10 +847,12 @@ export function regularHoodieLayers(
     layers.at(-1)!.measurementUnderarm = point(hoodAnchor(1320, 650, hoodScale));
     if (front) {
       const lined = selection.hoodieLining !== 'single';
-      const face = (raw: string) => profileHood(raw.replace('<svg ', '<svg data-hood-face="' + (shape === relaxedScubaHood ? 3 : 2) + '" '));
+      const face = (raw: string) => profileHood(raw.replace('<svg ', '<svg data-hood-face="' + (drawn === relaxedScubaHood ? 3 : 2) + '" '));
       add(lined ? 'hoodLining' : 'hoodInterior', lined ? 'Hood lining' : 'Inside hood', face(panel(shape.opening)), 34,
         { role: 'interior', interior: true, exteriorPartId: 'hood', hoodieColour: 'hood-inside', surface: lined ? 'lining' : 'reverse' });
       add('hoodFaceOutline', 'Hood face opening', face(seam(shape.opening, 5)), 40);
+      const gathers = openingGathers(widerOpening(shape.opening, 3), pulled, lowHood ? 58 : 112);
+      if (gathers) add('hoodGathers', 'Hood gathers', profileHood(svg(`<path data-fixed-ink="true" fill="#141414" opacity=".3" d="${gathers}"/>`)), 39);
       if (frontSeams && selection.hoodOpeningFinish !== 'raw') add('hoodFaceSeams', 'Hood face seams', profileHood(seam(frontSeams, 5)), 40);
     }
     add('outline', 'Hood outline', profileHood(seam(`${shell} ${hoodLines}`, 5)), 40);

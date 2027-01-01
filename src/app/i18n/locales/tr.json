@@ -14120,6 +14120,7 @@
     "quantitiesAndQuote": "Adet ve teklif"
   },
   "inbox": {
+    "updates": "Güncellemeler",
     "groupAll": "Tümü",
     "groupOrders": "Siparişler",
     "groupQuotes": "Teklifler",
@@ -14700,5 +14701,43 @@
     "removeFromCollection": "Koleksiyondan kaldır",
     "priceAria": "{{label}} fiyatı",
     "collectionName": "Koleksiyon adı"
+  },
+  "flap": {
+    "open": "Kapağı aç",
+    "close": "Kapağı kapat",
+    "fastening": "Kapak bağlantısı",
+    "snap": "Çıtçıt",
+    "button": "Düğme",
+    "colourOf": "{{name}} rengi",
+    "sizeOf": "{{name}} boyutu",
+    "openOrClose": "Kapağı aç veya kapat",
+    "doneUp": "Kapalı",
+    "undone": "Açık",
+    "pressHint": "Ya da giysinin üzerinde basın.",
+    "style": "Stil",
+    "size": "Boyut"
+  },
+  "hoodCord": {
+    "holes": "Kordon delikleri",
+    "drawingShows": "Çizimde görünen",
+    "pullLeft": "{{name}} çek, sol uç",
+    "pullRight": "{{name}} çek, sağ uç",
+    "loose": "Gevşek",
+    "tight": "%{{n}} sıkı",
+    "ends": "Kordon uçları",
+    "drawOwn": "Kendin çiz",
+    "hoodUp": "Kapüşonu kaldır",
+    "hoodDown": "Kapüşonu indir",
+    "clickUp": "Kapüşonu kaldırmak için tıklayın",
+    "clickDown": "Kapüşonu indirmek için tıklayın",
+    "tightness": "Kordon sıkılığı",
+    "tip_cylinder": "Metal silindir",
+    "tip_cone": "Metal koni",
+    "tip_bullet": "Metal mermi uç",
+    "tip_plastic": "Plastik kaplama",
+    "tip_shrink": "Isıyla daralan uç",
+    "tip_rubber": "Kauçuk kalıp uç",
+    "tip_knot": "Düğümlü, uçsuz",
+    "tip_custom": "Özel şekil"
   }
 }

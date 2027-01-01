@@ -14120,6 +14120,7 @@
     "quantitiesAndQuote": "Cantidades y presupuesto"
   },
   "inbox": {
+    "updates": "Novedades",
     "groupAll": "Todos",
     "groupOrders": "Pedidos",
     "groupQuotes": "Presupuestos",
@@ -14700,5 +14701,43 @@
     "removeFromCollection": "Quitar de la colección",
     "priceAria": "Precio {{label}}",
     "collectionName": "Nombre de la colección"
+  },
+  "flap": {
+    "open": "Abrir la solapa",
+    "close": "Cerrar la solapa",
+    "fastening": "Cierre de la solapa",
+    "snap": "Broche",
+    "button": "Botón",
+    "colourOf": "Color: {{name}}",
+    "sizeOf": "Tamaño: {{name}}",
+    "openOrClose": "Abrir o cerrar la solapa",
+    "doneUp": "Cerrada",
+    "undone": "Abierta",
+    "pressHint": "O púlsalo en la prenda.",
+    "style": "Estilo",
+    "size": "Tamaño"
+  },
+  "hoodCord": {
+    "holes": "Ojales del cordón",
+    "drawingShows": "El dibujo muestra",
+    "pullLeft": "Tirar de {{name}}, extremo izquierdo",
+    "pullRight": "Tirar de {{name}}, extremo derecho",
+    "loose": "Suelto",
+    "tight": "{{n}} % apretado",
+    "ends": "Extremos del cordón",
+    "drawOwn": "Dibuja el tuyo",
+    "hoodUp": "Subir la capucha",
+    "hoodDown": "Bajar la capucha",
+    "clickUp": "Haz clic para subir la capucha",
+    "clickDown": "Haz clic para bajar la capucha",
+    "tightness": "Tensión del cordón",
+    "tip_cylinder": "Cilindro metálico",
+    "tip_cone": "Cono metálico",
+    "tip_bullet": "Bala metálica",
+    "tip_plastic": "Baño plástico",
+    "tip_shrink": "Punta termorretráctil",
+    "tip_rubber": "Punta de goma moldeada",
+    "tip_knot": "Con nudo, sin punta",
+    "tip_custom": "Forma personalizada"
   }
 }

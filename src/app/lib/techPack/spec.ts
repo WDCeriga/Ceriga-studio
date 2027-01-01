@@ -30,6 +30,7 @@ import { ORDER_SIZE_KEYS, type OrderSizeKey } from '../../data/builderSteps';
 import { resolveHemSettings } from '../../data/tshirtHemStyles';
 import { resolveHoodieFinish } from '../../data/hoodieFinishes';
 import { HOODIE_NECKLINES, HOODIE_POSITIONS, HOODIE_PROFILES, HOODIE_TYPES } from '../../data/hoodieNecklines';
+import { cordPull, EYELET_STYLES, TIP_STYLES } from '../../data/hoodieTrimAssets';
 import { HOODIE_SLEEVES } from '../../data/regularHoodie';
 import { PLACKETS, PLACKET_ENDS, buttonRowSpec, isBare, isSplit } from '../../data/buttonRow';
 import { GARMENT_DETAIL_ASSETS, GARMENT_DETAIL_OPTIONS, ZIP_PULL_MATERIALS, ZIP_TEETH, detailAsset, type GarmentDetail } from '../../data/garmentDetails';
@@ -402,6 +403,12 @@ function detailSpecs(source: TechPackSource): DetailSpec[] {
       if (patch.text2) rows.push({ label: 'Second line', value: `“${patch.text2}”`, swatch: hexOf(patch.text2Colour ?? patch.textColour) });
       if (patch.artwork) rows.push({ label: 'Logo', value: `${patch.artworkName || 'Customer logo'} · supplied as a PNG file` });
     }
+    if (detail.type === 'drawstring') {
+      const trim = detail.hoodieTrim ?? {}, pick = (options: readonly (readonly [string, string])[], id: string) => options.find(([key]) => key === id)?.[1] ?? words(id);
+      if (detail.variant !== 'cord-elastic') rows.push({ label: 'Cord ends', value: pick(TIP_STYLES, trim.tip ?? 'cylinder') });
+      rows.push({ label: 'Cord holes', value: pick(EYELET_STYLES, trim.eyelet ?? 'stitched') });
+      if (cordPull(trim)) rows.push({ label: 'Drawing shows', value: 'The hood with its cord pulled. Cut and measure the hood with the cord loose.' });
+    }
     if (detail.type === 'zip') {
       const parts = [hexName(detail.zipTeethColor) && `teeth ${hexName(detail.zipTeethColor)}`, hexName(detail.zipSliderColor) && `slider ${hexName(detail.zipSliderColor)}`, hexName(detail.zipPullColor) && `pull ${hexName(detail.zipPullColor)}`, detail.zipPullArt ? `own pull “${detail.zipPullArt.name}”` : detail.zipPullStyle && words(String(detail.zipPullStyle)) + ' pull'].filter(Boolean);
       const made = [detail.zipTeeth && `${ZIP_TEETH.find(type => type.id === detail.zipTeeth)?.label} zip`, detail.zipPullArt?.finish === 'picture' ? 'pull made as pictured' : detail.zipPullMaterial && `${ZIP_PULL_MATERIALS.find(material => material.id === detail.zipPullMaterial)?.label} pull`].filter(Boolean);
@@ -475,6 +482,7 @@ const pick = (options: readonly (readonly [string, string])[], value: string | u
 function hoodieRows(selection: Partial<Record<string, string>>, source?: TechPackSource): Row[] {
   const crewneck = selection.hoodieStyle === 'crewneck';
   const zip = (source?.state.garmentDetails ?? []).find(detail => detail.type === 'zip' && !detail.hidden && (detail.view ?? 'front') === 'front');
+  const cord = (source?.state.garmentDetails ?? []).find(detail => detail.type === 'drawstring' && !detail.hidden);
   const lining = source?.parts.find(part => /hood/i.test(part.label) && (part.interior || /lining/i.test(part.label)))?.fabric;
   const body = source?.parts.find(part => part.role === 'body')?.fabric;
   const rows: Row[] = [
@@ -490,7 +498,7 @@ function hoodieRows(selection: Partial<Record<string, string>>, source?: TechPac
       { label: 'Hood', value: `${pick(HOODIE_TYPES, selection.hoodieType, 'regular')} · ${pick(HOODIE_PROFILES, selection.hoodieProfile, 'standard')} · ${pick(HOODIE_POSITIONS, selection.hoodiePosition, 'raised')}` },
       { label: 'Hood opening', value: selection.hoodOpeningFinish === 'raw' ? 'Raw opening' : 'Stitched edge' },
       { label: 'Hood lining', value: selection.hoodieLining === 'single' ? 'Single layer' : lining && body && lining.name !== body.name ? `Double layer, lined in ${lining.name} (see Materials)` : 'Double layer, lined in the body fabric' },
-      { label: 'Drawcord', value: selection.hoodieDrawcord === 'on' ? 'Yes, with eyelets' : 'None' },
+      { label: 'Drawcord', value: cord ? 'Yes, see Details & trims' : selection.hoodieDrawcord === 'on' ? 'Yes, with eyelets' : 'None' },
     );
     if (selection.hoodOverlap === 'on') rows.push({ label: 'Hood front', value: 'Overlapping at the neck' });
   }

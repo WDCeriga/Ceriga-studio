@@ -3,6 +3,7 @@ import type { MultiPolygon } from 'polygon-clipping';
 import type { ResolvedGarmentLayer } from './garmentSvgCatalog';
 import type { DetailBounds, GarmentDetail } from './garmentDetails';
 import { openingSourcePolygons, transformOpeningPolygons, type OpeningGeometry, type OpeningPoint } from './garmentOpenings';
+import { isRowAsDrawn } from './importedButtons';
 import { isZipAsDrawn } from './importedZips';
 import { combine, evenOdd, grow, rings, type Ring } from './importedRegionEdits';
 
@@ -15,7 +16,7 @@ const TRIMS = new Set(['button', 'rivet', 'label', 'drawstring', 'decoration', '
 const INSIDE = /\b(inner|inside|interior|lining|facing|backing)\b/i;
 
 /** A zip that cuts the cloth itself. One still shown as the AI drew it, or drawn open with its own shape, does not. */
-export const isSewnZip = (detail: GarmentDetail) => !detail.opening?.rails && !isZipAsDrawn(detail);
+export const isSewnZip = (detail: GarmentDetail) => !detail.opening?.rails && !isZipAsDrawn(detail) && !isRowAsDrawn(detail);
 
 /** Cloth you see the inside of, such as a hood's inner panels: an outside zip never cuts it. */
 export const isInsideLayer = (layer: ResolvedGarmentLayer) => layer.id === 'innerBackNeck' || layer.category === 'lining' || Boolean(layer.fabricRegion?.interior || layer.openingInside)
@@ -111,7 +112,7 @@ export function importedOpenings(placed: Placed[], view: 'front' | 'back', trous
   const key = [{ layer: '', role: `${view}${trousers}`, matrix: '' }, ...sources.map(({ role, raw, matrix }) => ({ layer: raw, role, matrix: [matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f].map(n => n.toFixed(4)).join() }))];
   const known = last.find(item => item.key.length === key.length && item.key.every((entry, i) => entry.role === key[i].role && entry.matrix === key[i].matrix && entry.layer === key[i].layer));
   if (known) return known.result;
-  const by: Record<string, Ring[]> = {};
+  const by: Record<string, Ring[]> = {}, pieces: Ring[][] = [];
   // What you see of the inside: painted in the order the parts lie, so cloth folded over the front of a hood hides it again.
   let inside: Ring[] = [], lining: Ring[] = [];
   const linings: { id: string; hood: boolean; shape: Ring[] }[] = [];
@@ -119,6 +120,7 @@ export function importedOpenings(placed: Placed[], view: 'front' | 'back', trous
     const still = matrix.isIdentity || Math.abs(matrix.a - 1) + Math.abs(matrix.d - 1) + Math.abs(matrix.b) + Math.abs(matrix.c) + Math.abs(matrix.e) + Math.abs(matrix.f) < .01, shape = clothOf(raw);
     const put = still ? shape : toRings(transformOpeningPolygons(shape.map(ring => [[...ring, ring[0]].map(p => [p.X, p.Y] as [number, number])]), matrix));
     (by[role] ??= []).push(...put);
+    if (role === 'base' || role === 'hood' || role === 'neck') pieces.push(put);
     const hoodPanel = role === 'aperture' && layer.category === 'hood';
     if (role === 'aperture') inside = combine(inside, put, ctUnion); else if (inside.length) inside = combine(inside, put, ctDifference);
     if (hoodPanel) lining = combine(lining, put, ctUnion); else if (lining.length && role !== 'aperture') lining = combine(lining, put, ctDifference);
@@ -137,14 +139,16 @@ export function importedOpenings(placed: Placed[], view: 'front' | 'back', trous
     const front = view === 'front' && !trousers, // A hood drawn open to the seam has no cloth on the middle line itself, only on either side of it.
       hoodEnds = front && hood.length ? Array.from({ length: 21 }, (_, i) => runsAt(hood, center + (i - 10) * 6 + .3).at(-1)?.[1]).filter(y => y !== undefined) : [], hoodZipY = hoodEnds.length ? Math.max(...hoodEnds) : undefined;
     const neckRuns = front && neck.length ? runsAt(neck, center) : [];
+    // A collar drawn open has nothing on the middle line: the front starts where its own cloth does.
+    const collarY = front && neck.length && !neckRuns.length && down.length ? down[0][0] : undefined;
     const panels = ([['base', 'body', base], ['sleeves', 'body', sleeves], ['hood', 'neck', hood], ['neck', 'neck', neck], ['bodyHem', 'hem', hem]] as const)
       .filter(([, , shape]) => shape.length).map(([id, role, shape]) => ({ id, role, polygons: toPolygons(shape) }));
     const seen = hoodZipY === undefined ? undefined : Array.from({ length: 40 }, (_, i) => hoodZipY - 12 - i * 6)
       .map(y => linings.filter(item => [12.3, -12.3].some(aside => runsAt(item.shape, center + aside).some(([from, to]) => from < y && to > y))).at(-1)).find(Boolean);
     const hoodSeams = hoodZipY === undefined ? [] : panelSeams(linings.filter(item => item.hood).map(item => item.shape), neckSeam(center, hoodZipY));
-    result = { imported: true, ...(lining.length ? { hoodLining: toPolygons(joined(lining)) } : {}), ...(seen ? { hoodInsideId: seen.id } : {}), ...(hoodSeams.length ? { hoodSeams } : {}), frontNeckCenterX: center, hemY, ...(hoodZipY !== undefined ? { hoodZipY, necklineY: hoodZipY } : neckRuns.length ? { necklineY: neckRuns.at(-1)![1] } : {}),
-      ...(front && hoodZipY === undefined && neckRuns.length ? { tshirtFront: true } : {}),
-      openingGeometry: { version: 1, panels, fabric: toPolygons(fabric), ...(aperture.length ? { aperture: toPolygons(aperture) } : {}) } };
+    result = { imported: true, ...(lining.length ? { hoodLining: toPolygons(joined(lining)) } : {}), ...(seen ? { hoodInsideId: seen.id } : {}), ...(hoodSeams.length ? { hoodSeams } : {}), frontNeckCenterX: center, hemY, ...(hoodZipY !== undefined ? { hoodZipY, necklineY: hoodZipY } : neckRuns.length ? { necklineY: neckRuns.at(-1)![1] } : collarY !== undefined ? { necklineY: collarY } : {}),
+      ...(front && hoodZipY === undefined && (neckRuns.length || collarY !== undefined) ? { tshirtFront: true } : {}),
+      openingGeometry: { version: 1, panels, pieces: pieces.map(toPolygons), fabric: toPolygons(fabric), ...(aperture.length ? { aperture: toPolygons(aperture) } : {}) } };
   }
   last = [{ key, result }, ...last].slice(0, 12);
   return result;

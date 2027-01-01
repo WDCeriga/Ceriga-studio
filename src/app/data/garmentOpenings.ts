@@ -44,6 +44,8 @@ export interface OpeningGeometry {
   version: 1;
   panels: { id: string; role: OpeningSource['role']; polygons: MultiPolygon }[];
   fabric: MultiPolygon;
+  /** A drawn garment's own panels, one by one. */
+  pieces?: MultiPolygon[];
   aperture?: MultiPolygon;
   unavailableReason?: string;
 }
@@ -420,7 +422,14 @@ export function zipEdgeFit(detail: GarmentDetail, bounds: DetailBounds): ZipEdge
   if (openingNecklineReach(detail, bounds) === 0) try {
     const route = zipRoute(opening), { length } = route, { width } = opening;
     const profile = openingGapProfile(detail, width, length);
-    const region = zipRegion(route, geometry, bounds.imported);
+    let region = zipRegion(route, geometry, bounds.imported), stops = false;
+    if (geometry.pieces) {
+      // On a drawn garment the zip stops at the seam it was drawn up to: the yoke or flap past its end stays whole.
+      const beside = [.12, .3, .5, .7, .88].flatMap(part => { const a = route.at(length * part), b = route.at(length * part + 1); return [-1, 1].map(side => ({ x: a.x - (b.y - a.y) * side * width, y: a.y + (b.x - a.x) * side * width })); });
+      const past = [-1, length + 1].map(at => { const end = route.at(at < 0 ? 0 : length), next = route.at(at); return { x: end.x + (next.x - end.x) * width * .6, y: end.y + (next.y - end.y) * width * .6 }; });
+      const ends = geometry.pieces.filter(piece => past.some(point => contains(piece, point)) && !beside.some(point => contains(piece, point)));
+      if (ends.length) { region = polygonClipping.difference(region, ...ends); stops = true; }
+    }
     const samples = Array.from({ length: 25 }, (_, i) => i / 12 - 1);
     const run = (bottom: boolean) => {
       const origin = route.at(bottom ? length : 0), beyond = route.at(bottom ? length + 1 : -1);
@@ -444,7 +453,7 @@ export function zipEdgeFit(detail: GarmentDetail, bounds: DetailBounds): ZipEdge
       const attached = center !== undefined && (center <= width * .5 || known.some(value => value < 0));
       const hardware = exits.slice(9, 16).filter(value => value !== undefined);
       // An edge almost in line with the zip would pull the tape along it, so the reach follows the centre.
-      return { extra: attached ? Math.max(0, Math.min(Math.max(...known), Math.max(0, center!) + radius * 1.9)) + 2 : 0,
+      return { extra: attached ? Math.max(0, Math.min(Math.max(...known), Math.max(0, center!) + radius * (stops ? .4 : 1.9))) + 2 : 0,
         enter: hardware.length ? Math.max(0, -Math.min(...hardware)) : 0 };
     };
     const top = run(false), bottom = run(true);

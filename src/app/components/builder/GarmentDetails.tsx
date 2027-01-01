@@ -5,8 +5,10 @@ import {mirrorZipCurve,zipRoute} from '../../lib/zipCurve';
 import * as DetailMenu from '@radix-ui/react-dropdown-menu';
 import {MoreHorizontal} from 'lucide-react';
 import {useResponsiveBuilder,useBuilderWidth} from './shell/responsiveBuilder';
-import { EYELET_STYLES, TIP_STYLES, type HoodieTrimSettings } from '../../data/hoodieTrimAssets';
+import { cordEnds, cordPull, EYELET_STYLES, pullCord, TIP_STYLES, type HoodieTrimSettings } from '../../data/hoodieTrimAssets';
 import { AgletShapeEditor } from './shell/AgletShapeEditor';
+import { CordTipPicker } from './shell/CordTipPicker';
+import { useCerigaTranslation } from '../../i18n/i18n';
 import {MaterialSelect} from './shell/MaterialSelect';
 import {useTechnicalDrawing,normalizeTechnicalSvg,useTshirtPreviewInk} from '../../lib/technicalDrawing';
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
@@ -170,7 +172,7 @@ function DetailArtwork({ detail, ratio, joinedNeckline, garmentWidth, integrated
   const clipId = useId();
   const body = useMemo(() => detailSvg(detail, ratio, 'body', joinedNeckline, integratedPlacket, true, fit && { ...fit, clipId }), [fit, ratio, joinedNeckline, integratedPlacket, detail.type, detail.variant, detail.scale, detail.scaleX, detail.scaleY,
     detail.fill, detail.outline, detail.stitch, detail.hardware, detail.zipSliderColor, detail.zipSliderScale, detail.zipTeethColor, detail.zipTeeth, detail.zipTab, detail.zipPullColor, detail.zipPullSide, detail.zipSliderPosition, detail.zipBottomOpening, detail.zipPullStyle, detail.zipPullMaterial, detail.zipPullArt, detail.zipPullScale, detail.zipHardwareScale, detail.flipX, detail.flipY, detail.catalogueAsset, detail.customAsset, detail.patch, detail.hoodieTrim, detail.integratedCordLock, detail.splitPocketGap, detail.opening, detail.id, fontRevision]);
-  return <><span data-placket-preview={detail.variant === 'zip-07' ? detail.placketPreviewOpen ? 'open' : 'closed' : undefined} className="pointer-events-none absolute inset-0 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: normalize(body) }} />
+  return <><span data-placket-preview={detail.variant === 'zip-07' ? detail.placketPreviewOpen ? 'open' : 'closed' : undefined} className={`pointer-events-none absolute inset-0 [&>svg]:h-full [&>svg]:w-full ${detail.type === 'drawstring' ? '[&>svg]:overflow-visible' : ''}`} dangerouslySetInnerHTML={{ __html: normalize(body) }} />
     {detail.type === 'zip' && !detail.customAsset && <span className="pointer-events-none absolute inset-0 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: normalize(detailSvg(detail, ratio, 'pull', false, false, false, fit)) }} />}</>;
 }
 
@@ -189,6 +191,7 @@ const thumbnail = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg.
 function HoodieTrimControls({ detail, onChange, bounds }: {
   detail: GarmentDetail; onChange: (patch: Partial<GarmentDetail>) => void; bounds?: DetailBounds;
 }) {
+  const { t: cordText } = useCerigaTranslation();
   const settings = detail.hoodieTrim ?? {};
   const update = (patch: Partial<HoodieTrimSettings>) => onChange({ hoodieTrim: { ...settings, ...patch } });
   const materialOptions = detail.type === 'pocket' ? ['Main fabric', 'Contrast fabric', 'Ripstop']
@@ -238,10 +241,10 @@ function HoodieTrimControls({ detail, onChange, bounds }: {
     {detail.type === 'drawstring' && <details className="detail-construction-fold">
       <summary>Dimensions</summary>
       <div className="patch-editor space-y-3">
-        {([['spacing', 'Cord spacing', .55, 1.45], ['thickness', 'Cord thickness', .65, 1.6], ['visibleLength', 'Visible cord length', .45, 1], ['eyeletSize', 'Cord hole ring size', .7, 1.3], ['eyeletBore', 'Cord hole opening', .45, .75],
+        {([['spacing', 'Cord spacing', .55, 1.45], ['thickness', 'Cord thickness', .65, 1.6], ['visibleLength', 'Visible cord length', .45, 1], ...(bounds?.hoodOpeningY === undefined ? [] : [['pull', cordText('hoodCord.tightness'), 0, 1]] as const), ['eyeletSize', 'Cord hole ring size', .7, 1.3], ['eyeletBore', 'Cord hole opening', .45, .75],
           ...(detail.variant === 'cord-elastic' ? [] : [['tipLength', 'Cord tip length', .6, 1.25], ['tipWidth', 'Cord tip width', .6, 1.45]] as const)] as const)
           .map(([key, label, min, max]) => <label key={key}>{label}<input type="range" aria-label={label} min={min} max={max} step=".05"
-            value={settings[key] ?? (key === 'eyeletBore' ? .57 : 1)} onChange={event => update({ [key]: event.currentTarget.valueAsNumber })} /></label>)}
+            value={settings[key] ?? (key === 'eyeletBore' ? .57 : key === 'pull' ? 0 : 1)} onChange={event => update({ [key]: event.currentTarget.valueAsNumber })} /></label>)}
       </div>
     </details>}
   </details>;
@@ -288,7 +291,7 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
   useEffect(()=>{if(responsive.detailAddRequest){showLibrary();responsive.onDetailAddHandled()}},[responsive.detailAddRequest]);
   useEffect(()=>{workbenchRef.current?.closest('.responsive-sheet-content,.builder-inspector')?.scrollTo({top:0,behavior:'smooth'})},[libraryOpen,selectedId]);
   const duplicateSelected=()=>{if(!selected||selected.buttonRow)return;const identity=createGarmentDetail(selected.type,details,selected.fill);const copy={...selected,id:identity.id,name:identity.name,sourceLayerId:undefined,arrangementId:undefined,selected:true,scale:detailScale(selected.scale),...freeZip(selected)};const next=bounds?setDetailTransform(copy,bounds,{x:selected.x+.04,y:selected.y+.04}):copy;onChange([...details,next]);editDetail(next.id)};
-  const removeSelected=()=>{if(!selected)return;const remaining=selected.sourceLayerId||selected.zipDrawing?details.map(d=>d.id===selected.id?{...d,hidden:true,selected:false}:d):details.filter(d=>d.id!==selected.id);onChange(remaining);const next=remaining.find(d=>!d.hidden);onSelect(next?.id??null);if(!next)showLibrary()};
+  const removeSelected=()=>{if(!selected)return;const remaining=selected.sourceLayerId||selected.zipDrawing||selected.buttonParts?details.map(d=>d.id===selected.id?{...d,hidden:true,selected:false}:d):details.filter(d=>d.id!==selected.id);onChange(remaining);const next=remaining.find(d=>!d.hidden);onSelect(next?.id??null);if(!next)showLibrary()};
   // Floating-bar actions (Duplicate / Remove) reuse the panel's own handlers, exactly as the ⋯ menu does.
   const detailActionRef=useRef({duplicateSelected,removeSelected});detailActionRef.current={duplicateSelected,removeSelected};
   useEffect(()=>{const onAction=(event:Event)=>{const action=(event as CustomEvent<string>).detail;if(action==='duplicate')detailActionRef.current.duplicateSelected();else if(action==='remove')detailActionRef.current.removeSelected()};window.addEventListener('ceriga-detail-action',onAction);return()=>window.removeEventListener('ceriga-detail-action',onAction)},[]);
@@ -416,7 +419,7 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
             const next = bounds ? setDetailTransform(copy, bounds, { x: detail.x + .04, y: detail.y + .04 }) : { ...copy, x: detail.x + .04, y: detail.y + .04 };
             onChange([...details, next]); onSelect(next.id); }}><Copy size={14} /></button>}
         <button type="button" title={`Remove ${detail.name}`} aria-label={`Remove ${detail.name}`} className="p-2 text-white/60 hover:text-red-400"
-          onClick={() => { onChange(detail.sourceLayerId || detail.zipDrawing ? details.map(item => item.id === detail.id ? { ...item, hidden: true, selected: false } : item) : details.filter(item => item.id !== detail.id)); if (selectedId === detail.id) onSelect(null); }}><Trash2 size={14} /></button>
+          onClick={() => { onChange(detail.sourceLayerId || detail.zipDrawing || detail.buttonParts ? details.map(item => item.id === detail.id ? { ...item, hidden: true, selected: false } : item) : details.filter(item => item.id !== detail.id)); if (selectedId === detail.id) onSelect(null); }}><Trash2 size={14} /></button>
         {onDuplicateToOtherView && canCopyToOtherSide(detail) && <button type="button" title={copiedIds.includes(detail.id) ? 'Opposite-side copy already exists' : `Copy ${detail.name} to opposite side (${view === 'front' ? 'back' : 'front'})`}
           aria-label={`Copy ${detail.name} to opposite side`} disabled={copiedIds.includes(detail.id)} className="p-2 text-white/60 hover:text-white disabled:opacity-30"
           onClick={() => onDuplicateToOtherView(detail)}><CopyPlus size={14} /></button>}
@@ -547,6 +550,8 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
   const rootRef = useRef<HTMLDivElement>(null);
   const gesture = useRef<{ pointerId: number; startX: number; startY: number; origin: GarmentDetail;
     canvasScale: number; corner?: { x: number; y: number }; pullAction?: 'move' | 'resize'; rotationCenter?: { x: number; y: number }; startAngle?: number } | null>(null);
+  const { t: cordText } = useCerigaTranslation();
+  const [tipPick, setTipPick] = useState<{ id: string; x: number; y: number } | null>(null);
   const [draft, setDraft] = useState<GarmentDetail | null>(null);
   const draftRef = useRef<GarmentDetail | null>(null);
   const [guides, setGuides] = useState<DetailGuide[]>([]);
@@ -581,7 +586,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
         (event.key !== 'Backspace' && event.key !== 'Delete')) return;
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="dialog"], [role="menu"]')) return;
       event.preventDefault();
-      onChange(selected.sourceLayerId || selected.zipDrawing
+      onChange(selected.sourceLayerId || selected.zipDrawing || selected.buttonParts
         ? details.map(detail => detail.id === selected.id ? { ...detail, hidden: true, selected: false } : detail)
         : details.filter(detail => detail.id !== selected.id));
       onSelect?.(null);
@@ -595,7 +600,10 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
     const dx = (event.clientX - active.startX) / active.canvasScale;
     const dy = (event.clientY - active.startY) / active.canvasScale;
     if (active.origin.opening?.rails && Math.hypot(dx, dy) * active.canvasScale < 3 && !draftRef.current) return;
-    const result = active.pullAction ? { detail: adjustZipPull(active.origin, bounds, dx, dy, active.pullAction), guides: [] }
+    const cord = active.origin.type === 'drawstring' && active.pullAction;
+    if (cord && Math.hypot(dx, dy) * active.canvasScale < 3 && !draftRef.current) return;
+    const result = cord ? { detail: { ...active.origin, hoodieTrim: pullCord(active.origin.hoodieTrim, dy / detailPlacement(active.origin, bounds).height * 100) }, guides: [] }
+      : active.pullAction ? { detail: adjustZipPull(active.origin, bounds, dx, dy, active.pullAction), guides: [] }
       : active.rotationCenter ? { detail: setDetailTransform(active.origin, bounds, { rotation: detailRotation(active.origin) +
         Math.atan2(event.clientY - active.rotationCenter.y, event.clientX - active.rotationCenter.x) * 180 / Math.PI - active.startAngle! }), guides: [] }
       : detailGesture(active.origin, bounds, details, dx, dy, active.corner,
@@ -653,6 +661,9 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
       onChange?.([...details.map(d => ({...d,selected:false})),copy]); onSelect?.(copy.id); setWordSelection(null);
     }
   }}>
+    {tipPick && (() => { const cord = details.find(item => item.id === tipPick.id); return cord && <CordTipPicker at={tipPick} cord={cord} onClose={() => setTipPick(null)}
+      onPick={tip => onChange?.(details.map(item => item.id === cord.id ? { ...item, hoodieTrim: { ...item.hoodieTrim, tip } } : item))}
+      onDraw={editor?.onOpenDetail && (() => { setTipPick(null); onChange?.(details.map(item => item.id === cord.id ? { ...item, hoodieTrim: { ...item.hoodieTrim, tip: 'custom' } } : item)); editor.onOpenDetail!(cord.id); })} />; })()}
     {guides.length > 0 && <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{ zIndex: 253 }} aria-hidden="true" data-detail-guides="">
       {guides.map(guide => <line key={`${guide.axis}:${guide.value}`} x1={guide.axis === 'x' ? guide.value : bounds.minX} x2={guide.axis === 'x' ? guide.value : bounds.maxX}
         y1={guide.axis === 'y' ? guide.value : bounds.minY} y2={guide.axis === 'y' ? guide.value : bounds.maxY} stroke="#A76556" strokeWidth="1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />)}
@@ -693,7 +704,9 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
           const next = draftRef.current;
           // Preview props can already contain the draft; compare against the drag origin instead.
           const origin = gesture.current.origin;
-          if (next && (next.x !== origin.x || next.y !== origin.y || next.scale !== detailScale(origin.scale) || next.scaleX !== origin.scaleX || next.scaleY !== origin.scaleY || next.zipSliderPosition !== origin.zipSliderPosition || next.zipPullScale !== origin.zipPullScale || next.rotation !== origin.rotation || JSON.stringify(next.opening) !== JSON.stringify(origin.opening))) {
+          // A tap on a cord end, without pulling, offers the other tips.
+          if (!next && origin.type === 'drawstring' && gesture.current.pullAction && origin.variant !== 'cord-elastic') setTipPick({ id: origin.id, x: event.clientX, y: event.clientY });
+          if (next && (next.x !== origin.x || next.y !== origin.y || next.scale !== detailScale(origin.scale) || next.scaleX !== origin.scaleX || next.scaleY !== origin.scaleY || next.zipSliderPosition !== origin.zipSliderPosition || next.zipPullScale !== origin.zipPullScale || cordPull(next.hoodieTrim) !== cordPull(origin.hoodieTrim) || next.rotation !== origin.rotation || JSON.stringify(next.opening) !== JSON.stringify(origin.opening))) {
             onChange?.(details.map(item => item.id === next.id ? next : { ...item, selected: false }));
           }
           cancel();
@@ -724,6 +737,18 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
         {!isZipAsDrawn(current) && <DetailArtwork garmentWidth={placement.width} detail={patternThrough||patternedTrims.has(detail.id)?{...current,fill:'#FFFFFF'}:current} ratio={placement.width / placement.height}
           fit={fit} integratedPlacket={false} joinedNeckline={openingNecklineReach(current, bounds) > 0} />}
         </button>
+        {editable && !bounds.trousers && bounds.hoodOpeningY !== undefined && detail.type === 'drawstring' && !detail.customAsset && <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 80 100" preserveAspectRatio="none">
+          {cordEnds(current.hoodieTrim, current.integratedCordLock).map((end, side) => {
+            const top = pullsOnly ? 16 : end.tipY - 4, pull = (distance: number) => onChange?.(details.map(item => item.id === detail.id ? { ...item, hoodieTrim: pullCord(item.hoodieTrim, distance) } : item));
+            return <rect key={side} role="slider" tabIndex={0} data-pull-of={detail.id} data-cord-end={side ? 'right' : 'left'} aria-label={side ? cordText('hoodCord.pullRight', { name: detail.name }) : cordText('hoodCord.pullLeft', { name: detail.name })} aria-orientation="vertical"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(cordPull(current.hoodieTrim) * 100)} aria-valuetext={cordPull(current.hoodieTrim) ? cordText('hoodCord.tight', { n: Math.round(cordPull(current.hoodieTrim) * 100) }) : cordText('hoodCord.loose')}
+              x={end.x - 8} y={top} width={16} height={end.tipY + end.tipHeight + 5 - top} rx="3" fill="transparent" className="cord-end-grip pointer-events-auto touch-none cursor-ns-resize"
+              onPointerDown={event => start(event, detail, undefined, 'move')} onClick={event => event.stopPropagation()}
+              onKeyDown={event => {
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); pull((event.key === 'ArrowDown' ? 1 : -1) * (event.shiftKey ? 12 : 3)); }
+                else if ((event.key === 'Enter' || event.key === ' ') && detail.variant !== 'cord-elastic') { event.preventDefault(); event.stopPropagation(); const box = event.currentTarget.getBoundingClientRect(); setTipPick({ id: detail.id, x: box.left + box.width / 2, y: box.bottom }); }
+              }} />; })}
+        </svg>}
         {editable && !pullsOnly && detail.type === 'patch' && !detail.customAsset && <PatchEditOverlay detail={current} ratio={placement.width / placement.height} target={selected && wordSelection === detail.id ? patchTarget : null}
           onTarget={target => { onSelect?.(detail.id); choosePatchPart(detail.id, target); }}
           onPreview={next => {setDraft(next);draftRef.current=next;editor?.onDraftChange?.(next)}}

@@ -6,6 +6,7 @@ import { garmentLabel } from '../../lib/appOverview';
 import { STATE_PENDING, saveProjectCover, type ProjectListItem } from '../../lib/projectsDb';
 import { requestProjectDesigns } from '../../hooks/useProjects';
 import { isZipAsDrawn } from '../../data/importedZips';
+import { isRowAsDrawn } from '../../data/importedButtons';
 import { shapedState, type ReshapeState } from '../../data/importedReshape';
 import type { GarmentDetail } from '../../data/garmentDetails';
 import './project-thumb.css';
@@ -201,7 +202,7 @@ function CachedGarment({ project, view = 'front', onPicture }: { project: Item; 
 function workedOn(state: unknown): boolean {
   const design = (state ?? {}) as { studioArtwork?: { hidden?: boolean; sketchOnly?: boolean }[]; garmentLabels?: unknown[]; garmentWash?: unknown; fabricAssignments?: { parts?: object }; garmentDetails?: GarmentDetail[]; garmentPanels?: unknown[] };
   return Boolean(design.studioArtwork?.some(element => !element.hidden && !element.sketchOnly) || design.garmentLabels?.length || design.garmentWash || design.garmentPanels?.length
-    || Object.keys(design.fabricAssignments?.parts ?? {}).length || design.garmentDetails?.some(detail => !isZipAsDrawn(detail)));
+    || Object.keys(design.fabricAssignments?.parts ?? {}).length || design.garmentDetails?.some(detail => !isZipAsDrawn(detail) && !isRowAsDrawn(detail)));
 }
 /** The finished design, drawn once per save away from the page. Until it is ready the card shows the quick outline picture. */
 function WorkedTrace({ project, onPicture }: { project: Item; onPicture?: () => void }) {

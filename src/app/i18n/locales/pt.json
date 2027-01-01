@@ -14120,6 +14120,7 @@
     "quantitiesAndQuote": "Quantidades e orçamento"
   },
   "inbox": {
+    "updates": "Atualizações",
     "groupAll": "Todos",
     "groupOrders": "Encomendas",
     "groupQuotes": "Orçamentos",
@@ -14700,5 +14701,43 @@
     "removeFromCollection": "Remover da coleção",
     "priceAria": "Preço {{label}}",
     "collectionName": "Nome da coleção"
+  },
+  "flap": {
+    "open": "Abrir a aba",
+    "close": "Fechar a aba",
+    "fastening": "Fecho da aba",
+    "snap": "Mola",
+    "button": "Botão",
+    "colourOf": "Cor: {{name}}",
+    "sizeOf": "Tamanho: {{name}}",
+    "openOrClose": "Abrir ou fechar a aba",
+    "doneUp": "Fechada",
+    "undone": "Aberta",
+    "pressHint": "Ou prima-o na peça.",
+    "style": "Estilo",
+    "size": "Tamanho"
+  },
+  "hoodCord": {
+    "holes": "Ilhós do cordão",
+    "drawingShows": "O desenho mostra",
+    "pullLeft": "Puxar {{name}}, ponta esquerda",
+    "pullRight": "Puxar {{name}}, ponta direita",
+    "loose": "Solto",
+    "tight": "{{n}}% apertado",
+    "ends": "Pontas do cordão",
+    "drawOwn": "Desenhe a sua",
+    "hoodUp": "Levantar o capuz",
+    "hoodDown": "Baixar o capuz",
+    "clickUp": "Clique para levantar o capuz",
+    "clickDown": "Clique para baixar o capuz",
+    "tightness": "Aperto do cordão",
+    "tip_cylinder": "Cilindro de metal",
+    "tip_cone": "Cone de metal",
+    "tip_bullet": "Bala de metal",
+    "tip_plastic": "Banho plástico",
+    "tip_shrink": "Ponta termorretrátil",
+    "tip_rubber": "Ponta de borracha moldada",
+    "tip_knot": "Com nó, sem ponta",
+    "tip_custom": "Forma personalizada"
   }
 }

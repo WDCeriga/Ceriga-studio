@@ -1,0 +1,12 @@
+.cord-tips{position:fixed;z-index:400;padding:6px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.07),0 8px 24px rgba(0,0,0,.12);font-family:Inter,sans-serif;animation:cord-tips-in .14s ease-out}
+.cord-tips-row{display:flex;gap:2px}
+.cord-tips button{display:grid;place-items:center;width:36px;height:44px;padding:0;border:0;border-radius:9px;background:transparent;color:#1f1f1d;cursor:pointer;outline:0;transition:background-color .12s ease}
+.cord-tips button:hover{background:#f3f3f1}
+.cord-tips button[aria-checked=true]{background:#f3f3f1;box-shadow:inset 0 0 0 1.5px #1f1f1d}
+.cord-tips button:focus-visible{box-shadow:inset 0 0 0 1.5px #2f6fed}
+.cord-tips button>svg:not(.lucide){width:20px;height:30px;overflow:visible}
+.cord-tips-name{display:block;padding:5px 4px 1px;color:#5c5c58;font-size:12px;line-height:16px;text-align:center}
+.hood-toggle-target{fill:transparent;transition:fill .12s ease}
+@media (hover:hover){.hood-toggle-target:hover{fill:rgba(255,255,255,.06)}}
+@keyframes cord-tips-in{from{opacity:0;transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.cord-tips{animation:none}}

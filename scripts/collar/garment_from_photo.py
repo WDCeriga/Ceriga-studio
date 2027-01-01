@@ -492,18 +492,31 @@ def redraw_photo(source_bytes: bytes, *, view: str = "front", notes: str = "") -
             raise GarmentError(f"The selected {view} upload appears to show the {analysis['view']}. Select the matching view or upload the correct reference.")
         analysis = {**analysis, "view": view, **({"customerNotes": notes} if notes else {})}
         drawing = drawing_job.result()
-        quality = {"passed": False, "issues": ["Review the redraw against the source before accepting."]}
+        best = None
         for attempt in range(2):
             progress("review", "Checking the drawing against your photo and cleaning its lines")
             cleaning_job = pool.submit(prepare, drawing)
             quality = provider.reviewWholeGarmentRaster(photo, drawing, analysis)
+            # The second try is not always the better one: keep whichever is closer to the photo.
+            rank = (bool(quality.get("wrong")), bool(quality.get("blocked", not quality["passed"])), bool(quality.get("redraw")), len(quality["issues"]))
+            if best is None or rank <= best[0]:
+                best = (rank, quality, cleaning_job)
             # A correction costs another drawing: only a real fault is worth it. Smaller notes go to the user's review.
             if quality["passed"] or not (quality.get("blocked", True) or quality.get("redraw")):
                 break
             if attempt == 0:
                 progress("correction", "Correcting the drawing (about 45 seconds)")
-                drawing = provider.raster.generateWholeGarmentRaster(photo, {**analysis, **brief, "regions": analysis["regions"], "construction": analysis["construction"], "redrawFeedback": quality["issues"]}, lambda label: None)
-        if not quality["passed"] and quality.get("blocked", True):
+                corrected = {**analysis, **brief, "regions": analysis["regions"], "construction": analysis["construction"], "redrawFeedback": quality["issues"]}
+                try:
+                    drawing = provider.raster.generateWholeGarmentRaster(photo, corrected, lambda label: None)
+                except Exception:
+                    # No second drawing came back: the first is still worth having unless it is the wrong garment.
+                    if quality.get("wrong"):
+                        raise
+                    break
+        _, quality, cleaning_job = best
+        # A part that still differs is something the customer can see and fix; only an unusable drawing stops here.
+        if quality.get("wrong"):
             raise GarmentError("The technical redraw failed source fidelity review: " + "; ".join(quality["issues"])[:1600])
         progress("clean", "Straightening and closing every line")
         drawing, cleaning = cleaning_job.result()

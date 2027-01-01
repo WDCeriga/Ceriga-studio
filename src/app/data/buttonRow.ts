@@ -27,6 +27,8 @@ export interface ButtonRow {
   undone: number[];
   /** How far the first button sits below the neckband, in placket widths. */
   first?: number;
+  /** Where the AI drew each button, down the row. Used while the row still has that many. */
+  stops?: number[];
   /** How wide the body is drawn, so the tech pack can give real sizes. */
   span?: number;
   /** How deep the neckband is at the front. The placket starts under it. */
@@ -77,12 +79,13 @@ export function firstButtonRange(detail: GarmentDetail) {
 }
 export const setFirstButton = (detail: GarmentDetail, at: number): GarmentDetail => {
   const range = firstButtonRange(detail);
-  return { ...detail, buttonRow: { ...detail.buttonRow!, first: (clamp(at, range.min, range.max) - (detail.buttonRow!.band ?? 0)) / detail.opening!.width } };
+  return { ...detail, buttonRow: { ...detail.buttonRow!, stops: undefined, first: (clamp(at, range.min, range.max) - (detail.buttonRow!.band ?? 0)) / detail.opening!.width } };
 };
 /** Where each button sits, measured down the row. */
 export function buttonStops(detail: GarmentDetail): number[] {
   const row = detail.buttonRow, width = detail.opening?.width ?? 0, length = rowLength(detail);
   if (!row || !length) return [];
+  if (row.stops?.length === row.count && row.stops.at(-1)! < length) return row.stops;
   const count = clamp(Math.round(row.count), 1, maxButtons(detail)), range = firstButtonRange(detail);
   const first = clamp((row.band ?? 0) + (row.first ?? FIRST_BUTTON) * width, range.min, range.max), last = Math.max(first, lastStop(detail));
   return count === 1 ? [first] : all(count).map(index => first + (last - first) * index / (count - 1));
@@ -259,7 +262,7 @@ export function createButtonRow(details: GarmentDetail[], bounds: DetailBounds, 
   const bare = length === 'placket' || length === 'split', before = from?.opening && from.buttonRow ? openingKind(from) : undefined, count = bare ? 0 : length === 'full' ? 7 : 3;
   const base = from ?? createGarmentDetail('button', details, BUTTON_COLOUR, 'button-02');
   const row: ButtonRow = { version: 1, placket: 'classic', end: 'square', hole: 'vertical', over: 'right', count, size: .76, undone: [],
-    ...from?.buttonRow, span: Math.round(bounds.maxX - bounds.minX), collar: bounds.polo ? true : undefined, collarSize: collarSize(bounds), ...(from?.buttonRow ? { count, undone: [], first: undefined } : {}),
+    ...from?.buttonRow, span: Math.round(bounds.maxX - bounds.minX), collar: bounds.polo ? true : undefined, collarSize: collarSize(bounds), ...(from?.buttonRow ? { count, undone: [], first: undefined, stops: undefined } : {}),
     // Without buttons there is nothing to press shut, so it starts open.
     ...(bare ? { undone: [0] } : {}) };
   if (length === 'split') row.placket = 'clean';

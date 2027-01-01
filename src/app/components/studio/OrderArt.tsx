@@ -1,4 +1,4 @@
-import { FileText } from 'lucide-react';
+import { FileText, Package } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { UserOrder } from '../../data/userOrders';
 import { ProjectThumb } from './ProjectThumb';
@@ -38,16 +38,23 @@ export function OrderArt({ order, project, size = 'md' }: { order: UserOrder; pr
   if (project && project.product_id !== 'labels' && project.flow_type !== 'packaging') {
     return <span className="oa" data-size={size} data-kind="project" aria-hidden="true"><ProjectThumb project={project} /></span>;
   }
-  const colour = order.specifications?.color;
+  const photo = photoFor(order.garmentType), colour = order.specifications?.color;
+  // A beanie or a bag must not show up as a T-shirt: a plain parcel stands in when we have no picture of that garment.
+  if (!photo) return <span className="oa" data-size={size} data-kind="doc" aria-hidden="true"><Package strokeWidth={1.6} /></span>;
   if (colour) {
     return <span className="oa" data-size={size} data-kind="flat" aria-hidden="true" style={{ '--flat-fill': colour } as CSSProperties}><GarmentFlatIcon type={order.garmentType} /></span>;
   }
-  const photo = photoFor(order.garmentType);
   return (
-    <span className="oa" data-size={size} data-kind={photo ? 'photo' : 'flat'} aria-hidden="true">
-      {photo ? <img src={photo} alt="" loading="lazy" /> : <GarmentFlatIcon type={order.garmentType} />}
+    <span className="oa" data-size={size} data-kind="photo" aria-hidden="true">
+      <img src={photo} alt="" loading="lazy" />
     </span>
   );
+}
+
+const TINT: [RegExp, number][] = [[/hood/i, 1], [/sweat|crew|jumper/i, 3], [/tank|vest/i, 5], [/trouser|jogger|pant|short/i, 4], [/tee|t-?shirt|shirt/i, 2]];
+/** The tile behind an order's picture: a colour for the garment type, like the Home tiles. */
+export function orderTint(o: UserOrder) {
+  return `var(--hue-tile-${o.kind === 'tech-pack' ? 4 : TINT.find(([re]) => re.test(o.garmentType))?.[1] ?? 3})`;
 }
 
 export type StatusTone = 'red' | 'amber' | 'blue' | 'green' | 'violet' | 'grey';

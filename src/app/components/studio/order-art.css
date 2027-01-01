@@ -1,10 +1,10 @@
 /* Order picture (OrderArt) and status badge (StatusBadge), shared by Orders and Inbox. */
-.oa { --oa: 52px; position: relative; display: grid; place-items: center; flex: none; width: var(--oa); height: var(--oa); border-radius: 12px; overflow: hidden; background: #f3f2ef; color: #6d6c67; }
+.oa { --oa: 52px; position: relative; display: grid; grid-template: 100% / 100%; place-items: center; flex: none; width: var(--oa); height: var(--oa); border-radius: 12px; overflow: hidden; background: #f3f2ef; color: #6d6c67; }
 .oa[data-size='sm'] { --oa: 40px; border-radius: 10px; }
 .oa[data-size='lg'] { --oa: 72px; border-radius: 14px; }
 .oa img { max-width: 78%; max-height: 82%; object-fit: contain; }
 .oa > svg { width: 76%; height: 76%; }
-.oa[data-kind='order'] img { position: absolute; inset: 6%; width: 88%; height: 88%; max-width: none; max-height: none; animation: oa-in .2s ease-out; }
+.oa[data-kind='order'] img { width: 80%; height: 80%; max-width: none; max-height: none; animation: oa-in .2s ease-out; }
 @keyframes oa-in { from { opacity: 0; } }
 .oa[data-kind='doc'] { background: #eaf0fb; color: #3d5a99; }
 .oa[data-kind='doc'] > svg { width: 44%; height: 44%; }

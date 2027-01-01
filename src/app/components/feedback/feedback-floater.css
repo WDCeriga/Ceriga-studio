@@ -125,6 +125,15 @@
     0 8px 20px -6px rgba(0, 0, 0, 0.2);
 }
 
+/* On the left and right only the word shows, in the page margin, so it never lies over a control. */
+@media (min-width: 768px) {
+  .cfb-tab:is(.edge-left, .edge-right) { width: 15px; padding: 10px 0; }
+  .cfb-tab:is(.edge-left, .edge-right) :is(.cfb-grip, .cfb-mark) { display: none; }
+  .cfb-tab:is(.edge-left, .edge-right) .cfb-label { font-size: 9.5px; letter-spacing: .01em; }
+  .cfb-tab.edge-left { border-radius: 0 7px 7px 0; }
+  .cfb-tab.edge-right { border-radius: 7px 0 0 7px; }
+}
+
 /* Phones: only a slim handle in the page margin, so it never covers a button. Tap it to open. */
 @media (max-width: 767px) {
   .cfb-tab:is(.edge-left, .edge-right) { width: 14px; height: 52px; padding: 0; justify-content: center; }
