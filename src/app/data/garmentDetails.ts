@@ -223,6 +223,10 @@ export interface GarmentDetail {
   /** Which drawing this zip was measured from, and how it looked there. */
   zipDrawing?: string;
   zipAsDrawn?: string;
+  /** The drawn buttons this row was measured from, which drawing that was, and how the row looked then. */
+  buttonParts?: string[];
+  buttonDrawing?: string;
+  rowAsDrawn?: string;
   zipTeeth?: ZipTeeth;
   /** A strap or tab the slider hangs from. It is part of the pull, drawn from the end of the zip outwards. */
   zipTab?: { part: string; color: string; shape: string; ink: string; grain: string; length: number; half: number;

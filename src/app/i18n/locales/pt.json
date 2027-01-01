@@ -14698,6 +14698,21 @@
     "priceAria": "Preço {{label}}",
     "collectionName": "Nome da coleção"
   },
+  "flap": {
+    "open": "Abrir a aba",
+    "close": "Fechar a aba",
+    "fastening": "Fecho da aba",
+    "snap": "Mola",
+    "button": "Botão",
+    "colourOf": "Cor: {{name}}",
+    "sizeOf": "Tamanho: {{name}}",
+    "openOrClose": "Abrir ou fechar a aba",
+    "doneUp": "Fechada",
+    "undone": "Aberta",
+    "pressHint": "Ou prima-o na peça.",
+    "style": "Estilo",
+    "size": "Tamanho"
+  },
   "hoodCord": {
     "holes": "Ilhós do cordão",
     "drawingShows": "O desenho mostra",

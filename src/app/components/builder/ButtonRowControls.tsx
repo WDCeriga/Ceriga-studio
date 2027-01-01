@@ -7,7 +7,7 @@ import './button-row.css';
 
 const TEE = 'M22 8 9 14l5 13 6-2.500V56h22V24.500l6 2.500 5-13-13-6q-9 8-18 0Z';
 const OPENINGS: { value: ButtonRowLength; label: string; bottom: number }[] = [{ value: 'henley', label: 'Henley', bottom: 28 }, { value: 'full', label: 'Full front', bottom: 56 }, { value: 'placket', label: 'Open placket', bottom: 28 }, { value: 'split', label: 'Split neck', bottom: 26 }];
-const picture = (variant: string) => `data:image/svg+xml,${encodeURIComponent(detailAsset({ type: 'button', variant } as GarmentDetail).svg.replace(/var\(--detail-(\w+), (?:none|black)\)/g, (_, channel: string) => channel === 'fill' ? '#FFFFFF' : '#1F1F1D'))}`;
+export const buttonPicture = (variant: string) => `data:image/svg+xml,${encodeURIComponent(detailAsset({ type: 'button', variant } as GarmentDetail).svg.replace(/var\(--detail-(\w+), (?:none|black)\)/g, (_, channel: string) => channel === 'fill' ? '#FFFFFF' : '#1F1F1D'))}`;
 
 /** The ways a front opens, as tiles. Used in the library, on a single button, and on a finished row. */
 export function ButtonOpeningTiles({ value, disabled, onPick }: { value?: ButtonRowLength; disabled?: boolean; onPick: (length: ButtonRowLength) => void }) {
@@ -64,7 +64,7 @@ export function ButtonRowControls({ fabric, detail, details, bounds, cmPerUnit, 
       {row.placket === 'hidden' && <p>The buttons sit under a flap and show when it’s open.</p>}</div>}
     {!bare && <div className="zip-panel-group"><h4>Button style</h4>
       <div className="zip-tiles" role="radiogroup" aria-label="Button style">{GARMENT_DETAIL_OPTIONS.button.map(option => <button key={option.id} type="button" role="radio" aria-checked={detail.variant === option.id}
-        onClick={() => onChange({ ...detail, variant: option.id })}><img alt="" src={picture(option.id)} /><span>{option.label}</span></button>)}</div></div>}
+        onClick={() => onChange({ ...detail, variant: option.id })}><img alt="" src={buttonPicture(option.id)} /><span>{option.label}</span></button>)}</div></div>}
     <div className="zip-panel-row"><h4>{bare ? 'Buttons' : 'How many'}</h4><div className="button-count">
       <button type="button" aria-label="Fewer buttons" disabled={count <= 0} onClick={() => onChange(setButtonCount(detail, count - 1))}><Minus size={13} /></button><output>{count}</output>
       <button type="button" aria-label="More buttons" disabled={count >= most} onClick={() => onChange(setButtonCount(detail, count + 1))}><Plus size={13} /></button></div></div>

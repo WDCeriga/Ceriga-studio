@@ -14698,6 +14698,21 @@
     "priceAria": "{{label}} fiyatı",
     "collectionName": "Koleksiyon adı"
   },
+  "flap": {
+    "open": "Kapağı aç",
+    "close": "Kapağı kapat",
+    "fastening": "Kapak bağlantısı",
+    "snap": "Çıtçıt",
+    "button": "Düğme",
+    "colourOf": "{{name}} rengi",
+    "sizeOf": "{{name}} boyutu",
+    "openOrClose": "Kapağı aç veya kapat",
+    "doneUp": "Kapalı",
+    "undone": "Açık",
+    "pressHint": "Ya da giysinin üzerinde basın.",
+    "style": "Stil",
+    "size": "Boyut"
+  },
   "hoodCord": {
     "holes": "Kordon delikleri",
     "drawingShows": "Çizimde görünen",

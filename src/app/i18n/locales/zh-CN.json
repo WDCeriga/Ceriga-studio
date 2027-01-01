@@ -14698,6 +14698,21 @@
     "priceAria": "{{label}}",
     "collectionName": "系列名称"
   },
+  "flap": {
+    "open": "解开门襟扣片",
+    "close": "扣上门襟扣片",
+    "fastening": "翻盖扣件",
+    "snap": "按扣",
+    "button": "纽扣",
+    "colourOf": "{{name}}颜色",
+    "sizeOf": "{{name}}大小",
+    "openOrClose": "打开或合上翻盖",
+    "doneUp": "已扣上",
+    "undone": "已解开",
+    "pressHint": "也可以直接在服装上点按。",
+    "style": "样式",
+    "size": "大小"
+  },
   "hoodCord": {
     "holes": "绳孔",
     "drawingShows": "图中所示",

@@ -291,7 +291,7 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
   useEffect(()=>{if(responsive.detailAddRequest){showLibrary();responsive.onDetailAddHandled()}},[responsive.detailAddRequest]);
   useEffect(()=>{workbenchRef.current?.closest('.responsive-sheet-content,.builder-inspector')?.scrollTo({top:0,behavior:'smooth'})},[libraryOpen,selectedId]);
   const duplicateSelected=()=>{if(!selected||selected.buttonRow)return;const identity=createGarmentDetail(selected.type,details,selected.fill);const copy={...selected,id:identity.id,name:identity.name,sourceLayerId:undefined,arrangementId:undefined,selected:true,scale:detailScale(selected.scale),...freeZip(selected)};const next=bounds?setDetailTransform(copy,bounds,{x:selected.x+.04,y:selected.y+.04}):copy;onChange([...details,next]);editDetail(next.id)};
-  const removeSelected=()=>{if(!selected)return;const remaining=selected.sourceLayerId||selected.zipDrawing?details.map(d=>d.id===selected.id?{...d,hidden:true,selected:false}:d):details.filter(d=>d.id!==selected.id);onChange(remaining);const next=remaining.find(d=>!d.hidden);onSelect(next?.id??null);if(!next)showLibrary()};
+  const removeSelected=()=>{if(!selected)return;const remaining=selected.sourceLayerId||selected.zipDrawing||selected.buttonParts?details.map(d=>d.id===selected.id?{...d,hidden:true,selected:false}:d):details.filter(d=>d.id!==selected.id);onChange(remaining);const next=remaining.find(d=>!d.hidden);onSelect(next?.id??null);if(!next)showLibrary()};
   // Floating-bar actions (Duplicate / Remove) reuse the panel's own handlers, exactly as the ⋯ menu does.
   const detailActionRef=useRef({duplicateSelected,removeSelected});detailActionRef.current={duplicateSelected,removeSelected};
   useEffect(()=>{const onAction=(event:Event)=>{const action=(event as CustomEvent<string>).detail;if(action==='duplicate')detailActionRef.current.duplicateSelected();else if(action==='remove')detailActionRef.current.removeSelected()};window.addEventListener('ceriga-detail-action',onAction);return()=>window.removeEventListener('ceriga-detail-action',onAction)},[]);
@@ -419,7 +419,7 @@ export function GarmentDetailsPanel({ details, selectedId, onSelect, onChange, c
             const next = bounds ? setDetailTransform(copy, bounds, { x: detail.x + .04, y: detail.y + .04 }) : { ...copy, x: detail.x + .04, y: detail.y + .04 };
             onChange([...details, next]); onSelect(next.id); }}><Copy size={14} /></button>}
         <button type="button" title={`Remove ${detail.name}`} aria-label={`Remove ${detail.name}`} className="p-2 text-white/60 hover:text-red-400"
-          onClick={() => { onChange(detail.sourceLayerId || detail.zipDrawing ? details.map(item => item.id === detail.id ? { ...item, hidden: true, selected: false } : item) : details.filter(item => item.id !== detail.id)); if (selectedId === detail.id) onSelect(null); }}><Trash2 size={14} /></button>
+          onClick={() => { onChange(detail.sourceLayerId || detail.zipDrawing || detail.buttonParts ? details.map(item => item.id === detail.id ? { ...item, hidden: true, selected: false } : item) : details.filter(item => item.id !== detail.id)); if (selectedId === detail.id) onSelect(null); }}><Trash2 size={14} /></button>
         {onDuplicateToOtherView && canCopyToOtherSide(detail) && <button type="button" title={copiedIds.includes(detail.id) ? 'Opposite-side copy already exists' : `Copy ${detail.name} to opposite side (${view === 'front' ? 'back' : 'front'})`}
           aria-label={`Copy ${detail.name} to opposite side`} disabled={copiedIds.includes(detail.id)} className="p-2 text-white/60 hover:text-white disabled:opacity-30"
           onClick={() => onDuplicateToOtherView(detail)}><CopyPlus size={14} /></button>}
@@ -586,7 +586,7 @@ export function GarmentDetailsOverlay({ details, bounds, selectedId, onSelect, o
         (event.key !== 'Backspace' && event.key !== 'Delete')) return;
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="dialog"], [role="menu"]')) return;
       event.preventDefault();
-      onChange(selected.sourceLayerId || selected.zipDrawing
+      onChange(selected.sourceLayerId || selected.zipDrawing || selected.buttonParts
         ? details.map(detail => detail.id === selected.id ? { ...detail, hidden: true, selected: false } : detail)
         : details.filter(detail => detail.id !== selected.id));
       onSelect?.(null);

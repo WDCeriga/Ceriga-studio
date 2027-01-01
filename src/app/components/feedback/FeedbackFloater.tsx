@@ -60,27 +60,6 @@ function dockedPosition(dock: Dock, tab: { w: number; h: number }, view: { w: nu
   }
 }
 
-const PRESSABLE = 'button, a[href], input, select, textarea, summary, label, [role="button"], [role="tab"], [role="slider"], [role="switch"], [role="menuitem"]';
-/** True when the button would sit on top of something people need to press. */
-function covers(dock: Dock, tab: { w: number; h: number }, view: { w: number; h: number }) {
-  const { x, y } = dockedPosition(dock, tab, view);
-  for (const across of [2, tab.w / 2, tab.w - 2]) for (const down of [1, tab.h / 2, tab.h - 1]) {
-    const under = document.elementsFromPoint(x + across, y + down).find(el => !el.closest('.cfb-tab, .cfb-panel'));
-    if (under?.closest(PRESSABLE)) return true;
-  }
-  return false;
-}
-/** The closest free place to where it was put: along the same side first, then along the bottom. */
-function freeDock(wanted: Dock, tab: { w: number; h: number }, view: { w: number; h: number }): Dock {
-  for (const edge of wanted.edge === 'bottom' ? [wanted.edge] : [wanted.edge, 'bottom' as const]) {
-    const upright = edge === 'left' || edge === 'right', step = (upright ? tab.h : tab.w) / 2 / Math.max(1, upright ? view.h : view.w), from = edge === wanted.edge ? wanted.at : 0.5;
-    for (let n = 0; n * step <= 1; n++) for (const at of n ? [from + n * step, from - n * step] : [from]) {
-      if (at >= 0 && at <= 1 && !covers({ edge, at }, tab, view)) return { edge, at };
-    }
-  }
-  return wanted;
-}
-
 /** The nearest side of the screen to where the button was dropped. */
 function nearestDock(point: Point, tab: { w: number; h: number }, view: { w: number; h: number }): Dock {
   const cx = point.x + tab.w / 2;
@@ -109,7 +88,7 @@ const ORIGIN: Record<Edge, string> = { left: 'left center', right: 'right center
 
 /**
  * Floating Feedback button for testers, on every page once signed in.
- * Drag it to any side of the screen; it settles against the nearest edge and remembers the spot.
+ * Drag it to any side of the screen; it settles against the nearest edge and stays there. It never moves by itself.
  * Reports go to public.tester_feedback (and an optional screenshot to the tester-feedback bucket).
  */
 export function FeedbackFloater() {
@@ -194,25 +173,9 @@ function Floater({ role }: { role?: string }) {
     return () => window.clearTimeout(timer);
   }, [state]);
 
-  // Panels open and pages change under the button, so look again shortly after each click. Drawing on a canvas moves nothing.
-  const [moved, setMoved] = useState<Dock | null>(null);
-  const resting = moved ?? dock;
-  useEffect(() => {
-    if (open || dragAt) return;
-    // It widens under the pointer; moving it then would snatch it away.
-    const look = () => { if (document.visibilityState === 'visible' && !tabRef.current?.matches(':hover, :focus-visible') && covers(resting, tabSize, view)) { const next = freeDock(dock, tabSize, view); setMoved(next === dock ? null : next); } };
-    let timer = window.setTimeout(look, 700);
-    const later = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest('svg, canvas') && !event.target.closest(PRESSABLE)) return;
-      window.clearTimeout(timer); timer = window.setTimeout(look, 700);
-    };
-    window.addEventListener('pointerup', later, true); window.addEventListener('popstate', later); window.addEventListener('load', later);
-    return () => { window.clearTimeout(timer); window.removeEventListener('pointerup', later, true); window.removeEventListener('popstate', later); window.removeEventListener('load', later); };
-  }, [open, dragAt, resting, dock, tabSize, view]);
-
-  const rest = dockedPosition(resting, tabSize, view);
+  const rest = dockedPosition(dock, tabSize, view);
   const tabAt = dragAt ?? rest;
-  const panelAt = panelPosition(resting.edge, { ...rest, ...tabSize }, panelSize, view);
+  const panelAt = panelPosition(dock.edge, { ...rest, ...tabSize }, panelSize, view);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
@@ -235,7 +198,7 @@ function Floater({ role }: { role?: string }) {
     drag.current = null;
     if (d.moved && dragAt) {
       const next = nearestDock(dragAt, tabSize, view);
-      setDock(next); setMoved(null);
+      setDock(next);
       try { localStorage.setItem(DOCK_KEY, JSON.stringify(next)); } catch { /* the spot just won't be remembered */ }
       setDragAt(null);
     } else {
@@ -336,7 +299,7 @@ function Floater({ role }: { role?: string }) {
       <button
         ref={tabRef}
         type="button"
-        className={`cfb-tab${dragAt ? ' is-dragging' : ` edge-${resting.edge}`}${open ? ' is-open' : ''}`}
+        className={`cfb-tab${dragAt ? ' is-dragging' : ` edge-${dock.edge}`}${open ? ' is-open' : ''}`}
         style={{ transform: `translate3d(${Math.round(tabAt.x)}px, ${Math.round(tabAt.y)}px, 0)` }}
         aria-label={t('feedback.buttonLabel')}
         aria-expanded={open}
@@ -358,7 +321,7 @@ function Floater({ role }: { role?: string }) {
           className="cfb-panel"
           role="dialog"
           aria-label={t('feedback.title')}
-          style={{ transform: `translate3d(${Math.round(panelAt.x)}px, ${Math.round(panelAt.y)}px, 0)`, transformOrigin: ORIGIN[resting.edge] }}
+          style={{ transform: `translate3d(${Math.round(panelAt.x)}px, ${Math.round(panelAt.y)}px, 0)`, transformOrigin: ORIGIN[dock.edge] }}
         >
           {state === 'sent' ? (
             <div className="cfb-sent" role="status">

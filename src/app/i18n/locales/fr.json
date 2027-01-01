@@ -14698,6 +14698,21 @@
     "priceAria": "Prix {{label}}",
     "collectionName": "Nom de la collection"
   },
+  "flap": {
+    "open": "Ouvrir le rabat",
+    "close": "Fermer le rabat",
+    "fastening": "Fermeture du rabat",
+    "snap": "Pression",
+    "button": "Bouton",
+    "colourOf": "Couleur : {{name}}",
+    "sizeOf": "Taille : {{name}}",
+    "openOrClose": "Ouvrir ou fermer le rabat",
+    "doneUp": "Fermé",
+    "undone": "Ouvert",
+    "pressHint": "Ou appuyez dessus sur le vêtement.",
+    "style": "Style",
+    "size": "Taille"
+  },
   "hoodCord": {
     "holes": "Œillets du cordon",
     "drawingShows": "Le dessin montre",

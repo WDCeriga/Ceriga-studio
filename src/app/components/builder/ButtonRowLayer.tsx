@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { DetailBounds, GarmentDetail } from '../../data/garmentDetails';
 import { drawButtonRow, buttonStops, isBare, isFullRow, moveButtons, setFirstButton, rowLength, setRowLength, toggleButton } from '../../data/buttonRow';
+import { isRowAsDrawn } from '../../data/importedButtons';
 import { normalizeTechnicalSvg, useTechnicalDrawing, useTshirtPreviewInk } from '../../lib/technicalDrawing';
 import { useClothPaint, type Cloth } from './clothPaint';
 import './button-row.css';
@@ -38,7 +39,7 @@ export function ButtonRowLayer({ detail, bounds, fabric, neckband, cloth, select
   const release = () => { pull.current = null; onDraft?.(null); };
   return <div className="button-row" data-detail-id={detail.id} data-detail-variant={detail.variant} data-button-row={detail.buttonRow!.placket}>
     {weave.__html && <svg className="absolute h-0 w-0" aria-hidden="true" dangerouslySetInnerHTML={weave} />}
-    <div className="button-row-art" dangerouslySetInnerHTML={{ __html: art }} />
+    {!isRowAsDrawn(detail) && <div className="button-row-art" dangerouslySetInnerHTML={{ __html: art }} />}
     {onChange && <svg ref={root} viewBox="0 0 2048 2048">
       {editable && <path className="button-row-body" d={drawn.outline} data-selected={selected || undefined} onPointerDown={event => event.stopPropagation()}
         onClick={event => { event.stopPropagation(); onSelect?.(detail.id); }} />}

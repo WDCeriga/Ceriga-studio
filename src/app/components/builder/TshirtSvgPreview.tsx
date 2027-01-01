@@ -5,6 +5,9 @@ import {withHemEdgeWear,hemWearColour} from '../../data/hemEdgeWear';
 import { memo } from 'react';
 import { shapedState } from '../../data/importedReshape';
 import { drawnZipOpening, isZipAsDrawn } from '../../data/importedZips';
+import { isRowAsDrawn } from '../../data/importedButtons';
+import { drawnFlaps } from '../../data/importedFlaps';
+import type { ImportedGarment } from '../../data/importedGarment';
 import { hoodBack, hoodParting, importedOpenings, isInsideLayer, isSewnZip } from '../../data/importedOpenings';
 import { importedBodyPart } from '../../data/importedGarmentNeckBacking';
 import { lighterInteriorColour } from '../../data/interiorColour';
@@ -371,6 +374,8 @@ export interface TshirtSvgPreviewProps {
   selectedLayerId?: string | null;
   selectionContext?: string;
   onSelectedLayerChange?: (id: string | null) => void;
+  /** Undo or do up a flap the AI drew with one button or snap. */
+  onFlapToggle?: (id: string) => void;
   /** Put the hood up or down by clicking it. */
   onHoodToggle?: () => void;
   liveCanvasScale?: number;
@@ -929,12 +934,20 @@ function LayerHitTarget({ layerId, displayName, raw, side, zIndexBase, bbox, tra
   </>;
 }
 
+/** The button or snap of a drawn flap undoes it; the folded flap or the snap under it does it up again. */
+function FlapTargets({ garment, view, onToggle }: { garment: ImportedGarment; view: 'front' | 'back'; onToggle: (id: string) => void }) {
+  const { t } = useCerigaTranslation();
+  return <>{drawnFlaps(garment, view).filter(flap => !garment.removedRegions?.includes(flap.id) && !garment.removedRegions?.includes(flap.part)).map(flap => {
+    const open = Boolean(garment.openFlaps?.includes(flap.id)), r = flap.radius + 12, { x, y } = flap.at, label = t(open ? 'flap.close' : 'flap.open');
+    return <HoodToggleTarget key={flap.id} path={`${open ? flap.turned : ''}M${x - r},${y}a${r},${r} 0 1 0 ${r * 2},0a${r},${r} 0 1 0 ${-r * 2},0Z`} down={open} onToggle={() => onToggle(flap.id)} label={label} hint={label} />;
+  })}</>;
+}
 /** The hood itself is the switch: click it to put it up or down. Dragging over it still moves the canvas. */
-function HoodToggleTarget({ path, down, onToggle }: { path: string; down: boolean; onToggle: () => void }) {
+function HoodToggleTarget({ path, down, onToggle, label, hint }: { path: string; down: boolean; onToggle: () => void; label?: string; hint?: string }) {
   const { t } = useCerigaTranslation();
   return <svg viewBox="0 0 2048 2048" className="pointer-events-none absolute inset-0 h-full w-full" style={{ zIndex: 176 }}>
-    <path d={path} fillRule="evenodd" className="hood-toggle-target" style={{ pointerEvents: 'fill', cursor: 'pointer' }} role="button" tabIndex={0} aria-label={down ? t('hoodCord.hoodUp') : t('hoodCord.hoodDown')}
-      {...{ title: down ? t('hoodCord.clickUp') : t('hoodCord.clickDown') }}
+    <path d={path} fillRule="evenodd" className="hood-toggle-target" style={{ pointerEvents: 'fill', cursor: 'pointer' }} role="button" tabIndex={0} aria-label={label ?? (down ? t('hoodCord.hoodUp') : t('hoodCord.hoodDown'))}
+      {...{ title: hint ?? (down ? t('hoodCord.clickUp') : t('hoodCord.clickDown')) }}
       onPointerDown={event => {
         if (event.button !== 0) return;
         // The canvas takes the pointer so it can be moved, so the release is watched on the window.
@@ -1101,6 +1114,7 @@ function TshirtSvgPreviewView({
   selectionContext,
   onSelectedLayerChange,
   onHoodToggle,
+  onFlapToggle,
   liveCanvasScale = 1,
   className,
   fit,
@@ -1219,8 +1233,8 @@ function TshirtSvgPreviewView({
   const zipDraft=openingDraft??detailEditor?.draft;
   const heldZip=useRef<GarmentDetail|null>(null);
   // A zip that cuts the cloth itself only needs its drawn version lifted off once; the cut does the rest.
-  const sameHold=(held:GarmentDetail|null)=>Boolean(held&&zipDraft&&held.id===zipDraft.id&&!zipDraft.opening?.rails&&isZipAsDrawn(held)===isZipAsDrawn(zipDraft)&&Boolean(held.hidden)===Boolean(zipDraft.hidden));
-  if(!zipDraft?.zipDrawing)heldZip.current=null;else if(!sameHold(heldZip.current))heldZip.current=zipDraft;
+  const sameHold=(held:GarmentDetail|null)=>Boolean(held&&zipDraft&&held.id===zipDraft.id&&!zipDraft.opening?.rails&&isZipAsDrawn(held)===isZipAsDrawn(zipDraft)&&isRowAsDrawn(held)===isRowAsDrawn(zipDraft)&&Boolean(held.hidden)===Boolean(zipDraft.hidden));
+  if(!zipDraft?.zipDrawing&&!zipDraft?.buttonParts)heldZip.current=null;else if(!sameHold(heldZip.current))heldZip.current=zipDraft;
   const slidingZip=heldZip.current;
   // Measurements and seam surfaces wait until the zip is let go.
   // The hood opening draws in while its cord is being pulled.
@@ -1842,7 +1856,7 @@ function TshirtSvgPreviewView({
     const draft = openingDraft ?? detailEditor?.draft;
     const current=draft?.id === detail.id ? draft : detail;
     return detailBounds&&draft?.id!==detail.id?anchorHoodTrim(reanchorOpening(current,detailBounds),detailBounds):current;
-  }).map(detail => stitchingHidden && !isZipAsDrawn(detail) ? { ...detail, stitch: 'none' } : detail), [garmentType, garmentDetails, detailView, openingDraft, detailEditor?.draft,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,clothGeometry,stitchingHidden]);
+  }).map(detail => stitchingHidden && !isZipAsDrawn(detail) && !isRowAsDrawn(detail) ? { ...detail, stitch: 'none' } : detail), [garmentType, garmentDetails, detailView, openingDraft, detailEditor?.draft,detailBounds?.minX,detailBounds?.maxX,detailBounds?.minY,detailBounds?.necklineY,clothGeometry,stitchingHidden]);
   const anchorAsked=useRef<GarmentDetail[]|undefined>(undefined);
   useEffect(()=>{
     if(!detailBounds||!onDetailsChange||detailEditor?.pullsOnly||openingDraft||detailEditor?.draft)return;
@@ -2381,7 +2395,7 @@ function TshirtSvgPreviewView({
         {renderPanellingOverlay?.(panellingGeometry)}
         {editable && !panellingEditor?.enabled
           ? hitTargets.map(({ id, sourceLayer, side, transform, alignOffset, bbox }) =>
-              bbox && (!semanticRegionIds.has(id) || importedMovableIds.includes(id)) && !semanticInkIds.has(id) && !overriddenTrimIds.has(id) && !customEditableIds.includes(id) ? (
+              bbox && (!semanticRegionIds.has(id) || importedMovableIds.includes(id)) && !semanticInkIds.has(id) && !overriddenTrimIds.has(id) && !customEditableIds.includes(id) && !id.startsWith('flap-') ? (
                 <React.Fragment key={`hit-${id}`}>
                 <LayerHitTarget
                   layerId={id}
@@ -2425,6 +2439,7 @@ function TshirtSvgPreviewView({
 
         {editable&&onMaterialDrop&&semanticPanels?.filter(panel=>panel.seamIds.length>0).map(panel=><SeamPanelMaterialTarget key={panel.id} panel={panel} selected={selectedLayerId===panel.id} hovered={hoveredLayerId===panel.id} onHover={setHoveredLayerId} onSelect={onSelectedLayerChange} onMaterialDrop={onMaterialDrop}/>)}
 
+        {onFlapToggle && customAssetState?.importedGarment && <FlapTargets garment={customAssetState.importedGarment} view={detailView} onToggle={onFlapToggle} />}
         {onHoodToggle && hoodTarget && <HoodToggleTarget path={hoodTarget.path} down={hoodTarget.down} onToggle={onHoodToggle} />}
 
         {stitchEditor && stitchGeometry && focusedStitchRegion && <StitchRegionOverlay geometry={stitchGeometry}

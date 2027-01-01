@@ -422,8 +422,8 @@ function metalFor(garment: ImportedGarment) {
   return ZIP_METALS.find(item => item.id === 'silver')!;
 }
 
-/** A zip the AI drew shut is the Builder's own zip as soon as it is touched, at the size the Builder would sew in. */
-const sewnWidth = (zip: DrawnZip) => Math.max(zip.tape / ZIP_TAPE, 12, Math.min(80, Math.hypot(zip.end.x - zip.start.x, zip.end.y - zip.start.y) * .06));
+/** A zip the AI drew shut is the Builder's own zip as soon as it is touched, at the size the Builder would sew in but never far wider than it was drawn. */
+const sewnWidth = (zip: DrawnZip) => Math.max(zip.tape / ZIP_TAPE, 12, Math.min(80, Math.max(36, zip.tape / ZIP_TAPE * 1.7), Math.hypot(zip.end.x - zip.start.x, zip.end.y - zip.start.y) * .06));
 /** Saved before drawn zips worked like that: it opened along a made-up shape of its own. */
 function asSewnZip(detail: GarmentDetail, zip: DrawnZip): GarmentDetail {
   const opening = detail.opening;
@@ -440,7 +440,7 @@ function zipDetail(garment: ImportedGarment, zip: DrawnZip, details: GarmentDeta
   const detail: GarmentDetail = { ...createGarmentDetail('zip', details, colour, 'zip-01'), name: zip.label.replace(/\b(zipper)\b/i, 'zip').slice(0, 60), selected: false, view: zip.view, importedClosureId: zip.id, ...(zip.parts.length > 1 ? { importedClosureParts: zip.parts } : {}), zipDrawing: zip.drawing,
     zipTeeth: 'metal', zipSliderPosition: zip.open, hardware: metal.color, zipTeethColor: zip.plain ? metalFor(garment).color : metal.color, zipSliderColor: metal.color, zipPullColor: metal.color, freeResize: true,
     // As big as the slider and pull the AI drew.
-    ...(!zip.open ? {} : zip.hardware ? { zipHardwareScale: zip.tape / 8 * 48 / width } : zip.slider ? { zipHardwareScale: Math.min((zip.slider.to - zip.slider.from) / 66, zip.slider.half / 9) * 48 / width } : {}),
+    ...(!zip.open ? width < 62 ? { zipHardwareScale: 62 / width } : {} : zip.hardware ? { zipHardwareScale: zip.tape / 8 * 48 / width } : zip.slider ? { zipHardwareScale: Math.min((zip.slider.to - zip.slider.from) / 66, zip.slider.half / 9) * 48 / width } : {}),
     rotation: (Math.atan2(zip.end.y - zip.start.y, zip.end.x - zip.start.x) * 180 / Math.PI - 90 + 360) % 360,
     opening: { ...defaults, version: 1, closure: 'zip', ...(zip.open ? { rails: shapeOf(garment, zip).inner.size ? { ...zip.rails, edges: shapeOf(garment, zip).edges } : { ...zip.rails, inside: true as const } } : {}), defaults: structuredClone(defaults) } };
   const tab = shapeOf(garment, zip).tab;

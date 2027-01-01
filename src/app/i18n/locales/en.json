@@ -14698,6 +14698,21 @@
     "priceAria": "{{label}} price",
     "collectionName": "Collection name"
   },
+  "flap": {
+    "open": "Undo the flap",
+    "close": "Fasten the flap",
+    "fastening": "Flap fastening",
+    "snap": "Snap",
+    "button": "Button",
+    "colourOf": "{{name}} colour",
+    "sizeOf": "{{name}} size",
+    "openOrClose": "Open or close the flap",
+    "doneUp": "Done up",
+    "undone": "Undone",
+    "pressHint": "Or press it on the garment.",
+    "style": "Style",
+    "size": "Size"
+  },
   "hoodCord": {
     "holes": "Cord holes",
     "drawingShows": "Drawing shows",
