@@ -22,6 +22,7 @@ import { ShareDrawer } from '../components/share/ShareDrawer';
 import { useBrandKit } from '../lib/brandKit';
 import '../../styles/projects.css';
 import { friendlyError } from '../lib/friendlyError';
+import { useCerigaTranslation, type TranslationKey } from '../i18n/i18n';
 
 type Kind = 'all' | 'garment' | 'techpack' | 'packaging' | 'labels';
 type Status = 'any' | 'progress' | 'finished';
@@ -30,8 +31,8 @@ type View = 'grid' | 'list';
 
 /** What kind of thing a project is, as people think of it (not how it was started). */
 const KIND_OF: Record<ProjectSource, Exclude<Kind, 'all'>> = { Builder: 'garment', 'From design': 'garment', 'Tech pack': 'techpack', Packaging: 'packaging', Labels: 'labels' };
-const KIND_LABEL: Record<Exclude<Kind, 'all'>, string> = { garment: 'Garment', techpack: 'Tech pack', packaging: 'Packaging', labels: 'Labels' };
-const KINDS: Array<[Kind, string]> = [['all', 'All'], ['garment', 'Garments'], ['techpack', 'Tech packs'], ['packaging', 'Packaging'], ['labels', 'Labels']];
+const KIND_KEY: Record<Exclude<Kind, 'all'>, TranslationKey> = { garment: 'projectsPage.kindGarment', techpack: 'projectsPage.kindTechpack', packaging: 'projectsPage.kindPackaging', labels: 'projectsPage.kindLabels' };
+const KINDS: Array<[Kind, TranslationKey]> = [['all', 'projectsPage.kindAll'], ['garment', 'projectsPage.kindGarments'], ['techpack', 'projectsPage.kindTechpacks'], ['packaging', 'projectsPage.kindPackaging'], ['labels', 'projectsPage.kindLabels']];
 const STAGE_BG = ['var(--hue-tile-2)', 'var(--hue-tile-1)', 'var(--hue-tile-3)', 'var(--hue-tile-4)'];
 const VIEW_KEY = 'cx-projects-view';
 
@@ -47,6 +48,7 @@ const finished = (p: ProjectListItem) => p.progress >= 100;
 
 /** Projects: everything you've started, in one place, easy to find and pick up again. */
 export function Drafts() {
+  const { t } = useCerigaTranslation();
   const { isAuthenticated, usingSupabase } = useAuth();
   const { projects, setProjects, loading } = useProjects();
 
@@ -109,11 +111,13 @@ export function Drafts() {
   const moveTo = useCallback(async (ids: string[], target: ProjectGroup | null) => {
     const was = ids.map((id) => [id, groupOf.get(id)?.id ?? null] as const).filter(([, from]) => from !== (target?.id ?? null));
     if (!was.length || !(await move(was.map(([id]) => id), target?.id ?? null))) return;
-    const n = was.length === 1 ? 'Project' : `${was.length} projects`;
-    toast.success(target ? `${n} moved to ${target.name}` : `${n} moved out of the group`, { action: { label: 'Undo', onClick: () => {
+    const msg = was.length === 1
+      ? (target ? t('projectsPage.movedOne', { name: target.name }) : t('projectsPage.movedOutOne'))
+      : (target ? t('projectsPage.movedMany', { count: was.length, name: target.name }) : t('projectsPage.movedOutMany', { count: was.length }));
+    toast.success(msg, { action: { label: t('projectsPage.undo'), onClick: () => {
       void (async () => { for (const from of new Set(was.map(([, g]) => g))) await move(was.filter(([, g]) => g === from).map(([id]) => id), from); })();
     } } });
-  }, [groupOf, move]);
+  }, [groupOf, move, t]);
 
   // Every change shows at once; the save happens behind it and is undone if it fails.
   const projectsRef = useRef(projects);
@@ -127,9 +131,9 @@ export function Drafts() {
       setProjects((list) => list.map((p) => (p.id === id ? { ...p, updated_at } : p)));
     } catch (err) {
       setProjects((list) => list.map((p) => (p.id === id ? { ...p, name: before.name } : p)));
-      toast.error(friendlyError(err, 'The new name wasn’t saved. Try again in a moment.'));
+      toast.error(friendlyError(err, t('projectsPage.renameFailed')));
     }
-  }, [setProjects]);
+  }, [setProjects, t]);
 
   const remove = useCallback(async (ids: string[]) => {
     const gone = projectsRef.current.filter((p) => ids.includes(p.id));
@@ -137,26 +141,26 @@ export function Drafts() {
     setSelected((prev) => new Set([...prev].filter((id) => !ids.includes(id))));
     try {
       await deleteProjects(ids);
-      toast.success(ids.length === 1 ? 'Project deleted' : `${ids.length} projects deleted`);
+      toast.success(ids.length === 1 ? t('projectsPage.deletedOne') : t('projectsPage.deletedMany', { count: ids.length }));
     } catch (err) {
       setProjects((list) => [...gone, ...list].sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
-      toast.error(friendlyError(err, ids.length === 1 ? 'The project wasn’t deleted. Try again in a moment.' : 'Those projects weren’t deleted. Try again in a moment.'));
+      toast.error(friendlyError(err, ids.length === 1 ? t('projectsPage.deleteFailedOne') : t('projectsPage.deleteFailedMany')));
     }
-  }, [setProjects]);
+  }, [setProjects, t]);
 
   const duplicate = useCallback(async (ids: string[]) => {
-    const note = toast.loading(ids.length === 1 ? 'Duplicating…' : `Duplicating ${ids.length} projects…`);
+    const note = toast.loading(ids.length === 1 ? t('projectsPage.duplicatingOne') : t('projectsPage.duplicatingMany', { count: ids.length }));
     try {
       const copies = await duplicateProjects(ids);
       setProjects((list) => [...copies, ...list]);
       // Copies made inside a group stay in it; one copied from the full list joins its original.
       const home = groupId ?? (ids.length === 1 ? groupOf.get(ids[0]!)?.id : undefined);
       if (home) void move(copies.map((c) => c.id), home);
-      toast.success(copies.length === 1 ? `Duplicated as “${copies[0]!.name}”` : `${copies.length} projects duplicated`, { id: note });
+      toast.success(copies.length === 1 ? t('projectsPage.duplicatedOne', { name: copies[0]!.name }) : t('projectsPage.duplicatedMany', { count: copies.length }), { id: note });
     } catch (err) {
-      toast.error(friendlyError(err, 'The copy wasn’t made. Try again in a moment.'), { id: note });
+      toast.error(friendlyError(err, t('projectsPage.copyFailed')), { id: note });
     }
-  }, [setProjects, groupId, groupOf, move]);
+  }, [setProjects, groupId, groupOf, move, t]);
 
   // Selecting: tick projects (shift-click for a run), then act on all of them from the bar.
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -213,7 +217,7 @@ export function Drafts() {
     onRename: (id: string, name: string) => void renameGroup(id, name), onDelete: setUngrouping, onAdd: (g: ProjectGroup) => setDrawer({ group: g, ids: [] }),
     onCollection: (g: ProjectGroup) => setNewDropWith(garmentsIn(g)), onDropProjects: (ids: string[], g: ProjectGroup) => void moveTo(ids, g),
   };
-  const headItem = useItem({ id: group?.id ?? '', name: group?.name ?? '' }, groupActions.onRename, 'Group name');
+  const headItem = useItem({ id: group?.id ?? '', name: group?.name ?? '' }, groupActions.onRename, t('projectsPage.groupNamePlaceholder'));
   const outside = useProjectDrop((ids) => void moveTo(ids, null));
 
   // Show a page of projects and add the next as the end comes into view.
@@ -233,53 +237,53 @@ export function Drafts() {
 
   const filtered = kind !== 'all' || status !== 'any' || query.trim() !== '';
   const empty = usingSupabase && !isAuthenticated
-    ? { title: 'Sign in to see your projects', text: 'Your projects sync to your account.', to: '/login', cta: 'Sign in' }
+    ? { title: t('projectsPage.emptySignInTitle'), text: t('projectsPage.emptySignInText'), to: '/login', cta: t('projectsPage.signIn') }
     : projects.length === 0
-      ? { title: 'No projects yet', text: 'Everything you save in the Builder, and every tech pack you upload, appears here.', to: '/create', cta: 'Start a project' }
+      ? { title: t('projectsPage.emptyNoneTitle'), text: t('projectsPage.emptyNoneText'), to: '/create', cta: t('projectsPage.startProject') }
       : groupId && groupsReady && !group
-        ? { title: 'This group is gone', text: 'It was deleted. Its projects are still in Projects.', to: '/projects', cta: 'Back to projects' }
-        : { title: 'Nothing matches', text: 'Try another type or clear the search.', to: group ? `/projects?group=${group.id}` : '/projects', cta: group ? 'Show the whole group' : 'Show all projects' };
+        ? { title: t('projectsPage.emptyGoneTitle'), text: t('projectsPage.emptyGoneText'), to: '/projects', cta: t('projectsPage.backToProjects') }
+        : { title: t('projectsPage.emptyNoMatchTitle'), text: t('projectsPage.emptyNoMatchText'), to: group ? `/projects?group=${group.id}` : '/projects', cta: group ? t('projectsPage.showWholeGroup') : t('projectsPage.showAllProjects') };
   const itemProps = { selectMode, onToggle: toggle, onDelete: setDeleting, onRename: rename, onDuplicate: duplicate, onNewDrop: openNewDrop, onShare: setSharing, onNewGroup: openNewGroup, onMove: moveTo, onDrag: drag };
   const groupName = (id: string) => (groupId ? undefined : groupOf.get(id)?.name);
 
   return (
     <div className="cx-page pj">
       <div className="pj-wrap">
-        {groupId && <BackButton to="/projects" draggable={false} {...outside}>Projects</BackButton>}
+        {groupId && <BackButton to="/projects" draggable={false} {...outside}>{t('projectsPage.projects')}</BackButton>}
         <header className={groupId ? 'pj-head pg-head' : 'pj-head'}>
           <div>
-            {headItem.editing && group ? headItem.nameField : <h1 className="cx-title">{group ? <button type="button" className="pg-title" aria-label={`Rename ${group.name}`} onClick={() => headItem.setEditing(true)}>{group.name}</button> : groupId ? 'Group' : 'Projects'}</h1>}
-            <p className="cx-sub">{loading || (groupId && !group && !groupsReady) ? 'Loading…' : `${scope.length} ${scope.length === 1 ? 'project' : 'projects'}`}</p>
+            {headItem.editing && group ? headItem.nameField : <h1 className="cx-title">{group ? <button type="button" className="pg-title" aria-label={t('projectsPage.renameGroupAria', { name: group.name })} onClick={() => headItem.setEditing(true)}>{group.name}</button> : groupId ? t('projectsPage.group') : t('projectsPage.projects')}</h1>}
+            <p className="cx-sub">{loading || (groupId && !group && !groupsReady) ? t('projectsPage.loading') : scope.length === 1 ? t('projectsPage.projectOne', { count: 1 }) : t('projectsPage.projectMany', { count: scope.length })}</p>
           </div>
           <label className="cx-search pj-search">
             <Search size={14} aria-hidden="true" />
-            <span className="sr-only">Search projects</span>
-            <input type="search" placeholder={group ? `Search ${group.name}` : 'Search projects'} value={queryText} onChange={(e) => setQueryText(e.target.value)} />
+            <span className="sr-only">{t('projectsPage.searchProjects')}</span>
+            <input type="search" placeholder={group ? t('projectsPage.searchIn', { name: group.name }) : t('projectsPage.searchProjects')} value={queryText} onChange={(e) => setQueryText(e.target.value)} />
           </label>
           {group ? <>
-            <button type="button" className="cx-btn cx-btn-dark pj-new" onClick={() => setDrawer({ group, ids: [] })}><Plus size={15} strokeWidth={2.2} />Add projects</button>
+            <button type="button" className="cx-btn cx-btn-dark pj-new" onClick={() => setDrawer({ group, ids: [] })}><Plus size={15} strokeWidth={2.2} />{t('projectsPage.addProjects')}</button>
             <span className="pg-head-menu"><GroupMenu item={headItem} group={group} hasGarments={garmentsIn(group).length > 0} {...groupActions} /></span>
-          </> : <button type="button" className="cx-btn cx-btn-dark pj-new" aria-haspopup="dialog" onClick={(e) => window.dispatchEvent(new CustomEvent('ceriga:new-project', { detail: e.currentTarget }))}><Plus size={15} strokeWidth={2.2} />New project</button>}
+          </> : <button type="button" className="cx-btn cx-btn-dark pj-new" aria-haspopup="dialog" onClick={(e) => window.dispatchEvent(new CustomEvent('ceriga:new-project', { detail: e.currentTarget }))}><Plus size={15} strokeWidth={2.2} />{t('projectsPage.newProject')}</button>}
         </header>
 
         <div className="pj-bar">
-          <div className="pj-kinds" role="tablist" aria-label="Project type">
-            {KINDS.map(([k, label]) => (
+          <div className="pj-kinds" role="tablist" aria-label={t('projectsPage.projectType')}>
+            {KINDS.map(([k, labelKey]) => (
               <button key={k} type="button" role="tab" aria-selected={kind === k} className="pj-kind" onClick={() => setParam('type', k === 'all' ? null : k)}>
-                {label}<span>{counts[k]}</span>
+                {t(labelKey)}<span>{counts[k]}</span>
               </button>
             ))}
           </div>
           <div className="pj-tools">
-            {!groupId && <button type="button" className="pj-selectbtn pg-new" aria-label="New group" disabled={loading || !projects.length} onClick={() => setDrawer({ group: null, ids: [] })}><FolderPlus size={14} /><span>New group</span></button>}
-            <button type="button" className="pj-selectbtn" aria-pressed={selectMode} disabled={!shown.length} onClick={() => (selectMode ? endSelect() : setSelecting(true))}>{selectMode ? 'Done' : 'Select'}</button>
-            <MenuSelect label="Status" className="pj-select" value={status} onChange={value => setParam('status', value === 'any' ? null : value)}
-              options={[{ value: 'any', label: 'Any status' }, { value: 'progress', label: 'In progress' }, { value: 'finished', label: 'Finished' }]} />
-            <MenuSelect label="Sort" className="pj-select" align="end" value={sort} onChange={value => setParam('sort', value === 'recent' ? null : value)}
-              options={[{ value: 'recent', label: 'Last edited' }, { value: 'name', label: 'Name' }]} />
-            <div className="pj-view" role="group" aria-label="View">
-              <button type="button" aria-pressed={view === 'grid'} aria-label="Grid view" title="Grid view" onClick={() => chooseView('grid')}><LayoutGrid size={14} /></button>
-              <button type="button" aria-pressed={view === 'list'} aria-label="List view" title="List view" onClick={() => chooseView('list')}><List size={15} /></button>
+            {!groupId && <button type="button" className="pj-selectbtn pg-new" aria-label={t('projectsPage.newGroup')} disabled={loading || !projects.length} onClick={() => setDrawer({ group: null, ids: [] })}><FolderPlus size={14} /><span>{t('projectsPage.newGroup')}</span></button>}
+            <button type="button" className="pj-selectbtn" aria-pressed={selectMode} disabled={!shown.length} onClick={() => (selectMode ? endSelect() : setSelecting(true))}>{selectMode ? t('projectsPage.done') : t('projectsPage.select')}</button>
+            <MenuSelect label={t('projectsPage.status')} className="pj-select" value={status} onChange={value => setParam('status', value === 'any' ? null : value)}
+              options={[{ value: 'any', label: t('projectsPage.anyStatus') }, { value: 'progress', label: t('projectsPage.inProgress') }, { value: 'finished', label: t('projectsPage.finished') }]} />
+            <MenuSelect label={t('projectsPage.sort')} className="pj-select" align="end" value={sort} onChange={value => setParam('sort', value === 'recent' ? null : value)}
+              options={[{ value: 'recent', label: t('projectsPage.lastEdited') }, { value: 'name', label: t('projectsPage.name') }]} />
+            <div className="pj-view" role="group" aria-label={t('projectsPage.view')}>
+              <button type="button" aria-pressed={view === 'grid'} aria-label={t('projectsPage.gridView')} title={t('projectsPage.gridView')} onClick={() => chooseView('grid')}><LayoutGrid size={14} /></button>
+              <button type="button" aria-pressed={view === 'list'} aria-label={t('projectsPage.listView')} title={t('projectsPage.listView')} onClick={() => chooseView('list')}><List size={15} /></button>
             </div>
           </div>
         </div>
@@ -287,12 +291,12 @@ export function Drafts() {
         {!loading && !groupId && (kind === 'all' || kind === 'garment') && !query.trim() && projects.some((p) => kindOf(p) === 'garment') && <DropsStrip projects={projects} />}
 
         {loading || (groupId && !group && !groupsReady) ? (
-          <div className="pj-grid" aria-busy="true" aria-label="Loading projects">{[0, 1, 2, 3].map((i) => <span key={i} className="pj-skel" />)}</div>
+          <div className="pj-grid" aria-busy="true" aria-label={t('projectsPage.loadingProjects')}>{[0, 1, 2, 3].map((i) => <span key={i} className="pj-skel" />)}</div>
         ) : group && scope.length === 0 ? (
           <div className="pj-empty">
-            <strong>Nothing in this group yet</strong>
-            <span>Add projects of any kind: garments, tech packs, packaging or labels.</span>
-            <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={() => setDrawer({ group, ids: [] })}>Add projects</button>
+            <strong>{t('projectsPage.nothingInGroup')}</strong>
+            <span>{t('projectsPage.nothingInGroupText')}</span>
+            <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={() => setDrawer({ group, ids: [] })}>{t('projectsPage.addProjects')}</button>
           </div>
         ) : shown.length === 0 && shownGroups.length === 0 ? (
           <div className="pj-empty">
@@ -312,42 +316,42 @@ export function Drafts() {
           </div>
         )}
         {pages > 1 && <Pager page={page} pages={pages} onPage={goTo} />}
-        {filtered && shown.length > 0 && <Link to={group ? `/projects?group=${group.id}` : '/projects'} className="pj-clear">{group ? 'Show the whole group' : 'Show all projects'}</Link>}
+        {filtered && shown.length > 0 && <Link to={group ? `/projects?group=${group.id}` : '/projects'} className="pj-clear">{group ? t('projectsPage.showWholeGroup') : t('projectsPage.showAllProjects')}</Link>}
       </div>
 
       {selectMode && (
-        <div className="pj-bulk" role="toolbar" aria-label="Selected projects">
-          <span className="pj-bulk-count" aria-live="polite">{selected.size ? `${selected.size} selected` : 'Select projects'}</span>
-          <button type="button" className="pj-bulk-btn" onClick={selectAll}>{allSelected ? 'Clear' : `Select all ${shownIds.length}`}</button>
+        <div className="pj-bulk" role="toolbar" aria-label={t('projectsPage.selectedProjects')}>
+          <span className="pj-bulk-count" aria-live="polite">{selected.size ? t('projectsPage.selectedCount', { count: selected.size }) : t('projectsPage.selectProjects')}</span>
+          <button type="button" className="pj-bulk-btn" onClick={selectAll}>{allSelected ? t('projectsPage.clear') : t('projectsPage.selectAllCount', { count: shownIds.length })}</button>
           <span className="pj-bulk-sep" aria-hidden="true" />
-          <button type="button" className="pj-bulk-btn" disabled={!picked.length} onClick={() => void duplicate(picked)}><Copy size={13} />Duplicate</button>
+          <button type="button" className="pj-bulk-btn" disabled={!picked.length} onClick={() => void duplicate(picked)}><Copy size={13} />{t('projectsPage.duplicate')}</button>
           <span className="pj-bulk-drop">
-            <button type="button" className="pj-bulk-btn" aria-haspopup="menu" aria-expanded={bulkMenu === 'group'} disabled={!picked.length} onClick={() => (groups.length ? setBulkMenu((o) => (o === 'group' ? null : 'group')) : setDrawer({ group: null, ids: picked }))}><Folder size={13} />Move to group</button>
+            <button type="button" className="pj-bulk-btn" aria-haspopup="menu" aria-expanded={bulkMenu === 'group'} disabled={!picked.length} onClick={() => (groups.length ? setBulkMenu((o) => (o === 'group' ? null : 'group')) : setDrawer({ group: null, ids: picked }))}><Folder size={13} />{t('projectsPage.moveToGroup')}</button>
             {bulkMenu === 'group' && (
               <div className="cx-menu pj-menu pj-bulk-menu" role="menu">
                 {groups.filter((g) => g.id !== groupId).map((g) => <button key={g.id} type="button" role="menuitem" onClick={() => { endSelect(); void moveTo(picked, g); }}><Folder size={13} />{g.name}</button>)}
-                <button type="button" role="menuitem" onClick={() => { setBulkMenu(null); setDrawer({ group: null, ids: picked }); }}><Plus size={13} />New group…</button>
-                {picked.some((id) => groupOf.has(id)) && <button type="button" role="menuitem" onClick={() => { endSelect(); void moveTo(picked, null); }}><FolderMinus size={13} />Take out of group</button>}
+                <button type="button" role="menuitem" onClick={() => { setBulkMenu(null); setDrawer({ group: null, ids: picked }); }}><Plus size={13} />{t('projectsPage.newGroupEllipsis')}</button>
+                {picked.some((id) => groupOf.has(id)) && <button type="button" role="menuitem" onClick={() => { endSelect(); void moveTo(picked, null); }}><FolderMinus size={13} />{t('projectsPage.takeOutOfGroup')}</button>}
               </div>
             )}
           </span>
           {pickedGarments.length > 0 && (
             <span className="pj-bulk-drop">
-              <button type="button" className="pj-bulk-btn" aria-haspopup="menu" aria-expanded={bulkMenu === 'collection'} onClick={() => (drops.length ? setBulkMenu((o) => (o === 'collection' ? null : 'collection')) : setNewDropWith(pickedGarments))}><Layers size={13} />Add to collection</button>
+              <button type="button" className="pj-bulk-btn" aria-haspopup="menu" aria-expanded={bulkMenu === 'collection'} onClick={() => (drops.length ? setBulkMenu((o) => (o === 'collection' ? null : 'collection')) : setNewDropWith(pickedGarments))}><Layers size={13} />{t('projectsPage.addToCollection')}</button>
               {bulkMenu === 'collection' && (
                 <div className="cx-menu pj-menu pj-bulk-menu" role="menu">
-                  {drops.map((d) => <button key={d.id} type="button" role="menuitem" onClick={() => { addPieces(d.id, pickedGarments); toast.success(`Added ${pickedGarments.length === 1 ? '1 piece' : `${pickedGarments.length} pieces`} to ${d.name}`); setBulkMenu(null); }}>{d.name}</button>)}
-                  <button type="button" role="menuitem" onClick={() => { setBulkMenu(null); setNewDropWith(pickedGarments); }}><Plus size={13} />New collection…</button>
+                  {drops.map((d) => <button key={d.id} type="button" role="menuitem" onClick={() => { addPieces(d.id, pickedGarments); toast.success(pickedGarments.length === 1 ? t('projectsPage.addedPiecesOne', { name: d.name }) : t('projectsPage.addedPiecesMany', { count: pickedGarments.length, name: d.name })); setBulkMenu(null); }}>{d.name}</button>)}
+                  <button type="button" role="menuitem" onClick={() => { setBulkMenu(null); setNewDropWith(pickedGarments); }}><Plus size={13} />{t('projectsPage.newCollectionEllipsis')}</button>
                 </div>
               )}
             </span>
           )}
-          <button type="button" className="pj-bulk-btn pj-bulk-danger" disabled={!picked.length} onClick={() => setBulkDelete(true)}><Trash2 size={13} />Delete</button>
-          <button type="button" className="pj-bulk-close" aria-label="Stop selecting" onClick={endSelect}><X size={14} /></button>
+          <button type="button" className="pj-bulk-btn pj-bulk-danger" disabled={!picked.length} onClick={() => setBulkDelete(true)}><Trash2 size={13} />{t('projectsPage.delete')}</button>
+          <button type="button" className="pj-bulk-close" aria-label={t('projectsPage.stopSelecting')} onClick={endSelect}><X size={14} /></button>
         </div>
       )}
 
-      {sharing && <ShareDrawer open onOpenChange={(o) => !o && setSharing(null)} kind="project" refId={sharing.id} name={sharing.name || 'Untitled design'}
+      {sharing && <ShareDrawer open onOpenChange={(o) => !o && setSharing(null)} kind="project" refId={sharing.id} name={sharing.name || t('projectsPage.untitledDesign')}
         build={async () => (await import('../lib/shareSnapshots')).projectSnapshot(sharing, kit?.name)} />}
       <NewDropDrawer key={newDropWith?.join() ?? 'none'} open={!!newDropWith} onOpenChange={(o) => !o && setNewDropWith(null)} projects={projects} preselect={newDropWith ?? []} />
 
@@ -355,32 +359,32 @@ export function Drafts() {
         const to = drawer.group;
         setDrawer(null);
         endSelect();
-        if (to) void moveTo(ids, to); else void createGroup(name, ids).then((made) => { if (made) toast.success(`${made.name} created`); });
+        if (to) void moveTo(ids, to); else void createGroup(name, ids).then((made) => { if (made) toast.success(t('projectsPage.groupCreated', { name: made.name })); });
       }} />}
       <ConfirmDialog
         open={!!ungrouping}
         onOpenChange={(open) => !open && setUngrouping(null)}
-        title="Delete this group?"
-        description={ungrouping ? `“${ungrouping.name}” will be removed. Its projects are kept and go back to Projects.` : ''}
-        confirmLabel="Delete group"
+        title={t('projectsPage.deleteThisGroup')}
+        description={ungrouping ? t('projectsPage.deleteGroupDesc', { name: ungrouping.name }) : ''}
+        confirmLabel={t('projectsPage.deleteGroup')}
         tone="danger"
-        onConfirm={() => { if (ungrouping) { const gone = ungrouping; void removeGroup(gone.id).then((done) => { if (done) toast.success('Group deleted, projects kept'); }); if (gone.id === groupId) setParams({}, { replace: true }); } setUngrouping(null); }}
+        onConfirm={() => { if (ungrouping) { const gone = ungrouping; void removeGroup(gone.id).then((done) => { if (done) toast.success(t('projectsPage.groupDeleted')); }); if (gone.id === groupId) setParams({}, { replace: true }); } setUngrouping(null); }}
       />
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title="Delete this project?"
-        description={deleting ? `“${deleting.name}” will be removed. This can't be undone.` : ''}
-        confirmLabel="Delete"
+        title={t('projectsPage.deleteThisProject')}
+        description={deleting ? t('projectsPage.deleteProjectDesc', { name: deleting.name }) : ''}
+        confirmLabel={t('projectsPage.delete')}
         tone="danger"
         onConfirm={() => { if (deleting) void remove([deleting.id]); setDeleting(null); }}
       />
       <ConfirmDialog
         open={bulkDelete}
         onOpenChange={setBulkDelete}
-        title={picked.length === 1 ? 'Delete this project?' : `Delete ${picked.length} projects?`}
-        description={picked.length === 1 ? 'It will be removed. This can’t be undone.' : `All ${picked.length} will be removed. This can’t be undone.`}
-        confirmLabel="Delete"
+        title={picked.length === 1 ? t('projectsPage.deleteThisProject') : t('projectsPage.deleteProjectsTitle', { count: picked.length })}
+        description={picked.length === 1 ? t('projectsPage.deleteOneDesc') : t('projectsPage.deleteManyDesc', { count: picked.length })}
+        confirmLabel={t('projectsPage.delete')}
         tone="danger"
         onConfirm={() => { void remove(picked); setBulkDelete(false); }}
       />
@@ -398,8 +402,9 @@ type ItemProps = {
 };
 
 function Tick({ project, checked, onToggle }: { project: ProjectListItem; checked: boolean; onToggle: ItemProps['onToggle'] }) {
+  const { t } = useCerigaTranslation();
   return (
-    <button type="button" role="checkbox" aria-checked={checked} aria-label={`Select ${project.name}`} className="pj-check"
+    <button type="button" role="checkbox" aria-checked={checked} aria-label={t('projectsPage.selectProjectAria', { name: project.name })} className="pj-check"
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggle(project.id, e.shiftKey); }}>
       {checked && <Check size={12} strokeWidth={3} />}
     </button>
@@ -414,6 +419,7 @@ const selectClick = (selectMode: boolean, id: string, onToggle: ItemProps['onTog
 };
 
 function Menu({ item, project, onDuplicate, onDelete, onNewDrop, onShare, onNewGroup, onMove }: { item: ReturnType<typeof useItem>; project: ProjectListItem } & Pick<ItemProps, 'onDuplicate' | 'onDelete' | 'onNewDrop' | 'onShare' | 'onNewGroup' | 'onMove'>) {
+  const { t } = useCerigaTranslation();
   const { drops, addPieces, update } = useDrops();
   const { groups } = useProjectGroups();
   const [sub, setSub] = useState<'collection' | 'group' | null>(null);
@@ -422,76 +428,77 @@ function Menu({ item, project, onDuplicate, onDelete, onNewDrop, onShare, onNewG
   const garment = kindOf(project) === 'garment';
   return (
     <div ref={item.menuRef} className="pj-menu-wrap">
-      <button type="button" className="pj-more" aria-label={`Actions for ${project.name}`} aria-haspopup="menu" aria-expanded={item.menu} onClick={() => item.setMenu(!item.menu)}>
+      <button type="button" className="pj-more" aria-label={t('projectsPage.actionsFor', { name: project.name })} aria-haspopup="menu" aria-expanded={item.menu} onClick={() => item.setMenu(!item.menu)}>
         <MoreHorizontal size={15} />
       </button>
       {item.menu && (sub === 'group' ? (
-        <div className="cx-menu pj-menu pj-menu-drops" data-up={up || undefined} role="menu" aria-label="Move to group">
-          <button type="button" role="menuitem" className="pj-menu-back" onClick={() => setSub(null)}><ChevronLeft size={13} />Move to group</button>
+        <div className="cx-menu pj-menu pj-menu-drops" data-up={up || undefined} role="menu" aria-label={t('projectsPage.moveToGroup')}>
+          <button type="button" role="menuitem" className="pj-menu-back" onClick={() => setSub(null)}><ChevronLeft size={13} />{t('projectsPage.moveToGroup')}</button>
           {groups.map((g) => {
             const here = g.projectIds.includes(project.id);
             return <button key={g.id} type="button" role="menuitemradio" aria-checked={here} onClick={() => { item.setMenu(false); if (!here) onMove([project.id], g); }}><span className="pj-menu-tick">{here && <Check size={13} />}</span>{g.name}</button>;
           })}
-          <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onNewGroup(project.id); }}><Plus size={13} />New group…</button>
-          {groups.some((g) => g.projectIds.includes(project.id)) && <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onMove([project.id], null); }}><FolderMinus size={13} />Take out of group</button>}
+          <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onNewGroup(project.id); }}><Plus size={13} />{t('projectsPage.newGroupEllipsis')}</button>
+          {groups.some((g) => g.projectIds.includes(project.id)) && <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onMove([project.id], null); }}><FolderMinus size={13} />{t('projectsPage.takeOutOfGroup')}</button>}
         </div>
       ) : sub === 'collection' ? (
-        <div className="cx-menu pj-menu pj-menu-drops" data-up={up || undefined} role="menu" aria-label="Add to collection">
-          <button type="button" role="menuitem" className="pj-menu-back" onClick={() => setSub(null)}><ChevronLeft size={13} />Add to collection</button>
+        <div className="cx-menu pj-menu pj-menu-drops" data-up={up || undefined} role="menu" aria-label={t('projectsPage.addToCollection')}>
+          <button type="button" role="menuitem" className="pj-menu-back" onClick={() => setSub(null)}><ChevronLeft size={13} />{t('projectsPage.addToCollection')}</button>
           {drops.map((d) => {
             const inDrop = d.pieces.some((p) => p.projectId === project.id);
             return (
               <button key={d.id} type="button" role="menuitemcheckbox" aria-checked={inDrop} onClick={() => {
                 if (inDrop) update(d.id, (x) => ({ ...x, pieces: x.pieces.filter((p) => p.projectId !== project.id) }));
                 else addPieces(d.id, [project.id]);
-                toast.success(inDrop ? `Removed from ${d.name}` : `Added to ${d.name}`);
+                toast.success(inDrop ? t('projectsPage.removedFrom', { name: d.name }) : t('projectsPage.addedTo', { name: d.name }));
                 item.setMenu(false);
               }}><span className="pj-menu-tick">{inDrop && <Check size={13} />}</span>{d.name}</button>
             );
           })}
-          <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onNewDrop(project.id); }}><Plus size={13} />New collection…</button>
+          <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onNewDrop(project.id); }}><Plus size={13} />{t('projectsPage.newCollectionEllipsis')}</button>
         </div>
       ) : (
         <div className="cx-menu pj-menu" data-up={up || undefined} role="menu">
-          <button type="button" role="menuitem" onClick={() => { item.setMenu(false); item.setEditing(true); }}><Pencil size={13} />Rename</button>
-          <button type="button" role="menuitem" onClick={() => { item.setMenu(false); void onDuplicate([project.id]); }}><Copy size={13} />Duplicate</button>
-          <button type="button" role="menuitem" onClick={() => (groups.length ? setSub('group') : (item.setMenu(false), onNewGroup(project.id)))}><Folder size={13} />Move to group</button>
-          {garment && <button type="button" role="menuitem" onClick={() => (drops.length ? setSub('collection') : (item.setMenu(false), onNewDrop(project.id)))}><Layers size={13} />Add to collection</button>}
-          {garment && <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onShare(project); }}><Link2 size={13} />Share link</button>}
-          <button type="button" role="menuitem" className="cx-danger" onClick={() => { item.setMenu(false); onDelete(project); }}><Trash2 size={13} />Delete</button>
+          <button type="button" role="menuitem" onClick={() => { item.setMenu(false); item.setEditing(true); }}><Pencil size={13} />{t('projectsPage.rename')}</button>
+          <button type="button" role="menuitem" onClick={() => { item.setMenu(false); void onDuplicate([project.id]); }}><Copy size={13} />{t('projectsPage.duplicate')}</button>
+          <button type="button" role="menuitem" onClick={() => (groups.length ? setSub('group') : (item.setMenu(false), onNewGroup(project.id)))}><Folder size={13} />{t('projectsPage.moveToGroup')}</button>
+          {garment && <button type="button" role="menuitem" onClick={() => (drops.length ? setSub('collection') : (item.setMenu(false), onNewDrop(project.id)))}><Layers size={13} />{t('projectsPage.addToCollection')}</button>}
+          {garment && <button type="button" role="menuitem" onClick={() => { item.setMenu(false); onShare(project); }}><Link2 size={13} />{t('projectsPage.shareLink')}</button>}
+          <button type="button" role="menuitem" className="cx-danger" onClick={() => { item.setMenu(false); onDelete(project); }}><Trash2 size={13} />{t('projectsPage.delete')}</button>
         </div>
       ))}
     </div>
   );
 }
 
-function where(project: ProjectListItem) {
-  if (finished(project)) return 'Finished';
-  if (kindOf(project) !== 'garment') return 'Draft';
+function where(project: ProjectListItem, t: ReturnType<typeof useCerigaTranslation>['t']) {
+  if (finished(project)) return t('projectsPage.finished');
+  if (kindOf(project) !== 'garment') return t('projectsPage.draft');
   const s = builderSection(project);
-  return s ? `${s.title} · ${s.n}/${SECTIONS.length}` : 'Draft';
+  return s ? `${s.title} · ${s.n}/${SECTIONS.length}` : t('projectsPage.draft');
 }
 
 const ProjectCard = memo(function ProjectCard({ project, bg, selectMode, checked, onToggle, onDelete, onRename, onDuplicate, onNewDrop, onShare, onNewGroup, onMove, onDrag, groupName }: ItemProps) {
+  const { t } = useCerigaTranslation();
   const item = useItem(project, onRename);
   const href = builderPath(project.product_id, project.flow_type, project.id);
   const colour = projectColour(project);
   const pick = selectClick(selectMode, project.id, onToggle);
   return (
     <article className="pj-card" draggable={!item.editing} onDragStart={(e) => onDrag(e, project.id)} data-checked={checked || undefined} data-selecting={selectMode || undefined}>
-      <Link to={href} className="pj-stage" style={{ background: bg }} aria-label={`Open ${project.name}`} onClick={pick}>
-        <span className="pj-badge" data-done={finished(project) || undefined}><i />{finished(project) ? 'Finished' : KIND_LABEL[kindOf(project)]}</span>
+      <Link to={href} className="pj-stage" style={{ background: bg }} aria-label={t('projectsPage.openProjectAria', { name: project.name })} onClick={pick}>
+        <span className="pj-badge" data-done={finished(project) || undefined}><i />{finished(project) ? t('projectsPage.finished') : t(KIND_KEY[kindOf(project)])}</span>
         <LazyThumb project={project} />
-        {!selectMode && <span className="pj-open" aria-hidden="true">{finished(project) ? 'Open' : 'Continue'} <ArrowRight size={12} /></span>}
+        {!selectMode && <span className="pj-open" aria-hidden="true">{finished(project) ? t('projectsPage.open') : t('projectsPage.continue')} <ArrowRight size={12} /></span>}
       </Link>
       <Tick project={project} checked={checked} onToggle={onToggle} />
       <div className="pj-info">
         {item.editing ? item.nameField : <Link to={href} className="pj-name" onClick={pick}>{project.name}</Link>}
         <span className="pj-line">
           {colour && <span className="pj-sw" style={{ background: colour }} />}
-          <span className="pj-trunc">{projectTypeLabel(project)} · {where(project)}</span>
+          <span className="pj-trunc">{projectTypeLabel(project)} · {where(project, t)}</span>
         </span>
-        <span className="pj-when pj-trunc">Edited {formatRelativeTime(project.updated_at)}{groupName && ` · In ${groupName}`}</span>
+        <span className="pj-when pj-trunc">{t('projectsPage.edited', { time: formatRelativeTime(project.updated_at) })}{groupName && t('projectsPage.inGroup', { name: groupName })}</span>
         <Menu item={item} project={project} onDuplicate={onDuplicate} onDelete={onDelete} onNewDrop={onNewDrop} onShare={onShare} onNewGroup={onNewGroup} onMove={onMove} />
       </div>
     </article>
@@ -499,6 +506,7 @@ const ProjectCard = memo(function ProjectCard({ project, bg, selectMode, checked
 });
 
 const ProjectRow = memo(function ProjectRow({ project, bg, selectMode, checked, onToggle, onDelete, onRename, onDuplicate, onNewDrop, onShare, onNewGroup, onMove, onDrag, groupName }: ItemProps) {
+  const { t } = useCerigaTranslation();
   const item = useItem(project, onRename);
   const href = builderPath(project.product_id, project.flow_type, project.id);
   const pick = selectClick(selectMode, project.id, onToggle);
@@ -510,10 +518,10 @@ const ProjectRow = memo(function ProjectRow({ project, bg, selectMode, checked, 
       <Tick project={project} checked={checked} onToggle={onToggle} />
       <span className="pj-row-main">
         {item.editing ? item.nameField : <Link to={href} className="pj-name" onClick={pick}>{project.name}</Link>}
-        <span className="pj-line pj-trunc">{projectTypeLabel(project)}{groupName && ` · In ${groupName}`}</span>
+        <span className="pj-line pj-trunc">{projectTypeLabel(project)}{groupName && t('projectsPage.inGroup', { name: groupName })}</span>
       </span>
-      <span className="pj-row-col pj-col-kind">{KIND_LABEL[kindOf(project)]}</span>
-      <span className="pj-row-col pj-col-where pj-trunc">{where(project)}</span>
+      <span className="pj-row-col pj-col-kind">{t(KIND_KEY[kindOf(project)])}</span>
+      <span className="pj-row-col pj-col-where pj-trunc">{where(project, t)}</span>
       <span className="pj-row-col pj-col-when">{formatRelativeTime(project.updated_at)}</span>
       <Menu item={item} project={project} onDuplicate={onDuplicate} onDelete={onDelete} onNewDrop={onNewDrop} onShare={onShare} onNewGroup={onNewGroup} onMove={onMove} />
     </div>
@@ -522,17 +530,18 @@ const ProjectRow = memo(function ProjectRow({ project, bg, selectMode, checked, 
 
 /** Page numbers with the ends and the pages around the current one; gaps shown as an ellipsis. */
 function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (n: number) => void }) {
+  const { t } = useCerigaTranslation();
   const nums = Array.from({ length: pages }, (_, i) => i + 1).filter((n) => n === 1 || n === pages || Math.abs(n - page) <= 1);
   return (
-    <nav className="pj-pager" aria-label="Pages">
-      <button type="button" className="pj-page pj-page-step" disabled={page === 1} onClick={() => onPage(page - 1)} aria-label="Previous page"><ChevronLeft size={15} /></button>
+    <nav className="pj-pager" aria-label={t('projectsPage.pages')}>
+      <button type="button" className="pj-page pj-page-step" disabled={page === 1} onClick={() => onPage(page - 1)} aria-label={t('projectsPage.previousPage')}><ChevronLeft size={15} /></button>
       {nums.map((n, i) => (
         <span key={n} className="pj-page-group">
           {i > 0 && n - nums[i - 1]! > 1 && <span className="pj-page-gap" aria-hidden="true">…</span>}
           <button type="button" className="pj-page" aria-current={n === page ? 'page' : undefined} onClick={() => onPage(n)}>{n}</button>
         </span>
       ))}
-      <button type="button" className="pj-page pj-page-step" disabled={page === pages} onClick={() => onPage(page + 1)} aria-label="Next page"><ChevronRight size={15} /></button>
+      <button type="button" className="pj-page pj-page-step" disabled={page === pages} onClick={() => onPage(page + 1)} aria-label={t('projectsPage.nextPage')}><ChevronRight size={15} /></button>
     </nav>
   );
 }
