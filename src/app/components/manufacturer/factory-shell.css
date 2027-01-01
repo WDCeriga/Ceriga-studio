@@ -9,7 +9,6 @@
 .fx-top-name { flex: 1; overflow: hidden; padding: 0 9px; color: var(--cx-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .fx-bell { position: relative; } .fx-bell .cx-badge { position: absolute; top: 2px; right: 0; min-width: 14px; height: 14px; font-size: 10px; }
 .fx-shell[data-rail] .fx-nav-label { display: none; }
-.fx-shell[data-rail] .fx-side-end .cx-me { flex-direction: column; gap: 6px; }
 .fx-shell[data-rail] .cx-new { box-sizing: border-box; }
 .fx-sheet-language { padding: 4px 0 12px; }
 .fx-tabbar button:not(.cx-tab-new) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 44px; border: 0; background: none; color: var(--cx-muted); font: var(--cx-t-meta); font-size: 10.5px; }
@@ -17,3 +16,8 @@
 .fx-tabbar a.cx-tab-new svg { color: #fff; }
 @media (max-width: 1179px) { .fx-shell.dashboard-redesign-shell main > .fx-content { padding: 23px 21px 42px; } }
 @media (max-width: 767px) { .fx-shell.dashboard-redesign-shell main > .fx-content { padding: 18px 16px 96px; } }
+/* The account card opens a menu. It is fixed so the scrolling sidebar cannot cut it off. */
+.fx-shell .fx-me { margin-top: 4px; border-top-color: var(--fx-side-line); } .fx-shell .fx-me .cx-me:is(:hover, [aria-expanded='true']) { background: color-mix(in srgb, var(--fx-side-ink) 11%, transparent); }
+.fx-shell .fx-me .cx-pm { position: fixed; left: 24px; right: auto; bottom: 76px; width: 232px; } .fx-shell[data-rail] .fx-me .cx-pm { left: 82px; bottom: 16px; }
+.fx-me .cx-pm > a > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-acct-me + .cx-acct-group { margin-top: 10px; }

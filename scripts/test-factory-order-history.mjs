@@ -60,7 +60,11 @@ try {
   const followup = await rpc('customer_create_linked_order',[{...base,order_quantities:bulk(150),specifications:{gsm:400}},original.id,true]);
   assert.equal(followup.specifications.gsm,320);
   assert.equal(followup.specifications.customSpecification,'Retain exact structured source');
-  await assert.rejects(()=>rpc('patch_account_order',[followup.id,{specifications:{gsm:420}}]),/approved sample/);
+  // A linked bulk order goes straight to the sample's factory, which already closes customer edits; the lock itself must hold for every other writer too.
+  await assert.rejects(()=>rpc('patch_account_order',[followup.id,{specifications:{gsm:420}}]),/approved sample|authorised quotation/);
+  await reset();
+  await assert.rejects(()=>db.query(`update orders set specifications='{"gsm":420}' where id=$1`,[followup.id]),/approved sample/);
+  await as(buyer);
   assert.equal(await rpc('customer_approved_sample_file',[path]),true);
   await assign(followup.id,factory,'bulk',150,'completed');
 

@@ -15,6 +15,7 @@ import { useUserOrders } from '../data/userOrders';
 import { useStudioLight } from '../hooks/useStudioLight';
 import { ordersNeedingYou } from '../lib/appOverview';
 import { loadPrefs } from '../lib/settings';
+import { useAccountMenu } from '../hooks/useAccountMenu';
 import { SETTINGS_EVENT, syncSettings } from '../lib/accountSettings';
 import { rememberPage, useScrollMemory } from '../lib/navigation';
 import '@fontsource/barlow-condensed/800.css';
@@ -145,27 +146,7 @@ function ProfileMenu({ name, sub, email, avatar, waiting, current, onLogout }: {
   name: string; sub: string; email?: string; avatar: ReactNode; waiting: number;
   current: (path: string) => 'page' | undefined; onLogout: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const location = useLocation();
-  useEffect(() => { setOpen(false); }, [location.pathname, location.search]);
-  useEffect(() => {
-    if (!open) return;
-    root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const away = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setOpen(false); trigger.current?.focus(); return; }
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-      const items = [...(root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      e.preventDefault();
-      items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
-    };
-    document.addEventListener('pointerdown', away);
-    document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', key); };
-  }, [open]);
+  const { open, toggle, root, trigger } = useAccountMenu();
   return (
     <div className="cx-me-wrap" ref={root}>
       {open && (
@@ -192,7 +173,7 @@ function ProfileMenu({ name, sub, email, avatar, waiting, current, onLogout }: {
           <p className="cx-version">Version {__APP_VERSION__}<span>Build {__APP_BUILD__}</span></p>
         </div>
       )}
-      <button ref={trigger} type="button" className="cx-me" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} title={name}>
+      <button ref={trigger} type="button" className="cx-me" aria-haspopup="menu" aria-expanded={open} onClick={toggle} title={name}>
         <span className="cx-avatar">{avatar}</span>
         <span className="cx-me-text">
           <span className="cx-me-name">{name}</span>

@@ -16,7 +16,7 @@ import {
   Send,
   Trash2,
   X } from "lucide-react";
-import { Link } from "react-router";
+import { AppLink } from "./AppLink";
 import { SUPPORT_FAQS, type SupportFaq } from "../data/supportChatFaq";
 import {
   loadSupportChatSession,
@@ -260,7 +260,7 @@ export function SupportChatPanel({
         </div>
         {layout === "sheet" && (
           <div className="sc-head-acts">
-            <Link to="/support" onClick={() => onClose()} className="sc-icon" title="Open full chat page" aria-label="Open full chat page"><ExternalLink size={15} /></Link>
+            <AppLink to="/support" onClick={() => onClose?.()} className="sc-icon" title="Open full chat page" aria-label="Open full chat page"><ExternalLink size={15} /></AppLink>
             {onDesktopExpandedChange && (
               <button type="button" onClick={() => onDesktopExpandedChange(!desktopExpanded)} className="sc-icon sc-desk" aria-label={desktopExpanded ? "Use narrow chat panel" : "Widen chat panel"}>
                 {desktopExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}

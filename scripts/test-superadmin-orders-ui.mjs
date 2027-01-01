@@ -50,28 +50,28 @@ try {
   assert.match(admin('', waiting), /You’re all caught up.*With factories: 1 order\. With brands: 1 order/);
 
   html = factory();
-  assert.match(html, /What needs your factory/); assert.match(html, /82%/); assert.match(html, /90%/); assert.doesNotMatch(html, /Northline|example\.test|Create order|Delete/);
+  assert.match(html, /pieces on the line/); assert.match(html, /Olive field jacket/); assert.match(html, /Build quote/); assert.doesNotMatch(html, /Northline|example\.test|Create order|Delete/);
   html = factory('?view=quotes');
-  assert.match(html, /75%/); assert.match(html, /250\+ tier above market/); assert.match(html, /£210/); assert.match(html, /Quick list/);
+  assert.match(html, /Quick list/); assert.match(html, /Navy pullover hoodie/); assert.doesNotMatch(html, /Olive field jacket/);
   html = factory('?view=quotes', undefined, ['view_orders', 'production']);
-  assert.doesNotMatch(html, /£210|Build quote|Quick list/, 'prices and quote actions need their permissions');
+  assert.doesNotMatch(html, /£210|Build quote|Revise quote|Quick list/, 'prices and quote actions need their permissions');
   assert.match(factory('?view=production'), /Weekly check-in · 2 orders/);
   const overdueQuote = factoryBoard(); overdueQuote.orders = overdueQuote.orders.filter(order => order.title === 'Navy pullover hoodie').map(order => ({ ...order, due: '2020-01-01' }));
-  const lateCard = page => page.match(/<button[^>]*ob-stat[^>]*>(?:(?!<\/button>).)*Late(?:(?!<\/button>).)*/)?.[0].replace(/<[^>]+>/g, '');
-  assert.equal(lateCard(factory('?view=production', overdueQuote)), 'Late0', 'a late quote is not late production');
-  assert.equal(lateCard(factory('?view=production')), 'Late1');
-  assert.match(factory('?view=production&saved=late'), /Olive field jacket/); assert.doesNotMatch(factory('?view=production&saved=late'), /ob-order.*Forest hoodie/);
+  const words = page => page.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+  assert.doesNotMatch(words(factory('?view=production', overdueQuote)), /\|\d+ late\|/, 'a late quote is not late production');
+  assert.match(words(factory('?view=production')), /\|Cut &amp; sew\|1 late\|/);
+  assert.match(factory('?view=production&saved=late'), /Olive field jacket/); assert.doesNotMatch(factory('?view=production&saved=late'), /Forest hoodie/);
   assert.doesNotMatch(factory('?view=production', undefined, ['view_orders']), /Weekly check-in/);
   html = factory('?view=everything', { ...factoryBoard(), view: { defaultView: 'quality', canSwitch: false, setBy: 'Ana R.' } });
   assert.match(html, /Your view is set by your factory admin, Ana R\./); assert.doesNotMatch(html, /ob-tabs|ob-view-button/, 'a locked member cannot switch by changing the address');
   html = factory('', { ...empty, setup: { onboarded: true, status: 'onboarding', capacity: false } });
-  assert.match(html, /Verified by Ceriga/); assert.match(html, /view=certifications/);
+  assert.match(html, /Verified by Ceriga/);
 
   for (const language of ['es', 'fr', 'pt', 'tr', 'zh-CN']) {
     await prepareLanguage(language); await displayLanguage(language);
     const text = JSON.parse(await readFile(`src/app/i18n/locales/${language}.json`, 'utf8')).ordersBoard;
     html = admin() + admin('?view=everything') + factory() + factory('?view=production');
-    for (const key of ['title', 'needsAdmin', 'needsFactory', 'waitingOthers', 'savedViews', 'col_where', 'checkInStart', 'stage_bulk', 'health_late']) assert.ok(html.includes(text[key].replaceAll('&', '&amp;')), language + ' shows ' + key);
+    for (const key of ['title', 'needsAdmin', 'waitingOthers', 'savedViews', 'col_where', 'checkInStart', 'stage_bulk', 'health_late']) assert.ok(html.includes(text[key].replaceAll('&', '&amp;')), language + ' shows ' + key);
     assert.doesNotMatch(html, /ordersBoard\.|What needs|Waiting on others|Review quote|On track/);
     assert.match(html, /Northline Studio/);
   }

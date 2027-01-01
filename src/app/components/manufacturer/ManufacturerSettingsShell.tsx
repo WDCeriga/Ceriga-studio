@@ -27,7 +27,7 @@ export const manufacturerSettingsNavigation = [
   {group:'you',items:[['notifications','/manufacturer/settings/notifications'],['preferences','/manufacturer/settings/preferences']]},
 ] as const;
 
-const ICONS = { identity: Building2, setup: ClipboardCheck, lines: Factory, materials: Layers, team: Users, payouts: Banknote, notifications: Bell, preferences: UserRound };
+export const SETTINGS_ICONS = { identity: Building2, setup: ClipboardCheck, lines: Factory, materials: Layers, team: Users, payouts: Banknote, notifications: Bell, preferences: UserRound };
 export function isManufacturerSettingsPath(path: string) {
   return /^\/manufacturer\/(settings(?:\/[^/]+)?|team)\/?$/.test(path);
 }
@@ -61,7 +61,7 @@ export function ManufacturerSettingsShell({ children }: { children: ReactNode })
       <nav id="ms-navigation" className={open?'is-open':''} aria-label={t('nav.settings')}>
         {navigation.filter(g=>g.items.length).map(g=><section key={g.group}>
           <h2>{t('settingsHub.'+g.group)}</h2>
-          {g.items.filter(([name])=>name!=='materials'&&name!=='team').map(([name,url])=>{const Icon=ICONS[name];return <Link key={url} to={url} aria-current={active===name?'page':undefined} onClick={()=>setOpen(false)}><Icon aria-hidden/>{t('settingsHub.'+name)}</Link>;})}
+          {g.items.filter(([name])=>name!=='materials'&&name!=='team').map(([name,url])=>{const Icon=SETTINGS_ICONS[name];return <Link key={url} to={url} aria-current={active===name?'page':undefined} onClick={()=>setOpen(false)}><Icon aria-hidden/>{t('settingsHub.'+name)}</Link>;})}
         </section>)}
       </nav>
     </aside>
