@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { i18n } from '../i18n/i18n';
+import { i18n, useCerigaTranslation } from '../i18n/i18n';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { landingAfterSignIn } from '../lib/landingAfterSignIn';
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
@@ -56,6 +56,7 @@ function useSignInNonce() {
 export const googleSignInAvailable = Boolean((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim()) || !isSupabaseConfigured;
 
 export function GoogleAuthButton({ flow }: { flow: Flow }) {
+  const { t, label } = useCerigaTranslation();
   const navigate = useNavigate();
   const { loginWithGoogleProfile, signupWithGoogleProfile } = useAuth();
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
@@ -87,11 +88,11 @@ export function GoogleAuthButton({ flow }: { flow: Flow }) {
   const onGoogleSuccess = (res: CredentialResponse) => {
     const profile = profileFromCredential(res);
     if (!profile) {
-      toast.error('Could not read Google profile');
+      toast.error(t('auth.googleReadError'));
       return;
     }
     void finish(profile).catch((err: unknown) => {
-      const message = friendlyError(err, 'You couldn’t be signed in. Check your details and try again.');
+      const message = friendlyError(err, t('auth.signInError'));
       toast.error(message);
     });
   };
@@ -99,7 +100,7 @@ export function GoogleAuthButton({ flow }: { flow: Flow }) {
   const onDemo = () => {
     const n = Math.floor(Math.random() * 9000) + 1000;
     void finish({ email: `demo.user.${n}@gmail.com`, name: 'Demo Google user' }).catch(() =>
-      toast.error('Sign-in failed'),
+      toast.error(t('auth.signInFailed')),
     );
   };
 
@@ -109,7 +110,7 @@ export function GoogleAuthButton({ flow }: { flow: Flow }) {
     return (
       <button type="button" onClick={onDemo} className="au-google">
         <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2.1 5.1-4.4 6.7v5.5h7.1c4.2-3.9 6.6-9.6 6.6-16.2z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7C8.1 41.1 15.5 46 24 46z"/><path fill="#FBBC05" d="M11.8 28.3c-.4-1.3-.7-2.8-.7-4.3s.3-3 .7-4.3V14H4.5C3 17 2.2 20.4 2.2 24s.8 7 2.3 10l7.3-5.7z"/><path fill="#EA4335" d="M24 10.7c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.5 2 8.1 6.9 4.5 14l7.3 5.7c1.7-5.2 6.5-9 12.2-9z"/></svg>
-        Continue with Google <small>(demo)</small>
+        {label('Continue with Google')} <small>{t('auth.demo')}</small>
       </button>
     );
   }
@@ -121,7 +122,7 @@ export function GoogleAuthButton({ flow }: { flow: Flow }) {
         key={`${lang.language}-${width}`}
         nonce={nonce.hashed}
         onSuccess={onGoogleSuccess}
-        onError={() => toast.error('Google sign-in was cancelled or failed')}
+        onError={() => toast.error(t('auth.googleCancelled'))}
         useOneTap={false}
         theme="outline"
         size="large"

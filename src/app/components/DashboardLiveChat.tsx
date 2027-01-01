@@ -4,11 +4,13 @@ import { useState } from "react";
 import { Sheet, SheetContent, SheetTitle } from "./ui/sheet";
 import { SupportChatPanel } from "./SupportChatPanel";
 import { cn } from "./ui/utils";
+import { useCerigaTranslation } from "../i18n/i18n";
 
 /**
  * Support chat sheet. The launcher lives in the sidebar (see SidebarLayout), so nothing floats over page content.
  */
 export function DashboardLiveChat({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useCerigaTranslation();
   const setOpen = onOpenChange;
   const [desktopExpanded, setDesktopExpanded] = useState(false);
 
@@ -26,7 +28,7 @@ export function DashboardLiveChat({ open, onOpenChange }: { open: boolean; onOpe
               : "lg:h-full lg:max-h-dvh lg:inset-y-3 lg:right-3 lg:!h-[calc(100dvh-1.5rem)] lg:w-[min(100vw-1.5rem,420px)] lg:rounded-[16px] lg:border-0 lg:!shadow-2xl",
           )}
         >
-          <SheetTitle className="sr-only">Chat with us</SheetTitle>
+          <SheetTitle className="sr-only">{t('sidebar.chatWithUs')}</SheetTitle>
           <SupportChatPanel
             layout="sheet"
             sheetOpen={open}

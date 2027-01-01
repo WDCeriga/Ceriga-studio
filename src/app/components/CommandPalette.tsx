@@ -7,33 +7,36 @@ import { useAuth } from '../contexts/AuthContext';
 import { listAssetProjects, listLocalAssetProjects, type AssetProject } from '../lib/assetLibrary';
 import { builderPath } from '../lib/projectFlow';
 import { garmentLabel } from '../lib/appOverview';
+import { useCerigaTranslation, type TranslationKey } from '../i18n/i18n';
 
 type Item = { id: string; group: string; label: string; hint?: string; to: string; keywords?: string };
+type StaticItem = { id: string; groupKey: TranslationKey; labelKey: TranslationKey; to: string; keywords?: string };
 
-const PAGES: Item[] = [
-  { id: 'p-home', group: 'Go to', label: 'Home', to: '/dashboard' },
-  { id: 'p-projects', group: 'Go to', label: 'Projects', to: '/projects', keywords: 'drafts saved' },
-  { id: 'p-orders', group: 'Go to', label: 'Orders', to: '/orders', keywords: 'production quotes tracking' },
-  { id: 'p-purchases', group: 'Go to', label: 'Billing', to: '/orders/billing', keywords: 'purchases payments receipts invoices billing' },
-  { id: 'p-inbox', group: 'Go to', label: 'Inbox', to: '/inbox', keywords: 'notifications messages' },
-  { id: 'p-settings', group: 'Go to', label: 'Settings', to: '/settings', keywords: 'profile account preferences' },
-  { id: 'p-delivery', group: 'Go to', label: 'Default delivery address', to: '/settings?tab=delivery', keywords: 'shipping address' },
-  { id: 'p-help', group: 'Go to', label: 'Help', to: '/help', keywords: 'support faq questions guide' },
-  { id: 'p-resources', group: 'Go to', label: 'Resources', to: '/resources', keywords: 'guides learn tutorials how to' },
-  { id: 'p-chat', group: 'Go to', label: 'Chat with us', to: '/support', keywords: 'support contact message team' },
-  { id: 'p-library', group: 'Go to', label: 'Asset Library', to: '/library', keywords: 'library artwork logos graphics' },
+const PAGES: StaticItem[] = [
+  { id: 'p-home', groupKey: 'palette.goTo', labelKey: 'palette.home', to: '/dashboard' },
+  { id: 'p-projects', groupKey: 'palette.goTo', labelKey: 'palette.projects', to: '/projects', keywords: 'drafts saved' },
+  { id: 'p-orders', groupKey: 'palette.goTo', labelKey: 'palette.orders', to: '/orders', keywords: 'production quotes tracking' },
+  { id: 'p-purchases', groupKey: 'palette.goTo', labelKey: 'palette.billing', to: '/orders/billing', keywords: 'purchases payments receipts invoices billing' },
+  { id: 'p-inbox', groupKey: 'palette.goTo', labelKey: 'palette.inbox', to: '/inbox', keywords: 'notifications messages' },
+  { id: 'p-settings', groupKey: 'palette.goTo', labelKey: 'palette.settings', to: '/settings', keywords: 'profile account preferences' },
+  { id: 'p-delivery', groupKey: 'palette.goTo', labelKey: 'palette.defaultAddress', to: '/settings?tab=delivery', keywords: 'shipping address' },
+  { id: 'p-help', groupKey: 'palette.goTo', labelKey: 'palette.help', to: '/help', keywords: 'support faq questions guide' },
+  { id: 'p-resources', groupKey: 'palette.goTo', labelKey: 'palette.resources', to: '/resources', keywords: 'guides learn tutorials how to' },
+  { id: 'p-chat', groupKey: 'palette.goTo', labelKey: 'palette.chat', to: '/support', keywords: 'support contact message team' },
+  { id: 'p-library', groupKey: 'palette.goTo', labelKey: 'palette.assetLibrary', to: '/library', keywords: 'library artwork logos graphics' },
 ];
-const ACTIONS: Item[] = [
-  { id: 'a-new', group: 'Create', label: 'New project', to: '/create' },
-  { id: 'a-pack', group: 'Create', label: 'Upload a tech pack', to: '/studio/tech-pack', keywords: 'pdf check' },
-  { id: 'a-design', group: 'Create', label: 'Turn a design into a tech pack', to: '/create/new/design', keywords: 'upload sketch mockup ai' },
-  { id: 'a-scratch', group: 'Create', label: 'Design from scratch', to: '/create/new/garment', keywords: 'builder tshirt hoodie joggers tank' },
-  { id: 'a-pkg', group: 'Create', label: 'Design packaging', to: '/create/new/packaging', keywords: 'polybag box tag' },
-  { id: 'a-photo', group: 'Create', label: 'Photo to mockup', to: '/create/new/photo' },
+const ACTIONS: StaticItem[] = [
+  { id: 'a-new', groupKey: 'palette.create', labelKey: 'palette.newProject', to: '/create' },
+  { id: 'a-pack', groupKey: 'palette.create', labelKey: 'palette.uploadTechPack', to: '/studio/tech-pack', keywords: 'pdf check' },
+  { id: 'a-design', groupKey: 'palette.create', labelKey: 'palette.designToTechPack', to: '/create/new/design', keywords: 'upload sketch mockup ai' },
+  { id: 'a-scratch', groupKey: 'palette.create', labelKey: 'palette.designFromScratch', to: '/create/new/garment', keywords: 'builder tshirt hoodie joggers tank' },
+  { id: 'a-pkg', groupKey: 'palette.create', labelKey: 'palette.designPackaging', to: '/create/new/packaging', keywords: 'polybag box tag' },
+  { id: 'a-photo', groupKey: 'palette.create', labelKey: 'palette.photoToMockup', to: '/create/new/photo' },
 ];
 
 /** ⌘K: one box to reach any page, project, order or action. */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useCerigaTranslation();
   const navigate = useNavigate();
   const orders = useUserOrders();
   const { projects } = useProjects();
@@ -63,21 +66,25 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   }, [open]);
 
   const items = useMemo(() => {
+    const goTo = t('palette.goTo');
+    const groupProjects = t('palette.groupProjects');
+    const groupArtwork = t('palette.groupArtwork');
+    const groupOrders = t('palette.groupOrders');
     const all: Item[] = [
-      ...ACTIONS,
-      ...PAGES,
-      ...projects.map((p) => ({ id: `pr-${p.id}`, group: 'Projects', label: p.name, hint: garmentLabel(p.garment_type), to: builderPath(p.product_id, p.flow_type, p.id) })),
-      ...assets.map((a) => ({ id: `as-${a.id}`, group: 'Artwork', label: a.name || 'Untitled artwork', hint: 'Artwork', to: `/artwork/${encodeURIComponent(a.id)}`, keywords: 'asset logo graphic' })),
-      ...orders.map((o) => ({ id: `or-${o.id}`, group: 'Orders', label: o.productName, hint: o.statusLabel, to: `/orders/${o.id}`, keywords: `${o.id} ${o.garmentType}` })),
+      ...ACTIONS.map((a) => ({ id: a.id, group: t(a.groupKey), label: t(a.labelKey), to: a.to, keywords: a.keywords })),
+      ...PAGES.map((a) => ({ id: a.id, group: t(a.groupKey), label: t(a.labelKey), to: a.to, keywords: a.keywords })),
+      ...projects.map((p) => ({ id: `pr-${p.id}`, group: groupProjects, label: p.name, hint: garmentLabel(p.garment_type), to: builderPath(p.product_id, p.flow_type, p.id) })),
+      ...assets.map((a) => ({ id: `as-${a.id}`, group: groupArtwork, label: a.name || t('palette.untitledArtwork'), hint: t('palette.groupArtwork'), to: `/artwork/${encodeURIComponent(a.id)}`, keywords: 'asset logo graphic' })),
+      ...orders.map((o) => ({ id: `or-${o.id}`, group: groupOrders, label: o.productName, hint: o.statusLabel, to: `/orders/${o.id}`, keywords: `${o.id} ${o.garmentType}` })),
     ];
     const q = query.trim().toLowerCase();
-    if (!q) return all.filter((i) => i.group !== 'Orders' && i.group !== 'Projects' && i.group !== 'Artwork').concat(all.filter((i) => i.group === 'Orders').slice(0, 4));
+    if (!q) return all.filter((i) => i.group !== groupOrders && i.group !== groupProjects && i.group !== groupArtwork).concat(all.filter((i) => i.group === groupOrders).slice(0, 4));
     const words = q.split(/\s+/);
     return all.filter((i) => {
       const hay = `${i.label} ${i.hint ?? ''} ${i.keywords ?? ''} ${i.group}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     }).slice(0, 30);
-  }, [query, projects, orders, assets]);
+  }, [query, projects, orders, assets, t]);
 
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
@@ -95,15 +102,15 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   let lastGroup = '';
   return (
     <div className="cx cx-palette-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="cx-palette" role="dialog" aria-modal="true" aria-label="Search">
+      <div className="cx-palette" role="dialog" aria-modal="true" aria-label={t('common.search')}>
         <div className="cx-palette-input">
           <Search size={15} aria-hidden="true" />
           <input
             ref={input}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search projects, orders, pages…"
-            aria-label="Search"
+            placeholder={t('palette.searchPlaceholder')}
+            aria-label={t('common.search')}
             role="combobox"
             aria-expanded="true"
             aria-controls="cx-palette-list"
@@ -115,10 +122,10 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
             }}
           />
-          <kbd>Esc</kbd>
+          <kbd>{t('palette.esc')}</kbd>
         </div>
         <div className="cx-palette-list" id="cx-palette-list" role="listbox" ref={list}>
-          {items.length === 0 && <p className="cx-meta" style={{ padding: '18px 14px', margin: 0 }}>No results for “{query}”.</p>}
+          {items.length === 0 && <p className="cx-meta" style={{ padding: '18px 14px', margin: 0 }}>{t('palette.noResults', { query })}</p>}
           {items.map((item, index) => {
             const header = item.group !== lastGroup ? item.group : null;
             lastGroup = item.group;

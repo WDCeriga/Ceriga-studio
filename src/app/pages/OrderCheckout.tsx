@@ -8,9 +8,11 @@ import { unitText } from '../data/orderDelivery';
 import { formatEuro, getPriceOption, priceValidityDisclaimer, useUserOrder } from '../data/userOrders';
 import { usePriceChoice } from '../lib/priceChoice';
 import { useStudioLight } from '../hooks/useStudioLight';
+import { useCerigaTranslation } from '../i18n/i18n';
 
 /** The customer accepts a price. Nothing is charged here: Ceriga sends payment details and records the payment. */
 export function OrderCheckout() {
+  const { t } = useCerigaTranslation();
   useStudioLight();
   const { id, optionId } = useParams();
   const navigate = useNavigate();
@@ -24,10 +26,10 @@ export function OrderCheckout() {
     return (
       <div className="cx fm fm-page">
         <div className="fm-wrap fm-narrow pj-empty" role="status">
-          {loading && !order ? <strong>Loading your quote…</strong> : <>
-            <strong>{error ? 'Your quote did not load' : order && option ? 'This price is already settled' : 'This price is no longer available'}</strong>
-            <span>{error ? 'Check your connection and try again.' : 'Open the order to see where it is now.'}</span>
-            <Link to={id ? `/orders/${id}` : '/orders'} className="cx-btn cx-btn-line cx-btn-sm">Back to order</Link>
+          {loading && !order ? <strong>{t('orderPages.loadingQuote')}</strong> : <>
+            <strong>{error ? t('orderPages.quoteNotLoaded') : order && option ? t('orderPages.alreadySettled') : t('orderPages.priceUnavailable')}</strong>
+            <span>{error ? t('orderPages.checkConnection') : t('orderPages.openOrder')}</span>
+            <Link to={id ? `/orders/${id}` : '/orders'} className="cx-btn cx-btn-line cx-btn-sm">{t('orderPages.backToOrder')}</Link>
           </>}
         </div>
       </div>
@@ -38,10 +40,10 @@ export function OrderCheckout() {
     setBusy(true);
     try {
       await choose(option.id);
-      toast.success('Price accepted. We will send payment details.');
+      toast.success(t('orderPages.priceAccepted'));
       navigate(`/orders/${order.id}`, { replace: true });
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : 'That could not be saved. Try again.');
+      toast.error(cause instanceof Error ? cause.message : t('orderPages.saveFailed'));
       setBusy(false);
     }
   };
@@ -51,20 +53,20 @@ export function OrderCheckout() {
   return (
     <div className="cx fm fm-page">
       <div className="fm-wrap fm-narrow">
-        <BackButton to={`/orders/${order.id}`}>Back to order</BackButton>
+        <BackButton to={`/orders/${order.id}`}>{t('orderPages.backToOrder')}</BackButton>
         <header>
-          <h1 className="cx-title">Accept this price</h1>
+          <h1 className="cx-title">{t('orderPages.acceptPrice')}</h1>
           <p className="cx-sub">{order.productName}</p>
         </header>
         <div className="co-card">
           <dl className="od-facts">
             <div><dt>{option.label}</dt><dd>{unitText(option.description)}</dd></div>
-            {each != null && <div><dt>Per unit</dt><dd>{formatEuro(Math.round(each))}</dd></div>}
-            <div className="co-total"><dt>Total</dt><dd>{formatEuro(option.priceCents)}</dd></div>
+            {each != null && <div><dt>{t('orderPages.perUnit')}</dt><dd>{formatEuro(Math.round(each))}</dd></div>}
+            <div className="co-total"><dt>{t('orderPages.total')}</dt><dd>{formatEuro(option.priceCents)}</dd></div>
           </dl>
           <p className="od-valid"><Clock size={13} aria-hidden="true" />{priceValidityDisclaimer(order.pricedAt)}</p>
-          <button type="button" className="cx-btn cx-btn-dark co-pay" disabled={busy || accepted} onClick={() => void accept()}>{accepted ? 'Accepted' : busy ? 'Saving…' : `Accept ${formatEuro(option.priceCents)}`}</button>
-          <p className="co-note"><ShieldCheck size={13} aria-hidden="true" /> Nothing is charged now. We send you payment details, and production starts once your payment arrives.</p>
+          <button type="button" className="cx-btn cx-btn-dark co-pay" disabled={busy || accepted} onClick={() => void accept()}>{accepted ? t('orderPages.accepted') : busy ? t('common.saving') : t('orderPages.acceptAmount', { amount: formatEuro(option.priceCents) })}</button>
+          <p className="co-note"><ShieldCheck size={13} aria-hidden="true" /> {t('orderPages.nothingCharged')}</p>
         </div>
       </div>
     </div>

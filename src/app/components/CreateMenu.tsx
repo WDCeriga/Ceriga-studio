@@ -8,6 +8,8 @@ import presetJogger from '../assets/home/jogger-sand.webp';
 import presetTank from '../assets/home/tank-ink.webp';
 import { currentAppScale } from '../lib/appScale';
 import { useSheet } from './Sheet';
+import type { ReactNode } from 'react';
+import { useCerigaTranslation, type TranslationKey } from '../i18n/i18n';
 
 const BASES = [
   { id: 'hd-001', name: 'Hoodie', img: presetHoodie, h: 52, bg: 'var(--cx-tile-sage)' },
@@ -18,12 +20,12 @@ const BASES = [
 
 const line = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
 
-const PATHS = [
-  { to: '/studio/tech-pack', phone: true, title: 'Upload a tech pack', sub: 'We check it and quote', icon: <svg {...line}><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4" /></svg> },
-  { to: '/create/new/design', phone: true, title: 'From a design', sub: 'Turn your design into a tech pack', icon: <svg {...line}><path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" /></svg> },
-  { to: '/create/new/artwork', title: 'Artwork Studio', sub: 'Prints, patches and type', icon: <svg {...line}><circle cx="12" cy="12" r="8" /><circle cx="9" cy="10" r="1.2" /><circle cx="14.5" cy="9" r="1.2" /><path d="M8 15c2 1.5 6 1.5 8 0" /></svg> },
-  { to: '/create/new/labels', title: 'Labels', sub: 'Neck, care and hang tags', icon: <svg {...line}><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" /></svg> },
-  { to: '/create/new/packaging', title: 'Packaging', sub: 'Mailers, polybags and boxes', icon: <svg {...line}><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8" /></svg> },
+const PATHS: { to: string; phone?: boolean; titleKey: TranslationKey; subKey: TranslationKey; icon: ReactNode }[] = [
+  { to: '/studio/tech-pack', phone: true, titleKey: 'createMenu.uploadTechPack', subKey: 'createMenu.uploadTechPackSub', icon: <svg {...line}><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4" /></svg> },
+  { to: '/create/new/design', phone: true, titleKey: 'createMenu.fromADesign', subKey: 'createMenu.fromADesignSub', icon: <svg {...line}><path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" /></svg> },
+  { to: '/create/new/artwork', titleKey: 'createMenu.artworkStudio', subKey: 'createMenu.artworkStudioSub', icon: <svg {...line}><circle cx="12" cy="12" r="8" /><circle cx="9" cy="10" r="1.2" /><circle cx="14.5" cy="9" r="1.2" /><path d="M8 15c2 1.5 6 1.5 8 0" /></svg> },
+  { to: '/create/new/labels', titleKey: 'createMenu.labels', subKey: 'createMenu.labelsSub', icon: <svg {...line}><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" /></svg> },
+  { to: '/create/new/packaging', titleKey: 'createMenu.packaging', subKey: 'createMenu.packagingSub', icon: <svg {...line}><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8" /></svg> },
 ];
 
 /**
@@ -31,6 +33,8 @@ const PATHS = [
  * to start below. A popover beside the sidebar on desktop, a bottom sheet on phones (CSS decides).
  */
 export function CreateMenu({ open, onClose, returnFocus, anchor }: { open: boolean; onClose: () => void; returnFocus?: HTMLElement | null; anchor?: HTMLElement | null }) {
+  const { t, label } = useCerigaTranslation();
+  const baseName = (n: string) => n === 'Tank top' ? t('createMenu.tankTop') : label(n);
   const panel = useRef<HTMLDivElement>(null);
   // Phones: a real bottom sheet (swipe down to close, page behind stays put).
   const phone = typeof window !== 'undefined' && window.innerWidth < 768;
@@ -60,34 +64,34 @@ export function CreateMenu({ open, onClose, returnFocus, anchor }: { open: boole
   if (!open) return null;
   return (
     <>
-      <button type="button" className="cx-create-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
-      <div ref={panel} className="cx-create" style={placed} role="dialog" aria-modal="true" aria-label="New project" onClick={(event) => { if ((event.target as Element).closest('a')) onClose(); }}>
+      <button type="button" className="cx-create-scrim" aria-label={t('common.close')} tabIndex={-1} onClick={onClose} />
+      <div ref={panel} className="cx-create" style={placed} role="dialog" aria-modal="true" aria-label={t('createMenu.newProject')} onClick={(event) => { if ((event.target as Element).closest('a')) onClose(); }}>
         <span className="cx-create-grip" data-sheet-grab aria-hidden="true" />
         <StartBox onDone={onClose} />
         <div className="cx-create-head cx-desk-only">
-          <h2 id="cx-create-title">Start a garment</h2>
-          <Link to="/create/garment" className="cx-create-more">All garments</Link>
+          <h2 id="cx-create-title">{t('createMenu.startAGarment')}</h2>
+          <Link to="/create/garment" className="cx-create-more">{t('createMenu.allGarments')}</Link>
         </div>
         <div className="cx-create-bases cx-desk-only">
           {BASES.map((base) => (
             <Link key={base.id} to={`/create/new/garment?base=${base.id}`} className="cx-create-base" style={{ background: base.bg }}>
               <img src={base.img} alt="" style={{ height: base.h }} />
-              <span>{base.name}</span>
+              <span>{baseName(base.name)}</span>
             </Link>
           ))}
         </div>
-        <p className="cx-create-label cx-desk-only">Or start from</p>
-        <div className="cx-create-head cx-phone-only" data-sheet-grab><h2>Start a tech pack</h2></div>
+        <p className="cx-create-label cx-desk-only">{t('createMenu.orStartFrom')}</p>
+        <div className="cx-create-head cx-phone-only" data-sheet-grab><h2>{t('createMenu.startTechPack')}</h2></div>
         <div className="cx-create-paths">
           {PATHS.map((path) => (
             <Link key={path.to} to={path.to} className={path.phone ? 'cx-create-path' : 'cx-create-path cx-desk-only'}>
               <span className="cx-create-ico">{path.icon}</span>
-              <span className="cx-create-txt"><b>{path.title}</b><span>{path.sub}</span></span>
+              <span className="cx-create-txt"><b>{t(path.titleKey)}</b><span>{t(path.subKey)}</span></span>
             </Link>
           ))}
         </div>
-        <p className="cx-phone-only cx-phone-note cx-create-note">Garment, artwork and packaging design open on iPad or computer.</p>
-        <Link to="/create" className="cx-create-foot">See every way to start <ArrowRight size={13} /></Link>
+        <p className="cx-phone-only cx-phone-note cx-create-note">{t('createMenu.phoneNote')}</p>
+        <Link to="/create" className="cx-create-foot">{t('createMenu.seeEveryWay')} <ArrowRight size={13} /></Link>
       </div>
     </>
   );
@@ -102,6 +106,8 @@ const projectName = projectNameFrom;
  * Builder with Ceriga AI setting it up. Nothing is sent anywhere until the flow it opens says so.
  */
 export function StartBox({ onDone, variant = 'menu' }: { onDone?: () => void; variant?: 'menu' | 'page' }) {
+  const { t, label } = useCerigaTranslation();
+  const baseName = (n: string) => n === 'Tank top' ? t('createMenu.tankTop') : label(n);
   const navigate = useNavigate();
   const [text, setText] = useState('');
   const [over, setOver] = useState(false);
@@ -141,25 +147,25 @@ export function StartBox({ onDone, variant = 'menu' }: { onDone?: () => void; va
   return <form className="cx-start" data-variant={variant} data-over={over || undefined} onSubmit={submit}
     onDragOver={event => { if ([...event.dataTransfer.types].includes('Files')) { event.preventDefault(); setOver(true); } }}
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(false); }} onDrop={drop}>
-    <textarea className="cx-desk-only" value={text} rows={2} maxLength={DESCRIBE_MAX} aria-label="Describe a garment"
+    <textarea className="cx-desk-only" value={text} rows={2} maxLength={DESCRIBE_MAX} aria-label={t('createMenu.describeGarment')}
       onPaste={event => { const pictures = pastedPictures(event.clipboardData); if (pictures.length) { event.preventDefault(); files(pictures); } }}
-      placeholder="Describe a garment, or drop a design or tech pack"
+      placeholder={t('createMenu.describePlaceholder')}
       onChange={event => { setText(event.target.value); setAsk(null); }}
       onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); } }} />
     <div className="cx-start-row">
-      <label className="cx-start-file"><Paperclip size={13} aria-hidden="true" />Upload<input type="file" multiple accept={START_ACCEPT} aria-label="Upload a design or tech pack" onChange={event => { const list = [...(event.target.files ?? [])]; event.target.value = ''; files(list); }} /></label>
-      <span className="cx-start-hint">{over ? 'Drop to start' : text.length >= DESCRIBE_MAX ? `Full: ${DESCRIBE_MAX} characters is the most it holds` : 'Design, PDF or a few words'}</span>
-      <button type="submit" className="cx-start-go cx-desk-only" disabled={!text.trim()} aria-label="Start from description"><ArrowRight size={14} aria-hidden="true" /></button>
+      <label className="cx-start-file"><Paperclip size={13} aria-hidden="true" />{t('createMenu.upload')}<input type="file" multiple accept={START_ACCEPT} aria-label={t('createMenu.uploadAria')} onChange={event => { const list = [...(event.target.files ?? [])]; event.target.value = ''; files(list); }} /></label>
+      <span className="cx-start-hint">{over ? t('createMenu.dropToStart') : text.length >= DESCRIBE_MAX ? t('createMenu.fullMax', { max: DESCRIBE_MAX }) : t('createMenu.designPdfWords')}</span>
+      <button type="submit" className="cx-start-go cx-desk-only" disabled={!text.trim()} aria-label={t('createMenu.startFromDescription')}><ArrowRight size={14} aria-hidden="true" /></button>
     </div>
-    {ask && <div className="cx-start-ask" role="group" aria-label={ask.other ? 'Start a tech pack' : 'Choose a garment'}>
+    {ask && <div className="cx-start-ask" role="group" aria-label={ask.other ? t('createMenu.startTechPack') : t('createMenu.chooseGarment')}>
       {ask.other ? <>
-        <span>There's no {ask.other.toLowerCase()} base in the Builder yet. Ceriga AI can draw one from your words and make it editable.</span>
-        <button type="button" className="cx-start-primary" onClick={draw}>Draw and edit it <ArrowRight size={13} aria-hidden="true" /></button>
-        <button type="button" className="cx-start-other" onClick={() => techPack(ask.other)}>Just a tech pack</button>
+        <span>{t('createMenu.noBase', { name: ask.other.toLowerCase() })}</span>
+        <button type="button" className="cx-start-primary" onClick={draw}>{t('createMenu.drawAndEdit')} <ArrowRight size={13} aria-hidden="true" /></button>
+        <button type="button" className="cx-start-other" onClick={() => techPack(ask.other)}>{t('createMenu.justTechPack')}</button>
       </> : <>
-        <span>Which garment is it?</span>
-        {BASES.map(base => <button key={base.id} type="button" onClick={() => open(base.id)}>{base.name}</button>)}
-        <button type="button" className="cx-start-other" onClick={draw}>Something else</button>
+        <span>{t('createMenu.whichGarment')}</span>
+        {BASES.map(base => <button key={base.id} type="button" onClick={() => open(base.id)}>{baseName(base.name)}</button>)}
+        <button type="button" className="cx-start-other" onClick={draw}>{t('createMenu.somethingElse')}</button>
       </>}
     </div>}
   </form>;
