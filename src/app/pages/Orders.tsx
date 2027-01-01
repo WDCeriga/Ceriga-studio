@@ -3,11 +3,13 @@ import { useUrlText } from '../hooks/useUrlText';
 import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpRight, Check, CheckCircle2, ChevronLeft, Circle, ChevronRight, Clock, Download, LayoutGrid, List, MoreHorizontal, Package, Plus, Search, Tag, Wallet } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, LayoutGrid, List, MoreHorizontal, Package, Plus, Search, Tag, Wallet } from 'lucide-react';
 import { useUserOrdersState, type UserOrder, type UserOrderKind } from '../data/userOrders';
 import { useProjects } from '../hooks/useProjects';
+import { OrderRun } from '../components/studio/OrderRun';
 import { OrderArt, StatusBadge, orderStatus } from '../components/studio/OrderArt';
 import { euro, orderNextStep, units } from '../lib/appOverview';
+import { orderReference } from '../lib/factoryOrderHistory';
 import { builderPath } from '../lib/projectFlow';
 import '../../styles/orders.css';
 import '../../styles/orders-page.css';
@@ -37,37 +39,6 @@ const dateOf = (o: UserOrder) => { const t = Date.parse(o.orderDate); return Num
 /** The order's price: its fixed total, or what was paid for the quote the customer chose. */
 const totalOf = (o: UserOrder) => o.total ?? (o.paidAmountCents != null ? o.paidAmountCents / 100 : null);
 const spentOn = (o: UserOrder) => (o.paidAmountCents != null ? o.paidAmountCents / 100 : ['paid', 'processing', 'shipping', 'completed', 'ready'].includes(o.status) ? o.total ?? 0 : 0);
-
-const MADE: TranslationKey[] = ['ordersPage.stepQuote', 'ordersPage.stepPaid', 'ordersPage.stepMaking', 'ordersPage.stepShipped', 'ordersPage.stepDelivered'];
-const PACK: TranslationKey[] = ['ordersPage.stepPaid', 'ordersPage.stepPreparing', 'ordersPage.stepReady'];
-/** The tracker for an order: its steps, how many are done, and the one in progress. QC has no status of its own, so it is part of Making. */
-function track(o: UserOrder): { steps: TranslationKey[]; done: number; now: number | null } {
-  if (o.kind === 'tech-pack') {
-    if (o.status === 'awaiting_payment') return { steps: PACK, done: 0, now: 0 };
-    if (o.status === 'ready' || o.status === 'completed') return { steps: PACK, done: 3, now: null };
-    return { steps: PACK, done: 1, now: 1 };
-  }
-  switch (o.status) {
-    case 'awaiting_payment': return { steps: MADE, done: 1, now: 1 };
-    case 'paid': case 'processing': return { steps: MADE, done: 2, now: 2 };
-    case 'shipping': return { steps: MADE, done: 3, now: 3 };
-    case 'completed': case 'ready': return { steps: MADE, done: 5, now: null };
-    default: return { steps: MADE, done: 0, now: 0 };
-  }
-}
-
-function Tracker({ order }: { order: UserOrder }) {
-  const { t } = useCerigaTranslation();
-  const tr = track(order);
-  const { tone } = orderStatus(order);
-  const at = tr.now ?? tr.steps.length - 1;
-  return (
-    <ol className="oc-track" data-tone={tone} aria-label={tr.now == null ? t('ordersPage.allStepsDone') : t('ordersPage.stepOf', { n: at + 1, total: tr.steps.length, step: t(tr.steps[at]) })}>
-      {tr.steps.map((s, i) => <li key={s} data-s={i === tr.now ? 'now' : i < tr.done ? 'done' : undefined}><i aria-hidden="true" /><span>{t(s)}</span></li>)}
-    </ol>
-  );
-}
-
 
 const TINT: [RegExp, number][] = [[/hood/i, 1], [/sweat|crew|jumper/i, 3], [/tank|vest/i, 5], [/trouser|jogger|pant|short/i, 4], [/tee|t-?shirt|shirt/i, 2]];
 /** The card's backdrop: a colour for the garment type, like the Home tiles. The ordered colour shows as a swatch instead. */
@@ -129,7 +100,7 @@ function OrderCard({ order: o, project, projectHref }: { order: UserOrder; proje
           <CardMenu order={o} projectHref={projectHref} />
         </div>
         <p className="oc-meta">{o.specifications?.color && <span className="oc-sw" style={{ background: o.specifications.color }} title={o.specifications.colorName} />}{[o.kind === 'tech-pack' ? (o.exportFormat === 'pdf_bundle' ? t('ordersPage.techPackPdfBundle') : t('ordersPage.techPackPdf')) : o.garmentType, qty ? (qty === 1 ? t('ordersPage.unitOne', { count: qty.toLocaleString() }) : t('ordersPage.unitOther', { count: qty.toLocaleString() })) : null, o.orderDate].filter(Boolean).join(' · ')}</p>
-        <Tracker order={o} />
+        {o.kind === 'production' && <div className="oc-run"><OrderRun order={o} /></div>}
         <div className="oc-foot">
           <span className="oc-price"><b>{p.value}</b><small>{p.note}</small></span>
           {next
@@ -141,28 +112,12 @@ function OrderCard({ order: o, project, projectHref }: { order: UserOrder; proje
   );
 }
 
-const STEPS: TranslationKey[] = ['ordersPage.stepConfirmed', 'ordersPage.stepInProduction', 'ordersPage.stepQc', 'ordersPage.stepShipping'];
-/** The production stepper for paid orders; a status pill for everything before payment, delivered or a tech pack. QC has no status of its own, so it counts as passed once the order ships. */
+/** A made order is its own cloth unrolling; a tech pack is a status pill. */
 function StatusCell({ order: o }: { order: UserOrder }) {
-  const { t } = useCerigaTranslation();
-  const live = o.kind === 'production' && ['paid', 'processing', 'shipping', 'completed', 'ready'].includes(o.status);
-  if (!live) {
-    const s = orderStatus(o);
-    const waiting = o.status === 'submitted' && o.kind === 'production';
-    const Icon = waiting ? Circle : s.tone === 'red' ? AlertCircle : s.tone === 'green' || s.tone === 'grey' ? CheckCircle2 : s.tone === 'amber' ? Tag : Clock;
-    return <span className="ot-pill" data-tone={waiting ? 'amber' : s.tone}><Icon size={14} strokeWidth={2} aria-hidden="true" />{waiting ? t('ordersPage.awaitingQuote') : s.label}</span>;
-  }
-  const delivered = o.status === 'completed' || o.status === 'ready';
-  const now = delivered ? 4 : o.status === 'shipping' ? 3 : 1;
-  return (
-    <ol className="ot-steps" aria-label={delivered ? t('ordersPage.deliveredAll') : t('ordersPage.stepOf4', { n: now + 1, step: t(STEPS[now]) })}>
-      {STEPS.map((s, i) => (
-        <li key={s} data-s={i < now ? 'done' : i === now ? 'now' : undefined}>
-          <i aria-hidden="true">{i < now ? <Check size={10} strokeWidth={3.2} /> : i === now ? <b /> : null}</i><span>{t(s)}</span>
-        </li>
-      ))}
-    </ol>
-  );
+  if (o.kind === 'production') return <OrderRun order={o} />;
+  const s = orderStatus(o);
+  const Icon = s.tone === 'red' ? AlertCircle : s.tone === 'green' || s.tone === 'grey' ? CheckCircle2 : s.tone === 'amber' ? Tag : Clock;
+  return <span className="ot-pill" data-tone={s.tone}><Icon size={14} strokeWidth={2} aria-hidden="true" />{s.label}</span>;
 }
 
 const ORDER_REF = (o: UserOrder) => o.id.toUpperCase();
@@ -225,7 +180,7 @@ export function Orders() {
     const sign = dir === 'asc' ? 1 : -1;
     return orders
       .filter((o) => (!kind || o.kind === kind) && (!status || statusOf(o) === status) && (!garment || o.garmentType === garment) && (!brand || brandOf(o) === brand)
-        && (!range || dateOf(o) >= since) && (!needle || `${o.productName} ${o.id} ${o.garmentType}`.toLowerCase().includes(needle)))
+        && (!range || dateOf(o) >= since) && (!needle || `${o.productName} ${o.id} ${orderReference(o.id)} ${o.garmentType}`.toLowerCase().includes(needle)))
       .sort((a, b) => sign * (sort === 'name' ? a.productName.localeCompare(b.productName) : sort === 'total' ? (totalOf(a) ?? -1) - (totalOf(b) ?? -1) : dateOf(a) - dateOf(b)));
     // brandOf depends on projectById
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -327,13 +282,13 @@ export function Orders() {
                   <span role="cell" className="ot-c-order">
                     <Link to={`/orders/${o.id}`} className="ot-order">
                       <span className="ot-thumb" style={{ background: stageTint(o) }}><OrderArt order={o} project={project} /></span>
-                      <span className="ot-name"><b>{o.productName}</b><small>{ORDER_REF(o)}</small></span>
+                      <span className="ot-name"><b>{o.productName}</b><small>{orderReference(o.id)}</small></span>
                     </Link>
                   </span>
                   <span role="cell" className="ot-c-type"><span className="ot-type" data-kind={o.kind}>{o.kind === 'tech-pack' ? t('ordersPage.techPack') : t('ordersPage.production')}</span></span>
                   <span role="cell" className="ot-c-qty">{qty ? (qty === 1 ? t('ordersPage.unitOne', { count: qty.toLocaleString() }) : t('ordersPage.unitOther', { count: qty.toLocaleString() })) : <span className="ot-faint">—</span>}</span>
                   <span role="cell" className="ot-c-status"><StatusCell order={o} /></span>
-                  <span role="cell" className="ot-c-total">{totalOf(o) != null ? euro(totalOf(o)!) : o.status === 'priced' && o.priceOptions?.length ? <span className="ot-faint">{t('ordersPage.priceChoiceOther', { count: o.priceOptions.length })}</span> : <span className="ot-faint">—</span>}</span>
+                  <span role="cell" className="ot-c-total">{totalOf(o) != null ? euro(totalOf(o)!) : o.status === 'priced' && o.priceOptions?.length ? <span className="ot-faint">{price(o, t).value}</span> : <span className="ot-faint">—</span>}</span>
                   <span role="cell" className="ot-c-date">{o.orderDate}</span>
                   <span role="cell" className="ot-c-act">
                     {next
