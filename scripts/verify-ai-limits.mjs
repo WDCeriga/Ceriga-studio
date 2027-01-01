@@ -14,5 +14,7 @@ assert.match(explainAiLimit('AI cost ceiling is not configured; spending protect
 assert.equal(friendlyError(new Error('Part finder unavailable (HTTP 500)'), picture), picture); assert.equal(friendlyError(new Error(''), picture), picture);
 assert.match(friendlyError(new Error('Reading the garment failed (OpenAI HTTP 401): Incorrect API key provided: [redacted].'), picture), /isn’t connected right now/);
 assert.match(friendlyError(new Error('Clean drawing failed (OpenAI HTTP 503): Overloaded'), picture), /busy right now/);
+// A drawing Ceriga's own check turned down is never blamed on the picture.
+assert.match(friendlyError(new Error('The technical redraw failed source fidelity review: Snap flap missing'), picture), /Nothing is wrong with your picture/);
 assert.equal(friendlyError(new Error('Clean drawing failed (OpenAI HTTP 400): Invalid image'), picture), picture);
 console.log('AI limits are explained, and other failures keep their own message.');

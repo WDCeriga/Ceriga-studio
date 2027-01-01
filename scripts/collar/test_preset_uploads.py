@@ -49,7 +49,11 @@ class GarmentFidelityReviewTests(unittest.TestCase):
 
     def test_wrong_view_cannot_pass(self):
         result=self.review({"passed":True,"sourceView":"back","generatedView":"front","issues":[]})
-        self.assertFalse(result["passed"]);self.assertTrue(result["issues"])
+        self.assertFalse(result["passed"]);self.assertTrue(result["issues"]);self.assertTrue(result["wrong"])
+
+    def test_a_missing_part_is_not_the_wrong_garment(self):
+        result=self.review({"passed":False,"sourceView":"back","generatedView":"back","issues":[{"text":"Pocket missing","severity":"blocking"}]})
+        self.assertTrue(result["blocked"]);self.assertFalse(result["wrong"])
 
     def test_correct_view_can_pass_without_measurements(self):
         self.assertTrue(self.review({"passed":True,"sourceView":"back","generatedView":"back","issues":[]})["passed"])

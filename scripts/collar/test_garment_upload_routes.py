@@ -72,6 +72,38 @@ class UploadRoutingTests(unittest.TestCase):
         self.assertFalse(any("no reconstruction or semantic analysis" in note for note in result["reviewNotes"]))
         self.assertEqual(result["tracePreview"]["tracedSvg"], real_trace(traced[0], view="back")["tracePreview"]["tracedSvg"])
 
+    def reviewed(self, *reviews, second=None):
+        provider, drawn = Mock(), []
+        provider.describeGarment.side_effect = lambda photo, view: {**copy.deepcopy(self.analysis), "regions": []}
+        def draw(photo, analysis, progress):
+            if drawn and second:
+                raise second
+            drawn.append(1)
+            return self.drawing.copy()
+        provider.raster.generateWholeGarmentRaster.side_effect = draw
+        provider.reviewWholeGarmentRaster.side_effect = [{"passed": False, "wrong": False, "redraw": False, "notes": [], **review} for review in reviews]
+        with patch("asset_providers.AstraProvider", return_value=provider):
+            return upload.process_upload(self.photo_bytes, input_type="photo")
+
+    def test_a_part_that_still_differs_keeps_the_drawing(self):
+        result = self.reviewed({"blocked": True, "issues": ["Snap flap missing", "Zip moved"]}, {"blocked": True, "issues": ["Snap flap missing"]})
+        self.assertEqual(result["processingMode"], "photo")
+        self.assertIn("Compare with your photo: Snap flap missing", result["reviewNotes"])
+        self.assertNotIn("Compare with your photo: Zip moved", result["reviewNotes"])
+
+    def test_a_worse_second_drawing_is_not_used(self):
+        result = self.reviewed({"blocked": True, "issues": ["Snap flap missing"]}, {"blocked": True, "wrong": True, "issues": ["Shows the back"]})
+        self.assertIn("Compare with your photo: Snap flap missing", result["reviewNotes"])
+
+    def test_a_lost_second_drawing_keeps_the_first(self):
+        result = self.reviewed({"blocked": True, "issues": ["Snap flap missing"]}, second=RuntimeError("Busy"))
+        self.assertIn("Compare with your photo: Snap flap missing", result["reviewNotes"])
+
+    def test_the_wrong_garment_twice_still_stops(self):
+        wrong = {"blocked": True, "wrong": True, "issues": ["A different garment"]}
+        with self.assertRaisesRegex(upload.GarmentError, "fidelity review"):
+            self.reviewed(wrong, wrong)
+
     def test_photo_override_wins_even_for_clean_drawing(self):
         with patch.object(upload, "redraw_photo", return_value={"manifest": {"frontView": {}}, "tracePreview": {}}) as redraw:
             upload.process_upload(self.drawing_bytes, input_type="photo")
