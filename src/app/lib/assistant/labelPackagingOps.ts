@@ -29,7 +29,7 @@ const findLabel = (labels: GarmentLabel[], id: string) => {
   if (!label) throw new DocOpError(`No label has id ${id}. Read the design state for label ids.`);
   return label;
 };
-const saveLabel = (labels: GarmentLabel[], next: GarmentLabel) => labels.map(item => item.id === next.id ? reconcileLabelSurface(normalizeLabel(next)) : item);
+export const saveLabel = (labels: GarmentLabel[], next: GarmentLabel) => labels.map(item => item.id === next.id ? reconcileLabelSurface(normalizeLabel(next)) : item);
 
 export function createLabel(labels: GarmentLabel[], args: { category: LabelCategory; preset?: keyof typeof LABEL_PRESETS }) {
   let label = createGarmentLabel(args.category);
@@ -136,7 +136,7 @@ export function packagingSummary(state: PackagingState, full: boolean) {
   };
 }
 const active = (state: PackagingState) => state.designs[state.active];
-const withDesign = (state: PackagingState, design: PackagingState['designs'][string]): PackagingState => ({ ...state, designs: { ...state.designs, [state.active]: reconcilePackagingSurfaces(design) } });
+export const withDesign = (state: PackagingState, design: PackagingState['designs'][string]): PackagingState => ({ ...state, designs: { ...state.designs, [state.active]: reconcilePackagingSurfaces(design) } });
 
 export function setPackagingType(state: PackagingState, args: { template_id: string }) {
   if (!PACKAGING_TEMPLATES.some(item => item.id === args.template_id)) throw new DocOpError(`Packaging template must be one of ${PACKAGING_TEMPLATES.map(item => item.id).join(', ')}.`);

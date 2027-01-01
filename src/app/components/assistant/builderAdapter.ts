@@ -3,7 +3,8 @@ import {BACKDROP_LOOKS,backdropLayer,defaultBackdrop,putBackdrop,readyBackdrop,t
 import {resizeCanvasTextures,putCanvasTexture,defaultCanvasTexture,CANVAS_TEXTURES} from '../../lib/canvasTexture';
 import {editArtworkProperties,editArtworkBrush,paintArtworkWear} from '../../lib/assistant/artworkNativeOps';
 import {editArtworkFinish,artworkFinishCapabilities} from '../../lib/assistant/artworkFinishOps';
-import type {WashEdit} from '../../data/washEdit';
+import type {WashRequest} from '../../lib/assistant/garmentFinishOps';
+import {accepts,changeLabel,changePackaging,LABEL_RULES,PACKAGING_RULES,present} from '../../lib/assistant/moreSettings';
 import {switchTagFace} from '../../data/garmentLabels';
 import {editNativeSurface,editNativeSurfaceStructure} from '../../lib/assistant/surfaceOps';
 import {artworkControls,editAdvancedArtwork,traceArtwork} from '../../lib/assistant/advancedArtworkOps';
@@ -31,7 +32,7 @@ export type BuilderPage = 'Fit & Measurements' | 'Materials & Colour' | 'Constru
 /** Where each change lives, so the page follows what the AI changed. */
 const GARMENT_PAGE: Record<string, BuilderPage> = {
   set_quantities:'Order & quantities',manage_colourways:'Materials & Colour', set_fit: 'Fit & Measurements', update_measurements: 'Fit & Measurements',
-  set_garment_colour: 'Materials & Colour', set_part_colour: 'Materials & Colour', set_fabric: 'Materials & Colour', set_wash: 'Materials & Colour', set_stitching_colour: 'Materials & Colour',
+  set_garment_colour: 'Materials & Colour', set_part_colour: 'Materials & Colour', set_fabric: 'Materials & Colour', set_wash: 'Construction', edit_placed_fade: 'Construction', edit_stitching: 'Construction', edit_stitch_line: 'Construction', set_stitching_colour: 'Construction',
   edit_fabric_fade:'Construction',edit_detail:'Construction',remove_detail:'Construction',set_garment_option: 'Construction', draw_custom_part: 'Construction',
 };
 const AREA_PAGE: Record<string, BuilderPage> = { artwork: 'Artwork & Graphics', labels: 'Labels & Branding', packaging: 'Packaging' };
@@ -54,7 +55,7 @@ export type BuilderAssistantHost = {
     /** Panels cut out of the garment, placed as fractions of its width and height. */
     panelOpenings?: { label: string; view: 'front' | 'back'; x: number; y: number; width: number; height: number }[];
     measurements: { id: string; label: string; values: Record<string, string> }[]; baseSize: string; unit: string;
-    wash: WashEdit; stitching?: string; notes: Record<string, string>;
+    wash: WashRequest & { placed_fades?: unknown[] }; stitching?: string; notes: Record<string, string>;
     quantities?:unknown;setQuantities?(args:Record<string,unknown>):unknown;
     details?:unknown;detailCatalogue?:unknown;
     /** Undefined until the garment's front has been measured. */
@@ -71,7 +72,8 @@ export type BuilderAssistantHost = {
     setFit(fit: string): void; setOption(key: string, value: string): void; setGarmentColour(hex: string, name?: string): void;
     setPartColour(part: string, hex: string, linked: boolean): void; setFabric(fabricId: string, part?: string): void;
     setMeasurement(id: string, size: string, valueCm: number): void;
-    setWash(patch: WashEdit): void;
+    setWash(patch: WashRequest): void;
+    /** Opens a page or tool of this project for the user. */ openPage?(page: string): void;
     setStitching(hex: string): void; addNote(section: string, text: string): void;
     /** Runs Ceriga's photo-to-part drawing (the Construction page's custom upload) in the background and puts the part on the garment. */
     drawPart(request: { part: CustomPart; image: string; detailType?: string; view?: 'front' | 'back' }, signal: AbortSignal, onProgress: (label: string) => void): Promise<{ preview: string; name: string; note?: string }>;
@@ -133,7 +135,8 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
     const g = h.garment;
     if (area === 'garment') return {
       garment: g.name, garment_type: g.type, fit: g.fit, fits: g.fits.map(fit => fit.id),
-      colour: g.primary, colour_name: g.colourName, wash: g.wash.type !== 'none' ? g.wash : undefined, stitching_colour: g.stitching,
+      colour: g.primary, colour_name: g.colourName, wash: g.wash.type !== 'none' || g.wash.placed_fades?.length ? g.wash : undefined, stitching_colour: g.stitching,
+      ...(g.uploaded ? { uploaded_garment: { ...g.uploaded, note: 'Drawn from the user\'s own photo or file. Its parts, colours, fabrics, wash, fades, stitching, trims, artwork and measurements are all editable.' } } : {}),
       options: g.options.map(option => ({ key: option.key, label: option.label, current: option.current, ...(full || option.choices.length <= 8 ? { choices: option.choices } : { choices: option.choices.slice(0, 8), more: option.choices.length - 8 }) })),
       parts: g.parts.map(part => ({ id: part.id, label: part.label, colour: g.partColours[part.id] ?? g.primary, ...(part.group ? { linked_group: part.group } : {}) })),
       fabric: { garment: g.fabricDefault, by_part: Object.keys(g.fabricAssignments).length ? g.fabricAssignments : undefined, library: full ? FABRIC_LIBRARY.map(f => ({ id: f.id, name: f.name, composition: f.composition, gsm: f.gsm, category: f.category })) : lean ? undefined : FABRIC_LIBRARY.map(f => `${f.id} (${f.gsm} GSM)`) },
@@ -256,7 +259,7 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             if (!choice) return fail(`${option.label} can be: ${option.choices.map(item => `${item.id} (${item.label})`).join(', ')}.`);
             g.setOption(option.key, choice.id); return ok(`${option.label}: ${choice.label}`);
           }
-          case 'get_fabric_fade':case 'edit_fabric_fade':case 'edit_fabric_blend':case 'edit_fit_dimensions':case 'edit_hem':case 'edit_hem_edge_wear':case 'edit_stitching':case 'edit_material_settings':case 'edit_grading': {
+          case 'get_fabric_fade':case 'edit_fabric_fade':case 'edit_fabric_blend':case 'edit_fit_dimensions':case 'edit_hem':case 'edit_hem_edge_wear':case 'edit_stitching':case 'edit_stitch_line':case 'edit_placed_fade':case 'edit_material_settings':case 'edit_grading': {
             let current=live().garment;
             // A fit/sleeve change can temporarily unload the old part catalogue.
             // Wait for the new native regions instead of treating that as a bad AI choice.
@@ -342,7 +345,24 @@ export function createBuilderAdapter(hostRef: { current: BuilderAssistantHost | 
             }
             return ok(`Measurements: ${done.join(', ')}`);
           }
-          case 'set_wash': g.setWash(a as WashEdit); return ok(a.type === 'none' ? 'Removed the wash' : `Applied a ${a.type} wash`);
+          case 'set_wash': if (!Object.keys(a).length) return fail('Choose a look, a wash type or a setting to change.'); g.setWash(a as WashRequest); return ok(a.type === 'none' && !a.look ? 'Removed the wash' : a.look ? `Applied the ${a.look} look` : a.type ? `Applied a ${a.type} wash` : 'Updated the wash');
+          case 'open_page': if (!g.openPage) return fail('This page is not available here.'); g.openPage(a.page); return ok('Opened it for the user. They take it from there.');
+          case 'get_settings': case 'change_settings': {
+            const change = name === 'change_settings';
+            if (a.item === 'label') {
+              const { labels } = h.labels.read(), label = labels.find(item => item.id === a.id);
+              if (!label) return change || a.id ? fail(`Choose a label id: ${labels.map(item => item.id).join(', ') || 'there are no labels yet'}.`) : ok('Listed the labels', labels.map(item => ({ id: item.id, name: item.name, category: item.category })));
+              if (!change) return ok('Read the label settings', { id: label.id, settings: present(label, LABEL_RULES), accepts: accepts(LABEL_RULES) });
+              h.labels.write(doc.saveLabel(labels, changeLabel(label, a.changes)), label.id); return ok('Updated the label settings');
+            }
+            if (a.item === 'packaging') {
+              const state = h.packaging.read(), design = state.designs[state.active];
+              if (!change) return ok('Read the packaging settings', { settings: present(design, PACKAGING_RULES), accepts: accepts(PACKAGING_RULES) });
+              h.packaging.write(doc.withDesign(state, changePackaging(design, a.changes))); return ok('Updated the packaging settings');
+            }
+            if (!g.editControl) return fail('These settings are not available in this workspace.');
+            return ok(change ? 'Updated the settings' : 'Read the settings', await g.editControl(name, a));
+          }
           case 'set_stitching_colour': g.setStitching(a.colour); return ok(`Stitching set to ${a.colour}`);
           case 'add_spec_note': g.addNote(a.section, a.text); return ok(`Added a ${a.section} note`);
           case 'draw_custom_part': {

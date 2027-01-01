@@ -1,4 +1,5 @@
-import {designArtworkBoxes,designInsideLabel,designStitching,designPrintArtwork,designStructuralPrint,placePhotoPrints} from './designUpload';
+import type {GarmentFade} from '../../../data/garmentFades';
+import {designFades,designArtworkBoxes,designInsideLabel,designStitching,designPrintArtwork,designStructuralPrint,placePhotoPrints} from './designUpload';
 import type { PhotoRead } from '../../../lib/printExtraction';
 import { garmentPicture, designSourceViews,cropDesignSource,fillPartColours,sourcePartColours,type DesignSourceView} from '../../../lib/designSource';
 import {getProject} from '../../../lib/projectsDb';
@@ -32,9 +33,9 @@ export type FoundPrint = ExtractedPrint & { view: View; keep: boolean; dpi?: num
 /** colour is the main fabric colour read from the upload's front. */
 /** A picture handed over from another page (Mockup to Real view) to become this upload's front image. */
 export const IMPORT_HANDOFF_KEY = 'ceriga.import.handoff';
-export type AcceptedImport = { prints: FoundPrint[]; /** The prints as rough editable shapes, holding their place until Ceriga AI redraws them. */ artwork?: DesignElement[]; /** Opened before: only what is new goes on, everything changed since stays. */ again?: boolean; colour?: string; printViews?: View[]; notes?: string };
+export type AcceptedImport = { prints: FoundPrint[]; /** The prints as rough editable shapes, holding their place until Ceriga AI redraws them. */ artwork?: DesignElement[]; /** Opened before: only what is new goes on, everything changed since stays. */ again?: boolean; colour?: string; printViews?: View[]; notes?: string; /** Fading and dye seen in the picture. */ fades?: GarmentFade[] };
 /** What the customer chose to carry over from the upload. The shape and parts always come over. */
-export type BringOver = { colours: boolean; prints: boolean; stitching: boolean };
+export type BringOver = { colours: boolean; prints: boolean; stitching: boolean; fading: boolean };
 type PendingImage = { file: File; src: string };
 
 type ImportFlow = {
@@ -153,7 +154,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
     return { ...previous, [side]: file ? { file, src: URL.createObjectURL(file) } : undefined };
   });
   const [notes, setNotes] = useState('');
-  const [bring, setBring] = useState<BringOver>({ colours: true, prints: true, stitching: true });
+  const [bring, setBring] = useState<BringOver>({ colours: true, prints: true, stitching: true, fading: true });
   useEffect(() => {
     if (!enabled) return;
     const raw = sessionStorage.getItem(IMPORT_HANDOFF_KEY); if (!raw) return;
@@ -394,7 +395,7 @@ export function GarmentImportProvider({ enabled, mode = 'garment', value, view, 
       if (lost) toast.message(`${lost === 1 ? 'One print was' : `${lost} prints were`} too detailed to turn into shapes here. Ceriga AI draws ${lost === 1 ? 'it' : 'them'} from scratch.`);
       // What was read stays with the garment, so this check can be opened again. Very large ones keep only what is needed.
       const size = prints.reduce((sum, print) => sum + print.dataUrl.length, 0), findings = { prints: size > 3_000_000 ? [] : prints, colour: fabricColour, views: processed, placed: [...placedPrints, ...placedNow.map(print => print.id)], ...(notes.trim() ? { notes: notes.trim() } : {}) };
-      onAccept({ ...reviewed, ...(mode === 'design' ? { uploadFindings: { ...reviewed.uploadFindings, ...findings, notes: findings.notes ?? reviewed.uploadFindings?.notes } } : {}), openedOnce: true, accepted: true, reviewed: true }, { prints: placedNow, artwork: shapes, again, colour:(bring.colours||askedColour.current)&&processed.includes('front')&&(!again||askedColour.current)?fabricColour.front:undefined,printViews:processed, notes: again ? undefined : notes.trim() || undefined });
+      onAccept({ ...reviewed, ...(mode === 'design' ? { uploadFindings: { ...reviewed.uploadFindings, ...findings, notes: findings.notes ?? reviewed.uploadFindings?.notes } } : {}), openedOnce: true, accepted: true, reviewed: true }, { prints: placedNow, artwork: shapes, again, fades: mode === 'design' && bring.fading ? processed.flatMap(side => designFades(reviewed, side)) : undefined, colour:(bring.colours||askedColour.current)&&processed.includes('front')&&(!again||askedColour.current)?fabricColour.front:undefined,printViews:processed, notes: again ? undefined : notes.trim() || undefined });
       printViews.current.clear(); askedColour.current = false; if (!again) setNotes('');
     },
     fixing, setFixing, onChange,
@@ -589,7 +590,7 @@ export function GarmentImportPanel() {
           placeholder={flow.pending.front ? "What to follow or change: 8 panels, longer sleeves, black with cream cuffs" : "No picture? Describe the garment, e.g. black ribbed beanie, fold-over cuff, small woven patch"}/></label>
       {design && <fieldset className="gi-bring"><legend>Bring over</legend>
         <div className="gi-bring-row" data-locked=""><span>Shape and parts</span><small>Always</small></div>
-        {([['colours', 'Colours'], ['prints', 'Prints and graphics'], ['stitching', 'Stitching']] as const).map(([key, label]) =>
+        {([['colours', 'Colours'], ['prints', 'Prints and graphics'], ['stitching', 'Stitching'], ['fading', 'Washes and fades']] as const).map(([key, label]) =>
           <button key={key} type="button" role="switch" aria-checked={flow.bring[key]} className="gi-bring-row" onClick={() => flow.setBring({ ...flow.bring, [key]: !flow.bring[key] })}>
             <span>{label}</span><i aria-hidden="true"/></button>)}
       </fieldset>}

@@ -5,6 +5,7 @@ import type { FoundPrint } from './GarmentImportStudio';
 import { alignPhotoGarment, centrePrint, type ArtworkBox } from '../../../lib/photoArtwork';
 import type { PhotoRead } from '../../../lib/printExtraction';
 import type { StitchSettings } from '../../../data/tshirtStitching';
+import { FADE_LOOKS, newFade, normaliseFades, type FadeLook, type GarmentFade } from '../../../data/garmentFades';
 import { importedNeckBackingLayer, isInsidePart } from '../../../data/importedGarmentNeckBacking';
 
 /*
@@ -28,10 +29,10 @@ function drawingBox(garment: ImportedGarment, view: 'front' | 'back') {
 }
 
 /** What the photo reader said about artwork and stitching on one side. Garments read before it could say have neither. */
-type ReaderNotes = { view?: string; artwork?: { box: number[] }[]; stitching?: { contrast: boolean; colour?: string; look?: string; heavy?: boolean } };
+type ReaderNotes = { view?: string; artwork?: { box: number[] }[]; stitching?: { contrast: boolean; colour?: string; look?: string; heavy?: boolean }; fading?: { box: number[]; look: string; strength: number; colours?: string[] }[] };
 function readerNotes(garment: ImportedGarment, side: 'front' | 'back'): ReaderNotes | undefined {
   const all = garment.sourceManifest as unknown as ReaderNotes & { frontView?: ReaderNotes; backView?: ReaderNotes }, own = all[side === 'front' ? 'frontView' : 'backView'];
-  if (own?.artwork || own?.stitching) return own;
+  if (own?.artwork || own?.stitching || own?.fading) return own;
   return all.view === side || side === 'front' && all.view !== 'back' ? all : undefined;
 }
 export const designArtworkBoxes = (garment: ImportedGarment, side: 'front' | 'back') =>
@@ -45,6 +46,16 @@ export function designStitching(garment: ImportedGarment, side: 'front' | 'back'
   const heavy = said ? said.heavy : (thread?.weight ?? 0) > .006;
   return { ...garment, stitches: { visible: true, weight: 1, color: colour, ...(style ? { style } : {}), ...(heavy ? { thread: 'heavy' as const } : {}) } };
 }
+
+/** The fading and dye the picture shows, as ordinary placed fades on the Wash & finish page. */
+export const designFades = (garment: ImportedGarment, side: 'front' | 'back'): GarmentFade[] => normaliseFades((readerNotes(garment, side)?.fading ?? []).flatMap((item, index) => {
+  if (!Object.hasOwn(FADE_LOOKS, item.look) || item.box?.length !== 4) return [];
+  const look = item.look as FadeLook, [left, top, right, bottom] = item.box, fade = newFade(look, side, 17 + index * 13);
+  const place = { x: (left + right) / 2, y: (top + bottom) / 2, width: right - left, height: bottom - top };
+  return [{ ...fade, id: `photo-${side}-${index}`, strength: item.strength, ...(item.colours?.length ? { colours: item.colours } : {}),
+    // Dip dye runs in from one end and tie dye covers the cloth: only which end, or how far, comes from the picture.
+    ...(look === 'dip' ? (top < 1 - bottom ? { rotation: 180, y: bottom - fade.height / 2 } : { rotation: 0, y: top + fade.height / 2 }) : look === 'tiedye' && place.width * place.height > .5 ? {} : place) }];
+}));
 
 /** Prints on a cropped photo land where they sit on the garment, not where the crop would squeeze them. */
 export async function placePhotoPrints(garment: ImportedGarment, side: 'front' | 'back', prints: FoundPrint[], mask: PhotoRead['mask']): Promise<FoundPrint[]> {

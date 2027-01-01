@@ -239,6 +239,8 @@ export async function measureStitchGeometry(layers: ResolvedGarmentLayer[], fit:
 }
 
 function curvePath(points: Point[]): string {
+  // A seam can have nothing left to sew on one side, such as a shoulder cut away on a tank.
+  if (!points.length) return '';
   points = points.map((point, index) => {
     if (index === 0 || index === points.length - 1) return point;
     const before = points[index - 1], after = points[index + 1];

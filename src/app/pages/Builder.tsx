@@ -5,7 +5,6 @@ import {Navigate} from 'react-router';
 import {editFabricFade,type FabricFadeEdit} from '../data/fabricFadeEdit';
 import {garmentPreviewBounds,garmentPreviewLayerBounds} from '../components/builder/garmentPreviewBounds';
 import {invalidateDesignConfirmation} from '../lib/designTechPack';
-import {applyWashEdit} from '../data/washEdit';
 import {garmentLayoutKey,nativePartFrames,reflowArtwork,reflowPanelSeams,reflowPanelBoundaries,reflowDetails,remapFitAssignments,type LayoutSnapshot,type PartFrame} from '../lib/garmentEditReflow';
 import {applyHemEdgeWear,hemEdgeTarget,type HemEdgeMark} from '../data/hemEdgeWear';
 import {assistantDetailCatalogue} from '../lib/assistant/detailCatalogue';
@@ -204,7 +203,13 @@ import {pointInSurface,closestBoundaryPoint} from '../features/panelling/panelli
 import {applyFabricBlend} from '../lib/fabricBlend';
 import { createOpening, setOpeningEndpoint, validateOpening } from '../data/garmentOpenings';
 import { withDrawnButtons } from '../data/importedButtons';
-import { toggleFlap } from '../data/importedFlaps';
+import { drawnFlaps, flapFastener, styleFlap, toggleFlap } from '../data/importedFlaps';
+import { editPlacedFade, editStitching, editStitchLine, editWash, stitchPatch, washState } from '../lib/assistant/garmentFinishOps';
+import { accepts, changeTrim, checkChanges, FASTENER_RULES, MEASURE_RULES, readTrim } from '../lib/assistant/moreSettings';
+import { constructionStitchRows, extraStitchRows } from '../data/constructionStitchRows';
+import { STITCH_LOOKS } from '../data/stitchLooks';
+import { WASH_LOOKS } from '../data/washLooks';
+import { normaliseFades } from '../data/garmentFades';
 import { withDrawnZips } from '../data/importedZips';
 import { importedBodyPart } from '../data/importedGarmentNeckBacking';
 import { productShaping, shapedState } from '../data/importedReshape';
@@ -397,6 +402,7 @@ function cloneBuilderState(s: BuilderState): BuilderState {
 }
 
 const defaultShirtTrim = '#787C82';
+const isDarkCloth = (hex: string) => /^#[\da-f]{6}$/i.test(hex) && [.3, .59, .11].reduce((sum, share, at) => sum + share * parseInt(hex.slice(1 + at * 2, 3 + at * 2), 16), 0) < 125;
 
 /** Lists and notes every page reads. A project saved early, or from another flow, can lack them; it then opens with them empty. */
 const EMPTY_DESIGN = { productId: '', garmentType: 'tshirt', measurementUnit: 'cm', measurements: {}, extraDetails: {}, colors: [], prints: [], labels: [], packaging: [] } satisfies Partial<BuilderState>;
@@ -3920,13 +3926,15 @@ function BuilderContent() {
       ...reconcileImportedRegionAssignments(previous.importedGarment,importedGarment,previous.partColors,previous.fabricAssignments),
       garmentType:importedGarment.manifest.garmentType as BuilderState['garmentType'],importedGarment:importedGarment.accepted&&previous.importedGarment&&(['front','back'] as const).some(view=>importedViewRedrawn(previous.importedGarment!,importedGarment,view))?{...importedGarment,ribParts:ribbedParts(importedGarment)}:importedGarment}));
     const designUpload=searchParams.get('import')==='design'||Boolean(state.designMode);
-    const acceptImport=(importedGarment:NonNullable<BuilderState['importedGarment']>,{prints,artwork=[],again,colour,printViews,notes}:AcceptedImport={prints:[]})=>{
+    const acceptImport=(importedGarment:NonNullable<BuilderState['importedGarment']>,{prints,artwork=[],again,colour,printViews,notes,fades}:AcceptedImport={prints:[]})=>{
       const redrawPrints=(found:typeof prints,cloth:string)=>{if(!found.length)return;
         void Promise.all(found.map((print,index)=>printReference(print.dataUrl,`Print ${index+1} from my design (${print.view})`,cloth))).then(files=>{setAssistantOpen(true);setRedrawTask({id:crypto.randomUUID(),text:redrawRequest(files.length),files})}).catch(()=>toast.error('Ceriga AI could not open the prints. The shapes on the garment are still editable.'));};
+      // Fading seen in the picture goes on once; checking a side again never undoes changes made to it since.
+      const photoFades=(previous:BuilderState)=>{if(!fades?.length)return {};const wash=previous.garmentWash??defaultGarmentWash(),saved=normaliseFades(wash.fades);return {garmentWash:{...wash,fades:[...saved,...fades.filter(fade=>!saved.some(item=>item.id===fade.id))].slice(0,24)}};};
       // Back from checking it again: everything changed in the Builder stays, only what is new is added.
       if(again){
         changeImport(importedGarment);
-        setState(previous=>({...previous,...(colour?{colors:[{hex:colour.toUpperCase(),pantone:''},...previous.colors.slice(1)]}:{}),...(artwork.length?{studioArtwork:[...(previous.studioArtwork??previous.prints.map(el=>({...el,side:(el.view==='back'?'back':'front') as 'front'|'back'}))),...artwork]}:{})}));
+        setState(previous=>({...previous,...(colour?{colors:[{hex:colour.toUpperCase(),pantone:''},...previous.colors.slice(1)]}:{}),...photoFades(previous),...(artwork.length?{studioArtwork:[...(previous.studioArtwork??previous.prints.map(el=>({...el,side:(el.view==='back'?'back':'front') as 'front'|'back'}))),...artwork]}:{})}));
         redrawPrints(prints,colour??primaryColor);setTshirtLayerSelectedId(null);return;
       }
       const type=importedGarment.manifest.garmentType.replace(/[-_]/g,' ');
@@ -3941,7 +3949,7 @@ function BuilderContent() {
       // Found prints go on as rough editable shapes, never as pictures; Ceriga AI redraws them.
       // A design upload fills in what the analysis could read; anything it could not stays for the user.
       const fabricId=startingFabric(type,importedGarment.manifest.material),accessory=accessoryFabric(type,importedGarment.manifest.material),yarn=namedYarn(type,importedGarment.manifest.material),fit=designUpload?designFit(importedGarment.manifest.fit):undefined;
-      setState(previous=>({...previous,...(designUpload?{designMode:true}:{}),...(notes?{extraDetails:{...previous.extraDetails,referenceUploadNotes:[previous.extraDetails.referenceUploadNotes,notes].filter(Boolean).join('\n\n')}}:{}),...(designUpload&&colour?{colors:[{hex:colour.toUpperCase(),pantone:''},...previous.colors.slice(1)],partColors:{...contrastPartColours(importedGarment,colour),...previous.partColors}}:{}),...(fit?{fit}:{}),
+      setState(previous=>({...previous,...(designUpload?{designMode:true}:{}),...photoFades(previous),...(notes?{extraDetails:{...previous.extraDetails,referenceUploadNotes:[previous.extraDetails.referenceUploadNotes,notes].filter(Boolean).join('\n\n')}}:{}),...(designUpload&&colour?{colors:[{hex:colour.toUpperCase(),pantone:''},...previous.colors.slice(1)],partColors:{...contrastPartColours(importedGarment,colour),...previous.partColors}}:{}),...(fit?{fit}:{}),
         ...(yarn&&!fabricPicked(previous)?{materialSpecs:{...previous.materialSpecs,composition:yarn}}:{}),...(fabricId||ribParts.length?{fabricAssignments:{...(previous.fabricAssignments??{unlinkedGroups:[]}),assignments:{...ribs,...previous.fabricAssignments?.assignments},...(Object.keys(ribWidths).length?{ribWidths:{...ribWidths,...previous.fabricAssignments?.ribWidths}}:{}),...(fabricId&&!fabricPicked(previous)?{garmentDefault:fabricId.body}:{}),...(fabricId?{fittedToProduct:true}:{}),...(fabricId?.rib&&(accessory||!ribParts.length)?{categoryDefaults:{...previous.fabricAssignments?.categoryDefaults,cuffs:fabricId.rib,hem:fabricId.rib,waistband:fabricId.rib}}:{})}}:{}),
         ...(designUpload||artwork.length?{studioArtwork:[...(previous.studioArtwork??previous.prints.map(el=>({...el,side:(el.view==='back'?'back':'front') as 'front'|'back'}))).filter(el=>!designUpload||!el.id.startsWith('design-print:')||!printViews?.includes(el.side??'front')),...artwork]}:{})}));
       redrawPrints(prints,colour??primaryColor);
@@ -3984,7 +3992,9 @@ function BuilderContent() {
       {key:'hoodieShoulder',label:'Shoulder construction',current:garmentSelection.hoodieShoulder??'original',choices:pairs([['original','Set-in'],['raglan','Raglan'],['saddle','Saddle'],['drop-shoulder','Drop shoulder']])},
       {key:'hoodieSleeve',label:'Sleeves',current:garmentSelection.hoodieSleeve??HOODIE_SLEEVES[0][0],choices:pairs(HOODIE_SLEEVES)},
       ...(hoodieStyle==='crewneck'?[{key:'hoodieNeckline',label:'Neckline',current:garmentSelection.hoodieNeckline??'crew',choices:Object.entries(HOODIE_NECKLINES).map(([id,option])=>({id,label:option.label}))}]
-        :[{key:'hoodieType',label:'Hood type',current:hoodieType[0],choices:pairs(HOODIE_TYPES)},{key:'hoodieProfile',label:'Hood profile',current:hoodieProfile[0],choices:pairs(HOODIE_PROFILES)}]),
+        :[{key:'hoodieType',label:'Hood type',current:hoodieType[0],choices:pairs(HOODIE_TYPES)},{key:'hoodieProfile',label:'Hood profile',current:hoodieProfile[0],choices:pairs(HOODIE_PROFILES)},
+          {key:'hoodiePosition',label:'Hood up or down',current:hoodiePosition[0],choices:pairs(HOODIE_POSITIONS)},{key:'hoodOpeningFinish',label:'Hood opening finish',current:garmentSelection.hoodOpeningFinish??'stitched',choices:pairs([['stitched','Stitched edge'],['raw','Raw opening']])},
+          {key:'hoodieLining',label:'Hood lining',current:garmentSelection.hoodieLining??'lined',choices:pairs([['lined','Double layer'],['single','Single layer']])},{key:'hoodOverlap',label:'Front hood overlap',current:garmentSelection.hoodOverlap??'on',choices:pairs([['on','Overlapping'],['off','Meeting at the centre']])}]),
      ]:baselineTank?Object.entries(TANK_OPTIONS).map(([key,group])=>({key,label:group.label,current:garmentSelection[key]??'',choices:group.options.map(([id,label])=>({id,label}))})):baselineSweatpants?Object.entries(SWEATPANTS_OPTIONS).map(([key,group])=>({key,label:group.label,current:garmentSelection[key]??'',choices:group.options.map(([id,label])=>({id,label}))})):garmentSvgType&&!state.importedGarment?[3,4,5,6].flatMap(step=>getGarmentChoiceCategoriesForStep(garmentSvgType,step)).flatMap(category=>{
       const assets=getGarmentAssetsForFit(garmentSvgType,category,activeFit);if(assets.length<2)return [];
       return [{key:category,label:category,current:garmentSelection[category]??'',choices:assets.map(asset=>({id:asset.id,label:garmentChoiceLabel(asset.displayName)}))}];
@@ -4002,6 +4012,9 @@ function BuilderContent() {
       return project?{side:'front',area:{x:0,y:0,width:project.width,height:project.height,...aiBatchRef.current?.asset?.workingSize},unitsPerCm:artworkTools.unitsPerCm||10,ink,sided:false}
         :{parts:stateRef.current.artworkLayoutFrames?.[showFront?'front':'back']?.frames,side:showFront?'front':'back',area:artworkTools.printArea,unitsPerCm:artworkTools.unitsPerCm||10,ink,sided:true,canvas:{width:document.querySelector<HTMLElement>('[data-print-design-zone]')?.clientWidth||800,height:document.querySelector<HTMLElement>('[data-print-design-zone]')?.clientHeight||700}};
     };
+    const washKind=baselineSweatpants||/trouser|jean|pant|short|jogger/i.test(state.importedGarment?.manifest.garmentType??'')?'trousers' as const:baselineHoodie||/hood/i.test(state.importedGarment?.manifest.garmentType??'')?'hoodie' as const:'top' as const;
+    const assistantSeams=()=>{const ids=(rows:object)=>Object.entries(rows).filter(([,row])=>(row as unknown[][]|undefined)?.some(line=>line.length>1)).map(([id])=>id as StitchRegion);const rows=constructionStitchRows(stitchingLayers),extra=ids(extraStitchRows(stitchingLayers,rows));return {native:ids(rows).filter(id=>!extra.includes(id)),extra};};
+    const assistantStitchParts=()=>state.importedGarment?(['front','back'] as const).flatMap(view=>(constructionRegionsForView(state.importedGarment!,view)?.regions??[]).filter(region=>!state.importedGarment!.removedRegions?.includes(region.id)).map(region=>({id:region.id,label:region.label,view}))):[];
     assistantHost.current={
       builder:assistantBuilder,
       garment:{
@@ -4010,7 +4023,7 @@ function BuilderContent() {
         uploaded:state.importedGarment?{type:state.importedGarment.manifest.garmentType,description:state.importedGarment.manifest.subtype,fit:state.importedGarment.manifest.fit,material:state.importedGarment.manifest.material,stitches:state.importedGarment.stitches}:undefined,
         fabricDefault:state.fabricAssignments?.garmentDefault,fabricAssignments:state.fabricAssignments?.assignments??{},panelOpenings:panellingFitRegions.filter(panel=>panel.opening).map(panel=>{const view=panel.view??'front',body=(state.panellingBoundaries??[]).filter(row=>row.role==='outer'&&inPanellingScope(row,panellingFit,view,panellingLegacyFit)).flatMap(row=>row.points),all=boxOf(body.length?body:panel.points),box=boxOf(panel.points);return {label:panel.label,view,x:(box.x+box.width/2-all.x)/all.width,y:(box.y+box.height/2-all.y)/all.height,width:box.width/all.width,height:box.height/all.height}}),fabricLooks:state.fabricAssignments?.looks,ribWidths:state.fabricAssignments?.ribWidths,
         measurements:Object.keys(assistantMeasurements).map(id=>({id,label:measurementNames.get(id)??id,values:{...assistantMeasurements[id],...state.measurements[id]}})),baseSize:baseSize(state.measurementGrading),unit:state.measurementUnit,
-        wash:{type:garmentWash.type,placement:garmentWash.placement,intensity:garmentWash.intensity,blend:garmentWash.blend,spread:garmentWash.spread,softness:garmentWash.softness,contrast:garmentWash.contrast,noise_scale:garmentWash.noiseScale,tone:garmentWash.tone,seed:garmentWash.seed,colour:garmentWash.colour},stitching:state.stitchingColor,
+        wash:washState(garmentWash),stitching:state.stitchingColor,
         notes:Object.fromEntries(Object.entries(state.extraDetails).filter((entry):entry is [string,string]=>Boolean(entry[1]))),
         quantities:state.orderQuantities,
         setQuantities:args=>{
@@ -4029,7 +4042,7 @@ function BuilderContent() {
         details:(state.garmentDetails??[]).map(detail=>({id:detail.id,name:detail.name,type:detail.type,variant:detail.variant,view:detail.view??'front',x:detail.x,y:detail.y,scale:detail.scale,rotation:detail.rotation,colour:detail.fill,stitch:detail.stitch,hardware:detail.hardware,hidden:detail.hidden,...(detail.buttonRow?{front_opening:describeFrontOpening(detail)}:{}),cord:detail.hoodieTrim,patch:detail.patch?{material:detail.patch.material,shape:detail.patch.shape,text:detail.patch.text,textFont:detail.patch.textFont,textColour:detail.patch.textColour,textMethod:detail.patch.textMethod,finish:detail.patch.finish,edgeStyle:detail.patch.edgeStyle,hasArtwork:Boolean(detail.patch.artwork),text2:detail.patch.text2,emblem:detail.patch.motif,cutToDesign:detail.patch.designMode==='logo',plating:['hardEnamel','softEnamel'].includes(detail.patch.material)?detail.outline:undefined,surface:['hardEnamel','softEnamel','metal'].includes(detail.patch.material)?detail.patch.surfaceFinish:undefined}:undefined,zip:detail.type==='zip'?{type:detail.zipTeeth,pullMaterial:detail.zipPullArt?.finish==='picture'?undefined:detail.zipPullMaterial,ownPull:detail.zipPullArt?.name,zipPullStyle:detail.zipPullStyle,zipPullColor:detail.zipPullColor,zipPullScale:detail.zipPullScale,zipSliderPosition:detail.zipSliderPosition,zipTeethColor:detail.zipTeethColor}:undefined})),
         detailCatalogue:availableDetails,
         detailGeometry:garmentDetailBounds?{body_bounds:{minX:garmentDetailBounds.minX,minY:garmentDetailBounds.minY,maxX:garmentDetailBounds.maxX,maxY:garmentDetailBounds.maxY},coordinate_system:'native 2048 × 2048 drawing; use get_panelling for actual garment outlines'}:undefined,
-        controls:{proportions:{width_percent:Math.round(((1+(state.visualWidthPercent??0)/100)*measuredShape(state,reviewPresets).width-1)*100),body_crop_percent:Math.round((1-(1-(state.torsoCrop??0)/100)*measuredShape(state,reviewPresets).length)*100),width_range:[-20,25],note:"These set the finished chest width and body length, and the garment is redrawn to match"},zip_pull_styles:ZIP_PULL_STYLES.map(row=>({id:row.id,label:row.label})),zip_types:ZIP_TEETH.map(row=>({id:row.id,label:row.label})),zip_pull_materials:ZIP_PULL_MATERIALS.map(row=>({id:row.id,label:row.label})),hems:assistantHemRegions.map(region=>({id:region.id,label:region.name,edge_wear:state.tshirtHemStyles?.editing?.regions?.[region.id]?.edgeWear??[],uploaded:'source' in region&&region.source==='uploaded',settings:baselineHoodie?resolveHoodieFinish(garmentSelection,state.tshirtHemStyles,region.id):baselineSweatpants?{construction:region.id==='waistband'?garmentSelection.pantsWaist:garmentSelection.pantsHem,depthCm:region.id==='waistband'?undefined:Number(garmentSelection.pantsHemDepth)||undefined}:baselineTank?{construction:garmentSelection.tankHem,depthCm:Number(garmentSelection.tankHemDepth)||undefined}:resolveHemSettings(state.tshirtHemStyles,region.id),...(baselineHoodie?{constructions:hoodieFinishChoices(region.id).map(choice=>choice.id)}:{})})),stitching:state.tshirtStitching??{},texture:state.fabricTextureIntensity,interior:state.fabricAssignments?.interior,grading:state.measurementGrading,neck_finish:state.neckFinish},
+        controls:{proportions:{width_percent:Math.round(((1+(state.visualWidthPercent??0)/100)*measuredShape(state,reviewPresets).width-1)*100),body_crop_percent:Math.round((1-(1-(state.torsoCrop??0)/100)*measuredShape(state,reviewPresets).length)*100),width_range:[-20,25],note:"These set the finished chest width and body length, and the garment is redrawn to match"},zip_pull_styles:ZIP_PULL_STYLES.map(row=>({id:row.id,label:row.label})),zip_types:ZIP_TEETH.map(row=>({id:row.id,label:row.label})),zip_pull_materials:ZIP_PULL_MATERIALS.map(row=>({id:row.id,label:row.label})),hems:assistantHemRegions.map(region=>({id:region.id,label:region.name,edge_wear:state.tshirtHemStyles?.editing?.regions?.[region.id]?.edgeWear??[],uploaded:'source' in region&&region.source==='uploaded',settings:baselineHoodie?resolveHoodieFinish(garmentSelection,state.tshirtHemStyles,region.id):baselineSweatpants?{construction:region.id==='waistband'?garmentSelection.pantsWaist:garmentSelection.pantsHem,depthCm:region.id==='waistband'?undefined:Number(garmentSelection.pantsHemDepth)||undefined}:baselineTank?{construction:garmentSelection.tankHem,depthCm:Number(garmentSelection.tankHemDepth)||undefined}:resolveHemSettings(state.tshirtHemStyles,region.id),...(baselineHoodie?{constructions:hoodieFinishChoices(region.id).map(choice=>choice.id)}:{})})),stitching:state.importedGarment?{...state.importedGarment.stitches,by_part:state.importedGarment.stitchOverrides,lines:state.tshirtStitching?.lines}:state.tshirtStitching??{},stitch_seams:{...(state.importedGarment?{parts:assistantStitchParts()}:assistantSeams()),looks:STITCH_LOOKS.map(item=>item.id+' ('+item.name+')')},wash_looks:WASH_LOOKS.map(item=>item.id+' ('+item.name+')'),texture:state.fabricTextureIntensity,interior:state.fabricAssignments?.interior,grading:state.measurementGrading,neck_finish:state.neckFinish},
         editControl:(name,args)=>{
           if(name!=='get_fabric_fade'&&!Object.keys(args).length)throw new Error('Provide at least one setting to change.');
           if(name==='get_fabric_fade'||name==='edit_fabric_fade'){
@@ -4084,12 +4097,67 @@ function BuilderContent() {
             if(!Object.keys(patch).length)throw new Error('Provide a hem setting to change.');
             setState(prev=>({...prev,tshirtHemStyles:updateHemSettings({...prev.tshirtHemStyles,editing:{...prev.tshirtHemStyles?.editing,applyAll:false}},[region.id],region.id,patch)}));setRedesignSection('Construction');setConstructionTool('Hem & Cuffs');setHemRegion(region.id);return {region:region.id,settings:patch};
           }
+          if(name==='edit_placed_fade'){
+            const result=editPlacedFade(stateRef.current.garmentWash,args);
+            setState(prev=>({...prev,garmentWash:result.wash}));setShowWash(true);setFadeId(result.id??null);if(args.view==='front'||args.view==='back')setShowFront(args.view==='front');setRedesignSection('Construction');setConstructionTool('Wash & Finish');return {id:result.id,placed_fades:result.wash.fades?.length??0,editable:true};
+          }
+          if(name==='edit_stitch_line'){
+            const upload=stateRef.current.importedGarment,usual=upload?importedStitchSetup(upload,undefined,importedStitchesFromInk(upload)?INK_THREAD:'#b09c72') as StitchSettings:stateRef.current.tshirtStitching?.global;
+            const result=editStitchLine(stateRef.current.tshirtStitching,args,usual);
+            setState(prev=>({...prev,tshirtStitching:result.stitching}));setStitchLineId(null);if(args.view==='front'||args.view==='back')setShowFront(args.view==='front');setRedesignSection('Construction');setConstructionTool('Stitching');return {id:result.id,editable:true};
+          }
           if(name==='edit_stitching'){
-            const patch:StitchSettings={};
-            if(args.style)patch.style=args.style as StitchSettings['style'];if(args.thread)patch.thread=args.thread as StitchSettings['thread'];if(args.material)patch.material=args.material as StitchSettings['material'];if(typeof args.colour==='string')patch.color=args.colour;if(typeof args.spacing_mm==='number')patch.spacingMm=args.spacing_mm;if(typeof args.density==='number')patch.density=args.density;if(typeof args.piping_width_mm==='number')patch.pipingWidthMm=args.piping_width_mm;
-            if(!Object.keys(patch).length)throw new Error('Provide a stitch setting to change.');
-            const all=args.region==='all',region=(all?'bottom':args.region) as StitchRegion;
-            setState(prev=>({...prev,tshirtStitching:updateStitchSettings(prev.tshirtStitching??{},patch,region,all)}));setStitchRegion(region);setRedesignSection('Construction');setConstructionTool('Stitching');return {region:args.region,settings:patch};
+            const upload=stateRef.current.importedGarment;
+            setRedesignSection('Construction');setConstructionTool('Stitching');
+            if(upload){
+              const part=typeof args.part==='string'?assistantStitchParts().find(row=>row.id===args.part):undefined;
+              if(args.part&&!part)throw new Error('Choose a part id from controls.stitch_seams.parts.');
+              if(!part&&args.region!=='all')throw new Error('On an uploaded garment use region all, or give a part id from controls.stitch_seams.parts.');
+              const look=args.look?STITCH_LOOKS.find(item=>item.id===args.look):undefined;
+              const patch={...look?.settings(isDarkCloth(primaryColor)),...stitchPatch(args),...(typeof args.show==='boolean'?{visible:args.show}:args.style||look?{visible:args.style!=='none'}:{})};
+              if(!Object.keys(patch).length)throw new Error('Provide a stitch setting to change.');
+              setState(prev=>{const garment=prev.importedGarment;if(!garment)return prev;
+                if(part)return {...prev,importedGarment:{...garment,stitchOverrides:{...garment.stitchOverrides,[part.id]:{...garment.stitchOverrides?.[part.id],...patch}}}};
+                const overrides=Object.fromEntries(Object.entries(garment.stitchOverrides??{}).map(([id,setup])=>[id,Object.fromEntries(Object.entries(setup).filter(([key])=>!(key in patch)))]).filter(([,setup])=>Object.keys(setup as object).length));
+                return {...prev,importedGarment:{...garment,stitches:{...importedStitchSetup(garment,undefined,importedStitchesFromInk(garment)?INK_THREAD:'#b09c72'),...patch} as typeof garment.stitches,stitchOverrides:overrides}};});
+              return {part:part?.label??'whole garment',settings:patch};
+            }
+            const next=editStitching(stateRef.current.tshirtStitching,args,assistantSeams(),isDarkCloth(state.partColors?.base??primaryColor));
+            setState(prev=>({...prev,tshirtStitching:next}));if(args.region!=='all')setStitchRegion(args.region as StitchRegion);return {region:args.region,hidden:next.hidden,added:next.added,settings:args.region==='all'?next.global:next[args.region as StitchRegion]};
+          }
+          if(name==='get_settings'||name==='change_settings'){
+            const current=stateRef.current,change=name==='change_settings';
+            if(args.item==='trim'){
+              const rows=current.garmentDetails??[],detail=rows.find(row=>row.id===args.id);
+              if(!detail){if(change||args.id)throw new Error(`Choose a trim id: ${rows.map(row=>row.id).join(', ')||'there are no trims yet; add one with edit_detail'}.`);return rows.map(row=>({id:row.id,name:row.name,type:row.type}));}
+              if(!change)return readTrim(detail);
+              const next={...changeTrim(detail,args.changes),selected:true};
+              setState(prev=>({...prev,garmentDetails:(prev.garmentDetails??[]).map(row=>row.id===detail.id?next:{...row,selected:false})}));setShowFront((detail.view??'front')==='front');setRedesignSection('Construction');setConstructionTool('Details & trims');return {id:detail.id,updated:true};
+            }
+            if(args.item==='fastener'){
+              const garment=current.importedGarment;if(!garment)throw new Error('Only an uploaded garment has drawn snaps and buttons. Use edit_front_opening or edit_detail here.');
+              const flaps=(['front','back'] as const).flatMap(view=>drawnFlaps(garment,view).map(flap=>({flap,view}))),found=flaps.find(row=>row.flap.id===args.id);
+              if(!found){if(change||args.id)throw new Error(`Choose a fastener id: ${flaps.map(row=>row.flap.id).join(', ')||'this garment has none that open'}.`);return flaps.map(({flap,view})=>({id:flap.id,view,open:Boolean(garment.openFlaps?.includes(flap.id))}));}
+              if(!change){const look=flapFastener(garment,found.flap,renderPartColors);return {id:found.flap.id,view:found.view,settings:{open:Boolean(garment.openFlaps?.includes(found.flap.id)),size:look.size,variant:look.variant},accepts:{...accepts(FASTENER_RULES),variant:(availableDetails.button??[]).map(row=>row.id).join(' | ')}};}
+              const {open,...style}=checkChanges(args.changes,FASTENER_RULES);
+              if(style.variant&&!availableDetails.button?.some(row=>row.id===style.variant))throw new Error(`variant must be one of ${(availableDetails.button??[]).map(row=>row.id).join(', ')}.`);
+              setState(prev=>{let next=prev.importedGarment;if(!next)return prev;if(open!==undefined&&open!==Boolean(next.openFlaps?.includes(found.flap.id)))next=toggleFlap(next,found.flap.id);if(Object.keys(style).length)next=styleFlap(next,found.flap.id,style);return {...prev,importedGarment:next};});setShowFront(found.view==='front');return {id:found.flap.id,updated:true};
+            }
+            if(args.item==='measurement'){
+              const list=current.customMeasurements??[],item=list.find(row=>row.id===args.id);
+              if(!change)return {own_points:list.map(row=>({id:row.id,name:row.name,howTo:row.howTo,view:row.view,...row.line})),add_with_id:'new',all_points:Object.keys(assistantMeasurements),accepts:accepts(MEASURE_RULES),note:'tolerance works on every point; the rest only on your own points. Sizes are set with update_measurements.'};
+              const changes=checkChanges(args.changes,MEASURE_RULES),{x1,y1,x2,y2,cm,tolerance,remove,...words}=changes as {x1?:number;y1?:number;x2?:number;y2?:number;cm?:number;tolerance?:number;remove?:boolean;name?:string;howTo?:string;view?:'front'|'back'};
+              const line={x1:x1??item?.line.x1??.2,y1:y1??item?.line.y1??.5,x2:x2??item?.line.x2??.8,y2:y2??item?.line.y2??.5};
+              if(args.id==='new'){
+                if(!words.name||cm===undefined)throw new Error('A new measurement needs a name and its length in cm.');
+                const added=addCustomMeasurement(current,{name:words.name,howTo:words.howTo,view:words.view??garmentView,line,cm:String(cm)});
+                setState(prev=>{const next=addCustomMeasurement(prev,added.state.customMeasurements!.at(-1)!).state;return tolerance===undefined?next:{...next,measurementTolerances:{...next.measurementTolerances,[added.id]:{default:String(tolerance)}}};});setShowMeasurementGuides(true);setHighlightedMeasurementId(added.id);setRedesignSection('Fit & Measurements');return {id:added.id,editable:true};
+              }
+              if(!item&&!Object.hasOwn(assistantMeasurements,String(args.id)))throw new Error('Choose a measurement id, or new.');
+              if(!item&&Object.keys(changes).some(key=>key!=='tolerance'))throw new Error('Only the tolerance of a built-in measurement is changed here; use update_measurements for its length.');
+              setState(prev=>{let next:BuilderState=prev;if(item&&remove)return removeCustomMeasurement(next,item.id);if(item)next=updateCustomMeasurement(next,item.id,{...words,line});if(item&&cm!==undefined)next=editMeasurement(next,measurementPresetsFor(next),item.id,baseSize(next.measurementGrading),String(cm));if(tolerance!==undefined)next={...next,measurementTolerances:{...next.measurementTolerances,[String(args.id)]:{default:String(tolerance)}}};return next;});setShowMeasurementGuides(true);setRedesignSection('Fit & Measurements');return {id:args.id,updated:true};
+            }
+            throw new Error('Choose trim, label, packaging, measurement or fastener.');
           }
           if(name==='edit_material_settings'){
             if(args.part&&!fabricParts.some(row=>row.id===args.part))throw new Error('Choose an existing fabric part.');
@@ -4273,7 +4341,14 @@ function BuilderContent() {
         setPartColour:(part,hex,linked)=>applyMaterialDrop(part,{kind:'colour',colour:hex.toUpperCase()},linked),
         setFabric:(fabricId,part)=>part?applyMaterialDrop(part,{kind:'fabric',fabricId},true):setState(prev=>({...prev,fabricAssignments:setGarmentFabric(initializeFabricDefaults(prev.garmentType,prev.fabricAssignments),fabricId)})),
         setMeasurement:(id,size,value)=>setState(prev=>editMeasurement(prev,measurementPresetsFor(prev),id,size,String(value))),
-        setWash:patch=>setState(prev=>({...prev,garmentWash:applyWashEdit(prev.garmentWash,patch)})),
+        setWash:patch=>{setState(prev=>({...prev,garmentWash:editWash(prev.garmentWash,patch,washKind)}));setShowWash(true);setRedesignSection('Construction');setConstructionTool('Wash & Finish')},
+        openPage:page=>{
+          if(page==='review'){setShowReviewDrawer(true);return;}
+          if(page==='real_view'){window.dispatchEvent(new CustomEvent('ceriga-real-view-toggle'));return;}
+          const tool:Record<string,string>={neck:'Neck & Collar',sleeves:'Sleeves',hems:'Hem & Cuffs',trims:'Details & trims',panels:'Seams & panelling',stitching:'Stitching',wash:'Wash & Finish'};
+          if(tool[page]){setRedesignSection('Construction');setConstructionTool(tool[page] as typeof constructionTool);return;}
+          setRedesignSection(({fit:'Fit & Measurements',fabric:'Materials & Colour',artwork:'Artwork & Graphics',labels:'Labels & Branding',packaging:'Packaging',quantities:'Order & quantities'} as const)[page as 'fit']??redesignSection);
+        },
         setStitching:hex=>setState(prev=>({...prev,stitchingColor:hex,tshirtStitching:{...prev.tshirtStitching,global:{...prev.tshirtStitching?.global,color:hex}}} as BuilderState)),
         drawPart:({part,image,detailType,view},signal,onProgress)=>new Promise((resolve,reject)=>{
           const category:CustomAssetCategory=part==='neckline'?'collar':part==='hood'?'hood':part==='sleeve'?'sleeve':'pocket';
