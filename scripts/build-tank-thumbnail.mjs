@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {build} from 'esbuild';
+import {neckDrawingsFromDisk} from './support/neckDrawings.mjs';
 // The catalogue's tank top picture is drawn from the tank's neckline artwork (about 9 MB of SVG source).
 // Importing that artwork from the product list put it in every page's startup download, so the picture is
 // saved here as a file instead. Re-run after changing the tank artwork: node scripts/build-tank-thumbnail.mjs
@@ -12,7 +13,7 @@ const rawText={name:'raw-text',setup(b){
 }};
 export async function renderTankThumbnail(){
  const out='node_modules/.cache/tank-thumbnail.mjs';
- await build({stdin:{contents:"export {tankThumbnail,loadTankNeckArtwork} from './src/app/data/tankTop';",resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'esm',outfile:out,plugins:[rawText],logLevel:'error'});
+ await build({stdin:{contents:"export {tankThumbnail,loadTankNeckArtwork} from './src/app/data/tankTop';",resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'esm',outfile:out,plugins:[rawText,neckDrawingsFromDisk],logLevel:'error'});
  const {tankThumbnail,loadTankNeckArtwork}=await import(new URL('../'+out+'?t='+Date.now(),import.meta.url));
  await loadTankNeckArtwork();
  return decodeURIComponent(tankThumbnail().replace(/^data:image\/svg\+xml,/,''));

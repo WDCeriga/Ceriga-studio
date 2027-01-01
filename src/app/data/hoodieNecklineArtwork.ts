@@ -1,16 +1,15 @@
-/**
- * Traced collar drawings for hoodless hoodies, served as separate asset URLs.
- * Loaded only when one is on screen (loadHoodieNeckArtwork → hoodieNecklines.ts).
- */
+import { readNeckDrawing } from './neckDrawings';
 
-const n = (p: string) => new URL(`../../assets/tshirt-necks/${p}.svg`, import.meta.url).href;
+type HoodieNeckline = { front: string; back: string; inside: string; frontInk: string; backInk: string };
+const FILES = { crew: 'crew', 'thin-crew': 'thincrew', v: 'vneck', 'deep-v': 'deep-vneck', scoop: 'scoop', polo: 'polo' } as const;
+export type HoodieNecklineArtwork = Record<keyof typeof FILES, HoodieNeckline>;
 
-/** Traced collar drawings for hoodless hoodies, loaded only when one is on screen (loadHoodieNeckArtwork). */
-export const HOODIE_NECKLINE_ARTWORK = {
-  crew:      { front: n('regular.crew.front.ribbed.neck'),    back: n('regular.crew.back.ribbed.neck'),     inside: n('regular.crew.front.ribbed.inner'),  frontInk: n('regular.crew.front.ribbed.outline'),   backInk: n('regular.crew.back.ribbed.outline') },
-  'thin-crew': { front: n('regular.thincrew.front.ribbed.neck'),  back: n('regular.thincrew.back.ribbed.neck'),   inside: n('regular.thincrew.front.ribbed.inner'), frontInk: n('regular.thincrew.front.ribbed.outline'),  backInk: n('regular.thincrew.back.ribbed.outline') },
-  v:         { front: n('regular.vneck.front.ribbed.neck'),   back: n('regular.vneck.back.ribbed.neck'),     inside: n('regular.vneck.front.ribbed.inner'),  frontInk: n('regular.vneck.front.ribbed.outline'),   backInk: n('regular.vneck.back.ribbed.outline') },
-  'deep-v':  { front: n('regular.deep-vneck.front.ribbed.neck'), back: n('regular.deep-vneck.back.ribbed.neck'), inside: n('regular.deep-vneck.front.ribbed.inner'), frontInk: n('regular.deep-vneck.front.ribbed.outline'),  backInk: n('regular.deep-vneck.back.ribbed.outline') },
-  scoop:     { front: n('regular.scoop.front.ribbed.neck'),   back: n('regular.scoop.back.ribbed.neck'),     inside: n('regular.scoop.front.ribbed.inner'),  frontInk: n('regular.scoop.front.ribbed.outline'),   backInk: n('regular.scoop.back.ribbed.outline') },
-  polo:      { front: n('regular.polo.front.ribbed.neck'),    back: n('regular.polo.back.ribbed.neck'),      inside: n('regular.polo.front.ribbed.inner'),   frontInk: n('regular.polo.front.ribbed.outline'),    backInk: n('regular.polo.back.ribbed.outline') },
-};
+/** Traced collar drawings for hoodless hoodies, read only when one is on screen (loadHoodieNeckArtwork). */
+export async function readHoodieNecklines(): Promise<HoodieNecklineArtwork> {
+  const entries = await Promise.all(Object.entries(FILES).map(async ([id, file]) => {
+    const read = (part: string) => readNeckDrawing(`regular.${file}.${part}`);
+    const [front, back, inside, frontInk, backInk] = await Promise.all([read('front.ribbed.neck'), read('back.ribbed.neck'), read('front.ribbed.inner'), read('front.ribbed.outline'), read('back.ribbed.outline')]);
+    return [id, { front, back, inside, frontInk, backInk }] as const;
+  }));
+  return Object.fromEntries(entries) as HoodieNecklineArtwork;
+}

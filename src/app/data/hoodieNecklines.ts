@@ -1,11 +1,11 @@
-import type { HOODIE_NECKLINE_ARTWORK } from './hoodieNecklineArtwork';
+import type { HoodieNecklineArtwork } from './hoodieNecklineArtwork';
 
-let neckArtwork: typeof HOODIE_NECKLINE_ARTWORK | undefined;
+let neckArtwork: HoodieNecklineArtwork | undefined;
 export const hoodieNeckArtworkReady = () => Boolean(neckArtwork);
 export async function loadHoodieNeckArtwork() {
-  neckArtwork ??= (await import('./hoodieNecklineArtwork')).HOODIE_NECKLINE_ARTWORK;
+  neckArtwork ??= await (await import('./hoodieNecklineArtwork')).readHoodieNecklines();
 }
-export const hoodieNeckArtwork = (id: keyof typeof HOODIE_NECKLINE_ARTWORK) => neckArtwork?.[id];
+export const hoodieNeckArtwork = (id: keyof HoodieNecklineArtwork) => neckArtwork?.[id];
 
 export const HOODIE_NECKLINES = {
   crew: { id: 'crew', label: 'Crew neck', depth: 700, band: 40, pointed: false },

@@ -1,10 +1,10 @@
-import type {TANK_TSHIRT_NECK_ASSETS} from './tankTshirtNeckAssets';
+import type {TankNeckAsset} from './tankTshirtNeckAssets';
 import registration from './tankTshirtNeckRegistration.json';
 import {getPotraceSvgBBoxFast} from '../lib/tshirtSvgUtils';
 // About 9 MB of drawings, so they load only once a tank top is on screen: preloadGarmentSvgAssets() in garmentSvgCatalog.
-let neckAssets:typeof TANK_TSHIRT_NECK_ASSETS|undefined;
+let neckAssets:Record<string,TankNeckAsset>|undefined;
 export const tankNeckArtworkReady=()=>Boolean(neckAssets);
-export async function loadTankNeckArtwork(){neckAssets??=(await import('./tankTshirtNeckAssets')).TANK_TSHIRT_NECK_ASSETS;}
+export async function loadTankNeckArtwork(){neckAssets??=await(await import('./tankTshirtNeckAssets')).readTankNecks();}
 const kindKey=(kind:string)=>({crew:'crew',thincrew:'thincrew',scoop:'scoop',deep:'scoop',athletic:'scoop',v:'vneck','deep-v':'deep-vneck'} as Record<string,string>)[kind];
 export function tankTshirtNeckMaster(kind:string,fit='regular'){
  const key=fit+'.'+kindKey(kind);

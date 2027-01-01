@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {build} from 'esbuild';
+import {neckDrawingsFromDisk} from './support/neckDrawings.mjs';
 import {createRequire} from 'node:module';
-await build({entryPoints:['src/app/data/tankTop.ts'],outfile:'node_modules/.cache/tank-test.cjs',bundle:true,platform:'node',loader:{'.svg':'text'},logLevel:'silent'});
+await build({entryPoints:['src/app/data/tankTop.ts'],outfile:'node_modules/.cache/tank-test.cjs',bundle:true,platform:'node',loader:{'.svg':'text'},plugins:[neckDrawingsFromDisk],logLevel:'silent'});
 const api=createRequire(import.meta.url)(process.cwd()+'/node_modules/.cache/tank-test.cjs');
 await api.loadTankNeckArtwork();
 let count=0;
