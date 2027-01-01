@@ -10,10 +10,11 @@ import { checkoutPath, formatPriceValidUntil, useUserOrders, type UserOrder } fr
 import { euro, orderNextStep } from "../lib/appOverview";
 import { RETURN_STATE } from "../lib/navigation";
 import { useIsPhone } from "../components/brand/Overlay";
+import { useCerigaTranslation, type TranslationKey } from '../i18n/i18n';
 import "../../styles/inbox.css";
 
 type Group = "all" | "orders" | "quotes" | "support" | "system";
-const GROUPS: [Group, string][] = [["all", "All"], ["orders", "Orders"], ["quotes", "Quotes"], ["support", "From Ceriga"], ["system", "System"]];
+const GROUPS: [Group, TranslationKey][] = [["all", "inbox.groupAll"], ["orders", "inbox.groupOrders"], ["quotes", "inbox.groupQuotes"], ["support", "inbox.groupCeriga"], ["system", "inbox.groupSystem"]];
 const GROUP_OF: Record<NotificationCategory, Exclude<Group, "all" | "quotes">> = { order: "orders", payment: "orders", shipping: "orders", admin: "support", system: "system" };
 const LEGACY: Record<string, Group> = { order: "orders", payment: "orders", shipping: "orders", admin: "support", system: "system" };
 const ICON: Record<NotificationCategory, typeof Package> = { admin: Shield, order: Package, payment: CreditCard, shipping: Ship, system: Sparkles };
@@ -25,13 +26,13 @@ type Message = AppNotification & { order?: UserOrder; quote?: boolean; synthetic
 const orderIdOf = (href?: string) => href?.match(/^\/orders\/([^/?#]+)/)?.[1];
 const isQuote = (m: Message) => Boolean(m.quote || /quote|pric/i.test(m.title) || (m.order && m.order.status === "priced"));
 
-function dayTitle(iso: string) {
+function dayTitle(iso: string, label: (text: string) => string) {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "Earlier";
+  if (Number.isNaN(d.getTime())) return label("Earlier");
   const today = new Date();
   const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return "Today";
-  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  if (d.toDateString() === today.toDateString()) return label("Today");
+  if (d.toDateString() === yesterday.toDateString()) return label("Yesterday");
   return d.toLocaleDateString(undefined, { day: "numeric", month: "long", ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
 }
 function when(iso: string) {
@@ -51,6 +52,7 @@ function Avatar({ m, size = "sm" }: { m: Message; size?: "sm" | "md" }) {
 }
 
 function QuoteDetail({ order }: { order: UserOrder }) {
+  const { t } = useCerigaTranslation();
   const navigate = useNavigate();
   const options = order.priceOptions ?? [];
   const unit = (o: { priceCents: number; totalUnits: number }) => o.priceCents / 100 / Math.max(1, o.totalUnits);
@@ -61,41 +63,42 @@ function QuoteDetail({ order }: { order: UserOrder }) {
   if (!options.length) return null;
   return (
     <div className="ib-quote">
-      <div className="ib-quote-head"><b>Pricing</b>{order.pricedAt && <span>Prices valid until {formatPriceValidUntil(order.pricedAt)}</span>}</div>
-      <div className="ib-tiers" role="radiogroup" aria-label="Choose a quantity">
+      <div className="ib-quote-head"><b>{t('inbox.pricing')}</b>{order.pricedAt && <span>{t('inbox.pricesValidUntil', { date: formatPriceValidUntil(order.pricedAt) })}</span>}</div>
+      <div className="ib-tiers" role="radiogroup" aria-label={t('inbox.chooseQuantity')}>
         {options.map((o) => (
           <label key={o.id} className="ib-tier" data-on={pick === o.id || undefined}>
             <input type="radio" name={`tier-${order.id}`} checked={pick === o.id} onChange={() => setPick(o.id)} />
-            <span className="ib-tier-main"><b>{o.label}</b><small>{o.totalUnits.toLocaleString()} units · {euro(Math.round(unit(o) * 100) / 100)} each</small></span>
-            {o.id === best?.id && options.filter((x) => x.kind === "bulk").length > 1 && <span className="ib-tag">Best unit price</span>}
+            <span className="ib-tier-main"><b>{o.label}</b><small>{t('inbox.unitsEach', { units: o.totalUnits.toLocaleString(), price: euro(Math.round(unit(o) * 100) / 100) })}</small></span>
+            {o.id === best?.id && options.filter((x) => x.kind === "bulk").length > 1 && <span className="ib-tag">{t('inbox.bestUnitPrice')}</span>}
             <span className="ib-tier-price">{euro(o.priceCents / 100)}</span>
           </label>
         ))}
       </div>
-      {chosen?.description && <div className="ib-includes"><span>Includes</span><p>{chosen.description}</p></div>}
+      {chosen?.description && <div className="ib-includes"><span>{t('inbox.includes')}</span><p>{chosen.description}</p></div>}
       <div className="ib-quote-acts">
-        <Link to={`/orders/${order.id}`} state={RETURN_STATE} className="cx-btn cx-btn-line">View full quote</Link>
-        <button type="button" className="cx-btn cx-btn-dark" disabled={!chosen} onClick={() => chosen && navigate(checkoutPath(order.id, chosen.id))}>Choose a quantity</button>
+        <Link to={`/orders/${order.id}`} state={RETURN_STATE} className="cx-btn cx-btn-line">{t('inbox.viewFullQuote')}</Link>
+        <button type="button" className="cx-btn cx-btn-dark" disabled={!chosen} onClick={() => chosen && navigate(checkoutPath(order.id, chosen.id))}>{t('inbox.chooseQuantity')}</button>
       </div>
     </div>
   );
 }
 
 function Detail({ m, onBack, onDelete }: { m: Message; onBack: () => void; onDelete?: () => void }) {
+  const { t } = useCerigaTranslation();
   const order = m.order;
   const next = order ? orderNextStep(order) : null;
   return (
     <article className="ib-detail" aria-label={m.title}>
       <div className="ib-detail-bar">
-        <BackButton onClick={onBack}>Inbox</BackButton>
+        <BackButton onClick={onBack}>{t('inbox.inbox')}</BackButton>
         <span className="ib-grow" />
-        {onDelete && <button type="button" className="ib-iconbtn" onClick={onDelete} aria-label="Delete message" title="Delete"><Trash2 size={15} /></button>}
+        {onDelete && <button type="button" className="ib-iconbtn" onClick={onDelete} aria-label={t('inbox.deleteMessage')} title={t('inbox.delete')}><Trash2 size={15} /></button>}
       </div>
       <header className="ib-detail-head">
         <Avatar m={m} size="md" />
         <div>
           <h2>{m.title}</h2>
-          <p>{m.category === "admin" ? "From the Ceriga team" : m.category === "system" ? "Ceriga" : "Order update"} · {new Date(m.createdAt).toLocaleString(undefined, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</p>
+          <p>{m.category === "admin" ? t('inbox.fromCerigaTeam') : m.category === "system" ? t('inbox.fromCeriga') : t('inbox.orderUpdate')} · {new Date(m.createdAt).toLocaleString(undefined, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</p>
         </div>
       </header>
       <p className="ib-detail-body">{m.body}</p>
@@ -110,8 +113,8 @@ function Detail({ m, onBack, onDelete }: { m: Message; onBack: () => void; onDel
       {order?.status === "priced" && <QuoteDetail order={order} />}
       {!order?.priceOptions?.length && (next || m.href) && (
         <div className="ib-detail-acts">
-          {next ? <Link to={next.href} state={RETURN_STATE} className="cx-btn cx-btn-dark">{next.action}</Link> : m.href && <Link to={m.href} state={RETURN_STATE} className="cx-btn cx-btn-dark">View details</Link>}
-          <Link to={`/support${order ? `?order=${encodeURIComponent(order.id)}` : ""}`} className="cx-btn cx-btn-line"><MessageCircle size={14} /> Reply</Link>
+          {next ? <Link to={next.href} state={RETURN_STATE} className="cx-btn cx-btn-dark">{next.action}</Link> : m.href && <Link to={m.href} state={RETURN_STATE} className="cx-btn cx-btn-dark">{t('inbox.viewDetails')}</Link>}
+          <Link to={`/support${order ? `?order=${encodeURIComponent(order.id)}` : ""}`} className="cx-btn cx-btn-line"><MessageCircle size={14} /> {t('inbox.reply')}</Link>
         </div>
       )}
     </article>
@@ -120,6 +123,7 @@ function Detail({ m, onBack, onDelete }: { m: Message; onBack: () => void; onDel
 
 /** Inbox: a list grouped by day beside the open message. Quotes open with their prices, ready to choose. */
 export function Notifications() {
+  const { t, label } = useCerigaTranslation();
   const { items, remove, clearAll, markRead, markAllRead } = useNotifications();
   const orders = useUserOrders();
   const [params, setParams] = useSearchParams();
@@ -136,16 +140,16 @@ export function Notifications() {
     for (const o of orders.filter((x) => x.status === "priced" && x.priceOptions?.length)) {
       const hit = list.find((m) => m.order?.id === o.id && isQuote(m));
       if (hit) { hit.quote = true; continue; }
-      list.push({ id: `quote-${o.id}`, category: "order", title: `Quote ready for ${o.productName}`, body: `Your quote is ready. Pick a quantity to confirm the price${o.pricedAt ? ` before ${formatPriceValidUntil(o.pricedAt)}` : ""}.`, createdAt: o.pricedAt ?? new Date(Date.parse(o.orderDate) || Date.now()).toISOString(), read: false, href: `/orders/${o.id}`, order: o, quote: true, synthetic: true });
+      list.push({ id: `quote-${o.id}`, category: "order", title: t('inbox.quoteReadyTitle', { name: o.productName }), body: t('inbox.quoteReadyBody', { before: o.pricedAt ? t('inbox.beforeDate', { date: formatPriceValidUntil(o.pricedAt) }) : "" }), createdAt: o.pricedAt ?? new Date(Date.parse(o.orderDate) || Date.now()).toISOString(), read: false, href: `/orders/${o.id}`, order: o, quote: true, synthetic: true });
     }
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [items, orders]);
+  }, [items, orders, t]);
 
   const inGroup = (m: Message, g: Group) => g === "all" || (g === "quotes" ? isQuote(m) : GROUP_OF[m.category] === g);
   const counts = Object.fromEntries(GROUPS.map(([g]) => [g, messages.filter((m) => inGroup(m, g)).length])) as Record<Group, number>;
   const shown = messages.filter((m) => inGroup(m, group));
   const days: { title: string; rows: Message[] }[] = [];
-  shown.forEach((m) => { const t = dayTitle(m.createdAt); const last = days[days.length - 1]; if (last?.title === t) last.rows.push(m); else days.push({ title: t, rows: [m] }); });
+  shown.forEach((m) => { const title = dayTitle(m.createdAt, label); const last = days[days.length - 1]; if (last?.title === title) last.rows.push(m); else days.push({ title, rows: [m] }); });
 
   const unread = messages.filter((m) => !m.read).length;
   const phone = useIsPhone();
@@ -158,29 +162,29 @@ export function Notifications() {
       <div className="ib-wrap">
         <header className="ib-head">
           <div>
-            <h1 className="cx-title">Inbox</h1>
-            <p className="cx-sub">{unread > 0 ? `${unread} unread` : "All caught up"}</p>
+            <h1 className="cx-title">{t('inbox.inbox')}</h1>
+            <p className="cx-sub">{unread > 0 ? t('inbox.unreadCount', { count: unread }) : t('inbox.allCaughtUp')}</p>
           </div>
           <div className="ib-head-acts">
-            {unread > 0 && <button type="button" className="cx-btn cx-btn-line" onClick={() => markAllRead()}>Mark all read</button>}
-            <Link to="/support" className="cx-btn cx-btn-dark"><MessageCircle size={14} aria-hidden="true" /> Message us</Link>
+            {unread > 0 && <button type="button" className="cx-btn cx-btn-line" onClick={() => markAllRead()}>{t('inbox.markAllRead')}</button>}
+            <Link to="/support" className="cx-btn cx-btn-dark"><MessageCircle size={14} aria-hidden="true" /> {t('inbox.messageUs')}</Link>
           </div>
         </header>
 
         <div className="ib-panes">
           <div className="ib-list-pane">
-            <div className="ib-chips" role="tablist" aria-label="Show">
-              {GROUPS.filter(([key]) => key === "all" || key === group || counts[key] > 0).map(([key, label]) => (
-                <button key={key} type="button" role="tab" aria-selected={group === key} onClick={() => set({ filter: key === "all" ? null : key })}>{label}<span>{counts[key]}</span></button>
+            <div className="ib-chips" role="tablist" aria-label={t('inbox.show')}>
+              {GROUPS.filter(([key]) => key === "all" || key === group || counts[key] > 0).map(([key, labelKey]) => (
+                <button key={key} type="button" role="tab" aria-selected={group === key} onClick={() => set({ filter: key === "all" ? null : key })}>{t(labelKey)}<span>{counts[key]}</span></button>
               ))}
             </div>
             <div className="ib-scroll">
             {days.length === 0 ? (
               <div className="ib-empty">
                 <InboxIcon size={20} />
-                <strong>{messages.length === 0 ? "Your inbox is empty" : "Nothing here"}</strong>
-                <span>Order updates, quotes and messages from the Ceriga team arrive here.</span>
-                {messages.length > 0 && <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={() => set({ filter: null })}>Show everything</button>}
+                <strong>{messages.length === 0 ? t('inbox.yourInboxEmpty') : t('inbox.nothingHere')}</strong>
+                <span>{t('inbox.emptyBody')}</span>
+                {messages.length > 0 && <button type="button" className="cx-btn cx-btn-line cx-btn-sm" onClick={() => set({ filter: null })}>{t('inbox.showEverything')}</button>}
               </div>
             ) : days.map((day) => (
               <section key={day.title} aria-label={day.title}>
@@ -195,7 +199,7 @@ export function Notifications() {
                             <span className="ib-row-title">{m.title}</span>
                             <span className="ib-row-body">{m.body}</span>
                           </span>
-                          <span className="ib-row-side"><time dateTime={m.createdAt}>{when(m.createdAt)}</time>{!m.read && <i className="ib-dot" aria-label="Unread" />}</span>
+                          <span className="ib-row-side"><time dateTime={m.createdAt}>{when(m.createdAt)}</time>{!m.read && <i className="ib-dot" aria-label={t('inbox.unread')} />}</span>
                         </button>
                       </li>
                     );
@@ -204,20 +208,20 @@ export function Notifications() {
               </section>
             ))}
             </div>
-            {items.length > 0 && <button type="button" className="ib-clear" onClick={() => setClearConfirmOpen(true)}>Clear inbox</button>}
+            {items.length > 0 && <button type="button" className="ib-clear" onClick={() => setClearConfirmOpen(true)}>{t('inbox.clearInbox')}</button>}
           </div>
 
           <div className="ib-detail-pane">
             {open ? (
               <Detail m={open} onBack={() => set({ m: null })} onDelete={open.synthetic ? undefined : () => { remove(open.id); set({ m: null }); }} />
             ) : (
-              <div className="ib-none"><InboxIcon size={22} /><span>{shown.length ? "Select a message to read it" : "No messages in this view"}</span></div>
+              <div className="ib-none"><InboxIcon size={22} /><span>{shown.length ? t('inbox.selectMessage') : t('inbox.noMessagesView')}</span></div>
             )}
           </div>
         </div>
       </div>
 
-      <ConfirmDialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen} title="Delete all notifications?" description="This clears your entire inbox and cannot be undone. Quotes stay in Orders." confirmLabel="Clear all" tone="danger" onConfirm={clearAll} />
+      <ConfirmDialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen} title={t('inbox.deleteAllTitle')} description={t('inbox.deleteAllBody')} confirmLabel={t('inbox.clearAll')} tone="danger" onConfirm={clearAll} />
     </div>
   );
 }

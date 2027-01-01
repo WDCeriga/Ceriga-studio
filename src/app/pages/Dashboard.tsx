@@ -11,6 +11,7 @@ import { ProjectThumb, projectTypeLabel } from '../components/studio/ProjectThum
 import { GarmentFlatIcon } from '../components/studio/GarmentFlatIcon';
 import { BrandCard } from '../components/studio/BrandCard';
 import { SECTIONS, builderSection, projectColour } from '../lib/builderSections';
+import { useCerigaTranslation, type TranslationKey } from '../i18n/i18n';
 import '../../styles/home.css';
 
 import greenJogger from '../assets/home/green-jogger.webp';
@@ -92,9 +93,9 @@ function TypedGreeting({ title, line }: { title: string; line: string }) {
   );
 }
 
-function greeting() {
+function greetingKey(): TranslationKey {
   const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  return h < 12 ? 'dashboard.goodMorning' : h < 18 ? 'dashboard.goodAfternoon' : 'dashboard.goodEvening';
 }
 
 function OrderThumb({ order, bg }: { order: UserOrder; bg: string }) {
@@ -116,19 +117,20 @@ function Segs({ pct, n = 7 }: { pct: number; n?: number }) {
 /** First visit: one clear way in — pick a base garment and open it in the Builder. */
 const BASE_BG = ['var(--hm-sage)', 'var(--hm-putty)', 'var(--hm-sand)', '#f7f6f3'];
 function StartFromBase() {
+  const { t, label } = useCerigaTranslation();
   return (
     <section className="hm-hero cx-desk-only" aria-labelledby="hm-hero">
       <div className="hm-hero-copy">
-        <span className="hm-eyebrow">Get started</span>
-        <h2 id="hm-hero">Start from a base</h2>
-        <p>Choose a garment and customise the fit, fabric and artwork in the Builder.</p>
-        <Link to="/create/garment" className="cx-btn cx-btn-dark">Browse all garments <ArrowRight size={14} /></Link>
+        <span className="hm-eyebrow">{label('Get started')}</span>
+        <h2 id="hm-hero">{t('dashboard.startFromBase')}</h2>
+        <p>{t('dashboard.startFromBaseBody')}</p>
+        <Link to="/create/garment" className="cx-btn cx-btn-dark">{t('dashboard.browseAllGarments')} <ArrowRight size={14} /></Link>
       </div>
       <div className="hm-hero-tiles">
         {PRESETS.map((p, i) => (
-          <Link key={p.id} to={`/create/new/garment?base=${p.id}`} className="hm-tile" style={{ background: BASE_BG[i] }} aria-label={`Start designing a ${p.name.toLowerCase()}`}>
+          <Link key={p.id} to={`/create/new/garment?base=${p.id}`} className="hm-tile" style={{ background: BASE_BG[i] }} aria-label={t('dashboard.startDesigning', { name: label(p.name) })}>
             <img src={p.img} alt="" style={{ height: `${p.h * 1.12}px` }} />
-            <span>{p.name}</span>
+            <span>{label(p.name)}</span>
           </Link>
         ))}
       </div>
@@ -137,6 +139,7 @@ function StartFromBase() {
 }
 
 export function Dashboard() {
+  const { t, label } = useCerigaTranslation();
   const { user } = useAuth();
   const { orders, ready: ordersReady } = useUserOrdersState();
   const { projects, loading } = useProjects();
@@ -152,10 +155,11 @@ export function Dashboard() {
   const isNew = !loading && ordersReady && projects.length === 0 && orders.length === 0;
   const firstName = user?.name?.split(' ')[0];
 
+  const priced = needs.filter((o) => o.status === 'priced').length;
   const summary = [
-    needs.filter((o) => o.status === 'priced').length > 0 && `${needs.filter((o) => o.status === 'priced').length} ${needs.filter((o) => o.status === 'priced').length === 1 ? 'quote is' : 'quotes are'} ready`,
-    needs.some((o) => o.status === 'awaiting_payment') && 'a payment is due',
-    making.length > 0 && `${making.length} in production`,
+    priced > 0 && t('dashboard.quotesReady', { count: priced }),
+    needs.some((o) => o.status === 'awaiting_payment') && t('dashboard.paymentIsDue'),
+    making.length > 0 && t('dashboard.inProductionCount', { count: making.length }),
   ].filter(Boolean) as string[];
 
 
@@ -164,8 +168,8 @@ export function Dashboard() {
       <div className="hm-wrap">
         <header className="hm-welcome">
           <TypedGreeting
-            title={`${greeting()}${firstName ? `, ${firstName}` : ''}`}
-            line={isNew ? 'Welcome to Ceriga. Design, develop and manufacture your next collection.' : summary.length ? `${summary.join(', ').replace(/^./, (c) => c.toUpperCase())}.` : 'Everything is up to date.'}
+            title={`${t(greetingKey())}${firstName ? `, ${firstName}` : ''}`}
+            line={isNew ? t('dashboard.welcomeLine') : summary.length ? `${summary.join(', ').replace(/^./, (c) => c.toUpperCase())}.` : t('dashboard.allUpToDate')}
           />
           <BrandCard />
         </header>
@@ -174,18 +178,18 @@ export function Dashboard() {
 
         <div className="hm-row1" data-single={needs.length === 0} hidden={!loading && !featured && needs.length === 0}>
             {loading && (
-              <div className="hm-skel" aria-busy="true" aria-label="Loading your projects"><i /><span><i /><i /><i /></span></div>
+              <div className="hm-skel" aria-busy="true" aria-label={t('dashboard.loadingYourProjects')}><i /><span><i /><i /><i /></span></div>
             )}
             {!loading && featured && (
               <article className="hm-feature">
-                <Link to={builderPath(featured.product_id, featured.flow_type, featured.id)} className="hm-stage" aria-label={`Open ${featured.name}`}>
+                <Link to={builderPath(featured.product_id, featured.flow_type, featured.id)} className="hm-stage" aria-label={t('dashboard.openProject', { name: featured.name })}>
                   <span className="hm-render"><span className="hm-hq"><ProjectThumb project={featured} /></span></span>
-                  <span className="hm-stage-go" aria-hidden="true">Open in Builder <ArrowRight size={12} /></span>
+                  <span className="hm-stage-go" aria-hidden="true">{t('dashboard.openInBuilder')} <ArrowRight size={12} /></span>
                 </Link>
                 <div className="hm-info">
                   <div className="hm-head">
                     <div style={{ minWidth: 0 }}>
-                      <span className="hm-eyebrow">Pick up where you left off · {formatRelativeTime(featured.updated_at)}</span>
+                      <span className="hm-eyebrow">{t('dashboard.pickUpWhere')} · {formatRelativeTime(featured.updated_at)}</span>
                       <h3>{featured.name}</h3>
                       <p className="hm-kind">{colourOf(featured) && <span className="hm-sw" style={{ background: colourOf(featured)! }} />}{projectTypeLabel(featured)} · {projectSource(featured)}</p>
                     </div>
@@ -193,11 +197,11 @@ export function Dashboard() {
                   <div className="hm-dock">
                     <div className="hm-now">
                       {builderSection(featured) ? <>
-                        <b>{builderSection(featured)!.title} <span>· Step {builderSection(featured)!.n} of {SECTIONS.length}</span></b>
+                        <b>{label(builderSection(featured)!.title)} <span>· {t('dashboard.stepOf', { step: builderSection(featured)!.n, total: SECTIONS.length })}</span></b>
                         <Segs pct={(builderSection(featured)!.n / SECTIONS.length) * 100} />
-                      </> : <b>In progress</b>}
+                      </> : <b>{label('In progress')}</b>}
                     </div>
-                    <Link to={builderPath(featured.product_id, featured.flow_type, featured.id)} className="cx-btn cx-btn-dark">Continue designing</Link>
+                    <Link to={builderPath(featured.product_id, featured.flow_type, featured.id)} className="cx-btn cx-btn-dark">{t('dashboard.continueDesigning')}</Link>
                   </div>
                 </div>
               </article>
@@ -205,7 +209,7 @@ export function Dashboard() {
 
             {needs.length > 0 && (
               <section className="hm-attn" aria-labelledby="hm-attn">
-                <div className="hm-sec"><h2 id="hm-attn">Needs your attention</h2><span className="hm-cnt">{needs.length}</span><Link to="/orders" className="hm-more">All orders</Link></div>
+                <div className="hm-sec"><h2 id="hm-attn">{label('Needs your attention')}</h2><span className="hm-cnt">{needs.length}</span><Link to="/orders" className="hm-more">{label('All orders')}</Link></div>
                 <div className="hm-acts">
                   {needs.map((order, i) => {
                     const next = orderNextStep(order)!;
@@ -215,10 +219,10 @@ export function Dashboard() {
                         <OrderThumb order={order} bg={STAGE_BG[i % STAGE_BG.length]} />
                         <span style={{ minWidth: 0 }}>
                           <b>{order.productName}</b>
-                          <span className="hm-l">{pay ? 'Payment due' : `${order.priceOptions?.length ?? 'New'} ${order.priceOptions?.length === 1 ? 'quote' : 'quotes'} ready`}</span>
+                          <span className="hm-l">{pay ? t('dashboard.paymentDue') : order.priceOptions?.length ? t('dashboard.quotesReady', { count: order.priceOptions.length }) : t('dashboard.newQuoteReady')}</span>
                         </span>
                         <Link to={next.href} className="cx-btn cx-btn-sm cx-btn-line hm-act-btn" data-urgent={pay || undefined}>
-                          {pay && order.total != null ? `Pay ${euro(order.total)}` : pay ? 'Pay' : 'Review'}
+                          {pay && order.total != null ? t('dashboard.payAmount', { amount: euro(order.total) }) : pay ? label('Pay') : label('Review')}
                         </Link>
                       </div>
                     );
@@ -229,35 +233,35 @@ export function Dashboard() {
         </div>
 
         <section aria-labelledby="hm-create">
-          <div className="hm-sec"><h2 id="hm-create">Create something new</h2></div>
-          <p className="cx-phone-only cx-phone-note">Garment, artwork and packaging design open on iPad or computer. On your phone you can upload a tech pack or turn a design into one.</p>
+          <div className="hm-sec"><h2 id="hm-create">{t('dashboard.createSomethingNew')}</h2></div>
+          <p className="cx-phone-only cx-phone-note">{t('dashboard.phoneNote')}</p>
           <div className="hm-create">
               <Link to="/create/new/garment" className="hm-cc hm-garment cx-desk-only">
                 <span className="hm-copy">
-                  <span className="hm-t">Garment design</span>
-                  <span className="hm-d">Design a garment from scratch or using one of our bases.</span>
+                  <span className="hm-t">{label('Garment design')}</span>
+                  <span className="hm-d">{t('dashboard.garmentDesignDesc')}</span>
                 </span>
                 <span className="hm-tools" aria-hidden="true">
-                  <span><i>⌗</i>Fit and measurements</span><span><i>◐</i>Fabric and colour</span><span><i>✕</i>Stitching and trims</span>
+                  <span><i>⌗</i>{t('dashboard.fitMeasurements')}</span><span><i>◐</i>{t('dashboard.fabricColour')}</span><span><i>✕</i>{t('dashboard.stitchingTrims')}</span>
                 </span>
-                <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Start designing <ArrowRight size={13} /></span>
+                <span className="hm-go cx-btn cx-btn-sm cx-btn-line">{label('Start designing')} <ArrowRight size={13} /></span>
                 <span className="hm-art" aria-hidden="true">
                   <img className="hm-photo hm-lift hm-jog" src={greenJogger} alt="" />
-                  <span className="hm-callout">Contrast piping<span className="ln" /><i /></span>
-                  <span className="hm-measure"><span className="ln" /><span className="v">Outseam 104 cm</span><span className="ln" /></span>
+                  <span className="hm-callout">{t('dashboard.contrastPiping')}<span className="ln" /><i /></span>
+                  <span className="hm-measure"><span className="ln" /><span className="v">{t('dashboard.outseam', { cm: '104' })}</span><span className="ln" /></span>
                 </span>
               </Link>
 
             <Link to="/studio/tech-pack" className="hm-cc" style={{ background: 'var(--hm-putty)' }}>
-              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" aria-hidden="true"><FileText /></i>Tech pack</span><span className="hm-d">Upload a spec, get a quote.</span></span>
-              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Upload <ArrowRight size={13} /></span>
+              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" aria-hidden="true"><FileText /></i>{label('Tech pack')}</span><span className="hm-d">{t('dashboard.techPackDesc')}</span></span>
+              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">{label('Upload')} <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">
                 <span className="hm-spec hm-lift">
-                  <span className="hd"><b>CERIGA<em>.</em></b><span>Spec · Anorak</span></span>
+                  <span className="hd"><b>CERIGA<em>.</em></b><span>{t('dashboard.specAnorak')}</span></span>
                   <span className="bd">
                     <span className="fl"><GarmentFlatIcon type="Anorak" /></span>
                     <table><tbody>
-                      {[['A', 'Chest', '62'], ['B', 'Length', '70'], ['C', 'Sleeve', '64'], ['D', 'Hood', '36']].map(([k, l, v]) => <tr key={k}><td><span className="p">{k}</span>{l}</td><td>{v}</td></tr>)}
+                      {[['A', 'Chest', '62'], ['B', 'Length', '70'], ['C', 'Sleeve', '64'], ['D', 'Hood', '36']].map(([k, l, v]) => <tr key={k}><td><span className="p">{k}</span>{label(l)}</td><td>{v}</td></tr>)}
                     </tbody></table>
                   </span>
                 </span>
@@ -266,27 +270,27 @@ export function Dashboard() {
             </Link>
 
             <Link to="/create/new/design" className="hm-cc" style={{ background: 'var(--hm-sand)' }}>
-              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" aria-hidden="true"><PenLine /></i>From a design</span><span className="hm-d">Have a design? Get a tech pack.</span></span>
-              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Upload <ArrowRight size={13} /></span>
+              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" aria-hidden="true"><PenLine /></i>{label('From a design')}</span><span className="hm-d">{t('dashboard.fromDesignDesc')}</span></span>
+              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">{label('Upload')} <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">
-                <span className="hm-lift hm-sketch tp-mini"><span className="tp-mini-h"><b>CERIGA<em>.</em></b><i>Tech pack</i></span><span className="tp-mini-art"><GarmentFlatIcon type="Hoodie" /></span><span className="tp-mini-rows"><i /><i /><i /></span></span>
+                <span className="hm-lift hm-sketch tp-mini"><span className="tp-mini-h"><b>CERIGA<em>.</em></b><i>{label('Tech pack')}</i></span><span className="tp-mini-art"><GarmentFlatIcon type="Hoodie" /></span><span className="tp-mini-rows"><i /><i /><i /></span></span>
                 <svg className="hm-arrow" viewBox="0 0 30 12"><path d="M1 6h24M20 1l5 5-5 5" fill="none" stroke="#171717" strokeWidth="1.4" /></svg>
                 <img className="hm-photo hm-lift hm-fleece" src={stripeFleece} alt="" />
               </span>
             </Link>
 
             <Link to="/create/new/artwork" className="hm-cc cx-desk-only" style={{ background: 'var(--hm-cloud)' }}>
-              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" aria-hidden="true"><ImageIcon /></i>Artwork Studio</span><span className="hm-d">Prints, patches and type.</span></span>
-              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Open <ArrowRight size={13} /></span>
+              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" aria-hidden="true"><ImageIcon /></i>{label('Artwork Studio')}</span><span className="hm-d">{t('dashboard.artworkDesc')}</span></span>
+              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">{label('Open')} <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">
                 <img className="hm-photo hm-lift hm-yj" src={yellowJogger} alt="" />
-                <span className="hm-select hm-lift" aria-hidden="true"><i /><i /><i /><i /><span>Patch · 62 mm</span></span>
+                <span className="hm-select hm-lift" aria-hidden="true"><i /><i /><i /><i /><span>{t('dashboard.patchSize')}</span></span>
               </span>
             </Link>
 
             <Link to="/create/new/packaging" className="hm-cc cx-desk-only" style={{ background: 'var(--hm-sage)' }}>
-              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" aria-hidden="true"><Package /></i>Packaging</span><span className="hm-d">Boxes, mailers, tags, tissue.</span></span>
-              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">Design <ArrowRight size={13} /></span>
+              <span className="hm-copy"><span className="hm-t"><i className="cx-disc" aria-hidden="true"><Package /></i>{label('Packaging')}</span><span className="hm-d">{t('dashboard.packagingDesc')}</span></span>
+              <span className="hm-go cx-btn cx-btn-sm cx-btn-line">{t('dashboard.design')} <ArrowRight size={13} /></span>
               <span className="hm-art" aria-hidden="true">
                 <svg className="hm-lift hm-pack" viewBox="0 0 200 130">
                   <ellipse cx="96" cy="124" rx="84" ry="5" fill="rgba(0,0,0,.08)" />
@@ -306,14 +310,14 @@ export function Dashboard() {
         {(loading || recent.length > 0 || making.length > 0) && (
           <div className="hm-row3" data-single={!loading && (recent.length === 0 || making.length === 0)}>
             {loading && (
-              <section aria-busy="true" aria-label="Loading projects">
+              <section aria-busy="true" aria-label={t('dashboard.loadingProjects')}>
                 <div className="hm-sec"><span className="hm-skel-line" /></div>
                 <div className="hm-recent">{[0, 1, 2].map((i) => <span key={i} className="hm-skel-card" />)}</div>
               </section>
             )}
             {!loading && recent.length > 0 && (
               <section aria-labelledby="hm-recent">
-                <div className="hm-sec"><h2 id="hm-recent">Continue creating</h2><Link to="/projects" className="hm-more">All projects</Link></div>
+                <div className="hm-sec"><h2 id="hm-recent">{t('dashboard.continueCreating')}</h2><Link to="/projects" className="hm-more">{label('All projects')}</Link></div>
                 <div className="hm-recent">
                   {recent.map((p, i) => {
                     const done = p.progress >= 100;
@@ -322,15 +326,15 @@ export function Dashboard() {
                     return (
                       <Link key={p.id} to={builderPath(p.product_id, p.flow_type, p.id)} className="hm-pc">
                         <span className="hm-ph" style={{ background: STAGE_BG[i % STAGE_BG.length] }}>
-                          <span className="hm-status" data-tone={done ? 'ink' : undefined}><i />{done ? 'Finished' : projectSource(p) === 'Builder' ? 'Draft' : projectSource(p)}</span>
-                          <span className="hm-hov">Open</span>
+                          <span className="hm-status" data-tone={done ? 'ink' : undefined}><i />{done ? label('Finished') : projectSource(p) === 'Builder' ? label('Draft') : projectSource(p)}</span>
+                          <span className="hm-hov">{label('Open')}</span>
                           <span className="hm-render"><span className="hm-hq"><ProjectThumb project={p} /></span></span>
                         </span>
                         <span className="hm-meta">
                           <b>{p.name}</b>
                           <span className="hm-ln">
                             {colour && <span className="hm-sw" style={{ background: colour }} />}
-                            {done ? projectTypeLabel(p) : section?.title ?? projectTypeLabel(p)}
+                            {done ? projectTypeLabel(p) : section ? label(section.title) : projectTypeLabel(p)}
                             <span className="hm-stg">{done || !section ? formatRelativeTime(p.updated_at) : `${section.n}/${SECTIONS.length}`}</span>
                           </span>
                         </span>
@@ -343,7 +347,7 @@ export function Dashboard() {
 
             {making.length > 0 && (
               <section aria-labelledby="hm-mfg">
-                <div className="hm-sec"><h2 id="hm-mfg">Manufacturing</h2><span className="hm-cnt">{making.length} active</span><Link to="/orders" className="hm-more">All orders</Link></div>
+                <div className="hm-sec"><h2 id="hm-mfg">{label('Manufacturing')}</h2><span className="hm-cnt">{t('dashboard.activeCount', { count: making.length })}</span><Link to="/orders" className="hm-more">{label('All orders')}</Link></div>
                 <div className="hm-mfg" data-wide={recent.length === 0}>
                   {making.slice(0, 3).map((order, i) => {
                     const shipping = orderStage(order) === 'Shipping';
@@ -353,11 +357,11 @@ export function Dashboard() {
                       <Link key={order.id} to={`/orders/${order.id}`} className="hm-mo">
                         <span className="hm-r">
                           <OrderThumb order={order} bg={STAGE_BG[(i + 1) % STAGE_BG.length]} />
-                          <span style={{ minWidth: 0 }}><b>{order.productName}</b><span className="hm-sub">{qty ? `${qty} units` : garmentLabel(order.garmentType)}</span></span>
-                          <span className="hm-when">{order.statusLabel}{shipping && order.tracking ? <small>Tracking added</small> : null}</span>
+                          <span style={{ minWidth: 0 }}><b>{order.productName}</b><span className="hm-sub">{qty ? t('dashboard.unitsCount', { count: qty }) : garmentLabel(order.garmentType)}</span></span>
+                          <span className="hm-when">{order.statusLabel}{shipping && order.tracking ? <small>{label('Tracking added')}</small> : null}</span>
                         </span>
                         <span className="hm-track" aria-hidden="true">{TRACK.map((t, k) => <i key={t} data-s={k < at ? 'on' : k === at ? 'now' : undefined} />)}</span>
-                        {i === 0 && <span className="hm-tl" aria-hidden="true">{TRACK.map((t, k) => <span key={t} data-on={k <= at}>{t}</span>)}</span>}
+                        {i === 0 && <span className="hm-tl" aria-hidden="true">{TRACK.map((t, k) => <span key={t} data-on={k <= at}>{label(t)}</span>)}</span>}
                       </Link>
                     );
                   })}
